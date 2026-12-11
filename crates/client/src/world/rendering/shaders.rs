@@ -955,15 +955,17 @@ struct SkyMapFrame {
 
 /// Decides, frame after frame, whether Bevy draws the environment map of the sky
 /// (`atmosphere_environment`, in the frame's render graph) and filters it into the light of
-/// the sky (`downsampling_system` and `filtering_system`, before the graph). Bevy 0.20.1 does
+/// the sky (`downsampling_system` and `filtering_system`). Bevy 0.20.1 does
 /// both on every frame: on an Iris Xe, 21 ms of a frame at 512 texels a side. The sky changes
 /// slowly: the map is drawn again on every frame for a while once it is new or the quality
 /// changed (`SKY_MAP_WARM_FRAMES`), when the light of the sky turns, dims or brightens, when its
 /// camera climbs or sinks (`SkyLightKey`), and at least every `SkyMapPace::period` frames.
 ///
-/// The filtering reads the map the frame before drew, its graph running after the filtering:
-/// the map is filtered only on the frame after it was drawn, and never filtered while it was
-/// not (as filtering the same map again changes nothing).
+/// Under Bevy 0.20.1 the filtering reads the map drawn in the same frame (up to 0.19, the one
+/// the frame before drew): the map is filtered on each frame it is drawn, and never while it is
+/// not (as filtering the same map again changes nothing). Filtered on the frame after, the light
+/// of the sky stayed the old one until the next drawing: the world lit as at noon for seconds
+/// after `/time set` to the evening.
 #[derive(Default)]
 struct SkyMapPacer {
     pace_epoch: Option<u32>,
@@ -972,7 +974,6 @@ struct SkyMapPacer {
     /// The frames since the map was last drawn.
     since: u32,
     made_with: Option<SkyLightKey>,
-    drawn_last_frame: bool,
 }
 
 impl SkyMapPacer {
@@ -989,9 +990,8 @@ impl SkyMapPacer {
             .is_none_or(|made| frame.light.moved_from(made));
         let due = self.since + 1 >= frame.pace.period.max(1);
         let draw = self.warm > 0 || moved || due;
-        let filter = self.warm > 0 || self.drawn_last_frame;
+        let filter = draw;
         self.warm = self.warm.saturating_sub(1);
-        self.drawn_last_frame = draw;
         if draw {
             self.since = 0;
             self.made_with = Some(frame.light);
@@ -2052,7 +2052,7 @@ mod tests {
              its tables (`on_remove_atmosphere_environment_map_light`); that \
              `atmosphere_environment` still draws the sky's map with `{PROBE_BIND_GROUPS}`, \
              made again each frame, and that `downsampling_system` and `filtering_system` still \
-             filter it before the render graph with `GeneratorBindGroups`, which \
+             filter the map drawn in the same frame with `GeneratorBindGroups`, which \
              `prepare_generated_environment_map_bind_groups` makes only for a camera with the \
              `IntermediateTextures` given again each frame (`pace_the_sky_map_render`), then \
              update this test"
@@ -2597,9 +2597,9 @@ mod tests {
     }
 
     /// The map of the sky is drawn on every frame for a while once new, then once every period
-    /// while the sky stays as it is, and filtered on the frame after each drawing only.
+    /// while the sky stays as it is, and filtered on the frame of each drawing only.
     #[test]
-    fn the_sky_map_is_drawn_once_a_period_and_filtered_the_frame_after() {
+    fn the_sky_map_is_drawn_once_a_period_and_filtered_as_it_is_drawn() {
         let mut pacer = SkyMapPacer::default();
         let sun = Vec3::new(0.3, 0.8, 0.1);
         let frames: Vec<(bool, bool)> = (0..SKY_MAP_WARM_FRAMES + 25)
@@ -2612,9 +2612,9 @@ mod tests {
         for pair in drawn.windows(2) {
             assert_eq!(pair[1] - pair[0], 6, "{frames:?}");
         }
-        // Filtered on the frame after each drawing, and never twice the same drawing
-        for i in warm + 1..frames.len() {
-            assert_eq!(frames[i].1, frames[i - 1].0, "{i}: {frames:?}");
+        // Filtered on the frame of each drawing, and never twice the same drawing
+        for (i, &(drawn, filtered)) in frames.iter().enumerate() {
+            assert_eq!(filtered, drawn, "{i}: {frames:?}");
         }
     }
 
@@ -2630,8 +2630,8 @@ mod tests {
         assert_eq!(pacer.frame(sky_frame(1, 60, sun)), (false, false));
         let turned = |degrees: f32| Quat::from_rotation_x(degrees.to_radians()) * sun;
         assert!(!pacer.frame(sky_frame(1, 60, turned(0.1))).0);
-        assert_eq!(pacer.frame(sky_frame(1, 60, turned(0.8))), (true, false));
-        assert_eq!(pacer.frame(sky_frame(1, 60, turned(0.8))), (false, true));
+        assert_eq!(pacer.frame(sky_frame(1, 60, turned(0.8))), (true, true));
+        assert_eq!(pacer.frame(sky_frame(1, 60, turned(0.8))), (false, false));
         // Dimmed by the overcast
         let mut dimmed = sky_frame(1, 60, turned(0.8));
         dimmed.light.lights[0].1 *= 0.9;
@@ -2640,7 +2640,6 @@ mod tests {
         for _ in 0..SKY_MAP_WARM_FRAMES {
             assert_eq!(pacer.frame(sky_frame(2, 60, turned(0.8))), (true, true));
         }
-        assert_eq!(pacer.frame(sky_frame(2, 60, turned(0.8))), (false, true));
         assert_eq!(pacer.frame(sky_frame(2, 60, turned(0.8))), (false, false));
         // A new map, its texture another: on every frame for a while too
         let mut new_map = sky_frame(2, 60, turned(0.8));
