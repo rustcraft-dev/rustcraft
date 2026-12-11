@@ -608,7 +608,7 @@ mod tests {
         let field = spawn_probe(
             &mut h,
             (
-                EditableText::default(),
+                bevy::ui_widgets::TextInput,
                 // the Tab navigation clears the focus of a press on a node with no `TabIndex`
                 TabIndex(0),
                 AccessibilityNode(accesskit::Node::new(Role::TextInput)),

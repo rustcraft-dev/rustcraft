@@ -28,7 +28,7 @@ use bevy::{
 use super::button::{button, ButtonVariant};
 use super::focus::keep_focus_inside;
 use super::hints::{hint_bar, Hint, HintBar};
-use super::text_field::{Cancel, FieldError, Submit, TextFieldParts, TextFieldSystems};
+use super::text_field::{Cancel, FieldError, Submit, TextFieldParts};
 use crate::ui::theme;
 
 /// The z-index of a dialog: over the screens and the in-game overlays.
@@ -159,12 +159,11 @@ impl CloseRequest {
 pub struct ScreenHintsSystems;
 
 pub(super) fn plugin(app: &mut App) {
-    // after the fields: Escape in a field of a form closes it in the update of the key
+    // Escape in a field of a form closes it on the frame after the key: Bevy 0.20 applies the
+    // edits of the fields (`TextFieldSystems`) after the layout, once the visibility is set
     app.add_systems(
         PostUpdate,
-        (close_dialogs, hide_screen_hints.in_set(ScreenHintsSystems))
-            .chain()
-            .after(TextFieldSystems),
+        (close_dialogs, hide_screen_hints.in_set(ScreenHintsSystems)).chain(),
     )
     .add_systems(Update, notice_form_changes);
 }

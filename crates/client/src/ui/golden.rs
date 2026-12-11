@@ -315,6 +315,11 @@ impl UiGolden {
         // The letters French needs, as in the game: without them a text takes its é from a font
         // of the system, another one on each machine
         crate::ui::fonts::plugin(&mut app);
+        // as in the game: a root taller than the window keeps to it
+        app.add_systems(
+            PostUpdate,
+            crate::ui::widgets::roots_fit_in_the_window.in_set(bevy::ui::UiSystems::Prepare),
+        );
         app.finish();
         // The texts are spelt on the test's own thread, never by a thread of another test in
         // another language (`i18n::in_language`)

@@ -600,6 +600,8 @@ fn commands_are_completed_as_they_are_typed() {
 
     // a slash lists the commands with their arguments
     h.type_text("/");
+    // Bevy 0.20 applies the edits after the layout: the panel is laid out on the next frame
+    h.frames(1);
     assert!(h.is_visible(&L::marker::<SuggestionPanel>()));
     let commands = h.suggestions_for("/");
     let row = |command: &Suggestion| {

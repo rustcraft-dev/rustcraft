@@ -270,9 +270,10 @@ pub fn account_screen_plugin(app: &mut App) {
         )
         .add_systems(
             PostUpdate,
+            // Bevy 0.20 applies the edits after the layout, before the text is drawn
             show_bullets
                 .after(EditableTextSystems)
-                .before(UiSystems::Layout),
+                .before(UiSystems::PostLayout),
         );
 }
 

@@ -70,4 +70,27 @@ pub fn widgets_plugin(app: &mut App) {
     toast::plugin(app);
     tooltip::plugin(app);
     web_link::plugin(app);
+    app.add_systems(
+        PostUpdate,
+        roots_fit_in_the_window.in_set(bevy::ui::UiSystems::Prepare),
+    );
+}
+
+/// Gives the roots of the UI no minimum size of their content: Bevy lays out each root in a cell
+/// of a grid that fits the window, and since Taffy 0.14 that cell grows to the content of a root
+/// whose minimum size is `auto`, so that a screen with `height: 100%` grew taller than the window
+/// instead of scrolling its list.
+pub(crate) fn roots_fit_in_the_window(
+    mut roots: Query<&mut Node, (Changed<Node>, Without<ChildOf>)>,
+) {
+    for mut node in &mut roots {
+        if node.min_width == Val::Auto || node.min_height == Val::Auto {
+            let node = &mut *node;
+            for min in [&mut node.min_width, &mut node.min_height] {
+                if *min == Val::Auto {
+                    *min = Val::ZERO;
+                }
+            }
+        }
+    }
 }

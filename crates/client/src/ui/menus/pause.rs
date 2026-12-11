@@ -54,7 +54,7 @@ use crate::ui::widgets::corner_button::spawn_corner;
 use crate::ui::widgets::focus::{keep_focus_inside, ArrowNav};
 use crate::ui::widgets::friends_button::{spawn_friends_button, FriendsButton};
 use crate::ui::widgets::hints::{hint_bar_of, HintBar, HINT_BAR_HEIGHT};
-use crate::ui::widgets::text_field::{text_field_focused, TextFieldSystems};
+use crate::ui::widgets::text_field::text_field_focused;
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 use crate::world::time::{local_clock, ClientTime, LocalHour};
 
@@ -434,7 +434,9 @@ pub fn pause_plugin(app: &mut App) {
             (
                 hide_hud_under_menus,
                 show_reticle,
-                fade_chat_messages_system.after(TextFieldSystems),
+                // the chat closed by a field (`TextFieldSystems`) fades on the next frame:
+                // Bevy 0.20 applies the edits of the fields after the visibility is set
+                fade_chat_messages_system,
             )
                 .after(close_pause_menu)
                 .after(close_settings)

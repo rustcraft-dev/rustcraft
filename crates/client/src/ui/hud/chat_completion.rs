@@ -13,10 +13,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::input::{keyboard::KeyboardInput, ButtonState};
 use bevy::input_focus::FocusedInput;
 use bevy::prelude::*;
-use bevy::text::{
-    detect_text_needs_rerender, EditableText, EditableTextSystems, LineBreak, TextEdit,
-    TextLayoutInfo,
-};
+use bevy::text::{EditableText, EditableTextSystems, LineBreak, TextEdit, TextLayoutInfo};
 use bevy::ui::widget::update_editable_text_layout;
 use bevy::ui::{UiGlobalTransform, UiSystems};
 use bevy_renet::RenetClient;
@@ -55,11 +52,12 @@ pub fn chat_completion_plugin(app: &mut App) {
         PostUpdate,
         (
             ask_for_names.after(EditableTextSystems),
-            // with the edits of the frame, and before Bevy measures the texts written
+            // with the edits of the frame, which Bevy 0.20 applies after the layout, and before
+            // the texts written are drawn (their size is laid out on the next frame)
             (follow_the_chat_field, draw_the_suggestions)
                 .chain()
                 .after(EditableTextSystems)
-                .before(detect_text_needs_rerender),
+                .before(UiSystems::PostLayout),
             place_the_ghost
                 .in_set(UiSystems::PostLayout)
                 .after(update_editable_text_layout),
