@@ -13,9 +13,9 @@
 
 use std::f32::consts::TAU;
 
-use bevy::math::bounding::Aabb3d;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
+use bevy::shape::Aabb3d;
 use shared::gravity::Gravity;
 use shared::messages::{PlayerId, ServerToClientMessage};
 use shared::world::{BlockData, BlockHitbox, BlockTransparency, ChunkMap};

@@ -12,10 +12,10 @@
 //
 // With `SHADE_MAP`, the same clouds make the shade map of the sea instead (`shade_map`): how
 // thick they are along the light over each column, which the chunks under the veil are lit by
-// (`chunk.wgsl`) and the rays of light under it are marched through (`shafts`).
+// (`chunk.wesl`) and the rays of light under it are marched through (`shafts`).
 
-#import bevy_render::view::View
-#import bevy_render::globals::Globals
+import bevy_render::view::View;
+import bevy_render::globals::Globals;
 
 // Keep in sync with `VeilParams`
 struct VeilParams {
@@ -35,28 +35,28 @@ struct VeilParams {
     bubble: vec4<f32>,
 }
 
-#ifndef SHADE_MAP
+@if(!SHADE_MAP) {
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var<uniform> globals: Globals;
-#endif
+}
 @group(0) @binding(2) var<uniform> veil: VeilParams;
 @group(0) @binding(3) var noise_texture: texture_2d<f32>;
 @group(0) @binding(4) var noise_sampler: sampler;
-#ifndef SHADE_MAP
+@if(!SHADE_MAP) {
 @group(0) @binding(5) var cube_texture: texture_3d<f32>;
 @group(0) @binding(6) var cube_sampler: sampler;
-#endif
+}
 @group(0) @binding(7) var field_texture: texture_2d<f32>;
 @group(0) @binding(8) var field_sampler: sampler;
-#ifndef SHADE_MAP
-#ifdef MULTISAMPLED
+@if(!SHADE_MAP) {
+@if(MULTISAMPLED) {
 @group(0) @binding(9) var depth_texture: texture_depth_multisampled_2d;
-#else
+} @else {
 @group(0) @binding(9) var depth_texture: texture_depth_2d;
-#endif
+}
 // The shade map of the sea, if it has one (`veil.shade.x`)
 @group(0) @binding(10) var shade_texture: texture_2d<f32>;
-#endif
+}
 
 // How dense the clouds are, per block
 const DENSITY: f32 = 0.2;
@@ -304,7 +304,7 @@ fn rock_shadow(p: vec3<f32>) -> f32 {
     return 1.0 - smoothstep(0.0, 1.0, shade);
 }
 
-#ifdef SHADE_MAP
+@if(SHADE_MAP) {
 // The side of the shade map, in texels: `SHADE_MAP_SIZE`
 const SHADE_MAP_SIZE: f32 = 128.0;
 // How many steps the light is marched through the clouds over a column, from the veil's bottom
@@ -333,7 +333,7 @@ fn shade_map(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     let top = vec3(xz.x + l.x * up, veil.heights.x, xz.y + l.z * up);
     return vec4(tau, rock_shadow(top), 0.0, 1.0);
 }
-#else
+} @else {
 // How far under the veil the rays of light are marched, in blocks
 const RAYS_REACH: f32 = 160.0;
 
@@ -341,7 +341,7 @@ const RAYS_REACH: f32 = 160.0;
 // thickness of the clouds over it, all where they are thin, down to `veil.shade.z` where they
 // are thick, as much as the patches show (none at night: the even light), times the shade of
 // the rock. Under the veil, all the clouds are over `p`; in them, the part over it. 1 over the
-// sea, and without a shade map. `veil_sun` in `chunk.wgsl` is the same.
+// sea, and without a shade map. `veil_sun` in `chunk.wesl` is the same.
 fn sun_through(p: vec3<f32>) -> f32 {
     if veil.shade.y <= 0.0 || p.y > veil.heights.z {
         return 1.0;
@@ -440,7 +440,7 @@ fn chunk_fog(distance: f32) -> f32 {
         return 0.0;
     }
     if veil.fog_color.w > 1.5 {
-        // the physical sky's: the chunks fade into the sky (`chunk.wgsl`)
+        // the physical sky's: the chunks fade into the sky (`chunk.wesl`)
         return smoothstep(veil.fog.x, veil.fog.y, distance);
     }
     return clamp((distance - veil.fog.x) / max(veil.fog.y - veil.fog.x, 1e-3), 0.0, 1.0);
@@ -492,11 +492,11 @@ fn box_span(ray: Ray, lo: vec3<f32>, hi: vec3<f32>) -> vec2<f32> {
 @fragment
 fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
     let pixel = vec2<i32>(position.xy);
-#ifdef MULTISAMPLED
+@if(MULTISAMPLED) {
     let depth = textureLoad(depth_texture, pixel, 0);
-#else
+} @else {
     let depth = textureLoad(depth_texture, pixel, 0);
-#endif
+}
     let uv = (position.xy - view.viewport.xy) / view.viewport.zw;
     let ndc = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
     let origin = view.world_position;
@@ -752,4 +752,4 @@ fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
     }
     return Drawn(vec4(light * shown + rays, (1.0 - transmittance) * shown), written);
 }
-#endif
+}

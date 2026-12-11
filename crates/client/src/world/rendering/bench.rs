@@ -1238,7 +1238,7 @@ pub(crate) fn gpu_frame_ms(world: &World) -> f64 {
     let slice = timer.readback.slice(..);
     slice.map_async(wgpu::MapMode::Read, |result| result.unwrap());
     device.poll(PollType::wait_indefinitely()).unwrap();
-    let range = slice.get_mapped_range();
+    let range = slice.get_mapped_range().unwrap();
     let stamp = |at: usize| u64::from_le_bytes(range[at..at + 8].try_into().unwrap());
     let stamps = [stamp(0), stamp(8)];
     drop(range);

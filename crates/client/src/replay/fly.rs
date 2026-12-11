@@ -146,7 +146,7 @@ impl Playing {
 
 /// A drag over the scene takes the camera; a finger looks around with it.
 fn drag_the_scene(
-    drag: On<Pointer<Drag>>,
+    drag: On<PointerDrag>,
     mut replays: ResMut<Replays>,
     settings: Res<ViewSettings>,
     active: Res<ActiveInput>,
@@ -162,14 +162,14 @@ fn drag_the_scene(
     }
 }
 
-fn push_the_stick(drag: On<Pointer<Drag>>, mut replays: ResMut<Replays>) {
+fn push_the_stick(drag: On<PointerDrag>, mut replays: ResMut<Replays>) {
     if let Some(playing) = replays.playing.as_mut() {
         playing.take_the_camera();
         playing.stick = (drag.distance / (RING / 2.0)).clamp_length_max(1.0);
     }
 }
 
-fn leave_the_stick(_: On<Pointer<DragEnd>>, mut replays: ResMut<Replays>) {
+fn leave_the_stick(_: On<PointerDragEnd>, mut replays: ResMut<Replays>) {
     if let Some(playing) = replays.playing.as_mut() {
         playing.stick = Vec2::ZERO;
     }

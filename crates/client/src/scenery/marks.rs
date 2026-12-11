@@ -5,9 +5,9 @@
 
 use bevy::color::Alpha;
 use bevy::light::NotShadowCaster;
-use bevy::math::bounding::{Aabb3d, BoundingVolume};
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
+use bevy::shape::{Aabb3d, BoundingVolume};
 use shared::messages::InteractMark;
 use shared::players::blocks::INTERACTION_DISTANCE;
 use shared::players::{melee, ViewMode};

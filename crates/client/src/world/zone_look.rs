@@ -17,7 +17,7 @@ use crate::world::{ChunkLook, ClientWorldMap};
 pub const EASE_BLOCKS: f32 = 6.0;
 
 /// The colour of the light of the blocks out of every zone, as of a flame: `BLOCK_LIGHT_COLOR`
-/// in `chunk.wgsl`.
+/// in `chunk.wesl`.
 pub const FLAME: Vec3 = Vec3::new(1.0, 0.82, 0.6);
 /// The colour of the light of what nothing lights out of every zone, a little cold:
 /// `CAVE_LIGHT_COLOR` in `graphics.rs`.

@@ -5,7 +5,8 @@
 //! of its own does (`NetworkAction::LeaveSeat`). A chair broken under its sitter stands it up too.
 //! The client predicts it all, the server repeats it.
 
-use bevy::math::{bounding::Aabb3d, IVec3, Vec3};
+use bevy::math::{IVec3, Vec3};
+use bevy::shape::Aabb3d;
 use serde::{Deserialize, Serialize};
 
 use crate::{

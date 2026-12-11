@@ -263,7 +263,7 @@ fn frame_end(
         }
         if probe.menu_frames == 30 {
             if let Some(adapter) = &adapter {
-                let line = json!({"adapter": format!("{:?}", adapter.0)});
+                let line = json!({"adapter": format!("{:?}", &***adapter)});
                 probe.out.write_all(format!("{line}\n").as_bytes()).unwrap();
             }
             let name = std::env::var("RUSTCRAFT_PERF_WORLD").unwrap_or("Abyss test".into());

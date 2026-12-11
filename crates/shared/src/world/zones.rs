@@ -58,7 +58,7 @@ pub const OUTWARD_CORE: f32 = 2.0;
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct ZoneLook {
     /// The colour of the light of what nothing lights, a cave's light (`CAVE_LIGHT_COLOR` in
-    /// `chunk.wgsl`), and its brightness as a share of a cave's.
+    /// `chunk.wesl`), and its brightness as a share of a cave's.
     pub light: [u8; 3],
     pub brightness: f32,
     /// The backdrop where no chunk is drawn, toward +y and toward -y, and its fog.

@@ -507,7 +507,7 @@ pub fn hold_the_killers_weapon(
         } else {
             view_model_transform(offset)
         };
-        let mut holders = holders.iter_many_mut(children);
+        let mut holders = holders.iter_many_mut(children).matched();
         while let Some(mut holder) = holders.fetch_next() {
             let wanted = (item, draw, motion.enchanted);
             if (holder.wanted, holder.draw, holder.enchanted) != wanted {

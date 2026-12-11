@@ -56,7 +56,7 @@ Part of the [architecture reference](README.md); the map of the repository is
    atlas tile in a `u16` (`meshing.rs`), 32 bytes in all; a vertex of the solid faces of a group
    is packed in 16 (`meshing::PACKED`, `pack_vertex`: position and UV in 14 bits a coordinate,
    the UVs of each face shifted by whole blocks to start near 0, the light bytes as they are, an
-   octahedral normal), which `chunk.wgsl` unpacks under `PACKED_VERTEX` for the prepass, the
+   octahedral normal), which `chunk.wesl` unpacks under `PACKED_VERTEX` for the prepass, the
    main pass and the shadows alike (`materials.rs`, `specialize`); its `Aabb` is computed with
    the mesh (`NoAutoAabb`). The CPU culls the groups out of each view's frustum, so that a view
    lists and batches only the few thousand in it, not all of the tens of thousands of entities
@@ -111,7 +111,7 @@ player's camera would be if the space in front of the portal went on behind its 
 (`through · camera`), with the twin's plane as its near plane (Bevy's oblique `near_clip_plane`,
 `projection.rs`), so that what lies between the twin and that camera is not drawn. It draws,
 before the main camera, into an image the size of the window, which the portal's surface reads
-where it is on the screen (`portal.wgsl`); it is on only while its portal is in view, from the
+where it is on the screen (`portal.wesl`); it is on only while its portal is in view, from the
 front, and within the player's fog: a portal wholly beyond it is not drawn and its camera is off
 (`beyond_fog`). A portal seen again through itself, as two facing portals are, shows its view
 too, down to three levels (`PORTAL_RECURSION`): its camera of level l + 1 stands where its
@@ -193,13 +193,12 @@ shader marches only between them (`START_IN_THE_LAYER`); the player's volume, wh
 layer, carries none (`one_camera_offset_uncut`), and its rays are marched as before. It draws it as the player's camera
 does (same steps, no jitter: the player's TAA reaches its image only through the motion of the
 portal surface; at level 2 and deeper, no more steps than High), through its oblique
-near plane: Bevy's `volumetric_fog.wgsl` read the start depth of a ray with the near distance
-only and ended the rays of the sky on the far plane, which the oblique matrix brings near, and
-`world/rendering/volumetric_fog.rs` changes those two lines in Bevy's embedded shader before it
-is loaded (the same result under a plain projection). It draws no ambient occlusion: Bevy's is
+near plane: Bevy's `volumetric_fog.wesl` ended the rays of the sky on the far plane, which the
+oblique matrix brings near, and `world/rendering/volumetric_fog.rs` changes that line in Bevy's
+embedded shader before it is loaded (the same result under a plain projection). It draws no ambient occlusion: Bevy's is
 noisy and left to TAA, and through a close portal it measured as a seam. The horizon skirt, a ring closed at the bottom
-so that no way under the horizon misses it, is drawn around each camera (`horizon.wgsl`), and
-so is the overcast dome (`overcast.wgsl`). Under the weather, a portal camera copies the fog
+so that no way under the horizon misses it, is drawn around each camera (`horizon.wesl`), and
+so is the overcast dome (`overcast.wesl`). Under the weather, a portal camera copies the fog
 and the clear colour of the player's camera, overcast and flashed, and its own fog behind a far
 twin closes in as the player's does (`Overcast::fog_range`); the light, the exposure, the
 grading and the wet ground are the same for every view. It is a `PrecipitationView` too: the
@@ -210,7 +209,7 @@ portal with cameras has an occlusion map of its own, centred on its opening
 (`UnderWaterView`: the player's camera by its eye, a portal camera by the medium its twin opens
 into; under water, neither). A strike within the shown reach of an approached twin draws its bolt, and each view
 draws only the bolts struck within the shown reach of its own eye (`drawn_from`, cut in
-`lightning.wgsl`): one by a far twin shows through the portal, not over the player's horizon.
+`lightning.wesl`): one by a far twin shows through the portal, not over the player's horizon.
 A view that stops being a `PrecipitationView` loses the bind groups of both passes
 (`forget_views_no_longer_drawn`), which would otherwise go on drawing it, and so does a view
 in a frame that misses one of their bindings, rather than draw with last frame's. The systems of
@@ -250,7 +249,7 @@ Each face carries the densities of the two cells it lies between, and the shader
 the threshold of the weather lies between them, so the clouds thicken without a new mesh;
 under a clear sky the mesh holds only the cells full then, about a seventh of the faces, and is
 built with the others as soon as the sky clouds over.
-`clouds.wgsl` draws them unlit, tinted by the hour and by the side of each face, at 0.8
+`clouds.wesl` draws them unlit, tinted by the hour and by the side of each face, at 0.8
 opacity and fading out at the edge; a child entity first writes their depth alone, so that
 only the nearest face of a cloud is coloured and its opacity is the same from below, above
 and inside. The player chooses Fancy, Fast (one flat layer) or Off in the Video tab
@@ -267,7 +266,7 @@ the sky clouds, brightened by `cloud_brightness` under the physical sky, at
 0.96 opacity, fading out over the last tenth of the render distance; the clouds of the sky
 leave them alone (`VeilDrawing`). A camera inside a sea keeps the sky's fog: its clouds part
 around the player's camera instead, in a bubble that only shows where it meets them
-(`VeilParams::bubble`, `unparted` in `veil.wgsl`), which the portals' views see where it is.
+(`VeilParams::bubble`, `unparted` in `veil.wesl`), which the portals' views see where it is.
 A veil with a `flock` has that many birds, at most `Veil::MOST_BIRDS` (256: the server cuts a
 mod's number in `ask_veil`, the client again in `flight_of`, as a step is quadratic in the
 birds) (`world/flock.rs`): one entity per flock, its birds
@@ -283,14 +282,14 @@ from its seed when it comes back.
 
 A day lasts 20 minutes; a new world starts 75 s after sunrise (`NEW_WORLD_TIME`). The sun and the moon go round on a path that leans 30° from the
 vertical, so they are never right overhead; `celestial.rs` draws them, and the stars, with
-`CelestialMaterial` (`celestial.wgsl`) on the far plane: a square sun reddening near the
+`CelestialMaterial` (`celestial.wesl`) on the far plane: a square sun reddening near the
 horizon, a square moon of 16 × 16 pixels that waxes and wanes over 8 days, and stars that turn
 with the sky and show at night. The shaders (`world/rendering/shaders.rs`) are chosen in the Video
 tab, Off, Low, Medium, High (the default) or Ultra (`ShaderQuality`, saved in `video.ron`), and
 applied in game at once by inserting and removing Bevy's components on the camera and the
 light of the sky: a physical sky (Bevy's atmosphere, in an HDR target, with an exposure that
 follows the sun, bloom and colour grading), SMAA or TAA, water reflecting the screen
-(`EFFECT_SSR` in `chunk.wgsl`), rays of light through a haze over the ground, ambient occlusion
+(`EFFECT_SSR` in `chunk.wesl`), rays of light through a haze over the ground, ambient occlusion
 in screen space and longer, sharper shadows. `bench_shaders` measures what each costs on the
 GPU. The end-to-end tests draw without them unless a test asks (`Options::shaders`).
 
@@ -306,7 +305,7 @@ Every effect reads these levels through its own curve, the sky leading the drops
 further. It greys and thickens the clouds, hides the sun, the moon and the stars, dims the sun,
 turns the environment light down for a grey ambient light, lowers the saturation and closes the
 fog in, never nearer than 48 blocks. What the shaders know of the weather is one storage buffer,
-`WeatherShading` (`weather.wgsl`): the greys of the overcast at the horizon and the zenith, the
+`WeatherShading` (`weather.wesl`): the greys of the overcast at the horizon and the zenith, the
 wind and how far it has carried what falls (summed on the CPU, `WindDrift`), the levels, the
 wetness and the lightning, bound at 107 to every material that shows the sky (the chunks, for
 their fog and the water's reflection, the horizon skirt and the overcast dome) and written in
@@ -324,7 +323,7 @@ snow or nothing, from its biome, and the snow line turns rain to snow. The occlu
 height at which what falls stops (any block but air and the decorations, water at its
 surface), scanned again when chunks come and go and the same frame a block changes; a chunk
 column not scanned yet, after a jump or in a new world, stops everything. The rain
-rings the water in `chunk.wgsl`'s `water_normal`, in every preset that draws its waves.
+rings the water in `chunk.wesl`'s `water_normal`, in every preset that draws its waves.
 
 The same pass draws the particles that float in the air of the biomes (`BiomeLook::particles`,
 `motes.rs`): fireflies, pollen, leaves and petals falling, sand and snow blown over the ground,
@@ -332,19 +331,19 @@ spores, ash. At most a thousand, of one kind at a time, in a box around the eye 
 camera only; as many as the share of the columns around that have them (`BiomeAir`), eased, so
 that they come and go a few at a time. They fly over the ground under the crowns of the trees, a
 second occlusion map that the leaves do not stop (`OcclusionMap::under_leaves`), made and kept only
-while there are some. How each kind looks and moves is `mote_of` in `precipitation.wgsl`; none is
+while there are some. How each kind looks and moves is `mote_of` in `precipitation.wesl`; none is
 drawn with the Effects off.
 
 In High and Ultra (`ShaderFeatures::wet`) the world gets wet; elsewhere the wetness reaches the
 shaders as 0 and every wet term is skipped. The chunks bind the occlusion map at 108, so that
-`chunk.wgsl` wets only the faces the rain reaches, and each block texture has a surface
+`chunk.wesl` wets only the faces the rain reaches, and each block texture has a surface
 (`WetSurface`, in the texture table) saying how much it darkens, how glossy it turns and
 whether puddles gather on it. The sheen and the puddles reflect `sky_radiance`, not the world:
 the ground is drawn before the frame the water's reflection reads.
 
 A `LightningStrike` becomes a `Strike` (`world/lightning/`). Its bolt is grown from the seed by
 a small PRNG of our own (`bolt.rs`), so every client draws the same, and flashes in two or
-three strokes over half a second. A second pass after the TAA (`render.rs`, `lightning.wgsl`)
+three strokes over half a second. A second pass after the TAA (`render.rs`, `lightning.wesl`)
 draws its channels, held in a storage buffer, as ribbons facing the camera, added to the frame
 far brighter than white for the bloom; a strike beyond the render distance draws no bolt, only
 its flash in the clouds, which fades out by 1,500 blocks, where the thunder is no longer heard.

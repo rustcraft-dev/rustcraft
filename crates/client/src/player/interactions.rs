@@ -16,8 +16,8 @@ use crate::vehicles::ships::Mirror;
 use crate::world::prediction::BlockPredictionLedger;
 use crate::world::{BlockChanged, ClientWorldMap};
 use bevy::color::palettes::css::WHITE;
-use bevy::math::bounding::Aabb3d;
 use bevy::prelude::*;
+use bevy::shape::Aabb3d;
 use shared::messages::NetworkAction;
 use shared::players::blocks::{
     aim, held_item, pointed, simulate_player_block_interactions, turned_to, CallerType,

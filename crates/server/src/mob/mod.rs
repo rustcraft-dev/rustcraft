@@ -36,8 +36,8 @@ pub mod wildlife;
 
 use bevy::platform::collections::{HashMap, HashSet};
 
-use bevy::math::bounding::Aabb3d;
 use bevy::prelude::*;
+use bevy::shape::Aabb3d;
 use shared::world::{global_block_to_chunk_pos, ChunkMap, MobId, ServerMob};
 use ulid::Ulid;
 

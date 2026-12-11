@@ -667,7 +667,7 @@ fn choose_reduce_motion(
 
 /// Saves the view settings when the button is released on a slider, as `save_on_release`.
 pub(super) fn save_view_on_release(
-    _: On<Pointer<Release>>,
+    _: On<PointerRelease>,
     settings: Res<ViewSettings>,
     paths: Res<GameFolderPaths>,
 ) {
@@ -844,7 +844,7 @@ fn set_biome_blend(
 
 /// Saves the video settings when the button is released on a slider: a click on the track
 /// sets a value that the widget never reports as final.
-fn save_on_release(_: On<Pointer<Release>>, ceiling: Res<VideoCeiling>, (blend, paths): Saved) {
+fn save_on_release(_: On<PointerRelease>, ceiling: Res<VideoCeiling>, (blend, paths): Saved) {
     ceiling.save(&blend, &paths);
 }
 

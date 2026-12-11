@@ -35,22 +35,22 @@ license = "MIT"
 [workspace.dependencies]
 # Bevy and its crates, pinned: the client reads a component Bevy keeps private
 # (`crates/client/src/world/rendering/shaders.rs`), and a test fails once Bevy is another version
-bevy = { version = "=0.19.1", default-features = false }
-bevy_app = { version = "=0.19.1", default-features = false }
-bevy_ecs = { version = "=0.19.1", default-features = false }
-bevy_log = { version = "=0.19.1", default-features = false }
-bevy_platform = "=0.19.1"
-bevy_utils = "=0.19.1"
-bevy-inspector-egui = "0.37"
-bevy_egui = { version = "0.40", default-features = false }
-bevy_renet = "5.0"
-egui = "0.34"
+bevy = { version = "=0.20.1", default-features = false }
+bevy_app = { version = "=0.20.1", default-features = false }
+bevy_ecs = { version = "=0.20.1", default-features = false }
+bevy_log = { version = "=0.20.1", default-features = false }
+bevy_platform = "=0.20.1"
+bevy_utils = "=0.20.1"
+bevy-inspector-egui = "0.38"
+bevy_egui = { version = "0.43", default-features = false }
+bevy_renet = "6.0"
+egui = "0.36"
 # The versions Bevy uses
 accesskit = "0.24"
 arboard = { version = "3.6", default-features = false }
 image = { version = "0.25", default-features = false }
-sysinfo = { version = "0.38", default-features = false }
-wgpu = { version = "29", default-features = false }
+sysinfo = { version = "0.39", default-features = false }
+wgpu = { version = "30", default-features = false }
 # The version wgpu uses
 ash = { version = "0.38", default-features = false }
 winit = { version = "0.30", default-features = false }
@@ -69,7 +69,7 @@ clap = "4.5.19"
 ctrlc = "3.4"
 ed25519-dalek = { version = "2", default-features = false }
 flate2 = "1"
-fontique = "=0.9.0"
+fontique = "=0.11.1"
 hex = "0.4"
 jpeg-encoder = "0.7.1"
 libc = "0.2"
@@ -79,7 +79,7 @@ noise = "0.9.0"
 notify = "8"
 opener = "0.8"
 # The version Bevy's text uses, whose cursors the selection of the chat log is made of
-parley = { version = "=0.9.0", default-features = false }
+parley = { version = "=0.11.1", default-features = false }
 postcard = { version = "1", default-features = false }
 profiling = "1.0"
 rand = "0.8.5"

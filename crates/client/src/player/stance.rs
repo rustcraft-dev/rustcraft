@@ -65,7 +65,7 @@ pub fn crouch_bodies_system(
         } else {
             1.0
         };
-        let mut children = bodies.iter_many_mut(children);
+        let mut children = bodies.iter_many_mut(children).matched();
         while let Some(mut body) = children.fetch_next() {
             if body.scale.y == target {
                 continue;

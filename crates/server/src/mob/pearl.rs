@@ -4,8 +4,9 @@
 //! died or left first, that falls out of the world or flies too long, is lost.
 
 use bevy::{
-    math::{bounding::Aabb3d, Vec3},
+    math::Vec3,
     prelude::{DetectChangesMut, Fixed, Res, ResMut, Time},
+    shape::Aabb3d,
 };
 use shared::{
     messages::PlayerId,

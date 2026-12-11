@@ -204,7 +204,7 @@ fn leaves_of(tree: &Tree) -> BlockId {
 }
 
 /// The colour of `map` (the grass or the leaves by climate) in `biome`, as `biome_color` in
-/// `chunk.wgsl` reads it.
+/// `chunk.wesl` reads it.
 fn climate_colour(map: Option<&Image>, biome: &BiomeDef) -> Option<Vec3> {
     let map = map?;
     let [temperature, downfall] = biome.look.colormap.map(|value| value.clamp(0., 1.));

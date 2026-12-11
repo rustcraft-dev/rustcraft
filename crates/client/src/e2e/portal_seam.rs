@@ -2930,7 +2930,7 @@ fn mean_unblocked(
 }
 
 /// Where the sky the chunks fade into is measured: the horizon skirt under the horizon, which is
-/// drawn with it (`horizon.wgsl`, `horizon_direction`: the sky at 0.03 over the horizon), against
+/// drawn with it (`horizon.wesl`, `horizon_direction`: the sky at 0.03 over the horizon), against
 /// the sky itself at that height, drawn by Bevy from the tables of the atmosphere.
 const SKIRT_RISE: std::ops::Range<f32> = -0.12..-0.035;
 const SKY_RISE: std::ops::Range<f32> = 0.025..0.035;

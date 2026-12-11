@@ -2,8 +2,9 @@
 //! put back on them, or one an operator asks for. The car goes where it was asked, or a little
 //! along the track when another stands there, and couples to a car it comes against.
 
-use bevy::math::{bounding::Aabb3d, IVec3, Vec3};
+use bevy::math::{IVec3, Vec3};
 use bevy::platform::collections::HashMap;
+use bevy::shape::Aabb3d;
 use shared::messages::PlayerId;
 use shared::players::Player;
 use shared::trains::{CarShape, READY_CARS};

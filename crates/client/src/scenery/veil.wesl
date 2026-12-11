@@ -2,9 +2,9 @@
 // in the film of a portal, the screen swirls in its colour and style, thick at the edges and
 // thin in the middle so that the view and the interface over it stay readable, as strong as
 // `intensity`. Drawn over the world and under the interface, premultiplied. Keep the styles in
-// sync with `FilmStyle`, as `film.wgsl`.
+// sync with `FilmStyle`, as `film.wesl`.
 
-#import bevy_ui::ui_vertex_output::UiVertexOutput
+import bevy_ui_render::ui_vertex_output::UiVertexOutput;
 
 struct VeilParams {
     // linear RGB, and the intensity in w, from 0 to 1

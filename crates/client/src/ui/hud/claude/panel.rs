@@ -615,7 +615,7 @@ fn spawn_card(
             },
         ))
         .observe(
-            move |_: On<Pointer<Click>>, mut threads: ResMut<ClaudeThreads>| {
+            move |_: On<PointerClick>, mut threads: ResMut<ClaudeThreads>| {
                 threads.show = Some(View::Thread(id));
             },
         )

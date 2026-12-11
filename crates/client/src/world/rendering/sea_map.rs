@@ -15,7 +15,7 @@
 //! - blue and alpha: the height of the surface, the top of the water or of the ground, plus
 //!   `SURFACE_OFFSET`, high byte then low byte. All four are 0 for a column not known.
 //!
-//! `chunk.wgsl` reads it (`sea_column`) to colour the water by its depth, to light what lies
+//! `chunk.wesl` reads it (`sea_column`) to colour the water by its depth, to light what lies
 //! under it, to ride the sea sheet on the swell and to hide the top faces under it; the code reads
 //! it through `SeaColumns`. A chunk column is scanned again when one of
 //! its chunks comes or goes or one of its blocks changes, on the task pool, and the distances to
@@ -703,7 +703,7 @@ mod tests {
         assert_eq!(over_the_cave, open);
     }
 
-    /// `sea_light` in `chunk.wgsl` lights a face under the water as the sky would through the
+    /// `sea_light` in `chunk.wesl` lights a face under the water as the sky would through the
     /// water of its column from the floor up, and from the light levels of the cells below the
     /// floor: a cave sealed under the floor of a sea deeper than the light levels reach stays
     /// dark.
@@ -861,7 +861,7 @@ mod tests {
 
     #[test]
     fn the_shader_reads_the_sea_map_as_it_is_written() {
-        let source = include_str!("chunk.wgsl");
+        let source = include_str!("chunk.wesl");
         assert_eq!(
             crate::world::wgsl_constant(source, "SEA_SURFACE_OFFSET"),
             SURFACE_OFFSET as f32

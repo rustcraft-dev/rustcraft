@@ -5,7 +5,7 @@
 // a hot white core, around it a violet glow, wider the farther the bolt, as the rain scatters
 // its light; they are added to the frame. A piece across two channels is folded into a point.
 
-#import bevy_render::view::View
+import bevy_render::view::View;
 
 // `LightningParams` in `render.rs`
 struct Params {
@@ -28,11 +28,11 @@ struct BoltVertex {
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var<uniform> params: Params;
 @group(0) @binding(2) var<storage, read> points: array<BoltVertex>;
-#ifdef MULTISAMPLED
+@if(MULTISAMPLED) {
 @group(0) @binding(3) var depth: texture_depth_multisampled_2d;
-#else
+} @else {
 @group(0) @binding(3) var depth: texture_depth_2d;
-#endif
+}
 
 const FIRST: u32 = 1u;
 const LAST: u32 = 2u;

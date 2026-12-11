@@ -5,7 +5,9 @@
 
 use bevy::platform::collections::{HashMap, HashSet};
 
-use bevy::math::{bounding::Aabb3d, bounding::IntersectsVolume, IVec3, Vec3};
+use bevy::math::{IVec3, Vec3};
+use bevy::shape::Aabb3d;
+use bevy::shape::IntersectsVolume;
 use bevy_ecs::system::{Res, ResMut};
 use shared::{
     messages::PlayerId,

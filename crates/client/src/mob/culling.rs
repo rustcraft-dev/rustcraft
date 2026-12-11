@@ -174,7 +174,7 @@ pub fn shade_distant_mobs(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bevy::math::primitives::{HalfSpace, ViewFrustum};
+    use bevy::shape::{HalfSpace, ViewFrustum};
     use shared::world::{MobKind, ServerMob};
 
     /// A camera at the origin looking down -Z, its frustum a box 10 blocks wide and 100 deep.

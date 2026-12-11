@@ -255,7 +255,7 @@ fn spawn_wheel(commands: &mut Commands, assets: &Res<AssetServer>) {
                 ..default()
             },
             // a click beside the actions closes it
-            Button,
+            bevy::ui_widgets::Button,
             observe(
                 |activate: On<Activate>,
                  wheels: Query<(), With<WandWheel>>,

@@ -1,11 +1,11 @@
 // The view of the networks aboard (`vehicles/power_view.rs`): the hull of the ship turned into
 // light one sees through, and the power running in it.
 
-#import bevy_pbr::{
+import bevy_pbr::render::{
     mesh_functions,
     mesh_view_bindings::{globals, view},
     view_transformations::position_world_to_clip,
-}
+};
 
 struct Holo {
     // its colour, and how bright it is
@@ -15,7 +15,7 @@ struct Holo {
     look: vec4<f32>,
 }
 
-@group(#{MATERIAL_BIND_GROUP}) @binding(0) var<uniform> holo: Holo;
+@group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> holo: Holo;
 
 struct Vertex {
     @builtin(instance_index) instance_index: u32,

@@ -1,5 +1,5 @@
 //! The pass that draws the rain, the snow, the splashes and the particles of the biomes
-//! (`motes.rs`), all in `precipitation.wgsl`: no mesh and no entity, every drop placed and moved
+//! (`motes.rs`), all in `precipitation.wesl`: no mesh and no entity, every drop placed and moved
 //! by the vertex shader from its index and the time.
 //!
 //! It runs in Bevy's `Core3d` schedule after the TAA and before the bloom and the tonemapping,
@@ -33,7 +33,9 @@ use bevy::render::{
     renderer::{RenderContext, RenderDevice, RenderQueue, ViewQuery},
     storage::{GpuShaderBuffer, ShaderBuffer},
     texture::GpuImage,
-    view::{ExtractedView, Msaa, ViewDepthTexture, ViewTarget, ViewUniformOffset, ViewUniforms},
+    view::{
+        ExtractedView, Msaa, ViewDepthStencilTexture, ViewTarget, ViewUniformOffset, ViewUniforms,
+    },
     GpuResourceAppExt, Render, RenderApp, RenderSystems,
 };
 use bevy::shader::Shader;
@@ -46,6 +48,7 @@ use crate::world::overcast::WeatherShading;
 /// cameras of the portals, which show them around the twin, whose depth textures are made
 /// readable for them.
 #[derive(Component, Clone, Copy, Default, ExtractComponent)]
+#[extract_app(bevy::render::RenderApp)]
 pub struct PrecipitationView;
 
 /// A view whose eye is under water, for which no drop falls: the player's camera with its eye
@@ -53,16 +56,18 @@ pub struct PrecipitationView;
 /// view by its own eye, so that through a portal between the water and the air the rain falls
 /// on the side in the air.
 #[derive(Component, Clone, Copy, Default, ExtractComponent)]
+#[extract_app(bevy::render::RenderApp)]
 pub struct UnderWaterView;
 
 /// The occlusion map a view's drops stop under, if not the player's: a portal camera's is the
 /// one around its twin (`portal/weather.rs`), which the player's, around the player, may not
 /// hold.
 #[derive(Component, Clone, ExtractComponent)]
+#[extract_app(bevy::render::RenderApp)]
 pub struct ViewOcclusion(pub Handle<Image>);
 
 /// How many drops of each kind the pass draws at most, and of them how many to show: the
-/// uniforms of `precipitation.wgsl`.
+/// uniforms of `precipitation.wesl`.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
 pub struct PrecipitationParams {
     /// The drops of rain, the flakes of snow and the splashes the pass holds.
@@ -88,7 +93,7 @@ pub struct PrecipitationParams {
     pub mote_tint: Vec3,
 }
 
-/// The segments of a sheet of rain around the eye, each a quad (`precipitation.wgsl`).
+/// The segments of a sheet of rain around the eye, each a quad (`precipitation.wesl`).
 pub const SHEET_SEGMENTS: u32 = 48;
 
 impl PrecipitationParams {
@@ -109,6 +114,7 @@ impl PrecipitationParams {
 /// world: the weather, the climate map, the occlusion map, and the drops. `None` while nothing
 /// falls, or nothing is seen: the pass then draws nothing.
 #[derive(Resource, Clone, Default, ExtractResource)]
+#[extract_app(bevy::render::RenderApp)]
 pub struct PrecipitationDraw(pub Option<PrecipitationSources>);
 
 #[derive(Clone, Debug, PartialEq)]
@@ -124,7 +130,7 @@ pub struct PrecipitationSources {
 
 /// The pass of the rain and the snow, in the render world.
 pub fn precipitation_render_plugin(app: &mut App) {
-    embed_shader!(app, "precipitation.wgsl");
+    embed_shader!(app, "precipitation.wesl");
     app.init_resource::<PrecipitationDraw>().add_plugins((
         ExtractResourcePlugin::<PrecipitationDraw>::default(),
         ExtractComponentPlugin::<PrecipitationView>::default(),
@@ -192,7 +198,7 @@ impl FromWorld for PrecipitationPipeline {
         Self {
             layout: layout(false),
             multisampled_layout: layout(true),
-            shader: load_embedded_asset!(world, "precipitation.wgsl"),
+            shader: load_embedded_asset!(world, "precipitation.wesl"),
         }
     }
 }
@@ -223,12 +229,14 @@ impl SpecializedRenderPipeline for PrecipitationPipeline {
                 shader: self.shader.clone(),
                 shader_defs: shader_defs.clone(),
                 entry_point: Some("vertex".into()),
+                constants: Vec::new(),
                 buffers: vec![],
             },
             fragment: Some(FragmentState {
                 shader: self.shader.clone(),
                 shader_defs,
                 entry_point: Some("fragment".into()),
+                constants: Vec::new(),
                 targets: vec![Some(ColorTargetState {
                     format: key.format,
                     // The drops are faint veils of light: their colour comes premultiplied
@@ -293,7 +301,7 @@ fn prepare_precipitation_bind_groups(
     views: Query<
         (
             Entity,
-            &ViewDepthTexture,
+            &ViewDepthStencilTexture,
             &Msaa,
             Has<UnderWaterView>,
             Option<&ViewOcclusion>,
@@ -343,7 +351,7 @@ fn prepare_precipitation_bind_groups(
                 params,
                 &occlusion.texture_view,
                 &climate.texture_view,
-                depth.view(),
+                depth.attachment.depth_stencil_views().attachment_view(),
                 &ground.texture_view,
             )),
         );

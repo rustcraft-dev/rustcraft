@@ -4,7 +4,7 @@ use crate::camera::{
 use crate::player::*;
 use crate::ui::hud::UIMode;
 use crate::world::ClientWorldMap;
-use bevy::math::bounding::Aabb3d;
+use bevy::shape::Aabb3d;
 use bevy::{input::mouse::MouseMotion, prelude::*, window::PrimaryWindow};
 use shared::players::constants::{EYE_HEIGHT, MAX_PITCH_DEGREES};
 use shared::players::movement::Look;
@@ -136,6 +136,7 @@ pub fn camera_control_system(
         None => player.gravity.to_world(
             bodies
                 .iter_many(children)
+                .matched()
                 .next()
                 .map_or(Vec3::Y * EYE_HEIGHT, |body| {
                     body.translation + Vec3::Y * EYE_HEIGHT * body.scale.y

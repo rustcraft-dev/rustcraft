@@ -3,8 +3,6 @@
 // of the server's clock and of the wind. The constants are those of `shared::sea`, held to them
 // by a test (`world::sea::tests`). Then the foam of the sea: the surf, the whitecaps and the wakes.
 
-#define_import_path rustcraft::swell
-
 // `LOOP_SECS`, `CALM_AMPLITUDE`, `STORM_AMPLITUDE`, `STEEPNESS`
 const SWELL_LOOP: f32 = 600.0;
 const SWELL_CALM: f32 = 0.35;

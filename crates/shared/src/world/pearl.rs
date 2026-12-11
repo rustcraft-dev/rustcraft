@@ -4,7 +4,9 @@
 //! is here, shared, as the bedwars' rift pearl first flew it; the server flies the pearls
 //! (`MobKind::ThrownPearl`, `server::mob::pearl`) and the clients see them as mobs.
 
-use bevy::math::{bounding::Aabb3d, bounding::IntersectsVolume, IVec3, Vec3, Vec3A};
+use bevy::math::{IVec3, Vec3, Vec3A};
+use bevy::shape::Aabb3d;
+use bevy::shape::IntersectsVolume;
 use serde::{Deserialize, Serialize};
 
 use super::{portal::Passer, BlockHitbox, BlockTransparency, ChunkMap};

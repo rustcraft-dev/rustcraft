@@ -1,4 +1,4 @@
-//! The noises the sea of clouds of a veil is shaped with (`veil.wgsl`), made once on the CPU,
+//! The noises the sea of clouds of a veil is shaped with (`veil.wesl`), made once on the CPU,
 //! each tiling: a plane of 256 by 256 texels and a cube of 32 by 32 by 32.
 
 use shared::world::splitmix64;

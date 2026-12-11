@@ -118,19 +118,19 @@ fn spawn_badge(commands: &mut Commands, column: Entity, id: ThreadId, assets: &A
             }),
         ))
         .observe(
-            move |_: On<Pointer<Click>>, mut threads: ResMut<ClaudeThreads>| {
+            move |_: On<PointerClick>, mut threads: ResMut<ClaudeThreads>| {
                 threads.show = Some(View::Thread(id));
             },
         )
         .observe(
-            |over: On<Pointer<Over>>, mut colours: Query<&mut BackgroundColor>| {
+            |over: On<PointerOver>, mut colours: Query<&mut BackgroundColor>| {
                 if let Ok(mut colour) = colours.get_mut(over.entity) {
                     colour.0 = theme::raise_hover().with_alpha(0.95);
                 }
             },
         )
         .observe(
-            |out: On<Pointer<Out>>, mut colours: Query<&mut BackgroundColor>| {
+            |out: On<PointerOut>, mut colours: Query<&mut BackgroundColor>| {
                 if let Ok(mut colour) = colours.get_mut(out.entity) {
                     colour.0 = theme::panel().with_alpha(0.85);
                 }

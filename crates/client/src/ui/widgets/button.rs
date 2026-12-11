@@ -151,7 +151,7 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 /// Gives a new themed button its bevel: two strips inside its border, which take no click.
-fn add_bevel(event: On<Add, ThemedButton>, mut commands: Commands) {
+fn add_bevel(event: On<Add<ThemedButton>>, mut commands: Commands) {
     let button = event.event_target();
     for top in [true, false] {
         let mut node = Node {

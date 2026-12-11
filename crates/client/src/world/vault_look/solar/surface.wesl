@@ -1,12 +1,10 @@
 // How the ground of a ball of the solar system is lit and seen through its air and its clouds
-// (`Ball` in `ball.rs`): the same for the ball drawn from space (`ball.wgsl`) and for the globe
-// under the vault once it bends as the ball does (`globe.wgsl`), so that nothing shows where one
+// (`Ball` in `ball.rs`): the same for the ball drawn from space (`ball.wesl`) and for the globe
+// under the vault once it bends as the ball does (`globe.wesl`), so that nothing shows where one
 // takes over from the other.
 
-#define_import_path rustcraft::ball
-
-#import rustcraft::chart::Join
-#import rustcraft::sky::quat_rotate
+import package::world::chart::Join;
+import package::world::rendering::sky::quat_rotate;
 
 struct Ball {
     // Its middle in the map, as the camera sees it, and its radius
@@ -38,7 +36,7 @@ struct Ball {
     // How bright the light the other balls give its night is, and where from
     shine: vec4<f32>,
     // How much of the ground of the globe is already painted as the ball's, and how much of it
-    // already stands at its heights (`globe.wgsl`)
+    // already stands at its heights (`globe.wesl`)
     blend: f32,
     // The angle a texel of its maps spans
     texel: f32,

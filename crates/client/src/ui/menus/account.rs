@@ -375,6 +375,7 @@ fn field(
                 selection_color: Color::NONE,
                 unfocused_selection_color: Color::NONE,
                 selected_text_color: None,
+                selection_radius: 0.,
             },
         ));
     }

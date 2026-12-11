@@ -6,7 +6,7 @@
 //!
 //! The light of the placed blocks is worked out as the chunks are meshed (`lighting.rs`): doing
 //! it again at every step of a player would mesh the chunks around it again and again. The held
-//! lights are rather a buffer the chunk shader reads (`HeldLights` in `chunk.wgsl`), written in
+//! lights are rather a buffer the chunk shader reads (`HeldLights` in `chunk.wesl`), written in
 //! place as the players move: it lights each face it is turned toward by its distance, through
 //! the blocks between them, which a light carried by a player crosses for a moment only.
 //!
@@ -30,13 +30,13 @@ use crate::world::lighting::MAX_LIGHT;
 use crate::world::{ChunkLook, MaterialResource};
 
 /// How many held lights the shader reads: those nearest the camera. Keep it in sync with
-/// `HeldLights` in `chunk.wgsl`.
+/// `HeldLights` in `chunk.wesl`.
 pub const MAX_HELD_LIGHTS: usize = 8;
 
 /// How high above the centre of a player's box its light is: about its hand.
 const HAND_HEIGHT: f32 = 0.3;
 
-/// The held lights, `HeldLights` in `chunk.wgsl`, bound at 109 in the chunk materials: in `xyz`
+/// The held lights, `HeldLights` in `chunk.wesl`, bound at 109 in the chunk materials: in `xyz`
 /// where each is, in `w` its light level; the first `count` only are lit.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
 pub struct HeldLightsShading {
@@ -80,7 +80,7 @@ impl LightsBuffer {
 
 /// The buffer of the lights, with none.
 pub fn new_held_lights_buffer() -> ShaderBuffer {
-    ShaderBuffer::from(LightsBuffer::new(
+    crate::world::rendering::shader_buffers::shader_buffer_of(&LightsBuffer::new(
         HeldLightsShading::default(),
         &LightHues::default(),
         &[],
@@ -183,7 +183,10 @@ pub fn held_lights_system(
     }
     if let Some(mut buffer) = buffers.get_mut(&materials.held_lights) {
         // The same size: the buffer on the GPU is written in place, and stays bound
-        buffer.set_data(LightsBuffer::new(shading, &hues, dry, *look));
+        crate::world::rendering::shader_buffers::write_shader_buffer(
+            &mut buffer,
+            &LightsBuffer::new(shading, &hues, dry, *look),
+        );
         *written = Some((shading, hues.version, dry.to_vec(), *look));
     }
 }
@@ -264,16 +267,21 @@ mod tests {
         });
         let written = |app: &App| {
             let buffers = app.world().resource::<Assets<ShaderBuffer>>();
-            buffers.get(&buffer).unwrap().data.clone()
+            buffers
+                .get(&buffer)
+                .unwrap()
+                .cast_slice::<u8>()
+                .map(<[u8]>::to_vec)
         };
         let buffer_of = |look| {
-            ShaderBuffer::from(LightsBuffer::new(
-                HeldLightsShading::default(),
-                &LightHues::default(),
-                &[],
-                look,
+            Some(crate::world::rendering::shader_buffers::storage_bytes(
+                &LightsBuffer::new(
+                    HeldLightsShading::default(),
+                    &LightHues::default(),
+                    &[],
+                    look,
+                ),
             ))
-            .data
         };
         app.update();
         assert_eq!(written(&app), buffer_of(ChunkLook::default()));

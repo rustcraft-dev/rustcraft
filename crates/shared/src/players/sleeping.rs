@@ -5,7 +5,8 @@
 //! and when the server wakes it: hurt, dead, or the night slept away. The client predicts the
 //! keys and the time asleep, the server repeats them; it alone lies the player down and wakes it.
 
-use bevy::math::{bounding::Aabb3d, IVec3, Vec3};
+use bevy::math::{IVec3, Vec3};
+use bevy::shape::Aabb3d;
 use serde::{Deserialize, Serialize};
 
 use crate::{

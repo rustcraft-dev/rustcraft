@@ -2,8 +2,6 @@
 // six flat sheets of the map, is put on the ball, seen from the camera. What is near the camera
 // stays where it is in the map.
 
-#define_import_path rustcraft::chart
-
 // `ChartAt` in `chart.rs`
 struct ChartAt {
     // Where the camera is in the map, and the scale there in `w`
@@ -50,11 +48,11 @@ struct ChartShading {
 }
 // The chart of the player's camera, then those of the views through portals into other round
 // worlds (`CHART_SLOTS` in `chart.rs`): a chunk is drawn through that of the ball it lies on
-@group(#{MATERIAL_BIND_GROUP}) @binding(114) var<storage, read> charts: array<ChartShading, 3>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(114) var<storage, read> charts: array<ChartShading, 3>;
 // For each slot of chart, six layers, for each face the place on the ball of the nodes of a grid
 // over its sheet, and the scale there in `w`: the same along the edge between two, so that no
 // crack shows
-@group(#{MATERIAL_BIND_GROUP}) @binding(115) var ball_table: texture_2d_array<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(115) var ball_table: texture_2d_array<f32>;
 
 // A point of a sheet: the face, and the place from the first column of the sheet, its height that
 // of the map, and the slot of the chart it is drawn through.
@@ -129,7 +127,7 @@ fn draw_of_square(way: vec3<f32>, squares: f32) -> f32 {
         at = way.xy / a.z;
     }
     let square = vec2<u32>((atan(at) / 0.7853982 * 0.5 + 0.5) * squares);
-    var h = square.x * 0x9E3779B1u ^ square.y * 0x85EBCA77u ^ face * 0xC2B2AE3Du;
+    var h = (square.x * 0x9E3779B1u) ^ (square.y * 0x85EBCA77u) ^ (face * 0xC2B2AE3Du);
     h ^= h >> 15u;
     h *= 0x2C1B3C6Du;
     h ^= h >> 12u;

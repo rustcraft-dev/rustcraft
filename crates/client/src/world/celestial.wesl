@@ -5,11 +5,11 @@
 // fixed to the sky as it turns. All three fade out under the horizon, which lies lower seen from
 // up the vault.
 
-#import bevy_pbr::{
+import bevy_pbr::render::{
     mesh_functions,
     mesh_view_bindings::{globals, view},
     view_transformations::position_world_to_clip,
-}
+};
 
 struct CelestialParams {
     // 0 for the sun, 1 for the moon, 2 for the stars
@@ -30,7 +30,7 @@ struct CelestialParams {
     // The colour of the sun or of the moon, of the light that reaches the ground
     color: vec4<f32>,
 }
-@group(#{MATERIAL_BIND_GROUP}) @binding(0) var<uniform> params: CelestialParams;
+@group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> params: CelestialParams;
 
 const SUN: u32 = 0u;
 const MOON: u32 = 1u;

@@ -4,11 +4,11 @@
 // and it spreads there. Its turbulence is in small cubes, as all of the game. An ion drive's is a
 // straight beam with rings of light running down it.
 
-#import bevy_pbr::{
+import bevy_pbr::render::{
     mesh_functions,
     mesh_view_bindings::{globals, view},
     view_transformations::position_world_to_clip,
-}
+};
 
 struct Plume {
     // the radius of the mouth, how long it is at full throttle, how far the ground is, and half
@@ -20,7 +20,7 @@ struct Plume {
     look: vec4<f32>,
 }
 
-@group(#{MATERIAL_BIND_GROUP}) @binding(0) var<uniform> plume: Plume;
+@group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> plume: Plume;
 
 struct Vertex {
     @builtin(instance_index) instance_index: u32,

@@ -1,4 +1,4 @@
-//! The pass that draws the seas of clouds of the veils (`veil.wgsl`): one triangle over the
+//! The pass that draws the seas of clouds of the veils (`veil.wesl`): one triangle over the
 //! screen per sea, which marches the rays of the eye through the clouds up to the depth of the
 //! opaque world and blends their colour over it.
 //!
@@ -43,7 +43,9 @@ use bevy::render::{
         RenderContext, RenderDevice, RenderGraph, RenderGraphSystems, RenderQueue, ViewQuery,
     },
     texture::{CachedTexture, GpuImage, TextureCache},
-    view::{ExtractedView, Msaa, ViewDepthTexture, ViewTarget, ViewUniformOffset, ViewUniforms},
+    view::{
+        ExtractedView, Msaa, ViewDepthStencilTexture, ViewTarget, ViewUniformOffset, ViewUniforms,
+    },
     GpuResourceAppExt, Render, RenderApp, RenderSystems,
 };
 use bevy::shader::Shader;
@@ -54,6 +56,7 @@ use crate::shader_assets::embed_shader;
 /// Marks the cameras the seas are drawn for: the camera of the player and the cameras of the
 /// portals, whose depth textures are readable and copied.
 #[derive(Component, Clone, Copy, Default, ExtractComponent)]
+#[extract_app(bevy::render::RenderApp)]
 pub struct VeilView;
 
 /// The pass of the seas, in the render world.
@@ -61,7 +64,7 @@ pub struct VeilRenderPlugin;
 
 impl Plugin for VeilRenderPlugin {
     fn build(&self, app: &mut App) {
-        embed_shader!(app, "veil.wgsl");
+        embed_shader!(app, "veil.wesl");
         app.add_plugins((
             ExtractResourcePlugin::<VeilDraw>::default(),
             ExtractComponentPlugin::<VeilView>::default(),
@@ -117,7 +120,7 @@ impl Plugin for VeilRenderPlugin {
 }
 
 /// The set of the pass of Bevy's physical sky in the schedule `schedule`, found by the name of
-/// its system, `bevy_pbr::atmosphere::node::render_sky` in Bevy 0.19.1.
+/// its system, `bevy_pbr::atmosphere::node::render_sky` in Bevy 0.20.1.
 pub fn sky_pass_set(schedule: &bevy::ecs::schedule::Schedule) -> Option<InternedSystemSet> {
     schedule
         .graph()
@@ -171,7 +174,7 @@ impl FromWorld for VeilPipeline {
         Self {
             layout: layout(false),
             multisampled_layout: layout(true),
-            shader: load_embedded_asset!(world, "veil.wgsl"),
+            shader: load_embedded_asset!(world, "veil.wesl"),
         }
     }
 }
@@ -202,12 +205,14 @@ impl SpecializedRenderPipeline for VeilPipeline {
                 shader: self.shader.clone(),
                 shader_defs: shader_defs.clone(),
                 entry_point: Some("vertex".into()),
+                constants: Vec::new(),
                 buffers: vec![],
             },
             fragment: Some(FragmentState {
                 shader: self.shader.clone(),
                 shader_defs,
                 entry_point: Some("fragment".into()),
+                constants: Vec::new(),
                 targets: vec![Some(ColorTargetState {
                     format: key.format,
                     // The colour of the clouds comes premultiplied by how much they hide
@@ -216,7 +221,7 @@ impl SpecializedRenderPipeline for VeilPipeline {
                 })],
             }),
             primitive: PrimitiveState::default(),
-            // The depth of the sea, where it is in front (`veil.wgsl`)
+            // The depth of the sea, where it is in front (`veil.wesl`)
             depth_stencil: Some(DepthStencilState {
                 format: CORE_3D_DEPTH_FORMAT,
                 depth_write_enabled: Some(true),
@@ -236,7 +241,7 @@ impl SpecializedRenderPipeline for VeilPipeline {
 #[derive(Component)]
 pub struct VeilPipelineId(CachedRenderPipelineId);
 
-/// The pipeline of the shade map of the sea around the camera (`shade_map` in `veil.wgsl`):
+/// The pipeline of the shade map of the sea around the camera (`shade_map` in `veil.wesl`):
 /// the uniforms, the noise and the field of the sea, no view.
 #[derive(Resource)]
 pub struct VeilShadePipeline {
@@ -260,7 +265,7 @@ impl FromWorld for VeilShadePipeline {
                 ),
             ),
         );
-        let shader = load_embedded_asset!(world, "veil.wgsl");
+        let shader = load_embedded_asset!(world, "veil.wesl");
         let shader_defs = vec!["SHADE_MAP".into()];
         let id =
             world
@@ -272,12 +277,14 @@ impl FromWorld for VeilShadePipeline {
                         shader: shader.clone(),
                         shader_defs: shader_defs.clone(),
                         entry_point: Some("vertex".into()),
+                        constants: Vec::new(),
                         buffers: vec![],
                     },
                     fragment: Some(FragmentState {
                         shader,
                         shader_defs,
                         entry_point: Some("shade_map".into()),
+                        constants: Vec::new(),
                         targets: vec![Some(ColorTargetState {
                             format: TextureFormat::Rgba16Float,
                             blend: None,
@@ -358,7 +365,7 @@ fn prepare_veil_pipelines(
 const SEEN_MARGIN: f32 = 2.;
 
 /// Whether the view of the camera at `eye`, which projects the world with `clip_from_world`,
-/// may see anything of the sea of `params` (`veil.wgsl`): its clouds, in the box from the veil's
+/// may see anything of the sea of `params` (`veil.wesl`): its clouds, in the box from the veil's
 /// bottom to the ceiling of its volume over its field, if any of it is within the four sides of
 /// the view; or the rays of light under it, which `shafts` draws around the eye wherever it
 /// looks, while the eye is under the veil's bottom and the sea shades what lies under it. A
@@ -428,7 +435,7 @@ fn prepare_veil_bind_groups(
     render_device: Res<RenderDevice>,
     render_queue: Res<RenderQueue>,
     mut textures_cache: ResMut<TextureCache>,
-    views: Query<(Entity, &ViewDepthTexture, &Msaa, &ExtractedView), With<VeilView>>,
+    views: Query<(Entity, &ViewDepthStencilTexture, &Msaa, &ExtractedView), With<VeilView>>,
     shade_pipeline: Res<VeilShadePipeline>,
     mut shade: ResMut<VeilShadeBindGroup>,
 ) {
@@ -511,11 +518,11 @@ fn prepare_veil_bind_groups(
             &render_device,
             TextureDescriptor {
                 label: Some("veil_depth_copy"),
-                size: depth.texture.size(),
+                size: depth.texture().size(),
                 mip_level_count: 1,
-                sample_count: depth.texture.sample_count(),
+                sample_count: depth.texture().sample_count(),
                 dimension: TextureDimension::D2,
-                format: depth.texture.format(),
+                format: depth.texture().format(),
                 // (a multisampled texture must be one a pass can draw into)
                 usage: TextureUsages::COPY_DST
                     | TextureUsages::TEXTURE_BINDING
@@ -578,7 +585,7 @@ fn draw_veil(
     view: ViewQuery<(
         &ExtractedCamera,
         &ViewTarget,
-        &ViewDepthTexture,
+        &ViewDepthStencilTexture,
         &ViewUniformOffset,
         &VeilPipelineId,
         &VeilBindGroups,
@@ -594,9 +601,9 @@ fn draw_veil(
     if groups.0.is_empty() {
         return;
     }
-    let size: Extent3d = depth.texture.size();
+    let size: Extent3d = depth.texture().size();
     ctx.command_encoder().copy_texture_to_texture(
-        depth.texture.as_image_copy(),
+        depth.texture().as_image_copy(),
         copy.0.texture.as_image_copy(),
         size,
     );
@@ -643,13 +650,18 @@ mod tests {
     /// The projection of a camera at `eye` looking toward `toward`, as Bevy's: perspective,
     /// its far plane at infinity, its depth reversed.
     fn clip_from_world(eye: Vec3, toward: Vec3) -> Mat4 {
-        let projection = Mat4::perspective_infinite_reverse_rh(70f32.to_radians(), 16. / 9., 0.1);
+        let projection =
+            bevy::math::proj::perspective_infinite_reverse(70f32.to_radians(), 16. / 9., 0.1);
         let up = if toward.y.abs() > 0.9 {
             Vec3::Z
         } else {
             Vec3::Y
         };
-        projection * Mat4::look_to_rh(eye, toward, up)
+        projection
+            * Transform::from_translation(eye)
+                .looking_to(toward, up)
+                .to_matrix()
+                .inverse()
     }
 
     /// A sea over the field from `(0, 0)` 200 blocks wide, between the heights 40 and 100.
@@ -735,8 +747,8 @@ mod tests {
     fn the_pass_of_the_sky_is_found_by_its_name() {
         let lock = include_str!("../../../../../Cargo.lock");
         assert!(
-            lock.contains("name = \"bevy_pbr\"\nversion = \"0.19.1\""),
-            "Bevy is no longer 0.19.1: check that its pass of the sky is still \
+            lock.contains("name = \"bevy_pbr\"\nversion = \"0.20.1\""),
+            "Bevy is no longer 0.20.1: check that its pass of the sky is still \
              `bevy_pbr::atmosphere::node::render_sky`, then update this test"
         );
         let mut schedule = Schedule::new(Passes);

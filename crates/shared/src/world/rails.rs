@@ -14,7 +14,8 @@
 //! and braked by one that does not, and slows down by itself. Off the rails it falls and slides
 //! to a stop (`slide`). The server moves the minecarts (`server::mob::minecart`).
 
-use bevy::math::{bounding::Aabb3d, IVec3, Vec3};
+use bevy::math::{IVec3, Vec3};
+use bevy::shape::Aabb3d;
 
 use super::signal::power_at;
 use super::{BlockData, BlockDirection, BlockHitbox, BlockId, ChunkMap, SignalKind};

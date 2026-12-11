@@ -150,7 +150,9 @@ pub fn camouflage_octopuses(
         } else {
             (camouflage.blend - dt / SHOW_SECONDS).max(0.0)
         };
-        let mut meshes = meshes.iter_many_mut(children.iter_descendants(entity));
+        let mut meshes = meshes
+            .iter_many_mut(children.iter_descendants(entity))
+            .matched();
         while let Some((mesh, mut material)) = meshes.fetch_next() {
             let own = material.0.clone();
             let skin = match camouflage.skins.iter().find(|skin| skin.own == own) {

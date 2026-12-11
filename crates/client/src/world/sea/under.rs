@@ -2,7 +2,7 @@
 //! slanting down through the water from its surface, drawn for the camera of the player while its
 //! eye is in the water, with the effects on.
 //!
-//! A pass of its own draws them (`under.wgsl`), as the rain's does its drops
+//! A pass of its own draws them (`under.wesl`), as the rain's does its drops
 //! (`precipitation/render.rs`): no mesh, a triangle over the screen placed by the vertex shader,
 //! in Bevy's `Core3d` schedule after the TAA and before the bloom and the tonemapping, reading the
 //! depth of the view to stop at the world. Each pixel marches its ray through the water near the
@@ -39,7 +39,9 @@ use bevy::render::{
     },
     renderer::{RenderContext, RenderDevice, RenderQueue, ViewQuery},
     texture::GpuImage,
-    view::{ExtractedView, Msaa, ViewDepthTexture, ViewTarget, ViewUniformOffset, ViewUniforms},
+    view::{
+        ExtractedView, Msaa, ViewDepthStencilTexture, ViewTarget, ViewUniformOffset, ViewUniforms,
+    },
     GpuResourceAppExt, Render, RenderApp, RenderSystems,
 };
 use bevy::shader::Shader;
@@ -61,7 +63,7 @@ use crate::world::weather::ClientWeather;
 use crate::world::{ClientWorldMap, GraphicsSettings, ShaderQuality};
 
 /// The index of refraction of the water: the light under it is steeper than over it
-/// (`WATER_INDEX` in `chunk.wgsl`).
+/// (`WATER_INDEX` in `chunk.wesl`).
 pub const WATER_INDEX: f32 = 1.333;
 
 /// The way toward a light along `to_light` (out of the water, unit) from under the surface of the
@@ -95,7 +97,7 @@ fn shaft_steps(quality: ShaderQuality) -> u32 {
     }
 }
 
-/// The uniforms of `under.wgsl`.
+/// The uniforms of `under.wesl`.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
 pub struct UnderSeaParams {
     /// The colour of the water around the eye, the fog's, in linear RGB, and in `w` the height of
@@ -118,10 +120,12 @@ pub struct UnderSeaParams {
 /// Marks the camera of the player while its eye is under water with the effects on: the pass
 /// draws the sea around it.
 #[derive(Component, Clone, Copy, Default, ExtractComponent)]
+#[extract_app(bevy::render::RenderApp)]
 pub struct UnderSeaView;
 
 /// What the pass draws with: the occlusion map and its uniforms, `None` while nothing is drawn.
 #[derive(Resource, Clone, Default, ExtractResource)]
+#[extract_app(bevy::render::RenderApp)]
 pub struct UnderSeaDraw(pub Option<UnderSeaSources>);
 
 #[derive(Clone, Debug, PartialEq)]
@@ -132,7 +136,7 @@ pub struct UnderSeaSources {
 
 /// The sea seen from under its surface.
 pub fn under_the_sea_plugin(app: &mut App) {
-    embed_shader!(app, "under.wgsl");
+    embed_shader!(app, "under.wesl");
     app.init_resource::<UnderSeaDraw>()
         .add_plugins((
             ExtractResourcePlugin::<UnderSeaDraw>::default(),
@@ -274,7 +278,7 @@ impl FromWorld for UnderSeaPipeline {
         Self {
             layout: layout(false),
             multisampled_layout: layout(true),
-            shader: load_embedded_asset!(world, "under.wgsl"),
+            shader: load_embedded_asset!(world, "under.wesl"),
         }
     }
 }
@@ -305,12 +309,14 @@ impl SpecializedRenderPipeline for UnderSeaPipeline {
                 shader: self.shader.clone(),
                 shader_defs: shader_defs.clone(),
                 entry_point: Some("vertex".into()),
+                constants: Vec::new(),
                 buffers: vec![],
             },
             fragment: Some(FragmentState {
                 shader: self.shader.clone(),
                 shader_defs,
                 entry_point: Some("fragment".into()),
+                constants: Vec::new(),
                 targets: vec![Some(ColorTargetState {
                     format: key.format,
                     // light added to the frame (an alpha of 0), or veils over it, premultiplied
@@ -361,7 +367,7 @@ pub struct UnderSeaBindGroup {
 }
 
 /// The vertices the pass draws for `params`: a triangle over the screen for the shafts, then six
-/// for each speck of marine snow and for each bubble a puff may hold (`under.wgsl`).
+/// for each speck of marine snow and for each bubble a puff may hold (`under.wesl`).
 fn vertices(params: &UnderSeaParams) -> u32 {
     3 + 6 * params.specks + 6 * PUFFS as u32 * BUBBLES
 }
@@ -378,7 +384,7 @@ fn prepare_under_sea_bind_groups(
     images: Res<RenderAssets<GpuImage>>,
     render_device: Res<RenderDevice>,
     render_queue: Res<RenderQueue>,
-    views: Query<(Entity, &ViewDepthTexture, &Msaa), With<UnderSeaView>>,
+    views: Query<(Entity, &ViewDepthStencilTexture, &Msaa), With<UnderSeaView>>,
     stale: Query<Entity, (With<UnderSeaBindGroup>, Without<UnderSeaView>)>,
 ) {
     // a view no longer under the sea is not drawn with its last bind group
@@ -419,7 +425,7 @@ fn prepare_under_sea_bind_groups(
                 globals,
                 params,
                 &occlusion.texture_view,
-                depth.view(),
+                depth.attachment.depth_stencil_views().attachment_view(),
             )),
         );
         commands.entity(entity).insert(UnderSeaBindGroup {
@@ -566,8 +572,8 @@ mod tests {
     #[test]
     fn the_shaders_bend_the_light_as_the_game_does() {
         for source in [
-            include_str!("under.wgsl"),
-            include_str!("../rendering/chunk.wgsl"),
+            include_str!("under.wesl"),
+            include_str!("../rendering/chunk.wesl"),
         ] {
             assert_eq!(wgsl_constant(source, "WATER_INDEX"), WATER_INDEX);
         }

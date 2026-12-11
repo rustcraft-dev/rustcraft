@@ -386,7 +386,7 @@ fn spawn_views(commands: &mut Commands, assets: &AssetServer, map: &SystemMap, r
         ))
         .observe(drag_the_views)
         .observe(zoom_the_views)
-        .observe(|_: On<Pointer<Press>>, mut map: ResMut<SystemMap>| map.dragged = false)
+        .observe(|_: On<PointerPress>, mut map: ResMut<SystemMap>| map.dragged = false)
         .observe(choose_on_click)
         .id();
     commands.spawn((
@@ -577,7 +577,7 @@ fn press(
 
 /// A drag moves the plane of the system, or turns the ball under the cursor.
 fn drag_the_views(
-    drag: On<Pointer<Drag>>,
+    drag: On<PointerDrag>,
     ui_scale: Res<UiScale>,
     views: Query<&ComputedNode, With<SystemPane>>,
     sight: Res<SolarSight>,
@@ -621,7 +621,7 @@ fn ball_radius(view: Vec2, near: f32) -> f32 {
 
 /// The wheel zooms around the cursor.
 fn zoom_the_views(
-    scroll: On<Pointer<Scroll>>,
+    scroll: On<PointerScroll>,
     ui_scale: Res<UiScale>,
     views: Query<(&ComputedNode, &UiGlobalTransform), With<SystemPane>>,
     sight: Res<SolarSight>,
@@ -641,9 +641,8 @@ fn zoom_the_views(
         map.near = (map.near * by).clamp(1.0, MOST_BALL_ZOOM);
         return;
     }
-    let from_middle = from_view_centre(scroll.pointer_location.position, node, &ui_scale)
-        + view / 2.0
-        - middle_of(view);
+    let from_middle =
+        from_view_centre(scroll.pointer.position, node, &ui_scale) + view / 2.0 - middle_of(view);
     let before = Chart::of(&map, &sight.solar, view).scale;
     map.zoom = (map.zoom * by).clamp(1.0, MOST_ZOOM);
     let after = Chart::of(&map, &sight.solar, view).scale;
@@ -652,7 +651,7 @@ fn zoom_the_views(
 
 /// A click on a body of the system chooses it.
 fn choose_on_click(
-    click: On<Pointer<Click>>,
+    click: On<PointerClick>,
     ui_scale: Res<UiScale>,
     views: Query<(&ComputedNode, &UiGlobalTransform), With<SystemPane>>,
     sight: Res<SolarSight>,
@@ -665,7 +664,7 @@ fn choose_on_click(
     if map.dragged || map.view != MapView::System || click.button != PointerButton::Primary {
         return;
     }
-    let at = from_view_centre(click.pointer_location.position, node, &ui_scale) + view / 2.0;
+    let at = from_view_centre(click.pointer.position, node, &ui_scale) + view / 2.0;
     if let Some(lock) = body_at(&map, sight, view, at) {
         map.chosen = lock;
         map.since = f32::MAX;

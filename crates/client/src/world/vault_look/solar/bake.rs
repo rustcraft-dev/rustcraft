@@ -309,7 +309,7 @@ const RELIEF: f32 = 0.3;
 const SEA: f32 = 0.7;
 
 /// What of the colour of the water of a round Earth is seen from space (`from_space` in
-/// `surface.wgsl`).
+/// `surface.wesl`).
 const SEA_FROM_SPACE: Vec3 = Vec3::new(0.3, 0.5, 0.65);
 
 /// `ground`, of a round Earth, with the colour it has from space.

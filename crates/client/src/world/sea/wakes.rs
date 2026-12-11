@@ -17,7 +17,7 @@ use super::SHEET_RADIUS;
 use crate::portal::PortalCamera;
 use crate::world::ClientWorldMap;
 
-/// The points of the wakes the shaders know at most (`wakes` of `Weather` in `weather.wgsl`).
+/// The points of the wakes the shaders know at most (`wakes` of `Weather` in `weather.wesl`).
 pub const WAKE_POINTS: usize = 24;
 
 /// A mover leaves a point every this many blocks of its way.
@@ -240,9 +240,9 @@ mod tests {
 
     #[test]
     fn the_shaders_hold_as_many_points_as_they_are_told() {
-        let weather = include_str!("../rendering/weather.wgsl");
+        let weather = include_str!("../rendering/weather.wesl");
         assert!(weather.contains(&format!("wakes: array<vec4<f32>, {WAKE_POINTS}>,")));
-        let chunk = include_str!("../rendering/chunk.wgsl");
+        let chunk = include_str!("../rendering/chunk.wesl");
         assert!(chunk.contains(&format!("const WAKE_POINTS: u32 = {WAKE_POINTS}u;")));
     }
 }

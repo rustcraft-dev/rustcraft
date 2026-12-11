@@ -10,7 +10,8 @@
 
 use std::collections::HashMap;
 
-use bevy::math::{bounding::Aabb3d, IVec3, Vec3};
+use bevy::math::{IVec3, Vec3};
+use bevy::shape::Aabb3d;
 use serde::{Deserialize, Serialize};
 
 use crate::world::{BlockId, ChunkMap};

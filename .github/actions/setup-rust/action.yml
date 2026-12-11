@@ -114,7 +114,7 @@ runs:
         ~/.cache/mesa_shader_cache_db
       key: >-
         mesa-${{ runner.os }}-${{ steps.mesa.outputs.version }}-${{ steps.mesa.outputs.cpu }}-${{
-        inputs.shader-cache }}-${{ hashFiles('Cargo.lock', '**/*.wgsl') }}
+        inputs.shader-cache }}-${{ hashFiles('Cargo.lock', '**/*.wesl') }}
       restore-keys: mesa-${{ runner.os }}-${{ steps.mesa.outputs.version }}-${{ steps.mesa.outputs.cpu }}-${{ inputs.shader-cache }}-
 
   - name: Restore the shaders compiled by lavapipe
@@ -126,7 +126,7 @@ runs:
         ~/.cache/mesa_shader_cache_db
       key: >-
         mesa-${{ runner.os }}-${{ steps.mesa.outputs.version }}-${{ steps.mesa.outputs.cpu }}-${{
-        inputs.shader-cache }}-${{ hashFiles('Cargo.lock', '**/*.wgsl') }}
+        inputs.shader-cache }}-${{ hashFiles('Cargo.lock', '**/*.wesl') }}
       restore-keys: mesa-${{ runner.os }}-${{ steps.mesa.outputs.version }}-${{ steps.mesa.outputs.cpu }}-${{ inputs.shader-cache }}-
 
   # Saved on main only (a pull request reads main's), and even when a test failed: with main red

@@ -9,7 +9,8 @@
 use bevy::math::IVec3;
 use serde::{Deserialize, Serialize};
 
-use bevy::math::{bounding::Aabb3d, Vec3A};
+use bevy::math::Vec3A;
+use bevy::shape::Aabb3d;
 
 use super::{BlockDirection, BlockId, DyeColor, ItemId, ItemStack, ItemType};
 

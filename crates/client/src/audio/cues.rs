@@ -522,7 +522,7 @@ pub fn trade_cues(
 /// An offer or an enchantment clicked that cannot be had: its button, disabled, does nothing
 /// else.
 pub fn refused_click(
-    click: On<Pointer<Click>>,
+    click: On<PointerClick>,
     buttons: Query<
         (Has<TradeOffer>, Has<EnchantChoice>, Has<ForgeButton>),
         With<InteractionDisabled>,

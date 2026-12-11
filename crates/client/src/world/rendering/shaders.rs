@@ -26,8 +26,8 @@ use bevy::core_pipeline::prepass::{
 use bevy::light::atmosphere::ScatteringMedium;
 use bevy::light::{
     Atmosphere, AtmosphereEnvironmentMapLight, CascadeShadowConfig, CascadeShadowConfigBuilder,
-    DirectionalLightShadowMap, EnvironmentMapLight, FogVolume, GeneratedEnvironmentMapLight,
-    ShadowFilteringMethod, SunDisk, VolumetricFog, VolumetricLight,
+    DirectionalLightShadowMap, EnvironmentMapLight, FogVolume, ShadowFilteringMethod, SunDisk,
+    VolumetricFog, VolumetricLight,
 };
 use bevy::mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology};
 use bevy::pbr::{
@@ -102,7 +102,7 @@ pub struct ShaderFeatures {
     pub shadow_cascades: usize,
     /// How the shadows are filtered without TAA (with it, `ShadowFilteringMethod::Temporal`).
     pub shadow_filtering: ShadowFilteringMethod,
-    /// Whether the rain wets the world: darker, glossy ground and puddles (`chunk.wgsl`).
+    /// Whether the rain wets the world: darker, glossy ground and puddles (`chunk.wesl`).
     pub wet: bool,
     /// The largest mip of the bloom, in texels (`Bloom::max_mip_dimension`).
     pub bloom_mip: u32,
@@ -341,7 +341,7 @@ const NIGHT_AMBIENT_COLOR: Color = Color::srgb(0.62, 0.72, 1.);
 const SATURATION: f32 = 1.12;
 
 /// The bit of `ChunkShading::effects` by which the water reflects the screen and refracts what
-/// lies under it (`chunk.wgsl`).
+/// lies under it (`chunk.wesl`).
 pub const EFFECT_SSR: u32 = 4;
 
 /// The exposure of the camera with the physical sky and the sun at `sun_height`, as the sine
@@ -361,11 +361,15 @@ fn light_scale(ev100: f32) -> f32 {
 }
 
 pub fn shaders_plugin(app: &mut App) {
-    embed_shader!(app, "horizon.wgsl");
+    embed_shader!(app, "horizon.wesl");
     // The rays of light of the portal cameras, through their oblique near plane
     app.add_plugins(super::volumetric_fog::VolumetricFogPatchPlugin);
     app.add_plugins(MaterialPlugin::<HorizonMaterial>::default())
         .init_resource::<DirectionalLightShadowMap>();
+    // The water's look of what lies under it (`opaque_color` in `chunk.wesl`) reads the screen
+    // behind it, which Bevy 0.20 copies only for the cameras with `ScreenSpaceTransmission`;
+    // up to 0.19, every 3D camera had it
+    app.register_required_components::<Camera3d, bevy::pbr::ScreenSpaceTransmission>();
     // The time each pass takes on the GPU, for `bench_shaders`
     if std::env::var_os("RUSTCRAFT_GPU_TIMINGS").is_some() {
         app.add_plugins(bevy::render::diagnostic::RenderDiagnosticsPlugin);
@@ -380,7 +384,6 @@ pub fn shaders_plugin(app: &mut App) {
                     share_the_environment_map,
                     apply_atmosphere,
                     drop_the_sky_once_its_atmosphere_is_gone.before(apply_atmosphere),
-                    put_the_sky_map_aside_while_off,
                 )
                     .after(settle_the_sky),
                 // From the first frame: a GPU that cannot draw the sky never sees it
@@ -411,11 +414,7 @@ pub fn shaders_plugin(app: &mut App) {
         render_app.add_systems(
             bevy::render::Render,
             (
-                (
-                    forget_the_sky_tables_while_off,
-                    forget_the_sky_while_off,
-                    drop_stale_background_motion_vectors,
-                )
+                drop_stale_background_motion_vectors
                     .in_set(bevy::render::RenderSystems::PrepareAssets),
                 // Before Bevy makes the bind groups of the frame, which it would make for nothing
                 // on a frame that does not filter the map
@@ -426,6 +425,7 @@ pub fn shaders_plugin(app: &mut App) {
                 skip_the_sky_map_draw
                     .after(pace_the_sky_map_render)
                     .after(bevy::render::RenderSystems::PrepareBindGroups)
+                    .before(bevy::pbr::generate::downsampling_system)
                     .before(bevy::render::RenderSystems::Render),
             ),
         );
@@ -455,7 +455,7 @@ fn features(graphics: &GraphicsSettings) -> ShaderFeatures {
 /// they are made.
 ///
 /// A portal camera draws what the player's camera would see through the portal, into an image
-/// that the player's camera shows as it is (`portal.wgsl`): it gets what makes the picture,
+/// that the player's camera shows as it is (`portal.wesl`): it gets what makes the picture,
 /// the physical sky (its light shared, `share_the_environment_map`) and the rays of light, but
 /// not the ambient occlusion (below), and leaves to the
 /// player's camera what it does to the whole screen, the portals included: the tonemapping
@@ -517,10 +517,9 @@ fn apply_camera_features(
                     ..default()
                 },
                 features.atmosphere(),
-                // Bevy 0.19.1 makes the map once, at the size it has then
-                // (`prepare_atmosphere_probe_components`), and keeps it across the qualities
-                // and the sky switched off and on (`put_the_sky_map_aside_while_off`): the
-                // quality the camera of the world first draws the sky at sets its size
+                // Bevy 0.20 makes the map anew, at this size, each time this is inserted
+                // (`on_insert_atmosphere_environment_map_light`), and drops it with its tables
+                // when it is removed, the sky off
                 AtmosphereEnvironmentMapLight {
                     size: UVec2::splat(features.sky_map),
                     ..default()
@@ -632,7 +631,7 @@ fn apply_camera_features(
 /// missing and nothing is drawn: the player's camera must draw a frame with it alone first. The
 /// buffer, filled then, holds the atmosphere of every camera, which is the same one.
 ///
-/// Bevy 0.19.1: the environment map of the sky, which lights the world and which the chunks fade
+/// Bevy 0.20.1: the environment map of the sky, which lights the world and which the chunks fade
 /// into (`share_the_environment_map`), rests on two private internals of `bevy_pbr`:
 ///
 /// - `prepare_probe_textures` (`atmosphere/environment.rs`) gives the camera of an
@@ -646,10 +645,9 @@ fn apply_camera_features(
 /// looks out: past the chunks, the ground of the planet showed over the horizon, dark, by the
 /// order the systems happened to run in. So the portal cameras get the sky once the map is made,
 /// while the player's camera was alone, and tables of other sizes (`portal_atmosphere`), which
-/// never are the player's camera's. `forget_the_sky_tables_while_off`,
-/// `put_the_sky_map_aside_while_off` and `settle_the_sky` keep it so across the sky switched off
-/// and on;
-/// `the_sky_rests_on_the_internals_of_bevy_0_19_1` fails once Bevy is another version.
+/// never are the player's camera's. `settle_the_sky` keeps it so across the sky switched off and
+/// on (Bevy drops the map and its tables when the sky goes off, and takes them anew once it is
+/// on); `the_sky_rests_on_the_internals_of_bevy_0_20_1` fails once Bevy is another version.
 ///
 /// The player's camera's tables change only in their samples with the quality, never in size
 /// (`ShaderFeatures::small_atmosphere`): the portal cameras that have the sky take the new
@@ -816,7 +814,7 @@ pub struct SkyShown(pub bool);
 /// the atmosphere is gone and no camera has `AtmosphereSettings` left
 /// (`drop_the_sky_once_its_atmosphere_is_gone`, a frame after). Switched off for a single frame,
 /// the portal cameras kept theirs: Bevy, taking the tables of the player's sky anew
-/// (`forget_the_sky_tables_while_off`), could take a portal camera's, and the ground of the
+/// (`prepare_probe_textures`), could take a portal camera's, and the ground of the
 /// planet showed over the horizon until the next switch.
 fn settle_the_sky(
     graphics: Res<GraphicsSettings>,
@@ -852,56 +850,6 @@ fn drop_the_sky_once_its_atmosphere_is_gone(
     }
 }
 
-/// The map of the sky Bevy made for the player's camera (`AtmosphereEnvironmentMapLight`), put
-/// aside while the physical sky is off (`put_the_sky_map_aside_while_off`).
-#[derive(Component)]
-struct SkyMapAside(GeneratedEnvironmentMapLight);
-
-/// Puts aside the map of the sky of the player's camera while the physical sky is off, and gives
-/// it back once it is on again, for Bevy to make anew. Bevy 0.19.1 makes the map once
-/// (`prepare_atmosphere_probe_components`, which leaves a camera that has its private
-/// `AtmosphereEnvironmentMap`), and keeps it, and its `EnvironmentMapLight`, once the
-/// atmosphere goes: off, the world was still lit by the sky of the moment it went off. And it
-/// draws the map with the tables of the atmosphere it took once, on the camera's render entity
-/// (`prepare_probe_textures`, `AtmosphereProbeTextures`): on again, the camera's tables were
-/// new textures (`TextureCache::get` drops those unused for 3 frames), the map was drawn with
-/// the old ones, as they were when the sky went off, and the chunks faded into a sky of dusk at
-/// noon: `forget_the_sky_tables_while_off` takes them from the same render entity while the sky
-/// is off, and Bevy takes them anew once it is on, the player's camera alone with an atmosphere
-/// then (`settle_the_sky`, `give_portal_cameras_the_sky`).
-fn put_the_sky_map_aside_while_off(
-    shown: Res<SkyShown>,
-    cameras: Query<
-        (
-            Entity,
-            Option<&GeneratedEnvironmentMapLight>,
-            Option<&SkyMapAside>,
-        ),
-        (With<Camera3d>, Without<PortalCamera>),
-    >,
-    mut was_on: Local<Option<bool>>,
-    mut commands: Commands,
-) {
-    let on = shown.0;
-    if was_on.replace(on).is_none_or(|was_on| was_on == on) {
-        return;
-    }
-    for (camera, generated, aside) in &cameras {
-        let mut entity = commands.entity(camera);
-        match (on, generated, aside) {
-            (false, Some(generated), _) => {
-                entity
-                    .insert(SkyMapAside(generated.clone()))
-                    .remove::<(GeneratedEnvironmentMapLight, EnvironmentMapLight)>();
-            }
-            (true, _, Some(aside)) => {
-                entity.insert(aside.0.clone()).remove::<SkyMapAside>();
-            }
-            _ => {}
-        }
-    }
-}
-
 /// Drops Bevy's cached background motion-vector pass from cameras that no longer have
 /// `MotionVectorPrepass`. Bevy 0.19 leaves those components on the render entity when TAA turns
 /// off while `DepthPrepass` stays on (e.g. Medium -> Low), which fails wgpu validation against
@@ -927,93 +875,10 @@ fn drop_stale_background_motion_vectors(
     }
 }
 
-/// The name Bevy 0.19.1 gives the tables of the atmosphere it draws the map of the sky with,
-/// taken once on the camera's render entity (`bevy_pbr::atmosphere::environment`, private).
-const PROBE_TEXTURES: &str = "bevy_pbr::atmosphere::environment::AtmosphereProbeTextures";
-
-/// Bevy 0.19.1: in the render world, takes from the cameras whose atmosphere is gone, the sky
-/// off, the tables of the atmosphere Bevy drew their map of the sky with
-/// (`AtmosphereProbeTextures`, private, found by its name, which Bevy's `debug` feature keeps),
-/// so that Bevy takes them anew from
-/// the camera once the sky is on again (`prepare_probe_textures`). It kept them: the camera's
-/// own tables were new textures by then (`TextureCache::get` drops those unused for 3 frames)
-/// and the map was drawn with the old ones, as they were when the sky went off: the chunks
-/// faded into a sky of dusk at noon. It takes them anew while the player's camera is alone with
-/// an atmosphere (`settle_the_sky`, `give_portal_cameras_the_sky`). The name needs Bevy's
-/// `debug` feature, which `crates/client/Cargo.toml` asks of `bevy_utils`. Only the player's camera has
-/// an `AtmosphereEnvironmentMapLight` here; on a `LightProbe` entity, which never has an
-/// `ExtractedAtmosphere`, Bevy would make the tables again every frame.
-fn forget_the_sky_tables_while_off(
-    world: &mut World,
-    mut probe_textures: Local<Option<bevy::ecs::component::ComponentId>>,
-    mut frames_without: Local<u32>,
-    mut looked_among: Local<usize>,
-) {
-    // Looked for again only once more components are known
-    let known = world.components().len();
-    if probe_textures.is_none() && known != *looked_among {
-        *looked_among = known;
-        *probe_textures = world
-            .components()
-            .iter_registered()
-            .find(|info| info.name().to_string() == PROBE_TEXTURES)
-            .map(|info| info.id());
-    }
-    // Not yet made, as long as the sky was never on; still not a second after it is, Bevy
-    // changed
-    let Some(probe_textures) = *probe_textures else {
-        let sky = world
-            .query_filtered::<(), With<bevy::pbr::ExtractedAtmosphere>>()
-            .iter(world)
-            .next()
-            .is_some();
-        if sky {
-            *frames_without += 1;
-            if *frames_without == 60 {
-                error!(
-                    "No {PROBE_TEXTURES} in the render world: switched off and on, the sky's map \
-                     will keep the tables of the moment it went off"
-                );
-            }
-        }
-        return;
-    };
-    let mut query = QueryBuilder::<Entity, Without<bevy::pbr::ExtractedAtmosphere>>::new(world)
-        .with_id(probe_textures)
-        .build();
-    let stale: Vec<Entity> = query.iter(world).collect();
-    for entity in stale {
-        world.entity_mut(entity).remove_by_id(probe_textures);
-    }
-}
-
-/// Bevy 0.19.1: in the render world, takes from the cameras whose atmosphere is gone, the sky
-/// off, the offset of their atmosphere's transforms (`AtmosphereTransformsOffset`), which Bevy
-/// puts again every frame on those that have one (`prepare_atmosphere_transforms`). It kept
-/// it, with the rest of what its passes of the sky draw with (`render_sky`,
-/// `atmosphere_luts`), so the sky was still drawn, its pipeline made for a screen of 16-bit
-/// floats (`Hdr`), into the 8-bit screen of the camera without shaders: wgpu refused the frame
-/// and the game quit. Both passes need this offset, so without it neither draws.
-fn forget_the_sky_while_off(
-    cameras: Query<
-        Entity,
-        (
-            With<bevy::pbr::resources::AtmosphereTransformsOffset>,
-            Without<bevy::pbr::ExtractedAtmosphere>,
-        ),
-    >,
-    mut commands: Commands,
-) {
-    for camera in &cameras {
-        commands
-            .entity(camera)
-            .remove::<bevy::pbr::resources::AtmosphereTransformsOffset>();
-    }
-}
-
 /// How often the environment map of the sky is made again, handed to the render world
 /// (`pace_the_sky_map`, `SkyMapPacer`).
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq, ExtractResource)]
+#[extract_app(bevy::render::RenderApp)]
 pub struct SkyMapPace {
     /// At least every this many frames (`ShaderFeatures::sky_map_period`).
     pub period: u32,
@@ -1090,7 +955,7 @@ struct SkyMapFrame {
 
 /// Decides, frame after frame, whether Bevy draws the environment map of the sky
 /// (`atmosphere_environment`, in the frame's render graph) and filters it into the light of
-/// the sky (`downsampling_system` and `filtering_system`, before the graph). Bevy 0.19.1 does
+/// the sky (`downsampling_system` and `filtering_system`, before the graph). Bevy 0.20.1 does
 /// both on every frame: on an Iris Xe, 21 ms of a frame at 512 texels a side. The sky changes
 /// slowly: the map is drawn again on every frame for a while once it is new or the quality
 /// changed (`SKY_MAP_WARM_FRAMES`), when the light of the sky turns, dims or brightens, when its
@@ -1145,7 +1010,7 @@ impl SkyMapPacer {
     }
 }
 
-/// The name Bevy 0.19.1 gives the bind group it draws the map of the sky with, made again on
+/// The name Bevy 0.20.1 gives the bind group it draws the map of the sky with, made again on
 /// every frame (`bevy_pbr::atmosphere::environment`, private).
 const PROBE_BIND_GROUPS: &str = "bevy_pbr::atmosphere::environment::AtmosphereProbeBindGroups";
 
@@ -1154,7 +1019,7 @@ const PROBE_BIND_GROUPS: &str = "bevy_pbr::atmosphere::environment::AtmospherePr
 #[derive(Resource, Default)]
 struct SkyMapDraw(bool);
 
-/// Bevy 0.19.1: in the render world, once the textures of the frame are made and before its bind
+/// Bevy 0.20.1: in the render world, once the textures of the frame are made and before its bind
 /// groups are, decides with `SkyMapPacer` whether the map of the sky is drawn and filtered this
 /// frame. On a frame that does not filter it, takes from the cameras of the sky's map the
 /// texture the filtering works in (`IntermediateTextures`, which Bevy gives them again on each
@@ -1218,7 +1083,7 @@ fn pace_the_sky_map_render(
     }
 }
 
-/// Bevy 0.19.1: once the bind groups of the frame are made, takes from the cameras of the sky's
+/// Bevy 0.20.1: once the bind groups of the frame are made, takes from the cameras of the sky's
 /// map the bind groups of the map (`AtmosphereProbeBindGroups`, private, found by its name,
 /// which Bevy's `debug` feature keeps) on a frame `pace_the_sky_map_render` does not draw it:
 /// `atmosphere_environment` draws it with them in the render graph of each camera with an
@@ -1237,8 +1102,8 @@ fn skip_the_sky_map_draw(
         *probe_groups = world
             .components()
             .iter_registered()
-            .find(|info| info.name().to_string() == PROBE_BIND_GROUPS)
-            .map(|info| info.id());
+            .find(|(_, info)| info.name().to_string() == PROBE_BIND_GROUPS)
+            .map(|(id, _)| id);
     }
     let found: Vec<Entity> = maps.iter(world).collect();
     if probe_groups.is_none() && !found.is_empty() {
@@ -1413,7 +1278,7 @@ fn follow_cameras_with_haze(
 }
 
 /// The water reflects the screen and refracts what lies under it, or is blended over it as
-/// before the shaders. It does only with the effects on: `chunk.wgsl` draws what lies under it
+/// before the shaders. It does only with the effects on: `chunk.wesl` draws what lies under it
 /// with the water's own shading (`EFFECT_WATER`), and opaque without it, the water would be a
 /// slab of its texture.
 fn apply_water_features(
@@ -1451,7 +1316,7 @@ fn apply_water_features(
 }
 
 /// With the physical sky, above the water, the chunks fade into the sky itself, which
-/// `chunk.wgsl` reads from the environment map of the atmosphere where the fog is transparent;
+/// `chunk.wesl` reads from the environment map of the atmosphere where the fog is transparent;
 /// the atmosphere draws the sky over a black background. `underwater_fog_system` gives them
 /// back their colours without it, and so does a zone of the worldgen mods (`zone_look`), whose
 /// fog is its own.
@@ -1590,7 +1455,7 @@ pub(crate) fn cloud_brightness(graphics: Option<&GraphicsSettings>) -> f32 {
 }
 
 /// The ring around the camera, under the horizon and past the chunks, of the colour of the sky
-/// at the horizon (`horizon.wgsl`): without it, the ground of the planet of the atmosphere
+/// at the horizon (`horizon.wesl`): without it, the ground of the planet of the atmosphere
 /// would show there.
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 pub struct HorizonMaterial {
@@ -1606,11 +1471,11 @@ pub struct HorizonMaterial {
 
 impl Material for HorizonMaterial {
     fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("horizon.wgsl"))
+        embedded_shader(embedded_path!("horizon.wesl"))
     }
 
     fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("horizon.wgsl"))
+        embedded_shader(embedded_path!("horizon.wesl"))
     }
 
     // Its top fades into the sky drawn by the atmosphere, which is a bit different
@@ -1684,7 +1549,7 @@ fn horizon_ring() -> Mesh {
 
 /// Keeps the horizon skirt around the camera of the world, the player's (or the bench's), past
 /// the corners of the chunks shown, and past the globe painted under the vault (`globe`), with
-/// the physical sky only. A portal camera draws it around itself (`horizon.wgsl`).
+/// the physical sky only. A portal camera draws it around itself (`horizon.wesl`).
 fn follow_camera_with_horizon(
     graphics: Res<GraphicsSettings>,
     render_distance: Res<RenderDistance>,
@@ -1751,7 +1616,7 @@ mod tests {
     use shared::world::WeatherKind;
     use shared::NOON_IN_DAY;
 
-    /// The liquids' material is opaque only while `chunk.wgsl` draws what lies under the water
+    /// The liquids' material is opaque only while `chunk.wesl` draws what lies under the water
     /// (`water_surface`), which takes the water's own shading (`EFFECT_WATER`, on with the
     /// effects) and the screen's (`EFFECT_SSR`): with either off, an opaque material showed the
     /// water as a slab of its texture. The target frame rate turns the effects off before the
@@ -2119,7 +1984,6 @@ mod tests {
                 drop_the_sky_once_its_atmosphere_is_gone
                     .before(apply_atmosphere)
                     .after(settle_the_sky),
-                put_the_sky_map_aside_while_off.after(settle_the_sky),
             ),
         );
         let images = Assets::<Image>::default();
@@ -2173,74 +2037,19 @@ mod tests {
         );
     }
 
-    /// Switched off, the player's camera puts the map Bevy made of the sky aside, and no longer
-    /// lights the world with it; switched on again, it gets it back, made anew, and a new render
-    /// entity, on which Bevy takes the tables of the sky afresh.
-    #[test]
-    fn switched_off_and_on_the_sky_map_is_put_aside_then_made_anew() {
-        use bevy::light::GeneratedEnvironmentMapLight;
-        let mut app = App::new();
-        app.insert_resource(GraphicsSettings {
-            shaders: ShaderQuality::High,
-            ..default()
-        })
-        .init_resource::<SkyShown>()
-        .add_systems(
-            Update,
-            (
-                settle_the_sky,
-                put_the_sky_map_aside_while_off.after(settle_the_sky),
-            ),
-        );
-        let images = Assets::<Image>::default();
-        let generated = GeneratedEnvironmentMapLight {
-            environment_map: images.reserve_handle(),
-            ..default()
-        };
-        let main = app
-            .world_mut()
-            .spawn((
-                Camera3d::default(),
-                CameraController::default(),
-                generated.clone(),
-                EnvironmentMapLight::default(),
-            ))
-            .id();
-        app.update();
-        let state = |app: &App| {
-            let entity = app.world().entity(main);
-            (
-                entity.contains::<GeneratedEnvironmentMapLight>(),
-                entity.contains::<EnvironmentMapLight>(),
-                entity.contains::<SkyMapAside>(),
-            )
-        };
-        assert_eq!(state(&app), (true, true, false));
-        app.world_mut().resource_mut::<GraphicsSettings>().shaders = ShaderQuality::Off;
-        app.update();
-        assert_eq!(state(&app), (false, false, true));
-        app.world_mut().resource_mut::<GraphicsSettings>().shaders = ShaderQuality::High;
-        app.update();
-        assert_eq!(state(&app), (true, false, false));
-        let back = app
-            .world()
-            .get::<GeneratedEnvironmentMapLight>(main)
-            .unwrap();
-        assert_eq!(back.environment_map, generated.environment_map);
-    }
-
     /// The sky of the player's camera, with portal cameras, and switched off and on, rests on
-    /// private internals of Bevy 0.19.1 (`give_portal_cameras_the_sky`,
-    /// `forget_the_sky_tables_while_off`): another version needs them looked at again.
+    /// private internals of Bevy 0.20.1 (`give_portal_cameras_the_sky`,
+    /// `pace_the_sky_map_render`): another version needs them looked at again.
     #[test]
-    fn the_sky_rests_on_the_internals_of_bevy_0_19_1() {
+    fn the_sky_rests_on_the_internals_of_bevy_0_20_1() {
         let lock = include_str!("../../../../../Cargo.lock");
         assert!(
-            lock.contains("name = \"bevy_pbr\"\nversion = \"0.19.1\"")
-                && lock.contains("name = \"bevy_render\"\nversion = \"0.19.1\""),
-            "Bevy is no longer 0.19.1: check that `prepare_probe_textures` still takes the \
+            lock.contains("name = \"bevy_pbr\"\nversion = \"0.20.1\"")
+                && lock.contains("name = \"bevy_render\"\nversion = \"0.20.1\""),
+            "Bevy is no longer 0.20.1: check that `prepare_probe_textures` still takes the \
              tables of the first camera once, that `TextureCache::get` still hands them out in \
-             order, and that `{PROBE_TEXTURES}` is still the name of what it takes; that \
+             order, and that removing `AtmosphereEnvironmentMapLight` still drops the map and \
+             its tables (`on_remove_atmosphere_environment_map_light`); that \
              `atmosphere_environment` still draws the sky's map with `{PROBE_BIND_GROUPS}`, \
              made again each frame, and that `downsampling_system` and `filtering_system` still \
              filter it before the render graph with `GeneratorBindGroups`, which \

@@ -8,7 +8,7 @@
 // themselves, darker underneath, by the flashes of lightning, and give their own glow; then faded
 // into the haze with their distance, and hidden by the world in front of them.
 
-#import bevy_render::view::View
+import bevy_render::view::View;
 
 // `Volume` in `volumes.rs`
 struct Volume {
@@ -43,11 +43,11 @@ struct Params {
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var<uniform> params: Params;
 @group(0) @binding(2) var<storage, read> volumes: array<Volume>;
-#ifdef MULTISAMPLED
+@if(MULTISAMPLED) {
 @group(0) @binding(3) var depth: texture_depth_multisampled_2d;
-#else
+} @else {
 @group(0) @binding(3) var depth: texture_depth_2d;
-#endif
+}
 
 const FUNNEL: u32 = 0u;
 const SKIRT: u32 = 1u;

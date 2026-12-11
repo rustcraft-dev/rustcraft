@@ -9,8 +9,9 @@
 //! the client and the server move the player with the same pose, so they agree on the boarding,
 //! on the look turned into the grid and on the velocity a player leaving it keeps.
 
-use bevy::math::{bounding::Aabb3d, IVec3, Quat, Vec3};
+use bevy::math::{IVec3, Quat, Vec3};
 use bevy::prelude::Transform;
+use bevy::shape::Aabb3d;
 use serde::{Deserialize, Serialize};
 
 use super::{parts::PartKind, Vehicle, VehicleId, VehiclePose};

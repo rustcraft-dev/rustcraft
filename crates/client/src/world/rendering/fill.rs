@@ -272,7 +272,7 @@ fn measure(chunks: &[ChunkTriangles], view: &View) -> Value {
     let rotation = Quat::from_euler(EulerRot::YXZ, view.yaw, view.pitch, 0.);
     let camera = Mat4::from_rotation_translation(rotation, view.eye);
     let aspect = FILL_WIDTH as f32 / FILL_HEIGHT as f32;
-    let projection = Mat4::perspective_rh(FOV_DEGREES.to_radians(), aspect, NEAR, 10_000.);
+    let projection = bevy::math::proj::perspective(FOV_DEGREES.to_radians(), aspect, NEAR, 10_000.);
     let view_proj = projection * camera.inverse();
 
     let (mut in_frustum, mut facing) = (0, 0);

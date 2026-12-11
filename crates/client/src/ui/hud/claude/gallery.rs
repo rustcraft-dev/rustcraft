@@ -114,7 +114,7 @@ fn fill_thumbs(
 
 /// A click on a thumbnail shows its picture large.
 fn enlarge(
-    mut click: On<Pointer<Click>>,
+    mut click: On<PointerClick>,
     thumbs: Query<&ImageNode, With<LookThumb>>,
     mut focus: ResMut<InputFocus>,
     mut commands: Commands,
@@ -152,7 +152,7 @@ fn enlarge(
                 BorderColor::all(theme::bevel_hi()),
             )],
         ))
-        .observe(|click: On<Pointer<Click>>, mut closing: Closing| {
+        .observe(|click: On<PointerClick>, mut closing: Closing| {
             closing.close(click.entity);
         })
         .observe(

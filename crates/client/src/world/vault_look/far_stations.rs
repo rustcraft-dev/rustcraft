@@ -46,7 +46,7 @@ const SHADE: f32 = 0.07;
 #[derive(Resource, Default, Debug)]
 pub struct StationPictures(pub HashMap<u32, Arc<Picture>>);
 
-/// `FarStationParams` in `far_stations.wgsl`.
+/// `FarStationParams` in `far_stations.wesl`.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
 pub struct FarStationParams {
     /// Toward the sun, and how bright the faces turned to it are.
@@ -63,7 +63,7 @@ pub struct FarStationParams {
     pub farther: f32,
 }
 
-/// What `far_stations.wgsl` draws a station with.
+/// What `far_stations.wesl` draws a station with.
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 pub struct FarStationMaterial {
     #[uniform(100)]
@@ -74,11 +74,11 @@ pub struct FarStationMaterial {
 
 impl Material for FarStationMaterial {
     fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("far_stations.wgsl"))
+        embedded_shader(embedded_path!("far_stations.wesl"))
     }
 
     fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("far_stations.wgsl"))
+        embedded_shader(embedded_path!("far_stations.wesl"))
     }
 
     // Drawn farther than it is
@@ -407,7 +407,7 @@ fn far_stations_system(
 
 /// Draws the stations from afar.
 pub fn far_stations_plugin(app: &mut App) {
-    embed_shader!(app, "far_stations.wgsl");
+    embed_shader!(app, "far_stations.wesl");
     app.add_plugins(MaterialPlugin::<FarStationMaterial>::default())
         .init_resource::<StationPictures>()
         .add_systems(

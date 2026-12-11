@@ -2,10 +2,10 @@
 // the far side of a shell around it, added to the sky, as bright as the line of sight goes near
 // the ball and the sun lights it there.
 
-#import bevy_pbr::{
+import bevy_pbr::render::{
     mesh_view_bindings::view,
     view_transformations::position_world_to_clip,
-}
+};
 
 struct Halo {
     // The middle and the radius of the ball
@@ -18,7 +18,7 @@ struct Halo {
     // many times farther than it is the halo is drawn
     thin: vec4<f32>,
 }
-@group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> halo: Halo;
+@group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> halo: Halo;
 
 struct VertexOutput {
     @builtin(position) position: vec4<f32>,

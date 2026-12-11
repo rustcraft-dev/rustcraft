@@ -478,7 +478,7 @@ pub fn draw_bodies_on(
     current_layers: &Query<Option<&RenderLayers>>,
     commands: &mut Commands,
 ) {
-    for body in bodies.iter_many(children) {
+    for body in bodies.iter_many(children).matched() {
         for entity in std::iter::once(body).chain(descendants.iter_descendants(body)) {
             if current_layers.get(entity).ok().flatten() != Some(layers) {
                 commands.entity(entity).try_insert(layers.clone());

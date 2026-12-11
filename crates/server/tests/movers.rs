@@ -4,9 +4,9 @@
 
 use std::collections::VecDeque;
 
-use bevy::math::bounding::Aabb3d;
 use bevy::math::{IVec3, Vec3};
 use bevy::prelude::{App, Transform};
+use bevy::shape::Aabb3d;
 use server::testing::{push_inputs, realtime_tick, realtime_tick_app};
 use server::ServerWorldMap;
 use shared::fixed_step_ms;

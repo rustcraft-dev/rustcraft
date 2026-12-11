@@ -1,5 +1,5 @@
 //! The fire of the engines drawn by a model (`shared::vehicles::modules`): a plume marched by a shader out of
-//! each mouth (`plume.wgsl`), the light it throws on the blocks around, the clods and the embers it
+//! each mouth (`plume.wesl`), the light it throws on the blocks around, the clods and the embers it
 //! throws, and the shake of the camera near it. Its smoke is `smoke`'s.
 
 use bevy::asset::embedded_path;
@@ -38,7 +38,7 @@ struct Fire {
     style: Style,
 }
 
-/// What a plume is made of, as `plume.wgsl` numbers it.
+/// What a plume is made of, as `plume.wesl` numbers it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Style {
     Flame = 0,
@@ -150,7 +150,7 @@ const SHAKE: f32 = 0.42;
 /// The steps of the beam of a maneuvering ring, whose box is hardly wider than it.
 const BEAM_STEPS: f32 = 16.0;
 
-/// What a plume is drawn with (`plume.wgsl`, which says what each number is).
+/// What a plume is drawn with (`plume.wesl`, which says what each number is).
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 pub struct PlumeMaterial {
     #[uniform(0)]
@@ -187,11 +187,11 @@ impl PlumeMaterial {
 
 impl Material for PlumeMaterial {
     fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("plume.wgsl"))
+        embedded_shader(embedded_path!("plume.wesl"))
     }
 
     fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("plume.wgsl"))
+        embedded_shader(embedded_path!("plume.wesl"))
     }
 
     fn alpha_mode(&self) -> AlphaMode {
@@ -251,7 +251,7 @@ pub(super) struct Puff {
 }
 
 pub(super) fn plumes_plugin(app: &mut App) {
-    embed_shader!(app, "plume.wgsl");
+    embed_shader!(app, "plume.wesl");
     app.add_plugins(MaterialPlugin::<PlumeMaterial>::default())
         .init_resource::<EngineLights>()
         .add_systems(OnExit(GameState::Game), forget_lights);

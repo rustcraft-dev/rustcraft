@@ -7,9 +7,9 @@
 
 use std::hash::Hash;
 
-use bevy::math::bounding::{Aabb3d, BoundingVolume};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
+use bevy::shape::{Aabb3d, BoundingVolume};
 use shared::players::Player;
 use shared::world::{Globes, MobId, Seam, ServerMob};
 

@@ -190,7 +190,7 @@ pub fn sun_casters_plugin(app: &mut App) {
 mod tests {
     use bevy::camera::primitives::Frustum;
     use bevy::ecs::system::RunSystemOnce;
-    use bevy::math::primitives::ViewFrustum;
+    use bevy::shape::ViewFrustum;
 
     use super::*;
 
@@ -204,7 +204,8 @@ mod tests {
         let view = world.spawn_empty().id();
         // two boxes side by side, seen from the sun above
         let cascade = |x: f32| {
-            let clip = Mat4::orthographic_rh(x - 10.0, x + 10.0, -10.0, 10.0, -100.0, 100.0);
+            let clip =
+                bevy::math::proj::orthographic(x - 10.0, x + 10.0, -10.0, 10.0, -100.0, 100.0);
             Frustum(ViewFrustum::from_clip_from_world(&clip))
         };
         let mut frusta = CascadesFrusta::default();

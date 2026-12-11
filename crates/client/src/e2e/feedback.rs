@@ -24,7 +24,7 @@ fn listen(h: &mut Harness) {
     let world = h.world_mut();
     world.init_resource::<Heard>();
     world.add_observer(
-        |added: On<Add, Voice>,
+        |added: On<Add<Voice>>,
          voices: Query<&Voice>,
          assets: Res<AssetServer>,
          mut heard: ResMut<Heard>| {

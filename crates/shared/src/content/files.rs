@@ -27,8 +27,8 @@ use std::fmt;
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 
-use bevy::math::bounding::Aabb3d;
 use bevy::math::Vec3A;
+use bevy::shape::Aabb3d;
 use serde::de::{self, Deserializer, MapAccess, Visitor};
 use serde::Deserialize;
 

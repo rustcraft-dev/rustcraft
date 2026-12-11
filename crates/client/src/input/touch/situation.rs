@@ -2,8 +2,8 @@
 //! long press stand for, and the buttons that are of use now.
 
 use bevy::ecs::system::SystemParam;
-use bevy::math::bounding::Aabb3d;
 use bevy::prelude::*;
+use bevy::shape::Aabb3d;
 use shared::players::accessories::AccessoryMove;
 use shared::players::{
     blocks::aim, hunger::EAT_MS, inventory::OFFHAND_SLOT, melee, Player, ViewMode,

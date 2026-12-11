@@ -1,4 +1,4 @@
-//! The volumes of the disasters, drawn by a pass of their own after the TAA (`volumes.wgsl`): the
+//! The volumes of the disasters, drawn by a pass of their own after the TAA (`volumes.wesl`): the
 //! funnel of a tornado, the dust it raises at its foot, the wall cloud it hangs from and the rain
 //! behind it; the column of an eruption, its glowing root and its umbrella, and the burning
 //! clouds that roll down its slopes. Each is a shape the shader marches through, lit by the sun
@@ -29,7 +29,9 @@ use bevy::render::{
         UniformBuffer, VertexState,
     },
     renderer::{RenderContext, RenderDevice, RenderQueue, ViewQuery},
-    view::{ExtractedView, Msaa, ViewDepthTexture, ViewTarget, ViewUniformOffset, ViewUniforms},
+    view::{
+        ExtractedView, Msaa, ViewDepthStencilTexture, ViewTarget, ViewUniformOffset, ViewUniforms,
+    },
     GpuResourceAppExt, Render, RenderApp, RenderSystems,
 };
 use bevy::shader::Shader;
@@ -56,7 +58,7 @@ use crate::world::under_veil::{sky_tick, UnderVeil};
 use crate::world::weather::ClientWeather;
 use crate::world::{ClientWorldMap, GraphicsSettings, ShaderQuality};
 
-/// The kinds of volume (`Volume::kind`), as `volumes.wgsl` shapes them.
+/// The kinds of volume (`Volume::kind`), as `volumes.wesl` shapes them.
 pub const FUNNEL: u32 = 0;
 pub const SKIRT: u32 = 1;
 pub const WALL_CLOUD: u32 = 2;
@@ -75,7 +77,7 @@ pub const MOST_VOLUMES: usize = 32;
 const HDR_EMISSION: f32 = 4.0;
 const LDR_EMISSION: f32 = 1.0;
 
-/// A volume as the pass reads it (`Volume` in `volumes.wgsl`).
+/// A volume as the pass reads it (`Volume` in `volumes.wesl`).
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
 pub struct Volume {
     /// The middle of its foot.
@@ -99,7 +101,7 @@ pub struct Volume {
     pub bound: Vec4,
 }
 
-/// The uniforms of `volumes.wgsl`.
+/// The uniforms of `volumes.wesl`.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
 pub struct VolumeParams {
     /// The direction toward the sun or the moon, and in `w` how much it shapes the volumes.
@@ -120,6 +122,7 @@ pub struct VolumeParams {
 /// The volumes the pass draws, kept up to date in the main world and handed to the render
 /// world. `None` while none is seen: the pass then draws nothing.
 #[derive(Resource, Clone, Default, ExtractResource)]
+#[extract_app(bevy::render::RenderApp)]
 pub struct VolumesDraw(pub Option<(Vec<Volume>, VolumeParams)>);
 
 /// The volumes of others than the disasters, drawn with theirs: the smoke of the engines.
@@ -345,7 +348,7 @@ pub fn eruption_volumes(spec: &DisasterSpec, seconds: f32, presence: f32, out: &
 
 /// The volumes the pass draws, in the render world too.
 pub fn volumes_plugin(app: &mut App) {
-    embed_shader!(app, "volumes.wgsl");
+    embed_shader!(app, "volumes.wesl");
     app.init_resource::<VolumesDraw>()
         .init_resource::<MoreVolumes>()
         .add_plugins(ExtractResourcePlugin::<VolumesDraw>::default())
@@ -520,7 +523,7 @@ impl FromWorld for VolumesPipeline {
         Self {
             layout: layout(false),
             multisampled_layout: layout(true),
-            shader: load_embedded_asset!(world, "volumes.wgsl"),
+            shader: load_embedded_asset!(world, "volumes.wesl"),
         }
     }
 }
@@ -550,12 +553,14 @@ impl SpecializedRenderPipeline for VolumesPipeline {
                 shader: self.shader.clone(),
                 shader_defs: shader_defs.clone(),
                 entry_point: Some("vertex".into()),
+                constants: Vec::new(),
                 buffers: vec![],
             },
             fragment: Some(FragmentState {
                 shader: self.shader.clone(),
                 shader_defs,
                 entry_point: Some("fragment".into()),
+                constants: Vec::new(),
                 targets: vec![Some(ColorTargetState {
                     format: key.format,
                     // What lies behind shows through as much as the volumes let it
@@ -617,7 +622,10 @@ fn prepare_volumes_bind_groups(
     view_uniforms: Res<ViewUniforms>,
     render_device: Res<RenderDevice>,
     render_queue: Res<RenderQueue>,
-    views: Query<(Entity, &ViewDepthTexture, &Msaa, Has<UnderWaterView>), With<PrecipitationView>>,
+    views: Query<
+        (Entity, &ViewDepthStencilTexture, &Msaa, Has<UnderWaterView>),
+        With<PrecipitationView>,
+    >,
 ) {
     let drawn = draw.as_ref().and_then(|draw| draw.0.as_ref());
     let Some((volumes, params)) = drawn else {
@@ -658,7 +666,7 @@ fn prepare_volumes_bind_groups(
                 view.clone(),
                 params.clone(),
                 volumes.clone(),
-                depth.view(),
+                depth.attachment.depth_stencil_views().attachment_view(),
             )),
         );
         commands

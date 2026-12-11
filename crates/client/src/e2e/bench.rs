@@ -1399,7 +1399,6 @@ pub(super) fn view_census(world: &mut World) -> serde_json::Value {
     // buffer in tables as long as their count
     let live = world
         .resource::<bevy::render::renderer::RenderInstance>()
-        .0
         .generate_report()
         .map(|report| {
             let hub = report.hub;
@@ -2598,8 +2597,8 @@ fn label(world: &World, entity: Entity) -> String {
         if ours.is_none() {
             ours = world.inspect_entity(e).ok().and_then(|mut infos| {
                 infos
-                    .find(|info| info.name().to_string().starts_with("client::"))
-                    .map(|info| info.name().shortname().to_string())
+                    .find(|(_, info)| info.name().to_string().starts_with("client::"))
+                    .map(|(_, info)| info.name().shortname().to_string())
             });
         }
         if name.is_some() && ours.is_some() {
@@ -2624,7 +2623,7 @@ fn describe(world: &World, entity: Entity) -> String {
         |_| "despawned".to_string(),
         |infos| {
             let names: Vec<String> = infos
-                .map(|info| info.name().shortname().to_string())
+                .map(|(_, info)| info.name().shortname().to_string())
                 .filter(|name| !name.starts_with("Computed") && !name.contains("Transform"))
                 .take(8)
                 .collect();

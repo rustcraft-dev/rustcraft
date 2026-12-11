@@ -109,7 +109,7 @@ pub struct Clouds {
 }
 
 /// What the shaders need to cast the shadows of the clouds of a clear sky on the ground
-/// (`cloud_shade` in `sky.wgsl`), through `WeatherShading`.
+/// (`cloud_shade` in `sky.wesl`), through `WeatherShading`.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct CloudShadows {
     /// From the world to the pattern of the clouds, in blocks: cell `c` spans `c * CELL` to

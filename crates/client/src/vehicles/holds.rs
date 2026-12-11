@@ -2,7 +2,7 @@
 //! drawn in them. A boat floats over the world's water, which fills the cells its hull takes; in
 //! its hold, under the waterline, that water would show, as if it flooded it. The chunk shader
 //! drops the faces of the liquids inside the boxes of the holds nearest the camera
-//! (`HeldLights::holds` in `chunk.wgsl`), as the vehicles are posed.
+//! (`HeldLights::holds` in `chunk.wesl`), as the vehicles are posed.
 
 use bevy::math::Affine3A;
 use bevy::prelude::*;
@@ -12,7 +12,7 @@ use crate::portal::PortalCamera;
 use crate::world::ClientWorldMap;
 
 /// How many holds the shader keeps the water out of: those nearest the camera. Keep it in sync
-/// with `MAX_HOLDS` in `chunk.wgsl`.
+/// with `MAX_HOLDS` in `chunk.wesl`.
 pub const MAX_HOLDS: usize = 8;
 
 /// A hold as the shader reads it: the three rows of the turn and the move that take a point of

@@ -3,7 +3,8 @@ use std::fmt;
 
 use super::{palette::Form, GameElementId, ItemId, Tool, ToolKind};
 use crate::content::{content, Behaviour, BlockFlags};
-use bevy::math::{bounding::Aabb3d, IVec3, Vec3A};
+use bevy::math::{IVec3, Vec3A};
+use bevy::shape::Aabb3d;
 use rand::Rng;
 use serde::de::{self, EnumAccess, VariantAccess, Visitor};
 use serde::{ser, Deserialize, Deserializer, Serialize, Serializer};

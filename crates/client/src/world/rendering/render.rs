@@ -1456,7 +1456,7 @@ pub enum Shading {
     #[default]
     Near,
     /// As `Near`, but the faces no light reaches, of neither the sky nor a block, merge across
-    /// their ambient occlusion (`Lighting::merge_dark`). `chunk.wgsl` draws them at 3 % of the
+    /// their ambient occlusion (`Lighting::merge_dark`). `chunk.wesl` draws them at 3 % of the
     /// light the sky would give: the shading of a dark cave shows up close, not so far away.
     Dark,
     /// Flat: each face takes the light of the cell in front of it, without ambient occlusion

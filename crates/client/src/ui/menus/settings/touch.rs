@@ -186,7 +186,7 @@ fn set_slider(
 /// Saves the sliders when the finger leaves one: a tap on the track sets a value that the widget
 /// never reports as final.
 fn save_on_release(
-    _: On<Pointer<Release>>,
+    _: On<PointerRelease>,
     settings: Res<InterfaceSettings>,
     paths: Res<GameFolderPaths>,
 ) {

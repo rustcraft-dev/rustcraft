@@ -249,7 +249,7 @@ pub fn spawn_world_map(
             ChildOf(root),
         ))
         .observe(drag_world_map)
-        .observe(|_: On<Pointer<Press>>, map: Option<ResMut<WorldMap>>| {
+        .observe(|_: On<PointerPress>, map: Option<ResMut<WorldMap>>| {
             if let Some(mut map) = map {
                 map.dragged = false;
             }
@@ -350,7 +350,7 @@ pub fn spawn_world_map(
 
 /// Dragging the map moves it with the cursor, and stops it following the player.
 fn drag_world_map(
-    drag: On<Pointer<Drag>>,
+    drag: On<PointerDrag>,
     ui_scale: Res<UiScale>,
     map: Option<ResMut<WorldMap>>,
     player: Query<&Transform, With<CurrentPlayerMarker>>,
@@ -369,7 +369,7 @@ fn drag_world_map(
 
 /// The wheel zooms the map around the cursor: the point of the world under it stays there.
 fn zoom_world_map_with_the_wheel(
-    scroll: On<Pointer<Scroll>>,
+    scroll: On<PointerScroll>,
     ui_scale: Res<UiScale>,
     map: Option<ResMut<WorldMap>>,
     views: Query<(&ComputedNode, &UiGlobalTransform), With<WorldMapView>>,
@@ -384,11 +384,7 @@ fn zoom_world_map_with_the_wheel(
     if scale == map.scale {
         return;
     }
-    let anchor = from_view_centre(
-        scroll.pointer_location.position,
-        views.single().ok(),
-        &ui_scale,
-    );
+    let anchor = from_view_centre(scroll.pointer.position, views.single().ok(), &ui_scale);
     let focus = map.focus.unwrap_or(player.translation.xz());
     let focus = zoom_focus(focus, anchor, map.block_px(), SCALES[scale]);
     map.scale = scale;

@@ -4,8 +4,8 @@
 // (`bubbles.rs`). There is no mesh: the vertex shader places a triangle over the screen and the
 // sprites from their index.
 
-#import bevy_render::view::View
-#import bevy_render::globals::Globals
+import bevy_render::view::View;
+import bevy_render::globals::Globals;
 
 // `UnderSeaParams` in `under.rs`
 struct Params {
@@ -33,11 +33,11 @@ struct Params {
 // For each column around the camera, wrapped, the height at which the rain stops: the surface of
 // the water open to the sky, or the roof over it (`occlusion.rs`)
 @group(0) @binding(3) var occlusion: texture_2d<f32>;
-#ifdef MULTISAMPLED
+@if(MULTISAMPLED) {
 @group(0) @binding(4) var depth: texture_depth_multisampled_2d;
-#else
+} @else {
 @group(0) @binding(4) var depth: texture_depth_2d;
-#endif
+}
 
 // `WATER_INDEX` in `under.rs`
 const WATER_INDEX: f32 = 1.333;
@@ -252,7 +252,7 @@ fn behind_world(position: vec4<f32>) -> bool {
 }
 
 // The texel of the column `column` on a map of `size` texels, wrapped around, as
-// `precipitation.wgsl` reads it.
+// `precipitation.wesl` reads it.
 fn texel_of(column: vec2<f32>, size: vec2<u32>) -> vec2<i32> {
     let side = vec2<f32>(size);
     let turn = params.home.xy;

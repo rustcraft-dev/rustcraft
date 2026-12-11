@@ -888,7 +888,7 @@ pub fn move_the_hand(
         };
         *transform = view_model_transform(offset);
         let shield = raised_shield_holder(*transform, motion.shield);
-        let mut holders = holders.iter_many_mut(children);
+        let mut holders = holders.iter_many_mut(children).matched();
         while let Some((mut holder, mut placed)) = holders.fetch_next() {
             let wanted = (motion.shown, draw, motion.enchanted);
             if (holder.wanted, holder.draw, holder.enchanted) != wanted {

@@ -500,7 +500,7 @@ pub fn poll_network_messages(
         near: own_player
             .single()
             .ok()
-            .map(|player| bevy::math::bounding::Aabb3d::new(player.position, player.half_size())),
+            .map(|player| bevy::shape::Aabb3d::new(player.position, player.half_size())),
     };
     update_world_from_network(
         &mut commands,

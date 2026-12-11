@@ -3,16 +3,16 @@
 // ground of the planet of the atmosphere. The mesh follows the player's camera; each camera
 // draws it around itself, so that a portal camera far from the player has its own.
 
-#import bevy_pbr::{
+import bevy_pbr::render::{
     mesh_functions::{get_world_from_local, mesh_position_local_to_world},
     mesh_view_bindings::view,
     view_transformations::position_world_to_clip,
-}
-#import rustcraft::sky::sky_under_horizon
+};
+import package::world::rendering::sky::sky_under_horizon;
 
 // In `x`, how far under the camera's horizontal the ground of the planet starts, as a sine:
 // lower up the vault, where the sky is drawn from higher in its air (`HorizonMaterial`)
-@group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> lowered: vec4<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> lowered: vec4<f32>;
 
 struct Vertex {
     @builtin(instance_index) instance_index: u32,

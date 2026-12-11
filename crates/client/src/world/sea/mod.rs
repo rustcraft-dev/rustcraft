@@ -1,6 +1,6 @@
 //! The sea sheet (`docs/rfcs/living-sea.md`, socket S3): one mesh around the camera, at the height
 //! of the sea, which the swell of `shared::sea` lifts and lowers in the shader of the liquids
-//! (`chunk.wgsl`, `swell.wgsl`). It is drawn with the material of the liquids, so that it is
+//! (`chunk.wesl`, `swell.wesl`). It is drawn with the material of the liquids, so that it is
 //! shaded as the water is: what lies under it, the reflections, the glint of the sun, the tint of
 //! the biomes.
 //!
@@ -69,7 +69,7 @@ const SNAP: f32 = FINEST_CELL * (1 << (RINGS - 1)) as f32;
 const SHEET_REACH: f32 = SHEET_RADIUS + SNAP * std::f32::consts::SQRT_2 + 2.0;
 
 /// The value of `UV_1.y` of the vertices of the sheet: the colour of the water and the sway that
-/// no block has (`Sway` takes 0 to 2), which `chunk.wgsl` reads as the sheet's (`SWAY_SEA`).
+/// no block has (`Sway` takes 0 to 2), which `chunk.wesl` reads as the sheet's (`SWAY_SEA`).
 const SEA_SWAY: u16 = 3;
 
 /// The chunk columns around the camera's looked at for the open sea: the sheet's radius from
@@ -419,8 +419,8 @@ fn stitch(point: Point) -> Vec2 {
 /// The sea sheet and its swell.
 pub fn sea_plugin(app: &mut App) {
     // `rustcraft::swell`, found by name once loaded: its handle is kept for good
-    embed_shader!(app, "swell.wgsl");
-    std::mem::forget::<Handle<Shader>>(load_embedded_asset!(&*app, "swell.wgsl"));
+    embed_shader!(app, "swell.wesl");
+    std::mem::forget::<Handle<Shader>>(load_embedded_asset!(&*app, "swell.wesl"));
     app.add_plugins(under::under_the_sea_plugin);
     app.init_resource::<SeaShading>()
         .init_resource::<Wakes>()
@@ -483,7 +483,7 @@ mod tests {
 
     #[test]
     fn the_shader_swells_the_sea_as_the_game_does() {
-        let source = include_str!("swell.wgsl");
+        let source = include_str!("swell.wesl");
         for (name, value) in [
             ("SWELL_LOOP", LOOP_SECS as f32),
             ("SWELL_CALM", CALM_AMPLITUDE),
@@ -537,12 +537,12 @@ mod tests {
 
     #[test]
     fn the_chunk_shader_knows_the_sheet_by_its_sway() {
-        let source = include_str!("../rendering/chunk.wgsl");
+        let source = include_str!("../rendering/chunk.wesl");
         assert_eq!(
             source
                 .lines()
                 .find_map(|line| line.strip_prefix("const SWAY_SEA: u32 = "))
-                .expect("SWAY_SEA in chunk.wgsl"),
+                .expect("SWAY_SEA in chunk.wesl"),
             format!("{SEA_SWAY}u;")
         );
         // a sway no block has

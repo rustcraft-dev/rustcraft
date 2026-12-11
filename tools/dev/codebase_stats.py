@@ -54,6 +54,7 @@ LANGUAGES: dict[str, tuple[str, str]] = {
     ".sh": ("Shell", "code"),
     ".bash": ("Shell", "code"),
     ".wgsl": ("WGSL", "code"),
+    ".wesl": ("WESL", "code"),
     ".wit": ("WIT", "code"),
     ".sql": ("SQL", "code"),
     ".css": ("CSS", "code"),

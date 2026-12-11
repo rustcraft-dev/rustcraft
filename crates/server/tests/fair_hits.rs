@@ -10,9 +10,9 @@
 //! real-time tick): the boxes it judges a blow on are those of the real-time ticks, and the time
 //! a client draws is told in them.
 
-use bevy::math::bounding::Aabb3d;
 use bevy::math::{IVec3, Vec3};
 use bevy::prelude::{App, Transform};
+use bevy::shape::Aabb3d;
 use rand::{rngs::StdRng, Rng, SeedableRng};
 use server::testing::{realtime_tick, realtime_tick_app, send_input};
 use server::ServerWorldMap;

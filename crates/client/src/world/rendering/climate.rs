@@ -1,4 +1,4 @@
-//! The climate of the columns around the player, which `chunk.wgsl` reads to colour the grass
+//! The climate of the columns around the player, which `chunk.wesl` reads to colour the grass
 //! and the leaves from the colour maps of the texture pack, as Minecraft does: each biome has
 //! its place on the colour maps, and a column takes the mean of the places of the columns
 //! around it (`BiomeBlend`), so that the colour fades across the border of two biomes.
@@ -268,6 +268,7 @@ pub(super) fn write_column(map: &mut Image, column: IVec2, texels: &[[u8; 4]]) {
 /// computed in, as the player explores, would otherwise pay. The same for the water map and for
 /// the sea map (`sea_map.rs`).
 #[derive(Resource, Clone, Default, ExtractResource)]
+#[extract_app(bevy::render::RenderApp)]
 pub struct ClimateWrites {
     map: AssetId<Image>,
     /// The texel of the corner of each column on the map, and its texels row by row: along x,

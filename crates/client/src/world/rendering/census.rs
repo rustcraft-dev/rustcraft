@@ -33,9 +33,9 @@ use std::sync::Mutex;
 use web_time::Instant;
 
 use bevy::camera::primitives::{Aabb, Frustum};
-use bevy::math::primitives::{HalfSpace, ViewFrustum};
 use bevy::math::DVec2;
 use bevy::prelude::*;
+use bevy::shape::{HalfSpace, ViewFrustum};
 use serde_json::{json, Value};
 use shared::world::{BlockData, BlockDirection, BlockId, BlockTransparency, Chunk, ChunkMap};
 use shared::CHUNK_SIZE;
@@ -1001,7 +1001,7 @@ impl Pyramid {
         Self { levels }
     }
 
-    /// Whether the box from `lo` to `hi` is hidden, as `mesh_preprocess.wgsl` tests it.
+    /// Whether the box from `lo` to `hi` is hidden, as `mesh_preprocess.wesl` tests it.
     fn occludes(&self, view: &View, lo: Vec3, hi: Vec3) -> bool {
         const NEAR: f32 = 0.04;
         let (mut uv_lo, mut uv_hi) = (Vec2::MAX, Vec2::MIN);

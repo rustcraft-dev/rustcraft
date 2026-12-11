@@ -6,7 +6,8 @@
 
 use std::sync::LazyLock;
 
-use bevy::math::{bounding::Aabb3d, IVec3, Vec3};
+use bevy::math::{IVec3, Vec3};
+use bevy::shape::Aabb3d;
 
 use super::{
     collision::{check_box_collision, check_player_collision, is_player_in_liquid},

@@ -39,7 +39,7 @@ impl ToneCurve {
     }
 
     /// The linear colour on screen of the linear colour `stimulus`, as `tone_mapping` in Bevy's
-    /// `tonemapping_shared.wgsl` computes it: the LUT sampled at `stimulus / (stimulus + 1)`,
+    /// `tonemapping_shared.wesl` computes it: the LUT sampled at `stimulus / (stimulus + 1)`,
     /// between the centres of its texels.
     #[cfg(test)]
     pub fn apply(&self, stimulus: Vec3) -> Vec3 {

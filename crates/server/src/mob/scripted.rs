@@ -156,8 +156,9 @@ fn attack(
 mod tests {
     use super::*;
     use crate::mob::behavior::apply_gravity;
-    use bevy::math::{bounding::Aabb3d, IVec3, Vec3Swizzles};
+    use bevy::math::{IVec3, Vec3Swizzles};
     use bevy::prelude::Transform;
+    use bevy::shape::Aabb3d;
     use rand::{rngs::StdRng, SeedableRng};
     use shared::players::game_mode::MAX_HEALTH;
     use shared::world::{BlockId, MobKind};

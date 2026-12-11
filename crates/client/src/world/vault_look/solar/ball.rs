@@ -3,7 +3,7 @@
 //! (`Sight::earth`, `Sight::planet`).
 //!
 //! One mesh serves them all, a cube pushed onto the ball, raised by the heights of each one's
-//! ground (`bake`) in `ball.wgsl`. From the Earth the planets are drawn as far as it takes for
+//! ground (`bake`) in `ball.wesl`. From the Earth the planets are drawn as far as it takes for
 //! the physical sky to lay the whole of its air before them (`FARTHER`): pale by day, red on the
 //! horizon, as the moon is. At home, where its chunks are shown, a ball sinks under them
 //! (`INSET`), and carries its ground on past them.
@@ -82,7 +82,7 @@ const EARTH_SIDE: usize = 512;
 const EARTH_SIDE: usize = 256;
 pub const PLANET_SIDE: usize = 256;
 const EARTH_KEPT: usize = 128;
-/// The side of the map of the land around the player, in texels: `DETAIL_SIDE` in `ball.wgsl`.
+/// The side of the map of the land around the player, in texels: `DETAIL_SIDE` in `ball.wesl`.
 pub const DETAIL_SIDE: usize = 512;
 const CLOUD_SIDE: usize = 256;
 /// How many days the clouds of the Earth take to go around it.
@@ -91,7 +91,7 @@ const CLOUD_DAYS: f64 = 5.;
 const EARTH_AIR: Vec3 = Vec3::new(0.16, 0.4, 1.0);
 pub const DUST: Vec3 = Vec3::new(0.86, 0.46, 0.27);
 
-/// `Ball` in `surface.wgsl`.
+/// `Ball` in `surface.wesl`.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
 pub struct BallParams {
     pub centre: Vec4,
@@ -117,7 +117,7 @@ pub struct BallParams {
     pub soft: f32,
 }
 
-/// What `ball.wgsl` draws a ball with.
+/// What `ball.wesl` draws a ball with.
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 pub struct BallMaterial {
     #[uniform(100)]
@@ -140,11 +140,11 @@ pub struct BallMaterial {
 
 impl Material for BallMaterial {
     fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("ball.wgsl"))
+        embedded_shader(embedded_path!("ball.wesl"))
     }
 
     fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("ball.wgsl"))
+        embedded_shader(embedded_path!("ball.wesl"))
     }
 
     // Raised in its vertex shader only, and drawn farther than it is
@@ -169,7 +169,7 @@ impl Material for BallMaterial {
     }
 }
 
-/// `Halo` in `halo.wgsl`.
+/// `Halo` in `halo.wesl`.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
 pub struct HaloParams {
     pub centre: Vec4,
@@ -186,11 +186,11 @@ pub struct HaloMaterial {
 
 impl Material for HaloMaterial {
     fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("halo.wgsl"))
+        embedded_shader(embedded_path!("halo.wesl"))
     }
 
     fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("halo.wgsl"))
+        embedded_shader(embedded_path!("halo.wesl"))
     }
 
     fn alpha_mode(&self) -> AlphaMode {
@@ -221,16 +221,16 @@ impl Material for HaloMaterial {
 }
 
 /// Draws the land around the player (`near`) with the material of the Earth: its `MeshTag` tells
-/// `ball.wgsl` so.
+/// `ball.wesl` so.
 #[derive(Component, Clone, Copy, Debug)]
 #[require(
     crate::world::chart::Unbent,
-    MeshTag(DETAIL_TAG),
+    MeshTag = MeshTag::new(DETAIL_TAG),
     crate::world::celestial::WorldSky
 )]
 pub struct NearGround;
 
-/// `DETAIL` in `ball.wgsl`.
+/// `DETAIL` in `ball.wesl`.
 const DETAIL_TAG: u32 = 1;
 
 /// Which ball an entity draws.

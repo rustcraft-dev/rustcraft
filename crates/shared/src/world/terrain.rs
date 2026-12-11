@@ -28,7 +28,7 @@ pub const SEA_LEVEL: i32 = 62;
 
 /// From this height the mountains are snowy, give or take a few blocks from a column to the
 /// next, and what falls from the sky is snow: the server's generation, the client's sounds and
-/// its shaders (`chunk.wgsl`, `precipitation.wgsl`, held to it by a test) all go by it.
+/// its shaders (`chunk.wesl`, `precipitation.wesl`, held to it by a test) all go by it.
 pub const SNOW_LINE: i32 = 122;
 /// From this height, or that of the snow, the ground is bare stone.
 pub const STONE_LINE: i32 = 104;

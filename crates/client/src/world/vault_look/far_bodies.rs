@@ -8,7 +8,7 @@
 //! look block (`MinimapColors`), patched by a noise and by craters drawn from its centre. Drawn
 //! with its back faces culled, it lies under the loaded chunks, which cover it, and fills
 //! whatever of the body is not loaded yet; from inside a crater, a cave or a shaft, it is seen
-//! from behind, and not at all. `far_bodies.wgsl` lights it by the direction of the sun, even
+//! from behind, and not at all. `far_bodies.wesl` lights it by the direction of the sun, even
 //! by night, as a moon is, and hides the sky and the stars behind it; with the physical sky,
 //! Bevy's aerial perspective hazes it as the rest of the world.
 
@@ -63,7 +63,7 @@ const GROUNDSHINE: f32 = 1.0;
 const OFF_HAZE: f32 = 0.35;
 const OFF_HAZE_DISTANCE: f32 = 2000.;
 
-/// `FarBodyParams` in `far_bodies.wgsl`.
+/// `FarBodyParams` in `far_bodies.wesl`.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
 pub struct FarBodyParams {
     /// Toward the sun, and how bright the faces turned to it are.
@@ -83,7 +83,7 @@ pub struct FarBodyParams {
     pub haze_distance: f32,
 }
 
-/// What `far_bodies.wgsl` draws a far body with: its lighting, and the sky behind it
+/// What `far_bodies.wesl` draws a far body with: its lighting, and the sky behind it
 /// (`WeatherShading`, which `rustcraft::sky` reads).
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 pub struct FarBodyMaterial {
@@ -95,7 +95,7 @@ pub struct FarBodyMaterial {
 
 impl Material for FarBodyMaterial {
     fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("far_bodies.wgsl"))
+        embedded_shader(embedded_path!("far_bodies.wesl"))
     }
 
     // It discards near the camera, which the prepass would not
@@ -359,7 +359,7 @@ fn far_bodies_system(
 
 /// Draws the far bodies.
 pub fn far_bodies_plugin(app: &mut App) {
-    embed_shader!(app, "far_bodies.wgsl");
+    embed_shader!(app, "far_bodies.wesl");
     app.add_plugins(MaterialPlugin::<FarBodyMaterial>::default())
         .add_systems(Update, far_bodies_system.run_if(in_state(GameState::Game)));
 }

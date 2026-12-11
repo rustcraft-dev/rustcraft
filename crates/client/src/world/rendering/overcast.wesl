@@ -2,12 +2,12 @@
 // on the far plane over the physical sky, as opaque as the sky is overcast; or the dust of the
 // air of a planet, which has no weather.
 
-#import bevy_pbr::{
+import bevy_pbr::render::{
     mesh_functions,
     mesh_view_bindings::view,
     view_transformations::position_world_to_clip,
-}
-#import rustcraft::sky::{dust_toward, overcast_sky, weather, biome_sky_tint}
+};
+import package::world::rendering::sky::{dust_toward, overcast_sky, weather, biome_sky_tint};
 
 struct Vertex {
     @builtin(instance_index) instance_index: u32,

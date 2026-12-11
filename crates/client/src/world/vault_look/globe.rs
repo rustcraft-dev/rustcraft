@@ -7,7 +7,7 @@
 //! One mesh of rings around the camera, finer near it (`globe_mesh`), its vertices at their
 //! place in the world, so that the ground slides under the player block for block; built on
 //! the async compute pool, again only once the camera is far from where it was built or much
-//! higher or lower (`GlobeShape::fits`). `globe.wgsl` bends it down away from the camera that
+//! higher or lower (`GlobeShape::fits`). `globe.wesl` bends it down away from the camera that
 //! draws it onto a sphere that shrinks as the camera climbs (`curvature`), flat at the fade
 //! and the top of a globe above the Void, and fades it into the sky at its far edge, and
 //! wholly at the fade, where it comes in. Nothing of it is built nor drawn under the fade, nor
@@ -74,7 +74,7 @@ const PAINTED: [f32; 2] = [450., 800.];
 const CLOUDED: [f32; 2] = [500., 950.];
 const RAISED: [f32; 2] = [600., 1300.];
 
-/// `GlobeParams` in `globe.wgsl`.
+/// `GlobeParams` in `globe.wesl`.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
 pub struct GlobeParams {
     pub curvature: f32,
@@ -86,7 +86,7 @@ pub struct GlobeParams {
     pub daylight: f32,
 }
 
-/// What `globe.wgsl` adds to the standard material: the bend, and the sky it fades into
+/// What `globe.wesl` adds to the standard material: the bend, and the sky it fades into
 /// (`WeatherShading`, which `rustcraft::sky` reads).
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 pub struct GlobeLook {
@@ -108,11 +108,11 @@ pub struct GlobeLook {
 
 impl MaterialExtension for GlobeLook {
     fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("globe.wgsl"))
+        embedded_shader(embedded_path!("globe.wesl"))
     }
 
     fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("globe.wgsl"))
+        embedded_shader(embedded_path!("globe.wesl"))
     }
 
     // Bent in its vertex shader only: neither the depth prepass nor the shadows would see it
@@ -543,7 +543,7 @@ pub(super) fn globe_system(
 
 /// Draws the globe up the vault.
 pub fn globe_plugin(app: &mut App) {
-    embed_shader!(app, "globe.wgsl");
+    embed_shader!(app, "globe.wesl");
     app.add_plugins(MaterialPlugin::<GlobeMaterial>::default())
         .init_resource::<GlobeReach>()
         .add_systems(

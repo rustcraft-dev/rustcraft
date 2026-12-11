@@ -48,7 +48,7 @@ pub(crate) const NORMAL: MeshVertexAttribute = MeshVertexAttribute {
 };
 
 /// `Mesh::ATTRIBUTE_UV_1`, the block texture in `x` and how it is coloured in `y`, as fractions
-/// of `u16::MAX`, which `chunk.wgsl` multiplies back.
+/// of `u16::MAX`, which `chunk.wesl` multiplies back.
 pub(crate) const TILE: MeshVertexAttribute = MeshVertexAttribute {
     format: VertexFormat::Unorm16x2,
     ..Mesh::ATTRIBUTE_UV_1
@@ -62,7 +62,7 @@ pub(crate) const LIGHT: MeshVertexAttribute = MeshVertexAttribute {
     ..Mesh::ATTRIBUTE_COLOR
 };
 
-/// The whole vertex of a solid face of a group in 16 bytes, which `chunk.wgsl` unpacks
+/// The whole vertex of a solid face of a group in 16 bytes, which `chunk.wesl` unpacks
 /// (`PACKED_VERTEX`), half of the standard attributes above: the geometry passes read the
 /// vertices of hundreds of thousands of faces each frame, and are bound by the memory they read.
 /// See `pack_vertex` for its bits.
@@ -202,7 +202,7 @@ fn bounds(corners: [Vec3; 3]) -> [Vec3; 2] {
 /// 0 or 1: the pixels of the other side of the texture would show there.
 const UV_EDGE_INSET: f32 = 1. / 1024.;
 
-/// How the vertices of a face are coloured and how they sway, as `chunk.wgsl` reads them.
+/// How the vertices of a face are coloured and how they sway, as `chunk.wesl` reads them.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct Colouring {
     biome_tint: BiomeTint,
@@ -1631,7 +1631,7 @@ pub(crate) struct Lighting<'a> {
     /// Otherwise a face takes the light of the cell in front of it.
     pub smooth: bool,
     /// Whether the faces no light reaches, of neither the sky nor a block, merge across their
-    /// ambient occlusion, as if lit alike: `chunk.wgsl` draws them at 3 % of the light the sky
+    /// ambient occlusion, as if lit alike: `chunk.wesl` draws them at 3 % of the light the sky
     /// would give, where their shading does not show far away (`Shading::Dark`).
     pub merge_dark: bool,
     /// How many blocks long the merged rectangles may be (`longest_rectangle`).
@@ -2890,7 +2890,7 @@ mod tests {
         assert_eq!(group.ambient.len(), 3);
     }
 
-    /// Falling water has a look of its own, its faces of the colour `chunk.wgsl` streaks down;
+    /// Falling water has a look of its own, its faces of the colour `chunk.wesl` streaks down;
     /// the rest of the water has the water's.
     #[test]
     fn falling_water_is_coloured_to_be_streaked() {
@@ -3459,7 +3459,7 @@ mod tests {
         assert!(left_out > 10_000, "{left_out}");
     }
 
-    /// What `chunk.wgsl` unpacks of a packed vertex: position, normal, UV, `TILE`, `LIGHT`.
+    /// What `chunk.wesl` unpacks of a packed vertex: position, normal, UV, `TILE`, `LIGHT`.
     fn unpack_vertex(w: [u32; 4]) -> (Vec3, Vec3, Vec2, [u16; 2], [u8; 4]) {
         let position = Vec3::new(
             (w[0] & 0x3fff) as f32,

@@ -136,7 +136,7 @@ pub fn open_credits(
         .entity(root)
         .observe(|mut event: On<FocusedInput<KeyboardInput>>| event.propagate(false))
         .observe(
-            move |_: On<Remove, Credits>,
+            move |_: On<Remove<Credits>>,
                   nodes: Query<(), With<Node>>,
                   mut focus: ResMut<InputFocus>| {
                 if nodes.contains(opener) {

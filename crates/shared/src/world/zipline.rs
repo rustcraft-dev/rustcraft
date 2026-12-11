@@ -7,7 +7,8 @@
 //! tells every client of every change (`ServerToClientMessage::Ziplines`); a client predicts the
 //! cable its player strings until then.
 
-use bevy::math::{bounding::Aabb3d, IVec3, Vec3};
+use bevy::math::{IVec3, Vec3};
+use bevy::shape::Aabb3d;
 use serde::{Deserialize, Serialize};
 
 use super::{BlockId, ChunkMap};

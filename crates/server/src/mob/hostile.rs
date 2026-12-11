@@ -13,7 +13,9 @@ use bevy::platform::collections::HashMap;
 use std::ops::RangeInclusive;
 use std::sync::LazyLock;
 
-use bevy::math::{bounding::Aabb3d, bounding::IntersectsVolume, ops::atan2, IVec3, Quat, Vec3};
+use bevy::math::{ops::atan2, IVec3, Quat, Vec3};
+use bevy::shape::Aabb3d;
+use bevy::shape::IntersectsVolume;
 use rand::Rng;
 use shared::{
     messages::PlayerId,

@@ -19,8 +19,8 @@
 //! the boots' (the crystals do not turn it), and a client that resumes from the server's state
 //! holds as the server does.
 
-use bevy::math::bounding::Aabb3d;
 use bevy::prelude::*;
+use bevy::shape::Aabb3d;
 
 use super::accessories::AccessoryMove;
 use super::constants::{

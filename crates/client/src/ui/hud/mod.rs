@@ -601,6 +601,10 @@ fn gate_ui_pointer(app: &mut App) {
 }
 
 /// Lets go of the buttons hovered or pressed when the player went back to playing.
+#[allow(
+    deprecated,
+    reason = "Bevy 0.20 still updates `Interaction` in `UiSystems::Focus`"
+)]
 fn let_go_of_the_buttons(mut interactions: Query<&mut Interaction>) {
     for mut interaction in &mut interactions {
         interaction.set_if_neq(Interaction::None);

@@ -2,7 +2,8 @@
 //! the world whose box a moving vehicle's blocks overlap is pushed aside, and hurt when the
 //! vehicle hits it faster than `HURT_SPEED`.
 
-use bevy::math::{bounding::Aabb3d, Vec3};
+use bevy::math::Vec3;
+use bevy::shape::Aabb3d;
 use shared::players::{game_mode::DamageSource, Player};
 use shared::vehicles::Vehicle;
 use shared::world::ChunkMap;

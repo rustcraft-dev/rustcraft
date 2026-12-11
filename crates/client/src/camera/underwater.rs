@@ -37,7 +37,7 @@ pub(crate) const LAVA_FOG_COLOR: Color = Color::srgb_u8(210, 70, 10);
 const NO_FOG: f32 = 1e6;
 
 /// How deep the light of the sky stays as bright as at the surface, in blocks, and how much of it
-/// each block of water takes past it, per channel, as `SEA_ABSORB` in `chunk.wgsl` takes it from
+/// each block of water takes past it, per channel, as `SEA_ABSORB` in `chunk.wesl` takes it from
 /// what lies under the water: the deeper the eye, the darker and the bluer the water around it
 /// (D5 of `docs/rfcs/living-sea.md`). The least kept of its brightest channel, so that the deep
 /// is never black, and still bluer the deeper.
@@ -140,7 +140,7 @@ pub fn open_sky_color(
     let sky = flashed_sky_color(weather_sky_color(tick, overcast), flash);
     // black up the vault, as the physical sky
     let sky = vault_sky(sky, rise);
-    // tinted by the biomes around, as the physical sky (`sky.wgsl`)
+    // tinted by the biomes around, as the physical sky (`sky.wesl`)
     let sky = air.map_or(sky, |air| air.tinted_sky(sky));
     match solar {
         Some(solar) if solar.dust > 0. => {

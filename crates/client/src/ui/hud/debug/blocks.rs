@@ -7,7 +7,7 @@ use bevy::asset::AssetEventSystems;
 use bevy::ecs::schedule::ScheduleCleanupPolicy;
 use bevy::pbr::wireframe::{
     check_wireframe_entities_needing_specialization, Mesh3dWireframe, WireframeConfig,
-    WireframeEntitiesNeedingSpecialization, WireframeLineWidth, WireframeTopology,
+    WireframeEntitiesNeedingSpecialization, WireframeLineWidth, WireframeTopology, WireframeXray,
 };
 use bevy::prelude::*;
 
@@ -86,8 +86,10 @@ fn check_drawn_wireframes(
             AssetChanged<Mesh3dWireframe>,
             Changed<WireframeLineWidth>,
             Changed<WireframeTopology>,
+            Changed<WireframeXray>,
         )>,
     >,
+    wireframes: Query<Entity, With<Mesh3dWireframe>>,
     mut needing: ResMut<WireframeEntitiesNeedingSpecialization>,
     mut removed_meshes: RemovedComponents<Mesh3d>,
     mut removed_wireframes: RemovedComponents<Mesh3dWireframe>,
@@ -101,6 +103,8 @@ fn check_drawn_wireframes(
     if *drawn_for > 0 {
         check_wireframe_entities_needing_specialization(
             changed,
+            wireframes,
+            config,
             needing,
             removed_meshes,
             removed_wireframes,
@@ -159,7 +163,9 @@ mod tests {
             .entity_mut(entity)
             .insert(Mesh3dWireframe(wireframe));
         app.update();
-        assert_eq!(needing(&app).0, vec![entity]);
+        // (Bevy 0.20 lists it twice: given its wireframe, and with every wireframe once the
+        // settings changed)
+        assert!(needing(&app).0.contains(&entity));
 
         app.world_mut().resource_mut::<WireframeConfig>().global = false;
         app.world_mut()

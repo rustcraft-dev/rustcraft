@@ -1,7 +1,7 @@
 //! The seas of clouds of the veils: a worldgen may lay a veil in its sky well (`SkyWell::veil`),
 //! a sea of clouds the client draws over the cells of the well whose surface is under its
 //! bottom and over those within `SPREAD` cells of them. It is a volume, drawn by a pass of its
-//! own (`veil_render.rs`, `veil.wgsl`) that marches the rays of the eye through it up to the
+//! own (`veil_render.rs`, `veil.wesl`) that marches the rays of the eye through it up to the
 //! rock: no face, so nothing to fight with the rock's. It turns slowly around the well with the
 //! world clock, the same for every player (`docs/rfcs/living-veil.md`). Its clouds part
 //! around the camera, in a bubble that only shows where it meets them (`VeilParams::bubble`).
@@ -62,7 +62,7 @@ const ROCK_UNDER_TOP: i32 = 8;
 /// How long the masses of the sea take to turn once around the well, in seconds.
 pub const GYRE_PERIOD: f64 = 430.;
 
-/// How long a phase of the rolling of the heads lasts, in seconds (`veil.wgsl`).
+/// How long a phase of the rolling of the heads lasts, in seconds (`veil.wesl`).
 pub const FLOW_CYCLE: f64 = 60.;
 
 /// How fast the noise of the erosion slides, in its texture per second.
@@ -117,12 +117,12 @@ const LIGHT_SCALE: f32 = 0.62;
 /// How much brighter the night is drawn, as the eye adapts.
 const NIGHT_BOOST: f32 = 2.2;
 
-/// The side of the shade map of a sea, in texels (`SHADE_MAP_SIZE` in `veil.wgsl`): over the
+/// The side of the shade map of a sea, in texels (`SHADE_MAP_SIZE` in `veil.wesl`): over the
 /// field of a well hundreds of blocks across, a few blocks a texel, finer than the clouds.
 pub const SHADE_MAP_SIZE: u32 = 128;
 
 /// The thickness of the clouds along the light (their optical depth, `shade_map` in
-/// `veil.wgsl`) under which the sun comes through whole, and over which it is dimmest: the
+/// `veil.wesl`) under which the sun comes through whole, and over which it is dimmest: the
 /// valleys of the sea let it through, the masses and their heads hold it back.
 const SHADE_THIN: f32 = 14.;
 const SHADE_THICK: f32 = 27.;
@@ -142,7 +142,7 @@ const UNDER_LIGHT: f32 = 0.3;
 const UNDER_WARMTH: Vec3 = Vec3::new(1.03, 1.0, 0.92);
 
 /// How bright the rays of light under a veil are: how much of the sun's light a block of the
-/// haze scatters (`shafts` in `veil.wgsl`).
+/// haze scatters (`shafts` in `veil.wesl`).
 const RAYS: f32 = 0.001;
 
 /// The seas of the veils, drawn while in game.
@@ -415,7 +415,7 @@ fn rock_distances(size: UVec2, rock: impl Fn(u32, u32) -> bool) -> Vec<f32> {
     d
 }
 
-/// The uniforms of `veil.wgsl` for the sea of a well.
+/// The uniforms of `veil.wesl` for the sea of a well.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
 pub struct VeilParams {
     /// The first column of the field and its size, in blocks.
@@ -448,7 +448,7 @@ pub struct VeilParams {
     /// frame to frame (smoothed by TAA).
     pub steps: UVec4,
     /// How the sea shades what lies under it, from its shade map (`sun_through` in
-    /// `veil.wgsl`): the thickness of the clouds the sun comes through whole, the one it is
+    /// `veil.wesl`): the thickness of the clouds the sun comes through whole, the one it is
     /// dimmest from (none without a shade map), how much of it is left then, and how much the
     /// patches of light show, 0 at night: an even light.
     pub shade: Vec4,
@@ -460,7 +460,7 @@ pub struct VeilParams {
     pub bubble: Vec4,
 }
 
-/// How a veil shades the chunks under it, `VeilShading` in `chunk.wgsl`, bound at 110 in the
+/// How a veil shades the chunks under it, `VeilShading` in `chunk.wesl`, bound at 110 in the
 /// chunk materials with its shade map at 111: the sea's whose field holds the camera, if the
 /// shaders draw its light.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
@@ -483,7 +483,7 @@ pub struct VeilShading {
 
 /// The buffer of `VeilShading`, with no veil.
 pub fn new_veil_shading_buffer() -> ShaderBuffer {
-    ShaderBuffer::from(VeilShading::default())
+    crate::world::rendering::shader_buffers::shader_buffer_of(&VeilShading::default())
 }
 
 /// The shade map the pass of the seas draws for the sea around the camera (`veil_render.rs`),
@@ -529,6 +529,7 @@ pub fn veil_light_steps(quality: ShaderQuality, shadows: bool) -> (bool, u32) {
 /// which sea it is drawn for, if any. None is drawn while `hidden`: from inside a zone of the
 /// worldgen mods (`zone_look`), far under the veils, where no chunk stands between.
 #[derive(Resource, Clone, Default, ExtractResource)]
+#[extract_app(bevy::render::RenderApp)]
 pub struct VeilDraw {
     pub noise: Handle<Image>,
     pub cube: Handle<Image>,
@@ -850,7 +851,7 @@ pub(crate) fn veil_uniforms_system(
     let (fog_color, mut fog) = match camera.map(|(fog, _)| fog) {
         Some(fog) => match fog.falloff {
             // With the physical sky the fog is clear and the chunks fade into the sky instead,
-            // over a smoothstep (`sky_fog`, `chunk.wgsl`): 2 in `w` says so
+            // over a smoothstep (`sky_fog`, `chunk.wesl`): 2 in `w` says so
             FogFalloff::Linear { start, end } => (
                 fog.color
                     .to_linear()
@@ -947,7 +948,7 @@ fn write_veil_shading(
         .and_then(|(materials, buffers)| buffers.get_mut(&materials.veil_shading));
     if let Some(mut buffer) = buffer {
         // The same size: the buffer on the GPU is written in place, and stays bound
-        buffer.set_data(shading);
+        crate::world::rendering::shader_buffers::write_shader_buffer(&mut buffer, &shading);
         *written = Some(shading);
     }
 }
@@ -1404,7 +1405,12 @@ mod tests {
         app.update();
         let shading = |app: &App| {
             let buffers = app.world().resource::<Assets<ShaderBuffer>>();
-            let data = buffers.get(&veil_shading).unwrap().data.clone().unwrap();
+            let data = buffers
+                .get(&veil_shading)
+                .unwrap()
+                .cast_slice::<u8>()
+                .unwrap()
+                .to_vec();
             data.iter().any(|&byte| byte != 0)
         };
         let draw = app.world().resource::<VeilDraw>().clone();

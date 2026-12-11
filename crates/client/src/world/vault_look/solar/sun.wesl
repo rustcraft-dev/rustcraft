@@ -2,11 +2,11 @@
 // squares that boil, the glow around it, and the arches of fire that rise from its ground and
 // fall back.
 
-#import bevy_pbr::{
+import bevy_pbr::render::{
     mesh_view_bindings::{globals, view},
     view_transformations::position_world_to_clip,
-}
-#import rustcraft::sky::{dust_toward, has_sky, quat_rotate, sky_radiance}
+};
+import package::world::rendering::sky::{dust_toward, has_sky, quat_rotate, sky_radiance};
 
 struct Sun {
     // Its middle in the map, as the camera sees it, and its radius
@@ -26,7 +26,7 @@ struct Sun {
     // 0 for its ball, 1 for the glow around it, 2 for its arches
     kind: u32,
 }
-@group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> sun: Sun;
+@group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> sun: Sun;
 
 const BALL: u32 = 0u;
 const GLOW: u32 = 1u;

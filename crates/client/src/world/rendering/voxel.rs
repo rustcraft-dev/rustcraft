@@ -1,6 +1,6 @@
 use crate::constants::{GRASS_COLOR, WATER_COLOR};
-use bevy::math::bounding::Aabb3d;
 use bevy::math::{IVec3, Vec3};
+use bevy::shape::Aabb3d;
 pub use shared::content::Sway;
 use shared::content::{Shape, Tint};
 use shared::vehicles::parts::{self, PartKind};
@@ -48,7 +48,7 @@ pub enum BiomeTint {
 }
 
 impl BiomeTint {
-    /// The number that names the colour map in `UV_1.y` of a chunk mesh, as `chunk.wgsl` reads it.
+    /// The number that names the colour map in `UV_1.y` of a chunk mesh, as `chunk.wesl` reads it.
     pub fn index(self) -> u16 {
         match self {
             BiomeTint::None => 0,
@@ -59,14 +59,14 @@ impl BiomeTint {
 }
 
 /// The colour a face is drawn with where no colour map colours it: one of the few that
-/// `chunk.wgsl` holds, by `index` (`ChunkShading::palette`).
+/// `chunk.wesl` holds, by `index` (`ChunkShading::palette`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum FaceColor {
     #[default]
     White,
     Grass,
     Water,
-    /// The water's colour, on the faces of falling water, which `chunk.wgsl` streaks down.
+    /// The water's colour, on the faces of falling water, which `chunk.wesl` streaks down.
     Falling,
 }
 
@@ -79,7 +79,7 @@ impl FaceColor {
         FaceColor::Falling,
     ];
 
-    /// The number that names the colour in `UV_1.y` of a chunk mesh, as `chunk.wgsl` reads it.
+    /// The number that names the colour in `UV_1.y` of a chunk mesh, as `chunk.wesl` reads it.
     pub fn index(self) -> u16 {
         self as u16
     }

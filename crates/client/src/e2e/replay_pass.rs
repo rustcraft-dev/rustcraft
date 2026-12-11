@@ -212,7 +212,11 @@ fn drawn(world: &mut World, at: f64, own: PlayerId, last: Option<&Drawn>) -> Dra
         let id = if player.id == DOUBLE { own } else { player.id };
         let body = Body {
             place: *place,
-            body: *bodies.iter_many(world, children).next().expect("a body"),
+            body: *bodies
+                .iter_many(world, children)
+                .matched()
+                .next()
+                .expect("a body"),
             // where its head is drawn turned
             look: (motion.and_then(RemoteMotion::shown))
                 .map_or(player.camera_transform.rotation, |shown| shown.orientation),

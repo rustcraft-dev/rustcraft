@@ -68,7 +68,7 @@ pub enum Tint {
     Water,
 }
 
-/// How a face moves in the wind, in `chunk.wgsl`: each point of it by how far it is from the
+/// How a face moves in the wind, in `chunk.wesl`: each point of it by how far it is from the
 /// ground, so that the faces of two blocks never part.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Sway {
@@ -81,7 +81,7 @@ pub enum Sway {
 }
 
 impl Sway {
-    /// The number that names the sway in `UV_1.y` of a chunk mesh, as `chunk.wgsl` reads it.
+    /// The number that names the sway in `UV_1.y` of a chunk mesh, as `chunk.wesl` reads it.
     pub fn index(self) -> u16 {
         self as u16
     }

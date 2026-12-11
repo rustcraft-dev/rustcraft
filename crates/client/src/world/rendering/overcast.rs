@@ -211,12 +211,12 @@ impl Overcast {
 }
 
 /// The drift of the wind wraps around at this many blocks along x and z: a whole number of the
-/// sides of every box the drops of `precipitation.wgsl` wrap around in (18 and 48 for the rain,
+/// sides of every box the drops of `precipitation.wesl` wrap around in (18 and 48 for the rain,
 /// and 16, 40 and 80 for the snow, which drifts at `SNOW_DRIFT` of the wind), so that the wrap
 /// moves no drop, and small enough to keep the fraction of a block in an `f32`.
 pub const DRIFT_WRAP: f32 = 3600.;
 
-/// The part of the wind the snow drifts with (`precipitation.wgsl`).
+/// The part of the wind the snow drifts with (`precipitation.wesl`).
 #[cfg(test)]
 const SNOW_DRIFT: f32 = 0.8;
 
@@ -233,7 +233,7 @@ impl WindDrift {
     }
 }
 
-/// What the shaders of the sky know of the weather: `Weather` in `sky.wgsl`, bound at 107 in
+/// What the shaders of the sky know of the weather: `Weather` in `sky.wesl`, bound at 107 in
 /// every material that shows the sky.
 #[derive(ShaderType, Clone, Copy, Debug, PartialEq)]
 pub struct WeatherShading {
@@ -438,12 +438,12 @@ impl WeatherShading {
 
 /// The buffer of `WeatherShading`, under a clear sky.
 pub fn new_weather_buffer() -> ShaderBuffer {
-    ShaderBuffer::from(WeatherShading::default())
+    crate::world::rendering::shader_buffers::shader_buffer_of(&WeatherShading::default())
 }
 
 /// The overcast sky and the dome that draws it.
 pub fn overcast_plugin(app: &mut App) {
-    embed_shader!(app, "overcast.wgsl");
+    embed_shader!(app, "overcast.wesl");
     app.add_plugins((
         MaterialPlugin::<OvercastMaterial>::default(),
         MaterialPlugin::<SkyTintMaterial>::default(),
@@ -527,12 +527,12 @@ pub fn weather_shading_system(
     }
     if let Some(mut buffer) = buffers.get_mut(&materials.weather) {
         // The same size: the buffer on the GPU is written in place, and stays bound
-        buffer.set_data(shading);
+        crate::world::rendering::shader_buffers::write_shader_buffer(&mut buffer, &shading);
         *written = Some(shading);
     }
 }
 
-/// The grey sky of the weather (`overcast.wgsl`), drawn over the physical sky by the overcast
+/// The grey sky of the weather (`overcast.wesl`), drawn over the physical sky by the overcast
 /// level: a sphere around the camera on the far plane, so that it covers the sky only. Bevy
 /// draws the sky after the opaque meshes, so the dome is among the transparent ones, after the
 /// sun, the moon and the stars and before the clouds.
@@ -544,11 +544,11 @@ pub struct OvercastMaterial {
 
 impl Material for OvercastMaterial {
     fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("overcast.wgsl"))
+        embedded_shader(embedded_path!("overcast.wesl"))
     }
 
     fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("overcast.wgsl"))
+        embedded_shader(embedded_path!("overcast.wesl"))
     }
 
     fn alpha_mode(&self) -> AlphaMode {
@@ -643,7 +643,7 @@ fn follow_camera_with_dome(
     }
 }
 
-/// The tint of the sky of the biomes around the camera (`biome_sky_tint` in `sky.wgsl`),
+/// The tint of the sky of the biomes around the camera (`biome_sky_tint` in `sky.wesl`),
 /// multiplied into the physical sky: a sphere around the camera on the far plane, as the overcast
 /// dome, drawn after it, whose blend multiplies what is under it by its colour. Without the
 /// physical sky, the colour behind the world is tinted instead (`underwater_fog_system`).
@@ -655,11 +655,11 @@ pub struct SkyTintMaterial {
 
 impl Material for SkyTintMaterial {
     fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("overcast.wgsl"))
+        embedded_shader(embedded_path!("overcast.wesl"))
     }
 
     fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("overcast.wgsl"))
+        embedded_shader(embedded_path!("overcast.wesl"))
     }
 
     fn alpha_mode(&self) -> AlphaMode {
@@ -1012,7 +1012,11 @@ mod tests {
 
     fn buffer_data(app: &App, handle: &Handle<ShaderBuffer>) -> Option<Vec<u8>> {
         let buffers = app.world().resource::<Assets<ShaderBuffer>>();
-        buffers.get(handle).unwrap().data.clone()
+        buffers
+            .get(handle)
+            .unwrap()
+            .cast_slice::<u8>()
+            .map(<[u8]>::to_vec)
     }
 
     #[test]
@@ -1022,7 +1026,9 @@ mod tests {
         assert_eq!(expected.overcast, 1.);
         assert_eq!(
             buffer_data(&app, &handle),
-            ShaderBuffer::from(expected).data
+            Some(crate::world::rendering::shader_buffers::storage_bytes(
+                &expected
+            ))
         );
         // without the physical sky, the grey of the colour behind the world
         app.insert_resource(GraphicsSettings {
@@ -1033,7 +1039,9 @@ mod tests {
         let expected = drifted(&app, WeatherShading::new(RAIN, 1., 0., NOON_IN_DAY, false));
         assert_eq!(
             buffer_data(&app, &handle),
-            ShaderBuffer::from(expected).data
+            Some(crate::world::rendering::shader_buffers::storage_bytes(
+                &expected
+            ))
         );
         assert_eq!(app.world().resource::<MaterialResource>().weather, handle);
     }
@@ -1074,9 +1082,9 @@ mod tests {
         assert!(drift.0.x >= 0. && drift.0.x < DRIFT_WRAP && drift.0.y == 0.);
     }
 
-    /// The half sides of the boxes the bands of `function` in `precipitation.wgsl` wrap around.
+    /// The half sides of the boxes the bands of `function` in `precipitation.wesl` wrap around.
     fn band_extents(function: &str) -> Vec<f32> {
-        let source = include_str!("../precipitation/precipitation.wgsl");
+        let source = include_str!("../precipitation/precipitation.wesl");
         let body = source.split(&format!("fn {function}(")).nth(1).unwrap();
         let body = body.split("\n}").next().unwrap();
         body.split("Band(vec3(")
@@ -1096,7 +1104,7 @@ mod tests {
         for extent in snow {
             assert_eq!(SNOW_DRIFT * DRIFT_WRAP % (2. * extent), 0., "{extent}");
         }
-        let source = include_str!("../precipitation/precipitation.wgsl");
+        let source = include_str!("../precipitation/precipitation.wesl");
         assert!(source.contains(&format!("const SNOW_DRIFT: f32 = {SNOW_DRIFT:?};")));
     }
 
@@ -1110,7 +1118,9 @@ mod tests {
         let expected = WeatherShading::new(STORM, 1., 1., NOON_IN_DAY, true).with_drift(drift);
         assert_eq!(
             buffer_data(&app, &handle),
-            ShaderBuffer::from(expected).data
+            Some(crate::world::rendering::shader_buffers::storage_bytes(
+                &expected
+            ))
         );
     }
 
@@ -1176,7 +1186,9 @@ mod tests {
             );
             assert_eq!(
                 buffer_data(&app, &handle),
-                ShaderBuffer::from(expected).data,
+                Some(crate::world::rendering::shader_buffers::storage_bytes(
+                    &expected
+                )),
                 "{quality:?}"
             );
         }

@@ -7,7 +7,7 @@ use std::{path::Path, process::Command};
 pub const BUDGET: usize = 1500;
 
 /// The extensions of the source files: code, not data nor documentation.
-const SOURCES: [&str; 9] = ["rs", "wit", "wgsl", "ts", "svelte", "js", "py", "sh", "sql"];
+const SOURCES: [&str; 9] = ["rs", "wit", "wesl", "ts", "svelte", "js", "py", "sh", "sql"];
 
 /// The files of `files` (path and text) longer than [`BUDGET`] lines, the longest first, then by
 /// path.

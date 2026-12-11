@@ -109,7 +109,7 @@ pub fn spawn_drawer(commands: &mut Commands, settings: &DrawerSettings) -> (Enti
                 closing: false,
             },
         ))
-        .observe(|click: On<Pointer<Click>>, mut commands: Commands| {
+        .observe(|click: On<PointerClick>, mut commands: Commands| {
             // a click on the veil itself, not on the panel over it
             if click.original_event_target() == click.entity {
                 commands.trigger(CloseDrawer {

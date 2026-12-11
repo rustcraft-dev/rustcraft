@@ -1,5 +1,5 @@
 //! The films of light of the portals of the mods: a sheet filling the opening of a portal, drawn
-//! by `film.wgsl` in one of eight styles, motes of light drifting about it as its style has them
+//! by `film.wesl` in one of eight styles, motes of light drifting about it as its style has them
 //! (sparks rising from an ember film, snow falling from a frost one...), and a low hum near a
 //! standing one: a film lying flat, the glow of a jump pad, is silent, so that the pads round a
 //! portal do not drown its hum.
@@ -37,14 +37,14 @@ const MOTES_DISTANCE: f32 = 56.0;
 const MOTES_PER_BLOCK: f32 = 1.6;
 const MOTES_MAX: usize = 48;
 
-/// What the films are drawn with (`film.wgsl`).
+/// What the films are drawn with (`film.wesl`).
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 pub struct FilmMaterial {
     #[uniform(0)]
     pub params: FilmParams,
 }
 
-/// The uniforms of `film.wgsl`.
+/// The uniforms of `film.wesl`.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
 pub struct FilmParams {
     /// Its tint in linear RGB, and in w a number of its own that shifts its noise.
@@ -59,7 +59,7 @@ pub struct FilmParams {
 
 impl Material for FilmMaterial {
     fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("film.wgsl"))
+        embedded_shader(embedded_path!("film.wesl"))
     }
 
     fn alpha_mode(&self) -> AlphaMode {
@@ -165,7 +165,7 @@ struct MoteLooks {
 }
 
 pub fn plugin(app: &mut App) {
-    embed_shader!(app, "film.wgsl");
+    embed_shader!(app, "film.wesl");
     app.add_plugins(MaterialPlugin::<FilmMaterial>::default())
         .init_resource::<MoteLooks>()
         .add_systems(

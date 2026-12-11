@@ -70,7 +70,7 @@ impl ViewModelHands<'_, '_> {
             if *visibility == Visibility::Hidden {
                 continue;
             }
-            let holder = self.holders.iter_many(children).next();
+            let holder = self.holders.iter_many(children).matched().next();
             hands[usize::from(off)] = Some(HandSeen {
                 place: *place,
                 held: motion.shown.map(|item| Held {
@@ -143,7 +143,7 @@ pub fn show_the_hands_of_the_tape(
         motion.shown = hand.held.map(|held| held.item);
         motion.enchanted = hand.held.is_some_and(|held| held.enchanted);
         *place = hand.place;
-        let mut holders = holders.iter_many_mut(children);
+        let mut holders = holders.iter_many_mut(children).matched();
         while let Some((mut holder, mut grip)) = holders.fetch_next() {
             let wanted = (motion.shown, hand.draw, motion.enchanted);
             if (holder.wanted, holder.draw, holder.enchanted) != wanted {

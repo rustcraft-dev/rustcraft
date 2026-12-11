@@ -40,8 +40,9 @@ use crate::{
     world::{crystals, world_position_to_chunk_position, BlockId, ChunkMap, CombatStyle, Passage},
 };
 use bevy::{
-    math::{bounding::Aabb3d, Affine3A, Vec3A},
+    math::{Affine3A, Vec3A},
     prelude::*,
+    shape::Aabb3d,
 };
 use serde::{Deserialize, Serialize};
 
@@ -4367,10 +4368,7 @@ mod tests {
     /// Whether the box of `player` overlaps a block where it is.
     fn inside_blocks(player: &Player, world: &ChunkMap) -> bool {
         let half_size = Vec3::new(player.width, player.height, player.width) / 2.0;
-        world.check_collision_box(&bevy::math::bounding::Aabb3d::new(
-            player.position,
-            half_size,
-        ))
+        world.check_collision_box(&bevy::shape::Aabb3d::new(player.position, half_size))
     }
 
     #[test]

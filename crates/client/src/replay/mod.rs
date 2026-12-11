@@ -499,8 +499,16 @@ fn set_the_pace(time: &mut Time<Virtual>, pace: Option<(f64, f64)>) {
     let (speed, most) = pace.unwrap_or((1.0, f64::INFINITY));
     let usual = Time::<Virtual>::default().max_delta();
     time.set_relative_speed_f64(speed);
-    // it bounds the length of the frame, not what the clock makes of it
-    time.set_max_delta(usual.min(Duration::try_from_secs_f64(most / speed).unwrap_or(usual)));
+    // Bevy 0.20 bounds what the clock makes of the frame, its length times the speed (0.19
+    // bounded the length): at most `most`, and the usual bound of a frame at this speed. A
+    // still clock (a speed of 0) makes nothing to bound.
+    let bound = most.min(usual.as_secs_f64() * speed);
+    time.set_max_delta(
+        Duration::try_from_secs_f64(bound)
+            .ok()
+            .filter(|bound| !bound.is_zero())
+            .unwrap_or(usual),
+    );
 }
 
 /// What the frame drew of the player of this client (`keep_the_frame`).
@@ -584,7 +592,7 @@ fn keep_the_frame(
             off_hand: off_hand.0,
         });
         let look = player.camera_transform.rotation;
-        let body = bodies.iter_many(children).next();
+        let body = bodies.iter_many(children).matched().next();
         let eye = Transform::from_translation(eye_of(transform, body, player.gravity))
             .with_rotation(look);
         let at_its_eyes = view_mode.is_first_person() && !away.0;
@@ -616,7 +624,7 @@ fn keep_the_frame(
         own: seen,
         stood: (models.iter())
             .map(|(player, model, transform, children)| {
-                let body = bodies.iter_many(children).next();
+                let body = bodies.iter_many(children).matched().next();
                 let stood = Stood {
                     pose: model.pose,
                     lowered: body.map_or(1.0, |body| body.scale.y),

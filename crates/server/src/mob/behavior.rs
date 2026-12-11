@@ -7,7 +7,8 @@ use bevy::platform::collections::{HashMap, HashSet};
 use std::f32::consts::PI;
 use std::ops::Range;
 
-use bevy::math::{bounding::Aabb3d, ops::atan2, IVec2, IVec3, Quat, Vec3};
+use bevy::math::{ops::atan2, IVec2, IVec3, Quat, Vec3};
+use bevy::shape::Aabb3d;
 use bevy_ecs::system::ResMut;
 use rand::Rng;
 use shared::world::hostiles::Difficulty;

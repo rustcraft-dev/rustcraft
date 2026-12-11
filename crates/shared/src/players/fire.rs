@@ -1,7 +1,7 @@
 //! A player on fire: a fire block it touches sets it burning for a while, which hurts it until
 //! it is over or water or rain puts it out. Lava burns it the same, and hurts it more.
 
-use bevy::math::bounding::Aabb3d;
+use bevy::shape::Aabb3d;
 
 use super::game_mode::DamageSource;
 use super::Player;

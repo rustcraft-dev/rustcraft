@@ -1,7 +1,7 @@
 //! The wind rivers of the sky (`shared::world::wind`), as they are seen: flowing streaks along
 //! each river near the camera. Each river is one static mesh of long ribbons ("lanes") around
 //! its axis, a dashed texture on them that one shared material slides along at the speed of the
-//! wind, on the GPU from the time of the frame (`streaks.wgsl`): no work on the CPU per frame,
+//! wind, on the GPU from the time of the frame (`streaks.wesl`): no work on the CPU per frame,
 //! and the material is never changed, which would make Bevy prepare it, its bind group and the
 //! streaks' pipelines again on every frame. Two
 //! levels of detail by distance (`VisibilityRange`): many thin lanes near, a few broad ones far.
@@ -52,7 +52,7 @@ const END_FADE: f32 = 16.0;
 #[derive(Component)]
 pub struct WindRiverStreaks;
 
-/// What `streaks.wgsl` adds to the standard material of the streaks: the dashes slid along the
+/// What `streaks.wesl` adds to the standard material of the streaks: the dashes slid along the
 /// lanes at the speed of the wind.
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 pub struct StreakFlow {
@@ -71,7 +71,7 @@ impl Default for StreakFlow {
 
 impl MaterialExtension for StreakFlow {
     fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("streaks.wgsl"))
+        embedded_shader(embedded_path!("streaks.wesl"))
     }
 }
 
@@ -88,7 +88,7 @@ pub struct DrawnRivers {
 }
 
 pub fn wind_rivers_plugin(app: &mut App) {
-    embed_shader!(app, "streaks.wgsl");
+    embed_shader!(app, "streaks.wesl");
     app.add_plugins(MaterialPlugin::<StreakMaterial>::default())
         .init_resource::<DrawnRivers>()
         .add_systems(OnExit(GameState::Game), forget_rivers)

@@ -18,7 +18,7 @@ use shared::world::Portal;
 
 use crate::shader_assets::{embed_shader, embedded_shader};
 
-/// How a `PortalMaterial` draws. Keep in sync with `portal.wgsl`.
+/// How a `PortalMaterial` draws. Keep in sync with `portal.wesl`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PortalLook {
     /// What the portal camera sees, read from its image where the fragment is on the screen.
@@ -30,7 +30,7 @@ pub enum PortalLook {
     Rim = 2,
 }
 
-/// What the portals are drawn with: unlit and unfogged (`portal.wgsl`), as the view they show
+/// What the portals are drawn with: unlit and unfogged (`portal.wesl`), as the view they show
 /// was lit and fogged by their camera. The box of a portal is drawn by its inner faces.
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 #[bind_group_data(PortalKey)]
@@ -80,7 +80,7 @@ impl From<&PortalMaterial> for PortalKey {
     }
 }
 
-/// The uniforms of `portal.wgsl`.
+/// The uniforms of `portal.wesl`.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
 pub struct PortalParams {
     /// The colour of the portal, in linear RGB.
@@ -95,7 +95,7 @@ pub struct PortalParams {
 
 impl Material for PortalMaterial {
     fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("portal.wgsl"))
+        embedded_shader(embedded_path!("portal.wesl"))
     }
 
     fn alpha_mode(&self) -> AlphaMode {
@@ -131,7 +131,7 @@ impl Material for PortalMaterial {
 
 /// Makes `PortalMaterial` drawable.
 pub fn portal_material_plugin(app: &mut App) {
-    embed_shader!(app, "portal.wgsl");
+    embed_shader!(app, "portal.wesl");
     app.add_plugins(MaterialPlugin::<PortalMaterial>::default());
     if let Some(render_app) = app.get_sub_app_mut(RenderApp) {
         render_app.add_systems(Render, warm_up_portal_blits.in_set(RenderSystems::Prepare));

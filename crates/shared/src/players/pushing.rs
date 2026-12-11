@@ -15,7 +15,8 @@
 //! A mover that stands still pushes nothing: a player left in one walks out of it, as out of a
 //! block (`turned::Turned::collides`).
 
-use bevy::math::{bounding::Aabb3d, Vec3, Vec3A};
+use bevy::math::{Vec3, Vec3A};
+use bevy::shape::Aabb3d;
 
 use super::Player;
 use crate::gravity::Gravity;

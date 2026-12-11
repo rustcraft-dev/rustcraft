@@ -1030,7 +1030,7 @@ fn summon(
         let stand = |feet: Vec3| feet + Vec3::Y * (mob.height / 2.0 + 0.01);
         let size = Vec3::new(mob.width, mob.height, mob.depth);
         let free = |feet: Vec3| {
-            let hitbox = bevy::math::bounding::Aabb3d::new(stand(feet), size / 2.0);
+            let hitbox = bevy::shape::Aabb3d::new(stand(feet), size / 2.0);
             is_loaded(&world_map.chunks, feet) && !world_map.chunks.check_collision_box(&hitbox)
         };
         mob.position = match free(place + aside) {

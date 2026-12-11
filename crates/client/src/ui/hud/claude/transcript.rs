@@ -415,7 +415,7 @@ fn spawn_call(
 }
 
 /// A click on the call of a tool folds or unfolds it.
-fn unfold(click: On<Pointer<Click>>, calls: Query<&CallRow>, mut nodes: Query<&mut Node>) {
+fn unfold(click: On<PointerClick>, calls: Query<&CallRow>, mut nodes: Query<&mut Node>) {
     let Ok(call) = calls.get(click.entity) else {
         return;
     };

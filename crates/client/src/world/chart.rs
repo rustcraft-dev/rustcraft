@@ -5,7 +5,7 @@
 //! they are.
 //!
 //! The place on the ball of each column comes from a table (`Ball`, `Sheets::nodes`), read the
-//! same way by the shader of the chunks (`chart.wgsl`), which bends each of their vertices, and by
+//! same way by the shader of the chunks (`chart.wesl`), which bends each of their vertices, and by
 //! the CPU, which moves everything else as it is drawn (`bend_the_bodies`): the transform of each
 //! thing of the world is put in the chart just before Bevy reads the transforms, and given back
 //! right after, so that nothing but the picture knows of it.
@@ -433,7 +433,7 @@ impl WorldChart {
     }
 }
 
-/// `ChartAt` in `chart.wgsl`: the chart of a camera.
+/// `ChartAt` in `chart.wesl`: the chart of a camera.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
 struct ChartAt {
     /// Where the camera is in the map, and the scale there.
@@ -448,7 +448,7 @@ struct ChartAt {
 }
 
 /// How the chunks dissolve into the far ground (`vault_look::solar::near`), square by square, the
-/// more the farther: `Join` in `chart.wgsl`. Not at all by default.
+/// more the farther: `Join` in `chart.wesl`. Not at all by default.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
 pub struct Join {
     /// How far aside from the camera they start to go, and all are gone, then how far under it.
@@ -467,7 +467,7 @@ impl Join {
     }
 
     /// How much of the chunks is gone at `at` seen from `eye`, both in the picture: `gone` in
-    /// `chart.wgsl`.
+    /// `chart.wesl`.
     #[cfg(test)]
     pub fn gone(&self, eye: Vec3, at: Vec3) -> f32 {
         use crate::world::celestial::smoothstep;
@@ -490,7 +490,7 @@ impl Join {
     }
 }
 
-/// `ChartShading` in `chart.wgsl`.
+/// `ChartShading` in `chart.wesl`.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
 pub struct ChartShading {
     now: ChartAt,
@@ -576,15 +576,15 @@ impl ChartShading {
     }
 }
 
-/// The charts of the slots, as the shader reads them (`charts` in `chart.wgsl`).
+/// The charts of the slots, as the shader reads them (`charts` in `chart.wesl`).
 type Shadings = [ChartShading; CHART_SLOTS];
 
 pub fn new_chart_buffer() -> ShaderBuffer {
-    ShaderBuffer::from(Shadings::default())
+    crate::world::rendering::shader_buffers::shader_buffer_of(&Shadings::default())
 }
 
 /// What tells the shader of the chunks where on the sheets the mesh of a chunk entity lies, from
-/// the block `origin` (`on_sheet` in `chart.wgsl`): its face, then the place of its origin from
+/// the block `origin` (`on_sheet` in `chart.wesl`): its face, then the place of its origin from
 /// the corner of the sheet, in 32 blocks, its height in 32 blocks from y -8 192, and the slot of
 /// the chart it is drawn through (`CHART_SLOTS`); 0 for what is drawn where its transform says.
 /// The origin of a group of liquids may lie a little before the corner.
@@ -599,7 +599,7 @@ fn tag_of(sheets: &Sheets, origin: IVec3, middle: Vec3, slot: usize) -> MeshTag 
         "the height of a chunk at y {} out of its tag",
         origin.y
     );
-    MeshTag(
+    MeshTag::new(
         face as u32
             | (at.x as u32) << 3
             | (at.y as u32) << 12
@@ -738,7 +738,7 @@ fn look_at_the_ball(
     }
     if *told != Some(shading) {
         if let Some(mut buffer) = buffers.get_mut(&materials.chart) {
-            buffer.set_data(shading);
+            crate::world::rendering::shader_buffers::write_shader_buffer(&mut buffer, &shading);
             *told = Some(shading);
         }
     }
@@ -769,7 +769,7 @@ fn put_new_chunks_on_the_ball(
         let origin = on_ball.map_or(transform.translation.as_ivec3(), |on_ball| on_ball.origin);
         let bounds = meshes
             .get(mesh)
-            .and_then(|mesh| mesh.compute_aabb())
+            .and_then(MeshAabb::get_aabb)
             .or(aabb.copied());
         let placed = bounds.and_then(|bounds| {
             let middle = origin.as_vec3() + Vec3::from(bounds.center);
@@ -993,8 +993,8 @@ fn bend_the_lines(
 pub fn chart_plugin(app: &mut App) {
     use bevy::transform::systems::{mark_dirty_trees, sync_simple_transforms};
     // `rustcraft::chart`, found by name once loaded: its handle is kept for good
-    embed_shader!(app, "chart.wgsl");
-    std::mem::forget::<Handle<Shader>>(load_embedded_asset!(&*app, "chart.wgsl"));
+    embed_shader!(app, "chart.wesl");
+    std::mem::forget::<Handle<Shader>>(load_embedded_asset!(&*app, "chart.wesl"));
     let shown = in_state(GameState::Game).or_else(in_state(GameState::PreGameLoading));
     app.init_resource::<WorldChart>()
         .init_resource::<Bent>()
@@ -1153,10 +1153,10 @@ mod tests {
         corner: 8.0,
     };
 
-    /// What `on_sheet` in `chart.wgsl` reads of a tag: the face, the origin from the corner of the
+    /// What `on_sheet` in `chart.wesl` reads of a tag: the face, the origin from the corner of the
     /// sheet, in 32 blocks, the height, in 32 blocks, and the slot.
     fn read_tag(tag: MeshTag) -> (u32, IVec2, i32, u32) {
-        let tag = tag.0;
+        let tag = tag.value;
         (
             tag & 7,
             IVec2::new(

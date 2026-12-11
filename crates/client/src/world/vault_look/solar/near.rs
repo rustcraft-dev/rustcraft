@@ -97,7 +97,7 @@ impl Square {
         held.then(|| at.y as usize * SIDE + at.x as usize)
     }
 
-    /// It as `ball.wgsl` reads it (`Ball::detail`).
+    /// It as `ball.wesl` reads it (`Ball::detail`).
     fn shading(&self) -> Vec4 {
         let first = self.first.as_vec2();
         Vec4::new(first.x, first.y, self.across as f32, self.face as f32 + 1.)
@@ -301,7 +301,7 @@ pub fn join(distance: i32, per_face: f32) -> Join {
     )
 }
 
-/// The mesh of the square: its vertices from 0 to 1 over it, which `ball.wgsl` puts on the ball.
+/// The mesh of the square: its vertices from 0 to 1 over it, which `ball.wesl` puts on the ball.
 pub fn land_mesh() -> Mesh {
     let side = CELLS + 1;
     let at = |index: usize| index as f32 / CELLS as f32;

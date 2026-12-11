@@ -86,7 +86,7 @@ What a change rebuilds:
 - `assets/content/**/*.ron` (blocks, items, recipes, mobs, tags...): nothing. See Content.
 - `assets/lang/*.ron` and `assets/codex/guides/*.md`: nothing. The client and `crates/codex` read
   them at run time.
-- The client's shaders (`crates/client/src/**/*.wgsl`) and `assets/ui/theme.ron`: nothing in a `dev` or
+- The client's shaders (`crates/client/src/**/*.wesl`) and `assets/ui/theme.ron`: nothing in a `dev` or
   `play` build, which reads them from the sources at start-up and reloads them when saved
   (`crates/client/src/shader_assets.rs`, `crates/client/src/ui/theme.rs`); a release, a page and Android embed
   them.

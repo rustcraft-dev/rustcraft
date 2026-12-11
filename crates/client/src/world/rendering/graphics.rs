@@ -238,7 +238,7 @@ pub fn apply_graphics_settings_system(
 }
 
 /// Lights what is dark while the local player is under night vision
-/// (`EffectKind::NightVision`), as `chunk.wgsl` reads `ChunkLook::night_vision`; it fades in
+/// (`EffectKind::NightVision`), as `chunk.wesl` reads `ChunkLook::night_vision`; it fades in
 /// and out over a second, and flickers in its last seconds, as Minecraft's.
 pub fn night_vision_system(
     time: Option<Res<Time>>,
@@ -288,10 +288,10 @@ const NIGHT_AMBIENT: f32 = 60.;
 pub const BLOCK_LIGHT: f32 = DAY_AMBIENT * 2.;
 
 /// The light of what neither the sky nor the blocks light, as an ambient light, at the darkest
-/// level: the light of a cave, as bright by night as by day (#195). `CAVE_LIGHT` in `chunk.wgsl`.
+/// level: the light of a cave, as bright by night as by day (#195). `CAVE_LIGHT` in `chunk.wesl`.
 pub const CAVE_LIGHT: f32 = DAY_AMBIENT;
 
-/// Its colour, a little cold, `CAVE_LIGHT_COLOR` in `chunk.wgsl`.
+/// Its colour, a little cold, `CAVE_LIGHT_COLOR` in `chunk.wesl`.
 pub const CAVE_LIGHT_COLOR: Vec3 = Vec3::new(0.85, 0.9, 1.0);
 
 /// How much brighter the ambient light is under a veil (`UnderVeil`): the light of its clouds

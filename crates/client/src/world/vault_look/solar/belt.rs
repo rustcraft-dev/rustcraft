@@ -1,5 +1,5 @@
 //! The ring of asteroids around the Earth from afar (`Solar::belt`): thousands of specks and
-//! clouds of dust, one mesh made once, each a square turned to the camera by `belt.wgsl`, at its
+//! clouds of dust, one mesh made once, each a square turned to the camera by `belt.wesl`, at its
 //! place of space. Near the camera the specks fade out: the true rocks are there, in the chunks.
 
 use std::f32::consts::TAU;
@@ -32,7 +32,7 @@ const SPECK_SIZES: (f32, f32) = (2., 13.);
 const CLOUDS: u64 = 1400;
 const CLOUD_SIZES: (f32, f32) = (140., 340.);
 
-/// `BeltParams` in `belt.wgsl`.
+/// `BeltParams` in `belt.wesl`.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
 pub struct BeltParams {
     /// The middle of the Earth in the map, as the camera sees it, and its radius.
@@ -51,11 +51,11 @@ pub struct BeltMaterial {
 
 impl Material for BeltMaterial {
     fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("belt.wgsl"))
+        embedded_shader(embedded_path!("belt.wesl"))
     }
 
     fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("belt.wgsl"))
+        embedded_shader(embedded_path!("belt.wesl"))
     }
 
     fn alpha_mode(&self) -> AlphaMode {

@@ -3,21 +3,16 @@
 // into it, the water reflects it, and the horizon skirt hides the ground of the planet with it.
 // A material that imports this binds `WeatherShading` at 107.
 
-#define_import_path rustcraft::sky
+import bevy_pbr::render::mesh_view_bindings::{view, light_probes};
+@if(ENVIRONMENT_MAP && MULTIPLE_LIGHT_PROBES_IN_ARRAY)
+import bevy_pbr::render::mesh_view_bindings::{specular_environment_maps, environment_map_sampler};
+@if(ENVIRONMENT_MAP && !MULTIPLE_LIGHT_PROBES_IN_ARRAY)
+import bevy_pbr::render::mesh_view_bindings::{specular_environment_map, environment_map_sampler};
 
-#import bevy_pbr::mesh_view_bindings::{view, light_probes}
-#ifdef ENVIRONMENT_MAP
-#ifdef MULTIPLE_LIGHT_PROBES_IN_ARRAY
-#import bevy_pbr::mesh_view_bindings::{specular_environment_maps, environment_map_sampler}
-#else
-#import bevy_pbr::mesh_view_bindings::{specular_environment_map, environment_map_sampler}
-#endif
-#endif
-
-#import rustcraft::weather::{Weather, FLASH_COLOR}
+import package::world::rendering::weather::{Weather, FLASH_COLOR};
 
 // `WeatherShading` in `overcast.rs`
-@group(#{MATERIAL_BIND_GROUP}) @binding(107) var<storage, read> weather: Weather;
+@group(constants::MATERIAL_BIND_GROUP) @binding(107) var<storage, read> weather: Weather;
 
 // The direction toward the sun of the world around the camera: that of the planet of a solar
 // system while it lights the sky, else the sun of the world's day.
@@ -81,27 +76,27 @@ fn quat_rotate(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
 // exposure of the view, however much it lights the world; `blur` from 0, sharp, to 1, the
 // roughest of its mips. None without the map.
 fn clear_sky_radiance(dir: vec3<f32>, blur: f32) -> vec3<f32> {
-#ifdef ENVIRONMENT_MAP
+@if(ENVIRONMENT_MAP) {
     if light_probes.view_cubemap_index < 0 {
         return vec3(0.0);
     }
     var at = quat_rotate(light_probes.view_rotation, dir);
     // Cube maps are left-handed
     at.z = -at.z;
-#ifdef MULTIPLE_LIGHT_PROBES_IN_ARRAY
+@if(MULTIPLE_LIGHT_PROBES_IN_ARRAY) {
     let index = light_probes.view_cubemap_index;
     let level = blur * f32(textureNumLevels(specular_environment_maps[index]) - 1u);
     let radiance = textureSampleLevel(
         specular_environment_maps[index], environment_map_sampler, at, level,
     ).rgb;
-#else
+} @else {
     let level = blur * f32(light_probes.smallest_specular_mip_level_for_view);
     let radiance = textureSampleLevel(specular_environment_map, environment_map_sampler, at, level).rgb;
-#endif
+}
     return radiance * view.exposure;
-#else
+} @else {
     return vec3(0.0);
-#endif
+}
 }
 
 // How bright a flash of lightning makes the overcast sky, on screen: a little all over, and
@@ -164,11 +159,11 @@ fn through_the_dust(color: vec3<f32>, distance: f32) -> vec3<f32> {
 
 // Whether the view has a sky to read: the environment map of the atmosphere.
 fn has_sky() -> bool {
-#ifdef ENVIRONMENT_MAP
+@if(ENVIRONMENT_MAP) {
     return light_probes.view_cubemap_index >= 0;
-#else
+} @else {
     return false;
-#endif
+}
 }
 
 // `dir`, raised to just above the horizon, toward the same side, if it points under it: under

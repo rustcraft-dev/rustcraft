@@ -1,4 +1,5 @@
-use bevy::math::{bounding::Aabb3d, IVec3, Vec3};
+use bevy::math::{IVec3, Vec3};
+use bevy::shape::Aabb3d;
 
 use crate::world::ChunkMap;
 

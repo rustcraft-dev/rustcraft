@@ -66,7 +66,7 @@ impl AtlasWrapper {
 }
 
 /// The block textures, each in one layer of a texture array, or in several for an animated
-/// one: a chunk mesh names the texture of each vertex by its index in the table of `chunk.wgsl`
+/// one: a chunk mesh names the texture of each vertex by its index in the table of `chunk.wesl`
 /// (`UV_1.x`), and the point in it in `UV_0`, which repeats past 1.
 #[derive(Debug)]
 pub struct BlockTextures {
@@ -78,7 +78,7 @@ pub struct BlockTextures {
     pub looks: Arc<BlockLooks>,
 }
 
-/// The most block textures a texture pack may have: the length of the table in `chunk.wgsl`.
+/// The most block textures a texture pack may have: the length of the table in `chunk.wesl`.
 /// A texture past it is never drawn, its faces left see-through (the last ones by name: the
 /// yellow wool was, at 526 textures for 512). Bound by the 10 bits a vertex packs the index of
 /// its texture in (`meshing::pack_vertex`), by those of the overlay in `Colouring::code`, which
@@ -105,7 +105,7 @@ impl Default for TextureAnimation {
     }
 }
 
-/// How the surface of a block texture takes the rain (`chunk.wgsl`): how much it darkens, how
+/// How the surface of a block texture takes the rain (`chunk.wesl`): how much it darkens, how
 /// glossy it turns and whether puddles gather on it. Its value is kept in the table of the
 /// textures, over the bit of the fading of the frames.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -152,7 +152,7 @@ impl WetSurface {
     }
 }
 
-/// The bit of `w` in the table of `chunk.wgsl` of a texture that glows (`glows`).
+/// The bit of `w` in the table of `chunk.wesl` of a texture that glows (`glows`).
 const GLOW_BIT: u32 = 1 << 4;
 
 /// Whether the block texture called `name` glows of its own light, brighter than any light
@@ -178,7 +178,7 @@ fn glows(name: &str) -> bool {
 const SHINE_BIT: u32 = 1 << 5;
 
 /// The bit of `w` in that table of the texture of the lava, which the shader draws itself
-/// (`lava_surface` in `chunk.wgsl`).
+/// (`lava_surface` in `chunk.wesl`).
 const MOLTEN_BIT: u32 = 1 << 6;
 
 /// The block textures whose bright parts shine of their own, as a crystal's: those of the blocks
@@ -191,7 +191,7 @@ fn shining_textures() -> HashSet<&'static str> {
         .collect()
 }
 
-/// The row of a texture in the table of `chunk.wgsl`: its first layer, its number of frames,
+/// The row of a texture in the table of `chunk.wesl`: its first layer, its number of frames,
 /// how long a frame is shown, and whether a frame fades into the next, with its surface over
 /// that bit (three bits), and whether it glows or shines over these (`GLOW_BIT`, `SHINE_BIT`).
 fn table_row(
@@ -270,7 +270,7 @@ impl Material for BlockSurface {
     }
 }
 
-/// The block textures for `chunk.wgsl`: the array of their layers, and for each texture of the
+/// The block textures for `chunk.wesl`: the array of their layers, and for each texture of the
 /// table its first layer, its number of frames, the time of a frame and whether frames fade.
 /// With them, what the grass and the leaves are coloured with: the climate around the player
 /// and the colour maps of the texture pack (see `climate.rs`), how the faces are shaded, and
@@ -338,7 +338,7 @@ pub struct BlockLayers {
 }
 
 /// What the pipelines of the chunks depend on: whether the world is round (`ROUND` in
-/// `chunk.wgsl`), whether they may dissolve there (`DISSOLVES`), and whether they draw the
+/// `chunk.wesl`), whether they may dissolve there (`DISSOLVES`), and whether they draw the
 /// liquids, the sea sheet among them (`SEA_SHEET`): the code of the sheet discards fragments,
 /// which would cost the solid faces the early test of their depth.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -363,7 +363,7 @@ impl From<&BlockLayers> for ChunkKey {
 pub const EFFECT_SWAY: u32 = 1;
 pub const EFFECT_WATER: u32 = 2;
 
-/// How `chunk.wgsl` shades the faces of a material, from the graphics settings
+/// How `chunk.wesl` shades the faces of a material, from the graphics settings
 /// (`GraphicsSettings`). Changing it makes Bevy prepare every chunk drawn again: it only changes
 /// with a setting that needs it, and what changes in play is `ChunkLook`.
 #[derive(ShaderType, Clone, Copy, Debug, PartialEq)]
@@ -399,7 +399,7 @@ impl ChunkShading {
     }
 }
 
-/// How `chunk.wgsl` shades the faces of every chunk material with what changes in play: written
+/// How `chunk.wesl` shades the faces of every chunk material with what changes in play: written
 /// in the buffer of the held lights (`held_lights.rs`) rather than in the materials, as a change
 /// of a material prepares every chunk drawn again.
 #[derive(Resource, ShaderType, Clone, Copy, Debug, PartialEq)]
@@ -429,23 +429,23 @@ impl Default for ChunkLook {
 
 impl MaterialExtension for BlockLayers {
     fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("chunk.wgsl"))
+        embedded_shader(embedded_path!("chunk.wesl"))
     }
 
     fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("chunk.wgsl"))
+        embedded_shader(embedded_path!("chunk.wesl"))
     }
 
     fn prepass_vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("chunk.wgsl"))
+        embedded_shader(embedded_path!("chunk.wesl"))
     }
 
     fn prepass_fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("chunk.wgsl"))
+        embedded_shader(embedded_path!("chunk.wesl"))
     }
 
     /// A packed solid face of a group (`meshing::PACKED`) is read as one attribute, which
-    /// `chunk.wgsl` unpacks (`PACKED_VERTEX`) into what the standard attributes would give, in
+    /// `chunk.wesl` unpacks (`PACKED_VERTEX`) into what the standard attributes would give, in
     /// every pipeline: the main pass, the prepass and the shadows. The liquids and the blocks
     /// lying as items keep the standard attributes.
     fn specialize(
@@ -474,7 +474,7 @@ impl MaterialExtension for BlockLayers {
         }
         descriptor.vertex.buffers = vec![layout.0.get_layout(&[PACKED.at_shader_location(0)])?];
         let defs = &descriptor.vertex.shader_defs;
-        let has = |name: &str| defs.contains(&name.into());
+        let has = |name: &'static str| defs.contains(&name.into());
         // As Bevy defines them from the standard attributes: the prepass reads the normals only
         // when it writes them
         let normals = !has("PREPASS_PIPELINE") || has("NORMAL_PREPASS_OR_DEFERRED_PREPASS");
@@ -501,13 +501,13 @@ impl MaterialExtension for BlockLayers {
 /// Makes `ChunkMaterial` drawable.
 pub fn chunk_material_plugin(app: &mut App) {
     // `rustcraft::weather`, which `rustcraft::sky` and the precipitation import, and
-    // `rustcraft::sky`, which `chunk.wgsl` imports: no pipeline loads them, they are found by
+    // `rustcraft::sky`, which `chunk.wesl` imports: no pipeline loads them, they are found by
     // name once loaded, so their handles are kept for good
-    embed_shader!(app, "weather.wgsl");
-    embed_shader!(app, "sky.wgsl");
-    std::mem::forget::<Handle<Shader>>(load_embedded_asset!(&*app, "weather.wgsl"));
-    std::mem::forget::<Handle<Shader>>(load_embedded_asset!(&*app, "sky.wgsl"));
-    embed_shader!(app, "chunk.wgsl");
+    embed_shader!(app, "weather.wesl");
+    embed_shader!(app, "sky.wesl");
+    std::mem::forget::<Handle<Shader>>(load_embedded_asset!(&*app, "weather.wesl"));
+    std::mem::forget::<Handle<Shader>>(load_embedded_asset!(&*app, "sky.wesl"));
+    embed_shader!(app, "chunk.wesl");
     app.add_plugins(MaterialPlugin::<ChunkMaterial>::default());
 }
 
@@ -558,6 +558,27 @@ impl<T> Default for AtlasHandles<T> {
     }
 }
 
+/// Makes the storage buffers of the chunks' materials that are not there yet. Made once: the
+/// materials of the chunks, made once, keep them. Bevy 0.20 binds a missing one as a buffer of a
+/// byte, which wgpu refuses, and no frame is drawn.
+pub(crate) fn add_missing_buffers(
+    material_resource: &mut MaterialResource,
+    buffers: &mut Assets<ShaderBuffer>,
+) {
+    if !buffers.contains(&material_resource.weather) {
+        material_resource.weather = buffers.add(new_weather_buffer());
+    }
+    if !buffers.contains(&material_resource.held_lights) {
+        material_resource.held_lights = buffers.add(new_held_lights_buffer());
+    }
+    if !buffers.contains(&material_resource.veil_shading) {
+        material_resource.veil_shading = buffers.add(new_veil_shading_buffer());
+    }
+    if !buffers.contains(&material_resource.chart) {
+        material_resource.chart = buffers.add(new_chart_buffer());
+    }
+}
+
 /// Starts loading the textures of the pack, the block textures and the item atlas being built
 /// once they are loaded (`create_all_atlases`), and makes what the materials of the chunks are
 /// drawn with: in the menus at launch, once.
@@ -604,19 +625,7 @@ pub fn setup_materials(
         &material_resource.sea_map,
         super::sea_map::new_sea_map,
     );
-    // Made once: the materials of the chunks, made once, keep it
-    if !buffers.contains(&material_resource.weather) {
-        material_resource.weather = buffers.add(new_weather_buffer());
-    }
-    if !buffers.contains(&material_resource.held_lights) {
-        material_resource.held_lights = buffers.add(new_held_lights_buffer());
-    }
-    if !buffers.contains(&material_resource.veil_shading) {
-        material_resource.veil_shading = buffers.add(new_veil_shading_buffer());
-    }
-    if !buffers.contains(&material_resource.chart) {
-        material_resource.chart = buffers.add(new_chart_buffer());
-    }
+    add_missing_buffers(&mut material_resource, &mut buffers);
     // (the handle starts as Bevy's white image, which is no shade map)
     let shade_map = images.get(&material_resource.veil_shade_map);
     if shade_map.is_none_or(|map| map.size() != UVec2::splat(SHADE_MAP_SIZE)) {

@@ -32,9 +32,9 @@
 
 use std::collections::VecDeque;
 
-use bevy::math::bounding::Aabb3d;
 use bevy::math::{IVec3, Vec3};
 use bevy::prelude::{App, Transform};
+use bevy::shape::Aabb3d;
 use std::time::Duration;
 
 use bevy_renet::{RenetClient, RenetServer};

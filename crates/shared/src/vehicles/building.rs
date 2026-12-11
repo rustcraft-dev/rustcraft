@@ -7,10 +7,8 @@
 //! thrusters and generators the fuel (`fuel`), and the ergol tanks the ergol (`ergol`); a dye
 //! paints a boat's hull or house (`naval::Livery`); a wire spool strings no line there.
 
-use bevy::math::{
-    bounding::{Aabb3d, RayCast3d},
-    Dir3, IVec3, Vec3,
-};
+use bevy::math::{Dir3, IVec3, Vec3};
+use bevy::shape::{Aabb3d, RayCast3d};
 
 use super::aboard::{Deck, DeckFrame};
 use super::modules::{self, Module};

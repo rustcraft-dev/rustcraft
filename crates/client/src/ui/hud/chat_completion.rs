@@ -17,7 +17,7 @@ use bevy::text::{
     detect_text_needs_rerender, EditableText, EditableTextSystems, LineBreak, TextEdit,
     TextLayoutInfo,
 };
-use bevy::ui::widget::{scroll_editable_text, update_editable_text_layout, TextScroll};
+use bevy::ui::widget::update_editable_text_layout;
 use bevy::ui::{UiGlobalTransform, UiSystems};
 use bevy_renet::RenetClient;
 use shared::commands::{
@@ -62,8 +62,7 @@ pub fn chat_completion_plugin(app: &mut App) {
                 .before(detect_text_needs_rerender),
             place_the_ghost
                 .in_set(UiSystems::PostLayout)
-                .after(update_editable_text_layout)
-                .after(scroll_editable_text),
+                .after(update_editable_text_layout),
         )
             .run_if(in_state(GameState::Game)),
     );
@@ -698,7 +697,7 @@ fn place_the_ghost(
     inputs: Query<
         (
             &TextLayoutInfo,
-            &TextScroll,
+            &EditableText,
             &ComputedNode,
             &CommandCompletion,
         ),
@@ -722,7 +721,9 @@ fn place_the_ghost(
         return;
     };
     // physical px, as the layout
-    let caret = info.cursor.map(|(_, rect)| rect.min.x - scroll.0.x);
+    let caret = info
+        .cursor
+        .map(|(_, rect)| rect.min.x - scroll.viewport.offset.x);
     let shown = match caret {
         Some(caret) if !text.0.is_empty() && completion.is_shown() => {
             let fits = caret + ghost.size().x <= field.size().x;
@@ -791,7 +792,7 @@ fn complete_on_keys(
 
 /// The pointer over a row chooses its suggestion.
 fn choose_on_hover(
-    over: On<Pointer<Over>>,
+    over: On<PointerOver>,
     rows: Query<&SuggestionRow>,
     mut completions: Query<&mut CommandCompletion>,
 ) {
@@ -807,7 +808,7 @@ fn choose_on_hover(
 
 /// A click on a row takes its suggestion.
 fn take_on_click(
-    click: On<Pointer<Click>>,
+    click: On<PointerClick>,
     rows: Query<&SuggestionRow>,
     mut fields: Query<(&mut EditableText, &CommandCompletion)>,
 ) {

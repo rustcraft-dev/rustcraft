@@ -1,26 +1,28 @@
 // A ball of the solar system (`BallMaterial` in `ball.rs`), the Earth from space or a planet from
-// anywhere: a ball of squares raised by its heights, its ground lit by `rustcraft::ball`. Where
+// anywhere: a ball of squares raised by its heights, its ground lit by `surface.wesl`. Where
 // the chunks around the camera are shown, it sinks under them, and they cover it. The land around
 // the player of a round Earth is a mesh of its own (`DETAIL`), finer, which the ball sinks under too.
 
-#import bevy_pbr::{
+import bevy_pbr::render::{
     mesh_functions::get_tag,
-    mesh_view_bindings::{fog, globals, view},
+    mesh_view_bindings::{globals, view},
     view_transformations::position_world_to_clip,
-}
-#import rustcraft::ball::{Ball, Painted, UNBENT, painted_at, painted_light, painted_on, to_map}
-#import rustcraft::chart::gone
-#import rustcraft::sky::{
+};
+@if(DISTANCE_FOG)
+import bevy_pbr::render::mesh_view_bindings::fog;
+import package::world::vault_look::solar::surface::{Ball, Painted, UNBENT, painted_at, painted_light, painted_on, to_map};
+import package::world::chart::gone;
+import package::world::rendering::sky::{
     cloud_shade, dust_toward, has_sky, horizon_direction, sky_radiance, through_the_dust,
-}
+};
 
-@group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> ball: Ball;
-@group(#{MATERIAL_BIND_GROUP}) @binding(101) var ground_map: texture_cube<f32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(102) var height_map: texture_cube<f32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(103) var cloud_map: texture_cube<f32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(104) var cube_sampler: sampler;
-@group(#{MATERIAL_BIND_GROUP}) @binding(105) var detail_ground: texture_2d<f32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(106) var detail_heights: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> ball: Ball;
+@group(constants::MATERIAL_BIND_GROUP) @binding(101) var ground_map: texture_cube<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(102) var height_map: texture_cube<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(103) var cloud_map: texture_cube<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(104) var cube_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(105) var detail_ground: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(106) var detail_heights: texture_2d<f32>;
 
 // The tag of the mesh of the land around the player (`DETAIL_TAG` in `ball.rs`), and the side of
 // its map, in texels (`DETAIL_SIDE`)
@@ -309,8 +311,8 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     }
     if ball.near > 0.0 {
         color = through_the_dust(color, distance);
-#ifdef DISTANCE_FOG
-        // as the chunks before it (`chunk.wgsl`)
+@if(DISTANCE_FOG) {
+        // as the chunks before it (`chunk.wesl`)
         let amount = smoothstep(fog.be.x, fog.be.y, distance);
         if amount > 0.0 {
             var sky = fog.base_color.rgb;
@@ -319,7 +321,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
             }
             color = mix(color, sky, amount);
         }
-#endif
+}
     } else {
         // another ball, past all the dust of the one the camera is on
         let dust = dust_toward(dir);

@@ -1,8 +1,6 @@
 // What the shaders know of the weather: `WeatherShading` in `overcast.rs`. The materials that
-// show the sky bind it at 107 (`rustcraft::sky`); the pass of the rain and the snow has a
-// binding of its own (`precipitation.wgsl`).
-
-#define_import_path rustcraft::weather
+// show the sky bind it at 107 (`sky.wesl`); the pass of the rain and the snow has a binding of
+// its own (`precipitation.wesl`).
 
 struct Weather {
     // The overcast sky at the horizon and at the zenith, as seen on screen, in linear RGB

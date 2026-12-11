@@ -3,7 +3,7 @@
 //!
 //! The level of that light is worked out in each cell as the chunks are meshed (`lighting.rs`),
 //! and packed in the vertices, which have no bit left for a colour. The colour is rather read by
-//! the chunk shader in a coarse grid around the camera (`light_hue` in `chunk.wgsl`): each cell
+//! the chunk shader in a coarse grid around the camera (`light_hue` in `chunk.wesl`): each cell
 //! of the grid, `CELL` blocks wide, holds the mean colour of what shines around it, and how much
 //! of the light there has a colour at all. Only the hue of a light already there changes, so
 //! that a colour that leaks through a thin wall shows nowhere dark.
@@ -18,7 +18,7 @@ use crate::portal::PortalCamera;
 use crate::state::GameState;
 use crate::world::{BlockChanged, ChunkLoadEvent, ClientWorldMap};
 
-/// The side of a cell of the grid, in blocks. Keep it in sync with `HUE_CELL` in `chunk.wgsl`.
+/// The side of a cell of the grid, in blocks. Keep it in sync with `HUE_CELL` in `chunk.wesl`.
 pub const CELL: i32 = 4;
 /// How many cells the grid has along each axis, whole chunks. Keep it in sync with `HUE_GRID`.
 pub const GRID: IVec3 = IVec3::new(32, 20, 32);

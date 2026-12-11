@@ -1,10 +1,10 @@
 // The ring of asteroids from afar (`BeltMaterial` in `belt.rs`): squares turned to the camera,
 // specks of rock lit by the sun and soft clouds of dust, added to the sky.
 
-#import bevy_pbr::{
+import bevy_pbr::render::{
     mesh_view_bindings::view,
     view_transformations::position_world_to_clip,
-}
+};
 
 struct BeltParams {
     // The middle of the Earth in the map, and its radius
@@ -14,7 +14,7 @@ struct BeltParams {
     // The turn of the directions of space in the map
     turn: vec4<f32>,
 }
-@group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> belt: BeltParams;
+@group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> belt: BeltParams;
 
 struct Vertex {
     @location(0) position: vec3<f32>,

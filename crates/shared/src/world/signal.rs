@@ -24,7 +24,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
-use bevy::math::{bounding::Aabb3d, IVec3, Vec3, Vec3A};
+use bevy::math::{IVec3, Vec3, Vec3A};
+use bevy::shape::Aabb3d;
 
 use super::liquid::{is_source, Liquid};
 use super::{

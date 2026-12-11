@@ -621,7 +621,7 @@ fn place_world_map_marks(
 
 /// A right click on a marker takes it away; a click on a mark does not name another place.
 fn click_mark(
-    mut click: On<Pointer<Click>>,
+    mut click: On<PointerClick>,
     marks: Query<&WorldMapMark>,
     mut client: ResMut<RenetClient>,
 ) {
@@ -640,7 +640,7 @@ pub struct MarkerToPlace(pub Option<IVec3>);
 
 /// A click on the world map, not at the end of a drag, names the place under it.
 pub fn mark_on_click(
-    click: On<Pointer<Click>>,
+    click: On<PointerClick>,
     ui_scale: Res<UiScale>,
     map: Option<Res<WorldMap>>,
     views: Query<(&ComputedNode, &UiGlobalTransform), With<WorldMapView>>,
@@ -654,11 +654,7 @@ pub fn mark_on_click(
     if click.button != PointerButton::Primary || map.dragged {
         return;
     }
-    let anchor = from_view_centre(
-        click.pointer_location.position,
-        views.single().ok(),
-        &ui_scale,
-    );
+    let anchor = from_view_centre(click.pointer.position, views.single().ok(), &ui_scale);
     let focus = map.focus.unwrap_or(player.translation.xz());
     let at = (focus + anchor / map.block_px()).floor().as_ivec2();
     let y = surface
@@ -756,7 +752,7 @@ fn open_marker_editor(
             commands
                 .spawn((
                     Swatch,
-                    Button,
+                    bevy::ui_widgets::Button,
                     Node {
                         width: px(24),
                         height: px(24),
@@ -768,7 +764,7 @@ fn open_marker_editor(
                     ChildOf(row),
                 ))
                 .observe(
-                    move |click: On<Pointer<Click>>,
+                    move |click: On<PointerClick>,
                           mut editors: Query<&mut MarkerEditor>,
                           mut swatches: Query<(Entity, &mut BorderColor), With<Swatch>>| {
                         for mut editor in &mut editors {

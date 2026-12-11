@@ -126,7 +126,7 @@ impl ItemLooks {
     /// The look of `item` lying in a cell of light `light`, as the faces of the blocks around it
     /// are lit (#187): a block's mesh takes it as the faces of the chunks do, through the chunk
     /// material; a picture, whose material is Bevy's, is dimmed by the light of the sky as
-    /// `chunk.wgsl` dims what the sun and the ambient light give, and glows with the light of
+    /// `chunk.wesl` dims what the sun and the ambient light give, and glows with the light of
     /// the blocks (`lit_sprite`), at the `brightness` of the settings.
     pub(crate) fn get_lit(
         &mut self,
@@ -167,16 +167,16 @@ impl ItemLooks {
     }
 }
 
-/// The colour of the light of the blocks, `BLOCK_LIGHT_COLOR` in `chunk.wgsl`.
+/// The colour of the light of the blocks, `BLOCK_LIGHT_COLOR` in `chunk.wesl`.
 const BLOCK_LIGHT_COLOR: Vec3 = Vec3::new(1.0, 0.82, 0.6);
 
-/// The exposure the lights of the game were made for, `BASE_EXPOSURE` in `chunk.wgsl`.
+/// The exposure the lights of the game were made for, `BASE_EXPOSURE` in `chunk.wesl`.
 fn base_exposure() -> f32 {
     1.0 / (1.2 * 2f32.powf(9.7))
 }
 
 /// How bright a light `level` looks, from 0 to 1, at `brightness`: `level_brightness` in
-/// `chunk.wgsl`.
+/// `chunk.wesl`.
 pub(crate) fn level_brightness(level: u8, brightness: f32) -> f32 {
     let fraction = (f32::from(level) / f32::from(MAX_LIGHT)).clamp(0.0, 1.0);
     let dim = 0.03 + 0.97 * fraction / (4.0 - 3.0 * fraction);
@@ -184,7 +184,7 @@ pub(crate) fn level_brightness(level: u8, brightness: f32) -> f32 {
     dim + (bright - dim) * brightness
 }
 
-/// `base`, the material of the pictures, lit as `chunk.wgsl` lights a face of light `light`:
+/// `base`, the material of the pictures, lit as `chunk.wesl` lights a face of light `light`:
 /// what the sun, the moon and the ambient light give, dimmed by the light of the sky, and the
 /// light of the blocks added as an emissive light, the picture's own colours (its texture),
 /// as bright on screen whatever the exposure.
@@ -196,7 +196,7 @@ fn lit_sprite(base: StandardMaterial, light: Light, brightness: f32) -> Standard
         level_brightness(light.block, brightness)
     };
     let glow = BLOCK_LIGHT_COLOR * block * BLOCK_LIGHT * base_exposure();
-    // the light of a cave, as `chunk.wgsl` gives it, where the sky does not light the picture:
+    // the light of a cave, as `chunk.wesl` gives it, where the sky does not light the picture:
     // added to what the sun gives, it fades as the sky lights it
     let dark = CAVE_LIGHT_COLOR * level_brightness(0, brightness) * CAVE_LIGHT * base_exposure();
     let glow = glow.max(dark * (1.0 - sky));

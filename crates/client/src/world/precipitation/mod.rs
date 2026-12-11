@@ -1,5 +1,5 @@
 //! The rain and the snow: where they fall (`occlusion.rs`, and the climate map, which tells
-//! rain from snow), and how they are drawn (`render.rs`, `precipitation.wgsl`), with the
+//! rain from snow), and how they are drawn (`render.rs`, `precipitation.wesl`), with the
 //! particles that float in the air of the biomes (`motes.rs`).
 
 use bevy::prelude::*;
@@ -252,8 +252,8 @@ mod tests {
     #[test]
     fn the_shaders_turn_the_rain_to_snow_at_the_snow_line_of_the_generation() {
         for source in [
-            include_str!("precipitation.wgsl"),
-            include_str!("../rendering/chunk.wgsl"),
+            include_str!("precipitation.wesl"),
+            include_str!("../rendering/chunk.wesl"),
         ] {
             assert_eq!(
                 crate::world::wgsl_constant(source, "SNOW_LINE"),
@@ -264,7 +264,7 @@ mod tests {
 
     #[test]
     fn the_shaders_know_a_column_not_known_as_the_occlusion_map_holds_it() {
-        let source = include_str!("precipitation.wgsl");
+        let source = include_str!("precipitation.wesl");
         assert_eq!(
             crate::world::wgsl_constant(source, "UNKNOWN"),
             occlusion::UNKNOWN

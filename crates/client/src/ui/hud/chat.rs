@@ -786,6 +786,7 @@ fn line_text(text: String, font: Handle<Font>, color: Color) -> impl Bundle {
             selection_color: theme::accent().with_alpha(0.4),
             unfocused_selection_color: theme::accent().with_alpha(0.4),
             selected_text_color: None,
+            selection_radius: 0.,
         },
         Pickable::IGNORE,
     )
@@ -794,7 +795,7 @@ fn line_text(text: String, font: Handle<Font>, color: Color) -> impl Bundle {
 /// A press in the log starts a selection there, and puts away the selection of the field, so
 /// that Ctrl+C copies the log's.
 fn start_the_log_selection(
-    press: On<Pointer<Press>>,
+    press: On<PointerPress>,
     layout: LogLayout,
     mut selections: Query<&mut LogSelection>,
     mut fields: Query<&mut EditableText, With<ChatInput>>,
@@ -806,7 +807,7 @@ fn start_the_log_selection(
         return;
     };
     selection.0 = layout
-        .point_at(press.pointer_location.position)
+        .point_at(press.pointer.position)
         .map(|point| (point, point));
     for mut field in &mut fields {
         if field.editor.selected_text().is_some() {
@@ -817,7 +818,7 @@ fn start_the_log_selection(
 
 /// A drag from a press in the log selects up to the place under the pointer.
 fn drag_the_log_selection(
-    drag: On<Pointer<Drag>>,
+    drag: On<PointerDrag>,
     layout: LogLayout,
     mut selections: Query<&mut LogSelection>,
 ) {
@@ -827,8 +828,7 @@ fn drag_the_log_selection(
     let Ok(mut selection) = selections.get_mut(drag.event_target()) else {
         return;
     };
-    let (Some((anchor, _)), Some(focus)) =
-        (selection.0, layout.point_at(drag.pointer_location.position))
+    let (Some((anchor, _)), Some(focus)) = (selection.0, layout.point_at(drag.pointer.position))
     else {
         return;
     };
@@ -838,7 +838,7 @@ fn drag_the_log_selection(
 /// A click on a link of the open chat runs its command, as if the player typed it, and closes the
 /// chat. One that ends a drag selected text, and follows nothing.
 fn follow_the_link(
-    click: On<Pointer<Click>>,
+    click: On<PointerClick>,
     links: Query<&ChatLinkSpan>,
     selections: Query<&LogSelection>,
     columns: Query<&Children, With<ChatLines>>,
@@ -927,7 +927,10 @@ fn copy_the_log_selection(
 fn whole_text(texts: &mut TextUiReader, entity: Entity) -> String {
     texts
         .iter(entity)
-        .map(|(_, _, part, ..)| part.to_string())
+        .filter_map(|(_, _, part)| match part {
+            bevy::text::TextElement::Text { text, .. } => Some(text),
+            bevy::text::TextElement::Box(_) => None,
+        })
         .collect()
 }
 

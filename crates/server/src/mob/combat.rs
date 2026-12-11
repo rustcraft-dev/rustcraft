@@ -37,7 +37,7 @@ use crate::init::ServerLobby;
 use crate::network::extensions::SendGameMessageExtension;
 use crate::world::data::ServerWorldMap;
 
-use bevy::math::bounding::{Aabb3d, BoundingVolume, IntersectsVolume};
+use bevy::shape::{Aabb3d, BoundingVolume, IntersectsVolume};
 use shared::messages::{PlayerStruck, STRUCK_SEEN};
 use shared::players::melee::StruckKind;
 use shared::world::hostiles::line_of_sight;

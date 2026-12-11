@@ -127,8 +127,8 @@ impl RenderReadiness {
 /// and the effects can be drawn: in the lobby, the cover waited 0.3 to 1.2 s more for the
 /// pipelines of the other players and of the mobs.
 const NOT_WAITED_FOR: [&str; 5] = [
-    "embedded://bevy_pbr/render/mesh.wgsl",
-    "embedded://bevy_pbr/prepass/prepass.wgsl",
+    "embedded://bevy_pbr/render/mesh.wesl",
+    "embedded://bevy_pbr/prepass/prepass.wesl",
     "embedded://bevy_gizmos_render/",
     "embedded://bevy_ui_render/",
     "embedded://bevy_sprite_render/",
@@ -138,7 +138,8 @@ const NOT_WAITED_FOR: [&str; 5] = [
 fn waited_for(pipeline: &CachedPipeline) -> bool {
     let shader = match &pipeline.descriptor {
         PipelineDescriptor::RenderPipelineDescriptor(descriptor) => &descriptor.vertex.shader,
-        PipelineDescriptor::ComputePipelineDescriptor(_) => return true,
+        PipelineDescriptor::ComputePipelineDescriptor(_)
+        | PipelineDescriptor::MeshPipelineDescriptor(_) => return true,
     };
     let path = shader
         .path()

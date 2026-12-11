@@ -1,7 +1,7 @@
 // The panorama behind the main menu (`panorama.rs`): the cubemap seen by a camera turned `yaw`
 // about the vertical and `pitch` about its right, darkened by `brightness`, over the whole node.
 
-#import bevy_ui::ui_vertex_output::UiVertexOutput
+import bevy_ui_render::ui_vertex_output::UiVertexOutput;
 
 struct PanoramaSettings {
     yaw: f32,

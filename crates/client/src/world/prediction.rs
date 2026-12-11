@@ -82,7 +82,7 @@ impl BlockPredictionLedger {
         ack: u32,
         updates: Vec<BlockUpdate>,
         blocks: &ChunkMap,
-        near: Option<bevy::math::bounding::Aabb3d>,
+        near: Option<bevy::shape::Aabb3d>,
     ) -> Vec<BlockUpdate> {
         let mut out = Vec::new();
         let mut settled = Vec::new();
@@ -101,9 +101,9 @@ impl BlockPredictionLedger {
             }
         }
         if let Some(near) = near {
-            use bevy::math::bounding::IntersectsVolume;
+            use bevy::shape::IntersectsVolume;
             let touches = |position: IVec3| {
-                let cell = bevy::math::bounding::Aabb3d::new(
+                let cell = bevy::shape::Aabb3d::new(
                     position.as_vec3() + Vec3::splat(0.5),
                     Vec3::splat(0.5),
                 );
@@ -241,7 +241,7 @@ mod tests {
         blocks.insert_chunk(IVec3::ZERO, shared::world::Chunk::new());
         // A ghost block under the feet, which the server refused
         blocks.set_block(CELL, dirt());
-        let feet = bevy::math::bounding::Aabb3d::new(
+        let feet = bevy::shape::Aabb3d::new(
             CELL.as_vec3() + Vec3::new(0.5, 1.9, 0.5),
             Vec3::new(0.4, 0.9, 0.4),
         );

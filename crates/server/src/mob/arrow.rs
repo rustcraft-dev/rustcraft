@@ -5,11 +5,9 @@
 //! one is `MobAction::Idle`, one in flight `MobAction::Walk`.
 
 use bevy::{
-    math::{
-        bounding::{Aabb3d, IntersectsVolume},
-        Quat, Vec3, Vec3Swizzles,
-    },
+    math::{Quat, Vec3, Vec3Swizzles},
     prelude::{DetectChangesMut, Fixed, Res, ResMut, Time},
+    shape::{Aabb3d, IntersectsVolume},
 };
 use rand::Rng;
 use shared::{

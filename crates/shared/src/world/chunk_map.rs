@@ -1,6 +1,7 @@
 use bevy_platform::collections::{HashMap, HashSet};
 
-use bevy::math::{bounding::Aabb3d, IVec3, Vec3, Vec3A};
+use bevy::math::{IVec3, Vec3, Vec3A};
+use bevy::shape::Aabb3d;
 
 use serde::{Deserialize, Serialize};
 

@@ -266,7 +266,7 @@ pub fn line_of(key: &str) -> Option<Line> {
 /// Follows a link clicked: an item of the item browser's sheet opens its sheet there, any other
 /// link opens its page in the Codex, a page of the wiki only opens in the web browser.
 pub fn follow_link(
-    click: On<Pointer<Click>>,
+    click: On<PointerClick>,
     links: Query<&CodexLink>,
     hosts: Query<&LinkHost>,
     parents: Query<&ChildOf>,

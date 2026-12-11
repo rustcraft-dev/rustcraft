@@ -375,7 +375,7 @@ fn ring_begin(
             return;
         }
         {
-            let range = slot.readback.slice(..).get_mapped_range();
+            let range = slot.readback.slice(..).get_mapped_range().unwrap();
             let a = u64::from_le_bytes(range[0..8].try_into().unwrap());
             let b = u64::from_le_bytes(range[8..16].try_into().unwrap());
             let ms = b.saturating_sub(a) as f64 * period / 1e6;

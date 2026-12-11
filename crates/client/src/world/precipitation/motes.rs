@@ -1,6 +1,6 @@
 //! The particles that float in the air of the biomes around the camera (`AmbientParticles`,
 //! `biome_look`): how many to draw now, for the pass of the rain (`render.rs`,
-//! `precipitation.wgsl`), which places and moves them as its drops. As many as the share of the
+//! `precipitation.wesl`), which places and moves them as its drops. As many as the share of the
 //! columns around that have them, so that they come and go a few at a time across a border;
 //! those of another kind only once the ones before them are gone.
 //!
@@ -30,7 +30,7 @@ use crate::world::{BlockChanged, ChunkLoadEvent, ClientWorldMap, GraphicsSetting
 const EASE_SECS: f32 = 1.5;
 
 /// How many particles of `kind` are around the camera where every column has them, in the box
-/// `precipitation.wgsl` holds them in.
+/// `precipitation.wesl` holds them in.
 fn count(kind: AmbientParticles) -> f32 {
     match kind {
         AmbientParticles::None => 0.,
@@ -189,7 +189,7 @@ mod tests {
 
     #[test]
     fn the_shader_knows_each_kind_by_its_number() {
-        let source = include_str!("precipitation.wgsl");
+        let source = include_str!("precipitation.wesl");
         for kind in KINDS {
             let name: String = format!("{kind:?}")
                 .chars()

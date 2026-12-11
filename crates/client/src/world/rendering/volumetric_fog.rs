@@ -2,22 +2,18 @@
 //! as a portal camera's is (`portal/projection.rs`), so that the portal cameras draw the haze
 //! the player's camera draws and the view through a portal is hazed as the world is.
 //!
-//! Bevy 0.19's `volumetric_fog.wgsl` marches each ray from where it enters the fog volume, or
-//! from the near plane when the camera is inside it, to the nearer of the back of the volume and
-//! the opaque surface in the depth buffer. It finds every point with the whole inverse
-//! projection, which is right under any projection, but for two things:
+//! Bevy 0.20's `volumetric_fog.wesl` marches each ray from the near plane, clipped to the faces
+//! of the fog volume, to the nearer of the back of the volume and the opaque surface in the depth
+//! buffer. It finds every point with the whole inverse projection, which is right under any
+//! projection, the start of the ray on an oblique near plane included, but for one thing:
 //!
-//! - **The start depth of the ray**, read with the near distance of the projection only
-//!   (`depth_ndc_to_view_z`). Under an oblique near plane the ray starts on that plane, whose
-//!   depth changes from pixel to pixel; the near distance is a constant that has nothing to do
-//!   with it. It is now the depth of the start point the shader already has.
 //! - **Where nothing was drawn** (the sky), the depth buffer holds 0, the far plane. With Bevy's
 //!   infinite projection that is infinitely far, and the ray ends at the back of the volume.
 //!   Lengyel's oblique matrix tilts the far plane to a finite plane, behind the camera for most
 //!   of the view: the ray ended before it began, and the sky through the portal had no haze.
 //!   A depth of 0 now leaves the ray to the back of the volume.
 //!
-//! Under a plain projection both give what Bevy computed: the player's camera draws as before.
+//! Under a plain projection this gives what Bevy computed: the player's camera draws as before.
 //!
 //! Bevy draws every fog volume in every view; RenderLayers do not reach its volumetric pass.
 //! A volume can now belong to one camera (`one_camera_offset`): it is drawn only by the view
@@ -42,7 +38,7 @@ use bevy::pbr::VolumetricFogPlugin;
 use bevy::prelude::*;
 
 /// Where Bevy keeps the shader of its volumetric fog, among its embedded assets.
-const SHADER_PATH: &str = "bevy_pbr/volumetric_fog/volumetric_fog.wgsl";
+const SHADER_PATH: &str = "bevy_pbr/volumetric_fog/volumetric_fog.wesl";
 
 /// A line of Bevy's shader that is wrong under an oblique near plane, what replaces it, and the
 /// lines the replacement depends on, which must come before it: a Bevy that renamed a
@@ -175,19 +171,25 @@ const ONE_CAMERA_FILTER: &str = "let jitter_strength = volumetric_fog.jitter_str
         }
     }";
 
-/// The start depth of the ray from its start point (`CHANGES`), then, for a volume of one
-/// camera cut to the layer of haze (`one_camera_offset`, a portal camera's), the ray cut to the
-/// heights of the layer, `HAZE_BOTTOM` and `HAZE_TOP` (`world/rendering/shaders.rs`): it
-/// starts where it enters them, its start point with it, and ends where it leaves them. Along
-/// the ray, the height grows by `rise` per unit of view depth; the camera is the origin of the
-/// view. The player's volume is not cut: its rays are marched as before.
-const START_IN_THE_LAYER: &str = "var start_depth_view = -view_start_pos.z;
+/// The depths the ray starts and ends at, the end at the depth buffer only where something was
+/// drawn (`CHANGES`), then, for a volume of one camera cut to the layer of haze
+/// (`one_camera_offset`, a portal camera's), the ray cut to the heights of the layer,
+/// `HAZE_BOTTOM` and `HAZE_TOP` (`world/rendering/shaders.rs`): it starts where it enters them,
+/// its start point with it, and ends where it leaves them. Along the ray, the height grows by
+/// `rise` per unit of view depth; the ray passes through the camera, the origin of the view.
+/// The player's volume is not cut: its rays are marched as before.
+const START_IN_THE_LAYER: &str = "var start_depth_view = -start_pos_view.z;
+    var end_depth_view = -(Ro_view + Rd_view * t_exit).z;
+    // Ended where the depth buffer says only where something was drawn (RustCraft)
+    if (ndc_end_depth_from_buffer > 0.0) {
+        end_depth_view = min(end_depth_view, view_end_depth_from_buffer);
+    }
 
     // A volume of one camera is marched only between the heights of the layer (rustcraft)
     if (density_texture_offset.y == -4096.0) {
         let bottom = 22.0;
         let top = 162.0;
-        let dir_view = normalize(view_start_pos.xyz);
+        let dir_view = Rd_view;
         let dir_world = (view.world_from_view * vec4(dir_view, 0.0)).xyz;
         let rise = dir_world.y / -dir_view.z;
         let camera_y = view.world_position.y;
@@ -202,7 +204,7 @@ const START_IN_THE_LAYER: &str = "var start_depth_view = -view_start_pos.z;
             far = near;
         }
         if (near > start_depth_view) {
-            view_start_pos = dir_view * (near / -dir_view.z);
+            start_pos_view = dir_view * (near / -dir_view.z);
             start_depth_view = near;
         }
         end_depth_view = far;
@@ -231,37 +233,30 @@ const SUN_MARCH_ONLY: &str = "// Only the sun marches the rays (rustcraft)
     }
     let is_orthographic = (view.clip_from_view[3].w == 1.0);";
 
-const CHANGES: [Change; 6] = [
+const CHANGES: [Change; 5] = [
     // A volume of one camera, only in its view
     Change {
         old: "let jitter_strength = volumetric_fog.jitter_strength;",
         new: ONE_CAMERA_FILTER,
         reads: &["let density_texture_offset ="],
     },
-    // The start depth of the ray, with the near distance only, then from its start point, on
-    // the near plane or the front face of the volume
-    Change {
-        old: "let start_depth_view = -depth_ndc_to_view_z(frag_coord.z);",
-        new: START_IN_THE_LAYER,
-        // It sets where the ray ends: after Bevy ends it at the depth buffer
-        reads: &[
-            "view_start_pos = position_ndc_to_view(",
-            "end_depth_view = min(end_depth_view, view_end_depth_from_buffer);",
-        ],
-    },
-    // The ray ended where the depth buffer says, the far plane included, then only where
-    // something was drawn
-    Change {
-        old: "end_depth_view = min(end_depth_view, view_end_depth_from_buffer);",
-        new: "if (ndc_end_depth_from_buffer > 0.0) {\n        \
-              end_depth_view = min(end_depth_view, view_end_depth_from_buffer);\n    }",
-        reads: &["let ndc_end_depth_from_buffer ="],
-    },
     // The start point, which the ray cut to the heights of its volume moves
     Change {
-        old: "let view_start_pos = position_ndc_to_view(",
-        new: "var view_start_pos = position_ndc_to_view(",
+        old: "let start_pos_view = Ro_view + Rd_view * t_enter;",
+        new: "var start_pos_view = Ro_view + Rd_view * t_enter;",
         reads: &[],
+    },
+    // The ray ended where the depth buffer says, the far plane included, then only where
+    // something was drawn, and cut to the heights of a portal camera's volume
+    Change {
+        old: "let start_depth_view = -start_pos_view.z;\n    \
+              let end_depth_view = min(-(Ro_view + Rd_view * t_exit).z, view_end_depth_from_buffer);",
+        new: START_IN_THE_LAYER,
+        reads: &[
+            "let ndc_end_depth_from_buffer =",
+            "let view_end_depth_from_buffer =",
+            "var start_pos_view = Ro_view",
+        ],
     },
     // The start of the ray scattered by a part of a step
     Change {
@@ -362,10 +357,10 @@ mod tests {
     const SAMPLE: &str = "    let density_texture_offset = volumetric_fog.density_texture_offset;\n    \
                           let jitter_strength = volumetric_fog.jitter_strength;\n    \
                           let ndc_end_depth_from_buffer = textureLoad(depth_texture, xy, 0);\n    \
-                          let view_start_pos = position_ndc_to_view(frag_coord_to_ndc(frag_coord));\n    \
-                          var end_depth_view = 0.0;\n    \
-                          end_depth_view = min(end_depth_view, view_end_depth_from_buffer);\n    \
-                          let start_depth_view = -depth_ndc_to_view_z(frag_coord.z);\n    \
+                          let view_end_depth_from_buffer = -position_ndc_to_view(ndc).z;\n    \
+                          let start_pos_view = Ro_view + Rd_view * t_enter;\n    \
+                          let start_depth_view = -start_pos_view.z;\n    \
+                          let end_depth_view = min(-(Ro_view + Rd_view * t_exit).z, view_end_depth_from_buffer);\n    \
                           let step_size_world = ray_length_view * inv_step_count;\n    \
                           let directional_light_count = lights.n_directional_lights;\n    \
                           let jitter = interleaved_gradient_noise(position.xy, globals.frame_count) * jitter_strength;\n    \
@@ -379,8 +374,7 @@ mod tests {
     #[test]
     fn a_ray_starts_at_its_start_point_and_ends_at_the_volume_where_nothing_was_drawn() {
         let changed = for_oblique_near_planes(SAMPLE).unwrap();
-        assert!(changed.contains("var start_depth_view = -view_start_pos.z;"));
-        assert!(!changed.contains("depth_ndc_to_view_z(frag_coord.z)"));
+        assert!(changed.contains("var start_depth_view = -start_pos_view.z;"));
         assert!(changed.contains(
             "if (ndc_end_depth_from_buffer > 0.0) {\n        \
              end_depth_view = min(end_depth_view, view_end_depth_from_buffer);\n    }"
@@ -553,18 +547,14 @@ mod tests {
         assert!(START_IN_THE_LAYER.contains(&format!("let top = {HAZE_TOP:.1};")));
     }
 
-    /// The cut sets where the ray ends: it must come after Bevy ends it at the depth buffer,
-    /// or Bevy would overwrite it and haze the whole stretch of a portal camera's volume.
+    /// The ray is bounded with the depth Bevy read in the depth buffer: a shader that reads it
+    /// only after is not changed, nor would it compile.
     #[test]
-    fn a_shader_that_ends_its_rays_after_it_starts_them_is_not_changed() {
-        let start = "    let start_depth_view = -depth_ndc_to_view_z(frag_coord.z);\n";
-        let moved = SAMPLE.replace(start, "");
-        let moved = moved.replace(
-            "    var end_depth_view = 0.0;\n",
-            &format!("    var end_depth_view = 0.0;\n{start}"),
-        );
+    fn a_shader_that_reads_the_depth_after_it_bounds_its_rays_is_not_changed() {
+        let read = "    let ndc_end_depth_from_buffer = textureLoad(depth_texture, xy, 0);\n";
+        let moved = SAMPLE.replace(read, "") + read;
         let missing = for_oblique_near_planes(&moved).unwrap_err();
-        assert!(missing.contains("view_end_depth_from_buffer"), "{missing}");
+        assert!(missing.contains("ndc_end_depth_from_buffer"), "{missing}");
         // In the shader changed, the cut comes after the end at the depth buffer
         let changed = for_oblique_near_planes(SAMPLE).unwrap();
         assert!(
@@ -581,11 +571,11 @@ mod tests {
     fn a_volume_of_one_camera_is_marched_only_within_its_heights() {
         let changed = for_oblique_near_planes(SAMPLE).unwrap();
         // The start of the ray, and the start point, may move to where the ray enters the slab
-        assert!(changed.contains("var view_start_pos = position_ndc_to_view("));
-        assert!(changed.contains("var start_depth_view = -view_start_pos.z;"));
+        assert!(changed.contains("var start_pos_view = Ro_view + Rd_view * t_enter;"));
+        assert!(changed.contains("var start_depth_view = -start_pos_view.z;"));
         let clamp = changed.find("(bottom - camera_y) / rise").unwrap();
         assert!(changed.find("var start_depth_view").unwrap() < clamp);
-        assert!(clamp < changed.find("view_start_pos = dir_view").unwrap());
+        assert!(clamp < changed.find("start_pos_view = dir_view").unwrap());
         assert!(changed.contains("end_depth_view = far;"));
     }
 
@@ -698,12 +688,9 @@ mod tests {
 
     #[test]
     fn a_shader_whose_names_the_changes_read_were_renamed_is_not_changed() {
-        let renamed = SAMPLE.replace("let view_start_pos", "let ray_start");
+        let renamed = SAMPLE.replace("let start_pos_view", "let ray_start");
         let missing = for_oblique_near_planes(&renamed).unwrap_err();
-        assert!(
-            missing.contains("view_start_pos = position_ndc_to_view("),
-            "{missing}"
-        );
+        assert!(missing.contains("start_pos_view"), "{missing}");
         let renamed = SAMPLE.replace("let ndc_end_depth_from_buffer", "let end_ndc");
         assert!(for_oblique_near_planes(&renamed).is_err());
     }
@@ -751,7 +738,7 @@ mod tests {
         }
         assert!(
             !source.contains(CHANGES[1].old),
-            "the start depth not changed"
+            "the start point not changed"
         );
     }
 

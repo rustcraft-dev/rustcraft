@@ -126,7 +126,7 @@ bucket, takes them all away (`blocks::drink_milk`).
 
 The potions add six: healing is instant (`EffectKind::is_instant`: `Player::take_effect` heals 4
 points per level and keeps nothing), night vision is drawn by the client alone
-(`night_vision_system` sets `ChunkShading::night_vision`, which `chunk.wgsl` reads as a floor of
+(`night_vision_system` sets `ChunkShading::night_vision`, which `chunk.wesl` reads as a floor of
 light: nothing is darker than three quarters of the full light of the blocks; it fades in and out
 and flickers in its last 10 s), water breathing keeps the air from running out (`Player::breathe`),
 fire resistance turns away every hit of `DamageSource::Fire` and `Lava` in `Player::hurt` (the

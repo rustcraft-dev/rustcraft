@@ -7,11 +7,9 @@
 //! makes the blast of its rules.
 
 use bevy::{
-    math::{
-        bounding::{Aabb3d, IntersectsVolume},
-        Vec3,
-    },
+    math::Vec3,
     prelude::{DetectChangesMut, Res, ResMut},
+    shape::{Aabb3d, IntersectsVolume},
 };
 use shared::{
     messages::{mob::MobEnd, PlayerId},

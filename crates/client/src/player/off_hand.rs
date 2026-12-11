@@ -203,7 +203,7 @@ pub fn move_the_off_hand(
         // The right hand's holder, mirrored as the rest of the left hand
         let right_root = mirrored(moved);
         let shield = mirrored(super::hand::raised_shield_holder(right_root, motion.shield));
-        let mut holders = holders.iter_many_mut(children);
+        let mut holders = holders.iter_many_mut(children).matched();
         while let Some((mut holder, mut placed)) = holders.fetch_next() {
             let wanted = (motion.shown, motion.enchanted);
             if (holder.wanted, holder.enchanted) != wanted {

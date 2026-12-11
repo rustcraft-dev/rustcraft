@@ -86,14 +86,14 @@ const PHYSICAL_SKY_INTENSITY: f32 = 4.;
 /// How many days the moon takes to wax and wane.
 const MOON_CYCLE_DAYS: u64 = 8;
 
-/// What `celestial.wgsl` draws: the sun, the moon or the stars, added to the sky behind them.
+/// What `celestial.wesl` draws: the sun, the moon or the stars, added to the sky behind them.
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 pub struct CelestialMaterial {
     #[uniform(0)]
     pub params: CelestialParams,
 }
 
-/// `CelestialParams` in `celestial.wgsl`.
+/// `CelestialParams` in `celestial.wesl`.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
 pub struct CelestialParams {
     /// `CelestialKind` as a number.
@@ -125,11 +125,11 @@ pub enum CelestialKind {
 
 impl Material for CelestialMaterial {
     fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("celestial.wgsl"))
+        embedded_shader(embedded_path!("celestial.wesl"))
     }
 
     fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("celestial.wgsl"))
+        embedded_shader(embedded_path!("celestial.wesl"))
     }
 
     fn alpha_mode(&self) -> AlphaMode {
@@ -173,7 +173,7 @@ impl Material for CelestialMaterial {
 
 /// Makes `CelestialMaterial` drawable.
 pub fn celestial_material_plugin(app: &mut App) {
-    embed_shader!(app, "celestial.wgsl");
+    embed_shader!(app, "celestial.wesl");
     app.add_plugins(MaterialPlugin::<CelestialMaterial>::default());
 }
 

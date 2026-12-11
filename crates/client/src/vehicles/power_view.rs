@@ -89,7 +89,7 @@ impl PowerView {
     }
 }
 
-/// What the hull and the lines of the view are drawn with (`holo.wgsl`).
+/// What the hull and the lines of the view are drawn with (`holo.wesl`).
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 pub struct HoloMaterial {
     #[uniform(0)]
@@ -104,11 +104,11 @@ struct HoloParams {
 
 impl Material for HoloMaterial {
     fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("holo.wgsl"))
+        embedded_shader(embedded_path!("holo.wesl"))
     }
 
     fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("holo.wgsl"))
+        embedded_shader(embedded_path!("holo.wesl"))
     }
 
     fn alpha_mode(&self) -> AlphaMode {
@@ -153,7 +153,7 @@ struct Dark;
 pub struct PowerCard;
 
 pub(super) fn power_view_plugin(app: &mut App) {
-    embed_shader!(app, "holo.wgsl");
+    embed_shader!(app, "holo.wesl");
     app.add_plugins(MaterialPlugin::<HoloMaterial>::default())
         .init_resource::<PowerView>()
         .add_systems(SpawnHud, spawn_card.after(spawn_party_panel))

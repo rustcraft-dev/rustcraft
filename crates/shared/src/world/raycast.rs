@@ -1,5 +1,6 @@
 use bevy::{
-    math::{bounding::Aabb3d, IVec3, Vec3},
+    math::{IVec3, Vec3},
+    shape::Aabb3d,
     transform::components::Transform,
 };
 

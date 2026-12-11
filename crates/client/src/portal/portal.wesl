@@ -1,7 +1,7 @@
 // The portals: unlit and unfogged, as what an open portal shows was lit and fogged by its
 // camera. Keep the looks in sync with `PortalLook`.
 
-#import bevy_pbr::{forward_io::VertexOutput, mesh_view_bindings::view}
+import bevy_pbr::render::{forward_io::VertexOutput, mesh_view_bindings::view};
 
 struct PortalParams {
     // linear RGB
@@ -11,9 +11,9 @@ struct PortalParams {
     look: u32,
 }
 
-@group(#{MATERIAL_BIND_GROUP}) @binding(0) var<uniform> params: PortalParams;
-@group(#{MATERIAL_BIND_GROUP}) @binding(1) var portal_image: texture_2d<f32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(2) var portal_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> params: PortalParams;
+@group(constants::MATERIAL_BIND_GROUP) @binding(1) var portal_image: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(2) var portal_sampler: sampler;
 
 const VIEW: u32 = 0u;
 const RIM: u32 = 2u;

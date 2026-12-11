@@ -653,7 +653,7 @@ fn render_load(
     let (uploads, upload_bytes) = take_mesh_uploads();
     let visible = cameras.iter().next()?.get(TypeId::of::<Mesh3d>());
     let (mut visible_chunks, mut visible_triangles) = (0, 0);
-    for triangles in chunk_meshes.iter_many(visible) {
+    for triangles in chunk_meshes.iter_many(visible).matched() {
         visible_chunks += 1;
         visible_triangles += triangles.0 as u64;
     }

@@ -7,13 +7,13 @@
 // the two cells it lies between: a face that does not show at the threshold of now is folded
 // into a point, which draws nothing.
 
-#import bevy_pbr::{
+import bevy_pbr::render::{
     mesh_functions::{get_world_from_local, mesh_position_local_to_world},
     mesh_view_bindings::view,
     view_transformations::position_world_to_clip,
-}
-#import rustcraft::sky::{overcast_sky, sky_radiance, toward_the_sun, weather}
-#import rustcraft::weather::FLASH_COLOR
+};
+import package::world::rendering::sky::{overcast_sky, sky_radiance, toward_the_sun, weather};
+import package::world::rendering::weather::FLASH_COLOR;
 
 // Keep in sync with `CloudParams`
 struct CloudParams {
@@ -25,7 +25,7 @@ struct CloudParams {
     overcast: vec4<f32>,
 }
 
-@group(#{MATERIAL_BIND_GROUP}) @binding(0) var<uniform> params: CloudParams;
+@group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> params: CloudParams;
 
 // How bright a flash of lightning makes the clouds on screen: from within, around the strike,
 // over `FLASH_REACH` blocks, and a little all over.

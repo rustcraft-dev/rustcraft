@@ -3,7 +3,7 @@
 //!
 //! The tint of the water is drawn on each column: the water map beside the climate map
 //! (`climate.rs`) holds the mean of the tints of the columns around each, as the colour maps
-//! are blended, which `chunk.wgsl` reads on the faces of the water. The rest belongs to the
+//! are blended, which `chunk.wesl` reads on the faces of the water. The rest belongs to the
 //! camera: the mean of the looks of the columns around it (`AirLook`), eased over time
 //! (`BiomeAir`), which the fog (`underwater_fog_system`), the sky (`WeatherShading::sky_tint`,
 //! the tint dome of `overcast.rs`), the particles (`precipitation/motes.rs`) and the ambience

@@ -15,7 +15,7 @@ use super::mesh::{ATTRIBUTE_DENSITIES, ATTRIBUTE_SHADE};
 use crate::shader_assets::{embed_shader, embedded_shader};
 
 /// What the clouds are drawn with: unlit, seen from both sides, faded out with the horizontal
-/// distance to the camera (`clouds.wgsl`).
+/// distance to the camera (`clouds.wesl`).
 ///
 /// Blended faces behind one another would add up, a cloud seen through its own faces looking
 /// thicker than one seen through a single face. So the clouds are drawn twice, as Minecraft
@@ -47,7 +47,7 @@ impl From<&CloudMaterial> for CloudKey {
     }
 }
 
-/// The uniforms of `clouds.wgsl`.
+/// The uniforms of `clouds.wesl`.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
 pub struct CloudParams {
     /// The colour of the top faces, in linear RGB; the other faces are darker.
@@ -70,11 +70,11 @@ pub const CLOUDS_DEPTH_BIAS: f32 = -4e5;
 
 impl Material for CloudMaterial {
     fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("clouds.wgsl"))
+        embedded_shader(embedded_path!("clouds.wesl"))
     }
 
     fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("clouds.wgsl"))
+        embedded_shader(embedded_path!("clouds.wesl"))
     }
 
     /// Both drawings are among the transparent meshes, after the terrain, which they let
@@ -135,6 +135,6 @@ impl Material for CloudMaterial {
 
 /// Makes `CloudMaterial` drawable.
 pub fn cloud_material_plugin(app: &mut App) {
-    embed_shader!(app, "clouds.wgsl");
+    embed_shader!(app, "clouds.wesl");
     app.add_plugins(MaterialPlugin::<CloudMaterial>::default());
 }

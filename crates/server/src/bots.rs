@@ -27,9 +27,9 @@ pub mod legs;
 
 use std::collections::{BTreeMap, VecDeque};
 
-use bevy::math::bounding::BoundingVolume;
 use bevy::math::{IVec3, Vec2};
 use bevy::prelude::*;
+use bevy::shape::BoundingVolume;
 use bevy_renet::RenetServer;
 use shared::messages::{
     NetworkAction, PlayerFrameInput, PlayerId, PlayerSave, PlayerSpawnEvent, ServerToClientMessage,

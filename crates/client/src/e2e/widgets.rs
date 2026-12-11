@@ -526,7 +526,7 @@ fn a_click_on_the_placeholder_reaches_the_field() {
     h.world_mut().init_resource::<InputPresses>();
     h.world_mut()
         .entity_mut(parts.input)
-        .observe(|_: On<Pointer<Press>>, mut presses: ResMut<InputPresses>| presses.0 += 1);
+        .observe(|_: On<PointerPress>, mut presses: ResMut<InputPresses>| presses.0 += 1);
     h.click(&L::name("P"));
     h.frames(2);
     assert_focus_on(&mut h, "P");

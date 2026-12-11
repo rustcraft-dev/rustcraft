@@ -1,4 +1,4 @@
-//! The pass that draws the bolts of lightning (`lightning.wgsl`): the points of their channels
+//! The pass that draws the bolts of lightning (`lightning.wesl`): the points of their channels
 //! in a storage buffer, each piece of channel a ribbon facing the camera, joined to the next by
 //! a miter, with a hot core and a soft glow, added to the frame.
 //!
@@ -27,7 +27,9 @@ use bevy::render::{
         UniformBuffer, VertexState,
     },
     renderer::{RenderContext, RenderDevice, RenderQueue, ViewQuery},
-    view::{ExtractedView, Msaa, ViewDepthTexture, ViewTarget, ViewUniformOffset, ViewUniforms},
+    view::{
+        ExtractedView, Msaa, ViewDepthStencilTexture, ViewTarget, ViewUniformOffset, ViewUniforms,
+    },
     GpuResourceAppExt, Render, RenderApp, RenderSystems,
 };
 use bevy::shader::Shader;
@@ -44,7 +46,7 @@ use crate::world::shaders::ShaderFeatures;
 use crate::world::GraphicsSettings;
 use crate::world::{RenderDistance, ServerRenderDistanceLimit};
 
-/// A point of a channel as the pass reads it (`BoltVertex` in `lightning.wgsl`).
+/// A point of a channel as the pass reads it (`BoltVertex` in `lightning.wesl`).
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
 pub struct BoltVertex {
     pub position: Vec3,
@@ -62,7 +64,7 @@ pub struct BoltVertex {
 /// Whether a view whose eye is at `eye` draws the point `vertex`: its bolt struck within `reach`
 /// blocks of the eye, as `LiveStrike::new` measures it. A bolt by a far twin the player
 /// approaches is drawn through the portal, by the portal camera behind the twin, and not in the
-/// player's own view, where a strike that far only flashes. `lightning.wgsl` cuts by the same
+/// player's own view, where a strike that far only flashes. `lightning.wesl` cuts by the same
 /// rule; this is its statement, for the tests.
 #[cfg(test)]
 pub fn drawn_from(vertex: &BoltVertex, eye: Vec3, reach: f32) -> bool {
@@ -72,7 +74,7 @@ pub fn drawn_from(vertex: &BoltVertex, eye: Vec3, reach: f32) -> bool {
 pub const FIRST: u32 = 1;
 pub const LAST: u32 = 2;
 
-/// The uniforms of `lightning.wgsl`.
+/// The uniforms of `lightning.wesl`.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
 pub struct LightningParams {
     /// How bright the core and the glow are drawn: far brighter than white with the shaders,
@@ -91,6 +93,7 @@ const LDR_BRIGHTNESS: [f32; 2] = [1.6, 0.75];
 /// The points the pass draws, kept up to date in the main world and handed to the render world.
 /// `None` while no bolt is seen: the pass then draws nothing.
 #[derive(Resource, Clone, Default, ExtractResource)]
+#[extract_app(bevy::render::RenderApp)]
 pub struct LightningDraw(pub Option<(Vec<BoltVertex>, LightningParams)>);
 
 /// The points of the bolts of `lightning` now, every channel after the other, the branches
@@ -136,7 +139,7 @@ pub fn vertex_count(points: usize) -> u32 {
 /// The pass of the bolts, in the render world. It draws for the camera of the player and those
 /// of the portals, the `PrecipitationView`s that the pass of the rain extracts.
 pub fn lightning_render_plugin(app: &mut App) {
-    embed_shader!(app, "lightning.wgsl");
+    embed_shader!(app, "lightning.wesl");
     app.init_resource::<LightningDraw>()
         .add_plugins(ExtractResourcePlugin::<LightningDraw>::default())
         .add_systems(OnExit(GameState::Game), stop_drawing_lightning)
@@ -234,7 +237,7 @@ impl FromWorld for LightningPipeline {
         Self {
             layout: layout(false),
             multisampled_layout: layout(true),
-            shader: load_embedded_asset!(world, "lightning.wgsl"),
+            shader: load_embedded_asset!(world, "lightning.wesl"),
         }
     }
 }
@@ -270,12 +273,14 @@ impl SpecializedRenderPipeline for LightningPipeline {
                 shader: self.shader.clone(),
                 shader_defs: shader_defs.clone(),
                 entry_point: Some("vertex".into()),
+                constants: Vec::new(),
                 buffers: vec![],
             },
             fragment: Some(FragmentState {
                 shader: self.shader.clone(),
                 shader_defs,
                 entry_point: Some("fragment".into()),
+                constants: Vec::new(),
                 targets: vec![Some(ColorTargetState {
                     format: key.format,
                     blend: Some(BlendState {
@@ -339,7 +344,10 @@ fn prepare_lightning_bind_groups(
     view_uniforms: Res<ViewUniforms>,
     render_device: Res<RenderDevice>,
     render_queue: Res<RenderQueue>,
-    views: Query<(Entity, &ViewDepthTexture, &Msaa, Has<UnderWaterView>), With<PrecipitationView>>,
+    views: Query<
+        (Entity, &ViewDepthStencilTexture, &Msaa, Has<UnderWaterView>),
+        With<PrecipitationView>,
+    >,
 ) {
     let drawn = draw.as_ref().and_then(|draw| draw.0.as_ref());
     let Some((points, params)) = drawn else {
@@ -381,7 +389,7 @@ fn prepare_lightning_bind_groups(
                 view.clone(),
                 params.clone(),
                 points_binding.clone(),
-                depth.view(),
+                depth.attachment.depth_stencil_views().attachment_view(),
             )),
         );
         commands.entity(entity).insert(LightningBindGroup {
@@ -497,13 +505,13 @@ mod tests {
         assert!(vertices.iter().all(|v| !drawn_from(v, player, 128.)));
         assert!(vertices.iter().all(|v| drawn_from(v, portal_camera, 128.)));
         // The shader cuts by the same rule
-        let source = include_str!("lightning.wgsl");
+        let source = include_str!("lightning.wesl");
         assert!(source.contains("distance(point_root, view.world_position.xz) > params.reach"));
     }
 
     #[test]
     fn the_bolt_is_drawn_after_the_taa_without_its_jitter() {
-        let source = include_str!("lightning.wgsl");
+        let source = include_str!("lightning.wesl");
         assert!(source.contains("view.unjittered_clip_from_world"));
         assert!(!source.contains("view.clip_from_world"));
     }

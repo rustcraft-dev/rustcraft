@@ -1,7 +1,7 @@
 //! The bubbles under the water (`docs/rfcs/living-sea.md`, L6): a player whose head is under
 //! water breathes out a puff of them now and then, and a player or a mob that goes into the water
 //! sends up a burst of them. Each puff is a place, a time and a look, the newest `PUFFS` told to
-//! the pass of the sea seen from under its surface (`under.wgsl`), which rises its bubbles to the
+//! the pass of the sea seen from under its surface (`under.wesl`), which rises its bubbles to the
 //! surface.
 
 use std::collections::VecDeque;
@@ -19,7 +19,7 @@ use crate::portal::PortalCamera;
 use crate::world::ClientWorldMap;
 
 /// The puffs of bubbles the shaders know at most, and the bubbles of a puff at most (`PUFFS` and
-/// `BUBBLES` in `under.wgsl`).
+/// `BUBBLES` in `under.wesl`).
 pub const PUFFS: usize = 16;
 pub const BUBBLES: u32 = 16;
 
@@ -270,7 +270,7 @@ mod tests {
 
     #[test]
     fn the_shaders_hold_as_many_puffs_and_bubbles_as_they_are_told() {
-        let source = include_str!("under.wgsl");
+        let source = include_str!("under.wesl");
         assert!(source.contains(&format!("const PUFFS: u32 = {PUFFS}u;")));
         assert!(source.contains(&format!("const BUBBLES: u32 = {BUBBLES}u;")));
         assert!(source.contains(&format!("puffs: array<vec4<f32>, {PUFFS}>,")));

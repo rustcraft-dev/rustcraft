@@ -1,5 +1,5 @@
 //! The sun of a solar system where it is a body (`Solar::sun`): its ball of fire at its true
-//! place and size, the glow around it and the arches of fire that rise from it (`sun.wgsl`), in
+//! place and size, the glow around it and the arches of fire that rise from it (`sun.wesl`), in
 //! place of the square the sky of the other worlds has (`celestial`).
 
 use std::f32::consts::PI;
@@ -42,7 +42,7 @@ const PLAIN_BRIGHT: f32 = 1.1;
 /// How many times a second it turns on itself.
 const SPIN: f32 = 1. / 1800.;
 
-/// `Sun` in `sun.wgsl`.
+/// `Sun` in `sun.wesl`.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
 pub struct SunParams {
     ball: Vec4,
@@ -71,7 +71,7 @@ impl From<&SunMaterial> for SunPart {
     }
 }
 
-/// What of the sun an entity draws, its number the `kind` of `sun.wgsl`.
+/// What of the sun an entity draws, its number the `kind` of `sun.wesl`.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[require(crate::world::chart::Unbent, crate::world::celestial::WorldSky)]
 pub struct SunPart(u32);
@@ -82,11 +82,11 @@ const ARCH: SunPart = SunPart(2);
 
 impl Material for SunMaterial {
     fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("sun.wgsl"))
+        embedded_shader(embedded_path!("sun.wesl"))
     }
 
     fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("sun.wgsl"))
+        embedded_shader(embedded_path!("sun.wesl"))
     }
 
     fn alpha_mode(&self) -> AlphaMode {

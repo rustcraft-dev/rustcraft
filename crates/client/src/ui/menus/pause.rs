@@ -1121,7 +1121,7 @@ fn show_leaving(
         }
     }
     for children in &menus {
-        let mut bars = hints.iter_many_mut(children);
+        let mut bars = hints.iter_many_mut(children).matched();
         while let Some(mut visibility) = bars.fetch_next() {
             visibility.set_if_neq(Visibility::Hidden);
         }

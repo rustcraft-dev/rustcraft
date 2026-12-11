@@ -5,11 +5,11 @@
 // clouds of the rain hide it as they hide the sun, and with the shaders off it fades from far
 // away into the colour behind the world, as the physical sky's air hazes it otherwise.
 
-#import bevy_pbr::{
+import bevy_pbr::render::{
     forward_io::VertexOutput,
     mesh_view_bindings::view,
-}
-#import rustcraft::sky::{has_sky, sky_radiance}
+};
+import package::world::rendering::sky::{has_sky, sky_radiance};
 
 struct FarBodyParams {
     // Toward the sun, and in `w` how bright the faces turned to it are
@@ -28,7 +28,7 @@ struct FarBodyParams {
     // In how many blocks the air hazes it as much as `behind.w` says
     haze_distance: f32,
 }
-@group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> body: FarBodyParams;
+@group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> body: FarBodyParams;
 
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
@@ -38,9 +38,8 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         discard;
     }
     var albedo = vec3(0.6);
-#ifdef VERTEX_COLORS
+    @if(VERTEX_COLORS)
     albedo = in.color.rgb;
-#endif
     // A terminator a little soft, as the craters along it would make it
     let normal = normalize(in.world_normal);
     let toward = dot(normal, body.sun.xyz);

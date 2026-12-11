@@ -1,6 +1,6 @@
 //! The veil of a portal film seen from inside: while the local player stands in the film of a
 //! portal of the mods (`films`), as in the frame of an islet's portal of the lobby while it waits
-//! for its game, the screen swirls in the film's colour and style (`veil.wgsl`), rising over
+//! for its game, the screen swirls in the film's colour and style (`veil.wesl`), rising over
 //! about a second, with a hum that swells with it, and fades quickly once the player steps out.
 //! It stays on through a transfer, until the arrival screen covers it. The portals of the portal
 //! gun are no films: crossing them shows nothing. Drawn over the world and under the interface,
@@ -65,14 +65,14 @@ impl Default for FovWobble {
     }
 }
 
-/// What the veil is drawn with (`veil.wgsl`).
+/// What the veil is drawn with (`veil.wesl`).
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 pub struct VeilMaterial {
     #[uniform(0)]
     pub params: VeilParams,
 }
 
-/// The uniforms of `veil.wgsl`.
+/// The uniforms of `veil.wesl`.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
 pub struct VeilParams {
     /// The film's colour in linear RGB, and the intensity in w.
@@ -87,7 +87,7 @@ pub struct VeilParams {
 
 impl UiMaterial for VeilMaterial {
     fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("veil.wgsl"))
+        embedded_shader(embedded_path!("veil.wesl"))
     }
 }
 
@@ -100,7 +100,7 @@ pub struct VeilScreen;
 pub struct VeilHum;
 
 pub fn plugin(app: &mut App) {
-    embed_shader!(app, "veil.wgsl");
+    embed_shader!(app, "veil.wesl");
     app.add_plugins(UiMaterialPlugin::<VeilMaterial>::default())
         .init_resource::<PortalVeil>()
         .init_resource::<FovWobble>()

@@ -179,7 +179,7 @@ fn stand_as_on_the_tape(
             continue;
         };
         transform.rotation = stood.turn;
-        let mut bodies = bodies.iter_many_mut(children);
+        let mut bodies = bodies.iter_many_mut(children).matched();
         while let Some(mut body) = bodies.fetch_next() {
             body.set_if_neq(body_transform(player.height, stood.lowered));
         }
@@ -282,7 +282,7 @@ fn aim_the_camera(
                     own.eye
                 }
                 (true, None) => {
-                    let model = bodies.iter_many(children).next();
+                    let model = bodies.iter_many(children).matched().next();
                     Transform::from_translation(super::eye_of(body, model, player.gravity))
                         .with_rotation(look)
                 }

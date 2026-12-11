@@ -1,4 +1,4 @@
-use bevy::math::bounding::Aabb3d;
+use bevy::shape::Aabb3d;
 use serde_json::{json, Value};
 
 use super::*;

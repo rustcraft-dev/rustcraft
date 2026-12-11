@@ -309,7 +309,7 @@ pub struct OwnEdits<'a> {
     pub me: Option<PlayerId>,
     pub last_seq: u32,
     pub acknowledged: u32,
-    pub near: Option<bevy::math::bounding::Aabb3d>,
+    pub near: Option<bevy::shape::Aabb3d>,
 }
 
 pub fn update_world_from_network(

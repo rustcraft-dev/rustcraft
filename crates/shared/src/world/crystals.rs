@@ -7,7 +7,8 @@
 //! client and the server both run these rules, so they look only at the crystals `ChunkMap`
 //! indexes near the point, and break every tie in a fixed order.
 
-use bevy::math::{bounding::Aabb3d, IVec3, Vec3, Vec3Swizzles};
+use bevy::math::{IVec3, Vec3, Vec3Swizzles};
+use bevy::shape::Aabb3d;
 
 use super::signal::{facing, state, SignalKind};
 use super::{global_block_to_chunk_pos, BlockData, BlockDirection, BlockId, ChunkMap};

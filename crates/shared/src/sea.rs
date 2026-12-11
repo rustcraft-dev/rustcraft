@@ -9,7 +9,7 @@
 //! the longest wave, the whitecaps on the crests of a windy sea, and the wakes of what moves at
 //! its surface.
 //!
-//! The client draws them (`world/sea/swell.wgsl`, a copy of the constants held to these by a
+//! The client draws them (`world/sea/swell.wesl`, a copy of the constants held to these by a
 //! test). The server floats the boats on the same skin (`surface`, over the columns of the open
 //! sea, `sea_depth`), under the same wind (`SeaWeather`), so that a boat rides the waves its
 //! players see.

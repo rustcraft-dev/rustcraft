@@ -4,12 +4,12 @@
 // before the planets; the clouds of the rain hide them as they hide the sun, and with the shaders
 // off the air pales them by day.
 
-#import bevy_pbr::{
+import bevy_pbr::render::{
     mesh_functions,
     mesh_view_bindings::view,
     view_transformations::position_world_to_clip,
-}
-#import rustcraft::sky::{has_sky, sky_radiance}
+};
+import package::world::rendering::sky::{has_sky, sky_radiance};
 
 struct FarStationParams {
     // Toward the sun, and in `w` how bright the faces turned to it are
@@ -24,7 +24,7 @@ struct FarStationParams {
     // How many times farther than it is it is drawn
     farther: f32,
 }
-@group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> station: FarStationParams;
+@group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> station: FarStationParams;
 
 struct Vertex {
     @builtin(instance_index) instance_index: u32,

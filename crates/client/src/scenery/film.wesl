@@ -4,7 +4,7 @@
 // meets its frame. Drawn premultiplied: the colour returned is the light it gives, the alpha
 // how much of what lies behind it it hides. Keep the styles in sync with `FilmStyle`.
 
-#import bevy_pbr::{forward_io::VertexOutput, mesh_view_bindings::{globals, view}}
+import bevy_pbr::render::{forward_io::VertexOutput, mesh_view_bindings::{globals, view}};
 
 struct FilmParams {
     // linear RGB, and a number of its own in w that shifts its noise
@@ -17,7 +17,7 @@ struct FilmParams {
     style: u32,
 }
 
-@group(#{MATERIAL_BIND_GROUP}) @binding(0) var<uniform> film: FilmParams;
+@group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> film: FilmParams;
 
 const EMBER: u32 = 0u;
 const FROST: u32 = 1u;

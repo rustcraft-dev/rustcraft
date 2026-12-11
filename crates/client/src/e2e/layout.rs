@@ -72,7 +72,18 @@ fn element(world: &World, entity: Entity) -> Option<Element> {
     }
     let whole = rect_of(world, entity)?;
     let rect = match world.get::<CalculatedClip>(entity) {
-        Some(clip) => whole.intersect(clip.clip),
+        // each clip rect is in the space of the node that clips, the layout's rects in that of
+        // the window. An axis the node does not clip is infinite (Bevy 0.20), which the transform
+        // would turn into NaN (`-0.0 * inf`) and so drop the clip of the other axis: it is bounded
+        // first
+        Some(clip) => clip.rects()?.iter().fold(whole, |rect, clip| {
+            let to_window = clip.world_to_clip_local.inverse();
+            let bound = |corner: Vec2| corner.clamp(Vec2::splat(-1e7), Vec2::splat(1e7));
+            rect.intersect(Rect::from_corners(
+                to_window.transform_point2(bound(clip.rect.min)),
+                to_window.transform_point2(bound(clip.rect.max)),
+            ))
+        }),
         None => whole,
     };
     if rect.width() <= SLACK || rect.height() <= SLACK {
@@ -358,7 +369,12 @@ mod tests {
         };
         let world = h.world_mut();
         let beyond = world
-            .spawn((Name::new("Beyond"), Button, TabIndex(0), at(-100.0, 10.0)))
+            .spawn((
+                Name::new("Beyond"),
+                bevy::ui_widgets::Button,
+                TabIndex(0),
+                at(-100.0, 10.0),
+            ))
             .id();
         // two controls of the same tree; those of two trees are an overlay over a screen
         let overlapping = world
@@ -369,8 +385,18 @@ mod tests {
                     ..default()
                 },
                 children![
-                    (Name::new("Under"), Button, TabIndex(0), at(10.0, 100.0)),
-                    (Name::new("Over"), Button, TabIndex(0), at(30.0, 110.0)),
+                    (
+                        Name::new("Under"),
+                        bevy::ui_widgets::Button,
+                        TabIndex(0),
+                        at(10.0, 100.0)
+                    ),
+                    (
+                        Name::new("Over"),
+                        bevy::ui_widgets::Button,
+                        TabIndex(0),
+                        at(30.0, 110.0)
+                    ),
                 ],
             ))
             .id();

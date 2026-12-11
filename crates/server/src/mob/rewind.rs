@@ -21,9 +21,9 @@
 
 use std::collections::VecDeque;
 
-use bevy::math::bounding::Aabb3d;
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
+use bevy::shape::Aabb3d;
 use shared::messages::PlayerId;
 use shared::players::Player;
 use shared::world::{Globes, MobId, ServerMob};
@@ -400,7 +400,7 @@ pub fn record_boxes_system(mut world_map: ResMut<ServerWorldMap>, tick: Option<R
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bevy::math::bounding::BoundingVolume;
+    use bevy::shape::BoundingVolume;
 
     const HALF: Vec3 = Vec3::new(0.4, 0.9, 0.4);
 

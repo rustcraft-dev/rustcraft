@@ -161,7 +161,7 @@ fn note_text_sizes(
             &mut font_system,
             &mut layout_cx,
             target.logical_size(),
-            rem_size.0,
+            *rem_size,
         );
         let fixed = measured.ok().and_then(|measure| {
             (layout.linebreak == LineBreak::NoWrap || measure.min == measure.max)
@@ -276,13 +276,16 @@ fn move_by_transforms(
     placed: &Placed,
     (nodes, globals, children): &mut Movable,
 ) -> bool {
-    // as the layout resolves a transform: in physical px, against the node's size and the target's
+    // as the layout resolves a transform: in physical px, against the node's size and the target's,
+    // with the font sizes the layout gave the node
     let affine =
         |transform: &UiTransform, node: &ComputedNode, target: &ComputedUiRenderTargetInfo| {
             transform.compute_affine(
                 node.inverse_scale_factor.recip(),
                 node.size,
                 target.physical_size().as_vec2(),
+                node.em_size,
+                node.rem_size,
             )
         };
     let mut moves: Vec<(Entity, Affine2, Affine2)> = Vec::new();

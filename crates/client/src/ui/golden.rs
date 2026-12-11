@@ -31,6 +31,7 @@ use bevy::{
     render::{
         render_resource::{Extent3d, TextureDimension, TextureFormat, TextureUsages},
         settings::{InstanceFlags, RenderCreation, WgpuSettings},
+        storage::ShaderBuffer,
         view::screenshot::{Screenshot, ScreenshotCaptured},
         RenderPlugin,
     },
@@ -230,6 +231,11 @@ impl PackTextures {
         blocks.handles = named(&self.blocks);
         blocks.animations = self.animations.clone();
         world.resource_mut::<AtlasHandles<ItemId>>().handles = named(&self.items);
+        // and the buffers `setup_materials` makes
+        world.resource_scope(|world, mut buffers: Mut<Assets<ShaderBuffer>>| {
+            let mut materials = world.resource_mut::<MaterialResource>();
+            crate::world::rendering::materials::add_missing_buffers(&mut materials, &mut buffers);
+        });
     }
 }
 

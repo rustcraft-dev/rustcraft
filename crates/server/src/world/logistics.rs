@@ -6,8 +6,8 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use bevy::math::bounding::Aabb3d;
 use bevy::prelude::*;
+use bevy::shape::Aabb3d;
 use shared::{
     messages::ItemRemoval,
     world::{

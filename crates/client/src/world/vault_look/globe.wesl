@@ -4,19 +4,18 @@
 // camera. Lit as the chunks are, it fades into the sky at the horizon where its far edge would
 // show, and wholly into it where the vault starts, where it is not yet seen.
 
-#import bevy_pbr::{
+import bevy_pbr::render::{
     forward_io::{Vertex, VertexOutput, FragmentOutput},
     mesh_functions,
     mesh_view_bindings::view,
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
     view_transformations::position_world_to_clip,
-}
-#ifdef DISTANCE_FOG
-#import bevy_pbr::mesh_view_bindings::fog
-#endif
-#import rustcraft::ball::{Ball, ball_light}
-#import rustcraft::sky::{has_sky, quat_rotate, sky_under_horizon}
+};
+@if(DISTANCE_FOG)
+import bevy_pbr::render::mesh_view_bindings::fog;
+import package::world::vault_look::solar::surface::{Ball, ball_light};
+import package::world::rendering::sky::{has_sky, quat_rotate, sky_under_horizon};
 
 struct GlobeParams {
     // 1 / the radius of the sphere the ground is bent onto: 0, flat
@@ -34,13 +33,13 @@ struct GlobeParams {
     // From 0 at night, as dark as the world then, to 1 by day (`graphics::daylight`)
     daylight: f32,
 }
-@group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> globe: GlobeParams;
+@group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> globe: GlobeParams;
 // The ball of the Earth in a solar system, and its maps: the ground turns into it by `blend`
-@group(#{MATERIAL_BIND_GROUP}) @binding(101) var<uniform> ball: Ball;
-@group(#{MATERIAL_BIND_GROUP}) @binding(102) var ground_map: texture_cube<f32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(103) var height_map: texture_cube<f32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(104) var cloud_map: texture_cube<f32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(106) var cube_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(101) var<uniform> ball: Ball;
+@group(constants::MATERIAL_BIND_GROUP) @binding(102) var ground_map: texture_cube<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(103) var height_map: texture_cube<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(104) var cloud_map: texture_cube<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(106) var cube_sampler: sampler;
 
 // How bright the ground is at night, against the day: as the ambient light of the world then
 // (`NIGHT_AMBIENT` against `DAY_AMBIENT` in `graphics.rs`)
@@ -108,12 +107,10 @@ fn vertex(vertex: Vertex) -> VertexOutput {
     out.world_position = vec4(bent.position, 1.0);
     out.position = position_world_to_clip(bent.position);
     out.world_normal = bent.normal;
-#ifdef VERTEX_COLORS
+    @if(VERTEX_COLORS)
     out.color = vertex.color;
-#endif
-#ifdef VERTEX_OUTPUT_INSTANCE_INDEX
+    @if(VERTEX_OUTPUT_INSTANCE_INDEX)
     out.instance_index = vertex.instance_index;
-#endif
     return out;
 }
 
@@ -148,9 +145,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         if has_sky() {
             sky = sky_under_horizon(to, globe.dip);
         } else {
-#ifdef DISTANCE_FOG
+            @if(DISTANCE_FOG)
             sky = fog.base_color.rgb;
-#endif
         }
         out.color = vec4(mix(out.color.rgb, sky, amount), 1.0);
     }

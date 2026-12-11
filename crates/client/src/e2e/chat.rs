@@ -579,6 +579,8 @@ impl Harness {
     #[track_caller]
     fn type_and_choose(&mut self, before: &str, word: &str, wanted: &str) {
         self.type_text(word);
+        // Bevy 0.20 applies the edits after the layout: the ghost is placed on the next frame
+        self.frames(1);
         let suggestions = self.suggestions_for(&format!("{before}{word}"));
         for suggestion in &suggestions {
             assert_eq!(self.ghost().as_deref(), suggestion.text.strip_prefix(word));
@@ -820,7 +822,9 @@ fn a_click_on_the_link_of_locate_takes_the_player_there() {
             .position(|part| part.entity == link)
             .unwrap();
         let runs = &world.get::<TextLayoutInfo>(text).unwrap().run_geometry;
-        let run = runs.iter().find(|run| run.section_index == section);
+        let run = runs
+            .iter()
+            .find(|run| run.section_index as usize == section);
         run.unwrap().bounds
     };
     let at = run.center() + h.rect_of_entity(text).min;

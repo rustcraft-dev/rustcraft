@@ -17,7 +17,8 @@
 //! descends, and with no key it brakes and sinks slowly. On the ground it walks, and sneak gets
 //! its rider off. Its second seat, behind, is a passenger's, whom the server carries.
 
-use bevy::math::{bounding::Aabb3d, Vec3};
+use bevy::math::Vec3;
+use bevy::shape::Aabb3d;
 use serde::{Deserialize, Serialize};
 
 use crate::{

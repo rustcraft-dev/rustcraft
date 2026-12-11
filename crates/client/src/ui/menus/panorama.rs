@@ -3,7 +3,7 @@
 //! the lobby of the official network, picked at random (`PANORAMA_PLACES`). It is no world drawn
 //! live but six pictures taken from the game (`e2e::panorama`, `tools/dev/panorama.sh`), the faces
 //! of a cubemap that the background of the main menu samples in a shader of the UI
-//! (`panorama.wgsl`): one texture read a pixel, no camera of its own, and nothing to generate at
+//! (`panorama.wesl`): one texture read a pixel, no camera of its own, and nothing to generate at
 //! launch. The faces are read when the main menu opens, put together once into the cubemap, and
 //! forgotten with it when the menus are left: the next time, after a game, the place is picked
 //! again.
@@ -26,7 +26,7 @@ use crate::state::GameState;
 pub const PANORAMA_FOLDER: &str = "./graphics/panorama";
 
 /// A place the panorama shows: the folder of its faces in `PANORAMA_FOLDER`, where its view
-/// starts, turned about the vertical from the north (the yaw of `panorama.wgsl`), how far it
+/// starts, turned about the vertical from the north (the yaw of `panorama.wesl`), how far it
 /// looks down, in radians, and how bright it shows, in the sRGB scale: darkened, so that the
 /// menu reads over it.
 pub struct PanoramaPlace {
@@ -136,12 +136,12 @@ struct PanoramaSettings {
 
 impl UiMaterial for PanoramaMaterial {
     fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("panorama.wgsl"))
+        embedded_shader(embedded_path!("panorama.wesl"))
     }
 }
 
 pub fn panorama_plugin(app: &mut App) {
-    embed_shader!(app, "panorama.wgsl");
+    embed_shader!(app, "panorama.wesl");
     app.add_plugins(UiMaterialPlugin::<PanoramaMaterial>::default())
         .init_resource::<Panorama>()
         .add_systems(OnEnter(MenuState::Main), read_the_faces)

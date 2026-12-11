@@ -3,6 +3,15 @@
 //! shader when its file is saved. A release, a page and Android embed them in the binary; a native
 //! `dev` build (`dev` and `play` profiles) reads them from the sources at start-up instead, so that
 //! an edit of a shader rebuilds nothing.
+//!
+//! The shaders are WESL (`.wesl`), each a module named by its embedded path: the crate, then its
+//! path under `src/` without the extension. `client/src/world/rendering/sky.wesl` is the module
+//! `client::world::rendering::sky`, which the client's shaders import as
+//! `package::world::rendering::sky`, and Bevy's as `bevy_pbr::render::mesh_view_bindings`
+//! (`bevy_pbr/src/render/mesh_view_bindings.wesl`). A module found only by such an import must be
+//! loaded for it to resolve, its handle kept (`chunk_material_plugin`). The shader defs of a
+//! pipeline are its `@if` features, and a valued def is also a constant of `constants`
+//! (`constants::MATERIAL_BIND_GROUP`).
 
 use bevy::asset::AssetPath;
 use bevy::shader::ShaderRef;
@@ -111,8 +120,8 @@ mod tests {
     #[test]
     fn a_shader_is_watched_relative_to_the_folder_of_the_client() {
         assert_eq!(
-            watched_path("crates/client/src/world/rendering/materials.rs", "sky.wgsl"),
-            Path::new("src/world/rendering/sky.wgsl")
+            watched_path("crates/client/src/world/rendering/materials.rs", "sky.wesl"),
+            Path::new("src/world/rendering/sky.wesl")
         );
     }
 
@@ -126,8 +135,8 @@ mod tests {
     #[test]
     fn a_dev_build_reads_a_shader_from_its_sources() {
         assert_eq!(
-            read_shader("crates/client/src/world/rendering/materials.rs", "sky.wgsl"),
-            include_bytes!("world/rendering/sky.wgsl")
+            read_shader("crates/client/src/world/rendering/materials.rs", "sky.wesl"),
+            include_bytes!("world/rendering/sky.wesl")
         );
     }
 }
