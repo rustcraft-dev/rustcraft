@@ -28,6 +28,7 @@
 pub mod activity;
 pub mod api;
 pub mod body;
+pub mod brain;
 pub mod claude;
 pub mod errands;
 pub mod furnish;
