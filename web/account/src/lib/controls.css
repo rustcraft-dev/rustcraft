@@ -1,0 +1,76 @@
+/*
+ * The controls of the account page, as the game draws them (assets/ui/theme.ron, web/ui/tokens.css):
+ * sunken text fields, small bevelled buttons, the switch, the dot of a friend.
+ */
+
+/* A text field of the game: a sunken slot */
+.field {
+	min-height: 44px;
+	width: 100%;
+	padding: 8px 12px;
+	font: inherit;
+	font-size: 1rem;
+	color: var(--text);
+	background: var(--slot);
+	border: 0;
+	border-radius: 0;
+	box-shadow:
+		inset 2px 2px 0 var(--bevel-lo),
+		inset -2px -2px 0 var(--bevel-hi);
+}
+.field::placeholder {
+	color: var(--muted);
+	opacity: 0.8;
+}
+.field:focus {
+	outline: 2px solid var(--gold);
+	outline-offset: 0;
+}
+
+.btn:disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+/* The small button of a row */
+.btn.small {
+	min-height: 36px;
+	padding: 6px 14px;
+	font-size: 0.88rem;
+}
+.btn.danger {
+	color: var(--red);
+}
+
+/* A section's title, as the game's panels write it */
+.section-title {
+	margin: 0;
+	font-size: 1.3rem;
+}
+
+.muted {
+	color: var(--muted);
+}
+.small {
+	font-size: 0.9rem;
+}
+.error {
+	color: var(--red);
+}
+.ok {
+	color: var(--green);
+}
+
+/* The dot of a friend: green when it can be joined, gold when busy in a game, grey offline */
+.dot {
+	display: inline-block;
+	flex: none;
+	width: 10px;
+	height: 10px;
+	background: var(--muted);
+}
+.dot.online {
+	background: var(--green);
+}
+.dot.busy {
+	background: var(--gold);
+}

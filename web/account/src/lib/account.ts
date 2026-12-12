@@ -4,6 +4,13 @@
 export const HUB = 'https://hub.rustcraft.dev';
 const HEADER = { 'X-Rustcraft-Account': '1' };
 
+/**
+ * A build of review only (`vite build --mode demo`): the page answers itself with made-up data
+ * (`demo.ts`) instead of calling the hub, to look at it filled without an account. Any other build
+ * leaves the demo out.
+ */
+const DEMO = import.meta.env.MODE === 'demo';
+
 export interface CloudWorld {
 	id: string;
 	name: string;
@@ -41,6 +48,52 @@ export interface AccountPage {
 	cloud: CloudList;
 }
 
+/** Another account, by its id and its name. */
+export interface Player {
+	account: string;
+	name: string;
+}
+
+/** Where a friend is, as the hub tells it (`crates/protocol/src/friends.rs`, `Presence`). */
+export type Presence =
+	| { state: 'offline'; seen_secs?: number }
+	| { state: 'menus' }
+	| { state: 'solo' }
+	| { state: 'lobby' }
+	| { state: 'game'; game: string; phase?: string }
+	| { state: 'realm'; name?: string }
+	| { state: 'hosting'; guests: number; max: number }
+	| { state: 'guest'; host: string }
+	| { state: 'elsewhere' };
+
+export interface Friend {
+	account: string;
+	name: string;
+	presence: Presence;
+	joinable: boolean;
+	level?: number;
+	friends_for_secs: number;
+}
+
+export interface FriendRequest {
+	player: Player;
+	sent_secs: number;
+}
+
+export interface FriendSettings {
+	accept_requests: boolean;
+	appear_offline: boolean;
+}
+
+/** `GET /v1/account/friends`: what the game's friends panel shows. */
+export interface FriendsView {
+	friends: Friend[];
+	incoming: FriendRequest[];
+	outgoing: FriendRequest[];
+	blocked: Player[];
+	settings: FriendSettings;
+}
+
 /** What the hub said, as an error: its message, or why it could not be asked. */
 export class HubError extends Error {
 	constructor(
@@ -51,10 +104,11 @@ export class HubError extends Error {
 	}
 }
 
-async function call(method: string, path: string, body?: unknown): Promise<Response> {
-	let response: Response;
+/** The hub's answer, or the demo's in a build of review. */
+async function send(method: string, path: string, body?: unknown): Promise<Response> {
+	if (DEMO) return (await import('./demo.ts')).answer(method, path, body);
 	try {
-		response = await fetch(`${HUB}${path}`, {
+		return await fetch(`${HUB}${path}`, {
 			method,
 			credentials: 'include',
 			headers: body === undefined ? HEADER : { ...HEADER, 'Content-Type': 'application/json' },
@@ -63,6 +117,10 @@ async function call(method: string, path: string, body?: unknown): Promise<Respo
 	} catch {
 		throw new HubError('the account service cannot be reached', 0);
 	}
+}
+
+async function call(method: string, path: string, body?: unknown): Promise<Response> {
+	const response = await send(method, path, body);
 	if (!response.ok) {
 		let message = `the account service answered ${response.status}`;
 		try {
@@ -117,6 +175,10 @@ export async function openAdmin(fallback: string): Promise<void> {
 		window.location.assign(fallback);
 		return;
 	}
+	if (DEMO) {
+		window.location.assign(fallback);
+		return;
+	}
 	const form = document.createElement('form');
 	form.method = 'POST';
 	form.action = ticket.url;
@@ -132,6 +194,42 @@ export async function openAdmin(fallback: string): Promise<void> {
 
 export async function deleteWorld(id: string): Promise<void> {
 	await call('DELETE', `/v1/account/worlds/${encodeURIComponent(id)}`);
+}
+
+export async function fetchFriends(): Promise<FriendsView> {
+	return (await call('GET', '/v1/account/friends')).json();
+}
+
+/** Asks the player of this name (any case) to be friends; their name as the hub writes it. */
+export async function sendFriendRequest(
+	name: string
+): Promise<{ outcome: 'sent' | 'friends'; player: Player }> {
+	return (await call('POST', '/v1/account/friends/requests', { name })).json();
+}
+
+export async function acceptFriend(account: string): Promise<void> {
+	await call('POST', `/v1/account/friends/requests/${encodeURIComponent(account)}/accept`);
+}
+
+/** Declines the request of the account, or cancels the one sent to it. */
+export async function dropFriendRequest(account: string): Promise<void> {
+	await call('DELETE', `/v1/account/friends/requests/${encodeURIComponent(account)}`);
+}
+
+export async function removeFriend(account: string): Promise<void> {
+	await call('DELETE', `/v1/account/friends/${encodeURIComponent(account)}`);
+}
+
+export async function blockPlayer(account: string): Promise<void> {
+	await call('PUT', `/v1/account/friends/blocks/${encodeURIComponent(account)}`);
+}
+
+export async function unblockPlayer(account: string): Promise<void> {
+	await call('DELETE', `/v1/account/friends/blocks/${encodeURIComponent(account)}`);
+}
+
+export async function saveFriendSettings(settings: FriendSettings): Promise<void> {
+	await call('PUT', '/v1/account/friends/settings', settings);
 }
 
 /** Saves the archive of a world as a file of the browser's downloads. */
@@ -152,10 +250,92 @@ export function formatSize(bytes: number): string {
 	return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} gb`;
 }
 
+/** A day of Unix seconds, as the reader's locale writes it. */
+export function formatDay(seconds: number): string {
+	return new Date(seconds * 1000).toLocaleDateString(undefined, { dateStyle: 'medium' });
+}
+
 /** A date of Unix seconds, as the reader's locale writes it. */
 export function formatDate(seconds: number): string {
 	return new Date(seconds * 1000).toLocaleString(undefined, {
 		dateStyle: 'medium',
 		timeStyle: 'short'
 	});
+}
+
+/** How long ago, as the game says it (`friends.ago.*`). */
+export function ago(secs: number): string {
+	if (secs < 60) return 'just now';
+	if (secs < 3600) return `${Math.floor(secs / 60)} min ago`;
+	if (secs < 86400) return `${Math.floor(secs / 3600)} h ago`;
+	return `${Math.floor(secs / 86400)} d ago`;
+}
+
+// The names of the official network's games (`<game>.name` in assets/lang/en.ron).
+const GAMES: Record<string, string> = {
+	arena: 'The Cage',
+	bedwars: 'Bed Wars',
+	bombercraft: 'Bombercraft',
+	chambers: 'The Chambers',
+	course: 'The Maze',
+	descent: 'The Descent',
+	floor: 'Collapse',
+	orb: 'The Orb',
+	overload: 'Overload',
+	pass: 'The Pass',
+	pit: 'The Pit',
+	redline: 'The Red Line',
+	replica: 'Replica',
+	skyblock: 'Skyblock',
+	skyway: 'The Skyway',
+	vertigo: 'Vertigo',
+	wall: 'The Wall',
+	weightless: 'The Room Without Up'
+};
+
+/** A game of the network by its name, else its id with a capital, as the game falls back. */
+function gameName(game: string): string {
+	return GAMES[game] ?? game.charAt(0).toUpperCase() + game.slice(1);
+}
+
+/** Where a friend is, in the words of the game's friends panel (`friends.presence.*`). */
+export function presenceLine(presence: Presence): string {
+	switch (presence.state) {
+		case 'offline':
+			return presence.seen_secs === undefined
+				? 'Offline'
+				: `Offline · seen ${ago(presence.seen_secs)}`;
+		case 'menus':
+			return 'In the menus';
+		case 'solo':
+			return 'Playing alone';
+		case 'lobby':
+			return 'In the lobby of the official server';
+		case 'game': {
+			const playing = `Playing ${gameName(presence.game)}`;
+			return presence.phase ? `${playing} · ${presence.phase.replace(/_/g, ' ')}` : playing;
+		}
+		case 'realm':
+			return presence.name ? `In the realm "${presence.name}"` : 'In a realm';
+		case 'hosting':
+			return `Hosting their world · ${presence.guests}/${presence.max}`;
+		case 'guest':
+			return presence.host ? `In ${presence.host}'s world` : "In a friend's world";
+		case 'elsewhere':
+			return 'On another server';
+	}
+}
+
+/** The dot of a friend, as the game's: online, busy in a game it cannot be joined in, offline. */
+export function dotOf(friend: Friend): 'online' | 'busy' | 'offline' {
+	if (friend.presence.state === 'offline') return 'offline';
+	if (friend.presence.state === 'game' && !friend.joinable) return 'busy';
+	return 'online';
+}
+
+/** How long two players have been friends. */
+export function friendsFor(secs: number): string {
+	const days = Math.floor(secs / 86400);
+	if (days < 1) return 'Friends since today';
+	return days === 1 ? 'Friends for a day' : `Friends for ${days} days`;
 }
