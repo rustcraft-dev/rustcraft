@@ -18,6 +18,8 @@ pub mod events;
 pub mod instincts;
 pub mod memory;
 pub mod skill;
+pub mod needs;
+pub mod planner;
 pub mod tasks;
 
 pub use events::BodyEvent;
