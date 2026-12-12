@@ -69,7 +69,7 @@ rustcraft-hub admin realms                           # id, name, owner, state, s
 
 ## Web admin
 
-The web admin, `https://hub.rustcraft.dev/admin/`, does what the admin commands do. Its sidebar
+The web admin, `https://admin.rustcraft.dev/admin/` (relayed to the hub by Caddy, `deploy/caddy/`), does what the admin commands do. Its sidebar
 groups its pages in four: **Overview** → Map (`/`); **Where players are** → Official server
 (`/official`), Habitants (`/habitants`), Realms (`/realms`), Friend invites (`/invites`); **People** → Players (`/players`,
 each player's file at `/players/<id>`), Moderation (`/moderation`: the inbox of reports and the
@@ -963,7 +963,7 @@ profiles (it knows no `[profiles]`), so they are added after the update.
 
 5. In the game: **Official server** on the main menu, with an account of this hub logged in (the
    game's default hub, `https://hub.rustcraft.dev`: no setting), lands in the lobby; its portals
-   or `/play floor|course|arena|replica|wall|pass|descent|bedwars|skyway|skyblock|orb` queue for a game. The web admin, `https://hub.rustcraft.dev/admin/`,
+   or `/play floor|course|arena|replica|wall|pass|descent|bedwars|skyway|skyblock|orb` queue for a game. The web admin, `https://admin.rustcraft.dev/admin/`,
    lists the running lobby and games on its **Network** page (kind, game, state, phase, players;
    Stop stops one), with the reports and the mutes; the Worlds page keeps the hosted worlds only,
    and the overview counts the network's slots apart (`network_running` of 6).

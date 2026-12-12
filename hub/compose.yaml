@@ -70,7 +70,8 @@ services:
       HUB_NETWORK_MAX_RUNNING: "13"
       HUB_NETWORK_LOBBY_PLAYERS: "40"
       HUB_NETWORK_CONFIG: /etc/rustcraft/network.toml
-      # The web admin, at https://hub.rustcraft.dev/admin/, built into the image
+      # The web admin, built into the image: served under /admin/, which Caddy relays from
+      # https://admin.rustcraft.dev (deploy/caddy/rustcraft.caddy)
       HUB_ADMIN_DIR: /usr/share/rustcraft-hub/admin
       # The folder shared with the machine's updater (README.md, "Updates from the game"): the
       # hub reads its status and writes requests to request/, the only place it writes to
@@ -89,10 +90,13 @@ services:
       # The worlds the accounts keep in the cloud (README.md, "Worlds in the cloud"), in the
       # volume below: 2 GiB per account at most, backups included
       HUB_CLOUD_DIR: /var/lib/rustcraft-hub/cloud
-      # The pages of the browser game (README.md, "The browser game"), at rustcraft.dev/play/:
-      # they call the game's routes from their site, and reach the worlds and the relay through
-      # the hub's gateway (/v1/gateway, a WebSocket through Caddy), which needs no port of its own
-      HUB_WEB_ORIGINS: https://rustcraft.dev
+      # The pages that call the hub from a browser: the browser game (README.md, "The browser
+      # game") at play.rustcraft.dev, which calls the game's routes and reaches the worlds and
+      # the relay through the hub's gateway (/v1/gateway, a WebSocket through Caddy), and the
+      # account's page at account.rustcraft.dev (/v1/account/*)
+      HUB_WEB_ORIGINS: https://play.rustcraft.dev,https://account.rustcraft.dev,https://rustcraft.dev
+      # The sites whose header shows the state of the network (GET /v1/status)
+      HUB_STATUS_ORIGINS: https://rustcraft.dev,https://status.rustcraft.dev,https://wiki.rustcraft.dev,https://dev.rustcraft.dev,https://account.rustcraft.dev,https://play.rustcraft.dev
     configs:
       - source: network_games
         target: /etc/rustcraft/network.toml
