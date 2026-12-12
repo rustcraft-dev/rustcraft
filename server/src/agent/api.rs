@@ -157,7 +157,26 @@ pub enum Request {
     /// (`super::hands`): its inventory, its buttons aimed at a block or a mob, its keys.
     Act { steps: Vec<Step> },
     /// Starts an agent on a task (`super::threads`): Claude's alone, as the two below.
-    StartAgent { title: String, task: String },
+    StartAgent {
+        title: String,
+        task: String,
+        /// Whether the agent plays a body of its own in the world.
+        #[serde(default)]
+        body: bool,
+        #[serde(default)]
+        role: Option<super::body::BodyRole>,
+    },
+    /// The board the team of bodies shares: read it, and write the fields given.
+    TeamBoard {
+        #[serde(default)]
+        doing: Option<String>,
+        #[serde(default)]
+        chest: Option<[i32; 3]>,
+        #[serde(default)]
+        missing: Option<Vec<String>>,
+        #[serde(default)]
+        note: Option<String>,
+    },
     /// Writes to an agent, at work or done.
     TellAgent { agent: ThreadId, message: String },
     /// Stops an agent where it is.
@@ -391,6 +410,7 @@ impl Request {
                 | Self::BodyState { .. }
                 | Self::BodyMemory { .. }
                 | Self::BodyDoctrine { .. }
+                | Self::TeamBoard { .. }
         ) || self.body_order().is_some()
     }
 

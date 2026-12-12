@@ -400,11 +400,26 @@ fn claude_directs_its_agents_and_leaves_them_the_work() {
         assert!(claude.iter().any(|name| name == directing));
         assert!(!agent.iter().any(|name| name == directing));
     }
-    // the bodies are Claude's to play
+    // Claude plays the player and the Claude player; an agent only a body of its own
     for playing in ["body_control", "body_state"] {
         assert!(claude.iter().any(|name| name == playing));
-        assert!(!agent.iter().any(|name| name == playing));
     }
+    let bodies_named = |thread| -> Vec<serde_json::Value> {
+        tools(thread)
+            .iter()
+            .filter_map(|tool| tool["inputSchema"]["properties"].get("body").cloned())
+            .flat_map(|body| body["enum"].as_array().cloned().unwrap_or_default())
+            .collect()
+    };
+    let agent_bodies = bodies_named(Some(1));
+    assert!(!agent_bodies.is_empty());
+    assert!(
+        agent_bodies.iter().all(|body| body == "self"),
+        "{agent_bodies:?}"
+    );
+    assert!(!bodies_named(Some(MAIN_THREAD))
+        .iter()
+        .any(|body| body == "self"));
     assert!(agent.iter().any(|name| name == "build"));
     let build = br#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"build","arguments":{"palette":["stone"],"cells":[0,0,0,0]}}}"#;
     assert!(matches!(read(build, Some(1)), Rpc::Call { .. }));
@@ -2233,6 +2248,89 @@ mod bodies {
             assert!(orders.attack.is_none() && !orders.strike, "{orders:?}");
         }
         assert!(desk.player().health >= health, "the player was struck");
+    }
+
+    /// The bug caught: the body of an agent was Claude's to play, or shared one name with
+    /// another, or stayed in the world once the agent ended; the team board was not shared.
+    /// Two agents started with a body each play their own, under distinct names; one writes
+    /// on the team board and Claude reads it; a stopped agent's body leaves the world.
+    #[test]
+    fn agents_started_with_a_body_play_their_own_and_it_leaves_with_them() {
+        let mut desk = desk();
+        let start = |desk: &mut Desk, title: &str| -> (u32, String) {
+            let started = desk.done(
+                MAIN_THREAD,
+                json!({ "op": "start_agent", "title": title, "task": "gather wood", "body": true, "role": "lumberjack" }),
+            );
+            let agent = serde_json::from_value(started["agent"].clone()).unwrap();
+            (agent, started["body"].as_str().unwrap().to_string())
+        };
+        let (first, first_name) = start(&mut desk, "Wood");
+        let (second, second_name) = start(&mut desk, "More wood");
+        assert_ne!(first_name, second_name);
+        for _ in 0..3 {
+            desk.app.update();
+        }
+        let names: Vec<String> = {
+            let world_map = desk.app.world().resource::<ServerWorldMap>();
+            world_map
+                .players
+                .values()
+                .map(|player| player.name.clone())
+                .collect()
+        };
+        assert!(
+            names.contains(&first_name) && names.contains(&second_name),
+            "{names:?}"
+        );
+
+        // each plays its own, and only its own
+        desk.done(
+            first,
+            json!({ "op": "body_go", "body": "self", "to": [3.5, 1.0, -3.5] }),
+        );
+        let refused = desk.call(
+            first,
+            json!({ "op": "body_go", "body": "claude", "to": [3.5, 1.0, -3.5] }),
+        );
+        assert_eq!(refused["ok"], false, "{refused}");
+        let state = desk.call(MAIN_THREAD, json!({ "op": "body_state", "body": "claude" }));
+        assert_eq!(state["ok"], false, "Claude has no Claude player: {state}");
+        let theirs = desk.done(
+            first,
+            json!({ "op": "body_state", "body": "self", "wait": 30.0 }),
+        );
+        assert_eq!(
+            theirs["name"].as_str(),
+            Some(first_name.as_str()),
+            "{theirs}"
+        );
+
+        // the team board is shared
+        desk.done(
+            second,
+            json!({ "op": "team_board", "doing": "felling the oaks", "note": "the chest is full" }),
+        );
+        let board = desk.done(MAIN_THREAD, json!({ "op": "team_board" }));
+        let doing = board["board"]["doing"][second_name.as_str()]
+            .as_str()
+            .unwrap_or_default();
+        assert!(doing.contains("felling"), "{board}");
+
+        // a stopped agent's body leaves
+        desk.done(MAIN_THREAD, json!({ "op": "stop_agent", "agent": second }));
+        for _ in 0..3 {
+            desk.app.update();
+        }
+        let world_map = desk.app.world().resource::<ServerWorldMap>();
+        assert!(!world_map
+            .players
+            .values()
+            .any(|player| player.name == second_name));
+        assert!(world_map
+            .players
+            .values()
+            .any(|player| player.name == first_name));
     }
 
     /// The `Pilot` frames and `Piloting` news the game of the player was told.

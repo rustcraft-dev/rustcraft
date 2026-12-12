@@ -483,13 +483,19 @@ pub fn claude_system(
             }
         }
         // what happened to the bodies, pushed to Claude as the reports of its agents are
-        let events = bridge.bodies.take_events();
-        if !events.is_empty() {
-            let lines: Vec<String> = events
-                .iter()
-                .map(|line| format!("{BODY_NEWS}{line}]"))
-                .collect();
-            let told = bridge.threads.tell_claude(&lines.join("\n"), &desk);
+        // (an agent hears of its own body, while it works; Claude of the others)
+        let mut to_claude = Vec::new();
+        for (agent, line) in bridge.bodies.take_events() {
+            let line = format!("{BODY_NEWS}{line}]");
+            match agent.filter(|agent| bridge.threads.is_working(*agent)) {
+                Some(agent) => {
+                    let _ = bridge.threads.tell_thread(agent, &line, &desk);
+                }
+                None => to_claude.push(line),
+            }
+        }
+        if !to_claude.is_empty() {
+            let told = bridge.threads.tell_claude(&to_claude.join("\n"), &desk);
             if let Err(failure) = told {
                 tell_lang(&mut server, host, failure.lang());
             }
@@ -735,20 +741,17 @@ pub fn agent_requests_system(
             ));
             continue;
         }
-        // the bodies Claude plays, Claude's alone: the agents build, and the player's words go
-        // to Claude
+        // the bodies: Claude plays the player and the Claude player, an agent its own body
         if request.is_body() {
-            if thread != Some(MAIN_THREAD) {
-                reply.send(error(
-                    "only Claude, in the conversation of /claude, plays the bodies",
-                ));
+            if thread.is_none() {
+                reply.send(error("only Claude and its agents, in /claude, play bodies"));
                 continue;
             }
             body_request(
                 bridge,
                 &mut world_map,
                 (&mut server, &lobby, &mut chat),
-                host,
+                (host, thread),
                 request,
                 reply,
             );
@@ -1033,6 +1036,7 @@ pub fn agent_requests_system(
             | Request::BodyState { .. }
             | Request::BodyMemory { .. }
             | Request::BodyDoctrine { .. }
+            | Request::TeamBoard { .. }
             | Request::BodyBuild { .. } => reply.send(error("taken above")),
             Request::Act { steps } => {
                 if steps.is_empty() || steps.len() > hands::MAX_STEPS {
@@ -1066,35 +1070,60 @@ fn body_request(
     bridge: &mut AgentBridge,
     world_map: &mut ServerWorldMap,
     (server, lobby, chat): (&mut RenetServer, &ServerLobby, &mut ChatConversation),
-    host: PlayerId,
+    (host, thread): (PlayerId, Option<ThreadId>),
     request: Request,
     reply: Reply,
 ) {
     let bodies = &mut bridge.bodies;
+    // the body named, as the thread that asks may play it
+    let resolve = |body: body::Body| body.resolve(thread);
     if let Some((body, order, queue)) = request.body_order() {
-        reply.send(bodies.order(world_map, host, body, order, queue));
+        reply.send(match resolve(body) {
+            Ok(body) => bodies.order(world_map, host, body, order, queue),
+            Err(why) => error(why),
+        });
         return;
     }
-    match request {
-        Request::BodyControl { body, action } => {
+    let body = match &request {
+        Request::BodyControl { body, .. }
+        | Request::BodyState { body, .. }
+        | Request::BodyDoctrine { body, .. }
+        | Request::BodySay { body, .. } => Some(*body),
+        Request::BodyMemory { body, .. } => *body,
+        _ => None,
+    };
+    let body = match body.map(resolve).transpose() {
+        Ok(body) => body,
+        Err(why) => {
+            reply.send(error(why));
+            return;
+        }
+    };
+    match (request, body) {
+        (Request::BodyControl { action, .. }, Some(body)) => {
             let (answer, told) = bodies.control(world_map, host, body, action);
             if let Some(body::Told::Piloting(on)) = told {
                 tell_news(server, host, ClaudeNews::Piloting(on));
             }
             reply.send(answer);
         }
-        Request::BodyState { body, wait } => bodies.state(world_map, host, body, wait, reply),
-        Request::BodyDoctrine {
-            body,
-            posture,
-            protect,
-            engage,
-            retreat,
-            eat,
-            weapon,
-            never_hit,
-            after,
-        } => {
+        (Request::BodyState { wait, .. }, Some(body)) => {
+            bodies.state(world_map, host, body, wait, reply)
+        }
+        (
+            Request::BodyDoctrine {
+                posture,
+                protect,
+                engage,
+                retreat,
+                eat,
+                weapon,
+                never_hit,
+                after,
+                ..
+            },
+            Some(body),
+        ) => {
             let change = body::DoctrineChange {
                 posture,
                 protect,
@@ -1107,24 +1136,56 @@ fn body_request(
             };
             reply.send(bodies.doctrine(host, body, change));
         }
-        Request::BodyMemory {
+        (
+            Request::BodyMemory {
+                kind, within, base, ..
+            },
             body,
-            kind,
-            within,
-            base,
-        } => {
+        ) => {
             if let Some(base) = base {
                 bodies.set_base(IVec3::from_array(base));
             }
             reply.send(bodies.memory_view(world_map, host, body, kind, within));
         }
-        Request::BodySay { body, text } => {
-            let answer = match (body, bodies.claude()) {
-                (body::Body::Player, _) => error("the player speaks for themselves"),
-                (body::Body::Claude, None) => {
-                    error("there is no Claude player: spawn it first with `body_control` `spawn`")
-                }
-                (body::Body::Claude, Some(id)) => {
+        (
+            Request::TeamBoard {
+                doing,
+                chest,
+                missing,
+                note,
+            },
+            _,
+        ) => {
+            let who = match thread {
+                Some(MAIN_THREAD) | None => claude::NAME.to_string(),
+                Some(thread) => match bodies.agent_bodies().find(|(of, _)| *of == thread) {
+                    Some((_, id)) => world_map
+                        .players
+                        .get(&id)
+                        .map_or(format!("agent {thread}"), |player| player.name.clone()),
+                    None => format!("agent {thread}"),
+                },
+            };
+            bodies.board.write(&who, doing, chest, missing, note);
+            reply.send(ok(json!({ "board": bodies.board.view(world_map) })));
+        }
+        (Request::BodySay { text, .. }, Some(body)) => {
+            let speaker = match body {
+                body::Body::Player => Err("the player speaks for themselves".to_string()),
+                body::Body::Claude => bodies.claude().ok_or_else(|| {
+                    "there is no Claude player: spawn it first with `body_control` `spawn`"
+                        .to_string()
+                }),
+                body::Body::Agent(thread) => bodies
+                    .agent_bodies()
+                    .find(|(of, _)| *of == thread)
+                    .map(|(_, id)| id)
+                    .ok_or_else(|| "you have no body".to_string()),
+                body::Body::Own => Err("no such body".to_string()),
+            };
+            let answer = match speaker {
+                Err(why) => error(why),
+                Ok(id) => {
                     let name = world_map
                         .players
                         .get(&id)
@@ -1221,11 +1282,34 @@ fn direct(bridge: &mut AgentBridge, request: Request, player: &str, world: &str)
             Err(format!("no agent {agent} at work"))
         }
         Request::StopAgent { .. } => Ok(json!({})),
-        Request::StartAgent { title, task } => match bridge.link.as_ref() {
-            Some(link) => bridge
-                .threads
-                .start_agent(&title, &task, &link.desk(player, world))
-                .map(|agent| json!({ "agent": agent })),
+        Request::StartAgent {
+            title,
+            task,
+            body,
+            role,
+        } => match bridge.link.as_ref() {
+            Some(_) if body && bridge.bodies.agent_bodies().count() >= threads::MAX_AGENTS => {
+                Err(format!(
+                    "{} agents have a body already, the most at once",
+                    threads::MAX_AGENTS
+                ))
+            }
+            Some(link) => {
+                let task = match body {
+                    true => format!("{task}\n{}", guide::agent_body(role)),
+                    false => task,
+                };
+                let started = bridge
+                    .threads
+                    .start_agent(&title, &task, &link.desk(player, world));
+                started.and_then(|agent| {
+                    let mut answer = json!({ "agent": agent });
+                    if body {
+                        answer["body"] = json!(bridge.bodies.ask_body(agent, role, &title)?);
+                    }
+                    Ok(answer)
+                })
+            }
             None => Err("the bridge is closed".to_string()),
         },
         Request::TellAgent { agent, message } => match bridge.link.as_ref() {
@@ -1388,6 +1472,11 @@ pub fn agent_replies_system(
         .and_then(|link| link.memory.as_ref())
         .map(|store| store.dir.clone());
     bridge.bodies.attach_memory(memory_dir);
+    let split = &mut *bridge;
+    let threads = &split.threads;
+    split
+        .bodies
+        .retire_agents(&mut world_map, |thread| threads.is_working(thread));
     bridge.bodies.tick(&mut world_map, host);
     for (ticket, layer, area) in std::mem::take(&mut world_map.world_edit.agent_layers) {
         if let Some(&(id, _)) = bridge.building.get(&ticket) {

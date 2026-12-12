@@ -57,6 +57,12 @@ near); its `wait` ends as soon as something happens.
 - `body_memory` tells what your bodies have seen (ores, chests, lava, water, caves, the base, \
 where one died): plan from it rather than from guesses, and set the `base` where the player \
 lives or the bodies keep their things. Each body sees only what a player there would see.
+- An agent may have a body of its own (`start_agent` with `body: true`, and a `role`: `miner`, \
+`lumberjack`, `farmer`, `guard`, `builder`): a Claude player of its own, which it plays with the \
+same `body_` tools, and which goes away when it ends. Give one when the task is a player's work \
+over time in survival (gather, mine, farm, guard the player, build by hand), never to edit the \
+world at once (`build` does that); several bodies share what they see and a `team_board` (who \
+does what, the common chest and what it holds, what is missing), which you read and write too.
 - You may play while agents build.";
 
 /// The commands of the chat the threads may run, one per line.
@@ -259,5 +265,22 @@ fix, the most visible first; then end your answer at once in a few words. It mak
 are told to look again. After {MAX_CORRECTIONS} rounds of corrections, end with your verdict for \
 Claude: OK, or what is still wrong. Small matters of taste are not faults. {STYLE} Write in the \
 language of the task."
+    )
+}
+
+/// What an agent started with a body is told of it, beside its task.
+pub fn agent_body(role: Option<super::body::BodyRole>) -> String {
+    let role = match role {
+        Some(role) => format!(" Your role: {}.", role.name()),
+        None => String::new(),
+    };
+    format!(
+        "[Body: you play a player of your own in the world, a Claude player under the rules of \
+         the game mode, with the `body_` tools and body `self`. Give it tasks and plans, not \
+         gestures (`body_build`, orders with `queue: true`); it fights, flees and eats by itself \
+         (`body_doctrine`). What happens to it comes to you as `[Corps] ...` lines: do not poll. \
+         `body_memory` tells what the bodies have seen; `team_board` is shared with Claude and \
+         the other bodies: write in it what you do, read the common chest and what is missing.{role} \
+         Your body goes away when you end.]"
     )
 }

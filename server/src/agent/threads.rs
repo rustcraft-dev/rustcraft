@@ -399,6 +399,15 @@ impl Threads {
         self.send(MAIN_THREAD, text.to_string(), desk)
     }
 
+    /// Tells the thread `id` what happened in the game (`text`, between brackets), if it is at
+    /// work: it reads it between two calls of its tools.
+    pub fn tell_thread(&mut self, id: ThreadId, text: &str, desk: &Desk) -> Result<(), Failure> {
+        if !self.is_working(id) {
+            return Ok(());
+        }
+        self.send(id, text.to_string(), desk)
+    }
+
     /// The agents, for Claude: what each does, or how it ended.
     fn agents(&self) -> Vec<Value> {
         self.threads

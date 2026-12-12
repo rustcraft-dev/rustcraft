@@ -135,9 +135,15 @@ pub fn tools(thread: Option<ThreadId>) -> Vec<Value> {
     if thread.is_some() {
         tools.push(teleport_tool());
     }
-    // the bodies are played by Claude, who talks with the player
-    if thread == Some(MAIN_THREAD) {
-        tools.extend(super::body::tools());
+    // the bodies are played by Claude, who talks with the player, and by the agents it gives
+    // a body of their own
+    match thread {
+        Some(MAIN_THREAD) => tools.extend(super::body::tools()),
+        Some(_) => tools.extend(super::body::agent_tools()),
+        None => {}
+    }
+    if thread.is_some() {
+        tools.push(super::body::team_board_tool());
     }
     if thread == Some(MAIN_THREAD) {
         tools.retain(|tool| !WORK.iter().any(|work| tool["name"] == *work));
@@ -231,6 +237,12 @@ fn agent_tools() -> Vec<Value> {
                 "properties": {
                     "title": { "type": "string" },
                     "task": { "type": "string" },
+                    "body": {
+                        "type": "boolean",
+                        "description": "Gives the agent a Claude player of its own, which it \
+                            plays with the `body_` tools until it ends.",
+                    },
+                    "role": { "enum": ["miner", "lumberjack", "farmer", "guard", "builder"] },
                 },
                 "required": ["title", "task"],
                 "additionalProperties": false,

@@ -14,11 +14,13 @@
 //! can wait for it to end. What the bodies see of the world goes to a memory they share, saved
 //! with the world, that Claude reads with `body_memory`.
 
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 use bevy::math::{IVec3, Vec3};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use shared::claude::{ThreadId, MAIN_THREAD};
 use shared::messages::PlayerId;
 use shared::players::inventory::{grid_size, InventoryAction};
 use shared::players::{Player, PLAYER_HEIGHT};
@@ -27,12 +29,13 @@ use shared::{HOTBAR_SLOTS, TICKS_PER_SECOND};
 
 use super::api::{self, error, ok};
 use super::brain::build::{self, BuildSkill};
-use super::brain::instincts::{After, Posture};
+use super::brain::instincts::{After, Doctrine, Posture};
 use super::brain::memory::{MemoryKind, WorldMemory};
 use super::brain::skill::{Skill, SkillCtx, Step};
 use super::brain::{BodyEvent, Brain};
 use super::http::Reply;
 use super::shapes::ShapeOrder;
+use super::threads::MAX_AGENTS;
 use crate::bots::{self, BotOrders, BotStyle, BLOCK_REACH, STRIKE_REACH};
 use crate::world::data::ServerWorldMap;
 
@@ -79,15 +82,91 @@ pub enum Body {
     Player,
     /// The Claude player, once spawned.
     Claude,
+    /// The body of the agent that asks: `self` in its tools, made `Agent` once its thread is
+    /// known (`resolve`).
+    #[serde(rename = "self")]
+    Own,
+    /// The body of an agent, by its thread.
+    #[serde(skip)]
+    Agent(ThreadId),
 }
 
 impl Body {
-    fn name(self) -> &'static str {
+    pub fn name(self) -> String {
         match self {
-            Self::Player => "player",
-            Self::Claude => "claude",
+            Self::Player => "player".to_string(),
+            Self::Claude => "claude".to_string(),
+            Self::Own => "self".to_string(),
+            Self::Agent(thread) => format!("agent {thread}"),
         }
     }
+
+    /// The body `self` names for the thread `thread`, which may play it: Claude plays the
+    /// player and the Claude player, an agent its own body.
+    pub fn resolve(self, thread: Option<ThreadId>) -> Result<Body, String> {
+        match (self, thread) {
+            (_, None) => Err("only Claude and its agents, in /claude, play bodies".to_string()),
+            (Self::Own, Some(MAIN_THREAD)) => Err(
+                "you have no body of your own: play `claude` (spawn it) or `player` (take their \
+                 hand)"
+                    .to_string(),
+            ),
+            (Self::Own, Some(thread)) => Ok(Self::Agent(thread)),
+            (Self::Agent(_), _) => Err("no such body".to_string()),
+            (body, Some(MAIN_THREAD)) => Ok(body),
+            (_, Some(_)) => Err("an agent plays its own body only: body `self`".to_string()),
+        }
+    }
+}
+
+/// The roles of the body of an agent: what it is for, which sets its doctrine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BodyRole {
+    Miner,
+    Lumberjack,
+    Farmer,
+    Guard,
+    Builder,
+}
+
+impl BodyRole {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Miner => "miner",
+            Self::Lumberjack => "lumberjack",
+            Self::Farmer => "farmer",
+            Self::Guard => "guard",
+            Self::Builder => "builder",
+        }
+    }
+
+    /// The doctrine a body of this role starts with.
+    fn doctrine(self) -> Doctrine {
+        let base = Doctrine::default();
+        match self {
+            // it fights further, and stands its ground longer
+            Self::Guard => Doctrine {
+                engage: base.engage * 2.0,
+                retreat: base.retreat / 2,
+                ..base
+            },
+            // deep in the caves, it retreats sooner
+            Self::Miner => Doctrine {
+                retreat: base.retreat + 2,
+                ..base
+            },
+            _ => base,
+        }
+    }
+}
+
+/// The body of an agent: its player and what it is for.
+#[derive(Debug, Clone)]
+struct AgentBody {
+    id: PlayerId,
+    role: Option<BodyRole>,
+    title: String,
 }
 
 /// What `body_control` does.
@@ -414,9 +493,14 @@ pub struct Bodies {
     claude: Option<PlayerId>,
     /// Whether Claude holds the hand of the player.
     piloting: bool,
-    /// The brain of the player's body, and the Claude player's.
-    player_mind: BodyMind,
-    claude_mind: BodyMind,
+    /// The brain of each body.
+    minds: HashMap<Body, BodyMind>,
+    /// The bodies of the agents, by thread.
+    agents: BTreeMap<ThreadId, AgentBody>,
+    /// The agents started with a body, theirs to spawn at the next tick.
+    pending_agents: Vec<(ThreadId, Option<BodyRole>, String)>,
+    /// The board the team of bodies shares (`team_board`).
+    pub(crate) board: TeamBoard,
     /// The `body_state` that wait for an order to end: the body, and the ticks they still wait.
     waits: Vec<(Reply, Body, u32)>,
     /// How the bodies play: as a good player by default, exactly in the tests.
@@ -440,8 +524,10 @@ impl Default for Bodies {
         Self {
             claude: None,
             piloting: false,
-            player_mind: BodyMind::default(),
-            claude_mind: BodyMind::default(),
+            minds: HashMap::new(),
+            agents: BTreeMap::new(),
+            pending_agents: Vec::new(),
+            board: TeamBoard::default(),
             waits: Vec::new(),
             style: BotStyle::of_skill(0.9),
             taken_back: false,
@@ -474,26 +560,46 @@ impl Bodies {
 
     /// The brain of `body`.
     pub fn brain(&self, body: Body) -> &Brain {
-        &self.mind(body).brain
+        static EMPTY: std::sync::LazyLock<Brain> = std::sync::LazyLock::new(Brain::default);
+        self.minds.get(&body).map_or(&EMPTY, |mind| &mind.brain)
     }
 
     /// The brain of `body`, to change its queue.
     pub fn brain_mut(&mut self, body: Body) -> &mut Brain {
-        &mut self.mind_mut(body).brain
+        &mut self.minds.entry(body).or_default().brain
     }
 
-    fn mind(&self, body: Body) -> &BodyMind {
-        match body {
-            Body::Player => &self.player_mind,
-            Body::Claude => &self.claude_mind,
-        }
+    /// Forgets the brain of `body`: it starts afresh.
+    fn forget(&mut self, body: Body) {
+        self.minds.remove(&body);
     }
 
-    fn mind_mut(&mut self, body: Body) -> &mut BodyMind {
-        match body {
-            Body::Player => &mut self.player_mind,
-            Body::Claude => &mut self.claude_mind,
+    /// The bodies of the agents: their threads and players.
+    pub fn agent_bodies(&self) -> impl Iterator<Item = (ThreadId, PlayerId)> + '_ {
+        self.agents.iter().map(|(thread, body)| (*thread, body.id))
+    }
+
+    /// Whether the agent `thread` has a body, or will at the next tick.
+    pub fn has_body(&self, thread: ThreadId) -> bool {
+        self.agents.contains_key(&thread)
+            || self.pending_agents.iter().any(|(of, _, _)| *of == thread)
+    }
+
+    /// Asks a body for the agent `thread`, of `role`, spawned at the next tick: or why not.
+    pub fn ask_body(
+        &mut self,
+        thread: ThreadId,
+        role: Option<BodyRole>,
+        title: &str,
+    ) -> Result<String, String> {
+        let bodies = self.agents.len() + self.pending_agents.len();
+        if bodies >= MAX_AGENTS {
+            return Err(format!(
+                "{bodies} agents have a body already, the most at once"
+            ));
         }
+        self.pending_agents.push((thread, role, title.to_string()));
+        Ok(agent_body_name(thread))
     }
 
     /// Reads the memory of the bodies saved in `dir` (the folder of what Claude remembers of
@@ -531,6 +637,11 @@ impl Bodies {
             Body::Claude => self.claude.ok_or_else(|| {
                 "there is no Claude player: spawn it first with `body_control` `spawn`".to_string()
             }),
+            Body::Agent(thread) => self.agents.get(&thread).map(|body| body.id).ok_or_else(|| {
+                "you have no body: Claude starts an agent with one (`start_agent` `body`)"
+                    .to_string()
+            }),
+            Body::Own => Err("no such body".to_string()),
         }
     }
 
@@ -557,7 +668,7 @@ impl Bodies {
                 }
                 self.piloting = true;
                 self.taken_back = false;
-                self.player_mind = BodyMind::default();
+                self.forget(Body::Player);
                 (ok(json!({})), Some(Told::Piloting(true)))
             }
             (Body::Player, Control::GiveBack) => match self.let_go(world_map, host) {
@@ -594,6 +705,10 @@ impl Bodies {
                 error("the player is neither spawned nor dismissed: take or give back its hand"),
                 None,
             ),
+            (_, _) => (
+                error("the body of an agent comes and goes with it: only `stop` and `resume`"),
+                None,
+            ),
         }
     }
 
@@ -604,7 +719,7 @@ impl Bodies {
         }
         self.piloting = false;
         world_map.bots.unpilot(host);
-        self.player_mind.brain.stop("the hand was given back");
+        self.brain_mut(Body::Player).stop("the hand was given back");
         true
     }
 
@@ -612,8 +727,7 @@ impl Bodies {
     pub fn take_back(&mut self, world_map: &mut ServerWorldMap, host: PlayerId) -> bool {
         let held = self.let_go(world_map, host);
         if held {
-            self.player_mind
-                .brain
+            self.brain_mut(Body::Player)
                 .stop("the player took their hand back");
         }
         self.taken_back |= held;
@@ -648,7 +762,7 @@ impl Bodies {
             Ok(id) => {
                 world_map.bots.set_style(id, self.style);
                 self.claude = Some(id);
-                self.claude_mind = BodyMind::default();
+                self.forget(Body::Claude);
                 if self
                     .memory
                     .nearest(MemoryKind::Base, feet.as_ivec3())
@@ -673,7 +787,7 @@ impl Bodies {
 
     /// Takes the Claude player away: whether there was one.
     pub fn dismiss(&mut self, world_map: &mut ServerWorldMap) -> bool {
-        self.claude_mind = BodyMind::default();
+        self.forget(Body::Claude);
         match self.claude.take() {
             Some(id) => {
                 bots::remove(world_map, id);
@@ -693,7 +807,12 @@ impl Bodies {
         for (reply, _, _) in self.waits.drain(..) {
             reply.send(error("the bridge closed"));
         }
-        self.player_mind = BodyMind::default();
+        self.forget(Body::Player);
+        for (thread, agent) in std::mem::take(&mut self.agents) {
+            bots::remove(world_map, agent.id);
+            self.forget(Body::Agent(thread));
+        }
+        self.pending_agents.clear();
         self.save_memory();
     }
 
@@ -799,6 +918,13 @@ impl Bodies {
             map.insert("players".into(), Value::Array(others));
             map.insert("mobs".into(), api::mobs_near(player, &world_map.mobs));
             map.insert("order".into(), self.brain(body).view());
+            if let Some(agent) = match body {
+                Body::Agent(thread) => self.agents.get(&thread),
+                _ => None,
+            } {
+                map.insert("task".into(), json!(agent.title));
+                map.insert("role".into(), json!(agent.role.map(BodyRole::name)));
+            }
         }
         ok(view)
     }
@@ -911,28 +1037,35 @@ impl Bodies {
         // the player left: its hand was let go with it
         if self.piloting && host.is_none_or(|host| !world_map.bots.is_piloted(host)) {
             self.piloting = false;
-            self.player_mind.brain.stop("the player left");
+            self.brain_mut(Body::Player).stop("the player left");
         }
         if self
             .claude
             .is_some_and(|id| !world_map.players.contains_key(&id))
         {
             self.claude = None;
-            self.claude_mind = BodyMind::default();
+            self.forget(Body::Claude);
         }
-        for body in [Body::Player, Body::Claude] {
-            let id = match (body, host) {
-                (Body::Player, Some(host)) if self.piloting => host,
-                (Body::Claude, _) if self.claude.is_some() => self.claude.expect("checked"),
-                _ => continue,
-            };
+        self.spawn_agents(world_map, host);
+        // the bodies of agents gone from the world
+        let gone: Vec<ThreadId> = self
+            .agents
+            .iter()
+            .filter(|(_, agent)| !world_map.players.contains_key(&agent.id))
+            .map(|(thread, _)| *thread)
+            .collect();
+        for thread in gone {
+            self.agents.remove(&thread);
+            self.forget(Body::Agent(thread));
+        }
+        for (body, id) in self.played(host) {
             self.watch(world_map, body, id);
             self.drive(world_map, body, id);
         }
         if self.now % SAVE_TICKS == 0 {
             self.save_memory();
         }
-        for body in [Body::Player, Body::Claude] {
+        for (body, _) in self.played(host) {
             let events = self.brain_mut(body).take_events();
             self.events
                 .extend(events.into_iter().map(|event| (body, event)));
@@ -961,18 +1094,121 @@ impl Bodies {
         }
     }
 
-    /// What happened to the bodies since the last call, that no wait told: the lines Claude
-    /// reads, by body ("claude: done: building 23/23").
-    pub fn take_events(&mut self) -> Vec<String> {
-        if !self.waits.is_empty() {
-            // a wait under way tells them itself, at the next tick
-            return Vec::new();
-        }
-        self.events
+    /// What happened to the bodies since the last call, that no wait told: the lines to tell,
+    /// by body ("claude: done: building 23/23"), with the agent that plays it (none for
+    /// Claude's own).
+    pub fn take_events(&mut self) -> Vec<(Option<ThreadId>, String)> {
+        let waiting: Vec<Body> = self.waits.iter().map(|(_, body, _)| *body).collect();
+        let (kept, told): (Vec<_>, Vec<_>) = self
+            .events
             .drain(..)
+            // a wait under way tells them itself, at the next tick
+            .partition(|(body, _)| waiting.contains(body));
+        self.events = kept;
+        told.into_iter()
             .filter(|(_, event)| event.wakes())
-            .map(|(body, event)| format!("{}: {}", body.name(), event.line()))
+            .map(|(body, event)| {
+                let agent = match body {
+                    Body::Agent(thread) => Some(thread),
+                    _ => None,
+                };
+                let name = match body {
+                    Body::Agent(thread) => agent_body_name(thread),
+                    body => body.name(),
+                };
+                (agent, format!("{name}: {}", event.line()))
+            })
             .collect()
+    }
+
+    /// The bodies played this tick, and their players.
+    fn played(&self, host: Option<PlayerId>) -> Vec<(Body, PlayerId)> {
+        let mut played = Vec::new();
+        if let (true, Some(host)) = (self.piloting, host) {
+            played.push((Body::Player, host));
+        }
+        if let Some(id) = self.claude {
+            played.push((Body::Claude, id));
+        }
+        played.extend(
+            self.agents
+                .iter()
+                .map(|(thread, agent)| (Body::Agent(*thread), agent.id)),
+        );
+        played
+    }
+
+    /// Spawns the bodies the agents were started with, beside `host`.
+    fn spawn_agents(&mut self, world_map: &mut ServerWorldMap, host: Option<PlayerId>) {
+        let Some(host) = host else {
+            return;
+        };
+        for (thread, role, title) in std::mem::take(&mut self.pending_agents) {
+            let Some(player) = world_map.players.get(&host) else {
+                continue;
+            };
+            let Some(feet) = spot_beside(&world_map.chunks, player) else {
+                continue;
+            };
+            let look = bots::HabitantLook {
+                skin: shared::players::skin::BUILT_IN_SKINS
+                    .iter()
+                    .position(|skin| *skin == SKIN)
+                    .unwrap_or(1),
+                level: 0,
+                title: role.map(|role| role.name().to_string()),
+            };
+            let name = agent_body_name(thread);
+            match bots::spawn_habitant(world_map, &name, feet, look, false) {
+                Ok(id) => {
+                    world_map.bots.set_style(id, self.style);
+                    self.agents.insert(
+                        thread,
+                        AgentBody {
+                            id,
+                            role,
+                            title: title.clone(),
+                        },
+                    );
+                    let brain = self.brain_mut(Body::Agent(thread));
+                    if let Some(role) = role {
+                        brain.doctrine = role.doctrine();
+                    }
+                    let doing = match role {
+                        Some(role) => format!("{} ({})", title, role.name()),
+                        None => title,
+                    };
+                    self.board.doing.insert(name, doing);
+                }
+                Err(refusal) => bevy::log::warn!(
+                    "The body of agent {thread} could not be spawned: {}",
+                    refusal.reason()
+                ),
+            }
+        }
+    }
+
+    /// Takes away the bodies of the agents that no longer work (`working` tells).
+    pub fn retire_agents(
+        &mut self,
+        world_map: &mut ServerWorldMap,
+        working: impl Fn(ThreadId) -> bool,
+    ) {
+        let done: Vec<ThreadId> = self
+            .agents
+            .keys()
+            .copied()
+            .filter(|thread| !working(*thread))
+            .collect();
+        for thread in done {
+            if let Some(agent) = self.agents.remove(&thread) {
+                bots::remove(world_map, agent.id);
+            }
+            self.forget(Body::Agent(thread));
+            self.board.doing.remove(&agent_body_name(thread));
+        }
+        self.pending_agents
+            .retain(|(thread, _, _)| working(*thread));
     }
 
     /// Watches the body `body`, played as `id`: what it sees goes to the memory, where it died
@@ -983,10 +1219,7 @@ impl Bodies {
         };
         let now = self.now;
         let dead = player.is_dead();
-        let mind = match body {
-            Body::Player => &mut self.player_mind,
-            Body::Claude => &mut self.claude_mind,
-        };
+        let mind = self.minds.entry(body).or_default();
         if dead && !mind.dead {
             let at = player.position.floor().as_ivec3();
             let held = match mind.held.as_slice() {
@@ -1081,14 +1314,84 @@ impl Bodies {
             memory: &self.memory,
             now: self.now,
         };
-        let played = match body {
-            Body::Player => self.player_mind.brain.play(&ctx),
-            Body::Claude => self.claude_mind.brain.play(&ctx),
-        };
+        let played = self.minds.entry(body).or_default().brain.play(&ctx);
         if !played.actions.is_empty() {
             world_map.bots.queue_actions(id, played.actions);
         }
         world_map.bots.drive(id, played.orders);
+    }
+}
+
+/// The name of the body of the agent `thread`, an account's name: "Claude_3".
+fn agent_body_name(thread: ThreadId) -> String {
+    format!("{}_{thread}", super::claude::NAME)
+}
+
+/// What the bodies of a team share: who does what, their common chest, what they lack.
+#[derive(Debug, Clone, Default)]
+pub struct TeamBoard {
+    /// What each one does, by name.
+    pub doing: BTreeMap<String, String>,
+    /// Where the common chest is.
+    pub chest: Option<IVec3>,
+    /// What the team lacks.
+    pub missing: Vec<String>,
+    /// Notes, the last ones.
+    pub notes: Vec<String>,
+}
+
+/// The most notes the board keeps.
+const MOST_NOTES: usize = 20;
+
+impl TeamBoard {
+    /// The board, the contents of the chest read from the world.
+    pub fn view(&self, world_map: &ServerWorldMap) -> Value {
+        let contents = self
+            .chest
+            .and_then(|at| world_map.chunks.container(at))
+            .map(|chest| {
+                let mut held: BTreeMap<String, u32> = BTreeMap::new();
+                for stack in chest.slots.iter().flatten() {
+                    *held.entry(api::item_name(stack.item_id)).or_default() += stack.nb;
+                }
+                held
+            });
+        json!({
+            "doing": self.doing,
+            "chest": self.chest.map(|at| at.to_array()),
+            "chest_holds": contents,
+            "missing": self.missing,
+            "notes": self.notes,
+        })
+    }
+
+    /// Writes what `who` does, the chest, what is missing, a note: the fields given.
+    pub fn write(
+        &mut self,
+        who: &str,
+        doing: Option<String>,
+        chest: Option<[i32; 3]>,
+        missing: Option<Vec<String>>,
+        note: Option<String>,
+    ) {
+        if let Some(doing) = doing {
+            match doing.trim() {
+                "" => self.doing.remove(who),
+                doing => self.doing.insert(who.to_string(), doing.to_string()),
+            };
+        }
+        if let Some(chest) = chest {
+            self.chest = Some(IVec3::from_array(chest));
+        }
+        if let Some(missing) = missing {
+            self.missing = missing;
+        }
+        if let Some(note) = note.filter(|note| !note.trim().is_empty()) {
+            self.notes.push(format!("{who}: {}", note.trim()));
+            if self.notes.len() > MOST_NOTES {
+                self.notes.remove(0);
+            }
+        }
     }
 }
 
@@ -1630,6 +1933,51 @@ pub fn tools() -> Vec<Value> {
         }
     }
     tools
+}
+
+/// The tools of the bodies for an agent, which plays its own body only (`self`).
+pub fn agent_tools() -> Vec<Value> {
+    let mut tools = tools();
+    for tool in &mut tools {
+        let control = tool["name"] == "body_control";
+        let properties = &mut tool["inputSchema"]["properties"];
+        if properties.get("body").is_some() {
+            properties["body"] = json!({
+                "enum": ["self"],
+                "description": "Your own body: only when Claude started you with one.",
+            });
+        }
+        if control {
+            properties["action"] = json!({ "enum": ["stop", "resume"] });
+            tool["description"] = json!(
+                "`stop`: your body drops its tasks and stands still. `resume`: it goes on with \
+                 its task after a fight it asked you about."
+            );
+        }
+    }
+    tools
+}
+
+/// The tool of the board the team of bodies shares.
+pub fn team_board_tool() -> Value {
+    json!({
+        "name": "team_board",
+        "description": "The board the bodies of the team share with Claude: who does what \
+            (`doing`), the common chest (`chest`, and what it holds, read from the world) and \
+            what the team lacks (`missing`), and the last notes. It answers the board; the \
+            fields given are written first: `doing` what you do now (empty: nothing), `chest` \
+            the common chest, `missing` the list of what is missing, `note` a line for all.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "doing": { "type": "string" },
+                "chest": cell(),
+                "missing": { "type": "array", "items": { "type": "string" } },
+                "note": { "type": "string" },
+            },
+            "additionalProperties": false,
+        },
+    })
 }
 
 /// The tools that give a body an order, which may go at the end of its queue.
