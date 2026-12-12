@@ -84,6 +84,18 @@ struct Carved<'a> {
 }
 
 impl Carved<'_> {
+    /// Whether the cell `local` of the chunk `chunk_pos`, whose mask is known, may be carved or beside a carved one: told without
+    /// the masks of the chunks around, so always yes at its faces.
+    fn may_touch(&self, chunk_pos: IVec3, local: IVec3) -> bool {
+        let mask = &self.masks[&chunk_pos];
+        local.min_element() == 0
+            || local.max_element() == CHUNK_SIZE - 1
+            || mask.contains(local)
+            || IVec3::AXES
+                .into_iter()
+                .any(|step| mask.contains(local + step) || mask.contains(local - step))
+    }
+
     /// Whether the cell `pos` is the air of a cave: carved, and above the lava.
     fn air(&mut self, pos: IVec3) -> bool {
         if pos.y <= self.underground.lava_level() {
@@ -170,6 +182,11 @@ impl Caverns {
                 for x in 0..CHUNK_SIZE {
                     let local = IVec3::new(x, y, z);
                     let pos = origin + local;
+                    // Only what a cave touches changes: not asked of the noises elsewhere, as
+                    // in most cells
+                    if !carved.may_touch(chunk_pos, local) {
+                        continue;
+                    }
                     let Some(biome) = self.biome_at(pos) else {
                         continue;
                     };

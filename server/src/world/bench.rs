@@ -134,7 +134,8 @@ fn generation_around(name: &str, centre: IVec3) {
     let start = Instant::now();
     for chunk_pos in cube_around(centre, radius) {
         let one = Instant::now();
-        let chunk = black_box(generate_chunk(chunk_pos, SEED));
+        // the places of this bench are those of the flat world of `SEED`
+        let chunk = black_box(WorldGenerator::flat(SEED).generate_chunk(chunk_pos));
         let time = micros(one);
         for (pos, block) in chunk.iter() {
             (chunk_pos, pos, block.id.index() as u32).hash(&mut checksum);
@@ -159,6 +160,39 @@ fn generation_around(name: &str, centre: IVec3) {
             samples.len(),
             median(samples.clone()),
             samples.iter().sum::<f64>() / 1e3
+        );
+    }
+}
+
+/// What a round world costs against a flat one: whole columns of chunks over the same places of
+/// each, whose shares of sea, plains and mountains are alike.
+#[test]
+#[ignore = "benchmark: run it in release with --ignored"]
+fn bench_round_generation() {
+    use shared::world::{Biomes, WorldGenSettings};
+    for round in [false, true, false, true] {
+        let settings = WorldGenSettings {
+            round,
+            ..Default::default()
+        };
+        let generator = WorldGenerator::with(SEED, &settings, Biomes::of(settings.biomes));
+        let (mut surface, mut deep) = (Duration::ZERO, Duration::ZERO);
+        for area in 0..64 {
+            let first = IVec2::new(area % 8 - 4, area / 8 - 4) * 56 + 20;
+            for column in 0..16 {
+                let column = first + IVec2::new(column % 4, column / 4);
+                for y in -4..12 {
+                    let start = Instant::now();
+                    black_box(generator.generate_chunk(IVec3::new(column.x, y, column.y)));
+                    *(if y < 2 { &mut deep } else { &mut surface }) += start.elapsed();
+                }
+            }
+        }
+        let per_column = |time: Duration| time.as_secs_f64() * 1e6 / 1024.0;
+        println!(
+            "round {round}: {:.0} us a column of chunks over the ground, {:.0} us under it",
+            per_column(surface),
+            per_column(deep)
         );
     }
 }
@@ -228,7 +262,10 @@ fn atlas_with_reliefs() -> std::sync::Arc<shared::world::Biomes> {
 fn bench_relief_generation() {
     use shared::world::{Biomes, TerrainNoises, WorldGenSettings};
     const RUNS: usize = 3;
-    let settings = WorldGenSettings::default();
+    let settings = WorldGenSettings {
+        round: false,
+        ..Default::default()
+    };
     let sets = [
         ("atlas", Biomes::atlas()),
         ("reliefs", atlas_with_reliefs()),
@@ -525,7 +562,7 @@ fn bench_inputs_generation() {
         );
     }
     let mut dirty = HashSet::new();
-    let generator = WorldGenerator::new(SEED);
+    let generator = WorldGenerator::flat(SEED);
     generate_missing_chunks(
         &players,
         |_| 1,
