@@ -872,3 +872,121 @@ async fn a_ticket_posted_from_another_site_is_refused() {
     assert_eq!(response.status(), 403);
     assert!(!response.headers().contains_key(header::SET_COOKIE));
 }
+
+/// A request of the account page with its cookie, and a JSON body when given.
+async fn site_call(
+    hub: &TestHub,
+    method: &str,
+    path: &str,
+    cookie: &str,
+    json: Option<Value>,
+) -> Response<Body> {
+    let mut headers = vec![
+        ("origin", SITE),
+        ("cookie", cookie),
+        ("x-rustcraft-account", "1"),
+    ];
+    if json.is_some() {
+        headers.push(("content-type", "application/json"));
+    }
+    let body = json.map(|json| json.to_string().into_bytes());
+    raw(hub, method, path, &headers, body.unwrap_or_default()).await
+}
+
+#[tokio::test]
+async fn the_account_page_runs_the_friends_as_the_game_does() {
+    let hub = TestHub::start().await;
+    let (alex_id, _) = new_account(&hub, "Alex").await;
+    let (sam_id, _) = new_account(&hub, "Sam").await;
+    let alex = account_cookie(&hub, "Alex").await;
+    let sam = account_cookie(&hub, "Sam").await;
+
+    let response = site_call(
+        &hub,
+        "POST",
+        "/v1/account/friends/requests",
+        &alex,
+        Some(json!({"name": "sam"})),
+    )
+    .await;
+    assert_eq!(response.status(), 200);
+    assert_eq!(body(response).await["outcome"], "sent");
+    let view = body(site_call(&hub, "GET", "/v1/account/friends", &sam, None).await).await;
+    assert_eq!(
+        view["incoming"][0]["player"]["account"],
+        alex_id.to_string()
+    );
+
+    let response = site_call(
+        &hub,
+        "POST",
+        &format!("/v1/account/friends/requests/{alex_id}/accept"),
+        &sam,
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), 204);
+    let view = body(site_call(&hub, "GET", "/v1/account/friends", &alex, None).await).await;
+    assert_eq!(view["friends"][0]["account"], sam_id.to_string());
+    assert!(view["outgoing"].as_array().unwrap().is_empty());
+
+    // the settings are those of the game's
+    let response = site_call(
+        &hub,
+        "PUT",
+        "/v1/account/friends/settings",
+        &alex,
+        Some(json!({"accept_requests": false, "appear_offline": true})),
+    )
+    .await;
+    assert_eq!(response.status(), 200);
+    let view = body(site_call(&hub, "GET", "/v1/account/friends", &alex, None).await).await;
+    assert_eq!(view["settings"]["appear_offline"], true);
+
+    let response = site_call(
+        &hub,
+        "PUT",
+        &format!("/v1/account/friends/blocks/{sam_id}"),
+        &alex,
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), 204);
+    let view = body(site_call(&hub, "GET", "/v1/account/friends", &alex, None).await).await;
+    assert!(view["friends"].as_array().unwrap().is_empty());
+    assert_eq!(view["blocked"][0]["account"], sam_id.to_string());
+}
+
+#[tokio::test]
+async fn the_friends_of_the_account_page_need_its_session_and_its_header() {
+    let hub = TestHub::start().await;
+    let (_, game) = new_account(&hub, "Alex").await;
+    let alex = account_cookie(&hub, "Alex").await;
+    // the game's session is no cookie of the site
+    let response = raw(
+        &hub,
+        "GET",
+        "/v1/account/friends",
+        &[
+            ("origin", SITE),
+            ("authorization", &format!("Bearer {game}")),
+        ],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(response.status(), 401);
+    // a change without the header is refused
+    let response = raw(
+        &hub,
+        "POST",
+        "/v1/account/friends/requests",
+        &[
+            ("origin", SITE),
+            ("cookie", &alex),
+            ("content-type", "application/json"),
+        ],
+        json!({"name": "Sam"}).to_string().into_bytes(),
+    )
+    .await;
+    assert_eq!(response.status(), 403);
+}

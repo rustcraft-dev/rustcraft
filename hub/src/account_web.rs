@@ -1,6 +1,6 @@
 //! The account pages of the site (`web/account`, account.rustcraft.dev): a player logs in with
-//! the game's username and password and sees their account and their worlds in the cloud
-//! (`crate::cloud`). The staff
+//! the game's username and password and sees their account, their friends (`crate::friends`, as
+//! the game's friends panel shows them) and their worlds in the cloud (`crate::cloud`). The staff
 //! go on to the web admin with a ticket (`crate::admin_web::ticket`).
 //! The session is a cookie of the hub, [`ACCOUNT_COOKIE`], of kind `account_web`, which neither
 //! the game's routes nor the web admin's take.
@@ -23,12 +23,16 @@ use axum::{
     },
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::{delete, get, post, put},
     Json, Router,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use rand::{rngs::OsRng, RngCore};
-use rustcraft_protocol::{api::ErrorCode, cloud::CloudWorldList};
+use rustcraft_protocol::{
+    api::ErrorCode,
+    cloud::CloudWorldList,
+    friends::{FriendRequestOutcome, FriendSettings, FriendsView, SendFriendRequest},
+};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::PgConnection;
@@ -44,6 +48,7 @@ use crate::{
     audit,
     cloud::{self, ArchiveQuery},
     error::AppError,
+    friends,
     password::check_username,
     ratelimit::ClientIp,
     routes::ApiJson,
@@ -84,7 +89,7 @@ pub fn routes(state: &AppState) -> Router<AppState> {
             web.allows(origin.as_bytes())
         }))
         .allow_credentials(true)
-        .allow_methods([Method::GET, Method::POST, Method::DELETE])
+        .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE])
         .allow_headers([
             header::CONTENT_TYPE,
             HeaderName::from_static(ACCOUNT_HEADER),
@@ -96,6 +101,22 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/v1/account/signup", post(sign_up))
         .route("/v1/account/me", get(me))
         .route("/v1/account/admin-ticket", post(admin_ticket))
+        .route("/v1/account/friends", get(friends_view))
+        .route("/v1/account/friends/settings", put(friend_settings))
+        .route("/v1/account/friends/requests", post(send_friend_request))
+        .route(
+            "/v1/account/friends/requests/{account}",
+            delete(drop_friend_requests),
+        )
+        .route(
+            "/v1/account/friends/requests/{account}/accept",
+            post(accept_friend),
+        )
+        .route(
+            "/v1/account/friends/blocks/{account}",
+            put(block_player).delete(unblock_player),
+        )
+        .route("/v1/account/friends/{account}", delete(remove_friend))
         .route("/v1/account/worlds", get(worlds))
         .route(
             "/v1/account/worlds/{id}",
@@ -478,6 +499,86 @@ async fn admin_ticket(
         url: handoff_url(&state.admin_url),
         expires_in: crate::admin_web::ticket::TICKET_SECS,
     }))
+}
+
+/// The friends of the account, as the game's `GET /v1/friends` gives them.
+async fn friends_view(
+    State(state): State<AppState>,
+    session: AccountWebSession,
+) -> Result<Json<FriendsView>, AppError> {
+    Ok(Json(friends::view(&state, session.account_id).await?))
+}
+
+async fn friend_settings(
+    State(state): State<AppState>,
+    session: AccountWebSession,
+    ApiJson(request): ApiJson<FriendSettings>,
+) -> Result<Json<FriendSettings>, AppError> {
+    friends::set_settings(&state, session.account_id, &request).await?;
+    Ok(Json(request))
+}
+
+/// A request to the player of the name, within the game's limit of requests per account.
+async fn send_friend_request(
+    State(state): State<AppState>,
+    session: AccountWebSession,
+    ApiJson(request): ApiJson<SendFriendRequest>,
+) -> Result<Json<FriendRequestOutcome>, AppError> {
+    state.friends.request(session.account_id, Instant::now())?;
+    Ok(Json(
+        friends::send_request(&state, session.account_id, &request.name).await?,
+    ))
+}
+
+/// The account of a path: an id that names no one is 404, as an account that does not exist.
+fn player_id(text: &str) -> Result<Uuid, AppError> {
+    Uuid::parse_str(text).map_err(|_| AppError::new(ErrorCode::NotFound, "No player has that id."))
+}
+
+async fn accept_friend(
+    State(state): State<AppState>,
+    session: AccountWebSession,
+    Path(account): Path<String>,
+) -> Result<StatusCode, AppError> {
+    friends::accept(&state, session.account_id, player_id(&account)?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Declines the request of the account, or cancels the one sent to it.
+async fn drop_friend_requests(
+    State(state): State<AppState>,
+    session: AccountWebSession,
+    Path(account): Path<String>,
+) -> Result<StatusCode, AppError> {
+    friends::drop_requests(&state, session.account_id, player_id(&account)?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn remove_friend(
+    State(state): State<AppState>,
+    session: AccountWebSession,
+    Path(account): Path<String>,
+) -> Result<StatusCode, AppError> {
+    friends::remove(&state, session.account_id, player_id(&account)?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn block_player(
+    State(state): State<AppState>,
+    session: AccountWebSession,
+    Path(account): Path<String>,
+) -> Result<StatusCode, AppError> {
+    friends::block(&state, session.account_id, player_id(&account)?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn unblock_player(
+    State(state): State<AppState>,
+    session: AccountWebSession,
+    Path(account): Path<String>,
+) -> Result<StatusCode, AppError> {
+    friends::unblock(&state, session.account_id, player_id(&account)?).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn worlds(

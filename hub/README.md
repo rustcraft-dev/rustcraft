@@ -1007,7 +1007,13 @@ the game asks which copy to keep; it never replaces one in silence.
 account (`POST /v1/account/signup`: the game's sign-up, with its rules on the name and the
 password, its limits per address and on the whole hub, and the recovery code shown once), and
 shows their account: name, skin, date of sign-up, roles, the official server's record, friends, and their
-worlds in the cloud, to download or delete; a link to the web admin for the staff. The hub's
+worlds in the cloud, to download or delete; a link to the web admin for the staff. Its friends are
+the game's (`src/friends/`), with the account's cookie in place of the game's session:
+`GET /v1/account/friends` (the game's `FriendsView`), `PUT /v1/account/friends/settings`,
+`POST /v1/account/friends/requests` (within the same limit per account),
+`POST /v1/account/friends/requests/{account}/accept`, `DELETE /v1/account/friends/requests/{account}`
+(decline or cancel), `DELETE /v1/account/friends/{account}` and
+`PUT|DELETE /v1/account/friends/blocks/{account}`. Joining and inviting stay in the game. The hub's
 side is `src/account_web.rs`, under `/v1/account`: a session of kind `account_web` in the cookie
 `__Host-rustcraft-account` (`HttpOnly`, `Secure`, `SameSite=Strict`, 7 days idle, 30 at most).
 The account page is another origin of the same site: its pages call these routes with credentials, which
