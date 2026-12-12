@@ -782,7 +782,9 @@ pub fn place_world_map(
     };
     shown_players.clear();
     for (entity, transform, other) in &players.others {
-        let shown = surface.as_ref().map(|surface| surface.shown(other.position));
+        let shown = surface
+            .as_ref()
+            .map(|surface| surface.shown(other.position));
         let position = shown.unwrap_or(transform.translation());
         let percent = at(position);
         let px = corner + percent / 100.0 * size;

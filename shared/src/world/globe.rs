@@ -17,9 +17,7 @@
 use std::cell::RefCell;
 use std::f64::consts::PI;
 
-use bevy::math::{
-    DMat3, DQuat, DVec2, DVec3, IVec2, IVec3, Quat, Vec2, Vec3, Vec3Swizzles, Vec4,
-};
+use bevy::math::{DMat3, DQuat, DVec2, DVec3, IVec2, IVec3, Quat, Vec2, Vec3, Vec3Swizzles, Vec4};
 use serde::{Deserialize, Serialize};
 
 use crate::world::solar::Crossing;

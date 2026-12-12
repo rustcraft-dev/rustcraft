@@ -29,7 +29,7 @@ Go over y 1 600 and you leave the world: the Earth is a ball under you, and you 
 
 In a world made since the Earth is round, the land has no edge: go straight ahead for 32 768 blocks and you are back where you started, from the other side. Down is always down; only the horizon bends, and the land sinks behind it.
 
-- Eight places of the Earth cannot be crossed: the Markers, each a great rock standing in a sea. Sail around them.
+- Eight places of the Earth cannot be crossed: the Bounds, each a great rock standing in a sea. Sail around them.
 - From space, come down over a land to land there: the ball you see is the ground you walk on.
 - Older worlds stay flat, as they were made.
 

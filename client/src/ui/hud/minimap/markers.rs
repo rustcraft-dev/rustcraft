@@ -540,7 +540,9 @@ pub fn place_minimap_dots(
     shown.clear();
     for (entity, transform, other) in &others {
         // beside the player, on a round world
-        let at = surface.as_ref().map(|surface| surface.shown(other.position));
+        let at = surface
+            .as_ref()
+            .map(|surface| surface.shown(other.position));
         let mark = player_mark(
             &other.name,
             at.unwrap_or(transform.translation()),

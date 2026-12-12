@@ -120,7 +120,10 @@ impl MinimapSurface {
             let mut cells = Box::new([None; TILE_CELLS]);
             for (cell, surface) in tile.cells.iter().enumerate() {
                 let local = IVec2::new(cell as i32 / CHUNK_SIZE, cell as i32 % CHUNK_SIZE);
-                let here = onto(tile.seam.map(|seam| seam.inverse()), shown * CHUNK_SIZE + local);
+                let here = onto(
+                    tile.seam.map(|seam| seam.inverse()),
+                    shown * CHUNK_SIZE + local,
+                );
                 let (_, there) = split_at(onto(seam, here));
                 cells[there] = *surface;
             }
@@ -413,7 +416,11 @@ mod tests {
                     .iter()
                     .map(|cell| map.globes().nearest_cell(end, map.globes().cell(*cell)))
                     .collect();
-                assert_eq!(seen(&surface, &from_there), wanted, "{face} {way} from the end");
+                assert_eq!(
+                    seen(&surface, &from_there),
+                    wanted,
+                    "{face} {way} from the end"
+                );
                 let dug = map.globes().cell(line[3]);
                 map.set_block(dug, block(BlockId::Glass));
                 surface.block_changed(&map, dug, IVec2::ZERO, i32::MAX);
