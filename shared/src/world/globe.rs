@@ -14,9 +14,10 @@
 //!
 //! Seams are whole steps and quarter turns: exact, the same on the client and on the server.
 
+use std::cell::RefCell;
 use std::f64::consts::PI;
 
-use bevy::math::{DMat3, DQuat, DVec2, DVec3, IVec2, IVec3, Quat, Vec2, Vec3};
+use bevy::math::{DMat3, DQuat, DVec2, DVec3, IVec2, IVec3, Quat, Vec2, Vec3, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
 
 use crate::world::solar::Crossing;
@@ -35,6 +36,11 @@ const EARTH_CORNER: f32 = 24.0;
 /// No block of a sheet is wider on the ball than this (`Sheets::lay`): those of its middle are the
 /// widest.
 pub const WIDEST: f64 = 1.13;
+/// The step of the lattice `Sheets::ground` is laid out on, in blocks: the edges of the sheets are
+/// on it, and the ball bends by a hundredth of a block between two of its points.
+const LATTICE: i32 = 16;
+/// The points of the lattice each thread keeps.
+const KEPT_POINTS: usize = 1024;
 
 /// The frame of each face in the cube: its way out, and the cube's ways of the map's +x and +z.
 /// `+x, out, +z` is right-handed, as the map's `+x, +y, +z`.
@@ -524,6 +530,77 @@ impl Sheets {
         Self::out_of(face, at)
     }
 
+    /// The point of the ball the place `(x, z)` of the map lies on, at the height of the sea, in
+    /// blocks from its middle: what the noises of the ground are read at, so that they know
+    /// nothing of the edges. The place may be past an edge. Laid out on a lattice and kept by
+    /// each thread, since `out` costs more than a noise, and read straight between its points,
+    /// which are the same from both sides of an edge.
+    pub fn ground(&self, x: f64, z: f64) -> DVec3 {
+        let (mut x, mut z) = (x, z);
+        if let Some(seam) = self.seam(x as f32, z as f32) {
+            let on = seam.point(Vec3::new(x as f32, 0.0, z as f32));
+            (x, z) = (f64::from(on.x), f64::from(on.z));
+        }
+        let face = self.face_of(x as f32, z as f32);
+        let step = f64::from(LATTICE);
+        let low = (self.centre(face) - self.half()).as_dvec2();
+        let at = (DVec2::new(x, z) - low) / step;
+        let cell = at.floor();
+        let within = at - cell;
+        let (i, j) = (cell.x as i32, cell.y as i32);
+        let row = |j: i32| {
+            let near = self.lattice(face, i, j);
+            if within.x == 0.0 {
+                near
+            } else {
+                near.lerp(self.lattice(face, i + 1, j), within.x)
+            }
+        };
+        let near = row(j);
+        if within.y == 0.0 {
+            near
+        } else {
+            near.lerp(row(j + 1), within.y)
+        }
+    }
+
+    /// The point `(i, j)` of the lattice of `ground` on the sheet of `face`.
+    fn lattice(&self, face: usize, i: i32, j: i32) -> DVec3 {
+        thread_local! {
+            static KEPT: RefCell<Vec<(u64, DVec3)>> =
+                RefCell::new(vec![(u64::MAX, DVec3::ZERO); KEPT_POINTS]);
+        }
+        let key = [face as i32, i, j]
+            .iter()
+            .fold(self.side as u64, |key, part| key << 12 | *part as u64);
+        let place = (i as usize % 32 * 32 + j as usize % 32) % KEPT_POINTS;
+        KEPT.with_borrow_mut(|kept| {
+            let (known, point) = &mut kept[place];
+            if *known != key {
+                let at = DVec2::new(f64::from(i), f64::from(j)) * f64::from(LATTICE)
+                    / f64::from(self.half())
+                    - 1.0;
+                (*known, *point) = (key, Self::out_of(face, at) * self.radius());
+            }
+            *point
+        })
+    }
+
+    /// The one place of the column `column` of cells.
+    pub fn column(&self, column: IVec2) -> IVec2 {
+        let middle = column.as_vec2() + 0.5;
+        match self.seam(middle.x, middle.y) {
+            Some(seam) => seam.cell(IVec3::new(column.x, 0, column.y)).xz(),
+            None => column,
+        }
+    }
+
+    /// Whether the columns from `min` to `max`, both included, all lie on one sheet.
+    pub fn keeps(&self, min: IVec2, max: IVec2) -> bool {
+        let centre = self.centre(self.face_of(min.x as f32, min.y as f32));
+        min.cmpge(centre - self.half()).all() && max.cmplt(centre + self.half()).all()
+    }
+
     /// How the map's axes lie on the ball at the column `(x, z)`, and how wide a block of it is
     /// there at the height of the sea, in blocks of the ball: the map is conformal, the same
     /// along every way.
@@ -911,6 +988,35 @@ mod tests {
             };
             assert_eq!(globes.nearest(p - step, there), past);
             assert_eq!(globes.distance(there, p - step), past.distance(p - step));
+        }
+    }
+
+    #[test]
+    fn the_ground_read_by_the_noises_is_one_from_both_sides_of_an_edge() {
+        for (edge, out) in edges(&SHEETS) {
+            for by in [-2.5, 0.0, 0.5, 20.0] {
+                let at = edge.as_dvec2() + out.as_dvec2() * by + 0.5 * out.perp().as_dvec2();
+                let on = SHEETS
+                    .seam(at.x as f32, at.y as f32)
+                    .map_or(at.as_vec2().extend(0.0).xzy(), |seam| {
+                        seam.point(Vec3::new(at.x as f32, 0.0, at.y as f32))
+                    });
+                let exact = SHEETS.out(on.x.into(), on.z.into()) * SHEETS.radius();
+                let read = SHEETS.ground(at.x, at.y);
+                assert!(
+                    (read - exact).length() < 2.0,
+                    "{edge} {out}: {read} {exact}"
+                );
+                let seen = SHEETS.ground(on.x.into(), on.z.into());
+                assert!((read - seen).length() < 1e-6, "{edge} {out}: {read} {seen}");
+            }
+            // a place on the edge itself, from the sheet past it
+            let on = edge.as_dvec2();
+            let past = on + out.as_dvec2();
+            let seam = SHEETS.seam(past.x as f32, past.y as f32).unwrap();
+            let there = seam.point(Vec3::new(on.x as f32, 0.0, on.y as f32));
+            let apart = SHEETS.ground(on.x, on.y) - SHEETS.ground(there.x.into(), there.z.into());
+            assert!(apart.length() < 1e-6, "{edge} {out}: {apart}");
         }
     }
 

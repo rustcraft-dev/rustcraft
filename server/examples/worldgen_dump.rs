@@ -5,7 +5,11 @@
 //! cargo run -p server --release --example worldgen_dump -- climate <seed> <x0> <z0> <size> <step> <out> [type]
 //! cargo run -p server --release --example worldgen_dump -- slice <seed> <z> <x0> <width> <out>
 //! cargo run -p server --release --example worldgen_dump -- layer <seed> <y> <x0> <z0> <size> <out>
+//! cargo run -p server --release --example worldgen_dump -- shapes <seed> <x0> <z0> <size> <step> <out> [type]
 //! ```
+//!
+//! In a round world (a new one; a flat one with `WORLDGEN_FLAT=1`) what lies past an edge of a
+//! sheet is what it is an alias of: an area over an edge shows the two sheets unfolded.
 //!
 //! The biomes are those of a new world (the Atlas set), or the Classic set of the worlds saved before
 //! it with `WORLDGEN_BIOMES=classic`. `just biome-map` draws a climate dump of either.
@@ -19,11 +23,12 @@
 //! `climate` holds, for one column every `step` blocks, row by row: its temperature, humidity,
 //! continentalness, erosion and weirdness (`i8` each, the parameter times 127) and its biome
 //! (`u16`). Both come with `<out>.biomes`, a line per biome by id: its key, its name and its
-//! map colour as `r,g,b`, separated by tabs. A `slice` (the blocks of the plane `z`, from y 0
+//! map colour as `r,g,b`, separated by tabs. `shapes` holds, for one column every `step` blocks,
+//! its height (`i16`) and its biome (`u16`), before any block. A `slice` (the blocks of the plane `z`, from y 0
 //! up) and a `layer` (the blocks at height `y`) hold one `u8` per cell: the `BlockId`, or 255
 //! for air.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 
 use bevy::prelude::*;
@@ -83,6 +88,7 @@ fn settings(args: &[String], i: usize) -> WorldGenSettings {
     WorldGenSettings {
         preset: preset.unwrap_or_else(|| panic!("unknown world type {:?}", args[i])),
         biomes,
+        round: std::env::var_os("WORLDGEN_FLAT").is_none(),
         ..Default::default()
     }
 }
@@ -122,6 +128,30 @@ fn parallel<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R>
             .flat_map(|w| w.join().unwrap())
             .collect()
     })
+}
+
+/// The one place of the cell `cell`, which may be past an edge of a round world.
+fn on_land(generator: &WorldGenerator, cell: IVec3) -> IVec3 {
+    match generator.terrain().land() {
+        Some(land) => {
+            let column = land.column(cell.xz());
+            IVec3::new(column.x, cell.y, column.y)
+        }
+        None => cell,
+    }
+}
+
+/// The chunks that hold `cells`, by their position.
+fn chunks_of(
+    generator: &WorldGenerator,
+    cells: impl Iterator<Item = IVec3>,
+) -> HashMap<IVec3, Chunk> {
+    let positions: HashSet<IVec3> = cells
+        .map(|cell| on_land(generator, cell).div_euclid(IVec3::splat(CHUNK_SIZE)))
+        .collect();
+    let positions: Vec<IVec3> = positions.into_iter().collect();
+    let chunks = parallel(&positions, |&pos| generator.generate_chunk(pos));
+    positions.into_iter().zip(chunks).collect()
 }
 
 /// The top block and the top ground block of every column of the chunk column `(cx, cz)`,
@@ -184,9 +214,20 @@ fn map(seed: u32, x0: i32, z0: i32, size: i32, out: &str, settings: &WorldGenSet
     let terrain = TerrainNoises::with(seed, settings, Biomes::of(settings.biomes));
     let chunks = size.div_euclid(CHUNK_SIZE);
     let (cx0, cz0) = (x0.div_euclid(CHUNK_SIZE), z0.div_euclid(CHUNK_SIZE));
-    let positions: Vec<(i32, i32)> = (0..chunks)
-        .flat_map(|j| (0..chunks).map(move |i| (cx0 + i, cz0 + j)))
+    let place = |x: i32, z: i32| {
+        on_land(
+            &generator,
+            IVec3::new(cx0 * CHUNK_SIZE + x, 0, cz0 * CHUNK_SIZE + z),
+        )
+    };
+    let positions: HashSet<(i32, i32)> = (0..chunks * chunks)
+        .map(|i| {
+            let chunk = place(i % chunks * CHUNK_SIZE, i / chunks * CHUNK_SIZE)
+                .div_euclid(IVec3::splat(CHUNK_SIZE));
+            (chunk.x, chunk.z)
+        })
         .collect();
+    let positions: Vec<(i32, i32)> = positions.into_iter().collect();
     let columns: HashMap<(i32, i32), Vec<_>> = positions
         .iter()
         .copied()
@@ -199,9 +240,11 @@ fn map(seed: u32, x0: i32, z0: i32, size: i32, out: &str, settings: &WorldGenSet
     let mut data = Vec::with_capacity(width * width * 7);
     for z in 0..width as i32 {
         for x in 0..width as i32 {
-            let column = &columns[&(cx0 + x / CHUNK_SIZE, cz0 + z / CHUNK_SIZE)];
-            let (top, block, floor, biome) =
-                column[(z % CHUNK_SIZE * CHUNK_SIZE + x % CHUNK_SIZE) as usize];
+            let at = place(x, z);
+            let chunk = at.div_euclid(IVec3::splat(CHUNK_SIZE));
+            let local = at.rem_euclid(IVec3::splat(CHUNK_SIZE));
+            let column = &columns[&(chunk.x, chunk.z)];
+            let (top, block, floor, biome) = column[(local.z * CHUNK_SIZE + local.x) as usize];
             data.extend(top.to_le_bytes());
             data.push(block);
             data.extend(floor.to_le_bytes());
@@ -248,53 +291,70 @@ fn climate(
     write_biomes(out, &terrain);
 }
 
-fn slice(seed: u32, z: i32, x0: i32, width: i32, out: &str) {
-    let generator = WorldGenerator::new(seed);
-    let cz = z.div_euclid(CHUNK_SIZE);
-    let positions: Vec<IVec3> = (x0.div_euclid(CHUNK_SIZE)
-        ..=(x0 + width - 1).div_euclid(CHUNK_SIZE))
-        .flat_map(|cx| (0..SLICE_TOP / CHUNK_SIZE).map(move |cy| IVec3::new(cx, cy, cz)))
-        .collect();
-    let chunks: HashMap<IVec3, Chunk> = positions
+/// The blocks of `cells`, a byte each.
+fn blocks_of(generator: &WorldGenerator, cells: &[IVec3]) -> Vec<u8> {
+    let chunks = chunks_of(generator, cells.iter().copied());
+    cells
         .iter()
-        .copied()
-        .zip(parallel(&positions, |&pos| generator.generate_chunk(pos)))
+        .map(|&cell| {
+            let at = on_land(generator, cell);
+            let chunk = &chunks[&at.div_euclid(IVec3::splat(CHUNK_SIZE))];
+            let local = at.rem_euclid(IVec3::splat(CHUNK_SIZE));
+            block_at(chunk, local).map_or(AIR, |b| b.index() as u8)
+        })
+        .collect()
+}
+
+fn slice(seed: u32, z: i32, x0: i32, width: i32, out: &str) {
+    let generator = generator(seed);
+    let cells: Vec<IVec3> = (0..SLICE_TOP)
+        .rev()
+        .flat_map(|y| (x0..x0 + width).map(move |x| IVec3::new(x, y, z)))
         .collect();
-    let mut data = Vec::with_capacity((width * SLICE_TOP) as usize);
-    for y in (0..SLICE_TOP).rev() {
-        for x in x0..x0 + width {
-            let pos = IVec3::new(x, y, z);
-            let chunk = &chunks[&pos.div_euclid(IVec3::splat(CHUNK_SIZE))];
-            let local = pos.rem_euclid(IVec3::splat(CHUNK_SIZE));
-            data.push(block_at(chunk, local).map_or(AIR, |b| b.index() as u8));
-        }
-    }
+    let data = blocks_of(&generator, &cells);
     write(out, width as usize, SLICE_TOP as usize, &data);
 }
 
 fn layer(seed: u32, y: i32, x0: i32, z0: i32, size: i32, out: &str) {
-    let generator = WorldGenerator::new(seed);
-    let cy = y.div_euclid(CHUNK_SIZE);
-    let range =
-        |start: i32| start.div_euclid(CHUNK_SIZE)..=(start + size - 1).div_euclid(CHUNK_SIZE);
-    let positions: Vec<IVec3> = range(z0)
-        .flat_map(|cz| range(x0).map(move |cx| IVec3::new(cx, cy, cz)))
+    let generator = generator(seed);
+    let cells: Vec<IVec3> = (z0..z0 + size)
+        .flat_map(|z| (x0..x0 + size).map(move |x| IVec3::new(x, y, z)))
         .collect();
-    let chunks: HashMap<IVec3, Chunk> = positions
-        .iter()
-        .copied()
-        .zip(parallel(&positions, |&pos| generator.generate_chunk(pos)))
-        .collect();
-    let mut data = Vec::with_capacity((size * size) as usize);
-    for z in z0..z0 + size {
-        for x in x0..x0 + size {
-            let pos = IVec3::new(x, y, z);
-            let chunk = &chunks[&pos.div_euclid(IVec3::splat(CHUNK_SIZE))];
-            let local = pos.rem_euclid(IVec3::splat(CHUNK_SIZE));
-            data.push(block_at(chunk, local).map_or(AIR, |b| b.index() as u8));
-        }
-    }
+    let data = blocks_of(&generator, &cells);
     write(out, size as usize, size as usize, &data);
+}
+
+fn generator(seed: u32) -> WorldGenerator {
+    let settings = settings(&[], 0);
+    WorldGenerator::with(seed, &settings, Biomes::of(settings.biomes))
+}
+
+/// The height and the biome of one column every `step` blocks of the square of `size` from
+/// `(x0, z0)`.
+fn shapes(
+    seed: u32,
+    (x0, z0): (i32, i32),
+    size: i32,
+    step: i32,
+    out: &str,
+    settings: &WorldGenSettings,
+) {
+    let terrain = TerrainNoises::with(seed, settings, Biomes::of(settings.biomes));
+    let side = size / step;
+    let rows: Vec<i32> = (0..side).map(|j| z0 + j * step).collect();
+    let data = parallel(&rows, |&z| {
+        (0..side)
+            .flat_map(|i| {
+                let shape = terrain.column_shape(x0 + i * step, z);
+                let [a, b] = (shape.height as i16).to_le_bytes();
+                let [c, d] = shape.biome.0.to_le_bytes();
+                [a, b, c, d]
+            })
+            .collect::<Vec<u8>>()
+    })
+    .concat();
+    write(out, side as usize, side as usize, &data);
+    write_biomes(out, &terrain);
 }
 
 fn main() {
@@ -310,6 +370,14 @@ fn main() {
             &settings(&args, 6),
         ),
         Some("climate") => climate(
+            arg(&args, 1),
+            (arg(&args, 2), arg(&args, 3)),
+            arg(&args, 4),
+            arg(&args, 5),
+            &args[6],
+            &settings(&args, 7),
+        ),
+        Some("shapes") => shapes(
             arg(&args, 1),
             (arg(&args, 2), arg(&args, 3)),
             arg(&args, 4),

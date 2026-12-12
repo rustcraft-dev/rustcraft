@@ -1,12 +1,14 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use bevy::math::IVec2;
+use bevy::math::{DVec3, IVec2};
 use noise::{NoiseFn, SuperSimplex};
 use serde::{Deserialize, Serialize};
 
 pub use super::biome::vanilla::{COAST, HIGH_MOUNTAIN_FROM, MOUNTAIN_FROM};
-use super::{splitmix64, BiomeId, BiomeSet, Biomes, Carve, ClimatePoint, Pick, Relief, Spires};
+use super::{
+    splitmix64, BiomeId, BiomeSet, Biomes, Carve, ClimatePoint, Pick, Relief, Sheets, Spires,
+};
 
 /// Water fills every column up to this height.
 pub const SEA_LEVEL: i32 = 62;
@@ -143,6 +145,21 @@ const CANYON_FLOOR_SHARE: f64 = 0.6;
 /// A spire's radius and height are its relief's times `0.6` to `1`, its sides bulged in three
 /// lobes by up to this share of its radius.
 const SPIRE_LOBES: f64 = 0.3;
+
+/// On the ball of a round world the noises are read in three dimensions, whose SuperSimplex is
+/// flatter and wider than that of the plane: raised and tightened by these, measured, it spreads
+/// and slopes as much, and what is tuned on flat land (the width of a river, of a range) holds.
+const BALL_AMPLITUDE: f64 = 1.24;
+const BALL_FREQUENCY: f64 = 1.126;
+/// The parameters of a round world are measured on a grid of this many columns along each side
+/// of each of its sheets (`Remap::over`).
+const BALL_SAMPLES: i32 = 40;
+
+/// Around the corners of the sheets, where the Bounds stand, the land sinks into the deep sea:
+/// wholly nearer than the first, not farther than the second, in blocks.
+const BOUNDS_SEA: (f64, f64) = (260.0, 640.0);
+/// How far from a corner whatever is built stays, at least.
+const BOUNDS_CLEAR: f32 = 420.0;
 
 /// No surface lies lower than this: every noise is within `[-1, 1]`, and the deepest ground is
 /// the middle of a lake at the peak of its noise, with its bed lowered by the whole roughness.
@@ -343,12 +360,31 @@ pub struct ColumnShape {
     pub depth_in_biome: f32,
 }
 
+/// Where a noise is read: at a place of flat land, or at a point of the ball of a round world, in
+/// blocks from its middle.
+#[derive(Debug, Clone, Copy)]
+enum Spot {
+    Flat(f64, f64),
+    Ball(DVec3),
+}
+
+impl std::ops::Mul<f64> for Spot {
+    type Output = Spot;
+
+    fn mul(self, by: f64) -> Spot {
+        match self {
+            Spot::Flat(x, z) => Spot::Flat(x * by, z * by),
+            Spot::Ball(at) => Spot::Ball(at * by),
+        }
+    }
+}
+
 /// Octaves of SuperSimplex noise, each with twice the frequency of the previous one and
 /// `persistence` times its weight, averaged so that the sum stays within `[-1, 1]`.
 struct Fractal {
     /// Each octave and the offset of its coordinates: a noise is zero at its origin whatever
     /// its seed, which would make the origin of every world alike.
-    octaves: Vec<(SuperSimplex, [f64; 2])>,
+    octaves: Vec<(SuperSimplex, [f64; 3])>,
     frequency: f64,
     persistence: f64,
 }
@@ -370,7 +406,7 @@ impl Fractal {
                 let hash = splitmix64(splitmix64(splitmix64(seed as u64) ^ salt) ^ octave);
                 // two offsets in [0, 1024) from the low bits, which the noise seed leaves aside
                 let offset = |bits: u64| (bits & 0xffff) as f64 / 64.0;
-                let offset = [offset(hash), offset(hash >> 16)];
+                let offset = [offset(hash), offset(hash >> 16), offset(splitmix64(hash))];
                 (SuperSimplex::new((hash >> 32) as u32), offset)
             })
             .collect();
@@ -381,11 +417,24 @@ impl Fractal {
         }
     }
 
-    fn get(&self, x: f64, z: f64) -> f64 {
+    /// The value of `octave` at `spot`, in `[-1, 1]`.
+    #[inline(always)]
+    fn octave((noise, [dx, dz, dy]): &(SuperSimplex, [f64; 3]), spot: Spot, by: f64) -> f64 {
+        match spot {
+            Spot::Flat(x, z) => noise.get([x * by + dx, z * by + dz]),
+            Spot::Ball(at) => {
+                let at = at * (by * BALL_FREQUENCY);
+                let value = noise.get([at.x + dx, at.y + dy, at.z + dz]);
+                (BALL_AMPLITUDE * value).clamp(-1.0, 1.0)
+            }
+        }
+    }
+
+    fn get(&self, spot: Spot) -> f64 {
         let (mut sum, mut total) = (0.0, 0.0);
         let (mut weight, mut frequency) = (1.0, self.frequency);
-        for (octave, [dx, dz]) in &self.octaves {
-            sum += weight * octave.get([x * frequency + dx, z * frequency + dz]);
+        for octave in &self.octaves {
+            sum += weight * Self::octave(octave, spot, frequency);
             total += weight;
             weight *= self.persistence;
             frequency *= 2.0;
@@ -395,11 +444,11 @@ impl Fractal {
 
     /// Like `get`, but each octave folded into ridges: `(1 - |noise|)²`, highest where the
     /// noise crosses zero. In `[0, 1]`.
-    fn ridged(&self, x: f64, z: f64) -> f64 {
+    fn ridged(&self, spot: Spot) -> f64 {
         let (mut sum, mut total) = (0.0, 0.0);
         let (mut weight, mut frequency) = (1.0, self.frequency);
-        for (octave, [dx, dz]) in &self.octaves {
-            let ridge = 1.0 - octave.get([x * frequency + dx, z * frequency + dz]).abs();
+        for octave in &self.octaves {
+            let ridge = 1.0 - Self::octave(octave, spot, frequency).abs();
             sum += weight * ridge * ridge;
             total += weight;
             weight *= self.persistence;
@@ -436,9 +485,21 @@ impl Remap {
     fn measure(octaves: u64, persistence: f64) -> Remap {
         let fractal = Fractal::with_persistence(0, 0xCDF, octaves, 1.0, persistence);
         // points far enough apart, in wavelengths, for their values to be unrelated
-        let mut values: Vec<f64> = (0..256 * 256)
-            .map(|i| fractal.get((i % 256) as f64 * 3.71, (i / 256) as f64 * 2.93))
+        let values = (0..256 * 256)
+            .map(|i| fractal.get(Spot::Flat((i % 256) as f64 * 3.71, (i / 256) as f64 * 2.93)))
             .collect();
+        Self::from_values(values)
+    }
+
+    /// The remap of `fractal` over a whole round world, at `spots` of it. A ball is a few
+    /// wavelengths of a climate around, too few for the quantiles of any seed to be its own:
+    /// with those measured on it, each has its share of the sea and of every climate.
+    fn over(fractal: &Fractal, spots: &[Spot]) -> Arc<Remap> {
+        let values = spots.iter().map(|&spot| fractal.get(spot)).collect();
+        Arc::new(Self::from_values(values))
+    }
+
+    fn from_values(mut values: Vec<f64>) -> Remap {
         values.sort_by(f64::total_cmp);
         let last = values.len() - 1;
         let quantiles = (0..=QUANTILES)
@@ -475,20 +536,31 @@ struct Parameter {
 }
 
 impl Parameter {
-    fn new(seed: u32, salt: u64, octaves: u64, wavelength: f64, persistence: f64) -> Self {
-        Self {
-            fractal: Fractal::with_persistence(seed, salt, octaves, wavelength, persistence),
-            remap: Remap::of(octaves, persistence),
-        }
+    /// `ball` are the spots of a round world it is measured at, none for flat land.
+    fn new(
+        seed: u32,
+        salt: u64,
+        octaves: u64,
+        wavelength: f64,
+        persistence: f64,
+        ball: &[Spot],
+    ) -> Self {
+        let fractal = Fractal::with_persistence(seed, salt, octaves, wavelength, persistence);
+        let remap = if ball.is_empty() {
+            Remap::of(octaves, persistence)
+        } else {
+            Remap::over(&fractal, ball)
+        };
+        Self { fractal, remap }
     }
 
-    fn get(&self, x: f64, z: f64) -> f64 {
-        self.remap.apply(self.fractal.get(x, z))
+    fn get(&self, spot: Spot) -> f64 {
+        self.remap.apply(self.fractal.get(spot))
     }
 
     /// The value in `[0, 1]`.
-    fn unit(&self, x: f64, z: f64) -> f64 {
-        (0.5 + 0.5 * self.get(x, z)).clamp(0.0, 0.999_999)
+    fn unit(&self, spot: Spot) -> f64 {
+        (0.5 + 0.5 * self.get(spot)).clamp(0.0, 0.999_999)
     }
 }
 
@@ -501,13 +573,19 @@ fn smoothstep(edge0: f64, edge1: f64, value: f64) -> f64 {
 
 /// The climate of the column `(x, z)`, interpolated between the corners of its cell, which
 /// `corner` gives by their place on the grid of cells. A corner that weighs nothing is not
-/// read, so a column on a corner reads only that one.
-fn interpolated(x: i32, z: i32, corner: impl Fn(i32, i32) -> ClimatePoint) -> ClimatePoint {
+/// read, so a column on a corner reads only that one. `middle` is where a column is read within
+/// its block (`TerrainNoises::middle`).
+fn interpolated(
+    x: i32,
+    z: i32,
+    middle: f64,
+    corner: impl Fn(i32, i32) -> ClimatePoint,
+) -> ClimatePoint {
     let (gx, gz) = (x.div_euclid(CLIMATE_CELL), z.div_euclid(CLIMATE_CELL));
     let cell = f64::from(CLIMATE_CELL);
     let (tx, tz) = (
-        f64::from(x.rem_euclid(CLIMATE_CELL)) / cell,
-        f64::from(z.rem_euclid(CLIMATE_CELL)) / cell,
+        (f64::from(x.rem_euclid(CLIMATE_CELL)) + middle) / cell,
+        (f64::from(z.rem_euclid(CLIMATE_CELL)) + middle) / cell,
     );
     let row = |gz: i32| {
         let near = corner(gx, gz);
@@ -541,6 +619,21 @@ fn lerp(from: f64, to: f64, t: f64) -> f64 {
     from + (to - from) * t
 }
 
+/// Spots spread over the whole of the round world `land`, as its columns are.
+fn ball_spots(land: &Sheets) -> Vec<Spot> {
+    let step = f64::from(land.side) / f64::from(BALL_SAMPLES);
+    let along = |k: i32| (f64::from(k) + 0.5) * step - f64::from(land.half());
+    (0..6)
+        .flat_map(|face| {
+            let centre = land.centre(face).as_dvec2();
+            (0..BALL_SAMPLES * BALL_SAMPLES).map(move |k| {
+                let (x, z) = (along(k % BALL_SAMPLES), along(k / BALL_SAMPLES));
+                Spot::Ball(land.ground(centre.x + x, centre.y + z))
+            })
+        })
+        .collect()
+}
+
 /// The height of a column, and whether a river runs over it.
 struct Ground {
     height: f64,
@@ -564,12 +657,12 @@ impl ReliefMix {
     /// The mix of the column `(x, z)`, the relief of each corner given by `corner`, each corner
     /// weighing its share along x times its share along z. The corners are read in the same
     /// order whatever asks, so that the sums are the same to the bit.
-    fn of(x: i32, z: i32, corner: impl Fn(i32, i32) -> u16) -> Self {
+    fn of(x: i32, z: i32, middle: f64, corner: impl Fn(i32, i32) -> u16) -> Self {
         let cell = f64::from(RELIEF_CELL);
         // the corners `RELIEF_REACH` around, each weighing `1 - distance / RELIEF_REACH`, out
         // of a total of 2 along each axis
         let shares = |v: i32| {
-            let within = f64::from(v.rem_euclid(RELIEF_CELL));
+            let within = f64::from(v.rem_euclid(RELIEF_CELL)) + middle;
             [cell - within, 2.0 * cell - within, cell + within, within]
                 .map(|weight| weight / (4.0 * cell))
         };
@@ -689,6 +782,9 @@ pub fn relief_fits(relief: &Relief) -> Result<(), String> {
 /// biome the player is in and the colour of the grass.
 pub struct TerrainNoises {
     seed: u32,
+    /// The sheets of a round world: its noises are read on their ball, its columns hashed at
+    /// their one place, and a column past an edge is the one it is an alias of.
+    land: Option<Sheets>,
     temperature: Parameter,
     humidity: Parameter,
     continentalness: Parameter,
@@ -708,6 +804,9 @@ pub struct TerrainNoises {
     canyons: Fractal,
     /// The direction the wind blows the dunes along, `(cos, sin)` of its angle from x.
     wind: (f64, f64),
+    /// That direction on the ball, toward one of its corners: where it would turn on itself no
+    /// dune stands.
+    ball_wind: DVec3,
     biomes: Arc<Biomes>,
     /// The reliefs of the biomes that have one, and the place of each biome's in it plus one, 0
     /// for none, by id: a world whose biomes have none never reads a relief corner.
@@ -769,14 +868,32 @@ impl TerrainNoises {
             .collect();
         let wind = std::f64::consts::TAU * (splitmix64(seed as u64 ^ SALT_WIND) >> 11) as f64
             / (1u64 << 53) as f64;
+        let toward = |bit: u32| {
+            if splitmix64(seed as u64 ^ SALT_WIND) >> bit & 1 == 0 {
+                1.0
+            } else {
+                -1.0
+            }
+        };
+        let ball_wind = DVec3::new(toward(0), toward(1), toward(2)).normalize();
+        let land = settings.land();
+        let climate_scale = if settings.preset == WorldPreset::LargeBiomes {
+            1.0 / LARGE_BIOMES_SCALE
+        } else {
+            1.0
+        };
+        let spots: Vec<Spot> = land.iter().flat_map(ball_spots).collect();
+        let scaled: Vec<Spot> = spots.iter().map(|&spot| spot * climate_scale).collect();
         Self {
             seed,
+            land,
             temperature: Parameter::new(
                 seed,
                 SALT_TEMPERATURE,
                 4,
                 TEMPERATURE_WAVELENGTH,
                 CLIMATE_PERSISTENCE,
+                &scaled,
             ),
             humidity: Parameter::new(
                 seed,
@@ -784,6 +901,7 @@ impl TerrainNoises {
                 4,
                 HUMIDITY_WAVELENGTH,
                 CLIMATE_PERSISTENCE,
+                &scaled,
             ),
             continentalness: Parameter::new(
                 seed,
@@ -791,17 +909,26 @@ impl TerrainNoises {
                 5,
                 CONTINENTALNESS_WAVELENGTH,
                 SHAPE_PERSISTENCE,
+                &scaled,
             ),
-            erosion: Parameter::new(seed, SALT_EROSION, 4, EROSION_WAVELENGTH, SHAPE_PERSISTENCE),
+            erosion: Parameter::new(
+                seed,
+                SALT_EROSION,
+                4,
+                EROSION_WAVELENGTH,
+                SHAPE_PERSISTENCE,
+                &scaled,
+            ),
             weirdness: Parameter::new(
                 seed,
                 SALT_WEIRDNESS,
                 4,
                 WEIRDNESS_WAVELENGTH,
                 SHAPE_PERSISTENCE,
+                &scaled,
             ),
-            selector: Parameter::new(seed, SALT_SELECTOR, 3, SELECTOR_WAVELENGTH, 0.5),
-            patches: Parameter::new(seed, SALT_PATCHES, 3, PATCHES_WAVELENGTH, 0.5),
+            selector: Parameter::new(seed, SALT_SELECTOR, 3, SELECTOR_WAVELENGTH, 0.5, &scaled),
+            patches: Parameter::new(seed, SALT_PATCHES, 3, PATCHES_WAVELENGTH, 0.5, &spots),
             warps,
             hills: Fractal::new(seed, SALT_HILLS, 4, HILLS_WAVELENGTH),
             ranges: Fractal::new(seed, SALT_RANGES, 2, RANGES_WAVELENGTH),
@@ -813,16 +940,13 @@ impl TerrainNoises {
             dune_crest: Fractal::new(seed, SALT_DUNE_CREST, 2, DUNE_CREST_WAVELENGTH),
             canyons: Fractal::new(seed, SALT_CANYONS, 2, CANYONS_WAVELENGTH),
             wind: (wind.cos(), wind.sin()),
+            ball_wind,
             river: biomes.id("rustcraft:river"),
             biomes,
             reliefs,
             relief_of,
             relief_corners: Mutex::default(),
-            climate_scale: if settings.preset == WorldPreset::LargeBiomes {
-                1.0 / LARGE_BIOMES_SCALE
-            } else {
-                1.0
-            },
+            climate_scale,
             continentalness_shift: if settings.preset == WorldPreset::Archipelago {
                 ARCHIPELAGO_SHIFT
             } else {
@@ -844,14 +968,52 @@ impl TerrainNoises {
         &self.biomes
     }
 
+    /// The sheets of a round world.
+    pub fn land(&self) -> Option<&Sheets> {
+        self.land.as_ref()
+    }
+
+    /// Whether something may be built on the columns from `min` to `max`, both included: always
+    /// on flat land; in a round world, where they are all of one sheet and clear of the Bounds.
+    pub fn may_build(&self, min: IVec2, max: IVec2) -> bool {
+        self.land.as_ref().is_none_or(|land| {
+            let middle = (min + max).as_vec2() / 2.0;
+            land.keeps(min, max) && land.corner_gap(middle.x, middle.y).0 > BOUNDS_CLEAR
+        })
+    }
+
+    /// Where a column is read within its block: at its lowest corner on flat land, at its middle
+    /// in a round world, which is its middle from past an edge too.
+    fn middle(&self) -> f64 {
+        if self.land.is_some() {
+            0.5
+        } else {
+            0.0
+        }
+    }
+
+    /// Where the noises are read for the place `(x, z)` of the map.
+    fn spot(&self, x: f64, z: f64) -> Spot {
+        match &self.land {
+            Some(land) => Spot::Ball(land.ground(x, z)),
+            None => Spot::Flat(x, z),
+        }
+    }
+
+    /// Where the noises are read for the column `(x, z)`.
+    fn column_spot(&self, x: i32, z: i32) -> Spot {
+        let middle = self.middle();
+        self.spot(f64::from(x) + middle, f64::from(z) + middle)
+    }
+
     /// The shape of the world column `(x, z)`: a pure function of the seed, the settings, the
     /// biomes and the coordinates. `column_shapes` gives the same for many columns at once,
     /// faster.
     pub fn column_shape(&self, x: i32, z: i32) -> ColumnShape {
-        let climate = interpolated(x, z, |gx, gz| self.corner_climate(gx, gz));
+        let climate = self.climate_at(x, z);
         let relief = self
             .corner_window((x, z), 1, 1)
-            .map(|window| ReliefMix::of(x, z, |i, j| window.at(i, j)));
+            .map(|window| ReliefMix::of(x, z, self.middle(), |i, j| window.at(i, j)));
         self.shape(x, z, &climate, relief.as_ref())
     }
 
@@ -876,8 +1038,9 @@ impl TerrainNoises {
             .map(|(x, z)| {
                 let relief = window
                     .as_ref()
-                    .map(|window| ReliefMix::of(x, z, |i, j| window.at(i, j)));
-                self.shape(x, z, &interpolated(x, z, corner), relief.as_ref())
+                    .map(|window| ReliefMix::of(x, z, self.middle(), |i, j| window.at(i, j)));
+                let climate = interpolated(x, z, self.middle(), corner);
+                self.shape(x, z, &climate, relief.as_ref())
             })
             .collect()
     }
@@ -938,11 +1101,9 @@ impl TerrainNoises {
                 let (x, z) = (i * RELIEF_CELL, j * RELIEF_CELL);
                 let cells = RELIEF_CELL / CLIMATE_CELL;
                 let climate = self.corner_climate(i * cells, j * cells);
-                let selector = self.selector.unit(
-                    f64::from(x) * self.climate_scale,
-                    f64::from(z) * self.climate_scale,
-                );
-                self.local_biome(x, z, self.biomes.pick(&climate, selector))
+                let spot = self.spot(f64::from(x), f64::from(z));
+                let selector = self.selector.unit(spot * self.climate_scale);
+                self.local_biome(spot, self.biomes.pick(&climate, selector))
                     .0
             }
         };
@@ -951,7 +1112,7 @@ impl TerrainNoises {
 
     /// The climate of the column `(x, z)`, as its biome is picked by.
     pub fn climate_at(&self, x: i32, z: i32) -> ClimatePoint {
-        interpolated(x, z, |gx, gz| self.corner_climate(gx, gz))
+        interpolated(x, z, self.middle(), |gx, gz| self.corner_climate(gx, gz))
     }
 
     /// The climate of the corner `(gx, gz)` of the cells of `CLIMATE_CELL` blocks.
@@ -967,7 +1128,13 @@ impl TerrainNoises {
         climate: &ClimatePoint,
         relief: Option<&ReliefMix>,
     ) -> ColumnShape {
-        let ground = self.ground(x, z, climate, relief);
+        let spot = self.column_spot(x, z);
+        // the column by its one place, which its hashes are of
+        let IVec2 { x, y: z } = self
+            .land
+            .as_ref()
+            .map_or(IVec2::new(x, z), |land| land.column(IVec2::new(x, z)));
+        let ground = self.ground((x, z), spot, climate, relief);
         let height = ground.height.round() as i32;
         // the same without a relief, as in most columns: not rounded twice
         let altitude = if ground.altitude == ground.height {
@@ -975,7 +1142,7 @@ impl TerrainNoises {
         } else {
             ground.altitude.round() as i32
         };
-        let (biome, depth_in_biome) = self.biome(x, z, climate, altitude, ground.river);
+        let (biome, depth_in_biome) = self.biome((x, z), spot, climate, altitude, ground.river);
         ColumnShape {
             height,
             biome,
@@ -984,19 +1151,27 @@ impl TerrainNoises {
     }
 
     fn climate(&self, x: f64, z: f64) -> ClimatePoint {
-        let (mut x, mut z) = (x * self.climate_scale, z * self.climate_scale);
+        let mut spot = self.spot(x, z) * self.climate_scale;
         for (warp_x, warp_z, amplitude) in &self.warps {
-            let (dx, dz) = (warp_x.get(x, z), warp_z.get(x, z));
-            x += amplitude * dx;
-            z += amplitude * dz;
+            let (dx, dz) = (amplitude * warp_x.get(spot), amplitude * warp_z.get(spot));
+            spot = match spot {
+                Spot::Flat(x, z) => Spot::Flat(x + dx, z + dz),
+                // out of the ball where they do not run along it: the noises are read there as well
+                Spot::Ball(at) => Spot::Ball(at + DVec3::new(dx, 0.0, dz)),
+            };
         }
+        let continentalness =
+            (self.continentalness.get(spot) - self.continentalness_shift).clamp(-1.0, 1.0);
+        let sunk = self.land.as_ref().map_or(0.0, |land| {
+            let gap = land.corner_gap(x as f32, z as f32).0;
+            smoothstep(BOUNDS_SEA.1, BOUNDS_SEA.0, f64::from(gap))
+        });
         ClimatePoint {
-            temperature: self.temperature.get(x, z),
-            humidity: self.humidity.get(x, z),
-            continentalness: (self.continentalness.get(x, z) - self.continentalness_shift)
-                .clamp(-1.0, 1.0),
-            erosion: self.erosion.get(x, z),
-            weirdness: self.weirdness.get(x, z),
+            temperature: self.temperature.get(spot),
+            humidity: self.humidity.get(spot),
+            continentalness: lerp(continentalness, -1.0, sunk),
+            erosion: self.erosion.get(spot),
+            weirdness: self.weirdness.get(spot),
             depth: 0.0,
         }
     }
@@ -1006,8 +1181,8 @@ impl TerrainNoises {
     /// variant of its altitude.
     fn biome(
         &self,
-        x: i32,
-        z: i32,
+        (x, z): (i32, i32),
+        spot: Spot,
         climate: &ClimatePoint,
         height: i32,
         river: bool,
@@ -1016,8 +1191,7 @@ impl TerrainNoises {
             return (single, 1.0);
         }
         let biomes = &self.biomes;
-        let (fx, fz) = (x as f64 * self.climate_scale, z as f64 * self.climate_scale);
-        let selector = self.selector.unit(fx, fz);
+        let selector = self.selector.unit(spot * self.climate_scale);
         let plain = biomes.pick(climate, selector);
         let dithered = biomes.pick(&self.dithered(x, z, climate), selector);
         let dither = |pick: &super::Pick| biomes.get(pick.biome).dither;
@@ -1026,7 +1200,7 @@ impl TerrainNoises {
         } else {
             plain
         };
-        let (mut biome, depth) = self.local_biome(x, z, pick);
+        let (mut biome, depth) = self.local_biome(spot, pick);
         if river && !biomes.get(biome).ground.frozen {
             if let Some(river) = self.river {
                 return (river, depth);
@@ -1042,10 +1216,10 @@ impl TerrainNoises {
         (biome, depth)
     }
 
-    /// The biome of the column `(x, z)` where its climate falls in `pick`, and how deep inside
-    /// it the column is: the biome picked, its border or one of its sub-biomes.
+    /// The biome of the column read at `spot` where its climate falls in `pick`, and how deep
+    /// inside it the column is: the biome picked, its border or one of its sub-biomes.
     #[inline(always)]
-    fn local_biome(&self, x: i32, z: i32, pick: Pick) -> (BiomeId, f32) {
+    fn local_biome(&self, spot: Spot, pick: Pick) -> (BiomeId, f32) {
         let biomes = &self.biomes;
         let depth = smoothstep(0.0, HEART_MARGIN, pick.margin) as f32;
         let mut biome = pick.biome;
@@ -1055,7 +1229,7 @@ impl TerrainNoises {
         {
             biome = border;
         } else if depth >= SUB_BIOME_DEPTH && !biomes.sub_biomes(biome).is_empty() {
-            let patch = self.patches.unit(x as f64, z as f64);
+            let patch = self.patches.unit(spot);
             let mut start = 0.0;
             for &(sub_biome, share) in biomes.sub_biomes(biome) {
                 start += share;
@@ -1089,15 +1263,14 @@ impl TerrainNoises {
     /// coast, so that the ground never steps at the border of two biomes.
     fn ground(
         &self,
-        column: i32,
-        row: i32,
+        column: (i32, i32),
+        spot: Spot,
         climate: &ClimatePoint,
         relief: Option<&ReliefMix>,
     ) -> Ground {
-        let (x, z) = (column as f64, row as f64);
         let continentalness = climate.continentalness;
         let rough = smoothstep(0.55, -0.55, climate.erosion);
-        let hills = self.hills.get(x, z);
+        let hills = self.hills.get(spot);
         let base = LAND_HEIGHT + INLAND_RISE * smoothstep(0.1, 1.0, continentalness);
         let mut land = base + hills * lerp(HILLS_FLAT, HILLS_ROUGH, rough);
 
@@ -1107,27 +1280,27 @@ impl TerrainNoises {
             continentalness,
         );
         let uneroded = smoothstep(RANGES_EROSION.1, RANGES_EROSION.0, climate.erosion);
-        let chain = 1.0 - self.ranges.get(x, z).abs();
+        let chain = 1.0 - self.ranges.get(spot).abs();
         let range = smoothstep(RANGES_FROM, RANGES_FULL, chain) * inland * uneroded;
         if range > 0.0 {
-            land += range * (RANGES_LIFT + RIDGES_HEIGHT * self.ridges.ridged(x, z));
+            land += range * (RANGES_LIFT + RIDGES_HEIGHT * self.ridges.ridged(spot));
         }
         let bare = land;
         if let Some(relief) = relief.filter(|relief| !relief.is_empty()) {
-            land = self.relieved((column, row), land, base, range, relief);
+            land = self.relieved(column, spot, land, base, range, relief);
         }
 
         // Rivers and lakes sink the land, fading out as it rises into the mountains
         let lowland = 1.0 - range;
         let sea = SEA_LEVEL as f64;
-        let river = self.rivers.get(x, z).abs();
+        let river = self.rivers.get(spot).abs();
         let valley = if river < RIVER_BANK {
             let bank = ((river - RIVER_BED) / (RIVER_BANK - RIVER_BED)).clamp(0.0, 1.0);
             lerp(sea - RIVER_DEPTH, sea + 1.0, bank)
         } else {
             sea + 1.0 + VALLEY_SLOPE * (river - RIVER_BANK)
         };
-        let lake = LAKES_FULL - self.lakes.get(x, z);
+        let lake = LAKES_FULL - self.lakes.get(spot);
         let bowl = sea - LAKE_DEPTH
             + lake
                 * if lake > 0.0 {
@@ -1147,7 +1320,7 @@ impl TerrainNoises {
             let depth = sea - ground;
             if depth > 0.0 {
                 let roughness = BED_ROUGHNESS * smoothstep(0.0, BED_ROUGHNESS_FROM, depth);
-                ground + roughness * self.beds.get(x, z)
+                ground + roughness * self.beds.get(spot)
             } else {
                 ground
             }
@@ -1166,6 +1339,7 @@ impl TerrainNoises {
     fn relieved(
         &self,
         (x, z): (i32, i32),
+        spot: Spot,
         land: f64,
         base: f64,
         range: f64,
@@ -1182,10 +1356,10 @@ impl TerrainNoises {
             let carve = Carve {
                 dune: relief
                     .dunes
-                    .map_or(0.0, |dunes| self.dune(x, z, dunes.wavelength)),
+                    .map_or(0.0, |dunes| self.dune(spot, dunes.wavelength)),
                 canyon: relief
                     .canyons
-                    .map_or(0.0, |canyons| self.canyon(x, z, canyons.width)),
+                    .map_or(0.0, |canyons| self.canyon(spot, canyons.width)),
                 spire: relief
                     .spires
                     .map_or(0.0, |spires| self.spire(x, z, &spires)),
@@ -1195,31 +1369,35 @@ impl TerrainNoises {
         land + lowland * rise
     }
 
-    /// How high the dunes of `wavelength` stand at the column `(x, z)`, in `[0, 1]`: ridges
+    /// How high the dunes of `wavelength` stand at `spot`, in `[0, 1]`: ridges
     /// across the wind, rising gently on the side it blows from and falling steeply on the other.
-    fn dune(&self, x: i32, z: i32, wavelength: f64) -> f64 {
-        let (x, z) = (f64::from(x), f64::from(z));
+    fn dune(&self, spot: Spot, wavelength: f64) -> f64 {
         let (cos, sin) = self.wind;
-        let along = (x * cos + z * sin) / wavelength + DUNE_BEND * self.dune_bend.get(x, z);
+        let downwind = match spot {
+            Spot::Flat(x, z) => x * cos + z * sin,
+            Spot::Ball(at) => at.dot(self.ball_wind),
+        };
+        let along = downwind / wavelength + DUNE_BEND * self.dune_bend.get(spot);
         let within = along.rem_euclid(1.0);
         let rise = if within < DUNE_WINDWARD {
             within / DUNE_WINDWARD
         } else {
             (1.0 - within) / (1.0 - DUNE_WINDWARD)
         };
-        let crest = 1.0 - DUNE_UNEVEN * (0.5 + 0.5 * self.dune_crest.get(x, z)).clamp(0.0, 1.0);
+        let crest = 1.0 - DUNE_UNEVEN * (0.5 + 0.5 * self.dune_crest.get(spot)).clamp(0.0, 1.0);
         smoothstep(0.0, 1.0, rise) * crest
     }
 
-    /// How deep the canyons `width` wide cut the column `(x, z)`, in `[0, 1]`.
-    fn canyon(&self, x: i32, z: i32, width: f64) -> f64 {
-        let distance = self.canyons.get(f64::from(x), f64::from(z)).abs() * CANYON_BLOCKS;
+    /// How deep the canyons `width` wide cut the land at `spot`, in `[0, 1]`.
+    fn canyon(&self, spot: Spot, width: f64) -> f64 {
+        let distance = self.canyons.get(spot).abs() * CANYON_BLOCKS;
         let half = width / 2.0;
         smoothstep(half, CANYON_FLOOR_SHARE * half, distance)
     }
 
     /// How high the spire of `spires` over the column `(x, z)` stands there, in `[0, 1]`: one
-    /// may stand in each square of `4 * radius` blocks, wholly inside it.
+    /// may stand in each square of `4 * radius` blocks, wholly inside it; none in a square an
+    /// edge of the sheets cuts.
     fn spire(&self, x: i32, z: i32, spires: &Spires) -> f64 {
         let cell = (4.0 * spires.radius).ceil() as i32;
         let (cx, cz) = (x.div_euclid(cell), z.div_euclid(cell));
@@ -1230,6 +1408,12 @@ impl TerrainNoises {
         let unit = |bits: u64, shift: u32| (bits >> shift & 0xffff) as f64 / 65536.0;
         if unit(hash, 0) >= spires.chance {
             return 0.0;
+        }
+        let square = IVec2::new(cx, cz) * cell;
+        if let Some(land) = &self.land {
+            if !land.keeps(square, square + cell - 1) {
+                return 0.0;
+            }
         }
         let more = splitmix64(hash);
         let radius = spires.radius;
@@ -1262,14 +1446,162 @@ mod tests {
     fn classic(seed: u32) -> TerrainNoises {
         let settings = WorldGenSettings {
             biomes: BiomeSet::Classic,
+            round: false,
             ..Default::default()
         };
         TerrainNoises::with(seed, &settings, Biomes::classic())
     }
 
+    /// The flat world of `seed` of the Atlas biomes.
+    fn atlas(seed: u32) -> TerrainNoises {
+        let settings = WorldGenSettings {
+            round: false,
+            ..Default::default()
+        };
+        TerrainNoises::with(seed, &settings, Biomes::of(settings.biomes))
+    }
+
+    /// The columns just within each edge of each sheet of `land` every `step` blocks, `Bounds`
+    /// apart, and the step out over it.
+    fn edges(land: &Sheets, step: i32) -> Vec<(IVec2, IVec2)> {
+        let (half, clear) = (land.half(), BOUNDS_SEA.1 as i32);
+        (0..6)
+            .flat_map(|face| {
+                let centre = land.centre(face);
+                [IVec2::X, IVec2::NEG_X, IVec2::Y, IVec2::NEG_Y]
+                    .into_iter()
+                    .flat_map(move |out| {
+                        (clear - half..half - clear)
+                            .step_by(step as usize)
+                            .map(move |along| {
+                                // the columns of a sheet go from -half to half - 1
+                                let edge = if out.max_element() > 0 {
+                                    half - 1
+                                } else {
+                                    -half
+                                };
+                                (centre + out.abs() * edge + out.perp().abs() * along, out)
+                            })
+                    })
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_land_of_a_round_world_goes_on_over_its_edges() {
+        let terrain = TerrainNoises::new(42);
+        let land = *terrain.land().expect("a new world is round");
+        // between a column and the next: how often the biome differs, and how much the height
+        let (mut over, mut within) = ([0; 3], [0; 3]);
+        let count = |of: &mut [i32; 3], a: ColumnShape, b: ColumnShape| {
+            of[0] += 1;
+            of[1] += (a.height - b.height).abs();
+            of[2] += i32::from(a.biome != b.biome);
+        };
+        for (edge, out) in edges(&land, 7) {
+            let shape = |by: i32| {
+                let at = edge + out * by;
+                terrain.column_shape(at.x, at.y)
+            };
+            assert_eq!(land.column(edge), edge);
+            let there = land.column(edge + out);
+            assert_ne!(there, edge + out);
+            // an alias is the column it is one of
+            assert_eq!(terrain.column_shape(there.x, there.y), shape(1), "{edge}");
+            let step = (shape(0).height - shape(1).height).abs();
+            let around = (shape(-1).height - shape(0).height).abs()
+                + (shape(1).height - shape(2).height).abs();
+            assert!(step <= 4 + 2 * around, "{edge} {out}: a step of {step}");
+            count(&mut over, shape(0), shape(1));
+            count(&mut within, shape(-9), shape(-8));
+        }
+        let [(over_step, over_border), (step, border)] =
+            [over, within].map(|[n, steps, borders]| {
+                (
+                    f64::from(steps) / f64::from(n),
+                    f64::from(borders) / f64::from(n),
+                )
+            });
+        assert!(over_step < 1.15 * step, "{over_step:.3} against {step:.3}");
+        assert!(
+            over_border < 1.3 * border,
+            "{over_border:.3} against {border:.3}"
+        );
+    }
+
+    #[test]
+    fn an_area_over_an_edge_is_that_of_its_columns() {
+        let terrain = TerrainNoises::new(42);
+        let land = *terrain.land().unwrap();
+        // but for the last bit of the depth, read from either side of the cells of the climate
+        let same = |a: &ColumnShape, b: &ColumnShape| {
+            (a.height, a.biome) == (b.height, b.biome)
+                && (a.depth_in_biome - b.depth_in_biome).abs() < 1e-5
+        };
+        for (edge, _) in edges(&land, 1500) {
+            let (x0, z0) = (edge.x - 7, edge.y - 6);
+            for (i, shape) in terrain.column_shapes((x0, z0), 15, 13).iter().enumerate() {
+                let at = IVec2::new(x0 + i as i32 % 15, z0 + i as i32 / 15);
+                assert!(same(shape, &terrain.column_shape(at.x, at.y)), "{at}");
+                let on = land.column(at);
+                assert!(same(shape, &terrain.column_shape(on.x, on.y)), "{at} {on}");
+            }
+        }
+    }
+
+    /// The bug caught: a seed whose ball is nearly all sea, or without one of the climates.
+    #[test]
+    fn every_round_world_has_its_share_of_sea_and_every_biome() {
+        for seed in [1, 42, 77] {
+            let terrain = TerrainNoises::new(seed);
+            let land = *terrain.land().unwrap();
+            let biomes = terrain.biomes().clone();
+            let mut seen = vec![0; biomes.defs().len()];
+            let (mut wet, mut total) = (0, 0);
+            for face in 0..6 {
+                let low = land.centre(face) - land.half();
+                for k in 0..land.side * land.side / 1024 {
+                    let row = land.side / 32;
+                    let at = low + IVec2::new(k % row, k / row) * 32 + 16;
+                    let shape = terrain.column_shape(at.x, at.y);
+                    assert!((LOWEST_SURFACE..=HIGHEST_SURFACE).contains(&shape.height));
+                    seen[shape.biome.0 as usize] += 1;
+                    total += 1;
+                    wet += i32::from(shape.height < SEA_LEVEL);
+                }
+            }
+            let share = f64::from(wet) / f64::from(total);
+            assert!((0.25..0.5).contains(&share), "{seed}: {share:.2} of water");
+            for (def, seen) in biomes.defs().iter().zip(seen) {
+                assert!(seen > 0, "{seed}: no {}", def.key);
+            }
+        }
+    }
+
+    #[test]
+    fn the_bounds_stand_in_the_deep_sea() {
+        let terrain = TerrainNoises::new(42);
+        let land = *terrain.land().unwrap();
+        for face in 0..6 {
+            for corner in [(1, 1), (1, -1), (-1, 1), (-1, -1)] {
+                let corner = IVec2::from(corner);
+                let at = land.centre(face) + corner * (land.half() - 100);
+                assert!(
+                    terrain.column_shape(at.x, at.y).height < SEA_LEVEL - 15,
+                    "{at}"
+                );
+                assert!(!terrain.may_build(at - 5, at + 5));
+            }
+            let middle = land.centre(face);
+            assert!(terrain.may_build(middle - 100, middle + 100));
+            let edge = middle + IVec2::X * land.half();
+            assert!(!terrain.may_build(edge - 5, edge + 5));
+        }
+    }
+
     #[test]
     fn the_shapes_of_an_area_are_those_of_its_columns() {
-        let terrain = TerrainNoises::new(42);
+        let terrain = atlas(42);
         // across the origin, over cells cut by the edges of the area
         let (x0, z0, width, depth) = (-7, -10, 13, 9);
         let shapes = terrain.column_shapes((x0, z0), width, depth);
@@ -1283,7 +1615,7 @@ mod tests {
 
     #[test]
     fn the_climate_of_a_corner_is_its_own_and_moves_smoothly_between() {
-        let terrain = TerrainNoises::new(42);
+        let terrain = atlas(42);
         let cell = CLIMATE_CELL as f64;
         assert_eq!(terrain.climate_at(-8, 12), terrain.climate(-8.0, 12.0));
         assert_eq!(terrain.climate_at(-8, 12), terrain.corner_climate(-2, 3));
@@ -1300,8 +1632,8 @@ mod tests {
 
     #[test]
     fn the_shape_of_a_column_depends_only_on_the_seed_and_the_coordinates() {
-        let first = TerrainNoises::new(42);
-        let second = TerrainNoises::new(42);
+        let first = atlas(42);
+        let second = atlas(42);
         for (x, z) in [(0, 0), (37, -91), (-1500, -1056), (1_000_000, -1_000_000)] {
             assert_eq!(first.column_shape(x, z), second.column_shape(x, z));
         }
@@ -1309,8 +1641,8 @@ mod tests {
 
     #[test]
     fn another_seed_gives_another_shape() {
-        let first = TerrainNoises::new(42);
-        let second = TerrainNoises::new(43);
+        let first = atlas(42);
+        let second = atlas(43);
         let differs =
             (0..64).any(|x| first.column_shape(x * 16, 0) != second.column_shape(x * 16, 0));
         assert!(differs);
@@ -1318,7 +1650,7 @@ mod tests {
 
     #[test]
     fn every_climate_parameter_is_spread_evenly() {
-        let terrain = TerrainNoises::new(42);
+        let terrain = atlas(42);
         let mut counts = [[0usize; 4]; 5];
         let mut samples = 0;
         for z in (-20_000..20_000).step_by(397) {
@@ -1381,7 +1713,7 @@ mod tests {
 
     #[test]
     fn a_biome_spans_several_hundred_blocks() {
-        let width = biome_width(&TerrainNoises::new(42), 12_000, 1500);
+        let width = biome_width(&atlas(42), 12_000, 1500);
         assert!((350.0..900.0).contains(&width), "{width:.0} blocks");
     }
 
@@ -1389,6 +1721,7 @@ mod tests {
     fn the_large_biomes_are_larger() {
         let settings = WorldGenSettings {
             preset: WorldPreset::LargeBiomes,
+            round: false,
             ..Default::default()
         };
         let large = TerrainNoises::with(42, &settings, Biomes::classic());
@@ -1404,7 +1737,7 @@ mod tests {
     fn the_borders_of_the_biomes_are_ragged() {
         // Along each border met on lines across the world, the length of the border within a
         // window of 64 blocks, against the side of the window: a straight one is 1
-        let terrain = TerrainNoises::new(42);
+        let terrain = atlas(42);
         let biome = |x, z| terrain.column_shape(x, z).biome;
         let (mut length, mut windows) = (0, 0);
         for z0 in (-6000..6000).step_by(1000) {
@@ -1437,7 +1770,7 @@ mod tests {
     #[test]
     fn the_ground_never_steps_at_the_border_of_two_biomes() {
         // only the mountains may be steeper
-        let terrain = TerrainNoises::new(42);
+        let terrain = atlas(42);
         for z in (-1024..1024).step_by(64) {
             let heights: Vec<i32> = (-1024..1024)
                 .map(|x| terrain.column_shape(x, z).height)
@@ -1452,7 +1785,7 @@ mod tests {
 
     #[test]
     fn mountains_rise_far_above_the_plains_and_are_named_by_their_altitude() {
-        let terrain = TerrainNoises::new(42);
+        let terrain = atlas(42);
         let biomes = terrain.biomes().clone();
         let mut highest = i32::MIN;
         for z in (-2048..2048).step_by(8) {
@@ -1482,7 +1815,7 @@ mod tests {
         for lowest in [deepest_sea_floor, deepest_river, lowest_hill] {
             assert!(LOWEST_SURFACE as f64 <= lowest, "{lowest}");
         }
-        let terrain = TerrainNoises::new(42);
+        let terrain = atlas(42);
         let (mut lowest, mut highest) = (i32::MAX, i32::MIN);
         for z in (-4096..4096).step_by(8) {
             for x in (-4096..4096).step_by(8) {
@@ -1575,7 +1908,7 @@ mod tests {
     /// Within a day's walk of the origin: `/locate` would look no farther.
     #[test]
     fn every_atlas_biome_is_somewhere_near() {
-        let terrain = TerrainNoises::new(42);
+        let terrain = atlas(42);
         let mut seen = vec![false; terrain.biomes().defs().len()];
         for z in (-6000..6000).step_by(32) {
             for x in (-6000..6000).step_by(32) {
@@ -1589,7 +1922,7 @@ mod tests {
 
     #[test]
     fn a_biome_deepens_from_its_border_to_its_heart() {
-        let terrain = TerrainNoises::new(42);
+        let terrain = atlas(42);
         let (mut borders, mut deepest) = (0, 0.0f32);
         for z in (-4096..4096).step_by(256) {
             let shapes: Vec<ColumnShape> =
@@ -1640,6 +1973,7 @@ mod tests {
     fn a_single_biome_world_has_that_biome_everywhere() {
         let settings = WorldGenSettings {
             preset: WorldPreset::SingleBiome("desert".into()),
+            round: false,
             ..Default::default()
         };
         let terrain = TerrainNoises::with(42, &settings, Biomes::classic());
@@ -1657,6 +1991,7 @@ mod tests {
     fn the_archipelago_has_more_sea() {
         let settings = WorldGenSettings {
             preset: WorldPreset::Archipelago,
+            round: false,
             ..Default::default()
         };
         let terrain = TerrainNoises::with(42, &settings, Biomes::classic());
@@ -1705,8 +2040,8 @@ mod tests {
     #[test]
     fn neighbouring_seeds_give_unrelated_worlds() {
         // the noises of seed n + 1 must not be those of seed n with another salt or octave
-        let first = TerrainNoises::new(42);
-        let second = TerrainNoises::new(43);
+        let first = atlas(42);
+        let second = atlas(43);
         let same = (0..1000)
             .filter(|i| {
                 let (x, z) = (i * 37 % 2000, i * 91 % 2000);
@@ -1749,6 +2084,7 @@ mod tests {
         let settings = WorldGenSettings {
             preset,
             biomes: BiomeSet::Classic,
+            round: false,
             ..Default::default()
         };
         TerrainNoises::with(42, &settings, biomes)
