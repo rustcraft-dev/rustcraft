@@ -65,6 +65,7 @@ pub struct Button {
     padding: f32,
     selected: bool,
     hint: Option<String>,
+    busy: bool,
 }
 
 impl Button {
@@ -77,6 +78,7 @@ impl Button {
             padding: 12.0,
             selected: false,
             hint: None,
+            busy: false,
         }
     }
     pub fn primary(text: impl Into<String>) -> Self {
@@ -108,6 +110,11 @@ impl Button {
         self.selected = selected;
         self
     }
+    /// A request on its way: a wheel turns before its text.
+    pub fn busy(mut self, busy: bool) -> Self {
+        self.busy = busy;
+        self
+    }
     /// What the pointer shows over it, and what a screen reader says: an icon button's name.
     pub fn hint(mut self, hint: impl Into<String>) -> Self {
         self.hint = Some(hint.into());
@@ -121,14 +128,22 @@ impl Widget for Button {
         let galley = ui
             .painter()
             .layout_no_wrap(self.text.clone(), self.font.clone(), c::FG);
-        let size =
-            vec2(galley.size().x + 2.0 * self.padding, galley.size().y + 8.0).max(self.min_size);
+        let wheel = if self.busy { SPINNER + 8.0 } else { 0.0 };
+        let size = vec2(
+            galley.size().x + wheel + 2.0 * self.padding,
+            galley.size().y + 8.0,
+        )
+        .max(self.min_size);
         let (rect, response) = ui.allocate_exact_size(size, Sense::click());
         let name = self.hint.clone().unwrap_or_else(|| self.text.clone());
         response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, &name));
         if ui.is_rect_visible(rect) {
             let look = button_face(ui, rect, &response, self.variant, self.selected);
-            let at = rect.center() - galley.size() / 2.0 + look.offset - vec2(0.0, 0.5);
+            let center = rect.center() + look.offset + vec2(wheel / 2.0, 0.0);
+            let at = center - galley.size() / 2.0 - vec2(0.0, 0.5);
+            if self.busy {
+                spinner(ui, pos2(at.x - wheel + SPINNER / 2.0, center.y), look.ink);
+            }
             ui.painter()
                 .galley_with_override_text_color(at.round(), galley, look.ink);
         }
@@ -447,6 +462,7 @@ pub fn tab(ui: &mut Ui, text: &str, active: bool) -> Response {
     if hover > 0.0 {
         line(rect.left(), rect.right(), theme::alpha(c::LINE, hover));
     }
+    focus_ring(ui, rect, &response);
     if active {
         let row = ui.scope_id().with("tab-underline");
         let left = motion::value(&ctx, row.with(0), rect.left(), motion::SLIDE);
@@ -526,12 +542,143 @@ fn mark(ui: &mut Ui, chosen: bool, text: &str, role: Role) -> Response {
 /// A field to type in, sunken on the inset ground.
 pub fn field(ui: &mut Ui, text: &mut String, hint: &str, width: f32) -> Response {
     ui.add(
-        egui::TextEdit::singleline(text)
-            .hint_text(RichText::new(hint).color(c::FAINT))
-            .desired_width(width)
-            .margin(egui::Margin::symmetric(10, 8))
-            .background_color(c::INSET),
+        sunken(egui::TextEdit::singleline(text).hint_text(RichText::new(hint).color(c::FAINT)))
+            .desired_width(width),
     )
+}
+
+/// The look of every field of the launcher on `edit`: sunken on the inset ground, its text clear
+/// of its border.
+pub fn sunken(edit: egui::TextEdit<'_>) -> egui::TextEdit<'_> {
+    edit.margin(egui::Margin::symmetric(12, 8))
+        .background_color(c::INSET)
+}
+
+/// A field of a form: `field`, with a password hidden unless `shown`, and a red border when it
+/// is wrong.
+pub fn form_field(
+    ui: &mut Ui,
+    text: &mut String,
+    password: Option<bool>,
+    wrong: bool,
+    width: f32,
+) -> Response {
+    let edit = sunken(egui::TextEdit::singleline(text))
+        .password(password == Some(false))
+        .desired_width(width);
+    let response = ui.add(edit);
+    if wrong {
+        ui.painter().rect_stroke(
+            response.rect,
+            0.0,
+            Stroke::new(2.0, c::DANGER_LINE),
+            StrokeKind::Outside,
+        );
+    }
+    response
+}
+
+/// The width of a wheel of a request on its way.
+pub const SPINNER: f32 = 14.0;
+
+/// A wheel of eight squares around `center`, the lit one turning, while a request is on its
+/// way.
+pub fn spinner(ui: &Ui, center: egui::Pos2, color: Color32) {
+    let lit = motion::spin(ui.ctx(), 8);
+    let painter = ui.painter();
+    for n in 0..8 {
+        let angle = n as f32 / 8.0 * std::f32::consts::TAU;
+        let at = center + vec2(angle.sin(), -angle.cos()) * (SPINNER / 2.0 - 2.0);
+        // The squares behind the lit one fade
+        let age = (lit + 8 - n) % 8;
+        let strength = 1.0 - age as f32 / 8.0;
+        painter.rect_filled(
+            Rect::from_center_size(at.round(), vec2(3.0, 3.0)),
+            0.0,
+            theme::alpha(color, 0.15 + 0.85 * strength),
+        );
+    }
+}
+
+/// A grey shape that breathes in place of what loads.
+pub fn skeleton(ui: &Ui, rect: Rect) {
+    let t = motion::pulse(ui.ctx());
+    ui.painter()
+        .rect_filled(rect, 0.0, motion::mix(c::SURFACE_2, c::SURFACE_2_HOVER, t));
+}
+
+/// Lines of grey shapes in place of a text that loads: `lines` of them, the last shorter.
+pub fn skeleton_lines(ui: &mut Ui, lines: usize, height: f32) {
+    let width = ui.available_width();
+    for n in 0..lines {
+        let share = if n + 1 == lines && lines > 1 {
+            0.6
+        } else {
+            1.0
+        };
+        let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+        skeleton(
+            ui,
+            Rect::from_min_size(rect.min, vec2(width * share, height)),
+        );
+    }
+}
+
+/// The ring of what the keyboard is on (Tab): drawn around `rect` while `response` has the
+/// focus.
+pub fn focus_ring(ui: &Ui, rect: Rect, response: &Response) {
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            rect.expand(2.0),
+            0.0,
+            Stroke::new(2.0, c::FOCUS),
+            StrokeKind::Outside,
+        );
+    }
+}
+
+/// A link: its text in the link colour, underlined under the pointer, the hand over it, and
+/// the ring of the keyboard.
+pub fn link(ui: &mut Ui, text: &str, size: f32) -> Response {
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_string(), theme::body_font(size), c::LINK);
+    let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(Role::Link, ui.is_enabled(), text));
+    let hover = motion::hover(ui.ctx(), response.id, response.hovered());
+    let ink = motion::mix(c::LINK, c::FG_STRONG, hover * 0.4);
+    let painter = ui.painter();
+    painter.galley_with_override_text_color(rect.min, galley, ink);
+    if hover > 0.0 {
+        painter.rect_filled(
+            Rect::from_min_max(pos2(rect.left(), rect.bottom() - 1.0), rect.max),
+            0.0,
+            theme::alpha(ink, hover),
+        );
+    }
+    focus_ring(ui, rect, &response);
+    response
+}
+
+/// A date said relatively ("2 h ago", "yesterday"), the full date and time under the pointer.
+pub fn when(ui: &mut Ui, t: &crate::i18n::Texts, at: u64, text: RichText) -> Response {
+    let response = ui.add(egui::Label::new(text).sense(Sense::hover()));
+    tip(response, &crate::i18n::full_date(t, at))
+}
+
+/// The small square that marks what is new, as the dots of the admin, in the ember colour.
+pub fn new_mark(painter: &Painter, center: egui::Pos2) {
+    painter.rect_filled(
+        Rect::from_center_size(center, vec2(8.0, 8.0)),
+        0.0,
+        c::ACCENT,
+    );
+    painter.rect_stroke(
+        Rect::from_center_size(center, vec2(8.0, 8.0)),
+        0.0,
+        Stroke::new(1.0, c::ACCENT_HI),
+        StrokeKind::Inside,
+    );
 }
 
 /// The label over a field of a form.
@@ -549,6 +696,7 @@ pub fn menu_item(ui: &mut Ui, text: &str, danger: bool) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(width, 32.0), Sense::click());
     response.widget_info(|| WidgetInfo::labeled(Role::MenuItem, true, text));
     let t = row_hover(ui, rect, &response, false);
+    focus_ring(ui, rect, &response);
     let ink = if danger {
         motion::mix(c::DANGER, c::DANGER_STRONG, t)
     } else {
@@ -978,6 +1126,9 @@ mod tests {
         });
         menu_item(ui, "menu", false);
         glyph_button(ui, Some(&GLYPH_FOLDER), "", "folder");
+        link(ui, "link", 13.0);
+        let mut text = String::from("field");
+        form_field(ui, &mut text, Some(false), *on, 200.0);
     }
 
     #[test]

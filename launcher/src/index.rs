@@ -99,6 +99,10 @@ impl Build {
         }
         self.built_at.chars().take(10).collect()
     }
+    /// When it was built, in seconds since 1970: its `built_at`, else the day of its version.
+    pub fn time(&self) -> Option<u64> {
+        crate::i18n::parse_time(&self.built_at).or_else(|| crate::i18n::parse_time(&self.day()))
+    }
 }
 
 impl Index {

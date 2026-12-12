@@ -115,7 +115,6 @@ texts! {
     news_of_nightly: "What's new in the nightly of {}", "Nouveautés de la nightly du {}";
     news_of_version: "What's new in {}", "Nouveautés de la {}";
     release_page: "Release page", "Page de la version";
-    reading_notes: "Reading the notes…", "Lecture des notes…";
     notes_unreachable: "The notes cannot be read", "Les notes sont illisibles";
     no_notes: "No notes to read yet.", "Pas encore de notes à lire.";
     index_unreachable: "The list of versions cannot be read", "La liste des versions est illisible";
@@ -125,15 +124,12 @@ texts! {
     settings_about: "About", "À propos";
     language: "Language", "Langue";
     language_system: "System", "Système";
-    keep_open: "Keep the launcher open while playing", "Garder le launcher ouvert pendant la partie";
-    keep_open_hint: "Otherwise it is minimized when the game starts.", "Sinon, il est réduit au lancement du jeu.";
     show_nightly: "Show nightly builds", "Afficher les nightlies";
     reduced_motion: "Reduced animations", "Animations réduites";
     reduced_motion_hint: "Buttons, pages and windows change at once, without transitions.", "Les boutons, pages et fenêtres changent d'un coup, sans transition.";
     show_nightly_hint: "In the patch notes and the versions of an installation.", "Dans les notes de version et les versions d'une installation.";
     launcher_folder: "Launcher folder", "Dossier du launcher";
     open: "Open", "Ouvrir";
-    index_read_ago: "List of versions read {} min ago", "Liste des versions lue il y a {} min";
     fonts_credit: "Fonts: Pixelify Sans and Rubik, under the SIL Open Font License.", "Polices : Pixelify Sans et Rubik, sous licence SIL Open Font License.";
     older_worlds_title: "{} worlds come from an older version", "{} mondes viennent d'une version plus ancienne";
     older_worlds_explain: "Before {} opens this folder: the game saves these worlds in its own format as soon as you open them, and older versions then refuse them.", "Avant que {} ouvre ce dossier : le jeu enregistre ces mondes dans son format dès que vous les ouvrez, et les versions plus anciennes les refusent ensuite.";
@@ -351,6 +347,66 @@ texts! {
     delete_folder_goes: "Its folder goes too, with its worlds.", "Son dossier part aussi, avec ses mondes.";
     keep: "Keep", "Garder";
     report_copied: "Report copied: paste it in an issue", "Rapport copié : collez-le dans une issue";
+    // Notes, news, settings, sign-in (finish pass B2)
+    yesterday: "yesterday", "hier";
+    on_day: "on {}", "le {}";
+    at_time: "{}, {} UTC", "{}, {} UTC";
+    filter_stable: "Stable", "Stable";
+    filter_nightly: "Nightly", "Nightly";
+    search_notes: "Search the notes", "Chercher dans les notes";
+    no_match: "No version says \"{}\".", "Aucune version ne parle de « {} ».";
+    searching_notes: "Reading the notes of every version…", "Lecture des notes de chaque version…";
+    count_new: "{} new", "{} nouveautés";
+    count_fixes: "{} fixes", "{} corrections";
+    count_other: "{} other changes", "{} autres changements";
+    count_new_one: "1 new", "1 nouveauté";
+    count_fix_one: "1 fix", "1 correction";
+    count_other_one: "1 other change", "1 autre changement";
+    version_installed: "Installed", "Installée";
+    not_installed: "Not installed yet", "Pas encore installée";
+    install_version: "Install", "Installer";
+    play_version: "Play", "Jouer";
+    contents: "Contents", "Sommaire";
+    news_latest: "Latest version", "Dernière version";
+    news_earlier: "Earlier versions", "Versions précédentes";
+    no_stable_yet: "No stable version yet: the nightlies are in the patch notes.", "Pas encore de version stable : les nightlies sont dans les notes de version.";
+    new_badge: "New", "Nouveau";
+    after_launch: "When the game starts", "Au lancement du jeu";
+    after_keep: "Stay open", "Rester ouvert";
+    after_minimize: "Minimize", "Réduire";
+    after_close: "Close", "Fermer";
+    reopen_after_game: "Bring the launcher back when the game closes", "Rouvrir le launcher quand le jeu se ferme";
+    reopen_needs_minimize: "Only when the launcher is minimized: closed, it cannot come back.", "Seulement quand le launcher est réduit : fermé, il ne peut pas revenir.";
+    settings_updates: "Updates", "Mises à jour";
+    check_now: "Check now", "Vérifier maintenant";
+    checking: "Checking…", "Vérification…";
+    last_check: "Last checked {}", "Dernière vérification {}";
+    never_checked: "Not checked yet", "Pas encore vérifié";
+    launcher_available: "Launcher {} available", "Launcher {} disponible";
+    launcher_up_to_date: "The launcher is up to date", "Le launcher est à jour";
+    latest_game: "Latest game: {}", "Dernier jeu : {}";
+    settings_storage: "Storage", "Stockage";
+    used_by: "Used by {}", "Utilisée par {}";
+    used_by_nothing: "Used by no installation", "Utilisée par aucune installation";
+    remove_unused: "Remove unused versions", "Supprimer les versions inutilisées";
+    remove_unused_none: "Every installed version is used.", "Chaque version installée sert.";
+    remove_unused_confirm: "Remove the versions no installation uses ({})? Worlds and installations stay.", "Supprimer les versions qu'aucune installation n'utilise ({}) ? Les mondes et les installations restent.";
+    remove_versions: "Remove", "Supprimer";
+    versions_removed: "Versions removed: {}", "Versions supprimées : {}";
+    cache: "Cache", "Cache";
+    cache_hint: "Notes, list of versions and unfinished downloads: read again when needed.", "Notes, liste des versions et téléchargements inachevés : relus au besoin.";
+    clear_cache: "Clear", "Vider";
+    cache_cleared: "Cache cleared", "Cache vidé";
+    world_backups: "World backups", "Sauvegardes de mondes";
+    no_backups: "No backup yet.", "Aucune sauvegarde pour l'instant.";
+    backup_copies: "{} · copies: {}", "{} · copies : {}";
+    logs_folder: "Logs", "Journaux";
+    backups_folder: "Backups", "Sauvegardes";
+    settings_appearance: "Appearance", "Apparence";
+    copy_diagnostics: "Copy the diagnostic info", "Copier les infos de diagnostic";
+    diagnostics_copied: "Diagnostic info copied: paste it in your bug report", "Infos de diagnostic copiées : collez-les dans votre rapport de bug";
+    show_password: "Show the password", "Afficher le mot de passe";
+    hide_password: "Hide the password", "Masquer le mot de passe";
 }
 
 /// The texts of `language`, or of the system's when `None`: French for a French system,
@@ -392,8 +448,54 @@ pub fn ago_secs(t: &Texts, seconds: u64) -> String {
         0..60 => t.just_now.to_string(),
         60..3600 => fill(t.minutes_ago, &[&(seconds / 60).to_string()]),
         3600..86400 => fill(t.hours_ago, &[&(seconds / 3600).to_string()]),
-        _ => fill(t.days_ago, &[&(seconds / 86400).to_string()]),
+        86400..172_800 => t.yesterday.to_string(),
+        _ if seconds < MONTH => fill(t.days_ago, &[&(seconds / 86400).to_string()]),
+        // Past a month, the day says more than a count
+        _ => fill(
+            t.on_day,
+            &[&day(t, crate::config::now().saturating_sub(seconds))],
+        ),
     }
+}
+
+/// How old a date may be and still be said in days.
+const MONTH: u64 = 30 * 86_400;
+
+/// `at` in full, for the tooltip of a relative date: its day and its time, in UTC.
+pub fn full_date(t: &Texts, at: u64) -> String {
+    let minutes = at % 86_400 / 60;
+    fill(
+        t.at_time,
+        &[
+            &day(t, at),
+            &format!("{:02}:{:02}", minutes / 60, minutes % 60),
+        ],
+    )
+}
+
+/// The seconds since 1970 of a day of the civil calendar (Howard Hinnant's
+/// `days_from_civil`), at midnight UTC.
+pub fn epoch_of(year: i64, month: u32, day: u32) -> Option<u64> {
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let m = i64::from(month);
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + i64::from(day) - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    u64::try_from(days).ok().map(|d| d * 86_400)
+}
+
+/// `2026-12-12T21:15:25Z`, or only its day, as seconds since 1970.
+pub fn parse_time(text: &str) -> Option<u64> {
+    let number = |range: std::ops::Range<usize>| text.get(range)?.parse::<u32>().ok();
+    let (year, month, day) = (number(0..4)?, number(5..7)?, number(8..10)?);
+    let midnight = epoch_of(i64::from(year), month, day)?;
+    let clock = (|| Some(number(11..13)? * 3600 + number(14..16)? * 60 + number(17..19)?))();
+    Some(midnight + u64::from(clock.unwrap_or(0)))
 }
 
 /// The day of `at` (seconds since 1970, UTC), as people write it: `Sep 9, 2026`, `9 sept. 2026`.
@@ -433,6 +535,38 @@ mod tests {
             let last = day(t, 1_735_646_400);
             assert!(last.contains("2024") && last.contains("31") && last.contains(months[11]));
         }
+    }
+
+    #[test]
+    fn a_relative_date_grows_with_its_age_and_gives_way_to_the_day() {
+        for t in [&EN, &FR] {
+            let ages = [0, 120, 7200, 100_000, 5 * 86_400, 90 * 86_400];
+            let said: Vec<String> = ages.iter().map(|a| ago_secs(t, *a)).collect();
+            // Each age reads differently from the one before it
+            assert!(said.windows(2).all(|w| w[0] != w[1]), "{said:?}");
+            assert_eq!(said[3], t.yesterday);
+            // An old date names its year
+            let year = day(t, crate::config::now() - 90 * 86_400);
+            assert!(
+                said[5].contains(year.rsplit(' ').next().unwrap()),
+                "{}",
+                said[5]
+            );
+        }
+    }
+
+    #[test]
+    fn a_time_written_by_the_index_reads_back_as_the_same_day() {
+        for at in [0, 1_735_646_400, 1_788_955_200 + 3_725] {
+            assert_eq!(epoch_of(1970, 1, 1), Some(0));
+            let shown = full_date(&EN, at);
+            assert!(shown.contains(&day(&EN, at)), "{shown}");
+        }
+        // 2026-09-09 12:00 UTC, written as the CI writes it
+        assert_eq!(parse_time("2026-09-09T12:00:00Z"), Some(1_788_955_200));
+        assert_eq!(parse_time("2026-09-09"), Some(1_788_955_200 - 12 * 3600));
+        assert_eq!(parse_time("not a date"), None);
+        assert!(full_date(&FR, 1_788_955_200 + 3_725).contains("13:02"));
     }
 
     #[test]

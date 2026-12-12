@@ -134,6 +134,42 @@ pub fn sweep(ctx: &Context, id: Id, hovered: bool) -> Option<f32> {
     Some(t.max(0.0))
 }
 
+/// One breath of a shape that waits for what loads.
+pub const PULSE: f32 = 1.2;
+/// One turn of the wheel of a request on its way.
+pub const SPIN: f32 = 0.8;
+
+/// The seconds since start, for what moves while something loads, and a new frame asked for
+/// the next step. `None` with reduced animations: it then stands still, and asks for nothing.
+/// Only drawn while waiting: at rest, nothing repaints.
+fn waiting_clock(ctx: &Context) -> Option<f64> {
+    if reduced(ctx) {
+        return None;
+    }
+    ctx.request_repaint_after(std::time::Duration::from_millis(33));
+    Some(ctx.input(|i| i.time))
+}
+
+/// From 0 to 1 and back, over `PULSE` seconds: the grey shapes in place of what loads. Half
+/// way with reduced animations.
+pub fn pulse(ctx: &Context) -> f32 {
+    match waiting_clock(ctx) {
+        Some(now) => {
+            let phase = (now / PULSE as f64).fract() as f32;
+            0.5 - 0.5 * (phase * std::f32::consts::TAU).cos()
+        }
+        None => 0.5,
+    }
+}
+
+/// Which of `steps` the wheel of a request on its way shows: it turns a step at a time.
+pub fn spin(ctx: &Context, steps: usize) -> usize {
+    match waiting_clock(ctx) {
+        Some(now) => ((now / SPIN as f64).fract() * steps as f64) as usize % steps.max(1),
+        None => 0,
+    }
+}
+
 /// The colour `t` of the way from `a` to `b`.
 pub fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
     a.lerp_to_gamma(b, t.clamp(0.0, 1.0))
@@ -272,6 +308,33 @@ pub mod tests {
             again = Some(since_shown(ctx, id, PAGE));
         });
         assert!(again.unwrap() < 1.0);
+    }
+
+    #[test]
+    fn what_waits_moves_only_while_drawn_and_stands_still_when_reduced() {
+        let ctx = Context::default();
+        let mut seen = Vec::new();
+        let repaint = frames(&ctx, 0.0, 40, 1.0 / 30.0, |ui| {
+            seen.push((pulse(ui.ctx()), spin(ui.ctx(), 8)));
+        });
+        assert!(repaint, "a shape that loads keeps moving");
+        assert!(seen.iter().any(|(p, _)| *p > 0.8) && seen.iter().any(|(p, _)| *p < 0.2));
+        assert!(
+            seen.iter()
+                .map(|(_, s)| s)
+                .collect::<std::collections::HashSet<_>>()
+                .len()
+                > 1
+        );
+        // Gone, it asks for nothing more
+        assert!(!frames(&ctx, 2.0, 2, 1.0 / 30.0, |_| {}));
+        set_reduced(&ctx, true);
+        let mut still = Vec::new();
+        let repaint = frames(&ctx, 3.0, 10, 1.0 / 30.0, |ui| {
+            still.push((pulse(ui.ctx()), spin(ui.ctx(), 8)));
+        });
+        assert!(!repaint);
+        assert!(still.windows(2).all(|w| w[0] == w[1]));
     }
 
     #[test]
