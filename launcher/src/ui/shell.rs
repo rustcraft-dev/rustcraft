@@ -149,7 +149,7 @@ fn game(app: &mut App, ui: &mut Ui, rect: Rect) {
                     installations::tab(app, ui, body);
                 }
             }
-            Tab::PatchNotes => padded(ui, body, |ui| news::patch_notes(app, ui)),
+            Tab::PatchNotes => news::patch_notes(app, ui, body),
         }
     });
 }
@@ -160,6 +160,7 @@ fn nav_row(
     icon: impl FnOnce(&egui::Painter, Rect),
     label: &str,
     active: bool,
+    mark: bool,
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, active, label));
@@ -196,6 +197,11 @@ fn nav_row(
             motion::mix(c::FG_2, c::FG_STRONG, hover)
         },
     );
+    // Something new behind it: a square at the right
+    if mark {
+        widgets::new_mark(painter, pos2(rect.right() - 16.0, rect.center().y));
+    }
+    widgets::focus_ring(ui, rect, &response);
     response
 }
 
@@ -240,6 +246,7 @@ fn sidebar(app: &mut App, ui: &mut Ui, rect: Rect) {
             |p, r| widgets::paint_icon(p, r, BlockIcon::Grass),
             t.nav_game,
             app.page == Page::Game,
+            false,
         );
         if game.clicked() {
             app.page = Page::Game;
@@ -250,11 +257,13 @@ fn sidebar(app: &mut App, ui: &mut Ui, rect: Rect) {
 
     ui.scope_builder(UiBuilder::new().max_rect(bottom), |ui| {
         ui.spacing_mut().item_spacing.y = 3.0;
+        let news_unseen = app.news_unseen();
         for (page, glyph, label) in [
             (Page::News, &widgets::GLYPH_NEWS, t.nav_news),
             (Page::Settings, &widgets::GLYPH_SETTINGS, t.nav_settings),
         ] {
             let active = app.page == page;
+            let mark = page == Page::News && news_unseen && !active;
             let row = nav_row(
                 ui,
                 |p, r| {
@@ -262,7 +271,13 @@ fn sidebar(app: &mut App, ui: &mut Ui, rect: Rect) {
                 },
                 label,
                 active,
+                mark,
             );
+            let row = if mark {
+                widgets::tip(row, t.new_badge)
+            } else {
+                row
+            };
             if row.clicked() {
                 app.page = page;
                 close_sign_in(app);
@@ -388,6 +403,16 @@ fn friends(app: &mut App, ui: &mut Ui) {
     let (online, offline): (Vec<Friend>, Vec<Friend>) = match app.friends.state() {
         Friends::Ready(list) if app.friends.player().is_some() => {
             list.iter().cloned().partition(|f| f.online)
+        }
+        // Grey shapes while the friends of an account are read
+        Friends::Loading if app.friends.player().is_some() => {
+            ui.add_space(16.0);
+            for _ in 0..2 {
+                let (rect, _) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::hover());
+                widgets::skeleton(ui, rect.shrink2(vec2(8.0, 4.0)));
+            }
+            return;
         }
         _ => return,
     };

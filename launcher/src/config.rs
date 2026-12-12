@@ -370,26 +370,6 @@ impl Config {
     }
 }
 
-/// The installed versions nothing needs: no installation runs them or ran them last, no game
-/// plays them (`running`) and none is downloading (`downloading`). Only these may be removed:
-/// their folders hold the game, never the worlds, which live in the game folders.
-pub fn unused_versions(
-    config: &Config,
-    index: Option<&Index>,
-    installed: &[String],
-    running: &[String],
-    downloading: &[String],
-) -> Vec<String> {
-    let mut keep = config.versions_in_use(index);
-    keep.extend(running.iter().cloned());
-    keep.extend(downloading.iter().cloned());
-    installed
-        .iter()
-        .filter(|v| !keep.contains(v))
-        .cloned()
-        .collect()
-}
-
 /// Brings a `launcher.json` of an older launcher up to date, before it is read.
 ///
 /// Launchers up to 0.1 had an "Official server" track and an installation of it by default.
@@ -580,44 +560,6 @@ mod tests {
         let [w, h] = tiny.size();
         assert!(w >= Window::MIN[0] && h >= Window::MIN[1]);
         assert_eq!(tiny.position(), None);
-    }
-
-    #[test]
-    fn removing_unused_versions_spares_every_version_in_use() {
-        let index = Index::parse(&sample("http://x")).unwrap();
-        let mut config = Config::default();
-        // Stable and Nightly run the newest of their channel; one installation is pinned
-        let mut pinned = config.get("nightly").unwrap().clone();
-        pinned.id = "pinned".into();
-        pinned.track = Track::Fixed("0.25.0".into());
-        config.installations.push(pinned);
-        config.get_mut("stable").unwrap().last_version = Some("0.24.0".into());
-        let in_use: Vec<String> = config.versions_in_use(Some(&index));
-        let installed: Vec<String> = [
-            "0.27.0-nightly.20261211",
-            "0.27.0-nightly.20261210",
-            "0.26.0",
-            "0.25.0",
-            "0.24.0",
-            "0.23.0",
-            "0.22.0",
-        ]
-        .map(String::from)
-        .to_vec();
-        let running = vec!["0.23.0".to_string()];
-        let unused = unused_versions(&config, Some(&index), &installed, &running, &[]);
-        for version in &unused {
-            assert!(installed.contains(version));
-            assert!(!in_use.contains(version), "{version} is in use");
-            assert!(!running.contains(version), "{version} is running");
-        }
-        // What nothing needs goes
-        assert!(unused.contains(&"0.22.0".to_string()));
-        assert!(unused.contains(&"0.27.0-nightly.20261210".to_string()));
-        // Offline, an installation keeps what it ran last
-        let offline = unused_versions(&config, None, &installed, &[], &installed[..1]);
-        assert!(!offline.contains(&"0.24.0".to_string()));
-        assert!(!offline.contains(&installed[0]));
     }
 
     #[test]

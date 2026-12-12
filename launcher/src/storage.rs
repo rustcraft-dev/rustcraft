@@ -1,21 +1,11 @@
-//! What the launcher keeps on the disk, measured for the Settings: each installed version, the
-//! cache, the backups of worlds; and what can be given back: unused versions, the cache. Worlds
-//! are never touched here: they live in the game folders (`profiles/`, the game's own folder)
-//! and in `backups/`, which only the player removes.
+//! The parts of the launcher's folder the Settings show beside the versions: the cache, which
+//! can be emptied, and the backups of worlds, listed world by world (measured with the rest in
+//! `ui::disk`). Worlds are never touched here: they live in the game folders (`profiles/`, the
+//! game's own folder) and in `backups/`, which only the player removes.
 
 use std::{fs, io, path::Path};
 
 use crate::{install, paths::Layout};
-
-/// The sizes, read on a thread: walking the folders takes a moment.
-#[derive(Clone, Debug, Default)]
-pub struct Report {
-    /// Each installed version and its size, newest first.
-    pub versions: Vec<(String, u64)>,
-    /// The cache and the unfinished downloads.
-    pub cache: u64,
-    pub backups: Vec<Backup>,
-}
 
 /// The copies of one world, kept before a newer version opened it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,15 +14,6 @@ pub struct Backup {
     pub world: String,
     pub copies: usize,
     pub size: u64,
-}
-
-impl Report {
-    pub fn version_size(&self, version: &str) -> Option<u64> {
-        self.versions
-            .iter()
-            .find(|(v, _)| v == version)
-            .map(|(_, size)| *size)
-    }
 }
 
 fn names(folder: &Path) -> Vec<String> {
@@ -47,17 +28,9 @@ fn names(folder: &Path) -> Vec<String> {
     names
 }
 
-pub fn measure(layout: &Layout) -> Report {
-    let versions = install::installed(layout)
-        .into_iter()
-        .map(|v| {
-            let size = install::size_of(&layout.version(&v));
-            (v, size)
-        })
-        .collect();
-    let cache = install::size_of(&layout.cache()) + install::size_of(&layout.downloads());
-    let root = layout.backups();
-    let backups = names(&root)
+/// The copies of each world kept in `root` (`backups/<installation>/<world>/<copy>`).
+pub fn backups(root: &Path) -> Vec<Backup> {
+    names(root)
         .into_iter()
         .flat_map(|installation| {
             let folder = root.join(&installation);
@@ -71,12 +44,12 @@ pub fn measure(layout: &Layout) -> Report {
                 }
             })
         })
-        .collect();
-    Report {
-        versions,
-        cache,
-        backups,
-    }
+        .collect()
+}
+
+/// What the cache and the unfinished downloads take.
+pub fn cache_size(layout: &Layout) -> u64 {
+    install::size_of(&layout.cache()) + install::size_of(&layout.downloads())
 }
 
 /// Empties the cache (the index and the notes, read again when needed) and, unless a download
@@ -92,15 +65,6 @@ pub fn clear_cache(layout: &Layout, downloads_too: bool) -> io::Result<()> {
         }
     }
     Ok(())
-}
-
-/// Removes `versions` from the disk: their folders under `versions/`, nothing else. Returns how
-/// many went.
-pub fn remove_versions(layout: &Layout, versions: &[String]) -> usize {
-    versions
-        .iter()
-        .filter(|v| install::is_installed(layout, v) && install::remove(layout, v).is_ok())
-        .count()
 }
 
 #[cfg(test)]
@@ -130,28 +94,27 @@ mod tests {
     }
 
     #[test]
-    fn every_version_backup_and_the_cache_are_measured() {
+    fn every_world_backup_and_the_cache_are_measured() {
         let dir = tempfile::tempdir().unwrap();
         let layout = sample(dir.path());
-        let report = measure(&layout);
-        assert_eq!(report.versions.len(), install::installed(&layout).len());
-        assert!(report.versions.iter().all(|(_, size)| *size > 0));
-        assert!(report.cache > 0);
-        let backup = &report.backups[0];
+        assert!(cache_size(&layout) > 0);
+        let found = backups(&layout.backups());
+        let backup = &found[0];
         assert_eq!(
             (backup.installation.as_str(), backup.world.as_str()),
             ("nightly", "Home")
         );
         assert_eq!(backup.copies, 1);
         assert!(backup.size > 0);
+        // No backups yet: nothing, not an error
+        assert!(backups(&dir.path().join("missing")).is_empty());
     }
 
     #[test]
-    fn removing_versions_or_the_cache_never_touches_the_worlds() {
+    fn removing_a_version_or_the_cache_never_touches_the_worlds() {
         let dir = tempfile::tempdir().unwrap();
         let layout = sample(dir.path());
-        let removed = remove_versions(&layout, &["0.26.0".into(), "0.20.0".into()]);
-        assert_eq!(removed, 1);
+        install::remove(&layout, "0.26.0").unwrap();
         assert_eq!(install::installed(&layout), ["0.27.0"]);
         clear_cache(&layout, false).unwrap();
         assert!(!layout.cache().exists());
@@ -168,6 +131,6 @@ mod tests {
             .backups()
             .join("nightly/Home/1797000000/level.ron")
             .is_file());
-        assert_eq!(measure(&layout).backups.len(), 1);
+        assert_eq!(backups(&layout.backups()).len(), 1);
     }
 }

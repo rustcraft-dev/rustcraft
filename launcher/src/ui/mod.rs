@@ -37,7 +37,7 @@ use crate::{
     notes::Notes,
     official::{self, Official},
     paths::{self, Layout},
-    selfupdate, worlds,
+    selfupdate, storage, worlds,
 };
 
 /// Work done on a thread, polled each frame.
@@ -181,6 +181,16 @@ pub struct App {
     pub list_nightly: bool,
     /// The version whose notes are open in the Patch notes tab.
     pub notes_open: Option<String>,
+    /// What the list of the patch notes shows: its channels and the words searched.
+    pub notes_stable: bool,
+    pub notes_nightly: bool,
+    pub notes_search: String,
+    /// The section of the open notes asked from their contents, scrolled to at the next frame.
+    pub notes_jump: Option<usize>,
+    /// When the index was last asked for, in seconds since 1970.
+    pub index_checked: Option<u64>,
+    /// The window's last size and place, saved a moment after it stops changing.
+    window_moved: Option<Instant>,
     pub copied: Option<Instant>,
     /// The friends, read from the hub with the game's session.
     pub friends: friends::FriendsFeed,
@@ -244,6 +254,12 @@ impl App {
             list_stable: true,
             list_nightly: true,
             notes_open: None,
+            notes_stable: true,
+            notes_nightly: true,
+            notes_search: String::new(),
+            notes_jump: None,
+            index_checked: None,
+            window_moved: None,
             copied: None,
             friends: friends::FriendsFeed::new(),
             join_friend: None,
@@ -649,6 +665,115 @@ impl App {
         removed
     }
 
+    /// Empties the cache; the unfinished downloads too, unless one is under way.
+    pub fn clear_cache(&mut self) {
+        match storage::clear_cache(&self.layout, self.downloads.is_empty()) {
+            Ok(()) => self.info(self.t.cache_cleared),
+            Err(e) => self.error(format!("{}: {e}", self.t.save_failed)),
+        }
+        self.disk.changed();
+    }
+
+    /// What a bug report needs to know of this launcher, to paste.
+    pub fn diagnostics(&self) -> String {
+        let mut text = format!(
+            "Rustcraft Launcher {}\nSystem: {} {}\nIndex: {}{}\n",
+            selfupdate::VERSION,
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            self.index
+                .as_ref()
+                .map(|i| i.generated_at.as_str())
+                .unwrap_or("not read"),
+            if self.index_offline { " (offline)" } else { "" },
+        );
+        text.push_str(&format!("Installed: {}\n", self.installed.join(", ")));
+        for installation in &self.config.installations {
+            text.push_str(&format!(
+                "Installation {}: {:?}, runs {}, worlds {:?}\n",
+                installation.id,
+                installation.track,
+                self.version_of(&installation.id)
+                    .unwrap_or_else(|| "?".into()),
+                installation.worlds,
+            ));
+        }
+        let s = &self.config.settings;
+        text.push_str(&format!(
+            "Settings: after launch {:?}, shared settings {}, self-update {} (can replace: {}), nightlies {}, reduced motion {}\n",
+            s.after_launch,
+            s.share_settings,
+            s.check_updates,
+            self.updater.can_replace(),
+            s.show_nightly,
+            s.reduced_motion,
+        ));
+        text
+    }
+
+    /// The newest stable version with notes: the front of the News.
+    pub fn latest_news(&self) -> Option<Build> {
+        self.builds()
+            .into_iter()
+            .find(|b| b.channel == Channel::Stable && b.notes_url.is_some())
+    }
+
+    /// Whether the News hold a stable version the player has not seen.
+    pub fn news_unseen(&self) -> bool {
+        news_unseen(
+            self.latest_news().as_ref(),
+            self.config.settings.news_seen.as_deref(),
+        )
+    }
+
+    /// The News were seen: their mark goes until a newer stable version comes.
+    pub fn saw_news(&mut self) {
+        let Some(latest) = self.latest_news() else {
+            return;
+        };
+        if self.config.settings.news_seen.as_deref() != Some(latest.version.as_str()) {
+            self.config.settings.news_seen = Some(latest.version);
+            if self.snapshots.is_none() {
+                self.save();
+            }
+        }
+    }
+
+    /// Keeps the window's size and place, to open there next time: saved once it has not
+    /// changed for a moment, and when the launcher closes.
+    fn track_window(&mut self, ctx: &egui::Context) {
+        if self.snapshots.is_some() {
+            return;
+        }
+        let seen = ctx.input(|i| {
+            let viewport = i.viewport();
+            let inner = viewport.inner_rect?;
+            Some(config::Window {
+                width: inner.width(),
+                height: inner.height(),
+                x: viewport.outer_rect.map(|r| r.min.x),
+                y: viewport.outer_rect.map(|r| r.min.y),
+                maximized: viewport.maximized.unwrap_or(false),
+            })
+        });
+        if let Some(window) = seen {
+            let window = keep_window(self.config.window, window);
+            if self.config.window != Some(window) {
+                self.config.window = Some(window);
+                self.window_moved = Some(Instant::now());
+            }
+        }
+        if let Some(moved) = self.window_moved {
+            let rest = Duration::from_secs(2);
+            if moved.elapsed() >= rest {
+                self.window_moved = None;
+                self.save();
+            } else {
+                ctx.request_repaint_after(rest - moved.elapsed());
+            }
+        }
+    }
+
     /// The "Join" of a friend: plays the version that speaks the official server's protocol on
     /// the selected installation's folder (its account and settings), and its game joins the
     /// friend at start.
@@ -729,6 +854,7 @@ impl App {
         if let Some(result) = self.index_job.as_ref().and_then(Job::poll) {
             self.index_job = None;
             self.index_read = Some(Instant::now());
+            self.index_checked = Some(config::now());
             match result {
                 Ok((index, offline)) => {
                     self.index = Some(index);
@@ -799,6 +925,15 @@ impl App {
             // The game may have logged in or out, and saved its worlds
             self.friends.refresh_soon();
             self.disk.changed();
+            // Minimized when the game started, the launcher comes back when the last one ends
+            let s = &self.config.settings;
+            if s.after_launch == AfterLaunch::Minimize
+                && s.reopen_after_game
+                && self.games.len() == ended.len()
+            {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            }
         }
         for (n, exit) in ended.into_iter().rev() {
             let game = self.games.remove(n);
@@ -902,7 +1037,34 @@ pub fn unused_versions(
         .collect()
 }
 
+/// Whether `latest`, the newest stable version with notes, is newer than the one seen last.
+pub fn news_unseen(latest: Option<&Build>, seen: Option<&str>) -> bool {
+    match (latest, seen) {
+        (None, _) => false,
+        (Some(_), None) => true,
+        (Some(latest), Some(seen)) => crate::index::compare_versions(&latest.version, seen).is_gt(),
+    }
+}
+
+/// The window to remember from `seen`: a maximized window keeps the size and place it had
+/// before, to come back to them when it is restored.
+fn keep_window(before: Option<config::Window>, seen: config::Window) -> config::Window {
+    match before {
+        Some(before) if seen.maximized => config::Window {
+            maximized: true,
+            ..before
+        },
+        _ => seen,
+    }
+}
+
 impl eframe::App for App {
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if self.window_moved.take().is_some() {
+            self.save();
+        }
+    }
+
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         snapshots::pointer(self, ctx, raw_input);
     }
@@ -920,6 +1082,7 @@ impl eframe::App for App {
         }
         motion::set_reduced(&ctx, self.config.settings.reduced_motion);
         self.poll(&ctx);
+        self.track_window(&ctx);
         startup::poll(self, &ctx);
         signin::poll(self);
         account::poll(self, &ctx);
@@ -998,5 +1161,52 @@ mod tests {
             assert!(installed.contains(version));
         }
         assert!(unused.contains(&stray), "what nothing uses goes");
+        // Offline, an installation keeps what it ran last
+        let offline = unused_versions(&config, None, &[], &installed);
+        assert!(!offline.contains(&"0.1.0-nightly.1".to_string()));
+    }
+
+    #[test]
+    fn the_news_mark_stays_until_the_newest_stable_is_seen() {
+        let index = crate::index::Index::parse(&crate::index::tests::sample("http://x")).unwrap();
+        let latest = index.latest(Channel::Stable).cloned();
+        assert!(news_unseen(latest.as_ref(), None));
+        let version = latest.as_ref().unwrap().version.clone();
+        assert!(!news_unseen(latest.as_ref(), Some(&version)));
+        // A newer stable comes: marked again
+        assert!(news_unseen(latest.as_ref(), Some("0.1.0")));
+        // Seen with a launcher that knew a newer one: nothing to mark
+        assert!(!news_unseen(latest.as_ref(), Some("99.0.0")));
+        assert!(!news_unseen(None, None));
+    }
+
+    #[test]
+    fn a_maximized_window_remembers_its_size_before() {
+        let before = config::Window {
+            width: 1200.0,
+            height: 760.0,
+            x: Some(30.0),
+            y: Some(40.0),
+            maximized: false,
+        };
+        let full = config::Window {
+            width: before.width * 2.0,
+            height: before.height * 2.0,
+            x: Some(0.0),
+            y: Some(0.0),
+            maximized: true,
+        };
+        let kept = keep_window(Some(before), full);
+        assert!(kept.maximized);
+        assert_eq!(
+            (kept.width, kept.height, kept.x),
+            (before.width, before.height, before.x)
+        );
+        // Restored, it takes the size it is given
+        let moved = config::Window {
+            x: Some(90.0),
+            ..before
+        };
+        assert_eq!(keep_window(Some(kept), moved), moved);
     }
 }

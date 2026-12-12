@@ -390,9 +390,6 @@ texts! {
     used_by_nothing: "Used by no installation", "Utilisée par aucune installation";
     remove_unused: "Remove unused versions", "Supprimer les versions inutilisées";
     remove_unused_none: "Every installed version is used.", "Chaque version installée sert.";
-    remove_unused_confirm: "Remove the versions no installation uses ({})? Worlds and installations stay.", "Supprimer les versions qu'aucune installation n'utilise ({}) ? Les mondes et les installations restent.";
-    remove_versions: "Remove", "Supprimer";
-    versions_removed: "Versions removed: {}", "Versions supprimées : {}";
     cache: "Cache", "Cache";
     cache_hint: "Notes, list of versions and unfinished downloads: read again when needed.", "Notes, liste des versions et téléchargements inachevés : relus au besoin.";
     clear_cache: "Clear", "Vider";

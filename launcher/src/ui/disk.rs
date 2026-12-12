@@ -10,7 +10,7 @@ use std::{
 };
 
 use super::{App, Job};
-use crate::{install, worlds};
+use crate::{install, paths::Layout, storage, worlds};
 
 /// How often the sizes are measured again without a change the launcher made.
 const STALE: Duration = Duration::from_secs(300);
@@ -35,6 +35,10 @@ pub struct Usage {
     pub versions: HashMap<String, u64>,
     pub folders: HashMap<PathBuf, Folder>,
     pub backups: u64,
+    /// The backups world by world, for the Settings.
+    pub backup_worlds: Vec<storage::Backup>,
+    /// The cache and the unfinished downloads.
+    pub cache: u64,
 }
 
 impl Usage {
@@ -77,8 +81,10 @@ impl Disk {
     }
 }
 
-/// What is measured: the versions installed, the game folders of the installations, the backups.
-fn measure(versions: Vec<(String, PathBuf)>, folders: Vec<PathBuf>, backups: PathBuf) -> Usage {
+/// What is measured: the versions installed, the game folders of the installations, the backups
+/// and the cache of `layout`.
+fn measure(versions: Vec<(String, PathBuf)>, folders: Vec<PathBuf>, layout: &Layout) -> Usage {
+    let backups = layout.backups();
     Usage {
         versions: versions
             .into_iter()
@@ -95,6 +101,8 @@ fn measure(versions: Vec<(String, PathBuf)>, folders: Vec<PathBuf>, backups: Pat
             })
             .collect(),
         backups: install::size_of(&backups),
+        backup_worlds: storage::backups(&backups),
+        cache: storage::cache_size(layout),
     }
 }
 
@@ -125,8 +133,8 @@ pub fn poll(app: &mut App, ctx: &egui::Context) {
         .collect();
     folders.sort();
     folders.dedup();
-    let backups = app.layout.backups();
-    app.disk.job = Some(Job::spawn(ctx, move || measure(versions, folders, backups)));
+    let layout = app.layout.clone();
+    app.disk.job = Some(Job::spawn(ctx, move || measure(versions, folders, &layout)));
 }
 
 #[cfg(test)]
@@ -148,7 +156,7 @@ mod tests {
         let usage = measure(
             vec![("1".into(), version)],
             vec![game.clone(), dir.path().join("missing")],
-            dir.path().join("backups"),
+            &Layout::new(dir.path()),
         );
         assert!(usage.versions["1"] >= 300);
         let folder = usage.folder(&game).unwrap();
@@ -160,5 +168,6 @@ mod tests {
         // A folder not made yet is empty, not an error
         assert_eq!(usage.folder(&dir.path().join("missing")).unwrap().size, 0);
         assert_eq!(usage.backups, 0);
+        assert!(usage.backup_worlds.is_empty());
     }
 }

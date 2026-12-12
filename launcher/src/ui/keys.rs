@@ -1,6 +1,6 @@
-//! The keys of the window as a whole: Enter plays from the Play tab, Escape goes back. A window
-//! over the page, an open menu, a field being typed in and the installation form take their keys
-//! first.
+//! The keys of the window as a whole: Enter plays from the Play tab, Escape goes back, Ctrl+1,
+//! 2 and 3 open the game's tabs. A window over the page, an open menu, a field being typed in and
+//! the installation form take their keys first.
 
 use egui::{Context, Key};
 
@@ -51,6 +51,7 @@ pub fn command(place: Place, escape: bool) -> Option<Command> {
 }
 
 pub fn handle(app: &mut App, ctx: &Context) {
+    tabs(app, ctx);
     let (escape, enter) = ctx.input(|i| {
         (
             i.key_pressed(Key::Escape),
@@ -82,6 +83,35 @@ pub fn handle(app: &mut App, ctx: &Context) {
             app.tab = Tab::Play;
         }
         None => {}
+    }
+}
+
+/// Ctrl+1, 2 and 3: the tabs of the game, from any page, unless a window or a sign-in under way
+/// holds the launcher.
+fn tabs(app: &mut App, ctx: &Context) {
+    if app.startup.is_some() {
+        return;
+    }
+    let tab = ctx.input_mut(|i| {
+        [
+            (Key::Num1, Tab::Play),
+            (Key::Num2, Tab::Installations),
+            (Key::Num3, Tab::PatchNotes),
+        ]
+        .into_iter()
+        .find(|(key, _)| i.consume_key(egui::Modifiers::COMMAND, *key))
+        .map(|(_, tab)| tab)
+    });
+    let Some(tab) = tab else {
+        return;
+    };
+    if app.dialog.is_none() && app.sign_in.as_ref().is_none_or(|s| !s.busy()) {
+        app.sign_in = None;
+        app.page = Page::Game;
+        if tab == Tab::PatchNotes && app.tab != tab {
+            app.notes_open = None;
+        }
+        app.tab = tab;
     }
 }
 

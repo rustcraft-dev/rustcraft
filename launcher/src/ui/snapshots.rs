@@ -71,6 +71,19 @@ const STEPS: &[&str] = &[
     "new-folder",
     "free-space",
     "toast",
+    // Notes, news, settings, sign-in (finish pass B2)
+    "notes-row-hover",
+    "notes-stable-only",
+    "notes-search",
+    "notes-contents",
+    "news-hover",
+    "news-mark",
+    "settings-storage",
+    "settings-bottom",
+    "keyboard-focus",
+    "sign-in-password-shown",
+    "account-loading",
+    "loading-index",
 ];
 
 pub struct Snapshots {
@@ -85,6 +98,11 @@ pub struct Snapshots {
     pointer: Option<egui::Pos2>,
     /// How far the click of a `Target::Click` went: 0 moved there, 1 pressed, 2 released.
     click: u8,
+    /// How far down the page is scrolled at the start of this step, and Tab presses to send.
+    scroll: f32,
+    tabs: usize,
+    /// The index, kept aside while a step shows the launcher reading it.
+    index: Option<crate::index::Index>,
 }
 
 /// What the pointer rests on in a step.
@@ -129,6 +147,32 @@ pub fn pointer(app: &mut App, ctx: &egui::Context, input: &mut egui::RawInput) {
             .map(|r| egui::pos2(r.right() - 42.0, r.center().y)),
         Some(Target::Hover(key) | Target::Click(key)) => marked(ctx, key),
     };
+    // A scroll asked by the step: the wheel turned over the middle of the page
+    if snapshots.scroll != 0.0 {
+        let middle = ctx.content_rect().center() + egui::vec2(120.0, 0.0);
+        input.events.push(egui::Event::PointerMoved(middle));
+        input.events.push(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -snapshots.scroll),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::NONE,
+            source: egui::MouseWheelSource::Wheel,
+        });
+        snapshots.scroll = 0.0;
+        snapshots.pointer = Some(middle);
+    }
+    if snapshots.tabs > 0 {
+        snapshots.tabs -= 1;
+        for pressed in [true, false] {
+            input.events.push(egui::Event::Key {
+                key: egui::Key::Tab,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
+    }
     if at != snapshots.pointer {
         input.events.push(match at {
             Some(at) => egui::Event::PointerMoved(at),
@@ -165,6 +209,9 @@ impl Snapshots {
             target: None,
             pointer: None,
             click: 0,
+            scroll: 0.0,
+            tabs: 0,
+            index: None,
         })
     }
 }
@@ -188,9 +235,31 @@ pub fn run(app: &mut App, ctx: &egui::Context) {
             Some(&"installations-hover") => Some(Target::Hover("card")),
             Some(&"installations-menu") => Some(Target::Click("card-more")),
             Some(&"installations-sort") => Some(Target::Click("sort")),
+            Some(&"notes-row-hover") => Some(Target::Hover("notes-row")),
+            Some(&"news-hover") => Some(Target::Hover("news-card")),
             _ => None,
         };
         snapshots.click = 0;
+        snapshots.scroll = match STEPS.get(snapshots.step) {
+            Some(&"settings-storage") => 560.0,
+            Some(&"settings-bottom") => 4000.0,
+            _ => 0.0,
+        };
+        snapshots.tabs = match STEPS.get(snapshots.step) {
+            Some(&"keyboard-focus") => 2,
+            _ => 0,
+        };
+        // The index comes back after the step that shows it read
+        if let Some(index) = snapshots.index.take() {
+            app.index = Some(index);
+            app.index_job = None;
+        }
+        if STEPS.get(snapshots.step) == Some(&"loading-index") {
+            snapshots.index = app.index.take();
+            app.index_job = Some(Job::spawn(ctx, || loop {
+                std::thread::sleep(Duration::from_secs(3600));
+            }));
+        }
         app.dialog = None;
         app.toast = None;
         app.games.clear();
@@ -454,6 +523,59 @@ fn enter(app: &mut App, ctx: &egui::Context, step: &str) {
                     name: "Brindle".into(),
                 }),
             }));
+        }
+        "notes-row-hover" | "notes-stable-only" | "notes-search" => {
+            app.tab = Tab::PatchNotes;
+            app.notes_open = None;
+            app.notes_nightly = step != "notes-stable-only";
+            app.notes_search = if step == "notes-search" {
+                "launcher".into()
+            } else {
+                String::new()
+            };
+        }
+        // A version's notes, read down to their second section
+        "notes-contents" => {
+            app.notes_search.clear();
+            app.notes_nightly = true;
+            let newest = app.builds().into_iter().find(|b| b.notes_url.is_some());
+            if let Some(build) = newest {
+                app.open_notes(&build.version);
+                app.notes_jump = Some(1);
+            }
+        }
+        "news-hover" => app.page = Page::News,
+        // A stable version not seen yet: the mark of the side bar
+        "news-mark" => {
+            app.tab = Tab::Play;
+            app.config.settings.news_seen = None;
+        }
+        // The keyboard's ring, Tab after Tab from the top of the window
+        "keyboard-focus" => {
+            app.tab = Tab::PatchNotes;
+            app.notes_open = None;
+        }
+        "settings-storage" | "settings-bottom" => app.page = Page::Settings,
+        "sign-in-password-shown" => {
+            app.tab = Tab::Play;
+            app.friends.show(crate::friends::Friends::NoAccount, None);
+            sign_in_step(app, ctx, "sign-in");
+            if let Some(screen) = app.sign_in.as_mut() {
+                screen.shown = true;
+            }
+        }
+        "account-loading" => {
+            sample_account(app);
+            app.page = Page::Account;
+            app.account.show(
+                account::State::Loading,
+                None,
+                crate::friends::GameNames::default(),
+            );
+        }
+        "loading-index" => {
+            app.tab = Tab::PatchNotes;
+            app.notes_open = None;
         }
         "account-signed-out" => {
             app.friends.show(crate::friends::Friends::NoAccount, None);
