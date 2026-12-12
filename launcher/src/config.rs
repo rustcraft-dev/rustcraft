@@ -155,11 +155,26 @@ impl Default for Settings {
     }
 }
 
+/// How the installations are listed.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Sort {
+    #[default]
+    LastPlayed,
+    Name,
+    /// The order of `installations`, which the player arranges by dragging.
+    Custom,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Config {
+    /// In the order the player gave them (`Sort::Custom`).
     pub installations: Vec<Installation>,
     #[serde(default)]
     pub selected: Option<String>,
+    /// The order of the Installations tab.
+    #[serde(default)]
+    pub sort: Sort,
     #[serde(default)]
     pub settings: Settings,
 }
@@ -217,6 +232,7 @@ impl Default for Config {
                 ),
             ],
             selected: Some("stable".into()),
+            sort: Sort::default(),
             settings: Settings::default(),
         }
     }

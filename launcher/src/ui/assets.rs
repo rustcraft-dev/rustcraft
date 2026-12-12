@@ -63,6 +63,11 @@ impl Picture {
 
 /// Draws `picture` over `rect`, cropped to fill it.
 pub fn cover(ui: &egui::Ui, picture: Picture, rect: egui::Rect) {
+    cover_with(ui, picture, rect, 1.0, 1.0);
+}
+
+/// As [`cover`], `zoom` times closer (1 or more, towards the middle) and at `opacity`.
+pub fn cover_with(ui: &egui::Ui, picture: Picture, rect: egui::Rect, zoom: f32, opacity: f32) {
     use egui::{Pos2, Rect};
     let aspect = picture.aspect();
     let wanted = rect.width() / rect.height().max(1.0);
@@ -79,8 +84,11 @@ pub fn cover(ui: &egui::Ui, picture: Picture, rect: egui::Rect) {
             Pos2::new((1.0 + w) / 2.0, 1.0),
         )
     };
+    let zoom = zoom.max(1.0);
+    let uv = Rect::from_center_size(uv.center(), uv.size() / zoom);
     let (uri, bytes) = picture.bytes();
     egui::Image::from_bytes(uri, bytes)
         .uv(uv)
+        .tint(egui::Color32::WHITE.gamma_multiply(opacity.clamp(0.0, 1.0)))
         .paint_at(ui, rect);
 }

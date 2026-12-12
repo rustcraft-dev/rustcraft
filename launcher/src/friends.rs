@@ -103,12 +103,18 @@ impl Source {
     }
 }
 
+/// What a request of the list brings back: the friends and the requests to answer, and the
+/// name of the account it was asked with.
+type Answer = ((Friends, usize), Option<String>);
+
 /// The friends' list, asked in the background and kept fresh.
 pub struct FriendsFeed {
     state: Friends,
     /// The name of the account the game is logged in to.
     player: Option<String>,
-    job: Option<mpsc::Receiver<(Friends, Option<String>)>>,
+    /// The friend requests the player has to answer.
+    requests: usize,
+    job: Option<mpsc::Receiver<Answer>>,
     /// When the last answer came.
     read: Option<Instant>,
     /// Shows what [`show`](Self::show) gave and asks nothing: the review snapshots.
@@ -126,6 +132,7 @@ impl FriendsFeed {
         Self {
             state: Friends::Loading,
             player: None,
+            requests: 0,
             job: None,
             read: None,
             frozen: false,
@@ -141,8 +148,19 @@ impl FriendsFeed {
         self.player.as_deref()
     }
 
+    /// The friend requests waiting for the player's answer.
+    pub fn requests(&self) -> usize {
+        self.requests
+    }
+
     /// Shows `state` and `player` from now on, without asking the hub: the review snapshots.
     pub fn show(&mut self, state: Friends, player: Option<String>) {
+        self.show_requests(state, player, 0);
+    }
+
+    /// As [`show`](Self::show), with `requests` waiting for an answer.
+    pub fn show_requests(&mut self, state: Friends, player: Option<String>, requests: usize) {
+        self.requests = requests;
         self.state = state;
         self.player = player;
         self.job = None;
@@ -155,8 +173,13 @@ impl FriendsFeed {
         if self.frozen {
             return;
         }
-        if let Some((answer, player)) = self.job.as_ref().and_then(|job| job.try_recv().ok()) {
+        if let Some(((answer, requests), player)) =
+            self.job.as_ref().and_then(|job| job.try_recv().ok())
+        {
             self.job = None;
+            if matches!(answer, Friends::Ready(_) | Friends::NoAccount) {
+                self.requests = requests;
+            }
             self.read = Some(Instant::now());
             self.state = next_state(&self.state, answer);
             // A session the hub no longer knows signs the player out, whatever the file says
@@ -172,7 +195,7 @@ impl FriendsFeed {
             let ctx = ctx.clone();
             thread::spawn(move || {
                 let player = read_account(&source.folders).map(|a| a.username);
-                let _ = sender.send((fetch(&source), player));
+                let _ = sender.send((fetch_with_requests(&source), player));
                 ctx.request_repaint();
             });
             self.job = Some(receiver);
@@ -200,6 +223,7 @@ impl FriendsFeed {
     /// The launcher logged out: no account from now on, whatever an answer on its way says.
     pub fn signed_out(&mut self) {
         self.player = None;
+        self.requests = 0;
         self.state = Friends::NoAccount;
         self.job = None;
         self.read = Some(Instant::now());
@@ -216,20 +240,30 @@ fn next_state(current: &Friends, answer: Friends) -> Friends {
 }
 
 /// Asks the hub of the account for its friends.
+#[cfg(test)]
 fn fetch(source: &Source) -> Friends {
+    fetch_with_requests(source).0
+}
+
+/// Asks the hub of the account for its friends, and the requests that wait for an answer.
+fn fetch_with_requests(source: &Source) -> (Friends, usize) {
     let Some(account) = read_account(&source.folders) else {
-        return Friends::NoAccount;
+        return (Friends::NoAccount, 0);
     };
     let url = format!("{}/v1/friends", account.hub.trim_end_matches('/'));
     match net::get_text_authorized(&url, &account.session) {
-        Err(e) if net::is_unauthorized(&e) => Friends::NoAccount,
-        Err(e) => Friends::Error(e.to_string()),
+        Err(e) if net::is_unauthorized(&e) => (Friends::NoAccount, 0),
+        Err(e) => (Friends::Error(e.to_string()), 0),
         Ok(text) => match parse_view(&text) {
             Ok(view) => {
                 let names = GameNames::load(source.data.as_deref(), source.french, &view);
-                Friends::Ready(friends_of(view, &names, source.french))
+                let requests = view.incoming.len();
+                (
+                    Friends::Ready(friends_of(view, &names, source.french)),
+                    requests,
+                )
             }
-            Err(e) => Friends::Error(e.to_string()),
+            Err(e) => (Friends::Error(e.to_string()), 0),
         },
     }
 }
@@ -279,6 +313,9 @@ pub(crate) fn read_account(folders: &[PathBuf]) -> Option<Account> {
 struct View {
     #[serde(default)]
     friends: Vec<HubFriend>,
+    /// The requests sent to the player: only counted.
+    #[serde(default)]
+    incoming: Vec<serde::de::IgnoredAny>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -533,6 +570,20 @@ mod tests {
             assert_eq!(friend.online, !["G", "H"].contains(&friend.name.as_str()));
         }
         assert!(friends[0].joinable && !friends[1].joinable);
+    }
+
+    #[test]
+    fn the_requests_to_answer_are_counted_and_none_is_none() {
+        let view = parse_view(
+            r#"{"friends":[],"incoming":[
+                {"player":{"account":"f","name":"F"},"sent_secs":600},
+                {"player":{"account":"g","name":"G"},"sent_secs":9}
+            ],"outgoing":[{"player":{"account":"h","name":"H"},"sent_secs":1}]}"#,
+        )
+        .unwrap();
+        // Those the player sent wait for others, not for the player
+        assert_eq!(view.incoming.len(), 2);
+        assert!(parse_view(r#"{"friends":[]}"#).unwrap().incoming.is_empty());
     }
 
     #[test]

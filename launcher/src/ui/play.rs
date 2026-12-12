@@ -1,20 +1,20 @@
-//! The Play tab: a picture of the game over the whole page with what the version brings, and a
-//! bar across the bottom: the installation to play at the left, the big button in the middle
-//! (or the download under way), the player at the right.
+//! The Play tab: the pictures of the game over the whole page, one after the other, with what
+//! the version brings, and a bar across the bottom: the installation to play at the left, the
+//! big button in the middle (or the download under way), the player at the right.
 
 use egui::{pos2, vec2, Align2, Color32, Pos2, Rect, RichText, Sense, Ui, UiBuilder};
 
 use super::{
     assets::{self, Picture},
-    motion,
-    shell::GUTTER,
+    installations, motion,
+    shell::{self, GUTTER},
     theme::{self, c},
     widgets::{self, Button, Tone, Variant},
     App,
 };
 use crate::{
     config::{Installation, Track},
-    i18n::fill,
+    i18n::{self, fill},
     index::version_label,
     install::Stage,
 };
@@ -33,6 +33,10 @@ pub fn picture_of(installation: &Installation) -> Picture {
     }
 }
 
+/// How long the big button says "Launching…" once the game is started: the time a build takes
+/// to open its window.
+pub const LAUNCHING_SECONDS: u64 = 8;
+
 /// What the big button does for an installation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -41,21 +45,25 @@ pub enum Action {
     Install,
     /// A newer version than the one it ran last is to download.
     Update,
+    /// Its game was just started: its window is on its way.
+    Launching,
     Playing,
     Downloading,
 }
 
 /// What the big button of `installation` does, given the version it runs now, whether that
-/// version is installed, downloading, and whether its game runs.
+/// version is installed, downloading, and for how many seconds its game has run.
 pub fn action(
     installation: &Installation,
     version: Option<&str>,
     installed: &[String],
     downloading: bool,
-    running: bool,
+    running: Option<u64>,
 ) -> Action {
-    if running {
-        return Action::Playing;
+    match running {
+        Some(seconds) if seconds < LAUNCHING_SECONDS => return Action::Launching,
+        Some(_) => return Action::Playing,
+        None => {}
     }
     if downloading {
         return Action::Downloading;
@@ -76,6 +84,155 @@ pub fn action(
     }
 }
 
+/// How long a picture of the Play tab stays before the next one comes.
+pub const BACKDROP_EVERY: f32 = 8.0;
+/// How long the next picture takes to come over the last.
+const BACKDROP_FADE: f32 = 1.2;
+/// How much closer a picture gets while it stays: hardly seen, it keeps the page alive.
+const BACKDROP_ZOOM: f32 = 0.035;
+
+/// The pictures behind the Play tab, one after the other.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Backdrop {
+    /// The picture shown, of `Picture::ALL`.
+    pub shown: usize,
+    /// The one it comes over, while it fades in.
+    pub previous: Option<usize>,
+    /// Seconds since `shown` came, counted only while the pictures move.
+    pub elapsed: f32,
+}
+
+impl Backdrop {
+    pub fn new(shown: usize) -> Self {
+        Self {
+            shown,
+            previous: None,
+            elapsed: 0.0,
+        }
+    }
+
+    /// `dt` seconds later, among `count` pictures; `moving` false holds it as it is.
+    pub fn step(self, dt: f32, moving: bool, count: usize) -> Self {
+        if !moving || count == 0 {
+            return self;
+        }
+        let elapsed = self.elapsed + dt.max(0.0);
+        if elapsed < BACKDROP_EVERY {
+            return Self { elapsed, ..self };
+        }
+        Self {
+            shown: (self.shown + 1) % count,
+            previous: Some(self.shown),
+            elapsed: elapsed - BACKDROP_EVERY,
+        }
+    }
+
+    /// Picture `n`, chosen by its dash.
+    pub fn choose(self, n: usize) -> Self {
+        if n == self.shown {
+            return self;
+        }
+        Self {
+            shown: n,
+            previous: Some(self.shown),
+            elapsed: 0.0,
+        }
+    }
+
+    /// How far the picture shown has come over the last one.
+    pub fn fade(self, reduced: bool) -> f32 {
+        if reduced || self.previous.is_none() {
+            return 1.0;
+        }
+        egui::emath::easing::cubic_in_out((self.elapsed / BACKDROP_FADE).clamp(0.0, 1.0))
+    }
+
+    /// How close the picture shown is, from 1.
+    pub fn zoom(self) -> f32 {
+        1.0 + BACKDROP_ZOOM * self.elapsed / BACKDROP_EVERY
+    }
+}
+
+/// The pictures of the hero, and the dashes that choose one. They move on while the window has
+/// the focus and no game runs, with the animations on.
+fn backdrop(app: &App, ui: &mut Ui, hero: Rect, installation: &Installation) {
+    let ctx = ui.ctx().clone();
+    let id = egui::Id::unique("play-backdrop");
+    let now = ctx.input(|i| i.time);
+    let reduced = motion::reduced(&ctx);
+    let focused = ctx.input(|i| i.viewport().focused.unwrap_or(true));
+    let moving = !reduced && focused && app.games.is_empty();
+    let first = Picture::ALL
+        .iter()
+        .position(|p| *p == picture_of(installation))
+        .unwrap_or_default();
+    let (last, then) = ctx
+        .data(|d| d.get_temp::<(Backdrop, f64)>(id))
+        .unwrap_or((Backdrop::new(first), now));
+    // A long gap (the window hidden, another tab) is not a jump
+    let dt = ((now - then) as f32).min(0.1);
+    let state = last.step(dt, moving, Picture::ALL.len());
+
+    let fade = state.fade(reduced);
+    if let Some(previous) = state.previous.filter(|_| fade < 1.0) {
+        let zoom = 1.0 + BACKDROP_ZOOM * (1.0 + state.elapsed / BACKDROP_EVERY);
+        assets::cover_with(ui, Picture::ALL[previous], hero, zoom, 1.0);
+    }
+    let zoom = if reduced { 1.0 } else { state.zoom() };
+    assets::cover_with(ui, Picture::ALL[state.shown], hero, zoom, fade);
+    ctx.data_mut(|d| d.insert_temp(id, (state, now)));
+    if moving {
+        if state.fade(reduced) < 1.0 {
+            ctx.request_repaint();
+        } else {
+            // The zoom creeps: a frame now and then is enough
+            ctx.request_repaint_after(std::time::Duration::from_millis(40));
+        }
+    }
+}
+
+/// The dashes that choose a picture, at the bottom right of the hero, over its veils.
+fn backdrop_dashes(app: &App, ui: &mut Ui, hero: Rect) {
+    let ctx = ui.ctx().clone();
+    let id = egui::Id::unique("play-backdrop");
+    let Some((mut state, then)) = ctx.data(|d| d.get_temp::<(Backdrop, f64)>(id)) else {
+        return;
+    };
+    let (dash, gap) = (vec2(22.0, 3.0), 6.0);
+    let count = Picture::ALL.len() as f32;
+    let left = hero.right() - GUTTER - count * dash.x - (count - 1.0) * gap;
+    for n in 0..Picture::ALL.len() {
+        let x = left + n as f32 * (dash.x + gap);
+        let hit = Rect::from_min_size(pos2(x, hero.bottom() - 26.0), vec2(dash.x, 18.0));
+        let response = ui.interact(hit, id.with(n), Sense::click());
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::Role::RadioButton,
+                true,
+                n == state.shown,
+                format!("{} {}", app.t.picture, n + 1),
+            )
+        });
+        let hover = motion::hover(&ctx, response.id, response.hovered());
+        let lit = motion::toggle(&ctx, id.with(("lit", n)), n == state.shown, motion::HOVER);
+        let color = motion::mix(
+            theme::alpha(c::FG_STRONG, 0.35 + 0.3 * hover),
+            c::ACCENT,
+            lit,
+        );
+        ui.painter().rect_filled(
+            Rect::from_min_size(pos2(x, hit.center().y - dash.y / 2.0), dash),
+            0.0,
+            color,
+        );
+        if response.clicked() {
+            state = state.choose(n);
+            ctx.data_mut(|d| d.insert_temp(id, (state, then)));
+            ctx.request_repaint();
+        }
+    }
+}
+
 pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
     let bar = Rect::from_min_max(pos2(rect.left(), rect.bottom() - BAR), rect.max);
     let hero = Rect::from_min_max(rect.min, pos2(rect.right(), bar.top()));
@@ -83,7 +240,7 @@ pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
     let Some(installation) = app.config.get(&id).cloned() else {
         return;
     };
-    assets::cover(ui, picture_of(&installation), hero);
+    backdrop(app, ui, hero, &installation);
     gradient(
         ui.painter(),
         hero,
@@ -117,6 +274,7 @@ pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
             hero.bottom() - 20.0,
         ),
     );
+    backdrop_dashes(app, ui, hero);
     ui.scope_builder(
         UiBuilder::new()
             .max_rect(teaser)
@@ -256,10 +414,37 @@ fn teaser_text(app: &mut App, ui: &mut Ui, installation: &Installation) {
     });
 }
 
-/// The installation that the big button plays: its icon, name and version; a click opens the
-/// list of the installations to choose another.
+/// What the selector says under an installation's name: its version, when it was played, and
+/// what its folder takes once measured.
+fn selector_line(app: &App, installation: &Installation) -> String {
+    let t = app.t;
+    let mut parts = vec![app
+        .version_of(&installation.id)
+        .map_or_else(|| "…".into(), |v| version_label(&v))];
+    parts.push(match installation.last_played {
+        Some(at) => i18n::ago(t, at),
+        None => t.never_played.to_string(),
+    });
+    let folder = app.config.game_folder(&app.layout, installation);
+    if let Some(size) = app
+        .disk
+        .usage
+        .as_ref()
+        .and_then(|u| u.folder(&folder))
+        .map(|f| f.size)
+        .filter(|size| *size > 0)
+    {
+        parts.push(theme::size(size, app.french()));
+    }
+    parts.join(" · ")
+}
+
+/// The installation that the big button plays: its icon, name, version, last game and size; a
+/// click opens the list of the installations to choose another, which the arrows walk and Enter
+/// plays.
 fn installation_selector(app: &mut App, ui: &mut Ui, rect: Rect, installation: &Installation) {
     let t = app.t;
+    let ctx = ui.ctx().clone();
     let response = ui.interact(
         rect,
         egui::Id::unique("installation-selector"),
@@ -267,7 +452,11 @@ fn installation_selector(app: &mut App, ui: &mut Ui, rect: Rect, installation: &
     );
     response
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &installation.name));
-    let hover = motion::hover(ui.ctx(), response.id, response.hovered());
+    super::snapshots::mark(&ctx, "selector", rect.center());
+    let popup_id = egui::Popup::default_response_id(&response);
+    let open = egui::Popup::is_id_open(&ctx, popup_id);
+    let hover = motion::hover(&ctx, response.id, response.hovered() || open);
+    let turned = motion::toggle(&ctx, response.id.with("open"), open, motion::HOVER);
     let painter = ui.painter();
     painter.rect_filled(rect, 0.0, motion::mix(c::BG, c::SURFACE_2, hover));
     painter.rect_stroke(
@@ -292,32 +481,77 @@ fn installation_selector(app: &mut App, ui: &mut Ui, rect: Rect, installation: &
         c::FG_STRONG,
         text.width(),
     );
-    let version = app
-        .version_of(&installation.id)
-        .map_or_else(|| "…".into(), |v| version_label(&v));
-    clipped.text(
+    let response = widgets::fitted_text(
+        &clipped,
+        response,
         pos2(text.left(), rect.top() + 28.0),
-        Align2::LEFT_TOP,
-        version,
-        theme::body_font(12.5),
+        &selector_line(app, installation),
+        theme::body_font(12.0),
         c::MUTED,
+        text.width(),
     );
-    painter.text(
-        pos2(rect.right() - 16.0, rect.center().y),
-        Align2::CENTER_CENTER,
-        "▴",
-        theme::body_font(14.0),
+    // A chevron that turns over when the list is open
+    let center = pos2(rect.right() - 16.0, rect.center().y);
+    let flip = 1.0 - 2.0 * turned;
+    painter.add(egui::Shape::convex_polygon(
+        vec![
+            center + vec2(-5.0, 3.0 * flip),
+            center + vec2(5.0, 3.0 * flip),
+            center + vec2(0.0, -3.0 * flip),
+        ],
         motion::mix(c::FG_2, c::FG_STRONG, hover),
-    );
+        egui::Stroke::NONE,
+    ));
+
+    // The list, in the order of the Installations tab; the arrows move a highlight in it
+    let list: Vec<Installation> =
+        installations::visible(&app.config.installations, "", app.config.sort, true, true)
+            .into_iter()
+            .cloned()
+            .collect();
+    let highlight_id = egui::Id::unique("selector-highlight");
+    let current = list.iter().position(|i| i.id == installation.id);
+    let mut highlight = if open {
+        ctx.data(|d| d.get_temp::<usize>(highlight_id))
+            .or(current)
+            .unwrap_or_default()
+    } else {
+        current.unwrap_or_default()
+    };
     let mut chosen = None;
-    egui::Popup::menu(&response)
+    let mut play = false;
+    if open && !list.is_empty() {
+        let (down, up, enter) = ctx.input_mut(|i| {
+            (
+                i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
+                i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
+                i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
+            )
+        });
+        if down {
+            highlight = (highlight + 1) % list.len();
+        }
+        if up {
+            highlight = (highlight + list.len() - 1) % list.len();
+        }
+        if enter {
+            chosen = list.get(highlight).map(|i| i.id.clone());
+            play = true;
+        }
+    }
+    ctx.data_mut(|d| d.insert_temp(highlight_id, highlight));
+    let shown = egui::Popup::menu(&response)
         .align(egui::RectAlign::TOP_START)
         .width(rect.width().max(300.0))
         .frame(widgets::menu_frame())
         .show(|ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
-            for other in app.config.installations.clone() {
-                if selector_row(app, ui, &other, other.id == installation.id).clicked() {
+            for (n, other) in list.iter().enumerate() {
+                let row = selector_row(app, ui, other, other.id == installation.id, n == highlight);
+                if row.hovered() {
+                    ui.ctx().data_mut(|d| d.insert_temp(highlight_id, n));
+                }
+                if row.clicked() {
                     chosen = Some(other.id.clone());
                 }
             }
@@ -326,11 +560,18 @@ fn installation_selector(app: &mut App, ui: &mut Ui, rect: Rect, installation: &
                 chosen = Some(String::new());
             }
         });
+    widgets::opening(&ctx, shown, true);
+    if play {
+        egui::Popup::close_id(&ctx, popup_id);
+    }
     match chosen.as_deref() {
         Some("") => app.tab = super::Tab::Installations,
         Some(id) => {
             app.config.selected = Some(id.to_string());
             app.save();
+            if play {
+                app.play(&ctx, id);
+            }
         }
         None => {}
     }
@@ -341,15 +582,24 @@ fn selector_row(
     ui: &mut Ui,
     installation: &Installation,
     chosen: bool,
+    highlighted: bool,
 ) -> egui::Response {
     let width = ui.available_width();
     let (rect, response) = ui.allocate_exact_size(vec2(width, 44.0), Sense::click());
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::MenuItem, true, chosen, &installation.name)
     });
-    widgets::row_hover(ui, rect, &response, chosen);
+    widgets::row_hover(ui, rect, &response, chosen || highlighted);
     let painter = ui.painter();
-    let icon = Rect::from_min_size(rect.min + vec2(6.0, 6.0), vec2(32.0, 32.0));
+    if chosen {
+        // The one played now: the accent's edge at its left
+        painter.rect_filled(
+            Rect::from_min_size(rect.min, vec2(3.0, rect.height())),
+            0.0,
+            c::ACCENT,
+        );
+    }
+    let icon = Rect::from_min_size(rect.min + vec2(8.0, 6.0), vec2(32.0, 32.0));
     widgets::slot(painter, icon, installation.icon());
     let clip = Rect::from_min_max(pos2(icon.right() + 10.0, rect.top()), rect.max);
     let clipped = painter.with_clip_rect(clip);
@@ -362,33 +612,39 @@ fn selector_row(
         c::FG_STRONG,
         clip.width() - 8.0,
     );
-    clipped.text(
+    widgets::fitted_text(
+        &clipped,
+        response,
         pos2(clip.left(), rect.top() + 24.0),
-        Align2::LEFT_TOP,
-        app.version_of(&installation.id)
-            .map_or_else(|| "…".into(), |v| version_label(&v)),
+        &selector_line(app, installation),
         theme::body_font(12.0),
         c::MUTED,
-    );
-    response
+        clip.width() - 8.0,
+    )
 }
 
 /// The big button: play, install, update, or the game under way.
 fn play_button(app: &mut App, ui: &mut Ui, rect: Rect, installation: &Installation) {
     let t = app.t;
     let version = app.version_of(&installation.id);
+    let running = app
+        .game_of(&installation.id)
+        .map(|g| g.started.elapsed().as_secs());
     let action = action(
         installation,
         version.as_deref(),
         &app.installed,
         false,
-        app.game_of(&installation.id).is_some(),
+        running,
     );
+    let minutes = running.unwrap_or_default() / 60;
     let label = match action {
-        Action::Play | Action::Downloading => t.play,
-        Action::Install => t.install,
-        Action::Update => t.update,
-        Action::Playing => t.playing,
+        Action::Play | Action::Downloading => t.play.to_string(),
+        Action::Install => t.install.to_string(),
+        Action::Update => t.update.to_string(),
+        Action::Launching => t.launching.to_string(),
+        Action::Playing if minutes == 0 => t.playing.to_string(),
+        Action::Playing => fill(t.playing_for, &[&minutes.to_string()]),
     };
     let under = matches!(action, Action::Install | Action::Update)
         .then(|| {
@@ -399,7 +655,7 @@ fn play_button(app: &mut App, ui: &mut Ui, rect: Rect, installation: &Installati
                 .map(|size| fill(t.size_to_download, &[&theme::size(size, app.french())]))
         })
         .flatten();
-    let enabled = action != Action::Playing;
+    let enabled = !matches!(action, Action::Playing | Action::Launching);
     let response = ui.interact(
         rect,
         egui::Id::unique("play-button"),
@@ -409,19 +665,54 @@ fn play_button(app: &mut App, ui: &mut Ui, rect: Rect, installation: &Installati
             Sense::hover()
         },
     );
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, &label));
     let look = widgets::button_face(ui, rect, &response, Variant::Primary, false);
     let painter = ui.painter();
     let ink = look.ink;
     let shift = look.offset.y;
-    let lift = if under.is_some() { 8.0 } else { 0.0 };
+    let launching = action == Action::Launching && !motion::reduced(ui.ctx());
+    let lift = if under.is_some() || launching {
+        8.0
+    } else {
+        0.0
+    };
+    // A long label (the minutes of a game) in a smaller size rather than over the edges
+    let size = if painter
+        .layout_no_wrap(label.clone(), theme::display_font(26.0), ink)
+        .size()
+        .x
+        > rect.width() - 28.0
+    {
+        20.0
+    } else {
+        26.0
+    };
     painter.text(
         pos2(rect.center().x, rect.center().y - lift + shift - 1.0),
         Align2::CENTER_CENTER,
         label,
-        theme::display_font(26.0),
+        theme::display_font(size),
         ink,
     );
+    if launching {
+        // A band that runs along a track: the window is on its way
+        let track = Rect::from_min_max(
+            pos2(rect.left() + 40.0, rect.center().y + 13.0),
+            pos2(rect.right() - 40.0, rect.center().y + 17.0),
+        );
+        painter.rect_filled(track, 0.0, theme::alpha(ink, 0.2));
+        let time = ui.ctx().input(|i| i.time) as f32;
+        let at = (time / 1.4).fract() * 1.4 - 0.4;
+        let band = Rect::from_min_max(
+            pos2(track.left() + track.width() * at.max(0.0), track.top()),
+            pos2(
+                track.left() + track.width() * (at + 0.4).min(1.0),
+                track.bottom(),
+            ),
+        );
+        painter.rect_filled(band, 0.0, theme::alpha(ink, 0.7));
+        ui.ctx().request_repaint();
+    }
     if let Some(under) = under {
         painter.text(
             pos2(rect.center().x, rect.center().y + 16.0 + shift),
@@ -500,31 +791,64 @@ fn download_bar(app: &mut App, ui: &mut Ui, rect: Rect, version: &str) {
     }
 }
 
-/// The player, at the right of the bar.
-fn player(app: &App, ui: &mut Ui, bar: Rect) {
+/// The player, at the right of the bar: its initial in its colour, its name, and what waits
+/// for it; a click opens the account page (or the sign-in screen without an account).
+fn player(app: &mut App, ui: &mut Ui, bar: Rect) {
     let t = app.t;
     let right = bar.right() - GUTTER;
-    let width = ((bar.width() - PLAY.x - 90.0) / 2.0 - GUTTER - 20.0).max(0.0);
-    let clip = Rect::from_min_max(pos2(right - width, bar.top()), pos2(right, bar.bottom()));
-    let painter = ui.painter().with_clip_rect(clip);
-    painter.text(
-        pos2(right, bar.center().y - 10.0),
-        Align2::RIGHT_CENTER,
-        t.player,
-        theme::body_font(12.0),
-        c::FAINT,
+    let width = ((bar.width() - PLAY.x - 90.0) / 2.0 - GUTTER - 20.0).clamp(0.0, 240.0);
+    let rect = Rect::from_min_max(
+        pos2(right - width, bar.center().y - 24.0),
+        pos2(right, bar.center().y + 24.0),
     );
-    let (name, color) = match app.friends.player() {
-        Some(name) => (name.to_string(), c::FG_STRONG),
-        None => (t.not_signed_in.to_string(), c::FG_2),
+    let response = ui.interact(rect, egui::Id::unique("play-player"), Sense::click());
+    super::snapshots::mark(ui.ctx(), "player", rect.center());
+    let player = app.friends.player().map(str::to_string);
+    let name = player
+        .clone()
+        .unwrap_or_else(|| t.not_signed_in.to_string());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+    let hover = widgets::row_hover(ui, rect, &response, false);
+    let painter = ui.painter();
+    let square = Rect::from_min_size(
+        pos2(rect.right() - 44.0, rect.center().y - 20.0),
+        vec2(40.0, 40.0),
+    );
+    widgets::avatar(painter, square, player.as_deref());
+    let text_right = square.left() - 10.0;
+    let clip = Rect::from_min_max(rect.min, pos2(text_right, rect.bottom()));
+    let clipped = painter.with_clip_rect(clip);
+    let requests = app.friends.requests();
+    let line = match (&player, requests) {
+        (None, _) => t.log_in.to_string(),
+        (Some(_), 0) => t.player.to_string(),
+        (Some(_), 1) => t.request_waiting.to_string(),
+        (Some(_), n) => fill(t.requests_waiting, &[&n.to_string()]),
     };
-    painter.text(
-        pos2(right, bar.center().y + 9.0),
+    let line_color = if player.is_none() || requests > 0 {
+        c::ACCENT_HI
+    } else {
+        c::FAINT
+    };
+    clipped.text(
+        pos2(text_right, rect.center().y - 9.0),
         Align2::RIGHT_CENTER,
-        name,
-        theme::medium_font(15.0),
-        color,
+        line,
+        theme::body_font(12.0),
+        line_color,
     );
+    let ink = motion::mix(c::FG, c::FG_STRONG, hover);
+    let (galley, cut) = widgets::fit(&clipped, &name, theme::medium_font(15.0), ink, clip.width());
+    let at = pos2(text_right - galley.size().x, rect.center().y + 1.0);
+    clipped.galley(at, galley, ink);
+    let response = if cut {
+        widgets::tip(response, &name)
+    } else {
+        response
+    };
+    if response.clicked() {
+        shell::open_account(app, ui.ctx());
+    }
 }
 
 #[cfg(test)]
@@ -542,7 +866,7 @@ mod tests {
         );
         // Nothing on disk: install
         assert_eq!(
-            action(&nightly, Some(&new), &[], false, false),
+            action(&nightly, Some(&new), &[], false, None),
             Action::Install
         );
         // What it ran before is there, a newer build is out: update
@@ -553,7 +877,7 @@ mod tests {
                 Some(&new),
                 std::slice::from_ref(&old),
                 false,
-                false
+                None
             ),
             Action::Update
         );
@@ -564,20 +888,78 @@ mod tests {
                 Some(&new),
                 &[old.clone(), new.clone()],
                 false,
-                false
+                None
             ),
             Action::Play
         );
         // A game under way, or a download, wins over the rest
         assert_eq!(
-            action(&nightly, Some(&new), &[], false, true),
+            action(
+                &nightly,
+                Some(&new),
+                &[],
+                false,
+                Some(LAUNCHING_SECONDS * 10)
+            ),
             Action::Playing
         );
         assert_eq!(
-            action(&nightly, Some(&new), &[], true, false),
+            action(&nightly, Some(&new), &[], true, None),
             Action::Downloading
         );
         // Without any version (no index yet), Play explains why when clicked
-        assert_eq!(action(&nightly, None, &[], false, false), Action::Play);
+        assert_eq!(action(&nightly, None, &[], false, None), Action::Play);
+    }
+
+    #[test]
+    fn a_game_just_started_is_launching_then_playing() {
+        let nightly = Config::default().get("nightly").unwrap().clone();
+        let version = "0.27.0-nightly.2".to_string();
+        let installed = std::slice::from_ref(&version);
+        let at = |seconds| action(&nightly, Some(&version), installed, false, Some(seconds));
+        assert_eq!(at(0), Action::Launching);
+        assert_eq!(at(LAUNCHING_SECONDS), Action::Playing);
+        // Never back to launching while it runs
+        let states: Vec<Action> = (0..LAUNCHING_SECONDS * 4).map(at).collect();
+        let first_playing = states.iter().position(|a| *a == Action::Playing).unwrap();
+        assert!(states[first_playing..]
+            .iter()
+            .all(|a| *a == Action::Playing));
+        assert!(states[..first_playing]
+            .iter()
+            .all(|a| *a == Action::Launching));
+    }
+
+    #[test]
+    fn the_pictures_come_in_turn_and_hold_still_when_stopped() {
+        let count = Picture::ALL.len();
+        let mut backdrop = Backdrop::new(0);
+        let mut seen = vec![backdrop.shown];
+        // A frame at a time, long enough for every picture to come and go
+        let dt = 1.0 / 30.0;
+        let frames = ((BACKDROP_EVERY / dt) as usize + 2) * count;
+        for _ in 0..frames {
+            backdrop = backdrop.step(dt, true, count);
+            if seen.last() != Some(&backdrop.shown) {
+                seen.push(backdrop.shown);
+            }
+        }
+        let mut all = seen.clone();
+        all.sort();
+        all.dedup();
+        assert_eq!(all.len(), count, "every picture shows");
+        assert!(
+            seen.windows(2).all(|w| w[1] == (w[0] + 1) % count),
+            "in turn"
+        );
+        // Stopped (a game runs), nothing moves
+        let still = backdrop.step(BACKDROP_EVERY * 3.0, false, count);
+        assert_eq!(still, backdrop);
+        // A new picture fades in from the last; the first shows at once
+        assert_eq!(Backdrop::new(0).fade(false), 1.0);
+        let chosen = Backdrop::new(0).choose(2);
+        assert!(chosen.fade(false) < 1.0);
+        assert_eq!(chosen.fade(true), 1.0, "at once with reduced animations");
+        assert!(chosen.step(BACKDROP_EVERY / 2.0, true, count).zoom() > chosen.zoom());
     }
 }

@@ -144,7 +144,7 @@ fn game(app: &mut App, ui: &mut Ui, rect: Rect) {
             Tab::Play => play::tab(app, ui, body),
             Tab::Installations => {
                 if app.form.is_some() {
-                    padded(ui, body, |ui| installations::form(app, ui));
+                    installations::form_page(app, ui, body);
                 } else {
                     installations::tab(app, ui, body);
                 }
@@ -280,8 +280,19 @@ fn close_sign_in(app: &mut App) {
     }
 }
 
-/// The player: the account the game is logged in to, or a way to log in. Signed in, a click
-/// opens the account page; signed out, the sign-in screen.
+/// The player's account: its page when signed in, the sign-in screen without one.
+pub fn open_account(app: &mut App, ctx: &egui::Context) {
+    if app.friends.player().is_none() {
+        signin::open(app, crate::account::Form::LogIn);
+    } else {
+        close_sign_in(app);
+        account_page::open(app, ctx);
+    }
+}
+
+/// The player: the account the game is logged in to, or a way to log in, and the friend
+/// requests that wait for an answer. Signed in, a click opens the account page; signed out, the
+/// sign-in screen.
 fn account(app: &mut App, ui: &mut Ui) {
     let t = app.t;
     let player = app.friends.player().map(str::to_string);
@@ -299,45 +310,49 @@ fn account(app: &mut App, ui: &mut Ui) {
         );
     }
     let head = Rect::from_min_size(pos2(rect.left() + 4.0, rect.top() + 4.0), vec2(40.0, 40.0));
-    painter.rect_filled(head, 0.0, c::INSET);
-    painter.rect_stroke(
-        head,
-        0.0,
-        egui::Stroke::new(
-            2.0,
-            if player.is_none() && (response.hovered() || open) {
-                c::ACCENT_EDGE
-            } else {
-                c::LINE
-            },
-        ),
-        egui::StrokeKind::Inside,
-    );
-    let initial = player
-        .as_deref()
-        .and_then(|p| p.chars().next())
-        .map(|ch| ch.to_uppercase().to_string())
-        .unwrap_or_else(|| "?".into());
-    painter.text(
-        head.center(),
-        Align2::CENTER_CENTER,
-        initial,
-        theme::display_font(20.0),
-        if player.is_some() {
-            c::ACCENT_HI
-        } else {
-            c::FAINT
-        },
-    );
+    widgets::avatar(painter, head, player.as_deref());
+    if player.is_none() && (response.hovered() || open) {
+        painter.rect_stroke(
+            head,
+            0.0,
+            egui::Stroke::new(2.0, c::ACCENT_EDGE),
+            egui::StrokeKind::Inside,
+        );
+    }
+    // The requests to answer, in a badge before the chevron
+    let requests = if player.is_some() {
+        app.friends.requests()
+    } else {
+        0
+    };
+    let mut right = rect.right() - 18.0;
+    if requests > 0 {
+        let count = requests.min(99).to_string();
+        let galley = painter.layout_no_wrap(count, theme::medium_font(11.0), c::ACCENT_FG);
+        let badge = Rect::from_center_size(
+            pos2(right - 2.0 - galley.size().x / 2.0 - 5.0, rect.center().y),
+            vec2((galley.size().x + 10.0).max(18.0), 18.0),
+        );
+        painter.rect_filled(badge, 0.0, c::ACCENT);
+        painter.galley(badge.center() - galley.size() / 2.0, galley, c::ACCENT_FG);
+        right = badge.left() - 6.0;
+    }
     let left = head.right() + 10.0;
-    let width = rect.right() - left - 18.0;
-    let clip = Rect::from_min_max(
-        pos2(left, rect.top()),
-        pos2(rect.right() - 18.0, rect.bottom()),
-    );
+    let width = right - left;
+    let clip = Rect::from_min_max(pos2(left, rect.top()), pos2(right, rect.bottom()));
     let (name, name_color, line, line_color) = match &player {
-        Some(name) => (name.clone(), c::FG_STRONG, t.account_signed_in, c::FAINT),
-        None => (t.not_signed_in.to_string(), c::FG_2, t.log_in, c::ACCENT_HI),
+        Some(name) => (
+            name.clone(),
+            c::FG_STRONG,
+            t.account_signed_in.to_string(),
+            c::FAINT,
+        ),
+        None => (
+            t.not_signed_in.to_string(),
+            c::FG_2,
+            t.log_in.to_string(),
+            c::ACCENT_HI,
+        ),
     };
     let response = widgets::fitted_text(
         &painter.with_clip_rect(clip),
@@ -348,13 +363,10 @@ fn account(app: &mut App, ui: &mut Ui) {
         name_color,
         width,
     );
-    painter.with_clip_rect(clip).text(
-        pos2(left, rect.top() + 26.0),
-        Align2::LEFT_TOP,
-        line,
-        theme::body_font(12.0),
-        line_color,
-    );
+    let (line, _) = widgets::fit(painter, &line, theme::body_font(12.0), line_color, width);
+    painter
+        .with_clip_rect(clip)
+        .galley(pos2(left, rect.top() + 26.0), line, line_color);
     // A chevron: the block opens a page
     painter.text(
         pos2(rect.right() - 8.0, rect.center().y),
@@ -363,110 +375,162 @@ fn account(app: &mut App, ui: &mut Ui) {
         theme::body_font(14.0),
         c::MUTED,
     );
-    if !response.clicked() {
-        return;
-    }
-    if player.is_none() {
-        signin::open(app, crate::account::Form::LogIn);
-    } else {
-        close_sign_in(app);
-        account_page::open(app, ui.ctx());
+    if response.clicked() {
+        open_account(app, ui.ctx());
     }
 }
 
-/// The friends online, under the game: a Join button each, which plays the version of the
-/// official server on the selected installation and joins them at start. Hidden without an account or while none plays.
+/// The friends, under the game: those online with what they do and, under the pointer, a Join
+/// button that plays the version of the official server on the selected installation and joins
+/// them at start; those offline folded under them. Hidden without an account or friends.
 fn friends(app: &mut App, ui: &mut Ui) {
     let t = app.t;
-    let online: Vec<Friend> = match app.friends.state() {
+    let (online, offline): (Vec<Friend>, Vec<Friend>) = match app.friends.state() {
         Friends::Ready(list) if app.friends.player().is_some() => {
-            list.iter().filter(|f| f.online).cloned().collect()
+            list.iter().cloned().partition(|f| f.online)
         }
         _ => return,
     };
-    if online.is_empty() {
+    if online.is_empty() && offline.is_empty() {
         return;
     }
     ui.add_space(14.0);
     group_label(ui, &fill(t.friends_online, &[&online.len().to_string()]));
     let mut join = None;
+    let folded_id = egui::Id::unique("friends-offline-open");
+    let mut show_offline = ui
+        .ctx()
+        .data(|d| d.get_temp::<bool>(folded_id))
+        .unwrap_or(false);
     egui::ScrollArea::vertical()
         .id_salt("friends")
         .auto_shrink([false, true])
         .show(ui, |ui| {
-            for friend in &online {
-                let (rect, row) =
-                    ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::hover());
-                let painter = ui.painter();
-                widgets::dot(
-                    painter,
-                    pos2(rect.left() + 14.0, rect.top() + 12.0),
-                    c::OK_DOT,
-                );
-                // The button as wide as its word, at the right
-                let join_width = painter
-                    .layout_no_wrap(t.join.to_string(), theme::display_font(12.0), c::FG)
-                    .size()
-                    .x
-                    + 26.0;
-                let right = if friend.joinable {
-                    rect.right() - join_width - 4.0
-                } else {
-                    rect.right()
-                };
-                let text = Rect::from_min_max(
-                    pos2(rect.left() + 26.0, rect.top()),
-                    pos2(right - 4.0, rect.bottom()),
-                );
-                let clipped = painter.with_clip_rect(text);
-                let full = match &friend.activity {
-                    Some(activity) => format!("{}\n{activity}", friend.name),
-                    None => friend.name.clone(),
-                };
-                let (name, name_cut) = widgets::fit(
-                    &clipped,
-                    &friend.name,
-                    theme::body_font(14.0),
-                    c::FG,
-                    text.width(),
-                );
-                clipped.galley(pos2(text.left(), rect.top() + 4.0), name, c::FG);
-                let mut cut = name_cut;
-                if let Some(activity) = &friend.activity {
-                    let (line, line_cut) = widgets::fit(
-                        &clipped,
-                        activity,
-                        theme::body_font(11.5),
-                        c::FAINT,
-                        text.width(),
-                    );
-                    clipped.galley(pos2(text.left(), rect.top() + 22.0), line, c::FAINT);
-                    cut |= line_cut;
+            for (n, friend) in online.iter().enumerate() {
+                if n == 0 {
+                    let at = ui.cursor().min + vec2(ui.available_width() / 2.0, 20.0);
+                    super::snapshots::mark(ui.ctx(), "friend", at);
                 }
-                if cut {
-                    widgets::tip(row, &full);
+                if friend_row(app, ui, friend) {
+                    join = Some(friend.clone());
                 }
-                if friend.joinable {
-                    let button = Rect::from_min_size(
-                        pos2(rect.right() - join_width, rect.top() + 6.0),
-                        vec2(join_width, 28.0),
+            }
+            if !offline.is_empty() {
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(6.0);
+                    widgets::disclosure(
+                        ui,
+                        &mut show_offline,
+                        &fill(t.friends_offline, &[&offline.len().to_string()]),
                     );
-                    let response = ui.put(
-                        button,
-                        Button::new(t.join)
-                            .font(theme::display_font(12.0))
-                            .min_size(button.size())
-                            .hint(fill(t.join_hint, &[&friend.name])),
-                    );
-                    if response.clicked() {
-                        join = Some(friend.clone());
+                });
+                if show_offline {
+                    for friend in &offline {
+                        friend_row(app, ui, friend);
                     }
                 }
             }
         });
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(folded_id, show_offline));
     if let Some(friend) = join {
         app.join(ui.ctx(), &friend.account, &friend.name);
     }
+}
+
+/// A friend: its initial and state, its name and what it does; Join under the pointer when the
+/// hub says the game can join it. Says whether Join was pressed.
+fn friend_row(app: &App, ui: &mut Ui, friend: &Friend) -> bool {
+    let t = app.t;
+    let (rect, row) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::hover());
+    let ctx = ui.ctx().clone();
+    let focus_id = row.id.with("join-focused");
+    let focused = ctx.data(|d| d.get_temp::<bool>(focus_id)).unwrap_or(false);
+    let shown = motion::hover(&ctx, row.id, row.contains_pointer() || focused);
+    let painter = ui.painter();
+    if shown > 0.0 {
+        painter.rect_filled(rect, 0.0, theme::alpha(c::SURFACE_2, shown));
+    }
+    let square = Rect::from_min_size(
+        pos2(rect.left() + 6.0, rect.center().y - 14.0),
+        vec2(28.0, 28.0),
+    );
+    widgets::avatar(painter, square, Some(&friend.name));
+    if !friend.online {
+        // Greyed: the colour of a name is for those who are there
+        painter.rect_filled(square, 0.0, theme::alpha(c::SIDE, 0.55));
+    }
+    widgets::presence_dot(
+        painter,
+        square,
+        friend.online,
+        if shown > 0.0 {
+            motion::mix(c::SIDE, c::SURFACE_2, shown)
+        } else {
+            c::SIDE
+        },
+    );
+    let join_width = painter
+        .layout_no_wrap(t.join.to_string(), theme::display_font(12.0), c::FG)
+        .size()
+        .x
+        + 22.0;
+    let joinable = friend.online && friend.joinable;
+    let right = if joinable && shown > 0.0 {
+        rect.right() - join_width * shown - 6.0
+    } else {
+        rect.right() - 4.0
+    };
+    let text = Rect::from_min_max(
+        pos2(square.right() + 10.0, rect.top()),
+        pos2(right, rect.bottom()),
+    );
+    let clipped = painter.with_clip_rect(text);
+    let line = friend
+        .activity
+        .clone()
+        .unwrap_or_else(|| t.presence_offline.to_string());
+    let name_color = if friend.online { c::FG } else { c::MUTED };
+    let (name, name_cut) = widgets::fit(
+        &clipped,
+        &friend.name,
+        theme::body_font(14.0),
+        name_color,
+        text.width(),
+    );
+    clipped.galley(pos2(text.left(), rect.top() + 4.0), name, name_color);
+    let (activity, line_cut) = widgets::fit(
+        &clipped,
+        &line,
+        theme::body_font(11.5),
+        c::FAINT,
+        text.width(),
+    );
+    clipped.galley(pos2(text.left(), rect.top() + 22.0), activity, c::FAINT);
+    if name_cut || line_cut {
+        widgets::tip(row, &format!("{}\n{line}", friend.name));
+    }
+    let mut pressed = false;
+    if joinable {
+        let button = Rect::from_min_size(
+            pos2(rect.right() - join_width - 4.0, rect.top() + 6.0),
+            vec2(join_width, 28.0),
+        );
+        ui.scope_builder(UiBuilder::new().max_rect(button), |ui| {
+            ui.multiply_opacity(shown);
+            let response = ui.add(
+                Button::new(t.join)
+                    .font(theme::display_font(12.0))
+                    .min_size(button.size())
+                    .hint(fill(t.join_hint, &[&friend.name])),
+            );
+            let has_focus = response.has_focus();
+            ctx.data_mut(|d| d.insert_temp(focus_id, has_focus));
+            pressed = response.clicked();
+        });
+    }
+    pressed
 }
 
 /// The downloads the open page does not show: those the Play tab's bar does not hold.
@@ -636,30 +700,103 @@ fn foot(app: &mut App, ui: &mut Ui) {
     });
 }
 
-/// The message of the moment, at the bottom right of the window.
+/// How long a toast takes to come in, and to go.
+const TOAST_IN: f32 = 0.22;
+const TOAST_OUT: f32 = 0.2;
+
+/// How far a toast shown at `since` and gone at `until` is, `now`: in (0 to 1, eased) and out
+/// (1 to 0 over its last moment). With reduced animations it is there or not.
+pub fn toast_presence(since: f32, until: f32, now: f32, reduced: bool) -> f32 {
+    if reduced {
+        return if now < until { 1.0 } else { 0.0 };
+    }
+    let coming = ((now - since) / TOAST_IN).clamp(0.0, 1.0);
+    let going = ((until - now) / TOAST_OUT).clamp(0.0, 1.0);
+    egui::emath::easing::cubic_out(coming).min(going)
+}
+
+/// The message of the moment, at the bottom right of the window: it slides in, a bar shows the
+/// time it has left, and a click closes it.
 pub fn toast(app: &mut App, ctx: &egui::Context) {
     let Some(toast) = &app.toast else { return };
-    if std::time::Instant::now() > toast.until {
+    let now = std::time::Instant::now();
+    if now > toast.until {
         app.toast = None;
         return;
     }
-    let (fill, line, ink) = if toast.error {
-        (c::DANGER_BG, c::DANGER_LINE, c::DANGER)
+    let seconds = |at: std::time::Instant| at.saturating_duration_since(toast.since).as_secs_f32();
+    let (elapsed, length) = (seconds(now), seconds(toast.until));
+    let reduced = motion::reduced(ctx);
+    let shown = toast_presence(0.0, length, elapsed, reduced);
+    let left = 1.0 - elapsed / length.max(0.001);
+    let (fill, line, ink, bar) = if toast.error {
+        (c::DANGER_BG, c::DANGER_LINE, c::DANGER, c::DANGER)
     } else {
-        (c::SURFACE, c::LINE, c::FG)
+        (c::SURFACE, c::LINE, c::FG, c::ACCENT)
     };
-    egui::Area::new(egui::Id::unique("toast"))
-        .anchor(Align2::RIGHT_BOTTOM, vec2(-24.0, -112.0))
+    let response = egui::Area::new(egui::Id::unique("toast"))
+        .anchor(
+            Align2::RIGHT_BOTTOM,
+            vec2(-24.0 + 32.0 * (1.0 - shown), -112.0),
+        )
         .order(egui::Order::Foreground)
+        .sense(Sense::click())
         .show(ctx, |ui| {
-            egui::Frame::new()
+            ui.multiply_opacity(shown);
+            let frame = egui::Frame::new()
                 .fill(fill)
                 .stroke(egui::Stroke::new(2.0, line))
-                .inner_margin(egui::Margin::symmetric(16, 12))
+                .inner_margin(egui::Margin {
+                    left: 16,
+                    right: 16,
+                    top: 12,
+                    bottom: 14,
+                })
                 .show(ui, |ui| {
                     ui.set_max_width(420.0);
                     ui.label(RichText::new(&toast.text).color(ink).size(14.0));
                 });
-        });
-    ctx.request_repaint_after(std::time::Duration::from_millis(500));
+            // The time it has left, along its foot
+            let rect = frame.response.rect.shrink(2.0);
+            let width = rect.width() * left.clamp(0.0, 1.0);
+            ui.painter().rect_filled(
+                Rect::from_min_size(pos2(rect.left(), rect.bottom() - 3.0), vec2(width, 3.0)),
+                0.0,
+                theme::alpha(bar, 0.7),
+            );
+        })
+        .response;
+    if response.clicked() {
+        app.toast = None;
+        return;
+    }
+    // The bar moves on smoothly; with reduced animations, in steps
+    ctx.request_repaint_after(std::time::Duration::from_millis(if reduced {
+        250
+    } else {
+        33
+    }));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_toast_comes_in_stays_and_goes_without_a_jump() {
+        let (since, until) = (0.0, 5.0);
+        assert_eq!(toast_presence(since, until, since, false), 0.0);
+        assert_eq!(toast_presence(since, until, until / 2.0, false), 1.0);
+        assert_eq!(toast_presence(since, until, until, false), 0.0);
+        // Steadily in, then steadily out
+        let steps: Vec<f32> = (0..=100)
+            .map(|n| toast_presence(since, until, until * n as f32 / 100.0, false))
+            .collect();
+        let peak = steps.iter().position(|t| *t == 1.0).unwrap();
+        assert!(steps[..=peak].windows(2).all(|w| w[1] >= w[0]));
+        assert!(steps[peak..].windows(2).all(|w| w[1] <= w[0]));
+        // Reduced: there at once, the whole time
+        assert_eq!(toast_presence(since, until, since, true), 1.0);
+        assert_eq!(toast_presence(since, until, until - 0.01, true), 1.0);
+    }
 }

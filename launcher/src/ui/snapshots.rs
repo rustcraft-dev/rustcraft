@@ -56,6 +56,21 @@ const STEPS: &[&str] = &[
     "startup-download",
     "startup-verify",
     "startup-restart",
+    // Play, installations, windows (finish pass B1)
+    "play-launching",
+    "play-in-game",
+    "play-selector",
+    "play-hover-player",
+    "friends-hover",
+    "friends-offline",
+    "installations-hover",
+    "installations-menu",
+    "installations-sort",
+    "edit-changed",
+    "edit-delete",
+    "new-folder",
+    "free-space",
+    "toast",
 ];
 
 pub struct Snapshots {
@@ -68,6 +83,8 @@ pub struct Snapshots {
     target: Option<Target>,
     /// Where it was put last.
     pointer: Option<egui::Pos2>,
+    /// How far the click of a `Target::Click` went: 0 moved there, 1 pressed, 2 released.
+    click: u8,
 }
 
 /// What the pointer rests on in a step.
@@ -77,6 +94,24 @@ enum Target {
     Play,
     /// The Cancel of a download: its tooltip.
     Cancel,
+    /// A point the interface marked (see [`mark`]): rested on.
+    Hover(&'static str),
+    /// A point the interface marked: clicked once, then rested on.
+    Click(&'static str),
+}
+
+fn mark_id(key: &str) -> egui::Id {
+    egui::Id::unique(("snapshot-mark", key))
+}
+
+/// Notes where `key` is this frame (the first card, the selector...), for a step of the
+/// snapshots to put the pointer there.
+pub fn mark(ctx: &egui::Context, key: &str, at: egui::Pos2) {
+    ctx.data_mut(|d| d.insert_temp(mark_id(key), at));
+}
+
+fn marked(ctx: &egui::Context, key: &str) -> Option<egui::Pos2> {
+    ctx.data(|d| d.get_temp::<egui::Pos2>(mark_id(key)))
 }
 
 /// Puts the pointer where the step wants it: a move, when it changes.
@@ -92,6 +127,7 @@ pub fn pointer(app: &mut App, ctx: &egui::Context, input: &mut egui::RawInput) {
         Some(Target::Cancel) => ctx
             .data(|d| d.get_temp::<egui::Rect>(egui::Id::unique("download-bar")))
             .map(|r| egui::pos2(r.right() - 42.0, r.center().y)),
+        Some(Target::Hover(key) | Target::Click(key)) => marked(ctx, key),
     };
     if at != snapshots.pointer {
         input.events.push(match at {
@@ -100,6 +136,19 @@ pub fn pointer(app: &mut App, ctx: &egui::Context, input: &mut egui::RawInput) {
             None => egui::Event::PointerGone,
         });
         snapshots.pointer = at;
+        return;
+    }
+    // A click: pressed a frame after the pointer came, released the next
+    if let (Some(Target::Click(_)), Some(at)) = (snapshots.target, at) {
+        if snapshots.click < 2 {
+            snapshots.click += 1;
+            input.events.push(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed: snapshots.click == 1,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
     }
 }
 
@@ -115,6 +164,7 @@ impl Snapshots {
             saved: Arc::new(AtomicBool::new(false)),
             target: None,
             pointer: None,
+            click: 0,
         })
     }
 }
@@ -132,9 +182,19 @@ pub fn run(app: &mut App, ctx: &egui::Context) {
         snapshots.target = match STEPS.get(snapshots.step) {
             Some(&"hover-play") => Some(Target::Play),
             Some(&"tooltip") => Some(Target::Cancel),
+            Some(&"play-selector") => Some(Target::Click("selector")),
+            Some(&"play-hover-player") => Some(Target::Hover("player")),
+            Some(&"friends-hover") => Some(Target::Hover("friend")),
+            Some(&"installations-hover") => Some(Target::Hover("card")),
+            Some(&"installations-menu") => Some(Target::Click("card-more")),
+            Some(&"installations-sort") => Some(Target::Click("sort")),
             _ => None,
         };
+        snapshots.click = 0;
         app.dialog = None;
+        app.toast = None;
+        app.games.clear();
+        egui::Popup::close_all(ctx);
         for download in &app.downloads {
             download.progress.cancel.store(true, Ordering::Relaxed);
         }
@@ -211,14 +271,16 @@ pub fn sample_account(app: &mut App) {
         activity: activity.map(str::to_string),
         joinable,
     };
-    app.friends.show(
+    app.friends.show_requests(
         Friends::Ready(vec![
             friend("Alder", Some("Bed Wars"), true),
             friend("Brindle", Some("Skyblock"), true),
             friend("Corvid", Some("Lobby"), false),
             friend("Dunmore", None, false),
+            friend("Sable", None, false),
         ]),
         Some("Emberline".into()),
+        1,
     );
 }
 
@@ -429,6 +491,95 @@ fn enter(app: &mut App, ctx: &egui::Context, step: &str) {
                 version: SAMPLE_LAUNCHER.into(),
                 handoff: None,
             }))
+        }
+        _ => finish_pass_b1(app, ctx, step),
+    }
+}
+
+/// A game of the selected installation that runs, started `ago` seconds back: the states of the
+/// big button. It never ends.
+fn sample_game(app: &mut App, ago: u64) {
+    let id = app.selected();
+    let Some(version) = app.version_of(&id) else {
+        return;
+    };
+    let (_, finished) = std::sync::mpsc::channel();
+    app.games.push(super::Game {
+        installation: id.clone(),
+        version,
+        folder: app.layout.profile(&id),
+        running: crate::launch::Running { finished },
+        started: Instant::now() - Duration::from_secs(ago),
+    });
+}
+
+/// The steps of the Play tab, the installations and the windows (finish pass B1). Nothing here
+/// is saved: the snapshots run on the player's own launcher folder.
+fn finish_pass_b1(app: &mut App, ctx: &egui::Context, step: &str) {
+    let sample_draft = |app: &App| {
+        app.config
+            .installations
+            .first()
+            .cloned()
+            .map(|installation| installations::Draft::edit(app, &installation))
+    };
+    sample_account(app);
+    match step {
+        "play-launching" => {
+            app.tab = Tab::Play;
+            sample_game(app, 1);
+        }
+        "play-in-game" => {
+            app.tab = Tab::Play;
+            sample_game(app, 12 * 60 + 5);
+        }
+        "play-selector" | "play-hover-player" | "friends-hover" => app.tab = Tab::Play,
+        "friends-offline" => {
+            app.tab = Tab::Play;
+            ctx.data_mut(|d| d.insert_temp(egui::Id::unique("friends-offline-open"), true));
+        }
+        "installations-hover" | "installations-menu" | "installations-sort" => {
+            app.tab = Tab::Installations;
+        }
+        "edit-changed" => {
+            app.tab = Tab::Installations;
+            app.form = sample_draft(app).map(|mut draft| {
+                draft.name.push_str(" 2");
+                draft.icon = crate::config::BlockIcon::Ice;
+                draft
+            });
+        }
+        "edit-delete" => {
+            app.tab = Tab::Installations;
+            app.form = sample_draft(app).map(|mut draft| {
+                draft.confirm_delete = true;
+                draft.reveal_delete = true;
+                draft
+            });
+        }
+        // An installation that plays in another's folder: its worlds listed
+        "new-folder" => {
+            app.tab = Tab::Installations;
+            let mut draft = installations::Draft::new(app);
+            draft.worlds = installations::WorldsKind::Share;
+            draft.share_with = "nightly".into();
+            app.form = Some(draft);
+        }
+        "free-space" => {
+            app.tab = Tab::Installations;
+            let mut versions = app.unused_versions();
+            if versions.is_empty() {
+                versions = vec![
+                    "0.26.0".into(),
+                    "0.27.0-nightly.20261201".into(),
+                    "0.27.0-nightly.20261205".into(),
+                ];
+            }
+            app.dialog = Some(Dialog::FreeSpace(dialogs::FreeSpace { versions }));
+        }
+        "toast" => {
+            app.tab = Tab::Play;
+            app.info(app.t.report_copied);
         }
         _ => {}
     }

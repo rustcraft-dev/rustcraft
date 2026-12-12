@@ -1,9 +1,12 @@
 //! The Installations tab: a toolbar (search, order, the channels shown, a new installation),
-//! the installations as rows, and the full-page form that makes or changes one.
+//! the installations as cards (a click opens one, a double click plays it, a right click or "…"
+//! shows its menu, a drag moves it), what the launcher's files take on the disk, and the
+//! full-page form that makes or changes one.
 
-use egui::{pos2, vec2, Rect, RichText, Sense, Ui, UiBuilder};
+use egui::{pos2, vec2, Align2, Rect, RichText, Sense, Ui, UiBuilder};
 
 use super::{
+    dialogs, motion,
     shell::GUTTER,
     theme::{self, c},
     widgets::{self, Button, Tone},
@@ -17,7 +20,8 @@ use crate::{
 };
 
 /// The installations the list shows: those whose name holds `query` (any case), of the
-/// channels ticked, in the order asked. Never played ones come last when sorted by last played.
+/// channels ticked, in the order asked. Never played ones come last when sorted by last played;
+/// `Custom` keeps the order of `installations`.
 pub fn visible<'a>(
     installations: &'a [Installation],
     query: &str,
@@ -31,15 +35,77 @@ pub fn visible<'a>(
         .filter(|i| query.is_empty() || i.name.to_lowercase().contains(&query))
         .filter(|i| if i.is_nightly() { nightly } else { stable })
         .collect();
-    match sort {
-        Sort::LastPlayed => list.sort_by_key(|i| std::cmp::Reverse(i.last_played)),
-        Sort::Name => list.sort_by_key(|i| i.name.to_lowercase()),
-    }
+    sort_list(&mut list, sort);
     list
 }
 
+fn sort_list(list: &mut [&Installation], sort: Sort) {
+    match sort {
+        Sort::LastPlayed => list.sort_by_key(|i| std::cmp::Reverse(i.last_played)),
+        Sort::Name => list.sort_by_key(|i| i.name.to_lowercase()),
+        Sort::Custom => {}
+    }
+}
+
+/// Moves the installation shown at `from` to the gap `to` (0 to the number shown) among those
+/// `shown` (their ids, in the order shown under `sort`), and makes that the player's order: the
+/// list is first put in the order it was shown, and those not shown (searched or filtered out)
+/// keep their places.
+pub fn move_shown(
+    installations: &mut Vec<Installation>,
+    sort: Sort,
+    shown: &[String],
+    from: usize,
+    to: usize,
+) {
+    if from >= shown.len() {
+        return;
+    }
+    let mut all: Vec<&Installation> = installations.iter().collect();
+    sort_list(&mut all, sort);
+    let mut ordered: Vec<Installation> = all.into_iter().cloned().collect();
+    let mut moved: Vec<String> = shown.to_vec();
+    let item = moved.remove(from);
+    let to = if to > from { to - 1 } else { to };
+    moved.insert(to.min(moved.len()), item);
+    let slots: Vec<usize> = ordered
+        .iter()
+        .enumerate()
+        .filter(|(_, i)| shown.contains(&i.id))
+        .map(|(n, _)| n)
+        .collect();
+    let take = |id: &String| installations.iter().find(|i| &i.id == id).cloned();
+    for (slot, id) in slots.into_iter().zip(&moved) {
+        if let Some(installation) = take(id) {
+            ordered[slot] = installation;
+        }
+    }
+    *installations = ordered;
+}
+
+/// How long a click on a card waits for a second one (a double click plays) before it opens
+/// the card.
+const DOUBLE_CLICK: f64 = 0.3;
+
 pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
     let t = app.t;
+    let ctx = ui.ctx().clone();
+    // A click on a card that no second click followed: the card opens
+    let pending_id = egui::Id::unique("card-click");
+    let now = ctx.input(|i| i.time);
+    if let Some((id, at)) = ctx.data(|d| d.get_temp::<(String, f64)>(pending_id)) {
+        if now - at >= DOUBLE_CLICK {
+            ctx.data_mut(|d| d.remove::<(String, f64)>(pending_id));
+            if let Some(installation) = app.config.get(&id).cloned() {
+                app.form = Some(Draft::edit(app, &installation));
+                return;
+            }
+        } else {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(
+                DOUBLE_CLICK - (now - at),
+            ));
+        }
+    }
     let inner = Rect::from_min_max(
         pos2(rect.left() + GUTTER, rect.top() + 20.0),
         pos2(rect.right() - GUTTER, rect.bottom() - 16.0),
@@ -50,15 +116,15 @@ pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
         let list = visible(
             &app.config.installations,
             &app.search,
-            app.sort,
+            app.config.sort,
             app.list_stable,
             app.list_nightly,
         )
         .into_iter()
         .cloned()
         .collect::<Vec<_>>();
-        let footer = 28.0;
-        let height = (ui.available_height() - footer).max(80.0);
+        let storage = 62.0;
+        let height = (ui.available_height() - storage - 12.0).max(80.0);
         let (card, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
         let painter = ui.painter();
         painter.rect_filled(card, 0.0, c::SURFACE);
@@ -75,28 +141,68 @@ pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
+                    let mut rows = Vec::with_capacity(list.len());
+                    let mut dragging = None;
+                    let mut dropped = None;
                     for (n, installation) in list.iter().enumerate() {
-                        row(app, ui, installation, n + 1 < list.len());
+                        let (rect, drag) = row(app, ui, installation, n + 1 < list.len());
+                        if n == 0 {
+                            let ctx = ui.ctx();
+                            super::snapshots::mark(ctx, "card", rect.center());
+                            let more = pos2(rect.right() - 14.0 - 18.0, rect.center().y);
+                            super::snapshots::mark(ctx, "card-more", more);
+                        }
+                        rows.push(rect);
+                        match drag {
+                            Drag::None => {}
+                            Drag::Moving => dragging = Some(n),
+                            Drag::Dropped => dropped = Some(n),
+                        }
                     }
                     if list.is_empty() {
                         ui.add_space(28.0);
                         ui.vertical_centered(|ui| ui.label(theme::muted(t.no_installation_found)));
                     }
+                    let pointer = ui.ctx().pointer_interact_pos();
+                    let gap = |y: f32| rows.iter().filter(|r| r.center().y < y).count();
+                    if let (Some(from), Some(pointer)) = (dragging, pointer) {
+                        // Where it would go: a line in the accent colour between two cards
+                        let to = gap(pointer.y);
+                        let y = match to {
+                            0 => rows[0].top() + 1.0,
+                            n => rows[n - 1].bottom() - 1.0,
+                        };
+                        if to != from && to != from + 1 {
+                            ui.painter().rect_filled(
+                                Rect::from_min_max(
+                                    pos2(rows[0].left() + 8.0, y - 1.5),
+                                    pos2(rows[0].right() - 8.0, y + 1.5),
+                                ),
+                                0.0,
+                                c::ACCENT,
+                            );
+                        }
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                    }
+                    if let (Some(from), Some(pointer)) = (dropped, pointer) {
+                        let to = gap(pointer.y);
+                        if to != from && to != from + 1 {
+                            let shown: Vec<String> = list.iter().map(|i| i.id.clone()).collect();
+                            move_shown(
+                                &mut app.config.installations,
+                                app.config.sort,
+                                &shown,
+                                from,
+                                to,
+                            );
+                            app.config.sort = Sort::Custom;
+                            app.save();
+                        }
+                    }
                 });
         });
-        let disk: u64 = app
-            .installed
-            .iter()
-            .map(|v| crate::install::size_of(&app.layout.version(v)))
-            .sum();
-        ui.add_space(8.0);
-        ui.label(theme::faint(fill(
-            t.versions_on_disk,
-            &[
-                &app.installed.len().to_string(),
-                &theme::size(disk, app.french()),
-            ],
-        )));
+        ui.add_space(12.0);
+        storage_gauge(app, ui);
     });
 }
 
@@ -130,30 +236,36 @@ fn toolbar(app: &mut App, ui: &mut Ui) {
 fn order_and_channels(app: &mut App, ui: &mut Ui) {
     let t = app.t;
     ui.label(theme::muted(t.sort_by));
-    let current = match app.sort {
-        Sort::LastPlayed => t.sort_last_played,
-        Sort::Name => t.sort_name,
-    };
+    let choices = [
+        (Sort::LastPlayed, t.sort_last_played),
+        (Sort::Name, t.sort_name),
+        (Sort::Custom, t.sort_custom),
+    ];
+    let current = choices
+        .iter()
+        .find(|(sort, _)| *sort == app.config.sort)
+        .map_or(t.sort_last_played, |(_, label)| label);
     let sort = ui.add(Button::new(format!("{current}  ▾")).small());
-    egui::Popup::menu(&sort)
+    super::snapshots::mark(ui.ctx(), "sort", sort.rect.center());
+    let shown = egui::Popup::menu(&sort)
+        .width(sort.rect.width().max(180.0))
         .frame(widgets::menu_frame())
         .show(|ui| {
-            for (choice, label) in [
-                (Sort::LastPlayed, t.sort_last_played),
-                (Sort::Name, t.sort_name),
-            ] {
-                if widgets::menu_item(ui, label, false).clicked() {
-                    app.sort = choice;
+            for (choice, label) in choices {
+                if widgets::menu_item(ui, label, false).clicked() && app.config.sort != choice {
+                    app.config.sort = choice;
+                    app.save();
                 }
             }
         });
+    widgets::opening(ui.ctx(), shown, false);
     ui.add_space(8.0);
     widgets::check(ui, &mut app.list_stable, t.channel_stable);
     widgets::check(ui, &mut app.list_nightly, t.channel_nightly);
 }
 
-/// The line under an installation's name: the version it runs and when it was played, or how
-/// far its download is.
+/// The line under an installation's name: the version it runs, whether it is on disk, and when
+/// it was played; or how far its download is.
 fn state_line(app: &App, installation: &Installation) -> String {
     let t = app.t;
     let version = app.version_of(&installation.id);
@@ -176,75 +288,164 @@ fn state_line(app: &App, installation: &Installation) -> String {
         .map(|at| fill(t.last_played, &[&i18n::ago(t, at)]))
         .unwrap_or_else(|| t.never_played.into());
     match version {
-        Some(version) => format!("{} · {played}", version_label(&version)),
+        Some(version) => {
+            let disk = if app.installed.contains(&version) {
+                t.installed.to_string()
+            } else {
+                app.build(&version)
+                    .and_then(|b| b.file().map(|f| f.size))
+                    .map(|size| fill(t.size_to_download, &[&theme::size(size, app.french())]))
+                    .unwrap_or_else(|| t.not_downloaded.to_string())
+            };
+            format!("{} · {disk} · {played}", version_label(&version))
+        }
         None => format!("{} · {played}", t.no_version_yet),
     }
 }
 
-fn row(app: &mut App, ui: &mut Ui, installation: &Installation, line_under: bool) {
+/// The second line of a card: what its folder takes and holds, and whose folder it is.
+fn folder_line(app: &App, installation: &Installation) -> String {
     let t = app.t;
-    let ctx = ui.ctx().clone();
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 68.0), Sense::hover());
-    let painter = ui.painter().clone();
-    let hover = super::motion::hover(&ctx, response.id, response.contains_pointer());
-    if hover > 0.0 {
-        painter.rect_filled(rect, 0.0, theme::alpha(c::SURFACE_2, 0.7 * hover));
+    let folder = app.config.game_folder(&app.layout, installation);
+    let mut parts = Vec::new();
+    if let Some(measured) = app.disk.usage.as_ref().and_then(|u| u.folder(&folder)) {
+        if measured.size > 0 {
+            parts.push(theme::size(measured.size, app.french()));
+        }
+        parts.push(match measured.worlds.len() {
+            0 => t.no_worlds.to_string(),
+            1 => t.one_world.to_string(),
+            n => fill(t.n_worlds, &[&n.to_string()]),
+        });
     }
-    if line_under {
-        painter.rect_filled(
-            Rect::from_min_max(pos2(rect.left(), rect.bottom() - 1.0), rect.max),
-            0.0,
-            c::LINE_SOFT,
-        );
+    let sharers = dialogs::sharers(app, &installation.id);
+    parts.push(match &installation.worlds {
+        Worlds::Default => t.card_folder_default.to_string(),
+        Worlds::SharedWith(other) => fill(
+            t.card_folder_shared_with,
+            &[&app
+                .config
+                .get(other)
+                .map_or_else(|| other.clone(), |i| i.name.clone())],
+        ),
+        Worlds::Own if sharers > 0 => fill(t.card_folder_shared_by, &[&sharers.to_string()]),
+        Worlds::Own => t.card_folder_own.to_string(),
+    });
+    parts.join(" · ")
+}
+
+/// What a card's drag did this frame.
+enum Drag {
+    None,
+    Moving,
+    Dropped,
+}
+
+/// The height of a card.
+const CARD: f32 = 78.0;
+
+/// An installation's card: its icon, name, channel, version and folder. Paints within `rect`;
+/// `hover` lights it.
+fn paint_card(app: &App, ui: &Ui, rect: Rect, installation: &Installation, hover: f32) -> bool {
+    let t = app.t;
+    let painter = ui.painter();
+    if hover > 0.0 {
+        painter.rect_filled(rect, 0.0, theme::alpha(c::SURFACE_2, 0.8 * hover));
     }
     let icon = Rect::from_min_size(
         pos2(rect.left() + 14.0, rect.center().y - 22.0),
         vec2(44.0, 44.0),
     );
-    widgets::slot(&painter, icon, installation.icon());
-    let buttons = 3.0 * 36.0 + 2.0 * 8.0 + 60.0;
-    let text = Rect::from_min_max(
-        pos2(icon.right() + 14.0, rect.top()),
-        pos2(rect.right() - buttons - 24.0, rect.bottom()),
+    widgets::slot(painter, icon, installation.icon());
+    let text = Rect::from_min_max(pos2(icon.right() + 14.0, rect.top()), rect.max);
+    let clipped = painter.with_clip_rect(text);
+    let (label, tone) = if installation.is_nightly() {
+        (t.channel_nightly, Tone::Mode)
+    } else {
+        (t.channel_stable, Tone::Ok)
+    };
+    // The name, cut to leave room for the pill after it
+    let pill = painter
+        .layout_no_wrap(label.to_string(), theme::medium_font(12.0), c::FG)
+        .size()
+        .x
+        + 29.0;
+    let (name, cut) = widgets::fit(
+        &clipped,
+        &installation.name,
+        theme::medium_font(15.0),
+        c::FG_STRONG,
+        (text.width() - pill - 10.0).max(40.0),
     );
-    ui.scope_builder(
-        UiBuilder::new().max_rect(Rect::from_min_max(
-            pos2(text.left(), rect.top() + 13.0),
-            pos2(text.right(), rect.top() + 34.0),
-        )),
-        |ui| {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
-                ui.scope(|ui| {
-                    // Room for the pill after the name
-                    ui.set_max_width((ui.available_width() - 130.0).max(60.0));
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(&installation.name)
-                                .font(theme::medium_font(15.0))
-                                .color(c::FG_STRONG),
-                        )
-                        .truncate(),
-                    );
-                });
-                let (label, tone) = if installation.is_nightly() {
-                    (t.channel_nightly, Tone::Mode)
-                } else {
-                    (t.channel_stable, Tone::Ok)
-                };
-                widgets::pill(ui, label, tone);
-            });
-        },
+    let name_width = name.size().x;
+    clipped.galley(pos2(text.left(), rect.top() + 12.0), name, c::FG_STRONG);
+    widgets::paint_pill(
+        &clipped,
+        pos2(text.left() + name_width + 10.0, rect.top() + 12.0),
+        label,
+        tone,
     );
-    widgets::fitted_text(
-        &painter,
-        response,
-        pos2(text.left(), rect.top() + 40.0),
-        &state_line(app, installation),
-        theme::body_font(13.0),
-        c::MUTED,
-        text.width(),
+    for (n, (line, color)) in [
+        (state_line(app, installation), c::MUTED),
+        (folder_line(app, installation), c::FAINT),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (galley, _) =
+            widgets::fit(&clipped, &line, theme::body_font(13.0), color, text.width());
+        clipped.galley(
+            pos2(text.left(), rect.top() + 37.0 + n as f32 * 18.0),
+            galley,
+            color,
+        );
+    }
+    cut
+}
+
+fn row(app: &mut App, ui: &mut Ui, installation: &Installation, line_under: bool) -> (Rect, Drag) {
+    let t = app.t;
+    let ctx = ui.ctx().clone();
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), CARD), Sense::click_and_drag());
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &installation.name));
+    let focus_id = response.id.with("buttons-focused");
+    let focused = ctx.data(|d| d.get_temp::<bool>(focus_id)).unwrap_or(false);
+    let dragged = response.dragged();
+    let hover = motion::hover(
+        &ctx,
+        response.id,
+        response.contains_pointer() || focused || dragged,
     );
+    if response.hovered() && !dragged {
+        ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if line_under {
+        ui.painter().rect_filled(
+            Rect::from_min_max(pos2(rect.left(), rect.bottom() - 1.0), rect.max),
+            0.0,
+            c::LINE_SOFT,
+        );
+    }
+    // The buttons, at the right under the pointer: the text keeps clear of them then
+    let buttons = 96.0 + 8.0 + 36.0 + 8.0 + 36.0 + 14.0;
+    let text_rect = Rect::from_min_max(
+        rect.min,
+        pos2(rect.right() - buttons * hover - 10.0, rect.bottom()),
+    );
+    let cut = {
+        let mut ui = ui.new_child(UiBuilder::new().max_rect(rect));
+        if dragged {
+            ui.multiply_opacity(0.55);
+        }
+        paint_card(app, &ui, text_rect, installation, hover)
+    };
+    let response = if cut {
+        widgets::tip(response, &installation.name)
+    } else {
+        response
+    };
 
     let running = app.game_of(&installation.id).is_some();
     let right = rect.right() - 14.0;
@@ -255,7 +456,10 @@ fn row(app: &mut App, ui: &mut Ui, installation: &Installation, line_under: bool
         pos2(folder_rect.left() - 8.0 - 96.0, folder_rect.top()),
         pos2(folder_rect.left() - 8.0, folder_rect.bottom()),
     );
-    let play = ui.put(
+    let mut any_focus = false;
+    let mut buttons_ui = ui.new_child(UiBuilder::new().max_rect(rect));
+    buttons_ui.multiply_opacity(hover);
+    let play = buttons_ui.put(
         play_rect,
         Button::primary(if running {
             t.playing_short
@@ -264,39 +468,174 @@ fn row(app: &mut App, ui: &mut Ui, installation: &Installation, line_under: bool
         })
         .min_size(play_rect.size()),
     );
+    any_focus |= play.has_focus();
     if play.clicked() && !running {
         app.play(&ctx, &installation.id);
     }
     let folder = app.config.game_folder(&app.layout, installation);
-    let open = ui.put(folder_rect, |ui: &mut Ui| {
+    let open = buttons_ui.put(folder_rect, |ui: &mut Ui| {
         widgets::glyph_button(ui, Some(&widgets::GLYPH_FOLDER), "", t.open_folder)
     });
+    any_focus |= open.has_focus();
     if open.clicked() {
         let _ = std::fs::create_dir_all(&folder);
         app.reveal(&folder);
     }
-    let more = ui.put(more_rect, |ui: &mut Ui| {
+    let more = buttons_ui.put(more_rect, |ui: &mut Ui| {
         widgets::glyph_button(ui, None, "…", t.more_actions)
     });
-    egui::Popup::menu(&more)
+    any_focus |= more.has_focus();
+    ctx.data_mut(|d| d.insert_temp(focus_id, any_focus));
+    let shown = egui::Popup::menu(&more)
+        .width(200.0)
         .frame(widgets::menu_frame())
-        .show(|ui| {
-            ui.set_min_width(180.0);
-            if widgets::menu_item(ui, t.edit, false).clicked() {
-                app.form = Some(Draft::edit(app, installation));
+        .show(|ui| card_menu(app, ui, installation));
+    widgets::opening(&ctx, shown, false);
+    let shown = egui::Popup::context_menu(&response)
+        .width(200.0)
+        .frame(widgets::menu_frame())
+        .show(|ui| card_menu(app, ui, installation));
+    widgets::opening(&ctx, shown, false);
+
+    // A click opens the card, unless a second one follows: that one plays
+    let pending_id = egui::Id::unique("card-click");
+    if response.double_clicked() {
+        ctx.data_mut(|d| d.remove::<(String, f64)>(pending_id));
+        app.play(&ctx, &installation.id);
+    } else if response.clicked() {
+        let now = ctx.input(|i| i.time);
+        ctx.data_mut(|d| d.insert_temp(pending_id, (installation.id.clone(), now)));
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(DOUBLE_CLICK));
+    }
+    let drag = if response.drag_stopped() {
+        Drag::Dropped
+    } else if dragged {
+        Drag::Moving
+    } else {
+        Drag::None
+    };
+    (rect, drag)
+}
+
+/// The menu of a card: by "…" or a right click.
+fn card_menu(app: &mut App, ui: &mut Ui, installation: &Installation) {
+    let t = app.t;
+    ui.set_min_width(180.0);
+    if widgets::menu_item(ui, t.play_short, false).clicked() {
+        let ctx = ui.ctx().clone();
+        app.play(&ctx, &installation.id);
+    }
+    if widgets::menu_item(ui, t.edit, false).clicked() {
+        app.form = Some(Draft::edit(app, installation));
+    }
+    if widgets::menu_item(ui, t.duplicate, false).clicked() {
+        duplicate(app, installation);
+    }
+    if widgets::menu_item(ui, t.open_folder, false).clicked() {
+        let folder = app.config.game_folder(&app.layout, installation);
+        let _ = std::fs::create_dir_all(&folder);
+        app.reveal(&folder);
+    }
+    if app.config.installations.len() > 1 && widgets::menu_item(ui, t.delete, true).clicked() {
+        app.dialog = Some(Dialog::Delete(dialogs::Delete {
+            id: installation.id.clone(),
+            worlds_too: false,
+        }));
+    }
+}
+
+/// What the launcher's files take: a bar split between the versions, the worlds and the backups,
+/// and "Make room", which removes the versions no installation uses.
+fn storage_gauge(app: &mut App, ui: &mut Ui) {
+    let t = app.t;
+    let french = app.french();
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 50.0), Sense::hover());
+    let painter = ui.painter().clone();
+    let button_width = 150.0;
+    let bar = Rect::from_min_max(
+        pos2(rect.left(), rect.top() + 6.0),
+        pos2(rect.right() - button_width - 16.0, rect.top() + 18.0),
+    );
+    painter.rect_filled(bar, 0.0, c::INSET);
+    painter.rect_stroke(
+        bar,
+        0.0,
+        egui::Stroke::new(2.0, c::LINE),
+        egui::StrokeKind::Inside,
+    );
+    let parts = app.disk.usage.as_ref().map(|u| {
+        [
+            (t.storage_versions, u.versions_size(), c::ACCENT),
+            (t.storage_worlds, u.worlds_size(), c::OK_DOT),
+            (t.storage_backups, u.backups, c::MODE),
+        ]
+    });
+    match &parts {
+        Some(parts) => {
+            let total: u64 = parts.iter().map(|p| p.1).sum::<u64>().max(1);
+            let inner = bar.shrink(3.0);
+            let mut x = inner.left();
+            for (_, size, color) in parts {
+                let width = inner.width() * (*size as f32 / total as f32);
+                let to = motion::value(
+                    ui.ctx(),
+                    egui::Id::unique(("storage", color.to_array())),
+                    x + width,
+                    motion::SLIDE,
+                );
+                if to - x >= 1.0 {
+                    painter.rect_filled(
+                        Rect::from_min_max(pos2(x, inner.top()), pos2(to, inner.bottom())),
+                        0.0,
+                        *color,
+                    );
+                }
+                x = to;
             }
-            if widgets::menu_item(ui, t.duplicate, false).clicked() {
-                duplicate(app, installation);
+            // The legend under the bar
+            let mut at = bar.left();
+            for (label, size, color) in parts {
+                widgets::dot(&painter, pos2(at + 4.0, bar.bottom() + 17.0), *color);
+                let text = format!("{label} {}", theme::size(*size, french));
+                let galley = painter.layout_no_wrap(text, theme::body_font(12.5), c::FG_2);
+                let width = galley.size().x;
+                painter.galley(pos2(at + 13.0, bar.bottom() + 9.0), galley, c::FG_2);
+                at += 13.0 + width + 18.0;
             }
-            if app.config.installations.len() > 1
-                && widgets::menu_item(ui, t.delete, true).clicked()
-            {
-                app.dialog = Some(Dialog::Delete(super::dialogs::Delete {
-                    id: installation.id.clone(),
-                    worlds_too: false,
-                }));
-            }
-        });
+        }
+        None => {
+            painter.text(
+                pos2(bar.left(), bar.bottom() + 17.0),
+                Align2::LEFT_CENTER,
+                t.measuring,
+                theme::body_font(12.5),
+                c::FAINT,
+            );
+        }
+    }
+    let unused = app.unused_versions();
+    let button = Rect::from_min_max(
+        pos2(rect.right() - button_width, rect.top()),
+        pos2(rect.right(), rect.top() + 32.0),
+    );
+    let response = ui.put(button, |ui: &mut Ui| {
+        ui.add_enabled(
+            !unused.is_empty(),
+            Button::new(t.free_space).small().min_size(button.size()),
+        )
+    });
+    let response = widgets::tip_disabled(response, t.free_space_nothing);
+    let response = if unused.is_empty() {
+        response
+    } else {
+        widgets::tip(
+            response,
+            &fill(t.free_space_hint, &[&unused.len().to_string()]),
+        )
+    };
+    if response.clicked() {
+        app.dialog = Some(Dialog::FreeSpace(dialogs::FreeSpace { versions: unused }));
+    }
 }
 
 fn duplicate(app: &mut App, installation: &Installation) {
@@ -341,7 +680,27 @@ pub struct Draft {
     pub policy: WorldPolicy,
     /// Whether the further options are open.
     pub more: bool,
+    /// What the installation was when the form opened: the form is changed while it differs.
+    original: Option<Values>,
+    /// Delete was pressed once: the form asks, in place, before it goes.
+    pub confirm_delete: bool,
+    /// Its own folder goes with it, worlds and all.
+    pub delete_worlds: bool,
+    /// The question of Delete just came: the page scrolls to it.
+    pub reveal_delete: bool,
 }
+
+/// What a draft would save: two drafts of the same values change nothing.
+type Values = (
+    String,
+    BlockIcon,
+    TrackKind,
+    String,
+    WorldsKind,
+    String,
+    String,
+    WorldPolicy,
+);
 
 impl Draft {
     pub fn new(app: &App) -> Self {
@@ -366,6 +725,10 @@ impl Draft {
             args: String::new(),
             policy: WorldPolicy::Ask,
             more: false,
+            original: None,
+            confirm_delete: false,
+            delete_worlds: false,
+            reveal_delete: false,
         }
     }
 
@@ -393,7 +756,34 @@ impl Draft {
         draft.args = installation.args.clone();
         draft.policy = installation.world_policy;
         draft.more = !draft.args.is_empty() || draft.policy != WorldPolicy::Ask;
+        draft.original = Some(draft.values());
         draft
+    }
+
+    fn values(&self) -> Values {
+        (
+            self.name.trim().to_string(),
+            self.icon,
+            self.track,
+            if self.track == TrackKind::Fixed {
+                self.fixed.clone()
+            } else {
+                String::new()
+            },
+            self.worlds,
+            if self.worlds == WorldsKind::Share {
+                self.share_with.clone()
+            } else {
+                String::new()
+            },
+            self.args.trim().to_string(),
+            self.policy,
+        )
+    }
+
+    /// Whether saving would change something: always for a new installation.
+    pub fn changed(&self) -> bool {
+        self.original.as_ref() != Some(&self.values())
     }
 
     pub fn track(&self) -> Track {
@@ -409,7 +799,8 @@ impl Draft {
     }
 }
 
-/// What the form does once the buttons at its foot are read.
+/// What the form does once its buttons and keys are read.
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Outcome {
     Keep,
     Cancel,
@@ -417,49 +808,223 @@ enum Outcome {
     Delete,
 }
 
-/// The full-page form of an installation.
-pub fn form(app: &mut App, ui: &mut Ui) {
+/// The height of the bar of the changes not saved.
+const UNSAVED_BAR: f32 = 60.0;
+
+/// What Enter (`enter`) or Escape does in the form: Enter saves a change that can be saved,
+/// Escape leaves without saving. A widget that has the keyboard keeps it (Escape first leaves a
+/// field), but Enter in a field saves.
+///
+/// `focus`: `None` when no widget has the keyboard, `Some(true)` for a field, `Some(false)` for a
+/// button (which Enter presses itself).
+fn form_key(enter: bool, changed: bool, valid: bool, focus: Option<bool>) -> Outcome {
+    match focus {
+        Some(false) => Outcome::Keep,
+        Some(true) if !enter => Outcome::Keep,
+        _ if enter && changed && valid => Outcome::Save,
+        _ if enter => Outcome::Keep,
+        _ => Outcome::Cancel,
+    }
+}
+
+/// The form of an installation over the whole tab, and under it the bar of its changes, which
+/// comes up as soon as something differs.
+pub fn form_page(app: &mut App, ui: &mut Ui, rect: Rect) {
     let Some(mut draft) = app.form.take() else {
         return;
     };
+    let ctx = ui.ctx().clone();
+    let changed = draft.changed();
+    let mut outcome = Outcome::Keep;
+    // The keys, unless a window or a menu is over the form
+    if app.dialog.is_none() && !egui::Popup::is_any_open(&ctx) {
+        let (enter, escape) = ctx.input(|i| {
+            (
+                i.key_pressed(egui::Key::Enter) && i.modifiers.is_none(),
+                i.key_pressed(egui::Key::Escape),
+            )
+        });
+        let focus = ctx.memory(|m| m.focused()).map(|_| ctx.text_edit_focused());
+        if enter || escape {
+            outcome = form_key(enter, changed, draft.valid(), focus);
+        }
+    }
+
+    let shown = motion::toggle(&ctx, egui::Id::unique("unsaved-bar"), changed, motion::PAGE);
+    let bar = Rect::from_min_size(
+        pos2(rect.left(), rect.bottom() - UNSAVED_BAR * shown),
+        vec2(rect.width(), UNSAVED_BAR),
+    );
+    let body = Rect::from_min_max(rect.min, pos2(rect.right(), bar.top()));
+    let inner = Rect::from_min_max(
+        pos2(body.left() + GUTTER, body.top() + 24.0),
+        pos2(body.right() - GUTTER, body.bottom()),
+    );
+    ui.scope_builder(UiBuilder::new().max_rect(inner), |ui| {
+        egui::ScrollArea::vertical()
+            .id_salt(("installation-form", draft.editing.clone()))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                let picked = form(app, ui, &mut draft);
+                if picked != Outcome::Keep {
+                    outcome = picked;
+                }
+                ui.add_space(24.0);
+            });
+    });
+    if shown > 0.0 {
+        let picked = unsaved_bar(app, ui, bar, &draft, shown);
+        if picked != Outcome::Keep {
+            outcome = picked;
+        }
+    }
+    match outcome {
+        Outcome::Keep => app.form = Some(draft),
+        Outcome::Cancel => {}
+        Outcome::Save => {
+            if draft.valid() {
+                apply(app, &ctx, &draft);
+            } else {
+                app.form = Some(draft);
+            }
+        }
+        Outcome::Delete => {
+            if let Some(id) = draft.editing.clone() {
+                let own = app.config.get(&id).is_some_and(|i| i.worlds == Worlds::Own);
+                dialogs::delete_installation(app, &id, own && draft.delete_worlds);
+            }
+        }
+    }
+}
+
+/// The bar of the changes not saved, at the foot of the tab: what it is, Cancel, and Save (or
+/// Create).
+fn unsaved_bar(app: &App, ui: &mut Ui, bar: Rect, draft: &Draft, shown: f32) -> Outcome {
+    let t = app.t;
+    let mut outcome = Outcome::Keep;
+    let painter = ui.painter();
+    painter.rect_filled(bar, 0.0, c::SURFACE);
+    painter.rect_filled(
+        Rect::from_min_size(bar.min, vec2(bar.width(), 2.0)),
+        0.0,
+        c::ACCENT_EDGE,
+    );
+    let inner = Rect::from_min_max(
+        pos2(bar.left() + GUTTER, bar.top() + 2.0),
+        pos2(bar.right() - GUTTER, bar.bottom()),
+    );
+    ui.scope_builder(
+        UiBuilder::new()
+            .max_rect(inner)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        |ui| {
+            ui.multiply_opacity(shown);
+            ui.spacing_mut().item_spacing.x = 10.0;
+            widgets::dot(
+                ui.painter(),
+                pos2(inner.left() + 4.0, inner.center().y),
+                c::ACCENT,
+            );
+            ui.add_space(14.0);
+            let (title, hint) = if draft.editing.is_some() {
+                (t.unsaved_changes, t.unsaved_keys)
+            } else {
+                (t.new_installation_unsaved, t.create_keys)
+            };
+            ui.label(
+                RichText::new(title)
+                    .font(theme::medium_font(14.0))
+                    .color(c::FG_STRONG),
+            );
+            ui.label(theme::faint(hint).size(12.5));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let save = if draft.editing.is_some() {
+                    t.save
+                } else {
+                    t.create
+                };
+                let button = ui.add_enabled(
+                    draft.valid(),
+                    Button::primary(save).min_size(vec2(110.0, 36.0)),
+                );
+                if button.clicked() {
+                    outcome = Outcome::Save;
+                }
+                if ui.add(Button::new(t.cancel)).clicked() {
+                    outcome = Outcome::Cancel;
+                }
+            });
+        },
+    );
+    outcome
+}
+
+/// The form of an installation: a live look at its card, its icon, its fields, and at its foot
+/// Delete (asking in place) or Close.
+fn form(app: &mut App, ui: &mut Ui, draft: &mut Draft) -> Outcome {
     let t = app.t;
     ui.label(theme::heading(if draft.editing.is_some() {
         t.edit_installation
     } else {
         t.new_installation
     }));
-    ui.add_space(18.0);
+    ui.add_space(14.0);
+    preview(app, ui, draft);
+    ui.add_space(20.0);
     let mut outcome = Outcome::Keep;
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 32.0;
         ui.vertical(|ui| {
             ui.set_width(200.0);
-            icon_picker(app, ui, &mut draft);
+            icon_picker(app, ui, draft);
         });
         ui.vertical(|ui| {
             ui.set_max_width(560.0_f32.min(ui.available_width()));
-            fields(app, ui, &mut draft);
+            fields(app, ui, draft);
             ui.add_space(20.0);
-            outcome = foot(app, ui, &draft);
+            outcome = foot(app, ui, draft);
         });
     });
-    match outcome {
-        Outcome::Keep => app.form = Some(draft),
-        Outcome::Cancel => {}
-        Outcome::Save => {
-            let ctx = ui.ctx().clone();
-            apply(app, &ctx, &draft);
-        }
-        Outcome::Delete => {
-            if let Some(id) = draft.editing.clone() {
-                app.dialog = Some(Dialog::Delete(super::dialogs::Delete {
-                    id,
-                    worlds_too: false,
-                }));
-            }
-            app.form = Some(draft);
-        }
+    outcome
+}
+
+/// The installation as the draft would make it.
+fn installation_of(app: &App, draft: &Draft) -> Installation {
+    let existing = draft.editing.as_ref().and_then(|id| app.config.get(id));
+    Installation {
+        id: draft
+            .editing
+            .clone()
+            .unwrap_or_else(|| app.config.new_id(&draft.name)),
+        name: if draft.name.trim().is_empty() {
+            app.t.new_installation_name.to_string()
+        } else {
+            draft.name.trim().to_string()
+        },
+        icon: Some(draft.icon),
+        track: draft.track(),
+        worlds: worlds_of(draft),
+        last_played: existing.and_then(|i| i.last_played),
+        last_version: existing.and_then(|i| i.last_version.clone()),
+        args: draft.args.clone(),
+        world_policy: draft.policy,
     }
+}
+
+/// The card the installation will have in the list, as the form changes it.
+fn preview(app: &App, ui: &mut Ui, draft: &Draft) {
+    let installation = installation_of(app, draft);
+    let width = ui.available_width().min(200.0 + 32.0 + 560.0);
+    let (rect, _) = ui.allocate_exact_size(vec2(width, CARD), Sense::hover());
+    let painter = ui.painter();
+    painter.rect_filled(rect, 0.0, c::SURFACE);
+    painter.rect_stroke(
+        rect,
+        0.0,
+        egui::Stroke::new(2.0, c::LINE),
+        egui::StrokeKind::Inside,
+    );
+    paint_card(app, ui, rect.shrink(2.0), &installation, 0.0);
 }
 
 fn icon_picker(app: &App, ui: &mut Ui, draft: &mut Draft) {
@@ -578,7 +1143,7 @@ fn fields(app: &mut App, ui: &mut Ui, draft: &mut Draft) {
                     .unwrap_or_default();
                 draft.share_with = current.0.clone();
                 let button = ui.add(Button::new(format!("{}  ▾", current.1)).small());
-                egui::Popup::menu(&button)
+                let shown = egui::Popup::menu(&button)
                     .frame(widgets::menu_frame())
                     .show(|ui| {
                         for (id, name) in &others {
@@ -587,43 +1152,15 @@ fn fields(app: &mut App, ui: &mut Ui, draft: &mut Draft) {
                             }
                         }
                     });
+                widgets::opening(ui.ctx(), shown, false);
             });
         }
     }
-    let folder = app.config.game_folder(
-        &app.layout,
-        &Installation {
-            id: draft
-                .editing
-                .clone()
-                .unwrap_or_else(|| app.config.new_id(&draft.name)),
-            name: String::new(),
-            icon: None,
-            track: Track::Stable,
-            worlds: worlds_of(draft),
-            last_played: None,
-            last_version: None,
-            args: String::new(),
-            world_policy: WorldPolicy::Ask,
-        },
-    );
-    ui.label(theme::faint(folder.display().to_string()));
+    ui.add_space(6.0);
+    game_folder(app, ui, draft);
     ui.add_space(12.0);
 
-    let arrow = if draft.more { "▾" } else { "▸" };
-    if ui
-        .add(
-            egui::Label::new(
-                RichText::new(format!("{arrow} {}", t.more_options))
-                    .font(theme::medium_font(13.0))
-                    .color(c::LINK),
-            )
-            .sense(Sense::click()),
-        )
-        .clicked()
-    {
-        draft.more = !draft.more;
-    }
+    widgets::disclosure(ui, &mut draft.more, t.more_options);
     if draft.more {
         ui.add_space(4.0);
         widgets::label(ui, t.game_arguments);
@@ -669,7 +1206,7 @@ fn fixed_picker(app: &App, ui: &mut Ui, draft: &mut Draft) {
             }
         });
     let button = ui.add(Button::new(format!("{current}  ▾")).small());
-    egui::Popup::menu(&button)
+    let shown = egui::Popup::menu(&button)
         .frame(widgets::menu_frame())
         .show(|ui| {
             egui::ScrollArea::vertical()
@@ -687,39 +1224,186 @@ fn fixed_picker(app: &App, ui: &mut Ui, draft: &mut Draft) {
                     }
                 });
         });
+    widgets::opening(ui.ctx(), shown, false);
 }
 
-fn foot(app: &App, ui: &mut Ui, draft: &Draft) -> Outcome {
+/// The folder the installation plays in: where it is, a button that opens it, and its worlds
+/// with their size and save format.
+fn game_folder(app: &mut App, ui: &mut Ui, draft: &Draft) {
     let t = app.t;
-    let mut outcome = Outcome::Keep;
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
-        if draft.editing.is_some()
-            && app.config.installations.len() > 1
-            && ui.add(Button::danger(t.delete)).clicked()
-        {
-            outcome = Outcome::Delete;
-        }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let save = if draft.editing.is_some() {
-                t.save
-            } else {
-                t.create
-            };
-            if ui
-                .add_enabled(
-                    draft.valid(),
-                    Button::primary(save).min_size(vec2(110.0, 36.0)),
-                )
-                .clicked()
-            {
-                outcome = Outcome::Save;
-            }
-            if ui.add(Button::new(t.cancel)).clicked() {
-                outcome = Outcome::Cancel;
+    let french = app.french();
+    let folder = app
+        .config
+        .game_folder(&app.layout, &installation_of(app, draft));
+    let mut open = false;
+    egui::Frame::new()
+        .fill(c::INSET)
+        .stroke(egui::Stroke::new(2.0, c::LINE_SOFT))
+        .inner_margin(egui::Margin::symmetric(12, 10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                ui.scope(|ui| {
+                    ui.set_max_width((ui.available_width() - 90.0).max(60.0));
+                    widgets::fitted_label(
+                        ui,
+                        &folder.display().to_string(),
+                        theme::body_font(12.5),
+                        c::FG_2,
+                    );
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    open = ui.add(Button::new(t.open).small()).clicked();
+                });
+            });
+            ui.add_space(6.0);
+            let measured = app.disk.usage.as_ref().and_then(|u| u.folder(&folder));
+            match measured {
+                None if app.disk.measuring() || app.disk.usage.is_none() => {
+                    ui.label(theme::faint(t.measuring).size(12.5));
+                }
+                Some(measured) if !measured.worlds.is_empty() => {
+                    ui.spacing_mut().item_spacing.y = 3.0;
+                    for world in &measured.worlds {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 8.0;
+                            ui.label(
+                                RichText::new(&world.name)
+                                    .font(theme::medium_font(13.0))
+                                    .color(c::FG),
+                            );
+                            ui.label(
+                                theme::faint(format!(
+                                    "{} · {}",
+                                    theme::size(world.size, french),
+                                    world
+                                        .format
+                                        .map(|f| fill(t.format_n, &[&f.to_string()]))
+                                        .unwrap_or_else(|| t.format_unknown.into()),
+                                ))
+                                .size(12.5),
+                            );
+                        });
+                    }
+                }
+                _ => {
+                    ui.label(theme::faint(t.no_worlds_yet).size(12.5));
+                }
             }
         });
+    if open {
+        let _ = std::fs::create_dir_all(&folder);
+        app.reveal(&folder);
+    }
+}
+
+/// The foot of the form: Delete, which asks in place and says what stays on the disk; Close
+/// while nothing changed.
+fn foot(app: &App, ui: &mut Ui, draft: &mut Draft) -> Outcome {
+    let t = app.t;
+    let mut outcome = Outcome::Keep;
+    let editing = draft
+        .editing
+        .as_ref()
+        .and_then(|id| app.config.get(id))
+        .cloned();
+    let deletable = editing.is_some() && app.config.installations.len() > 1;
+    if draft.confirm_delete {
+        if let Some(installation) = &editing {
+            return confirm_delete(app, ui, draft, installation);
+        }
+    }
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 10.0;
+        if deletable && ui.add(Button::danger(t.delete)).clicked() {
+            draft.confirm_delete = true;
+            draft.reveal_delete = true;
+        }
+        if draft.editing.is_some() && !draft.changed() {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.add(Button::new(t.close)).clicked() {
+                    outcome = Outcome::Cancel;
+                }
+            });
+        }
     });
+    outcome
+}
+
+/// Delete, asked in place: what goes, what stays on the disk, and the folder's worlds to delete
+/// too when the folder is the installation's own.
+fn confirm_delete(
+    app: &App,
+    ui: &mut Ui,
+    draft: &mut Draft,
+    installation: &Installation,
+) -> Outcome {
+    let t = app.t;
+    let french = app.french();
+    let mut outcome = Outcome::Keep;
+    let folder = app.config.game_folder(&app.layout, installation);
+    let measured = app.disk.usage.as_ref().and_then(|u| u.folder(&folder));
+    let sharers = dialogs::sharers(app, &installation.id);
+    let own = installation.worlds == Worlds::Own;
+    let blocked = own && sharers > 0;
+    let appear = motion::since_shown(ui.ctx(), ui.scope_id().with("confirm-delete"), motion::PAGE);
+    let frame = egui::Frame::new()
+        .fill(c::DANGER_BG)
+        .stroke(egui::Stroke::new(2.0, c::DANGER_LINE))
+        .inner_margin(egui::Margin::symmetric(14, 12))
+        .show(ui, |ui| {
+            ui.multiply_opacity(appear);
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new(fill(t.delete_title, &[&installation.name]))
+                    .font(theme::medium_font(15.0))
+                    .color(c::FG_STRONG),
+            );
+            ui.add_space(4.0);
+            if blocked {
+                ui.label(theme::danger(fill(
+                    t.delete_blocked,
+                    &[&sharers.to_string()],
+                )));
+            } else {
+                let what = match measured {
+                    Some(m) => fill(
+                        t.delete_stays_measured,
+                        &[
+                            &folder.display().to_string(),
+                            &theme::size(m.size, french),
+                            &m.worlds.len().to_string(),
+                        ],
+                    ),
+                    None => fill(t.delete_stays, &[&folder.display().to_string()]),
+                };
+                let stays = if own && draft.delete_worlds {
+                    t.delete_folder_goes.to_string()
+                } else {
+                    what
+                };
+                ui.label(RichText::new(stays).color(c::FG_2));
+                if own {
+                    ui.add_space(6.0);
+                    widgets::check(ui, &mut draft.delete_worlds, t.delete_worlds_too);
+                }
+            }
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                if ui.add_enabled(!blocked, Button::danger(t.delete)).clicked() {
+                    outcome = Outcome::Delete;
+                }
+                if ui.add(Button::new(t.keep)).clicked() {
+                    draft.confirm_delete = false;
+                    draft.delete_worlds = false;
+                }
+            });
+        });
+    if std::mem::take(&mut draft.reveal_delete) {
+        frame.response.scroll_to_me(None);
+    }
     outcome
 }
 
@@ -849,5 +1533,129 @@ mod tests {
             ["b", "d"]
         );
         assert!(visible(&list, "nothing like it", Sort::Name, true, true).is_empty());
+    }
+
+    #[test]
+    fn a_card_dragged_lands_in_its_gap_and_the_others_keep_their_places() {
+        let config = Config::default();
+        let mut list = vec![
+            named(&config, "a", "A", Track::Stable, Some(10)),
+            named(&config, "b", "B", Track::Nightly, Some(40)),
+            named(&config, "c", "C", Track::Stable, Some(30)),
+            named(&config, "d", "D", Track::Nightly, Some(20)),
+        ];
+        let ids = |v: &[Installation]| v.iter().map(|i| i.id.clone()).collect::<Vec<_>>();
+        let shown = |list: &[Installation], sort, stable, nightly| {
+            visible(list, "", sort, stable, nightly)
+                .into_iter()
+                .map(|i| i.id.clone())
+                .collect::<Vec<_>>()
+        };
+        // Shown by last played, the last card dragged to the top: that order becomes the
+        // player's, with the dragged one first
+        let before = shown(&list, Sort::LastPlayed, true, true);
+        let last = before.len() - 1;
+        move_shown(&mut list, Sort::LastPlayed, &before, last, 0);
+        let after = shown(&list, Sort::Custom, true, true);
+        assert_eq!(after[0], before[last]);
+        assert_eq!(&after[1..], &before[..last]);
+        // Dropped in its own gaps, nothing moves
+        let same = ids(&list);
+        for gap in [0, 1] {
+            move_shown(&mut list, Sort::Custom, &after, 0, gap);
+            assert_eq!(ids(&list), same);
+        }
+        // Only the stable ones shown: the nightlies keep their places
+        let stable = shown(&list, Sort::Custom, true, false);
+        let nightly_places: Vec<(usize, String)> = list
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| i.is_nightly())
+            .map(|(n, i)| (n, i.id.clone()))
+            .collect();
+        move_shown(&mut list, Sort::Custom, &stable, 0, stable.len());
+        let moved = shown(&list, Sort::Custom, true, false);
+        assert_eq!(moved.last(), stable.first());
+        for (n, id) in nightly_places {
+            assert_eq!(list[n].id, id);
+        }
+        // Nothing lost, nothing doubled
+        let mut all = ids(&list);
+        all.sort();
+        assert_eq!(all, ["a", "b", "c", "d"]);
+    }
+
+    #[test]
+    fn the_players_order_is_saved_and_read_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = crate::paths::Layout::new(dir.path());
+        let mut config = Config::default();
+        config
+            .installations
+            .push(named(&config, "third", "Third", Track::Stable, None));
+        let shown: Vec<String> = config.installations.iter().map(|i| i.id.clone()).collect();
+        let last = shown.len() - 1;
+        move_shown(&mut config.installations, Sort::Custom, &shown, last, 0);
+        config.sort = Sort::Custom;
+        config.save(&layout).unwrap();
+        let loaded = Config::load(&layout);
+        assert_eq!(loaded.sort, Sort::Custom);
+        let order: Vec<&str> = visible(&loaded.installations, "", loaded.sort, true, true)
+            .into_iter()
+            .map(|i| i.id.as_str())
+            .collect();
+        assert_eq!(order[0], shown[last]);
+        assert_eq!(order.len(), shown.len());
+    }
+
+    #[test]
+    fn escape_leaves_the_form_without_saving_and_enter_saves_only_a_change() {
+        // Escape, nothing focused: leave
+        assert!(form_key(false, true, true, None) == Outcome::Cancel);
+        // Escape in a field: the field lets go first
+        assert!(form_key(false, true, true, Some(true)) == Outcome::Keep);
+        // Enter saves a change that can be saved, from a field too
+        assert!(form_key(true, true, true, None) == Outcome::Save);
+        assert!(form_key(true, true, true, Some(true)) == Outcome::Save);
+        assert!(form_key(true, false, true, None) == Outcome::Keep);
+        assert!(form_key(true, true, false, None) == Outcome::Keep);
+        // A focused button takes its own keys
+        assert!(form_key(true, true, true, Some(false)) == Outcome::Keep);
+        assert!(form_key(false, true, true, Some(false)) == Outcome::Keep);
+    }
+
+    #[test]
+    fn a_draft_is_changed_until_it_is_back_to_what_it_was() {
+        let mut draft = Draft {
+            editing: Some("stable".into()),
+            name: "Stable".into(),
+            icon: BlockIcon::Grass,
+            track: TrackKind::Stable,
+            fixed: String::new(),
+            worlds: WorldsKind::Default,
+            share_with: "nightly".into(),
+            args: String::new(),
+            policy: WorldPolicy::Ask,
+            more: false,
+            original: None,
+            confirm_delete: false,
+            delete_worlds: false,
+            reveal_delete: false,
+        };
+        draft.original = Some(draft.values());
+        assert!(!draft.changed());
+        draft.icon = BlockIcon::Ice;
+        assert!(draft.changed());
+        draft.icon = BlockIcon::Grass;
+        assert!(!draft.changed(), "back as it was");
+        // Opening the options, or a version picked for a track it does not use, changes nothing
+        draft.more = true;
+        draft.fixed = "0.26.0".into();
+        draft.share_with = "other".into();
+        assert!(!draft.changed());
+        draft.name = "Stable ".into();
+        assert!(!draft.changed(), "the name is saved trimmed");
+        draft.track = TrackKind::Fixed;
+        assert!(draft.changed());
     }
 }

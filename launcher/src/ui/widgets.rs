@@ -386,13 +386,22 @@ impl Tone {
 }
 
 pub fn pill(ui: &mut Ui, text: &str, tone: Tone) -> Response {
-    let (ground, ink, dot) = tone.colors();
-    let galley = ui
-        .painter()
-        .layout_no_wrap(text.to_string(), theme::medium_font(12.0), ink);
-    let size = vec2(galley.size().x + 8.0 + 7.0 + 6.0 + 8.0, 20.0);
+    let size = pill_size(ui.painter(), text);
     let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
-    let painter = ui.painter();
+    paint_pill(ui.painter(), rect.min, text, tone);
+    response
+}
+
+fn pill_size(painter: &Painter, text: &str) -> egui::Vec2 {
+    let galley = painter.layout_no_wrap(text.to_string(), theme::medium_font(12.0), c::FG);
+    vec2(galley.size().x + 8.0 + 7.0 + 6.0 + 8.0, 20.0)
+}
+
+/// A pill painted at `at` (its top left), outside a layout.
+pub fn paint_pill(painter: &Painter, at: egui::Pos2, text: &str, tone: Tone) {
+    let (ground, ink, dot) = tone.colors();
+    let galley = painter.layout_no_wrap(text.to_string(), theme::medium_font(12.0), ink);
+    let rect = Rect::from_min_size(at, pill_size(painter, text));
     painter.rect_filled(rect, 0.0, ground);
     painter.rect_filled(
         Rect::from_min_size(
@@ -407,7 +416,6 @@ pub fn pill(ui: &mut Ui, text: &str, tone: Tone) -> Response {
         galley,
         ink,
     );
-    response
 }
 
 /// A tab of the game's header: its name, underlined in the accent colour when it is open. The
@@ -580,6 +588,173 @@ pub fn menu_frame() -> egui::Frame {
             spread: 0,
             color: Color32::from_black_alpha(150),
         })
+}
+
+/// A menu that opens: it grows from the edge it hangs from and slides in a little, then stays
+/// still. Call on what `Popup::show` returned; `upward` when it opens above its button.
+pub fn opening<R>(
+    ctx: &egui::Context,
+    shown: Option<egui::InnerResponse<R>>,
+    upward: bool,
+) -> Option<egui::InnerResponse<R>> {
+    if let Some(inner) = &shown {
+        let layer = inner.response.layer_id;
+        let t = motion::since_shown(ctx, layer.id.with("opening"), motion::HOVER);
+        let rect = inner.response.rect;
+        let (pivot, from) = if upward {
+            (rect.center_bottom(), 8.0)
+        } else {
+            (rect.center_top(), -6.0)
+        };
+        let scale = 0.95 + 0.05 * t;
+        let shift = vec2(0.0, from * (1.0 - t));
+        ctx.set_transform_layer(
+            layer,
+            egui::emath::TSTransform::new(pivot.to_vec2() * (1.0 - scale) + shift, scale),
+        );
+    }
+    shown
+}
+
+/// A text on one line within the width left, cut with "…" when it does not fit and then shown
+/// whole in the launcher's tooltip (egui's `Label::truncate` shows its own).
+pub fn fitted_label(ui: &mut Ui, text: &str, font: FontId, color: Color32) -> Response {
+    let (galley, cut) = fit(ui.painter(), text, font, color, ui.available_width());
+    let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
+    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, text));
+    ui.painter().galley(rect.min, galley, color);
+    if cut {
+        tip(response, text)
+    } else {
+        response
+    }
+}
+
+/// A row that shows or hides more of a form: a chevron that turns, and its text in the link
+/// colour, lit under the pointer.
+pub fn disclosure(ui: &mut Ui, open: &mut bool, text: &str) -> Response {
+    let font = theme::medium_font(13.0);
+    let galley = ui.painter().layout_no_wrap(text.to_string(), font, c::LINK);
+    let size = vec2(18.0 + galley.size().x + 4.0, galley.size().y.max(22.0));
+    let (rect, mut response) = ui.allocate_exact_size(size, Sense::click());
+    response.widget_info(|| WidgetInfo::selected(Role::Button, ui.is_enabled(), *open, text));
+    if response.clicked() {
+        *open = !*open;
+        response.mark_changed();
+    }
+    let ctx = ui.ctx().clone();
+    let hover = motion::hover(&ctx, response.id, response.hovered());
+    let turned = motion::toggle(&ctx, response.id.with("open"), *open, motion::HOVER);
+    let ink = motion::mix(c::LINK, c::FG_STRONG, hover);
+    let painter = ui.painter();
+    // A small triangle of pixels, pointing right when closed and down when open
+    let center = pos2(rect.left() + 7.0, rect.center().y);
+    let angle = turned * std::f32::consts::FRAC_PI_2;
+    let rotate = |x: f32, y: f32| {
+        let (sin, cos) = angle.sin_cos();
+        center + vec2(x * cos - y * sin, x * sin + y * cos)
+    };
+    painter.add(egui::Shape::convex_polygon(
+        vec![rotate(-3.0, -5.0), rotate(4.0, 0.0), rotate(-3.0, 5.0)],
+        ink,
+        Stroke::NONE,
+    ));
+    painter.galley_with_override_text_color(
+        pos2(rect.left() + 18.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        ink,
+    );
+    if hover > 0.0 {
+        painter.rect_filled(
+            Rect::from_min_max(
+                pos2(rect.left() + 18.0, rect.bottom() - 2.0),
+                pos2(rect.right() - 4.0, rect.bottom() - 1.0),
+            ),
+            0.0,
+            theme::alpha(ink, hover),
+        );
+    }
+    if response.has_focus() {
+        painter.rect_stroke(
+            rect.expand(2.0),
+            0.0,
+            Stroke::new(2.0, c::FOCUS),
+            StrokeKind::Outside,
+        );
+    }
+    response
+}
+
+/// The colour of a player's initial: one of a few warm and cool tones, always the same for a
+/// name.
+pub fn avatar_color(name: &str) -> Color32 {
+    const TONES: [Color32; 7] = [
+        rgb(0xff8a45),
+        rgb(0x6be27a),
+        rgb(0x7fc8ff),
+        rgb(0xb48cff),
+        rgb(0xf2c45a),
+        rgb(0xff7a8a),
+        rgb(0x5fd6c4),
+    ];
+    let hash = name.to_lowercase().bytes().fold(2_166_136_261u32, |h, b| {
+        (h ^ b as u32).wrapping_mul(16_777_619)
+    });
+    TONES[hash as usize % TONES.len()]
+}
+
+/// A player's square: the initial of `name` in its colour over a tint of it; `None` for no
+/// account (a question mark).
+pub fn avatar(painter: &Painter, rect: Rect, name: Option<&str>) {
+    let (initial, color) = match name {
+        Some(name) => (
+            name.chars()
+                .next()
+                .map(|ch| ch.to_uppercase().to_string())
+                .unwrap_or_default(),
+            avatar_color(name),
+        ),
+        None => ("?".to_string(), c::FAINT),
+    };
+    painter.rect_filled(rect, 0.0, c::INSET);
+    if name.is_some() {
+        painter.rect_filled(rect, 0.0, theme::alpha(color, 0.16));
+    }
+    painter.rect_stroke(
+        rect,
+        0.0,
+        Stroke::new(
+            2.0,
+            if name.is_some() {
+                theme::alpha(color, 0.55)
+            } else {
+                c::LINE
+            },
+        ),
+        StrokeKind::Inside,
+    );
+    painter.text(
+        rect.center() + vec2(0.0, 1.0),
+        egui::Align2::CENTER_CENTER,
+        initial,
+        theme::display_font((rect.height() * 0.5).round()),
+        color,
+    );
+}
+
+/// The dot of a player's state at the corner of its square: online or not.
+pub fn presence_dot(painter: &Painter, square: Rect, online: bool, ground: Color32) {
+    let center = square.right_bottom() - vec2(1.0, 1.0);
+    painter.rect_filled(
+        Rect::from_center_size(center, vec2(10.0, 10.0)),
+        0.0,
+        ground,
+    );
+    painter.rect_filled(
+        Rect::from_center_size(center, vec2(6.0, 6.0)),
+        0.0,
+        if online { c::OK_DOT } else { c::FAINT },
+    );
 }
 
 /// A plain bar of progress: a sunken track, filled with the accent colour.

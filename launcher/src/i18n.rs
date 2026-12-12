@@ -72,7 +72,6 @@ texts! {
     sort_name: "Name", "Nom";
     new_installation: "New installation", "Nouvelle installation";
     no_installation_found: "No installation matches.", "Aucune installation ne correspond.";
-    versions_on_disk: "{} versions on disk · {}", "{} versions sur le disque · {}";
     downloading_percent: "downloading {} %", "téléchargement {} %";
     last_played: "played {}", "jouée {}";
     never_played: "never played", "jamais lancée";
@@ -315,6 +314,43 @@ texts! {
     delete_world_title: "Delete \"{}\" from the cloud?", "Supprimer « {} » du cloud ?";
     delete_world_body: "Its backup goes with it.", "Sa sauvegarde part avec lui.";
     world_deleted: "\"{}\" deleted from the cloud", "« {} » supprimé du cloud";
+    // Play, installations, windows (finish pass B1)
+    launching: "LAUNCHING…", "LANCEMENT…";
+    playing_for: "IN GAME · {} MIN", "EN JEU · {} MIN";
+    picture: "Picture", "Image";
+    requests_waiting: "{} friend requests", "{} demandes d'ami";
+    request_waiting: "1 friend request", "1 demande d'ami";
+    friends_offline: "Offline · {}", "Hors ligne · {}";
+    sort_custom: "Custom", "Personnalisé";
+    not_downloaded: "to download", "à télécharger";
+    no_worlds: "no worlds", "aucun monde";
+    one_world: "1 world", "1 monde";
+    n_worlds: "{} worlds", "{} mondes";
+    card_folder_own: "own folder", "dossier à elle";
+    card_folder_shared_by: "own folder, shared with {} more", "dossier à elle, partagé avec {} autres";
+    card_folder_shared_with: "folder of {}", "dossier de {}";
+    card_folder_default: "game's default folder", "dossier par défaut du jeu";
+    storage_versions: "Versions", "Versions";
+    storage_worlds: "Worlds", "Mondes";
+    storage_backups: "Backups", "Sauvegardes";
+    measuring: "Measuring the space used…", "Mesure de la place prise…";
+    free_space: "Make room", "Faire de la place";
+    free_space_hint: "Remove the {} versions no installation uses", "Supprimer les {} versions qu'aucune installation n'utilise";
+    free_space_title: "Make room", "Faire de la place";
+    free_space_explain: "These versions are on the disk, and no installation runs them. Worlds and backups stay.", "Ces versions sont sur le disque, et aucune installation ne les lance. Les mondes et les sauvegardes restent.";
+    free_space_nothing: "Every version on the disk is used by an installation.", "Chaque version sur le disque sert à une installation.";
+    free_space_button: "Remove · {}", "Supprimer · {}";
+    free_space_done: "{} versions removed", "{} versions supprimées";
+    unsaved_changes: "Unsaved changes", "Modifications non enregistrées";
+    unsaved_keys: "Enter saves, Escape cancels", "Entrée enregistre, Échap annule";
+    new_installation_unsaved: "New installation", "Nouvelle installation";
+    create_keys: "Enter creates it, Escape cancels", "Entrée la crée, Échap annule";
+    no_worlds_yet: "No worlds in this folder yet.", "Pas encore de monde dans ce dossier.";
+    delete_stays: "Its folder stays on the disk: {}", "Son dossier reste sur le disque : {}";
+    delete_stays_measured: "Its folder stays on the disk: {} ({}, {} worlds).", "Son dossier reste sur le disque : {} ({}, {} mondes).";
+    delete_folder_goes: "Its folder goes too, with its worlds.", "Son dossier part aussi, avec ses mondes.";
+    keep: "Keep", "Garder";
+    report_copied: "Report copied: paste it in an issue", "Rapport copié : collez-le dans une issue";
 }
 
 /// The texts of `language`, or of the system's when `None`: French for a French system,

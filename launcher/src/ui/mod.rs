@@ -5,7 +5,9 @@
 mod account;
 pub mod assets;
 mod dialogs;
+mod disk;
 mod installations;
+mod keys;
 pub mod motion;
 mod news;
 mod play;
@@ -77,12 +79,7 @@ pub enum Tab {
     PatchNotes,
 }
 
-/// How the installations are listed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Sort {
-    LastPlayed,
-    Name,
-}
+pub use crate::config::Sort;
 
 /// A download under way.
 pub struct Download {
@@ -100,6 +97,8 @@ pub struct Game {
     pub version: String,
     pub folder: PathBuf,
     running: Running,
+    /// When it was started: "Launching…" for a moment, then for how long it runs.
+    pub started: Instant,
 }
 
 /// How long a friend chosen with "Join" waits for its installation to be ready (downloaded,
@@ -120,6 +119,7 @@ pub enum Dialog {
     Crash(dialogs::Crash),
     Delete(dialogs::Delete),
     Confirm(dialogs::Confirm),
+    FreeSpace(dialogs::FreeSpace),
 }
 
 /// A new launcher downloaded and checked for the next start, while this one runs.
@@ -134,6 +134,7 @@ pub struct Update {
 pub struct Toast {
     pub text: String,
     pub error: bool,
+    pub since: Instant,
     pub until: Instant,
 }
 
@@ -176,7 +177,6 @@ pub struct App {
     frames: u64,
     /// The list of installations: what is searched, its order, and the channels shown.
     pub search: String,
-    pub sort: Sort,
     pub list_stable: bool,
     pub list_nightly: bool,
     /// The version whose notes are open in the Patch notes tab.
@@ -190,6 +190,8 @@ pub struct App {
     pub sign_in: Option<signin::SignIn>,
     /// The account page: what the hub told of the account, and the changes on their way.
     pub account: account::AccountPage,
+    /// What the versions, game folders and backups take on the disk.
+    pub disk: disk::Disk,
     snapshots: Option<snapshots::Snapshots>,
 }
 
@@ -239,7 +241,6 @@ impl App {
             ready,
             frames: 0,
             search: String::new(),
-            sort: Sort::LastPlayed,
             list_stable: true,
             list_nightly: true,
             notes_open: None,
@@ -248,6 +249,7 @@ impl App {
             join_friend: None,
             sign_in: None,
             account: account::AccountPage::default(),
+            disk: disk::Disk::default(),
             snapshots: snapshots::Snapshots::from_env(),
         };
         // The game's default folder too: an account made in the game before the launcher
@@ -281,18 +283,20 @@ impl App {
     }
 
     pub fn info(&mut self, text: impl Into<String>) {
-        self.toast = Some(Toast {
-            text: text.into(),
-            error: false,
-            until: Instant::now() + Duration::from_secs(5),
-        });
+        self.toast(text.into(), false, Duration::from_secs(5));
     }
 
     pub fn error(&mut self, text: impl Into<String>) {
+        self.toast(text.into(), true, Duration::from_secs(8));
+    }
+
+    fn toast(&mut self, text: String, error: bool, length: Duration) {
+        let now = Instant::now();
         self.toast = Some(Toast {
-            text: text.into(),
-            error: true,
-            until: Instant::now() + Duration::from_secs(8),
+            text,
+            error,
+            since: now,
+            until: now + length,
         });
     }
 
@@ -591,6 +595,7 @@ impl App {
                     version: version.to_string(),
                     folder,
                     running,
+                    started: Instant::now(),
                 });
                 if let Some(i) = self.config.get_mut(id) {
                     i.last_played = Some(config::now());
@@ -615,18 +620,32 @@ impl App {
         }
     }
 
+    /// The versions on disk that no installation runs, nor plays, nor downloads.
+    pub fn unused_versions(&self) -> Vec<String> {
+        let busy: Vec<String> = self
+            .games
+            .iter()
+            .map(|g| g.version.clone())
+            .chain(self.downloads.iter().map(|d| d.version.clone()))
+            .collect();
+        unused_versions(
+            &self.config,
+            self.index.as_ref(),
+            &busy,
+            &install::installed(&self.layout),
+        )
+    }
+
     /// Removes the versions no installation runs, nor plays, nor downloads.
     pub fn prune(&mut self) -> usize {
-        let mut keep = self.config.versions_in_use(self.index.as_ref());
-        keep.extend(self.games.iter().map(|g| g.version.clone()));
-        keep.extend(self.downloads.iter().map(|d| d.version.clone()));
         let mut removed = 0;
-        for version in install::installed(&self.layout) {
-            if !keep.contains(&version) && install::remove(&self.layout, &version).is_ok() {
+        for version in self.unused_versions() {
+            if install::remove(&self.layout, &version).is_ok() {
                 removed += 1;
             }
         }
         self.installed = install::installed(&self.layout);
+        self.disk.changed();
         removed
     }
 
@@ -754,6 +773,7 @@ impl App {
         for (n, result) in done.into_iter().rev() {
             let download = self.downloads.remove(n);
             self.installed = install::installed(&self.layout);
+            self.disk.changed();
             match result {
                 Ok(_) => {
                     if let (true, Some(id)) = (download.launch, download.installation.as_deref()) {
@@ -776,8 +796,9 @@ impl App {
             }
         }
         if !ended.is_empty() {
-            // The game may have logged in or out
+            // The game may have logged in or out, and saved its worlds
             self.friends.refresh_soon();
+            self.disk.changed();
         }
         for (n, exit) in ended.into_iter().rev() {
             let game = self.games.remove(n);
@@ -865,6 +886,22 @@ impl App {
     }
 }
 
+/// The installed versions (`installed`) nothing needs: no installation of `config` runs one now
+/// or ran it last, and none is `busy` (a game that plays it, a download).
+pub fn unused_versions(
+    config: &Config,
+    index: Option<&Index>,
+    busy: &[String],
+    installed: &[String],
+) -> Vec<String> {
+    let keep = config.versions_in_use(index);
+    installed
+        .iter()
+        .filter(|v| !keep.contains(v) && !busy.contains(v))
+        .cloned()
+        .collect()
+}
+
 impl eframe::App for App {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         snapshots::pointer(self, ctx, raw_input);
@@ -886,6 +923,8 @@ impl eframe::App for App {
         startup::poll(self, &ctx);
         signin::poll(self);
         account::poll(self, &ctx);
+        disk::poll(self, &ctx);
+        keys::handle(self, &ctx);
         let id = self.selected();
         if let Some(installation) = self.config.get(&id).cloned() {
             let version = self.version_of(&id);
@@ -914,5 +953,50 @@ impl eframe::App for App {
         shell::toast(self, &ctx);
         snapshots::run(self, &ctx);
         widgets::pointing_cursor(&ctx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        config::{Installation, Track},
+        index::tests::sample,
+    };
+
+    #[test]
+    fn making_room_never_removes_a_version_an_installation_or_a_game_uses() {
+        let index = Index::parse(&sample("http://x")).unwrap();
+        let mut config = Config::default();
+        let fixed = |id: &str, version: &str| Installation {
+            id: id.into(),
+            track: Track::Fixed(version.into()),
+            ..config.installations[0].clone()
+        };
+        let pinned = index.versions.last().unwrap().version.clone();
+        config.installations.push(fixed("pinned", &pinned));
+        // Nightly ran an older build last: what it runs offline
+        let ran = "0.1.0-nightly.1".to_string();
+        config.get_mut("nightly").unwrap().last_version = Some(ran.clone());
+        let playing = "0.0.9".to_string();
+        let downloading = "0.0.8".to_string();
+        let stray = "0.0.1".to_string();
+        let mut installed: Vec<String> = index.versions.iter().map(|b| b.version.clone()).collect();
+        installed.extend([ran, playing.clone(), downloading.clone(), stray.clone()]);
+        let busy = [playing, downloading];
+
+        let unused = unused_versions(&config, Some(&index), &busy, &installed);
+        let used: Vec<String> = config
+            .installations
+            .iter()
+            .flat_map(|i| [config::resolve(i, Some(&index)), i.last_version.clone()])
+            .flatten()
+            .chain(busy.iter().cloned())
+            .collect();
+        for version in &unused {
+            assert!(!used.contains(version), "{version} is used");
+            assert!(installed.contains(version));
+        }
+        assert!(unused.contains(&stray), "what nothing uses goes");
     }
 }
