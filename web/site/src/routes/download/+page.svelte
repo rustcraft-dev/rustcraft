@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import PageHead from '$ui/PageHead.svelte';
-	import { LAUNCHER, RELEASES, REPO, WIKI } from '$ui/links.ts';
+	import { LAUNCHER, PLAY, RELEASES, REPO, WIKI } from '$ui/links.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -107,7 +107,7 @@
 							</p>
 						</div>
 						<div class="act">
-							<a class="btn big" class:primary={i === 0} href="/play/" rel="external"
+							<a class="btn big" class:primary={i === 0} href="{PLAY}/"
 								>Play in the browser</a
 							>
 						</div>

@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { STATUS } from '$ui/links.ts';
 	import { count, fetchStatus, type Status } from '$ui/status.ts';
 
 	let status = $state<Status | null>(null);
@@ -35,7 +36,7 @@
 
 <p class="server-line" aria-live="polite">
 	{#if status}
-		<a href="/status/"
+		<a href="{STATUS}/"
 			><span class="dot {status.network.lobby}" aria-hidden="true"></span>{line}</a
 		>
 	{/if}

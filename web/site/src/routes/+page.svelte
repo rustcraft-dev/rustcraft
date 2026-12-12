@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import title from '$ui/assets/title.png';
 	import Icon from '$ui/Icon.svelte';
-	import { DISCORD, REPO, SITE, WIKI } from '$ui/links.ts';
+	import { DEV, DISCORD, PLAY, REPO, SITE, WIKI } from '$ui/links.ts';
 	import Panorama from '#lib/components/Panorama.svelte';
 	import ServerLine from '#lib/components/ServerLine.svelte';
 	import { colourOf } from '#lib/network.ts';
@@ -25,7 +25,7 @@
 	];
 	const shown = $derived(data.games.slice(0, 6));
 
-	// The codebase's totals, read live like /code/ does; the fixed facts stand in until then
+	// The codebase's totals, read live like dev.rustcraft.dev/code/ does; the fixed facts stand in until then
 	let codebase = $state<Codebase | null>(null);
 	onMount(() => {
 		let alive = true;
@@ -81,7 +81,7 @@
 			</p>
 			<div class="actions">
 				<a class="btn primary big" href="/download/">Play now</a>
-				<a class="btn big" href="/play/" rel="external">Play in the browser</a>
+				<a class="btn big" href="{PLAY}/">Play in the browser</a>
 			</div>
 			<p class="platforms">Windows · Linux · Android · Browser</p>
 			<ServerLine />
@@ -183,11 +183,11 @@
 					read how it works, or write a mod.
 				</p>
 				<div class="row">
-					<a class="btn primary" href="/code/">The code, live</a>
+					<a class="btn primary" href="{DEV}/code/">The code, live</a>
 					<a class="btn" href={REPO}>GitHub</a>
 				</div>
 			</div>
-			<a class="facts" href="/code/">
+			<a class="facts" href="{DEV}/code/">
 				<dl>
 					{#each facts as fact (fact.label)}
 						<div><dt>{fact.label}</dt><dd>{fact.value}</dd></div>

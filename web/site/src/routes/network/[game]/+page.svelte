@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { PLAY } from '$ui/links.ts';
 	import { fetchStatus, type Status } from '$ui/status.ts';
 	import Panorama from '#lib/components/Panorama.svelte';
 	import { colourOf, guideOf } from '#lib/network.ts';
@@ -46,7 +47,7 @@
 		</dl>
 		<div class="row">
 			<a class="btn primary big" href="/download/">Play now</a>
-			<a class="btn big" href="/play/" rel="external">Play in the browser</a>
+			<a class="btn big" href="{PLAY}/">Play in the browser</a>
 			{#if guide}<a class="btn big" href={guide}>Guide on the wiki</a>{/if}
 		</div>
 	</div>
