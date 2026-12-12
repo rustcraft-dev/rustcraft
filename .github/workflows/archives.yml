@@ -3,7 +3,9 @@ name: Archives
 # The archives of the game for Linux and Windows, as artifacts `archive-linux` and `archive-windows`
 # of the run that calls it: nightly.yml and release.yml, which publish them in a job of their own.
 # Each artifact also holds the launcher of its system (launcher/), `rustcraft-launcher-<system>`,
-# built with its version `0.N` (tools/dev/launcher_version.py), which the workflow returns.
+# built with its version `0.N` (tools/dev/launcher_version.py), which the workflow returns, and
+# for Linux its AppImage. The artifact `archive-windows-setup` holds the launcher's installer for
+# Windows, built on Linux from the Windows launcher.
 # Here the scripts of the build run, with no right to write to the repository.
 on:
   workflow_call:
@@ -122,6 +124,11 @@ jobs:
         cargo build --release --manifest-path launcher/Cargo.toml
         cp launcher/target/release/rustcraft-launcher${{ matrix.exe }} rustcraft-launcher-${{ matrix.system }}-x86_64${{ matrix.exe }}
 
+    # appimagetool and the AppImage runtime at the versions and SHA-256 the script pins
+    - name: Pack the launcher as an AppImage (Linux)
+      if: runner.os == 'Linux'
+      run: launcher/packaging/appimage.sh launcher/target/release/rustcraft-launcher rustcraft-launcher-linux-x86_64.AppImage
+
     - name: Keep the archive and the launcher
       uses: actions/upload-artifact@v7
       with:
@@ -129,6 +136,50 @@ jobs:
         path: |
           rustcraft-${{ inputs.name }}-${{ matrix.system }}-x86_64.${{ matrix.extension }}
           rustcraft-launcher-${{ matrix.system }}-x86_64${{ matrix.exe }}
+          rustcraft-launcher-${{ matrix.system }}-x86_64.AppImage
+        retention-days: 7
+        compression-level: 0
+        if-no-files-found: error
+
+  # NSIS from Ubuntu, pinned: a per-user installer of the launcher built above, with its version.
+  # On Linux, where it builds in seconds, rather than on the Windows runner
+  windows-installer:
+    needs: [launcher-version, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        ref: ${{ inputs.commit }}
+        persist-credentials: false
+
+    - name: Download the Windows launcher
+      uses: actions/download-artifact@v8
+      with:
+        name: archive-windows
+        path: windows
+
+    - name: Install NSIS
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y --no-install-recommends nsis=3.09-4ubuntu1 nsis-common=3.09-4ubuntu1
+
+    - name: Build the installer
+      env:
+        VERSION: ${{ needs.launcher-version.outputs.version }}
+      run: |
+        makensis -V2 -WX -DVERSION="$VERSION" \
+          -DEXE="$PWD/windows/rustcraft-launcher-windows-x86_64.exe" \
+          -DOUTFILE="$PWD/rustcraft-launcher-windows-x86_64-setup.exe" \
+          launcher/packaging/windows/installer.nsi
+
+    - name: Keep the installer
+      uses: actions/upload-artifact@v7
+      with:
+        name: archive-windows-setup
+        path: rustcraft-launcher-windows-x86_64-setup.exe
         retention-days: 7
         compression-level: 0
         if-no-files-found: error

@@ -15,12 +15,15 @@ fails, the old one is put back. `rollback` swaps the nightly with `nightly-previ
 Once published, the nightly is also kept under its own version in the release `nightly-builds`,
 which the launcher downloads from (tools/dev/launcher_index.py): its archives, notes and a JSON
 that describes it, for KEEP_DAYS days, and the launcher's binaries, replaced each night. `dist`
-holds the launcher's binaries beside the archives when they were built.
+holds the launcher's files beside the archives when they were built: its binaries and AppImage
+(LAUNCHERS), which the launchers installed update from, and its installer for Windows
+(INSTALLERS), for a first install only.
 
-The launcher's binaries are kept only signed: `--launcher-key` is the ed25519 private key (PEM,
+The launcher's files are kept only signed: `--launcher-key` is the ed25519 private key (PEM,
 PKCS#8, as `openssl genpkey -algorithm ed25519` writes it) whose public key the launcher embeds
-(PUBLIC_KEY_HEX in launcher/src/selfupdate.rs). Each binary's signature, in rustcraft-launcher.json,
-is that of `signed_message()`: the launcher refuses a new launcher without a valid one.
+(PUBLIC_KEY_HEX in launcher/src/selfupdate.rs). The signature of each file of LAUNCHERS, in
+rustcraft-launcher.json, is that of `signed_message()`: the launcher refuses a new launcher without
+a valid one. The installer is not signed: the launcher never runs it.
 """
 
 import argparse
@@ -55,7 +58,16 @@ BUILDS_NOTES = (
 # The end of the name of an archive, after `rustcraft-<name>-`, per system
 ARCHIVES = {"linux": "linux-x86_64.tar.gz", "windows": "windows-x86_64.zip"}
 LAUNCHER = "rustcraft-launcher"
-LAUNCHERS = {"linux": f"{LAUNCHER}-linux-x86_64", "windows": f"{LAUNCHER}-windows-x86_64.exe"}
+# The launcher's files it updates itself from, by their key in the index's `launcher.files`, which
+# is also the system their signature names: the bare binaries, and the AppImage, which an AppImage
+# takes (launcher/src/paths.rs, APPIMAGE_PLATFORM). The launchers 0.1.0 and 0.2 know the first two
+LAUNCHERS = {
+    "linux-x86_64": f"{LAUNCHER}-linux-x86_64",
+    "windows-x86_64": f"{LAUNCHER}-windows-x86_64.exe",
+    "linux-x86_64-appimage": f"{LAUNCHER}-linux-x86_64.AppImage",
+}
+# Beside them, for a first install only (the site links to it): never in the index, not signed
+INSTALLERS = [f"{LAUNCHER}-windows-x86_64-setup.exe"]
 # Where the launcher embeds the public key its updates are checked with
 LAUNCHER_KEY_SOURCE = Path(__file__).resolve().parents[2] / "launcher/src/selfupdate.rs"
 
@@ -203,11 +215,12 @@ class Build:
     launcher_key: str | None = None
 
 
-def signed_message(version, system, sha256_hex):
-    """What the signature of a launcher's binary is made over: its version, its system and its
-    SHA-256, so that a signed binary cannot be offered as another version or for another system.
+def signed_message(version, platform, sha256_hex):
+    """What the signature of a launcher's file is made over: its version, its key of LAUNCHERS
+    (`linux-x86_64`...) and its SHA-256, so that a signed file cannot be offered as another
+    version, for another system, or as the AppImage for the bare binary.
     launcher/src/selfupdate.rs (`signed_message`) writes the same bytes."""
-    return f"rustcraft-launcher\n{version}\n{system}-x86_64\n{sha256_hex.lower()}\n".encode()
+    return f"rustcraft-launcher\n{version}\n{platform}\n{sha256_hex.lower()}\n".encode()
 
 
 def sign(key, message):
@@ -284,24 +297,31 @@ def keep_build(github, version, commit, archives, dist, build, pause):
         send(*dated, notes)
         send(described)
 
-        binaries = {system: Path(dist, name) for system, name in LAUNCHERS.items()}
+        binaries = {platform: Path(dist, name) for platform, name in LAUNCHERS.items()}
+        installers = [Path(dist, name) for name in INSTALLERS]
         if not build.launcher_version or not all(b.exists() for b in binaries.values()):
-            print("no launcher to keep: its version or a binary is missing", file=sys.stderr)
+            print("no launcher to keep: its version or a file is missing", file=sys.stderr)
         elif not build.launcher_key:
             print("no launcher to keep: no key to sign it", file=sys.stderr)
         else:
             # signed before anything is uploaded: the JSON names what the binaries are
             version = build.launcher_version
             signatures = {
-                f"{system}-x86_64": sign(
-                    build.launcher_key, signed_message(version, system, sha256(binary))
+                platform: sign(
+                    build.launcher_key, signed_message(version, platform, sha256(binary))
                 )
-                for system, binary in binaries.items()
+                for platform, binary in binaries.items()
             }
             launcher = Path(folder, f"{LAUNCHER}.json")
             launcher.write_text(json.dumps({"version": version, "signatures": signatures}) + "\n")
             send(*binaries.values())
             send(launcher)
+            # a night without it keeps the one before, whose launcher updates itself at start
+            present = [installer for installer in installers if installer.exists()]
+            if len(present) < len(installers):
+                print("an installer of the launcher is missing: the last one stays", file=sys.stderr)
+            if present:
+                send(*present)
 
     release = tagged(github.releases(), BUILDS, draft=False)[0]
     days = {asset["name"]: nightly_day(asset["name"]) for asset in release["assets"]}

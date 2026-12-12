@@ -61,3 +61,27 @@ jobs:
     - name: Run tests
       if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
       run: cargo test
+
+  # The script of the Windows installer compiles, around a stand-in for the exe: archives.yml
+  # builds the real one with each nightly, with the same NSIS
+  installer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    - name: Install NSIS
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y --no-install-recommends nsis=3.09-4ubuntu1 nsis-common=3.09-4ubuntu1
+
+    - name: Compile the installer's script
+      run: |
+        printf 'stand-in' > "$RUNNER_TEMP/rustcraft-launcher.exe"
+        makensis -V2 -WX -DVERSION=0.0 -DEXE="$RUNNER_TEMP/rustcraft-launcher.exe" \
+          -DOUTFILE="$RUNNER_TEMP/rustcraft-launcher-windows-x86_64-setup.exe" \
+          launcher/packaging/windows/installer.nsi

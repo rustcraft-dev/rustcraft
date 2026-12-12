@@ -19,7 +19,9 @@ import generate_release
 import launcher_index
 import launcher_version
 import nightly_release
-from nightly_release import BUILDS, KEEP_DAYS, LAUNCHERS, NEXT, PREVIOUS, SUMS, TAG, Build
+from nightly_release import (
+    BUILDS, INSTALLERS, KEEP_DAYS, LAUNCHERS, NEXT, PREVIOUS, SUMS, TAG, Build
+)
 
 OLD, NEW = "a" * 40, "b" * 40
 REPOSITORY = "owner/repo"
@@ -34,11 +36,14 @@ class FakeGitHub:
         self.writes, self.fail_at, self.times, self.lost = 0, None, 3, False
         # what each asset holds, by its URL
         self.files = {}
+        # each asset's id, never given twice, as GitHub's
+        self.ids = 0
 
     def asset(self, tag, name, data):
         url = f"https://github.com/{REPOSITORY}/releases/download/{tag}/{name}"
         self.files[url] = data
-        number = len(self.files) + sum(len(r["assets"]) for r in self.all)
+        self.ids += 1
+        number = self.ids
         digest = f"sha256:{hashlib.sha256(data).hexdigest()}"
         return {"id": number, "name": name, "size": len(data), "digest": digest} | {
             "browser_download_url": url
@@ -153,12 +158,14 @@ def verifies(key, message, signature_hex):
 
 
 class Nightly(unittest.TestCase):
-    def publish(self, github, version, commit, build=BUILD, launcher=True):
+    def publish(self, github, version, commit, build=BUILD, launcher=True, installers=True):
         with tempfile.TemporaryDirectory() as dist, contextlib.redirect_stderr(io.StringIO()):
             for name in ("linux-x86_64.tar.gz", "windows-x86_64.zip"):
                 Path(dist, f"rustcraft-nightly-{name}").write_text(f"{version} {name}")
             for name in LAUNCHERS.values() if launcher else ():
                 Path(dist, name).write_text(f"launcher {version}")
+            for name in INSTALLERS if launcher and installers else ():
+                Path(dist, name).write_text(f"installer {version}")
             nightly_release.publish(github, version, commit, "Intro\nNotes", dist, 0, build)
 
     def published_once(self):
@@ -236,14 +243,22 @@ class Nightly(unittest.TestCase):
             self.assertEqual(github.fetch(files[name]["browser_download_url"]), b"launcher new")
         launcher = json.loads(github.fetch(files["rustcraft-launcher.json"]["browser_download_url"]))
         self.assertEqual(launcher["version"], BUILD.launcher_version)
-        # each binary is signed for its version and system, and for nothing else
-        for system, name in LAUNCHERS.items():
-            digest = hashlib.sha256(b"launcher new").hexdigest()
-            signature = launcher["signatures"][f"{system}-x86_64"]
-            message = nightly_release.signed_message(BUILD.launcher_version, system, digest)
-            self.assertTrue(verifies(KEY, message, signature), system)
-            older = nightly_release.signed_message("0.1", system, digest)
-            self.assertFalse(verifies(KEY, older, signature), system)
+        # each file is signed for its version and its key, and for nothing else: the AppImage
+        # cannot pass for the bare binary
+        digest = hashlib.sha256(b"launcher new").hexdigest()
+        for platform in LAUNCHERS:
+            signature = launcher["signatures"][platform]
+            message = nightly_release.signed_message(BUILD.launcher_version, platform, digest)
+            self.assertTrue(verifies(KEY, message, signature), platform)
+            older = nightly_release.signed_message("0.1", platform, digest)
+            self.assertFalse(verifies(KEY, older, signature), platform)
+            for other in set(LAUNCHERS) - {platform}:
+                elsewhere = nightly_release.signed_message(BUILD.launcher_version, other, digest)
+                self.assertFalse(verifies(KEY, elsewhere, signature), (platform, other))
+        # the installer is kept beside them, unsigned
+        for name in INSTALLERS:
+            self.assertEqual(github.fetch(files[name]["browser_download_url"]), b"installer new")
+            self.assertNotIn(name, launcher["signatures"])
         # the launcher is not an archive of the nightly
         self.check_whole(github, "new", NEW)
 
@@ -253,6 +268,15 @@ class Nightly(unittest.TestCase):
         self.publish(github, "old", OLD)
         # the JSONs may say a new time; the archives and binaries stay as they are
         self.assertFalse([name for name in github.uploaded if not name.endswith(".json")])
+
+    def test_a_night_without_the_installer_keeps_the_last_one_and_the_new_launcher(self):
+        github = self.published_once()
+        self.publish(github, "new", NEW, installers=False)
+        files = github.builds()
+        for name in LAUNCHERS.values():
+            self.assertEqual(github.fetch(files[name]["browser_download_url"]), b"launcher new")
+        for name in INSTALLERS:
+            self.assertEqual(github.fetch(files[name]["browser_download_url"]), b"installer old")
 
     def test_a_night_without_the_launcher_keeps_the_game(self):
         github = FakeGitHub()
@@ -268,6 +292,7 @@ class Nightly(unittest.TestCase):
         self.publish(github, "old", OLD, build=unsigned)
         self.check_kept(github, "old", OLD)
         self.assertFalse(set(LAUNCHERS.values()) & set(github.builds()))
+        self.assertFalse(set(INSTALLERS) & set(github.builds()))
         self.assertNotIn("rustcraft-launcher.json", github.builds())
 
     def test_a_key_that_is_not_the_one_the_launcher_embeds_is_refused(self):
@@ -388,12 +413,11 @@ class Index(unittest.TestCase):
             self.assertIn(entry["channel"], ("nightly", "stable"))
         self.assertEqual(index["launcher"]["version"], BUILD.launcher_version)
         self.check_files(github, index["launcher"])
-        for system, file in index["launcher"]["files"].items():
-            digest = file["sha256"]
-            message = nightly_release.signed_message(
-                BUILD.launcher_version, system.removesuffix("-x86_64"), digest
-            )
-            self.assertTrue(verifies(KEY, message, file["signature"]), system)
+        self.assertEqual(set(index["launcher"]["files"]), set(LAUNCHERS))
+        for platform, file in index["launcher"]["files"].items():
+            message = nightly_release.signed_message(BUILD.launcher_version, platform, file["sha256"])
+            self.assertTrue(verifies(KEY, message, file["signature"]), platform)
+        # the installer is for a first install: never offered as an update
         stable = next(e for e in index["versions"] if e["channel"] == "stable")
         self.assertEqual(stable["protocol"], self.facts(self.STABLE)[1])
 
@@ -444,8 +468,14 @@ class Index(unittest.TestCase):
 
     def test_the_launcher_without_one_of_its_binaries_is_null(self):
         github = self.published()
-        github.delete_asset(github.builds()[LAUNCHERS["windows"]])
+        github.delete_asset(github.builds()[LAUNCHERS["windows-x86_64"]])
         self.assertIsNone(self.index(github)["launcher"])
+
+    def test_the_launcher_without_its_appimage_still_offers_the_bare_binaries(self):
+        github = self.published()
+        github.delete_asset(github.builds()[LAUNCHERS["linux-x86_64-appimage"]])
+        files = self.index(github)["launcher"]["files"]
+        self.assertEqual(set(files), {"linux-x86_64", "windows-x86_64"})
 
     def test_the_protocol_is_counted_as_version_rs_counts_it(self):
         # the example of crates/protocol/src/version.rs, run through it on 2026-12-11; and the

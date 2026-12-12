@@ -38,6 +38,8 @@ CHANGES = "crates/protocol/changes"
 WORLD_FORMAT = ["shared/src/world/meta.rs", "server/src/world/format.rs"]
 STABLE = re.compile(r"v(\d+)\.(\d+)(?:\.(\d+))?")
 NIGHTLY = re.compile(r"rustcraft-(.+-nightly\.\d{8})\.json")
+# The files of the launcher the index lists without the others when they are missing
+APPIMAGE = ("linux-x86_64-appimage",)
 
 
 class GitHub(nightly_release.GitHub):
@@ -144,16 +146,23 @@ def sha256_of(asset, sums):
     return sums.get(asset["name"])
 
 
-def files_of(assets, names, sums=None):
-    """{system: {url, size, sha256}} for the files `names` ({system: name}), or None when one is
-    missing or has no checksum."""
+def archive_names(prefix):
+    """{key of the index: name} of the archives `<prefix>-linux-x86_64.tar.gz`..."""
+    return {f"{system}-x86_64": f"{prefix}-{ending}" for system, ending in ARCHIVES.items()}
+
+
+def files_of(assets, names, sums=None, optional=()):
+    """{key: {url, size, sha256}} for the files `names` ({key: name}), or None when one is
+    missing or has no checksum; one whose key is in `optional` is left out instead."""
     files = {}
-    for system, name in names.items():
+    for key, name in names.items():
         asset = assets.get(name)
         sha256 = asset and sha256_of(asset, sums or {})
         if not sha256:
+            if key in optional:
+                continue
             return None
-        files[f"{system}-x86_64"] = {
+        files[key] = {
             "url": asset["browser_download_url"],
             "size": asset["size"],
             "sha256": sha256,
@@ -178,8 +187,7 @@ def nightlies(github, repository, assets):
         if not found:
             continue
         version = found[1]
-        names = {system: f"rustcraft-{version}-{ending}" for system, ending in ARCHIVES.items()}
-        files = files_of(assets, names)
+        files = files_of(assets, archive_names(f"rustcraft-{version}"))
         described = files and read_json(github, asset)
         if not described:
             print(f"{version}: incomplete, left out", file=sys.stderr)
@@ -208,7 +216,7 @@ def stables(github, repository, releases, facts):
         if release["draft"] or release["prerelease"] or not found:
             continue
         assets = {asset["name"]: asset for asset in release["assets"]}
-        names = {system: f"rustcraft-{tag}-{ending}" for system, ending in ARCHIVES.items()}
+        names = archive_names(f"rustcraft-{tag}")
         if not all(name in assets for name in names.values()):
             continue
         sums = {}
@@ -261,13 +269,14 @@ def build_index(github, repository, facts=facts_at, upload=True):
 
     launcher = None
     described = read_json(github, assets.get(f"{LAUNCHER}.json"))
-    files = described and files_of(assets, LAUNCHERS)
+    # the AppImage came after the bare binaries: a launcher without it still updates the others
+    files = described and files_of(assets, LAUNCHERS, optional=APPIMAGE)
     if files:
-        # the signature of each binary (nightly_release.py), which the launcher checks
+        # the signature of each file (nightly_release.py), which the launcher checks
         signatures = described.get("signatures") or {}
-        for system, file in files.items():
-            if signatures.get(system):
-                file["signature"] = signatures[system]
+        for key, file in files.items():
+            if signatures.get(key):
+                file["signature"] = signatures[key]
         launcher = {"version": described["version"], "files": files}
     return {
         "schema": SCHEMA,

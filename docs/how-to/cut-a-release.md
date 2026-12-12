@@ -81,8 +81,11 @@ version, which the game's binary embeds at build time:
      when it is longer than GitHub takes);
    - `archives` runs `archives.yml`: `rustcraft-v0.27-linux-x86_64.tar.gz` and
      `rustcraft-v0.27-windows-x86_64.zip` (`tools/dev/generate_release.py`, which refuses an archive
-     that lacks a binary, a license or the built mod of a pack), and the launcher's binaries
-     `rustcraft-launcher-linux-x86_64` and `rustcraft-launcher-windows-x86_64.exe`;
+     that lacks a binary, a license or the built mod of a pack), the launcher's binaries
+     `rustcraft-launcher-linux-x86_64` and `rustcraft-launcher-windows-x86_64.exe`, its AppImage
+     `rustcraft-launcher-linux-x86_64.AppImage` and its installer
+     `rustcraft-launcher-windows-x86_64-setup.exe` (`launcher/README.md`, "Packages"), all in
+     `SHA256SUMS.txt`;
    - `server-image` runs `docker-image.yml`: `ghcr.io/<repo>/rustcraft-server:v0.27`, `:0.27` (which
      `v0.27.1` moves) and `:latest`. They are public at once, before the draft is published;
    - `attest-image` and `draft-release` sign where the image and the archives were built
@@ -151,8 +154,13 @@ The pre-release `nightly-builds` (never `latest`) holds:
   `rustcraft-<version>.json` (commit, build time, protocol, world format) and `notes-<version>.md`
   (the fragments). A nightly is removed 14 days after the newest one (`KEEP_DAYS`);
 - the launcher of the last nightly, `rustcraft-launcher-linux-x86_64`,
-  `rustcraft-launcher-windows-x86_64.exe` and `rustcraft-launcher.json` (its version and the
-  ed25519 signature of each binary);
+  `rustcraft-launcher-windows-x86_64.exe`, `rustcraft-launcher-linux-x86_64.AppImage` and
+  `rustcraft-launcher.json` (its version and the ed25519 signature of each of the three, which the
+  index copies into `launcher.files` under `linux-x86_64`, `windows-x86_64` and
+  `linux-x86_64-appimage`), and its installer for Windows,
+  `rustcraft-launcher-windows-x86_64-setup.exe` (unsigned, never in the index: the launchers
+  update by replacing their exe, the site links to it for a first install). The bare binaries
+  stay published: the launchers installed from them update from them;
 - `notes-<version>.md` of each stable release, copied from its page;
 - `index.json`.
 
@@ -168,7 +176,7 @@ touch `launcher/` (the `launcher-version` job of `archives.yml`, which needs the
 `fetch-depth: 0`), so a nightly that leaves the launcher alone offers no new one. The launchers
 installed replace themselves with a newer one at start (`launcher/README.md`, "Its version and its
 updates"), and only with a binary signed by the secret `LAUNCHER_SIGNING_KEY` (PEM, PKCS#8, made by
-`openssl genpkey -algorithm ed25519`): the `publish` job signs both binaries with it before
+`openssl genpkey -algorithm ed25519`): the `publish` job signs the binaries and the AppImage with it before
 uploading them, refuses a key whose public key is not the one the launcher embeds
 (`PUBLIC_KEY_HEX` in `launcher/src/selfupdate.rs`), and fails on `rustcraft-dev/rustcraft` when
 the secret is missing; a fork without it keeps no launcher. To change the key: a new pair, the new
