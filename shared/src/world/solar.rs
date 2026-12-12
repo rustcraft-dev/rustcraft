@@ -26,11 +26,11 @@
 
 use std::f32::consts::{PI, TAU};
 
-use bevy::math::{DVec3, IVec2, IVec3, Quat, Vec2, Vec3};
+use bevy::math::{IVec2, IVec3, Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::gravity::{Gravity, Pull};
-use crate::world::globe::Sheets;
+use crate::world::globe::{Sheets, WIDEST};
 use crate::world::{BlockId, Body, SEA_LEVEL};
 use crate::{CHUNK_SIZE, TICKS_PER_SECOND, WORLD_TICK_RATIO};
 
@@ -175,7 +175,7 @@ impl Planet {
     /// How far from its middle its frame goes.
     pub fn domain(&self) -> f32 {
         match &self.sheets {
-            Some(sheets) => sheets.radius() as f32 * self.swell(sheets, self.ceiling(sheets)),
+            Some(sheets) => widest(sheets, self.body.half, self.ceiling(sheets)),
             None => self.body.reach() + DOMAIN_MARGIN,
         }
     }
@@ -200,10 +200,6 @@ impl Planet {
     /// The height over which one leaves its sheets for space.
     fn ceiling(&self, sheets: &Sheets) -> f32 {
         sheets.top as f32 - SHEETS_SLACK - HYSTERESIS
-    }
-
-    fn swell(&self, sheets: &Sheets, y: f32) -> f32 {
-        sheets.swell(f64::from(y)) as f32
     }
 
     /// Whether the point `at` of the map is around its home.
@@ -250,23 +246,24 @@ impl Planet {
     }
 }
 
+/// How far from the middle of a ball of radius `radius`, whose ground is `sheets`, the height `y`
+/// of the map lies at most.
+fn widest(sheets: &Sheets, radius: f32, y: f32) -> f32 {
+    radius * sheets.swell(f64::from(y), WIDEST) as f32
+}
+
 /// Where the point `at` of the map of `sheets` is on a ball of radius `radius`, from its middle,
 /// and how its axes lie there.
 fn on_ball(sheets: &Sheets, radius: f32, at: Vec3) -> (Vec3, Quat) {
-    let (turn, _) = sheets.lay(f64::from(at.x), f64::from(at.z));
-    let far = f64::from(radius) * sheets.swell(f64::from(at.y));
-    let out = sheets.out(f64::from(at.x), f64::from(at.z));
-    ((out * far).as_vec3(), turn.as_quat())
+    let (from, turn, _) = sheets.on_ball(at);
+    let size = f64::from(radius) / sheets.radius();
+    ((from * size).as_vec3(), turn.as_quat())
 }
 
 /// The other way round: the point of the map of `sheets` at `from` from the middle of a ball of
 /// radius `radius`.
 fn off_ball(sheets: &Sheets, radius: f32, from: Vec3) -> Vec3 {
-    let from = from.as_dvec3();
-    let far = from.length().max(1.0);
-    let column = sheets.column_under(from.try_normalize().unwrap_or(DVec3::Y));
-    let y = sheets.height_of(far / f64::from(radius));
-    Vec3::new(column.x as f32, y as f32, column.y as f32)
+    sheets.off_ball(from.as_dvec3() * (sheets.radius() / f64::from(radius)))
 }
 
 /// A ring of asteroids around the Earth: between two distances from its middle, and within
@@ -546,10 +543,11 @@ impl Solar {
         }
     }
 
-    /// The distance from the middle of the Earth at which its frame ends.
+    /// The distance from the middle of the Earth at which its frame ends: a round one's, the
+    /// farthest, over the middle of a sheet.
     fn shell(&self) -> f32 {
         if let Some(land) = &self.land {
-            return self.earth * land.swell(f64::from(self.ceiling)) as f32;
+            return widest(land, self.earth, self.ceiling as f32);
         }
         self.earth + (self.ceiling - SEA_LEVEL) as f32
     }
@@ -593,7 +591,7 @@ impl Solar {
                     let (from, turn) = on_ball(land, self.earth, at);
                     return Some(Crossing {
                         from: at,
-                        to: self.centre + from.normalize() * from.length().min(self.out_most()),
+                        to: self.centre + from.clamp_length_max(self.out_most()),
                         turn,
                         boost: Vec3::ZERO,
                     });
@@ -638,6 +636,9 @@ impl Solar {
                 if out.length() < self.shell() {
                     if let Some(land) = &self.land {
                         let to = off_ball(land, self.earth, out);
+                        if to.y >= self.ceiling as f32 {
+                            return None;
+                        }
                         let (_, turn) = on_ball(land, self.earth, to);
                         return Some(Crossing {
                             from: at,
@@ -664,6 +665,9 @@ impl Solar {
                 if let Some(sheets) = &planet.sheets {
                     let out = at - self.place(planet, time);
                     let to = off_ball(sheets, planet.body.half, out);
+                    if to.y >= planet.ceiling(sheets) {
+                        return None;
+                    }
                     let turn = on_ball(sheets, planet.body.half, to).1.inverse();
                     return Some(Crossing {
                         from: at,
@@ -1024,14 +1028,29 @@ mod tests {
         let star = Vec3::new(0.3, 0.9, -0.2).normalize();
         let way = |x: f32, y: f32, z: f32| Vec3::new(x, y, z).normalize();
         let (earth, pale) = (solar.centre, solar.place(moon, time));
+        // just under the ceiling of a round world, from its middle
+        let under = |sheets: &Sheets, radius: f32, ceiling: f32, way: Vec3| {
+            let column = off_ball(sheets, radius, way * radius);
+            on_ball(sheets, radius, column.with_y(ceiling - 2.0)).0
+        };
+        let land = |way: Vec3| {
+            let sheets = solar.land.as_ref().unwrap();
+            earth + under(sheets, solar.earth, solar.ceiling as f32, way)
+        };
+        let sheets = moon.sheets.as_ref().unwrap();
         for at in [
             Vec3::new(3000.0, 1620.0, -2500.0),
             Vec3::new(10_240.0, 1617.0, -3000.0),
-            earth + way(0.6, -0.8, 0.1) * (solar.shell() - 2.0),
-            earth + way(-0.2, 0.1, -0.9) * (solar.shell() - 2.0),
+            land(way(0.6, -0.8, 0.1)),
+            land(way(-0.2, 0.1, -0.9)),
             Vec3::new(40.0, 2881.0, 100.0),
             Vec3::new(576.0, 2881.0, 620.0),
-            pale + way(0.1, -0.9, 0.5) * (moon.domain() - 2.0),
+            pale + under(
+                sheets,
+                moon.body.half,
+                moon.ceiling(sheets),
+                way(0.1, -0.9, 0.5),
+            ),
         ] {
             let mut anchor = IVec2::ZERO;
             let crossing = solar

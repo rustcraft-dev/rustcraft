@@ -64,6 +64,7 @@ fn system() -> Arc<Solar> {
 
 fn sight(solar: &Arc<Solar>, eye: Vec3, time: f64, anchor: IVec2) -> Sight {
     Sight {
+        zoom: 1.,
         solar: solar.clone(),
         eye,
         frame: solar.frame_of(eye),

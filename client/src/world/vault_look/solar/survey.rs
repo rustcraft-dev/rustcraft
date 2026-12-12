@@ -29,8 +29,19 @@ pub struct Survey {
 /// The block on the surface of `planet` toward `way`, and its height over the ball, looked for
 /// from `height`: none where its chunk is not loaded.
 pub fn surface(map: &ChunkMap, planet: &Planet, way: Vec3, height: f32) -> Option<(BlockId, f32)> {
+    // over sheets, the column under the way, its heights those of the blocks there
+    let laid = planet.sheets.map(|sheets| {
+        let column = sheets.column_under(way.as_dvec3());
+        let (_, scale) = sheets.lay(column.x, column.y);
+        (sheets, column.as_vec2(), scale as f32)
+    });
+    let scale = laid.map_or(1., |(_, _, scale)| scale);
+    let height = height / scale;
     let block = |height: f32| {
-        let at = planet.body.middle() + way * (planet.body.half + height);
+        let at = match &laid {
+            Some((sheets, column, _)) => Vec3::new(column.x, sheets.sea as f32 + height, column.y),
+            None => planet.body.middle() + way * (planet.body.half + height),
+        };
         let pos = at.floor().as_ivec3();
         map.chunk(shared::world::global_block_to_chunk_pos(&pos))?;
         Some(map.get_block(pos).map(|block| block.id))
@@ -41,8 +52,8 @@ pub fn surface(map: &ChunkMap, planet: &Planet, way: Vec3, height: f32) -> Optio
         let at = height + up * step as f32;
         match (found, block(at)?) {
             // the last one going up, the first one going down
-            (Some(last), None) => return Some((last, at - 0.5)),
-            (None, Some(first)) => return Some((first, at + 0.5)),
+            (Some(last), None) => return Some((last, (at - 0.5) * scale)),
+            (None, Some(first)) => return Some((first, (at + 0.5) * scale)),
             (_, now) => found = now,
         }
     }

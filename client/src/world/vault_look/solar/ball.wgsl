@@ -33,7 +33,7 @@ fn vertex(vertex: Vertex) -> VertexOutput {
     // Seen small, its mountains would make a pebble of it
     let apart = length(ball.centre.xyz - view.world_position) / ball.centre.w;
     let relief = 1.0 - 0.7 * smoothstep(4.0, 12.0, apart);
-    var at = ball.centre.xyz + up * (ball.centre.w + height * relief);
+    var at = ball.centre.xyz + up * (ball.centre.w + height * ball.zoom * relief);
     if ball.inset > 0.0 {
         // under the chunks shown, and up to its ground from their edge on
         let apart = abs(at - view.world_position);

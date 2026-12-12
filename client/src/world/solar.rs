@@ -61,6 +61,23 @@ pub struct Sight {
     pub time: f64,
     pub running: bool,
     pub anchor: IVec2,
+    /// How many times larger the ball whose sheets the camera is over (`world::globe`) is drawn
+    /// than it is in space, around the camera: it is then as large as the blocks around, which
+    /// keep their size. 1 in space, and on flat land.
+    pub zoom: f32,
+}
+
+/// `Sight::zoom` of a camera at `eye` in `frame`.
+fn zoom_of(solar: &Solar, frame: Frame, eye: Vec3) -> f32 {
+    let (sheets, drawn) = match frame {
+        Frame::Earth => (solar.land, solar.earth),
+        Frame::Planet(rank) => (solar.planets[rank].sheets, solar.planets[rank].body.half),
+        Frame::Space => return 1.0,
+    };
+    sheets.map_or(1.0, |sheets| {
+        let (_, _, block) = sheets.on_ball(eye);
+        (sheets.radius() / (f64::from(drawn) * block)) as f32
+    })
 }
 
 impl Sight {
@@ -74,6 +91,25 @@ impl Sight {
     /// Where the middle of the Earth is, in the map as the camera sees it.
     pub fn earth(&self) -> Vec3 {
         self.view.seen(self.eye, self.solar.centre)
+    }
+
+    /// The ball of the planet of rank `rank` as it is drawn, its middle and its radius: as large
+    /// as the blocks, from over its own sheets (`zoom`).
+    pub fn planet_ball(&self, rank: usize) -> Vec4 {
+        let planet = &self.solar.planets[rank];
+        let home = self.frame == Frame::Planet(rank);
+        self.ball(self.planet(planet), planet.body.half, home)
+    }
+
+    /// The ball of the Earth, as `planet_ball`.
+    pub fn earth_ball(&self) -> Vec4 {
+        let home = self.frame == Frame::Earth;
+        self.ball(self.earth(), self.solar.earth, home)
+    }
+
+    fn ball(&self, middle: Vec3, radius: f32, home: bool) -> Vec4 {
+        let zoom = if home { self.zoom } else { 1.0 };
+        (self.eye + (middle - self.eye) * zoom).extend(radius * zoom)
     }
 }
 
@@ -136,6 +172,7 @@ pub fn sight_system(
             time: clock.time,
             running: clock.running,
             anchor,
+            zoom: zoom_of(solar, frame, eye),
         }
     });
     if here.is_some() || sight.0.is_some() {

@@ -8,7 +8,6 @@ use std::f32::consts::FRAC_PI_2;
 
 use bevy::prelude::*;
 use shared::world::solar::{Frame, Planet};
-use shared::world::SEA_LEVEL;
 
 use super::ball::DUST;
 use crate::world::celestial::{sky_rotation, smoothstep};
@@ -128,7 +127,7 @@ fn height_over(sight: &Sight, way: Vec3, open: f32, without: Option<usize>) -> f
     let solar = &sight.solar;
     let earth = if sight.frame == Frame::Earth {
         // the horizon sinks from the camera's horizontal to the limb of the ball
-        let high = (solar.earth + sight.eye.y - SEA_LEVEL as f32).max(solar.earth);
+        let high = sight.earth().distance(sight.eye).max(solar.earth);
         let dip = FRAC_PI_2 - (solar.earth / high).asin();
         if open <= 0. {
             way.y
@@ -192,7 +191,7 @@ pub fn sky_of(sight: &Sight, sun: Vec3) -> Sky {
     let else_where = -sun * (1. - open) * (1. - power.min(1.));
     let planet = solar.planet(sight.frame);
     let up = match planet {
-        Some(planet) => (sight.eye - planet.body.middle()).normalize_or(Vec3::Y),
+        Some(planet) => (sight.eye - sight.planet(planet)).normalize_or(Vec3::Y),
         None => Vec3::Y,
     };
     let air = planet.map_or(0., |planet| planet.air_at(sight.eye));
@@ -205,9 +204,10 @@ pub fn sky_of(sight: &Sight, sun: Vec3) -> Sky {
         night_light: 1f32.lerp(power.min(1.), open),
         dust: 1. - (-8. * air).exp(),
         up,
-        ground: planet.map_or(Vec4::ZERO, |planet| {
-            planet.body.middle().extend(planet.body.half)
-        }),
+        ground: match sight.frame {
+            Frame::Planet(rank) => sight.planet_ball(rank),
+            _ => Vec4::ZERO,
+        },
     }
 }
 

@@ -44,6 +44,8 @@ struct Ball {
     // How thick the dust of its air lies before the camera in it
     dust: f32,
     raised: f32,
+    // How many times larger it is drawn than its heights are told for
+    zoom: f32,
 }
 
 // `v` in the axes of the map, from those of the ground of `ball`.
@@ -88,7 +90,7 @@ fn ball_light(
             - textureSampleLevel(height_map, cube_sampler, p - t1 * e, level).r,
         textureSampleLevel(height_map, cube_sampler, p + t2 * e, level).r
             - textureSampleLevel(height_map, cube_sampler, p - t2 * e, level).r,
-    ) / (2.0 * e * ball.centre.w);
+    ) * ball.zoom / (2.0 * e * ball.centre.w);
     let normal = quat_rotate(bend, to_map(ball, normalize(p - t1 * rise.x - t2 * rise.y)));
 
     // The day fades over a band where there is air, and is cut short where there is none

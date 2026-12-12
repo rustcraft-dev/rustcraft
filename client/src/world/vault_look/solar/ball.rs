@@ -103,6 +103,7 @@ pub struct BallParams {
     pub texel: f32,
     pub dust: f32,
     pub raised: f32,
+    pub zoom: f32,
 }
 
 /// What `ball.wgsl` draws a ball with.
@@ -495,7 +496,7 @@ pub fn earth_params(sight: &Sight, sky: &Sky, light: Lighting, texel: f32) -> Ba
     let drift = Quat::from_axis_angle(sky_axis(), -turns as f32 * std::f32::consts::TAU);
     let sun = light.sunlit();
     BallParams {
-        centre: sight.earth().extend(solar.earth),
+        centre: sight.earth_ball(),
         sun: sky.sun.extend(sun),
         turn: turn.into(),
         clouds: drift.into(),
@@ -505,6 +506,7 @@ pub fn earth_params(sight: &Sight, sky: &Sky, light: Lighting, texel: f32) -> Ba
         farther: 1.,
         blend: 1.,
         raised: 1.,
+        zoom: sight.earth_ball().w / solar.earth,
         texel,
         shine: Vec4::Y.truncate().extend(0.),
         ..default()
@@ -555,7 +557,7 @@ pub fn planet_params(
             middle.distance(sight.eye),
         );
     BallParams {
-        centre: middle.extend(planet.body.half),
+        centre: sight.planet_ball(rank),
         sun: sky.sun.extend(sun * unshadowed(sight, planet, sky.sun)),
         turn: sight.view.turn.into(),
         clouds: Quat::IDENTITY.into(),
@@ -578,6 +580,7 @@ pub fn planet_params(
         texel,
         dust: if home { planet.air } else { 0. },
         raised: 1.,
+        zoom: sight.planet_ball(rank).w / planet.body.half,
     }
 }
 

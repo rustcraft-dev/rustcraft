@@ -32,6 +32,10 @@ const EARTH_PITCH: i32 = EARTH_SIDE + 2048;
 /// stand there.
 const EARTH_CORNER: f32 = 24.0;
 
+/// No block of a sheet is wider on the ball than this (`Sheets::lay`): those of its middle are the
+/// widest.
+pub const WIDEST: f64 = 1.13;
+
 /// The frame of each face in the cube: its way out, and the cube's ways of the map's +x and +z.
 /// `+x, out, +z` is right-handed, as the map's `+x, +y, +z`.
 const FACES: [(IVec3, IVec3, IVec3); 6] = [
@@ -561,16 +565,34 @@ impl Sheets {
         self.centre(face).as_dvec2() + at * f64::from(self.half())
     }
 
-    /// How many times farther from the middle of the ball than the sea the height `y` lies: the
-    /// map goes up as it goes aside, larger with the distance from the middle, so that a block is
-    /// a cube at every height.
-    pub fn swell(&self, y: f64) -> f64 {
-        ((y - f64::from(self.sea)) / self.radius()).exp()
+    /// How many times farther from the middle of the ball than the sea the height `y` lies over
+    /// a column whose `lay` has the scale `scale`: the map goes up as it goes aside, larger with
+    /// the distance from the middle, so that a block is a cube at every height.
+    pub fn swell(&self, y: f64, scale: f64) -> f64 {
+        ((y - f64::from(self.sea)) * scale / self.radius()).exp()
     }
 
-    /// The height whose `swell` is `swell`.
-    pub fn height_of(&self, swell: f64) -> f64 {
-        f64::from(self.sea) + swell.max(1e-6).ln() * self.radius()
+    /// Where the point `at` of the map is on the ball, from its middle; how the map's axes lie
+    /// there; and how wide a block is there, in blocks of the ball.
+    pub fn on_ball(&self, at: Vec3) -> (DVec3, DQuat, f64) {
+        let (x, z) = (f64::from(at.x), f64::from(at.z));
+        let (turn, scale) = self.lay(x, z);
+        let swell = self.swell(f64::from(at.y), scale);
+        (
+            self.out(x, z) * (self.radius() * swell),
+            turn,
+            scale * swell,
+        )
+    }
+
+    /// The point of the map at `from` from the middle of the ball: `on_ball` the other way.
+    pub fn off_ball(&self, from: DVec3) -> Vec3 {
+        let far = from.length().max(1.0);
+        let column = self.column_under(from.try_normalize().unwrap_or(DVec3::Y));
+        let (_, scale) = self.lay(column.x, column.y);
+        let high = (far / self.radius()).ln() * self.radius() / scale;
+        let y = f64::from(self.sea) + high;
+        Vec3::new(column.x as f32, y as f32, column.y as f32)
     }
 
     /// The turn of the sky of the day over the column `(x, z)`, about the map's up: everybody on
@@ -784,6 +806,10 @@ mod tests {
                     let (dx, dz) = (step(DVec2::X), step(DVec2::Y));
                     assert!((dx - turn * DVec3::X * scale).length() < 1e-3, "{at}");
                     assert!((dz - turn * DVec3::Z * scale).length() < 1e-3, "{at}");
+                    assert!(scale < WIDEST);
+                    let place = Vec3::new(at.x as f32, 300.0, at.y as f32);
+                    let back = sheets.off_ball(sheets.on_ball(place).0);
+                    assert!(back.distance(place) < 0.05, "{back} {place}");
                 }
             }
         }
