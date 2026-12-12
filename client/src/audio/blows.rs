@@ -10,14 +10,13 @@ use shared::players::armour::WornArmour;
 use shared::players::melee::StruckKind;
 use shared::players::Player;
 
-use super::creatures::HEARING_DISTANCE;
+use super::cues::Ears;
 use super::playback::PlaySound;
 use super::sounds::{ImpactArmour, Sound};
 use crate::mob::strikes::PlayerStruckSeen;
 use crate::player::armour::Worn;
 use crate::player::blows::Swung;
 use crate::player::CurrentPlayerMarker;
-use crate::portal::PortalCamera;
 
 /// The sounds of a blow of `kind` on a player wearing `armour`, played together. A guard that
 /// stops a blow also knocks, as each parry of a shield does (`Player::parries`). A wall splat
@@ -58,16 +57,14 @@ pub fn play_blow_sounds(
     mut swung: MessageReader<Swung>,
     mut struck: MessageReader<PlayerStruckSeen>,
     players: Query<(&Player, &Transform, Option<&Worn>, Has<CurrentPlayerMarker>)>,
-    cameras: Query<&GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>,
+    ears: Ears,
     mut sounds: MessageWriter<PlaySound>,
 ) {
-    let ears = cameras.iter().next().map(GlobalTransform::translation);
     let play = |sound, at: Vec3, local: bool| {
         if local {
             Some(PlaySound::here(sound))
         } else {
-            ears.filter(|ears| ears.distance(at) <= HEARING_DISTANCE)
-                .map(|_| PlaySound::at(sound, at))
+            ears.hear(at).then(|| PlaySound::at(sound, at))
         }
     };
     for swing in swung.read() {

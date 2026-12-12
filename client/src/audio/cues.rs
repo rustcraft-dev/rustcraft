@@ -5,6 +5,7 @@
 //! player or a mob does is heard where it is, by every player near; none plays more than once
 //! a moment.
 
+use bevy::ecs::system::SystemParam;
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
@@ -48,16 +49,39 @@ const DRY_SECS: f32 = 1.0;
 const SPLASH_INTERVAL_SECS: f32 = 3.0;
 
 /// Where the ears are: the camera of the player, not one of the portals'.
-fn ears(
-    cameras: &Query<&GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>,
-) -> Option<Vec3> {
-    cameras.iter().next().map(GlobalTransform::translation)
+#[derive(SystemParam)]
+pub struct Ears<'w, 's> {
+    cameras: Query<'w, 's, &'static GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>,
+    world: Option<Res<'w, ClientWorldMap>>,
 }
 
-/// `sound` at `at`, if the ears are near enough to hear it.
-fn heard(ears: Option<Vec3>, sound: Sound, at: Vec3) -> Option<PlaySound> {
-    ears.is_some_and(|ears| ears.distance(at) <= HEARING_DISTANCE)
-        .then(|| PlaySound::at(sound, at))
+impl Ears<'_, '_> {
+    /// Where what is at `at` is heard from: beside the ears, over the edges of a round world.
+    fn place(&self, at: Vec3) -> Vec3 {
+        let ears = self.cameras.iter().next().map(GlobalTransform::translation);
+        match (ears, &self.world) {
+            (Some(ears), Some(world)) => world.blocks.globes().nearest(ears, at),
+            _ => at,
+        }
+    }
+
+    /// Whether the ears are near enough to hear what is at `at`.
+    pub fn hear(&self, at: Vec3) -> bool {
+        let ears = self.cameras.iter().next();
+        ears.is_some_and(|ears| ears.translation().distance(self.place(at)) <= HEARING_DISTANCE)
+    }
+
+    /// `sound` at `at`, if it is heard.
+    fn heard(&self, sound: Sound, at: Vec3) -> Option<PlaySound> {
+        self.hear(at).then(|| PlaySound::at(sound, at))
+    }
+}
+
+/// Each sound asked for is played where it is heard from, over the edges of a round world.
+pub fn place_sounds(ears: Ears, mut sounds: MessageMutator<PlaySound>) {
+    for sound in sounds.read() {
+        sound.at = sound.at.map(|at| ears.place(at));
+    }
 }
 
 /// The sounds of the armour of a player going from `before` to `after`: a piece put on sounds
@@ -104,12 +128,11 @@ pub fn player_cues(
         Option<&HeldItem>,
         Has<CurrentPlayerMarker>,
     )>,
-    cameras: Query<&GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>,
+    ears: Ears,
     mut seen: Local<HashMap<PlayerId, PlayerSeen>>,
     mut sounds: MessageWriter<PlaySound>,
 ) {
     let now = time.elapsed_secs();
-    let ears = ears(&cameras);
     seen.retain(|id, _| players.iter().any(|(player, ..)| player.id == *id));
     for (player, worn, held, local) in &players {
         let held = held.and_then(|held| held.item());
@@ -134,7 +157,7 @@ pub fn player_cues(
         };
         let play = |sound| match local {
             true => Some(PlaySound::here(sound)),
-            false => heard(ears, sound, player.position),
+            false => ears.heard(sound, player.position),
         };
         // A player who dies drops its armour: no sound of it
         if worn != last.worn && player.health > 0 && now - last.armour_heard >= ARMOUR_INTERVAL_SECS
@@ -216,7 +239,7 @@ pub fn arrow_end(
 pub fn arrow_cues(
     mobs: Query<(Entity, &Mob, &Transform)>,
     players: Query<&Player>,
-    cameras: Query<&GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>,
+    ears: Ears,
     // Where each arrow was last seen, and whether it flew
     mut arrows: Local<HashMap<Entity, (Vec3, bool)>>,
     mut sounds: MessageWriter<PlaySound>,
@@ -240,12 +263,11 @@ pub fn arrow_cues(
     if gone.is_empty() {
         return;
     }
-    let ears = ears(&cameras);
     let players: Vec<Vec3> = players.iter().map(|player| player.position).collect();
     for arrow in gone {
         let (at, flying) = arrows.remove(&arrow).unwrap();
         if let Some(sound) = arrow_end(at, flying, &players, &creatures) {
-            sounds.write_batch(heard(ears, sound, at));
+            sounds.write_batch(ears.heard(sound, at));
         }
     }
 }
@@ -297,18 +319,17 @@ fn feet_in_water(mob: &Mob, at: Vec3, world: &ClientWorldMap) -> bool {
 pub fn furniture_cues(
     players: Query<&Player>,
     decorations: Res<crate::world::decor::ClientDecorations>,
-    cameras: Query<&GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>,
+    ears: Ears,
     mut seated: Local<HashSet<PlayerId>>,
     mut shown: Local<Option<HashMap<IVec3, shared::world::Shown>>>,
     mut sounds: MessageWriter<PlaySound>,
 ) {
-    let ears = ears(&cameras);
     let mut now_seated = HashSet::new();
     for player in &players {
         if player.sitting.is_some() {
             now_seated.insert(player.id);
             if !seated.contains(&player.id) {
-                sounds.write_batch(heard(ears, Sound::Sit, player.position));
+                sounds.write_batch(ears.heard(Sound::Sit, player.position));
             }
         }
     }
@@ -320,7 +341,7 @@ pub fn furniture_cues(
         for (at, item) in &now {
             if before.get(at) != Some(item) {
                 let centre = at.as_vec3() + Vec3::splat(0.5);
-                sounds.write_batch(heard(ears, Sound::FrameTurn, centre));
+                sounds.write_batch(ears.heard(Sound::FrameTurn, centre));
             }
         }
     }
@@ -337,11 +358,10 @@ pub fn mob_cues(
     time: Res<Time>,
     world: Res<ClientWorldMap>,
     mut mobs: Query<(Entity, &Mob, &Transform, Option<&mut MobCues>)>,
-    cameras: Query<&GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>,
+    ears: Ears,
     mut sounds: MessageWriter<PlaySound>,
 ) {
     let now = time.elapsed_secs();
-    let ears = ears(&cameras);
     for (entity, mob, transform, cues) in &mut mobs {
         if mob.kind.is_projectile() {
             continue;
@@ -364,32 +384,32 @@ pub fn mob_cues(
                 splashed_at: f32::MIN,
             });
             if mob.born {
-                sounds.write_batch(heard(ears, Sound::Birth, at));
+                sounds.write_batch(ears.heard(Sound::Birth, at));
             }
             continue;
         };
         if mob.in_love && !cues.in_love {
-            sounds.write_batch(heard(ears, Sound::Love, at));
+            sounds.write_batch(ears.heard(Sound::Love, at));
         }
         if mob.tamed && !cues.tamed {
-            sounds.write_batch(heard(ears, Sound::Tamed, at));
+            sounds.write_batch(ears.heard(Sound::Tamed, at));
         }
         if mob.saddled && !cues.saddled {
-            sounds.write_batch(heard(ears, Sound::Saddle, at));
+            sounds.write_batch(ears.heard(Sound::Saddle, at));
         }
         if mob.horse_armour.is_some() && mob.horse_armour != cues.armour {
-            sounds.write_batch(heard(ears, Sound::HorseArmour, at));
+            sounds.write_batch(ears.heard(Sound::HorseArmour, at));
         }
         if mob.leash.is_some() != cues.leashed {
-            sounds.write_batch(heard(ears, Sound::Lead, at));
+            sounds.write_batch(ears.heard(Sound::Lead, at));
         }
         if mob.chested && !cues.chested {
-            sounds.write_batch(heard(ears, Sound::PackChest, at));
+            sounds.write_batch(ears.heard(Sound::PackChest, at));
         }
         // A wolf bites as its strike starts
         let biting = mob.kind == MobKind::Wolf && mob.action == shared::world::MobAction::Attack;
         if biting && !cues.biting {
-            sounds.write_batch(heard(ears, Sound::WolfBite, at));
+            sounds.write_batch(ears.heard(Sound::WolfBite, at));
         }
         cues.armour = mob.horse_armour;
         cues.leashed = mob.leash.is_some();
@@ -403,7 +423,7 @@ pub fn mob_cues(
             && boat_on_water(at, &world)
             && now - cues.paddled_at >= PADDLE_INTERVAL_SECS
         {
-            sounds.write_batch(heard(ears, Sound::BoatPaddle, at));
+            sounds.write_batch(ears.heard(Sound::BoatPaddle, at));
             cues.paddled_at = now;
         }
         cues.last_at = at;
@@ -413,7 +433,7 @@ pub fn mob_cues(
             && cues.dry_secs >= DRY_SECS
             && now - cues.splashed_at >= SPLASH_INTERVAL_SECS
         {
-            sounds.write_batch(heard(ears, Sound::MobSplash, at));
+            sounds.write_batch(ears.heard(Sound::MobSplash, at));
             cues.splashed_at = now;
         }
         cues.dry_secs = if in_water {
@@ -593,6 +613,7 @@ pub fn alchemy_cues(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::ecs::system::RunSystemOnce;
     use shared::world::ItemId;
 
     fn suit(items: [Option<ItemId>; 4]) -> WornArmour {
@@ -665,5 +686,32 @@ mod tests {
             heard,
             [PlaySound::here(Sound::Orb), PlaySound::here(Sound::Pickup)]
         );
+    }
+
+    #[test]
+    fn a_sound_over_the_edge_of_a_round_world_is_heard_beside_the_ears() {
+        let mut map = ClientWorldMap::default();
+        let land = shared::world::Sheets::earth();
+        map.blocks.set_earth(Some(land));
+        let edge = land.half() as f32;
+        let ears = Vec3::new(edge - 2., 80., 10.);
+        let beside = Vec3::new(edge + 3., 80., 10.);
+        let at = map.blocks.globes().point(beside);
+        let mut app = App::new();
+        app.add_message::<PlaySound>()
+            .insert_resource(map)
+            .add_systems(Update, place_sounds);
+        app.world_mut()
+            .spawn((Camera3d::default(), GlobalTransform::from_translation(ears)));
+        let heard = move |ears: Ears| ears.heard(Sound::Sit, at);
+        let sound = app.world_mut().run_system_once(heard).unwrap();
+        app.world_mut().write_message(sound.expect("it is near"));
+        app.update();
+        let placed = (app.world_mut())
+            .resource_mut::<Messages<PlaySound>>()
+            .drain()
+            .next()
+            .unwrap();
+        assert!(placed.at.unwrap().distance(beside) < 0.01, "{placed:?}");
     }
 }

@@ -9,10 +9,10 @@ use bevy::prelude::*;
 use rand::Rng;
 use shared::world::{MobAction, MobKind};
 
+use super::cues::Ears;
 use super::playback::PlaySound;
 use super::sounds::{CreatureCall, Sound};
 use crate::mob::Mob;
-use crate::portal::PortalCamera;
 
 /// Seconds between two cries of an animal.
 const ANIMAL_CRY_DELAY: Range<f32> = 10.0..30.0;
@@ -118,10 +118,9 @@ pub fn creature_calls(
     mut commands: Commands,
     time: Res<Time>,
     mut mobs: Query<(Entity, &Mob, &Transform, Option<&mut CreatureVoice>)>,
-    cameras: Query<&GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>,
+    ears: Ears,
     mut sounds: MessageWriter<PlaySound>,
 ) {
-    let ears = cameras.iter().next().map(GlobalTransform::translation);
     let mut rng = rand::thread_rng();
     for (entity, mob, transform, voice) in &mut mobs {
         // A giant is heard from afar (`mob::giants::giant_voices`)
@@ -138,7 +137,7 @@ pub fn creature_calls(
                 _ => None,
             };
             let at = transform.translation;
-            if ears.is_some_and(|ears| ears.distance(at) <= HEARING_DISTANCE) {
+            if ears.hear(at) {
                 sounds.write_batch(sound.map(|sound| PlaySound::at(sound, at)));
             }
         }
@@ -151,7 +150,7 @@ pub fn creature_calls(
             }
         };
         let at = transform.translation;
-        let heard = ears.is_some_and(|ears| ears.distance(at) <= HEARING_DISTANCE);
+        let heard = ears.hear(at);
         if let (Some(call), true) = (call, heard) {
             sounds.write(PlaySound::at(Sound::Creature(mob.kind, call), at));
         }

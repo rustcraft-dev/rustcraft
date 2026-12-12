@@ -345,11 +345,16 @@ fn play_hums(
     let mut targets: HashMap<Hum, (f32, f32)> = HashMap::default();
     if let Some(player) = player {
         let driven = helm_of(player, &world.blocks);
-        for (id, vehicle) in vehicles.near(player.position, HEARD_FROM) {
+        for (id, vehicle) in vehicles.iter() {
             let Some((lo, hi)) = vehicle.world_box() else {
                 continue;
             };
-            let distance = player.position.clamp(lo, hi).distance(player.position);
+            // the player where the ship sees it, over the edges of a round world
+            let at = (world.blocks.globes()).nearest((lo + hi) * 0.5, player.position);
+            let distance = at.clamp(lo, hi).distance(at);
+            if distance > HEARD_FROM {
+                continue;
+            }
             let nearness = (1.0 - distance / HEARD_FROM).clamp(0.0, 1.0);
             let parts = heard
                 .entry(id)

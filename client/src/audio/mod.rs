@@ -87,6 +87,7 @@ pub fn audio_plugin(app: &mut App) {
                 // The credits roll from the menu too
                 cues::credits_cue,
                 rc_audio::decoded::keep_decoded_sounds,
+                cues::place_sounds,
                 playback::play_sounds,
                 playback::play_named_sounds,
             )
