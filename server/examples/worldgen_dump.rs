@@ -39,8 +39,8 @@ use shared::world::{
 use shared::CHUNK_SIZE;
 
 const AIR: u8 = 255;
-/// Slices go from y 0 to this height.
-const SLICE_TOP: i32 = 256;
+/// Slices go from y 0 to this height, over all that is generated.
+const SLICE_TOP: i32 = 384;
 
 /// Whether `block` is part of the ground: not water nor the ice on it, and not something
 /// growing on it.
@@ -163,16 +163,7 @@ fn chunk_column_tops(
     cz: i32,
 ) -> Vec<(i16, u8, i16, u16)> {
     let size = CHUNK_SIZE as usize;
-    let mut highest = 0;
-    for dx in 0..CHUNK_SIZE {
-        for dz in 0..CHUNK_SIZE {
-            let shape = terrain.column_shape(cx * CHUNK_SIZE + dx, cz * CHUNK_SIZE + dz);
-            highest = highest.max(shape.height);
-        }
-    }
-    // trees grow above the ground, giant trees up to 27 blocks, and water fills up to the sea
-    let top_chunk = (highest.max(64) + 32).div_euclid(CHUNK_SIZE);
-
+    let top_chunk = (SLICE_TOP - 1).div_euclid(CHUNK_SIZE);
     let mut tops: Vec<Option<(i16, u8)>> = vec![None; size * size];
     let mut floors: Vec<Option<i16>> = vec![None; size * size];
     for cy in (0..=top_chunk).rev() {

@@ -10,6 +10,7 @@ use jungle::{GIANT_MARGIN, GIANT_SINK, GIANT_STEP};
 use shared::world::depths::{Underground, ROUGH_BEDROCK};
 
 mod animals;
+mod bounds;
 pub mod caverns;
 pub mod dungeon;
 mod islets;
@@ -20,6 +21,7 @@ mod structure;
 mod trees;
 pub mod village;
 
+use bounds::Bounds;
 use dungeon::{DungeonKind, DungeonPlan, Lair};
 use village::VillagePlan;
 
@@ -1566,7 +1568,8 @@ impl WorldGenerator {
     }
 
     /// The chunk at `chunk_pos` as the engine makes it, before the mods: its ground, and the
-    /// sky islets over it (`islets`). Nothing lies between the sheets of a round world.
+    /// sky islets over it (`islets`). Nothing lies between the sheets of a round world, and the
+    /// Bounds (`bounds`) stand at their corners.
     fn engine_chunk(&self, chunk_pos: IVec3) -> Chunk {
         let origin = chunk_pos.xz() * CHUNK_SIZE;
         if self
@@ -1578,7 +1581,16 @@ impl WorldGenerator {
         }
         let mut chunk = self.ground_chunk(chunk_pos);
         self.place_islets(&mut chunk, chunk_pos);
+        if let Some(bounds) = self.bounds_near(origin) {
+            bounds.place(&mut chunk, chunk_pos, self.underground);
+        }
         chunk
+    }
+
+    /// The Bounds near the chunk column whose lowest column is `origin`, in a round world.
+    fn bounds_near(&self, origin: IVec2) -> Option<Bounds<'_>> {
+        let land = self.terrain.land().filter(|_| !self.void)?;
+        Bounds::near(land, self.seed, origin)
     }
 
     /// Places the cells of the sky islet of the region of the chunk at `chunk_pos` that lie in
@@ -1633,6 +1645,14 @@ impl WorldGenerator {
             animals.retain(|animal| {
                 let column = animal.position.floor().as_ivec3();
                 mods.surface_at(column.x, column.z).is_none()
+            });
+        }
+        if let Some(bounds) = self.bounds_near(chunk_pos.xz() * CHUNK_SIZE) {
+            animals.retain(|animal| {
+                let cell = animal.position.floor().as_ivec3();
+                bounds
+                    .rock(cell.x, cell.z)
+                    .is_none_or(|rock| rock.top < cell.y)
             });
         }
         animals
