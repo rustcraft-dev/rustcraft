@@ -1,6 +1,6 @@
 # The round Earth
 
-Status: in progress (branch `feat/round-earth`). Follows `solar-system.md`, whose flat Earth and
+Status: done for the Earth and the moon (branch `feat/round-earth`); what is left is in 7. Follows `solar-system.md`, whose flat Earth and
 moon of blocks it replaces.
 
 The Earth is a ball, and each place of the ball is one place of the world: walk straight on and
@@ -56,7 +56,7 @@ than `Sheets::corner`.
 
 The sheets are spread on the ball by the conformal map of the cube (Rancic, 1996): angles are
 kept, so a block is drawn as a cube everywhere, from 1.12 times its size at the middle of a sheet
-to 0.27 at a corner. The height goes up exponentially, `r = R · exp((y - sea) / R)`: the map is
+to 0.27 at a corner. The height goes up exponentially, `r = R · exp((y - sea) · s / R)`: the map is
 conformal in its three dimensions, and what is near any camera, at any height, is an exact
 scaled copy of the flat blocks.
 
@@ -115,12 +115,24 @@ the three quarters hold the same pillars, so that those on an edge are whole.
 A chunk costs about a fifth more to generate than on flat land (`bench_round_generation`), a lone
 `TerrainNoises::column_shape` about three times more.
 
-## 6. Plan
+A merged face is drawn straight while its neighbours follow the ball: the meshing keeps it short
+enough for no gap to show between them (`MOST_SAG`).
 
-1. The core: sheets, seams, aliases, crossing, solar frames. *Done.*
-2. The picture: chunks, bodies, shadows, outlines, what is seen of the chunks, picking.
-3. The moon: its six sheets, and what was built on the old one.
-4. The Earth: relief, biomes, rivers and structures without a seam, the Bounds. *Done*, but for
-   the storms over the sea of the Bounds.
-5. Life at the edges: chunks sent, creatures, liquids, circuits, vehicles, portals, sounds.
-6. Space: the Earth as it is, landing where one aims, the map of the world.
+## 6. Worlds made before
+
+Their Earth stays flat. Their moon is the new one: at the first opening of a world saved before
+the format 10, what was built or dug within reach of the six faces of the old ball is moved, with
+who and what was there, to the ground of the sheets (`server/src/world/old_ball.rs`,
+`planet.was` of the mod API). The chunks saved where the sheets now are go to
+`chunks/forgotten/`.
+
+## 7. Left
+
+- The storms over the sea of the Bounds.
+- Between two bodies on either side of an edge: items do not merge, mobs do not push each other,
+  vehicles do not collide, and nobody boards a deck that hangs over from the next sheet. A ride on
+  a zipline is let go at the edge.
+- Giants, the lairs of bosses, movers, ether columns, waypoints, flocks, wind rivers, tsunamis and
+  the paths of disasters know their own sheet only.
+- Of the old moon, what is built of its own rock alone is not told from its ground, and rails,
+  signs and doors on its sides may lose the way they were turned.

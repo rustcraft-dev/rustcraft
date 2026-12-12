@@ -285,7 +285,8 @@ fn the_system_from_the_earth_and_from_space() {
 #[test]
 #[ignore = "review pictures: UI_SNAPSHOTS=1 BENCH_GPU=1 BENCH_GPU_TIMES=1 cargo test --profile play -p client --lib e2e::solar_look -- --ignored"]
 fn each_planet_from_its_ground_and_over_its_crossing() {
-    for (rank, name) in ["pale", "rouille", "givre"].into_iter().enumerate() {
+    // the sheets of the Pâle, rank 0, are in the pictures of its pack (`e2e::places`)
+    for (rank, name) in [(1, "rouille"), (2, "givre")] {
         let solar = {
             // the home of the planet is the pack's: told by a world of it
             let wanted = std::env::var("SOLAR_SHOTS").unwrap_or_default();
@@ -294,10 +295,9 @@ fn each_planet_from_its_ground_and_over_its_crossing() {
                 continue;
             }
             [
-                (Vec3::new(258.5, 4200., -756.5), 192.),
                 (Vec3::new(-4095.5, 4100., 2048.5), 240.),
                 (Vec3::new(3072.5, 4150., 4096.5), 208.),
-            ][rank]
+            ][rank - 1]
         };
         let (home, radius) = solar;
         let mut s = Stage::enter(&format!("Solar{name}"), home + Vec3::Y * (radius + 34.));
