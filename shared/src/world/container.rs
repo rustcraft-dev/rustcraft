@@ -117,7 +117,11 @@ pub fn large_chest(world: &ChunkMap, pos: IVec3) -> Option<(IVec3, IVec3)> {
     if joined_side(world.get_block(other)?) != Some(-step) {
         return None;
     }
-    let key = |p: IVec3| (p.x, p.z);
+    // by their own places, the same from either half over an edge of a round world
+    let key = |p: IVec3| {
+        let place = world.place_of(p);
+        (place.x, place.z)
+    };
     Some(if key(pos) <= key(other) {
         (pos, other)
     } else {

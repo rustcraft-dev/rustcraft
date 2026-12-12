@@ -755,7 +755,7 @@ impl SignalSim {
                 .get_block(at)
                 .is_some_and(|block| block.id.takes_signal())
             {
-                self.enqueue(at);
+                self.enqueue(world.place_of(at));
             }
         }
     }
@@ -765,7 +765,7 @@ impl SignalSim {
         for step in SIDES {
             let at = pos + step;
             if world.get_block(at).is_some_and(|b| b.id == BlockId::Gauge) {
-                self.enqueue(at);
+                self.enqueue(world.place_of(at));
             }
         }
     }
@@ -859,7 +859,7 @@ impl SignalSim {
     /// `PLATE_RELEASE_TICKS`.
     fn press_plates(&mut self, world: &mut ChunkMap, context: &SignalContext) {
         for foot in &context.feet {
-            let cell = (*foot + Vec3::Y * 0.01).floor().as_ivec3();
+            let cell = world.place_of((*foot + Vec3::Y * 0.01).floor().as_ivec3());
             let Some(block) = world.get_block(cell).copied() else {
                 continue;
             };

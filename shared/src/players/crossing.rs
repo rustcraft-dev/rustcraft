@@ -69,9 +69,21 @@ pub(super) fn cross_edges(player: &mut Player, world: &ChunkMap) -> Option<Cross
         mantle.to = seam.point(mantle.to);
         mantle.exit = across(mantle.exit);
     }
+    let turned = |heading: f32| {
+        let ahead = seam.way(super::riding::forward(heading));
+        ahead.x.atan2(ahead.z)
+    };
     if let Some(riding) = &mut player.riding {
-        let ahead = seam.way(super::riding::forward(riding.heading));
-        riding.heading = ahead.x.atan2(ahead.z);
+        riding.heading = turned(riding.heading);
+    }
+    if let Some(seat) = &mut player.sitting {
+        seat.at = seam.cell(seat.at);
+        seat.heading = turned(seat.heading);
+    }
+    if let Some(rest) = &mut player.sleeping {
+        rest.foot = seam.cell(rest.foot);
+        rest.head = seam.cell(rest.head);
+        rest.direction = seam.direction(rest.direction);
     }
     // a cable is strung between two places of one sheet
     footwork.zip = None;

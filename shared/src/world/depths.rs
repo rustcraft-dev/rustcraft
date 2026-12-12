@@ -147,7 +147,7 @@ pub fn strengthened(amount: u32, tier: Option<DepthTier>) -> u32 {
 /// Whether the ground is above the cell `pos`, in the chunks loaded. Air, liquids, leaves and
 /// decorations are not the ground.
 fn is_underground(world: &ChunkMap, pos: IVec3) -> bool {
-    let mut cell = pos + IVec3::Y;
+    let mut cell = world.place_of(pos) + IVec3::Y;
     while let Some(chunk) = world.chunk(global_block_to_chunk_pos(&cell)) {
         if chunk.uniform() == Some(None) {
             cell.y = (cell.y.div_euclid(CHUNK_SIZE) + 1) * CHUNK_SIZE;

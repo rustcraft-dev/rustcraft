@@ -702,7 +702,7 @@ impl world::Host for HostState {
             return false;
         };
         let chunks = &mut self.world.chunks;
-        if chunks.chunk(global_block_to_chunk_pos(&pos)).is_none() {
+        if !chunks.is_chunk_loaded(global_block_to_chunk_pos(&pos)) {
             return false;
         }
         if block == AIR {
@@ -918,7 +918,7 @@ impl world::Host for HostState {
             return false;
         };
         let chunks = &mut self.world.chunks;
-        if chunks.chunk(global_block_to_chunk_pos(&pos)).is_none() {
+        if !chunks.is_chunk_loaded(global_block_to_chunk_pos(&pos)) {
             return false;
         }
         let id = if powered {
@@ -1103,7 +1103,7 @@ impl HostState {
 
 /// Puts `block` at `pos`, removes what is there for none: whether its chunk is loaded.
 fn put_cell(chunks: &mut ChunkMap, pos: IVec3, block: Option<BlockData>) -> bool {
-    if chunks.chunk(global_block_to_chunk_pos(&pos)).is_none() {
+    if !chunks.is_chunk_loaded(global_block_to_chunk_pos(&pos)) {
         return false;
     }
     match block {

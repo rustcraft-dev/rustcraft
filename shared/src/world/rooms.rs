@@ -59,6 +59,7 @@ pub struct Fill {
 /// Fills the room from `start`, a cell that lets the air through (`seals` false, or empty).
 /// A `start` that seals makes a room of no cell, sealed.
 pub fn fill(chunks: &ChunkMap, start: IVec3) -> Fill {
+    let start = chunks.place_of(start);
     let loaded = |pos: IVec3| chunks.is_chunk_loaded(global_block_to_chunk_pos(&pos));
     if !loaded(start) {
         return Fill {
@@ -78,7 +79,8 @@ pub fn fill(chunks: &ChunkMap, start: IVec3) -> Fill {
     let mut queue = VecDeque::from([start]);
     while let Some(cell) = queue.pop_front() {
         for step in SIDES {
-            let next = cell + step;
+            // a cell past an edge of a round world is one of another sheet, met once
+            let next = chunks.place_of(cell + step);
             if seen.contains(&next) {
                 continue;
             }

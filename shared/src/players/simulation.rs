@@ -166,7 +166,8 @@ pub fn start_player_actions(
         return ActionsStarted { done: None };
     }
     // The clicks go to the grid of a vehicle aimed at nearer than the world (`vehicles::building`)
-    let interactions = match crate::vehicles::building::aims_at_grid(player, world_map, &spared) {
+    let mut interactions = match crate::vehicles::building::aims_at_grid(player, world_map, &spared)
+    {
         Some(frame) => crate::vehicles::building::interact_on_grid(
             player,
             world_map,
@@ -179,6 +180,7 @@ pub fn start_player_actions(
         .unwrap_or_default(),
         None => simulate_player_block_interactions(player, world_map, &spared, caller_type),
     };
+    interactions.name_places(world_map);
     let arrow = shoot_bow(player, action);
     let learned = super::spells::read_tablet(player, &spared);
     let inventory = simulate_inventory_actions(player, world_map, action, caller_type);

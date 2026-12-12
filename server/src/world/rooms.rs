@@ -147,7 +147,7 @@ impl Rooms {
             stale.extend(
                 SIDES
                     .iter()
-                    .filter_map(|&step| self.by_cell.get(&(pos + step))),
+                    .filter_map(|&step| self.by_cell.get(&chunks.place_of(pos + step))),
             );
         }
         for id in stale {
@@ -219,7 +219,7 @@ impl Rooms {
             // the pumps in its walls, those of a world loaded among them
             for cell in &part.cells {
                 for step in SIDES {
-                    let at = *cell + step;
+                    let at = chunks.place_of(*cell + step);
                     if chunks
                         .get_block(at)
                         .is_some_and(|b| b.id == BlockId::AirPump)
@@ -252,7 +252,10 @@ impl Rooms {
             }
             if air >= HISS_AIR {
                 let beside = |pos: &IVec3| {
-                    cells.contains(pos) || SIDES.iter().any(|step| cells.contains(&(*pos + *step)))
+                    cells.contains(pos)
+                        || SIDES
+                            .iter()
+                            .any(|step| cells.contains(&chunks.place_of(*pos + *step)))
                 };
                 let breach = changes
                     .iter()
@@ -281,6 +284,7 @@ impl Rooms {
     /// Makes sure a room holds `cell`, a cell that lets the air through: fills it when none
     /// does and `budget` allows. Returns the room.
     fn ensure(&mut self, chunks: &ChunkMap, cell: IVec3, budget: &mut usize) -> Option<RoomId> {
+        let cell = chunks.place_of(cell);
         if let Some(&id) = self.by_cell.get(&cell) {
             return Some(id);
         }

@@ -257,6 +257,38 @@ pub struct BlockInteractions {
     pub pearl: Option<PearlThrow>,
 }
 
+impl BlockInteractions {
+    /// Names each cell by its own place, rather than past the edge of a sheet of a round world
+    /// (`world::globe`) the player did it over: what is kept of a cell is kept by its place.
+    pub(crate) fn name_places(&mut self, world: &ChunkMap) {
+        if world.globes().is_empty() {
+            return;
+        }
+        let lists = [
+            &mut self.signs,
+            &mut self.bedrolls,
+            &mut self.frames,
+            &mut self.photo_frames,
+            &mut self.displays,
+            &mut self.fertilized,
+            &mut self.placed_at,
+        ];
+        let used = &mut self.used_items;
+        let cells = (lists.into_iter().flatten())
+            .chain(self.broken.iter_mut().map(|broken| &mut broken.position))
+            .chain(self.banners.iter_mut().map(|(at, _)| at))
+            .chain(self.used.iter_mut().map(|used| &mut used.pos))
+            .chain(
+                used.iter_mut()
+                    .flat_map(|used| [&mut used.target, &mut used.against])
+                    .flatten(),
+            );
+        for cell in cells {
+            *cell = world.place_of(*cell);
+        }
+    }
+}
+
 /// Breaks and places the blocks `action` asks for, or uses a spawn egg or a bucket, and returns
 /// the blocks it broke, the mobs it made appear and what the player had no room for. With the
 /// portal gun in the selected slot, it shoots portals instead.

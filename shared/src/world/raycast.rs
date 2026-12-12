@@ -20,6 +20,16 @@ pub enum FaceDirection {
     MinusZ,
 }
 
+impl FaceDirection {
+    /// The face on the side `step` of a block.
+    pub fn toward(step: IVec3) -> Option<Self> {
+        use FaceDirection::*;
+        [PlusX, MinusX, PlusY, MinusY, PlusZ, MinusZ]
+            .into_iter()
+            .find(|face| face.to_ivec3() == step)
+    }
+}
+
 pub trait FaceDirectionExt {
     fn to_ivec3(&self) -> IVec3;
 }

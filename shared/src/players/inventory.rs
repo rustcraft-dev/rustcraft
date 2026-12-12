@@ -300,7 +300,10 @@ pub fn grid_size(inventory: &Inventory, in_reach: impl Fn(IVec3, BlockId) -> boo
 /// Whether `pos` holds a block `id` within the reach of a player at `position`.
 fn block_in_reach(world_map: &ChunkMap, position: Vec3, pos: IVec3, id: BlockId) -> bool {
     world_map.get_block(pos).is_some_and(|block| block.id == id)
-        && (pos.as_vec3() + HALF_BLOCK).distance(position) <= INTERACTION_DISTANCE
+        && world_map
+            .globes()
+            .distance(position, pos.as_vec3() + HALF_BLOCK)
+            <= INTERACTION_DISTANCE
 }
 
 /// Whether `pos` holds a chest, a barrel, an ejector or a funnel `in_reach`.

@@ -100,8 +100,17 @@ impl Portal {
     /// Whether the portal may stand where it is in `world`: its wall cells hold solid blocks
     /// with a full hitbox (not glass or leaves, which the box of the portal, inside the wall,
     /// would show through) that are not portal-proof (`BlockId::is_portal_proof`, a content
-    /// flag), and nothing collides in front of them (plants and liquids do not).
+    /// flag), and nothing collides in front of them (plants and liquids do not). It stands whole
+    /// on one sheet of a round world.
     pub fn fits(&self, world: &ChunkMap) -> bool {
+        let globes = world.globes();
+        if self
+            .front_cells()
+            .chain(self.cells())
+            .any(|cell| globes.seam_of_cell(cell).is_some())
+        {
+            return false;
+        }
         let wall = self.cells().all(|cell| {
             world.get_block(cell).is_some_and(|block| {
                 matches!(block.id.get_hitbox(), BlockHitbox::FullBlock)
@@ -514,6 +523,17 @@ pub fn fit_portal(
     hit: Vec3,
     direction: Vec3,
 ) -> Option<Portal> {
+    // a wall aimed at over the edge of a sheet of a round world is seen from its own sheet
+    let way = world.globes().seam_of_cell(aimed);
+    let (aimed, face, hit, direction) = match way {
+        Some(way) => (
+            way.cell(aimed),
+            FaceDirection::toward(way.step(face.to_ivec3())).unwrap_or(face),
+            way.point(hit),
+            way.way(direction),
+        ),
+        None => (aimed, face, hit, direction),
+    };
     let placement = |across: i32, high: i32| {
         let mut portal = Portal {
             owner,

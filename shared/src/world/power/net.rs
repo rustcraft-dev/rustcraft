@@ -302,7 +302,7 @@ impl PowerSim {
         if now == before {
             return;
         }
-        self.disturb(pos);
+        self.disturb(world, pos);
     }
 
     /// The chunk at `chunk_pos` was loaded: its nodes join the networks they touch.
@@ -326,7 +326,7 @@ impl PowerSim {
             if kind == PowerKind::Drill {
                 self.drills.insert(pos.to_array());
             }
-            self.disturb(pos);
+            self.disturb(world, pos);
         }
     }
 
@@ -419,8 +419,8 @@ impl PowerSim {
             .collect();
         changed.sort_by_key(|line| (line.a.to_array(), line.b.to_array()));
         for line in changed {
-            self.disturb(line.a);
-            self.disturb(line.b);
+            self.disturb(world, line.a);
+            self.disturb(world, line.b);
         }
         self.lines_seen = (lines.version(), now);
     }
@@ -756,8 +756,9 @@ impl PowerSim {
     }
 
     /// Dissolves the networks of `pos` and its six neighbours, and floods from them again.
-    fn disturb(&mut self, pos: IVec3) {
+    fn disturb(&mut self, world: &ChunkMap, pos: IVec3) {
         for at in std::iter::once(pos).chain(SIDES.into_iter().map(|step| pos + step)) {
+            let at = world.place_of(at);
             if let Some(&(id, _)) = self.index.get(&at) {
                 self.dissolve(id);
             }
@@ -800,6 +801,7 @@ impl PowerSim {
                 .flatten()
                 .filter(|&end| node_kind(world, end) == Some(PowerKind::Pole));
             for next in SIDES.into_iter().map(|step| pos + step).chain(lines) {
+                let next = world.place_of(next);
                 match self.index.get(&next) {
                     Some(&(other, _)) if other == id => continue,
                     Some(&(other, _)) => {

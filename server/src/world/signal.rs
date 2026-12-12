@@ -142,6 +142,9 @@ fn apply_effects(map: &mut ServerWorldMap, effects: SignalEffects) {
         gather(map, harvest);
     }
     for (cell, step) in effects.pushed {
+        // who stands there over an edge of a round world is on another sheet
+        let way = map.chunks.globes().seam_of_cell(cell);
+        let (cell, step) = way.map_or((cell, step), |way| (way.cell(cell), way.step(step)));
         let inside = |centre: Vec3, half: Vec3| {
             let low = centre - half;
             let high = centre + half;
@@ -230,7 +233,9 @@ fn feed_animal(map: &mut ServerWorldMap, ejection: &Ejection, rng: &mut impl Rng
 /// Throws `ejection` out of its ejector: an arrow is shot, a food an animal in front of it eats
 /// is fed to it, any other item flies.
 fn eject(map: &mut ServerWorldMap, ejection: Ejection, rng: &mut impl Rng) {
-    if !ejection.shot && feed_animal(map, &ejection, rng) {
+    let fed = !ejection.shot
+        && crate::edges::beside(map, ejection.from, |map| feed_animal(map, &ejection, rng));
+    if fed {
         return;
     }
     let toward = ejection.toward.as_vec3();

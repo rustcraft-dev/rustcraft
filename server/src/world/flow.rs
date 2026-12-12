@@ -89,14 +89,16 @@ impl LiquidFlow {
             // Water hardens lava and the powders whichever liquid steps (`harden`)
             for (schedule, near) in [(&mut self.water, water), (&mut self.lava, lava || water)] {
                 if near {
+                    // a cell past an edge of a round world is one of another sheet
+                    let at = |cell: IVec3| chunks.place_of(cell);
                     schedule.scheduled.insert(pos);
                     schedule
                         .scheduled
-                        .extend(SIX_OFFSETS.iter().map(|offset| pos + *offset));
+                        .extend(SIX_OFFSETS.iter().map(|offset| at(pos + *offset)));
                     if bears_liquid {
                         schedule.scheduled.extend(
                             [IVec3::X, IVec3::NEG_X, IVec3::Z, IVec3::NEG_Z]
-                                .map(|offset| above + offset),
+                                .map(|offset| at(above + offset)),
                         );
                     }
                 }
@@ -124,7 +126,7 @@ fn liquids_near(
             for z in low.z..=high.z {
                 let chunk_pos = IVec3::new(x, y, z);
                 let (has_water, has_lava) = *held.entry(chunk_pos).or_insert_with(|| {
-                    let Some(chunk) = chunks.chunk(chunk_pos) else {
+                    let Some((chunk, _)) = chunks.chunk_seen(chunk_pos) else {
                         return (true, true);
                     };
                     let may_hold = |liquid: Liquid| {

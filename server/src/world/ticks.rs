@@ -323,7 +323,7 @@ impl BlockTicks {
             Some(block) => {
                 chunks.set_block(change.pos, block);
                 if block.id == BlockId::Fire {
-                    self.schedule(change.pos, rng);
+                    self.schedule(chunks.place_of(change.pos), rng);
                 }
             }
             None => {

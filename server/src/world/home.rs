@@ -173,11 +173,12 @@ pub fn unrest(
     if !may_rest {
         return Some(Unrest::NotTired);
     }
-    if world_map
-        .players
-        .values()
-        .any(|other| other.id != id && other.sleeping.is_some_and(|rest| rest.foot == foot))
-    {
+    if world_map.players.values().any(|other| {
+        other.id != id && {
+            let asleep = other.sleeping;
+            asleep.is_some_and(|rest| world_map.chunks.place_of(rest.foot) == foot)
+        }
+    }) {
         return Some(Unrest::Occupied);
     }
     let centre = foot.as_vec3() + Vec3::splat(0.5);

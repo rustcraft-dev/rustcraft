@@ -80,7 +80,9 @@ pub fn blast_cells(
                     let mut current = match here {
                         Some(here) if here.cell == cell => here,
                         _ => {
-                            let chunk_pos = super::global_block_to_chunk_pos(&cell);
+                            // a cell past an edge of a round world is one of another sheet
+                            let place = world.place_of(cell);
+                            let chunk_pos = super::global_block_to_chunk_pos(&place);
                             let loaded = match chunk {
                                 Some((pos, loaded)) if pos == chunk_pos => loaded,
                                 _ => match world.chunk(chunk_pos) {
@@ -91,7 +93,7 @@ pub fn blast_cells(
                                     None => break,
                                 },
                             };
-                            let held = match loaded.get(super::to_local_pos(&cell)) {
+                            let held = match loaded.get(super::to_local_pos(&place)) {
                                 Some(block) => {
                                     match block.id.blast_resistance().filter(|_| !stops(block)) {
                                         Some(resistance) => Some((block, resistance)),

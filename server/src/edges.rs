@@ -216,7 +216,8 @@ mod tests {
     use shared::messages::{NetworkAction, PlayerFrameInput};
     use shared::players::{bow::BowShot, game_mode::MAX_HEALTH, riding::Riding};
     use shared::world::{
-        rails, BlockId, DroppedItem, HorseTraits, ItemId, ItemStack, MobKind, WorldRules,
+        rails, BlockData, BlockDirection, BlockId, DroppedItem, HorseTraits, ItemId, ItemStack,
+        MobKind, WorldRules,
     };
     use shared::TICKS_PER_SECOND;
 
@@ -368,7 +369,10 @@ mod tests {
             let mut map = map(&mut w);
             let globes = map.chunks.globes().clone();
             let at = globes.point(foot(cell + out)) + Vec3::Y * 0.5;
-            let ground = cell - IVec3::Y;
+            let dirt = BlockData::new(BlockId::Dirt, BlockDirection::Front);
+            for under in [cell, cell + out] {
+                map.chunks.set_block(under - IVec3::Y, dirt);
+            }
             let rng = &mut rand::thread_rng();
             let outcome = explode(&mut map, &WorldRules::default(), &Blast::tnt(at), rng);
             let hit = &map.players[&1];
@@ -379,7 +383,7 @@ mod tests {
                 .iter()
                 .map(|cell| SHEETS.face_of(cell.x as f32 + 0.5, cell.z as f32 + 0.5))
                 .collect();
-            assert_eq!(sheets.len(), 2, "both sides of {ground}");
+            assert_eq!(sheets.len(), 2, "both sides of {cell}");
             assert!(outcome
                 .broken
                 .iter()

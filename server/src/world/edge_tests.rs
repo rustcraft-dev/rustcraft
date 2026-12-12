@@ -5,6 +5,8 @@ use std::collections::HashSet;
 
 use bevy::math::{IVec2, IVec3, Vec3, Vec3Swizzles};
 use shared::players::Player;
+use shared::world::power::PowerSim;
+use shared::world::signal::{SignalContext, SignalSim};
 use shared::world::{
     BlockData, BlockDirection, BlockId, Chunk, ChunkMap, ChunkReach, MobKind, ServerMob, Sheets,
 };
@@ -166,5 +168,245 @@ fn a_client_is_told_of_the_mobs_over_an_edge_and_they_are_awake() {
         crate::mob::sleep::wake(&mut map, true);
         assert_eq!(map.awake_mobs.count(&map.mobs), 1);
         assert!(at.xz().abs().max_element() > 100.0, "on another sheet");
+    }
+}
+
+/// `block` at `at`, which may be past an edge.
+fn put(chunks: &mut ChunkMap, at: IVec3, block: BlockId) {
+    chunks.set_block(at, BlockData::new(block, BlockDirection::Front));
+}
+
+#[test]
+fn water_spreads_over_an_edge_as_on_flat_land() {
+    for (cell, out) in edges() {
+        let mut chunks = round_land();
+        let mut flow = super::flow::LiquidFlow::default();
+        put(&mut chunks, cell, BlockId::Water);
+        for _ in 0..400 {
+            flow.tick(&mut chunks);
+            chunks.take_changed_blocks();
+        }
+        let side = IVec3::new(out.z, 0, out.x);
+        let wet = |chunks: &ChunkMap, at: IVec3| chunks.get_block(at).map(|b| (b.id, b.level));
+        for far in 1..9 {
+            for aside in -3..=3 {
+                let (over, within) = (
+                    cell + out * far + side * aside,
+                    cell - out * far + side * aside,
+                );
+                assert_eq!(
+                    wet(&chunks, over),
+                    wet(&chunks, within),
+                    "{far} blocks away"
+                );
+            }
+        }
+        assert!(wet(&chunks, cell + out * 3).is_some(), "it went nowhere");
+        // the source gone, all of it dries
+        chunks.remove_block(cell);
+        for _ in 0..2000 {
+            flow.tick(&mut chunks);
+            chunks.take_changed_blocks();
+        }
+        assert!(
+            (0..9).all(|far| wet(&chunks, cell + out * far).is_none()),
+            "left behind"
+        );
+    }
+}
+
+#[test]
+fn a_lever_lights_a_lamp_over_an_edge() {
+    for (cell, out) in edges() {
+        let mut chunks = round_land();
+        let mut sim = SignalSim::default();
+        let lever = cell - out * 2;
+        let lamp = cell + out * 3;
+        put(&mut chunks, lever, BlockId::Lever);
+        for along in -1..3 {
+            put(&mut chunks, cell + out * along, BlockId::CopperWire);
+        }
+        put(&mut chunks, lamp, BlockId::SignalLamp);
+        for on in [1, 0] {
+            let lever_now = *chunks.get_block(lever).unwrap();
+            chunks.set_block(
+                lever,
+                BlockData {
+                    level: on,
+                    ..lever_now
+                },
+            );
+            for _ in 0..20 {
+                for changed in chunks.take_changed_blocks() {
+                    sim.notify(&chunks, changed);
+                }
+                sim.step(&mut chunks, &SignalContext::default());
+            }
+            let lit = chunks.get_block(lamp).unwrap().id == BlockId::LitSignalLamp;
+            assert_eq!(lit, on == 1);
+        }
+    }
+}
+
+#[test]
+fn the_cables_on_both_sides_of_an_edge_are_one_network() {
+    for (cell, out) in edges() {
+        let mut chunks = round_land();
+        let mut sim = PowerSim::default();
+        for along in -2..3 {
+            put(&mut chunks, cell + out * along, BlockId::PowerCable);
+        }
+        let rebuilt = |sim: &mut PowerSim, chunks: &mut ChunkMap| {
+            for changed in chunks.take_changed_blocks() {
+                sim.notify(chunks, changed);
+            }
+            while sim.pending() > 0 {
+                sim.rebuild(chunks);
+            }
+        };
+        rebuilt(&mut sim, &mut chunks);
+        let net = |sim: &PowerSim, at: IVec3| sim.net_of(chunks.place_of(at));
+        assert!(net(&sim, cell).is_some());
+        assert_eq!(net(&sim, cell - out * 2), net(&sim, cell + out * 2));
+        assert_eq!(sim.nets().count(), 1);
+        let mut chunks = chunks.clone();
+        chunks.remove_block(cell + out);
+        rebuilt(&mut sim, &mut chunks);
+        let net = |at: IVec3| sim.net_of(chunks.place_of(at));
+        assert_ne!(net(cell), net(cell + out * 2), "cut, it is two");
+    }
+}
+
+#[test]
+fn a_room_over_an_edge_is_sealed_and_holds_each_cell_once() {
+    for (cell, out) in edges() {
+        let mut chunks = round_land();
+        let side = IVec3::new(out.z, 0, out.x);
+        let (mut inside, mut walls) = (0, Vec::new());
+        for along in -3..=3 {
+            for aside in -2..=2i32 {
+                for high in 0..=3 {
+                    let at = cell + out * along + side * aside + IVec3::Y * high;
+                    if [-3, 3].contains(&along) || aside.abs() == 2 || high == 3 {
+                        put(&mut chunks, at, BlockId::Stone);
+                        walls.push(at);
+                    } else {
+                        inside += 1;
+                    }
+                }
+            }
+        }
+        for start in [cell, cell + out * 2] {
+            let room = shared::world::rooms::fill(&chunks, start);
+            assert!(room.sealed);
+            let cells: HashSet<IVec3> = room.cells.iter().copied().collect();
+            assert_eq!((cells.len(), room.cells.len()), (inside, inside));
+            assert!(cells.iter().all(|at| chunks.place_of(*at) == *at));
+        }
+        chunks.remove_block(cell + out * 3 + IVec3::Y);
+        assert!(!shared::world::rooms::fill(&chunks, cell).sealed);
+    }
+}
+
+#[test]
+fn two_chests_side_by_side_over_an_edge_are_one_large_chest() {
+    for (cell, out) in edges() {
+        let mut chunks = round_land();
+        let facing = if out.x != 0 {
+            BlockDirection::Front
+        } else {
+            BlockDirection::Right
+        };
+        let (near, far) = (cell, cell + out);
+        chunks.set_block(near, BlockData::new(BlockId::Chest, facing));
+        chunks.set_block(far, BlockData::new(BlockId::Chest, facing));
+        shared::world::join_placed_chest(&mut chunks, far);
+        let halves = |at: IVec3| {
+            let (first, second) = shared::world::large_chest(&chunks, at).expect("not joined");
+            (chunks.place_of(first), chunks.place_of(second))
+        };
+        // the same two halves in the same order, whichever side it is opened from
+        assert_eq!(halves(near), halves(far));
+        assert_eq!(halves(near), halves(chunks.place_of(far)));
+        assert_ne!(halves(near).0, halves(near).1);
+    }
+}
+
+#[test]
+fn a_seat_and_a_bed_over_an_edge_turn_with_who_is_in_them_once() {
+    use shared::messages::PlayerFrameInput;
+    use shared::players::{movement::simulate_player_movement, sitting::Seat, sleeping::Rest};
+    for (cell, out) in edges() {
+        let chunks = round_land();
+        for lying in [false, true] {
+            let mut player = player_at(1, foot(cell + out));
+            let ahead = out.as_vec3();
+            if lying {
+                player.sleeping = Some(Rest {
+                    foot: cell + out,
+                    head: cell + out * 2,
+                    direction: BlockDirection::Front,
+                    slept_ms: 0,
+                });
+            } else {
+                player.sitting = Some(Seat {
+                    at: cell + out,
+                    heading: ahead.x.atan2(ahead.z),
+                });
+            }
+            let mut crossings = 0;
+            for _ in 0..5 {
+                let input = PlayerFrameInput {
+                    delta_ms: 16,
+                    camera: player.camera_transform,
+                    ..Default::default()
+                };
+                let outcome = simulate_player_movement(&mut player, &chunks, &input);
+                crossings += u32::from(outcome.crossed.is_some());
+            }
+            assert!(crossings <= 1, "turned about {crossings} times");
+            let held = (player.sleeping.map(|rest| rest.foot)).or(player.sitting.map(|s| s.at));
+            if let Some(at) = held {
+                assert_eq!(at, chunks.place_of(cell + out));
+            }
+            assert_eq!(chunks.globes().seam_at(player.position), None);
+        }
+    }
+}
+
+#[test]
+fn a_portal_shot_over_an_edge_stands_on_the_wall_aimed_at() {
+    use shared::world::{fit_portal, FaceDirection, PortalColor, Portals};
+    for (cell, out) in edges() {
+        let mut chunks = round_land();
+        let side = IVec3::new(out.z, 0, out.x);
+        let wall = cell + out * 4;
+        for aside in -2..=2 {
+            for high in 0..4 {
+                put(
+                    &mut chunks,
+                    wall + side * aside + IVec3::Y * high,
+                    BlockId::Stone,
+                );
+            }
+        }
+        let aimed = wall + IVec3::Y;
+        let hit = aimed.as_vec3() + 0.5 - out.as_vec3() * 0.5;
+        let portal = fit_portal(
+            &chunks,
+            &Portals::default(),
+            1,
+            PortalColor::Blue,
+            aimed,
+            FaceDirection::toward(-out).unwrap(),
+            hit,
+            out.as_vec3(),
+        )
+        .expect("no room for it");
+        assert!(portal.cells().all(|at| chunks.place_of(at) == at));
+        assert!(portal.cells().any(|at| at == chunks.place_of(aimed)));
+        assert!(portal
+            .front_cells()
+            .any(|at| at == chunks.place_of(aimed - out)));
     }
 }
