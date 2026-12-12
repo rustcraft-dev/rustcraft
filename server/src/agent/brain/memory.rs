@@ -10,7 +10,7 @@ use bevy::math::{IVec3, Vec3};
 use serde::{Deserialize, Serialize};
 use shared::world::items::ItemCategory;
 use shared::world::raycast::raycast_colliding_face;
-use shared::world::{BlockHitbox, BlockId, ChunkMap};
+use shared::world::{global_block_to_chunk_pos, BlockHitbox, BlockId, ChunkMap};
 
 /// The file of the memory of the bodies, in the folder of what Claude remembers of the world
 /// (`super::super::memory::MEMORY_DIR`).
@@ -142,6 +142,10 @@ impl WorldMemory {
                         continue;
                     }
                     let cell = centre + offset;
+                    // an unloaded cell is unknown, not empty
+                    if !chunks.is_chunk_loaded(global_block_to_chunk_pos(&cell)) {
+                        continue;
+                    }
                     let seen = kind_of(chunks, cell);
                     let remembered = self.at(cell);
                     if seen.is_none() && remembered.is_empty() {
@@ -244,7 +248,7 @@ fn kind_of(chunks: &ChunkMap, cell: IVec3) -> Option<(MemoryKind, String)> {
     let Some(block) = chunks.get_block(cell) else {
         return is_cave_mouth(chunks, cell).then(|| (MemoryKind::Cave, "cave".to_string()));
     };
-    let name = || crate::network::names::agent_name(&block);
+    let name = || crate::network::names::agent_name(block);
     if block.id == BlockId::Lava {
         return Some((MemoryKind::Lava, name()));
     }

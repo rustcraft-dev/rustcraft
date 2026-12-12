@@ -1062,7 +1062,7 @@ impl Bodies {
             self.watch(world_map, body, id);
             self.drive(world_map, body, id);
         }
-        if self.now % SAVE_TICKS == 0 {
+        if self.now.is_multiple_of(SAVE_TICKS) {
             self.save_memory();
         }
         for (body, _) in self.played(host) {
@@ -1290,7 +1290,7 @@ impl Bodies {
             }
         }
         mind.in_hand = in_hand;
-        if now % LOOK_TICKS == 0 {
+        if now.is_multiple_of(LOOK_TICKS) {
             mind.held = held_items(player);
             let honest = !player.game_mode.is_creative();
             let eyes = player.standing_eyes();

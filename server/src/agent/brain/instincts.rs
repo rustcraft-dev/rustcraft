@@ -391,7 +391,7 @@ impl Instincts {
             played.orders.goal = Some(if keeps_off {
                 // it throws: in zigzags
                 let side = Vec3::new(-away.z, 0.0, away.x);
-                let turn = if (ctx.now / ZIG_TICKS) % 2 == 0 {
+                let turn = if (ctx.now / ZIG_TICKS).is_multiple_of(2) {
                     1.5
                 } else {
                     -1.5
