@@ -6,12 +6,12 @@
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
-use bevy::math::{IVec3, Vec3Swizzles};
+use bevy::math::{IVec2, IVec3, Vec3, Vec3Swizzles};
 
 use crate::players::{movement::top_speed, Player};
 use crate::world::{
     chunk_in_reach, heading_direction, heading_key_along, render_distance_offsets,
-    vertical_render_distance, Portals, WellColumns,
+    vertical_render_distance, ChunkMap, Globes, Portals, Unfolded, WellColumns,
 };
 use crate::CHUNK_SIZE;
 
@@ -89,7 +89,7 @@ fn boxes_overlap(a: IVec3, ha: (i32, i32), b: IVec3, hb: (i32, i32)) -> usize {
 
 /// The chunks around the twin of an open portal that a player is sent: `radius` chunks along x
 /// and z, `vertical_render_distance(radius)` along y, around the twin's chunk.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TwinArea {
     /// The chunk of the twin (`Portal::chunk`): the one in front of its opening.
     pub twin: IVec3,
@@ -97,13 +97,15 @@ pub struct TwinArea {
     pub facing: IVec3,
     /// The player's render distance when its portal is approached, else `PORTAL_VIEW_RADIUS`.
     pub radius: i32,
+    /// The land around the twin, by the edge of a sheet of a round world.
+    pub land: Option<Unfolded>,
 }
 
 impl TwinArea {
     /// Whether `chunk` is in the area grown by `margin`.
     pub fn contains(&self, chunk: IVec3, margin: i32) -> bool {
         chunk_in_reach(
-            chunk,
+            self.land.as_ref().map_or(chunk, |land| land.nearest(chunk)),
             self.twin,
             self.radius + margin,
             vertical_render_distance(self.radius) + margin,
@@ -113,8 +115,25 @@ impl TwinArea {
     /// The chunks of the area, in the order they are sent (`twin_area_offsets`).
     pub fn chunks(&self) -> impl Iterator<Item = IVec3> + '_ {
         let offsets = twin_area_offsets(self.radius, self.facing);
-        let twin = self.twin;
-        (0..offsets.len()).map(move |i| twin + offsets[i])
+        (0..offsets.len()).filter_map(move |i| self.place(offsets[i]))
+    }
+
+    /// The columns of the area.
+    pub fn columns(&self) -> impl Iterator<Item = IVec2> + '_ {
+        let radius = self.radius;
+        (-radius..=radius)
+            .flat_map(move |dx| (-radius..=radius).map(move |dz| IVec3::new(dx, 0, dz)))
+            .filter_map(|offset| self.place(offset))
+            .map(|chunk| chunk.xz())
+    }
+
+    /// The chunk seen at `offset` from the twin, if it is seen there (`Unfolded::place`).
+    fn place(&self, offset: IVec3) -> Option<IVec3> {
+        let seen = self.twin + offset;
+        match &self.land {
+            Some(land) => land.place(seen),
+            None => Some(seen),
+        }
     }
 }
 
@@ -184,6 +203,8 @@ pub fn twin_area_offsets(radius: i32, facing: IVec3) -> Arc<[IVec3]> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct View {
     portal: IVec3,
+    /// Where the portal's chunk is seen from the player's, over the edges of a round world.
+    seen: IVec3,
     twin: IVec3,
     facing: IVec3,
 }
@@ -214,7 +235,16 @@ pub struct ChunkReach {
     /// The boxes of chunks of the bodies near enough to be reached up or down beyond the
     /// vertical render distance (`bodies`), lowest and highest corners.
     bodies: Arc<[(IVec3, IVec3)]>,
+    /// The land around the player, by the edge of a sheet of a round world: the chunks past the
+    /// edge are those of the next sheet, each at its own place, once.
+    land: Option<Unfolded>,
+    /// The round worlds, for the land around the twins of the portals.
+    globes: Globes,
 }
+
+/// How far across the land is unfolded around a player at least (`ChunkReach::land`), whatever
+/// its render distance: what is simulated around it goes over the edges too.
+const LEAST_LAND: i32 = 16;
 
 /// How far above and below its player, in chunks, the chunks of a body within its render
 /// distance across are reached at least, whatever the render distance (`ChunkReach::bodies`):
@@ -222,7 +252,15 @@ pub struct ChunkReach {
 pub const BODY_VERTICAL_REACH: i32 = 16;
 
 impl ChunkReach {
+    /// The reach on flat land: `on`, without round worlds.
     pub fn new(center: IVec3, distance: i32, portals: &Portals) -> Self {
+        Self::on(&Globes::default(), center, distance, portals)
+    }
+
+    /// The reach of a player in the chunk `center`, on the land of `globes`.
+    pub fn on(globes: &Globes, center: IVec3, distance: i32, portals: &Portals) -> Self {
+        let land = globes.around(center, distance.max(LEAST_LAND) + MAX_REACH_MARGIN);
+        let seen = |chunk: IVec3| land.as_ref().map_or(chunk, |land| land.nearest(chunk));
         let reaches = |chunk: IVec3| {
             chunk_in_reach(
                 chunk,
@@ -233,11 +271,12 @@ impl ChunkReach {
         };
         let mut views: Vec<View> = portals
             .iter()
-            .filter(|portal| reaches(portal.chunk()))
+            .filter(|portal| reaches(seen(portal.chunk())))
             .filter_map(|portal| {
                 let twin = portals.twin(portal)?;
                 Some(View {
                     portal: portal.chunk(),
+                    seen: seen(portal.chunk()),
                     twin: twin.chunk(),
                     facing: twin.normal().round().as_ivec3(),
                 })
@@ -258,16 +297,19 @@ impl ChunkReach {
             heading: None,
             wells: WellColumns::default(),
             bodies: Arc::from([]),
+            land,
+            globes: globes.clone(),
         }
     }
 
-    /// The reach of `player`, with the render distance `distance`, its approach after its speed
-    /// (`approach_radius`).
-    pub fn of_player(player: &Player, distance: i32, portals: &Portals) -> Self {
-        Self::new(
+    /// The reach of `player` in `world`, with the render distance `distance`, its approach after
+    /// its speed (`approach_radius`).
+    pub fn of_player(player: &Player, distance: i32, world: &ChunkMap) -> Self {
+        Self::on(
+            world.globes(),
             crate::world::world_position_to_chunk_position(player.position),
             distance,
-            portals,
+            world.portals(),
         )
         .approaching(approach_radius(player))
     }
@@ -302,8 +344,20 @@ impl ChunkReach {
         let up = self.distance.max(BODY_VERTICAL_REACH) + MAX_REACH_MARGIN;
         let vertical = vertical_render_distance(self.distance);
         let center = self.center;
-        let boxes: Vec<(IVec3, IVec3)> = bodies
-            .chunk_boxes_near(center.xz(), self.distance + MAX_REACH_MARGIN)
+        let mut near = bodies.chunk_boxes_near(center.xz(), self.distance + MAX_REACH_MARGIN);
+        // those over the edges, where they are seen from here
+        for (there, way) in self.land.iter().flat_map(Unfolded::views) {
+            near.extend(
+                bodies
+                    .chunk_boxes_near(there.xz(), self.distance + MAX_REACH_MARGIN)
+                    .into_iter()
+                    .map(|(low, high)| {
+                        let (a, b) = (way.chunk(low), way.chunk(high));
+                        (a.min(b), a.max(b))
+                    }),
+            );
+        }
+        let boxes: Vec<(IVec3, IVec3)> = near
             .into_iter()
             // those with some chunk past the vertical render distance, within reach up or down
             .filter(|(low, high)| {
@@ -316,6 +370,36 @@ impl ChunkReach {
         self
     }
 
+    /// Where `chunk` is seen from the player's: itself, or past the edge of its sheet, the next
+    /// one unfolded (`Unfolded::nearest`). Distances to a chunk are measured to this.
+    pub fn nearest(&self, chunk: IVec3) -> IVec3 {
+        self.land.as_ref().map_or(chunk, |land| land.nearest(chunk))
+    }
+
+    /// `nearest`, of a point.
+    pub fn nearest_point(&self, at: Vec3) -> Vec3 {
+        self.land.as_ref().map_or(at, |land| land.nearest_point(at))
+    }
+
+    /// Whether the edge of a sheet is near: the chunks around are not all those around it in the
+    /// map.
+    pub fn is_unfolded(&self) -> bool {
+        self.land.is_some()
+    }
+
+    /// The columns within `radius` chunks of the player's along x and z, a box of them or a disc,
+    /// each at its own place, once: `LEAST_LAND` or the render distance at most over an edge.
+    pub fn columns(&self, radius: i32, round: bool) -> impl Iterator<Item = IVec2> + '_ {
+        (-radius..=radius)
+            .flat_map(move |dx| (-radius..=radius).map(move |dz| IVec3::new(dx, 0, dz)))
+            .filter(move |off| !round || off.length_squared() <= radius * radius)
+            .filter_map(|off| match &self.land {
+                Some(land) => land.place(self.center + off),
+                None => Some(self.center + off),
+            })
+            .map(|chunk| chunk.xz())
+    }
+
     /// Whether `chunk` is in the box of a body this reach goes to (`bodies`).
     fn in_body(&self, chunk: IVec3) -> bool {
         self.bodies
@@ -326,10 +410,11 @@ impl ChunkReach {
     /// The offsets from `center` of the chunks within the render distance, in the order they
     /// are loaded and sent: nearest first, those ahead before those behind along the heading
     /// (`heading_offsets`), those of the sky wells and of the bodies beyond the vertical render
-    /// distance among them (`wells`, `bodies`).
+    /// distance among them (`wells`, `bodies`). In a round world, those past an edge lead to the
+    /// chunks of the next sheet, each at its own place.
     pub fn offsets(&self) -> Arc<[IVec3]> {
         let plain = crate::world::heading_offsets(self.distance, self.heading);
-        if self.wells == WellColumns::default() && self.bodies.is_empty() {
+        if self.wells == WellColumns::default() && self.bodies.is_empty() && self.land.is_none() {
             return plain;
         }
         well_offsets(self, plain)
@@ -341,7 +426,7 @@ impl ChunkReach {
     pub fn approaching(mut self, approach: i32) -> Self {
         let near = self.views.iter().any(|view| {
             chunk_in_reach(
-                view.portal,
+                view.seen,
                 self.center,
                 MAX_PORTAL_APPROACH_RADIUS,
                 MAX_PORTAL_APPROACH_RADIUS,
@@ -359,15 +444,15 @@ impl ChunkReach {
     /// the margin's included, which its own camera draws; the others are only seen through
     /// portals.
     pub fn within(&self, chunk: IVec3, margin: i32) -> bool {
-        let gap = (chunk - self.center).abs();
+        let seen = self.nearest(chunk);
+        let gap = (seen - self.center).abs();
         gap.x.max(gap.z) <= self.distance + margin
             && (gap.y <= vertical_render_distance(self.distance) + margin
                 || (gap.y <= self.distance + margin && self.wells.holds(chunk))
-                || (gap.y <= self.distance.max(BODY_VERTICAL_REACH) + margin
-                    && self.in_body(chunk)))
+                || (gap.y <= self.distance.max(BODY_VERTICAL_REACH) + margin && self.in_body(seen)))
     }
 
-    /// Whether the portal in the chunk `portal` is approached (`approaching`); with a `margin`,
+    /// Whether the portal seen in the chunk `portal` is approached (`approaching`); with a `margin`,
     /// whether it is within the widest approach grown by it: what was sent while the player went
     /// faster is kept until it is that far, so that releasing a sprint or landing does not unload
     /// it, while an area never sent costs nothing to keep.
@@ -386,6 +471,7 @@ impl ChunkReach {
     /// at least.
     fn approached_radius(&self, twin: IVec3, budget: &mut usize) -> i32 {
         let own = (self.distance, vertical_render_distance(self.distance));
+        let twin = self.nearest(twin);
         let capped = (PORTAL_VIEW_RADIUS + 1..self.distance)
             .rev()
             .filter(|radius| radius % CAPPED_RADIUS_STEP == 0);
@@ -417,10 +503,10 @@ impl ChunkReach {
             .filter(|view| self.within(view.portal, margin))
             .collect();
         // Stable: the same order on the server and the client
-        views.sort_by_key(|view| (view.portal - self.center).abs().max_element());
+        views.sort_by_key(|view| (view.seen - self.center).abs().max_element());
         let mut budget = MAX_APPROACHED_EXTRA_CHUNKS;
         for view in views {
-            let radius = if self.approaches(view.portal, margin) {
+            let radius = if self.approaches(view.seen, margin) {
                 let radius = self.approached_radius(view.twin, &mut budget);
                 if margin > 0 && radius < self.distance {
                     // Kept a step wider: a step back across a chunk border can round the capped
@@ -442,8 +528,14 @@ impl ChunkReach {
                     twin: view.twin,
                     facing: view.facing,
                     radius,
+                    land: None,
                 }),
             }
+        }
+        for area in &mut areas {
+            area.land = self
+                .globes
+                .around(area.twin, area.radius + MAX_REACH_MARGIN);
         }
         areas
     }
@@ -466,7 +558,7 @@ impl ChunkReach {
         let mut twins: Vec<IVec3> = Vec::new();
         for view in &self.views {
             if self.within(view.portal, margin)
-                && self.approaches(view.portal, margin)
+                && self.approaches(view.seen, margin)
                 && !twins.contains(&view.twin)
             {
                 twins.push(view.twin);
@@ -501,8 +593,11 @@ impl ChunkReach {
                 })
         };
         while let Some(index) = first(&next) {
-            let chunk = areas[index].twin + offsets[index][next[index]];
+            let chunk = areas[index].place(offsets[index][next[index]]);
             next[index] += 1;
+            let Some(chunk) = chunk else {
+                continue;
+            };
             // Each chunk is listed by the first area it is in
             if !self.within(chunk, 0) && !areas[..index].iter().any(|area| area.contains(chunk, 0))
             {
@@ -537,19 +632,24 @@ impl ChunkReach {
 /// another chunk.
 const WELL_OFFSETS_KEPT: usize = 64;
 
-/// The offsets of `reach` (`ChunkReach::offsets`) near the sky wells and the bodies: `plain`,
+/// The offsets of `reach` (`ChunkReach::offsets`) near the sky wells, the bodies and the edges of
+/// a round world: `plain`,
 /// those of its render distance and heading, with those of the well columns and of the boxes of
 /// the bodies beyond its vertical render distance merged in, in the same order (`heading_key`).
 /// A few lists are kept, the last used first: each reach asks for its own on every tick.
 fn well_offsets(reach: &ChunkReach, plain: Arc<[IVec3]>) -> Arc<[IVec3]> {
-    type Key = (IVec3, i32, Option<u8>, WellColumns, Arc<[(IVec3, IVec3)]>);
+    type Key = (
+        (IVec3, i32, Option<u8>),
+        WellColumns,
+        Arc<[(IVec3, IVec3)]>,
+        Option<Unfolded>,
+    );
     static KEPT: LazyLock<Mutex<Vec<(Key, Arc<[IVec3]>)>>> = LazyLock::new(Default::default);
     let key: Key = (
-        reach.center,
-        reach.distance,
-        reach.heading,
+        (reach.center, reach.distance, reach.heading),
         reach.wells.clone(),
         reach.bodies.clone(),
+        reach.land.clone(),
     );
     let lock = || KEPT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     {
@@ -615,6 +715,12 @@ fn well_offsets(reach: &ChunkReach, plain: Arc<[IVec3]>) -> Arc<[IVec3]> {
         merged.push(offset);
     }
     merged.extend(deep.map(|(_, offset)| offset));
+    if let Some(land) = &reach.land {
+        merged = merged
+            .into_iter()
+            .filter_map(|offset| Some(land.place(center + offset)? - center))
+            .collect();
+    }
     let merged: Arc<[IVec3]> = merged.into();
     let mut kept = lock();
     kept.retain(|(k, _)| *k != key);
@@ -665,6 +771,13 @@ mod tests {
     fn pair(portals: &mut Portals, owner: u64, blue: IVec3, orange: IVec3) {
         portals.insert(portal(owner, PortalColor::Blue, blue));
         portals.insert(portal(owner, PortalColor::Orange, orange));
+    }
+
+    /// A flat world of these portals.
+    fn world(portals: &Portals) -> ChunkMap {
+        let mut world = ChunkMap::default();
+        *world.portals_mut() = portals.clone();
+        world
     }
 
     const FAR: IVec3 = IVec3::new(40, 0, 0);
@@ -829,6 +942,7 @@ mod tests {
                 twin: FAR,
                 facing: IVec3::Z,
                 radius: WIDE,
+                land: None,
             }]
         );
         let around = reach.portal_chunks();
@@ -1039,8 +1153,9 @@ mod tests {
         let mut near = Portals::default();
         pair(&mut near, 1, IVec3::new(3, 0, 0), FAR);
         for portals in [Portals::default(), near] {
-            let reach =
-                |player: &crate::players::Player| ChunkReach::of_player(player, WIDE, &portals);
+            let reach = |player: &crate::players::Player| {
+                ChunkReach::of_player(player, WIDE, &world(&portals))
+            };
             // A bunny hop at a sprint: up, then down, every frame of it
             for velocity in [
                 Vec3::new(5.0, JUMP_VELOCITY, 3.0),
@@ -1069,8 +1184,8 @@ mod tests {
         flying.is_sprinting = true;
         for moving in [falling, flying] {
             assert_eq!(
-                ChunkReach::of_player(&moving, WIDE + 4, &portals),
-                ChunkReach::of_player(&still, WIDE + 4, &portals)
+                ChunkReach::of_player(&moving, WIDE + 4, &world(&portals)),
+                ChunkReach::of_player(&still, WIDE + 4, &world(&portals))
             );
         }
     }
@@ -1083,14 +1198,14 @@ mod tests {
         let mut player = standing_player();
         player.is_flying = true;
         player.is_sprinting = true;
-        let sprint = ChunkReach::of_player(&player, WIDE + 4, &portals);
+        let sprint = ChunkReach::of_player(&player, WIDE + 4, &world(&portals));
         let sent = sprint.areas();
         assert_eq!(sent[0].radius, WIDE + 4);
         // Flying, then on foot: the portal is no longer approached, but what was sent stays
         player.is_sprinting = false;
-        let flying = ChunkReach::of_player(&player, WIDE + 4, &portals);
+        let flying = ChunkReach::of_player(&player, WIDE + 4, &world(&portals));
         player.is_flying = false;
-        let walking = ChunkReach::of_player(&player, WIDE + 4, &portals);
+        let walking = ChunkReach::of_player(&player, WIDE + 4, &world(&portals));
         for reach in [flying, walking] {
             assert_eq!(reach.areas()[0].radius, PORTAL_VIEW_RADIUS);
             let kept = reach.kept(UNLOAD_MARGIN);

@@ -17,7 +17,7 @@ use shared::messages::{
 use shared::players::Player;
 use shared::world::{
     global_block_to_chunk_pos, vertical_render_distance, world_position_to_chunk_position, Chunk,
-    ChunkMap, ChunkReach, DroppedItemId, MobId, MobTarget, Portals, ServerMob, TwinArea,
+    ChunkMap, ChunkReach, DroppedItemId, MobId, MobTarget, ServerMob, TwinArea,
 };
 use shared::{
     game_message_to_payload, CHUNK_SIZE, MOB_VIEW_DISTANCE, MOB_VIEW_MARGIN,
@@ -279,7 +279,7 @@ pub fn broadcast_world_state(
         };
 
         let render_distance = world_map.render_distances.get(player.id);
-        let reach = ChunkReach::of_player(player, render_distance, chunks.portals())
+        let reach = ChunkReach::of_player(player, render_distance, chunks)
             .heading(world_map.headings.of(player.id))
             .wells(chunks.wells())
             .bodies(chunks.bodies());
@@ -440,7 +440,8 @@ fn encode_world_updates(
     chunks.sort_by_key(|&(pos, _)| {
         let distance = |center: IVec3| (pos - center).length_squared();
         if reach.within(pos, 0) {
-            (false, distance(reach.center))
+            let gap = reach.nearest(pos) - reach.center;
+            (false, gap.length_squared())
         } else {
             let to_twin = twins.iter().map(|&twin| distance(twin)).min();
             (true, to_twin.unwrap_or_else(|| distance(reach.center)))
@@ -621,6 +622,22 @@ impl MobColumns {
     /// Calls `f` once with each mob in the columns `view` may hold without its margin: its own
     /// and those of the twins of its portals. Some outside it, too: `MobView::holds` tells.
     fn within(&self, view: &MobView, mut f: impl FnMut(MobId)) {
+        // Over the edges of a round world the columns are not in boxes: each is looked at
+        if view.reach.is_unfolded() || view.twins.iter().any(|twin| twin.land.is_some()) {
+            let reach = view.radius.ceil() as i32 + 1;
+            for (&column, range) in &self.columns {
+                let chunk = IVec3::new(column.x, view.level, column.y);
+                let gap = (view.reach.nearest(chunk) - view.reach.center).abs();
+                let by_twin =
+                    |area: &TwinArea| area.contains(IVec3::new(column.x, area.twin.y, column.y), 0);
+                if gap.x.max(gap.z) <= reach || view.twins.iter().any(by_twin) {
+                    for &(_, id) in &self.mobs[range.clone()] {
+                        f(id);
+                    }
+                }
+            }
+            return;
+        }
         // The boxes of columns, corners included: one more column around the player's disc,
         // whose centre is that of its chunk
         let mut boxes = vec![(
@@ -751,6 +768,24 @@ fn mob_messages(
         }
     }));
     messages
+}
+
+/// The mobs a client of reach `reach` that holds none is told of.
+#[cfg(test)]
+pub(super) fn mobs_in_view(reach: &ChunkReach, mobs: &HashMap<MobId, ServerMob>) -> Vec<MobId> {
+    let changes = MobChanges {
+        changed: &HashSet::new(),
+        rested: &HashSet::new(),
+        looks: &mut HashMap::new(),
+    };
+    mob_news(
+        reach,
+        mobs,
+        &MobColumns::of(mobs),
+        changes,
+        &mut HashMap::new(),
+    )
+    .states
 }
 
 /// Sends, at each real-time tick that is not a world tick, the motions of the projectiles that
@@ -895,7 +930,8 @@ fn mob_view_distance() -> i32 {
 /// mobs of a deep shaft (the Abyss) below the player away first, though its chunks are sent,
 /// and every animal stands within a few chunks of the ground anyway. Taken from the chunk, not
 /// the player, it only changes when the reach does.
-struct MobView {
+struct MobView<'a> {
+    reach: &'a ChunkReach,
     center: Vec2,
     /// The player's chunk column.
     column: IVec2,
@@ -909,11 +945,12 @@ struct MobView {
     render_distance: i32,
 }
 
-impl MobView {
-    fn of(reach: &ChunkReach) -> Self {
+impl<'a> MobView<'a> {
+    fn of(reach: &'a ChunkReach) -> Self {
         let chunks = reach.distance.min(mob_view_distance());
         let center = (reach.center * CHUNK_SIZE).as_vec3() + Vec3::splat(CHUNK_SIZE as f32 / 2.0);
         Self {
+            reach,
             center: center.xz(),
             column: reach.center.xz(),
             radius: chunks as f32,
@@ -946,15 +983,16 @@ impl MobView {
         }
     }
 
-    /// How far a mob at `position` is from the centre of the view along x and z, in blocks.
+    /// How far a mob at `position` is from the centre of the view along x and z, in blocks, over
+    /// the edges of a round world.
     fn distance(&self, position: Vec3) -> f32 {
-        (position.xz() - self.center).length()
+        (self.reach.nearest_point(position).xz() - self.center).length()
     }
 
     /// Whether a mob at `position` is within the view grown by `margin` chunks.
     fn holds(&self, position: Vec3, margin: i32) -> bool {
         let chunk = world_position_to_chunk_position(position);
-        let horizontal = (position.xz() - self.center).length() / CHUNK_SIZE as f32;
+        let horizontal = self.distance(position) / CHUNK_SIZE as f32;
         (horizontal < self.radius + margin as f32
             && (chunk.y - self.level).abs() <= self.vertical + margin)
             || self.twins.iter().any(|area| area.contains(chunk, margin))
@@ -1170,11 +1208,11 @@ pub fn get_all_active_chunks<'a>(
 pub fn active_chunks<'a>(
     players: impl IntoIterator<Item = (&'a PlayerId, &'a Player)>,
     radius: impl Fn(PlayerId) -> i32,
-    portals: &Portals,
+    world: &ChunkMap,
 ) -> impl Iterator<Item = IVec3> {
     let reaches: Vec<ChunkReach> = players
         .into_iter()
-        .map(|(&id, player)| ChunkReach::of_player(player, radius(id), portals))
+        .map(|(&id, player)| ChunkReach::of_player(player, radius(id), world))
         .collect();
     let behind = behind_portals(&reaches);
     active_chunks_of(&reaches, behind)
@@ -1189,13 +1227,19 @@ pub fn active_chunks<'a>(
 /// portal cost 4.4 ms each time one came into another chunk, 1.1 ms now
 /// (`bench_portal_players`).
 pub fn behind_portals(reaches: &[ChunkReach]) -> Arc<[IVec3]> {
+    let areas: Vec<Vec<TwinArea>> = reaches.iter().map(ChunkReach::areas).collect();
+    let round = reaches.iter().any(ChunkReach::is_unfolded)
+        || areas.iter().flatten().any(|area| area.land.is_some());
     // Whether the boxes of two areas, or of a reach and an area, meet
     let meet = |a: IVec3, a_radius: i32, b: IVec3, b_radius: i32| {
+        // by the edge of a round world they may
+        if round {
+            return true;
+        }
         let gap = (a - b).abs();
         gap.x.max(gap.z) <= a_radius + b_radius
             && gap.y <= vertical_render_distance(a_radius) + vertical_render_distance(b_radius)
     };
-    let areas: Vec<Vec<TwinArea>> = reaches.iter().map(ChunkReach::areas).collect();
     let mut seen = HashSet::new();
     let mut behind = Vec::new();
     for (index, reach) in reaches.iter().enumerate() {
@@ -1258,7 +1302,7 @@ mod tests {
     use shared::world::render_distance_offsets;
     use shared::world::{
         chunk_distance, BlockData, BlockDirection, BlockId, FaceDirection, MobAction, Portal,
-        PortalColor, PORTAL_APPROACH_RADIUS, PORTAL_VIEW_RADIUS,
+        PortalColor, Portals, PORTAL_APPROACH_RADIUS, PORTAL_VIEW_RADIUS,
     };
 
     fn stone() -> BlockData {
@@ -3045,7 +3089,7 @@ mod tests {
         };
         let mut player = Player::new(1, "PlayerOne".into(), Vec3::splat(8.0), default());
         let far_sent = |player: &Player| {
-            let reach = ChunkReach::of_player(player, distance, chunks.portals());
+            let reach = ChunkReach::of_player(player, distance, &chunks);
             let mut sent = SentChunks::default();
             settle(&chunks, &reach, &mut sent);
             sent.chunks.iter().filter(|c| c.x > distance).count()
@@ -3071,7 +3115,7 @@ mod tests {
         player.is_sprinting = true;
         let mut sent = SentChunks::default();
         let far_unloaded = |player: &Player, sent: &mut SentChunks| {
-            let reach = ChunkReach::of_player(player, distance, chunks.portals());
+            let reach = ChunkReach::of_player(player, distance, &chunks);
             let unloaded = settle(&chunks, &reach, sent)
                 .iter()
                 .filter(|c| c.x > distance)

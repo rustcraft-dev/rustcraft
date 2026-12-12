@@ -221,7 +221,8 @@ impl ServerWorldMap {
     /// it on the tick (300 ms).
     pub fn spawn_reach(&self) -> Option<ChunkReach> {
         (self.kept_at_spawn > 0).then(|| {
-            ChunkReach::new(
+            ChunkReach::on(
+                self.chunks.globes(),
                 shared::world::world_position_to_chunk_position(self.spawn),
                 self.kept_at_spawn,
                 self.chunks.portals(),

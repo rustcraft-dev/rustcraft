@@ -16,7 +16,7 @@
 
 use std::f64::consts::PI;
 
-use bevy::math::{DMat3, DQuat, DVec2, DVec3, IVec2, IVec3, Quat, Vec3};
+use bevy::math::{DMat3, DQuat, DVec2, DVec3, IVec2, IVec3, Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::world::solar::Crossing;
@@ -74,6 +74,9 @@ pub struct Sheets {
     /// How near a corner of a sheet a body comes, in blocks.
     pub corner: f32,
 }
+
+// the only field of it that is not whole, `corner`, is a number (`Sheets::check`)
+impl Eq for Sheets {}
 
 /// The way from a sheet to another over their edges: quarter turns about +Y, then a step. It
 /// carries what is past the edge of a sheet, in the map, to where it is on the other.
@@ -355,7 +358,7 @@ impl Sheets {
     /// Whether the map at `at` belongs to this world: within its heights, over its sheets or
     /// what lies past their edges.
     pub fn holds(&self, at: Vec3) -> bool {
-        if at.y < self.bottom as f32 || at.y >= self.top as f32 {
+        if !self.has_height(at.y) {
             return false;
         }
         let reach = self.pitch as f32 * 1.5;
@@ -365,6 +368,10 @@ impl Sheets {
             at.z - self.middle.y as f32,
         );
         aside.abs().max_element() <= reach
+    }
+
+    fn has_height(&self, y: f32) -> bool {
+        y >= self.bottom as f32 && y < self.top as f32
     }
 
     /// The face whose sheet is the nearest to the column `(x, z)`.
@@ -449,36 +456,43 @@ impl Sheets {
         self.seam_from(self.face_of(from.x, from.z), x, z)
     }
 
-    /// The way from the sheet of `at` to that of `from`, over the edge or the corner between
-    /// them by which `at` is the nearest to `from`: none when both are on one sheet.
-    pub fn unfolding(&self, from: Vec3, at: Vec3) -> Option<Seam> {
-        let (home, face) = (self.face_of(from.x, from.z), self.face_of(at.x, at.z));
+    /// Offers `to` the ways from the sheet of `face` to the land of `home` unfolded, over one
+    /// edge or two: none from `home` itself.
+    fn unfoldings(&self, home: usize, face: usize, mut to: impl FnMut(Seam)) {
         if home == face {
-            return None;
+            return;
         }
         let edges = |face: usize| {
             let (_, u, v) = FACES[face];
             [u, -u, v, -v].map(|out| self.over(face, out))
         };
-        let mut best: Option<(f32, Seam)> = None;
-        let mut offer = |seam: Seam| {
-            let seam = seam.inverse();
-            let apart = seam.point(at).distance_squared(from);
-            if best.is_none_or(|(least, _)| apart < least) {
-                best = Some((apart, seam));
-            }
-        };
         for (next, first) in edges(home) {
             if next == face {
-                offer(first);
+                to(first.inverse());
                 continue;
             }
             for (last, second) in edges(next) {
                 if last == face {
-                    offer(first.then(&second));
+                    to(first.then(&second).inverse());
                 }
             }
         }
+    }
+
+    /// The way from the sheet of `at` to that of `from`, over the edge or the corner between
+    /// them by which `at` is the nearest to `from`: none when both are on one sheet.
+    pub fn unfolding(&self, from: Vec3, at: Vec3) -> Option<Seam> {
+        let mut best: Option<(f32, Seam)> = None;
+        self.unfoldings(
+            self.face_of(from.x, from.z),
+            self.face_of(at.x, at.z),
+            |seam| {
+                let apart = seam.point(at).distance_squared(from);
+                if best.is_none_or(|(least, _)| apart < least) {
+                    best = Some((apart, seam));
+                }
+            },
+        );
         best.map(|(_, seam)| seam)
     }
 
@@ -617,8 +631,74 @@ impl Sheets {
     }
 }
 
+/// The middle of the chunk `chunk`, in blocks.
+fn middle_of(chunk: IVec3) -> Vec3 {
+    (chunk.as_vec3() + 0.5) * CHUNK_SIZE as f32
+}
+
+/// The chunks around one near the edge of its sheet, unfolded over the edges: each chunk of the
+/// world lies at one place of it, the nearest to the middle. `Globes::nearest`, for many chunks
+/// around one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unfolded {
+    sheets: Sheets,
+    center: IVec3,
+    /// From each sheet to this one (`Sheets::unfoldings`).
+    ways: std::sync::Arc<[Vec<Seam>; 6]>,
+}
+
+impl Unfolded {
+    /// The way from the sheet of `at` to this one by which it is the nearest: none on the same
+    /// one, nor under or over the sheets.
+    fn way(&self, at: Vec3) -> Option<Seam> {
+        if !self.sheets.has_height(at.y) {
+            return None;
+        }
+        let from = middle_of(self.center);
+        self.ways[self.sheets.face_of(at.x, at.z)]
+            .iter()
+            .map(|seam| (seam.point(at).distance_squared(from), seam))
+            .min_by(|(a, _), (b, _)| a.total_cmp(b))
+            .map(|(_, seam)| *seam)
+    }
+
+    /// `chunk` where it is seen from the middle.
+    pub fn nearest(&self, chunk: IVec3) -> IVec3 {
+        self.way(middle_of(chunk))
+            .map_or(chunk, |seam| seam.chunk(chunk))
+    }
+
+    /// `at`, a point of the world, where it is seen from the middle.
+    pub fn nearest_point(&self, at: Vec3) -> Vec3 {
+        self.way(at).map_or(at, |seam| seam.point(at))
+    }
+
+    /// The one place of the chunk seen at `seen`: none where it is seen nearer elsewhere, so
+    /// that each chunk is found once around the middle, however small the planet.
+    pub fn place(&self, seen: IVec3) -> Option<IVec3> {
+        let at = middle_of(seen);
+        if !self.sheets.has_height(at.y) {
+            return Some(seen);
+        }
+        let from = middle_of(self.center);
+        let chunk = self
+            .sheets
+            .seam_seen_from(from, at.x, at.z)
+            .map_or(seen, |seam| seam.chunk(seen));
+        (self.nearest(chunk) == seen).then_some(chunk)
+    }
+
+    /// The middle as each sheet sees it, with the way back from there to here.
+    pub fn views(&self) -> impl Iterator<Item = (IVec3, Seam)> + '_ {
+        self.ways
+            .iter()
+            .flatten()
+            .map(|seam| (seam.inverse().chunk(self.center), *seam))
+    }
+}
+
 /// The round worlds of a map: the Earth, where it is one, and those of its planets that are.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Globes {
     list: std::sync::Arc<[Sheets]>,
 }
@@ -665,7 +745,7 @@ impl Globes {
         if self.list.is_empty() {
             return None;
         }
-        self.seam_at((chunk.as_vec3() + 0.5) * CHUNK_SIZE as f32)
+        self.seam_at(middle_of(chunk))
     }
 
     /// The one place of the cell `cell`.
@@ -708,6 +788,32 @@ impl Globes {
 
     pub fn distance(&self, from: Vec3, at: Vec3) -> f32 {
         self.nearest(from, at).distance(from)
+    }
+
+    /// The land around the chunk `center`, unfolded, when the chunks up to `reach` away from it
+    /// go past an edge of its sheet: none where all around is as on flat land.
+    pub fn around(&self, center: IVec3, reach: i32) -> Option<Unfolded> {
+        let at = middle_of(center);
+        let far = (reach * CHUNK_SIZE) as f32;
+        let sheets = self.list.iter().find(|sheets| {
+            let level = at.y.clamp(sheets.bottom as f32, sheets.top as f32 - 1.0);
+            (level - at.y).abs() <= far && sheets.holds(Vec3::new(at.x, level, at.z))
+        })?;
+        let home = sheets.face_of(at.x, at.z);
+        let aside = (Vec2::new(at.x, at.z) - sheets.centre(home).as_vec2()).abs();
+        if aside.max_element() + far <= sheets.half() as f32 {
+            return None;
+        }
+        let ways = std::array::from_fn(|face| {
+            let mut ways = Vec::new();
+            sheets.unfoldings(home, face, |seam| ways.push(seam));
+            ways
+        });
+        Some(Unfolded {
+            sheets: *sheets,
+            center,
+            ways: std::sync::Arc::new(ways),
+        })
     }
 }
 
@@ -786,6 +892,51 @@ mod tests {
                 assert_eq!(at.div_euclid(IVec3::splat(CHUNK_SIZE)), there);
             }
         }
+    }
+
+    /// The bugs caught: a chunk sent twice, or never, or one of the void between the sheets.
+    #[test]
+    fn each_chunk_around_one_by_an_edge_is_found_once_at_its_own_place() {
+        use std::collections::HashSet;
+        let globes = Globes {
+            list: [SHEETS].into(),
+        };
+        // once around is 32 chunks: the widest reaches go further
+        for (edge, out) in edges(&SHEETS) {
+            let center = IVec3::new(edge.x - out.x * 9, 70, edge.y - out.y * 9)
+                .div_euclid(IVec3::splat(CHUNK_SIZE));
+            for reach in [1, 4, 12, 40] {
+                let land = globes.around(center, reach).expect("by an edge");
+                let mut found = HashSet::new();
+                for x in -reach..=reach {
+                    for z in -reach..=reach {
+                        let seen = center + IVec3::new(x, 0, z);
+                        let Some(chunk) = land.place(seen) else {
+                            continue;
+                        };
+                        assert_eq!(globes.seam_of_chunk(chunk), None, "{chunk}");
+                        assert_eq!(land.nearest(chunk), seen);
+                        assert!(found.insert(chunk), "{chunk} twice");
+                        assert_eq!(
+                            globes.nearest(middle_of(center), middle_of(chunk)),
+                            middle_of(seen)
+                        );
+                    }
+                }
+                let within = (0..6).flat_map(|face| {
+                    let low = (SHEETS.centre(face) - SHEETS.half()) / CHUNK_SIZE;
+                    let wide = SHEETS.side / CHUNK_SIZE;
+                    (0..wide * wide)
+                        .map(move |i| IVec3::new(low.x + i % wide, center.y, low.y + i / wide))
+                });
+                for chunk in within {
+                    let gap = (land.nearest(chunk) - center).abs().max_element();
+                    assert_eq!(gap <= reach, found.contains(&chunk), "{center} {chunk}");
+                }
+            }
+        }
+        let middle = IVec3::new(SHEETS.middle.x, 70, SHEETS.middle.y) / CHUNK_SIZE;
+        assert_eq!(globes.around(middle, 2), None);
     }
 
     #[test]

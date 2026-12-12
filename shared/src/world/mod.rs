@@ -82,7 +82,7 @@ pub use dropped_items::*;
 pub use enchantments::*;
 pub use ether::{EtherColumn, EtherColumns, EtherSlab};
 pub use furnace::*;
-pub use globe::{Globes, Seam, Sheets};
+pub use globe::{Globes, Seam, Sheets, Unfolded};
 pub use item_names::*;
 pub use items::*;
 pub use loot::*;

@@ -128,17 +128,18 @@ impl Unborn {
 
 /// Where the animals are born: the chunk columns within `MOB_BIRTH_DISTANCE` of the column of
 /// a player, and the areas of the twins its portals show, as far at most.
-struct BirthArea {
-    centres: Vec<IVec2>,
+struct BirthArea<'a> {
+    /// The reaches of the players, one for each column they are in.
+    reaches: Vec<&'a ChunkReach>,
     twins: Vec<TwinArea>,
 }
 
-impl BirthArea {
-    fn of(reaches: &[ChunkReach]) -> Self {
-        let mut centres: Vec<IVec2> = reaches.iter().map(|reach| reach.center.xz()).collect();
-        centres.sort_by_key(|centre| (centre.x, centre.y));
-        centres.dedup();
-        let mut twins: Vec<TwinArea> = reaches
+impl<'a> BirthArea<'a> {
+    fn of(all: &'a [ChunkReach]) -> Self {
+        let mut reaches: Vec<&ChunkReach> = all.iter().collect();
+        reaches.sort_by_key(|reach| (reach.center.x, reach.center.z));
+        reaches.dedup_by_key(|reach| reach.center.xz());
+        let mut twins: Vec<TwinArea> = all
             .iter()
             .flat_map(ChunkReach::areas)
             .map(|twin| TwinArea {
@@ -147,33 +148,26 @@ impl BirthArea {
             })
             .collect();
         twins.dedup();
-        Self { centres, twins }
+        Self { reaches, twins }
     }
 
     fn key(&self) -> AreaKey {
-        (self.centres.clone(), self.twins.clone())
+        let centres = self.reaches.iter().map(|reach| reach.center.xz());
+        (centres.collect(), self.twins.clone())
     }
 
     /// The columns of the area, some more than once.
     fn columns(&self) -> impl Iterator<Item = IVec2> + '_ {
-        let around = |centre: IVec2, radius: i32| {
-            (-radius..=radius)
-                .flat_map(move |dx| (-radius..=radius).map(move |dz| centre + IVec2::new(dx, dz)))
-        };
-        self.centres
+        self.reaches
             .iter()
-            .flat_map(move |&centre| around(centre, MOB_BIRTH_DISTANCE))
-            .chain(
-                self.twins
-                    .iter()
-                    .flat_map(move |twin| around(twin.twin.xz(), twin.radius)),
-            )
+            .flat_map(|reach| reach.columns(MOB_BIRTH_DISTANCE, false))
+            .chain(self.twins.iter().flat_map(TwinArea::columns))
     }
 
     fn holds(&self, chunk: IVec3) -> bool {
-        let column = chunk.xz();
-        self.centres.iter().any(|&centre| {
-            (column - centre).length_squared() <= MOB_BIRTH_DISTANCE * MOB_BIRTH_DISTANCE
+        self.reaches.iter().any(|reach| {
+            let gap = (reach.nearest(chunk) - reach.center).xz();
+            gap.length_squared() <= MOB_BIRTH_DISTANCE * MOB_BIRTH_DISTANCE
         }) || self.twins.iter().any(|twin| twin.contains(chunk, 0))
     }
 }
@@ -184,12 +178,12 @@ pub fn bear(world_map: &mut ServerWorldMap, generator: &WorldGenerator, born: &m
     if world_map.unborn.is_empty() && world_map.unborn.fresh.is_empty() {
         return;
     }
-    let portals = world_map.chunks.portals();
     let reaches: Vec<ChunkReach> = world_map
         .players
         .values()
         .map(|player| {
-            ChunkReach::of_player(player, world_map.render_distances.get(player.id), portals)
+            let distance = world_map.render_distances.get(player.id);
+            ChunkReach::of_player(player, distance, &world_map.chunks)
         })
         .collect();
     for chunk in world_map.unborn.approached(&reaches) {

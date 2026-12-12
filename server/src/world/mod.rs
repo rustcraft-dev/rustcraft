@@ -12,6 +12,8 @@ pub(crate) mod data;
 pub mod decor;
 pub mod disasters;
 pub mod dropped_items;
+#[cfg(test)]
+pub(crate) mod edge_tests;
 pub mod ether;
 pub mod explosion;
 pub mod flow;

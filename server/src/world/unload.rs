@@ -55,7 +55,7 @@ pub(super) fn unload_far_chunks(world_map: &mut ServerWorldMap) -> usize {
             ChunkReach::of_player(
                 player,
                 world_map.render_distances.get(player.id),
-                world_map.chunks.portals(),
+                &world_map.chunks,
             )
             .wells(world_map.chunks.wells())
             .bodies(world_map.chunks.bodies())

@@ -119,7 +119,7 @@ pub fn chunks_near_players(
         around.extend(
             render_distance_offsets(radius(id))
                 .iter()
-                .map(|offset| centre + *offset)
+                .map(|offset| chunks.globes().chunk(centre + *offset))
                 .filter(|&chunk_pos| {
                     chunks
                         .chunk(chunk_pos)

@@ -150,9 +150,9 @@ struct AwakeArea {
     low: IVec2,
     high: IVec2,
     twins: Vec<TwinArea>,
-    /// Where each player stands along x and z, and its render distance in chunks: the giants
-    /// within its view of them are awake (`super::giants::view_distance`).
-    viewers: Vec<(Vec2, i32)>,
+    /// Where each player stands along x and z, and its reach: the giants within its view of them
+    /// are awake (`super::giants::view_distance`).
+    viewers: Vec<(Vec2, ChunkReach)>,
 }
 
 impl AwakeArea {
@@ -172,26 +172,22 @@ impl AwakeArea {
         };
         for player in world_map.players.values() {
             let render_distance = world_map.render_distances.get(player.id);
-            if player.position.is_finite() {
-                area.viewers.push((player.position.xz(), render_distance));
-            }
-            let reach = ChunkReach::of_player(player, render_distance, world_map.chunks.portals());
+            let reach = ChunkReach::of_player(player, render_distance, &world_map.chunks);
             let center = reach.center.xz();
             area.centres.push(center);
-            area.low = area.low.min(center - radius);
-            area.high = area.high.max(center + radius);
-            for dx in -radius..=radius {
-                for dz in -radius..=radius {
-                    if dx * dx + dz * dz <= radius * radius {
-                        area.columns.insert(center + IVec2::new(dx, dz));
-                    }
-                }
+            for column in reach.columns(radius, true) {
+                area.low = area.low.min(column);
+                area.high = area.high.max(column);
+                area.columns.insert(column);
             }
             area.twins
                 .extend(reach.areas().into_iter().map(|twin| TwinArea {
                     radius: twin.radius.min(radius),
                     ..twin
                 }));
+            if player.position.is_finite() {
+                area.viewers.push((player.position.xz(), reach));
+            }
         }
         Some(area)
     }
@@ -207,9 +203,10 @@ impl AwakeArea {
     fn wakes(&self, mob: &ServerMob) -> bool {
         if let Some(giant) = mob.giant.as_ref().filter(|_| mob.kind.is_giant()) {
             return mob.position.is_finite()
-                && self.viewers.iter().any(|&(at, render_distance)| {
-                    let reach = super::giants::view_distance(render_distance, giant.size);
-                    at.distance_squared(mob.position.xz()) <= reach * reach
+                && self.viewers.iter().any(|(at, reach)| {
+                    let far = super::giants::view_distance(reach.distance, giant.size);
+                    let seen = reach.nearest_point(mob.position);
+                    at.distance_squared(seen.xz()) <= far * far
                 });
         }
         mob.kind.is_projectile()
@@ -240,7 +237,7 @@ pub fn wake_system(mut world_map: ResMut<ServerWorldMap>, time: Res<ServerTime>)
 /// and once the players moved to other chunks or the twins they see changed; in between, only
 /// those awake and those changed since (`AwakeMobs::note_changed`): a sleeping mob does not
 /// move. One moved without being marked changed would wake on the next slow tick.
-fn wake(world_map: &mut ServerWorldMap, slow_tick: bool) {
+pub(crate) fn wake(world_map: &mut ServerWorldMap, slow_tick: bool) {
     let Some(area) = AwakeArea::of(world_map) else {
         world_map.awake_mobs = AwakeMobs::default();
         return;

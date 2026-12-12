@@ -26,7 +26,7 @@ use super::simulation::{generate_missing_chunks, ChunkLoader};
 fn active_of(players: &HashMap<u64, Player>, radius: i32, chunks: &ChunkMap) -> Vec<IVec3> {
     let reaches: Vec<_> = players
         .values()
-        .map(|player| shared::world::ChunkReach::of_player(player, radius, chunks.portals()))
+        .map(|player| shared::world::ChunkReach::of_player(player, radius, &chunks))
         .collect();
     let behind = super::broadcast_world::behind_portals(&reaches);
     super::broadcast_world::active_chunks_of(&reaches, behind).collect()
@@ -788,7 +788,7 @@ fn bench_portal_players() {
             let reaches = |map: &ServerWorldMap| -> Vec<ChunkReach> {
                 map.players
                     .values()
-                    .map(|player| ChunkReach::of_player(player, RADIUS, map.chunks.portals()))
+                    .map(|player| ChunkReach::of_player(player, RADIUS, &map.chunks))
                     .collect()
             };
             // Every chunk of every reach, there and sent
@@ -821,7 +821,7 @@ fn bench_portal_players() {
             });
             let broadcast = time(&mut || {
                 for player in map.players.values() {
-                    let reach = ChunkReach::of_player(player, RADIUS, map.chunks.portals());
+                    let reach = ChunkReach::of_player(player, RADIUS, &map.chunks);
                     let sent = sent.get_mut(&player.id).unwrap();
                     black_box(world_messages_around(&map.chunks, &[], &reach, sent));
                 }

@@ -54,7 +54,8 @@ impl Approach {
     /// The reach of a player in the chunk `chunk` with the render distance `distance`, at this
     /// approach.
     pub fn reach(&self, chunk: IVec3, distance: i32, world_map: &ClientWorldMap) -> ChunkReach {
-        ChunkReach::new(chunk, distance, world_map.blocks.portals()).approaching(self.radius)
+        let blocks = &world_map.blocks;
+        ChunkReach::on(blocks.globes(), chunk, distance, blocks.portals()).approaching(self.radius)
     }
 
     /// The twins approached from `reach`: those approached now, and those approached before that

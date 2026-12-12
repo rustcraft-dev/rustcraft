@@ -352,7 +352,7 @@ impl ChunkLoader {
         let reaches: Vec<ChunkReach> = players
             .into_iter()
             .map(|(&id, player)| {
-                ChunkReach::of_player(player, radius(id), chunks.portals())
+                ChunkReach::of_player(player, radius(id), chunks)
                     .wells(chunks.wells())
                     .bodies(chunks.bodies())
             })
@@ -697,7 +697,7 @@ pub fn handle_player_inputs_system(
                 let distance = render_distances.get(player.id);
                 (
                     player.id,
-                    ChunkReach::of_player(player, distance, chunks.portals())
+                    ChunkReach::of_player(player, distance, chunks)
                         .heading(headings.of(player.id))
                         .wells(chunks.wells())
                         .bodies(chunks.bodies()),
@@ -2336,7 +2336,7 @@ mod tests {
         let mut chunks = ChunkMap::default();
         open_pair(&mut chunks, IVec3::X, FAR_TWIN);
 
-        let active: Vec<IVec3> = active_chunks(&players, |_| 1, chunks.portals()).collect();
+        let active: Vec<IVec3> = active_chunks(&players, |_| 1, &chunks).collect();
         let own = render_distance_offsets(1).len();
         assert!(active[..own]
             .iter()
@@ -2365,7 +2365,7 @@ mod tests {
         open_pair(&mut chunks, IVec3::X, FAR_TWIN);
         let distance = 6;
 
-        let active: Vec<IVec3> = active_chunks(&players, |_| distance, chunks.portals()).collect();
+        let active: Vec<IVec3> = active_chunks(&players, |_| distance, &chunks).collect();
         let own = render_distance_offsets(distance).len();
         assert_eq!(active.len(), 2 * own);
         assert!(active[own..]
