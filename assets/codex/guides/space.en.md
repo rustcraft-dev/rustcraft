@@ -23,12 +23,21 @@ Go over y 1 600 and you leave the world: the Earth is a ball under you, and you 
 
 - The moon and the planets go around the Earth, each on its way and at its pace: from the ground you see them rise, cross the sky and set. What you see in the sky from the ground is where they are: one goes there.
 - A planet moves: match its speed to come near it, or let it come to you. Once near, you go along with it, and its ground stands still under you.
-- They are all balls, with ground all around. Walk far enough and you turn with the ground; where it slopes, jump from step to step.
+- They are all balls, with ground all around. On Rouille and Givre, walk far enough and you turn with the ground; where it slopes, jump from step to step. On the Pâle the ground is flat under your feet wherever you stand.
+
+## A round Earth
+
+In a world made since the Earth is round, the land has no edge: go straight ahead for 32 768 blocks and you are back where you started, from the other side. Down is always down; only the horizon bends, and the land sinks behind it.
+
+- Eight places of the Earth cannot be crossed: the Markers, each a great rock standing in a sea. Sail around them.
+- From space, come down over a land to land there: the ball you see is the ground you walk on.
+- Older worlds stay flat, as they were made.
 
 ## La Pâle
 
-La Pâle, the Pale, is the moon, a ball 384 blocks across, 5 200 blocks from the Earth's heart. It goes around in a little more than a day, and shows the phases the sun gives it: full on the first night, new four days later.
+La Pâle, the Pale, is the moon, a ball 442 blocks across, 5 200 blocks from the Earth's heart. It goes around in a little more than a day, and shows the phases the sun gives it: full on the first night, new four days later.
 
+- It is walked around in 1 280 steps, with the same down everywhere, over a bed of bedrock. A spire of dark rock stands on each of its eight corners.
 - It pulls with four tenths of the world's weight. A jump goes two and a half times as high, and a fall hurts less.
 - Its skin is [[SpaceRegolith|regolith]], grey dust a few blocks deep, over pale [[SpaceAnorthosite|anorthosite]], with seas of dark rock. Its craters have raised rims; the deeper ones hold ice on their floors, and some of the larger ones lit gravity crystals in their walls.
 - [[MeteoricIronIngot|Meteoric iron]] ore lies inside it.
@@ -56,5 +65,5 @@ The Éboulis, the Scree, is a ring of asteroids around the Earth, 3 700 to 4 500
 ## Good to know
 
 - The pack Space holds all of it. New worlds have it on, and so do the worlds of the full experience made before it; a world can turn it off in its packs.
-- In a world that already went up there before Space, the chunks it had made stay as they were, and out of reach over y 1 600, but for the Pâle: what was built on it is still there.
+- In a world that already went up there before Space, the chunks it had made stay as they were, and out of reach over y 1 600. The Pâle has new ground: what was built on the old one is moved to it with its chests the first time the world is opened, but what was only dug in its rock is gone.
 - Survival players reach the Void in a rocket, wearing a space suit: see [[guide:living-in-space|Living in space]].

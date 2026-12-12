@@ -23,12 +23,21 @@ Passe y 1 600 et tu quittes le monde : la Terre est une boule sous toi, et tu es
 
 - La lune et les planètes tournent autour de la Terre, chacune sur sa route et à son allure : depuis le sol, tu les vois se lever, traverser le ciel et se coucher. Ce que tu vois dans le ciel depuis le sol est là où elles sont : on y va.
 - Une planète bouge : prends sa vitesse pour l’approcher, ou laisse-la venir à toi. Une fois près d’elle, tu l’accompagnes, et son sol est immobile sous toi.
-- Toutes sont des boules, avec du sol tout autour. Marche assez loin et tu tournes avec le sol ; là où il penche, saute de marche en marche.
+- Toutes sont des boules, avec du sol tout autour. Sur Rouille et Givre, marche assez loin et tu tournes avec le sol ; là où il penche, saute de marche en marche. Sur la Pâle, le sol est plat sous tes pieds où que tu sois.
+
+## Une Terre ronde
+
+Dans un monde créé depuis que la Terre est ronde, les terres n’ont pas de bord : va tout droit pendant 32 768 blocs et tu reviens à ton point de départ, par l’autre côté. Le bas reste toujours le bas ; seul l’horizon se courbe, et les terres s’enfoncent derrière lui.
+
+- Huit endroits de la Terre ne se traversent pas : les Bornes, chacune un grand rocher dressé dans une mer. Contourne-les.
+- Depuis l’espace, descends au-dessus d’une terre pour t’y poser : la boule que tu vois est le sol où tu marches.
+- Les mondes plus anciens restent plats, comme ils ont été faits.
 
 ## La Pâle
 
-La Pâle est la lune, une boule de 384 blocs de large, à 5 200 blocs du cœur de la Terre. Elle en fait le tour en un peu plus d’un jour, et montre les phases que le soleil lui donne : pleine la première nuit, nouvelle quatre jours plus tard.
+La Pâle est la lune, une boule de 442 blocs de large, à 5 200 blocs du cœur de la Terre. Elle en fait le tour en un peu plus d’un jour, et montre les phases que le soleil lui donne : pleine la première nuit, nouvelle quatre jours plus tard.
 
+- On en fait le tour en 1 280 pas, avec le même bas partout, sur un fond de bedrock. Une aiguille de roche sombre se dresse sur chacun de ses huit coins.
 - Elle attire avec quatre dixièmes du poids du monde. Un saut monte deux fois et demie plus haut, et une chute fait moins mal.
 - Sa peau est du [[SpaceRegolith|régolithe]], une poussière grise de quelques blocs d’épaisseur, sur de l’[[SpaceAnorthosite|anorthosite]] pâle, avec des mers de roche sombre. Ses cratères ont des bords relevés ; les plus profonds gardent de la glace au fond, et quelques grands des cristaux de gravité allumés dans leurs parois.
 - Du minerai de [[MeteoricIronIngot|fer météorique]] se cache à l’intérieur.
@@ -56,5 +65,5 @@ L’Éboulis est un anneau d’astéroïdes autour de la Terre, de 3 700 à 4 50
 ## Bon à savoir
 
 - Le pack Espace contient tout cela. Les nouveaux mondes l’ont, comme les mondes de l’expérience complète faits avant lui ; un monde peut l’éteindre dans ses packs.
-- Dans un monde qui était déjà monté là-haut avant l’Espace, les tronçons déjà faits restent tels quels, et hors d’atteinte au-dessus de y 1 600, sauf la Pâle : ce qui y était construit est toujours là.
+- Dans un monde qui était déjà monté là-haut avant l’Espace, les tronçons déjà faits restent tels quels, et hors d’atteinte au-dessus de y 1 600. La Pâle a un nouveau sol : ce qui était construit sur l’ancien y est déménagé, coffres compris, la première fois que le monde est ouvert, mais ce qui était seulement creusé dans sa roche est perdu.
 - En Survie, on atteint le Vide en fusée, en scaphandre : voir [[guide:living-in-space|Vivre dans l’espace]].

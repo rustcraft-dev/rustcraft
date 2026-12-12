@@ -679,6 +679,11 @@ The rules:
   Earth, where one sees it and flies to it: the server takes who comes near it in the open space
   to its home, and back. `air` is the density of the air on its ground, `ground`, `patches`,
   `poles` and `terrain` how it is painted from afar, `planet.<id>` its name in the languages.
+  A planet with `sheets` has for ground six flat squares of the map, the faces of a cube laid on
+  its ball (`docs/rfcs/round-earth.md`): the world's down is its down everywhere, going over the
+  edge of one leads onto the next, and `terrain.place-on-ball` gives the way to a column from the
+  middle of the ball, where a noise read has no seam. `was` is the ball it hung as in the worlds
+  saved before format version 10: what was built there is carried to the sheets.
   `generate` makes blocks in the open space in the `belt` only, if there is one: ships do not
   wait for the chunks elsewhere. The server asks it once at load, after `bodies`, and keeps the
   first pack's that has one; a system that does not hold together (homes that meet, an orbit
