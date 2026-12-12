@@ -158,6 +158,13 @@ brp seconds="240" *args="": create-game-folders (build-mods "--play")
         --game-folder-path {{justfile_directory()}}/.run/client-1 \
         --assets-folder-path {{justfile_directory()}}/assets --player-name PlayerOne {{args}}
 
+# The arena of the bodies of Claude (server/src/agent/brain/arena.rs): whole games a body plays
+# by itself on a generated world of a fixed seed, a diamond from nothing, three nights alive, a
+# first pickaxe. Long; one line `ARENA <challenge>: ...` each (reached, ticks, deaths, food,
+# health, steps). FILTER picks challenges by name. See docs/how-to/run-the-arena.md.
+arena filter="arena_":
+    tools/dev/cargo.sh test -p server --lib {{filter}} -- --ignored --nocapture --test-threads=1 2>&1 | grep -E '^ARENA|^test .*arena|test result' || true
+
 # Validates the content files (`assets/content/rustcraft/*.ron`) as the game reads them, without a
 # world, a window or a network: the errors name the file and the key. Pass a folder of `*.ron`
 # files to check that one instead. Builds the server only. See docs/reference/content-format.md.

@@ -1,0 +1,29 @@
+# Run the arena of the bodies
+
+The arena (`server/src/agent/brain/arena.rs`) plays whole games of survival with a body of
+Claude, headless, on a world generated from a fixed seed: hostile mobs at night, hunger, death and
+respawn, as for a player. Each challenge gives the body one goal (`brain::goal::Pursue`, what
+`body_goal` starts) from an empty inventory:
+
+- `arena_a_first_pickaxe`: the first pickaxe that harvests stone, within a day;
+- `arena_a_diamond_from_nothing`: a diamond, within four days;
+- `arena_three_nights`: three days and nights busy with a long goal, without dying.
+
+```sh
+just arena                       # every challenge, one after the other
+just arena arena_three_nights    # one of them
+```
+
+Each challenge prints one line:
+
+```
+ARENA diamond: reached in 21734 ticks (0.9 days), 0 deaths, food 12, health 20, steps 16/16, last: goal reached: have 1 diamond
+```
+
+The challenges are ignored by the CI and freeze nothing: they tell how well the brain plays a real
+world, and a change of the planner, the skills or the instincts is measured by running them before
+and after. A challenge that is not met fails its test, with its line printed above.
+
+The quick tests of the same code, in small worlds built for them, run with the others:
+`cargo test -p server --lib brain::`. `brain::goal::tests::a_body_from_nothing_mines_a_diamond`
+(ignored too) plays the diamond in a built world, with ore in every layer.

@@ -13,6 +13,8 @@
 //! What the body has seen of the world ([`memory::WorldMemory`]) is shared by the bodies of
 //! Claude in a world and saved with it.
 
+#[cfg(test)]
+mod arena;
 pub mod build;
 pub mod events;
 pub mod goal;
