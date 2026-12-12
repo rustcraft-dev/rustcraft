@@ -1,4 +1,4 @@
-// The account pages of the hub (`hub/src/account_web.rs`), called from this site with the
+// The account pages of the hub (`hub/src/account_web.rs`), called from account.rustcraft.dev with the
 // hub's cookie: `credentials: 'include'`, and the header the hub asks of every change.
 
 export const HUB = 'https://hub.rustcraft.dev';

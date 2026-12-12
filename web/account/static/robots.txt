@@ -1,0 +1,3 @@
+# The account pages are private to each player: nothing to index
+User-agent: *
+Disallow: /

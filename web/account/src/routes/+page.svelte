@@ -15,7 +15,7 @@
 		type CloudWorld
 	} from '#lib/account.ts';
 
-	// The skins of the game (`assets/graphics/skins`), copied to `static/skins`.
+	// The skins of the game (`assets/graphics/skins`), copied to this site's `static/skins`.
 	const SKINS = [
 		'Wanderer',
 		'Miner',
@@ -151,10 +151,6 @@
 		image.src = `/skins/${skin}.png`;
 	});
 </script>
-
-<svelte:head>
-	<meta name="robots" content="noindex" />
-</svelte:head>
 
 <PageHead
 	title="Your account"
