@@ -103,6 +103,7 @@ pub enum Material {
     GoldOre,
     DiamondOre,
     Stone,
+    Bedrock,
     /// The asteroids' darker rock, and Givre's heart.
     DarkRock,
 }
@@ -116,10 +117,11 @@ pub struct Space {
 }
 
 impl Space {
-    pub fn new(seed: u64) -> Self {
+    /// `lay` is the engine's: where the columns of the Pâle are on its ball.
+    pub fn new(seed: u64, lay: pale::Lay) -> Self {
         Self {
             seed,
-            pale: Pale::new(seed),
+            pale: Pale::new(seed, lay),
             rouille: Rouille::new(seed),
             givre: Givre::new(seed),
         }
@@ -128,10 +130,11 @@ impl Space {
     /// The boxes of blocks whose chunks the pack changes: the homes and the ring. None reaches
     /// the world.
     pub fn regions(&self) -> Vec<Box3> {
-        let balls = [self.pale.ball, self.rouille.ball, self.givre.ball];
+        let balls = [self.rouille.ball, self.givre.ball];
         balls
             .iter()
             .map(Ball::cell_box)
+            .chain(self.pale.cell_boxes())
             .chain([belt_box()])
             .collect()
     }

@@ -24,6 +24,7 @@ struct Palette {
     gold_ore: BlockId,
     diamond_ore: BlockId,
     stone: BlockId,
+    bedrock: BlockId,
     dark_rock: BlockId,
 }
 
@@ -48,6 +49,7 @@ impl Palette {
             Material::GoldOre => self.gold_ore,
             Material::DiamondOre => self.diamond_ore,
             Material::Stone => self.stone,
+            Material::Bedrock => self.bedrock,
             Material::DarkRock => self.dark_rock,
         }
     }
@@ -70,13 +72,37 @@ fn way(way: CommonWay) -> Way {
     }
 }
 
+/// The Pâle's ground, in the mod API's terms.
+fn ground() -> Sheets {
+    let ground = pale::GROUND;
+    Sheets {
+        side: ground.side,
+        pitch: ground.pitch,
+        middle_x: ground.middle[0],
+        middle_z: ground.middle[1],
+        sea: ground.sea,
+        bottom: ground.bottom,
+        top: ground.top,
+        corner: ground.corner,
+    }
+}
+
+/// Where the column `(x, z)` of the Pâle is on its ball.
+fn lay(x: i32, z: i32) -> pale::Place {
+    let place = terrain::place_on_ball(ground(), x, z);
+    pale::Place {
+        way: [place.way.x, place.way.y, place.way.z],
+        scale: place.scale,
+    }
+}
+
 fn pos([x, y, z]: [i32; 3]) -> BlockPos {
     BlockPos { x, y, z }
 }
 
 impl Worldgen for SpaceGen {
     fn init() -> (Self, Vec<Region>) {
-        let space = Space::new(terrain::seed());
+        let space = Space::new(terrain::seed(), lay);
         let regions = space
             .regions()
             .into_iter()
@@ -104,6 +130,7 @@ impl Worldgen for SpaceGen {
             gold_ore: block("gold_ore"),
             diamond_ore: block("diamond_ore"),
             stone: block("stone"),
+            bedrock: block("bedrock"),
             dark_rock: block("gloomrock"),
         };
         (SpaceGen { space, palette }, regions)
@@ -150,9 +177,21 @@ impl Worldgen for SpaceGen {
             patches: palette.dark_rock,
             poles: palette.regolith,
             terrain: TerrainLook::Craters,
+            sheets: None,
         };
         let space = &self.space;
-        let moon = planet("pale", space.pale.ball, pale::STRENGTH, MOON);
+        let moon = Planet {
+            sheets: Some(ground()),
+            ..planet(
+                "pale",
+                Ball {
+                    centre: [pale::GROUND.middle[0], pale::GROUND.sea, pale::GROUND.middle[1]],
+                    radius: pale::RADIUS,
+                },
+                pale::STRENGTH,
+                MOON,
+            )
+        };
         let rouille = Planet {
             air: rouille::AIR,
             ground: palette.rust_dust,
