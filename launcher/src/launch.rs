@@ -53,10 +53,14 @@ pub struct Plan {
 /// A variable that would send the game to the wrong folder for its data. Bevy reads the base of
 /// its assets from `BEVY_ASSET_ROOT`, then `CARGO_MANIFEST_DIR`, before the binary's folder, so a
 /// launcher started with `cargo run` would hand the game the launcher's sources as its data. The
-/// other `CARGO*` variables describe the launcher's build, never the game's.
+/// other `CARGO*` variables describe the launcher's build, never the game's; those of an
+/// AppImage's runtime describe the launcher's AppImage, which the game is not.
 fn leaks_into_the_game(name: &OsStr) -> bool {
     let name = name.to_string_lossy();
-    name == "CARGO" || name.starts_with("CARGO_") || name == "BEVY_ASSET_ROOT"
+    name == "CARGO"
+        || name.starts_with("CARGO_")
+        || name == "BEVY_ASSET_ROOT"
+        || ["APPIMAGE", "APPDIR", "ARGV0", "OWD"].contains(&name.as_ref())
 }
 
 /// The plan of `bin/rustcraft --game-folder-path <game folder> [--assets-folder-path
@@ -298,7 +302,7 @@ mod tests {
     }
 
     #[test]
-    fn the_cargo_variables_of_the_launcher_never_reach_the_game() {
+    fn the_variables_of_the_launchers_build_and_appimage_never_reach_the_game() {
         let dir = tempfile::tempdir().unwrap();
         let env = names(&[
             "HOME",
@@ -310,6 +314,8 @@ mod tests {
             "BEVY_ASSET_ROOT",
             "WAYLAND_DISPLAY",
             "CARGOX",
+            "APPIMAGE",
+            "APPDIR",
         ]);
         let plan = plan(dir.path(), dir.path(), "", &[], env);
         for kept in ["HOME", "WAYLAND_DISPLAY", "CARGOX"] {
@@ -320,6 +326,8 @@ mod tests {
             "CARGO_MANIFEST_DIR",
             "CARGO_MANIFEST_PATH",
             "BEVY_ASSET_ROOT",
+            "APPIMAGE",
+            "APPDIR",
         ] {
             assert!(plan.env_removed.contains(&removed.into()), "{removed}");
         }

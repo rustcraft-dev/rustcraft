@@ -473,7 +473,7 @@ fn update_row(app: &App) -> UpdateRow {
         return UpdateRow::None;
     };
     if !app.updater.can_replace() {
-        return match entry.files.get(crate::paths::platform_key()) {
+        return match entry.files.get(&app.updater.platform) {
             Some(file) => UpdateRow::Download(entry.version.clone(), file.url.clone()),
             None => UpdateRow::None,
         };

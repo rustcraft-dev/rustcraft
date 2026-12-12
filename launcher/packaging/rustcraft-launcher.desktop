@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Rustcraft Launcher
+Comment=Install and play the builds of Rustcraft
+Exec=rustcraft-launcher
+Icon=rustcraft-launcher
+Categories=Game;
+Terminal=false
+StartupWMClass=rustcraft-launcher

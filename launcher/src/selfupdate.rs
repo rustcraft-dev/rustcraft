@@ -1,6 +1,7 @@
 //! The launcher's own updates: a newer launcher of the index is downloaded, checked (SHA-256 and
 //! ed25519 signature), put in place of the running binary, and started; the running one quits
-//! once the new one says it is ready, or puts itself back and refuses that version.
+//! once the new one says it is ready, or puts itself back and refuses that version. A launcher
+//! that runs from an AppImage takes the AppImage of the index and replaces its own AppImage.
 //!
 //! The files, in `update/` of the launcher's folder:
 //!
@@ -107,21 +108,30 @@ pub struct Prepared {
 #[derive(Clone, Debug)]
 pub struct Updater {
     pub dir: PathBuf,
-    /// The binary to replace: read once at start, as on Linux the path of a replaced binary
-    /// changes.
+    /// The file to replace: read once at start, as on Linux the path of a replaced binary
+    /// changes. In an AppImage, the AppImage itself, never the binary of its read-only mount.
     pub exe: PathBuf,
     pub current: String,
+    /// The key of `exe`'s kind in the index's `launcher.files`, and the system its signature names:
+    /// `paths::platform_key()`, or `paths::APPIMAGE_PLATFORM` in an AppImage.
     pub platform: String,
     key: VerifyingKey,
 }
 
 impl Updater {
     pub fn new(layout: &Layout) -> Self {
+        let (exe, platform) = match paths::appimage() {
+            Some(image) => (image, paths::APPIMAGE_PLATFORM),
+            None => (
+                std::env::current_exe().unwrap_or_default(),
+                paths::platform_key(),
+            ),
+        };
         Self {
             dir: layout.home.join("update"),
-            exe: std::env::current_exe().unwrap_or_default(),
+            exe,
             current: VERSION.to_string(),
-            platform: paths::platform_key().to_string(),
+            platform: platform.to_string(),
             key: public_key(),
         }
     }
@@ -391,10 +401,20 @@ mod tests {
 
     /// A launcher `version` holding `bytes`, in the folder `dir`, signed with `key`.
     fn published(dir: &Path, version: &str, bytes: &[u8], key: &SigningKey) -> LauncherEntry {
-        let path = dir.join(format!("published-{version}"));
+        published_for(dir, version, bytes, key, paths::platform_key())
+    }
+
+    /// The same, as the file of `platform` in the index.
+    fn published_for(
+        dir: &Path,
+        version: &str,
+        bytes: &[u8],
+        key: &SigningKey,
+        platform: &str,
+    ) -> LauncherEntry {
+        let path = dir.join(format!("published-{version}-{platform}"));
         fs::write(&path, bytes).unwrap();
         let sha256 = install::sha256_of(&path).unwrap();
-        let platform = paths::platform_key();
         let signature = key.sign(&signed_message(version, platform, &sha256));
         LauncherEntry {
             version: version.into(),
@@ -415,6 +435,61 @@ mod tests {
             launcher: Some(entry),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_bare_launcher_and_an_appimage_each_take_their_own_file_of_the_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = test_key();
+        let mut entry = published(dir.path(), "0.3", b"bare", &key);
+        let image = published_for(dir.path(), "0.3", b"image", &key, paths::APPIMAGE_PLATFORM);
+        entry.files.extend(image.files);
+        // An index with the AppImage reads as before: the old launchers ignore a key they do
+        // not know
+        let text = serde_json::to_string(&index_with(entry)).unwrap();
+        let index = Index::parse(&text).unwrap();
+        let progress = Progress::default();
+
+        let bare = updater(dir.path(), "0.2");
+        let offered = bare.offered(&index).unwrap();
+        bare.install(&bare.prepare(offered, &progress).unwrap())
+            .unwrap();
+        assert_eq!(fs::read(&bare.exe).unwrap(), b"bare");
+
+        let appimage = Updater {
+            exe: dir.path().join("Rustcraft_Launcher.AppImage"),
+            platform: paths::APPIMAGE_PLATFORM.into(),
+            ..updater(dir.path(), "0.2")
+        };
+        fs::write(&appimage.exe, "old image").unwrap();
+        let offered = appimage.offered(&index).unwrap();
+        appimage
+            .install(&appimage.prepare(offered, &progress).unwrap())
+            .unwrap();
+        assert_eq!(fs::read(&appimage.exe).unwrap(), b"image");
+        assert_eq!(fs::read(appimage.previous()).unwrap(), b"old image");
+        appimage.roll_back("0.3").unwrap();
+        assert_eq!(fs::read(&appimage.exe).unwrap(), b"old image");
+
+        // Without an AppImage in the index, an AppImage is offered nothing, not the bare binary
+        let only_bare = index_with(published(dir.path(), "0.4", b"bare", &key));
+        assert!(appimage.offered(&only_bare).is_none());
+    }
+
+    #[test]
+    fn a_binary_signed_as_the_bare_launcher_is_refused_as_the_appimage() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut entry = published(dir.path(), "0.3", b"bare", &test_key());
+        let bare = entry.files.remove(paths::platform_key()).unwrap();
+        entry.files.insert(paths::APPIMAGE_PLATFORM.into(), bare);
+        let appimage = Updater {
+            platform: paths::APPIMAGE_PLATFORM.into(),
+            ..updater(dir.path(), "0.2")
+        };
+        assert!(matches!(
+            appimage.prepare(&entry, &Progress::default()),
+            Err(install::Error::Signature)
+        ));
     }
 
     #[test]

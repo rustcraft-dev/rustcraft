@@ -196,8 +196,8 @@ impl App {
         let config = Config::load(&layout);
         if first_run {
             let _ = config.save(&layout);
-            let _ = crate::desktop::install_entry();
         }
+        let _ = crate::desktop::install_entry(first_run);
         // An old launcher that put this one in place waits for its sign of life; the games it
         // starts need not know
         let ready = std::env::var_os(selfupdate::READY_VARIABLE).map(PathBuf::from);

@@ -51,7 +51,8 @@ Signature: the job of `nightly.yml` that publishes the launcher signs each binar
 (`openssl pkeyutl -sign -rawin`, the private key in the secret `LAUNCHER_SIGNING_KEY`, written to a
 file of the runner only for that step) over `rustcraft-launcher\n<version>\n<system>\n<sha256>\n`,
 so that a signed binary cannot pass for another version or system. The signature (hex) is in the
-launcher's entry of the index, beside the SHA-256 of each file. The launcher embeds the public key
+launcher's entry of the index, beside the SHA-256 of each file. The AppImage is signed the same way
+with `linux-x86_64-appimage` as its system, its key in the index. The launcher embeds the public key
 (`PUBLIC_KEY_HEX`) and refuses a new launcher without a valid signature, before downloading it and
 again before putting it in place. `nightly_release.py` refuses a key that is not the one embedded.
 
@@ -72,6 +73,15 @@ The update, with "Update the launcher automatically" on (Settings, the default; 
    `update/prepared.json`. The side bar then shows "Restart to update" (greyed while a game it
    started runs: it never restarts by itself). The next start, or that button, puts it in place
    after checking its bytes and signature again, without downloading it again, then as in 2.
+
+An AppImage (below) runs its binary from a read-only mount: it updates the AppImage file itself
+(`$APPIMAGE`), not the binary inside. A launcher that runs from an AppImage (`$APPIMAGE` set and its
+binary under `$APPDIR`, `src/paths.rs`) takes the index's `linux-x86_64-appimage` file, checks that
+it can write the AppImage's folder, keeps the old AppImage in `update/previous`, puts the new one in
+its place and starts it; a bare launcher keeps taking `linux-x86_64`. It keeps the descriptors the
+AppImage's runtime gave it from what it starts: else the new AppImage, or a game, would keep the
+old AppImage's mount alive while it runs. The launchers 0.1.0 and 0.2
+read the index as before: the new key is one more entry of `launcher.files` they never look up.
 
 Off, a new launcher is only offered by a button of the side bar ("Update the launcher to v0.N"),
 which prepares it, then "Restart to update". A launcher in a folder it cannot write (Program Files,
@@ -111,4 +121,32 @@ Environment variables, for development and tests:
   steps show the restart button and the update screen in each state, and update nothing.
 
 On Linux its first start adds a menu entry and an icon to `~/.local/share/applications` and
-`icons/`.
+`icons/`, naming the AppImage when it runs from one (never the mount, gone once it quits). A later
+start writes the entry again when the launcher moved (an AppImage downloaded again elsewhere),
+never when the player removed it, and never from a developer's build.
+
+## Packages
+
+What `archives.yml` publishes beside the bare binaries, from `packaging/`:
+
+- **The AppImage** (`rustcraft-launcher-linux-x86_64.AppImage`): `packaging/appimage.sh BINARY
+  OUTPUT` lays out an AppDir (AppRun, a link to the binary; the `.desktop`; the 256 px icon) and
+  packs it with appimagetool, which it downloads at a pinned version and refuses unless its SHA-256
+  matches, with the type-2 runtime pinned the same way (a static runtime: FUSE 2 or 3, no libfuse
+  needed). It holds the binary alone: libGL, X11 and Wayland come from the system, as for the bare
+  binary. Without FUSE: `--appimage-extract-and-run`, or `APPIMAGE_EXTRACT_AND_RUN=1`.
+- **The installer for Windows** (`rustcraft-launcher-windows-x86_64-setup.exe`):
+  `packaging/windows/installer.nsi`, built with NSIS on Linux (Ubuntu's `nsis`, pinned; the job
+  `windows-installer` of `archives.yml`, and `launcher.yml` checks that the script compiles):
+  `makensis -DVERSION=0.N -DEXE=<exe> -DOUTFILE=<setup.exe> packaging/windows/installer.nsi`.
+  NSIS rather than Inno Setup or an `.msi`: it builds on Linux beside the rest, in seconds, from a
+  script a few dozen lines long, and installs for one user without administrator rights. It
+  installs to `%LOCALAPPDATA%\Programs\Rustcraft Launcher`, a folder the user can write, so the
+  launcher updates itself there; adds a Start menu shortcut, a desktop one (ticked by default),
+  an entry of Installed apps (`HKCU`, with its icon, publisher and version) and the uninstaller,
+  which removes the exe and the shortcuts and keeps `%APPDATA%\rustcraft-launcher` and the
+  worlds, as it says. Installing over a running launcher offers to close it. The updates never
+  run it: Installed apps shows the version the installer put there until the next install. It is
+  not signed (no Authenticode certificate): SmartScreen warns about it ("More info", "Run
+  anyway"). In English or French, as Windows is. `packaging/windows/rustcraft-launcher.ico` is
+  `assets/icon.png` at 256, 64, 48, 32 and 16 px.

@@ -39,6 +39,10 @@ ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 sys-locale = "0.3"
 open = "5"
 
+# In an AppImage, the descriptors of its runtime are kept from the processes it starts (main.rs)
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
 # A running binary cannot be overwritten on Windows: it moves it aside first
 [target.'cfg(windows)'.dependencies]
 self-replace = "1"

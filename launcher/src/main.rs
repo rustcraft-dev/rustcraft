@@ -23,6 +23,10 @@ mod ui;
 mod worlds;
 
 fn main() -> eframe::Result {
+    #[cfg(target_os = "linux")]
+    if paths::appimage().is_some() {
+        paths::keep_inherited_descriptors();
+    }
     let layout = paths::Layout::new(paths::launcher_home());
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Rustcraft Launcher")
