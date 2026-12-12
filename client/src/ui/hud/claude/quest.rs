@@ -370,7 +370,7 @@ fn spawn_gauge(
         ChildOf(row),
     ));
     let bar = commands
-        .spawn((progress_bar_filled(&tr(key), fill), ChildOf(row)))
+        .spawn((progress_bar_filled(tr(key), fill), ChildOf(row)))
         .id();
     commands
         .entity(bar)
