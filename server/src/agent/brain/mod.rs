@@ -15,6 +15,7 @@
 
 pub mod build;
 pub mod events;
+pub mod goal;
 pub mod instincts;
 pub mod memory;
 pub mod needs;

@@ -318,6 +318,24 @@ pub enum Request {
         #[serde(default)]
         base: Option<[i32; 3]>,
     },
+    /// Gives a body a goal it plays to the end by itself (`super::brain::goal`).
+    BodyGoal {
+        body: Body,
+        #[serde(default)]
+        have: Option<String>,
+        #[serde(default)]
+        count: Option<u32>,
+        #[serde(default)]
+        reach_y: Option<i32>,
+        #[serde(default)]
+        kill: Option<String>,
+        #[serde(default)]
+        doctrine: Option<super::brain::goal::GoalDoctrine>,
+        #[serde(default)]
+        wake_me: Option<super::brain::goal::WakeMe>,
+    },
+    /// How the goal of a body goes.
+    BodyPlan { body: Body },
     /// Where a body is and how its order goes, at once or once the order ended (`wait`).
     BodyState {
         body: Body,
@@ -414,6 +432,8 @@ impl Request {
                 | Self::BodyMemory { .. }
                 | Self::BodyDoctrine { .. }
                 | Self::TeamBoard { .. }
+                | Self::BodyGoal { .. }
+                | Self::BodyPlan { .. }
         ) || self.body_order().is_some()
     }
 

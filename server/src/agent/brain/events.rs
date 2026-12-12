@@ -27,6 +27,8 @@ pub enum BodyEvent {
     NeedsChoice { question: String },
     /// A fight is over, summed up ("gnawer killed in 1.0 s, -2 health, build resumed").
     Fought { summary: String },
+    /// How a goal goes (`super::goal`): its plan made again, a step done.
+    Goal { news: String },
 }
 
 impl BodyEvent {
@@ -51,6 +53,7 @@ impl BodyEvent {
             Self::ItemLost { item } => format!("{item} in hand broke or went away"),
             Self::NeedsChoice { question } => format!("needs your choice: {question}"),
             Self::Fought { summary } => format!("fight: {summary}"),
+            Self::Goal { news } => format!("goal {news}"),
         }
     }
 

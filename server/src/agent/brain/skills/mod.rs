@@ -17,7 +17,7 @@ pub mod hunt;
 pub mod stairs;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use bevy::math::{IVec3, Vec3};
 use shared::players::inventory::InventoryAction;

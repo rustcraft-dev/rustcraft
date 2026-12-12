@@ -65,6 +65,15 @@ world at once (`build` does that); several bodies share what they see and a `tea
 does what, the common chest and what it holds, what is missing), which you read and write too.
 - You may play while agents build.";
 
+const GOALS: &str = "Goals: when the player asks a body for something that takes a whole game \
+(\"go mine a diamond\", \"get me iron\", \"go down to y 12\", \"kill a gnawer\"), give it with \
+one `body_goal` (`have` and `count`, `reach_y` or `kill`), never as gestures or a queue of \
+orders. The body plans every step from the game's data, plays them, eats, fights, shelters for \
+the night, and plans again when a step fails or the world changes, by itself. You hear of it \
+only when it ends (reached, or impossible and why) or when it needs your choice: then answer \
+with another `body_goal`, a doctrine, or `body_control` `stop`. `body_plan` shows its steps if \
+the player asks how it goes. Tell the player the goal and the first steps in a few words.";
+
 /// The commands of the chat the threads may run, one per line.
 fn commands() -> String {
     let refused = ["claude", "agent"];
@@ -130,6 +139,8 @@ The journal of the agents' work writes itself.
 north\"), and let them go there. Playing for them (below) is the other exception.
 
 {PLAY}
+
+{GOALS}
 
 The last line of each message, [Game: ...], is the game's, not the player's: `here`, where the \
 player stands (`feet`), looks (`facing`) and aims (`target`) as they write, and `agents`, what \

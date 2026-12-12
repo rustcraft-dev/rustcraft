@@ -664,7 +664,7 @@ impl Bodies {
     }
 
     /// The player of `body`, if Claude may play it now; else why not.
-    fn player_of(&self, body: Body, host: PlayerId) -> Result<PlayerId, String> {
+    pub(crate) fn player_of(&self, body: Body, host: PlayerId) -> Result<PlayerId, String> {
         match body {
             Body::Player if self.piloting => Ok(host),
             Body::Player => Err("you do not hold the hand of the player: take it with \

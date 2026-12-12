@@ -138,8 +138,14 @@ pub fn tools(thread: Option<ThreadId>) -> Vec<Value> {
     // the bodies are played by Claude, who talks with the player, and by the agents it gives
     // a body of their own
     match thread {
-        Some(MAIN_THREAD) => tools.extend(super::body::tools()),
-        Some(_) => tools.extend(super::body::agent_tools()),
+        Some(MAIN_THREAD) => {
+            tools.extend(super::body::tools());
+            tools.extend(super::brain::goal::tools());
+        }
+        Some(_) => {
+            tools.extend(super::body::agent_tools());
+            tools.extend(super::brain::goal::tools());
+        }
         None => {}
     }
     if thread.is_some() {

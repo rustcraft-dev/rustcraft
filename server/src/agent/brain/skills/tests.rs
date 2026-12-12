@@ -27,7 +27,7 @@ use crate::testing::tick_app;
 use crate::world::data::ServerWorldMap;
 
 /// The middle of the day: the night is the first half of the cycle.
-const NOON: u64 = shared::DAY_DURATION_IN_TICKS * 3 / 4;
+pub(crate) const NOON: u64 = shared::DAY_DURATION_IN_TICKS * 3 / 4;
 
 /// Rock from y -24 to 0 over x, z in -24..24, the air above loaded, in survival with no hostile;
 /// a bot standing at the origin; and `build` done to the world first.
@@ -54,11 +54,11 @@ fn world(build: impl FnOnce(&mut ChunkMap)) -> (App, PlayerId) {
     (app, id)
 }
 
-fn map(app: &App) -> &ServerWorldMap {
+pub(crate) fn map(app: &App) -> &ServerWorldMap {
     app.world().resource::<ServerWorldMap>()
 }
 
-fn give(app: &mut App, id: PlayerId, item: ItemId, nb: u32) {
+pub(crate) fn give(app: &mut App, id: PlayerId, item: ItemId, nb: u32) {
     let mut world_map = app.world_mut().resource_mut::<ServerWorldMap>();
     let player = world_map.players.get_mut(&id).expect("the bot");
     let mut left = nb;
@@ -75,7 +75,7 @@ fn give(app: &mut App, id: PlayerId, item: ItemId, nb: u32) {
 
 /// What a skill did once played to its end, or to `most` ticks.
 #[derive(Debug, PartialEq)]
-enum End {
+pub(crate) enum End {
     Done,
     Failed(String),
     TimedOut,
@@ -83,7 +83,7 @@ enum End {
 
 /// Plays `skill` on the bot `id` as a brain does, one world tick at a time, calling `watch`
 /// before each tick.
-fn play(
+pub(crate) fn play(
     app: &mut App,
     id: PlayerId,
     skill: &mut dyn Skill,
@@ -123,7 +123,7 @@ fn play(
 }
 
 /// A tool that harvests stone, the lowest that does, from the data.
-fn stone_pickaxe() -> ItemId {
+pub(crate) fn stone_pickaxe() -> ItemId {
     let required = BlockId::Stone.get_required_tool();
     ItemId::all()
         .filter(|item| item.tool().is_some())
@@ -135,7 +135,7 @@ fn stone_pickaxe() -> ItemId {
         .expect("a tool harvests stone")
 }
 
-fn feet_of(app: &App, id: PlayerId) -> IVec3 {
+pub(crate) fn feet_of(app: &App, id: PlayerId) -> IVec3 {
     feet_cell(&map(app).players[&id])
 }
 
@@ -202,7 +202,7 @@ fn a_staircase_never_breaks_the_block_underfoot_and_keeps_away_from_lava() {
 }
 
 /// The first tree of the content, its log and what the log drops.
-fn a_tree() -> (BlockId, BlockId, ItemId) {
+pub(crate) fn a_tree() -> (BlockId, BlockId, ItemId) {
     let tree = content().trees.first().expect("the content has a tree");
     let (_, drop, _) = tree.log.get_drop_table()[0];
     (tree.log, tree.leaves, drop)

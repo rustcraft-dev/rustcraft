@@ -153,6 +153,8 @@ pub struct AgentBridge {
     orders: Vec<(PlayerId, ClaudeOrder)>,
     /// The bodies Claude plays: the player, whose hand it takes, and the Claude player.
     pub(crate) bodies: body::Bodies,
+    /// The goals of the bodies, which they play to the end by themselves.
+    pub(crate) goals: brain::goal::Goals,
 }
 
 /// An `act` under way: what it takes to answer it.
@@ -1034,6 +1036,8 @@ pub fn agent_requests_system(
             | Request::BodyInventory { .. }
             | Request::BodySay { .. }
             | Request::BodyState { .. }
+            | Request::BodyGoal { .. }
+            | Request::BodyPlan { .. }
             | Request::BodyMemory { .. }
             | Request::BodyDoctrine { .. }
             | Request::TeamBoard { .. }
@@ -1074,6 +1078,40 @@ fn body_request(
     request: Request,
     reply: Reply,
 ) {
+    if let Request::BodyGoal {
+        body,
+        have,
+        count,
+        reach_y,
+        kill,
+        doctrine,
+        wake_me,
+    } = request
+    {
+        let order = brain::goal::GoalOrder {
+            have,
+            count,
+            reach_y,
+            kill,
+            doctrine,
+            wake_me,
+        };
+        let bridge = &mut *bridge;
+        reply.send(match body.resolve(thread) {
+            Ok(body) => bridge
+                .goals
+                .start(&mut bridge.bodies, world_map, host, body, order),
+            Err(why) => error(why),
+        });
+        return;
+    }
+    if let Request::BodyPlan { body } = request {
+        reply.send(match body.resolve(thread) {
+            Ok(body) => bridge.goals.view(body),
+            Err(why) => error(why),
+        });
+        return;
+    }
     let bodies = &mut bridge.bodies;
     // the body named, as the thread that asks may play it
     let resolve = |body: body::Body| body.resolve(thread);
@@ -1469,6 +1507,7 @@ fn say(
 pub fn agent_replies_system(
     mut bridge: ResMut<AgentBridge>,
     mut world_map: ResMut<ServerWorldMap>,
+    time: Option<Res<ServerTime>>,
 ) {
     // the orders of the bodies Claude plays, for their pilots' next inputs
     let host = bridge.host();
@@ -1484,6 +1523,9 @@ pub fn agent_replies_system(
         .bodies
         .retire_agents(&mut world_map, |thread| threads.is_working(thread));
     bridge.bodies.tick(&mut world_map, host);
+    let day_tick = world_map.day_tick(time.map_or(0, |time| time.0));
+    let bridge_ref = &mut *bridge;
+    bridge_ref.goals.tick(&mut bridge_ref.bodies, day_tick);
     for (ticket, layer, area) in std::mem::take(&mut world_map.world_edit.agent_layers) {
         if let Some(&(id, _)) = bridge.building.get(&ticket) {
             let place = activity::Place {
