@@ -28,7 +28,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import nightly_release
-from nightly_release import ARCHIVES, BUILDS, LAUNCHER, LAUNCHERS, SUMS
+from nightly_release import ARCHIVES, BUILDS, LAUNCHER, LAUNCHERS, OPTIONAL_ARCHIVES, SUMS
 
 SCHEMA = 1
 API = "https://api.github.com"
@@ -148,7 +148,7 @@ def sha256_of(asset, sums):
 
 def archive_names(prefix):
     """{key of the index: name} of the archives `<prefix>-linux-x86_64.tar.gz`..."""
-    return {f"{system}-x86_64": f"{prefix}-{ending}" for system, ending in ARCHIVES.items()}
+    return {key: f"{prefix}-{ending}" for key, ending in ARCHIVES.items()}
 
 
 def files_of(assets, names, sums=None, optional=()):
@@ -187,7 +187,7 @@ def nightlies(github, repository, assets):
         if not found:
             continue
         version = found[1]
-        files = files_of(assets, archive_names(f"rustcraft-{version}"))
+        files = files_of(assets, archive_names(f"rustcraft-{version}"), optional=OPTIONAL_ARCHIVES)
         described = files and read_json(github, asset)
         if not described:
             print(f"{version}: incomplete, left out", file=sys.stderr)
@@ -207,8 +207,8 @@ def nightlies(github, repository, assets):
 
 
 def stables(github, repository, releases, facts):
-    """The published stable releases that hold both archives, and the notes they lack in
-    BUILDS, {name: text}."""
+    """The published stable releases that hold the archives of every system (those of
+    OPTIONAL_ARCHIVES when they are there), and the notes they lack in BUILDS, {name: text}."""
     entries, notes = [], {}
     for release in releases:
         tag = release["tag_name"]
@@ -217,6 +217,7 @@ def stables(github, repository, releases, facts):
             continue
         assets = {asset["name"]: asset for asset in release["assets"]}
         names = archive_names(f"rustcraft-{tag}")
+        names = {k: n for k, n in names.items() if n in assets or k not in OPTIONAL_ARCHIVES}
         if not all(name in assets for name in names.values()):
             continue
         sums = {}

@@ -1,9 +1,12 @@
 name: Archives
 
-# The archives of the game for Linux and Windows, as artifacts `archive-linux` and `archive-windows`
-# of the run that calls it: nightly.yml and release.yml, which publish them in a job of their own.
-# Each artifact also holds the launcher of its system (launcher/), `rustcraft-launcher-<system>`,
-# built with its version `0.N` (tools/dev/launcher_version.py), which the workflow returns, and
+# The archives of the game for Linux, Windows and macOS, as artifacts `archive-linux`,
+# `archive-windows` and `archive-macos` of the run that calls it: nightly.yml and release.yml, which
+# publish them in a job of their own. macOS is for Apple silicon, signed ad hoc and not notarized
+# (no Apple developer account): its job may fail without holding the others back
+# (tools/dev/nightly_release.py, OPTIONAL_ARCHIVES), and it has no launcher yet.
+# The artifacts of Linux and Windows also hold the launcher of their system (launcher/),
+# `rustcraft-launcher-<system>`, built with its version `0.N` (tools/dev/launcher_version.py), which the workflow returns, and
 # for Linux its AppImage. The artifact `archive-windows-setup` holds the launcher's installer for
 # Windows, built on Linux from the Windows launcher.
 # Here the scripts of the build run, with no right to write to the repository.
@@ -60,7 +63,8 @@ jobs:
     name: ${{ matrix.system }}
     needs: launcher-version
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 150
+    timeout-minutes: ${{ matrix.timeout }}
+    continue-on-error: ${{ matrix.optional }}
 
     strategy:
       matrix:
@@ -69,12 +73,29 @@ jobs:
         # 24.04 has glibc 2.39; 26.04 has 2.43, with which 0.26 and 0.27 started on few distributions
         - system: linux
           runner: ubuntu-24.04
+          processor: x86_64
           extension: tar.gz
           exe: ''
+          optional: false
+          timeout: 150
         - system: windows
           runner: windows-latest
+          processor: x86_64
           extension: zip
           exe: .exe
+          optional: false
+          timeout: 150
+        # Apple silicon (arm64): the Macs with Intel processors are left out. The latest image, as
+        # GitHub retires the old ones (macos-14 refused in 2026-12); the binaries still start on
+        # macOS 11 and later, Rust's default deployment target for arm64
+        - system: macos
+          runner: macos-latest
+          processor: aarch64
+          extension: tar.gz
+          exe: ''
+          optional: true
+          # 3 cores: a release build from nothing takes over 2 h there
+          timeout: 300
 
     steps:
     - name: Checkout code
@@ -105,6 +126,15 @@ jobs:
         just --version
         rustup toolchain install
 
+    # rustup is on the runner; the toolchain of rust-toolchain.toml, its Cranelift and the target
+    # of the mods come with it. No mold nor clang: .cargo/config.toml sets them for Linux only
+    - name: Set up the Rust build (macOS)
+      if: runner.os == 'macOS'
+      run: |
+        brew install just
+        just --version
+        rustup toolchain install
+
     - name: Set up Python
       uses: actions/setup-python@v7
       with:
@@ -118,6 +148,7 @@ jobs:
 
     # A workspace of its own, with its own Cargo.lock and target/; `cp` is a command of both shells
     - name: Build the launcher
+      if: runner.os != 'macOS'
       env:
         RUSTCRAFT_LAUNCHER_VERSION: ${{ needs.launcher-version.outputs.version }}
       run: |
@@ -134,7 +165,7 @@ jobs:
       with:
         name: archive-${{ matrix.system }}
         path: |
-          rustcraft-${{ inputs.name }}-${{ matrix.system }}-x86_64.${{ matrix.extension }}
+          rustcraft-${{ inputs.name }}-${{ matrix.system }}-${{ matrix.processor }}.${{ matrix.extension }}
           rustcraft-launcher-${{ matrix.system }}-x86_64${{ matrix.exe }}
           rustcraft-launcher-${{ matrix.system }}-x86_64.AppImage
         retention-days: 7

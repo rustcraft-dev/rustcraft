@@ -30,12 +30,23 @@ It updates itself. Its own files are in `~/.local/share/rustcraft-launcher`
 
 ## By hand
 
-You can download the game for **Windows** and **Linux** from the [Releases page](https://github.com/rustcraft-dev/rustcraft/releases) of the GitHub repository.
+You can download the game for **Windows**, **Linux** and **macOS** (Apple silicon, M1 and later) from the [Releases page](https://github.com/rustcraft-dev/rustcraft/releases) of the GitHub repository.
 
 Once downloaded, extract the archive for your operating system. Run `bin/rustcraft` (`bin\rustcraft.exe` on Windows); `bin/rustcraft-server` is the dedicated server. Keep the `data` folder next to `bin`. `SHA256SUMS.txt` of a release holds the checksums of the archives.
 
 On Linux, the game and the launcher need glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40 and
 later; `ldd --version` prints it), and the game a GPU driver with Vulkan.
+
+On macOS, the build is new and has no launcher yet. It is not notarized by Apple, so macOS refuses
+to open it at first ("Apple could not verify..."). Once the archive is extracted, let it through
+from a terminal in its folder:
+
+```sh
+xattr -dr com.apple.quarantine .
+./bin/rustcraft
+```
+
+or open `bin/rustcraft` once, then click **Open Anyway** in System Settings, Privacy & Security.
 
 ## The nightly
 
@@ -44,6 +55,8 @@ made, built again each night something changed and its tests passed:
 
 - [Linux](https://github.com/rustcraft-dev/rustcraft/releases/download/nightly/rustcraft-nightly-linux-x86_64.tar.gz)
 - [Windows](https://github.com/rustcraft-dev/rustcraft/releases/download/nightly/rustcraft-nightly-windows-x86_64.zip)
+- [macOS](https://github.com/rustcraft-dev/rustcraft/releases/download/nightly/rustcraft-nightly-macos-aarch64.tar.gz)
+  (Apple silicon; see above to open it)
 
 These links always give the last one. It has the next version's changes early, and its bugs: the page
 of the nightly lists the newest changes, and the main menu says which one you play

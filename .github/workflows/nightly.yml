@@ -2,7 +2,7 @@ name: Nightly
 
 # The nightly channel (docs/how-to/cut-a-release.md): once a day (UTC), the newest commit of main
 # whose CI is green, when it is not the one published already, becomes the pre-release `nightly`
-# (archives for Linux and Windows) and the server image `:nightly`. It is kept under its version in
+# (archives for Linux, Windows and macOS) and the server image `:nightly`. It is kept under its version in
 # the release `nightly-builds`, with the launcher, and the launcher's index.json is written again.
 #
 # GitHub starts a schedule late, by hours, or never (none started on 2026-12-11), mostly at the top

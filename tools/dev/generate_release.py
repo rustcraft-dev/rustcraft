@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Builds the archive of the game for this system, Linux or Windows, in the current folder:
+"""Builds the archive of the game for this system, Linux, Windows or macOS, in the current folder:
 
     python3 tools/dev/generate_release.py <name>
 
-writes rustcraft-<name>-linux-x86_64.tar.gz or rustcraft-<name>-windows-x86_64.zip. <name> is the tag
+writes rustcraft-<name>-linux-x86_64.tar.gz, rustcraft-<name>-windows-x86_64.zip or
+rustcraft-<name>-macos-aarch64.tar.gz (Apple silicon, signed ad hoc only). <name> is the tag
 of a release (v0.27) or the channel (nightly), whose archives keep one name. The game and the
 server say the version of RUSTCRAFT_VERSION (as `cargo xtask version` prints it), else that of the
 workspace; version.txt says it too. --no-compression leaves the folder instead of the archive.
@@ -26,6 +27,8 @@ FILES = ["version.txt", "LICENSE.txt", "CHANGELOG.md", "ASSETS.md", "data/credit
 BINARIES = ["bin/rustcraft", "bin/rustcraft-server"]
 # Where the packs of the repository go in an archive (`generate-release-folder` of the Justfile)
 PACKS = {"assets/content": "data/content", "games": "data/network"}
+# The archive of each system, `<system>-<processor>`, as nightly_release.ARCHIVES names it
+TARGETS = {"linux": "linux-x86_64", "windows": "windows-x86_64", "darwin": "macos-aarch64"}
 
 
 def names_in(archive):
@@ -53,6 +56,17 @@ def missing(names, repository, windows):
     return lacking
 
 
+def sign_ad_hoc(release):
+    """Signs the binaries of macOS ad hoc (`codesign -s -`), with no identity: Apple silicon runs
+    no binary unsigned. The linker signs them already; signed again here, so that a step that
+    changed them after it cannot leave one that macOS kills at start. Not notarized: Gatekeeper
+    blocks the archive downloaded until the player lets it through (docs/play/install.md)."""
+    for binary in BINARIES:
+        path = release / binary
+        subprocess.run(["codesign", "--force", "--sign", "-", path], check=True)
+        subprocess.run(["codesign", "--verify", "--strict", path], check=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
     parser.add_argument("name", help="what the archive is named after: v0.27, nightly")
@@ -60,9 +74,11 @@ def main():
     args = parser.parse_args()
 
     system = platform.system().lower()
-    if system not in ("linux", "windows"):
-        sys.exit("Only Linux and Windows have an archive")
-    folder = Path(f"rustcraft-{args.name}-{system}-x86_64")
+    if system not in TARGETS:
+        sys.exit("Only Linux, Windows and macOS have an archive")
+    if system == "darwin" and platform.machine() != "arm64":
+        sys.exit("The archive of macOS is built on Apple silicon")
+    folder = Path(f"rustcraft-{args.name}-{TARGETS[system]}")
     if Path("release").exists() or folder.exists():
         sys.exit(f"release/ or {folder}/ is left from another build: remove it first")
 
@@ -74,12 +90,14 @@ def main():
     subprocess.run(["just", "generate-release-folder"], check=True, env=env)
     version = env.get("RUSTCRAFT_VERSION") or args.name
     Path("release", "version.txt").write_text(version)
+    if system == "darwin":
+        sign_ad_hoc(Path("release"))
     shutil.move("release", folder)
     if args.no_compression:
         print(f"{folder}/: {version}")
         return
 
-    kind = "gztar" if system == "linux" else "zip"
+    kind = "zip" if system == "windows" else "gztar"
     archive = Path(shutil.make_archive(str(folder), kind, root_dir=folder))
     lacking = missing(names_in(archive), Path("."), system == "windows")
     if lacking:

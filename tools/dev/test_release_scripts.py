@@ -164,9 +164,11 @@ def verifies(key, message, signature_hex):
 
 
 class Nightly(unittest.TestCase):
-    def publish(self, github, version, commit, build=BUILD, launcher=True, installers=True):
+    def publish(self, github, version, commit, build=BUILD, launcher=True, installers=True,
+                mac=False):
         with tempfile.TemporaryDirectory() as dist, contextlib.redirect_stderr(io.StringIO()):
-            for name in ("linux-x86_64.tar.gz", "windows-x86_64.zip"):
+            ends = ["linux-x86_64.tar.gz", "windows-x86_64.zip"] + ["macos-aarch64.tar.gz"] * mac
+            for name in ends:
                 Path(dist, f"rustcraft-nightly-{name}").write_text(f"{version} {name}")
             for name in LAUNCHERS.values() if launcher else ():
                 Path(dist, name).write_text(f"launcher {version}")
@@ -378,6 +380,23 @@ class Nightly(unittest.TestCase):
                 nightly_release.publish(github, "new", NEW, "Notes", dist, pause=0)
         self.check_whole(github, "old", OLD)
 
+    def test_a_night_with_a_mac_archive_but_without_a_required_one_is_refused(self):
+        github = self.published_once()
+        with tempfile.TemporaryDirectory() as dist:
+            for name in ("linux-x86_64.tar.gz", "macos-aarch64.tar.gz"):
+                Path(dist, f"rustcraft-nightly-{name}").write_text(name)
+            with self.assertRaises(RuntimeError):
+                nightly_release.publish(github, "new", NEW, "Notes", dist, pause=0)
+        self.check_whole(github, "old", OLD)
+
+    def test_the_mac_archive_is_published_and_kept_when_it_was_built(self):
+        github = self.published_once()
+        self.publish(github, "new", NEW, mac=True)
+        (release,) = github.shown()
+        shown = [a["name"] for a in release["assets"]]
+        self.assertIn("rustcraft-nightly-macos-aarch64.tar.gz", shown)
+        self.assertIn("rustcraft-new-macos-aarch64.tar.gz", github.builds())
+
     def test_a_rollback_shows_the_previous_nightly_and_can_be_undone(self):
         github = self.published_once()
         with self.assertRaises(RuntimeError):
@@ -468,6 +487,17 @@ class Index(unittest.TestCase):
         github.delete_asset(files[f"rustcraft-{days[1]}.json"])
         versions = [entry["version"] for entry in self.index(github)["versions"]]
         self.assertFalse(set(days) & set(versions))
+
+    def test_the_mac_archive_is_listed_where_built_and_never_needed(self):
+        github = FakeGitHub()
+        with_mac, without = nightly(date(2026, 12, 10)), nightly(date(2026, 12, 11))
+        Nightly.publish(self, github, with_mac, NEW, mac=True)
+        Nightly.publish(self, github, without, NEW)
+        files = {e["version"]: set(e["files"]) for e in self.index(github)["versions"]}
+        self.assertIn("macos-aarch64", files[with_mac])
+        self.assertEqual(files[without], {"linux-x86_64", "windows-x86_64"})
+        self.check_files(github, next(e for e in self.index(github)["versions"]
+                                      if e["version"] == with_mac))
 
     def test_a_release_that_is_not_a_published_stable_with_archives_is_left_out(self):
         github = self.published()

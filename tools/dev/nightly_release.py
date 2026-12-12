@@ -60,8 +60,16 @@ BUILDS_NOTES = (
     f"version, and removed {KEEP_DAYS} days after a newer one. To play, take the latest release "
     "or the launcher.\n"
 )
-# The end of the name of an archive, after `rustcraft-<name>-`, per system
-ARCHIVES = {"linux": "linux-x86_64.tar.gz", "windows": "windows-x86_64.zip"}
+# The end of the name of an archive, after `rustcraft-<name>-`, by its key in the index's `files`
+# (the system and the processor, launcher/src/paths.rs `platform_key`)
+ARCHIVES = {
+    "linux-x86_64": "linux-x86_64.tar.gz",
+    "windows-x86_64": "windows-x86_64.zip",
+    "macos-aarch64": "macos-aarch64.tar.gz",
+}
+# The archives a night may lack and still be published: macOS is new, and not yet played on, so a
+# failed build of it never holds the others back (archives.yml lets it fail)
+OPTIONAL_ARCHIVES = ("macos-aarch64",)
 LAUNCHER = "rustcraft-launcher"
 # The launcher's files it updates itself from, by their key in the index's `launcher.files`, which
 # is also the system their signature names: the bare binaries, and the AppImage, which an AppImage
@@ -319,8 +327,11 @@ def keep_build(github, version, commit, archives, dist, build, pause):
 
     with tempfile.TemporaryDirectory(dir=dist) as folder:
         dated = []
-        for system, ending in ARCHIVES.items():
-            (archive,) = [a for a in archives if f"-{system}-" in a.name]
+        for key, ending in ARCHIVES.items():
+            found = [a for a in archives if a.name.endswith(f"-{ending}")]
+            if not found and key in OPTIONAL_ARCHIVES:
+                continue
+            (archive,) = found
             dated.append(Path(folder, f"rustcraft-{version}-{ending}"))
             os.link(archive, dated[-1])
         notes = Path(folder, f"notes-{version}.md")
@@ -379,9 +390,10 @@ def publish(github, version, commit, notes, dist, pause=5, build=None):
     """Publishes the nightly, then keeps it in BUILDS when `build` says what it is."""
     found = sorted(Path(dist).glob("rustcraft-*"))
     archives = [file for file in found if not file.name.startswith(f"{LAUNCHER}-")]
-    systems = {name for name in ("linux", "windows") if any(name in a.name for a in archives)}
-    if len(archives) != 2 or len(systems) != 2:
-        raise RuntimeError(f"expected a Linux and a Windows archive: {[a.name for a in archives]}")
+    endings = [e for e in ARCHIVES.values() if any(a.name.endswith(f"-{e}") for a in archives)]
+    wanted = [ending for key, ending in ARCHIVES.items() if key not in OPTIONAL_ARCHIVES]
+    if len(archives) != len(endings) or not set(wanted) <= set(endings):
+        raise RuntimeError(f"expected one archive of each system: {[a.name for a in archives]}")
     sums = Path(dist, SUMS)
     sums.write_text("".join(f"{sha256(a)}  {a.name}\n" for a in archives))
     files = [*archives, sums]

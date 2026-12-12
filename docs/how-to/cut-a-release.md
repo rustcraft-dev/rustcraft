@@ -79,9 +79,11 @@ version, which the game's binary embeds at build time:
    - `check-version` refuses a tag that is not the one of the workspace's version, or whose version
      has no page in `docs/releases/`, and writes the notes (`cargo xtask notes v0.27`: the page, cut
      when it is longer than GitHub takes);
-   - `archives` runs `archives.yml`: `rustcraft-v0.27-linux-x86_64.tar.gz` and
-     `rustcraft-v0.27-windows-x86_64.zip` (`tools/dev/generate_release.py`, which refuses an archive
-     that lacks a binary, a license or the built mod of a pack), the launcher's binaries
+   - `archives` runs `archives.yml`: `rustcraft-v0.27-linux-x86_64.tar.gz`,
+     `rustcraft-v0.27-windows-x86_64.zip` and `rustcraft-v0.27-macos-aarch64.tar.gz`
+     (`tools/dev/generate_release.py`, which refuses an archive that lacks a binary, a license or
+     the built mod of a pack; the macOS one is signed ad hoc, not notarized, and its job may fail
+     without stopping the release, which then has none), the launcher's binaries
      `rustcraft-launcher-linux-x86_64` and `rustcraft-launcher-windows-x86_64.exe`, its AppImage
      `rustcraft-launcher-linux-x86_64.AppImage` and its installer
      `rustcraft-launcher-windows-x86_64-setup.exe` (`launcher/README.md`, "Packages"), all in
@@ -114,7 +116,8 @@ fallback). Once a day (UTC), the first start that finds no nightly of that day:
    to write to the repository's contents;
 4. publishes them (`tools/dev/nightly_release.py`): the pre-release and the tag `nightly`, never
    `latest`, and the image `:nightly`. The archives keep their names
-   (`rustcraft-nightly-linux-x86_64.tar.gz`, `rustcraft-nightly-windows-x86_64.zip`), so a link to
+   (`rustcraft-nightly-linux-x86_64.tar.gz`, `rustcraft-nightly-windows-x86_64.zip`,
+   `rustcraft-nightly-macos-aarch64.tar.gz` when its build passed), so a link to
    them always gives the last one.
 
 The new nightly is uploaded to a draft, checked, and swapped with the old one, which stays as the
@@ -151,7 +154,8 @@ The pre-release `nightly-builds` (never `latest`) holds:
 
 - each nightly under its own version, kept by `tools/dev/nightly_release.py` after it publishes it:
   `rustcraft-<version>-linux-x86_64.tar.gz`, `rustcraft-<version>-windows-x86_64.zip`,
-  `rustcraft-<version>.json` (commit, build time, protocol, world format) and `notes-<version>.md`
+  `rustcraft-<version>-macos-aarch64.tar.gz` when it was built (the index lists it under
+  `macos-aarch64`, and never leaves out a version without it), `rustcraft-<version>.json` (commit, build time, protocol, world format) and `notes-<version>.md`
   (the fragments). A nightly is removed 14 days after the newest one (`KEEP_DAYS`);
 - the launcher of the last nightly, `rustcraft-launcher-linux-x86_64`,
   `rustcraft-launcher-windows-x86_64.exe`, `rustcraft-launcher-linux-x86_64.AppImage` and
