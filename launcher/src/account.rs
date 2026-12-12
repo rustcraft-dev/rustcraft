@@ -35,8 +35,8 @@ pub const MIN_PASSWORD: usize = 10;
 /// The longest password the hub accepts.
 pub const MAX_PASSWORD: usize = 128;
 
-/// The page of rustcraft.dev where the player manages their account.
-pub const MANAGE_URL: &str = "https://rustcraft.dev/account/";
+/// The site where the player manages their account in a browser.
+pub const MANAGE_URL: &str = "https://account.rustcraft.dev/";
 
 /// The hub accounts are made on: the official one, or the one of `RUSTCRAFT_LAUNCHER_HUB` when
 /// it is an `https://` address, or `http://` to this computer (a hub of one's own). Not a folder:
@@ -142,7 +142,7 @@ pub fn check(form: Form, username: &str, password: &str, confirm: &str) -> Vec<(
 pub struct Request {
     pub method: &'static str,
     /// After the hub's base URL: `/v1/sessions`.
-    pub path: &'static str,
+    pub path: String,
     /// The bearer token, for the calls of an account.
     pub session: Option<String>,
     /// A JSON body.
@@ -171,20 +171,25 @@ impl Transport for Http {
         let agent = crate::net::agent();
         let bearer = request.session.as_ref().map(|s| format!("Bearer {s}"));
         let response = match request.method {
-            "DELETE" => {
-                let mut call = agent
-                    .delete(&url)
-                    .config()
-                    .http_status_as_error(false)
-                    .build();
+            "GET" | "DELETE" => {
+                let call = if request.method == "GET" {
+                    agent.get(&url)
+                } else {
+                    agent.delete(&url)
+                };
+                let mut call = call.config().http_status_as_error(false).build();
                 if let Some(bearer) = &bearer {
                     call = call.header("Authorization", bearer);
                 }
                 call.call()
             }
             _ => {
-                let mut call = agent
-                    .post(&url)
+                let call = if request.method == "PUT" {
+                    agent.put(&url)
+                } else {
+                    agent.post(&url)
+                };
+                let mut call = call
                     .config()
                     .http_status_as_error(false)
                     .build()
@@ -201,7 +206,7 @@ impl Transport for Http {
             body: response
                 .body_mut()
                 .with_config()
-                .limit(1024 * 1024)
+                .limit(4 * 1024 * 1024)
                 .read_to_string()
                 .unwrap_or_default(),
         })
@@ -222,7 +227,8 @@ pub fn credentials_request(form: Form, username: &str, password: &str) -> Reques
         path: match form {
             Form::LogIn => "/v1/sessions",
             Form::SignUp => "/v1/accounts",
-        },
+        }
+        .into(),
         session: None,
         body: Some(
             serde_json::to_string(&Credentials {
@@ -238,7 +244,7 @@ pub fn credentials_request(form: Form, username: &str, password: &str) -> Reques
 pub fn log_out_request(session: &str) -> Request {
     Request {
         method: "DELETE",
-        path: "/v1/sessions/current",
+        path: "/v1/sessions/current".into(),
         session: Some(session.to_string()),
         body: None,
     }
@@ -301,10 +307,10 @@ impl Failure {
 }
 
 #[derive(Deserialize)]
-struct ErrorBody {
-    error: String,
+pub(crate) struct ErrorBody {
+    pub error: String,
     #[serde(default)]
-    message: String,
+    pub message: String,
 }
 
 /// Reads the hub's answer to a log-in or a sign-up.
@@ -486,13 +492,7 @@ mod tests {
         expires_at: Some(1800000000),\n)";
 
     /// A request as the fake hub saw it: base URL, method, path, bearer token, body.
-    type Sent = (
-        String,
-        &'static str,
-        &'static str,
-        Option<String>,
-        Option<String>,
-    );
+    type Sent = (String, &'static str, String, Option<String>, Option<String>);
 
     /// A hub that answers from a list, and keeps what it was sent.
     #[derive(Default)]
@@ -517,7 +517,7 @@ mod tests {
             self.sent.borrow_mut().push((
                 hub.to_string(),
                 request.method,
-                request.path,
+                request.path.clone(),
                 request.session.clone(),
                 request.body.clone(),
             ));
@@ -540,7 +540,7 @@ mod tests {
         let sent = hub.sent.borrow();
         let (base, method, path, bearer, body) = &sent[0];
         assert_eq!(
-            (base.as_str(), *method, *path),
+            (base.as_str(), *method, path.as_str()),
             ("https://h", "POST", "/v1/sessions")
         );
         assert_eq!(bearer, &None);

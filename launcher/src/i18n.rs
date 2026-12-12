@@ -213,11 +213,106 @@ texts! {
     logged_in_as: "Logged in as {}", "Connecté en tant que {}";
     logged_out: "Logged out", "Déconnecté";
     log_out: "Log out", "Se déconnecter";
-    manage_account: "Manage the account", "Gérer le compte";
     recovery_title: "Your recovery code", "Votre code de récupération";
     recovery_explain: "It is the only way back into the account if you forget the password. It is shown once: write it down somewhere safe.", "C'est le seul moyen de retrouver le compte si vous oubliez le mot de passe. Il n'est affiché qu'une fois : notez-le en lieu sûr.";
     copy_code: "Copy the code", "Copier le code";
     wrote_it_down: "I wrote it down", "Je l'ai noté";
+    months: "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec", "janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc.";
+    date: "%m %d, %y", "%d %m %y";
+    // The account page, after account.rustcraft.dev; the friends in the game's words
+    account_loading: "Loading your account…", "Chargement de votre compte…";
+    account_failed: "Cannot read your account", "Impossible de lire votre compte";
+    try_again: "Try again", "Réessayer";
+    account_signed_out: "Log in to see your account, your friends and your worlds in the cloud.", "Connectez-vous pour voir votre compte, vos amis et vos mondes dans le cloud.";
+    account_on_web: "Also in a browser: {}", "Aussi dans un navigateur : {}";
+    account_since: "Since {}", "Depuis le {}";
+    account_skin: "Skin: {}", "Skin : {}";
+    stat_played: "Played", "Parties";
+    stat_won: "Won", "Victoires";
+    stat_coins: "Coins", "Pièces";
+    admin: "Admin", "Admin";
+    admin_hint: "Open the web admin in the browser", "Ouvrir l'admin web dans le navigateur";
+    friends_title: "Friends", "Amis";
+    friends_online_count: "{} online", "{} en ligne";
+    add_friend_placeholder: "Add a friend by username", "Ajouter un ami par son pseudo";
+    add_friend: "Add", "Ajouter";
+    sending: "Sending…", "Envoi…";
+    tab_friends_count: "Friends ({})", "Amis ({})";
+    tab_requests: "Requests", "Demandes";
+    tab_requests_count: "Requests ({})", "Demandes ({})";
+    tab_blocked: "Blocked", "Bloqués";
+    group_online: "Online", "En ligne";
+    group_offline: "Offline", "Hors ligne";
+    group_received: "Received", "Reçues";
+    group_sent: "Sent", "Envoyées";
+    incoming_line: "Wants to be your friend · {}", "Veut devenir votre ami · {}";
+    outgoing_line: "Request sent {}", "Demande envoyée {}";
+    blocked_line: "Blocked", "Bloqué";
+    accept: "Accept", "Accepter";
+    decline: "Decline", "Refuser";
+    block: "Block", "Bloquer";
+    unblock: "Unblock", "Débloquer";
+    remove: "Remove", "Retirer";
+    remove_title: "Remove {} from your friends?", "Retirer {} de vos amis ?";
+    remove_body: "You can send them a request again later.", "Vous pourrez lui renvoyer une demande plus tard.";
+    block_title: "Block {}?", "Bloquer {} ?";
+    block_body: "They will no longer be your friend, and cannot send you requests or invites.", "Ce joueur ne sera plus votre ami et ne pourra plus vous envoyer de demandes ni d'invitations.";
+    request_sent: "Request sent to {}", "Demande envoyée à {}";
+    now_friends: "You and {} are friends now", "{} et vous êtes maintenant amis";
+    request_declined: "Request of {} declined", "Demande de {} refusée";
+    request_cancelled: "Request to {} cancelled", "Demande à {} annulée";
+    friend_removed: "{} is no longer your friend", "{} n'est plus votre ami";
+    player_blocked: "{} is blocked", "{} est bloqué";
+    player_unblocked: "{} is no longer blocked", "{} n'est plus bloqué";
+    saved: "Saved", "Enregistré";
+    yourself: "That is you", "C'est vous";
+    no_such_player: "No player is called {}", "Aucun joueur ne s'appelle {}";
+    requests_closed: "This player does not take friend requests", "Ce joueur n'accepte pas les demandes d'ami";
+    too_many_friends: "Too many friends or requests waiting: remove some first", "Trop d'amis ou de demandes en attente : retirez-en d'abord";
+    friends_rate_limited: "Too many requests at once: try again in a few minutes", "Trop de demandes d'un coup : réessayez dans quelques minutes";
+    not_friends: "You are not friends with this player", "Vous n'êtes pas ami avec ce joueur";
+    friends_failed: "Cannot list your friends", "Impossible d'afficher vos amis";
+    empty_friends: "No friends yet", "Pas encore d'amis";
+    empty_friends_line: "Add a friend by their username above: once they accept, you can join each other.", "Ajoutez un ami par son pseudo ci-dessus : une fois accepté, vous pourrez vous rejoindre.";
+    empty_requests: "No requests", "Aucune demande";
+    empty_requests_line: "Friend requests show here.", "Les demandes d'ami s'affichent ici.";
+    empty_blocked: "Nobody is blocked", "Personne n'est bloqué";
+    empty_blocked_line: "A player you block can no longer send you requests or invites.", "Un joueur bloqué ne peut plus vous envoyer de demandes ni d'invitations.";
+    friends_since_today: "Friends since today", "Amis depuis aujourd'hui";
+    friends_for_a_day: "Friends for a day", "Amis depuis un jour";
+    friends_for_days: "Friends for {} days", "Amis depuis {} jours";
+    friends_foot: "Join your friends from the list at the left, and invite them from the game.", "Rejoignez vos amis depuis la liste à gauche, et invitez-les depuis le jeu.";
+    presence_offline: "Offline", "Hors ligne";
+    presence_seen: "Offline · seen {}", "Hors ligne · vu {}";
+    presence_menus: "In the menus", "Dans les menus";
+    presence_solo: "Playing alone", "Joue en solo";
+    presence_lobby: "In the lobby of the official server", "Dans le lobby du serveur officiel";
+    presence_game: "Playing {}", "Joue à {}";
+    presence_realm: "In the realm \"{}\"", "Dans le realm « {} »";
+    presence_a_realm: "In a realm", "Dans un realm";
+    presence_hosting: "Hosting their world · {}/{}", "Accueille dans son monde · {}/{}";
+    presence_guest: "In {}'s world", "Dans le monde de {}";
+    presence_guest_hidden: "In a friend's world", "Dans le monde d'un ami";
+    presence_elsewhere: "On another server", "Sur un autre serveur";
+    presence_online: "Online", "En ligne";
+    friend_settings: "Friend settings", "Réglages des amis";
+    accept_requests: "Accept friend requests", "Accepter les demandes d'ami";
+    appear_offline: "Appear offline", "Apparaître hors ligne";
+    appear_offline_note: "Appearing offline, you can still join your friends, but they cannot join you.", "Hors ligne, vous pouvez toujours rejoindre vos amis, mais eux ne peuvent pas vous rejoindre.";
+    cloud_title: "Worlds in the cloud", "Mondes dans le cloud";
+    cloud_count: "{} of {}", "{} sur {}";
+    cloud_none: "None yet. Turn a world's cloud on in the game, under Singleplayer.", "Aucun pour l'instant. Activez le cloud d'un monde dans le jeu, sous Solo.";
+    cloud_admins_only: "Only admins can keep worlds in the cloud for now.", "Seuls les admins peuvent garder des mondes dans le cloud pour l'instant.";
+    cloud_failed: "Cannot list your worlds in the cloud", "Impossible d'afficher vos mondes dans le cloud";
+    cloud_used: "{} of {} used, backups included", "{} sur {} utilisés, sauvegardes comprises";
+    backup_kept: "backup kept", "sauvegarde gardée";
+    download: "Download", "Télécharger";
+    downloading_world: "Downloading…", "Téléchargement…";
+    world_saved: "Saved to {}", "Enregistré dans {}";
+    world_download_failed: "The world could not be downloaded", "Le monde n'a pas pu être téléchargé";
+    delete_world_title: "Delete \"{}\" from the cloud?", "Supprimer « {} » du cloud ?";
+    delete_world_body: "Its backup goes with it.", "Sa sauvegarde part avec lui.";
+    world_deleted: "\"{}\" deleted from the cloud", "« {} » supprimé du cloud";
 }
 
 /// The texts of `language`, or of the system's when `None`: French for a French system,
@@ -250,7 +345,11 @@ pub fn fill(template: &str, values: &[&str]) -> String {
 
 /// How long ago `at` (seconds since 1970) was.
 pub fn ago(t: &Texts, at: u64) -> String {
-    let seconds = crate::config::now().saturating_sub(at);
+    ago_secs(t, crate::config::now().saturating_sub(at))
+}
+
+/// How long ago something `seconds` old was.
+pub fn ago_secs(t: &Texts, seconds: u64) -> String {
     match seconds {
         0..60 => t.just_now.to_string(),
         60..3600 => fill(t.minutes_ago, &[&(seconds / 60).to_string()]),
@@ -259,9 +358,44 @@ pub fn ago(t: &Texts, at: u64) -> String {
     }
 }
 
+/// The day of `at` (seconds since 1970, UTC), as people write it: `Sep 9, 2026`, `9 sept. 2026`.
+pub fn day(t: &Texts, at: u64) -> String {
+    // Days since 1970 to a civil date (Howard Hinnant's `civil_from_days`)
+    let z = (at / 86_400) as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    let month = t.months.split(' ').nth((m - 1) as usize).unwrap_or("");
+    t.date
+        .replace("%m", month)
+        .replace("%d", &d.to_string())
+        .replace("%y", &y.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_day_is_written_with_its_month_and_year() {
+        for t in [&EN, &FR] {
+            assert_eq!(t.months.split(' ').count(), 12); // hygiene: twelve months a year, by definition
+            let months: Vec<&str> = t.months.split(' ').collect();
+            // 2026-09-09 12:00 UTC
+            let shown = day(t, 1_788_955_200);
+            assert!(shown.contains("2026") && shown.contains('9'), "{shown}");
+            assert!(shown.contains(months[8]), "{shown}");
+            assert!(day(t, 0).contains("1970"));
+            // 2024-12-31, the last day of a leap year
+            let last = day(t, 1_735_646_400);
+            assert!(last.contains("2024") && last.contains("31") && last.contains(months[11]));
+        }
+    }
 
     #[test]
     fn values_fill_their_places_in_order() {

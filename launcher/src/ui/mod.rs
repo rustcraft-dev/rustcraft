@@ -2,6 +2,7 @@
 //! modules beside this one: the frame (side bar, header, tabs) in `shell.rs`, then a module per
 //! tab or page.
 
+mod account;
 pub mod assets;
 mod dialogs;
 mod installations;
@@ -63,6 +64,8 @@ pub enum Page {
     Game,
     News,
     Settings,
+    /// The account page, opened by the account at the top of the side bar.
+    Account,
 }
 
 /// The tabs of the game's page.
@@ -115,6 +118,7 @@ pub enum Dialog {
     Worlds(dialogs::WorldsCheck),
     Crash(dialogs::Crash),
     Delete(dialogs::Delete),
+    Confirm(dialogs::Confirm),
 }
 
 /// A new launcher downloaded and checked for the next start, while this one runs.
@@ -183,8 +187,8 @@ pub struct App {
     pub join_friend: Option<JoinFriend>,
     /// The sign-in screen, over the main area while it is open.
     pub sign_in: Option<signin::SignIn>,
-    /// Opens the account's menu at the next frame: the review snapshots.
-    pub open_account_menu: bool,
+    /// The account page: what the hub told of the account, and the changes on their way.
+    pub account: account::AccountPage,
     snapshots: Option<snapshots::Snapshots>,
 }
 
@@ -242,7 +246,7 @@ impl App {
             friends: friends::FriendsFeed::new(),
             join_friend: None,
             sign_in: None,
-            open_account_menu: false,
+            account: account::AccountPage::default(),
             snapshots: snapshots::Snapshots::from_env(),
         };
         // The game's default folder too: an account made in the game before the launcher
@@ -875,6 +879,7 @@ impl eframe::App for App {
         self.poll(&ctx);
         startup::poll(self, &ctx);
         signin::poll(self);
+        account::poll(self, &ctx);
         let id = self.selected();
         if let Some(installation) = self.config.get(&id).cloned() {
             let version = self.version_of(&id);

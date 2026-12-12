@@ -221,6 +221,9 @@ pub fn size(bytes: u64, french: bool) -> String {
     let value = bytes as f64 / 1_000_000.0;
     let text = if value >= 1000.0 {
         format!("{:.1} {giga}", value / 1000.0)
+    } else if value < 10.0 {
+        // A small world in the cloud: not 0 MB
+        format!("{value:.1} {mega}")
     } else {
         format!("{value:.0} {mega}")
     };

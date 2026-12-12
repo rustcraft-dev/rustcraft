@@ -1,5 +1,5 @@
 //! The windows over the pages: the worlds to save before a newer build opens them, a game that
-//! crashed, an installation deleted.
+//! crashed, an installation deleted, a change of the account page to confirm.
 
 use egui::{Align, Layout, RichText};
 
@@ -50,6 +50,16 @@ pub struct Delete {
     pub worlds_too: bool,
 }
 
+/// A change of the account page that cannot be undone in a click: removing or blocking a
+/// player, deleting a world from the cloud.
+pub struct Confirm {
+    pub title: String,
+    pub body: String,
+    /// The button that does it, in the danger colour.
+    pub button: String,
+    pub action: crate::profile::Action,
+}
+
 pub fn show(app: &mut App, ctx: &egui::Context) {
     let Some(mut dialog) = app.dialog.take() else {
         return;
@@ -58,6 +68,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         Dialog::Worlds(check) => worlds(app, ctx, check),
         Dialog::Crash(crash) => crashed(app, ctx, crash),
         Dialog::Delete(delete) => remove(app, ctx, delete),
+        Dialog::Confirm(confirm) => confirmed(app, ctx, confirm),
     };
     // A button may have opened another window: it wins
     if keep && app.dialog.is_none() {
@@ -332,6 +343,26 @@ fn remove(app: &mut App, ctx: &egui::Context, delete: &mut Delete) -> bool {
                     app.form = None;
                 }
                 app.save();
+                keep = false;
+            }
+            if ui.add(Button::new(t.cancel)).clicked() {
+                keep = false;
+            }
+        });
+        keep
+    })
+}
+
+fn confirmed(app: &mut App, ctx: &egui::Context, confirm: &mut Confirm) -> bool {
+    let t = app.t;
+    modal(ctx, "confirm", 440.0, |ui| {
+        ui.label(theme::heading(&confirm.title));
+        ui.add_space(6.0);
+        ui.label(RichText::new(&confirm.body).color(c::FG_2));
+        let mut keep = true;
+        buttons(ui, |ui| {
+            if ui.add(Button::danger(confirm.button.as_str())).clicked() {
+                super::account::run(app, ctx, confirm.action.clone());
                 keep = false;
             }
             if ui.add(Button::new(t.cancel)).clicked() {

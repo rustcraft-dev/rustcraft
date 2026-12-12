@@ -290,11 +290,16 @@ struct HubFriend {
     joinable: bool,
 }
 
-/// Where a friend is, as the hub tells it. A place a newer hub adds reads as `Other`.
-#[derive(Debug, Deserialize)]
+/// Where a friend is, as the hub tells it (`crates/protocol/src/friends.rs`). A place a newer
+/// hub adds reads as `Other`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
-enum Presence {
-    Offline,
+pub(crate) enum Presence {
+    /// `seen_secs`: how long ago it was last online, when the hub knows.
+    Offline {
+        #[serde(default)]
+        seen_secs: Option<u64>,
+    },
     Menus,
     Solo,
     Lobby,
@@ -344,7 +349,7 @@ fn friends_of(view: View, names: &GameNames, french: bool) -> Vec<Friend> {
 fn activity(presence: &Presence, names: &GameNames, french: bool) -> Option<String> {
     let text = |fr: &str, en: &str| Some(if french { fr } else { en }.to_string());
     match presence {
-        Presence::Offline => None,
+        Presence::Offline { .. } => None,
         Presence::Menus => text("Dans le menu", "In the menus"),
         Presence::Solo => text("Joue en solo", "Playing alone"),
         Presence::Lobby => text("Lobby du serveur officiel", "Official server lobby"),
@@ -375,7 +380,7 @@ fn activity(presence: &Presence, names: &GameNames, french: bool) -> Option<Stri
 
 /// The names of the games of the official network, from the game's lang files (`<game>.name`).
 #[derive(Debug, Default)]
-struct GameNames(HashMap<String, String>);
+pub(crate) struct GameNames(HashMap<String, String>);
 
 impl GameNames {
     /// The names of the build's `data/lang/`, in French or English (English filling what
@@ -385,7 +390,12 @@ impl GameNames {
             .friends
             .iter()
             .any(|friend| matches!(friend.presence, Presence::Game { .. }));
-        let Some(data) = data.filter(|_| in_a_game) else {
+        Self::read(data.filter(|_| in_a_game), french)
+    }
+
+    /// The texts of the build's `data/lang/`, whatever the friends do: none without a build.
+    pub(crate) fn read(data: Option<&Path>, french: bool) -> Self {
+        let Some(data) = data else {
             return Self::default();
         };
         let read = |language: &str| -> HashMap<String, String> {
@@ -401,8 +411,13 @@ impl GameNames {
         Self(texts)
     }
 
+    /// The game's text of `key`, when the build has one.
+    pub(crate) fn text(&self, key: &str) -> Option<&str> {
+        self.0.get(key).map(String::as_str)
+    }
+
     /// The name of the game `id`; without a lang file that names it, its id with a capital.
-    fn name(&self, id: &str) -> String {
+    pub(crate) fn name(&self, id: &str) -> String {
         if let Some(name) = self.0.get(&format!("{id}.name")) {
             return name.clone();
         }

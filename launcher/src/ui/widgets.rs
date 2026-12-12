@@ -216,6 +216,8 @@ pub enum Tone {
     Ok,
     /// The nightlies.
     Mode,
+    /// What stands out most: the role of an admin.
+    Accent,
 }
 
 impl Tone {
@@ -223,6 +225,7 @@ impl Tone {
         match self {
             Tone::Ok => (c::OK_BG, c::OK, c::OK_DOT),
             Tone::Mode => (c::MODE_BG, c::MODE, c::MODE),
+            Tone::Accent => (c::WARN_BG, c::ACCENT_HI, c::ACCENT),
         }
     }
 }

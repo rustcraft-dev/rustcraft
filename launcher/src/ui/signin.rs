@@ -133,6 +133,8 @@ pub fn poll(app: &mut App) {
     match saved {
         Ok(file) => {
             app.friends.signed_in(&file.username);
+            // The account page reads the new account the next time it shows
+            app.account.state = super::account::State::Loading;
             screen.password.clear();
             screen.confirm.clear();
             match session.recovery_code {

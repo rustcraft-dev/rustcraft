@@ -12,7 +12,7 @@ use std::{
 };
 
 use super::{
-    dialogs, installations, signin,
+    account, dialogs, installations, signin,
     startup::{Phase, Startup},
     App, Dialog, Download, Job, Page, Tab,
 };
@@ -44,7 +44,12 @@ const STEPS: &[&str] = &[
     "sign-in-error",
     "sign-in-offline",
     "recovery",
-    "account-menu",
+    "account",
+    "account-open",
+    "account-requests",
+    "account-blocked",
+    "account-confirm",
+    "account-signed-out",
     "startup-checking",
     "startup-download",
     "startup-verify",
@@ -171,6 +176,59 @@ pub fn sample_account(app: &mut App) {
     );
 }
 
+/// A sample account page: a staff account with friends everywhere, requests both ways and two
+/// worlds in the cloud. Its skin is the game's first, from an installed build.
+fn sample_page(app: &mut App, step: &str) {
+    use crate::profile::Page as Sample;
+    let data = app
+        .installed
+        .first()
+        .map(|version| app.layout.version(version).join("data"));
+    let skin = crate::profile::skin(&[], data.as_deref());
+    let names = crate::friends::GameNames::read(data.as_deref(), app.french());
+    let now = crate::config::now();
+    fn json<T: serde::de::DeserializeOwned>(text: &str) -> T {
+        serde_json::from_str(text).expect("a sample of the hub")
+    }
+    let page = Sample {
+        me: json(&format!(
+            r#"{{"username":"Emberline","roles":["admin","host"],"created_at":{}}}"#,
+            now - 94 * 86_400
+        )),
+        record: Ok(json(r#"{"coins":1240,"played":87,"wins":23}"#)),
+        friends: Ok(json(
+            r#"{"friends":[
+                {"account":"a","name":"Alder","presence":{"state":"lobby"},"joinable":true,"level":12,"friends_for_secs":3000000},
+                {"account":"b","name":"Brindle","presence":{"state":"game","game":"bedwars","phase":"playing"},"joinable":false,"level":31,"friends_for_secs":900000},
+                {"account":"c","name":"Corvid","presence":{"state":"hosting","guests":1,"max":4},"joinable":true,"friends_for_secs":86400},
+                {"account":"d","name":"Dunmore_the_builder","presence":{"state":"offline","seen_secs":10800},"level":4,"friends_for_secs":5000000},
+                {"account":"e","name":"Sable","presence":{"state":"offline"},"friends_for_secs":100}
+            ],
+            "incoming":[{"player":{"account":"f","name":"Jordan"},"sent_secs":600}],
+            "outgoing":[{"player":{"account":"g","name":"Taylor"},"sent_secs":180000}],
+            "blocked":[{"account":"h","name":"Griefer42"}],
+            "settings":{"accept_requests":true,"appear_offline":false}}"#,
+        )),
+        cloud: Ok(json(&format!(
+            r#"{{"worlds":[
+                {{"id":"w1","name":"Riverside","size":17500000,"uploaded_at":{},"device":"desktop","backup":{{"size":1,"revision":1,"uploaded_at":1}}}},
+                {{"id":"w2","name":"Creative tests","size":2200000,"uploaded_at":{},"device":"laptop"}}
+            ],"can_upload":true,"limits":{{"max_worlds":10,"max_total_bytes":2000000000,"used_bytes":37000000}}}}"#,
+            now - 5 * 3600,
+            now - 12 * 86_400
+        ))),
+    };
+    app.page = Page::Account;
+    app.account
+        .show(account::State::Ready(Box::new(page)), skin, names);
+    app.account.tab = match step {
+        "account-requests" => account::FriendsTab::Requests,
+        "account-blocked" => account::FriendsTab::Blocked,
+        _ => account::FriendsTab::Friends,
+    };
+    app.account.open = (step == "account-open").then(|| "b".to_string());
+}
+
 fn enter(app: &mut App, ctx: &egui::Context, step: &str) {
     let nightly = app
         .index
@@ -270,10 +328,33 @@ fn enter(app: &mut App, ctx: &egui::Context, step: &str) {
             app.friends.show(crate::friends::Friends::NoAccount, None);
             sign_in_step(app, ctx, step);
         }
-        "account-menu" => {
-            app.tab = Tab::Play;
+        "account" | "account-open" | "account-requests" | "account-blocked" => {
             sample_account(app);
-            app.open_account_menu = true;
+            sample_page(app, step);
+        }
+        // Removing a friend asks first
+        "account-confirm" => {
+            sample_account(app);
+            sample_page(app, step);
+            let t = app.t;
+            app.dialog = Some(Dialog::Confirm(dialogs::Confirm {
+                title: crate::i18n::fill(t.remove_title, &["Brindle"]),
+                body: t.remove_body.into(),
+                button: t.remove.into(),
+                action: crate::profile::Action::Remove(crate::profile::Player {
+                    account: "b".into(),
+                    name: "Brindle".into(),
+                }),
+            }));
+        }
+        "account-signed-out" => {
+            app.friends.show(crate::friends::Friends::NoAccount, None);
+            app.page = Page::Account;
+            app.account.show(
+                account::State::SignedOut,
+                None,
+                crate::friends::GameNames::default(),
+            );
         }
         // A launcher prepared for the next start: the button of the side bar
         "update-ready" => {

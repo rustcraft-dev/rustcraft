@@ -5,7 +5,7 @@
 use egui::{pos2, vec2, Align2, Rect, RichText, Sense, Ui, UiBuilder};
 
 use super::{
-    assets, installations, news, play, settings, signin, startup,
+    account as account_page, assets, installations, news, play, settings, signin, startup,
     theme::{self, c},
     widgets::{self, Button},
     App, Page, Tab,
@@ -48,6 +48,7 @@ pub fn window(app: &mut App, ui: &mut Ui) {
                     Page::Game => game(app, ui, main),
                     Page::News => padded(ui, main, |ui| news::page(app, ui)),
                     Page::Settings => padded(ui, main, |ui| settings::page(app, ui)),
+                    Page::Account => padded(ui, main, |ui| account_page::page(app, ui)),
                 }
             });
         });
@@ -254,11 +255,11 @@ fn close_sign_in(app: &mut App) {
 }
 
 /// The player: the account the game is logged in to, or a way to log in. Signed in, a click
-/// opens its menu (manage, log out); signed out, the sign-in screen.
+/// opens the account page; signed out, the sign-in screen.
 fn account(app: &mut App, ui: &mut Ui) {
     let t = app.t;
     let player = app.friends.player().map(str::to_string);
-    let open = app.sign_in.is_some();
+    let open = app.sign_in.is_some() || app.page == Page::Account;
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::click());
     let label = player.clone().unwrap_or_else(|| t.log_in_hint.to_string());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
@@ -318,37 +319,22 @@ fn account(app: &mut App, ui: &mut Ui) {
         theme::body_font(12.0),
         line_color,
     );
-    // A chevron: the block opens something
+    // A chevron: the block opens a page
     painter.text(
         pos2(rect.right() - 8.0, rect.center().y),
         Align2::CENTER_CENTER,
-        if player.is_some() { "▾" } else { "›" },
+        "›",
         theme::body_font(14.0),
         c::MUTED,
     );
-    if player.is_none() {
-        if response.clicked() {
-            signin::open(app, crate::account::Form::LogIn);
-        }
+    if !response.clicked() {
         return;
     }
-    if std::mem::take(&mut app.open_account_menu) {
-        egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&response));
-    }
-    let mut log_out = false;
-    egui::Popup::menu(&response)
-        .frame(widgets::menu_frame())
-        .width(rect.width())
-        .show(|ui| {
-            if widgets::menu_item(ui, t.manage_account, false).clicked() {
-                let _ = open::that(crate::account::MANAGE_URL);
-            }
-            if widgets::menu_item(ui, t.log_out, true).clicked() {
-                log_out = true;
-            }
-        });
-    if log_out {
-        signin::log_out(app, ui.ctx());
+    if player.is_none() {
+        signin::open(app, crate::account::Form::LogIn);
+    } else {
+        close_sign_in(app);
+        account_page::open(app, ui.ctx());
     }
 }
 
