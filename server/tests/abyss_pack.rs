@@ -15,6 +15,7 @@ use shared::messages::{ClientToServerMessage, PlayerFrameInput, ServerToClientMe
 use shared::players::game_mode::GameMode;
 use shared::players::Player;
 use shared::world::liquid::{flow_step, FALLING_LEVEL, WATER};
+use shared::world::WorldGenSettings;
 use shared::world::{
     well_surface, BlockData, BlockHitbox, BlockId, Chunk, ChunkMap, MobIntent, Veil,
 };
@@ -37,17 +38,28 @@ fn abyss() -> (tempfile::TempDir, shared::GameFolderPaths, IVec3) {
 /// checks that a real server answers the same.
 fn abyss_top() -> IVec3 {
     static TOP: std::sync::OnceLock<IVec3> = std::sync::OnceLock::new();
-    *TOP.get_or_init(|| {
-        let (_tmp, paths) = game_folder(&source_content().join("abyss"), "abyss");
-        let content = paths.assets_folder_path.join("content");
-        let (loaded, ..) = Content::load_packs(&content.join("rustcraft"), None).unwrap();
-        install(loaded);
-        let settings = shared::world::WorldGenSettings::default();
-        let mut mods = Mods::start_with(Some(&content), untimed_limits(), SEED, &settings);
-        mods.locate("abyss", IVec3::ZERO, &mut ServerWorldMap::default())
-            .flatten()
-            .expect("the shaft")
-    })
+    *TOP.get_or_init(|| top_in(SEED, &WorldGenSettings::default()))
+}
+
+/// What `abyss_top` is in the world of `seed` and `settings`.
+fn top_in(seed: u32, settings: &WorldGenSettings) -> IVec3 {
+    let (_tmp, paths) = game_folder(&source_content().join("abyss"), "abyss");
+    let content = paths.assets_folder_path.join("content");
+    let (loaded, ..) = Content::load_packs(&content.join("rustcraft"), None).unwrap();
+    install(loaded);
+    let mut mods = Mods::start_with(Some(&content), untimed_limits(), seed, settings);
+    mods.locate("abyss", IVec3::ZERO, &mut ServerWorldMap::default())
+        .flatten()
+        .expect("the shaft")
+}
+
+/// The flat world of `SEED`, whose places the pack's example `plan` printed: its generator with
+/// the pack's worldgen, and the centre column of its shaft at y 0.
+fn flat_abyss() -> (WorldGenerator, IVec3) {
+    let settings = WorldGenSettings::flat();
+    let (_tmp, paths) = game_folder(&source_content().join("abyss"), "abyss");
+    let (generator, _) = generator_and_mods_of(&paths, SEED, &settings);
+    (generator, top_in(SEED, &settings).with_y(0))
 }
 
 /// The Veil the pack's worldgen declares in its sky well, asked of the pack's mod in this process,
@@ -220,8 +232,8 @@ fn locate_abyss_points_at_the_middle_of_the_carved_shaft() {
 
 #[test]
 fn no_liquid_of_the_engine_stands_within_four_blocks_of_the_air() {
-    let (_tmp, paths, centre) = abyss();
-    let (modded, plain) = (generator(&paths, SEED), WorldGenerator::new(SEED));
+    let (modded, centre) = flat_abyss();
+    let plain = WorldGenerator::flat(SEED);
     let (mut pack, mut engine) = (Chunks::new(&modded), Chunks::new(&plain));
     // the chunk columns that the 8 compass directions cross from r 140 to the edge of the
     // region, 340 out: the wall and the lip, the rivers' gorges out to their ends
@@ -317,7 +329,7 @@ fn the_gameplay_init_takes_under_400_ms() {
         ..ModLimits::default()
     };
     for seed in [0, 1, 4, 7] {
-        let settings = shared::world::WorldGenSettings::default();
+        let settings = WorldGenSettings::default();
         let mut mods = Mods::start_with(Some(&content), limits, seed, &settings);
         let notices = mods.take_notices();
         assert!(notices.is_empty(), "seed {seed}: {notices:?}");
@@ -338,7 +350,7 @@ fn the_worldgen_load_takes_under_its_budget() {
     let packs = paths.assets_folder_path.join("content");
     for seed in [0, 1, 4, 7, 42] {
         let generator = WorldGenerator::new(seed);
-        let settings = shared::world::WorldGenSettings::default();
+        let settings = WorldGenSettings::default();
         let mut mods = Mods::start_with(Some(&packs), ModLimits::default(), seed, &settings);
         let worldgen = mods.worldgen(
             generator.terrain().clone(),
@@ -368,8 +380,7 @@ fn near(chunks: &mut Chunks, at: IVec3, reach: i32, block: BlockId) -> bool {
 /// this caught: brackets that stopped short of the Veil, or went down into it.
 #[test]
 fn a_staircase_of_brackets_goes_down_the_wall_to_the_veil() {
-    let (_tmp, paths, centre) = abyss();
-    let generator = generator(&paths, SEED);
+    let (generator, centre) = flat_abyss();
     let mut chunks = Chunks::new(&generator);
     let bracket = Some(named("abyss_bracket"));
     let (top, veil) = (abyss_top().y, veil());
@@ -400,8 +411,7 @@ fn a_staircase_of_brackets_goes_down_the_wall_to_the_veil() {
 /// wyvern egg on its floor, and a lantern fruit pod hanging under the giant's crown.
 #[test]
 fn le_doigt_has_its_nest_its_eggs_and_its_fruits() {
-    let (_tmp, paths, centre) = abyss();
-    let generator = generator(&paths, SEED);
+    let (generator, centre) = flat_abyss();
     let mut chunks = Chunks::new(&generator);
     let floor = centre + IVec3::new(27, 103, 28);
     assert!(near(&mut chunks, floor, 3, named("abyss_nest")), "the nest");
@@ -422,8 +432,7 @@ fn le_doigt_has_its_nest_its_eggs_and_its_fruits() {
 /// Vire, the path cut in the wall, starts from the lip on a floor of hewn stone.
 #[test]
 fn the_lip_has_its_falls_and_the_vire_a_floor() {
-    let (_tmp, paths, centre) = abyss();
-    let generator = generator(&paths, SEED);
+    let (generator, centre) = flat_abyss();
     let mut chunks = Chunks::new(&generator);
     let falling = Some((BlockId::Water, FALLING_LEVEL));
     // the rays, a 1200th of a turn apart, with falling water at y 0 from 170 to 280 out (the
@@ -466,8 +475,7 @@ fn the_lip_has_its_falls_and_the_vire_a_floor() {
 /// `the_lip_has_its_falls_and_the_vire_a_floor` takes the Vire's.
 #[test]
 fn each_curtain_falls_into_a_basin_of_still_water() {
-    let (_tmp, paths, centre) = abyss();
-    let generator = generator(&paths, SEED);
+    let (generator, centre) = flat_abyss();
     let mut chunks = Chunks::new(&generator);
     let water = |level: u8| Some((BlockId::Water, level));
     for ((x, z), sheet) in [
@@ -2118,10 +2126,9 @@ fn summon_puts_a_creature_of_the_abyss_at_a_point() {
 fn the_ground_around_the_abyss() {
     let path = std::env::var("ABYSS_GROUND").expect("ABYSS_GROUND, the file to write");
     let seed = std::env::var("ABYSS_SEED").map_or(SEED, |seed| seed.parse().unwrap());
-    let (_tmp, paths) = game_folder(&source_content().join("abyss"), "abyss");
-    let centre = locate(&paths, seed, "abyss");
-    println!("/locate abyss of seed {seed}: {centre}");
-    let generator = WorldGenerator::new(seed);
+    let centre = top_in(seed, &WorldGenSettings::flat());
+    println!("/locate abyss of the flat world of seed {seed}: {centre}");
+    let generator = WorldGenerator::flat(seed);
     let half = 360;
     let mut words = vec![seed as i32, centre.x, centre.z, half];
     for x in -half..=half {

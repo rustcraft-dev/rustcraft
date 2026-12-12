@@ -170,7 +170,7 @@ impl GameFolder {
         let mut saved = Player::new(
             id,
             player.to_string(),
-            WorldGenerator::new(42).spawn_position(),
+            WorldGenerator::flat(42).spawn_position(),
             Transform::default(),
         );
         saved.progress.achievements = Achievement::ALL.to_vec();

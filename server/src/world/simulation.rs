@@ -2142,7 +2142,7 @@ mod tests {
 
     #[test]
     fn the_animals_of_far_chunks_are_born_once_a_player_comes_near_and_once_only() {
-        let generator = WorldGenerator::new(42);
+        let generator = WorldGenerator::flat(42);
         // A player 43 chunks away, its render distance generating the land of herds
         let land = IVec2::new(-16, 40);
         let mut generating = ServerWorldMap::default();

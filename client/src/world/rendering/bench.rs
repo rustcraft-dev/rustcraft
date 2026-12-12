@@ -144,7 +144,7 @@ impl Scene {
     fn generate_seeded(&self, seed: u32) -> ChunkMap {
         let positions = self.chunk_positions();
         let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-        let generator = &server::WorldGenerator::new(seed);
+        let generator = &server::WorldGenerator::flat(seed);
         let chunks: Vec<_> = std::thread::scope(|scope| {
             let workers: Vec<_> = positions
                 .chunks(positions.len().div_ceil(threads))
@@ -813,7 +813,7 @@ impl Drawing {
                     if let Some(mut map) = images.get_mut(&materials.climate_map) {
                         fill_climate_map(
                             &mut map,
-                            &TerrainNoises::new(seed),
+                            &TerrainNoises::flat(seed),
                             &columns,
                             BiomeBlend::default(),
                         );
@@ -1385,7 +1385,7 @@ fn bench_opaque_pass() {
     AsyncComputeTaskPool::get_or_init(TaskPool::default);
     let mut drawing = Drawing::new(lavapipe);
     drawing.time_gpu_frames();
-    let spawn = server::WorldGenerator::new(SEED).spawn_position();
+    let spawn = server::WorldGenerator::flat(SEED).spawn_position();
     let center = spawn.as_ivec3().div_euclid(IVec3::splat(CHUNK_SIZE));
     let world = super::fill::generate(center, SEED);
     let looks = drawing

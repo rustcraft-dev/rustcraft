@@ -627,7 +627,7 @@ mod tests {
 
     #[test]
     fn each_column_is_written_where_the_shader_reads_it_also_west_and_north_of_the_origin() {
-        let noises = TerrainNoises::new(42);
+        let noises = TerrainNoises::flat(42);
         let mut map = new_climate_map();
         let columns = [IVec2::new(-1, -2), IVec2::new(3, 0)];
         let unblended = BiomeBlend { radius: 0 };
@@ -647,7 +647,7 @@ mod tests {
 
     #[test]
     fn what_falls_on_a_column_is_read_back_from_the_map() {
-        let noises = TerrainNoises::new(42);
+        let noises = TerrainNoises::flat(42);
         let mut map = new_climate_map();
         fill_climate_map(
             &mut map,
@@ -672,7 +672,7 @@ mod tests {
 
     #[test]
     fn a_column_takes_the_mean_of_the_square_around_it_across_chunk_borders() {
-        let noises = TerrainNoises::new(42);
+        let noises = TerrainNoises::flat(42);
         // Across the border of a desert and the sea, then on the corners of a chunk
         let column = IVec2::new(723, 80).div_euclid(IVec2::splat(CHUNK_SIZE));
         for radius in [1, MAX_BIOME_BLEND] {
@@ -693,7 +693,7 @@ mod tests {
 
     #[test]
     fn the_blend_fades_the_colour_across_the_border_of_two_biomes() {
-        let noises = TerrainNoises::new(42);
+        let noises = TerrainNoises::flat(42);
         let blend = BiomeBlend { radius: 3 };
         // Along x from a column, the first one of another biome
         // in a desert by the sea
@@ -785,7 +785,7 @@ mod tests {
         app.add_plugins((MinimalPlugins, AssetPlugin::default()))
             .init_asset::<Image>()
             .add_message::<ChunkLoadEvent>()
-            .insert_resource(WorldBiomes(Arc::new(TerrainNoises::new(42))))
+            .insert_resource(WorldBiomes(Arc::new(TerrainNoises::flat(42))))
             .insert_resource(BiomeBlend { radius: 2 })
             .init_resource::<ClimateMap>()
             .init_resource::<ClimateWrites>()
@@ -838,7 +838,7 @@ mod tests {
 
     #[test]
     fn a_new_biome_blend_colours_the_columns_held_again() {
-        let noises = TerrainNoises::new(42);
+        let noises = TerrainNoises::flat(42);
         // A column on the border of two biomes, and the chunk it is in
         let z = 80;
         let start = noises.column_shape(648, z).biome;
@@ -850,7 +850,7 @@ mod tests {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .add_message::<ChunkLoadEvent>()
-            .insert_resource(WorldBiomes(Arc::new(TerrainNoises::new(42))))
+            .insert_resource(WorldBiomes(Arc::new(TerrainNoises::flat(42))))
             .insert_resource(BiomeBlend { radius: 3 })
             .init_resource::<ClimateMap>()
             .init_resource::<ClimateWrites>()
@@ -885,7 +885,7 @@ mod tests {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .add_message::<ChunkLoadEvent>()
-            .insert_resource(WorldBiomes(Arc::new(TerrainNoises::new(42))))
+            .insert_resource(WorldBiomes(Arc::new(TerrainNoises::flat(42))))
             .insert_resource(BiomeBlend { radius: 3 })
             .init_resource::<ClimateMap>()
             .init_resource::<ClimateWrites>()
@@ -937,7 +937,7 @@ mod tests {
 
     #[test]
     fn each_texel_tells_the_kind_of_its_own_column_unblended() {
-        let noises = TerrainNoises::new(42);
+        let noises = TerrainNoises::flat(42);
         // Across the border of a desert, where nothing falls, and of a biome where rain does
         let z = 80;
         let border = (648i32..1048)
@@ -967,7 +967,7 @@ mod tests {
             def.look.water = Some(shared::world::Tint::new([200, 120, 40], 0.8));
         });
         let biomes = Arc::new(registry.finish().unwrap());
-        TerrainNoises::with(42, &shared::world::WorldGenSettings::default(), biomes)
+        TerrainNoises::with(42, &shared::world::WorldGenSettings::flat(), biomes)
     }
 
     #[test]

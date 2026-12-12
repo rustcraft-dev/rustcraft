@@ -58,7 +58,7 @@ impl Harness {
 
 /// Where a player stands on the ground 12 blocks east of the spawn of the world of the seed 42.
 fn away_from_the_spawn() -> Vec3 {
-    let generator = WorldGenerator::new(42);
+    let generator = WorldGenerator::flat(42);
     let spawn = generator.spawn_position();
     let (x, z) = (spawn.x.floor() as i32 + 12, spawn.z.floor() as i32);
     let ground = generator.terrain().column_shape(x, z).height;

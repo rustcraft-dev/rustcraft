@@ -134,8 +134,7 @@ fn generation_around(name: &str, centre: IVec3) {
     let start = Instant::now();
     for chunk_pos in cube_around(centre, radius) {
         let one = Instant::now();
-        // the places of this bench are those of the flat world of `SEED`
-        let chunk = black_box(WorldGenerator::flat(SEED).generate_chunk(chunk_pos));
+        let chunk = black_box(generate_chunk(chunk_pos, SEED));
         let time = micros(one);
         for (pos, block) in chunk.iter() {
             (chunk_pos, pos, block.id.index() as u32).hash(&mut checksum);
@@ -262,10 +261,7 @@ fn atlas_with_reliefs() -> std::sync::Arc<shared::world::Biomes> {
 fn bench_relief_generation() {
     use shared::world::{Biomes, TerrainNoises, WorldGenSettings};
     const RUNS: usize = 3;
-    let settings = WorldGenSettings {
-        round: false,
-        ..Default::default()
-    };
+    let settings = WorldGenSettings::flat();
     let sets = [
         ("atlas", Biomes::atlas()),
         ("reliefs", atlas_with_reliefs()),

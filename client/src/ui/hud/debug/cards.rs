@@ -541,7 +541,7 @@ mod tests {
         assert_eq!(world.get::<Text>(text).unwrap().0, "N/A");
 
         // A forest for the seed 42, pinned by `terrain_is_pinned_for_a_fixed_seed` on the server
-        world.insert_resource(WorldBiomes(Arc::new(TerrainNoises::new(42))));
+        world.insert_resource(WorldBiomes(Arc::new(TerrainNoises::flat(42))));
         world.run_system_once(write_position).unwrap();
         assert_eq!(world.get::<Text>(text).unwrap().0, "Forest");
     }

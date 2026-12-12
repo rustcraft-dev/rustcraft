@@ -131,7 +131,7 @@ fn a_coast(seed: u32) -> (bevy::prelude::Vec2, bevy::prelude::Vec2) {
     use shared::world::terrain::{TerrainNoises, SEA_LEVEL};
     use std::f32::consts::{FRAC_PI_4, TAU};
 
-    let terrain = TerrainNoises::new(seed);
+    let terrain = TerrainNoises::flat(seed);
     let shape = |at: Vec2| terrain.column_shape(at.x.floor() as i32, at.y.floor() as i32);
     let open_sea = |at: Vec2| {
         let shape = shape(at);

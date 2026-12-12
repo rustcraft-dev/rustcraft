@@ -1252,7 +1252,7 @@ fn setup() -> Setup {
         .collect();
     install_content();
     let surfaces = (std::env::var("CENSUS_PRIOR").as_deref() != Ok("none")).then(|| {
-        let noises = std::sync::Arc::new(shared::world::TerrainNoises::new(seed(&save)));
+        let noises = std::sync::Arc::new(shared::world::TerrainNoises::flat(seed(&save)));
         TerrainSurfaces::new(noises, std::sync::Arc::from([]))
     });
     SURFACES.set(surfaces).ok();

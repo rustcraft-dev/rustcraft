@@ -29,7 +29,7 @@ fn snapshot_the_lair_the_boss_and_the_credits() {
     let noon = 10 * DAY_DURATION_IN_TICKS + NOON_IN_DAY;
     let heart = lair::heart(lair::centre(
         SEED,
-        &TerrainNoises::new(SEED),
+        &TerrainNoises::flat(SEED),
         shared::world::depths::Underground::Deep,
     ));
     let stand = heart + Vec3::new(0., 0.95, 18.);

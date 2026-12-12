@@ -365,10 +365,19 @@ pub fn generator(paths: &GameFolderPaths, seed: u32) -> WorldGenerator {
 
 /// `generator`, with the mods whose notices tell what befell its worldgen mods.
 pub fn generator_and_mods(paths: &GameFolderPaths, seed: u32) -> (WorldGenerator, Mods) {
-    let generator = WorldGenerator::new(seed);
+    generator_and_mods_of(paths, seed, &shared::world::WorldGenSettings::default())
+}
+
+/// `generator_and_mods`, for the world of `settings`.
+pub fn generator_and_mods_of(
+    paths: &GameFolderPaths,
+    seed: u32,
+    settings: &shared::world::WorldGenSettings,
+) -> (WorldGenerator, Mods) {
+    let biomes = shared::world::Biomes::of(settings.biomes);
+    let generator = WorldGenerator::with(seed, settings, biomes);
     let packs = paths.assets_folder_path.join("content");
-    let settings = shared::world::WorldGenSettings::default();
-    let mut mods = Mods::start_with(Some(&packs), untimed_limits(), seed, &settings);
+    let mut mods = Mods::start_with(Some(&packs), untimed_limits(), seed, settings);
     let terrain = generator.terrain().clone();
     let bottom = generator.underground().bottom();
     let worldgen = mods

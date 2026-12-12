@@ -113,7 +113,7 @@ fn golden_in_the_made_up_world() -> UiGolden {
         Mob::of(0, &ServerMob::new(MobKind::Gnawer, Vec3::ZERO)),
         GlobalTransform::from_xyz(22.0, 64.0, 30.0),
     ));
-    world.insert_resource(WorldBiomes(Arc::new(TerrainNoises::new(42))));
+    world.insert_resource(WorldBiomes(Arc::new(TerrainNoises::flat(42))));
 
     golden.run_system(compute_minimap_colors);
     golden.run_system(start_minimap_surface);

@@ -244,6 +244,15 @@ impl Default for WorldGenSettings {
 }
 
 impl WorldGenSettings {
+    /// The settings of a world of the default type whose land is flat, as that of the worlds made
+    /// before the round ones: the tests and the benches know places of its seeds.
+    pub fn flat() -> Self {
+        Self {
+            round: false,
+            ..Self::default()
+        }
+    }
+
     /// The settings of a world saved before its generation settings were: the default type,
     /// without villages nor dungeons, shallow, its great structures to be measured, of the
     /// Classic biomes.
@@ -829,6 +838,12 @@ impl TerrainNoises {
     /// The noises of a new default world, of the Atlas biomes.
     pub fn new(seed: u32) -> Self {
         let settings = WorldGenSettings::default();
+        Self::with(seed, &settings, Biomes::of(settings.biomes))
+    }
+
+    /// The noises of a flat world otherwise like a new one (`WorldGenSettings::flat`).
+    pub fn flat(seed: u32) -> Self {
+        let settings = WorldGenSettings::flat();
         Self::with(seed, &settings, Biomes::of(settings.biomes))
     }
 

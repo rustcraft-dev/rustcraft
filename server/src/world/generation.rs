@@ -1324,14 +1324,9 @@ impl WorldGenerator {
         Self::with(seed, &settings, Biomes::of(settings.biomes))
     }
 
-    /// The generator of a flat world, as those saved before the round ones, whose places the
-    /// tests know.
-    #[cfg(test)]
-    pub(crate) fn flat(seed: u32) -> Self {
-        let settings = WorldGenSettings {
-            round: false,
-            ..Default::default()
-        };
+    /// The generator of a flat world otherwise like a new one (`WorldGenSettings::flat`).
+    pub fn flat(seed: u32) -> Self {
+        let settings = WorldGenSettings::flat();
         Self::with(seed, &settings, Biomes::of(settings.biomes))
     }
 
@@ -2318,10 +2313,10 @@ impl WorldGenerator {
     }
 }
 
-/// Generates one chunk of the world of `seed`, building its noises for it alone: a caller that
+/// Generates one chunk of the flat world of `seed` (`WorldGenSettings::flat`), building its noises for it alone: a caller that
 /// generates many chunks keeps a [`WorldGenerator`] instead.
 pub fn generate_chunk(chunk_pos: IVec3, seed: u32) -> Chunk {
-    WorldGenerator::new(seed).generate_chunk(chunk_pos)
+    WorldGenerator::flat(seed).generate_chunk(chunk_pos)
 }
 
 #[cfg(test)]
@@ -2331,11 +2326,6 @@ mod tests {
     use std::ops::Range;
 
     /// Whether `block` is part of the ground, not water nor something growing on it.
-    /// A chunk of the flat world of `seed` (`WorldGenerator::flat`).
-    fn generate_chunk(chunk_pos: IVec3, seed: u32) -> Chunk {
-        WorldGenerator::flat(seed).generate_chunk(chunk_pos)
-    }
-
     fn is_ground(block: BlockId) -> bool {
         !matches!(block, BlockId::Water) && precedence(block) == precedence(BlockId::Stone)
     }
