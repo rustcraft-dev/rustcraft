@@ -134,7 +134,16 @@ impl VaultSky {
             };
         }
         let curvature = curvature_in(&sight.solar, sight.eye.y);
-        let shown = globe::presence_on_the_ball(rise);
+        let height = match sight.solar.land {
+            Some(_) => land_radius(&sight.solar) * (1. / earth_seen(sight) - 1.),
+            None => height,
+        };
+        // the limb of a round Earth is its horizon from the ground up
+        let shown = if sight.solar.land.is_some() {
+            1.
+        } else {
+            globe::presence_on_the_ball(rise)
+        };
         // up at once by a few kilometres: the horizon of the sky lies under a camera close to a
         // planet only if it is tiny
         let lift = sky_lift(rise).hypot(LIFTED_OVER_THE_BALL * shown);
@@ -161,9 +170,42 @@ const LIFTED_OVER_THE_BALL: f32 = 3_000.;
 /// How thick the air of the sky is at its thinnest, against the Earth's.
 const THINNEST: f32 = 0.002;
 
+/// The radius of the ball the land of `solar` is laid on, in blocks of the land: that of its sheets
+/// if it is round, larger than the Earth is in space.
+pub fn land_radius(solar: &Solar) -> f32 {
+    let round = solar.land.map(|land| land.radius() as f32);
+    round.unwrap_or(solar.earth)
+}
+
+/// The heights over which a round Earth turns from what its land is from the ground, where the
+/// sky's air and clouds are drawn, to the ball seen from space.
+const FROM_SPACE: [f32; 2] = [600., 1500.];
+
+/// How much of a round Earth is as seen from space at the height `y` (`FROM_SPACE`).
+pub fn from_space(y: f32) -> f32 {
+    smoothstep(FROM_SPACE[0], FROM_SPACE[1], y)
+}
+
+/// The radius of the Earth of `sight`, under its ceiling, against how far its middle is: the
+/// sine of the angle it is seen under, as the chart of a round one has it (`world::chart`).
+pub fn earth_seen(sight: &Sight) -> f32 {
+    let (solar, eye) = (&sight.solar, sight.eye);
+    let seen = match &solar.land {
+        Some(land) => {
+            let (_, scale) = land.lay(f64::from(eye.x), f64::from(eye.z));
+            1. / land.swell(f64::from(eye.y), scale) as f32
+        }
+        None => solar.earth / (solar.earth + eye.y - SEA_LEVEL as f32).max(solar.earth),
+    };
+    seen.min(1.)
+}
+
 /// 1 / the radius the ground is bent onto at the height `y` of the world of `solar`: flat up to
-/// its sky, the ball of the Earth from well under its ceiling.
+/// its sky, the ball of the Earth from well under its ceiling; that ball everywhere if it is round.
 pub fn curvature_in(solar: &Solar, y: f32) -> f32 {
+    if solar.land.is_some() {
+        return 1. / land_radius(solar);
+    }
     let (low, high) = (solar.sky as f32, solar.ceiling as f32);
     let climbed = ((y - low) / (0.6 * (high - low))).clamp(0., 1.);
     // soon enough for the limb to come nearer than where the globe ends

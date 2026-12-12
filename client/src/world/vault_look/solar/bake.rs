@@ -3,7 +3,8 @@
 //! of a texture however large it is seen, and does not shimmer seen small.
 //!
 //! The Earth's is the world itself (`EarthLand`): the land wrapped from where one left, column
-//! for column (`Solar::column_under`). A planet's (`PlanetGround`) is drawn from the map colours
+//! for column (`Solar::column_under`), or, round, every column at its place of the ball
+//! (`Sheets::column_under`). A planet's (`PlanetGround`) is drawn from the map colours
 //! of its blocks, in the kind of relief its pack says.
 
 use std::sync::Arc;
@@ -15,7 +16,7 @@ use bevy::render::render_resource::{
     Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension,
 };
 use shared::world::solar::{sky_axis, Planet, Solar, Terrain};
-use shared::world::SEA_LEVEL;
+use shared::world::{Sheets, SEA_LEVEL};
 
 use crate::ui::hud::minimap::colors::MinimapColors;
 use crate::world::celestial::smoothstep;
@@ -255,10 +256,41 @@ impl EarthLand {
         };
         column.round().as_ivec2()
     }
+
+    /// The ground of a round Earth toward `way`: that of its column, as high as it stands on the
+    /// ball, the chunks around the player going on into it.
+    fn round(&self, land: &Sheets, way: Vec3) -> Ground {
+        let column = land.column_under(way.as_dvec3()).floor().as_ivec2();
+        let (surface, biome, in_well) = self.surfaces.column(column.x, column.y);
+        let look = &self.surfaces.noises.biomes().get(biome).look;
+        let (y, color) = paint(surface, look.map_colour, in_well);
+        let sea = surface < SEA_LEVEL && !in_well;
+        let mottled = 1. + 0.5 * fbm(7, way, 60., 3);
+        Ground {
+            color: if sea {
+                color * SEA
+            } else {
+                from_space(color) * mottled
+            },
+            shine: if sea { 1. } else { 0. },
+            height: height_on(land, column, y),
+        }
+    }
+}
+
+/// How high over the ball of the sheets `land` the height `y` of the column `column` stands, in
+/// blocks of the land at the sea (`docs/rfcs/round-earth.md`).
+pub fn height_on(land: &Sheets, column: IVec2, y: f32) -> f32 {
+    let (_, scale) = land.lay(f64::from(column.x), f64::from(column.y));
+    let lifted = f64::from(y - land.sea as f32) * scale / land.radius();
+    (land.radius() * lifted.exp_m1()) as f32
 }
 
 impl GroundOf for EarthLand {
     fn at(&self, way: Vec3) -> Ground {
+        if let Some(land) = &self.solar.land {
+            return self.round(land, way);
+        }
         let column = self.column(way);
         let (surface, biome, in_well) = self.surfaces.column(column.x, column.y);
         let look = &self.surfaces.noises.biomes().get(biome).look;

@@ -3,11 +3,11 @@
 // the chunks around the camera are shown, it sinks under them, and they cover it.
 
 #import bevy_pbr::{
-    mesh_view_bindings::view,
+    mesh_view_bindings::{fog, view},
     view_transformations::position_world_to_clip,
 }
 #import rustcraft::ball::{Ball, UNBENT, ball_light, to_map}
-#import rustcraft::sky::{dust_toward, has_sky, sky_radiance, through_the_dust}
+#import rustcraft::sky::{dust_toward, has_sky, horizon_direction, sky_radiance, through_the_dust}
 
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> ball: Ball;
 @group(#{MATERIAL_BIND_GROUP}) @binding(101) var ground_map: texture_cube<f32>;
@@ -33,7 +33,7 @@ fn vertex(vertex: Vertex) -> VertexOutput {
     // Seen small, its mountains would make a pebble of it
     let apart = length(ball.centre.xyz - view.world_position) / ball.centre.w;
     let relief = 1.0 - 0.7 * smoothstep(4.0, 12.0, apart);
-    var at = ball.centre.xyz + up * (ball.centre.w + height * ball.zoom * relief);
+    var at = ball.centre.xyz + up * (ball.centre.w + height * relief * ball.raised);
     if ball.inset > 0.0 {
         // under the chunks shown, and up to its ground from their edge on
         let apart = abs(at - view.world_position);
@@ -63,6 +63,17 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     );
     if ball.near > 0.0 {
         color = through_the_dust(color, distance);
+#ifdef DISTANCE_FOG
+        // as the chunks before it (`chunk.wgsl`)
+        let amount = smoothstep(fog.be.x, fog.be.y, distance);
+        if amount > 0.0 {
+            var sky = fog.base_color.rgb;
+            if fog.base_color.a == 0.0 && has_sky() {
+                sky = sky_radiance(horizon_direction(dir), 0.0);
+            }
+            color = mix(color, sky, amount);
+        }
+#endif
     } else {
         // another ball, past all the dust of the one the camera is on
         let dust = dust_toward(dir);

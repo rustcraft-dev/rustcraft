@@ -3,10 +3,12 @@ use shared::world::{liquid::eye_liquid, BlockId};
 use shared::CHUNK_SIZE;
 
 use crate::world::celestial::{smoothstep, sun_height, CelestialBody};
+use crate::world::chart::WorldChart;
 use crate::world::lightning::Lightning;
 use crate::world::overcast::Overcast;
 use crate::world::time::ClientTime;
 use crate::world::under_veil::{sky_tick, UnderVeil};
+use crate::world::vault_look::globe::GlobeReach;
 use crate::world::vault_look::solar::sky::SolarSky;
 use crate::world::vault_look::{vault_sky, VaultRise};
 use crate::world::weather::ClientWeather;
@@ -116,8 +118,8 @@ pub fn underwater_fog_system(
         Option<Res<SolarSky>>,
         Option<Res<BiomeAir>>,
     ),
-    render_distance: Res<RenderDistance>,
-    server_limit: Option<Res<ServerRenderDistanceLimit>>,
+    (render_distance, server_limit): (Res<RenderDistance>, Option<Res<ServerRenderDistanceLimit>>),
+    (chart, globe): (Option<Res<WorldChart>>, Option<Res<GlobeReach>>),
     mut cameras: Query<
         (
             Entity,
@@ -135,6 +137,9 @@ pub fn underwater_fog_system(
     // Every chunk within the render distance of the chunk of the player is shown: the edge is
     // at least this far from the player along x and z
     let edge = (distance * CHUNK_SIZE as u32) as f32;
+    // and a round world goes on past them, up to its limb (`vault_look::solar::ball`)
+    let round = chart.is_some_and(|chart| chart.get().is_some());
+    let beyond = globe.and_then(|globe| globe.0).filter(|_| round);
     let solar = solar.and_then(|solar| solar.0);
     let air = air.as_deref().map(|air| air.shown);
     for (entity, transform, mut camera, fog, marked) in &mut cameras {
@@ -170,7 +175,12 @@ pub fn underwater_fog_system(
                 let (start, end) = match solar {
                     Some(sky) if sky.ground.w > 0. => (NO_FOG, NO_FOG * 2.0),
                     _ => {
-                        let (start, end) = overcast.fog_range(edge);
+                        let (mut start, mut end) = overcast.fog_range(edge);
+                        if let Some(reach) = beyond {
+                            let (far_start, far_end) = overcast.fog_range(reach.max(edge));
+                            start = far_start.lerp(start, overcast.level);
+                            end = far_end.lerp(end, overcast.level);
+                        }
                         air.map_or((start, end), |air| air.fog_range(start, end))
                     }
                 };

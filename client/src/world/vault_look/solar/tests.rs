@@ -4,16 +4,19 @@ use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 use shared::world::solar::{moon_orbit, Orbit, Planet, Solar, Terrain};
 use shared::world::{
-    global_block_to_chunk_pos, BlockData, BlockDirection, BlockId, Body, Chunk, ChunkMap,
+    global_block_to_chunk_pos, BlockData, BlockDirection, BlockId, Body, Chunk, ChunkMap, Globes,
+    Sheets,
 };
 use shared::{CHUNK_SIZE, DAY_DURATION_IN_TICKS, MIDNIGHT_IN_DAY, NOON_IN_DAY};
 
-use super::ball::{earth_params, planet_params, unit_ball, Lighting};
+use super::bake::height_on;
+use super::ball::{earth_params, planet_params, under_the_ceiling, unit_ball, Lighting};
 use super::sky::{sky_of, Sky, SolarSky};
 use super::survey::surface;
 use crate::world::celestial::{
     celestial_light_system, sky_rotation, update_celestial_bodies, CelestialRoot, SkyLight,
 };
+use crate::world::chart::{Ball, Chart};
 use crate::world::solar::Sight;
 use crate::world::time::ClientTime;
 
@@ -125,7 +128,7 @@ fn every_ball_keeps_its_place_its_size_and_its_light_over_a_crossing() {
             let ranks = (0..solar.planets.len()).map(Some);
             for ball in ranks.chain([None]) {
                 let params = |sight: &Sight, sky: &Sky| match ball {
-                    Some(rank) => planet_params(sight, sky, LIGHT, rank, 0.01),
+                    Some(rank) => planet_params(sight, sky, LIGHT, rank, 0.01, None),
                     None => earth_params(sight, sky, LIGHT, 0.01),
                 };
                 let (was, is) = (params(&before, &sky), params(&after, &then));
@@ -305,5 +308,47 @@ fn the_ground_of_a_planet_is_read_from_its_chunks_wherever_it_was_painted() {
         let (block, height) = surface(&map, planet, Vec3::Y, painted).expect("a ground");
         assert_eq!(block, BlockId::Ice, "from {painted}");
         assert!((height - 4.5).abs() <= 1., "from {painted}: {height}");
+    }
+}
+
+/// The bug caught: a step all around the chunks shown, or the land past them another than theirs.
+#[test]
+fn the_ball_of_a_round_earth_goes_on_where_the_chunks_end() {
+    let land = Sheets::earth();
+    let round = Arc::new(Solar {
+        land: Some(land),
+        ..(*system()).clone()
+    });
+    let ball = Arc::new(Ball::new(land));
+    let half = land.half() as f32;
+    let eyes =
+        [(0., 0.), (0.4, -0.7), (0.995, 0.2)].map(|(x, z)| Vec3::new(x * half, 130., z * half));
+    for eye in eyes {
+        let sight = sight(&round, eye, 0., IVec2::ZERO);
+        let sky = sky_at(&sight);
+        let chart = Chart::new(ball.clone(), eye);
+        let drawn = under_the_ceiling(
+            earth_params(&sight, &sky, LIGHT, 0.01),
+            &chart,
+            &sight,
+            &sky,
+            LIGHT,
+        );
+        let globes = Globes::of(Some(land), None);
+        for (aside, y) in [
+            (Vec3::X, 70.),
+            (Vec3::NEG_Z, 63.),
+            (Vec3::new(-0.6, 0., 0.8), 180.),
+        ] {
+            let at = globes.point((eye + aside * 400.).with_y(y));
+            let column = at.xz().floor().as_ivec2();
+            let way = land.out(f64::from(at.x), f64::from(at.z)).as_vec3();
+            let up = Quat::from_vec4(drawn.turn).inverse() * way;
+            let height = height_on(&land, column, y) * drawn.raised;
+            let ground = drawn.centre.truncate() + up * (drawn.centre.w + height);
+            let chunks = chart.point(at);
+            let off = ground.distance(chunks);
+            assert!(off < 1., "{eye} {at}: {off} from {chunks}");
+        }
     }
 }

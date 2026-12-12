@@ -171,10 +171,6 @@ impl Chart {
         &self.ball.sheets
     }
 
-    pub fn centre(&self) -> Vec3 {
-        self.centre
-    }
-
     /// The middle of the ball, and its radius at the height of the sea, in the picture.
     pub fn globe(&self) -> (Vec3, f32) {
         let lift = self.lift(0.0, f64::from(self.sheets().sea));
@@ -281,7 +277,8 @@ impl WorldChart {
     /// for the frame.
     pub fn seen_from(&self, eye: Vec3) -> Option<Chart> {
         let chart = self.chart.as_ref()?;
-        Some(Chart::new(chart.ball.clone(), eye))
+        let over_it = chart.sheets().holds(eye);
+        over_it.then(|| Chart::new(chart.ball.clone(), eye))
     }
 
     /// The way from the column `(x, z)` to its place on the maps of the ground around the player
@@ -764,9 +761,10 @@ mod tests {
                     let chart = Chart::new(ball.clone(), eye);
                     assert_eq!(chart.point(eye), eye);
                     for way in [Vec3::X, Vec3::Y, Vec3::Z, Vec3::new(-0.5, -0.7, 0.5)] {
-                        // (the table is flat between its nodes, which shows on a small ball)
+                        // (the sheets lean a little toward their corners, and the table is flat
+                        // between its nodes, which shows on a small ball)
                         let off = chart.point(eye + way * 0.25).distance(eye + way * 0.25);
-                        assert!(off < 0.25 / 10.0, "{eye} {way}: {off}");
+                        assert!(off < 0.25 / 5.0, "{eye} {way}: {off}");
                     }
                 }
             }

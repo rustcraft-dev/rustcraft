@@ -35,7 +35,7 @@ use std::sync::Arc;
 
 use super::solar::ball::{earth_params, BallBakes, BallParams, Lighting};
 use super::solar::sky::SolarSky;
-use super::{curvature_in, VaultRise, VaultSky};
+use super::{curvature_in, land_radius, VaultRise, VaultSky};
 use crate::frame_work::{self, Work};
 use crate::portal::PortalCamera;
 use crate::shader_assets::{embed_shader, embedded_shader};
@@ -128,6 +128,15 @@ impl MaterialExtension for GlobeLook {
 
 pub type GlobeMaterial = ExtendedMaterial<StandardMaterial, GlobeLook>;
 
+/// How far the limb of a ball of radius `radius` is from `height` over it.
+fn limb_distance(height: f32, radius: f32) -> f32 {
+    let height = height.max(0.);
+    (height * (2. * radius + height)).sqrt()
+}
+
+/// How far past the limb of a round Earth its mountains show, in blocks.
+const PAST_THE_LIMB: f32 = 1500.;
+
 /// How far from the camera the globe reaches while it is shown, for the horizon skirt to stand
 /// past it (`shaders::follow_camera_with_horizon`).
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
@@ -159,11 +168,12 @@ pub fn presence_on_the_ball(rise: f32) -> f32 {
     smoothstep(0., 0.07, rise)
 }
 
-/// Whether the ball of the Earth is drawn rather than the globe: out of the world, from
+/// Whether the ball of the Earth is drawn rather than the globe: always a round one, out of the world, from
 /// `BALL_FROM` up, and while the globe is not built yet (`built`) for one who comes down.
 pub fn gives_way_to_the_ball(sight: &Sight, bakes: &BallBakes, built: bool) -> bool {
     let y = sight.eye.y;
     sight.frame != Frame::Earth
+        || sight.solar.land.is_some()
         || y >= BALL_FROM
         || !built && bakes.earth_is_painted() && y >= RAISED[0]
 }
@@ -394,6 +404,17 @@ pub(super) fn globe_system(
         Some(sight) => Some(sight.eye),
         None => cameras.iter().next().map(GlobalTransform::translation),
     };
+    // A round Earth is its own ball, at every height (`solar::ball`)
+    if let Some(sight) = sight.filter(|sight| {
+        sight.frame == Frame::Earth && sight.solar.land.is_some() && bakes.earth_is_painted()
+    }) {
+        for (globe, ..) in &globes {
+            commands.entity(globe).despawn();
+        }
+        let limb = limb_distance(sight.eye.y - SEA_LEVEL as f32, land_radius(&sight.solar));
+        reach.set_if_neq(GlobeReach(Some(limb + PAST_THE_LIMB)));
+        return;
+    }
     let over_the_world = rise.0 > 0. && sight.is_none_or(|sight| sight.frame == Frame::Earth);
     let (Some(eye), Some(surfaces), Some(resources), true) =
         (eye, surfaces, resources, over_the_world)

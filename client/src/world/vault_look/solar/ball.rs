@@ -27,6 +27,7 @@ use shared::world::{vertical_render_distance, TerrainNoises};
 use shared::{CHUNK_SIZE, DAY_DURATION_IN_TICKS};
 
 use super::super::globe::{gives_way_to_the_ball, GlobeReach};
+use super::super::{earth_seen, from_space, land_radius};
 use super::bake::{self, BallMaps, Clouds, EarthLand, Ground, PlanetGround};
 use super::sky::{Sky, SolarSky};
 use crate::frame_work::{self, Work};
@@ -35,6 +36,7 @@ use crate::shader_assets::embedded_shader;
 use crate::state::GameState;
 use crate::ui::hud::minimap::colors::MinimapColors;
 use crate::world::celestial::smoothstep;
+use crate::world::chart::{Chart, WorldChart};
 use crate::world::lighting::TerrainSurfaces;
 use crate::world::overcast::Overcast;
 use crate::world::rendering::shaders::ShaderFeatures;
@@ -47,6 +49,8 @@ use crate::world::{
 
 /// How many squares a face of the mesh of a ball has along each side.
 const CELLS: usize = 96;
+/// How thick the air of a round Earth is from the ground, which tints its land toward the horizon.
+const GROUND_AIR: f32 = 0.5;
 /// How far a planet's ball sinks under the chunks shown, in blocks: under its canyons and its
 /// craters. And within how many blocks of the camera none of it is drawn: a shaft dug deeper
 /// shows its bottom.
@@ -103,7 +107,6 @@ pub struct BallParams {
     pub texel: f32,
     pub dust: f32,
     pub raised: f32,
-    pub zoom: f32,
 }
 
 /// What `ball.wgsl` draws a ball with.
@@ -391,12 +394,14 @@ pub fn bake_system(
     let noises = biomes
         .map(|biomes| biomes.0.clone())
         .filter(|noises| !noises.is_void());
-    let seen = sight.frame != Frame::Earth || sight.eye.y > solar.sky as f32 * 0.5;
+    // a round Earth goes on past the chunks, from the ground too
+    let round = solar.land.is_some();
+    let seen = round || sight.frame != Frame::Earth || sight.eye.y > solar.sky as f32 * 0.5;
     if let Some(noises) = noises.filter(|_| seen) {
         let key = EarthKey {
             noises,
             solar: solar.clone(),
-            anchor: sight.anchor,
+            anchor: if round { IVec2::ZERO } else { sight.anchor },
         };
         if bakes.earth_key.as_ref() != Some(&key) {
             bakes.earth_key = Some(key);
@@ -486,6 +491,7 @@ impl Lighting {
 /// land the camera flies over is on it. The same over the ceiling and under it.
 pub fn earth_params(sight: &Sight, sky: &Sky, light: Lighting, texel: f32) -> BallParams {
     let solar = &sight.solar;
+    let sun = light.sunlit();
     let turn = match sight.frame {
         // wholly wrapped, as the sky is from the ceiling
         Frame::Earth => {
@@ -496,7 +502,6 @@ pub fn earth_params(sight: &Sight, sky: &Sky, light: Lighting, texel: f32) -> Ba
     };
     let turns = (sight.time / (CLOUD_DAYS * DAY_DURATION_IN_TICKS as f64)).rem_euclid(1.);
     let drift = Quat::from_axis_angle(sky_axis(), -turns as f32 * std::f32::consts::TAU);
-    let sun = light.sunlit();
     BallParams {
         centre: sight.earth_ball(),
         sun: sky.sun.extend(sun),
@@ -507,11 +512,43 @@ pub fn earth_params(sight: &Sight, sky: &Sky, light: Lighting, texel: f32) -> Ba
         cloudy: 1.,
         farther: 1.,
         blend: 1.,
-        raised: 1.,
-        zoom: sight.earth_ball().w / solar.earth,
+        // (its heights are in blocks of the land)
+        raised: sight.earth_ball().w / land_radius(solar),
         texel,
         shine: Vec4::Y.truncate().extend(0.),
         ..default()
+    }
+}
+
+/// How a round Earth is drawn under its ceiling, `ball` as from space: where `chart` has its
+/// ground, under the chunks shown and on past them, lit as they are.
+pub fn under_the_ceiling(
+    ball: BallParams,
+    chart: &Chart,
+    sight: &Sight,
+    sky: &Sky,
+    light: Lighting,
+) -> BallParams {
+    let (middle, radius) = chart.globe();
+    let space = from_space(sight.eye.y);
+    let shown = middle.distance(sight.eye) * earth_seen(sight);
+    let ambient = HOME_AMBIENT * NIGHT_AMBIENT.lerp(1., sky.day());
+    let moonlight = MOONLIGHT * sky.night_light * (1. - sky.day()) * (1. - space);
+    BallParams {
+        centre: middle.extend(shown),
+        turn: chart.turn().inverse().into(),
+        chunks: light.chunks,
+        inset: INSET,
+        near: NEAR,
+        air: ball
+            .air
+            .truncate()
+            .extend(ball.air.w * GROUND_AIR.lerp(1., space)),
+        cloudy: ball.cloudy * space,
+        ambient: (ambient * ball.sun.w).lerp(ball.ambient, space),
+        shine: sky.night.extend(moonlight * ball.sun.w),
+        raised: radius / land_radius(&sight.solar),
+        ..ball
     }
 }
 
@@ -540,6 +577,7 @@ pub fn planet_params(
     light: Lighting,
     rank: usize,
     texel: f32,
+    chart: Option<&Chart>,
 ) -> BallParams {
     let solar = &sight.solar;
     let planet = &solar.planets[rank];
@@ -558,10 +596,17 @@ pub fn planet_params(
             2. * planet.domain(),
             middle.distance(sight.eye),
         );
+    let chart = chart.filter(|_| home && planet.sheets.is_some());
+    let centre = chart.map(Chart::globe).map_or_else(
+        || sight.planet_ball(rank),
+        |(centre, radius)| centre.extend(radius),
+    );
     BallParams {
-        centre: sight.planet_ball(rank),
+        centre,
         sun: sky.sun.extend(sun * unshadowed(sight, planet, sky.sun)),
-        turn: sight.view.turn.into(),
+        turn: chart
+            .map_or(sight.view.turn, |chart| chart.turn().inverse())
+            .into(),
         clouds: Quat::IDENTITY.into(),
         air: DUST.extend(planet.air),
         haze: light.behind.extend(
@@ -581,14 +626,17 @@ pub fn planet_params(
         blend: 1.,
         texel,
         dust: if home { planet.air } else { 0. },
-        raised: 1.,
-        zoom: sight.planet_ball(rank).w / planet.body.half,
+        raised: centre.w / planet.body.half,
     }
 }
 
 /// How bright the ambient light of the chunks is at a planet's home by day, for its ball to go
 /// on as they are.
 const HOME_AMBIENT: f32 = 0.1;
+/// How bright that of a round Earth is at night, against the day.
+const NIGHT_AMBIENT: f32 = 0.15;
+/// How bright the light of the moon is on it, against the sun.
+const MOONLIGHT: f32 = 0.05;
 
 /// How the air of `ball`, the Earth's or a planet's, is drawn around it, `amount` of it.
 fn halo_params(ball: &BallParams, earth: bool, amount: f32) -> HaloParams {
@@ -640,11 +688,12 @@ type HaloQuery<'w, 's> = Query<
 /// the globe is it (`vault_look::globe`), each lit and placed as the camera sees it now.
 #[allow(clippy::too_many_arguments)]
 pub fn balls_system(
-    (sight, sky, bakes, globe): (
+    (sight, sky, bakes, globe, chart): (
         Res<SolarSight>,
         Res<SolarSky>,
         Res<BallBakes>,
         Res<GlobeReach>,
+        Res<WorldChart>,
     ),
     graphics: Option<Res<GraphicsSettings>>,
     weather: Option<Res<ClientWeather>>,
@@ -684,12 +733,21 @@ pub fn balls_system(
             * CHUNK_SIZE as f32,
         ..Lighting::of(graphics.as_deref())
     };
+    let chart = chart.seen_from(sight.eye);
     let params = |ball: SolarBall, texel: f32| match ball {
-        SolarBall::Earth => BallParams {
-            cloudy: if bakes.clouds.is_some() { 1. } else { 0. },
-            ..earth_params(sight, sky, light, texel)
-        },
-        SolarBall::Planet(rank) => planet_params(sight, sky, light, rank, texel),
+        SolarBall::Earth => {
+            let from_space = BallParams {
+                cloudy: if bakes.clouds.is_some() { 1. } else { 0. },
+                ..earth_params(sight, sky, light, texel)
+            };
+            match &chart {
+                Some(chart) if sight.frame == Frame::Earth => {
+                    under_the_ceiling(from_space, chart, sight, sky, light)
+                }
+                _ => from_space,
+            }
+        }
+        SolarBall::Planet(rank) => planet_params(sight, sky, light, rank, texel, chart.as_ref()),
     };
     let maps = |ball: SolarBall| match ball {
         SolarBall::Earth => bakes.earth.as_ref(),

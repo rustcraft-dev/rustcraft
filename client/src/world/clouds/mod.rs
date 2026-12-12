@@ -6,6 +6,7 @@ use bevy::{
     prelude::*,
     tasks::{block_on, futures_lite::future},
 };
+use shared::world::Seam;
 use shared::{CHUNK_SIZE, TICKS_PER_SECOND};
 
 use crate::camera::CameraController;
@@ -13,6 +14,7 @@ use crate::frame_work::{self, Work};
 use crate::portal::approach::Approach;
 use crate::state::{GameSet, GameState};
 use crate::world::celestial::{smoothstep, sun_height};
+use crate::world::chart::WorldChart;
 use crate::world::overcast::Overcast;
 use crate::world::shaders::{cloud_brightness, ShaderFeatures};
 use crate::world::time::ClientTime;
@@ -205,16 +207,33 @@ fn spawn_clouds(
         ));
 }
 
-/// Slides the clouds to the drift of the clock, moving on between two ticks.
+/// Slides the clouds to the drift of the clock, moving on between two ticks. In a round world the
+/// pattern lies on the land unfolded as its maps do (`WorldChart::on_the_maps`), and does not
+/// change over an edge.
 fn drift_clouds_system(
     time: Res<ClientTime>,
     fixed: Option<Res<Time<Fixed>>>,
+    cameras: Query<&Transform, (With<CameraController>, Without<Clouds>)>,
+    chart: Option<Res<WorldChart>>,
     mut clouds: Query<&mut Transform, With<Clouds>>,
 ) {
     let x = smooth_drift(time.0, fixed.map_or(0., |fixed| fixed.overstep_fraction()));
+    let home = home_of(chart.as_deref(), cameras.iter().next());
+    let back = home.rotation().inverse();
     for mut transform in &mut clouds {
-        transform.translation.x = x;
+        *transform = Transform {
+            translation: back * (Vec3::X * x - home.point(Vec3::ZERO)),
+            rotation: back,
+            ..*transform
+        };
     }
+}
+
+/// The way from the land of `camera` to the one the pattern of the clouds lies on.
+fn home_of(chart: Option<&WorldChart>, camera: Option<&Transform>) -> Seam {
+    chart.zip(camera).map_or(Seam::IDENTITY, |(chart, camera)| {
+        chart.on_the_maps(camera.translation.x, camera.translation.z)
+    })
 }
 
 /// Builds the mesh of the cells within reach of the camera again when the camera has moved to
@@ -227,7 +246,7 @@ fn drift_clouds_system(
 #[allow(clippy::too_many_arguments)]
 fn rebuild_clouds_system(
     cameras: Query<&Transform, (With<CameraController>, Without<Clouds>)>,
-    approach: Option<Res<Approach>>,
+    (approach, chart): (Option<Res<Approach>>, Option<Res<WorldChart>>),
     style: Res<CloudStyle>,
     weather: Option<Res<ClientWeather>>,
     render_distance: Res<RenderDistance>,
@@ -245,10 +264,11 @@ fn rebuild_clouds_system(
     let banded = threshold(Overcast::current(weather.as_deref())) < field::CLEAR_THRESHOLD;
     let twins = approach.map_or_else(Vec::new, |approach| approach.twin_middles());
     for (entity, mut clouds, transform, children) in &mut clouds {
-        let drift = transform.translation.x;
-        let mut centres = vec![camera_cell(camera.translation, drift)];
+        let home = home_of(chart.as_deref(), Some(camera));
+        let drift = home.point(transform.translation).x;
+        let mut centres = vec![camera_cell(home.point(camera.translation), drift)];
         for &middle in &twins {
-            let cell = camera_cell(middle, drift);
+            let cell = camera_cell(home.point(middle), drift);
             if !centres.contains(&cell) {
                 centres.push(cell);
             }
