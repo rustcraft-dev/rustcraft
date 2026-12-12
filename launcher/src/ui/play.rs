@@ -6,9 +6,10 @@ use egui::{pos2, vec2, Align2, Color32, Pos2, Rect, RichText, Sense, Ui, UiBuild
 
 use super::{
     assets::{self, Picture},
+    motion,
     shell::GUTTER,
     theme::{self, c},
-    widgets::{self, Button, Tone},
+    widgets::{self, Button, Tone, Variant},
     App,
 };
 use crate::{
@@ -140,12 +141,13 @@ pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
     );
     installation_selector(app, ui, selector, &installation);
     match app.version_of(&id).filter(|v| app.download_of(v).is_some()) {
-        Some(version) => download_bar(
-            app,
-            ui,
-            Rect::from_center_size(bar.center(), middle),
-            &version,
-        ),
+        Some(version) => {
+            let rect = Rect::from_center_size(bar.center(), middle);
+            // Where the review snapshots find its Cancel
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(egui::Id::unique("download-bar"), rect));
+            download_bar(app, ui, rect, &version);
+        }
         None => play_button(
             app,
             ui,
@@ -265,27 +267,13 @@ fn installation_selector(app: &mut App, ui: &mut Ui, rect: Rect, installation: &
     );
     response
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &installation.name));
+    let hover = motion::hover(ui.ctx(), response.id, response.hovered());
     let painter = ui.painter();
-    painter.rect_filled(
-        rect,
-        0.0,
-        if response.hovered() {
-            c::SURFACE_HOVER
-        } else {
-            c::BG
-        },
-    );
+    painter.rect_filled(rect, 0.0, motion::mix(c::BG, c::SURFACE_2, hover));
     painter.rect_stroke(
         rect,
         0.0,
-        egui::Stroke::new(
-            2.0,
-            if response.hovered() {
-                c::LINE_STRONG
-            } else {
-                c::LINE
-            },
-        ),
+        egui::Stroke::new(2.0, motion::mix(c::LINE, c::LINE_HOVER, hover)),
         egui::StrokeKind::Inside,
     );
     let icon = Rect::from_min_size(rect.min + vec2(8.0, 8.0), vec2(36.0, 36.0));
@@ -295,12 +283,14 @@ fn installation_selector(app: &mut App, ui: &mut Ui, rect: Rect, installation: &
         pos2(rect.right() - 28.0, rect.bottom()),
     );
     let clipped = painter.with_clip_rect(text);
-    clipped.text(
+    let response = widgets::fitted_text(
+        &clipped,
+        response,
         pos2(text.left(), rect.top() + 9.0),
-        Align2::LEFT_TOP,
         &installation.name,
         theme::medium_font(14.0),
         c::FG_STRONG,
+        text.width(),
     );
     let version = app
         .version_of(&installation.id)
@@ -317,7 +307,7 @@ fn installation_selector(app: &mut App, ui: &mut Ui, rect: Rect, installation: &
         Align2::CENTER_CENTER,
         "▴",
         theme::body_font(14.0),
-        c::FG_2,
+        motion::mix(c::FG_2, c::FG_STRONG, hover),
     );
     let mut chosen = None;
     egui::Popup::menu(&response)
@@ -357,20 +347,20 @@ fn selector_row(
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::MenuItem, true, chosen, &installation.name)
     });
+    widgets::row_hover(ui, rect, &response, chosen);
     let painter = ui.painter();
-    if response.hovered() || chosen {
-        painter.rect_filled(rect, 0.0, c::SURFACE_2_HOVER);
-    }
     let icon = Rect::from_min_size(rect.min + vec2(6.0, 6.0), vec2(32.0, 32.0));
     widgets::slot(painter, icon, installation.icon());
     let clip = Rect::from_min_max(pos2(icon.right() + 10.0, rect.top()), rect.max);
     let clipped = painter.with_clip_rect(clip);
-    clipped.text(
+    let response = widgets::fitted_text(
+        &clipped,
+        response,
         pos2(clip.left(), rect.top() + 6.0),
-        Align2::LEFT_TOP,
         &installation.name,
         theme::medium_font(14.0),
         c::FG_STRONG,
+        clip.width() - 8.0,
     );
     clipped.text(
         pos2(clip.left(), rect.top() + 24.0),
@@ -420,27 +410,10 @@ fn play_button(app: &mut App, ui: &mut Ui, rect: Rect, installation: &Installati
         },
     );
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
+    let look = widgets::button_face(ui, rect, &response, Variant::Primary, false);
     let painter = ui.painter();
-    let pressed = enabled && response.is_pointer_button_down_on();
-    let ink = if enabled { c::ACCENT_FG } else { c::MUTED };
-    if enabled {
-        widgets::bevel(
-            painter,
-            rect,
-            if response.hovered() {
-                c::ACCENT_HOVER
-            } else {
-                c::ACCENT
-            },
-            c::ACCENT_EDGE,
-            Some(c::ACCENT_HI),
-            Some(c::ACCENT_EDGE),
-            pressed,
-        );
-    } else {
-        widgets::bevel(painter, rect, c::SURFACE_2, c::LINE, None, None, false);
-    }
-    let shift = if pressed { 1.0 } else { 0.0 };
+    let ink = look.ink;
+    let shift = look.offset.y;
     let lift = if under.is_some() { 8.0 } else { 0.0 };
     painter.text(
         pos2(rect.center().x, rect.center().y - lift + shift - 1.0),
@@ -456,14 +429,6 @@ fn play_button(app: &mut App, ui: &mut Ui, rect: Rect, installation: &Installati
             under,
             theme::medium_font(12.0),
             theme::alpha(ink, 0.8),
-        );
-    }
-    if response.has_focus() {
-        painter.rect_stroke(
-            rect.expand(2.0),
-            0.0,
-            egui::Stroke::new(2.0, c::FOCUS),
-            egui::StrokeKind::Outside,
         );
     }
     if response.clicked() {

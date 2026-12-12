@@ -1,7 +1,7 @@
 //! The Installations tab: a toolbar (search, order, the channels shown, a new installation),
 //! the installations as rows, and the full-page form that makes or changes one.
 
-use egui::{pos2, vec2, Align2, Rect, RichText, Sense, Ui, UiBuilder};
+use egui::{pos2, vec2, Rect, RichText, Sense, Ui, UiBuilder};
 
 use super::{
     shell::GUTTER,
@@ -186,8 +186,9 @@ fn row(app: &mut App, ui: &mut Ui, installation: &Installation, line_under: bool
     let ctx = ui.ctx().clone();
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 68.0), Sense::hover());
     let painter = ui.painter().clone();
-    if response.contains_pointer() {
-        painter.rect_filled(rect, 0.0, theme::alpha(c::SURFACE_2, 0.7));
+    let hover = super::motion::hover(&ctx, response.id, response.contains_pointer());
+    if hover > 0.0 {
+        painter.rect_filled(rect, 0.0, theme::alpha(c::SURFACE_2, 0.7 * hover));
     }
     if line_under {
         painter.rect_filled(
@@ -235,12 +236,14 @@ fn row(app: &mut App, ui: &mut Ui, installation: &Installation, line_under: bool
             });
         },
     );
-    painter.with_clip_rect(text).text(
+    widgets::fitted_text(
+        &painter,
+        response,
         pos2(text.left(), rect.top() + 40.0),
-        Align2::LEFT_TOP,
-        state_line(app, installation),
+        &state_line(app, installation),
         theme::body_font(13.0),
         c::MUTED,
+        text.width(),
     );
 
     let running = app.game_of(&installation.id).is_some();
@@ -481,15 +484,14 @@ fn icon_picker(app: &App, ui: &mut Ui, draft: &mut Draft) {
                         format!("{icon:?}"),
                     )
                 });
+                let hover = super::motion::hover(ui.ctx(), response.id, response.hovered());
                 let painter = ui.painter();
                 painter.rect_filled(rect, 0.0, c::INSET);
                 widgets::paint_icon(painter, rect.shrink(8.0), *icon);
                 let border = if draft.icon == *icon {
                     c::ACCENT
-                } else if response.hovered() {
-                    c::FG_2
                 } else {
-                    c::LINE
+                    super::motion::mix(c::LINE, c::LINE_HOVER, hover)
                 };
                 painter.rect_stroke(
                     rect,

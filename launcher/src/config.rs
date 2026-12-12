@@ -136,6 +136,8 @@ pub struct Settings {
     pub language: Option<Language>,
     /// Nightlies are listed in the patch notes and offered in the installation form.
     pub show_nightly: bool,
+    /// No transitions: hover, pages and windows change at once.
+    pub reduced_motion: bool,
 }
 
 impl Default for Settings {
@@ -148,6 +150,7 @@ impl Default for Settings {
             after_launch: AfterLaunch::KeepOpen,
             language: None,
             show_nightly: true,
+            reduced_motion: false,
         }
     }
 }
@@ -391,8 +394,10 @@ mod tests {
             args: "--touch".into(),
             world_policy: WorldPolicy::Backup,
         });
+        config.settings.reduced_motion = true;
         config.save(&layout).unwrap();
         let loaded = Config::load(&layout);
+        assert!(loaded.settings.reduced_motion);
         let installation = loaded.get(&id).unwrap();
         assert_eq!(installation.track, Track::Fixed("0.26.0".into()));
         assert_eq!(installation.worlds, Worlds::SharedWith("nightly".into()));
@@ -418,6 +423,8 @@ mod tests {
         assert!(mine.is_nightly());
         assert!(!config.settings.share_settings);
         assert_eq!(config.settings.after_launch, AfterLaunch::Close);
+        // A setting it did not know yet takes its default
+        assert!(!config.settings.reduced_motion);
         assert_eq!(config.selected.as_deref(), Some("mine"));
     }
 

@@ -108,6 +108,9 @@ pub fn page(app: &mut App, ui: &mut Ui) {
         widgets::check(ui, &mut s.show_nightly, t.show_nightly);
         hint(ui, t.show_nightly_hint);
         separator(ui);
+        widgets::check(ui, &mut s.reduced_motion, t.reduced_motion);
+        hint(ui, t.reduced_motion_hint);
+        separator(ui);
         widgets::check(ui, &mut s.check_updates, t.auto_update);
         hint(
             ui,

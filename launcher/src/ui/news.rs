@@ -115,21 +115,17 @@ pub fn patch_notes(app: &mut App, ui: &mut Ui) {
             response.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::Role::Button, true, version_label(&build.version))
             });
-            let hovered = response.hovered();
+            let hover = super::motion::hover(ui.ctx(), response.id, response.hovered());
             let painter = ui.painter();
             painter.rect_filled(
                 rect,
                 0.0,
-                if hovered {
-                    c::SURFACE_HOVER
-                } else {
-                    c::SURFACE
-                },
+                super::motion::mix(c::SURFACE, c::SURFACE_2_HOVER, hover),
             );
             painter.rect_stroke(
                 rect,
                 0.0,
-                egui::Stroke::new(2.0, if hovered { c::LINE_STRONG } else { c::LINE }),
+                egui::Stroke::new(2.0, super::motion::mix(c::LINE, c::LINE_HOVER, hover)),
                 egui::StrokeKind::Inside,
             );
             let inner = rect.shrink(16.0);

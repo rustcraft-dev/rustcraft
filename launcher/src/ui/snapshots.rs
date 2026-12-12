@@ -25,8 +25,10 @@ const SAMPLE_LAUNCHER: &str = "0.3";
 
 const STEPS: &[&str] = &[
     "play",
+    "hover-play",
     "update-ready",
     "download",
+    "tooltip",
     "download-elsewhere",
     "installations",
     "edit",
@@ -62,6 +64,43 @@ pub struct Snapshots {
     since: Instant,
     asked: bool,
     saved: Arc<AtomicBool>,
+    /// Where the pointer is put for this step, to see a hover or a tooltip.
+    target: Option<Target>,
+    /// Where it was put last.
+    pointer: Option<egui::Pos2>,
+}
+
+/// What the pointer rests on in a step.
+#[derive(Clone, Copy)]
+enum Target {
+    /// The big button: its glow and its rise.
+    Play,
+    /// The Cancel of a download: its tooltip.
+    Cancel,
+}
+
+/// Puts the pointer where the step wants it: a move, when it changes.
+pub fn pointer(app: &mut App, ctx: &egui::Context, input: &mut egui::RawInput) {
+    let Some(snapshots) = &mut app.snapshots else {
+        return;
+    };
+    let at = match snapshots.target {
+        None => None,
+        Some(Target::Play) => ctx
+            .read_response(egui::Id::unique("play-button"))
+            .map(|r| r.rect.center()),
+        Some(Target::Cancel) => ctx
+            .data(|d| d.get_temp::<egui::Rect>(egui::Id::unique("download-bar")))
+            .map(|r| egui::pos2(r.right() - 42.0, r.center().y)),
+    };
+    if at != snapshots.pointer {
+        input.events.push(match at {
+            Some(at) => egui::Event::PointerMoved(at),
+            // Away from the window
+            None => egui::Event::PointerGone,
+        });
+        snapshots.pointer = at;
+    }
 }
 
 impl Snapshots {
@@ -74,6 +113,8 @@ impl Snapshots {
             since: Instant::now(),
             asked: false,
             saved: Arc::new(AtomicBool::new(false)),
+            target: None,
+            pointer: None,
         })
     }
 }
@@ -88,6 +129,11 @@ pub fn run(app: &mut App, ctx: &egui::Context) {
         snapshots.step += 1;
         snapshots.asked = false;
         snapshots.since = Instant::now();
+        snapshots.target = match STEPS.get(snapshots.step) {
+            Some(&"hover-play") => Some(Target::Play),
+            Some(&"tooltip") => Some(Target::Cancel),
+            _ => None,
+        };
         app.dialog = None;
         for download in &app.downloads {
             download.progress.cancel.store(true, Ordering::Relaxed);
@@ -242,8 +288,8 @@ fn enter(app: &mut App, ctx: &egui::Context, step: &str) {
     app.prepared = None;
     app.page = Page::Game;
     match step {
-        "play" => app.tab = Tab::Play,
-        "download" => {
+        "play" | "hover-play" => app.tab = Tab::Play,
+        "download" | "tooltip" => {
             app.tab = Tab::Play;
             app.config.selected = Some("nightly".into());
             simulate_download(app, ctx, &nightly, "nightly");

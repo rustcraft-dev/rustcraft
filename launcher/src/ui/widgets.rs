@@ -8,7 +8,10 @@ use egui::{
     StrokeKind, Ui, Widget, WidgetInfo,
 };
 
-use super::theme::{self, c};
+use super::{
+    motion,
+    theme::{self, c},
+};
 use crate::config::BlockIcon;
 
 /// The fill, border and edges of a bevelled box. `pressed` swaps the edges, as the admin's
@@ -115,98 +118,250 @@ impl Button {
 impl Widget for Button {
     fn ui(self, ui: &mut Ui) -> Response {
         let enabled = ui.is_enabled();
-        let ink = match (enabled, self.variant) {
-            (false, _) => c::MUTED,
-            (true, Variant::Primary) => c::ACCENT_FG,
-            (true, Variant::Danger) => c::DANGER,
-            (true, Variant::Plain) => c::FG,
-        };
         let galley = ui
             .painter()
-            .layout_no_wrap(self.text.clone(), self.font.clone(), ink);
+            .layout_no_wrap(self.text.clone(), self.font.clone(), c::FG);
         let size =
             vec2(galley.size().x + 2.0 * self.padding, galley.size().y + 8.0).max(self.min_size);
         let (rect, response) = ui.allocate_exact_size(size, Sense::click());
         let name = self.hint.clone().unwrap_or_else(|| self.text.clone());
         response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, &name));
         if ui.is_rect_visible(rect) {
-            paint_button(
-                ui,
-                rect,
-                &response,
-                self.variant,
-                self.selected,
-                galley,
-                ink,
-            );
+            let look = button_face(ui, rect, &response, self.variant, self.selected);
+            let at = rect.center() - galley.size() / 2.0 + look.offset - vec2(0.0, 0.5);
+            ui.painter()
+                .galley_with_override_text_color(at.round(), galley, look.ink);
         }
         match self.hint {
-            Some(hint) => response.on_hover_text(hint),
+            Some(hint) => tip(response, &hint),
             None => response,
         }
     }
 }
 
-fn paint_button(
+/// How a button looks this frame: where its content goes (it rises on hover and sinks when
+/// pressed) and the colour of its text.
+pub struct Look {
+    pub offset: egui::Vec2,
+    pub ink: Color32,
+}
+
+/// The face of a button over `rect`, for `response`: its ground, border, bevel and text colour
+/// moving to their hovered look, the button rising a pixel on hover and sinking when pressed
+/// (its bevel swapped), the ember halo and the shine of the main button. Every pressable
+/// surface of the launcher draws itself with this; the caller paints its content at
+/// `Look::offset`.
+pub fn button_face(
     ui: &Ui,
     rect: Rect,
     response: &Response,
     variant: Variant,
     selected: bool,
-    galley: std::sync::Arc<egui::Galley>,
-    ink: Color32,
-) {
-    let enabled = ui.is_enabled();
-    let hovered = response.hovered() && enabled;
-    let pressed = (response.is_pointer_button_down_on() && enabled) || selected;
+) -> Look {
+    let enabled = ui.is_enabled() && response.sense.senses_click();
     let painter = ui.painter();
+    let ctx = ui.ctx();
+    let hovered = response.hovered() && enabled && !selected;
+    let t = motion::hover(ctx, response.id, hovered);
+    let pressed = (response.is_pointer_button_down_on() && enabled) || selected;
     if !enabled {
         bevel(painter, rect, c::SURFACE_2, c::LINE, None, None, false);
-    } else {
-        let (fill, border, hi, lo) = match variant {
-            Variant::Plain => (
-                if hovered || selected {
-                    c::SURFACE_2_HOVER
-                } else {
-                    c::SURFACE_2
-                },
-                if selected {
-                    c::ACCENT_EDGE
-                } else {
-                    c::LINE_STRONG
-                },
-                Some(c::BEVEL_HI),
-                Some(c::BEVEL_LO),
-            ),
-            Variant::Primary => (
-                if hovered { c::ACCENT_HOVER } else { c::ACCENT },
+        return Look {
+            offset: egui::Vec2::ZERO,
+            ink: c::MUTED,
+        };
+    }
+    // Up a pixel under the pointer, down one when pressed
+    let rise = if pressed { -1.0 } else { t };
+    let face = rect.translate(vec2(0.0, -rise.max(0.0)));
+    if rise > 0.0 {
+        // The room it left under it: its shadow
+        painter.rect_filled(
+            Rect::from_min_max(pos2(rect.left(), face.bottom()), rect.max),
+            0.0,
+            Color32::from_black_alpha((140.0 * t) as u8),
+        );
+    }
+    let mix = motion::mix;
+    let (fill, border, hi, lo, ink) = match variant {
+        Variant::Plain => (
+            if selected {
+                c::SURFACE_2_HOVER
+            } else {
+                mix(c::SURFACE_2, c::SURFACE_2_HOVER, t)
+            },
+            if selected {
+                c::ACCENT_EDGE
+            } else {
+                mix(c::LINE_STRONG, c::LINE_HOVER, t)
+            },
+            Some(mix(c::BEVEL_HI, c::LINE, t)),
+            Some(c::BEVEL_LO),
+            if selected {
+                c::FG_STRONG
+            } else {
+                mix(c::FG, c::FG_STRONG, t)
+            },
+        ),
+        Variant::Primary => {
+            if t > 0.0 {
+                // The ember's glow around it
+                painter.add(
+                    egui::epaint::Shadow {
+                        offset: [0, 0],
+                        blur: 18,
+                        spread: 1,
+                        color: theme::alpha(c::ACCENT, 0.45 * t),
+                    }
+                    .as_shape(face, 0.0),
+                );
+            }
+            (
+                mix(c::ACCENT, c::ACCENT_HOVER, t),
                 c::ACCENT_EDGE,
                 Some(c::ACCENT_HI),
                 Some(c::ACCENT_EDGE),
-            ),
-            Variant::Danger => (
-                if hovered {
-                    c::DANGER_HOVER
-                } else {
-                    c::DANGER_BG
-                },
-                c::DANGER_LINE,
-                None,
-                Some(c::DANGER_LO),
-            ),
-        };
-        bevel(painter, rect, fill, border, hi, lo, pressed);
+                c::ACCENT_FG,
+            )
+        }
+        Variant::Danger => (
+            mix(c::DANGER_BG, c::DANGER_HOVER, t),
+            mix(c::DANGER_LINE, c::DANGER_LINE_HOVER, t),
+            None,
+            Some(c::DANGER_LO),
+            mix(c::DANGER, c::DANGER_STRONG, t),
+        ),
+    };
+    bevel(painter, face, fill, border, hi, lo, pressed);
+    if variant == Variant::Primary {
+        if let Some(t) = motion::sweep(ctx, response.id, hovered) {
+            shine(painter, face, t);
+        }
     }
-    let shift = if pressed && enabled { 1.0 } else { 0.0 };
-    let at = rect.center() - galley.size() / 2.0 + vec2(0.0, shift - 0.5);
-    painter.galley(at.round(), galley, ink);
     if response.has_focus() {
         painter.rect_stroke(
-            rect.expand(2.0),
+            face.expand(2.0),
             0.0,
             Stroke::new(2.0, c::FOCUS),
             StrokeKind::Outside,
         );
+    }
+    Look {
+        offset: vec2(0.0, -rise),
+        ink,
+    }
+}
+
+/// A slanted band of light `t` of the way across `rect`, brightest in the middle of its run.
+fn shine(painter: &Painter, rect: Rect, t: f32) {
+    let inner = rect.shrink(2.0);
+    let width = (inner.height() * 0.6).max(14.0);
+    let slant = inner.height() * 0.5;
+    let x = inner.left() - width + (inner.width() + width + slant) * t;
+    let strength = (t * std::f32::consts::PI).sin() * 0.35;
+    let color = theme::alpha(c::FG_STRONG, strength);
+    painter
+        .with_clip_rect(inner.intersect(painter.clip_rect()))
+        .add(egui::Shape::convex_polygon(
+            vec![
+                pos2(x, inner.top()),
+                pos2(x + width, inner.top()),
+                pos2(x + width - slant, inner.bottom()),
+                pos2(x - slant, inner.bottom()),
+            ],
+            color,
+            Stroke::NONE,
+        ));
+}
+
+/// The hand over what a click does, everywhere at once: run after the frame is drawn. A widget
+/// that also drags (a scroll, a window's backdrop) or covers the whole window (a screen that
+/// swallows clicks) keeps the arrow, and a field keeps the text cursor egui gives it.
+pub fn pointing_cursor(ctx: &egui::Context) {
+    if ctx.output(|o| o.cursor_icon) != egui::CursorIcon::Default {
+        return;
+    }
+    let window = ctx.content_rect();
+    let hovered = ctx.interaction_snapshot(|s| s.hovered.clone());
+    let clickable = hovered.into_iter().any(|id| {
+        ctx.read_response(id).is_some_and(|r| {
+            r.sense.senses_click()
+                && !r.sense.senses_drag()
+                && r.enabled()
+                && !r.rect.contains_rect(window)
+        })
+    });
+    if clickable {
+        ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+}
+
+/// The launcher's tooltip on `response`: a bevelled box after a short rest of the pointer.
+pub fn tip(response: Response, text: &str) -> Response {
+    response.on_hover_ui(|ui| tip_body(ui, text))
+}
+
+/// The same, over a widget that is disabled: why it is.
+pub fn tip_disabled(response: Response, text: &str) -> Response {
+    response.on_disabled_hover_ui(|ui| tip_body(ui, text))
+}
+
+fn tip_body(ui: &mut Ui, text: &str) {
+    ui.set_max_width(320.0);
+    ui.label(
+        RichText::new(text)
+            .font(theme::body_font(13.0))
+            .color(c::FG),
+    );
+    // The bevel of the box, inside its border (the margin of a popup is the menu's)
+    let margin = ui.spacing().menu_margin.left as f32;
+    let frame = ui.min_rect().expand(margin);
+    let painter = ui.painter();
+    painter.rect_filled(
+        Rect::from_min_size(frame.min, vec2(frame.width(), 2.0)),
+        0.0,
+        c::BEVEL_HI,
+    );
+    painter.rect_filled(
+        Rect::from_min_max(pos2(frame.left(), frame.bottom() - 2.0), frame.max),
+        0.0,
+        c::BEVEL_LO,
+    );
+}
+
+/// `text` on one line, cut with "…" when wider than `width`: the galley, and whether it was cut
+/// (then the caller shows the whole text with `tip`).
+pub fn fit(
+    painter: &Painter,
+    text: &str,
+    font: FontId,
+    color: Color32,
+    width: f32,
+) -> (std::sync::Arc<egui::Galley>, bool) {
+    let mut job = egui::text::LayoutJob::simple_singleline(text.to_string(), font, color);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(0.0));
+    let galley = painter.layout_job(job);
+    let cut = galley.elided;
+    (galley, cut)
+}
+
+/// Paints `text` at `pos` within `width`, cut with "…" when it does not fit; then `response`
+/// shows it whole on hover.
+pub fn fitted_text(
+    painter: &Painter,
+    response: Response,
+    pos: egui::Pos2,
+    text: &str,
+    font: FontId,
+    color: Color32,
+    width: f32,
+) -> Response {
+    let (galley, cut) = fit(painter, text, font, color, width);
+    painter.galley(pos, galley, color);
+    if cut {
+        tip(response, text)
+    } else {
+        response
     }
 }
 
@@ -255,38 +410,40 @@ pub fn pill(ui: &mut Ui, text: &str, tone: Tone) -> Response {
     response
 }
 
-/// A tab of the game's header: its name, underlined in the accent colour when it is open.
+/// A tab of the game's header: its name, underlined in the accent colour when it is open. The
+/// underline slides from the tab that was open to this one (the tabs of a row share it).
 pub fn tab(ui: &mut Ui, text: &str, active: bool) -> Response {
-    let ink = if active { c::FG_STRONG } else { c::FG_2 };
     let galley = ui
         .painter()
-        .layout_no_wrap(text.to_string(), theme::display_font(16.0), ink);
+        .layout_no_wrap(text.to_string(), theme::display_font(16.0), c::FG_2);
     let size = vec2(galley.size().x + 4.0, ui.available_height());
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     response.widget_info(|| WidgetInfo::selected(Role::Tab, true, active, text));
+    let ctx = ui.ctx().clone();
+    let hover = motion::hover(&ctx, response.id, response.hovered() && !active);
+    let lit = motion::toggle(&ctx, response.id.with("open"), active, motion::SLIDE);
     let painter = ui.painter();
-    let ink = if response.hovered() && !active {
-        c::FG_STRONG
-    } else {
-        ink
-    };
-    painter.galley(
+    let ink = motion::mix(c::FG_2, c::FG_STRONG, lit.max(hover));
+    painter.galley_with_override_text_color(
         pos2(rect.left() + 2.0, rect.center().y - galley.size().y / 2.0),
         galley,
         ink,
     );
+    let line = |left: f32, right: f32, color| {
+        painter.rect_filled(
+            Rect::from_min_max(pos2(left, rect.bottom() - 3.0), pos2(right, rect.bottom())),
+            0.0,
+            color,
+        );
+    };
+    if hover > 0.0 {
+        line(rect.left(), rect.right(), theme::alpha(c::LINE, hover));
+    }
     if active {
-        painter.rect_filled(
-            Rect::from_min_max(pos2(rect.left(), rect.bottom() - 3.0), rect.max),
-            0.0,
-            c::ACCENT,
-        );
-    } else if response.hovered() {
-        painter.rect_filled(
-            Rect::from_min_max(pos2(rect.left(), rect.bottom() - 3.0), rect.max),
-            0.0,
-            c::LINE,
-        );
+        let row = ui.scope_id().with("tab-underline");
+        let left = motion::value(&ctx, row.with(0), rect.left(), motion::SLIDE);
+        let right = motion::value(&ctx, row.with(1), rect.right(), motion::SLIDE);
+        line(left, right, c::ACCENT);
     }
     response
 }
@@ -306,6 +463,8 @@ pub fn radio(ui: &mut Ui, chosen: bool, text: &str) -> Response {
     mark(ui, chosen, text, Role::RadioButton)
 }
 
+/// The box and its text: the whole row answers the pointer, its border lights up, and the
+/// orange square comes in with a small bounce.
 fn mark(ui: &mut Ui, chosen: bool, text: &str, role: Role) -> Response {
     let galley = ui.painter().layout(
         text.to_string(),
@@ -317,6 +476,9 @@ fn mark(ui: &mut Ui, chosen: bool, text: &str, role: Role) -> Response {
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     response.widget_info(|| WidgetInfo::selected(role, ui.is_enabled(), chosen, text));
     if ui.is_rect_visible(rect) {
+        let ctx = ui.ctx().clone();
+        let hover = motion::hover(&ctx, response.id, response.hovered());
+        let grown = motion::bounce(&ctx, response.id.with("mark"), chosen);
         let painter = ui.painter();
         let square = Rect::from_min_size(
             pos2(
@@ -325,15 +487,16 @@ fn mark(ui: &mut Ui, chosen: bool, text: &str, role: Role) -> Response {
             ),
             vec2(18.0, 18.0),
         );
-        let border = if response.hovered() {
-            c::FG_2
-        } else {
-            c::LINE_STRONG
-        };
+        let border = motion::mix(c::LINE_STRONG, c::ACCENT_EDGE, hover);
         painter.rect_filled(square, 0.0, c::INSET);
         painter.rect_stroke(square, 0.0, Stroke::new(2.0, border), StrokeKind::Inside);
-        if chosen {
-            painter.rect_filled(square.shrink(5.0), 0.0, c::ACCENT);
+        if grown > 0.01 {
+            let side = 8.0 * grown;
+            painter.rect_filled(
+                Rect::from_center_size(square.center(), vec2(side, side)),
+                0.0,
+                c::ACCENT,
+            );
         }
         if response.has_focus() {
             painter.rect_stroke(
@@ -343,7 +506,11 @@ fn mark(ui: &mut Ui, chosen: bool, text: &str, role: Role) -> Response {
                 StrokeKind::Outside,
             );
         }
-        painter.galley(pos2(rect.left() + 26.0, rect.top()), galley, c::FG);
+        painter.galley_with_override_text_color(
+            pos2(rect.left() + 26.0, rect.top()),
+            galley,
+            motion::mix(c::FG, c::FG_STRONG, hover),
+        );
     }
     response
 }
@@ -373,18 +540,32 @@ pub fn menu_item(ui: &mut Ui, text: &str, danger: bool) -> Response {
     let width = ui.available_width().max(180.0);
     let (rect, response) = ui.allocate_exact_size(vec2(width, 32.0), Sense::click());
     response.widget_info(|| WidgetInfo::labeled(Role::MenuItem, true, text));
-    let painter = ui.painter();
-    if response.hovered() {
-        painter.rect_filled(rect, 0.0, c::SURFACE_2_HOVER);
-    }
-    painter.text(
+    let t = row_hover(ui, rect, &response, false);
+    let ink = if danger {
+        motion::mix(c::DANGER, c::DANGER_STRONG, t)
+    } else {
+        motion::mix(c::FG, c::FG_STRONG, t)
+    };
+    ui.painter().text(
         pos2(rect.left() + 10.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
         text,
         theme::body_font(14.0),
-        if danger { c::DANGER } else { c::FG },
+        ink,
     );
     response
+}
+
+/// The ground of a row of a list or a menu under the pointer, fading in and out; `chosen` keeps
+/// it lit. Returns how far it is hovered, for the row's text.
+pub fn row_hover(ui: &Ui, rect: Rect, response: &Response, chosen: bool) -> f32 {
+    let t = motion::hover(ui.ctx(), response.id, response.hovered());
+    let lit = if chosen { 1.0 } else { t };
+    if lit > 0.0 {
+        ui.painter()
+            .rect_filled(rect, 0.0, theme::alpha(c::SURFACE_2_HOVER, lit));
+    }
+    t
 }
 
 /// The frame of a menu or a dropdown.
@@ -582,40 +763,69 @@ pub fn glyph_button(ui: &mut Ui, glyph: Option<&Glyph>, text: &str, hint: &str) 
     let size = vec2(36.0, 36.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     response.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), hint));
-    let pressed = response.is_pointer_button_down_on();
+    let look = button_face(ui, rect, &response, Variant::Plain, false);
     let painter = ui.painter();
-    bevel(
-        painter,
-        rect,
-        if response.hovered() {
-            c::SURFACE_2_HOVER
-        } else {
-            c::SURFACE_2
-        },
-        c::LINE_STRONG,
-        Some(c::BEVEL_HI),
-        Some(c::BEVEL_LO),
-        pressed,
-    );
-    let inner = Rect::from_center_size(rect.center() - vec2(0.0, 0.5), vec2(16.0, 16.0));
+    let center = rect.center() + look.offset;
     match glyph {
-        Some(glyph) => paint_glyph(painter, inner, glyph, c::FG_2),
+        Some(glyph) => paint_glyph(
+            painter,
+            Rect::from_center_size(center - vec2(0.0, 0.5), vec2(16.0, 16.0)),
+            glyph,
+            look.ink,
+        ),
         None => {
             painter.text(
-                rect.center() - vec2(0.0, 1.0),
+                center - vec2(0.0, 1.0),
                 egui::Align2::CENTER_CENTER,
                 text,
                 theme::display_font(16.0),
-                c::FG,
+                look.ink,
             );
         }
     }
-    response.on_hover_text(hint)
+    tip(response, hint)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every brick of the launcher, once.
+    fn all(ui: &mut Ui, on: &mut bool) {
+        ui.add(Button::new("plain"));
+        ui.add(Button::primary("primary"));
+        ui.add(Button::danger("danger").hint("hint"));
+        check(ui, on, "check");
+        radio(ui, *on, "radio");
+        ui.horizontal(|ui| {
+            tab(ui, "one", *on);
+            tab(ui, "two", !*on);
+        });
+        menu_item(ui, "menu", false);
+        glyph_button(ui, Some(&GLYPH_FOLDER), "", "folder");
+    }
+
+    #[test]
+    fn the_widgets_at_rest_ask_for_no_frame_even_after_a_change() {
+        // An animation that never ends would keep the launcher drawing, and the CPU busy
+        let ctx = egui::Context::default();
+        theme::install(&ctx);
+        let mut on = false;
+        let mut each = |ui: &mut Ui, flip: bool| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                if flip {
+                    on = !on;
+                }
+                all(ui, &mut on);
+            });
+        };
+        let dt = 1.0 / 60.0;
+        motion::tests::frames(&ctx, 0.0, 30, dt, |ui| each(ui, false));
+        // A tab and a box change: their transitions run, then stop
+        motion::tests::frames(&ctx, 30.0 * dt, 1, dt, |ui| each(ui, true));
+        let repaint = motion::tests::frames(&ctx, 31.0 * dt, 60, dt, |ui| each(ui, false));
+        assert!(!repaint);
+    }
 
     #[test]
     fn no_two_icons_look_the_same() {

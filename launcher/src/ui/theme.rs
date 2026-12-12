@@ -23,14 +23,16 @@ pub mod c {
     pub const BG: Color32 = hex(0x15110f);
     pub const SURFACE: Color32 = hex(0x231b17);
     pub const SURFACE_2: Color32 = hex(0x2c221d);
-    pub const SURFACE_HOVER: Color32 = hex(0x281f1a);
-    pub const SURFACE_2_HOVER: Color32 = hex(0x352a24);
+    /// A plain button or a row under the pointer: a step above `SURFACE_2` that the eye sees.
+    pub const SURFACE_2_HOVER: Color32 = hex(0x3a2d26);
     pub const INSET: Color32 = hex(0x15110f);
 
     // Lines
     pub const LINE_SOFT: Color32 = hex(0x30261f);
     pub const LINE: Color32 = hex(0x4f3f34);
     pub const LINE_STRONG: Color32 = hex(0x5a4636);
+    /// The border of what the pointer is over: it lights up.
+    pub const LINE_HOVER: Color32 = hex(0x8a6c55);
 
     // Text
     pub const FG_STRONG: Color32 = hex(0xfff7ea);
@@ -46,8 +48,8 @@ pub mod c {
     pub const ACCENT: Color32 = hex(0xff6a1a);
     pub const ACCENT_FG: Color32 = hex(0x1a0c04);
     pub const ACCENT_EDGE: Color32 = hex(0xb8440a);
-    pub const ACCENT_HI: Color32 = hex(0xff9552);
-    pub const ACCENT_HOVER: Color32 = hex(0xff7d36);
+    pub const ACCENT_HI: Color32 = hex(0xffa36a);
+    pub const ACCENT_HOVER: Color32 = hex(0xff8a45);
 
     // The bevel of a plain button
     pub const BEVEL_LO: Color32 = hex(0x1b1513);
@@ -69,6 +71,8 @@ pub mod c {
     pub const DANGER_LINE: Color32 = hex(0x7a2f22);
     pub const DANGER_LO: Color32 = hex(0x1d100c);
     pub const DANGER_HOVER: Color32 = hex(0x3a2019);
+    pub const DANGER_LINE_HOVER: Color32 = hex(0xa8402e);
+    pub const DANGER_STRONG: Color32 = hex(0xffc2b5);
 }
 
 /// `color` at `alpha` (0 to 1) of its opacity.
@@ -158,7 +162,7 @@ pub fn install(ctx: &egui::Context) {
         for (state, fill, stroke) in [
             (&mut w.noninteractive, c::SURFACE, c::LINE),
             (&mut w.inactive, c::SURFACE_2, c::LINE_STRONG),
-            (&mut w.hovered, c::SURFACE_2_HOVER, c::LINE_STRONG),
+            (&mut w.hovered, c::SURFACE_2_HOVER, c::LINE_HOVER),
             (&mut w.active, c::SURFACE_2_HOVER, c::FOCUS),
             (&mut w.open, c::SURFACE_2, c::LINE_STRONG),
         ] {
@@ -171,6 +175,9 @@ pub fn install(ctx: &egui::Context) {
         }
         w.noninteractive.fg_stroke.color = c::MUTED;
         w.noninteractive.bg_stroke = Stroke::new(1.0, c::LINE);
+        // Tooltips: after a short rest of the pointer (the motion module keeps it)
+        style.interaction.tooltip_delay = super::motion::TOOLTIP_DELAY;
+        style.animation_time = super::motion::PAGE;
         style.spacing.item_spacing = Vec2::new(8.0, 8.0);
         style.spacing.button_padding = Vec2::new(12.0, 6.0);
         style.spacing.interact_size.y = 32.0;

@@ -5,7 +5,7 @@
 use egui::{pos2, vec2, Align2, Rect, RichText, Sense, Ui, UiBuilder};
 
 use super::{
-    account as account_page, assets, installations, news, play, settings, signin, startup,
+    account as account_page, assets, installations, motion, news, play, settings, signin, startup,
     theme::{self, c},
     widgets::{self, Button},
     App, Page, Tab,
@@ -40,6 +40,15 @@ pub fn window(app: &mut App, ui: &mut Ui) {
             sidebar(app, ui, side);
             ui.scope_builder(UiBuilder::new().max_rect(main), |ui| {
                 ui.set_clip_rect(main);
+                // A page that opens fades in
+                let shown = page_key(app);
+                let t = motion::since_change(
+                    ui.ctx(),
+                    egui::Id::unique("page-fade"),
+                    shown,
+                    motion::PAGE,
+                );
+                ui.multiply_opacity(t);
                 if app.sign_in.is_some() {
                     signin::page(app, ui, main);
                     return;
@@ -52,6 +61,20 @@ pub fn window(app: &mut App, ui: &mut Ui) {
                 }
             });
         });
+}
+
+/// What the main area shows: a change of it fades the new page in.
+fn page_key(app: &App) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    (
+        app.sign_in.is_some(),
+        app.page,
+        (app.page == Page::Game).then_some(app.tab),
+        app.form.is_some(),
+    )
+        .hash(&mut hasher);
+    hasher.finish()
 }
 
 /// A page of the side bar: its gutters, and a scroll when it is taller than the window.
@@ -140,9 +163,12 @@ fn nav_row(
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, active, label));
+    let hover = motion::hover(ui.ctx(), response.id, response.hovered() && !active);
     let painter = ui.painter();
-    if active || response.hovered() {
+    if active {
         painter.rect_filled(rect, 0.0, c::SURFACE_2);
+    } else if hover > 0.0 {
+        painter.rect_filled(rect, 0.0, theme::alpha(c::SURFACE_2, hover));
     }
     if active {
         painter.rect_filled(
@@ -164,10 +190,10 @@ fn nav_row(
         } else {
             theme::body_font(14.0)
         },
-        if active || response.hovered() {
+        if active {
             c::FG_STRONG
         } else {
-            c::FG_2
+            motion::mix(c::FG_2, c::FG_STRONG, hover)
         },
     );
     response
@@ -263,9 +289,14 @@ fn account(app: &mut App, ui: &mut Ui) {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::click());
     let label = player.clone().unwrap_or_else(|| t.log_in_hint.to_string());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+    let hover = motion::hover(ui.ctx(), response.id, response.hovered() && !open);
     let painter = ui.painter();
-    if response.hovered() || open {
-        painter.rect_filled(rect, 0.0, c::SURFACE_2);
+    if open || hover > 0.0 {
+        painter.rect_filled(
+            rect,
+            0.0,
+            theme::alpha(c::SURFACE_2, if open { 1.0 } else { hover }),
+        );
     }
     let head = Rect::from_min_size(pos2(rect.left() + 4.0, rect.top() + 4.0), vec2(40.0, 40.0));
     painter.rect_filled(head, 0.0, c::INSET);
@@ -308,10 +339,15 @@ fn account(app: &mut App, ui: &mut Ui) {
         Some(name) => (name.clone(), c::FG_STRONG, t.account_signed_in, c::FAINT),
         None => (t.not_signed_in.to_string(), c::FG_2, t.log_in, c::ACCENT_HI),
     };
-    let galley = painter.layout(name, theme::medium_font(14.0), name_color, width);
-    painter
-        .with_clip_rect(clip)
-        .galley(pos2(left, rect.top() + 6.0), galley, name_color);
+    let response = widgets::fitted_text(
+        &painter.with_clip_rect(clip),
+        response,
+        pos2(left, rect.top() + 6.0),
+        &name,
+        theme::medium_font(14.0),
+        name_color,
+        width,
+    );
     painter.with_clip_rect(clip).text(
         pos2(left, rect.top() + 26.0),
         Align2::LEFT_TOP,
@@ -359,7 +395,7 @@ fn friends(app: &mut App, ui: &mut Ui) {
         .auto_shrink([false, true])
         .show(ui, |ui| {
             for friend in &online {
-                let (rect, _) =
+                let (rect, row) =
                     ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::hover());
                 let painter = ui.painter();
                 widgets::dot(
@@ -383,21 +419,32 @@ fn friends(app: &mut App, ui: &mut Ui) {
                     pos2(right - 4.0, rect.bottom()),
                 );
                 let clipped = painter.with_clip_rect(text);
-                clipped.text(
-                    pos2(text.left(), rect.top() + 4.0),
-                    Align2::LEFT_TOP,
+                let full = match &friend.activity {
+                    Some(activity) => format!("{}\n{activity}", friend.name),
+                    None => friend.name.clone(),
+                };
+                let (name, name_cut) = widgets::fit(
+                    &clipped,
                     &friend.name,
                     theme::body_font(14.0),
                     c::FG,
+                    text.width(),
                 );
+                clipped.galley(pos2(text.left(), rect.top() + 4.0), name, c::FG);
+                let mut cut = name_cut;
                 if let Some(activity) = &friend.activity {
-                    clipped.text(
-                        pos2(text.left(), rect.top() + 22.0),
-                        Align2::LEFT_TOP,
+                    let (line, line_cut) = widgets::fit(
+                        &clipped,
                         activity,
                         theme::body_font(11.5),
                         c::FAINT,
+                        text.width(),
                     );
+                    clipped.galley(pos2(text.left(), rect.top() + 22.0), line, c::FAINT);
+                    cut |= line_cut;
+                }
+                if cut {
+                    widgets::tip(row, &full);
                 }
                 if friend.joinable {
                     let button = Rect::from_min_size(
@@ -523,7 +570,7 @@ fn foot(app: &mut App, ui: &mut Ui) {
             ),
             fraction,
         );
-        if response.on_hover_text(t.show_download).clicked() {
+        if widgets::tip(response, t.show_download).clicked() {
             open = download.installation.clone();
         }
     }
@@ -543,7 +590,7 @@ fn foot(app: &mut App, ui: &mut Ui) {
                 Button::primary(t.restart_to_update).small().min_size(full),
             );
             let button = if playing {
-                button.on_disabled_hover_text(t.restart_after_game)
+                widgets::tip_disabled(button, t.restart_after_game)
             } else {
                 button
             };
@@ -564,11 +611,8 @@ fn foot(app: &mut App, ui: &mut Ui) {
         }
         UpdateRow::Download(version, url) => {
             let label = fill(t.download_launcher, &[&selfupdate::shown(&version)]);
-            if ui
-                .add(Button::new(label).small().min_size(full))
-                .on_hover_text(t.download_launcher_hint)
-                .clicked()
-            {
+            let button = ui.add(Button::new(label).small().min_size(full));
+            if widgets::tip(button, t.download_launcher_hint).clicked() {
                 let _ = open::that(url);
             }
         }

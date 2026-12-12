@@ -869,6 +869,7 @@ fn friend_row(app: &mut App, ui: &mut Ui, friend: &Friend) {
         friend.level,
         &line,
     );
+    let hover = super::motion::hover(ui.ctx(), response.id, response.hovered() && !open);
     let painter = ui.painter();
     if open {
         painter.rect_stroke(
@@ -877,13 +878,20 @@ fn friend_row(app: &mut App, ui: &mut Ui, friend: &Friend) {
             egui::Stroke::new(2.0, c::ACCENT),
             egui::StrokeKind::Inside,
         );
+    } else if hover > 0.0 {
+        painter.rect_stroke(
+            rect,
+            0.0,
+            egui::Stroke::new(2.0, theme::alpha(c::LINE_HOVER, hover)),
+            egui::StrokeKind::Inside,
+        );
     }
     painter.text(
         pos2(rect.right() - 22.0, head.center().y),
         Align2::CENTER_CENTER,
         if open { "−" } else { "+" },
         theme::display_font(16.0),
-        if response.hovered() { c::FG } else { c::MUTED },
+        super::motion::mix(c::MUTED, c::FG_STRONG, hover),
     );
     if response.clicked() {
         app.account.open = (!open).then(|| friend.account.clone());

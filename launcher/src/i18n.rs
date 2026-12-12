@@ -129,6 +129,8 @@ texts! {
     keep_open: "Keep the launcher open while playing", "Garder le launcher ouvert pendant la partie";
     keep_open_hint: "Otherwise it is minimized when the game starts.", "Sinon, il est réduit au lancement du jeu.";
     show_nightly: "Show nightly builds", "Afficher les nightlies";
+    reduced_motion: "Reduced animations", "Animations réduites";
+    reduced_motion_hint: "Buttons, pages and windows change at once, without transitions.", "Les boutons, pages et fenêtres changent d'un coup, sans transition.";
     show_nightly_hint: "In the patch notes and the versions of an installation.", "Dans les notes de version et les versions d'une installation.";
     launcher_folder: "Launcher folder", "Dossier du launcher";
     open: "Open", "Ouvrir";

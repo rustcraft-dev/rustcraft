@@ -4,6 +4,7 @@
 use egui::{Align, Layout, RichText};
 
 use super::{
+    motion,
     theme::{self, c},
     widgets::{self, Button},
     App, Dialog,
@@ -76,14 +77,28 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     }
 }
 
+/// A window over the page: it opens with a fade and a small zoom, over a backdrop that darkens
+/// as it comes.
 fn modal(
     ctx: &egui::Context,
     id: &str,
     width: f32,
     content: impl FnOnce(&mut egui::Ui) -> bool,
 ) -> bool {
-    let response = egui::Modal::new(egui::Id::unique(id))
-        .backdrop_color(egui::Color32::from_black_alpha(153))
+    let id = egui::Id::unique(id);
+    let t = motion::since_shown(ctx, id.with("open"), motion::PAGE);
+    // The backdrop on a layer of its own, under the window: the zoom leaves it whole
+    ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Middle,
+        egui::Id::unique("modal-backdrop"),
+    ))
+    .rect_filled(
+        ctx.content_rect(),
+        0.0,
+        egui::Color32::from_black_alpha((153.0 * t) as u8),
+    );
+    let response = egui::Modal::new(id)
+        .backdrop_color(egui::Color32::TRANSPARENT)
         .frame(
             egui::Frame::new()
                 .fill(c::SURFACE)
@@ -100,6 +115,12 @@ fn modal(
             ui.set_width(width);
             content(ui)
         });
+    let scale = 0.96 + 0.04 * t;
+    let center = ctx.content_rect().center().to_vec2();
+    ctx.set_transform_layer(
+        response.response.layer_id,
+        egui::emath::TSTransform::new(center * (1.0 - scale), scale),
+    );
     response.inner && !response.should_close()
 }
 

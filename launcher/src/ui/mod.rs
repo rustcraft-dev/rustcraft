@@ -6,6 +6,7 @@ mod account;
 pub mod assets;
 mod dialogs;
 mod installations;
+pub mod motion;
 mod news;
 mod play;
 mod settings;
@@ -58,7 +59,7 @@ impl<T: Send + 'static> Job<T> {
 }
 
 /// The pages of the side bar.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Page {
     /// The game, with its tabs.
     Game,
@@ -69,7 +70,7 @@ pub enum Page {
 }
 
 /// The tabs of the game's page.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Tab {
     Play,
     Installations,
@@ -865,6 +866,10 @@ impl App {
 }
 
 impl eframe::App for App {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        snapshots::pointer(self, ctx, raw_input);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         // The first frame is on screen: the old launcher that waits may quit
@@ -876,6 +881,7 @@ impl eframe::App for App {
         } else if self.frames == 1 && self.ready.is_some() {
             ctx.request_repaint();
         }
+        motion::set_reduced(&ctx, self.config.settings.reduced_motion);
         self.poll(&ctx);
         startup::poll(self, &ctx);
         signin::poll(self);
@@ -907,5 +913,6 @@ impl eframe::App for App {
         dialogs::show(self, &ctx);
         shell::toast(self, &ctx);
         snapshots::run(self, &ctx);
+        widgets::pointing_cursor(&ctx);
     }
 }
