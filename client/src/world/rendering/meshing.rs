@@ -1108,6 +1108,22 @@ struct FaceLook {
 /// Cells in a layer of a chunk.
 const LAYER: usize = (CHUNK_SIZE * CHUNK_SIZE) as usize;
 
+/// The most the edge of a merged rectangle of a round world may lie under its ball, in blocks: it
+/// is drawn straight, and a gap opens along it beside shorter ones.
+const MOST_SAG: f64 = 0.006;
+
+/// How many blocks long the rectangles of the chunk `chunk_pos` may be (`MOST_SAG`).
+fn longest_rectangle(world_map: &ChunkMap, chunk_pos: IVec3) -> usize {
+    let middle = (chunk_pos.as_vec3() + 0.5) * CHUNK_SIZE as f32;
+    world_map
+        .globes()
+        .at(middle)
+        .map_or(CHUNK_SIZE as usize, |sheets| {
+            let longest = (8. * sheets.radius() * MOST_SAG).sqrt() as usize;
+            longest.clamp(1, CHUNK_SIZE as usize)
+        })
+}
+
 /// The faces of whole blocks, waiting to be merged into rectangles: for each face of the cube,
 /// the layers of the chunk across it, and in each layer what face lies on each cell.
 struct FaceLayers {
@@ -1183,12 +1199,13 @@ impl FaceLayers {
 
     /// Merges the faces of each layer into rectangles of one look, and appends them to the
     /// solid or the liquid faces. A rectangle grows along v first, then along u as long as the
-    /// next row matches.
+    /// next row matches, up to `longest` blocks.
     fn merge_into<O: FaceObserver>(
         &mut self,
         solid: &mut MeshCreator,
         liquid: &mut MeshCreator,
         chunk_pos: IVec3,
+        longest: usize,
         observer: &mut O,
     ) {
         let size = CHUNK_SIZE as usize;
@@ -1208,12 +1225,18 @@ impl FaceLayers {
                             continue;
                         }
                         let mut length = 1;
-                        while v + length < size && cells[u * size + v + length] == id {
+                        while length < longest
+                            && v + length < size
+                            && cells[u * size + v + length] == id
+                        {
                             length += 1;
                         }
                         let row = |u: usize| u * size + v..u * size + v + length;
                         let mut width = 1;
-                        while u + width < size && cells[row(u + width)].iter().all(|c| *c == id) {
+                        while width < longest
+                            && u + width < size
+                            && cells[row(u + width)].iter().all(|c| *c == id)
+                        {
                             width += 1;
                         }
                         for row_u in u..u + width {
@@ -2040,7 +2063,8 @@ fn chunk_faces<O: FaceObserver>(
         }
     }
 
-    layers.merge_into(&mut solid, &mut liquid, *chunk_pos, observer);
+    let longest = longest_rectangle(world_map, *chunk_pos);
+    layers.merge_into(&mut solid, &mut liquid, *chunk_pos, longest, observer);
     *cells = blocks.cells;
     SCRATCH.set(Some(scratch));
     (solid, liquid, ambient)
@@ -4521,5 +4545,35 @@ mod tests {
     #[test]
     fn a_block_without_any_texture_is_not_drawn_instead_of_panicking() {
         assert_eq!(cracked_stone_mesh(&HashMap::new(), 0), 0);
+    }
+
+    /// The bug caught: gaps of darkness along the flat ground of a small planet.
+    #[test]
+    fn the_merged_faces_of_a_small_round_world_follow_its_ball() {
+        let mut chunk = Chunk::new();
+        for x in 0..CHUNK_SIZE {
+            for z in 0..CHUNK_SIZE {
+                let stone = BlockData::new(BlockId::Stone, BlockDirection::Front);
+                chunk.set(IVec3::new(x, 0, z), stone);
+            }
+        }
+        let mut world = ChunkMap::default();
+        world.set_earth(Some(shared::world::Sheets {
+            side: 320,
+            ..shared::world::Sheets::earth()
+        }));
+        let radius = world.globes().at(Vec3::ONE).unwrap().radius() as f32;
+        world.insert_chunk(IVec3::ZERO, chunk.clone());
+        let tiles = HashMap::from([("_Default".to_string(), 0)]);
+        let looks = BlockLooks::new(&tiles);
+        let mesh = generate_chunk_mesh(&world, &chunk, &IVec3::ZERO, &looks);
+        for face in positions_of(&mesh.solid_mesh.unwrap()).chunks(4) {
+            let across = (face
+                .iter()
+                .flat_map(|a| face.iter().map(|b| (*a - *b).abs())))
+            .fold(0., |most, side| side.max_element().max(most));
+            let sag = across * across / (8. * radius);
+            assert!(sag < 0.01, "a face of {across} blocks lies {sag} under");
+        }
     }
 }
