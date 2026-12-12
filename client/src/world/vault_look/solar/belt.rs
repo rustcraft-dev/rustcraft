@@ -140,6 +140,7 @@ pub fn belt_mesh(belt: &Belt) -> Mesh {
 
 /// The ring of a system, drawn.
 #[derive(Component)]
+#[require(crate::world::chart::Unbent)]
 pub struct FarBelt(Arc<Solar>);
 
 /// Draws the ring of the system where it is as the camera sees it: whole from space, faint in

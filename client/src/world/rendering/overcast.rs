@@ -500,6 +500,7 @@ impl Material for OvercastMaterial {
 
 /// The overcast dome around the camera.
 #[derive(Component)]
+#[require(crate::world::chart::Unbent)]
 pub struct OvercastDome;
 
 /// Keeps the overcast dome around the camera, with the physical sky only (without it, the
@@ -624,6 +625,7 @@ impl Material for SkyTintMaterial {
 
 /// The tint dome around the camera.
 #[derive(Component)]
+#[require(crate::world::chart::Unbent)]
 pub struct SkyTintDome;
 
 /// Keeps the tint dome around the camera, with the physical sky only, shown while the biomes

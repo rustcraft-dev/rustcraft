@@ -110,6 +110,7 @@ impl Material for FarBodyMaterial {
 
 /// The far mesh of a declared body, drawn at its middle.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
+#[require(crate::world::chart::Unbent)]
 pub struct FarBody(pub DeclaredBody);
 
 /// `x` to the fourth.

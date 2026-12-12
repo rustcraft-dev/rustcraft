@@ -246,6 +246,7 @@ pub fn draw_wind_rivers(
         let entity = commands
             .spawn((
                 WindRiverStreaks,
+                crate::world::chart::Unbent,
                 Transform::IDENTITY,
                 Visibility::default(),
                 DespawnOnExit(GameState::Game),

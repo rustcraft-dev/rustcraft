@@ -319,6 +319,27 @@ impl ChunkMap {
         Some((self.chunks.get(&seam.chunk(chunk_pos))?, Some(seam)))
     }
 
+    /// The chunk at `chunk_pos` as it stands on this side, past an edge of a sheet or not: its
+    /// cells and its blocks turned. A copy, for what reads a few chunks as flat land.
+    pub fn chunk_unfolded(&self, chunk_pos: IVec3) -> Option<Chunk> {
+        let (chunk, seam) = self.chunk_seen(chunk_pos)?;
+        let Some(seam) = seam else {
+            return Some(chunk.clone());
+        };
+        let back = seam.inverse();
+        if let Some(block) = chunk.uniform() {
+            return Some(block.map_or_else(Chunk::new, |block| Chunk::filled(back.block(*block))));
+        }
+        let mut turned = Chunk::new();
+        let size = crate::CHUNK_SIZE;
+        let (there, here) = (seam.chunk(chunk_pos) * size, chunk_pos * size);
+        for (local, block) in chunk.iter() {
+            turned.set(back.cell(there + local) - here, back.block(*block));
+        }
+        turned.pack();
+        Some(turned)
+    }
+
     /// The round worlds of the map (`globe`).
     pub fn globes(&self) -> &crate::world::Globes {
         &self.globes

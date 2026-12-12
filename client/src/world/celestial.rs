@@ -26,6 +26,7 @@ use std::f32::consts::PI;
 
 /// The anchor of the sun, the moon and the stars: rotating it moves them across the sky.
 #[derive(Component)]
+#[require(crate::world::chart::Unbent)]
 pub struct CelestialRoot;
 
 /// The quad of the sun or of the moon, or the sphere of the stars.

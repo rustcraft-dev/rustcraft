@@ -13,6 +13,7 @@ use weather::{ease_weather_system, ClientWeather};
 pub mod arrival;
 pub mod biome_look;
 pub mod celestial;
+pub mod chart;
 pub mod chest_lids;
 pub mod clouds;
 pub mod content;
@@ -118,6 +119,7 @@ pub fn world_plugin(app: &mut App) {
             power::power_plugin,
             vault_look::vault_look_plugin,
             solar::solar_plugin,
+            chart::chart_plugin,
         ))
         .add_message::<WorldRenderRequestUpdateEvent>()
         .add_message::<TexturesRebuilt>()

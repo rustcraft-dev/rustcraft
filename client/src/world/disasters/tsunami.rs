@@ -120,6 +120,7 @@ pub(super) fn run_tsunamis(
         let entity = commands
             .spawn((
                 Name::new("Tsunami"),
+                crate::world::chart::Unbent,
                 Mesh3d(mesh.clone()),
                 MeshMaterial3d(material.clone()),
                 Transform::from_xyz(domain.corner.x as f32, 0.0, domain.corner.y as f32),

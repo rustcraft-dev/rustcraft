@@ -108,6 +108,7 @@ fn render_the_abyss_panorama() {
         ABYSS_SEED,
         &["abyss".to_string()],
         BiomeSet::Classic,
+        false,
         ABYSS_RENDER_DISTANCE,
         eye,
         Some(ABYSS_HOUR),

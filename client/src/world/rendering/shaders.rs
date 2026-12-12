@@ -1167,6 +1167,7 @@ fn pace_the_sky_map_render(
 /// the haze the player will see after crossing, and the player's own view never changes with
 /// the portals.
 #[derive(Component)]
+#[require(crate::world::chart::Unbent)]
 struct GodRayVolume {
     camera: Entity,
 }
@@ -1543,6 +1544,7 @@ impl Material for HorizonMaterial {
 }
 
 #[derive(Component)]
+#[require(crate::world::chart::Unbent)]
 struct HorizonSkirt;
 
 /// A ring of radius 1 from y = -3 up to y = 0.15, closed at the bottom, seen from inside: every
@@ -1704,6 +1706,8 @@ mod tests {
                             veil_shading: default(),
                             veil_shade_map: default(),
                             water: default(),
+                            chart: default(),
+                            ball: None,
                         },
                     });
             let mut materials = MaterialResource::default();

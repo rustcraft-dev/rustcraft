@@ -66,6 +66,33 @@
 #endif
 #endif
 
+#ifdef ROUND
+#import rustcraft::chart
+#ifndef PREPASS_PIPELINE
+
+// What a chunk of a round world is drawn from: bent onto the ball (`chart.wgsl`), with where it is
+// on the flat land of the map, the sheet of its face unfolded beside the camera's.
+struct RoundOutput {
+    @builtin(position) position: vec4<f32>,
+    @location(0) world_position: vec4<f32>,
+    @location(1) world_normal: vec3<f32>,
+    @location(2) uv: vec2<f32>,
+    @location(3) uv_b: vec2<f32>,
+    @location(5) color: vec4<f32>,
+#ifdef VERTEX_OUTPUT_INSTANCE_INDEX
+    @location(6) @interpolate(flat) instance_index: u32,
+#endif
+    @location(8) flat_position: vec3<f32>,
+    @location(9) flat_normal: vec3<f32>,
+    // Its column on the maps of the climate (`WorldChart::on_the_maps`)
+    @location(10) map_column: vec2<f32>,
+}
+var<private> round_position: vec3<f32>;
+var<private> round_normal: vec3<f32>;
+var<private> round_column: vec2<f32>;
+#endif
+#endif
+
 // For each texture: its first layer, its number of frames, how long a frame is shown in
 // twentieths of a second, and whether a frame fades into the next in the lowest bit of `w`,
 // with how its surface takes the rain over it (`WetSurface`). Keep the length in sync with
@@ -265,6 +292,16 @@ struct ChunkVertex {
     color: vec4<f32>,
 }
 
+#ifdef ROUND
+#ifndef PREPASS_PIPELINE
+alias ChunkOutput = RoundOutput;
+#else
+alias ChunkOutput = VertexOutput;
+#endif
+#else
+alias ChunkOutput = VertexOutput;
+#endif
+
 #ifdef PACKED_VERTEX
 struct PackedVertex {
     @builtin(instance_index) instance_index: u32,
@@ -283,7 +320,7 @@ fn unpack_normal(code: u32) -> vec3<f32> {
 
 // The bits of `pack_vertex`.
 @vertex
-fn vertex(packed: PackedVertex) -> VertexOutput {
+fn vertex(packed: PackedVertex) -> ChunkOutput {
     let w = packed.packed;
     var vertex: ChunkVertex;
     vertex.instance_index = packed.instance_index;
@@ -305,7 +342,7 @@ fn vertex(packed: PackedVertex) -> VertexOutput {
 }
 #else
 @vertex
-fn vertex(in: Vertex) -> VertexOutput {
+fn vertex(in: Vertex) -> ChunkOutput {
     var vertex: ChunkVertex;
     vertex.instance_index = in.instance_index;
     vertex.position = in.position;
@@ -327,8 +364,8 @@ fn vertex(in: Vertex) -> VertexOutput {
 
 // What `bevy_pbr::mesh` and `bevy_pbr::prepass` do, for meshes that are neither skinned nor
 // morphed, with the plants swaying: the shadows sway with them.
-fn chunk_vertex(vertex: ChunkVertex) -> VertexOutput {
-    var out: VertexOutput;
+fn chunk_vertex(vertex: ChunkVertex) -> ChunkOutput {
+    var out: ChunkOutput;
     let world_from_local = mesh_functions::get_world_from_local(vertex.instance_index);
     var world_position = mesh_functions::mesh_position_local_to_world(
         world_from_local,
@@ -337,7 +374,22 @@ fn chunk_vertex(vertex: ChunkVertex) -> VertexOutput {
 #ifdef VERTEX_UVS_A
 #ifdef VERTEX_UVS_B
     let sway = colouring_of(vertex.uv_b).sway;
+#ifdef ROUND
+    // 0 for what its transform puts in the picture
+    let tag = mesh_functions::get_tag(vertex.instance_index);
+    let on_sheet = chart::on_sheet(tag, vertex.position);
+    let still = chart::unfolded(on_sheet);
+    let moved = still + sway_offset(sway, vertex.uv, still);
+    var turn = mat3x3(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0);
+    if tag != 0u {
+        let drawn = chart::bent(chart::chart.now, on_sheet);
+        turn = drawn.turn;
+        // (the wind sways a plant as much wherever it stands)
+        world_position = vec4(drawn.position + moved - still, 1.0);
+    }
+#else
     world_position = vec4(world_position.xyz + sway_offset(sway, vertex.uv, world_position.xyz), 1.0);
+#endif
 #endif
 #endif
     out.world_position = world_position;
@@ -358,6 +410,11 @@ fn chunk_vertex(vertex: ChunkVertex) -> VertexOutput {
 #ifdef NORMAL_PREPASS_OR_DEFERRED_PREPASS
 #ifdef VERTEX_NORMALS
     out.world_normal = mesh_functions::mesh_normal_local_to_world(vertex.normal, vertex.instance_index);
+#ifdef ROUND
+    if tag != 0u {
+        out.world_normal = normalize(turn * vertex.normal);
+    }
+#endif
 #endif
 #endif
 #ifdef MOTION_VECTOR_PREPASS
@@ -372,12 +429,31 @@ fn chunk_vertex(vertex: ChunkVertex) -> VertexOutput {
         sway, vertex.uv, out.previous_world_position.xyz, seconds() - globals.delta_time,
     );
     out.previous_world_position = vec4(out.previous_world_position.xyz + previous_sway, 1.0);
+#ifdef ROUND
+    if tag != 0u {
+        let was = chart::bent(chart::chart.before, on_sheet).position;
+        let swayed = sway_offset_at(sway, vertex.uv, still, seconds() - globals.delta_time);
+        out.previous_world_position = vec4(was + swayed, 1.0);
+    }
+#endif
 #endif
 #endif
 #endif
 #else
 #ifdef VERTEX_NORMALS
     out.world_normal = mesh_functions::mesh_normal_local_to_world(vertex.normal, vertex.instance_index);
+#endif
+#ifdef ROUND
+    out.flat_position = world_position.xyz;
+    out.flat_normal = out.world_normal;
+    out.map_column = world_position.xz;
+    if tag != 0u {
+        out.world_normal = normalize(turn * vertex.normal);
+        out.flat_position = still;
+        out.flat_normal = chart::unfolded_way(on_sheet.face, vertex.normal);
+        out.map_column = chart::on_the_maps(on_sheet)
+            - chart::on_the_maps_way(on_sheet.face, vertex.normal.xz) * 0.01;
+    }
 #endif
 #endif
 
@@ -387,11 +463,13 @@ fn chunk_vertex(vertex: ChunkVertex) -> VertexOutput {
 #ifdef VERTEX_OUTPUT_INSTANCE_INDEX
     out.instance_index = vertex.instance_index;
 #endif
+#ifndef ROUND
 #ifdef VISIBILITY_RANGE_DITHER
     out.visibility_range_dither = mesh_functions::get_visibility_range_dither_level(
         vertex.instance_index,
         world_from_local[3],
     );
+#endif
 #endif
     return out;
 }
@@ -474,6 +552,50 @@ fn fragment(in: VertexOutput) {
 
 #else
 
+// Where the face at `in` is on the flat land of the map, and its normal there: where it is drawn,
+// but in a round world. What is told by the column or the height of a block is read by them.
+fn flat_position(in: VertexOutput) -> vec3<f32> {
+#ifdef ROUND
+    return round_position;
+#else
+    return in.world_position.xyz;
+#endif
+}
+
+fn flat_normal(in: VertexOutput) -> vec3<f32> {
+#ifdef ROUND
+    return round_normal;
+#else
+    return in.world_normal;
+#endif
+}
+
+// The way `way` of that land as it is drawn, at a face turned up; the lean of the others is not
+// worth telling.
+fn drawn_way(in: VertexOutput, way: vec3<f32>) -> vec3<f32> {
+#ifdef ROUND
+    if round_normal.y < 0.5 {
+        return way;
+    }
+    // the shortest turn from +y to the normal
+    let up = in.world_normal;
+    let axis = vec3(up.z, 0.0, -up.x);
+    return way * up.y + cross(axis, way) + axis * dot(axis, way) / (1.0 + up.y);
+#else
+    return way;
+#endif
+}
+
+// The column of the face at `in` on the maps of the climate, a little back from the face so that
+// it is in the block: a point of a face on the side of a block is on the edge of its column.
+fn map_column(in: VertexOutput) -> vec2<f32> {
+#ifdef ROUND
+    return floor(round_column);
+#else
+    return floor(in.world_position.xz - in.world_normal.xz * 0.01);
+#endif
+}
+
 // The colour at `at` of a colour map, from (0, 0) at its top left to (1, 1) at its bottom right.
 fn colormap_color(colormap: texture_2d<f32>, at: vec2<f32>) -> vec3<f32> {
     let last = vec2<f32>(textureDimensions(colormap) - 1u);
@@ -486,9 +608,7 @@ fn biome_color(in: VertexOutput, tint: u32, color: vec3<f32>) -> vec3<f32> {
     if tint != BIOME_TINT_GRASS && tint != BIOME_TINT_FOLIAGE {
         return color;
     }
-    // A point of a face on the side of a block is on the edge of its column: a little back
-    // from the face, it is in the block
-    let column = floor(in.world_position.xz - in.world_normal.xz * 0.01);
+    let column = map_column(in);
     let size = vec2<f32>(textureDimensions(climate_map));
     // Wrapped with `floor`: `%` on negative integers reads the wrong texels on some GPUs
     let texel = vec2<i32>(column - size * floor(column / size));
@@ -508,7 +628,7 @@ fn biome_color(in: VertexOutput, tint: u32, color: vec3<f32>) -> vec3<f32> {
 // `color`, the colour of the water at `in`, tinted by the biome of its column as the water map
 // says: itself where nothing tints it.
 fn water_tint(in: VertexOutput, color: vec3<f32>) -> vec3<f32> {
-    let column = floor(in.world_position.xz - in.world_normal.xz * 0.01);
+    let column = map_column(in);
     let size = vec2<f32>(textureDimensions(water_map));
     let tint = textureLoad(water_map, vec2<i32>(column - size * floor(column / size)), 0);
     if tint.a == 0.0 {
@@ -596,12 +716,13 @@ const FALL_SPEED: f32 = 2.2;
 fn falling_water(in: VertexOutput) -> vec4<f32> {
     let index = index_of(in.uv_b.x);
     let t = seconds();
-    if abs(in.world_normal.y) > 0.5 {
+    if abs(flat_normal(in).y) > 0.5 {
         return vec4(texture_color(index, in.uv).rgb, 0.0);
     }
     // along the face: x or z, whichever runs across it
-    let across = select(in.world_position.x, in.world_position.z, abs(in.world_normal.x) > 0.5);
-    let y = in.world_position.y;
+    let at = flat_position(in);
+    let across = select(at.x, at.z, abs(flat_normal(in).x) > 0.5);
+    let y = at.y;
     let color = texture_color(index, vec2(in.uv.x, -y - t * FALL_SPEED));
     let column = floor(across * 16.0);
     let h = hash4(vec2(column, 7.0));
@@ -652,9 +773,9 @@ fn rain_ripples(at: vec2<f32>, amount: f32, footprint: f32) -> vec2<f32> {
 }
 
 // How much it rains on the water at `at`, open to the sky with `sky_level` from 0 to 1: as
-// much as falls, where the climate of the column gives rain and below the snow line.
-fn rain_on_water(at: vec3<f32>, sky_level: f32) -> f32 {
-    let column = floor(at.xz);
+// much as falls, where the climate of its column on the map, `column`, gives rain and below the
+// snow line.
+fn rain_on_water(at: vec3<f32>, column: vec2<f32>, sky_level: f32) -> f32 {
     let size = vec2<f32>(textureDimensions(climate_map));
     let climate = textureLoad(climate_map, vec2<i32>(column - size * floor(column / size)), 0);
     // The blue channel holds the kind of what falls: rain is 0
@@ -710,12 +831,12 @@ fn rain_climate(column: vec2<f32>, y: f32) -> f32 {
 // the light of the sky there, from 0 to 1. A top face gets it where nothing stops the rain
 // above it, a side face where the rain falls past it, in the column in front of it, at its
 // height; a bottom face never. Past the columns the occlusion map surely holds, the full light
-// of the sky stands for it.
-fn rain_exposure(at: vec3<f32>, normal: vec3<f32>, sky_level: f32) -> f32 {
+// of the sky stands for it. `column` is its column on the map of the climate.
+fn rain_exposure(at: vec3<f32>, normal: vec3<f32>, column: vec2<f32>, sky_level: f32) -> f32 {
     if normal.y < -0.5 {
         return 0.0;
     }
-    let climate = rain_climate(floor(at.xz - normal.xz * 0.01), at.y);
+    let climate = rain_climate(column, at.y);
     if climate <= 0.0 {
         return 0.0;
     }
@@ -814,12 +935,13 @@ struct Wet {
 // as the wetness passes half.
 fn wet_surface(in: VertexOutput, normal: vec3<f32>, sky_level: f32, surface: u32) -> Wet {
     // In uniform control flow, before anything is left out
-    let footprint = length(fwidth(in.world_position.xz));
+    let at = flat_position(in);
+    let footprint = length(fwidth(at.xz));
     var wet = Wet(0.0, 0.0, 0.0, 0.0, vec4(1.0, 1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0));
     if surface == SURFACE_DRY {
         return wet;
     }
-    let exposure = rain_exposure(in.world_position.xyz, normal, sky_level);
+    let exposure = rain_exposure(at, normal, map_column(in), sky_level);
     if exposure <= 0.0 {
         return wet;
     }
@@ -829,7 +951,7 @@ fn wet_surface(in: VertexOutput, normal: vec3<f32>, sky_level: f32, surface: u32
     let top = normal.y > 0.5;
     var depth = 0.5;
     if top {
-        depth = hollow(in.world_position.xz, footprint);
+        depth = hollow(at.xz, footprint);
         // The texels count where they are drawn larger than a pixel
         let texels = 1.0 - smoothstep(0.03, 0.1, footprint);
         if texels > 0.0 {
@@ -840,7 +962,7 @@ fn wet_surface(in: VertexOutput, normal: vec3<f32>, sky_level: f32, surface: u32
     let drying = (1.0 - depth) * 0.6 * (1.0 - falling);
     wet.amount = smoothstep(0.0, 1.0, saturate((wetness - drying) / 0.4)) * exposure;
     if !top {
-        wet.amount *= rain_streaks(in.world_position.xyz, normal);
+        wet.amount *= rain_streaks(at, normal);
         return wet;
     }
     if wet.response.w <= 0.0 {
@@ -851,19 +973,19 @@ fn wet_surface(in: VertexOutput, normal: vec3<f32>, sky_level: f32, surface: u32
     let cover = filling * wet.response.w * PUDDLE_COVER;
     let edge = 0.008 + footprint * 0.25;
     let reach = max(
-        abs(in.world_position.x - view.world_position.x),
-        abs(in.world_position.z - view.world_position.z),
+        abs(at.x - view.world_position.x),
+        abs(at.z - view.world_position.z),
     );
     var held = 1.0;
     if reach < MAP_REACH {
-        held = held_water(in.world_position.xyz);
+        held = held_water(at);
     }
     wet.puddle = smoothstep(1.0 - cover - edge, 1.0 - cover + edge, depth)
         * smoothstep(0.0, 0.05, cover) * held * exposure;
     wet.deep = smoothstep(1.0 - cover, 1.0 - cover + 0.15, depth);
     if (shading.effects & EFFECT_WATER) != 0u {
-        let slope = rain_ripples(in.world_position.xz, falling * exposure, footprint);
-        wet.normal = normalize(vec3(-slope.x, 1.0, -slope.y));
+        let slope = rain_ripples(at.xz, falling * exposure, footprint);
+        wet.normal = drawn_way(in, normalize(vec3(-slope.x, 1.0, -slope.y)));
     }
     return wet;
 }
@@ -912,7 +1034,7 @@ fn sun_shadow(in: VertexOutput, N: vec3<f32>) -> f32 {
         let view_z = position_world_to_view(in.world_position.xyz).z;
         shadow = fetch_directional_shadow(0u, in.world_position, N, view_z, in.position.xy);
     }
-    return shadow * veil_sun(in.world_position.xyz);
+    return shadow * veil_sun(flat_position(in));
 }
 
 // The light of the sun, or of the moon, reflected toward the eye as `lobe` (`sun_lobe`), shadowed
@@ -954,7 +1076,7 @@ fn shaded_by_the_veil(p: vec3<f32>) -> bool {
 // bright but of their warm colour, not the blue of the sky over them, and so do the sun's
 // patches. As it is over the veil.
 fn under_the_veil(in: VertexOutput, N: vec3<f32>, color: vec3<f32>, lit: vec3<f32>) -> vec3<f32> {
-    let p = in.world_position.xyz;
+    let p = flat_position(in);
     if !shaded_by_the_veil(p) {
         return lit;
     }
@@ -966,7 +1088,7 @@ fn under_the_veil(in: VertexOutput, N: vec3<f32>, color: vec3<f32>, lit: vec3<f3
     // the shadow only on the faces the sun lights: Bevy read none
     var shadow = 1.0;
     if (light.flags & DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u && facing > 0.0 {
-        let view_z = position_world_to_view(p).z;
+        let view_z = position_world_to_view(in.world_position.xyz).z;
         shadow = fetch_directional_shadow(0u, in.world_position, in.world_normal, view_z, in.position.xy);
     }
     // Bevy's Lambertian term, about: what the sun gave the face, unshadowed
@@ -1132,7 +1254,7 @@ fn water_surface(in: VertexOutput, N: vec3<f32>, V: vec3<f32>, body: vec3<f32>, 
     let uv = (in.position.xy - view.viewport.xy) / view.viewport.zw;
     let surface_z = position_world_to_view(in.world_position.xyz).z;
     // The waves bend what lies under them, less from far
-    let bend = (N.xz - vec2(0.0)) * 0.6 / max(-surface_z, 1.0);
+    let bend = (N.xz - drawn_way(in, vec3(0.0, 1.0, 0.0)).xz) * 0.6 / max(-surface_z, 1.0);
     var under_uv = uv + bend;
     // What is bent from in front of the water is not under it
     if view_z_at(vec3(uv_to_ndc(under_uv), opaque_depth(under_uv))) > surface_z {
@@ -1146,13 +1268,13 @@ fn water_surface(in: VertexOutput, N: vec3<f32>, V: vec3<f32>, body: vec3<f32>, 
     }
     // under a veil, the water is a deep teal (`VEIL_WATER`): it drinks the green as much as the
     // blue, and more of both, so that what lies under it darkens to teal, not to jade
-    let veiled = veil_depth(in.world_position.xyz);
+    let veiled = veil_depth(flat_position(in));
     let absorbed = exp(-thickness * mix(vec3(0.42, 0.11, 0.07), vec3(0.5, 0.22, 0.2), veiled));
     let scattered = 1.0 - exp(-thickness * 0.35);
     let under = opaque_color(under_uv) * absorbed + body * scattered;
 
     // The waves bend the reflection less than they would a mirror: too bent, it breaks up
-    let R = reflect(-V, normalize(mix(vec3(0.0, 1.0, 0.0), N, 0.35)));
+    let R = reflect(-V, normalize(mix(drawn_way(in, vec3(0.0, 1.0, 0.0)), N, 0.35)));
     var reflected = sky_radiance(R, 0.0) * sky;
     // under a veil, the sky it reflects is the underside of its clouds
     reflected = mix(reflected, veil_tinted(reflected) * VEIL_WATER_SKY, veiled);
@@ -1211,11 +1333,38 @@ fn surface_input(in: VertexOutput, is_front: bool) -> PbrInput {
 
 // What `bevy_pbr::pbr` does in forward rendering, with the block textures, lit by the light
 // levels of the vertices.
+#ifdef ROUND
 @fragment
-fn fragment(
-    vertex_output: VertexOutput,
-    @builtin(front_facing) is_front: bool,
-) -> FragmentOutput {
+fn fragment(round: RoundOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+    round_position = round.flat_position;
+    round_normal = round.flat_normal;
+    round_column = round.map_column;
+    var in: VertexOutput;
+    in.position = round.position;
+    in.world_position = round.world_position;
+    in.world_normal = round.world_normal;
+#ifdef VERTEX_UVS_A
+    in.uv = round.uv;
+#endif
+#ifdef VERTEX_UVS_B
+    in.uv_b = round.uv_b;
+#endif
+#ifdef VERTEX_COLORS
+    in.color = round.color;
+#endif
+#ifdef VERTEX_OUTPUT_INSTANCE_INDEX
+    in.instance_index = round.instance_index;
+#endif
+    return chunk_fragment(in, is_front);
+}
+#else
+@fragment
+fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+    return chunk_fragment(in, is_front);
+}
+#endif
+
+fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput {
     var in = vertex_output;
     let colouring = colouring_of(in.uv_b);
     var texture = block_color(in);
@@ -1246,12 +1395,18 @@ fn fragment(
 #endif
     var pbr_input = surface_input(in, is_front);
     pbr_input.material.base_color *= texture;
+    // turned toward the eye, as that of the face is
+#ifdef ROUND
+    let side_normal = flat_normal(in) * sign(dot(pbr_input.world_normal, in.world_normal));
+#else
+    let side_normal = pbr_input.world_normal;
+#endif
 
     // The rain darkens what it wets, the more so in a puddle
     var wet = Wet(0.0, 0.0, 0.0, 0.0, vec4(1.0, 1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0));
     if shading.liquid == 0u && weather.wetness > 0.0 {
         let surface = (block_textures[index_of(in.uv_b.x)].w >> 1u) & 7u;
-        wet = wet_surface(in, pbr_input.world_normal, light.r, surface);
+        wet = wet_surface(in, side_normal, light.r, surface);
         let under_water = wet.puddle * mix(0.6, 1.0, wet.deep);
         let darken = mix(1.0, wet.response.x, wet.amount) * mix(1.0, PUDDLE_DARKEN, under_water);
         pbr_input.material.base_color = vec4(
@@ -1268,10 +1423,11 @@ fn fragment(
     if water {
         // A smooth surface, rippled on top, which reflects the sky more and shows less of what
         // lies under it the more it is seen from the side, as the Fresnel term says
-        let footprint = length(fwidth(in.world_position.xz));
-        if pbr_input.world_normal.y > 0.5 {
-            let rain = rain_on_water(in.world_position.xyz, light.r);
-            pbr_input.N = water_normal(in.world_position.xz, footprint, rain);
+        let at = flat_position(in);
+        let footprint = length(fwidth(at.xz));
+        if side_normal.y > 0.5 {
+            let rain = rain_on_water(at, map_column(in), light.r);
+            pbr_input.N = drawn_way(in, water_normal(at.xz, footprint, rain));
         }
         pbr_input.material.perceptual_roughness = 0.12;
         pbr_input.material.reflectance = vec3(0.5);
@@ -1281,7 +1437,7 @@ fn fragment(
         // Under the overcast, the water loses some of its blue to the grey of the sky
         let water_color = pbr_input.material.base_color.rgb;
         let grey = vec3(dot(water_color, vec3(0.3, 0.59, 0.11)));
-        let veiled = veil_depth(in.world_position.xyz);
+        let veiled = veil_depth(flat_position(in));
         pbr_input.material.base_color = vec4(
             mix(water_color, grey, WATER_GREYING * weather.overcast)
                 * mix(vec3(1.0), VEIL_WATER, veiled),
@@ -1304,7 +1460,7 @@ fn fragment(
     if (pbr_input.material.flags & STANDARD_MATERIAL_FLAGS_UNLIT_BIT) == 0u {
         // under a veil, its light is shadowed by `under_the_veil` alone: the shadow map is read
         // once
-        if shaded_by_the_veil(in.world_position.xyz) {
+        if shaded_by_the_veil(flat_position(in)) {
             pbr_input.flags &= ~MESH_FLAGS_SHADOW_RECEIVER_BIT;
         }
         out.color = apply_pbr_lighting(pbr_input);
@@ -1347,7 +1503,7 @@ fn fragment(
         out.color = vec4(max(out.color.rgb, glow), out.color.a);
     }
     // A flash of lightning lights what is open to the sky, as its light comes from it
-    let flash = flash_light(in.world_position.xyz, pbr_input.world_normal);
+    let flash = flash_light(flat_position(in), side_normal);
     out.color = vec4(
         out.color.rgb + pbr_input.material.base_color.rgb * flash * sky * occlusion,
         out.color.a,
@@ -1369,7 +1525,7 @@ fn fragment(
         if has_sky() {
             reflected = sky_radiance(R, 0.0) * sky;
         }
-        reflected = mix(reflected, veil_tinted(reflected) * VEIL_WATER_SKY, veil_depth(in.world_position.xyz));
+        reflected = mix(reflected, veil_tinted(reflected) * VEIL_WATER_SKY, veil_depth(flat_position(in)));
         out.color = vec4(mix(out.color.rgb, reflected, fresnel), out.color.a);
     }
 #ifdef DEPTH_PREPASS

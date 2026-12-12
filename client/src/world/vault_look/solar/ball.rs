@@ -206,6 +206,7 @@ impl Material for HaloMaterial {
 
 /// Which ball an entity draws.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+#[require(crate::world::chart::Unbent)]
 pub enum SolarBall {
     Earth,
     /// The planet of that rank.
@@ -214,6 +215,7 @@ pub enum SolarBall {
 
 /// The air of a ball, drawn around it.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+#[require(crate::world::chart::Unbent)]
 pub struct Halo(pub SolarBall);
 
 /// A cube of `cells` × `cells` squares a face pushed onto the ball of radius 1, facing out.

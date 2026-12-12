@@ -430,6 +430,7 @@ fn flight_of(well: &SkyWell) -> Option<(Flight, usize)> {
 
 /// Which well of the world a flock flies over.
 #[derive(Component)]
+#[require(crate::world::chart::Unbent)]
 struct FlockOf(usize);
 
 /// The birds of the veils, flown while in game.

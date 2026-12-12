@@ -33,7 +33,8 @@
 //! lines and lines starting with `#` are left out.
 //!
 //! A line `biomes atlas` makes the world with the biomes of the new worlds (`biomes.ron`) instead
-//! of the Classic ones, which the worlds of the files written before it have.
+//! of the Classic ones, which the worlds of the files written before it have. A line `round`
+//! makes its Earth round (`docs/rfcs/round-earth.md`), as the new worlds' is.
 //!
 //! A line `vault 400 1500` gives the client the vault of the world, its fade and its void
 //! (`docs/rfcs/space-rising.md`), as a pack that declares one would: to look at the Voûte
@@ -49,7 +50,7 @@ use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 use shared::players::game_mode::GameMode;
 use shared::players::Player;
-use shared::world::{BiomeSet, Vault, WeatherKind};
+use shared::world::{BiomeSet, Vault, WeatherKind, WorldGenSettings};
 use shared::{DAY_DURATION_IN_TICKS, MIDNIGHT_IN_DAY, NOON_IN_DAY};
 
 use super::game::enter_world_with;
@@ -93,6 +94,7 @@ struct Places {
     seed: u32,
     packs: Vec<String>,
     biomes: BiomeSet,
+    round: bool,
     centre: Vec3,
     /// The render distance, in chunks.
     render: u32,
@@ -106,6 +108,7 @@ fn parse(text: &str) -> Result<Places, String> {
     let (mut seed, mut centre, mut stands) = (None, None, Vec::<Stand>::new());
     let mut packs = Vec::new();
     let mut biomes = BiomeSet::Classic;
+    let mut round = false;
     let mut render = 16;
     let mut vault = None;
     let mut hour = None;
@@ -148,6 +151,7 @@ fn parse(text: &str) -> Result<Places, String> {
                     other => return Err(format!("line {}: what biomes are {other}?", number + 1)),
                 };
             }
+            "round" if words.len() == 1 => round = true,
             "render" if words.len() == 2 => {
                 render = words[1]
                     .parse()
@@ -249,6 +253,7 @@ fn parse(text: &str) -> Result<Places, String> {
         seed: seed.ok_or("no seed")?,
         packs,
         biomes,
+        round,
         centre: centre.ok_or("no centre")?,
         render,
         vault,
@@ -270,6 +275,7 @@ fn snapshot_the_places_of_a_file() {
             places.seed,
             &places.packs,
             places.biomes,
+            places.round,
             places.render,
             from_centre(stand.at),
             stand.hour,
@@ -325,6 +331,7 @@ fn take_panoramas_at_the_places_of_a_file() {
             places.seed,
             &places.packs,
             places.biomes,
+            places.round,
             places.render,
             from_centre(stand.at),
             stand.hour,
@@ -382,6 +389,7 @@ fn bench_the_passes_at_the_places_of_a_file() {
             places.seed,
             &places.packs,
             places.biomes,
+            places.round,
             places.render,
             from_centre(stand.at),
             stand.hour,
@@ -602,11 +610,16 @@ pub(super) fn enter_at(
     seed: u32,
     packs: &[String],
     biomes: BiomeSet,
+    round: bool,
     render: u32,
     stand: Vec3,
     hour: Option<f32>,
 ) -> Harness {
-    let mut h = enter_as(name, seed, packs, biomes, render, hour, move |player| {
+    let generation = WorldGenSettings {
+        round,
+        ..flat_world(biomes)
+    };
+    let mut h = enter_generated(name, seed, packs, generation, render, hour, &[], |player| {
         player.position = stand;
         player.game_mode = GameMode::Creative;
         player.is_flying = true;
@@ -648,6 +661,32 @@ pub(super) fn enter_as_with(
     files: &[(&str, &str)],
     edit: impl FnOnce(&mut Player),
 ) -> Harness {
+    let generation = flat_world(biomes);
+    enter_generated(name, seed, packs, generation, render, hour, files, edit)
+}
+
+/// A flat world of `biomes`, deep and with dungeons.
+fn flat_world(biomes: BiomeSet) -> WorldGenSettings {
+    WorldGenSettings {
+        great_structures: None,
+        biomes,
+        round: false,
+        ..WorldGenSettings::default()
+    }
+}
+
+/// As `enter_as_with`, the world generated as `generation` says.
+#[allow(clippy::too_many_arguments)]
+fn enter_generated(
+    name: &str,
+    seed: u32,
+    packs: &[String],
+    generation: WorldGenSettings,
+    render: u32,
+    hour: Option<f32>,
+    files: &[(&str, &str)],
+    edit: impl FnOnce(&mut Player),
+) -> Harness {
     let noon = 10 * DAY_DURATION_IN_TICKS + NOON_IN_DAY;
     let start = hour.map_or(noon, |hour| tick_at(hour, noon));
     let mut folder = GameFolder::new();
@@ -660,11 +699,11 @@ pub(super) fn enter_as_with(
         .with_seeded_world(name, seed, start, Duration::ZERO)
         .with_player(name, "Tester", edit);
     // clear for good: a long load must not end the clear spell and darken the shots with rain
+    let generation = ron::to_string(&generation).unwrap();
     let meta = format!(
         "(format_version: 5, name: {name:?}, seed: ({seed}), time: {start}, mobs: {{}}, \
          weather: Some((kind: Clear, ticks_left: 4000000000)), \
-         generation: (preset: Default, villages: true, dungeons: true, deep: true, \
-         biomes: {biomes:?}))"
+         generation: {generation})"
     );
     let world = folder.path().join(SAVE_PATH).join(name);
     std::fs::write(world.join("world.ron"), meta).unwrap();

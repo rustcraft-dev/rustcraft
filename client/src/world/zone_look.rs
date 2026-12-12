@@ -138,6 +138,7 @@ pub fn zone_shading_system(
 /// from `above` at its top to `below` at its bottom, drawn over the sky as much as the zone's
 /// look shows.
 #[derive(Component)]
+#[require(crate::world::chart::Unbent)]
 pub struct ZoneBackdrop {
     /// The look its colours are of.
     look: Option<ZoneLook>,

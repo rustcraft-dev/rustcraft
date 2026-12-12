@@ -3,6 +3,7 @@ use crate::constants::{BASE_ROUGHNESS, BASE_SPECULAR_HIGHLIGHT, GRASS_COLOR};
 use crate::shader_assets::{embed_shader, embedded_shader};
 use crate::state::PreLoadingCompletion;
 use crate::state::TexturePath;
+use crate::world::chart::new_chart_buffer;
 use crate::world::clouds::veil::{new_shade_map, new_veil_shading_buffer, SHADE_MAP_SIZE};
 use crate::world::held_lights::new_held_lights_buffer;
 use crate::world::meshing::{BlockLooks, PACKED};
@@ -247,6 +248,7 @@ impl Material for BlockSurface {
 /// the weather of the sky the chunks fade into and the water reflects (`overcast.rs`), and
 /// where the rain stops, which says what gets wet (`occlusion.rs`).
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
+#[bind_group_data(ChunkKey)]
 pub struct BlockLayers {
     #[uniform(100)]
     pub table: [UVec4; MAX_TILES],
@@ -283,6 +285,34 @@ pub struct BlockLayers {
     /// that tints nothing in a world whose biomes do not tint their water.
     #[texture(113)]
     pub water: Handle<Image>,
+    /// How the chunks of a round world are put on its ball (`ChartShading`), written in place as
+    /// the camera moves, and the table of the ball: none where the world is not round, whose
+    /// chunks are drawn without either (`ChunkKey`).
+    #[storage(114, read_only, visibility(vertex))]
+    pub chart: Handle<ShaderBuffer>,
+    #[texture(
+        115,
+        dimension = "2d_array",
+        sample_type = "float",
+        filterable = false,
+        visibility(vertex)
+    )]
+    pub ball: Option<Handle<Image>>,
+}
+
+/// What the pipelines of the chunks depend on: whether the world is round (`ROUND` in
+/// `chunk.wgsl`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ChunkKey {
+    round: bool,
+}
+
+impl From<&BlockLayers> for ChunkKey {
+    fn from(layers: &BlockLayers) -> Self {
+        Self {
+            round: layers.ball.is_some(),
+        }
+    }
 }
 
 /// The bits of `ChunkShading::effects`: the plants sway in the wind, and the water ripples and
@@ -364,8 +394,14 @@ impl MaterialExtension for BlockLayers {
         _pipeline: &MaterialExtensionPipeline,
         descriptor: &mut RenderPipelineDescriptor,
         layout: &MeshVertexBufferLayoutRef,
-        _key: MaterialExtensionKey<Self>,
+        key: MaterialExtensionKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
+        if key.bind_group_data.round {
+            descriptor.vertex.shader_defs.push("ROUND".into());
+            if let Some(fragment) = descriptor.fragment.as_mut() {
+                fragment.shader_defs.push("ROUND".into());
+            }
+        }
         if !layout.0.contains(PACKED) {
             return Ok(());
         }
@@ -429,6 +465,8 @@ pub struct MaterialResource {
     /// How the veil around the camera shades the chunks (`VeilShading`), and its shade map.
     pub veil_shading: Handle<ShaderBuffer>,
     pub veil_shade_map: Handle<Image>,
+    /// How the chunks are put on the ball of a round world (`ChartShading`).
+    pub chart: Handle<ShaderBuffer>,
 }
 
 #[derive(Resource)]
@@ -499,6 +537,9 @@ pub fn setup_materials(
     }
     if !buffers.contains(&material_resource.veil_shading) {
         material_resource.veil_shading = buffers.add(new_veil_shading_buffer());
+    }
+    if !buffers.contains(&material_resource.chart) {
+        material_resource.chart = buffers.add(new_chart_buffer());
     }
     // (the handle starts as Bevy's white image, which is no shade map)
     let shade_map = images.get(&material_resource.veil_shade_map);
@@ -734,6 +775,8 @@ pub fn create_all_atlases(
                 held_lights: material_resource.held_lights.clone(),
                 veil_shading: material_resource.veil_shading.clone(),
                 veil_shade_map: material_resource.veil_shade_map.clone(),
+                chart: material_resource.chart.clone(),
+                ball: None,
                 occlusion: occlusion
                     .as_ref()
                     .map(|occlusion| occlusion.image.clone())

@@ -17,7 +17,9 @@
 use std::cell::RefCell;
 use std::f64::consts::PI;
 
-use bevy::math::{DMat3, DQuat, DVec2, DVec3, IVec2, IVec3, Quat, Vec2, Vec3, Vec3Swizzles};
+use bevy::math::{
+    DMat3, DQuat, DVec2, DVec3, IVec2, IVec3, Quat, Vec2, Vec3, Vec3Swizzles, Vec4,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::world::solar::Crossing;
@@ -109,6 +111,12 @@ fn quarter2(v: IVec2, turn: u8) -> IVec2 {
         1 => IVec2::new(-v.y, v.x),
         2 => -v,
         _ => IVec2::new(v.y, -v.x),
+    }
+}
+
+impl Default for Seam {
+    fn default() -> Self {
+        Self::IDENTITY
     }
 }
 
@@ -349,6 +357,47 @@ impl Sheets {
 
     pub fn half(&self) -> i32 {
         self.side / 2
+    }
+
+    /// The way over the edge between the sheets of two faces side by side, from that of `from` to
+    /// that of `to`: none for a face and itself, or the one across the ball.
+    pub fn seam_between(&self, from: usize, to: usize) -> Option<Seam> {
+        let out = FACES[to].0;
+        (out.dot(FACES[from].0) == 0).then(|| self.over(from, out).1)
+    }
+
+    /// The ball as a picture draws it: for each face, a grid of `cells` by `cells` squares over
+    /// its sheet, along x then z, and at each of its nodes the place on the ball of the height of
+    /// the sea, and the scale of `lay` in `w`. Two sheets have the very same nodes along the edge
+    /// between them, so that what is drawn by them has no crack there.
+    pub fn nodes(&self, cells: i32) -> Vec<Vec4> {
+        // one quarter of a face tells them all
+        let half = cells / 2;
+        let quarter: Vec<(DVec3, f64)> = (0..=half)
+            .flat_map(|j| (0..=half).map(move |i| DVec2::new(f64::from(2 * i), f64::from(2 * j))))
+            .map(|at| {
+                let at = at / f64::from(cells);
+                (conformal(at), self.scale_at(at))
+            })
+            .collect();
+        let mut nodes = Vec::with_capacity((6 * (cells + 1) * (cells + 1)) as usize);
+        for (n, u, v) in FACES {
+            for j in 0..=cells {
+                for i in 0..=cells {
+                    // on the cube; a node of an edge is told by the first of its faces
+                    let on_cube = n * cells + u * (2 * i - cells) + v * (2 * j - cells);
+                    let first = FACES.iter().find(|face| face.0.dot(on_cube) == cells);
+                    let (n, u, v) = *first.unwrap_or(&(n, u, v));
+                    let at = IVec2::new(u.dot(on_cube), v.dot(on_cube));
+                    let of = at.abs() / 2;
+                    let (p, scale) = quarter[(of.y * (half + 1) + of.x) as usize];
+                    let way = at.signum().as_dvec2() * DVec2::new(p.x, p.y);
+                    let out = u.as_dvec3() * way.x + v.as_dvec3() * way.y + n.as_dvec3() * p.z;
+                    nodes.push((out * self.radius()).as_vec3().extend(scale as f32));
+                }
+            }
+        }
+        nodes
     }
 
     /// The middle of the sheet of `face`.
@@ -606,21 +655,28 @@ impl Sheets {
     /// along every way.
     pub fn lay(&self, x: f64, z: f64) -> (DQuat, f64) {
         let (face, at) = self.on_face(x, z);
+        let (dx, out) = Self::slope(face, at);
+        let x = (dx - out * dx.dot(out)).normalize();
+        let turn = DQuat::from_mat3(&DMat3::from_cols(x, out, x.cross(out)));
+        (turn, self.scale_at(at))
+    }
+
+    /// How the place on the ball goes along the x of the face at `at`, and that place.
+    fn slope(face: usize, at: DVec2) -> (DVec3, DVec3) {
         // from within the face, whose map is not folded there
         let step = 1e-5;
         let inside = at.clamp(
             DVec2::splat(2.0 * step - 1.0),
             DVec2::splat(1.0 - 2.0 * step),
         );
-        let along = |by: DVec2| {
-            (Self::out_of(face, inside + by) - Self::out_of(face, inside - by)) / (2.0 * step)
-        };
-        let dx = along(DVec2::X * step);
-        let scale = dx.length();
-        let out = Self::out_of(face, inside);
-        let x = (dx - out * dx.dot(out)).normalize();
-        let turn = DQuat::from_mat3(&DMat3::from_cols(x, out, x.cross(out)));
-        (turn, scale * self.radius() / f64::from(self.half()))
+        let by = DVec2::X * step;
+        let dx = (Self::out_of(face, inside + by) - Self::out_of(face, inside - by)) / (2.0 * step);
+        (dx, Self::out_of(face, inside))
+    }
+
+    /// The scale of `lay` at `at` of a face: the same on them all.
+    fn scale_at(&self, at: DVec2) -> f64 {
+        Self::slope(0, at).0.length() * self.radius() / f64::from(self.half())
     }
 
     /// The column of the map under the way `out` (a unit) from the middle of the ball.
@@ -1112,6 +1168,41 @@ mod tests {
     }
 
     #[test]
+    fn the_nodes_of_the_picture_are_on_the_ball_and_shared_by_the_sheets_of_an_edge() {
+        let cells = 16;
+        let nodes = SHEETS.nodes(cells);
+        let step = SHEETS.side / cells;
+        let at = |face: usize, i: i32, j: i32| {
+            nodes[((face as i32 * (cells + 1) + j) * (cells + 1) + i) as usize]
+        };
+        for face in 0..6 {
+            let first = SHEETS.centre(face) - SHEETS.half();
+            for (i, j) in (0..=cells).flat_map(|j| (0..=cells).map(move |i| (i, j))) {
+                let column = first + IVec2::new(i, j) * step;
+                let (x, z) = (f64::from(column.x), f64::from(column.y));
+                let node = at(face, i, j);
+                let out = SHEETS.out(x, z) * SHEETS.radius();
+                assert!(
+                    (node.truncate().as_dvec3() - out).length() < 1e-3,
+                    "{column}"
+                );
+                assert!((f64::from(node.w) - SHEETS.lay(x, z).1).abs() < 1e-3);
+                for to in 0..6 {
+                    let Some(seam) = SHEETS.seam_between(face, to) else {
+                        continue;
+                    };
+                    let there = seam.point(Vec3::new(column.x as f32, 0.0, column.y as f32));
+                    let there = IVec2::new(there.x as i32, there.z as i32);
+                    let there = (there - SHEETS.centre(to) + SHEETS.half()) / step;
+                    if there.min_element() >= 0 && there.max_element() <= cells {
+                        assert_eq!(node, at(to, there.x, there.y), "{column}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn the_sky_does_not_turn_over_an_edge() {
         let sheets = Sheets::earth();
         let wide =
@@ -1191,6 +1282,12 @@ mod tests {
                 .seam(past.x as f32 + 0.5, past.z as f32 + 0.5)
                 .unwrap();
             let own = world.get_block(there).copied().unwrap();
+            let chunk = past.div_euclid(IVec3::splat(16));
+            let unfolded = world.chunk_unfolded(chunk).unwrap();
+            for local in (0..4096).map(|i| IVec3::new(i % 16, i / 16 % 16, i / 256)) {
+                let seen = world.get_block(chunk * 16 + local);
+                assert_eq!(unfolded.get(local), seen, "{chunk} {local}");
+            }
             assert_eq!(
                 seam.cell(past + laid.direction.offset()),
                 there + own.direction.offset()
