@@ -82,7 +82,9 @@ play.rustcraft.dev {
 # wiki.rustcraft.dev: built locally from web/wiki and copied with
 # rsync -az --delete web/wiki/build/ root@vps:/srv/rustcraft-wiki/
 wiki.rustcraft.dev {
-	# The player guide joined the other guides (2026-12-12)
+	# The player guide joined the other guides (2026-12-12); two of its pages were renamed
+	redir /play/controls /guides/keys permanent
+	redir /play/multiplayer /guides/play-together permanent
 	handle_path /play/* {
 		redir * /guides{uri} permanent
 	}

@@ -233,7 +233,9 @@ play.rustcraft.dev {
 rustcraft.dev {
 	# The game's old address
 	redir /play https://play.rustcraft.dev/ permanent
-	redir /play/* https://play.rustcraft.dev/ permanent
+	handle_path /play/* {
+		redir * https://play.rustcraft.dev{uri} permanent
+	}
 	# ... the site (web/site/README.md)
 }
 ```
