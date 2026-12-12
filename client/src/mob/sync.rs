@@ -11,6 +11,7 @@ use shared::messages::mob::MobEnd;
 use shared::world::{Coat, ItemId, Leash, MobAction, MobId, MobKind, ServerMob, GROW_TICKS};
 
 use crate::player::interpolation::{placed, Placement, RemoteClock, Track};
+use crate::world::ClientWorldMap;
 
 /// A young mob first seen this few ticks into its growth was just born, not come into sight.
 const BORN_TICKS: u32 = 2 * TICKS_PER_SECOND as u32;
@@ -653,10 +654,15 @@ pub fn interpolate_mobs(
     clock: Option<Res<RemoteClock>>,
     mut client_mobs: ResMut<ClientMobs>,
     mut mobs: Query<(&mut Mob, &mut Transform)>,
+    map: Option<Res<ClientWorldMap>>,
 ) {
     shared::perf_scope!("client.mobs.interpolate");
     let render_tick = clock.and_then(|clock| clock.render_tick(time.elapsed_secs_f64()));
     for (mut mob, mut transform) in &mut mobs {
+        let globes = map.as_ref().map(|map| map.blocks.globes());
+        if let Some(globes) = globes.filter(|globes| mob.track.is_folded(globes)) {
+            mob.bypass_change_detection().track.unfold(globes);
+        }
         if let Some(render_tick) = render_tick {
             if mob.track.has_past(render_tick) {
                 mob.bypass_change_detection()

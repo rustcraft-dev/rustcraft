@@ -32,6 +32,7 @@ use crate::ui::hud::gauges::HudGate;
 use crate::ui::settings::HudGauge;
 use crate::ui::settings::{GrapplePreviewChoice, InterfaceSettings};
 use crate::ui::theme;
+use crate::world::chart::WorldChart;
 use crate::world::rendering::render_scale::to_window;
 use crate::world::ClientWorldMap;
 
@@ -286,7 +287,12 @@ pub fn show_grapple_mark(
     now: TransformHelper,
     windows: Query<&Window, With<PrimaryWindow>>,
     ui_scale: Res<UiScale>,
-    (world_map, view_mode, settings): (Res<ClientWorldMap>, Res<ViewMode>, Res<InterfaceSettings>),
+    (world_map, chart, view_mode, settings): (
+        Res<ClientWorldMap>,
+        Option<Res<WorldChart>>,
+        Res<ViewMode>,
+        Res<InterfaceSettings>,
+    ),
     player: Query<&Player, With<CurrentPlayerMarker>>,
     reticle: Query<&Visibility, (With<Reticle>, Without<GrappleMark>)>,
     mut mark: Query<(&mut Node, &mut Visibility, &mut MarkLook, &MarkParts), With<GrappleMark>>,
@@ -355,7 +361,9 @@ pub fn show_grapple_mark(
     // The mark on the point, if the camera sees it
     let placed = found.and_then(|(_, point, origin, seen)| {
         let global = now.compute_global_transform(camera_entity).ok()?;
-        let viewport_position = camera.world_to_viewport(&global, point).ok()?;
+        let chart = chart.and_then(|chart| chart.seen_from(global.translation()));
+        let drawn = chart.map_or(point, |chart| chart.point(point));
+        let viewport_position = camera.world_to_viewport(&global, drawn).ok()?;
         let viewport = camera.logical_viewport_size().unwrap_or_default();
         let window = windows.single().map_or(viewport, |window| {
             Vec2::new(window.width(), window.height())

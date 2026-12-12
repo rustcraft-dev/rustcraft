@@ -182,6 +182,8 @@ pub fn player_plugin(app: &mut App) {
             PostUpdate,
             (player_labels_system, labels::paint_plates_system)
                 .chain()
+                // where the world says they are, not as drawn in a round one (`world::chart`)
+                .before(bevy::transform::TransformSystems::Propagate)
                 .before(bevy::ui::UiSystems::Prepare)
                 .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate)
                 .run_if(in_state(GameState::Game)),

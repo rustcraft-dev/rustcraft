@@ -14,6 +14,7 @@ use crate::state::GameState;
 use crate::ui::hud::UIMode;
 use crate::ui::theme;
 use crate::vehicles::pilot::{targets, Pilot};
+use crate::world::chart::WorldChart;
 use crate::world::rendering::render_scale::to_window;
 use crate::world::solar::SolarSight;
 use crate::world::ClientWorldMap;
@@ -212,8 +213,9 @@ pub fn show_flight_marks(
     now: TransformHelper,
     windows: Query<&Window, With<PrimaryWindow>>,
     ui_scale: Res<UiScale>,
-    (world, sight, pilot, mode): (
+    (world, chart, sight, pilot, mode): (
         Res<ClientWorldMap>,
+        Option<Res<WorldChart>>,
         Res<SolarSight>,
         Res<Pilot>,
         Res<UIMode>,
@@ -247,7 +249,9 @@ pub fn show_flight_marks(
         Vec2::new(window.width(), window.height())
     });
     let view = window / ui_scale.0;
+    let chart = chart.and_then(|chart| chart.seen_from(eye.translation()));
     let seen = |point: Vec3| {
+        let point = chart.as_ref().map_or(point, |chart| chart.point(point));
         let at = camera.world_to_viewport(&eye, point).ok()?;
         Some(to_window(at, viewport, window) / ui_scale.0)
     };

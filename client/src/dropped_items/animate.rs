@@ -5,6 +5,7 @@ use bevy::prelude::*;
 
 use super::{DroppedItemRoot, DroppedItemSpin, FlyingTo};
 use crate::player::interpolation::{placed, RemoteClock};
+use crate::world::ClientWorldMap;
 /// Turns per second.
 const SPIN_SPEED: f32 = std::f32::consts::TAU / 4.0;
 /// Height of a bob above the resting place, in blocks, and its speed in radians per second.
@@ -18,9 +19,14 @@ pub(super) fn follow_the_server(
     time: Res<Time<Real>>,
     clock: Option<Res<RemoteClock>>,
     mut items: Query<(&mut DroppedItemRoot, &mut Transform)>,
+    map: Option<Res<ClientWorldMap>>,
 ) {
     let render_tick = clock.and_then(|clock| clock.render_tick(time.elapsed_secs_f64()));
     for (mut item, mut transform) in &mut items {
+        let globes = map.as_ref().map(|map| map.blocks.globes());
+        if let Some(globes) = globes.filter(|globes| item.track.is_folded(globes)) {
+            item.bypass_change_detection().track.unfold(globes);
+        }
         if let Some(render_tick) = render_tick {
             if item.track.has_past(render_tick) {
                 item.bypass_change_detection()

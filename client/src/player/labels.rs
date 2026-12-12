@@ -25,6 +25,7 @@ use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
 use crate::ui::menus::profile::{level_label, PlayerLevels};
 use crate::ui::theme;
+use crate::world::chart::WorldChart;
 use crate::world::rendering::render_scale::to_window;
 use crate::world::ClientWorldMap;
 
@@ -349,7 +350,7 @@ pub fn player_labels_system(
     teams: Res<PlayerTeams>,
     world_map: Option<Res<ClientWorldMap>>,
     ui_scale: Res<UiScale>,
-    windows: Query<&Window, With<PrimaryWindow>>,
+    (windows, chart): (Query<&Window, With<PrimaryWindow>>, Option<Res<WorldChart>>),
 ) {
     let (camera_entity, camera) = camera.into_inner();
     let Ok(camera_global_transform) = now.compute_global_transform(camera_entity) else {
@@ -363,6 +364,12 @@ pub fn player_labels_system(
     });
     let eye = camera_global_transform.translation();
     let forward = camera_global_transform.forward();
+    // The bodies of a round world where they are drawn, over its edges too
+    let chart = chart.and_then(|chart| chart.seen_from(eye));
+    let drawn = |at: GlobalTransform| match &chart {
+        Some(chart) => chart.transform(&at.compute_transform()).into(),
+        None => at,
+    };
     // How far a plate is counts from the local player, so that it shows the same in first and in
     // third person; what it is aimed at and what stands in the way, from the camera
     let here = me
@@ -384,7 +391,7 @@ pub fn player_labels_system(
     let bodies: HashMap<Entity, (Vec3, Vec3)> = labels
         .iter()
         .filter_map(|(.., label, _, _)| {
-            let transform = now.compute_global_transform(label.entity).ok()?;
+            let transform = drawn(now.compute_global_transform(label.entity).ok()?);
             let height = players
                 .get(label.entity)
                 .map_or(PLAYER_HEIGHT, |player| player.height);

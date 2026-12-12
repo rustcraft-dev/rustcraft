@@ -5,7 +5,8 @@
 //! velocity and its spin for a moment (`MAX_EXTRAPOLATION_TICKS`), then waits.
 //!
 //! Two samples on either side of a crossing between two frames of the solar system
-//! (`world::solar`), or two sheets of a round world (`world::globe`), are far apart in the map: the curve goes to the later one brought back into
+//! (`world::solar`), or two sheets of a round world (`world::globe`), are far apart in the map: the
+//! curve goes to the later one brought back into
 //! the frame of the earlier, then the vehicle is drawn in the new frame from that sample on.
 
 use std::collections::{HashMap, VecDeque};

@@ -18,6 +18,7 @@ use bevy::asset::{load_embedded_asset, RenderAssetUsages};
 use bevy::camera::primitives::{Aabb, MeshAabb};
 use bevy::camera::visibility::NoAutoAabb;
 use bevy::ecs::entity::EntityHashMap;
+use bevy::gizmos::{GizmoAsset, GizmoHandles, GizmoMeshSystems};
 use bevy::math::{DMat3, DQuat, DVec3, Vec3A};
 use bevy::mesh::MeshTag;
 use bevy::prelude::*;
@@ -276,15 +277,11 @@ impl WorldChart {
         self.chart.as_ref()
     }
 
-    /// Where what stands at `at` in the map is drawn: there, in a world that is not round.
-    pub fn point(&self, at: Vec3) -> Vec3 {
-        self.chart.as_ref().map_or(at, |chart| chart.point(at))
-    }
-
-    pub fn transform(&self, known: &Transform) -> Transform {
-        self.chart
-            .as_ref()
-            .map_or(*known, |chart| chart.transform(known))
+    /// The chart of the camera at `eye`, for what is placed on the screen before `look` finds it
+    /// for the frame.
+    pub fn seen_from(&self, eye: Vec3) -> Option<Chart> {
+        let chart = self.chart.as_ref()?;
+        Some(Chart::new(chart.ball.clone(), eye))
     }
 
     /// The way from the column `(x, z)` to its place on the maps of the ground around the player
@@ -628,11 +625,12 @@ fn place_the_chunks(
 #[derive(Resource, Default)]
 struct Bent(EntityHashMap<(Transform, Transform)>);
 
+/// (the camera of the player is where it is, and that of a portal beside its twin as it is drawn)
 type Bendable = (
     Without<ChildOf>,
     Without<Unbent>,
     Without<MeshTriangles>,
-    Without<Camera>,
+    Or<(Without<Camera>, With<PortalCamera>)>,
     With<Visibility>,
 );
 
@@ -641,12 +639,12 @@ type Bendable = (
 fn bend_the_bodies(
     world_chart: Res<WorldChart>,
     mut bent: ResMut<Bent>,
-    mut bodies: Query<(Entity, &mut Transform), Bendable>,
+    mut bodies: Query<(Entity, &mut Transform, Has<Camera>), Bendable>,
 ) {
     let Some(chart) = world_chart.get() else {
         // once, for them to be read again where they are
         for (entity, _) in bent.0.drain() {
-            if let Ok((_, mut transform)) = bodies.get_mut(entity) {
+            if let Ok((_, mut transform, _)) = bodies.get_mut(entity) {
                 transform.set_changed();
             }
         }
@@ -654,9 +652,12 @@ fn bend_the_bodies(
     };
     shared::perf_scope!("client.chart.bodies");
     let before = std::mem::take(&mut bent.0);
-    for (entity, mut transform) in &mut bodies {
+    for (entity, mut transform, is_camera) in &mut bodies {
         let known = *transform;
-        let drawn = chart.transform(&known);
+        let mut drawn = chart.transform(&known);
+        if is_camera {
+            drawn.scale = known.scale;
+        }
         if before.get(&entity).is_some_and(|(_, was)| *was == drawn) {
             *transform.bypass_change_detection() = drawn;
         } else {
@@ -671,6 +672,29 @@ fn give_the_bodies_back(bent: Res<Bent>, mut bodies: Query<&mut Transform, Benda
     for (entity, (known, _)) in &bent.0 {
         if let Ok(mut transform) = bodies.get_mut(*entity) {
             *transform.bypass_change_detection() = *known;
+        }
+    }
+}
+
+/// Puts the lines drawn for the frame (the outline of a block, a lead) in the chart.
+fn bend_the_lines(
+    world_chart: Res<WorldChart>,
+    handles: Option<Res<GizmoHandles>>,
+    mut lines: ResMut<Assets<GizmoAsset>>,
+) {
+    let (Some(chart), Some(handles)) = (world_chart.get(), handles) else {
+        return;
+    };
+    for handle in handles.handles().values().flatten() {
+        let Some(mut lines) = lines.get_mut(handle) else {
+            continue;
+        };
+        let lines = &mut **lines;
+        for at in lines.list_positions.iter_mut() {
+            *at = chart.point(*at);
+        }
+        for at in lines.strip_positions.iter_mut() {
+            *at = chart.point(*at);
         }
     }
 }
@@ -698,6 +722,13 @@ pub fn chart_plugin(app: &mut App) {
                 give_the_bodies_back.after(sync_simple_transforms),
             )
                 .in_set(TransformSystems::Propagate)
+                .run_if(shown.clone()),
+        )
+        .add_systems(
+            Last,
+            bend_the_lines
+                .after(GizmoMeshSystems)
+                .run_if(resource_exists::<Assets<GizmoAsset>>)
                 .run_if(shown),
         );
 }

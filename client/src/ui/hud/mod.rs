@@ -405,6 +405,8 @@ pub fn hud_plugin(app: &mut App) {
             grapple_mark::show_grapple_mark,
             flight::marks::show_flight_marks,
         )
+            // where the world says they are, not as drawn in a round one (`world::chart`)
+            .before(bevy::transform::TransformSystems::Propagate)
             .before(bevy::ui::UiSystems::Prepare)
             .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate)
             .run_if(in_state(GameState::Game)),

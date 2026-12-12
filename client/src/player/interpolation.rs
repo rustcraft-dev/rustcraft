@@ -29,12 +29,14 @@ use bevy::prelude::*;
 use shared::gravity::Gravity;
 use shared::messages::RemotePose;
 use shared::players::Player;
+use shared::world::{Globes, Seam};
 use shared::{
     MAX_INTERPOLATION_DELAY_SECS, MIN_INTERPOLATION_DELAY_SECS, REALTIME_TICKS_PER_SECOND,
 };
 
 use super::CurrentPlayerMarker;
 use crate::mob::{Mob, MobEntities};
+use crate::world::ClientWorldMap;
 
 /// The seconds of a real-time tick of the server, which its snapshots are of
 /// (`PlayerSnapshot::tick`).
@@ -91,6 +93,8 @@ pub trait Timed: Copy {
     /// Whether the entity jumped from `before` to this state (a teleport, a portal): it is
     /// drawn here at once rather than slid across.
     fn jumped_from(&self, before: &Self) -> bool;
+    /// The same state on the other side of an edge of a round world.
+    fn over(self, edge: &Seam) -> Self;
 }
 
 /// Where an entity is and how it is turned at the time drawn, and the state at or before it
@@ -139,6 +143,34 @@ impl<P: Timed> Track<P> {
     /// The newest state taken.
     pub fn newest(&self) -> Option<&P> {
         self.states.back()
+    }
+
+    /// Whether the entity went over an edge of one of the round worlds `globes` between two of its
+    /// states, which `unfold` would bring together.
+    pub fn is_folded(&self, globes: &Globes) -> bool {
+        !globes.is_empty() && self.fold(globes).is_some()
+    }
+
+    /// How many states are before the last such edge, with the way over it.
+    fn fold(&self, globes: &Globes) -> Option<(usize, Seam)> {
+        (1..self.states.len()).rev().find_map(|i| {
+            let (before, after) = (self.states[i - 1].position(), self.states[i].position());
+            if before.distance(after) <= SNAP_DISTANCE {
+                return None;
+            }
+            let edge = globes.unfolding(after, before)?;
+            (edge.point(before).distance(after) <= SNAP_DISTANCE).then_some((i, edge))
+        })
+    }
+
+    /// Puts the states before an edge the entity went over on the land of the last ones, unfolded:
+    /// it is drawn going on over the edge.
+    pub fn unfold(&mut self, globes: &Globes) {
+        while let Some((i, edge)) = self.fold(globes) {
+            for state in self.states.range_mut(..i) {
+                *state = state.over(&edge);
+            }
+        }
     }
 
     /// Whether `forget_before` would forget a state.
@@ -221,6 +253,13 @@ impl Timed for Placement {
     fn jumped_from(&self, before: &Self) -> bool {
         self.passes != before.passes
     }
+    fn over(self, edge: &Seam) -> Self {
+        Self {
+            position: edge.point(self.position),
+            rotation: edge.rotation() * self.rotation,
+            ..self
+        }
+    }
 }
 
 /// Where an entity of `track` is drawn at the time `render_tick`, waiting at its last state past
@@ -283,6 +322,13 @@ impl Timed for Snapshot {
     fn jumped_from(&self, before: &Self) -> bool {
         self.epoch != before.epoch
     }
+    fn over(self, edge: &Seam) -> Self {
+        Self {
+            position: edge.point(self.position),
+            orientation: edge.rotation() * self.orientation,
+            ..self
+        }
+    }
 }
 
 /// Where a remote player is drawn and how it looks, at the time drawn.
@@ -314,6 +360,13 @@ impl RemoteMotion {
     #[cfg(test)]
     pub fn newest(&self) -> Option<&Snapshot> {
         self.track.newest()
+    }
+
+    /// `Track::unfold`.
+    pub fn unfold(&mut self, globes: &Globes) {
+        if self.track.is_folded(globes) {
+            self.track.unfold(globes);
+        }
     }
 
     /// Forgets the states no longer needed to draw the time `render_tick` or a later one.
@@ -501,11 +554,15 @@ pub fn interpolate_remote_players(
         (Without<CurrentPlayerMarker>, Without<Mob>),
     >,
     (entities, mut mounts): (Option<Res<MobEntities>>, Query<&mut Transform, With<Mob>>),
+    map: Option<Res<ClientWorldMap>>,
 ) {
     let Some(render_tick) = clock.render_tick(time.elapsed_secs_f64()) else {
         return;
     };
     for (mut motion, mut transform, player) in &mut players {
+        if let Some(map) = &map {
+            motion.unfold(map.blocks.globes());
+        }
         motion.forget_before(render_tick);
         let Some(mut shown) = motion.sample(render_tick) else {
             continue;
@@ -670,6 +727,36 @@ mod tests {
 
     fn motion_of_a_walk() -> RemoteMotion {
         motion(&[at(10, 0.0), at(11, 0.2), at(12, 2.2)])
+    }
+
+    #[test]
+    fn what_goes_over_an_edge_of_a_round_world_is_drawn_going_on_over_it() {
+        let sheets = shared::world::Sheets::earth();
+        let globes = Globes::of(Some(sheets), None);
+        let edge = sheets.half() as f32;
+        let (step, height) = (Vec3::X * 0.2, 70.0);
+        let start = Vec3::new(edge - 0.3, height, 5.0);
+        let mut motion = RemoteMotion::default();
+        for tick in 0..4 {
+            let flat = start + step * tick as f32;
+            motion.push(Snapshot::at(
+                tick,
+                globes.point(flat),
+                Quat::IDENTITY,
+                Gravity::Down,
+            ));
+            motion.unfold(&globes);
+        }
+        for drawn in [0.5, 1.5, 2.5] {
+            let shown = motion.sample(drawn).unwrap().position;
+            let expected = start + step * drawn as f32;
+            assert!(
+                globes
+                    .nearest(expected, globes.point(shown))
+                    .distance(expected)
+                    < 1e-2
+            );
+        }
     }
 
     #[test]

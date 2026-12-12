@@ -431,15 +431,17 @@ pub fn update_players_system(
         // input follows them rather than playing them again, a step ahead of the server
         tick_buffer.last_seq = tick_buffer.last_seq.max(own.last_ack_seq);
         player.sky_anchor = own.movement.sky_anchor;
-        // A correction that takes the player into another frame of the solar system, or back,
+        // A correction that takes the player into another frame of the solar system, or back, or
+        // over an edge of a round world,
         // takes its view along, as the crossing it predicted or not would have
         if afoot && player.deck.is_none() && before.1 == player.teleport_epoch {
             let time = tick_buffer.sim_tick(tick_buffer.last_seq).unwrap_or(0) as f64;
             let clock = world_map.blocks.planet_clock();
-            let crossing = world_map.blocks.solar().and_then(|solar| {
-                let (time, running) = (clock.at(time), clock.is_running());
-                solar.crossing_between(before.0, player.position, time, running)
-            });
+            let (time, running) = (clock.at(time), clock.is_running());
+            let crossing =
+                world_map
+                    .blocks
+                    .crossing_between(before.0, player.position, time, running);
             if let (Some(crossing), Some(turn)) = (crossing, gravity_turn.as_deref_mut()) {
                 for (mut controller, mut camera) in &mut camera {
                     turn.cross(&crossing, player.gravity, &mut controller, &mut camera);
