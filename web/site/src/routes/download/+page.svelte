@@ -69,20 +69,27 @@
 								The Rustcraft Launcher installs the stable releases and the nightlies, keeps several
 								versions side by side, checks each download and updates itself.
 							</p>
-							<p class="small">64-bit Windows.</p>
+							<p class="small">
+								64-bit Windows. It installs for your account alone, without administrator rights.
+								The installer is not signed yet: if Windows warns about it, choose More info, then
+								Run anyway.
+							</p>
 						</div>
 						<div class="act">
-							<a class="btn big" class:primary={i === 0} href="{LAUNCHER}-windows-x86_64.exe"
-								>Download the launcher</a
+							<a
+								class="btn big"
+								class:primary={i === 0}
+								href="{LAUNCHER}-windows-x86_64-setup.exe">Download the installer</a
 							>
+							<a class="alt" href="{LAUNCHER}-windows-x86_64.exe">or the launcher alone</a>
 						</div>
 					{:else if way === 'linux'}
 						<div class="text">
 							<h2>Linux</h2>
 							<p>
-								The Rustcraft Launcher installs the game and keeps it up to date. Make it executable
-								first:
-								<code>chmod +x rustcraft-launcher-linux-x86_64</code>.
+								The Rustcraft Launcher installs the game and keeps it up to date, an AppImage that
+								updates itself. Make it executable first:
+								<code>chmod +x rustcraft-launcher-linux-x86_64.AppImage</code>.
 							</p>
 							<p class="small">
 								x86-64, glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40 and later), and a GPU
@@ -90,9 +97,10 @@
 							</p>
 						</div>
 						<div class="act">
-							<a class="btn big" class:primary={i === 0} href="{LAUNCHER}-linux-x86_64"
-								>Download the launcher</a
+							<a class="btn big" class:primary={i === 0} href="{LAUNCHER}-linux-x86_64.AppImage"
+								>Download the AppImage</a
 							>
+							<a class="alt" href="{LAUNCHER}-linux-x86_64">or the bare binary</a>
 						</div>
 					{:else if way === 'browser'}
 						<div class="text">
@@ -247,6 +255,15 @@
 		margin: 0 0 6px;
 		color: #cfc9bb;
 		max-width: 70ch;
+	}
+	.act {
+		display: grid;
+		justify-items: center;
+		gap: 8px;
+	}
+	.alt {
+		color: var(--muted);
+		font-size: 0.9rem;
 	}
 	.small {
 		color: var(--muted) !important;

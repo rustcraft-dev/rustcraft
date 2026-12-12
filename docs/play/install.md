@@ -4,9 +4,19 @@
 
 The Rustcraft Launcher installs the game for you and keeps it up to date:
 
-- [Linux](https://github.com/rustcraft-dev/rustcraft/releases/download/nightly-builds/rustcraft-launcher-linux-x86_64)
-  (make it executable: `chmod +x rustcraft-launcher-linux-x86_64`)
-- [Windows](https://github.com/rustcraft-dev/rustcraft/releases/download/nightly-builds/rustcraft-launcher-windows-x86_64.exe)
+- [Windows](https://github.com/rustcraft-dev/rustcraft/releases/download/nightly-builds/rustcraft-launcher-windows-x86_64-setup.exe):
+  the installer. It installs the launcher for your account alone, without administrator rights, in
+  `%LOCALAPPDATA%\Programs\Rustcraft Launcher`, with a Start menu shortcut and, if you keep the box
+  ticked, one on the desktop; Installed apps uninstalls it and keeps your worlds. It is not signed
+  yet: when Windows SmartScreen warns about it, choose "More info", then "Run anyway". The
+  [launcher alone](https://github.com/rustcraft-dev/rustcraft/releases/download/nightly-builds/rustcraft-launcher-windows-x86_64.exe)
+  runs from any folder you can write to.
+- [Linux](https://github.com/rustcraft-dev/rustcraft/releases/download/nightly-builds/rustcraft-launcher-linux-x86_64.AppImage):
+  an AppImage. Make it executable (`chmod +x rustcraft-launcher-linux-x86_64.AppImage`, or the
+  file's properties), then run it; its first start adds it to the menu. It needs FUSE, as every
+  AppImage; without it: `./rustcraft-launcher-linux-x86_64.AppImage --appimage-extract-and-run`.
+  The [bare binary](https://github.com/rustcraft-dev/rustcraft/releases/download/nightly-builds/rustcraft-launcher-linux-x86_64)
+  works as well (`chmod +x rustcraft-launcher-linux-x86_64`).
 
 It installs the stable releases and the nightlies of the last 14 days, checks each download (SHA-256),
 and keeps several versions side by side. An installation is a version (the newest stable, the newest
