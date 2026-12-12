@@ -1,17 +1,30 @@
-// A guide written in the Codex's markup (`assets/codex/guides`): the game shows the same text.
+// A guide: one written in the Codex's markup (`assets/codex/guides`), which the game shows too, or
+// a page of the player guide, `docs/play/<file>.md` of the repository (`#lib/server/docs.ts`).
 import { error } from '@sveltejs/kit';
 import { game, recipesFor, withRefs } from '#lib/server/game.ts';
+import { PLAY } from '#lib/server/docs.ts';
 
 type Recipe = ReturnType<typeof recipesFor>[number];
 import { NAV } from '#lib/nav.ts';
 import { plain, type Block } from '#lib/markup.ts';
 import type { EntryGenerator } from './$types';
 
-export const entries: EntryGenerator = () => game.guides.map((g) => ({ slug: g.slug }));
+// Two guides of one name would hide one of them: the build stops on it (RENAMED in docs.ts).
+const clash = PLAY.find((p) => game.guides.some((g) => g.slug === p.slug));
+if (clash) throw new Error(`docs/play and assets/codex/guides both have a guide "${clash.slug}"`);
+
+export const entries: EntryGenerator = () => [
+	...game.guides.map((g) => ({ slug: g.slug })),
+	...PLAY.map((p) => ({ slug: p.slug }))
+];
 
 export function load({ params }) {
 	const guide = game.guides.find((g) => g.slug === params.slug);
-	if (!guide) error(404, 'No guide has this name');
+	if (!guide) {
+		const doc = PLAY.find((p) => p.slug === params.slug);
+		if (!doc) error(404, 'No guide has this name');
+		return { kind: 'doc' as const, ...doc };
+	}
 	const [head, ...blocks] = guide.en as Block[];
 	const title = head?.type === 'heading' ? plain(head.text) : params.slug;
 	const link = NAV.flatMap((s) => s.links).find((l) => l.href === `/guides/${params.slug}`);
@@ -29,6 +42,7 @@ export function load({ params }) {
 		else shown.push({ type: 'recipes', recipes: [recipe] });
 	}
 	return withRefs({
+		kind: 'codex' as const,
 		title,
 		description: link?.blurb ?? title,
 		icon: link?.icon ?? null,

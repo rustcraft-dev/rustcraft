@@ -207,7 +207,7 @@
 				prints yours. Play in the browser meanwhile.
 			</p>
 		</details>
-		<p class="more">More in the wiki: <a href="{WIKI}/play/install">Install the game</a>.</p>
+		<p class="more">More in the wiki: <a href="{WIKI}/guides/install">Install the game</a>.</p>
 	</div>
 </section>
 

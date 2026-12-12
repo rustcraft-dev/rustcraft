@@ -1,5 +1,6 @@
 // The player guide, `docs/play/*.md` of the repository, read when the wiki is built: the README
-// links to the same pages, so they are written once, in Markdown, and shown in both places.
+// links to the same pages, so they are written once, in Markdown, and shown in both places. The
+// wiki shows them under /guides/, beside the guides of the Codex.
 import { Marked, type Tokens } from 'marked';
 
 /** Where a link of a page to the rest of the repository goes. */
@@ -14,6 +15,15 @@ const files = import.meta.glob('../../../../../docs/play/*.md', {
 }) as Record<string, string>;
 
 export type PlayPage = { slug: string; title: string; description: string; html: string };
+
+/**
+ * The pages of `docs/play/` whose name is already a guide of the Codex, and the name they take
+ * in the wiki: /guides/<name>.
+ */
+const RENAMED: Record<string, string> = { controls: 'keys', multiplayer: 'play-together' };
+
+/** The name in the wiki of the page `docs/play/<file>.md`. */
+export const slugOf = (file: string) => RENAMED[file] ?? file;
 
 /** The id GitHub gives a heading, so that the anchors of the pages work in both places. */
 export function anchorOf(text: string): string {
@@ -35,7 +45,7 @@ export function rewrite(href: string, image: boolean): string {
 	const file = new URL(path, 'file:///docs/play/').pathname.slice(1);
 	const anchor = hash ? `#${hash}` : '';
 	const page = /^docs\/play\/([\w-]+)\.md$/.exec(file);
-	if (page && !image) return `/play/${page[1]}${anchor}`;
+	if (page && !image) return `/guides/${slugOf(page[1])}${anchor}`;
 	return (image ? RAW : REPOSITORY) + file + anchor;
 }
 
@@ -55,7 +65,7 @@ const marked = new Marked({
 });
 
 function pageOf(path: string, source: string): PlayPage {
-	const slug = path.split('/').pop()!.replace(/\.md$/, '');
+	const slug = slugOf(path.split('/').pop()!.replace(/\.md$/, ''));
 	const [, title = slug, body = source] = /^# (.+)\n([\s\S]*)$/.exec(source) ?? [];
 	const first = body.split(/\n\s*\n/).find((p) => /^[A-Za-z]/.test(p.trim())) ?? title;
 	const plain = first.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*`]/g, '').replace(/\s+/g, ' ')
