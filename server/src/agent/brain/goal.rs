@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::Deserialize;
 use serde_json::{json, Value};
+use shared::claude::{GhostCell, Quest, QuestState, GHOST_CELLS, QUEST_STEPS};
 use shared::messages::PlayerId;
 use shared::players::game_mode::GameMode;
 use shared::players::inventory::InventoryAction;
@@ -152,7 +153,7 @@ impl Board {
 /// A board, shared by the skill of a goal and the bridge.
 pub type SharedBoard = Arc<Mutex<Board>>;
 
-fn lock(board: &SharedBoard) -> MutexGuard<'_, Board> {
+pub(crate) fn lock(board: &SharedBoard) -> MutexGuard<'_, Board> {
     board
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -309,11 +310,14 @@ impl Pursue {
             {
                 continue;
             }
+            // the instincts eat what is held, and the body heals once fed
+            if matches!(need, Need::Eat(_) | Need::Heal) {
+                continue;
+            }
             let mut state =
                 PlanState::new(&player.inventory, player.game_mode, feet.y).with_memory(ctx.memory);
             state.known_blocks.extend(blocks_seen(chunks, feet));
             let skill: Box<dyn Skill> = match &need {
-                // the instincts eat what is held, and the body heals once fed
                 Need::Eat(_) | Need::Heal => continue,
                 Need::GetFood => {
                     let foods = ItemId::all().filter(|item| item.food_value().is_some());
@@ -768,7 +772,7 @@ impl Goals {
     }
 
     /// The board of the goal of `body`, a copy, if it was given one.
-    pub fn quest(&self, body: Body) -> Option<Board> {
+    pub fn board_copy(&self, body: Body) -> Option<Board> {
         self.board(body).map(|board| lock(board).clone())
     }
 
@@ -826,6 +830,73 @@ impl Goals {
         }))
     }
 
+    /// The quest card the game of `host` shows: the goal of the body whose hand Claude holds,
+    /// else of the Claude player, else of an agent's body; none while no body plays one.
+    pub fn quest(
+        &self,
+        bodies: &Bodies,
+        world_map: &ServerWorldMap,
+        host: PlayerId,
+    ) -> Option<Quest> {
+        let mut shown: Vec<Body> = vec![Body::Player, Body::Claude];
+        shown.extend(
+            self.boards
+                .keys()
+                .copied()
+                .filter(|body| matches!(body, Body::Agent(_))),
+        );
+        let (body, board) = shown.into_iter().find_map(|body| {
+            let board = lock(self.board(body)?).clone();
+            (board.state != GoalState::Stopped).then_some((body, board))
+        })?;
+        let id = bodies.player_of(body, host).ok()?;
+        let player = world_map.players.get(&id)?;
+        let wear = player
+            .inventory
+            .inner
+            .get(&player.hotbar_slot)
+            .and_then(
+                |stack| match (stack.item_type.wear(), stack.item_id.durability()) {
+                    (Some(wear), Some(durability)) if durability > 0 => {
+                        Some(1.0 - wear as f32 / durability as f32)
+                    }
+                    _ => None,
+                },
+            );
+        let torches = (0..shared::MAX_INVENTORY_SLOTS)
+            .filter_map(|slot| player.inventory.inner.get(&slot))
+            .filter(|stack| gives_light(stack.item_id))
+            .map(|stack| stack.nb)
+            .sum();
+        let last = |steps: &[String], from_end: bool| -> Vec<String> {
+            let skip = steps.len().saturating_sub(QUEST_STEPS);
+            if from_end {
+                steps[skip..].to_vec()
+            } else {
+                steps[..steps.len() - skip].to_vec()
+            }
+        };
+        Some(Quest {
+            body: body.name(),
+            goal: board.goal.clone(),
+            state: match board.state {
+                GoalState::Working => QuestState::Working,
+                GoalState::Choice(_) => QuestState::Choice,
+                GoalState::Reached => QuestState::Reached,
+                GoalState::Impossible(_) => QuestState::Impossible,
+                GoalState::Stopped => QuestState::Stopped,
+            },
+            done: last(&board.done, true),
+            steps: last(&board.steps, false),
+            current: board.current.clone(),
+            detour: board.detour.clone(),
+            health: player.health,
+            food: player.food,
+            wear,
+            torches,
+        })
+    }
+
     /// What `body_plan` tells of the goal of `body`.
     pub fn view(&self, body: Body) -> Value {
         match self.board(body) {
@@ -856,6 +927,24 @@ impl Goals {
             }
         }
     }
+}
+
+/// The blocks the body the player sees still lays for its build: of the body whose hand Claude
+/// holds, else of the Claude player.
+pub fn ghost(bodies: &Bodies) -> Vec<GhostCell> {
+    [Body::Player, Body::Claude]
+        .into_iter()
+        .filter_map(|body| bodies.brain(body).queue().next())
+        .map(|skill| skill.remaining_cells())
+        .find(|cells| !cells.is_empty())
+        .unwrap_or_default()
+        .into_iter()
+        .take(GHOST_CELLS)
+        .map(|(at, block)| GhostCell {
+            at: at.to_array(),
+            block,
+        })
+        .collect()
 }
 
 /// The tools of the goals of the bodies, Claude's, beside those of the bodies.

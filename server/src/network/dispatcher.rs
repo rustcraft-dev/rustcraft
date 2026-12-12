@@ -277,6 +277,8 @@ pub fn register_systems(app: &mut App) {
             crate::bots::bots_system.in_set(FeatureSet::Bots),
             // the inputs of the players Claude plays, to their games
             crate::agent::pilot_frames_system.in_set(FeatureSet::Bots),
+            // what the bodies of Claude play, to the game of its player
+            crate::agent::body_news_system.in_set(FeatureSet::Bots),
             // the round trips the blows of the inputs are judged by
             crate::mob::rewind::record_round_trips_system,
         )

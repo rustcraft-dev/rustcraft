@@ -36,6 +36,7 @@ pub mod panel;
 pub mod picture;
 pub mod pilot;
 pub mod plan;
+pub mod quest;
 pub mod scene;
 pub mod threads;
 pub mod tools;
@@ -63,6 +64,7 @@ pub fn claude_threads_plugin(app: &mut App) {
     panel::plugin(app);
     picture::plugin(app);
     pilot::plugin(app);
+    quest::plugin(app);
     scene::plugin(app);
     transcript::plugin(app);
 }
@@ -74,6 +76,7 @@ fn receive_news(
     mut pictures: ResMut<Pictures>,
     mut activities: MessageWriter<ClaudeActivity>,
     (mut pilot, origin): (ResMut<pilot::ClaudePilot>, Option<Res<SessionOrigin>>),
+    (mut quest, mut ghost): (ResMut<quest::ClaudeQuest>, ResMut<quest::ClaudeGhost>),
 ) {
     // Claude holds the hand of the player in a world of its own only
     let own_world = origin.as_deref().is_none_or(SessionOrigin::is_world);
@@ -104,6 +107,8 @@ fn receive_news(
             }
             Ok(ClaudeNews::Piloting(holds)) => pilot.set(holds && own_world),
             Ok(ClaudeNews::Pilot(frame)) => pilot.receive(*frame),
+            Ok(ClaudeNews::Quest(told)) => quest.receive(told.map(|told| *told), Instant::now()),
+            Ok(ClaudeNews::Ghost(cells)) => ghost.receive(cells),
             Ok(news) => threads.receive(news, Instant::now()),
             Err(err) => debug!("{err}"),
         }

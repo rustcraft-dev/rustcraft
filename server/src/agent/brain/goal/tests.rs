@@ -128,10 +128,10 @@ fn a_goal_another_order_replaced_is_told_stopped() {
     let goal = Pursue::new(Goal::ReachY(4), shared);
     let mut bodies = Bodies::default();
     goals.tick(&mut bodies, NOON);
-    assert_eq!(goals.quest(Body::Claude).unwrap().state, GoalState::Working);
+    assert_eq!(goals.board_copy(Body::Claude).unwrap().state, GoalState::Working);
     drop(goal);
     goals.tick(&mut bodies, NOON);
-    assert_eq!(goals.quest(Body::Claude).unwrap().state, GoalState::Stopped);
+    assert_eq!(goals.board_copy(Body::Claude).unwrap().state, GoalState::Stopped);
 }
 
 /// The whole game of the goal of a diamond, from an empty inventory in survival: wood, a table,
@@ -150,7 +150,23 @@ fn a_body_from_nothing_mines_a_diamond() {
         },
         board.clone(),
     );
-    let end = play(&mut app, id, &mut goal, 20 * 60 * 40, |_| {});
+    // where it is, now and then: a long game that stalls says where
+    let started = std::time::Instant::now();
+    let mut tick = 0u32;
+    let watched = board.clone();
+    let end = play(&mut app, id, &mut goal, 20 * 60 * 40, |_| {
+        tick += 1;
+        if tick.is_multiple_of(1000) {
+            let board = lock(&watched);
+            eprintln!(
+                "tick {tick} ({:.0} s): done {}, step {:?}, detour {:?}",
+                started.elapsed().as_secs_f32(),
+                board.done.len(),
+                board.current,
+                board.detour
+            );
+        }
+    });
     let board = lock(&board);
     assert_eq!(end, End::Done, "{}: done {:?}", goal.progress(), board.done);
     assert!(count(&map(&app).players[&id], diamond) >= 1);

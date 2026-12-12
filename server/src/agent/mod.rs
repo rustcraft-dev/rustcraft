@@ -1263,6 +1263,43 @@ pub fn pilot_frames_system(
     }
 }
 
+/// Tells the game of the player what the bodies of Claude play, when it changes: the quest card
+/// of a goal (`ClaudeNews::Quest`) and the ghost of a build (`ClaudeNews::Ghost`), sent whole once
+/// it starts, the game hiding each block as it is laid.
+pub fn body_news_system(
+    bridge: Res<AgentBridge>,
+    world_map: Res<ServerWorldMap>,
+    server: Option<ResMut<RenetServer>>,
+    mut told: Local<(
+        Option<shared::claude::Quest>,
+        std::collections::HashSet<IVec3>,
+    )>,
+) {
+    let (Some(mut server), Some(host)) = (server, bridge.host()) else {
+        return;
+    };
+    let quest = bridge.goals.quest(&bridge.bodies, &world_map, host);
+    if quest != told.0 {
+        tell_news(
+            &mut server,
+            host,
+            ClaudeNews::Quest(quest.clone().map(Box::new)),
+        );
+        told.0 = quest;
+    }
+    let ghost = brain::goal::ghost(&bridge.bodies);
+    let cells: std::collections::HashSet<IVec3> = ghost
+        .iter()
+        .map(|cell| IVec3::from_array(cell.at))
+        .collect();
+    // a new build, or the last one ended
+    let renewed = !cells.is_subset(&told.1) || (cells.is_empty() && !told.1.is_empty());
+    if renewed {
+        tell_news(&mut server, host, ClaudeNews::Ghost(ghost));
+        told.1 = cells;
+    }
+}
+
 /// Orders `edit` as one edit of the player `host`, answered to `reply` once it ended with what
 /// `told` says besides: the edit of a thread of `/claude` is laid layer by layer, from the bottom
 /// up, or from the top down when it digs, each layer told as it is laid.

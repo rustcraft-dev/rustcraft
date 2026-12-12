@@ -1,0 +1,1 @@
+`ClaudeNews` (the feature `rustcraft:claude`) gains `Quest`, the goal a body of Claude plays by itself (the goal, its state, the steps done and left, the step under way, the need seen to first, and the health, food, wear of the tool in hand and torches of the body), and `Ghost`, the blocks a body still lays for its build, which the game draws as ghosts.

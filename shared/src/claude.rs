@@ -60,6 +60,61 @@ pub enum ClaudeNews {
     /// the clicks in the inventory. The game takes it as the input of its next step, with its own
     /// numbers and times (`seq`, `time_ms`, `sim_tick`...), and sends it to the server as its own.
     Pilot(Box<crate::messages::PlayerFrameInput>),
+    /// The goal a body of Claude plays by itself (`body_goal`), told whole each time it changes;
+    /// none once no body plays one. The game shows it as a quest card.
+    Quest(Option<Box<Quest>>),
+    /// The blocks a body of Claude still lays for its build (`body_build`), told when it starts
+    /// one; none once it ended. The game draws them as ghosts, and hides each one laid.
+    Ghost(Vec<GhostCell>),
+}
+
+/// The most steps of a quest told, done or left.
+pub const QUEST_STEPS: usize = 24;
+/// The most cells of a ghost told.
+pub const GHOST_CELLS: usize = 4096;
+
+/// The goal a body plays, as its quest card shows it.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+pub struct Quest {
+    /// The body that plays it ("claude", "player").
+    pub body: String,
+    /// The goal, in a few words ("have 1 diamond").
+    pub goal: String,
+    pub state: QuestState,
+    /// The last steps done, in order.
+    pub done: Vec<String>,
+    /// The steps left, the one under way first.
+    pub steps: Vec<String>,
+    /// How the step under way goes ("gathering oak_log 2/3").
+    pub current: Option<String>,
+    /// The need the body sees to first ("shelter for the night: ...").
+    pub detour: Option<String>,
+    /// The health and the food of the body, of `MAX_HEALTH` and `MAX_FOOD`.
+    pub health: u32,
+    pub food: u8,
+    /// The share of its life the tool in hand has left, for one that wears.
+    pub wear: Option<f32>,
+    /// The torches held.
+    pub torches: u32,
+}
+
+/// Where a quest is.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum QuestState {
+    #[default]
+    Working,
+    /// The body waits for Claude to choose.
+    Choice,
+    Reached,
+    Impossible,
+    Stopped,
+}
+
+/// A block a build still lays.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GhostCell {
+    pub at: [i32; 3],
+    pub block: crate::world::BlockId,
 }
 
 /// The most steps of a plan.

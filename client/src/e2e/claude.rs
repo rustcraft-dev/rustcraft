@@ -30,6 +30,7 @@ use crate::ui::hud::claude::notices::AgentEndedToast;
 use crate::ui::hud::claude::panel::{ClaudePanel, MessageField, StopThread, ThreadCard};
 use crate::ui::hud::claude::pilot::{ClaudePilot, PilotBanner};
 use crate::ui::hud::claude::plan::{PlanRow, PlanView};
+use crate::ui::hud::claude::quest::{GhostBlock, QuestCard, QuestStep};
 use crate::ui::hud::claude::scene::ClaudeSpark;
 use crate::ui::hud::claude::threads::View;
 use crate::ui::hud::claude::transcript::{CallRow, Transcript};
@@ -506,6 +507,77 @@ fn the_key_of_claude_opens_its_drawer_ready_to_write_over_the_game() {
     // and it opens again
     h.press(KeyCode::Period);
     wait_for_view(&mut h, View::List);
+}
+
+/// The bug caught: a goal played by a body that the player cannot follow (no card, a card off
+/// the screen or over the badges), or the ghost of its build left standing once it ended. The
+/// quest card shows the goal, its steps and the gauges of the body while it plays, and goes with
+/// the ghost once none is told. Saved with `UI_SNAPSHOTS=1` as `claude_quest`.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn a_goal_played_by_a_body_shows_its_quest_card_and_the_ghost_of_its_build() {
+    use shared::claude::{GhostCell, Quest, QuestState};
+    let mut h = enter_world(GameFolder::new().with_world("Claude"), "Claude");
+    h.frames(10);
+    let quest = Quest {
+        body: "claude".into(),
+        goal: "have 1 diamond".into(),
+        state: QuestState::Working,
+        done: vec![
+            "gather 3 oak_log from oak_log".into(),
+            "craft oak_planks x3".into(),
+        ],
+        steps: vec![
+            "craft crafting_table x1".into(),
+            "craft stick x1".into(),
+            "craft wooden_pickaxe x1 at a crafting table".into(),
+            "gather 3 cobblestone from stone".into(),
+            "reach y 8".into(),
+        ],
+        current: Some("crafting crafting_table 0/1".into()),
+        detour: None,
+        health: 14,
+        food: 9,
+        wear: Some(0.6),
+        torches: 3,
+    };
+    // the ghost of a little wall over the head of the player
+    let above = player_position(&mut h).floor().as_ivec3() + IVec3::Y * 4;
+    let cells: Vec<GhostCell> = (0..3)
+        .map(|x| GhostCell {
+            at: (above + IVec3::X * x).to_array(),
+            block: shared::world::BlockId::Stone,
+        })
+        .collect();
+    tell(
+        &mut h,
+        [
+            head(MAIN_THREAD, "Claude", ThreadState::Working),
+            ClaudeNews::Quest(Some(Box::new(quest))),
+            ClaudeNews::Ghost(cells.clone()),
+        ],
+    );
+    h.wait_for(&L::marker::<QuestCard>(), SCREEN);
+    h.frames(6);
+    assert!(h.is_visible(&L::marker::<QuestCard>()));
+    assert!(h.count::<QuestStep>() > 1, "the steps show");
+    assert_eq!(h.count::<GhostBlock>(), cells.len(), "a cube a block");
+    h.assert_layout_sane();
+    h.snapshot("claude_quest");
+
+    tell(
+        &mut h,
+        [ClaudeNews::Quest(None), ClaudeNews::Ghost(Vec::new())],
+    );
+    h.wait_until("the card and the ghost gone", SCREEN, |w| {
+        let cards = w
+            .try_query::<&QuestCard>()
+            .is_some_and(|mut cards| cards.iter(w).next().is_some());
+        let ghost = w
+            .try_query::<&GhostBlock>()
+            .is_some_and(|mut blocks| blocks.iter(w).next().is_some());
+        !cards && !ghost
+    });
 }
 
 fn player_position(h: &mut Harness) -> Vec3 {
