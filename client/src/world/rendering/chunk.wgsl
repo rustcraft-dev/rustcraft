@@ -12,7 +12,6 @@
 // sun, moon and ambient light give, so that a cave is dark, and the light of the blocks adds
 // to it.
 
-#import bevy_pbr::pbr_fragment::pbr_input_from_standard_material
 #import bevy_pbr::pbr_functions::alpha_discard
 #import bevy_pbr::{mesh_functions, view_transformations::position_world_to_clip}
 
@@ -30,11 +29,15 @@
 #else
 #import bevy_pbr::{
     forward_io::{Vertex, VertexOutput, FragmentOutput},
+    pbr_bindings,
+    pbr_fragment::pbr_input_from_vertex_output,
     mesh_view_bindings::{
         globals, lights, view, view_transmission_texture, view_transmission_sampler,
     },
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
-    pbr_types::STANDARD_MATERIAL_FLAGS_UNLIT_BIT,
+    pbr_types::{
+        PbrInput, STANDARD_MATERIAL_FLAGS_DOUBLE_SIDED_BIT, STANDARD_MATERIAL_FLAGS_UNLIT_BIT,
+    },
     mesh_view_types::DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT,
     mesh_types::MESH_FLAGS_SHADOW_RECEIVER_BIT,
     shadows::fetch_directional_shadow,
@@ -53,6 +56,13 @@
 #import rustcraft::weather::FLASH_COLOR
 #ifdef DEPTH_PREPASS
 #import bevy_pbr::prepass_utils::prepass_depth
+#endif
+#ifdef SCREEN_SPACE_AMBIENT_OCCLUSION
+#import bevy_pbr::{
+    lighting::perceptualRoughnessToRoughness,
+    mesh_view_bindings::screen_space_ambient_occlusion_texture,
+    ssao_utils::ssao_multibounce,
+}
 #endif
 #endif
 
@@ -1171,6 +1181,34 @@ fn water_surface(in: VertexOutput, N: vec3<f32>, V: vec3<f32>, body: vec3<f32>, 
 }
 #endif
 
+// What `pbr_input_from_standard_material` does for a material without textures (`BlockSurface`):
+// that function names the textures of the standard material, which are not bound here.
+fn surface_input(in: VertexOutput, is_front: bool) -> PbrInput {
+    let surface = pbr_bindings::material;
+    let double_sided = (surface.flags & STANDARD_MATERIAL_FLAGS_DOUBLE_SIDED_BIT) != 0u;
+    var pbr_input = pbr_input_from_vertex_output(in, is_front, double_sided);
+    pbr_input.material.flags = surface.flags;
+    pbr_input.material.base_color *= surface.base_color;
+    pbr_input.material.alpha_cutoff = surface.alpha_cutoff;
+    pbr_input.material.deferred_lighting_pass_id = surface.deferred_lighting_pass_id;
+    pbr_input.material.reflectance = surface.reflectance;
+    pbr_input.material.metallic = surface.metallic;
+    pbr_input.material.perceptual_roughness = surface.perceptual_roughness;
+    pbr_input.clearcoat_N = pbr_input.N;
+#ifdef SCREEN_SPACE_AMBIENT_OCCLUSION
+    let ssao = textureLoad(screen_space_ambient_occlusion_texture, vec2<i32>(in.position.xy), 0i).r;
+    pbr_input.diffuse_occlusion = min(
+        pbr_input.diffuse_occlusion,
+        ssao_multibounce(ssao, pbr_input.material.base_color.rgb),
+    );
+    let NdotV = max(dot(pbr_input.N, pbr_input.V), 0.0001);
+    let roughness = perceptualRoughnessToRoughness(surface.perceptual_roughness);
+    pbr_input.specular_occlusion =
+        saturate(pow(NdotV + ssao, exp2(-16.0 * roughness - 1.0)) - 1.0 + ssao);
+#endif
+    return pbr_input;
+}
+
 // What `bevy_pbr::pbr` does in forward rendering, with the block textures, lit by the light
 // levels of the vertices.
 @fragment
@@ -1206,7 +1244,7 @@ fn fragment(
 #else
     let light = vec4(1.0, 0.0, 1.0, 1.0);
 #endif
-    var pbr_input = pbr_input_from_standard_material(in, is_front);
+    var pbr_input = surface_input(in, is_front);
     pbr_input.material.base_color *= texture;
 
     // The rain darkens what it wets, the more so in a puddle

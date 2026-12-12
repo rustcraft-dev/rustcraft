@@ -61,6 +61,12 @@ logs in with a hub account. No solo world: a page cannot run the server.
   any branch or early return that depends on a varying, a storage buffer or a texture. In a
   page, a pipeline the browser refuses is logged and left out (`RenderErrorPolicy::Ignore`),
   not the end of the game.
+- **The limits of the GPU.** A browser promises 16 sampled textures per shader stage and gives
+  many GPUs no more (Intel's on Linux), where NVIDIA's get 48. A pipeline past it is refused,
+  and with it each frame that draws with it: a black page, the sound still playing. So the
+  chunks' material leaves out the textures of Bevy's standard material (`BlockSurface`), and
+  `e2e::shaders` counts those of every pipeline at each quality. To play as such a GPU, lower
+  `GPUAdapter.prototype.limits` with `--script` of `tools/dev/web-chrome.py`.
 - **The network.** A page has no UDP, no DNS and no threads. It speaks the same netcode to the
   same servers through the hub's WebSocket gateway (`hub/README.md`, "The browser game"):
   `client/src/network/web/` opens `ws(s)://<hub>/v1/gateway?to=<host:port>`, sends the

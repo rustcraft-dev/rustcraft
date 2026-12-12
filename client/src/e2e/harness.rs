@@ -14,7 +14,10 @@ use bevy::{
     log::LogPlugin,
     prelude::*,
     render::{
-        render_resource::{Extent3d, TextureDimension, TextureFormat, TextureUsages},
+        render_resource::{
+            BindingType, CachedPipeline, Extent3d, PipelineCache, PipelineDescriptor, ShaderStages,
+            TextureDimension, TextureFormat, TextureUsages,
+        },
         settings::{InstanceFlags, RenderCreation, WgpuFeatures, WgpuSettings},
         RenderPlugin,
     },
@@ -73,6 +76,9 @@ pub struct Options {
     /// Whether the render world counts the views the pass of the disasters' volumes draws with
     /// its pipeline made, into `VOLUME_VIEWS_DRAWN`: for a single test, which reads it alone.
     pub count_volume_views: bool,
+    /// Where the render world writes, each frame, the textures the fragment shader of each of its
+    /// pipelines binds.
+    pub textures_bound: Option<TexturesBound>,
     /// The hub of accounts, the `--hub` flag; `None` keeps the default one, which a test must
     /// not reach.
     pub hub: Option<String>,
@@ -93,6 +99,28 @@ pub struct Options {
     pub official_at_start: bool,
 }
 
+/// The label of each render pipeline, and how many textures its fragment shader binds.
+pub type TexturesBound = std::sync::Arc<std::sync::Mutex<Vec<(String, usize)>>>;
+
+fn textures_of(pipeline: &CachedPipeline) -> Option<(String, usize)> {
+    let PipelineDescriptor::RenderPipelineDescriptor(pipeline) = &pipeline.descriptor else {
+        return None;
+    };
+    let textures = pipeline
+        .layout
+        .iter()
+        .flat_map(|group| &group.entries)
+        .filter(|entry| entry.visibility.contains(ShaderStages::FRAGMENT))
+        .filter(|entry| matches!(entry.ty, BindingType::Texture { .. }))
+        // (the arrays of textures are the desktop's alone)
+        .filter(|entry| entry.count.is_none())
+        .count();
+    Some((
+        pipeline.label.as_deref().unwrap_or("").to_string(),
+        textures,
+    ))
+}
+
 impl Default for Options {
     fn default() -> Self {
         Self {
@@ -102,6 +130,7 @@ impl Default for Options {
             shaders: Some(ShaderQuality::Off),
             count_bolt_views: false,
             count_volume_views: false,
+            textures_bound: None,
             hub: None,
             preload: Some(false),
             real_panorama: false,
@@ -270,6 +299,7 @@ impl Harness {
             shaders,
             count_bolt_views,
             count_volume_views,
+            textures_bound,
             hub,
             preload,
             real_panorama,
@@ -469,6 +499,15 @@ impl Harness {
                 bevy::render::Render,
                 crate::world::disasters::volumes::count_volume_views_drawn
                     .after(bevy::render::RenderSystems::PrepareBindGroups),
+            );
+        }
+        if let Some(bound) = textures_bound {
+            app.sub_app_mut(bevy::render::RenderApp).add_systems(
+                bevy::render::Render,
+                (move |pipelines: Res<PipelineCache>| {
+                    *bound.lock().unwrap() = pipelines.pipelines().filter_map(textures_of).collect()
+                })
+                .after(bevy::render::RenderSystems::PrepareBindGroups),
             );
         }
         app.cleanup();

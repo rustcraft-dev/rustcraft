@@ -13,7 +13,7 @@ use shared::world::BlockId;
 use shared::DAY_DURATION_IN_TICKS;
 
 use super::game::enter_world_with;
-use super::harness::Options;
+use super::harness::{Options, TexturesBound};
 use super::seed::GameFolder;
 use crate::camera::{underwater_fog_system, CameraController};
 use crate::constants::SAVE_PATH;
@@ -26,6 +26,7 @@ use crate::world::{ClientWorldMap, GraphicsSettings, ShaderQuality};
 use bevy::anti_alias::taa::TemporalAntiAliasing;
 use bevy::camera::Hdr;
 use bevy::light::{Atmosphere, VolumetricFog};
+use bevy::render::settings::WgpuLimits;
 
 pub(super) const SEED: u32 = 1;
 /// The middle of the lake, forest and hills that `scout` found in the world of `SEED`.
@@ -293,4 +294,40 @@ fn switching_the_low_shaders_off_in_game_keeps_the_game_running() {
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn switching_the_high_shaders_off_in_game_keeps_the_game_running() {
     switching_the_shaders_off_in_game_keeps_the_game_running(ShaderQuality::High);
+}
+
+/// Every browser gives the shaders the textures `WgpuLimits::default` promises, and some GPUs
+/// get no more there: a pipeline past it is refused, with each frame that draws with it, and
+/// the world is a black page. The desktop's GPUs allow many more, so nothing else tells.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn the_world_is_drawn_within_the_textures_every_browser_allows() {
+    let bound = TexturesBound::default();
+    let mut h = enter_world_with(
+        GameFolder::new().with_world("Shaders"),
+        "Shaders",
+        Options {
+            // Nothing is read from the pixels: a small screen is drawn sooner
+            width: 640,
+            height: 360,
+            textures_bound: Some(bound.clone()),
+            ..Options::default()
+        },
+    );
+    let most = WgpuLimits::default().max_sampled_textures_per_shader_stage as usize;
+    for quality in ShaderQuality::ALL {
+        h.world_mut().resource_mut::<GraphicsSettings>().shaders = quality;
+        h.frames(10);
+        let bound = bound.lock().unwrap();
+        assert!(
+            bound.iter().any(|(label, _)| label.contains("opaque_mesh")),
+            "{quality:?}: no block was drawn"
+        );
+        for (label, textures) in bound.iter() {
+            assert!(
+                *textures <= most,
+                "{quality:?}: {label} binds {textures} textures, over {most}"
+            );
+        }
+    }
 }

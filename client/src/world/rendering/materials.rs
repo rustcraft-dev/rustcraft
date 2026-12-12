@@ -19,14 +19,18 @@ use bevy::image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::mesh::MeshVertexBufferLayoutRef;
 use bevy::pbr::{
     ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline,
+    MaterialPipeline, MaterialPipelineKey, StandardMaterialKey, StandardMaterialUniform,
 };
 use bevy::prelude::*;
+use bevy::render::render_asset::RenderAssets;
 use bevy::render::render_resource::{
-    AsBindGroup, Extent3d, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
-    TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension,
+    AsBindGroup, AsBindGroupShaderType, Extent3d, RenderPipelineDescriptor, ShaderType,
+    SpecializedMeshPipelineError, TextureDimension, TextureFormat, TextureViewDescriptor,
+    TextureViewDimension,
 };
 use bevy::render::renderer::RenderDevice;
 use bevy::render::storage::ShaderBuffer;
+use bevy::render::texture::GpuImage;
 use bevy::shader::ShaderRef;
 use serde::Deserialize;
 use shared::world::{BlockId, GameElementId, ItemId};
@@ -181,7 +185,60 @@ fn table_row(
 
 /// What the chunks are drawn with: the material of the block textures, which repeat over the
 /// faces that span several blocks.
-pub type ChunkMaterial = ExtendedMaterial<StandardMaterial, BlockLayers>;
+pub type ChunkMaterial = ExtendedMaterial<BlockSurface, BlockLayers>;
+
+/// A `StandardMaterial` without its textures, which the blocks never had: only its uniform is
+/// bound. Bevy binds six placeholders for them, and a browser gives many GPUs (Intel's on Linux
+/// among them) the 16 sampled textures per stage WebGPU promises and no more. Past that limit the
+/// pipeline of the chunks is refused, and every frame that draws one with it: a black page.
+#[derive(Asset, TypePath, AsBindGroup, Clone, Debug, Deref, DerefMut)]
+#[bind_group_data(StandardMaterialKey)]
+#[uniform(0, StandardMaterialUniform)]
+pub struct BlockSurface {
+    pub standard: StandardMaterial,
+}
+
+impl From<&BlockSurface> for StandardMaterialKey {
+    fn from(surface: &BlockSurface) -> Self {
+        (&surface.standard).into()
+    }
+}
+
+impl AsBindGroupShaderType<StandardMaterialUniform> for BlockSurface {
+    fn as_bind_group_shader_type(
+        &self,
+        images: &RenderAssets<GpuImage>,
+    ) -> StandardMaterialUniform {
+        self.standard.as_bind_group_shader_type(images)
+    }
+}
+
+impl Material for BlockSurface {
+    fn alpha_mode(&self) -> AlphaMode {
+        self.standard.alpha_mode()
+    }
+
+    fn depth_bias(&self) -> f32 {
+        self.standard.depth_bias()
+    }
+
+    fn reads_view_transmission_texture(&self) -> bool {
+        self.standard.reads_view_transmission_texture()
+    }
+
+    fn specialize(
+        pipeline: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        layout: &MeshVertexBufferLayoutRef,
+        key: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        let key = MaterialPipelineKey {
+            mesh_key: key.mesh_key,
+            bind_group_data: key.bind_group_data,
+        };
+        StandardMaterial::specialize(pipeline, descriptor, layout, key)
+    }
+}
 
 /// The block textures for `chunk.wgsl`: the array of their layers, and for each texture of the
 /// table its first layer, its number of frames, the time of a frame and whether frames fade.
@@ -683,7 +740,7 @@ pub fn create_all_atlases(
                     .unwrap_or_default(),
             };
             let chunk_material = |base, liquid| ChunkMaterial {
-                base,
+                base: BlockSurface { standard: base },
                 extension: BlockLayers {
                     shading: ChunkShading::new(&graphics, liquid),
                     ..extension.clone()

@@ -1642,7 +1642,8 @@ mod tests {
     #[test]
     fn the_water_is_opaque_only_while_its_shader_draws_what_lies_under_it() {
         use crate::world::rendering::{
-            apply_graphics_settings_system, BlockLayers, ChunkShading, EFFECT_WATER, MAX_TILES,
+            apply_graphics_settings_system, BlockLayers, BlockSurface, ChunkShading, EFFECT_WATER,
+            MAX_TILES,
         };
         use crate::world::{ClientWorldMap, WorldRenderRequestUpdateEvent};
 
@@ -1669,9 +1670,11 @@ mod tests {
                 app.world_mut()
                     .resource_mut::<Assets<ChunkMaterial>>()
                     .add(ChunkMaterial {
-                        base: StandardMaterial {
-                            alpha_mode: AlphaMode::Blend,
-                            ..default()
+                        base: BlockSurface {
+                            standard: StandardMaterial {
+                                alpha_mode: AlphaMode::Blend,
+                                ..default()
+                            },
                         },
                         extension: BlockLayers {
                             table: [UVec4::ZERO; MAX_TILES],
