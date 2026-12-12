@@ -23,7 +23,7 @@ struct ChartShading {
     before: ChartAt,
     corners: array<vec4<f32>, 6>,
     unfold: array<vec4<f32>, 6>,
-    maps: array<vec4<f32>, 6>,
+    home: vec4<f32>,
     // The width of a square of the table, the squares along a side, the radius and the sea
     ball: vec4<f32>,
 }
@@ -66,14 +66,20 @@ fn unfolded_way(face: u32, way: vec3<f32>) -> vec3<f32> {
     return vec3(xz.x, way.y, xz.y);
 }
 
-// The column on the maps of the ground (`WorldChart::on_the_maps`).
-fn on_the_maps(p: OnSheet) -> vec2<f32> {
-    let way = chart.maps[p.face];
-    return quarter(way.xy, p.at.xz + chart.corners[p.face].xy) + way.zw;
+// The point `at` of that land on the maps of the ground around the player (`WorldChart::home`).
+fn home(at: vec3<f32>) -> vec3<f32> {
+    let xz = quarter(chart.home.xy, at.xz) + chart.home.zw;
+    return vec3(xz.x, at.y, xz.y);
 }
 
-fn on_the_maps_way(face: u32, way: vec2<f32>) -> vec2<f32> {
-    return quarter(chart.maps[face].xy, way);
+fn home_way(way: vec3<f32>) -> vec3<f32> {
+    let xz = quarter(chart.home.xy, way.xz);
+    return vec3(xz.x, way.y, xz.y);
+}
+
+fn home_way_back(way: vec3<f32>) -> vec3<f32> {
+    let xz = quarter(vec2(chart.home.x, -chart.home.y), way.xz);
+    return vec3(xz.x, way.y, xz.y);
 }
 
 // exp(x) - 1, exact for the small ones too.

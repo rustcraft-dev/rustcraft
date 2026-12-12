@@ -27,12 +27,13 @@ use bevy::render::renderer::RenderQueue;
 use bevy::render::texture::GpuImage;
 use bevy::render::{Render, RenderApp, RenderSystems};
 use bevy::tasks::{block_on, futures_lite::future};
-use shared::world::{BiomeDef, Precipitation, TerrainNoises};
+use shared::world::{BiomeDef, Precipitation, Seam, TerrainNoises};
 use shared::CHUNK_SIZE;
 
 use crate::constants::MAX_CHUNK_RENDER_DISTANCE_RADIUS;
 use crate::frame_work::{self, Work};
 use crate::world::biome_look::{tint_sum, water_texel};
+use crate::world::chart::WorldChart;
 use crate::world::{ChunkLoadEvent, ChunkMaterial, ClientWorldMap, MaterialResource};
 
 /// The terrain noises of the world joined, built from the seed the server sent.
@@ -376,11 +377,14 @@ pub(crate) fn fill_climate_map(
 /// The chunk columns written on the climate map, and those being computed.
 #[derive(Resource, Default)]
 pub struct ClimateMap {
-    /// The chunk column whose climate each slot of the map holds, by slot.
-    slots: HashMap<IVec2, IVec2>,
+    /// The chunk column whose climate each slot of the map holds, by slot, and the way by which
+    /// it is there (`WorldChart::on_the_maps`).
+    slots: HashMap<IVec2, (IVec2, Seam)>,
     tasks: Vec<(IVec2, Work<ColumnTexels>)>,
     /// Whether the biomes of the world tint their water: the water map is written then.
     water: bool,
+    /// The way to the map from each sheet of the round world around, if any.
+    ways: [Seam; 6],
 }
 
 impl ClimateMap {
@@ -388,9 +392,16 @@ impl ClimateMap {
         column.rem_euclid(IVec2::splat(MAP_CHUNKS))
     }
 
-    /// Starts computing the climate of `column`, unless it is on the map or on its way.
-    fn request(&mut self, column: IVec2, noises: &Arc<TerrainNoises>, blend: BiomeBlend) {
-        if self.slots.get(&Self::slot(column)) == Some(&column)
+    /// Starts computing the climate of `column`, which goes on the map by `way`, unless it is
+    /// there or on its way.
+    fn request(
+        &mut self,
+        (column, way): (IVec2, Seam),
+        noises: &Arc<TerrainNoises>,
+        blend: BiomeBlend,
+    ) {
+        let place = way.chunk(column.extend(0).xzy()).xz();
+        if self.slots.get(&Self::slot(place)) == Some(&(column, way))
             || self.tasks.iter().any(|(pending, _)| *pending == column)
         {
             return;
@@ -400,6 +411,22 @@ impl ClimateMap {
         let task = frame_work::spawn(async move { column_texels(&noises, column, blend, water) });
         self.tasks.push((column, task));
     }
+}
+
+/// The texels `texels` of the chunk column `column`, turned as `way` lays it on the map, and where.
+fn laid(column: IVec2, way: &Seam, texels: Vec<[u8; 4]>) -> (IVec2, Vec<[u8; 4]>) {
+    let place = way.chunk(column.extend(0).xzy()).xz();
+    if way.quarters() == 0 || texels.is_empty() {
+        return (place, texels);
+    }
+    let mut turned = texels.clone();
+    for (index, texel) in texels.into_iter().enumerate() {
+        let local = IVec2::new(index as i32 / CHUNK_SIZE, index as i32 % CHUNK_SIZE);
+        let cell = way.cell((column * CHUNK_SIZE + local).extend(0).xzy()).xz();
+        let there = cell - place * CHUNK_SIZE;
+        turned[(there.x * CHUNK_SIZE + there.y) as usize] = texel;
+    }
+    (place, turned)
 }
 
 /// Fills the climate map with the columns of the chunks that arrive. A new world, whose seed
@@ -418,6 +445,7 @@ pub fn update_climate_map_system(
     mut images: ResMut<Assets<Image>>,
     mut writes: ResMut<ClimateWrites>,
     chunk_materials: Option<ResMut<Assets<ChunkMaterial>>>,
+    chart: Option<Res<WorldChart>>,
 ) {
     if !writes.columns.is_empty() || !writes.water_columns.is_empty() {
         writes.columns.clear();
@@ -427,9 +455,31 @@ pub fn update_climate_map_system(
         chunk_loads.clear();
         return;
     };
-    if biomes.is_changed() || blend.is_changed() {
+    let way_of = |column: IVec2| {
+        let middle = (column.as_vec2() + 0.5) * CHUNK_SIZE as f32;
+        let chart = chart.as_ref();
+        chart.map_or(Seam::IDENTITY, |chart| {
+            chart.on_the_maps(middle.x, middle.y)
+        })
+    };
+    let ways = chart
+        .as_ref()
+        .map_or([Seam::IDENTITY; 6], |chart| chart.maps());
+    let moved = map.ways != ways;
+    if biomes.is_changed() || blend.is_changed() || moved {
         let water = tints_water(&biomes.0);
-        *map = ClimateMap { water, ..default() };
+        // (the columns the new ways lay elsewhere only, when nothing else changed)
+        let slots = if biomes.is_changed() || blend.is_changed() {
+            default()
+        } else {
+            std::mem::take(&mut map.slots)
+        };
+        *map = ClimateMap {
+            water,
+            ways,
+            slots,
+            ..default()
+        };
         if biomes.is_changed() {
             // cleared where it is: a new map of its 17 MB took about 40 ms
             if let Some(mut image) = images.get_mut(&materials.climate_map) {
@@ -446,20 +496,25 @@ pub fn update_climate_map_system(
             .map(|chunk| chunk.xz())
             .collect();
         for column in columns {
-            map.request(column, &biomes.0, *blend);
+            map.request((column, way_of(column)), &biomes.0, *blend);
         }
     }
     for load in chunk_loads.read() {
         if let ChunkLoadEvent::Loaded(chunk) = load {
-            map.request(chunk.xz(), &biomes.0, *blend);
+            map.request((chunk.xz(), way_of(chunk.xz())), &biomes.0, *blend);
         }
     }
 
     let mut done = Vec::new();
+    let map = &mut *map;
     map.tasks
         .retain_mut(|(column, task)| match block_on(future::poll_once(task)) {
             Some(texels) => {
-                done.push((*column, texels));
+                let way = way_of(*column);
+                let (place, climate) = laid(*column, &way, texels.climate);
+                let (_, water) = laid(*column, &way, texels.water);
+                map.slots.insert(ClimateMap::slot(place), (*column, way));
+                done.push((place, ColumnTexels { climate, water }));
                 false
             }
             None => true,
@@ -491,7 +546,6 @@ pub fn update_climate_map_system(
         writes
             .columns
             .push(column_rows(column, &texels.climate, size));
-        map.slots.insert(ClimateMap::slot(column), column);
     }
 }
 

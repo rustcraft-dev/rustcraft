@@ -12,7 +12,7 @@
 use bevy::audio::Volume;
 use bevy::prelude::*;
 use rand::{seq::SliceRandom, Rng};
-use shared::world::{BlockTransparency, ChunkMap, LIGHTNING_REACH, SNOW_LINE};
+use shared::world::{BlockTransparency, ChunkMap, Seam, LIGHTNING_REACH, SNOW_LINE};
 
 use super::mix::Bus;
 use super::settings::{AudioSettings, Channel};
@@ -355,13 +355,16 @@ fn hear_strikes(
 pub(super) fn place_of_ears(
     ears: Vec3,
     world_map: &ChunkMap,
-    occlusion: Option<&Image>,
+    occlusion: Option<(&Image, Seam)>,
 ) -> (Shelter, bool) {
     let under_water = eye_under_water(world_map, ears);
     let shelter = match occlusion {
-        Some(occlusion) => shelter(
+        Some((occlusion, home)) => shelter(
             ears,
-            |x, z| height_at(occlusion, x, z),
+            |x, z| {
+                let place = home.cell(IVec3::new(x, 0, z));
+                height_at(occlusion, place.x, place.z)
+            },
             |at| {
                 world_map.get_block(at).is_some_and(|block| {
                     matches!(
@@ -408,8 +411,7 @@ fn roll_thunder(
     };
     // under a veil, the thunder over its clouds is not heard
     let channel = settings.volume_of(Channel::Weather) * weather.map_or(1., |w| w.open());
-    let (shelter, under_water) =
-        place_of_ears(ears, &world_map.blocks, images.get(&occlusion.image));
+    let (shelter, under_water) = place_of_ears(ears, &world_map.blocks, occlusion.shown(&images));
     let mut rng = rand::thread_rng();
     for (struck, distance) in heard {
         let Some((sound, volume)) = thunder_of(distance) else {
@@ -455,7 +457,7 @@ fn keep_thunder_toward_strike(
 
 /// The shares of the columns around `ears` on which rain falls, and snow, after the climate
 /// map: what falls high enough is snow.
-fn falls_around(ears: Vec3, climate: Option<&Image>) -> (f32, f32) {
+fn falls_around(ears: Vec3, climate: Option<&Image>, home: Seam) -> (f32, f32) {
     let Some(climate) = climate else {
         return (1., 0.);
     };
@@ -467,7 +469,8 @@ fn falls_around(ears: Vec3, climate: Option<&Image>) -> (f32, f32) {
                 column.x + dx * CLIMATE_SPREAD,
                 column.z + dz * CLIMATE_SPREAD,
             );
-            match precipitation_at(climate, x, z) {
+            let place = home.cell(IVec3::new(x, 0, z));
+            match precipitation_at(climate, place.x, place.z) {
                 Some(PrecipitationKind::Rain) if ears.y > SNOW_LINE as f32 => snow += 1,
                 Some(PrecipitationKind::Rain) => rain += 1,
                 Some(PrecipitationKind::Snow) => snow += 1,
@@ -499,11 +502,11 @@ fn play_weather_loops(
     let targets = match ears(&cameras) {
         Some(ears) if heard => {
             let (shelter, under_water) =
-                place_of_ears(ears, &world_map.blocks, images.get(&occlusion.image));
+                place_of_ears(ears, &world_map.blocks, occlusion.shown(&images));
             let climate = materials
                 .as_ref()
                 .and_then(|materials| images.get(&materials.climate_map));
-            let (rain, snow) = falls_around(ears, climate);
+            let (rain, snow) = falls_around(ears, climate, occlusion.home);
             LoopVolumes::of(&Surroundings {
                 falling: weather.precipitation(),
                 thunder: weather.thunder * weather.open(),

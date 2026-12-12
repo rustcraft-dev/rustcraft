@@ -19,7 +19,8 @@ use std::sync::{Arc, Mutex};
 
 use bevy::math::{IVec2, IVec3, Vec3Swizzles};
 use shared::world::{
-    well_surface, BlockData, ChunkMap, SkyWell, TerrainNoises, HIGHEST_SURFACE, LOWEST_SURFACE,
+    well_surface, BlockData, ChunkMap, Globes, SkyWell, TerrainNoises, HIGHEST_SURFACE,
+    LOWEST_SURFACE,
 };
 use shared::CHUNK_SIZE;
 
@@ -118,6 +119,8 @@ pub(crate) struct TerrainPrior {
     surfaces: Option<Arc<TerrainSurfaces>>,
     /// The surfaces of the chunk columns asked for, kept to be read without the lock.
     read: HashMap<IVec2, Arc<ChunkSurface>>,
+    /// The round worlds of the map: what is past an edge is read where it is.
+    globes: Globes,
 }
 
 impl TerrainPrior {
@@ -125,7 +128,12 @@ impl TerrainPrior {
         Self {
             surfaces,
             read: HashMap::new(),
+            globes: Globes::default(),
         }
+    }
+
+    pub fn on(self, globes: Globes) -> Self {
+        Self { globes, ..self }
     }
 
     /// Whether the cell at `pos` is under the surface of the generated terrain.
@@ -141,6 +149,7 @@ impl TerrainPrior {
         let Some(surfaces) = &self.surfaces else {
             return 0;
         };
+        let column = self.globes.cell(column.extend(bottom).xzy()).xz();
         let top = if bottom > HIGHEST_SURFACE {
             return 0;
         } else if let Some(top) = surfaces.in_well(column) {
@@ -209,7 +218,7 @@ pub(crate) fn chunks_lighting<'a>(
             (lowest.z..=highest.z).flat_map(move |z| {
                 let above = (highest.y + 1..)
                     .map(move |y| IVec3::new(x, y, z))
-                    .take_while(|pos| blocks.is_chunk_loaded(*pos));
+                    .take_while(|pos| blocks.chunk_seen(*pos).is_some());
                 (lowest.y..=highest.y)
                     .map(move |y| IVec3::new(x, y, z))
                     .chain(above)

@@ -288,7 +288,7 @@ pub struct BlockLayers {
     /// How the chunks of a round world are put on its ball (`ChartShading`), written in place as
     /// the camera moves, and the table of the ball: none where the world is not round, whose
     /// chunks are drawn without either (`ChunkKey`).
-    #[storage(114, read_only, visibility(vertex))]
+    #[storage(114, read_only, visibility(vertex, fragment))]
     pub chart: Handle<ShaderBuffer>,
     #[texture(
         115,

@@ -8,10 +8,11 @@ use std::collections::HashMap;
 
 use bevy::prelude::*;
 use shared::messages::PlayerId;
-use shared::world::{Portal, PortalColor};
+use shared::world::{Portal, PortalColor, Seam};
 
 use super::PortalCamera;
 use crate::camera::eye_under_water;
+use crate::world::chart::WorldChart;
 use crate::world::precipitation::occlusion::{write_heights, OcclusionMap};
 use crate::world::precipitation::render::{UnderWaterView, ViewOcclusion};
 use crate::world::{BlockChanged, ChunkLoadEvent, ClientWorldMap};
@@ -38,7 +39,7 @@ pub(super) fn portal_cameras_under_the_weather(
         Option<&ViewOcclusion>,
         Has<UnderWaterView>,
     )>,
-    mut maps: ResMut<TwinOcclusion>,
+    (mut maps, chart): (ResMut<TwinOcclusion>, Option<Res<WorldChart>>),
     mut chunk_loads: MessageReader<ChunkLoadEvent>,
     mut block_changes: MessageReader<BlockChanged>,
     mut images: ResMut<Assets<Image>>,
@@ -74,6 +75,7 @@ pub(super) fn portal_cameras_under_the_weather(
                 .entry(key)
                 .or_insert_with(|| OcclusionMap::new(&mut images));
             writes.clear();
+            map.home = chart.as_ref().map_or(Seam::IDENTITY, |chart| chart.home());
             map.update(
                 &world_map.blocks,
                 opening(twin),

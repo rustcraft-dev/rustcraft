@@ -18,10 +18,13 @@ use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use shared::world::liquid::surface_height;
-use shared::world::{BlockId, BlockTransparency, Chunk, ChunkMap, MAX_VERTICAL_RENDER_DISTANCE};
+use shared::world::{
+    BlockId, BlockTransparency, Chunk, ChunkMap, Seam, MAX_VERTICAL_RENDER_DISTANCE,
+};
 use shared::CHUNK_SIZE;
 
 use crate::portal::PortalCamera;
+use crate::world::chart::WorldChart;
 use crate::world::{BlockChanged, ChunkLoadEvent, ClientWorldMap};
 
 /// The chunk columns held around the camera's, along x and z: the drops fall at most 48 blocks
@@ -68,6 +71,15 @@ fn column_chunks(map: &ChunkMap, column: IVec2, top: i32, bottom: i32) -> Vec<(i
         .filter_map(|y| Some((y, map.chunk(IVec3::new(column.x, y, column.y))?)))
         .filter(|(_, chunk)| chunk.uniform() != Some(None))
         .collect()
+}
+
+/// The way from the maps wrapped around the player to the place in `map` of the column of cells
+/// `column` of them, `home` the way to these maps from the land around (`WorldChart::home`).
+fn way_back(map: &ChunkMap, home: &Seam, column: IVec2, y: i32) -> Seam {
+    let back = home.inverse();
+    let seen = back.cell(IVec3::new(column.x, y, column.y));
+    let seam = map.globes().seam_of_cell(seen);
+    seam.map_or(back, |seam| back.then(&seam))
 }
 
 /// The height at which the precipitation stops at the column `local` (x, z in its chunk),
@@ -145,6 +157,9 @@ pub struct OcclusionMap {
     dirty: HashSet<IVec2>,
     /// The chunk column of the camera the map is around.
     centre: Option<IVec2>,
+    /// The way from the land around the camera to this map, which an edge of a round world
+    /// crossed leaves as it is (`WorldChart::home`).
+    pub home: Seam,
 }
 
 impl FromWorld for OcclusionMap {
@@ -162,6 +177,7 @@ impl OcclusionMap {
             slots: HashMap::new(),
             dirty: HashSet::new(),
             centre: None,
+            home: Seam::IDENTITY,
         }
     }
 
@@ -183,6 +199,11 @@ impl OcclusionMap {
         gap.x <= REACH && gap.y <= REACH
     }
 
+    /// The map among `images`, with the way to it from the land around the camera.
+    pub fn shown<'a>(&self, images: &'a Assets<Image>) -> Option<(&'a Image, Seam)> {
+        Some((images.get(&self.image)?, self.home))
+    }
+
     /// Forgets every column: they are scanned again, as for a new world.
     pub fn forget(&mut self) {
         self.slots.clear();
@@ -201,7 +222,10 @@ impl OcclusionMap {
         changes: impl IntoIterator<Item = IVec3>,
         writes: &mut Vec<(i32, i32, f32)>,
     ) {
-        let eye = camera.floor().as_ivec3();
+        let home = self.home;
+        let globes = map.globes().clone();
+        let on_the_map = |cell: IVec3| home.cell(globes.nearest_cell(camera.as_ivec3(), cell));
+        let eye = home.point(camera).floor().as_ivec3();
         let centre = chunk_column(eye.x, eye.z);
         let (top, bottom) = (
             eye.y.div_euclid(CHUNK_SIZE) + VERTICAL_REACH,
@@ -228,11 +252,14 @@ impl OcclusionMap {
             }
         }
         for chunk in loads {
+            let chunk = on_the_map(chunk * CHUNK_SIZE).div_euclid(IVec3::splat(CHUNK_SIZE));
             if Self::holds(centre, chunk.xz()) {
                 self.dirty.insert(chunk.xz());
             }
         }
         for position in changes {
+            let place = position;
+            let position = on_the_map(position);
             let column = chunk_column(position.x, position.z);
             if !Self::holds(centre, column)
                 || self.dirty.contains(&column)
@@ -240,11 +267,8 @@ impl OcclusionMap {
             {
                 continue;
             }
-            let chunks = column_chunks(map, column, top, bottom);
-            let local = IVec2::new(
-                position.x.rem_euclid(CHUNK_SIZE),
-                position.z.rem_euclid(CHUNK_SIZE),
-            );
+            let chunks = column_chunks(map, chunk_column(place.x, place.z), top, bottom);
+            let local = place.xz().rem_euclid(IVec2::splat(CHUNK_SIZE));
             let height = stop_height(&chunks, local, self.stops);
             writes.push((position.x, position.z, height));
         }
@@ -254,13 +278,18 @@ impl OcclusionMap {
         for column in nearest.into_iter().take(COLUMNS_PER_FRAME) {
             self.dirty.remove(&column);
             self.slots.insert(Self::slot(column), column);
-            let chunks = column_chunks(map, column, top, bottom);
-            let known = !chunks.is_empty() || any_chunk(map, column, top, bottom);
             let origin = column * CHUNK_SIZE;
+            let back = way_back(map, &home, origin, eye.y);
+            let there = back.cell(IVec3::new(origin.x, eye.y, origin.y));
+            let place = chunk_column(there.x, there.z);
+            let chunks = column_chunks(map, place, top, bottom);
+            let known = !chunks.is_empty() || any_chunk(map, place, top, bottom);
             for x in 0..CHUNK_SIZE {
                 for z in 0..CHUNK_SIZE {
                     let height = if known {
-                        stop_height(&chunks, IVec2::new(x, z), self.stops)
+                        let cell = back.cell(IVec3::new(origin.x + x, eye.y, origin.y + z));
+                        let local = cell.xz().rem_euclid(IVec2::splat(CHUNK_SIZE));
+                        stop_height(&chunks, local, self.stops)
                     } else {
                         UNKNOWN
                     };
@@ -293,6 +322,7 @@ pub fn update_occlusion_map_system(
     cameras: Query<&GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>,
     mut chunk_loads: MessageReader<ChunkLoadEvent>,
     mut block_changes: MessageReader<BlockChanged>,
+    chart: Option<Res<WorldChart>>,
     mut images: ResMut<Assets<Image>>,
     mut writes: Local<Vec<(i32, i32, f32)>>,
 ) {
@@ -304,6 +334,7 @@ pub fn update_occlusion_map_system(
         return;
     };
     writes.clear();
+    occlusion.home = chart.map_or(Seam::IDENTITY, |chart| chart.home());
     occlusion.update(
         &world_map.blocks,
         camera.translation(),
@@ -349,6 +380,7 @@ pub fn forget_occlusion_map(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shared::world::Sheets;
     use shared::world::{BlockData, BlockDirection};
 
     fn block(id: BlockId) -> BlockData {
@@ -454,6 +486,42 @@ mod tests {
             .flat_map(|x| (-72..72).map(move |z| texel_index(x - 500, z + 300)))
             .collect();
         assert_eq!(texels.len(), (size * size) as usize);
+    }
+
+    #[test]
+    fn a_roof_over_an_edge_of_a_round_world_stops_the_rain_from_both_sides() {
+        let sheets = Sheets {
+            side: 128,
+            pitch: 192,
+            middle: IVec2::ZERO,
+            sea: 63,
+            bottom: -64,
+            top: 1000,
+            corner: 8.0,
+        };
+        let mut map = ChunkMap::default();
+        map.set_earth(Some(sheets));
+        let camera = Vec3::new(60.0, 70.0, 5.0);
+        let beyond = IVec3::new(67, 80, 3);
+        let roof = map.globes().cell(beyond);
+        assert_ne!(roof, beyond);
+        map.insert_chunk(roof.div_euclid(IVec3::splat(CHUNK_SIZE)), Chunk::new());
+        map.set_block(roof, block(BlockId::Stone));
+        let crossing = map.globes().seam_of_cell(beyond).unwrap();
+        let read = |camera: Vec3, home: Seam| {
+            let mut images = Assets::<Image>::default();
+            let mut occlusion = OcclusionMap::new(&mut images);
+            occlusion.home = home;
+            let mut writes = Vec::new();
+            for _ in 0..8 {
+                occlusion.update(&map, camera, [], [], &mut writes);
+            }
+            write_heights(&mut images, &occlusion.image, &writes);
+            height_at(images.get(&occlusion.image).unwrap(), beyond.x, beyond.z)
+        };
+        assert_eq!(read(camera, Seam::IDENTITY), 81.);
+        // once over the edge, the map has not moved
+        assert_eq!(read(crossing.point(camera), crossing.inverse()), 81.);
     }
 
     /// An app with `map` and a camera at `camera`, its occlusion map filled.

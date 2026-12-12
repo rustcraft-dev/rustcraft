@@ -82,6 +82,8 @@ pub struct PrecipitationParams {
     /// an `AmbientParticles` as a number.
     pub motes: f32,
     pub mote_kind: u32,
+    /// The way to the maps from the land around the camera (`WorldChart::home`).
+    pub home: Vec4,
 }
 
 /// The segments of a sheet of rain around the eye, each a quad (`precipitation.wgsl`).

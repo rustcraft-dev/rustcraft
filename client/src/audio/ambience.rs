@@ -378,13 +378,13 @@ fn play_biome_beds(
         .zip(ears)
         .and_then(|((ambience, share), ears)| {
             let image = occlusion.zip(images.as_deref());
-            let image = image.and_then(|(map, images)| images.get(&map.image));
+            let image = image.and_then(|(map, images)| map.shown(images));
             let (shelter, under_water) = place_of_ears(ears, &world_map.blocks, image);
             if under_water {
                 return None;
             }
-            let top = image.map_or(ears.y, |image| {
-                let column = ears.floor().as_ivec3();
+            let top = image.map_or(ears.y, |(image, home)| {
+                let column = home.cell(ears.floor().as_ivec3());
                 height_at(image, column.x, column.z)
             });
             let outdoors = if under_a_roof(&world_map.blocks, ears, top) {

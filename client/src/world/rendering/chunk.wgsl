@@ -84,12 +84,9 @@ struct RoundOutput {
 #endif
     @location(8) flat_position: vec3<f32>,
     @location(9) flat_normal: vec3<f32>,
-    // Its column on the maps of the climate (`WorldChart::on_the_maps`)
-    @location(10) map_column: vec2<f32>,
 }
 var<private> round_position: vec3<f32>;
 var<private> round_normal: vec3<f32>;
-var<private> round_column: vec2<f32>;
 #endif
 #endif
 
@@ -446,13 +443,10 @@ fn chunk_vertex(vertex: ChunkVertex) -> ChunkOutput {
 #ifdef ROUND
     out.flat_position = world_position.xyz;
     out.flat_normal = out.world_normal;
-    out.map_column = world_position.xz;
     if tag != 0u {
         out.world_normal = normalize(turn * vertex.normal);
         out.flat_position = still;
         out.flat_normal = chart::unfolded_way(on_sheet.face, vertex.normal);
-        out.map_column = chart::on_the_maps(on_sheet)
-            - chart::on_the_maps_way(on_sheet.face, vertex.normal.xz) * 0.01;
     }
 #endif
 #endif
@@ -586,14 +580,45 @@ fn drawn_way(in: VertexOutput, way: vec3<f32>) -> vec3<f32> {
 #endif
 }
 
-// The column of the face at `in` on the maps of the climate, a little back from the face so that
-// it is in the block: a point of a face on the side of a block is on the edge of its column.
-fn map_column(in: VertexOutput) -> vec2<f32> {
+// The way `way` of that land on the maps wrapped around the player (the climate, the rain), and
+// where the face at `in` is on them: the same, but in a round world (`WorldChart::home`).
+fn map_way(way: vec3<f32>) -> vec3<f32> {
 #ifdef ROUND
-    return floor(round_column);
+    return chart::home_way(way);
 #else
-    return floor(in.world_position.xz - in.world_normal.xz * 0.01);
+    return way;
 #endif
+}
+
+fn map_position(in: VertexOutput) -> vec3<f32> {
+#ifdef ROUND
+    return chart::home(round_position);
+#else
+    return in.world_position.xyz;
+#endif
+}
+
+// The column of the face at `in` on these maps, a little back from the face so that it is in the
+// block: a point of a face on the side of a block is on the edge of its column.
+fn map_column(in: VertexOutput) -> vec2<f32> {
+    return floor(map_position(in).xz - map_way(flat_normal(in)).xz * 0.01);
+}
+
+// The way `way` of these maps as it is drawn at `in`.
+fn drawn_map_way(in: VertexOutput, way: vec3<f32>) -> vec3<f32> {
+#ifdef ROUND
+    return drawn_way(in, chart::home_way_back(way));
+#else
+    return way;
+#endif
+}
+
+// How far the face at `in` is from the camera, along x or z.
+fn map_reach(in: VertexOutput) -> f32 {
+    return max(
+        abs(in.world_position.x - view.world_position.x),
+        abs(in.world_position.z - view.world_position.z),
+    );
 }
 
 // The colour at `at` of a colour map, from (0, 0) at its top left to (1, 1) at its bottom right.
@@ -827,21 +852,22 @@ fn rain_climate(column: vec2<f32>, y: f32) -> f32 {
     return 1.0 - smoothstep(SNOW_LINE - 4.0, SNOW_LINE + 4.0, y);
 }
 
-// How much rain falls on the face at `at` of normal `normal`, from 0 to 1, with `sky_level`
+// How much rain falls on the face at `in` of normal `normal`, from 0 to 1, with `sky_level`
 // the light of the sky there, from 0 to 1. A top face gets it where nothing stops the rain
 // above it, a side face where the rain falls past it, in the column in front of it, at its
 // height; a bottom face never. Past the columns the occlusion map surely holds, the full light
-// of the sky stands for it. `column` is its column on the map of the climate.
-fn rain_exposure(at: vec3<f32>, normal: vec3<f32>, column: vec2<f32>, sky_level: f32) -> f32 {
+// of the sky stands for it.
+fn rain_exposure(in: VertexOutput, normal: vec3<f32>, sky_level: f32) -> f32 {
     if normal.y < -0.5 {
         return 0.0;
     }
-    let climate = rain_climate(column, at.y);
+    let at = map_position(in);
+    let climate = rain_climate(map_column(in), at.y);
     if climate <= 0.0 {
         return 0.0;
     }
     let open = select(0.0, 1.0, at.y >= stop_height(floor(at.xz + normal.xz * 0.5)) - 0.02);
-    let reach = max(abs(at.x - view.world_position.x), abs(at.z - view.world_position.z));
+    let reach = map_reach(in);
     let open_sky = smoothstep(14.0 / MAX_LIGHT, 1.0, sky_level);
     return climate * mix(open, open_sky, smoothstep(MAP_REACH - 8.0, MAP_REACH, reach));
 }
@@ -929,19 +955,20 @@ struct Wet {
     normal: vec3<f32>,
 }
 
-// How the rain wets the face at `in` of normal `normal`, its surface `surface` and the light
+// How the rain wets the face at `in` of normal `side`, its surface `surface` and the light
 // of the sky there `sky_level`, from 0 to 1. While it rains, the ground is wet all over; as it
 // dries, it dries from the high spots, so the hollows stay wet longest, and puddles fill them
 // as the wetness passes half.
-fn wet_surface(in: VertexOutput, normal: vec3<f32>, sky_level: f32, surface: u32) -> Wet {
+fn wet_surface(in: VertexOutput, side: vec3<f32>, sky_level: f32, surface: u32) -> Wet {
     // In uniform control flow, before anything is left out
-    let at = flat_position(in);
+    let normal = map_way(side);
+    let at = map_position(in);
     let footprint = length(fwidth(at.xz));
     var wet = Wet(0.0, 0.0, 0.0, 0.0, vec4(1.0, 1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0));
     if surface == SURFACE_DRY {
         return wet;
     }
-    let exposure = rain_exposure(at, normal, map_column(in), sky_level);
+    let exposure = rain_exposure(in, normal, sky_level);
     if exposure <= 0.0 {
         return wet;
     }
@@ -972,12 +999,8 @@ fn wet_surface(in: VertexOutput, normal: vec3<f32>, sky_level: f32, surface: u32
     let filling = mix(smoothstep(0.1, 0.7, wetness), smoothstep(0.5, 1.0, wetness), falling);
     let cover = filling * wet.response.w * PUDDLE_COVER;
     let edge = 0.008 + footprint * 0.25;
-    let reach = max(
-        abs(at.x - view.world_position.x),
-        abs(at.z - view.world_position.z),
-    );
     var held = 1.0;
-    if reach < MAP_REACH {
+    if map_reach(in) < MAP_REACH {
         held = held_water(at);
     }
     wet.puddle = smoothstep(1.0 - cover - edge, 1.0 - cover + edge, depth)
@@ -985,7 +1008,7 @@ fn wet_surface(in: VertexOutput, normal: vec3<f32>, sky_level: f32, surface: u32
     wet.deep = smoothstep(1.0 - cover, 1.0 - cover + 0.15, depth);
     if (shading.effects & EFFECT_WATER) != 0u {
         let slope = rain_ripples(at.xz, falling * exposure, footprint);
-        wet.normal = drawn_way(in, normalize(vec3(-slope.x, 1.0, -slope.y)));
+        wet.normal = drawn_map_way(in, normalize(vec3(-slope.x, 1.0, -slope.y)));
     }
     return wet;
 }
@@ -1338,7 +1361,6 @@ fn surface_input(in: VertexOutput, is_front: bool) -> PbrInput {
 fn fragment(round: RoundOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     round_position = round.flat_position;
     round_normal = round.flat_normal;
-    round_column = round.map_column;
     var in: VertexOutput;
     in.position = round.position;
     in.world_position = round.world_position;

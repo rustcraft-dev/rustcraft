@@ -31,6 +31,9 @@ struct Params {
     // The particles of the biomes shown, the last one fading in, and their kind, a `MOTE_…`
     motes: f32,
     mote_kind: u32,
+    // The way to the maps from the land around the camera, over the edges of a round world: the
+    // first column of a quarter turn, then a step
+    home: vec4<f32>,
 }
 
 // The colour of a flake of ash, as a share of the light of the sky
@@ -194,7 +197,13 @@ fn wrap(at: vec3<f32>, low: vec3<f32>, size: vec3<f32>) -> vec3<f32> {
 // The texel of the column `column` on a map of `size` texels, wrapped around.
 fn texel_of(column: vec2<f32>, size: vec2<u32>) -> vec2<i32> {
     let side = vec2<f32>(size);
-    return vec2<i32>(column - side * floor(column / side));
+    let turn = params.home.xy;
+    let middle = column + 0.5;
+    let there = floor(
+        vec2(turn.x * middle.x - turn.y * middle.y, turn.y * middle.x + turn.x * middle.y)
+            + params.home.zw,
+    );
+    return vec2<i32>(there - side * floor(there / side));
 }
 
 // The height at which the column `column` stops what falls.

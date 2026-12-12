@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use crate::camera::eye_under_water;
 use crate::portal::PortalCamera;
 use crate::state::GameState;
+use crate::world::chart::{way, WorldChart};
 use crate::world::weather::ClientWeather;
 use crate::world::{ClientWorldMap, GraphicsSettings, MaterialResource, ShaderQuality};
 use motes::{motes_system, Motes};
@@ -15,6 +16,7 @@ use render::{
     precipitation_render_plugin, PrecipitationDraw, PrecipitationParams, PrecipitationSources,
     PrecipitationView, UnderWaterView,
 };
+use shared::world::Seam;
 
 pub mod motes;
 pub mod occlusion;
@@ -68,6 +70,7 @@ fn precipitation_draw_system(
     materials: Res<MaterialResource>,
     occlusion: Res<OcclusionMap>,
     motes: Res<Motes>,
+    chart: Option<Res<WorldChart>>,
     mut draw: ResMut<PrecipitationDraw>,
 ) {
     let level = weather.precipitation();
@@ -86,6 +89,7 @@ fn precipitation_draw_system(
             ash,
             motes: floating.map_or(0., |(_, _, count)| count),
             mote_kind: floating.map_or(0, |(_, kind, _)| kind as u32),
+            home: way(&chart.as_ref().map_or(Seam::IDENTITY, |chart| chart.home())),
             ..if falls {
                 counts(graphics.shaders)
             } else {
@@ -204,6 +208,8 @@ mod tests {
             sources.params,
             PrecipitationParams {
                 level: 1.,
+                // (a flat world is its own map)
+                home: Vec4::X,
                 ..counts(ShaderQuality::Medium)
             }
         );

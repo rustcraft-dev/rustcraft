@@ -29,8 +29,8 @@ use bevy::{
 };
 use shared::world::{
     chunk_in_reach, global_block_to_chunk_pos, vertical_render_distance, within_render_distance,
-    world_position_to_chunk_position, BlockData, BlockTransparency, ChunkMap, ChunkReach, Portals,
-    HIGHEST_SURFACE, MAX_VERTICAL_RENDER_DISTANCE, SIX_OFFSETS,
+    world_position_to_chunk_position, BlockData, BlockTransparency, ChunkMap, ChunkReach, Globes,
+    Portals, HIGHEST_SURFACE, MAX_VERTICAL_RENDER_DISTANCE, SIX_OFFSETS,
 };
 use shared::{CHUNK_SIZE, UNLOAD_MARGIN};
 
@@ -46,6 +46,7 @@ use crate::{
     world::{self, MaterialResource, WorldRenderRequestUpdateEvent},
 };
 
+use crate::world::chart::{Chart, WorldChart};
 use crate::world::{
     granted_render_distance, group_of, group_origin, liquid_group_of, liquid_group_origin,
     BlockChanged, ChunkLoadEvent, ChunkRender, ClientWorldMap, GraphicsSettings, RenderDistance,
@@ -150,20 +151,23 @@ impl QueuedMeshes {
         }
     }
 
-    /// Takes the waiting groups nearest to `center` that the meshes being made leave room for,
+    /// Takes the waiting groups nearest to one of `centers` that the meshes being made leave room for,
     /// `most` at most, nearest first: by their columns, then up or down, so that the groups of
     /// the same columns come together, to be lit at once (`spawn_meshing_tasks`).
-    fn take_nearest(&mut self, center: IVec3, most: usize) -> Vec<IVec3> {
+    fn take_nearest(&mut self, centers: &[IVec3], most: usize) -> Vec<IVec3> {
         let room = MESHES_IN_FLIGHT.saturating_sub(self.in_flight()).min(most);
         let count = room.min(self.pending.len());
         if count == 0 {
             return Vec::new();
         }
         let nearest = |group: &IVec3| {
-            (
-                group.xz().distance_squared(center.xz()),
-                (group.y - center.y).abs(),
-            )
+            let apart = |center: &IVec3| {
+                (
+                    group.xz().distance_squared(center.xz()),
+                    (group.y - center.y).abs(),
+                )
+            };
+            centers.iter().map(apart).min()
         };
         if count < self.pending.len() {
             self.pending.select_nth_unstable_by_key(count - 1, nearest);
@@ -389,10 +393,14 @@ impl Default for SolidView {
 
 impl SolidView {
     /// How the group `group` is shown to a player of reach `reach` whose camera is in the group
-    /// `eye`.
-    fn of(group: IVec3, reach: &ChunkReach, eye: IVec3) -> Self {
+    /// `eye`, or within so many of it (`eyes_from`).
+    fn of(group: IVec3, reach: &ChunkReach, (eye, off): (IVec3, i32)) -> Self {
         let away = (0..world::meshing::BUCKETS)
-            .filter(|bucket| turned_away(*bucket, group, eye))
+            .filter(|bucket| {
+                [-off, off]
+                    .iter()
+                    .all(|off| turned_away(*bucket, group, eye + off))
+            })
             .fold(0, |away, bucket| away | 1 << bucket);
         Self {
             drawn: drawn_by_player(group, reach),
@@ -440,6 +448,59 @@ fn eye_group(camera: &Query<&Transform, With<CameraController>>, player_chunk: I
     })
 }
 
+/// The chunk `chunk`, then where it is as each sheet beside its own sees it, over their edge, of a
+/// round world whose edges are within `reach` chunks of it: whatever is near `chunk` on the ball
+/// is near one of these in the map.
+fn seen_from_the_sheets(globes: &Globes, chunk: IVec3, reach: i32) -> Vec<IVec3> {
+    let middle = |chunk: IVec3| (chunk.as_vec3() + 0.5) * CHUNK_SIZE as f32;
+    let mut seen = vec![chunk];
+    if let Some(sheets) = globes.at(middle(chunk)) {
+        let home = sheets.face_of(middle(chunk).x, middle(chunk).z);
+        seen.extend((0..6).filter_map(|face| {
+            let there = sheets.seam_between(home, face)?.chunk(chunk);
+            let aside = (middle(there).xz() - sheets.centre(face).as_vec2()).abs();
+            let most = sheets.half() + reach * CHUNK_SIZE;
+            (aside.max_element() <= most as f32).then_some(there)
+        }));
+    }
+    seen
+}
+
+/// `seen_from_the_sheets` of each of `chunks`.
+fn all_seen_from_the_sheets(globes: &Globes, chunks: &[IVec3], reach: i32) -> Vec<IVec3> {
+    chunks
+        .iter()
+        .flat_map(|chunk| seen_from_the_sheets(globes, *chunk, reach))
+        .collect()
+}
+
+/// The one place of the group `group`, past an edge of a round world or not.
+fn group_on_its_sheet(globes: &Globes, group: IVec3) -> IVec3 {
+    if globes.is_empty() {
+        return group;
+    }
+    group_of(globes.chunk(group * GROUP_WIDTH))
+}
+
+/// The groups the camera is in, as each of `groups` sees it (`Chart::eye_from`), with how many
+/// groups it may be off by, as the ball turns the land under it: `eye` itself on flat land.
+fn eyes_from(chart: Option<&Chart>, eye: IVec3, groups: &[IVec3]) -> Vec<(IVec3, i32)> {
+    let Some(chart) = chart else {
+        return vec![(eye, 0); groups.len()];
+    };
+    on_the_compute_pool(groups, 1024, |group| {
+        let middle = group_origin(*group).as_vec3() + (GROUP_WIDTH * CHUNK_SIZE) as f32 / 2.0;
+        match chart.eye_from(middle) {
+            Some(eye) => (group_of(world_position_to_chunk_position(eye)), EYE_MARGIN),
+            None => (eye, 0),
+        }
+    })
+}
+
+/// How many groups the camera goes at most before the groups look again where it is
+/// (`portal_chunks_layers_system`): across its own, whichever way the sheet of a group lies.
+const EYE_MARGIN: i32 = 2;
+
 /// Where the blocks that the mesh of a block reads lie around it: below and on its sides, for
 /// the faces they hide, and the cells that share the corners of its top, with the cells above
 /// them, for the surface of a liquid. The same offsets give the chunks a chunk mesh reads.
@@ -473,6 +534,7 @@ fn chunks_lit_by_block(blocks: &ChunkMap, block_pos: IVec3, sky: bool) -> Vec<IV
     let mut groups = Vec::new();
     let mut lit = Vec::new();
     let mut add = |chunk_pos: IVec3, lit: &mut Vec<IVec3>| {
+        let chunk_pos = blocks.globes().chunk(chunk_pos);
         if !groups.contains(&group_of(chunk_pos)) {
             groups.push(group_of(chunk_pos));
             lit.push(chunk_pos);
@@ -486,7 +548,7 @@ fn chunks_lit_by_block(blocks: &ChunkMap, block_pos: IVec3, sky: bool) -> Vec<IV
             }
             if sky {
                 let lowest = global_block_to_chunk_pos(&(block_pos + IVec3::new(x, -reach, z)));
-                for chunk_pos in lit_from_above(blocks, lowest) {
+                for chunk_pos in lit_from_above(blocks, blocks.globes().chunk(lowest)) {
                     add(chunk_pos, &mut lit);
                 }
             }
@@ -647,8 +709,8 @@ fn chunks_to_mesh(world_map: &ClientWorldMap, group: IVec3) -> impl Iterator<Ite
 pub(super) fn is_buried(blocks: &ChunkMap, chunk_pos: IVec3) -> bool {
     let opaque = |pos: IVec3| {
         blocks
-            .chunk(pos)
-            .and_then(|chunk| chunk.uniform())
+            .chunk_seen(pos)
+            .and_then(|(chunk, _)| chunk.uniform())
             .flatten()
             .is_some_and(|block| block.id.get_visibility() == BlockTransparency::Solid)
     };
@@ -668,11 +730,11 @@ pub struct WaitingChunks {
     /// be looked at whole again.
     missing: fast::HashMap<IVec3, IVec3>,
     last_arrival: Option<Instant>,
-    /// While the player arrives (`arrival::Arriving`), the chunk around which and how far the
+    /// While the player arrives (`arrival::Arriving`), the chunks around which and how far the
     /// chunks with their six neighbours are meshed at once, without waiting for the rest of
     /// their columns: the sky not yet in comes down as the terrain says it does
     /// (`lets_the_sky_down_as_before`), and the player waits for that terrain to be shown.
-    pub(super) hurried: Option<(IVec3, i32)>,
+    pub(super) hurried: Option<(Vec<IVec3>, i32)>,
 }
 
 impl WaitingChunks {
@@ -680,7 +742,7 @@ impl WaitingChunks {
     /// (`Awaited`): those of its columns and of the columns along their sides, at its
     /// height and under it, as far as the vertical render distance reaches. A chunk arriving
     /// asks for its neighbours only, which leaves out the groups far under it.
-    fn woken_by(&self, arrived: IVec3) -> Vec<IVec3> {
+    fn woken_by(&self, globes: &Globes, arrived: IVec3) -> Vec<IVec3> {
         if self.chunks.is_empty() {
             return Vec::new();
         }
@@ -692,7 +754,7 @@ impl WaitingChunks {
         for x in first.x..=last.x {
             for z in first.z..=last.z {
                 for y in lowest..=last.y {
-                    let group = IVec3::new(x, y, z);
+                    let group = group_on_its_sheet(globes, IVec3::new(x, y, z));
                     if self.chunks.contains_key(&group) {
                         woken.push(group);
                     }
@@ -716,14 +778,14 @@ impl WaitingChunks {
         requested: impl Iterator<Item = IVec3>,
         now: Instant,
     ) -> Vec<IVec3> {
-        let hurried_area = self.hurried;
+        let hurried_area = self.hurried.clone();
         let streaming = self
             .last_arrival
             .is_some_and(|arrival| now.duration_since(arrival) < STREAM_PAUSE);
         let has_neighbours = |chunk: IVec3| {
             SIX_OFFSETS.iter().all(|offset| {
                 let neighbour = chunk + *offset;
-                blocks.is_chunk_loaded(neighbour)
+                is_seen(blocks, neighbour)
                     || !reaches.iter().any(|&(center, distance)| {
                         within_render_distance(neighbour, center, distance)
                     })
@@ -755,7 +817,7 @@ impl WaitingChunks {
             // The chunk it was found waiting for last is most often still missing: as the
             // player climbs, the groups under them all wait for the new layer at the top
             let still_missing = missing.get(&group).is_some_and(|&chunk| {
-                !blocks.is_chunk_loaded(chunk)
+                !is_seen(blocks, chunk)
                     && reaches.iter().any(|&(center, distance)| {
                         Awaited::new(group, center, distance).contains(chunk)
                     })
@@ -784,8 +846,10 @@ impl WaitingChunks {
             }
         }
         let hurried = |chunk: IVec3| {
-            hurried_area.is_some_and(|(center, radius)| {
-                chunk_in_reach(chunk, center, radius, vertical_render_distance(radius))
+            hurried_area.as_ref().is_some_and(|(centers, radius)| {
+                centers.iter().any(|center| {
+                    chunk_in_reach(chunk, *center, *radius, vertical_render_distance(*radius))
+                })
             })
         };
         let mut ready = Vec::new();
@@ -806,6 +870,11 @@ impl WaitingChunks {
         }
         ready
     }
+}
+
+/// Whether the chunk at `chunk_pos`, past an edge of a round world or not, is loaded.
+fn is_seen(blocks: &ChunkMap, chunk_pos: IVec3) -> bool {
+    blocks.chunk_seen(chunk_pos).is_some()
 }
 
 /// Of each of `groups`, a chunk it waits for that is not loaded, within any of `reaches`
@@ -883,7 +952,7 @@ pub(super) fn ask_for_loads<'a>(
         let chunk_pos = match load {
             ChunkLoadEvent::Loaded(chunk_pos) => {
                 waiting.last_arrival = Some(now);
-                for group in waiting.woken_by(*chunk_pos) {
+                for group in waiting.woken_by(blocks.globes(), *chunk_pos) {
                     if woken.insert(group) {
                         requested.extend(waiting.chunks[&group].iter().copied());
                     }
@@ -919,18 +988,21 @@ pub(super) fn ask_for_loads<'a>(
     }
 }
 
-/// Whether the client keeps the chunk at `chunk` for the player in `player_chunk` with the
-/// render distance `distance`: the server unloads it otherwise (`ChunkReach::kept`). Along x and
+/// Whether the client keeps the chunk at `chunk` for the player in the first of `player_chunks`,
+/// as each sheet sees it (`seen_from_the_sheets`), with the render distance `distance`: the server unloads it otherwise (`ChunkReach::kept`). Along x and
 /// z only for the player's own chunks: a chunk going up or down leaves the rest of its column.
 /// The areas around the twins of the portals are kept whole, with the margin.
-fn kept_chunks(
-    player_chunk: IVec3,
+fn kept_chunks<'a>(
+    player_chunks: &'a [IVec3],
     distance: i32,
-    areas: &[shared::world::TwinArea],
-) -> impl Fn(IVec3) -> bool + '_ {
+    areas: &'a [shared::world::TwinArea],
+) -> impl Fn(IVec3) -> bool + 'a {
     move |chunk| {
-        let gap = (chunk - player_chunk).abs();
-        gap.x.max(gap.z) <= distance + UNLOAD_MARGIN
+        let near = |player_chunk: &IVec3| {
+            let gap = (chunk - player_chunk).abs();
+            gap.x.max(gap.z) <= distance + UNLOAD_MARGIN
+        };
+        player_chunks.iter().any(near)
             || areas.iter().any(|area| area.contains(chunk, UNLOAD_MARGIN))
     }
 }
@@ -980,7 +1052,7 @@ impl Awaited {
                 }
                 for y in self.first.y..=self.last.y {
                     let chunk = IVec3::new(x, y, z);
-                    if !blocks.is_chunk_loaded(chunk) {
+                    if !is_seen(blocks, chunk) {
                         return Some(chunk);
                     }
                 }
@@ -1015,7 +1087,10 @@ pub fn world_render_system(
     ),
     mut surfaces: Local<Option<Arc<TerrainSurfaces>>>,
     mut shaded_for: Local<(Option<(IVec3, bool, Vec<IVec3>)>, Vec<IVec3>)>,
-    camera: Query<&Transform, With<CameraController>>,
+    (camera, chart): (
+        Query<&Transform, With<CameraController>>,
+        Option<Res<WorldChart>>,
+    ),
     (backlog, mut ambience, shared_surfaces, arriving): (
         Option<ResMut<MeshBacklog>>,
         Option<ResMut<AmbienceSources>>,
@@ -1032,10 +1107,12 @@ pub fn world_render_system(
         .map(|approach| approach.clone())
         .unwrap_or_default();
     // A set, so that a chunk asked for several times is meshed once
+    // (those touched past an edge of a round world, at their own place)
     requested_chunks.extend(
         ev_render
             .read()
-            .map(|WorldRenderRequestUpdateEvent::ChunkToReload(chunk_pos)| *chunk_pos),
+            .map(|WorldRenderRequestUpdateEvent::ChunkToReload(chunk_pos)| *chunk_pos)
+            .map(|chunk_pos| world_map.blocks.globes().chunk(chunk_pos)),
     );
     let now = Instant::now();
     let loads_zone = shared::perf::scope("client.meshing.requests.loads");
@@ -1043,6 +1120,8 @@ pub fn world_render_system(
     let player_chunk =
         world_position_to_chunk_position(player.map_or(Vec3::ZERO, |(t, _)| t.translation));
     let distance = granted_render_distance(Some(&render_distance), server_limit.as_deref()) as i32;
+    let edges_within = distance + UNLOAD_MARGIN;
+    let player_chunks = seen_from_the_sheets(world_map.blocks.globes(), player_chunk, edges_within);
     let kept_areas = if chunk_loads.is_empty() {
         Vec::new()
     } else {
@@ -1056,7 +1135,7 @@ pub fn world_render_system(
         &world_map.blocks,
         chunk_loads.read(),
         now,
-        kept_chunks(player_chunk, distance, &kept_areas),
+        kept_chunks(&player_chunks, distance, &kept_areas),
     );
     drop(loads_zone);
 
@@ -1078,18 +1157,23 @@ pub fn world_render_system(
         .filter(|chunk_pos| world_map.render.contains_key(&group_of(*chunk_pos)))
         .collect::<Vec<_>>();
     // The player's chunks, and those around the twins, which come with them
-    let mut reaches = vec![(player_chunk, distance)];
+    let mut reaches: Vec<_> = player_chunks.iter().map(|at| (*at, distance)).collect();
     reaches.extend(
         approach
             .reach(player_chunk, distance, &world_map)
             .areas()
             .into_iter()
-            .map(|area| (area.twin, area.radius)),
+            .flat_map(|area| {
+                seen_from_the_sheets(world_map.blocks.globes(), area.twin, area.radius)
+                    .into_iter()
+                    .map(move |twin| (twin, area.radius))
+            }),
     );
     // The groups are shaded by how far they are from the player and the twins (`Shading`):
     // those whose shading changes as they move are meshed again, a few in each frame
-    let mut centres = vec![player_chunk];
-    centres.extend(approach.twins.iter().copied());
+    let twins = all_seen_from_the_sheets(world_map.blocks.globes(), &approach.twins, edges_within);
+    let mut centres = player_chunks.clone();
+    centres.extend(twins.iter().copied());
     let shading_view = (player_chunk, night_vision, centres.clone());
     // Every group is looked at once the view changes, then only those still to reshade: at a
     // large render distance, going through the tens of thousands of groups in each frame while
@@ -1107,7 +1191,12 @@ pub fn world_render_system(
         drop(reshade_zone);
     }
     let ready_zone = shared::perf::scope("client.meshing.requests.ready");
-    waiting.hurried = arriving.then_some((player_chunk, crate::world::arrival::ARRIVAL_RADIUS + 1));
+    waiting.hurried = arriving.then(|| {
+        (
+            player_chunks.clone(),
+            crate::world::arrival::ARRIVAL_RADIUS + 1,
+        )
+    });
     let ready: fast::HashSet<IVec3> = waiting
         .ready(&world_map.blocks, &reaches, requested.into_iter(), now)
         .into_iter()
@@ -1125,7 +1214,8 @@ pub fn world_render_system(
     } else {
         GROUPS_STARTED_PER_FRAME
     };
-    for group in queued_meshes.take_nearest(group_of(player_chunk), most_started) {
+    let player_groups: Vec<IVec3> = player_chunks.iter().copied().map(group_of).collect();
+    for group in queued_meshes.take_nearest(&player_groups, most_started) {
         if needs_mesh(&world_map, group) {
             let render = world_map.render.get_mut(&group).expect("a group to mesh");
             let distance = group_distance(group, &centres);
@@ -1192,8 +1282,14 @@ pub fn world_render_system(
     let show_zone = shared::perf::scope("client.meshing.show");
     let mut vertices_left = VERTICES_SHOWN_PER_FRAME;
     let showing = Instant::now();
-    let player_reach = ChunkReach::new(player_chunk, distance, &Default::default());
+    let player_reach = ChunkReach::on(
+        world_map.blocks.globes(),
+        player_chunk,
+        distance,
+        &Default::default(),
+    );
     let eye = eye_group(&camera, player_chunk);
+    let chart = chart.as_ref().and_then(|chart| chart.get());
     let ClientWorldMap {
         render,
         liquids,
@@ -1244,8 +1340,8 @@ pub fn world_render_system(
                 &mut meshes,
                 new_meshes,
                 (
-                    shadow_role(*group, player_chunk, &approach.twins, distance),
-                    SolidView::of(*group, &player_reach, eye),
+                    shadow_role(*group, &player_chunks, &twins, distance),
+                    SolidView::of(*group, &player_reach, eyes_from(chart, eye, &[*group])[0]),
                 ),
             );
             if liquids_change {
@@ -1462,7 +1558,7 @@ fn skirts(
         return 0;
     }
     (0..6).fold(0, |skirts, side| {
-        let neighbour = group + side_offset(side);
+        let neighbour = group_on_its_sheet(world_map.blocks.globes(), group + side_offset(side));
         let theirs = world_map
             .render
             .get(&neighbour)
@@ -1561,7 +1657,8 @@ fn reshade_among(
     // (`skirts`): they are meshed again too
     for (group, coarseness) in finer {
         for side in 0..6 {
-            let neighbour = group + side_offset(side);
+            let neighbour =
+                group_on_its_sheet(world_map.blocks.globes(), group + side_offset(side));
             let coarser = world_map.render.get(&neighbour).is_some_and(|render| {
                 shows(render) && render.shading.map_or(1, Shading::coarseness) > coarseness
             });
@@ -1584,8 +1681,9 @@ pub enum ShadowRole {
     ForTwinsOnly,
 }
 
-/// What shadows the group `group` casts, for a player in the chunk `player_chunk` who
-/// approaches the twins `twins` (`Approach::twins`), at the render distance `distance`: within
+/// What shadows the group `group` casts, for a player in the first of the chunks `players` who
+/// approaches the twins `twins` (`Approach::twins`), as each sheet sees them
+/// (`seen_from_the_sheets`), at the render distance `distance`: within
 /// `SHADOW_CASTER_DISTANCE` of the player and within its own reach, in every view; else within
 /// it of a twin and within the reach the player will have there, whose portal camera draws the
 /// shadows the player will see there after crossing, in the views of the portal cameras only, so
@@ -1595,7 +1693,7 @@ pub enum ShadowRole {
 /// in every view, as it would into the player's cascades from beyond its fog. Nor does a group
 /// beyond the vertical render distance, reached only as part of a body of the sky (a sky islet
 /// overhead, `BODY_VERTICAL_REACH`), which would cast into every cascade.
-fn shadow_role(group: IVec3, player_chunk: IVec3, twins: &[IVec3], distance: i32) -> ShadowRole {
+fn shadow_role(group: IVec3, players: &[IVec3], twins: &[IVec3], distance: i32) -> ShadowRole {
     let casts_around = |centre: IVec3| {
         casts_shadow(group, &[centre])
             && within_vertical_reach(group, centre, distance)
@@ -1604,7 +1702,7 @@ fn shadow_role(group: IVec3, player_chunk: IVec3, twins: &[IVec3], distance: i32
                 &ChunkReach::new(centre, distance, &Default::default()),
             )
     };
-    if casts_around(player_chunk) {
+    if players.iter().any(|player| casts_around(*player)) {
         ShadowRole::Own
     } else if twins.iter().any(|twin| casts_around(*twin)) {
         ShadowRole::ForTwinsOnly
@@ -1636,7 +1734,7 @@ pub fn shadow_casters_system(
     player: Query<&Transform, With<CurrentPlayerMarker>>,
     approach: Option<Res<Approach>>,
     (render_distance, server_limit): (Res<RenderDistance>, Option<Res<ServerRenderDistanceLimit>>),
-    mut last: Local<Option<(IVec3, Vec<IVec3>, i32)>>,
+    mut last: Local<Option<(Vec<IVec3>, Vec<IVec3>, i32)>>,
     mut commands: Commands,
 ) {
     shared::perf_scope!("client.shadow_casters");
@@ -1647,9 +1745,11 @@ pub fn shadow_casters_system(
         .map(|approach| approach.twins.clone())
         .unwrap_or_default();
     let distance = granted_render_distance(Some(&render_distance), server_limit.as_deref()) as i32;
+    let player_chunk = world_position_to_chunk_position(player.translation);
+    let globes = world_map.blocks.globes();
     let now = (
-        world_position_to_chunk_position(player.translation),
-        twins,
+        seen_from_the_sheets(globes, player_chunk, SHADOW_CASTER_DISTANCE),
+        all_seen_from_the_sheets(globes, &twins, SHADOW_CASTER_DISTANCE),
         distance,
     );
     let Some(before) = last.replace(now.clone()) else {
@@ -1659,8 +1759,8 @@ pub fn shadow_casters_system(
         return;
     }
     for (group, render) in &world_map.render {
-        let role = shadow_role(*group, now.0, &now.1, now.2);
-        if shadow_role(*group, before.0, &before.1, before.2) == role {
+        let role = shadow_role(*group, &now.0, &now.1, now.2);
+        if shadow_role(*group, &before.0, &before.1, before.2) == role {
             continue;
         }
         for entity in render.solid_entities() {
@@ -1728,6 +1828,7 @@ pub fn portal_chunks_layers_system(
     render_distance: Res<RenderDistance>,
     server_limit: Option<Res<ServerRenderDistanceLimit>>,
     layers: Query<Option<&RenderLayers>>,
+    chart: Option<Res<WorldChart>>,
     mut last: Local<Option<(IVec3, i32, IVec3)>>,
     mut commands: Commands,
 ) {
@@ -1741,8 +1842,16 @@ pub fn portal_chunks_layers_system(
     if last.replace((centre, distance, eye)) == Some((centre, distance, eye)) {
         return;
     }
-    let reach = ChunkReach::new(centre, distance, &Default::default());
-    for (group, render) in &mut world_map.render {
+    let reach = ChunkReach::on(
+        world_map.blocks.globes(),
+        centre,
+        distance,
+        &Default::default(),
+    );
+    let chart = chart.as_ref().and_then(|chart| chart.get());
+    let groups: Vec<IVec3> = world_map.render.keys().copied().collect();
+    let eyes = eyes_from(chart, eye, &groups);
+    for ((group, render), eye) in world_map.render.iter_mut().zip(eyes) {
         show_solid_view(render, SolidView::of(*group, &reach, eye), &mut commands);
     }
     let player_layer = RenderLayers::layer(0);
@@ -1817,12 +1926,15 @@ pub(super) fn spawn_meshing_tasks(
     shown: impl Fn(IVec3) -> bool,
 ) -> Vec<MeshingTask> {
     let pool = AsyncComputeTaskPool::get();
+    let blocks_globes = blocks.globes().clone();
     let unshown: Arc<Unshown> = Arc::new(
         groups
             .iter()
             .flat_map(|(_, chunks, _, _)| chunks.iter())
             .flat_map(|chunk_pos| SIX_OFFSETS.map(|offset| *chunk_pos + offset))
-            .filter(|neighbour| blocks.is_chunk_loaded(*neighbour) && !shown(*neighbour))
+            .filter(|neighbour| {
+                is_seen(blocks, *neighbour) && !shown(blocks.globes().chunk(*neighbour))
+            })
             .collect(),
     );
     // The groups of the same columns are lit at once: the light of a group reads the chunks
@@ -1847,7 +1959,7 @@ pub(super) fn spawn_meshing_tasks(
                     .flat_map(|chunk_pos| read_by_mesh().map(move |offset| *chunk_pos + offset));
                 around.chain(chunks_lighting(blocks, chunks))
             });
-            read.filter(|chunk_pos| blocks.is_chunk_loaded(*chunk_pos))
+            read.filter(|chunk_pos| is_seen(blocks, *chunk_pos))
                 .collect::<Vec<IVec3>>()
         });
         let mut nearby = ChunkMap::default();
@@ -1855,8 +1967,9 @@ pub(super) fn spawn_meshing_tasks(
         nearby.set_vault(blocks.vault());
         for chunk_pos in reads.into_iter().flatten() {
             if !nearby.is_chunk_loaded(chunk_pos) {
-                if let Some(chunk) = blocks.chunk(chunk_pos) {
-                    nearby.insert_chunk(chunk_pos, chunk.clone());
+                // (past an edge of a round world, turned as it lies beside this side)
+                if let Some(chunk) = blocks.chunk_unfolded(chunk_pos) {
+                    nearby.insert_chunk(chunk_pos, chunk);
                 }
             }
         }
@@ -1875,6 +1988,7 @@ pub(super) fn spawn_meshing_tasks(
             MESHES_STARTED.fetch_add(column.len(), std::sync::atomic::Ordering::Relaxed);
             let looks = Arc::clone(looks);
             let surfaces = surfaces.clone();
+            let globes = blocks_globes.clone();
             let unshown = Arc::clone(&unshown);
             MeshingTask {
                 groups: column.iter().map(|(group, _, _, _)| *group).collect(),
@@ -1883,7 +1997,7 @@ pub(super) fn spawn_meshing_tasks(
                 thread: frame_work::spawn(async move {
                     // with the waits for the chunk tasks it spawned
                     shared::perf_scope!("client.meshing.task");
-                    let mut prior = TerrainPrior::new(surfaces);
+                    let mut prior = TerrainPrior::new(surfaces).on(globes);
                     let every_chunk: Vec<IVec3> = column
                         .iter()
                         .flat_map(|(_, chunks, _, _)| chunks.iter().copied())
@@ -2004,7 +2118,7 @@ mod tests {
     use bevy::ecs::system::RunSystemOnce;
     use bevy::ecs::world::CommandQueue;
     use bevy::mesh::PrimitiveTopology;
-    use shared::world::{BlockData, BlockDirection, BlockId, Chunk, BREAK_PROGRESS_FULL};
+    use shared::world::{BlockData, BlockDirection, BlockId, Chunk, Sheets, BREAK_PROGRESS_FULL};
     use shared::CHUNK_SIZE;
     use std::collections::HashMap;
 
@@ -2824,15 +2938,15 @@ mod tests {
         let distance = SHADOW_CASTER_DISTANCE;
         assert!(casts_shadow(near_both, &[player]) && casts_shadow(near_both, &[twin]));
         assert_eq!(
-            shadow_role(near_both, player, &[twin], distance),
+            shadow_role(near_both, &[player], &[twin], distance),
             ShadowRole::Own
         );
         assert_eq!(
-            shadow_role(group_of(twin), player, &[twin], distance),
+            shadow_role(group_of(twin), &[player], &[twin], distance),
             ShadowRole::ForTwinsOnly
         );
         assert_eq!(
-            shadow_role(group_of(twin), player, &[], distance),
+            shadow_role(group_of(twin), &[player], &[], distance),
             ShadowRole::None
         );
     }
@@ -2846,18 +2960,18 @@ mod tests {
         let player = IVec3::new(0, 4, 0);
         let at_height = |y: i32| group_of(player + IVec3::new(2, y, 0));
         assert_eq!(
-            shadow_role(at_height(0), player, &[], distance),
+            shadow_role(at_height(0), &[player], &[], distance),
             ShadowRole::Own
         );
         let reach = vertical_render_distance(distance);
         assert_eq!(
-            shadow_role(at_height(reach), player, &[], distance),
+            shadow_role(at_height(reach), &[player], &[], distance),
             ShadowRole::Own
         );
         assert_eq!(
             shadow_role(
                 at_height(shared::world::BODY_VERTICAL_REACH),
-                player,
+                &[player],
                 &[],
                 distance
             ),
@@ -2867,11 +2981,11 @@ mod tests {
         let twin = IVec3::new(400, 4, 0);
         let over_twin = group_of(twin + IVec3::Y * shared::world::BODY_VERTICAL_REACH);
         assert_eq!(
-            shadow_role(over_twin, player, &[twin], distance),
+            shadow_role(over_twin, &[player], &[twin], distance),
             ShadowRole::None
         );
         assert_eq!(
-            shadow_role(group_of(twin), player, &[twin], distance),
+            shadow_role(group_of(twin), &[player], &[twin], distance),
             ShadowRole::ForTwinsOnly
         );
     }
@@ -2896,24 +3010,24 @@ mod tests {
             &ChunkReach::new(player, distance, &Default::default())
         ));
         assert_eq!(
-            shadow_role(near(player), player, &[twin], distance),
+            shadow_role(near(player), &[player], &[twin], distance),
             ShadowRole::Own
         );
         assert_eq!(
-            shadow_role(beyond(player), player, &[twin], distance),
+            shadow_role(beyond(player), &[player], &[twin], distance),
             ShadowRole::None
         );
         assert_eq!(
-            shadow_role(near(twin), player, &[twin], distance),
+            shadow_role(near(twin), &[player], &[twin], distance),
             ShadowRole::ForTwinsOnly
         );
         assert_eq!(
-            shadow_role(beyond(twin), player, &[twin], distance),
+            shadow_role(beyond(twin), &[player], &[twin], distance),
             ShadowRole::None
         );
         // Farther, the reach holds all within shadow distance
         assert_eq!(
-            shadow_role(beyond(twin), player, &[twin], 12),
+            shadow_role(beyond(twin), &[player], &[twin], 12),
             ShadowRole::ForTwinsOnly
         );
     }
@@ -2962,7 +3076,7 @@ mod tests {
                     &mut meshes,
                     some_mesh(),
                     (
-                        shadow_role(group, IVec3::new(0, 4, 0), &[twin], 8),
+                        shadow_role(group, &[IVec3::new(0, 4, 0)], &[twin], 8),
                         SolidView::default(),
                     ),
                 );
@@ -3170,21 +3284,21 @@ mod tests {
             IVec3::new(3, 0, 0),
         ]);
 
-        let taken = queued.take_nearest(IVec3::ZERO, usize::MAX);
+        let taken = queued.take_nearest(&[IVec3::ZERO], usize::MAX);
         assert_eq!(taken.len(), MESHES_IN_FLIGHT);
         assert_eq!(&taken[..2], &[IVec3::new(0, 0, -2), IVec3::new(3, 0, 0)]);
         assert_eq!(&taken[2..], &far[..MESHES_IN_FLIGHT - 2]);
         // No mesh is being made in this test: there is room for as many again, as many as a
         // frame starts
         assert_eq!(
-            queued.take_nearest(IVec3::ZERO, 10),
+            queued.take_nearest(&[IVec3::ZERO], 10),
             &far[MESHES_IN_FLIGHT - 2..][..10]
         );
         assert_eq!(
-            queued.take_nearest(IVec3::ZERO, usize::MAX).len(),
+            queued.take_nearest(&[IVec3::ZERO], usize::MAX).len(),
             MESHES_IN_FLIGHT + 2 - 10
         );
-        assert!(queued.take_nearest(IVec3::ZERO, usize::MAX).is_empty());
+        assert!(queued.take_nearest(&[IVec3::ZERO], usize::MAX).is_empty());
     }
 
     #[test]
@@ -3195,7 +3309,7 @@ mod tests {
         // The groups of the player's columns before those of the next, whatever their height
         let (below, above, next) = (IVec3::new(0, -3, 0), IVec3::new(0, 2, 0), IVec3::X);
         queued.request(vec![next, above, below]);
-        let taken = queued.take_nearest(IVec3::ZERO, usize::MAX);
+        let taken = queued.take_nearest(&[IVec3::ZERO], usize::MAX);
         assert_eq!(taken, vec![above, below, next]);
 
         let world = ChunkMap::default();
@@ -3226,7 +3340,7 @@ mod tests {
         assert_eq!(queued.in_flight(), 2);
         assert_eq!(queued.meshes.len(), 2);
         assert_eq!(queued.meshes[0].stale, vec![below]);
-        let waiting = queued.take_nearest(IVec3::ZERO, usize::MAX);
+        let waiting = queued.take_nearest(&[IVec3::ZERO], usize::MAX);
         assert_eq!(waiting, vec![below]);
 
         // Every group of a task asked for again: the task is dropped
@@ -3250,20 +3364,67 @@ mod tests {
         assert_eq!(queued.in_flight(), 0);
     }
 
+    /// The bug caught: a wall of faces, or a hole, along the edges of a round world.
+    #[test]
+    fn the_chunks_over_an_edge_are_beside_those_before_it() {
+        let sheets = Sheets {
+            side: 128,
+            pitch: 192,
+            middle: IVec2::ZERO,
+            sea: 63,
+            bottom: -64,
+            top: 1000,
+            corner: 8.0,
+        };
+        let mut blocks = ChunkMap::default();
+        blocks.set_earth(Some(sheets));
+        let stone = BlockData::new(BlockId::Stone, BlockDirection::Front);
+        for face in 0..6 {
+            let last = sheets.centre(face) / CHUNK_SIZE + sheets.half() / CHUNK_SIZE - 1;
+            let by_the_edge = IVec3::new(last.x, 1, last.y - 2);
+            let beyond = blocks.globes().chunk(by_the_edge + IVec3::X);
+            for offset in SIX_OFFSETS {
+                let chunk = blocks.globes().chunk(by_the_edge + offset);
+                blocks.insert_chunk(chunk, Chunk::filled(stone));
+            }
+            blocks.insert_chunk(by_the_edge, Chunk::filled(stone));
+            assert!(is_buried(&blocks, by_the_edge), "{face}");
+            let mut waiting = WaitingChunks::default();
+            waiting
+                .chunks
+                .insert(group_of(by_the_edge), [by_the_edge].into_iter().collect());
+            let woken = waiting.woken_by(blocks.globes(), beyond);
+            assert_eq!(woken, vec![group_of(by_the_edge)], "{face}");
+            // and the player on one side is near the groups of the other
+            let seen = seen_from_the_sheets(blocks.globes(), beyond, 2);
+            assert_eq!(group_distance(group_of(by_the_edge), &seen), 1, "{face}");
+        }
+    }
+
     #[test]
     fn a_chunk_arriving_over_a_group_or_beside_it_wakes_the_group_waiting_there() {
         let mut waiting = WaitingChunks::default();
-        assert!(waiting.woken_by(IVec3::ZERO).is_empty());
+        assert!(waiting.woken_by(&Globes::default(), IVec3::ZERO).is_empty());
         let low = IVec3::new(0, -6, 1);
         waiting
             .chunks
             .insert(group_of(low), [low].into_iter().collect());
         // High up its columns, or those beside them
-        assert_eq!(waiting.woken_by(IVec3::new(1, 4, 0)), vec![group_of(low)]);
-        assert_eq!(waiting.woken_by(IVec3::new(-1, 4, 2)), vec![group_of(low)]);
+        assert_eq!(
+            waiting.woken_by(&Globes::default(), IVec3::new(1, 4, 0)),
+            vec![group_of(low)]
+        );
+        assert_eq!(
+            waiting.woken_by(&Globes::default(), IVec3::new(-1, 4, 2)),
+            vec![group_of(low)]
+        );
         // Not under it, nor two columns away
-        assert!(waiting.woken_by(IVec3::new(0, -9, 0)).is_empty());
-        assert!(waiting.woken_by(IVec3::new(3, 4, 0)).is_empty());
+        assert!(waiting
+            .woken_by(&Globes::default(), IVec3::new(0, -9, 0))
+            .is_empty());
+        assert!(waiting
+            .woken_by(&Globes::default(), IVec3::new(3, 4, 0))
+            .is_empty());
     }
 
     #[test]
@@ -3390,7 +3551,7 @@ mod tests {
     fn a_chunk_going_with_its_group_and_its_column_asks_for_none_of_them() {
         // A player at the origin with a render distance of 4: kept up to 5 chunks away
         let kept_areas = Vec::new();
-        let kept = kept_chunks(IVec3::ZERO, 4, &kept_areas);
+        let kept = kept_chunks(&[IVec3::ZERO], 4, &kept_areas);
         assert!(kept(IVec3::new(5, -40, 0)) && !kept(IVec3::new(6, 0, 0)));
         let mut blocks = ChunkMap::default();
         // The columns 5 to 7 along x, two chunks high, in groups of two columns: 4-5 and 6-7
@@ -3406,7 +3567,7 @@ mod tests {
                 chunk,
                 sky_as_before: false,
             }];
-            let kept = kept_chunks(IVec3::ZERO, 4, &kept_areas);
+            let kept = kept_chunks(&[IVec3::ZERO], 4, &kept_areas);
             let mut waiting = WaitingChunks::default();
             ask_for_loads(
                 &mut waiting,

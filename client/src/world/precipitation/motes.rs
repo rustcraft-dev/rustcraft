@@ -9,12 +9,13 @@
 //! there are some: a world whose biomes have none costs nothing.
 
 use bevy::prelude::*;
-use shared::world::AmbientParticles;
+use shared::world::{AmbientParticles, Seam};
 
 use super::occlusion::{write_heights, OcclusionMap};
 use crate::portal::PortalCamera;
 use crate::world::biome_look::BiomeAir;
 use crate::world::celestial::{smoothstep, sun_height};
+use crate::world::chart::WorldChart;
 use crate::world::time::ClientTime;
 use crate::world::under_veil::{sky_tick, UnderVeil};
 use crate::world::weather::ClientWeather;
@@ -94,7 +95,7 @@ pub fn motes_system(
     cameras: Query<&GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>,
     mut chunk_loads: MessageReader<ChunkLoadEvent>,
     mut block_changes: MessageReader<BlockChanged>,
-    mut motes: ResMut<Motes>,
+    (mut motes, chart): (ResMut<Motes>, Option<Res<WorldChart>>),
     mut images: ResMut<Assets<Image>>,
     mut writes: Local<Vec<(i32, i32, f32)>>,
 ) {
@@ -128,6 +129,7 @@ pub fn motes_system(
     });
     let changes = block_changes.read().map(|change| change.position);
     writes.clear();
+    ground.home = chart.map_or(Seam::IDENTITY, |chart| chart.home());
     ground.update(
         &world_map.blocks,
         camera.translation(),

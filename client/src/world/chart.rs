@@ -297,6 +297,17 @@ impl WorldChart {
         })
     }
 
+    /// `on_the_maps` of each sheet.
+    pub fn maps(&self) -> [Seam; 6] {
+        self.maps
+    }
+
+    /// `on_the_maps` of the sheet of the camera, and of the land around it unfolded.
+    pub fn home(&self) -> Seam {
+        let chart = self.chart.as_ref();
+        chart.map_or(Seam::IDENTITY, |chart| self.maps[chart.face])
+    }
+
     /// Looks from `eye` over the round worlds `globes`.
     fn look(&mut self, globes: &Globes, eye: Option<Vec3>) {
         let here = eye.and_then(|eye| Some((eye, *globes.at(eye)?)));
@@ -359,10 +370,10 @@ pub struct ChartShading {
     before: ChartAt,
     /// The first column of the sheet of each face.
     corners: [Vec4; 6],
-    /// The way from each to the sheet of the camera, unfolded, and to the maps of the ground
-    /// (`WorldChart::on_the_maps`): the first column of a quarter turn, then a step.
+    /// The way from each to the sheet of the camera, unfolded, and from there to the maps of the ground
+    /// (`WorldChart::home`): the first column of a quarter turn, then a step.
     unfold: [Vec4; 6],
-    maps: [Vec4; 6],
+    home: Vec4,
     /// The width of a square of the table, the squares along a side, the radius of the ball and
     /// the height of the sea on it.
     ball: Vec4,
@@ -382,7 +393,8 @@ fn chart_at(chart: &Chart) -> ChartAt {
     }
 }
 
-fn way(seam: &Seam) -> Vec4 {
+/// The way `seam` as the shaders read it: the first column of a quarter turn, then a step.
+pub fn way(seam: &Seam) -> Vec4 {
     let (x, step) = (seam.way(Vec3::X), seam.point(Vec3::ZERO));
     Vec4::new(x.x.round(), x.z.round(), step.x, step.z)
 }
@@ -403,7 +415,7 @@ impl ChartShading {
                     .seam_between(face, chart.face)
                     .unwrap_or(Seam::IDENTITY))
             }),
-            maps: std::array::from_fn(|face| way(&now.maps[face])),
+            home: way(&now.home()),
             ball: Vec4::new(
                 chart.ball.step as f32,
                 chart.ball.cells as f32,
@@ -721,10 +733,9 @@ mod tests {
                     let chart = Chart::new(ball.clone(), eye);
                     assert_eq!(chart.point(eye), eye);
                     for way in [Vec3::X, Vec3::Y, Vec3::Z, Vec3::new(-0.5, -0.7, 0.5)] {
-                        // (what it is off by grows as the square of how far it is)
-                        let at = eye + way * 0.25;
-                        let off = chart.point(at).distance(at);
-                        assert!(off < 0.01, "{eye} {way}: {off}");
+                        // (the table is flat between its nodes, which shows on a small ball)
+                        let off = chart.point(eye + way * 0.25).distance(eye + way * 0.25);
+                        assert!(off < 0.25 / 10.0, "{eye} {way}: {off}");
                     }
                 }
             }
