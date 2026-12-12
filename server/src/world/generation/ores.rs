@@ -170,6 +170,7 @@ mod tests {
     fn generator(seed: u32, underground: Underground) -> WorldGenerator {
         let settings = WorldGenSettings {
             deep: underground == Underground::Deep,
+            round: false,
             ..WorldGenSettings::default()
         };
         WorldGenerator::with(seed, &settings, Biomes::classic())

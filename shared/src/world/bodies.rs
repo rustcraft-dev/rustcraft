@@ -532,6 +532,9 @@ impl SkyIslets {
         if column.as_vec2().length() - reach as f32 <= SPAWN_CLEAR {
             return None;
         }
+        if !self.terrain.may_build(column - reach, column + reach) {
+            return None;
+        }
         // the highest ground under the field, the sea's surface over the sea floor
         let mut ground = SEA_LEVEL;
         for dx in (-reach..=reach).step_by(GROUND_STEP as usize) {

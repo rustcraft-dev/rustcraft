@@ -13,6 +13,8 @@
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::world::Sheets;
+
 /// The side of a region of the sky, in blocks.
 pub const REGION: i32 = 512;
 /// How far from the edges of its region a river starts, in blocks.
@@ -39,9 +41,11 @@ pub const RIVERS_PER_REGION: usize = 2;
 
 /// The wind rivers of a world: the seed they are placed by. `ChunkMap::wind_rivers`, set by the
 /// server and the client from the world's seed when its sky has them (not in a void world).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct WindRivers {
     seed: u32,
+    /// The sheets of a round world, whose edges no river flows over.
+    land: Option<Sheets>,
 }
 
 /// A river: its axis, a chain of points of the world the air flows along from the first to the
@@ -86,7 +90,12 @@ impl Mix {
 
 impl WindRivers {
     pub fn of(seed: u32) -> Self {
-        Self { seed }
+        Self { seed, land: None }
+    }
+
+    /// These rivers over the sheets `land` of a round world, if it is one.
+    pub fn over(self, land: Option<Sheets>) -> Self {
+        Self { land, ..self }
     }
 
     /// The rivers that start in the region `region` (its x and z in regions).
@@ -96,7 +105,11 @@ impl WindRivers {
             ^ (region.y as u32 as u64).wrapping_mul(0x8CB9_2BA7_2F3D_8DD7);
         let mut mix = Mix(key);
         let count = 1 + (mix.next() % RIVERS_PER_REGION as u64) as usize;
-        std::array::from_fn(|index| (index < count).then(|| river(&mut mix, region)))
+        std::array::from_fn(|index| {
+            (index < count)
+                .then(|| river(&mut mix, region))
+                .filter(|river| self.land.is_none_or(|land| river.keeps_on(&land)))
+        })
     }
 
     /// The rivers that may come within `reach` blocks of `at` across, by their regions: those
@@ -168,6 +181,12 @@ impl WindRiver {
             |(low, high), &point| (low.min(point), high.max(point)),
         );
         (low - self.radius, high + self.radius)
+    }
+
+    /// Whether it flows over no edge of the sheets `land`.
+    fn keeps_on(&self, land: &Sheets) -> bool {
+        let (low, high) = self.bounds();
+        land.keeps(low.floor().as_ivec3().xz(), high.floor().as_ivec3().xz())
     }
 
     /// The length of its axis, in blocks.

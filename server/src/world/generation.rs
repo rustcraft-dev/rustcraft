@@ -233,6 +233,10 @@ fn giant_trunk(roots: impl Fn(i32, i32) -> bool, x: i32, z: i32) -> Option<Giant
 struct Column {
     x: i32,
     z: i32,
+    /// The sheets of a round world, and the way to the column's own place when it is read past
+    /// an edge: what it decides is decided there (`ColumnRandom`).
+    land: Option<Sheets>,
+    seam: Option<Seam>,
     height: i32,
     biome: BiomeId,
     /// The biomes of the world, which `biome` is one of.
@@ -272,22 +276,24 @@ impl Column {
         drop: i32,
         bed_patch: f64,
         giant: Option<GiantTrunk>,
+        land: Option<&Sheets>,
     ) -> Self {
-        let random = PositionRandom {
-            seed,
-            coords: [x, z],
-        };
+        let seam = land.and_then(|land| land.seam(x as f32 + 0.5, z as f32 + 0.5));
+        let random = random_at(seed, x, z, seam);
         let cover = &biomes.get(shape.biome).ground;
         let ground = Ground {
             height: shape.height,
             cover,
             drop,
             bed_patch,
+            land,
         };
         let blocks = ground_blocks(&ground, &random);
         let mut column = Column {
             x,
             z,
+            land: land.copied(),
+            seam,
             height: shape.height,
             biome: shape.biome,
             biomes: biomes.clone(),
@@ -361,6 +367,7 @@ struct Ground<'a> {
     /// How far the column stands above its lowest neighbour.
     drop: i32,
     bed_patch: f64,
+    land: Option<&'a Sheets>,
 }
 
 /// The surface and sub-surface blocks of a column, and whether they are of its biome's own
@@ -408,7 +415,7 @@ fn ground_blocks(ground: &Ground, random: &ColumnRandom) -> GroundBlocks {
     } else {
         let mut blocks = (cover.surface, cover.sub_surface);
         if !cover.patches.is_empty() {
-            let roll = patch_roll(random, SALT_PATCH_ROLL);
+            let roll = patch_roll(random, ground.land, SALT_PATCH_ROLL);
             let mut share = 0.0;
             for patch in &cover.patches {
                 share += patch.share;
@@ -449,32 +456,54 @@ const SALT_PLANTS: u64 = 0x3620;
 /// The roll in `[0, 1)`, from `salt`, of the patch of ground the column of `random` lies in:
 /// that of the nearest point to it, moved a little to rag the borders. Every column of a patch
 /// rolls the same, and the patches roll evenly, so that a ground in patches takes its share of
-/// them.
-fn patch_roll(random: &ColumnRandom, salt: u64) -> f32 {
+/// them. Past an edge of the sheets `land` the points are those of the next one.
+fn patch_roll(random: &ColumnRandom, land: Option<&Sheets>, salt: u64) -> f32 {
     let [x, z] = random.coords;
     let ragged = |salt| random.below(salt, 2 * PATCH_RAGGED + 1) - PATCH_RAGGED as i32;
     let at = IVec2::new(
         x + ragged(SALT_PATCH_RAGGED_X),
         z + ragged(SALT_PATCH_RAGGED_Z),
     );
-    let square = at.div_euclid(IVec2::splat(PATCH_CELL));
     let point_of = |square: IVec2| PositionRandom {
         seed: random.seed,
         coords: square.to_array(),
     };
-    let mut nearest = (i32::MAX, square);
-    for dz in -1..=1 {
-        for dx in -1..=1 {
-            let square = square + IVec2::new(dx, dz);
-            let draw = point_of(square);
-            let point = square * PATCH_CELL
-                + IVec2::new(
-                    draw.below(SALT_PATCH_POINT_X, PATCH_CELL as u64),
-                    draw.below(SALT_PATCH_POINT_Z, PATCH_CELL as u64),
-                );
-            let distance = (point - at).length_squared();
-            if distance < nearest.0 {
-                nearest = (distance, square);
+    let mut nearest = (i32::MAX, IVec2::ZERO);
+    // the points of the squares around `at`, kept those `held` says, seen as `seen` gives them
+    let mut offer = |at: IVec2, held: &dyn Fn(IVec2) -> bool, seen: &dyn Fn(IVec2) -> i32| {
+        let middle = at.div_euclid(IVec2::splat(PATCH_CELL));
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                let square = middle + IVec2::new(dx, dz);
+                let draw = point_of(square);
+                let point = square * PATCH_CELL
+                    + IVec2::new(
+                        draw.below(SALT_PATCH_POINT_X, PATCH_CELL as u64),
+                        draw.below(SALT_PATCH_POINT_Z, PATCH_CELL as u64),
+                    );
+                if held(point) && seen(point) < nearest.0 {
+                    nearest = (seen(point), square);
+                }
+            }
+        }
+    };
+    let apart = |point: IVec2| (point - at).length_squared();
+    let reach = 2 * PATCH_CELL;
+    match land.filter(|land| !land.keeps(at - reach, at + reach)) {
+        None => offer(at, &|_| true, &apart),
+        Some(land) => {
+            let held = |point: IVec2| land.column(point) == point;
+            offer(at, &held, &apart);
+            for side in [IVec2::X, IVec2::NEG_X, IVec2::Y, IVec2::NEG_Y] {
+                let past = (at + side * reach).as_vec2() + 0.5;
+                let Some(seam) = land.seam(past.x, past.y) else {
+                    continue;
+                };
+                let there = seam.cell(IVec3::new(at.x, 0, at.y)).xz();
+                let back = seam.inverse();
+                offer(there, &held, &|point| {
+                    apart(back.cell(IVec3::new(point.x, 0, point.y)).xz())
+                });
             }
         }
     }
@@ -669,9 +698,17 @@ fn place_structure_block(
 }
 
 fn random_of(seed: u32, column: &Column) -> ColumnRandom {
+    random_at(seed, column.x, column.z, column.seam)
+}
+
+/// The random decisions of the column `(x, z)`, by its own place, to which `seam` leads from
+/// past an edge of a round world.
+fn random_at(seed: u32, x: i32, z: i32, seam: Option<Seam>) -> ColumnRandom {
+    let place = IVec3::new(x, 0, z);
+    let place = seam.map_or(place, |seam| seam.cell(place));
     PositionRandom {
         seed,
-        coords: [column.x, column.z],
+        coords: [place.x, place.z],
     }
 }
 
@@ -696,7 +733,8 @@ fn column_decorations(column: &Column, random: &ColumnRandom) -> Vec<Decoration>
         let salt = SALT_PLANTS + 2 * index;
         plant.grows_on(column.surface)
             && random.unit(salt) < plant.chance
-            && (plant.share >= 1.0 || patch_roll(random, salt + 1) < plant.share)
+            && (plant.share >= 1.0
+                || patch_roll(random, column.land.as_ref(), salt + 1) < plant.share)
     });
     if let Some((plant, _)) = plant {
         decorations.push(Decoration::Flower(plant.block));
@@ -1284,19 +1322,36 @@ impl WorldGenerator {
         Self::with(seed, &settings, Biomes::of(settings.biomes))
     }
 
+    /// The generator of a flat world, as those saved before the round ones, whose places the
+    /// tests know.
+    #[cfg(test)]
+    pub(crate) fn flat(seed: u32) -> Self {
+        let settings = WorldGenSettings {
+            round: false,
+            ..Default::default()
+        };
+        Self::with(seed, &settings, Biomes::of(settings.biomes))
+    }
+
     /// The generator of the world of `seed` and `settings`, whose biomes are `biomes`.
     pub fn with(seed: u32, settings: &WorldGenSettings, biomes: Arc<Biomes>) -> Self {
         let terrain = Arc::new(TerrainNoises::with(seed, settings, biomes));
         let bodies = settings.bodies(seed, terrain.clone());
         let underground = settings.underground();
         let void = settings.preset == WorldPreset::Void;
+        let land = settings.land();
+        let land = land.as_ref();
         Self {
             seed,
             lair: (settings.dungeons && !void).then(|| Lair::new(seed, &terrain, underground)),
-            terrain,
-            caves: Caves::new(seed, underground),
+            caves: Caves::new(seed, underground, land),
             underground,
-            bed_patches: Noise3::new(seed, SALT_BED_PATCHES, BED_PATCH_WAVELENGTH, 1.0),
+            bed_patches: Noise3::new(
+                seed,
+                SALT_BED_PATCHES,
+                (BED_PATCH_WAVELENGTH, BED_PATCH_WAVELENGTH),
+                land,
+            ),
             columns: Mutex::default(),
             shapes: Mutex::default(),
             villages: settings.villages && !void,
@@ -1307,11 +1362,12 @@ impl WorldGenerator {
                 .great_structures
                 .as_ref()
                 .map(|kept| kept.iter().map(|&[x, z]| IVec2::new(x, z)).collect()),
-            caverns: caverns::Caverns::new(seed),
-            seas: ocean::Seas::new(seed),
+            caverns: caverns::Caverns::new(seed, land),
+            seas: ocean::Seas::new(seed, land),
             mods: None,
             void,
             bodies,
+            terrain,
         }
     }
 
@@ -1510,8 +1566,16 @@ impl WorldGenerator {
     }
 
     /// The chunk at `chunk_pos` as the engine makes it, before the mods: its ground, and the
-    /// sky islets over it (`islets`).
+    /// sky islets over it (`islets`). Nothing lies between the sheets of a round world.
     fn engine_chunk(&self, chunk_pos: IVec3) -> Chunk {
+        let origin = chunk_pos.xz() * CHUNK_SIZE;
+        if self
+            .terrain
+            .land()
+            .is_some_and(|land| land.column(origin) != origin)
+        {
+            return Chunk::new();
+        }
         let mut chunk = self.ground_chunk(chunk_pos);
         self.place_islets(&mut chunk, chunk_pos);
         chunk
@@ -1679,13 +1743,9 @@ impl WorldGenerator {
         let giant_roots: Vec<bool> = (0..giant_side * giant_side)
             .map(|i| {
                 let (dx, dz) = (i % giant_side - GIANT_MARGIN, i / giant_side - GIANT_MARGIN);
-                jungle::giant_roots(
-                    self.seed,
-                    origin.x + dx,
-                    origin.y + dz,
-                    self.terrain.biomes(),
-                    &shape_of,
-                )
+                let (x, z) = (origin.x + dx, origin.y + dz);
+                self.may_root_giants(x, z)
+                    && jungle::giant_roots(self.seed, x, z, self.terrain.biomes(), &shape_of)
             })
             .collect();
         let giant_at = |x: i32, z: i32| {
@@ -1732,6 +1792,7 @@ impl WorldGenerator {
                         shape.height - lowest,
                         self.bed_patch(x, z),
                         giant_trunk(giant_at, x, z),
+                        self.terrain.land(),
                     )
                     .in_village(kept_clear(x, z)),
                 );
@@ -2026,9 +2087,17 @@ impl WorldGenerator {
                 {
                     let random = random_of(seed, column);
                     let root = IVec3::new(column.x, column.height + 1, column.z);
+                    // what stands past an edge grows as on its own sheet, and reaches here turned
+                    let there = column.seam.map_or(root, |seam| seam.cell(root));
                     let mut blocks = Vec::new();
                     for &decoration in decorations {
-                        decoration_blocks(decoration, column.def(), root, &random, &mut blocks);
+                        decoration_blocks(decoration, column.def(), there, &random, &mut blocks);
+                    }
+                    if let Some(back) = column.seam.map(|seam| seam.inverse()) {
+                        for (pos, _, direction) in &mut blocks {
+                            *pos = back.cell(*pos);
+                            *direction = back.direction(*direction);
+                        }
                     }
                     let cells = chunk.cells_mut();
                     for block in blocks {
@@ -2185,11 +2254,21 @@ impl WorldGenerator {
         Some(shape.height)
     }
 
+    /// Whether a giant tree on the column `(x, z)` would reach over no edge of the sheets of a
+    /// round world: its trunk and the trees it keeps away are those of one sheet's columns.
+    fn may_root_giants(&self, x: i32, z: i32) -> bool {
+        let at = IVec2::new(x, z);
+        self.terrain
+            .land()
+            .is_none_or(|land| land.keeps(at - GIANT_MARGIN, at + GIANT_MARGIN))
+    }
+
     /// Whether a giant tree roots on the column `(x, z)` (see `jungle::giant_roots`).
     fn giant_roots(&self, x: i32, z: i32) -> bool {
-        jungle::giant_roots(self.seed, x, z, self.terrain.biomes(), &|x, z| {
-            self.terrain.column_shape(x, z)
-        })
+        self.may_root_giants(x, z)
+            && jungle::giant_roots(self.seed, x, z, self.terrain.biomes(), &|x, z| {
+                self.terrain.column_shape(x, z)
+            })
     }
 
     /// The column `(x, z)`, its steepness read from the shapes of its four neighbours.
@@ -2209,6 +2288,7 @@ impl WorldGenerator {
             shape.height - lowest,
             self.bed_patch(x, z),
             giant_trunk(|x, z| self.giant_roots(x, z), x, z),
+            self.terrain.land(),
         )
         .in_village(self.village_covers(x, z))
     }
@@ -2231,6 +2311,11 @@ mod tests {
     use std::ops::Range;
 
     /// Whether `block` is part of the ground, not water nor something growing on it.
+    /// A chunk of the flat world of `seed` (`WorldGenerator::flat`).
+    fn generate_chunk(chunk_pos: IVec3, seed: u32) -> Chunk {
+        WorldGenerator::flat(seed).generate_chunk(chunk_pos)
+    }
+
     fn is_ground(block: BlockId) -> bool {
         !matches!(block, BlockId::Water) && precedence(block) == precedence(BlockId::Stone)
     }
@@ -2240,6 +2325,7 @@ mod tests {
     fn classic_generator(seed: u32) -> WorldGenerator {
         let settings = WorldGenSettings {
             biomes: shared::world::BiomeSet::Classic,
+            round: false,
             ..Default::default()
         };
         WorldGenerator::with(seed, &settings, Biomes::classic())
@@ -2276,7 +2362,7 @@ mod tests {
         // a seed whose engine has animals born in the lowered chunk column
         let (seed, chunk) = (0..500)
             .find_map(|seed| {
-                let plain = WorldGenerator::new(seed);
+                let plain = WorldGenerator::flat(seed);
                 (0..8)
                     .map(|y| IVec3::new(0, y, 0))
                     .find(|&chunk| {
@@ -2288,7 +2374,7 @@ mod tests {
                     .map(|chunk| (seed, chunk))
             })
             .expect("a seed with animals at the origin");
-        let plain = WorldGenerator::new(seed);
+        let plain = WorldGenerator::flat(seed);
         let (mods, notices) = WorldgenMods::load(
             &runtime,
             &packs,
@@ -2300,7 +2386,7 @@ mod tests {
         );
         assert!(notices.is_empty(), "{notices:?}");
         assert_eq!(mods.surface_at(4, 12), Some(-100));
-        let modded = WorldGenerator::new(seed).with_mods(mods);
+        let modded = WorldGenerator::flat(seed).with_mods(mods);
 
         let born = modded.chunk_animals(chunk);
         assert!(!born.iter().any(|m| lowered(m.position)), "{born:?}");
@@ -2364,6 +2450,7 @@ mod tests {
             cover: &biomes.get(biome_type).ground,
             drop,
             bed_patch,
+            land: None,
         };
         let blocks = ground_blocks(&ground, &random(1, [0, 0]));
         (blocks.surface, blocks.sub_surface)
@@ -2415,6 +2502,7 @@ mod tests {
                     cover: &biomes.get(high).ground,
                     drop,
                     bed_patch: 0.0,
+                    land: None,
                 };
                 let blocks = ground_blocks(&ground, &random);
                 (blocks.surface, blocks.sub_surface)
@@ -2435,7 +2523,7 @@ mod tests {
     #[test]
     fn no_structure_grows_higher_than_its_bound() {
         let seed = 42;
-        let generator = WorldGenerator::new(seed);
+        let generator = WorldGenerator::flat(seed);
         let mut highest = 0;
         // the land west of the origin, its ice spikes, and the deep jungle of `giants_of_seed_42`
         let windows = [(-600..-260, 300..600), (-1280..-1110, -128..12)];
@@ -2468,7 +2556,7 @@ mod tests {
     #[test]
     fn a_chunk_column_knows_the_highest_block_rooted_on_it() {
         let seed = 42;
-        let generator = WorldGenerator::new(seed);
+        let generator = WorldGenerator::flat(seed);
         let (giant, ring) = (giant_chunk(), ring_giant().1);
         // plains, a forest with big trees, a jungle, a giant tree and one rooted in the ring
         for (cx, cz) in [
@@ -2511,7 +2599,7 @@ mod tests {
 
     #[test]
     fn chunks_without_noise_are_the_ones_the_noise_makes() {
-        let generator = WorldGenerator::new(42);
+        let generator = WorldGenerator::flat(42);
         let giant = giant_chunk();
         // plains, a deep sea, a mountain range and its peaks, a lake, a jungle, a giant tree
         for (cx, cz) in [
@@ -2541,7 +2629,7 @@ mod tests {
         let side = CHUNK_SIZE + 2 * ring;
         // the plains, and the jungle
         for chunk_column in [IVec2::new(-27, 27), IVec2::new(-77, -5)] {
-            let terrain = &WorldGenerator::new(42).terrain;
+            let terrain = &WorldGenerator::flat(42).terrain;
             let origin = chunk_column * CHUNK_SIZE;
             let expected = terrain.column_shapes((origin.x - ring, origin.y - ring), side, side);
             for (i, shape) in expected.iter().enumerate() {
@@ -2560,7 +2648,7 @@ mod tests {
                 &[0, 1, 2, 3, 4, 5, 6, 7, 8],
             ];
             for kept in kept {
-                let generator = WorldGenerator::new(42);
+                let generator = WorldGenerator::flat(42);
                 let offset = |i: usize| IVec2::new(i as i32 % 3 - 1, i as i32 / 3 - 1);
                 for &i in kept {
                     generator.shapes_around(chunk_column + offset(i), ring);
@@ -2607,7 +2695,7 @@ mod tests {
     /// The roots of the giant trees in a window of a deep jungle of the seed 42, west of the
     /// origin.
     fn giants_of_seed_42() -> Vec<Column> {
-        let generator = WorldGenerator::new(42);
+        let generator = WorldGenerator::flat(42);
         let mut giants = Vec::new();
         for x in -1280..-1110 {
             for z in -128..12 {
@@ -2690,7 +2778,7 @@ mod tests {
         zs: Range<i32>,
         wanted: impl Fn(&Blocks) -> bool,
     ) -> Column {
-        let generator = WorldGenerator::new(seed);
+        let generator = WorldGenerator::flat(seed);
         let xs_window = xs.clone();
         for x in xs {
             for z in zs.clone() {
@@ -2756,6 +2844,81 @@ mod tests {
                 exact_per_chunk.get(&chunk_pos).copied().unwrap_or(0) > 0,
                 "nothing of the tree in {chunk_pos}"
             );
+        }
+    }
+
+    /// The bug caught: a tree rooted near the edge of a sheet of a round world cut in half, or
+    /// its other half put where it would be on flat land.
+    #[test]
+    fn a_tree_over_an_edge_of_a_round_world_is_whole() {
+        let seed = 42;
+        let generator = WorldGenerator::new(seed);
+        let land = *generator.terrain().land().unwrap();
+        let side = IVec3::splat(CHUNK_SIZE);
+        let mut chunks: HashMap<IVec3, Chunk> = HashMap::new();
+        let mut trees = [0; 4];
+        for (which, out) in [IVec2::X, IVec2::NEG_X, IVec2::Y, IVec2::NEG_Y]
+            .into_iter()
+            .enumerate()
+        {
+            for k in -3000..3000 {
+                if trees[which] >= 6 {
+                    break;
+                }
+                // the column one within the edge
+                let at = out * (land.half() - 1) + out.min(IVec2::ZERO).abs() + out.perp() * k;
+                let column = generator.column(at.x, at.y);
+                assert_eq!(column.seam, None);
+                let blocks = column_blocks(seed, &column);
+                let over = |pos: &IVec3| land.column(pos.xz()) != pos.xz();
+                if !blocks.iter().any(|(pos, ..)| over(pos)) {
+                    continue;
+                }
+                trees[which] += 1;
+                let mut exact = 0;
+                for (pos, block, _) in blocks.iter().filter(|(pos, ..)| over(pos)) {
+                    let on = land.column(pos.xz());
+                    let cell = IVec3::new(on.x, pos.y, on.y);
+                    let chunk_pos = cell.div_euclid(side);
+                    let chunk = chunks
+                        .entry(chunk_pos)
+                        .or_insert_with(|| generator.generate_chunk(chunk_pos));
+                    let actual = chunk.get(cell.rem_euclid(side)).map(|b| b.id);
+                    // the land or another tree may stand there
+                    let actual = actual.unwrap_or_else(|| panic!("{pos} at {cell}: no {block:?}"));
+                    assert!(
+                        precedence(actual) >= precedence(*block),
+                        "{pos}: {actual:?}"
+                    );
+                    exact += usize::from(actual == *block);
+                }
+                assert!(exact > 0, "nothing of the tree at {at} over the edge");
+            }
+        }
+        assert!(trees.iter().all(|&trees| trees > 0), "{trees:?}");
+    }
+
+    #[test]
+    fn nothing_is_built_over_an_edge_nor_between_the_sheets_of_a_round_world() {
+        let generator = WorldGenerator::new(42);
+        let land = *generator.terrain().land().unwrap();
+        let mut villages = 0;
+        for face in 0..6 {
+            let first = (land.centre(face) - land.half()) / village::REGION - 1;
+            for k in 0..18 * 18 {
+                let region = first + IVec2::new(k % 18, k / 18);
+                if let Some(site) = village::site(42, generator.terrain(), region) {
+                    villages += 1;
+                    let reach = village::REACH;
+                    assert!(land.keeps(site.centre - reach, site.centre + reach));
+                }
+            }
+        }
+        assert!(villages > 100, "{villages} villages");
+        let gap = IVec2::new(land.half() + 40, 300) / CHUNK_SIZE;
+        for y in -4..12 {
+            let chunk = generator.generate_chunk(IVec3::new(gap.x, y, gap.y));
+            assert_eq!(chunk.iter().count(), 0, "at {y}");
         }
     }
 
@@ -2828,7 +2991,7 @@ mod tests {
             )
         };
         for seed in [1, 42, 1234] {
-            let generator = WorldGenerator::new(seed);
+            let generator = WorldGenerator::flat(seed);
             let spawn = generator.spawn_position().floor().as_ivec3();
             for pos in [spawn + IVec3::NEG_Y * 2, spawn + IVec3::NEG_Y, spawn] {
                 let chunk = generate_chunk(pos.div_euclid(IVec3::splat(CHUNK_SIZE)), seed);
@@ -2936,7 +3099,7 @@ mod tests {
     #[test]
     fn water_stays_at_the_sea_level_and_freezes_in_the_ice_plains() {
         // north-west of the origin of the seed 42: an ice plain, its frozen lakes, and liquid ones
-        let generator = WorldGenerator::new(42);
+        let generator = WorldGenerator::flat(42);
         let (mut water, mut ice) = (0, 0);
         for cx in -40..-28 {
             for cz in -72..-60 {
@@ -2982,7 +3145,7 @@ mod tests {
 
     #[test]
     fn caves_open_underground_and_at_the_surface_but_leave_the_bottom_whole() {
-        let generator = WorldGenerator::new(42);
+        let generator = WorldGenerator::flat(42);
         let (mut underground, mut openings) = (0, 0);
         // every column of chunks spread over the land west of the origin
         for cx in (-48..-16).step_by(8) {
@@ -3023,7 +3186,7 @@ mod tests {
 
     #[test]
     fn plants_and_trunks_stand_on_something() {
-        let generator = WorldGenerator::new(42);
+        let generator = WorldGenerator::flat(42);
         for chunk_pos in sample_chunks() {
             let chunk = generator.generate_chunk(chunk_pos);
             for (local, block) in chunk.iter() {
@@ -3062,7 +3225,7 @@ mod tests {
     fn nothing_grows_above_the_stone_line() {
         // a window over a mountain chain of the seed 42
         let seed = 42;
-        let generator = WorldGenerator::new(seed);
+        let generator = WorldGenerator::flat(seed);
         let mut mountain_columns = 0;
         for x in (1152..1472).step_by(2) {
             for z in (-640..-420).step_by(2) {
@@ -3085,7 +3248,7 @@ mod tests {
     #[test]
     fn a_tree_rooted_on_the_top_layer_of_a_chunk_belongs_to_the_chunk_above() {
         let seed = 42;
-        let generator = WorldGenerator::new(seed);
+        let generator = WorldGenerator::flat(seed);
         let mut found = None;
         'scan: for x in (-1000..1000).step_by(7) {
             for z in (-1000..1000).step_by(7) {
@@ -3130,7 +3293,7 @@ mod tests {
                     biome: vanilla::FOREST,
                     depth_in_biome: 0.0,
                 };
-                let column = Column::new(seed, x, z, shape, &Biomes::classic(), 0, 0.0, None);
+                let column = Column::new(seed, x, z, shape, &Biomes::classic(), 0, 0.0, None, None);
                 for (pos, ..) in column_blocks(seed, &column) {
                     // the vertical culling in generate_chunk relies on this
                     assert!(pos.y > column.height, "block below its root at {pos}");
@@ -3143,7 +3306,7 @@ mod tests {
 
     #[test]
     fn decorations_never_replace_terrain() {
-        let generator = WorldGenerator::new(42);
+        let generator = WorldGenerator::flat(42);
         for chunk_pos in sample_chunks() {
             let chunk = generator.generate_chunk(chunk_pos);
             let caves = generator.caves.carve(chunk_pos * CHUNK_SIZE);
@@ -3215,7 +3378,7 @@ mod tests {
             biome: vanilla::JUNGLE,
             depth_in_biome: depth,
         };
-        Column::new(seed, x, z, shape, &Biomes::classic(), 0, 0.0, None)
+        Column::new(seed, x, z, shape, &Biomes::classic(), 0, 0.0, None, None)
     }
 
     #[test]
@@ -3380,6 +3543,7 @@ mod tests {
         let biomes = Arc::new(Biomes::from_defs(defs).unwrap());
         let settings = WorldGenSettings {
             biomes: shared::world::BiomeSet::Classic,
+            round: false,
             ..Default::default()
         };
         let shaped = || WorldGenerator::with(42, &settings, biomes.clone());
@@ -3417,7 +3581,7 @@ mod tests {
     #[test]
     fn giants_grow_in_the_jungle_of_the_seed_42_never_within_eight_columns() {
         let seed = 42;
-        let generator = WorldGenerator::new(seed);
+        let generator = WorldGenerator::flat(seed);
         let giants = giants_of_seed_42();
         // 170 x 140 columns, about half of them deep enough
         assert!((10..60).contains(&giants.len()), "{} giants", giants.len());
@@ -3468,8 +3632,19 @@ mod tests {
                     biome: vanilla::JUNGLE,
                     depth_in_biome: 1.0,
                 };
-                let trunk =
-                    |part| Column::new(seed, x, z, shape, &Biomes::classic(), 0, 0.0, Some(part));
+                let trunk = |part| {
+                    Column::new(
+                        seed,
+                        x,
+                        z,
+                        shape,
+                        &Biomes::classic(),
+                        0,
+                        0.0,
+                        Some(part),
+                        None,
+                    )
+                };
                 let root = trunk(GiantTrunk::Root);
                 assert_eq!(column_decorations(&root, &random), [Decoration::GiantTree]);
                 assert_eq!(column_decorations(&trunk(GiantTrunk::Beside), &random), []);
@@ -3500,7 +3675,7 @@ mod tests {
     #[test]
     fn a_giants_trunk_keeps_its_ground_and_fills_the_gaps_above_it() {
         let seed = 42;
-        let generator = WorldGenerator::new(seed);
+        let generator = WorldGenerator::flat(seed);
         let (mut gaps, mut gaps_in_a_lower_chunk) = (0, 0);
         // with a giant of the same jungle whose trunk fills a gap in the chunk under the chunk of
         // its root
@@ -3578,11 +3753,11 @@ mod tests {
         let seed = 42;
         let (giant, chunk_pos) = ring_giant();
         let root = IVec3::new(giant.x, giant.height + 1, giant.z);
-        let columns = WorldGenerator::new(seed).compute_chunk_columns(chunk_pos.xz());
+        let columns = WorldGenerator::flat(seed).compute_chunk_columns(chunk_pos.xz());
         assert!(columns.ring_giants.contains(&root), "{root} in {chunk_pos}");
 
         let alone = generate_chunk(chunk_pos, seed);
-        let amid = WorldGenerator::new(seed);
+        let amid = WorldGenerator::flat(seed);
         for dx in -1..=1 {
             for dy in -1..=1 {
                 for dz in -1..=1 {
@@ -3631,7 +3806,7 @@ mod tests {
 
     #[test]
     fn pods_hang_on_jungle_logs_in_the_jungle() {
-        let generator = WorldGenerator::new(42);
+        let generator = WorldGenerator::flat(42);
         let chunks = std::cell::RefCell::new(HashMap::new());
         let block_at = |pos: IVec3| {
             let chunk_pos = pos.div_euclid(IVec3::splat(CHUNK_SIZE));
@@ -3672,7 +3847,7 @@ mod tests {
 
     #[test]
     fn a_vine_is_never_placed_at_or_below_the_surface_of_its_column() {
-        let generator = WorldGenerator::new(42);
+        let generator = WorldGenerator::flat(42);
         let chunk_pos = giant_chunk();
         let columns = generator.compute_chunk_columns(chunk_pos.xz());
         let origin = chunk_pos * CHUNK_SIZE;
@@ -3701,7 +3876,7 @@ mod tests {
 
     #[test]
     fn vines_hang_from_something_and_never_into_the_ground() {
-        let generator = WorldGenerator::new(42);
+        let generator = WorldGenerator::flat(42);
         let chunks = std::cell::RefCell::new(HashMap::new());
         let block_at = |pos: IVec3| {
             let chunk_pos = pos.div_euclid(IVec3::splat(CHUNK_SIZE));
@@ -3780,7 +3955,7 @@ mod tests {
         let radius = 6;
         let spawn_chunk = IVec3::new(0, SEA_LEVEL / CHUNK_SIZE, 0);
         let start = std::time::Instant::now();
-        let generator = WorldGenerator::new(42);
+        let generator = WorldGenerator::flat(42);
         let mut count = 0;
         for x in -radius..=radius {
             for y in -radius..=radius {
@@ -3865,7 +4040,7 @@ mod tests {
 
     #[test]
     fn no_one_spawns_beside_a_giant() {
-        let generator = WorldGenerator::new(42);
+        let generator = WorldGenerator::flat(42);
         for giant in giants_of_seed_42() {
             for dx in -1..=2 {
                 for dz in -1..=2 {
@@ -3900,7 +4075,7 @@ mod tests {
 
     #[test]
     fn a_sky_islet_is_generated_above_the_heights_of_the_ground_with_its_crystal_at_heart() {
-        let generator = WorldGenerator::new(42);
+        let generator = WorldGenerator::flat(42);
         let islet = first_islet(&generator);
         let body = islet.body;
         let chunk_of = |cell: IVec3| cell.div_euclid(IVec3::splat(CHUNK_SIZE));
@@ -3959,7 +4134,7 @@ mod tests {
     #[test]
     fn the_sky_away_from_the_islets_stays_empty() {
         // the corner of an islet's region, at its height: no islet comes near the borders
-        let generator = WorldGenerator::new(42);
+        let generator = WorldGenerator::flat(42);
         let islet = first_islet(&generator);
         let centre = islet.body.centre;
         let region = bodies::region_of(centre.x, centre.z);
@@ -4062,7 +4237,7 @@ mod tests {
             biome: BiomeId(0),
             depth_in_biome: 1.0,
         };
-        Column::new(7, x, z, shape, biomes, drop, 0.0, None)
+        Column::new(7, x, z, shape, biomes, drop, 0.0, None, None)
     }
 
     /// A ground left out of `column_decorations` is a bare land whose biome asks for a forest.
@@ -4147,6 +4322,7 @@ mod tests {
         }
         let settings = WorldGenSettings {
             biomes: BiomeSet::Classic,
+            round: false,
             ..Default::default()
         };
         let neutral =

@@ -104,6 +104,11 @@ pub fn site(world: &World, kind: DungeonKind, region: IVec2) -> Option<Site> {
         let at = region * REGION
             + inset
             + IVec2::new(random.below(salt, span), random.below(salt + 1, span));
+        // in the chunk of the place drawn, and as long as it is from there
+        let reach = inset + CHUNK_SIZE;
+        if !world.terrain.may_build(at - reach, at + reach) {
+            return None;
+        }
         let draw = random.below(salt + 2, 4096);
         match kind {
             DungeonKind::Ruin => on_the_surface(world, at, draw),

@@ -12,7 +12,7 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use shared::world::{
     structure_loot, tags, BlockData, BlockDirection, BlockId, Chunk, Container, ItemId, ItemStack,
-    ItemType, MobKind, ServerMob, TerrainNoises, CHEST_SLOTS, SEA_LEVEL,
+    ItemType, MobKind, ServerMob, Sheets, TerrainNoises, CHEST_SLOTS, SEA_LEVEL,
 };
 use shared::CHUNK_SIZE;
 
@@ -72,10 +72,10 @@ fn is_ocean(column: &Column) -> bool {
 }
 
 impl Seas {
-    pub fn new(seed: u32) -> Self {
+    pub fn new(seed: u32, land: Option<&Sheets>) -> Self {
         Self {
             seed,
-            reefs: Noise3::new(seed, SALT_REEFS, REEF_WAVELENGTH, REEF_WAVELENGTH),
+            reefs: Noise3::new(seed, SALT_REEFS, (REEF_WAVELENGTH, REEF_WAVELENGTH), land),
             wrecks: Default::default(),
         }
     }
@@ -245,6 +245,11 @@ pub fn site(seed: u32, terrain: &TerrainNoises, region: IVec2) -> Option<(IVec3,
             WRECK_MARGIN + random.below(SALT_WRECK + 1, span),
             WRECK_MARGIN + random.below(SALT_WRECK + 2, span),
         );
+    // with the treasure buried around it
+    let reach = TREASURE_DISTANCE.end + 1;
+    if !terrain.may_build(column - reach, column + reach) {
+        return None;
+    }
     let shape = terrain.column_shape(column.x, column.y);
     let ocean = terrain
         .biomes()
@@ -426,10 +431,10 @@ mod tests {
 
     #[test]
     fn the_wrecks_and_their_treasure_depend_only_on_the_seed() {
-        let generator = WorldGenerator::new(3);
+        let generator = WorldGenerator::flat(3);
         let found = wrecks(&generator);
         assert!(!found.is_empty(), "no wreck in 64 regions");
-        let again = wrecks(&WorldGenerator::new(3));
+        let again = wrecks(&WorldGenerator::flat(3));
         let places = |w: &[Arc<Wreck>]| -> Vec<(IVec3, IVec3)> {
             w.iter().map(|w| (w.chest, w.treasure)).collect()
         };
@@ -443,7 +448,7 @@ mod tests {
 
     #[test]
     fn a_wreck_chest_holds_a_map_to_its_buried_treasure() {
-        let generator = WorldGenerator::new(3);
+        let generator = WorldGenerator::flat(3);
         let wreck = wrecks(&generator).into_iter().next().unwrap();
         let chunk_pos = wreck.chest.div_euclid(IVec3::splat(CHUNK_SIZE));
         let chunk = generator.generate_chunk(chunk_pos);

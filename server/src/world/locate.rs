@@ -10,7 +10,7 @@ use bevy_renet::renet::ClientId;
 use bevy_renet::RenetServer;
 use shared::messages::{FullChatMessage, ServerToClientMessage};
 use shared::utils::unix_time_ms;
-use shared::world::{BiomeId, TerrainNoises};
+use shared::world::{BiomeId, Sheets, TerrainNoises};
 
 use super::generation::caverns::{CaveBiome, Caverns};
 use super::generation::dungeon::{self, DungeonKind};
@@ -35,6 +35,71 @@ pub const DUNGEON_RADIUS: i32 = 2048;
 /// The columns read, one every this many blocks along each axis: narrower than any biome but
 /// the thinnest borders, which the search may step over.
 const LOCATE_STEP: i32 = 32;
+
+/// The land around a place, the sheets of a round world unfolded over their edges: the searches
+/// walk it as flat land and answer with the one place of what they find.
+#[derive(Clone, Copy)]
+struct Around<'a> {
+    land: Option<&'a Sheets>,
+    from: IVec2,
+}
+
+impl<'a> Around<'a> {
+    fn new(terrain: &'a TerrainNoises, from: IVec2) -> Self {
+        Self {
+            land: terrain.land(),
+            from,
+        }
+    }
+
+    fn middle(column: IVec2) -> Vec3 {
+        Vec3::new(column.x as f32 + 0.5, 0.0, column.y as f32 + 0.5)
+    }
+
+    /// The one place of the column `at`, which may be past an edge.
+    fn place(&self, at: IVec2) -> IVec2 {
+        let middle = Self::middle(at);
+        self.land
+            .and_then(|land| land.seam_seen_from(Self::middle(self.from), middle.x, middle.z))
+            .map_or(at, |seam| seam.cell(at.extend(0).xzy()).xz())
+    }
+
+    /// The way to the cell `place` from the column searched from.
+    fn way(&self, place: IVec3) -> IVec3 {
+        let beside = self
+            .land
+            .and_then(|land| land.unfolding(Self::middle(self.from), Self::middle(place.xz())))
+            .map_or(place, |seam| seam.cell(place));
+        beside - self.from.extend(0).xzy()
+    }
+
+    fn distance_squared(&self, place: IVec3) -> i64 {
+        self.way(place).xz().as_i64vec2().length_squared()
+    }
+
+    /// How far `place` is, across, in whole blocks.
+    fn distance(&self, place: IVec3) -> f32 {
+        self.way(place).xz().as_vec2().length().round()
+    }
+
+    /// The regions of side `side` that the square `region`, seen from here, lies in: itself but
+    /// past an edge, where they may be cut otherwise.
+    fn regions(&self, region: IVec2, side: i32) -> Vec<IVec2> {
+        if self.land.is_none() {
+            return vec![region];
+        }
+        let low = region * side;
+        let mut regions: Vec<IVec2> = [(0, 0), (1, 0), (0, 1), (1, 1)]
+            .map(|(x, z)| {
+                let corner = low + IVec2::new(x, z) * (side - 1);
+                self.place(corner).div_euclid(IVec2::splat(side))
+            })
+            .into();
+        regions.sort_by_key(|region| region.to_array());
+        regions.dedup();
+        regions
+    }
+}
 
 /// The searches under way, whose answers come back with the player who asked.
 #[derive(Resource)]
@@ -77,7 +142,7 @@ impl Locator {
                 let name = &generation.biomes.get(biome).name;
                 let answer = match nearest_biome(&terrain, biome, from, LOCATE_RADIUS) {
                     Some(at) => {
-                        let distance = (at - from).as_vec2().length().round();
+                        let distance = Around::new(&terrain, from).distance(at.extend(0).xzy());
                         format!(
                             "The nearest {name} is at {} {}, {distance} blocks away",
                             at.x, at.y
@@ -112,7 +177,7 @@ impl Locator {
                     TerrainNoises::with(seed, &generation.settings, generation.biomes.clone());
                 let answer = match nearest_village(seed, &terrain, from, LOCATE_RADIUS) {
                     Some(at) => {
-                        let distance = (at - from).as_vec2().length().round();
+                        let distance = Around::new(&terrain, from).distance(at.extend(0).xzy());
                         format!(
                             "The nearest village is at {} {}, {distance} blocks away",
                             at.x, at.y
@@ -140,13 +205,12 @@ impl Locator {
             .spawn(async move {
                 let generator = generation.generator(seed);
                 let chest_of = |region| generator.wreck(region).map(|wreck| wreck.chest);
-                let region = ocean::region_of(from);
-                let nearest =
-                    nearest_of(region, ocean::WRECK_REGION, from, DUNGEON_RADIUS, chest_of);
+                let around = Around::new(generator.terrain(), from);
+                let nearest = nearest_of(around, ocean::WRECK_REGION, DUNGEON_RADIUS, chest_of);
                 let name = "shipwreck";
                 let answer = match nearest {
                     Some(at) => {
-                        let distance = (at.xz() - from).as_vec2().length().round();
+                        let distance = around.distance(at);
                         format!(
                             "The nearest {name} is at {} {} {}, {distance} blocks away",
                             at.x, at.y, at.z
@@ -174,13 +238,20 @@ impl Locator {
             return format!("No {name} within {DUNGEON_RADIUS} blocks");
         }
         let sender = self.sender.clone();
+        let settings = generation.settings.clone();
         let from = from.floor().as_ivec3().xz();
         generation_pool()
             .spawn(async move {
-                let caverns = Caverns::new(seed);
-                let answer = match caverns.nearest(biome, from, DUNGEON_RADIUS) {
+                let land = settings.land();
+                let around = Around {
+                    land: land.as_ref(),
+                    from,
+                };
+                let caverns = Caverns::new(seed, land.as_ref());
+                let place = |at| around.place(at);
+                let answer = match caverns.nearest(biome, from, DUNGEON_RADIUS, place) {
                     Some(at) => {
-                        let distance = (at.xz() - from).as_vec2().length().round();
+                        let distance = around.distance(at);
                         format!(
                             "The nearest {name} is at {} {} {}, {distance} blocks away",
                             at.x, at.y, at.z
@@ -218,11 +289,11 @@ impl Locator {
             .spawn(async move {
                 let generator = generation.generator(seed);
                 let door_of = |region| generator.dungeon_site(kind, region).map(|site| site.door);
-                let region = dungeon::region_of(from.x, from.y);
-                let nearest = nearest_of(region, dungeon::REGION, from, radius, door_of);
+                let around = Around::new(generator.terrain(), from);
+                let nearest = nearest_of(around, dungeon::REGION, radius, door_of);
                 let answer = match nearest {
                     Some(at) => {
-                        let distance = (at.xz() - from).as_vec2().length().round();
+                        let distance = around.distance(at);
                         format!(
                             "The nearest {name} is at {} {} {}, {distance} blocks away",
                             at.x, at.y, at.z
@@ -244,29 +315,30 @@ impl Locator {
         let from = from.floor().as_ivec3();
         generation_pool()
             .spawn(async move {
-                let region = dungeon::region_of(from.x, from.z);
+                let around = Around::new(generator.terrain(), from.xz());
+                let way = |at: IVec3| around.way(at) - IVec3::Y * from.y;
                 let mut nearest: Option<(DungeonKind, IVec3)> = None;
                 let mut radius = DUNGEON_RADIUS;
                 for kind in DungeonKind::COMMON {
                     let door_of =
                         |region| generator.dungeon_site(kind, region).map(|site| site.door);
-                    let found = nearest_of(region, dungeon::REGION, from.xz(), radius, door_of);
+                    let found = nearest_of(around, dungeon::REGION, radius, door_of);
                     let Some(at) = found else {
                         continue;
                     };
-                    let distance = |at: IVec3| (at.xz() - from.xz()).as_i64vec2().length_squared();
-                    if nearest.is_none_or(|(_, best)| distance(at) < distance(best)) {
+                    let nearer = |best| around.distance_squared(at) < around.distance_squared(best);
+                    if nearest.is_none_or(|(_, best)| nearer(best)) {
                         nearest = Some((kind, at));
                         // The next kinds are not searched farther
-                        radius = (at.xz() - from.xz()).as_vec2().length().ceil() as i32;
+                        radius = way(at).xz().as_vec2().length().ceil() as i32;
                     }
                 }
                 let mut answer = match nearest {
-                    Some((kind, at)) => directions(kind, at - from),
+                    Some((kind, at)) => directions(kind, way(at)),
                     None => "The cartographer knows of no dungeon around here".to_string(),
                 };
-                if let Some((kind, at)) = nearest_great(&generator, from.xz(), DUNGEON_RADIUS) {
-                    answer.push_str(&rumour(kind, at - from));
+                if let Some((kind, at)) = nearest_great(&generator, around, DUNGEON_RADIUS) {
+                    answer.push_str(&rumour(kind, way(at)));
                 }
                 let _ = sender.send((client, answer));
             })
@@ -283,7 +355,7 @@ impl Locator {
 /// The column of `biome` nearest to `from`, within about `radius` blocks of it along each axis,
 /// among those of a grid of `LOCATE_STEP` blocks: its columns are corners of the cells the
 /// climate is computed on, which are the fastest to read. The squares of the grid around
-/// `from` are read outward; once a column is found, those of the squares that may still hold a
+/// `from` are read outward, over the edges of a round world; once a column is found, those of the squares that may still hold a
 /// nearer one are read too.
 pub fn nearest_biome(
     terrain: &TerrainNoises,
@@ -292,6 +364,7 @@ pub fn nearest_biome(
     radius: i32,
 ) -> Option<IVec2> {
     let centre = from.div_euclid(IVec2::splat(LOCATE_STEP)) * LOCATE_STEP;
+    let around = Around::new(terrain, from);
     let mut nearest: Option<(i64, IVec2)> = None;
     for ring in 0..=radius / LOCATE_STEP {
         // the nearest a column of this square may be to `from`, which is in the cell of `centre`
@@ -301,13 +374,14 @@ pub fn nearest_biome(
         }
         for (dx, dz) in square(ring) {
             let at = centre + IVec2::new(dx, dz) * LOCATE_STEP;
-            if terrain.column_shape(at.x, at.y).biome != biome {
+            let place = around.place(at);
+            if terrain.column_shape(place.x, place.y).biome != biome {
                 continue;
             }
             let offset = (at - from).as_i64vec2();
             let distance = offset.length_squared();
             if nearest.is_none_or(|(best, _)| distance < best) {
-                nearest = Some((distance, at));
+                nearest = Some((distance, place));
             }
         }
     }
@@ -324,19 +398,19 @@ pub fn nearest_village(
 ) -> Option<IVec2> {
     let centre_of =
         |region| village::site(seed, terrain, region).map(|site| site.centre.extend(0).xzy());
-    let region = village::region_of(from.x, from.y);
-    nearest_of(region, village::REGION, from, radius, centre_of).map(|at| at.xz())
+    let around = Around::new(terrain, from);
+    nearest_of(around, village::REGION, radius, centre_of).map(|at| at.xz())
 }
 
-/// The place nearest to `from`, within about `radius` blocks along each axis, of those
-/// `place_of` gives for the regions of side `side` around `region`, the one of `from`.
+/// The place nearest to the middle of `around`, within about `radius` blocks along each axis, of
+/// those `place_of` gives for the regions of side `side` around its own.
 fn nearest_of(
-    region: IVec2,
+    around: Around,
     side: i32,
-    from: IVec2,
     radius: i32,
     place_of: impl Fn(IVec2) -> Option<IVec3>,
 ) -> Option<IVec3> {
+    let region = around.from.div_euclid(IVec2::splat(side));
     let mut nearest: Option<(i64, IVec3)> = None;
     for ring in 0..=radius / side + 1 {
         // the nearest a place of this square of regions may be to `from`
@@ -344,11 +418,11 @@ fn nearest_of(
         if nearest.is_some_and(|(distance, _)| reach * reach > distance) {
             break;
         }
-        for (dx, dz) in square(ring) {
-            let Some(place) = place_of(region + IVec2::new(dx, dz)) else {
-                continue;
-            };
-            let offset = place.xz() - from;
+        let regions = square(ring)
+            .into_iter()
+            .flat_map(|(dx, dz)| around.regions(region + IVec2::new(dx, dz), side));
+        for place in regions.filter_map(&place_of) {
+            let offset = around.way(place).xz();
             let distance = offset.as_i64vec2().length_squared();
             let within = offset.abs().max_element() <= radius;
             if within && nearest.is_none_or(|(best, _)| distance < best) {
@@ -359,20 +433,19 @@ fn nearest_of(
     nearest.map(|(_, at)| at)
 }
 
-/// The nearest great structure to `from` within `radius`, of any kind, and its door.
+/// The nearest great structure to the middle of `around` within `radius`, of any kind, and its door.
 fn nearest_great(
     generator: &WorldGenerator,
-    from: IVec2,
+    around: Around,
     radius: i32,
 ) -> Option<(DungeonKind, IVec3)> {
-    let region = dungeon::region_of(from.x, from.y);
     DungeonKind::GREAT
         .into_iter()
         .filter_map(|kind| {
             let door_of = |region| generator.dungeon_site(kind, region).map(|site| site.door);
-            nearest_of(region, dungeon::REGION, from, radius, door_of).map(|at| (kind, at))
+            nearest_of(around, dungeon::REGION, radius, door_of).map(|at| (kind, at))
         })
-        .min_by_key(|(_, at)| (at.xz() - from).as_i64vec2().length_squared())
+        .min_by_key(|(_, at)| around.distance_squared(*at))
 }
 
 /// The point of the compass toward `offset`. North is -Z.
@@ -492,6 +565,7 @@ mod tests {
     fn the_nearest_column_of_a_biome_is_found() {
         let settings = shared::world::WorldGenSettings {
             biomes: shared::world::BiomeSet::Classic,
+            round: false,
             ..Default::default()
         };
         let terrain = TerrainNoises::with(42, &settings, shared::world::Biomes::classic());
@@ -525,6 +599,42 @@ mod tests {
             "{here}"
         );
         assert_eq!(here % 4, IVec2::ZERO);
+    }
+
+    /// The bugs caught: a place past an edge given where nothing is, and one just over an edge
+    /// said to be a whole sheet away, or not found.
+    #[test]
+    fn what_lies_over_an_edge_is_found_at_its_own_place() {
+        let settings = shared::world::WorldGenSettings::default();
+        let generator =
+            WorldGenerator::with(42, &settings, shared::world::Biomes::of(settings.biomes));
+        let terrain = generator.terrain();
+        let land = *terrain.land().unwrap();
+        let mut over = 0;
+        for along in (-3000..3000).step_by(400) {
+            let from = IVec2::new(land.half() - 20, along);
+            let around = Around::new(terrain, from);
+            // the biome of a column a little past the edge, aligned on the searches
+            let past = IVec2::new(land.half() + 32, along.div_euclid(32) * 32);
+            let biome = terrain.column_shape(past.x, past.y).biome;
+            let found = nearest_biome(terrain, biome, from, 256).unwrap();
+            assert_eq!(land.column(found), found);
+            assert_eq!(terrain.column_shape(found.x, found.y).biome, biome);
+            assert!(around.distance(found.extend(0).xzy()) <= 100.0);
+            let village = nearest_village(42, terrain, from, 2048);
+            let wreck = nearest_of(around, ocean::WRECK_REGION, 1024, |region| {
+                generator.wreck(region).map(|wreck| wreck.chest)
+            });
+            for (place, most) in [(village, 2048), (wreck.map(|at| at.xz()), 1024)] {
+                let Some(place) = place else { continue };
+                assert_eq!(land.column(place), place);
+                let way = around.way(place.extend(0).xzy()).xz();
+                assert!(way.abs().max_element() <= most, "{from} {place}");
+                assert_eq!(around.place(from + way), place);
+                over += usize::from(!land.keeps(from.min(place), from.max(place)));
+            }
+        }
+        assert!(over > 3, "{over} places over the edge");
     }
 
     #[test]

@@ -13,7 +13,7 @@ use std::f32::consts::TAU;
 
 use bevy::prelude::*;
 use shared::world::depths::Underground;
-use shared::world::{BlockData, BlockDirection, BlockId, Chunk, MobKind, ServerMob};
+use shared::world::{BlockData, BlockDirection, BlockId, Chunk, MobKind, ServerMob, Sheets};
 use shared::CHUNK_SIZE;
 
 use super::super::caves::{CaveMask, Caves, Noise3};
@@ -107,10 +107,10 @@ fn cell_random(seed: u32, pos: IVec3) -> PositionRandom<3> {
 }
 
 impl Caverns {
-    pub fn new(seed: u32) -> Self {
+    pub fn new(seed: u32, land: Option<&Sheets>) -> Self {
         Self {
-            wet: Noise3::new(seed, SALT_WET, WET_WAVELENGTH, WAVELENGTH_Y),
-            heat: Noise3::new(seed, SALT_HEAT, HEAT_WAVELENGTH, WAVELENGTH_Y),
+            wet: Noise3::new(seed, SALT_WET, (WET_WAVELENGTH, WAVELENGTH_Y), land),
+            heat: Noise3::new(seed, SALT_HEAT, (HEAT_WAVELENGTH, WAVELENGTH_Y), land),
         }
     }
 
@@ -283,8 +283,15 @@ impl Caverns {
     }
 
     /// The cell of the biome `biome` nearest to `from`, looked for every 16 blocks within
-    /// `radius` along each axis, at a few heights.
-    pub fn nearest(&self, biome: CaveBiome, from: IVec2, radius: i32) -> Option<IVec3> {
+    /// `radius` along each axis, at a few heights. `place` gives the one place of a column seen
+    /// from `from`, which may be past an edge of a round world.
+    pub fn nearest(
+        &self,
+        biome: CaveBiome,
+        from: IVec2,
+        radius: i32,
+        place: impl Fn(IVec2) -> IVec2,
+    ) -> Option<IVec3> {
         const STEP: i32 = 16;
         let heights = [-12, -30, -44];
         for ring in 0..=radius / STEP {
@@ -295,8 +302,9 @@ impl Caverns {
                         continue;
                     }
                     let column = from + IVec2::new(dx, dz) * STEP;
+                    let there = place(column);
                     for y in heights {
-                        let pos = IVec3::new(column.x, y, column.y);
+                        let pos = IVec3::new(there.x, y, there.y);
                         if self.biome_at(pos) == Some(biome) {
                             let distance = (column - from).as_i64vec2().length_squared();
                             if best.is_none_or(|(d, _)| distance < d) {
@@ -349,9 +357,9 @@ mod tests {
 
     #[test]
     fn the_biomes_of_the_caves_depend_only_on_the_seed_and_lie_under_height_zero() {
-        let caverns = Caverns::new(11);
-        let again = Caverns::new(11);
-        let other = Caverns::new(12);
+        let caverns = Caverns::new(11, None);
+        let again = Caverns::new(11, None);
+        let other = Caverns::new(12, None);
         let mut found = HashMap::new();
         let mut differs = false;
         for x in (-2000..2000).step_by(37) {
@@ -386,8 +394,8 @@ mod tests {
     #[test]
     fn a_chunk_of_the_deep_caves_is_the_same_whichever_chunk_came_first() {
         use super::super::WorldGenerator;
-        let first = WorldGenerator::new(5);
-        let second = WorldGenerator::new(5);
+        let first = WorldGenerator::flat(5);
+        let second = WorldGenerator::flat(5);
         for x in (-3..3).rev() {
             second.generate_chunk(IVec3::new(x, -2, 1));
         }

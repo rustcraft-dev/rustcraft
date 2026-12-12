@@ -116,14 +116,14 @@ mod tests {
     use super::placement::REACH;
     use super::*;
     use shared::world::BlockData;
-    use shared::world::{TerrainNoises, WorldGenSettings, SEA_LEVEL};
+    use shared::world::{WorldGenSettings, SEA_LEVEL};
     use shared::CHUNK_SIZE;
     use std::collections::HashMap;
     use std::sync::Arc;
 
     /// The villages of the seed `seed` in the regions within `radius` of the origin.
     fn villages(seed: u32, radius: i32) -> Vec<(IVec2, Arc<VillagePlan>)> {
-        let generator = WorldGenerator::new(seed);
+        let generator = WorldGenerator::flat(seed);
         let mut found = Vec::new();
         for x in -radius..=radius {
             for z in -radius..=radius {
@@ -186,8 +186,8 @@ mod tests {
         let piece = plan.pieces[1];
         let chunk_column = piece.min.div_euclid(IVec2::splat(CHUNK_SIZE));
         let chunk_y = piece.floor.div_euclid(CHUNK_SIZE);
-        let alone = WorldGenerator::new(seed);
-        let amid = WorldGenerator::new(seed);
+        let alone = WorldGenerator::flat(seed);
+        let amid = WorldGenerator::flat(seed);
         for dx in -1..=1 {
             for dz in -1..=1 {
                 for dy in -1..=1 {
@@ -215,7 +215,7 @@ mod tests {
     #[test]
     fn the_blocks_of_a_village_are_in_its_chunks_with_its_chests_and_animals() {
         let seed = 42;
-        let generator = WorldGenerator::new(seed);
+        let generator = WorldGenerator::flat(seed);
         let mut chests = 0;
         let mut animals = 0;
         let mut checked = 0;
@@ -269,7 +269,7 @@ mod tests {
     #[test]
     fn nothing_grows_on_a_street_and_no_one_spawns_in_a_village() {
         let seed = 42;
-        let generator = WorldGenerator::new(seed);
+        let generator = WorldGenerator::flat(seed);
         let (_, plan) = villages(seed, 2).into_iter().next().unwrap();
         let column = generator.column(plan.centre.x, plan.centre.y);
         assert!(column.village);
@@ -290,7 +290,7 @@ mod tests {
             }
         }
         // the land is the same
-        let terrain = TerrainNoises::new(42);
+        let terrain = WorldGenerator::flat(42).terrain().clone();
         assert_eq!(
             terrain.column_shape(5, 5),
             generator.terrain().column_shape(5, 5)

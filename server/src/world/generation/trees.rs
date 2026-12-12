@@ -516,6 +516,7 @@ mod tests {
             vec![(Tree::Shape(Box::new(shape.clone())), Chance::flat(0.05))];
         let settings = WorldGenSettings {
             biomes: BiomeSet::Classic,
+            round: false,
             ..Default::default()
         };
         WorldGenerator::with(seed, &settings, Arc::new(Biomes::from_defs(defs).unwrap()))

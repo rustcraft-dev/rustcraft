@@ -416,10 +416,10 @@ mod tests {
     #[test]
     fn a_dungeon_is_built_whole_whatever_the_order_of_its_chunks() {
         for kind in DungeonKind::COMMON {
-            let generator = WorldGenerator::new(42);
+            let generator = WorldGenerator::flat(42);
             let found = plans(&generator, kind);
             assert!(found.len() >= 10, "{kind:?}: {} in 144", found.len());
-            built_whole(&generator, &WorldGenerator::new(42), kind, &found[0]);
+            built_whole(&generator, &WorldGenerator::flat(42), kind, &found[0]);
         }
     }
 
@@ -467,13 +467,13 @@ mod tests {
         let named = |name: &str| BlockId::from_name(name).unwrap();
         let (shut, open) = (named("vault_door"), named("open_vault_door"));
         for kind in DungeonKind::GREAT {
-            let generator = WorldGenerator::new(42);
+            let generator = WorldGenerator::flat(42);
             let (region, plan) = great_plan(&generator, kind, 24).expect("one within 24 regions");
             // no common dungeon shares its region
             for common in DungeonKind::COMMON {
                 assert!(generator.dungeon(common, region).is_none(), "{kind:?}");
             }
-            let made = built_whole(&generator, &WorldGenerator::new(42), kind, &plan);
+            let made = built_whole(&generator, &WorldGenerator::flat(42), kind, &plan);
             let positions: Vec<IVec3> = made.keys().copied().collect();
             let mut world = ChunkMap::default();
             for (pos, chunk) in made {
@@ -576,10 +576,11 @@ mod tests {
 
     #[test]
     fn a_great_structure_keeps_away_from_the_regions_a_world_generated_before() {
-        let generator = WorldGenerator::new(42);
+        let generator = WorldGenerator::flat(42);
         let (region, _) = great_plan(&generator, DungeonKind::Temple, 24).unwrap();
         let settings = shared::world::WorldGenSettings {
             great_structures: Some(vec![region.to_array()]),
+            round: false,
             ..Default::default()
         };
         let kept = WorldGenerator::with(42, &settings, shared::world::Biomes::atlas());
@@ -587,6 +588,7 @@ mod tests {
         // a world not measured yet has none
         let settings = shared::world::WorldGenSettings {
             great_structures: None,
+            round: false,
             ..Default::default()
         };
         let unmeasured = WorldGenerator::with(42, &settings, shared::world::Biomes::atlas());
@@ -612,7 +614,7 @@ mod tests {
 
     #[test]
     fn each_kind_lies_at_its_depth_and_a_world_saved_before_has_none() {
-        let generator = WorldGenerator::new(7);
+        let generator = WorldGenerator::flat(7);
         for kind in DungeonKind::ALL {
             let heights = placement::heights(kind, generator.underground());
             let great = great_plan(&generator, kind, 16).filter(|_| kind.is_great());

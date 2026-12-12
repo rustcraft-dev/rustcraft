@@ -118,7 +118,7 @@ mod tests {
     /// generated from `seed`.
     /// The animals of the chunks within `radius` columns of chunks of `centre`.
     fn animals_around(seed: u32, centre: IVec2, radius: i32) -> Vec<ServerMob> {
-        let generator = WorldGenerator::new(seed);
+        let generator = WorldGenerator::flat(seed);
         let mut animals = Vec::new();
         for x in centre.x - radius..=centre.x + radius {
             for z in centre.y - radius..=centre.y + radius {
@@ -132,8 +132,8 @@ mod tests {
 
     #[test]
     fn the_animals_of_a_chunk_depend_only_on_the_seed_and_its_position() {
-        let generator = WorldGenerator::new(5);
-        let other = WorldGenerator::new(5);
+        let generator = WorldGenerator::flat(5);
+        let other = WorldGenerator::flat(5);
         for x in -6..6 {
             for y in 0..12 {
                 let chunk = IVec3::new(x, y, 3);
@@ -148,7 +148,7 @@ mod tests {
     #[test]
     fn the_herds_of_the_biomes_appear_on_land_standing_on_an_open_block() {
         let seed = 42;
-        let generator = WorldGenerator::new(seed);
+        let generator = WorldGenerator::flat(seed);
         // the land west of the origin
         let (centre, radius) = (IVec2::new(-16, 40), 24);
         let animals = animals_around(seed, centre, radius);
@@ -208,7 +208,7 @@ mod tests {
         let mut found = Vec::new();
         for x in 0..100 {
             for z in 0..100 {
-                let column = Column::new(seed, x, z, shape, &Biomes::classic(), 0, 0.0, None);
+                let column = Column::new(seed, x, z, shape, &Biomes::classic(), 0, 0.0, None, None);
                 let decorations = column_decorations(&column, &random_of(seed, &column));
                 for wanted in [Decoration::JungleTree, Decoration::Bush] {
                     if decorations.contains(&wanted) {
@@ -231,10 +231,19 @@ mod tests {
         };
         for x in 0..20 {
             for z in 0..20 {
-                let open = Column::new(seed, x, z, shape, &Biomes::classic(), 0, 0.0, None);
+                let open = Column::new(seed, x, z, shape, &Biomes::classic(), 0, 0.0, None, None);
                 for part in [GiantTrunk::Root, GiantTrunk::Beside] {
-                    let trunk =
-                        Column::new(seed, x, z, shape, &Biomes::classic(), 0, 0.0, Some(part));
+                    let trunk = Column::new(
+                        seed,
+                        x,
+                        z,
+                        shape,
+                        &Biomes::classic(),
+                        0,
+                        0.0,
+                        Some(part),
+                        None,
+                    );
                     if may_stand_on(&open, seed) {
                         assert!(!may_stand_on(&trunk, seed), "({x}, {z}): {part:?}");
                     }
@@ -245,7 +254,7 @@ mod tests {
 
     #[test]
     fn a_herd_belongs_to_one_chunk_of_its_column() {
-        let generator = WorldGenerator::new(9);
+        let generator = WorldGenerator::flat(9);
         for x in -8..8 {
             for z in -8..8 {
                 let chunks_with_animals = (0..16)

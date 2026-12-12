@@ -76,6 +76,9 @@ pub fn site(seed: u32, terrain: &TerrainNoises, region: IVec2) -> Option<Site> {
 /// village, deep inside it, on dry land below the mountains, and the land around is mostly dry,
 /// rather flat, and grows no giant tree.
 fn suits(terrain: &TerrainNoises, centre: IVec2) -> Option<Site> {
+    if !terrain.may_build(centre - REACH, centre + REACH) {
+        return None;
+    }
     let shape = terrain.column_shape(centre.x, centre.y);
     let biomes = terrain.biomes();
     let style = biomes.get(shape.biome).village?;
@@ -115,7 +118,9 @@ mod tests {
     #[test]
     fn a_village_lies_inside_its_region() {
         const { assert!(INSET > REACH) };
-        let terrain = TerrainNoises::new(42);
+        let terrain = super::super::super::WorldGenerator::flat(42)
+            .terrain()
+            .clone();
         let mut found = 0;
         for x in -6..6 {
             for z in -6..6 {

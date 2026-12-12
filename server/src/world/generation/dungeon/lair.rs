@@ -34,7 +34,7 @@ impl Lair {
         Self {
             seed,
             centre: lair::centre(seed, terrain, underground),
-            walls: Noise3::new(seed, SALT_WALLS, 14.0, 10.0),
+            walls: Noise3::new(seed, SALT_WALLS, (14.0, 10.0), None),
             rock: if underground.has_gloomrock() {
                 BlockId::Gloomrock
             } else {
@@ -168,7 +168,7 @@ mod tests {
     #[test]
     fn the_lair_is_built_whole_whatever_the_order_of_its_chunks() {
         for seed in [1, 42, 77] {
-            let generator = WorldGenerator::new(seed);
+            let generator = WorldGenerator::flat(seed);
             let centre = generator.lair().unwrap().centre;
             // at the bottom of a new world, on the lava of its lakes
             assert_eq!(centre.y, shared::world::depths::LAVA_LEVEL);
@@ -189,7 +189,7 @@ mod tests {
                     }
                 }
             }
-            let backwards = WorldGenerator::new(seed);
+            let backwards = WorldGenerator::flat(seed);
             let made: HashMap<IVec3, Chunk> = positions
                 .iter()
                 .rev()
@@ -232,10 +232,11 @@ mod tests {
         // where it was in a world saved with dungeons before the depths: the same place, higher
         let shallow = WorldGenSettings {
             deep: false,
+            round: false,
             ..WorldGenSettings::default()
         };
         for seed in [1, 42] {
-            let deep = WorldGenerator::new(seed).lair().unwrap().centre;
+            let deep = WorldGenerator::flat(seed).lair().unwrap().centre;
             let before = WorldGenerator::with(seed, &shallow, shared::world::Biomes::classic());
             let centre = before.lair().unwrap().centre;
             assert_eq!(
