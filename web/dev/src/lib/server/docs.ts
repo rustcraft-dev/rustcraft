@@ -169,6 +169,12 @@ const placed: { section: SectionKey; group: string; path: string; href: string }
 		}
 	}
 }
+/**
+ * The pages of `docs/play/` that the wiki shows under another name (`RENAMED` of
+ * web/wiki/src/lib/server/docs.ts): the others are /guides/<file> there.
+ */
+const WIKI_RENAMED: Record<string, string> = { controls: 'keys', multiplayer: 'play-together' };
+
 const pageOf = new Map(placed.map((p) => [p.path, p.href]));
 
 /** The id GitHub gives a heading, so that the anchors work in both places. */
@@ -197,7 +203,7 @@ export function rewrite(href: string, from: string, image: boolean): string {
 	const page = pageOf.get(file) ?? pageOf.get(readme);
 	if (page) return page + anchor;
 	const play = /^docs\/play\/([\w-]+)\.md$/.exec(file);
-	if (play) return `${WIKI}/play/${play[1]}${anchor}`;
+	if (play) return `${WIKI}/guides/${WIKI_RENAMED[play[1]] ?? play[1]}${anchor}`;
 	if (folder) file = file.replace(/\/$/, '');
 	return (folder ? TREE : BLOB) + file + anchor;
 }
