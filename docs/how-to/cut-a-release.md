@@ -184,6 +184,12 @@ public key in the launcher, the new secret, and a launcher signed with the old k
 one to the launchers installed. Stable releases hold the launcher's binaries too, built with the
 same version, but the launchers update only from `nightly-builds`.
 
+The launcher's versions have releases of their own, never the game's tags: `launcher-v0.N`, made
+by the `publish` job the first night a version of the launcher is built, never `latest` and never
+replaced (a later night only adds a file it lacked, such as the installer). The game's tags stay
+`v0.N`, which `release.yml` and `launcher_index.py` take for the game's; never tag the launcher with
+one.
+
 ## The server image
 
 `docker-image.yml` also publishes `:dev-<sha>` for each push of `main` that changes the server; its

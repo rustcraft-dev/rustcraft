@@ -24,6 +24,11 @@ PKCS#8, as `openssl genpkey -algorithm ed25519` writes it) whose public key the 
 (PUBLIC_KEY_HEX in launcher/src/selfupdate.rs). The signature of each file of LAUNCHERS, in
 rustcraft-launcher.json, is that of `signed_message()`: the launcher refuses a new launcher without
 a valid one. The installer is not signed: the launcher never runs it.
+
+Each version of the launcher also gets a release of its own, `launcher-v<version>` (LAUNCHER_TAG),
+made the first night that version is built and never replaced: its binaries, installer and
+signatures as that night built them. It is never `latest`, which stays the game's: the game's tags
+are `v<version>`, and its release workflow (release.yml) runs on `v*` only.
 """
 
 import argparse
@@ -68,6 +73,8 @@ LAUNCHERS = {
 }
 # Beside them, for a first install only (the site links to it): never in the index, not signed
 INSTALLERS = [f"{LAUNCHER}-windows-x86_64-setup.exe"]
+# The tag of the release of a version of the launcher: never `v...`, which are the game's
+LAUNCHER_TAG = "launcher-v{}"
 # Where the launcher embeds the public key its updates are checked with
 LAUNCHER_KEY_SOURCE = Path(__file__).resolve().parents[2] / "launcher/src/selfupdate.rs"
 
@@ -103,9 +110,11 @@ class GitHub:
         command += ["--prerelease", "--target", commit, "--title", title, "--notes-file", "-"]
         subprocess.run([*command, *map(str, files)], input=notes, text=True, check=True)
 
-    def create_release(self, tag, commit, title, notes):
-        """A published pre-release, never `latest`; at the default branch without `commit`."""
-        command = ["gh", "release", "create", tag, "--repo", self.repository, "--prerelease"]
+    def create_release(self, tag, commit, title, notes, prerelease=True):
+        """A published release, never `latest`; at the default branch without `commit`."""
+        command = ["gh", "release", "create", tag, "--repo", self.repository]
+        if prerelease:
+            command += ["--prerelease"]
         command += ["--latest=false", "--title", title, "--notes-file", "-"]
         if commit:
             command += ["--target", commit]
@@ -262,6 +271,34 @@ def builds_release(github, commit):
     return found[0]
 
 
+def launcher_notes(repository, version, commit):
+    """What the page of a version of the launcher says."""
+    url = f"https://github.com/{repository}"
+    return (
+        f"**Rustcraft Launcher v{version}**, built from [`{commit[:7]}`]({url}/commit/{commit}). "
+        "The launchers installed update themselves to it at start. To install it: the AppImage on "
+        "Linux, the installer (`-setup.exe`) on Windows.\n\n"
+        f"Its changes: [the commits of `launcher/`]({url}/commits/{commit}/launcher).\n\n"
+        f"Not a version of the game: the game's are the [releases `v0.N`]({url}/releases/latest).\n"
+    )
+
+
+def launcher_release(github, version, commit, files, pause):
+    """The release LAUNCHER_TAG of the launcher `version`, made once: a night that builds the same
+    version again only adds the files it lacks (an installer missing the first night)."""
+    tag = LAUNCHER_TAG.format(version)
+    found = tagged(github.releases(), tag, draft=False)
+    if not found:
+        notes = launcher_notes(github.repository, version, commit)
+        title = f"Rustcraft Launcher v{version}"
+        github.create_release(tag, commit, title, notes, prerelease=False)
+        found = tagged(github.releases(), tag, draft=False)
+    held = {asset["name"] for asset in found[0]["assets"]}
+    missing = [file for file in files if file.name not in held]
+    if missing:
+        retried(github.upload, tag, missing, pause=pause)
+
+
 def nightly_day(name):
     """The day of the nightly a dated file of BUILDS belongs to, or None for another file."""
     pattern = r"(?:rustcraft|notes)-\d+\.\d+\.\d+-nightly\.(\d{8})(?:-.+|\.json|\.md)"
@@ -322,6 +359,9 @@ def keep_build(github, version, commit, archives, dist, build, pause):
                 print("an installer of the launcher is missing: the last one stays", file=sys.stderr)
             if present:
                 send(*present)
+            launcher_release(
+                github, version, commit, [*binaries.values(), *present, launcher], pause
+            )
 
     release = tagged(github.releases(), BUILDS, draft=False)[0]
     days = {asset["name"]: nightly_day(asset["name"]) for asset in release["assets"]}

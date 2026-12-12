@@ -60,6 +60,13 @@ nightly that does not touch `launcher/` keeps the number of the one before and o
 copies (`docs/how-to/cut-a-release.md`, "The launcher's index"). A build without it, as on a
 developer's computer, says `0.2-dev` and never updates itself. `Cargo.toml`'s version is not used.
 
+Each version also has a GitHub release of its own, `launcher-v0.N`, made by `nightly.yml` the first
+night that version is built and never replaced (`tools/dev/nightly_release.py`, `launcher_release`):
+its binaries, AppImage, installer and `rustcraft-launcher.json`, as a history of the launcher's
+versions. Its tag never starts with `v`, which is the game's (`v0.N`, `release.yml`), and it is never
+`latest`, which stays the game's. The links to download the launcher stay on `nightly-builds`: GitHub
+gives no stable link to the newest release of a tag prefix.
+
 Signature: the job of `nightly.yml` that publishes the launcher signs each binary with ed25519
 (`openssl pkeyutl -sign -rawin`, the private key in the secret `LAUNCHER_SIGNING_KEY`, written to a
 file of the runner only for that step) over `rustcraft-launcher\n<version>\n<system>\n<sha256>\n`,

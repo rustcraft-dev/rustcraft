@@ -20,7 +20,7 @@ import launcher_index
 import launcher_version
 import nightly_release
 from nightly_release import (
-    BUILDS, INSTALLERS, KEEP_DAYS, LAUNCHERS, NEXT, PREVIOUS, SUMS, TAG, Build
+    BUILDS, INSTALLERS, KEEP_DAYS, LAUNCHER_TAG, LAUNCHERS, NEXT, PREVIOUS, SUMS, TAG, Build
 )
 
 OLD, NEW = "a" * 40, "b" * 40
@@ -32,6 +32,7 @@ class FakeGitHub:
     row; with `lost`, it is done and only its answer is lost."""
 
     def __init__(self):
+        self.repository = REPOSITORY
         self.all, self.tags, self.image = [], {}, None
         self.writes, self.fail_at, self.times, self.lost = 0, None, 3, False
         # what each asset holds, by its URL
@@ -124,7 +125,12 @@ class FakeGitHub:
         self.write(lambda: setattr(self, "image", commit))
 
     def shown(self):
-        return [r for r in self.all if not r["draft"] and r["tag_name"] != BUILDS]
+        """The nightly, as the releases page shows it: not BUILDS, nor the launcher's."""
+        others = (BUILDS, *self.launcher_releases())
+        return [r for r in self.all if not r["draft"] and r["tag_name"] not in others]
+
+    def launcher_releases(self):
+        return {r["tag_name"]: r for r in self.all if r["tag_name"].startswith("launcher-")}
 
     def builds(self):
         """The names of the files of BUILDS."""
@@ -278,6 +284,38 @@ class Nightly(unittest.TestCase):
         for name in INSTALLERS:
             self.assertEqual(github.fetch(files[name]["browser_download_url"]), b"installer old")
 
+    def test_each_version_of_the_launcher_gets_one_release_never_replaced(self):
+        github = self.published_once()
+        self.publish(github, "new", NEW)
+        tag = LAUNCHER_TAG.format(BUILD.launcher_version)
+        (release,) = github.launcher_releases().values()
+        self.assertEqual(release["tag_name"], tag)
+        # its own tag, which the game's release workflow and the index never take for the game's
+        self.assertFalse(launcher_index.STABLE.fullmatch(tag))
+        self.assertFalse(release["prerelease"] or release["draft"])
+        files = {asset["name"]: asset for asset in release["assets"]}
+        self.assertEqual(set(files), {*LAUNCHERS.values(), *INSTALLERS, "rustcraft-launcher.json"})
+        # the files of the first night it was built, not those of a later night
+        for name in LAUNCHERS.values():
+            self.assertEqual(github.fetch(files[name]["browser_download_url"]), b"launcher old")
+        # a new version gets a release beside it
+        newer = Build(BUILD.notes, BUILD.protocol, 1, "0.3", KEY)
+        self.publish(github, "newer", OLD, build=newer)
+        self.assertEqual(set(github.launcher_releases()), {tag, LAUNCHER_TAG.format("0.3")})
+
+    def test_a_launcher_release_made_without_the_installer_gets_it_the_next_night(self):
+        github = FakeGitHub()
+        self.publish(github, "old", OLD, installers=False)
+        (release,) = github.launcher_releases().values()
+        self.assertFalse(set(INSTALLERS) & {asset["name"] for asset in release["assets"]})
+        self.publish(github, "new", NEW)
+        (release,) = github.launcher_releases().values()
+        files = {asset["name"]: asset for asset in release["assets"]}
+        for name in INSTALLERS:
+            self.assertEqual(github.fetch(files[name]["browser_download_url"]), b"installer new")
+        for name in LAUNCHERS.values():
+            self.assertEqual(github.fetch(files[name]["browser_download_url"]), b"launcher old")
+
     def test_a_night_without_the_launcher_keeps_the_game(self):
         github = FakeGitHub()
         self.publish(github, "old", OLD, launcher=False)
@@ -294,6 +332,7 @@ class Nightly(unittest.TestCase):
         self.assertFalse(set(LAUNCHERS.values()) & set(github.builds()))
         self.assertFalse(set(INSTALLERS) & set(github.builds()))
         self.assertNotIn("rustcraft-launcher.json", github.builds())
+        self.assertFalse(github.launcher_releases())
 
     def test_a_key_that_is_not_the_one_the_launcher_embeds_is_refused(self):
         own = nightly_release.public_key_of(KEY)
