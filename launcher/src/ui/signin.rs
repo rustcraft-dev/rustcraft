@@ -35,6 +35,8 @@ pub struct SignIn {
     pub recovery: Option<String>,
     /// Puts the cursor in the first field at the next frame.
     focus: bool,
+    /// The passwords are shown as typed: the eye beside their field.
+    pub shown: bool,
 }
 
 impl SignIn {
@@ -50,6 +52,7 @@ impl SignIn {
             job: None,
             recovery: None,
             focus: true,
+            shown: false,
         }
     }
 
@@ -229,32 +232,40 @@ pub fn page(app: &mut App, ui: &mut Ui, rect: Rect) {
     }
 }
 
-/// A field of the form: its label, the box, and its problem under it.
+/// A field of the form: its label, the box, and its problem under it. `password` is whether
+/// the password is shown, for a field of one; then an eye at its right shows or hides it.
+#[allow(clippy::too_many_arguments)]
 fn field(
     ui: &mut Ui,
+    t: &Texts,
     label: &str,
     text: &mut String,
-    password: bool,
+    password: Option<&mut bool>,
     error: Option<&str>,
     note: Option<&str>,
     focus: bool,
 ) -> egui::Response {
     widgets::label(ui, label);
-    ui.add_space(2.0);
-    let edit = egui::TextEdit::singleline(text)
-        .password(password)
-        .desired_width(ui.available_width())
-        .margin(egui::Margin::symmetric(10, 8))
-        .background_color(c::INSET);
-    let response = ui.add(edit);
-    if error.is_some() {
-        ui.painter().rect_stroke(
-            response.rect,
-            0.0,
-            egui::Stroke::new(1.5, c::DANGER_LINE),
-            egui::StrokeKind::Outside,
-        );
-    }
+    let shown = password.as_ref().map(|shown| **shown);
+    let response = ui
+        .horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            let eye = if shown.is_some() { 36.0 + 4.0 } else { 0.0 };
+            let response =
+                widgets::form_field(ui, text, shown, error.is_some(), ui.available_width() - eye);
+            if let Some(shown) = password {
+                let hint = if *shown {
+                    t.hide_password
+                } else {
+                    t.show_password
+                };
+                if eye_button(ui, *shown, hint).clicked() {
+                    *shown = !*shown;
+                }
+            }
+            response
+        })
+        .inner;
     if focus {
         response.request_focus();
     }
@@ -267,7 +278,26 @@ fn field(
         }
         _ => {}
     }
-    ui.add_space(10.0);
+    ui.add_space(8.0);
+    response
+}
+
+/// The pixel eye that shows the password, struck through while it is hidden.
+const GLYPH_EYE: widgets::Glyph = [
+    "........", "..####..", ".#....#.", "#..##..#", "#..##..#", ".#....#.", "..####..", "........",
+];
+
+/// The eye beside a password field, the size of the field.
+fn eye_button(ui: &mut Ui, shown: bool, hint: &str) -> egui::Response {
+    let response = widgets::glyph_button(ui, Some(&GLYPH_EYE), "", hint);
+    if !shown {
+        // Struck through: hidden
+        let rect = response.rect.shrink(10.0);
+        ui.painter().line_segment(
+            [rect.left_bottom(), rect.right_top()],
+            egui::Stroke::new(2.0, c::MUTED),
+        );
+    }
     response
 }
 
@@ -275,13 +305,9 @@ fn field(
 fn link_line(ui: &mut Ui, text: &str, link: &str) -> bool {
     let mut clicked = false;
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.spacing_mut().item_spacing.x = 4.0;
         ui.label(theme::muted(text).size(13.5));
-        clicked = ui
-            .add(egui::Link::new(
-                RichText::new(link).color(c::LINK).size(13.5),
-            ))
-            .clicked();
+        clicked = widgets::link(ui, link, 13.5).clicked();
     });
     clicked
 }
@@ -303,7 +329,7 @@ fn form(app: &mut App, ui: &mut Ui, screen: &mut SignIn) -> bool {
     );
     ui.add_space(4.0);
     ui.label(theme::muted(t.sign_in_intro).size(14.0));
-    ui.add_space(18.0);
+    ui.add_space(16.0);
 
     let problems = account::check(
         screen.form,
@@ -339,33 +365,38 @@ fn form(app: &mut App, ui: &mut Ui, screen: &mut SignIn) -> bool {
         );
         let name = field(
             ui,
+            t,
             t.username,
             &mut screen.username,
-            false,
+            None,
             errors[0].as_deref(),
             sign_up.then_some(t.username_rules),
             focus,
         );
         let pass = field(
             ui,
+            t,
             t.password,
             &mut screen.password,
-            true,
+            Some(&mut screen.shown),
             errors[1].as_deref(),
             sign_up.then_some(password_note.as_str()),
             false,
         );
         let mut last = pass.clone();
         if sign_up {
+            let mut shown = screen.shown;
             last = field(
                 ui,
+                t,
                 t.confirm_password,
                 &mut screen.confirm,
-                true,
+                Some(&mut shown),
                 errors[2].as_deref(),
                 None,
                 false,
             );
+            screen.shown = shown;
         }
         if name.lost_focus() {
             screen.touched[0] = true;
@@ -391,11 +422,11 @@ fn form(app: &mut App, ui: &mut Ui, screen: &mut SignIn) -> bool {
         }
     });
     if let Some((None, text)) = &screen.refused {
-        ui.add_space(2.0);
+        ui.add_space(4.0);
         egui::Frame::new()
             .fill(c::DANGER_BG)
             .stroke(egui::Stroke::new(1.5, c::DANGER_LINE))
-            .inner_margin(egui::Margin::symmetric(12, 9))
+            .inner_margin(egui::Margin::symmetric(12, 8))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(RichText::new(text).color(c::DANGER).size(13.5));
@@ -412,13 +443,15 @@ fn form(app: &mut App, ui: &mut Ui, screen: &mut SignIn) -> bool {
     let send = ui
         .add_enabled(
             !busy,
-            Button::primary(label).min_size(vec2(ui.available_width(), 44.0)),
+            Button::primary(label)
+                .busy(busy)
+                .min_size(vec2(ui.available_width(), 44.0)),
         )
         .clicked();
     if send || enter {
         submit(screen, &ctx);
     }
-    ui.add_space(14.0);
+    ui.add_space(16.0);
     let switch = if sign_up {
         link_line(ui, t.have_account, t.log_in_instead)
     } else {
@@ -427,7 +460,7 @@ fn form(app: &mut App, ui: &mut Ui, screen: &mut SignIn) -> bool {
     if switch && !busy {
         screen.switch(if sign_up { Form::LogIn } else { Form::SignUp });
     }
-    ui.add_space(18.0);
+    ui.add_space(16.0);
     let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
     ui.painter().rect_filled(line, 0.0, c::LINE_SOFT);
     ui.add_space(12.0);
@@ -438,9 +471,9 @@ fn form(app: &mut App, ui: &mut Ui, screen: &mut SignIn) -> bool {
     {
         close = true;
     }
-    ui.add_space(6.0);
+    ui.add_space(8.0);
     ui.label(theme::faint(t.offline_still_works).size(12.5));
-    ui.add_space(2.0);
+    ui.add_space(4.0);
     ui.label(theme::faint(fill(t.account_service, &[account::host_of(&screen.hub)])).size(12.0));
     close
 }
@@ -455,13 +488,13 @@ fn recovery(app: &mut App, ui: &mut Ui, screen: &mut SignIn) -> bool {
             .font(theme::display_font(24.0))
             .color(c::FG_STRONG),
     );
-    ui.add_space(6.0);
+    ui.add_space(8.0);
     ui.label(theme::muted(t.recovery_explain).size(14.0));
     ui.add_space(16.0);
     egui::Frame::new()
         .fill(c::INSET)
         .stroke(egui::Stroke::new(2.0, c::LINE))
-        .inner_margin(egui::Margin::symmetric(14, 14))
+        .inner_margin(egui::Margin::symmetric(16, 16))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.vertical_centered(|ui| {
@@ -481,7 +514,7 @@ fn recovery(app: &mut App, ui: &mut Ui, screen: &mut SignIn) -> bool {
         ui.ctx().copy_text(code);
         app.copied = Some(std::time::Instant::now());
     }
-    ui.add_space(18.0);
+    ui.add_space(16.0);
     let done = ui
         .add(Button::primary(t.wrote_it_down).min_size(vec2(ui.available_width(), 44.0)))
         .clicked();

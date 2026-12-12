@@ -318,7 +318,7 @@ fn card(ui: &mut Ui, width: f32, title: &str, aside: Option<&str>, add: impl FnO
     egui::Frame::new()
         .fill(c::SURFACE)
         .stroke(egui::Stroke::new(2.0, c::LINE))
-        .inner_margin(egui::Margin::symmetric(20, 18))
+        .inner_margin(egui::Margin::symmetric(16, 16))
         .show(ui, |ui| {
             ui.set_width(width - 40.0);
             ui.horizontal(|ui| {
@@ -333,7 +333,7 @@ fn card(ui: &mut Ui, width: f32, title: &str, aside: Option<&str>, add: impl FnO
                     });
                 }
             });
-            ui.add_space(10.0);
+            ui.add_space(8.0);
             add(ui);
         });
 }
@@ -355,16 +355,28 @@ pub fn page(app: &mut App, ui: &mut Ui) {
     let t = app.t;
     let width = ui.available_width().min(1080.0);
     match app.account.state.clone() {
+        // Grey shapes in the place of the profile and the cards while the hub answers
         State::Loading => {
-            ui.add_space(40.0);
-            ui.vertical_centered(|ui| ui.label(theme::muted(t.account_loading)));
+            let (profile, _) = ui.allocate_exact_size(vec2(width, 160.0), Sense::hover());
+            widgets::skeleton(ui, profile);
+            ui.add_space(16.0);
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 16.0;
+                let left = ((width - 16.0) * 0.6).floor();
+                let (a, _) = ui.allocate_exact_size(vec2(left, 320.0), Sense::hover());
+                widgets::skeleton(ui, a);
+                let (b, _) =
+                    ui.allocate_exact_size(vec2(width - 16.0 - left, 200.0), Sense::hover());
+                widgets::skeleton(ui, b);
+            });
+            ui.label(theme::faint(t.account_loading));
         }
         State::SignedOut => signed_out_card(app, ui, width.min(560.0)),
         State::Failed(failure) => {
             card(ui, width.min(560.0), t.account_failed, None, |ui| {
                 let text = signin::failure_text(t, &failure, &app.account.hub);
                 ui.label(theme::danger(text));
-                ui.add_space(10.0);
+                ui.add_space(8.0);
                 if ui.add(Button::new(t.try_again).small()).clicked() {
                     reload(app, ui.ctx());
                 }
@@ -397,10 +409,10 @@ pub fn page(app: &mut App, ui: &mut Ui) {
 
 fn signed_out_card(app: &mut App, ui: &mut Ui, width: f32) {
     let t = app.t;
-    ui.add_space(20.0);
+    ui.add_space(16.0);
     card(ui, width, t.not_signed_in, None, |ui| {
         ui.label(RichText::new(t.account_signed_out).color(c::FG_2));
-        ui.add_space(14.0);
+        ui.add_space(16.0);
         if ui.add(Button::primary(t.log_in)).clicked() {
             signin::open(app, account::Form::LogIn);
         }
@@ -413,10 +425,13 @@ fn signed_out_card(app: &mut App, ui: &mut Ui, width: f32) {
 fn web_link(ui: &mut Ui, t: &i18n::Texts) {
     let host = account::host_of(MANAGE_URL);
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.spacing_mut().item_spacing.x = 4.0;
         let text = fill(t.account_on_web, &[""]);
-        ui.label(theme::faint(text).size(12.5));
-        ui.hyperlink_to(RichText::new(host).size(12.5).color(c::LINK), MANAGE_URL);
+        ui.label(theme::faint(text.trim_end()).size(12.5));
+        let link = widgets::link(ui, host, 12.5);
+        if widgets::tip(link, MANAGE_URL).clicked() {
+            let _ = open::that(MANAGE_URL);
+        }
     });
 }
 
@@ -465,11 +480,11 @@ fn profile_card(app: &mut App, ui: &mut Ui, width: f32, page: &Page) {
     egui::Frame::new()
         .fill(c::SURFACE)
         .stroke(egui::Stroke::new(2.0, c::LINE))
-        .inner_margin(egui::Margin::symmetric(22, 20))
+        .inner_margin(egui::Margin::symmetric(24, 16))
         .show(ui, |ui| {
             ui.set_width(width - 44.0);
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 22.0;
+                ui.spacing_mut().item_spacing.x = 24.0;
                 paint_skin(app, ui, &me.username);
                 let stats = page.record.is_ok();
                 let aside = if stats { 3.0 * 86.0 + 12.0 } else { 0.0 } + 130.0;
@@ -478,7 +493,7 @@ fn profile_card(app: &mut App, ui: &mut Ui, width: f32, page: &Page) {
                     ui.spacing_mut().item_spacing.y = 4.0;
                     ui.label(
                         RichText::new(t.account_signed_in)
-                            .font(theme::display_font(13.0))
+                            .font(theme::medium_font(13.0))
                             .color(c::ACCENT_HI),
                     );
                     ui.add(
@@ -497,7 +512,7 @@ fn profile_card(app: &mut App, ui: &mut Ui, width: f32, page: &Page) {
                     if !me.roles.is_empty() {
                         ui.add_space(4.0);
                         ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 6.0;
+                            ui.spacing_mut().item_spacing.x = 8.0;
                             for role in &me.roles {
                                 let tone = match role.as_str() {
                                     "admin" => Tone::Accent,
@@ -511,7 +526,7 @@ fn profile_card(app: &mut App, ui: &mut Ui, width: f32, page: &Page) {
                 });
                 if let Ok(record) = &page.record {
                     ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 6.0;
+                        ui.spacing_mut().item_spacing.x = 8.0;
                         for (value, label) in [
                             (record.played as u64, t.stat_played),
                             (record.wins as u64, t.stat_won),
@@ -557,7 +572,7 @@ fn stat(ui: &mut Ui, value: &str, label: &str) {
         pos2(rect.center().x, rect.top() + 22.0),
         Align2::CENTER_CENTER,
         value,
-        theme::display_font(20.0),
+        theme::medium_font(20.0),
         c::ACCENT_HI,
     );
     painter.text(
@@ -571,7 +586,7 @@ fn stat(ui: &mut Ui, value: &str, label: &str) {
 
 /// The small title of a group of rows.
 fn group(ui: &mut Ui, text: &str) {
-    ui.add_space(6.0);
+    ui.add_space(8.0);
     ui.label(
         RichText::new(text.to_uppercase())
             .font(theme::medium_font(11.5))
@@ -631,7 +646,8 @@ fn row_buttons(
 }
 
 /// The raised card of a row: its dot, its name (and level), its line; its texts stop `reserve`
-/// before its right edge, where its buttons go.
+/// before its right edge, where its buttons go. Its border lights up under the pointer, as every
+/// row of the launcher. Returns the row's hover, for a tooltip.
 fn paint_row(
     ui: &Ui,
     rect: Rect,
@@ -640,13 +656,19 @@ fn paint_row(
     name: &str,
     level: Option<u32>,
     line: &str,
-) {
+) -> egui::Response {
+    let row = ui.interact(
+        rect,
+        ui.scope_id().with(("account-row", name)),
+        Sense::hover(),
+    );
+    let hover = super::motion::hover(ui.ctx(), row.id, row.hovered());
     let painter = ui.painter();
     widgets::bevel(
         painter,
         rect,
         c::SURFACE_2,
-        c::LINE_STRONG,
+        super::motion::mix(c::LINE_STRONG, c::LINE_HOVER, hover),
         Some(c::BEVEL_HI),
         Some(c::BEVEL_LO),
         false,
@@ -685,6 +707,7 @@ fn paint_row(
     );
     let galley = painter.layout_job(job);
     clip.galley(pos2(rect.left() + 34.0, top + 3.0), galley, c::MUTED);
+    row
 }
 
 /// The friends' card.
@@ -697,7 +720,7 @@ fn friends_card(app: &mut App, ui: &mut Ui, width: f32, view: &Result<FriendsVie
     card(ui, width, t.friends_title, online.as_deref(), |ui| {
         add_field(app, ui, view.as_ref().ok());
         message(app, ui, Section::Friends);
-        ui.add_space(6.0);
+        ui.add_space(8.0);
         let view = match view {
             Ok(view) => view,
             Err(failure) => {
@@ -707,14 +730,14 @@ fn friends_card(app: &mut App, ui: &mut Ui, width: f32, view: &Result<FriendsVie
             }
         };
         tabs(app, ui, view);
-        ui.add_space(10.0);
+        ui.add_space(8.0);
         ui.spacing_mut().item_spacing.y = 4.0;
         match app.account.tab {
             FriendsTab::Friends => friends_tab(app, ui, view),
             FriendsTab::Requests => requests_tab(app, ui, view),
             FriendsTab::Blocked => blocked_tab(app, ui, view),
         }
-        ui.add_space(14.0);
+        ui.add_space(16.0);
         ui.label(theme::faint(t.friends_foot).size(12.5));
     });
 }
@@ -791,7 +814,7 @@ fn tabs(app: &mut App, ui: &mut Ui, view: &FriendsView) {
             .max_rect(strip)
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
         |ui| {
-            ui.spacing_mut().item_spacing.x = 20.0;
+            ui.spacing_mut().item_spacing.x = 16.0;
             for (tab, label) in labels {
                 if widgets::tab(ui, &label, app.account.tab == tab).clicked() {
                     app.account.tab = tab;
@@ -824,7 +847,7 @@ fn empty(ui: &mut Ui, title: &str, line: &str) {
                 .font(theme::medium_font(15.0))
                 .color(c::FG),
         );
-        ui.add_space(2.0);
+        ui.add_space(4.0);
         ui.label(theme::muted(line).size(13.5));
     });
     ui.add_space(24.0);
@@ -878,14 +901,8 @@ fn friend_row(app: &mut App, ui: &mut Ui, friend: &Friend) {
             egui::Stroke::new(2.0, c::ACCENT),
             egui::StrokeKind::Inside,
         );
-    } else if hover > 0.0 {
-        painter.rect_stroke(
-            rect,
-            0.0,
-            egui::Stroke::new(2.0, theme::alpha(c::LINE_HOVER, hover)),
-            egui::StrokeKind::Inside,
-        );
     }
+    widgets::focus_ring(ui, head, &response);
     painter.text(
         pos2(rect.right() - 22.0, head.center().y),
         Align2::CENTER_CENTER,
@@ -956,7 +973,7 @@ fn requests_tab(app: &mut App, ui: &mut Ui, view: &FriendsView) {
                 (t.block, Variant::Danger),
             ];
             let reserve = buttons_width(ui, &buttons) + 16.0;
-            paint_row(
+            let row = paint_row(
                 ui,
                 rect,
                 reserve,
@@ -965,6 +982,7 @@ fn requests_tab(app: &mut App, ui: &mut Ui, view: &FriendsView) {
                 None,
                 &line,
             );
+            sent_tip(t, row, request.sent_secs);
             let player = request.player.clone();
             match row_buttons(ui, rect.right() - 12.0, rect.center().y, &buttons, enabled) {
                 Some(0) => run(app, &ctx, Action::Accept(player)),
@@ -982,12 +1000,19 @@ fn requests_tab(app: &mut App, ui: &mut Ui, view: &FriendsView) {
             let line = fill(t.outgoing_line, &[&i18n::ago_secs(t, request.sent_secs)]);
             let buttons = [(t.cancel, Variant::Plain)];
             let reserve = buttons_width(ui, &buttons) + 16.0;
-            paint_row(ui, rect, reserve, None, &request.player.name, None, &line);
+            let row = paint_row(ui, rect, reserve, None, &request.player.name, None, &line);
+            sent_tip(t, row, request.sent_secs);
             if row_buttons(ui, rect.right() - 12.0, rect.center().y, &buttons, enabled).is_some() {
                 run(app, &ctx, Action::Cancel(request.player.clone()));
             }
         }
     }
+}
+
+/// The full date of a request sent `secs` ago, under the pointer.
+fn sent_tip(t: &i18n::Texts, row: egui::Response, secs: u64) {
+    let at = crate::config::now().saturating_sub(secs);
+    widgets::tip(row, &i18n::full_date(t, at));
 }
 
 fn blocked_tab(app: &mut App, ui: &mut Ui, view: &FriendsView) {
@@ -1075,14 +1100,16 @@ fn cloud_card(app: &mut App, ui: &mut Ui, width: f32, cloud: &Result<CloudList, 
                 .painter()
                 .layout(about, theme::body_font(13.0), c::MUTED, inner);
             let height = 12.0 + 20.0 + about_galley.size().y + 8.0 + 32.0 + 12.0;
-            let (rect, _) =
+            let (rect, card) =
                 ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+            let hover = super::motion::hover(ui.ctx(), card.id, card.hovered());
+            widgets::tip(card, &i18n::full_date(t, world.uploaded_at));
             let painter = ui.painter();
             widgets::bevel(
                 painter,
                 rect,
                 c::SURFACE_2,
-                c::LINE_STRONG,
+                super::motion::mix(c::LINE_STRONG, c::LINE_HOVER, hover),
                 Some(c::BEVEL_HI),
                 Some(c::BEVEL_LO),
                 false,
