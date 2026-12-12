@@ -1,5 +1,5 @@
 //! The fixture pack `shaft` (`tests/fixtures/packs/shaft`, the first Abyss, loaded as the pack
-//! `abyss`) on a new world of seed 7: its gameplay finds the shaft
+//! `abyss`) on a new world of seed 42: its gameplay finds the shaft
 //! for `/locate abyss`, through a real server, and its worldgen carves it into the chunks there,
 //! through the generator the server makes. Its seals open with keys, its Drizzle puts the torches
 //! out, its strata show their titles, and its glass moths fly to the lamps and dim them. Each
@@ -23,7 +23,7 @@ use shared::world::{
 use crate::pack_harness;
 use pack_harness::*;
 
-const SEED: u32 = 7;
+const SEED: u32 = 42;
 
 /// The folder of the fixture packs.
 fn fixtures() -> std::path::PathBuf {

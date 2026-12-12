@@ -90,11 +90,37 @@ On the moon the sky is the true one everywhere: walk to see the Earth rise.
 (`ChunkMap::set_earth`). Worlds that are not round have no `Globes` at all: nothing of this costs
 or changes anything there.
 
-## 5. Plan
+## 5. The Earth generated
+
+**The noises** of the relief, the climate, the rivers and the caves are read in the ball
+(`Sheets::ground`: the point of the ball a column lies on, in blocks), in three dimensions: they
+know nothing of the edges, so nothing that comes from them shows one. Their parameters are
+spread over `[-1, 1]` by what is measured on each world's own ball: every seed has its seas, its
+land and every biome, though the planet has an end. Columns are read at their middle, the same
+place from both sides of an edge, and hashes are of the canonical column.
+
+**What is built** (villages, dungeons, great structures, wrecks, sky islets, wind rivers) lies
+whole on one sheet, away from the Bounds: `TerrainNoises::may_build`. Trees go over the edges,
+turned. The giant trees keep clear of them. A vein of ore may be cut at an edge.
+Nothing is generated between the sheets.
+
+**Searches** (`/locate`) look through the edges, and answer with the canonical place and the way
+and distance to it from where one is.
+
+**The Bounds** (`generation/bounds.rs`): the land sinks into the deep sea within 640 blocks of a
+corner, and pillars of basalt stand around it, 128 blocks out, up to a crown of obsidian at
+y 360, with light in their clefts. The land round a corner is a cone of three quarters of a turn;
+the three quarters hold the same pillars, so that those on an edge are whole.
+
+A chunk costs about a fifth more to generate than on flat land (`bench_round_generation`), a lone
+`TerrainNoises::column_shape` about three times more.
+
+## 6. Plan
 
 1. The core: sheets, seams, aliases, crossing, solar frames. *Done.*
 2. The picture: chunks, bodies, shadows, outlines, what is seen of the chunks, picking.
 3. The moon: its six sheets, and what was built on the old one.
-4. The Earth: relief, biomes, rivers and structures without a seam, the Bounds.
+4. The Earth: relief, biomes, rivers and structures without a seam, the Bounds. *Done*, but for
+   the storms over the sea of the Bounds.
 5. Life at the edges: chunks sent, creatures, liquids, circuits, vehicles, portals, sounds.
 6. Space: the Earth as it is, landing where one aims, the map of the world.
