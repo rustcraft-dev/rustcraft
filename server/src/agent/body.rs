@@ -1724,9 +1724,6 @@ fn spot_beside(chunks: &ChunkMap, player: &Player) -> Option<Vec3> {
     } else {
         IVec3::new(0, 0, right.z.signum() as i32)
     };
-    let room = |cell: IVec3| chunks.get_block(cell).is_none();
-    let fits =
-        |cell: IVec3| room(cell) && room(cell + IVec3::Y) && is_solid(chunks, cell - IVec3::Y);
     let mut tries = vec![feet + aside * 2, feet - aside * 2];
     for radius in 1..=4i32 {
         for dx in -radius..=radius {
@@ -1739,20 +1736,24 @@ fn spot_beside(chunks: &ChunkMap, player: &Player) -> Option<Vec3> {
             }
         }
     }
+    first_fit(chunks, tries)
+}
+
+/// The feet of a body in the first of `tries` it fits in: room for it over solid ground, in
+/// chunks loaded.
+fn first_fit(chunks: &ChunkMap, tries: Vec<IVec3>) -> Option<Vec3> {
+    let room = |cell: IVec3| {
+        chunks.is_chunk_loaded(shared::world::global_block_to_chunk_pos(&cell))
+            && chunks.get_block(cell).is_none()
+    };
     tries
         .into_iter()
-        .find(|&cell| fits(cell))
+        .find(|&cell| room(cell) && room(cell + IVec3::Y) && is_solid(chunks, cell - IVec3::Y))
         .map(|cell| Vec3::new(cell.x as f32 + 0.5, cell.y as f32, cell.z as f32 + 0.5))
 }
 
-/// A cell to stand in near `at`, the nearest first: room for a body over solid ground, in
-/// chunks loaded.
+/// A cell to stand in near `at`, the nearest first.
 fn spot_near(chunks: &ChunkMap, at: IVec3) -> Option<Vec3> {
-    let loaded =
-        |cell: IVec3| chunks.is_chunk_loaded(shared::world::global_block_to_chunk_pos(&cell));
-    let room = |cell: IVec3| loaded(cell) && chunks.get_block(cell).is_none();
-    let fits =
-        |cell: IVec3| room(cell) && room(cell + IVec3::Y) && is_solid(chunks, cell - IVec3::Y);
     let mut tries = Vec::new();
     for radius in 0..=4i32 {
         for dy in [0, 1, -1, 2, -2, 3, -3] {
@@ -1765,10 +1766,7 @@ fn spot_near(chunks: &ChunkMap, at: IVec3) -> Option<Vec3> {
             }
         }
     }
-    tries
-        .into_iter()
-        .find(|&cell| fits(cell))
-        .map(|cell| Vec3::new(cell.x as f32 + 0.5, cell.y as f32, cell.z as f32 + 0.5))
+    first_fit(chunks, tries)
 }
 
 trait Flat {

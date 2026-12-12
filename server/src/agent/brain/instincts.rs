@@ -358,7 +358,9 @@ impl Instincts {
             }
             return Reaction::Act(self.descend(player));
         }
+        // off any pillar: the next one starts where it stands then
         if !self.on_pillar(player) {
+            self.pillar_base = None;
             self.up_to_heal = false;
             self.descending = false;
         }
@@ -384,10 +386,6 @@ impl Instincts {
             return Reaction::Act(self.defend(ctx, player, target, threats.len(), doctrine));
         }
 
-        // no danger: the next pillar starts where it stands then
-        if !self.on_pillar(player) {
-            self.pillar_base = None;
-        }
         // after a fight Claude was asked about, the task waits
         if self.held {
             return Reaction::Act(Played::default());

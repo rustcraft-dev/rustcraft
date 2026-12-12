@@ -187,7 +187,7 @@ pub fn compile_turned(
         .filter(|(cell, block)| match block {
             None => is_solid(chunks, *cell),
             Some(block) => chunks.get_block(*cell).is_some_and(|there| {
-                there.id == *block && !lies_as_planned(&there, *block, turns.get(cell))
+                there.id == *block && !lies_as_planned(there, *block, turns.get(cell))
             }),
         })
         .map(|(cell, _)| *cell)
@@ -205,7 +205,7 @@ pub fn compile_turned(
         let Some(block) = block else { continue };
         if chunks
             .get_block(cell)
-            .is_some_and(|there| lies_as_planned(&there, block, turns.get(&cell)))
+            .is_some_and(|there| lies_as_planned(there, block, turns.get(&cell)))
         {
             continue;
         }
@@ -758,7 +758,7 @@ impl Skill for BuildSkill {
                     !there.id.is_replaceable()
                         && (scaffold
                             || there.id != block
-                            || lies_as_planned(&there, block, self.turns.get(&cell)))
+                            || lies_as_planned(there, block, self.turns.get(&cell)))
                 }),
                 Move::Remove { cell, .. } => is_free(chunks, cell),
             };

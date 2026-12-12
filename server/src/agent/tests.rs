@@ -2588,6 +2588,42 @@ mod bodies {
         );
     }
 
+    /// The bug caught: a body sent through chunks the server has not loaded walked on into
+    /// them (and fell through the world), or tried for ever without a word. It stops at the edge
+    /// of what is loaded, alive, and its task says it is stuck or failed.
+    #[test]
+    fn a_body_sent_into_unloaded_chunks_stops_at_their_edge_and_says_so() {
+        let mut desk = desk();
+        spawn(&mut desk);
+        let far = Vec3::new(200.5, 1.0, 0.5);
+        {
+            let chunks = &desk.app.world().resource::<ServerWorldMap>().chunks;
+            let goal = shared::world::global_block_to_chunk_pos(&far.floor().as_ivec3());
+            assert!(
+                !chunks.is_chunk_loaded(goal),
+                "the goal lies in chunks not loaded"
+            );
+        }
+        desk.done(
+            MAIN_THREAD,
+            json!({ "op": "body_go", "body": "claude", "to": far.to_array() }),
+        );
+        let state = ended(&mut desk, "claude");
+        let player = claude_player(&desk);
+        assert!(!player.is_dead(), "{state}");
+        let feet = feet_of(&player);
+        assert!(feet.y >= 0.0, "fell through the world: {feet}");
+        let chunks = &desk.app.world().resource::<ServerWorldMap>().chunks;
+        assert!(
+            chunks.is_chunk_loaded(shared::world::global_block_to_chunk_pos(
+                &feet.floor().as_ivec3()
+            )),
+            "it stands where the world is loaded: {feet}"
+        );
+        let order = state["order"]["state"].as_str().unwrap_or_default();
+        assert!(order == "stuck" || order == "failed", "{state}");
+    }
+
     /// The bug caught: `body_state` with `wait` slept through a danger until the order ended.
     /// Hurt in the middle of a long walk, the body answers the wait at once, the order still
     /// under way, with the event.
