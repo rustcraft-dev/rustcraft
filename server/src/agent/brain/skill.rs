@@ -48,4 +48,9 @@ pub trait Skill: Send + Sync {
     fn tick(&mut self, ctx: &SkillCtx) -> Step;
     /// A short line for the quest card and the events ("mining iron 3/5").
     fn progress(&self) -> String;
+    /// The blocks it still lays, in order, for the ghost of a plan in the game: none but for a
+    /// build.
+    fn remaining_cells(&self) -> Vec<(bevy::math::IVec3, shared::world::BlockId)> {
+        Vec::new()
+    }
 }

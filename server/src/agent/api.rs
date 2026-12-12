@@ -256,6 +256,13 @@ pub enum Request {
         #[serde(default)]
         slot: Option<u32>,
     },
+    /// A body plays a plan of construction, in the shapes of `build`.
+    BodyBuild {
+        body: Body,
+        #[serde(default)]
+        queue: bool,
+        shapes: Vec<ShapeOrder>,
+    },
     /// The Claude player writes in the chat.
     BodySay { body: Body, text: String },
     /// What the bodies remember of the world, near a body; or sets their base.
@@ -345,6 +352,11 @@ impl Request {
                 },
                 queue,
             ),
+            Self::BodyBuild {
+                body,
+                queue,
+                shapes,
+            } => (body, Order::Build { shapes }, queue),
             _ => return None,
         };
         Some(order)

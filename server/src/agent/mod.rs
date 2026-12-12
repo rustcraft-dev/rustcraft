@@ -1016,7 +1016,8 @@ pub fn agent_requests_system(
             | Request::BodyInventory { .. }
             | Request::BodySay { .. }
             | Request::BodyState { .. }
-            | Request::BodyMemory { .. } => reply.send(error("taken above")),
+            | Request::BodyMemory { .. }
+            | Request::BodyBuild { .. } => reply.send(error("taken above")),
             Request::Act { steps } => {
                 if steps.is_empty() || steps.len() > hands::MAX_STEPS {
                     reply.send(error(format!("an act has 1 to {} steps", hands::MAX_STEPS)));

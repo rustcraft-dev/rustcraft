@@ -1935,6 +1935,134 @@ mod bodies {
         assert!(!seen.contains(&buried), "{answer}");
     }
 
+    /// A task that stands still for some ticks: what an instinct or a need puts in front of
+    /// the queue.
+    struct Pause(u32);
+
+    impl super::super::brain::skill::Skill for Pause {
+        fn name(&self) -> String {
+            "pause".into()
+        }
+        fn tick(
+            &mut self,
+            _: &super::super::brain::skill::SkillCtx,
+        ) -> super::super::brain::skill::Step {
+            use super::super::brain::skill::Step;
+            match self.0.checked_sub(1) {
+                Some(left) => {
+                    self.0 = left;
+                    Step::Orders(Default::default())
+                }
+                None => Step::Done,
+            }
+        }
+        fn progress(&self) -> String {
+            "pause".into()
+        }
+    }
+
+    /// `body_state` of `body` once its queue is done, however long it takes.
+    fn finished(desk: &mut Desk, body: &str) -> Value {
+        for _ in 0..20 {
+            let state = ended(desk, body);
+            if state["order"]["state"] != "working" && state["order"]["state"] != "stuck" {
+                return state;
+            }
+        }
+        panic!("never finished");
+    }
+
+    /// The cells of a plan the world holds as the plan wants them.
+    fn built(desk: &Desk, cells: &[(IVec3, Option<BlockId>)]) -> usize {
+        cells
+            .iter()
+            .filter(|(cell, block)| desk.block(*cell) == *block)
+            .count()
+    }
+
+    /// The bug caught: a plan was left half built, its blocks laid twice, its scaffolding left
+    /// standing, or a build put on hold started again from its first block. In creative, the
+    /// Claude player builds a small house and a tall column, put on hold half way and given
+    /// back: every cell ends as the plan wants it, nothing was laid while on hold, and no
+    /// scaffolding is left.
+    #[test]
+    fn a_body_builds_a_plan_whole_and_resumes_it_after_an_interruption() {
+        let mut desk = desk();
+        desk.app
+            .world_mut()
+            .resource_mut::<ServerWorldMap>()
+            .game_mode = GameMode::Creative;
+        spawn(&mut desk);
+        let shapes = json!([
+            { "shape": "box", "from": [4, 1, 4], "to": [6, 2, 6], "block": "oak_planks", "fill": "walls" },
+            { "shape": "line", "from": [9, 1, -3], "to": [9, 7, -3], "block": "cobblestone" },
+        ]);
+        let cells = {
+            let world_map = desk.app.world().resource::<ServerWorldMap>();
+            let shapes: Vec<crate::agent::shapes::ShapeOrder> =
+                serde_json::from_value(shapes.clone()).unwrap();
+            crate::agent::brain::build::cells_of(&world_map.chunks, &shapes).unwrap()
+        };
+        let answer = desk.done(
+            MAIN_THREAD,
+            json!({ "op": "body_build", "body": "claude", "shapes": shapes }),
+        );
+        assert_eq!(
+            answer["blocks"].as_u64(),
+            Some(cells.len() as u64),
+            "{answer}"
+        );
+        desk.until(|desk| built(desk, &cells) >= 3);
+        {
+            let mut bridge = desk.app.world_mut().resource_mut::<AgentBridge>();
+            let brain = bridge.bodies.brain_mut(super::super::body::Body::Claude);
+            brain.push_front(Box::new(Pause(shared::TICKS_PER_SECOND as u32 * 2)));
+        }
+        // what the last order of the build was about takes a tick or two to land
+        for _ in 0..3 {
+            desk.app.update();
+        }
+        let on_hold = built(&desk, &cells);
+        for _ in 0..shared::TICKS_PER_SECOND {
+            desk.app.update();
+        }
+        assert_eq!(built(&desk, &cells), on_hold, "nothing laid while on hold");
+        let state = finished(&mut desk, "claude");
+        assert_eq!(state["order"]["state"], "done", "{state}");
+        assert_eq!(built(&desk, &cells), cells.len(), "the whole plan");
+        // no scaffolding left: around the column, only air above the floor
+        for dx in -2..=2 {
+            for dz in -2..=2 {
+                for y in 1..=7 {
+                    let at = IVec3::new(9 + dx, y, -3 + dz);
+                    if (dx, dz) != (0, 0) {
+                        assert_eq!(desk.block(at), None, "scaffolding left at {at}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// The bug caught: a build the inventory cannot pay for started and stopped half way. In
+    /// survival with an empty inventory it is refused before the first block, naming what is
+    /// missing.
+    #[test]
+    fn a_build_the_inventory_cannot_pay_for_is_refused_naming_what_is_missing() {
+        let mut desk = desk();
+        spawn(&mut desk);
+        let refused = desk.call(
+            MAIN_THREAD,
+            json!({ "op": "body_build", "body": "claude", "shapes": [
+                { "shape": "box", "from": [4, 1, 4], "to": [5, 1, 4], "block": "cobblestone" },
+            ] }),
+        );
+        assert_eq!(refused["ok"], false, "{refused}");
+        let item = crate::agent::brain::build::item_of(BlockId::Cobblestone).unwrap();
+        let why = refused["error"].as_str().unwrap_or_default();
+        assert!(why.contains(&item.name()), "{why}");
+        assert_eq!(desk.block(IVec3::new(4, 1, 4)), None, "nothing started");
+    }
+
     /// The `Pilot` frames and `Piloting` news the game of the player was told.
     fn piloting(news: &[ClaudeNews]) -> (Vec<bool>, usize) {
         let switches = news

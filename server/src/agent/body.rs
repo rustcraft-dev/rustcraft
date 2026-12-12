@@ -26,10 +26,12 @@ use shared::world::{recipes_for, BlockHitbox, ChunkMap, MobId};
 use shared::{HOTBAR_SLOTS, TICKS_PER_SECOND};
 
 use super::api::{self, error, ok};
+use super::brain::build::{self, BuildSkill};
 use super::brain::memory::{MemoryKind, WorldMemory};
 use super::brain::skill::{Skill, SkillCtx, Step};
 use super::brain::Brain;
 use super::http::Reply;
+use super::shapes::ShapeOrder;
 use crate::bots::{self, BotOrders, BotStyle, BLOCK_REACH, STRIKE_REACH};
 use crate::world::data::ServerWorldMap;
 
@@ -133,6 +135,8 @@ pub enum Order {
         times: u32,
         slot: Option<u32>,
     },
+    /// Plays a plan of construction, in the shapes of `build`.
+    Build { shapes: Vec<ShapeOrder> },
 }
 
 /// What an order is about, once checked.
@@ -675,21 +679,31 @@ impl Bodies {
                 body.name()
             ));
         }
-        let skill = match checked(world_map, id, player, order) {
-            Ok(skill) => skill,
-            Err(why) => return error(why),
+        let mut answer = json!({ "state": "working" });
+        let skill: Box<dyn Skill> = match order {
+            Order::Build { shapes } => match build_skill(world_map, player, &shapes) {
+                Ok((skill, told)) => {
+                    answer = told;
+                    Box::new(skill)
+                }
+                Err(why) => return error(why),
+            },
+            order => match checked(world_map, id, player, order) {
+                Ok(skill) => Box::new(skill),
+                Err(why) => return error(why),
+            },
         };
-        let told = skill.told.clone();
+        answer["order"] = json!(skill.progress());
         let brain = self.brain_mut(body);
         if queue {
-            brain.push_back(Box::new(skill));
+            brain.push_back(skill);
         } else {
-            brain.replace(Box::new(skill));
+            brain.replace(skill);
         }
-        let queued = brain.queue().count();
+        answer["queued"] = json!(brain.queue().count());
         // at once, for the next input
         self.drive(world_map, body, id);
-        ok(json!({ "order": told, "state": "working", "queued": queued }))
+        ok(answer)
     }
 
     /// The state of `body`, now or once its queue is done or `seconds` went by.
@@ -907,6 +921,47 @@ fn held_items(player: &Player) -> Vec<String> {
         .collect()
 }
 
+/// The skill that builds `shapes` with the body `player`, once checked against the world and
+/// its inventory, and what the answer tells of it; or why it cannot be built.
+fn build_skill(
+    world_map: &ServerWorldMap,
+    player: &Player,
+    shapes: &[ShapeOrder],
+) -> Result<(BuildSkill, Value), String> {
+    if shapes.is_empty() {
+        return Err("give the `shapes` of the plan".to_string());
+    }
+    let cells = build::cells_of(&world_map.chunks, shapes)?;
+    let feet = (player.position - Vec3::Y * player.height / 2.0 + Vec3::Y * 0.01)
+        .floor()
+        .as_ivec3();
+    let moves = build::compile(&world_map.chunks, &cells, feet)?;
+    let creative = player.game_mode.is_creative();
+    let needs = build::needs(&moves);
+    if !creative {
+        let missing = build::missing(player, &needs);
+        if !missing.is_empty() {
+            return Err(format!(
+                "the inventory lacks, to build it (with its scaffolding): {}; nothing was \
+                 started",
+                missing.join(", ")
+            ));
+        }
+    }
+    let skill = BuildSkill::new(moves, creative);
+    let (_, blocks) = skill.counts();
+    let mut uses: Vec<(String, u32)> = needs
+        .iter()
+        .map(|(item, count)| (item.name(), *count))
+        .collect();
+    uses.sort();
+    let told = json!({ "blocks": blocks, "uses": uses
+            .into_iter()
+            .map(|(item, count)| (item, json!(count)))
+            .collect::<serde_json::Map<String, Value>>() });
+    Ok((skill, told))
+}
+
 /// The skill of `order` for the player `id` (`player`), once checked against the world.
 fn checked(
     world_map: &ServerWorldMap,
@@ -1064,6 +1119,7 @@ fn checked(
             queued = actions;
             OrderSkill::new(Doing::Inventory, told, slot.or(Some(player.hotbar_slot)))
         }
+        Order::Build { .. } => return Err("a build is no gesture".to_string()),
     };
     let mut skill = task;
     skill.actions = Some(queued);
@@ -1301,6 +1357,23 @@ pub fn tools() -> Vec<Value> {
             json!({ "wait": { "type": "number" } }),
             &[],
         ),
+        body_tool(
+            "body_build",
+            &format!(
+                "The body builds a plan block by block, as a player: `shapes` as `build` takes \
+                 them (boxes, cylinders, lines, roofs... `air` digs). Checked before the first \
+                 block: the blocks are known, their cells free, each one has something to be \
+                 laid against, and in survival the inventory holds them all (else the answer \
+                 lists what is missing, and nothing starts). The body breaks what is in the \
+                 way, lays from the bottom up, each block against one already there, walks \
+                 little between its places of work, keeps the blocks in hand, and raises a \
+                 pillar of scaffolding under itself for what is too high, then takes it down. \
+                 In creative it has every block. {order} A build put on hold picks up at the \
+                 block it was at."
+            ),
+            json!({ "shapes": { "type": "array", "items": { "type": "object" } } }),
+            &["shapes"],
+        ),
         json!({
             "name": "body_memory",
             "description": "What your bodies have seen of the world, shared by all of them and \
@@ -1340,7 +1413,8 @@ pub fn tools() -> Vec<Value> {
 }
 
 /// The tools that give a body an order, which may go at the end of its queue.
-const ORDER_TOOLS: [&str; 7] = [
+const ORDER_TOOLS: [&str; 8] = [
+    "body_build",
     "body_go",
     "body_look",
     "body_break",

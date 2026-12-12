@@ -696,8 +696,35 @@ fn place_aim(chunks: &ChunkMap, cell: IVec3, eyes: Vec3) -> Option<Vec3> {
         .chain(std::iter::once(IVec3::Y))
         .filter(|&step| is_solid(chunks, cell + step))
         .map(|step| (step, centre(cell) + step.as_vec3() * 0.5))
-        .find(|&(step, face)| (eyes - face).dot(step.as_vec3()) < 0.0)
+        .filter(|&(step, face)| (eyes - face).dot(step.as_vec3()) < 0.0)
+        // a face the eyes see first: one behind another block takes the click there
+        .min_by_key(|&(step, face)| !face_seen(chunks, cell, step, face, eyes))
         .map(|(_, face)| face)
+}
+
+/// Whether a ray from `eyes` to `face`, the face of the block at `cell + step` turned to
+/// `cell`, meets that face first.
+fn face_seen(chunks: &ChunkMap, cell: IVec3, step: IVec3, face: Vec3, eyes: Vec3) -> bool {
+    let to = face - eyes;
+    raycast::raycast_colliding_face(chunks, eyes, to, to.length() + 0.1)
+        .is_some_and(|(hit, _, side)| hit == cell + step && side.to_ivec3() == -step)
+}
+
+/// Whether a body with its eyes at `eyes` sees a face to lay a block in `cell` against.
+pub(crate) fn sees_a_face_for(chunks: &ChunkMap, cell: IVec3, eyes: Vec3) -> bool {
+    [
+        IVec3::NEG_Y,
+        IVec3::X,
+        IVec3::NEG_X,
+        IVec3::Z,
+        IVec3::NEG_Z,
+        IVec3::Y,
+    ]
+    .into_iter()
+    .filter(|&step| is_solid(chunks, cell + step))
+    .map(|step| (step, centre(cell) + step.as_vec3() * 0.5))
+    .filter(|&(step, face)| (eyes - face).dot(step.as_vec3()) < 0.0)
+    .any(|(step, face)| face_seen(chunks, cell, step, face, eyes))
 }
 
 /// A camera at `eyes` looking along `look`, which may be straight up or down.
