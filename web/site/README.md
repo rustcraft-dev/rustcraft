@@ -23,13 +23,40 @@ the wiki's export of the game (`web/wiki/src/lib/data/game.json`).
 
 The other sites have their own folders, in the same look (`web/ui`): the wiki (`web/wiki`,
 wiki.rustcraft.dev), the account (`web/account`, account.rustcraft.dev), the server status
-(`web/status`, status.rustcraft.dev), the developers' site with the code page (`web/dev`,
-dev.rustcraft.dev) and the browser game (`web/play`, play.rustcraft.dev). The old addresses of
-this site (`/play/`, `/account/`, `/status/`, `/code/`) are redirected to them by Caddy.
-
-The home page shows the totals of the codebase, read by the browser from
-`https://dev.rustcraft.dev/codebase.json` (`src/lib/codebase.ts`), which Caddy serves to
-rustcraft.dev with the CORS header it needs.
+(`web/status`, status.rustcraft.dev), the developers' site (`web/dev`, dev.rustcraft.dev) and the
+browser game (`web/play`, play.rustcraft.dev). The old addresses of this site (`/play/`,
+`/account/`, `/status/`) are redirected to them by Caddy, and dev.rustcraft.dev's old `/code/` to
+this site's.
 
 `/news/` lists the released versions (`/changelog/`) and the posts of the devlog (`/devlog/`) in
 one list by date.
+
+## The code pages
+
+`/code/` shows the state of the codebase: lines by language and by folder, commits, lines added
+and removed over the last day, week and month, and the history of each day. It reads
+`/codebase.json` each minute while it is shown (`src/lib/codebase.ts`), and the home page reads
+its totals once. The file is not part of the build: Caddy serves it beside the build, on
+rustcraft.dev and on dev.rustcraft.dev (`deploy/caddy/rustcraft.caddy`).
+`tools/dev/codebase_stats.py` writes it from any commit of a repository (with no argument, it
+prints a summary of `HEAD`), and on the official machine `rustcraft-codebase.timer` runs it every
+2 minutes on a mirror of `main` (`deploy/systemd/rustcraft-codebase.sh`).
+
+To install the timer on the machine, as root:
+
+```sh
+cd /srv/rustcraft && git pull --ff-only   # the site's checkout, not the updaters' /srv/rustcraft-hub
+install -m 755 deploy/systemd/rustcraft-codebase.sh /usr/local/sbin/
+install -m 644 deploy/systemd/rustcraft-codebase.{service,timer} /etc/systemd/system/
+install -d -m 755 /srv/rustcraft-codebase
+systemctl daemon-reload && systemctl enable --now rustcraft-codebase.timer
+```
+
+To look at the page locally: `python3 tools/dev/codebase_stats.py --json web/site/static/codebase.json`
+from the root of the repository (the file is ignored by git), then `bun run dev`.
+
+`/repo/` shows the state of the repository on GitHub: the last runs of each workflow on `main`,
+the latest commits, the open issues and pull requests, the releases. The browser reads them from
+GitHub's public API without a token (`src/lib/github.ts`): 4 requests a load, kept 5 minutes in
+the tab and asked again every 10 minutes while the page is shown, against GitHub's limit of 60 an
+hour for an address. When the limit is reached the page says until when.

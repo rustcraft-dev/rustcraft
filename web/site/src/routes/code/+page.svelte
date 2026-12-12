@@ -1,9 +1,11 @@
 <script lang="ts">
-	// The state of the codebase, read from /codebase.json (#lib/codebase.ts) and again each minute.
+	// The state of the codebase, read from /codebase.json (#lib/codebase.ts) and again each minute
+	// while the page is shown: the file is written again every 2 minutes.
 	import { onMount } from 'svelte';
 	import PageHead from '$ui/PageHead.svelte';
-	import { DISCORD, REPO } from '$ui/links.ts';
-	import TimeChart from '#lib/TimeChart.svelte';
+	import { DEV, DISCORD, REPO, SITE } from '$ui/links.ts';
+	import CodeTabs from '#lib/components/CodeTabs.svelte';
+	import TimeChart from '#lib/components/TimeChart.svelte';
 	import { ago, big, fetchCodebase, num, short, type Codebase, type Day } from '#lib/codebase.ts';
 
 	const REFRESH_MS = 60_000;
@@ -27,10 +29,16 @@
 			if (document.visibilityState === 'visible') refresh();
 		}, REFRESH_MS);
 		const clock = setInterval(() => (now = Date.now()), 15_000);
+		// Back to a tab left in the background: read it again at once
+		const shown = () => {
+			if (document.visibilityState === 'visible') refresh();
+		};
+		document.addEventListener('visibilitychange', shown);
 		return () => {
 			alive = false;
 			clearInterval(timer);
 			clearInterval(clock);
+			document.removeEventListener('visibilitychange', shown);
 		};
 	});
 
@@ -91,22 +99,22 @@
 		{
 			title: 'Build it',
 			text: 'Install Rust, clone the repository and run the game from the sources.',
-			href: '/contribute/first-build/'
+			href: `${DEV}/contribute/first-build/`
 		},
 		{
 			title: 'Architecture',
 			text: 'How the crates fit together, a server tick, a client frame, what must stay true.',
-			href: '/reference/architecture/'
+			href: `${DEV}/reference/architecture/`
 		},
 		{
 			title: 'Mods',
 			text: 'New behaviour as a Rust crate compiled to WebAssembly, loaded by the server.',
-			href: '/mods/'
+			href: `${DEV}/mods/`
 		},
 		{
 			title: 'Contributing',
 			text: 'The checks, the tests, the commit messages and the branches.',
-			href: '/contribute/contributing/'
+			href: `${DEV}/contribute/contributing/`
 		}
 	];
 	const windows = $derived(
@@ -121,8 +129,10 @@
 </script>
 
 <svelte:head>
-	<link rel="canonical" href="https://dev.rustcraft.dev/code/" />
+	<link rel="canonical" href="{SITE}/code/" />
 </svelte:head>
+
+<CodeTabs current="code" />
 
 <PageHead
 	title="Code"
@@ -130,6 +140,7 @@
 	description="The Rustcraft codebase as it is on main: lines, languages, folders and commits, read again every two minutes."
 >
 	<a class="btn" href={REPO}>Source on GitHub</a>
+	<a class="btn" href="/repo/">State of the repository</a>
 	<a class="btn" href="#contribute">Contribute</a>
 </PageHead>
 

@@ -32,9 +32,7 @@ rustcraft.dev {
 	redir /account/* https://account.rustcraft.dev/ permanent
 	redir /status https://status.rustcraft.dev/ permanent
 	redir /status/* https://status.rustcraft.dev/ permanent
-	redir /code https://dev.rustcraft.dev/code/ permanent
-	redir /code/* https://dev.rustcraft.dev/code/ permanent
-	# Still served here for the pages of the site built before the move
+	# The state of the codebase that /code/ and the home page read (web/site/README.md)
 	handle /codebase.json {
 		root * /srv/rustcraft-codebase
 		header Cache-Control no-cache
@@ -109,8 +107,11 @@ status.rustcraft.dev {
 
 # dev.rustcraft.dev: the documentation for modders, hosts and contributors (web/dev)
 dev.rustcraft.dev {
-	# The state of the codebase for /code/, written every 2 minutes by rustcraft-codebase.timer
-	# (web/dev/README.md); the showcase's home page reads its totals too
+	# The code page moved to the showcase (2026-12-12)
+	redir /code https://rustcraft.dev/code/ permanent
+	redir /code/* https://rustcraft.dev/code/ permanent
+	# The state of the codebase, written every 2 minutes by rustcraft-codebase.timer: served on
+	# both hosts, here for the pages that still read it from this address
 	handle /codebase.json {
 		root * /srv/rustcraft-codebase
 		header Cache-Control no-cache

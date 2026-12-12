@@ -2,12 +2,9 @@
 <script lang="ts">
 	import { REPO } from '$ui/links.ts';
 	import Head from '#lib/components/Head.svelte';
-	import { CODE, SECTIONS } from '#lib/sections.ts';
+	import { SECTIONS } from '#lib/sections.ts';
 
-	const ROWS = [
-		...SECTIONS.map((s) => ({ title: s.title, text: s.text, href: `/${s.key}/` })),
-		{ title: CODE.title, text: CODE.text, href: '/code/' }
-	];
+	const ROWS = SECTIONS.map((s) => ({ title: s.title, text: s.text, href: `/${s.key}/` }));
 </script>
 
 <Head

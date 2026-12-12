@@ -2,7 +2,7 @@
 <script lang="ts">
 	import PageHead from '$ui/PageHead.svelte';
 	import Icon from '$ui/Icon.svelte';
-	import { DEV, DISCORD, ISSUES, RELEASES, REPO, WIKI } from '$ui/links.ts';
+	import { DISCORD, ISSUES, RELEASES, REPO, WIKI } from '$ui/links.ts';
 
 	const blob = (path: string) => `${REPO}/blob/main/${path}`;
 
@@ -191,7 +191,7 @@
 					<a href={blob('docs/tutorials/first-build.md')}>First build</a>
 					<a href={blob('ARCHITECTURE.md')}>Architecture</a>
 					<a href={blob('CONTRIBUTING.md')}>Contributing</a>
-					<a href="{DEV}/code/">The code in numbers</a>
+					<a href="/code/">The code in numbers</a>
 				</p>
 			</article>
 		</div>

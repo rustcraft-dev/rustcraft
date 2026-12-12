@@ -1,6 +1,6 @@
 # Writes the state of the codebase that rustcraft.dev/code/ shows (see the script). Started by
 # rustcraft-codebase.timer; its settings are in /etc/default/rustcraft-update. Installed by
-# web/site/README.md, "The code page".
+# web/site/README.md, "The code pages".
 #
 # It runs as root with no capability at all. It writes only to its mirror and cache
 # (/var/lib/rustcraft-codebase) and to the JSON that Caddy serves (/srv/rustcraft-codebase),

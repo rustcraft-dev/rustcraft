@@ -1,7 +1,7 @@
 <script lang="ts">
 	// A series over time, as an area (a size) or as bars (a count each day or hour), drawn at the
 	// width of its box, with a crosshair and the value under the pointer.
-	import { num, short } from './codebase.ts';
+	import { num, short } from '#lib/codebase.ts';
 
 	interface Point {
 		/** The label of the x axis and of the tooltip. */

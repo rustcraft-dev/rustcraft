@@ -2,7 +2,7 @@
 # Writes the state of the codebase that rustcraft.dev/code/ shows: lines by language and by
 # folder, commits, lines added and removed over the last day, week and month, the history of
 # each day. Run every 2 minutes by `rustcraft-codebase.timer` (web/site/README.md, "The code
-# page").
+# pages").
 #
 # Each run fetches `main` into a bare mirror of its own (it never touches the checkout the
 # updaters deploy from), then runs `tools/dev/codebase_stats.py` as `main` has it, read from the

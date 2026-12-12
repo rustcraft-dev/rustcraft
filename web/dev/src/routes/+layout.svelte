@@ -10,16 +10,13 @@
 	import { SITE } from '$ui/links.ts';
 	import favicon from '#lib/assets/favicon.svg';
 	import Search from '#lib/components/Search.svelte';
-	import { CODE, SECTIONS } from '#lib/sections.ts';
+	import { SECTIONS } from '#lib/sections.ts';
 	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 
-	const TABS = [
-		...SECTIONS.map((s) => ({ title: s.title, href: `/${s.key}/` })),
-		{ title: CODE.title, href: '/code/' }
-	];
+	const TABS = SECTIONS.map((s) => ({ title: s.title, href: `/${s.key}/` }));
 	const current = (href: string) => page.url.pathname.startsWith(href);
 </script>
 

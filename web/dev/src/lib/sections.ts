@@ -25,12 +25,6 @@ export const SECTIONS: { key: SectionKey; title: string; text: string }[] = [
 	}
 ];
 
-/** The page of the live numbers of the codebase. */
-export const CODE = {
-	title: 'Code',
-	text: 'The codebase as it is on main: lines, languages, folders and commits.'
-};
-
 /** A document of the site, as the navigation and the search see it. */
 export type DocLink = { title: string; href: string };
 
