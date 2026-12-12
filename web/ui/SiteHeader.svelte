@@ -184,7 +184,8 @@
 		color: var(--text);
 		cursor: pointer;
 	}
-	@media (max-width: 960px) {
+	/* Below 1200 px, the entries of NAV, the status and the buttons no longer fit on one line */
+	@media (max-width: 1200px) {
 		.toggle {
 			display: grid;
 			place-items: center;
@@ -206,6 +207,8 @@
 		nav a {
 			padding: 12px 8px;
 		}
+	}
+	@media (max-width: 960px) {
 		.extra {
 			display: none;
 		}

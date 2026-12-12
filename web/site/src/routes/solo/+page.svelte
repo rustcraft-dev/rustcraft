@@ -6,6 +6,8 @@
 
 	let { data }: PageProps = $props();
 
+	const description =
+		'Your own worlds, generated from their seed: land and seas, caves that get harder with depth, a shaft down to the Lagoon, and space above the clouds.';
 	const guide = (slug: string) => `${WIKI}/guides/${slug}`;
 	const groups = $derived([
 		{ title: 'Animals', list: data.creatures.animals },
@@ -16,14 +18,53 @@
 </script>
 
 <PageHead
-	kicker="The world"
-	title="From the surface to the sky"
-	description="Every world is generated from its seed: land and seas, caves that get harder with depth, a shaft down to the Lagoon, and space above the clouds."
+	kicker="From the surface to the sky"
+	title="Solo"
+	{description}
 	image="/images/world.webp"
 >
 	<a class="btn primary" href="/download/">Play now</a>
 	<a class="btn" href={WIKI}>Open the wiki</a>
 </PageHead>
+
+<section class="band own">
+	<div class="wrap">
+		<ul class="cards">
+			<li class="panel">
+				<h3>No account</h3>
+				<p>
+					A solo world needs no account. It runs in the game for Windows, Linux and Android, and
+					is kept in the game's folder.
+				</p>
+				<a href="/download/">Download</a>
+			</li>
+			<li class="panel">
+				<h3>Your rules</h3>
+				<p>
+					Survival or Creative, from peaceful to hard, chosen when the world is created. The game
+					mode and the difficulty can be changed later with a command.
+				</p>
+				<a href={guide('game-modes')}>Game modes</a>
+			</li>
+			<li class="panel">
+				<h3>Your world</h3>
+				<p>
+					Four world types: default, large biomes, archipelago and single biome. Give a seed to
+					find a world again.
+				</p>
+				<a href={guide('first-day')}>Your first day</a>
+			</li>
+			<li class="panel">
+				<h3>Your road</h3>
+				<p>
+					No levels to grind: better tools and armour from better materials, deeper down, to the
+					lair of the Ember Mother.
+				</p>
+				<a href={guide('progression')}>Progression</a>
+			</li>
+		</ul>
+	</div>
+</section>
 
 <nav class="strata" aria-label="Layers of the world">
 	<div class="wrap">
@@ -42,8 +83,7 @@
 		<h2>{data.biomes.length} biomes</h2>
 		<p class="lead">
 			Plains, forests, deserts, jungles, ice spikes and mountains, with rivers between them and
-			oceans around them. Days and nights, rain and thunderstorms come for every player at once and
-			are kept in the save. Four world types: default, large biomes, archipelago and single biome.
+			oceans around them. Days and nights, rain and thunderstorms, kept in the save.
 		</p>
 		<ul class="chips">
 			{#each data.biomes as biome (biome.slug)}

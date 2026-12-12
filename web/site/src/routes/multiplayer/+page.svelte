@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { PLAY } from '$ui/links.ts';
+	import { ACCOUNT, DEV, PLAY, WIKI } from '$ui/links.ts';
 	import { fetchStatus, type Status } from '$ui/status.ts';
 	import Panorama from '#lib/components/Panorama.svelte';
 	import { colourOf, guideOf } from '#lib/network.ts';
@@ -9,7 +9,8 @@
 	let { data }: PageProps = $props();
 
 	const description =
-		'The official server of Rustcraft: a lobby over the clouds, Le Brasier, and its mini-games, played with your Rustcraft account.';
+		'Invite friends into your world, join or host a server, keep a realm running, or play the mini-games of the official server.';
+	const guide = `${WIKI}/guides/multiplayer`;
 
 	let status = $state<Status | null>(null);
 	let reached = $state(false);
@@ -41,9 +42,9 @@
 </script>
 
 <svelte:head>
-	<title>The official network – Rustcraft</title>
+	<title>Multiplayer – Rustcraft</title>
 	<meta name="description" content={description} />
-	<meta property="og:title" content="The official network – Rustcraft" />
+	<meta property="og:title" content="Multiplayer – Rustcraft" />
 	<meta property="og:description" content={description} />
 	<meta property="og:site_name" content="Rustcraft" />
 </svelte:head>
@@ -52,17 +53,17 @@
 	<Panorama place="lobby" seconds={200} />
 	<div class="shade" aria-hidden="true"></div>
 	<div class="wrap">
-		<p class="kicker">The official network</p>
-		<h1>{data.games.length} games, one lobby</h1>
+		<p class="kicker">Multiplayer</p>
+		<h1>Play together</h1>
 		<p class="lead">{description}</p>
 		<div class="row">
 			<a class="btn primary big" href="/download/">Play now</a>
 			<a class="btn big" href="{PLAY}/">Play in the browser</a>
 		</div>
 
-		<dl class="live" aria-live="polite">
+		<dl class="live" aria-live="polite" aria-label="The official server, live">
 			<div>
-				<dt>Lobby</dt>
+				<dt>Official server</dt>
 				<dd class={status?.network.lobby}>{status ? lobbyLabel : reached ? 'Unknown' : '…'}</dd>
 			</div>
 			<div>
@@ -87,11 +88,56 @@
 	</div>
 </section>
 
+<section class="band ways" aria-labelledby="ways-title">
+	<div class="wrap">
+		<p class="kicker">Four ways</p>
+		<h2 id="ways-title">Where the world runs</h2>
+		<ul class="facts four">
+			<li>
+				<h3>Invite friends</h3>
+				<p>
+					Your solo world takes up to 4 friends, who join with a code, even on a phone's 4G with no
+					port to open. The world stays on your computer, there while you play.
+				</p>
+			</li>
+			<li>
+				<h3>A server</h3>
+				<p>
+					Add a server by its address in the Multiplayer screen, or run your own: the dedicated
+					server comes with the game for Windows and Linux, and as a Docker image.
+				</p>
+				<a href="{DEV}/server/">Host a server</a>
+			</li>
+			<li>
+				<h3>A realm</h3>
+				<p>
+					A world Rustcraft keeps running for you and your members, there even when you are away.
+					The owner adds members by their username.
+				</p>
+				<a href="{WIKI}/guides/realms">Realms</a>
+			</li>
+			<li>
+				<h3>The official server</h3>
+				<p>
+					Le Brasier and its {data.games.length} mini-games, one click away at the top of the server
+					list.
+				</p>
+				<a href="#games-title">The games</a>
+			</li>
+		</ul>
+		<p class="note">
+			A server that takes anyone needs no account; the three others need a
+			<a href="{ACCOUNT}/">Rustcraft account</a>. In the browser: friends' worlds, realms and the
+			official server. <a href={guide}>The multiplayer guide →</a>
+		</p>
+	</div>
+</section>
+
 {#if data.lobby}
 	<section class="band brasier">
 		<div class="wrap split">
 			<div>
-				<p class="kicker">The lobby</p>
+				<p class="kicker">The lobby of the official server</p>
 				<h2>Le Brasier</h2>
 				<p class="lead">{data.lobby.summary}</p>
 				<p>
@@ -111,12 +157,12 @@
 
 <section class="band games-band" aria-labelledby="games-title">
 	<div class="wrap">
-		<p class="kicker">The games</p>
+		<p class="kicker">The games of the official server</p>
 		<h2 id="games-title">Pick a portal</h2>
 		<ul class="games">
 			{#each data.games as game, i (game.id)}
 				<li style:--colour={colourOf(game.id, i)} class:featured={featured === game.id}>
-					<a href="/network/{game.id}/">
+					<a href="/multiplayer/{game.id}/">
 						{#if featured === game.id}<span class="badge">Game of the week</span>{/if}
 						<h3>{game.name}</h3>
 						<p>{game.summary}</p>
@@ -134,7 +180,7 @@
 
 <section class="band alt how">
 	<div class="wrap">
-		<p class="kicker">How it works</p>
+		<p class="kicker">The official server</p>
 		<h2>One account, every game</h2>
 		<ul class="facts">
 			<li>
@@ -332,13 +378,50 @@
 		margin: 0;
 		color: #cfc9bb;
 	}
+	.facts.four {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+	.four li {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		background: var(--panel);
+	}
+	.four h3 {
+		margin: 0;
+	}
+	.four p {
+		flex: 1;
+	}
+	.four a {
+		color: var(--gold);
+		font-weight: 600;
+		text-decoration: none;
+	}
+	.four a::after {
+		content: ' →';
+	}
+	.four a:hover {
+		text-decoration: underline;
+	}
+	.ways .note {
+		max-width: 72ch;
+		margin: 20px 0 0;
+		color: var(--muted);
+	}
 
+	@media (max-width: 1100px) {
+		.facts.four {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
 	@media (max-width: 860px) {
 		.live {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 		.split,
-		.facts {
+		.facts,
+		.facts.four {
 			grid-template-columns: 1fr;
 		}
 	}

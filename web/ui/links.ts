@@ -31,10 +31,11 @@ export const linkHref = (origin: string, link: Link) =>
 
 /** The pages of the site's header, in order. `key` marks the current one. */
 export const NAV = [
-	{ key: 'world', title: 'World', path: '/world/' },
-	{ key: 'network', title: 'Network', path: '/network/' },
+	{ key: 'solo', title: 'Solo', path: '/solo/' },
+	{ key: 'multiplayer', title: 'Multiplayer', path: '/multiplayer/' },
 	{ key: 'wiki', title: 'Wiki', href: WIKI },
-	{ key: 'news', title: 'News', path: '/news/' },
+	{ key: 'changelog', title: 'Changelog', path: '/changelog/' },
+	{ key: 'code', title: 'Code', path: '/code/' },
 	{ key: 'community', title: 'Community', path: '/community/' }
 ] as const;
 
@@ -43,7 +44,8 @@ export type NavKey = (typeof NAV)[number]['key'] | 'download' | 'play' | 'accoun
 /** The entry of the header a page of the site is under, from its path: its first folder. */
 export function navKeyOf(pathname: string): NavKey {
 	const folder = pathname.split('/')[1] ?? '';
-	if (folder === 'changelog' || folder === 'devlog') return 'news';
+	// The state of the repository is under the entry of the code.
+	if (folder === 'repo') return 'code';
 	const keys: readonly string[] = [...NAV.map((link) => link.key), 'download'];
 	return keys.includes(folder) ? (folder as NavKey) : '';
 }
@@ -55,9 +57,9 @@ export const FOOTER: readonly { title: string; links: readonly Link[] }[] = [
 		links: [
 			{ title: 'Download', path: '/download/' },
 			{ title: 'Play in browser', href: `${PLAY}/` },
-			{ title: 'The world', path: '/world/' },
-			{ title: 'The official network', path: '/network/' },
-			{ title: 'News', path: '/news/' }
+			{ title: 'Solo', path: '/solo/' },
+			{ title: 'Multiplayer', path: '/multiplayer/' },
+			{ title: 'Changelog', path: '/changelog/' }
 		]
 	},
 	{
@@ -74,7 +76,8 @@ export const FOOTER: readonly { title: string; links: readonly Link[] }[] = [
 		links: [
 			{ title: 'Modding docs', href: `${DEV}/mods/` },
 			{ title: 'Host a server', href: `${DEV}/server/` },
-			{ title: 'The code', href: `${DEV}/code/` },
+			{ title: 'The code', path: '/code/' },
+			{ title: 'Repository state', path: '/repo/' },
 			{ title: 'GitHub', href: REPO }
 		]
 	},

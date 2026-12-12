@@ -144,7 +144,7 @@
 				<dt>Game of the week</dt>
 				<dd>
 					{#if status?.season}
-						<a href="{SITE}/network/{status.season.featured.id}/">{status.season.featured.name}</a>
+						<a href="{SITE}/multiplayer/{status.season.featured.id}/">{status.season.featured.name}</a>
 						<small>Double experience this week</small>
 					{:else}–{/if}
 				</dd>

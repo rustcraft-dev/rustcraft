@@ -1,4 +1,4 @@
-// An Atom feed (RFC 4287), for the changelog and the devlog.
+// An Atom feed (RFC 4287), for the changelog.
 
 export const escapeXml = (text: string) =>
 	text

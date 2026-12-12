@@ -39,6 +39,18 @@ rustcraft.dev {
 		encode zstd gzip
 		file_server
 	}
+	# The pages renamed in the simpler site: World is Solo, Network is Multiplayer, News and the
+	# devlog are the Changelog
+	redir /world /solo/ permanent
+	redir /world/ /solo/ permanent
+	redir /network /multiplayer/ permanent
+	@network path_regexp network ^/network/(.*)$
+	redir @network /multiplayer/{re.network.1} permanent
+	redir /news /changelog/ permanent
+	redir /news/ /changelog/ permanent
+	redir /devlog.xml /changelog.xml permanent
+	redir /devlog /changelog/ permanent
+	redir /devlog/* /changelog/ permanent
 	# Files given by their link only: /srv/rustcraft-files/<uuid>/<file>, never listed
 	handle_path /dl/* {
 		root * /srv/rustcraft-files
