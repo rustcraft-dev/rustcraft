@@ -246,7 +246,7 @@ pub fn run(app: &mut App, ctx: &egui::Context) {
             _ => 0.0,
         };
         snapshots.tabs = match STEPS.get(snapshots.step) {
-            Some(&"keyboard-focus") => 2,
+            Some(&"keyboard-focus") => 6,
             _ => 0,
         };
         // The index comes back after the step that shows it read

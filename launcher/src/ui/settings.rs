@@ -20,8 +20,16 @@ use crate::{
 const WIDTH: f32 = 760.0;
 
 /// A card of settings: its title, then its rows with a line between them.
+/// The width of the cards, the same for all, read once at the top of the page: a card's
+/// content that runs over would widen the next one.
+fn card_width(ui: &Ui) -> f32 {
+    ui.ctx()
+        .data(|d| d.get_temp::<f32>(egui::Id::unique("settings-card-width")))
+        .unwrap_or(WIDTH)
+}
+
 fn card(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui)) {
-    let width = ui.available_width().min(WIDTH);
+    let width = card_width(ui);
     egui::Frame::new()
         .fill(c::SURFACE)
         .stroke(egui::Stroke::new(2.0, c::LINE))
@@ -97,6 +105,9 @@ pub fn page(app: &mut App, ui: &mut Ui) {
     let t = app.t;
     ui.label(theme::heading(t.nav_settings));
     ui.add_space(16.0);
+    let width = ui.available_width().min(WIDTH);
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(egui::Id::unique("settings-card-width"), width));
     let before = app.config.settings.clone();
 
     launcher_card(app, ui);

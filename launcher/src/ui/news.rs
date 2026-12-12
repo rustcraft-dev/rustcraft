@@ -466,9 +466,17 @@ fn version_page(app: &mut App, ui: &mut Ui, rect: Rect, build: &Build) {
     let builds = with_notes(app);
     let at = builds.iter().position(|b| b.version == build.version);
     let mut go: Option<Option<String>> = None;
-    let bar = Rect::from_min_size(
+    let with_contents = rect.width() >= CONTENTS_FROM;
+    let text_left = if with_contents {
+        rect.left() + GUTTER + CONTENTS + 24.0
+    } else {
+        rect.left() + GUTTER
+    };
+    // On a wide window the page stops where the text does, its buttons with it
+    let right = (text_left + READ_WIDTH + 16.0).min(rect.right() - GUTTER);
+    let bar = Rect::from_min_max(
         pos2(rect.left() + GUTTER, rect.top() + 16.0),
-        vec2(rect.width() - 2.0 * GUTTER, 32.0),
+        pos2(right, rect.top() + 48.0),
     );
     ui.scope_builder(
         UiBuilder::new()
@@ -500,20 +508,11 @@ fn version_page(app: &mut App, ui: &mut Ui, rect: Rect, build: &Build) {
         },
     );
     let below = bar.bottom() + 16.0;
-    let with_contents = rect.width() >= CONTENTS_FROM;
     let contents = Rect::from_min_max(
         pos2(rect.left() + GUTTER, below),
         pos2(rect.left() + GUTTER + CONTENTS, rect.bottom()),
     );
-    let text_left = if with_contents {
-        contents.right() + 24.0
-    } else {
-        rect.left() + GUTTER
-    };
-    let text = Rect::from_min_max(
-        pos2(text_left, below),
-        pos2(rect.right() - GUTTER, rect.bottom()),
-    );
+    let text = Rect::from_min_max(pos2(text_left, below), pos2(right, rect.bottom()));
     // The sections' headers as they lie this frame, to light the one read in the contents
     let mut headers: Vec<(String, f32)> = Vec::new();
     let jump = app.notes_jump.take();
@@ -804,10 +803,12 @@ fn card(
     };
     // The picture grows by a few hundredths under the pointer, within its frame
     let grown = image.expand2(image.size() * 0.03 * hover);
-    ui.scope_builder(UiBuilder::new().max_rect(image), |ui| {
-        ui.set_clip_rect(image.intersect(ui.clip_rect()));
-        assets::cover(ui, Picture::ALL[picture % Picture::ALL.len()], grown);
-    });
+    // Children that take no room in the row: the card took it
+    {
+        let mut child = ui.new_child(UiBuilder::new().max_rect(image));
+        child.set_clip_rect(image.intersect(ui.clip_rect()));
+        assets::cover(&child, Picture::ALL[picture % Picture::ALL.len()], grown);
+    }
     let stops: &[(f32, f32)] = if large {
         &[(0.0, 0.1), (0.45, 0.2), (1.0, 0.95)]
     } else {
@@ -826,11 +827,13 @@ fn card(
         )
     };
     let notes = app.notes_of(ctx, build).cloned();
-    ui.scope_builder(
-        UiBuilder::new()
-            .max_rect(text)
-            .layout(egui::Layout::bottom_up(egui::Align::Min)),
-        |ui| {
+    {
+        let ui = &mut ui.new_child(
+            UiBuilder::new()
+                .max_rect(text)
+                .layout(egui::Layout::bottom_up(egui::Align::Min)),
+        );
+        {
             ui.set_clip_rect(text.intersect(ui.clip_rect()));
             ui.spacing_mut().item_spacing.y = 8.0;
             // Bottom up: the points first
@@ -876,8 +879,8 @@ fn card(
                     RichText::new(s).color(c::FG_2).size(12.5)
                 });
             });
-        },
-    );
+        }
+    }
     let painter = ui.painter();
     painter.rect_stroke(
         rect,
