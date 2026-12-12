@@ -174,7 +174,8 @@ impl Flight {
         let seconds = took.max(std::mem::replace(&mut self.took, took));
         assert!(
             turned < 4.0 + 40.0 * seconds.as_secs_f32(),
-            "the view turned by {turned} degrees in {seconds:?}, in {:?}",
+            "the view turned by {turned} degrees in {seconds:?}, in {:?}, the ship at {at}, \
+             going at {velocity}",
             now.frame
         );
         if now.frame != self.last.frame {
