@@ -185,16 +185,17 @@
 					<div class="window">
 						<span class="label">Lines of code · {label}</span>
 						{#if w.code_added !== undefined && w.code_removed !== undefined}
+							{@const net = w.code_added - w.code_removed}
 							<span class="value"
-								><span class="plus">+{big(w.code_added)}</span>
-								<span class="minus">−{big(w.code_removed)}</span></span
+								><span class={net >= 0 ? 'plus' : 'minus'}
+									>{net >= 0 ? '+' : '−'}{big(Math.abs(net))}</span
+								></span
 							>
 						{/if}
 						<span class="sub"
-							>all files <span class="plus">+{num(w.added)}</span>
-							<span class="minus">−{num(w.removed)}</span> · net {w.added - w.removed >= 0
-								? '+'
-								: '−'}{num(Math.abs(w.added - w.removed))}</span
+							>all files {w.added - w.removed >= 0 ? '+' : '−'}{num(
+								Math.abs(w.added - w.removed)
+							)}</span
 						>
 					</div>
 				{/each}
