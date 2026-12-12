@@ -263,6 +263,26 @@ pub enum Request {
         queue: bool,
         shapes: Vec<ShapeOrder>,
     },
+    /// How a body fights, flees and eats: the fields given change, the others stay.
+    BodyDoctrine {
+        body: Body,
+        #[serde(default)]
+        posture: Option<super::brain::instincts::Posture>,
+        #[serde(default)]
+        protect: Option<Vec<String>>,
+        #[serde(default)]
+        engage: Option<f32>,
+        #[serde(default)]
+        retreat: Option<u32>,
+        #[serde(default)]
+        eat: Option<u8>,
+        #[serde(default)]
+        weapon: Option<String>,
+        #[serde(default)]
+        never_hit: Option<Vec<String>>,
+        #[serde(default)]
+        after: Option<super::brain::instincts::After>,
+    },
     /// The Claude player writes in the chat.
     BodySay { body: Body, text: String },
     /// What the bodies remember of the world, near a body; or sets their base.
@@ -370,6 +390,7 @@ impl Request {
                 | Self::BodySay { .. }
                 | Self::BodyState { .. }
                 | Self::BodyMemory { .. }
+                | Self::BodyDoctrine { .. }
         ) || self.body_order().is_some()
     }
 

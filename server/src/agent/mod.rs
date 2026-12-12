@@ -1032,6 +1032,7 @@ pub fn agent_requests_system(
             | Request::BodySay { .. }
             | Request::BodyState { .. }
             | Request::BodyMemory { .. }
+            | Request::BodyDoctrine { .. }
             | Request::BodyBuild { .. } => reply.send(error("taken above")),
             Request::Act { steps } => {
                 if steps.is_empty() || steps.len() > hands::MAX_STEPS {
@@ -1083,6 +1084,29 @@ fn body_request(
             reply.send(answer);
         }
         Request::BodyState { body, wait } => bodies.state(world_map, host, body, wait, reply),
+        Request::BodyDoctrine {
+            body,
+            posture,
+            protect,
+            engage,
+            retreat,
+            eat,
+            weapon,
+            never_hit,
+            after,
+        } => {
+            let change = body::DoctrineChange {
+                posture,
+                protect,
+                engage,
+                retreat,
+                eat,
+                weapon,
+                never_hit,
+                after,
+            };
+            reply.send(bodies.doctrine(host, body, change));
+        }
         Request::BodyMemory {
             body,
             kind,

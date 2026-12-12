@@ -2124,6 +2124,117 @@ mod bodies {
         });
     }
 
+    /// A hostile that walks at its prey and strikes it in reach, read from the content.
+    fn a_melee_hunter() -> shared::world::MobKind {
+        shared::world::MobKind::ALL
+            .into_iter()
+            .filter(|kind| kind.is_hostile() && !kind.is_projectile() && kind.walk_speed() > 0.0)
+            .filter(|kind| kind.hunt().is_some())
+            .filter(|kind| kind.strike().is_some_and(|strike| strike.reach <= 2.0))
+            .min_by_key(|kind| kind.health())
+            .expect("a hostile that strikes in reach")
+    }
+
+    /// The item that strikes hardest, read from the content.
+    fn the_best_weapon() -> shared::world::ItemId {
+        shared::world::ItemId::ENGINE
+            .into_iter()
+            .filter(|item| item.get_max_stack() == 1)
+            .max_by_key(|item| item.attack_damage())
+            .unwrap()
+    }
+
+    fn put_in_slot(desk: &mut Desk, id: u64, slot: u32, item: shared::world::ItemId) {
+        let mut world_map = desk.app.world_mut().resource_mut::<ServerWorldMap>();
+        let player = world_map.players.get_mut(&id).unwrap();
+        player.inventory.inner.insert(
+            slot,
+            shared::world::ItemStack {
+                item_id: item,
+                item_type: item.get_default_type(),
+                nb: 1,
+            },
+        );
+    }
+
+    /// The bug caught: a body played by Claude stood still under the blows of a hostile until
+    /// Claude, polling, noticed it, and lost its task if it fought. With no order about it, the
+    /// Claude player strikes back at a hostile hunting it, kills it before it dies, and then
+    /// walks on to where it was going.
+    #[test]
+    fn a_hunted_body_strikes_back_unordered_kills_the_hostile_and_resumes_its_task() {
+        let mut desk = desk();
+        spawn(&mut desk);
+        let id = desk
+            .app
+            .world()
+            .resource::<AgentBridge>()
+            .bodies
+            .claude()
+            .unwrap();
+        put_in_slot(&mut desk, id, 0, the_best_weapon());
+        let goal = Vec3::new(-12.5, 1.0, 12.5);
+        desk.done(
+            MAIN_THREAD,
+            json!({ "op": "body_go", "body": "claude", "to": goal.to_array() }),
+        );
+        let mob = {
+            let mut world_map = desk.app.world_mut().resource_mut::<ServerWorldMap>();
+            let feet = world_map.players[&id].position - Vec3::Y * 0.9;
+            let kind = a_melee_hunter();
+            let mut mob = shared::world::ServerMob::new(kind, feet + Vec3::new(5.0, 0.0, 0.0));
+            mob.position += Vec3::Y * mob.height / 2.0;
+            mob.target = shared::world::MobTarget::Player(id);
+            let mob_id = world_map.mobs.keys().max().map_or(1, |id| id + 1);
+            world_map.mobs.insert(mob_id, mob);
+            mob_id
+        };
+        desk.until(|desk| {
+            let world_map = desk.app.world().resource::<ServerWorldMap>();
+            !world_map.mobs.contains_key(&mob) || world_map.players[&id].is_dead()
+        });
+        let world_map = desk.app.world().resource::<ServerWorldMap>();
+        assert!(!world_map.players[&id].is_dead(), "the body died first");
+        assert!(!world_map.mobs.contains_key(&mob), "the hostile is dead");
+        let state = finished(&mut desk, "claude");
+        assert_eq!(state["order"]["state"], "done", "{state}");
+        let feet = feet_of(&claude_player(&desk));
+        assert!(
+            feet.distance(goal) < 1.5,
+            "the walk went on to its goal: {feet}"
+        );
+    }
+
+    /// The bug caught: a body struck back at whoever hurt it, a player too. Hurt with a player
+    /// beside it and no hostile near, the Claude player never strikes, and the player keeps its
+    /// health.
+    #[test]
+    fn a_body_never_strikes_a_player_with_the_default_doctrine() {
+        let mut desk = desk();
+        spawn(&mut desk);
+        let id = desk
+            .app
+            .world()
+            .resource::<AgentBridge>()
+            .bodies
+            .claude()
+            .unwrap();
+        put_in_slot(&mut desk, id, 0, the_best_weapon());
+        let health = desk.player().health;
+        {
+            let mut world_map = desk.app.world_mut().resource_mut::<ServerWorldMap>();
+            world_map.mobs.clear();
+            world_map.players.get_mut(&id).unwrap().health -= 3;
+        }
+        for _ in 0..shared::TICKS_PER_SECOND * 3 {
+            desk.app.update();
+            let world_map = desk.app.world().resource::<ServerWorldMap>();
+            let orders = &world_map.bots.driver(id).unwrap().orders;
+            assert!(orders.attack.is_none() && !orders.strike, "{orders:?}");
+        }
+        assert!(desk.player().health >= health, "the player was struck");
+    }
+
     /// The `Pilot` frames and `Piloting` news the game of the player was told.
     fn piloting(news: &[ClaudeNews]) -> (Vec<bool>, usize) {
         let switches = news

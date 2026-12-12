@@ -27,6 +27,7 @@ use shared::{HOTBAR_SLOTS, TICKS_PER_SECOND};
 
 use super::api::{self, error, ok};
 use super::brain::build::{self, BuildSkill};
+use super::brain::instincts::{After, Posture};
 use super::brain::memory::{MemoryKind, WorldMemory};
 use super::brain::skill::{Skill, SkillCtx, Step};
 use super::brain::{BodyEvent, Brain};
@@ -103,6 +104,21 @@ pub enum Control {
     Dismiss,
     /// Stops the order of the body: it stands still.
     Stop,
+    /// Lets the body go on with its task after a fight it asked about.
+    Resume,
+}
+
+/// What `body_doctrine` changes of the doctrine of a body: the fields given.
+#[derive(Debug, Clone, Default)]
+pub struct DoctrineChange {
+    pub posture: Option<Posture>,
+    pub protect: Option<Vec<String>>,
+    pub engage: Option<f32>,
+    pub retreat: Option<u32>,
+    pub eat: Option<u8>,
+    pub weapon: Option<String>,
+    pub never_hit: Option<Vec<String>>,
+    pub after: Option<After>,
 }
 
 /// An order of a body, as the tools give it (`api::Request::body_order`).
@@ -563,6 +579,13 @@ impl Bodies {
                 }
                 Err(why) => (error(why), None),
             },
+            (body, Control::Resume) => match self.player_of(body, host) {
+                Ok(_) => {
+                    self.brain_mut(body).instincts.release();
+                    (ok(json!({})), None)
+                }
+                Err(why) => (error(why), None),
+            },
             (Body::Claude, _) => (
                 error("the Claude player is spawned and dismissed: its hand is yours"),
                 None,
@@ -813,6 +836,57 @@ impl Bodies {
             })
             .collect();
         ok(json!({ "things": things, "more": near.len().saturating_sub(MEMORY_LISTED) }))
+    }
+
+    /// Changes the doctrine of `body` as `change` says: the doctrine then, or why not.
+    pub fn doctrine(&mut self, host: PlayerId, body: Body, change: DoctrineChange) -> Value {
+        if let Err(why) = self.player_of(body, host) {
+            return error(why);
+        }
+        let weapon = match change.weapon.as_deref() {
+            None | Some("") => None,
+            Some(name) => match crate::network::names::item(name) {
+                Ok(item) => Some(item),
+                Err(why) => return error(why),
+            },
+        };
+        if change
+            .engage
+            .is_some_and(|engage| !(0.0..=32.0).contains(&engage))
+        {
+            return error("`engage` is 0 to 32 blocks");
+        }
+        if change.retreat.is_some_and(|retreat| retreat > 20)
+            || change.eat.is_some_and(|eat| eat > 20)
+        {
+            return error("`retreat` and `eat` are 0 to 20");
+        }
+        let doctrine = &mut self.brain_mut(body).doctrine;
+        if let Some(posture) = change.posture {
+            doctrine.posture = posture;
+        }
+        if let Some(protect) = change.protect {
+            doctrine.protect = protect;
+        }
+        if let Some(engage) = change.engage {
+            doctrine.engage = engage;
+        }
+        if let Some(retreat) = change.retreat {
+            doctrine.retreat = retreat;
+        }
+        if let Some(eat) = change.eat {
+            doctrine.eat = eat;
+        }
+        if change.weapon.is_some() {
+            doctrine.weapon = weapon;
+        }
+        if let Some(never_hit) = change.never_hit {
+            doctrine.never_hit = never_hit;
+        }
+        if let Some(after) = change.after {
+            doctrine.after = after;
+        }
+        ok(json!({ "doctrine": doctrine.view() }))
     }
 
     /// Remembers the base of the bodies at `at`, in place of the last one.
@@ -1359,8 +1433,9 @@ pub fn tools() -> Vec<Value> {
              beside the player, a real player of the world under its rules (in survival: its \
              own inventory, empty at first, health, hunger, death and respawn), that you play \
              with the other tools; `dismiss` takes it away. `stop`: the body drops its order \
-             and stands still.",
-            json!({ "action": { "enum": ["take_hand", "give_back", "spawn", "dismiss", "stop"] } }),
+             and stands still. `resume`: the body goes on with its task after a fight it \
+             asked you about (doctrine `after: ask`).",
+            json!({ "action": { "enum": ["take_hand", "give_back", "spawn", "dismiss", "stop", "resume"] } }),
             &["action"],
         ),
         body_tool(
@@ -1474,6 +1549,32 @@ pub fn tools() -> Vec<Value> {
                 most), answers once the queue is done, or when the time is up."
             ),
             json!({ "wait": { "type": "number" } }),
+            &[],
+        ),
+        body_tool(
+            "body_doctrine",
+            "How the body fights, flees and eats by itself, at every tick, its task on hold \
+             meanwhile and picked up after: it saves its life first (low on health, up a \
+             pillar or away, then it eats), then fights what hunts it or those it protects, \
+             gets ready when a hostile is seen, plays its task, and eats when hungry. Only the \
+             fields given change; the answer is the doctrine. `posture`: `defend` (default), \
+             `flee`, `ignore` (its task first, its life still saved). `protect`: names of \
+             players whose hunters it fights. `engage`: how near a hostile hunting it comes \
+             before it fights (blocks, 8). `retreat`: the health it retreats under (of 20, 6). \
+             `eat`: the food it eats under when idle (of 20, 14; at half, at once). `weapon`: \
+             the item it fights with (the best it holds by default). `never_hit`: kinds of \
+             mobs it leaves alone; it never strikes a player, a tamed animal nor a peaceful \
+             one. `after`: `resume` its task after a fight (default) or `ask` you first.",
+            json!({
+                "posture": { "enum": ["defend", "flee", "ignore"] },
+                "protect": { "type": "array", "items": { "type": "string" } },
+                "engage": { "type": "number" },
+                "retreat": { "type": "integer" },
+                "eat": { "type": "integer" },
+                "weapon": { "type": "string" },
+                "never_hit": { "type": "array", "items": { "type": "string" } },
+                "after": { "enum": ["resume", "ask"] },
+            }),
             &[],
         ),
         body_tool(

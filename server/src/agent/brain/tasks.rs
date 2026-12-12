@@ -11,6 +11,7 @@ use shared::players::inventory::InventoryAction;
 use shared::TICKS_PER_SECOND;
 
 use super::events::BodyEvent;
+use super::instincts::{Doctrine, Instincts, Reaction};
 use super::skill::{Skill, SkillCtx, Step};
 use crate::bots::BotOrders;
 
@@ -62,6 +63,10 @@ pub struct Brain {
     slot: Option<u32>,
     /// What happened to the body, until it is taken (`take_events`).
     events: VecDeque<BodyEvent>,
+    /// How it fights, flees and eats.
+    pub doctrine: Doctrine,
+    /// Its instincts, which put the queue on hold.
+    pub instincts: Instincts,
 }
 
 impl Brain {
@@ -74,6 +79,7 @@ impl Brain {
 
     /// Puts `skill` at the end of the queue.
     pub fn push_back(&mut self, skill: Box<dyn Skill>) {
+        self.instincts.release();
         if self.queue.is_empty() {
             self.ticks = 0;
             self.last = None;
@@ -91,6 +97,7 @@ impl Brain {
     /// Replaces the queue with `skill`.
     pub fn replace(&mut self, skill: Box<dyn Skill>) {
         self.clear();
+        self.instincts.release();
         self.last = None;
         self.queue.push_back(skill);
     }
@@ -158,9 +165,47 @@ impl Brain {
         }
     }
 
+    /// One tick of the body: its instincts first, which may put the queue on hold; then the
+    /// queue.
+    pub fn play(&mut self, ctx: &SkillCtx) -> Played {
+        let mut events = Vec::new();
+        let progress = self.current_progress();
+        let reaction = self
+            .instincts
+            .react(ctx, &self.doctrine, progress, &mut events);
+        for event in events {
+            self.emit(event);
+        }
+        match reaction {
+            Reaction::Act(mut played) => {
+                played.orders.slot = played.orders.slot.or(self.slot);
+                if let Some(slot) = played.orders.slot {
+                    self.slot = Some(slot);
+                }
+                self.stuck = 0;
+                played
+            }
+            Reaction::Glance(at) => {
+                let mut played = self.play_queue(ctx);
+                let orders = &mut played.orders;
+                let busy = orders.mine.is_some()
+                    || orders.place.is_some()
+                    || orders.strike
+                    || orders.attack.is_some()
+                    || orders.use_item
+                    || orders.look_at.is_some();
+                if !busy {
+                    orders.look_at = Some(at);
+                }
+                played
+            }
+            Reaction::Nothing => self.play_queue(ctx),
+        }
+    }
+
     /// One tick of the queue: the first skill plays; one done gives the turn to the next, one
     /// failed drops the queue (its steps after it counted on it).
-    pub fn play(&mut self, ctx: &SkillCtx) -> Played {
+    fn play_queue(&mut self, ctx: &SkillCtx) -> Played {
         let mut played = Played {
             orders: self.rest(),
             actions: Vec::new(),
