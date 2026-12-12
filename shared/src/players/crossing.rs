@@ -2,8 +2,11 @@
 //! `docs/rfcs/solar-system.md`): afoot, adrift, gliding or flying, it goes from one to another in
 //! the shared simulation, at the tick its input is simulated at, so that the client predicts
 //! the crossing the server makes. Aboard, the vehicle crosses, on the server, and takes it along.
+//!
+//! So does a player who walks past the edge of a sheet of a round world (`world::globe`): it goes
+//! on over the next one, with everything that holds it there.
 
-use bevy::math::Vec3;
+use bevy::math::{Vec2, Vec3};
 
 use super::{movement::let_go_of_places, Player};
 use crate::{
@@ -29,6 +32,54 @@ fn nearest_gravity(down: Vec3) -> Gravity {
             along(a).total_cmp(&along(b))
         })
         .unwrap_or_default()
+}
+
+/// Takes `player` over the edge of the sheet it is past, if it is: its place, its motion and
+/// what holds it to the land are turned with it, so that nothing is felt of it. Keeps it out of
+/// the corners of the sheets (`Sheets::corner`). Returns the crossing.
+pub(super) fn cross_edges(player: &mut Player, world: &ChunkMap) -> Option<Crossing> {
+    if player.deck.is_some() {
+        return None;
+    }
+    let sheets = world.globes().at(player.position)?;
+    let (gap, from) = sheets.corner_gap(player.position.x, player.position.z);
+    if gap < sheets.corner {
+        let out = from.try_normalize().unwrap_or(Vec3::X);
+        player.position += out * (sheets.corner - gap);
+    }
+    let seam = sheets.seam(player.position.x, player.position.z)?;
+    let crossing = seam.crossing(player.position);
+    player.portal_rest = None;
+    player.position = crossing.to;
+    player.velocity = seam.way(player.velocity);
+    player.gravity = Gravity::from_pull(seam.step(player.gravity.pull())).unwrap_or(player.gravity);
+    let across = |way: Vec2| {
+        let turned = seam.way(Vec3::new(way.x, 0.0, way.y));
+        Vec2::new(turned.x, turned.z)
+    };
+    player.pace = across(player.pace);
+    let footwork = &mut player.footwork;
+    footwork.bracer_heading = across(footwork.bracer_heading);
+    footwork.jet_thrust = seam.way(footwork.jet_thrust);
+    if let Some(rope) = &mut footwork.rope {
+        rope.anchor = seam.point(rope.anchor);
+        rope.block = seam.cell(rope.block);
+        rope.face = seam.step(rope.face);
+    }
+    if let Some(cling) = &mut footwork.cling {
+        cling.wall = seam.way(cling.wall);
+    }
+    if let Some(mantle) = &mut footwork.mantle {
+        mantle.from = seam.point(mantle.from);
+        mantle.to = seam.point(mantle.to);
+        mantle.exit = across(mantle.exit);
+    }
+    // a cable is strung between two places of one sheet
+    footwork.zip = None;
+    let camera = &mut player.camera_transform;
+    camera.translation = seam.point(camera.translation);
+    camera.rotation = crossing.turn * camera.rotation;
+    Some(crossing)
 }
 
 /// Takes `player`, moved by `action`, to the frame it went into, if it left its own, and pushes

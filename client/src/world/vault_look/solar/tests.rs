@@ -32,6 +32,7 @@ fn planet(centre: IVec3, orbit: Orbit, air: f32) -> Planet {
         patches: BlockId::Sand,
         poles: BlockId::Ice,
         terrain: Terrain::Craters,
+        sheets: None,
     }
 }
 
@@ -54,6 +55,7 @@ fn system() -> Arc<Solar> {
             planet(IVec3::new(0, 4100, 0), moon_orbit(5200., 8), 0.),
             planet(IVec3::new(4000, 4100, 0), orbit, 0.4),
         ],
+        land: None,
         belt: None,
     };
     solar.check().unwrap();

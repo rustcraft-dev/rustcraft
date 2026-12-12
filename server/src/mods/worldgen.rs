@@ -41,9 +41,9 @@ use super::{ModLimits, Notice};
 
 // The bindings of the world `worldgen`, generated once in their own crate
 use rc_modhost::worldgen::{
-    Body as WorldgenBody, CellFacing, LiquidLevel, Orbit as WorldgenOrbit, Solar as WorldgenSolar,
-    TerrainLook, Vault as WorldgenVault, Way, Worldgen, WorldgenPre,
-    ZoneGravity as WorldgenZoneGravity,
+    Body as WorldgenBody, CellFacing, LiquidLevel, Orbit as WorldgenOrbit,
+    Sheets as WorldgenSheets, Solar as WorldgenSolar, TerrainLook, Vault as WorldgenVault, Way,
+    Worldgen, WorldgenPre, ZoneGravity as WorldgenZoneGravity,
 };
 
 /// The last id given to a component of a worldgen mod: each is unique in the process, so that
@@ -886,6 +886,19 @@ fn declared_of(body: WorldgenBody) -> Result<DeclaredBody, String> {
     })
 }
 
+/// The engine's sheets of the mod API's `sheets` (`Sheets::check` tells whether they are sound).
+pub(super) fn sheets_of(sheets: WorldgenSheets) -> shared::world::Sheets {
+    shared::world::Sheets {
+        side: sheets.side,
+        pitch: sheets.pitch,
+        middle: bevy::math::IVec2::new(sheets.middle_x, sheets.middle_z),
+        sea: sheets.sea,
+        bottom: sheets.bottom,
+        top: sheets.top,
+        corner: sheets.corner,
+    }
+}
+
 /// The engine's solar system of the mod API's `solar`, or why it is nonsense: a planet that is
 /// no sound body (`declared_of`), or a system that does not hold together (`Solar::check`).
 fn solar_of(solar: WorldgenSolar) -> Result<Solar, String> {
@@ -918,6 +931,7 @@ fn solar_of(solar: WorldgenSolar) -> Result<Solar, String> {
                 return Err(told(format!("its look {look} is no block")));
             }
         }
+        let sheets = planet.sheets.map(sheets_of);
         planets.push(Planet {
             body: Body {
                 round: true,
@@ -933,6 +947,7 @@ fn solar_of(solar: WorldgenSolar) -> Result<Solar, String> {
                 TerrainLook::Dunes => solar::Terrain::Dunes,
                 TerrainLook::Cracks => solar::Terrain::Cracks,
             },
+            sheets,
             id: planet.id,
         });
     }
@@ -954,6 +969,8 @@ fn solar_of(solar: WorldgenSolar) -> Result<Solar, String> {
         floor: solar.space_floor,
         planets,
         belt,
+        // the world's, not the pack's
+        land: None,
     };
     system.check()?;
     Ok(system)

@@ -16,13 +16,21 @@
 //! its flat land is wrapped around the ball (`Solar::view`), so one who comes back over another
 //! side of the Earth comes down on other land, its down the ball's middle.
 //!
+//! The ground of a round world (`globe`) is in six sheets in place of a ball: the round Earth's
+//! (`Solar::land`) and the moon's (`Planet::sheets`). Their places of the ball are those of the
+//! sheets, one for all, the axes of the map lying on the ball as the sheets do, and the height
+//! goes up as `Sheets::swell`, so that what is seen of them is the same on both sides of a
+//! crossing.
+//!
 //! Time is the world's clock, in ticks and parts of a tick: the moon keeps the pace of the sun.
 
 use std::f32::consts::{PI, TAU};
 
-use bevy::math::{IVec2, IVec3, Quat, Vec2, Vec3};
+use bevy::math::{DVec3, IVec2, IVec3, Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
+use crate::gravity::{Gravity, Pull};
+use crate::world::globe::Sheets;
 use crate::world::{BlockId, Body, SEA_LEVEL};
 use crate::{CHUNK_SIZE, TICKS_PER_SECOND, WORLD_TICK_RATIO};
 
@@ -57,7 +65,7 @@ const EDGE_SPEED: f32 = 20.0;
 const FLOOR_MARGIN: f32 = 400.0;
 /// How far from the place a traveller was last seen at `crossing_between` takes it to have
 /// crossed.
-const CROSSED_NEAR: f32 = 200.0;
+pub(crate) const CROSSED_NEAR: f32 = 200.0;
 
 /// The time of the planets at a real-time tick: that of the server's world, and parts of a tick
 /// of it. Kept by the map (`ChunkMap::planet_clock`) and sent when it changes, so that the
@@ -152,20 +160,113 @@ pub struct Planet {
     pub patches: BlockId,
     pub poles: BlockId,
     pub terrain: Terrain,
+    /// Its ground, where it is six sheets in place of a ball of blocks (`globe`): `body` then
+    /// only says how large it is seen and how it pulls.
+    #[serde(default)]
+    pub sheets: Option<Sheets>,
 }
+
+/// How far under the top of a planet's sheets one leaves them for space.
+const SHEETS_SLACK: f32 = 32.0;
+/// The height over the ground of a planet of sheets up to which it pulls whole.
+const SHEETS_WHOLE: f32 = 48.0;
 
 impl Planet {
     /// How far from its middle its frame goes.
     pub fn domain(&self) -> f32 {
-        self.body.reach() + DOMAIN_MARGIN
+        match &self.sheets {
+            Some(sheets) => sheets.radius() as f32 * self.swell(sheets, self.ceiling(sheets)),
+            None => self.body.reach() + DOMAIN_MARGIN,
+        }
+    }
+
+    /// The box of the map its home is in.
+    fn home_box(&self) -> (Vec3, Vec3) {
+        if let Some(sheets) = &self.sheets {
+            let reach = sheets.pitch as f32 * 1.5;
+            let corner = |by: f32, y: i32| {
+                Vec3::new(
+                    sheets.middle.x as f32 + by,
+                    y as f32,
+                    sheets.middle.y as f32 + by,
+                )
+            };
+            return (corner(-reach, sheets.bottom), corner(reach, sheets.top));
+        }
+        let (middle, size) = (self.body.middle(), self.domain() + SLACK);
+        (middle - size, middle + size)
+    }
+
+    /// The height over which one leaves its sheets for space.
+    fn ceiling(&self, sheets: &Sheets) -> f32 {
+        sheets.top as f32 - SHEETS_SLACK - HYSTERESIS
+    }
+
+    fn swell(&self, sheets: &Sheets, y: f32) -> f32 {
+        sheets.swell(f64::from(y)) as f32
+    }
+
+    /// Whether the point `at` of the map is around its home.
+    fn holds(&self, at: Vec3) -> bool {
+        match &self.sheets {
+            Some(sheets) => sheets.holds(at),
+            None => {
+                let reach = self.domain() + SLACK;
+                self.body.middle().distance_squared(at) < reach * reach
+            }
+        }
+    }
+
+    /// How high `point` is over its ground, in blocks, and how high its field ends.
+    fn height(&self, point: Vec3) -> (f32, f32) {
+        match &self.sheets {
+            Some(sheets) => {
+                let sea = sheets.sea as f32;
+                (point.y - sea, self.ceiling(sheets) - sea)
+            }
+            None => (
+                self.body.norm(point) - self.body.half,
+                self.body.reach() - self.body.half,
+            ),
+        }
     }
 
     /// The density of its air at `point`, near its home.
     pub fn air_at(&self, point: Vec3) -> f32 {
-        let high = self.body.norm(point) - self.body.half;
-        let thick = self.body.reach() - self.body.half;
+        let (high, thick) = self.height(point);
         self.air * (1.0 - high / thick).clamp(0.0, 1.0)
     }
+
+    /// What pulls a body at `point` over its sheets, if it has some and `point` is there: down,
+    /// as strongly everywhere on its ground, then fading until its field ends.
+    pub fn sheets_pull(&self, point: Vec3) -> Option<Pull> {
+        self.sheets.filter(|sheets| sheets.holds(point))?;
+        let (high, thick) = self.height(point);
+        let fade = ((thick - high) / (thick - SHEETS_WHOLE)).clamp(0.0, 1.0);
+        Some(Pull {
+            gravity: Gravity::Down,
+            weight: self.body.strength * fade,
+        })
+    }
+}
+
+/// Where the point `at` of the map of `sheets` is on a ball of radius `radius`, from its middle,
+/// and how its axes lie there.
+fn on_ball(sheets: &Sheets, radius: f32, at: Vec3) -> (Vec3, Quat) {
+    let (turn, _) = sheets.lay(f64::from(at.x), f64::from(at.z));
+    let far = f64::from(radius) * sheets.swell(f64::from(at.y));
+    let out = sheets.out(f64::from(at.x), f64::from(at.z));
+    ((out * far).as_vec3(), turn.as_quat())
+}
+
+/// The other way round: the point of the map of `sheets` at `from` from the middle of a ball of
+/// radius `radius`.
+fn off_ball(sheets: &Sheets, radius: f32, from: Vec3) -> Vec3 {
+    let from = from.as_dvec3();
+    let far = from.length().max(1.0);
+    let column = sheets.column_under(from.try_normalize().unwrap_or(DVec3::Y));
+    let y = sheets.height_of(far / f64::from(radius));
+    Vec3::new(column.x as f32, y as f32, column.y as f32)
 }
 
 /// A ring of asteroids around the Earth: between two distances from its middle, and within
@@ -216,6 +317,11 @@ pub struct Solar {
     pub floor: i32,
     pub planets: Vec<Planet>,
     pub belt: Option<Belt>,
+    /// The sheets of the ground of the Earth, in a round world (`WorldGenSettings::round`): the
+    /// server sets it. Flat without: its land is then wrapped around the ball from a point of
+    /// its own for each traveller (`anchor_of`).
+    #[serde(default)]
+    pub land: Option<Sheets>,
 }
 
 /// Where a point of the map is in space: its place in the coordinates of the open space, and
@@ -295,8 +401,20 @@ impl Solar {
                 return told("has no orbit");
             }
             let size = planet.domain() + SLACK;
-            let home = planet.body.middle();
-            if home.y + size >= floor || home.y - size <= self.ceiling as f32 + HYSTERESIS {
+            if let Some(sheets) = &planet.sheets {
+                if let Err(why) = sheets.check() {
+                    return told(&format!("has no ground: {why}"));
+                }
+                if (planet.body.half - sheets.radius() as f32).abs() > 1.0 {
+                    return told("is not as large as its sheets");
+                }
+                let tall = (sheets.top - sheets.sea) as f32;
+                if tall <= SHEETS_WHOLE + SHEETS_SLACK + HYSTERESIS || tall > 1024.0 {
+                    return told("has its ground too near its ceiling, or too far");
+                }
+            }
+            let (low, high) = planet.home_box();
+            if high.y >= floor || low.y <= self.ceiling as f32 + HYSTERESIS {
                 return told("has its home out of the heights between the ceiling and the space");
             }
             if orbit.radius + size > self.edge || orbit.radius - size < self.shell() {
@@ -309,7 +427,9 @@ impl Solar {
             }
             for other in &self.planets[rank + 1..] {
                 let apart = size + other.domain() + SLACK;
-                if other.body.middle().distance(home) < apart {
+                let (other_low, other_high) = other.home_box();
+                let meet = low.cmple(other_high).all() && other_low.cmple(high).all();
+                if meet {
                     return told(&format!("has its home in that of {}", other.id));
                 }
                 if (other.orbit.radius - orbit.radius).abs() < apart {
@@ -325,10 +445,7 @@ impl Solar {
         if at.y >= self.floor as f32 {
             return Frame::Space;
         }
-        let home = self.planets.iter().position(|planet| {
-            let reach = planet.domain() + SLACK;
-            planet.body.middle().distance_squared(at) < reach * reach
-        });
+        let home = self.planets.iter().position(|planet| planet.holds(at));
         home.map_or(Frame::Earth, Frame::Planet)
     }
 
@@ -396,12 +513,29 @@ impl Solar {
             },
             Frame::Planet(rank) => {
                 let planet = &self.planets[rank];
+                if let Some(sheets) = &planet.sheets {
+                    let (from, turn) = on_ball(sheets, planet.body.half, at);
+                    return View {
+                        at: self.place(planet, time) + from,
+                        turn,
+                    };
+                }
                 View {
                     at: self.place(planet, time) + at - planet.body.middle(),
                     turn: Quat::IDENTITY,
                 }
             }
             Frame::Earth => {
+                if let Some(land) = &self.land {
+                    let (from, turn) = on_ball(land, self.earth, at);
+                    // from the ground all see the sky of the day, turned as the land is
+                    let compass = land.compass(f64::from(at.x), f64::from(at.z)) as f32;
+                    let day = Quat::from_rotation_y(-compass);
+                    return View {
+                        at: self.centre + from,
+                        turn: day.slerp(turn, self.wrapping(at.y)),
+                    };
+                }
                 let turn = self.wrapped(Vec2::new(at.x, at.z), anchor, self.wrapping(at.y));
                 let high = self.earth + at.y - SEA_LEVEL as f32;
                 View {
@@ -414,7 +548,16 @@ impl Solar {
 
     /// The distance from the middle of the Earth at which its frame ends.
     fn shell(&self) -> f32 {
+        if let Some(land) = &self.land {
+            return self.earth * land.swell(f64::from(self.ceiling)) as f32;
+        }
         self.earth + (self.ceiling - SEA_LEVEL) as f32
+    }
+
+    /// The farthest from the middle of a round Earth one comes out of it: whoever was higher than
+    /// its ceiling (teleported) leaves from there too.
+    fn out_most(&self) -> f32 {
+        self.shell() + 2.0 * HYSTERESIS
     }
 
     /// The jump to another frame that a traveller at `at` makes at `time`, if it left its own.
@@ -446,6 +589,15 @@ impl Solar {
                 if at.y < self.ceiling as f32 + HYSTERESIS {
                     return None;
                 }
+                if let Some(land) = &self.land {
+                    let (from, turn) = on_ball(land, self.earth, at);
+                    return Some(Crossing {
+                        from: at,
+                        to: self.centre + from.normalize() * from.length().min(self.out_most()),
+                        turn,
+                        boost: Vec3::ZERO,
+                    });
+                }
                 // whoever was higher (the old asteroids) leaves from the ceiling too
                 let height = self.shell() + HYSTERESIS;
                 let turn = self.wrapped(column, *anchor, 1.0);
@@ -458,6 +610,18 @@ impl Solar {
             }
             Frame::Planet(rank) => {
                 let planet = &self.planets[rank];
+                if let Some(sheets) = &planet.sheets {
+                    if at.y < planet.ceiling(sheets) + HYSTERESIS {
+                        return None;
+                    }
+                    let (from, turn) = on_ball(sheets, planet.body.half, at);
+                    return Some(Crossing {
+                        from: at,
+                        to: self.place(planet, time) + from,
+                        turn,
+                        boost: speed(planet),
+                    });
+                }
                 let out = at - planet.body.middle();
                 if out.length() < planet.domain() + HYSTERESIS {
                     return None;
@@ -472,6 +636,16 @@ impl Solar {
             Frame::Space => {
                 let out = at - self.centre;
                 if out.length() < self.shell() {
+                    if let Some(land) = &self.land {
+                        let to = off_ball(land, self.earth, out);
+                        let (_, turn) = on_ball(land, self.earth, to);
+                        return Some(Crossing {
+                            from: at,
+                            to,
+                            turn: turn.inverse(),
+                            boost: Vec3::ZERO,
+                        });
+                    }
                     let way = out.normalize_or(Vec3::Y);
                     let column = self.column_under(way, *anchor);
                     let turn = self.wrapped(column, *anchor, 1.0).inverse();
@@ -487,6 +661,17 @@ impl Solar {
                     let domain = planet.domain();
                     self.place(planet, time).distance_squared(at) < domain * domain
                 })?;
+                if let Some(sheets) = &planet.sheets {
+                    let out = at - self.place(planet, time);
+                    let to = off_ball(sheets, planet.body.half, out);
+                    let turn = on_ball(sheets, planet.body.half, to).1.inverse();
+                    return Some(Crossing {
+                        from: at,
+                        to,
+                        turn,
+                        boost: turn * -speed(planet),
+                    });
+                }
                 Some(Crossing {
                     from: at,
                     to: planet.body.middle() + at - self.place(planet, time),
@@ -519,13 +704,35 @@ impl Solar {
         let (from, turn, boost) = match (self.frame_of(before), self.frame_of(after)) {
             (Frame::Planet(rank), Frame::Space) => {
                 let planet = &self.planets[rank];
-                let from = planet.body.middle() + (after - self.place(planet, time));
-                (from, Quat::IDENTITY, speed(planet))
+                let out = after - self.place(planet, time);
+                if let Some(sheets) = &planet.sheets {
+                    let from = off_ball(sheets, planet.body.half, out);
+                    let turn = on_ball(sheets, planet.body.half, from).1;
+                    (from, turn, speed(planet))
+                } else {
+                    (planet.body.middle() + out, Quat::IDENTITY, speed(planet))
+                }
             }
             (Frame::Space, Frame::Planet(rank)) => {
                 let planet = &self.planets[rank];
-                let from = self.place(planet, time) + (after - planet.body.middle());
-                (from, Quat::IDENTITY, -speed(planet))
+                if let Some(sheets) = &planet.sheets {
+                    let (out, turn) = on_ball(sheets, planet.body.half, after);
+                    let turn = turn.inverse();
+                    (self.place(planet, time) + out, turn, turn * -speed(planet))
+                } else {
+                    let from = self.place(planet, time) + (after - planet.body.middle());
+                    (from, Quat::IDENTITY, -speed(planet))
+                }
+            }
+            (Frame::Earth, Frame::Space) if self.land.is_some() => {
+                let land = self.land.as_ref()?;
+                let from = off_ball(land, self.earth, after - self.centre);
+                (from, on_ball(land, self.earth, from).1, Vec3::ZERO)
+            }
+            (Frame::Space, Frame::Earth) if self.land.is_some() => {
+                let land = self.land.as_ref()?;
+                let (out, turn) = on_ball(land, self.earth, after);
+                (self.centre + out, turn.inverse(), Vec3::ZERO)
             }
             (Frame::Earth, Frame::Space) => {
                 let out = after - self.centre;
@@ -601,7 +808,12 @@ impl Solar {
                 .belt
                 .is_none_or(|belt| !belt.near(middle - self.centre, half_diagonal + 32.0)),
             Frame::Planet(rank) => {
-                let body = &self.planets[rank].body;
+                let planet = &self.planets[rank];
+                if let Some(sheets) = &planet.sheets {
+                    let high = middle.y - half_diagonal - sheets.sea as f32;
+                    return high > 2.0 * RELIEF || middle.y < sheets.bottom as f32;
+                }
+                let body = &planet.body;
                 body.middle().distance(middle) > body.half + RELIEF + half_diagonal
             }
         }
@@ -623,6 +835,12 @@ impl Solar {
             }
             Frame::Planet(rank) => {
                 let planet = &self.planets[rank];
+                if planet.sheets.is_some() {
+                    // the chunks of its ground load far under
+                    let (high, thick) = planet.height(at);
+                    let room = (high - 0.75 * thick) / (0.25 * thick);
+                    return slow + (SPACE_SPEED - slow).max(0.0) * 0.5 * room.clamp(0.0, 1.0);
+                }
                 let high = planet.body.middle().distance(at) - planet.body.reach();
                 (high / DOMAIN_MARGIN).clamp(0.0, 1.0)
             }
@@ -671,6 +889,7 @@ pub fn test_system() -> Solar {
         patches: BlockId::Stone,
         poles: BlockId::Ice,
         terrain: Terrain::Craters,
+        sheets: None,
     };
     Solar {
         earth: 1600.0,
@@ -704,7 +923,28 @@ pub fn test_system() -> Solar {
             half_width: 250.0,
             axis: Vec3::Z,
         }),
+        land: None,
     }
+}
+
+/// `test_system` in a round world: the Earth and the moon of sheets.
+#[doc(hidden)]
+pub fn round_test_system() -> Solar {
+    let mut solar = test_system();
+    solar.land = Some(Sheets::earth());
+    let ground = Sheets {
+        side: 320,
+        pitch: 576,
+        middle: IVec2::ZERO,
+        sea: 2700,
+        bottom: 2560,
+        top: 2912,
+        corner: 5.0,
+    };
+    let moon = &mut solar.planets[0];
+    moon.sheets = Some(ground);
+    moon.body.half = ground.radius() as f32;
+    solar
 }
 
 #[cfg(test)]
@@ -772,6 +1012,65 @@ mod tests {
             );
             let again = solar.crossing(after, time, true, &mut anchor);
             assert_eq!(again, None, "{at} comes back at once");
+        }
+    }
+
+    #[test]
+    fn the_round_worlds_are_left_and_come_to_at_the_same_place_of_their_ground() {
+        let solar = round_test_system();
+        assert_eq!(solar.check(), Ok(()));
+        let time = 7_300.25;
+        let moon = &solar.planets[0];
+        let star = Vec3::new(0.3, 0.9, -0.2).normalize();
+        let way = |x: f32, y: f32, z: f32| Vec3::new(x, y, z).normalize();
+        let (earth, pale) = (solar.centre, solar.place(moon, time));
+        for at in [
+            Vec3::new(3000.0, 1620.0, -2500.0),
+            Vec3::new(10_240.0, 1617.0, -3000.0),
+            earth + way(0.6, -0.8, 0.1) * (solar.shell() - 2.0),
+            earth + way(-0.2, 0.1, -0.9) * (solar.shell() - 2.0),
+            Vec3::new(40.0, 2881.0, 100.0),
+            Vec3::new(576.0, 2881.0, 620.0),
+            pale + way(0.1, -0.9, 0.5) * (moon.domain() - 2.0),
+        ] {
+            let mut anchor = IVec2::ZERO;
+            let crossing = solar
+                .crossing(at, time, true, &mut anchor)
+                .unwrap_or_else(|| panic!("{at} stays"));
+            let after = crossing.point(at);
+            assert_ne!(solar.frame_of(at), solar.frame_of(after), "{at}");
+            let (before, there) = (
+                solar.view(at, time, anchor),
+                solar.view(after, time, anchor),
+            );
+            assert!(before.at.distance(there.at) < 1.0, "{at} {after}");
+            let seen = crossing.turn * before.direction(star);
+            assert!(seen.distance(there.direction(star)) < 1e-2, "{at}");
+            assert_eq!(solar.crossing(after, time, true, &mut anchor), None, "{at}");
+            let told = solar.crossing_between(at, after, time, true).expect("told");
+            assert!(told.point(at).distance(after) < 4.0, "{at}");
+            assert!(told.turn.angle_between(crossing.turn) < 1e-2, "{at}");
+            assert!(told.boost.distance(crossing.boost) < 1e-2, "{at}");
+        }
+    }
+
+    #[test]
+    fn the_moon_of_sheets_pulls_down_everywhere_on_its_ground() {
+        let solar = round_test_system();
+        let sheets = solar.planets[0].sheets.unwrap();
+        for face in 0..6 {
+            let at = |aside: f32, high: f32| {
+                let centre = sheets.centre(face).as_vec2();
+                Vec3::new(centre.x + aside, sheets.sea as f32 + high, centre.y - aside)
+            };
+            let weight = |at: Vec3| {
+                let pull = solar.planets[0].sheets_pull(at).expect("pulled");
+                assert_eq!(pull.gravity, Gravity::Down);
+                pull.weight
+            };
+            let ground = weight(at(0.0, 2.0));
+            assert_eq!(weight(at(155.0, 20.0)), ground);
+            assert!(weight(at(0.0, 120.0)) < ground);
         }
     }
 

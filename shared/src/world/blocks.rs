@@ -887,7 +887,7 @@ impl<'de> Deserialize<'de> for BlockId {
 /// A block drawn turned is turned from its front by the direction: `Right` turns its front
 /// toward +X. The direction of a vine or a cocoa pod names the side of its cell the block
 /// holding it lies on.
-#[derive(Debug, Copy, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Copy, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum BlockDirection {
     Front,
     Right,
@@ -995,7 +995,7 @@ pub const CAMPFIRE: Aabb3d = Aabb3d {
 };
 
 /// Data associated with a given `BlockId`
-#[derive(Debug, Copy, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Copy, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct BlockData {
     pub id: BlockId,
     pub direction: BlockDirection,

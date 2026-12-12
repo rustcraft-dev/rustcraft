@@ -205,6 +205,10 @@ pub struct WorldGenSettings {
     /// set for a world saved before the sets, so that what it generates meets what it holds.
     #[serde(default = "BiomeSet::legacy")]
     pub biomes: BiomeSet,
+    /// Whether the Earth is round (`globe`): its ground is then the six sheets of `land`. A new
+    /// world is; a world saved before keeps its flat land, that nothing in it moves.
+    #[serde(default)]
+    pub round: bool,
 }
 
 impl Default for WorldGenSettings {
@@ -217,6 +221,7 @@ impl Default for WorldGenSettings {
             deep: true,
             great_structures: Some(Vec::new()),
             biomes: BiomeSet::Atlas,
+            round: true,
         }
     }
 }
@@ -232,6 +237,7 @@ impl WorldGenSettings {
             deep: false,
             great_structures: None,
             biomes: BiomeSet::legacy(),
+            round: false,
             ..Self::default()
         }
     }
@@ -243,8 +249,14 @@ impl WorldGenSettings {
             deep: false,
             great_structures: None,
             biomes: BiomeSet::legacy(),
+            round: false,
             ..Self::default()
         }
+    }
+
+    /// The sheets of the Earth, where it is round: never in the void, whose maps are flat.
+    pub fn land(&self) -> Option<crate::world::Sheets> {
+        (self.round && self.preset != WorldPreset::Void).then(crate::world::Sheets::earth)
     }
 
     /// How deep the underground of the world goes.

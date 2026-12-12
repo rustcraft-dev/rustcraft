@@ -102,7 +102,7 @@ pub fn crystals_near(map: &ChunkMap, point: Vec3) -> impl Iterator<Item = Crysta
             (first.y..=last.y)
                 .flat_map(move |y| (first.z..=last.z).map(move |z| IVec3::new(x, y, z)))
         })
-        .flat_map(|chunk_pos| map.crystals_of_chunk(chunk_pos).iter().copied())
+        .flat_map(|chunk_pos| map.crystals_seen(chunk_pos))
         .filter(move |crystal| crystal.cell.cmpge(low).all() && crystal.cell.cmple(high).all())
 }
 

@@ -29,6 +29,11 @@ use crate::world::{
 /// a body looks at the few near it rather than at the blocks (`crystals::select_gravity`).
 ///
 /// Positions named `pos` are global block positions, `chunk_pos` are chunk coordinates.
+///
+/// In a round world (`globe`), a `pos` past the edge of a sheet is the cell of the next sheet it
+/// is an alias of: the blocks there are read and written as they stand on this side, turned, and
+/// what the map gives back (the logs, the positions of the chests) is always their one place.
+/// The chunks are only at their own place (`chunk`); `chunk_seen` finds one past an edge.
 #[derive(Default, Clone, Debug)]
 pub struct ChunkMap {
     chunks: HashMap<IVec3, Chunk>,
@@ -48,6 +53,10 @@ pub struct ChunkMap {
     /// and those the worldgen mods declare, read by `crystals::select_pull`. None until the
     /// server or the client sets them.
     bodies: crate::world::Bodies,
+    /// The sheets of the Earth, in a round world (`globe`).
+    earth: Option<crate::world::Sheets>,
+    /// The round worlds of the map: `earth` and the planets of `bodies` that are.
+    globes: crate::world::Globes,
     /// What time it is for the planets of the solar system.
     planet_clock: crate::world::solar::PlanetClock,
     /// Where the world's own weight fades with height (`world_pull`), as a worldgen mod
@@ -237,6 +246,10 @@ impl ChunkMap {
     /// Whether the chunk at `chunk_pos` is present in this map.
     pub fn is_chunk_loaded(&self, chunk_pos: IVec3) -> bool {
         self.chunks.contains_key(&chunk_pos)
+            || self
+                .globes
+                .seam_of_chunk(chunk_pos)
+                .is_some_and(|seam| self.chunks.contains_key(&seam.chunk(chunk_pos)))
     }
 
     /// Adds a chunk, replacing the one already at `chunk_pos`. This is not a block change.
@@ -296,6 +309,39 @@ impl ChunkMap {
         self.chunks.get(&chunk_pos)
     }
 
+    /// The chunk at `chunk_pos`, past an edge of a sheet or not, with the way from here to where
+    /// it is: its cells and blocks are those of its own place, turned as that way tells.
+    pub fn chunk_seen(&self, chunk_pos: IVec3) -> Option<(&Chunk, Option<crate::world::Seam>)> {
+        if let Some(chunk) = self.chunks.get(&chunk_pos) {
+            return Some((chunk, None));
+        }
+        let seam = self.globes.seam_of_chunk(chunk_pos)?;
+        Some((self.chunks.get(&seam.chunk(chunk_pos))?, Some(seam)))
+    }
+
+    /// The round worlds of the map (`globe`).
+    pub fn globes(&self) -> &crate::world::Globes {
+        &self.globes
+    }
+
+    /// Makes the Earth round, its ground the sheets `earth`, or flat.
+    pub fn set_earth(&mut self, earth: Option<crate::world::Sheets>) {
+        self.earth = earth;
+        self.round_up();
+    }
+
+    /// Tells the solar system of the sheets of the Earth, and lists the round worlds.
+    fn round_up(&mut self) {
+        self.bodies.set_land(self.earth);
+        self.globes =
+            crate::world::Globes::of(self.earth, self.bodies.solar().map(|solar| &**solar));
+    }
+
+    /// The one place of the cell `pos`, which may be past the edge of a sheet.
+    pub fn place_of(&self, pos: IVec3) -> IVec3 {
+        self.globes.cell(pos)
+    }
+
     pub fn portals(&self) -> &Portals {
         &self.portals
     }
@@ -335,6 +381,7 @@ impl ChunkMap {
 
     pub fn set_bodies(&mut self, bodies: crate::world::Bodies) {
         self.bodies = bodies;
+        self.round_up();
     }
 
     pub fn vault(&self) -> Option<crate::world::Vault> {
@@ -388,6 +435,23 @@ impl ChunkMap {
     /// The solar system over the world, if a pack declares one (`world::solar`).
     pub fn solar(&self) -> Option<&std::sync::Arc<crate::world::Solar>> {
         self.bodies.solar()
+    }
+
+    /// The jump by which what was seen about to be at `before` is at `after`, at `time`: over the
+    /// edge of a sheet (`globe`), or into another frame of the solar system
+    /// (`Solar::crossing_between`); none for one who stayed where it was, or was teleported.
+    pub fn crossing_between(
+        &self,
+        before: Vec3,
+        after: Vec3,
+        time: f64,
+        running: bool,
+    ) -> Option<crate::world::solar::Crossing> {
+        if let Some(seam) = self.globes.unfolding(after, before) {
+            let near = seam.point(before).distance(after) < crate::world::solar::CROSSED_NEAR;
+            return near.then(|| seam.crossing(before));
+        }
+        self.solar()?.crossing_between(before, after, time, running)
     }
 
     pub fn planet_clock(&self) -> crate::world::solar::PlanetClock {
@@ -457,6 +521,23 @@ impl ChunkMap {
         self.crystals.get(&chunk_pos).map_or(&[], Vec::as_slice)
     }
 
+    /// `crystals_of_chunk` of a chunk past the edge of a sheet or not, as they stand on this side.
+    pub fn crystals_seen(&self, chunk_pos: IVec3) -> impl Iterator<Item = Crystal> + '_ {
+        let seam = self.globes.seam_of_chunk(chunk_pos);
+        let there = seam.map_or(chunk_pos, |seam| seam.chunk(chunk_pos));
+        self.crystals_of_chunk(there).iter().map(move |crystal| {
+            let Some(back) = seam.map(|seam| seam.inverse()) else {
+                return *crystal;
+            };
+            Crystal {
+                cell: back.cell(crystal.cell),
+                pull: crate::gravity::Gravity::from_pull(back.step(crystal.pull.pull()))
+                    .unwrap_or(crystal.pull),
+                lit: crystal.lit,
+            }
+        })
+    }
+
     /// Whether a gravity crystal of the loaded chunks, lit or out, may lie less than a chunk
     /// away from `pos` on every axis: never false for one that does. One lookup, none while no
     /// chunk holds a crystal, so that the many bodies far from every crystal look up no chunk
@@ -476,7 +557,9 @@ impl ChunkMap {
             for x in -1..=1 {
                 for y in -1..=1 {
                     for z in -1..=1 {
-                        self.crystal_reach.insert(*chunk_pos + IVec3::new(x, y, z));
+                        let near = *chunk_pos + IVec3::new(x, y, z);
+                        self.crystal_reach.insert(near);
+                        self.crystal_reach.insert(self.globes.chunk(near));
                     }
                 }
             }
@@ -518,13 +601,32 @@ impl ChunkMap {
 
     /// The block at `pos`: `None` for air and when its chunk is not loaded.
     pub fn get_block(&self, pos: IVec3) -> Option<&BlockData> {
-        self.chunk(global_block_to_chunk_pos(&pos))?
-            .get(to_local_pos(&pos))
+        if let Some(chunk) = self.chunks.get(&global_block_to_chunk_pos(&pos)) {
+            return chunk.get(to_local_pos(&pos));
+        }
+        self.block_over_edge(pos)
+    }
+
+    /// The block at `pos`, past the edge of a sheet, as it stands on this side.
+    #[cold]
+    fn block_over_edge(&self, pos: IVec3) -> Option<&BlockData> {
+        let seam = self.globes.seam_of_cell(pos)?;
+        let there = seam.cell(pos);
+        let block = self
+            .chunks
+            .get(&global_block_to_chunk_pos(&there))?
+            .get(to_local_pos(&there))?;
+        let seen = seam.inverse().block(*block);
+        Some(if seen == *block { block } else { kept(seen) })
     }
 
     /// Stores `block` at `pos`. Does nothing when the chunk of `pos` is not loaded: a block is
     /// never placed into unknown terrain. Storing the block already there is not a change.
     pub fn set_block(&mut self, pos: IVec3, block: BlockData) {
+        let (pos, block) = match self.globes.seam_of_cell(pos) {
+            Some(seam) => (seam.cell(pos), seam.block(block)),
+            None => (pos, block),
+        };
         let Some(chunk) = self.chunks.get_mut(&global_block_to_chunk_pos(&pos)) else {
             return;
         };
@@ -567,6 +669,10 @@ impl ChunkMap {
     /// there are dropped, and so are a furnace and a power cell: take them first with
     /// `take_container`, `take_furnace` and `take_power_cell`.
     pub fn remove_block(&mut self, pos: IVec3) -> Option<BlockData> {
+        if let Some(seam) = self.globes.seam_of_cell(pos) {
+            let removed = self.remove_block(seam.cell(pos))?;
+            return Some(seam.inverse().block(removed));
+        }
         let chunk = self.chunks.get_mut(&global_block_to_chunk_pos(&pos))?;
         let removed = chunk.remove(to_local_pos(&pos))?;
         if removed.id.is_gravity_crystal() {
@@ -636,6 +742,7 @@ impl ChunkMap {
 
     /// The crack of the block at `pos`, if it has one.
     pub fn crack(&self, pos: IVec3) -> Option<crate::world::Crack> {
+        let pos = self.place_of(pos);
         self.cracks.get(pos)
     }
 
@@ -647,6 +754,7 @@ impl ChunkMap {
         progress: u8,
         miner: Option<crate::messages::PlayerId>,
     ) {
+        let pos = self.place_of(pos);
         if progress > 0 && self.get_block(pos).is_none() {
             return;
         }
@@ -688,11 +796,13 @@ impl ChunkMap {
 
     /// The contents of the chest at `pos`, if this map holds them.
     pub fn container(&self, pos: IVec3) -> Option<&Container> {
+        let pos = self.place_of(pos);
         self.containers.values.get(&pos)
     }
 
     /// The contents of the chest at `pos`, to change: the chest is recorded as changed.
     pub fn container_mut(&mut self, pos: IVec3) -> Option<&mut Container> {
+        let pos = self.place_of(pos);
         self.containers.get_mut(pos)
     }
 
@@ -700,6 +810,7 @@ impl ChunkMap {
     /// nothing unless a chest stands at `pos`. This is not a change: it is how contents are
     /// loaded, and how a client takes those the server sends.
     pub fn insert_container(&mut self, pos: IVec3, container: Container) {
+        let pos = self.place_of(pos);
         if self
             .get_block(pos)
             .is_some_and(|block| block.id.is_container())
@@ -711,6 +822,7 @@ impl ChunkMap {
     /// Removes the contents of the chest at `pos` from this map and returns them; the chest is
     /// recorded as changed if this map held them.
     pub fn take_container(&mut self, pos: IVec3) -> Option<Container> {
+        let pos = self.place_of(pos);
         self.containers.take(pos)
     }
 
@@ -730,17 +842,20 @@ impl ChunkMap {
 
     /// The furnace at `pos`, if this map holds it.
     pub fn furnace(&self, pos: IVec3) -> Option<&Furnace> {
+        let pos = self.place_of(pos);
         self.furnaces.values.get(&pos)
     }
 
     /// The furnace at `pos`, to change: it is recorded as changed.
     pub fn furnace_mut(&mut self, pos: IVec3) -> Option<&mut Furnace> {
+        let pos = self.place_of(pos);
         self.furnaces.get_mut(pos)
     }
 
     /// Stores the furnace at `pos`, replacing what this map held for it. Does nothing unless a
     /// furnace, lit or out, stands at `pos`. This is not a change, as `insert_container`.
     pub fn insert_furnace(&mut self, pos: IVec3, furnace: Furnace) {
+        let pos = self.place_of(pos);
         if self
             .get_block(pos)
             .is_some_and(|block| block.id.holds_furnace())
@@ -752,6 +867,7 @@ impl ChunkMap {
     /// Removes the furnace at `pos` from this map and returns it; it is recorded as changed if
     /// this map held it.
     pub fn take_furnace(&mut self, pos: IVec3) -> Option<Furnace> {
+        let pos = self.place_of(pos);
         self.furnaces.take(pos)
     }
 
@@ -773,11 +889,13 @@ impl ChunkMap {
 
     /// The state of the electrical device at `pos`, if this map holds it.
     pub fn power_cell(&self, pos: IVec3) -> Option<&PowerCell> {
+        let pos = self.place_of(pos);
         self.power_cells.values.get(&pos)
     }
 
     /// The state of the electrical device at `pos`, to change: it is recorded as changed.
     pub fn power_cell_mut(&mut self, pos: IVec3) -> Option<&mut PowerCell> {
+        let pos = self.place_of(pos);
         self.power_cells.get_mut(pos)
     }
 
@@ -785,6 +903,7 @@ impl ChunkMap {
     /// it. Does nothing unless a block that keeps one stands at `pos`
     /// (`BlockId::holds_power_cell`). This is not a change, as `insert_furnace`.
     pub fn insert_power_cell(&mut self, pos: IVec3, cell: PowerCell) {
+        let pos = self.place_of(pos);
         if self
             .get_block(pos)
             .is_some_and(|block| block.id.holds_power_cell())
@@ -796,6 +915,7 @@ impl ChunkMap {
     /// Removes the state of the electrical device at `pos` from this map and returns it; it is
     /// recorded as changed if this map held it.
     pub fn take_power_cell(&mut self, pos: IVec3) -> Option<PowerCell> {
+        let pos = self.place_of(pos);
         self.power_cells.take(pos)
     }
 
@@ -823,6 +943,7 @@ impl ChunkMap {
     /// current value. The server uses it when it refuses an interaction that a client may have
     /// predicted. Does nothing when the chunk of `pos` is not loaded.
     pub fn touch_block(&mut self, pos: IVec3) {
+        let pos = self.place_of(pos);
         if self.is_chunk_loaded(global_block_to_chunk_pos(&pos)) {
             self.log_change(pos);
         }
@@ -1055,6 +1176,21 @@ impl ChunkMap {
     pub fn touches_block(&self, hitbox: &Aabb3d, id: BlockId) -> bool {
         cells_overlapped(hitbox).any(|pos| self.get_block(pos).is_some_and(|block| block.id == id))
     }
+}
+
+/// A block that lasts as long as the program, the same one for the same block: a block seen
+/// turned from over the edge of a sheet is of no chunk. There are as many as kinds of turned
+/// blocks seen so.
+fn kept(block: BlockData) -> &'static BlockData {
+    thread_local! {
+        static KEPT: std::cell::RefCell<HashMap<BlockData, &'static BlockData>> =
+            std::cell::RefCell::default();
+    }
+    KEPT.with_borrow_mut(|kept| {
+        *kept
+            .entry(block)
+            .or_insert_with(|| Box::leak(Box::new(block)))
+    })
 }
 
 /// The cells that `hitbox` overlaps.

@@ -8,6 +8,17 @@ interface types {
   record vec3 { x: f32, y: f32, z: f32 }
   /// A box of blocks, `min` and `max` included.
   record region { min: block-pos, max: block-pos }
+  /// The ground of a round world as flat land: the six faces of a cube, squares of `side` blocks
+  /// laid in the map, their middles `pitch` apart, that of the top of the ball at the column
+  /// `(middle-x, middle-z)`; those of the four sides are east, west, south and north of it, and
+  /// the bottom's south-east. Past the edge of one, the land goes on with the next. The height
+  /// `sea` is at the radius of the ball; the world lies from the height `bottom` to under `top`,
+  /// and no body comes nearer than `corner` blocks to a corner of a sheet. `side` is a multiple
+  /// of 64, `pitch`, `middle-x` and `middle-z` of 32.
+  record sheets {
+    side: s32, pitch: s32, middle-x: s32, middle-z: s32, sea: s32, bottom: s32, top: s32,
+    corner: f32,
+  }
   /// A mob, the engine's `u128` in two halves.
   record mob-id { hi: u64, lo: u64 }
   /// A player of the server.
@@ -54,7 +65,7 @@ interface content {
 
 /// The ground of the world: pure functions of its seed.
 interface terrain {
-  use types.{region};
+  use types.{region, vec3, sheets};
 
   /// The seed of the world.
   seed: func() -> u64;
@@ -67,6 +78,14 @@ interface terrain {
   /// The boxes of what the engine builds once in a world (the lair of the Ember Mother): a
   /// worldgen keeps away from them.
   reserved: func() -> list<region>;
+  /// Where a column of sheets is on their ball: the `way` to it from the middle, a unit, where a
+  /// noise read (times the radius) has no seam between the sheets; and the `scale` of its blocks,
+  /// how wide one is on the ball, from about 1.1 at the middle of a sheet to 0.3 near a corner.
+  record ball-place { way: vec3, scale: f32 }
+
+  /// Where the column `(x, z)`, one of a sheet of `ground`, is on its ball. Sheets that do not
+  /// hold together give the way up, and 1.
+  place-on-ball: func(ground: sheets, x: s32, z: s32) -> ball-place;
 }
 
 /// What the mod handles; callable during `init` only. A registration that names nothing the
@@ -1564,7 +1583,7 @@ world worldgen {
   import content;
   import terrain;
 
-  use types.{block-pos, block-id, region, vec3};
+  use types.{block-pos, block-id, region, vec3, sheets};
 
   /// A band of clouds the pack lays in its well, heights in blocks: the clients draw a sea of
   /// clouds from `bottom` up to about `top` over the cells of the well whose surface is under
@@ -1644,10 +1663,13 @@ world worldgen {
   /// home, where the pack's `generate` makes its blocks, its `radius` and the `strength` of its
   /// gravity as those of a `body` (a ball, and not a rounded cube), its `orbit`, the density of
   /// the `air` on its ground (1 the world's), and the blocks whose map colours paint it from
-  /// afar: its `ground`, its `patches` and its `poles`.
+  /// afar: its `ground`, its `patches` and its `poles`. With `sheets`, its blocks lie on those
+  /// and not on a ball: the world's down is its down everywhere, one leaves it from under the
+  /// `top` of its sheets, `home` is not read and `radius` is `side / sqrt(4π / 6)`.
   record planet {
     id: string, home: block-pos, radius: f32, strength: f32, orbit: orbit, air: f32,
     ground: block-id, patches: block-id, poles: block-id, terrain: terrain-look,
+    sheets: option<sheets>,
   }
 
   /// A ring of asteroids around the Earth: between `inner` and `outer` blocks from its middle,

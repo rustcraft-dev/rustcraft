@@ -445,7 +445,8 @@ pub fn finish_move(
     MovementOutcome {
         spell: start.spell,
         swing: start.swing,
-        crossed: super::crossing::cross_frames(player, world_map, action, delta),
+        crossed: super::crossing::cross_frames(player, world_map, action, delta)
+            .or_else(|| super::crossing::cross_edges(player, world_map)),
         ..outcome
     }
 }

@@ -1408,6 +1408,7 @@ impl<const VERSION: u32> Worldgen for Diagonal<VERSION> {
                 patches: stone,
                 poles: stone,
                 terrain: TerrainLook::Craters,
+                sheets: None,
             }],
             belt: None,
         })

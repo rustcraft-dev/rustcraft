@@ -296,6 +296,7 @@ mod tests {
             patches: BlockId::Stone,
             poles: BlockId::Ice,
             terrain: Terrain::Craters,
+            sheets: None,
         }
     }
 
@@ -311,6 +312,7 @@ mod tests {
             floor: 4800,
             planets: vec![planet("near", 0, 5200.0), planet("far", 4000, 7600.0)],
             belt: None,
+            land: None,
         })));
         world
     }

@@ -804,6 +804,7 @@ pub fn establish_authenticated_connection_to_server(
                 let noises = Arc::new(noises);
                 let underground = message.generation.underground();
                 world_map.blocks.set_underground(underground);
+                world_map.blocks.set_earth(message.generation.land());
                 world_map
                     .blocks
                     .set_zones(shared::world::sky_wells::zones_of(&message.sky_wells));

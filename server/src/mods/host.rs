@@ -19,7 +19,9 @@ use shared::{CHUNK_SIZE, HOTBAR_SLOTS, MAX_INVENTORY_SLOTS};
 
 use super::capabilities::{BOTS, GHOSTS, NETWORK};
 use super::network::{NetworkHandle, NetworkInstance};
-use super::runtime::rustcraft::modapi::types::{BlockPos, PlayerId, Region, Vec3 as WitVec3};
+use super::runtime::rustcraft::modapi::types::{
+    BlockPos, PlayerId, Region, Sheets, Vec3 as WitVec3,
+};
 use super::runtime::rustcraft::modapi::{
     bots, client, content as wit_content, ghosts, log, mobs, network, players, registry, rules,
     terrain, types, world,
@@ -559,6 +561,24 @@ macro_rules! shared_imports {
                         max: block_pos(max),
                     })
                     .collect()
+            }
+
+            fn place_on_ball(&mut self, ground: Sheets, x: i32, z: i32) -> terrain::BallPlace {
+                let sheets = super::worldgen::sheets_of(ground);
+                let place = |way: bevy::math::DVec3, scale: f64| terrain::BallPlace {
+                    way: WitVec3 {
+                        x: way.x as f32,
+                        y: way.y as f32,
+                        z: way.z as f32,
+                    },
+                    scale: scale as f32,
+                };
+                if sheets.check().is_err() {
+                    return place(bevy::math::DVec3::Y, 1.0);
+                }
+                // the middle of the column
+                let (x, z) = (f64::from(x) + 0.5, f64::from(z) + 0.5);
+                place(sheets.out(x, z), sheets.lay(x, z).1)
             }
         }
     };

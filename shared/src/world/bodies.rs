@@ -251,6 +251,16 @@ impl Bodies {
         }
     }
 
+    /// Makes the Earth of the solar system, if there is one, that of the sheets `land`
+    /// (`Solar::land`).
+    pub(crate) fn set_land(&mut self, land: Option<crate::world::Sheets>) {
+        if let Some(solar) = &mut self.solar {
+            if solar.land != land {
+                Arc::make_mut(solar).land = land;
+            }
+        }
+    }
+
     pub fn solar(&self) -> Option<&Arc<Solar>> {
         self.solar.as_ref()
     }
@@ -272,7 +282,10 @@ impl Bodies {
             .chain(
                 self.solar
                     .iter()
-                    .flat_map(|solar| solar.planets.iter().map(|planet| &planet.body)),
+                    .flat_map(|solar| &solar.planets)
+                    // the ground of the others is flat sheets (`globe`)
+                    .filter(|planet| planet.sheets.is_none())
+                    .map(|planet| &planet.body),
             )
     }
 
@@ -280,7 +293,17 @@ impl Bodies {
     /// islets' only between the heights of their fields.
     pub fn may_reach(&self, point: Vec3) -> bool {
         self.listed().any(|body| body.reaches(point))
+            || self.sheets_pull(point).is_some()
             || self.islets.is_some() && islet_heights().contains(&(point.y.floor() as i32))
+    }
+
+    /// What pulls at `point` over the sheets of a planet whose ground is some (`globe`).
+    fn sheets_pull(&self, point: Vec3) -> Option<Pull> {
+        let solar = self.solar.as_ref()?;
+        solar
+            .planets
+            .iter()
+            .find_map(|planet| planet.sheets_pull(point))
     }
 
     /// The body whose field holds `point`, if any: the first given, then the first declared,
@@ -301,12 +324,18 @@ impl Bodies {
     /// What pulls a body centred at `point` whose gravity is `current`, if a body's field holds
     /// it (`Body::pull_at`).
     pub fn pull(&self, point: Vec3, current: Gravity) -> Option<Pull> {
+        if let Some(pull) = self.sheets_pull(point) {
+            return Some(pull);
+        }
         self.reaching(point)?.pull_at(point, current)
     }
 
     /// What pulls a vehicle centred at `point`, if a body's field holds it: toward that body's
     /// rounded cube in a free direction, as long as its weight there (`Body::free_pull_at`).
     pub fn free_pull(&self, point: Vec3) -> Option<Vec3> {
+        if let Some(pull) = self.sheets_pull(point) {
+            return Some(pull.gravity.pull().as_vec3() * pull.weight);
+        }
         self.reaching(point)?.free_pull_at(point)
     }
 
