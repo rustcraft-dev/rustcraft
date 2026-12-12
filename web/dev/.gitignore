@@ -1,0 +1,14 @@
+node_modules
+/.svelte-kit
+/build
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Vite
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
+
+# Served by Caddy beside the build, written by tools/dev/codebase_stats.py
+/static/codebase.json

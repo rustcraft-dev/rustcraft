@@ -1,0 +1,280 @@
+// The documents of the site: Markdown files of the repository, read when the site is built, so
+// that they are written once and shown both on GitHub and here. Which file goes on which page is
+// decided below; a link between two of them leads to the other page, a link to any other file of
+// the repository to GitHub, and a link to the player guide (`docs/play/`) to the wiki.
+import { Marked, type Tokens } from 'marked';
+import { REPO, WIKI } from '$ui/links.ts';
+import { SECTIONS, type NavGroup, type SectionKey } from '#lib/sections.ts';
+
+/** Where a link to the rest of the repository goes. */
+const BLOB = `${REPO}/blob/main/`;
+const TREE = `${REPO}/tree/main/`;
+/** Where an image of a page is read from. */
+const RAW = 'https://raw.githubusercontent.com/rustcraft-dev/rustcraft/main/';
+
+// The paths are relative to this file: five folders up is the root of the repository.
+const ROOT = '../../../../../';
+const files = Object.fromEntries(
+	Object.entries(
+		import.meta.glob(
+			[
+				'../../../../../{ARCHITECTURE,CONTRIBUTING,SECURITY}.md',
+				'../../../../../docs/{MODS,MINIGAMES,FEATURES}.md',
+				'../../../../../docs/tutorials/*.md',
+				'../../../../../docs/how-to/*.md',
+				'../../../../../docs/reference/*.md',
+				'../../../../../docs/reference/architecture/*.md',
+				'../../../../../docs/adr/*.md',
+				'../../../../../docs/play/{run-a-server,realms}.md',
+				'../../../../../changelog.d/README.md',
+				'../../../../../crates/protocol/changes/README.md'
+			],
+			{ query: '?raw', import: 'default', eager: true }
+		) as Record<string, string>
+	).map(([path, source]) => [path.slice(ROOT.length), source])
+);
+
+/**
+ * Where each file goes: the section, the group of its side bar, and the files in order, as a
+ * path of the repository and the page's name under the section (by default the file's name).
+ * `rest` takes the files of a folder that no group named, so that a new how-to is not lost.
+ */
+type Entry = string | [path: string, slug: string];
+type Group = { title: string; files: Entry[]; rest?: RegExp; prefix?: string };
+
+const LAYOUT: Record<SectionKey, Group[]> = {
+	mods: [
+		{
+			title: 'Mods',
+			files: [
+				['docs/tutorials/first-mod.md', 'first-mod'],
+				['docs/MODS.md', 'writing-a-mod']
+			]
+		},
+		{
+			title: 'Mini-games',
+			files: [
+				['docs/tutorials/first-minigame.md', 'first-minigame'],
+				['docs/MINIGAMES.md', 'writing-a-minigame']
+			]
+		},
+		{ title: 'Content', files: ['docs/how-to/add-a-block.md'] }
+	],
+	server: [
+		{
+			title: 'Hosting',
+			files: ['docs/play/run-a-server.md', 'docs/play/realms.md']
+		}
+	],
+	reference: [
+		{
+			title: 'Formats and interfaces',
+			files: [
+				'docs/reference/content-format.md',
+				'docs/reference/modapi.md',
+				'docs/reference/commands.md',
+				'docs/reference/cli.md',
+				'docs/reference/protocol.md',
+				'docs/reference/assets.md'
+			],
+			rest: /^docs\/reference\/[^/]+\.md$/
+		},
+		{
+			title: 'Architecture',
+			files: [
+				['ARCHITECTURE.md', 'architecture'],
+				['docs/reference/architecture/README.md', 'architecture/parts'],
+				['docs/FEATURES.md', 'features']
+			],
+			rest: /^docs\/reference\/architecture\/[^/]+\.md$/,
+			prefix: 'architecture/'
+		}
+	],
+	contribute: [
+		{
+			title: 'Start',
+			files: [
+				['CONTRIBUTING.md', 'contributing'],
+				['docs/tutorials/first-build.md', 'first-build'],
+				['SECURITY.md', 'security']
+			]
+		},
+		{
+			title: 'How-to',
+			files: [
+				'docs/how-to/run-the-tests.md',
+				'docs/how-to/write-an-e2e-test.md',
+				'docs/how-to/update-goldens.md',
+				'docs/how-to/hot-reload.md',
+				'docs/how-to/brp.md',
+				'docs/how-to/cut-a-release.md'
+			],
+			rest: /^docs\/how-to\/[^/]+\.md$/
+		},
+		{
+			title: 'Changes',
+			files: [
+				['changelog.d/README.md', 'changelog-fragments'],
+				['crates/protocol/changes/README.md', 'protocol-changes']
+			]
+		},
+		{
+			title: 'Decisions',
+			files: [['docs/adr/README.md', 'decisions']],
+			rest: /^docs\/adr\/\d{4}-[^/]+\.md$/,
+			prefix: 'decisions/'
+		}
+	]
+};
+
+export type Doc = {
+	section: SectionKey;
+	group: string;
+	/** The file of the repository it is read from. */
+	path: string;
+	href: string;
+	title: string;
+	description: string;
+	/** The headings of level 2, for the side bar and the search. */
+	headings: { id: string; text: string }[];
+	html: string;
+};
+
+const nameOf = (path: string) => path.split('/').pop()!.replace(/\.md$/, '').toLowerCase();
+
+// Where each file goes, before any is rendered: the links between them need all of it.
+const placed: { section: SectionKey; group: string; path: string; href: string }[] = [];
+{
+	const taken = new Set<string>();
+	const place = (section: SectionKey, group: string, path: string, slug: string) => {
+		if (taken.has(path) || !(path in files)) return;
+		taken.add(path);
+		placed.push({ section, group, path, href: `/${section}/${slug}/` });
+	};
+	for (const { key } of SECTIONS) {
+		for (const g of LAYOUT[key]) {
+			for (const e of g.files) {
+				const [path, slug] = typeof e === 'string' ? [e, nameOf(e)] : e;
+				place(key, g.title, path, slug);
+			}
+		}
+	}
+	// The files no group named, after every named one, so that `rest` never takes one of those
+	for (const { key } of SECTIONS) {
+		for (const g of LAYOUT[key]) {
+			if (!g.rest) continue;
+			for (const path of Object.keys(files).sort()) {
+				if (g.rest.test(path)) place(key, g.title, path, (g.prefix ?? '') + nameOf(path));
+			}
+		}
+	}
+}
+const pageOf = new Map(placed.map((p) => [p.path, p.href]));
+
+/** The id GitHub gives a heading, so that the anchors work in both places. */
+export function anchorOf(text: string): string {
+	return text
+		.toLowerCase()
+		.replace(/<[^>]*>/g, '')
+		.replace(/[^\p{L}\p{N}\s_-]/gu, '')
+		.trim()
+		.replace(/\s/g, '-');
+}
+
+/**
+ * A link of the file `from`: to a page of the site if its target is one, to the wiki for the
+ * player guide, to GitHub for anything else of the repository.
+ */
+export function rewrite(href: string, from: string, image: boolean): string {
+	if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('#') || href.startsWith('//')) return href;
+	const [path, hash] = href.split('#');
+	const anchor = hash ? `#${hash}` : '';
+	if (!path) return anchor;
+	let file = decodeURIComponent(new URL(path, `file:///${from}`).pathname.slice(1));
+	if (image) return RAW + file;
+	const folder = file === '' || file.endsWith('/');
+	const readme = (folder ? file : `${file}/`) + 'README.md';
+	const page = pageOf.get(file) ?? pageOf.get(readme);
+	if (page) return page + anchor;
+	const play = /^docs\/play\/([\w-]+)\.md$/.exec(file);
+	if (play) return `${WIKI}/play/${play[1]}${anchor}`;
+	if (folder) file = file.replace(/\/$/, '');
+	return (folder ? TREE : BLOB) + file + anchor;
+}
+
+/** The words of rendered inline HTML, without its tags and entities. */
+const textOf = (html: string) =>
+	html
+		.replace(/<[^>]*>/g, '')
+		.replace(/&#39;/g, "'")
+		.replace(/&quot;/g, '"')
+		.replace(/&lt;/g, '<')
+		.replace(/&gt;/g, '>')
+		.replace(/&amp;/g, '&');
+
+function render(path: string, source: string): Omit<Doc, 'section' | 'group' | 'href' | 'path'> {
+	const [, title = nameOf(path), body = source] = /^# (.+)\n([\s\S]*)$/.exec(source.trimStart()) ?? [];
+	const headings: Doc['headings'] = [];
+	// GitHub numbers the ids of headings of the same words: `x`, `x-1`, `x-2`.
+	const seen = new Map<string, number>();
+	const marked = new Marked({
+		gfm: true,
+		walkTokens(token) {
+			if (token.type === 'link' || token.type === 'image') {
+				const link = token as Tokens.Link | Tokens.Image;
+				link.href = rewrite(link.href, path, token.type === 'image');
+			} else if (token.type === 'html') {
+				// <img src="..."> written in HTML: read from the repository too
+				const html = token as Tokens.HTML;
+				html.text = html.text.replace(
+					/(<img\b[^>]*\bsrc=")([^"]+)"/g,
+					(_, start: string, src: string) => `${start}${rewrite(src, path, true)}"`
+				);
+			}
+		},
+		renderer: {
+			heading({ tokens, depth, text }) {
+				const base = anchorOf(text);
+				const n = seen.get(base) ?? 0;
+				seen.set(base, n + 1);
+				const id = n ? `${base}-${n}` : base;
+				const inner = this.parser.parseInline(tokens);
+				if (depth === 2) headings.push({ id, text: textOf(inner) });
+				return `<h${depth} id="${id}">${inner}</h${depth}>\n`;
+			}
+		}
+	});
+	const first =
+		body
+			.split(/\n\s*\n/)
+			.map((p) => p.trim())
+			.find((p) => /^[A-Za-z`*[]/.test(p) && !p.startsWith('Part of the')) ?? title;
+	const plain = first
+		.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+		.replace(/[*`]/g, '')
+		.replace(/\s+/g, ' ')
+		.trim();
+	const description = plain.length > 160 ? `${plain.slice(0, 157).trimEnd()}...` : plain;
+	// Tables are wider than the column on a phone: they scroll on their own
+	const html = marked
+		.parse(body, { async: false })
+		.replace(/<table>/g, '<div class="wide"><table>')
+		.replace(/<\/table>/g, '</table></div>');
+	return { title: title.replace(/`/g, ''), description, headings, html };
+}
+
+/** Every document of the site, in the order of the side bars. */
+export const DOCS: Doc[] = placed.map((p) => ({ ...p, ...render(p.path, files[p.path]) }));
+
+/** The side bar of a section. */
+export function navOf(section: SectionKey): NavGroup[] {
+	return LAYOUT[section]
+		.map((g) => ({
+			title: g.title,
+			links: DOCS.filter((d) => d.section === section && d.group === g.title).map((d) => ({
+				title: d.title,
+				href: d.href
+			}))
+		}))
+		.filter((g) => g.links.length > 0);
+}
