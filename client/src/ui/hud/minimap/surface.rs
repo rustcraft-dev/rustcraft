@@ -1,12 +1,16 @@
 //! The loaded world seen from above, as the minimap draws it: the top visible block of each
 //! column, kept per column of chunks and scanned again when its chunks or its blocks change.
+//!
+//! On a round world (`shared::world::globe`) it is the land of the sheet of the player unfolded
+//! over its edges: the columns of the sheets beside it are kept where they go on from it, turned
+//! as they are seen from there (`stand_at`).
 
 use std::collections::BTreeSet;
 
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 pub use shared::world::cartography::{scan_cell, Surface, MAX_WATER_DEPTH};
-use shared::world::{Chunk, ChunkMap};
+use shared::world::{Chunk, ChunkMap, Globes, Seam};
 use shared::CHUNK_SIZE;
 
 /// The columns of chunks scanned in a frame at most, so that entering a world, which brings
@@ -17,6 +21,10 @@ pub(super) const TILE_CELLS: usize = (CHUNK_SIZE * CHUNK_SIZE) as usize;
 
 /// The surface of a column of chunks.
 struct ColumnTile {
+    /// The column of chunks of the map it shows, and the way from there to where it is shown:
+    /// none where it is.
+    from: IVec2,
+    seam: Option<Seam>,
     /// The heights of the chunks of the column that are loaded.
     chunks: BTreeSet<i32>,
     /// Indexed by `x * CHUNK_SIZE + z`, in local coordinates. `None` for a column with no
@@ -35,6 +43,10 @@ pub struct MinimapSurface {
     tiles: HashMap<IVec2, ColumnTile>,
     /// The columns of chunks to scan again, as their chunks changed.
     dirty: HashSet<IVec2>,
+    /// The round worlds of the map, and where the player stands: the land is unfolded from the
+    /// sheet it is on.
+    globes: Globes,
+    from: Vec3,
     /// Changes whenever what the map shows changes, so that it is drawn again.
     pub revision: u64,
     /// Changes whenever what the map shows changes near the player, within the reach given to
@@ -48,6 +60,15 @@ fn split(x: i32, z: i32) -> (IVec2, usize) {
     let column = IVec2::new(x.div_euclid(CHUNK_SIZE), z.div_euclid(CHUNK_SIZE));
     let cell = x.rem_euclid(CHUNK_SIZE) * CHUNK_SIZE + z.rem_euclid(CHUNK_SIZE);
     (column, cell as usize)
+}
+
+fn split_at(at: IVec2) -> (IVec2, usize) {
+    split(at.x, at.y)
+}
+
+/// The column `at`, taken the way `seam`.
+fn onto(seam: Option<Seam>, at: IVec2) -> IVec2 {
+    seam.map_or(at, |seam| seam.cell(IVec3::new(at.x, 0, at.y)).xz())
 }
 
 /// The loaded chunks of the column of chunks `column` at the heights `chunks`, from the top, with
@@ -70,11 +91,68 @@ fn column_chunks<'a>(
 impl MinimapSurface {
     /// A surface for the chunks of `map`, all to scan.
     pub fn of(map: &ChunkMap) -> Self {
-        let mut surface = Self::default();
+        let mut surface = Self {
+            globes: map.globes().clone(),
+            ..default()
+        };
         for chunk in map.chunk_positions() {
             surface.chunk_loaded(chunk);
         }
         surface
+    }
+
+    /// The player stands at `at`: the land is unfolded from its sheet, if it changed.
+    pub fn stand_at(&mut self, at: Vec3) {
+        let before = std::mem::replace(&mut self.from, at);
+        let sheet = |at: Vec3| {
+            let sheets = self.globes.at(at)?;
+            Some((sheets.middle, sheets.sea, sheets.face_of(at.x, at.z)))
+        };
+        if sheet(before) == sheet(at) {
+            return;
+        }
+        let dirty = std::mem::take(&mut self.dirty);
+        self.revision += 1;
+        self.near_revision += 1;
+        for (shown, tile) in std::mem::take(&mut self.tiles) {
+            let y = tile.chunks.first().copied().unwrap_or_default();
+            let (column, seam) = self.place(tile.from.extend(y).xzy());
+            let mut cells = Box::new([None; TILE_CELLS]);
+            for (cell, surface) in tile.cells.iter().enumerate() {
+                let local = IVec2::new(cell as i32 / CHUNK_SIZE, cell as i32 % CHUNK_SIZE);
+                let here = onto(tile.seam.map(|seam| seam.inverse()), shown * CHUNK_SIZE + local);
+                let (_, there) = split_at(onto(seam, here));
+                cells[there] = *surface;
+            }
+            if dirty.contains(&shown) {
+                self.dirty.insert(column);
+            }
+            let moved = ColumnTile {
+                from: tile.from,
+                seam,
+                chunks: tile.chunks,
+                cells,
+                changed: self.revision,
+            };
+            self.tiles.insert(column, moved);
+        }
+    }
+
+    /// Where the column of chunks of `chunk` is shown, and the way there.
+    fn place(&self, chunk: IVec3) -> (IVec2, Option<Seam>) {
+        let middle = (chunk * CHUNK_SIZE + CHUNK_SIZE / 2).as_vec3();
+        let seam = self.globes.unfolding(self.from, middle);
+        (seam.map_or(chunk, |seam| seam.chunk(chunk)).xz(), seam)
+    }
+
+    /// Where the point `at` of the map is shown.
+    pub fn shown(&self, at: Vec3) -> Vec3 {
+        self.globes.nearest(self.from, at)
+    }
+
+    /// The place in the world of the cell `at` shown.
+    pub fn place_shown(&self, at: IVec3) -> IVec3 {
+        self.globes.cell(at)
     }
 
     /// What the map shows at `x`, `z`: `None` where nothing is loaded or seen.
@@ -119,10 +197,12 @@ impl MinimapSurface {
 
     /// A chunk came in: its column is scanned again.
     pub fn chunk_loaded(&mut self, chunk: IVec3) {
-        let column = chunk.xz();
+        let (column, seam) = self.place(chunk);
         self.tiles
             .entry(column)
             .or_insert_with(|| ColumnTile {
+                from: chunk.xz(),
+                seam,
                 chunks: BTreeSet::new(),
                 cells: Box::new([None; TILE_CELLS]),
                 changed: self.revision + 1,
@@ -135,7 +215,7 @@ impl MinimapSurface {
     /// A chunk went: its column is scanned again, or forgotten with its last chunk. A column
     /// forgotten within `reach` columns of the column `near` moves `near_revision` too.
     pub fn chunk_unloaded(&mut self, chunk: IVec3, near: IVec2, reach: i32) {
-        let column = chunk.xz();
+        let (column, _) = self.place(chunk);
         let Some(tile) = self.tiles.get_mut(&column) else {
             return;
         };
@@ -162,14 +242,16 @@ impl MinimapSurface {
         near: IVec2,
         reach: i32,
     ) -> bool {
-        let (column, cell) = split(position.x, position.z);
+        let chunk = position.div_euclid(IVec3::splat(CHUNK_SIZE));
+        let (column, seam) = self.place(chunk);
+        let (_, cell) = split_at(onto(seam, position.xz()));
         if self.dirty.contains(&column) {
             return false;
         }
         let Some(tile) = self.tiles.get_mut(&column) else {
             return false;
         };
-        let chunks = column_chunks(map, column, &tile.chunks);
+        let chunks = column_chunks(map, tile.from, &tile.chunks);
         let surface = scan_cell(&chunks, position.x, position.z);
         if tile.cells[cell] != surface {
             tile.cells[cell] = surface;
@@ -218,12 +300,13 @@ impl MinimapSurface {
                 continue;
             };
             let origin = column * CHUNK_SIZE;
-            let chunks = column_chunks(map, column, &tile.chunks);
+            let chunks = column_chunks(map, tile.from, &tile.chunks);
+            let back = tile.seam.map(|seam| seam.inverse());
             let mut changed = false;
             for (cell, surface) in tile.cells.iter_mut().enumerate() {
-                let x = origin.x + cell as i32 / CHUNK_SIZE;
-                let z = origin.y + cell as i32 % CHUNK_SIZE;
-                let scanned = scan_cell(&chunks, x, z);
+                let local = IVec2::new(cell as i32 / CHUNK_SIZE, cell as i32 % CHUNK_SIZE);
+                let at = onto(back, origin + local);
+                let scanned = scan_cell(&chunks, at.x, at.y);
                 changed |= *surface != scanned;
                 *surface = scanned;
             }
@@ -279,6 +362,65 @@ mod tests {
             y,
             water_depth: 0,
         })
+    }
+
+    /// The bugs caught: the map black past the edge of a sheet, or the land there turned or
+    /// shifted, and all of it wrong once the player walked over.
+    #[test]
+    fn the_land_past_the_edge_of_a_sheet_goes_on_from_it_on_both_sides() {
+        let sheets = shared::world::Sheets {
+            side: 128,
+            pitch: 192,
+            middle: IVec2::ZERO,
+            sea: 63,
+            bottom: -64,
+            top: 1000,
+            corner: 4.0,
+        };
+        let mut map = ChunkMap::default();
+        map.set_earth(Some(sheets));
+        for face in 0..6 {
+            for way in [IVec3::X, IVec3::NEG_X, IVec3::Z, IVec3::NEG_Z] {
+                let mut map = map.clone();
+                let middle = sheets.centre(face);
+                let centre = IVec3::new(middle.x, 70, middle.y);
+                let edge = centre + way * (sheets.half() - 8) + way.zxy().abs() * 5;
+                // a line of stone over the edge, its end of sand
+                let line: Vec<IVec3> = (0..16).map(|k| edge + way * k).collect();
+                for &cell in &line {
+                    let chunk = cell.div_euclid(IVec3::splat(CHUNK_SIZE));
+                    if !map.is_chunk_loaded(chunk) {
+                        map.insert_chunk(map.globes().chunk(chunk), Chunk::new());
+                    }
+                    map.set_block(cell, block(BlockId::Stone));
+                }
+                map.set_block(line[15], block(BlockId::Sand));
+                let mut surface = MinimapSurface::of(&map);
+                surface.stand_at(line[0].as_vec3());
+                surface.scan_dirty(&map, IVec2::ZERO, i32::MAX, usize::MAX);
+                let seen = |surface: &MinimapSurface, cells: &[IVec3]| {
+                    let of = |cell: &IVec3| surface.get(cell.x, cell.z).map(|seen| seen.block);
+                    cells.iter().map(of).collect::<Vec<_>>()
+                };
+                let mut wanted = vec![Some(BlockId::Stone); 15];
+                wanted.push(Some(BlockId::Sand));
+                assert_eq!(seen(&surface, &line), wanted, "{face} {way}");
+
+                // walked to its end, nothing scanned again
+                let end = map.globes().cell(line[15]);
+                surface.stand_at(end.as_vec3());
+                let from_there: Vec<IVec3> = line
+                    .iter()
+                    .map(|cell| map.globes().nearest_cell(end, map.globes().cell(*cell)))
+                    .collect();
+                assert_eq!(seen(&surface, &from_there), wanted, "{face} {way} from the end");
+                let dug = map.globes().cell(line[3]);
+                map.set_block(dug, block(BlockId::Glass));
+                surface.block_changed(&map, dug, IVec2::ZERO, i32::MAX);
+                wanted[3] = None;
+                assert_eq!(seen(&surface, &from_there), wanted, "{face} {way} dug");
+            }
+        }
     }
 
     #[test]

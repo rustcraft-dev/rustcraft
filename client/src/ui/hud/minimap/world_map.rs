@@ -686,7 +686,7 @@ fn spawn_player_mark(
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn place_world_map(
     mut commands: Commands,
-    map: Option<Res<WorldMap>>,
+    (map, surface): (Option<Res<WorldMap>>, Option<Res<MinimapSurface>>),
     views: Query<(Entity, &ComputedNode), With<WorldMapView>>,
     mut pictures: Query<(Entity, &mut Node, &mut Visibility), With<WorldMapPicture>>,
     player: Query<&Transform, With<CurrentPlayerMarker>>,
@@ -782,7 +782,8 @@ pub fn place_world_map(
     };
     shown_players.clear();
     for (entity, transform, other) in &players.others {
-        let position = transform.translation();
+        let shown = surface.as_ref().map(|surface| surface.shown(other.position));
+        let position = shown.unwrap_or(transform.translation());
         let percent = at(position);
         let px = corner + percent / 100.0 * size;
         let mark = player_mark_at(&other.name, position, player.translation, percent, px, view);

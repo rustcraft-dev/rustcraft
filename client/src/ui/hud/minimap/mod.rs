@@ -643,6 +643,9 @@ fn follow_the_world(
         .map(|transform| column_of(transform.translation))
         .unwrap_or_default();
     let near = column.div_euclid(IVec2::splat(CHUNK_SIZE));
+    if let Ok(player) = player.single() {
+        surface.stand_at(player.translation);
+    }
     let zoom = image.map_or(ZOOMS[ZOOMS.len() - 1], |image| image.blocks_per_pixel());
     let reach = shown_columns(column, zoom);
     let start = started();

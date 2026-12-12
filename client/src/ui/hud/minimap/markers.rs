@@ -10,6 +10,7 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use shared::players::{Player, ViewMode};
 
 use super::compose::MAP_SIZE;
+use super::surface::MinimapSurface;
 use super::{column_of, MinimapAxis, MinimapCoords, MinimapImage, MinimapView};
 use crate::camera::CameraController;
 use crate::mob::{Mob, MobRoot};
@@ -508,7 +509,7 @@ fn spawn_mark(
 pub fn place_minimap_dots(
     mut commands: Commands,
     settings: Res<InterfaceSettings>,
-    image: Option<Res<MinimapImage>>,
+    (image, surface): (Option<Res<MinimapImage>>, Option<Res<MinimapSurface>>),
     marks: Option<Res<MarkImages>>,
     assets: Option<Res<AssetServer>>,
     view: Query<(Entity, Option<&ComputedNode>), With<MinimapView>>,
@@ -538,9 +539,11 @@ pub fn place_minimap_dots(
     // where the mark of every target the map shows goes
     shown.clear();
     for (entity, transform, other) in &others {
+        // beside the player, on a round world
+        let at = surface.as_ref().map(|surface| surface.shown(other.position));
         let mark = player_mark(
             &other.name,
-            transform.translation(),
+            at.unwrap_or(transform.translation()),
             player.translation,
             center,
             zoom,

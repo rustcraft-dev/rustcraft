@@ -481,7 +481,7 @@ struct MinimapMark;
 fn place_minimap_marks(
     mut commands: Commands,
     cartography: Res<Cartography>,
-    image: Option<Res<MinimapImage>>,
+    (image, surface): (Option<Res<MinimapImage>>, Option<Res<MinimapSurface>>),
     view: Query<Entity, With<MinimapView>>,
     player: Query<&Transform, With<CurrentPlayerMarker>>,
     mut marks: Query<(Entity, &mut Node, &mut Visibility), With<MinimapMark>>,
@@ -513,7 +513,8 @@ fn place_minimap_marks(
     let center = column_of(player.translation);
     let zoom = image.blocks_per_pixel();
     for ((_, mut node, mut visibility), mark) in marks.iter_mut().zip(&spawned.1) {
-        let offset = map_offset(mark.at, center, zoom);
+        let at = surface.as_ref().map_or(mark.at, |s| s.shown(mark.at));
+        let offset = map_offset(at, center, zoom);
         match dot_corner(offset, super::markers::DOT_SIZE, mark.held()) {
             Some(corner) => {
                 // the corner of a dot, and a mark is placed by its centre
@@ -541,7 +542,7 @@ struct WorldMapMark {
 fn place_world_map_marks(
     mut commands: Commands,
     cartography: Res<Cartography>,
-    map: Option<Res<WorldMap>>,
+    (map, surface): (Option<Res<WorldMap>>, Option<Res<MinimapSurface>>),
     pictures: Query<Entity, With<WorldMapPicture>>,
     marks: Query<Entity, With<WorldMapMark>>,
     assets: Res<AssetServer>,
@@ -564,7 +565,8 @@ fn place_world_map_marks(
     let font: Handle<Font> = assets.load(FONT_PATH);
     let size = map.size.as_vec2().max(Vec2::ONE);
     for mark in marks_of(view) {
-        let at = (mark.at.xz() - map.corner.as_vec2()) / size * 100.0;
+        let at = surface.as_ref().map_or(mark.at, |s| s.shown(mark.at));
+        let at = (at.xz() - map.corner.as_vec2()) / size * 100.0;
         if at.cmplt(Vec2::ZERO).any() || at.cmpgt(Vec2::splat(100.0)).any() {
             continue;
         }
@@ -649,9 +651,12 @@ pub fn mark_on_click(
     let focus = map.focus.unwrap_or(player.translation.xz());
     let at = (focus + anchor / map.block_px()).floor().as_ivec2();
     let y = surface
+        .as_ref()
         .and_then(|surface| surface.get(at.x, at.y))
         .map_or(player.translation.y.floor() as i32, |here| here.y + 1);
-    commands.insert_resource(MarkerToPlace(Some(IVec3::new(at.x, y, at.y))));
+    let at = IVec3::new(at.x, y, at.y);
+    let at = surface.map_or(at, |surface| surface.place_shown(at));
+    commands.insert_resource(MarkerToPlace(Some(at)));
 }
 
 /// The open editor of a marker: where it goes, its field, and its colour.
