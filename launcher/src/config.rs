@@ -138,6 +138,10 @@ pub struct Settings {
     pub show_nightly: bool,
     /// No transitions: hover, pages and windows change at once.
     pub reduced_motion: bool,
+    /// A launcher minimized when the game started comes back when it closes.
+    pub reopen_after_game: bool,
+    /// The newest stable version whose news the player has seen: a newer one marks the News.
+    pub news_seen: Option<String>,
 }
 
 impl Default for Settings {
@@ -151,6 +155,8 @@ impl Default for Settings {
             language: None,
             show_nightly: true,
             reduced_motion: false,
+            reopen_after_game: true,
+            news_seen: None,
         }
     }
 }
@@ -177,6 +183,53 @@ pub struct Config {
     pub sort: Sort,
     #[serde(default)]
     pub settings: Settings,
+    /// Where the window was and how big, when the launcher last closed.
+    #[serde(default)]
+    pub window: Option<Window>,
+}
+
+/// The launcher's window, in points.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
+pub struct Window {
+    pub width: f32,
+    pub height: f32,
+    /// The position of its top left corner, when the system tells it (not under Wayland).
+    #[serde(default)]
+    pub x: Option<f32>,
+    #[serde(default)]
+    pub y: Option<f32>,
+    #[serde(default)]
+    pub maximized: bool,
+}
+
+impl Window {
+    /// The smallest window the pages are laid out for.
+    pub const MIN: [f32; 2] = [960.0, 600.0];
+    /// The size of the first window.
+    pub const DEFAULT: [f32; 2] = [1120.0, 700.0];
+
+    /// The size to open with: never under the smallest, nor absurdly large (a screen that
+    /// went away).
+    pub fn size(&self) -> [f32; 2] {
+        let fit = |value: f32, min: f32, default: f32| {
+            if value.is_finite() && value > 0.0 {
+                value.clamp(min, 8192.0)
+            } else {
+                default
+            }
+        };
+        [
+            fit(self.width, Self::MIN[0], Self::DEFAULT[0]),
+            fit(self.height, Self::MIN[1], Self::DEFAULT[1]),
+        ]
+    }
+
+    /// The place to open at, when it was known and is not far off any screen.
+    pub fn position(&self) -> Option<[f32; 2]> {
+        let (x, y) = (self.x?, self.y?);
+        let sane = |v: f32| v.is_finite() && (-4096.0..=16384.0).contains(&v);
+        (sane(x) && sane(y)).then_some([x, y])
+    }
 }
 
 impl Installation {
@@ -234,6 +287,7 @@ impl Default for Config {
             selected: Some("stable".into()),
             sort: Sort::default(),
             settings: Settings::default(),
+            window: None,
         }
     }
 }
@@ -314,6 +368,26 @@ impl Config {
             .flatten()
             .collect()
     }
+}
+
+/// The installed versions nothing needs: no installation runs them or ran them last, no game
+/// plays them (`running`) and none is downloading (`downloading`). Only these may be removed:
+/// their folders hold the game, never the worlds, which live in the game folders.
+pub fn unused_versions(
+    config: &Config,
+    index: Option<&Index>,
+    installed: &[String],
+    running: &[String],
+    downloading: &[String],
+) -> Vec<String> {
+    let mut keep = config.versions_in_use(index);
+    keep.extend(running.iter().cloned());
+    keep.extend(downloading.iter().cloned());
+    installed
+        .iter()
+        .filter(|v| !keep.contains(v))
+        .cloned()
+        .collect()
 }
 
 /// Brings a `launcher.json` of an older launcher up to date, before it is read.
@@ -475,6 +549,75 @@ mod tests {
             config.selected.as_deref(),
             Some(config.installations[0].id.as_str())
         );
+    }
+
+    #[test]
+    fn the_window_comes_back_where_it_was_and_never_too_small() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::new(dir.path());
+        let mut config = Config::default();
+        let window = Window {
+            width: Window::MIN[0] + 300.0,
+            height: Window::MIN[1] + 200.0,
+            x: Some(40.0),
+            y: Some(80.0),
+            maximized: false,
+        };
+        config.window = Some(window);
+        config.save(&layout).unwrap();
+        let loaded = Config::load(&layout).window.unwrap();
+        assert_eq!(loaded, window);
+        assert_eq!(loaded.size(), [window.width, window.height]);
+        assert_eq!(loaded.position(), Some([40.0, 80.0]));
+        // A window saved smaller than the pages allow, or broken, opens at a size that works
+        let tiny = Window {
+            width: 10.0,
+            height: f32::NAN,
+            x: Some(f32::INFINITY),
+            y: Some(0.0),
+            maximized: false,
+        };
+        let [w, h] = tiny.size();
+        assert!(w >= Window::MIN[0] && h >= Window::MIN[1]);
+        assert_eq!(tiny.position(), None);
+    }
+
+    #[test]
+    fn removing_unused_versions_spares_every_version_in_use() {
+        let index = Index::parse(&sample("http://x")).unwrap();
+        let mut config = Config::default();
+        // Stable and Nightly run the newest of their channel; one installation is pinned
+        let mut pinned = config.get("nightly").unwrap().clone();
+        pinned.id = "pinned".into();
+        pinned.track = Track::Fixed("0.25.0".into());
+        config.installations.push(pinned);
+        config.get_mut("stable").unwrap().last_version = Some("0.24.0".into());
+        let in_use: Vec<String> = config.versions_in_use(Some(&index));
+        let installed: Vec<String> = [
+            "0.27.0-nightly.20261211",
+            "0.27.0-nightly.20261210",
+            "0.26.0",
+            "0.25.0",
+            "0.24.0",
+            "0.23.0",
+            "0.22.0",
+        ]
+        .map(String::from)
+        .to_vec();
+        let running = vec!["0.23.0".to_string()];
+        let unused = unused_versions(&config, Some(&index), &installed, &running, &[]);
+        for version in &unused {
+            assert!(installed.contains(version));
+            assert!(!in_use.contains(version), "{version} is in use");
+            assert!(!running.contains(version), "{version} is running");
+        }
+        // What nothing needs goes
+        assert!(unused.contains(&"0.22.0".to_string()));
+        assert!(unused.contains(&"0.27.0-nightly.20261210".to_string()));
+        // Offline, an installation keeps what it ran last
+        let offline = unused_versions(&config, None, &installed, &[], &installed[..1]);
+        assert!(!offline.contains(&"0.24.0".to_string()));
+        assert!(!offline.contains(&installed[0]));
     }
 
     #[test]
