@@ -164,6 +164,7 @@ fn apply_vehicle_news(
     }
     let solar = world.blocks.solar().cloned();
     let clock = world.blocks.planet_clock();
+    let globes = world.blocks.globes().clone();
     for VehicleMotionsSeen(motions) in motions.read() {
         for motion in &motions.motions {
             if let Some(vehicle) = world.blocks.vehicles_mut().get_mut(motion.id) {
@@ -181,7 +182,7 @@ fn apply_vehicle_news(
                 vehicle.heat = f32::from(motion.heat) / 100.0;
                 vehicle.overheated = motion.overheated;
                 let space = solar.as_deref().map(|solar| (solar, clock));
-                tracks.push(motion.id, motions.tick, motion, vehicle, space);
+                tracks.push(motion.id, motions.tick, motion, vehicle, space, &globes);
             }
         }
     }
@@ -189,7 +190,7 @@ fn apply_vehicle_news(
 
 /// Moves each vehicle to its pose at the time drawn: its copy in the world, which the player's
 /// collisions and aim read, and its meshes; meshes again the blocks the player changed. The local
-/// player aboard one that went into another frame of the solar system goes with it, its view
+/// player aboard one that went into another frame of the solar system, or over an edge of a round world, goes with it, its view
 /// turned by the crossing.
 fn pose_vehicles(
     time: Res<Time<Real>>,
@@ -204,7 +205,7 @@ fn pose_vehicles(
         (Without<VehicleRoot>, Without<CurrentPlayerMarker>),
     >,
     (mut turn, mut deck_turn): (ResMut<GravityTurn>, ResMut<DeckTurn>),
-    pilot: Res<pilot::Pilot>,
+    mut pilot: ResMut<pilot::Pilot>,
 ) {
     let render_tick = clock.and_then(|clock| clock.render_tick(time.elapsed_secs_f64()));
     let ids: Vec<VehicleId> = world.blocks.vehicles().ids().collect();
@@ -229,6 +230,9 @@ fn pose_vehicles(
             player.velocity = crossing.velocity(player.velocity);
             error.0 = crossing.turn * error.0;
             deck_turn.cross(&crossing);
+            if let Some(ride) = pilot.ride_mut().filter(|ride| ride.ship == id) {
+                ride.cross(&crossing);
+            }
             if let Ok((mut controller, mut camera)) = camera.single_mut() {
                 // who rides a ship in space sees it from its deck, however it is turned: its view
                 // has no up to be set upright to (`pilot::Ride::follow`)

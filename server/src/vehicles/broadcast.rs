@@ -14,7 +14,7 @@ use bevy_renet::RenetServer;
 use shared::messages::vehicle::{VehicleMotion, VehicleMotions, VehicleNews, VehicleView};
 use shared::messages::{PlayerId, ServerToClientMessage};
 use shared::vehicles::{Vehicle, VehicleId, Vehicles};
-use shared::world::BlockId;
+use shared::world::{globe::Globes, BlockId};
 use shared::{CHUNK_SIZE, MOB_VIEW_DISTANCE, WORLD_TICKS_PER_SECOND};
 
 use super::VehiclePhysics;
@@ -120,7 +120,8 @@ fn core_of(vehicle: &Vehicle) -> Vec3 {
 }
 
 /// The distance from `at` to the vehicle's world box, 0 inside it.
-fn distance_to(world_box: (Vec3, Vec3), at: Vec3) -> f32 {
+fn distance_to(globes: &Globes, world_box: (Vec3, Vec3), at: Vec3) -> f32 {
+    let at = globes.nearest((world_box.0 + world_box.1) / 2.0, at);
     at.clamp(world_box.0, world_box.1).distance(at)
 }
 
@@ -234,6 +235,7 @@ pub fn broadcast_vehicles_system(
     views.moving.extend(powers);
 
     let vehicles = world_map.chunks.vehicles();
+    let globes = world_map.chunks.globes();
     let resting = |id: VehicleId| {
         physics
             .as_ref()
@@ -253,7 +255,7 @@ pub fn broadcast_vehicles_system(
             .filter(|id| {
                 vehicles.get(*id).is_none_or(|vehicle| {
                     vehicle.world_box().is_none_or(|world_box| {
-                        distance_to(world_box, at) > VEHICLE_VIEW + VIEW_MARGIN
+                        distance_to(globes, world_box, at) > VEHICLE_VIEW + VIEW_MARGIN
                     })
                 })
             })
@@ -276,7 +278,7 @@ pub fn broadcast_vehicles_system(
             }
             if vehicle
                 .world_box()
-                .is_some_and(|world_box| distance_to(world_box, at) <= VEHICLE_VIEW)
+                .is_some_and(|world_box| distance_to(globes, world_box, at) <= VEHICLE_VIEW)
             {
                 known.insert(id);
                 server.send_game_message(

@@ -713,7 +713,8 @@ fn string_cable(
     let target = aimed_block(player, world_map, action, INTERACTION_DISTANCE, |target| {
         target.position
     })?;
-    let post = target.position;
+    // two ends on two sheets of a round world are too far: no cable goes over an edge
+    let post = world_map.place_of(target.position);
     let refused = |reason| Refused {
         reason,
         predicted_at: None,
@@ -753,7 +754,7 @@ fn string_line(
     let target = aimed_block(player, world_map, action, INTERACTION_DISTANCE, |target| {
         target.position
     })?;
-    let pole = target.position;
+    let pole = world_map.place_of(target.position);
     let refused = |reason| Refused {
         reason,
         predicted_at: None,

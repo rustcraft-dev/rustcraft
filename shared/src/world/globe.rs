@@ -921,6 +921,22 @@ impl Globes {
         Vec3::new(held.x, at.y, held.y)
     }
 
+    /// Where one put at `at` by a command or a mod lands: at `at` itself on a sheet or where no
+    /// round world is, on the next sheet for a place a little past an edge, as if it had walked
+    /// there, and at the nearest place of a sheet for one out in the map between them.
+    pub fn landing(&self, at: Vec3) -> Vec3 {
+        const PAST: f32 = 64.0;
+        if self.seam_at(at).is_none() {
+            return self.out_of_corners(at);
+        }
+        let held = self.held_to_sheet(at);
+        self.out_of_corners(if held.distance(at) <= PAST {
+            self.point(at)
+        } else {
+            held
+        })
+    }
+
     /// Whether an edge of a sheet is within `reach` of `at`, along x or z: what is that near
     /// `at` may be on another sheet.
     pub fn by_edge(&self, at: Vec3, reach: f32) -> bool {
@@ -1471,5 +1487,26 @@ mod tests {
             Some(IVec3::Z)
         );
         assert_eq!(turned.direction, BlockDirection::Right);
+    }
+
+    /// The bug caught: a place given by a command in the void between two sheets.
+    #[test]
+    fn one_put_anywhere_in_the_map_lands_on_a_sheet() {
+        let globes = Globes::of(Some(Sheets::earth()), None);
+        let half = EARTH_SIDE as f32 / 2.0;
+        for (x, z) in [
+            (half + 10.0, 5.0),
+            (half + 900.0, 5.0),
+            (half + 700.0, half + 800.0),
+        ] {
+            let at = Vec3::new(x, 70.0, z);
+            let landed = globes.landing(at);
+            assert!(globes.seam_at(landed).is_none(), "{at} lands at {landed}");
+            assert_eq!(landed, globes.landing(landed));
+        }
+        // a step past an edge is a step onto the next sheet
+        let past = Vec3::new(half + 10.0, 70.0, 5.0);
+        assert_eq!(globes.landing(past), globes.point(past));
+        assert_eq!(Globes::default().landing(past), past);
     }
 }

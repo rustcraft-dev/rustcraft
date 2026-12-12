@@ -448,13 +448,14 @@ fn chunk_parts(area: EditBox) -> impl Iterator<Item = (IVec3, IVec3)> {
     })
 }
 
-/// Whether every chunk the box meets is loaded.
+/// Whether every chunk the box meets is loaded, in its own place: an edit does not go over an edge
+/// of a round world (`shared::world::globe`).
 fn loaded(chunks: &ChunkMap, area: EditBox) -> bool {
     let low = global_block_to_chunk_pos(&area.min);
     let high = global_block_to_chunk_pos(&area.max);
     (low.x..=high.x).all(|x| {
         (low.y..=high.y)
-            .all(|y| (low.z..=high.z).all(|z| chunks.is_chunk_loaded(IVec3::new(x, y, z))))
+            .all(|y| (low.z..=high.z).all(|z| chunks.chunk(IVec3::new(x, y, z)).is_some()))
     })
 }
 
@@ -1011,7 +1012,7 @@ fn start_cells(
     }
     if !parts
         .keys()
-        .all(|(chunk, _)| chunks.is_chunk_loaded(*chunk))
+        .all(|(chunk, _)| chunks.chunk(*chunk).is_some())
     {
         return Err(EditRefusal::NotLoaded);
     }

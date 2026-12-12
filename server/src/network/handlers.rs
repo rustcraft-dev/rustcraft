@@ -14,7 +14,7 @@ use shared::messages::{
 };
 use shared::players::Player;
 use shared::utils::unix_time_ms;
-use shared::world::WorldSeed;
+use shared::world::{globe::Globes, WorldSeed};
 use uuid::Uuid;
 
 use shared::{GameFolderPaths, GameServerConfig, ServerAuth};
@@ -1016,6 +1016,7 @@ pub(super) fn chat_message(
                             },
                             (time, weather, &mut world_map.difficulty),
                             player,
+                            &Globes::default(),
                             |_, _| String::new(),
                             &mut overflow,
                         );
@@ -1058,6 +1059,7 @@ pub(super) fn chat_message(
                 command,
                 (time, weather, &mut world_map.difficulty),
                 player,
+                world_map.chunks.globes(),
                 |place, from| match place {
                     Place::Biome(key) => locator.start(client_id, (seed.0, generation), &key, from),
                     Place::Dungeon(kind) => {

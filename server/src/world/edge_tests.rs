@@ -410,3 +410,57 @@ fn a_portal_shot_over_an_edge_stands_on_the_wall_aimed_at() {
             .any(|at| at == chunks.place_of(aimed - out)));
     }
 }
+
+#[test]
+fn no_cable_is_strung_over_an_edge() {
+    use shared::world::{power::lines, zipline};
+    for (cell, out) in edges() {
+        let mut chunks = round_land();
+        let (near, over) = (cell - out * 4, chunks.place_of(cell + out * 4));
+        for (id, strung) in [(BlockId::PowerPole, true), (BlockId::ZiplinePost, false)] {
+            put(&mut chunks, near, id);
+            put(&mut chunks, over, id);
+            let refused = if strung {
+                lines::may_link(&chunks, near, over).is_err()
+            } else {
+                zipline::may_link(&chunks, near, over).is_err()
+            };
+            assert!(refused);
+        }
+    }
+}
+
+#[test]
+fn two_players_on_both_sides_of_an_edge_see_each_other_move() {
+    use super::player_states::broadcast_player_states_system;
+    use bevy::prelude::{App, Update};
+    use bevy_renet::RenetServer;
+    use shared::messages::ServerToClientMessage;
+    for (cell, out) in edges() {
+        let chunks = round_land();
+        let over = chunks.globes().point(foot(cell + out * 6));
+        let mut server = RenetServer::new(shared::get_shared_renet_config());
+        let mut clients = [1, 2].map(|id| (id, server.new_local_client(id)));
+        let mut world_map = ServerWorldMap {
+            chunks,
+            ..Default::default()
+        };
+        for (id, at) in [(1, foot(cell - out * 6)), (2, over)] {
+            world_map.players.insert(id, player_at(id, at));
+        }
+        let mut app = App::new();
+        app.insert_resource(server)
+            .insert_resource(world_map)
+            .add_systems(Update, broadcast_player_states_system);
+        app.update();
+        for (id, client) in &mut clients {
+            let sees = super::weather::tests::received(&mut app, *id, client)
+                .into_iter()
+                .any(|message| match message {
+                    ServerToClientMessage::PlayerSnapshot(snapshot) => !snapshot.others.is_empty(),
+                    _ => false,
+                });
+            assert!(sees, "player {id} sees no one");
+        }
+    }
+}

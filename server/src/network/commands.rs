@@ -9,6 +9,7 @@ use shared::content::{DiscoveredPack, PackCategory};
 use shared::features::OFFICIAL_MODULES;
 use shared::players::game_mode::GameMode;
 use shared::players::{Player, PLAYER_HEIGHT};
+use shared::world::globe::Globes;
 use shared::world::hostiles::Difficulty;
 use shared::world::{ItemId, ItemStack, WeatherKind};
 use shared::ActiveFeatures;
@@ -622,6 +623,7 @@ pub fn run_command(
     command: Command,
     (time, weather, difficulty): (&mut ServerTime, &mut ServerWeather, &mut Difficulty),
     player: &mut Player,
+    globes: &Globes,
     locate: impl FnOnce(Place, Vec3) -> String,
     overflow: &mut Vec<ItemStack>,
 ) -> String {
@@ -699,6 +701,7 @@ pub fn run_command(
             if to.abs().max_element() > extent {
                 return format!("Too far: the world ends {extent} blocks from the origin");
             }
+            let to = globes.landing(to);
             // still, so that it does not take the fall it was in with it
             player.teleport(
                 to + Vec3::Y * PLAYER_HEIGHT / 2.0,
@@ -1305,6 +1308,7 @@ mod tests {
                     &mut Difficulty::Normal,
                 ),
                 player,
+                &Globes::default(),
                 |_, _| unreachable!(),
                 &mut Vec::new(),
             )
@@ -1359,6 +1363,7 @@ mod tests {
                 &mut Difficulty::Normal,
             ),
             &mut player,
+            &Globes::default(),
             |_, _| unreachable!(),
             &mut Vec::new(),
         );
@@ -1383,6 +1388,7 @@ mod tests {
                     &mut Difficulty::Normal,
                 ),
                 player,
+                &Globes::default(),
                 |_, _| unreachable!(),
                 &mut Vec::new(),
             )
@@ -1424,6 +1430,7 @@ mod tests {
                 &mut difficulty,
             ),
             &mut Player::default(),
+            &Globes::default(),
             |_, _| unreachable!(),
             &mut Vec::new(),
         );
@@ -1462,6 +1469,7 @@ mod tests {
             },
             (&mut ServerTime(0), &mut weather, &mut Difficulty::Normal),
             &mut Player::default(),
+            &Globes::default(),
             |_, _| unreachable!(),
             &mut Vec::new(),
         );
@@ -1525,6 +1533,7 @@ mod tests {
                 &mut Difficulty::Normal,
             ),
             &mut player.clone(),
+            &Globes::default(),
             |place, from| format!("{place:?} from {from}"),
             &mut Vec::new(),
         );

@@ -291,7 +291,7 @@ pub fn send_to_players(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::init::LobbyPlayer;
     use rand::rngs::StdRng;
@@ -462,7 +462,7 @@ mod tests {
 
     /// The messages of the gameplay and the standard channels the server sent to the local
     /// client `client`, decoded, but the states of the players.
-    fn received(
+    pub(in crate::world) fn received(
         app: &mut App,
         id: u64,
         client: &mut bevy_renet::renet::RenetClient,
@@ -472,7 +472,11 @@ mod tests {
             .process_local_client(id, client)
             .unwrap();
         let mut messages = Vec::new();
-        let channels = [shared::STC_GAMEPLAY_CHANNEL, shared::STC_STANDARD_CHANNEL];
+        let channels = [
+            shared::STC_SNAPSHOT_CHANNEL,
+            shared::STC_GAMEPLAY_CHANNEL,
+            shared::STC_STANDARD_CHANNEL,
+        ];
         while let Some(payload) = channels
             .iter()
             .find_map(|&channel| client.receive_message(channel))

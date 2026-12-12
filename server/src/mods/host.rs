@@ -1396,7 +1396,7 @@ impl players::Host for HostState {
         let (Some(player), Some(feet)) = (self.world.players.get_mut(&player), point(to)) else {
             return false;
         };
-        teleport_feet(player, feet);
+        teleport_feet(player, self.world.chunks.globes().landing(feet));
         true
     }
 
@@ -1672,7 +1672,7 @@ impl players::Host for HostState {
         if !yaw.is_finite() || !pitch.is_finite() {
             return false;
         }
-        teleport_feet(found, feet);
+        teleport_feet(found, self.world.chunks.globes().landing(feet));
         let yaw = yaw.to_radians().rem_euclid(std::f32::consts::TAU);
         let pitch = pitch
             .clamp(-MAX_PITCH_DEGREES, MAX_PITCH_DEGREES)

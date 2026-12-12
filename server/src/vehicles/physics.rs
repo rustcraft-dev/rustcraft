@@ -12,7 +12,8 @@ use shared::vehicles::{
     modules, parts::PartKind, stages, Vehicle, VehicleId, FOLDED_LEGS, FOLDED_WINGS,
 };
 use shared::world::{
-    dropped_items::void_y, global_block_to_chunk_pos, BlockData, BlockHitbox, BlockId, ChunkMap,
+    dropped_items::void_y, global_block_to_chunk_pos, to_global_pos, BlockData, BlockHitbox,
+    BlockId, ChunkMap,
 };
 use shared::CHUNK_SIZE;
 
@@ -836,7 +837,7 @@ fn sync_terrain(
         if !chunks.is_chunk_loaded(*chunk_pos) {
             continue;
         }
-        let stale = changed.contains(chunk_pos);
+        let stale = changed.contains(&chunks.globes().chunk(*chunk_pos));
         match physics.terrain.get_mut(chunk_pos) {
             Some(terrain) if !stale => terrain.last_needed = tick,
             _ => {
@@ -863,7 +864,7 @@ fn sync_terrain(
         .iter()
         .filter(|(pos, terrain)| {
             tick.saturating_sub(terrain.last_needed) > TERRAIN_KEPT_TICKS
-                || (changed.contains(*pos) && terrain.last_needed != tick)
+                || (changed.contains(&chunks.globes().chunk(**pos)) && terrain.last_needed != tick)
                 || !chunks.is_chunk_loaded(**pos)
         })
         .map(|(pos, _)| *pos)
@@ -877,13 +878,21 @@ fn sync_terrain(
     }
 }
 
-/// The voxel collider of the blocks of the world chunk at `chunk_pos` that collide.
+/// The voxel collider of the blocks of the world chunk at `chunk_pos` that collide: past an edge
+/// of a round world, those of the next sheet where they are seen from this one.
 fn terrain_collider(chunks: &ChunkMap, chunk_pos: IVec3) -> Option<r::Collider> {
-    let chunk = chunks.chunk(chunk_pos)?;
+    let (chunk, seam) = chunks.chunk_seen(chunk_pos)?;
     let cells: Vec<r::IVector> = chunk
         .iter()
         .filter(|(_, block)| block.get_hitbox() != BlockHitbox::None)
-        .map(|(local, _)| r::IVector::new(local.x, local.y, local.z))
+        .map(|(local, _)| match seam {
+            None => r::IVector::new(local.x, local.y, local.z),
+            Some(seam) => {
+                let place = to_global_pos(&seam.chunk(chunk_pos), &local);
+                let seen = seam.inverse().cell(place) - chunk_pos * CHUNK_SIZE;
+                r::IVector::new(seen.x, seen.y, seen.z)
+            }
+        })
         .collect();
     (!cells.is_empty()).then(|| {
         r::ColliderBuilder::voxels(r::Vector::ONE, &cells)
@@ -1029,6 +1038,16 @@ fn cap_speed(physics: &mut VehiclePhysics, chunks: &ChunkMap) {
         } else if velocity.length() > max {
             rb.set_linvel(to_r(velocity.clamp_length_max(max)), false);
         }
+        // the corners of the sheets of a round world are closed to it (`Sheets::corner`)
+        let at = from_r(rb.center_of_mass());
+        let held = chunks.globes().out_of_corners(at);
+        if held != at {
+            let out = (held - at).normalize();
+            let velocity = from_r(rb.linvel());
+            let inward = velocity.dot(out).min(0.0);
+            rb.set_translation(rb.translation() + to_r(held - at), true);
+            rb.set_linvel(to_r(velocity - out * inward), true);
+        }
     }
 }
 
@@ -1053,18 +1072,23 @@ fn read_back(physics: &VehiclePhysics, chunks: &mut ChunkMap) {
     }
 }
 
-/// Takes each vehicle that left its frame of the solar system to the one it went into, its
-/// motion kept, seen from there; an anchored one only where a planet comes upon it. The players
+/// Takes each vehicle that left its frame of the solar system to the one it went into, and each
+/// past an edge of a round world over it, its motion kept, seen from there; an anchored one only where a planet comes upon it. The players
 /// aboard follow (`aboard::carry`).
 fn cross_frames(physics: &mut VehiclePhysics, chunks: &mut ChunkMap, tick: u64) {
-    let Some(solar) = chunks.solar().cloned() else {
+    let solar = chunks.solar().cloned();
+    let globes = chunks.globes().clone();
+    if solar.is_none() && globes.is_empty() {
         return;
-    };
+    }
     let clock = chunks.planet_clock();
     let time = clock.at(tick as f64);
     for (id, vehicle) in chunks.vehicles_mut().iter_mut() {
         let at = vehicle.centre_of_mass();
-        let crossing = solar.crossing(at, time, clock.is_running(), &mut vehicle.sky_anchor);
+        let crossing = solar
+            .as_ref()
+            .and_then(|solar| solar.crossing(at, time, clock.is_running(), &mut vehicle.sky_anchor))
+            .or_else(|| Some(globes.seam_at(at)?.crossing(at)));
         let Some(crossing) = crossing else {
             continue;
         };

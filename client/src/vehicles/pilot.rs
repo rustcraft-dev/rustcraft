@@ -11,7 +11,7 @@ use shared::vehicles::aboard::helm_of;
 use shared::vehicles::flight::{in_space, is_ship, reference_velocity, Axes, Flight, Lock};
 use shared::vehicles::parts::parts_of;
 use shared::vehicles::{Vehicle, VehicleId};
-use shared::world::solar::Frame;
+use shared::world::solar::{Crossing, Frame};
 use shared::world::ChunkMap;
 
 use crate::camera::{view_rotation, CameraController, GravityTurn};
@@ -65,9 +65,6 @@ pub struct Ride {
     pub steers: bool,
     /// Whether the mouse turns the view alone: the free look key is held, or the ship is moored.
     pub free: bool,
-    /// The turn of the ship as it was last drawn, and whether it was over the Earth.
-    turn: Quat,
-    on_earth: bool,
     /// The attitude asked, as a turn of the ship's grid: the ship's own for a passenger.
     nose: Quat,
     /// From a camera looking ahead to the axes of the grid: the helm's way.
@@ -78,7 +75,7 @@ pub struct Ride {
 
 impl Ride {
     /// Who boards `vehicle` seeing `view`, which it keeps as near as a look can.
-    fn new(ship: VehicleId, vehicle: &Vehicle, steers: bool, on_earth: bool, view: Quat) -> Self {
+    fn new(ship: VehicleId, vehicle: &Vehicle, steers: bool, view: Quat) -> Self {
         let turn = vehicle.pose.rotation;
         let ahead = if steers {
             Axes::of(&parts_of(vehicle.blocks())).rotation()
@@ -90,8 +87,6 @@ impl Ride {
             revision: vehicle.revision(),
             steers,
             free: !steers,
-            turn,
-            on_earth,
             nose: turn,
             ahead,
             look: Look::upright((turn * ahead).inverse() * view, false),
@@ -119,17 +114,16 @@ impl Ride {
         }
     }
 
+    /// Its ship went over `crossing`, to a frame whose axes are turned: what it asked turns with
+    /// it.
+    pub fn cross(&mut self, crossing: &Crossing) {
+        self.nose = (crossing.turn * self.nose).normalize();
+    }
+
     /// Follows the ship as it is drawn now, `secs` later: `roll` is how the roll keys are held,
     /// from -1 to 1 (to the right).
-    fn follow(&mut self, vehicle: &Vehicle, on_earth: bool, roll: f32, free: bool, secs: f32) {
+    fn follow(&mut self, vehicle: &Vehicle, roll: f32, free: bool, secs: f32) {
         let turn = vehicle.pose.rotation;
-        if on_earth != self.on_earth {
-            // it crossed between the Earth and space, whose axes differ: what it asked turns with
-            // it (`Solar::crossing`)
-            self.nose = turn * self.turn.inverse() * self.nose;
-            self.on_earth = on_earth;
-        }
-        self.turn = turn;
         self.free = free || !self.steers || vehicle.anchored;
         if !self.steers || vehicle.anchored {
             self.nose = turn;
@@ -221,9 +215,6 @@ pub fn ride_ships(
         return;
     };
     let steers = helm_of(player, blocks) == Some(id);
-    let on_earth = blocks
-        .solar()
-        .is_none_or(|solar| solar.frame_of(vehicle.pose.translation) == Frame::Earth);
     let mut ride = match before {
         Some(ride) if ride.ship == id && ride.steers == steers => ride,
         _ => {
@@ -236,7 +227,7 @@ pub fn ride_ships(
                 |ride| ride.view(),
             );
             turn.begin();
-            Ride::new(id, vehicle, steers, on_earth, view)
+            Ride::new(id, vehicle, steers, view)
         }
     };
     ride.revision = vehicle.revision();
@@ -245,13 +236,7 @@ pub fn ride_ships(
     let pressed = |action| playing && is_action_just_pressed(action, &keys, &key_map);
     let roll =
         f32::from(i8::from(held(GameAction::RollRight)) - i8::from(held(GameAction::RollLeft)));
-    ride.follow(
-        vehicle,
-        on_earth,
-        roll,
-        held(GameAction::FreeLook),
-        time.delta_secs(),
-    );
+    ride.follow(vehicle, roll, held(GameAction::FreeLook), time.delta_secs());
     pilot.ride = Some(ride);
     if pressed(GameAction::ToggleDampeners) {
         pilot.dampeners = !pilot.dampeners;
@@ -374,8 +359,8 @@ mod tests {
             let ahead = turned * helm.as_vec3();
             let up = turned * Vec3::Y;
             let view = Transform::IDENTITY.looking_to(ahead, up).rotation;
-            let mut ride = Ride::new(ID, &vehicle, true, false, view);
-            ride.follow(&vehicle, false, 0.0, false, 0.01);
+            let mut ride = Ride::new(ID, &vehicle, true, view);
+            ride.follow(&vehicle, 0.0, false, 0.01);
             assert!((ride.view() * Vec3::NEG_Z).dot(ahead) > 0.999);
             assert!((ride.view() * Vec3::Y).dot(up) > 0.999);
             let right = ahead.cross(up);
@@ -391,13 +376,13 @@ mod tests {
     #[test]
     fn a_free_look_leaves_the_ship_alone_and_comes_back_to_its_nose() {
         let vehicle = ship(IVec3::NEG_Z, Quat::IDENTITY);
-        let mut ride = Ride::new(ID, &vehicle, true, false, Quat::IDENTITY);
-        ride.follow(&vehicle, false, 0.0, true, 0.01);
+        let mut ride = Ride::new(ID, &vehicle, true, Quat::IDENTITY);
+        ride.follow(&vehicle, 0.0, true, 0.01);
         ride.mouse(1.0, 0.5);
         assert!(ride.nose.angle_between(Quat::IDENTITY) < 1e-4);
         assert!(ride.view().angle_between(Quat::IDENTITY) > 0.5);
         for _ in 0..200 {
-            ride.follow(&vehicle, false, 0.0, false, 0.01);
+            ride.follow(&vehicle, 0.0, false, 0.01);
         }
         assert!(ride.view().angle_between(ride.nose) < 1e-2);
     }
@@ -407,12 +392,12 @@ mod tests {
     #[test]
     fn the_attitude_asked_never_gets_half_a_turn_ahead_of_the_ship() {
         let vehicle = ship(IVec3::NEG_Z, Quat::IDENTITY);
-        let mut ride = Ride::new(ID, &vehicle, true, false, Quat::IDENTITY);
+        let mut ride = Ride::new(ID, &vehicle, true, Quat::IDENTITY);
         for _ in 0..100 {
-            ride.follow(&vehicle, false, 1.0, false, 0.05);
+            ride.follow(&vehicle, 1.0, false, 0.05);
             ride.mouse(0.3, 0.1);
         }
-        ride.follow(&vehicle, false, 0.0, false, 0.0);
+        ride.follow(&vehicle, 0.0, false, 0.0);
         assert!(ride.nose.angle_between(Quat::IDENTITY) < 3.0);
     }
 
@@ -420,13 +405,19 @@ mod tests {
     /// are turned.
     #[test]
     fn a_crossing_turns_what_the_pilot_asks_with_the_ship() {
-        let crossing = Quat::from_euler(EulerRot::YXZ, 0.4, 1.1, 0.0);
+        let crossing = Crossing {
+            from: Vec3::ZERO,
+            to: Vec3::ZERO,
+            turn: Quat::from_euler(EulerRot::YXZ, 0.4, 1.1, 0.0),
+            boost: Vec3::ZERO,
+        };
         let before = Quat::from_rotation_y(0.3);
-        let mut ride = Ride::new(ID, &ship(IVec3::NEG_Z, before), true, true, before);
+        let mut ride = Ride::new(ID, &ship(IVec3::NEG_Z, before), true, before);
         ride.mouse(0.2, 0.1);
         let lead = before.inverse() * ride.nose;
-        let after = crossing * before;
-        ride.follow(&ship(IVec3::NEG_Z, after), false, 0.0, false, 0.0);
+        let after = crossing.turn * before;
+        ride.cross(&crossing);
+        ride.follow(&ship(IVec3::NEG_Z, after), 0.0, false, 0.0);
         assert!((after.inverse() * ride.nose).angle_between(lead) < 1e-3);
     }
 

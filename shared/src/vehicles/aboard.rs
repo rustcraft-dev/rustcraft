@@ -166,10 +166,11 @@ pub fn checked_frame(
 }
 
 /// Brings an input sent before its client saw the vehicle it names cross into another frame of
-/// the solar system into the frame the vehicle is in (`Vehicle::crossed`): the vehicle as the
+/// the solar system, or over an edge of a round world, into the frame the vehicle is in
+/// (`Vehicle::crossed`): the vehicle as the
 /// client saw it, the look, and the attitude a pilot asks of it.
 pub fn cross_input(input: &mut PlayerFrameInput, world: &ChunkMap) {
-    let Some((frame, solar)) = input.deck_frame.as_mut().zip(world.solar()) else {
+    let Some(frame) = input.deck_frame.as_mut() else {
         return;
     };
     let Some(vehicle) = world.vehicles().get(frame.vehicle) else {
@@ -179,7 +180,17 @@ pub fn cross_input(input: &mut PlayerFrameInput, world: &ChunkMap) {
         return;
     };
     let seen = frame.pose.translation;
-    if !seen.is_finite() || solar.frame_of(seen) == solar.frame_of(vehicle.pose.translation) {
+    if !seen.is_finite() {
+        return;
+    }
+    let is = vehicle.pose.translation;
+    let other_frame = world
+        .solar()
+        .is_some_and(|solar| solar.frame_of(seen) != solar.frame_of(is));
+    // over an edge of a round world, the two places are far apart in the map
+    let other_sheet =
+        !world.globes().is_empty() && crossing.point(seen).distance(is) < seen.distance(is);
+    if !other_frame && !other_sheet {
         return;
     }
     frame.pose = frame.pose.crossed(&crossing);

@@ -730,7 +730,8 @@ fn tell_players(
                 .disasters
                 .get(spec.id)
                 .map_or(spec.origin.as_vec3().xz(), |active| active.centre(seconds));
-            let distance = centre.distance(player.position.xz());
+            let seen = Vec3::new(centre.x, player.position.y, centre.y);
+            let distance = map.chunks.globes().distance(player.position, seen);
             let knows = told.contains(&spec.id);
             if !knows && distance <= MESSAGE_RANGE {
                 send(server, player_id, &DisasterMsg::Begin(*spec));

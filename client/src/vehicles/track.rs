@@ -5,7 +5,7 @@
 //! velocity and its spin for a moment (`MAX_EXTRAPOLATION_TICKS`), then waits.
 //!
 //! Two samples on either side of a crossing between two frames of the solar system
-//! (`world::solar`) are far apart in the map: the curve goes to the later one brought back into
+//! (`world::solar`), or two sheets of a round world (`world::globe`), are far apart in the map: the curve goes to the later one brought back into
 //! the frame of the earlier, then the vehicle is drawn in the new frame from that sample on.
 
 use std::collections::{HashMap, VecDeque};
@@ -13,6 +13,7 @@ use std::collections::{HashMap, VecDeque};
 use bevy::prelude::*;
 use shared::messages::vehicle::VehicleMotion;
 use shared::vehicles::{Vehicle, VehicleId, VehiclePose};
+use shared::world::globe::Globes;
 use shared::world::solar::{Crossing, PlanetClock, Solar};
 use shared::REALTIME_TICKS_PER_SECOND;
 
@@ -102,8 +103,14 @@ impl Track {
 
     /// Takes the motion of the tick `tick`; one older than the newest is dropped. One in another
     /// frame of the solar system of `space` than the one before is joined to it by the crossing
-    /// that leads there, or the track starts again from it: the vehicle was put there.
-    pub fn push(&mut self, mut sample: Sample, space: Option<(&Solar, PlanetClock)>) {
+    /// that leads there, or the track starts again from it: the vehicle was put there. One on
+    /// another sheet of a round world of `globes` is joined to it over the edge.
+    pub fn push(
+        &mut self,
+        mut sample: Sample,
+        space: Option<(&Solar, PlanetClock)>,
+        globes: &Globes,
+    ) {
         if let Some(last) = self.samples.back() {
             if last.tick >= sample.tick {
                 return;
@@ -121,6 +128,9 @@ impl Track {
                 } else {
                     self.samples.clear();
                 }
+            } else if let Some(back) = globes.unfolding(before, after) {
+                sample.crossed = Some(back.crossing(after).inverse());
+                sample.crossings += 1;
             }
         }
         self.samples.push_back(sample);
@@ -242,10 +252,11 @@ impl VehicleTracks {
         motion: &VehicleMotion,
         vehicle: &Vehicle,
         space: Option<(&Solar, PlanetClock)>,
+        globes: &Globes,
     ) {
         let track = self.tracks.entry(id).or_insert_with(|| Track::new(vehicle));
         let sample = Sample::new(tick, motion.pose(), motion.velocity(), motion.spin());
-        track.push(sample, space);
+        track.push(sample, space, globes);
     }
 
     /// The crossings the vehicle `id` drawn at `tick` made since it was last drawn
@@ -270,7 +281,7 @@ impl VehicleTracks {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shared::world::{BlockData, BlockDirection, BlockId};
+    use shared::world::{BlockData, BlockDirection, BlockId, Sheets};
 
     fn track() -> Track {
         let vehicle = Vehicle::from_blocks(
@@ -296,7 +307,11 @@ mod tests {
         for k in 0..4u64 {
             let tick = k * 3;
             let pose = VehiclePose::at(velocity * tick as f32 / 60.0);
-            track.push(Sample::new(tick, pose, velocity, Vec3::ZERO), None);
+            track.push(
+                Sample::new(tick, pose, velocity, Vec3::ZERO),
+                None,
+                &Globes::default(),
+            );
         }
         for tick in [1.0, 4.5, 7.25] {
             let state = track.state_at(Some(tick)).unwrap();
@@ -320,7 +335,11 @@ mod tests {
                 translation: centre - rotation * centre,
                 rotation,
             };
-            track.push(Sample::new(k * 3, pose, Vec3::ZERO, Vec3::Y * 4.0), None);
+            track.push(
+                Sample::new(k * 3, pose, Vec3::ZERO, Vec3::Y * 4.0),
+                None,
+                &Globes::default(),
+            );
         }
         let state = track.state_at(Some(4.0)).unwrap();
         assert!(state.pose.to_world(centre).abs_diff_eq(centre, 1e-4));
@@ -330,7 +349,11 @@ mod tests {
     fn a_vehicle_whose_motions_stop_coming_waits_after_a_moment() {
         let mut track = track();
         let pose = VehiclePose::default();
-        track.push(Sample::new(0, pose, Vec3::X * 10.0, Vec3::ZERO), None);
+        track.push(
+            Sample::new(0, pose, Vec3::X * 10.0, Vec3::ZERO),
+            None,
+            &Globes::default(),
+        );
         let soon = track.state_at(Some(6.0)).unwrap().pose.translation.x;
         let later = track.state_at(Some(600.0)).unwrap().pose.translation.x;
         let longer = track.state_at(Some(6000.0)).unwrap().pose.translation.x;
@@ -380,7 +403,7 @@ mod tests {
                         rotation,
                     };
                     let sample = Sample::new(tick, pose, velocity, Vec3::ZERO);
-                    track.push(sample, Some((&solar, clock)));
+                    track.push(sample, Some((&solar, clock)), &Globes::default());
                 }
             }
             // where it is and how it is turned, in space
@@ -402,6 +425,52 @@ mod tests {
                 last = Some((view.at, heading));
             }
             assert_eq!(crossings, 1, "from {start}");
+        }
+    }
+
+    /// The bug caught: a vehicle over the edge of a sheet of a round world drawn sliding from a
+    /// place of the map to the other.
+    #[test]
+    fn a_vehicle_over_an_edge_of_a_round_world_is_drawn_going_straight_on() {
+        let sheets = Sheets {
+            side: 128,
+            pitch: 384,
+            middle: IVec2::ZERO,
+            sea: 63,
+            bottom: -64,
+            top: 1000,
+            corner: 4.0,
+        };
+        let globes = Globes::of(Some(sheets), None);
+        for out in [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z] {
+            let mut track = track();
+            let mut pose = VehiclePose::at(out * 58.0 + Vec3::Y * 70.0);
+            let mut velocity = out * 12.0;
+            for tick in 0..60u64 {
+                pose.translation += velocity / 60.0;
+                let com = pose.to_world(track.centre);
+                if let Some(seam) = globes.seam_at(com) {
+                    pose = pose.crossed(&seam.crossing(com));
+                    velocity = seam.way(velocity);
+                }
+                if tick % 3 == 0 {
+                    track.push(Sample::new(tick, pose, velocity, Vec3::ZERO), None, &globes);
+                }
+            }
+            let mut crossings = 0;
+            let mut last: Option<Vec3> = None;
+            for step in 400..570 {
+                let tick = Some(f64::from(step) / 10.0);
+                crossings += track.crossings_to(tick).len();
+                let com = track.state_at(tick).unwrap().pose.to_world(track.centre);
+                if let Some(before) = last {
+                    let moved = globes.distance(before, com);
+                    assert!(moved < 0.5, "it jumps by {moved}");
+                }
+                last = Some(com);
+            }
+            assert!(crossings <= 1);
+            assert!(globes.seam_at(last.unwrap()).is_none());
         }
     }
 }

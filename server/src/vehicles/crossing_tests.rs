@@ -13,6 +13,8 @@ use shared::world::{
     Solar, Vault,
 };
 
+use crate::world::edge_tests::{edges, foot, round_land, GROUND};
+
 use super::physics::{step, VehiclePhysics, STEP};
 
 const SHIP: VehicleId = VehicleId(1);
@@ -368,5 +370,88 @@ fn a_ship_lands_on_its_gear_anywhere_around_the_moon_and_leaves_again() {
         }
         let risen = (the_ship(&chunks).centre_of_mass() - rested).dot(way);
         assert!(risen > 4.0, "lifted from {way}: {risen} blocks");
+    }
+}
+
+/// The bugs caught: a vehicle over the edge of a sheet of a round world falling through the land
+/// there, stopped or turned about, or leaving its passenger behind.
+#[test]
+fn a_vehicle_goes_over_an_edge_of_a_round_world_with_its_speed_and_its_passenger() {
+    for (cell, out) in edges() {
+        let mut chunks = round_land();
+        let velocity = out.as_vec3() * 14.0;
+        ship(&mut chunks, foot(cell - out * 2) + Vec3::Y * 0.55, velocity);
+        let mut player = Player::default();
+        let stands = Vec3::new(2.5, 1.0 + player.height / 2.0, 2.5);
+        player.on_ground = true;
+        player.deck = Some(Deck {
+            vehicle: SHIP,
+            position: stands,
+            velocity: Vec3::ZERO,
+        });
+        carry(&mut player, &chunks);
+        let mut physics = VehiclePhysics::default();
+        let mut seen = std::collections::VecDeque::new();
+        let mut crossed = 0;
+        for tick in 0..90u64 {
+            seen.push_back(frame_for(&player, &chunks));
+            let deck_frame = if seen.len() > 6 {
+                seen.pop_front().unwrap()
+            } else {
+                seen[0]
+            };
+            let mut input = PlayerFrameInput {
+                delta_ms: 16 + u64::from(tick % 3 != 0),
+                sim_tick: Some(tick),
+                camera: player.camera_transform,
+                deck_frame,
+                ..Default::default()
+            };
+            cross_input(&mut input, &chunks);
+            simulate_player_movement(&mut player, &chunks, &input);
+            let before = the_ship(&chunks).clone();
+            step(&mut physics, &mut chunks, tick);
+            carry(&mut player, &chunks);
+            let ship = the_ship(&chunks);
+            let (from, to) = (before.centre_of_mass(), ship.centre_of_mass());
+            let (was, is) = (before.velocity.length(), ship.velocity.length());
+            assert!((was - is).abs() < 2.0, "jerked: {was} then {is}");
+            assert!(to.y > GROUND as f32, "in the ground: {to}");
+            assert!(chunks.globes().seam_at(to).is_none());
+            if from.distance(to) > 5.0 {
+                crossed += 1;
+                let met = chunks.globes().distance(from, to);
+                assert!(met < 1.0, "put {met} away");
+            }
+            let deck = player.deck.expect("aboard");
+            assert!(deck.position.distance(stands) < 0.3, "{}", deck.position);
+            assert!(player.position.distance(ship.pose.to_world(deck.position)) < 0.01);
+        }
+        assert_eq!(crossed, 1);
+    }
+}
+
+#[test]
+fn a_wall_over_an_edge_stops_a_vehicle() {
+    for (cell, out) in edges() {
+        let mut chunks = round_land();
+        let side = IVec3::new(out.z, 0, out.x);
+        let wall = cell + out * 5;
+        for aside in -4..=4 {
+            for high in 0..4 {
+                let stone = BlockData::new(BlockId::Stone, BlockDirection::Front);
+                chunks.set_block(wall + side * aside + IVec3::Y * high, stone);
+            }
+        }
+        // its middle does not come to the edge: it meets the wall from its own sheet
+        let start = foot(cell - out * 4) + Vec3::Y * 0.55;
+        ship(&mut chunks, start, out.as_vec3() * 14.0);
+        let mut physics = VehiclePhysics::default();
+        for tick in 0..120 {
+            step(&mut physics, &mut chunks, tick);
+            let at = the_ship(&chunks).centre_of_mass();
+            let gone = (chunks.globes().nearest(start, at) - start).dot(out.as_vec3());
+            assert!(gone < 7.5, "through the wall: {gone}");
+        }
     }
 }
