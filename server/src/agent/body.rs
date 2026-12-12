@@ -22,14 +22,14 @@ use serde_json::{json, Value};
 use shared::messages::PlayerId;
 use shared::players::inventory::{grid_size, InventoryAction};
 use shared::players::{Player, PLAYER_HEIGHT};
-use shared::world::{recipes_for, BlockHitbox, ChunkMap, MobId};
+use shared::world::{recipes_for, BlockHitbox, ChunkMap, ItemId, MobId};
 use shared::{HOTBAR_SLOTS, TICKS_PER_SECOND};
 
 use super::api::{self, error, ok};
 use super::brain::build::{self, BuildSkill};
 use super::brain::memory::{MemoryKind, WorldMemory};
 use super::brain::skill::{Skill, SkillCtx, Step};
-use super::brain::Brain;
+use super::brain::{BodyEvent, Brain};
 use super::http::Reply;
 use super::shapes::ShapeOrder;
 use crate::bots::{self, BotOrders, BotStyle, BLOCK_REACH, STRIKE_REACH};
@@ -49,6 +49,13 @@ const MOST_USE_SECONDS: f32 = 10.0;
 const LOOK_TICKS: u64 = TICKS_PER_SECOND / 2;
 /// How often the memory of the bodies is saved, if it changed, in ticks.
 const SAVE_TICKS: u64 = TICKS_PER_SECOND * 30;
+/// How long after a hurt another one is the same attack, untold, in ticks.
+const ATTACKED_AGAIN_TICKS: u64 = TICKS_PER_SECOND * 10;
+/// The health under which a body is told low (of 20), and from which it is healed.
+const LOW_HEALTH: u32 = 6;
+const HEALED: u32 = 12;
+/// How near a hostile mob is the one that hurt a body, in blocks.
+const HOSTILE_NEAR: f32 = 6.0;
 /// How far `body_memory` looks by default, in blocks.
 const MEMORY_REACH: f32 = 64.0;
 /// The most things `body_memory` lists.
@@ -375,6 +382,14 @@ pub struct BodyMind {
     dead: bool,
     /// What its inventory held at the last tick it lived: what it drops as it dies.
     held: Vec<String>,
+    /// Its health at the last tick, once watched.
+    health: Option<u32>,
+    /// The tick it was last told attacked.
+    attacked_at: Option<u64>,
+    /// Whether it was told its health is low, until it heals.
+    low: bool,
+    /// The item it held in hand at the last tick, that stacks by one (a tool), and its slot.
+    in_hand: Option<(u32, ItemId)>,
 }
 
 /// The bodies of Claude, kept by the bridge.
@@ -400,6 +415,8 @@ pub struct Bodies {
     memory_changed: bool,
     /// The ticks the bodies played.
     now: u64,
+    /// What happened to the bodies, not yet told to Claude.
+    events: Vec<(Body, BodyEvent)>,
 }
 
 impl Default for Bodies {
@@ -416,6 +433,7 @@ impl Default for Bodies {
             memory_dir: None,
             memory_changed: false,
             now: 0,
+            events: Vec::new(),
         }
     }
 }
@@ -840,15 +858,47 @@ impl Bodies {
         if self.now % SAVE_TICKS == 0 {
             self.save_memory();
         }
+        for body in [Body::Player, Body::Claude] {
+            let events = self.brain_mut(body).take_events();
+            self.events
+                .extend(events.into_iter().map(|event| (body, event)));
+        }
+        // a wait ends with the queue, or as soon as something happens to its body
         let waits = std::mem::take(&mut self.waits);
         for (reply, body, ticks) in waits {
-            let over = !self.brain(body).is_busy();
+            let happened = self.events.iter().any(|(of, _)| *of == body);
+            let over = !self.brain(body).is_busy() || happened;
             match (over, ticks.checked_sub(1), host) {
                 (false, Some(left), Some(_)) => self.waits.push((reply, body, left)),
-                (_, _, Some(host)) => reply.send(self.view(world_map, host, body)),
+                (_, _, Some(host)) => {
+                    let mut view = self.view(world_map, host, body);
+                    let (told, kept): (Vec<_>, Vec<_>) =
+                        self.events.drain(..).partition(|(of, _)| *of == body);
+                    self.events = kept;
+                    if !told.is_empty() {
+                        let lines: Vec<String> =
+                            told.iter().map(|(_, event)| event.line()).collect();
+                        view["events"] = json!(lines);
+                    }
+                    reply.send(view);
+                }
                 (_, _, None) => reply.send(error("the player is not in the world")),
             }
         }
+    }
+
+    /// What happened to the bodies since the last call, that no wait told: the lines Claude
+    /// reads, by body ("claude: done: building 23/23").
+    pub fn take_events(&mut self) -> Vec<String> {
+        if !self.waits.is_empty() {
+            // a wait under way tells them itself, at the next tick
+            return Vec::new();
+        }
+        self.events
+            .drain(..)
+            .filter(|(_, event)| event.wakes())
+            .map(|(body, event)| format!("{}: {}", body.name(), event.line()))
+            .collect()
     }
 
     /// Watches the body `body`, played as `id`: what it sees goes to the memory, where it died
@@ -869,13 +919,70 @@ impl Bodies {
                 [] => "nothing".to_string(),
                 held => held.join(", "),
             };
-            self.memory.remember(MemoryKind::Death, at, held, now);
+            self.memory
+                .remember(MemoryKind::Death, at, held.clone(), now);
             self.memory_changed = true;
+            mind.brain.emit(BodyEvent::Died {
+                at: at.to_array(),
+                held,
+            });
         }
         mind.dead = dead;
         if dead {
+            mind.health = None;
+            mind.in_hand = None;
             return;
         }
+        // its health: hurt, and low
+        let health = player.health;
+        if let Some(before) = mind.health.filter(|before| health < *before) {
+            let lately = mind
+                .attacked_at
+                .is_some_and(|at| now.saturating_sub(at) < ATTACKED_AGAIN_TICKS);
+            if !lately {
+                let by = nearest_hostile(world_map, player).map_or(
+                    "something (a fall, fire, hunger...)".to_string(),
+                    |(_, kind)| kind,
+                );
+                mind.brain.emit(BodyEvent::Attacked { by, health });
+            }
+            mind.attacked_at = Some(now);
+            if health <= LOW_HEALTH && before > LOW_HEALTH && !mind.low {
+                mind.low = true;
+                mind.brain.emit(BodyEvent::LowHealth { health });
+            }
+        }
+        if health >= HEALED {
+            mind.low = false;
+        }
+        mind.health = Some(health);
+        // the tool in hand, gone from its slot
+        let in_hand = player
+            .inventory
+            .inner
+            .get(&player.hotbar_slot)
+            .filter(|stack| stack.item_id.get_max_stack() == 1)
+            .map(|stack| (player.hotbar_slot, stack.item_id));
+        if let Some((slot, item)) = mind.in_hand {
+            let gone = !player
+                .inventory
+                .inner
+                .get(&slot)
+                .is_some_and(|stack| stack.item_id == item);
+            if gone
+                && player.hotbar_slot == slot
+                && !player
+                    .inventory
+                    .inner
+                    .values()
+                    .any(|stack| stack.item_id == item)
+            {
+                mind.brain.emit(BodyEvent::ItemLost {
+                    item: api::item_name(item),
+                });
+            }
+        }
+        mind.in_hand = in_hand;
         if now % LOOK_TICKS == 0 {
             mind.held = held_items(player);
             let honest = !player.game_mode.is_creative();
@@ -909,6 +1016,18 @@ impl Bodies {
         }
         world_map.bots.drive(id, played.orders);
     }
+}
+
+/// The nearest hostile mob within `HOSTILE_NEAR` blocks of `player`: its id and kind.
+fn nearest_hostile(world_map: &ServerWorldMap, player: &Player) -> Option<(MobId, String)> {
+    world_map
+        .mobs
+        .iter()
+        .filter(|(_, mob)| mob.kind.is_hostile())
+        .map(|(id, mob)| (*id, mob, mob.position.distance(player.position)))
+        .filter(|(_, _, distance)| *distance <= HOSTILE_NEAR)
+        .min_by(|a, b| a.2.total_cmp(&b.2))
+        .map(|(id, mob, _)| (id, mob.kind.name().to_string()))
 }
 
 /// What the inventory of `player` holds, for the memory of where it died: "3 cobblestone".

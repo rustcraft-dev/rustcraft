@@ -116,6 +116,9 @@ const LOOK_AHEAD: f32 = 16.0;
 /// The longest a `wait` lasts, in seconds.
 const LONGEST_WAIT: f32 = 120.0;
 /// What Claude is told when the player takes their hand back.
+/// How a line about the bodies Claude plays starts, in its conversation (`body::Bodies::
+/// take_events`).
+pub const BODY_NEWS: &str = "[Corps] ";
 const TAKEN_BACK: &str = "[Game: the player took their hand back (a key or a click of their own): \
     you no longer play them, and their order was stopped. Do not take it again unless they ask \
     you to]";
@@ -475,6 +478,18 @@ pub fn claude_system(
         }
         if bridge.bodies.take_taken_back() {
             let told = bridge.threads.tell_claude(TAKEN_BACK, &desk);
+            if let Err(failure) = told {
+                tell_lang(&mut server, host, failure.lang());
+            }
+        }
+        // what happened to the bodies, pushed to Claude as the reports of its agents are
+        let events = bridge.bodies.take_events();
+        if !events.is_empty() {
+            let lines: Vec<String> = events
+                .iter()
+                .map(|line| format!("{BODY_NEWS}{line}]"))
+                .collect();
+            let told = bridge.threads.tell_claude(&lines.join("\n"), &desk);
             if let Err(failure) = told {
                 tell_lang(&mut server, host, failure.lang());
             }

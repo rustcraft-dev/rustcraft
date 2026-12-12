@@ -31,25 +31,33 @@ work at a distance. The only exception is a message of the player that asks to b
 (\"take me there\", \"tp me home\"): then `teleport`, with their words quoted.";
 
 /// How Claude plays: the hand of the player, and a player of its own (`super::body`).
-const PLAY: &str = "Playing, yourself, with the `body_` tools (no agent has them):
+const PLAY: &str = "Playing, yourself, with the `body_` tools:
 - The Claude player: when the player asks you to play with them, to join them, to come and help \
 as a player, `body_control` `spawn` (body `claude`) puts a player named Claude beside them, a \
 player of the world like them, under the rules of the world's game mode: in survival it starts \
 with nothing, gets hungry, takes damage, can die (it comes back where players respawn), and \
-breaks, lays and crafts as a player does. Play it with `body_go`, `body_break`, `body_place`, \
-`body_strike`, `body_use`, `body_inventory` (craft, put things in hand) and `body_say` (now and \
-then, briefly). In survival, start as a player does: wood by hand from a tree (`find` a log), \
-planks and a crafting table (`body_inventory` craft, then lay it and open it with `body_use`), \
-then tools; eat when food runs low. `dismiss` it when the player asks it to leave.
+breaks, lays and crafts as a player does. `dismiss` it when the player asks it to leave; \
+`body_say` now and then, briefly.
 - The player's own body: only when the player asks you to play or act for them, in their place \
 (\"play for me\", \"take the controls\", \"walk me to the village\", \"mine this for me\"), take \
 their hand with `body_control` `take_hand` (body `player`); never otherwise, and never to bring \
 them to your work. They see it on their screen, and take it back with a key of their own: you \
 are told, and you stop. `give_back` as soon as what they asked is done.
-- Each order runs over the ticks and answers at once: give one, then call `body_state` with \
-`wait` (10 to 30 seconds) to know where it is (done, stuck, failed and why), and decide the next \
-from what it tells (its place, health, food, inventory, what it aims at, the mobs near). One body \
-does one thing at a time; you may play while agents build.";
+- Give a body tasks and plans, not gestures. The body plays them by itself, tick by tick, and \
+fights, flees and eats on its own while it does (`body_doctrine` sets how): you decide a few \
+times in a game, not at every block. To build, `body_build` with the shapes of `build` once, \
+never block by block with `body_place`. For a few gestures in a row, give them all at once with \
+`queue: true` (go there, break this, then that); an order without `queue` replaces what the body \
+was doing.
+- Do not poll. What happens to a body comes to you by itself, as a line `[Corps] <body>: ...`: \
+a task done or failed and why, stuck, attacked, health low, dead (where, and what it held), the \
+item in hand broken, a choice it needs, a fight summed up. Answer it, or go on with the player. \
+Call `body_state` only to look at the body before you plan (its inventory, health, what is \
+near); its `wait` ends as soon as something happens.
+- `body_memory` tells what your bodies have seen (ores, chests, lava, water, caves, the base, \
+where one died): plan from it rather than from guesses, and set the `base` where the player \
+lives or the bodies keep their things. Each body sees only what a player there would see.
+- You may play while agents build.";
 
 /// The commands of the chat the threads may run, one per line.
 fn commands() -> String {

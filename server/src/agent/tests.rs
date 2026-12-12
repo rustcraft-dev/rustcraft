@@ -2063,6 +2063,67 @@ mod bodies {
         assert_eq!(desk.block(IVec3::new(4, 1, 4)), None, "nothing started");
     }
 
+    /// The bug caught: `body_state` with `wait` slept through a danger until the order ended.
+    /// Hurt in the middle of a long walk, the body answers the wait at once, the order still
+    /// under way, with the event.
+    #[test]
+    fn a_wait_answers_as_soon_as_the_body_is_hurt() {
+        let mut desk = desk();
+        spawn(&mut desk);
+        desk.done(
+            MAIN_THREAD,
+            json!({ "op": "body_go", "body": "claude", "to": [28.5, 1.0, 28.5] }),
+        );
+        let request = json!({ "op": "body_state", "body": "claude", "wait": 30.0 });
+        let answer = desk.send(MAIN_THREAD, request.clone());
+        for _ in 0..5 {
+            desk.app.update();
+        }
+        let id = desk
+            .app
+            .world()
+            .resource::<AgentBridge>()
+            .bodies
+            .claude()
+            .unwrap();
+        desk.app
+            .world_mut()
+            .resource_mut::<ServerWorldMap>()
+            .players
+            .get_mut(&id)
+            .unwrap()
+            .health -= 2;
+        let state = desk.wait(answer, &request);
+        assert_eq!(state["order"]["state"], "working", "{state}");
+        let events = state["events"].as_array().cloned().unwrap_or_default();
+        assert!(!events.is_empty(), "{state}");
+    }
+
+    /// The bug caught: Claude had to poll its bodies to learn a task ended. The end of a task
+    /// reaches its conversation by itself, as a line about the body.
+    #[test]
+    fn the_end_of_a_task_reaches_the_conversation_of_claude_unasked() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().to_path_buf();
+        let mut desk = super::memory::open(dir, "play with me");
+        desk.app
+            .world_mut()
+            .resource_mut::<AgentBridge>()
+            .bodies
+            .style = BotStyle::exact();
+        spawn(&mut desk);
+        desk.done(
+            MAIN_THREAD,
+            json!({ "op": "body_go", "body": "claude", "to": [4.5, 1.0, 4.5] }),
+        );
+        let news = super::super::BODY_NEWS.trim().to_string();
+        desk.until(|_| {
+            super::memory::read(&folder, "input.log")
+                .lines()
+                .any(|line| line.contains(&news))
+        });
+    }
+
     /// The `Pilot` frames and `Piloting` news the game of the player was told.
     fn piloting(news: &[ClaudeNews]) -> (Vec<bool>, usize) {
         let switches = news

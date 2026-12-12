@@ -15,6 +15,18 @@ pub enum BodyEvent {
     },
     /// The body wants to move and cannot.
     Stuck { what: String },
+    /// The body took damage: from what, if it knows (a mob near), and its health left.
+    Attacked { by: String, health: u32 },
+    /// The health of the body fell low.
+    LowHealth { health: u32 },
+    /// The body died there, holding that: it comes back where players respawn.
+    Died { at: [i32; 3], held: String },
+    /// The item in hand broke or went away.
+    ItemLost { item: String },
+    /// The body needs Claude to choose: the question, and what it does meanwhile.
+    NeedsChoice { question: String },
+    /// A fight is over, summed up ("gnawer killed in 1.0 s, -2 health, build resumed").
+    Fought { summary: String },
 }
 
 impl BodyEvent {
@@ -30,6 +42,15 @@ impl BodyEvent {
                 format!("failed: {what}: {why}{dropped}")
             }
             Self::Stuck { what } => format!("stuck: {what}"),
+            Self::Attacked { by, health } => format!("attacked by {by}, health {health}/20"),
+            Self::LowHealth { health } => format!("health low: {health}/20"),
+            Self::Died { at, held } => format!(
+                "died at [{}, {}, {}], holding {held}: it respawns, its things lie there",
+                at[0], at[1], at[2]
+            ),
+            Self::ItemLost { item } => format!("{item} in hand broke or went away"),
+            Self::NeedsChoice { question } => format!("needs your choice: {question}"),
+            Self::Fought { summary } => format!("fight: {summary}"),
         }
     }
 

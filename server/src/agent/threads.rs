@@ -533,7 +533,9 @@ impl Threads {
             self.journal.push(id);
         } else {
             // what the player asked is stopped, not the reports of the agents that ended
-            let reports = unread.into_iter().filter(|text| text.starts_with(REPORT));
+            let reports = unread
+                .into_iter()
+                .filter(|text| text.starts_with(REPORT) || text.starts_with(super::BODY_NEWS));
             self.notes.extend(reports);
         }
         self.tell(id, ThreadLine::Stopped);
