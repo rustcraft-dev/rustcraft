@@ -123,6 +123,10 @@ pub struct BotOrders {
     /// The empty cell it lays the block in its hand in, against a block next to it, once in
     /// reach.
     pub place: Option<IVec3>,
+    /// How the block laid in `place` must be turned (`lays_turned_as`): only a face it can
+    /// lay it so against, looking so, is aimed at, and it clicks only then; none lays it as
+    /// it comes.
+    pub place_turned: Option<shared::world::BlockData>,
     /// Whether it jumps each time it stands on the ground.
     pub jump: bool,
     /// Whether it sneaks.
@@ -682,7 +686,12 @@ fn ground_after_step(chunks: &ChunkMap, feet: Vec3, step: Vec2, width: f32) -> b
 
 /// The point a bot aims at to lay a block in the empty cell `cell`: the middle of the face of a
 /// solid block next to it, the one under it first, then those beside it, then the one over it.
-fn place_aim(chunks: &ChunkMap, cell: IVec3, eyes: Vec3) -> Option<Vec3> {
+fn place_aim(
+    chunks: &ChunkMap,
+    cell: IVec3,
+    eyes: Vec3,
+    turned: Option<&shared::world::BlockData>,
+) -> Option<Vec3> {
     let mut beside = [IVec3::X, IVec3::NEG_X, IVec3::Z, IVec3::NEG_Z];
     // the faces turned to the eyes first
     beside.sort_by(|a, b| {
@@ -697,6 +706,7 @@ fn place_aim(chunks: &ChunkMap, cell: IVec3, eyes: Vec3) -> Option<Vec3> {
         .filter(|&step| is_solid(chunks, cell + step))
         .map(|step| (step, centre(cell) + step.as_vec3() * 0.5))
         .filter(|&(step, face)| (eyes - face).dot(step.as_vec3()) < 0.0)
+        .filter(|&(step, face)| turns_as(turned, step, face - eyes))
         // a face the eyes see first: one behind another block takes the click there
         .min_by_key(|&(step, face)| !face_seen(chunks, cell, step, face, eyes))
         .map(|(_, face)| face)
@@ -710,8 +720,22 @@ fn face_seen(chunks: &ChunkMap, cell: IVec3, step: IVec3, face: Vec3, eyes: Vec3
         .is_some_and(|(hit, _, side)| hit == cell + step && side.to_ivec3() == -step)
 }
 
-/// Whether a body with its eyes at `eyes` sees a face to lay a block in `cell` against.
-pub(crate) fn sees_a_face_for(chunks: &ChunkMap, cell: IVec3, eyes: Vec3) -> bool {
+/// Whether a block laid against the face of the block at `cell + step`, looking along `look`,
+/// lies as `turned` says (any way, without it).
+fn turns_as(turned: Option<&shared::world::BlockData>, step: IVec3, look: Vec3) -> bool {
+    turned.is_none_or(|block| {
+        shared::players::blocks::lays_turned_as(block, -step, look.normalize_or_zero())
+    })
+}
+
+/// Whether a body with its eyes at `eyes` sees a face to lay a block in `cell` against, turned
+/// as `turned` says (any way, without it).
+pub(crate) fn sees_a_face_to_lay(
+    chunks: &ChunkMap,
+    cell: IVec3,
+    eyes: Vec3,
+    turned: Option<&shared::world::BlockData>,
+) -> bool {
     [
         IVec3::NEG_Y,
         IVec3::X,
@@ -724,6 +748,7 @@ pub(crate) fn sees_a_face_for(chunks: &ChunkMap, cell: IVec3, eyes: Vec3) -> boo
     .filter(|&step| is_solid(chunks, cell + step))
     .map(|step| (step, centre(cell) + step.as_vec3() * 0.5))
     .filter(|&(step, face)| (eyes - face).dot(step.as_vec3()) < 0.0)
+    .filter(|&(step, face)| turns_as(turned, step, face - eyes))
     .any(|(step, face)| face_seen(chunks, cell, step, face, eyes))
 }
 
@@ -922,7 +947,7 @@ pub(crate) fn input_of(
         left = is_solid(chunks, cell) && eyes.distance(at) <= BLOCK_REACH;
         Some(at)
     } else if let Some(cell) = orders.place {
-        let aim = place_aim(chunks, cell, eyes);
+        let aim = place_aim(chunks, cell, eyes, orders.place_turned.as_ref());
         let empty = chunks.get_block(cell).is_none();
         right = empty && aim.is_some() && eyes.distance(centre(cell)) <= BLOCK_REACH;
         aim.or(Some(centre(cell)))
@@ -974,7 +999,16 @@ pub(crate) fn input_of(
     let mut sneak = orders.sneak || fidget.sneak;
     if let (true, Some(cell)) = (right, orders.place) {
         let hit = raycast::raycast(chunks, &camera, &player.position, ViewMode::FirstPerson);
-        right = hit.is_some_and(|hit| hit.position + hit.face.to_ivec3() == cell);
+        // and only where the look turns the block as it must be
+        right = hit.is_some_and(|hit| {
+            let face = hit.face.to_ivec3();
+            hit.position + face == cell
+                && turns_as(
+                    orders.place_turned.as_ref(),
+                    -face,
+                    camera.forward().as_vec3(),
+                )
+        });
         sneak |= right;
     }
     // a hand that turns breaks only once its ray meets the block, not those it sweeps over

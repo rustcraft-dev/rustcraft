@@ -1427,12 +1427,24 @@ fn build_skill(
     if shapes.is_empty() {
         return Err("give the `shapes` of the plan".to_string());
     }
-    let cells = build::cells_of(&world_map.chunks, shapes)?;
+    let turned = build::turned_cells_of(&world_map.chunks, shapes)?;
+    let turns = build::turns_of(&turned);
+    let cells: Vec<_> = turned
+        .iter()
+        .map(|(cell, block)| (*cell, block.map(|block| block.id)))
+        .collect();
     let feet = (player.position - Vec3::Y * player.height / 2.0 + Vec3::Y * 0.01)
         .floor()
         .as_ivec3();
-    let moves = build::compile(&world_map.chunks, &cells, feet)?;
+    let mut moves = build::compile_turned(&world_map.chunks, &cells, feet, &turns)?;
     let creative = player.game_mode.is_creative();
+    // in survival, the scaffolding is of a cheap block of the inventory, not of the plan's
+    if let Some(block) = (!creative)
+        .then(|| build::scaffold_block(player, &moves))
+        .flatten()
+    {
+        moves = build::with_scaffold(moves, block);
+    }
     let needs = build::needs(&moves);
     if !creative {
         let missing = build::missing(player, &needs);
@@ -1444,7 +1456,7 @@ fn build_skill(
             ));
         }
     }
-    let skill = BuildSkill::new(moves, creative);
+    let skill = BuildSkill::new(moves, creative).turned(turns);
     let (_, blocks) = skill.counts();
     let mut uses: Vec<(String, u32)> = needs
         .iter()

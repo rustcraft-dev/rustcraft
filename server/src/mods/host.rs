@@ -1185,6 +1185,7 @@ impl bots::Host for HostState {
             strike: orders.strike,
             mine: orders.mine.map(clamped),
             place: orders.place.map(clamped),
+            place_turned: None,
             jump: orders.jump,
             sneak: orders.sneak,
             slide: orders.slide,

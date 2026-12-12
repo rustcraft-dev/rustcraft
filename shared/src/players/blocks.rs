@@ -2112,6 +2112,13 @@ pub fn placed_from(block_id: BlockId, side: IVec3) -> Option<BlockData> {
     })
 }
 
+/// Whether a hand laying `block.id` against the face `face` of the block it aims at (the step
+/// from that block to the cell laid), looking along `look`, turns it as `block` is turned: what
+/// a body that builds a plan looks for before it clicks (`placement`).
+pub fn lays_turned_as(block: &BlockData, face: IVec3, look: Vec3) -> bool {
+    placement(block.id, face, look, 0).is_ok_and(|(direction, _)| direction == block.direction)
+}
+
 /// The horizontal side of its cell a player stood on to place `block` turned as it is
 /// (`placed_from`), north first; None for a block that every side places alike, as stone.
 pub fn side_placed_from(block: &BlockData) -> Option<IVec3> {

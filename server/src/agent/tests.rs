@@ -2078,6 +2078,206 @@ mod bodies {
         assert_eq!(desk.block(IVec3::new(4, 1, 4)), None, "nothing started");
     }
 
+    /// Blocks of the content a player turns by where it stands as it lays them on a floor, each
+    /// of the four ways (a stair, a furnace...): read from the data, not named.
+    fn blocks_turned_on_a_floor() -> Vec<BlockId> {
+        use shared::players::blocks::{lays_turned_as, placed_from, side_placed_from};
+        use shared::world::world_edit::may_put;
+        let sides = [IVec3::NEG_Z, IVec3::Z, IVec3::X, IVec3::NEG_X];
+        BlockId::all()
+            .filter(|id| id.name().is_some() && crate::agent::brain::build::item_of(*id).is_some())
+            .filter(|id| !matches!(id.get_hitbox(), shared::world::BlockHitbox::None))
+            .filter(|id| {
+                sides.iter().all(|side| {
+                    placed_from(*id, *side).is_some_and(|placed| {
+                        may_put(&placed)
+                            && side_placed_from(&placed) == Some(*side)
+                            && lays_turned_as(&placed, IVec3::Y, -side.as_vec3() - Vec3::Y)
+                    })
+                })
+            })
+            .collect()
+    }
+
+    /// The bug caught: `body_build` laid the blocks that turn (stairs, furnaces, doors...) the
+    /// way the body happened to look, not the way the plan turns them, and called the plan
+    /// built on their kind alone. Each block of the plan, named from each of the four sides,
+    /// ends turned as the plan says, and one of them already there but turned otherwise is
+    /// broken and laid again.
+    #[test]
+    fn a_body_lays_every_block_turned_as_the_plan_turns_it() {
+        let mut desk = desk();
+        desk.app
+            .world_mut()
+            .resource_mut::<ServerWorldMap>()
+            .game_mode = GameMode::Creative;
+        spawn(&mut desk);
+        let blocks = blocks_turned_on_a_floor();
+        assert!(!blocks.is_empty(), "some block turns on a floor");
+        let mut shapes = Vec::new();
+        for (row, id) in blocks.iter().take(2).enumerate() {
+            let name = id.name().unwrap();
+            for (column, side) in ["north", "south", "east", "west"].iter().enumerate() {
+                let at = [3 + 3 * column as i32, 1, 3 + 3 * row as i32];
+                shapes.push(json!({ "shape": "box", "from": at, "to": at, "block": format!("{name}@{side}") }));
+            }
+        }
+        let shapes = Value::Array(shapes);
+        let cells = {
+            let world_map = desk.app.world().resource::<ServerWorldMap>();
+            let shapes: Vec<crate::agent::shapes::ShapeOrder> =
+                serde_json::from_value(shapes.clone()).unwrap();
+            crate::agent::brain::build::turned_cells_of(&world_map.chunks, &shapes).unwrap()
+        };
+        // the first one is there already, turned otherwise
+        let (first, wanted) = cells[0];
+        let wanted = wanted.unwrap();
+        {
+            let mut world_map = desk.app.world_mut().resource_mut::<ServerWorldMap>();
+            let other = [IVec3::Z, IVec3::NEG_Z]
+                .into_iter()
+                .filter_map(|side| shared::players::blocks::placed_from(wanted.id, side))
+                .find(|other| other.direction != wanted.direction)
+                .unwrap();
+            world_map.chunks.set_block(first, other);
+        }
+        desk.done(
+            MAIN_THREAD,
+            json!({ "op": "body_build", "body": "claude", "shapes": shapes }),
+        );
+        let state = finished(&mut desk, "claude");
+        assert_eq!(state["order"]["state"], "done", "{state}");
+        let world_map = desk.app.world().resource::<ServerWorldMap>();
+        for (cell, block) in &cells {
+            let block = block.unwrap();
+            let there = world_map.chunks.get_block(*cell);
+            assert_eq!(
+                there.map(|there| (there.id, there.direction)),
+                Some((block.id, block.direction)),
+                "at {cell}"
+            );
+        }
+    }
+
+    /// A cheap block, read from the data: full, broken by a hand into itself, the softest; not
+    /// `but`.
+    fn a_cheap_block(but: BlockId) -> BlockId {
+        use crate::agent::brain::build::item_of;
+        BlockId::all()
+            .filter(|block| *block != but && !block.is_container())
+            .filter(|block| {
+                matches!(block.get_hitbox(), shared::world::BlockHitbox::FullBlock)
+                    && block.is_harvested_by(None)
+                    && block.get_hardness().is_some_and(|hardness| hardness > 0.0)
+            })
+            .filter(|block| {
+                item_of(*block).is_some_and(|item| {
+                    matches!(block.get_drop_table().as_slice(), [(_, dropped, 1)] if *dropped == item)
+                })
+            })
+            .min_by(|a, b| a.get_hardness().unwrap().total_cmp(&b.get_hardness().unwrap()))
+            .expect("a block a hand gets back")
+    }
+
+    /// The items `id` holds of `item`.
+    fn held(desk: &Desk, id: u64, item: shared::world::ItemId) -> u32 {
+        let world_map = desk.app.world().resource::<ServerWorldMap>();
+        world_map.players[&id]
+            .inventory
+            .inner
+            .values()
+            .filter(|stack| stack.item_id == item)
+            .map(|stack| stack.nb)
+            .sum()
+    }
+
+    fn put_stack(desk: &mut Desk, id: u64, slot: u32, item: shared::world::ItemId, nb: u32) {
+        let mut world_map = desk.app.world_mut().resource_mut::<ServerWorldMap>();
+        let player = world_map.players.get_mut(&id).unwrap();
+        player.inventory.inner.insert(
+            slot,
+            shared::world::ItemStack {
+                item_id: item,
+                item_type: item.get_default_type(),
+                nb,
+            },
+        );
+    }
+
+    /// The bug caught: in survival, the scaffolding of a build was made of the blocks of the
+    /// plan (a body short of them stopped half way, and a dear block went up and down as a
+    /// pillar), and what was taken down lay on the ground. A body that holds the blocks of a
+    /// tall column and a cheap block a hand gets back raises its scaffolding of the cheap one,
+    /// lays every block of the plan, and has all its scaffolding back in its inventory.
+    #[test]
+    fn in_survival_the_scaffolding_is_a_cheap_block_and_comes_back_to_the_inventory() {
+        use crate::agent::brain::build::item_of;
+        let mut desk = desk();
+        spawn(&mut desk);
+        let id = desk
+            .app
+            .world()
+            .resource::<AgentBridge>()
+            .bodies
+            .claude()
+            .unwrap();
+        let plan_block = BlockId::Cobblestone;
+        let cheap = a_cheap_block(plan_block);
+        let shapes = json!([
+            { "shape": "line", "from": [9, 1, -3], "to": [9, 7, -3], "block": plan_block.name().unwrap() },
+        ]);
+        let cells = {
+            let world_map = desk.app.world().resource::<ServerWorldMap>();
+            let shapes: Vec<crate::agent::shapes::ShapeOrder> =
+                serde_json::from_value(shapes.clone()).unwrap();
+            crate::agent::brain::build::cells_of(&world_map.chunks, &shapes).unwrap()
+        };
+        let (plan_item, cheap_item) = (item_of(plan_block).unwrap(), item_of(cheap).unwrap());
+        put_stack(&mut desk, id, 10, plan_item, cells.len() as u32);
+        put_stack(&mut desk, id, 11, cheap_item, 32);
+        let answer = desk.done(
+            MAIN_THREAD,
+            json!({ "op": "body_build", "body": "claude", "shapes": shapes }),
+        );
+        assert!(
+            answer["uses"][cheap_item.name()].as_u64() > Some(0),
+            "the scaffolding is of the cheap block: {answer}"
+        );
+        let lowest = std::cell::Cell::new(u32::MAX);
+        desk.until(|desk| {
+            lowest.set(lowest.get().min(held(desk, id, cheap_item)));
+            built(desk, &cells) == cells.len()
+                && !desk
+                    .app
+                    .world()
+                    .resource::<AgentBridge>()
+                    .bodies
+                    .brain(super::super::body::Body::Claude)
+                    .is_busy()
+        });
+        assert!(
+            lowest.get() < 32,
+            "the scaffolding was raised of the cheap block"
+        );
+        assert_eq!(
+            held(&desk, id, plan_item),
+            0,
+            "every block of the plan laid"
+        );
+        // what was taken down is picked up
+        desk.until(|desk| held(desk, id, cheap_item) == 32);
+        for dx in -2..=2 {
+            for dz in -2..=2 {
+                for y in 1..=7 {
+                    let at = IVec3::new(9 + dx, y, -3 + dz);
+                    if (dx, dz) != (0, 0) {
+                        assert_eq!(desk.block(at), None, "scaffolding left at {at}");
+                    }
+                }
+            }
+        }
+    }
+
     /// The bug caught: `body_state` with `wait` slept through a danger until the order ended.
     /// Hurt in the middle of a long walk, the body answers the wait at once, the order still
     /// under way, with the event.

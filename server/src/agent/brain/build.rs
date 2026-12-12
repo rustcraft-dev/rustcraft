@@ -11,9 +11,10 @@
 use std::collections::{HashMap, HashSet};
 
 use bevy::math::{IVec3, Vec3};
+use shared::players::blocks::{lays_turned_as, side_placed_from};
 use shared::players::inventory::InventoryAction;
 use shared::players::Player;
-use shared::world::{BlockHitbox, BlockId, ChunkMap, ItemId};
+use shared::world::{BlockData, BlockHitbox, BlockId, ChunkMap, ItemId};
 use shared::{HOTBAR_SLOTS, TICKS_PER_SECOND};
 
 use super::skill::{Skill, SkillCtx, Step};
@@ -67,12 +68,21 @@ pub fn cells_of(
     chunks: &ChunkMap,
     shapes: &[ShapeOrder],
 ) -> Result<Vec<(IVec3, Option<BlockId>)>, String> {
+    Ok(turned_cells_of(chunks, shapes)?
+        .into_iter()
+        .map(|(cell, block)| (cell, block.map(|block| block.id)))
+        .collect())
+}
+
+/// The cells of the plan `shapes` in the world `chunks`: what each holds once built, turned as
+/// the plan turns it (`name@side`), none for air.
+pub fn turned_cells_of(
+    chunks: &ChunkMap,
+    shapes: &[ShapeOrder],
+) -> Result<Vec<(IVec3, Option<BlockData>)>, String> {
     let mut edit = CellEdit::default();
     shapes::draw(&mut edit, chunks, shapes)?;
-    let cells: Vec<_> = edit
-        .cells()
-        .map(|(cell, block)| (cell, block.map(|block| block.id)))
-        .collect();
+    let cells: Vec<_> = edit.cells().collect();
     if cells.len() > MOST_BUILD_CELLS {
         return Err(format!(
             "the plan holds {} cells: a body builds {MOST_BUILD_CELLS} at most at once, \
@@ -122,6 +132,35 @@ fn ground_under(chunks: &ChunkMap, cell: IVec3, depth: i32) -> Option<i32> {
         .find(|&y| is_solid(chunks, IVec3::new(cell.x, y, cell.z)))
 }
 
+/// The blocks of a plan whose turn matters (a stair, a door, a furnace, a ladder...), by cell:
+/// those a player turns by where it stands as it lays them (`side_placed_from`).
+pub fn turns_of(cells: &[(IVec3, Option<BlockData>)]) -> HashMap<IVec3, BlockData> {
+    cells
+        .iter()
+        .filter_map(|(cell, block)| Some((*cell, (*block)?)))
+        .filter(|(_, block)| side_placed_from(block).is_some())
+        .collect()
+}
+
+/// Whether `there` is the block a plan wants in its cell, `turn` being how it must be turned
+/// (none: any way).
+fn lies_as_planned(there: &BlockData, block: BlockId, turn: Option<&BlockData>) -> bool {
+    there.id == block && turn.is_none_or(|turn| turn.direction == there.direction)
+}
+
+/// Whether a body standing on the side of `cell` that turns `turn` (`side_placed_from`), looking
+/// at the face of the block at `cell + step`, lays it turned so: what a turned block may be laid
+/// against.
+fn may_turn_against(cell: IVec3, step: IVec3, turn: &BlockData) -> bool {
+    let Some(side) = side_placed_from(turn) else {
+        return true;
+    };
+    let centre = cell.as_vec3() + Vec3::splat(0.5);
+    let eyes = centre + side.as_vec3() * 2.0 + Vec3::Y;
+    let face = centre + step.as_vec3() * 0.5;
+    lays_turned_as(turn, -step, (face - eyes).normalize_or_zero())
+}
+
 /// Compiles the cells of a plan into the moves of a body that starts with its feet at `feet`:
 /// or why it cannot be built.
 pub fn compile(
@@ -129,11 +168,28 @@ pub fn compile(
     cells: &[(IVec3, Option<BlockId>)],
     feet: IVec3,
 ) -> Result<Vec<Move>, String> {
+    compile_turned(chunks, cells, feet, &HashMap::new())
+}
+
+/// Compiles the cells of a plan into the moves of a body, as `compile`, the blocks of `turns`
+/// laid turned as they are there: one of them already in its cell but turned otherwise is
+/// broken and laid again, and each is laid against a block that lets it be turned so.
+pub fn compile_turned(
+    chunks: &ChunkMap,
+    cells: &[(IVec3, Option<BlockId>)],
+    feet: IVec3,
+    turns: &HashMap<IVec3, BlockData>,
+) -> Result<Vec<Move>, String> {
     let mut moves = Vec::new();
-    // what is in the way goes first, from the top down
+    // what is in the way goes first, from the top down: a block of the plan turned otherwise too
     let mut removed: Vec<IVec3> = cells
         .iter()
-        .filter(|(cell, block)| block.is_none() && is_solid(chunks, *cell))
+        .filter(|(cell, block)| match block {
+            None => is_solid(chunks, *cell),
+            Some(block) => chunks.get_block(*cell).is_some_and(|there| {
+                there.id == *block && !lies_as_planned(&there, *block, turns.get(cell))
+            }),
+        })
         .map(|(cell, _)| *cell)
         .collect();
     removed.sort_by_key(|cell| (-cell.y, cell.x, cell.z));
@@ -149,7 +205,7 @@ pub fn compile(
         let Some(block) = block else { continue };
         if chunks
             .get_block(cell)
-            .is_some_and(|there| there.id == block)
+            .is_some_and(|there| lies_as_planned(&there, block, turns.get(&cell)))
         {
             continue;
         }
@@ -185,13 +241,21 @@ pub fn compile(
         let next = left
             .iter()
             .enumerate()
-            .filter(|(_, cell)| NEIGHBOURS.iter().any(|side| solid(**cell + *side, &laid)))
+            .filter(|(_, cell)| {
+                NEIGHBOURS.iter().any(|step| {
+                    solid(**cell + *step, &laid)
+                        && turns
+                            .get(*cell)
+                            .is_none_or(|turn| may_turn_against(**cell, *step, turn))
+                })
+            })
             .min_by_key(|(_, cell)| (cell.y, cell.distance_squared(last)))
             .map(|(index, _)| index);
         let Some(index) = next else {
             left.sort_by_key(|cell| (cell.y, cell.x, cell.z));
             return Err(format!(
-                "these blocks would hang in the air, with nothing to be laid against: {}",
+                "these blocks would hang in the air, with nothing to be laid against (or, \
+                 turned, nothing that lets them be turned so): {}",
                 list(&left)
             ));
         };
@@ -416,6 +480,107 @@ pub fn needs(moves: &[Move]) -> HashMap<ItemId, u32> {
     needs
 }
 
+/// The block a body in survival raises its scaffolding with, if it holds one fit for it: a
+/// plain full block, no container, that comes back whole once broken by what it holds (a hand,
+/// or a tool of its inventory), of which it holds more than the plan lays, the one it has the
+/// most to spare of (the dirt or the cobblestone of a pocket) first. None: the plan's own
+/// blocks.
+pub fn scaffold_block(player: &Player, moves: &[Move]) -> Option<BlockId> {
+    let high = Pillar::highest(moves);
+    if high == 0 {
+        return None;
+    }
+    let mut plan: HashMap<ItemId, u32> = HashMap::new();
+    for step in moves {
+        if let Move::Lay {
+            block,
+            scaffold: false,
+            ..
+        } = step
+        {
+            if let Some(item) = item_of(*block) {
+                *plan.entry(item).or_default() += 1;
+            }
+        }
+    }
+    let mut held: HashMap<ItemId, u32> = HashMap::new();
+    for stack in player.inventory.inner.values() {
+        *held.entry(stack.item_id).or_default() += stack.nb;
+    }
+    let tools: Vec<_> = player
+        .inventory
+        .inner
+        .values()
+        .filter_map(|stack| stack.item_id.tool())
+        .collect();
+    held.iter()
+        .filter_map(|(item, count)| {
+            let shared::world::ItemType::Block(block) = item.get_default_type() else {
+                return None;
+            };
+            let spare = count.checked_sub(plan.get(item).copied().unwrap_or(0))?;
+            let fit = spare >= high
+                && matches!(block.get_hitbox(), BlockHitbox::FullBlock)
+                && !block.is_container()
+                && block.get_hardness().is_some()
+                && item_of(block) == Some(*item)
+                && matches!(block.get_drop_table().as_slice(), [(_, dropped, 1)] if dropped == item)
+                && (block.is_harvested_by(None)
+                    || tools.iter().any(|tool| block.is_harvested_by(Some(*tool))));
+            fit.then_some((block, spare))
+        })
+        .max_by(|(a, spare_a), (b, spare_b)| {
+            spare_a.cmp(spare_b).then_with(|| {
+                let hardness = |block: &BlockId| block.get_hardness().unwrap_or(f32::MAX);
+                hardness(b).total_cmp(&hardness(a))
+            })
+        })
+        .map(|(block, _)| block)
+}
+
+/// `moves`, their scaffolding made of `block`.
+pub fn with_scaffold(moves: Vec<Move>, block: BlockId) -> Vec<Move> {
+    moves
+        .into_iter()
+        .map(|step| match step {
+            Move::Lay {
+                cell,
+                scaffold: true,
+                ..
+            } => Move::Lay {
+                cell,
+                block,
+                scaffold: true,
+            },
+            step => step,
+        })
+        .collect()
+}
+
+/// The slot of the hotbar of the tool `player` best breaks `block` with: one it drops its
+/// items broken with, the fastest first; none for a hand (or when no tool of the hotbar does
+/// better).
+fn tool_slot(player: &Player, block: BlockId) -> Option<u32> {
+    (0..HOTBAR_SLOTS)
+        .filter_map(|slot| {
+            let tool = player.inventory.inner.get(&slot)?.item_id.tool()?;
+            let harvests = block.is_harvested_by(Some(tool));
+            let faster = block.is_mined_faster_by(tool.kind);
+            (harvests && (faster || !block.is_harvested_by(None)))
+                .then_some((slot, faster, tool.speed))
+        })
+        .max_by_key(|(slot, faster, speed)| (*faster, *speed, std::cmp::Reverse(*slot)))
+        .map(|(slot, _, _)| slot)
+}
+
+/// Whether the box of `player` reaches into the cell `cell`: the server lays no block there.
+fn stands_in(player: &Player, cell: IVec3) -> bool {
+    let centre = cell.as_vec3() + Vec3::splat(0.5);
+    let half = Vec3::new(player.width, player.height, player.width) / 2.0;
+    let apart = (player.position - centre).abs();
+    apart.x < 0.5 + half.x && apart.y < 0.5 + half.y && apart.z < 0.5 + half.z
+}
+
 /// What `player` lacks of `needs`, by item: "12 oak_planks".
 pub fn missing(player: &Player, needs: &HashMap<ItemId, u32>) -> Vec<String> {
     let mut held: HashMap<ItemId, u32> = HashMap::new();
@@ -443,6 +608,9 @@ pub struct BuildSkill {
     ticks: u32,
     /// Whether the body lays from the catalog (creative), not from its inventory.
     creative: bool,
+    /// How the blocks whose turn matters are turned, by cell (`turns_of`): one is laid only
+    /// looking so, and the plan is built once each lies so.
+    turns: HashMap<IVec3, BlockData>,
 }
 
 impl BuildSkill {
@@ -452,7 +620,14 @@ impl BuildSkill {
             next: 0,
             ticks: 0,
             creative,
+            turns: HashMap::new(),
         }
+    }
+
+    /// The skill, laying the blocks of `turns` turned as they are there.
+    pub fn turned(mut self, turns: HashMap<IVec3, BlockData>) -> Self {
+        self.turns = turns;
+        self
     }
 
     /// The blocks of the plan still to lay, in the order they will be: the ghost of the plan.
@@ -522,6 +697,7 @@ impl BuildSkill {
     /// Where the feet of a body go to see a face to lay a block in `cell` against: a cell to
     /// stand in near it, out of the plan still to build, the nearest to the body first.
     fn stand_for(&self, chunks: &ChunkMap, cell: IVec3, player: &Player) -> Option<Vec3> {
+        let turn = self.turns.get(&cell);
         let ahead: HashSet<IVec3> = self.moves[self.next..].iter().map(Move::cell).collect();
         let body = player.position - Vec3::Y * player.height / 2.0;
         let eye_height = player.standing_eyes().y - body.y;
@@ -541,7 +717,7 @@ impl BuildSkill {
                     }
                     let eyes = feet.as_vec3() + Vec3::new(0.5, eye_height, 0.5);
                     let near = eyes.distance(cell.as_vec3() + Vec3::splat(0.5)) <= WORK_REACH;
-                    if near && crate::bots::sees_a_face_for(chunks, cell, eyes) {
+                    if near && crate::bots::sees_a_face_to_lay(chunks, cell, eyes, turn) {
                         stands.push(Vec3::new(
                             feet.x as f32 + 0.5,
                             feet.y as f32,
@@ -573,8 +749,18 @@ impl Skill for BuildSkill {
         // the moves already done (by the body, or by someone else meanwhile)
         while let Some(step) = self.moves.get(self.next) {
             let done = match *step {
-                Move::Lay { cell, .. } => !is_free(chunks, cell),
-                Move::Remove { cell, .. } => !is_solid(chunks, cell),
+                // a block of the plan turned otherwise is not done: it is broken and laid again
+                Move::Lay {
+                    cell,
+                    block,
+                    scaffold,
+                } => chunks.get_block(cell).is_some_and(|there| {
+                    !there.id.is_replaceable()
+                        && (scaffold
+                            || there.id != block
+                            || lies_as_planned(&there, block, self.turns.get(&cell)))
+                }),
+                Move::Remove { cell, .. } => is_free(chunks, cell),
             };
             if !done {
                 break;
@@ -603,11 +789,25 @@ impl Skill for BuildSkill {
         let centre = |cell: IVec3| cell.as_vec3() + Vec3::splat(0.5);
         let mut orders = BotOrders::default();
         match step {
+            Move::Lay { cell, .. } if !is_free(chunks, cell) => {
+                // its block, turned otherwise: broken first
+                orders.mine = Some(cell);
+                if let Some(block) = chunks.get_block(cell) {
+                    orders.slot = tool_slot(player, block.id);
+                }
+                if eyes.distance(centre(cell)) > WORK_REACH {
+                    orders.goal = Some(centre(cell) - Vec3::Y * 0.5);
+                }
+            }
             Move::Lay {
                 cell,
                 block,
                 scaffold,
             } => {
+                let turn = (!scaffold)
+                    .then(|| self.turns.get(&cell).copied())
+                    .flatten();
+                orders.place_turned = turn;
                 match self.hold(player, block) {
                     Ok(slot) => orders.slot = Some(slot),
                     Err(actions) => return Step::Actions(actions),
@@ -625,15 +825,26 @@ impl Skill for BuildSkill {
                     } else {
                         orders.jump = true;
                     }
+                } else if stands_in(player, cell) {
+                    // a block is not laid where the body stands: a step back first
+                    let feet = player.position - Vec3::Y * player.height / 2.0;
+                    let away = (feet - centre(cell)).with_y(0.0).normalize_or(Vec3::X);
+                    orders.goal = Some(feet + away);
+                    orders.place = None;
                 } else if eyes.distance(centre(cell)) > WORK_REACH {
                     orders.goal = Some(centre(cell) - Vec3::Y * 0.5);
-                } else if !crate::bots::sees_a_face_for(chunks, cell, eyes) {
-                    // in reach, but every face to lay it against is hidden: a better place
+                } else if !crate::bots::sees_a_face_to_lay(chunks, cell, eyes, turn.as_ref()) {
+                    // in reach, but every face to lay it against is hidden, or none turns it
+                    // as the plan does from there: a better place
                     orders.goal = self.stand_for(chunks, cell, player);
                 }
             }
             Move::Remove { cell, scaffold } => {
                 orders.mine = Some(cell);
+                // with the tool that breaks it so that it drops its item, if the hotbar has one
+                if let Some(block) = chunks.get_block(cell) {
+                    orders.slot = tool_slot(player, block.id);
+                }
                 if !scaffold && eyes.distance(centre(cell)) > WORK_REACH {
                     orders.goal = Some(centre(cell) - Vec3::Y * 0.5);
                 }
