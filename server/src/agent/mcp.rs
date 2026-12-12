@@ -140,11 +140,11 @@ pub fn tools(thread: Option<ThreadId>) -> Vec<Value> {
     match thread {
         Some(MAIN_THREAD) => {
             tools.extend(super::body::tools());
-            tools.extend(super::brain::goal::tools());
+            tools.extend(super::brain::goal::tools(false));
         }
         Some(_) => {
             tools.extend(super::body::agent_tools());
-            tools.extend(super::brain::goal::tools());
+            tools.extend(super::brain::goal::tools(true));
         }
         None => {}
     }

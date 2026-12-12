@@ -989,13 +989,21 @@ pub fn ghost(bodies: &Bodies) -> Vec<GhostCell> {
         .collect()
 }
 
-/// The tools of the goals of the bodies, Claude's, beside those of the bodies.
-pub fn tools() -> Vec<Value> {
-    let body = json!({
-        "enum": ["player", "claude", "self"],
-        "description": "The body: `player`, whose hand you took, or `claude`, the Claude \
-            player; for an agent, `self`, its own body.",
-    });
+/// The tools of the goals of the bodies, beside those of the bodies: Claude names the player
+/// or the Claude player, an agent its own body only (`self`), as in `super::super::body`.
+pub fn tools(agent: bool) -> Vec<Value> {
+    let body = if agent {
+        json!({
+            "enum": ["self"],
+            "description": "Your own body: only when Claude started you with one.",
+        })
+    } else {
+        json!({
+            "enum": ["player", "claude"],
+            "description": "The body: `player`, whose hand you took, or `claude`, the Claude \
+                player.",
+        })
+    };
     vec![
         json!({
             "name": "body_goal",
