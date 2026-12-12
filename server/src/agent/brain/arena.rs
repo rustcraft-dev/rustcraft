@@ -95,6 +95,7 @@ fn arena(difficulty: Difficulty, time: u64) -> (App, PlayerId) {
         ..Default::default()
     };
     let feet = Vec3::new(0.5, ground as f32 + 1.0, 0.5);
+    world_map.spawn = feet + Vec3::Y * shared::players::PLAYER_HEIGHT / 2.0;
     let id = bots::spawn(&mut world_map, "Claude", feet).expect("a bot");
     world_map.bots.set_style(id, BotStyle::exact());
     let mut app = tick_app(world_map, time);
@@ -120,6 +121,16 @@ fn challenge(
         // the goal sees the night come, as the bridge tells it
         lock(&board).day_tick = Some(world_map.day_tick(tick));
         tick += 1;
+        if (tick - time).is_multiple_of(2000) {
+            let board = lock(&board);
+            eprintln!(
+                "{name}: tick {}, done {}, step {:?}, detour {:?}",
+                tick - time,
+                board.done.len(),
+                board.current,
+                board.detour
+            );
+        }
         let dead = world_map
             .players
             .get(&id)

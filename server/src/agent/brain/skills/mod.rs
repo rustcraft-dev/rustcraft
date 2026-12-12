@@ -327,20 +327,27 @@ impl Ticks {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ActionGate {
     settle: u8,
+    /// The ticks it has waited for the pilot to send the actions.
+    waited: u16,
 }
 
 /// The ticks a body waits once its actions are all sent.
 const SETTLE_TICKS: u8 = 2;
+/// The most ticks a body waits for its pilot to send its actions: past them it goes on, and the
+/// skill finds out from the inventory what was done, rather than waiting for good.
+const MOST_WAITED: u16 = 200;
 
 impl ActionGate {
     /// The actions were just handed to the brain.
     pub fn sent(&mut self) {
         self.settle = SETTLE_TICKS;
+        self.waited = 0;
     }
 
     /// Whether the actions sent are played, and the inventory can be read again.
     pub fn ready(&mut self, ctx: &SkillCtx) -> bool {
-        if ctx.world_map.bots.has_actions(ctx.id) {
+        if ctx.world_map.bots.has_actions(ctx.id) && self.waited < MOST_WAITED {
+            self.waited += 1;
             self.settle = SETTLE_TICKS;
             return false;
         }

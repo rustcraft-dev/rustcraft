@@ -19,26 +19,29 @@ use crate::bots::{self, BotStyle};
 use crate::testing::tick_app;
 use crate::world::data::ServerWorldMap;
 
-/// Rock from y `-24` up to `surface` over x, z in -24..24, the air above loaded, in survival
-/// with no hostile; `build` done to it; a bot standing on the rock at the origin.
+/// Rock from y `-24` up to `surface` over x, z in -40..40 (wider than a body walks to look for
+/// a block), the air above loaded, in survival with no hostile; `build` done to it; a bot
+/// standing on the rock at the origin, where it comes back if it dies.
 fn surface_world(surface: i32, build: impl FnOnce(&mut ChunkMap)) -> (App, PlayerId) {
     let mut chunks =
-        ChunkMap::with_loaded_region(IVec3::new(-32, -32, -32), IVec3::new(31, surface + 24, 31));
+        ChunkMap::with_loaded_region(IVec3::new(-48, -32, -48), IVec3::new(47, surface + 24, 47));
     chunks.fill_box(
-        IVec3::new(-24, -24, -24),
-        IVec3::new(24, surface, 24),
+        IVec3::new(-40, -24, -40),
+        IVec3::new(40, surface, 40),
         BlockId::Stone,
     );
     build(&mut chunks);
     chunks.take_changed_blocks();
+    let feet = Vec3::new(0.5, surface as f32 + 1.0, 0.5);
     let mut world_map = ServerWorldMap {
         name: "goals".into(),
         chunks,
         game_mode: GameMode::Survival,
         difficulty: Difficulty::Peaceful,
+        // the spawn is where the centre of a player stands
+        spawn: feet + Vec3::Y * shared::players::PLAYER_HEIGHT / 2.0,
         ..Default::default()
     };
-    let feet = Vec3::new(0.5, surface as f32 + 1.0, 0.5);
     let id = bots::spawn(&mut world_map, "Claude", feet).expect("a bot");
     world_map.bots.set_style(id, BotStyle::exact());
     (tick_app(world_map, NOON), id)
@@ -128,10 +131,16 @@ fn a_goal_another_order_replaced_is_told_stopped() {
     let goal = Pursue::new(Goal::ReachY(4), shared);
     let mut bodies = Bodies::default();
     goals.tick(&mut bodies, NOON);
-    assert_eq!(goals.board_copy(Body::Claude).unwrap().state, GoalState::Working);
+    assert_eq!(
+        goals.board_copy(Body::Claude).unwrap().state,
+        GoalState::Working
+    );
     drop(goal);
     goals.tick(&mut bodies, NOON);
-    assert_eq!(goals.board_copy(Body::Claude).unwrap().state, GoalState::Stopped);
+    assert_eq!(
+        goals.board_copy(Body::Claude).unwrap().state,
+        GoalState::Stopped
+    );
 }
 
 /// The whole game of the goal of a diamond, from an empty inventory in survival: wood, a table,
@@ -154,16 +163,27 @@ fn a_body_from_nothing_mines_a_diamond() {
     let started = std::time::Instant::now();
     let mut tick = 0u32;
     let watched = board.clone();
-    let end = play(&mut app, id, &mut goal, 20 * 60 * 40, |_| {
+    let end = play(&mut app, id, &mut goal, 20 * 60 * 40, |world_map| {
         tick += 1;
+        if tick.is_multiple_of(250) {
+            let feet = crate::agent::brain::skills::feet_cell(&world_map.players[&id]);
+            let player = &world_map.players[&id];
+            eprintln!(
+                "tick {tick}: feet {feet}, health {}, food {}, step {:?}",
+                player.health,
+                player.food,
+                lock(&watched).current
+            );
+        }
         if tick.is_multiple_of(1000) {
             let board = lock(&watched);
             eprintln!(
-                "tick {tick} ({:.0} s): done {}, step {:?}, detour {:?}",
+                "tick {tick} ({:.0} s): done {}, step {:?}, detour {:?}, failed {:?}",
                 started.elapsed().as_secs_f32(),
                 board.done.len(),
                 board.current,
-                board.detour
+                board.detour,
+                board.failed
             );
         }
     });
@@ -192,9 +212,14 @@ pub(crate) fn surface_diamond_world() -> (App, PlayerId) {
     let (diamond_low, diamond_high) = highest(BlockId::DiamondOre);
     let surface = iron_high.min(40);
     surface_world(surface, |chunks| {
-        plant(chunks, IVec3::new(4, surface + 1, 2));
-        plant(chunks, IVec3::new(-4, surface + 1, -3));
-        plant(chunks, IVec3::new(2, surface + 1, -6));
+        // a grove: the plan of a diamond burns and crafts a lot of wood
+        for x in (-18..=18).step_by(6) {
+            for z in (-18..=18).step_by(6) {
+                if x != 0 || z != 0 {
+                    plant(chunks, IVec3::new(x, surface + 1, z));
+                }
+            }
+        }
         // a grid of ore, every 3 blocks, in a layer of each
         for (block, low, high) in [
             (BlockId::IronOre, iron_low.max(surface - 20), surface - 2),
@@ -212,4 +237,19 @@ pub(crate) fn surface_diamond_world() -> (App, PlayerId) {
             }
         }
     })
+}
+
+/// The bug caught: a body at the bottom of the staircase it dug, under the open sky, taken for
+/// one on the surface, whose plan then looks for trees down there. The bottom of a shaft is not
+/// the ground of the surface; the ground beside it is.
+#[test]
+fn the_bottom_of_a_shaft_open_to_the_sky_is_not_the_surface() {
+    let mut chunks = ChunkMap::with_loaded_region(IVec3::splat(-16), IVec3::splat(31));
+    chunks.fill_box(IVec3::new(-8, -8, -8), IVec3::new(8, 0, 8), BlockId::Stone);
+    // a shaft of one cell, from the surface down to y -6
+    for y in -6..=0 {
+        chunks.remove_block(IVec3::new(0, y, 0));
+    }
+    assert!(super::on_open_ground(&chunks, IVec3::new(4, 1, 4)));
+    assert!(!super::on_open_ground(&chunks, IVec3::new(0, -6, 0)));
 }

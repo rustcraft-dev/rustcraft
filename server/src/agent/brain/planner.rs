@@ -221,6 +221,11 @@ pub struct PlanState {
     pub surface_y: i32,
     /// The blocks the memory knows the place of: cheaper to gather.
     pub known_blocks: BTreeSet<BlockId>,
+    /// The blocks the body looked for and did not find: not gathered.
+    pub missing: BTreeSet<BlockId>,
+    /// Whether the body is under a roof of rock, the sky out of sight: a step at the surface
+    /// sends it back up even when it is only a little under it.
+    pub roofed: bool,
 }
 
 impl PlanState {
@@ -239,6 +244,8 @@ impl PlanState {
             y,
             surface_y: y,
             known_blocks: BTreeSet::new(),
+            missing: BTreeSet::new(),
+            roofed: false,
         }
     }
 
@@ -296,7 +303,7 @@ pub struct Plan {
 
 /// Plans `goal` from `state`.
 pub fn plan(goal: Goal, state: &PlanState) -> Result<Plan, PlanError> {
-    let estimates = Estimates::new(&state.known_blocks);
+    let estimates = Estimates::new(&state.known_blocks, &state.missing);
     let mut planner = Planner {
         estimates: &estimates,
         state: state.clone(),
@@ -460,7 +467,7 @@ struct Estimates {
 }
 
 impl Estimates {
-    fn new(known: &BTreeSet<BlockId>) -> Self {
+    fn new(known: &BTreeSet<BlockId>, missing: &BTreeSet<BlockId>) -> Self {
         let heights = natural_blocks();
         let mut sources: HashMap<ItemId, Vec<Source>> = HashMap::new();
         for recipe in recipes() {
@@ -476,7 +483,11 @@ impl Estimates {
                 .push(Source::Smelt(input));
         }
         // the blocks a world has, and those the memory saw
-        let gatherable = heights.keys().chain(known.iter()).copied();
+        let gatherable = heights
+            .keys()
+            .chain(known.iter())
+            .copied()
+            .filter(|block| !missing.contains(block));
         for block in gatherable.collect::<BTreeSet<_>>() {
             let table = block.get_drop_table();
             let total: u32 = table.iter().map(|(chance, ..)| chance).sum();
@@ -918,6 +929,7 @@ impl Planner<'_> {
                 let y = target_height(*lowest, *highest);
                 self.steps.push(PlanStep::Reach { y });
                 self.state.y = y;
+                self.state.roofed = true;
             }
             _ if self.estimates.surface.contains(&block) => self.go_up_if_underground(),
             _ => {}
@@ -925,11 +937,14 @@ impl Planner<'_> {
     }
 
     fn go_up_if_underground(&mut self) {
-        if self.state.y < self.state.surface_y - UNDERGROUND {
+        let below = self.state.y < self.state.surface_y - UNDERGROUND;
+        let roofed = self.state.roofed && self.state.y < self.state.surface_y;
+        if below || roofed {
             let y = self.state.surface_y;
             self.steps.push(PlanStep::Reach { y });
             self.state.y = y;
         }
+        self.state.roofed = false;
     }
 }
 
@@ -1139,7 +1154,7 @@ mod tests {
 
     #[test]
     fn an_item_nothing_makes_is_refused_with_its_name() {
-        let estimates = Estimates::new(&BTreeSet::new());
+        let estimates = Estimates::new(&BTreeSet::new(), &BTreeSet::new());
         let Some(orphan) = ItemId::all().find(|item| estimates.ranked(*item).is_empty()) else {
             return;
         };
@@ -1188,5 +1203,34 @@ mod tests {
             .steps
             .iter()
             .all(|step| matches!(step, PlanStep::Take { .. })));
+    }
+
+    /// The bug caught: a body a few blocks under the surface, in a tunnel, sent to fell a tree
+    /// it can never reach from there. Under a roof of rock, a step at the surface starts by
+    /// going back up, however little it is under the surface.
+    #[test]
+    fn a_body_under_a_roof_goes_back_up_before_a_step_at_the_surface() {
+        let tree = content().trees.first().expect("a tree");
+        let (_, log, _) = tree.log.get_drop_table()[0];
+        let surface = SURFACE_GUESS + 6;
+        let state = PlanState {
+            y: surface - 2,
+            roofed: true,
+            ..empty()
+        };
+        let plan = plan(
+            Goal::Have {
+                item: log,
+                count: 1,
+            },
+            &state,
+        )
+        .expect("a plan");
+        assert_eq!(
+            plan.steps.first(),
+            Some(&PlanStep::Reach { y: surface }),
+            "{:?}",
+            plan.steps
+        );
     }
 }

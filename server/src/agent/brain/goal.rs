@@ -113,6 +113,8 @@ pub struct Board {
     pub detour: Option<String>,
     /// How many times the plan was made again with other steps.
     pub replans: u32,
+    /// The last step that failed, and why.
+    pub failed: Option<String>,
     /// The tick of the day, told by the bridge: none in a world that keeps no time.
     pub day_tick: Option<u64>,
     /// The events raised for the brain of the body, until the bridge hands them over.
@@ -134,6 +136,9 @@ impl Board {
         }
         if let Some(detour) = &self.detour {
             view["detour"] = json!(detour);
+        }
+        if let Some(failed) = &self.failed {
+            view["last_failure"] = json!(failed);
         }
         match &self.state {
             GoalState::Choice(question) => view["question"] = json!(question),
@@ -189,6 +194,10 @@ pub struct Pursue {
     was_dead: bool,
     /// Whether the mob of a `Kill` goal fell.
     killed: bool,
+    /// The kinds of blocks the body saw during the goal, which its plans prefer.
+    seen: BTreeSet<BlockId>,
+    /// The blocks a step looked for and did not find, which its plans leave out.
+    missing: BTreeSet<BlockId>,
     /// Whether it waits for Claude to choose.
     waiting: bool,
 }
@@ -214,6 +223,8 @@ impl Pursue {
             surface_y: None,
             was_dead: false,
             killed: false,
+            seen: BTreeSet::new(),
+            missing: BTreeSet::new(),
             waiting: false,
         }
     }
@@ -239,13 +250,23 @@ impl Pursue {
     /// Plans again from what the body holds now and where it stands; why not, if it cannot.
     fn replan(&mut self, ctx: &SkillCtx, player: &Player) -> Result<(), String> {
         let feet = feet_cell(player);
+        self.seen.extend(blocks_seen(&ctx.world_map.chunks, feet));
         let mut state =
             PlanState::new(&player.inventory, player.game_mode, feet.y).with_memory(ctx.memory);
-        state
-            .known_blocks
-            .extend(blocks_seen(&ctx.world_map.chunks, feet));
+        state.known_blocks.extend(self.seen.iter().copied());
         state.surface_y = self.surface_y.unwrap_or(feet.y);
-        let plan = plan(self.goal, &state).map_err(|why| why.to_string())?;
+        state.missing = self.missing.clone();
+        state.roofed = !sees_sky(&ctx.world_map.chunks, feet);
+        let plan = match plan(self.goal, &state) {
+            Ok(plan) => plan,
+            // what was not found may be elsewhere: plan again with it
+            Err(_) if !self.missing.is_empty() => {
+                self.missing.clear();
+                state.missing.clear();
+                plan(self.goal, &state).map_err(|why| why.to_string())?
+            }
+            Err(why) => return Err(why.to_string()),
+        };
         let told = |steps: &[PlanStep]| -> Vec<String> {
             steps.iter().map(PlanStep::describe).collect::<Vec<_>>()
         };
@@ -316,7 +337,9 @@ impl Pursue {
             }
             let mut state =
                 PlanState::new(&player.inventory, player.game_mode, feet.y).with_memory(ctx.memory);
-            state.known_blocks.extend(blocks_seen(chunks, feet));
+            self.seen.extend(blocks_seen(chunks, feet));
+            state.known_blocks.extend(self.seen.iter().copied());
+            state.missing = self.missing.clone();
             let skill: Box<dyn Skill> = match &need {
                 Need::Eat(_) | Need::Heal => continue,
                 Need::GetFood => {
@@ -392,6 +415,10 @@ impl Pursue {
             return Step::Failed(why);
         };
         let what = next.describe();
+        let looked_for = match next {
+            PlanStep::Gather { block, .. } => Some(*block),
+            _ => None,
+        };
         if self.step.is_none() {
             match skill_for(next, ctx) {
                 Ok(skill) => self.step = Some(skill),
@@ -422,6 +449,8 @@ impl Pursue {
             }
             Step::Failed(why) => {
                 self.step = None;
+                // a block not found: the next plan takes its item from another
+                self.missing.extend(looked_for);
                 self.step_failed(what, why)
             }
             step => step,
@@ -436,6 +465,7 @@ impl Pursue {
             _ => 1,
         };
         self.failed = Some((what.clone(), tries));
+        lock(&self.board).failed = Some(format!("{what}: {why}"));
         if tries >= MOST_TRIES && !self.minds_needs {
             // a detour gives up: the goal it serves goes on without it
             return Step::Failed(format!("{what} failed {tries} times: {why}"));
@@ -481,7 +511,7 @@ impl Skill for Pursue {
             self.why = Some("the body died".to_string());
         }
         let feet = feet_cell(player);
-        if sees_sky(&ctx.world_map.chunks, feet) {
+        if on_open_ground(&ctx.world_map.chunks, feet) {
             self.surface_y = Some(feet.y);
         }
         if self.reached(player) {
@@ -620,6 +650,18 @@ fn blocks_seen(chunks: &ChunkMap, feet: IVec3) -> BTreeSet<BlockId> {
 /// Whether nothing solid stands over the head of a body whose feet are in `feet`.
 fn sees_sky(chunks: &ChunkMap, feet: IVec3) -> bool {
     (2..2 + SKY_REACH).all(|up| !is_solid(chunks, feet + IVec3::Y * up))
+}
+
+/// Whether a body whose feet are in `feet` stands on the open ground of the surface: the sky
+/// over it, and most of the cells around its head open, not at the bottom of a shaft it dug.
+fn on_open_ground(chunks: &ChunkMap, feet: IVec3) -> bool {
+    let head = feet + IVec3::Y;
+    let open = (-1..=1)
+        .flat_map(|x| (-1..=1).map(move |z| IVec3::new(x, 0, z)))
+        .filter(|side| *side != IVec3::ZERO)
+        .filter(|side| !is_solid(chunks, head + *side))
+        .count();
+    sees_sky(chunks, feet) && open >= 4
 }
 
 /// The ticks from `day_tick` to the next morning.
