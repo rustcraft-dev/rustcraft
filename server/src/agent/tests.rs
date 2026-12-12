@@ -1849,6 +1849,92 @@ mod bodies {
         );
     }
 
+    fn spawn(desk: &mut Desk) {
+        desk.done(
+            MAIN_THREAD,
+            json!({ "op": "body_control", "body": "claude", "action": "spawn" }),
+        );
+    }
+
+    fn feet_of(player: &shared::players::Player) -> Vec3 {
+        player.position - Vec3::Y * player.height / 2.0
+    }
+
+    /// The bug caught: one order at a time, a second one cancelling the first, so that each
+    /// gesture cost Claude a call and a wait. Orders given with `queue` play one after the
+    /// other, a wait answering once all are done; an order without it replaces the queue.
+    #[test]
+    fn queued_orders_play_one_after_the_other_and_a_new_order_replaces_the_queue() {
+        let mut desk = desk();
+        spawn(&mut desk);
+        let first = Vec3::new(5.5, 1.0, 2.5);
+        let second = Vec3::new(5.5, 1.0, -3.5);
+        desk.done(
+            MAIN_THREAD,
+            json!({ "op": "body_go", "body": "claude", "to": first.to_array() }),
+        );
+        let queued = desk.done(
+            MAIN_THREAD,
+            json!({ "op": "body_go", "body": "claude", "to": second.to_array(), "queue": true }),
+        );
+        assert!(queued["queued"].as_u64() > Some(1), "{queued}");
+        let state = ended(&mut desk, "claude");
+        assert_eq!(state["order"]["state"], "done", "{state}");
+        let feet = feet_of(&claude_player(&desk));
+        assert!(
+            feet.distance(second) < 1.0,
+            "the last order queued was played: {feet}"
+        );
+
+        // a new order without `queue` drops what was queued
+        for (to, queue) in [(first, false), (second, true), (first, false)] {
+            desk.done(
+                MAIN_THREAD,
+                json!({ "op": "body_go", "body": "claude", "to": to.to_array(), "queue": queue }),
+            );
+        }
+        let bridge = desk.app.world().resource::<AgentBridge>();
+        let brain = bridge.bodies.brain(super::super::body::Body::Claude);
+        assert_eq!(brain.queue().count(), 1, "the queue was replaced");
+        let state = ended(&mut desk, "claude");
+        let feet = feet_of(&claude_player(&desk));
+        assert_eq!(state["order"]["state"], "done", "{state}");
+        assert!(feet.distance(first) < 1.0, "{feet}");
+    }
+
+    /// The bug caught: Claude could not read what its bodies saw. `body_memory` lists the ore
+    /// lying in sight of the Claude player, and not the one buried in the floor.
+    #[test]
+    fn body_memory_lists_the_ore_a_body_saw_and_not_the_one_buried() {
+        let mut desk = desk();
+        spawn(&mut desk);
+        let feet = feet_of(&claude_player(&desk)).floor().as_ivec3();
+        let ore = shared::world::ores::ORES[0].block;
+        let open = feet + IVec3::new(2, 0, 0);
+        let buried = feet + IVec3::new(1, -4, 1);
+        {
+            let mut world_map = desk.app.world_mut().resource_mut::<ServerWorldMap>();
+            world_map.chunks.fill_box(open, open, ore);
+            world_map.chunks.fill_box(buried, buried, ore);
+        }
+        for _ in 0..shared::TICKS_PER_SECOND * 2 {
+            desk.app.update();
+        }
+        let answer = desk.done(
+            MAIN_THREAD,
+            json!({ "op": "body_memory", "body": "claude", "kind": "ore" }),
+        );
+        let seen: Vec<IVec3> = answer["things"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|thing| serde_json::from_value::<[i32; 3]>(thing["at"].clone()).unwrap())
+            .map(IVec3::from_array)
+            .collect();
+        assert!(seen.contains(&open), "{answer}");
+        assert!(!seen.contains(&buried), "{answer}");
+    }
+
     /// The `Pilot` frames and `Piloting` news the game of the player was told.
     fn piloting(news: &[ClaudeNews]) -> (Vec<bool>, usize) {
         let switches = news

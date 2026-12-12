@@ -181,6 +181,8 @@ pub enum Request {
     /// A body walks to `to`, its feet there.
     BodyGo {
         body: Body,
+        #[serde(default)]
+        queue: bool,
         to: [f32; 3],
         #[serde(default)]
         sprint: bool,
@@ -192,10 +194,17 @@ pub enum Request {
         direct: bool,
     },
     /// A body turns to look at a point.
-    BodyLook { body: Body, at: [f32; 3] },
+    BodyLook {
+        body: Body,
+        at: [f32; 3],
+        #[serde(default)]
+        queue: bool,
+    },
     /// A body breaks a block.
     BodyBreak {
         body: Body,
+        #[serde(default)]
+        queue: bool,
         at: [i32; 3],
         #[serde(default)]
         slot: Option<u32>,
@@ -203,6 +212,8 @@ pub enum Request {
     /// A body lays the block of a slot in an empty cell.
     BodyPlace {
         body: Body,
+        #[serde(default)]
+        queue: bool,
         at: [i32; 3],
         #[serde(default)]
         slot: Option<u32>,
@@ -210,6 +221,8 @@ pub enum Request {
     /// A body strikes a mob or a player until it dies.
     BodyStrike {
         body: Body,
+        #[serde(default)]
+        queue: bool,
         #[serde(default)]
         mob: Option<String>,
         #[serde(default)]
@@ -221,6 +234,8 @@ pub enum Request {
     BodyUse {
         body: Body,
         #[serde(default)]
+        queue: bool,
+        #[serde(default)]
         at: Option<[f32; 3]>,
         #[serde(default)]
         slot: Option<u32>,
@@ -230,6 +245,8 @@ pub enum Request {
     /// A body sends inventory actions, crafts, or takes a slot in hand.
     BodyInventory {
         body: Body,
+        #[serde(default)]
+        queue: bool,
         #[serde(default)]
         actions: Vec<InventoryAction>,
         #[serde(default)]
@@ -241,6 +258,17 @@ pub enum Request {
     },
     /// The Claude player writes in the chat.
     BodySay { body: Body, text: String },
+    /// What the bodies remember of the world, near a body; or sets their base.
+    BodyMemory {
+        #[serde(default)]
+        body: Option<Body>,
+        #[serde(default)]
+        kind: Option<super::brain::memory::MemoryKind>,
+        #[serde(default)]
+        within: Option<f32>,
+        #[serde(default)]
+        base: Option<[i32; 3]>,
+    },
     /// Where a body is and how its order goes, at once or once the order ended (`wait`).
     BodyState {
         body: Body,
@@ -250,11 +278,13 @@ pub enum Request {
 }
 
 impl Request {
-    /// The body and the order of a request that gives a body an order.
-    pub fn body_order(&self) -> Option<(Body, Order)> {
+    /// The body and the order of a request that gives a body an order, and whether it goes at
+    /// the end of the queue of the body rather than in place of it.
+    pub fn body_order(&self) -> Option<(Body, Order, bool)> {
         let order = match self.clone() {
             Self::BodyGo {
                 body,
+                queue,
                 to,
                 sprint,
                 sneak,
@@ -269,24 +299,38 @@ impl Request {
                     jump,
                     direct,
                 },
+                queue,
             ),
-            Self::BodyLook { body, at } => (body, Order::Look { at }),
-            Self::BodyBreak { body, at, slot } => (body, Order::Break { at, slot }),
-            Self::BodyPlace { body, at, slot } => (body, Order::Place { at, slot }),
+            Self::BodyLook { body, at, queue } => (body, Order::Look { at }, queue),
+            Self::BodyBreak {
+                body,
+                queue,
+                at,
+                slot,
+            } => (body, Order::Break { at, slot }, queue),
+            Self::BodyPlace {
+                body,
+                queue,
+                at,
+                slot,
+            } => (body, Order::Place { at, slot }, queue),
             Self::BodyStrike {
                 body,
+                queue,
                 mob,
                 player,
                 slot,
-            } => (body, Order::Strike { mob, player, slot }),
+            } => (body, Order::Strike { mob, player, slot }, queue),
             Self::BodyUse {
                 body,
+                queue,
                 at,
                 slot,
                 seconds,
-            } => (body, Order::Use { at, slot, seconds }),
+            } => (body, Order::Use { at, slot, seconds }, queue),
             Self::BodyInventory {
                 body,
+                queue,
                 actions,
                 craft,
                 times,
@@ -299,6 +343,7 @@ impl Request {
                     times,
                     slot,
                 },
+                queue,
             ),
             _ => return None,
         };
@@ -309,7 +354,10 @@ impl Request {
     pub fn is_body(&self) -> bool {
         matches!(
             self,
-            Self::BodyControl { .. } | Self::BodySay { .. } | Self::BodyState { .. }
+            Self::BodyControl { .. }
+                | Self::BodySay { .. }
+                | Self::BodyState { .. }
+                | Self::BodyMemory { .. }
         ) || self.body_order().is_some()
     }
 

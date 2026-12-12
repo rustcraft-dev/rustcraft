@@ -8,8 +8,13 @@
 //! (`ClaudeNews::Pilot`), which plays it as its own, and Claude lets go the moment the player
 //! takes it back (`ClaudeOrder::TakeBack`), leaves, or Claude gives it back.
 //!
-//! Each body has one order at a time; a new one replaces it. The tools answer at once, and
-//! Claude follows the order with `body_state`, which can wait for it to end.
+//! Each body has a brain (`super::brain`): a queue of skills it plays one after the other, an
+//! order of Claude being one of them. A new order replaces the queue, or goes at its end
+//! (`queue`). The tools answer at once, and Claude follows the queue with `body_state`, which
+//! can wait for it to end. What the bodies see of the world goes to a memory they share, saved
+//! with the world, that Claude reads with `body_memory`.
+
+use std::path::PathBuf;
 
 use bevy::math::{IVec3, Vec3};
 use serde::Deserialize;
@@ -21,6 +26,9 @@ use shared::world::{recipes_for, BlockHitbox, ChunkMap, MobId};
 use shared::{HOTBAR_SLOTS, TICKS_PER_SECOND};
 
 use super::api::{self, error, ok};
+use super::brain::memory::{MemoryKind, WorldMemory};
+use super::brain::skill::{Skill, SkillCtx, Step};
+use super::brain::Brain;
 use super::http::Reply;
 use crate::bots::{self, BotOrders, BotStyle, BLOCK_REACH, STRIKE_REACH};
 use crate::world::data::ServerWorldMap;
@@ -35,8 +43,14 @@ const STRIKE_SECONDS: u64 = 60;
 const LOOK_SECONDS: u64 = 2;
 /// The longest a body holds the button of its item, in seconds.
 const MOST_USE_SECONDS: f32 = 10.0;
-/// How long a body that wants to move may stay stuck before its order says so, in ticks.
-const STUCK_TICKS: u32 = TICKS_PER_SECOND as u32 * 3;
+/// How often a body looks around for what it remembers, in ticks.
+const LOOK_TICKS: u64 = TICKS_PER_SECOND / 2;
+/// How often the memory of the bodies is saved, if it changed, in ticks.
+const SAVE_TICKS: u64 = TICKS_PER_SECOND * 30;
+/// How far `body_memory` looks by default, in blocks.
+const MEMORY_REACH: f32 = 64.0;
+/// The most things `body_memory` lists.
+const MEMORY_LISTED: usize = 40;
 /// How near to the eyes of a body a block must be for it to stop walking and work, in blocks:
 /// a little within its reach.
 const WORK_REACH: f32 = BLOCK_REACH - 0.5;
@@ -121,27 +135,6 @@ pub enum Order {
     },
 }
 
-/// Where an order is.
-#[derive(Debug, Clone, PartialEq)]
-pub enum State {
-    Working,
-    Done,
-    /// It wants to move and cannot: it goes on trying.
-    Stuck,
-    Failed(String),
-}
-
-impl State {
-    fn name(&self) -> &'static str {
-        match self {
-            Self::Working => "working",
-            Self::Done => "done",
-            Self::Stuck => "stuck",
-            Self::Failed(_) => "failed",
-        }
-    }
-}
-
 /// What an order is about, once checked.
 #[derive(Debug, Clone, PartialEq)]
 enum Doing {
@@ -164,60 +157,220 @@ enum Doing {
     Inventory,
 }
 
-/// An order under way, or how it ended.
+/// An order of Claude, played as a skill of the brain of the body: one gesture (walk, break,
+/// lay, strike, use, inventory), over the ticks, until it is done or fails.
 #[derive(Debug, Clone)]
-struct Task {
+struct OrderSkill {
     doing: Doing,
     /// What the order is, told back.
     told: String,
-    state: State,
-    /// The ticks it ran.
+    /// The ticks it played.
     ticks: u32,
-    /// The ticks it has been stuck.
-    stuck: u32,
     /// The slot of the hotbar it holds.
     slot: Option<u32>,
+    /// The inventory actions it sends as it starts.
+    actions: Option<Vec<InventoryAction>>,
     /// What it met on the way.
     notes: Vec<String>,
 }
 
-impl Task {
+impl OrderSkill {
     fn new(doing: Doing, told: String, slot: Option<u32>) -> Self {
         Self {
             doing,
             told,
-            state: State::Working,
             ticks: 0,
-            stuck: 0,
             slot,
+            actions: None,
             notes: Vec::new(),
         }
     }
 
-    fn end(&mut self, state: State) {
-        if self.state == State::Working || self.state == State::Stuck {
-            self.state = state;
+    /// How the order ended this tick, if it did.
+    fn ended(&mut self, ctx: &SkillCtx, player: &Player) -> Option<Step> {
+        let world_map = ctx.world_map;
+        let status = world_map
+            .bots
+            .driver(ctx.id)
+            .map(|bot| bot.status)
+            .unwrap_or_default();
+        let seconds = u64::from(self.ticks) / TICKS_PER_SECOND;
+        let late = |most: u64| seconds >= most;
+        let failed = |why: &str| Some(Step::Failed(why.to_string()));
+        let eyes = player.standing_eyes();
+        match &self.doing {
+            Doing::Go { to, .. } => {
+                let feet = player.position - Vec3::Y * player.height / 2.0;
+                let across = (*to - feet).truncate_y().length();
+                if status.no_path && !self.notes.iter().any(|note| note.starts_with("no way")) {
+                    self.notes
+                        .push("no way found: it walks to the nearest place it can".to_string());
+                }
+                if self.ticks > 1 && status.arrived && across < 1.0 && (to.y - feet.y).abs() < 1.5 {
+                    return Some(Step::Done);
+                } else if late(GO_SECONDS) {
+                    return failed("it did not get there in time");
+                }
+            }
+            Doing::Look(at) => {
+                let look = player.camera_transform.forward().as_vec3();
+                let angle = look.angle_between(*at - eyes);
+                // a hand that never settles on it has looked enough after a while
+                if (self.ticks > 1 && angle <= LOOKED) || late(LOOK_SECONDS) {
+                    return Some(Step::Done);
+                }
+            }
+            Doing::Break(cell) => {
+                if !is_solid(&world_map.chunks, *cell) {
+                    return Some(Step::Done);
+                } else if late(BREAK_SECONDS) {
+                    return failed("the block did not break: out of reach, or not by that hand");
+                }
+            }
+            Doing::Place(cell) => {
+                if world_map.chunks.get_block(*cell).is_some() {
+                    return Some(Step::Done);
+                } else if late(PLACE_SECONDS) {
+                    return failed(
+                        "nothing was laid: no block in hand, no face to lay it against, or out \
+                         of reach",
+                    );
+                }
+            }
+            Doing::StrikeMob(mob) => {
+                if !world_map.mobs.contains_key(mob) {
+                    return Some(Step::Done);
+                } else if late(STRIKE_SECONDS) {
+                    return failed("the mob is still alive");
+                }
+            }
+            Doing::StrikePlayer(other) => {
+                if world_map
+                    .players
+                    .get(other)
+                    .is_none_or(|other| other.is_dead())
+                {
+                    return Some(Step::Done);
+                } else if late(STRIKE_SECONDS) {
+                    return failed("the player is still alive");
+                }
+            }
+            Doing::Use { ticks, .. } => {
+                if self.ticks >= *ticks {
+                    return Some(Step::Done);
+                }
+            }
+            Doing::Inventory => {
+                if self.ticks > 1 && !world_map.bots.has_actions(ctx.id) {
+                    return Some(Step::Done);
+                }
+            }
         }
+        None
     }
 
-    fn view(&self) -> Value {
-        let mut view = json!({
-            "order": self.told,
-            "state": self.state.name(),
-            "seconds": self.ticks as f32 / TICKS_PER_SECOND as f32,
-        });
-        if let State::Failed(why) = &self.state {
-            view["why"] = json!(why);
+    /// The orders of the pilot of `player` for the order, this tick.
+    fn orders(&self, player: &Player, world_map: &ServerWorldMap) -> BotOrders {
+        let mut orders = BotOrders {
+            slot: self.slot,
+            ..Default::default()
+        };
+        let eyes = player.standing_eyes();
+        // where to walk for a cell out of reach: next to it
+        let near = |cell: IVec3| {
+            let at = centre(cell);
+            (eyes.distance(at) > WORK_REACH).then(|| at - Vec3::Y * 0.5)
+        };
+        match &self.doing {
+            Doing::Go {
+                to,
+                sprint,
+                sneak,
+                jump,
+                direct,
+            } => {
+                orders.goal = Some(*to);
+                orders.sprint = *sprint;
+                orders.sneak = *sneak;
+                orders.jump = *jump;
+                orders.direct = *direct;
+            }
+            Doing::Look(at) => orders.look_at = Some(*at),
+            Doing::Break(cell) => {
+                orders.mine = Some(*cell);
+                orders.goal = near(*cell);
+            }
+            Doing::Place(cell) => {
+                orders.place = Some(*cell);
+                orders.goal = near(*cell);
+            }
+            Doing::StrikeMob(mob) => {
+                if let Some(mob) = world_map.mobs.get(mob) {
+                    orders.look_at = Some(mob.position);
+                    orders.strike = true;
+                    let feet = mob.position - Vec3::Y * mob.height / 2.0;
+                    orders.goal =
+                        (eyes.distance(mob.position) > STRIKE_REACH - 0.5).then_some(feet);
+                }
+            }
+            Doing::StrikePlayer(other) => orders.attack = Some(*other),
+            Doing::Use { at, .. } => {
+                orders.use_item = true;
+                orders.look_at = *at;
+            }
+            Doing::Inventory => {}
         }
-        if !self.notes.is_empty() {
-            view["notes"] = json!(self.notes);
+        orders
+    }
+}
+
+impl Skill for OrderSkill {
+    fn name(&self) -> String {
+        match self.doing {
+            Doing::Go { .. } => "go",
+            Doing::Look(_) => "look",
+            Doing::Break(_) => "break",
+            Doing::Place(_) => "place",
+            Doing::StrikeMob(_) | Doing::StrikePlayer(_) => "strike",
+            Doing::Use { .. } => "use",
+            Doing::Inventory => "inventory",
         }
-        view
+        .to_string()
     }
 
-    fn is_over(&self) -> bool {
-        !matches!(self.state, State::Working)
+    fn tick(&mut self, ctx: &SkillCtx) -> Step {
+        if let Some(actions) = self.actions.take().filter(|actions| !actions.is_empty()) {
+            return Step::Actions(actions);
+        }
+        let Some(player) = ctx.player() else {
+            return Step::Failed("the body left the world".to_string());
+        };
+        if player.is_dead() {
+            return Step::Failed("the body died".to_string());
+        }
+        self.ticks += 1;
+        if let Some(end) = self.ended(ctx, player) {
+            return end;
+        }
+        Step::Orders(self.orders(player, ctx.world_map))
     }
+
+    fn progress(&self) -> String {
+        match self.notes.as_slice() {
+            [] => self.told.clone(),
+            notes => format!("{} ({})", self.told, notes.join("; ")),
+        }
+    }
+}
+
+/// The brain of a body and what is watched of it from a tick to the next.
+#[derive(Default)]
+pub struct BodyMind {
+    pub brain: Brain,
+    /// Whether the body was dead at the last tick.
+    dead: bool,
+    /// What its inventory held at the last tick it lived: what it drops as it dies.
+    held: Vec<String>,
 }
 
 /// The bodies of Claude, kept by the bridge.
@@ -226,15 +379,23 @@ pub struct Bodies {
     claude: Option<PlayerId>,
     /// Whether Claude holds the hand of the player.
     piloting: bool,
-    /// The order of the player's body, and the Claude player's.
-    player_task: Option<Task>,
-    claude_task: Option<Task>,
+    /// The brain of the player's body, and the Claude player's.
+    player_mind: BodyMind,
+    claude_mind: BodyMind,
     /// The `body_state` that wait for an order to end: the body, and the ticks they still wait.
     waits: Vec<(Reply, Body, u32)>,
     /// How the bodies play: as a good player by default, exactly in the tests.
     pub(crate) style: BotStyle,
     /// Whether the player took the hand back since it was last asked (`take_taken_back`).
     taken_back: bool,
+    /// What the bodies have seen of the world, shared by all of them.
+    pub(crate) memory: WorldMemory,
+    /// The folder the memory is saved in, once the bridge knows the world.
+    memory_dir: Option<PathBuf>,
+    /// Whether the memory changed since it was saved.
+    memory_changed: bool,
+    /// The ticks the bodies played.
+    now: u64,
 }
 
 impl Default for Bodies {
@@ -242,11 +403,15 @@ impl Default for Bodies {
         Self {
             claude: None,
             piloting: false,
-            player_task: None,
-            claude_task: None,
+            player_mind: BodyMind::default(),
+            claude_mind: BodyMind::default(),
             waits: Vec::new(),
             style: BotStyle::of_skill(0.9),
             taken_back: false,
+            memory: WorldMemory::default(),
+            memory_dir: None,
+            memory_changed: false,
+            now: 0,
         }
     }
 }
@@ -269,18 +434,53 @@ impl Bodies {
         self.claude
     }
 
-    fn task_mut(&mut self, body: Body) -> &mut Option<Task> {
+    /// The brain of `body`.
+    pub fn brain(&self, body: Body) -> &Brain {
+        &self.mind(body).brain
+    }
+
+    /// The brain of `body`, to change its queue.
+    pub fn brain_mut(&mut self, body: Body) -> &mut Brain {
+        &mut self.mind_mut(body).brain
+    }
+
+    fn mind(&self, body: Body) -> &BodyMind {
         match body {
-            Body::Player => &mut self.player_task,
-            Body::Claude => &mut self.claude_task,
+            Body::Player => &self.player_mind,
+            Body::Claude => &self.claude_mind,
         }
     }
 
-    fn task(&self, body: Body) -> Option<&Task> {
+    fn mind_mut(&mut self, body: Body) -> &mut BodyMind {
         match body {
-            Body::Player => self.player_task.as_ref(),
-            Body::Claude => self.claude_task.as_ref(),
+            Body::Player => &mut self.player_mind,
+            Body::Claude => &mut self.claude_mind,
         }
+    }
+
+    /// Reads the memory of the bodies saved in `dir` (the folder of what Claude remembers of
+    /// the world), and saves it there from now on; nothing if it is that folder already.
+    pub fn attach_memory(&mut self, dir: Option<PathBuf>) {
+        if self.memory_dir == dir {
+            return;
+        }
+        self.save_memory();
+        self.memory = dir.as_deref().map(WorldMemory::load).unwrap_or_default();
+        self.memory_dir = dir;
+        self.memory_changed = false;
+    }
+
+    /// Saves the memory of the bodies, if it changed.
+    pub fn save_memory(&mut self) {
+        if !self.memory_changed {
+            return;
+        }
+        if let Some(dir) = &self.memory_dir {
+            if let Err(err) = self.memory.save(dir) {
+                bevy::log::warn!("The memory of Claude's bodies could not be saved: {err}");
+            }
+        }
+        self.memory_changed = false;
     }
 
     /// The player of `body`, if Claude may play it now; else why not.
@@ -319,7 +519,7 @@ impl Bodies {
                 }
                 self.piloting = true;
                 self.taken_back = false;
-                self.player_task = None;
+                self.player_mind = BodyMind::default();
                 (ok(json!({})), Some(Told::Piloting(true)))
             }
             (Body::Player, Control::GiveBack) => match self.let_go(world_map, host) {
@@ -333,10 +533,10 @@ impl Bodies {
             },
             (body, Control::Stop) => match self.player_of(body, host) {
                 Ok(id) => {
-                    if let Some(task) = self.task_mut(body) {
-                        task.end(State::Failed("stopped".to_string()));
-                    }
-                    world_map.bots.drive(id, rest(self.task(body)));
+                    let brain = self.brain_mut(body);
+                    brain.stop("stopped");
+                    let rest = brain.rest();
+                    world_map.bots.drive(id, rest);
                     (ok(json!({})), None)
                 }
                 Err(why) => (error(why), None),
@@ -359,17 +559,17 @@ impl Bodies {
         }
         self.piloting = false;
         world_map.bots.unpilot(host);
-        if let Some(task) = &mut self.player_task {
-            task.end(State::Failed("the hand was given back".to_string()));
-        }
+        self.player_mind.brain.stop("the hand was given back");
         true
     }
 
     /// The player `host` took its hand back (`ClaudeOrder::TakeBack`): whether Claude held it.
     pub fn take_back(&mut self, world_map: &mut ServerWorldMap, host: PlayerId) -> bool {
         let held = self.let_go(world_map, host);
-        if let Some(task) = &mut self.player_task {
-            task.state = State::Failed("the player took their hand back".to_string());
+        if held {
+            self.player_mind
+                .brain
+                .stop("the player took their hand back");
         }
         self.taken_back |= held;
         held
@@ -403,7 +603,20 @@ impl Bodies {
             Ok(id) => {
                 world_map.bots.set_style(id, self.style);
                 self.claude = Some(id);
-                self.claude_task = None;
+                self.claude_mind = BodyMind::default();
+                if self
+                    .memory
+                    .nearest(MemoryKind::Base, feet.as_ivec3())
+                    .is_none()
+                {
+                    self.memory.remember(
+                        MemoryKind::Base,
+                        feet.floor().as_ivec3(),
+                        "spawn",
+                        self.now,
+                    );
+                    self.memory_changed = true;
+                }
                 ok(json!({ "feet": api::vec3(feet), "mode": world_map.game_mode.name() }))
             }
             Err(refusal) => error(format!(
@@ -415,7 +628,7 @@ impl Bodies {
 
     /// Takes the Claude player away: whether there was one.
     pub fn dismiss(&mut self, world_map: &mut ServerWorldMap) -> bool {
-        self.claude_task = None;
+        self.claude_mind = BodyMind::default();
         match self.claude.take() {
             Some(id) => {
                 bots::remove(world_map, id);
@@ -426,7 +639,7 @@ impl Bodies {
     }
 
     /// Lets go of everything as the bridge closes: the hand of `host`, the Claude player, the
-    /// waits.
+    /// waits; the memory is saved.
     pub fn close(&mut self, world_map: &mut ServerWorldMap, host: Option<PlayerId>) {
         if let Some(host) = host {
             self.let_go(world_map, host);
@@ -435,17 +648,19 @@ impl Bodies {
         for (reply, _, _) in self.waits.drain(..) {
             reply.send(error("the bridge closed"));
         }
-        self.player_task = None;
+        self.player_mind = BodyMind::default();
+        self.save_memory();
     }
 
     /// Gives `body` the order `order`, for the player `host`: answered at once, it runs over the
-    /// ticks.
+    /// ticks. It replaces the queue of the body, or goes at its end with `queue`.
     pub fn order(
         &mut self,
         world_map: &mut ServerWorldMap,
         host: PlayerId,
         body: Body,
         order: Order,
+        queue: bool,
     ) -> Value {
         let id = match self.player_of(body, host) {
             Ok(id) => id,
@@ -460,19 +675,24 @@ impl Bodies {
                 body.name()
             ));
         }
-        let (task, actions) = match checked(world_map, id, player, order) {
-            Ok(checked) => checked,
+        let skill = match checked(world_map, id, player, order) {
+            Ok(skill) => skill,
             Err(why) => return error(why),
         };
-        world_map.bots.queue_actions(id, actions);
-        let told = task.told.clone();
-        *self.task_mut(body) = Some(task);
+        let told = skill.told.clone();
+        let brain = self.brain_mut(body);
+        if queue {
+            brain.push_back(Box::new(skill));
+        } else {
+            brain.replace(Box::new(skill));
+        }
+        let queued = brain.queue().count();
         // at once, for the next input
         self.drive(world_map, body, id);
-        ok(json!({ "order": told, "state": "working" }))
+        ok(json!({ "order": told, "state": "working", "queued": queued }))
     }
 
-    /// The state of `body`, now or once its order ended or `seconds` went by.
+    /// The state of `body`, now or once its queue is done or `seconds` went by.
     pub fn state(
         &mut self,
         world_map: &ServerWorldMap,
@@ -489,7 +709,7 @@ impl Bodies {
             Some(seconds) if !(0.0..=LONGEST_WAIT).contains(&seconds) => {
                 reply.send(error(format!("a wait lasts 0 to {LONGEST_WAIT} seconds")));
             }
-            Some(seconds) if self.task(body).is_some_and(|task| !task.is_over()) => {
+            Some(seconds) if self.brain(body).is_busy() => {
                 let ticks = (seconds * TICKS_PER_SECOND as f32).ceil() as u32;
                 self.waits.push((reply, body, ticks));
             }
@@ -523,30 +743,76 @@ impl Bodies {
             }
             map.insert("players".into(), Value::Array(others));
             map.insert("mobs".into(), api::mobs_near(player, &world_map.mobs));
-            map.insert(
-                "order".into(),
-                self.task(body).map_or(Value::Null, Task::view),
-            );
+            map.insert("order".into(), self.brain(body).view());
         }
         ok(view)
     }
 
-    /// One world tick of the bodies, for the player `host`: their orders turned into the orders
-    /// of their pilots, followed and ended, the waits answered.
+    /// What `body_memory` tells: the things of `kind` (all if none) the bodies remember within
+    /// `within` blocks of `body` (or of the player `host` if it plays no body).
+    pub fn memory_view(
+        &self,
+        world_map: &ServerWorldMap,
+        host: PlayerId,
+        body: Option<Body>,
+        kind: Option<MemoryKind>,
+        within: Option<f32>,
+    ) -> Value {
+        let from = body
+            .and_then(|body| self.player_of(body, host).ok())
+            .unwrap_or(host);
+        let Some(player) = world_map.players.get(&from) else {
+            return error("the body is not in the world");
+        };
+        let within = within.unwrap_or(MEMORY_REACH).clamp(0.0, 100_000.0);
+        let near = self
+            .memory
+            .near(kind, player.position.floor().as_ivec3(), within);
+        let things: Vec<Value> = near
+            .iter()
+            .take(MEMORY_LISTED)
+            .map(|thing| {
+                json!({
+                    "kind": thing.kind.name(),
+                    "at": thing.pos,
+                    "what": thing.what,
+                    "distance": (thing.pos().as_vec3().distance(player.position) * 10.0).round() / 10.0,
+                })
+            })
+            .collect();
+        ok(json!({ "things": things, "more": near.len().saturating_sub(MEMORY_LISTED) }))
+    }
+
+    /// Remembers the base of the bodies at `at`, in place of the last one.
+    pub fn set_base(&mut self, at: IVec3) {
+        let old: Vec<IVec3> = self
+            .memory
+            .iter()
+            .filter(|thing| thing.kind == MemoryKind::Base)
+            .map(|thing| thing.pos())
+            .collect();
+        for pos in old {
+            self.memory.forget(MemoryKind::Base, pos);
+        }
+        self.memory.remember(MemoryKind::Base, at, "base", self.now);
+        self.memory_changed = true;
+    }
+
+    /// One world tick of the bodies, for the player `host`: their brains played and turned into
+    /// the orders of their pilots, what they see remembered, the waits answered.
     pub fn tick(&mut self, world_map: &mut ServerWorldMap, host: Option<PlayerId>) {
+        self.now += 1;
         // the player left: its hand was let go with it
         if self.piloting && host.is_none_or(|host| !world_map.bots.is_piloted(host)) {
             self.piloting = false;
-            if let Some(task) = &mut self.player_task {
-                task.end(State::Failed("the player left".to_string()));
-            }
+            self.player_mind.brain.stop("the player left");
         }
         if self
             .claude
             .is_some_and(|id| !world_map.players.contains_key(&id))
         {
             self.claude = None;
-            self.claude_task = None;
+            self.claude_mind = BodyMind::default();
         }
         for body in [Body::Player, Body::Claude] {
             let id = match (body, host) {
@@ -554,12 +820,15 @@ impl Bodies {
                 (Body::Claude, _) if self.claude.is_some() => self.claude.expect("checked"),
                 _ => continue,
             };
-            self.follow(world_map, body, id);
+            self.watch(world_map, body, id);
             self.drive(world_map, body, id);
+        }
+        if self.now % SAVE_TICKS == 0 {
+            self.save_memory();
         }
         let waits = std::mem::take(&mut self.waits);
         for (reply, body, ticks) in waits {
-            let over = self.task(body).is_none_or(Task::is_over);
+            let over = !self.brain(body).is_busy();
             match (over, ticks.checked_sub(1), host) {
                 (false, Some(left), Some(_)) => self.waits.push((reply, body, left)),
                 (_, _, Some(host)) => reply.send(self.view(world_map, host, body)),
@@ -568,196 +837,83 @@ impl Bodies {
         }
     }
 
-    /// Follows the order of `body`, played as `id`: whether it is done, stuck or failed.
-    fn follow(&mut self, world_map: &ServerWorldMap, body: Body, id: PlayerId) {
-        let Some(task) = self.task_mut(body).as_mut() else {
-            return;
-        };
-        if task.is_over() && task.state != State::Stuck {
-            return;
-        }
+    /// Watches the body `body`, played as `id`: what it sees goes to the memory, where it died
+    /// and what it held too.
+    fn watch(&mut self, world_map: &ServerWorldMap, body: Body, id: PlayerId) {
         let Some(player) = world_map.players.get(&id) else {
-            task.end(State::Failed("the body left the world".to_string()));
             return;
         };
-        if player.is_dead() {
-            task.end(State::Failed("the body died".to_string()));
+        let now = self.now;
+        let dead = player.is_dead();
+        let mind = match body {
+            Body::Player => &mut self.player_mind,
+            Body::Claude => &mut self.claude_mind,
+        };
+        if dead && !mind.dead {
+            let at = player.position.floor().as_ivec3();
+            let held = match mind.held.as_slice() {
+                [] => "nothing".to_string(),
+                held => held.join(", "),
+            };
+            self.memory.remember(MemoryKind::Death, at, held, now);
+            self.memory_changed = true;
+        }
+        mind.dead = dead;
+        if dead {
             return;
         }
-        task.ticks += 1;
-        let status = world_map
-            .bots
-            .driver(id)
-            .map(|bot| bot.status)
-            .unwrap_or_default();
-        let seconds = u64::from(task.ticks) / TICKS_PER_SECOND;
-        let late = |most: u64| seconds >= most;
-        let eyes = player.standing_eyes();
-        match &task.doing {
-            Doing::Go { to, .. } => {
-                let feet = player.position - Vec3::Y * player.height / 2.0;
-                let across = (*to - feet).truncate_y().length();
-                if task.ticks > 1 && status.arrived && across < 1.0 && (to.y - feet.y).abs() < 1.5 {
-                    task.end(State::Done);
-                } else if late(GO_SECONDS) {
-                    task.end(State::Failed("it did not get there in time".to_string()));
-                }
-                if status.no_path && !task.notes.iter().any(|note| note.starts_with("no way")) {
-                    task.notes
-                        .push("no way found: it walks to the nearest place it can".to_string());
-                }
+        if now % LOOK_TICKS == 0 {
+            mind.held = held_items(player);
+            let honest = !player.game_mode.is_creative();
+            let eyes = player.standing_eyes();
+            if self
+                .memory
+                .look_around(&world_map.chunks, eyes, honest, now)
+            {
+                self.memory_changed = true;
             }
-            Doing::Look(at) => {
-                let look = player.camera_transform.forward().as_vec3();
-                let angle = look.angle_between(*at - eyes);
-                // a hand that never settles on it has looked enough after a while
-                if (task.ticks > 1 && angle <= LOOKED) || late(LOOK_SECONDS) {
-                    task.end(State::Done);
-                }
-            }
-            Doing::Break(cell) => {
-                if !is_solid(&world_map.chunks, *cell) {
-                    task.end(State::Done);
-                } else if late(BREAK_SECONDS) {
-                    task.end(State::Failed(
-                        "the block did not break: out of reach, or not by that hand".to_string(),
-                    ));
-                }
-            }
-            Doing::Place(cell) => {
-                if world_map.chunks.get_block(*cell).is_some() {
-                    task.end(State::Done);
-                } else if late(PLACE_SECONDS) {
-                    task.end(State::Failed(
-                        "nothing was laid: no block in hand, no face to lay it against, or out \
-                         of reach"
-                            .to_string(),
-                    ));
-                }
-            }
-            Doing::StrikeMob(mob) => {
-                if !world_map.mobs.contains_key(mob) {
-                    task.end(State::Done);
-                } else if late(STRIKE_SECONDS) {
-                    task.end(State::Failed("the mob is still alive".to_string()));
-                }
-            }
-            Doing::StrikePlayer(other) => {
-                if world_map
-                    .players
-                    .get(other)
-                    .is_none_or(|other| other.is_dead())
-                {
-                    task.end(State::Done);
-                } else if late(STRIKE_SECONDS) {
-                    task.end(State::Failed("the player is still alive".to_string()));
-                }
-            }
-            Doing::Use { ticks, .. } => {
-                if task.ticks >= *ticks {
-                    task.end(State::Done);
-                }
-            }
-            Doing::Inventory => {
-                if task.ticks > 1 && !world_map.bots.has_actions(id) {
-                    task.end(State::Done);
-                }
-            }
-        }
-        // a body that wants to move and does not
-        if status.stuck && !status.arrived {
-            task.stuck += 1;
-        } else {
-            task.stuck = 0;
-            if task.state == State::Stuck {
-                task.state = State::Working;
-            }
-        }
-        if task.stuck >= STUCK_TICKS && task.state == State::Working {
-            task.state = State::Stuck;
         }
     }
 
-    /// Gives the pilot of `body`, played as `id`, the orders of its task this tick.
-    fn drive(&self, world_map: &mut ServerWorldMap, body: Body, id: PlayerId) {
-        let task = self.task(body);
-        let orders = match task.filter(|task| !task.is_over() || task.state == State::Stuck) {
-            Some(task) => match world_map.players.get(&id) {
-                Some(player) => orders_of(task, player, world_map),
-                None => return,
-            },
-            None => rest(task),
+    /// Plays the brain of `body`, played as `id`, this tick, and gives its pilot the orders.
+    fn drive(&mut self, world_map: &mut ServerWorldMap, body: Body, id: PlayerId) {
+        if !world_map.players.contains_key(&id) {
+            return;
+        }
+        let ctx = SkillCtx {
+            world_map,
+            id,
+            memory: &self.memory,
+            now: self.now,
         };
-        world_map.bots.drive(id, orders);
+        let played = match body {
+            Body::Player => self.player_mind.brain.play(&ctx),
+            Body::Claude => self.claude_mind.brain.play(&ctx),
+        };
+        if !played.actions.is_empty() {
+            world_map.bots.queue_actions(id, played.actions);
+        }
+        world_map.bots.drive(id, played.orders);
     }
 }
 
-/// The orders of a body that stands still, the slot of its last order in hand.
-fn rest(task: Option<&Task>) -> BotOrders {
-    BotOrders {
-        slot: task.and_then(|task| task.slot),
-        ..Default::default()
-    }
+/// What the inventory of `player` holds, for the memory of where it died: "3 cobblestone".
+fn held_items(player: &Player) -> Vec<String> {
+    let mut slots: Vec<_> = player.inventory.inner.iter().collect();
+    slots.sort_by_key(|(slot, _)| **slot);
+    slots
+        .into_iter()
+        .map(|(_, stack)| format!("{} {}", stack.nb, api::item_name(stack.item_id)))
+        .collect()
 }
 
-/// The orders of the pilot of `player` for `task`, this tick.
-fn orders_of(task: &Task, player: &Player, world_map: &ServerWorldMap) -> BotOrders {
-    let mut orders = rest(Some(task));
-    let eyes = player.standing_eyes();
-    // where to walk for a cell out of reach: next to it
-    let near = |cell: IVec3| {
-        let at = centre(cell);
-        (eyes.distance(at) > WORK_REACH).then(|| at - Vec3::Y * 0.5)
-    };
-    match &task.doing {
-        Doing::Go {
-            to,
-            sprint,
-            sneak,
-            jump,
-            direct,
-        } => {
-            orders.goal = Some(*to);
-            orders.sprint = *sprint;
-            orders.sneak = *sneak;
-            orders.jump = *jump;
-            orders.direct = *direct;
-        }
-        Doing::Look(at) => orders.look_at = Some(*at),
-        Doing::Break(cell) => {
-            orders.mine = Some(*cell);
-            orders.goal = near(*cell);
-        }
-        Doing::Place(cell) => {
-            orders.place = Some(*cell);
-            orders.goal = near(*cell);
-        }
-        Doing::StrikeMob(mob) => {
-            if let Some(mob) = world_map.mobs.get(mob) {
-                orders.look_at = Some(mob.position);
-                orders.strike = true;
-                let feet = mob.position - Vec3::Y * mob.height / 2.0;
-                orders.goal = (eyes.distance(mob.position) > STRIKE_REACH - 0.5).then_some(feet);
-            }
-        }
-        Doing::StrikePlayer(other) => orders.attack = Some(*other),
-        Doing::Use { at, .. } => {
-            orders.use_item = true;
-            orders.look_at = *at;
-        }
-        Doing::Inventory => {}
-    }
-    orders
-}
-
-/// The task of `order` for the player `id` (`player`), once checked against the world, and the
-/// inventory actions it sends, to queue with its pilot at once.
+/// The skill of `order` for the player `id` (`player`), once checked against the world.
 fn checked(
     world_map: &ServerWorldMap,
     id: PlayerId,
     player: &Player,
     order: Order,
-) -> Result<(Task, Vec<InventoryAction>), String> {
+) -> Result<OrderSkill, String> {
     let mut queued = Vec::new();
     let check_slot = |slot: Option<u32>| match slot {
         Some(slot) if slot >= HOTBAR_SLOTS => Err(format!(
@@ -785,7 +941,7 @@ fn checked(
             if to.distance(feet) > 256.0 {
                 return Err("too far to walk at once: 256 blocks at most, go in steps".to_string());
             }
-            Task::new(
+            OrderSkill::new(
                 Doing::Go {
                     to,
                     sprint,
@@ -799,14 +955,14 @@ fn checked(
         }
         Order::Look { at } => {
             let at = point(at)?;
-            Task::new(Doing::Look(at), format!("look at {}", api::vec3(at)), None)
+            OrderSkill::new(Doing::Look(at), format!("look at {}", api::vec3(at)), None)
         }
         Order::Break { at, slot } => {
             let cell = IVec3::from_array(at);
             if !is_solid(&world_map.chunks, cell) {
                 return Err(format!("nothing to break at {at:?}"));
             }
-            Task::new(
+            OrderSkill::new(
                 Doing::Break(cell),
                 format!("break {at:?}"),
                 check_slot(slot)?,
@@ -824,7 +980,7 @@ fn checked(
                     "the hotbar slot {held} is empty: give `slot` of a block"
                 ));
             }
-            Task::new(Doing::Place(cell), format!("place in {at:?}"), Some(held))
+            OrderSkill::new(Doing::Place(cell), format!("place in {at:?}"), Some(held))
         }
         Order::Strike { mob, player, slot } => {
             let slot = check_slot(slot)?;
@@ -837,7 +993,7 @@ fn checked(
                     let Some(found) = found else {
                         return Err(format!("no mob {mob}: `body_state` lists those near"));
                     };
-                    Task::new(Doing::StrikeMob(found), format!("strike mob {mob}"), slot)
+                    OrderSkill::new(Doing::StrikeMob(found), format!("strike mob {mob}"), slot)
                 }
                 (None, Some(name)) => {
                     let found = world_map.players.iter().find(|(other, them)| {
@@ -846,7 +1002,7 @@ fn checked(
                     let Some((&other, _)) = found else {
                         return Err(format!("no player {name} in the world"));
                     };
-                    Task::new(Doing::StrikePlayer(other), format!("strike {name}"), slot)
+                    OrderSkill::new(Doing::StrikePlayer(other), format!("strike {name}"), slot)
                 }
                 _ => return Err("strike one `mob` or one `player`".to_string()),
             }
@@ -859,7 +1015,7 @@ fn checked(
             }
             let at = at.map(point).transpose()?;
             let ticks = ((seconds * TICKS_PER_SECOND as f32).round() as u32).max(1);
-            Task::new(
+            OrderSkill::new(
                 Doing::Use { at, ticks },
                 "use the item in hand".to_string(),
                 check_slot(slot)?,
@@ -906,10 +1062,12 @@ fn checked(
             }
             let told = format!("{} inventory actions", actions.len());
             queued = actions;
-            Task::new(Doing::Inventory, told, slot.or(Some(player.hotbar_slot)))
+            OrderSkill::new(Doing::Inventory, told, slot.or(Some(player.hotbar_slot)))
         }
     };
-    Ok((task, queued))
+    let mut skill = task;
+    skill.actions = Some(queued);
+    Ok(skill)
 }
 
 fn centre(cell: IVec3) -> Vec3 {
@@ -1014,9 +1172,9 @@ fn body_tool(name: &str, description: &str, properties: Value, required: &[&str]
 
 /// The tools that play the bodies, Claude's (`super::mcp::tools`).
 pub fn tools() -> Vec<Value> {
-    let order = "It answers at once and goes on over the ticks, a new order replacing it: \
-        follow it with `body_state` (`wait`).";
-    vec![
+    let order = "It answers at once and goes on over the ticks. A new order replaces the \
+        queue of the body, or goes at its end with `queue`: give several at once.";
+    let mut tools = vec![
         body_tool(
             "body_control",
             "Takes control of a body or lets it go. `take_hand` (body `player`): you play the \
@@ -1135,13 +1293,59 @@ pub fn tools() -> Vec<Value> {
                 "What the body is: `feet`, `eyes`, `look`, `target` (the block it aims \
                 at), its game mode, health and food (of 20), whether it is dead, the slot \
                 `selected`, what is `in_hand`, its inventory `slots`, the `players` and \
-                `mobs` near, and its `order`: what it is, `working`, `done`, `stuck` (it \
-                cannot move and keeps trying) or `failed` (and `why`). With `wait` (seconds, \
-                {LONGEST_WAIT} at most), answers once the order is no longer working, or \
-                when the time is up."
+                `mobs` near, and its `order`: the task under way and those `queued` after it, \
+                `working`, `stuck` (it cannot move and keeps trying), or how the last one \
+                ended, `done` or `failed` (and `why`). With `wait` (seconds, {LONGEST_WAIT} at \
+                most), answers once the queue is done, or when the time is up."
             ),
             json!({ "wait": { "type": "number" } }),
             &[],
         ),
-    ]
+        json!({
+            "name": "body_memory",
+            "description": "What your bodies have seen of the world, shared by all of them and \
+                kept with the world: `ore` (the block in `what`), `chest`, `lava`, `water`, \
+                `cave` (a mouth of a cave), `base`, `death` (where a body died, and what it \
+                held). Only what a body saw: in survival, never through walls. The nearest to \
+                `body` first (to the player if none), within `within` blocks (64 by default), \
+                of one `kind` if given. `base` sets the base of the bodies there.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "body": body_property("to measure from"),
+                    "kind": { "enum": ["ore", "chest", "lava", "water", "cave", "base", "death"] },
+                    "within": { "type": "number" },
+                    "base": cell(),
+                },
+                "additionalProperties": false,
+            },
+        }),
+    ];
+    for tool in &mut tools {
+        let queued = ORDER_TOOLS.contains(&tool["name"].as_str().unwrap_or_default());
+        if let (true, Some(properties)) =
+            (queued, tool["inputSchema"]["properties"].as_object_mut())
+        {
+            properties.insert(
+                "queue".into(),
+                json!({
+                    "type": "boolean",
+                    "description": "Puts the order at the end of the queue of the body \
+                        rather than in place of it.",
+                }),
+            );
+        }
+    }
+    tools
 }
+
+/// The tools that give a body an order, which may go at the end of its queue.
+const ORDER_TOOLS: [&str; 7] = [
+    "body_go",
+    "body_look",
+    "body_break",
+    "body_place",
+    "body_strike",
+    "body_use",
+    "body_inventory",
+];

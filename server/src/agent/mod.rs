@@ -1015,7 +1015,8 @@ pub fn agent_requests_system(
             | Request::BodyUse { .. }
             | Request::BodyInventory { .. }
             | Request::BodySay { .. }
-            | Request::BodyState { .. } => reply.send(error("taken above")),
+            | Request::BodyState { .. }
+            | Request::BodyMemory { .. } => reply.send(error("taken above")),
             Request::Act { steps } => {
                 if steps.is_empty() || steps.len() > hands::MAX_STEPS {
                     reply.send(error(format!("an act has 1 to {} steps", hands::MAX_STEPS)));
@@ -1053,8 +1054,8 @@ fn body_request(
     reply: Reply,
 ) {
     let bodies = &mut bridge.bodies;
-    if let Some((body, order)) = request.body_order() {
-        reply.send(bodies.order(world_map, host, body, order));
+    if let Some((body, order, queue)) = request.body_order() {
+        reply.send(bodies.order(world_map, host, body, order, queue));
         return;
     }
     match request {
@@ -1066,6 +1067,17 @@ fn body_request(
             reply.send(answer);
         }
         Request::BodyState { body, wait } => bodies.state(world_map, host, body, wait, reply),
+        Request::BodyMemory {
+            body,
+            kind,
+            within,
+            base,
+        } => {
+            if let Some(base) = base {
+                bodies.set_base(IVec3::from_array(base));
+            }
+            reply.send(bodies.memory_view(world_map, host, body, kind, within));
+        }
         Request::BodySay { body, text } => {
             let answer = match (body, bodies.claude()) {
                 (body::Body::Player, _) => error("the player speaks for themselves"),
@@ -1330,6 +1342,12 @@ pub fn agent_replies_system(
 ) {
     // the orders of the bodies Claude plays, for their pilots' next inputs
     let host = bridge.host();
+    let memory_dir = bridge
+        .link
+        .as_ref()
+        .and_then(|link| link.memory.as_ref())
+        .map(|store| store.dir.clone());
+    bridge.bodies.attach_memory(memory_dir);
     bridge.bodies.tick(&mut world_map, host);
     for (ticket, layer, area) in std::mem::take(&mut world_map.world_edit.agent_layers) {
         if let Some(&(id, _)) = bridge.building.get(&ticket) {

@@ -13,5 +13,10 @@
 //! What the body has seen of the world ([`memory::WorldMemory`]) is shared by the bodies of
 //! Claude in a world and saved with it.
 
+pub mod events;
 pub mod memory;
 pub mod skill;
+pub mod tasks;
+
+pub use events::BodyEvent;
+pub use tasks::Brain;
