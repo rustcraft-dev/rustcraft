@@ -1,0 +1,358 @@
+//! The skills of survival: gather (fell a tree, dig, mine), craft and smelt, hunt and eat, go
+//! down a staircase and back up, mine in branches, explore a cave, shelter for the night, go
+//! home and store. Each one implements [`Skill`](super::skill::Skill): it reads the world again
+//! at every tick, keeps only where it is in its task, and so picks up where it was after an
+//! interruption. Each one drives the pilot of the bots (`BotOrders`) under the rules of every
+//! player: reach, break time, a tool its block asks.
+//!
+//! The rules of safety live here, shared by all: a body never breaks the block under its feet,
+//! never opens a cell onto lava or water, and sees only the blocks open to the air (no sight
+//! through walls).
+
+pub mod cave;
+pub mod craft;
+pub mod gather;
+pub mod home;
+pub mod hunt;
+pub mod stairs;
+
+#[cfg(test)]
+mod tests;
+
+use bevy::math::{IVec3, Vec3};
+use shared::players::inventory::InventoryAction;
+use shared::players::Player;
+use shared::world::{BlockHitbox, BlockId, BlockTransparency, ChunkMap, ItemId, ItemType};
+use shared::HOTBAR_SLOTS;
+
+use super::skill::SkillCtx;
+use crate::bots::{BotOrders, BLOCK_REACH};
+
+/// How near to the eyes a block must be for a body to stop walking and work on it: a little
+/// within its reach.
+pub const WORK_REACH: f32 = BLOCK_REACH - 0.5;
+/// How far a body looks around for a block or a mob, in blocks.
+pub const SIGHT: i32 = 24;
+/// The six faces of a cell.
+pub const FACES: [IVec3; 6] = [
+    IVec3::X,
+    IVec3::NEG_X,
+    IVec3::Y,
+    IVec3::NEG_Y,
+    IVec3::Z,
+    IVec3::NEG_Z,
+];
+/// The four directions along the ground.
+pub const ACROSS: [IVec3; 4] = [IVec3::X, IVec3::Z, IVec3::NEG_X, IVec3::NEG_Z];
+
+/// The middle of a cell.
+pub fn centre(cell: IVec3) -> Vec3 {
+    cell.as_vec3() + Vec3::splat(0.5)
+}
+
+/// The feet of a player.
+pub fn feet(player: &Player) -> Vec3 {
+    player.position - Vec3::Y * player.height / 2.0
+}
+
+/// The cell a player stands in.
+pub fn feet_cell(player: &Player) -> IVec3 {
+    (feet(player) + Vec3::Y * 0.01).floor().as_ivec3()
+}
+
+/// The cells under the box of a player: those it may stand on, at an edge on two or four of
+/// them. A body never breaks one.
+pub fn support_cells(player: &Player) -> Vec<IVec3> {
+    let feet = feet(player);
+    // a box touching a cell without overlapping it does not stand on it
+    let half = player.width / 2.0 - 0.02;
+    let mut cells: Vec<IVec3> = [(-half, -half), (-half, half), (half, -half), (half, half)]
+        .into_iter()
+        .map(|(dx, dz)| (feet + Vec3::new(dx, -0.05, dz)).floor().as_ivec3())
+        .collect();
+    cells.sort_by_key(|cell| (cell.x, cell.y, cell.z));
+    cells.dedup();
+    cells
+}
+
+/// The block in `cell`, if any.
+pub fn block_at(chunks: &ChunkMap, cell: IVec3) -> Option<BlockId> {
+    chunks.get_block(cell).map(|block| block.id)
+}
+
+/// Whether the block of `cell` is one to stand on, or to lay a block against.
+pub fn is_solid(chunks: &ChunkMap, cell: IVec3) -> bool {
+    chunks
+        .get_block(cell)
+        .is_some_and(|block| !matches!(block.id.get_hitbox(), BlockHitbox::None))
+}
+
+/// Whether `cell` holds a liquid: water, lava, any block the content draws as one.
+pub fn is_liquid(chunks: &ChunkMap, cell: IVec3) -> bool {
+    block_at(chunks, cell).is_some_and(|block| block.get_visibility() == BlockTransparency::Liquid)
+}
+
+/// Whether a body may walk through `cell`: nothing to bump into, and no liquid.
+pub fn is_open(chunks: &ChunkMap, cell: IVec3) -> bool {
+    !is_solid(chunks, cell) && !is_liquid(chunks, cell)
+}
+
+/// Whether breaking `cell` would open it onto a liquid: a face of it touches water or lava.
+pub fn opens_onto_danger(chunks: &ChunkMap, cell: IVec3) -> bool {
+    FACES.iter().any(|face| is_liquid(chunks, cell + *face))
+}
+
+/// Whether a block is seen from where a body stands: one of its faces is open to the air (the
+/// honest rule: no sight through walls), and it lies within `SIGHT` of the eyes.
+pub fn is_exposed(chunks: &ChunkMap, cell: IVec3) -> bool {
+    FACES.iter().any(|face| !is_solid(chunks, cell + *face))
+}
+
+/// The cells within `radius` of `from` (a cube, the nearest first) whose block `wanted` takes
+/// and that are open to the air.
+pub fn seen_blocks(
+    chunks: &ChunkMap,
+    from: IVec3,
+    radius: i32,
+    wanted: impl Fn(BlockId) -> bool,
+) -> Vec<IVec3> {
+    let mut found = Vec::new();
+    for dx in -radius..=radius {
+        for dy in -radius..=radius {
+            for dz in -radius..=radius {
+                let cell = from + IVec3::new(dx, dy, dz);
+                if block_at(chunks, cell).is_some_and(&wanted) && is_exposed(chunks, cell) {
+                    found.push(cell);
+                }
+            }
+        }
+    }
+    found.sort_by_key(|cell| (*cell - from).length_squared());
+    found
+}
+
+/// How many of `item` the slots of the inventory hold.
+pub fn count(player: &Player, item: ItemId) -> u32 {
+    (0..shared::MAX_INVENTORY_SLOTS)
+        .filter_map(|slot| player.inventory.inner.get(&slot))
+        .filter(|stack| stack.item_id == item)
+        .map(|stack| stack.nb)
+        .sum()
+}
+
+/// The slot of the inventory holding the item `wanted` takes, the hotbar first; the best by
+/// `rank` (the highest) among them.
+pub fn slot_of(
+    player: &Player,
+    wanted: impl Fn(ItemId) -> bool,
+    rank: impl Fn(ItemId) -> i32,
+) -> Option<u32> {
+    (0..shared::MAX_INVENTORY_SLOTS)
+        .filter_map(|slot| player.inventory.inner.get(&slot).map(|stack| (slot, stack)))
+        .filter(|(_, stack)| wanted(stack.item_id))
+        .max_by_key(|(slot, stack)| (rank(stack.item_id), *slot < HOTBAR_SLOTS, -(*slot as i32)))
+        .map(|(slot, _)| slot)
+}
+
+/// What a body does to hold the item of slot `slot`: the hotbar slot to hold, or the action that
+/// brings it from the backpack into the hotbar first (into the hotbar slot it holds, or the last
+/// one).
+pub enum Hold {
+    Slot(u32),
+    Bring(InventoryAction),
+}
+
+/// How a body holds the item of `slot`.
+pub fn hold(slot: u32) -> Hold {
+    if slot < HOTBAR_SLOTS {
+        Hold::Slot(slot)
+    } else {
+        Hold::Bring(InventoryAction::SwapWithHotbar {
+            slot,
+            hotbar: HOTBAR_SLOTS - 1,
+        })
+    }
+}
+
+/// The best tool held to break `block`: one that harvests it if it asks for one (`None` if no
+/// tool held does), the fastest of its kind otherwise, or an empty hand.
+pub fn tool_for(player: &Player, block: BlockId) -> Result<Option<u32>, String> {
+    let speed = |item: ItemId| {
+        item.tool()
+            .filter(|tool| block.is_mined_faster_by(tool.kind))
+            .map_or(0, |tool| i32::from(tool.speed))
+    };
+    match block.get_required_tool() {
+        Some(required) => slot_of(
+            player,
+            |item| super::planner::tool_reaches(item, required),
+            speed,
+        )
+        .map(Some)
+        .ok_or_else(|| {
+            format!(
+                "no tool held harvests {}: it asks a {:?} of level {}",
+                block.name().unwrap_or("?"),
+                required.kind,
+                required.level
+            )
+        }),
+        None => Ok(slot_of(player, |item| speed(item) > 0, speed)),
+    }
+}
+
+/// The best weapon held: the item that strikes hardest.
+pub fn weapon(player: &Player) -> Option<u32> {
+    slot_of(
+        player,
+        |item| item.attack_damage() > 1,
+        |item| item.attack_damage() as i32,
+    )
+}
+
+/// A block held that a body can lay to fill a hole or close a wall: a plain solid block of the
+/// rock or the ground, the commonest first.
+pub fn filler(player: &Player) -> Option<u32> {
+    slot_of(
+        player,
+        |item| match item.get_default_type() {
+            ItemType::Block(block) => {
+                matches!(block.get_hitbox(), BlockHitbox::FullBlock)
+                    && block.get_required_tool().is_none_or(|tool| tool.level == 0)
+                    && !block.is_usable()
+                    && block
+                        .get_drop_table()
+                        .iter()
+                        .all(|(_, drop, _)| *drop == item)
+                    && block.get_hardness().is_some_and(|hardness| hardness > 0.0)
+            }
+            _ => false,
+        },
+        |item| count(player, item) as i32,
+    )
+}
+
+/// The orders that break `cell` holding `slot`: the body walks next to it if it is out of reach.
+pub fn break_orders(player: &Player, cell: IVec3, slot: Option<u32>) -> BotOrders {
+    BotOrders {
+        mine: Some(cell),
+        goal: walk_near(player, cell),
+        slot,
+        ..Default::default()
+    }
+}
+
+/// The orders that lay the block of `slot` in `cell`.
+pub fn place_orders(player: &Player, cell: IVec3, slot: u32) -> BotOrders {
+    BotOrders {
+        place: Some(cell),
+        goal: walk_near(player, cell),
+        slot: Some(slot),
+        ..Default::default()
+    }
+}
+
+/// Where to walk to work on `cell`: beside it when it is out of reach, nowhere otherwise.
+pub fn walk_near(player: &Player, cell: IVec3) -> Option<Vec3> {
+    let at = centre(cell);
+    (player.standing_eyes().distance(at) > WORK_REACH).then(|| at - Vec3::Y * 0.5)
+}
+
+/// Whether the body stands in reach of `cell`.
+pub fn in_reach(player: &Player, cell: IVec3) -> bool {
+    player.standing_eyes().distance(centre(cell)) <= WORK_REACH
+}
+
+/// The orders of a body that walks to `to`.
+pub fn go_orders(to: Vec3, slot: Option<u32>) -> BotOrders {
+    BotOrders {
+        goal: Some(to),
+        slot,
+        ..Default::default()
+    }
+}
+
+/// An empty cell beside the body, on solid ground, out of its own cells, to lay a station in.
+pub fn spot_beside(chunks: &ChunkMap, player: &Player) -> Option<IVec3> {
+    let at = feet_cell(player);
+    let around = [
+        IVec3::new(2, 0, 0),
+        IVec3::new(-2, 0, 0),
+        IVec3::new(0, 0, 2),
+        IVec3::new(0, 0, -2),
+        IVec3::new(1, 0, 1),
+        IVec3::new(-1, 0, 1),
+        IVec3::new(1, 0, -1),
+        IVec3::new(-1, 0, -1),
+        IVec3::new(1, 0, 0),
+        IVec3::new(-1, 0, 0),
+        IVec3::new(0, 0, 1),
+        IVec3::new(0, 0, -1),
+    ];
+    around.into_iter().map(|step| at + step).find(|cell| {
+        block_at(chunks, *cell).is_none()
+            && is_solid(chunks, *cell - IVec3::Y)
+            && !is_liquid(chunks, *cell - IVec3::Y)
+    })
+}
+
+/// The nearest block of `block` within `radius` of the body, open or not: a station laid by a
+/// body, which it knows of.
+pub fn station_near(ctx: &SkillCtx, block: impl Fn(BlockId) -> bool, radius: i32) -> Option<IVec3> {
+    let player = ctx.player()?;
+    let from = feet_cell(player);
+    seen_blocks(&ctx.world_map.chunks, from, radius, block)
+        .into_iter()
+        .next()
+}
+
+/// A counter of ticks for the timeouts of a skill, which counts the ticks it played.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Ticks(pub u32);
+
+impl Ticks {
+    pub fn tick(&mut self) -> u32 {
+        self.0 += 1;
+        self.0
+    }
+
+    pub fn reset(&mut self) {
+        self.0 = 0;
+    }
+}
+
+/// Waits for the inventory actions a skill sent to be played before it reads the inventory
+/// again: they go with the next inputs of the pilot, a few each, and the server plays them
+/// a tick later.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ActionGate {
+    settle: u8,
+}
+
+/// The ticks a body waits once its actions are all sent.
+const SETTLE_TICKS: u8 = 2;
+
+impl ActionGate {
+    /// The actions were just handed to the brain.
+    pub fn sent(&mut self) {
+        self.settle = SETTLE_TICKS;
+    }
+
+    /// Whether the actions sent are played, and the inventory can be read again.
+    pub fn ready(&mut self, ctx: &SkillCtx) -> bool {
+        if ctx.world_map.bots.has_actions(ctx.id) {
+            self.settle = SETTLE_TICKS;
+            return false;
+        }
+        if self.settle > 0 {
+            self.settle -= 1;
+            return false;
+        }
+        true
+    }
+}
+
+/// The orders of a body that stands still.
+pub fn idle() -> super::skill::Step {
+    super::skill::Step::Orders(BotOrders::default())
+}

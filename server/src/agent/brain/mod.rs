@@ -17,9 +17,10 @@ pub mod build;
 pub mod events;
 pub mod instincts;
 pub mod memory;
-pub mod skill;
 pub mod needs;
 pub mod planner;
+pub mod skill;
+pub mod skills;
 pub mod tasks;
 
 pub use events::BodyEvent;
