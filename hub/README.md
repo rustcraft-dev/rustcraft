@@ -1013,7 +1013,18 @@ side is `src/account_web.rs`, under `/v1/account`: a session of kind `account_we
 The account page is another origin of the same site: its pages call these routes with credentials, which
 the CORS allows to `--web-origins` only. Any request from another origin is refused, and any but
 a GET without `X-Rustcraft-Account: 1`. Logging out (`DELETE /v1/account/session`) deletes the
-session on the hub and clears the cookie. The web admin keeps its own login and cookie.
+session on the hub and clears the cookie.
+
+The web admin keeps its own login and cookie, on its own host: the account page's Admin button
+does not share its session, it hands the staff over with a ticket (`src/admin_web/ticket.rs`).
+`POST /v1/account/admin-ticket`, for a session of an account with the `admin` or the `moderator`
+role (403 otherwise), gives a ticket of 32 random bytes, good once and for 60 seconds, and the
+address to post it to: `/v1/admin/handoff` on the host of `--admin-url`. The page posts it there
+as a form (in the body, never in an address); the hub takes it, checks again that the account is
+active and holds one of the roles, opens an admin session as the login does (`admin_login` in the
+log, `"via": "account"`) and sends the browser to `/admin/`, or to the login page when the ticket
+is unknown, used, expired or its account lost the role. The form must come from the hub's origin
+or one of `--web-origins`. The hub keeps the tickets in memory: a restart forgets them.
 
 ## The browser game
 
@@ -1371,6 +1382,7 @@ Migrations (`migrations/`) are applied at start. Every option has an environment
 | `--network-config` | `HUB_NETWORK_CONFIG` | the first version of the network's configuration, when the database has none; `network.example.toml`, built in, when not given |
 | `--agent-socket` | `HUB_AGENT_SOCKET` | `/run/realm-agent/agent.sock` |
 | `--admin-dir` | `HUB_ADMIN_DIR` | (none: no web admin; the built `web/admin`, served under `/admin/`) |
+| `--admin-url` | `HUB_ADMIN_URL` | `<public URL>/admin/` (where the web admin is opened: the account page's Admin button logs the staff in there) |
 | `--update-dir` | `HUB_UPDATE_DIR` | (none: the hub does not update itself; the folder shared with its updater) |
 | `--probe-socket` | `HUB_PROBE_SOCKET` | (none: no probe; the socket of the machine's probe, "The machine's probe") |
 | `--status-origins` | `HUB_STATUS_ORIGINS` | `https://rustcraft.dev` (comma-separated: the pages that may read `GET /v1/status`) |

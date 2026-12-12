@@ -59,6 +59,10 @@ pub struct AppState {
     pub db: PgPool,
     pub name: Arc<str>,
     pub public_url: Arc<str>,
+    /// Where the web admin is opened (`--admin-url`), its trailing `/` kept.
+    pub admin_url: Arc<str>,
+    /// The tickets that take the staff from the account page to the web admin.
+    pub admin_tickets: Arc<admin_web::ticket::AdminTickets>,
     pub signing_key: Arc<SigningKey>,
     /// Keys the sign-up address hashes.
     pub ip_secret: Arc<[u8]>,

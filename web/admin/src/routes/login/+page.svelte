@@ -16,7 +16,12 @@
 
 	let username = $state('');
 	let password = $state('');
-	let error = $state<string | null>(null);
+	// Where the hub sends a ticket of the account page it refused (hub/src/admin_web/ticket.rs)
+	const handoff: Record<string, string> = {
+		expired: 'The link from your account page expired or was used. Log in here, or try again from the account page.',
+		refused: 'This account cannot open the admin.'
+	};
+	let error = $state<string | null>(handoff[page.url.searchParams.get('handoff') ?? ''] ?? null);
 	let busy = $state(false);
 
 	/** Only a path of this app, so that the page never sends anyone elsewhere. */
@@ -90,7 +95,7 @@
 			{busy ? 'Logging in…' : 'Log in'}
 		</Button>
 
-		<p class="note faint">Only accounts with the admin role can log in here.</p>
+		<p class="note faint">Only accounts with the admin or the moderator role can log in here.</p>
 	</form>
 </main>
 

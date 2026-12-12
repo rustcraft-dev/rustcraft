@@ -253,6 +253,8 @@ impl TestHub {
             db,
             name: "Test hub".into(),
             public_url: "https://hub.example".into(),
+            admin_url: "https://admin.hub.example/admin/".into(),
+            admin_tickets: Default::default(),
             signing_key: Arc::new(SigningKey::generate(&mut OsRng)),
             ip_secret: Arc::from(vec![7u8; 32]),
             trusted_ranges: Arc::from([]),

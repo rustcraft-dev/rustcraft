@@ -104,6 +104,32 @@ export async function logOut(): Promise<void> {
 	await call('DELETE', '/v1/account/session');
 }
 
+/**
+ * Opens the web admin logged in, for the staff: the hub gives a ticket good once and for a minute
+ * (`hub/src/admin_web/ticket.rs`), which a form posts to the admin's host. The ticket travels in
+ * the body of the POST, never in an address. When the hub gives none, the admin's login page.
+ */
+export async function openAdmin(fallback: string): Promise<void> {
+	let ticket: { ticket: string; url: string };
+	try {
+		ticket = await (await call('POST', '/v1/account/admin-ticket')).json();
+	} catch {
+		window.location.assign(fallback);
+		return;
+	}
+	const form = document.createElement('form');
+	form.method = 'POST';
+	form.action = ticket.url;
+	form.hidden = true;
+	const field = document.createElement('input');
+	field.type = 'hidden';
+	field.name = 'ticket';
+	field.value = ticket.ticket;
+	form.append(field);
+	document.body.append(form);
+	form.submit();
+}
+
 export async function deleteWorld(id: string): Promise<void> {
 	await call('DELETE', `/v1/account/worlds/${encodeURIComponent(id)}`);
 }

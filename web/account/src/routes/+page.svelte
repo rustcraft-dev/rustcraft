@@ -10,6 +10,7 @@
 		HubError,
 		logIn,
 		logOut,
+		openAdmin,
 		signUp,
 		type AccountPage,
 		type CloudWorld
@@ -244,7 +245,15 @@
 				</div>
 				<div class="actions">
 					{#if account.staff && account.admin_url}
-						<a class="btn" href={account.admin_url}>Admin</a>
+						<button
+							class="btn"
+							type="button"
+							disabled={busy}
+							onclick={() => {
+								busy = true;
+								openAdmin(account!.admin_url!);
+							}}>Admin</button
+						>
 					{/if}
 					<button class="btn" type="button" onclick={leave} disabled={busy}>Log out</button>
 				</div>

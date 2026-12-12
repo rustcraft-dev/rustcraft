@@ -1,5 +1,7 @@
-//! The account pages of the site (`web/site`, `/account`): a player logs in with the game's
-//! username and password and sees their account and their worlds in the cloud (`crate::cloud`).
+//! The account pages of the site (`web/account`, account.rustcraft.dev): a player logs in with
+//! the game's username and password and sees their account and their worlds in the cloud
+//! (`crate::cloud`). The staff
+//! go on to the web admin with a ticket (`crate::admin_web::ticket`).
 //! The session is a cookie of the hub, [`ACCOUNT_COOKIE`], of kind `account_web`, which neither
 //! the game's routes nor the web admin's take.
 //!
@@ -10,10 +12,10 @@
 //! without a preflight that only those origins pass. The cookie is `SameSite=Strict`: a page of
 //! another site never sends it.
 
-use std::{fmt, sync::Arc};
+use std::{fmt, sync::Arc, time::Instant};
 
 use axum::{
-    extract::{FromRequestParts, Path, Request, State},
+    extract::{DefaultBodyLimit, FromRequestParts, Path, Request, State},
     http::{
         header::{self, CACHE_CONTROL, SET_COOKIE, X_CONTENT_TYPE_OPTIONS},
         request::Parts,
@@ -38,14 +40,14 @@ use crate::{
     accounts::{
         authenticate, bad_credentials, create_account, credentials_by_name, NewSession, Secret,
     },
-    admin_web::{origin, ApiQuery},
+    admin_web::{origin, ticket::handoff_url, ApiQuery},
     audit,
     cloud::{self, ArchiveQuery},
     error::AppError,
     password::check_username,
     ratelimit::ClientIp,
     routes::ApiJson,
-    sessions::token_hash,
+    sessions::{not_an_admin, token_hash},
     web::{WebOrigins, PREFLIGHT_MAX_AGE},
     AppState,
 };
@@ -93,12 +95,14 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/v1/account/session", post(log_in).delete(log_out))
         .route("/v1/account/signup", post(sign_up))
         .route("/v1/account/me", get(me))
+        .route("/v1/account/admin-ticket", post(admin_ticket))
         .route("/v1/account/worlds", get(worlds))
         .route(
             "/v1/account/worlds/{id}",
             axum::routing::delete(delete_world),
         )
         .route("/v1/account/worlds/{id}/archive", get(download_world))
+        .layer(DefaultBodyLimit::max(16 * 1024))
         .layer(middleware::from_fn_with_state(origins, guard))
         .layer(cors)
 }
@@ -377,7 +381,7 @@ pub struct AccountPage {
     pub roles: Vec<String>,
     /// Whether the account may open the web admin (`admin` or `moderator`).
     pub staff: bool,
-    /// The web admin's address, for the staff.
+    /// The web admin's address, for the staff (`--admin-url`).
     pub admin_url: Option<String>,
     /// The skin of the game it wore in its last round on the network, by name.
     pub skin: Option<String>,
@@ -428,7 +432,7 @@ async fn me(
         username: session.username,
         created_at: created_at.unix_timestamp(),
         staff,
-        admin_url: staff.then(|| format!("{}/admin/", state.public_url)),
+        admin_url: staff.then(|| state.admin_url.to_string()),
         roles,
         skin,
         coins,
@@ -436,6 +440,43 @@ async fn me(
         wins: wins.into(),
         friends,
         cloud: cloud::list(&state, account).await?,
+    }))
+}
+
+/// `POST /v1/account/admin-ticket`: what the account page posts to the web admin to log its
+/// staff in there (`crate::admin_web::ticket`).
+#[derive(Serialize)]
+struct AdminTicket {
+    ticket: String,
+    /// Where to post it, as the form's `ticket` field.
+    url: String,
+    /// How long it may be taken, in seconds.
+    expires_in: u64,
+}
+
+/// A ticket to the web admin, for an account with the `admin` or the `moderator` role; any other
+/// is refused.
+async fn admin_ticket(
+    State(state): State<AppState>,
+    session: AccountWebSession,
+) -> Result<Json<AdminTicket>, AppError> {
+    let staff: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM account_roles \
+         WHERE account_id = $1 AND role IN ('admin', 'moderator'))",
+    )
+    .bind(session.account_id)
+    .fetch_one(&state.db)
+    .await?;
+    if !staff {
+        return Err(not_an_admin());
+    }
+    let ticket = state
+        .admin_tickets
+        .issue(session.account_id, Instant::now());
+    Ok(Json(AdminTicket {
+        ticket: ticket.0,
+        url: handoff_url(&state.admin_url),
+        expires_in: crate::admin_web::ticket::TICKET_SECS,
     }))
 }
 

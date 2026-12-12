@@ -114,6 +114,11 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
         db,
         name: args.name.as_str().into(),
         public_url: args.public_url.trim_end_matches('/').into(),
+        admin_url: args
+            .admin_url
+            .unwrap_or_else(|| format!("{}/admin/", args.public_url.trim_end_matches('/')))
+            .into(),
+        admin_tickets: Default::default(),
         signing_key: Arc::new(signing_key),
         ip_secret: ip_secret.into(),
         trusted_ranges: args.trusted_ranges.into(),

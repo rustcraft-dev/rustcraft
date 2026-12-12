@@ -4,7 +4,8 @@
 //!
 //! Every API request goes through [`guard`]: a request from another site is refused, and any
 //! request but a GET or HEAD must carry `X-Rustcraft-Admin: 1`, which a page of another origin
-//! cannot add without a CORS preflight that the hub never answers.
+//! cannot add without a CORS preflight that the hub never answers. The one exception is
+//! `POST /v1/admin/handoff`, the account page's way in ([`ticket`]).
 
 pub mod files;
 mod friends;
@@ -19,6 +20,7 @@ mod pulse;
 mod realms;
 mod releases;
 mod staff;
+pub mod ticket;
 mod today;
 
 use std::{fmt, sync::Arc, time::Instant};
@@ -125,7 +127,14 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         // Inside the guard, so that an unknown path is checked and marked like the others.
         .fallback(|| async { AppError::new(ErrorCode::NotFound, "There is no such endpoint.") })
         .layer(middleware::from_fn_with_state(origin, guard));
-    Router::new().nest("/v1/admin", api)
+    Router::new()
+        // the form of the account page, which comes from another origin: outside the guard
+        // (ticket.rs)
+        .route(
+            "/v1/admin/handoff",
+            post(ticket::redeem).layer(DefaultBodyLimit::max(4 * 1024)),
+        )
+        .nest("/v1/admin", api)
 }
 
 /// The origin of a URL, as a browser sends it in `Origin`: `scheme://host[:port]`, lowercase,

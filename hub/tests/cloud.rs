@@ -716,3 +716,159 @@ async fn a_sign_up_from_another_site_is_refused() {
     .await;
     assert_eq!(response.status(), 403);
 }
+
+/// Asks a ticket to the web admin from the account page.
+async fn admin_ticket(hub: &TestHub, cookie: &str) -> Response<Body> {
+    raw(
+        hub,
+        "POST",
+        "/v1/account/admin-ticket",
+        &[
+            ("origin", SITE),
+            ("cookie", cookie),
+            ("x-rustcraft-account", "1"),
+        ],
+        Vec::new(),
+    )
+    .await
+}
+
+/// Posts a ticket to the web admin as the account page's form does, from `origin`.
+async fn hand_off(hub: &TestHub, ticket: &str, origin: &str) -> Response<Body> {
+    raw(
+        hub,
+        "POST",
+        "/v1/admin/handoff",
+        &[
+            ("origin", origin),
+            ("sec-fetch-site", "same-site"),
+            ("content-type", "application/x-www-form-urlencoded"),
+        ],
+        format!("ticket={ticket}").into_bytes(),
+    )
+    .await
+}
+
+/// The ticket of an answer of `POST /v1/account/admin-ticket`.
+async fn ticket_of(response: Response<Body>) -> String {
+    assert_eq!(response.status(), 200);
+    let answer = body(response).await;
+    assert!(answer["url"]
+        .as_str()
+        .unwrap()
+        .ends_with("/v1/admin/handoff"));
+    answer["ticket"].as_str().unwrap().to_owned()
+}
+
+/// The admin's cookie a hand-off set, as a `Cookie` header, when it sent the browser in.
+fn admin_cookie_of(response: &Response<Body>) -> Option<String> {
+    let location = response.headers().get(header::LOCATION)?.to_str().unwrap();
+    if location.contains("login") {
+        assert!(!response.headers().contains_key(header::SET_COOKIE));
+        return None;
+    }
+    let set_cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
+    Some(set_cookie.split(';').next().unwrap().to_owned())
+}
+
+async fn admin_me(hub: &TestHub, cookie: &str) -> Response<Body> {
+    raw(
+        hub,
+        "GET",
+        "/v1/admin/me",
+        &[("cookie", cookie)],
+        Vec::new(),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn the_staff_go_from_the_account_page_to_the_admin_without_a_password() {
+    let hub = TestHub::start().await;
+    new_admin(&hub, "Alex").await;
+    let cookie = account_cookie(&hub, "Alex").await;
+    let ticket = ticket_of(admin_ticket(&hub, &cookie).await).await;
+
+    let response = hand_off(&hub, &ticket, SITE).await;
+    assert_eq!(response.status(), 303);
+    let admin = admin_cookie_of(&response).expect("the ticket logs in");
+    let response = admin_me(&hub, &admin).await;
+    assert_eq!(response.status(), 200);
+    let me = body(response).await;
+    assert_eq!(me["username"], "Alex");
+    assert_eq!(me["role"], "admin");
+
+    // replayed, the ticket logs no one in
+    let response = hand_off(&hub, &ticket, SITE).await;
+    assert_eq!(response.status(), 303);
+    assert_eq!(admin_cookie_of(&response), None);
+}
+
+#[tokio::test]
+async fn a_moderator_s_ticket_opens_a_moderator_s_admin() {
+    let hub = TestHub::start().await;
+    new_account(&hub, "Sam").await;
+    admin::grant(&hub.state.db, "Sam", RoleArg::Moderator, None)
+        .await
+        .unwrap();
+    let cookie = account_cookie(&hub, "Sam").await;
+    let ticket = ticket_of(admin_ticket(&hub, &cookie).await).await;
+    let admin = admin_cookie_of(&hand_off(&hub, &ticket, SITE).await).unwrap();
+    assert_eq!(
+        body(admin_me(&hub, &admin).await).await["role"],
+        "moderator"
+    );
+    // an admin's page stays closed to it
+    let response = raw(
+        &hub,
+        "GET",
+        "/v1/admin/overview",
+        &[("cookie", &admin)],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(response.status(), 403);
+}
+
+#[tokio::test]
+async fn a_player_without_a_role_gets_no_ticket() {
+    let hub = TestHub::start().await;
+    new_account(&hub, "Robin").await;
+    let cookie = account_cookie(&hub, "Robin").await;
+    assert_eq!(admin_ticket(&hub, &cookie).await.status(), 403);
+    // nor without a session
+    let response = raw(
+        &hub,
+        "POST",
+        "/v1/account/admin-ticket",
+        &[("origin", SITE), ("x-rustcraft-account", "1")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(response.status(), 401);
+}
+
+#[tokio::test]
+async fn a_ticket_of_an_account_that_lost_its_role_is_refused() {
+    let hub = TestHub::start().await;
+    new_admin(&hub, "Alex").await;
+    let cookie = account_cookie(&hub, "Alex").await;
+    let ticket = ticket_of(admin_ticket(&hub, &cookie).await).await;
+    admin::revoke(&hub.state.db, "Alex", RoleArg::Admin)
+        .await
+        .unwrap();
+    let response = hand_off(&hub, &ticket, SITE).await;
+    assert_eq!(response.status(), 303);
+    assert_eq!(admin_cookie_of(&response), None);
+}
+
+#[tokio::test]
+async fn a_ticket_posted_from_another_site_is_refused() {
+    let hub = TestHub::start().await;
+    new_admin(&hub, "Alex").await;
+    let cookie = account_cookie(&hub, "Alex").await;
+    let ticket = ticket_of(admin_ticket(&hub, &cookie).await).await;
+    let response = hand_off(&hub, &ticket, "https://evil.example").await;
+    assert_eq!(response.status(), 403);
+    assert!(!response.headers().contains_key(header::SET_COOKIE));
+}

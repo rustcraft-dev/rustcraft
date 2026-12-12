@@ -41,6 +41,7 @@ async fn hourly(state: &AppState) -> Result<(), sqlx::Error> {
     let invites = crate::friends::purge_expired_invites(&mut conn).await?;
     state.logins.prune(Instant::now());
     state.admin_logins.prune(Instant::now());
+    state.admin_tickets.prune(Instant::now());
     state.certificates.prune(Instant::now());
     state.friends.prune(Instant::now());
     state.realms.starts.prune(Instant::now());
