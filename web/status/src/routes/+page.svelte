@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import PageHead from '$ui/PageHead.svelte';
-	import { REPO } from '$ui/links.ts';
+	import { REPO, SITE } from '$ui/links.ts';
 	import { STATUS_URL, parseStatus, type Status } from '$ui/status.ts';
 
 	// The hub caches its status for 30 s; reading it again each minute is plenty.
@@ -144,7 +144,7 @@
 				<dt>Game of the week</dt>
 				<dd>
 					{#if status?.season}
-						<a href="/network/{status.season.featured.id}/">{status.season.featured.name}</a>
+						<a href="{SITE}/network/{status.season.featured.id}/">{status.season.featured.name}</a>
 						<small>Double experience this week</small>
 					{:else}–{/if}
 				</dd>
