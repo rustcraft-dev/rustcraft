@@ -87,6 +87,9 @@ pub struct WorldData {
     /// What the world was made with (`WorldMeta::manifest`). The single-file formats had none.
     #[serde(skip)]
     pub manifest: Option<shared::WorldManifest>,
+    /// The format version it was read in: that of the process for a new world.
+    #[serde(skip)]
+    pub format_version: u32,
 }
 
 impl From<&WorldData> for WorldMeta {
@@ -140,6 +143,7 @@ impl From<WorldMeta> for WorldData {
             mob_names: meta.mob_names,
             orphaned_mobs: meta.orphaned_mobs,
             manifest: meta.manifest,
+            format_version: meta.format_version,
             ..Self::default()
         }
     }

@@ -60,6 +60,7 @@ pub fn new_world_data(file_name: &str, new_world: &NewWorldSettings) -> WorldDat
         name: file_name.to_string(),
         seed: WorldSeed(new_world.seed.unwrap_or_else(rand::random)),
         time: NEW_WORLD_TIME,
+        format_version: FORMAT_VERSION,
         generation: new_world.generation.clone().unwrap_or_default(),
         game_mode: new_world.game_mode.unwrap_or_default(),
         difficulty: new_world.difficulty.unwrap_or_default(),
@@ -928,7 +929,7 @@ mod tests {
     /// `tests/fixtures/worlds/v5`, a world saved by the game of format version 5 (6fd126a4):
     /// a chunk of a few blocks, one with a chest, and one of stone below it.
     #[test]
-    fn a_world_of_format_version_5_loads_and_is_saved_in_version_9() {
+    fn a_world_of_format_version_5_loads_and_is_saved_in_the_current_one() {
         use crate::world::block_numbers::{SavedBlocks, SavedNumbers};
         use crate::world::chunk_files::read_chunk;
         use crate::world::container_files::read_chunk_contents;
@@ -986,7 +987,7 @@ mod tests {
             (IVec3::ONE, ItemId::Cobblestone, 12)
         );
 
-        // saved again: version 9, which lists the names its chunks and chests were read with
+        // saved again: the current version, which lists the names its chunks and chests were read with
         let job = SaveJob {
             meta: WorldMeta::from(&world),
             players: Vec::new(),
@@ -1004,7 +1005,10 @@ mod tests {
         let items = again.item_names.clone().expect("version 7 lists the items");
         assert_eq!(items, LEGACY_ITEM_NAMES);
         let text = fs::read_to_string(dir.join(WORLD_FILE)).unwrap();
-        assert!(text.contains("format_version: 9"), "{text}");
+        assert!(
+            text.contains(&format!("format_version: {FORMAT_VERSION}")),
+            "{text}"
+        );
         assert!(
             text.contains("mob_names: Some("),
             "version 8 lists the pack kinds: {text}"
@@ -1329,14 +1333,16 @@ mod tests {
     #[test]
     fn a_world_in_a_newer_format_version_is_refused_and_left_alone() {
         let tmp = tempfile::tempdir().unwrap();
-        let text =
-            r#"(format_version: 10, name: "world", seed: (1), time: 0, mobs: {}, biomes: [])"#;
-        let paths = write_world_file(&tmp, text);
+        let newer = FORMAT_VERSION + 1;
+        let text = format!(
+            r#"(format_version: {newer}, name: "world", seed: (1), time: 0, mobs: {{}}, biomes: [])"#
+        );
+        let paths = write_world_file(&tmp, &text);
 
         let err = load_world_data(WORLD, &paths).err().unwrap().to_string();
 
         assert!(err.contains("world.ron"), "{err}");
-        assert!(err.contains("version 10"), "{err}");
+        assert!(err.contains(&format!("version {newer}")), "{err}");
         assert_eq!(
             fs::read_to_string(world_dir_of(&tmp).join("world.ron")).unwrap(),
             text

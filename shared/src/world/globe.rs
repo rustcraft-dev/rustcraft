@@ -347,6 +347,11 @@ impl Sheets {
         self.middle + LAYOUT[face] * self.pitch
     }
 
+    /// The ways of the cube the sheet of `face` lies in: its up, and those of its +x and its +z.
+    pub fn frame(face: usize) -> (IVec3, IVec3, IVec3) {
+        FACES[face]
+    }
+
     /// Whether the map at `at` belongs to this world: within its heights, over its sheets or
     /// what lies past their edges.
     pub fn holds(&self, at: Vec3) -> bool {

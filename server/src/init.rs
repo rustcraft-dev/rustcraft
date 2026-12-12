@@ -21,6 +21,7 @@ use crate::{
         dropped_items::DroppedItems,
         generation::{spawn_position, WorldGeneration},
         load_from_file::{new_world_data, open_world},
+        old_ball,
         save::Autosave,
         simulation::{load_generator, LoadedGenerator},
         weather::ServerWeather,
@@ -495,7 +496,7 @@ fn run_with(
 
     let park = options.park.clone();
     let discarded = || park.as_ref().is_some_and(ServerPark::is_discarded);
-    let (world_map, seed, generation, time, weather) =
+    let (world_map, seed, generation, time, weather, saved_version) =
         load_world(&world_name, &game_folder_paths, &new_world, ephemeral)?;
     if discarded() {
         return Ok(());
@@ -596,6 +597,13 @@ fn run_with(
             let chunks = &mut world.resource_mut::<ServerWorldMap>().into_inner().chunks;
             load_generator(seed.0, Some(&generation), Some(&mut mods), chunks)
         });
+    if !ephemeral && saved_version < old_ball::SHEETS_VERSION {
+        let balls = generator.mods().map(|mods| mods.old_balls());
+        let map = &mut app.world_mut().resource_mut::<ServerWorldMap>();
+        for ball in balls.unwrap_or_default() {
+            old_ball::carry(map, &ball, &generator, &world_dir);
+        }
+    }
     app.insert_resource(LoadedGenerator(generator));
     if let Some(place) = spawn_at_rim {
         crate::bench::spawn_at_rim(&mut app, &place);
@@ -743,7 +751,7 @@ fn warn_missing_packs(manifest: &shared::WorldManifest, paths: &GameFolderPaths)
 }
 
 /// The world saved under `world_name`, or a new one when nothing was saved yet, with its
-/// seed, how it is generated, its time in ticks and its weather. Its chunks are read from their files as the
+/// seed, how it is generated, its time in ticks, its weather and its format version. Its chunks are read from their files as the
 /// players need them.
 fn load_world(
     world_name: &str,
@@ -757,6 +765,7 @@ fn load_world(
         WorldGeneration,
         u64,
         ServerWeather,
+        u32,
     ),
     String,
 > {
@@ -888,6 +897,7 @@ fn load_world(
         generation,
         world_data.time,
         weather,
+        world_data.format_version,
     ))
 }
 

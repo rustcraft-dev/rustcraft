@@ -178,10 +178,23 @@ impl Worldgen for SpaceGen {
             poles: palette.regolith,
             terrain: TerrainLook::Craters,
             sheets: None,
+            was: None,
         };
         let space = &self.space;
         let moon = Planet {
             sheets: Some(ground()),
+            was: Some(OldBall {
+                centre: pos(pale::old_centre(terrain::seed())),
+                radius: pale::OLD_RADIUS,
+                made_of: vec![
+                    palette.regolith,
+                    palette.anorthosite,
+                    palette.dark_rock,
+                    palette.ice,
+                    palette.meteoric_iron,
+                    palette.crystal,
+                ],
+            }),
             ..planet(
                 "pale",
                 Ball {

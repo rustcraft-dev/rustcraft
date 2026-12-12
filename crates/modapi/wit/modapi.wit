@@ -1666,11 +1666,18 @@ world worldgen {
   /// afar: its `ground`, its `patches` and its `poles`. With `sheets`, its blocks lie on those
   /// and not on a ball: the world's down is its down everywhere, one leaves it from under the
   /// `top` of its sheets, `home` is not read and `radius` is `side / sqrt(4π / 6)`.
+  /// `was` is the ball it hung as before it had `sheets`.
   record planet {
     id: string, home: block-pos, radius: f32, strength: f32, orbit: orbit, air: f32,
     ground: block-id, patches: block-id, poles: block-id, terrain: terrain-look,
-    sheets: option<sheets>,
+    sheets: option<sheets>, was: option<old-ball>,
   }
+
+  /// The ball a planet of sheets hung as in the worlds saved before: the cell of its `centre`,
+  /// its `radius`, and the blocks its ground was `made-of`. The first time such a world is
+  /// opened, what was built on the ball, everything that is not `made-of` it and what is next to
+  /// it, is carried to the sheet of its side.
+  record old-ball { centre: block-pos, radius: f32, made-of: list<block-id> }
 
   /// A ring of asteroids around the Earth: between `inner` and `outer` blocks from its middle,
   /// within `half-width` of the plane across `axis`. The pack's `generate` makes its blocks, and

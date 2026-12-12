@@ -38,12 +38,13 @@ use super::runtime::{
     STILL_RUNNING_EPOCHS,
 };
 use super::{ModLimits, Notice};
+use crate::world::old_ball::OldBall;
 
 // The bindings of the world `worldgen`, generated once in their own crate
 use rc_modhost::worldgen::{
     Body as WorldgenBody, CellFacing, LiquidLevel, Orbit as WorldgenOrbit,
-    Sheets as WorldgenSheets, Solar as WorldgenSolar, TerrainLook, Vault as WorldgenVault, Way,
-    Worldgen, WorldgenPre, ZoneGravity as WorldgenZoneGravity,
+    Planet as WorldgenPlanet, Sheets as WorldgenSheets, Solar as WorldgenSolar, TerrainLook,
+    Vault as WorldgenVault, Way, Worldgen, WorldgenPre, ZoneGravity as WorldgenZoneGravity,
 };
 
 /// The last id given to a component of a worldgen mod: each is unique in the process, so that
@@ -144,6 +145,8 @@ struct WorldgenPack {
     bodies: Vec<DeclaredBody>,
     /// The solar system it declares (`solar`), if a sound one.
     solar: Option<Solar>,
+    /// What its planets of sheets were in the worlds saved before.
+    old_balls: Vec<OldBall>,
     /// Set by a trap: it changes no chunk any more.
     disabled: AtomicBool,
     /// Whether the operators were told a `generate` went over `ModLimits::generate_ms`.
@@ -463,6 +466,16 @@ impl WorldgenMods {
         packs.iter().find_map(|pack| pack.solar.clone())
     }
 
+    /// What the planets of sheets of `solar` were in the worlds saved before.
+    pub fn old_balls(&self) -> Vec<OldBall> {
+        let packs = self.packs.read().expect("the worldgen mods");
+        packs
+            .iter()
+            .find(|pack| pack.solar.is_some())
+            .map(|pack| pack.old_balls.clone())
+            .unwrap_or_default()
+    }
+
     /// The surface of the column `(x, z)` the packs lowered (`well_surface`), or none where it
     /// is the engine's.
     pub fn surface_at(&self, x: i32, z: i32) -> Option<i32> {
@@ -518,6 +531,7 @@ impl WorldgenMods {
             vault: None,
             bodies: Vec::new(),
             solar: None,
+            old_balls: Vec::new(),
             disabled: AtomicBool::new(false),
             told_slow: AtomicBool::new(false),
             told_unknown: AtomicBool::new(false),
@@ -588,7 +602,9 @@ impl WorldgenMods {
             }
         }
         store.set_epoch_deadline(STILL_RUNNING_EPOCHS);
-        pack.solar = match ask_solar(worldgen, store)?.map(solar_of) {
+        let declared = ask_solar(worldgen, store)?;
+        pack.old_balls = declared.as_ref().map(old_balls_of).unwrap_or_default();
+        pack.solar = match declared.map(solar_of) {
             Some(Ok(solar)) => Some(solar),
             Some(Err(why)) => {
                 self.tell(format!("Mod {}: its solar system left: {why}", pack.name));
@@ -897,6 +913,24 @@ pub(super) fn sheets_of(sheets: WorldgenSheets) -> shared::world::Sheets {
         top: sheets.top,
         corner: sheets.corner,
     }
+}
+
+/// What the planets of sheets of `solar` say they were.
+fn old_balls_of(solar: &WorldgenSolar) -> Vec<OldBall> {
+    let old = |planet: &WorldgenPlanet| {
+        let was = planet.was.as_ref()?;
+        Some(OldBall {
+            sheets: sheets_of(planet.sheets?),
+            centre: IVec3::new(was.centre.x, was.centre.y, was.centre.z),
+            radius: was.radius,
+            made_of: was
+                .made_of
+                .iter()
+                .map(|&id| BlockId::from_index(id))
+                .collect(),
+        })
+    };
+    solar.planets.iter().filter_map(old).collect()
 }
 
 /// The engine's solar system of the mod API's `solar`, or why it is nonsense: a planet that is

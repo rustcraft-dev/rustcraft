@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use bevy::math::{IVec3, Vec3};
 use shared::content::{install, Content};
 use shared::gravity::Gravity;
-use shared::world::{solar, BlockId, Chunk, ChunkMap};
+use shared::world::{solar, BlockData, BlockDirection, BlockId, Chunk, ChunkMap, WorldSeed};
 
 use crate::pack_harness::*;
 
@@ -136,4 +136,51 @@ fn the_open_space_is_empty_but_for_the_ring_of_asteroids() {
         .filter(|&chunk| !empty(chunk))
         .count();
     assert!(rocks > 0);
+}
+
+/// The bugs caught: the moon of a world saved when it was a ball without the base built there,
+/// or with a hole where somebody had once flown, and the player who had gone to sleep on it left
+/// in the void.
+#[test]
+fn a_base_of_the_moon_of_an_older_world_is_found_on_its_new_ground_with_who_was_there() {
+    let (_tmp, paths) = space();
+    const OLD_SEED: u32 = 42;
+    let (_, mods) = generator_and_mods(&paths, OLD_SEED);
+    let moon = mods.solar().expect("the solar system of the pack").planets[0].clone();
+    let sheets = moon.sheets.expect("the sheets of the moon");
+    // where the released game hung it in a world of this seed
+    let floor = IVec3::new(258, 4200 + 197, -757);
+    let world = paths.game_folder_path.join("saves").join(WORLD);
+    let chunks = world.join("chunks");
+    std::fs::create_dir_all(&chunks).unwrap();
+    let mut saved: HashMap<IVec3, Chunk> = HashMap::new();
+    for (x, z) in (-2..=2).flat_map(|x| (-2..=2).map(move |z| (x, z))) {
+        let cell = floor + IVec3::new(x, 0, z);
+        let chunk = saved.entry(cell.div_euclid(IVec3::splat(16))).or_default();
+        let planks = BlockData::new(BlockId::OakPlanks, BlockDirection::Front);
+        chunk.set(cell.rem_euclid(IVec3::splat(16)), planks);
+    }
+    // the air somebody flew through where its ground is now
+    saved.insert(IVec3::new(2, sheets.sea / 16 - 1, 2), Chunk::default());
+    for (at, chunk) in &saved {
+        server::write_chunk_in_region(&chunks, *at, chunk).unwrap();
+    }
+    let mut meta = server::WorldMeta::new(WORLD.into(), WorldSeed(OLD_SEED), 0, HashMap::new());
+    meta.format_version = 9;
+    server::write_meta(&world, &meta).unwrap();
+
+    let bed = floor.as_vec3() + Vec3::new(0.5, 2.0, 0.5);
+    let (mut client, server) = join_at(&paths, OLD_SEED, bed);
+    let at = client.wait_for_player("its place on the new moon", |player| {
+        Some(player.movement.position).filter(|at| sheets.holds(*at))
+    });
+    let under = at.floor().as_ivec3();
+    client.wait_for_world("the floor of the base", |world| {
+        (1..6).any(|by| block_of(world, under - IVec3::Y * by) == Some(BlockId::OakPlanks))
+    });
+    let dug = IVec3::new(40, sheets.sea - 12, 40);
+    client.wait_for_world("the ground where one flew", |world| {
+        block_of(world, dug).is_some()
+    });
+    client.exit(server);
 }

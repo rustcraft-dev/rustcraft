@@ -180,6 +180,33 @@ pub fn write_region_pending<'a>(
     write_pending(&path, &encode_region(&slots))
 }
 
+/// Moves the files of the chunks of the box `low..=high`, whole regions at a time, to the folder
+/// `<chunks_dir>/forgotten`: the world has those chunks generated again.
+pub fn forget_regions(chunks_dir: &Path, low: IVec3, high: IVec3) -> io::Result<()> {
+    let (low, high) = (region_of(low), region_of(high));
+    let entries = match std::fs::read_dir(chunks_dir) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(err),
+    };
+    let forgotten = chunks_dir.join("forgotten");
+    for entry in entries {
+        let entry = entry?;
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        let region = if is_region_file_name(name) {
+            parse_chunk_file_name(&name.replace(".region", ".bin"))
+        } else {
+            parse_chunk_file_name(name).map(region_of)
+        };
+        if region.is_some_and(|region| region.cmpge(low).all() && region.cmple(high).all()) {
+            std::fs::create_dir_all(&forgotten)?;
+            std::fs::rename(entry.path(), forgotten.join(name))?;
+        }
+    }
+    Ok(())
+}
+
 /// Writes the chunk at `chunk_pos` into its region in `chunks_dir`, atomically.
 pub fn write_chunk_in_region(chunks_dir: &Path, chunk_pos: IVec3, chunk: &Chunk) -> io::Result<()> {
     let file = write_region_pending(chunks_dir, region_of(chunk_pos), [(chunk_pos, chunk)])?;

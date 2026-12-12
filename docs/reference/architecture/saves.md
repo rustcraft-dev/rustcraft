@@ -55,6 +55,12 @@ Format version 9 lists the chunks generated whose animals are not born yet (`Wor
 `mob/birth.rs`): an older game would never bear them, so it refuses the world. A world of an
 older version has none: the animals of every chunk it saved are in its mobs.
 
+Format version 10 has the moon on its six flat sheets (`docs/rfcs/round-earth.md`). The first time
+a world saved before is opened, `server/src/world/old_ball.rs` carries what was built on the ball
+it was (the `was` of the mod API's `planet`) to the sheet of its side, with what the chests hold,
+the mobs, the items, the vehicles and the players there; the chunks saved where the sheets are now
+are moved to `chunks/forgotten/`. The ball's own chunks stay in their files, which nothing reads.
+
 A server started with `--ephemeral` (`init::ServerOptions::ephemeral`, the official network's)
 has no folder: it neither reads a world saved under its name (`new_world_data`) nor writes one
 (`WorldWriter::discarding`, `ServerWorldMap::saved` none), keeps no player files

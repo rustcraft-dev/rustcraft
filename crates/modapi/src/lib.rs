@@ -28,12 +28,12 @@ mod worldgen;
 pub use bindings::{BlockEvent, Intent, ItemUseEvent, MobUseEvent, MobView, TickEvent, UseEvent};
 pub use gameplay::{Gameplay, Registry};
 pub use types::{
-    BlockId, BlockPos, GameMode, ItemId, LangText, MobId, MobKind, PlayerId, Region, Sheets,
-    Vec3,
+    BlockId, BlockPos, GameMode, ItemId, LangText, MobId, MobKind, PlayerId, Region, Sheets, Vec3,
 };
 pub use worldgen::{cell_index, Cells, Worldgen, CHUNK_CELLS, FALLING_LEVEL};
 pub use worldgen_bindings::{
-    Belt, Body, Orbit, Planet, Solar, TerrainLook, Vault, Veil, Way, Zone, ZoneGravity, ZoneLook,
+    Belt, Body, OldBall, Orbit, Planet, Solar, TerrainLook, Vault, Veil, Way, Zone, ZoneGravity,
+    ZoneLook,
 };
 
 /// The number of air: what `world::get_block` reads where there is no block, and what
@@ -411,8 +411,8 @@ pub mod prelude {
         cell_index, client, ghosts, log, maps, mobs, movers, network, players, rules, scenery,
         state, terrain, world, Belt, BlockEvent, BlockId, BlockPos, Body, Cells, GameMode,
         Gameplay, Intent, ItemId, ItemUseEvent, LangText, MobId, MobKind, MobUseEvent, MobView,
-        Orbit, Planet, PlayerId, Region, Registry, Sheets, Solar, TerrainLook, TickEvent, UseEvent, Vault,
-        Vec3, Veil, Way, Worldgen, Zone, ZoneGravity, ZoneLook, AIR, CHUNK_CELLS,
+        OldBall, Orbit, Planet, PlayerId, Region, Registry, Sheets, Solar, TerrainLook, TickEvent,
+        UseEvent, Vault, Vec3, Veil, Way, Worldgen, Zone, ZoneGravity, ZoneLook, AIR, CHUNK_CELLS,
     };
     pub use serde::{Deserialize, Serialize};
 }

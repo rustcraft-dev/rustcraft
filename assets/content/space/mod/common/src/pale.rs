@@ -29,6 +29,22 @@ pub const RADIUS: f32 = 221.117;
 /// The share of the world's gravity it pulls with.
 pub const STRENGTH: f32 = 0.4;
 
+/// What it was in the worlds made before its sheets: a ball of this radius, `OLD_DISTANCE` blocks
+/// from the origin's column in a direction drawn from the seed, at this height.
+pub const OLD_RADIUS: f32 = 192.0;
+const OLD_CENTRE_Y: i32 = 4200;
+const OLD_DISTANCE: i32 = 800;
+
+/// The centre cell of the ball it was in the world of `seed`.
+pub fn old_centre(seed: u64) -> [i32; 3] {
+    let key = splitmix64(seed ^ SALT_PLACE);
+    // a point of the circle around the origin's column, in integers
+    let dx = (key % (2 * OLD_DISTANCE as u64 + 1)) as i32 - OLD_DISTANCE;
+    let dz = (OLD_DISTANCE * OLD_DISTANCE - dx * dx).isqrt();
+    let back = (key >> 32) & 1 == 1;
+    [dx, OLD_CENTRE_Y, if back { -dz } else { dz }]
+}
+
 /// The sheets of the ground of a round planet (the mod API's `sheets`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Ground {

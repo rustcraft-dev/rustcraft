@@ -120,6 +120,7 @@ impl From<LegacyWorldData> for WorldData {
             mob_names: None,
             orphaned_mobs: Vec::new(),
             manifest: None,
+            format_version: 0,
         }
     }
 }

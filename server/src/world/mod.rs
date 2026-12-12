@@ -25,6 +25,7 @@ pub mod load_from_file;
 pub mod locate;
 pub mod logistics;
 pub mod movers;
+pub mod old_ball;
 pub mod orders;
 pub mod planets;
 pub mod player_states;
