@@ -211,10 +211,10 @@ jobs:
         if ! gh release view "$TAG" > /dev/null; then
           cat > notes.md <<'EOF'
         Not a version of the game to download: the builds of the browser game that
-        https://rustcraft.dev/play/ serves, the newest of each network protocol. The machine of
+        https://play.rustcraft.dev/ serves, the newest of each network protocol. The machine of
         rustcraft.dev installs the one of its official server's protocol
         (`deploy/systemd/rustcraft-web-update.sh`). To play in a browser, open
-        https://rustcraft.dev/play/; to install the game, take the latest release.
+        https://play.rustcraft.dev/; to install the game, take the latest release.
         EOF
           gh release create "$TAG" --prerelease --latest=false --target "$GITHUB_SHA" \
             --title "Browser game builds" --notes-file notes.md

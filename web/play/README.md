@@ -1,7 +1,7 @@
 # Rustcraft in a browser
 
 The game's client built for `wasm32-unknown-unknown` and drawn with WebGPU in a page, to be
-served at <https://rustcraft.dev/play>. It is the multiplayer client only: it joins servers and
+served at <https://play.rustcraft.dev>. It is the multiplayer client only: it joins servers and
 logs in with a hub account. No solo world: a page cannot run the server.
 
 ## Architecture
@@ -102,16 +102,16 @@ logs in with a hub account. No solo world: a page cannot run the server.
     rustup target add wasm32-unknown-unknown       # once
     just web                 # tools/dev/web-build.sh, then serves target/web-site on 127.0.0.1
     just web --release       # a release build
-    just web --dist          # the build of rustcraft.dev/play ("Deploy"): slow
+    just web --dist          # the build of play.rustcraft.dev ("Deploy"): slow
     just web-check           # cargo check for wasm32: what `just prepush` and the CI run
 
 `tools/dev/web-build.sh [--release | --dist] [--out DIR]` writes a site folder (default
 `target/web-site/`): `index.html`, the module `rustcraft-<hash>.wasm` with its glue
 `rustcraft-<hash>.js`, the pack `assets-<hash>.pack`, and the icon and pictures of the page. Its
-links are relative: serve the folder under any path (`/play/`). The hashed files can be cached
+links are relative: serve the folder at the root of a site or under any path. The hashed files can be cached
 for good; `index.html` must not be.
 
-`--dist` makes the build that rustcraft.dev serves, as the CI does ("Deploy"): the `web-release`
+`--dist` makes the build that play.rustcraft.dev serves, as the CI does ("Deploy"): the `web-release`
 profile of `Cargo.toml` (the release's, with thin LTO, stripped of the names of its functions;
 a fat LTO in one codegen unit saved 1 MB of brotli but needed more memory than the CI's runner
 has), the module optimized
@@ -149,7 +149,7 @@ WebGPU. `tools/dev/web-chrome.py --help` lists its clicks, keys and evaluations.
 
 ## Deploy
 
-<https://rustcraft.dev/play/> is served by Caddy on the machine of the official server, from
+<https://play.rustcraft.dev/> is served by Caddy on the machine of the official server, from
 `/srv/rustcraft-play/current`. The machine never compiles the page, which would take its memory
 from the live servers: the CI builds it, and the machine installs the build that speaks its
 official server's protocol, since a page of another `PROTOCOL_HASH` cannot join it
@@ -203,41 +203,38 @@ It reads `REPO`, `STATE` and its own `WEB_ROOT`, `WEB_SOURCE` and `WEB_KEEP` fro
 `/etc/default/rustcraft-update` (the script's header). The updaters do not install it: after a
 change of it, install it again as above.
 
-Then Caddy (2.6, from apt). The block of `rustcraft.dev` takes the game at `/play/` in a
-`handle` of its own, beside the site's (`web/site`), which stays as it was:
+Then Caddy (2.6, from apt). The game has a block of its own, `play.rustcraft.dev`; the old
+address, `rustcraft.dev/play/`, is redirected to it from the block of `rustcraft.dev`:
 
 ```caddy
-rustcraft.dev {
+play.rustcraft.dev {
 	# The browser game (web/play/README.md, "Deploy"): the release of the official server's
 	# protocol, which rustcraft-web-update.sh links as /srv/rustcraft-play/current
-	redir /play /play/ permanent
-	handle_path /play/* {
-		root * /srv/rustcraft-play/current
-		# The module, its glue and the pack are named after their bytes: kept for good. The
-		# rest, index.html and version.json first, is asked again each time (a 304 if unchanged)
-		@hashed path_regexp -[0-9a-f]{16}\.(js|wasm|pack)$
-		header @hashed Cache-Control "public, max-age=31536000, immutable"
-		@named not path_regexp -[0-9a-f]{16}\.(js|wasm|pack)$
-		header @named Cache-Control no-cache
-		# a browser compiles the module while it downloads only when it is served as such; the
-		# pack is bytes (the machine's MIME table would name it a Java archive)
-		@wasm path *.wasm
-		header @wasm Content-Type application/wasm
-		@pack path *.pack
-		header @pack Content-Type application/octet-stream
-		# the copies the CI compressed (.br, .gz) for the big files, on the fly for the small ones
-		encode zstd gzip
-		file_server {
-			precompressed br gzip
-		}
+	root * /srv/rustcraft-play/current
+	# The module, its glue and the pack are named after their bytes: kept for good. The
+	# rest, index.html and version.json first, is asked again each time (a 304 if unchanged)
+	@hashed path_regexp -[0-9a-f]{16}\.(js|wasm|pack)$
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+	@named not path_regexp -[0-9a-f]{16}\.(js|wasm|pack)$
+	header @named Cache-Control no-cache
+	# a browser compiles the module while it downloads only when it is served as such; the
+	# pack is bytes (the machine's MIME table would name it a Java archive)
+	@wasm path *.wasm
+	header @wasm Content-Type application/wasm
+	@pack path *.pack
+	header @pack Content-Type application/octet-stream
+	# the copies the CI compressed (.br, .gz) for the big files, on the fly for the small ones
+	encode zstd gzip
+	file_server {
+		precompressed br gzip
 	}
-	handle {
-		root * /srv/rustcraft/web/site/build
-		encode zstd gzip
-		@immutable path /_app/immutable/*
-		header @immutable Cache-Control "public, max-age=31536000, immutable"
-		file_server
-	}
+}
+
+rustcraft.dev {
+	# The game's old address
+	redir /play https://play.rustcraft.dev/ permanent
+	redir /play/* https://play.rustcraft.dev/ permanent
+	# ... the site (web/site/README.md)
 }
 ```
 
@@ -250,7 +247,7 @@ origin the right to read it, while the hub answers the preflight, as for its oth
 		root * /var/lib/rustcraft-update
 		rewrite * /status.json
 		header Cache-Control no-store
-		header Access-Control-Allow-Origin https://rustcraft.dev
+		header Access-Control-Allow-Origin https://play.rustcraft.dev
 		file_server
 	}
 ```
@@ -262,13 +259,13 @@ caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
 ### Check it
 
 ```sh
-curl -sI https://rustcraft.dev/play | grep -i '^location'      # /play/
-curl -sI https://rustcraft.dev/play/ | grep -iE '^(HTTP|cache-control)'
-curl -s https://rustcraft.dev/play/version.json; echo          # the commit and the protocol
+curl -sI https://rustcraft.dev/play/ | grep -i '^location'     # https://play.rustcraft.dev/
+curl -sI https://play.rustcraft.dev/ | grep -iE '^(HTTP|cache-control)'
+curl -s https://play.rustcraft.dev/version.json; echo          # the commit and the protocol
 curl -s https://hub.rustcraft.dev/.well-known/rustcraft-hub; echo   # the same protocol_id
-wasm=$(curl -s https://rustcraft.dev/play/ | grep -o 'rustcraft-[0-9a-f]\{16\}\.wasm' | head -n 1)
-curl -sI -H 'Accept-Encoding: br, gzip' "https://rustcraft.dev/play/$wasm" | grep -iE '^(content-|cache-control)'
-curl -sI -H 'Origin: https://rustcraft.dev' https://hub.rustcraft.dev/v1/update | grep -i '^access-control'
+wasm=$(curl -s https://play.rustcraft.dev/ | grep -o 'rustcraft-[0-9a-f]\{16\}\.wasm' | head -n 1)
+curl -sI -H 'Accept-Encoding: br, gzip' "https://play.rustcraft.dev/$wasm" | grep -iE '^(content-|cache-control)'
+curl -sI -H 'Origin: https://play.rustcraft.dev' https://hub.rustcraft.dev/v1/update | grep -i '^access-control'
 tail -n 5 /srv/rustcraft-play/update.log; readlink /srv/rustcraft-play/current
 ```
 

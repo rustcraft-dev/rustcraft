@@ -128,7 +128,7 @@ inherits = "release"
 incremental = true
 codegen-units = 256
 
-# The browser game served at rustcraft.dev/play (`tools/dev/web-build.sh --dist`, which the CI
+# The browser game served at play.rustcraft.dev (`tools/dev/web-build.sh --dist`, which the CI
 # runs): thin LTO, without the names of its functions (76 MB of the `play` build's 201 MB
 # module). A fat LTO over one codegen unit saves about 1 MB of the 12 MB the module weighs in
 # brotli, but its link needs more memory than a 16 GB runner of the CI has: killed there.

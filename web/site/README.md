@@ -19,35 +19,17 @@ ignored by git. The pages read the rest of the repository when they are built: t
 (`docs/releases/`), the games of the network (`games/*/pack.toml`, `hub/network.example.toml`) and
 the wiki's export of the game (`web/wiki/src/lib/data/game.json`).
 
-## The code page
+## Its neighbours
 
-`/code/` shows the state of the codebase: lines by language and by folder, commits, lines added
-and removed over the last day, week and month, and the history of each day. The page reads
-`/codebase.json` each minute (`src/lib/codebase.ts`); that file is not part of the build.
-`tools/dev/codebase_stats.py` writes it from any commit of a repository (with no argument, it
-prints a summary of `HEAD`), and on the official machine `rustcraft-codebase.timer` runs it every
-2 minutes on a mirror of `main` (`deploy/systemd/rustcraft-codebase.sh`).
+The other sites have their own folders, in the same look (`web/ui`): the wiki (`web/wiki`,
+wiki.rustcraft.dev), the account (`web/account`, account.rustcraft.dev), the server status
+(`web/status`, status.rustcraft.dev), the developers' site with the code page (`web/dev`,
+dev.rustcraft.dev) and the browser game (`web/play`, play.rustcraft.dev). The old addresses of
+this site (`/play/`, `/account/`, `/status/`, `/code/`) are redirected to them by Caddy.
 
-To install it on the machine, as root:
+The home page shows the totals of the codebase, read by the browser from
+`https://dev.rustcraft.dev/codebase.json` (`src/lib/codebase.ts`), which Caddy serves to
+rustcraft.dev with the CORS header it needs.
 
-```sh
-cd /srv/rustcraft && git pull --ff-only   # the site's checkout, not the updaters' /srv/rustcraft-hub
-install -m 755 deploy/systemd/rustcraft-codebase.sh /usr/local/sbin/
-install -m 644 deploy/systemd/rustcraft-codebase.{service,timer} /etc/systemd/system/
-install -d -m 755 /srv/rustcraft-codebase
-systemctl daemon-reload && systemctl enable --now rustcraft-codebase.timer
-```
-
-and serve the file in the `rustcraft.dev` block of the Caddyfile, before its last `handle`:
-
-```
-handle /codebase.json {
-	root * /srv/rustcraft-codebase
-	header Cache-Control no-cache
-	encode zstd gzip
-	file_server
-}
-```
-
-To look at the page locally: `python3 tools/dev/codebase_stats.py --json web/site/static/codebase.json`
-(the file is ignored by git), then `bun run dev`.
+`/news/` lists the released versions (`/changelog/`) and the posts of the devlog (`/devlog/`) in
+one list by date.
