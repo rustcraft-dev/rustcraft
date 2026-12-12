@@ -263,6 +263,11 @@ def build_index(github, repository, facts=facts_at, upload=True):
     described = read_json(github, assets.get(f"{LAUNCHER}.json"))
     files = described and files_of(assets, LAUNCHERS)
     if files:
+        # the signature of each binary (nightly_release.py), which the launcher checks
+        signatures = described.get("signatures") or {}
+        for system, file in files.items():
+            if signatures.get(system):
+                file["signature"] = signatures[system]
         launcher = {"version": described["version"], "files": files}
     return {
         "schema": SCHEMA,

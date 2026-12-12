@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The tests of generate_release.py, nightly_release.py and launcher_index.py, against a GitHub in
-memory:
+"""The tests of generate_release.py, nightly_release.py, launcher_index.py and launcher_version.py,
+against a GitHub in memory (and openssl, which signs the launcher in the CI too):
 
     python3 tools/dev/test_release_scripts.py
 """
@@ -17,6 +17,7 @@ from pathlib import Path
 
 import generate_release
 import launcher_index
+import launcher_version
 import nightly_release
 from nightly_release import BUILDS, KEEP_DAYS, LAUNCHERS, NEXT, PREVIOUS, SUMS, TAG, Build
 
@@ -133,7 +134,22 @@ def nightly(day):
     return f"0.27.0-nightly.{day:%Y%m%d}"
 
 
-BUILD = Build("Fragments", {"id": 1, "hash": f"0x{0:016x}"}, 1, "0.1.0")
+# A key of the tests, as the CI's secret is made: never the launcher's own
+KEYS = tempfile.TemporaryDirectory()
+KEY = str(Path(KEYS.name, "test-key.pem"))
+subprocess.run(["openssl", "genpkey", "-algorithm", "ed25519", "-out", KEY], check=True)
+
+BUILD = Build("Fragments", {"id": 1, "hash": f"0x{0:016x}"}, 1, "0.2", KEY)
+
+
+def verifies(key, message, signature_hex):
+    """Whether openssl takes `signature_hex` as the signature of `message` by `key`."""
+    with tempfile.TemporaryDirectory() as folder:
+        source, signature = Path(folder, "message"), Path(folder, "signature")
+        source.write_bytes(message)
+        signature.write_bytes(bytes.fromhex(signature_hex))
+        command = ["openssl", "pkeyutl", "-verify", "-inkey", key, "-rawin", "-in", source]
+        return subprocess.run([*command, "-sigfile", signature], capture_output=True).returncode == 0
 
 
 class Nightly(unittest.TestCase):
@@ -218,8 +234,16 @@ class Nightly(unittest.TestCase):
         files = github.builds()
         for name in LAUNCHERS.values():
             self.assertEqual(github.fetch(files[name]["browser_download_url"]), b"launcher new")
-        launcher = github.fetch(files["rustcraft-launcher.json"]["browser_download_url"])
-        self.assertEqual(json.loads(launcher)["version"], BUILD.launcher_version)
+        launcher = json.loads(github.fetch(files["rustcraft-launcher.json"]["browser_download_url"]))
+        self.assertEqual(launcher["version"], BUILD.launcher_version)
+        # each binary is signed for its version and system, and for nothing else
+        for system, name in LAUNCHERS.items():
+            digest = hashlib.sha256(b"launcher new").hexdigest()
+            signature = launcher["signatures"][f"{system}-x86_64"]
+            message = nightly_release.signed_message(BUILD.launcher_version, system, digest)
+            self.assertTrue(verifies(KEY, message, signature), system)
+            older = nightly_release.signed_message("0.1", system, digest)
+            self.assertFalse(verifies(KEY, older, signature), system)
         # the launcher is not an archive of the nightly
         self.check_whole(github, "new", NEW)
 
@@ -237,6 +261,22 @@ class Nightly(unittest.TestCase):
         self.publish(github, "new", NEW, build=Build("Fragments", BUILD.protocol, 1, None))
         self.check_kept(github, "new", NEW)
         self.assertFalse(set(LAUNCHERS.values()) & set(github.builds()))
+
+    def test_a_launcher_without_a_key_to_sign_it_is_not_kept(self):
+        github = FakeGitHub()
+        unsigned = Build("Fragments", BUILD.protocol, 1, BUILD.launcher_version, None)
+        self.publish(github, "old", OLD, build=unsigned)
+        self.check_kept(github, "old", OLD)
+        self.assertFalse(set(LAUNCHERS.values()) & set(github.builds()))
+        self.assertNotIn("rustcraft-launcher.json", github.builds())
+
+    def test_a_key_that_is_not_the_one_the_launcher_embeds_is_refused(self):
+        own = nightly_release.public_key_of(KEY)
+        nightly_release.check_key(KEY, own)
+        with self.assertRaises(RuntimeError):
+            nightly_release.check_key(KEY, nightly_release.embedded_public_key())
+        # the launcher's key is where the CI reads it
+        self.assertEqual(len(bytes.fromhex(nightly_release.embedded_public_key())), 32)
 
     def test_the_nightlies_older_than_the_days_kept_are_removed(self):
         github = FakeGitHub()
@@ -348,6 +388,12 @@ class Index(unittest.TestCase):
             self.assertIn(entry["channel"], ("nightly", "stable"))
         self.assertEqual(index["launcher"]["version"], BUILD.launcher_version)
         self.check_files(github, index["launcher"])
+        for system, file in index["launcher"]["files"].items():
+            digest = file["sha256"]
+            message = nightly_release.signed_message(
+                BUILD.launcher_version, system.removesuffix("-x86_64"), digest
+            )
+            self.assertTrue(verifies(KEY, message, file["signature"]), system)
         stable = next(e for e in index["versions"] if e["channel"] == "stable")
         self.assertEqual(stable["protocol"], self.facts(self.STABLE)[1])
 
@@ -415,6 +461,49 @@ class Index(unittest.TestCase):
         for broken in (["ender-chest.md"], ["0001-baseline-1.md", "0001-baseline-2.md"],
                        ["0001-baseline-1.md", "notes.txt"], ["0001-baseline-0.md"]):
             self.assertIsNone(launcher_index.protocol_of(broken), broken)
+
+
+class LauncherVersion(unittest.TestCase):
+    def repository(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name)
+        git = lambda *args: subprocess.run(
+            ["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@t", *args],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+        git("init", "-q")
+
+        def commit(path):
+            Path(root, path).parent.mkdir(parents=True, exist_ok=True)
+            with open(Path(root, path), "a") as file:
+                file.write("x")
+            git("add", "-A")
+            git("commit", "-q", "-m", path)
+            return git("rev-parse", "HEAD")
+
+        return root, commit
+
+    def test_the_number_grows_with_each_commit_of_the_launcher_and_only_then(self):
+        root, commit = self.repository()
+        commit("launcher/before.rs")
+        base = commit("README.md")
+        self.assertEqual(launcher_version.launcher_version(root, base), "0.1")
+        commit("launcher/src/main.rs")
+        first = launcher_version.launcher_version(root, base)
+        self.assertEqual(first, "0.2")
+        # a night that does not touch the launcher offers no new one
+        commit("shared/lib.rs")
+        self.assertEqual(launcher_version.launcher_version(root, base), first)
+        commit("launcher/README.md")
+        later = launcher_version.launcher_version(root, base)
+        self.assertEqual(later, "0.3")
+
+    def test_a_history_without_the_base_is_refused_rather_than_counted_wrong(self):
+        root, commit = self.repository()
+        commit("launcher/a.rs")
+        with self.assertRaises(launcher_version.Unknown):
+            launcher_version.launcher_version(root, "0" * 40)
 
 
 class Archive(unittest.TestCase):

@@ -151,7 +151,8 @@ The pre-release `nightly-builds` (never `latest`) holds:
   `rustcraft-<version>.json` (commit, build time, protocol, world format) and `notes-<version>.md`
   (the fragments). A nightly is removed 14 days after the newest one (`KEEP_DAYS`);
 - the launcher of the last nightly, `rustcraft-launcher-linux-x86_64`,
-  `rustcraft-launcher-windows-x86_64.exe` and `rustcraft-launcher.json` (its version);
+  `rustcraft-launcher-windows-x86_64.exe` and `rustcraft-launcher.json` (its version and the
+  ed25519 signature of each binary);
 - `notes-<version>.md` of each stable release, copied from its page;
 - `index.json`.
 
@@ -161,6 +162,19 @@ two archives are there. The protocol and world format of a stable release are re
 tag (null for a tag from before `crates/protocol/changes/`). The `index` job of `nightly.yml` runs it
 after each nightly, and `launcher-index.yml` when a release is published by hand, or by hand
 (`gh workflow run launcher-index.yml`). `--dry-run PATH` writes it locally and uploads nothing.
+
+The launcher's version is `0.N`, counted by `tools/dev/launcher_version.py` from the commits that
+touch `launcher/` (the `launcher-version` job of `archives.yml`, which needs the whole history:
+`fetch-depth: 0`), so a nightly that leaves the launcher alone offers no new one. The launchers
+installed replace themselves with a newer one at start (`launcher/README.md`, "Its version and its
+updates"), and only with a binary signed by the secret `LAUNCHER_SIGNING_KEY` (PEM, PKCS#8, made by
+`openssl genpkey -algorithm ed25519`): the `publish` job signs both binaries with it before
+uploading them, refuses a key whose public key is not the one the launcher embeds
+(`PUBLIC_KEY_HEX` in `launcher/src/selfupdate.rs`), and fails on `rustcraft-dev/rustcraft` when
+the secret is missing; a fork without it keeps no launcher. To change the key: a new pair, the new
+public key in the launcher, the new secret, and a launcher signed with the old key to carry the new
+one to the launchers installed. Stable releases hold the launcher's binaries too, built with the
+same version, but the launchers update only from `nightly-builds`.
 
 ## The server image
 

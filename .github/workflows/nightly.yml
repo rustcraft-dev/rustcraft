@@ -52,7 +52,6 @@ jobs:
       protocol_id: ${{ steps.version.outputs.protocol_id }}
       protocol_hash: ${{ steps.version.outputs.protocol_hash }}
       world_format: ${{ steps.version.outputs.world_format }}
-      launcher_version: ${{ steps.version.outputs.launcher_version }}
 
     steps:
     # The newest commit of main is rarely the one to take: its CI still runs, or never will (a run
@@ -125,13 +124,11 @@ jobs:
           echo "::error::No FORMAT_VERSION in shared/src/world/meta.rs: say where it went here"
           exit 1
         fi
-        launcher_version=$(python3 -c 'import tomllib; print(tomllib.load(open("launcher/Cargo.toml", "rb"))["package"]["version"])')
         {
           echo "version=$version"
           echo "protocol_id=$protocol_id"
           echo "protocol_hash=$protocol_hash"
           echo "world_format=$world_format"
-          echo "launcher_version=$launcher_version"
         } >> "$GITHUB_OUTPUT"
         echo "### $version, from $(git rev-parse --short=7 HEAD)" >> "$GITHUB_STEP_SUMMARY"
 
@@ -178,6 +175,16 @@ jobs:
       packages: write
 
     steps:
+    # Before anything is published: the official repository never publishes an unsigned launcher
+    - name: Check the launcher's signing key
+      env:
+        HAS_KEY: ${{ secrets.LAUNCHER_SIGNING_KEY != '' }}
+      run: |
+        if [ "$HAS_KEY" != true ] && [ "$GITHUB_REPOSITORY" = rustcraft-dev/rustcraft ]; then
+          echo "::error::The secret LAUNCHER_SIGNING_KEY is missing: the launcher cannot be signed"
+          exit 1
+        fi
+
     - name: Checkout code
       uses: actions/checkout@v7
       with:
@@ -202,6 +209,9 @@ jobs:
         username: ${{ github.actor }}
         password: ${{ github.token }}
 
+    # The launcher's signing key is written to a file of the runner only for the script, which
+    # signs each binary with openssl and checks the key against the one the launcher embeds; the
+    # file is removed whatever happens. Without the key (a fork), the launcher is not kept
     - name: Publish the nightly
       env:
         GH_TOKEN: ${{ github.token }}
@@ -210,12 +220,21 @@ jobs:
         PROTOCOL_ID: ${{ needs.plan.outputs.protocol_id }}
         PROTOCOL_HASH: ${{ needs.plan.outputs.protocol_hash }}
         WORLD_FORMAT: ${{ needs.plan.outputs.world_format }}
-        LAUNCHER_VERSION: ${{ needs.plan.outputs.launcher_version }}
-      run: >-
-        python3 tools/dev/nightly_release.py publish
-        --version "$VERSION" --commit "$COMMIT" --notes notes.md --dist dist
-        --protocol-id "$PROTOCOL_ID" --protocol-hash "$PROTOCOL_HASH"
-        --world-format "$WORLD_FORMAT" --launcher-version "$LAUNCHER_VERSION"
+        LAUNCHER_VERSION: ${{ needs.archives.outputs.launcher_version }}
+        LAUNCHER_SIGNING_KEY: ${{ secrets.LAUNCHER_SIGNING_KEY }}
+      run: |
+        signing=()
+        if [ -n "$LAUNCHER_SIGNING_KEY" ]; then
+          key="$RUNNER_TEMP/launcher-signing-key.pem"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "$LAUNCHER_SIGNING_KEY" > "$key")
+          signing=(--launcher-key "$key")
+        fi
+        unset LAUNCHER_SIGNING_KEY
+        python3 tools/dev/nightly_release.py publish \
+          --version "$VERSION" --commit "$COMMIT" --notes notes.md --dist dist \
+          --protocol-id "$PROTOCOL_ID" --protocol-hash "$PROTOCOL_HASH" \
+          --world-format "$WORLD_FORMAT" --launcher-version "$LAUNCHER_VERSION" "${signing[@]}"
 
   # The launcher's index.json, in the group of launcher-index.yml: each run writes it whole from
   # what GitHub holds, so a run that waits for another only needs to come after it

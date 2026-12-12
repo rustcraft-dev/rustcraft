@@ -3,7 +3,8 @@
 Run by .github/workflows/nightly.yml, with `gh` and `docker` logged in:
 
     nightly_release.py publish --version V --commit SHA --notes FILE --dist DIR
-        [--protocol-id N --protocol-hash 0xHEX] [--world-format N] [--launcher-version V]
+        [--protocol-id N --protocol-hash 0xHEX] [--world-format N]
+        [--launcher-version V --launcher-key PEM]
     nightly_release.py rollback
 
 The archives keep their names from one night to the next, so a nightly replaces the one before. It
@@ -15,6 +16,11 @@ Once published, the nightly is also kept under its own version in the release `n
 which the launcher downloads from (tools/dev/launcher_index.py): its archives, notes and a JSON
 that describes it, for KEEP_DAYS days, and the launcher's binaries, replaced each night. `dist`
 holds the launcher's binaries beside the archives when they were built.
+
+The launcher's binaries are kept only signed: `--launcher-key` is the ed25519 private key (PEM,
+PKCS#8, as `openssl genpkey -algorithm ed25519` writes it) whose public key the launcher embeds
+(PUBLIC_KEY_HEX in launcher/src/selfupdate.rs). Each binary's signature, in rustcraft-launcher.json,
+is that of `signed_message()`: the launcher refuses a new launcher without a valid one.
 """
 
 import argparse
@@ -50,6 +56,8 @@ BUILDS_NOTES = (
 ARCHIVES = {"linux": "linux-x86_64.tar.gz", "windows": "windows-x86_64.zip"}
 LAUNCHER = "rustcraft-launcher"
 LAUNCHERS = {"linux": f"{LAUNCHER}-linux-x86_64", "windows": f"{LAUNCHER}-windows-x86_64.exe"}
+# Where the launcher embeds the public key its updates are checked with
+LAUNCHER_KEY_SOURCE = Path(__file__).resolve().parents[2] / "launcher/src/selfupdate.rs"
 
 
 class GitHub:
@@ -191,6 +199,45 @@ class Build:
     world_format: int | None = None
     # None: the launcher's binaries are not kept
     launcher_version: str | None = None
+    # the private key that signs the launcher's binaries; None: they are not kept
+    launcher_key: str | None = None
+
+
+def signed_message(version, system, sha256_hex):
+    """What the signature of a launcher's binary is made over: its version, its system and its
+    SHA-256, so that a signed binary cannot be offered as another version or for another system.
+    launcher/src/selfupdate.rs (`signed_message`) writes the same bytes."""
+    return f"rustcraft-launcher\n{version}\n{system}-x86_64\n{sha256_hex.lower()}\n".encode()
+
+
+def sign(key, message):
+    """The ed25519 signature of `message` with the private key in the file `key`, in hex."""
+    with tempfile.TemporaryDirectory() as folder:
+        source, signature = Path(folder, "message"), Path(folder, "signature")
+        source.write_bytes(message)
+        command = ["openssl", "pkeyutl", "-sign", "-inkey", key, "-rawin"]
+        subprocess.run([*command, "-in", source, "-out", signature], check=True)
+        return signature.read_bytes().hex()
+
+
+def public_key_of(key):
+    """The raw public key (32 bytes, hex) of the ed25519 private key in the file `key`."""
+    command = ["openssl", "pkey", "-in", key, "-pubout", "-outform", "DER"]
+    der = subprocess.run(command, check=True, capture_output=True).stdout
+    return der[-32:].hex()
+
+
+def embedded_public_key(source=LAUNCHER_KEY_SOURCE):
+    found = re.search(r'PUBLIC_KEY_HEX: &str =\s*"([0-9a-f]{64})"', Path(source).read_text())
+    if not found:
+        raise RuntimeError(f"no PUBLIC_KEY_HEX in {source}: say where it went here")
+    return found[1]
+
+
+def check_key(key, expected):
+    """Refuses a key whose launchers every launcher would refuse."""
+    if public_key_of(key) != expected:
+        raise RuntimeError("the signing key of the launcher is not the one it embeds")
 
 
 def builds_release(github, commit):
@@ -237,14 +284,24 @@ def keep_build(github, version, commit, archives, dist, build, pause):
         send(*dated, notes)
         send(described)
 
-        binaries = [Path(dist, name) for name in LAUNCHERS.values()]
-        if build.launcher_version and all(binary.exists() for binary in binaries):
-            launcher = Path(folder, f"{LAUNCHER}.json")
-            launcher.write_text(json.dumps({"version": build.launcher_version}) + "\n")
-            send(*binaries)
-            send(launcher)
-        else:
+        binaries = {system: Path(dist, name) for system, name in LAUNCHERS.items()}
+        if not build.launcher_version or not all(b.exists() for b in binaries.values()):
             print("no launcher to keep: its version or a binary is missing", file=sys.stderr)
+        elif not build.launcher_key:
+            print("no launcher to keep: no key to sign it", file=sys.stderr)
+        else:
+            # signed before anything is uploaded: the JSON names what the binaries are
+            version = build.launcher_version
+            signatures = {
+                f"{system}-x86_64": sign(
+                    build.launcher_key, signed_message(version, system, sha256(binary))
+                )
+                for system, binary in binaries.items()
+            }
+            launcher = Path(folder, f"{LAUNCHER}.json")
+            launcher.write_text(json.dumps({"version": version, "signatures": signatures}) + "\n")
+            send(*binaries.values())
+            send(launcher)
 
     release = tagged(github.releases(), BUILDS, draft=False)[0]
     days = {asset["name"]: nightly_day(asset["name"]) for asset in release["assets"]}
@@ -332,6 +389,7 @@ def main():
     publishing.add_argument("--protocol-hash")
     publishing.add_argument("--world-format", type=int)
     publishing.add_argument("--launcher-version")
+    publishing.add_argument("--launcher-key", help="the PEM file that signs the launcher")
     tasks.add_parser("rollback")
     args = parser.parse_args()
 
@@ -342,7 +400,11 @@ def main():
         protocol = None
         if args.protocol_id is not None and args.protocol_hash:
             protocol = {"id": args.protocol_id, "hash": args.protocol_hash}
-        build = Build(fragments, protocol, args.world_format, args.launcher_version)
+        if args.launcher_key:
+            check_key(args.launcher_key, embedded_public_key())
+        build = Build(
+            fragments, protocol, args.world_format, args.launcher_version, args.launcher_key
+        )
         notes = introduction(repository, args.version, args.commit) + fragments
         publish(github, args.version, args.commit, notes, args.dist, build=build)
         print(f"The nightly is {args.version} ({args.commit[:7]})")

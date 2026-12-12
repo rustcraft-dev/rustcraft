@@ -2,7 +2,8 @@ name: Archives
 
 # The archives of the game for Linux and Windows, as artifacts `archive-linux` and `archive-windows`
 # of the run that calls it: nightly.yml and release.yml, which publish them in a job of their own.
-# Each artifact also holds the launcher of its system (launcher/), `rustcraft-launcher-<system>`.
+# Each artifact also holds the launcher of its system (launcher/), `rustcraft-launcher-<system>`,
+# built with its version `0.N` (tools/dev/launcher_version.py), which the workflow returns.
 # Here the scripts of the build run, with no right to write to the repository.
 on:
   workflow_call:
@@ -19,13 +20,43 @@ on:
         description: What the archives are named after, the tag of a release or `nightly`
         required: true
         type: string
+    outputs:
+      launcher_version:
+        description: The version of the launcher built, `0.N`
+        value: ${{ jobs.launcher-version.outputs.version }}
 
 permissions:
   contents: read
 
 jobs:
+  # Counted once from the history, for both systems and for what nightly.yml publishes
+  launcher-version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    outputs:
+      version: ${{ steps.count.outputs.version }}
+
+    steps:
+    # The whole history of commits and trees, without the files of the past: the count needs it
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        ref: ${{ inputs.commit }}
+        persist-credentials: false
+        fetch-depth: 0
+        filter: blob:none
+
+    - name: Count the launcher's version
+      id: count
+      run: |
+        version=$(python3 tools/dev/launcher_version.py)
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "Launcher $version" >> "$GITHUB_STEP_SUMMARY"
+
   build:
     name: ${{ matrix.system }}
+    needs: launcher-version
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
 
@@ -85,6 +116,8 @@ jobs:
 
     # A workspace of its own, with its own Cargo.lock and target/; `cp` is a command of both shells
     - name: Build the launcher
+      env:
+        RUSTCRAFT_LAUNCHER_VERSION: ${{ needs.launcher-version.outputs.version }}
       run: |
         cargo build --release --manifest-path launcher/Cargo.toml
         cp launcher/target/release/rustcraft-launcher${{ matrix.exe }} rustcraft-launcher-${{ matrix.system }}-x86_64${{ matrix.exe }}
