@@ -26,7 +26,7 @@ use super::simulation::{generate_missing_chunks, ChunkLoader};
 fn active_of(players: &HashMap<u64, Player>, radius: i32, chunks: &ChunkMap) -> Vec<IVec3> {
     let reaches: Vec<_> = players
         .values()
-        .map(|player| shared::world::ChunkReach::of_player(player, radius, &chunks))
+        .map(|player| shared::world::ChunkReach::of_player(player, radius, chunks))
         .collect();
     let behind = super::broadcast_world::behind_portals(&reaches);
     super::broadcast_world::active_chunks_of(&reaches, behind).collect()
