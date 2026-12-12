@@ -8,14 +8,14 @@
 	import { digitFaces } from '$ui/fonts.ts';
 	import SiteHeader from '$ui/SiteHeader.svelte';
 	import SiteFooter from '$ui/SiteFooter.svelte';
-	import type { NavKey } from '$ui/links.ts';
+	import { navKeyOf } from '$ui/links.ts';
 	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 
-	// The entry of the header a page is under: its first folder.
-	const current = $derived(page.url.pathname.split('/')[1] as NavKey);
+	// The entry of the header a page is under
+	const current = $derived(navKeyOf(page.url.pathname));
 	// The home page lays the header over its picture.
 	const overlay = $derived(page.url.pathname === '/');
 </script>

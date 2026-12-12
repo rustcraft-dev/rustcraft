@@ -1,14 +1,15 @@
 <!--
-	The header of every site of rustcraft.dev. `origin` is '' on the site and SITE elsewhere (the
-	wiki), so that its links lead to the site's pages. `extra` takes what a site adds (the wiki's
-	search). `overlay` lays it over the picture at the top of a page.
+	The header of every site of rustcraft.dev. `origin` is '' on the site (rustcraft.dev) and SITE
+	on every other one (the wiki, the account, the status...), so that its links lead to the site's
+	pages; the links to the other sites are full addresses. `extra` takes what a site adds (the
+	wiki's search). `overlay` lays it over the picture at the top of a page.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import mark from './assets/mark.svg';
 	import Icon from './Icon.svelte';
 	import StatusPill from './StatusPill.svelte';
-	import { DISCORD, NAV, REPO, type NavKey } from './links.ts';
+	import { ACCOUNT, NAV, PLAY, STATUS, linkHref, sitePath, type NavKey } from './links.ts';
 
 	let {
 		current = '',
@@ -27,14 +28,13 @@
 	} = $props();
 
 	let open = $state(false);
-	const href = (link: (typeof NAV)[number]) => ('href' in link ? link.href : origin + link.path);
 </script>
 
 <svelte:window onkeydown={(event) => event.key === 'Escape' && (open = false)} />
 
 <header class="site-header" class:overlay>
 	<div class="inner">
-		<a class="brand" href={brandHref ?? origin + '/'}>
+		<a class="brand" href={brandHref ?? sitePath(origin, '/')}>
 			<img src={mark} alt="" width="26" height="26" />
 			<span>{brand}</span>
 		</a>
@@ -44,25 +44,32 @@
 		<nav id="site-nav" class:open aria-label="Main">
 			{#each NAV as link (link.key)}
 				<a
-					href={href(link)}
+					href={linkHref(origin, link)}
 					aria-current={current === link.key ? 'page' : undefined}
 					onclick={() => (open = false)}>{link.title}</a
 				>
 			{/each}
+			<!-- Beside the button on wide screens, here on narrower ones -->
+			<a class="only-m" href="{PLAY}/" onclick={() => (open = false)}>Play in browser</a>
 		</nav>
 
 		<div class="end">
-			<StatusPill href="{origin}/status/" />
-			<a class="icon" href={DISCORD} title="Discord" aria-label="Discord"
-				><Icon name="discord" /></a
+			<StatusPill href="{STATUS}/" />
+			<a class="text hide-m" href="{PLAY}/" aria-current={current === 'play' ? 'page' : undefined}
+				>Play in browser</a
 			>
-			<a class="icon hide-s" href={REPO} title="GitHub" aria-label="GitHub"
-				><Icon name="github" /></a
+			<a
+				class="btn primary download"
+				href={sitePath(origin, '/download/')}
+				aria-current={current === 'download' ? 'page' : undefined}>Download</a
 			>
-			<a class="icon hide-s" href="{origin}/account/" title="Your account" aria-label="Your account"
-				><Icon name="user" /></a
+			<a
+				class="icon"
+				href="{ACCOUNT}/"
+				title="Account"
+				aria-label="Account"
+				aria-current={current === 'account' ? 'page' : undefined}><Icon name="user" /></a
 			>
-			<a class="btn primary play" href="{origin}/download/">Play</a>
 			<button
 				class="toggle"
 				type="button"
@@ -148,7 +155,22 @@
 	.icon:hover {
 		color: var(--text);
 	}
-	.play {
+	.text {
+		padding: 8px 10px;
+		color: #d9d3c5;
+		text-decoration: none;
+		font-size: 0.95rem;
+		font-weight: 500;
+		white-space: nowrap;
+	}
+	.text:hover {
+		color: var(--text);
+	}
+	.text[aria-current='page'],
+	.icon[aria-current='page'] {
+		color: var(--gold);
+	}
+	.download {
 		min-height: 40px;
 		padding: 8px 18px;
 		margin-left: 4px;
@@ -188,10 +210,18 @@
 			display: none;
 		}
 	}
-	@media (max-width: 560px) {
-		.hide-s {
+	.only-m {
+		display: none;
+	}
+	@media (max-width: 1100px) {
+		.hide-m {
 			display: none;
 		}
+		.only-m {
+			display: block;
+		}
+	}
+	@media (max-width: 560px) {
 		.brand span {
 			display: none;
 		}

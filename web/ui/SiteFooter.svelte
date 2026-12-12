@@ -1,8 +1,11 @@
-<!-- The footer of every site of rustcraft.dev: the map of the site, the links, the credits. -->
+<!--
+	The footer of every site of rustcraft.dev: the map of the sites, the links, the credits.
+	`origin` is '' on the site (rustcraft.dev) and SITE on every other one, as in the header.
+-->
 <script lang="ts">
 	import mark from './assets/mark.svg';
 	import Icon from './Icon.svelte';
-	import { DISCORD, FOOTER, REPO } from './links.ts';
+	import { DISCORD, FOOTER, REPO, linkHref, sitePath } from './links.ts';
 
 	let { origin = '' }: { origin?: string } = $props();
 </script>
@@ -10,7 +13,7 @@
 <footer class="site-footer">
 	<div class="inner">
 		<div class="about">
-			<a class="brand" href="{origin}/"><img src={mark} alt="" width="28" height="28" />Rustcraft</a>
+			<a class="brand" href={sitePath(origin, '/')}><img src={mark} alt="" width="28" height="28" />Rustcraft</a>
 			<p>An open-source sandbox of blocks, written in Rust with Bevy.</p>
 			<div class="social">
 				<a class="btn" href={DISCORD}><Icon name="discord" /> Discord</a>
@@ -23,10 +26,7 @@
 				<ul>
 					{#each column.links as link (link.title)}
 						<li>
-							<a
-								href={'href' in link ? link.href : origin + link.path}
-								rel={'external' in link ? 'external' : undefined}>{link.title}</a
-							>
+							<a href={linkHref(origin, link)}>{link.title}</a>
 						</li>
 					{/each}
 				</ul>
@@ -51,7 +51,7 @@
 	}
 	.inner {
 		display: grid;
-		grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
+		grid-template-columns: minmax(0, 1.6fr) repeat(4, minmax(0, 1fr));
 		gap: 32px;
 		max-width: calc(var(--width) + 2 * var(--gutter));
 		margin-inline: auto;
@@ -103,15 +103,15 @@
 	.legal a {
 		color: var(--muted);
 	}
-	@media (max-width: 860px) {
+	@media (max-width: 960px) {
 		.inner {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
+			grid-template-columns: repeat(4, minmax(0, 1fr));
 		}
 		.about {
 			grid-column: 1 / -1;
 		}
 	}
-	@media (max-width: 520px) {
+	@media (max-width: 640px) {
 		.inner {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}

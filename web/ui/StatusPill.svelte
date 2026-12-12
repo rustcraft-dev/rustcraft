@@ -1,9 +1,10 @@
 <!-- The state of the official server, read from the hub each minute; nothing while unknown. -->
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { STATUS } from './links.ts';
 	import { fetchStatus, type Status } from './status.ts';
 
-	let { href = '/status/', onstatus }: { href?: string; onstatus?: (s: Status) => void } =
+	let { href = `${STATUS}/`, onstatus }: { href?: string; onstatus?: (s: Status) => void } =
 		$props();
 
 	// The hub caches its status for 30 s; reading it again each minute is plenty.
