@@ -420,7 +420,11 @@ impl App {
             return;
         }
         let Some(build) = self.build(version) else {
-            self.error(format!("{} {version}", self.t.unknown_version));
+            self.error(format!(
+                "{} {}",
+                self.t.unknown_version,
+                crate::index::version_label(version)
+            ));
             return;
         };
         if build.file().is_none() {
@@ -754,7 +758,8 @@ impl App {
                 Err(_) if download.progress.stage() == Stage::Cancelled => {}
                 Err(e) => self.error(format!(
                     "{} {}: {e}",
-                    self.t.install_failed, download.version
+                    self.t.install_failed,
+                    crate::index::version_label(&download.version)
                 )),
             }
         }

@@ -14,6 +14,7 @@ use super::{
 use crate::{
     config::{Installation, Track},
     i18n::fill,
+    index::version_label,
     install::Stage,
 };
 
@@ -227,7 +228,10 @@ fn teaser_text(app: &mut App, ui: &mut Ui, installation: &Installation) {
         ui.label(RichText::new(why).color(c::FG_2));
     }
     ui.add_space(2.0);
-    let title = version.clone().unwrap_or_else(|| installation.name.clone());
+    let title = version
+        .as_deref()
+        .map(version_label)
+        .unwrap_or_else(|| installation.name.clone());
     ui.add(
         egui::Label::new(
             RichText::new(title)
@@ -300,7 +304,7 @@ fn installation_selector(app: &mut App, ui: &mut Ui, rect: Rect, installation: &
     );
     let version = app
         .version_of(&installation.id)
-        .unwrap_or_else(|| "…".into());
+        .map_or_else(|| "…".into(), |v| version_label(&v));
     clipped.text(
         pos2(text.left(), rect.top() + 28.0),
         Align2::LEFT_TOP,
@@ -372,7 +376,7 @@ fn selector_row(
         pos2(clip.left(), rect.top() + 24.0),
         Align2::LEFT_TOP,
         app.version_of(&installation.id)
-            .unwrap_or_else(|| "…".into()),
+            .map_or_else(|| "…".into(), |v| version_label(&v)),
         theme::body_font(12.0),
         c::MUTED,
     );

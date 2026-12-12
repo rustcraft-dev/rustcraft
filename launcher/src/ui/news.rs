@@ -12,7 +12,7 @@ use super::{
 };
 use crate::{
     i18n::fill,
-    index::{compare_versions, Build, Channel},
+    index::{compare_versions, version_label, Build, Channel},
     notes::Notes,
 };
 
@@ -65,7 +65,7 @@ fn with_notes(app: &App) -> Vec<Build> {
 fn title_of(app: &App, build: &Build) -> String {
     match build.channel {
         Channel::Nightly => fill(app.t.news_of_nightly, &[&build.day()]),
-        Channel::Stable => fill(app.t.news_of_version, &[&build.version]),
+        Channel::Stable => fill(app.t.news_of_version, &[&version_label(&build.version)]),
     }
 }
 
@@ -113,7 +113,7 @@ pub fn patch_notes(app: &mut App, ui: &mut Ui) {
                 Sense::click(),
             );
             response.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::Button, true, &build.version)
+                egui::WidgetInfo::labeled(egui::Role::Button, true, version_label(&build.version))
             });
             let hovered = response.hovered();
             let painter = ui.painter();
@@ -142,7 +142,7 @@ pub fn patch_notes(app: &mut App, ui: &mut Ui) {
                 });
                 ui.add(
                     egui::Label::new(
-                        RichText::new(&build.version)
+                        RichText::new(version_label(&build.version))
                             .font(theme::display_font(17.0))
                             .color(c::FG_STRONG),
                     )
@@ -210,7 +210,11 @@ fn full_notes(app: &mut App, ui: &mut Ui, build: &Build) {
     ui.add_space(16.0);
     ui.horizontal(|ui| {
         channel_pill(app, ui, build.channel);
-        ui.label(theme::faint(format!("{} · {}", build.version, build.day())));
+        ui.label(theme::faint(format!(
+            "{} · {}",
+            version_label(&build.version),
+            build.day()
+        )));
     });
     ui.add_space(4.0);
     ui.add(egui::Label::new(theme::heading(&title_of(app, build))).wrap());
@@ -362,7 +366,7 @@ pub fn page(app: &mut App, ui: &mut Ui) {
         ui.painter().text(
             picture.left_bottom() + vec2(12.0, -10.0),
             Align2::LEFT_BOTTOM,
-            &build.version,
+            version_label(&build.version),
             theme::display_font(13.0),
             c::FG_STRONG,
         );

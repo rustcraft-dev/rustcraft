@@ -151,6 +151,23 @@ fn fetch_from(url: &str, cache: &Path) -> Result<(Index, bool), net::Error> {
     }
 }
 
+/// A version as the interface shows it, as the game does: `v0.28` for `0.28.0`, the patch only
+/// when there is one (`v0.27.1`), and a pre-release without the `.0` of its core
+/// (`v0.29-nightly.20261212`). Only for the eyes: keys, folders and comparisons keep the version
+/// of the index.
+pub fn version_label(version: &str) -> String {
+    let version = version.trim_start_matches('v');
+    let (core, pre) = match version.find('-') {
+        Some(at) => version.split_at(at),
+        None => (version, ""),
+    };
+    let core = match core.strip_suffix(".0") {
+        Some(short) if core.split('.').count() == 3 => short,
+        _ => core,
+    };
+    format!("v{core}{pre}")
+}
+
 /// Orders versions as semantic versions: `0.27.0-nightly.20261211` comes before `0.27.0`,
 /// after `0.26.0`, and nightlies order by their day. A leading `v` is ignored.
 pub fn compare_versions(a: &str, b: &str) -> Ordering {
@@ -210,6 +227,23 @@ pub(crate) mod tests {
             file("s26"),
             file("n11"),
         )
+    }
+
+    #[test]
+    fn a_version_is_shown_without_a_zero_patch_like_the_game_does() {
+        for (raw, shown) in [
+            ("0.28.0", "v0.28"),
+            ("0.27.1", "v0.27.1"),
+            ("0.29.0-nightly.20261212", "v0.29-nightly.20261212"),
+            ("0.28.0-rc1", "v0.28-rc1"),
+            ("0.28.1-rc1", "v0.28.1-rc1"),
+            ("0.10.0", "v0.10"),
+            ("v0.28.0", "v0.28"),
+            ("0.2", "v0.2"),
+            ("0.2-dev", "v0.2-dev"),
+        ] {
+            assert_eq!(version_label(raw), shown, "{raw}");
+        }
     }
 
     #[test]

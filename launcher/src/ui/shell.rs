@@ -14,6 +14,7 @@ use crate::{
     config::BlockIcon,
     friends::{Friend, Friends},
     i18n::fill,
+    index::version_label,
     selfupdate,
 };
 
@@ -520,7 +521,10 @@ fn foot(app: &mut App, ui: &mut Ui) {
             Align2::LEFT_TOP,
             fill(
                 t.downloading_version,
-                &[&version, &format!("{:.0}", fraction * 100.0)],
+                &[
+                    &version_label(&version),
+                    &format!("{:.0}", fraction * 100.0),
+                ],
             ),
             theme::body_font(12.0),
             c::FG_2,

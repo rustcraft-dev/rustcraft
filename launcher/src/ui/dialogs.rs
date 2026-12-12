@@ -11,6 +11,7 @@ use super::{
 use crate::{
     config::{WorldPolicy, Worlds},
     i18n::fill,
+    index::version_label,
     launch::Exit,
     worlds::World,
 };
@@ -109,7 +110,13 @@ fn worlds(app: &mut App, ctx: &egui::Context, check: &mut WorldsCheck) -> bool {
             &[&check.worlds.len().to_string()],
         )));
         ui.add_space(8.0);
-        ui.label(RichText::new(fill(t.older_worlds_explain, &[&check.version])).color(c::FG_2));
+        ui.label(
+            RichText::new(fill(
+                t.older_worlds_explain,
+                &[&version_label(&check.version)],
+            ))
+            .color(c::FG_2),
+        );
         ui.add_space(10.0);
         egui::Frame::new()
             .fill(c::INSET)
@@ -200,7 +207,7 @@ fn crashed(app: &mut App, ctx: &egui::Context, crash: &mut Crash) -> bool {
             .unwrap_or_else(|| t.killed.into());
         ui.label(theme::muted(format!(
             "{name} · {} · {} · {code}",
-            crash.version,
+            version_label(&crash.version),
             fill(t.after_minutes, &[&(crash.exit.seconds / 60).to_string()])
         )));
         ui.add_space(10.0);
@@ -240,7 +247,8 @@ fn crashed(app: &mut App, ctx: &egui::Context, crash: &mut Crash) -> bool {
                 keep = false;
             }
             if let Some(previous) = crash.previous.clone() {
-                let older = Button::new(fill(t.play_previous, &[&previous])).hint(t.same_worlds);
+                let older = Button::new(fill(t.play_previous, &[&version_label(&previous)]))
+                    .hint(t.same_worlds);
                 if ui.add(older).clicked() {
                     let id = crash.installation.clone();
                     app.check_worlds(ui.ctx(), &id, &previous);

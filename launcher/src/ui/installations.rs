@@ -12,7 +12,7 @@ use super::{
 use crate::{
     config::{BlockIcon, Installation, Track, WorldPolicy, Worlds},
     i18n::{self, fill},
-    index::Channel,
+    index::{version_label, Channel},
     install::Stage,
 };
 
@@ -166,14 +166,17 @@ fn state_line(app: &App, installation: &Installation) -> String {
                 &[&format!("{:.0}", download.progress.fraction() * 100.0)],
             ),
         };
-        return format!("{} · {state}", version.unwrap_or_default());
+        return format!(
+            "{} · {state}",
+            version.as_deref().map(version_label).unwrap_or_default()
+        );
     }
     let played = installation
         .last_played
         .map(|at| fill(t.last_played, &[&i18n::ago(t, at)]))
         .unwrap_or_else(|| t.never_played.into());
     match version {
-        Some(version) => format!("{version} · {played}"),
+        Some(version) => format!("{} · {played}", version_label(&version)),
         None => format!("{} · {played}", t.no_version_yet),
     }
 }
@@ -515,7 +518,7 @@ fn fields(app: &mut App, ui: &mut Ui, draft: &mut Draft) {
         app.index
             .as_ref()
             .and_then(|i| i.latest(channel))
-            .map(|b| b.version.clone())
+            .map(|b| version_label(&b.version))
             .unwrap_or_else(|| "…".into())
     };
     let mut choices = vec![(
@@ -650,7 +653,7 @@ fn fixed_picker(app: &App, ui: &mut Ui, draft: &mut Draft) {
             Channel::Stable => t.channel_stable,
             Channel::Nightly => t.channel_nightly,
         };
-        format!("{version} · {channel} · {day}")
+        format!("{} · {channel} · {day}", version_label(version))
     };
     let current = builds
         .iter()
@@ -660,7 +663,7 @@ fn fixed_picker(app: &App, ui: &mut Ui, draft: &mut Draft) {
             if draft.fixed.is_empty() {
                 t.choose_version.to_string()
             } else {
-                draft.fixed.clone()
+                version_label(&draft.fixed)
             }
         });
     let button = ui.add(Button::new(format!("{current}  ▾")).small());

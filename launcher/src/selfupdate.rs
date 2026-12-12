@@ -52,9 +52,10 @@ pub const READY_VARIABLE: &str = "RUSTCRAFT_LAUNCHER_READY";
 /// How long the old launcher waits for the new one's sign of life before it goes back.
 pub const HANDOFF_WAIT: Duration = Duration::from_secs(15);
 
-/// `v0.3`, as the interface shows a version of the launcher.
+/// `v0.3`, as the interface shows a version of the launcher: the same rule as the game's
+/// (`index::version_label`).
 pub fn shown(version: &str) -> String {
-    format!("v{version}")
+    crate::index::version_label(version)
 }
 
 /// A build of a developer (`0.2-dev`): it never updates itself.
