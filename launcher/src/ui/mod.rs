@@ -11,11 +11,12 @@ mod settings;
 mod shell;
 mod signin;
 mod snapshots;
+mod startup;
 pub mod theme;
 mod widgets;
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::PathBuf,
     sync::{atomic::Ordering, mpsc, Arc},
     thread,
@@ -116,8 +117,14 @@ pub enum Dialog {
     Delete(dialogs::Delete),
 }
 
-/// The launcher's own update under way.
-pub type Update = (Arc<Progress>, Job<Result<(), String>>);
+/// A new launcher downloaded and checked for the next start, while this one runs.
+pub struct Update {
+    pub version: String,
+    pub progress: Arc<Progress>,
+    job: Job<Result<String, String>>,
+    /// Asked with the button: shown in the side bar, and its failure said.
+    pub manual: bool,
+}
 
 pub struct Toast {
     pub text: String,
@@ -149,8 +156,19 @@ pub struct App {
     pub games: Vec<Game>,
     pub toast: Option<Toast>,
     pub installed: Vec<String>,
+    /// The launcher's own updates: what replaces this binary, and how.
+    pub updater: selfupdate::Updater,
+    /// The update screen, in place of the window while it is open: at start, or after the
+    /// button that restarts to update.
+    pub startup: Option<startup::Startup>,
     pub update: Option<Update>,
-    pub updated: bool,
+    /// The version of the launcher prepared for the next start.
+    pub prepared: Option<String>,
+    /// The versions whose preparation failed: not tried again until the next start.
+    pub update_failed: HashSet<String>,
+    /// Started by an old launcher that waits for this file, written after the first frame.
+    ready: Option<PathBuf>,
+    frames: u64,
     /// The list of installations: what is searched, its order, and the channels shown.
     pub search: String,
     pub sort: Sort,
@@ -180,6 +198,11 @@ impl App {
             let _ = config.save(&layout);
             let _ = crate::desktop::install_entry();
         }
+        // An old launcher that put this one in place waits for its sign of life; the games it
+        // starts need not know
+        let ready = std::env::var_os(selfupdate::READY_VARIABLE).map(PathBuf::from);
+        std::env::remove_var(selfupdate::READY_VARIABLE);
+        let updater = selfupdate::Updater::new(&layout);
         let mut app = Self {
             t: i18n::texts(config.settings.language),
             installed: install::installed(&layout),
@@ -203,8 +226,13 @@ impl App {
             downloads: Vec::new(),
             games: Vec::new(),
             toast: None,
+            prepared: updater.prepared().map(|p| p.version),
+            updater,
+            startup: None,
             update: None,
-            updated: false,
+            update_failed: HashSet::new(),
+            ready,
+            frames: 0,
             search: String::new(),
             sort: Sort::LastPlayed,
             list_stable: true,
@@ -228,7 +256,13 @@ impl App {
         }
         app.refresh_index(&cc.egui_ctx);
         app.refresh_official(&cc.egui_ctx);
+        startup::begin(&mut app, &cc.egui_ctx);
         app
+    }
+
+    /// Whether this launcher replaces itself with new ones, at start and for the next start.
+    pub fn updates_itself(&self) -> bool {
+        self.config.settings.check_updates && self.updater.can_replace()
     }
 
     pub fn french(&self) -> bool {
@@ -613,18 +647,53 @@ impl App {
         self.play_version(ctx, &id, &version);
     }
 
-    pub fn start_update(&mut self, ctx: &egui::Context) {
-        let Some(entry) = self.index.as_ref().and_then(selfupdate::newer).cloned() else {
+    /// The launcher of the index newer than this one, if any.
+    pub fn launcher_offered(&self) -> Option<&crate::index::LauncherEntry> {
+        self.index
+            .as_ref()
+            .filter(|_| !self.index_offline)
+            .and_then(|index| self.updater.offered(index))
+    }
+
+    /// Downloads and checks the new launcher for the next start; `manual` when the button asked.
+    pub fn start_update(&mut self, ctx: &egui::Context, manual: bool) {
+        if self.update.is_some() {
+            return;
+        }
+        let Some(entry) = self.launcher_offered().cloned() else {
             return;
         };
+        if self.prepared.as_ref() == Some(&entry.version) {
+            return;
+        }
         let progress = Arc::new(Progress::default());
-        let (layout, shared) = (self.layout.clone(), progress.clone());
-        self.update = Some((
+        let (updater, shared) = (self.updater.clone(), progress.clone());
+        self.update = Some(Update {
+            version: entry.version.clone(),
             progress,
-            Job::spawn(ctx, move || {
-                selfupdate::apply(&layout, &entry, &shared).map_err(|e| e.to_string())
+            job: Job::spawn(ctx, move || {
+                updater
+                    .prepare(&entry, &shared)
+                    .map(|p| p.version)
+                    .map_err(|e| e.to_string())
             }),
-        ));
+            manual,
+        });
+    }
+
+    /// After each reading of the index, a newer launcher is prepared for the next start,
+    /// without a word: the side bar then offers to restart.
+    fn prepare_newer(&mut self, ctx: &egui::Context) {
+        if self.startup.is_some() || !self.updates_itself() || self.snapshots.is_some() {
+            return;
+        }
+        // Nothing newer, or it failed already in this session
+        let nothing = self
+            .launcher_offered()
+            .is_none_or(|entry| self.update_failed.contains(&entry.version));
+        if !nothing {
+            self.start_update(ctx, false);
+        }
     }
 
     /// Reads what the threads finished.
@@ -638,6 +707,7 @@ impl App {
                     self.index_offline = offline;
                     self.index_error = None;
                     self.after_index(ctx);
+                    self.prepare_newer(ctx);
                 }
                 Err(e) => self.index_error = Some(e),
             }
@@ -710,11 +780,16 @@ impl App {
             }
         }
 
-        if let Some(result) = self.update.as_ref().and_then(|(_, job)| job.poll()) {
-            self.update = None;
+        if let Some(result) = self.update.as_ref().and_then(|u| u.job.poll()) {
+            let update = self.update.take().expect("polled");
             match result {
-                Ok(()) => self.updated = true,
-                Err(e) => self.error(format!("{}: {e}", self.t.update_failed)),
+                Ok(version) => self.prepared = Some(version),
+                Err(e) => {
+                    self.update_failed.insert(update.version);
+                    if update.manual {
+                        self.error(format!("{}: {e}", self.t.update_failed));
+                    }
+                }
             }
         }
 
@@ -783,7 +858,17 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        // The first frame is on screen: the old launcher that waits may quit
+        self.frames += 1;
+        if self.frames == 2 {
+            if let Some(ready) = self.ready.take() {
+                selfupdate::signal_ready(&ready);
+            }
+        } else if self.frames == 1 && self.ready.is_some() {
+            ctx.request_repaint();
+        }
         self.poll(&ctx);
+        startup::poll(self, &ctx);
         signin::poll(self);
         let id = self.selected();
         if let Some(installation) = self.config.get(&id).cloned() {
@@ -799,7 +884,11 @@ impl eframe::App for App {
                 )
             });
         }
-        if !self.downloads.is_empty() || self.update.is_some() || !self.games.is_empty() {
+        if !self.downloads.is_empty()
+            || self.update.is_some()
+            || self.startup.is_some()
+            || !self.games.is_empty()
+        {
             ctx.request_repaint_after(Duration::from_millis(250));
         } else {
             ctx.request_repaint_after(Duration::from_secs(5));

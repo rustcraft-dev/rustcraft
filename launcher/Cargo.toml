@@ -1,5 +1,7 @@
 [package]
 name = "rustcraft-launcher"
+# Not the version the launcher says: the CI counts it (tools/dev/launcher_version.py, `0.N`) and
+# builds it in RUSTCRAFT_LAUNCHER_VERSION (src/selfupdate.rs)
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
@@ -32,9 +34,14 @@ hex = "0.4"
 flate2 = "1"
 tar = "0.4"
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
-self-replace = "1"
+# The signature of a new launcher; sha2 is the one it uses already
+ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 sys-locale = "0.3"
 open = "5"
+
+# A running binary cannot be overwritten on Windows: it moves it aside first
+[target.'cfg(windows)'.dependencies]
+self-replace = "1"
 
 [dev-dependencies]
 tempfile = "3"

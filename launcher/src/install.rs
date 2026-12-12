@@ -82,6 +82,8 @@ impl Progress {
 pub enum Error {
     NoBuildForThisSystem,
     Checksum,
+    /// A launcher without the CI's valid signature.
+    Signature,
     Cancelled,
     NoGameInArchive,
     Network(String),
@@ -93,6 +95,7 @@ impl std::fmt::Display for Error {
         match self {
             Error::NoBuildForThisSystem => write!(f, "no build of this version for this system"),
             Error::Checksum => write!(f, "the download is damaged (SHA-256 differs)"),
+            Error::Signature => write!(f, "the signature of the new launcher is missing or wrong"),
             Error::Cancelled => write!(f, "cancelled"),
             Error::NoGameInArchive => write!(f, "the archive holds no game"),
             Error::Network(e) => write!(f, "network: {e}"),
@@ -408,6 +411,7 @@ pub(crate) mod tests {
                 url,
                 size: fs::metadata(archive).unwrap().len(),
                 sha256: sha256_of(archive).unwrap(),
+                signature: None,
             },
         );
         Build {

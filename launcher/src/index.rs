@@ -32,6 +32,10 @@ pub struct File {
     pub url: String,
     pub size: u64,
     pub sha256: String,
+    /// The ed25519 signature of a launcher's binary, in hex (`selfupdate::signed_message`); the
+    /// archives of the game have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signature: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

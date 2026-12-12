@@ -11,13 +11,21 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::{dialogs, installations, signin, App, Dialog, Download, Job, Page, Tab};
+use super::{
+    dialogs, installations, signin,
+    startup::{Phase, Startup},
+    App, Dialog, Download, Job, Page, Tab,
+};
 use crate::install::{Progress, Stage};
 
 pub const VARIABLE: &str = "RUSTCRAFT_LAUNCHER_SNAPSHOTS";
 
+/// The version of a sample new launcher.
+const SAMPLE_LAUNCHER: &str = "0.3";
+
 const STEPS: &[&str] = &[
     "play",
+    "update-ready",
     "download",
     "download-elsewhere",
     "installations",
@@ -37,6 +45,10 @@ const STEPS: &[&str] = &[
     "sign-in-offline",
     "recovery",
     "account-menu",
+    "startup-checking",
+    "startup-download",
+    "startup-verify",
+    "startup-restart",
 ];
 
 pub struct Snapshots {
@@ -168,6 +180,8 @@ fn enter(app: &mut App, ctx: &egui::Context, step: &str) {
         .unwrap_or_default();
     app.form = None;
     app.sign_in = None;
+    app.startup = None;
+    app.prepared = None;
     app.page = Page::Game;
     match step {
         "play" => app.tab = Tab::Play,
@@ -260,6 +274,34 @@ fn enter(app: &mut App, ctx: &egui::Context, step: &str) {
             app.tab = Tab::Play;
             sample_account(app);
             app.open_account_menu = true;
+        }
+        // A launcher prepared for the next start: the button of the side bar
+        "update-ready" => {
+            app.tab = Tab::Play;
+            app.prepared = Some(SAMPLE_LAUNCHER.into());
+        }
+        // The update screen at start, in each of its states
+        "startup-checking" => app.startup = Some(Startup::new(Phase::Checking)),
+        "startup-download" | "startup-verify" => {
+            let progress = std::sync::Arc::new(Progress::default());
+            progress.total.store(14_200_000, Ordering::Relaxed);
+            progress.done.store(6_100_000, Ordering::Relaxed);
+            progress.set(if step == "startup-download" {
+                Stage::Downloading
+            } else {
+                Stage::Verifying
+            });
+            app.startup = Some(Startup::new(Phase::Installing {
+                version: SAMPLE_LAUNCHER.into(),
+                progress,
+                job: None,
+            }));
+        }
+        "startup-restart" => {
+            app.startup = Some(Startup::new(Phase::Restarting {
+                version: SAMPLE_LAUNCHER.into(),
+                handoff: None,
+            }))
         }
         _ => {}
     }

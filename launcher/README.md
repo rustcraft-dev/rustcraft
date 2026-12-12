@@ -33,7 +33,49 @@ deletes every copy, or the shared settings would bring one back.
 
 Its files: `~/.local/share/rustcraft-launcher` (`%APPDATA%\rustcraft-launcher`): `launcher.json`,
 `versions/`, `downloads/`, `profiles/`, `shared/` (the settings shared by the installations),
-`logs/`, `backups/` (worlds copied before a newer format opens them), `cache/`.
+`logs/`, `backups/` (worlds copied before a newer format opens them), `cache/`, `update/` (its own
+updates, below).
+
+## Its version and its updates
+
+The launcher's version has two numbers, as the game's: `0.N`, shown `v0.N`. The CI counts it
+(`tools/dev/launcher_version.py`): N is 1 plus the number of commits that touched `launcher/` since
+the commit `BASE` of the script (release 0.28.0, when the launchers installed said `0.1.0`), so a
+nightly that does not touch `launcher/` keeps the number of the one before and offers nothing new.
+`archives.yml` builds it in `RUSTCRAFT_LAUNCHER_VERSION` (read by `option_env!` in
+`src/selfupdate.rs`) and `nightly.yml` publishes it in `rustcraft-launcher.json`, which the index
+copies (`docs/how-to/cut-a-release.md`, "The launcher's index"). A build without it, as on a
+developer's computer, says `0.2-dev` and never updates itself. `Cargo.toml`'s version is not used.
+
+Signature: the job of `nightly.yml` that publishes the launcher signs each binary with ed25519
+(`openssl pkeyutl -sign -rawin`, the private key in the secret `LAUNCHER_SIGNING_KEY`, written to a
+file of the runner only for that step) over `rustcraft-launcher\n<version>\n<system>\n<sha256>\n`,
+so that a signed binary cannot pass for another version or system. The signature (hex) is in the
+launcher's entry of the index, beside the SHA-256 of each file. The launcher embeds the public key
+(`PUBLIC_KEY_HEX`) and refuses a new launcher without a valid signature, before downloading it and
+again before putting it in place. `nightly_release.py` refuses a key that is not the one embedded.
+
+The update, with "Update the launcher automatically" on (Settings, the default; `check_updates` in
+`launcher.json`):
+
+1. At start, an update screen waits for the index at most 3 s. A newer launcher for this system,
+   not refused: it is downloaded (with its progress), its SHA-256 and signature are checked, the
+   running binary is copied to `update/previous` and the new one put in its place (on Windows,
+   `self-replace` moves the running one aside first), and it is started at once. Nothing newer, the
+   index late, out of reach or read from the cache: the window opens straight away.
+2. The new launcher is given `RUSTCRAFT_LAUNCHER_READY=<file>` and writes it after its first frame;
+   the old one then quits. If it quits first, or writes nothing within 15 s (it is stopped), the
+   old one puts `update/previous` back, opens its window as usual, says so, and writes the
+   version to `update/refused.json`: it is never offered again, only a newer one.
+3. While the launcher runs, each reading of the index (every 30 min) that finds a newer launcher
+   downloads and checks it in the background into `update/rustcraft-launcher-<version>` with
+   `update/prepared.json`. The side bar then shows "Restart to update" (greyed while a game it
+   started runs: it never restarts by itself). The next start, or that button, puts it in place
+   after checking its bytes and signature again, without downloading it again, then as in 2.
+
+Off, a new launcher is only offered by a button of the side bar ("Update the launcher to v0.N"),
+which prepares it, then "Restart to update". A launcher in a folder it cannot write (Program Files,
+`/usr/bin`) never replaces itself: the button opens the download of the new binary instead.
 
 ## Build and run
 
@@ -53,12 +95,20 @@ Environment variables, for development and tests:
 - `RUSTCRAFT_LAUNCHER_INDEX`: an index at another URL, or a file;
 - `RUSTCRAFT_LAUNCHER_HUB`: another hub, or a folder holding `v1/status`; accounts are made on
   it only when it is `https://`, or `http://` to this computer, else on the official hub;
+- `RUSTCRAFT_LAUNCHER_VERSION` and `RUSTCRAFT_LAUNCHER_PUBLIC_KEY`, at build time only: the version
+  (see above) and another public key (hex) for the signatures, to try an update from end to end
+  with a key of one's own (`openssl genpkey -algorithm ed25519`): build an old launcher (`0.2`)
+  and a new one (`0.3`) with the same key, sign the new one as `nightly_release.py` does, point
+  `RUSTCRAFT_LAUNCHER_INDEX` to an index whose `launcher` names it by its path, and run a copy of
+  the old one in a `RUSTCRAFT_LAUNCHER_HOME` of its own. The key is read when the launcher is
+  built, never at run time, so nothing on a player's computer can change it; the CI never sets it;
 - `RUSTCRAFT_LAUNCHER_SNAPSHOTS=<folder>`: shows each screen and window in turn, saves a picture
   of each in the folder and quits, to look at the interface. Headless, from the repository:
   `RUSTCRAFT_LAUNCHER_SNAPSHOTS=/tmp/snaps tools/dev/headless.sh 90 launcher/target/debug/rustcraft-launcher`.
   The "download" steps pretend to download the newest nightly of the index, at a steady pace;
   the side bar shows a sample account and sample friends; the sign-in steps show the forms with
-  sample values, an error, a request under way and a recovery code, and ask no hub.
+  sample values, an error, a request under way and a recovery code, and ask no hub; the update
+  steps show the restart button and the update screen in each state, and update nothing.
 
 On Linux its first start adds a menu entry and an icon to `~/.local/share/applications` and
 `icons/`.

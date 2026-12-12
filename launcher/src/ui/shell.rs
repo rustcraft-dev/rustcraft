@@ -5,7 +5,7 @@
 use egui::{pos2, vec2, Align2, Rect, RichText, Sense, Ui, UiBuilder};
 
 use super::{
-    assets, installations, news, play, settings, signin,
+    assets, installations, news, play, settings, signin, startup,
     theme::{self, c},
     widgets::{self, Button},
     App, Page, Tab,
@@ -29,6 +29,10 @@ pub fn window(app: &mut App, ui: &mut Ui) {
     egui::CentralPanel::default()
         .frame(egui::Frame::new().fill(c::BG))
         .show(ui, |ui| {
+            if app.startup.is_some() {
+                startup::screen(app, ui);
+                return;
+            }
             let full = ui.max_rect();
             let side = Rect::from_min_max(full.min, pos2(full.left() + SIDEBAR, full.bottom()));
             let main = Rect::from_min_max(pos2(side.right(), full.top()), full.max);
@@ -443,14 +447,49 @@ fn background_downloads(app: &App) -> Vec<String> {
         .collect()
 }
 
+/// What the foot of the side bar says of the launcher's own update.
+enum UpdateRow {
+    None,
+    /// A new launcher is prepared: the button that restarts on it.
+    Restart,
+    /// The button asked for one, which downloads.
+    Progress(f32),
+    /// The button that prepares `version`, when the launcher does not update itself.
+    Offer(String),
+    /// The launcher cannot replace itself: the button that downloads `version` from `url`.
+    Download(String, String),
+}
+
+fn update_row(app: &App) -> UpdateRow {
+    if app.prepared.is_some() {
+        return UpdateRow::Restart;
+    }
+    match &app.update {
+        Some(update) if update.manual => return UpdateRow::Progress(update.progress.fraction()),
+        Some(_) => return UpdateRow::None,
+        None => {}
+    }
+    let Some(entry) = app.launcher_offered() else {
+        return UpdateRow::None;
+    };
+    if !app.updater.can_replace() {
+        return match entry.files.get(crate::paths::platform_key()) {
+            Some(file) => UpdateRow::Download(entry.version.clone(), file.url.clone()),
+            None => UpdateRow::None,
+        };
+    }
+    // Updating itself, it prepares the new one without a word, and offers it after a failure
+    if !app.updates_itself() || app.update_failed.contains(&entry.version) {
+        UpdateRow::Offer(entry.version.clone())
+    } else {
+        UpdateRow::None
+    }
+}
+
 fn foot_height(app: &App) -> f32 {
     let mut height = 46.0;
     height += background_downloads(app).len() as f32 * 38.0;
-    if app.updated
-        || app.update.is_some()
-        || (app.config.settings.check_updates
-            && app.index.as_ref().and_then(selfupdate::newer).is_some())
-    {
+    if !matches!(update_row(app), UpdateRow::None) {
         height += 40.0;
     }
     if app.index_offline || (app.index.is_none() && app.index_error.is_some()) {
@@ -503,41 +542,45 @@ fn foot(app: &mut App, ui: &mut Ui) {
         app.page = Page::Game;
         app.tab = Tab::Play;
     }
-    if app.updated {
-        if ui
-            .add(
-                Button::primary(t.restart_to_update)
-                    .small()
-                    .min_size(vec2(ui.available_width(), 32.0)),
-            )
-            .clicked()
-        {
-            let _ = selfupdate::restart();
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    let full = vec2(ui.available_width(), 32.0);
+    match update_row(app) {
+        UpdateRow::None => {}
+        // Never while a game the launcher started runs: the player chooses when
+        UpdateRow::Restart => {
+            let playing = !app.games.is_empty();
+            let button = ui.add_enabled(
+                !playing,
+                Button::primary(t.restart_to_update).small().min_size(full),
+            );
+            let button = if playing {
+                button.on_disabled_hover_text(t.restart_after_game)
+            } else {
+                button
+            };
+            if button.clicked() {
+                startup::restart(app, &ctx);
+            }
         }
-    } else if let Some((progress, _)) = &app.update {
-        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::hover());
-        widgets::progress(
-            ui.painter(),
-            rect.shrink2(vec2(10.0, 11.0)),
-            progress.fraction(),
-        );
-    } else if let Some(entry) = app
-        .index
-        .as_ref()
-        .filter(|_| app.config.settings.check_updates)
-        .and_then(selfupdate::newer)
-    {
-        let label = fill(t.launcher_update, &[&entry.version]);
-        if ui
-            .add(
-                Button::new(label)
-                    .small()
-                    .min_size(vec2(ui.available_width(), 32.0)),
-            )
-            .clicked()
-        {
-            app.start_update(&ctx);
+        UpdateRow::Progress(fraction) => {
+            let (rect, _) = ui.allocate_exact_size(full, Sense::hover());
+            widgets::progress(ui.painter(), rect.shrink2(vec2(10.0, 11.0)), fraction);
+        }
+        UpdateRow::Offer(version) => {
+            let label = fill(t.launcher_update, &[&selfupdate::shown(&version)]);
+            if ui.add(Button::new(label).small().min_size(full)).clicked() {
+                app.update_failed.remove(&version);
+                app.start_update(&ctx, true);
+            }
+        }
+        UpdateRow::Download(version, url) => {
+            let label = fill(t.download_launcher, &[&selfupdate::shown(&version)]);
+            if ui
+                .add(Button::new(label).small().min_size(full))
+                .on_hover_text(t.download_launcher_hint)
+                .clicked()
+            {
+                let _ = open::that(url);
+            }
         }
     }
     if app.index_offline || (app.index.is_none() && app.index_error.is_some()) {
@@ -548,7 +591,14 @@ fn foot(app: &mut App, ui: &mut Ui) {
     }
     ui.horizontal(|ui| {
         ui.add_space(10.0);
-        ui.label(theme::faint(format!("{} {}", t.launcher, selfupdate::VERSION)).size(12.0));
+        ui.label(
+            theme::faint(format!(
+                "{} {}",
+                t.launcher,
+                selfupdate::shown(selfupdate::VERSION)
+            ))
+            .size(12.0),
+        );
     });
 }
 

@@ -74,6 +74,7 @@ pub fn page(app: &mut App, ui: &mut Ui) {
     ui.add_space(16.0);
     let before = app.config.settings.clone();
     let mut open_folder = false;
+    let can_replace = app.updater.can_replace();
 
     card(ui, t.settings_launcher, |ui| {
         let s = &mut app.config.settings;
@@ -106,6 +107,16 @@ pub fn page(app: &mut App, ui: &mut Ui) {
         separator(ui);
         widgets::check(ui, &mut s.show_nightly, t.show_nightly);
         hint(ui, t.show_nightly_hint);
+        separator(ui);
+        widgets::check(ui, &mut s.check_updates, t.auto_update);
+        hint(
+            ui,
+            if can_replace {
+                t.auto_update_hint
+            } else {
+                t.auto_update_unavailable
+            },
+        );
     });
 
     card(ui, t.settings_folder, |ui| {
@@ -121,7 +132,12 @@ pub fn page(app: &mut App, ui: &mut Ui) {
 
     card(ui, t.settings_about, |ui| {
         ui.label(
-            RichText::new(format!("Rustcraft {} {}", t.launcher, selfupdate::VERSION)).color(c::FG),
+            RichText::new(format!(
+                "Rustcraft {} {}",
+                t.launcher,
+                selfupdate::shown(selfupdate::VERSION)
+            ))
+            .color(c::FG),
         );
         if let Some(at) = app.index_read {
             ui.label(theme::faint(fill(

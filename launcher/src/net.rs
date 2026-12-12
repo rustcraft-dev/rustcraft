@@ -9,7 +9,7 @@ pub fn agent() -> &'static ureq::Agent {
     static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
     AGENT.get_or_init(|| {
         let config = ureq::Agent::config_builder()
-            .user_agent(concat!("rustcraft-launcher/", env!("CARGO_PKG_VERSION")))
+            .user_agent(format!("rustcraft-launcher/{}", crate::selfupdate::VERSION))
             .timeout_connect(Some(Duration::from_secs(10)))
             .timeout_recv_response(Some(Duration::from_secs(20)))
             // A stalled download fails instead of hanging; a slow one goes on

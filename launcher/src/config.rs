@@ -123,7 +123,9 @@ pub enum Language {
 pub struct Settings {
     /// Account, keys, video, sound and skin are the same in every installation.
     pub share_settings: bool,
-    /// Look for a new launcher at start.
+    /// The launcher updates itself: at start, and prepares a new one for the next start while
+    /// it runs. Off, a new launcher is only offered by a button. (The name of a launcher that
+    /// only looked for one, kept for the files it wrote.)
     pub check_updates: bool,
     /// Download a new nightly as soon as the index has one.
     pub prefetch_nightly: bool,
