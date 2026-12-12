@@ -2146,6 +2146,21 @@ mod bodies {
             json!({ "op": "body_build", "body": "claude", "shapes": shapes }),
         );
         let state = finished(&mut desk, "claude");
+        // in creative, a stack taken from the catalog for a block is used again for the next
+        // block of its kind, not one more taken each time
+        {
+            let player = claude_player(&desk);
+            for id in blocks.iter().take(2) {
+                let item = crate::agent::brain::build::item_of(*id).unwrap();
+                let stacks = player
+                    .inventory
+                    .inner
+                    .values()
+                    .filter(|stack| stack.item_id == item)
+                    .count();
+                assert!(stacks <= 1, "{stacks} stacks of {}", item.name());
+            }
+        }
         assert_eq!(state["order"]["state"], "done", "{state}");
         let world_map = desk.app.world().resource::<ServerWorldMap>();
         for (cell, block) in &cells {
@@ -2424,6 +2439,153 @@ mod bodies {
         assert!(!world_map.players[&id].is_dead(), "the body died first");
         assert!(!world_map.mobs.contains_key(&mob), "the hostile is dead");
         assert!(desk.player().health >= health, "the player was struck");
+    }
+
+    /// Kills the player `id`, as a fall into the void would.
+    fn kill(desk: &mut Desk, id: u64) {
+        let mut world_map = desk.app.world_mut().resource_mut::<ServerWorldMap>();
+        let player = world_map.players.get_mut(&id).unwrap();
+        player.invulnerable_ticks = 0;
+        player.hurt(1000, shared::players::game_mode::DamageSource::Void);
+        assert!(player.is_dead());
+    }
+
+    fn is_busy(desk: &Desk) -> bool {
+        desk.app
+            .world()
+            .resource::<AgentBridge>()
+            .bodies
+            .brain(super::super::body::Body::Claude)
+            .is_busy()
+    }
+
+    /// The bug caught: a body that died lost its task (or played it as a ghost), and nothing
+    /// remembered where its things lie. Killed half way through a walk, the Claude player comes
+    /// back and ends the walk (doctrine `after: resume`, the default), and the bodies remember
+    /// where it died; with `after: ask`, it comes back and waits, until Claude resumes it.
+    #[test]
+    fn a_body_that_dies_during_a_task_comes_back_to_it_as_its_doctrine_says() {
+        let mut desk = desk();
+        spawn(&mut desk);
+        let id = desk
+            .app
+            .world()
+            .resource::<AgentBridge>()
+            .bodies
+            .claude()
+            .unwrap();
+        let goal = Vec3::new(-12.5, 1.0, 12.5);
+        let walk = json!({ "op": "body_go", "body": "claude", "to": goal.to_array() });
+        desk.done(MAIN_THREAD, walk.clone());
+        for _ in 0..5 {
+            desk.app.update();
+        }
+        kill(&mut desk, id);
+        let state = finished(&mut desk, "claude");
+        assert_eq!(state["order"]["state"], "done", "{state}");
+        assert!(feet_of(&claude_player(&desk)).distance(goal) < 1.0);
+        let remembered = desk.done(
+            MAIN_THREAD,
+            json!({ "op": "body_memory", "body": "claude", "kind": "death", "within": 1000.0 }),
+        );
+        assert!(
+            remembered["things"]
+                .as_array()
+                .is_some_and(|things| !things.is_empty()),
+            "{remembered}"
+        );
+
+        // asked first: it comes back, and waits
+        desk.done(
+            MAIN_THREAD,
+            json!({ "op": "body_doctrine", "body": "claude", "after": "ask" }),
+        );
+        let back = Vec3::new(10.5, 1.0, -10.5);
+        desk.done(
+            MAIN_THREAD,
+            json!({ "op": "body_go", "body": "claude", "to": back.to_array() }),
+        );
+        for _ in 0..5 {
+            desk.app.update();
+        }
+        kill(&mut desk, id);
+        desk.until(|desk| !claude_player(desk).is_dead());
+        let respawned = feet_of(&claude_player(&desk));
+        for _ in 0..shared::TICKS_PER_SECOND * 2 {
+            desk.app.update();
+        }
+        assert!(is_busy(&desk), "the walk waits");
+        assert!(
+            feet_of(&claude_player(&desk)).distance(respawned) < 0.5,
+            "it waited where it came back"
+        );
+        desk.done(
+            MAIN_THREAD,
+            json!({ "op": "body_control", "body": "claude", "action": "resume" }),
+        );
+        let state = finished(&mut desk, "claude");
+        assert_eq!(state["order"]["state"], "done", "{state}");
+        assert!(feet_of(&claude_player(&desk)).distance(back) < 1.0);
+    }
+
+    /// The bug caught: the board of the team was lost when the world closed. Saved with the
+    /// memory of the bodies, it is read back as it was.
+    #[test]
+    fn the_team_board_is_loaded_back_as_it_was_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut bodies = super::super::body::Bodies::default();
+        bodies.attach_memory(Some(dir.path().to_path_buf()));
+        bodies.board.chest = Some(IVec3::new(3, 64, -7));
+        bodies.board.notes.push("the oaks are north".to_string());
+        bodies
+            .board
+            .doing
+            .insert("Claude".to_string(), "mining".to_string());
+        bodies.save_memory();
+        let mut again = super::super::body::Bodies::default();
+        again.attach_memory(Some(dir.path().to_path_buf()));
+        assert_eq!(again.board, bodies.board);
+    }
+
+    /// The bug caught: the body of an agent appeared beside the player wherever its work was,
+    /// or anywhere in survival. Started with a place of work, it appears near it in creative;
+    /// in survival, one whose work is far from the player appears beside the player.
+    #[test]
+    fn the_body_of_an_agent_appears_near_its_work_as_the_mode_allows() {
+        let positions = |desk: &mut Desk, at: [i32; 3]| -> Vec3 {
+            let started = desk.done(
+                MAIN_THREAD,
+                json!({ "op": "start_agent", "title": "Wood", "task": "gather wood", "body": true, "at": at }),
+            );
+            let name = started["body"].as_str().unwrap().to_string();
+            for _ in 0..3 {
+                desk.app.update();
+            }
+            let world_map = desk.app.world().resource::<ServerWorldMap>();
+            let body = world_map
+                .players
+                .values()
+                .find(|player| player.name == name)
+                .expect("spawned");
+            feet_of(body)
+        };
+        let mut desk = desk();
+        desk.app
+            .world_mut()
+            .resource_mut::<ServerWorldMap>()
+            .game_mode = GameMode::Creative;
+        let work = IVec3::new(20, 1, -20);
+        let feet = positions(&mut desk, work.to_array());
+        assert!(feet.distance(work.as_vec3()) < 6.0, "near its work: {feet}");
+
+        let mut desk = self::desk();
+        let far = (super::super::body::WORK_NEAR as i32 + 16, 1, 0);
+        let feet = positions(&mut desk, [far.0, far.1, far.2]);
+        let host = feet_of(desk.player());
+        assert!(
+            feet.distance(host) < 8.0,
+            "beside the player, not at {feet}"
+        );
     }
 
     /// The bug caught: `body_state` with `wait` slept through a danger until the order ended.
@@ -2723,6 +2885,33 @@ mod bodies {
             news.extend(desk.news());
         }
         news
+    }
+
+    /// The bug caught: the task of a piloted player went on, or the server stumbled, once the
+    /// player left the world. Gone half way through a walk, the hand is let go and the task
+    /// stops, said failed.
+    #[test]
+    fn a_piloted_player_who_leaves_ends_its_task() {
+        let mut desk = desk();
+        take_and_walk(&mut desk);
+        {
+            let mut world_map = desk.app.world_mut().resource_mut::<ServerWorldMap>();
+            world_map.players.remove(&HOST);
+        }
+        for _ in 0..5 {
+            desk.app.update();
+        }
+        let bridge = desk.app.world().resource::<AgentBridge>();
+        assert!(!bridge.bodies.piloting(), "the hand was let go");
+        let brain = bridge.bodies.brain(super::super::body::Body::Player);
+        assert!(!brain.is_busy(), "the task stopped");
+        assert!(
+            matches!(
+                brain.last().map(|ended| &ended.outcome),
+                Some(crate::agent::brain::tasks::Outcome::Failed(_))
+            ),
+            "said failed"
+        );
     }
 
     /// The bug caught: the hand of the player was simulated on the server instead of played by

@@ -243,6 +243,14 @@ fn agent_tools() -> Vec<Value> {
                             plays with the `body_` tools until it ends.",
                     },
                     "role": { "enum": ["miner", "lumberjack", "farmer", "guard", "builder"] },
+                    "at": {
+                        "type": "array",
+                        "items": { "type": "integer" },
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "description": "Where its work is: its body appears near there (in \
+                            survival, only near you; beside you without).",
+                    },
                 },
                 "required": ["title", "task"],
                 "additionalProperties": false,

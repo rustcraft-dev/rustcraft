@@ -48,6 +48,9 @@ pub trait Skill: Send + Sync {
     fn tick(&mut self, ctx: &SkillCtx) -> Step;
     /// A short line for the quest card and the events ("mining iron 3/5").
     fn progress(&self) -> String;
+    /// Told it is given back the turn after its body died and came back: it starts again the
+    /// count of the time its gesture under way may take (the way back is long).
+    fn resumed(&mut self) {}
     /// The blocks it still lays, in order, for the ghost of a plan in the game: none but for a
     /// build.
     fn remaining_cells(&self) -> Vec<(bevy::math::IVec3, shared::world::BlockId)> {

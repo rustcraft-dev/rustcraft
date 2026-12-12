@@ -81,14 +81,14 @@ pub enum Posture {
     Ignore,
 }
 
-/// What a body does once a fight is over.
+/// What a body does once a fight is over, or once it came back after it died.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum After {
     /// It picks its task up where it was.
     #[default]
     Resume,
-    /// It waits for Claude to tell it to go on.
+    /// It waits for Claude to tell it to go on (after a death, whatever it was doing waits).
     Ask,
 }
 

@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 use bevy::math::{IVec3, Vec3};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use shared::claude::{ThreadId, MAIN_THREAD};
 use shared::messages::PlayerId;
@@ -469,6 +469,21 @@ impl Skill for OrderSkill {
     }
 }
 
+/// An agent started with a body, which appears at the next tick.
+struct PendingAgent {
+    thread: ThreadId,
+    role: Option<BodyRole>,
+    title: String,
+    /// Its place of work, which it appears near.
+    at: Option<IVec3>,
+}
+
+/// How far from the player the body of an agent may appear, in survival, in blocks: further,
+/// it appears beside the player, as a player joins near the others.
+pub const WORK_NEAR: f32 = 48.0;
+/// The file the board of the team is saved in, beside the memory of the bodies.
+pub const TEAM_BOARD_FILE: &str = "team_board.json";
+
 /// The brain of a body and what is watched of it from a tick to the next.
 #[derive(Default)]
 pub struct BodyMind {
@@ -498,7 +513,7 @@ pub struct Bodies {
     /// The bodies of the agents, by thread.
     agents: BTreeMap<ThreadId, AgentBody>,
     /// The agents started with a body, theirs to spawn at the next tick.
-    pending_agents: Vec<(ThreadId, Option<BodyRole>, String)>,
+    pending_agents: Vec<PendingAgent>,
     /// The board the team of bodies shares (`team_board`).
     pub(crate) board: TeamBoard,
     /// The `body_state` that wait for an order to end: the body, and the ticks they still wait.
@@ -513,6 +528,8 @@ pub struct Bodies {
     memory_dir: Option<PathBuf>,
     /// Whether the memory changed since it was saved.
     memory_changed: bool,
+    /// The board as it was last saved or loaded.
+    board_saved: TeamBoard,
     /// The ticks the bodies played.
     now: u64,
     /// What happened to the bodies, not yet told to Claude.
@@ -534,6 +551,7 @@ impl Default for Bodies {
             memory: WorldMemory::default(),
             memory_dir: None,
             memory_changed: false,
+            board_saved: TeamBoard::default(),
             now: 0,
             events: Vec::new(),
         }
@@ -582,15 +600,20 @@ impl Bodies {
     /// Whether the agent `thread` has a body, or will at the next tick.
     pub fn has_body(&self, thread: ThreadId) -> bool {
         self.agents.contains_key(&thread)
-            || self.pending_agents.iter().any(|(of, _, _)| *of == thread)
+            || self
+                .pending_agents
+                .iter()
+                .any(|agent| agent.thread == thread)
     }
 
-    /// Asks a body for the agent `thread`, of `role`, spawned at the next tick: or why not.
+    /// Asks a body for the agent `thread`, of `role`, spawned at the next tick near `at`, its
+    /// place of work (beside the player without): or why not.
     pub fn ask_body(
         &mut self,
         thread: ThreadId,
         role: Option<BodyRole>,
         title: &str,
+        at: Option<IVec3>,
     ) -> Result<String, String> {
         let bodies = self.agents.len() + self.pending_agents.len();
         if bodies >= MAX_AGENTS {
@@ -598,7 +621,12 @@ impl Bodies {
                 "{bodies} agents have a body already, the most at once"
             ));
         }
-        self.pending_agents.push((thread, role, title.to_string()));
+        self.pending_agents.push(PendingAgent {
+            thread,
+            role,
+            title: title.to_string(),
+            at,
+        });
         Ok(agent_body_name(thread))
     }
 
@@ -610,21 +638,29 @@ impl Bodies {
         }
         self.save_memory();
         self.memory = dir.as_deref().map(WorldMemory::load).unwrap_or_default();
+        self.board = dir.as_deref().map(TeamBoard::load).unwrap_or_default();
+        self.board_saved = self.board.clone();
         self.memory_dir = dir;
         self.memory_changed = false;
     }
 
-    /// Saves the memory of the bodies, if it changed.
+    /// Saves the memory of the bodies and the board of the team, those that changed.
     pub fn save_memory(&mut self) {
-        if !self.memory_changed {
+        let Some(dir) = &self.memory_dir else {
             return;
-        }
-        if let Some(dir) = &self.memory_dir {
+        };
+        if self.memory_changed {
             if let Err(err) = self.memory.save(dir) {
                 bevy::log::warn!("The memory of Claude's bodies could not be saved: {err}");
             }
+            self.memory_changed = false;
         }
-        self.memory_changed = false;
+        if self.board != self.board_saved {
+            if let Err(err) = self.board.save(dir) {
+                bevy::log::warn!("The board of Claude's team could not be saved: {err}");
+            }
+            self.board_saved = self.board.clone();
+        }
     }
 
     /// The player of `body`, if Claude may play it now; else why not.
@@ -1143,11 +1179,24 @@ impl Bodies {
         let Some(host) = host else {
             return;
         };
-        for (thread, role, title) in std::mem::take(&mut self.pending_agents) {
+        for pending in std::mem::take(&mut self.pending_agents) {
+            let PendingAgent {
+                thread,
+                role,
+                title,
+                at,
+            } = pending;
             let Some(player) = world_map.players.get(&host) else {
                 continue;
             };
-            let Some(feet) = spot_beside(&world_map.chunks, player) else {
+            // near its place of work, if a player may be there: anywhere loaded in creative,
+            // within `WORK_NEAR` of the player in survival, on ground with room; else beside
+            // the player
+            let creative = player.game_mode.is_creative();
+            let near_work = at
+                .filter(|at| creative || at.as_vec3().distance(player.position) <= WORK_NEAR)
+                .and_then(|at| spot_near(&world_map.chunks, at));
+            let Some(feet) = near_work.or_else(|| spot_beside(&world_map.chunks, player)) else {
                 continue;
             };
             let look = bots::HabitantLook {
@@ -1207,8 +1256,7 @@ impl Bodies {
             self.forget(Body::Agent(thread));
             self.board.doing.remove(&agent_body_name(thread));
         }
-        self.pending_agents
-            .retain(|(thread, _, _)| working(*thread));
+        self.pending_agents.retain(|agent| working(agent.thread));
     }
 
     /// Watches the body `body`, played as `id`: what it sees goes to the memory, where it died
@@ -1328,7 +1376,8 @@ fn agent_body_name(thread: ThreadId) -> String {
 }
 
 /// What the bodies of a team share: who does what, their common chest, what they lack.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct TeamBoard {
     /// What each one does, by name.
     pub doing: BTreeMap<String, String>,
@@ -1344,6 +1393,24 @@ pub struct TeamBoard {
 const MOST_NOTES: usize = 20;
 
 impl TeamBoard {
+    /// The board saved in the folder `dir`, or an empty one.
+    pub fn load(dir: &std::path::Path) -> Self {
+        std::fs::read_to_string(dir.join(TEAM_BOARD_FILE))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    /// Saves the board in the folder `dir`, through a file renamed over the last one.
+    pub fn save(&self, dir: &std::path::Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(dir)?;
+        let text = serde_json::to_string(self).map_err(std::io::Error::other)?;
+        let file = dir.join(TEAM_BOARD_FILE);
+        let partial = file.with_extension("partial");
+        std::fs::write(&partial, text)?;
+        std::fs::rename(partial, file)
+    }
+
     /// The board, the contents of the chest read from the world.
     pub fn view(&self, world_map: &ServerWorldMap) -> Value {
         let contents = self
@@ -1678,6 +1745,32 @@ fn spot_beside(chunks: &ChunkMap, player: &Player) -> Option<Vec3> {
         .map(|cell| Vec3::new(cell.x as f32 + 0.5, cell.y as f32, cell.z as f32 + 0.5))
 }
 
+/// A cell to stand in near `at`, the nearest first: room for a body over solid ground, in
+/// chunks loaded.
+fn spot_near(chunks: &ChunkMap, at: IVec3) -> Option<Vec3> {
+    let loaded =
+        |cell: IVec3| chunks.is_chunk_loaded(shared::world::global_block_to_chunk_pos(&cell));
+    let room = |cell: IVec3| loaded(cell) && chunks.get_block(cell).is_none();
+    let fits =
+        |cell: IVec3| room(cell) && room(cell + IVec3::Y) && is_solid(chunks, cell - IVec3::Y);
+    let mut tries = Vec::new();
+    for radius in 0..=4i32 {
+        for dy in [0, 1, -1, 2, -2, 3, -3] {
+            for dx in -radius..=radius {
+                for dz in -radius..=radius {
+                    if dx.abs().max(dz.abs()) == radius {
+                        tries.push(at + IVec3::new(dx, dy, dz));
+                    }
+                }
+            }
+        }
+    }
+    tries
+        .into_iter()
+        .find(|&cell| fits(cell))
+        .map(|cell| Vec3::new(cell.x as f32 + 0.5, cell.y as f32, cell.z as f32 + 0.5))
+}
+
 trait Flat {
     fn truncate_y(self) -> bevy::math::Vec2;
 }
@@ -1879,7 +1972,8 @@ pub fn tools() -> Vec<Value> {
              `eat`: the food it eats under when idle (of 20, 14; at half, at once). `weapon`: \
              the item it fights with (the best it holds by default). `never_hit`: kinds of \
              mobs it leaves alone; it never strikes a player, a tamed animal nor a peaceful \
-             one. `after`: `resume` its task after a fight (default) or `ask` you first.",
+             one. `after`: `resume` its task after a fight, or once it came back after it died \
+             (default), or `ask` you first.",
             json!({
                 "posture": { "enum": ["defend", "flee", "ignore"] },
                 "protect": { "type": "array", "items": { "type": "string" } },

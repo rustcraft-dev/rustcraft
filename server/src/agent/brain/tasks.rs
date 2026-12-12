@@ -11,7 +11,7 @@ use shared::players::inventory::InventoryAction;
 use shared::TICKS_PER_SECOND;
 
 use super::events::BodyEvent;
-use super::instincts::{Doctrine, Instincts, Reaction};
+use super::instincts::{After, Doctrine, Instincts, Reaction};
 use super::skill::{Skill, SkillCtx, Step};
 use crate::bots::BotOrders;
 
@@ -63,6 +63,8 @@ pub struct Brain {
     slot: Option<u32>,
     /// What happened to the body, until it is taken (`take_events`).
     events: VecDeque<BodyEvent>,
+    /// Whether the body was dead at the last tick: its queue waits for it to come back.
+    dead: bool,
     /// How it fights, flees and eats.
     pub doctrine: Doctrine,
     /// Its instincts, which put the queue on hold.
@@ -168,6 +170,27 @@ impl Brain {
     /// One tick of the body: its instincts first, which may put the queue on hold; then the
     /// queue.
     pub fn play(&mut self, ctx: &SkillCtx) -> Played {
+        // a dead body plays nothing; its queue waits for it to come back, and then plays on, or
+        // waits for Claude (`After::Ask`)
+        let dead = ctx.player().is_some_and(|player| player.is_dead());
+        if dead {
+            if !self.dead && self.is_busy() && self.doctrine.after == After::Ask {
+                self.instincts.held = true;
+                self.emit(BodyEvent::NeedsChoice {
+                    question: "the body died: its task waits; give an order, or \
+                               `body_control` `resume`"
+                        .to_string(),
+                });
+            }
+            self.dead = true;
+            self.stuck = 0;
+            return Played::default();
+        }
+        if std::mem::take(&mut self.dead) {
+            if let Some(skill) = self.queue.front_mut() {
+                skill.resumed();
+            }
+        }
         let mut events = Vec::new();
         let progress = self.current_progress();
         let reaction = self

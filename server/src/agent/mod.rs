@@ -1287,6 +1287,7 @@ fn direct(bridge: &mut AgentBridge, request: Request, player: &str, world: &str)
             task,
             body,
             role,
+            at,
         } => match bridge.link.as_ref() {
             Some(_) if body && bridge.bodies.agent_bodies().count() >= threads::MAX_AGENTS => {
                 Err(format!(
@@ -1305,7 +1306,12 @@ fn direct(bridge: &mut AgentBridge, request: Request, player: &str, world: &str)
                 started.and_then(|agent| {
                     let mut answer = json!({ "agent": agent });
                     if body {
-                        answer["body"] = json!(bridge.bodies.ask_body(agent, role, &title)?);
+                        answer["body"] = json!(bridge.bodies.ask_body(
+                            agent,
+                            role,
+                            &title,
+                            at.map(IVec3::from_array),
+                        )?);
                     }
                     Ok(answer)
                 })

@@ -671,12 +671,8 @@ impl BuildSkill {
         if let Some(slot) = (0..HOTBAR_SLOTS).find(holds) {
             return Ok(slot);
         }
-        if self.creative {
-            return Err(vec![InventoryAction::PickFromCatalog {
-                item,
-                hotbar: BUILD_SLOT,
-            }]);
-        }
+        // from the backpack, in creative too: a stack picked from the catalog for an earlier
+        // block is used again, rather than one more picked
         let mut slots: Vec<u32> = player.inventory.inner.keys().copied().collect();
         slots.sort();
         match slots
@@ -685,6 +681,10 @@ impl BuildSkill {
         {
             Some(slot) => Err(vec![InventoryAction::SwapWithHotbar {
                 slot,
+                hotbar: BUILD_SLOT,
+            }]),
+            None if self.creative => Err(vec![InventoryAction::PickFromCatalog {
+                item,
                 hotbar: BUILD_SLOT,
             }]),
             // none left: the move fails once its time is up
@@ -856,6 +856,10 @@ impl Skill for BuildSkill {
     fn progress(&self) -> String {
         let (done, all) = self.counts();
         format!("building {done}/{all}")
+    }
+
+    fn resumed(&mut self) {
+        self.ticks = 0;
     }
 
     fn remaining_cells(&self) -> Vec<(IVec3, BlockId)> {

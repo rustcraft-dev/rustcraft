@@ -165,6 +165,9 @@ pub enum Request {
         body: bool,
         #[serde(default)]
         role: Option<super::body::BodyRole>,
+        /// Where its work is: its body appears near there.
+        #[serde(default)]
+        at: Option<[i32; 3]>,
     },
     /// The board the team of bodies shares: read it, and write the fields given.
     TeamBoard {
