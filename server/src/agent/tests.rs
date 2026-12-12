@@ -2179,6 +2179,34 @@ mod bodies {
             .expect("a block a hand gets back")
     }
 
+    /// The food that feeds most and does nothing else, read from the content.
+    fn a_wholesome_food() -> shared::world::ItemId {
+        shared::world::ItemId::ENGINE
+            .into_iter()
+            .filter(|item| item.food_effect().is_none() && item.get_max_stack() > 1)
+            .filter_map(|item| Some((item, item.food_value()?.0)))
+            .max_by_key(|(_, food)| *food)
+            .map(|(item, _)| item)
+            .expect("a food")
+    }
+
+    /// Puts a hostile of `kind` that hunts `prey` at `offset` from its feet: its id.
+    fn a_hunter_at(
+        desk: &mut Desk,
+        prey: u64,
+        kind: shared::world::MobKind,
+        offset: Vec3,
+    ) -> shared::world::MobId {
+        let mut world_map = desk.app.world_mut().resource_mut::<ServerWorldMap>();
+        let feet = world_map.players[&prey].position - Vec3::Y * 0.9;
+        let mut mob = shared::world::ServerMob::new(kind, feet + offset);
+        mob.position += Vec3::Y * mob.height / 2.0;
+        mob.target = shared::world::MobTarget::Player(prey);
+        let mob_id = world_map.mobs.keys().max().map_or(1, |id| id + 1);
+        world_map.mobs.insert(mob_id, mob);
+        mob_id
+    }
+
     /// The items `id` holds of `item`.
     fn held(desk: &Desk, id: u64, item: shared::world::ItemId) -> u32 {
         let world_map = desk.app.world().resource::<ServerWorldMap>();
@@ -2276,6 +2304,126 @@ mod bodies {
                 }
             }
         }
+    }
+
+    /// The bug caught: a body low on health before a pack stood and died, went up a pillar and
+    /// stayed there for good, lost its task, or left its pillar standing. Low on health and
+    /// hungry, hunted by a pack, the Claude player goes up a pillar out of their reach and eats
+    /// there; once the pack is gone, it heals, comes down breaking its pillar, and ends the walk
+    /// it was on.
+    #[test]
+    fn a_body_low_on_health_before_a_pack_heals_on_a_pillar_and_resumes_its_task() {
+        use crate::agent::brain::build::item_of;
+        use crate::agent::brain::instincts::Doctrine;
+        let mut desk = desk();
+        spawn(&mut desk);
+        let id = desk
+            .app
+            .world()
+            .resource::<AgentBridge>()
+            .bodies
+            .claude()
+            .unwrap();
+        let food = a_wholesome_food();
+        let block = item_of(a_cheap_block(BlockId::Cobblestone)).unwrap();
+        put_in_slot(&mut desk, id, 0, the_best_weapon());
+        put_stack(&mut desk, id, 1, block, 16);
+        put_stack(&mut desk, id, 2, food, 16);
+        let goal = Vec3::new(-10.5, 1.0, 10.5);
+        desk.done(
+            MAIN_THREAD,
+            json!({ "op": "body_go", "body": "claude", "to": goal.to_array() }),
+        );
+        let ground = {
+            let mut world_map = desk.app.world_mut().resource_mut::<ServerWorldMap>();
+            let player = world_map.players.get_mut(&id).unwrap();
+            player.health = Doctrine::default().retreat - 2;
+            player.food = shared::players::hunger::MAX_FOOD / 2;
+            feet_of(player).y
+        };
+        let kind = a_melee_hunter();
+        for offset in [
+            Vec3::new(5.0, 0.0, 0.0),
+            Vec3::new(-5.0, 0.0, 1.0),
+            Vec3::new(0.0, 0.0, 5.0),
+        ] {
+            a_hunter_at(&mut desk, id, kind, offset);
+        }
+        // up its pillar, out of their reach, it eats
+        let mut highest = ground;
+        let mut pillar = None;
+        desk.until(|desk| {
+            let player = claude_player(desk);
+            let feet = feet_of(&player);
+            if feet.y > highest {
+                highest = feet.y;
+                pillar = Some(feet.floor().as_ivec3());
+            }
+            player.is_dead() || (highest >= ground + 2.0 && held(desk, id, food) < 16)
+        });
+        assert!(!claude_player(&desk).is_dead(), "the body died going up");
+        // the pack goes away (day came, or they lost interest): it comes down once healed, and
+        // walks on
+        desk.app
+            .world_mut()
+            .resource_mut::<ServerWorldMap>()
+            .mobs
+            .clear();
+        desk.until(|desk| claude_player(desk).is_dead() || !is_busy(desk));
+        let player = claude_player(&desk);
+        assert!(!player.is_dead(), "the body died");
+        assert!(
+            player.health > Doctrine::default().retreat,
+            "it healed: {}",
+            player.health
+        );
+        let state = finished(&mut desk, "claude");
+        assert_eq!(state["order"]["state"], "done", "{state}");
+        assert!(
+            feet_of(&player).distance(goal) < 1.5,
+            "the walk went on to its goal: {}",
+            feet_of(&player)
+        );
+        let top = pillar.unwrap();
+        for y in (ground as i32)..top.y {
+            let at = IVec3::new(top.x, y, top.z);
+            assert_eq!(desk.block(at), None, "its pillar left standing at {at}");
+        }
+    }
+
+    /// The bug caught: a body struck at a hostile through the player between them, or with
+    /// the sweep of its sword, and hurt them. With the player of the world in the line of the
+    /// blow, the Claude player steps aside, kills the hostile, and the player keeps its health.
+    #[test]
+    fn a_body_never_strikes_through_a_player_in_its_line_of_fire() {
+        let mut desk = desk();
+        spawn(&mut desk);
+        let id = desk
+            .app
+            .world()
+            .resource::<AgentBridge>()
+            .bodies
+            .claude()
+            .unwrap();
+        put_in_slot(&mut desk, id, 0, the_best_weapon());
+        {
+            let mut world_map = desk.app.world_mut().resource_mut::<ServerWorldMap>();
+            world_map.mobs.clear();
+            let feet = feet_of(&world_map.players[&id]);
+            // the player of the world one step ahead of the body, the hostile behind them
+            let host = world_map.players.get_mut(&HOST).unwrap();
+            host.position = feet + Vec3::new(1.5, host.height / 2.0, 0.0);
+        }
+        let health = desk.player().health;
+        let mob = a_hunter_at(&mut desk, id, a_melee_hunter(), Vec3::new(3.0, 0.0, 0.0));
+        desk.until(|desk| {
+            let world_map = desk.app.world().resource::<ServerWorldMap>();
+            !world_map.mobs.contains_key(&mob) || world_map.players[&id].is_dead()
+        });
+        let world_map = desk.app.world().resource::<ServerWorldMap>();
+        assert!(!world_map.players[&id].is_dead(), "the body died first");
+        assert!(!world_map.mobs.contains_key(&mob), "the hostile is dead");
+        assert!(desk.player().health >= health, "the player was struck");
     }
 
     /// The bug caught: `body_state` with `wait` slept through a danger until the order ended.

@@ -1,12 +1,15 @@
 //! The instincts of a body: a pyramid weighed at every tick, before its queue of tasks.
 //!
 //! 1. Survive: health under the threshold of retreat with a hostile near: up on a pillar of
-//!    three blocks if it holds blocks, else away at a run; it eats once out of reach.
+//!    three blocks if it holds blocks (out of the reach of what strikes in melee), else away at
+//!    a run; up there it eats, and stays while hostiles are near until its health is back;
+//!    then it comes down, breaking its pillar under its feet, and picks its blocks up.
 //! 2. Defend: a hostile hunts the body or a person it protects, within the distance of
 //!    engagement or less than two seconds away: the best weapon in hand, at it, a blow as soon
 //!    as it is in reach, a step back after each blow. Against a pack (two or more hunting it),
-//!    its back to a wall, or up on a pillar of two blocks; against one that keeps its distance
-//!    (it throws), the distance closed in zigzags.
+//!    its back to a wall; against one that keeps its distance (it throws), the distance closed
+//!    in zigzags. No blow while a player or a tamed animal stands in its line or where the
+//!    sweep of the blow would touch it: the body steps aside first.
 //! 3. Get ready: a hostile seen further off: the weapon put on the hotbar, and a look at it
 //!    between two gestures of the task.
 //! 4. The task: the queue of skills, put on hold (never dropped) while an instinct acts, picked
@@ -43,12 +46,27 @@ const BACK_OFF_TICKS: u32 = 6;
 const EAT_TICKS: u32 = TICKS_PER_SECOND as u32 * 2;
 /// The ticks between two turns of a zigzag.
 const ZIG_TICKS: u64 = 15;
-/// How high a pillar of retreat is, and one against a pack, in blocks.
+/// How high a pillar of retreat is, in blocks: a hostile that strikes in melee reaches a body
+/// two blocks up, not three.
 const RETREAT_PILLAR: i32 = 3;
-const PACK_PILLAR: i32 = 2;
+/// How much health over the threshold of retreat a body on its pillar waits for before it
+/// comes down while hostiles are near.
+const RECOVERY: u32 = 8;
+/// How long a body healing on its pillar sees no hostile near before it comes down unhealed, in
+/// ticks: long, as those at the foot of the pillar are hidden by its edge (it would come down
+/// into them).
+const CALM_TICKS: u32 = TICKS_PER_SECOND as u32 * 30;
+/// The most health of a player.
+const MAX_HEALTH: u32 = 20;
+/// How near to the line of a blow a player or a tamed animal stops it, in blocks.
+const LINE_OF_FIRE: f32 = 0.8;
+/// How far a body steps aside to clear its line of fire, in blocks.
+const STEP_ASIDE: f32 = 1.5;
 /// The hotbar slot a weapon or a food taken from the backpack goes to.
 const WEAPON_SLOT: u32 = 0;
 const FOOD_SLOT: u32 = HOTBAR_SLOTS - 2;
+/// The hotbar slot the blocks of a pillar taken from the backpack go to.
+const BLOCK_SLOT: u32 = HOTBAR_SLOTS - 3;
 
 /// How a body meets the hostiles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -158,6 +176,14 @@ pub struct Instincts {
     pub held: bool,
     /// The height of the feet where it started its last pillar, while it stands on it.
     pillar_base: Option<i32>,
+    /// Whether it went up its pillar to heal: it stays until healed or out of danger.
+    up_to_heal: bool,
+    /// The ticks no hostile was seen near while it heals up there: those at the foot of the
+    /// pillar are hidden by its edge, so it comes down only once none was seen for a while.
+    calm_ticks: u32,
+    /// Whether it comes down its pillar: once begun, it goes down to the ground (a body two
+    /// blocks up is in the reach of what strikes in melee).
+    descending: bool,
 }
 
 /// A hostile a body sees.
@@ -200,26 +226,61 @@ impl Instincts {
     /// The orders of a body low on health with `foe` near: up a pillar if it can, else away;
     /// up there, it eats.
     fn retreat(&mut self, player: &Player, foe: &Foe) -> Played {
+        // the blocks picked up from the last pillar may have gone to the backpack
+        if !self.on_pillar(player) || self.pillar_base.is_some() {
+            if let Some(actions) = blocks_to_hotbar(player) {
+                return Played {
+                    orders: BotOrders::default(),
+                    actions,
+                };
+            }
+        }
         if let Some(orders) = self.pillar_up(player, RETREAT_PILLAR) {
+            self.up_to_heal = true;
+            self.descending = false;
             return Played {
                 orders,
                 actions: Vec::new(),
             };
         }
         if self.on_pillar(player) {
-            let food = food_slot(player).filter(|slot| *slot < HOTBAR_SLOTS);
-            return Played {
-                orders: BotOrders {
-                    slot: food,
-                    use_item: food.is_some() && player.food < MAX_FOOD,
-                    look_at: Some(foe.mob.position),
-                    ..Default::default()
-                },
-                actions: Vec::new(),
-            };
+            self.calm_ticks = 0;
+            return self.wait_up(player, Some(foe.mob.position));
         }
         self.pillar_base = None;
         flee(player, foe.mob.position)
+    }
+
+    /// The orders of a body up on its pillar while a hostile waits below (at `foe`, if seen):
+    /// it eats, and watches it.
+    fn wait_up(&mut self, player: &Player, foe: Option<Vec3>) -> Played {
+        if player.food < MAX_FOOD {
+            if let Some(played) = self.eat(player) {
+                return played;
+            }
+        }
+        Played {
+            orders: BotOrders {
+                look_at: foe,
+                ..Default::default()
+            },
+            actions: Vec::new(),
+        }
+    }
+
+    /// The orders of a body that comes down its pillar: it breaks the block under its feet,
+    /// and falls on the next one; its blocks drop, and it picks them up as it lands.
+    fn descend(&mut self, player: &Player) -> Played {
+        self.eating = None;
+        let cell = (feet_of(player) + Vec3::Y * 0.01).floor().as_ivec3();
+        let under = cell - IVec3::Y;
+        Played {
+            orders: BotOrders {
+                mine: Some(under),
+                ..Default::default()
+            },
+            actions: Vec::new(),
+        }
     }
 
     /// Lets the queue go on after a fight Claude was asked about.
@@ -278,8 +339,28 @@ impl Instincts {
             .min_by(|a, b| a.distance.total_cmp(&b.distance));
         let low = player.health <= doctrine.retreat;
         if let (true, Some(foe)) = (low, danger) {
-            self.eating = None;
+            // a meal begun up the pillar goes on there
+            if !self.on_pillar(player) {
+                self.eating = None;
+            }
             return Reaction::Act(self.retreat(player, foe));
+        }
+        // up its pillar to heal: it stays while hostiles are near, until healed; then down
+        if self.up_to_heal && self.on_pillar(player) {
+            self.calm_ticks = match danger {
+                Some(_) => 0,
+                None => self.calm_ticks + 1,
+            };
+            let healed = player.health >= (doctrine.retreat + RECOVERY).min(MAX_HEALTH);
+            self.descending |= healed || self.calm_ticks >= CALM_TICKS;
+            if !self.descending {
+                return Reaction::Act(self.wait_up(player, danger.map(|foe| foe.mob.position)));
+            }
+            return Reaction::Act(self.descend(player));
+        }
+        if !self.on_pillar(player) {
+            self.up_to_heal = false;
+            self.descending = false;
         }
         if !threats.is_empty() && doctrine.posture == Posture::Flee {
             let nearest = nearest(&threats);
@@ -357,18 +438,23 @@ impl Instincts {
         }
         let feet = feet_of(player);
         let chunks = &ctx.world_map.chunks;
-        // against a pack: its back to a wall, or up on a pillar
-        if hunting >= 2 && !against_wall(chunks, feet) {
-            if let Some(pillar) = self.pillar_up(player, PACK_PILLAR) {
-                played.orders = pillar;
-                return played;
-            }
-        }
         let mob = target.mob;
         let eyes = player.standing_eyes();
         let at = mob.position;
         played.orders.look_at = Some(at);
         let in_reach = eyes.distance(at) <= STRIKE_REACH;
+        // no blow through a player or a tamed animal: a step aside first
+        if let Some(other) = in_the_line(ctx, eyes, at) {
+            let along = (at - eyes).with_y(0.0).normalize_or_zero();
+            let side = Vec3::new(-along.z, 0.0, along.x);
+            let away = if (other - eyes).dot(side) > 0.0 {
+                -side
+            } else {
+                side
+            };
+            played.orders.goal = Some(feet + away * STEP_ASIDE);
+            return played;
+        }
         played.orders.strike = in_reach;
         // a blow landed: a step back
         if mob.hurt_ticks > self.target_hurt {
@@ -380,7 +466,7 @@ impl Instincts {
             .kind
             .strike()
             .is_none_or(|strike| strike.reach > STRIKE_REACH);
-        let pinned = hunting >= 2 && (against_wall(chunks, feet) || self.on_pillar(player));
+        let pinned = hunting >= 2 && against_wall(chunks, feet);
         if self.back_off > 0 {
             self.back_off -= 1;
             if !pinned {
@@ -580,15 +666,69 @@ fn against_wall(chunks: &ChunkMap, feet: Vec3) -> bool {
         .any(|side| is_solid(chunks, cell + side) && is_solid(chunks, cell + side + IVec3::Y))
 }
 
+/// Where a player or a tamed animal stands that a blow from `eyes` at a hostile at `at` would
+/// touch: in the line of the blow, before the hostile, or where its sweep reaches.
+fn in_the_line(ctx: &SkillCtx, eyes: Vec3, at: Vec3) -> Option<Vec3> {
+    let world_map = ctx.world_map;
+    let players = world_map
+        .players
+        .iter()
+        .filter(|(id, other)| **id != ctx.id && !other.is_dead())
+        .map(|(_, other)| other.position);
+    let tamed = world_map
+        .mobs
+        .values()
+        .filter(|mob| mob.owner.is_some())
+        .map(|mob| mob.position);
+    let line = at - eyes;
+    let length = line.length();
+    players.chain(tamed).find(|&other| {
+        let along = (other - eyes).dot(line) / length.max(f32::EPSILON);
+        let off = (other - eyes - line / length.max(f32::EPSILON) * along).length();
+        let in_line = along > 0.0 && along < length + LINE_OF_FIRE && off < LINE_OF_FIRE;
+        in_line || shared::players::melee::in_sweep(eyes, line, at, other)
+    })
+}
+
+/// The action that puts blocks of the backpack on the hotbar, when the hotbar holds none.
+fn blocks_to_hotbar(player: &Player) -> Option<Vec<InventoryAction>> {
+    if block_slot(player).is_some() {
+        return None;
+    }
+    let mut slots: Vec<u32> = player
+        .inventory
+        .inner
+        .iter()
+        .filter(|(slot, stack)| {
+            (HOTBAR_SLOTS..shared::MAX_INVENTORY_SLOTS).contains(slot) && is_block(stack.item_id)
+        })
+        .map(|(slot, _)| *slot)
+        .collect();
+    slots.sort();
+    let slot = *slots.first()?;
+    Some(vec![InventoryAction::SwapWithHotbar {
+        slot,
+        hotbar: BLOCK_SLOT,
+    }])
+}
+
+/// Whether `item` lays a full block a body may stand on.
+fn is_block(item: ItemId) -> bool {
+    matches!(
+        item.get_default_type(),
+        shared::world::ItemType::Block(block)
+            if matches!(block.get_hitbox(), BlockHitbox::FullBlock)
+    )
+}
+
 /// The hotbar slot of a block `player` can lay.
 fn block_slot(player: &Player) -> Option<u32> {
     (0..HOTBAR_SLOTS).find(|slot| {
-        player.inventory.inner.get(slot).is_some_and(|stack| {
-            matches!(
-                stack.item_id.get_default_type(),
-                shared::world::ItemType::Block(_)
-            )
-        })
+        player
+            .inventory
+            .inner
+            .get(slot)
+            .is_some_and(|stack| is_block(stack.item_id))
     })
 }
 
