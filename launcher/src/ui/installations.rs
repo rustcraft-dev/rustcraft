@@ -309,7 +309,8 @@ fn folder_line(app: &App, installation: &Installation) -> String {
     let folder = app.config.game_folder(&app.layout, installation);
     let mut parts = Vec::new();
     if let Some(measured) = app.disk.usage.as_ref().and_then(|u| u.folder(&folder)) {
-        if measured.size > 0 {
+        // A folder of a few settings files is not worth a "0.0 MB"
+        if measured.size >= 50_000 {
             parts.push(theme::size(measured.size, app.french()));
         }
         parts.push(match measured.worlds.len() {

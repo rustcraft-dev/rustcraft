@@ -432,7 +432,7 @@ fn selector_line(app: &App, installation: &Installation) -> String {
         .as_ref()
         .and_then(|u| u.folder(&folder))
         .map(|f| f.size)
-        .filter(|size| *size > 0)
+        .filter(|size| *size >= 50_000)
     {
         parts.push(theme::size(size, app.french()));
     }
