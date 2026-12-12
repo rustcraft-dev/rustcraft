@@ -51,6 +51,7 @@ pub fn pull(
     let Some(at) = mob.leash.as_ref().and_then(|leash| holder(leash, players)) else {
         return false;
     };
+    let at = chunks.globes().nearest(mob.position, at);
     if mob.position.with_y(0.0).distance(at.with_y(0.0)) <= LEASH_SLACK {
         return false;
     }
@@ -80,7 +81,8 @@ fn holds(mob: &ServerMob, players: &HashMap<PlayerId, Player>, chunks: &ChunkMap
             return false;
         }
     }
-    holder(leash, players).is_some_and(|at| at.distance(mob.position) <= LEASH_BREAK)
+    holder(leash, players)
+        .is_some_and(|at| chunks.globes().distance(mob.position, at) <= LEASH_BREAK)
 }
 
 /// The leads that no longer hold (`holds`) fall, each dropped where its animal is.
@@ -182,7 +184,7 @@ pub fn tie_to_post(
     }
     for (id, mob) in mobs.iter_mut() {
         if mob.leash.as_ref() == Some(&led) {
-            mob.leash = Some(Leash::Post(post));
+            mob.leash = Some(Leash::Post(chunks.place_of(post)));
             changed.insert(*id);
         }
     }

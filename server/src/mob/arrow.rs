@@ -30,6 +30,7 @@ use shared::{
 };
 
 use super::combat::{drop_loot, loot, wound};
+use crate::edges::beside;
 use crate::init::RealtimeTick;
 use crate::world::{data::ServerWorldMap, dropped_items::within_reach};
 use shared::messages::mob::MobEnd;
@@ -214,7 +215,9 @@ fn step(
     }
     arrow.action_ticks -= 1;
     let Some(cell) = flight.stuck_in else {
-        return fly(arrow, flight, map, delta, rng, seen);
+        return beside(map, arrow.position, |map| {
+            fly(arrow, flight, map, delta, rng, seen)
+        });
     };
     if map.chunks.get_block(cell).is_none() {
         // Its block is gone: it falls
@@ -261,9 +264,10 @@ fn fall_as_item(flight: &ArrowFlight, at: Vec3, map: &mut ServerWorldMap) {
 /// dropped there, which the player picks up at once.
 fn is_picked_up(position: Vec3, ammo: ItemId, map: &mut ServerWorldMap) -> bool {
     let stack = ammo_stack(ammo);
+    let globes = map.chunks.globes();
     let taken = map.players.values().any(|player| {
         !player.is_dead()
-            && within_reach(player, position)
+            && within_reach(player, globes.nearest(player.position, position))
             && player.inventory.clone().add_item_to_inventory(stack) == 0
     });
     if taken {
@@ -624,7 +628,7 @@ mod tests {
             players,
             ..
         } = &mut *state;
-        dropped_items.pick_up(players);
+        dropped_items.pick_up(players, &Default::default());
         let held = players[&1].inventory.inner.values().next().unwrap();
         assert_eq!((held.item_id, held.nb), (ItemId::Arrow, 1));
     }

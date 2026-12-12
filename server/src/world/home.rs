@@ -181,9 +181,14 @@ pub fn unrest(
         return Some(Unrest::Occupied);
     }
     let centre = foot.as_vec3() + Vec3::splat(0.5);
+    let globes = world_map.chunks.globes();
     let monster = world_map.mobs.values().any(|mob| {
         mob.kind.is_hostile()
-            && mob.position.xz().distance(centre.xz()) <= MONSTERS_NEAR
+            && globes
+                .nearest(centre, mob.position)
+                .xz()
+                .distance(centre.xz())
+                <= MONSTERS_NEAR
             && (mob.position.y - centre.y).abs() <= MONSTERS_ABOVE_OR_BELOW
     });
     monster.then_some(Unrest::Monsters)
@@ -308,7 +313,13 @@ pub fn write_sign_lines(
     };
     let reach = shared::players::blocks::INTERACTION_DISTANCE + 2.0;
     let is_sign = world_map.chunks.get_block(at).map(|b| b.id) == Some(BlockId::Sign);
-    if !is_sign || (at.as_vec3() + Vec3::splat(0.5)).distance(player.position) > reach {
+    if !is_sign
+        || world_map
+            .chunks
+            .globes()
+            .distance(player.position, at.as_vec3() + 0.5)
+            > reach
+    {
         return;
     }
     set_sign(world_map, at, &lines);

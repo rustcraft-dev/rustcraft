@@ -119,14 +119,15 @@ fn guard(
     }
     let centre = feet.as_vec3() + Vec3::new(0.5, 1.0, 0.5);
     for player in players.values() {
-        let distance = player.position.distance(centre);
+        let there = chunks.globes().nearest(centre, player.position);
+        let distance = there.distance(centre);
         let around = hostiles
             .iter()
-            .filter(|at| at.distance(player.position) <= PLAYER_CAP_DISTANCE)
+            .filter(|at| chunks.globes().distance(player.position, **at) <= PLAYER_CAP_DISTANCE)
             .count();
         if distance < GUARD_DISTANCE
             || (distance <= PLAYER_CAP_DISTANCE
-                && (around >= player_cap(tier) || line_of_sight(chunks, player.position, centre)))
+                && (around >= player_cap(tier) || line_of_sight(chunks, there, centre)))
         {
             return None;
         }

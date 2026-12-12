@@ -17,7 +17,7 @@ use shared::{
         hostiles::line_of_sight,
         logistics::{conveyor_under, working_funnel},
         step_dropped_item, void_y, world_position_to_chunk_position, BlockId, ChunkMap,
-        DroppedItem, DroppedItemId, ItemId, ItemOrigin, ItemStack, DROPPED_ITEM_SIZE,
+        DroppedItem, DroppedItemId, Globes, ItemId, ItemOrigin, ItemStack, DROPPED_ITEM_SIZE,
         LIFETIME_TICKS, MERGE_RADIUS, THROWN_PICKUP_DELAY_TICKS,
     },
     HALF_BLOCK,
@@ -176,7 +176,7 @@ impl DroppedItems {
 
     /// Sends each orb that can be picked up flying to the nearest living player within
     /// `ORB_REACH`, faster as it nears.
-    pub fn attract_orbs(&mut self, players: &HashMap<PlayerId, Player>) {
+    pub fn attract_orbs(&mut self, players: &HashMap<PlayerId, Player>, globes: &Globes) {
         for orb in self.items.values_mut() {
             if !orb.is_orb() || !orb.can_be_picked_up() {
                 continue;
@@ -184,7 +184,7 @@ impl DroppedItems {
             let nearest = players
                 .values()
                 .filter(|player| !player.is_dead())
-                .map(|player| player.position - orb.position)
+                .map(|player| globes.nearest(orb.position, player.position) - orb.position)
                 .filter(|way| way.length() <= ORB_REACH)
                 .min_by(|a, b| a.length().total_cmp(&b.length()));
             if let Some(way) = nearest {
@@ -207,7 +207,8 @@ impl DroppedItems {
             }
             // How far it is, and the velocity it takes toward the player
             let pull = |player: &Player, reach: f32| {
-                let distance = player.position.distance(item.position);
+                let seen = |at: Vec3| chunks.globes().nearest(item.position, at);
+                let distance = seen(player.position).distance(item.position);
                 if distance > reach
                     || player.is_dead()
                     || item.origin == ItemOrigin::Thrown(player.id)
@@ -215,10 +216,10 @@ impl DroppedItems {
                 {
                     return None;
                 }
-                let eyes = player.eye_position();
+                let eyes = seen(player.eye_position());
                 let just_mined = item.origin == ItemOrigin::Mined(player.id)
                     && item.age_ticks < MINED_SIGHT_TICKS;
-                let seen = [player.position, eyes]
+                let seen = [seen(player.position), eyes]
                     .into_iter()
                     .find(|&to| line_of_sight(chunks, item.position, to))
                     .or(just_mined.then_some(eyes))?;
@@ -492,7 +493,8 @@ impl DroppedItems {
     /// ids, and the points of each orb. A player with no room for the whole stack takes what fits.
     /// Each player is matched against the items of the cells its reach touches only
     /// (`PICKUP_CELL`).
-    pub fn pick_up(&mut self, players: &mut HashMap<PlayerId, Player>) {
+    /// Over an edge of a round world, all the items are looked at.
+    pub fn pick_up(&mut self, players: &mut HashMap<PlayerId, Player>, globes: &Globes) {
         let mut player_ids: Vec<_> = players.keys().copied().collect();
         player_ids.sort_unstable();
         let item_ids: Vec<_> = self.items.keys().copied().collect();
@@ -508,6 +510,18 @@ impl DroppedItems {
                 continue;
             }
             let reach = pickup_reach(player);
+            if globes.by_edge(player.position, reach.max_element()) {
+                let reached = |item: &DroppedItem| {
+                    within_reach(player, globes.nearest(player.position, item.position))
+                };
+                near.extend(
+                    self.items
+                        .iter()
+                        .filter(|(_, item)| reached(item))
+                        .map(|(&id, _)| (id, player_id)),
+                );
+                continue;
+            }
             let low = cell_of(player.position - reach, PICKUP_CELL);
             let high = cell_of(player.position + reach, PICKUP_CELL);
             for x in low.x..=high.x {
@@ -528,8 +542,8 @@ impl DroppedItems {
                 continue;
             };
             let player = players.get_mut(&player_id).expect("listed above");
-            if player.is_dead() || !item.can_be_picked_up() || !within_reach(player, item.position)
-            {
+            let at = globes.nearest(player.position, item.position);
+            if player.is_dead() || !item.can_be_picked_up() || !within_reach(player, at) {
                 continue;
             }
             if item.is_orb() {
@@ -546,6 +560,25 @@ impl DroppedItems {
                 self.items.get_mut(&id).expect("still there").stack.nb = left;
                 self.changed.insert(id);
             }
+        }
+    }
+
+    /// Takes over the edges of the sheets of `globes` the items that moved past one, and keeps
+    /// them out of the corners.
+    pub fn cross_edges(&mut self, globes: &Globes) {
+        for (&id, item) in self.items.iter_mut() {
+            let out = globes.out_of_corners(item.position);
+            let way = globes.seam_at(out);
+            if out == item.position && way.is_none() {
+                continue;
+            }
+            item.position = out;
+            if let Some(way) = way {
+                item.position = way.point(out);
+                item.velocity = way.way(item.velocity);
+                item.portal_rest = None;
+            }
+            self.changed.insert(id);
         }
     }
 
@@ -712,7 +745,9 @@ pub fn dropped_items_update(
 pub fn dropped_items_physics_system(mut world_map: ResMut<ServerWorldMap>) {
     shared::perf_scope!("server.dropped_items");
     let world_map = world_map.as_mut();
-    world_map.dropped_items.attract_orbs(&world_map.players);
+    world_map
+        .dropped_items
+        .attract_orbs(&world_map.players, world_map.chunks.globes());
     world_map
         .dropped_items
         .attract_items(&world_map.players, &world_map.chunks);
@@ -740,7 +775,9 @@ pub fn drop_on_death_system(mut world_map: ResMut<ServerWorldMap>) {
 /// Gives the items lying near the players to them, after the inputs of the tick moved them.
 pub fn pickup_dropped_items_system(mut world_map: ResMut<ServerWorldMap>) {
     let world_map = world_map.as_mut();
-    world_map.dropped_items.pick_up(&mut world_map.players);
+    world_map
+        .dropped_items
+        .pick_up(&mut world_map.players, world_map.chunks.globes());
 }
 
 #[cfg(test)]
@@ -960,7 +997,7 @@ mod tests {
         )]);
         for _ in 0..40 {
             items.step(&world, DELTA);
-            items.pick_up(&mut players);
+            items.pick_up(&mut players, &Globes::default());
         }
         assert!(items.is_empty(), "{:?}", items.to_saved());
         assert_eq!(items.take_changes().1, vec![(0, ItemRemoval::PickedUp(2))]);
@@ -1201,11 +1238,11 @@ mod tests {
         });
         items.take_changes();
 
-        items.pick_up(&mut players);
+        items.pick_up(&mut players, &Globes::default());
         assert_eq!(items.len(), 1, "picked up before the delay");
 
         items.step(&floor(), DELTA);
-        items.pick_up(&mut players);
+        items.pick_up(&mut players, &Globes::default());
         assert!(items.is_empty());
         assert_eq!(players[&7].inventory.inner[&0], stack(ItemId::Dirt, 4));
         assert_eq!(items.take_changes().1, vec![(id, ItemRemoval::PickedUp(7))]);
@@ -1221,7 +1258,7 @@ mod tests {
         for _ in 0..ticks {
             items.attract_items(players, world);
             items.step(world, DELTA);
-            items.pick_up(players);
+            items.pick_up(players, &Globes::default());
         }
     }
 
@@ -1363,7 +1400,7 @@ mod tests {
         let mut players = player_at(7, ON_FLOOR + Vec3::new(3.0, 0.9, 0.0));
         let mut items = DroppedItems::default();
         items.spawn(resting(ItemId::Dirt, 1, ON_FLOOR));
-        items.pick_up(&mut players);
+        items.pick_up(&mut players, &Globes::default());
         assert_eq!(items.len(), 1);
         assert!(players[&7].inventory.inner.is_empty());
     }
@@ -1380,7 +1417,7 @@ mod tests {
         let id = items.spawn(resting(ItemId::Dirt, 10, ON_FLOOR));
         items.take_changes();
 
-        items.pick_up(&mut players);
+        items.pick_up(&mut players, &Globes::default());
 
         assert_eq!(players[&7].inventory.inner[&0].nb, 64);
         assert_eq!(items.get(id).unwrap().stack.nb, 6);
@@ -1567,14 +1604,14 @@ mod tests {
         let died_at = player.position;
         for _ in 0..40 {
             items.step(&world, DELTA);
-            items.pick_up(&mut players);
+            items.pick_up(&mut players, &Globes::default());
         }
         assert_eq!(items.len(), 1, "still lying there");
         let item = items.items.values().next().unwrap();
         assert!(item.position.with_y(0.0).distance(died_at.with_y(0.0)) < 2.0);
 
         players.get_mut(&1).unwrap().respawn(item.position);
-        items.pick_up(&mut players);
+        items.pick_up(&mut players, &Globes::default());
         assert!(items.is_empty());
         assert_eq!(players[&1].inventory.inner[&0], stack(ItemId::Dirt, 3));
     }
@@ -1599,9 +1636,9 @@ mod tests {
         let player = Player::new(1, "p".into(), Vec3::Y * 2.0, Transform::default());
         let mut players = HashMap::from([(1, player)]);
         for _ in 0..60 {
-            items.attract_orbs(&players);
+            items.attract_orbs(&players, &Globes::default());
             items.step(&chunks, 1.0 / 20.0);
-            items.pick_up(&mut players);
+            items.pick_up(&mut players, &Globes::default());
         }
         assert!(items.items.is_empty());
         let player = players.get_mut(&1).unwrap();
@@ -1749,7 +1786,7 @@ mod tests {
         let (mut by_cells, mut every) = (crowded(9), crowded(9));
         let mut every_players = players.clone();
         for _ in 0..3 {
-            by_cells.pick_up(&mut players);
+            by_cells.pick_up(&mut players, &Globes::default());
             pick_up_every_pair(&mut every, &mut every_players);
             assert_eq!(by_cells.items, every.items);
             assert_eq!(by_cells.take_changes(), every.take_changes());

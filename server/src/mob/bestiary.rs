@@ -15,7 +15,8 @@ use shared::{
     players::Player,
     world::{
         hostiles::{is_prey, line_of_sight, Hunt, Strike},
-        BlockId, ChunkMap, Container, ItemStack, MobAction, MobId, MobKind, MobTarget, ServerMob,
+        BlockId, ChunkMap, Container, Globes, ItemStack, MobAction, MobId, MobKind, MobTarget,
+        ServerMob,
     },
 };
 
@@ -251,7 +252,7 @@ pub(super) fn keep_and_throw(
 
 /// Gives each awake Brinefang without a prey the prey of another one within `RALLY_DISTANCE`:
 /// the pack closes in together.
-pub fn rally(mobs: &mut HashMap<MobId, ServerMob>, awake: &AwakeMobs) {
+pub fn rally(mobs: &mut HashMap<MobId, ServerMob>, awake: &AwakeMobs, globes: &Globes) {
     let callers: Vec<(Vec3, PlayerId)> = awake
         .iter(mobs)
         .filter(|(_, mob)| mob.kind == MobKind::Brinefang)
@@ -269,7 +270,7 @@ pub fn rally(mobs: &mut HashMap<MobId, ServerMob>, awake: &AwakeMobs) {
         }
         let caller = callers
             .iter()
-            .find(|(at, _)| at.distance(mob.position) <= RALLY_DISTANCE);
+            .find(|(at, _)| globes.distance(mob.position, *at) <= RALLY_DISTANCE);
         if let Some(&(_, id)) = caller {
             mob.target = MobTarget::Player(id);
         }

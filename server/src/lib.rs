@@ -3,6 +3,7 @@ pub mod bench;
 pub mod bots;
 mod clock;
 mod content;
+pub(crate) mod edges;
 pub mod ghosts;
 pub mod hub;
 mod init;

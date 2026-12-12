@@ -41,13 +41,8 @@ pub(super) fn cross_edges(player: &mut Player, world: &ChunkMap) -> Option<Cross
     if player.deck.is_some() {
         return None;
     }
-    let sheets = world.globes().at(player.position)?;
-    let (gap, from) = sheets.corner_gap(player.position.x, player.position.z);
-    if gap < sheets.corner {
-        let out = from.try_normalize().unwrap_or(Vec3::X);
-        player.position += out * (sheets.corner - gap);
-    }
-    let seam = sheets.seam(player.position.x, player.position.z)?;
+    player.position = world.globes().out_of_corners(player.position);
+    let seam = world.globes().seam_at(player.position)?;
     let crossing = seam.crossing(player.position);
     player.portal_rest = None;
     player.position = crossing.to;
@@ -73,6 +68,10 @@ pub(super) fn cross_edges(player: &mut Player, world: &ChunkMap) -> Option<Cross
         mantle.from = seam.point(mantle.from);
         mantle.to = seam.point(mantle.to);
         mantle.exit = across(mantle.exit);
+    }
+    if let Some(riding) = &mut player.riding {
+        let ahead = seam.way(super::riding::forward(riding.heading));
+        riding.heading = ahead.x.atan2(ahead.z);
     }
     // a cable is strung between two places of one sheet
     footwork.zip = None;

@@ -490,10 +490,11 @@ fn step_disaster(
             at,
             seed: rng.gen(),
         };
-        let struck = at.xz().as_vec2() + 0.5;
+        let struck = at.as_vec3() + 0.5;
         for &id in lobby.players.keys() {
             let near = map.players.get(&id).is_some_and(|player| {
-                player.position.xz().distance(struck) <= shared::world::weather::LIGHTNING_REACH
+                let at = map.chunks.globes().nearest(player.position, struck);
+                at.xz().distance(player.position.xz()) <= shared::world::weather::LIGHTNING_REACH
             });
             if near {
                 server.send_game_message(id, message.clone());

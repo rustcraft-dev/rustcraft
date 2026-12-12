@@ -176,8 +176,16 @@ pub fn riding_system(mut world_map: ResMut<ServerWorldMap>, mut seated: Local<Op
         } else {
             // The passenger is carried, facing where the boat or the minecart goes
             riding.heading = heading_of(mob);
+            let mut centre = mob.position;
+            // its mount gone over an edge of a round world, it is past it, and crosses it at its
+            // next input, as its client predicts (`crossing::cross_edges`)
+            if let Some(way) = chunks.globes().unfolding(player.position, centre) {
+                centre = way.point(centre);
+                let ahead = way.rotation() * mob.rotation * Vec3::Z;
+                riding.heading = ahead.x.atan2(ahead.z);
+            }
             player.riding = Some(riding);
-            player.position = mob.position + riding.seat_offset();
+            player.position = centre + riding.seat_offset();
             player.velocity = Vec3::ZERO;
             player.fall_distance = 0.0;
             player.on_ground = mob.on_ground;

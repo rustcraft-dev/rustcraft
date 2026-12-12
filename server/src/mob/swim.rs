@@ -10,7 +10,7 @@ use rand::Rng;
 use shared::{
     messages::PlayerId,
     players::Player,
-    world::{ChunkMap, MobAction, MobId, MobKind, MobTarget, ServerMob},
+    world::{ChunkMap, Globes, MobAction, MobId, MobKind, MobTarget, ServerMob},
     TICKS_PER_SECOND,
 };
 
@@ -38,7 +38,12 @@ const WATER_SEARCH: i32 = 4;
 
 /// Sends each fish about to choose a spot back towards its shoal, the middle of the fish of its
 /// kind around it, if it has strayed from it. Only the awake fish (`AwakeMobs`) are looked at.
-pub fn school(mobs: &mut HashMap<MobId, ServerMob>, awake: &AwakeMobs, rng: &mut impl Rng) {
+pub fn school(
+    mobs: &mut HashMap<MobId, ServerMob>,
+    awake: &AwakeMobs,
+    globes: &Globes,
+    rng: &mut impl Rng,
+) {
     // What the shoals are made of, not the whole fish
     let fish: Vec<(MobId, MobKind, Vec3, bool)> = awake
         .iter(mobs)
@@ -54,10 +59,9 @@ pub fn school(mobs: &mut HashMap<MobId, ServerMob>, awake: &AwakeMobs, rng: &mut
         }
         let shoal: Vec<Vec3> = fish
             .iter()
-            .filter(|&&(other, fellow_kind, fellow_at, _)| {
-                other != id && fellow_kind == kind && fellow_at.distance(position) < SHOAL_DISTANCE
-            })
-            .map(|&(_, _, fellow_at, _)| fellow_at)
+            .filter(|&&(other, fellow_kind, ..)| other != id && fellow_kind == kind)
+            .map(|&(_, _, fellow_at, _)| globes.nearest(position, fellow_at))
+            .filter(|fellow_at| fellow_at.distance(position) < SHOAL_DISTANCE)
             .collect();
         if shoal.is_empty() {
             continue;

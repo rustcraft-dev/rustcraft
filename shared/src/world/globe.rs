@@ -764,6 +764,40 @@ impl Globes {
         self.seam_at(at).map_or(at, |seam| seam.point(at))
     }
 
+    /// `at`, out of the corners of the sheets, where no body comes (`Sheets::corner`).
+    pub fn out_of_corners(&self, at: Vec3) -> Vec3 {
+        let Some(sheets) = self.at(at) else {
+            return at;
+        };
+        let (gap, from) = sheets.corner_gap(at.x, at.z);
+        if gap >= sheets.corner {
+            return at;
+        }
+        at + from.try_normalize().unwrap_or(Vec3::X) * (sheets.corner - gap)
+    }
+
+    /// The place of the sheet under `at` nearest to it: `at` itself on a sheet, or where no
+    /// round world is.
+    pub fn held_to_sheet(&self, at: Vec3) -> Vec3 {
+        let Some(sheets) = self.at(at) else {
+            return at;
+        };
+        let centre = sheets.centre(sheets.face_of(at.x, at.z)).as_vec2();
+        let half = sheets.half() as f32 - 0.01;
+        let held = Vec2::new(at.x, at.z).clamp(centre - half, centre + half);
+        Vec3::new(held.x, at.y, held.y)
+    }
+
+    /// Whether an edge of a sheet is within `reach` of `at`, along x or z: what is that near
+    /// `at` may be on another sheet.
+    pub fn by_edge(&self, at: Vec3, reach: f32) -> bool {
+        self.at(at).is_some_and(|sheets| {
+            let centre = sheets.centre(sheets.face_of(at.x, at.z)).as_vec2();
+            let aside = (Vec2::new(at.x, at.z) - centre).abs().max_element();
+            aside + reach > sheets.half() as f32
+        })
+    }
+
     /// The way that brings `at` beside `from`, on the land of `from`'s sheet unfolded over its
     /// edges: none when both are on one sheet, or in different worlds.
     pub fn unfolding(&self, from: Vec3, at: Vec3) -> Option<Seam> {

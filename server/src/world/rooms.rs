@@ -338,7 +338,7 @@ pub fn rooms_system(
             volume: 1.0,
         };
         for player in world_map.players.values() {
-            if player.position.distance(at) <= HISS_HEARD {
+            if world_map.chunks.globes().distance(player.position, at) <= HISS_HEARD {
                 server.send_game_message(player.id, message.clone());
             }
         }

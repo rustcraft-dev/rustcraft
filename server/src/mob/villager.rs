@@ -103,7 +103,9 @@ pub(super) fn act(
     let Some(villager) = &mut mob.villager else {
         return;
     };
-    let home = *villager.home.get_or_insert(here);
+    let globes = chunks.globes();
+    let home = *villager.home.get_or_insert(globes.cell(here));
+    let home = globes.nearest_cell(here, home);
     if villager.trading {
         villager.route.clear();
         stand(mob);
@@ -397,7 +399,11 @@ fn may_trade(world_map: &ServerWorldMap, player: PlayerId, mob: MobId) -> bool {
     };
     !player.is_dead()
         && (mob.villager.is_some() || world_map.trades.own.contains_key(&player.id))
-        && player.position.distance(mob.position) <= TRADE_DISTANCE
+        && world_map
+            .chunks
+            .globes()
+            .distance(player.position, mob.position)
+            <= TRADE_DISTANCE
 }
 
 /// Makes the trades asked for, and returns what was given to whom: none when the villager does

@@ -32,6 +32,7 @@ use shared::{
 use bevy_renet::RenetServer;
 use shared::messages::ServerToClientMessage;
 
+use crate::edges::beside;
 use crate::init::ServerLobby;
 use crate::network::extensions::SendGameMessageExtension;
 use crate::world::data::ServerWorldMap;
@@ -523,9 +524,10 @@ pub fn send_strikes_system(mut world_map: ResMut<ServerWorldMap>, mut server: Re
         return;
     }
     let strikes = std::mem::take(&mut world_map.player_strikes);
+    let globes = world_map.chunks.globes();
     for player in world_map.players.values() {
         for &struck in &strikes {
-            if player.position.distance(struck.at) <= STRUCK_SEEN {
+            if globes.distance(player.position, struck.at) <= STRUCK_SEEN {
                 server.send_game_message(player.id, ServerToClientMessage::PlayerStruck(struck));
             }
         }
@@ -1244,7 +1246,7 @@ pub fn strike(
     drop_loot(world.items, drops, position);
     // The wolves of the player go at what it struck
     if rallies {
-        super::companions::rally(world.mobs, &player.name, id);
+        super::companions::rally(world.mobs, world.chunks.globes(), &player.name, id);
     }
     if let Some(damage) = sweep {
         let forward = input.camera.forward().as_vec3();
@@ -1520,7 +1522,7 @@ pub fn plunge(
                 striker: blow.striker,
                 target: id,
                 kind,
-                at: target.position,
+                at: map.chunks.globes().point(target.position),
             });
         }
     }
@@ -1553,65 +1555,67 @@ pub fn sweep_sliders(map: &mut ServerWorldMap) -> Vec<PlayerStruck> {
         .collect();
     let mut struck = Vec::new();
     for id in sliders {
-        let Some(slider) = map.players.get(&id) else {
+        let Some(at) = map.players.get(&id).map(|slider| slider.position) else {
             continue;
         };
-        let reach = Aabb3d::new(slider.position, slider.half_size() + SWEEP_REACH);
-        let pace = slider.pace;
-        let frame = slider.gravity;
-        let met = map
-            .players
-            .values()
-            .filter(|other| other.id != id && !other.is_dead())
-            .filter(|other| Aabb3d::new(other.position, other.half_size()).intersects(&reach))
-            .filter(|other| {
-                let toward = frame.to_local(other.position - slider.position).xz();
-                pace.dot(toward) > 0.0
-            })
-            .map(|other| other.id)
-            .min_by_key(|&other| other);
-        let Some(target) = met else {
-            continue;
-        };
-        let [Some(slider), Some(other)] = map.players.get_disjoint_mut([&id, &target]) else {
-            continue;
-        };
-        let away = frame
-            .to_world(Vec3::new(pace.x, 0.0, pace.y))
-            .normalize_or_zero();
-        let blow = PlayerBlow {
-            striker: id,
-            target,
-            damage: fencing::SWEEP_DAMAGE,
-            away,
-            strength: PLAYER_KNOCK_BACK * fencing::Blow::Sweep.knock_back().0,
-            breaks_shields: false,
-            critical: false,
-            swing: Some(Swing {
-                blow: fencing::Blow::Sweep,
-                aerial: false,
-            }),
-            slot: slider.hotbar_slot,
-            held: None,
-            life_steal: 0,
-            momentum: false,
-            swept: false,
-        };
-        let Some(kind) = land(&blow, slider, other, &map.duels) else {
-            continue;
-        };
-        // A sweep dodged or shielded is not spent
-        if !matches!(kind, StruckKind::Dodged | StruckKind::Shielded) {
-            slider.swept = true;
-        }
-        struck.push(PlayerStruck {
-            striker: id,
-            target,
-            kind,
-            at: other.position,
-        });
+        struck.extend(beside(map, at, |map| sweep(map, id)));
     }
     struck
+}
+
+/// The sweep of the slider `id` (`sweep_sliders`), if it meets someone.
+fn sweep(map: &mut ServerWorldMap, id: PlayerId) -> Option<PlayerStruck> {
+    let slider = map.players.get(&id)?;
+    let reach = Aabb3d::new(slider.position, slider.half_size() + SWEEP_REACH);
+    let pace = slider.pace;
+    let frame = slider.gravity;
+    let met = map
+        .players
+        .values()
+        .filter(|other| other.id != id && !other.is_dead())
+        .filter(|other| Aabb3d::new(other.position, other.half_size()).intersects(&reach))
+        .filter(|other| {
+            let toward = frame.to_local(other.position - slider.position).xz();
+            pace.dot(toward) > 0.0
+        })
+        .map(|other| other.id)
+        .min_by_key(|&other| other);
+    let target = met?;
+    let [Some(slider), Some(other)] = map.players.get_disjoint_mut([&id, &target]) else {
+        return None;
+    };
+    let away = frame
+        .to_world(Vec3::new(pace.x, 0.0, pace.y))
+        .normalize_or_zero();
+    let blow = PlayerBlow {
+        striker: id,
+        target,
+        damage: fencing::SWEEP_DAMAGE,
+        away,
+        strength: PLAYER_KNOCK_BACK * fencing::Blow::Sweep.knock_back().0,
+        breaks_shields: false,
+        critical: false,
+        swing: Some(Swing {
+            blow: fencing::Blow::Sweep,
+            aerial: false,
+        }),
+        slot: slider.hotbar_slot,
+        held: None,
+        life_steal: 0,
+        momentum: false,
+        swept: false,
+    };
+    let kind = land(&blow, slider, other, &map.duels)?;
+    // A sweep dodged or shielded is not spent
+    if !matches!(kind, StruckKind::Dodged | StruckKind::Shielded) {
+        slider.swept = true;
+    }
+    Some(PlayerStruck {
+        striker: id,
+        target,
+        kind,
+        at: map.chunks.globes().point(other.position),
+    })
 }
 
 /// The way a gust blown from `eye` along `look` (a unit vector) throws what fills the box from
@@ -1645,9 +1649,13 @@ fn gust_push(away: Vec3, up: Vec3) -> Vec3 {
 /// damage spares (Creative) or a spawn shield covers (`Player::damage_immune`); the projectiles
 /// and the vehicles are left, and a boss or a mob a mod pinned does not move, as under a blow.
 pub fn gust(map: &mut ServerWorldMap, striker: PlayerId, eye: Vec3, look: Vec3) {
-    let Some(look) = look.try_normalize() else {
-        return;
-    };
+    if let Some(look) = look.try_normalize() {
+        beside(map, eye, |map| blow_away(map, striker, eye, look));
+    }
+}
+
+/// `gust`, with the bodies over an edge of a round world beside the striker.
+fn blow_away(map: &mut ServerWorldMap, striker: PlayerId, eye: Vec3, look: Vec3) {
     for target in map.players.values_mut() {
         if target.id == striker
             || target.is_dead()
@@ -1676,12 +1684,15 @@ pub fn gust(map: &mut ServerWorldMap, striker: PlayerId, eye: Vec3, look: Vec3) 
         map.changed_mobs.insert(id);
     }
     for id in map.dropped_items.ids() {
-        let reached = map
-            .dropped_items
-            .get(id)
-            .and_then(|item| gust_reaches(eye, look, item.position, item.position));
+        let globes = map.chunks.globes();
+        let reached = map.dropped_items.get(id).and_then(|item| {
+            let at = globes.nearest(eye, item.position);
+            gust_reaches(eye, look, at, at)
+        });
         if let (Some(away), Some(item)) = (reached, map.dropped_items.get_mut(id)) {
-            item.velocity = gust_push(away, Vec3::Y);
+            let push = gust_push(away, Vec3::Y);
+            let way = globes.unfolding(eye, item.position);
+            item.velocity = way.map_or(push, |way| way.inverse().way(push));
             item.on_ground = false;
         }
     }

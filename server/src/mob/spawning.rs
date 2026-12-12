@@ -20,7 +20,7 @@ use shared::{
             is_dark, is_night, may_spawn_at, pack_size, spawn_kind, surroundings, SpawnPlace,
         },
         ticks::sees_sky_past_bodies,
-        BlockId, ChunkMap, MobAction, MobId, MobKind, MobTarget, ServerMob,
+        BlockId, ChunkMap, Globes, MobAction, MobId, MobKind, MobTarget, ServerMob,
     },
 };
 
@@ -99,7 +99,7 @@ fn spawning_tick(world_map: &mut ServerWorldMap, tick: u64, rng: &mut impl Rng) 
     if !tick.is_multiple_of(SPAWN_INTERVAL_TICKS) {
         return;
     }
-    despawn_far_hostiles(mobs, players);
+    despawn_far_hostiles(mobs, players, chunks.globes());
     let night = is_night(day);
     let mut ids: Vec<PlayerId> = players.keys().copied().collect();
     // In a fixed order, so that a seeded `rng` gives the same world
@@ -153,13 +153,17 @@ fn burrow_at_dawn(
 
 /// Removes the hostiles farther than `DESPAWN_DISTANCE` from every player. The clients are
 /// told by the next broadcast, which no longer finds them.
-fn despawn_far_hostiles(mobs: &mut HashMap<MobId, ServerMob>, players: &HashMap<PlayerId, Player>) {
+fn despawn_far_hostiles(
+    mobs: &mut HashMap<MobId, ServerMob>,
+    players: &HashMap<PlayerId, Player>,
+    globes: &Globes,
+) {
     mobs.retain(|_, mob| {
         !mob.kind.is_hostile()
             || mob.kind.is_boss()
             || players
                 .values()
-                .any(|player| player.position.distance(mob.position) <= DESPAWN_DISTANCE)
+                .any(|player| globes.distance(mob.position, player.position) <= DESPAWN_DISTANCE)
     });
 }
 
@@ -200,10 +204,11 @@ fn find_water(chunks: &ChunkMap, start: IVec3) -> Option<(IVec3, u32)> {
 
 /// Whether a hostile at `centre` would be too close to a player: within the start of
 /// `SPAWN_RING`, horizontally.
-fn near_a_player(players: &HashMap<PlayerId, Player>, centre: Vec3) -> bool {
-    players
-        .values()
-        .any(|player| player.position.with_y(0.0).distance(centre.with_y(0.0)) < SPAWN_RING.start)
+fn near_a_player(chunks: &ChunkMap, players: &HashMap<PlayerId, Player>, centre: Vec3) -> bool {
+    players.values().any(|player| {
+        let there = chunks.globes().nearest(centre, player.position);
+        there.with_y(0.0).distance(centre.with_y(0.0)) < SPAWN_RING.start
+    })
 }
 
 /// Whether the world pulls a body at `point` down with its whole weight, out of every field:
@@ -232,7 +237,7 @@ fn spawn_in_water(
         top.y as f32 + 1.0 - depth as f32 / 2.0,
         top.z as f32 + 0.5,
     );
-    if near_a_player(players, centre) || !weighs_whole(chunks, centre) {
+    if near_a_player(chunks, players, centre) || !weighs_whole(chunks, centre) {
         return Vec::new();
     }
     let place = SpawnPlace {
@@ -280,7 +285,9 @@ fn spawn_attempt(
     let hostiles = || mobs.values().filter(|mob| mob.kind.is_hostile());
     let in_world = hostiles().count();
     let near = hostiles()
-        .filter(|mob| mob.position.distance(player.position) <= PLAYER_CAP_DISTANCE)
+        .filter(|mob| {
+            chunks.globes().distance(player.position, mob.position) <= PLAYER_CAP_DISTANCE
+        })
         .count();
     let room = WORLD_CAP
         .saturating_sub(in_world)
@@ -324,7 +331,7 @@ fn spawn_at(
     rng: &mut impl Rng,
 ) -> Vec<ServerMob> {
     let centre = feet.as_vec3() + Vec3::new(0.5, 0.0, 0.5);
-    if near_a_player(players, centre) {
+    if near_a_player(chunks, players, centre) {
         return Vec::new();
     }
     // where a zone pulls another way than down, a floor under the feet does not hold them; and

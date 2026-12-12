@@ -150,19 +150,21 @@ fn herd_back(
     let animals = |mobs: &HashMap<MobId, ServerMob>| -> Vec<Vec3> {
         mobs.values()
             .filter(|mob| mob.kind.is_animal())
-            .map(|mob| mob.position)
+            .map(|mob| chunks.globes().nearest(spot, mob.position))
             .collect()
     };
     let bedrolls: Vec<Vec3> = map
         .places
         .bedrolls
         .values()
-        .map(|bed| bed.as_vec3())
+        .map(|bed| chunks.globes().nearest(spot, bed.as_vec3()))
         .collect();
     let around = animals(&map.mobs);
     if !may_return_at(
         spot,
-        players.values().map(|p| p.position),
+        players
+            .values()
+            .map(|p| chunks.globes().nearest(spot, p.position)),
         bedrolls,
         around.iter().copied(),
     ) {

@@ -1010,7 +1010,7 @@ fn bench_dropped_items() {
         dropped.merge();
         merges.push(micros(start));
         let start = Instant::now();
-        dropped.pick_up(&mut players);
+        dropped.pick_up(&mut players, chunks.globes());
         pickups.push(micros(start));
         let (changed, removed) = dropped.take_changes();
         let start = Instant::now();

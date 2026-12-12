@@ -766,6 +766,7 @@ pub fn handle_player_inputs_system(
     let mut slams = Vec::new();
     let mut plunges = Vec::new();
     let mut gusts = Vec::new();
+    let globes = chunks.globes().clone();
     for (ev, made_up) in &tick_inputs {
         // An input already simulated, sent again with the next ones (`INPUT_REDUNDANCY`), is not
         // simulated twice, and costs nothing more
@@ -776,6 +777,12 @@ pub fn handle_player_inputs_system(
         {
             continue;
         }
+        // The bodies over an edge of a round world are beside the player for the time of its input
+        let from = players
+            .get(&ev.client_id)
+            .map_or(Vec3::NAN, |player| player.position);
+        let brought_players = crate::edges::bring(&globes, from, players);
+        let brought_mobs = crate::edges::bring(&globes, from, &mut world_map.mobs);
         // A blow of the duel may strike with the left button up, and an axe hooks with the right
         let armed = players.get(&ev.client_id).is_some_and(|player| {
             player.fencing.may_strike()
@@ -817,6 +824,8 @@ pub fn handle_player_inputs_system(
                 lead_secs: crate::mob::rewind::fast_forward_secs(rtt),
             },
         );
+        // none of them is the player itself: they go back as soon as they are seen
+        brought_players.back(&globes, players);
         let Some(player) = players.get_mut(&ev.client_id) else {
             warn!("Ignoring inputs from unknown player {}", ev.client_id);
             continue;
@@ -949,9 +958,10 @@ pub fn handle_player_inputs_system(
                     striker: player.thrower.unwrap_or(player.id),
                     target: player.id,
                     kind,
-                    at: player.position,
+                    at: globes.point(player.position),
                 });
         }
+        brought_mobs.back(&globes, &mut world_map.mobs);
         crate::mob::pack::take_back(
             pack,
             &mut world_map.mobs,
@@ -1144,11 +1154,13 @@ pub fn handle_player_inputs_system(
     }
 
     for blow in &blows {
-        let [Some(striker), Some(target)] = players.get_disjoint_mut([&blow.striker, &blow.target])
-        else {
-            continue;
-        };
-        let Some(kind) = combat::land(blow, striker, target, &world_map.duels) else {
+        let from = players
+            .get(&blow.striker)
+            .map_or(Vec3::NAN, |striker| striker.position);
+        let brought = crate::edges::bring(&globes, from, players);
+        let landed = land_blow(blow, players, &world_map.duels);
+        brought.back(&globes, players);
+        let Some((kind, at)) = landed else {
             continue;
         };
         world_map
@@ -1157,7 +1169,7 @@ pub fn handle_player_inputs_system(
                 striker: blow.striker,
                 target: blow.target,
                 kind,
-                at: target.position,
+                at,
             });
         if kind == StruckKind::Kill {
             world_map.mod_events.push(ModEvent::Died {
@@ -1170,7 +1182,9 @@ pub fn handle_player_inputs_system(
     // The shockwaves of the plunges that landed and of the quakes, and the sweeps of the sliders
     let mut struck = Vec::new();
     for (blow, at) in plunges {
-        struck.extend(combat::plunge(world_map, &blow, at, &mut rng));
+        struck.extend(crate::edges::beside(world_map, at, |map| {
+            combat::plunge(map, &blow, at, &mut rng)
+        }));
     }
     if rules.combat == shared::world::CombatStyle::Crossed {
         struck.extend(combat::sweep_sliders(world_map));
@@ -1190,7 +1204,10 @@ pub fn handle_player_inputs_system(
     }
 
     for (striker, at) in slams {
-        for player in combat::slam(world_map, striker, at, &mut rng) {
+        let killed = crate::edges::beside(world_map, at, |map| {
+            combat::slam(map, striker, at, &mut rng)
+        });
+        for player in killed {
             world_map.mod_events.push(ModEvent::Died {
                 player,
                 killer: Some(striker),
@@ -1215,6 +1232,20 @@ pub fn handle_player_inputs_system(
     for mob in born {
         crate::mob::add_mob(&mut world_map.mobs, &mut world_map.changed_mobs, mob);
     }
+}
+
+/// Lands `blow` (`combat::land`) among `players`: what it did, and where.
+fn land_blow(
+    blow: &combat::PlayerBlow,
+    players: &mut bevy::platform::collections::HashMap<PlayerId, Player>,
+    duels: &combat::Duels,
+) -> Option<(StruckKind, Vec3)> {
+    let [Some(striker), Some(target)] = players.get_disjoint_mut([&blow.striker, &blow.target])
+    else {
+        return None;
+    };
+    let kind = combat::land(blow, striker, target, duels)?;
+    Some((kind, target.position))
 }
 
 /// The mob a player hatched from a spawn egg: a hostile as strong as the depth makes it; a

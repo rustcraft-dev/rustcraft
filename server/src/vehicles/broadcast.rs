@@ -165,10 +165,9 @@ pub fn broadcast_vehicles_system(
         let at = blocks[0].0;
         let message = ServerToClientMessage::Vehicles(VehicleNews::Torn { id, blocks });
         for client in &clients {
-            let near = world_map
-                .players
-                .get(client)
-                .is_some_and(|player| player.position.distance(at) <= VEHICLE_VIEW);
+            let near = world_map.players.get(client).is_some_and(|player| {
+                world_map.chunks.globes().distance(player.position, at) <= VEHICLE_VIEW
+            });
             if near {
                 server.send_game_message(*client, message.clone());
             }
@@ -206,10 +205,9 @@ pub fn broadcast_vehicles_system(
             (false, true) => ("hud.vehicle.lifted", "vehicle/anchor_lift"),
         };
         for client in &clients {
-            let near = world_map
-                .players
-                .get(client)
-                .is_some_and(|player| player.position.distance(at) <= ANCHOR_HEARD);
+            let near = world_map.players.get(client).is_some_and(|player| {
+                world_map.chunks.globes().distance(player.position, at) <= ANCHOR_HEARD
+            });
             if near {
                 server.send_game_message(
                     *client,

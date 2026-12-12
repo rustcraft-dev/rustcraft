@@ -10,7 +10,7 @@ use shared::{
     players::movement::is_terrain_loaded,
     world::{
         rails::{self, Drive, RIDER_PUSH, RIDER_PUSH_SPEED, WALK_PUSH, WALK_PUSH_SPEED},
-        MobAction, MobId, MobKind, ServerMob,
+        Globes, MobAction, MobId, MobKind, ServerMob,
     },
 };
 
@@ -71,7 +71,8 @@ pub fn minecart_system(mut world_map: ResMut<ServerWorldMap>) {
                 if player.riding.is_some() || player.is_dead() || player.is_flying {
                     continue;
                 }
-                let gap = mob.position - player.position;
+                let at = chunks.globes().nearest(mob.position, player.position);
+                let gap = mob.position - at;
                 let reach = (mob.width + player.width) / 2.0;
                 let tall = (mob.height + player.height) / 2.0;
                 if gap.x.abs() < reach && gap.z.abs() < reach && gap.y.abs() < tall {
@@ -93,7 +94,7 @@ pub fn minecart_system(mut world_map: ResMut<ServerWorldMap>) {
         }
         rolling.push(id);
     }
-    bump(&rolling, mobs, changed_mobs);
+    bump(&rolling, mobs, changed_mobs, chunks.globes());
 }
 
 /// Rolls `mob` for a tick: it goes where its rails take it, facing its way along them. Returns
@@ -142,13 +143,17 @@ fn bump(
     ids: &[MobId],
     mobs: &mut bevy::platform::collections::HashMap<MobId, ServerMob>,
     changed: &mut bevy::platform::collections::HashSet<MobId>,
+    globes: &Globes,
 ) {
     for (i, a) in ids.iter().enumerate() {
         for b in &ids[i + 1..] {
             let (Some(first), Some(second)) = (mobs.get(a), mobs.get(b)) else {
                 continue;
             };
-            let gap = second.position - first.position;
+            let way = globes.unfolding(first.position, second.position);
+            let there = way.map_or(second.position, |way| way.point(second.position));
+            let velocity = way.map_or(second.velocity, |way| way.way(second.velocity));
+            let gap = there - first.position;
             let flat = gap.with_y(0.0);
             if flat.length() >= BUMP_DISTANCE || gap.y.abs() > first.height {
                 continue;
@@ -157,17 +162,18 @@ fn bump(
             if normal == Vec3::ZERO {
                 continue;
             }
-            let closing = (first.velocity - second.velocity).dot(normal);
+            let closing = (first.velocity - velocity).dot(normal);
             let overlap = BUMP_DISTANCE - flat.length();
-            let mean = (first.velocity + second.velocity) / 2.0;
-            for (id, sign) in [(*a, -1.0), (*b, 1.0)] {
+            let mean = (first.velocity + velocity) / 2.0;
+            let own = |v: Vec3| way.map_or(v, |way| way.inverse().way(v));
+            for (id, push, mean) in [(*a, -normal, mean), (*b, own(normal), own(mean))] {
                 let Some(mob) = mobs.get_mut(&id) else {
                     continue;
                 };
                 if closing > 0.0 {
                     mob.velocity = mean;
                 }
-                mob.position += normal * sign * overlap / 2.0;
+                mob.position += push * overlap / 2.0;
                 changed.insert(id);
             }
         }
@@ -229,7 +235,7 @@ mod tests {
                 }
                 roll(mob, drive, &world, 0.05);
             }
-            bump(&[1, 2], &mut mobs, &mut changed);
+            bump(&[1, 2], &mut mobs, &mut changed, &Globes::default());
         }
         assert_eq!(mobs[&1].cart.unwrap().fuel, 0);
         assert!(mobs[&2].position.x > -6.0, "{:?}", mobs[&2].position);

@@ -55,6 +55,7 @@ pub fn first_in_the_way(
         let along = (centre - from).dot(direction).clamp(0.0, length);
         (from + direction * along).distance(centre) <= half.length() + 0.5
     };
+    let globes = map.chunks.globes();
     let boxes: Vec<(Vec3, Vec3)> = map
         .mobs
         .values()
@@ -69,6 +70,7 @@ pub fn first_in_the_way(
                 .filter(|player| player.id != caster && is_prey(player))
                 .map(|player| (player.position, player.half_size() + 0.25)),
         )
+        .map(|(centre, half)| (globes.nearest(from, centre), half))
         .filter(|(centre, half)| near(*centre, *half))
         .collect();
     if boxes.is_empty() {
@@ -107,6 +109,20 @@ pub fn strike_area(
 /// `blow` on every body for which `share` gives how far toward the edge of the blow it stands,
 /// from 0 at the centre to 1 at the edge, thrown away from `centre`.
 pub fn strike_where(
+    map: &mut ServerWorldMap,
+    caster: PlayerId,
+    centre: Vec3,
+    blow: Blow,
+    rng: &mut impl Rng,
+    share: impl Fn(Vec3) -> Option<f32>,
+) -> usize {
+    crate::edges::beside(map, centre, |map| {
+        strike_bodies(map, caster, centre, blow, rng, share)
+    })
+}
+
+/// `strike_where`, with the bodies over an edge of a round world beside `centre`.
+fn strike_bodies(
     map: &mut ServerWorldMap,
     caster: PlayerId,
     centre: Vec3,

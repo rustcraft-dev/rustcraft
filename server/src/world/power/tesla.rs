@@ -65,7 +65,8 @@ pub fn target(
     let from = top(coil);
     let mut near: Vec<(f32, MobId, Vec3)> = targets
         .iter()
-        .map(|&(id, at)| (from.distance(at), id, at))
+        .map(|&(id, at)| (id, world.globes().nearest(from, at)))
+        .map(|(id, at)| (from.distance(at), id, at))
         .filter(|&(distance, id, _)| distance <= TESLA_RANGE && alive(id))
         .collect();
     near.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
@@ -98,11 +99,13 @@ pub fn zap(
     }
     let from = top(coil);
     let away = (at - from).with_y(0.0).normalize_or_zero();
-    hurt_mob(map, id, NO_SHOOTER, TESLA_DAMAGE, away * TESLA_PUSH, rng);
+    crate::edges::beside(map, from, |map| {
+        hurt_mob(map, id, NO_SHOOTER, TESLA_DAMAGE, away * TESLA_PUSH, rng)
+    });
     match (PowerMsg::Arc { from, to: at }).encode() {
         Ok(msg) => {
             for player in map.players.values() {
-                if player.position.distance(from) <= ARC_REACH {
+                if map.chunks.globes().distance(player.position, from) <= ARC_REACH {
                     server
                         .send_game_message(player.id, ServerToClientMessage::Feature(msg.clone()));
                 }

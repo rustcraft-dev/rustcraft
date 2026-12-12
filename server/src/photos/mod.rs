@@ -272,10 +272,9 @@ fn shutter_heard(
         volume: 0.8,
     };
     for &other in lobby.players.keys() {
-        let near = world_map
-            .players
-            .get(&other)
-            .is_some_and(|player| player.position.distance(at) <= SHUTTER_HEARD);
+        let near = world_map.players.get(&other).is_some_and(|player| {
+            world_map.chunks.globes().distance(player.position, at) <= SHUTTER_HEARD
+        });
         if other != id && near {
             server.send_game_message(other, message.clone());
         }
@@ -518,7 +517,13 @@ pub fn photos_system(
         }
         let near = hung
             .iter()
-            .filter(|hung| hung.centre().distance(player.position) <= SEES_HUNG)
+            .filter(|hung| {
+                world_map
+                    .chunks
+                    .globes()
+                    .distance(player.position, hung.centre())
+                    <= SEES_HUNG
+            })
             .map(|hung| hung.id);
         let wanted: Vec<PhotoId> = held.into_iter().chain(near).collect();
         let dir = world_map.saved.clone();

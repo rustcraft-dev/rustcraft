@@ -75,10 +75,14 @@ pub fn birth(
     for (i, &(a, kind_a, home, at)) in villagers.iter().enumerate() {
         let Some(&(b, kind_b, ..)) = villagers[i + 1..]
             .iter()
-            .find(|(_, _, _, there)| there.distance(at) <= MATE_DISTANCE)
+            .find(|(_, _, _, there)| chunks.globes().distance(at, *there) <= MATE_DISTANCE)
         else {
             continue;
         };
+        let homes: Vec<(MobKind, IVec3)> = homes
+            .iter()
+            .map(|&(kind, other)| (kind, chunks.globes().nearest_cell(home, other)))
+            .collect();
         let Some((bed, stations)) = free_bed(chunks, home, &homes) else {
             continue;
         };
@@ -96,7 +100,7 @@ pub fn birth(
             }
         }
         let feet = cell.as_vec3() + Vec3::new(0.5, 0.0, 0.5);
-        let mut villager = Villager::living_at(cell);
+        let mut villager = Villager::living_at(chunks.place_of(cell));
         villager.bred = day + 1;
         return Some(ServerMob {
             villager: Some(villager),

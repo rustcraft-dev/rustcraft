@@ -892,6 +892,15 @@ pub struct Route {
     pub wait: u32,
 }
 
+impl Route {
+    /// Takes the way over the edge of a sheet.
+    fn carry(&mut self, way: &crate::world::Seam) {
+        for cell in self.cells.iter_mut().chain([&mut self.goal]) {
+            *cell = way.cell(*cell);
+        }
+    }
+}
+
 /// What the server knows of an arrow, beside its place and its velocity.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ArrowFlight {
@@ -1122,6 +1131,33 @@ impl CartEngine {
 }
 
 impl ServerMob {
+    /// Takes it over the edge of a sheet of a round world (`globe`), by `way`: its place, its
+    /// motion and where it goes are turned with it. The places it remembers (its home, its post)
+    /// stay where they are.
+    pub fn carry(&mut self, way: &crate::world::Seam) {
+        self.position = way.point(self.position);
+        self.velocity = way.way(self.velocity);
+        self.rotation = way.rotation() * self.rotation;
+        self.portal_rest = None;
+        if let MobTarget::Position(at) = &mut self.target {
+            *at = way.point(*at);
+        }
+        if let MobIntent::WalkTo(at) | MobIntent::FlyTo(at) = &mut self.intent {
+            *at = way.point(*at);
+        }
+        if let Some(route) = &mut self.route {
+            route.carry(way);
+        }
+        if let Some(villager) = &mut self.villager {
+            for cell in &mut villager.route {
+                *cell = way.cell(*cell);
+            }
+        }
+        if let Some(cart) = &mut self.cart {
+            cart.way = way.way(cart.way);
+        }
+    }
+
     /// A mob of `kind` standing still, its hitbox centred on `position`.
     pub fn new(kind: MobKind, position: Vec3) -> Self {
         let size = kind.size();

@@ -1306,10 +1306,11 @@ impl players::Host for HostState {
 
     fn nearest(&mut self, from: WitVec3, radius: f32) -> Option<PlayerId> {
         let from = vec3(from);
+        let globes = self.world.chunks.globes();
         self.world
             .players
             .values()
-            .map(|player| (player.position.distance(from), player.id))
+            .map(|player| (globes.distance(from, player.position), player.id))
             .filter(|(distance, _)| *distance <= radius)
             .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
             .map(|(_, id)| id)
@@ -2143,7 +2144,7 @@ impl mobs::Host for HostState {
             .mobs
             .values()
             .filter(|mob| mob.kind.index() == usize::from(kind) && mob.hatched.is_none())
-            .filter(|mob| mob.position.distance(around) <= radius)
+            .filter(|mob| self.world.chunks.globes().distance(around, mob.position) <= radius)
             .count();
         count as u32
     }

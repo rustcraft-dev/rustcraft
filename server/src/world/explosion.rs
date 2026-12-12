@@ -33,6 +33,7 @@ use shared::{
 };
 
 use super::data::ServerWorldMap;
+use crate::edges::beside;
 use crate::network::extensions::SendGameMessageExtension;
 
 /// The width of a primed TNT, a little less than a block, as Minecraft's.
@@ -180,13 +181,24 @@ pub fn explode(
     blast: &Blast,
     rng: &mut impl Rng,
 ) -> BlastOutcome {
+    beside(map, blast.at, |map| blow_up(map, rules, blast, rng))
+}
+
+/// `explode`, with the bodies over an edge beside the blast.
+fn blow_up(
+    map: &mut ServerWorldMap,
+    rules: &WorldRules,
+    blast: &Blast,
+    rng: &mut impl Rng,
+) -> BlastOutcome {
     let mut outcome = BlastOutcome::default();
     if !blast.at.is_finite() || blast.power.is_nan() || blast.power <= 0.0 {
         return outcome;
     }
     let power = blast.power.min(MOST_POWER);
     let centre = blast.at;
-    map.tnt.blasts.push((centre, power));
+    let globes = map.chunks.globes().clone();
+    map.tnt.blasts.push((globes.point(centre), power));
 
     // The blocks, then the TNT among them
     let breaking = blast.breaks && rules.blast_breaking;
@@ -199,6 +211,7 @@ pub fn explode(
         power,
         rng,
         |cell, block| {
+            let cell = globes.cell(cell);
             let allowed = !tnt.shielded(cell) && only.is_none_or(|only| only.contains(&cell));
             // the TNT is lit even when nothing else breaks, but where a shield stands
             allowed && (breaking || is_tnt(block))
@@ -206,6 +219,7 @@ pub fn explode(
         |block| stops.contains(&block.id),
     );
     for cell in cells {
+        let cell = globes.cell(cell);
         let Some(block) = map.chunks.get_block(cell).copied() else {
             continue;
         };
@@ -311,10 +325,13 @@ pub fn explode(
         }
     }
     for tnt in map.tnt.primed.values_mut() {
-        let middle = tnt.at + Vec3::Y * PRIMED_SIZE / 2.0;
+        let own = tnt.centre();
+        let way = globes.unfolding(centre, own);
+        let middle = way.map_or(own, |way| way.point(own));
         let hit = impact(middle.distance(centre), power, 1.0);
         if hit > 0.0 {
-            tnt.velocity += blast_push(centre, middle, hit);
+            let push = blast_push(centre, middle, hit);
+            tnt.velocity += way.map_or(push, |way| way.inverse().way(push));
             tnt.on_ground = false;
         }
     }
@@ -409,6 +426,12 @@ fn step(chunks: &ChunkMap, tnt: &mut PrimedTnt, delta: f32) -> bool {
         tnt.velocity.x *= GROUND_FRICTION;
         tnt.velocity.z *= GROUND_FRICTION;
     }
+    let globes = chunks.globes();
+    tnt.at = globes.out_of_corners(tnt.at);
+    if let Some(way) = globes.seam_at(tnt.at) {
+        tnt.at = way.point(tnt.at);
+        tnt.velocity = way.way(tnt.velocity);
+    }
     tnt.fuse = tnt.fuse.saturating_sub(1);
     tnt.fuse == 0
 }
@@ -463,16 +486,17 @@ pub fn broadcast_tnt_system(
     }
     let views = map.tnt.views();
     map.tnt.sent_any = !views.is_empty();
+    let globes = map.chunks.globes();
     for player in map.players.values() {
         for &(at, power) in &blasts {
-            if player.position.distance(at) <= BLAST_HEARD {
+            if globes.distance(player.position, at) <= BLAST_HEARD {
                 server.send_game_message(player.id, ServerToClientMessage::Blast { at, power });
             }
         }
         if send_primed {
             let near = views
                 .iter()
-                .filter(|view| view.at.distance(player.position) <= BLAST_HEARD)
+                .filter(|view| globes.distance(player.position, view.at) <= BLAST_HEARD)
                 .copied()
                 .collect();
             server.send_game_message(player.id, ServerToClientMessage::PrimedTnts(near));

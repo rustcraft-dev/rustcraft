@@ -21,6 +21,7 @@ use shared::{
 };
 
 use super::arrow::pull_on;
+use crate::edges::{beside, box_near};
 use crate::init::RealtimeTick;
 use crate::world::{data::ServerWorldMap, rules::rules_of};
 use shared::messages::mob::MobEnd;
@@ -114,6 +115,7 @@ fn step(pearl: &mut ServerMob, map: &mut ServerWorldMap, delta: f32, damage: u32
                     )
                 }),
         )
+        .map(|body| box_near(map.chunks.globes(), pearl.position, body))
         .collect();
     let (position, velocity) = (&mut pearl.position, &mut pearl.velocity);
     match fly(position, velocity, pull, delta, &map.chunks, &bodies) {
@@ -123,7 +125,7 @@ fn step(pearl: &mut ServerMob, map: &mut ServerWorldMap, delta: f32, damage: u32
             true
         }
         PearlStep::Landed { at, hit } => {
-            land(map, flight.thrower, at, hit, damage);
+            beside(map, at, |map| land(map, flight.thrower, at, hit, damage));
             false
         }
     }

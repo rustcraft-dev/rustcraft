@@ -31,6 +31,7 @@ use super::breeding::{FOLLOW_START, FOLLOW_STOP, FOLLOW_TELEPORT};
 use super::float::{climb_out, float, is_afloat, swim_ashore, swim_speed};
 use super::path::Pathing;
 use super::sleep::AwakeMobs;
+use crate::edges::{bring, BROUGHT_FROM};
 use crate::world::data::ServerWorldMap;
 
 /// A walking mob this close to its target, on the horizontal plane, has arrived.
@@ -152,12 +153,12 @@ pub fn mob_behavior_system(mut world_map: ResMut<ServerWorldMap>) {
     } = world_map.as_mut();
     {
         let _span = bevy::log::info_span!("mobs::school").entered();
-        super::swim::school(mobs, awake, &mut rand::thread_rng());
-        super::bestiary::rally(mobs, awake);
+        super::swim::school(mobs, awake, chunks.globes(), &mut rand::thread_rng());
+        super::bestiary::rally(mobs, awake, chunks.globes());
     }
     let mut pack = {
         let _span = bevy::log::info_span!("mobs::guard_survey").entered();
-        super::companions::guard(mobs, awake, players);
+        super::companions::guard(mobs, awake, players, chunks.globes());
         super::companions::Pack::survey(mobs, awake)
     };
     let step_span = bevy::log::info_span!("mobs::step").entered();
@@ -181,6 +182,7 @@ pub fn mob_behavior_system(mut world_map: ResMut<ServerWorldMap>) {
         slain_mobs,
         players,
         dropped_items,
+        chunks.globes(),
         rng,
     );
     super::companions::bear_mount_blows(
@@ -198,10 +200,11 @@ pub fn mob_behavior_system(mut world_map: ResMut<ServerWorldMap>) {
         mobs,
         awake,
         changed_mobs,
+        chunks.globes(),
         |position| is_terrain_loaded(position, chunks),
         |mob, position| !collides_at(mob, chunks, position),
     );
-    super::breeding::credit_births(births, players);
+    super::breeding::credit_births(births, players, chunks.globes());
     for at in super::breeding::lay_eggs(
         mobs,
         awake,
@@ -279,7 +282,9 @@ fn step_mobs(
         }
         // An orb of ether has no will: it flies, bounces and rolls (`orb`)
         if mob.kind.is_orb() && !mob.pinned {
+            let brought = bring(chunks.globes(), mob.position, players);
             super::orb::step(mob, chunks, &*players, delta);
+            brought.back(chunks.globes(), players);
             if before != (mob.position, mob.rotation, mob.action, mob.splats) {
                 changed.insert(id);
             }
@@ -287,12 +292,16 @@ fn step_mobs(
         }
         // A pinned mob stays where a mod put it (`mobs.pin`)
         if mob.pinned {
+            let brought = bring(chunks.globes(), mob.position, players);
             stand_pinned(mob, players);
+            brought.back(chunks.globes(), players);
             if before != (mob.position, mob.rotation, mob.action, mob.splats) {
                 changed.insert(id);
             }
             return;
         }
+        // the players over an edge of a round world are hunted, fled and followed as on flat land
+        let brought = bring(chunks.globes(), mob.position, players);
         thrown.extend(step_mob(
             (id, mob),
             chunks,
@@ -302,6 +311,7 @@ fn step_mobs(
             rng,
             (&mut pathing, &mut *pack),
         ));
+        brought.back(chunks.globes(), players);
         if before != (mob.position, mob.rotation, mob.action, mob.splats) {
             changed.insert(id);
         }
@@ -527,7 +537,18 @@ fn act(
         return None;
     }
     if mob.kind.is_hostile() {
+        let globes = chunks.globes();
         let cats = &pack.cats;
+        let seen: Vec<Vec3>;
+        let cats = if cats.is_empty() || !globes.by_edge(mob.position, BROUGHT_FROM) {
+            cats
+        } else {
+            seen = cats
+                .iter()
+                .map(|&cat| globes.nearest(mob.position, cat))
+                .collect();
+            &seen
+        };
         return super::hostile::act(mob, chunks, players, difficulty, delta, rng, pathing, cats);
     }
     if mob.kind.is_villager() {

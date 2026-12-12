@@ -14,7 +14,8 @@ use shared::{
     messages::PlayerId,
     players::Player,
     world::{
-        armoured_damage, hostiles::distance_to_box, MobAction, MobId, MobKind, MobTarget, ServerMob,
+        armoured_damage, hostiles::distance_to_box, Globes, MobAction, MobId, MobKind, MobTarget,
+        ServerMob,
     },
 };
 
@@ -120,13 +121,16 @@ fn fights_for(mob: &ServerMob, owner: &str) -> bool {
 }
 
 /// The player named `owner` struck the mob `prey`: its wolves near it hunt it.
-pub fn rally(mobs: &mut HashMap<MobId, ServerMob>, owner: &str, prey: MobId) {
+pub fn rally(mobs: &mut HashMap<MobId, ServerMob>, globes: &Globes, owner: &str, prey: MobId) {
     let Some(target) = mobs.get(&prey).filter(|mob| may_hunt(mob)) else {
         return;
     };
     let at = target.position;
     for (id, mob) in mobs.iter_mut() {
-        if *id != prey && fights_for(mob, owner) && mob.position.distance(at) <= RALLY_DISTANCE {
+        if *id != prey
+            && fights_for(mob, owner)
+            && globes.distance(mob.position, at) <= RALLY_DISTANCE
+        {
             mob.prey = Some(prey);
         }
     }
@@ -138,6 +142,7 @@ pub fn guard(
     mobs: &mut HashMap<MobId, ServerMob>,
     awake: &AwakeMobs,
     players: &HashMap<PlayerId, Player>,
+    globes: &Globes,
 ) {
     let threats: Vec<(MobId, PlayerId, Vec3)> = awake
         .iter(mobs)
@@ -160,10 +165,10 @@ pub fn guard(
         mob.prey = threats
             .iter()
             .filter(|(_, hunted, at)| {
-                *hunted == owner.id && at.distance(owner.position) <= GUARD_DISTANCE
+                *hunted == owner.id && globes.distance(owner.position, *at) <= GUARD_DISTANCE
             })
             .min_by(|a, b| {
-                let to = |at: &Vec3| at.distance(mob.position);
+                let to = |at: &Vec3| globes.distance(mob.position, *at);
                 to(&a.2).total_cmp(&to(&b.2))
             })
             .map(|(id, _, _)| *id);
@@ -191,7 +196,9 @@ pub fn hunt(
     let Some(prey) = mob.prey else {
         return false;
     };
-    let target = pack.boxes.get(&prey).copied().filter(|&(at, _)| {
+    let beside = |(at, size)| (chunks.globes().nearest(mob.position, at), size);
+    let target = pack.boxes.get(&prey).copied().map(beside);
+    let target = target.filter(|&(at, _)| {
         prey != id
             && at.distance(mob.position) <= FORGET_DISTANCE
             && owner.is_some_and(|owner| owner.distance(at) <= FORGET_DISTANCE)
@@ -270,14 +277,19 @@ pub fn apply_bites(
     slain: &mut HashSet<MobId>,
     players: &mut HashMap<PlayerId, Player>,
     items: &mut DroppedItems,
+    globes: &Globes,
     rng: &mut impl Rng,
 ) {
     for (wolf_id, prey_id) in bites {
         let Some(wolf) = mobs.get(&wolf_id) else {
             continue;
         };
+        let prey_at = mobs
+            .get(&prey_id)
+            .map_or(wolf.position, |prey| prey.position);
+        let way = globes.unfolding(prey_at, wolf.position);
         let (wolf_at, wolf_size, owner) = (
-            wolf.position,
+            way.map_or(wolf.position, |way| way.point(wolf.position)),
             Vec3::new(wolf.width, wolf.height, wolf.depth),
             wolf.owner.clone(),
         );
@@ -323,7 +335,9 @@ pub fn apply_bites(
             let Some(wolf) = mobs.get_mut(&wolf_id) else {
                 continue;
             };
-            if take_blow(wolf, back, -away * BITE_PUSH) {
+            let push = -away * BITE_PUSH;
+            let push = way.map_or(push, |way| way.inverse().way(push));
+            if take_blow(wolf, back, push) {
                 mobs.remove(&wolf_id);
                 changed.remove(&wolf_id);
                 slain.insert(wolf_id);
@@ -398,11 +412,11 @@ mod tests {
         mobs.insert(2, sitting);
         mobs.insert(3, ServerMob::new(MobKind::Gnawer, Vec3::Z * 5.0));
         mobs.insert(4, tamed(MobKind::Cat, Vec3::Z * 3.0));
-        rally(&mut mobs, "Ann", 4);
+        rally(&mut mobs, &Globes::default(), "Ann", 4);
         assert_eq!(mobs[&1].prey, None);
-        rally(&mut mobs, "Bob", 3);
+        rally(&mut mobs, &Globes::default(), "Bob", 3);
         assert_eq!(mobs[&1].prey, None);
-        rally(&mut mobs, "Ann", 3);
+        rally(&mut mobs, &Globes::default(), "Ann", 3);
         assert_eq!(mobs[&1].prey, Some(3));
         assert_eq!(mobs[&2].prey, None, "a wolf that sits stays");
     }
@@ -421,10 +435,20 @@ mod tests {
         let mut gnawer = ServerMob::new(MobKind::Gnawer, Vec3::Z * 6.0);
         gnawer.target = MobTarget::Player(8);
         mobs.insert(2, gnawer);
-        guard(&mut mobs, &AwakeMobs::default(), &players);
+        guard(
+            &mut mobs,
+            &AwakeMobs::default(),
+            &players,
+            &Globes::default(),
+        );
         assert_eq!(mobs[&1].prey, None, "it hunts another player");
         mobs.get_mut(&2).unwrap().target = MobTarget::Player(7);
-        guard(&mut mobs, &AwakeMobs::default(), &players);
+        guard(
+            &mut mobs,
+            &AwakeMobs::default(),
+            &players,
+            &Globes::default(),
+        );
         assert_eq!(mobs[&1].prey, Some(2));
     }
 

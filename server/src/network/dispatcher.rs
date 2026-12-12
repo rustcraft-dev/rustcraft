@@ -464,6 +464,8 @@ pub fn register_systems(app: &mut App) {
     .add_systems(
         FixedUpdate,
         (
+            // what moved past an edge of a round world is at its one place in all that follows
+            crate::edges::cross_edges_system.run_if(world_runs),
             // after every block change of the tick, which the broadcast forgets, but before the
             // saved maps: their water stays as it was saved
             world::flow::wake_liquids_system

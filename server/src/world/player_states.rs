@@ -87,7 +87,10 @@ pub fn motion_period(distance: f32, culled: f32) -> Option<u64> {
 
 /// The deaths of the tick (`Player::slain_at`), each taken once, with who is told of it: the
 /// players within `SLAIN_SEEN` blocks of where it died, itself included, bots aside.
-pub fn take_slain(players: &mut HashMap<PlayerId, Player>) -> Vec<(PlayerId, PlayerSlain)> {
+pub fn take_slain(
+    players: &mut HashMap<PlayerId, Player>,
+    globes: &shared::world::Globes,
+) -> Vec<(PlayerId, PlayerSlain)> {
     let slain: Vec<PlayerSlain> = players
         .values_mut()
         .filter_map(|player| {
@@ -107,7 +110,7 @@ pub fn take_slain(players: &mut HashMap<PlayerId, Player>) -> Vec<(PlayerId, Pla
             continue;
         }
         for death in &slain {
-            if player.position.distance(death.at) <= SLAIN_SEEN || player.id == death.id {
+            if globes.distance(player.position, death.at) <= SLAIN_SEEN || player.id == death.id {
                 told.push((player.id, *death));
             }
         }
@@ -121,7 +124,10 @@ pub fn broadcast_slain_system(
     mut world_map: ResMut<ServerWorldMap>,
     mut server: ResMut<RenetServer>,
 ) {
-    for (to, death) in take_slain(&mut world_map.players) {
+    let ServerWorldMap {
+        players, chunks, ..
+    } = &mut *world_map;
+    for (to, death) in take_slain(players, chunks.globes()) {
         server.send_game_message(to, ServerToClientMessage::PlayerSlain(death));
     }
 }
@@ -178,7 +184,10 @@ pub fn broadcast_player_states_system(
             if *id == player.id {
                 continue;
             }
-            let distance = position.distance(player.position);
+            let distance = world_map
+                .chunks
+                .globes()
+                .distance(player.position, *position);
             let Some(period) = motion_period(distance, culled) else {
                 continue;
             };
@@ -391,13 +400,16 @@ mod tests {
             [player(1, 0.0), player(2, near), player(3, far)]
                 .into_iter()
                 .collect();
-        assert!(take_slain(&mut players).is_empty(), "nobody died");
+        assert!(
+            take_slain(&mut players, &Default::default()).is_empty(),
+            "nobody died"
+        );
         let victim = players.get_mut(&1).unwrap();
         let died_at = victim.position;
         assert!(victim.hurt(MAX_HEALTH, DamageSource::Fall));
         // a game brings it back at once, far from there
         victim.respawn(Vec3::new(far, 70.0, 0.0));
-        let mut told = take_slain(&mut players);
+        let mut told = take_slain(&mut players, &Default::default());
         told.sort_by_key(|(to, _)| *to);
         let to: Vec<PlayerId> = told.iter().map(|(to, _)| *to).collect();
         assert_eq!(to, [1, 2], "itself and who is near where it died");
@@ -405,6 +417,9 @@ mod tests {
             assert_eq!(death.id, 1);
             assert_eq!(death.at, died_at);
         }
-        assert!(take_slain(&mut players).is_empty(), "told once");
+        assert!(
+            take_slain(&mut players, &Default::default()).is_empty(),
+            "told once"
+        );
     }
 }

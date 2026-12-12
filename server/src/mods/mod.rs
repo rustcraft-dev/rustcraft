@@ -1916,11 +1916,9 @@ pub fn flush_system(
             Outgoing::Sound { name, at, volume } => {
                 let message = ServerToClientMessage::ModSound { name, at, volume };
                 for &id in lobby.players.keys() {
-                    if world_map
-                        .players
-                        .get(&id)
-                        .is_some_and(|player| player.position.distance(at) <= SOUND_RADIUS)
-                    {
+                    if world_map.players.get(&id).is_some_and(|player| {
+                        world_map.chunks.globes().distance(player.position, at) <= SOUND_RADIUS
+                    }) {
                         server.send_game_message(id, message.clone());
                     }
                 }

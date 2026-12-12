@@ -264,12 +264,12 @@ pub fn show_strike(
 ) {
     let message = ServerToClientMessage::LightningStrike { at, seed };
     // Farther off, it would be neither heard nor seen
-    let struck = at.xz().as_vec2() + 0.5;
+    let struck = at.as_vec3() + 0.5;
     for &id in lobby.players.keys() {
-        let near = world_map
-            .players
-            .get(&id)
-            .is_some_and(|player| player.position.xz().distance(struck) <= LIGHTNING_REACH);
+        let near = world_map.players.get(&id).is_some_and(|player| {
+            let at = world_map.chunks.globes().nearest(player.position, struck);
+            at.xz().distance(player.position.xz()) <= LIGHTNING_REACH
+        });
         if near {
             server.send_game_message(id, message.clone());
             if let Some(sound) = &caught {

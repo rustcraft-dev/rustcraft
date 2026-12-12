@@ -730,12 +730,13 @@ fn answer(
                 at,
                 volume,
             };
+            let globes = place.world_map.chunks.globes();
             for &id in place.lobby.players.keys() {
                 let near = place
                     .world_map
                     .players
                     .get(&id)
-                    .is_some_and(|player| player.position.distance(at) <= SOUND_RADIUS);
+                    .is_some_and(|player| globes.distance(player.position, at) <= SOUND_RADIUS);
                 if near {
                     place.server.send_game_message(id, message.clone());
                 }
@@ -1039,9 +1040,9 @@ fn kill_items(world_map: &mut ServerWorldMap, from: Vec3, radius: f32) -> String
         .ids()
         .into_iter()
         .filter(|id| {
-            items
-                .get(*id)
-                .is_some_and(|item| item.position.distance(from) <= radius)
+            items.get(*id).is_some_and(|item| {
+                world_map.chunks.globes().distance(from, item.position) <= radius
+            })
         })
         .collect();
     for &id in &near {
@@ -1078,7 +1079,8 @@ fn kill(
             Victims::One(wanted) => id == wanted,
             Victims::Items => false,
         };
-        let near = matches!(victims, Victims::One(_)) || mob.position.distance(from) <= radius;
+        let near = matches!(victims, Victims::One(_))
+            || world_map.chunks.globes().distance(from, mob.position) <= radius;
         // what a player shot or cast is its own without being tamed: left to its flight
         let shot = kind.is_projectile() && mob.owner.is_some();
         if !wanted || !near || shot {

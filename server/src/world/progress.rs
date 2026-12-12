@@ -54,7 +54,7 @@ pub fn progress_system(
                 continue;
             }
             for mob in mobs.values() {
-                if mob.position.distance_squared(player.position) <= SEEN_RADIUS * SEEN_RADIUS {
+                if chunks.globes().distance(player.position, mob.position) <= SEEN_RADIUS {
                     player.see(mob.kind);
                 }
             }

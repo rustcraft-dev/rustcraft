@@ -13,7 +13,7 @@ use bevy::prelude::*;
 use bevy_renet::RenetServer;
 use shared::messages::{PlayerId, ServerToClientMessage};
 use shared::players::Player;
-use shared::world::{chest_lid, BlockId, ChunkMap};
+use shared::world::{chest_lid, BlockId, ChunkMap, Globes};
 
 use super::data::ServerWorldMap;
 use crate::network::extensions::SendGameMessageExtension;
@@ -42,7 +42,8 @@ pub fn open_lid_counts<'a>(
         if chunks.get_block(chest).map(|block| block.id) != Some(BlockId::Chest) {
             continue;
         }
-        *counts.entry(chest_lid(chunks, chest)).or_insert(0) += 1;
+        let lid = chunks.globes().cell(chest_lid(chunks, chest));
+        *counts.entry(lid).or_insert(0) += 1;
     }
     counts
 }
@@ -55,16 +56,14 @@ impl ChestLids {
         &mut self,
         open: &HashMap<IVec3, u32>,
         players: impl IntoIterator<Item = (PlayerId, Vec3)>,
+        globes: &Globes,
     ) -> Vec<(PlayerId, Vec<IVec3>)> {
         let mut told = HashMap::with_capacity(self.told.len());
         let mut changes = Vec::new();
         for (id, at) in players {
             let mut near: Vec<IVec3> = open
                 .keys()
-                .filter(|lid| {
-                    (lid.as_vec3() + Vec3::splat(0.5)).distance_squared(at)
-                        <= LID_VIEW_DISTANCE * LID_VIEW_DISTANCE
-                })
+                .filter(|lid| globes.distance(at, lid.as_vec3() + 0.5) <= LID_VIEW_DISTANCE)
                 .copied()
                 .collect();
             near.sort_by_key(|lid| (lid.x, lid.y, lid.z));
@@ -93,7 +92,7 @@ pub fn broadcast_chest_lids_system(
         .players
         .values()
         .map(|player| (player.id, player.position));
-    for (id, near) in lids.changes(&open, players) {
+    for (id, near) in lids.changes(&open, players, world_map.chunks.globes()) {
         server.send_game_message(id, ServerToClientMessage::ChestLids(near));
     }
 }
@@ -159,18 +158,36 @@ mod tests {
         let open = HashMap::from([(near, 1), (far, 1)]);
         let here = Vec3::new(2.0, 1.0, 0.0);
         // a newcomer is told of the lids open near it, then of nothing while they stay so
-        assert_eq!(lids.changes(&open, [(1, here)]), vec![(1, vec![near])]);
-        assert_eq!(lids.changes(&open, [(1, here)]), vec![]);
+        assert_eq!(
+            lids.changes(&open, [(1, here)], &Globes::default()),
+            vec![(1, vec![near])]
+        );
+        assert_eq!(lids.changes(&open, [(1, here)], &Globes::default()), vec![]);
         // it walks to the far one
         let there = Vec3::new(190.0, 1.0, 0.0);
-        assert_eq!(lids.changes(&open, [(1, there)]), vec![(1, vec![far])]);
+        assert_eq!(
+            lids.changes(&open, [(1, there)], &Globes::default()),
+            vec![(1, vec![far])]
+        );
         // the last player closes it: told it closed
         let open = HashMap::from([(near, 1)]);
-        assert_eq!(lids.changes(&open, [(1, there)]), vec![(1, vec![])]);
+        assert_eq!(
+            lids.changes(&open, [(1, there)], &Globes::default()),
+            vec![(1, vec![])]
+        );
         // a newcomer with nothing open near it is told nothing
-        assert_eq!(lids.changes(&open, [(1, there), (2, there)]), vec![]);
+        assert_eq!(
+            lids.changes(&open, [(1, there), (2, there)], &Globes::default()),
+            vec![]
+        );
         // a player gone is forgotten: back, it is told again
-        assert_eq!(lids.changes(&open, [(2, there)]), vec![]);
-        assert_eq!(lids.changes(&open, [(1, here)]), vec![(1, vec![near])]);
+        assert_eq!(
+            lids.changes(&open, [(2, there)], &Globes::default()),
+            vec![]
+        );
+        assert_eq!(
+            lids.changes(&open, [(1, here)], &Globes::default()),
+            vec![(1, vec![near])]
+        );
     }
 }

@@ -26,7 +26,7 @@ use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use shared::messages::PlayerId;
 use shared::players::Player;
-use shared::world::{MobId, ServerMob};
+use shared::world::{Globes, MobId, ServerMob};
 
 use bevy_renet::RenetServer;
 
@@ -168,6 +168,8 @@ pub struct ShooterView {
 pub struct WorldHistory {
     /// The tick last recorded: the inputs read now are of the tick after it.
     last: Option<u64>,
+    /// The round parts of the world, over whose edges a body is followed.
+    pub globes: Globes,
     boxes: HashMap<Body, VecDeque<Sample>>,
     views: HashMap<PlayerId, ShooterView>,
     /// The players of the last record (`record`), kept to be filled again on the next.
@@ -300,7 +302,10 @@ impl WorldHistory {
         // blow may meet
         let mut after: Option<(Option<Sample>, Sample)> = None;
         let mut previous: Option<Sample> = None;
-        let samples = kept.iter().copied().filter(|s| s.tick < now);
+        let samples = kept.iter().filter(|s| s.tick < now).map(|sample| Sample {
+            centre: self.globes.nearest(present.centre, sample.centre),
+            ..*sample
+        });
         for sample in samples.chain(std::iter::once(present)) {
             let before = previous.filter(|previous| !previous.teleports_to(&sample));
             if previous.is_some() && before.is_none() {
@@ -382,6 +387,9 @@ pub fn record_boxes_system(mut world_map: ResMut<ServerWorldMap>, tick: Option<R
     let map = &mut *world_map;
     let world_tick = tick.as_deref().is_none_or(|tick| tick.is_world_tick());
     let tick = tick.map_or(0, |tick| tick.0);
+    if map.history.globes != *map.chunks.globes() {
+        map.history.globes = map.chunks.globes().clone();
+    }
     map.history.record(tick, map.players.values());
     if world_tick {
         map.history

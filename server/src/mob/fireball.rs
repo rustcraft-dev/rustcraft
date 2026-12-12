@@ -23,6 +23,7 @@ use shared::{
     REALTIME_TICK_SECS, WORLD_TICK_RATIO,
 };
 
+use crate::edges::box_near;
 use crate::init::RealtimeTick;
 use crate::world::data::ServerWorldMap;
 
@@ -238,7 +239,10 @@ fn step_by(
         .values()
         .filter(|player| is_prey(player) && !player.damage_immune)
         .filter(|player| !(young && player.id == flight.owner))
-        .map(|player| map.history.seen_box(player, seen, cap_ticks))
+        .map(|player| {
+            let body = map.history.seen_box(player, seen, cap_ticks);
+            box_near(map.chunks.globes(), fireball.position, body)
+        })
         .collect();
     let half = Vec3::splat(FIREBALL_HALF);
     let start = fireball.position;

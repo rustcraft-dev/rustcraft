@@ -42,6 +42,7 @@ use shared::world::{
 };
 use shared::CHUNK_SIZE;
 
+use crate::edges::bring;
 use crate::network::extensions::SendGameMessageExtension;
 use crate::world::data::ServerWorldMap;
 use crate::world::explosion::{explode, Blast};
@@ -251,7 +252,10 @@ pub fn giants_system(mut world_map: ResMut<ServerWorldMap>, rules: Option<Res<Wo
                 return;
             }
             let fight = fights.entry(id).or_default();
-            if step(id, mob, fight, &mut around, rng, &mut footfalls) {
+            let brought = bring(chunks.globes(), mob.position, around.players);
+            let moved = step(id, mob, fight, &mut around, rng, &mut footfalls);
+            brought.back(chunks.globes(), around.players);
+            if moved {
                 changed_mobs.insert(id);
             }
         });
@@ -260,7 +264,10 @@ pub fn giants_system(mut world_map: ResMut<ServerWorldMap>, rules: Option<Res<Wo
             let Some(boulder) = mobs.get_mut(id) else {
                 return false;
             };
-            if titan::fly_boulder(boulder, &mut around) {
+            let brought = bring(chunks.globes(), boulder.position, around.players);
+            let flies = titan::fly_boulder(boulder, &mut around);
+            brought.back(chunks.globes(), around.players);
+            if flies {
                 changed_mobs.insert(*id);
                 return true;
             }
@@ -653,7 +660,7 @@ fn end(map: &mut ServerWorldMap, id: MobId, breaking: bool, rng: &mut impl Rng) 
     let feet = fight::feet(&mob);
     let reach = size * 2.0 + BAR_MARGIN;
     for player in map.players.values_mut() {
-        if player.position.distance(mob.position) <= reach {
+        if map.chunks.globes().distance(mob.position, player.position) <= reach {
             player.beat(mob.kind);
         }
     }
@@ -732,7 +739,7 @@ pub fn fell(map: &mut ServerWorldMap, player: PlayerId) -> String {
         .mobs
         .iter_mut()
         .filter(|(_, mob)| mob.kind.is_giant() && mob.damage < mob.max_health())
-        .map(|(&id, mob)| (mob.position.distance(at), id, mob))
+        .map(|(&id, mob)| (map.chunks.globes().distance(at, mob.position), id, mob))
         .filter(|(distance, ..)| *distance <= most)
         .min_by(|a, b| a.0.total_cmp(&b.0));
     let Some((_, id, mob)) = nearest else {
@@ -760,7 +767,7 @@ fn tell(map: &mut ServerWorldMap) -> Vec<(PlayerId, ServerToClientMessage)> {
             .iter()
             .filter_map(|mob| {
                 let size = mob.giant.as_ref()?.size;
-                let distance = mob.position.distance(player.position);
+                let distance = map.chunks.globes().distance(player.position, mob.position);
                 (distance <= size * 2.0 + BAR_MARGIN).then_some((mob, size, distance))
             })
             .min_by(|a, b| a.2.total_cmp(&b.2))
@@ -801,7 +808,12 @@ pub fn broadcast_quakes_system(
         };
         let reach = quake.reach().min(most);
         for player in world_map.players.values() {
-            if player.position.distance(quake.at) <= reach {
+            if world_map
+                .chunks
+                .globes()
+                .distance(player.position, quake.at)
+                <= reach
+            {
                 server
                     .send_game_message(player.id, ServerToClientMessage::Feature(message.clone()));
             }

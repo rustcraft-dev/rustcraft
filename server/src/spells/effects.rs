@@ -271,6 +271,7 @@ pub fn strike(map: &mut ServerWorldMap, rules: &WorldRules, effect: Effect, rng:
                     .values()
                     .map(|mob| mob.position)
                     .chain(map.players.values().map(|player| player.position))
+                    .map(|body| map.chunks.globes().nearest(at, body))
                     .filter(|body| body.distance(at) < 9.0 && in_water(map, *body))
                     .collect();
                 strike_where(map, caster, at, shock, rng, |body| {
@@ -527,6 +528,10 @@ fn raise_wall(map: &mut ServerWorldMap, casting: Casting, to: Vec3, ms: u32) {
 
 /// A body standing in a cell a spell raises a block in is thrown up out of it.
 fn push_out(map: &mut ServerWorldMap, cell: IVec3) {
+    crate::edges::beside(map, cell.as_vec3() + 0.5, |map| push_out_bodies(map, cell));
+}
+
+fn push_out_bodies(map: &mut ServerWorldMap, cell: IVec3) {
     let low = cell.as_vec3();
     let high = low + Vec3::ONE;
     for player in map.players.values_mut() {

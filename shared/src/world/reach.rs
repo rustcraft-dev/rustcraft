@@ -1291,12 +1291,12 @@ mod tests {
         }
         // At 64, as many shells as the cap allows
         let reach = ChunkReach::new(IVec3::ZERO, 64, &portals);
-        let area = reach.areas()[0];
+        let area = reach.areas()[0].clone();
         assert!(area.radius < 64 && area.radius >= 12, "{}", area.radius);
         assert!(extra(&reach, &area) <= MAX_APPROACHED_EXTRA_CHUNKS);
         let wider = TwinArea {
             radius: area.radius + 1,
-            ..area
+            ..area.clone()
         };
         assert!(extra(&reach, &wider) > MAX_APPROACHED_EXTRA_CHUNKS);
         assert_eq!(reach.portal_chunks().len(), extra(&reach, &area));
@@ -1305,7 +1305,7 @@ mod tests {
         let mut portals = Portals::default();
         pair(&mut portals, 1, IVec3::X, IVec3::new(21, 0, 0));
         let near = ChunkReach::new(IVec3::ZERO, 64, &portals);
-        let near_area = near.areas()[0];
+        let near_area = near.areas()[0].clone();
         assert!(near_area.radius > area.radius + 20, "{}", near_area.radius);
         assert!(extra(&near, &near_area) <= MAX_APPROACHED_EXTRA_CHUNKS);
         // And the whole render distance of a twin as close as the player's area allows

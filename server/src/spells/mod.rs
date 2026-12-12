@@ -283,10 +283,11 @@ pub fn broadcast_spells_system(
     {
         return;
     }
+    let globes = map.chunks.globes();
     let near = |at: Vec3| {
         map.players
             .values()
-            .filter(move |player| player.position.distance(at) <= SPELL_SEEN)
+            .filter(move |player| globes.distance(player.position, at) <= SPELL_SEEN)
             .map(|player| player.id)
     };
     for seen in spells.seen.drain(..) {

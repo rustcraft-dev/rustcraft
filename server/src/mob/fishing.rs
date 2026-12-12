@@ -200,7 +200,11 @@ pub fn fishing_system(mut world_map: ResMut<ServerWorldMap>, tick: Res<ServerTim
         let held = map.players.get(&bobber.angler).is_some_and(|angler| {
             !angler.is_dead()
                 && holds_rod(angler)
-                && angler.position.distance(float.position) <= LINE_LENGTH
+                && map
+                    .chunks
+                    .globes()
+                    .distance(float.position, angler.position)
+                    <= LINE_LENGTH
         });
         if !held || !is_terrain_loaded(float.position, &map.chunks) {
             map.mobs.remove(&id);

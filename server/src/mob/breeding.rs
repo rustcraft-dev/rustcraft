@@ -11,8 +11,8 @@ use shared::{
     messages::PlayerId,
     players::{progress::Achievement, Player},
     world::{
-        HorseTraits, ItemId, MobAction, MobId, MobKind, MobTarget, ServerMob, BREED_WAIT_TICKS,
-        FED_YOUNG_SPEED_UP, GROW_TICKS, LOVE_TICKS, TAME_CHANCE,
+        Globes, HorseTraits, ItemId, MobAction, MobId, MobKind, MobTarget, ServerMob,
+        BREED_WAIT_TICKS, FED_YOUNG_SPEED_UP, GROW_TICKS, LOVE_TICKS, TAME_CHANCE,
     },
 };
 
@@ -131,12 +131,12 @@ fn grown_up(young: &ServerMob, free: &impl Fn(&ServerMob, Vec3) -> bool) -> Opti
 }
 
 /// The players who had the animals breed that gave birth at `births` earn it.
-pub fn credit_births(births: Vec<Vec3>, players: &mut HashMap<PlayerId, Player>) {
+pub fn credit_births(births: Vec<Vec3>, players: &mut HashMap<PlayerId, Player>, globes: &Globes) {
     for birth in births {
         let breeder = players
             .values_mut()
             .filter(|player| !player.is_dead())
-            .map(|player| (player.position.distance(birth), player))
+            .map(|player| (globes.distance(birth, player.position), player))
             .filter(|(distance, _)| *distance <= BREEDER_DISTANCE)
             .min_by(|a, b| a.0.total_cmp(&b.0));
         if let Some((_, player)) = breeder {
@@ -185,6 +185,7 @@ pub fn breed(
     mobs: &mut HashMap<MobId, ServerMob>,
     awake: &AwakeMobs,
     changed: &mut HashSet<MobId>,
+    globes: &Globes,
     loaded: impl Fn(Vec3) -> bool,
     free: impl Fn(&ServerMob, Vec3) -> bool,
 ) -> Vec<Vec3> {
@@ -207,7 +208,7 @@ pub fn breed(
             .iter()
             .filter(|&&other| other != id && !paired.contains(&other))
             .filter(|&other| are_mates(mob, &mobs[other]))
-            .map(|&other| (other, mobs[&other].position.distance(mob.position)))
+            .map(|&other| (other, globes.distance(mob.position, mobs[&other].position)))
             .filter(|&(_, distance)| distance <= MATE_SEARCH)
             .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
         let Some((mate, distance)) = mate else {
@@ -215,7 +216,8 @@ pub fn breed(
         };
         paired.insert(id);
         paired.insert(mate);
-        let (here, there) = (mobs[&id].position, mobs[&mate].position);
+        let (here, mate_at) = (mob.position, mobs[&mate].position);
+        let there = globes.nearest(here, mate_at);
         if distance <= MATE_DISTANCE {
             let kind = young_kind(mob.kind, mobs[&mate].kind).unwrap_or(mob.kind);
             let mut young = ServerMob::young(kind, (here + there) / 2.0);
@@ -239,7 +241,7 @@ pub fn breed(
                 changed.insert(parent);
             }
         } else {
-            for (walker, to) in [(id, there), (mate, here)] {
+            for (walker, to) in [(id, there), (mate, globes.nearest(mate_at, here))] {
                 let walker_mob = mobs.get_mut(&walker).expect("a mob wanting a mate");
                 // One hit flees, and one already near enough waits
                 if matches!(
@@ -342,6 +344,7 @@ mod tests {
                 mobs,
                 &AwakeMobs::default(),
                 &mut changed,
+                &Globes::default(),
                 |_| true,
                 |_, _| true,
             );
