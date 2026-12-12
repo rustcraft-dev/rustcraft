@@ -101,7 +101,7 @@
 	<section class="band pictured world" style:--picture="url(/game/shots/terrain.jpg)">
 		<div class="wrap split">
 			<div class="copy">
-				<p class="kicker">Solo</p>
+				<p class="kicker">The world</p>
 				<h2>From the surface down to the Abyss, and up into space</h2>
 				<p class="lead">
 					Eighteen biomes with rivers, villages and dungeons. Caves that get harder with depth, down
@@ -109,7 +109,7 @@
 					the clouds the Voûte, the Void and a moon to land on.
 				</p>
 				<div class="row">
-					<a class="btn primary" href="/solo/">Explore the world</a>
+					<a class="btn primary" href="/game/">Explore the world</a>
 					<a class="btn" href={WIKI}>Open the wiki</a>
 				</div>
 			</div>
@@ -135,12 +135,12 @@
 						week.
 					</p>
 				</div>
-				<a class="btn" href="/multiplayer/">All the games</a>
+				<a class="btn" href="/game/#games">All the games</a>
 			</div>
 			<ul class="games">
 				{#each shown as game, i (game.id)}
 					<li style:--colour={colourOf(game.id, i)}>
-						<a href="/multiplayer/{game.id}/">
+						<a href="/game/{game.id}/">
 							<h3>{game.name}</h3>
 							<p>{game.summary}</p>
 							{#if game.players}<span class="tag">{game.players}</span>{/if}

@@ -9,7 +9,7 @@
 	import mark from './assets/mark.svg';
 	import Icon from './Icon.svelte';
 	import StatusPill from './StatusPill.svelte';
-	import { ACCOUNT, NAV, PLAY, STATUS, linkHref, sitePath, type NavKey } from './links.ts';
+	import { ACCOUNT, NAV, STATUS, linkHref, sitePath, type NavKey } from './links.ts';
 
 	let {
 		current = '',
@@ -32,7 +32,7 @@
 
 <svelte:window onkeydown={(event) => event.key === 'Escape' && (open = false)} />
 
-<header class="site-header" class:overlay>
+<header class="site-header" class:overlay class:searching={!!extra}>
 	<div class="inner">
 		<a class="brand" href={brandHref ?? sitePath(origin, '/')}>
 			<img src={mark} alt="" width="26" height="26" />
@@ -49,15 +49,10 @@
 					onclick={() => (open = false)}>{link.title}</a
 				>
 			{/each}
-			<!-- Beside the button on wide screens, here on narrower ones -->
-			<a class="only-m" href="{PLAY}/" onclick={() => (open = false)}>Play in browser</a>
 		</nav>
 
 		<div class="end">
 			<StatusPill href="{STATUS}/" />
-			<a class="text hide-m" href="{PLAY}/" aria-current={current === 'play' ? 'page' : undefined}
-				>Play in browser</a
-			>
 			<a
 				class="btn primary download"
 				href={sitePath(origin, '/download/')}
@@ -155,18 +150,6 @@
 	.icon:hover {
 		color: var(--text);
 	}
-	.text {
-		padding: 8px 10px;
-		color: #d9d3c5;
-		text-decoration: none;
-		font-size: 0.95rem;
-		font-weight: 500;
-		white-space: nowrap;
-	}
-	.text:hover {
-		color: var(--text);
-	}
-	.text[aria-current='page'],
 	.icon[aria-current='page'] {
 		color: var(--gold);
 	}
@@ -184,8 +167,13 @@
 		color: var(--text);
 		cursor: pointer;
 	}
-	/* Below 1200 px, the entries of NAV, the status and the buttons no longer fit on one line */
-	@media (max-width: 1200px) {
+	/*
+		The entries of NAV and the buttons fit on one line down to about 880 px, and the status
+		pill takes up to about 110 px more: the menu button shows below 1040 px. A site with a
+		search beside them (the wiki, dev) gives them that room below 1200 px. Measured with the
+		five entries of 2026-12-12.
+	*/
+	@media (max-width: 1040px) {
 		.toggle {
 			display: grid;
 			place-items: center;
@@ -208,20 +196,32 @@
 			padding: 12px 8px;
 		}
 	}
+	@media (max-width: 1200px) {
+		.searching .toggle {
+			display: grid;
+			place-items: center;
+		}
+		.searching nav {
+			display: none;
+			position: absolute;
+			top: 100%;
+			left: 0;
+			right: 0;
+			flex-direction: column;
+			padding: 8px var(--gutter) 16px;
+			background: var(--panel);
+			border-bottom: 1px solid var(--line);
+		}
+		.searching nav.open {
+			display: flex;
+		}
+		.searching nav a {
+			padding: 12px 8px;
+		}
+	}
 	@media (max-width: 960px) {
 		.extra {
 			display: none;
-		}
-	}
-	.only-m {
-		display: none;
-	}
-	@media (max-width: 1100px) {
-		.hide-m {
-			display: none;
-		}
-		.only-m {
-			display: block;
 		}
 	}
 	@media (max-width: 560px) {

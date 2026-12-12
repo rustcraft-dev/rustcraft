@@ -39,13 +39,20 @@ rustcraft.dev {
 		encode zstd gzip
 		file_server
 	}
-	# The pages renamed in the simpler site: World is Solo, Network is Multiplayer, News and the
-	# devlog are the Changelog
-	redir /world /solo/ permanent
-	redir /world/ /solo/ permanent
-	redir /network /multiplayer/ permanent
-	@network path_regexp network ^/network/(.*)$
-	redir @network /multiplayer/{re.network.1} permanent
+	# The pages renamed in the simpler site, each straight to where it is now: World and Solo are
+	# the first part of the Game page, Network and Multiplayer its second part, and a page of a
+	# game moved under /game/. News and the devlog are the Changelog. /game/ itself is never
+	# redirected.
+	redir /world /game/ permanent
+	redir /world/ /game/ permanent
+	redir /solo /game/ permanent
+	redir /solo/ /game/ permanent
+	redir /network /game/#multiplayer permanent
+	redir /network/ /game/#multiplayer permanent
+	redir /multiplayer /game/#multiplayer permanent
+	redir /multiplayer/ /game/#multiplayer permanent
+	@moved_game path_regexp moved_game ^/(network|multiplayer)/(.+)$
+	redir @moved_game /game/{re.moved_game.2} permanent
 	redir /news /changelog/ permanent
 	redir /news/ /changelog/ permanent
 	redir /devlog.xml /changelog.xml permanent

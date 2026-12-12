@@ -1,13 +1,16 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import PageHead from '$ui/PageHead.svelte';
-	import { WIKI } from '$ui/links.ts';
+	import { ACCOUNT, DEV, PLAY, WIKI } from '$ui/links.ts';
+	import { fetchStatus, type Status } from '$ui/status.ts';
 	import Panorama from '#lib/components/Panorama.svelte';
+	import { colourOf, guideOf } from '#lib/network.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
 	const description =
-		'Your own worlds, generated from their seed: land and seas, caves that get harder with depth, a shaft down to the Lagoon, and space above the clouds.';
+		'A sandbox of blocks: worlds generated from their seed, from caves that get harder with depth down to the Abyss and up into space, played alone or together, up to the mini-games of the official server.';
 	const guide = (slug: string) => `${WIKI}/guides/${slug}`;
 	const groups = $derived([
 		{ title: 'Animals', list: data.creatures.animals },
@@ -15,15 +18,40 @@
 		{ title: 'Bosses and guardians', list: data.creatures.guardians },
 		{ title: 'Villagers', list: data.creatures.villagers }
 	]);
+
+	// The official server, live: read each minute while the page is shown
+	let status = $state<Status | null>(null);
+	let reached = $state(false);
+
+	onMount(() => {
+		let alive = true;
+		const refresh = async () => {
+			const fresh = await fetchStatus();
+			if (!alive) return;
+			reached = true;
+			if (fresh) status = fresh;
+		};
+		refresh();
+		const timer = setInterval(() => {
+			if (document.visibilityState === 'visible') refresh();
+		}, 60_000);
+		return () => {
+			alive = false;
+			clearInterval(timer);
+		};
+	});
+
+	const featured = $derived(status?.season?.featured.id ?? '');
+	const lobbyLabel = $derived(
+		!status
+			? ''
+			: { open: 'Open', starting: 'Starting', asleep: 'Asleep' }[status.network.lobby]
+	);
 </script>
 
-<PageHead
-	kicker="From the surface to the sky"
-	title="Solo"
-	{description}
-	image="/images/world.webp"
->
+<PageHead kicker="Rustcraft" title="The game" {description} image="/images/world.webp">
 	<a class="btn primary" href="/download/">Play now</a>
+	<a class="btn" href="{PLAY}/">Play in the browser</a>
 	<a class="btn" href={WIKI}>Open the wiki</a>
 </PageHead>
 
@@ -31,18 +59,10 @@
 	<div class="wrap">
 		<ul class="cards">
 			<li class="panel">
-				<h3>No account</h3>
+				<h3>Survive or build</h3>
 				<p>
-					A solo world needs no account. It runs in the game for Windows, Linux and Android, and
-					is kept in the game's folder.
-				</p>
-				<a href="/download/">Download</a>
-			</li>
-			<li class="panel">
-				<h3>Your rules</h3>
-				<p>
-					Survival or Creative, from peaceful to hard, chosen when the world is created. The game
-					mode and the difficulty can be changed later with a command.
+					Survival, with hunger, tools, a furnace, enchantments and hostile mobs, or Creative; from
+					peaceful to hard. Both can be changed later with a command.
 				</p>
 				<a href={guide('game-modes')}>Game modes</a>
 			</li>
@@ -62,18 +82,33 @@
 				</p>
 				<a href={guide('progression')}>Progression</a>
 			</li>
+			<li class="panel">
+				<h3>Alone or together</h3>
+				<p>
+					A world played alone needs no account and is kept in the game's folder. Open it to
+					friends, or join a server, a realm or the official server.
+				</p>
+				<a href="#multiplayer">Multiplayer</a>
+			</li>
 		</ul>
+		<p class="platforms">Windows · Linux · Android · Browser</p>
 	</div>
 </section>
 
-<nav class="strata" aria-label="Layers of the world">
+<nav class="strata" aria-label="On this page">
 	<div class="wrap">
+		<span class="group">The world</span>
 		<a href="#surface">Surface</a>
 		<a href="#structures">Structures</a>
 		<a href="#underground">Underground</a>
 		<a href="#abyss">The Abyss</a>
 		<a href="#sky">The sky</a>
 		<a href="#creatures">Creatures</a>
+		<span class="group">Together</span>
+		<a href="#multiplayer">Four ways</a>
+		<a href="#brasier">Le Brasier</a>
+		<a href="#games">The games</a>
+		<a href="#account">Account</a>
 	</div>
 </nav>
 
@@ -244,6 +279,149 @@
 				<h3>Disasters</h3>
 				<p>A tornado, a volcanic eruption or a tsunami that really breaks the land.</p>
 				<a href={guide('disasters')}>Natural disasters</a>
+			</li>
+		</ul>
+	</div>
+</section>
+
+<section id="multiplayer" class="band ways" aria-labelledby="multiplayer-title">
+	<div class="wrap">
+		<p class="kicker">Multiplayer</p>
+		<h2 id="multiplayer-title" class="title">Play together</h2>
+		<p class="lead">
+			Four ways, told apart by the machine the world runs on.
+		</p>
+		<ul class="facts four">
+			<li>
+				<h3>Invite friends</h3>
+				<p>
+					Your world takes up to 4 friends, who join with a code, even on a phone's 4G with no
+					port to open. The world stays on your computer, there while you play.
+				</p>
+			</li>
+			<li>
+				<h3>A server</h3>
+				<p>
+					Add a server by its address in the Multiplayer screen, or run your own: the dedicated
+					server comes with the game for Windows and Linux, and as a Docker image.
+				</p>
+				<a href="{DEV}/server/">Host a server</a>
+			</li>
+			<li>
+				<h3>A realm</h3>
+				<p>
+					A world Rustcraft keeps running for you and your members, there even when you are away.
+					The owner adds members by their username.
+				</p>
+				<a href={guide('realms')}>Realms</a>
+			</li>
+			<li>
+				<h3>The official server</h3>
+				<p>
+					Le Brasier and its {data.games.length} mini-games, one click away at the top of the server
+					list.
+				</p>
+				<a href="#games">The games</a>
+			</li>
+		</ul>
+		<p class="note">
+			A server that takes anyone needs no account; the three others need a
+			<a href="{ACCOUNT}/">Rustcraft account</a>. In the browser: friends' worlds, realms and the
+			official server. <a href={guide('multiplayer')}>The multiplayer guide →</a>
+		</p>
+	</div>
+</section>
+
+<section id="brasier" class="band brasier">
+	<div class="wrap split">
+		<div>
+			<p class="kicker">The lobby of the official server</p>
+			<h2 class="title">Le Brasier</h2>
+			{#if data.lobby}<p class="lead">{data.lobby.summary}</p>{/if}
+			<p>
+				You arrive on the Heart, a sky island of gardens and waterfalls around the Heartcrystal, a
+				monument that grows as the network plays more rounds of the season. Around it, the islets of
+				the games, each with its portal, reached by jump pads. Step into a portal to wait for the
+				next round.
+			</p>
+			<dl class="live" aria-live="polite" aria-label="The official server, live">
+				<div>
+					<dt>Official server</dt>
+					<dd class={status?.network.lobby}>{status ? lobbyLabel : reached ? 'Unknown' : '…'}</dd>
+				</div>
+				<div>
+					<dt>Players online</dt>
+					<dd>{status ? status.network.players : '–'}</dd>
+				</div>
+				<div>
+					<dt>Games under way</dt>
+					<dd>{status ? status.network.games : '–'}</dd>
+				</div>
+				<div>
+					<dt>Season</dt>
+					<dd>
+						{#if status?.season}
+							{status.season.number}<small>, week {status.season.week} of {status.season.weeks}</small>
+						{:else}
+							–
+						{/if}
+					</dd>
+				</div>
+			</dl>
+		</div>
+		<figure class="frame">
+			<Panorama place="lobby" seconds={200} />
+		</figure>
+	</div>
+</section>
+
+<section id="games" class="band games-band" aria-labelledby="games-title">
+	<div class="wrap">
+		<p class="kicker">The games of the official server</p>
+		<h2 id="games-title" class="title">Pick a portal</h2>
+		<ul class="games">
+			{#each data.games as game, i (game.id)}
+				<li style:--colour={colourOf(game.id, i)} class:featured={featured === game.id}>
+					<a href="/game/{game.id}/">
+						{#if featured === game.id}<span class="badge">Game of the week</span>{/if}
+						<h3>{game.name}</h3>
+						<p>{game.summary}</p>
+						<span class="tags">
+							{#if game.players}<span class="tag">{game.players}</span>{/if}
+							{#if game.timed}<span class="tag">Against the clock</span>{/if}
+							{#if guideOf(game.id)}<span class="tag teal">Wiki guide</span>{/if}
+						</span>
+					</a>
+				</li>
+			{/each}
+		</ul>
+	</div>
+</section>
+
+<section id="account" class="band alt how">
+	<div class="wrap">
+		<p class="kicker">The official server</p>
+		<h2 class="title">One account, every game</h2>
+		<ul class="facts">
+			<li>
+				<h3>Your account</h3>
+				<p>
+					Log in with your Rustcraft account from the game or the browser. Your level, coins and
+					friends follow you from game to game.
+				</p>
+			</li>
+			<li>
+				<h3>Never an empty round</h3>
+				<p>
+					A waiting room fills its free places with AI players, so a player alone finds a full
+					game. Each player who comes takes one of their places.
+				</p>
+			</li>
+			<li>
+				<h3>Seasons</h3>
+				<p>
+					A season lasts six weeks. Each week puts one game forward, for double experience.
+				</p>
 			</li>
 		</ul>
 	</div>
@@ -557,6 +735,204 @@
 		}
 		.slots {
 			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+	}
+
+	/* The anchors leave room for the sticky menu of the page under the header */
+	section[id] {
+		scroll-margin-top: 48px;
+	}
+	.platforms {
+		margin: 18px 0 0;
+		color: var(--muted);
+	}
+	.strata .group {
+		flex: none;
+		align-self: center;
+		padding: 0 4px 0 12px;
+		color: var(--muted);
+		font-size: 0.78rem;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+	}
+	.strata .group:not(:first-child) {
+		margin-left: 8px;
+		border-left: 1px solid var(--line);
+	}
+
+	.live {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 10px;
+		margin: 28px 0 0;
+	}
+	.live div {
+		padding: 14px 18px;
+		background: rgb(12 14 18 / 0.85);
+		box-shadow:
+			inset 2px 2px 0 var(--bevel-lo),
+			inset -2px -2px 0 var(--bevel-hi);
+	}
+	.live dt {
+		color: var(--muted);
+		font-size: 0.85rem;
+	}
+	.live dd {
+		margin: 4px 0 0;
+		font: 700 1.6rem/1.1 var(--display);
+	}
+	.live dd small {
+		color: var(--muted);
+		font: 500 0.95rem var(--body);
+	}
+	.live dd.open {
+		color: var(--green);
+	}
+	.live dd.starting {
+		color: var(--gold);
+	}
+
+	.split {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		align-items: center;
+		gap: clamp(28px, 5vw, 72px);
+	}
+	.brasier p:not(.kicker):not(.lead) {
+		color: #cfc9bb;
+	}
+	.frame {
+		position: relative;
+		aspect-ratio: 1;
+		margin: 0;
+		overflow: hidden;
+		box-shadow:
+			inset 2px 2px 0 var(--bevel-lo),
+			inset -2px -2px 0 var(--bevel-hi);
+	}
+	.frame :global(.panorama) {
+		position: absolute;
+		inset: 0;
+	}
+
+	.games {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+		gap: 14px;
+		margin: 28px 0 0;
+		padding: 0;
+		list-style: none;
+	}
+	.games a {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		height: 100%;
+		padding: 24px 22px 20px;
+		background:
+			linear-gradient(160deg, color-mix(in srgb, var(--colour) 24%, transparent), transparent 62%),
+			var(--panel);
+		border: 1px solid var(--line);
+		box-shadow: inset 0 4px 0 var(--colour);
+		color: var(--text);
+		text-decoration: none;
+	}
+	.games a:hover,
+	.featured a {
+		border-color: var(--colour);
+	}
+	.games h3 {
+		margin: 0;
+		color: var(--colour);
+		font-size: 1.6rem;
+	}
+	.games p {
+		flex: 1;
+		margin: 0;
+		color: #cfc9bb;
+		font-size: 0.97rem;
+	}
+	.tags {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.badge {
+		position: absolute;
+		top: 12px;
+		right: 12px;
+		padding: 2px 8px;
+		background: var(--gold);
+		color: var(--ink-on-gold);
+		font-size: 0.78rem;
+		font-weight: 700;
+	}
+
+	.facts {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 14px;
+		margin: 24px 0 0;
+		padding: 0;
+		list-style: none;
+	}
+	.facts li {
+		padding: 22px;
+		background: var(--bg);
+		border: 1px solid var(--line);
+	}
+	.facts h3 {
+		margin: 0 0 8px;
+		color: var(--gold);
+		font-size: 1.4rem;
+	}
+	.facts p {
+		margin: 0;
+		color: #cfc9bb;
+	}
+	.facts.four {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+	.four li {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		background: var(--panel);
+	}
+	.four h3 {
+		margin: 0;
+	}
+	.four p {
+		flex: 1;
+	}
+	.four a {
+		color: var(--gold);
+		font-weight: 600;
+		text-decoration: none;
+	}
+	.four a::after {
+		content: ' →';
+	}
+	.four a:hover {
+		text-decoration: underline;
+	}
+	.ways .note {
+		max-width: 72ch;
+		margin: 20px 0 0;
+		color: var(--muted);
+	}
+
+	@media (max-width: 1100px) {
+		.facts.four {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+	@media (max-width: 860px) {
+		.split,
+		.facts,
+		.facts.four {
+			grid-template-columns: 1fr;
 		}
 	}
 </style>

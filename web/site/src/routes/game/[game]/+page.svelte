@@ -32,7 +32,7 @@
 	<Panorama place="lobby" seconds={240} />
 	<div class="shade" aria-hidden="true"></div>
 	<div class="wrap">
-		<a class="back" href="/multiplayer/">← Multiplayer</a>
+		<a class="back" href="/game/#games">← Game</a>
 		{#if featured}<p class="badge">Game of the week: double experience</p>{/if}
 		<h1>{game.name}</h1>
 		<p class="lead">{game.summary}</p>
@@ -87,7 +87,7 @@
 		<ul class="next">
 			{#each data.next as other, i (other.id)}
 				<li style:--colour={colourOf(other.id, data.index + i + 1)}>
-					<a href="/multiplayer/{other.id}/">
+					<a href="/game/{other.id}/">
 						<h3>{other.name}</h3>
 						<p>{other.summary}</p>
 					</a>

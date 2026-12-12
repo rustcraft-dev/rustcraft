@@ -28,11 +28,12 @@ browser game (`web/play`, play.rustcraft.dev). The old addresses of this site (`
 `/account/`, `/status/`) are redirected to them by Caddy, and dev.rustcraft.dev's old `/code/` to
 this site's.
 
-The pages of the header: `/solo/` (the worlds you play alone, read from the wiki's export of the
-game), `/multiplayer/` (the ways to play together, the official server and a page per game at
-`/multiplayer/<game>/`), the wiki, `/changelog/` (the notes of every version, and its Atom feed
-at `/changelog.xml`), `/code/` (with `/repo/`) and `/community/`. The old addresses `/world/`,
-`/network/`, `/news/` and `/devlog/` are redirected by Caddy (`deploy/caddy/rustcraft.caddy`).
+The pages of the header: `/game/` (the whole game on one page: what it is, then the world read
+from the wiki's export of the game, then playing together, the official server with its live
+status and its games, each with a page at `/game/<game>/`), the wiki, `/changelog/` (the notes of
+every version, and its Atom feed at `/changelog.xml`), `/code/` (with `/repo/`) and
+`/community/`. The old addresses `/world/`, `/solo/`, `/network/`, `/multiplayer/` (and their
+pages of games), `/news/` and `/devlog/` are redirected by Caddy (`deploy/caddy/rustcraft.caddy`).
 
 ## The code pages
 

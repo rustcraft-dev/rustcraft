@@ -31,8 +31,7 @@ export const linkHref = (origin: string, link: Link) =>
 
 /** The pages of the site's header, in order. `key` marks the current one. */
 export const NAV = [
-	{ key: 'solo', title: 'Solo', path: '/solo/' },
-	{ key: 'multiplayer', title: 'Multiplayer', path: '/multiplayer/' },
+	{ key: 'game', title: 'Game', path: '/game/' },
 	{ key: 'wiki', title: 'Wiki', href: WIKI },
 	{ key: 'changelog', title: 'Changelog', path: '/changelog/' },
 	{ key: 'code', title: 'Code', path: '/code/' },
@@ -57,8 +56,7 @@ export const FOOTER: readonly { title: string; links: readonly Link[] }[] = [
 		links: [
 			{ title: 'Download', path: '/download/' },
 			{ title: 'Play in browser', href: `${PLAY}/` },
-			{ title: 'Solo', path: '/solo/' },
-			{ title: 'Multiplayer', path: '/multiplayer/' },
+			{ title: 'The game', path: '/game/' },
 			{ title: 'Changelog', path: '/changelog/' }
 		]
 	},
