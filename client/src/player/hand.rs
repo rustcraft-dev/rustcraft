@@ -804,7 +804,10 @@ pub fn move_the_hand(
         With<ViewModel>,
     >,
     mut holders: Query<(&mut ItemHolder, &mut Transform), Without<ViewModel>>,
-    viewfinder: Option<Res<crate::photo::Viewfinder>>,
+    (viewfinder, cockpit): (
+        Option<Res<crate::photo::Viewfinder>>,
+        Option<Res<crate::vehicles::cockpit::Cockpit>>,
+    ),
 ) {
     let mut used = false;
     if let Ok(hotbar) = hotbar.single() {
@@ -826,10 +829,12 @@ pub fn move_the_hand(
         && mouse.pressed(MouseButton::Right);
     used |= animation.used(Hand::Main);
     for (mut motion, mut transform, mut visibility, children) in &mut roots {
-        // away from the eyes, the camera has no hand, nor in bed, nor behind a photo camera
+        // away from the eyes, the camera has no hand, nor in bed, nor behind a photo camera,
+        // nor on the controls of a ship
         let raised = viewfinder
             .as_ref()
-            .is_some_and(|viewfinder| viewfinder.raised());
+            .is_some_and(|viewfinder| viewfinder.raised())
+            || cockpit.as_ref().is_some_and(|cockpit| cockpit.flies);
         let at_the_eyes =
             eyes.0.is_some() || (*view_mode == ViewMode::FirstPerson && !away.0 && !raised);
         visibility.set_if_neq(if alive && player.sleeping.is_none() && at_the_eyes {

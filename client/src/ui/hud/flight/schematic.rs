@@ -176,8 +176,8 @@ fn draw(vehicle: &Vehicle, axes: &Axes, colour: impl Fn(BlockId) -> [u8; 3]) -> 
     image
 }
 
-/// The ship drawn, its revision and how many jets push it each way.
-type Drawn = (Entity, VehicleId, u64, [u32; 6]);
+/// The drawings of the ship, which one it is, and its revision.
+type Drawn = (Vec<Entity>, VehicleId, u64);
 
 /// Draws the ship the player flies when its blocks change, and how hard its jets push now.
 #[allow(clippy::type_complexity)]
@@ -193,16 +193,18 @@ pub fn update_schematic(
     mut counts: Query<(&WayCount, &mut Text, &mut TextColor)>,
     mut drawn: Local<Option<Drawn>>,
 ) {
-    let (Ok(player), Ok((entity, mut node))) = (player.single(), ship.single_mut()) else {
+    let Ok(player) = player.single() else {
         return;
     };
+    // on the panel of the instruments, and on the screen of a cockpit
+    let places: Vec<Entity> = ship.iter().map(|(entity, _)| entity).collect();
     let Some((id, vehicle)) =
         helm_of(player, &world.blocks).and_then(|id| Some((id, world.blocks.vehicles().get(id)?)))
     else {
         return;
     };
-    let same = |drawn: &Drawn| (drawn.0, drawn.1, drawn.2) == (entity, id, vehicle.revision());
-    if !drawn.as_ref().is_some_and(same) {
+    let now = (places, id, vehicle.revision());
+    if drawn.as_ref() != Some(&now) {
         let parts = parts_of(vehicle.blocks());
         let axes = Axes::of(&parts);
         let mut jets = [0; 6];
@@ -216,10 +218,13 @@ pub fn update_schematic(
         });
         let size = image.size_f32();
         let size = size * (SHIP / size).min_element().min(1.0);
-        *node = centred(Vec2::ZERO, size);
-        commands
-            .entity(entity)
-            .insert(ImageNode::new(images.add(image)));
+        let image = images.add(image);
+        for (entity, mut node) in &mut ship {
+            *node = centred(Vec2::ZERO, size);
+            commands
+                .entity(entity)
+                .insert(ImageNode::new(image.clone()));
+        }
         for (bar, mut ground, mut border) in &mut bars {
             if jets[bar.0.index()] > 0 {
                 ground.0 = theme::slot();
@@ -242,7 +247,7 @@ pub fn update_schematic(
                 theme::muted().with_alpha(0.5)
             };
         }
-        *drawn = Some((entity, id, vehicle.revision(), jets));
+        *drawn = Some(now);
     }
     for (fill, mut node) in &mut fills {
         let throttle = vehicle.throttles[fill.0.index()];

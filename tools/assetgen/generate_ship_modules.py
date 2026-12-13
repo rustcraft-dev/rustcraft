@@ -48,6 +48,7 @@ ATOM = Mat("4dffb8", glow=1.0, wear=0)
 PINK = Mat("ff8ae0", glow=0.8, wear=0)
 LEAF = Mat("4f9a3c", 0.25, wear=0.1)
 GREEN = Mat("6dff9a", glow=0.9, wear=0)
+AMBER_LIT = Mat("ffb040", glow=0.9, wear=0)
 # the lining of a bell, from its white throat to its red lip
 HEATS = [
     Mat(c, noise=0.2, glow=g, wear=0)
@@ -468,8 +469,26 @@ def nose_cone():
     return "nose_cone", {"hull": h}
 
 
+# the three screens before a pilot (`client/src/vehicles/cockpit.rs`): how far they are from its
+# eye, how far under the horizon, how far apart about it, in degrees, and half their size
+EYE, SCREEN_FAR, SCREEN_DOWN, SCREEN_APART, SCREEN = (0, 8, 15.2), 24, 25, 30, (5.2, 3.9)
+
+
+def before_the_pilot(part):
+    """The place of the voxels before each screen: across it, up it, and beyond it."""
+    at = np.stack([part.x - EYE[0], part.y - EYE[1], part.z - EYE[2]], -1)
+    for side in (-1, 0, 1):
+        turn, down = np.radians(side * SCREEN_APART), np.radians(SCREEN_DOWN)
+        ahead = np.array([np.sin(turn), np.cos(turn), 0])
+        right = np.array([np.cos(turn), -np.sin(turn), 0])
+        out = ahead * np.cos(down) - np.array([0, 0, 1]) * np.sin(down)
+        up = np.cross(right, out)
+        yield side, at @ right, at @ up, at @ out - SCREEN_FAR
+
+
 def cockpit_nose():
-    """The nose of a ship that flies flat: a pointed hull with a canopy over its pilot. `z` is up."""
+    """The nose of a ship that flies flat: a pointed hull under a wide canopy on thin pillars, so
+    that its pilot sees ahead, aside and above, and the three screens of its dashboard. `z` is up."""
     sx, n = 48, 96
     h, live, glass = Part((sx, n, 48)), Part((sx, n, 48)), Part((sx, n, 48))
 
@@ -477,37 +496,53 @@ def cockpit_nose():
         t = np.clip(p.y / 94, 0, 1)
         w = 22 * (1 - t**2.2) ** 0.75
         low = 19 * (1 - t**2.0) ** 0.8
-        high = 20 * (1 - t**1.5) ** 0.95
+        high = 22.5 * (1 - t**1.4) ** 0.95
         tall = np.where(p.z > 0, high, low)
         return (np.abs(p.x) / np.maximum(w, 0.01)) ** 2.5 + (np.abs(p.z) / np.maximum(tall, 0.01)) ** 2.5
 
     f = skin(h)
     h.put((f < 1) & (h.y < 94), WHITE)
-    hollow = ((h.x / 17.5) ** 2 + ((h.z - 2) / 17) ** 2 < 1) & (h.y > 3) & (h.y < 52)
-    h.cut(hollow & (f < 0.72))
+    h.cut((f < 0.74) & (h.y > 3) & (h.y < 66) & (h.z > -13))
     h.paint((f > 0.6) & (h.z < -8), INK)
     h.paint((f > 0.5) & (np.abs(h.z + 7) < 1.4), ORANGE)
     h.paint((h.y > 80), DARK)
     h.paint((h.y > 77) & (h.y < 79), ORANGE)
     for y in (24, 60):
-        h.cut((np.abs(h.y - y - 0.5) < 0.6) & (f > 0.9) & (h.z < 8))
-    # the canopy
-    canopy = (glass.y > 10) & (glass.y < 56) & (glass.z > 3.5)
+        h.cut((np.abs(h.y - y - 0.5) < 0.6) & (f > 0.9) & (h.z < 2))
+    # the canopy: a rail, an arch behind the head, one over it, and two pillars to the nose
+    sill = 3
+    canopy = (h.y > 3) & (h.y < 70) & (h.z > sill)
     fg = skin(glass)
-    frame = (np.abs(glass.y - 12) < 1.6) | (np.abs(glass.y - 33) < 1.2) | (glass.y > 53.5) | (glass.z < 5)
-    h.cut(canopy & (f < 1.0) & (f > 0.6))
-    h.put(canopy & frame & (f < 1.04) & (f > 0.8), DARK)
-    glass.put(canopy & ~frame & (fg < 0.96) & (fg > 0.8), GLASS)
+    pillars = (np.abs(np.abs(h.x) - 1.05 * h.z) < 0.75) & (h.y > 13)
+    frame = (h.y < 5.5) | (np.abs(h.y - 13) < 0.7) | (h.z < sill + 1) | (h.y > 68.5) | pillars
+    h.cut(canopy & (f < 1.0))
+    h.put(canopy & frame & (f < 1.02) & (f > 0.82), DARK)
+    glass.put(canopy & ~frame & (fg < 0.97) & (fg > 0.85), GLASS)
     flange(h, 0, 4, 22.6, 12)
     h.cut((h.r < 14) & (h.y < 2))
     h.put((h.y < 1) & (h.r < 18), DARK)
-    # the console and the seat
-    h.put(h.box(-13, 13, 40, 50, -14, -1), DARK)
-    for where, mat in gauges(live, live.z + 8, 5):
-        live.put(where & live.box(-12, 12, 39, 40, -8, -3), mat)
-    h.put(h.box(-6, 6, 3, 6, -14, 6), CLOTH)
+    # the dashboard: a hood of three faces, each around a screen
+    wide, tall = SCREEN
+    inside = (f < 0.8) | canopy & (f < 0.82)
+    for side, right, up, beyond in before_the_pilot(h):
+        face = (np.abs(right) < wide + 1.6) & (np.abs(up) < tall + 1.4) & inside
+        h.put(face & (beyond > 1.0) & (beyond < 7), DARK)
+        h.put(face & (beyond > 1.0) & (beyond < 2.2) & (np.abs(right) < wide) & (np.abs(up) < tall), INK)
+        lamps = face & (beyond > 0.2) & (beyond < 1.6) & (up < -tall - 0.2)
+        live.put(lamps & (np.abs(right) < wide - 1), CYAN if side else AMBER_LIT)
+    h.put(h.box(-7, 7, 30, 36, -13, -2) & inside, DARK)
+    # the consoles at its sides, with their lamps
     for s in (-1, 1):
-        x0, x1 = sorted((s * 18, s * 24))
+        x0, x1 = sorted((s * 11, s * 19))
+        h.put(h.box(x0, x1, 8, 34, -13, -3) & (f < 0.8), DARK)
+        x0, x1 = sorted((s * 12, s * 17))
+        buttons = live.box(x0, x1, 12, 30, -4, -3) & (np.floor(live.x) % 2 == 0) & (np.floor(live.y) % 3 == 0)
+        live.put(buttons & (live.y < 22), WARM)
+        live.put(buttons & (live.y > 22), GREEN)
+        h.paint(h.box(-19, 19, 8, 34, -5, -4) & (np.abs(h.x) > 10) & (np.abs(h.x) < 12), ORANGE)
+    h.put(h.box(-6, 6, 3, 6, -13, 6), CLOTH)
+    h.put(h.box(-6, 6, 5, 14, -13, -10), CLOTH)
+    for s in (-1, 1):
         band = (fg > 0.86) & (fg < 1.0) & (np.abs(live.z + 4) < 0.6) & (live.x * s > 0)
         live.put(band & (live.y > 6) & (live.y < 70), CYAN)
         # a thruster of manoeuvre at the tip

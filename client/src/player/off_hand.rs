@@ -158,7 +158,10 @@ pub fn move_the_off_hand(
         With<OffHandViewModel>,
     >,
     mut holders: Query<(&mut ItemHolder, &mut Transform), Without<OffHandViewModel>>,
-    viewfinder: Option<Res<crate::photo::Viewfinder>>,
+    (viewfinder, cockpit): (
+        Option<Res<crate::photo::Viewfinder>>,
+        Option<Res<crate::vehicles::cockpit::Cockpit>>,
+    ),
 ) {
     let Some((player, animation, held, main_hand)) =
         (eyes.0.or(me.single().ok())).and_then(|entity| players.get(entity).ok())
@@ -166,8 +169,10 @@ pub fn move_the_off_hand(
         return;
     };
     let alive = !player.is_dead();
-    // behind a photo camera raised, the eye sees no hand
-    let away = away.0 || viewfinder.is_some_and(|viewfinder| viewfinder.raised());
+    // behind a photo camera raised, or on the controls of a ship, the eye sees no hand
+    let away = away.0
+        || viewfinder.is_some_and(|viewfinder| viewfinder.raised())
+        || cockpit.is_some_and(|cockpit| cockpit.flies);
     let (view_mode, away) = match eyes.0 {
         Some(_) => (ViewMode::FirstPerson, false),
         None => (*view_mode, away),

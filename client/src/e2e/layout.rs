@@ -4,9 +4,10 @@
 
 use accesskit::Role;
 use bevy::a11y::AccessibilityNode;
+use bevy::camera::RenderTarget;
 use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::prelude::*;
-use bevy::ui::{CalculatedClip, UiGlobalTransform};
+use bevy::ui::{CalculatedClip, UiGlobalTransform, UiTargetCamera};
 use bevy::window::PrimaryWindow;
 
 use super::harness::Harness;
@@ -80,6 +81,11 @@ fn element(world: &World, entity: Entity) -> Option<Element> {
     let mut root = entity;
     while let Some(parent) = world.get::<ChildOf>(root) {
         root = parent.parent();
+    }
+    // what a camera draws in a texture, as the screens of a cockpit, is not on the window
+    let drawn_by = world.get::<UiTargetCamera>(root).map(|camera| camera.0);
+    if let Some(RenderTarget::Image(_)) = drawn_by.and_then(|camera| world.get(camera)) {
+        return None;
     }
     Some(Element {
         entity,

@@ -15,6 +15,7 @@ use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use bevy::window::WindowRef;
 use shared::players::game_mode::GameMode;
 use shared::players::Player;
+use shared::vehicles::flight::Way;
 use shared::vehicles::{links, modules, Vehicle, VehicleId, VehiclePose};
 use shared::world::{BiomeSet, BlockId, ItemId};
 
@@ -27,9 +28,11 @@ use super::seed::GameFolder;
 use crate::camera::CameraController;
 use crate::player::CurrentPlayerMarker;
 use crate::portal::TURNED_AWAY_LAYER;
+use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::inventory::HOLD_TITLE;
 use crate::ui::menus::gantry::{PlanButton, WorkButton};
 use crate::ui::menus::link::{LetGoButton, LinkRoot, Sendable};
+use crate::vehicles::cockpit::Cockpit;
 use crate::vehicles::power_view::PowerView;
 use crate::vehicles::VehicleMeshes;
 use crate::world::ClientWorldMap;
@@ -993,6 +996,11 @@ fn a_pilot_locks_its_connector_and_unloads_its_hold_into_the_chest_of_a_base() {
     h.wait_until("the connector in reach", SERVER, |w| {
         of_vehicle(w, ship, |v| v.pulled.is_some())
     });
+    h.wait_until("the screens lit, the hotbar away", SERVER, |w| {
+        w.resource::<Cockpit>().has_screens()
+            && w.try_query_filtered::<&InheritedVisibility, With<Hotbar>>()
+                .is_some_and(|mut bars| bars.iter(w).all(|shown| !shown.get()))
+    });
     h.snapshot("in_reach");
     h.press(KeyCode::KeyH);
     h.wait_until("the connectors locked", SERVER, |w| {
@@ -1025,4 +1033,82 @@ fn a_pilot_locks_its_connector_and_unloads_its_hold_into_the_chest_of_a_base() {
         !w.try_query_filtered::<(), With<LinkRoot>>()
             .is_some_and(|mut roots| roots.iter(w).next().is_some())
     });
+}
+
+/// Not a check: what the pilot of the Pelican sees from its seat, on the ground, over a base, and
+/// locked to it; and the freighter from outside.
+#[test]
+#[ignore = "review pictures: UI_SNAPSHOTS=1 cargo test --release -p client --lib e2e::ship_modules -- --ignored"]
+fn the_pelican_comes_back_to_its_base() {
+    let (mut h, ship) = pelican_over_a_base("Cockpit");
+    let h = &mut h;
+    h.app
+        .init_resource::<NoHud>()
+        .init_resource::<Film>()
+        .add_systems(
+            PostUpdate,
+            (
+                leave_out_the_hud.after(VisibilitySystems::VisibilityPropagate),
+                follow_the_film.before(TransformSystems::Propagate),
+            ),
+        );
+    h.resize(1920, 1080);
+    h.command("/time set 10");
+    h.command("/gamerule daylight_cycle false");
+    still(h, "01_landed", ship, [14.0, 4.0, -16.0], [0.5, 1.0, 1.0]);
+    still(
+        h,
+        "02_connectors",
+        ship,
+        [5.0, -2.2, -10.0],
+        [0.5, -3.0, -5.5],
+    );
+    camera_back(h);
+    board(h, ship, BlockId::CockpitNose, Vec3::new(0.3, 3.0, -2.0));
+    settle_frames(h, CHAT_FADES);
+    h.snapshot("03_in_reach");
+    h.key_down(KeyCode::Space);
+    settle_frames(h, 2.0);
+    h.key_up(KeyCode::Space);
+    h.snapshot("04_taking_off");
+    h.key_down(KeyCode::KeyD);
+    settle_frames(h, 1.0);
+    h.key_up(KeyCode::KeyD);
+    settle_frames(h, 3.0);
+    h.snapshot("05_sight");
+    // back by what the sight tells
+    for _ in 0..40 {
+        let told = {
+            let world = h.world().resource::<ClientWorldMap>();
+            links::approach(&world.blocks, ship)
+        };
+        let pulled = of_vehicle(h.world(), ship, |v| v.pulled.is_some());
+        let Some(told) = told.filter(|_| !pulled) else {
+            break;
+        };
+        let (way, far) = told
+            .across
+            .into_iter()
+            .find(|(_, far)| far.abs() > 0.6)
+            .unwrap_or(told.out);
+        let way = if far < 0.0 { way.opposite() } else { way };
+        let key = match way {
+            Way::Ahead => KeyCode::KeyW,
+            Way::Back => KeyCode::KeyS,
+            Way::Right => KeyCode::KeyD,
+            Way::Left => KeyCode::KeyA,
+            Way::Up => KeyCode::Space,
+            Way::Down => KeyCode::ControlLeft,
+        };
+        h.key_down(key);
+        settle_frames(h, f64::from(far.abs() * 0.1).clamp(0.08, 0.6));
+        h.key_up(key);
+        settle_frames(h, 1.0);
+    }
+    settle_frames(h, 2.0);
+    h.snapshot("06_in_reach_again");
+    h.press(KeyCode::KeyH);
+    settle_frames(h, 3.0);
+    h.snapshot("07_locked");
+    still(h, "08_locked", ship, [9.0, 0.0, -15.0], [0.5, -1.0, -3.0]);
 }

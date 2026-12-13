@@ -31,6 +31,7 @@ use crate::ui::hud::health::health_band;
 use crate::ui::hud::hotbar::item_name_band;
 use crate::ui::hud::inventory::{bound_key, hotbar_top};
 use crate::ui::theme;
+use crate::vehicles::cockpit::Cockpit;
 use crate::vehicles::pilot::Pilot;
 use crate::world::ClientWorldMap;
 
@@ -243,7 +244,7 @@ pub fn update_mount_line(
     entities: Res<MobEntities>,
     mobs: Query<&Mob>,
     world: Res<ClientWorldMap>,
-    (time, pilot, key_map): (Res<Time>, Res<Pilot>, Option<Res<KeyMap>>),
+    (time, pilot, cockpit, key_map): (Res<Time>, Res<Pilot>, Res<Cockpit>, Option<Res<KeyMap>>),
     mut lines: Query<(&mut Text, &ChildOf), With<MountLine>>,
     mut places: Query<&mut Node>,
     mut told: Local<f32>,
@@ -268,7 +269,8 @@ pub fn update_mount_line(
                 .any(|(_, block)| block.id == BlockId::VehicleWheel);
             let dragging = wheeled && vehicle.hull_on_ground(&world.blocks);
             let leave = tr("hud.vehicle.leave");
-            let flown = helm_of(player, &world.blocks);
+            // the screens of a cockpit say it themselves
+            let flown = helm_of(player, &world.blocks).filter(|_| !cockpit.has_screens());
             let connector =
                 flown.and_then(|id| connector_text(&world.blocks, id, key_map.as_deref()));
             if let Some(connector) = connector {

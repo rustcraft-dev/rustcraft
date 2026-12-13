@@ -47,11 +47,7 @@ impl Port {
         let connector = part.kind == PartKind::Connector;
         Some(Self {
             cell: part.cell,
-            mouth: if connector {
-                links::mouth(vehicle, part.cell)?.0
-            } else {
-                part.centre() + axes * Vec3::new(0.0, 1.5, 2.0)
-            },
+            mouth: links::mouth(vehicle, part.cell)?.0,
             axes,
             connector,
         })

@@ -37,6 +37,11 @@ impl Way {
         Self::Down,
     ];
 
+    /// The other way along the same axis.
+    pub fn opposite(self) -> Self {
+        Self::ALL[self.index() ^ 1]
+    }
+
     /// Its rank in `ALL`, and in the throttles of a vehicle (`Vehicle::throttles`).
     pub fn index(self) -> usize {
         self as usize

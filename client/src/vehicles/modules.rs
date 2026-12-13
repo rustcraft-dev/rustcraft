@@ -308,8 +308,13 @@ pub(super) fn dress_modules(
             .entry(module.model)
             .or_insert_with(|| {
                 let hull = standard(look);
+                // a pilot sees through the canopy all the time
+                let clear = match MODULES.get(module.model) {
+                    Some(of) if of.id == BlockId::CockpitNose => 0.08,
+                    _ => 0.28,
+                };
                 let glass = StandardMaterial {
-                    base_color: Color::srgba(0.55, 0.8, 0.95, 0.28),
+                    base_color: Color::srgba(0.55, 0.8, 0.95, clear),
                     base_color_texture: None,
                     emissive_texture: None,
                     emissive: LinearRgba::BLACK,

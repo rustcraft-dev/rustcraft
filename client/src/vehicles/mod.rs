@@ -8,6 +8,7 @@
 //! dust (`effects`). Holding a part, the player sees how the vehicle nearest will move
 //! (`overlay`).
 
+pub mod cockpit;
 mod effects;
 mod ghost;
 mod mesh;
@@ -62,6 +63,7 @@ pub fn vehicles_plugin(app: &mut App) {
             power_view::power_view_plugin,
             ghost::ghost_plugin,
             ships::ships_plugin,
+            cockpit::cockpit_plugin,
         ))
         // Read while the world loads too: the vehicles near the player when it joins (one saved
         // with the world) are told then, once

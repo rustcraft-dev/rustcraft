@@ -62,7 +62,8 @@ Where the world hardly weighs any more, the helm of a ship with a [[VehicleGyros
 - **The movement keys push it**: ahead, back and aside; Jump pushes it up, Sprint down. Nothing slows a ship in the Void: it goes on once you let go.
 - **The dampeners** do the braking: where you ask nothing, the jets stop the ship. Turn them off to drift without burning ergol.
 - **The lock** takes the body nearest to the middle of your view: the Earth, a planet or another ship. The dampeners then match its course: let go of everything, and you hang still beside it. The same key lets it go.
-- **The instruments**, at the bottom right, show your ship and how hard its jets push each way, its speed beside its reference, its distance and its ergol. In the view, the green ring is where you go, the red one where you come from.
+- **The cockpit** has three screens: how hard the ship pushes each way, its course, and its battery, ergol and hold. Within 60 blocks of a connector or a docking port, the middle one becomes a sight: bring the dot to the centre with the keys it names, then come closer until the connector can be locked. The hotbar hides while you fly.
+- **The instruments**, at the bottom right when you fly from another seat or see the ship from outside, show your ship and how hard its jets push each way, its speed beside its reference, its distance and its ergol. In the view, the green ring is where you go, the red one where you come from.
 - A ship goes only the ways its jets push. The [[ManeuveringRing|maneuvering ring]] gives it the six at once, and the [[SlimManeuveringRing|slim ring]] does for a light ship. Let go of everything: it stops, and holds still.
 - **To land**, hold Sprint: near the ground the ship comes down slowly and stands upright by itself.
 

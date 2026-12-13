@@ -229,6 +229,8 @@ pub fn hud_plugin(app: &mut App) {
                 mount::update_mount_line,
                 flight::update_flight_panel,
                 flight::schematic::update_schematic,
+                flight::sight::update_sight,
+                flight::screens::update_key_help,
             )
                 .after(GameSet::Reconciliation)
                 .run_if(in_state(GameState::Game)),

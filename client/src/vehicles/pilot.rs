@@ -80,7 +80,8 @@ pub struct Ride {
 }
 
 impl Ride {
-    /// Who boards `vehicle` seeing `view`, which it keeps as near as a look can.
+    /// Who boards `vehicle` seeing `view`, which it keeps as near as a look can; who takes its helm
+    /// looks over its nose, where its instruments are.
     fn new(ship: VehicleId, vehicle: &Vehicle, steers: bool, view: Quat) -> Self {
         let turn = vehicle.pose.rotation;
         let ahead = if steers {
@@ -95,7 +96,11 @@ impl Ride {
             free: !steers,
             nose: turn,
             ahead,
-            look: Look::upright((turn * ahead).inverse() * view, false),
+            look: if steers {
+                Look::default()
+            } else {
+                Look::upright((turn * ahead).inverse() * view, false)
+            },
         }
     }
 
@@ -392,6 +397,17 @@ mod tests {
             ride.mouse(0.2, -0.2);
             assert!((ride.view() * Vec3::NEG_Z).dot(up) > 0.1, "then up");
         }
+    }
+
+    /// The bug caught: who takes the helm of a landed ship with its back to the screens.
+    #[test]
+    fn who_takes_the_helm_of_a_landed_ship_looks_over_its_nose() {
+        let mut vehicle = ship(IVec3::X, Quat::IDENTITY);
+        vehicle.anchored = true;
+        let behind = Transform::IDENTITY.looking_to(Vec3::NEG_X, Vec3::Y);
+        let mut ride = Ride::new(ID, &vehicle, true, behind.rotation);
+        ride.follow(&vehicle, 0.0, false, 0.01);
+        assert!((ride.view() * Vec3::NEG_Z).dot(Vec3::X) > 0.99);
     }
 
     /// The bug caught: a free look that turns the ship, or a view that does not come back to the

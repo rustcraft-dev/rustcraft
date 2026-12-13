@@ -6,6 +6,8 @@ use std::collections::BTreeSet;
 
 use bevy::math::{IVec3, Vec3};
 
+use super::flight::{Axes, Way};
+use super::parts::parts_of;
 use super::{modules, Vehicle, VehicleId, FACES};
 use crate::world::{large_chest, logistics::container_slots, BlockId, ChunkMap, CHEST_SLOTS};
 
@@ -34,11 +36,107 @@ pub fn pipe_reaches(world: &ChunkMap, pos: IVec3, step: IVec3) -> bool {
     takes(step) || takes(-step) && FACES.iter().filter(|side| takes(**side)).count() == 1
 }
 
-/// The middle of the mouth of the connector whose core is at `at`, and the way it faces, in the
-/// grid of its vehicle.
+/// The middle of the mouth of the connector, or of the docking port, whose core is at `at`, and the
+/// way it faces, in the grid of its vehicle.
 pub fn mouth(vehicle: &Vehicle, at: IVec3) -> Option<(Vec3, Vec3)> {
-    let out = modules::axes(vehicle.block(at)?).y_axis;
-    Some((at.as_vec3() + 0.5 + out * 0.5, out))
+    let block = vehicle.block(at)?;
+    let axes = modules::axes(block);
+    let off = if block.id == BlockId::DockingPort {
+        // the opening of a port is over its core, two blocks out
+        Vec3::new(0.0, 1.5, 2.0)
+    } else {
+        Vec3::new(0.0, 0.5, 0.0)
+    };
+    Some((at.as_vec3() + 0.5 + axes * off, axes.y_axis))
+}
+
+/// How far a pilot is told of the port, or of the connector, it may come to, in blocks.
+pub const SIGHT: f32 = 60.0;
+
+/// How a ship stands before the port, or the connector, nearest to one of its own.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Approach {
+    pub to: VehicleId,
+    pub connector: bool,
+    /// How far it has to go each way for the two mouths to meet, in blocks: across as its pilot sees
+    /// it on a sight (to the right, then up), then out of its own mouth.
+    pub across: [(Way, f32); 2],
+    pub out: (Way, f32),
+    /// How far the mouths are from facing each other, in radians.
+    pub askew: f32,
+    /// How fast they near, in blocks/s.
+    pub closing: f32,
+}
+
+/// How the ship `id` stands before the nearest port it may come to, within `SIGHT`.
+pub fn approach(world: &ChunkMap, id: VehicleId) -> Option<Approach> {
+    let vehicles = world.vehicles();
+    let ship = vehicles.get(id).filter(|ship| ship.docked.is_none())?;
+    let ports = |vehicle: &Vehicle| -> Vec<(IVec3, BlockId)> {
+        let is_port = |id| matches!(id, BlockId::Connector | BlockId::DockingPort);
+        let found = vehicle.blocks().filter(|(_, block)| is_port(block.id));
+        found.map(|(cell, block)| (cell, block.id)).collect()
+    };
+    let in_use: Vec<(VehicleId, IVec3)> = vehicles
+        .iter()
+        .filter_map(|(_, vehicle)| vehicle.docked.map(|(to, _, theirs)| (to, theirs)))
+        .collect();
+    let own = ports(ship);
+    let at = ship.centre_of_mass();
+    // the ship is told of mouths, not of middles: its own size and the other's come on top
+    let near = vehicles.iter().filter(|(other, vehicle)| {
+        *other != id && !own.is_empty() && vehicle.centre_of_mass().distance(at) < 2.0 * SIGHT
+    });
+    let (to, station, own, theirs, kind, _) = near
+        .flat_map(|(other, station)| {
+            let theirs = ports(station).into_iter();
+            theirs
+                .filter(|(cell, _)| !in_use.contains(&(other, *cell)))
+                .flat_map(|(cell, kind)| {
+                    let own = own.iter().filter(move |(_, own)| *own == kind);
+                    own.map(move |(own, _)| (*own, cell, kind))
+                })
+                .filter_map(|(own, cell, kind)| {
+                    let from = ship.pose.to_world(mouth(ship, own)?.0);
+                    let to = station.pose.to_world(mouth(station, cell)?.0);
+                    Some((other, station, own, cell, kind, from.distance(to)))
+                })
+                .collect::<Vec<_>>()
+        })
+        .filter(|(.., apart)| *apart < SIGHT)
+        .min_by(|a, b| a.5.total_cmp(&b.5))?;
+    let (own_mouth, own_out) = mouth(ship, own)?;
+    let (their_mouth, their_out) = mouth(station, theirs)?;
+    let gap = ship.pose.to_local(station.pose.to_world(their_mouth)) - own_mouth;
+    let facing = ship.pose.dir_to_world(own_out);
+    let axes = Axes::of(&parts_of(ship.blocks()));
+    let along = |axis: Vec3| own_out.dot(axis).abs() > 0.5;
+    // aside, what a pilot pushes: up and across, or ahead where the mouth looks that way
+    let up = if along(axes.up) { Way::Ahead } else { Way::Up };
+    let right = if along(axes.right) {
+        Way::Ahead
+    } else {
+        Way::Right
+    };
+    let signed = |way: Way| {
+        let far = gap.dot(axes.toward(way));
+        (way, far)
+    };
+    let out = Way::ALL
+        .into_iter()
+        .max_by(|a, b| {
+            let a = axes.toward(*a).dot(own_out);
+            a.total_cmp(&axes.toward(*b).dot(own_out))
+        })
+        .map(signed)?;
+    Some(Approach {
+        to,
+        connector: kind == BlockId::Connector,
+        across: [signed(right), signed(up)],
+        out,
+        askew: facing.angle_between(-station.pose.dir_to_world(their_out)),
+        closing: (ship.velocity - station.velocity).dot(facing),
+    })
 }
 
 /// The cores of the connectors of `vehicle`, in order.
@@ -233,4 +331,49 @@ fn vehicle_at(world: &ChunkMap, cell: IVec3) -> Option<VehicleId> {
                     .is_some()
         })
         .map(|(id, _)| id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::vehicles::parts::facing_block;
+    use crate::vehicles::VehiclePose;
+
+    /// The bug caught: a sight that sends its pilot the wrong way: each key it names, pressed for
+    /// as far as it says, must bring the mouths together, whichever way the ship is turned and its
+    /// connector looks.
+    #[test]
+    fn the_way_told_to_a_pilot_brings_its_connector_to_the_other() {
+        for out in [IVec3::NEG_Y, IVec3::X, IVec3::Z] {
+            let (ship, station) = (VehicleId(1), VehicleId(2));
+            let pose = VehiclePose {
+                translation: Vec3::new(3.0, 70.0, -8.0),
+                rotation: bevy::math::Quat::from_rotation_y(0.7),
+            };
+            let blocks = [
+                (
+                    IVec3::ZERO,
+                    facing_block(BlockId::VehicleCockpit, IVec3::NEG_Z),
+                ),
+                (out * 2, facing_block(BlockId::Connector, out)),
+            ];
+            let mut world = ChunkMap::default();
+            let flown = Vehicle::from_blocks(blocks, pose);
+            let base = [(IVec3::ZERO, facing_block(BlockId::Connector, -out))];
+            let mut base = Vehicle::from_blocks(base, VehiclePose::at(Vec3::new(9.0, 62.0, 4.0)));
+            base.anchored = true;
+            world.vehicles_mut().insert(ship, flown);
+            world.vehicles_mut().insert(station, base);
+            let told = approach(&world, ship).expect("in sight");
+            assert_eq!(told.to, station);
+            let flown = world.vehicles_mut().get_mut(ship).unwrap();
+            let axes = Axes::default();
+            for (way, far) in told.across.into_iter().chain([told.out]) {
+                flown.pose.translation += pose.dir_to_world(axes.toward(way)) * far;
+            }
+            let there = approach(&world, ship).expect("still in sight");
+            let left = there.across.into_iter().chain([there.out]);
+            assert!(left.into_iter().all(|(_, far)| far.abs() < 1e-3), "{out}");
+        }
+    }
 }

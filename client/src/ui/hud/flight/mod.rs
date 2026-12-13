@@ -7,6 +7,8 @@
 
 pub mod marks;
 pub mod schematic;
+pub mod screens;
+pub mod sight;
 
 use bevy::prelude::*;
 use bevy::ui::UiGlobalTransform;
@@ -31,6 +33,7 @@ use crate::ui::hud::mount::{clear_of_the_bars, decimal, lacks_power};
 use crate::ui::hud::InventoryRoot;
 use crate::ui::theme;
 use crate::ui::widgets::safe_area::KeepClear;
+use crate::vehicles::cockpit::Cockpit;
 use crate::vehicles::pilot::{targets, Pilot, Target};
 use crate::vehicles::ships::BoosterClock;
 use crate::world::solar::SolarSight;
@@ -62,6 +65,7 @@ pub enum Line {
     Ergol,
     Fuel,
     Battery,
+    Hold,
     Heat,
     Boosters,
     Stages,
@@ -70,7 +74,7 @@ pub enum Line {
 }
 
 impl Line {
-    const ALL: [Self; 13] = [
+    const ALL: [Self; 14] = [
         Self::Reference,
         Self::Speed,
         Self::Approach,
@@ -79,6 +83,7 @@ impl Line {
         Self::Ergol,
         Self::Fuel,
         Self::Battery,
+        Self::Hold,
         Self::Heat,
         Self::Boosters,
         Self::Stages,
@@ -89,7 +94,7 @@ impl Line {
     fn has_a_gauge(self) -> bool {
         matches!(
             self,
-            Self::Ergol | Self::Fuel | Self::Battery | Self::Heat | Self::Boosters
+            Self::Ergol | Self::Fuel | Self::Battery | Self::Hold | Self::Heat | Self::Boosters
         )
     }
 }
@@ -301,6 +306,13 @@ impl Reading<'_> {
                 }
                 shown
             }
+            Line::Hold => {
+                let full = f32::from(self.vehicle.stowed?) / 100.0;
+                Shown {
+                    colour: theme::text(),
+                    ..tank("hud.flight.hold", full)
+                }
+            }
             // a ship that stays cold has nothing to say of it
             Line::Heat => {
                 let heat = self.vehicle.heat;
@@ -404,6 +416,7 @@ pub fn spawn_flight_panel(mut commands: Commands, assets: Res<AssetServer>) {
         ))
         .with_children(|panel| {
             schematic::spawn(panel, &assets);
+            sight::spawn(panel, &assets);
             for line in Line::ALL {
                 spawn_line(panel, &assets, line);
             }
@@ -479,12 +492,13 @@ fn place(node: &mut Mut<Node>, wide: f32, hotbar: f32, touch: Option<f32>) {
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_flight_panel(
     player: Query<&Player, With<CurrentPlayerMarker>>,
-    (world, sight, pilot, boosters, key_map): (
+    (world, sight, pilot, boosters, key_map, cockpit): (
         Res<ClientWorldMap>,
         Res<SolarSight>,
         Res<Pilot>,
         Res<BoosterClock>,
         Option<Res<KeyMap>>,
+        Option<Res<Cockpit>>,
     ),
     (windows, ui_scale, active): (Query<&Window>, Res<UiScale>, Res<ActiveInput>),
     inventory: Query<&Visibility, (With<InventoryRoot>, Without<FlightPanel>)>,
@@ -516,7 +530,13 @@ pub fn update_flight_panel(
         visibility.set_if_neq(Visibility::Hidden);
         return;
     };
-    visibility.set_if_neq(Visibility::Inherited);
+    // the screens of a cockpit tell the same, before the eyes
+    let on_screens = cockpit.is_some_and(|cockpit| cockpit.has_screens());
+    visibility.set_if_neq(if on_screens {
+        Visibility::Hidden
+    } else {
+        Visibility::Inherited
+    });
     if let (Ok(window), Ok(hotbar)) = (windows.single(), hotbar.single()) {
         let hotbar = hotbar.size().x * hotbar.inverse_scale_factor();
         let wide = window.width() / ui_scale.0;

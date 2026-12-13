@@ -132,6 +132,20 @@ for all its cells founds an anchored vehicle, so a station needs no Vehicle Core
   connector is as open as a chest.
 - The light of a connector is white alone, amber with another in reach, green once locked.
 
+## Cockpit
+
+- `client/src/vehicles/cockpit.rs`: for who flies in first person from a `CockpitNose`, three panes
+  stand where the model has its dashboard (`before_the_pilot` in
+  `tools/assetgen/generate_ship_modules.py`; keep the constants of both the same). One camera of the
+  interface draws them all in one picture. Other views and other helms keep the panel of the
+  instruments.
+- Left, the six thrusts; middle, the course, or the docking sight; right, battery, ergol, hold,
+  weight, dampeners, heat. The foot of the middle one says the key of use now (`screens::KeyHelp`).
+- The sight (`client/src/ui/hud/flight/sight.rs`) tells, within `links::SIGHT` of a connector or of a
+  port, which keys bring the two mouths together and how far is left (`links::approach`). Followed
+  key by key, it brings the ship in reach.
+- Who takes a helm looks over the nose. The hotbar and the hand hide while one flies a ship with jets.
+
 ## Breakdowns
 
 - The consumers aboard are served by rank: the air, the curtains, the devices, the engines last.
