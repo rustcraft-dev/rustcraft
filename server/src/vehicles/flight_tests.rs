@@ -6,6 +6,8 @@ use shared::players::Player;
 use shared::vehicles::blueprint::Blueprint;
 use shared::vehicles::flight::{Axes, Flight, Way};
 use shared::vehicles::parts::facing_block;
+use shared::vehicles::stages::{self, Staged};
+use shared::vehicles::FOLDED_LEGS;
 use shared::vehicles::{Controls, Vehicle, VehicleId, VehiclePose};
 use shared::world::{BlockData, BlockDirection, BlockId, ChunkMap, Vault};
 
@@ -442,4 +444,93 @@ fn a_helm_goes_aside_in_space_and_turns_in_the_air() {
         assert_eq!(controls.strafe > 0.0, space);
         assert_eq!(controls.turn > 0.0, !space);
     }
+}
+
+/// The bugs caught: boosters that do not lift their rocket, or not upright, that go before they
+/// burnt, stages dropped in the wrong order or that stay in one piece, and legs left out in flight.
+#[test]
+fn a_rocket_of_stages_climbs_on_its_boosters_then_drops_them_and_its_first_stage() {
+    let mut chunks =
+        ChunkMap::with_loaded_region(IVec3::new(-32, -16, -32), IVec3::new(31, 1615, 31));
+    chunks.fill_box(
+        IVec3::new(-16, -4, -16),
+        IVec3::new(15, -1, 15),
+        BlockId::Stone,
+    );
+    chunks.set_vault(Vault::new(400, 1500));
+    chunks.take_changed_blocks();
+    let text = include_str!("../../../assets/vehicles/condor.ron");
+    let blocks = Blueprint::parse(text).unwrap().blocks().unwrap();
+    let mut vehicle = Vehicle::from_blocks(blocks, VehiclePose::at(Vec3::new(0.0, 9.0, 0.0)));
+    assert!(vehicle.take_refused().is_empty());
+    vehicle.set_ergol(f32::INFINITY);
+    let whole = vehicle.len();
+    chunks.vehicles_mut().insert(SHIP, vehicle);
+    let mut physics = VehiclePhysics::default();
+    run(&mut chunks, &mut physics, 3 * SECOND);
+    let start = chunks.vehicles().get(SHIP).unwrap().pose.translation.y;
+    assert!(
+        chunks.vehicles().get(SHIP).unwrap().gear_held,
+        "on its legs"
+    );
+    let stage = |chunks: &mut ChunkMap| super::ships::stage_ship(chunks, SHIP);
+    assert_eq!(stage(&mut chunks), Staged::Lit);
+    run(&mut chunks, &mut physics, 6 * SECOND);
+    let ship = chunks.vehicles().get(SHIP).unwrap();
+    assert!(ship.pose.translation.y > start + 30.0, "lifted");
+    assert!(ship.pose.tilt() < 0.1, "upright: {}", ship.pose.tilt());
+    assert_ne!(ship.folded & FOLDED_LEGS, 0, "its legs folded");
+    assert_eq!(ship.len(), whole);
+
+    assert_eq!(stage(&mut chunks), Staged::Dropped);
+    let without_boosters = chunks.vehicles().get(SHIP).unwrap().len();
+    assert!(without_boosters < whole);
+    let loose = chunks.vehicles().len();
+    assert!(loose > 2, "each booster on its own");
+    run(&mut chunks, &mut physics, SECOND);
+
+    assert_eq!(stage(&mut chunks), Staged::Dropped);
+    let last = chunks.vehicles().get(SHIP).unwrap().len();
+    assert!(last < without_boosters / 2);
+    assert_eq!(chunks.vehicles().len(), loose + 1);
+    assert_eq!(stage(&mut chunks), Staged::Nothing);
+    assert_eq!(stages::stages_left(chunks.vehicles().get(SHIP).unwrap()), 0);
+}
+
+/// The bug caught: a nuclear engine that never overheats, or whose ship pushes whole once it did.
+#[test]
+fn a_ship_too_hot_pushes_less_until_it_cooled() {
+    let mut chunks = void();
+    let blocks = [
+        (IVec3::ZERO, facing_block(BlockId::ServiceSection, IVec3::Z)),
+        (IVec3::NEG_Z, facing_block(BlockId::Capsule, IVec3::NEG_Z)),
+        (
+            IVec3::new(0, 0, 3),
+            facing_block(BlockId::NuclearEngine, IVec3::Z),
+        ),
+        (
+            IVec3::new(0, 3, 1),
+            BlockData::new(BlockId::ErgolTank, BlockDirection::Front),
+        ),
+    ];
+    let mut vehicle = Vehicle::from_blocks(blocks, VehiclePose::at(Vec3::new(0.0, 128.0, 0.0)));
+    vehicle.power_fed = vec![(IVec3::new(0, 0, 3), 1.0)];
+    vehicle.free_fuel = true;
+    chunks.vehicles_mut().insert(SHIP, vehicle);
+    let mut physics = VehiclePhysics::default();
+    let mut push = |chunks: &mut ChunkMap, heat: f32, overheated: bool| {
+        let ship = chunks.vehicles_mut().get_mut(SHIP).unwrap();
+        (ship.heat, ship.overheated, ship.velocity) = (heat, overheated, Vec3::ZERO);
+        ship.controls = asking(Way::Ahead);
+        let before = ship.velocity;
+        run(chunks, &mut physics, 5);
+        let ship = chunks.vehicles().get(SHIP).unwrap();
+        (ship.velocity - before)
+            .length()
+            .min(ship.throttles.iter().copied().fold(0.0, f32::max))
+    };
+    let whole = push(&mut chunks, 0.0, false);
+    assert!(chunks.vehicles().get(SHIP).unwrap().heat > 0.0, "it warms");
+    let held = push(&mut chunks, 1.0, true);
+    assert!(held < whole * 0.5 && held > 0.0, "{held} of {whole}");
 }

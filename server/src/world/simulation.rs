@@ -1268,6 +1268,7 @@ pub fn breathe_system(
     mut world_map: ResMut<ServerWorldMap>,
     rules: Option<Res<WorldRules>>,
     rooms: Option<Res<super::rooms::Rooms>>,
+    air: Option<Res<crate::vehicles::air::AirAboard>>,
 ) {
     let vacuum = super::rules::rules_of(rules.as_deref()).vacuum;
     let ServerWorldMap {
@@ -1275,7 +1276,16 @@ pub fn breathe_system(
     } = &mut *world_map;
     for player in players.values_mut() {
         // a sealed cockpit holds air for its pilot, and fills the suit's bottle
-        let breath = if shared::vehicles::aboard::in_sealed_cockpit(player, chunks) {
+        // so do the pressurised rooms of a ship or a station
+        let aboard = |eyes| {
+            vacuum
+                && air
+                    .as_ref()
+                    .is_some_and(|air| air.breathable_at(chunks, eyes))
+        };
+        let breath = if shared::vehicles::aboard::in_sealed_cockpit(player, chunks)
+            || aboard(player.eye_position())
+        {
             Breath::Air
         } else {
             breath_at(chunks, vacuum, rooms.as_deref(), player.eye_position())

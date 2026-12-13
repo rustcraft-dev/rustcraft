@@ -52,8 +52,9 @@ const FRAME_LAG: f32 = 0.35;
 const FRAME_TURN_TOLERANCE: f32 = 0.6;
 /// How far, in blocks per second, the velocity a client saw may be from the server's.
 const FRAME_SPEED_TOLERANCE: f32 = 20.0;
-/// How far from a vehicle's box a player in the world names it in its inputs, to board it.
-const NEAR_MARGIN: f32 = 2.0;
+/// How far from a vehicle's box a player in the world names it in its inputs, to board it or to
+/// build on it: as far as a player reaches.
+const NEAR_MARGIN: f32 = 6.0;
 
 /// Where a player aboard a vehicle is, in its grid. Part of the `MovementState`; not saved: a
 /// player who joins stands in the world, and boards again the deck under its feet.
@@ -104,7 +105,7 @@ impl DeckFrame {
 }
 
 /// The vehicle a client names in an input of `player` (`PlayerFrameInput::deck_frame`): the one
-/// it is aboard, else the nearest one whose box, inflated by `NEAR_MARGIN`, holds it.
+/// it is aboard, else the one whose box, within `NEAR_MARGIN`, is nearest.
 pub fn frame_for(player: &Player, world: &ChunkMap) -> Option<DeckFrame> {
     let vehicles = world.vehicles();
     if let Some(deck) = player.deck {
@@ -115,8 +116,15 @@ pub fn frame_for(player: &Player, world: &ChunkMap) -> Option<DeckFrame> {
     vehicles
         .near(player.position, NEAR_MARGIN)
         .min_by(|(_, a), (_, b)| {
-            let distance = |v: &Vehicle| v.centre_of_mass().distance_squared(player.position);
-            distance(a).total_cmp(&distance(b))
+            let distance = |v: &Vehicle| {
+                v.world_box().map_or(f32::INFINITY, |(lo, hi)| {
+                    player.position.distance(player.position.clamp(lo, hi))
+                })
+            };
+            let middle = |v: &Vehicle| v.centre_of_mass().distance_squared(player.position);
+            distance(a)
+                .total_cmp(&distance(b))
+                .then(middle(a).total_cmp(&middle(b)))
         })
         .map(|(id, vehicle)| DeckFrame::of(id, vehicle))
 }

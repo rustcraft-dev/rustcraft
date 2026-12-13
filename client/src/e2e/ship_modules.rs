@@ -7,6 +7,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
+use accesskit::Role;
 use bevy::camera::visibility::{RenderLayers, VisibilitySystems};
 use bevy::camera::RenderTarget;
 use bevy::prelude::*;
@@ -14,15 +15,19 @@ use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use bevy::window::WindowRef;
 use shared::players::game_mode::GameMode;
 use shared::players::Player;
-use shared::vehicles::{Vehicle, VehicleId, VehiclePose};
+use shared::vehicles::{modules, Vehicle, VehicleId, VehiclePose};
 use shared::world::{BiomeSet, BlockId};
 
+use super::game::enter_world;
 use super::harness::{Harness, SERVER};
+use super::locator::Locator as L;
 use super::mobs::{look_at, right_click};
 use super::places::{enter_as, settle, settle_frames};
+use super::seed::GameFolder;
 use crate::camera::CameraController;
 use crate::player::CurrentPlayerMarker;
 use crate::portal::TURNED_AWAY_LAYER;
+use crate::ui::menus::gantry::{PlanButton, WorkButton};
 use crate::vehicles::power_view::PowerView;
 use crate::vehicles::VehicleMeshes;
 use crate::world::ClientWorldMap;
@@ -98,6 +103,11 @@ fn of_vehicle<T>(w: &World, id: VehicleId, read: impl FnOnce(&Vehicle) -> T) -> 
     read(world.blocks.vehicles().get(id).expect("the vehicle"))
 }
 
+fn vehicles(w: &World) -> Vec<VehicleId> {
+    let world = w.resource::<ClientWorldMap>();
+    world.blocks.vehicles().ids().collect()
+}
+
 fn until(h: &mut Harness, seconds: u64, condition: impl Fn(&World) -> bool) -> bool {
     let start = web_time::Instant::now();
     while start.elapsed().as_secs() < seconds {
@@ -155,6 +165,7 @@ fn launch(h: &mut Harness, name: &str) -> VehicleId {
     let eye = player(h.world()).position + Vec3::Y * 0.6;
     look_at(h, eye + Vec3::new(0.0, -0.5, -10.0));
     h.frames(10);
+    let before = vehicles(h.world());
     h.command(&format!("/vehicle spawn {name}"));
     let drawn = |w: &World| {
         let meshes = w.resource::<VehicleMeshes>();
@@ -162,8 +173,7 @@ fn launch(h: &mut Harness, name: &str) -> VehicleId {
         let vehicles = world.blocks.vehicles();
         vehicles
             .ids()
-            .filter(|id| meshes.root(*id).is_some())
-            .max_by_key(|id| id.0)
+            .find(|id| meshes.root(*id).is_some() && !before.contains(id))
     };
     h.wait_until("the vehicle drawn", SERVER, |w| drawn(w).is_some());
     let id = drawn(h.world()).unwrap();
@@ -190,7 +200,8 @@ fn board(h: &mut Harness, vehicle: VehicleId, id: BlockId, from: Vec3) {
         h.frames(3);
         right_click(h);
         if until(h, 5, |w| player(w).sitting.is_some()) {
-            look_at(h, at + Vec3::new(0.0, 0.0, -40.0));
+            let ahead = of_vehicle(h.world(), vehicle, |v| v.pose.dir_to_world(Vec3::NEG_Z));
+            look_at(h, at + ahead * 40.0);
             h.frames(5);
             return;
         }
@@ -281,6 +292,18 @@ fn stop_filming(h: &mut Harness) {
 /// Films `id` for `seconds`: a picture every `REEL_PERIOD`, in the folder `name` of `ship_reels`
 /// among the snapshots, named by its time in milliseconds.
 fn reel(h: &mut Harness, name: &str, id: VehicleId, shot: Shot, seconds: f32) {
+    reel_while(h, name, id, shot, seconds, |_| {});
+}
+
+/// `reel`, with `drive` called at each frame.
+fn reel_while(
+    h: &mut Harness,
+    name: &str,
+    id: VehicleId,
+    shot: Shot,
+    seconds: f32,
+    mut drive: impl FnMut(&mut Harness),
+) {
     if !std::env::var_os("UI_SNAPSHOTS").is_some_and(|value| value == "1") {
         return;
     }
@@ -313,6 +336,7 @@ fn reel(h: &mut Harness, name: &str, id: VehicleId, shot: Shot, seconds: f32) {
                 },
             );
         }
+        drive(h);
         h.frames(1);
     }
     for _ in 0..600 {
@@ -553,4 +577,302 @@ fn the_sparrow_takes_off() {
     h.key_down(KeyCode::KeyW);
     settle_frames(h, 1.0);
     still(h, "04_ahead", id, [-13.0, 3.0, 17.0], [0.5, -1.0, 0.5]);
+}
+
+/// Where the mouth of the docking port of the vehicle `id` is, and the way it faces, in the world.
+fn port_of(w: &World, id: VehicleId) -> (Vec3, Vec3) {
+    of_vehicle(w, id, |v| {
+        let (cell, block) = v
+            .blocks()
+            .filter(|(_, block)| block.id == BlockId::DockingPort)
+            .max_by_key(|(cell, _)| cell.x)
+            .expect("a docking port");
+        let axes = modules::axes(&block);
+        let mouth = cell.as_vec3() + 0.5 + axes.y_axis * 1.5 + axes.z_axis * 2.0;
+        (v.pose.to_world(mouth), v.pose.dir_to_world(axes.y_axis))
+    })
+}
+
+/// Not a check: the Condor, its boosters, its stages and its nuclear engine.
+#[test]
+#[ignore = "review pictures: UI_SNAPSHOTS=1 cargo test --release -p client --lib e2e::ship_modules -- --ignored"]
+fn the_condor_drops_its_stages() {
+    let mut h = enter("Condor", &[], 8.2, None);
+    pad(&mut h);
+    let id = launch(&mut h, "condor");
+    settle_frames(&mut h, CHAT_FADES);
+    let h = &mut h;
+    still(h, "01_pad", id, [32.0, 2.0, -36.0], [0.5, 12.0, 0.5]);
+    still(h, "02_foot", id, [13.0, -3.0, -17.0], [0.5, 1.0, 0.5]);
+    still(h, "03_head", id, [13.0, 33.0, -15.0], [0.5, 25.0, 0.5]);
+    networks(h, "04_networks", id, [26.0, 18.0, -34.0], [0.5, 12.0, 0.5]);
+    board(h, id, BlockId::Capsule, CAPSULE_SIDE);
+    settle_frames(h, CHAT_FADES);
+    h.snapshot("05_aboard");
+    let stood = of_vehicle(h.world(), id, |v| v.pose);
+    h.key_down(KeyCode::Space);
+    h.press(KeyCode::KeyB);
+    let shot = Shot::From(
+        stood,
+        Vec3::new(46.0, -2.0, -48.0),
+        Vec3::new(0.5, 10.0, 0.5),
+    );
+    reel(h, "condor_liftoff", id, shot, 6.0);
+    lit(h, id);
+    still(h, "06_climb", id, [34.0, -14.0, -40.0], [0.5, 2.0, 0.5]);
+    still(h, "07_under", id, [13.0, -18.0, -15.0], [0.5, 0.0, 0.5]);
+    camera_back(h);
+    h.frames(10);
+    h.snapshot("08_aboard_lit");
+    settle_frames(h, 4.0);
+    h.press(KeyCode::KeyB);
+    let aside = Shot::Along(Vec3::new(34.0, 10.0, -36.0), Vec3::new(0.5, 8.0, 0.5), 0.12);
+    reel(h, "condor_boosters", id, aside, 4.0);
+    h.press(KeyCode::KeyB);
+    let under = Shot::Along(
+        Vec3::new(26.0, 14.0, -30.0),
+        Vec3::new(0.5, 12.0, 0.5),
+        0.12,
+    );
+    reel(h, "condor_stage", id, under, 5.0);
+    still(h, "09_upper", id, [20.0, 16.0, -24.0], [0.5, 18.0, 0.5]);
+    camera_back(h);
+    settle_frames(h, 2.0);
+    h.snapshot("10_aboard_upper");
+}
+
+/// Not a check: the Haven beside the Earth, from outside and from its rooms, and the Swift docked.
+#[test]
+#[ignore = "review pictures: UI_SNAPSHOTS=1 cargo test --release -p client --lib e2e::ship_modules -- --ignored"]
+fn the_swift_docks_at_the_haven() {
+    let mut h = enter(
+        "Haven",
+        &super::space_living::packs(),
+        12.0,
+        Some(Vec3::new(2600.0, 11400.0, 1800.0)),
+    );
+    let h = &mut h;
+    let haven = launch(h, "haven");
+    settle_frames(h, CHAT_FADES);
+    let middle = [0.5, 3.0, 0.5];
+    still(h, "01_haven", haven, [26.0, 14.0, -26.0], middle);
+    still(h, "02_haven_back", haven, [-24.0, 10.0, 26.0], middle);
+    still(h, "03_dome", haven, [9.0, 5.0, -20.0], [0.5, 2.0, -10.0]);
+    still(h, "04_airlock", haven, [8.0, 5.0, 24.0], [0.5, 2.0, 10.0]);
+    still(h, "05_inside", haven, [0.5, 2.6, 8.5], [0.5, 2.4, -8.0]);
+    still(
+        h,
+        "06_dome_inside",
+        haven,
+        [0.5, 2.4, -8.0],
+        [1.5, 2.8, -20.0],
+    );
+    networks(h, "07_networks", haven, [22.0, 12.0, -22.0], middle);
+
+    // the Swift turns its port to the one who launches it, so it comes first, and another Haven
+    // then, its port before the one of the Swift
+    let stands = player(h.world()).position;
+    let (mouth, _) = port_of(h.world(), haven);
+    let far = stands + Vec3::new(160.013, 0.013, 0.013);
+    h.command(&format!("/tp {:.3} {:.3} {:.3}", far.x, far.y, far.z));
+    until(h, 10, |w| player(w).position.distance(far) < 2.0);
+    let from = player(h.world()).position;
+    look_at(h, from + Vec3::new(10.0, 0.6, 0.0));
+    h.frames(10);
+    let before = vehicles(h.world());
+    h.command("/vehicle spawn swift");
+    let new = |w: &World| vehicles(w).into_iter().find(|id| !before.contains(id));
+    h.wait_until("the Swift launched", SERVER, |w| new(w).is_some());
+    let swift = new(h.world()).unwrap();
+    h.frames(30);
+    let (port, way) = port_of(h.world(), swift);
+    eprintln!("the Swift's port at {port} toward {way}, launched from {from}");
+    let at = port + way * 14.0 - (mouth - stands) + Vec3::splat(0.001);
+    h.command(&format!("/tp {:.3} {:.3} {:.3}", at.x, at.y, at.z));
+    until(h, 10, |w| player(w).position.distance(at) < 2.0);
+    let haven = launch(h, "haven");
+    let (mouth, _) = port_of(h.world(), haven);
+    eprintln!("the port of the second Haven at {mouth}");
+    board(h, swift, BlockId::CockpitNose, Vec3::new(0.3, 3.0, -2.0));
+    settle_frames(h, CHAT_FADES);
+    h.snapshot("08_approach");
+    // astern, slowly, until the ports draw each other
+    let shot = Shot::Along(Vec3::new(30.0, 8.0, 24.0), Vec3::new(14.0, 1.0, 0.5), 0.02);
+    let mut astern = false;
+    reel_while(h, "swift_docking", haven, shot, 14.0, |h| {
+        let (port, _) = port_of(h.world(), swift);
+        let speed = of_vehicle(h.world(), swift, |v| v.velocity.length());
+        let push = port.distance(mouth) > 2.0 && speed < 2.5;
+        if push != astern {
+            astern = push;
+            if push {
+                h.key_down(KeyCode::KeyS);
+            } else {
+                h.key_up(KeyCode::KeyS);
+            }
+        }
+    });
+    h.key_up(KeyCode::KeyS);
+    let (port, _) = port_of(h.world(), swift);
+    eprintln!("after the docking: {:?} of {mouth}", port.distance(mouth));
+    camera_back(h);
+    settle_frames(h, 2.0);
+    h.snapshot("08_docked_aboard");
+    still(h, "08_docked", haven, [34.0, 14.0, -24.0], [10.0, 2.0, 0.5]);
+    still(
+        h,
+        "09_docked_near",
+        haven,
+        [16.0, 6.0, 12.0],
+        [11.0, 1.5, -1.0],
+    );
+}
+
+/// Not a check: what a builder sees: the module in hand where it would go, its twin, the gantry at
+/// work and its screen.
+#[test]
+#[ignore = "review pictures: UI_SNAPSHOTS=1 cargo test --release -p client --lib e2e::ship_modules -- --ignored"]
+fn a_ship_is_built_at_the_yard() {
+    let mut h = enter("Yard", &[], 9.5, None);
+    pad(&mut h);
+    let h = &mut h;
+    let feet = player(h.world()).position.floor().as_ivec3();
+    let gantry = feet + IVec3::new(0, 0, -5);
+    fill(h, gantry, gantry, "ship_gantry");
+    h.frames(20);
+    open_the_gantry(h, gantry);
+    h.snapshot("01_plans");
+    h.click(&L::role_lang(Role::Button, "plan.albatross"));
+    h.frames(10);
+    h.snapshot("02_albatross");
+    h.click(&L::marker::<WorkButton>());
+    settle_frames(h, 2.0);
+    h.snapshot("03_building");
+    h.press(KeyCode::Escape);
+    let eye = Vec3::new(20.0, 10.0, 8.0) + gantry.as_vec3();
+    h.command(&format!("/tp {:.3} {:.3} {:.3}", eye.x, eye.y, eye.z));
+    h.frames(10);
+    look_at(h, gantry.as_vec3() + Vec3::new(0.0, 8.0, 0.0));
+    h.frames(10);
+    h.snapshot("04_rising");
+    settle_frames(h, 6.0);
+    h.snapshot("05_built");
+
+    // a wing in the hand, and its twin, on the tanks of the Albatross
+    let ship = h
+        .world()
+        .resource::<ClientWorldMap>()
+        .blocks
+        .vehicles()
+        .ids()
+        .next()
+        .unwrap();
+    h.command("/give swept_wing 2");
+    if !player(h.world()).is_flying {
+        h.press(KeyCode::KeyF);
+    }
+    h.press(KeyCode::KeyN);
+    for (name, from) in [
+        ("06_wing", Vec3::new(8.0, 4.0, -6.0)),
+        ("07_twins", Vec3::new(5.0, 3.0, -15.0)),
+    ] {
+        let (eye, at) = of_vehicle(h.world(), ship, |v| {
+            let (cell, _) = v
+                .blocks()
+                .filter(|(_, block)| block.id == BlockId::SlimTank)
+                .max_by_key(|(cell, _)| (cell.x, -cell.y))
+                .unwrap();
+            let side = cell.as_vec3() + Vec3::new(1.9, 1.5, 0.5);
+            (v.pose.to_world(side + from), v.pose.to_world(side))
+        });
+        h.command(&format!("/tp {:.3} {:.3} {:.3}", eye.x, eye.y, eye.z));
+        until(h, 10, |w| player(w).position.distance(eye) < 2.0);
+        h.frames(10);
+        look_at(h, at);
+        settle_frames(h, 2.0);
+        h.snapshot(name);
+    }
+}
+
+/// Not a check: the modules of a ship dropped from too high, broken down, in the air and in the
+/// view of its networks.
+#[test]
+#[ignore = "review pictures: UI_SNAPSHOTS=1 cargo test --release -p client --lib e2e::ship_modules -- --ignored"]
+fn a_hard_landing_breaks_modules_down() {
+    let mut h = enter("Crash", &[], 9.5, None);
+    pad(&mut h);
+    let h = &mut h;
+    if !player(h.world()).is_flying {
+        h.press(KeyCode::KeyF);
+    }
+    let ground = player(h.world()).position;
+    let up = ground + Vec3::Y * 70.0;
+    h.command(&format!("/tp {:.3} {:.3} {:.3}", up.x, up.y, up.z));
+    until(h, 10, |w| player(w).position.distance(up) < 2.0);
+    let id = launch(h, "albatross");
+    settle_frames(h, 8.0);
+    let faulty = of_vehicle(h.world(), id, |v| {
+        modules::cores(v.blocks())
+            .iter()
+            .filter(|(_, block)| modules::is_faulty(block))
+            .map(|(_, block)| block.id)
+            .collect::<Vec<_>>()
+    });
+    eprintln!("broken down: {faulty:?}");
+    let middle = [0.5, 6.0, 0.5];
+    still(h, "01_broken", id, [20.0, 6.0, -26.0], middle);
+    still(h, "02_near", id, [11.0, 4.0, -13.0], [0.5, 2.0, 0.5]);
+    let near = ground + Vec3::Y * 12.0;
+    h.command(&format!("/tp {:.3} {:.3} {:.3}", near.x, near.y, near.z));
+    until(h, 10, |w| player(w).position.distance(near) < 2.0);
+    networks(h, "03_networks", id, [22.0, 10.0, -26.0], middle);
+}
+
+/// Opens the screen of the gantry at `at` by a right click on it.
+fn open_the_gantry(h: &mut Harness, at: IVec3) {
+    for _ in 0..5 {
+        look_at(h, at.as_vec3() + Vec3::new(0.5, 0.6, 0.9));
+        h.frames(5);
+        right_click(h);
+        if until(h, 5, |w| {
+            w.try_query_filtered::<(), With<PlanButton>>()
+                .is_some_and(|mut plans| plans.iter(w).next().is_some())
+        }) {
+            return;
+        }
+    }
+    panic!("the gantry never opened");
+}
+
+/// The bug caught: a gantry whose screen does not open, does not fit, or builds nothing.
+#[test]
+fn a_gantry_builds_the_plan_its_screen_shows() {
+    let mut h = enter_world(GameFolder::new().with_peaceful_world("Gantry"), "Gantry");
+    h.command("/gamemode creative");
+    h.wait_until("the player on the ground", SERVER, |w| player(w).on_ground);
+    let feet = player(h.world()).position.floor().as_ivec3();
+    let gantry = feet + IVec3::new(0, 1, -3);
+    fill(
+        &mut h,
+        feet + IVec3::new(-3, 0, -4),
+        feet + IVec3::new(3, 4, 0),
+        "air",
+    );
+    fill(&mut h, gantry, gantry, "ship_gantry");
+    h.frames(20);
+    open_the_gantry(&mut h, gantry);
+    assert!(h.is_visible(&L::marker::<WorkButton>()));
+    h.assert_layout_sane();
+    h.click(&L::marker::<WorkButton>());
+    h.wait_until("a ship in the works", SERVER, |w| {
+        let world = w.resource::<ClientWorldMap>();
+        world
+            .blocks
+            .vehicles()
+            .iter()
+            .any(|(_, ship)| ship.len() > 1)
+    });
+    h.press(KeyCode::Escape);
+    h.frames(5);
+    assert!(!h.is_visible(&L::marker::<WorkButton>()));
 }

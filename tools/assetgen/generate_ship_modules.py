@@ -5,7 +5,8 @@ the cyan of electricity wherever the current goes. Deterministic.
 
 A model's frame is `ship_modules.voxel`'s: `y` out of the block the module is put against. Its
 nodes are read by name by `client/src/vehicles/modules.rs`: `hull` stands still, `bell` follows
-the gimbal, `heat` glows with the fire, `live` with the power, `fold*` unfold, `glass` is glass.
+the gimbal, `heat` glows with the fire, `live` with the power, `fold*` unfold, `glass` is glass,
+`curtain` is of the air a field holds.
 
 Usage (from the repository root): just assetgen run ship_modules
 """
@@ -43,6 +44,9 @@ CLOTH = Mat("6b2e1a", 0.12, rough=0.95)
 CYAN = Mat("5fe4ff", glow=1.0, wear=0)
 WARM = Mat("ffc98a", glow=0.9, wear=0)
 RED = Mat("ff3b2a", glow=1.0, wear=0)
+ATOM = Mat("4dffb8", glow=1.0, wear=0)
+PINK = Mat("ff8ae0", glow=0.8, wear=0)
+LEAF = Mat("4f9a3c", 0.25, wear=0.1)
 GREEN = Mat("6dff9a", glow=0.9, wear=0)
 # the lining of a bell, from its white throat to its red lip
 HEATS = [
@@ -65,8 +69,8 @@ FONT = {
 }
 
 
-def lettering(part, text, centre, top, size, mat, depth):
-    """`text` painted on the side that faces +z, its letters' tops toward +y."""
+def lettering(part, text, centre, top, size, mat, depth, hung=False):
+    """`text` painted on the side that faces +z, its letters' tops toward +y, or -y when `hung`."""
     wide = len(text) * 4 - 1
     for k, char in enumerate(text):
         for row, bits in enumerate(FONT[char]):
@@ -74,6 +78,8 @@ def lettering(part, text, centre, top, size, mat, depth):
                 if bit == "1":
                     x0 = centre + (k * 4 + col - wide / 2) * size
                     y1 = top - row * size
+                    if hung:
+                        x0, y1 = 2 * centre - x0 - size, 2 * top - y1 + size
                     part.paint(part.box(x0, x0 + size, y1 - size, y1, depth, 999), mat)
 
 
@@ -598,6 +604,456 @@ def solar_wing():
     return "solar_wing", parts
 
 
+# the rooms: a module one walks through has its core in the middle of its floor, so its axis is two
+# blocks over it
+AXIS = 32
+
+
+def room(side, length):
+    """A part of a room `side` voxels across, with its distances from the axis: round, square."""
+    p = Part((side, length, side), (side / 2, 0, side / 2 - AXIS))
+    up = p.z - AXIS
+    return p, np.hypot(p.x, up), np.maximum(np.abs(p.x), np.abs(up)), up
+
+
+def opening(h, round_, square, length, r):
+    """The collar of the two ends of a room, where another goes on."""
+    for y0, y1 in ((0, 4), (length - 4, length)):
+        band = (h.y > y0) & (h.y < y1) & (square > 24)
+        h.put(band & (round_ < r + 0.6) & (round_ > r - 6), DARK)
+        angle = np.arctan2(h.z - AXIS, h.x)
+        bolts = ((angle / (2 * np.pi) * 20) % 1.0) < 0.3
+        mid = (y0 + y1) / 2
+        h.put((np.abs(h.y - mid) < 1) & (round_ < r + 1.6) & (round_ > r) & bolts, STEEL)
+
+
+def lining(h, live, square, up, y0, y1, wide=24):
+    """The inside of a room between `y0` and `y1`: pale walls, a grating to walk on, two warm
+    lights under the ceiling and the line of the power along the floor."""
+    along = (h.y > y0) & (h.y < y1)
+    wall = along & (square > wide) & (square < wide + 1.5)
+    h.paint(wall, PALE)
+    h.paint(wall & ((h.y - y0) % 16 < 1), GREY)
+    floor = along & (up < -wide) & (up > -wide - 1.5) & (np.abs(h.x) < wide + 1)
+    h.paint(floor, DARK)
+    h.paint(floor & ((h.x % 4 < 1) | (h.y % 4 < 1)), GREY)
+    for s in (-1, 1):
+        corner = along & (np.abs(h.x * s - wide + 2.5) < 2.5) & (np.abs(up - wide + 2.5) < 2.5)
+        bevel = h.x * s + up > 2 * wide - 4
+        h.put(corner & bevel, WHITE)
+        lamp = corner & (np.abs(h.x * s + up - 2 * wide + 4.5) < 1) & ((h.y - y0) % 24 > 4)
+        live.put(lamp, WARM)
+        foot = along & (np.abs(h.x * s - wide + 0.5) < 0.5) & (np.abs(up + wide - 2.5) < 0.5)
+        live.put(foot & ((h.y - y0) % 8 > 1), CYAN)
+
+
+def porthole(h, glass, at, up, round_, r, size, side):
+    """A round window through the wall on the `side` (±x) of a room, at `at` along it."""
+    away = np.hypot(h.y - at, h.z - AXIS - up)
+    there = h.x * side > 8
+    h.put(there & (away < size + 3) & (round_ < r + 1.4) & (round_ > r - 2), DARK)
+    h.put(there & (np.abs(away - size - 1.5) < 0.6) & (round_ < r + 2) & (round_ > r), STEEL)
+    h.cut(there & (away < size))
+    glass.put(there & (away < size) & (round_ < r - 1) & (round_ > r - 2.2), GLASS)
+
+
+def shell(h, round_, square, up, length, r, wide=24):
+    """The hull of a room: a white tube, its panels, a stripe at each end and its raceway."""
+    h.put((round_ < r) & (square > wide), WHITE)
+    for y in range(20, length - 8, 20):
+        h.cut((np.abs(h.y - y) < 0.6) & (round_ > r - 1))
+    angle = np.arctan2(up, h.x)
+    for k in range(6):
+        off = np.abs(np.sin(angle - np.pi / 6 - k * np.pi / 3) * round_)
+        near = np.cos(angle - np.pi / 6 - k * np.pi / 3) > 0
+        h.cut(near & (off < 0.6) & (round_ > r - 1) & (h.y > 8) & (h.y < length - 8))
+    h.paint((np.abs(h.y - 8) < 2) & (round_ > r - 1.5), ORANGE)
+    h.paint((np.abs(h.y - length + 8) < 2) & (round_ > r - 1.5), ORANGE)
+
+
+def ridge(h, live, up, length, r):
+    """The cables of a room, along its top, and the pipe beside them."""
+    top = (h.y > 4) & (h.y < length - 4)
+    h.put(top & (np.abs(h.x) < 6) & (up > r - 3) & (up < r + 1), DARK)
+    h.paint(top & (np.abs(h.x) < 6) & (up > r - 3) & (h.y % 16 < 1.5), STEEL)
+    for x in (-3.5, 3.5):
+        live.put(top & (np.abs(h.x - x) < 0.6) & (up > r) & (up < r + 1) & (h.y % 16 > 2), CYAN)
+    h.put(top & (np.hypot(h.x - 11, up - r + 2) < 1.8), COPPER)
+
+
+def corridor():
+    """A corridor: portholes on both sides, lights under its ceiling."""
+    n, r = 80, 38.6
+    h, round_, square, up = room(80, n)
+    live, glass = room(80, n)[0], room(80, n)[0]
+    shell(h, round_, square, up, n, r)
+    opening(h, round_, square, n, r)
+    ridge(h, live, up, n, r - 1)
+    lining(h, live, square, up, 0, n)
+    for s in (-1, 1):
+        for at in (26, 54):
+            porthole(h, glass, at, 4, round_, r, 7, s)
+    h.cut(live.v > 0)
+    return "corridor", {"hull": h, "live": live, "glass": glass}
+
+
+def junction():
+    """Where two corridors cross: open on four sides."""
+    n, r = 80, 38.6
+    h, round_, square, up = room(80, n)
+    live, glass = room(80, n)[0], room(80, n)[0]
+    cross = np.hypot(h.y - 40, up)
+    wide = np.maximum(np.abs(h.y - 40), np.abs(up))
+    h.put(((round_ < r) | (cross < r)) & (square > 24) & (wide > 24), WHITE)
+    ball = np.sqrt(h.x**2 + (h.y - 40) ** 2 + up**2)
+    h.paint((np.abs(np.abs(h.x) - np.abs(h.y - 40)) < 3) & (ball > 40), ORANGE)
+    h.cut((np.abs(np.abs(h.x) - np.abs(h.y - 40)) < 0.7) & (ball > 52))
+    opening(h, round_, np.maximum(square, 24.1 * (wide > 24)), n, r)
+    for s in (-1, 1):
+        band = (h.x * s > 36) & (wide > 24) & (cross < r + 0.6) & (cross > r - 6)
+        h.put(band, DARK)
+        bolts = ((np.arctan2(up, h.y - 40) / (2 * np.pi) * 20) % 1.0) < 0.3
+        h.put((np.abs(h.x * s - 38) < 1) & (cross < r + 1.6) & (cross > r) & bolts, STEEL)
+    # the floor, the ceiling, and a lamp in its middle
+    floor = (up < -24) & (up > -25.5)
+    h.paint(floor, DARK)
+    h.paint(floor & ((h.x % 4 < 1) | (h.y % 4 < 1)), GREY)
+    h.paint((up > 24) & (up < 25.5), PALE)
+    h.paint((np.minimum(square, wide) < 25.5) & (np.abs(up) < 24), PALE)
+    lamp = np.abs(np.maximum(np.abs(h.x), np.abs(h.y - 40)) - 14) < 1.4
+    live.put(lamp & (up > 22.5) & (up < 24), WARM)
+    h.put((np.hypot(h.x, h.y - 40) < 11) & (up > 36) & (up < 40), DARK)
+    live.put((np.abs(np.hypot(h.x, h.y - 40) - 9) < 1) & (up > 39) & (up < 40), CYAN)
+    h.cut(live.v > 0)
+    return "junction", {"hull": h, "live": live, "glass": glass}
+
+
+def curtain(side, length, ys):
+    """The fields that hold the air across the openings at `ys`."""
+    c, _, square, _ = room(side, length)
+    for y in ys:
+        c.put((np.abs(c.y - y) < 0.6) & (square < 24), CYAN)
+    return c
+
+
+def door(h, live, square, up, y0, y1):
+    """The frame of an opening a curtain of air shuts: hazard stripes, and what throws it."""
+    frame = (h.y > y0) & (h.y < y1) & (square > 24) & (square < 29)
+    h.put(frame, INK)
+    h.paint(frame & ((h.x + up + h.y) % 10 < 5), AMBER)
+    live.put((np.abs(h.y - (y0 + y1) / 2) < 1.2) & (square > 23.4) & (square < 25), CYAN)
+
+
+def airlock():
+    """An airlock: a thick room between two curtains of air, striped."""
+    n, r = 64, 38.6
+    h, round_, square, up = room(80, n)
+    live, glass = room(80, n)[0], room(80, n)[0]
+    shell(h, round_, square, up, n, r)
+    opening(h, round_, square, n, r)
+    # four ribs outside, for the pumps between
+    angle = np.arctan2(up, h.x)
+    for k in range(4):
+        a = np.pi / 4 + k * np.pi / 2
+        near = (np.cos(angle - a) > 0) & (np.abs(np.sin(angle - a) * round_) < 7)
+        h.put(near & (round_ < r + 1.4) & (round_ > r - 3) & (h.y > 12) & (h.y < 52), DARK)
+        for y in (22, 42):
+            at = (np.cos(a) * (r - 2), y, np.sin(a) * (r - 2) + AXIS)
+            h.put(h.ball(at, 5) & (round_ < r + 3), COPPER if k % 2 else STEEL)
+    lining(h, live, square, up, 12, 52)
+    door(h, live, square, up, 0, 12)
+    door(h, live, square, up, 52, 64)
+    # its lamps: one at each end, over the opening
+    for y0, y1 in ((11, 12), (52, 53)):
+        live.put((h.y > y0) & (h.y < y1) & (np.abs(h.x) < 6) & (np.abs(up - 21) < 1.4), GREEN)
+    h.cut(live.v > 0)
+    return "airlock", {"hull": h, "live": live, "curtain": curtain(80, n, (8, 56))}
+
+
+def docking_port():
+    """The docking port: a collar, its three petals, and the latches between."""
+    n, r = 32, 38.6
+    h, round_, square, up = room(80, n)
+    live = room(80, n)[0]
+    h.put((round_ < r) & (square > 24) & (h.y < 18), WHITE)
+    opening(h, round_, square, 18, r)
+    h.paint((np.abs(h.y - 9) < 2) & (round_ > r - 1.5), ORANGE)
+    h.put((round_ < 37) & (square > 24) & (h.y > 14) & (h.y < 28), DARK)
+    h.put((round_ < 38) & (round_ > 33) & (h.y > 26), STEEL)
+    angle = np.arctan2(up, h.x)
+    for k in range(3):
+        a = np.pi / 2 + 2 * np.pi * k / 3
+        turn = np.cos(angle - a)
+        h.put((turn > 0.9) & (round_ < 38) & (round_ > 34) & (h.y > 14) & (h.y < 31), ORANGE)
+        h.put((turn < -0.97) & (round_ < 39) & (round_ > 33) & (h.y > 18) & (h.y < 30), AMBER)
+    for k in range(12):
+        a = np.pi / 12 + np.pi / 6 * k
+        at = (np.cos(a) * 36, 24, np.sin(a) * 36 + AXIS)
+        h.put(h.ball(at, 2.2), BRASS)
+    live.put((np.abs(h.y - 20) < 1) & (round_ < 37.6) & (round_ > 36), CYAN)
+    lining(h, live, square, up, 0, 16)
+    door(h, live, square, up, 16, 32)
+    h.cut(live.v > 0)
+    return "docking_port", {"hull": h, "live": live, "curtain": curtain(80, n, (24,))}
+
+
+def dome():
+    """A dome of glass on a collar, to look out."""
+    side, n, r = 112, 64, 55.0
+    h, round_, square, up = room(side, n)
+    live, glass = room(side, n)[0], room(side, n)[0]
+    ball = np.hypot(round_, np.maximum(h.y - 10, 0) * 1.03)
+    h.put((h.y < 14) & (round_ < r) & (square > 24), WHITE)
+    h.put((h.y < 4) & (round_ < 40) & (square > 24), DARK)
+    h.paint((h.y > 5) & (h.y < 9) & (round_ > r - 1.5), ORANGE)
+    h.put((h.y > 11) & (h.y < 15) & (round_ < r + 0.8) & (round_ > r - 5), DARK)
+    # its deck, level with the floor of what it is put on
+    deck = (up < -24) & (ball < r - 1)
+    h.put(deck, DARK)
+    h.paint(deck & (up > -25.5) & ((h.x % 4 < 1) | (h.y % 4 < 1)), GREY)
+    h.paint((h.y > 12.5) & (h.y < 14) & (round_ < r - 5), PALE)
+    # the ribs and the panes between
+    angle = np.arctan2(up, h.x)
+    skin = (h.y > 14) & (ball < r) & (ball > r - 3)
+    ribs = np.abs(np.sin(angle * 6) / 6 * round_) < 1.2
+    for y in (30, 47):
+        ribs |= np.abs(h.y - y) < 1.2
+    ribs |= round_ < 7
+    h.put(skin & ribs, GREY)
+    h.put((ball < r + 0.8) & (ball > r - 1) & (h.y > 14) & ribs & (round_ > 7), WHITE)
+    glass.put(skin & (ball > r - 2) & ~ribs & (h.v == 0), GLASS)
+    live.put((h.y > 14) & (h.y < 15) & (np.abs(round_ - r + 5) < 0.8) & (up > -24), WARM)
+    live.put((h.y > 1) & (h.y < 3) & (np.abs(square - 24.4) < 1), CYAN)
+    h.cut(live.v > 0)
+    h.cut(glass.v > 0)
+    return "dome", {"hull": h, "live": live, "glass": glass}
+
+
+def habitat():
+    """The home of a station: a drum seven blocks wide, with its windows, its garden under the
+    lamps, its lockers, and the screens of its air."""
+    side, n, r = 112, 144, 55.0
+    h, round_, square, up = room(side, n)
+    live, glass = room(side, n)[0], room(side, n)[0]
+    inside = (np.abs(h.x) < 40) & (up > -24) & (up < 40) & (round_ < 51) & (h.y > 16) & (h.y < 128)
+    h.put((round_ < r) & (square > 24), WHITE)
+    h.put((np.abs(h.y - 72) < 23) & (round_ < r + 0.2) & (round_ > r - 3), PALE)
+    for y in (34, 49, 95, 110):
+        h.cut((np.abs(h.y - y) < 0.6) & (round_ > r - 1))
+    angle = np.arctan2(up, h.x)
+    for k in range(8):
+        a = np.pi / 8 + k * np.pi / 4
+        line = (np.cos(angle - a) > 0) & (np.abs(np.sin(angle - a) * round_) < 0.6)
+        h.cut(line & (round_ > r - 1) & (h.y > 6) & (h.y < 138))
+    for y0, y1 in ((0, 6), (138, 144)):
+        band = (h.y > y0) & (h.y < y1)
+        h.put(band & (round_ < r + 0.8) & (round_ > r - 6), DARK)
+        h.put(band & (square > 24) & (round_ < 39), DARK)
+        bolts = ((angle / (2 * np.pi) * 28) % 1.0) < 0.3
+        h.put((np.abs(h.y - (y0 + y1) / 2) < 1) & (round_ < 56) & (round_ > r) & bolts, STEEL)
+    for y in (12, 132):
+        h.paint((np.abs(h.y - y) < 2.5) & (round_ > r - 1.5), ORANGE)
+    # blankets of foil under it, the cables over it
+    h.paint((up < -38) & (round_ > r - 1.5) & (h.y > 18) & (h.y < 126), FOIL)
+    top = (h.y > 8) & (h.y < 136)
+    h.put(top & (np.abs(h.x) < 8) & (up > r - 4) & (up < r + 0.9), DARK)
+    for x in (-5, 5):
+        live.put(top & (np.abs(h.x - x) < 0.6) & (up > r) & (up < r + 0.9) & (h.y % 16 > 2), CYAN)
+    h.cut(inside)
+    # the walls, the floor, the ceiling
+    near = np.zeros_like(inside)
+    for axis in range(3):
+        for step in (-1, 1):
+            near |= np.roll(inside, step, axis)
+    h.paint(near, PALE)
+    h.paint(near & (np.abs(h.x) > 39) & (np.abs(up + 8) < 1.5), ORANGE)
+    floor = near & (up < -24) & (up > -25.5)
+    h.paint(floor, DARK)
+    h.paint(floor & ((h.x % 4 < 1) | (h.y % 4 < 1)), GREY)
+    # the windows: two wide ones a side
+    for s in (-1, 1):
+        for at in (46, 98):
+            across, over = np.abs(h.y - at), np.abs(up - 6)
+            there = h.x * s > 30
+            frame = there & (across < 17) & (over < 13) & (across + over < 25)
+            pane = there & (across < 14) & (over < 10) & (across + over < 20)
+            h.put(frame & (round_ < r + 1) & (round_ > r - 4), DARK)
+            h.cut(pane)
+            bar = np.abs(across) < 0.9
+            h.put(pane & bar & (round_ < r) & (round_ > r - 3), DARK)
+            glass.put(pane & ~bar & (round_ < r - 1) & (round_ > r - 2.2), GLASS)
+    # the garden, against the end wall: shelves of green under their lamps
+    for s in (-1, 1):
+        for shelf in (-20, -6):
+            tray = (h.y > 16) & (h.y < 23) & (h.x * s > 26) & (h.x * s < 39)
+            h.put(tray & (np.abs(up - shelf) < 1.5), WHITE)
+            leaves = tray & (up > shelf + 1.5) & (up < shelf + 5 + 2 * np.sin(h.x * 1.7))
+            h.put(leaves & ((h.x * 3 + h.y * 5) % 4 < 2.6), LEAF)
+            live.put(tray & (np.abs(up - shelf - 10) < 0.6) & (h.y < 20), PINK)
+    # the lockers and the screens at the other end
+    for s in (-1, 1):
+        locker = (h.y > 121) & (h.y < 128) & (h.x * s > 26) & (h.x * s < 40) & (np.abs(up + 2) < 18)
+        h.put(locker & (round_ < 51), WHITE)
+        h.paint(locker & (h.y < 122) & ((up + 2) % 12 < 1), DARK)
+        h.paint(locker & (h.y < 122) & (np.abs(h.x * s - 37) < 0.6), ORANGE)
+    h.put((h.y > 126) & (h.y < 128) & (np.abs(h.x) < 14) & (np.abs(up - 30) < 6), INK)
+    for where, mat in gauges(live, up - 26, 6):
+        live.put(where & (live.y > 125) & (live.y < 126.1) & (up > 26) & (up < 34), mat)
+    # two long lamps on the ceiling
+    for x in (-16, 16):
+        lamp = (np.abs(h.x - x) < 3) & (up > 38) & (up < 40) & (h.y > 24) & (h.y < 120)
+        live.put(lamp & (h.y % 32 > 3), WARM)
+    h.cut(live.v > 0)
+    h.cut(glass.v > 0)
+    return "habitat", {"hull": h, "live": live, "glass": glass}
+
+
+def truss():
+    """A beam of a station: four rails and what braces them, a tray of cables inside."""
+    h, live = Part((48, 96, 48)), Part((48, 96, 48))
+    sq = np.maximum(np.abs(h.x), np.abs(h.z))
+    for y0, y1 in ((0, 5), (91, 96)):
+        h.put((h.y > y0) & (h.y < y1) & (sq < 23) & (sq > 14), DARK)
+        h.put((h.y > y0 + 1) & (h.y < y1 - 1) & (sq < 15), GREY)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            h.put((np.abs(h.x - sx * 19.5) < 3) & (np.abs(h.z - sz * 19.5) < 3), WHITE)
+            for y in (24, 48, 72):
+                h.put(h.ball((sx * 19.5, y, sz * 19.5), 4.6), ORANGE)
+    for k in range(4):
+        y0, y1 = k * 24, k * 24 + 24
+        s = 1 if k % 2 else -1
+        for side in (-1, 1):
+            h.put(h.tube((-19 * s, y0, side * 19.5), (19 * s, y1, side * 19.5), 1.5), STEEL)
+            h.put(h.tube((side * 19.5, y0, 19 * s), (side * 19.5, y1, -19 * s), 1.5), STEEL)
+        if k:
+            for side in (-1, 1):
+                h.put(h.tube((-19, y0, side * 19.5), (19, y0, side * 19.5), 1.5), GREY)
+                h.put(h.tube((side * 19.5, y0, -19), (side * 19.5, y0, 19), 1.5), GREY)
+    h.put(h.box(-5, 5, 2, 94, -3, 3), DARK)
+    h.paint(h.box(-5, 5, 2, 94, -3, 3) & (h.y % 16 < 2), STEEL)
+    for s in (-1, 1):
+        live.put((np.abs(live.x) < 3) & (np.abs(live.z - s * 2.6) < 0.6) & (live.y > 5) & (live.y < 91), CYAN)
+    h.cut(live.v > 0)
+    return "truss", {"hull": h, "live": live}
+
+
+def solar_array():
+    """The solar array of a station: a boom, and six wide panels that slide out."""
+    sx, n = 80, 224
+    parts = {}
+    h, live = Part((sx, n, 16)), Part((sx, n, 16))
+    h.put(h.box(-8, 8, 0, 8, -7, 7), DARK)
+    h.paint(h.box(-8, 8, 5, 7, -8, 8), ORANGE)
+    h.put(h.cyl((0, 8, 0), (0, 26, 0), 4), STEEL)
+    h.put(h.cyl((0, 14, 0), (0, 19, 0), 6), COPPER)
+    h.put(h.box(-38, 38, 26, 32, -5, 5), WHITE)
+    h.paint(h.box(-38, 38, 28, 30, -6, 6), ORANGE)
+    live.put(live.box(-34, 34, 26.5, 27.5, 4, 6), CYAN)
+    h.cut(live.v > 0)
+    parts["hull"], parts["live"] = h, live
+    for k in range(6):
+        p = Part((sx, n, 16))
+        y0, y1 = 32 + k * 32, 63 + k * 32
+        p.put(p.box(-39, 39, y0, y1, -1, 1), WHITE)
+        for s in (-1, 1):
+            x0, x1 = sorted((s * 2, s * 37))
+            cells = p.box(x0, x1, y0 + 2, y1 - 2, 0, 1.2)
+            p.put(cells, SOLAR)
+            p.paint(cells & (((p.x * s - 2) % 7 < 1) | ((p.y - y0 - 2) % 9 < 1)), GRID)
+        p.put(p.box(-1.5, 1.5, y0, y1, -4, 1.5), STEEL)
+        p.put(p.box(-39, 39, y0, y0 + 1.5, -2, 2), DARK)
+        if k == 5:
+            p.put(p.box(-39, 39, y1 - 2, y1, -2, 2), AMBER)
+        parts[f"fold{k}"] = (p, (0, 32, 0))
+    return "solar_array", parts
+
+
+def radiator():
+    """A radiator: white fins on two pipes, whose lines glow as the ship gets hot."""
+    h, heat = Part((48, 128, 16)), Part((48, 128, 16))
+    h.put(h.box(-14, 14, 0, 6, -6, 6), DARK)
+    h.paint(h.box(-14, 14, 3, 5, -7, 7), ORANGE)
+    for s in (-1, 1):
+        h.put(h.cyl((s * 8, 4, 0), (s * 8, 124, 0), 2.6), COPPER)
+    for k in range(5):
+        y0, y1 = 9 + k * 23.4, 30 + k * 23.4
+        h.put(h.box(-23, 23, y0, y1, -1, 1), WHITE)
+        h.paint(h.box(-23, 23, y0, y1, -1, 1) & (np.abs(h.x) > 21), PALE)
+        for x in (-15, 0, 15):
+            heat.put(heat.box(x - 1, x + 1, y0 + 2, y1 - 2, -2, 2), HEATS[3])
+    h.put(h.box(-12, 12, 122, 126, -3, 3), STEEL)
+    heat.cut((np.abs(heat.z) < 1) | (h.v == COPPER.id))
+    return "radiator", {"hull": h, "heat": heat}
+
+
+def decoupler(side, r, name):
+    """A ring that lets go: striped, with its charges and their red eyes."""
+    h, live = Part((side, 16, side)), Part((side, 16, side))
+    h.put((h.y < 16) & (h.r < r - 3), DARK)
+    h.put(h.ring(0, 5, r - 6, r + 0.6), DARK)
+    h.put(h.ring(11, 16, r - 6, r + 0.6), DARK)
+    h.put(h.ring(5, 11, r - 6, r - 1), INK)
+    h.paint(h.ring(5, 11, r - 3, r) & (((h.a * r / 6 + h.y / 6) % 2) < 1), AMBER)
+    count = int(r / 5) // 2 * 2
+    h.put((np.abs(h.y - 8) < 3.6) & (h.r < r + 1.8) & (h.r > r - 3) & h.sector(count, 5), STEEL)
+    eyes = (np.abs(live.y - 8) < 1.2) & (live.r < r + 2.4) & (live.r > r) & live.sector(count, 2.2)
+    live.put(eyes, RED)
+    h.cut(live.v > 0)
+    return name, {"hull": h, "live": live}
+
+
+def solid_booster():
+    """A solid booster, its nose against what it is put on: three segments and a bell."""
+    n, r = 144, 22.0
+    h, b = Part((48, n, 48)), Part((48, n, 48))
+    t = np.clip(h.y / 34, 0, 1)
+    nose = 7 + (r - 7) * np.sqrt(np.clip(1 - (1 - t) ** 2, 0, 1))
+    body = h.y < 122
+    h.put(body & (h.r < nose), WHITE)
+    h.paint((h.y < 22) & (h.y > 4), ORANGE)
+    h.paint(h.y < 3, DARK)
+    for y in (38, 66, 94):
+        h.put(h.ring(y - 2, y + 2, r - 3, r + 0.8), DARK)
+        h.put(h.ring(y - 1, y + 1, r, r + 1.6) & h.sector(16, 2), STEEL)
+    h.paint(h.ring(98, 102, r - 2, r + 1), ORANGE)
+    h.paint(h.ring(43, 47, r - 2, r + 1), ORANGE)
+    lettering(h, "RC-03", 0, 75, 2, INK, r - 9, hung=True)
+    h.put(h.box(-4, 4, 36, 118, -r - 1.8, -r + 2), DARK)
+    h.put(h.ring(114, 124, r - 4, r + 0.8), DARK)
+    h.paint(h.ring(116, 122, r - 1, r + 1) & h.angular(12, 0.5), AMBER)
+    for k in range(4):
+        a = np.pi / 4 + np.pi / 2 * k
+        at = ((r - 2) * np.cos(a), 112, (r - 2) * np.sin(a))
+        h.put(h.tube(at, (at[0] * 0.8, 128, at[2] * 0.8), 2.4), GREY)
+    heat = small_bell(b, 118, 17.5, 144, 8)
+    heat.cut(heat.y < 124)
+    h.cut(b.v > 0)
+    h.cut(heat.v > 0)
+    pivot = (0, 120, 0)
+    return "solid_booster", {"hull": h, "bell": (b, pivot), "heat": (heat, pivot)}
+
+
+def nuclear_engine():
+    """The nuclear engine: a reactor whose core shines between its drums, and a long bell."""
+    name, parts = engine(5, 9, (78, 7), 37.5, (26, 70, 15), (3, 28, 6), 40, 3, "nuclear_engine")
+    h, live = parts["hull"], parts["live"]
+    # the plate that shades the crew, and the drums that hold the fire of the core
+    h.put(h.ring(14, 21, 0, 33), INK)
+    h.paint(h.ring(16, 19, 31, 34) & h.angular(16, 0.5), AMBER)
+    for k in range(8):
+        a = np.pi / 4 * k + np.pi / 8
+        foot, head = ((19 * np.cos(a), y, 19 * np.sin(a)) for y in (27, 66))
+        h.put(h.cyl(foot, head, 4.4), STEEL if k % 2 else DARK)
+    for y in (30, 46, 62):
+        h.put(h.ring(y, y + 3, 14, 25), DARK)
+    core = live.ring(28, 66, 14.5, 16.6)
+    live.put(core & (h.v == 0) & ((live.y - 28) % 4 > 1), ATOM)
+    h.cut(live.v > 0)
+    parts["bell"][0].cut(live.v > 0)
+    return name, parts
+
+
 def small_bell(part, throat, exit_r, end, throat_r):
     """The bell of a small engine, and the glow inside it."""
     t = np.clip((part.y - throat) / (end - throat), 0, 1)
@@ -705,6 +1161,9 @@ MODELS = [
     lambda: engine(5, 7, (46, 8), 37.5, (20, 42, 12), (4, 25, 7.5), 32, 4, "heavy_engine"),
     lambda: engine(3, 4, (27, 5), 22.0, (12, 24, 7.5), (2, 15, 4.6), 20, 3, "main_engine"),
     ion_drive, tank, slim_tank, service, capsule, nose_cone, cockpit_nose, wing, leg, solar_wing,
+    nuclear_engine, solid_booster,
+    lambda: decoupler(80, 37.5, "decoupler"), lambda: decoupler(48, 22.0, "slim_decoupler"),
+    corridor, junction, airlock, dome, habitat, docking_port, truss, solar_array, radiator,
 ]
 
 
@@ -766,17 +1225,49 @@ def crate():
     return Image.fromarray((img.clip(0, 1) * 255).astype(np.uint8), "RGB")
 
 
+def gantry():
+    """The gantry's three textures: its side, its top and its front, where a ship comes out."""
+    rng = np.random.default_rng(11)
+    side = np.zeros((16, 16, 3)) + DARK.colour
+    top, front = side.copy(), side.copy()
+    rows, cols = np.indices((16, 16))
+    edge = np.minimum.reduce([rows, 15 - rows, cols, 15 - cols])
+    for img in (side, top, front):
+        img[edge == 0] = STEEL.colour * 0.8
+    # a lattice on the sides
+    brace = (np.abs(rows - cols) < 1) | (np.abs(rows + cols - 15) < 1)
+    side[brace & (edge > 0)] = ORANGE.colour
+    side[(edge == 1)] = WHITE.colour * 0.85
+    # a plate on the top, with the four feet of a ship
+    top[edge == 1] = AMBER.colour
+    top[(edge == 1) & ((rows + cols) % 4 < 2)] = INK.colour
+    for y, x in ((5, 5), (5, 10), (10, 5), (10, 10)):
+        top[y, x] = CYAN.colour
+    # a screen with a rocket drawn on it
+    front[2:11, 2:14] = INK.colour
+    for y, (a, b) in enumerate(((7, 9), (7, 9), (6, 10), (6, 10), (6, 10), (5, 11), (5, 7), (9, 11))):
+        front[2 + min(y, 6), a:b] = CYAN.colour if y < 6 else ORANGE.colour
+    front[12, 3:13:2] = AMBER.colour
+    front[13, 2:14] = WHITE.colour * 0.8
+    for name, img in (("", side), ("Top", top), ("Front", front)):
+        img *= 1 + rng.uniform(-0.05, 0.05, (16, 16, 1))
+        pixels = (img.clip(0, 1) * 255).astype(np.uint8)
+        Image.fromarray(pixels, "RGB").save(TEXTURES / f"blocks/ShipGantry{name}.png")
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     crate().save(TEXTURES / "blocks/ShipCrate.png")
+    gantry()
     only = set(sys.argv[1:])
     for i, make in enumerate(MODELS + SMALL):
         name, parts = make()
         if only and name not in only:
             continue
         pascal = "".join(word.capitalize() for word in name.split("_"))
-        down = name in ("heavy_engine", "main_engine", "ion_drive")
+        down = name in ("heavy_engine", "main_engine", "ion_drive", "nuclear_engine", "solid_booster")
         if i < len(MODELS):
+            # the rooms are seen by the side they are walked through
             icon(parts, name == "landing_leg", down).save(TEXTURES / f"items/{pascal}.png")
         triangles, atlas = write_glb(OUT / f"{name}.glb", parts, i + 1)
         size = (OUT / f"{name}.glb").stat().st_size // 1024

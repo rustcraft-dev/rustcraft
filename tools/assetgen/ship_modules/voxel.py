@@ -41,6 +41,26 @@ class Part:
         self.r = np.hypot(self.x, self.z)
         self.a = np.arctan2(self.z, self.x)
 
+    # how many voxels of a model one of this grid is wide
+    scale = 1
+
+    def far(self, k=4):
+        """The same, seen from far: a voxel for `k` of them along each axis, of the material most
+        of them are, where a quarter of them is full."""
+        size = [-(-n // k) for n in self.v.shape]
+        full = np.pad(self.v, [(0, s * k - n) for s, n in zip(size, self.v.shape)])
+        a, b, c = size
+        cubes = full.reshape(a, k, b, k, c, k).transpose(0, 2, 4, 1, 3, 5).reshape(a, b, c, -1)
+        most, best = np.zeros(size, np.int32), np.zeros(size, np.uint8)
+        for mat in np.unique(cubes[cubes > 0]):
+            count = (cubes == mat).sum(-1)
+            best[count > most] = mat
+            most = np.maximum(most, count)
+        out = Part(size, self.origin / k)
+        out.v = np.where((cubes > 0).sum(-1) * 4 >= k**3, best, 0).astype(np.uint8)
+        out.scale = k
+        return out
+
     def put(self, where, mat):
         self.v[where] = mat.id
         return self
@@ -180,7 +200,13 @@ def _faces(part, others):
 
 
 def write_glb(path, parts, salt=1):
-    """Writes `parts`, a dict of a part, or of a (part, pivot in voxels), by name."""
+    """Writes `parts`, a dict of a part, or of a (part, pivot in voxels), by name, and each again
+    under its name and `_far`, coarser (`Part.far`)."""
+    for name, entry in list(parts.items()):
+        if isinstance(entry, tuple):
+            parts[f"{name}_far"] = (entry[0].far(), entry[1])
+        else:
+            parts[f"{name}_far"] = entry.far()
     mats = Mat.all
     table = lambda get: np.array([0.0] + [get(m) for m in mats], np.float32)  # noqa: E731
     colour = np.vstack([[0, 0, 0]] + [m.colour for m in mats])
@@ -247,7 +273,9 @@ def write_glb(path, parts, salt=1):
         for (p, q), (v, u) in zip(corners, uv):
             point = [0.0] * 3
             point[axis], point[others[0]], point[others[1]] = plane, p, q
-            pos.append([(point[k] - part.origin[k] - pivot[k]) / PX for k in range(3)])
+            pos.append(
+                [((point[k] - part.origin[k]) * part.scale - pivot[k]) / PX for k in range(3)]
+            )
             normal = [0.0] * 3
             normal[axis] = float(sign)
             nor.append(normal)

@@ -99,6 +99,12 @@ pub enum GameAction {
     /// Shows the networks of the ship the player is aboard, or of the nearest
     /// (`crate::vehicles::power_view`).
     PowerView,
+    /// The stages of the rocket flown: lights its solid boosters, then drops its next part
+    /// (`shared::vehicles::stages`).
+    Stage,
+    /// Turns the mirror of who builds a ship on and off: each module placed comes with its twin on
+    /// the other side (`shared::vehicles::modules::mirrored`).
+    Mirror,
     /// Turns the Architect mode on and off: the world edit of the operators in Creative
     /// (`crate::world_edit`).
     ArchitectMode,
@@ -198,7 +204,7 @@ impl ActionCategory {
 
 impl GameAction {
     /// Every action but Escape, which always pauses and cannot be rebound, in display order.
-    pub const LISTED: [GameAction; 51] = [
+    pub const LISTED: [GameAction; 53] = [
         GameAction::MoveForward,
         GameAction::MoveBackward,
         GameAction::MoveLeft,
@@ -217,6 +223,8 @@ impl GameAction {
         GameAction::LockTarget,
         GameAction::FreeLook,
         GameAction::PowerView,
+        GameAction::Stage,
+        GameAction::Mirror,
         GameAction::ToggleInventory,
         GameAction::Drop,
         GameAction::SwapHands,
@@ -306,6 +314,8 @@ impl GameAction {
             GameAction::LockTarget => tr("action.lock_target"),
             GameAction::FreeLook => tr("action.free_look"),
             GameAction::PowerView => tr("action.power_view"),
+            GameAction::Stage => tr("action.stage"),
+            GameAction::Mirror => tr("action.mirror"),
             GameAction::ArchitectMode => tr("action.architect"),
         }
     }
@@ -329,6 +339,7 @@ impl GameAction {
             | GameAction::RollRight
             | GameAction::LockTarget
             | GameAction::FreeLook
+            | GameAction::Stage
             | GameAction::SlideOrRoll => ActionCategory::Movement,
             GameAction::Escape
             | GameAction::ToggleInventory
@@ -339,6 +350,7 @@ impl GameAction {
             | GameAction::OpenMap
             | GameAction::OpenCodex
             | GameAction::PowerView
+            | GameAction::Mirror
             | GameAction::MinimapZoomIn
             | GameAction::MinimapZoomOut
             | GameAction::ArchitectMode => ActionCategory::Interface,
@@ -379,7 +391,9 @@ impl GameAction {
             | GameAction::RollRight
             | GameAction::LockTarget
             | GameAction::FreeLook
-            | GameAction::PowerView => Some(ids::SPACE_SHIPS),
+            | GameAction::PowerView
+            | GameAction::Stage
+            | GameAction::Mirror => Some(ids::SPACE_SHIPS),
             GameAction::ToggleReady
             | GameAction::BackToLobby
             | GameAction::RoomOption1

@@ -737,10 +737,15 @@ pub(super) fn step_net(
                 Some(aboard) if !stopped => aboard.asked(pos, block.id.power_props().rate),
                 _ => 0,
             },
+            Some(PowerKind::Curtain) if !stopped => block.id.power_props().rate,
             _ => 0,
         };
         consumers.push((pos, block, stopped, job));
         supply.wants.push(want);
+        if aboard.is_some() {
+            let rank = block.id.power().map_or(1, PowerKind::rank_aboard);
+            supply.ranks.push(rank);
+        }
     }
     let mut batteries = Vec::new();
     for &pos in &net.storages {
@@ -884,6 +889,19 @@ pub(super) fn step_net(
                 let lit = block.level & state::LIVE != 0;
                 let on = follow_live(&mut device.live, ctx.tick, got > 0, lit);
                 set_state(world, pos, block, state::LIVE, on);
+            }
+            // its curtains hold the air while it gets at least half of what it asks
+            Some(PowerKind::Curtain) => {
+                let device = devices
+                    .entry(pos)
+                    .or_insert_with(|| DeviceState::new(PowerStatus::Idle));
+                let lit = block.level & state::WORKING != 0;
+                let fed = got > 0 && got * 2 >= want;
+                let on = follow_live(&mut device.live, ctx.tick, fed, lit);
+                if on != lit {
+                    set_state(world, pos, block, state::WORKING, on);
+                    crate::vehicles::modules::set_curtains(world, pos, &block, on);
+                }
             }
             // its vehicle's physics drives or pushes with it until the next tick
             Some(PowerKind::Motor | PowerKind::IonThruster | PowerKind::Pumps)

@@ -33,7 +33,7 @@ fn configure_gizmos(mut store: ResMut<GizmoConfigStore>) {
 }
 
 /// Whether `item` places a part of a vehicle.
-fn is_part(item: shared::world::ItemId) -> bool {
+pub(super) fn is_part(item: shared::world::ItemId) -> bool {
     matches!(item.get_default_type(), ItemType::Block(id) if PartKind::of(id).is_some())
 }
 

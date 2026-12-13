@@ -11,6 +11,7 @@ use bevy::math::{IVec3, Quat, Vec3};
 use rand::Rng;
 use shared::players::PLAYER_HEIGHT;
 use shared::vehicles::blueprint::Blueprint;
+use shared::vehicles::parts::PartKind;
 use shared::vehicles::{Vehicle, VehicleId, VehiclePose, MAX_VEHICLES};
 use shared::world::power::{PowerCell, PowerKind};
 use shared::world::ChunkMap;
@@ -48,6 +49,12 @@ pub const PREFABS: &[(&str, &str)] = &[
         "kestrel",
         include_str!("../../../assets/vehicles/kestrel.ron"),
     ),
+    (
+        "condor",
+        include_str!("../../../assets/vehicles/condor.ron"),
+    ),
+    ("haven", include_str!("../../../assets/vehicles/haven.ron")),
+    ("swift", include_str!("../../../assets/vehicles/swift.ron")),
 ];
 
 /// How far a vehicle may be from the author of a command that acts on the nearest one.
@@ -131,6 +138,10 @@ pub fn run(
                 return format!("Another vehicle is in the way of the {name}: turn away from it");
             }
             vehicle.sky_anchor = sky_anchor;
+            // a station, which no one steers, stays where it is put
+            vehicle.anchored = !shared::vehicles::parts::parts_of(vehicle.blocks())
+                .iter()
+                .any(|part| part.kind == PartKind::Helm);
             // a prefab is launched ready to go, its fuel, its ergol and its batteries full
             vehicle.fuel = shared::vehicles::fuel::MAX_FUEL;
             vehicle.set_ergol(shared::vehicles::ergol::capacity(&vehicle));
@@ -246,7 +257,7 @@ fn nearest(chunks: &ChunkMap, at: Vec3) -> Option<(VehicleId, &Vehicle)> {
 }
 
 /// Fills the batteries of `vehicle`.
-fn charge_batteries(vehicle: &mut Vehicle) {
+pub(super) fn charge_batteries(vehicle: &mut Vehicle) {
     let batteries: Vec<(IVec3, u64)> = vehicle
         .blocks()
         .filter(|(_, block)| block.id.power() == Some(PowerKind::Battery))
@@ -264,7 +275,7 @@ fn charge_batteries(vehicle: &mut Vehicle) {
 /// The vehicle of `blocks` in front of a player standing at `feet` and looking along `look`:
 /// turned so that its forward (its grid's `-Z`) is the player's nearest quarter, its bottom at
 /// the player's feet, its near end a few blocks away, and raised out of the ground.
-fn place(
+pub(super) fn place(
     chunks: &ChunkMap,
     blocks: Vec<(IVec3, shared::world::BlockData)>,
     feet: Vec3,
@@ -317,7 +328,7 @@ const SPAWN_ROOM: f32 = 1.0;
 
 /// Whether the box of the vehicle, at its pose, comes within `SPAWN_ROOM` of the box of a
 /// vehicle of the world: launched into the room between its blocks, or against them.
-fn overlaps_vehicles(chunks: &ChunkMap, vehicle: &Vehicle) -> bool {
+pub(super) fn overlaps_vehicles(chunks: &ChunkMap, vehicle: &Vehicle) -> bool {
     let Some((lo, hi)) = vehicle.world_box() else {
         return false;
     };
@@ -412,9 +423,9 @@ mod tests {
                     .map(|(cell, _)| *cell)
                     .collect()
             };
-            // a cockpit is a helm
+            // a cockpit is a helm; a station, which stays where it is put, needs none
             let (cores, helms) = (cells(PartKind::Core), cells(PartKind::Helm));
-            assert!(!cores.is_empty() && !helms.is_empty(), "{name}");
+            assert!(!cores.is_empty(), "{name}");
             for (core, helm) in cores.iter().flat_map(|c| helms.iter().map(move |h| (c, h))) {
                 assert!(
                     (*core - *helm).abs().max_element() > 1,

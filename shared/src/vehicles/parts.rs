@@ -53,6 +53,16 @@ pub enum PartKind {
     MainEngine,
     /// The ion drive (`modules`): an ion thruster of 27 blocks.
     IonDrive,
+    /// The nuclear engine (`modules`): a big engine that burns little ergol and heats its ship.
+    NuclearEngine,
+    /// A solid booster (`modules`, `stages`): it pushes once lit, until it is burnt out.
+    Booster,
+    /// What cuts a ship in two when a stage is dropped (`stages`).
+    Decoupler,
+    /// A docking port (`modules`).
+    Dock,
+    /// A panel that cools its ship.
+    Radiator,
     /// A landing leg (`modules`): its foot anchors its vehicle as the landing gear does.
     Leg,
     /// A module that only faces a way: a section, a nose, a wing.
@@ -85,11 +95,25 @@ impl PartKind {
             BlockId::HeavyEngine => Self::HeavyEngine,
             BlockId::MainEngine => Self::MainEngine,
             BlockId::IonDrive => Self::IonDrive,
+            BlockId::NuclearEngine => Self::NuclearEngine,
+            BlockId::SolidBooster => Self::Booster,
+            BlockId::Decoupler | BlockId::SlimDecoupler => Self::Decoupler,
+            BlockId::DockingPort => Self::Dock,
+            BlockId::Radiator => Self::Radiator,
             BlockId::LandingLeg => Self::Leg,
             BlockId::TankSection | BlockId::SlimTank => Self::Tank,
             BlockId::ServiceSection => Self::Gyroscope,
             BlockId::Capsule | BlockId::CockpitNose => Self::Helm,
-            BlockId::NoseCone | BlockId::SweptWing | BlockId::SolarWing => Self::Frame,
+            BlockId::NoseCone
+            | BlockId::SweptWing
+            | BlockId::SolarWing
+            | BlockId::SolarArray
+            | BlockId::Corridor
+            | BlockId::Junction
+            | BlockId::Airlock
+            | BlockId::Dome
+            | BlockId::Habitat
+            | BlockId::Truss => Self::Frame,
             _ => return None,
         })
     }
@@ -117,7 +141,11 @@ impl PartKind {
     pub fn is_fed(self) -> bool {
         matches!(
             self,
-            Self::IonThruster | Self::IonDrive | Self::HeavyEngine | Self::MainEngine
+            Self::IonThruster
+                | Self::IonDrive
+                | Self::HeavyEngine
+                | Self::MainEngine
+                | Self::NuclearEngine
         )
     }
 

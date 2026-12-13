@@ -13,6 +13,8 @@ use bevy::math::{
 };
 
 use super::aboard::{Deck, DeckFrame};
+use super::modules::{self, Module};
+use super::parts::PartKind;
 use crate::{
     gravity::Gravity,
     messages::{NetworkAction, PlayerFrameInput},
@@ -22,7 +24,10 @@ use crate::{
         sitting::sit,
         Player,
     },
-    world::{furnace::fuel_ticks, raycast, raycast::FaceDirectionExt, BlockId, ChunkMap},
+    world::{
+        furnace::fuel_ticks, raycast, raycast::FaceDirectionExt, BlockData, BlockId, ChunkMap,
+        ItemId,
+    },
 };
 
 /// How far a ray is followed to compare the grid's hit with the world's, in blocks.
@@ -90,7 +95,7 @@ pub fn interact_on_grid(
         local.view_mode,
     );
     // A module is used, filled and broken by any of its cells
-    let module = aimed.and_then(|hit| super::modules::core_of(&vehicle.grid, hit.position));
+    let module = aimed.and_then(|hit| super::modules::core_at(&vehicle.grid, hit.position));
     let aimed_id = module
         .map(|(_, core)| core.id)
         .or_else(|| aimed.map(|hit| hit.block.id));
@@ -142,6 +147,24 @@ pub fn interact_on_grid(
         player.position = world_position;
         return Some(BlockInteractions::default());
     }
+    // A right click on a module broken down with an iron ingot in the hand repairs it
+    let broken_down = module.filter(|(_, core)| modules::is_faulty(core));
+    if let Some((at, _)) = broken_down.filter(|_| {
+        held_item(player, action) == Some(REPAIR_ITEM)
+            && action.is_pressed(NetworkAction::RightClick)
+    }) {
+        if player.place_wait_ms <= action.delta_ms.min(MAX_FRAME_DELTA_MS) {
+            if !player.game_mode.is_creative() {
+                player
+                    .inventory
+                    .remove_item_from_stack(action.hotbar_slot, 1);
+            }
+            modules::set_fault(vehicle, at, false);
+        }
+        player.place_wait_ms = u64::MAX;
+        player.position = world_position;
+        return Some(BlockInteractions::default());
+    }
     // A wire spool strings no line aboard (`docs/rfcs/electricity-aboard.md`): a press on a pole
     // is spent, as on a pole it may not string; on any other block it does what an empty hand
     // does
@@ -155,7 +178,17 @@ pub fn interact_on_grid(
     }
     // The grid's down is its own, whatever pulls in the world
     player.gravity = Gravity::Down;
-    let seat = module.filter(|(_, core)| {
+    // a landing leg is the ladder of its ship: it takes the player up to the cockpit
+    let aboard_by = module.and_then(|(at, core)| {
+        if core.id == BlockId::LandingLeg && !holds_what_places(player, action) {
+            vehicle
+                .blocks()
+                .find(|(_, block)| Module::of(block.id).is_some() && is_helm(block.id))
+        } else {
+            Some((at, core))
+        }
+    });
+    let seat = aboard_by.filter(|(_, core)| {
         super::parts::is_cockpit(core.id)
             && action.is_pressed(NetworkAction::RightClick)
             && !action.is_pressed(NetworkAction::SneakOrFlyDown)
@@ -171,6 +204,47 @@ pub fn interact_on_grid(
         None => interact(player, &mut vehicle.grid, &local),
     };
     player.gravity = gravity;
+    // A module goes on in line with the one it is put against, and the mirror puts its twin
+    let mirror = action.is_pressed(NetworkAction::Mirror);
+    if let Some((hit, placed)) = aimed.zip(interactions.placed_at.first().copied()) {
+        let face = hit.face.to_ivec3();
+        let block = vehicle.grid.get_block(placed).copied();
+        if let Some(block) = block {
+            let (at, aligned) = if action.is_pressed(NetworkAction::SneakOrFlyDown) {
+                (placed, block)
+            } else {
+                modules::aligned(&vehicle.grid, hit.position, face, placed, block)
+            };
+            let inside = || {
+                Module::of(aligned.id).is_some_and(|module| {
+                    let cells = module.cells_at(at, &aligned);
+                    cells.into_iter().any(|cell| holds_player(player, cell))
+                })
+            };
+            if (at, aligned) != (placed, block) || inside() {
+                vehicle.grid.remove_block(placed);
+                let free = vehicle.grid.get_block(at).is_none() && super::in_grid(at);
+                if free && !inside() {
+                    super::load_chunk(
+                        &mut vehicle.grid,
+                        crate::world::global_block_to_chunk_pos(&at),
+                    );
+                    vehicle.grid.set_block(at, aligned);
+                    put_cell(&mut vehicle.grid, at, aligned);
+                } else {
+                    // no room there: back to the hand
+                    interactions.placed.clear();
+                    give_back(player, action.hotbar_slot, &held);
+                }
+            }
+            if mirror && !interactions.placed.is_empty() {
+                let twin = modules::mirrored(vehicle, at, aligned);
+                if let Some((cell, twin)) = twin.filter(|(cell, _)| super::in_grid(*cell)) {
+                    place_twin(player, vehicle, action, cell, twin);
+                }
+            }
+        }
+    }
     if player.sitting.is_some() && !seated {
         // Seated on the grid: aboard, still on the seat
         let deck = Deck {
@@ -193,14 +267,13 @@ pub fn interact_on_grid(
     }
     vehicle.take_in_edits();
     // A module with no room for all its cells goes back to the hand that placed it
-    if !vehicle.take_refused().is_empty() {
+    let refused = vehicle.take_refused().len();
+    if refused > 0 && refused >= interactions.placed.len() {
         interactions.placed.clear();
-        if let Some(held) = held {
-            player.inventory.inner.insert(action.hotbar_slot, held);
-        }
+        give_back(player, action.hotbar_slot, &held);
     }
     for broken in &mut interactions.broken {
-        if let Some((_, core)) = module.filter(|_| broken.block == BlockId::ModuleFrame) {
+        if let Some((_, core)) = module.filter(|_| modules::is_filling(broken.block)) {
             broken.block = core.id;
         }
     }
@@ -228,6 +301,145 @@ pub fn interact_on_grid(
     interactions.used.clear();
     interactions.shots.clear();
     Some(interactions)
+}
+
+/// Where the module a player holds would go if it placed it now (`preview`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Preview {
+    /// The vehicle it goes on, none when it founds one in the world.
+    pub on: Option<super::VehicleId>,
+    /// Its core, then its twin's with the mirror on: the cell, and whether there is room.
+    pub cores: Vec<(IVec3, BlockData, bool)>,
+}
+
+/// What `player`, holding a module and aiming as `action` says, would place: as
+/// `interact_on_grid` does on a vehicle, or against the world's blocks, where it founds one.
+pub fn preview(player: &Player, world: &ChunkMap, action: &PlayerFrameInput) -> Option<Preview> {
+    let item = held_item(player, action)?;
+    let crate::world::ItemType::Block(id) = item.get_default_type() else {
+        return None;
+    };
+    let module = Module::of(id)?;
+    let kind = PartKind::of(id)?;
+    let laid = |face: IVec3, camera: &bevy::prelude::Transform| {
+        let (direction, level) = super::parts::placed(id, kind, face, camera.forward().into());
+        BlockData {
+            level,
+            ..BlockData::new(id, direction)
+        }
+    };
+    let Some(frame) = aims_at_grid(player, world, action) else {
+        let hit = raycast::raycast(world, &action.camera, &player.position, action.view_mode)?;
+        let face = hit.face.to_ivec3();
+        let at = if hit.block.id.is_replaceable() {
+            hit.position
+        } else {
+            hit.position + face
+        };
+        let block = laid(face, &action.camera);
+        let free = module.cells_at(at, &block).into_iter().all(|cell| {
+            let there = world.get_block(cell);
+            there.is_none_or(|there| there.id.is_replaceable()) && !holds_player(player, cell)
+        });
+        return Some(Preview {
+            on: None,
+            cores: vec![(at, block, free)],
+        });
+    };
+    let vehicle = world.vehicles().get(frame.vehicle)?;
+    let mut local = player.clone();
+    local.position = frame.pose.to_local(player.position);
+    let camera = frame.camera_to_local(&action.camera);
+    let hit = raycast::raycast(&vehicle.grid, &camera, &local.position, action.view_mode)?;
+    let face = hit.face.to_ivec3();
+    let placed = (hit.position + face, laid(face, &camera));
+    let (at, block) = if action.is_pressed(NetworkAction::SneakOrFlyDown) {
+        placed
+    } else {
+        modules::aligned(&vehicle.grid, hit.position, face, placed.0, placed.1)
+    };
+    let free = |at: IVec3, block: &BlockData| {
+        module.cells_at(at, block).into_iter().all(|cell| {
+            super::in_grid(cell)
+                && vehicle.grid.get_block(cell).is_none()
+                && !holds_player(&local, cell)
+        })
+    };
+    let fits = free(at, &block);
+    let mut cores = vec![(at, block, fits)];
+    if action.is_pressed(NetworkAction::Mirror) {
+        if let Some((cell, twin)) = modules::mirrored(vehicle, at, block) {
+            cores.push((cell, twin, fits && free(cell, &twin)));
+        }
+    }
+    Some(Preview {
+        on: Some(frame.vehicle),
+        cores,
+    })
+}
+
+/// What repairs a module broken down, one at a time.
+pub const REPAIR_ITEM: ItemId = ItemId::IronIngot;
+
+/// Whether the block `id` seats the pilot of a vehicle.
+fn is_helm(id: BlockId) -> bool {
+    PartKind::of(id) == Some(PartKind::Helm)
+}
+
+/// Whether the cell `cell` of a grid is where `player`, in the frame of that grid, stands.
+fn holds_player(player: &Player, cell: IVec3) -> bool {
+    let half = player.half_size();
+    let (low, high) = (player.position - half, player.position + half);
+    let cell = cell.as_vec3();
+    cell.cmplt(high).all() && (cell + Vec3::ONE).cmpgt(low).all()
+}
+
+/// Gives an electrical block put at `at` its cell.
+fn put_cell(grid: &mut ChunkMap, at: IVec3, block: BlockData) {
+    if block.id.holds_power_cell() {
+        grid.insert_power_cell(at, crate::world::power::PowerCell::default());
+    }
+}
+
+/// Puts what the player held before it placed it back in its hand.
+fn give_back(player: &mut Player, slot: u32, held: &Option<crate::world::ItemStack>) {
+    if let Some(held) = held {
+        player.inventory.inner.insert(slot, *held);
+    }
+}
+
+/// Places the `twin` of what the player placed at `cell`, with another of it from its hand,
+/// where its whole module has room: nothing is placed, and nothing taken, where it has none.
+fn place_twin(
+    player: &mut Player,
+    vehicle: &mut super::Vehicle,
+    action: &PlayerFrameInput,
+    cell: IVec3,
+    twin: BlockData,
+) {
+    let cells =
+        Module::of(twin.id).map_or_else(|| vec![cell], |module| module.cells_at(cell, &twin));
+    let free = cells
+        .iter()
+        .all(|cell| super::in_grid(*cell) && vehicle.grid.get_block(*cell).is_none());
+    let holds = player.game_mode.is_creative()
+        || held_item(player, action).is_some_and(
+            |item| matches!(item.get_default_type(), crate::world::ItemType::Block(id) if id == twin.id),
+        );
+    if !free || !holds {
+        return;
+    }
+    if !player.game_mode.is_creative() {
+        player
+            .inventory
+            .remove_item_from_stack(action.hotbar_slot, 1);
+    }
+    super::load_chunk(
+        &mut vehicle.grid,
+        crate::world::global_block_to_chunk_pos(&cell),
+    );
+    vehicle.grid.set_block(cell, twin);
+    put_cell(&mut vehicle.grid, cell, twin);
 }
 
 #[cfg(test)]
@@ -402,5 +614,76 @@ mod tests {
             turned.is_some_and(|block| is_open(block.level)),
             "{turned:?}"
         );
+    }
+
+    /// The bug caught: a preview that shows a module elsewhere, or turned otherwise, than where the
+    /// click puts it, or says that it has room where it is refused.
+    #[test]
+    fn a_module_goes_where_its_preview_shows_it_with_its_twin() {
+        use crate::vehicles::parts::facing_block;
+        let up = |id| facing_block(id, IVec3::Y);
+        let hull = [
+            (IVec3::ZERO, up(BlockId::ServiceSection)),
+            (IVec3::Y * 3, up(BlockId::Capsule)),
+        ];
+        // under the hull, and against its side: there the mirror puts a twin
+        let aims = [
+            (
+                BlockId::TankSection,
+                Vec3::new(1.5, -0.5, 0.5),
+                Vec3::NEG_Y,
+                1,
+            ),
+            (BlockId::SolarWing, Vec3::new(2.9, 1.5, 0.5), Vec3::X, 2),
+            (BlockId::SlimTank, Vec3::new(2.9, 1.5, 0.5), Vec3::X, 2),
+        ];
+        for (id, face, out, count) in aims {
+            let mut world = ChunkMap::default();
+            let ship = Vehicle::from_blocks(hull, VehiclePose::at(Vec3::new(0.0, 64.0, 0.0)));
+            world.vehicles_mut().insert(VehicleId(1), ship);
+            let before: Vec<IVec3> = blocks_of(&world);
+            let target = Vec3::Y * 64.0 + face;
+            let position = target + out * 3.5 + Vec3::Z * 0.1;
+            let up = if out.y == 0.0 { Vec3::Y } else { Vec3::Z };
+            let camera = Transform::from_translation(position).looking_at(target, up);
+            let mut player = Player::new(1, "tester".to_string(), position, camera);
+            player.game_mode = GameMode::Creative;
+            let item_id = id.picked_item().expect("an item");
+            let stack = ItemStack {
+                item_id,
+                item_type: item_id.get_default_type(),
+                nb: 1,
+            };
+            player.inventory.inner.insert(0, stack);
+            let frame = DeckFrame::of(VehicleId(1), world.vehicles().get(VehicleId(1)).unwrap());
+            let input = PlayerFrameInput {
+                inputs: [NetworkAction::RightClick, NetworkAction::Mirror].into(),
+                camera,
+                deck_frame: Some(frame),
+                ..Default::default()
+            };
+            let shown = preview(&player, &world, &input).expect("a preview");
+            assert_eq!(shown.on, Some(VehicleId(1)));
+            assert_eq!(shown.cores.len(), count, "{id:?}");
+            interact_on_grid(
+                &mut player,
+                &mut world,
+                &input,
+                frame,
+                |player, grid, action| {
+                    simulate_player_block_interactions(player, grid, action, CallerType::Server)
+                },
+            );
+            let ship = world.vehicles().get(VehicleId(1)).unwrap();
+            for (cell, block, fits) in shown.cores {
+                let there = ship.block(cell).filter(|_| !before.contains(&cell));
+                assert_eq!(there, fits.then_some(&block), "{id:?} at {cell}");
+            }
+        }
+    }
+
+    fn blocks_of(world: &ChunkMap) -> Vec<IVec3> {
+        let ship = world.vehicles().get(VehicleId(1)).unwrap();
+        ship.blocks().map(|(cell, _)| cell).collect()
     }
 }

@@ -43,6 +43,12 @@ pub enum PowerKind {
     Pumps,
     /// What a module of a vehicle is made of, which carries power.
     Frame,
+    /// A module whose curtains hold the air of a ship while they have power
+    /// (`vehicles::modules`).
+    Curtain,
+    /// A solid booster of a vehicle, which carries power and counts in its cell what it burnt
+    /// (`vehicles::stages`).
+    Booster,
 }
 
 /// What a block does in its network's balance.
@@ -61,7 +67,9 @@ pub enum Role {
 impl PowerKind {
     pub fn role(self) -> Role {
         match self {
-            Self::Cable | Self::Pole | Self::Breaker | Self::Frame => Role::Conductor,
+            Self::Cable | Self::Pole | Self::Breaker | Self::Frame | Self::Booster => {
+                Role::Conductor
+            }
             Self::Generator
             | Self::Solar
             | Self::Wind
@@ -76,7 +84,18 @@ impl PowerKind {
             | Self::Motor
             | Self::IonThruster
             | Self::Pumps
+            | Self::Curtain
             | Self::Socket => Role::Consumer,
+        }
+    }
+
+    /// The rank a consumer is served in aboard a vehicle whose power is short: the air first, the
+    /// jets last.
+    pub fn rank_aboard(self) -> u8 {
+        match self {
+            Self::Regenerator | Self::Curtain => 0,
+            Self::Motor | Self::IonThruster | Self::Pumps => 2,
+            _ => 1,
         }
     }
 
@@ -88,7 +107,7 @@ impl PowerKind {
 
     /// Whether it works on a vehicle's grid (`docs/rfcs/electricity-aboard.md`): all but the
     /// devices that need the world around them (a rotor's disk, water, the strikes, digging, the
-    /// mobs, a furnace's dialog, the world's rooms, the shore), which say
+    /// mobs, a furnace's dialog, the shore), which say
     /// `PowerStatus::NotOnVehicles` there and do nothing.
     pub fn works_aboard(self) -> bool {
         !matches!(
@@ -99,7 +118,6 @@ impl PowerKind {
                 | Self::Drill
                 | Self::Tesla
                 | Self::Induction
-                | Self::Regenerator
                 | Self::Socket
         )
     }
@@ -109,7 +127,7 @@ impl PowerKind {
     pub fn works_in_world(self) -> bool {
         !matches!(
             self,
-            Self::Plug | Self::Motor | Self::IonThruster | Self::Pumps
+            Self::Plug | Self::Motor | Self::IonThruster | Self::Pumps | Self::Curtain
         )
     }
 
@@ -143,6 +161,7 @@ impl PowerKind {
                 | Self::Rod
                 | Self::Regenerator
                 | Self::Plug
+                | Self::Booster
         )
     }
 }
@@ -165,15 +184,18 @@ impl BlockId {
             Self::InductionFurnace | Self::LitInductionFurnace => K::Induction,
             Self::Drill => K::Drill,
             Self::TeslaCoil => K::Tesla,
-            Self::AirRegenerator => K::Regenerator,
+            // a habitat makes the air of the rooms it is of
+            Self::AirRegenerator | Self::Habitat => K::Regenerator,
             Self::ElectricMotor => K::Motor,
             Self::IonThruster => K::IonThruster,
             Self::ShipPlug => K::Plug,
             Self::ShoreSocket => K::Socket,
-            Self::HeavyEngine | Self::MainEngine => K::Pumps,
+            Self::HeavyEngine | Self::MainEngine | Self::NuclearEngine => K::Pumps,
             Self::IonDrive => K::IonThruster,
             Self::ServiceSection => K::Battery,
-            Self::SolarWing => K::Solar,
+            Self::SolarWing | Self::SolarArray => K::Solar,
+            Self::SolidBooster => K::Booster,
+            Self::Airlock | Self::DockingPort => K::Curtain,
             Self::ModuleFrame
             | Self::TankSection
             | Self::SlimTank
@@ -181,6 +203,13 @@ impl BlockId {
             | Self::NoseCone
             | Self::CockpitNose
             | Self::SweptWing
+            | Self::Decoupler
+            | Self::SlimDecoupler
+            | Self::Corridor
+            | Self::Junction
+            | Self::Dome
+            | Self::Truss
+            | Self::Radiator
             | Self::LandingLeg => K::Frame,
             _ => return None,
         })
@@ -234,7 +263,8 @@ pub fn conducts(block: &BlockData) -> bool {
     match block.id.power() {
         None => false,
         Some(PowerKind::Breaker) => !is_open(block.level),
-        Some(_) => true,
+        // a module broken down carries nothing
+        Some(_) => !crate::vehicles::modules::is_faulty(block),
     }
 }
 

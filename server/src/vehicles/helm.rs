@@ -4,6 +4,7 @@
 
 use bevy::math::{IVec2, IVec3, Vec3};
 use shared::vehicles::flight::{in_space, is_ship, reference_velocity, Flight, Lock};
+use shared::vehicles::modules::Module;
 use shared::world::solar::Frame;
 use shared::{
     messages::{NetworkAction, PlayerFrameInput, PlayerId},
@@ -102,21 +103,34 @@ pub fn idle_unmanned<'a>(
     }
 }
 
-/// Makes a vehicle of each Core placed in the world at `placed_at`: the block leaves the world
+/// Makes a vehicle of each Core, and of each module with room for its cells
+/// (`vehicles::modules`), placed in the world at `placed_at`: the block leaves the world
 /// for the cell `(0, 0, 0)` of a new vehicle there, anchored, so that it does not fall while it
-/// is built on. Past `MAX_VEHICLES`, the Core stays a block of the world.
+/// is built on. Past `MAX_VEHICLES`, it stays a block of the world. A module has no Core to lift
+/// its anchor by: its throttle does, as a landing gear's.
 pub fn found_on_cores(chunks: &mut ChunkMap, placed_at: &[IVec3], sky_anchor: IVec2) {
     for &cell in placed_at {
         let Some(block) = chunks.get_block(cell).copied() else {
             continue;
         };
-        if block.id != BlockId::VehicleCore || chunks.vehicles().len() >= MAX_VEHICLES {
+        let module = Module::of(block.id);
+        let founds = match module {
+            Some(module) => module.cells_at(cell, &block).into_iter().all(|at| {
+                at == cell
+                    || chunks
+                        .get_block(at)
+                        .is_none_or(|there| there.id.is_replaceable())
+            }),
+            None => block.id == BlockId::VehicleCore,
+        };
+        if !founds || chunks.vehicles().len() >= MAX_VEHICLES {
             continue;
         }
         chunks.remove_block(cell);
         let mut vehicle =
             Vehicle::from_blocks([(IVec3::ZERO, block)], VehiclePose::at(cell.as_vec3()));
         vehicle.anchored = true;
+        vehicle.gear_held = module.is_some();
         vehicle.velocity = Vec3::ZERO;
         vehicle.sky_anchor = sky_anchor;
         let id = super::command::new_id(chunks);

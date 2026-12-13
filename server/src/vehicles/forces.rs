@@ -9,12 +9,15 @@ use std::collections::VecDeque;
 
 use bevy::math::{IVec3, Mat2, Mat3, Vec2, Vec3};
 use shared::vehicles::flight::{Axes, Flight, Way};
+use shared::vehicles::modules::{is_covered, is_faulty};
 use shared::vehicles::parts::{parts_of, worth, Part, PartKind};
 use shared::vehicles::{
     gravity_at, power_share, speed_limit, standard_gravity, Controls, Vehicle, VehiclePose,
 };
 use shared::world::liquid::liquid_height;
 use shared::world::ChunkMap;
+
+use super::heat;
 
 /// The drag of the water on a submerged block, per block per block/s: against any motion, and
 /// against the vertical one (which settles the bobbing).
@@ -66,6 +69,10 @@ const MAIN_ENGINE_BURN: f32 = 300.0;
 const HEAVY_ENGINE_THRUST: f32 = 130.0 * THRUSTER_THRUST;
 const HEAVY_ENGINE_BURN: f32 = 1800.0;
 const ION_DRIVE_THRUST: f32 = 12.0 * ION_THRUST;
+const NUCLEAR_ENGINE_THRUST: f32 = 70.0 * THRUSTER_THRUST;
+const NUCLEAR_ENGINE_BURN: f32 = 400.0;
+/// The thrust of a solid booster, from when it is lit to its end.
+const BOOSTER_THRUST: f32 = 40.0 * THRUSTER_THRUST;
 /// The drag of an open parachute, per (block/s)² of its speed, in air of density 1.
 const CHUTE_DRAG: f32 = 40.0;
 
@@ -143,15 +150,22 @@ impl Jet {
             PartKind::IonDrive => ION_DRIVE_THRUST,
             PartKind::MainEngine => MAIN_ENGINE_THRUST,
             PartKind::HeavyEngine => HEAVY_ENGINE_THRUST,
+            PartKind::NuclearEngine => NUCLEAR_ENGINE_THRUST,
             _ => MANEUVERING_THRUST,
         }
     }
 
     /// The share of its thrust it can give: a thruster burns fuel and breathes the air, as thick
     /// as it is there; a rocket carries what it burns, and pushes the same in the void; an ion
-    /// thruster is counted whole, as what it gets of the networks follows what it asks.
+    /// thruster is counted whole, as what it gets of the networks follows what it asks. The big
+    /// engines of a ship too hot are held back.
     fn breath(&self, running: Running, air: f32) -> f32 {
-        match self.part.kind {
+        let held = if running.overheated && heat::warmth(self.part.kind) > 0.0 {
+            heat::HELD_BACK
+        } else {
+            1.0
+        };
+        held * match self.part.kind {
             PartKind::Thruster if running.fueled => air,
             PartKind::Thruster => 0.0,
             PartKind::IonThruster | PartKind::IonDrive => 1.0,
@@ -219,7 +233,14 @@ pub struct GridForces {
 impl GridForces {
     pub fn of(vehicle: &Vehicle) -> Self {
         let blocks: Vec<(IVec3, shared::world::BlockData)> = vehicle.blocks().collect();
-        let parts = parts_of(blocks.iter().copied());
+        // a module broken down does nothing, but the cockpit still steers
+        let mut parts = parts_of(blocks.iter().copied());
+        parts.retain(|part| {
+            part.kind == PartKind::Helm
+                || vehicle
+                    .block(part.cell)
+                    .is_none_or(|b| !is_faulty(b) && !is_covered(vehicle, part.cell, b))
+        });
         let centre = vehicle.mass().centre;
         let frame = Axes::of(&parts);
         let air = sealed_air(vehicle);
@@ -450,6 +471,8 @@ pub struct Push {
     /// What it asked of each ion thruster, by grid cell in the parts' order, as a share of its
     /// rated power (`Vehicle::ask_power`).
     pub asked: Vec<(IVec3, f32)>,
+    /// What its engines warmed it by, in shares of what it stands, a second (`heat`).
+    pub warmth: f32,
     /// How hard its jets pushed each way (`Vehicle::throttles`).
     pub throttles: [f32; 6],
 }
@@ -466,6 +489,10 @@ pub struct Running<'a> {
     pub fed: &'a [(IVec3, f32)],
     /// The velocity the dampeners keep (`Vehicle::reference`).
     pub reference: Vec3,
+    /// Whether its engines are held back until it cools (`Vehicle::overheated`).
+    pub overheated: bool,
+    /// The cells of its solid boosters that burn.
+    pub lit: &'a [IVec3],
 }
 
 impl<'a> Running<'a> {
@@ -476,6 +503,8 @@ impl<'a> Running<'a> {
             chute_open: vehicle.chute_open,
             fed: &vehicle.power_fed,
             reference: vehicle.reference,
+            overheated: vehicle.overheated,
+            lit: &[],
         }
     }
 
@@ -735,10 +764,17 @@ pub fn apply(
             PartKind::IonThruster | PartKind::IonDrive => {}
             PartKind::MainEngine => push.ergol += throttle * MAIN_ENGINE_BURN,
             PartKind::HeavyEngine => push.ergol += throttle * HEAVY_ENGINE_BURN,
+            PartKind::NuclearEngine => push.ergol += throttle * NUCLEAR_ENGINE_BURN,
             _ => push.ergol += throttle * MANEUVERING_BURN,
         }
+        push.warmth += throttle * heat::warmth(jet.part.kind);
         let shown = &mut push.throttles[jet.way.index()];
         *shown = shown.max(throttle);
+    }
+    // the solid boosters, which no throttle holds back
+    for part in parts.iter().filter(|part| running.lit.contains(&part.cell)) {
+        let force = dir(-part.facing.as_vec3()) * BOOSTER_THRUST;
+        push.at(force, to_world(part.centre()), centre);
     }
     let jets = push.torque - before;
 
@@ -1126,6 +1162,8 @@ mod tests {
         chute_open: false,
         fed: &[],
         reference: Vec3::ZERO,
+        overheated: false,
+        lit: &[],
     };
 
     /// The push on a vehicle of `blocks` whose centre of mass is at the height `y` of `world`,

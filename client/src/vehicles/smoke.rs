@@ -41,6 +41,8 @@ pub(super) struct Jet {
     /// How hard it burns, and how much air there is for its smoke.
     pub throttle: f32,
     pub air: f32,
+    /// How much smoke it makes, over that of a fire of ergol.
+    pub smoky: f32,
 }
 
 /// The fires of the engines this frame.
@@ -202,12 +204,13 @@ pub(super) fn smoke(
         });
         let (out, air) = (jets[0].out, jets[0].air);
         let throttle = jets.iter().map(|jet| jet.throttle).fold(0.0, f32::max);
+        let smoky = jets.iter().map(|jet| jet.smoky).fold(0.0, f32::max);
         let head = Point {
             at: end,
             velocity: out * THROWN,
             age: 0.0,
             width: across * 1.15,
-            thick: throttle * air,
+            thick: throttle * air * smoky,
         };
         if head.thick < 0.03 {
             continue;

@@ -20,7 +20,7 @@ Portez les quatre pièces, le [[SpaceHelmet|casque spatial]], la [[SpaceSuit|com
 Une pièce fermée de tous côtés garde l’air. Tout bloc plein la ferme, le verre et les vitres aussi, de même qu’une porte ou une trappe fermée ; une dalle, un escalier, une torche ou une échelle laisse un trou. Une pièce peut tenir jusqu’à 4 096 cases d’air.
 
 - Le [[AirGenerator|générateur d’air]] brûle de la [[Ice|glace]] et de la neige comme un four brûle du charbon, et remplit la pièce où il se trouve : une grande pièce en moins de deux minutes, un bloc de glace brûlant vingt secondes. Son écran dit combien de cases tient la pièce et à quel point elle est pleine, ou qu’elle n’est pas étanche.
-- Le [[AirRegenerator|régénérateur d’air]] remplit sa pièce avec du [[guide:electricity|courant]] au lieu de glace : il consomme 1 kW et ajoute deux fois moins d’air qu’un générateur d’air, une grande pièce en moins de quatre minutes, plus lentement quand son réseau est sous-alimenté. Sa grille vous fait face quand vous le posez, et souffle dans la pièce devant elle, ou dans une pièce à côté quand cette case est murée. Il lui faut une pièce étanche : dans une pièce pleine d’air, il ne demande aucune puissance, et sans pièce étanche il dit *Pas étanche*. Sur un véhicule, il ne fait rien.
+- Le [[AirRegenerator|régénérateur d’air]] remplit sa pièce avec du [[guide:electricity|courant]] au lieu de glace : il consomme 1 kW et ajoute deux fois moins d’air qu’un générateur d’air, une grande pièce en moins de quatre minutes, plus lentement quand son réseau est sous-alimenté. Sa grille vous fait face quand vous le posez, et souffle dans la pièce devant elle, ou dans une pièce à côté quand cette case est murée. Il lui faut une pièce étanche : dans une pièce pleine d’air, il ne demande aucune puissance, et sans pièce étanche il dit *Pas étanche*. À bord d’un vaisseau ou d’une station, il remplit de même les pièces de la coque.
 - Une fois la pièce pleine, ôtez le casque : vous respirez son air, et la bouteille se remplit.
 - Cassez un mur, ou ouvrez une porte sur le vide, et la pièce fuit : son air s’échappe en sifflant, et ce qui traîne au sol est emporté vers le trou.
 - Une porte entre deux pièces partage leur air quand elle s’ouvre.
@@ -83,6 +83,33 @@ Remplissez les réservoirs, asseyez-vous dans la capsule, levez l’ancre et ten
 - Les **modules de vaisseau** prennent plusieurs blocs et se posent bout à bout. Les gros moteurs-fusées et le moteur ionique ont besoin de courant, en plus de l’ergol ou à sa place : il suffit qu’ils touchent la coque d’un vaisseau doté d’un module de service.
 - **Vue électrique du vaisseau** (virgule par défaut) montre le courant du vaisseau le plus proche à travers sa coque : le vert en produit, le bleu en stocke, l’orange en consomme, le rouge en manque.
 - En créatif, */vehicle spawn albatross* lance une grande fusée, et */vehicle spawn kestrel* un vaisseau rapide.
+
+- **L’emplacement d’un module** s’affiche avant la pose : vert s’il a la place, rouge sinon. Il s’aligne sur le module visé ; accroupissez-vous pour le poser librement. Avec le **miroir de construction** (N par défaut), chaque module vient avec son jumeau de l’autre côté du vaisseau.
+- Un atterrissage brutal **met des modules en panne** avant de les arracher. Un module en panne ne fait plus rien et coupe le courant qui le traversait : clic droit avec un [[IronIngot|lingot de fer]] pour le réparer.
+- Quand le courant manque, l’air est servi d’abord, puis les instruments, et les moteurs en dernier.
+- Les gros moteurs **chauffent** le vaisseau, le nucléaire surtout. Trop chaud, ils sont bridés à un tiers le temps qu’il refroidisse. Un [[Radiator|radiateur]] le refroidit : deux suffisent pour qu’un moteur nucléaire tourne sans fin.
+
+## Les étages
+
+Une fusée qui largue ce qu’elle a vidé monte plus haut. En créatif, */vehicle spawn condor* en lance une.
+
+- Le [[SolidBooster|propulseur d’appoint]] se passe d’ergol et de courant. Allumé, il brûle à fond quarante secondes et seul le largage l’éteint. Accrochez-le au flanc d’une coque avec un [[SlimDecoupler|découpleur fin]].
+- Le [[Decoupler|découpleur]] se place entre deux étages. Un moteur posé dessus attend : il ne brûle qu’une fois l’étage du dessous parti.
+- **Une seule touche fait tout** (B par défaut, aux commandes) : elle allume les propulseurs d’appoint, puis les largue, puis largue l’étage sous vous. Les instruments comptent les étages restants.
+
+## Les stations
+
+Les modules d’une station sont des pièces où l’on marche, avec leur lumière. Posez-en un en plein vide : il reste en place, et on continue depuis ses bouts.
+
+- L’[[Habitat|habitat]] fait son air avec du courant, et remplit les pièces autour de lui. Le [[Corridor|couloir]], le [[Junction|nœud]] à quatre côtés et le [[Dome|dôme de verre]] s’y raccordent.
+- Le [[Airlock|sas]] et le [[DockingPort|port d’amarrage]] ferment leurs ouvertures par un rideau d’air : on le traverse, l’air non, tant qu’il y a du courant.
+- **Pour s’amarrer**, approchez doucement, le port du vaisseau face à celui de la station, et lâchez les commandes : à deux blocs, ils s’attirent. Vos batteries et vos réservoirs se remplissent sur ceux de la station. Toute poussée libère le vaisseau.
+- Le [[SolarArray|champ solaire]] donne trois fois le courant d’une aile solaire, et la [[Truss|poutre treillis]] l’éloigne de la coque.
+- En créatif, */vehicle spawn haven* lance une station et */vehicle spawn swift* une navette qui s’y amarre.
+
+## Le portique
+
+Le [[ShipGantry|portique de montage]] construit un vaisseau entier d’après un plan, devant lui : un vaisseau du jeu, ou un plan que vous avez enregistré. Clic droit, choisissez un plan et pressez Construire. Il prend les pièces sur vous tant que vous êtes près, et dans les coffres à côté de lui, et il attend ce qui manque. Relancez le même plan : il poursuit un vaisseau inachevé, ou répare celui qui a perdu des pièces.
 
 ## Bon à savoir
 

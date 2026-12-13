@@ -20,10 +20,10 @@ use bevy_renet::RenetClient;
 use shared::features::FeatureCodec;
 use shared::messages::ClientToServerMessage;
 use shared::players::Player;
-use shared::vehicles::modules::Module;
+use shared::vehicles::modules::{self, Module};
 use shared::vehicles::{Vehicle, VehicleId};
 use shared::world::power::{DeviceReading, NetReading, PowerMsg, PowerStatus, Role, ShipReading};
-use shared::world::{BlockId, ItemId};
+use shared::world::ItemId;
 
 use super::mesh::VehicleMeshes;
 use super::modules::{module_cells, Painted, ShipModule};
@@ -301,6 +301,13 @@ fn params(colour: Vec3, bright: f32, beat: f32, line: bool, quality: ShaderQuali
     }
 }
 
+/// A light one sees through, of `colour`, for what is not there yet (`ghost`).
+pub(super) fn ghostly(colour: Vec3, quality: ShaderQuality) -> HoloMaterial {
+    HoloMaterial {
+        params: params(colour, 1.6, 0.35, false, quality),
+    }
+}
+
 /// Turns the modules of the vehicle looked at into light, each in the colour of what it does,
 /// and the others back into what they are.
 #[allow(clippy::type_complexity)]
@@ -331,9 +338,12 @@ fn show_modules(
             }
             continue;
         }
-        let ((colour, beat), bright) = view
-            .device(module.part.cell)
-            .map_or(((RESTS, 0.0), 0.8), |device| (colour_of(device), 1.5));
+        // a module broken down is off the networks
+        let ((colour, beat), bright) = match view.device(module.part.cell) {
+            _ if module.faulty => ((LACKS, 1.0), 1.5),
+            Some(device) => (colour_of(device), 1.5),
+            None => ((RESTS, 0.0), 0.8),
+        };
         let params = params(colour, bright, beat, false, settings.shaders);
         match light {
             Some(light) => {
@@ -433,7 +443,8 @@ fn knots_of(vehicle: &Vehicle) -> Vec<Knot> {
     let mut at: HashMap<IVec3, usize> = HashMap::default();
     let mut cells: Vec<Vec<IVec3>> = Vec::new();
     for (cell, block) in vehicle.blocks() {
-        if block.id.power().is_none() || block.id == BlockId::ModuleFrame {
+        if block.id.power().is_none() || modules::is_filling(block.id) || modules::is_faulty(&block)
+        {
             continue;
         }
         let taken =
@@ -830,6 +841,17 @@ fn write_card(
             ChildOf(panel),
         ));
     }
+    let faulty = modules::cores(vehicle.blocks())
+        .iter()
+        .filter(|(_, block)| modules::is_faulty(block))
+        .count();
+    if faulty > 0 {
+        let words = trf("power.view.faulty", &[("count", &faulty)]);
+        commands.spawn((
+            debug_line(&words, theme::danger(), fonts.label.clone()),
+            ChildOf(panel),
+        ));
+    }
     for group in groups_of(vehicle, reading).iter().take(MOST_ROWS) {
         device_row(&mut commands, &fonts, panel, group);
     }
@@ -926,6 +948,7 @@ mod tests {
     use super::*;
     use shared::vehicles::parts::facing_block;
     use shared::vehicles::VehiclePose;
+    use shared::world::BlockId;
 
     /// The bug caught: a module of a ship drawn off its network, or one drawn twice, when the
     /// hull that joins them is several blocks wide.

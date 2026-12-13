@@ -15,7 +15,7 @@ use shared::messages::vehicle::VehicleNews;
 use shared::players::Player;
 use shared::vehicles::flight::{Axes, Way};
 use shared::vehicles::parts::{parts_of, PartKind};
-use shared::vehicles::{aboard::helm_of, Vehicle, VehicleId};
+use shared::vehicles::{aboard::helm_of, stages, Vehicle, VehicleId};
 
 use super::mix::Bus;
 use super::playback::PlaySound;
@@ -40,6 +40,9 @@ const THRUSTER_FULL: f32 = 0.8;
 const NOZZLE_FULL: f32 = 1.0;
 const MAIN_FULL: f32 = 1.4;
 const HEAVY_FULL: f32 = 2.2;
+const NUCLEAR_FULL: f32 = 1.9;
+/// The volume of the solid boosters that burn.
+const BOOSTER_FULL: f32 = 1.8;
 /// The volume of the electric motors at full drive, softer than an engine, and how fast their
 /// whine plays at rest and at `WHINE_SPEED` blocks/s or faster: it rises as the vehicle speeds
 /// up.
@@ -112,6 +115,8 @@ struct Heard {
     /// the ion thrusters, and the ways these push.
     jets: [f32; 6],
     ions: [bool; 6],
+    /// Whether a solid booster burns: at full, whatever the throttle.
+    boosters: bool,
 }
 
 impl Heard {
@@ -132,6 +137,7 @@ impl Heard {
                     PartKind::Nozzle => NOZZLE_FULL,
                     PartKind::HeavyEngine => HEAVY_FULL,
                     PartKind::MainEngine => MAIN_FULL,
+                    PartKind::NuclearEngine => NUCLEAR_FULL,
                     PartKind::Maneuvering => PUFF_FULL,
                     _ => THRUSTER_FULL,
                 });
@@ -144,6 +150,7 @@ impl Heard {
             motors: has(PartKind::Motor),
             jets,
             ions,
+            boosters: vehicle.blocks().any(|(_, block)| stages::is_lit(&block)),
         }
     }
 }
@@ -203,6 +210,10 @@ fn roar_of(heard: &Heard, throttles: &[f32; 6], nearness: f32) -> (f32, f32) {
             (full * throttle * nearness * nearness, pitch)
         })
         .into_iter()
+        .chain(heard.boosters.then(|| {
+            let pitch = FASTEST / BOOSTER_FULL.sqrt();
+            (BOOSTER_FULL * nearness * nearness, pitch)
+        }))
         .max_by(|a, b| a.0.total_cmp(&b.0))
         .unwrap_or((0.0, SLOWEST))
 }

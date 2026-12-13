@@ -14,7 +14,8 @@ use bevy::math::{IVec3, Vec3};
 use super::specs::FUEL_MJ_PER_TICK;
 use super::world::in_the_void;
 use super::{PowerContext, PowerKind, PowerSim};
-use crate::vehicles::{power_share, sort_shares, Vehicle, VehicleId, VehiclePose};
+use crate::vehicles::modules::Module;
+use crate::vehicles::{power_share, sort_shares, Vehicle, VehicleId, VehiclePose, FOLDED_WINGS};
 use crate::world::ticks::sees_sky;
 use crate::world::{global_block_to_chunk_pos, BlockId, ChunkMap};
 
@@ -40,6 +41,8 @@ pub struct Aboard<'a> {
     pub asked: &'a [(IVec3, f32)],
     /// Its ship plugs plugged into a shore socket this tick, by grid cell (A11).
     pub plugged: &'a [IVec3],
+    /// Whether its solar wings are folded away (`Vehicle::folded`): they make nothing.
+    pub wings_folded: bool,
 }
 
 impl<'a> Aboard<'a> {
@@ -54,6 +57,7 @@ impl<'a> Aboard<'a> {
             drive: 0.0,
             asked: &[],
             plugged: &[],
+            wings_folded: vehicle.folded & FOLDED_WINGS != 0,
         }
     }
 
@@ -74,7 +78,12 @@ impl<'a> Aboard<'a> {
     /// world is not loaded sees none: its sky would be taken for open, under a roof as it may be.
     pub(super) fn sees_sky(&self, grid: &ChunkMap, cell: IVec3) -> bool {
         let at = self.centre(cell).floor().as_ivec3();
-        self.world.is_chunk_loaded(global_block_to_chunk_pos(&at))
+        let folded = self.wings_folded
+            && grid
+                .get_block(cell)
+                .is_some_and(|block| Module::of(block.id).is_some());
+        !folded
+            && self.world.is_chunk_loaded(global_block_to_chunk_pos(&at))
             && sees_sky(grid, cell)
             && sees_sky(self.world, at)
     }

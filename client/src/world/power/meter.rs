@@ -762,6 +762,8 @@ fn item_of(kind: PowerKind) -> ItemId {
         PowerKind::Socket => ItemId::ShoreSocket,
         PowerKind::Pumps => ItemId::HeavyEngine,
         PowerKind::Frame => ItemId::TankSection,
+        PowerKind::Curtain => ItemId::Airlock,
+        PowerKind::Booster => ItemId::SolidBooster,
     }
 }
 

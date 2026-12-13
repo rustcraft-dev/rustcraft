@@ -14,22 +14,25 @@ use shared::players::Player;
 use shared::vehicles::aboard::helm_of;
 use shared::vehicles::flight::Lock;
 use shared::vehicles::parts::PartKind;
-use shared::vehicles::{ergol, fuel, gravity_at, standard_gravity, Vehicle};
+use shared::vehicles::{ergol, fuel, gravity_at, stages, standard_gravity, Vehicle};
 use shared::world::solar::Frame;
 use shared::world::ChunkMap;
 
 use crate::i18n::{tr, trf};
+use crate::input::data::GameAction;
 use crate::input::touch::ActiveInput;
 use crate::player::CurrentPlayerMarker;
-use crate::state::GameState;
+use crate::state::{GameState, KeyMap};
 use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::corner::{foot_of, TopLeftColumn};
 use crate::ui::hud::hotbar::Hotbar;
+use crate::ui::hud::inventory::bound_key;
 use crate::ui::hud::mount::{clear_of_the_bars, decimal, lacks_power};
 use crate::ui::hud::InventoryRoot;
 use crate::ui::theme;
 use crate::ui::widgets::safe_area::KeepClear;
 use crate::vehicles::pilot::{targets, Pilot, Target};
+use crate::vehicles::ships::BoosterClock;
 use crate::world::solar::SolarSight;
 use crate::world::ClientWorldMap;
 
@@ -40,6 +43,9 @@ const GAUGE: Vec2 = Vec2::new(56.0, 8.0);
 const LOW: f32 = 0.25;
 /// A speed the instruments write as none, in blocks/s.
 const SLOW: f32 = 0.05;
+/// The heat of a ship from which it shows, and from which it is in red.
+const WARM: f32 = 0.15;
+const HOT: f32 = 0.8;
 
 /// The panel of the instruments.
 #[derive(Component)]
@@ -56,12 +62,15 @@ pub enum Line {
     Ergol,
     Fuel,
     Battery,
+    Heat,
+    Boosters,
+    Stages,
     Dampeners,
     FreeLook,
 }
 
 impl Line {
-    const ALL: [Self; 10] = [
+    const ALL: [Self; 13] = [
         Self::Reference,
         Self::Speed,
         Self::Approach,
@@ -70,12 +79,18 @@ impl Line {
         Self::Ergol,
         Self::Fuel,
         Self::Battery,
+        Self::Heat,
+        Self::Boosters,
+        Self::Stages,
         Self::Dampeners,
         Self::FreeLook,
     ];
 
     fn has_a_gauge(self) -> bool {
-        matches!(self, Self::Ergol | Self::Fuel | Self::Battery)
+        matches!(
+            self,
+            Self::Ergol | Self::Fuel | Self::Battery | Self::Heat | Self::Boosters
+        )
     }
 }
 
@@ -190,6 +205,10 @@ struct Reading<'a> {
     burns: bool,
     /// In space, whether the dampeners are on and whether the look is free.
     space: Option<(bool, bool)>,
+    /// What is left of the boosters that burn, and the stages left with the key that fires them.
+    boosters: Option<f32>,
+    stages: usize,
+    stage_key: String,
 }
 
 impl Reading<'_> {
@@ -281,6 +300,37 @@ impl Reading<'_> {
                     shown.colour = theme::danger();
                 }
                 shown
+            }
+            // a ship that stays cold has nothing to say of it
+            Line::Heat => {
+                let heat = self.vehicle.heat;
+                if heat < WARM && !self.vehicle.overheated {
+                    return None;
+                }
+                let mut shown = tank("hud.flight.heat", heat);
+                shown.colour = if heat > HOT {
+                    theme::danger()
+                } else {
+                    theme::text()
+                };
+                if self.vehicle.overheated {
+                    shown.value = tr("hud.flight.overheated").to_string();
+                    shown.colour = theme::danger();
+                }
+                shown
+            }
+            Line::Boosters => tank("hud.flight.boosters", self.boosters?),
+            Line::Stages => {
+                if self.stages == 0 {
+                    return None;
+                }
+                plain(
+                    "hud.flight.stages",
+                    trf(
+                        "hud.flight.stages.left",
+                        &[("count", &self.stages), ("key", &self.stage_key)],
+                    ),
+                )
             }
             Line::Dampeners => {
                 let (on, _) = self.space?;
@@ -429,7 +479,13 @@ fn place(node: &mut Mut<Node>, wide: f32, hotbar: f32, touch: Option<f32>) {
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_flight_panel(
     player: Query<&Player, With<CurrentPlayerMarker>>,
-    (world, sight, pilot): (Res<ClientWorldMap>, Res<SolarSight>, Res<Pilot>),
+    (world, sight, pilot, boosters, key_map): (
+        Res<ClientWorldMap>,
+        Res<SolarSight>,
+        Res<Pilot>,
+        Res<BoosterClock>,
+        Option<Res<KeyMap>>,
+    ),
     (windows, ui_scale, active): (Query<&Window>, Res<UiScale>, Res<ActiveInput>),
     inventory: Query<&Visibility, (With<InventoryRoot>, Without<FlightPanel>)>,
     (hotbar, corner): (
@@ -488,6 +544,9 @@ pub fn update_flight_panel(
         motion,
         burns: !player.game_mode.is_creative(),
         space: steering.map(|ride| (pilot.dampeners, ride.free)),
+        boosters: boosters.left(id),
+        stages: stages::stages_left(vehicle),
+        stage_key: bound_key(key_map.as_deref(), GameAction::Stage),
     };
     let shown = Line::ALL.map(|line| reading.line(line));
     let of = |line: Line| shown[line as usize].as_ref();

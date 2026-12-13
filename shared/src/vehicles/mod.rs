@@ -15,7 +15,9 @@ pub mod flight;
 pub mod fuel;
 pub mod mass;
 pub mod modules;
+pub mod msg;
 pub mod parts;
+pub mod stages;
 
 use std::collections::BTreeMap;
 
@@ -223,6 +225,16 @@ pub struct Vehicle {
     pub gear_held: bool,
     /// Whether its parachutes are open.
     pub chute_open: bool,
+    /// What of it is folded away (`FOLDED_LEGS`, `FOLDED_WINGS`): not in its way, and not at
+    /// work. Set by the server's physics, and sent; not saved.
+    pub folded: u8,
+    /// How hot its engines made it, from 0 to 1 (`server::vehicles::heat`), and whether they are
+    /// held back until it cools. Set by the server, and sent; not saved.
+    pub heat: f32,
+    pub overheated: bool,
+    /// The ship or the station its docking port holds to, and the cells of the two ports, its own
+    /// first. Set by the server; not saved, as it docks again at once.
+    pub docked: Option<(VehicleId, IVec3, IVec3)>,
     /// How full its batteries are, together, in hundredths: none without a battery. Set by the
     /// server's power networks aboard at each world tick (`world::power::step_vehicle`), and
     /// sent; not saved (its batteries' cells are).
@@ -268,6 +280,10 @@ pub struct Vehicle {
     refused: Vec<BlockId>,
 }
 
+/// The bits of `Vehicle::folded`: its landing legs, its solar wings and arrays.
+pub const FOLDED_LEGS: u8 = 1;
+pub const FOLDED_WINGS: u8 = 2;
+
 /// The empty chunks kept loaded around a grid's blocks.
 const MARGIN_CHUNKS: i32 = 1;
 
@@ -287,6 +303,10 @@ impl Vehicle {
             free_fuel: false,
             gear_held: false,
             chute_open: false,
+            folded: 0,
+            heat: 0.0,
+            overheated: false,
+            docked: None,
             charge: None,
             powered: false,
             drive_asked: 0.0,
@@ -409,9 +429,19 @@ impl Vehicle {
         self.rebuild();
     }
 
-    /// Takes the parts of the grid that no face joins to its largest part out of it, each a
-    /// vehicle of its own at the same pose, moving as the grid moved there, the electrical
-    /// devices with their cells (a battery its charge): what a break cut off. None when the
+    /// Whether the block `id` is folded away now (`Vehicle::folded`).
+    pub fn is_folded(&self, id: BlockId) -> bool {
+        match id {
+            BlockId::LandingLeg => self.folded & FOLDED_LEGS != 0,
+            BlockId::SolarWing | BlockId::SolarArray => self.folded & FOLDED_WINGS != 0,
+            _ => false,
+        }
+    }
+
+    /// Takes the parts of the grid that no face joins to its main part, the one of its cockpit
+    /// or else the largest, out of it, each a vehicle of its own at the same pose, moving as the grid moved there, the electrical
+    /// devices with their cells (a battery its charge) and its tanks with the ergol that is left
+    /// over: what a break cut off. None when the
     /// grid holds together.
     pub fn split_off(&mut self) -> Vec<Vehicle> {
         let blocks: BTreeMap<[i32; 3], BlockData> = self
@@ -441,9 +471,14 @@ impl Vehicle {
         if parts.len() < 2 {
             return Vec::new();
         }
-        // The largest part stays, the first of the equal ones
+        // The part of its pilot stays, else the largest, the first of the equal ones
+        let piloted = |part: &[IVec3]| {
+            part.iter().any(|cell| {
+                parts::PartKind::of(blocks[&cell.to_array()].id) == Some(parts::PartKind::Helm)
+            })
+        };
         let kept = (0..parts.len())
-            .max_by_key(|&i| (parts[i].len(), std::cmp::Reverse(i)))
+            .max_by_key(|&i| (piloted(&parts[i]), parts[i].len(), std::cmp::Reverse(i)))
             .expect("two parts");
         let mut cut = Vec::new();
         for (i, part) in parts.into_iter().enumerate() {
@@ -461,6 +496,7 @@ impl Vehicle {
                     off.grid.insert_power_cell(cell, *state);
                 }
             }
+            off.free_fuel = self.free_fuel;
             off.sky_anchor = self.sky_anchor;
             off.crossed = self.crossed;
             for cell in part {
@@ -471,7 +507,14 @@ impl Vehicle {
         }
         self.grid.take_changed_blocks();
         self.grid.take_unsent_blocks();
+        let aboard = self.ergol;
         self.rebuild();
+        // the tanks that stay are the fuller: what they cannot hold goes with the others
+        let mut over = aboard - self.ergol;
+        for part in &mut cut {
+            part.set_ergol(over);
+            over -= part.ergol();
+        }
         cut
     }
 
@@ -714,7 +757,7 @@ impl Vehicle {
 }
 
 /// The six neighbours of a cell across its faces.
-const FACES: [IVec3; 6] = [
+pub const FACES: [IVec3; 6] = [
     IVec3::X,
     IVec3::NEG_X,
     IVec3::Y,

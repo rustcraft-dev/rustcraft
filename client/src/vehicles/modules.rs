@@ -2,19 +2,22 @@
 //! a model each, a child of its vehicle's entity, in place of its blocks, which the grid's mesh
 //! leaves out. The nodes of a model move or glow by their name: `bell` is swung by the controls,
 //! `heat` glows with the fire and cools slowly, `live` with the power aboard, `fold*` unfolds (a
-//! leg near the ground, the panels of a solar wing), `glass` is clear.
+//! leg near the ground, the panels of a solar wing), `glass` is clear, `curtain` is the air held
+//! in an opening. Each has a twin of the same name with `_far` after it, of fewer voxels, drawn
+//! from far (`swap_meshes`). A module broken down goes dark, smokes and sparks.
 
 use bevy::gltf::{Gltf, GltfMaterial, GltfMesh, GltfNode};
-use bevy::platform::collections::{HashMap, HashSet};
+use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use shared::vehicles::flight::{Axes, Way};
 use shared::vehicles::modules::{self, Module, MODULES};
-use shared::vehicles::parts::{parts_of, Part, PartKind};
-use shared::vehicles::{Vehicle, VehicleId};
+use shared::vehicles::parts::{facing, parts_of, Part, PartKind};
+use shared::vehicles::{stages, Vehicle, VehicleId};
 use shared::world::{BlockData, BlockHitbox, BlockId, ChunkMap};
 
 use super::effects::push_of;
 use super::mesh::VehicleMeshes;
+use crate::portal::PortalCamera;
 use crate::world::ClientWorldMap;
 
 /// How bright the lines of power and the hottest metal are, for the bloom of the shaders.
@@ -32,11 +35,15 @@ const GIMBAL: f32 = 0.11;
 const FOLDED_AWAY: f32 = 0.1;
 /// How long a leg is once folded, over its length: its tubes slide into one another.
 const FOLDED_LENGTH: f32 = 0.66;
-/// How long a leg takes to fold, in seconds, and how far from the ground it unfolds, in blocks.
+/// How long a leg takes to fold, in seconds.
 const FOLD_SECONDS: f32 = 1.8;
-const LEG_OUT_WITHIN: i32 = 26;
 /// How far a panel of a solar wing slides from the one before, in blocks.
 const PANEL_SLIDE: f32 = 2.0;
+/// How far a module is drawn by its far model, in blocks, and how much nearer it turns back.
+const FAR: f32 = 72.0;
+const BACK: f32 = 8.0;
+/// The mark of the names of the far models.
+pub(super) const FAR_NAME: &str = "_far";
 
 /// A module drawn, a child of its vehicle's entity.
 #[derive(Component, Debug)]
@@ -54,6 +61,8 @@ pub struct ShipModule {
     out: f32,
     /// How its leg is turned once folded, in its own axes.
     folded: Quat,
+    /// Whether it is broken down (`modules::FAULT`).
+    pub faulty: bool,
 }
 
 /// A module whose model is not loaded yet.
@@ -67,6 +76,15 @@ pub(super) enum ModuleNode {
     Glow(Glow, Handle<StandardMaterial>),
     Leg,
     Panel(f32, Vec3),
+    /// The air held in an opening, while its vehicle has power.
+    Curtain,
+}
+
+/// The two meshes of a node: from near, and from far.
+#[derive(Component, Debug)]
+pub(super) struct Meshes {
+    near: Handle<Mesh>,
+    far: Handle<Mesh>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -110,6 +128,17 @@ impl FromWorld for ModuleModels {
     }
 }
 
+impl ModuleModels {
+    pub(super) fn handle(&self, model: usize) -> &Handle<Gltf> {
+        &self.0[model]
+    }
+}
+
+/// Which of the models is that of the block `id`.
+pub(super) fn model_of(id: BlockId) -> Option<usize> {
+    modelled().position(|(other, _)| other == id)
+}
+
 fn has_model(id: BlockId) -> bool {
     Module::of(id).is_some() || SMALL.iter().any(|(small, _)| *small == id)
 }
@@ -118,7 +147,7 @@ fn has_model(id: BlockId) -> bool {
 pub fn module_cells(vehicle: &Vehicle) -> Vec<IVec3> {
     vehicle
         .blocks()
-        .filter(|(_, block)| block.id == BlockId::ModuleFrame || has_model(block.id))
+        .filter(|(_, block)| modules::is_filling(block.id) || has_model(block.id))
         .map(|(cell, _)| cell)
         .collect()
 }
@@ -181,7 +210,11 @@ pub(super) fn place_modules(
             .filter(|(_, block)| has_model(block.id))
             .collect();
         drawn.modules.retain(|cell, (block, entity)| {
-            let stays = cores.get(cell) == Some(block);
+            // a battery that fills or a booster that burns changes its block, not its model
+            let stays = cores.get(cell).is_some_and(|now| {
+                (now.id, now.direction) == (block.id, block.direction)
+                    && facing(now) == facing(block)
+            });
             if !stays {
                 commands.entity(*entity).despawn();
             }
@@ -193,7 +226,7 @@ pub(super) fn place_modules(
             if drawn.modules.contains_key(&cell) {
                 continue;
             }
-            let Some(model) = modelled().position(|(id, _)| id == block.id) else {
+            let Some(model) = model_of(block.id) else {
                 continue;
             };
             let Some(part) = parts.iter().find(|part| part.cell == cell).copied() else {
@@ -217,6 +250,7 @@ pub(super) fn place_modules(
                         heat: 0.0,
                         out: 1.0,
                         folded: folded_leg(vehicle, &axes, &block),
+                        faulty: modules::is_faulty(&block),
                     },
                     Bare,
                     at,
@@ -256,7 +290,7 @@ pub(super) fn dress_modules(
         Res<Assets<GltfMaterial>>,
     ),
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut made: Local<HashMap<usize, [Handle<StandardMaterial>; 2]>>,
+    mut made: Local<HashMap<usize, [Handle<StandardMaterial>; 3]>>,
 ) {
     for (entity, module) in &bare {
         let Some(gltf) = gltfs.get(&models.0[module.model]) else {
@@ -265,7 +299,7 @@ pub(super) fn dress_modules(
         let Some(look) = gltf.materials.first().and_then(|look| looks.get(look)) else {
             continue;
         };
-        let [hull, glass] = made
+        let [hull, glass, curtain] = made
             .entry(module.model)
             .or_insert_with(|| {
                 let hull = standard(look);
@@ -281,21 +315,36 @@ pub(super) fn dress_modules(
                     alpha_mode: AlphaMode::Blend,
                     ..hull.clone()
                 };
-                [materials.add(hull), materials.add(glass)]
+                let curtain = StandardMaterial {
+                    base_color: Color::srgba(0.2, 0.75, 1.0, 0.16),
+                    emissive: LinearRgba::rgb(0.05, 0.45, 0.8),
+                    cull_mode: None,
+                    ..glass.clone()
+                };
+                [
+                    materials.add(hull),
+                    materials.add(glass),
+                    materials.add(curtain),
+                ]
             })
             .clone();
+        let mesh_of = |node: &GltfNode| {
+            let mesh = gltf_meshes.get(node.mesh.as_ref()?)?;
+            Some(mesh.primitives.first()?.mesh.clone())
+        };
         for (name, node) in &gltf.named_nodes {
-            let Some(node) = nodes.get(node) else {
+            let Some(node) = nodes.get(node).filter(|_| !name.ends_with(FAR_NAME)) else {
                 continue;
             };
-            let Some(primitive) = node
-                .mesh
-                .as_ref()
-                .and_then(|mesh| gltf_meshes.get(mesh))
-                .and_then(|mesh| mesh.primitives.first())
-            else {
+            let Some(near) = mesh_of(node) else {
                 continue;
             };
+            let far = gltf
+                .named_nodes
+                .get(format!("{name}{FAR_NAME}").as_str())
+                .and_then(|far| nodes.get(far))
+                .and_then(mesh_of)
+                .unwrap_or_else(|| near.clone());
             let mut glowing = |glow: Glow| {
                 // one of its own: each engine has its heat, each ship its power
                 let handle = materials.add(StandardMaterial {
@@ -309,6 +358,7 @@ pub(super) fn dress_modules(
                 "heat" => glowing(Glow::Heat),
                 "live" => glowing(Glow::Live),
                 "glass" => (glass.clone(), None),
+                "curtain" => (curtain.clone(), Some(ModuleNode::Curtain)),
                 "fold" => (hull.clone(), Some(ModuleNode::Leg)),
                 fold if fold.starts_with("fold") => {
                     let rank: f32 = fold[4..].parse().unwrap_or(0.0);
@@ -318,7 +368,8 @@ pub(super) fn dress_modules(
                 _ => (hull.clone(), None),
             };
             let mut child = commands.spawn((
-                Mesh3d(primitive.mesh.clone()),
+                Mesh3d(near.clone()),
+                Meshes { near, far },
                 MeshMaterial3d(material.clone()),
                 Painted(material),
                 node.transform,
@@ -352,37 +403,36 @@ pub(super) fn run_modules(
     time: Res<Time>,
     world: Res<ClientWorldMap>,
     mut drawn: Query<&mut ShipModule>,
-    mut legs_out: Local<HashSet<VehicleId>>,
 ) {
     let dt = time.delta_secs();
     let vehicles = world.blocks.vehicles();
-    legs_out.clear();
-    for module in &drawn {
-        let leg = module.part.kind == PartKind::Leg && !legs_out.contains(&module.vehicle);
-        let Some(vehicle) = leg.then(|| vehicles.get(module.vehicle)).flatten() else {
-            continue;
-        };
-        let at = vehicle.pose.to_world(module.part.centre());
-        let down = -vehicle.pose.dir_to_world(Vec3::Y);
-        let near = || ground_along(&world.blocks, at + down * 6.0, down, LEG_OUT_WITHIN).is_some();
-        if vehicle.anchored || near() {
-            legs_out.insert(module.vehicle);
-        }
-    }
     for mut module in &mut drawn {
         let Some(vehicle) = vehicles.get(module.vehicle) else {
             continue;
         };
-        let push = module
-            .way
-            .map_or(0.0, |way| push_of(vehicle, &module.axes, &module.part, way));
-        module.throttle += (push - module.throttle) * (THROTTLE_FOLLOW * dt).min(1.0);
-        let pace = if push > module.heat { HEATING } else { COOLING };
-        module.heat = nudge(module.heat, push, pace * dt);
-        let out = match module.part.kind {
-            PartKind::Leg => legs_out.contains(&module.vehicle),
-            _ => true,
+        let Some(block) = vehicle.block(module.part.cell) else {
+            continue;
         };
+        module.faulty = modules::is_faulty(block);
+        let push = if module.part.kind == PartKind::Booster {
+            f32::from(u8::from(stages::is_lit(block)))
+        } else if module.faulty || modules::is_covered(vehicle, module.part.cell, block) {
+            0.0
+        } else {
+            module
+                .way
+                .map_or(0.0, |way| push_of(vehicle, &module.axes, &module.part, way))
+        };
+        module.throttle += (push - module.throttle) * (THROTTLE_FOLLOW * dt).min(1.0);
+        // a radiator glows with the heat of its whole ship, not with a fire of its own
+        let hot = if module.part.kind == PartKind::Radiator {
+            vehicle.heat
+        } else {
+            push
+        };
+        let pace = if hot > module.heat { HEATING } else { COOLING };
+        module.heat = nudge(module.heat, hot, pace * dt);
+        let out = !vehicle.is_folded(block.id);
         module.out = nudge(module.out, f32::from(u8::from(out)), dt / FOLD_SECONDS);
     }
 }
@@ -397,11 +447,11 @@ pub(super) fn move_nodes(
     time: Res<Time>,
     world: Res<ClientWorldMap>,
     drawn: Query<&ShipModule>,
-    mut nodes: Query<(&mut ModuleNode, &mut Transform, &ChildOf)>,
+    mut nodes: Query<(&mut ModuleNode, &mut Transform, &mut Visibility, &ChildOf)>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let now = time.elapsed_secs();
-    for (mut node, mut transform, parent) in &mut nodes {
+    for (mut node, mut transform, mut visibility, parent) in &mut nodes {
         let Ok(module) = drawn.get(parent.parent()) else {
             continue;
         };
@@ -430,9 +480,22 @@ pub(super) fn move_nodes(
             ModuleNode::Panel(rank, at) => {
                 transform.translation = *at - Vec3::Y * PANEL_SLIDE * *rank * (1.0 - module.out);
             }
+            ModuleNode::Curtain => {
+                let on = has_power(vehicle) && !module.faulty;
+                visibility.set_if_neq(if on {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                });
+            }
             ModuleNode::Glow(glow, handle) => {
                 let level = match glow {
                     Glow::Heat => module.heat.powf(1.6) * HEAT_GLOW,
+                    Glow::Live if module.faulty => {
+                        // what is left of it flickers
+                        LIVE_GLOW
+                            * f32::from(u8::from((now * 23.0).sin() * (now * 7.3).sin() > 0.7))
+                    }
                     Glow::Live if has_power(vehicle) => {
                         // the power runs, and its lines breathe with it
                         LIVE_GLOW * (0.85 + 0.15 * (now * 2.6).sin())
@@ -448,6 +511,31 @@ pub(super) fn move_nodes(
                         look.emissive = emissive;
                     }
                 }
+            }
+        }
+    }
+}
+
+/// Draws the modules far from the camera by their far models: of a fleet, only the ships near by
+/// cost all their voxels.
+pub(super) fn swap_meshes(
+    cameras: Query<&GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>,
+    drawn: Query<(&GlobalTransform, &Children), With<ShipModule>>,
+    mut nodes: Query<(&Meshes, &mut Mesh3d)>,
+) {
+    let Some(eye) = cameras.iter().next().map(GlobalTransform::translation) else {
+        return;
+    };
+    for (at, children) in &drawn {
+        let away = at.translation().distance(eye);
+        for child in children {
+            let Ok((meshes, mut mesh)) = nodes.get_mut(*child) else {
+                continue;
+            };
+            let is_far = mesh.0 == meshes.far;
+            let far = away > FAR - if is_far { BACK } else { 0.0 };
+            if far != is_far {
+                mesh.0 = if far { &meshes.far } else { &meshes.near }.clone();
             }
         }
     }

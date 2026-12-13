@@ -100,6 +100,8 @@ pub fn setup_resources_and_events(app: &mut App) {
         // a server starts it at 0 (`init::run`)
         .init_resource::<RealtimeTick>()
         .init_resource::<crate::vehicles::VehiclePhysics>()
+        .init_resource::<crate::vehicles::air::AirAboard>()
+        .init_resource::<crate::vehicles::gantry::Gantries>()
         .init_resource::<crate::vehicles::VehicleViews>()
         .add_observer(buffer_server_event);
 
@@ -400,6 +402,15 @@ pub fn register_systems(app: &mut App) {
                         world::power::power_system.in_set(FeatureSet::Power),
                         world::power::aboard::vehicle_power_system
                             .in_set(FeatureSet::Power)
+                            .in_set(FeatureSet::Vehicles),
+                        // what that power makes aboard, what the docked ships take of their
+                        // station, and what the gantries build
+                        (
+                            crate::vehicles::air::air_aboard_system,
+                            crate::vehicles::ships::refill_docked_system,
+                            crate::vehicles::gantry::gantry_system,
+                        )
+                            .chain()
                             .in_set(FeatureSet::Vehicles),
                         // the TNT lit by every change of the tick, and the blasts, before the
                         // portals whose walls they broke are looked at

@@ -9,6 +9,8 @@ use crate::state::KeyMap;
 use crate::ui::hud::accessory_feedback::BuckleUsed;
 use crate::ui::hud::claude::pilot::ClaudePilot;
 use crate::ui::hud::{InventoryRoot, UIMode};
+use crate::ui::menus::gantry::GantryScreen;
+use crate::vehicles::ships::Mirror;
 use crate::world::prediction::BlockPredictionLedger;
 use crate::world::{BlockChanged, ClientWorldMap};
 use bevy::color::palettes::css::WHITE;
@@ -99,7 +101,12 @@ pub fn handle_block_interactions(
     mut player_query: Query<(&mut Player, &Transform), With<CurrentPlayerMarker>>,
     camera_query: Query<&Transform, (With<CameraController>, Without<CurrentPlayerMarker>)>,
     world_map: ResMut<ClientWorldMap>,
-    (mouse_input, latched): (Res<ButtonInput<MouseButton>>, Option<Res<LatchedInput>>),
+    (mouse_input, latched, mirror, mut gantry): (
+        Res<ButtonInput<MouseButton>>,
+        Option<Res<LatchedInput>>,
+        Option<Res<Mirror>>,
+        Option<ResMut<GantryScreen>>,
+    ),
     mut pressed_in_ui: Local<Vec<MouseButton>>,
     (keyboard_input, key_map, pilot): (
         Res<ButtonInput<KeyCode>>,
@@ -188,6 +195,9 @@ pub fn handle_block_interactions(
         }
         if sneaking {
             frame_inputs.0.inputs.insert(NetworkAction::SneakOrFlyDown);
+        }
+        if mirror.is_some_and(|mirror| mirror.0) {
+            frame_inputs.0.inputs.insert(NetworkAction::Mirror);
         }
         let slots = player.inventory.inner.clone();
         let input = frame_inputs.0.clone();
@@ -286,6 +296,17 @@ pub fn handle_block_interactions(
         .blocks
         .get_block(target.position)
         .map(|block| block.id);
+    // A gantry shows its plans
+    if block == Some(BlockId::ShipGantry)
+        && !wields
+        && !sneaking
+        && mouse_input.just_pressed(MouseButton::Right)
+    {
+        if let Some(gantry) = &mut gantry {
+            gantry.ask(target.position);
+            return;
+        }
+    }
     let opens = opened(block, target.position, holding)
         .filter(|_| !wields && !sneaking && mouse_input.just_pressed(MouseButton::Right))
         // The click is for the villager in front of it, whom the server has trade

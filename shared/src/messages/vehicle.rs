@@ -49,6 +49,11 @@ pub struct VehicleView {
     pub charge: Option<u8>,
     /// Whether its motors got what they asked (`Vehicle::powered`).
     pub powered: bool,
+    /// What is folded away, how hot it is and whether its engines are held back
+    /// (`Vehicle::folded`, `Vehicle::heat`, `Vehicle::overheated`).
+    pub folded: u8,
+    pub heat: f32,
+    pub overheated: bool,
 }
 
 impl VehicleView {
@@ -67,6 +72,9 @@ impl VehicleView {
             chute_open: vehicle.chute_open,
             charge: vehicle.charge,
             powered: vehicle.powered,
+            folded: vehicle.folded,
+            heat: vehicle.heat,
+            overheated: vehicle.overheated,
         }
     }
 
@@ -83,6 +91,9 @@ impl VehicleView {
         vehicle.chute_open = self.chute_open;
         vehicle.charge = self.charge;
         vehicle.powered = self.powered;
+        vehicle.folded = self.folded;
+        vehicle.heat = self.heat;
+        vehicle.overheated = self.overheated;
         vehicle
     }
 }
@@ -123,6 +134,10 @@ pub struct VehicleMotion {
     /// Whether its electric motors and ion thrusters got at least half of what they asked at
     /// the last world tick (`Vehicle::powered`).
     pub powered: bool,
+    /// `Vehicle::folded`, `Vehicle::heat` in hundredths, `Vehicle::overheated`.
+    pub folded: u8,
+    pub heat: u8,
+    pub overheated: bool,
 }
 
 const VELOCITY_STEP: f32 = 64.0;
@@ -150,6 +165,9 @@ impl VehicleMotion {
             chute_open: vehicle.chute_open,
             charge: vehicle.charge,
             powered: vehicle.powered,
+            folded: vehicle.folded,
+            heat: (vehicle.heat.clamp(0.0, 1.0) * 100.0).round() as u8,
+            overheated: vehicle.overheated,
         }
     }
 

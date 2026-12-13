@@ -8,7 +8,8 @@
 //! generators burn only for what is left to cover. The shore and the generators also charge the
 //! batteries with what they can take. Only once every producer gives all it offers do the
 //! batteries give; if the network is still short, every consumer gets the same share of what it
-//! wants (its satisfaction).
+//! wants (its satisfaction). Aboard a vehicle, the consumers are served by rank, the air first and
+//! the engines last (`Supply::ranks`): those of a rank share what the ones before left.
 
 /// What a network has this tick, each list in node order: what each free producer, each ship
 /// plug and each generator offers, what each consumer wants, and what each battery can take and
@@ -19,6 +20,8 @@ pub struct Supply {
     pub shore: Vec<u64>,
     pub fuel: Vec<u64>,
     pub wants: Vec<u64>,
+    /// The rank of each consumer, the lowest served first: none when they all are equal.
+    pub ranks: Vec<u8>,
     pub can_take: Vec<u64>,
     pub can_give: Vec<u64>,
 }
@@ -77,12 +80,38 @@ pub fn balance(supply: &Supply) -> Flow {
             free_used: supply.free.clone(),
             shore_used: supply.shore.clone(),
             fuel_used: supply.fuel.clone(),
-            got: share(offered + give, &supply.wants),
+            got: share_by_rank(offered + give, &supply.wants, &supply.ranks),
             charged: vec![0; supply.can_take.len()],
             discharged: share(give, &supply.can_give),
             lost: 0,
         }
     }
+}
+
+/// `total` given to `wants` by their `ranks`, the lowest first; those of the rank it runs out in
+/// share what is left of it. All are of one rank when `ranks` is empty.
+fn share_by_rank(total: u64, wants: &[u64], ranks: &[u8]) -> Vec<u64> {
+    if ranks.is_empty() {
+        return share(total, wants);
+    }
+    let mut order: Vec<u8> = ranks.to_vec();
+    order.sort_unstable();
+    order.dedup();
+    let mut left = total;
+    let mut got = vec![0; wants.len()];
+    for rank in order {
+        let of_rank: Vec<u64> = wants
+            .iter()
+            .zip(ranks)
+            .map(|(want, of)| if *of == rank { *want } else { 0 })
+            .collect();
+        let given = left.min(of_rank.iter().sum());
+        for (got, part) in got.iter_mut().zip(share(given, &of_rank)) {
+            *got += part;
+        }
+        left -= given;
+    }
+    got
 }
 
 /// `total` split in proportion to `caps` by the largest remainder, ties to the first: the
@@ -142,6 +171,7 @@ mod tests {
             shore: values(rng, 3),
             fuel: values(rng, 6),
             wants: values(rng, 8),
+            ranks: Vec::new(),
             can_take,
             can_give,
         }
@@ -181,6 +211,18 @@ mod tests {
             assert!(within(&flow.charged, &supply.can_take));
             assert!(within(&flow.discharged, &supply.can_give));
         }
+    }
+
+    /// The bug caught: engines that take the power of the air while the batteries run out.
+    #[test]
+    fn a_short_network_serves_the_first_ranks_whole_and_shares_the_rest() {
+        let supply = Supply {
+            fuel: vec![100],
+            wants: vec![200, 60, 200],
+            ranks: vec![2, 0, 2],
+            ..Supply::default()
+        };
+        assert_eq!(balance(&supply).got, [20, 60, 20]);
     }
 
     #[test]
@@ -250,6 +292,7 @@ mod tests {
             wants: vec![2_000],
             can_take: vec![1_000, 0, 4_000],
             can_give: vec![0, 0, 0],
+            ranks: vec![],
         };
         let flow = balance(&supply);
         assert!(sum(&flow.charged) > 0);

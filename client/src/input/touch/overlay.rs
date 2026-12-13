@@ -109,7 +109,7 @@ pub(super) enum Press {
 }
 
 /// The actions of the group of More, in its order, those of use now only (`more_shows`).
-pub(super) const MORE: [GameAction; 15] = [
+pub(super) const MORE: [GameAction; 18] = [
     GameAction::Drop,
     GameAction::SwapHands,
     GameAction::ToggleViewMode,
@@ -122,6 +122,9 @@ pub(super) const MORE: [GameAction; 15] = [
     GameAction::RollRight,
     GameAction::LockTarget,
     GameAction::FreeLook,
+    GameAction::Stage,
+    GameAction::PowerView,
+    GameAction::Mirror,
     GameAction::OpenFriends,
     GameAction::OpenProfile,
     GameAction::TalkToClaude,
@@ -137,6 +140,10 @@ fn more_shows(action: GameAction, situation: &Situation, origin: Option<&Session
         | GameAction::RollRight
         | GameAction::LockTarget
         | GameAction::FreeLook => ship,
+        // on the pad a ship is at the helm of a vehicle still
+        GameAction::Stage => situation.near_ship && (ship || situation.seat == Some(Seat::Helm)),
+        GameAction::PowerView => situation.near_ship,
+        GameAction::Mirror => situation.near_ship && situation.seat.is_none(),
         // Claude plays in the worlds of this device only (`claude::ask`)
         GameAction::TalkToClaude => origin.is_some_and(SessionOrigin::is_world),
         GameAction::OpenProfile => on_the_network(origin),
@@ -222,6 +229,9 @@ impl TouchButton {
                 GameAction::RollRight => verb("touch.roll_right", TouchIcon::More),
                 GameAction::LockTarget => verb("touch.lock", TouchIcon::More),
                 GameAction::FreeLook => verb("touch.free_look", TouchIcon::More),
+                GameAction::Stage => verb("touch.stage", TouchIcon::More),
+                GameAction::PowerView => verb("touch.power_view", TouchIcon::More),
+                GameAction::Mirror => verb("touch.mirror", TouchIcon::More),
                 GameAction::OpenProfile => verb("touch.profile", TouchIcon::More),
                 GameAction::OpenFriends => verb("touch.friends", TouchIcon::More),
                 GameAction::TalkToClaude => verb("touch.claude", TouchIcon::More),
@@ -1023,6 +1033,9 @@ mod tests {
             | A::RollRight
             | A::LockTarget
             | A::FreeLook
+            | A::Stage
+            | A::PowerView
+            | A::Mirror
             | A::OpenFriends
             | A::OpenProfile
             | A::TalkToClaude => Path::Button(TouchButton::Action(action)),

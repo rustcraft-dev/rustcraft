@@ -890,6 +890,8 @@ impl VoxelShape {
             | PowerKind::Motor
             | PowerKind::IonThruster
             | PowerKind::Pumps
+            | PowerKind::Curtain
+            | PowerKind::Booster
             | PowerKind::Frame => return None,
         })
     }

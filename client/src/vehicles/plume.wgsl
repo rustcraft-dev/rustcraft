@@ -181,7 +181,8 @@ fn fragment(in: Varying, @builtin(front_facing) front: bool) -> @location(0) vec
         + globals.time * 7.13);
     var light = vec3(0.0);
     var through = 1.0;
-    let ion = plume.state.w > 0.5;
+    let style = i32(plume.state.w + 0.5);
+    let ion = style == 1;
     for (var i = 0; i < steps; i++) {
         let p = in.eye + way * (start + (f32(i) + jitter) * stride);
         var here: vec4<f32>;
@@ -189,6 +190,14 @@ fn fragment(in: Varying, @builtin(front_facing) front: bool) -> @location(0) vec
             here = beam(p);
         } else {
             here = flame(p);
+            if style == 2 {
+                // burning powder: thick, and yellow to its end
+                here = vec4(here.rgb * vec3(1.25, 1.2, 0.8), here.a * 2.2 + dot(here.rgb, vec3(0.04)));
+            } else if style == 3 {
+                // hydrogen: one sees through it, pale violet
+                let glow = dot(here.rgb, vec3(0.36, 0.4, 0.24));
+                here = vec4(mix(vec3(0.62, 0.42, 1.25), vec3(1.0, 0.98, 1.1), smoothstep(1.0, 7.0, glow)) * glow * 0.85, here.a * 0.3);
+            }
         }
         let share = stride / plume.shape.x;
         light += through * here.rgb * share;

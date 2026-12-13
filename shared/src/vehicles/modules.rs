@@ -8,16 +8,38 @@
 //! A module's cells are given in its own axes: `y` out of the block it is placed against, its
 //! core at `y = 0`; `z` up when it goes out of a side, and the way its block's direction gives
 //! when it goes up or down; `x` across both (`axes`).
+//!
+//! The modules of a station are hollow: their core is under their opening, in the middle of their
+//! floor, and some close it with curtains of air (`BlockId::AirCurtain`), which hold the air of
+//! the ship while they have power (`set_curtains`). A module put against another's end is put on
+//! its axis (`aligned`), so that tanks, engines and corridors line up wherever one clicks.
+//!
+//! An impact breaks a module down before it tears it off: it does nothing and carries no power
+//! (`FAULT`) until it is repaired (`building`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::math::{IVec3, Mat3, Quat, Vec3};
 
-use super::parts::facing;
+use super::parts::{facing, facing_block};
+use super::{parts, Vehicle};
+use crate::world::power::state::LIVE;
 use crate::world::{BlockData, BlockDirection, BlockId, ChunkMap};
 
 /// The cells a module takes: boxes of its own axes, their corners included.
 type Cells = &'static [([i32; 3], [i32; 3])];
+
+/// The bit of the `level` of a module's blocks that tells it is broken down.
+pub const FAULT: u8 = 1 << 5;
+
+/// How a module meets the ones put against its ends.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Section {
+    /// A plain end, this many blocks to each side of its axis.
+    Solid(i32),
+    /// A ring of five blocks around an opening of three, its core at the middle of its floor.
+    Ring,
+}
 
 /// A kind of module.
 #[derive(Debug, PartialEq)]
@@ -26,13 +48,22 @@ pub struct Module {
     /// Its model, `assets/models/ship/<model>.glb`.
     pub model: &'static str,
     cells: Cells,
+    /// The cells of its curtains of air.
+    curtains: Cells,
+    section: Section,
+    /// Whether another goes on at its far end.
+    goes_on: bool,
 }
 
+const WIDE_9: Cells = &[([-2, 0, -2], [2, 8, 2])];
 const WIDE_7: Cells = &[([-2, 0, -2], [2, 6, 2])];
 const WIDE_4: Cells = &[([-2, 0, -2], [2, 3, 2])];
 const WIDE_3: Cells = &[([-2, 0, -2], [2, 2, 2])];
+const WIDE_1: Cells = &[([-2, 0, -2], [2, 0, 2])];
+const SLIM_9: Cells = &[([-1, 0, -1], [1, 8, 1])];
 const SLIM_4: Cells = &[([-1, 0, -1], [1, 3, 1])];
 const SLIM_3: Cells = &[([-1, 0, -1], [1, 2, 1])];
+const SLIM_1: Cells = &[([-1, 0, -1], [1, 0, 1])];
 const COCKPIT: Cells = &[([-1, 0, -1], [1, 4, 1])];
 /// Wide at its foot, and the collar it docks with.
 const CAPSULE: Cells = &[([-2, 0, -2], [2, 1, 2]), ([-1, 2, -1], [1, 3, 1])];
@@ -47,51 +78,235 @@ const LEG: Cells = &[
 pub const LEG_FOOT: Vec3 = Vec3::new(0.0, 3.0, -5.0);
 const SWEPT: Cells = &[([-2, 0, 0], [2, 2, 0]), ([-2, 3, 0], [0, 5, 0])];
 const BOOM: Cells = &[([0, 0, 0], [0, 6, 0])];
+/// Four rails between two ends.
+const TRUSS: Cells = &[
+    ([-1, 0, -1], [1, 0, 1]),
+    ([-1, 1, -1], [-1, 4, -1]),
+    ([1, 1, -1], [1, 4, -1]),
+    ([-1, 1, 1], [-1, 4, 1]),
+    ([1, 1, 1], [1, 4, 1]),
+    ([-1, 5, -1], [1, 5, 1]),
+];
+const ARRAY: Cells = &[([0, 0, 0], [0, 1, 0]), ([-2, 2, 0], [2, 13, 0])];
+const PANEL: Cells = &[([-1, 0, 0], [1, 7, 0])];
+/// The floor, the ceiling and the walls of a corridor five blocks long, of an airlock, of a
+/// docking port.
+const CORRIDOR: Cells = &[
+    ([-2, 0, 0], [2, 4, 0]),
+    ([-2, 0, 4], [2, 4, 4]),
+    ([-2, 0, 1], [-2, 4, 3]),
+    ([2, 0, 1], [2, 4, 3]),
+];
+const AIRLOCK: Cells = &[
+    ([-2, 0, 0], [2, 3, 0]),
+    ([-2, 0, 4], [2, 3, 4]),
+    ([-2, 0, 1], [-2, 3, 3]),
+    ([2, 0, 1], [2, 3, 3]),
+];
+const PORT: Cells = &[
+    ([-2, 0, 0], [2, 1, 0]),
+    ([-2, 0, 4], [2, 1, 4]),
+    ([-2, 0, 1], [-2, 1, 3]),
+    ([2, 0, 1], [2, 1, 3]),
+];
+/// A floor and a ceiling on four posts.
+const JUNCTION: Cells = &[
+    ([-2, 0, 0], [2, 4, 0]),
+    ([-2, 0, 4], [2, 4, 4]),
+    ([-2, 0, 1], [-2, 0, 3]),
+    ([2, 0, 1], [2, 0, 3]),
+    ([-2, 4, 1], [-2, 4, 3]),
+    ([2, 4, 1], [2, 4, 3]),
+];
+/// The plate of seven blocks around the opening of five, at `y`, and what is between two.
+const HABITAT: Cells = &[
+    // its two ends
+    ([-3, 0, -1], [3, 0, 0]),
+    ([-3, 0, 4], [3, 0, 5]),
+    ([-3, 0, 1], [-2, 0, 3]),
+    ([2, 0, 1], [3, 0, 3]),
+    ([-3, 8, -1], [3, 8, 0]),
+    ([-3, 8, 4], [3, 8, 5]),
+    ([-3, 8, 1], [-2, 8, 3]),
+    ([2, 8, 1], [3, 8, 3]),
+    // the floor, the ceiling, the walls
+    ([-3, 1, -1], [3, 7, 0]),
+    ([-3, 1, 5], [3, 7, 5]),
+    ([-3, 1, 1], [-3, 7, 4]),
+    ([3, 1, 1], [3, 7, 4]),
+];
+const DOME: Cells = &[
+    ([-3, 0, -1], [3, 0, 0]),
+    ([-3, 0, 4], [3, 0, 5]),
+    ([-3, 0, 1], [-2, 0, 3]),
+    ([2, 0, 1], [3, 0, 3]),
+    ([-3, 1, -1], [3, 2, 0]),
+    ([-3, 1, 5], [3, 2, 5]),
+    ([-3, 1, 1], [-3, 2, 4]),
+    ([3, 1, 1], [3, 2, 4]),
+    ([-2, 3, 0], [2, 3, 4]),
+];
+const NONE: Cells = &[];
+const BOTH_ENDS: Cells = &[([-1, 0, 1], [1, 0, 3]), ([-1, 3, 1], [1, 3, 3])];
+const FAR_END: Cells = &[([-1, 1, 1], [1, 1, 3])];
 
-pub static MODULES: [Module; 12] = [
-    module(BlockId::HeavyEngine, "heavy_engine", WIDE_7),
-    module(BlockId::MainEngine, "main_engine", SLIM_4),
-    module(BlockId::IonDrive, "ion_drive", SLIM_3),
-    module(BlockId::TankSection, "tank_section", WIDE_4),
-    module(BlockId::SlimTank, "slim_tank", SLIM_4),
-    module(BlockId::ServiceSection, "service_section", WIDE_3),
-    module(BlockId::Capsule, "capsule", CAPSULE),
-    module(BlockId::NoseCone, "nose_cone", SLIM_3),
-    module(BlockId::CockpitNose, "cockpit_nose", COCKPIT),
-    module(BlockId::SweptWing, "swept_wing", SWEPT),
-    module(BlockId::LandingLeg, "landing_leg", LEG),
-    module(BlockId::SolarWing, "solar_wing", BOOM),
+use Section::{Ring, Solid};
+
+pub static MODULES: [Module; 25] = [
+    module(
+        BlockId::HeavyEngine,
+        "heavy_engine",
+        WIDE_7,
+        Solid(2),
+        false,
+    ),
+    module(BlockId::MainEngine, "main_engine", SLIM_4, Solid(1), false),
+    module(BlockId::IonDrive, "ion_drive", SLIM_3, Solid(1), false),
+    module(BlockId::TankSection, "tank_section", WIDE_4, Solid(2), true),
+    module(BlockId::SlimTank, "slim_tank", SLIM_4, Solid(1), true),
+    module(
+        BlockId::ServiceSection,
+        "service_section",
+        WIDE_3,
+        Solid(2),
+        true,
+    ),
+    module(BlockId::Capsule, "capsule", CAPSULE, Solid(2), false),
+    module(BlockId::NoseCone, "nose_cone", SLIM_3, Solid(1), false),
+    module(
+        BlockId::CockpitNose,
+        "cockpit_nose",
+        COCKPIT,
+        Solid(1),
+        false,
+    ),
+    module(BlockId::SweptWing, "swept_wing", SWEPT, Solid(0), false),
+    module(BlockId::LandingLeg, "landing_leg", LEG, Solid(0), false),
+    module(BlockId::SolarWing, "solar_wing", BOOM, Solid(0), false),
+    module(
+        BlockId::NuclearEngine,
+        "nuclear_engine",
+        WIDE_9,
+        Solid(2),
+        false,
+    ),
+    module(
+        BlockId::SolidBooster,
+        "solid_booster",
+        SLIM_9,
+        Solid(1),
+        false,
+    ),
+    module(BlockId::Decoupler, "decoupler", WIDE_1, Solid(2), true),
+    module(
+        BlockId::SlimDecoupler,
+        "slim_decoupler",
+        SLIM_1,
+        Solid(1),
+        true,
+    ),
+    module(BlockId::Corridor, "corridor", CORRIDOR, Ring, true),
+    module(BlockId::Junction, "junction", JUNCTION, Ring, true),
+    curtained(BlockId::Airlock, "airlock", AIRLOCK, BOTH_ENDS, true),
+    module(BlockId::Dome, "dome", DOME, Ring, false),
+    module(BlockId::Habitat, "habitat", HABITAT, Ring, true),
+    curtained(BlockId::DockingPort, "docking_port", PORT, FAR_END, false),
+    module(BlockId::Truss, "truss", TRUSS, Solid(1), true),
+    module(BlockId::SolarArray, "solar_array", ARRAY, Solid(0), false),
+    module(BlockId::Radiator, "radiator", PANEL, Solid(0), false),
 ];
 
-const fn module(id: BlockId, model: &'static str, cells: Cells) -> Module {
-    Module { id, model, cells }
+const fn module(
+    id: BlockId,
+    model: &'static str,
+    cells: Cells,
+    section: Section,
+    goes_on: bool,
+) -> Module {
+    Module {
+        id,
+        model,
+        cells,
+        curtains: NONE,
+        section,
+        goes_on,
+    }
+}
+
+const fn curtained(
+    id: BlockId,
+    model: &'static str,
+    cells: Cells,
+    curtains: Cells,
+    goes_on: bool,
+) -> Module {
+    Module {
+        curtains,
+        ..module(id, model, cells, Ring, goes_on)
+    }
+}
+
+/// The cells, in the grid, of boxes of the axes of a module whose core is `block` at `at`.
+fn cells_of(cells: Cells, at: IVec3, block: &BlockData) -> Vec<IVec3> {
+    let turn = axes(block);
+    let mut found = Vec::new();
+    for (lo, hi) in cells {
+        for x in lo[0]..=hi[0] {
+            for y in lo[1]..=hi[1] {
+                for z in lo[2]..=hi[2] {
+                    let local = Vec3::new(x as f32, y as f32, z as f32);
+                    found.push(at + (turn * local).round().as_ivec3());
+                }
+            }
+        }
+    }
+    found
 }
 
 impl Module {
     /// The module whose core is a block `id`.
     pub fn of(id: BlockId) -> Option<&'static Self> {
         // the engine blocks of the modules follow one another: most blocks are told at once
-        if id.index() < BlockId::HeavyEngine.index() || id.index() > BlockId::SolarWing.index() {
+        if id.index() < BlockId::HeavyEngine.index() || id.index() >= BlockId::ModuleFrame.index() {
             return None;
         }
         MODULES.iter().find(|module| module.id == id)
     }
 
-    /// The cells, in the grid, of one whose core is `block` at `at`, its core's among them.
+    /// The cells, in the grid, of one whose core is `block` at `at`, its core's among them and
+    /// those of its curtains too.
     pub fn cells_at(&self, at: IVec3, block: &BlockData) -> Vec<IVec3> {
-        let turn = axes(block);
-        let mut cells = Vec::new();
-        for (lo, hi) in self.cells {
-            for x in lo[0]..=hi[0] {
-                for y in lo[1]..=hi[1] {
-                    for z in lo[2]..=hi[2] {
-                        let local = Vec3::new(x as f32, y as f32, z as f32);
-                        cells.push(at + (turn * local).round().as_ivec3());
-                    }
-                }
-            }
-        }
+        let mut cells = cells_of(self.cells, at, block);
+        cells.extend(self.curtains_at(at, block));
         cells
+    }
+
+    /// The cells of its curtains of air, likewise.
+    pub fn curtains_at(&self, at: IVec3, block: &BlockData) -> Vec<IVec3> {
+        cells_of(self.curtains, at, block)
+    }
+
+    /// Whether it is a hollow module of a station, with an opening at its foot.
+    pub fn is_ring(&self) -> bool {
+        self.section == Section::Ring
+    }
+
+    /// Whether its end meets one of `other`: some of their cells touch once they are in line.
+    fn meets(&self, other: &Self) -> bool {
+        match (self.section, other.section) {
+            (Ring, Ring) => true,
+            (Ring, Solid(half)) | (Solid(half), Ring) => half >= 2,
+            (Solid(a), Solid(b)) => a > 0 && b > 0,
+        }
+    }
+
+    /// Its axis at its foot, from its core, when that is `block`.
+    fn axis(&self, block: &BlockData) -> IVec3 {
+        if self.is_ring() {
+            (axes(block).z_axis * 2.0).round().as_ivec3()
+        } else {
+            IVec3::ZERO
+        }
     }
 
     /// How far it goes out of the block it is placed against, in blocks.
@@ -120,6 +335,145 @@ pub fn rotation(block: &BlockData) -> Quat {
     Quat::from_mat3(&axes(block))
 }
 
+/// Whether `block` is of a module broken down.
+pub fn is_faulty(block: &BlockData) -> bool {
+    let of_a_module =
+        (BlockId::HeavyEngine.index()..=BlockId::AirCurtain.index()).contains(&block.id.index());
+    of_a_module && block.level & FAULT != 0
+}
+
+/// Whether the engine `block` at `at` of `vehicle` fires into another of its blocks, as that of an
+/// upper stage does until the one under it is dropped (`stages`): it does not burn.
+pub fn is_covered(vehicle: &Vehicle, at: IVec3, block: &BlockData) -> bool {
+    matches!(
+        block.id,
+        BlockId::HeavyEngine | BlockId::MainEngine | BlockId::NuclearEngine | BlockId::IonDrive
+    ) && Module::of(block.id).is_some_and(|module| {
+        let mouth = at + facing(block) * module.length();
+        vehicle.block(mouth).is_some()
+    })
+}
+
+/// Breaks the module whose core is at `at` down, or repairs it.
+pub fn set_fault(vehicle: &mut Vehicle, at: IVec3, faulty: bool) {
+    let Some(core) = vehicle.block(at).copied() else {
+        return;
+    };
+    let Some(module) = Module::of(core.id) else {
+        return;
+    };
+    for cell in module.cells_at(at, &core) {
+        if let Some(mut block) = vehicle.block(cell).copied() {
+            block.level = if faulty {
+                block.level | FAULT
+            } else {
+                block.level & !FAULT
+            };
+            vehicle.grid.set_block(cell, block);
+        }
+    }
+    vehicle.take_in_edits();
+}
+
+/// Turns the curtains of the module whose core is `block` at `at` on or off.
+pub fn set_curtains(grid: &mut ChunkMap, at: IVec3, block: &BlockData, on: bool) {
+    let Some(module) = Module::of(block.id) else {
+        return;
+    };
+    for cell in module.curtains_at(at, block) {
+        let Some(mut curtain) = grid.get_block(cell).copied() else {
+            continue;
+        };
+        let level = if on {
+            curtain.level | LIVE
+        } else {
+            curtain.level & !LIVE
+        };
+        if curtain.id == BlockId::AirCurtain && level != curtain.level {
+            curtain.level = level;
+            grid.set_block(cell, curtain);
+        }
+    }
+}
+
+/// Where the core `block` of a module goes when it is put at `at` against the face `face` of the
+/// block at `hit` of `grid`: on the axis of the module that block is of when their ends meet,
+/// and a booster against a decoupler hung from it, its nose up. Else `at`, as it is.
+pub fn aligned(
+    grid: &ChunkMap,
+    hit: IVec3,
+    face: IVec3,
+    at: IVec3,
+    block: BlockData,
+) -> (IVec3, BlockData) {
+    let as_it_is = (at, block);
+    let Some(module) = Module::of(block.id) else {
+        return as_it_is;
+    };
+    let Some((core_at, core)) = core_at(grid, hit) else {
+        return as_it_is;
+    };
+    let on = Module::of(core.id).expect("a core");
+    let out = facing(&core);
+    if core.id == BlockId::SlimDecoupler && module.id == BlockId::SolidBooster && face == out {
+        if face.y != 0 {
+            return as_it_is;
+        }
+        let hung = facing_block(block.id, IVec3::NEG_Y);
+        return (core_at + face * 2 + IVec3::Y * (module.length() / 2), hung);
+    }
+    if !module.meets(on) {
+        return as_it_is;
+    }
+    let mut block = block;
+    // end to end, a module that stands keeps the sides of the one under it
+    if face.y != 0 && out.y != 0 {
+        block.direction = core.direction;
+    }
+    let foot = core_at + on.axis(&core);
+    let axis = if face == out && on.goes_on {
+        foot + out * on.length()
+    } else if face == -out {
+        foot - out
+    } else if on.id == BlockId::Junction && face.dot(out) == 0 && face.y == 0 && out.y == 0 {
+        foot + out * 2 + face * 3
+    } else {
+        return as_it_is;
+    };
+    (axis - module.axis(&block), block)
+}
+
+/// The core of the module the block at `cell` is of: itself, or a frame's.
+pub fn core_at(grid: &ChunkMap, cell: IVec3) -> Option<(IVec3, BlockData)> {
+    let block = *grid.get_block(cell)?;
+    if Module::of(block.id).is_some() {
+        return Some((cell, block));
+    }
+    core_of(grid, cell)
+}
+
+/// `block` at `cell` seen in a mirror that stands along the middle of `vehicle`, through its
+/// helm (its Core without one): where its twin on the other side goes. None on the mirror.
+pub fn mirrored(vehicle: &Vehicle, cell: IVec3, block: BlockData) -> Option<(IVec3, BlockData)> {
+    let found = parts::parts_of(vehicle.blocks());
+    let middle = found
+        .iter()
+        .find(|part| part.kind == parts::PartKind::Helm)
+        .or_else(|| found.iter().find(|part| part.kind == parts::PartKind::Core))?
+        .cell;
+    let right = super::flight::Axes::of(&found).right.round().as_ivec3();
+    let aside = (cell - middle).dot(right);
+    if aside == 0 {
+        return None;
+    }
+    let mut block = block;
+    let direction = block.direction.offset();
+    if direction.dot(right) != 0 {
+        block.direction = BlockDirection::toward(-direction).unwrap_or(block.direction);
+    }
+    Some((cell - right * (2 * aside), block))
+}
+
 /// The cores of the modules among `blocks`.
 pub fn cores(blocks: impl IntoIterator<Item = (IVec3, BlockData)>) -> Vec<(IVec3, BlockData)> {
     blocks
@@ -128,24 +482,33 @@ pub fn cores(blocks: impl IntoIterator<Item = (IVec3, BlockData)>) -> Vec<(IVec3
         .collect()
 }
 
-/// The core of the module the frame at `cell` is of.
+/// Whether a block `id` fills a cell of a module whose core is elsewhere.
+pub fn is_filling(id: BlockId) -> bool {
+    matches!(id, BlockId::ModuleFrame | BlockId::AirCurtain)
+}
+
+/// The core of the module the frame, or the curtain, at `cell` is of.
 pub fn core_of(grid: &ChunkMap, cell: IVec3) -> Option<(IVec3, BlockData)> {
-    if grid.get_block(cell)?.id != BlockId::ModuleFrame {
+    if !is_filling(grid.get_block(cell)?.id) {
         return None;
     }
-    // its core is within the longest module's reach, whichever way that goes
+    // its core is within the longest module's reach, whichever way that goes: the nearest first
     let reach = MODULES.iter().map(Module::length).max().unwrap_or(1);
-    for x in -reach..=reach {
-        for y in -reach..=reach {
-            for z in -reach..=reach {
-                let at = cell + IVec3::new(x, y, z);
-                let Some(block) = grid.get_block(at).copied() else {
-                    continue;
-                };
-                let holds = Module::of(block.id)
-                    .is_some_and(|module| module.cells_at(at, &block).contains(&cell));
-                if holds {
-                    return Some((at, block));
+    for far in 1..=reach {
+        for x in -far..=far {
+            for y in -far..=far {
+                // the shell of the box this far
+                let inside = x.abs() < far && y.abs() < far;
+                for z in (-far..=far).step_by(if inside { 2 * far as usize } else { 1 }) {
+                    let at = cell + IVec3::new(x, y, z);
+                    let Some(block) = grid.get_block(at).copied() else {
+                        continue;
+                    };
+                    let holds = Module::of(block.id)
+                        .is_some_and(|module| module.cells_at(at, &block).contains(&cell));
+                    if holds {
+                        return Some((at, block));
+                    }
                 }
             }
         }
@@ -169,14 +532,14 @@ pub fn settle(grid: &mut ChunkMap, blocks: &[(IVec3, BlockData)]) -> Settled {
     let mut settled = Settled::default();
     let mut loose: BTreeSet<[i32; 3]> = blocks
         .iter()
-        .filter(|(_, block)| block.id == BlockId::ModuleFrame)
+        .filter(|(_, block)| is_filling(block.id))
         .map(|(cell, _)| cell.to_array())
         .collect();
     let cores = cores(blocks.iter().copied());
     if loose.is_empty() && cores.is_empty() {
         return settled;
     }
-    let mut missing: BTreeMap<[i32; 3], Vec<IVec3>> = BTreeMap::new();
+    let mut missing: BTreeMap<[i32; 3], (Vec<IVec3>, Vec<IVec3>)> = BTreeMap::new();
     for (at, block) in &cores {
         let module = Module::of(block.id).expect("a core");
         let frames: Vec<IVec3> = module
@@ -189,17 +552,21 @@ pub fn settle(grid: &mut ChunkMap, blocks: &[(IVec3, BlockData)]) -> Settled {
                 loose.remove(&cell.to_array());
             }
         } else {
-            missing.insert(at.to_array(), frames);
+            missing.insert(at.to_array(), (frames, module.curtains_at(*at, block)));
         }
     }
-    for (at, frames) in missing {
+    for (at, (frames, curtains)) in missing {
         let at = IVec3::from_array(at);
         let free = |cell: &IVec3| super::in_grid(*cell) && grid.get_block(*cell).is_none();
         if frames.iter().all(free) {
-            let frame = BlockData::new(BlockId::ModuleFrame, BlockDirection::Front);
             for cell in frames {
+                let filling = if curtains.contains(&cell) {
+                    BlockId::AirCurtain
+                } else {
+                    BlockId::ModuleFrame
+                };
                 super::load_chunk(grid, crate::world::global_block_to_chunk_pos(&cell));
-                grid.set_block(cell, frame);
+                grid.set_block(cell, BlockData::new(filling, BlockDirection::Front));
                 settled.changed.insert(cell.to_array());
             }
             continue;

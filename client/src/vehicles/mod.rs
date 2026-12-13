@@ -9,6 +9,7 @@
 //! (`overlay`).
 
 mod effects;
+mod ghost;
 mod mesh;
 pub mod modules;
 mod moving;
@@ -16,6 +17,7 @@ mod overlay;
 pub mod pilot;
 pub mod plumes;
 pub mod power_view;
+pub mod ships;
 mod smoke;
 mod track;
 
@@ -58,6 +60,8 @@ pub fn vehicles_plugin(app: &mut App) {
             overlay::overlay_plugin,
             plumes::plumes_plugin,
             power_view::power_view_plugin,
+            ghost::ghost_plugin,
+            ships::ships_plugin,
         ))
         // Read while the world loads too: the vehicles near the player when it joins (one saved
         // with the world) are told then, once
@@ -83,6 +87,7 @@ pub fn vehicles_plugin(app: &mut App) {
                     modules::dress_modules,
                     modules::run_modules,
                     modules::move_nodes,
+                    modules::swap_meshes,
                     plumes::light_plumes,
                     plumes::burn_plumes,
                     plumes::drift_puffs,
@@ -172,6 +177,9 @@ fn apply_vehicle_news(
                 vehicle.chute_open = motion.chute_open;
                 vehicle.charge = motion.charge;
                 vehicle.powered = motion.powered;
+                vehicle.folded = motion.folded;
+                vehicle.heat = f32::from(motion.heat) / 100.0;
+                vehicle.overheated = motion.overheated;
                 let space = solar.as_deref().map(|solar| (solar, clock));
                 tracks.push(motion.id, motions.tick, motion, vehicle, space);
             }

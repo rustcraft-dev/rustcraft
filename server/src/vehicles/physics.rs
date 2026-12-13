@@ -8,13 +8,15 @@ use bevy::math::{IVec3, Quat, Vec3};
 use bevy::prelude::{Res, ResMut, Resource};
 use rapier3d::prelude as r;
 use shared::players::blocks::BrokenBlock;
-use shared::vehicles::{modules, parts::PartKind, Vehicle, VehicleId};
+use shared::vehicles::{
+    modules, parts::PartKind, stages, Vehicle, VehicleId, FOLDED_LEGS, FOLDED_WINGS,
+};
 use shared::world::{
-    dropped_items::void_y, global_block_to_chunk_pos, BlockData, BlockHitbox, ChunkMap,
+    dropped_items::void_y, global_block_to_chunk_pos, BlockData, BlockHitbox, BlockId, ChunkMap,
 };
 use shared::CHUNK_SIZE;
 
-use super::forces;
+use super::{dock, forces, heat};
 use crate::init::RealtimeTick;
 use crate::world::data::ServerWorldMap;
 
@@ -49,6 +51,10 @@ struct Body {
     revision: u64,
     mass_revision: u64,
     anchored: bool,
+    /// What was folded away when its collider was made (`Vehicle::folded`).
+    folded: u8,
+    /// Its solid boosters that burn.
+    lit: Vec<IVec3>,
     frozen: bool,
     /// How it went when it froze (`freeze_over_unloaded`), which it goes on with after.
     held: (r::Vector, r::Vector),
@@ -78,6 +84,7 @@ pub struct VehiclePhysics {
     torn: Vec<Torn>,
     /// How many steps in a row each vehicle has rested on its landing gear (`land_on_gear`).
     landing: HashMap<VehicleId, u32>,
+    docking: dock::Docking,
 }
 
 /// A block an impact tore off a vehicle (`damage`): where its centre was in the world.
@@ -106,6 +113,7 @@ impl Default for VehiclePhysics {
             checked: HashMap::new(),
             torn: Vec::new(),
             landing: HashMap::new(),
+            docking: Default::default(),
         }
     }
 }
@@ -192,14 +200,26 @@ pub fn vehicle_physics_system(
 /// blocks impacts tore off.
 pub fn step(physics: &mut VehiclePhysics, chunks: &mut ChunkMap, tick: u64) -> Vec<Torn> {
     split_vehicles(physics, chunks);
+    if tick.is_multiple_of(FOLD_EVERY) {
+        fold(chunks);
+    }
     land_on_gear(physics, chunks);
+    let VehiclePhysics { docking, grids, .. } = &mut *physics;
+    let docked = dock::step(docking, chunks, &|id| {
+        grids
+            .get(&id)
+            .map_or_else(Vec::new, |grid| grid.parts().to_vec())
+    });
     sync_bodies(physics, chunks);
+    hold_docked(physics, chunks, &docked);
+    burn_boosters(physics, chunks);
     let needed = needed_terrain(physics, chunks);
     sync_terrain(physics, chunks, &needed, tick);
     freeze_over_unloaded(physics, chunks, &needed);
     open_chutes(physics, chunks);
     let burnt = apply_forces(physics, chunks);
     burn_fuel(chunks, &burnt);
+    warm(physics, chunks, &burnt);
     ask_power(chunks, &burnt);
     let VehiclePhysics { world, impacts, .. } = physics;
     world.step_with_events(&(), impacts);
@@ -252,6 +272,140 @@ fn burn_fuel(chunks: &mut ChunkMap, burnt: &[(VehicleId, forces::Push)]) {
     }
 }
 
+/// Warms each vehicle by what its engines gave this step (`forces::Push::warmth`), and cools
+/// it.
+fn warm(physics: &VehiclePhysics, chunks: &mut ChunkMap, pushes: &[(VehicleId, forces::Push)]) {
+    let mut steps = Vec::new();
+    for (id, vehicle) in chunks.vehicles().iter() {
+        let warmth = pushes
+            .iter()
+            .find(|(pushed, _)| *pushed == id)
+            .map_or(0.0, |(_, push)| push.warmth);
+        if warmth <= 0.0 && vehicle.heat <= 0.0 {
+            continue;
+        }
+        let radiators = physics.grids.get(&id).map_or(0, |grid| {
+            let parts = grid.parts().iter();
+            parts.filter(|part| part.kind == PartKind::Radiator).count()
+        });
+        steps.push((
+            id,
+            warmth,
+            radiators,
+            chunks.air_at(vehicle.centre_of_mass()),
+        ));
+    }
+    for (id, warmth, radiators, air) in steps {
+        if let Some(vehicle) = chunks.vehicles_mut().get_mut(id) {
+            heat::step(vehicle, warmth, radiators, air, STEP);
+        }
+    }
+}
+
+/// How many steps apart the legs and the wings of the vehicles are looked at (`fold`).
+const FOLD_EVERY: u64 = 10;
+/// How near the ground a ship lets its landing legs down, in blocks.
+const LEGS_DOWN: i32 = 26;
+/// How fast a ship goes in the air before it folds its solar wings, in blocks a second, and how
+/// thick that air is.
+const WINGS_FOLD_SPEED: f32 = 18.0;
+const WINGS_FOLD_AIR: f32 = 0.15;
+
+/// Folds the landing legs of the vehicles that fly with no ground near under them, and the solar
+/// wings of those that go fast through the air: they come out again by themselves.
+fn fold(chunks: &mut ChunkMap) {
+    let mut folded = Vec::new();
+    for (id, vehicle) in chunks.vehicles().iter() {
+        let has = |legs: bool| {
+            vehicle.blocks().any(|(_, block)| {
+                if legs {
+                    block.id == BlockId::LandingLeg
+                } else {
+                    matches!(block.id, BlockId::SolarWing | BlockId::SolarArray)
+                }
+            })
+        };
+        let mut now = 0;
+        if !vehicle.anchored || vehicle.docked.is_some() {
+            let at = vehicle.centre_of_mass();
+            if has(true) && !over_ground(chunks, vehicle, at) {
+                now |= FOLDED_LEGS;
+            }
+            let fast = vehicle.velocity.length() > WINGS_FOLD_SPEED;
+            if fast && chunks.air_at(at) > WINGS_FOLD_AIR && has(false) {
+                now |= FOLDED_WINGS;
+            }
+        }
+        if now != vehicle.folded {
+            folded.push((id, now));
+        }
+    }
+    for (id, now) in folded {
+        if let Some(vehicle) = chunks.vehicles_mut().get_mut(id) {
+            vehicle.folded = now;
+        }
+    }
+}
+
+/// Whether there is something to land on under `vehicle`, whose centre of mass is at `at`, down
+/// to `LEGS_DOWN` blocks under its lowest point.
+fn over_ground(chunks: &ChunkMap, vehicle: &Vehicle, at: Vec3) -> bool {
+    let down = shared::vehicles::gravity_at(chunks, at).normalize_or_zero();
+    let Some((lo, hi)) = vehicle.world_box().filter(|_| down != Vec3::ZERO) else {
+        return false;
+    };
+    let under = ((hi - lo) / 2.0).dot(down.abs()) as i32 + 1;
+    (0..=under + LEGS_DOWN).any(|below| {
+        chunks
+            .get_block((at + down * below as f32).floor().as_ivec3())
+            .is_some_and(|block| block.get_hitbox() != BlockHitbox::None)
+    })
+}
+
+/// Burns a step of the solid boosters lit, whose vehicles stay awake until they are out.
+fn burn_boosters(physics: &mut VehiclePhysics, chunks: &mut ChunkMap) {
+    for (id, vehicle) in chunks.vehicles_mut().iter_mut() {
+        let Some(body) = physics.bodies.get_mut(&id) else {
+            continue;
+        };
+        body.lit.clear();
+        if body.frozen {
+            continue;
+        }
+        let boosters = physics.grids.get(&id).into_iter().flat_map(|grid| {
+            let parts = grid.parts().iter();
+            parts.filter(|part| part.kind == PartKind::Booster)
+        });
+        for part in boosters {
+            let lit = vehicle.block(part.cell).is_some_and(stages::is_lit);
+            if lit && stages::burn(vehicle, part.cell) {
+                body.lit.push(part.cell);
+            }
+        }
+        if !body.lit.is_empty() {
+            physics.world.wake_up(body.handle, true);
+        }
+    }
+}
+
+/// Puts the bodies of the vehicles a docking port draws or holds (`dock`) where it wants them.
+fn hold_docked(physics: &mut VehiclePhysics, chunks: &ChunkMap, held: &[VehicleId]) {
+    for id in held {
+        let Some((body, vehicle)) = physics.bodies.get(id).zip(chunks.vehicles().get(*id)) else {
+            continue;
+        };
+        if let Some(rb) = physics.world.bodies.get_mut(body.handle) {
+            let pose = r::Pose::from_parts(
+                to_r(vehicle.pose.translation),
+                quat_to_r(vehicle.pose.rotation),
+            );
+            rb.set_position(pose, true);
+            rb.set_linvel(r::Vector::ZERO, true);
+            rb.set_angvel(r::Vector::ZERO, true);
+        }
+    }
+}
+
 /// Records on each vehicle what its electric motors and ion thrusters were asked in a step
 /// (`forces::Push::drive`, `forces::Push::asked`), for its power networks at the next world
 /// tick (`docs/rfcs/electricity-aboard.md`, Ticks, 1): the most asked since the last one.
@@ -294,7 +448,11 @@ const CHUTE_FOLD_SPEED: f32 = 1.0;
 fn land_on_gear(physics: &mut VehiclePhysics, chunks: &mut ChunkMap) {
     let mut touching: Vec<VehicleId> = Vec::new();
     for (id, vehicle) in chunks.vehicles().iter() {
-        if vehicle.anchored || !vehicle.controls.is_idle() {
+        let lit = physics
+            .bodies
+            .get(&id)
+            .is_some_and(|body| !body.lit.is_empty());
+        if vehicle.anchored || lit || !vehicle.controls.is_idle() {
             continue;
         }
         let Some(grid) = physics.grids.get(&id) else {
@@ -483,7 +641,7 @@ fn sync_bodies(physics: &mut VehiclePhysics, chunks: &ChunkMap) {
                 physics.bodies.insert(id, body);
                 physics.grids.insert(id, forces::GridForces::of(vehicle));
             }
-            Some(body) if body.revision != vehicle.revision() => {
+            Some(body) if body.revision != vehicle.revision() || body.folded != vehicle.folded => {
                 rebuild_body(physics, id, vehicle);
                 physics.grids.insert(id, forces::GridForces::of(vehicle));
             }
@@ -534,12 +692,21 @@ fn mass_properties(vehicle: &Vehicle) -> r::MassProperties {
 }
 
 /// The cells of the grid the vehicle collides by: those of the blocks that collide, but the
-/// parts the physics leaves out (`PartKind::is_out_of_collider`).
+/// parts the physics leaves out (`PartKind::is_out_of_collider`) and what is folded away.
 fn collider_cells(vehicle: &Vehicle) -> Vec<r::IVector> {
+    let mut folded = HashSet::new();
+    if vehicle.folded != 0 {
+        for (at, block) in vehicle.blocks().filter(|(_, b)| vehicle.is_folded(b.id)) {
+            if let Some(module) = modules::Module::of(block.id) {
+                folded.extend(module.cells_at(at, &block));
+            }
+        }
+    }
     vehicle
         .blocks()
         .filter(|(_, block)| block.get_hitbox() != BlockHitbox::None)
         .filter(|(_, block)| PartKind::of(block.id).is_none_or(|kind| !kind.is_out_of_collider()))
+        .filter(|(cell, _)| !folded.contains(cell))
         .map(|(cell, _)| r::IVector::new(cell.x, cell.y, cell.z))
         .collect()
 }
@@ -578,6 +745,8 @@ fn make_body(world: &mut r::PhysicsWorld, id: VehicleId, vehicle: &Vehicle) -> B
         revision: vehicle.revision(),
         mass_revision: vehicle.mass_revision(),
         anchored: vehicle.anchored,
+        folded: vehicle.folded,
+        lit: Vec::new(),
         frozen: false,
         held: (r::Vector::ZERO, r::Vector::ZERO),
     }
@@ -597,6 +766,7 @@ fn rebuild_body(physics: &mut VehiclePhysics, id: VehicleId, vehicle: &Vehicle) 
     body.revision = vehicle.revision();
     body.mass_revision = vehicle.mass_revision();
     body.anchored = vehicle.anchored;
+    body.folded = vehicle.folded;
     if let Some(rb) = physics.world.bodies.get_mut(body.handle) {
         rb.set_additional_mass_properties(mass_properties(vehicle), true);
         rb.set_body_type(body_type(vehicle.anchored), true);
@@ -809,7 +979,10 @@ fn apply_forces(physics: &mut VehiclePhysics, chunks: &ChunkMap) -> Vec<(Vehicle
         let push = forces::apply(
             grid,
             &vehicle.controls,
-            forces::Running::of(vehicle),
+            forces::Running {
+                lit: &body.lit,
+                ..forces::Running::of(vehicle)
+            },
             &state,
             chunks,
             &cast,

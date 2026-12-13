@@ -3,7 +3,7 @@
 //! one of their rocket nozzles, the small white one of their maneuvering thrusters, the cyan glow of their ion thrusters fed with power
 //! (`docs/rfcs/electricity-aboard.md`, A10), the spray of a hull going through water, the
 //! dust of their wheels on the ground, and the pieces of the blocks an impact tears off
-//! (`VehicleNews::Torn`). Drawn for every vehicle near the camera, from the controls and the
+//! (`VehicleNews::Torn`), and the dark smoke and the sparks of the modules broken down. Drawn for every vehicle near the camera, from the controls and the
 //! motion the server tells.
 
 use bevy::platform::collections::HashMap;
@@ -12,7 +12,7 @@ use rand::Rng;
 use shared::messages::vehicle::VehicleNews;
 use shared::vehicles::flight::{Axes, Way};
 use shared::vehicles::parts::{parts_of, Part, PartKind};
-use shared::vehicles::{Vehicle, VehicleId};
+use shared::vehicles::{modules, Vehicle, VehicleId, FACES};
 use shared::world::liquid::liquid_height;
 use shared::world::ChunkMap;
 
@@ -40,6 +40,11 @@ const CLEAR_OF_THE_EYE: f32 = 1.2;
 const SPRAY_RATE: f32 = 40.0;
 const DUST_RATE: f32 = 20.0;
 const FULL_SPEED: f32 = 12.0;
+/// Puffs a second of a module broken down, the showers of sparks it throws a second, and the
+/// sparks of each.
+const FAULT_SMOKE_RATE: f32 = 16.0;
+const SHOWERS_RATE: f32 = 1.2;
+const SPARKS: usize = 9;
 /// Below this speed, in blocks/s, a hull throws no spray and a wheel no dust.
 const QUIET_SPEED: f32 = 2.0;
 /// Pieces thrown by each block torn off, and the most blocks shown so.
@@ -52,6 +57,8 @@ const MOST_JETS: usize = 36;
 const SMOKE: [u8; 3] = [92, 90, 88];
 const FLAME: [u8; 3] = [255, 150, 50];
 /// Electricity's cyan (`tools/assetgen/generate_power_blocks.py`).
+const SOOT: [u8; 3] = [38, 36, 36];
+const SPARK: [u8; 3] = [255, 214, 130];
 const ION_GLOW: [u8; 3] = [127, 232, 255];
 const PUFF: [u8; 3] = [196, 222, 255];
 const SPRAY: [u8; 3] = [230, 240, 245];
@@ -107,6 +114,8 @@ pub struct Sources {
     jets: Vec<(Part, Way)>,
     wheels: Vec<Part>,
     keel: Vec<IVec3>,
+    /// For each module broken down, the middles of the open faces of its cells, and their ways out.
+    faults: Vec<Vec<(Vec3, Vec3)>>,
 }
 
 impl Sources {
@@ -140,8 +149,31 @@ impl Sources {
                 .collect(),
             wheels: kind(PartKind::Wheel),
             keel,
+            faults: faults_of(vehicle),
         }
     }
+}
+
+/// Where each module of `vehicle` broken down smokes (`Sources::faults`).
+fn faults_of(vehicle: &Vehicle) -> Vec<Vec<(Vec3, Vec3)>> {
+    modules::cores(vehicle.blocks())
+        .into_iter()
+        .filter(|(_, block)| modules::is_faulty(block))
+        .filter_map(|(at, block)| {
+            let module = modules::Module::of(block.id)?;
+            Some(
+                module
+                    .cells_at(at, &block)
+                    .into_iter()
+                    .flat_map(|cell| FACES.map(|way| (cell, way)))
+                    .filter(|(cell, way)| vehicle.block(*cell + *way).is_none())
+                    .map(|(cell, way)| (cell.as_vec3() + 0.5 + way.as_vec3() * 0.5, way.as_vec3()))
+                    .collect::<Vec<_>>(),
+            )
+        })
+        .filter(|faces| !faces.is_empty())
+        .take(MOST_SOURCES)
+        .collect()
 }
 
 /// How many particles to throw this frame at `rate` a second: the whole ones, and one more by
@@ -258,6 +290,42 @@ pub fn throw_particles(
                     rng.gen_range(0.12..0.25) * scale,
                     out * rng.gen_range(6.0..10.0) * scale + spread + vehicle.velocity,
                 ));
+            }
+        }
+        // the modules broken down: dark smoke out of their sides, and a shower of sparks at times
+        for faces in &parts.faults {
+            let soot = looks.material(&mut materials, SOOT, false);
+            let spark = looks.material(&mut materials, SPARK, true);
+            for _ in 0..count(FAULT_SMOKE_RATE, secs, &mut rng) {
+                let (at, way) = faces[rng.gen_range(0..faces.len())];
+                commands.queue(spawn_particle(
+                    cube.clone(),
+                    soot.clone(),
+                    pose.to_world(at),
+                    rng.gen_range(1.0..2.0),
+                    rng.gen_range(0.3..0.7),
+                    up * rng.gen_range(0.8..1.6) + pose.dir_to_world(way) * 0.5 + vehicle.velocity,
+                ));
+            }
+            for _ in 0..count(SHOWERS_RATE, secs, &mut rng) {
+                let (at, way) = faces[rng.gen_range(0..faces.len())];
+                for _ in 0..SPARKS {
+                    let spread = Vec3::new(
+                        rng.gen_range(-1.0..1.0),
+                        rng.gen_range(-1.0..1.0),
+                        rng.gen_range(-1.0..1.0),
+                    );
+                    commands.queue(spawn_particle(
+                        cube.clone(),
+                        spark.clone(),
+                        pose.to_world(at),
+                        rng.gen_range(0.15..0.4),
+                        rng.gen_range(0.07..0.15),
+                        pose.dir_to_world(way) * rng.gen_range(2.0..5.0)
+                            + spread * 2.0
+                            + vehicle.velocity,
+                    ));
+                }
             }
         }
         let speed = vehicle.velocity.length();

@@ -10,6 +10,7 @@ use bevy::math::IVec3;
 
 use super::blocks::BlockHitbox;
 use super::palette::Form;
+use super::power::state::LIVE;
 use super::{global_block_to_chunk_pos, BlockData, BlockId, ChunkMap, ItemId};
 
 /// The most cells a room holds: a fill that reaches more is open (`Fill::sealed`).
@@ -36,6 +37,8 @@ pub fn seals(block: &BlockData) -> bool {
     match block.id.form() {
         Some(Form::Door { open, .. } | Form::Trapdoor { open } | Form::FenceGate { open }) => !open,
         Some(Form::Pane) => true,
+        // a curtain of air, while it has power
+        _ if block.id == BlockId::AirCurtain => block.level & LIVE != 0,
         _ => block.id.get_hitbox() == BlockHitbox::FullBlock,
     }
 }

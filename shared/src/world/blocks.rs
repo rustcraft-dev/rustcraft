@@ -720,8 +720,40 @@ engine_blocks! {
     LandingLeg,
     /// Seven blocks of solar panels on a boom.
     SolarWing,
+    /// An engine of 5 by 5 by 9 blocks that heats its ergol on an atom: it burns little, and
+    /// heats its ship.
+    NuclearEngine,
+    /// A booster of 3 by 3 by 9 that carries its own fuel: once lit, it burns to its end.
+    SolidBooster,
+    /// A ring of 5 by 5 that cuts a ship in two when its stage is dropped.
+    Decoupler,
+    /// One of 3 by 3, which a booster hangs from.
+    SlimDecoupler,
+    /// A corridor of a station, 5 by 5 by 5, open at both ends.
+    Corridor,
+    /// A node of corridors, open on its four sides.
+    Junction,
+    /// A length of corridor shut by a curtain of air at each end.
+    Airlock,
+    /// A dome of glass over the end of a corridor.
+    Dome,
+    /// A wide section of a station to live in, 7 by 7 by 9.
+    Habitat,
+    /// The port by which a ship holds to a station, or to another ship.
+    DockingPort,
+    /// A beam of 3 by 3 by 6.
+    Truss,
+    /// A solar wing of fourteen blocks by five.
+    SolarArray,
+    /// A panel that takes the heat of the engines out to the sky.
+    Radiator,
     /// What fills the other cells of a module.
     ModuleFrame,
+    /// A cell of a curtain of air: a player walks through it, and it holds the air while its
+    /// module has power.
+    AirCurtain,
+    /// Builds a ship from a plan, module by module.
+    ShipGantry,
 }
 
 impl BlockId {

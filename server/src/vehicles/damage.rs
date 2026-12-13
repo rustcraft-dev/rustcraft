@@ -9,7 +9,7 @@ use std::sync::Mutex;
 
 use bevy::math::{IVec3, Vec3};
 use rapier3d::prelude as r;
-use shared::vehicles::{Vehicle, VehicleId};
+use shared::vehicles::{modules, Vehicle, VehicleId};
 
 use super::physics::from_r;
 
@@ -17,6 +17,8 @@ use super::physics::from_r;
 pub const IMPACT_G: f32 = 20.0;
 /// How many times its weight more an impact must be to break a block, per point of hardness.
 const G_PER_HARDNESS: f32 = 10.0;
+/// How many times what breaks a module down tears it off.
+const TORN_OFF: f32 = 2.5;
 /// The most blocks one contact breaks in a step.
 const MOST_BROKEN: usize = 3;
 
@@ -111,7 +113,8 @@ pub fn touched_cells(points: &[(Vec3, Vec3)]) -> Vec<IVec3> {
 
 /// Breaks the blocks of `vehicle` at `cells` that an impact of `force` does not stand: one whose
 /// hardness is `h` breaks past `IMPACT_G + G_PER_HARDNESS * h` times the vehicle's weight; an
-/// unbreakable block never. Returns the blocks broken, `MOST_BROKEN` at most.
+/// unbreakable block never. A module (`vehicles::modules`) breaks down there, and goes past
+/// `TORN_OFF` times that. Returns the blocks broken, `MOST_BROKEN` at most.
 pub fn break_cells(
     vehicle: &mut Vehicle,
     cells: &[IVec3],
@@ -130,11 +133,21 @@ pub fn break_cells(
         let Some(block) = vehicle.block(cell).copied() else {
             continue;
         };
+        // a module breaks down before it is torn off
+        let module = modules::core_at(&vehicle.grid, cell);
+        let of = module.map_or(block, |(_, core)| core);
         // None is unbreakable
-        let breaks = block
-            .id
-            .get_hardness()
-            .is_some_and(|hardness| severity > IMPACT_G + G_PER_HARDNESS * hardness);
+        let Some(hardness) = of.id.get_hardness() else {
+            continue;
+        };
+        let limit = IMPACT_G + G_PER_HARDNESS * hardness;
+        if let Some((core, _)) = module.filter(|_| severity <= limit * TORN_OFF) {
+            if severity > limit && !modules::is_faulty(&of) {
+                modules::set_fault(vehicle, core, true);
+            }
+            continue;
+        }
+        let breaks = severity > limit;
         if breaks && vehicle.set_block(cell, None).unwrap_or(false) {
             broken.push((cell, block));
         }
@@ -153,6 +166,7 @@ pub fn vehicle_of(world: &r::PhysicsWorld, collider: r::ColliderHandle) -> Optio
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shared::vehicles::parts::facing_block;
     use shared::vehicles::VehiclePose;
     use shared::world::{BlockData, BlockDirection, BlockId};
 
@@ -164,6 +178,30 @@ mod tests {
             (Vec3::new(2.9, 1.0, 3.1), Vec3::Y),
         ]);
         assert_eq!(cells, vec![IVec3::new(2, 0, 3)]);
+    }
+
+    /// The bug caught: a crash that leaves an engine whole, or takes it off at the first knock.
+    #[test]
+    fn a_module_breaks_down_before_it_is_torn_off() {
+        let mut vehicle = Vehicle::from_blocks(
+            [
+                (
+                    IVec3::ZERO,
+                    BlockData::new(BlockId::VehicleCore, BlockDirection::Front),
+                ),
+                (IVec3::Y, facing_block(BlockId::TankSection, IVec3::Y)),
+            ],
+            VehiclePose::default(),
+        );
+        let weight = weight(&vehicle);
+        // a cell of its side
+        let side = [IVec3::new(2, 2, 0)];
+        let limit = IMPACT_G + G_PER_HARDNESS * BlockId::TankSection.get_hardness().unwrap();
+        assert!(break_cells(&mut vehicle, &side, weight * (limit + 1.0)).is_empty());
+        assert!(modules::is_faulty(vehicle.block(IVec3::Y).unwrap()));
+        let torn = weight * (limit * TORN_OFF + 1.0);
+        assert!(!break_cells(&mut vehicle, &side, torn).is_empty());
+        assert!(vehicle.block(IVec3::Y).is_none());
     }
 
     #[test]

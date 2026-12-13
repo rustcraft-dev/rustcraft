@@ -85,7 +85,8 @@ mod tests {
     use shared::vehicles::blueprint::Blueprint;
     use shared::vehicles::flight::Flight;
     use shared::vehicles::modules;
-    use shared::vehicles::parts::facing_block;
+    use shared::vehicles::parts::{self, facing_block};
+    use shared::vehicles::stages::{self, Staged};
     use shared::vehicles::{fuel::MAX_FUEL, Controls, Vehicle, VehiclePose};
     use shared::world::power::{PowerCell, PowerKind};
     use shared::world::{BlockData, BlockDirection, BlockId, WeatherKind};
@@ -94,7 +95,7 @@ mod tests {
     /// A flat stone ground, its top at y = 0, under a wide strip of loaded chunks.
     fn ground() -> ChunkMap {
         let mut chunks =
-            ChunkMap::with_loaded_region(IVec3::new(-48, -16, -160), IVec3::new(47, 47, 47));
+            ChunkMap::with_loaded_region(IVec3::new(-48, -16, -160), IVec3::new(47, 111, 47));
         chunks.fill_box(
             IVec3::new(-48, -4, -160),
             IVec3::new(47, -1, 47),
@@ -513,6 +514,10 @@ mod tests {
             let at = VehiclePose::at(Vec3::new(0.0, 12.0, 0.0));
             let mut ship = Vehicle::from_blocks(blocks, at);
             assert!(ship.take_refused().is_empty(), "the {name} lacks modules");
+            // a station stays where it is
+            if !ship.blocks().any(|(_, block)| parts::is_cockpit(block.id)) {
+                continue;
+            }
             ship.set_ergol(shared::vehicles::ergol::capacity(&ship));
             let batteries: Vec<_> = ship
                 .blocks()
@@ -525,6 +530,9 @@ mod tests {
                     ..Default::default()
                 };
                 ship.grid.insert_power_cell(cell, cell_of);
+            }
+            if ship.blocks().any(|(_, b)| b.id == BlockId::SolidBooster) {
+                assert_eq!(stages::next_stage(&mut ship).0, Staged::Lit);
             }
             ship.controls.rise = 1.0;
             ship.controls.flight = Some(Flight {

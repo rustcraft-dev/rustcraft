@@ -99,8 +99,9 @@ impl PowerKind {
     /// `docs/rfcs/electricity.md`, which `electricity.ron` repeats.
     pub fn default_props(self) -> PowerProps {
         let (watts, capacity_kj, cost_kj) = match self {
-            Self::Cable | Self::Pole | Self::Breaker | Self::Frame => (0, 0, 0),
+            Self::Cable | Self::Pole | Self::Breaker | Self::Frame | Self::Booster => (0, 0, 0),
             Self::Pumps => (4000, 0, 0),
+            Self::Curtain => (200, 0, 0),
             Self::Generator => (1500, 0, 0),
             Self::Solar => (150, 0, 0),
             Self::Wind => (1200, 0, 0),

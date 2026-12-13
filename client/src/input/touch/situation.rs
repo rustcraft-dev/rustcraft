@@ -24,6 +24,8 @@ use crate::world::ClientWorldMap;
 const SHOT_REACH: f32 = 40.0;
 /// The fall, in blocks, from which a roll at the landing is worth its button.
 const ROLL_FALL: f32 = 3.0;
+/// How far from a ship its power and the mirror of its building have their buttons, in blocks.
+const SHIP_REACH: f32 = 6.0;
 
 /// What stands under the crosshair, within the reach of a blow and before any block.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,6 +61,8 @@ pub struct Situation {
     pub flying: bool,
     pub can_fly: bool,
     pub seat: Option<Seat>,
+    /// Whether the player is aboard a ship, or close enough to build on it.
+    pub near_ship: bool,
     /// Whether a press of the slide and roll key would slide, roll or dodge now.
     pub slides: bool,
     pub jetpack: bool,
@@ -129,6 +133,11 @@ impl Eyes<'_, '_> {
             flying: player.is_flying,
             can_fly: player.game_mode.can_fly(),
             seat,
+            near_ship: player.deck.is_some()
+                || self.world.as_ref().is_some_and(|world| {
+                    let mut near = world.blocks.vehicles().near(player.position, SHIP_REACH);
+                    near.any(|(_, vehicle)| flight::is_ship(vehicle))
+                }),
             slides: walks
                 && (player.footwork.sliding
                     || (player.is_sprinting && player.may(AccessoryMove::Slide))

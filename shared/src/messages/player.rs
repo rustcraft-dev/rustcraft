@@ -59,6 +59,9 @@ pub enum NetworkAction {
     /// Sent while the player steps onto whole blocks without jumping, as the fingers play
     /// (`movement`), unless the rules forbid it (`WorldRules::auto_stepping`).
     AutoStep,
+    /// Sent with every input while the builder's mirror is on: what is placed on a vehicle is
+    /// placed on its other side too (`vehicles::building`).
+    Mirror,
 }
 
 /// How far a stick is pushed, in 127ths of its way: `x` to the right, `y` forward.

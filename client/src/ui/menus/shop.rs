@@ -141,7 +141,7 @@ fn command(view: &ShopView, id: u32) -> WaitingRoomCommand {
 }
 
 /// How many of `item` the player carries.
-fn carried(inventory: &Inventory, item: ItemId) -> u32 {
+pub(super) fn carried(inventory: &Inventory, item: ItemId) -> u32 {
     inventory
         .inner
         .values()
@@ -302,7 +302,12 @@ fn show_shop(
     }
 }
 
-fn text(content: impl Into<String>, size: f32, color: Color, font: &Handle<Font>) -> impl Bundle {
+pub(super) fn text(
+    content: impl Into<String>,
+    size: f32,
+    color: Color,
+    font: &Handle<Font>,
+) -> impl Bundle {
     (
         Text::new(content),
         TextFont {
@@ -316,7 +321,7 @@ fn text(content: impl Into<String>, size: f32, color: Color, font: &Handle<Font>
 }
 
 /// The icon of `item`, `size` wide, hidden when the atlas has none.
-fn item_icon(
+pub(super) fn item_icon(
     item: ItemId,
     size: f32,
     materials: &MaterialResource,

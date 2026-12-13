@@ -1,7 +1,7 @@
 # Ship modules
 
-Status: proof of concept, 2026-12-13, on `feat/ship-engines`; not merged. The study, in French, is
-an artifact given to the owner.
+Status: implemented 2026-12-13, on `feat/ship-engines`. The study, in French, is an artifact given
+to the owner.
 
 Until now each part of a rocket was one cube, its nozzle too. A **module** is a part that spans
 several blocks and is drawn by one voxel model: an engine one stands under, a tank section, a
@@ -57,8 +57,61 @@ blocks (`PowerMsg::Ship`), and nothing is sent while the view is off.
   ships, smoke on the ground, a trail, and the shake of the camera.
 - `just assetgen run ship_modules` builds the models and the icons at a sixteenth of a block.
 
-## Left to do
+Each node of a model has a twin named `<node>_far`, of voxels four times as wide, which
+`swap_meshes` draws past 72 blocks.
 
-- A lighter model far away: the heavy engine has about 100 000 triangles.
-- The cells of a leg or of a solar wing stay when it is folded.
-- Balance in survival: recipes, ergol and power are first guesses.
+## Out of the way
+
+Off the ground and out of reach of it, the legs fold; in thick air at speed, the solar wings and
+arrays do (`Vehicle::folded`, told to the clients). A folded part leaves the collider, and folded
+wings give no power.
+
+## Stages
+
+`vehicles/stages.rs`. A solid booster burns its own powder for 40 s from the moment it is lit; what
+it burnt is in its `PowerCell`, and whether it burns in its block's `level`. A decoupler cuts off
+what only it joins to the cockpit. One key (`GameAction::Stage`, `ShipMsg::Stage`) lights the
+boosters of the part to drop next, then drops it: the decouplers that drop the least go first, so
+that the boosters aside go before the stage under them. An engine whose mouth is against another
+block of its ship, as that of an upper stage, does not burn (`modules::is_covered`).
+
+## Stations
+
+A hollow module is a ring around a room: corridor, junction, airlock, dome, habitat, docking port.
+Its core is under its opening, in the middle of its floor. A module placed in the world with room
+for all its cells founds an anchored vehicle, so a station needs no Vehicle Core.
+
+- **Air** (`server/src/vehicles/air.rs`): the sealed rooms of a grid are found again when it changes
+  and once a second. The habitats and the air regenerators aboard fill them on power. The curtains
+  of an airlock and of a docking port are `AirCurtain` blocks, which hold the air and let players
+  through while they are `LIVE`.
+- **Docking** (`server/src/vehicles/dock.rs`): an idle ship whose port comes within 2.2 blocks of
+  that of an anchored vehicle, facing it and slower than 4 blocks/s, is drawn into line and held. Its
+  batteries take 40 kW of the station's and its tanks 5 ergol a tick. Any throttle lets go.
+
+## Breakdowns
+
+- The consumers aboard are served by rank: the air, the curtains, the devices, the engines last.
+- An impact breaks a module down (`modules::FAULT`) before it tears it off, past 2.5 times its
+  limit. Broken down, it does nothing and carries no power, so a hull hit in its middle is cut in
+  two networks. An iron ingot repairs it.
+- The big engines warm the ship (`server/src/vehicles/heat.rs`), the hull and the radiators cool
+  it. At its limit, its engines are held to 0.3 until it is back at 0.7.
+
+## Yard
+
+- The module in hand shows where it would go, green or red (`building::preview`,
+  `client/src/vehicles/ghost.rs`). `modules::aligned` puts it on the axis of the module aimed at;
+  sneaking leaves it where the click is.
+- The mirror (`GameAction::Mirror`, `NetworkAction::Mirror`) adds its twin across the plane of the
+  helm.
+- The gantry (`server/src/vehicles/gantry.rs`, `client/src/ui/menus/gantry.rs`) builds a plan, a
+  prefab with modules or a saved blueprint, a part every 5 ticks, from its builder's inventory
+  within 64 blocks or the chests beside it. It goes on with a ship unfinished or damaged.
+
+## Limits
+
+- A module placed in the world without room for its cells stays a crate.
+- The gantries at work are not saved: the same plan built again goes on.
+- Getting out of a capsule standing on its legs is a fall: a right click on a leg takes one up, the
+  way down is the jetpack or a ladder.

@@ -20,7 +20,7 @@ Wear the four pieces, the [[SpaceHelmet|space helmet]], the [[SpaceSuit|space su
 A room closed on every side holds air. Every full block seals, glass and glass panes too, and a closed door or trapdoor; a slab, a stair, a torch or a ladder leaves a hole. A room may hold up to 4 096 cells of air.
 
 - The [[AirGenerator|air generator]] burns [[Ice|ice]] and snow as a furnace burns coal, and fills the room it stands in: a big room in under two minutes, a block of ice burning for twenty seconds. Its screen tells how many cells the room holds and how full it is, or that it is not sealed.
-- The [[AirRegenerator|air regenerator]] fills its room on [[guide:electricity|power]] instead of ice: it draws 1 kW and adds half as much air as an air generator, a big room in under four minutes, slower when its network is starved. Its vent faces you as you place it, and breathes into the room in front of it, or one beside it when that cell is walled. It needs a sealed room: in a room full of air it asks for no power, and with no sealed room it says *Not sealed*. On a vehicle it does nothing.
+- The [[AirRegenerator|air regenerator]] fills its room on [[guide:electricity|power]] instead of ice: it draws 1 kW and adds half as much air as an air generator, a big room in under four minutes, slower when its network is starved. Its vent faces you as you place it, and breathes into the room in front of it, or one beside it when that cell is walled. It needs a sealed room: in a room full of air it asks for no power, and with no sealed room it says *Not sealed*. Aboard a ship or a station, it fills the rooms of the hull the same way.
 - Once the room is full, take off the helmet: you breathe its air, and the bottle fills.
 - Break a wall, or open a door to the void, and the room leaks: its air goes with a hiss, and the things lying on its floor are swept toward the hole.
 - A door between two rooms shares their air when it opens.
@@ -83,6 +83,33 @@ Fill the tanks, sit in the capsule, lift the anchor and hold Jump to climb. In s
 - The **ship modules** take several blocks and go end to end. The big rocket engines and the ion drive need power as well as, or in place of, ergol: touch them to the hull of a ship that has a service section.
 - **Ship power view** (comma by default) shows the power of the nearest ship through its hull: green makes it, blue stores it, orange takes it, red lacks it.
 - In Creative, */vehicle spawn albatross* launches a tall rocket, and */vehicle spawn kestrel* a fast ship.
+
+- **Where a module goes** shows before you place it: green where it has room, red where it has none. It lines up with the module you aim at; sneak to place it freely. With the **builder's mirror** on (N by default), each module comes with its twin on the other side of the ship.
+- A hard landing **breaks modules down** before it tears them off. A module broken down does nothing and cuts the power that ran through it: right-click it with an [[IronIngot|iron ingot]] to repair it.
+- When the power runs short, the air is served first, then the instruments, and the engines last.
+- The big engines **heat** the ship, the nuclear one most of all. Too hot, they are held to a third until it cools. A [[Radiator|radiator]] cools it: two let a nuclear engine run for good.
+
+## Stages
+
+A rocket that drops what it has emptied flies higher. In Creative, */vehicle spawn condor* launches one.
+
+- The [[SolidBooster|solid booster]] needs no ergol and no power. Lit, it burns at full for forty seconds, and only dropping it puts it out. Hang it on the side of a hull with a [[SlimDecoupler|slim decoupler]].
+- The [[Decoupler|decoupler]] goes between two stages. An engine over one waits: it burns only once the stage under it is gone.
+- **One key does it all** (B by default, at the helm): it lights the boosters, then drops them, then drops the stage under you. The instruments count the stages left.
+
+## Stations
+
+The modules of a station are rooms you walk through, with their own light. Place one in the open and it stays where it is, then go on from its ends.
+
+- The [[Habitat|habitat]] makes its own air on power, and fills the rooms around it. The [[Corridor|corridor]], the [[Junction|junction]] with its four sides and the [[Dome|glass dome]] join it.
+- The [[Airlock|airlock]] and the [[DockingPort|docking port]] close their openings with a curtain of air: you walk through it, the air does not, while there is power.
+- **To dock**, come slowly with the port of your ship facing that of the station, and let go of the controls: within two blocks they draw each other in. Your batteries and your tanks fill from the station's. Any throttle lets go.
+- The [[SolarArray|solar array]] gives three times the power of a solar wing, and the [[Truss|truss]] carries it away from the hull.
+- In Creative, */vehicle spawn haven* launches a station and */vehicle spawn swift* a shuttle that docks at it.
+
+## The gantry
+
+The [[ShipGantry|ship gantry]] builds a whole ship from a plan, in front of it: a ship of the game, or a blueprint you saved. Right-click it, choose a plan and press Build. It takes the parts from you while you are near, and from the chests beside it, and it waits for what is missing. Build the same plan again and it goes on with a ship unfinished, or repairs one that lost parts.
 
 ## Good to know
 

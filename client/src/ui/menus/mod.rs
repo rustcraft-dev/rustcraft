@@ -6,6 +6,7 @@ pub mod connecting;
 pub mod death;
 pub mod friends;
 pub mod game_night;
+pub mod gantry;
 pub mod home;
 pub mod hub_update;
 pub mod journal;

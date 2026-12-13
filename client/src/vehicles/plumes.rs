@@ -35,7 +35,19 @@ struct Fire {
     length: f32,
     half_width: f32,
     height: f32,
-    ion: bool,
+    style: Style,
+}
+
+/// What a plume is made of, as `plume.wgsl` numbers it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Style {
+    Flame = 0,
+    /// The beam of an ion drive.
+    Beam = 1,
+    /// The thick fire of a solid booster.
+    Solid = 2,
+    /// The pale hydrogen of a nuclear engine.
+    Hydrogen = 3,
 }
 
 impl Fire {
@@ -47,7 +59,7 @@ impl Fire {
                 length: 27.0,
                 half_width: 13.0,
                 height: 32.0,
-                ion: false,
+                style: Style::Flame,
             },
             PartKind::MainEngine => Self {
                 mouth: 3.85,
@@ -55,7 +67,7 @@ impl Fire {
                 length: 15.0,
                 half_width: 7.0,
                 height: 18.0,
-                ion: false,
+                style: Style::Flame,
             },
             PartKind::IonDrive => Self {
                 mouth: 2.6,
@@ -63,7 +75,23 @@ impl Fire {
                 length: 12.0,
                 half_width: 2.4,
                 height: 12.5,
-                ion: true,
+                style: Style::Beam,
+            },
+            PartKind::NuclearEngine => Self {
+                mouth: 8.7,
+                radius: 2.0,
+                length: 34.0,
+                half_width: 12.0,
+                height: 38.0,
+                style: Style::Hydrogen,
+            },
+            PartKind::Booster => Self {
+                mouth: 8.9,
+                radius: 1.0,
+                length: 19.0,
+                half_width: 7.0,
+                height: 22.0,
+                style: Style::Solid,
             },
             PartKind::Nozzle => Self {
                 mouth: 0.97,
@@ -71,7 +99,7 @@ impl Fire {
                 length: 6.0,
                 half_width: 2.6,
                 height: 7.2,
-                ion: false,
+                style: Style::Flame,
             },
             PartKind::Maneuvering => Self {
                 mouth: 0.72,
@@ -79,7 +107,7 @@ impl Fire {
                 length: 2.2,
                 half_width: 1.2,
                 height: 2.8,
-                ion: false,
+                style: Style::Flame,
             },
             PartKind::IonThruster => Self {
                 mouth: 0.9,
@@ -87,7 +115,7 @@ impl Fire {
                 length: 4.2,
                 half_width: 0.8,
                 height: 4.4,
-                ion: true,
+                style: Style::Beam,
             },
             _ => return None,
         })
@@ -241,10 +269,10 @@ pub(super) fn light_plumes(
         let glow = commands
             .spawn((
                 PointLight {
-                    color: if fire.ion {
-                        Color::srgb(0.4, 0.9, 1.0)
-                    } else {
-                        Color::srgb(1.0, 0.62, 0.3)
+                    color: match fire.style {
+                        Style::Beam => Color::srgb(0.4, 0.9, 1.0),
+                        Style::Hydrogen => Color::srgb(0.7, 0.72, 1.0),
+                        Style::Flame | Style::Solid => Color::srgb(1.0, 0.62, 0.3),
                     },
                     intensity: 0.0,
                     range: fire.radius * 12.0,
@@ -410,7 +438,7 @@ pub(super) fn burn_plumes(
                     reach.unwrap_or(1e4),
                     fire.half_width,
                 ),
-                state: Vec4::new(throttle, air, plume.flash, f32::from(u8::from(fire.ion))),
+                state: Vec4::new(throttle, air, plume.flash, fire.style as u8 as f32),
                 look: Vec4::new(
                     bright,
                     steps,
@@ -419,7 +447,7 @@ pub(super) fn burn_plumes(
                 ),
             };
         }
-        let level = if fire.ion {
+        let level = if fire.style == Style::Beam {
             8.0 + fire.radius * 4.5
         } else {
             9.0 + fire.radius * 8.0
@@ -430,7 +458,7 @@ pub(super) fn burn_plumes(
             .push(at.extend(level * (0.5 + 0.5 * throttle) * flicker));
         let Some(eye) = eye else { continue };
         let distance = eye.distance(mouth);
-        if fire.ion || distance > SMOKES_WITHIN {
+        if fire.style == Style::Beam || distance > SMOKES_WITHIN {
             continue;
         }
         let long = fire.length * (0.3 + 0.7 * throttle);
@@ -444,6 +472,11 @@ pub(super) fn burn_plumes(
             ground: reach.filter(|reach| *reach < long),
             throttle,
             air,
+            smoky: match fire.style {
+                Style::Solid => 2.2,
+                Style::Hydrogen => 0.35,
+                _ => 1.0,
+            },
         });
         if distance > THROWS_WITHIN {
             continue;
