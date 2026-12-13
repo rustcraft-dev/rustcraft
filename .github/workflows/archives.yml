@@ -4,10 +4,12 @@ name: Archives
 # `archive-windows` and `archive-macos` of the run that calls it: nightly.yml and release.yml, which
 # publish them in a job of their own. macOS is for Apple silicon, signed ad hoc and not notarized
 # (no Apple developer account): its job may fail without holding the others back
-# (tools/dev/nightly_release.py, OPTIONAL_ARCHIVES), and it has no launcher yet.
-# The artifacts of Linux and Windows also hold the launcher of their system (launcher/),
-# `rustcraft-launcher-<system>`, built with its version `0.N` (tools/dev/launcher_version.py), which the workflow returns, and
-# for Linux its AppImage. The artifact `archive-windows-setup` holds the launcher's installer for
+# (tools/dev/nightly_release.py, OPTIONAL_ARCHIVES and OPTIONAL_LAUNCHERS).
+# Each artifact also holds the launcher of its system (launcher/), built with its version `0.N`
+# (tools/dev/launcher_version.py), which the workflow returns: the bare binary
+# `rustcraft-launcher-<system>-x86_64` on Linux and Windows, with the AppImage on Linux; on macOS
+# the bundle `Rustcraft Launcher.app` as `rustcraft-launcher-macos-aarch64.app.tar.gz` (what it
+# updates from) and `.dmg` (launcher/packaging/macos/package.sh). The artifact `archive-windows-setup` holds the launcher's installer for
 # Windows, built on Linux from the Windows launcher.
 # Here the scripts of the build run, with no right to write to the repository.
 on:
@@ -126,6 +128,24 @@ jobs:
         just --version
         rustup toolchain install
 
+    # The one cache of the archives, for macOS alone, where a release build from nothing takes over
+    # 2 h on 3 cores. Read and written by the nightly only (main): a stable release (a tag) is
+    # still built from nothing but its commit, as the archives of Linux and Windows are. The key
+    # changes with the toolchain and the dependencies; an older cache is taken to start from
+    - name: Cache the Rust build (macOS, nightly)
+      if: runner.os == 'macOS' && github.ref == 'refs/heads/main'
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          target
+          launcher/target
+        key: >-
+          archives-macos-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'launcher/Cargo.lock') }}
+        restore-keys: archives-macos-
+
     # rustup is on the runner; the toolchain of rust-toolchain.toml, its Cranelift and the target
     # of the mods come with it. No mold nor clang: .cargo/config.toml sets them for Linux only
     - name: Set up the Rust build (macOS)
@@ -148,17 +168,26 @@ jobs:
 
     # A workspace of its own, with its own Cargo.lock and target/; `cp` is a command of both shells
     - name: Build the launcher
-      if: runner.os != 'macOS'
       env:
         RUSTCRAFT_LAUNCHER_VERSION: ${{ needs.launcher-version.outputs.version }}
-      run: |
-        cargo build --release --manifest-path launcher/Cargo.toml
-        cp launcher/target/release/rustcraft-launcher${{ matrix.exe }} rustcraft-launcher-${{ matrix.system }}-x86_64${{ matrix.exe }}
+      run: cargo build --release --manifest-path launcher/Cargo.toml
+
+    # The bare binary, which the launchers of Linux and Windows update from; macOS takes the bundle
+    - name: Keep the bare launcher (Linux, Windows)
+      if: runner.os != 'macOS'
+      run: cp launcher/target/release/rustcraft-launcher${{ matrix.exe }} rustcraft-launcher-${{ matrix.system }}-${{ matrix.processor }}${{ matrix.exe }}
 
     # appimagetool and the AppImage runtime at the versions and SHA-256 the script pins
     - name: Pack the launcher as an AppImage (Linux)
       if: runner.os == 'Linux'
       run: launcher/packaging/appimage.sh launcher/target/release/rustcraft-launcher rustcraft-launcher-linux-x86_64.AppImage
+
+    # Rustcraft Launcher.app, signed ad hoc, as `.app.tar.gz` and `.dmg`
+    - name: Pack the launcher as an app and a disk image (macOS)
+      if: runner.os == 'macOS'
+      env:
+        VERSION: ${{ needs.launcher-version.outputs.version }}
+      run: launcher/packaging/macos/package.sh launcher/target/release/rustcraft-launcher "$VERSION" .
 
     - name: Keep the archive and the launcher
       uses: actions/upload-artifact@v7
@@ -166,8 +195,10 @@ jobs:
         name: archive-${{ matrix.system }}
         path: |
           rustcraft-${{ inputs.name }}-${{ matrix.system }}-${{ matrix.processor }}.${{ matrix.extension }}
-          rustcraft-launcher-${{ matrix.system }}-x86_64${{ matrix.exe }}
-          rustcraft-launcher-${{ matrix.system }}-x86_64.AppImage
+          rustcraft-launcher-${{ matrix.system }}-${{ matrix.processor }}${{ matrix.exe }}
+          rustcraft-launcher-${{ matrix.system }}-${{ matrix.processor }}.AppImage
+          rustcraft-launcher-${{ matrix.system }}-${{ matrix.processor }}.app.tar.gz
+          rustcraft-launcher-${{ matrix.system }}-${{ matrix.processor }}.dmg
         retention-days: 7
         compression-level: 0
         if-no-files-found: error
