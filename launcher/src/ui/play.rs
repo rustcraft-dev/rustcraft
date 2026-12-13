@@ -421,10 +421,13 @@ fn selector_line(app: &App, installation: &Installation) -> String {
     let mut parts = vec![app
         .version_of(&installation.id)
         .map_or_else(|| "…".into(), |v| version_label(&v))];
-    parts.push(match installation.last_played {
-        Some(at) => i18n::ago(t, at),
-        None => t.never_played.to_string(),
-    });
+    // A shortcut is never played itself: the installation of its version is
+    if !installation.is_shortcut() {
+        parts.push(match installation.last_played {
+            Some(at) => i18n::ago(t, at),
+            None => t.never_played.to_string(),
+        });
+    }
     let folder = app.config.game_folder(&app.layout, installation);
     if let Some(size) = app
         .disk
