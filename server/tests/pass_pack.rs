@@ -837,3 +837,91 @@ fn both_sides_scoring_in_the_same_tick_replay_the_point_and_score_nothing() {
     assert_eq!(score(1), goals, "none from the point replayed");
     assert_eq!(score(2), 0);
 }
+
+/// Footprints, the variant of the waiting room: a road of snow from base to base that falls behind
+/// the feet and comes back, the wool falling with it, around gold that holds.
+#[test]
+fn in_footprints_the_road_falls_under_the_feet_and_comes_back_but_never_its_gold() {
+    let content = content();
+    let hub = hub();
+    let named = |name| BlockId::from_name(name);
+    let (snow, gold) = (named("snow"), named("gold_block"));
+    let mut game = Game::start(content.path(), &hub, &[(1, "ann"), (2, "bob")]);
+    game.option(1, "variant footprints");
+    game.ready(&[1, 2]);
+    for id in 1..=2 {
+        assert_eq!(game.count(id, ItemId::Bow), 0, "{id}");
+        assert_eq!(game.count(id, ItemId::IronSword), 1, "{id}");
+    }
+    let orange = ItemId::from_name("orange_wool").unwrap();
+    let wool = game.count(1, orange);
+    assert!(wool > 0);
+    // the road joins the bases, gold at its middle
+    let whole = |game: &Game| {
+        (-11..=11i32).all(|x| {
+            (-1..=1).all(|z| game.block(x, 64, z) == if x.abs() <= 1 { gold } else { snow })
+        })
+    };
+    assert!(whole(&game));
+
+    // Ann on the snow: the block under her shows it cracks, then falls, the one beside it stays
+    let on_snow = Vec3::new(-4.5, 65.0, 0.5);
+    stand(&mut game.world_map, 1, on_snow);
+    game.tick(1);
+    let cracked = game.block(-5, 64, 0);
+    assert!(cracked.is_some() && cracked != snow, "{cracked:?}");
+    // she waits on the gold, which never falls
+    stand(&mut game.world_map, 1, Vec3::new(0.5, 65.0, 0.5));
+    let mut ticks = 0;
+    while game.block(-5, 64, 0).is_some() {
+        game.tick(1);
+        ticks += 1;
+        assert!(ticks < 5 * 20, "it falls");
+    }
+    assert_eq!(game.block(-5, 64, 1), snow, "the lane beside");
+    ticks = 0;
+    while game.block(-5, 64, 0) != snow {
+        game.tick(1);
+        ticks += 1;
+        assert!(ticks < 10 * 20, "the snow is back");
+    }
+    assert!(whole(&game));
+
+    // her wool falls under the feet too, for good; on it no snow comes
+    let aside = IVec3::new(-5, 64, 3);
+    game.put(1, aside, named("orange_wool").unwrap());
+    game.tick(10 * 20);
+    assert_eq!(
+        game.block(aside.x, aside.y, aside.z),
+        named("orange_wool"),
+        "untrodden, it holds"
+    );
+    stand(&mut game.world_map, 1, Vec3::new(-4.5, 65.0, 3.5));
+    game.tick(1);
+    stand(&mut game.world_map, 1, Vec3::new(0.5, 65.0, 0.5));
+    game.tick(20 * 20);
+    assert_eq!(game.block(aside.x, aside.y, aside.z), None);
+
+    // snow broken by hand comes back as well
+    let broken = IVec3::new(6, 64, -1);
+    game.world_map.chunks.remove_block(broken);
+    game.world_map.mod_events.push(ModEvent::BlockBroken {
+        player: 2,
+        pos: broken,
+        block: snow.unwrap(),
+    });
+    game.tick(1);
+    assert_eq!(game.block(6, 64, -1), None);
+    game.tick(10 * 20);
+    assert!(whole(&game));
+
+    // the next point starts on a whole road, whatever had fallen
+    stand(&mut game.world_map, 1, on_snow);
+    game.tick(30);
+    assert!(!whole(&game));
+    game.drop_into(1, IN_GIVRE_GOAL);
+    game.until_at(2, BOB_START, 10);
+    assert!(whole(&game));
+    assert_eq!(game.count(1, orange), wool);
+    assert!(game.mods.take_notices().is_empty(), "the pack still runs");
+}

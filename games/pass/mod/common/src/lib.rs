@@ -9,13 +9,16 @@
 //! `(x, y, z)` of one base mirrors `(-x, y, z)` of the other. A base is laid in the coordinate
 //! `u`, the distance from the keystone toward the base (`u = x` for Givre, `-x` for Braise).
 //!
-//! The waiting room chooses the variant (`Variant`): Classic, the sword and the bow, or Breach,
-//! the sword and two fireballs a point that blow the bridges up, over a wider keystone.
+//! The waiting room chooses the variant (`Variant`): Classic, the sword and the bow; Breach, the
+//! sword and two fireballs a point that blow the bridges up, over a wider keystone; or Footprints,
+//! a road of snow laid between the bases that falls behind whoever walks on it (`road`).
 //!
 //! A plain library with no import of the game, tested natively: its tests check the map, the
 //! goals, the falls, the corridor and its zones, the starts and the scoring.
 
 use serde::{Deserialize, Serialize};
+
+pub mod road;
 
 /// The height of the bases' floor, the block the players stand on: the height a new player of a
 /// void world stands at (the server's `VOID_SPAWN_HEIGHT`).
@@ -115,9 +118,12 @@ pub const ARROWS: u32 = 3;
 pub const FIREBALL_ITEM: &str = "fireball";
 pub const FIREBALLS: u32 = 2;
 pub const BREACH_WOOL_COUNT: u32 = 32;
-/// The half side of Breach's keystone, wider than Classic's one block: the middle no fireball
-/// takes away.
-pub const BREACH_KEYSTONE_HALF: i32 = 1;
+/// The half side of the wide keystone, Breach's and Footprints's, against Classic's one block: the
+/// middle that neither a fireball nor a step takes away.
+pub const WIDE_KEYSTONE_HALF: i32 = 1;
+/// The wool of a point in Footprints, where the road is there already: a footbridge over a hole, or
+/// a wall across a lane. It falls under the feet as the snow does.
+pub const FOOTPRINTS_WOOL_COUNT: u32 = 12;
 /// A fireball, as Bed Wars's: its speed in blocks a tick, how long it flies at most, the ticks
 /// between two of a player, and its blast (`world::explode`), which breaks the wool within about
 /// 2 blocks and throws the players within `BLAST_REACH`, hurting them `BLAST_DAMAGE` at most,
@@ -132,6 +138,8 @@ pub const BLAST_SELF_DAMAGE: u32 = 1;
 /// A blast this many seconds before a goal or less made the goal, for the measures of a point
 /// (`Point::line`).
 pub const BLAST_BEFORE_GOAL_SECS: u64 = 5;
+/// Players of both sides this near each other met, for the measures of a point: a sword reaches.
+pub const MEET_REACH: f32 = 3.0;
 
 /// The variant of the game, an option of the waiting room; the game never changes it itself.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -141,10 +149,13 @@ pub enum Variant {
     Classic,
     /// The sword, two fireballs a point, half a stack of wool, the keystone 3 by 3.
     Breach,
+    /// The sword and a little wool, on a road of snow that falls behind whoever walks on it, the
+    /// keystone 3 by 3 the one ground that holds.
+    Footprints,
 }
 
 impl Variant {
-    pub const ALL: [Variant; 2] = [Variant::Classic, Variant::Breach];
+    pub const ALL: [Variant; 3] = [Variant::Classic, Variant::Breach, Variant::Footprints];
     /// The id of the option.
     pub const OPTION: &'static str = "variant";
 
@@ -153,6 +164,7 @@ impl Variant {
         match self {
             Variant::Classic => "classic",
             Variant::Breach => "breach",
+            Variant::Footprints => "footprints",
         }
     }
 
@@ -169,13 +181,14 @@ impl Variant {
         match self {
             Variant::Classic => WOOL_COUNT,
             Variant::Breach => BREACH_WOOL_COUNT,
+            Variant::Footprints => FOOTPRINTS_WOOL_COUNT,
         }
     }
 
     /// The fireballs of each player a point.
     pub fn fireballs(self) -> u32 {
         match self {
-            Variant::Classic => 0,
+            Variant::Classic | Variant::Footprints => 0,
             Variant::Breach => FIREBALLS,
         }
     }
@@ -295,12 +308,12 @@ pub fn corridor() -> Zone {
 }
 
 /// The keystone of `variant`, on the floor's height at the middle of the corridor: Classic's one
-/// block (`KEYSTONE`, which the worldgen lays), Breach's 3 by 3 around it (which the game lays).
+/// block (`KEYSTONE`, which the worldgen lays), the others' 3 by 3 around it (which the game lays).
 pub fn keystone(variant: Variant) -> Zone {
     let [x, y, z] = KEYSTONE;
     let half = match variant {
         Variant::Classic => 0,
-        Variant::Breach => BREACH_KEYSTONE_HALF,
+        Variant::Breach | Variant::Footprints => WIDE_KEYSTONE_HALF,
     };
     ([x - half, y, z - half], [x + half, y, z + half])
 }
@@ -453,6 +466,11 @@ pub struct Point {
     pub fired: Vec<u64>,
     /// The tick of its last blast, since its start.
     pub last_blast: Option<u64>,
+    /// The falls into the void, and those through a hole of the road, in Footprints.
+    pub falls: u32,
+    pub falls_through: u32,
+    /// Whether players of both sides came within a sword's reach of each other.
+    pub met: bool,
 }
 
 impl Point {
@@ -473,6 +491,12 @@ impl Point {
         self.last_blast = Some(now.saturating_sub(self.start));
     }
 
+    /// A player fell into the void, `through` a hole of the road or not.
+    pub fn fell(&mut self, through: bool) {
+        self.falls += 1;
+        self.falls_through += u32::from(through);
+    }
+
     /// Whether a blast came `BLAST_BEFORE_GOAL_SECS` or less before a goal at `now`.
     pub fn blast_before_goal(&self, now: u64, end: PointEnd) -> bool {
         let at = now.saturating_sub(self.start);
@@ -483,8 +507,8 @@ impl Point {
     }
 
     /// The line of the server's log of the point of `variant` ended at `now` by `end`: its
-    /// variant, how it ended, its seconds, the second of each fireball and whether a blast made
-    /// its goal.
+    /// variant, how it ended, its seconds, the second of each fireball, whether a blast made its
+    /// goal, its falls, those through a hole of the road, and whether the sides met.
     pub fn line(&self, variant: Variant, now: u64, end: PointEnd) -> String {
         let seconds = |ticks: u64| format!("{:.1}", ticks as f32 / TICKS_PER_SECOND as f32);
         let how = match end {
@@ -494,11 +518,15 @@ impl Point {
         };
         let fired: Vec<String> = self.fired.iter().map(|&tick| seconds(tick)).collect();
         format!(
-            "point: variant {} end {how} seconds {} fireballs [{}] blast_before_goal {}",
+            "point: variant {} end {how} seconds {} fireballs [{}] blast_before_goal {} falls {} \
+             through_road {} met {}",
             variant.id(),
             seconds(now.saturating_sub(self.start)),
             fired.join(" "),
             self.blast_before_goal(now, end),
+            self.falls,
+            self.falls_through,
+            self.met,
         )
     }
 }
@@ -776,7 +804,7 @@ mod tests {
                         );
                         if expected {
                             cells += 1;
-                            if !in_zone(keystone(Variant::Breach), [x, y, z]) {
+                            if [x, y, z] != KEYSTONE {
                                 assert_eq!(cell(x, y, z), Cell::Air, "the corridor is void");
                             }
                         }
@@ -799,11 +827,13 @@ mod tests {
             assert!(can_build(variant, a0 - 1, FLOOR_Y, 0));
             assert!(can_build(variant, a1 + 1, FLOOR_Y, 0));
         }
-        // the keystone the worldgen lays is Classic's; Breach's is wider, around it
+        // the keystone the worldgen lays is Classic's; the others' is wider, around it
         assert_eq!(keystone(Variant::Classic), (KEYSTONE, KEYSTONE));
-        assert!(in_zone(keystone(Variant::Breach), KEYSTONE));
         let width = |([a, _, c], [d, _, f]): Zone| (d - a + 1) * (f - c + 1);
-        assert!(width(keystone(Variant::Breach)) > width(keystone(Variant::Classic)));
+        for wide in [Variant::Breach, Variant::Footprints] {
+            assert!(in_zone(keystone(wide), KEYSTONE));
+            assert!(width(keystone(wide)) > width(keystone(Variant::Classic)));
+        }
         // clearing the corridor stays well within what a fill takes in a call
         let volume = (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1);
         assert!(volume <= 32_768, "{volume}");
@@ -824,6 +854,9 @@ mod tests {
         assert_eq!(Variant::Classic.fireballs(), 0);
         assert!(Variant::Breach.fireballs() > 0);
         assert!(Variant::Breach.wool() < Variant::Classic.wool());
+        // Footprints has its road: no fireball, and less wool than a bridge across takes
+        assert_eq!(Variant::Footprints.fireballs(), 0);
+        assert!(Variant::Footprints.wool() < CORRIDOR_U as u32 * 2);
     }
 
     #[test]
@@ -878,6 +911,10 @@ mod tests {
         let line = point.line(Variant::Breach, soon, PointEnd::Goal(1));
         assert!(line.contains(Variant::Breach.id()) && line.contains(SIDE_NAMES[1]));
         assert!(!line.contains('\n'), "one line of the log");
+        // the falls, those through the road apart
+        point.fell(false);
+        point.fell(true);
+        assert_eq!((point.falls, point.falls_through), (2, 1));
     }
 
     #[test]

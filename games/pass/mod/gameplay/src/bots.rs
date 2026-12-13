@@ -14,7 +14,15 @@
 //! In Breach, a bot throws a fireball at a foe out on the corridor within reach, beyond the
 //! sword's, one at a time, rather than go to meet it; it keeps its last for a foe come over its
 //! half.
+//!
+//! In Footprints, a bot lays nothing: it runs the road along the quickest way that holds
+//! (`common::road::Road::way`), each in the lane it likes, around the trails, jumping the small
+//! holes. It fights on the gold at the middle, where it can stand, and strikes on its way
+//! elsewhere; a defender waits there for a foe who comes. With no way on, it waits on firm
+//! ground for the snow to come back; a wall across every lane, it breaks, never standing long on
+//! one block.
 
+use common::road::ROAD_HALF_Z;
 use common::{
     Variant, BASE_NEAR, CORRIDOR_HALF_Z, CORRIDOR_U, FLOOR_Y, GOAL_FAR, GOAL_NEAR, KEYSTONE,
 };
@@ -35,6 +43,12 @@ const FIRE_REACH: f32 = 16.0;
 const FIRE_NEAREST: f32 = 5.0;
 /// The slot of the fireballs (`Passes::release`).
 const FIREBALL_SLOT: u8 = 2;
+/// How near a foe who comes must be for a defender to wait for it on the gold of Footprints, and
+/// how many cells of its way a bot looks at for a wall.
+const WAIT_REACH: f32 = 8.0;
+const WALL_AHEAD: usize = 5;
+/// The ticks before a block falls at which a bot leaves it, its hand late by some.
+const LEAVE_TICKS: u64 = 9;
 /// What `BotMind::step` holds, for the block it lays (`BotMind::cell`): it sneaks to the edge,
 /// or walks there carelessly.
 const CAREFUL: u32 = 0;
@@ -44,6 +58,7 @@ const DEFENDER: u64 = 0xBA01;
 const CROOKED: u64 = 0xBA02;
 const KINK_AT: u64 = 0xBA03;
 const KINK_SIDE: u64 = 0xBA04;
+const LANE: u64 = 0xBA05;
 const SLIP: u64 = 0xBA11;
 const PAUSE: u64 = 0xBA12;
 
@@ -73,6 +88,13 @@ impl Passes {
         let on_my_half = |at: Vec3| common::u_of(side, at.x.floor() as i32) >= 0;
         let nearest = bot_ai::nearest(ctx, feet, foes, bot);
         let at_hand = nearest.is_some_and(|(_, far)| far <= STRIKE_REACH);
+        if self.variant == Variant::Footprints {
+            let foe = nearest.map(|(foe, far)| (foe, far, at_hand));
+            let orders = self.road_orders(ctx, bot, side, feet, foe, defender);
+            ctx.host.select_slot(bot, 0);
+            ctx.host.order_bot(bot, &orders);
+            return;
+        }
         // Breach: a fireball at a foe out on the corridor, at its feet, rather than a walk to it
         if let Some(target) = self.fireball_target(ctx, index, feet).filter(|_| !at_hand) {
             ctx.host.select_slot(bot, FIREBALL_SLOT);
@@ -184,6 +206,105 @@ impl Passes {
         ctx.host.order_bot(bot, &orders);
     }
 
+    /// The orders of the bot `bot` of `side` in Footprints, its feet at `feet`; `foe` the nearest
+    /// one, how far it is and whether the sword reaches it.
+    fn road_orders(
+        &self,
+        ctx: &Ctx,
+        bot: PlayerId,
+        side: usize,
+        feet: Vec3,
+        foe: Option<(PlayerId, f32, bool)>,
+        defender: bool,
+    ) -> Orders {
+        let other = 1 - side;
+        let now = ctx.now();
+        let (x, z) = (feet.x.floor() as i32, feet.z.floor() as i32);
+        let attack = foe.filter(|&(.., at_hand)| at_hand).map(|(foe, ..)| foe);
+        if common::u_of(other, x) >= BASE_NEAR {
+            // on the other base: straight into its goal
+            let u = (GOAL_NEAR + GOAL_FAR) / 2;
+            let goal = bot_ai::on_top([common::x_of(other, u), FLOOR_Y, 0]);
+            return Orders {
+                direct: true,
+                attack,
+                ..bot_ai::go_to(goal, true)
+            };
+        }
+        let lane = ((bot_ai::leaning(bot, LANE) * 3.0) as i32).min(2) - ROAD_HALF_Z;
+        let edge = common::x_of(side, BASE_NEAR);
+        if common::u_of(side, x) > BASE_NEAR {
+            // on its base: to the front edge, at its lane
+            return Orders {
+                attack,
+                ..bot_ai::go_to(bot_ai::on_top([edge, FLOOR_Y, lane]), true)
+            };
+        }
+        let gold =
+            |(x, z): (i32, i32)| common::in_zone(common::keystone(self.variant), [x, FLOOR_Y, z]);
+        let firm = gold((x, z)) || x == edge;
+        if gold((x, z)) {
+            if let Some(foe) = attack {
+                return bot_ai::hunt(foe);
+            }
+            // a defender lets a foe who comes over the snow come to it
+            let coming = foe.filter(|&(_, far, _)| defender && far <= WAIT_REACH);
+            if let Some(at) = coming.and_then(|(foe, ..)| ctx.host.position(foe)) {
+                if common::u_of(other, at.x.floor() as i32) < BASE_NEAR {
+                    return Orders {
+                        look_at: Some(at),
+                        ..standing()
+                    };
+                }
+            }
+        }
+        // the ways on: across; else, off the snow, to the gold or back to its base
+        let across = |(x, _): (i32, i32)| x == common::x_of(other, BASE_NEAR);
+        let from = (x, z.clamp(-ROAD_HALF_Z, ROAD_HALF_Z));
+        let mut shut: Vec<(i32, i32)> = Vec::new();
+        let mut wall = None;
+        let mut way = loop {
+            let way = self
+                .road
+                .way(from, now, lane, across, |cell| shut.contains(&cell));
+            let Some(way) = way else { break None };
+            // a wall on it: another way, else the first met is the one to break
+            match blocking(&way[..way.len().min(WALL_AHEAD)], feet) {
+                Some((i, block)) if i > 0 => {
+                    wall.get_or_insert(block);
+                    shut.push(way[i]);
+                }
+                _ => break Some(way),
+            }
+        };
+        let mine = wall.filter(|_| way.is_none());
+        if way.is_none() && !firm && mine.is_none() {
+            way = self
+                .road
+                .way(from, now, lane, |at| gold(at) || at.0 == edge, |_| false);
+        }
+        if let Some(next) = way.as_deref().and_then(ahead) {
+            return Orders {
+                attack,
+                ..bot_ai::leap(feet, bot_ai::on_top([next.0, FLOOR_Y, next.1]))
+            };
+        }
+        // held by a wall, or waiting for the snow: on firm ground it stands; on the snow, from a
+        // block to the next before each falls
+        let aside = [(0, 1), (0, -1), (1, 0), (-1, 0)]
+            .map(|(dx, dz)| (x + dx, z + dz))
+            .into_iter()
+            .filter(|_| !firm && !self.road.holds_at((x, z), now + LEAVE_TICKS))
+            .find(|&at| self.road.holds_at(at, now + 2 * LEAVE_TICKS));
+        Orders {
+            goal: aside.map(|(x, z)| bot_ai::on_top([x, FLOOR_Y, z])),
+            direct: aside.is_some(),
+            mine,
+            attack: attack.filter(|_| mine.is_none()),
+            ..standing()
+        }
+    }
+
     /// Where the bot of the fighter `index`, its feet at `feet`, throws a fireball, in Breach: at
     /// the feet of the nearest foe out on the corridor within `FIRE_REACH` and beyond
     /// `FIRE_NEAREST`, while none of its fireballs flies; its last one only at a foe come over
@@ -235,6 +356,16 @@ fn bridge(bot: PlayerId, side: usize, lane: i32) -> Vec<(i32, i32)> {
         (at, aside)
     });
     common::bridge(side, lane, turn)
+}
+
+/// The cell of `way` a bot runs at from its first: the last before it turns, a few cells on at
+/// most, or the next one when it is a jump away.
+fn ahead(way: &[(i32, i32)]) -> Option<(i32, i32)> {
+    let step = |i: usize| (way[i].0 - way[i - 1].0, way[i].1 - way[i - 1].1);
+    let last = (1..way.len().min(4))
+        .take_while(|&i| step(i) == step(1) && (i == 1 || step(i).0.abs() <= 1))
+        .last()?;
+    Some(way[last])
 }
 
 /// The first block in the way of a bot whose feet are at `feet` along `bridge`, from the cell of

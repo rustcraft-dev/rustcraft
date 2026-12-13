@@ -16,11 +16,16 @@
 //! where they burst and throw the players near it; its keystone is 3 by 3, which no blast takes.
 //! The kit does not pass the right clicks on: the mod (`ThePass`) wraps it to throw them.
 //!
+//! Footprints lays a road of snow from base to base at each point (`common::road`): a block cracks
+//! under the feet, falls a second later and comes back; the wool falls the same way, the gold at
+//! the middle never. No bow there, and little wool.
+//!
 //! Each point writes its measures to the server's log (`common::Point::line`): its length, the
-//! second of each fireball, and whether a blast made its goal.
+//! second of each fireball, whether a blast made its goal, its falls and whether the sides met.
 
 mod bots;
 
+use common::road::{self, Change, Road};
 use common::{Check, Point, PointEnd, Row, Scoring, Variant, FLOOR_Y};
 use rustcraft_minigame_kit::sidebar::clock;
 use rustcraft_minigame_kit::{
@@ -75,6 +80,8 @@ struct Fighter {
     recorded: u64,
     /// Its fireballs left in the point, in Breach.
     fireballs: u32,
+    /// While it falls under the floor: whether it went through a hole of the road.
+    through: Option<bool>,
 }
 
 /// The items the game hands out.
@@ -106,6 +113,9 @@ struct Passes {
     gold: BlockId,
     /// The wool of each side: what a blast breaks.
     wool: [BlockId; 2],
+    /// The snow of the road, and what it shows as it cracks.
+    snow: BlockId,
+    cracks: [BlockId; 2],
     /// The variant of the round, chosen in the waiting room.
     variant: Variant,
     step: Step,
@@ -118,6 +128,8 @@ struct Passes {
     playbacks: Vec<PlaybackId>,
     /// The fireballs in flight.
     flying: Vec<Flying>,
+    /// What cracks and what fell of the road, in Footprints.
+    road: Road,
     /// The measures of the point played.
     point: Point,
 }
@@ -170,22 +182,27 @@ impl Passes {
         now.saturating_sub(self.start)
     }
 
-    /// Takes the bridges away: the corridor whole goes to air, and the keystone of the variant
-    /// is laid again.
-    fn clear_corridor(&self, ctx: &mut Ctx) {
+    /// Takes the bridges away: the corridor whole goes to air, and the road of Footprints and the
+    /// keystone of the variant are laid again.
+    fn clear_corridor(&mut self, ctx: &mut Ctx) {
         ctx.host.fill(region(common::corridor()), AIR);
+        self.road = Road::default();
+        if self.variant == Variant::Footprints {
+            ctx.host.fill(region(road::area()), self.snow);
+        }
         ctx.host
             .fill(region(common::keystone(self.variant)), self.gold);
     }
 
     /// Puts the player `index` at its start, armed for a point: its sword, its side's wool, and
-    /// its bow and arrows, or in Breach its fireballs left; in survival, building in the corridor
+    /// in Classic its bow and arrows, in Breach its fireballs left; in survival, building in the corridor
     /// only. Its way is recorded from now, for the replay of a goal.
     fn release(&mut self, ctx: &mut Ctx, index: usize) {
         let now = ctx.now();
         let fighter = &mut self.fighters[index];
         fighter.penned = None;
         fighter.recorded = now;
+        fighter.through = None;
         let (player, side, fireballs) = (fighter.player, fighter.side, fighter.fireballs);
         let (feet, yaw) = common::start(side, fighter.index, fighter.of);
         let (items, variant) = (self.items, self.variant);
@@ -206,9 +223,10 @@ impl Passes {
             Variant::Breach if fireballs > 0 => {
                 host.set_slot(player, 2, items.fireball, fireballs);
             }
-            Variant::Breach => {}
+            Variant::Breach | Variant::Footprints => {}
         }
-        host.select_slot(player, 1);
+        // the wool in hand, to bridge at once; the sword where the road is laid already
+        host.select_slot(player, u8::from(variant != Variant::Footprints));
         let zones: Vec<Region> = common::build_zones(variant)
             .into_iter()
             .map(region)
@@ -466,6 +484,60 @@ impl Passes {
         }
     }
 
+    /// The road of Footprints for a tick: what the feet stand on cracks, what cracked falls, and
+    /// the snow comes back where nothing is in its place. Nothing of it moves between two points:
+    /// the replay plays over the road as it was.
+    fn crumble(&mut self, ctx: &mut Ctx) {
+        if self.variant != Variant::Footprints {
+            return;
+        }
+        let now = ctx.now();
+        let zones = common::build_zones(self.variant);
+        let mut bodies = Vec::new();
+        for fighter in &mut self.fighters {
+            let player = fighter.player;
+            if fighter.penned.is_some() || !ctx.is_alive(player) {
+                continue;
+            }
+            let Some(feet) = Self::feet(ctx, player) else {
+                continue;
+            };
+            bodies.push((fighter.side, feet));
+            let under = road::cells_under(feet);
+            if feet[1] < FLOOR_Y as f32 {
+                // where it went under the floor says what let it fall
+                let floor = |cell: &[i32; 3]| self.road.is_hole([cell[0], FLOOR_Y, cell[2]]);
+                fighter
+                    .through
+                    .get_or_insert_with(|| under.iter().any(floor));
+            }
+            for cell in under {
+                let wall = zones.iter().any(|&zone| common::in_zone(zone, cell));
+                if wall && world::get_block(pos(cell)) != AIR {
+                    self.road.step(cell, now);
+                }
+            }
+        }
+        let near = |a: [f32; 3], b: [f32; 3]| {
+            (0..3).map(|i| (a[i] - b[i]).powi(2)).sum::<f32>() <= common::MEET_REACH.powi(2)
+        };
+        self.point.met |= bodies
+            .iter()
+            .any(|&(side, at)| bodies.iter().any(|&(s, b)| s != side && near(at, b)));
+        let taken = |cell: [i32; 3]| {
+            world::get_block(pos(cell)) != AIR
+                || bodies.iter().any(|&(_, feet)| road::body_in(feet, cell))
+        };
+        for (cell, change) in self.road.tick(now, taken) {
+            let block = match change {
+                Change::Cracks(stage) => self.cracks[stage],
+                Change::Falls => AIR,
+                Change::Returns => self.snow,
+            };
+            world::set_block(pos(cell), block);
+        }
+    }
+
     /// The replay is over: its ghosts go, and the players have their eyes back.
     fn end_replay(&mut self, ctx: &mut Ctx) {
         for player in ctx.connected() {
@@ -507,6 +579,10 @@ impl Passes {
                 Check::Scored => scorers.push(index),
                 Check::OwnGoal | Check::Fell => {
                     let own = common::check(side, feet) == Check::OwnGoal;
+                    if !own {
+                        self.point
+                            .fell(self.fighters[index].through.unwrap_or(false));
+                    }
                     let key = if own { "pass.own_goal" } else { "pass.fell" };
                     self.pen(ctx, index, now + common::RESPAWN_SECS * TICKS_PER_SECOND);
                     ctx.host.action_bar_lang(player, &client::lang(key, &[]));
@@ -535,7 +611,9 @@ impl Game for Passes {
         self.drive_bot(ctx, bot);
     }
 
-    fn setup(_: &mut Registry) -> Self {
+    fn setup(reg: &mut Registry) -> Self {
+        // the snow a player breaks comes back as the snow that fell (`on_block_broken`)
+        reg.on_blocks();
         // the players fight and build; no hunger, no mob, nothing dropped (the wool broken would
         // pile up); a fall hurts, more than in a fight: one from a tower onto a bridge kills, and
         // `on_death` pens its player as any death
@@ -575,6 +653,8 @@ impl Game for Passes {
             },
             gold: block(common::GOLD_BLOCK),
             wool: common::WOOL_ITEMS.map(block),
+            snow: block(road::SNOW_BLOCK),
+            cracks: road::CRACK_BLOCKS.map(block),
             variant: Variant::Classic,
             step: Step::Over,
             goals: [0; 2],
@@ -583,6 +663,7 @@ impl Game for Passes {
             ghosts: Vec::new(),
             playbacks: Vec::new(),
             flying: Vec::new(),
+            road: Road::default(),
             point: Point::default(),
         }
     }
@@ -604,7 +685,7 @@ impl Game for Passes {
         settings
     }
 
-    /// The variant: Classic, or Breach.
+    /// The variant: Classic, Breach or Footprints.
     fn options(&self) -> Vec<GameOption> {
         let keys: Vec<(&str, String)> = Variant::ALL
             .iter()
@@ -618,20 +699,29 @@ impl Game for Passes {
         )]
     }
 
-    /// Breach's name and rules on the intro card: its fireballs first.
+    /// The name and the rules of a variant on the intro card, what it changes first.
     fn settings_with(&self, mut settings: Settings, choices: &[(String, String)]) -> Settings {
-        if Variant::of(options::choice(choices, Variant::OPTION)) == Variant::Breach {
-            settings.display_name = "pass.name.breach".to_string();
-            settings.intro_rules = vec![
-                rule(common::FIREBALL_ITEM, "pass.intro.fireballs"),
-                rule(common::GOLD_BLOCK, "pass.intro.goal_hole"),
-                rule(common::SWORD_ITEM, "pass.intro.fight"),
-            ];
-        }
+        let first = match Variant::of(options::choice(choices, Variant::OPTION)) {
+            Variant::Classic => return settings,
+            Variant::Breach => {
+                settings.display_name = "pass.name.breach".to_string();
+                rule(common::FIREBALL_ITEM, "pass.intro.fireballs")
+            }
+            Variant::Footprints => {
+                settings.display_name = "pass.name.footprints".to_string();
+                settings.intro_goal = "pass.intro.goal.footprints".to_string();
+                rule(road::SNOW_BLOCK, "pass.intro.footprints")
+            }
+        };
+        settings.intro_rules = vec![
+            first,
+            rule(common::GOLD_BLOCK, "pass.intro.goal_hole"),
+            rule(common::SWORD_ITEM, "pass.intro.fight"),
+        ];
         settings
     }
 
-    /// The keystone of the variant chosen, for the intro's camera to show.
+    /// The keystone and the road of the variant chosen, for the intro's camera to show.
     fn on_intro(&mut self, ctx: &mut Ctx) {
         self.variant = Variant::of(ctx.option(Variant::OPTION));
         self.clear_corridor(ctx);
@@ -662,6 +752,7 @@ impl Game for Passes {
                 penned: None,
                 recorded: 0,
                 fireballs: 0,
+                through: None,
             })
             .collect();
         for fighter in &self.fighters {
@@ -672,9 +763,13 @@ impl Game for Passes {
             let you = client::lang(&format!("pass.you_{side}"), &[]);
             ctx.host.action_bar_lang(fighter.player, &you);
         }
-        ctx.tell_all_lang(&client::lang("pass.chat.welcome.duel", &[]));
-        if self.variant == Variant::Breach {
-            ctx.tell_all_lang(&client::lang("pass.chat.welcome.breach", &[]));
+        let welcomes: &[&str] = match self.variant {
+            Variant::Classic => &["pass.chat.welcome.duel"],
+            Variant::Breach => &["pass.chat.welcome.duel", "pass.chat.welcome.breach"],
+            Variant::Footprints => &["pass.chat.welcome.footprints"],
+        };
+        for welcome in welcomes {
+            ctx.tell_all_lang(&client::lang(welcome, &[]));
         }
         self.start_point(ctx);
     }
@@ -684,6 +779,7 @@ impl Game for Passes {
         match self.step {
             Step::Running => {
                 self.flights(ctx);
+                self.crumble(ctx);
                 self.watch(ctx);
                 if self.step == Step::Running && common::left_ticks(self.elapsed(now)) == 0 {
                     self.end_point(ctx, PointEnd::Unfinished);
@@ -704,6 +800,15 @@ impl Game for Passes {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// A block of the corridor broken while a point is played: the road's snow comes back, as
+    /// the snow that fell.
+    fn on_block_broken(&mut self, ctx: &mut Ctx, event: BlockEvent) {
+        if self.variant == Variant::Footprints && self.step == Step::Running {
+            let BlockPos { x, y, z } = event.pos;
+            self.road.gone([x, y, z], ctx.now());
         }
     }
 

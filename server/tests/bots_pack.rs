@@ -526,11 +526,9 @@ fn pass_breach_alone_with_a_bot() {
     ann_lost(&hub);
 }
 
-/// Walls of wool across the corridor, as a player builds to hold a bot back: one on a bridge of
-/// hers, from the floor's height up past a head, and one hanging over the void, over where the
-/// bot lays its bridge. The bot breaks through both and reaches her base.
+/// Footprints: the bot runs the road of snow, which falls behind it, and scores as in Classic.
 #[test]
-fn a_bot_of_the_pass_breaks_through_walls_of_wool_across_its_way() {
+fn pass_footprints_alone_with_a_bot() {
     let content = content();
     let hub = hub();
     let mut app = game_server(
@@ -540,6 +538,39 @@ fn a_bot_of_the_pass_breaks_through_walls_of_wool_across_its_way() {
         (IVec3::new(-2, 3, -1), IVec3::new(1, 5, 1)),
         Vec3::new(0.5, 93.0, 16.5),
     );
+    assert!(command(&mut app, "option variant footprints").is_some());
+    fill_and_start(&mut app, "min", 1);
+    until(&mut app, 300 * 20, "the results", |_| {
+        !results(&hub).is_empty()
+    });
+    ann_lost(&hub);
+}
+
+/// Walls of wool across the corridor, as a player builds to hold a bot back: one on a bridge of
+/// hers, from the floor's height up past a head, and one hanging over the void, over where the
+/// bot lays its bridge. The bot breaks through both and reaches her base.
+#[test]
+fn a_bot_of_the_pass_breaks_through_walls_of_wool_across_its_way() {
+    breaks_through_walls("classic");
+}
+
+/// The same on the road of Footprints, where it cannot stand long before a wall.
+#[test]
+fn a_bot_of_footprints_breaks_through_walls_of_wool_across_the_road() {
+    breaks_through_walls("footprints");
+}
+
+fn breaks_through_walls(variant: &str) {
+    let content = content();
+    let hub = hub();
+    let mut app = game_server(
+        "pass",
+        content.path(),
+        &hub,
+        (IVec3::new(-2, 3, -1), IVec3::new(1, 5, 1)),
+        Vec3::new(0.5, 93.0, 16.5),
+    );
+    assert!(command(&mut app, &format!("option variant {variant}")).is_some());
     fill_and_start(&mut app, "min", 1);
     let bot = bots(&app)[0];
     until(&mut app, 20 * 20, "the go", |app| {

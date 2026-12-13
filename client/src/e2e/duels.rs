@@ -22,6 +22,11 @@ use crate::world::ClientWorldMap;
 /// Joins the server of the pack `pack` with a friend, both ready, and waits for the round's bar
 /// with `entries` scores, the friend still there.
 fn play(pack: &str, entries: usize) -> (Harness, RawClient) {
+    play_with(pack, entries, None)
+}
+
+/// [`play`], an option of the waiting room set first: `Some("variant breach")`.
+fn play_with(pack: &str, entries: usize, option: Option<&str>) -> (Harness, RawClient) {
     // the player an operator, to put itself where a picture needs it (`/tp`)
     let addr = spawn_pack_server_with_ops(pack, &["Tester"]);
     let folder = GameFolder::new()
@@ -33,6 +38,9 @@ fn play(pack: &str, entries: usize) -> (Harness, RawClient) {
     h.join_server_card("Duel");
     h.wait_for_game_state(GameState::Game, SERVER);
     no_bots(&mut h);
+    if let Some(option) = option {
+        h.command(&format!("/option {option}"));
+    }
     let friend = RawClient::join(addr, 77, Some("Friend"));
     friend.wait_ready(SERVER);
     friend.run_command("/start", SERVER);
@@ -133,6 +141,47 @@ fn snapshot_the_pass() {
 
     overview(&mut h, Vec3::new(0.5, 96., 34.), Vec3::new(0.5, 64., 0.5));
     h.snapshot("pass_overview");
+}
+
+/// Footprints, the variant of The Pass: the road of snow from the player's base, the trail it
+/// leaves as it cracks and falls, and the whole from above. Saved with `UI_SNAPSHOTS=1`, as
+/// `footprints_*`.
+#[test]
+#[ignore = "pictures for a human: UI_SNAPSHOTS=1 cargo test -p client e2e::duels -- --ignored"]
+fn snapshot_footprints() {
+    let (mut h, _friend) = play_with("pass", 2, Some("variant footprints"));
+    h.wait_until("the start", SERVER, |w| {
+        let mut players = w.try_query_filtered::<&Transform, With<CurrentPlayerMarker>>();
+        players
+            .as_mut()
+            .and_then(|q| q.single(w).ok())
+            .is_some_and(|at| at.translation.y < 67.)
+    });
+    settle(&mut h);
+    h.snapshot("footprints_start");
+    // along the road, a key held: what is behind cracks and falls
+    h.key_down(KeyCode::KeyW);
+    h.wait_until("on the road", SERVER, |w| {
+        let mut players = w.try_query_filtered::<&Transform, With<CurrentPlayerMarker>>();
+        players
+            .as_mut()
+            .and_then(|q| q.single(w).ok())
+            .is_some_and(|at| at.translation.x.abs() < 4.)
+    });
+    h.snapshot("footprints_run");
+    overview(&mut h, Vec3::new(0.5, 76., 16.), Vec3::new(0.5, 64., 0.5));
+    h.snapshot("footprints_overview");
+    // the player back on a lane it left whole, seen from there: the blocks crack, then fall
+    h.command("/tp -6 65.9 1.5");
+    let snow = shared::world::BlockId::from_name("snow");
+    h.wait_until("a crack", SERVER, |w| {
+        let blocks = &w.resource::<ClientWorldMap>().blocks;
+        blocks
+            .get_block(IVec3::new(-6, 64, 1))
+            .is_some_and(|block| Some(block.id) != snow)
+    });
+    h.frames(4);
+    h.snapshot("footprints_cracks");
 }
 
 /// The choice of the kits of The Cage on the pedestals, the fight with its bar of knock back,
