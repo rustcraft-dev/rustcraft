@@ -277,13 +277,27 @@ def check_key(key, expected):
         raise RuntimeError("the signing key of the launcher is not the one it embeds")
 
 
-def builds_release(github, commit):
+def made_once(github, tag, create, pause):
+    """The published release of `tag`, made by `create()` when missing. GitHub lists a release it
+    has just made only a moment later (on 2026-12-13 the list read right after the creation of
+    `launcher-v0.27` lacked it): the list is read again until it holds it."""
+    found = tagged(github.releases(), tag, draft=False)
+    if found:
+        return found[0]
+    create()
+    for left in range(5, -1, -1):
+        found = tagged(github.releases(), tag, draft=False)
+        if found:
+            return found[0]
+        if left:
+            time.sleep(pause)
+    raise RuntimeError(f"GitHub does not list the release {tag} it made")
+
+
+def builds_release(github, commit, pause=5):
     """The release BUILDS, made when missing."""
-    found = tagged(github.releases(), BUILDS, draft=False)
-    if not found:
-        github.create_release(BUILDS, commit, BUILDS_TITLE, BUILDS_NOTES)
-        found = tagged(github.releases(), BUILDS, draft=False)
-    return found[0]
+    create = lambda: github.create_release(BUILDS, commit, BUILDS_TITLE, BUILDS_NOTES)
+    return made_once(github, BUILDS, create, pause)
 
 
 def launcher_notes(repository, version, commit):
@@ -302,13 +316,11 @@ def launcher_release(github, version, commit, files, pause):
     """The release LAUNCHER_TAG of the launcher `version`, made once: a night that builds the same
     version again only adds the files it lacks (an installer missing the first night)."""
     tag = LAUNCHER_TAG.format(version)
-    found = tagged(github.releases(), tag, draft=False)
-    if not found:
-        notes = launcher_notes(github.repository, version, commit)
-        title = f"Rustcraft Launcher v{version}"
-        github.create_release(tag, commit, title, notes, prerelease=False)
-        found = tagged(github.releases(), tag, draft=False)
-    held = {asset["name"] for asset in found[0]["assets"]}
+    notes = launcher_notes(github.repository, version, commit)
+    title = f"Rustcraft Launcher v{version}"
+    create = lambda: github.create_release(tag, commit, title, notes, prerelease=False)
+    release = made_once(github, tag, create, pause)
+    held = {asset["name"] for asset in release["assets"]}
     missing = [file for file in files if file.name not in held]
     if missing:
         retried(github.upload, tag, missing, pause=pause)
@@ -324,7 +336,7 @@ def nightly_day(name):
 def keep_build(github, version, commit, archives, dist, build, pause):
     """Keeps the nightly under its version in BUILDS, and the launcher, then drops the nightlies
     older than KEEP_DAYS. Each file is uploaded once: a run again uploads what is missing."""
-    release = builds_release(github, commit)
+    release = builds_release(github, commit, pause)
     uploaded = {asset["name"]: asset.get("digest") for asset in release["assets"]}
 
     def send(*files):

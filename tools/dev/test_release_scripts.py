@@ -40,6 +40,8 @@ class FakeGitHub:
         self.repository = REPOSITORY
         self.all, self.tags, self.image = [], {}, None
         self.writes, self.fail_at, self.times, self.lost = 0, None, 3, False
+        # how many reads of the list a release just made is missing from, as on GitHub
+        self.lag, self.unlisted = 0, {}
         # what each asset holds, by its URL
         self.files = {}
         # each asset's id, never given twice, as GitHub's
@@ -65,7 +67,10 @@ class FakeGitHub:
         return result
 
     def releases(self):
-        return [dict(release) for release in self.all]
+        listed = [dict(r) for r in self.all if not self.unlisted.get(r["id"])]
+        for number in self.unlisted:
+            self.unlisted[number] = max(0, self.unlisted[number] - 1)
+        return listed
 
     def edit_release(self, release, **fields):
         def done():
@@ -96,6 +101,7 @@ class FakeGitHub:
         release |= {"created_at": f"{number:04}", "published_at": f"2026-12-{number:02}T00:00:00Z"}
         release |= {"html_url": f"https://github.com/{REPOSITORY}/releases/tag/{tag}"}
         self.write(lambda: self.all.append(release))
+        self.unlisted[number] = self.lag
         return release
 
     def upload(self, tag, files):
@@ -311,6 +317,15 @@ class Nightly(unittest.TestCase):
         newer = Build(BUILD.notes, BUILD.protocol, 1, "0.3", KEY)
         self.publish(github, "newer", OLD, build=newer)
         self.assertEqual(set(github.launcher_releases()), {tag, LAUNCHER_TAG.format("0.3")})
+
+    def test_a_release_github_lists_late_is_waited_for_and_made_once(self):
+        github = FakeGitHub()
+        github.lag = 2
+        self.publish(github, "old", OLD)
+        self.check_kept(github, "old", OLD)
+        (release,) = github.launcher_releases().values()
+        self.assertIn("rustcraft-launcher.json", {asset["name"] for asset in release["assets"]})
+        self.assertEqual(len([r for r in github.all if r["tag_name"] == BUILDS]), 1)
 
     def test_a_launcher_release_made_without_the_installer_gets_it_the_next_night(self):
         github = FakeGitHub()
