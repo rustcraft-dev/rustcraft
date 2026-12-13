@@ -2,8 +2,19 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- On a phone: the whole screen, under the notch too (the game keeps clear of it, see #game),
+       and no zoom, whose pinch and double tap are the game's -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b0c10">
+  <!-- Added to the home screen, the page opens with no bar of the browser (manifest.webmanifest;
+       Safari on iOS reads the apple- tags) -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Rustcraft">
+  <link rel="apple-touch-icon" href="icon-256.png">
   <title>Rustcraft</title>
   <meta name="description" content="Rustcraft in the browser: join the official servers with your hub account.">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -42,11 +53,22 @@
       --body: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
       --mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
     }
-    html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); }
+    html, body {
+      margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
+      /* a phone neither scrolls, bounces nor selects the page, nor shows the menu of a long press */
+      overscroll-behavior: none; -webkit-user-select: none; user-select: none;
+      -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+    }
     body { font: 15px/1.55 var(--body); }
-    /* Bevy sizes the canvas to its parent (`fit_canvas_to_parent`) */
-    #game { position: fixed; inset: 0; }
-    #rustcraft { display: block; width: 100%; height: 100%; outline: none; }
+    /* Bevy sizes the canvas to its parent (`fit_canvas_to_parent`), kept clear of a phone's notch
+       and home bar: the insets are 0 elsewhere */
+    #game {
+      position: fixed;
+      inset: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0)
+        env(safe-area-inset-bottom, 0) env(safe-area-inset-left, 0);
+    }
+    /* the fingers go to the game (its touch controls), not to the browser's scroll and zoom */
+    #rustcraft { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
 
     .screen {
       position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
@@ -140,7 +162,7 @@
       <ul>
         <li>Chrome or Edge 113 or later, on Windows, macOS or ChromeOS;</li>
         <li>Firefox 141 or later, on Windows;</li>
-        <li>Safari 26 or later, on macOS.</li>
+        <li>Safari 26 or later, on macOS, and on iPhone and iPad with iOS 26 or later.</li>
       </ul>
       <p class="muted">On Linux, Chrome offers WebGPU on some graphics cards only: turn on
         <code>chrome://flags/#enable-unsafe-webgpu</code>, or play the desktop game. Turning
@@ -256,6 +278,12 @@
 
     // --- The canvas: keys and clicks go to the game, not to the browser's menus --------------
     canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+    // Safari on iOS zooms on a pinch or a double tap even with `user-scalable=no`: its gestures
+    // are refused, and a second tap close to the first stays the game's
+    for (const name of ["gesturestart", "gesturechange", "gestureend"]) {
+      document.addEventListener(name, (event) => event.preventDefault(), { passive: false });
+    }
+    document.addEventListener("dblclick", (event) => event.preventDefault(), { passive: false });
     canvas.addEventListener("pointerdown", () => canvas.focus());
 
     // --- Sound: a browser starts an AudioContext made before the page was clicked or a key ---

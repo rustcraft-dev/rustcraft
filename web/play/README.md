@@ -300,6 +300,22 @@ mv -T /srv/rustcraft-play/.current.new /srv/rustcraft-play/current
 `rm /srv/rustcraft-play/paused` gives the page back to the timer, which installs the newest build
 of the server's protocol again at its next run.
 
+## On a phone
+
+The page plays on a phone whose browser has WebGPU: Chrome on Android, Safari on iOS and iPadOS
+26 or later. The fingers play the touch controls of the game from their first touch, as on the
+Android app (`client/src/input/touch/`).
+
+- **Home screen.** `manifest.webmanifest` (and the `apple-` tags of the page, which Safari reads)
+  make the page an app once added to the home screen: full screen, in landscape, with the game's
+  icon (`icon-256.png`, `icon-512.png`, copied by `tools/dev/web-build.sh`). On an iPhone:
+  Share, then Add to Home Screen. Opened so, the page has no bar of the browser.
+- **The notch.** The page fills the screen (`viewport-fit=cover`), and the canvas keeps clear of
+  the notch and the home bar (`env(safe-area-inset-*)` on `#game`): the game itself knows no
+  notch in a page.
+- **No zoom nor scroll.** `user-scalable=no`, `touch-action: none` on the canvas, and the
+  gestures of Safari (`gesturestart`, a double tap) refused: a pinch or two taps stay the game's.
+
 ## Not in the browser
 
 - Solo worlds, the bench, and anything that runs a server on this computer: the menus leave

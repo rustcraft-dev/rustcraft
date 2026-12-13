@@ -102,6 +102,11 @@ pack="$(python3 tools/dev/web-pack.py assets "$staging")"
 cp assets/icons/hicolor/scalable/apps/rustcraft.svg "$staging/favicon.svg"
 cp assets/icons/hicolor/32x32/apps/rustcraft.png "$staging/favicon.png"
 cp assets/graphics/title.png assets/graphics/background.png "$staging/"
+# what a phone keeps when the page is added to its home screen: the manifest (web/play/README.md,
+# "On a phone") and its icons, the 256 px one also as the icon of iOS
+cp web/play/manifest.webmanifest "$staging/"
+cp assets/icons/hicolor/256x256/apps/rustcraft.png "$staging/icon-256.png"
+cp assets/icons/hicolor/512x512/apps/rustcraft.png "$staging/icon-512.png"
 
 python3 - "$staging" "$js" "$wasm" "$pack" "$RUSTCRAFT_COMMIT" <<'EOF'
 import json, os, sys
