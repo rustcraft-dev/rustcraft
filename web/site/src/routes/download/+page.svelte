@@ -7,7 +7,7 @@
 	let { data }: PageProps = $props();
 
 	type Os = 'windows' | 'linux' | 'android' | 'mac' | 'ios' | 'other';
-	type Way = 'windows' | 'linux' | 'android' | 'browser';
+	type Way = 'windows' | 'linux' | 'mac' | 'android' | 'browser';
 
 	// Read in the browser: the page is prerendered, so it starts with every way in its order.
 	let os = $state<Os>('other');
@@ -35,18 +35,18 @@
 		windows: 'windows',
 		linux: 'linux',
 		android: 'android',
-		mac: 'browser',
+		mac: 'mac',
 		ios: 'browser',
 		other: 'windows'
 	};
-	const ORDER: Way[] = ['windows', 'linux', 'browser', 'android'];
+	const ORDER: Way[] = ['windows', 'linux', 'mac', 'browser', 'android'];
 	const ways = $derived([FIRST[os], ...ORDER.filter((w) => w !== FIRST[os])]);
 </script>
 
 <PageHead
 	kicker="Download"
 	title="Get Rustcraft"
-	description="The launcher for Windows and Linux installs the game and keeps it up to date. The browser needs nothing installed."
+	description="The launcher for Windows, Linux and macOS installs the game and keeps it up to date. The browser needs nothing installed."
 	image="/game/shots/village.jpg"
 >
 	{#if data.release}
@@ -57,7 +57,7 @@
 <section class="band">
 	<div class="wrap">
 		{#if OS_NAME[os]}
-			<p class="detected">For {OS_NAME[os]}{os === 'mac' || os === 'ios' ? ': no native build yet, play in the browser' : ''}</p>
+			<p class="detected">For {OS_NAME[os]}{os === 'ios' ? ': no native build yet, play in the browser' : ''}</p>
 		{/if}
 		<ol class="ways">
 			{#each ways as way, i (way)}
@@ -102,6 +102,23 @@
 							>
 							<a class="alt" href="{LAUNCHER}-linux-x86_64">or the bare binary</a>
 						</div>
+					{:else if way === 'mac'}
+						<div class="text">
+							<h2>macOS</h2>
+							<p>
+								The Rustcraft Launcher installs the game and keeps it up to date. Open the disk image
+								and drag the launcher into Applications.
+							</p>
+							<p class="small">
+								macOS 11 or later on Apple silicon. The first time, macOS refuses to open it: System
+								Settings → Privacy &amp; Security → Open Anyway.
+							</p>
+						</div>
+						<div class="act">
+							<a class="btn big" class:primary={i === 0} href="{LAUNCHER}-macos-aarch64.dmg"
+								>Download the disk image</a
+							>
+						</div>
 					{:else if way === 'browser'}
 						<div class="text">
 							<h2>In the browser</h2>
@@ -144,9 +161,10 @@
 		<div>
 			<h2 class="h">Archives</h2>
 			<p>
-				Every release as an archive for Windows and Linux, with its checksums. Extract it and run
+				Every release as an archive for Windows, Linux and macOS, with its checksums. Extract it and run
 				<code>bin/rustcraft</code> (<code>bin\rustcraft.exe</code> on Windows); keep
-				<code>data</code> beside <code>bin</code>.
+				<code>data</code> beside <code>bin</code>. On macOS, open it once with Open Anyway, as the
+				launcher.
 			</p>
 			<a class="btn" href={RELEASES}>All releases</a>
 		</div>
@@ -162,6 +180,9 @@
 				>
 				<a class="btn" href="{REPO}/releases/download/nightly/rustcraft-nightly-linux-x86_64.tar.gz"
 					>Linux</a
+				>
+				<a class="btn" href="{REPO}/releases/download/nightly/rustcraft-nightly-macos-aarch64.tar.gz"
+					>macOS</a
 				>
 			</div>
 		</div>
@@ -183,7 +204,8 @@
 			<summary>Where are my worlds kept?</summary>
 			<p>
 				In the game folder, not beside the game: <code>~/.local/share/rustcraft</code> on Linux,
-				<code>%APPDATA%\rustcraft</code> on Windows. Updating or reinstalling the game keeps them.
+				<code>%APPDATA%\rustcraft</code> on Windows,
+				<code>~/Library/Application Support/rustcraft</code> on macOS. Updating or reinstalling the game keeps them.
 			</p>
 		</details>
 		<details>
