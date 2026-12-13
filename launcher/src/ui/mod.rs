@@ -120,6 +120,8 @@ pub enum Dialog {
     Delete(dialogs::Delete),
     Confirm(dialogs::Confirm),
     FreeSpace(dialogs::FreeSpace),
+    /// The installations of old nightlies, to remove.
+    RemoveNightlies(Vec<String>),
 }
 
 /// A new launcher downloaded and checked for the next start, while this one runs.
@@ -480,11 +482,8 @@ impl App {
     }
 
     /// The Play button of installation `id`: download what is missing, check the worlds, run.
+    /// A shortcut plays the installation fixed on its version, made the first time.
     pub fn play(&mut self, ctx: &egui::Context, id: &str) {
-        if self.game_of(id).is_some() {
-            self.info(self.t.already_running);
-            return;
-        }
         let Some(version) = self.version_of(id) else {
             self.error(if self.index.is_none() {
                 self.t.no_index_yet
@@ -493,7 +492,42 @@ impl App {
             });
             return;
         };
-        self.play_version(ctx, id, &version);
+        let id = match self.config.get(id).filter(|i| i.is_shortcut()) {
+            Some(_) => match self.config.pin(id, &version) {
+                Some(pinned) => {
+                    self.save();
+                    pinned
+                }
+                None => return,
+            },
+            None => id.to_string(),
+        };
+        if self.game_of(&id).is_some() {
+            self.info(self.t.already_running);
+            return;
+        }
+        self.play_version(ctx, &id, &version);
+    }
+
+    /// The Install button of installation `id`: downloads its version, without playing it.
+    pub fn install(&mut self, ctx: &egui::Context, id: &str) {
+        match self.version_of(id) {
+            Some(version) => self.download(ctx, &version, Some(id.to_string()), false),
+            None => self.error(if self.index.is_none() {
+                self.t.no_index_yet
+            } else {
+                self.t.no_version_for_installation
+            }),
+        }
+    }
+
+    /// The nightlies' installations not played for two weeks, but those that play now.
+    pub fn stale_nightlies(&self) -> Vec<String> {
+        self.config
+            .stale_nightlies(config::now())
+            .into_iter()
+            .filter(|id| self.game_of(id).is_none())
+            .collect()
     }
 
     /// Plays `version` on installation `id`'s folder: download it if missing, check the worlds,

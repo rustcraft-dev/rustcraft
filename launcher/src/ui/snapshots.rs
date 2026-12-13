@@ -84,6 +84,8 @@ const STEPS: &[&str] = &[
     "sign-in-password-shown",
     "account-loading",
     "loading-index",
+    // Shortcuts and the nightlies to remove
+    "installations-cleanup",
 ];
 
 pub struct Snapshots {
@@ -406,7 +408,58 @@ fn sample_page(app: &mut App, step: &str) {
     app.account.open = (step == "account-open").then(|| "b".to_string());
 }
 
+/// The first of the player's installations: not a shortcut, which has no form.
+fn first_installation(app: &App) -> Option<crate::config::Installation> {
+    app.config
+        .installations
+        .iter()
+        .find(|i| !i.is_shortcut())
+        .cloned()
+}
+
+/// Sample installations, made once the index is read, as playing the shortcuts makes them: the
+/// newest release played two days ago, a nightly played a month ago (offered for removal), and
+/// an older release whose version is not on the disk. Never saved.
+fn sample_installations(app: &mut App) {
+    use crate::{config::now, index::Channel};
+    if app.config.get("sample-release").is_some() {
+        return;
+    }
+    let builds = app.builds();
+    let runnable: Vec<_> = builds.iter().filter(|b| b.file().is_some()).collect();
+    let release = runnable.iter().find(|b| b.channel == Channel::Stable);
+    let nightly = runnable
+        .iter()
+        .rev()
+        .find(|b| b.channel == Channel::Nightly);
+    let absent = runnable
+        .iter()
+        .rev()
+        .find(|b| b.channel == Channel::Stable && !app.installed.contains(&b.version));
+    let day = 86_400;
+    for (id, build, shortcut, played) in [
+        ("sample-release", release, "stable", Some(now() - 2 * day)),
+        ("sample-nightly", nightly, "nightly", Some(now() - 30 * day)),
+        ("sample-absent", absent, "stable", None),
+    ] {
+        let Some(build) = build else { continue };
+        let Some(made) = app.config.pin(shortcut, &build.version) else {
+            continue;
+        };
+        if let Some(installation) = app.config.get_mut(&made) {
+            installation.last_played = played;
+        }
+        // Its id, for the next frame to know it is done
+        if made != id {
+            if let Some(installation) = app.config.get_mut(&made) {
+                installation.id = id.to_string();
+            }
+        }
+    }
+}
+
 fn enter(app: &mut App, ctx: &egui::Context, step: &str) {
+    sample_installations(app);
     let nightly = app
         .index
         .as_ref()
@@ -434,14 +487,13 @@ fn enter(app: &mut App, ctx: &egui::Context, step: &str) {
         "installations" => app.tab = Tab::Installations,
         "edit" => {
             app.tab = Tab::Installations;
-            if let Some(installation) = app.config.installations.first().cloned() {
+            if let Some(installation) = first_installation(app) {
                 app.form = Some(installations::Draft::edit(app, &installation));
             }
         }
         "new" => {
             app.tab = Tab::Installations;
             let mut draft = installations::Draft::new(app);
-            draft.track = installations::TrackKind::Fixed;
             draft.more = true;
             app.form = Some(draft);
         }
@@ -639,11 +691,7 @@ fn sample_game(app: &mut App, ago: u64) {
 /// is saved: the snapshots run on the player's own launcher folder.
 fn finish_pass_b1(app: &mut App, ctx: &egui::Context, step: &str) {
     let sample_draft = |app: &App| {
-        app.config
-            .installations
-            .first()
-            .cloned()
-            .map(|installation| installations::Draft::edit(app, &installation))
+        first_installation(app).map(|installation| installations::Draft::edit(app, &installation))
     };
     sample_account(app);
     match step {
@@ -702,6 +750,13 @@ fn finish_pass_b1(app: &mut App, ctx: &egui::Context, step: &str) {
         "toast" => {
             app.tab = Tab::Play;
             app.info(app.t.report_copied);
+        }
+        "installations-cleanup" => {
+            app.tab = Tab::Installations;
+            let stale = app.stale_nightlies();
+            if !stale.is_empty() {
+                app.dialog = Some(Dialog::RemoveNightlies(stale));
+            }
         }
         _ => {}
     }

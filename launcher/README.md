@@ -6,9 +6,12 @@ A small egui app (eframe, OpenGL) that installs the builds the CI publishes and 
   after each nightly and each release: `docs/how-to/cut-a-release.md`, "The launcher's index"),
   which lists the stable releases and the nightlies of the last 14 days with their archives,
   sizes, SHA-256, protocol and world format;
-- an installation is a track (newest stable, newest nightly, a fixed version, or the build of the
-  official server's protocol, read from the hub's `GET /v1/status`) and a game folder (the game's
-  default one, its own under `profiles/`, or another installation's);
+- an installation is a fixed version and a game folder (the game's default one, its own under
+  `profiles/`, or another installation's). Stable and Nightly are shortcuts to the newest build
+  of their channel: playing one plays the installation fixed on that build, made the first time
+  (`v0.28`, `nightly 13/12`) on the shortcut's folder, so a new release leaves the last one's
+  installation as it was. The launcher offers to remove the nightlies not played for two weeks.
+  A `launcher.json` of an older launcher is brought to this once (`Config::adopt_shortcuts`);
 - it downloads an archive (resumed with `Range`), checks its SHA-256, unpacks it into
   `versions/<version>/`, and runs `bin/rustcraft --game-folder-path <folder>`.
 

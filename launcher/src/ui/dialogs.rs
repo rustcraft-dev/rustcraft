@@ -78,6 +78,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         Dialog::Delete(delete) => remove(app, ctx, delete),
         Dialog::Confirm(confirm) => confirmed(app, ctx, confirm),
         Dialog::FreeSpace(free) => free_space(app, ctx, free),
+        Dialog::RemoveNightlies(ids) => remove_nightlies(app, ctx, ids),
     };
     // A button may have opened another window: it wins
     if keep && app.dialog.is_none() {
@@ -513,6 +514,36 @@ fn log_line(line: &str, level: Level) -> RichText {
         Level::Debug | Level::Trace => c::FAINT,
     };
     RichText::new(line).monospace().color(color)
+}
+
+/// The old nightlies' installations, named, to remove at once. Their worlds stay: the folder
+/// they play in is the Nightly shortcut's, or another's.
+fn remove_nightlies(app: &mut App, ctx: &egui::Context, ids: &[String]) -> bool {
+    let t = app.t;
+    let names: Vec<String> = ids
+        .iter()
+        .filter_map(|id| app.config.get(id).map(|i| i.name.clone()))
+        .collect();
+    modal(ctx, "remove-nightlies", 440.0, |ui, idle| {
+        ui.label(theme::heading(t.remove_nightlies_title));
+        ui.add_space(6.0);
+        ui.label(RichText::new(names.join(", ")).color(c::FG));
+        ui.add_space(4.0);
+        ui.label(RichText::new(t.remove_nightlies_body).color(c::FG_2));
+        let mut keep = true;
+        buttons(ui, |ui| {
+            if main_button(ui, idle, Button::danger(t.remove)).clicked() {
+                for id in ids.iter() {
+                    delete_installation(app, id, false);
+                }
+                keep = false;
+            }
+            if ui.add(Button::new(t.cancel)).clicked() {
+                keep = false;
+            }
+        });
+        keep
+    })
 }
 
 fn confirmed(app: &mut App, ctx: &egui::Context, confirm: &mut Confirm) -> bool {

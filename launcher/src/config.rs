@@ -16,9 +16,9 @@ use crate::{
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Track {
-    /// The newest stable release.
+    /// The newest stable release: the Stable shortcut, the only installation on this track.
     Stable,
-    /// The newest nightly.
+    /// The newest nightly: the Nightly shortcut, the only installation on this track.
     Nightly,
     /// This version, never updated.
     Fixed(String),
@@ -186,6 +186,10 @@ pub struct Config {
     /// Where the window was and how big, when the launcher last closed.
     #[serde(default)]
     pub window: Option<Window>,
+    /// Written by a launcher where Stable and Nightly are shortcuts: an older file is brought
+    /// to them once ([`Config::adopt_shortcuts`]).
+    #[serde(default)]
+    pub shortcuts: bool,
 }
 
 /// The launcher's window, in points.
@@ -242,6 +246,12 @@ impl Installation {
         })
     }
 
+    /// Whether it is the shortcut of a channel: it plays the newest build of it, through an
+    /// installation fixed on that build ([`Config::pin`]).
+    pub fn is_shortcut(&self) -> bool {
+        matches!(self.track, Track::Stable | Track::Nightly)
+    }
+
     /// Whether it runs nightlies: its track, or the version it is fixed on.
     pub fn is_nightly(&self) -> bool {
         match &self.track {
@@ -253,8 +263,8 @@ impl Installation {
 }
 
 impl Default for Config {
-    /// Stable on the game's own folder, so that nothing changes for a player who had the game;
-    /// Nightly beside it.
+    /// The two shortcuts: Stable on the game's own folder, so that nothing changes for a player
+    /// who had the game; Nightly on a folder of its own beside it.
     fn default() -> Self {
         let installation = |id: &str, name: &str, icon, track, worlds| Installation {
             id: id.into(),
@@ -288,6 +298,7 @@ impl Default for Config {
             sort: Sort::default(),
             settings: Settings::default(),
             window: None,
+            shortcuts: true,
         }
     }
 }
@@ -295,14 +306,23 @@ impl Default for Config {
 impl Config {
     /// The saved configuration, or the default one when there is none or it does not read.
     pub fn load(layout: &Layout) -> Self {
-        std::fs::read_to_string(layout.config())
+        let Some(mut config) = std::fs::read_to_string(layout.config())
             .ok()
             .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
             .and_then(|mut value| {
                 migrate(&mut value);
-                serde_json::from_value(value).ok()
+                serde_json::from_value::<Config>(value).ok()
             })
-            .unwrap_or_default()
+        else {
+            return Self::default();
+        };
+        if !config.shortcuts {
+            config.adopt_shortcuts(&crate::install::installed(layout));
+            // Once: the installations it made are the player's from now on
+            let _ = config.save(layout);
+        }
+        config.keep_shortcuts();
+        config
     }
 
     /// Writes through a temporary file, so that a crash never leaves half a file.
@@ -360,6 +380,159 @@ impl Config {
         layout.profile(&installation.id)
     }
 
+    /// The shortcut of `channel`.
+    pub fn shortcut(&self, channel: Channel) -> Option<&Installation> {
+        let track = shortcut_track(channel);
+        self.installations.iter().find(|i| i.track == track)
+    }
+
+    /// The installation fixed on `version` that playing shortcut `shortcut` plays: the one that
+    /// exists, else a new one named after the version, on the shortcut's worlds. Its id.
+    pub fn pin(&mut self, shortcut: &str, version: &str) -> Option<String> {
+        let wanted = Track::Fixed(version.to_string());
+        if let Some(existing) = self.installations.iter().find(|i| i.track == wanted) {
+            return Some(existing.id.clone());
+        }
+        let shortcut = self.get(shortcut)?.clone();
+        let name = pinned_name(version);
+        let id = self.new_id(&name);
+        self.installations.push(Installation {
+            id: id.clone(),
+            name,
+            icon: Some(shortcut.icon()),
+            track: wanted,
+            worlds: worlds_of_shortcut(&shortcut),
+            last_played: None,
+            last_version: Some(version.to_string()),
+            args: shortcut.args.clone(),
+            world_policy: shortcut.world_policy,
+        });
+        Some(id)
+    }
+
+    /// The installations of nightlies not played for two weeks, `now` being the time: what the
+    /// Installations tab offers to remove. Never a shortcut, one never played (made on
+    /// purpose), nor one whose own folder others play in.
+    pub fn stale_nightlies(&self, now: u64) -> Vec<String> {
+        self.installations
+            .iter()
+            .filter(|i| !i.is_shortcut() && i.is_nightly())
+            .filter(|i| {
+                i.last_played
+                    .is_some_and(|at| now.saturating_sub(at) > STALE_NIGHTLY)
+            })
+            .filter(|i| {
+                i.worlds != Worlds::Own
+                    || !self
+                        .installations
+                        .iter()
+                        .any(|o| o.worlds == Worlds::SharedWith(i.id.clone()))
+            })
+            .map(|i| i.id.clone())
+            .collect()
+    }
+
+    /// Brings the installations of a launcher where Stable and Nightly were installations to
+    /// shortcuts. One installation per channel becomes its shortcut (the default one, else the
+    /// first); if it was played on a known version, an installation fixed on that version takes
+    /// over its name (when the player gave one), its games and its worlds. Any other one on a
+    /// channel is fixed on that version, keeping its id and folder; one with no version goes.
+    ///
+    /// The version: the one it ran last, else (a launcher's "Join" does not note it) the newest
+    /// of its channel in `installed`.
+    pub fn adopt_shortcuts(&mut self, installed: &[String]) {
+        for channel in [Channel::Stable, Channel::Nightly] {
+            let track = shortcut_track(channel);
+            let default_id = shortcut_id(channel);
+            let ids: Vec<String> = self
+                .installations
+                .iter()
+                .filter(|i| i.track == track)
+                .map(|i| i.id.clone())
+                .collect();
+            let kept = ids
+                .iter()
+                .find(|id| *id == default_id)
+                .or(ids.first())
+                .cloned();
+            let newest = installed
+                .iter()
+                .filter(|v| v.contains("nightly") == (channel == Channel::Nightly))
+                .max_by(|a, b| crate::index::compare_versions(a, b))
+                .cloned();
+            for id in ids {
+                let Some(installation) = self.get(&id).cloned() else {
+                    continue;
+                };
+                let version = installation.last_version.clone().or(newest.clone());
+                if Some(&id) != kept.as_ref() {
+                    match version {
+                        Some(version) => {
+                            if let Some(other) = self.get_mut(&id) {
+                                other.track = Track::Fixed(version);
+                            }
+                        }
+                        None => {
+                            for other in &mut self.installations {
+                                if other.worlds == Worlds::SharedWith(id.clone()) {
+                                    other.worlds = installation.worlds.clone();
+                                }
+                            }
+                            self.installations.retain(|i| i.id != id);
+                        }
+                    }
+                    continue;
+                }
+                if let (Some(played), Some(version)) = (installation.last_played, version) {
+                    let fresh = !self
+                        .installations
+                        .iter()
+                        .any(|i| i.track == Track::Fixed(version.clone()));
+                    if let Some(pinned) = self.pin(&id, &version) {
+                        if let Some(made) = self.get_mut(&pinned).filter(|_| fresh) {
+                            if installation.name != shortcut_name(channel) {
+                                made.name = installation.name.clone();
+                            }
+                            made.last_played = Some(played);
+                        }
+                        if self.selected.as_deref() == Some(id.as_str()) {
+                            self.selected = Some(pinned);
+                        }
+                    }
+                }
+                if let Some(shortcut) = self.get_mut(&id) {
+                    shortcut.name = shortcut_name(channel).into();
+                    shortcut.last_played = None;
+                }
+            }
+        }
+        self.shortcuts = true;
+    }
+
+    /// Each channel has its shortcut: one removed by hand comes back.
+    fn keep_shortcuts(&mut self) {
+        for channel in [Channel::Stable, Channel::Nightly] {
+            if self.shortcut(channel).is_some() {
+                continue;
+            }
+            let id = match self.get(shortcut_id(channel)) {
+                None => shortcut_id(channel).to_string(),
+                Some(_) => self.new_id(shortcut_id(channel)),
+            };
+            let defaults = Config::default();
+            let mut shortcut = defaults
+                .shortcut(channel)
+                .expect("the default configuration has both shortcuts")
+                .clone();
+            shortcut.id = id;
+            let at = match channel {
+                Channel::Stable => 0,
+                Channel::Nightly => 1.min(self.installations.len()),
+            };
+            self.installations.insert(at, shortcut);
+        }
+    }
+
     /// The versions some installation may run: what pruning must keep.
     pub fn versions_in_use(&self, index: Option<&Index>) -> Vec<String> {
         self.installations
@@ -407,6 +580,54 @@ fn migrate(config: &mut serde_json::Value) {
     let selected = config.get("selected").and_then(|s| s.as_str());
     if selected.is_some_and(|s| !ids.iter().any(|id| id == s)) {
         config["selected"] = ids.first().cloned().into();
+    }
+}
+
+/// How long a nightly's installation may go unplayed before the launcher offers to remove it:
+/// two weeks.
+pub const STALE_NIGHTLY: u64 = 14 * 86_400;
+
+fn shortcut_track(channel: Channel) -> Track {
+    match channel {
+        Channel::Stable => Track::Stable,
+        Channel::Nightly => Track::Nightly,
+    }
+}
+
+/// The id of the shortcut of `channel` in a new configuration.
+fn shortcut_id(channel: Channel) -> &'static str {
+    match channel {
+        Channel::Stable => "stable",
+        Channel::Nightly => "nightly",
+    }
+}
+
+/// The name of the shortcut of `channel`: the channel's, the same in every language.
+fn shortcut_name(channel: Channel) -> &'static str {
+    match channel {
+        Channel::Stable => "Stable",
+        Channel::Nightly => "Nightly",
+    }
+}
+
+/// The worlds of an installation made by playing `shortcut`: its folder, shared.
+fn worlds_of_shortcut(shortcut: &Installation) -> Worlds {
+    match &shortcut.worlds {
+        Worlds::Own => Worlds::SharedWith(shortcut.id.clone()),
+        other => other.clone(),
+    }
+}
+
+/// The name of an installation fixed on `version` by a shortcut: `v0.28` for a release,
+/// `nightly 13/12` (its day and month) for a nightly.
+pub fn pinned_name(version: &str) -> String {
+    let stamp = version
+        .split_once("nightly")
+        .and_then(|(_, rest)| rest.rsplit('.').next())
+        .filter(|s| s.len() == 8 && s.bytes().all(|b| b.is_ascii_digit()));
+    match stamp {
+        Some(stamp) => format!("nightly {}/{}", &stamp[6..8], &stamp[4..6]),
+        None => crate::index::version_label(version),
     }
 }
 
@@ -499,9 +720,13 @@ mod tests {
     }
 
     #[test]
-    fn the_official_server_installation_goes_or_becomes_stable() {
+    fn the_official_server_installation_goes_or_is_kept_on_a_version() {
         let dir = tempfile::tempdir().unwrap();
         let layout = Layout::new(dir.path());
+        // A release on the disk: what the installations that never noted a version ran
+        let release = "0.26.0";
+        std::fs::create_dir_all(layout.version(release)).unwrap();
+        std::fs::write(layout.version(release).join(".complete"), "").unwrap();
         let official = |id: &str, name: &str, played: &str| {
             format!(
                 r#"{{"id":"{id}","name":"{name}","icon":null,"track":"official","worlds":"own",
@@ -521,7 +746,7 @@ mod tests {
         assert!(config.get("official").is_none());
         for kept in ["mine", "official-2"] {
             let installation = config.get(kept).unwrap();
-            assert_eq!(installation.track, Track::Stable, "{kept}");
+            assert_eq!(installation.track, Track::Fixed(release.into()), "{kept}");
             assert_eq!(installation.worlds, Worlds::Own, "{kept}");
         }
         assert_eq!(config.get("stable").unwrap().worlds, Worlds::Default);
@@ -529,6 +754,207 @@ mod tests {
             config.selected.as_deref(),
             Some(config.installations[0].id.as_str())
         );
+    }
+
+    /// The shortcuts of `config`, by channel.
+    fn shortcuts(config: &Config) -> Vec<&Installation> {
+        config
+            .installations
+            .iter()
+            .filter(|i| i.is_shortcut())
+            .collect()
+    }
+
+    #[test]
+    fn playing_a_shortcut_twice_makes_one_installation_on_its_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::new(dir.path());
+        let index = Index::parse(&sample("http://x")).unwrap();
+        let mut config = Config::default();
+        for channel in [Channel::Stable, Channel::Nightly] {
+            let shortcut = config.shortcut(channel).unwrap().clone();
+            let version = resolve(&shortcut, Some(&index)).unwrap();
+            let first = config.pin(&shortcut.id, &version).unwrap();
+            let again = config.pin(&shortcut.id, &version).unwrap();
+            assert_eq!(first, again);
+            let pinned: Vec<&Installation> = config
+                .installations
+                .iter()
+                .filter(|i| i.track == Track::Fixed(version.clone()))
+                .collect();
+            assert_eq!(pinned.len(), 1, "{channel:?}");
+            let pinned = pinned[0];
+            assert!(!pinned.is_shortcut());
+            assert_eq!(pinned.is_nightly(), channel == Channel::Nightly);
+            assert_eq!(pinned.name, pinned_name(&version));
+            // Its worlds are the shortcut's: none is lost from one version to the next
+            assert_eq!(
+                config.game_folder(&layout, pinned),
+                config.game_folder(&layout, &shortcut)
+            );
+        }
+        // The shortcuts stay, one per channel
+        assert_eq!(shortcuts(&config).len(), 2);
+    }
+
+    #[test]
+    fn a_new_release_moves_the_shortcut_and_leaves_the_installation_of_the_old_one() {
+        let index = Index::parse(&sample("http://x")).unwrap();
+        let mut config = Config::default();
+        let stable = config.shortcut(Channel::Stable).unwrap().clone();
+        let old = resolve(&stable, Some(&index)).unwrap();
+        let pinned = config.pin(&stable.id, &old).unwrap();
+        config.get_mut(&pinned).unwrap().last_played = Some(5);
+        let before = serde_json::to_string(config.get(&pinned).unwrap()).unwrap();
+
+        // A newer release comes in the index
+        let mut newer = index.clone();
+        let mut release = index.latest(Channel::Stable).unwrap().clone();
+        release.version = "99.0.0".into();
+        newer.versions.insert(0, release);
+        let now = resolve(&stable, Some(&newer)).unwrap();
+        assert_ne!(now, old);
+        assert_eq!(now, newer.latest(Channel::Stable).unwrap().version);
+        let kept = config.get(&pinned).unwrap();
+        assert_eq!(resolve(kept, Some(&newer)).unwrap(), old);
+        assert_eq!(serde_json::to_string(kept).unwrap(), before);
+        // Playing the shortcut now makes the new version's installation beside it
+        let next = config.pin(&stable.id, &now).unwrap();
+        assert_ne!(next, pinned);
+        assert!(config.get(&pinned).is_some());
+    }
+
+    #[test]
+    fn a_pinned_installation_is_named_after_its_version() {
+        assert_eq!(pinned_name("0.28.0"), crate::index::version_label("0.28.0"));
+        assert!(!pinned_name("0.28.0").contains("0.28.0"));
+        let nightly = pinned_name("0.29.0-nightly.20261213");
+        assert!(
+            nightly.contains("nightly") && nightly.contains("13/12"),
+            "{nightly}"
+        );
+    }
+
+    #[test]
+    fn stable_and_nightly_of_an_older_launcher_become_shortcuts_and_lose_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::new(dir.path());
+        let nightly_version = "0.27.0-nightly.20261211";
+        std::fs::write(
+            layout.config(),
+            format!(
+                r#"{{"installations":[
+                {{"id":"stable","name":"My game","track":"stable","worlds":"default",
+                  "last_played":100,"last_version":"0.26.0","args":"--touch"}},
+                {{"id":"nightly","name":"Nightly","track":"nightly","worlds":"own",
+                  "last_played":200,"last_version":"{nightly_version}"}},
+                {{"id":"second","name":"Second nightly","track":"nightly","worlds":"own",
+                  "last_played":50,"last_version":"0.27.0-nightly.20261201"}},
+                {{"id":"empty","name":"Never ran","track":"stable","worlds":"own"}},
+                {{"id":"pinned","name":"Pinned","track":{{"fixed":"0.25.0"}},"worlds":"own"}}],
+               "selected":"nightly"}}"#
+            ),
+        )
+        .unwrap();
+        let config = Config::load(&layout);
+
+        // One shortcut per channel, never played: what was played moved to installations
+        let found = shortcuts(&config);
+        assert_eq!(found.len(), 2);
+        assert!(found.iter().all(|s| s.last_played.is_none()));
+        assert_eq!(config.shortcut(Channel::Stable).unwrap().id, "stable");
+        assert_eq!(config.shortcut(Channel::Nightly).unwrap().id, "nightly");
+
+        let fixed_on = |version: &str| {
+            let all: Vec<&Installation> = config
+                .installations
+                .iter()
+                .filter(|i| i.track == Track::Fixed(version.into()))
+                .collect();
+            assert_eq!(all.len(), 1, "{version}");
+            all[0].clone()
+        };
+        // Stable's game: the name the player gave, its arguments, the game's own folder
+        let stable = fixed_on("0.26.0");
+        assert_eq!(stable.name, "My game");
+        assert_eq!(stable.args, "--touch");
+        assert_eq!(stable.worlds, Worlds::Default);
+        assert_eq!(stable.last_played, Some(100));
+        // Nightly's game: on the nightly's folder, and still the one selected
+        let nightly = fixed_on(nightly_version);
+        assert_eq!(nightly.name, pinned_name(nightly_version));
+        assert_eq!(
+            config.game_folder(&layout, &nightly),
+            layout.profile("nightly")
+        );
+        assert_eq!(config.selected.as_deref(), Some(nightly.id.as_str()));
+        // Another nightly installation keeps its id and folder, fixed on what it ran
+        let second = config.get("second").unwrap();
+        assert!(!second.is_shortcut());
+        assert_eq!(second.worlds, Worlds::Own);
+        assert_eq!(fixed_on("0.27.0-nightly.20261201").id, "second");
+        // One with nothing to run goes; a fixed one is left as it was
+        assert!(config.get("empty").is_none());
+        assert_eq!(fixed_on("0.25.0").id, "pinned");
+
+        // Saved at once, and not made again at the next start
+        let again = Config::load(&layout);
+        assert!(again.shortcuts);
+        assert_eq!(again.installations.len(), config.installations.len());
+    }
+
+    #[test]
+    fn a_removed_shortcut_comes_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::new(dir.path());
+        let mut config = Config::default();
+        config.installations.retain(|i| i.track != Track::Nightly);
+        config.save(&layout).unwrap();
+        let loaded = Config::load(&layout);
+        assert!(loaded.shortcut(Channel::Nightly).is_some());
+        assert_eq!(shortcuts(&loaded).len(), 2);
+    }
+
+    #[test]
+    fn nightlies_unplayed_for_two_weeks_are_offered_for_removal_and_nothing_else() {
+        let now = 1_800_000_000;
+        let old = now - STALE_NIGHTLY - 1;
+        let recent = now - STALE_NIGHTLY / 2;
+        let mut config = Config::default();
+        let base = config.installations[0].clone();
+        let add = |config: &mut Config, id: &str, version: &str, played: Option<u64>| {
+            config.installations.push(Installation {
+                id: id.into(),
+                track: Track::Fixed(version.into()),
+                worlds: Worlds::SharedWith("nightly".into()),
+                last_played: played,
+                ..base.clone()
+            });
+        };
+        add(&mut config, "old", "0.27.0-nightly.20261101", Some(old));
+        add(
+            &mut config,
+            "recent",
+            "0.27.0-nightly.20261201",
+            Some(recent),
+        );
+        add(&mut config, "never", "0.27.0-nightly.20261102", None);
+        add(&mut config, "old-release", "0.26.0", Some(old));
+        // An old nightly whose own folder another plays in: removing it is refused
+        add(&mut config, "host", "0.27.0-nightly.20261103", Some(old));
+        config.get_mut("host").unwrap().worlds = Worlds::Own;
+        add(&mut config, "guest", "0.26.0", Some(recent));
+        config.get_mut("guest").unwrap().worlds = Worlds::SharedWith("host".into());
+        config.get_mut("nightly").unwrap().last_played = Some(old);
+
+        let stale = config.stale_nightlies(now);
+        assert_eq!(stale, ["old"]);
+        // Two weeks later, the recent one is offered too
+        let later = config.stale_nightlies(now + STALE_NIGHTLY);
+        assert!(later.contains(&"recent".to_string()));
+        assert!(!later
+            .iter()
+            .any(|id| ["never", "old-release", "host", "nightly"].contains(&id.as_str())));
     }
 
     #[test]

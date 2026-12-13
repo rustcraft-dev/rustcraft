@@ -78,6 +78,16 @@ texts! {
     no_version_yet: "no version yet", "pas encore de version";
     play_short: "Play", "Jouer";
     playing_short: "Playing", "En jeu";
+    section_shortcuts: "Shortcuts", "Raccourcis";
+    section_installations: "My installations", "Mes installations";
+    shortcut: "Shortcut", "Raccourci";
+    shortcut_hint: "Plays the newest version of its channel. The first game of a version adds an installation of it to My installations.", "Joue la dernière version de son canal. La première partie d'une version en ajoute une installation à Mes installations.";
+    no_installation_yet: "Play a shortcut, or make an installation: it comes here.", "Jouez un raccourci, ou créez une installation : elle apparaîtra ici.";
+    remove_old_nightly: "Remove an old nightly", "Retirer une ancienne nightly";
+    remove_old_nightlies: "Remove {} old nightlies", "Retirer {} anciennes nightlies";
+    remove_old_nightlies_hint: "Not played for more than two weeks", "Pas jouées depuis plus de deux semaines";
+    remove_nightlies_title: "Remove the old nightlies?", "Retirer les anciennes nightlies ?";
+    remove_nightlies_body: "Their worlds stay in the folder they played in. Their versions can then go with Make room.", "Leurs mondes restent dans le dossier où elles jouaient. Leurs versions pourront ensuite partir avec Faire de la place.";
     open_folder: "Open the game folder", "Ouvrir le dossier du jeu";
     more_actions: "More actions", "Plus d'actions";
     edit: "Edit", "Modifier";
@@ -89,9 +99,6 @@ texts! {
     icon: "Icon", "Icône";
     name: "Name", "Nom";
     version: "Version", "Version";
-    latest_stable: "Latest release · {}", "Dernière version stable · {}";
-    latest_nightly: "Latest nightly · {}", "Dernière nightly · {}";
-    fixed_version: "A fixed version", "Une version fixe";
     choose_version: "Choose a version", "Choisir une version";
     installed: "installed", "installée";
     game_folder: "Game folder", "Dossier du jeu";

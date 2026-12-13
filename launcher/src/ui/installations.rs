@@ -1,7 +1,8 @@
 //! The Installations tab: a toolbar (search, order, the channels shown, a new installation),
-//! the installations as cards (a click opens one, a double click plays it, a right click or "…"
-//! shows its menu, a drag moves it), what the launcher's files take on the disk, and the
-//! full-page form that makes or changes one.
+//! the shortcuts Stable and Nightly, then the player's installations as cards (a click opens
+//! one, a double click plays it, or installs it when its version is not on the disk, a right
+//! click or "…" shows its menu, a drag moves it), what the launcher's files take on the disk,
+//! and the full-page form that makes or changes one.
 
 use egui::{pos2, vec2, Align2, Rect, RichText, Sense, Ui, UiBuilder};
 
@@ -21,7 +22,7 @@ use crate::{
 
 /// The installations the list shows: those whose name holds `query` (any case), of the
 /// channels ticked, in the order asked. Never played ones come last when sorted by last played;
-/// `Custom` keeps the order of `installations`.
+/// `Custom` keeps the order of `installations`. The shortcuts are listed apart ([`shortcuts`]).
 pub fn visible<'a>(
     installations: &'a [Installation],
     query: &str,
@@ -32,11 +33,104 @@ pub fn visible<'a>(
     let query = query.trim().to_lowercase();
     let mut list: Vec<&Installation> = installations
         .iter()
+        .filter(|i| !i.is_shortcut())
         .filter(|i| query.is_empty() || i.name.to_lowercase().contains(&query))
         .filter(|i| if i.is_nightly() { nightly } else { stable })
         .collect();
     sort_list(&mut list, sort);
     list
+}
+
+/// The shortcuts the list shows, Stable first: those of the channels ticked, and Nightly only
+/// while the settings show the nightlies. The search leaves them: they are always there.
+pub fn shortcuts(
+    installations: &[Installation],
+    stable: bool,
+    nightly: bool,
+    show_nightly: bool,
+) -> Vec<&Installation> {
+    let mut list: Vec<&Installation> = installations
+        .iter()
+        .filter(|i| i.is_shortcut())
+        .filter(|i| {
+            if i.is_nightly() {
+                nightly && show_nightly
+            } else {
+                stable
+            }
+        })
+        .collect();
+    list.sort_by_key(|i| i.is_nightly());
+    list
+}
+
+/// What a card's main button does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CardAction {
+    Play,
+    /// Its version is not on the disk: download it, without playing.
+    Install,
+    /// Its version is on its way: the download can be cancelled.
+    Cancel,
+    /// Its game runs.
+    Playing,
+    /// No version to run yet (the index not read).
+    Nothing,
+}
+
+/// What the card of an installation offers, given the version it runs, whether that version is
+/// on the disk or downloading, and whether its game runs. Only a version on the disk plays, and
+/// only then is its folder offered.
+pub fn card_action(
+    version: Option<&str>,
+    installed: &[String],
+    downloading: bool,
+    running: bool,
+) -> CardAction {
+    match version {
+        _ if running => CardAction::Playing,
+        None => CardAction::Nothing,
+        Some(_) if downloading => CardAction::Cancel,
+        Some(v) if installed.iter().any(|i| i == v) => CardAction::Play,
+        Some(_) => CardAction::Install,
+    }
+}
+
+impl App {
+    /// What the card of installation `installation` offers now.
+    fn card_action(&self, installation: &Installation) -> CardAction {
+        let version = self.version_of(&installation.id);
+        let downloading = version
+            .as_deref()
+            .is_some_and(|v| self.download_of(v).is_some());
+        // A shortcut plays in the installation of its version
+        let running = self.game_of(&installation.id).is_some()
+            || (installation.is_shortcut()
+                && version.as_deref().is_some_and(|v| {
+                    self.games.iter().any(|g| {
+                        g.version == v
+                            && self
+                                .config
+                                .get(&g.installation)
+                                .is_some_and(|i| i.track == Track::Fixed(v.to_string()))
+                    })
+                }));
+        card_action(version.as_deref(), &self.installed, downloading, running)
+    }
+}
+
+/// The main action of a card, by its button or a double click.
+fn act(app: &mut App, ctx: &egui::Context, installation: &Installation) {
+    match app.card_action(installation) {
+        CardAction::Play => app.play(ctx, &installation.id),
+        CardAction::Install => app.install(ctx, &installation.id),
+        CardAction::Cancel => {
+            if let Some(version) = app.version_of(&installation.id) {
+                app.cancel_download(&version);
+            }
+        }
+        CardAction::Playing | CardAction::Nothing => {}
+    }
 }
 
 fn sort_list(list: &mut [&Installation], sort: Sort) {
@@ -97,8 +191,10 @@ pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
         if now - at >= DOUBLE_CLICK {
             ctx.data_mut(|d| d.remove::<(String, f64)>(pending_id));
             if let Some(installation) = app.config.get(&id).cloned() {
-                app.form = Some(Draft::edit(app, &installation));
-                return;
+                if !installation.is_shortcut() {
+                    app.form = Some(Draft::edit(app, &installation));
+                    return;
+                }
             }
         } else {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(
@@ -123,6 +219,16 @@ pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
         .into_iter()
         .cloned()
         .collect::<Vec<_>>();
+        let shortcut_list = shortcuts(
+            &app.config.installations,
+            app.list_stable,
+            app.list_nightly,
+            app.config.settings.show_nightly,
+        )
+        .into_iter()
+        .cloned()
+        .collect::<Vec<_>>();
+        let stale = app.stale_nightlies();
         let storage = 62.0;
         let height = (ui.available_height() - storage - 12.0).max(80.0);
         let (card, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
@@ -141,6 +247,26 @@ pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
+                    if !shortcut_list.is_empty() {
+                        section(ui, t.section_shortcuts, |_| {});
+                        for (n, shortcut) in shortcut_list.iter().enumerate() {
+                            row(app, ui, shortcut, n + 1 < shortcut_list.len());
+                        }
+                    }
+                    section(ui, t.section_installations, |ui| {
+                        if stale.is_empty() {
+                            return;
+                        }
+                        let label = match stale.len() {
+                            1 => t.remove_old_nightly.to_string(),
+                            n => fill(t.remove_old_nightlies, &[&n.to_string()]),
+                        };
+                        let offer = ui.add(Button::new(label).small());
+                        super::snapshots::mark(ui.ctx(), "stale-nightlies", offer.rect.center());
+                        if widgets::tip(offer, t.remove_old_nightlies_hint).clicked() {
+                            app.dialog = Some(Dialog::RemoveNightlies(stale.clone()));
+                        }
+                    });
                     let mut rows = Vec::with_capacity(list.len());
                     let mut dragging = None;
                     let mut dropped = None;
@@ -160,8 +286,14 @@ pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
                         }
                     }
                     if list.is_empty() {
-                        ui.add_space(28.0);
-                        ui.vertical_centered(|ui| ui.label(theme::muted(t.no_installation_found)));
+                        ui.add_space(20.0);
+                        let none = app.config.installations.iter().all(|i| i.is_shortcut());
+                        let empty = if none {
+                            t.no_installation_yet
+                        } else {
+                            t.no_installation_found
+                        };
+                        ui.vertical_centered(|ui| ui.label(theme::muted(empty)));
                     }
                     let pointer = ui.ctx().pointer_interact_pos();
                     let gap = |y: f32| rows.iter().filter(|r| r.center().y < y).count();
@@ -204,6 +336,34 @@ pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
         ui.add_space(12.0);
         storage_gauge(app, ui);
     });
+}
+
+/// The title of a part of the list, with `extra` at its right.
+fn section(ui: &mut Ui, title: &str, extra: impl FnOnce(&mut Ui)) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::hover());
+    ui.painter().rect_filled(rect, 0.0, c::INSET);
+    ui.painter().rect_filled(
+        Rect::from_min_max(pos2(rect.left(), rect.bottom() - 1.0), rect.max),
+        0.0,
+        c::LINE_SOFT,
+    );
+    ui.painter().text(
+        pos2(rect.left() + 14.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        title.to_uppercase(),
+        theme::medium_font(12.0),
+        c::MUTED,
+    );
+    let right = Rect::from_min_max(
+        pos2(rect.center().x, rect.top()),
+        pos2(rect.right() - 14.0, rect.bottom()),
+    );
+    ui.scope_builder(
+        UiBuilder::new()
+            .max_rect(right)
+            .layout(egui::Layout::right_to_left(egui::Align::Center)),
+        extra,
+    );
 }
 
 fn toolbar(app: &mut App, ui: &mut Ui) {
@@ -288,6 +448,14 @@ fn state_line(app: &App, installation: &Installation) -> String {
         .map(|at| fill(t.last_played, &[&i18n::ago(t, at)]))
         .unwrap_or_else(|| t.never_played.into());
     match version {
+        Some(version) if installation.is_shortcut() => {
+            let disk = if app.installed.contains(&version) {
+                t.installed
+            } else {
+                t.not_downloaded
+            };
+            format!("{} · {disk}", version_label(&version))
+        }
         Some(version) => {
             let disk = if app.installed.contains(&version) {
                 t.installed.to_string()
@@ -299,6 +467,7 @@ fn state_line(app: &App, installation: &Installation) -> String {
             };
             format!("{} · {disk} · {played}", version_label(&version))
         }
+        None if installation.is_shortcut() => t.no_version_yet.to_string(),
         None => format!("{} · {played}", t.no_version_yet),
     }
 }
@@ -360,10 +529,15 @@ fn paint_card(app: &App, ui: &Ui, rect: Rect, installation: &Installation, hover
     widgets::slot(painter, icon, installation.icon());
     let text = Rect::from_min_max(pos2(icon.right() + 14.0, rect.top()), rect.max);
     let clipped = painter.with_clip_rect(text);
-    let (label, tone) = if installation.is_nightly() {
-        (t.channel_nightly, Tone::Mode)
+    let tone = if installation.is_nightly() {
+        Tone::Mode
     } else {
-        (t.channel_stable, Tone::Ok)
+        Tone::Ok
+    };
+    let label = match (installation.is_shortcut(), installation.is_nightly()) {
+        (true, _) => t.shortcut,
+        (false, true) => t.channel_nightly,
+        (false, false) => t.channel_stable,
     };
     // The name, cut to leave room for the pill after it
     let pill = painter
@@ -407,8 +581,13 @@ fn paint_card(app: &App, ui: &Ui, rect: Rect, installation: &Installation, hover
 fn row(app: &mut App, ui: &mut Ui, installation: &Installation, line_under: bool) -> (Rect, Drag) {
     let t = app.t;
     let ctx = ui.ctx().clone();
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), CARD), Sense::click_and_drag());
+    // The shortcuts keep their place: they are not dragged
+    let sense = if installation.is_shortcut() {
+        Sense::click()
+    } else {
+        Sense::click_and_drag()
+    };
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), CARD), sense);
     response
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &installation.name));
     let focus_id = response.id.with("buttons-focused");
@@ -442,13 +621,15 @@ fn row(app: &mut App, ui: &mut Ui, installation: &Installation, line_under: bool
         }
         paint_card(app, &ui, text_rect, installation, hover)
     };
-    let response = if cut {
+    let response = if installation.is_shortcut() {
+        widgets::tip(response, t.shortcut_hint)
+    } else if cut {
         widgets::tip(response, &installation.name)
     } else {
         response
     };
 
-    let running = app.game_of(&installation.id).is_some();
+    let action = app.card_action(installation);
     let right = rect.right() - 14.0;
     let more_rect =
         Rect::from_min_size(pos2(right - 36.0, rect.center().y - 18.0), vec2(36.0, 36.0));
@@ -457,30 +638,41 @@ fn row(app: &mut App, ui: &mut Ui, installation: &Installation, line_under: bool
         pos2(folder_rect.left() - 8.0 - 96.0, folder_rect.top()),
         pos2(folder_rect.left() - 8.0, folder_rect.bottom()),
     );
+    let has_folder = matches!(action, CardAction::Play | CardAction::Playing);
+    // Without the folder's button, the main one takes its place beside "…"
+    let play_rect = if has_folder {
+        play_rect
+    } else {
+        play_rect.translate(vec2(folder_rect.width() + 8.0, 0.0))
+    };
     let mut any_focus = false;
     let mut buttons_ui = ui.new_child(UiBuilder::new().max_rect(rect));
     buttons_ui.multiply_opacity(hover);
-    let play = buttons_ui.put(
-        play_rect,
-        Button::primary(if running {
-            t.playing_short
-        } else {
-            t.play_short
-        })
-        .min_size(play_rect.size()),
-    );
-    any_focus |= play.has_focus();
-    if play.clicked() && !running {
-        app.play(&ctx, &installation.id);
+    // Only a version on the disk plays, and opens its folder; else the main button installs it
+    let main = match action {
+        CardAction::Play => Some(Button::primary(t.play_short)),
+        CardAction::Playing => Some(Button::primary(t.playing_short)),
+        CardAction::Install => Some(Button::primary(t.install_version)),
+        CardAction::Cancel => Some(Button::new(t.cancel)),
+        CardAction::Nothing => None,
+    };
+    if let Some(button) = main {
+        let main = buttons_ui.put(play_rect, button.min_size(play_rect.size()));
+        any_focus |= main.has_focus();
+        if main.clicked() {
+            act(app, &ctx, installation);
+        }
     }
-    let folder = app.config.game_folder(&app.layout, installation);
-    let open = buttons_ui.put(folder_rect, |ui: &mut Ui| {
-        widgets::glyph_button(ui, Some(&widgets::GLYPH_FOLDER), "", t.open_folder)
-    });
-    any_focus |= open.has_focus();
-    if open.clicked() {
-        let _ = std::fs::create_dir_all(&folder);
-        app.reveal(&folder);
+    if has_folder {
+        let folder = app.config.game_folder(&app.layout, installation);
+        let open = buttons_ui.put(folder_rect, |ui: &mut Ui| {
+            widgets::glyph_button(ui, Some(&widgets::GLYPH_FOLDER), "", t.open_folder)
+        });
+        any_focus |= open.has_focus();
+        if open.clicked() {
+            let _ = std::fs::create_dir_all(&folder);
+            app.reveal(&folder);
+        }
     }
     let more = buttons_ui.put(more_rect, |ui: &mut Ui| {
         widgets::glyph_button(ui, None, "…", t.more_actions)
@@ -498,12 +690,15 @@ fn row(app: &mut App, ui: &mut Ui, installation: &Installation, line_under: bool
         .show(|ui| card_menu(app, ui, installation));
     widgets::opening(&ctx, shown, false);
 
-    // A click opens the card, unless a second one follows: that one plays
+    // A click opens the card, unless a second one follows: that one plays, or installs a
+    // version not on the disk (a download under way goes on)
     let pending_id = egui::Id::unique("card-click");
     if response.double_clicked() {
         ctx.data_mut(|d| d.remove::<(String, f64)>(pending_id));
-        app.play(&ctx, &installation.id);
-    } else if response.clicked() {
+        if action != CardAction::Cancel {
+            act(app, &ctx, installation);
+        }
+    } else if response.clicked() && !installation.is_shortcut() {
         let now = ctx.input(|i| i.time);
         ctx.data_mut(|d| d.insert_temp(pending_id, (installation.id.clone(), now)));
         ctx.request_repaint_after(std::time::Duration::from_secs_f64(DOUBLE_CLICK));
@@ -522,22 +717,34 @@ fn row(app: &mut App, ui: &mut Ui, installation: &Installation, line_under: bool
 fn card_menu(app: &mut App, ui: &mut Ui, installation: &Installation) {
     let t = app.t;
     ui.set_min_width(180.0);
-    if widgets::menu_item(ui, t.play_short, false).clicked() {
-        let ctx = ui.ctx().clone();
-        app.play(&ctx, &installation.id);
+    let ctx = ui.ctx().clone();
+    let action = app.card_action(installation);
+    let main = match action {
+        CardAction::Play => Some(t.play_short),
+        CardAction::Install => Some(t.install_version),
+        CardAction::Cancel => Some(t.cancel),
+        CardAction::Playing | CardAction::Nothing => None,
+    };
+    if let Some(label) = main {
+        if widgets::menu_item(ui, label, false).clicked() {
+            act(app, &ctx, installation);
+        }
     }
-    if widgets::menu_item(ui, t.edit, false).clicked() {
+    let shortcut = installation.is_shortcut();
+    if !shortcut && widgets::menu_item(ui, t.edit, false).clicked() {
         app.form = Some(Draft::edit(app, installation));
     }
-    if widgets::menu_item(ui, t.duplicate, false).clicked() {
+    if !shortcut && widgets::menu_item(ui, t.duplicate, false).clicked() {
         duplicate(app, installation);
     }
-    if widgets::menu_item(ui, t.open_folder, false).clicked() {
+    if matches!(action, CardAction::Play | CardAction::Playing)
+        && widgets::menu_item(ui, t.open_folder, false).clicked()
+    {
         let folder = app.config.game_folder(&app.layout, installation);
         let _ = std::fs::create_dir_all(&folder);
         app.reveal(&folder);
     }
-    if app.config.installations.len() > 1 && widgets::menu_item(ui, t.delete, true).clicked() {
+    if !shortcut && widgets::menu_item(ui, t.delete, true).clicked() {
         app.dialog = Some(Dialog::Delete(dialogs::Delete {
             id: installation.id.clone(),
             worlds_too: false,
@@ -653,13 +860,6 @@ fn duplicate(app: &mut App, installation: &Installation) {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum TrackKind {
-    Stable,
-    Nightly,
-    Fixed,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum WorldsKind {
     Own,
     CopyFromGame,
@@ -673,7 +873,8 @@ pub struct Draft {
     pub editing: Option<String>,
     pub name: String,
     pub icon: BlockIcon,
-    pub track: TrackKind,
+    /// The version it runs: an installation is fixed on one (Stable and Nightly are
+    /// shortcuts, never made here).
     pub fixed: String,
     pub worlds: WorldsKind,
     pub share_with: String,
@@ -695,7 +896,6 @@ pub struct Draft {
 type Values = (
     String,
     BlockIcon,
-    TrackKind,
     String,
     WorldsKind,
     String,
@@ -709,13 +909,18 @@ impl Draft {
             editing: None,
             name: app.t.new_installation_name.into(),
             icon: BlockIcon::Planks,
-            track: TrackKind::Stable,
-            fixed: app
-                .builds()
-                .iter()
-                .find(|b| b.file().is_some())
-                .map(|b| b.version.clone())
-                .unwrap_or_default(),
+            // The newest release, else the newest build there is
+            fixed: {
+                let builds = app.builds();
+                let runnable = |b: &&crate::index::Build| b.file().is_some();
+                builds
+                    .iter()
+                    .filter(runnable)
+                    .find(|b| b.channel == Channel::Stable)
+                    .or(builds.iter().find(runnable))
+                    .map(|b| b.version.clone())
+                    .unwrap_or_default()
+            },
             worlds: WorldsKind::Own,
             share_with: app
                 .config
@@ -738,14 +943,8 @@ impl Draft {
         draft.editing = Some(installation.id.clone());
         draft.name = installation.name.clone();
         draft.icon = installation.icon();
-        draft.track = match &installation.track {
-            Track::Stable => TrackKind::Stable,
-            Track::Nightly => TrackKind::Nightly,
-            Track::Fixed(v) => {
-                draft.fixed = v.clone();
-                TrackKind::Fixed
-            }
-        };
+        // A shortcut has no form; the version it runs now stands in, should one come here
+        draft.fixed = crate::config::resolve(installation, app.index.as_ref()).unwrap_or_default();
         draft.worlds = match &installation.worlds {
             Worlds::Own => WorldsKind::Own,
             Worlds::Default => WorldsKind::Default,
@@ -765,12 +964,7 @@ impl Draft {
         (
             self.name.trim().to_string(),
             self.icon,
-            self.track,
-            if self.track == TrackKind::Fixed {
-                self.fixed.clone()
-            } else {
-                String::new()
-            },
+            self.fixed.clone(),
             self.worlds,
             if self.worlds == WorldsKind::Share {
                 self.share_with.clone()
@@ -788,15 +982,11 @@ impl Draft {
     }
 
     pub fn track(&self) -> Track {
-        match self.track {
-            TrackKind::Stable => Track::Stable,
-            TrackKind::Nightly => Track::Nightly,
-            TrackKind::Fixed => Track::Fixed(self.fixed.clone()),
-        }
+        Track::Fixed(self.fixed.clone())
     }
 
     pub fn valid(&self) -> bool {
-        !self.name.trim().is_empty() && (self.track != TrackKind::Fixed || !self.fixed.is_empty())
+        !self.name.trim().is_empty() && !self.fixed.is_empty()
     }
 }
 
@@ -1082,35 +1272,7 @@ fn fields(app: &mut App, ui: &mut Ui, draft: &mut Draft) {
     ui.add_space(12.0);
 
     widgets::label(ui, t.version);
-    let latest = |channel| {
-        app.index
-            .as_ref()
-            .and_then(|i| i.latest(channel))
-            .map(|b| version_label(&b.version))
-            .unwrap_or_else(|| "…".into())
-    };
-    let mut choices = vec![(
-        TrackKind::Stable,
-        fill(t.latest_stable, &[&latest(Channel::Stable)]),
-    )];
-    if app.config.settings.show_nightly || draft.track == TrackKind::Nightly {
-        choices.push((
-            TrackKind::Nightly,
-            fill(t.latest_nightly, &[&latest(Channel::Nightly)]),
-        ));
-    }
-    choices.push((TrackKind::Fixed, t.fixed_version.to_string()));
-    for (kind, label) in choices {
-        if widgets::radio(ui, draft.track == kind, &label).clicked() {
-            draft.track = kind;
-        }
-    }
-    if draft.track == TrackKind::Fixed {
-        ui.horizontal(|ui| {
-            ui.add_space(26.0);
-            fixed_picker(app, ui, draft);
-        });
-    }
+    fixed_picker(app, ui, draft);
     ui.add_space(12.0);
 
     widgets::label(ui, t.game_folder);
@@ -1476,6 +1638,14 @@ mod tests {
     use super::*;
     use crate::config::Config;
 
+    fn release() -> Track {
+        Track::Fixed("0.26.0".into())
+    }
+
+    fn nightly() -> Track {
+        Track::Fixed("0.27.0-nightly.20261210".into())
+    }
+
     fn named(
         config: &Config,
         id: &str,
@@ -1495,8 +1665,8 @@ mod tests {
     fn the_list_searches_filters_by_channel_and_sorts() {
         let config = Config::default();
         let list = vec![
-            named(&config, "a", "Zeta stable", Track::Stable, Some(10)),
-            named(&config, "b", "alpha nightly", Track::Nightly, Some(30)),
+            named(&config, "a", "Zeta stable", release(), Some(10)),
+            named(&config, "b", "alpha nightly", nightly(), Some(30)),
             named(
                 &config,
                 "c",
@@ -1540,10 +1710,10 @@ mod tests {
     fn a_card_dragged_lands_in_its_gap_and_the_others_keep_their_places() {
         let config = Config::default();
         let mut list = vec![
-            named(&config, "a", "A", Track::Stable, Some(10)),
-            named(&config, "b", "B", Track::Nightly, Some(40)),
-            named(&config, "c", "C", Track::Stable, Some(30)),
-            named(&config, "d", "D", Track::Nightly, Some(20)),
+            named(&config, "a", "A", release(), Some(10)),
+            named(&config, "b", "B", nightly(), Some(40)),
+            named(&config, "c", "C", release(), Some(30)),
+            named(&config, "d", "D", nightly(), Some(20)),
         ];
         let ids = |v: &[Installation]| v.iter().map(|i| i.id.clone()).collect::<Vec<_>>();
         let shown = |list: &[Installation], sort, stable, nightly| {
@@ -1593,8 +1763,14 @@ mod tests {
         let mut config = Config::default();
         config
             .installations
-            .push(named(&config, "third", "Third", Track::Stable, None));
-        let shown: Vec<String> = config.installations.iter().map(|i| i.id.clone()).collect();
+            .push(named(&config, "third", "Third", release(), None));
+        config
+            .installations
+            .push(named(&config, "fourth", "Fourth", nightly(), Some(3)));
+        let shown: Vec<String> = visible(&config.installations, "", Sort::Custom, true, true)
+            .into_iter()
+            .map(|i| i.id.clone())
+            .collect();
         let last = shown.len() - 1;
         move_shown(&mut config.installations, Sort::Custom, &shown, last, 0);
         config.sort = Sort::Custom;
@@ -1628,11 +1804,10 @@ mod tests {
     #[test]
     fn a_draft_is_changed_until_it_is_back_to_what_it_was() {
         let mut draft = Draft {
-            editing: Some("stable".into()),
-            name: "Stable".into(),
+            editing: Some("mine".into()),
+            name: "Mine".into(),
             icon: BlockIcon::Grass,
-            track: TrackKind::Stable,
-            fixed: String::new(),
+            fixed: "0.26.0".into(),
             worlds: WorldsKind::Default,
             share_with: "nightly".into(),
             args: String::new(),
@@ -1649,14 +1824,73 @@ mod tests {
         assert!(draft.changed());
         draft.icon = BlockIcon::Grass;
         assert!(!draft.changed(), "back as it was");
-        // Opening the options, or a version picked for a track it does not use, changes nothing
+        // Opening the options, or a folder picked for a choice it does not use, changes nothing
         draft.more = true;
-        draft.fixed = "0.26.0".into();
         draft.share_with = "other".into();
         assert!(!draft.changed());
-        draft.name = "Stable ".into();
+        draft.name = "Mine ".into();
         assert!(!draft.changed(), "the name is saved trimmed");
-        draft.track = TrackKind::Fixed;
+        draft.fixed = "0.25.0".into();
         assert!(draft.changed());
+        draft.fixed = String::new();
+        assert!(!draft.valid(), "an installation runs a version");
+    }
+
+    #[test]
+    fn the_shortcuts_are_listed_apart_and_always_there() {
+        let mut config = Config::default();
+        let mine = named(&config, "mine", "Stable copy", release(), Some(1));
+        config.installations.push(mine);
+        let all = &config.installations;
+        // The list of installations never holds a shortcut, whatever is searched
+        for query in ["", "stable", "nightly"] {
+            assert!(visible(all, query, Sort::Name, true, true)
+                .iter()
+                .all(|i| !i.is_shortcut()));
+        }
+        // Both shortcuts, Stable first
+        let both = shortcuts(all, true, true, true);
+        assert_eq!(both.len(), 2);
+        assert!(both.iter().all(|i| i.is_shortcut()));
+        assert!(!both[0].is_nightly() && both[1].is_nightly());
+        // The channels ticked, and the setting of the nightlies, still choose
+        assert!(shortcuts(all, true, true, false)
+            .iter()
+            .all(|i| !i.is_nightly()));
+        assert!(shortcuts(all, false, true, true)
+            .iter()
+            .all(|i| i.is_nightly()));
+    }
+
+    #[test]
+    fn a_version_not_on_the_disk_is_installed_never_played_nor_opened() {
+        let version = "0.26.0".to_string();
+        let installed = [version.clone()];
+        let plays = |action: CardAction| matches!(action, CardAction::Play);
+        // Absent: the card installs it, and offers neither Play nor the folder
+        let absent = card_action(Some(&version), &[], false, false);
+        assert_eq!(absent, CardAction::Install);
+        assert!(!plays(absent));
+        // On its way: it can be cancelled, not played
+        assert_eq!(
+            card_action(Some(&version), &[], true, false),
+            CardAction::Cancel
+        );
+        // On the disk: it plays
+        assert!(plays(card_action(Some(&version), &installed, false, false)));
+        // Another version on the disk is not this one
+        assert_eq!(
+            card_action(Some("0.27.0"), &installed, false, false),
+            CardAction::Install
+        );
+        // No version known yet: nothing to play or install
+        assert_eq!(
+            card_action(None, &installed, false, false),
+            CardAction::Nothing
+        );
+        assert_eq!(
+            card_action(Some(&version), &installed, false, true),
+            CardAction::Playing
+        );
     }
 }

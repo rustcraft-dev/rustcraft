@@ -504,9 +504,11 @@ fn installation_selector(app: &mut App, ui: &mut Ui, rect: Rect, installation: &
     ));
 
     // The list, in the order of the Installations tab; the arrows move a highlight in it
+    let all = &app.config.installations;
     let list: Vec<Installation> =
-        installations::visible(&app.config.installations, "", app.config.sort, true, true)
+        installations::shortcuts(all, true, true, app.config.settings.show_nightly)
             .into_iter()
+            .chain(installations::visible(all, "", app.config.sort, true, true))
             .cloned()
             .collect();
     let highlight_id = egui::Id::unique("selector-highlight");
