@@ -44,6 +44,8 @@ pub enum GameState {
 
 #[derive(Resource, Serialize, Deserialize)]
 pub struct KeyMap {
+    /// Read with the actions the game no longer has left out (`known_actions`).
+    #[serde(deserialize_with = "crate::input::data::known_actions")]
     pub map: BTreeMap<GameAction, Vec<KeyCode>>,
 }
 

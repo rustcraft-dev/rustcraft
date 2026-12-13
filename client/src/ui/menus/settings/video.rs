@@ -569,23 +569,6 @@ pub fn spawn_video_tab(
         ChildOf(graphics_column),
     ));
 
-    // What the game records of its performance, for a report: a file, which a page cannot write
-    if !IS_WEB {
-        spawn_choice(
-            commands,
-            (graphics_column, &font),
-            (tr("video.perf_report"), &on_off(), !graphics.perf_report),
-        )
-        .observe(choose_perf_report);
-        commands.spawn((
-            Text::new(tr("video.perf_report.note")),
-            note_font(&font),
-            TextColor(theme::muted()),
-            note_node(),
-            ChildOf(graphics_column),
-        ));
-    }
-
     // Whether the game prepares the world or the server likely to be entered, in the menus
     spawn_choice(
         commands,
@@ -601,19 +584,20 @@ pub fn spawn_video_tab(
         ChildOf(graphics_column),
     ));
 
-    // What the game sends of its performance to the hub, and the way to erase it there: from
-    // a thread, with files waiting their turn, which a page has none of
+    // Whether the game measures its performance, writes the report on the PC and sends it to the
+    // hub, and the way to erase what was sent: a page writes no file and has no thread to send
+    // from
     if IS_WEB {
         return;
     }
     spawn_choice(
         commands,
         (graphics_column, &font),
-        (tr("video.telemetry"), &on_off(), !graphics.telemetry),
+        (tr("video.perf_data"), &on_off(), !graphics.perf_data),
     )
-    .observe(choose_telemetry);
+    .observe(choose_perf_data);
     commands.spawn((
-        Text::new(tr("video.telemetry.note")),
+        Text::new(tr("video.perf_data.note")),
         note_font(&font),
         TextColor(theme::muted()),
         note_node(),
@@ -797,25 +781,14 @@ fn set_render_scale(
     }
 }
 
-/// Applies and saves whether the performance report records (`perf_report`): it starts or
-/// stops at once.
-fn choose_perf_report(
+/// Applies and saves whether the game measures its performance, for the report on the PC and
+/// for the hub (`perf_report`, `perf_report::telemetry`): both start or stop at once.
+fn choose_perf_data(
     change: On<SegmentChange>,
     mut ceiling: ResMut<VideoCeiling>,
     (blend, paths): Saved,
 ) {
-    ceiling.graphics.perf_report = change.index == 0;
-    ceiling.save(&blend, &paths);
-}
-
-/// Applies and saves whether the game sends its measures to the hub (`perf_report::telemetry`):
-/// it starts or stops at once.
-fn choose_telemetry(
-    change: On<SegmentChange>,
-    mut ceiling: ResMut<VideoCeiling>,
-    (blend, paths): Saved,
-) {
-    ceiling.graphics.telemetry = change.index == 0;
+    ceiling.graphics.perf_data = change.index == 0;
     ceiling.save(&blend, &paths);
 }
 

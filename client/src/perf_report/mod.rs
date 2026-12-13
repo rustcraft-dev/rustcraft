@@ -1,17 +1,16 @@
-//! The performance report: with "Performance report" on in the Video settings, the game keeps
-//! the last 5 minutes of its measures (`recorder`) and writes them as a text file meant for a
-//! person or an agent who will make it faster (`report`): when the player leaves a world, quits,
-//! or asks from the pause menu. F9 (`GameAction::MarkLag`) marks the moment the player felt a lag.
+//! The performance report: with "Performance data" on in the Video settings
+//! (`GraphicsSettings::perf_data`), the game keeps the last 5 minutes of its measures
+//! (`recorder`) and writes them as a text file meant for a person or an agent who will make it
+//! faster (`report`) when the player leaves a world or quits, and `telemetry` sends what it holds
+//! to the hub. Nothing asks for it by hand.
 //!
 //! What records, times and words it is `crates/rc_perf`, which knows nothing of the client; here is
 //! what reads the game for it, and the toasts.
 //!
-//! With "Send performance data" on, the recorder runs too, and `telemetry` sends what it holds
-//! to the hub; the report is written only when the report is on.
-//!
 //! Off, the `Recorder` is absent, `shared::perf` is off, and the systems here and in `timing`
-//! do nothing but check that. The bench probe (`perf_probe.rs`) drains the same clocks, so the
-//! report and telemetry stay off while it runs.
+//! do nothing but check that. `RUSTCRAFT_PERF_REPORT` records and writes the report whatever the
+//! setting, without sending anything. The bench probe (`perf_probe.rs`) drains the same clocks,
+//! so the report and telemetry stay off while it runs.
 
 pub mod info;
 pub mod telemetry;
@@ -39,14 +38,12 @@ use shared::players::Player;
 use shared::GameFolderPaths;
 
 use crate::camera::{CameraController, ViewSettings};
-use crate::i18n::{tr, trf};
-use crate::input::data::GameAction;
-use crate::input::keyboard::is_action_just_pressed;
+use crate::i18n::trf;
 use crate::mob::MobRoot;
 use crate::network::session::SessionOrigin;
 use crate::network::DecodingChunkMessages;
 use crate::player::CurrentPlayerMarker;
-use crate::state::{GameState, KeyMap};
+use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::UIMode;
 use crate::ui::widgets::toast::{show_toast, ToastKind};
@@ -110,14 +107,14 @@ pub(crate) fn forced() -> bool {
     std::env::var_os("RUSTCRAFT_PERF_REPORT").is_some()
 }
 
-/// Whether reports are written: the report is on, not only telemetry.
+/// Whether reports are written: the performance data is on, or forced.
 pub fn reports(graphics: &GraphicsSettings) -> bool {
-    graphics.perf_report || forced()
+    graphics.perf_data || forced()
 }
 
-/// Whether the recorder runs: for the report, or for telemetry.
+/// Whether the recorder runs: for the report and telemetry.
 fn recording(graphics: &GraphicsSettings) -> bool {
-    (reports(graphics) || graphics.telemetry) && !probe_runs()
+    reports(graphics) && !probe_runs()
 }
 
 pub fn plugin(app: &mut App) {
@@ -126,7 +123,7 @@ pub fn plugin(app: &mut App) {
     let on_at_start = app
         .world()
         .get_resource::<GraphicsSettings>()
-        .is_some_and(|g| g.perf_report || g.telemetry)
+        .is_some_and(|g| g.perf_data)
         || forced();
     // The time of each render pass needs Bevy's diagnostics from the start; the probe adds
     // them itself
@@ -149,7 +146,6 @@ pub fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                mark_lag,
                 watch_changes.run_if(resource_exists::<Recorder>),
                 tell_written_reports,
             ),
@@ -267,36 +263,6 @@ fn frame_end(mut recorder: ResMut<Recorder>, mut stamps: ResMut<FrameStamps>) {
     let now = Instant::now();
     recorder.frame_main = stamps.phases(now);
     stamps.end = Some(now);
-}
-
-/// F9: marks the moment in the report, or says that the report is off.
-fn mark_lag(
-    keys: Res<ButtonInput<KeyCode>>,
-    key_map: Res<KeyMap>,
-    recorder: Option<ResMut<Recorder>>,
-    assets: Res<AssetServer>,
-    mut commands: Commands,
-) {
-    if !is_action_just_pressed(GameAction::MarkLag, &keys, &key_map) {
-        return;
-    }
-    let font = assets.load(FONT_PATH);
-    match recorder {
-        Some(mut recorder) => {
-            let t = recorder.t(Instant::now());
-            recorder.push_event(t, EventKind::Mark);
-            info!("Lag marked in the performance report at t={t:.1}");
-            show_toast(
-                &mut commands,
-                tr("perf_report.marked"),
-                ToastKind::Info,
-                font,
-            );
-        }
-        None => {
-            show_toast(&mut commands, tr("perf_report.off"), ToastKind::Info, font);
-        }
-    }
 }
 
 /// What the settings read: each one by name, to tell which changed.

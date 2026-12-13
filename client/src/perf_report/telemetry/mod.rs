@@ -1,8 +1,8 @@
-//! Performance telemetry: with Video → "Send performance data" on, the report's recorder runs
-//! even when the report is off, and each minute of a stay in a world (a session, from loading
-//! it to leaving it) goes to the hub as a batch: the seconds in short, the minute's times of the
-//! systems, zones and passes, and the events (hitches and what made them, marks, states,
-//! settings, the window, the log's warnings and errors).
+//! Performance telemetry: with Video → "Performance data" on, the report's recorder runs, and
+//! each minute of a stay in a world (a session, from loading it to leaving it) goes to the hub
+//! as a batch: the seconds in short, the minute's times of the systems, zones and passes, and
+//! the events (hitches and what made them, states, settings, the window, the log's warnings and
+//! errors).
 //!
 //! On the main thread the session only copies what the recorder added (`batch::Session`, a
 //! few microseconds a frame). A thread of its own serialises and compresses each batch into the
@@ -11,9 +11,9 @@
 //! for it, and the spool waits for the setting to be on again. "Erase my sent data" asks the hub
 //! to forget the installation, then forgets the spool and the installation's key.
 //!
-//! When the game struggles (a lag marked with F9, a frame over 250 ms, 30 s under 30 FPS) the
-//! whole report of the moment goes too, as a snapshot (`snapshot`), a few a session at most; a
-//! panic spools the session's last batch before the game dies (`install_panic_hook`).
+//! When the game struggles (a frame over 250 ms, 30 s under 30 FPS) the whole report of the
+//! moment goes too, as a snapshot (`snapshot`), a few a session at most; a panic spools the
+//! session's last batch before the game dies (`install_panic_hook`).
 
 pub mod send;
 
@@ -136,9 +136,9 @@ impl Threads {
 struct Erasing(InFlight<Result<(), String>>);
 
 /// Whether telemetry records and sends: on in the settings, and the bench probe not running,
-/// which drains the same clocks.
+/// which drains the same clocks. `RUSTCRAFT_PERF_REPORT` alone sends nothing.
 pub fn active(graphics: &GraphicsSettings) -> bool {
-    graphics.telemetry && !super::probe_runs()
+    graphics.perf_data && !super::probe_runs()
 }
 
 pub fn plugin(app: &mut App) {
@@ -983,7 +983,7 @@ mod main_thread_cost {
         app.insert_resource(recorder)
             .insert_resource(State::new(GameState::Game))
             .insert_resource(GraphicsSettings {
-                telemetry: true,
+                perf_data: true,
                 ..Default::default()
             })
             .insert_resource(TelemetryConfig::default())

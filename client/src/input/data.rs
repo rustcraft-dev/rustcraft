@@ -1,6 +1,10 @@
+use std::collections::BTreeMap;
+use std::fmt;
+
 use crate::i18n::tr;
-use bevy::prelude::Component;
-use serde::{Deserialize, Serialize};
+use bevy::prelude::{Component, KeyCode};
+use serde::de::{value::StrDeserializer, MapAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
 
 #[derive(
     Eq, Hash, PartialEq, Component, Debug, Clone, Copy, Serialize, Deserialize, PartialOrd, Ord,
@@ -41,8 +45,6 @@ pub enum GameAction {
     /// Opens the Journal (`ui/menus/journal.rs`). It opened the Codex, now one of its tabs: the
     /// name stays, so that a key saved for it opens the Journal.
     OpenCodex,
-    /// Marks the moment in the performance report: the player felt a lag (`perf_report`).
-    MarkLag,
     /// The main button of a screen of the mini-games: Ready in the waiting room of a mini-game, or
     /// no longer (`/start`), Play again on the results, Ready between the games of a Game Night,
     /// the button of the cosmetic chosen in the Workshop.
@@ -99,6 +101,54 @@ pub enum GameAction {
     ArchitectMode,
 }
 
+/// The name of an action in a saved file, the action when the game still has it.
+struct SavedAction(Option<GameAction>);
+
+impl<'de> Deserialize<'de> for SavedAction {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Name;
+        impl Visitor<'_> for Name {
+            type Value = SavedAction;
+
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("the name of an action")
+            }
+
+            fn visit_str<E: serde::de::Error>(self, name: &str) -> Result<SavedAction, E> {
+                let name = StrDeserializer::<serde::de::value::Error>::new(name);
+                Ok(SavedAction(GameAction::deserialize(name).ok()))
+            }
+        }
+        deserializer.deserialize_identifier(Name)
+    }
+}
+
+/// Reads saved bindings, leaving out the actions the game no longer has (`MarkLag`, the key that
+/// marked a lag in the performance report), so that a file that names one still loads.
+pub fn known_actions<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<BTreeMap<GameAction, Vec<KeyCode>>, D::Error> {
+    struct Bindings;
+    impl<'de> Visitor<'de> for Bindings {
+        type Value = BTreeMap<GameAction, Vec<KeyCode>>;
+
+        fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+            f.write_str("the keys of each action")
+        }
+
+        fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+            let mut bindings = BTreeMap::new();
+            while let Some((action, keys)) = map.next_entry::<SavedAction, Vec<KeyCode>>()? {
+                if let Some(action) = action.0 {
+                    bindings.insert(action, keys);
+                }
+            }
+            Ok(bindings)
+        }
+    }
+    deserializer.deserialize_map(Bindings)
+}
+
 /// The actions of the options of the rules of the waiting room, the first option first: Match and
 /// up to four of the game's own.
 pub const ROOM_OPTIONS: [GameAction; 5] = [
@@ -145,7 +195,7 @@ impl ActionCategory {
 
 impl GameAction {
     /// Every action but Escape, which always pauses and cannot be rebound, in display order.
-    pub const LISTED: [GameAction; 51] = [
+    pub const LISTED: [GameAction; 50] = [
         GameAction::MoveForward,
         GameAction::MoveBackward,
         GameAction::MoveLeft,
@@ -196,7 +246,6 @@ impl GameAction {
         GameAction::ToggleBlockWireframeDebugMode,
         GameAction::ToggleRaycastDebugMode,
         GameAction::ReloadChunks,
-        GameAction::MarkLag,
     ];
 
     /// The name of the action for the player.
@@ -230,7 +279,6 @@ impl GameAction {
             GameAction::ToggleBlockWireframeDebugMode => tr("action.wireframe"),
             GameAction::ToggleRaycastDebugMode => tr("action.raycast"),
             GameAction::ReloadChunks => tr("action.reload_chunks"),
-            GameAction::MarkLag => tr("action.mark_lag"),
             GameAction::ToggleReady => tr("action.ready"),
             GameAction::BackToLobby => tr("action.back_to_lobby"),
             GameAction::RoomOption1 => tr("action.room_option_1"),
@@ -310,8 +358,7 @@ impl GameAction {
             | GameAction::ToggleChunkDebugMode
             | GameAction::ToggleBlockWireframeDebugMode
             | GameAction::ToggleRaycastDebugMode
-            | GameAction::ReloadChunks
-            | GameAction::MarkLag => ActionCategory::Debug,
+            | GameAction::ReloadChunks => ActionCategory::Debug,
         }
     }
 
@@ -363,7 +410,6 @@ impl GameAction {
             | GameAction::Zoom
             | GameAction::Drop
             | GameAction::OpenCodex
-            | GameAction::MarkLag
             | GameAction::SwapHands
             | GameAction::OpenProfile
             | GameAction::OpenFriends
@@ -457,5 +503,14 @@ mod tests {
         let action: GameAction = ron::from_str("ToggleMinimap").unwrap();
         assert_eq!(action, GameAction::OpenMap);
         assert_eq!(ron::to_string(&action).unwrap(), "OpenMap");
+    }
+
+    #[test]
+    fn a_keybindings_file_naming_an_action_the_game_no_longer_has_still_loads() {
+        let saved = "(map: {MarkLag: [F9], Jump: [KeyK], ToggleMinimap: [KeyN]})";
+        let map = ron::from_str::<crate::state::KeyMap>(saved).unwrap().map;
+        assert_eq!(map.get(&GameAction::Jump), Some(&vec![KeyCode::KeyK]));
+        assert_eq!(map.get(&GameAction::OpenMap), Some(&vec![KeyCode::KeyN]));
+        assert_eq!(map.len(), 2);
     }
 }

@@ -35,11 +35,10 @@ pub struct GraphicsSettings {
     pub shaders: ShaderQuality,
     /// How the frames are presented to the screen (`VerticalSync`).
     pub vsync: VerticalSync,
-    /// Whether the last minutes of the game's performance are recorded for a report
-    /// (`perf_report`).
-    pub perf_report: bool,
-    /// Whether the game sends its measures to the hub each minute (`perf_report::telemetry`).
-    pub telemetry: bool,
+    /// Whether the game measures its performance: the last minutes recorded, written as a report
+    /// in `perf-reports/` (`perf_report`), and sent to the hub each minute
+    /// (`perf_report::telemetry`).
+    pub perf_data: bool,
     /// Whether the game prepares in the background, while the player is in the menus, the world
     /// or the server they are likely to enter (`preload`).
     pub preload: bool,
@@ -63,8 +62,7 @@ impl Default for GraphicsSettings {
             effects: true,
             shaders: ShaderQuality::default(),
             vsync: VerticalSync::default(),
-            perf_report: false,
-            telemetry: false,
+            perf_data: false,
             preload: true,
             msaa: Multisampling::default(),
             render_scale: 100,

@@ -37,7 +37,6 @@ use crate::ui::menus::settings::controls::PRESS_A_KEY;
 use crate::ui::menus::settings::SettingsRoot;
 use crate::ui::menus::{MenuState, QUIT_TITLE};
 use crate::ui::quit::QUITTING_TITLE;
-use crate::ui::settings::InterfaceSettings;
 use crate::ui::theme;
 use crate::ui::widgets::dev_pill::DevPill;
 use crate::ui::widgets::friends_button::{FriendsButton, FRIENDS_LABEL};
@@ -230,15 +229,13 @@ fn the_keyboard_alone_drives_the_pause_menu() {
     assert!(*h.world().resource::<UIMode>() == UIMode::Closed);
 }
 
-/// The developer pill of the top-left corner, with the tool of the performance report, and the
-/// Friends button of the top-right one fit a small window beside the panel. The pill comes and
-/// goes with the developer mode, even turned on in the settings opened from the menu.
+/// The Friends button of the top-right corner fits a small window beside the panel, in the
+/// developer mode too.
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
-fn the_developer_pill_follows_the_developer_mode_and_the_corners_fit_a_small_window() {
+fn the_corners_fit_a_small_window() {
     let folder = GameFolder::new()
         .with_world("Corners")
-        .with_file("video.ron", "(perf_report: true)")
         .with_file(INTERFACE_SETTINGS_PATH, "(developer_mode: true)");
     let small = Options {
         width: 800,
@@ -248,32 +245,10 @@ fn the_developer_pill_follows_the_developer_mode_and_the_corners_fit_a_small_win
     let mut h = enter_world_with(folder, "Corners", small);
     h.press(KeyCode::Escape);
     h.wait_for(&pause_menu(), SCREEN);
-    let report = button("pause.perf_report").within(L::marker::<DevPill>());
-    h.wait_for(&report, SCREEN);
     assert!(h.is_visible(&L::marker::<FriendsButton>().within(pause_menu())));
     h.frames(2);
     h.assert_layout_sane();
     h.snapshot("pause_800x600");
-    // the arrows reach the pill too
-    h.press_until(KeyCode::ArrowUp, "pause.perf_report", 12);
-
-    let developer = |h: &mut Harness, on: bool| {
-        h.world_mut()
-            .resource_mut::<InterfaceSettings>()
-            .developer_mode = on;
-        h.frames(2);
-    };
-    developer(&mut h, false);
-    assert!(h.find(&L::marker::<DevPill>()).is_empty());
-    assert!(h.find(&button("pause.perf_report")).is_empty());
-    // turned on over the menu, in the settings opened from it: the pill is there once they
-    // close
-    h.click(&button("settings.title"));
-    h.wait_for(&L::role_lang(Role::Tab, "settings.controls"), SCREEN);
-    developer(&mut h, true);
-    h.press(KeyCode::Escape);
-    h.wait_for(&report, SCREEN);
-    assert!(h.focus_in_pause_menu());
 }
 
 #[test]

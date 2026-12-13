@@ -22,7 +22,7 @@ use crate::constants::{
     AUDIO_SETTINGS_PATH, BINDS_PATH, DEFAULT_CHUNK_RENDER_DISTANCE_RADIUS, INTERFACE_SETTINGS_PATH,
     KEY_NAMES_PATH, MAX_CHUNK_RENDER_DISTANCE_RADIUS, VIDEO_SETTINGS_PATH, VIEW_SETTINGS_PATH,
 };
-use crate::input::data::GameAction;
+use crate::input::data::{ActionCategory, GameAction};
 use crate::input::keyboard::default_bindings;
 use crate::state::KeyMap;
 use crate::ui::hud::fps_counter::{FpsCounter, FpsGraph, FrameBar, GraphStat};
@@ -1382,12 +1382,17 @@ fn ctrl_f_searches_the_actions_by_name_or_key_and_escape_clears_then_leaves() {
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn ctrl_f_comes_back_to_the_controls_and_the_search_outlives_the_tab() {
     let mut h = controls();
+    // the search finds the actions of the Debug heading
+    let debug = GameAction::LISTED
+        .iter()
+        .filter(|action| action.category() == ActionCategory::Debug)
+        .count();
     h.ctrl_f();
     h.type_text("debug");
-    h.wait_for(&L::text(&matches(6)), SCREEN);
+    h.wait_for(&L::text(&matches(debug)), SCREEN);
     h.open_tab_showing("Audio", &master());
     h.ctrl_f();
-    h.wait_for(&L::text(&matches(6)), SCREEN);
+    h.wait_for(&L::text(&matches(debug)), SCREEN);
     assert_eq!(
         h.focus_label().as_deref(),
         Some(crate::i18n::tr(SEARCH_LABEL))

@@ -1,6 +1,7 @@
-//! Telemetry: with "Send performance data" on, a stay in a world goes to a stand-in for the hub
-//! as batches, the first with the session's header, the last once the player left; off, nothing
-//! goes. The batches go every few seconds here instead of every minute.
+//! Telemetry: with the performance data on, a stay in a world goes to a stand-in for the hub as
+//! batches, the first with the session's header, the last once the player left, and a frame
+//! that stalls sends the report of the moment; off, nothing goes. The batches go every few
+//! seconds here instead of every minute.
 
 use web_time::Duration;
 
@@ -11,7 +12,7 @@ use super::harness::{Harness, Options, SERVER, STARTUP};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
 use crate::account::test_hub::{Canned, TestHub};
-use crate::perf_report::recorder::Recorder;
+use crate::perf_report::recorder::{EventKind, Recorder, OUTSIDE, PHASES};
 use crate::perf_report::telemetry::{send, TelemetryConfig, FOLDER};
 use crate::perf_report::REPORTS_FOLDER;
 use crate::state::GameState;
@@ -77,9 +78,8 @@ fn on_a_stay_in_a_world_goes_to_the_hub_in_batches() {
     let hub = hub();
     let folder = GameFolder::new()
         .with_world("Wanderwood")
-        .with_file("video.ron", "(telemetry: true)");
+        .with_file("video.ron", "(perf_data: true)");
     let mut h = play(folder, &hub, "Wanderwood");
-    // the recorder runs for telemetry alone
     assert!(h.world().contains_resource::<Recorder>());
     h.wait_until("two batches taken", SERVER, |_| batches(&hub).len() >= 2);
 
@@ -128,22 +128,46 @@ fn on_a_stay_in_a_world_goes_to_the_hub_in_batches() {
         Some("00000000-0000-0000-0000-000000000007:k")
     );
     assert_eq!(request.header("content-encoding"), Some("gzip"));
-    // what the player can read of the last batch sent; no report was written for it
+    // what the player can read of the last batch sent, and the report of the stay on the PC
     let folder = h.folder().join(FOLDER);
     assert!(folder.join(send::LAST_BATCH_FILE).exists());
-    assert!(!h.folder().join(REPORTS_FOLDER).exists());
+    let reports = h.folder().join(REPORTS_FOLDER);
+    h.wait_until("the report written on leaving", SERVER, |_| {
+        std::fs::read_dir(&reports).is_ok_and(|mut entries| entries.next().is_some())
+    });
 }
 
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
-fn a_lag_marked_sends_the_report_of_the_moment_without_the_player_s_folder() {
+fn a_stalled_frame_sends_the_report_of_the_moment_without_the_player_s_folder() {
     let hub = hub();
     let folder = GameFolder::new()
         .with_world("Marked")
-        .with_file("video.ron", "(telemetry: true)");
+        .with_file("video.ron", "(perf_data: true)");
     let mut h = play(folder, &hub, "Marked");
-    h.frames(30);
-    h.press(bevy::input::keyboard::KeyCode::F9);
+    // a frame of a second and a half, once the entry into the world settled, as a slow machine
+    // has them
+    h.wait_until("the entry settled", SERVER, |w| {
+        w.get_resource::<Recorder>()
+            .is_some_and(|r| r.seconds.iter().filter(|s| s.state == "Game").count() > 6)
+    });
+    {
+        let mut recorder = h.world_mut().resource_mut::<Recorder>();
+        let t = recorder.t(web_time::Instant::now());
+        recorder.push_event(
+            t,
+            EventKind::Hitch {
+                frame: 1500.,
+                main: 1500.,
+                phases: [0.; PHASES],
+                outside: [0.; OUTSIDE],
+                render: 0.,
+                scopes: Vec::new(),
+                main_scopes: Vec::new(),
+                systems: Vec::new(),
+            },
+        );
+    }
     let snapshots = |hub: &TestHub| {
         hub.requests()
             .into_iter()
@@ -153,9 +177,9 @@ fn a_lag_marked_sends_the_report_of_the_moment_without_the_player_s_folder() {
     h.wait_until("the snapshot taken", SERVER, |_| {
         !snapshots(&hub).is_empty()
     });
-    // the mark, or a long frame of this slow build just before it (a minute apart at least)
+    // the stall, or a long frame of this slow build just before it (a minute apart at least)
     let request = snapshots(&hub).remove(0);
-    let reason = ["mark", "frame", "stall"]
+    let reason = ["frame", "stall"]
         .into_iter()
         .find(|r| request.path.contains(&format!("reason={r}")))
         .unwrap_or_else(|| panic!("{}", request.path));
@@ -227,7 +251,7 @@ fn bench_telemetry_cost() {
         let folder = GameFolder::new()
             .with_file(
                 "video.ron",
-                &format!("(render_distance: {render}, telemetry: {on})"),
+                &format!("(render_distance: {render}, perf_data: {on})"),
             )
             .with_seeded_world("Flight", 7, 0, Duration::ZERO)
             .with_player("Flight", "Tester", |player| {

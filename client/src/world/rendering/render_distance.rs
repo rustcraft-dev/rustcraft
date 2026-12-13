@@ -85,12 +85,38 @@ pub struct VideoSettings {
     pub effects: bool,
     pub shaders: ShaderQuality,
     pub vsync: VerticalSync,
-    pub perf_report: bool,
-    pub telemetry: bool,
+    pub perf_data: bool,
     pub preload: bool,
     pub msaa: Multisampling,
     pub render_scale: u32,
     pub target_fps: TargetFps,
+}
+
+/// What a `video.ron` saved before `perf_data` holds of it: a switch for the report on the PC,
+/// and one for sending to the hub.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct OldPerfSettings {
+    /// Whether the file has it, as a plain `bool`: RON would read an `Option` as `Some(...)`.
+    #[serde(deserialize_with = "present")]
+    perf_data: Option<bool>,
+    perf_report: bool,
+    telemetry: bool,
+}
+
+fn present<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<bool>, D::Error> {
+    bool::deserialize(deserializer).map(Some)
+}
+
+/// Reads `video.ron`. A file saved before `perf_data` measures only when both of the switches it
+/// replaced were on: the one switch now does both.
+fn read_video_settings(content: &str) -> Option<VideoSettings> {
+    let mut settings: VideoSettings = from_str(content).ok()?;
+    let old: OldPerfSettings = from_str(content).unwrap_or_default();
+    if old.perf_data.is_none() {
+        settings.perf_data = old.perf_report && old.telemetry;
+    }
+    Some(settings)
 }
 
 impl Default for VideoSettings {
@@ -160,8 +186,7 @@ impl VideoSettings {
             effects: graphics.effects,
             shaders: graphics.shaders,
             vsync: graphics.vsync,
-            perf_report: graphics.perf_report,
-            telemetry: graphics.telemetry,
+            perf_data: graphics.perf_data,
             preload: graphics.preload,
             msaa: graphics.msaa,
             render_scale: graphics.render_scale,
@@ -179,7 +204,7 @@ pub fn load_video_settings(
     let path = paths.game_folder_path.join(VIDEO_SETTINGS_PATH);
     let saved: VideoSettings = crate::storage::read_to_string(&path)
         .ok()
-        .and_then(|content| from_str(&content).ok())
+        .and_then(|content| read_video_settings(&content))
         .unwrap_or_default();
     let mut render_distance = RenderDistance::default();
     render_distance.set(saved.render_distance);
@@ -191,9 +216,9 @@ pub fn load_video_settings(
         effects: saved.effects,
         shaders: saved.shaders,
         vsync: saved.vsync,
-        // a page writes no report and sends no telemetry: their settings are not offered there
-        perf_report: saved.perf_report && !crate::web::IS_WEB,
-        telemetry: saved.telemetry && !crate::web::IS_WEB,
+        // a page measures nothing: it writes no report and sends no telemetry, and the setting is
+        // not offered there
+        perf_data: saved.perf_data && !crate::web::IS_WEB,
         preload: saved.preload,
         msaa: saved.msaa,
         target_fps: saved.target_fps,
@@ -224,8 +249,7 @@ pub fn write_video_settings(
         effects: graphics.effects,
         shaders: graphics.shaders,
         vsync: graphics.vsync,
-        perf_report: graphics.perf_report,
-        telemetry: graphics.telemetry,
+        perf_data: graphics.perf_data,
         preload: graphics.preload,
         msaa: graphics.msaa,
         render_scale: graphics.render_scale,
@@ -454,8 +478,7 @@ mod tests {
             effects: false,
             shaders: ShaderQuality::Ultra,
             vsync: VerticalSync::Off,
-            perf_report: true,
-            telemetry: true,
+            perf_data: true,
             preload: false,
             msaa: Multisampling::Off,
             render_scale: 75,
@@ -632,6 +655,47 @@ mod tests {
             );
             assert_eq!(load_video_settings(&paths).3.target_fps, target);
         }
+        fs::remove_dir_all(&paths.game_folder_path).unwrap();
+    }
+
+    #[test]
+    fn the_two_former_perf_switches_load_as_one_on_only_when_both_were() {
+        let paths = temp_paths("video-perf-data");
+        let file = paths.game_folder_path.join(VIDEO_SETTINGS_PATH);
+        for (report, telemetry) in [(false, false), (true, false), (false, true), (true, true)] {
+            fs::write(
+                &file,
+                format!("(render_distance: 8, perf_report: {report}, telemetry: {telemetry})"),
+            )
+            .unwrap();
+            let graphics = load_video_settings(&paths).3;
+            assert_eq!(
+                graphics.perf_data,
+                report && telemetry,
+                "{report} {telemetry}"
+            );
+            assert_eq!(load_video_settings(&paths).0.distance, 8);
+            // the next save writes only the one switch, which loads back as it was
+            write_video_settings(
+                &RenderDistance::default(),
+                CloudStyle::Fancy,
+                &BiomeBlend::default(),
+                &graphics,
+                &paths,
+            );
+            let saved = fs::read_to_string(&file).unwrap();
+            assert!(saved.contains("perf_data"), "{saved}");
+            assert!(
+                !saved.contains("perf_report") && !saved.contains("telemetry"),
+                "{saved}"
+            );
+            assert_eq!(load_video_settings(&paths).3.perf_data, report && telemetry);
+        }
+        // a file of now, the old switches beside it or not, keeps its own
+        fs::write(&file, "(perf_data: true, perf_report: false)").unwrap();
+        assert!(load_video_settings(&paths).3.perf_data);
+        fs::write(&file, "(render_distance: 8)").unwrap();
+        assert!(!load_video_settings(&paths).3.perf_data);
         fs::remove_dir_all(&paths.game_folder_path).unwrap();
     }
 }

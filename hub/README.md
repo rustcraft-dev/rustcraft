@@ -1222,7 +1222,7 @@ cargo test -p rustcraft-realm-agent --test docker -- --ignored
 
 ## Performance telemetry
 
-The games whose player turned Video → "Send performance data" on, and the servers of the hub,
+The games whose player turned Video → "Performance data" on, and the servers of the hub,
 send what the performance report measures to the hub each minute (the design:
 `docs/rfcs/2026-12-03-perf-telemetry-design.md`; the shared types:
 `crates/protocol/src/telemetry.rs`; the code: `src/telemetry/`, tables of migration

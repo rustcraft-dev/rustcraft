@@ -1,8 +1,7 @@
 //! The pause menu, over the game, which goes on beneath it: one panel named after the world or
 //! the server, with back to the game, the Journal, the settings and leaving, and for a world the
 //! state of its save. The friends and, in a world of the player's own, Claude are buttons of the
-//! top-right corner, the tools of the
-//! developer mode a pill of the top-left one. Escape opens it during gameplay and closes it.
+//! top-right corner. Escape opens it during gameplay and closes it.
 
 use crate::i18n::{tr, trf};
 use web_time::{Duration, Instant};
@@ -45,11 +44,9 @@ use crate::ui::menus::settings::controls::{key_label, KeyCapture};
 use crate::ui::menus::settings::{close_settings, spawn_settings, SettingsContext, SettingsRoot};
 use crate::ui::menus::worlds::day_of;
 use crate::ui::quit::QuittingCard;
-use crate::ui::settings::InterfaceSettings;
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, set_label, ButtonVariant};
 use crate::ui::widgets::corner_button::spawn_corner;
-use crate::ui::widgets::dev_pill::{spawn_dev_pill, DevPill};
 use crate::ui::widgets::focus::{keep_focus_inside, ArrowNav};
 use crate::ui::widgets::friends_button::{spawn_friends_button, FriendsButton};
 use crate::ui::widgets::hints::{hint_bar_of, HintBar, HINT_BAR_HEIGHT};
@@ -115,8 +112,6 @@ pub enum PauseButton {
     /// the map and the rules of the world.
     Journal,
     Settings,
-    /// Writes the performance report, while it records (`perf_report`); in the developer pill.
-    PerfReport,
     /// The small button beside the state of the save of a world.
     SaveNow,
     SaveAndQuit,
@@ -135,7 +130,6 @@ impl PauseButton {
             PauseButton::BackToLobby => tr("waiting_room.lobby"),
             PauseButton::Journal => tr("journal.title"),
             PauseButton::Settings => tr("settings.title"),
-            PauseButton::PerfReport => tr("pause.perf_report"),
             PauseButton::SaveNow => tr("pause.save_now"),
             PauseButton::SaveAndQuit => tr("pause.save_quit"),
             PauseButton::Disconnect => tr("pause.disconnect"),
@@ -340,10 +334,7 @@ pub fn pause_hints<'a>(
 pub(crate) struct PauseContext<'w, 's> {
     origin: Option<Res<'w, SessionOrigin>>,
     bench: Option<Res<'w, crate::bench::BenchSession>>,
-    recorder: Option<Res<'w, crate::perf_report::recorder::Recorder>>,
-    graphics: Option<Res<'w, crate::world::GraphicsSettings>>,
     room: Option<Res<'w, WaitingRoom>>,
-    interface: Option<Res<'w, InterfaceSettings>>,
     key_map: Option<Res<'w, KeyMap>>,
     time: Option<Res<'w, ClientTime>>,
     client: Option<Res<'w, RenetClient>>,
@@ -353,22 +344,6 @@ pub(crate) struct PauseContext<'w, 's> {
 }
 
 impl PauseContext<'_, '_> {
-    /// The tools of the developer pill, in the developer mode: the performance report, while
-    /// it records. None otherwise: the pill does not show.
-    fn dev_tools(&self) -> Vec<PauseButton> {
-        let developer = self.interface.as_ref().is_some_and(|i| i.developer_mode);
-        let recording = self.recorder.is_some()
-            && self
-                .graphics
-                .as_deref()
-                .is_some_and(crate::perf_report::reports);
-        if developer && recording {
-            vec![PauseButton::PerfReport]
-        } else {
-            Vec::new()
-        }
-    }
-
     /// The line under the name of the session (`pause_subtitle`).
     fn subtitle(&self) -> String {
         let origin = self.origin.as_deref();
@@ -417,7 +392,6 @@ pub fn pause_plugin(app: &mut App) {
         Update,
         (
             show_save_state.after(watch_save_now),
-            sync_dev_pill,
             keep_the_focus_in_the_menu,
             show_friend_link_line.run_if(resource_exists::<crate::network::friends::FriendLink>),
         )
@@ -586,8 +560,8 @@ fn show_friend_link_line(
 struct SaveStateDot;
 
 /// Spawns the pause menu of the session of `context`, the focus on Back to game: the panel, the
-/// key hints, the Friends and Claude buttons, and the developer pill when it has a tool to show. In the
-/// waiting room of a mini-game, Ready and Back to lobby follow Back to game.
+/// key hints, the Friends and Claude buttons. In the waiting room of a mini-game, Ready and Back to
+/// lobby follow Back to game.
 pub(crate) fn spawn_pause_menu(commands: &mut Commands, context: &PauseContext) {
     let assets = &context.assets;
     let origin = context.origin.as_deref();
@@ -769,7 +743,6 @@ pub(crate) fn spawn_pause_menu(commands: &mut Commands, context: &PauseContext) 
     if claude {
         spawn_claude_button(commands, corner, font.clone());
     }
-    spawn_dev_tools(commands, root, &context.dev_tools(), font);
     keep_focus_inside(commands, root, first);
 }
 
@@ -860,57 +833,6 @@ fn spawn_save_row(commands: &mut Commands, panel: Entity, font: &Handle<Font>, s
                 }
             });
         });
-}
-
-/// Spawns the developer pill of the pause menu `root` with a button per tool; nothing without a
-/// tool to show.
-fn spawn_dev_tools(
-    commands: &mut Commands,
-    root: Entity,
-    tools: &[PauseButton],
-    font: Handle<Font>,
-) {
-    if tools.is_empty() {
-        return;
-    }
-    let labels: Vec<&str> = tools.iter().map(|tool| tool.label()).collect();
-    let buttons = spawn_dev_pill(commands, root, &labels, font);
-    for (button, &tool) in buttons.into_iter().zip(tools) {
-        commands
-            .entity(button)
-            .insert((tool, observe(act_on_pause_button)));
-    }
-}
-
-/// Keeps the developer pill of the open pause menu in step with the developer mode and with
-/// what it has to show: turned on in the settings opened from the menu, the pill is there when
-/// they close; the pills go away by themselves when it is turned off (`widgets::dev_pill`).
-fn sync_dev_pill(
-    menus: Query<(Entity, Option<&Children>), With<PauseMenu>>,
-    pills: Query<(), With<DevPill>>,
-    context: PauseContext,
-    mut commands: Commands,
-) {
-    let tools = context.dev_tools();
-    for (menu, children) in &menus {
-        let shown: Vec<Entity> = children
-            .into_iter()
-            .flatten()
-            .copied()
-            .filter(|&child| pills.contains(child))
-            .collect();
-        match (tools.is_empty(), shown.is_empty()) {
-            (false, true) => {
-                spawn_dev_tools(&mut commands, menu, &tools, load_font(&context.assets));
-            }
-            (true, false) => {
-                for pill in shown {
-                    commands.entity(pill).despawn();
-                }
-            }
-            _ => {}
-        }
-    }
 }
 
 /// Gives the focus back to the pause menu when nothing has it and no screen is open over it: a
@@ -1024,9 +946,6 @@ pub(crate) fn act_on_pause_button(
                     .queue(set_label(tr(SAVING)))
                     .insert(InteractionDisabled);
             }
-        }
-        PauseButton::PerfReport => {
-            commands.trigger(crate::perf_report::WriteReport("asked from the game menu"));
         }
         PauseButton::SaveAndQuit => commands.trigger(LeaveGame),
         PauseButton::BenchLeave => {

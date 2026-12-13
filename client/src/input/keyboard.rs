@@ -70,7 +70,6 @@ pub fn default_bindings() -> KeyMap {
     map.insert(GameAction::ToggleBlockWireframeDebugMode, vec![KeyCode::F6]);
     map.insert(GameAction::ToggleRaycastDebugMode, vec![KeyCode::F7]);
     map.insert(GameAction::CycleFpsCounter, vec![KeyCode::F8]);
-    map.insert(GameAction::MarkLag, vec![KeyCode::F9]);
     // Flying is also toggled by a double jump, as in Minecraft (`player_movement_system`)
     map.insert(GameAction::ToggleFlyMode, vec![KeyCode::KeyF]);
     map.insert(GameAction::SwapHands, vec![KeyCode::KeyX]);
@@ -91,7 +90,7 @@ pub fn default_bindings() -> KeyMap {
     map.insert(GameAction::RenderDistancePlus, vec![KeyCode::KeyP]);
     // The full screen of most systems and browsers
     map.insert(GameAction::ToggleFullscreen, vec![KeyCode::F11]);
-    // R is the spell wheel's; F1 to F9 are taken
+    // R is the spell wheel's; F1 to F8 are taken
     map.insert(GameAction::ReloadChunks, vec![KeyCode::F10]);
     map.insert(GameAction::OpenMap, vec![KeyCode::KeyM]);
     map.insert(GameAction::OpenCodex, vec![KeyCode::F1]);

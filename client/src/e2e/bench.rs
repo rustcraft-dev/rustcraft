@@ -567,7 +567,7 @@ fn bench_flight() {
     let folder = GameFolder::new()
         .with_file(
             "video.ron",
-            &format!("(render_distance: {render}, perf_report: true)"),
+            &format!("(render_distance: {render}, perf_data: true)"),
         )
         .with_seeded_world("Flight", 7, 0, Duration::ZERO)
         .with_player("Flight", "Tester", |player| {
@@ -575,11 +575,14 @@ fn bench_flight() {
             player.game_mode = GameMode::Creative;
             player.is_flying = true;
         });
+    // the performance data goes to the hub too: to one that answers nothing, not the real one
+    let hub = crate::account::test_hub::TestHub::routes(Vec::new());
     let mut h = Harness::start(
         folder,
         Options {
             width: 640,
             height: 360,
+            hub: Some(hub.url.clone()),
             ..Options::default()
         },
     );

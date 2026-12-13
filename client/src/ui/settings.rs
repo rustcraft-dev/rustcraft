@@ -412,8 +412,8 @@ pub struct InterfaceSettings {
     pub mute_friends_online: bool,
     /// Which gauges of the HUD show; all of them until the player hides some.
     pub hud: HudGaugeSettings,
-    /// Whether the tools of those who build the game show (the mini-game bench, the performance
-    /// reports); chosen on the Interface tab. Read it with `developer_mode`.
+    /// Whether the tools of those who build the game show (the mini-game bench); chosen on the
+    /// Interface tab. Read it with `developer_mode`.
     pub developer_mode: bool,
 }
 

@@ -1,17 +1,17 @@
-//! The performance report: on in the Video settings, it records the game; F9 marks a lag, the
-//! game menu writes a report, and leaving the world writes another. Off, F9 says so.
+//! The performance report: with the performance data on in the Video settings, it records the
+//! game and is written when the player leaves the world. Off, nothing records.
 
 use std::path::{Path, PathBuf};
 
 use accesskit::Role;
 use bevy::input::keyboard::KeyCode;
 
-use super::game::enter_world;
-use super::harness::{SCREEN, SERVER};
+use super::game::{enter_world, enter_world_with};
+use super::harness::{Options, SERVER};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
+use crate::account::test_hub::TestHub;
 use crate::constants::INTERFACE_SETTINGS_PATH;
-use crate::i18n::tr;
 use crate::perf_report::recorder::Recorder;
 use crate::perf_report::REPORTS_FOLDER;
 
@@ -31,16 +31,18 @@ fn reports(folder: &Path) -> Vec<PathBuf> {
 
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
-fn the_report_records_the_game_and_is_written_from_the_game_menu_and_on_leaving() {
+fn the_report_records_the_game_and_is_written_on_leaving() {
     let folder = GameFolder::new()
         .with_world("Perf")
-        .with_file("video.ron", "(perf_report: true)")
-        // its button is a tool of the developer mode
-        .with_file(
-            INTERFACE_SETTINGS_PATH,
-            "(hints: Off, developer_mode: true)",
-        );
-    let mut h = enter_world(folder, "Perf");
+        .with_file("video.ron", "(perf_data: true)")
+        .with_file(INTERFACE_SETTINGS_PATH, "(hints: Off)");
+    // the data goes to the hub too: to one that answers nothing, not the real one
+    let hub = TestHub::routes(Vec::new());
+    let options = Options {
+        hub: Some(hub.url.clone()),
+        ..Options::default()
+    };
+    let mut h = enter_world_with(folder, "Perf", options);
     h.wait_until("a second of play recorded", SERVER, |w| {
         w.get_resource::<Recorder>().is_some_and(|r| {
             r.seconds.iter().any(|s| {
@@ -51,23 +53,20 @@ fn the_report_records_the_game_and_is_written_from_the_game_menu_and_on_leaving(
         })
     });
 
-    h.press(KeyCode::F9);
-    h.wait_for(&L::text(tr("perf_report.marked")), SCREEN);
-
     h.press(KeyCode::Escape);
-    h.click(&L::role_lang(Role::Button, "pause.perf_report"));
+    h.click(&L::role_lang(Role::Button, "pause.save_quit"));
+    h.wait_for(&L::lang("home.singleplayer"), SERVER);
     let written = h.folder().join(REPORTS_FOLDER);
-    h.wait_until("the report written", SERVER, |_| {
+    h.wait_until("a report written on leaving", SERVER, |_| {
         let reports = reports(&written);
         reports.len() == 1 && reports[0].with_extension("json").exists()
     });
     let text = std::fs::read_to_string(&reports(&written)[0]).unwrap();
     for expected in [
         "# Rustcraft performance report",
-        "(asked from the game menu)",
+        "(left the world)",
         "## Verdict",
         "In game: ",
-        "PLAYER MARK",
         "solo world \"Perf\"",
         "## Minimap diagnostics",
         "## Server tick diagnostics",
@@ -102,22 +101,15 @@ fn the_report_records_the_game_and_is_written_from_the_game_menu_and_on_leaving(
     // the integrated server's loop is measured, and some messages came from it
     assert!(text.contains("ticks/s (20 expected)"), "{text}");
     assert!(text.contains("Messages received by kind:"), "{text}");
-
-    h.click(&L::role_lang(Role::Button, "pause.save_quit"));
-    h.wait_for(&L::lang("home.singleplayer"), SERVER);
-    h.wait_until("a report written on leaving", SERVER, |_| {
-        reports(&written).len() == 2
-    });
-    let text = std::fs::read_to_string(&reports(&written)[1]).unwrap();
-    assert!(text.contains("(left the world)"), "{text}");
 }
 
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
-fn off_the_report_records_nothing_and_its_key_says_where_to_turn_it_on() {
+fn off_nothing_records_and_no_report_is_written() {
     let mut h = enter_world(GameFolder::new().with_world("Quiet"), "Quiet");
     assert!(!h.world().contains_resource::<Recorder>());
-    h.press(KeyCode::F9);
-    h.wait_for(&L::text(tr("perf_report.off")), SCREEN);
+    h.press(KeyCode::Escape);
+    h.click(&L::role_lang(Role::Button, "pause.save_quit"));
+    h.wait_for(&L::lang("home.singleplayer"), SERVER);
     assert!(!h.folder().join(REPORTS_FOLDER).exists());
 }
