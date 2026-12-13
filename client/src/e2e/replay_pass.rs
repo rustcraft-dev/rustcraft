@@ -592,6 +592,13 @@ impl Duel {
         self.h.key_up(key);
     }
 
+    /// From the camera that places itself, which each replay starts with, to behind the first
+    /// player, then to its eyes.
+    fn look_through_the_eyes(&mut self) {
+        self.press(GameAction::ToggleViewMode);
+        self.press(GameAction::ToggleViewMode);
+    }
+
     fn key_of(&self, action: GameAction) -> KeyCode {
         self.h.world().resource::<KeyMap>().map[&action][0]
     }
@@ -931,10 +938,12 @@ fn playing(world: &World) -> Option<(Stage, u32, f64)> {
 
 /// Slowed down, the replay draws pictures between two frames of the game: each player on its way
 /// from the one to the other, with the blocks, the cracks, the hearts and the hands of the first.
+/// A player put back where it was is drawn farther on its way until then, which no frame may show.
 #[track_caller]
 fn assert_between_two_frames(world: &mut World, at: f64, own: PlayerId, window: &[Drawn]) {
     let after = window.partition_point(|frame| frame.at < at);
     let (from, to) = (&window[after - 1], &window[after]);
+    let before = &window[after.saturating_sub(2)];
     let replay = drawn(world, at, own, Some(from));
     assert!(replay.blocks == from.blocks && replay.cracks == from.cracks);
     assert!(from.players.keys().eq(replay.players.keys()));
@@ -942,8 +951,15 @@ fn assert_between_two_frames(world: &mut World, at: f64, own: PlayerId, window: 
         let (a, b) = (&from.players[id], &to.players[id]);
         let place = |body: &Body| body.place.translation;
         let way = place(a).distance(place(b)) + 0.05;
+        let between =
+            place(a).distance(place(body)) <= way && place(body).distance(place(b)) <= way;
+        let goes_on = (before.players.get(id)).is_some_and(|before| {
+            let gone = place(a) - place(before);
+            let on = place(body) - place(a);
+            on.dot(gone) > 0.0 && on.length() <= gone.length() + 0.05
+        });
         assert!(
-            place(a).distance(place(body)) <= way && place(body).distance(place(b)) <= way,
+            between || goes_on,
             "{id} at {:?}, between {:?} and {:?}",
             place(body),
             place(a),
@@ -1247,10 +1263,11 @@ fn every_frame_of_a_goal_is_played_again(variant: Variant) {
         if pass > turned {
             assert_ne!(stage, Stage::Playing);
             turned = pass;
-            duel.press(match pass {
-                1 => GameAction::ToggleViewMode,
-                _ => GameAction::SpectateNext,
-            });
+            if pass == 1 {
+                duel.look_through_the_eyes();
+            } else {
+                duel.press(GameAction::SpectateNext);
+            }
             continue;
         }
         let world = duel.h.world_mut();
@@ -1273,7 +1290,7 @@ fn every_frame_of_a_goal_is_played_again(variant: Variant) {
         if let Some((name, _)) = pictured.filter(|_| pass == 1).map(|i| pictures.remove(i)) {
             duel.shoot(&format!("{name}_replay"));
         } else if let (Some(picture), 0) = (pictured, pass) {
-            duel.shoot(&format!("{}_behind", pictures[picture].0));
+            duel.shoot(&format!("{}_auto", pictures[picture].0));
         }
     }
     for (pass, compared) in compared.iter().enumerate() {
@@ -1288,7 +1305,7 @@ fn every_frame_of_a_goal_is_played_again(variant: Variant) {
     assert_eq!(
         seen_through,
         views.map(|eyes| BTreeSet::from([eyes])),
-        "from behind, then through the eyes of each player"
+        "from the camera that places itself, then through the eyes of each player"
     );
     println!(
         "{variant:?}: {} frames of the game, each drawn again the same in the 3 passes of the replay",
@@ -1327,7 +1344,7 @@ fn every_frame_of_a_goal_is_played_again(variant: Variant) {
     assert!(window.iter().any(|f| f.first_person) && window.iter().any(|f| !f.first_person));
     duel.frames(60);
     // the key of the next player goes round the two players, and no one else
-    duel.press(GameAction::ToggleViewMode);
+    duel.look_through_the_eyes();
     let mut round = Vec::new();
     for _ in 0..3 {
         duel.frames(2);
@@ -1406,13 +1423,15 @@ fn every_frame_of_a_goal_is_played_again(variant: Variant) {
         }
         if pass > turned {
             turned = pass;
-            let action = match pass {
-                1 => GameAction::ToggleViewMode,
-                _ => GameAction::SpectateNext,
+            let actions: &[GameAction] = match pass {
+                1 => &[GameAction::ToggleViewMode; 2],
+                _ => &[GameAction::SpectateNext],
             };
-            let key = h.world().resource::<KeyMap>().map[&action][0];
-            h.key_down(key);
-            h.key_up(key);
+            for action in actions {
+                let key = h.world().resource::<KeyMap>().map[action][0];
+                h.key_down(key);
+                h.key_up(key);
+            }
             continue;
         }
         let same = compare(h.world_mut(), own, &window, &mut last, &names);

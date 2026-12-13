@@ -20,9 +20,12 @@
 //! What the server sends of the world while a replay plays does not change what it draws
 //! (`Replays::hold`): the state of the world goes on apart (`Reel::closing`), which the game goes
 //! back to once the replay ends, then the changes of the map are applied, in order. The camera
-//! follows a player of the replay, behind it or through its eyes (`view`).
+//! places itself (`director`), follows a player of the replay, behind it or through its eyes
+//! (`view`), or is flown by the player that watches (`fly`).
 
+pub mod director;
 pub mod file;
+pub mod fly;
 pub mod hands;
 pub mod hud;
 pub mod offline;
@@ -173,11 +176,15 @@ impl Replays {
 /// What the camera shows of a replay.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Eyes {
-    /// Behind the player followed, a little above it.
+    /// From where the action is best seen, the camera placing itself (`director`).
     #[default]
+    Auto,
+    /// Behind the player followed, a little above it.
     Behind,
     /// Through the eyes of the player followed, what it holds in its hand.
     Own,
+    /// From where the player that watches flies (`fly`).
+    Free,
 }
 
 /// Where a replay is.
@@ -241,6 +248,15 @@ pub struct Playing {
     pub pass: u32,
     pub follow: usize,
     pub eyes: Eyes,
+    /// The ways of the camera that places itself.
+    ways: director::Ways,
+    /// The camera as last shown.
+    shown: Option<Transform>,
+    /// Where the camera that places itself was given back, and for how long it still comes from
+    /// there, in seconds of the player.
+    given_back: Option<(Transform, f32)>,
+    /// How far the stick of the fingers is pushed, to the right and down.
+    stick: Vec2,
     /// The file the replay was saved to.
     pub saved: Option<std::path::PathBuf>,
     live_time: LiveTime,
@@ -262,6 +278,10 @@ impl Playing {
             pass: 0,
             follow: 0,
             eyes: Eyes::default(),
+            ways: director::Ways::default(),
+            shown: None,
+            given_back: None,
+            stick: Vec2::ZERO,
             saved: None,
             live_time: LiveTime::default(),
         }
@@ -276,6 +296,15 @@ impl Playing {
             Stage::Rewind => self.pass == 0,
             Stage::Playing | Stage::Over | Stage::Closing => false,
         }
+    }
+
+    /// The pass the picture shown is of.
+    fn shown_pass(&self) -> u32 {
+        let pass = match self.stage {
+            Stage::Rewind => self.pass.saturating_sub(1),
+            _ => self.pass,
+        };
+        pass.min(u32::from(self.view.passes).saturating_sub(1))
     }
 
     /// The picture shown.
@@ -428,6 +457,7 @@ pub fn replay_plugin(app: &mut App) {
                 offline::start_watching,
                 hud::replay_keys,
                 hud::answer_the_asks,
+                fly::fly_the_camera,
             )
                 .chain()
                 // whether the chat has the keys, known for this frame
@@ -437,7 +467,11 @@ pub fn replay_plugin(app: &mut App) {
         // once the frame has its players: their hearts are those of the moment it draws
         .add_systems(
             PostUpdate,
-            (hud::draw_the_panel, hud::cover_the_scene)
+            (
+                hud::draw_the_panel,
+                hud::cover_the_scene,
+                fly::lay_the_drag_surface,
+            )
                 .before(bevy::ui::UiSystems::Prepare)
                 .run_if(in_state(GameState::Game)),
         )

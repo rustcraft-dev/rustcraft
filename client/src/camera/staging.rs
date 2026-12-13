@@ -270,29 +270,34 @@ pub fn drive_the_spectator_camera(
     }
     if let WatchMode::Free(at) = &mut camera.mode {
         let pressed = |action| is_action_pressed(action, &keys, &key_map);
-        let look = free_look(controller);
-        let flat = Vec3::new(look.forward().x, 0.0, look.forward().z).normalize_or_zero();
-        let right = Vec3::new(-flat.z, 0.0, flat.x);
-        let mut way = Vec3::ZERO;
-        for (action, step) in [
-            (GameAction::MoveForward, look.forward().as_vec3()),
-            (GameAction::MoveBackward, -look.forward().as_vec3()),
-            (GameAction::MoveRight, right),
-            (GameAction::MoveLeft, -right),
-            (GameAction::Jump, Vec3::Y),
-            (GameAction::FlyDown, Vec3::NEG_Y),
-        ] {
-            if pressed(action) {
-                way += step;
-            }
-        }
-        let speed = if pressed(GameAction::Sprint) {
-            FREE_SPRINT_SPEED
-        } else {
-            FREE_SPEED
-        };
-        *at += way.normalize_or_zero() * speed * time.delta_secs();
+        *at += flight(&free_look(controller), Vec3::Y, pressed) * time.delta_secs();
     }
+}
+
+/// How fast a free camera that looks as `look` goes, in blocks a second, with the movement keys
+/// `pressed`, where `up` is up.
+pub(crate) fn flight(look: &Transform, up: Vec3, pressed: impl Fn(GameAction) -> bool) -> Vec3 {
+    let forward = look.forward().as_vec3();
+    let right = (forward.reject_from_normalized(up).normalize_or_zero()).cross(up);
+    let mut way = Vec3::ZERO;
+    for (action, step) in [
+        (GameAction::MoveForward, forward),
+        (GameAction::MoveBackward, -forward),
+        (GameAction::MoveRight, right),
+        (GameAction::MoveLeft, -right),
+        (GameAction::Jump, up),
+        (GameAction::FlyDown, -up),
+    ] {
+        if pressed(action) {
+            way += step;
+        }
+    }
+    let speed = if pressed(GameAction::Sprint) {
+        FREE_SPRINT_SPEED
+    } else {
+        FREE_SPEED
+    };
+    way.normalize_or_zero() * speed
 }
 
 /// The rotation of a camera that looks as the mouse turned the controller, as the first-person

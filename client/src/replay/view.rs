@@ -1,6 +1,6 @@
-//! What the player sees of a replay: the camera behind the player it follows or through its
-//! eyes, with its hands and what they hold; and its own body hidden, its double playing in its
-//! place.
+//! What the player sees of a replay: the camera that places itself (`director`), behind the player
+//! it follows or through its eyes, with its hands and what they hold, or flown (`fly`); and its own
+//! body hidden, its double playing in its place.
 //!
 //! The camera is moved after the simulation placed it and given back at the start of the next
 //! frame (`camera::staging::StagedEye`), as the shots of the camera are.
@@ -10,7 +10,7 @@ use bevy::prelude::*;
 use shared::players::{Player, ViewMode};
 
 use super::tape::{OwnSeen, DOUBLE};
-use super::{Eyes, Replays};
+use super::{Eyes, Replays, Stage};
 use crate::camera::staging::StagedEye;
 use crate::camera::{unobstructed_distance, CameraController, CAMERA_CLEARANCE};
 use crate::player::interpolation::RemoteMotion;
@@ -27,6 +27,11 @@ use crate::world::ClientWorldMap;
 /// How far behind the player it follows the camera is, at most, and how high above its centre.
 const BEHIND: f32 = 4.5;
 const ABOVE: f32 = 1.4;
+/// How long the camera given back takes to come to where it places itself, in seconds.
+pub(super) const COMES_BACK: f32 = 0.8;
+/// How much of the width of the screen the camera that places itself counts on: a little less, so
+/// that nothing is at its sides.
+const WIDTH_USED: f32 = 0.75;
 
 pub fn view_plugin(app: &mut App) {
     app.init_resource::<ReplayEyes>()
@@ -200,8 +205,9 @@ fn hide_the_local_player(
     *hidden = plays;
 }
 
-/// Puts the camera behind the player the replay follows, or at its eyes: where the camera was,
-/// with its field of view, for the player of the client that kept the tape.
+/// Puts the camera where the view of the replay has it: on its way (`director`), behind the player
+/// it follows, at its eyes (where the camera was, with its field of view, for the player of the
+/// client that kept the tape), or where it was flown (`fly`).
 #[allow(clippy::type_complexity)]
 fn aim_the_camera(
     mut replays: ResMut<Replays>,
@@ -220,11 +226,10 @@ fn aim_the_camera(
     >,
     bodies: Query<&Transform, (With<PlayerBody>, Without<CameraController>)>,
     mut camera: Query<(&mut Transform, &mut Projection), With<CameraController>>,
-    mut last: Local<Option<Transform>>,
+    time: Res<Time<Real>>,
 ) {
     let Some(playing) = replays.playing.as_mut() else {
         eyes.set_if_neq(ReplayEyes(None));
-        *last = None;
         return;
     };
     let Ok((mut transform, mut projection)) = camera.single_mut() else {
@@ -237,8 +242,32 @@ fn aim_the_camera(
     eyes.set_if_neq(ReplayEyes(
         found.filter(|_| own_eyes).map(|(entity, ..)| entity),
     ));
-    let pose = match found {
-        Some((_, player, body, children, motion)) => {
+    // made as the scene is led to a pass, under its cover, whatever the view then
+    let way = if matches!(playing.stage, Stage::Laying | Stage::Closing) {
+        None
+    } else {
+        let lens = match projection.as_ref() {
+            Projection::Perspective(lens) => {
+                (lens.fov / 2.0).tan() * (lens.aspect_ratio * WIDTH_USED).min(1.0)
+            }
+            _ => 1.0,
+        };
+        let (pass, focus) = (playing.shown_pass(), &playing.view.focus);
+        (playing.ways).of(pass, &playing.reel, focus, &world_map.blocks, lens)
+    };
+    let on_its_way = way.map(|way| way.pose(playing.at));
+    let pose = match (playing.eyes, on_its_way, found) {
+        (Eyes::Auto, Some(way), _) => match playing.given_back.as_mut() {
+            Some((from, left)) if *left > 0.0 => {
+                *left -= time.delta_secs();
+                let t = EaseFunction::SmoothStep.sample_clamped(1.0 - *left / COMES_BACK);
+                Transform::from_translation(from.translation.lerp(way.translation, t))
+                    .with_rotation(from.rotation.slerp(way.rotation, t))
+            }
+            _ => way,
+        },
+        (Eyes::Free, ..) if playing.shown.is_some() => playing.shown.unwrap_or_default(),
+        (_, _, Some((_, player, body, children, motion))) => {
             // as its body is drawn, not where the last state from the server has it look
             let look = (motion.and_then(RemoteMotion::shown))
                 .map_or(player.camera_transform.rotation, |shown| shown.orientation);
@@ -271,12 +300,12 @@ fn aim_the_camera(
             }
         }
         // between two passes, until its players are drawn again
-        None => match *last {
+        _ => match playing.shown {
             Some(pose) => pose,
             None => return,
         },
     };
-    *last = Some(pose);
+    playing.shown = Some(pose);
     if eye.0.is_none() {
         eye.0 = Some(*transform);
     }

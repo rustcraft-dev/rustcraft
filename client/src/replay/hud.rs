@@ -1,8 +1,9 @@
 //! The panel of a replay, at the bottom of the screen while it plays, in the place of the hotbar:
 //! what it is, its pass, the players it shows with their health in hearts at the moment shown, who
-//! saw enough of it, and its buttons: the view (behind the player followed or through its eyes, also
-//! `GameAction::ToggleViewMode`), the next player (`SpectateNext`), I saw enough (`ToggleReady`,
-//! the command `/replayed`) and Save (`file`).
+//! saw enough of it, and its buttons: the view (the camera that places itself, behind the player
+//! followed or through its eyes, also `GameAction::ToggleViewMode`), the next player
+//! (`SpectateNext`), I saw enough (`ToggleReady`, the command `/replayed`) and Save (`file`). While
+//! the player flies the camera (`fly`), only how to give it back and I saw enough are left.
 //!
 //! The panel is a dialog: the cursor is free while it shows, and the game's keys are not the
 //! player's. The chat opens over it (`ChatOpensOver`), and its keys are letters while the chat
@@ -13,10 +14,12 @@ use bevy::ui_widgets::{observe, Activate};
 use shared::players::game_mode::MAX_HEALTH;
 use shared::players::Player;
 
+use super::view::COMES_BACK;
 use super::{Eyes, ReplaySent, Replays};
 use crate::i18n::{tr, tr_lang, trf};
 use crate::input::data::GameAction;
 use crate::input::keyboard::is_action_just_pressed;
+use crate::input::touch::ActiveInput;
 use crate::player::CurrentPlayerMarker;
 use crate::state::{GameState, KeyMap};
 use crate::ui::assets::FONT_PATH;
@@ -62,6 +65,10 @@ pub struct PanelView {
     /// Each player shown: its name, its health, and whether the camera follows it.
     players: Vec<(String, u32, bool)>,
     saved: bool,
+    /// Whether the mouse is held by the free camera: the buttons say their keys, nothing presses
+    /// them.
+    held: bool,
+    touch: bool,
     /// A saved replay watched from the menu: no vote, no save, a way out.
     offline: bool,
 }
@@ -71,10 +78,12 @@ fn panel_view(
     replays: &Replays,
     players: &Query<&Player, Without<CurrentPlayerMarker>>,
     offline: bool,
+    touch: bool,
 ) -> Option<PanelView> {
     let playing = replays.playing.as_ref()?;
     let followed = playing.followed(players.iter().map(|player| player.id).collect());
-    let current = playing.current(&followed);
+    let follows = matches!(playing.eyes, Eyes::Behind | Eyes::Own);
+    let current = playing.current(&followed).filter(|_| follows);
     let rows = followed
         .iter()
         .filter_map(|&id| players.iter().find(|player| player.id == id))
@@ -97,6 +106,8 @@ fn panel_view(
         eyes: playing.eyes,
         players: rows,
         saved: playing.saved.is_some(),
+        held: playing.eyes == Eyes::Free && !touch,
+        touch,
         offline,
     })
 }
@@ -151,11 +162,12 @@ pub fn draw_the_panel(
     assets: Res<AssetServer>,
     key_map: Res<KeyMap>,
     watching: Option<Res<super::offline::Watching>>,
+    active: Res<ActiveInput>,
 ) {
     if (replays.playing.as_ref()).is_some_and(|playing| playing.covered()) {
         return;
     }
-    let view = panel_view(&replays, &players, watching.is_some());
+    let view = panel_view(&replays, &players, watching.is_some(), active.is_touch());
     if view == *drawn && (view.is_none() || !roots.is_empty()) {
         return;
     }
@@ -242,8 +254,10 @@ pub fn draw_the_panel(
         ),
         ChildOf(panel),
     ));
-    // the players and their hearts, at the moment shown
-    for (name, health, followed) in &view.players {
+    // the players and their hearts, at the moment shown: nothing hides the scene from the player
+    // that flies through it
+    let free = view.eyes == Eyes::Free;
+    for (name, health, followed) in view.players.iter().filter(|_| !free) {
         let row = commands
             .spawn((
                 Node {
@@ -324,8 +338,10 @@ pub fn draw_the_panel(
         ))
         .id();
     let eyes = match view.eyes {
+        Eyes::Auto => "replay.view.auto",
         Eyes::Behind => "replay.view.behind",
         Eyes::Own => "replay.view.eyes",
+        Eyes::Free => "replay.view.back",
     };
     let seen = if voted {
         "replay.unseen"
@@ -337,18 +353,17 @@ pub fn draw_the_panel(
     } else {
         "replay.save"
     };
-    let mut shown = vec![
-        (ReplayButton::View, eyes, Some(GameAction::ToggleViewMode)),
-        (
-            ReplayButton::Next,
-            "replay.next",
-            Some(GameAction::SpectateNext),
-        ),
-    ];
+    let mut shown = vec![(ReplayButton::View, eyes, Some(GameAction::ToggleViewMode))];
+    if !free {
+        let next = Some(GameAction::SpectateNext);
+        shown.push((ReplayButton::Next, "replay.next", next));
+    }
     if voters > 0 {
         shown.push((ReplayButton::Seen, seen, Some(GameAction::ToggleReady)));
     }
-    if view.offline {
+    if free {
+        // the rest comes back with the camera
+    } else if view.offline {
         shown.push((ReplayButton::Leave, "replay.leave", None));
     } else {
         shown.push((ReplayButton::Save, save, None));
@@ -367,6 +382,18 @@ pub fn draw_the_panel(
         commands
             .entity(entity)
             .insert((button, observe(press_a_button), ChildOf(buttons)));
+        if view.held {
+            commands.entity(entity).insert(Pickable::IGNORE);
+        }
+    }
+    if view.eyes == Eyes::Auto {
+        let hint = if view.touch {
+            "replay.hint.touch"
+        } else {
+            "replay.hint"
+        };
+        let hint = text(tr(hint), theme::font_s(), theme::muted());
+        commands.spawn((hint, ChildOf(panel)));
     }
 }
 
@@ -425,9 +452,15 @@ pub fn answer_the_asks(
         match ask.0 {
             ReplayButton::View => {
                 playing.eyes = match playing.eyes {
+                    Eyes::Auto => Eyes::Behind,
                     Eyes::Behind => Eyes::Own,
-                    Eyes::Own => Eyes::Behind,
+                    Eyes::Own | Eyes::Free => Eyes::Auto,
                 };
+                playing.given_back = playing.shown.map(|shown| (shown, COMES_BACK));
+            }
+            // from a camera that follows no one, the first to follow
+            ReplayButton::Next if matches!(playing.eyes, Eyes::Auto | Eyes::Free) => {
+                playing.eyes = Eyes::Behind;
             }
             ReplayButton::Next => playing.follow = playing.follow.wrapping_add(1),
             ReplayButton::Seen => {

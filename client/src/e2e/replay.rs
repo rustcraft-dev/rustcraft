@@ -495,6 +495,62 @@ fn a_replay_draws_at_each_tick_what_the_game_drew_at_that_tick() {
         before,
         "the key of the view turns it"
     );
+    // A key that moves takes the camera from where it is and flies it, the mouse turns it: neither
+    // moves nor turns the player. The key of the view gives it back
+    let camera = |h: &mut Harness| {
+        let world = h.world_mut();
+        let mut cameras =
+            world.query_filtered::<&Transform, With<crate::camera::CameraController>>();
+        *cameras.single(world).unwrap()
+    };
+    let look = |h: &mut Harness| {
+        let world = h.world_mut();
+        let controller = world
+            .query::<&crate::camera::CameraController>()
+            .single(world)
+            .unwrap();
+        (controller.angle_x, controller.angle_y)
+    };
+    scene.h.wait_until("the scene shown", SERVER, |w| {
+        let playing = w.resource::<Replays>().playing.as_ref();
+        playing.is_some_and(|playing| !playing.covered())
+    });
+    for _ in 0..3 {
+        if eyes(scene.h.world()) != Some(Eyes::Auto) {
+            scene.h.press(key);
+            scene.h.frames(2);
+        }
+    }
+    assert_eq!(eyes(scene.h.world()), Some(Eyes::Auto));
+    let (body, looked) = (local(scene.h.world_mut()).position, look(&mut scene.h));
+    let placed = camera(&mut scene.h);
+    let forward = scene.h.world().resource::<KeyMap>().map[&GameAction::MoveForward][0];
+    scene.h.key_down(forward);
+    scene.h.frames(1);
+    assert_eq!(eyes(scene.h.world()), Some(Eyes::Free));
+    scene.h.wait_until("the camera flown", SERVER, |w| {
+        let mut cameras = w
+            .try_query_filtered::<&Transform, With<crate::camera::CameraController>>()
+            .unwrap();
+        let camera = cameras.single(w).unwrap();
+        (camera.translation - placed.translation).dot(*placed.forward()) > 1.0
+    });
+    scene.h.key_up(forward);
+    let flown = camera(&mut scene.h);
+    (scene.h.world_mut()).write_message(bevy::input::mouse::MouseMotion {
+        delta: Vec2::new(200.0, 0.0),
+    });
+    scene.h.frames(2);
+    let turned = camera(&mut scene.h);
+    assert!(turned.forward().dot(*flown.right()) > 0.0, "to the right");
+    assert!((turned.translation - flown.translation).length() < 0.01);
+    scene.h.snapshot("free");
+    assert_eq!(look(&mut scene.h), looked, "the view of the player itself");
+    let now = local(scene.h.world_mut()).position;
+    assert!(now.distance(body) < 0.01, "the player stays: {body} {now}");
+    scene.h.press(key);
+    scene.h.frames(2);
+    assert_eq!(eyes(scene.h.world()), Some(Eyes::Auto));
     // The chat opens over the panel, and its keys are not the panel's while it is typed in
     let chat = scene.h.world().resource::<KeyMap>().map[&GameAction::OpenChat][0];
     scene.h.press(chat);

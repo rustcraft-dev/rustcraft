@@ -12,8 +12,10 @@ use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 /// written only when they change: bevy_winit grabs the cursor again through the windowing
 /// system at each change of them, a round trip to the X server or the compositor that each
 /// frame would otherwise pay. Played with the fingers, or on Android, the cursor is never
-/// locked: there is none to lock, and a finger lands anywhere.
+/// locked: there is none to lock, and a finger lands anywhere. The free camera of a replay
+/// locks it too (`replay::fly::holds_the_cursor`, piped in).
 pub fn handle_mouse_system(
+    In(flies): In<bool>,
     mut cursors: Query<&mut CursorOptions, With<PrimaryWindow>>,
     ui_mode: Res<UIMode>,
     state: Res<State<GameState>>,
@@ -24,7 +26,7 @@ pub fn handle_mouse_system(
         return;
     };
 
-    let is_playing = *state.get() == GameState::Game && *ui_mode == UIMode::Closed;
+    let is_playing = *state.get() == GameState::Game && (*ui_mode == UIMode::Closed || flies);
     let touch = IS_ANDROID || active.is_some_and(|active| active.is_touch());
     let grab_mode = if is_playing && !touch {
         CursorGrabMode::Locked
@@ -42,6 +44,7 @@ pub fn handle_mouse_system(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::replay::fly::holds_the_cursor;
 
     /// The frames in which the cursor options changed, as bevy_winit sees them.
     #[derive(Resource, Default)]
@@ -57,7 +60,10 @@ mod tests {
         app.insert_resource(UIMode::Closed)
             .insert_resource(State::new(GameState::Game))
             .init_resource::<Changes>()
-            .add_systems(Update, (handle_mouse_system, count_changes).chain());
+            .add_systems(
+                Update,
+                (holds_the_cursor.pipe(handle_mouse_system), count_changes).chain(),
+            );
         let window = app
             .world_mut()
             .spawn((PrimaryWindow, CursorOptions::default()))
@@ -92,7 +98,7 @@ mod tests {
         let mut app = App::new();
         app.insert_resource(UIMode::Closed)
             .insert_resource(State::new(GameState::Game))
-            .add_systems(Update, handle_mouse_system);
+            .add_systems(Update, holds_the_cursor.pipe(handle_mouse_system));
         let window = app
             .world_mut()
             .spawn((PrimaryWindow, CursorOptions::default()))

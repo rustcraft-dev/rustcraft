@@ -205,8 +205,13 @@ the blocks and the cracks in them, the movers, the weather. Each pass starts on 
 black, under which what happened up to two seconds before plays first, so that its first picture has
 the smoke and the shake of it. A new message must say what it is to a replay
 (`tape::role`, which has no default). A panel shows each player's hearts at the moment shown, and
-the camera follows a player from behind or through its eyes, its hand and what it holds before it
-(the key of `ToggleViewMode`; the key of `SpectateNext` for the next player). It plays
+the camera places itself (`client/src/replay/director.rs`): it goes round the action with no cut,
+never in a block, where the players of it are best seen, from another angle in each pass (from afar,
+near, then from the other side). The key of `ToggleViewMode` turns the view: that camera, behind a
+player, then through its eyes, its hand and what it holds before it; the key of `SpectateNext`
+follows the next player. A player that moves, or drags over the scene, takes the camera and flies it
+through the scene, the blocks too (`replay/fly.rs`), until the key of `ToggleViewMode` gives it back.
+It plays
 `REPLAY_PASSES` (3) times, or less once **every** human player of the round said it saw enough
 (`/replayed`, the key of `ToggleReady`). Each client plays the passes at its own clock and says when
 they are over (`/replayed over`, by itself): the round goes on once each player did one or the
@@ -220,7 +225,7 @@ The games of a run or of a score keep it 0: the Maze and the Chambers (their gho
 stay ghosts), The Descent, Overload, The Pit, La Ligne Rouge, Vertigo, The Skyway and Skyblock.
 `client/src/e2e/replay_pass.rs` is its proof: a duel of The Pass, in both variants, of which every
 frame of the window of a goal, scored by one player then by the other, is compared with the same frame
-of the replay, in each of its passes, from behind and through the eyes of each player, then in the
+of the replay, in each of its passes, from the camera that places itself and through the eyes of each player, then in the
 replay saved and watched from the menu: the places, the looks, the limbs of the models (a roll, a
 dodge, a slide), the hands, the hearts, the projectiles, the blocks and their cracks.
 
@@ -724,8 +729,7 @@ the other goal in the same tick, nobody scores, everyone waits in its pen 3 s un
 each sees the title `pass.goal` over `pass.goal.score` (the scorer, the goals of each side), its
 side hears `ui/victory` and the other `ui/refused`, and the last `REPLAY_SECS` (5) of the point play
 again for each player, the scorer first, under `pass.replay` (`Ctx::replay`, as every replay of the
-kit: three times at half speed unless both sides saw enough, from behind or through the eyes of a
-player). `GOAL_SECS` (2 s) after it, or at once for the goal that wins the game,
+kit: three times at half speed unless both sides saw enough). `GOAL_SECS` (2 s) after it, or at once for the goal that wins the game,
 the corridor goes to air and its keystone is laid again (one `world::fill` of
 7 337 cells and one of one), and the next point starts from the bases with `minigame.go`. Its
 ceremony: the card's goal and rules (`pass.intro.*`: the wool in the corridor, the goals and the
