@@ -1,0 +1,51 @@
+[package]
+name = "rc_telemetry"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+
+# Telemetry without the game and without Bevy: whether the player agreed (`consent`), the files that
+# wait to be sent (`spool`), the calls to the hub (`hub`), and the report of each run of the game
+# with its watcher (`run`, `native`, `watcher`). The game, its server and the launcher use it.
+[dependencies]
+# The types sent to the hub
+rustcraft-protocol = { path = "../protocol" }
+ron.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+# rustls with the bundled roots of webpki, as the client
+ureq = { workspace = true, features = ["rustls", "json"] }
+uuid = { workspace = true, features = ["serde", "v4"] }
+# std::time on the desktop, the clock of the page in a browser (where std's `Instant::now` panics)
+web-time.workspace = true
+
+# The stack of a crash of native code, read from its signal handler and named by the watcher
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+backtrace.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_IO",
+    "Win32_System_Kernel",
+    "Win32_System_LibraryLoader",
+] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+# Processes that really die, each with its watcher: its own `main`, which the watcher runs too
+[[test]]
+name = "deaths"
+harness = false

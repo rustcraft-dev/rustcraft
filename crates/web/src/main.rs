@@ -26,7 +26,7 @@ fn main() {
         option_env!("RUSTCRAFT_BRANCH").unwrap_or("unknown"),
         option_env!("RUSTCRAFT_DIRTY") == Some("1"),
     );
-    client::run();
+    let _ = client::run();
 }
 
 /// Logs a panic to the console as Bevy would, then shows it over the page, which would otherwise

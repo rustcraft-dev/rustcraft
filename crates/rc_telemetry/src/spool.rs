@@ -1,7 +1,8 @@
-//! What waits to be sent: the batches and snapshots, compressed, as files of
-//! `<game folder>/telemetry/spool/`, named so that their order is the order they were made in.
-//! Past `cap` bytes in all, the oldest go. They stay across launches: what could not be sent,
-//! and the batch a panic wrote, go at the next one.
+//! What waits to be sent: the reports of the runs, the batches and the snapshots, compressed, as
+//! files of `<game folder>/telemetry/spool/`, named so that their order is the order they were made
+//! in. The runs, which say why the game crashed, go first and are kept longest; the snapshots, the
+//! largest, go last. Past `cap` bytes in all, the oldest of the least needed go. They stay across
+//! launches: what could not be sent goes at the next one.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -10,11 +11,13 @@ use web_time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 /// The most the spool holds, in bytes.
-pub const SPOOL_CAP: u64 = 50 * 1024 * 1024;
+pub const SPOOL_CAP: u64 = 200 * 1024 * 1024;
 
 /// What a file of the spool holds.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Item {
+    /// A `RunReport`, JSON compressed with gzip.
+    Run,
     /// A `ClientBatch`, JSON compressed with gzip.
     Batch,
     /// A full report of a moment of a session, JSON compressed with gzip: at `t` (seconds of
@@ -27,9 +30,19 @@ pub enum Item {
 }
 
 impl Item {
-    /// The end of a file's name: `batch.gz`, `snap.<session>.<t in ms>.<reason>.gz`.
+    /// How soon it goes: the least first, and dropped last.
+    fn rank(&self) -> u8 {
+        match self {
+            Item::Run => 0,
+            Item::Batch => 1,
+            Item::Snapshot { .. } => 2,
+        }
+    }
+
+    /// The end of a file's name: `run.gz`, `batch.gz`, `snap.<session>.<t in ms>.<reason>.gz`.
     fn suffix(&self) -> String {
         match self {
+            Item::Run => "run.gz".into(),
             Item::Batch => "batch.gz".into(),
             Item::Snapshot { session, t, reason } => {
                 let reason: String = reason
@@ -47,6 +60,7 @@ impl Item {
         let mut parts = name.split('.');
         let _order = parts.next()?;
         match parts.next()? {
+            "run" => Some(Item::Run),
             "batch" => Some(Item::Batch),
             "snap" => {
                 let session = parts.next()?.parse().ok()?;
@@ -83,12 +97,12 @@ impl Spool {
             .map_or(0, |d| d.as_millis());
         let n = MADE.fetch_add(1, Ordering::Relaxed) % 1_000_000;
         let path = self.dir.join(format!("{ms:015}{n:06}.{}", item.suffix()));
-        rc_core::atomic_write::write_atomically(&path, bytes, true)?;
+        crate::write_atomically(&path, bytes)?;
         self.keep_under_cap();
         Ok(path)
     }
 
-    /// The files waiting, oldest first.
+    /// The files waiting, in the order they go: by kind, then oldest first.
     pub fn files(&self) -> Vec<PathBuf> {
         let Ok(entries) = std::fs::read_dir(&self.dir) else {
             return Vec::new();
@@ -98,17 +112,18 @@ impl Spool {
             .map(|e| e.path())
             .filter(|p| p.extension().is_some_and(|e| e == "gz") && Item::of(p).is_some())
             .collect();
-        files.sort();
+        files.sort_by_cached_key(|p| (Item::of(p).map(|item| item.rank()), p.clone()));
         files
     }
 
-    pub fn oldest(&self) -> Option<PathBuf> {
+    pub fn next(&self) -> Option<PathBuf> {
         self.files().into_iter().next()
     }
 
-    /// Drops the oldest files until the others hold `cap` bytes at most.
+    /// Drops the oldest snapshots, then batches, then runs, until the others hold `cap` bytes at
+    /// most.
     fn keep_under_cap(&self) {
-        let files: Vec<(PathBuf, u64)> = self
+        let mut files: Vec<(PathBuf, u64)> = self
             .files()
             .into_iter()
             .map(|p| {
@@ -116,6 +131,10 @@ impl Spool {
                 (p, size)
             })
             .collect();
+        files.sort_by_cached_key(|(p, _)| {
+            let rank = Item::of(p).map_or(0, |item| item.rank());
+            (std::cmp::Reverse(rank), p.clone())
+        });
         let mut total: u64 = files.iter().map(|(_, size)| size).sum();
         for (path, size) in files {
             if total <= self.cap {
@@ -138,29 +157,33 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_oldest_files_go_past_the_cap_and_the_others_come_in_order() {
+    fn a_crash_goes_first_and_is_never_dropped_for_a_snapshot() {
         let folder = tempfile::tempdir().unwrap();
         let spool = Spool {
             dir: folder.path().join("spool"),
-            cap: 2500,
+            cap: 3500,
         };
-        assert_eq!(spool.oldest(), None);
-        let first = spool.push(&Item::Batch, &[1; 1000]).unwrap();
+        assert_eq!(spool.next(), None);
         let snapshot = Item::Snapshot {
             session: Uuid::from_u128(7),
             t: 12.5,
-            reason: "mark".into(),
+            reason: "frame".into(),
         };
-        let second = spool.push(&snapshot, &[2; 1000]).unwrap();
-        assert_eq!(spool.oldest(), Some(first.clone()));
-        assert_eq!(Item::of(&second), Some(snapshot));
-        let third = spool.push(&Item::Batch, &[3; 1000]).unwrap();
-        // 3000 bytes > 2500: the first went
-        assert_eq!(spool.files(), [second.clone(), third.clone()]);
-        assert!(!first.exists());
+        let first = spool.push(&snapshot, &[1; 1000]).unwrap();
+        assert_eq!(Item::of(&first), Some(snapshot.clone()));
+        let batch = spool.push(&Item::Batch, &[2; 1000]).unwrap();
+        let run = spool.push(&Item::Run, &[3; 1000]).unwrap();
+        assert_eq!(spool.files(), [run.clone(), batch.clone(), first.clone()]);
+        // past the cap, the oldest snapshot goes, though the batch is nearly as old
+        let second = spool.push(&snapshot, &[4; 1000]).unwrap();
+        assert_eq!(spool.files(), [run.clone(), batch, second]);
+        for _ in 0..5 {
+            spool.push(&Item::Batch, &[5; 1000]).unwrap();
+        }
+        assert_eq!(spool.next(), Some(run));
         // a file left half written is not sent
         std::fs::write(spool.dir.join("x.batch.gz.tmp"), b"half").unwrap();
-        assert_eq!(spool.files(), [second, third]);
+        assert_eq!(spool.files().len(), 3);
         spool.clear();
         assert!(spool.files().is_empty());
     }

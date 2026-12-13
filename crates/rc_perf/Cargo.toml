@@ -11,6 +11,8 @@ license.workspace = true
 rc_core = { path = "../rc_core" }
 # The types telemetry sends to the hub
 rustcraft-protocol = { path = "../protocol" }
+# The files that wait to be sent
+rc_telemetry = { path = "../rc_telemetry" }
 # The features of the client, for one build of Bevy. `trace`: the spans around each system, which
 # `systems.rs` times
 bevy = { workspace = true, default-features = true, features = ["serialize", "trace"] }

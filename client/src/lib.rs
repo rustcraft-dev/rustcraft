@@ -50,6 +50,7 @@ mod window_icon;
 mod world;
 mod world_edit;
 
+pub use bevy::app::AppExit;
 pub use perf_report::info::{set_build, set_release};
 
 use app::ClientSettings;
@@ -158,8 +159,9 @@ struct Args {
 }
 
 /// Runs the game, with the arguments of the command line. The game's binary installs the local
-/// server first (`local_server::install`).
-pub fn run() {
+/// server first (`local_server::install`). What it returns is the exit code of the game: the
+/// launcher tells a crash from a quit by it.
+pub fn run() -> AppExit {
     // Under `cargo run`, Bevy's base path is the folder of the package run (`CARGO_MANIFEST_DIR`,
     // read when the game starts): that of the game's binary, where it was the client's. The
     // client's, for the watcher of its shaders (`shader_assets::watched_path`).
@@ -199,10 +201,20 @@ pub fn run() {
         }
     }
 
+    // before all that may fail: a crash of the start is reported too
+    #[cfg(not(target_arch = "wasm32"))]
+    if !perf_probe::enabled() {
+        perf_report::telemetry::run::start(&game_folder_paths, &args.hub);
+    }
+
     // Bevy makes the span of a system when the system is added: the report's timing of the
     // systems (`perf_report::systems`), which telemetry sends too, is decided before any plugin
     let video = world::rendering::render_distance::load_video_settings(&game_folder_paths).3;
     let report_on = video.perf_data;
+    if !web::IS_WEB {
+        // kept now, for the report of a crash of the start to go
+        rc_telemetry::consent::Consent::of_game(&game_folder_paths.game_folder_path, report_on);
+    }
     let spans_wanted = report_on || perf_report::forced() || perf_probe::enabled();
     perf_report::systems::want_spans(spans_wanted);
 
@@ -233,6 +245,8 @@ pub fn run() {
     app.insert_resource(bevy::render::error_handler::RenderErrorHandler(
         |_, _, _| bevy::render::error_handler::RenderErrorPolicy::Ignore,
     ));
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+    app.insert_resource(perf_report::telemetry::run::render_error_handler());
     // before the `AssetPlugin`
     #[cfg(target_arch = "wasm32")]
     web::register_pack_source(&mut app);
@@ -266,8 +280,14 @@ pub fn run() {
     match shared::content::start(&content_folder) {
         Ok(folder) => info!("Reading the content files of {}", folder.display()),
         Err(err) => {
-            error!("The content files cannot be read: {err}");
-            return;
+            let reason = format!("The content files cannot be read: {err}");
+            error!("{reason}");
+            #[cfg(not(target_arch = "wasm32"))]
+            perf_report::telemetry::run::ends(
+                rustcraft_protocol::telemetry::Outcome::Error,
+                &reason,
+            );
+            return AppExit::error();
         }
     }
 
@@ -315,7 +335,10 @@ pub fn run() {
     }
     #[cfg(target_arch = "wasm32")]
     app.add_plugins(web::plugin);
-    app.run();
+    let exit = app.run();
+    #[cfg(not(target_arch = "wasm32"))]
+    perf_report::telemetry::run::ended(&exit);
+    exit
 }
 
 /// The layers of the log: the lines the performance report keeps (`perf_report::log`), and
@@ -323,6 +346,8 @@ pub fn run() {
 fn log_layers(app: &mut App) -> Option<bevy::log::BoxedLayer> {
     #[allow(unused_mut)]
     let mut layers = vec![perf_report::log::layer()];
+    #[cfg(not(target_arch = "wasm32"))]
+    layers.push(perf_report::telemetry::run::layer());
     #[cfg(feature = "hot")]
     layers.extend(hot::patched_systems_layer(app));
     let _ = app;

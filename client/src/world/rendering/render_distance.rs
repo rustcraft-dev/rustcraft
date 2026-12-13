@@ -218,7 +218,7 @@ pub fn load_video_settings(
         vsync: saved.vsync,
         // a page measures nothing: it writes no report and sends no telemetry, and the setting is
         // not offered there
-        perf_data: saved.perf_data && !crate::web::IS_WEB,
+        perf_data: perf_data(&paths.game_folder_path, saved.perf_data) && !crate::web::IS_WEB,
         preload: saved.preload,
         msaa: saved.msaa,
         target_fps: saved.target_fps,
@@ -227,6 +227,16 @@ pub fn load_video_settings(
     graphics.set_brightness(saved.brightness);
     graphics.set_render_scale(saved.render_scale);
     (render_distance, saved.clouds, blend, graphics)
+}
+
+/// Whether the game measures and sends its performance: what `telemetry.json` says, the player's
+/// choice or their account's, else what `video.ron` `saved` before there was one.
+fn perf_data(game_folder: &std::path::Path, saved: bool) -> bool {
+    use rc_telemetry::consent::{AccountKey, Consent};
+    Consent::load(game_folder).map_or(saved, |consent| {
+        let account = AccountKey::load(game_folder).map(|account| account.account);
+        consent.on(account.as_deref())
+    })
 }
 
 /// Writes the render distance, the clouds, the biome blend and the graphics settings to

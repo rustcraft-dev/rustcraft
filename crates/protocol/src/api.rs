@@ -213,6 +213,10 @@ pub struct Me {
     pub realm_quota: u32,
     /// Unix seconds.
     pub created_at: u64,
+    /// Whether the account has its games send their telemetry (turned on on the website). None
+    /// from a hub that does not know: the game keeps what it was told last.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub telemetry: Option<bool>,
 }
 
 /// `PUT /v1/me/password`
@@ -1638,6 +1642,7 @@ mod tests {
     #[test]
     fn me_lists_roles_in_snake_case() {
         let json = round_trip(&Me {
+            telemetry: None,
             id: Uuid::nil(),
             username: "Alex".into(),
             roles: vec![Role::Admin, Role::Host],

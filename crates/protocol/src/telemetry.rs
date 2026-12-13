@@ -24,7 +24,7 @@ pub struct Registered {
 
 /// The build that measured: its version, commit, whether its tree had changes, and its cargo
 /// profile (`release`, `play`, `debug`…).
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 pub struct Build {
     pub version: String,
     pub commit: String,
@@ -295,6 +295,109 @@ pub struct ServerBatch {
     pub seconds: Vec<ServerSecondSample>,
     pub minutes: Vec<ServerMinuteSample>,
     pub ended: bool,
+}
+
+/// How a run of the game, or of a server of the hub, ended.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    /// It still runs: a thread panicked, or it hangs, and the rest goes on.
+    Running,
+    /// It ended as asked.
+    Quit,
+    /// A panic ended it.
+    Panic,
+    /// It ended by itself on an error, as one of the GPU.
+    Error,
+    /// A signal (an exception on Windows) ended it: a crash of native code.
+    Signal,
+    /// It stopped answering, then ended with no word.
+    Hang,
+    /// It ended before the game was up.
+    NoStart,
+    /// It ended with no word: killed, out of memory, or the machine went down.
+    #[default]
+    Lost,
+}
+
+impl Outcome {
+    pub const ALL: [Self; 8] = [
+        Self::Running,
+        Self::Quit,
+        Self::Panic,
+        Self::Error,
+        Self::Signal,
+        Self::Hang,
+        Self::NoStart,
+        Self::Lost,
+    ];
+
+    /// As JSON and the hub's database write it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Running => "running",
+            Self::Quit => "quit",
+            Self::Panic => "panic",
+            Self::Error => "error",
+            Self::Signal => "signal",
+            Self::Hang => "hang",
+            Self::NoStart => "no_start",
+            Self::Lost => "lost",
+        }
+    }
+}
+
+/// A panic of any thread.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct PanicReport {
+    pub at_ms: i64,
+    pub thread: String,
+    pub message: String,
+    pub location: Option<String>,
+    /// The stack of the thread, as Rust writes it.
+    #[serde(default)]
+    pub backtrace: String,
+}
+
+/// The signal (the exception on Windows) that ended a run.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct SignalReport {
+    /// `SIGSEGV`, `0xC0000005`…, with the address it tells of.
+    pub name: String,
+    /// The stack of the thread, innermost first: `module+0x1234 function`.
+    pub frames: Vec<String>,
+}
+
+/// A run of the game from its start to its end, however it ended. Sent once the run is over, and
+/// before it when a thread panics or the game hangs; each one replaces the last of its run.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct RunReport {
+    pub schema: u32,
+    pub run: Uuid,
+    /// Who wrote it: `game` for what the game kept of itself, `launcher` for what the launcher saw.
+    pub reporter: String,
+    pub started_at_ms: i64,
+    pub ended_at_ms: i64,
+    pub outcome: Outcome,
+    /// Why it ended, in a sentence: what was asked, or the error.
+    #[serde(default)]
+    pub reason: String,
+    pub build: Option<Build>,
+    /// The system and the processor: `macos aarch64`.
+    pub platform: String,
+    pub machine: Option<Machine>,
+    /// The telemetry session under way at the end: its batches tell the minutes before.
+    pub session: Option<Uuid>,
+    /// What the game was doing last, by name: its state, its interface, its settings…
+    pub context: BTreeMap<String, String>,
+    pub panics: Vec<PanicReport>,
+    pub signal: Option<SignalReport>,
+    pub exit_code: Option<i32>,
+    /// The report the system made of the crash (macOS's `.ips`, `coredumpctl`'s stacks).
+    #[serde(default)]
+    pub os_report: String,
+    /// The log: its first lines, then its last.
+    pub log: String,
 }
 
 /// `bytes` compressed with gzip.

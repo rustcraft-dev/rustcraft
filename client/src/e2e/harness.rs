@@ -94,6 +94,9 @@ pub struct Options {
     /// Whether the game asks the hub for the friends of its account (`crate::friends`); off by
     /// default, for the requests of a test to be only its own. On for the tests of the friends.
     pub friends: bool,
+    /// Whether the game asks the hub if its account has telemetry on; off by default, for the
+    /// requests of a test to be only its own.
+    pub account_telemetry: bool,
     /// Whether the game was started with `--official`, as the launcher starts its installation
     /// of the official server.
     pub official_at_start: bool,
@@ -135,6 +138,7 @@ impl Default for Options {
             preload: Some(false),
             real_panorama: false,
             friends: false,
+            account_telemetry: false,
             official_at_start: false,
         }
     }
@@ -304,6 +308,7 @@ impl Harness {
             preload,
             real_panorama,
             friends,
+            account_telemetry,
             official_at_start,
         } = options;
         let data = shared::paths::source_assets();
@@ -465,6 +470,9 @@ impl Harness {
         }
         if !friends {
             app.insert_resource(crate::friends::NoFriendsSync);
+        }
+        if !account_telemetry {
+            app.insert_resource(crate::perf_report::telemetry::consent::NoAccountAsked);
         }
         if official_at_start {
             app.insert_resource(crate::bench::JoinOfficialAtStart);

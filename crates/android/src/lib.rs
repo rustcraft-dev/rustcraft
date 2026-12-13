@@ -75,7 +75,7 @@ fn main() {
         pending_slow_samples: server::perf::pending_slow_samples,
         threads: server::perf::threads,
     });
-    client::run();
+    let _ = client::run();
     // the game has ended (Quit, or the activity destroyed): the process ends with it. Android
     // keeps an app's process for its next launch, which would call this again in it, and Bevy
     // cannot start twice in one process (its statics, the old activity's app): it crashes.

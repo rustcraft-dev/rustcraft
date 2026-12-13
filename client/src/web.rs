@@ -52,6 +52,37 @@ pub fn game_folder() -> PathBuf {
     PathBuf::new()
 }
 
+/// Tells the page to send its crashes to the hub of `link`, or none: the page sends them by
+/// itself (`sendCrash` of `web/play/index.html`), as the game runs no more once it panicked. It is
+/// given the report of this run, to which it adds what happened.
+#[cfg(target_arch = "wasm32")]
+pub fn report_crashes(link: Option<rc_telemetry::hub::HubLink>) {
+    use rustcraft_protocol::telemetry::{Outcome, RunReport, TELEMETRY_HEADER, TELEMETRY_SCHEMA};
+    static RUN: std::sync::OnceLock<(uuid::Uuid, i64)> = std::sync::OnceLock::new();
+    let &(run, started_at_ms) = RUN.get_or_init(|| (uuid::Uuid::new_v4(), rc_telemetry::now_ms()));
+    let told = link.map(|link| {
+        let report = RunReport {
+            schema: TELEMETRY_SCHEMA,
+            run,
+            reporter: "page".into(),
+            started_at_ms,
+            outcome: Outcome::Panic,
+            build: Some(crate::perf_report::info::build_info()),
+            platform: "web wasm32".into(),
+            ..Default::default()
+        };
+        serde_json::json!({
+            "hub": rustcraft_protocol::hub_base(&link.url),
+            "bearer": link.bearer,
+            "header": TELEMETRY_HEADER,
+            "report": report,
+        })
+        .to_string()
+    });
+    let value = told.map_or(wasm_bindgen::JsValue::NULL, |told| told.into());
+    let _ = js_sys::Reflect::set(&js_sys::global(), &"rustcraftTelemetry".into(), &value);
+}
+
 /// Bevy's default asset source in a browser: the files of the asset pack, which the page fetched
 /// whole before the game started. No `.meta` files: none is packed.
 pub struct PackAssetReader(pub &'static AssetPack<'static>);

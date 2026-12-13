@@ -1,6 +1,10 @@
 //! The game: the client, with the server it runs solo worlds on.
 
-fn main() {
+fn main() -> client::AppExit {
+    // this process may be the watcher of another one's run, which sends its report when it ends
+    if rc_telemetry::watcher::ran() {
+        return client::AppExit::Success;
+    }
     // the commit the game was built from (`build.rs`), which the libraries do not embed: a commit
     // would rebuild them
     let dirty = env!("RUSTCRAFT_DIRTY") == "1";
@@ -20,5 +24,5 @@ fn main() {
         pending_slow_samples: server::perf::pending_slow_samples,
         threads: server::perf::threads,
     });
-    client::run();
+    client::run()
 }

@@ -12,13 +12,22 @@
 //! to forget the installation, then forgets the spool and the installation's key.
 //!
 //! When the game struggles (a frame over 250 ms, 30 s under 30 FPS) the whole report of the
-//! moment goes too, as a snapshot (`snapshot`), a few a session at most; a panic spools the
-//! session's last batch before the game dies (`install_panic_hook`).
+//! moment goes too, as a snapshot (`snapshot`), and the report of every stay when it ends; a
+//! panic spools the session's last batch before the game dies (`install_panic_hook`).
+//!
+//! `run` keeps what the report of a crash tells, and `consent` whether the player agreed. The
+//! whole of it: `docs/reference/architecture/telemetry.md`.
 
+pub mod consent;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod run;
 pub mod send;
 
+use rc_perf::telemetry::mirror;
 pub use rc_perf::telemetry::{batch, snapshot};
-use rc_perf::telemetry::{mirror, spool};
+use rc_telemetry::spool::{Item, Spool};
+pub use rc_telemetry::FOLDER;
+use rc_telemetry::{hub, hub::HubLink, scrub};
 
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -49,11 +58,14 @@ use crate::ui::widgets::toast::{show_toast, ToastKind};
 use crate::world::clouds::mesh::CloudStyle;
 use crate::world::rendering::render_distance::ServerRenderDistanceLimit;
 use crate::world::{BiomeBlend, GraphicsSettings, RenderDistance};
-use send::{HubLink, ToSend};
-use spool::{Item, Spool};
+use send::ToSend;
 
-/// The folder of telemetry, in the game folder: the spool, the installation, the last batch.
-pub const FOLDER: &str = "telemetry";
+/// The first batch of a session goes this soon: the hub knows of a stay that a crash cuts short.
+const FIRST_BATCH: Duration = Duration::from_secs(10);
+/// A stay shorter than this leaves no report of its own.
+pub const SHORTEST_REPORTED: f32 = 10.;
+/// The reason of the snapshot of a stay that ends, beside those of `snapshot::Triggers`.
+const END: &str = "end";
 
 /// How often a batch goes, and how fast the sender may go: quicker in tests.
 #[derive(Resource, Clone, Copy, Debug)]
@@ -77,6 +89,8 @@ impl Default for TelemetryConfig {
 struct Live {
     session: batch::Session,
     last_batch: Instant,
+    /// How long after the last batch the next one goes, when sooner than the others.
+    sooner: Duration,
     /// The log's lines from this moment on are the next batch's.
     log_since: Instant,
     triggers: snapshot::Triggers,
@@ -142,6 +156,9 @@ pub fn active(graphics: &GraphicsSettings) -> bool {
 }
 
 pub fn plugin(app: &mut App) {
+    consent::plugin(app);
+    #[cfg(not(target_arch = "wasm32"))]
+    run::plugin(app);
     app.init_resource::<TelemetryConfig>()
         .add_systems(
             PreUpdate,
@@ -228,7 +245,7 @@ fn start_threads(game_folder: &Path, link: Option<HubLink>, limits: send::Limits
     *PANIC_TARGET.lock().unwrap_or_else(|e| e.into_inner()) = Some(PanicTarget {
         live: Arc::downgrade(&live),
         spool: Spool::new(folder.join("spool")),
-        private: private_paths(game_folder),
+        private: scrub::private(game_folder),
     });
     let (send, commands) = channel();
     let sender_folder = folder.clone();
@@ -241,7 +258,7 @@ fn start_threads(game_folder: &Path, link: Option<HubLink>, limits: send::Limits
     let (spool, batches) = channel::<ToSpool>();
     let wake = send.clone();
     let spool_dir = Spool::new(folder.join("spool"));
-    let private = private_paths(game_folder);
+    let private = scrub::private(game_folder);
     let taken_today = Arc::new(AtomicU32::new(0));
     let taken = taken_today.clone();
     let spooler = std::thread::Builder::new()
@@ -276,9 +293,12 @@ fn start_threads(game_folder: &Path, link: Option<HubLink>, limits: send::Limits
                         let (lines, refresh_hz, kind) = parts.lines(copy);
                         let mut recording = super::snapshot(copy, reason, lines, refresh_hz);
                         anonymise(&mut recording, &kind);
-                        let json = scrub_json(&report::json(&recording).to_string(), &private);
+                        let json =
+                            scrub::scrub_json(&report::json(&recording).to_string(), &private);
                         snapshot::spool_snapshot(&spool_dir, &item, &json);
-                        snapshot::count_one(&folder, &snapshot::today());
+                        if reason != END {
+                            snapshot::count_one(&folder, &snapshot::today());
+                        }
                         let _ = wake.send(ToSend::Wake);
                     }
                     ToSpool::Stop => return,
@@ -517,9 +537,11 @@ fn follow_session(
                 started_at_ms,
                 header.header(&graphics),
             );
+            tell_run(Some(session.id));
             *live = Some(Live {
                 session,
                 last_batch: now,
+                sooner: FIRST_BATCH,
                 log_since: now,
                 triggers: snapshot::Triggers::new(config.snapshots),
             });
@@ -536,30 +558,70 @@ fn follow_session(
                         reason: reason.into(),
                     },
                 );
-                // the copy has every frame up to this one
-                threads.feed(&recorder);
-                let asked = SnapshotAsked {
-                    reason,
-                    item: Item::Snapshot {
-                        session: current.session.id,
-                        t,
-                        reason: reason.into(),
-                    },
-                    parts: header.parts(&graphics, &paths),
-                };
-                let _ = threads.spool.send(ToSpool::Snapshot(Box::new(asked)));
+                let parts = header.parts(&graphics, &paths);
+                send_snapshot(threads, &recorder, (current.session.id, t, reason), parts);
             }
-            if now.saturating_duration_since(current.last_batch) >= config.batch_every {
+            let every = config.batch_every.min(current.sooner);
+            if now.saturating_duration_since(current.last_batch) >= every {
                 send_batch(threads, current, &recorder, false);
+                current.sooner = Duration::MAX;
             }
         }
         (false, Some(_)) => {
-            let mut ended = live.take().expect("matched");
-            ended.session.pull(&recorder);
-            send_batch(threads, &mut ended, &recorder, true);
+            let ended = live.take().expect("matched");
+            end_session(threads, ended, &recorder, header.parts(&graphics, &paths));
         }
         (false, None) => {}
     }
+}
+
+/// Tells the run of this process the session under way, for a crash to be read beside it.
+fn tell_run(session: Option<Uuid>) {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(run) = rc_telemetry::run::current() {
+        run.set_session(session);
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = session;
+}
+
+/// Hands the spooling thread the last batch of a session, and its whole report unless it was
+/// very short: every stay in a world sends one.
+fn end_session(threads: &mut Threads, mut ended: Live, recorder: &Recorder, parts: HeaderParts) {
+    ended.session.pull(recorder);
+    let now = Instant::now();
+    let t = ended.session.time(recorder.t(now));
+    let id = ended.session.id;
+    if t >= SHORTEST_REPORTED {
+        let reason = END.into();
+        (ended.session).push_at(t, EventKind::Snapshot { reason });
+        send_snapshot(threads, recorder, (id, t, END), parts);
+    }
+    send_batch(threads, &mut ended, recorder, true);
+    tell_run(None);
+}
+
+/// Asks the spooling thread for the report of now: of the session `id`, at its second `t`, for
+/// `reason`.
+fn send_snapshot(
+    threads: &mut Threads,
+    recorder: &Recorder,
+    (session, t, reason): (Uuid, f32, &'static str),
+    parts: HeaderParts,
+) {
+    // the copy has every frame up to this one
+    threads.feed(recorder);
+    let item = Item::Snapshot {
+        session,
+        t,
+        reason: reason.into(),
+    };
+    let asked = SnapshotAsked {
+        reason,
+        item,
+        parts,
+    };
+    let _ = threads.spool.send(ToSpool::Snapshot(Box::new(asked)));
 }
 
 /// Hands the spooling thread the batch of `live` now: what it took, moved, to be named there
@@ -585,7 +647,7 @@ fn finish_batch(
     copy: Option<&Recorder>,
     since: Instant,
     until: Instant,
-    private: &[(String, &'static str)],
+    private: &scrub::Private,
 ) -> ClientBatch {
     let log = super::log::snapshot(since);
     let problems = log.problems.iter().filter(|p| p.last < until).take(50);
@@ -595,7 +657,7 @@ fn finish_batch(
             EventKind::Log {
                 level: problem.level.to_string(),
                 target: problem.target.clone(),
-                message: scrub(&problem.message, private),
+                message: scrub::scrub(&problem.message, private),
             },
         );
     }
@@ -605,44 +667,12 @@ fn finish_batch(
     }
 }
 
-/// The paths a log line may hold that say who the player is: the game folder, the home folder.
-fn private_paths(game_folder: &Path) -> Vec<(String, &'static str)> {
-    let mut paths = vec![(game_folder.display().to_string(), "<game folder>")];
-    for home in ["HOME", "USERPROFILE"] {
-        if let Some(home) = std::env::var_os(home) {
-            paths.push((home.to_string_lossy().into_owned(), "~"));
-        }
-    }
-    paths.retain(|(path, _)| path.len() > 1);
-    paths
-}
-
-/// `text` with the private paths replaced.
-fn scrub(text: &str, private: &[(String, &'static str)]) -> String {
-    private.iter().fold(text.to_string(), |text, (path, with)| {
-        text.replace(path.as_str(), with)
-    })
-}
-
-/// `json` with the private paths replaced, as they are written in JSON too.
-fn scrub_json(json: &str, private: &[(String, &'static str)]) -> String {
-    let mut all = private.to_vec();
-    for (path, with) in private {
-        if let Ok(quoted) = serde_json::to_string(path) {
-            all.push((quoted[1..quoted.len() - 1].to_string(), with));
-        }
-    }
-    // the longest first, so that the game folder goes before the home folder holding it
-    all.sort_by_key(|(path, _)| std::cmp::Reverse(path.len()));
-    scrub(json, &all)
-}
-
 /// Where a panic spools the last batch of the session under way: the app that last turned
 /// telemetry on.
 struct PanicTarget {
     live: Weak<Mutex<Option<Live>>>,
     spool: Spool,
-    private: Vec<(String, &'static str)>,
+    private: scrub::Private,
 }
 
 static PANIC_TARGET: Mutex<Option<PanicTarget>> = Mutex::new(None);
@@ -667,15 +697,25 @@ fn install_panic_hook() {
             let location = info
                 .location()
                 .map(|l| format!("{}:{}", l.file(), l.line()));
-            // never blocks: a panic while the session is held lets it be
-            if let Ok(target) = PANIC_TARGET.try_lock() {
-                if let Some(target) = target.as_ref() {
-                    spool_panic(target, message, location);
-                }
-            }
+            end_with(message, location);
             previous(info);
         }));
     });
+}
+
+/// Ends the session under way with what ends the game, for `reason`, as a panic does.
+#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+pub fn end_with_panic(reason: String) {
+    end_with(reason, None);
+}
+
+/// Never blocks: a panic while the session is held lets it be.
+fn end_with(message: String, location: Option<String>) {
+    if let Ok(target) = PANIC_TARGET.try_lock() {
+        if let Some(target) = target.as_ref() {
+            spool_panic(target, message, location);
+        }
+    }
 }
 
 /// Ends the session of `target` with a panic, its last batch spooled.
@@ -691,26 +731,32 @@ fn spool_panic(target: &PanicTarget, message: String, location: Option<String>) 
     };
     let batch = ended
         .session
-        .panic_batch(scrub(&message, &target.private), location);
+        .panic_batch(scrub::scrub(&message, &target.private), location);
     if let Ok(json) = serde_json::to_vec(&batch) {
         let _ = target.spool.push(&Item::Batch, &gzip(&json));
     }
 }
 
-/// On exit: the last batch of the session under way, spooled before the process ends (the
-/// spooling thread only writes a file; the sender is left to die).
+/// On exit: the last batch and the report of the session under way, spooled before the process
+/// ends (the spooling thread only writes files; the sender is left to die, and the watcher of the
+/// run sends what waits).
 fn end_on_exit(
     recorder: Option<Res<Recorder>>,
     graphics: Res<GraphicsSettings>,
     threads: Option<ResMut<Threads>>,
+    (paths, header): (Res<GameFolderPaths>, HeaderParams),
 ) {
     let Some(mut threads) = threads else {
         return;
     };
     let ended = threads.live.lock().unwrap().take();
-    if let (Some(mut ended), Some(recorder), true) = (ended, recorder, active(&graphics)) {
-        ended.session.pull(&recorder);
-        send_batch(&mut threads, &mut ended, &recorder, true);
+    if let (Some(ended), Some(recorder), true) = (ended, recorder, active(&graphics)) {
+        end_session(
+            &mut threads,
+            ended,
+            &recorder,
+            header.parts(&graphics, &paths),
+        );
     }
     let _ = threads.spool.send(ToSpool::Stop);
     if let Some(spooler) = threads.spooler.take() {
@@ -724,7 +770,7 @@ pub fn erase_sent_data(commands: &mut Commands, paths: &GameFolderPaths, hub: &H
     let hub = hub.0.clone();
     commands.insert_resource(Erasing(InFlight::spawn(
         Err("no thread".into()),
-        move || send::erase(&folder, &hub),
+        move || hub::erase(&folder, &hub),
     )));
 }
 
@@ -831,6 +877,7 @@ mod tests {
         let live: Shared = Arc::new(Mutex::new(Some(Live {
             session,
             last_batch: Instant::now(),
+            sooner: FIRST_BATCH,
             log_since: Instant::now(),
             triggers: snapshot::Triggers::new(snapshot::Caps::default()),
         })));
@@ -861,35 +908,6 @@ mod tests {
         // a second panic finds no session
         spool_panic(&target, "again".into(), None);
         assert_eq!(target.spool.files().len(), 1);
-    }
-
-    #[test]
-    fn a_snapshot_loses_the_player_s_paths_as_json_writes_them() {
-        let private = vec![
-            ("C:\\Users\\ann\\rc".to_string(), "<game folder>"),
-            ("C:\\Users\\ann".to_string(), "~"),
-        ];
-        let json = serde_json::json!({ "log": "C:\\Users\\ann\\rc\\a.ron and C:\\Users\\ann\\b" })
-            .to_string();
-        assert_eq!(
-            scrub_json(&json, &private),
-            r#"{"log":"<game folder>\\a.ron and ~\\b"}"#
-        );
-    }
-
-    #[test]
-    fn the_log_lines_sent_lose_the_player_s_paths() {
-        let private = vec![
-            ("/home/ann/.rustcraft".to_string(), "<game folder>"),
-            ("/home/ann".to_string(), "~"),
-        ];
-        assert_eq!(
-            scrub(
-                "Cannot read \"/home/ann/.rustcraft/account.ron\" nor /home/ann/x",
-                &private
-            ),
-            "Cannot read \"<game folder>/account.ron\" nor ~/x"
-        );
     }
 }
 

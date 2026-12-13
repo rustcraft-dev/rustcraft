@@ -1,7 +1,7 @@
 //! Snapshots: the whole report of a moment (the JSON the viewer reads, `report::json`), sent when
 //! the player marks a lag (F9), when a frame takes over 250 ms or over a second (a stall), when
 //! the game runs under 30 FPS for 30 seconds in a row, and the last batch of a session written by
-//! a panic. Three a session at most, ten a day, a minute apart (`Triggers`, the day's count in
+//! a panic. 20 a session at most, 100 a day, a minute apart (`Triggers`, the day's count in
 //! `snapshots.ron`).
 
 use std::path::Path;
@@ -10,7 +10,7 @@ use bevy::log::warn;
 use rustcraft_protocol::telemetry::{gzip, EventKind, EventSample, SecondSample};
 use serde::{Deserialize, Serialize};
 
-use super::spool::{Item, Spool};
+use rc_telemetry::spool::{Item, Spool};
 
 /// What the day's count is kept in, in the telemetry folder.
 pub const DAY_FILE: &str = "snapshots.ron";
@@ -27,8 +27,8 @@ pub struct Caps {
 impl Default for Caps {
     fn default() -> Self {
         Self {
-            per_session: 3,
-            per_day: 10,
+            per_session: 20,
+            per_day: 100,
             gap: 60.,
         }
     }

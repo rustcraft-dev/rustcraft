@@ -8,17 +8,26 @@ use web_time::Duration;
 use accesskit::Role;
 use rustcraft_protocol::telemetry::{gunzip_limited, ClientBatch, SessionKind, TELEMETRY_HEADER};
 
+use rc_telemetry::consent::{Choice, Consent};
+use rc_telemetry::hub::LAST_BATCH_FILE;
+use rustcraft_protocol::api::{AccountSummary, Me};
+
 use super::harness::{Harness, Options, SERVER, STARTUP};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
+use crate::account::file::AccountFile;
 use crate::account::test_hub::{Canned, TestHub};
 use crate::perf_report::recorder::{EventKind, Recorder, OUTSIDE, PHASES};
-use crate::perf_report::telemetry::{send, TelemetryConfig, FOLDER};
+use crate::perf_report::telemetry::{send, TelemetryConfig, FOLDER, SHORTEST_REPORTED};
 use crate::perf_report::REPORTS_FOLDER;
 use crate::state::GameState;
 
 fn hub() -> TestHub {
-    TestHub::routes(vec![
+    TestHub::routes(routes())
+}
+
+fn routes() -> Vec<(&'static str, String, Vec<Canned>)> {
+    vec![
         (
             "POST",
             "/v1/telemetry/installations".into(),
@@ -36,7 +45,7 @@ fn hub() -> TestHub {
             "/v1/telemetry/snapshots".into(),
             vec![Canned::empty(201)],
         ),
-    ])
+    ]
 }
 
 /// The batches the hub received, in order.
@@ -54,6 +63,7 @@ fn play(folder: GameFolder, hub: &TestHub, world: &str) -> Harness {
         folder,
         Options {
             hub: Some(hub.url.clone()),
+            account_telemetry: true,
             ..Options::default()
         },
     );
@@ -82,12 +92,20 @@ fn on_a_stay_in_a_world_goes_to_the_hub_in_batches() {
     let mut h = play(folder, &hub, "Wanderwood");
     assert!(h.world().contains_resource::<Recorder>());
     h.wait_until("two batches taken", SERVER, |_| batches(&hub).len() >= 2);
+    h.wait_until("a stay long enough for a report", SERVER, |_| {
+        (batches(&hub).iter().flat_map(|b| &b.seconds)).any(|s| s.t >= SHORTEST_REPORTED)
+    });
 
     h.press(bevy::input::keyboard::KeyCode::Escape);
     h.click(&L::role(Role::Button, "Save and quit to title"));
     h.wait_for(&L::lang("home.singleplayer"), SERVER);
     h.wait_until("the last batch taken", SERVER, |_| {
         batches(&hub).last().is_some_and(|b| b.ended)
+    });
+
+    h.wait_until("the report of the stay taken", SERVER, |_| {
+        (hub.requests().iter())
+            .any(|r| r.path.contains("snapshots") && r.path.ends_with("reason=end"))
     });
 
     let batches = batches(&hub);
@@ -130,7 +148,7 @@ fn on_a_stay_in_a_world_goes_to_the_hub_in_batches() {
     assert_eq!(request.header("content-encoding"), Some("gzip"));
     // what the player can read of the last batch sent, and the report of the stay on the PC
     let folder = h.folder().join(FOLDER);
-    assert!(folder.join(send::LAST_BATCH_FILE).exists());
+    assert!(folder.join(LAST_BATCH_FILE).exists());
     let reports = h.folder().join(REPORTS_FOLDER);
     h.wait_until("the report written on leaving", SERVER, |_| {
         std::fs::read_dir(&reports).is_ok_and(|mut entries| entries.next().is_some())
@@ -203,6 +221,69 @@ fn a_stalled_frame_sends_the_report_of_the_moment_without_the_player_s_folder() 
         "{}",
         request.path
     );
+}
+
+/// The game folder of a player logged in to `hub`, with the choice of this game in
+/// `telemetry.json`, as `{"choice": ...}`.
+fn logged_in(hub: &TestHub, world: &str, choice: Choice) -> GameFolder {
+    let account = AccountSummary {
+        id: uuid::Uuid::from_u128(5),
+        username: "Alex".into(),
+    };
+    let file = AccountFile::new(&hub.url, &account, "session".into());
+    let folder = GameFolder::new().with_world(world);
+    file.save(&folder.path().join(crate::constants::ACCOUNT_PATH))
+        .unwrap();
+    let consent = Consent {
+        choice,
+        account: None,
+    };
+    consent.save(folder.path()).unwrap();
+    folder
+}
+
+/// A hub whose accounts have telemetry on.
+fn hub_of_accounts_with_it_on() -> TestHub {
+    let me = Me {
+        id: uuid::Uuid::from_u128(5),
+        username: "Alex".into(),
+        roles: vec![],
+        realm_quota: 0,
+        created_at: 0,
+        telemetry: Some(true),
+    };
+    let mut routes = routes();
+    let answer = Canned::ok(&serde_json::to_string(&me).unwrap());
+    routes.push(("GET", "/v1/me".into(), vec![answer]));
+    TestHub::routes(routes)
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn turned_on_for_the_account_on_the_website_the_game_sends_without_being_asked() {
+    let hub = hub_of_accounts_with_it_on();
+    let folder = logged_in(&hub, "Global", Choice::Account);
+    let mut h = play(folder, &hub, "Global");
+    h.wait_until("a batch taken", SERVER, |_| !batches(&hub).is_empty());
+    // known at the next start before the hub answers, and by the watcher of a crash
+    assert!(rc_telemetry::consent::granted(h.folder()));
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn refused_in_this_game_nothing_goes_though_the_account_has_it_on() {
+    let hub = hub_of_accounts_with_it_on();
+    let folder = logged_in(&hub, "Refused", Choice::Off);
+    let mut h = play(folder, &hub, "Refused");
+    h.wait_until("the account asked about", SERVER, |_| {
+        hub.requests().iter().any(|r| r.path == "/v1/me")
+    });
+    h.frames(200);
+    assert!(!h.world().contains_resource::<Recorder>());
+    assert!(hub
+        .requests()
+        .iter()
+        .all(|r| !r.path.starts_with("/v1/telemetry")));
 }
 
 #[test]

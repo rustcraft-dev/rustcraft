@@ -33,6 +33,8 @@ rc_core = { path = "../crates/rc_core" }
 rc_audio = { path = "../crates/rc_audio" }
 # The performance report but what reads the game for it (`perf_report/`)
 rc_perf = { path = "../crates/rc_perf" }
+# The telemetry but what reads the game for it (`perf_report/telemetry/`)
+rc_telemetry = { path = "../crates/rc_telemetry" }
 # The Codex's guides and tables, and the texts they embed
 codex = { path = "../crates/codex" }
 # The certificates and the JSON types of the hub API

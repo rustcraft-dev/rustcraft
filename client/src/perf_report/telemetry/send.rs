@@ -1,5 +1,5 @@
-//! Sending the spool to the hub, on a thread of its own: the oldest file first, 4 a minute at
-//! most, waiting longer after each failure (30 s, doubling to 10 min). A file the hub refuses
+//! Sending the spool to the hub, on a thread of its own: the reports of the runs first, then the
+//! oldest file, 10 a minute at most, waiting longer after each failure (30 s, doubling to 10 min). A file the hub refuses
 //! for what it is (400, 413) is dropped; one it could not take (429, 5xx, no answer) waits. The
 //! installation registers once (`installation.ron`), and again once when the hub no longer
 //! knows its key (401). A failure is logged once, until a file goes through again.
@@ -10,17 +10,13 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
 use web_time::{Duration, Instant};
 
 use bevy::log::{info, warn};
-use rustcraft_protocol::telemetry::{gunzip_limited, Registered, TELEMETRY_HEADER};
-use serde::{Deserialize, Serialize};
-
-use super::spool::{Item, Spool};
-
-/// What the game keeps of its installation on the hub, in the telemetry folder.
-pub const INSTALLATION_FILE: &str = "installation.ron";
-/// The last batch the hub took, in clear, for the curious player.
-pub const LAST_BATCH_FILE: &str = "last-batch.json";
-/// How long a call to the hub may take.
-const TIMEOUT: Duration = Duration::from_secs(10);
+use rc_telemetry::hub::{
+    agent, post, register, verdict, HubLink, Installation, Verdict, LAST_BATCH_FILE,
+};
+use rc_telemetry::spool::{Item, Spool};
+use rustcraft_protocol::telemetry::gunzip_limited;
+/// How often the spool is looked at with nothing said: the runs of before the start join it.
+const LOOK_AGAIN: Duration = Duration::from_secs(60);
 /// How long a rate-limited call waits when the hub does not say.
 const RATE_LIMITED_WAIT: Duration = Duration::from_secs(60);
 /// A last batch larger than this, once decompressed, is not written in clear.
@@ -29,7 +25,7 @@ const LAST_BATCH_LIMIT: usize = 4 * 1024 * 1024;
 /// How fast the sender may go.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
-    /// Requests a minute at most (the hub takes 4 batches a minute).
+    /// Requests a minute at most (the hub takes 12).
     pub per_minute: usize,
     pub backoff_first: Duration,
     pub backoff_max: Duration,
@@ -38,39 +34,10 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
-            per_minute: 4,
+            per_minute: 10,
             backoff_first: Duration::from_secs(30),
             backoff_max: Duration::from_secs(600),
         }
-    }
-}
-
-/// What to do with a file after the hub's answer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Verdict {
-    /// Taken: the file goes.
-    Accepted,
-    /// Refused for what it is: sending it again would not help, the file goes.
-    Drop,
-    /// Not taken this time (the hub is down, failing, or older than telemetry): the file stays,
-    /// and the next try waits longer.
-    Retry,
-    /// Too many lately: the file stays, and the next try waits as the hub says.
-    RateLimited,
-    /// The hub does not know the installation's key: register again.
-    Unauthorized,
-}
-
-/// The verdict of the hub's `status` for `item`, none when it did not answer.
-pub fn verdict(status: Option<u16>, item: &Item) -> Verdict {
-    match status {
-        Some(200..=299) => Verdict::Accepted,
-        Some(400 | 413 | 415 | 422) => Verdict::Drop,
-        Some(401 | 403) => Verdict::Unauthorized,
-        // a snapshot past the day's cap of the installation: tomorrow is too late
-        Some(429) if matches!(item, Item::Snapshot { .. }) => Verdict::Drop,
-        Some(429) => Verdict::RateLimited,
-        _ => Verdict::Retry,
     }
 }
 
@@ -139,42 +106,6 @@ impl Pace {
     }
 }
 
-/// The installation on the hub, as `installation.ron` keeps it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Installation {
-    /// The hub it is registered on: another hub registers anew.
-    pub hub: String,
-    pub id: uuid::Uuid,
-    pub key: String,
-}
-
-impl Installation {
-    fn header(&self) -> String {
-        format!("{}:{}", self.id, self.key)
-    }
-}
-
-pub fn load_installation(folder: &Path, hub: &str) -> Option<Installation> {
-    let text = std::fs::read_to_string(folder.join(INSTALLATION_FILE)).ok()?;
-    ron::from_str::<Installation>(&text)
-        .ok()
-        .filter(|i| rustcraft_protocol::hub_base(&i.hub) == rustcraft_protocol::hub_base(hub))
-}
-
-fn save_installation(folder: &Path, installation: &Installation) -> std::io::Result<()> {
-    std::fs::create_dir_all(folder)?;
-    let text = ron::ser::to_string(installation).map_err(std::io::Error::other)?;
-    rc_core::atomic_write::write_atomically(&folder.join(INSTALLATION_FILE), text.as_bytes(), true)
-}
-
-/// The hub and how the player is known there.
-#[derive(Clone, Debug, PartialEq)]
-pub struct HubLink {
-    pub url: String,
-    /// The game session of the account logged in to this hub, which links the data to it.
-    pub bearer: Option<String>,
-}
-
 /// What the game tells the sender.
 #[derive(Debug)]
 pub enum ToSend {
@@ -183,82 +114,6 @@ pub enum ToSend {
     Hub(HubLink),
     /// A file was added to the spool.
     Wake,
-}
-
-fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .timeout_global(Some(TIMEOUT))
-        .http_status_as_error(false)
-        .build()
-        .into()
-}
-
-fn url(hub: &str, path: &str) -> String {
-    format!("{}{path}", rustcraft_protocol::hub_base(hub))
-}
-
-/// Registers a new installation on `hub`, kept in `folder`.
-pub fn register(agent: &ureq::Agent, folder: &Path, hub: &str) -> Result<Installation, String> {
-    let mut response = agent
-        .post(url(hub, "/v1/telemetry/installations"))
-        .send_empty()
-        .map_err(|e| e.to_string())?;
-    let status = response.status().as_u16();
-    if !(200..300).contains(&status) {
-        return Err(format!("the hub answered {status}"));
-    }
-    let registered: Registered = response.body_mut().read_json().map_err(|e| e.to_string())?;
-    let installation = Installation {
-        hub: hub.to_string(),
-        id: registered.id,
-        key: registered.key,
-    };
-    save_installation(folder, &installation).map_err(|e| e.to_string())?;
-    Ok(installation)
-}
-
-/// What a request got: the status and the `Retry-After` the hub gave, or none for no answer.
-struct Answer {
-    status: Option<u16>,
-    retry_after: Option<Duration>,
-}
-
-fn post_file(
-    agent: &ureq::Agent,
-    link: &HubLink,
-    installation: &Installation,
-    item: &Item,
-    bytes: &[u8],
-) -> Answer {
-    let path = match item {
-        Item::Batch => "/v1/telemetry/batches".to_string(),
-        Item::Snapshot { session, t, reason } => {
-            format!("/v1/telemetry/snapshots?session={session}&t={t}&reason={reason}")
-        }
-    };
-    let mut request = agent
-        .post(url(&link.url, &path))
-        .header(TELEMETRY_HEADER, installation.header())
-        .header("Content-Encoding", "gzip")
-        .header("Content-Type", "application/json");
-    if let Some(bearer) = &link.bearer {
-        request = request.header("Authorization", format!("Bearer {bearer}"));
-    }
-    match request.send(bytes) {
-        Ok(response) => Answer {
-            status: Some(response.status().as_u16()),
-            retry_after: response
-                .headers()
-                .get("retry-after")
-                .and_then(|v| v.to_str().ok())
-                .and_then(|v| v.trim().parse::<u64>().ok())
-                .map(Duration::from_secs),
-        },
-        Err(_) => Answer {
-            status: None,
-            retry_after: None,
-        },
-    }
 }
 
 /// Writes a batch the hub took, in clear, to `last-batch.json`.
@@ -319,12 +174,12 @@ pub fn run(
     let mut registered_again = false;
     loop {
         // what the game said, waiting when there is nothing to do yet
-        let wait = match (&link, enabled, spool.oldest()) {
+        let wait = match (&link, enabled, spool.next()) {
             (Some(_), true, Some(_)) => pace.wait(Instant::now()),
             _ => Some(Duration::MAX),
         };
         let command = match wait {
-            Some(wait) => match commands.recv_timeout(wait.min(Duration::from_secs(3600))) {
+            Some(wait) => match commands.recv_timeout(wait.min(LOOK_AGAIN)) {
                 Ok(command) => Some(command),
                 Err(RecvTimeoutError::Timeout) => None,
                 Err(RecvTimeoutError::Disconnected) => return,
@@ -351,14 +206,14 @@ pub fn run(
         let (Some(hub), true) = (&link, enabled) else {
             continue;
         };
-        let Some(file) = spool.oldest() else {
+        let Some(file) = spool.next() else {
             continue;
         };
         let now = Instant::now();
         if pace.wait(now).is_some() {
             continue;
         }
-        let installation = match load_installation(&folder, &hub.url) {
+        let installation = match Installation::load(&folder, &hub.url) {
             Some(installation) => installation,
             None => {
                 pace.sent(now);
@@ -383,8 +238,8 @@ pub fn run(
             continue;
         };
         pace.sent(now);
-        let answer = post_file(&agent, hub, &installation, &item, &bytes);
-        match verdict(answer.status, &item) {
+        let answer = post(&agent, hub, &installation, &item, &bytes);
+        match verdict(answer.status) {
             Verdict::Accepted => {
                 let _ = std::fs::remove_file(&file);
                 if item == Item::Batch {
@@ -419,7 +274,7 @@ pub fn run(
             }
             Verdict::Unauthorized if !registered_again => {
                 // the hub forgot the installation: a new one
-                let _ = std::fs::remove_file(folder.join(INSTALLATION_FILE));
+                Installation::forget(&folder);
                 registered_again = true;
             }
             Verdict::Unauthorized => {
@@ -435,75 +290,29 @@ pub fn run(
     }
 }
 
-/// Erases on `hub` everything this installation sent, then the spool, the installation and the
-/// last batch kept in `folder`. When the hub cannot be reached, nothing is removed: the key is
-/// what erases.
-pub fn erase(folder: &Path, hub: &str) -> Result<(), String> {
-    if let Some(installation) = load_installation(folder, hub) {
-        let response = agent()
-            .delete(url(
-                hub,
-                &format!("/v1/telemetry/installations/{}", installation.id),
-            ))
-            .header(TELEMETRY_HEADER, installation.header())
-            .call()
-            .map_err(|e| e.to_string())?;
-        match response.status().as_u16() {
-            // 401, 404: the hub no longer knows it
-            200..=299 | 401 | 404 => {}
-            status => return Err(format!("the hub answered {status}")),
-        }
-    }
-    Spool::new(folder.join("spool")).clear();
-    for file in [INSTALLATION_FILE, LAST_BATCH_FILE] {
-        let _ = std::fs::remove_file(folder.join(file));
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::account::test_hub::{Canned, TestHub};
-    use rustcraft_protocol::telemetry::{gzip, ClientBatch, TELEMETRY_SCHEMA};
+    use rc_telemetry::hub::{erase, INSTALLATION_FILE};
+    use rustcraft_protocol::telemetry::{gzip, ClientBatch, TELEMETRY_HEADER, TELEMETRY_SCHEMA};
     use std::sync::mpsc::channel;
     use uuid::Uuid;
 
     #[test]
-    fn the_hub_s_answer_says_whether_a_file_goes_waits_or_is_sent_again() {
-        let batch = Item::Batch;
-        let snapshot = Item::Snapshot {
-            session: Uuid::nil(),
-            t: 1.,
-            reason: "mark".into(),
-        };
-        assert_eq!(verdict(Some(200), &batch), Verdict::Accepted);
-        assert_eq!(verdict(Some(201), &snapshot), Verdict::Accepted);
-        assert_eq!(verdict(Some(400), &batch), Verdict::Drop);
-        assert_eq!(verdict(Some(413), &batch), Verdict::Drop);
-        assert_eq!(verdict(Some(401), &batch), Verdict::Unauthorized);
-        assert_eq!(verdict(Some(429), &batch), Verdict::RateLimited);
-        assert_eq!(verdict(Some(429), &snapshot), Verdict::Drop);
-        assert_eq!(verdict(Some(500), &batch), Verdict::Retry);
-        assert_eq!(verdict(Some(503), &batch), Verdict::Retry);
-        // a hub older than telemetry
-        assert_eq!(verdict(Some(404), &batch), Verdict::Retry);
-        assert_eq!(verdict(None, &batch), Verdict::Retry);
-    }
-
-    #[test]
-    fn four_requests_a_minute_and_a_longer_wait_after_each_failure() {
-        let mut pace = Pace::new(Limits::default());
+    fn a_minute_takes_so_many_requests_and_each_failure_waits_longer() {
+        let limits = Limits::default();
+        let mut pace = Pace::new(limits);
         let start = Instant::now();
-        for i in 0..4 {
+        for i in 0..limits.per_minute as u64 {
             let now = start + Duration::from_secs(i);
             assert_eq!(pace.wait(now), None);
             pace.sent(now);
         }
-        // the fifth waits for the first to be a minute old
+        // the next waits for the first to be a minute old
         assert_eq!(
-            pace.wait(start + Duration::from_secs(10)),
-            Some(Duration::from_secs(50))
+            pace.wait(start + Duration::from_secs(20)),
+            Some(Duration::from_secs(40))
         );
         assert_eq!(pace.wait(start + Duration::from_secs(60)), None);
 
@@ -656,7 +465,7 @@ mod tests {
                 .unwrap();
         assert_eq!(last.seq, 2);
         assert_eq!(
-            load_installation(folder.path(), &hub.url).map(|i| i.key),
+            Installation::load(folder.path(), &hub.url).map(|i| i.key),
             Some("k2".into())
         );
     }
@@ -697,19 +506,16 @@ mod tests {
             id: Uuid::from_u128(3),
             key: "secret".into(),
         };
-        save_installation(folder.path(), &installation).unwrap();
+        installation.save(folder.path()).unwrap();
         assert!(erase(folder.path(), &down.url).is_err());
         assert_eq!(spool.files().len(), 1, "kept when the hub could not erase");
 
         let hub = TestHub::start(vec![Canned::empty(204)]);
-        save_installation(
-            folder.path(),
-            &Installation {
-                hub: hub.url.clone(),
-                ..installation
-            },
-        )
-        .unwrap();
+        let moved = Installation {
+            hub: hub.url.clone(),
+            ..installation
+        };
+        moved.save(folder.path()).unwrap();
         erase(folder.path(), &hub.url).unwrap();
         let request = &hub.requests()[0];
         assert_eq!(request.method, "DELETE");

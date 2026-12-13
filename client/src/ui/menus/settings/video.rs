@@ -11,15 +11,17 @@ use bevy::{
     ui::Checked,
     ui_widgets::{observe, Activate, ValueChange},
 };
+use rc_telemetry::consent::Choice;
 use shared::{GameFolderPaths, MIN_RENDER_DISTANCE};
 
 use super::interface::spawn_row;
 use super::{SettingsContext, SettingsRoot};
-use crate::account::HubUrl;
+use crate::account::{Account, HubUrl};
 use crate::camera::{
     write_view_settings, ViewSettings, MAX_FOV_DEGREES, MAX_GRAVITY_TURN_MS, MIN_FOV_DEGREES,
 };
 use crate::constants::MAX_CHUNK_RENDER_DISTANCE_RADIUS;
+use crate::perf_report::telemetry::consent::{account_id, TelemetryConsent};
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::list::spawn_scroll_page;
@@ -58,6 +60,10 @@ pub struct CloudsNote;
 /// The note under the shaders.
 #[derive(Component)]
 pub struct ShadersNote;
+
+/// The note under the performance data.
+#[derive(Component)]
+pub struct PerfDataNote;
 
 /// The note under the target frame rate.
 #[derive(Component)]
@@ -250,6 +256,7 @@ pub fn spawn_video_tab(
     commands: &mut Commands,
     panel_of_tab: Entity,
     (ceiling, biome_blend, view): (&VideoCeiling, &BiomeBlend, &ViewSettings),
+    (consent, account): (Option<&TelemetryConsent>, Option<&Account>),
     font: Handle<Font>,
 ) {
     // What the player chose, not what the target frame rate draws
@@ -585,24 +592,38 @@ pub fn spawn_video_tab(
     ));
 
     // Whether the game measures its performance, writes the report on the PC and sends it to the
-    // hub, and the way to erase what was sent: a page writes no file and has no thread to send
-    // from
-    if IS_WEB {
-        return;
-    }
-    spawn_choice(
+    // hub with its crashes, as the account says or else
+    let row = spawn_row(commands, graphics_column, tr("video.perf_data"), &font);
+    let choice = consent.map_or(Choice::Account, |consent| consent.choice);
+    let group = spawn_segmented(
         commands,
-        (graphics_column, &font),
-        (tr("video.perf_data"), &on_off(), !graphics.perf_data),
-    )
-    .observe(choose_perf_data);
+        &Segmented {
+            label: tr("video.perf_data"),
+            options: &[
+                tr("video.perf_data.account"),
+                tr("common.on"),
+                tr("common.off"),
+            ],
+            selected: PERF_DATA.iter().position(|c| *c == choice).unwrap_or(0),
+        },
+        font.clone(),
+    );
+    commands
+        .entity(group)
+        .insert(ChildOf(row))
+        .observe(choose_perf_data);
     commands.spawn((
-        Text::new(tr("video.perf_data.note")),
+        PerfDataNote,
+        Text::new(perf_data_note(consent, account)),
         note_font(&font),
         TextColor(theme::muted()),
         note_node(),
         ChildOf(graphics_column),
     ));
+    // the way to erase what was sent: a page keeps no key of its own to ask it with
+    if IS_WEB {
+        return;
+    }
     let row = commands
         .spawn((
             Node {
@@ -781,15 +802,47 @@ fn set_render_scale(
     }
 }
 
+/// The choices of the performance data, in the order of its control.
+const PERF_DATA: [Choice; 3] = [Choice::Account, Choice::On, Choice::Off];
+
 /// Applies and saves whether the game measures its performance, for the report on the PC and
-/// for the hub (`perf_report`, `perf_report::telemetry`): both start or stop at once.
+/// for the hub (`perf_report`, `perf_report::telemetry`): both start or stop at once
+/// (`telemetry::consent`).
 fn choose_perf_data(
     change: On<SegmentChange>,
-    mut ceiling: ResMut<VideoCeiling>,
-    (blend, paths): Saved,
+    mut consent: ResMut<TelemetryConsent>,
+    paths: Res<GameFolderPaths>,
 ) {
-    ceiling.graphics.perf_data = change.index == 0;
-    ceiling.save(&blend, &paths);
+    consent.choose(PERF_DATA[change.index], &paths);
+}
+
+/// What the note under the performance data says: what is sent, after what the account says when
+/// the game follows it.
+fn perf_data_note(consent: Option<&TelemetryConsent>, account: Option<&Account>) -> String {
+    let says = match (consent, account.and_then(account_id)) {
+        (Some(consent), _) if consent.choice != Choice::Account => None,
+        (_, None) => Some("video.perf_data.no_account"),
+        (Some(consent), id) if consent.account_on(id.as_deref()) => {
+            Some("video.perf_data.account_on")
+        }
+        _ => Some("video.perf_data.account_off"),
+    };
+    let note = tr("video.perf_data.note");
+    says.map_or_else(|| note.to_string(), |says| format!("{} {note}", tr(says)))
+}
+
+/// Keeps the note under the performance data up to date with the choice and the account.
+pub(super) fn show_perf_data_note(
+    consent: Option<Res<TelemetryConsent>>,
+    account: Option<Res<Account>>,
+    mut notes: Query<&mut Text, With<PerfDataNote>>,
+) {
+    let text = perf_data_note(consent.as_deref(), account.as_deref());
+    for mut note in &mut notes {
+        if note.0 != text {
+            note.0.clone_from(&text);
+        }
+    }
 }
 
 /// Applies and saves whether the game prepares in the background the world or the server likely
