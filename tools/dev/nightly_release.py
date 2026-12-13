@@ -17,8 +17,9 @@ which the launcher downloads from (tools/dev/launcher_index.py): its archives, n
 that describes it, for KEEP_DAYS days, and the launcher's binaries, replaced each night. `dist`
 holds the launcher's files beside the archives when they were built: its binaries, AppImage and
 macOS bundle (LAUNCHERS), which the launchers installed update from, and its installer for Windows
-and disk image for macOS (INSTALLERS), for a first install only. The files of macOS may be missing
-(OPTIONAL_LAUNCHERS): the others are kept and signed without them.
+and disk image for macOS (INSTALLERS), for a first install only. Every system is required: a night
+that lacks one of its archives publishes nothing, and one that lacks a file of LAUNCHERS keeps no
+launcher.
 
 The launcher's files are kept only signed: `--launcher-key` is the ed25519 private key (PEM,
 PKCS#8, as `openssl genpkey -algorithm ed25519` writes it) whose public key the launcher embeds
@@ -68,9 +69,6 @@ ARCHIVES = {
     "windows-x86_64": "windows-x86_64.zip",
     "macos-aarch64": "macos-aarch64.tar.gz",
 }
-# The archives a night may lack and still be published: macOS is new, and not yet played on, so a
-# failed build of it never holds the others back (archives.yml lets it fail)
-OPTIONAL_ARCHIVES = ("macos-aarch64",)
 LAUNCHER = "rustcraft-launcher"
 # The launcher's files it updates itself from, by their key in the index's `launcher.files`, which
 # is also the system their signature names: the bare binaries, the AppImage, which an AppImage
@@ -83,9 +81,6 @@ LAUNCHERS = {
     "linux-x86_64-appimage": f"{LAUNCHER}-linux-x86_64.AppImage",
     "macos-aarch64": f"{LAUNCHER}-macos-aarch64.app.tar.gz",
 }
-# The launchers a night may lack and still keep the others: macOS, whose build may fail
-# (archives.yml, as for OPTIONAL_ARCHIVES)
-OPTIONAL_LAUNCHERS = ("macos-aarch64",)
 # Beside them, for a first install only (the site links to them): never in the index, not signed
 INSTALLERS = [f"{LAUNCHER}-windows-x86_64-setup.exe", f"{LAUNCHER}-macos-aarch64.dmg"]
 # The tag of the release of a version of the launcher: never `v...`, which are the game's
@@ -347,10 +342,7 @@ def keep_build(github, version, commit, archives, dist, build, pause):
     with tempfile.TemporaryDirectory(dir=dist) as folder:
         dated = []
         for key, ending in ARCHIVES.items():
-            found = [a for a in archives if a.name.endswith(f"-{ending}")]
-            if not found and key in OPTIONAL_ARCHIVES:
-                continue
-            (archive,) = found
+            (archive,) = [a for a in archives if a.name.endswith(f"-{ending}")]
             dated.append(Path(folder, f"rustcraft-{version}-{ending}"))
             os.link(archive, dated[-1])
         notes = Path(folder, f"notes-{version}.md")
@@ -365,13 +357,8 @@ def keep_build(github, version, commit, archives, dist, build, pause):
         send(described)
 
         binaries = {platform: Path(dist, name) for platform, name in LAUNCHERS.items()}
-        required = [b for p, b in binaries.items() if p not in OPTIONAL_LAUNCHERS]
-        for platform in OPTIONAL_LAUNCHERS:
-            if not binaries[platform].exists():
-                print(f"no launcher for {platform} tonight: the others are kept", file=sys.stderr)
-                del binaries[platform]
         installers = [Path(dist, name) for name in INSTALLERS]
-        if not build.launcher_version or not all(b.exists() for b in required):
+        if not build.launcher_version or not all(b.exists() for b in binaries.values()):
             print("no launcher to keep: its version or a file is missing", file=sys.stderr)
         elif not build.launcher_key:
             print("no launcher to keep: no key to sign it", file=sys.stderr)
@@ -415,8 +402,7 @@ def publish(github, version, commit, notes, dist, pause=5, build=None):
     found = sorted(Path(dist).glob("rustcraft-*"))
     archives = [file for file in found if not file.name.startswith(f"{LAUNCHER}-")]
     endings = [e for e in ARCHIVES.values() if any(a.name.endswith(f"-{e}") for a in archives)]
-    wanted = [ending for key, ending in ARCHIVES.items() if key not in OPTIONAL_ARCHIVES]
-    if len(archives) != len(endings) or not set(wanted) <= set(endings):
+    if len(archives) != len(ARCHIVES) or len(endings) != len(ARCHIVES):
         raise RuntimeError(f"expected one archive of each system: {[a.name for a in archives]}")
     sums = Path(dist, SUMS)
     sums.write_text("".join(f"{sha256(a)}  {a.name}\n" for a in archives))

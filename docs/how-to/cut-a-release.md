@@ -82,11 +82,11 @@ version, which the game's binary embeds at build time:
    - `archives` runs `archives.yml`: `rustcraft-v0.27-linux-x86_64.tar.gz`,
      `rustcraft-v0.27-windows-x86_64.zip` and `rustcraft-v0.27-macos-aarch64.tar.gz`
      (`tools/dev/generate_release.py`, which refuses an archive that lacks a binary, a license or
-     the built mod of a pack; the macOS one is signed ad hoc, not notarized, and its job may fail
-     without stopping the release, which then has none), the launcher's binaries
+     the built mod of a pack; the macOS one is signed ad hoc, not notarized; each system is required,
+     and a failed job stops the release), the launcher's binaries
      `rustcraft-launcher-linux-x86_64` and `rustcraft-launcher-windows-x86_64.exe`, its AppImage
      `rustcraft-launcher-linux-x86_64.AppImage`, its installer
-     `rustcraft-launcher-windows-x86_64-setup.exe` and, from the same optional macOS job, its
+     `rustcraft-launcher-windows-x86_64-setup.exe` and, from the macOS job, its
      bundle `rustcraft-launcher-macos-aarch64.app.tar.gz` and disk image
      `rustcraft-launcher-macos-aarch64.dmg` (`launcher/README.md`, "Packages"), all in
      `SHA256SUMS.txt`;
@@ -168,9 +168,10 @@ The pre-release `nightly-builds` (never `latest`) holds:
   `rustcraft-launcher-windows-x86_64-setup.exe` and `rustcraft-launcher-macos-aarch64.dmg`
   (unsigned, never in the index: the launchers update from the files above, the site links to
   them). The bare binaries stay published: the launchers installed from them update from them.
-  The macOS files are optional (`OPTIONAL_LAUNCHERS`): a night whose macOS job failed keeps and
-  signs the others, and the index leaves out a macOS bundle that the launcher's JSON of that
-  version does not sign (one left from a night before);
+  Every system is required: a night that lacks one of these files keeps no launcher, and the
+  launcher of the night before stays. The index lists the versions published before the macOS
+  archive (the stable 0.28, the nightlies before 2026-12-13) without it (`LATER_ARCHIVES` in
+  `tools/dev/launcher_index.py`);
 - `notes-<version>.md` of each stable release, copied from its page;
 - `index.json`.
 

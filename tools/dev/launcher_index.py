@@ -29,7 +29,7 @@ from pathlib import Path
 
 import nightly_release
 from nightly_release import (
-    ARCHIVES, BUILDS, LAUNCHER, LAUNCHERS, OPTIONAL_ARCHIVES, OPTIONAL_LAUNCHERS, SUMS
+    ARCHIVES, BUILDS, LAUNCHER, LAUNCHERS, SUMS
 )
 
 SCHEMA = 1
@@ -40,9 +40,13 @@ CHANGES = "crates/protocol/changes"
 WORLD_FORMAT = ["shared/src/world/meta.rs", "server/src/world/format.rs"]
 STABLE = re.compile(r"v(\d+)\.(\d+)(?:\.(\d+))?")
 NIGHTLY = re.compile(r"rustcraft-(.+-nightly\.\d{8})\.json")
+# The archives the versions published before them lack, which the index lists those versions
+# without: macOS came with the nightlies of 2026-12-13 (0.29), after the stable 0.28. Each night
+# has them all since (nightly_release.py)
+LATER_ARCHIVES = ("macos-aarch64",)
 # The files of the launcher the index lists without the others when they are missing: the
-# AppImage came after the bare binaries, and macOS may fail to build (OPTIONAL_LAUNCHERS)
-OPTIONAL = ("linux-x86_64-appimage", *OPTIONAL_LAUNCHERS)
+# AppImage came after the bare binaries
+OPTIONAL = ("linux-x86_64-appimage",)
 
 
 class GitHub(nightly_release.GitHub):
@@ -190,7 +194,7 @@ def nightlies(github, repository, assets):
         if not found:
             continue
         version = found[1]
-        files = files_of(assets, archive_names(f"rustcraft-{version}"), optional=OPTIONAL_ARCHIVES)
+        files = files_of(assets, archive_names(f"rustcraft-{version}"), optional=LATER_ARCHIVES)
         described = files and read_json(github, asset)
         if not described:
             print(f"{version}: incomplete, left out", file=sys.stderr)
@@ -211,7 +215,7 @@ def nightlies(github, repository, assets):
 
 def stables(github, repository, releases, facts):
     """The published stable releases that hold the archives of every system (those of
-    OPTIONAL_ARCHIVES when they are there), and the notes they lack in BUILDS, {name: text}."""
+    LATER_ARCHIVES when they are there), and the notes they lack in BUILDS, {name: text}."""
     entries, notes = [], {}
     for release in releases:
         tag = release["tag_name"]
@@ -220,7 +224,7 @@ def stables(github, repository, releases, facts):
             continue
         assets = {asset["name"]: asset for asset in release["assets"]}
         names = archive_names(f"rustcraft-{tag}")
-        names = {k: n for k, n in names.items() if n in assets or k not in OPTIONAL_ARCHIVES}
+        names = {k: n for k, n in names.items() if n in assets or k not in LATER_ARCHIVES}
         if not all(name in assets for name in names.values()):
             continue
         sums = {}

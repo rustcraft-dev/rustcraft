@@ -212,5 +212,5 @@ What `archives.yml` publishes beside the bare binaries, from `packaging/`:
   under `macos-aarch64` like the binaries) and a disk image (UDZO) holding it beside a link to
   `/Applications`, for a first install only, unsigned and never in the index, like the installer
   for Windows. Not notarized (no Apple developer account): Gatekeeper refuses it the first time,
-  until Open Anyway in System Settings, Privacy & Security. The macOS job may fail without holding
-  the others back: a night without it keeps and signs the launchers of Linux and Windows.
+  until Open Anyway in System Settings, Privacy & Security. The macOS job is required like the
+  others: a night without it publishes nothing.
