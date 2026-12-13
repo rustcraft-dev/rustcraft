@@ -10,10 +10,10 @@ How to write one: [MODS.md](../MODS.md). The Rust side of a mod uses the binding
 
 | Interface or world | Items | What it is |
 |--------------------|-------|------------|
-| [`types`](#interface-types) | 10 | The types the other interfaces share. |
+| [`types`](#interface-types) | 11 | The types the other interfaces share. |
 | [`log`](#interface-log) | 2 | The log of the server. |
 | [`content`](#interface-content) | 6 | The numbers of the content's names; they stay the same while the process lives. |
-| [`terrain`](#interface-terrain) | 6 | The ground of the world: pure functions of its seed. |
+| [`terrain`](#interface-terrain) | 8 | The ground of the world: pure functions of its seed. |
 | [`registry`](#interface-registry) | 14 | What the mod handles; callable during `init` only. |
 | [`world`](#interface-world) | 23 | The blocks of the world. |
 | [`players`](#interface-players) | 59 | The players of the server. |
@@ -27,7 +27,7 @@ How to write one: [MODS.md](../MODS.md). The Rust side of a mod uses the binding
 | [`scenery`](#interface-scenery) | 9 | Things of the world that only the clients draw, seen by every player of the server (those who join later included): floating texts, portal films, marks on what can be used, players shut in ice. |
 | [`movers`](#interface-movers) | 13 | Movers: groups of blocks off the grid that glide along a path told ahead, smoothly for every client, and push the players in their way, which each client predicts exactly (a wall that sweeps an arena, a door that slides, a platform that carries). |
 | [`gameplay`](#world-gameplay) | 48 | The behaviour of a pack: commands, uses of blocks, random ticks, a timer, places to locate, what the mobs of its kinds do, and a state kept across reloads. |
-| [`worldgen`](#world-worldgen) | 27 | What a pack adds to the chunks the world generates: a pure function of the seed and of the chunk, run on the threads that generate them, with no access to the live world. |
+| [`worldgen`](#world-worldgen) | 28 | What a pack adds to the chunks the world generates: a pure function of the seed and of the chunk, run on the threads that generate them, with no access to the live world. |
 
 ## interface types
 
@@ -36,6 +36,15 @@ The types the other interfaces share.
 - `record block-pos { x: s32, y: s32, z: s32 }` — The position of a block, in blocks.
 - `record vec3 { x: f32, y: f32, z: f32 }` — A position in the world, in blocks.
 - `record region { min: block-pos, max: block-pos }` — A box of blocks, `min` and `max` included.
+- **`sheets`** — The ground of a round world as flat land: the six faces of a cube, squares of `side` blocks laid in the map, their middles `pitch` apart, that of the top of the ball at the column `(middle-x, middle-z)`; those of the four sides are east, west, south and north of it, and the bottom's south-east. Past the edge of one, the land goes on with the next. The height `sea` is at the radius of the ball; the world lies from the height `bottom` to under `top`, and no body comes nearer than `corner` blocks to a corner of a sheet. `side` is a multiple of 64, `pitch`, `middle-x` and `middle-z` of 32.
+
+  ```wit
+  record sheets {
+    side: s32, pitch: s32, middle-x: s32, middle-z: s32, sea: s32, bottom: s32, top: s32,
+    corner: f32,
+  }
+  ```
+
 - `record mob-id { hi: u64, lo: u64 }` — A mob, the engine's `u128` in two halves.
 - `type player-id = u64;` — A player of the server.
 - `type block-id = u16;` — The number of a block; `0xFFFF` is air.
@@ -66,12 +75,14 @@ The numbers of the content's names; they stay the same while the process lives.
 
 The ground of the world: pure functions of its seed.
 
-- `use types.{region};`
+- `use types.{region, vec3, sheets};`
 - `seed: func() -> u64;` — The seed of the world.
 - `surface-height: func(x: s32, z: s32) -> s32;` — The height of the surface block of the column `(x, z)`, as the world generates it.
 - `sea-level: func() -> s32;` — The height of the surface of the seas.
 - `bottom: func() -> s32;` — The lowest height of the world.
 - `reserved: func() -> list<region>;` — The boxes of what the engine builds once in a world (the lair of the Ember Mother): a worldgen keeps away from them.
+- `record ball-place { way: vec3, scale: f32 }` — Where a column of sheets is on their ball: the `way` to it from the middle, a unit, where a noise read (times the radius) has no seam between the sheets; and the `scale` of its blocks, how wide one is on the ball, from about 1.1 at the middle of a sheet to 0.3 near a corner.
+- `place-on-ball: func(ground: sheets, x: s32, z: s32) -> ball-place;` — Where the column `(x, z)`, one of a sheet of `ground`, is on its ball. Sheets that do not hold together give the way up, and 1.
 
 ## interface registry
 
@@ -1057,7 +1068,7 @@ What a pack adds to the chunks the world generates: a pure function of the seed 
 - `import log;`
 - `import content;`
 - `import terrain;`
-- `use types.{block-pos, block-id, region, vec3};`
+- `use types.{block-pos, block-id, region, vec3, sheets};`
 - `record veil { top: s32, bottom: s32, flock: u16 }` — A band of clouds the pack lays in its well, heights in blocks: the clients draw a sea of clouds from `bottom` up to about `top` over the cells of the well whose surface is under `bottom`, a white fog inside it, and `flock` birds over it. The server keeps at most 256 birds, and a veil at least 7 deep: under a `top` less than 7 over `bottom`, it lowers `bottom` to `top - 7`.
 - `export init: func() -> list<region>;` — Called once per instance, first: the regions whose chunks the pack changes. An empty list is every chunk.
 - `record liquid-level { cell: u16, level: u8 }` — The level of the liquid of a cell that is not a source: the index of the cell in its chunk, and its level, 1 to 7 for a liquid that flows away from a source on the ground, 8 for one that falls.
@@ -1079,15 +1090,17 @@ What a pack adds to the chunks the world generates: a pure function of the seed 
 - `record body { centre: block-pos, half: f32, strength: f32, look: block-id }` — A body the pack declares: a rounded cube of half size `half` (blocks, over 0, at most 1024) round the middle of the cell `centre`, whose field pulls toward its nearest face with `strength` (a share of the world's gravity, 0 to 1) out to 1.6 times its half size; its `look`, the block whose map colour paints it from afar. The engine makes none of its blocks: the pack's `generate` does.
 - `record orbit { radius: f32, axis: vec3, period: s64, phase: f32 }` — A circle around the middle of the Earth: its `radius` in blocks, the `axis` it turns around (the right-hand way), the world's ticks of one turn, and the share of a turn made at tick 0. At the share 0, one is toward `+z` turned as `+x` is onto `axis`.
 - `enum terrain-look { craters, dunes, cracks }` — How the ground of a planet is painted from afar: bowls, dunes, or cracked plates.
-- **`planet`** — A planet: its `id` (named `planet.<id>` in the languages), the cell at the middle of its home, where the pack's `generate` makes its blocks, its `radius` and the `strength` of its gravity as those of a `body` (a ball, and not a rounded cube), its `orbit`, the density of the `air` on its ground (1 the world's), and the blocks whose map colours paint it from afar: its `ground`, its `patches` and its `poles`.
+- **`planet`** — A planet: its `id` (named `planet.<id>` in the languages), the cell at the middle of its home, where the pack's `generate` makes its blocks, its `radius` and the `strength` of its gravity as those of a `body` (a ball, and not a rounded cube), its `orbit`, the density of the `air` on its ground (1 the world's), and the blocks whose map colours paint it from afar: its `ground`, its `patches` and its `poles`. With `sheets`, its blocks lie on those and not on a ball: the world's down is its down everywhere, one leaves it from under the `top` of its sheets, `home` is not read and `radius` is `side / sqrt(4π / 6)`. `was` is the ball it hung as before it had `sheets`.
 
   ```wit
   record planet {
     id: string, home: block-pos, radius: f32, strength: f32, orbit: orbit, air: f32,
     ground: block-id, patches: block-id, poles: block-id, terrain: terrain-look,
+    sheets: option<sheets>, was: option<old-ball>,
   }
   ```
 
+- `record old-ball { centre: block-pos, radius: f32, made-of: list<block-id> }` — The ball a planet of sheets hung as in the worlds saved before: the cell of its `centre`, its `radius`, and the blocks its ground was `made-of`. The first time such a world is opened, what was built on the ball, everything that is not `made-of` it and what is next to it, is carried to the sheet of its side.
 - `record belt { inner: f32, outer: f32, half-width: f32, axis: vec3 }` — A ring of asteroids around the Earth: between `inner` and `outer` blocks from its middle, within `half-width` of the plane across `axis`. The pack's `generate` makes its blocks, and none elsewhere in the open space.
 - **`solar`** — The solar system over the world: the Earth is a ball of radius `earth`, left over the height `ceiling` for the open space, whose map lies over the height `space-floor`, in the ball of radius `edge` around `centre`, the middle of the Earth. From the height `sky` up to the ceiling the sky turns from the one seen from the ground to the one over that land.
 

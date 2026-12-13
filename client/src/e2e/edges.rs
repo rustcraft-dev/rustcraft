@@ -103,9 +103,10 @@ fn flying_over_an_edge_moves_nothing_before_the_eyes_but_as_one_flies() {
 #[test]
 #[ignore = "benchmark: run it in release with --ignored"]
 fn bench_a_flight_over_flat_and_round_land() {
-    for (name, round) in [("Flat", false), ("Round", true)] {
-        let mut h = flying_from(name, round, 16, Vec3::new(3900., 140., 40.));
-        look_at(&mut h, Vec3::new(4200., 110., 45.));
+    // each twice, in turn: a machine busy for a while slows one of them only
+    for (name, round) in [("Flat", false), ("Round", true)].repeat(2) {
+        let mut h = flying_from(name, round, 16, Vec3::new(3900., 330., 40.));
+        look_at(&mut h, Vec3::new(4200., 250., 45.));
         for (what, flies) in [("still", false), ("flying", true)] {
             if flies {
                 h.key_down(KeyCode::ControlLeft);

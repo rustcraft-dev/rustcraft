@@ -288,7 +288,7 @@ impl Builds {
                 });
             }
             for (local, cell) in held.power {
-                put(local, &mut |there, at| there.power.push((at, cell.clone())));
+                put(local, &mut |there, at| there.power.push((at, cell)));
             }
         }
         laid
