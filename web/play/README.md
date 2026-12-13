@@ -34,7 +34,7 @@ logs in with a hub account. No solo world: a page cannot run the server.
   and starts the game; the game calls `rustcraftReady()` after its first frames, and the screen
   goes. Before anything, it checks WebGPU (`navigator.gpu`, `requestAdapter`) and says which
   browsers work when it is missing. A panic calls `rustcraftFatal(message)`, which shows an
-  error card. It logs each WGSL module the browser refuses, with the lines around the error, as
+  error card and sends the crash. It logs each WGSL module the browser refuses, with the lines around the error, as
   `WGSL error`.
 - **The game folder** is the empty path in a page (`client::web::game_folder`), and its files
   are entries of the page's `localStorage` under their path, `rustcraft:<path>`
@@ -45,7 +45,11 @@ logs in with a hub account. No solo world: a page cannot run the server.
   `std::fs`. A file never saved is `NotFound`, a storage the browser refuses is an error: both
   give the defaults, as a missing or broken file does. The game asks once to keep the storage
   for good (`navigator.storage.persist()`). Nothing else is kept: no worlds, no chunk cache, no
-  performance report, no telemetry, no imported skin.
+  performance report, no imported skin.
+- **The crashes** go to the hub when the player agreed to telemetry (their account's switch, or
+  the video settings): the game tells the page so (`report_crashes` of `client/src/web.rs`), and
+  the page sends them by itself (`sendCrash` of `index.html`), with the last lines of its console,
+  as the game runs no more once it panicked. The game measures no performance in a page.
 - **The hub's calls** (`client/src/account/hub.rs`): each method of `HubClient` describes its
   call (`HubCall`: method, path, session, JSON body, timeout), which goes once awaited. On the
   desktop it goes through ureq on a thread (`InFlight::spawn_async` runs the future with
@@ -300,8 +304,8 @@ of the server's protocol again at its next run.
 
 - Solo worlds, the bench, and anything that runs a server on this computer: the menus leave
   them out (`IS_WEB`), with Quit (a page cannot quit) and the settings a page cannot honour
-  (vertical sync, the performance report, which writes a file, and telemetry, which sends
-  files from a thread). Opening a world to friends needs a solo world. The skins screen does
+  (vertical sync, the performance report, which writes a file, and the performance half of
+  telemetry, which sends files from a thread). Opening a world to friends needs a solo world. The skins screen does
   not say to drop a PNG on the window: a file dropped on a page has no path.
 - WebGL2: WebGPU only (the chunks read storage buffers in their vertex shader).
 - A GPU whose texture arrays hold 256 layers only, the least WebGPU promises (most desktop GPUs

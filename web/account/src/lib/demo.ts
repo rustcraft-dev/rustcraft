@@ -26,6 +26,7 @@ const account: AccountPage = {
 	played: empty ? 0 : 87,
 	wins: empty ? 0 : 23,
 	friends: [],
+	telemetry: !empty,
 	cloud: {
 		worlds: empty
 			? []
@@ -156,6 +157,10 @@ export async function answer(method: string, path: string, body?: unknown): Prom
 	if (route === 'PUT /v1/account/friends/settings') {
 		friends.settings = body as FriendsView['settings'];
 		return json(friends.settings);
+	}
+	if (route === 'PUT /v1/account/telemetry') {
+		account.telemetry = (body as { on: boolean }).on;
+		return new Response(null, { status: 204 });
 	}
 	if (route === 'POST /v1/account/friends/requests') {
 		const name = (body as { name: string }).name.trim();

@@ -1,4 +1,4 @@
-<!-- Performance: one page in five tabs (Overview, Sessions, Hitches, Machines, Servers), each tab
+<!-- Performance: one page in six tabs (Overview, Crashes, Sessions, Hitches, Machines, Servers), each tab
      the route it always had, so that links and the palette lead to it. The head holds the period
      (`?days=`, kept from tab to tab) and the digest for an agent. The file of a session or of a
      server has its own head, under the tab it belongs to. -->
@@ -16,6 +16,7 @@
 
 	const TABS = [
 		{ id: 'overview', label: 'Overview', href: '/performance', exact: true },
+		{ id: 'crashes', label: 'Crashes', href: '/performance/crashes', exact: true },
 		{ id: 'sessions', label: 'Sessions', href: '/performance/sessions', exact: true },
 		{ id: 'hitches', label: 'Hitches', href: '/performance/culprits', exact: true },
 		{ id: 'machines', label: 'Machines', href: '/performance/machines', exact: true },

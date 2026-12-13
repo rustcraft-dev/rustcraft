@@ -173,11 +173,62 @@
     const canvas = $("rustcraft");
     let fatal = false;
 
+    // --- The crashes sent to the hub, when the player agreed: the game said so and gave the --
+    // --- report to complete in `rustcraftTelemetry` (`client/src/web.rs`, `report_crashes`) ---
+    const LOG_LINES = 400;
+    const log = [];
+    for (const level of ["debug", "log", "info", "warn", "error"]) {
+      const write = console[level].bind(console);
+      console[level] = (...args) => {
+        write(...args);
+        log.push(`${level} ${args.map(String).join(" ")}`.slice(0, 4000));
+        if (log.length > LOG_LINES) log.shift();
+      };
+    }
+    async function sendCrash(message) {
+      if (!window.rustcraftTelemetry) return;
+      const { hub, bearer, header, report } = JSON.parse(window.rustcraftTelemetry);
+      // a panic of the game, `panicked at <file>:<line>:<column>:` then its message
+      const [, location = null, why = message] = /^panicked at (.+?):?\n([^]*)$/.exec(message) ?? [];
+      const now = Date.now();
+      Object.assign(report, {
+        ended_at_ms: now,
+        reason: why.split("\n")[0],
+        context: { browser: navigator.userAgent, window: `${innerWidth}x${innerHeight}` },
+        panics: [{ at_ms: now, thread: "main", message: why, location, backtrace: "" }],
+        // the session is a secret
+        log: bearer ? log.join("\n").replaceAll(bearer, "<session>") : log.join("\n"),
+      });
+      const gzip = new Blob([JSON.stringify(report)]).stream()
+        .pipeThrough(new CompressionStream("gzip"));
+      const body = await new Response(gzip).arrayBuffer();
+      const KEY = "rustcraft:telemetry-installation";
+      for (let tries = 0; tries < 2; tries++) {
+        let key = localStorage.getItem(KEY);
+        if (!key) {
+          const made = await fetch(`${hub}/v1/telemetry/installations`, { method: "POST" });
+          if (!made.ok) return;
+          const installation = await made.json();
+          key = `${installation.id}:${installation.key}`;
+          localStorage.setItem(KEY, key);
+        }
+        const headers = {
+          [header]: key, "Content-Type": "application/json", "Content-Encoding": "gzip",
+        };
+        if (bearer) headers.Authorization = `Bearer ${bearer}`;
+        const sent = await fetch(`${hub}/v1/telemetry/runs`, { method: "POST", headers, body });
+        // 401: the hub forgot this installation, another is registered
+        if (sent.status !== 401) return;
+        localStorage.removeItem(KEY);
+      }
+    }
+
     // --- The error card: a panic of the game (`crates/web`), or an error of the page ---------
     function showFatal(message) {
       if (fatal) return;
       fatal = true;
       console.error("Rustcraft stopped:", message);
+      sendCrash(String(message)).catch((err) => console.warn("The crash was not sent:", err));
       $("error-text").textContent = String(message);
       $("loading").hidden = true;
       $("no-webgpu").hidden = true;

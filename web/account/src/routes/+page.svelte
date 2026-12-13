@@ -6,6 +6,7 @@
 	import LoginCard from '#lib/LoginCard.svelte';
 	import SettingsPanel from '#lib/SettingsPanel.svelte';
 	import SkinFront from '#lib/SkinFront.svelte';
+	import TelemetryPanel from '#lib/TelemetryPanel.svelte';
 	import {
 		fetchAccount,
 		fetchFriends,
@@ -180,6 +181,7 @@
 				{#if friends}
 					<SettingsPanel settings={friends.settings} reload={loadFriends} />
 				{/if}
+				<TelemetryPanel on={account.telemetry} reload={load} />
 			</div>
 		</div>
 	{/if}

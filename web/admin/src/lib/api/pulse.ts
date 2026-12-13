@@ -64,7 +64,7 @@ export interface Attention {
 export interface FeedItem {
 	id: number;
 	at: number;
-	kind: 'record' | 'night' | 'peak' | string;
+	kind: 'record' | 'night' | 'peak' | 'crash' | string;
 	text: string;
 	data: Record<string, unknown>;
 }

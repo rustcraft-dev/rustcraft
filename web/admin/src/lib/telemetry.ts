@@ -235,7 +235,44 @@ export interface TelemetryToken {
 	last_used: number | null;
 }
 
+/** A run of the game or of a server that crashed, or went on after a panic. */
+export interface Crash {
+	run: string;
+	player: string | null;
+	installation: string | null;
+	/** The name of the server's realm; null for a game. */
+	realm: string | null;
+	session: string | null;
+	outcome: string;
+	reason: string;
+	/** Names the cause: crashes of the same one share it. */
+	signature: string;
+	panics: number;
+	exit_code: number | null;
+	build_version: string;
+	build_commit: string;
+	build_profile: string;
+	platform: string;
+	os: string;
+	gpu: string;
+	started_at: number;
+	ended_at: number;
+}
+
+export interface CrashList {
+	days: number;
+	runs: number;
+	crashes: Crash[];
+	limit: number;
+}
+
+/** The whole report of a run as plain text, for a person or an agent. */
+export function crashHref(run: string): string {
+	return `/v1/admin/telemetry/runs/${encodeURIComponent(run)}/text`;
+}
+
 export const telemetryApi = {
+	crashes: (days: number) => request<CrashList>('GET', '/telemetry/crashes', undefined, { days }),
 	overview: (days: number) => request<Overview>('GET', '/telemetry/overview', undefined, { days }),
 	sessions: (query: { days: number; player?: string; gpu?: string; commit?: string; kind?: string }) =>
 		request<SessionList>('GET', '/telemetry/sessions', undefined, query),

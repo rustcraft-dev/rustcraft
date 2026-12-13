@@ -46,6 +46,8 @@ export interface AccountPage {
 	wins: number;
 	friends: string[];
 	cloud: CloudList;
+	/** Whether the games logged in to this account send their telemetry, unless refused in one. */
+	telemetry: boolean;
 }
 
 /** Another account, by its id and its name. */
@@ -230,6 +232,11 @@ export async function unblockPlayer(account: string): Promise<void> {
 
 export async function saveFriendSettings(settings: FriendSettings): Promise<void> {
 	await call('PUT', '/v1/account/friends/settings', settings);
+}
+
+/** Turns telemetry on or off for every game logged in to this account. */
+export async function saveTelemetry(on: boolean): Promise<void> {
+	await call('PUT', '/v1/account/telemetry', { on });
 }
 
 /** Saves the archive of a world as a file of the browser's downloads. */
