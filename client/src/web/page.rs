@@ -231,17 +231,14 @@ fn release_on_lost_focus(
     }
 }
 
-/// F11 fills the screen or leaves it, as the Video tab does; the setting follows the page, which
-/// the browser takes out of fullscreen on Escape.
-fn toggle_fullscreen(keys: Res<ButtonInput<KeyCode>>, mut view: ResMut<ViewSettings>) {
+/// The setting follows the page, which the browser takes out of fullscreen on Escape. Its key
+/// (F11 at first) turns the setting over as on the desktop (`camera::toggle_fullscreen_system`).
+fn follow_fullscreen(mut view: ResMut<ViewSettings>) {
     if SEEN.with(|seen| seen.fullscreen_changed.replace(false)) {
         let on = fullscreen();
         if view.fullscreen != on {
             view.fullscreen = on;
         }
-    }
-    if keys.just_pressed(KeyCode::F11) {
-        view.fullscreen = !fullscreen();
     }
 }
 
@@ -252,7 +249,7 @@ pub fn plugin(app: &mut App) {
         (
             release_on_lost_focus,
             pause_on_lost_lock,
-            toggle_fullscreen.run_if(resource_exists::<ViewSettings>),
+            follow_fullscreen.run_if(resource_exists::<ViewSettings>),
         )
             .after(InputSystems),
     )

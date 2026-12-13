@@ -415,6 +415,33 @@ fn the_field_of_view_and_the_fullscreen_apply_in_game_and_are_kept() {
 
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn the_fullscreen_key_fills_the_screen_from_the_menus_and_the_video_tab_follows() {
+    let group = || L::role(Role::RadioGroup, "Fullscreen");
+    let mut h = settings();
+    h.open_tab_showing("Video", &group());
+    let windowed = |w: &World| {
+        let mut windows = w
+            .try_query_filtered::<&Window, With<PrimaryWindow>>()
+            .unwrap();
+        windows.single(w).unwrap().mode == WindowMode::Windowed
+    };
+    let key = default_bindings().map[&GameAction::ToggleFullscreen][0];
+    for fullscreen in [true, false] {
+        h.press(key);
+        h.wait_until("the window follows the key", SCREEN, |w| {
+            windowed(w) != fullscreen
+        });
+        let saved: ViewSettings = h.saved(VIEW_SETTINGS_PATH);
+        assert_eq!(saved.fullscreen, fullscreen);
+        let option = if fullscreen { "On" } else { "Off" };
+        let option = h.get(&L::role(Role::RadioButton, option).within(group()));
+        h.frames(2);
+        assert!(h.world().get::<Checked>(option).is_some(), "{fullscreen}");
+    }
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_biome_blend_moves_a_column_at_a_time_and_is_kept_with_the_render_distance() {
     let blend = || L::role(Role::Slider, "Biome blend");
     let readout = |text: &str| L::text(text).within(L::row("Biome blend"));

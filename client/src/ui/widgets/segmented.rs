@@ -95,6 +95,27 @@ pub fn spawn_segmented(
     group
 }
 
+/// Checks the option `index` of the segmented control `group`, without telling the callers: for a
+/// setting changed elsewhere than on the control.
+pub fn select_segment(
+    commands: &mut Commands,
+    group: Entity,
+    index: usize,
+    children: &Query<&Children>,
+    segments: &Query<(&Segment, Has<Checked>)>,
+) {
+    for option in children.iter_descendants(group) {
+        let Ok((segment, checked)) = segments.get(option) else {
+            continue;
+        };
+        if segment.0 == index && !checked {
+            commands.entity(option).insert(Checked);
+        } else if segment.0 != index && checked {
+            commands.entity(option).remove::<Checked>();
+        }
+    }
+}
+
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(Update, style_options::<Segment>);
 }

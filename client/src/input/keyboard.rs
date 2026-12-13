@@ -89,6 +89,8 @@ pub fn default_bindings() -> KeyMap {
     map.insert(GameAction::OpenChat, vec![KeyCode::KeyT]);
     map.insert(GameAction::RenderDistanceMinus, vec![KeyCode::KeyO]);
     map.insert(GameAction::RenderDistancePlus, vec![KeyCode::KeyP]);
+    // The full screen of most systems and browsers
+    map.insert(GameAction::ToggleFullscreen, vec![KeyCode::F11]);
     // R is the spell wheel's; F1 to F9 are taken
     map.insert(GameAction::ReloadChunks, vec![KeyCode::F10]);
     map.insert(GameAction::OpenMap, vec![KeyCode::KeyM]);
@@ -111,7 +113,7 @@ pub fn default_bindings() -> KeyMap {
     map.insert(GameAction::OpenProfile, vec![KeyCode::KeyJ]);
     // Beside J, the profile: free of every other action and of the item browser
     map.insert(GameAction::OpenFriends, vec![KeyCode::F2]);
-    // The last of the function keys, clear of F11, the full screen of most systems
+    // The last of the function keys, beside F11, the full screen
     map.insert(GameAction::OpenThreads, vec![KeyCode::F12]);
     // The letters and the function keys are taken: under the right hand, as the chat is under the
     // left

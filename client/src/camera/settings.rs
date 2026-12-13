@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 use shared::GameFolderPaths;
 
 use crate::constants::VIEW_SETTINGS_PATH;
+use crate::input::{data::GameAction, keyboard::is_action_just_pressed};
+use crate::state::KeyMap;
+use crate::ui::menus::settings::controls::KeyCapture;
 
 /// The vertical field of view of the camera before the player sets one, in degrees.
 pub const FOV_DEGREES: f32 = 80.0;
@@ -134,6 +137,29 @@ pub fn write_view_settings(settings: &ViewSettings, paths: &GameFolderPaths) {
     match crate::storage::write(&path, serialized) {
         Ok(()) => info!("View settings saved to {path:?}"),
         Err(e) => error!("Failed to save the view settings to {path:?}: {e}"),
+    }
+}
+
+/// The fullscreen key (F11 at first) fills the screen or leaves it, in game as in the menus, and
+/// saves the choice as the Video tab does. Not while the Controls tab waits for a key to bind.
+pub(super) fn toggle_fullscreen_system(
+    keys: Res<ButtonInput<KeyCode>>,
+    key_map: Option<Res<KeyMap>>,
+    capture: Option<Res<KeyCapture>>,
+    mut settings: ResMut<ViewSettings>,
+    paths: Option<Res<GameFolderPaths>>,
+) {
+    let Some(key_map) = key_map else {
+        return;
+    };
+    if capture.is_some_and(|capture| capture.is_active())
+        || !is_action_just_pressed(GameAction::ToggleFullscreen, &keys, &key_map)
+    {
+        return;
+    }
+    settings.fullscreen = !settings.fullscreen;
+    if let Some(paths) = paths {
+        write_view_settings(&settings, &paths);
     }
 }
 

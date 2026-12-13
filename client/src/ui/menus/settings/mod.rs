@@ -43,7 +43,10 @@ use controls::{
 };
 use hud::spawn_hud_tab;
 use interface::{show_scale_limit, spawn_interface_tab};
-use video::{show_render_distance_note, show_shaders_note, show_target_fps_note, spawn_video_tab};
+use video::{
+    show_fullscreen, show_render_distance_note, show_shaders_note, show_target_fps_note,
+    spawn_video_tab,
+};
 
 /// Where the settings are open.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -168,6 +171,7 @@ pub fn settings_plugin(app: &mut App) {
                 show_scale_limit.run_if(any_with_component::<interface::ScaleLimitNote>),
                 show_render_distance_note.run_if(any_with_component::<video::RenderDistanceNote>),
                 show_shaders_note.run_if(any_with_component::<video::ShadersNote>),
+                show_fullscreen.run_if(any_with_component::<video::FullscreenControl>),
                 show_target_fps_note.run_if(any_with_component::<video::TargetFpsNote>),
                 about::fill_release_notes.run_if(any_with_component::<about::ReleaseNotesHost>),
             ),

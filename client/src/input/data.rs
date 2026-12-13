@@ -26,6 +26,9 @@ pub enum GameAction {
     OpenChat,
     RenderDistanceMinus,
     RenderDistancePlus,
+    /// Fills the screen with the game or leaves it, in game as in the menus, as the Video tab
+    /// does (`camera::toggle_fullscreen_system`).
+    ToggleFullscreen,
     ReloadChunks,
     /// Was `ToggleMinimap`, which showed or hid the minimap: a key saved for it opens the map.
     #[serde(alias = "ToggleMinimap")]
@@ -142,7 +145,7 @@ impl ActionCategory {
 
 impl GameAction {
     /// Every action but Escape, which always pauses and cannot be rebound, in display order.
-    pub const LISTED: [GameAction; 50] = [
+    pub const LISTED: [GameAction; 51] = [
         GameAction::MoveForward,
         GameAction::MoveBackward,
         GameAction::MoveLeft,
@@ -187,6 +190,7 @@ impl GameAction {
         GameAction::Zoom,
         GameAction::RenderDistanceMinus,
         GameAction::RenderDistancePlus,
+        GameAction::ToggleFullscreen,
         GameAction::ToggleFps,
         GameAction::ToggleChunkDebugMode,
         GameAction::ToggleBlockWireframeDebugMode,
@@ -220,6 +224,7 @@ impl GameAction {
             GameAction::Zoom => tr("action.zoom"),
             GameAction::RenderDistanceMinus => tr("action.render_down"),
             GameAction::RenderDistancePlus => tr("action.render_up"),
+            GameAction::ToggleFullscreen => tr("action.fullscreen"),
             GameAction::ToggleFps => tr("action.debug"),
             GameAction::ToggleChunkDebugMode => tr("action.chunk_borders"),
             GameAction::ToggleBlockWireframeDebugMode => tr("action.wireframe"),
@@ -299,7 +304,8 @@ impl GameAction {
             GameAction::ToggleViewMode
             | GameAction::Zoom
             | GameAction::RenderDistanceMinus
-            | GameAction::RenderDistancePlus => ActionCategory::View,
+            | GameAction::RenderDistancePlus
+            | GameAction::ToggleFullscreen => ActionCategory::View,
             GameAction::ToggleFps
             | GameAction::ToggleChunkDebugMode
             | GameAction::ToggleBlockWireframeDebugMode
@@ -349,6 +355,7 @@ impl GameAction {
             | GameAction::OpenChat
             | GameAction::RenderDistanceMinus
             | GameAction::RenderDistancePlus
+            | GameAction::ToggleFullscreen
             | GameAction::ReloadChunks
             | GameAction::OpenMap
             | GameAction::MinimapZoomIn

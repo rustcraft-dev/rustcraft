@@ -8,6 +8,7 @@ use crate::i18n::{tr, trf};
 use bevy::{
     prelude::*,
     render::renderer::RenderDevice,
+    ui::Checked,
     ui_widgets::{observe, Activate, ValueChange},
 };
 use shared::{GameFolderPaths, MIN_RENDER_DISTANCE};
@@ -22,7 +23,9 @@ use crate::constants::MAX_CHUNK_RENDER_DISTANCE_RADIUS;
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::list::spawn_scroll_page;
-use crate::ui::widgets::segmented::{spawn_segmented, SegmentChange, Segmented};
+use crate::ui::widgets::segmented::{
+    select_segment, spawn_segmented, Segment, SegmentChange, Segmented,
+};
 use crate::ui::widgets::slider::{spawn_slider, SliderField, SliderScale, LABEL_WIDTH};
 use crate::web::IS_WEB;
 use crate::world::clouds::mesh::CloudStyle;
@@ -35,6 +38,10 @@ use crate::world::{
 /// The slider of the render distance.
 #[derive(Component)]
 pub struct RenderDistanceSlider;
+
+/// The fullscreen control, which follows the fullscreen key (`show_fullscreen`).
+#[derive(Component)]
+pub struct FullscreenControl;
 
 /// The slider of the biome blend.
 #[derive(Component)]
@@ -289,6 +296,7 @@ pub fn spawn_video_tab(
         (column, &font),
         (tr("video.fullscreen"), &on_off(), !view.fullscreen),
     )
+    .insert(FullscreenControl)
     .observe(choose_fullscreen);
     spawn_choice(
         commands,
@@ -921,6 +929,23 @@ fn render_distance_note(distance: u32, limit: Option<u32>) -> String {
             trf("video.render_distance.limited", &[("limit", &limit)])
         }
         _ => tr("video.render_distance.note").to_string(),
+    }
+}
+
+/// Checks on the fullscreen control what the fullscreen key chose while the settings are open.
+pub(super) fn show_fullscreen(
+    view: Res<ViewSettings>,
+    controls: Query<Entity, With<FullscreenControl>>,
+    children: Query<&Children>,
+    segments: Query<(&Segment, Has<Checked>)>,
+    mut commands: Commands,
+) {
+    if !view.is_changed() {
+        return;
+    }
+    for control in &controls {
+        let index = usize::from(!view.fullscreen);
+        select_segment(&mut commands, control, index, &children, &segments);
     }
 }
 

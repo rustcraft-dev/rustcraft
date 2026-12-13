@@ -5,8 +5,8 @@ use shared::gravity::Gravity;
 use super::{
     apply_fullscreen_system, camera_control_system, draw_the_eye_through_portals,
     ease_the_gravity_turn, give_the_eye_back, give_the_turned_view_back, setup_tone_curve,
-    underwater_fog_system, zoom_system, EyeThroughPortal, GravityTurn, ViewSettings, Zoom,
-    SKY_COLOR,
+    toggle_fullscreen_system, underwater_fog_system, zoom_system, EyeThroughPortal, GravityTurn,
+    ViewSettings, Zoom, SKY_COLOR,
 };
 
 use super::shot::{
@@ -75,7 +75,10 @@ impl From<Quat> for CameraController {
 pub fn camera_plugin(app: &mut App) {
     app.init_resource::<Zoom>()
         .init_resource::<ViewSettings>()
-        .add_systems(Update, apply_fullscreen_system)
+        .add_systems(
+            Update,
+            (toggle_fullscreen_system, apply_fullscreen_system).chain(),
+        )
         .add_systems(Startup, setup_tone_curve)
         .add_systems(OnEnter(GameState::PreGameLoading), spawn_camera)
         .add_systems(
