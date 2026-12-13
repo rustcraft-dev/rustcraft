@@ -40,6 +40,7 @@ use shared::{
 };
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
+use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime};
 use uuid::Uuid;
@@ -630,6 +631,68 @@ fn solo_session_from_auth_to_exit() {
     // Only send: the server disconnects us as it shuts down.
     client.send_packets();
     server.join_after_exit();
+}
+
+/// Stands between a client and the server at `server` as the box of a home does: the server sees
+/// the packets come from the address of the box, until `change_address` gives it another one,
+/// where nothing of the old one arrives any more. Its thread lasts until the test process ends.
+struct HomeBox {
+    addr: std::net::SocketAddr,
+    changed: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl HomeBox {
+    fn before(server: std::net::SocketAddr) -> Self {
+        let bind = || {
+            let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+            socket.set_nonblocking(true).unwrap();
+            socket
+        };
+        let (inside, old, new) = (bind(), bind(), bind());
+        let addr = inside.local_addr().unwrap();
+        let changed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let is_changed = changed.clone();
+        thread::spawn(move || {
+            let mut client = None;
+            let mut buffer = [0; 2048];
+            loop {
+                let outside = if is_changed.load(std::sync::atomic::Ordering::Relaxed) {
+                    &new
+                } else {
+                    &old
+                };
+                while let Ok((len, from)) = inside.recv_from(&mut buffer) {
+                    client = Some(from);
+                    let _ = outside.send_to(&buffer[..len], server);
+                }
+                while let Ok((len, _)) = outside.recv_from(&mut buffer) {
+                    if let Some(client) = client {
+                        let _ = inside.send_to(&buffer[..len], client);
+                    }
+                }
+                thread::sleep(Duration::from_millis(1));
+            }
+        });
+        Self { addr, changed }
+    }
+
+    fn change_address(&self) {
+        self.changed
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+#[test]
+fn a_player_whose_public_address_changes_plays_on() {
+    let server = TestServer::start_dedicated("address_change");
+    let home = HomeBox::before(server.addr);
+    let mut client = TestClient::connect(home.addr, PLAYER_ID);
+    join(&mut client, "mover");
+
+    home.change_address();
+    // sent again until it is acknowledged, unlike an input
+    client.send(chat_message("still here"));
+    received_chat(&mut client, "still here");
 }
 
 fn auth_request(username: &str) -> ClientToServerMessage {

@@ -120,3 +120,6 @@ fabric.properties
 
 # Python caches of the scripts
 __pycache__/
+
+# The lock of the patched crate alone: the game builds it with the root one
+/third_party/renetcode/Cargo.lock

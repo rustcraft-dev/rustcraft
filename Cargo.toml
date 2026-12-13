@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-exclude = ["hub", "crates/modapi", "crates/minigame-kit", "crates/habitants", "assets/content", "games", "server/tests/fixtures"]
+exclude = ["hub", "crates/modapi", "crates/minigame-kit", "crates/habitants", "assets/content", "games", "server/tests/fixtures", "third_party"]
 members = [
     "shared",
     "client",
@@ -52,7 +52,7 @@ wgpu = { version = "29", default-features = false }
 winit = { version = "0.30", default-features = false }
 # The version winit already brings
 ab_glyph = "0.2.32"
-# The version bevy_renet uses
+# The version bevy_renet uses, patched below
 renetcode = "2.0"
 # The version tiff already brings
 jpeg-decoder = { version = "0.3.1", default-features = false }
@@ -141,3 +141,7 @@ strip = true
 [workspace.lints.clippy]
 type_complexity = "allow"
 too_many_arguments = "allow"
+
+# The server follows a player whose public address changes (third_party/renetcode/README.rustcraft.md)
+[patch.crates-io]
+renetcode = { path = "third_party/renetcode" }
