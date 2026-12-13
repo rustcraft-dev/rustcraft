@@ -22,11 +22,13 @@ the wiki's export of the game (`web/wiki/src/lib/data/game.json`).
 ## Its neighbours
 
 The other sites have their own folders, in the same look (`web/ui`): the wiki (`web/wiki`,
-wiki.rustcraft.dev), the account (`web/account`, account.rustcraft.dev), the server status
-(`web/status`, status.rustcraft.dev), the developers' site (`web/dev`, dev.rustcraft.dev) and the
-browser game (`web/play`, play.rustcraft.dev). The old addresses of this site (`/play/`,
-`/account/`, `/status/`) are redirected to them by Caddy, and dev.rustcraft.dev's old `/code/` to
-this site's.
+wiki.rustcraft.dev, with the documentation for modders, hosts and contributors), the browser game
+(`web/play`, play.rustcraft.dev), and two apps of their own served under this site's address by
+Caddy: the account (`web/account`, at `/account/`) and the server status (`web/status`, at
+`/status/`). Their links between them are full addresses (`web/ui/links.ts`): a link of this site
+to `/account/` leaves its router for a page load. The old addresses `/play/` and the old
+subdomains (account., status., dev. and admin.rustcraft.dev) are redirected by Caddy
+(`deploy/caddy/README.md`).
 
 The pages of the header: `/game/` (the whole game on one page: what it is, then the world read
 from the wiki's export of the game, then playing together, the official server with its live
@@ -41,7 +43,7 @@ pages of games), `/news/` and `/devlog/` are redirected by Caddy (`deploy/caddy/
 and removed over the last day, week and month, and the history of each day. It reads
 `/codebase.json` each minute while it is shown (`src/lib/codebase.ts`), and the home page reads
 its totals once. The file is not part of the build: Caddy serves it beside the build, on
-rustcraft.dev and on dev.rustcraft.dev (`deploy/caddy/rustcraft.caddy`).
+rustcraft.dev (`deploy/caddy/rustcraft.caddy`).
 `tools/dev/codebase_stats.py` writes it from any commit of a repository (with no argument, it
 prints a summary of `HEAD`), and on the official machine `rustcraft-codebase.timer` runs it every
 2 minutes on a mirror of `main` (`deploy/systemd/rustcraft-codebase.sh`).

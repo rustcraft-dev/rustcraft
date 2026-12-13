@@ -12,7 +12,10 @@ export default defineConfig({
 			},
 			// The look shared with the other sites (web/ui/README.md)
 			alias: { $ui: '../ui' },
-			adapter: adapter({ fallback: '404.html' })
+			adapter: adapter({ fallback: '404.html' }),
+			// Served at rustcraft.dev/status/ (deploy/caddy/rustcraft.caddy): every link, file and
+			// fetch of its own goes through $app/paths
+			paths: { base: '/status' }
 		})
 	],
 	// web/ui lies outside this folder: its imports of svelte are this site's

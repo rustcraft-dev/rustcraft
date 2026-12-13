@@ -1,5 +1,7 @@
 <!-- The front of a skin of the game, from its 64x64 layout: head, body, arms and legs. -->
 <script lang="ts">
+	import { asset } from '$app/paths';
+
 	let { skin }: { skin: string } = $props();
 	let canvas = $state<HTMLCanvasElement | null>(null);
 
@@ -24,7 +26,8 @@
 				context.drawImage(image, sx, sy, w, h, dx, dy, w, h);
 			}
 		};
-		image.src = `/skins/${skin}.png`;
+		// one of static/skins, under the app's prefix
+		image.src = asset(`skins/${skin}.png` as Parameters<typeof asset>[0]);
 	});
 </script>
 

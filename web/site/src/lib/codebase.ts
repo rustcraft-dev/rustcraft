@@ -1,7 +1,7 @@
 // The state of the codebase, read by the browser from `/codebase.json`: written every 2 minutes
 // on the official machine by `tools/dev/codebase_stats.py` from a mirror of the repository
 // (deploy/systemd/rustcraft-codebase.sh), and served by Caddy beside the build of the site (it is
-// not in it; dev.rustcraft.dev serves the same file). The home page shows its totals, `/code/`
+// not in it; dev.rustcraft.dev's old address of it leads here). The home page shows its totals, `/code/`
 // the whole of it. The site is prerendered, so nothing is read at build time: a failed or
 // malformed answer gives `null`. Locally, `/codebase.json` is `static/codebase.json`, ignored by
 // git (web/site/README.md, "The code pages").

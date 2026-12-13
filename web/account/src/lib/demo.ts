@@ -2,6 +2,7 @@
 // memory, so that the page can be looked at filled without an account. `?out` opens it logged
 // out, `?empty` with an account that has nothing yet. No other build includes this file.
 
+import { resolve } from '$app/paths';
 import type { AccountPage, FriendsView } from './account.ts';
 
 const params = new URLSearchParams(window.location.search);
@@ -19,7 +20,7 @@ const account: AccountPage = {
 	created_at: now - 94 * DAY,
 	roles: empty ? [] : ['admin'],
 	staff: !empty,
-	admin_url: empty ? null : '/?out',
+	admin_url: empty ? null : `${resolve('/')}?out`,
 	skin: empty ? null : 'Ranger',
 	coins: empty ? 0 : 1240,
 	played: empty ? 0 : 87,

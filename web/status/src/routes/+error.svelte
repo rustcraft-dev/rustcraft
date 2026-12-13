@@ -1,5 +1,6 @@
 <!-- The page of an address this site does not have, or of an error. -->
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { ISSUES, SITE } from '$ui/links.ts';
 
@@ -23,7 +24,7 @@
 			{/if}
 		</p>
 		<p class="row">
-			<a class="btn primary" href="/">Back</a>
+			<a class="btn primary" href={resolve('/')}>Back</a>
 			<a class="btn" href="{SITE}/">rustcraft.dev</a>
 		</p>
 		<p class="report">A link led here? <a href={ISSUES}>Report it</a>.</p>

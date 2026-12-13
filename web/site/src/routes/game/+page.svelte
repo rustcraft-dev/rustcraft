@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import PageHead from '$ui/PageHead.svelte';
-	import { ACCOUNT, DEV, PLAY, WIKI } from '$ui/links.ts';
+	import { ACCOUNT, PLAY, WIKI } from '$ui/links.ts';
 	import { fetchStatus, type Status } from '$ui/status.ts';
 	import Panorama from '#lib/components/Panorama.svelte';
 	import { colourOf, guideOf } from '#lib/network.ts';
@@ -304,7 +304,7 @@
 					Add a server by its address in the Multiplayer screen, or run your own: the dedicated
 					server comes with the game for Windows and Linux, and as a Docker image.
 				</p>
-				<a href="{DEV}/server/">Host a server</a>
+				<a href="{WIKI}/server/">Host a server</a>
 			</li>
 			<li>
 				<h3>A realm</h3>

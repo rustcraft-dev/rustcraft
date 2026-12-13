@@ -3,7 +3,7 @@
 	// while the page is shown: the file is written again every 2 minutes.
 	import { onMount } from 'svelte';
 	import PageHead from '$ui/PageHead.svelte';
-	import { DEV, DISCORD, REPO, SITE } from '$ui/links.ts';
+	import { DISCORD, REPO, SITE, WIKI } from '$ui/links.ts';
 	import CodeTabs from '#lib/components/CodeTabs.svelte';
 	import TimeChart from '#lib/components/TimeChart.svelte';
 	import { ago, big, fetchCodebase, num, short, type Codebase, type Day } from '#lib/codebase.ts';
@@ -99,22 +99,22 @@
 		{
 			title: 'Build it',
 			text: 'Install Rust, clone the repository and run the game from the sources.',
-			href: `${DEV}/contribute/first-build/`
+			href: `${WIKI}/contribute/first-build/`
 		},
 		{
 			title: 'Architecture',
 			text: 'How the crates fit together, a server tick, a client frame, what must stay true.',
-			href: `${DEV}/reference/architecture/`
+			href: `${WIKI}/reference/architecture/`
 		},
 		{
 			title: 'Mods',
 			text: 'New behaviour as a Rust crate compiled to WebAssembly, loaded by the server.',
-			href: `${DEV}/mods/`
+			href: `${WIKI}/mods/`
 		},
 		{
 			title: 'Contributing',
 			text: 'The checks, the tests, the commit messages and the branches.',
-			href: `${DEV}/contribute/contributing/`
+			href: `${WIKI}/contribute/contributing/`
 		}
 	];
 	const windows = $derived(

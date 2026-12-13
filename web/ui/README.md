@@ -14,8 +14,8 @@ It is a folder of sources, not a package: each site reaches it through the alias
   `.kicker`, `.btn` (`.primary`, `.big`), `.panel`, `.slot`, `.tag` (`.gold`, `.teal`), `.pixel`.
   Imported once by each site's root layout. The old names (`--rust`, `--fg`, `--surface`...)
   are aliases of the new ones.
-- `links.ts`: every address (the subdomains: `SITE`, `PLAY`, `WIKI`, `ACCOUNT`, `STATUS`, `DEV`;
-  Discord, GitHub, the launcher...), the header's entries and the footer's columns. A link of
+- `links.ts`: every address (the sites: `SITE`, `PLAY`, `WIKI`, and `ACCOUNT`, `STATUS` under
+  `SITE`; Discord, GitHub, the launcher...), the header's entries and the footer's columns. A link of
   them is a page of the site (`path`) or a full address (`href`); `linkHref` resolves it.
 - `SiteHeader.svelte`, `SiteFooter.svelte`: on every page of every site. `origin` is `''` on the
   site (rustcraft.dev) and `SITE` on every other one, so that their links lead to the site's

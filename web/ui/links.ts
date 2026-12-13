@@ -3,9 +3,10 @@
 export const SITE = 'https://rustcraft.dev';
 export const PLAY = 'https://play.rustcraft.dev';
 export const WIKI = 'https://wiki.rustcraft.dev';
-export const ACCOUNT = 'https://account.rustcraft.dev';
-export const STATUS = 'https://status.rustcraft.dev';
-export const DEV = 'https://dev.rustcraft.dev';
+// The account and the state of the network are apps of their own under the site's address
+// (web/account, web/status); the documentation for developers is part of the wiki.
+export const ACCOUNT = `${SITE}/account`;
+export const STATUS = `${SITE}/status`;
 export const REPO = 'https://github.com/rustcraft-dev/rustcraft';
 export const ISSUES = `${REPO}/issues`;
 export const RELEASES = `${REPO}/releases`;
@@ -72,8 +73,8 @@ export const FOOTER: readonly { title: string; links: readonly Link[] }[] = [
 	{
 		title: 'Build',
 		links: [
-			{ title: 'Modding docs', href: `${DEV}/mods/` },
-			{ title: 'Host a server', href: `${DEV}/server/` },
+			{ title: 'Modding docs', href: `${WIKI}/mods/` },
+			{ title: 'Host a server', href: `${WIKI}/server/` },
 			{ title: 'The code', path: '/code/' },
 			{ title: 'Repository state', path: '/repo/' },
 			{ title: 'GitHub', href: REPO }
