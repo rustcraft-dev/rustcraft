@@ -15,7 +15,7 @@ use server::hub::RealmLink;
 use server::mods::{testing, ModEvent, ModLimits, Mods, NetworkHandle, NetworkInstance};
 use server::{PendingTransfers, ServerWorldMap, WorldGenerator};
 use shared::content::{install, Content};
-use shared::messages::{GhostStyle, NetworkAction, PlayerFrameInput, ServerToClientMessage};
+use shared::messages::{NetworkAction, PlayerFrameInput, ReplayView};
 use shared::players::blocks::{CallerType, UsedItem};
 use shared::players::game_mode::{landing_damage, DamageSource, GameMode, MAX_HEALTH};
 use shared::players::simulation::simulate_player_actions;
@@ -158,8 +158,10 @@ struct Game {
     mods: Mods,
     world_map: ServerWorldMap,
     now: u64,
-    /// The ghosts that started to show since the last look, to each player.
-    ghosts_started: usize,
+    /// The replays sent since the last look, to each player, each at its start.
+    replays: Vec<(u64, ReplayView)>,
+    /// Whether the players watch the replays; else each says at once that it saw enough.
+    watch: bool,
     /// The rules of the world, as the server keeps them: the mods' changes are taken once.
     rules: WorldRules,
 }
@@ -233,7 +235,8 @@ impl Game {
             mods,
             world_map,
             now: 0,
-            ghosts_started: 0,
+            replays: Vec::new(),
+            watch: false,
             rules: WorldRules::default(),
         }
     }
@@ -245,20 +248,24 @@ impl Game {
             self.mods.tick(self.now, &mut self.world_map);
             // the end of the server's tick: the events of the mods (`events_system`)
             self.mods.events(&mut self.world_map);
-            // the recordings and the playbacks of the ghosts, as `ghosts_system` takes them
-            let chunks = &mut self.world_map.chunks;
-            let messages = self
-                .world_map
-                .ghosts
-                .tick_world(&self.world_map.players, Some(chunks));
-            // a replay shows the players themselves, not ghosts
-            self.ghosts_started += messages
-                .iter()
-                .filter(|(_, message)| {
-                    matches!(message, ServerToClientMessage::GhostStart(view)
-                        if view.style == GhostStyle::Replay)
-                })
-                .count();
+            self.mods.end_tick();
+            let sent = self.mods.take_replays().into_iter();
+            let starts: Vec<(u64, ReplayView)> = sent
+                .filter_map(|(player, view)| Some((player, view?)))
+                .filter(|(_, view)| view.votes == 0)
+                .collect();
+            if !starts.is_empty() && !self.watch {
+                self.saw_enough(&[1, 2]);
+            }
+            self.replays.extend(starts);
+        }
+    }
+
+    /// `players` say they saw enough of the replay: `/replayed`.
+    fn saw_enough(&mut self, players: &[u64]) {
+        for &player in players {
+            self.mods
+                .run_command("replayed", player, &mut self.world_map);
         }
     }
 
@@ -473,19 +480,39 @@ fn a_duel_of_the_pass_where_each_goal_resets_both_and_ones_own_goal_counts_nothi
     assert_eq!(feet(&game.world_map, 2), BOB_START);
 
     // Ann drops into Givre's goal: a goal. Both go to their pens while the last seconds of the
-    // point play again at half speed, each player drawn as itself, to each of them; the bridge
-    // stays for the replay
+    // point, until the goal, play again for each of them, the scorer first; the game stands still
+    // until both saw enough of it
     game.tick(3 * 20);
-    game.ghosts_started = 0;
+    game.watch = true;
     game.drop_into(1, IN_GIVRE_GOAL);
     assert_eq!(feet(&game.world_map, 1), ANN_PEN);
     assert_eq!(feet(&game.world_map, 2), BOB_PEN);
     game.tick(1);
-    assert_eq!(game.ghosts_started, 4, "two players, to each of them");
-    assert_eq!(game.block(-9, 64, 0), named("orange_wool"));
-    // 7 s later the bridge is gone, the keystone stays, and the next point starts from the bases,
+    let replays = std::mem::take(&mut game.replays);
+    let mut told: Vec<u64> = replays.iter().map(|(player, _)| *player).collect();
+    told.sort();
+    assert_eq!(told, [1, 2], "the replay to each player");
+    for (_, view) in &replays {
+        assert_eq!(view.focus.first(), Some(&1), "the scorer first");
+        assert_eq!(view.to, game.now - 1, "until the goal");
+        assert!(view.from < view.to && view.passes > 1, "{view:?}");
+        assert_eq!(view.voters, 2, "each player has its say");
+    }
+    let (_, view) = &replays[0];
+    let pass = ((view.to - view.from) as f32 / view.speed) as u64;
+    game.saw_enough(&[2]);
+    game.tick(pass * u64::from(view.passes));
+    assert_eq!(feet(&game.world_map, 1), ANN_PEN, "not before every pass");
+    assert_eq!(
+        game.block(-9, 64, 0),
+        named("orange_wool"),
+        "the bridge stays"
+    );
+    game.saw_enough(&[1]);
+    game.watch = false;
+    // then the bridge is gone, the keystone stays, and the next point starts from the bases,
     // everyone armed again
-    game.tick(7 * 20);
+    game.until_at(1, ANN_START, 5);
     assert_eq!(game.block(-9, 64, 0), None, "the corridor cleared");
     assert_eq!(game.block(0, 64, 0), named("gold_block"));
     assert_eq!(feet(&game.world_map, 1), ANN_START);
@@ -494,14 +521,19 @@ fn a_duel_of_the_pass_where_each_goal_resets_both_and_ones_own_goal_counts_nothi
 
     // Bob answers in Braise's goal, then Ann scores four more: five take the game
     game.drop_into(2, IN_BRAISE_GOAL);
-    game.tick(7 * 20 + 1);
+    game.until_at(1, ANN_START, 5);
     for _ in 0..3 {
         game.drop_into(1, IN_GIVRE_GOAL);
-        game.tick(7 * 20 + 1);
-        assert_eq!(feet(&game.world_map, 1), ANN_START, "a point more");
+        game.until_at(1, ANN_START, 5);
     }
     game.drop_into(1, IN_GIVRE_GOAL);
-    let standings = game.results(&hub, 7 * 20 + 2);
+    let standings = game.results(&hub, 1);
+    // each of the five goals since played again, the one that won the game too
+    let replays = std::mem::take(&mut game.replays);
+    for player in [1, 2] {
+        let seen = replays.iter().filter(|(to, _)| *to == player);
+        assert_eq!(seen.count(), 5, "a replay a goal to {player}");
+    }
     assert_eq!(
         standings,
         [
@@ -820,7 +852,7 @@ fn both_sides_scoring_in_the_same_tick_replay_the_point_and_score_nothing() {
     loop {
         game.drop_into(1, IN_GIVRE_GOAL);
         goals += 1;
-        game.tick(7 * 20 + 1);
+        game.tick(5 * 20);
         if feet(&game.world_map, 1) != ANN_START {
             break;
         }

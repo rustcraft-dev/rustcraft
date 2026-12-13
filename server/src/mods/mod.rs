@@ -1592,6 +1592,20 @@ fn pack_folders(dir: &Path) -> Vec<(String, PathBuf)> {
 /// what they received (`client::replay`).
 const REPLAY_REACH: u64 = 60 * shared::TICKS_PER_SECOND;
 
+/// The real-time ticks of the window `from..to` of a replay, in ticks of the world, `time` and
+/// `realtime` being the two clocks now. The window may end later than now, as long as it plays
+/// once it is over. Its last tick is the one before `to`: what the mod changed in its own tick
+/// `to`, players put back at their start among them, is the beginning of what follows.
+fn replay_window((from, to): (u64, u64), time: u64, realtime: u64) -> (u64, u64) {
+    let read = |at: u64| {
+        let ago = time.saturating_sub(at).min(REPLAY_REACH);
+        let ahead = at.saturating_sub(time).min(REPLAY_REACH);
+        (realtime + ahead * shared::WORLD_TICK_RATIO).saturating_sub(ago * shared::WORLD_TICK_RATIO)
+    };
+    let (from, to) = (read(from), read(to));
+    (from, to.saturating_sub(1).max(from))
+}
+
 /// The views of the ceremony of a round each player was last sent: one the same is not sent
 /// again, and none is sent to take away what was never shown.
 #[derive(Default)]
@@ -1879,11 +1893,7 @@ pub fn flush_system(
                         let windows = &mut mods.ceremonies.windows;
                         let (from, to) =
                             *windows.entry((view.from, view.to)).or_insert_with(|| {
-                                let realtime = |at: u64| {
-                                    let ago = time.0.saturating_sub(at).min(REPLAY_REACH);
-                                    realtime.0.saturating_sub(ago * shared::WORLD_TICK_RATIO)
-                                };
-                                (realtime(view.from), realtime(view.to))
+                                replay_window((view.from, view.to), time.0, realtime.0)
                             });
                         (view.from, view.to) = (from, to);
                         view
@@ -2002,6 +2012,22 @@ mod tests {
             std::fs::write(sources.join("Cargo.toml"), "").unwrap();
         }
         root.to_path_buf()
+    }
+
+    #[test]
+    fn a_replay_ends_before_the_tick_it_was_asked_in_and_may_end_later_than_now() {
+        let ratio = shared::WORLD_TICK_RATIO;
+        // the 5 seconds before the tick 1000, the real-time clock at 5000
+        let second = shared::TICKS_PER_SECOND;
+        let (from, to) = replay_window((1000 - 5 * second, 1000), 1000, 5000);
+        assert_eq!(5000 - from, 5 * second * ratio);
+        assert!(to < 5000, "what the mod did in the tick 1000 is not shown");
+        // a second more, not played yet
+        let (_, later) = replay_window((1000, 1000 + second), 1000, 5000);
+        assert_eq!(later + 1, 5000 + second * ratio);
+        // read later, the same window is the same ticks
+        let again = replay_window((1000, 1000 + second), 1010, 5000 + 10 * ratio);
+        assert_eq!(again.1, later);
     }
 
     /// A pack the world has off runs no mod, neither now nor on a reload: its folder is not

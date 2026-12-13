@@ -21,6 +21,7 @@ use super::CurrentPlayerMarker;
 use crate::audio::sounds::Sound;
 use crate::audio::PlaySound;
 use crate::camera::CameraController;
+use crate::replay::view::ReplayEyes;
 use crate::state::GameState;
 
 /// A link of a chain, drawn by `draw_chains`, which keeps as many as the chains need.
@@ -232,8 +233,9 @@ fn spawn_hook(commands: &mut Commands, mesh: &Handle<Mesh>, material: &Handle<St
 pub fn draw_chains(
     mut commands: Commands,
     time: Res<Time>,
-    view_mode: Res<ViewMode>,
+    (view_mode, eyes): (Res<ViewMode>, Res<ReplayEyes>),
     players: Query<(
+        Entity,
         &Player,
         &Transform,
         &PlayerAnimation,
@@ -276,9 +278,9 @@ pub fn draw_chains(
     };
     let now = time.elapsed_secs();
     let camera = camera.single().ok().map(|camera| view_mode.look(camera));
-    seen.retain(|id, _| players.iter().any(|(player, ..)| player.id == *id));
+    seen.retain(|id, _| players.iter().any(|(_, player, ..)| player.id == *id));
     let mut chains = Vec::new();
-    for (player, drawn, animation, local) in &players {
+    for (entity, player, drawn, animation, local) in &players {
         let look = match (local, camera) {
             (true, Some(camera)) => camera.forward().as_vec3(),
             _ => player.camera_transform.forward().as_vec3(),
@@ -337,7 +339,7 @@ pub fn draw_chains(
 
         // From the hand: the view model's in first person, else at the end of the arm the model
         // holds out toward the hook
-        let first_person = local && *view_mode == ViewMode::FirstPerson;
+        let first_person = eyes.are_of(entity, local, *view_mode);
         let hand = |toward: Vec3, held: Vec3| match (first_person, camera) {
             (true, Some(camera)) => camera.transform_point(held),
             _ => shoulder(player, body, animation.body_yaw) + toward * ARM,

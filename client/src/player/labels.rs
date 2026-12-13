@@ -316,6 +316,8 @@ pub fn spawn_plate(
                 marker,
             },
             PlateLook::default(),
+            // under the cut between two passes of a replay (`replay::hud::SceneCover`)
+            ZIndex(crate::replay::hud::UNDER_THE_COVER),
             Pickable::IGNORE,
             // hidden until `player_labels_system` places it: unplaced, it sits in the top-left corner
             Visibility::Hidden,
@@ -349,6 +351,7 @@ pub fn player_labels_system(
     now: TransformHelper,
     teams: Res<PlayerTeams>,
     world_map: Option<Res<ClientWorldMap>>,
+    replays: Res<crate::replay::Replays>,
     ui_scale: Res<UiScale>,
     (windows, chart): (Query<&Window, With<PrimaryWindow>>, Option<Res<WorldChart>>),
 ) {
@@ -371,10 +374,12 @@ pub fn player_labels_system(
         None => at,
     };
     // How far a plate is counts from the local player, so that it shows the same in first and in
-    // third person; what it is aimed at and what stands in the way, from the camera
+    // third person, but in a replay, where it is not; what it is aimed at and what stands in the
+    // way, from the camera
     let here = me
         .single()
         .ok()
+        .filter(|_| !replays.plays())
         .and_then(|(entity, _)| now.compute_global_transform(entity).ok())
         .map_or(eye, |at| at.translation());
     let my_team = me.single().ok().and_then(|(_, me)| teams.0.get(&me.id));

@@ -2,9 +2,8 @@
 //! (`docs/MINIGAMES.md`) in points. Braise against Givre, each side in its base across a corridor
 //! of void: the players build a bridge of their wool to the other base and drop into its goal, a
 //! hole at its back. Each goal puts everyone in the pen over its base while the last seconds of the
-//! point play again, each player drawn as itself (`ghosts::play_replay`), then the bridges go,
-//! and the next point starts from the bases. The first side to 5 goals wins, or the side with
-//! more after 10 minutes.
+//! point play again on every client (`Ctx::replay`), then the bridges go, and the next point
+//! starts from the bases. The first side to 5 goals wins, or the side with more after 10 minutes.
 //!
 //! The players build only in the corridor (`players::set_build_zones`), the keystone at its middle
 //! left out; a fall into the void, or a death, waits 2 s in the pen; one's own goal scores
@@ -32,8 +31,7 @@ use rustcraft_minigame_kit::{
     options, rule, Ctx, Game, GameOption, Host, MiniGame, ModHost, Phase, ResultLine, Settings,
     Standing, COLOURS, TICKS_PER_SECOND,
 };
-use rustcraft_modapi::client::{CameraShot, CameraSubject, HudEntry, RoundHud};
-use rustcraft_modapi::ghosts::{GhostId, PlaybackId};
+use rustcraft_modapi::client::{HudEntry, RoundHud};
 use rustcraft_modapi::network::{Credit, QueueOutcome};
 use rustcraft_modapi::prelude::*;
 
@@ -44,8 +42,6 @@ const MIDDLE: Vec3 = Vec3 {
     y: (FLOOR_Y + 4) as f32,
     z: 0.5,
 };
-/// The most players a ghost is played to (`ghosts::play`).
-const MAX_VIEWERS: usize = 16;
 /// The eyes of a player over the middle of its body, its position.
 const EYES: f32 = 0.8;
 /// The seconds everyone waits in its pen when both sides scored in the same tick, before the
@@ -57,7 +53,8 @@ const BOTH_SCORED_SECS: u64 = 3;
 enum Step {
     /// A point is played.
     Running,
-    /// A goal was scored: everyone waits in its pen, the replay plays, until the tick given.
+    /// A goal was scored: everyone waits in its pen, the replay plays, then until the tick given
+    /// (the clock of the round stands still meanwhile).
     Goal(u64),
     /// The game is decided: the round of the kit is over.
     Over,
@@ -76,8 +73,6 @@ struct Fighter {
     kills: u32,
     /// The tick it leaves its pen at, while it waits there.
     penned: Option<u64>,
-    /// The tick its way has been recorded from, for the replay of a goal.
-    recorded: u64,
     /// Its fireballs left in the point, in Breach.
     fireballs: u32,
     /// While it falls under the floor: whether it went through a hole of the road.
@@ -123,9 +118,6 @@ struct Passes {
     goals: [u32; 2],
     start: u64,
     fighters: Vec<Fighter>,
-    /// The ghosts of the replay, and their playbacks.
-    ghosts: Vec<GhostId>,
-    playbacks: Vec<PlaybackId>,
     /// The fireballs in flight.
     flying: Vec<Flying>,
     /// What cracks and what fell of the road, in Footprints.
@@ -195,13 +187,11 @@ impl Passes {
     }
 
     /// Puts the player `index` at its start, armed for a point: its sword, its side's wool, and
-    /// in Classic its bow and arrows, in Breach its fireballs left; in survival, building in the corridor
-    /// only. Its way is recorded from now, for the replay of a goal.
+    /// in Classic its bow and arrows, or in Breach its fireballs left; in survival, building in the corridor
+    /// only.
     fn release(&mut self, ctx: &mut Ctx, index: usize) {
-        let now = ctx.now();
         let fighter = &mut self.fighters[index];
         fighter.penned = None;
-        fighter.recorded = now;
         fighter.through = None;
         let (player, side, fireballs) = (fighter.player, fighter.side, fighter.fireballs);
         let (feet, yaw) = common::start(side, fighter.index, fighter.of);
@@ -232,7 +222,6 @@ impl Passes {
             .map(region)
             .collect();
         host.set_build_zones(player, Some(&zones));
-        host.record_start(player);
     }
 
     /// Puts the player `index` in its side's pen until `until`, with nothing in hand and nothing
@@ -268,54 +257,27 @@ impl Passes {
     }
 
     /// The player `index` dropped into the other side's goal: a goal for its side. Everyone goes
-    /// to its pen, and the last seconds of the point play again from there, each player drawn as
-    /// itself with the bridges as they were.
+    /// to its pen, and the last seconds of the point play again from there, the scorer first.
     fn goal(&mut self, ctx: &mut Ctx, index: usize) {
         let now = ctx.now();
         let (scorer, side) = (self.fighters[index].player, self.fighters[index].side);
         self.end_point(ctx, PointEnd::Goal(side));
         self.goals[side] += 1;
         self.fighters[index].goals += 1;
-        // the replay: the way of each player, from a little before the goal, at half speed,
-        // the scorer's first, the camera turning about them
-        let viewers: Vec<PlayerId> = ctx.connected().into_iter().take(MAX_VIEWERS).collect();
-        let mut order: Vec<usize> = (0..self.fighters.len()).collect();
-        order.sort_by_key(|&i| i != index);
-        for fighter in order.iter().map(|&i| &self.fighters[i]) {
-            if !ctx.is_alive(fighter.player) {
-                continue;
-            }
-            let Some(ghost) = ctx.host.record_stop(fighter.player) else {
-                continue;
-            };
-            self.ghosts.push(ghost);
-            let Some(from) = common::replay_from(now.saturating_sub(fighter.recorded)) else {
-                continue;
-            };
-            let colour = COLOURS[fighter.side];
-            let speed = common::REPLAY_SPEED;
-            if let Some(playback) = ctx.host.play_replay(&viewers, ghost, from, colour, speed) {
-                self.playbacks.push(playback);
-            }
-        }
         let name = ctx.name(scorer);
-        if !self.playbacks.is_empty() {
-            let shot = CameraShot {
-                subject: CameraSubject::Ghosts(self.playbacks.clone()),
-                seconds: common::REPLAY_SECS as f32 / common::REPLAY_SPEED,
-                caption: client::lang("pass.replay", &[&name]),
-            };
-            for &player in &viewers {
-                ctx.host.set_camera_shot(player, Some(&shot));
-            }
-        }
+        ctx.replay(&[scorer], 0, "pass.replay", &[&name]);
         let until = now + common::GOAL_SECS * TICKS_PER_SECOND;
         for i in 0..self.fighters.len() {
             if ctx.is_alive(self.fighters[i].player) {
                 self.pen(ctx, i, until);
             }
         }
-        self.step = Step::Goal(until);
+        // the goal that decides the game ends it: its replay is the one of the end
+        self.step = if common::decided(self.goals, self.elapsed(now)) {
+            Step::Over
+        } else {
+            Step::Goal(until)
+        };
         let [braise, givre] = self.goals.map(|g| g.to_string());
         let title = client::lang("pass.goal", &[]);
         let score = client::lang("pass.goal.score", &[&name, &braise, &givre]);
@@ -350,20 +312,12 @@ impl Passes {
         }
     }
 
-    /// Players of both sides dropped into the other goal in the same tick: no goal, everyone
-    /// waits in its pen a moment, and the point is played again from the bases.
-    fn both_scored(&mut self, ctx: &mut Ctx) {
+    /// Players of both sides, `scorers`, dropped into the other goal in the same tick: no goal,
+    /// everyone waits in its pen a moment, and the point is played again from the bases.
+    fn both_scored(&mut self, ctx: &mut Ctx, scorers: &[PlayerId]) {
         let now = ctx.now();
         self.end_point(ctx, PointEnd::Replayed);
-        for index in 0..self.fighters.len() {
-            let player = self.fighters[index].player;
-            if !ctx.is_alive(player) {
-                continue;
-            }
-            if let Some(ghost) = ctx.host.record_stop(player) {
-                self.ghosts.push(ghost);
-            }
-        }
+        ctx.replay(scorers, 0, "pass.both_scored", &[]);
         let until = now + BOTH_SCORED_SECS * TICKS_PER_SECOND;
         for index in 0..self.fighters.len() {
             if ctx.is_alive(self.fighters[index].player) {
@@ -538,19 +492,6 @@ impl Passes {
         }
     }
 
-    /// The replay is over: its ghosts go, and the players have their eyes back.
-    fn end_replay(&mut self, ctx: &mut Ctx) {
-        for player in ctx.connected() {
-            ctx.host.set_camera_shot(player, None);
-        }
-        for playback in self.playbacks.drain(..) {
-            ctx.host.stop_ghost(playback);
-        }
-        for ghost in self.ghosts.drain(..) {
-            ctx.host.forget_ghost(ghost);
-        }
-    }
-
     /// Each player of a point: out of its pen when its time is up, else into it after a fall or
     /// a drop into its own goal; a drop into the other goal scores, unless a player of the other
     /// side scored in the same tick too (`common::scoring`).
@@ -593,7 +534,11 @@ impl Passes {
         match common::scoring(scorers.iter().map(|&i| self.fighters[i].side)) {
             Scoring::Nobody => {}
             Scoring::Side(_) => self.goal(ctx, scorers[0]),
-            Scoring::Both => self.both_scored(ctx),
+            Scoring::Both => {
+                let scorers: Vec<PlayerId> =
+                    scorers.iter().map(|&i| self.fighters[i].player).collect();
+                self.both_scored(ctx, &scorers);
+            }
         }
     }
 }
@@ -660,8 +605,6 @@ impl Game for Passes {
             goals: [0; 2],
             start: 0,
             fighters: Vec::new(),
-            ghosts: Vec::new(),
-            playbacks: Vec::new(),
             flying: Vec::new(),
             road: Road::default(),
             point: Point::default(),
@@ -675,6 +618,8 @@ impl Game for Passes {
         settings.loadout = Some(vec![item(common::GREAVES_ITEM)]);
         settings.stage = MIDDLE;
         settings.stage_radius = (common::BASE_FAR + 2) as f32;
+        // each goal plays again, and the end of a game that ran out of time
+        settings.replay_secs = common::REPLAY_SECS;
         settings.teams = common::SIDE_NAMES.map(String::from).to_vec();
         settings.intro_goal = "pass.intro.goal".to_string();
         settings.intro_rules = vec![
@@ -750,7 +695,6 @@ impl Game for Passes {
                 goals: 0,
                 kills: 0,
                 penned: None,
-                recorded: 0,
                 fireballs: 0,
                 through: None,
             })
@@ -787,7 +731,6 @@ impl Game for Passes {
                 }
             }
             Step::Goal(until) if now >= until => {
-                self.end_replay(ctx);
                 if common::decided(self.goals, self.elapsed(now)) {
                     self.step = Step::Over;
                 } else {
@@ -863,10 +806,9 @@ impl Game for Passes {
             .collect()
     }
 
-    /// The players chose to play again, or a round begins: the bridges go, the replay too, and
-    /// the game forgets its players; `on_start` sets the rest again.
+    /// The players chose to play again, or a round begins: the bridges go, and the game forgets
+    /// its players; `on_start` sets the rest again.
     fn reset(&mut self, ctx: &mut Ctx) {
-        self.end_replay(ctx);
         self.drop_fireballs(ctx.host);
         self.clear_corridor(ctx);
         self.goals = [0; 2];
@@ -960,7 +902,7 @@ impl Gameplay for ThePass {
                 .get(event.player)
                 .is_some_and(|member| member.alive());
         if playing {
-            let now = self.kit.state().last_now.unwrap_or(0);
+            let now = self.kit.state().now();
             self.kit
                 .game_mut()
                 .fire(&mut ModHost, now, event.player, event.item);

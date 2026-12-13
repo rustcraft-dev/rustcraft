@@ -216,7 +216,7 @@ impl ClientWorldMap {
     pub fn unload_chunk(&mut self, chunk_pos: IVec3, commands: &mut Commands) {
         // The client sends no block: what the server would send from is forgotten here, not
         // walked again for each chunk that goes
-        self.blocks.forget_unsent();
+        self.blocks.forget_unsent_blocks();
         self.blocks.remove_chunk(chunk_pos);
         let group = group_of(chunk_pos);
         let Some(render) = self.render.get_mut(&group) else {
@@ -341,7 +341,11 @@ mod tests {
         queue.apply(&mut world);
 
         assert!(map.blocks.take_unsent_blocks().is_empty());
-        assert!(map.blocks.take_unsent_cracks().is_empty());
+        assert_eq!(
+            map.blocks.take_unsent_cracks().len(),
+            1,
+            "a crack of the same frame is still to be kept by the replays"
+        );
         assert_eq!(map.blocks.take_changed_blocks(), vec![changed]);
     }
 

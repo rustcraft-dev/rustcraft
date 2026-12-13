@@ -45,7 +45,7 @@ pub fn update_frame_inputs_system(
     frame_inputs.0.hotbar_slot = hotbar.selected;
     frame_inputs.0.view_mode = *view_mode;
     // The time the others are drawn at, where the server judges a blow on one of them
-    frame_inputs.0.remote_tick = clock.render_tick(time.elapsed_secs_f64());
+    frame_inputs.0.remote_tick = clock.live_tick(time.elapsed_secs_f64());
     // and how far behind it, which the cap of the rewind counts
     frame_inputs.0.interpolation_ms = (clock.interpolation_delay_secs() * 1000.0)
         .round()
@@ -451,12 +451,31 @@ pub fn first_and_third_person_view_system(
         RenderLayers::layer(0)
     };
     for children in &players {
-        // The body and every part of its model, which each draw a mesh
-        for body in bodies.iter_many(children) {
-            for entity in std::iter::once(body).chain(descendants.iter_descendants(body)) {
-                if current_layers.get(entity).ok().flatten() != Some(&layers) {
-                    commands.entity(entity).try_insert(layers.clone());
-                }
+        draw_bodies_on(
+            &layers,
+            children,
+            &bodies,
+            &descendants,
+            &current_layers,
+            &mut commands,
+        );
+    }
+}
+
+/// Has the body among the `children` of a player, and every part of its model, which each draw a
+/// mesh, drawn by the cameras of `layers`.
+pub fn draw_bodies_on(
+    layers: &RenderLayers,
+    children: &Children,
+    bodies: &Query<Entity, With<PlayerBody>>,
+    descendants: &Query<&Children>,
+    current_layers: &Query<Option<&RenderLayers>>,
+    commands: &mut Commands,
+) {
+    for body in bodies.iter_many(children) {
+        for entity in std::iter::once(body).chain(descendants.iter_descendants(body)) {
+            if current_layers.get(entity).ok().flatten() != Some(layers) {
+                commands.entity(entity).try_insert(layers.clone());
             }
         }
     }

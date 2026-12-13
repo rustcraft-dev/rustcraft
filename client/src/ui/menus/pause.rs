@@ -30,11 +30,15 @@ use crate::network::LocalSaves;
 use crate::player::CurrentPlayerMarker;
 use crate::state::{GameSet, GameState, KeyMap};
 use crate::ui::assets::{load_font, FONT_PATH, MONO_FONT_PATH};
+use crate::ui::hud::boss::BossBarRoot;
 use crate::ui::hud::chat::fade_chat_messages_system;
 use crate::ui::hud::claude::button::{spawn_claude_button, ClaudeButton};
+use crate::ui::hud::duel_bars::DuelBarsRoot;
 use crate::ui::hud::item_browser::browser_takes_escape;
 use crate::ui::hud::minimap::MinimapRoot;
 use crate::ui::hud::reticle::show_reticle;
+use crate::ui::hud::round_hud::RoundHudRoot;
+use crate::ui::hud::sidebar::SidebarRoot;
 use crate::ui::hud::waiting_room::{WaitingRoom, LOBBY_COMMAND, READY_COMMAND};
 use crate::ui::hud::{HudBottom, InventoryRoot, UIMode, UiDialog};
 use crate::ui::menus::death::DeathScreen;
@@ -1158,19 +1162,34 @@ fn close_pause_menu(
     }
 }
 
+/// What the HUD tells of a round of a mini-game as it is now.
+type OfTheRound = Or<(
+    With<RoundHudRoot>,
+    With<SidebarRoot>,
+    With<DuelBarsRoot>,
+    With<BossBarRoot>,
+)>;
+
 /// Hides the hotbar, its item name and the minimap under the overlays: nothing there concerns
-/// them, and the hint bar would cover the hotbar in part.
+/// them, and the hint bar would cover the hotbar in part. Under a replay too, with the score, the
+/// clock and the bars of the round: they tell of now, not of the moment shown.
 fn hide_hud_under_menus(
     overlays: Overlays,
+    replays: Option<Res<crate::replay::Replays>>,
     mut hud: Query<&mut Visibility, Or<(With<HudBottom>, With<MinimapRoot>)>>,
+    mut round: Query<&mut Visibility, (OfTheRound, Without<HudBottom>, Without<MinimapRoot>)>,
 ) {
-    let shown = if overlay_open(overlays) {
-        Visibility::Hidden
-    } else {
-        Visibility::Inherited
+    let shown = |hidden| match hidden {
+        true => Visibility::Hidden,
+        false => Visibility::Inherited,
     };
+    let replayed = replays.is_some_and(|replays| replays.plays());
+    let of_the_player = shown(replayed || overlay_open(overlays));
     for mut visibility in &mut hud {
-        visibility.set_if_neq(shown);
+        visibility.set_if_neq(of_the_player);
+    }
+    for mut visibility in &mut round {
+        visibility.set_if_neq(shown(replayed));
     }
 }
 

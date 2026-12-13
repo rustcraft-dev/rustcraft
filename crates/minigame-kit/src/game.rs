@@ -7,6 +7,7 @@ use rustcraft_modapi::{BlockEvent, GameMode, ItemId, LangText, PlayerId, Registr
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
 use crate::host::Host;
+use crate::kit::ReplayAsked;
 use crate::options::GameOption;
 
 /// The server's ticks in a second.
@@ -72,10 +73,10 @@ pub struct Settings {
     /// shows them at once. Their time is the results', which show for the rest of
     /// `ending_secs`.
     pub winners_secs: u32,
-    /// The last seconds of the round played again at half speed before the turn about the
-    /// winners, from the ways of the participants: the decisive moment, the last death when it
-    /// came within 2 seconds of the end, else the end itself. 0, by default, plays none; a game
-    /// that records its players' ways itself (`Host::record_start`) keeps it 0.
+    /// The last seconds of the round played again at half speed on every client before the turn
+    /// about the winners, as each saw them: the decisive moment, the last death when it came
+    /// within 2 seconds of the end, else the end itself. The moments a game asks for during the
+    /// round ([`Ctx::replay`]) are as long. 0, by default, plays none.
     pub replay_secs: u32,
     /// The accessories the game lends every player for as long as it is there, its accessory
     /// slots locked (`Host::lock_accessories`): lent at each arrival and each start, its own
@@ -253,14 +254,37 @@ pub struct Ctx<'a> {
     pub(crate) settings: &'a Settings,
     pub(crate) phase: Phase,
     pub(crate) now: u64,
+    /// The ticks the round stood still for its replays, which `now` does not count.
+    pub(crate) paused: u64,
+    pub(crate) replay: &'a mut Option<ReplayAsked>,
     /// The value of each option of the rules, by id.
     pub(crate) options: &'a [(String, String)],
 }
 
 impl Ctx<'_> {
-    /// The server's tick.
+    /// The tick of the round: the server's, but that it stands still while a replay plays, as
+    /// the round does.
     pub fn now(&self) -> u64 {
         self.now
+    }
+
+    /// Plays the last [`Settings::replay_secs`] again on the screen of every client, as each saw
+    /// them, until `tail` ticks from now (a death shows better with the fall after it; 0 for a
+    /// game that moves its players at once): a goal, the end of a round among those of the game.
+    /// `focus` is shown first, and `caption` names it, a key of the language files with its
+    /// arguments. The round stands still until every player saw enough (`/replayed`) or the
+    /// passes end: no tick of the game, no bot moves, [`Ctx::now`] and [`Ctx::elapsed_ticks`]
+    /// stop. Asked as the round ends, it is the replay of its end. Nothing without
+    /// `replay_secs`.
+    pub fn replay(&mut self, focus: &[PlayerId], tail: u64, caption: &str, args: &[&str]) {
+        *self.replay = Some(ReplayAsked {
+            end: self.now + self.paused + tail,
+            focus: focus.to_vec(),
+            caption: (
+                caption.to_string(),
+                args.iter().map(|arg| arg.to_string()).collect(),
+            ),
+        });
     }
 
     /// Where the round is.

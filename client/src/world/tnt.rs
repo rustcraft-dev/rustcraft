@@ -44,13 +44,13 @@ struct Blink;
 
 /// The light of a blast, which fades in `FLASH_SECONDS`.
 #[derive(Component, Debug)]
-struct Flash {
+pub struct Flash {
     age: f32,
 }
 
 /// How long the light of a blast lasts, and how bright it is at first.
 const FLASH_SECONDS: f32 = 0.35;
-const FLASH_INTENSITY: f32 = 4.0e7;
+pub const FLASH_INTENSITY: f32 = 4.0e7;
 
 /// The entity of each primed TNT drawn, by its id.
 #[derive(Resource, Default, Debug)]
@@ -365,6 +365,7 @@ fn fade_flashes(
 fn shake_the_camera(
     time: Res<Time>,
     mut shake: ResMut<CameraShake>,
+    eyes: Res<crate::replay::view::ReplayEyes>,
     mut camera: Query<&mut Transform, With<CameraController>>,
 ) {
     if shake.trauma <= 0.0 {
@@ -379,8 +380,11 @@ fn shake_the_camera(
         (t * 41.0 + 1.3).sin() * strength,
         (t * 29.0 + 2.1).sin() * strength * 0.5,
     );
-    for mut transform in &mut camera {
-        transform.rotation *= Quat::from_euler(EulerRot::YXZ, yaw, pitch, roll);
+    // through the eyes of a player of a replay, the eye was shaken as it was kept
+    if eyes.0.is_none() {
+        for mut transform in &mut camera {
+            transform.rotation *= Quat::from_euler(EulerRot::YXZ, yaw, pitch, roll);
+        }
     }
     shake.trauma = (shake.trauma - SHAKE_DECAY * dt).max(0.0);
 }

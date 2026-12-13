@@ -4,7 +4,7 @@ use crate::state::GameState;
 
 mod attitude;
 mod culling;
-mod dying;
+pub mod dying;
 mod fireball;
 mod fishing;
 mod giants;

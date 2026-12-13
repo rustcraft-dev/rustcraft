@@ -48,6 +48,8 @@ pub fn audio_plugin(app: &mut App) {
         .add_observer(click_on_activate)
         .add_observer(cues::refused_click)
         .add_systems(Startup, sounds::load_sound_library)
+        // what is asked for once the sounds of the frame were played too
+        .add_systems(Last, hush_under_the_cover)
         .add_systems(
             Update,
             sounds::load_pack_sounds
@@ -88,11 +90,25 @@ pub fn audio_plugin(app: &mut App) {
                 cues::credits_cue,
                 rc_audio::decoded::keep_decoded_sounds,
                 cues::place_sounds,
+                hush_under_the_cover,
                 playback::play_sounds,
                 playback::play_named_sounds,
             )
                 .chain(),
         );
+}
+
+/// Plays nothing of what leads to a pass of a replay, which no one sees either
+/// (`replay::Playing::covered`).
+fn hush_under_the_cover(
+    replays: Res<crate::replay::Replays>,
+    mut sounds: ResMut<Messages<PlaySound>>,
+    mut named: ResMut<Messages<PlayNamedSound>>,
+) {
+    if (replays.playing.as_ref()).is_some_and(|playing| playing.covered()) {
+        sounds.clear();
+        named.clear();
+    }
 }
 
 /// A grunt for every hurt of the local player.

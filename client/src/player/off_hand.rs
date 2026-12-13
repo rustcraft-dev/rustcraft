@@ -18,6 +18,7 @@ use super::model::{BodyPart, PlayerAnimation};
 use super::CurrentPlayerMarker;
 use crate::camera::{CameraController, FOV_DEGREES};
 use crate::portal::VIEW_MODEL_LAYER;
+use crate::replay::view::ReplayEyes;
 
 /// The item a player holds in its off hand.
 #[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -139,10 +140,17 @@ pub fn spawn_off_hand_view_model(
 
 /// Moves the off hand's view model: down and up to change the item, with the walk, and pushed
 /// forward by a use of the off hand. Seen in first person only, while the player lives and its
-/// off hand holds an item: an empty left hand stays out of sight.
+/// off hand holds an item: an empty left hand stays out of sight. Through the eyes of a player of
+/// a replay (`ReplayEyes`), it is that player's.
 pub fn move_the_off_hand(
     time: Res<Time>,
-    player: Query<(&Player, &PlayerAnimation, &OffHandItem), With<CurrentPlayerMarker>>,
+    players: Query<(
+        &Player,
+        &PlayerAnimation,
+        &OffHandItem,
+        &super::hand::HeldItem,
+    )>,
+    (me, eyes): (Query<Entity, With<CurrentPlayerMarker>>, Res<ReplayEyes>),
     view_mode: Res<ViewMode>,
     away: Res<crate::camera::staging::CameraAway>,
     mut roots: Query<
@@ -151,18 +159,23 @@ pub fn move_the_off_hand(
     >,
     mut holders: Query<(&mut ItemHolder, &mut Transform), Without<OffHandViewModel>>,
     viewfinder: Option<Res<crate::photo::Viewfinder>>,
-    main_hand: Query<&super::hand::HeldItem, With<CurrentPlayerMarker>>,
 ) {
-    let Ok((player, animation, held)) = player.single() else {
+    let Some((player, animation, held, main_hand)) =
+        (eyes.0.or(me.single().ok())).and_then(|entity| players.get(entity).ok())
+    else {
         return;
     };
     let alive = !player.is_dead();
     // behind a photo camera raised, the eye sees no hand
     let away = away.0 || viewfinder.is_some_and(|viewfinder| viewfinder.raised());
+    let (view_mode, away) = match eyes.0 {
+        Some(_) => (ViewMode::FirstPerson, false),
+        None => (*view_mode, away),
+    };
     for (mut motion, mut transform, mut visibility, children) in &mut roots {
         let used = alive && animation.used(Hand::Off);
         motion.advance(held.item(), used, time.delta_secs());
-        visibility.set_if_neq(if off_hand_shown(alive, *view_mode, away, motion.shown) {
+        visibility.set_if_neq(if off_hand_shown(alive, view_mode, away, motion.shown) {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -171,7 +184,7 @@ pub fn move_the_off_hand(
             motion.enchanted = held.enchanted;
         }
         // A shield in the off hand comes up before the eye while it is raised
-        let main = main_hand.single().ok().and_then(|held| held.item());
+        let main = main_hand.item();
         let shielding = super::hand::shield_hand(player, main, held.item()) == Some(Hand::Off)
             && motion.shown == Some(ItemId::Shield);
         motion.raise_shield(shielding, time.delta_secs());

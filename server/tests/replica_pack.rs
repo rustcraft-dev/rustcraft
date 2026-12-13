@@ -188,6 +188,24 @@ fn wait_hub(
     }
 }
 
+/// Runs the tick `now` of the server. The replay of a round that starts is skipped at once, every
+/// player saying it saw enough: gives how many started.
+fn one_tick(now: u64, mods: &mut Mods, world_map: &mut ServerWorldMap) -> usize {
+    mods.tick(now, world_map);
+    mods.end_tick();
+    let sent = mods.take_replays();
+    let starts = sent
+        .iter()
+        .any(|(_, view)| view.as_ref().is_some_and(|view| view.votes == 0));
+    if starts {
+        let players: Vec<u64> = world_map.players.keys().copied().collect();
+        for player in players {
+            mods.run_command("replayed", player, world_map);
+        }
+    }
+    usize::from(starts)
+}
+
 /// A server of Replica reporting to `hub`, the content in `content`, with the chunks of the box
 /// and of the first two plots.
 fn replica_server(content: &Path, hub: &testing::FakeHub) -> (Mods, ServerWorldMap) {
@@ -296,10 +314,11 @@ fn a_game_of_replica_from_the_waiting_to_the_lobby() {
     // The countdown of 20 s, the intro of 5 s, then the first round: each player on its plot,
     // the model shown
     let mut now = 0;
+    let replays = std::cell::Cell::new(0);
     let mut tick = |ticks: u64, mods: &mut Mods, world_map: &mut ServerWorldMap| {
         for _ in 0..ticks {
             now += 1;
-            mods.tick(now, world_map);
+            replays.set(replays.get() + one_tick(now, mods, world_map));
         }
     };
     tick((20 + 5) * 20 + 1, &mut mods, &mut world_map);
@@ -409,7 +428,8 @@ fn a_game_of_replica_from_the_waiting_to_the_lobby() {
         waited += 1;
         assert!(waited <= 15, "Bob hurries");
     }
-    tick(5 * 20 + 1, &mut mods, &mut world_map);
+    // a tick more or two for its replay, skipped
+    tick(5 * 20 + 3, &mut mods, &mut world_map);
     let next = model(&world_map);
     assert!(next.len() >= 7, "a model of the second round: {next:?}");
     assert_ne!(next, shown, "another model");
@@ -439,6 +459,7 @@ fn a_game_of_replica_from_the_waiting_to_the_lobby() {
         assert!(waited <= 4 * (5 + 75 + 5) + 5, "the five rounds end");
     }
     assert!(mods.take_notices().is_empty(), "the pack still runs");
+    assert_eq!(replays.get(), 5, "each round plays again once");
     let [results] = &bodies(&hub, "POST /v1/network/results")[..] else {
         panic!("the results once");
     };
@@ -518,7 +539,7 @@ fn alone_replica_starts_on_start_and_wins_nothing() {
     let mut tick = |ticks: u64, mods: &mut Mods, world_map: &mut ServerWorldMap| {
         for _ in 0..ticks {
             now += 1;
-            mods.tick(now, world_map);
+            one_tick(now, mods, world_map);
         }
     };
     tick((3 + 5) * 20 + 1, &mut mods, &mut world_map);
@@ -571,7 +592,7 @@ fn alone_replica_plays_again_on_cleared_plots_and_both_games_are_reported() {
     let mut tick = |ticks: u64, mods: &mut Mods, world_map: &mut ServerWorldMap| {
         for _ in 0..ticks {
             now += 1;
-            mods.tick(now, world_map);
+            one_tick(now, mods, world_map);
         }
     };
     let mut transfers = PendingTransfers::with_tokens();
@@ -676,7 +697,7 @@ fn replica_takes_back_a_player_fallen_into_a_hollow_build() {
     let mut tick = |ticks: u64, mods: &mut Mods, world_map: &mut ServerWorldMap| {
         for _ in 0..ticks {
             now += 1;
-            mods.tick(now, world_map);
+            one_tick(now, mods, world_map);
         }
     };
     tick((3 + 5) * 20 + 1, &mut mods, &mut world_map);

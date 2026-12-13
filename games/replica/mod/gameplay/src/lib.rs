@@ -41,6 +41,9 @@ const MIDDLE: Vec3 = Vec3 {
     z: common::BUILD_Z as f32,
 };
 
+/// How much of the end of a round plays again once it is scored, in seconds: the last blocks.
+const REPLAY_SECS: u32 = 5;
+
 /// What the game is doing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Step {
@@ -299,6 +302,7 @@ impl Replica {
     /// The time is up, or every copy is perfect: the others are scored as they stand.
     fn end_building(&mut self, ctx: &mut Ctx) {
         let mut summary = Vec::new();
+        let mut scored_now = Vec::new();
         for index in 0..self.builders.len() {
             let player = self.builders[index].player;
             if !ctx.is_alive(player) {
@@ -335,13 +339,23 @@ impl Replica {
             );
             ctx.host.action_bar_lang(player, &text);
             summary.push(format!("{} {accuracy}% (+{points})", ctx.name(player)));
+            scored_now.push((std::cmp::Reverse(points), player));
         }
+        // the last blocks laid play again, the best copy of the round first
+        scored_now.sort();
+        let focus: Vec<PlayerId> = scored_now.iter().map(|&(_, player)| player).collect();
+        ctx.replay(&focus, 0, "minigame.shot.replay", &[]);
         ctx.tell_all_lang(&client::lang(
             "replica.chat.summary",
             &[&(self.round + 1).to_string(), &summary.join(", ")],
         ));
         client::play_sound("player/level_up", MIDDLE, 1.0);
-        self.step = Step::Scores;
+        // the last round ends the game: its replay is the one of the end
+        self.step = if self.round + 1 < ROUNDS {
+            Step::Scores
+        } else {
+            Step::Over
+        };
         self.until = ctx.elapsed_ticks() + common::SCORE_SECS * TICKS_PER_SECOND;
     }
 
@@ -480,6 +494,7 @@ impl Game for Replica {
             rule("gold_ingot", "replica.intro.bonus"),
             rule("gold_block", "replica.intro.rounds"),
         ];
+        settings.replay_secs = REPLAY_SECS;
         settings
     }
 
@@ -540,11 +555,7 @@ impl Game for Replica {
                 }
             }
             Step::Scores if now >= self.until => {
-                if self.round + 1 < ROUNDS {
-                    self.begin_round(ctx, self.round + 1);
-                } else {
-                    self.step = Step::Over;
-                }
+                self.begin_round(ctx, self.round + 1);
             }
             _ => {}
         }

@@ -156,6 +156,8 @@ struct Game {
     mods: Mods,
     world_map: ServerWorldMap,
     now: u64,
+    /// The replays of its rounds, each skipped at once by its players.
+    replays: usize,
 }
 
 impl Game {
@@ -228,6 +230,7 @@ impl Game {
             mods,
             world_map,
             now: 0,
+            replays: 0,
         }
     }
 
@@ -237,6 +240,26 @@ impl Game {
             self.mods.set_now(self.now);
             self.mods.tick(self.now, &mut self.world_map);
             self.mods.events(&mut self.world_map);
+            self.mods.end_tick();
+            self.skip_the_replay();
+        }
+    }
+
+    /// Every player saw enough of the replay of a round as soon as it is sent (`/replayed`): the
+    /// round goes on at the next tick.
+    fn skip_the_replay(&mut self) {
+        let sent = self.mods.take_replays();
+        let starts = |(_, view): &(_, Option<shared::messages::ReplayView>)| {
+            view.as_ref().is_some_and(|view| view.votes == 0)
+        };
+        if !sent.iter().any(starts) {
+            return;
+        }
+        self.replays += 1;
+        let players: Vec<u64> = self.world_map.players.keys().copied().collect();
+        for player in players {
+            self.mods
+                .run_command("replayed", player, &mut self.world_map);
         }
     }
 
@@ -527,6 +550,7 @@ fn a_duel_in_the_cage_where_each_hit_throws_farther_and_the_centre_takes_a_round
             (account(2).to_string(), 2, false, 0),
         ]
     );
+    assert_eq!(game.replays, 4, "each round played again, once");
     // the players put out and the rounds won, for the trophies and the challenges
     assert_eq!(
         stats(&hub),

@@ -233,6 +233,7 @@ impl Clock {
                 for &player in players {
                     mods.run_command("replayed", player, world_map);
                 }
+                self.tick(1, mods, world_map);
                 return waited;
             }
             self.tick(1, mods, world_map);
@@ -430,10 +431,8 @@ fn a_game_of_collapse_from_the_waiting_to_the_lobby() {
             assert_eq!(feet(&world_map, id), Vec3::new(0.5, 65.0, 0.5), "{id}");
         }
         assert_eq!(block_at(&world_map, IVec3::new(0, 50, 0)), None, "cleared");
-        if round == 3 {
-            // the end of the game plays again
-            clock.replay(&[1, 2, 3], &mut mods, &mut world_map);
-        }
+        // each round plays again, the last one among them
+        clock.replay(&[1, 2, 3], &mut mods, &mut world_map);
         if round < 3 {
             // the next round, 5 s later
             clock.tick(5 * 20, &mut mods, &mut world_map);
@@ -591,12 +590,10 @@ fn a_duel_of_collapse_counts_the_seconds_up() {
         world_map.players.get_mut(&faller).unwrap().position.y = 10.0;
         clock.tick(2, &mut mods, &mut world_map);
         assert_eq!(feet(&world_map, 1), Vec3::new(0.5, 65.0, 0.5), "round over");
-        if round == 2 {
-            // The last fall of the game plays again on the client of each player, the floors
-            // as they were: gone from the world, not from what the client received
-            clock.replay(&[1, 2], &mut mods, &mut world_map);
-            assert_eq!(block_at(&world_map, IVec3::new(-8, 50, 0)), None);
-        }
+        // The last fall of each round plays again on the client of each player, the floors as
+        // they were: gone from the world, not from what the client received
+        clock.replay(&[1, 2], &mut mods, &mut world_map);
+        assert_eq!(block_at(&world_map, IVec3::new(-8, 50, 0)), None);
         assert!(mods.take_notices().is_empty(), "the pack still runs");
         if round < 2 {
             clock.tick(5 * 20, &mut mods, &mut world_map);
@@ -637,6 +634,7 @@ fn two_players_play_again_on_the_floors_laid_again() {
         clock.tick(3 * 20, &mut mods, &mut world_map);
         world_map.players.get_mut(&2).unwrap().position.y = 10.0;
         clock.tick(2, &mut mods, &mut world_map);
+        clock.replay(&[1, 2], &mut mods, &mut world_map);
         if round < 2 {
             clock.tick(5 * 20, &mut mods, &mut world_map);
         }
@@ -752,11 +750,10 @@ fn a_best_of_3_of_collapse_with_walls_only() {
             assert!(walls_up(&world_map), "game {game}, round {round}: walls");
             world_map.players.get_mut(&2).unwrap().position.y = 10.0;
             clock.tick(2, &mut mods, &mut world_map);
+            // the last fall of the round plays again
+            clock.replay(&[1, 2], &mut mods, &mut world_map);
             if round < 2 {
                 clock.tick(5 * 20, &mut mods, &mut world_map);
-            } else {
-                // the last fall of the game plays again
-                clock.replay(&[1, 2], &mut mods, &mut world_map);
             }
         }
         wait_hub(

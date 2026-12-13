@@ -19,6 +19,7 @@ use super::off_hand::OffHandHolder;
 use super::{CurrentPlayerMarker, PlayerTeams};
 use crate::portal::particles::Particle;
 use crate::portal::VIEW_MODEL_LAYER;
+use crate::replay::view::ReplayEyes;
 use crate::state::GameState;
 
 /// How long a trail is drawn after a swing, in seconds: most of the strike of the arm.
@@ -211,7 +212,7 @@ pub fn draw_trails(
     holders: Query<(Entity, &ItemHolder), Without<OffHandHolder>>,
     blades: Query<&GlobalTransform, With<HeldItemMesh>>,
     frame: Query<(Entity, &GlobalTransform), With<ViewModelFrame>>,
-    view_mode: Res<ViewMode>,
+    (view_mode, eyes): (Res<ViewMode>, Res<ReplayEyes>),
     mut looks: ResMut<TrailLooks>,
     meshes: Option<ResMut<Assets<Mesh>>>,
     materials: Option<ResMut<Assets<StandardMaterial>>>,
@@ -227,7 +228,7 @@ pub fn draw_trails(
             commands.entity(entity).remove::<Trail>();
             continue;
         }
-        let in_view = local && *view_mode == ViewMode::FirstPerson;
+        let in_view = eyes.are_of(entity, local, *view_mode);
         let tip = blade_tip(entity, in_view, &children, &holders, &blades, &frame);
         let Some((tip, frame)) = tip else {
             continue;
@@ -278,7 +279,7 @@ pub fn glow_charges(
     holders: Query<(Entity, &ItemHolder), Without<OffHandHolder>>,
     blades: Query<&GlobalTransform, With<HeldItemMesh>>,
     frame: Query<(Entity, &GlobalTransform), With<ViewModelFrame>>,
-    view_mode: Res<ViewMode>,
+    (view_mode, eyes): (Res<ViewMode>, Res<ReplayEyes>),
     mut looks: ResMut<TrailLooks>,
     mut since: Local<HashMap<Entity, f32>>,
     meshes: Option<ResMut<Assets<Mesh>>>,
@@ -300,7 +301,7 @@ pub fn glow_charges(
             continue;
         }
         *wait = GLOW_EVERY;
-        let in_view = local && *view_mode == ViewMode::FirstPerson;
+        let in_view = eyes.are_of(entity, local, *view_mode);
         let Some((tip, frame)) = blade_tip(entity, in_view, &children, &holders, &blades, &frame)
         else {
             continue;

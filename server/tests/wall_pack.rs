@@ -130,6 +130,8 @@ struct Game {
     mods: Mods,
     world_map: ServerWorldMap,
     now: u64,
+    /// The replays of its rounds, each skipped at once by its players.
+    replays: usize,
 }
 
 impl Game {
@@ -201,6 +203,7 @@ impl Game {
             mods,
             world_map,
             now: 0,
+            replays: 0,
         }
     }
 
@@ -223,6 +226,26 @@ impl Game {
                 shared::players::pushing::push_by_movers(player, chunks, tick, span);
             }
             self.mods.tick(self.now, &mut self.world_map);
+            self.mods.end_tick();
+            self.skip_the_replay();
+        }
+    }
+
+    /// Every player saw enough of the replay of a round as soon as it is sent (`/replayed`): the
+    /// round goes on at the next tick.
+    fn skip_the_replay(&mut self) {
+        let sent = self.mods.take_replays();
+        let starts = |(_, view): &(_, Option<shared::messages::ReplayView>)| {
+            view.as_ref().is_some_and(|view| view.votes == 0)
+        };
+        if !sent.iter().any(starts) {
+            return;
+        }
+        self.replays += 1;
+        let players: Vec<u64> = self.world_map.players.keys().copied().collect();
+        for player in players {
+            self.mods
+                .run_command("replayed", player, &mut self.world_map);
         }
     }
 
@@ -429,6 +452,7 @@ fn a_duel_on_the_wall_from_the_waiting_end_in_the_lobby() {
             (account(2).to_string(), 2, false, 0),
         ]
     );
+    assert_eq!(game.replays, 2, "each round played again, once");
 
     // The results show a while, then everyone goes back to the lobby
     game.tick(20);

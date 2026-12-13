@@ -120,6 +120,14 @@ impl RawClient {
         progress.answers[before].clone()
     }
 
+    /// Says `line` in the chat, or runs it as a command, without waiting for the answer: on a
+    /// server whose clock is held, it comes with the next ticks.
+    pub fn say(&self, line: &str) {
+        self.orders
+            .send(Order::Say(line.to_string()))
+            .expect("the raw client is running");
+    }
+
     /// Plays as a game does from now on: one numbered input at each tick of the server it is told
     /// of (`PlayerSnapshot::tick`), `INPUT_BUFFER_TARGET` ahead at first, each packet carrying
     /// again the last `INPUT_REDUNDANCY` inputs not acknowledged. Paced by the server's ticks, not

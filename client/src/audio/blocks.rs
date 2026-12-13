@@ -154,7 +154,13 @@ pub fn block_sounds(
     // When the local player last changed each block
     mut local_changes: Local<HashMap<IVec3, f32>>,
     mut last_dig: Local<Option<f32>>,
+    replays: Option<Res<crate::replay::Replays>>,
 ) {
+    // a replay takes the map back to its start, or gives it back
+    if replays.is_some_and(|replays| replays.turning) {
+        changes.clear();
+        return;
+    }
     let now = time.elapsed_secs();
     local_changes.retain(|_, at| now - *at < ECHO_WINDOW_SECS);
 

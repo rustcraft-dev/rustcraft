@@ -280,9 +280,20 @@ fn apply_block_update(
     }
 }
 
+/// The tick a message of the unreliable snapshot channel is of, which no resend holds back.
+fn arrival_tick(message: &ServerToClientMessage) -> Option<u64> {
+    match message {
+        ServerToClientMessage::PlayerSnapshot(snapshot) => Some(snapshot.tick),
+        ServerToClientMessage::MobMotions(motions) => Some(motions.tick),
+        ServerToClientMessage::ItemMotions(motions) => Some(motions.tick),
+        ServerToClientMessage::VehicleMotions(motions) => Some(motions.tick),
+        _ => None,
+    }
+}
+
 /// Takes the arrival of a snapshot of the server's real-time tick `tick` into the clock the
-/// others are drawn on (`RemoteClock`): those of the unreliable snapshot channel only, which no
-/// resend holds back.
+/// others are drawn on (`RemoteClock`): as it comes (`arrival_tick`), not as a replay applies it
+/// again.
 fn observe(clock: &mut Option<(&mut RemoteClock, f64)>, tick: u64) {
     if let Some((clock, now)) = clock {
         clock.observe(*now, tick);
@@ -327,8 +338,10 @@ pub fn update_world_from_network(
 ) {
     shared::perf_scope!("client.net.apply_messages");
     // What a replay applies first (`crate::replay`): its frames due, or the world given back and
-    // what came meanwhile; each kept on the tape or not
-    let mut messages = replays.take_feed();
+    // what changed its map meanwhile. Each message comes with whether the tape keeps it
+    let mut messages: Vec<_> = (replays.take_feed().into_iter())
+        .map(|message| (message, false))
+        .collect();
     // the players spawned before their snapshots
     for channel in [
         STC_GAMEPLAY_CHANNEL,
@@ -336,25 +349,13 @@ pub fn update_world_from_network(
         STC_SNAPSHOT_CHANNEL,
     ] {
         while let Some(Ok(msg)) = client.receive_game_message_by_channel(channel) {
-            // While a replay plays, the world it draws waits; the player of this client keeps
-            // its own state, which its prediction needs
-            if replays.plays() && crate::replay::tape::held_in_a_replay(&msg) {
-                if let ServerToClientMessage::PlayerSnapshot(snapshot) = &msg {
-                    if snapshot.own.is_some() {
-                        messages.push((
-                            ServerToClientMessage::PlayerSnapshot(
-                                shared::messages::PlayerSnapshot {
-                                    others: Vec::new(),
-                                    ..snapshot.clone()
-                                },
-                            ),
-                            false,
-                        ));
-                    }
-                }
-                replays.held.push(msg);
-                continue;
+            if let Some(tick) = arrival_tick(&msg) {
+                observe(&mut clock, tick);
             }
+            // While a replay plays, the world it draws waits
+            let Some(msg) = replays.hold(msg) else {
+                continue;
+            };
             let kept = !replays.plays();
             messages.push((msg, kept));
         }
@@ -362,7 +363,7 @@ pub fn update_world_from_network(
     decoding.receive(client);
     // The edits the server acknowledged long ago without restating their cells (their input
     // lost) are given up, with the server's word held on them
-    if let Some(ledger) = own.ledger.as_deref_mut() {
+    if let Some(ledger) = own.ledger.as_deref_mut().filter(|_| !replays.plays()) {
         for update in ledger.give_up(own.acknowledged) {
             if let Some(update) = decoding.order.arrive(update) {
                 apply_block_update(world, ev_block_changed, update);
@@ -381,10 +382,9 @@ pub fn update_world_from_network(
                 let Some(msg) = decoding.next(budget.get_or_insert_with(ApplyBudget::new)) else {
                     break;
                 };
-                if replays.plays() {
-                    replays.held.push(msg);
+                let Some(msg) = replays.hold(msg) else {
                     continue;
-                }
+                };
                 (msg, true)
             }
         };
@@ -477,7 +477,6 @@ pub fn update_world_from_network(
                 }
             }
             ServerToClientMessage::MobMotions(motions) => {
-                observe(&mut clock, motions.tick);
                 for (id, position, rotation) in motions.iter() {
                     mobs.motion(id, motions.tick, position, rotation);
                 }
@@ -495,11 +494,6 @@ pub fn update_world_from_network(
                 mobs.out_of_view(id);
             }
             ServerToClientMessage::PlayerSnapshot(snapshot) => {
-                // while a replay plays, the clock of the others follows its ticks, never those
-                // of the state of this client's player that keeps coming
-                if !(replays.plays() && snapshot.own.is_some()) {
-                    observe(&mut clock, snapshot.tick);
-                }
                 news.snapshot(snapshot);
             }
             ServerToClientMessage::PlayerState(view) => {
@@ -546,7 +540,6 @@ pub fn update_world_from_network(
                 ev_dropped_items.write(update);
             }
             ServerToClientMessage::ItemMotions(motions) => {
-                observe(&mut clock, motions.tick);
                 ev_item_motions.write(motions);
             }
             ServerToClientMessage::ChatMessage(message) => {
@@ -764,7 +757,6 @@ pub fn update_world_from_network(
                 commands.write_message(crate::vehicles::VehicleNewsSeen(news));
             }
             ServerToClientMessage::VehicleMotions(motions) => {
-                observe(&mut clock, motions.tick);
                 commands.write_message(crate::vehicles::VehicleMotionsSeen(motions));
             }
             ServerToClientMessage::PlanetClock(clock) => {

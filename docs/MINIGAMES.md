@@ -181,27 +181,48 @@ month's layout (those near the box alone, whose ground the players have); none l
 `winners_secs` (3 s; 0 for none), its name under it, before the results show: they take the
 rest of `ending_secs`, whose countdown counts the whole of it. The screen is in bands meanwhile;
 the jump key skips a shot, the results at once. The body stays where it is and still moves.
-A game may replay the decisive moment first (`Settings::replay_secs`, 0 by default; 3 in The
-Cage, Collapse, The Wall, Bombercraft and Bed Wars), at the end of every round, those of a series
-too: the kit keeps the moment of each death, and at the end names a window of the round's ticks
-to every client (`Host::set_replay`, `ServerToClientMessage::Replay`): the last death and a second
-after it, with the one who died and its killer first, when it came at most 2 s before the end
-(`MOMENT_FRESH_TICKS`), else the last seconds with the winners first. Each client plays the
-window again from what it received and applied in it (`client/src/replay`): the same messages,
-in the same order, through the code that applied them in the game, at half speed
-(`REPLAY_SPEED`), over the world as it was at the start of the window, its blocks set back and
-changed again as they were. So a replay shows everything the game showed: the players with what
-they held, their armour, their poses (a roll, a guard, a bow drawn), their health and their
-deaths, the mobs, the projectiles, the dropped items, the TNT, the blocks; and the player of the
-client as the others saw it. A panel shows each player's hearts at the moment shown, and the
-camera follows a player from behind or through its eyes. It plays [`REPLAY_PASSES`] times, or
-less once every human connected said they saw enough (`/replayed`, the key of `ToggleReady`);
-the turn about the winners follows it. Once it ends, everyone sees the world as it is again, and
-what came meanwhile. A player can save it (`<game folder>/replays/`) and watch it again from the
-Replays screen of the main menu. A game that records its players itself keeps it 0: The Maze
-(its ghosts of a best run stay ghosts), and The Pass, which replays each goal itself
-(`ghosts::play_replay`). Replica keeps it 0, as its rounds are decided by the copies scored, not
-by a moment of the players, and The Descent too.
+**The replays.** A game may play its decisive moments again (`Settings::replay_secs`, how long
+they are; 0 by default, none; 5 in The Pass and Replica, 3 in The Cage, Collapse, The Wall, The Orb, Bombercraft,
+Bed Wars and The Room Without Up). `Ctx::replay(focus, tail, caption, args)` asks for one, at each goal or at the end of
+each round of a game of several: the last `replay_secs` until `tail` ticks from now (a death shows
+better with the fall after it; 0 for a game that moves its players at once), never from before the
+last replay, `focus` shown first under `caption`. The round stands still meanwhile: no `on_tick`, no
+bot moves, and `Ctx::now` and `Ctx::elapsed_ticks` stop (a mod that reads the clock of the kit out
+of its hooks takes `KitState::now`, not `last_now`). At the end of a round, a game that asked for
+none gets that of the end: the kit keeps the moment of each death, and plays the last one and a
+second after it, with the one who died and its killer first, when it came at most 2 s before the
+end (`MOMENT_FRESH_TICKS`), else the last seconds with the winners first.
+
+The kit names the window, in ticks, to every client (`Host::set_replay`,
+`ServerToClientMessage::Replay`). Each client keeps a tape of its last minute (`client/src/replay`):
+for each of its frames, the messages it applied, what changed in its map (the blocks, the cracks,
+the chunks it unloaded), where its own player and its eye were, and how each player stood. It plays
+the frames of the window again, at half speed (`REPLAY_SPEED`), from the scene as it was then,
+through the code that drew them in the game: so a replay shows everything the game showed, as this
+client saw it: the players with what they held, their armour, their poses (a roll, a dodge, a guard,
+a bow drawn), their health and their deaths, the mobs, the projectiles, the dropped items, the TNT,
+the blocks and the cracks in them, the movers, the weather. Each pass starts on a short cut to
+black, under which what happened up to two seconds before plays first, so that its first picture has
+the smoke and the shake of it. A new message must say what it is to a replay
+(`tape::role`, which has no default). A panel shows each player's hearts at the moment shown, and
+the camera follows a player from behind or through its eyes, its hand and what it holds before it
+(the key of `ToggleViewMode`; the key of `SpectateNext` for the next player). It plays
+`REPLAY_PASSES` (3) times, or less once **every** human player of the round said it saw enough
+(`/replayed`, the key of `ToggleReady`). Each client plays the passes at its own clock and says when
+they are over (`/replayed over`, by itself): the round goes on once each player did one or the
+other, or after `REPLAY_PATIENCE` (4) times more than the passes should take, for a client that says
+nothing: a screen too slow to draw each frame of the game plays them slower, and skips none. At the
+end of a round the turn about the winners follows it. Once it ends, everyone sees the world as it is
+again, and what came meanwhile. A player can save it (`<game folder>/replays/`) and watch it again
+from the Replays screen of the main menu.
+
+The games of a run or of a score keep it 0: the Maze and the Chambers (their ghosts of a best run
+stay ghosts), The Descent, Overload, The Pit, La Ligne Rouge, Vertigo, The Skyway and Skyblock.
+`client/src/e2e/replay_pass.rs` is its proof: a duel of The Pass, in both variants, of which every
+frame of the window of a goal, scored by one player then by the other, is compared with the same frame
+of the replay, in each of its passes, from behind and through the eyes of each player, then in the
+replay saved and watched from the menu: the places, the looks, the limbs of the models (a roll, a
+dodge, a slide), the hands, the hearts, the projectiles, the blocks and their cracks.
 
 `Game::hud` makes the bar: by default the clock of the round, each participant when they are 6 or
 fewer (else how many are left), and with teams how many are left of each. A player's colour is
@@ -551,7 +572,8 @@ A round shows the model for 5 s (adventure, title `replica.look` over the model'
 gives each player, in survival, the wool of the model and one more of each colour, for 15 s and
 1.5 s a block (`replica.build`). A perfect copy ends its player's round at once (`replica.perfect`),
 and leaves the others `HURRY_SECS` (15 s) at most (`replica.hurry`); the round ends when time is up
-or every copy is perfect, is scored for 5 s, and the plots are cleared for the next. The best total
+or every copy is perfect, its last blocks play again (`Ctx::replay`, the best copy first), it is
+scored for 5 s, and the plots are cleared for the next. The best total
 after the fifth wins (`won`, `score` the total); alone, a game is practice and wins nothing. Nobody
 is out: a fall or a death takes back to the plot.
 
@@ -617,9 +639,9 @@ this round and of each player's score in its mode (the walls passed, the rounds 
 time survived; `wall.hud.solo`, `duel`, `melee`), and in the results the walls passed, the rounds
 won (`wall.results.walls`, `rounds`) or the time survived. Its own countdown of each round
 (`READY_SECS`) follows the kit's intro. `Game::reset` takes the walls and the lane away and lays
-the platform again at its widest, as the worldgen did. Before the turn about the winner, the
-push off the platform that ended the last round plays again (`replay_secs` 3), the walls drawn
-as they swept it. `server/tests/wall_pack.rs` plays a duel
+the platform again at its widest, as the worldgen did. The push off
+the platform that ended a round plays again after each (`Ctx::replay`), the walls drawn as they
+swept it. `server/tests/wall_pack.rs` plays a duel
 (one in the doorway goes through, the other is pushed off and loses the round, two rounds and the
 results), a game alone, and a game alone played again on the platform laid again;
 `server/tests/movers.rs` a push predicted over a delayed link and a stalled client, and two walls
@@ -647,8 +669,8 @@ A player who falls below the last floor is out, to the box (`floor.fell`, or `fl
 death), with the time it held. The round ends at one up or none (a draw) or at its time, with a title (`floor.round_won`, `floor.round_lost`,
 `floor.round_draw`) and its points (`floor.points`); the floors are cleared and laid again for the
 next one, 5 s later (`Floor::lay_floors`, the one place a round is reset; `reset`, on Play
-again, lays them whole as the worldgen did). Before the turn about the winner, the last fall
-plays again (`replay_secs` 3), over the floors as they were before the game cleared them. The
+again, lays them whole as the worldgen did). The last fall of each
+round plays again first (`Ctx::replay`), over the floors as they were before the game cleared them. The
 intro card gives the goal and three rules
 (`floor.intro.*`), the bar at the top the time left of the round (red over its last 10 s) and
 each player's points so far, and the results each player's points (`floor.results.points`). A
@@ -680,14 +702,14 @@ changes the variant itself.
 | `start`, `pen` | the starts of a point at the front of a base (four places 2 apart, facing the corridor), and the places over them in the pen |
 | `check` | what the feet of a player mean: a block down into a goal's hole (which only its opening leads to, the shaft walled by the base) scores for its side when it is the other side's goal (`Scored`), and nothing when it is its own (`OwnGoal`); under `FALL_Y` it fell (`Fell`) |
 | `scoring` | who scores in a tick, from the sides of all the players who dropped into the other goal in it: one side, or both, when the point is played again |
-| `decided`, `placements`, `won`, `replay_from`, `sidebar` | the first side to `GOALS_TO_WIN` (5) wins, or the side with more after `TIME_LIMIT_SECS` (10 minutes), a tie being a draw; the replay plays the last `REPLAY_SECS` (3) of the point; the side panel with the goals of each side, the time left and each player's goals and kills, and its fireballs left in Breach |
+| `decided`, `placements`, `won`, `sidebar` | the first side to `GOALS_TO_WIN` (5) wins, or the side with more after `TIME_LIMIT_SECS` (10 minutes), a tie being a draw; the side panel with the goals of each side, the time left and each player's goals and kills, and its fireballs left in Breach |
 | `Variant`, `blast_damage` | the variants and what each gives a point (`wool`, `fireballs`); the damage of a fireball's blast, as Bed Wars's: 4 at most to a player near it, the farther the less, 1 to its thrower |
 | `road` | the road of Footprints: `area`, the 3 lanes of `snow` from base to base (`on_road`, the gold left out); `Road`, what cracks and what fell of it: `step` (a foot on a block), `gone` (a block broken) and `tick`, which says what changes: a block shows `CRACK_BLOCKS` (dark grey then black) as its fuse burns, falls `FUSE_TICKS` (1 s) after the first step and is snow again `REGROW_TICKS` (4 s) after its fall, later when wool or a player is in its place; `way`, the quickest way along it that holds when the feet come, for the bots |
 | `Point` | the measures of a point for the tuning of the variants: its start, the ticks of its fireballs thrown, its last blast; `line` is the line the game writes to the server's log when it ends (`point: variant breach end goal Givre seconds 14.2 fireballs [1.5 6.0] blast_before_goal true falls 2 through_road 0 met true`): how it ended (a goal of a side, `replayed`, `unfinished` when the time ran out), its seconds, the second of each fireball, and whether a blast came `BLAST_BEFORE_GOAL_SECS` (5) or less before its goal, the falls into the void, those through a hole of the road, and whether players of both sides came within a sword's reach (`MEET_REACH`) |
 
 A point puts each player at its start in survival with an `iron_sword` (slot 0), a stack of its
 side's wool (`orange_wool`, `light_blue_wool`, slot 1, selected), a `bow` (slot 2) and 3 `arrow`s
-(slot 8), and records its way (`ghosts::record_start`). The fight is on (`pvp`, the kit's teams
+(slot 8). The fight is on (`pvp`, the kit's teams
 keep a side from hurting itself), and so is fall damage, two and a half times the game's
 (`fall_damage_percent` at `FALL_DAMAGE_PERCENT`: a fall of 12 blocks off a tower onto a bridge
 kills, a death as any other, a step of 4 costs 3 points; the game
@@ -698,15 +720,13 @@ death does the same: `on_death` brings it back at once (`Host::respawn`) where i
 place in the pen, and counts a kill for a killer of the other side. A drop into the other goal
 scores (`watch` looks at every player of the tick first: when players of both sides dropped into
 the other goal in the same tick, nobody scores, everyone waits in its pen 3 s under
-`pass.both_scored` and the point is played again from the bases): everyone goes to its pen for
-`GOAL_SECS` (7 s), each sees the title `pass.goal` over
-`pass.goal.score` (the scorer, the goals of each side), its side hears `ui/victory` and the other
-`ui/refused`, and the last 3 s of the point play again to every player at half speed
-(`REPLAY_SPEED`, 6 s), each player drawn as itself, with its sword or its wool in hand
-(`ghosts::record_stop`, `ghosts::play_replay`), over the bridges as they were, built block by
-block as they were, the camera turning about them, the scorer's first, under `pass.replay`
-(`client::set_camera_shot`).
-Then the replay goes, the corridor goes to air and its keystone is laid again (one `world::fill` of
+`pass.both_scored` and the point is played again from the bases): everyone goes to its pen,
+each sees the title `pass.goal` over `pass.goal.score` (the scorer, the goals of each side), its
+side hears `ui/victory` and the other `ui/refused`, and the last `REPLAY_SECS` (5) of the point play
+again for each player, the scorer first, under `pass.replay` (`Ctx::replay`, as every replay of the
+kit: three times at half speed unless both sides saw enough, from behind or through the eyes of a
+player). `GOAL_SECS` (2 s) after it, or at once for the goal that wins the game,
+the corridor goes to air and its keystone is laid again (one `world::fill` of
 7 337 cells and one of one), and the next point starts from the bases with `minigame.go`. Its
 ceremony: the card's goal and rules (`pass.intro.*`: the wool in the corridor, the goals and the
 first to 5, the pen), a bar of the time left (red in the last minute) and of the goals of Braise
@@ -742,8 +762,8 @@ firm ground when no way holds.
 Its native tests check the map and its symmetry, the goals and the falls, the corridor and its
 zones in each variant, the road of Footprints, the starts and the pens, the scoring (two sides in one tick included), the
 blast, the measures of a point and the side panel; `server/tests/pass_pack.rs` plays a duel (an
-own goal and a fall that only pen, a goal that pens both and replays each player to each, the
-bridge cleared and the next point from the bases, five goals, the results and the way back to the
+own goal and a fall that only pen, a goal that pens both and plays again to each until both saw
+enough of it, the bridge cleared and the next point from the bases, five goals, the results and the way back to the
 lobby), a duel ended by the clock (a kill and its pen, a deadly fall and its pen, the time limit
 and its draw, then played again on the corridor cleared), a point where both sides score in the
 same tick (played again, no goal for either), and Breach (the kit without the bow, the wider
@@ -1553,7 +1573,7 @@ the wizards in their halves, a 3-2-1, then the orb drops (`Host::spawn_mob`). Ea
 the match reads the last toucher (`Host::touched_by`) into its touches and the orb's place
 (`Host::mob_position`): a goal is a title for everyone (`orb.goal` or `orb.own_goal` over
 `orb.goal.score`), `ui/victory` to the scoring side and `ui/refused` to the other, a line in the
-chat with the assist, a harmless blast in the net (`Host::explode`), and after `GOAL_SECS` (4 s)
+chat with the assist, a harmless blast in the net (`Host::explode`), its replay, the scorer first, and, unless it decides the match, after `GOAL_SECS` (4 s)
 the pitch laid again and the next kick-off; an orb out drops again over the centre after
 `OUT_SECS` (2 s), a lost one at once. A wizard killed by the other side counts a knock-out for
 its killer, and comes back at once before its goal (`Host::respawn`, its spawn set by

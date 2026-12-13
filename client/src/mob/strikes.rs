@@ -17,6 +17,7 @@ use super::MobHurt;
 use crate::player::CurrentPlayerMarker;
 use crate::portal::particles::spawn_particle;
 use crate::portal::PortalCamera;
+use crate::replay::view::ReplayEyes;
 
 /// Sparks of a critical blow.
 const CRITICAL_SPARKS: usize = 12;
@@ -230,24 +231,26 @@ pub fn show_player_strikes(
     mut sparks: ResMut<StrikeSparks>,
     meshes: Option<ResMut<Assets<Mesh>>>,
     materials: Option<ResMut<Assets<StandardMaterial>>>,
-    players: Query<(&Player, &Transform, Has<CurrentPlayerMarker>)>,
-    view_mode: Option<Res<ViewMode>>,
+    players: Query<(Entity, &Player, &Transform, Has<CurrentPlayerMarker>)>,
+    (view_mode, eyes): (Option<Res<ViewMode>>, Option<Res<ReplayEyes>>),
 ) {
     let (Some(mut meshes), Some(mut materials)) = (meshes, materials) else {
         struck.clear();
         return;
     };
-    let first_person = view_mode.is_none_or(|mode| *mode == ViewMode::FirstPerson);
+    let view_mode = view_mode.map_or(ViewMode::FirstPerson, |mode| *mode);
+    let eyes = eyes.map_or(ReplayEyes::default(), |eyes| *eyes);
     let mut rng = rand::thread_rng();
     for PlayerStruckSeen(blow) in struck.read() {
         let drawn = |id| {
-            players
-                .iter()
-                .find(|(player, ..)| player.id == id)
-                .map(|(_, transform, local)| (transform.translation, local))
+            players.iter().find(|(_, player, ..)| player.id == id).map(
+                |(entity, _, transform, local)| {
+                    (transform.translation, eyes.are_of(entity, local, view_mode))
+                },
+            )
         };
-        let (at, local) = drawn(blow.target).unwrap_or((blow.at, false));
-        if local && first_person {
+        let (at, own) = drawn(blow.target).unwrap_or((blow.at, false));
+        if own {
             continue;
         }
         let from = drawn(blow.striker).map_or(at, |(from, _)| from);

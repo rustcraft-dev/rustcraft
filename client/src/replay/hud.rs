@@ -1,6 +1,6 @@
-//! The panel of a replay, at the top of the screen while it plays: what it is, its pass, the
-//! players it shows with their health in hearts at the moment shown, who saw enough of it, and
-//! its buttons: the view (behind the player followed or through its eyes, also
+//! The panel of a replay, at the bottom of the screen while it plays, in the place of the hotbar:
+//! what it is, its pass, the players it shows with their health in hearts at the moment shown, who
+//! saw enough of it, and its buttons: the view (behind the player followed or through its eyes, also
 //! `GameAction::ToggleViewMode`), the next player (`SpectateNext`), I saw enough (`ToggleReady`,
 //! the command `/replayed`) and Save (`file`).
 //!
@@ -10,7 +10,6 @@
 
 use bevy::prelude::*;
 use bevy::ui_widgets::{observe, Activate};
-use shared::messages::PlayerId;
 use shared::players::game_mode::MAX_HEALTH;
 use shared::players::Player;
 
@@ -25,11 +24,14 @@ use crate::ui::hud::chat::ChatOpensOver;
 use crate::ui::hud::health::{HEART_CONTAINER_PATH, HEART_FULL_PATH, HEART_HALF_PATH};
 use crate::ui::hud::waiting_room::{with_key, WaitingRoomCommand};
 use crate::ui::hud::{UIMode, UiDialog};
+use crate::ui::menus::pause::PauseMenu;
 use crate::ui::theme;
 use crate::ui::widgets::button::{small_button, ButtonVariant};
 
 /// The command of the vote of a replay (`minigame-kit`, `REPLAYED`).
 pub const REPLAYED_COMMAND: WaitingRoomCommand = WaitingRoomCommand("replayed");
+/// What the client says by itself once it played every pass (`minigame-kit`, `REPLAYED_OVER`).
+pub const REPLAYED_OVER_COMMAND: WaitingRoomCommand = WaitingRoomCommand("replayed over");
 
 /// The side of a heart, in pixels.
 const HEART: f32 = 14.0;
@@ -71,11 +73,8 @@ fn panel_view(
     offline: bool,
 ) -> Option<PanelView> {
     let playing = replays.playing.as_ref()?;
-    let shown: Vec<PlayerId> = players.iter().map(|player| player.id).collect();
-    let followed = playing.followed(&shown);
-    let current = followed
-        .get(playing.follow % followed.len().max(1))
-        .copied();
+    let followed = playing.followed(players.iter().map(|player| player.id).collect());
+    let current = playing.current(&followed);
     let rows = followed
         .iter()
         .filter_map(|&id| players.iter().find(|player| player.id == id))
@@ -90,7 +89,8 @@ fn panel_view(
         .collect();
     Some(PanelView {
         caption: tr_lang(&playing.view.caption),
-        pass: playing.pass % u32::from(playing.view.passes.max(1)) + 1,
+        // the last picture, once they are over, is of the last one
+        pass: (playing.pass + 1).min(u32::from(playing.view.passes)),
         // a replay watched from the menu plays until it is left
         passes: if offline { 0 } else { playing.view.passes },
         votes: (playing.view.votes, playing.view.voters, playing.view.voted),
@@ -101,7 +101,46 @@ fn panel_view(
     })
 }
 
+/// Where what follows the world on the screen is drawn, the plates of the players and the red of a
+/// hurt: under the cover of the scene, which is under the rest of the screen.
+pub const UNDER_THE_COVER: i32 = -2;
+const COVER: i32 = -1;
+
+/// What hides the scene while it is set for a pass.
+#[derive(Component)]
+pub struct SceneCover;
+
+/// Covers the world, under the panel, while the scene is set for a pass (`Playing::covered`).
+pub fn cover_the_scene(
+    replays: Res<Replays>,
+    covers: Query<Entity, With<SceneCover>>,
+    mut commands: Commands,
+) {
+    let covered = (replays.playing.as_ref()).is_some_and(|playing| playing.covered());
+    if !covered {
+        for cover in &covers {
+            commands.entity(cover).despawn();
+        }
+    } else if covers.is_empty() {
+        commands.spawn((
+            SceneCover,
+            Name::new("Replay cut"),
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(100),
+                ..default()
+            },
+            BackgroundColor(Color::BLACK),
+            ZIndex(COVER),
+            Pickable::IGNORE,
+            DespawnOnExit(GameState::Game),
+        ));
+    }
+}
+
 /// Draws the panel again when what it shows changed, and takes it away once the replay ended.
+/// While the scene is set for a pass, it stays as it was.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_the_panel(
     mut commands: Commands,
@@ -113,6 +152,9 @@ pub fn draw_the_panel(
     key_map: Res<KeyMap>,
     watching: Option<Res<super::offline::Watching>>,
 ) {
+    if (replays.playing.as_ref()).is_some_and(|playing| playing.covered()) {
+        return;
+    }
     let view = panel_view(&replays, &players, watching.is_some());
     if view == *drawn && (view.is_none() || !roots.is_empty()) {
         return;
@@ -151,7 +193,7 @@ pub fn draw_the_panel(
             Node {
                 position_type: PositionType::Absolute,
                 width: percent(100),
-                top: px(theme::space_xl() * 2.0),
+                bottom: px(theme::space_xl()),
                 justify_content: JustifyContent::Center,
                 ..default()
             },
@@ -348,10 +390,11 @@ pub fn replay_keys(
     keys: Res<ButtonInput<KeyCode>>,
     key_map: Res<KeyMap>,
     ui_mode: Res<UIMode>,
+    paused: Query<(), With<PauseMenu>>,
     mut asks: MessageWriter<ReplayAsk>,
 ) {
-    // a letter typed in the chat is not a key of the panel
-    if !replays.plays() || *ui_mode == UIMode::Typing {
+    // neither a letter typed in the chat nor a key of the pause menu over it is one of the panel
+    if !replays.plays() || *ui_mode == UIMode::Typing || !paused.is_empty() {
         return;
     }
     for (action, button) in [

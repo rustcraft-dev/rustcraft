@@ -128,6 +128,8 @@ fn spawn_hurt_vignette(mut commands: Commands) {
             ..default()
         },
         vignette_gradient(0.0),
+        // under the cut between two passes of a replay (`replay::hud::SceneCover`)
+        ZIndex(crate::replay::hud::UNDER_THE_COVER),
         Visibility::Hidden,
         Pickable::IGNORE,
         DespawnOnExit(GameState::Game),
@@ -155,9 +157,14 @@ pub fn update_hurt_vignette(
 /// read the camera before it.
 pub(crate) fn tilt_camera(
     feedback: Res<HurtFeedback>,
+    eyes: Res<crate::replay::view::ReplayEyes>,
     mut tilt: ResMut<CameraTilt>,
     mut camera: Query<&mut Transform, With<Camera3d>>,
 ) {
+    // through the eyes of a player of a replay, the eye was tilted as it was kept
+    if eyes.0.is_some() {
+        return;
+    }
     let roll = TILT_DEGREES.to_radians() * feedback.strength();
     let Ok(mut transform) = camera.single_mut() else {
         return;

@@ -298,9 +298,12 @@ pub fn player_plugin(app: &mut App) {
                 model::turn_the_guarding_wrists.after(ghost::move_ghosts),
                 model::raise_the_shields.after(model::turn_the_guarding_wrists),
                 hand::spawn_view_model,
+                crate::replay::hands::raise_the_hands_of_the_eyes
+                    .before(off_hand::move_the_off_hand),
                 hand::move_the_hand,
                 eating::bring_the_food_to_the_mouth,
                 killcam::hold_the_killers_weapon.after(off_hand::move_the_off_hand),
+                crate::replay::hands::show_the_hands_of_the_tape,
                 hand::stretch_the_view_model,
                 hand::draw_held_items,
                 hand::light_the_view_model,
@@ -308,6 +311,8 @@ pub fn player_plugin(app: &mut App) {
                 .chain()
                 .after(model::animate_players_system)
                 .after(fov_system)
+                // whose eyes a replay looks through, and how wide
+                .after(GameSet::Camera)
                 .run_if(in_state(GameState::Game)),
         )
         .add_systems(

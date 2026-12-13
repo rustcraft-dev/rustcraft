@@ -18,6 +18,8 @@ use crate::player::blows::PoseHold;
 use crate::player::hand::SkinMaterial;
 use crate::player::CurrentPlayerMarker;
 use crate::portal::particles::spawn_particle;
+use crate::replay::view::{own_screen, ReplayEyes};
+use crate::replay::Replays;
 use crate::state::GameState;
 use crate::world::tnt::CameraShake;
 
@@ -411,7 +413,7 @@ pub fn crack_the_ice(
     looks: Res<FrostLooks>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     settings: Option<Res<ViewSettings>>,
-    view: Option<Res<ViewMode>>,
+    (view, eyes): (Option<Res<ViewMode>>, Option<Res<ReplayEyes>>),
     away: Option<Res<CameraAway>>,
 ) {
     let still = settings.is_some_and(|settings| settings.reduce_motion);
@@ -445,7 +447,11 @@ pub fn crack_the_ice(
             rotation: at.rotation,
             scale: Vec3::splat(grown(frozen.elapsed).max(0.01)),
         };
-        visibility.set_if_neq(if local && first_person {
+        let own = match eyes.as_ref().and_then(|eyes| eyes.0) {
+            Some(eyes) => eyes == shell.player,
+            None => local && first_person,
+        };
+        visibility.set_if_neq(if own {
             Visibility::Hidden
         } else {
             Visibility::Inherited
@@ -524,21 +530,41 @@ fn veil_gradient(strength: f32, flash: f32) -> BackgroundGradient {
 }
 
 /// Brings the frost over the screen of the local player while it is frozen, flickers it as the
-/// ice is about to break, and clears it after a white flash.
+/// ice is about to break, and clears it after a white flash. In a replay, it is the frost of the
+/// player whose eyes the camera looks through: as it was seen for the one that kept the tape.
+#[allow(clippy::too_many_arguments)]
 pub fn show_frost_veil(
     time: Res<Time>,
     local: Query<&Frozen, With<CurrentPlayerMarker>>,
+    (replays, eyes): (Option<Res<Replays>>, Option<Res<ReplayEyes>>),
+    (players, ices): (Query<&Player>, Query<&Frozen>),
     mut on_screen: ResMut<FrostOnScreen>,
     mut veil: Query<(&mut BackgroundGradient, &mut Visibility), With<FrostVeil>>,
+    mut through: Local<Option<Option<Entity>>>,
 ) {
     let delta = time.delta_secs();
-    let target = match local.single() {
-        Ok(frozen) if !frozen.broken => {
+    let replay = replays.as_deref().zip(eyes.as_deref());
+    let replay = replay.filter(|(replays, _)| replays.plays());
+    let frozen = match replay {
+        Some((_, eyes)) => eyes.0.and_then(|eyes| ices.get(eyes).ok()),
+        None => local.single().ok(),
+    };
+    let target = match frozen {
+        Some(frozen) if !frozen.broken => {
             let crack = cracking(frozen.elapsed, frozen.seconds);
             1.0 - 0.35 * crack * (0.5 + 0.5 * (time.elapsed_secs() * 28.0).sin())
         }
         _ => 0.0,
     };
+    // the frost of another is not left on the screen as the eyes change, nor as the replay ends
+    let eyes_now = replay.map(|(_, eyes)| eyes.0);
+    if *through != eyes_now {
+        *through = eyes_now;
+        *on_screen = FrostOnScreen {
+            strength: target,
+            flash: 0.0,
+        };
+    }
     let rate = if target > on_screen.strength {
         1.0 / VEIL_IN_SECONDS
     } else {
@@ -550,6 +576,13 @@ pub fn show_frost_veil(
         (on_screen.strength - rate * delta).max(target)
     };
     on_screen.flash = (on_screen.flash - delta / 0.3).max(0.0);
+    if let Some((replays, eyes)) = replay {
+        if let Some(own) = own_screen(replays, eyes, &players) {
+            [on_screen.strength, on_screen.flash] = own.frost;
+        } else if eyes.0.is_none() {
+            *on_screen = FrostOnScreen::default();
+        }
+    }
     let Ok((mut gradient, mut visibility)) = veil.single_mut() else {
         return;
     };
@@ -612,6 +645,50 @@ mod tests {
     fn shells(app: &mut App) -> Vec<Entity> {
         let mut q = app.world_mut().query::<&IceShell>();
         q.iter(app.world()).map(|shell| shell.player).collect()
+    }
+
+    /// In a replay, the frost is that of the player looked through: what the one that kept the
+    /// tape saw, else that of its ice; none from behind, whatever the local player is in.
+    #[test]
+    fn the_frost_over_a_replay_is_that_of_the_eyes_it_is_seen_through() {
+        let mut app = app();
+        app.init_resource::<Replays>()
+            .init_resource::<ReplayEyes>()
+            .add_systems(Update, show_frost_veil);
+        let world = app.world_mut();
+        let frozen = || Frozen {
+            elapsed: 1.0,
+            seconds: 5.0,
+            shell: Entity::PLACEHOLDER,
+            broken: false,
+        };
+        world.spawn((Player::default(), CurrentPlayerMarker {}, frozen()));
+        let double = world.spawn(Player {
+            id: crate::replay::tape::DOUBLE,
+            ..default()
+        });
+        let double = double.id();
+        let other = world.spawn((Player { id: 8, ..default() }, frozen())).id();
+        let bare = world.spawn(Player { id: 9, ..default() }).id();
+        let saw = [0.75, 0.25];
+        world.resource_mut::<Replays>().playing = Some(crate::replay::tests::seen_with_frost(saw));
+        let mut through = |eyes: Option<Entity>| {
+            app.world_mut().resource_mut::<ReplayEyes>().0 = eyes;
+            for _ in 0..3 {
+                app.update();
+            }
+            let on_screen = app.world().resource::<FrostOnScreen>();
+            [on_screen.strength, on_screen.flash]
+        };
+        assert_eq!(through(Some(double)), saw);
+        assert_eq!(through(None), [0.0; 2]);
+        assert!(through(Some(other))[0] > 0.0);
+        assert_eq!(through(Some(double)), saw);
+        assert_eq!(
+            through(Some(bare)),
+            [0.0; 2],
+            "from one to the other at once"
+        );
     }
 
     #[test]

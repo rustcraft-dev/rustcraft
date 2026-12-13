@@ -10,7 +10,7 @@ use bevy::prelude::*;
 use shared::messages::{ChatMessageRequest, ClientToServerMessage, ReplayView};
 use shared::players::game_mode::GameMode;
 use shared::players::Player;
-use shared::world::{WorldGenSettings, WorldPreset};
+use shared::world::{world_position_to_chunk_position, WorldGenSettings, WorldPreset};
 use shared::GameFolderPaths;
 
 use super::file::SavedReplay;
@@ -21,6 +21,8 @@ use crate::state::GameState;
 use crate::ui::menus::solo::SelectedWorld;
 use crate::ui::menus::worlds::{create_world, start_world, NewWorldOptions};
 use crate::ui::menus::MenuState;
+use crate::world::arrival::{area_shown, ARRIVAL_RADIUS, ARRIVAL_WAIT};
+use crate::world::ClientWorldMap;
 use bevy_renet::RenetClient;
 
 /// The world saved replays play in: a name the Singleplayer screen does not list, which no
@@ -33,6 +35,8 @@ pub struct Watching {
     pub replay: SavedReplay,
     /// Whether it started to play.
     pub started: bool,
+    /// Since when its chunks are laid, in seconds, and the cracks in their blocks with them.
+    pub laid: Option<f64>,
 }
 
 /// Opens the world of the viewer, made the first time, to watch `replay`.
@@ -59,6 +63,7 @@ pub fn watch(
     commands.insert_resource(Watching {
         replay,
         started: false,
+        laid: None,
     });
     start_world(VIEWER_WORLD, selected, commands, game, menu);
     Ok(())
@@ -70,7 +75,7 @@ pub fn view_of(replay: &SavedReplay) -> ReplayView {
         votes: 0,
         voters: 0,
         voted: false,
-        passes: u8::MAX,
+        passes: super::ENDLESS,
         ..replay.view.clone()
     }
 }
@@ -95,14 +100,16 @@ pub fn start_watching(
     };
     watching.started = true;
     let saved = &watching.replay;
-    replays.feed.push((
-        shared::messages::ServerToClientMessage::WorldUpdate(saved.chunks.clone()),
-        false,
-    ));
+    replays
+        .feed
+        .push(shared::messages::ServerToClientMessage::WorldUpdate(
+            saved.chunks.clone(),
+        ));
     let view = view_of(saved);
-    let mut playing = Playing::new(saved.reel.clone(), view.clone());
-    (playing.blocks, playing.after) = saved.map_holds;
-    replays.playing = Some(playing);
+    replays.playing = Some(Playing {
+        stage: super::Stage::Laying,
+        ..Playing::new(saved.reel.clone(), view.clone(), saved.turned)
+    });
     sent.0 = Some(view);
     player.is_flying = true;
     if let Some(at) = saved.place() {
@@ -110,6 +117,30 @@ pub fn start_watching(
             content: format!("/tp {} {} {}", at.x, at.y, at.z),
         }));
     }
+}
+
+/// Lays the cracks of the blocks of the replay watched, whose chunks are in the map by now
+/// (`start_watching`), and gives whether what is around the place of `playing` is shown, or was
+/// waited for long enough.
+pub fn chunks_shown(world: &mut World, playing: &Playing, now: f64) -> bool {
+    let Some(mut watching) = world.get_resource_mut::<Watching>() else {
+        return true;
+    };
+    let Some(laid) = watching.laid else {
+        watching.laid = Some(now);
+        let cracks = std::mem::take(&mut watching.replay.cracks);
+        super::set_cracks(
+            world,
+            cracks.into_iter().map(|(at, crack)| (at, Some(crack))),
+        );
+        return false;
+    };
+    let Some(at) = super::file::first_place(&playing.reel) else {
+        return true;
+    };
+    let chunk = world_position_to_chunk_position(at);
+    now - laid >= ARRIVAL_WAIT.as_secs_f64()
+        || area_shown(world.resource::<ClientWorldMap>(), chunk, ARRIVAL_RADIUS)
 }
 
 /// Forgets the replay watched once the viewer's world is left.

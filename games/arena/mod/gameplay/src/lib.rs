@@ -483,6 +483,10 @@ impl Cages {
                 ctx.host.clear_inventory(fighter.player);
             }
         }
+        // the round plays again, its winners first, until the one down lies on the ground
+        let winners = self.fighters.iter().filter(|f| Some(f.side) == winner);
+        let winners: Vec<PlayerId> = winners.map(|f| f.player).collect();
+        ctx.replay(&winners, TICKS_PER_SECOND, "minigame.shot.replay", &[]);
         let decided = common::decided_at(self.needed, self.played, &self.wins);
         if decided && self.duel {
             self.count_duel_won(ctx);

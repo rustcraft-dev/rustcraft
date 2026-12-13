@@ -5,6 +5,7 @@
 //! from the place the game put them, and take their hits as the simulation would have dealt
 //! them. Its mods are built by `just build-mods weightless`.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -109,6 +110,8 @@ struct Game {
     mods: Mods,
     world_map: ServerWorldMap,
     now: u64,
+    /// The windows of the replays sent.
+    replays: BTreeSet<(u64, u64)>,
 }
 
 impl Game {
@@ -180,6 +183,7 @@ impl Game {
             mods,
             world_map,
             now: 0,
+            replays: BTreeSet::new(),
         }
     }
 
@@ -189,6 +193,10 @@ impl Game {
             self.mods.set_now(self.now);
             self.mods.tick(self.now, &mut self.world_map);
             self.mods.events(&mut self.world_map);
+            self.mods.end_tick();
+            let views = self.mods.take_replays().into_iter();
+            let windows = views.filter_map(|(_, view)| view.map(|view| (view.from, view.to)));
+            self.replays.extend(windows);
         }
     }
 
@@ -403,6 +411,7 @@ fn a_hit_freezes_its_target_adrift_and_scores_until_a_side_wins() {
         assert!(start.elapsed() < WAIT_TIMEOUT, "the match ends");
     }
 
+    assert!(!game.replays.is_empty(), "the deciding hit plays again");
     // Ann's side reached the hits first: she wins with its score, more than Bob's side's
     let results = game.results(&hub);
     let ann = results

@@ -370,6 +370,8 @@ impl Game for Room {
             rule("magnetic_boots", "weightless.intro.boots"),
             rule("bow", "weightless.intro.freeze"),
         ];
+        // The replay of the end of each round: the hit that decides it
+        settings.replay_secs = 3;
         settings
     }
 

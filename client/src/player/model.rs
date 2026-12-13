@@ -25,6 +25,7 @@ use bevy::{
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
 };
+use serde::{Deserialize, Serialize};
 use shared::gravity::Gravity;
 use shared::players::constants::ROLL_MS;
 use shared::players::hands::{Hand, HandUses};
@@ -302,6 +303,8 @@ pub struct PlayerAnimation {
     /// The horizontal velocity, in blocks per second, smoothed: the other players move by the
     /// ticks of the server, not by the frames.
     pub velocity: Vec2,
+    /// How the model stands in this frame, which the tape of the replays keeps.
+    pub pose: Pose,
 }
 
 /// How fast the measured velocity follows the moves, as an exponential rate.
@@ -385,7 +388,7 @@ pub struct Motion {
 
 /// The angles of each joint, in radians, as Euler angles (X, Y, Z), and the lean of the whole
 /// model.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct Pose {
     pub head: Vec3,
     pub torso: Vec3,
@@ -414,6 +417,29 @@ impl Pose {
             BodyPart::LeftArm => self.left_arm,
             BodyPart::RightLeg => self.right_leg,
             BodyPart::LeftLeg => self.left_leg,
+        }
+    }
+
+    /// Between this pose and the next one `to`, `t` of the way, each joint the short way round.
+    pub fn mix(&self, to: &Self, t: f32) -> Self {
+        let turn = |a: f32, b: f32| a + ((b - a + PI).rem_euclid(TAU) - PI) * t;
+        let joint = |a: Vec3, b: Vec3| Vec3::new(turn(a.x, b.x), turn(a.y, b.y), turn(a.z, b.z));
+        Self {
+            head: joint(self.head, to.head),
+            torso: joint(self.torso, to.torso),
+            right_arm: joint(self.right_arm, to.right_arm),
+            left_arm: joint(self.left_arm, to.left_arm),
+            right_leg: joint(self.right_leg, to.right_leg),
+            left_leg: joint(self.left_leg, to.left_leg),
+            body_yaw: turn(self.body_yaw, to.body_yaw),
+            body_pitch: turn(self.body_pitch, to.body_pitch),
+            feet: self.feet,
+            // a roll that ended starts over: it is not rolled back
+            tumble: if to.tumble > self.tumble {
+                self.tumble + (to.tumble - self.tumble) * t
+            } else {
+                self.tumble
+            },
         }
     }
 }
@@ -1071,8 +1097,14 @@ pub fn animate_players_system(
     children: Query<&Children>,
     mut roots: Query<&mut Transform, (With<PlayerModelRoot>, Without<BodyPart>)>,
     mut parts: Query<(&BodyPart, &mut Transform), Without<PlayerModelRoot>>,
+    replays: Option<Res<crate::replay::Replays>>,
 ) {
     let delta = time.delta_secs();
+    // in a replay, each model stands as the game drew it
+    let playing = replays
+        .as_ref()
+        .and_then(|replays| replays.playing.as_ref());
+    let stood = playing.map_or_else(default, |playing| playing.reel.stood(playing.at));
     for (player, mut animation, player_children, local, (held, off_hand), remote, body, hold) in
         &mut players
     {
@@ -1170,6 +1202,10 @@ pub fn animate_players_system(
         if let Some(rest) = player.sleeping {
             pose.feet = Some(lying_feet(&rest, player.height) - position);
         }
+        if let Some(stood) = stood.get(&player.id).filter(|_| !local) {
+            pose = stood.pose;
+        }
+        animation.pose = pose;
         apply_pose(
             &pose,
             player.height,

@@ -15,7 +15,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     rule, sidebar, Ctx, Game, GameOption, Host, MiniGame, Phase, Role, Settings, Standing, COLOURS,
-    GO_TICKS, LOBBY_RETRY_TICKS, READY_COUNTDOWN_SECS, REPLAYED, SERIES_RESULTS_SECS,
+    GO_TICKS, LOBBY_RETRY_TICKS, READY_COUNTDOWN_SECS, REPLAYED, REPLAYED_OVER,
+    SERIES_RESULTS_SECS,
 };
 
 fn v(x: f32, y: f32, z: f32) -> Vec3 {
@@ -571,6 +572,8 @@ struct Last {
     gallery: Vec<PlayerId>,
     /// The last seconds replayed at the end, when set.
     replay_secs: Option<u32>,
+    /// Who scores at the next tick: a moment it asks to play again (`Ctx::replay`).
+    scores: Option<PlayerId>,
     /// Whether it has an option of its own, Pace, and the Pace of each round it started.
     paced: bool,
     paces: Vec<String>,
@@ -672,8 +675,11 @@ impl Game for Last {
         }
     }
 
-    fn on_tick(&mut self, _: &mut Ctx) {
+    fn on_tick(&mut self, ctx: &mut Ctx) {
         self.ticks += 1;
+        if let Some(scorer) = self.scores.take() {
+            ctx.replay(&[scorer], 0, "last.scored", &[&scorer.to_string()]);
+        }
     }
 
     fn on_death(&mut self, ctx: &mut Ctx, player: PlayerId, killer: Option<PlayerId>) {
@@ -2224,6 +2230,17 @@ impl Round {
         self.kit.command(&mut self.host, REPLAYED, &[], player)
     }
 
+    /// Runs until the replay that plays is over.
+    fn until_the_replay_ends(&mut self) {
+        for _ in 0..10_000 {
+            if self.host.replay_of(1).0.is_none() {
+                return;
+            }
+            self.ticks(1);
+        }
+        panic!("the replay never ends");
+    }
+
     /// The ticks of the round the replay plays at most, by the settings of the game.
     fn replay_reach(&self) -> u64 {
         u64::from(self.kit.settings().replay_secs) * 20
@@ -2254,18 +2271,17 @@ fn the_last_blow_plays_again_on_every_client_for_its_passes_then_the_winner() {
         assert_eq!(round.replay(player).end, replay.end);
     }
     assert_eq!(replay.focus, [1, 2]);
-    assert!(replay.end >= blow && replay.start < blow, "{replay:?}");
+    assert!(replay.end > blow && replay.start < blow, "{replay:?}");
     assert!(replay.end - replay.start <= round.replay_reach() + 20);
     assert!(replay.passes > 1, "it plays more than once");
     assert!(replay.speed > 0.0 && replay.speed <= 1.0);
     assert_eq!((replay.votes, replay.voters), (0, 3));
     assert_eq!(round.host.shot_of(1).0, None);
-    // it plays its passes, then the camera turns about the winner
+    // it plays its passes whole, then the camera turns about the winner
     let pass = ((replay.end - replay.start) as f32 / replay.speed).ceil() as u64;
     round.ticks(pass * u64::from(replay.passes) - 2);
     assert!(round.host.replay_of(1).0.is_some(), "still playing");
-    round.ticks(2);
-    assert_eq!(round.host.replay_of(1).0, None);
+    round.until_the_replay_ends();
     let shot = round.host.shot_of(1).0.unwrap().clone();
     assert_eq!(shot.subject, CameraSubject::Players(vec![2]));
 }
@@ -2343,6 +2359,155 @@ fn a_round_that_ends_long_after_its_last_death_replays_its_last_seconds_the_winn
     round.leave(1);
     round.ticks(1);
     assert_eq!(round.host.replay_of(2), (None, 0));
+}
+
+/// A round of two players of a game that replays its moments, played a while.
+fn scoring() -> Round {
+    let mut round = Round::playing(
+        &[1, 2],
+        Last {
+            replay_secs: Some(3),
+            ..Last::default()
+        },
+    );
+    round.ticks(200);
+    round
+}
+
+#[test]
+fn each_moment_a_game_asks_for_plays_again_while_the_round_stands_still() {
+    let mut round = scoring();
+    for scorer in [2, 1] {
+        round.kit.game_mut().scores = Some(scorer);
+        round.ticks(1);
+        let scored = round.now;
+        let replay = round.replay(1);
+        assert_eq!(replay.focus, [scorer]);
+        assert_eq!(replay.caption.key, "last.scored");
+        assert_eq!((replay.start, replay.end), (scored - 60, scored));
+        assert_eq!(replay.voters, 2);
+        // the round is the same when the replay ends, its clock too
+        let (ticks, now, elapsed) = (
+            round.kit.game().ticks,
+            round.kit.state().now(),
+            round.kit.state().roster.elapsed,
+        );
+        round.until_the_replay_ends();
+        assert!(round.now > scored + 60 * u64::from(replay.passes));
+        assert_eq!(round.kit.phase(), Phase::Playing);
+        assert_eq!(round.kit.game().ticks, ticks);
+        assert_eq!(round.kit.state().now(), now);
+        assert_eq!(round.kit.state().roster.elapsed, elapsed);
+        round.ticks(100);
+        assert_eq!(round.kit.game().ticks, ticks + 100, "it goes on");
+        assert_eq!(round.kit.state().now(), now + 100);
+    }
+}
+
+#[test]
+fn a_replay_of_a_round_is_skipped_only_once_every_player_asked_to_spectators_left_out() {
+    let mut round = scoring();
+    round.join(3);
+    round.kit.game_mut().scores = Some(1);
+    round.ticks(1);
+    assert_eq!(
+        round.replay(1).voters,
+        2,
+        "the one who came late only watches"
+    );
+    round.replayed(3).unwrap();
+    round.replayed(1).unwrap();
+    round.ticks(1);
+    assert!(
+        round.host.replay_of(1).0.is_some(),
+        "one player still watches"
+    );
+    round.replayed(2).unwrap();
+    round.ticks(1);
+    assert_eq!(round.host.replay_of(1).0, None);
+    assert_eq!(round.kit.phase(), Phase::Playing);
+}
+
+/// Each client plays the passes at its own clock: the server ends them for no one before its
+/// client says so, as the one who saw enough waits for the other's.
+#[test]
+fn a_replay_waits_for_the_passes_of_each_client_but_not_for_one_gone_silent() {
+    let mut round = scoring();
+    round.join(3);
+    let over = |round: &mut Round, player| {
+        let args = [REPLAYED_OVER.to_string()];
+        (round.kit).command(&mut round.host, REPLAYED, &args, player)
+    };
+    round.kit.game_mut().scores = Some(1);
+    round.ticks(1);
+    let replay = round.replay(1);
+    assert_eq!(round.replay(3).voters, 0, "who only watches has no vote");
+    let pass = ((replay.end - replay.start) as f32 / replay.speed).ceil() as u64;
+    // a client whose clock runs a third slower than the server's still has its three passes
+    round.ticks(pass * u64::from(replay.passes) * 4 / 3);
+    over(&mut round, 1).unwrap();
+    over(&mut round, 1).unwrap();
+    round.ticks(1);
+    assert!(round.host.replay_of(2).0.is_some(), "the other still plays");
+    assert_eq!(round.replay(2).votes, 0, "its passes over are no vote");
+    over(&mut round, 2).unwrap();
+    round.ticks(1);
+    assert_eq!(round.host.replay_of(2).0, None);
+    over(&mut round, 2).expect("said as the replay ends, it is no mistake");
+
+    // one saw its passes, the other votes
+    round.ticks(100);
+    round.kit.game_mut().scores = Some(2);
+    round.ticks(1);
+    over(&mut round, 1).unwrap();
+    round.replayed(2).unwrap();
+    round.ticks(1);
+    assert_eq!(round.host.replay_of(1).0, None);
+
+    // a client that says nothing does not hold the round for ever
+    round.ticks(100);
+    round.kit.game_mut().scores = Some(1);
+    round.ticks(1);
+    over(&mut round, 1).unwrap();
+    round.until_the_replay_ends();
+    assert_eq!(round.kit.phase(), Phase::Playing);
+}
+
+#[test]
+fn a_replay_never_shows_what_was_before_the_last_one() {
+    let mut round = scoring();
+    round.kit.game_mut().scores = Some(1);
+    round.ticks(1);
+    round.until_the_replay_ends();
+    let resumed = round.now;
+    round.ticks(10);
+    round.kit.game_mut().scores = Some(2);
+    round.ticks(1);
+    let replay = round.replay(1);
+    assert!(replay.start >= resumed, "{replay:?} from {resumed}");
+    // a round that ends as it is over, with nothing played since, has no replay of its own
+    round.until_the_replay_ends();
+    round.leave(1);
+    assert!(matches!(round.kit.phase(), Phase::Ending { .. }));
+    round.ticks(1);
+    assert_eq!(round.host.replay_of(2).0, None);
+}
+
+#[test]
+fn the_moment_asked_for_as_the_round_ends_is_the_replay_of_its_end() {
+    let mut round = scoring();
+    round.kit.game_mut().scores = Some(2);
+    round.ticks(1);
+    // the round ends while it plays: it plays on over the end, then the winner's turn
+    round.leave(1);
+    assert!(matches!(round.kit.phase(), Phase::Ending { .. }));
+    round.ticks(1);
+    assert_eq!(round.replay(2).caption.key, "last.scored");
+    round.replayed(2).unwrap();
+    round.ticks(1);
+    assert_eq!(round.host.replay_of(2).0, None);
+    let shot = round.host.shot_of(2).0.unwrap().clone();
+    assert_eq!(shot.subject, CameraSubject::Players(vec![2]));
 }
 
 #[test]
@@ -3510,6 +3675,8 @@ fn a_weak_tilted_bot_hesitates_and_blunders_more_than_a_good_calm_one() {
             settings: &settings,
             phase: Phase::Playing,
             now: tick,
+            paused: 0,
+            replay: &mut None,
             options: &[],
         };
         for (index, bot) in [10, 11].into_iter().enumerate() {
@@ -3566,6 +3733,8 @@ fn a_bot_keeps_the_foe_it_chose_until_it_looks_again_or_loses_it() {
             settings: &settings,
             phase: Phase::Playing,
             now: tick,
+            paused: 0,
+            replay: &mut None,
             options: &[],
         };
         let from = v(0.0, 64.0, 0.0);

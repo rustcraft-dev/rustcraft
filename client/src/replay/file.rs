@@ -10,10 +10,10 @@ use std::path::{Path, PathBuf};
 
 use bevy::math::{IVec3, Vec3};
 use serde::{Deserialize, Serialize};
-use shared::messages::{ReplayView, WorldUpdate};
-use shared::world::ChunkMap;
+use shared::messages::{ReplayView, ServerToClientMessage, WorldUpdate};
+use shared::world::{ChunkMap, Crack};
 use shared::CHUNK_SIZE;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::tape::Reel;
 use super::Playing;
@@ -27,15 +27,19 @@ pub const EXTENSION: &str = "rcreplay";
 /// What a saved replay starts with.
 const MARK: &[u8; 8] = b"RCREPLAY";
 
-/// The version of the format this game writes and reads. It follows the protocol: a file
+/// The version of what a file holds besides the messages of the protocol (`SavedReplay`, `Reel`):
+/// one more at each change.
+const FORMAT: u64 = 4;
+
+/// The version of the format this game writes and reads. It follows the protocol too: a file
 /// written by another protocol is not read.
 pub fn version() -> u64 {
-    rustcraft_protocol::PROTOCOL_ID
+    (rustcraft_protocol::PROTOCOL_ID << 16) | FORMAT
 }
 
 /// A replay as a file holds it: what the server said of it, its reel, and the chunks around
-/// its players, as the map held them when it was saved (`map_holds`: how many frames of the
-/// window had changed their blocks, and whether what came after had).
+/// its players with the cracks in their blocks, as the map held them when it was saved, with the
+/// changes of the first `turned` frames.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SavedReplay {
     /// When it was saved, in seconds since 1970.
@@ -43,25 +47,34 @@ pub struct SavedReplay {
     pub view: ReplayView,
     pub reel: Reel,
     pub chunks: WorldUpdate,
-    pub map_holds: (usize, bool),
+    pub cracks: Vec<(IVec3, Crack)>,
+    pub turned: usize,
 }
 
 /// How far around a player of a replay its chunks are saved, in chunks.
 const SAVED_REACH: i32 = 5;
 
-/// The positions of the players of `reel`, where it starts and where it ends.
+/// The positions of the players of `reel`, each where its window starts, then where they go.
 fn places(reel: &Reel) -> impl Iterator<Item = Vec3> + '_ {
-    [&reel.opening, &reel.closing]
-        .into_iter()
-        .flat_map(|replica| replica.players.values())
-        .filter_map(|player| player.motion.as_ref().map(|(_, motion)| motion.position))
+    let window = &reel.frames[reel.start..reel.end];
+    let own = window.iter().filter_map(|frame| Some(frame.own?.position));
+    let others = (window.iter().flat_map(|frame| &frame.messages))
+        .filter_map(|message| match message {
+            ServerToClientMessage::PlayerSnapshot(snapshot) => Some(&snapshot.others),
+            _ => None,
+        })
+        .flatten()
+        .map(|motion| motion.position);
+    own.chain(others)
 }
 
 /// The chunks of `map` around the players of `reel`.
 fn chunks_around(reel: &Reel, map: &ChunkMap) -> WorldUpdate {
     let mut new_map = HashMap::new();
-    for place in places(reel) {
-        let center = (place / CHUNK_SIZE as f32).floor().as_ivec3();
+    let centers: HashSet<IVec3> = places(reel)
+        .map(|place| (place / CHUNK_SIZE as f32).floor().as_ivec3())
+        .collect();
+    for center in centers {
         for x in -SAVED_REACH..=SAVED_REACH {
             for z in -SAVED_REACH..=SAVED_REACH {
                 for y in -SAVED_REACH..=SAVED_REACH {
@@ -85,16 +98,21 @@ fn chunks_around(reel: &Reel, map: &ChunkMap) -> WorldUpdate {
     }
 }
 
+/// Where the first player of `reel` is as its window starts.
+pub fn first_place(reel: &Reel) -> Option<Vec3> {
+    places(reel).next()
+}
+
 impl SavedReplay {
     /// Where a viewer watches it from: above its first player.
     pub fn place(&self) -> Option<Vec3> {
-        places(&self.reel).next().map(|at| at + Vec3::Y * 4.0)
+        first_place(&self.reel).map(|at| at + Vec3::Y * 4.0)
     }
 
     /// How long a pass lasts, in seconds.
     pub fn seconds(&self) -> f32 {
-        let ticks = self.reel.to.saturating_sub(self.reel.from) as f32;
-        ticks / shared::REALTIME_TICKS_PER_SECOND as f32 / self.view.speed.max(0.05)
+        let (start, end) = self.reel.window();
+        (end - start) as f32 / self.view.speed.max(0.05)
     }
 }
 
@@ -155,7 +173,20 @@ pub fn read(mut reader: impl Read) -> Result<SavedReplay, FileError> {
     if version_read != version() {
         return Err(FileError::Version(version_read));
     }
-    Ok(bincode::deserialize_from(reader)?)
+    let replay: SavedReplay = bincode::deserialize_from(reader)?;
+    let reel = &replay.reel;
+    let frames = reel.frames.len();
+    let in_order = reel.frames.is_sorted_by(|a, b| a.at <= b.at)
+        && reel.frames.iter().all(|frame| frame.at.is_finite());
+    if reel.start >= reel.end
+        || reel.end > frames
+        || replay.turned > frames
+        || !in_order
+        || !replay.view.speed.is_finite()
+    {
+        return Err(FileError::NotAReplay);
+    }
+    Ok(replay)
 }
 
 /// The seconds since 1970.
@@ -176,7 +207,8 @@ pub fn save(playing: &Playing, map: &ChunkMap, game_folder: &Path) -> Result<Pat
         view: playing.view.clone(),
         reel: playing.reel.clone(),
         chunks: chunks_around(&playing.reel, map),
-        map_holds: (playing.blocks, playing.after),
+        cracks: map.cracks().iter().collect(),
+        turned: playing.turned,
     };
     let stamp = chrono::DateTime::from_timestamp(saved_at as i64, 0)
         .map(|at| at.format("%Y-%m-%d_%H-%M-%S").to_string())
@@ -231,15 +263,16 @@ pub fn list(game_folder: &Path) -> Vec<Listed> {
 mod tests {
     use super::*;
     use crate::replay::tape::{Frame, Replica};
-    use shared::messages::{LangText, ServerToClientMessage};
+    use shared::messages::LangText;
 
     fn a_replay() -> SavedReplay {
         let frames = [3, 6, 9]
             .into_iter()
             .map(|tick| Frame {
+                at: tick as f64 / 60.0,
                 tick,
                 messages: vec![ServerToClientMessage::ChestLids(Vec::new())],
-                blocks: Vec::new(),
+                ..Frame::default()
             })
             .collect();
         let reel = Reel {
@@ -248,12 +281,14 @@ mod tests {
             to: 9,
             opening: Replica::default(),
             frames,
-            after: Vec::new(),
+            start: 0,
+            end: 3,
             closing: Replica::default(),
         };
         SavedReplay {
             chunks: chunks_around(&reel, &ChunkMap::default()),
-            map_holds: (reel.frames.len(), true),
+            cracks: Vec::new(),
+            turned: reel.frames.len(),
             saved_at: 1,
             view: ReplayView {
                 from: 3,

@@ -27,7 +27,7 @@ use std::collections::VecDeque;
 
 use bevy::prelude::*;
 use shared::gravity::Gravity;
-use shared::messages::RemotePose;
+use shared::messages::{PlayerId, RemotePose};
 use shared::players::Player;
 use shared::world::{Globes, Seam};
 use shared::{
@@ -476,6 +476,19 @@ impl Lock {
     }
 }
 
+/// The moment a replay draws: the tick the others were drawn at then, the tick the movers were,
+/// and a player placed as the screen of its own client drew it, not between the states the
+/// server sent.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Staged {
+    pub tick: f64,
+    /// The time the last frame of the game at or before this moment drew: what a frame ended
+    /// ends with it, not between two of them (`RemoteClock::ended_tick`).
+    pub frame: f64,
+    pub movers: Option<f64>,
+    pub player: Option<(PlayerId, Shown)>,
+}
+
 /// The clock of the server as the client sees it, the one timeline the others are drawn on: a
 /// loop locked onto the arrivals of the snapshots, which follows them both ways, earlier or
 /// later than it expects, and the rate the server runs at, so that a server at 58 ticks a second
@@ -483,6 +496,8 @@ impl Lock {
 /// the jitter of the arrivals (up to 120 ms) and relaxes slowly back to two ticks.
 #[derive(Resource, Default, Debug)]
 pub struct RemoteClock {
+    /// The moment a replay draws instead of the one this clock tells (`crate::replay`).
+    pub staged: Option<Staged>,
     lock: Option<Lock>,
     /// The lock before the updates of the frame at the local time `frame`: of several updates
     /// read in one frame, only the newest counts, so that a burst after a stall is one arrival.
@@ -513,9 +528,28 @@ impl RemoteClock {
         });
     }
 
-    /// The time drawn at the local time `now`, in ticks of the server: the interpolation delay
-    /// behind the latest tick it is estimated to have sent. None before the first update.
+    /// The time drawn at the local time `now`, in ticks of the server: that of the replay that
+    /// plays, or `live_tick`.
     pub fn render_tick(&self, now: f64) -> Option<f64> {
+        match &self.staged {
+            Some(staged) => Some(staged.tick),
+            None => self.live_tick(now),
+        }
+    }
+
+    /// The time by which what ends is over at the local time `now` (a projectile that landed): the
+    /// time drawn, or in a replay the one its last frame drew.
+    pub fn ended_tick(&self, now: f64) -> Option<f64> {
+        match &self.staged {
+            Some(staged) => Some(staged.frame),
+            None => self.live_tick(now),
+        }
+    }
+
+    /// The time the game draws at the local time `now`, whatever a replay shows: the
+    /// interpolation delay behind the latest tick the server is estimated to have sent. None
+    /// before the first update.
+    pub fn live_tick(&self, now: f64) -> Option<f64> {
         let lock = self.lock?;
         Some(lock.estimate(now) - lock.delay_at(now) * lock.rate)
     }
@@ -564,10 +598,20 @@ pub fn interpolate_remote_players(
             motion.unfold(map.blocks.globes());
         }
         motion.forget_before(render_tick);
-        let Some(mut shown) = motion.sample(render_tick) else {
+        let staged = (clock.staged.as_ref())
+            .and_then(|staged| staged.player)
+            .filter(|(id, _)| player.as_ref().is_some_and(|player| player.id == *id));
+        let Some(mut shown) = staged
+            .map(|(_, shown)| shown)
+            .or_else(|| motion.sample(render_tick))
+        else {
             continue;
         };
         if let Some(mut player) = player {
+            if staged.is_some() {
+                player.position = shown.position;
+                player.camera_transform.rotation = shown.orientation;
+            }
             if RemotePose::of(&player) != shown.pose {
                 shown.pose.apply(&mut player);
             }

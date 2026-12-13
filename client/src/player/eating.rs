@@ -15,6 +15,7 @@ use shared::world::ItemId;
 use super::hand::{HandOffset, HeldItem, ViewModel, VIEW_MODEL_SCALE};
 use super::CurrentPlayerMarker;
 use crate::portal::particles::spawn_particle;
+use crate::replay::view::ReplayEyes;
 use crate::ui::hud::minimap::colors::mean_color;
 use crate::world::MaterialResource;
 use shared::players::constants::EYE_HEIGHT;
@@ -41,16 +42,15 @@ pub fn eating(eat_ms: u32) -> HandOffset {
 /// Brings the food the local player eats to its mouth, after `hand::move_the_hand` placed the
 /// view model: its move is added to the hand's.
 pub fn bring_the_food_to_the_mouth(
-    player: Query<&Player, With<CurrentPlayerMarker>>,
-    view_mode: Res<ViewMode>,
+    players: Query<(Entity, &Player, Has<CurrentPlayerMarker>)>,
+    (view_mode, eyes): (Res<ViewMode>, Res<ReplayEyes>),
     mut roots: Query<&mut Transform, With<ViewModel>>,
 ) {
-    let Ok(player) = player.single() else {
+    let Some((_, player, _)) = (players.iter()).find(|&(entity, player, local)| {
+        player.eat_ms > 0 && eyes.are_of(entity, local, *view_mode)
+    }) else {
         return;
     };
-    if player.eat_ms == 0 || !view_mode.is_first_person() {
-        return;
-    }
     let offset = eating(player.eat_ms);
     for mut transform in &mut roots {
         transform.translation += offset.translation * VIEW_MODEL_SCALE;
@@ -76,13 +76,14 @@ const CRUMB: [u8; 3] = [150, 110, 70];
 pub fn throw_crumbs(
     mut commands: Commands,
     players: Query<(
+        Entity,
         &Player,
         &Transform,
         Option<&HeldItem>,
         Has<CurrentPlayerMarker>,
     )>,
     camera: Query<&GlobalTransform, With<crate::camera::CameraController>>,
-    view_mode: Res<ViewMode>,
+    (view_mode, eyes): (Res<ViewMode>, Res<ReplayEyes>),
     mut seen: Local<HashMap<PlayerId, u32>>,
     mut crumbs: ResMut<Crumbs>,
     (meshes, materials, images, textures): (
@@ -96,8 +97,8 @@ pub fn throw_crumbs(
         return;
     };
     let mut rng = rand::thread_rng();
-    seen.retain(|id, _| players.iter().any(|(player, ..)| player.id == *id));
-    for (player, drawn, held, local) in &players {
+    seen.retain(|id, _| players.iter().any(|(_, player, ..)| player.id == *id));
+    for (entity, player, drawn, held, local) in &players {
         let now = bites(player.eat_ms);
         let before = seen.insert(player.id, now).unwrap_or(0);
         if now <= before {
@@ -112,7 +113,7 @@ pub fn throw_crumbs(
             continue;
         };
         // In front of the mouth, and the way the player looks
-        let (mouth, forward) = match (local && view_mode.is_first_person(), camera.single()) {
+        let (mouth, forward) = match (eyes.are_of(entity, local, *view_mode), camera.single()) {
             (true, Ok(eye)) => (
                 eye.translation() + eye.forward() * 0.45 - eye.up() * 0.2,
                 eye.forward().as_vec3(),

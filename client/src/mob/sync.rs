@@ -40,7 +40,7 @@ const MODELS_PER_FRAME: usize = 5;
 #[derive(Resource, Default)]
 pub struct ClientMobs {
     updated: HashMap<MobId, (u64, ServerMob)>,
-    motions: HashMap<MobId, Motion>,
+    motions: HashMap<MobId, Vec<Motion>>,
     removed: HashMap<MobId, Removal>,
     ends: HashMap<MobId, MobEnd>,
 }
@@ -95,14 +95,8 @@ impl ClientMobs {
             position,
             rotation,
         };
-        self.motions
-            .entry(id)
-            .and_modify(|last| {
-                if tick > last.tick {
-                    *last = motion;
-                }
-            })
-            .or_insert(motion);
+        // each of them, in a frame that takes several: the mob is drawn on through them all
+        self.motions.entry(id).or_default().push(motion);
     }
 
     /// The mob `id` is gone from the world: it ends with its effects, a float's reel or a
@@ -500,9 +494,11 @@ pub fn apply_mob_updates(
     }
     // After the states: a motion of a mob not drawn, or older than what the mob drawn was told,
     // is dropped
-    for (id, motion) in std::mem::take(&mut client_mobs.motions) {
+    for (id, motions) in std::mem::take(&mut client_mobs.motions) {
         if let Some((mut mob, _)) = entities.0.get(&id).and_then(|&e| mobs.get_mut(e).ok()) {
-            take_motion(&mut mob, motion);
+            for motion in motions {
+                take_motion(&mut mob, motion);
+            }
         }
     }
     // Then where the projectiles landed: drawn on to there, then gone
@@ -657,7 +653,9 @@ pub fn interpolate_mobs(
     map: Option<Res<ClientWorldMap>>,
 ) {
     shared::perf_scope!("client.mobs.interpolate");
-    let render_tick = clock.and_then(|clock| clock.render_tick(time.elapsed_secs_f64()));
+    let now = time.elapsed_secs_f64();
+    let render_tick = clock.as_ref().and_then(|clock| clock.render_tick(now));
+    let ended_tick = clock.and_then(|clock| clock.ended_tick(now));
     for (mut mob, mut transform) in &mut mobs {
         let globes = map.as_ref().map(|map| map.blocks.globes());
         if let Some(globes) = globes.filter(|globes| mob.track.is_folded(globes)) {
@@ -676,7 +674,7 @@ pub fn interpolate_mobs(
                 transform.rotation = rotation;
             }
         }
-        if mob.has_ended(render_tick) {
+        if mob.has_ended(ended_tick) {
             client_mobs.removed.insert(mob.id, Removal::Gone);
         }
     }
@@ -1074,7 +1072,7 @@ mod tests {
                     mobs.remove(1, Some(MobEnd { tick, at: wall }));
                 }
             }
-            for (_, motion) in std::mem::take(&mut mobs.motions) {
+            for motion in std::mem::take(&mut mobs.motions).into_values().flatten() {
                 take_motion(&mut bolt, motion);
             }
             for (_, end) in std::mem::take(&mut mobs.ends) {

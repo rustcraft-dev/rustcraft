@@ -703,9 +703,10 @@ pub fn establish_authenticated_connection_to_server(
     mut world_map: ResMut<ClientWorldMap>,
     mut refusal_logged: Local<bool>,
     (account, origin): (Option<Res<Account>>, Option<Res<SessionOrigin>>),
-    (paths, mut decoding): (
+    (paths, mut decoding, mut replays): (
         Option<Res<GameFolderPaths>>,
         Option<ResMut<DecodingChunkMessages>>,
+        Option<ResMut<crate::replay::Replays>>,
     ),
 ) {
     if target.session_token.is_some() {
@@ -864,6 +865,10 @@ pub fn establish_authenticated_connection_to_server(
                 commands.insert_resource(ClientWeather::settled(message.weather));
                 // `timestamp_ms` is not used yet: the clock starts at the server's tick as it
                 // was when the response left, so it lags by the latency
+                if let Some(replays) = replays.as_mut() {
+                    let own = message.session_token;
+                    (replays.tape).start_from(own, &message.players, message.weather);
+                }
                 for player in message.players {
                     ev_spawn.write(player);
                 }

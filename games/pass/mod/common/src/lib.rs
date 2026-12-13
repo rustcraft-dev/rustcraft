@@ -81,11 +81,10 @@ pub const GOALS_TO_WIN: u32 = 5;
 pub const TIME_LIMIT_SECS: u64 = 600;
 /// The seconds a player waits in its pen after a fall or a death.
 pub const RESPAWN_SECS: u64 = 2;
-/// The seconds everyone waits in its pen after a goal, while its replay plays, and the seconds
-/// of the replay: the last of the point, played at `REPLAY_SPEED`, half speed (6 seconds).
-pub const GOAL_SECS: u64 = 7;
-pub const REPLAY_SECS: u64 = 3;
-pub const REPLAY_SPEED: f32 = 0.5;
+/// The seconds everyone waits in its pen after a goal, once its replay played, and the last
+/// seconds of the point the replay shows.
+pub const GOAL_SECS: u64 = 2;
+pub const REPLAY_SECS: u32 = 5;
 /// The seconds from which the clock of the bar shows red.
 pub const URGENT_SECS: u64 = 60;
 
@@ -555,13 +554,6 @@ pub fn won(placement: u32, placements: [u32; 2]) -> bool {
     placement == 1 && placements.iter().filter(|&&p| p == 1).count() == 1
 }
 
-/// The replay of a goal: the tick of the players' ghosts it starts from, `point` ticks of
-/// recording long; none for a point recorded past what a ghost keeps (6000 ticks).
-pub fn replay_from(point: u64) -> Option<i32> {
-    let replay = REPLAY_SECS * TICKS_PER_SECOND;
-    (point < 6000).then(|| point.saturating_sub(replay) as i32)
-}
-
 /// A line of the side panel that each client shows in its language: the text of `key`, its
 /// `{0}`, `{1}`... replaced by `args`, each translated when it is a key too (the kit's
 /// `sidebar::lang`, which this crate, without the kit, writes the same way).
@@ -963,10 +955,6 @@ mod tests {
         assert_eq!(placements([2, 2]), [1, 1]);
         assert!(won(1, placements([5, 3])));
         assert!(!won(1, placements([2, 2])), "a draw is no one's victory");
-        // the replay plays the last 3 s of the point, from its start when shorter
-        assert_eq!(replay_from(400), Some(340));
-        assert_eq!(replay_from(20), Some(0));
-        assert_eq!(replay_from(7000), None, "longer than a ghost keeps");
     }
 
     #[test]

@@ -7,6 +7,8 @@ use bevy::prelude::*;
 use shared::players::Player;
 
 use crate::player::CurrentPlayerMarker;
+use crate::replay::view::{own_screen, ReplayEyes};
+use crate::replay::Replays;
 use crate::state::GameState;
 
 pub const FIRE_PATH: &str = "./graphics/base_textures/blocks/Fire.png";
@@ -80,9 +82,11 @@ pub fn spawn_burning_flames(mut commands: Commands, assets: Res<AssetServer>) {
     }
 }
 
-/// Shows the flames while the local player burns, on the frame of the moment.
+/// Shows the flames while the local player burns, on the frame of the moment; in a replay, while
+/// the player whose eyes the camera looks through saw them.
 pub fn update_burning_flames(
     player: Query<&Player, With<CurrentPlayerMarker>>,
+    (replays, eyes, players): (Res<Replays>, Res<ReplayEyes>, Query<&Player>),
     mut flames: Query<&mut Visibility, With<BurningFlames>>,
     mut images: Query<&mut ImageNode, With<Flame>>,
     time: Res<Time>,
@@ -90,7 +94,12 @@ pub fn update_burning_flames(
     let (Ok(player), Ok(mut visibility)) = (player.single(), flames.single_mut()) else {
         return;
     };
-    if !player.is_burning() {
+    let burns = if replays.plays() {
+        own_screen(&replays, &eyes, &players).is_some_and(|own| own.burns)
+    } else {
+        player.is_burning()
+    };
+    if !burns {
         visibility.set_if_neq(Visibility::Hidden);
         return;
     }

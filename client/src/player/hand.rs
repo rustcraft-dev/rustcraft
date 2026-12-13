@@ -33,6 +33,7 @@ use crate::camera::{CameraController, FOV_DEGREES};
 use crate::dropped_items::glint::Glints;
 use crate::dropped_items::mesh::{ItemLook, ItemLooks};
 use crate::portal::VIEW_MODEL_LAYER;
+use crate::replay::view::ReplayEyes;
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::UIMode;
 use crate::world::MaterialResource;
@@ -776,11 +777,17 @@ pub fn view_model_arm(
 /// Moves the view model: down and up to change the item, with the walk, the strike of the arm
 /// and the push of a use of the right hand (`PlayerAnimation::used`): a block placed from the
 /// off hand pushes the left one (`off_hand`). It is seen in first person only, while the player
-/// lives.
+/// lives. Through the eyes of a player of a replay (`ReplayEyes`), it is that player's.
 #[allow(clippy::too_many_arguments)]
 pub fn move_the_hand(
     time: Res<Time>,
-    player: Query<(&Player, &PlayerAnimation, &HeldItem), With<CurrentPlayerMarker>>,
+    players: Query<(
+        &Player,
+        &PlayerAnimation,
+        &HeldItem,
+        &super::off_hand::OffHandItem,
+    )>,
+    (me, eyes): (Query<Entity, With<CurrentPlayerMarker>>, Res<ReplayEyes>),
     (inventory, hotbar, needle, home, away): (
         Res<Inventory>,
         Query<&Hotbar>,
@@ -798,7 +805,6 @@ pub fn move_the_hand(
     >,
     mut holders: Query<(&mut ItemHolder, &mut Transform), Without<ViewModel>>,
     viewfinder: Option<Res<crate::photo::Viewfinder>>,
-    off_hand: Query<&super::off_hand::OffHandItem, With<CurrentPlayerMarker>>,
 ) {
     let mut used = false;
     if let Ok(hotbar) = hotbar.single() {
@@ -808,19 +814,25 @@ pub fn move_the_hand(
         }
         *last_stack = Some((hotbar.selected, stack.cloned()));
     }
-    let Ok((player, animation, held)) = player.single() else {
+    let Some((player, animation, held, off_hand)) =
+        (eyes.0.or(me.single().ok())).and_then(|entity| players.get(entity).ok())
+    else {
         return;
     };
     let alive = !player.is_dead();
-    used &= alive && *ui_mode == UIMode::Closed && mouse.pressed(MouseButton::Right);
+    used &= eyes.0.is_none()
+        && alive
+        && *ui_mode == UIMode::Closed
+        && mouse.pressed(MouseButton::Right);
     used |= animation.used(Hand::Main);
     for (mut motion, mut transform, mut visibility, children) in &mut roots {
         // away from the eyes, the camera has no hand, nor in bed, nor behind a photo camera
         let raised = viewfinder
             .as_ref()
             .is_some_and(|viewfinder| viewfinder.raised());
-        let shown = alive && player.sleeping.is_none() && !away.0 && !raised;
-        visibility.set_if_neq(if shown && *view_mode == ViewMode::FirstPerson {
+        let at_the_eyes =
+            eyes.0.is_some() || (*view_mode == ViewMode::FirstPerson && !away.0 && !raised);
+        visibility.set_if_neq(if alive && player.sleeping.is_none() && at_the_eyes {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -859,7 +871,7 @@ pub fn move_the_hand(
             offset
         };
         // A shield in this hand comes up before the eye while it is raised
-        let off = off_hand.single().ok().and_then(|held| held.item());
+        let off = off_hand.item();
         let shielding = shield_hand(player, held.item(), off) == Some(Hand::Main)
             && motion.shown == Some(ItemId::Shield);
         motion.raise_shield(shielding, time.delta_secs());

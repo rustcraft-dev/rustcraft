@@ -192,7 +192,8 @@ impl<G: Game> MiniGame<G> {
         self.state.roster.members.retain(|member| member.id != bot);
     }
 
-    /// Each tick: the game moves the bots in play, the others stand still. A round with bots
+    /// Each tick: the game moves the bots in play, the others stand still, and all of them while a
+    /// replay plays. A round with bots
     /// and no player left takes them away, which ends it.
     pub(super) fn drive_bots(&mut self, host: &mut dyn Host) {
         let bots = self.bots();
@@ -210,6 +211,7 @@ impl<G: Game> MiniGame<G> {
         for bot in bots {
             let member = self.state.roster.get(bot);
             let in_play = self.state.phase == Phase::Playing
+                && self.state.replay.is_none()
                 && member.is_some_and(|member| member.alive() && !member.dead);
             if in_play {
                 let (game, mut ctx) = self.parts(host);

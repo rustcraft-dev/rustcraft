@@ -133,6 +133,8 @@ struct Game {
     mods: Mods,
     world_map: ServerWorldMap,
     now: u64,
+    /// The replays of its rounds, each skipped at once by its players.
+    replays: usize,
 }
 
 impl Game {
@@ -199,6 +201,7 @@ impl Game {
             mods,
             world_map,
             now: 0,
+            replays: 0,
         }
     }
 
@@ -211,6 +214,25 @@ impl Game {
             // budget of the tick closed
             self.mods.events(&mut self.world_map);
             self.mods.end_tick();
+            self.skip_the_replay();
+        }
+    }
+
+    /// Every player saw enough of the replay of a round as soon as it is sent (`/replayed`): the
+    /// round goes on at the next tick.
+    fn skip_the_replay(&mut self) {
+        let sent = self.mods.take_replays();
+        let starts = |(_, view): &(_, Option<shared::messages::ReplayView>)| {
+            view.as_ref().is_some_and(|view| view.votes == 0)
+        };
+        if !sent.iter().any(starts) {
+            return;
+        }
+        self.replays += 1;
+        let players: Vec<u64> = self.world_map.players.keys().copied().collect();
+        for player in players {
+            self.mods
+                .run_command("replayed", player, &mut self.world_map);
         }
     }
 
@@ -435,6 +457,8 @@ fn a_duel_of_the_orb_with_an_own_goal_an_out_and_a_knockout_won_at_five() {
             (account(2).to_string(), 2, false, 1),
         ]
     );
+    game.tick(20);
+    assert_eq!(game.replays, 6, "each goal played again, once");
     // the goals, the assists and the knock-outs of each, for the trophies and the challenges
     assert_eq!(
         stats(&hub),

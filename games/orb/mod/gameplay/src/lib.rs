@@ -306,7 +306,15 @@ impl Match {
             (false, None) => client::lang("orb.chat.goal", &[&name, &braise, &givre]),
         };
         ctx.tell_all_lang(&line);
-        self.step = Step::Goal(now + common::GOAL_SECS * TICKS_PER_SECOND);
+        // the goal plays again, its scorer first
+        let focus: Vec<PlayerId> = scorer.iter().map(|touch| touch.player).collect();
+        ctx.replay(&focus, 0, "minigame.shot.replay", &[]);
+        // the goal that decides the match ends it: its replay is the one of the end
+        self.step = if self.decided() {
+            Step::Over
+        } else {
+            Step::Goal(now + common::GOAL_SECS * TICKS_PER_SECOND)
+        };
     }
 
     /// A tick of play: the touches, then where the orb is: a goal, out, or lost.
@@ -410,6 +418,7 @@ impl Game for Match {
         // The roll and the slide, lent and locked: no wings nor boots of one's own
         // (`docs/rfcs/accessories.md`)
         settings.loadout = Some(loadouts::RUNNER.map(item).to_vec());
+        settings.replay_secs = 3;
         settings.stage = middle();
         settings.stage_radius = (common::HALF_LENGTH + 4) as f32;
         settings.teams = common::SIDE_NAMES.map(String::from).to_vec();
@@ -516,12 +525,8 @@ impl Game for Match {
                 }
             }
             Step::Goal(until) if now >= until => {
-                if self.decided() {
-                    self.step = Step::Over;
-                } else {
-                    self.restore(ctx);
-                    self.kickoff(ctx);
-                }
+                self.restore(ctx);
+                self.kickoff(ctx);
             }
             Step::Out(until) if now >= until && self.drop_orb(ctx, common::OUT_DROP) => {
                 self.step = Step::Play;

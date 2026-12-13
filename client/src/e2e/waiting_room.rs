@@ -31,6 +31,17 @@ pub(super) fn spawn_floor_server_with_clock() -> (SocketAddr, server::ServerCloc
     (spawn("floor", pack, &[], clock.clone()), clock)
 }
 
+/// A server of the network pack `name`, as `spawn_pack_server_with_ops`, with its clock, which the
+/// test may hold.
+pub(super) fn spawn_pack_server_with_clock(
+    name: &str,
+    ops: &[&str],
+) -> (SocketAddr, server::ServerClock) {
+    let pack = shared::paths::source_games().join(name);
+    let clock = server::ServerClock::default();
+    (spawn(name, pack, ops, clock.clone()), clock)
+}
+
 /// A server of the network pack `name` (`games/<name>/`) in a void world, writing
 /// nothing, as the hub starts one, but off the network.
 pub(super) fn spawn_pack_server(name: &str) -> SocketAddr {

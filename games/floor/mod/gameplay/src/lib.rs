@@ -567,6 +567,9 @@ impl Floor {
             let points = runner.score.add_round(up, Some(runner.player) == winner);
             earned.push((runner.player, points));
         }
+        // the round plays again, the last one up first
+        let focus: Vec<PlayerId> = winner.into_iter().collect();
+        ctx.replay(&focus, 0, "minigame.shot.replay", &[]);
         // the floors go, and what the hazards left with them, until the next round
         self.lay_floors(None);
         for (player, points) in earned {

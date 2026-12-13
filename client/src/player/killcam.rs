@@ -36,6 +36,7 @@ use crate::camera::shot::Shot;
 use crate::input::data::GameAction;
 use crate::input::keyboard::is_action_just_pressed;
 use crate::mob::strikes::PlayerStruckSeen;
+use crate::replay::view::ReplayEyes;
 use crate::state::KeyMap;
 
 /// How long a stretch the tape keeps, and plays back, in seconds.
@@ -218,6 +219,7 @@ pub fn roll_the_killcam(
     mouse: Res<ButtonInput<MouseButton>>,
     key_map: Res<KeyMap>,
     mut was_dead: Local<bool>,
+    replays: Option<Res<crate::replay::Replays>>,
     me: Query<&Player, With<CurrentPlayerMarker>>,
     players: Query<(
         &Player,
@@ -235,8 +237,10 @@ pub fn roll_the_killcam(
             .as_ref()
             .is_some_and(|view| view.caption.key == CAPTION)
     };
+    // The replay of a round shows its deaths itself, and its players are not those of now
+    let replayed = replays.is_some_and(|replays| replays.plays());
     if let Some(playing) = killcam.playing.as_mut() {
-        if shot.plays() && ours(&shot) && me.is_dead() {
+        if shot.plays() && ours(&shot) && me.is_dead() && !replayed {
             if mouse.just_pressed(MouseButton::Left)
                 || is_action_just_pressed(GameAction::Jump, &keys, &key_map)
             {
@@ -264,6 +268,11 @@ pub fn roll_the_killcam(
     let dead = me.is_dead();
     let died = dead && !*was_dead;
     *was_dead = dead;
+    if replayed {
+        tape.samples.clear();
+        struck.clear();
+        return;
+    }
     if died {
         let killer = killer_of(me.death_cause, me.id).filter(|_| me.combat == CombatStyle::Crossed);
         let reel = killer.and_then(|killer| Some((killer, tape.reel(killer, me.id)?)));
@@ -407,14 +416,19 @@ type ViewModelRoot<'a> = (
 
 /// While a killcam plays, the view model is the killer's, as its ghost is shown: its arms, what
 /// it holds in each hand, its blows, its uses, its guard and its bow drawn. After the systems
-/// that move the local player's own hands, which take them back once it ended.
+/// that move the local player's own hands, which take them back once it ended. Through the eyes
+/// of a player of a replay (`ReplayEyes`), whose hands those systems move, only the arms are its.
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn hold_the_killers_weapon(
     time: Res<Time>,
     killcam: Res<Killcam>,
     mut arms: Local<KillersArms>,
     ghosts: Query<(&Ghost, &PlayerAnimation, &SkinMaterial)>,
-    me: Query<&SkinMaterial, With<CurrentPlayerMarker>>,
+    (me, eyes, worn): (
+        Query<&SkinMaterial, With<CurrentPlayerMarker>>,
+        Res<ReplayEyes>,
+        Query<&SkinMaterial>,
+    ),
     mut roots: Query<ViewModelRoot, Or<(With<ViewModel>, With<OffHandViewModel>)>>,
     mut holders: Query<&mut ItemHolder>,
     arm_parts: Query<&Children, Or<(With<ViewModelArm>, With<OffHandArm>)>>,
@@ -428,7 +442,10 @@ pub fn hold_the_killers_weapon(
             .iter()
             .find(|(ghost, ..)| ghost.id == id && ghost.seen())
     });
-    let skin = killer.map(|(_, _, skin)| skin.0.clone());
+    let skin = killer
+        .map(|(_, _, skin)| skin)
+        .or_else(|| worn.get(eyes.0?).ok())
+        .map(|skin| skin.0.clone());
     if skin != arms.skin {
         if let Some(worn) = skin.as_ref().or(me.single().ok().map(|skin| &skin.0)) {
             let worn = unlit.unlit(worn, &mut materials);

@@ -11,6 +11,7 @@
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
+use bevy::time::TimeUpdateStrategy;
 use shared::messages::{LangText, PlayerId, ReplayView};
 use shared::messages::{NetworkAction, RemotePose};
 use shared::players::game_mode::GameMode;
@@ -28,7 +29,7 @@ use crate::input::data::GameAction;
 use crate::mob::Mob;
 use crate::player::burst::Shard;
 use crate::player::hand::HeldItem;
-use crate::player::interpolation::RemoteMotion;
+use crate::player::interpolation::{RemoteClock, RemoteMotion};
 use crate::player::CurrentPlayerMarker;
 use crate::replay::hud::{ReplayAsk, ReplayButton, ReplayPanel};
 use crate::replay::tape::DOUBLE;
@@ -345,6 +346,8 @@ fn a_replay_draws_at_each_tick_what_the_game_drew_at_that_tick() {
     let mut replayed: BTreeMap<u64, Seen> = BTreeMap::new();
     let mut burst_again = false;
     let mut taken = 0;
+    // the replay starts once the tape is past the window
+    (scene.h).wait_until("the replay", SERVER, |w| w.resource::<Replays>().plays());
     let start = web_time::Instant::now();
     loop {
         assert!(
@@ -362,10 +365,10 @@ fn a_replay_draws_at_each_tick_what_the_game_drew_at_that_tick() {
         if playing.pass > 0 {
             break;
         }
-        if !matches!(playing.stage, Stage::Playing { .. }) || playing.next == 0 {
+        if playing.stage != Stage::Playing || playing.next <= playing.reel.start {
             continue;
         }
-        let frames = &playing.reel.frames;
+        let frames = &playing.reel.frames[..playing.reel.end];
         let tick = frames[playing.next - 1].tick;
         // a tick whose every frame is applied
         let whole = frames.get(playing.next).is_none_or(|next| next.tick > tick);
@@ -509,7 +512,7 @@ fn a_replay_draws_at_each_tick_what_the_game_drew_at_that_tick() {
         .reel
         .frames
         .iter()
-        .any(|frame| !frame.blocks.is_empty()));
+        .any(|frame| !frame.map.blocks.is_empty()));
 
     // Once it ends, the game is as it was
     scene.h.world_mut().resource_mut::<ReplaySent>().0 = None;
@@ -526,45 +529,107 @@ fn a_replay_draws_at_each_tick_what_the_game_drew_at_that_tick() {
     assert!(!now.players.contains_key(&DOUBLE), "the double gone");
 }
 
+/// A block of the replay saved, cracked from before its window to after it.
+const CRACKED: IVec3 = IVec3::new(5, 70, 5);
+
+/// The arrow of the replay saved, which lands in the first frame of its window.
+const ARROW: shared::world::MobId = 7;
+
+/// The arrow shot in its window, at the tick `SHOT_AT`, told for five ticks.
+const SHOT: shared::world::MobId = 8;
+const SHOT_AT: u64 = 40;
+
+/// Where that arrow is at a tick.
+fn shot_place(tick: f32) -> Vec3 {
+    Vec3::new(2.0, 72.0, 2.0) + Vec3::X * (tick - SHOT_AT as f32) * 0.5
+}
+
 /// A replay saved from a round, as a file holds it: a block that a player lays near the start of
-/// the world, and the stone it stands on.
+/// the world, and another one, cracked (`CRACKED`); before its window, a blast whose light went out
+/// and another one that still shines, a third one as it ends, an arrow that lands as it starts and
+/// one shot within it. Its game drew four frames a tick.
 fn a_saved_replay() -> crate::replay::file::SavedReplay {
-    use crate::replay::tape::{BlockChange, Frame, Reel, Replica};
-    use shared::world::BlockId;
+    use crate::replay::tape::{Change, Frame, MapChanges, Reel, Replica};
+    use shared::messages::mob::{MobEnd, MobMotions, MobStates, MobUpdateEvent};
+    use shared::messages::ServerToClientMessage as M;
+    use shared::world::{BlockId, MobKind, ServerMob};
     let at = IVec3::new(2, 70, 2);
-    let stone = Some(BlockData::new(
-        BlockId::default(),
-        shared::world::BlockDirection::Front,
-    ));
-    let frames = (0..60)
-        .map(|tick| Frame {
+    let stone = BlockData::new(BlockId::default(), shared::world::BlockDirection::Front);
+    let size = IVec3::splat(shared::CHUNK_SIZE);
+    let mut chunk = shared::world::Chunk::new();
+    chunk.set(CRACKED.rem_euclid(size), stone);
+    let near = at.as_vec3();
+    let blast = M::Blast {
+        at: near,
+        power: 2.0,
+    };
+    let arrow = |id, tick: u64, place| {
+        M::MobStates(MobStates {
             tick,
-            messages: Vec::new(),
-            blocks: if tick == 30 {
-                vec![BlockChange {
-                    at,
-                    before: None,
-                    after: stone,
-                }]
-            } else {
-                Vec::new()
+            mobs: vec![MobUpdateEvent {
+                id,
+                mob: ServerMob::new(MobKind::Arrow, place),
+            }],
+        })
+    };
+    let frames = (0..90 * 4)
+        .map(|frame| (frame / 4, frame % 4))
+        .map(|(tick, part)| Frame {
+            at: (tick * 4 + part) as f64 / 240.0,
+            tick,
+            drawn: Some(tick as f64 + part as f64 / 4.0),
+            messages: match tick {
+                _ if part > 0 => Vec::new(),
+                6 | 17 | 88 => vec![blast.clone()],
+                10..28 => {
+                    let place = near + Vec3::X * (tick as f32 - 30.0) * 0.1;
+                    vec![arrow(ARROW, tick, place)]
+                }
+                SHOT_AT => vec![arrow(SHOT, tick, shot_place(tick as f32))],
+                41..45 => {
+                    let place = shot_place(tick as f32);
+                    vec![M::MobMotions(MobMotions::new(
+                        tick,
+                        &[(SHOT, place, Quat::IDENTITY)],
+                    ))]
+                }
+                45 => {
+                    let at = shot_place(47.0);
+                    vec![M::MobRemoved(SHOT, Some(MobEnd { tick: 47, at }))]
+                }
+                28 => vec![M::MobRemoved(ARROW, Some(MobEnd { tick: 30, at: near }))],
+                _ => Vec::new(),
             },
+            map: MapChanges {
+                blocks: if (tick, part) == (60, 0) {
+                    vec![Change {
+                        at,
+                        before: None,
+                        after: Some(stone),
+                    }]
+                } else {
+                    Vec::new()
+                },
+                ..MapChanges::default()
+            },
+            ..Frame::default()
         })
         .collect();
     let reel = Reel {
         own: 1,
-        from: 0,
-        to: 59,
+        from: 30,
+        to: 89,
         opening: Replica::default(),
         frames,
-        after: Vec::new(),
+        start: 30 * 4,
+        end: 90 * 4,
         closing: Replica::default(),
     };
     crate::replay::file::SavedReplay {
         saved_at: 0,
         view: ReplayView {
-            from: 0,
-            to: 59,
+            from: 30,
+            to: 89,
             speed: 0.5,
             focus: Vec::new(),
             passes: 3,
@@ -577,18 +642,20 @@ fn a_saved_replay() -> crate::replay::file::SavedReplay {
         chunks: shared::messages::WorldUpdate {
             tick: 0,
             time: 0,
-            // the chunk of the block, empty: the world of the viewer has none of its own
-            new_map: [(
-                at.div_euclid(IVec3::splat(shared::CHUNK_SIZE)),
-                Default::default(),
-            )]
-            .into_iter()
-            .collect(),
+            // the chunk of the blocks: the world of the viewer has none of its own
+            new_map: [(at.div_euclid(size), chunk)].into_iter().collect(),
             mobs: Default::default(),
             generation: 0,
         },
+        cracks: vec![(
+            CRACKED,
+            shared::world::Crack {
+                progress: 90,
+                miner: None,
+            },
+        )],
         // the map holds the block of the file
-        map_holds: (60, true),
+        turned: 90 * 4,
     }
 }
 
@@ -617,8 +684,13 @@ fn a_saved_replay_is_listed_and_plays_again_from_the_menu_until_it_is_left() {
         w.resource::<Replays>()
             .playing
             .as_ref()
-            .is_some_and(|playing| matches!(playing.stage, Stage::Playing { .. }))
+            .is_some_and(|playing| playing.stage == Stage::Playing)
     });
+    // a block cracked since before the window is so from the first picture of the first pass
+    let first = h.world().resource::<Replays>().playing.as_ref();
+    assert_eq!(first.map(|playing| playing.pass), Some(0));
+    let map = &h.world().resource::<ClientWorldMap>().blocks;
+    assert!(map.crack(CRACKED).is_some_and(|crack| crack.progress > 0));
     h.wait_for(&L::marker::<ReplayPanel>(), SERVER);
     // the block of the file is laid back at its tick, again at each pass
     let at = IVec3::new(2, 70, 2);
@@ -635,6 +707,58 @@ fn a_saved_replay_is_listed_and_plays_again_from_the_menu_until_it_is_left() {
             .is_some_and(|p| p.pass > 0)
     });
     h.snapshot("replay_watched");
+    // each pass opens with what still shows of a moment before, and nothing of its end, then shows
+    // an arrow from where it is shot, however long the frames of the one that watches, even uneven
+    let screens: [&[u64]; 5] = [&[16], &[83], &[143], &[4, 40], &[7, 7, 7, 400]];
+    for (pass, lengths) in (2..).zip(screens) {
+        let mut lengths = lengths.iter().cycle();
+        let mut frame = |h: &mut Harness| {
+            let length = Duration::from_millis(*lengths.next().unwrap());
+            h.world_mut()
+                .insert_resource(TimeUpdateStrategy::ManualDuration(length));
+            h.frames(1);
+            let playing = h.world().resource::<Replays>().playing.as_ref().unwrap();
+            (playing.stage, playing.pass)
+        };
+        let drawn = |h: &mut Harness, id| {
+            let world = h.world_mut();
+            let mut mobs = world.query::<(&Mob, &Transform)>();
+            let drawn = mobs.iter(world).find(|(mob, _)| mob.id == id);
+            drawn.map(|(_, place)| place.translation)
+        };
+        let mut frames = 0;
+        while frame(&mut h) != (Stage::Playing, pass) {
+            frames += 1;
+            assert!(frames < 5_000, "pass {pass} starts");
+        }
+        let w = h.world_mut();
+        let lights = w.query::<&crate::world::tnt::Flash>().iter(w).count();
+        assert_eq!(lights, 1, "the light of the blast before the window");
+        let opening = drawn(&mut h, ARROW);
+        assert!(opening.is_some(), "the arrow that lands right then");
+        frame(&mut h);
+        frame(&mut h);
+        assert_eq!(drawn(&mut h, ARROW), None, "the arrow landed, gone");
+        let mut shown = Vec::new();
+        while frame(&mut h) == (Stage::Playing, pass) {
+            if let Some(place) = drawn(&mut h, SHOT) {
+                let clock = h.world().resource::<RemoteClock>();
+                let tick = clock.staged.as_ref().unwrap().tick as f32;
+                // where it was told last, then on its way to where it lands
+                let told = if tick < 45.0 {
+                    tick.floor()
+                } else {
+                    tick.min(47.0)
+                };
+                let off = place.distance(shot_place(told));
+                assert!(off < 0.01, "{off} blocks off at the tick {tick}");
+                shown.push(tick);
+            }
+        }
+        assert!(shown[0] < SHOT_AT as f32 + 1.0, "from its shot: {shown:?}");
+        assert!(shown.len() >= 5, "each tick of its flight: {shown:?}");
+    }
+    h.world_mut().insert_resource(TimeUpdateStrategy::Automatic);
     // no one to vote with: no vote, and a way out instead of Save
     let buttons: Vec<ReplayButton> = {
         let w = h.world_mut();

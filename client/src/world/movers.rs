@@ -11,7 +11,7 @@ use shared::players::pushing::drawn_clear;
 use shared::world::{MoverCell, MoverId};
 
 use crate::network::buffered_client::PlayerTickInputsBuffer;
-use crate::player::interpolation::{interpolate_remote_players, RemoteMotion};
+use crate::player::interpolation::{interpolate_remote_players, RemoteClock, RemoteMotion};
 use crate::player::sim_clock::SimClock;
 use crate::player::CurrentPlayerMarker;
 use crate::state::{GameSet, GameState};
@@ -25,10 +25,23 @@ struct MoverBodies(HashMap<MoverId, (Entity, Vec<MoverCell>)>);
 
 /// The real-time tick of the server the local player is drawn at: that of its last step, less
 /// the share of the next step not run yet. None until the server acknowledged an input.
-fn drawn_tick(inputs: &PlayerTickInputsBuffer, clock: Option<&SimClock>) -> Option<f64> {
+pub fn live_tick(inputs: &PlayerTickInputsBuffer, clock: Option<&SimClock>) -> Option<f64> {
     let last = inputs.sim_tick(inputs.last_seq)? as f64;
     let alpha = clock.map_or(1.0, |clock| f64::from(clock.alpha()));
     Some(last - 1.0 + alpha)
+}
+
+/// The tick the movers are drawn at: that of the replay that plays (`crate::replay`), or
+/// `live_tick`.
+fn drawn_tick(
+    inputs: &PlayerTickInputsBuffer,
+    clock: Option<&SimClock>,
+    remote: Option<&RemoteClock>,
+) -> Option<f64> {
+    match remote.and_then(|remote| remote.staged) {
+        Some(staged) => staged.movers,
+        None => live_tick(inputs, clock),
+    }
 }
 
 /// Draws each mover present at the drawn tick where it is then, its mesh made again when its
@@ -38,13 +51,13 @@ fn draw_movers(
     mut bodies: ResMut<MoverBodies>,
     world: Res<ClientWorldMap>,
     inputs: Res<PlayerTickInputsBuffer>,
-    clock: Option<Res<SimClock>>,
+    (clock, remote): (Option<Res<SimClock>>, Option<Res<RemoteClock>>),
     materials: Res<MaterialResource>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut transforms: Query<&mut Transform>,
 ) {
     let movers = world.blocks.movers();
-    let tick = drawn_tick(&inputs, clock.as_deref());
+    let tick = drawn_tick(&inputs, clock.as_deref(), remote.as_deref());
     let shown: Vec<_> = match tick {
         Some(tick) => movers
             .iter()
@@ -103,14 +116,16 @@ fn draw_movers(
 fn draw_others_clear(
     world: Res<ClientWorldMap>,
     inputs: Res<PlayerTickInputsBuffer>,
-    clock: Option<Res<SimClock>>,
+    (clock, remote): (Option<Res<SimClock>>, Option<Res<RemoteClock>>),
     mut others: Query<
         (&mut Transform, Option<&shared::players::Player>),
         (With<RemoteMotion>, Without<CurrentPlayerMarker>),
     >,
 ) {
     let movers = world.blocks.movers();
-    let Some(tick) = drawn_tick(&inputs, clock.as_deref()).filter(|_| !movers.is_empty()) else {
+    let Some(tick) =
+        drawn_tick(&inputs, clock.as_deref(), remote.as_deref()).filter(|_| !movers.is_empty())
+    else {
         return;
     };
     for (mut transform, player) in &mut others {

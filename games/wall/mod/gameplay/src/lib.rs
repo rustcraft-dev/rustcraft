@@ -493,6 +493,9 @@ impl TheWall {
             }
             client::play_sound("ui/victory", MIDDLE, 1.0);
         }
+        // the round plays again, the one left first
+        let focus: Vec<PlayerId> = winner.into_iter().collect();
+        ctx.replay(&focus, 0, "minigame.shot.replay", &[]);
         let wins: Vec<u32> = self.runners.iter().map(|r| r.score.wins).collect();
         self.step = if common::decided(self.mode, self.played, &wins) {
             Step::Over

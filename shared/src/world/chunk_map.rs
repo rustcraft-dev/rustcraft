@@ -2,6 +2,8 @@ use bevy_platform::collections::{HashMap, HashSet};
 
 use bevy::math::{bounding::Aabb3d, IVec3, Vec3, Vec3A};
 
+use serde::{Deserialize, Serialize};
+
 use crate::world::blocks::FENCE;
 use crate::world::crystals::Crystal;
 use crate::world::depths::Underground;
@@ -113,12 +115,24 @@ pub struct ChunkMap {
     /// in the order they changed, if the map keeps them: the server's replays draw the world as
     /// it was (`server::ghosts`).
     journal: Option<Vec<(IVec3, Option<BlockData>)>>,
+    /// The chunks removed since the last `take_removed`, in order, each with the cracks in its
+    /// blocks, if the map keeps them (`keep_removed`): the client's replays.
+    removed: Option<Vec<RemovedChunk>>,
     /// The cracks of the blocks being mined (`mining`), an overlay of the blocks: a hit
     /// changes no block. Never saved.
     cracks: crate::world::MiningCracks,
     /// The vehicles of the world (`crate::vehicles`): all of them on the server, those in view
     /// on a client. Empty in a vehicle's own grid.
     vehicles: crate::vehicles::Vehicles,
+}
+
+/// A chunk removed from the map (`ChunkMap::take_removed`), as it was, with the cracks in its
+/// blocks.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemovedChunk {
+    pub at: IVec3,
+    pub chunk: Chunk,
+    pub cracks: Vec<(IVec3, crate::world::Crack)>,
 }
 
 /// What blocks of one kind hold, by position, like the contents of the chests, and the
@@ -252,7 +266,8 @@ impl ChunkMap {
                 .is_some_and(|seam| self.chunks.contains_key(&seam.chunk(chunk_pos)))
     }
 
-    /// Adds a chunk, replacing the one already at `chunk_pos`. This is not a block change.
+    /// Adds a chunk, replacing the one already at `chunk_pos`. This is not a block change, but the
+    /// journal keeps the blocks that differ from those of the chunk replaced (`keep_journal`).
     pub fn insert_chunk(&mut self, chunk_pos: IVec3, chunk: Chunk) {
         for log in [&mut self.loaded, &mut self.power_loaded]
             .into_iter()
@@ -277,6 +292,16 @@ impl ChunkMap {
         if bound {
             self.reach_crystals();
         }
+        if let (Some(journal), Some(before)) = (&mut self.journal, self.chunks.get(&chunk_pos)) {
+            let cells = (chunk.iter().chain(before.iter())).map(|(local, _)| local);
+            let cells: HashSet<IVec3> = cells
+                .filter(|&local| chunk.get(local) != before.get(local))
+                .collect();
+            journal.extend(cells.into_iter().map(|local| {
+                let at = to_global_pos(&chunk_pos, &local);
+                (at, before.get(local).copied())
+            }));
+        }
         self.chunks.insert(chunk_pos, chunk);
     }
 
@@ -284,6 +309,14 @@ impl ChunkMap {
     /// hear about the blocks of a chunk that is gone. This is not a block change.
     pub fn remove_chunk(&mut self, chunk_pos: IVec3) -> Option<Chunk> {
         let chunk = self.chunks.remove(&chunk_pos)?;
+        let cracks = (self.removed.is_some()).then(|| self.cracks_of(chunk_pos));
+        if let (Some(removed), Some(cracks)) = (&mut self.removed, cracks) {
+            removed.push(RemovedChunk {
+                at: chunk_pos,
+                chunk: chunk.clone(),
+                cracks,
+            });
+        }
         for log in [&mut self.changed, &mut self.unsent]
             .into_iter()
             .chain(self.power_changed.as_mut())
@@ -761,6 +794,13 @@ impl ChunkMap {
         &self.cracks
     }
 
+    /// The cracks in the blocks of the chunk at `chunk_pos`.
+    pub fn cracks_of(&self, chunk_pos: IVec3) -> Vec<(IVec3, crate::world::Crack)> {
+        (self.cracks.iter())
+            .filter(|(pos, _)| global_block_to_chunk_pos(pos) == chunk_pos)
+            .collect()
+    }
+
     /// The crack of the block at `pos`, if it has one.
     pub fn crack(&self, pos: IVec3) -> Option<crate::world::Crack> {
         let pos = self.place_of(pos);
@@ -1052,6 +1092,19 @@ impl ChunkMap {
             .unwrap_or_default()
     }
 
+    /// Keeps the chunks removed from now on, for `take_removed`.
+    pub fn keep_removed(&mut self) {
+        self.removed.get_or_insert_default();
+    }
+
+    /// The chunks removed since the last call, in order, if the map keeps them (`keep_removed`).
+    pub fn take_removed(&mut self) -> Vec<RemovedChunk> {
+        self.removed
+            .as_mut()
+            .map(std::mem::take)
+            .unwrap_or_default()
+    }
+
     /// The positions of the chests whose contents changed since the last
     /// `take_changed_containers`, in no order, left in the log.
     pub fn changed_containers(&self) -> impl Iterator<Item = IVec3> + '_ {
@@ -1081,14 +1134,13 @@ impl ChunkMap {
         self.cracks.take_unsent()
     }
 
-    /// Empties the logs `take_unsent_blocks` and `take_unsent_cracks` read, for a map that sends
-    /// nothing (the client's): left to grow, they made each `remove_chunk` walk every block
-    /// changed since the world was entered.
-    pub fn forget_unsent(&mut self) {
+    /// Empties the log `take_unsent_blocks` reads, for a map that sends nothing (the client's):
+    /// left to grow, it made each `remove_chunk` walk every block changed since the world was
+    /// entered. That of the cracks stays, which the tape of the client's replays takes each frame.
+    pub fn forget_unsent_blocks(&mut self) {
         if !self.unsent.is_empty() {
             self.unsent.clear();
         }
-        self.cracks.forget_unsent();
     }
 
     /// Height of the highest block in the column of `position`, 0 for an empty column.
@@ -1317,6 +1369,47 @@ mod tests {
     }
 
     #[test]
+    fn the_journal_keeps_what_a_chunk_sent_again_changed() {
+        let mut map = loaded(IVec3::ZERO, IVec3::ZERO);
+        let (kept, broken, placed) = (
+            IVec3::new(1, 2, 3),
+            IVec3::new(4, 5, 6),
+            IVec3::new(7, 8, 9),
+        );
+        for at in [kept, broken] {
+            map.set_block(at, block(BlockId::Stone));
+        }
+        let mut again = map.chunk(IVec3::ZERO).unwrap().clone();
+        again.remove(broken);
+        again.set(placed, block(BlockId::Dirt));
+        map.keep_journal(true);
+        map.insert_chunk(IVec3::ZERO, again);
+        let mut journal = map.take_journal();
+        journal.sort_by_key(|(at, _)| at.x);
+        assert_eq!(
+            journal,
+            vec![(broken, Some(block(BlockId::Stone))), (placed, None)]
+        );
+    }
+
+    #[test]
+    fn a_chunk_removed_is_kept_as_it_was_once_asked() {
+        let mut map = loaded(IVec3::ZERO, IVec3::ZERO);
+        let at = IVec3::new(1, 2, 3);
+        map.set_block(at, block(BlockId::Stone));
+        map.set_crack(at, 7, None);
+        map.keep_removed();
+        map.remove_chunk(IVec3::ZERO);
+        let [removed] = &map.take_removed()[..] else {
+            panic!("the chunk removed");
+        };
+        assert_eq!(removed.at, IVec3::ZERO);
+        assert_eq!(removed.chunk.get(at), Some(&block(BlockId::Stone)));
+        assert_eq!(removed.cracks.len(), 1, "its crack too");
+        assert!(map.take_removed().is_empty());
+    }
+
+    #[test]
     fn an_unloaded_chunk_reads_as_air_and_ignores_writes() {
         let mut map = loaded(IVec3::ZERO, IVec3::ZERO);
         let outside = IVec3::new(16, 0, 0);
@@ -1369,10 +1462,10 @@ mod tests {
         map.set_block(at, block(BlockId::Stone));
         map.set_crack(at, 1, None);
 
-        map.forget_unsent();
+        map.forget_unsent_blocks();
 
         assert!(map.take_unsent_blocks().is_empty());
-        assert!(map.take_unsent_cracks().is_empty());
+        assert_eq!(map.take_unsent_cracks().len(), 1, "the cracks of the frame");
         assert_eq!(map.take_changed_blocks(), vec![at]);
         assert_eq!(map.take_changed_cracks().len(), 1);
         // and what changes next is logged to send again
