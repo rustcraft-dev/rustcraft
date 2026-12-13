@@ -12,7 +12,7 @@ use shared::GameFolderPaths;
 use crate::constants::VIEW_SETTINGS_PATH;
 
 /// The vertical field of view of the camera before the player sets one, in degrees.
-pub const FOV_DEGREES: f32 = 60.0;
+pub const FOV_DEGREES: f32 = 80.0;
 pub const MIN_FOV_DEGREES: f32 = 30.0;
 pub const MAX_FOV_DEGREES: f32 = 110.0;
 

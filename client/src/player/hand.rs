@@ -466,10 +466,14 @@ pub fn mirrored_item(transform: Transform) -> Transform {
     mirror.with_rotation(mirror.rotation * Quat::from_rotation_y(PI))
 }
 
+/// The field of view the view model is placed for, in degrees: at any other, `frame_scale`
+/// stretches it to show it as it does at this one.
+const VIEW_MODEL_FOV_DEGREES: f32 = 60.0;
+
 /// What the view model is stretched by, across the view, for a camera whose field of view is
-/// `fov` radians to show it as it does at `FOV_DEGREES`.
+/// `fov` radians to show it as it does at `VIEW_MODEL_FOV_DEGREES`.
 pub fn frame_scale(fov: f32) -> Vec3 {
-    let across = (fov / 2.0).tan() / (FOV_DEGREES.to_radians() / 2.0).tan();
+    let across = (fov / 2.0).tan() / (VIEW_MODEL_FOV_DEGREES.to_radians() / 2.0).tan();
     Vec3::new(across, across, 1.0)
 }
 
@@ -1193,10 +1197,10 @@ mod tests {
             let point = frame_scale(fov) * (HAND_REST * VIEW_MODEL_SCALE);
             point.xy() / (-point.z * (fov / 2.0).tan())
         };
-        let usual = on_screen(FOV_DEGREES.to_radians());
-        assert_eq!(frame_scale(FOV_DEGREES.to_radians()), Vec3::ONE);
+        let usual = on_screen(VIEW_MODEL_FOV_DEGREES.to_radians());
+        assert_eq!(frame_scale(VIEW_MODEL_FOV_DEGREES.to_radians()), Vec3::ONE);
         for fov in [0.25, 0.5, 1.15, 110.0 / 60.0 * 1.1] {
-            let there = on_screen(FOV_DEGREES.to_radians() * fov);
+            let there = on_screen(VIEW_MODEL_FOV_DEGREES.to_radians() * fov);
             assert!((there - usual).length() < 1e-5, "{there} {usual}");
         }
     }
@@ -1292,7 +1296,7 @@ mod tests {
 
     #[test]
     fn the_shoulder_never_comes_on_screen() {
-        let tan = (FOV_DEGREES.to_radians() / 2.0).tan();
+        let tan = (VIEW_MODEL_FOV_DEGREES.to_radians() / 2.0).tan();
         let arm = arm_transform();
         for step in 0..=40 {
             let t = step as f32 / 40.0;
