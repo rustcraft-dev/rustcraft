@@ -60,8 +60,10 @@ const STEPS: &[&str] = &[
     "play-launching",
     "play-in-game",
     "play-selector",
-    "play-hover-player",
+    "profile-hover",
     "friends-hover",
+    "friends-menu",
+    "friends-title-hover",
     "friends-offline",
     "installations-hover",
     "installations-menu",
@@ -232,8 +234,10 @@ pub fn run(app: &mut App, ctx: &egui::Context) {
             Some(&"hover-play") => Some(Target::Play),
             Some(&"tooltip") => Some(Target::Cancel),
             Some(&"play-selector") => Some(Target::Click("selector")),
-            Some(&"play-hover-player") => Some(Target::Hover("player")),
+            Some(&"profile-hover") => Some(Target::Hover("profile")),
             Some(&"friends-hover") => Some(Target::Hover("friend")),
+            Some(&"friends-menu") => Some(Target::Click("friend")),
+            Some(&"friends-title-hover") => Some(Target::Hover("friends-title")),
             Some(&"installations-hover") => Some(Target::Hover("card")),
             Some(&"installations-menu") => Some(Target::Click("card-more")),
             Some(&"installations-sort") => Some(Target::Click("sort")),
@@ -353,6 +357,9 @@ pub fn sample_account(app: &mut App) {
         Some("Emberline".into()),
         1,
     );
+    // The face of the game's first skin, as with no build installed
+    let head = crate::profile::skin(&[], None).map(|skin| skin.head());
+    app.friends.show_head(head);
 }
 
 /// A sample account page: a staff account with friends everywhere, requests both ways and two
@@ -703,7 +710,11 @@ fn finish_pass_b1(app: &mut App, ctx: &egui::Context, step: &str) {
             app.tab = Tab::Play;
             sample_game(app, 12 * 60 + 5);
         }
-        "play-selector" | "play-hover-player" | "friends-hover" => app.tab = Tab::Play,
+        "play-selector"
+        | "profile-hover"
+        | "friends-hover"
+        | "friends-menu"
+        | "friends-title-hover" => app.tab = Tab::Play,
         "friends-offline" => {
             app.tab = Tab::Play;
             ctx.data_mut(|d| d.insert_temp(egui::Id::unique("friends-offline-open"), true));

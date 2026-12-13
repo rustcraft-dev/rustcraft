@@ -1,6 +1,7 @@
-//! The frame of the window: the side bar at the left (the player's account, the game and its
-//! friends online, the news, the settings, the launcher's version), and for the game a header
-//! with its title and its tabs over the page of the open tab.
+//! The frame of the window: the side bar at the left (the player's account and face, its
+//! friends, the news, the settings, the launcher's version), and over the main area the game's
+//! header, its title and its tabs, then the open tab or the page of the side bar. There is one
+//! game: its page is the launcher's home, and its tabs lead back to it from every page.
 
 use egui::{pos2, vec2, Align2, Rect, RichText, Sense, Ui, UiBuilder};
 
@@ -11,7 +12,6 @@ use super::{
     App, Page, Tab,
 };
 use crate::{
-    config::BlockIcon,
     friends::{Friend, Friends},
     i18n::fill,
     index::version_label,
@@ -48,17 +48,22 @@ pub fn window(app: &mut App, ui: &mut Ui) {
                     shown,
                     motion::PAGE,
                 );
-                ui.multiply_opacity(t);
                 if app.sign_in.is_some() {
+                    ui.multiply_opacity(t);
                     signin::page(app, ui, main);
                     return;
                 }
-                match app.page {
-                    Page::Game => game(app, ui, main),
-                    Page::News => padded(ui, main, |ui| news::page(app, ui)),
-                    Page::Settings => padded(ui, main, |ui| settings::page(app, ui)),
-                    Page::Account => padded(ui, main, |ui| account_page::page(app, ui)),
-                }
+                let body = header(app, ui, main);
+                ui.scope_builder(UiBuilder::new().max_rect(body), |ui| {
+                    ui.set_clip_rect(body);
+                    ui.multiply_opacity(t);
+                    match app.page {
+                        Page::Game => game(app, ui, body),
+                        Page::News => padded(ui, body, |ui| news::page(app, ui)),
+                        Page::Settings => padded(ui, body, |ui| settings::page(app, ui)),
+                        Page::Account => padded(ui, body, |ui| account_page::page(app, ui)),
+                    }
+                });
             });
         });
 }
@@ -93,10 +98,10 @@ fn padded(ui: &mut Ui, rect: Rect, add: impl FnOnce(&mut Ui)) {
     });
 }
 
-/// The game's page: the header and its tabs, then the open tab.
-fn game(app: &mut App, ui: &mut Ui, rect: Rect) {
+/// The game's header over the main area: its title, then its tabs, lit on the game's page only.
+/// A tab opens the game's page from any other. Returns the room left under it.
+fn header(app: &mut App, ui: &mut Ui, rect: Rect) -> Rect {
     let header = Rect::from_min_size(rect.min, vec2(rect.width(), HEADER));
-    let body = Rect::from_min_max(pos2(rect.left(), header.bottom()), rect.max);
     let painter = ui.painter();
     painter.rect_filled(header, 0.0, c::BG);
     painter.rect_filled(
@@ -118,6 +123,7 @@ fn game(app: &mut App, ui: &mut Ui, rect: Rect) {
         pos2(header.right() - GUTTER, header.bottom()),
     );
     let t = app.t;
+    let game = app.page == Page::Game;
     ui.scope_builder(
         UiBuilder::new()
             .max_rect(tabs)
@@ -129,33 +135,36 @@ fn game(app: &mut App, ui: &mut Ui, rect: Rect) {
                 (Tab::Installations, t.tab_installations),
                 (Tab::PatchNotes, t.tab_patch_notes),
             ] {
-                if widgets::tab(ui, label, app.tab == tab).clicked() {
+                if widgets::tab(ui, label, game && app.tab == tab).clicked() {
                     // Installations clicked again: an installation's page goes back to the list
-                    if app.tab == Tab::Installations && tab == Tab::Installations {
+                    if game && app.tab == Tab::Installations && tab == Tab::Installations {
                         installations::close_unchanged(&mut app.form);
                     }
-                    app.tab = tab;
-                    if tab == Tab::PatchNotes {
+                    if game && tab == Tab::PatchNotes {
                         app.notes_open = None;
                     }
+                    app.tab = tab;
+                    app.page = Page::Game;
                 }
             }
         },
     );
-    ui.scope_builder(UiBuilder::new().max_rect(body), |ui| {
-        ui.set_clip_rect(body);
-        match app.tab {
-            Tab::Play => play::tab(app, ui, body),
-            Tab::Installations => {
-                if app.form.is_some() {
-                    installations::form_page(app, ui, body);
-                } else {
-                    installations::tab(app, ui, body);
-                }
+    Rect::from_min_max(pos2(rect.left(), header.bottom()), rect.max)
+}
+
+/// The game's page: the open tab.
+fn game(app: &mut App, ui: &mut Ui, body: Rect) {
+    match app.tab {
+        Tab::Play => play::tab(app, ui, body),
+        Tab::Installations => {
+            if app.form.is_some() {
+                installations::form_page(app, ui, body);
+            } else {
+                installations::tab(app, ui, body);
             }
-            Tab::PatchNotes => news::patch_notes(app, ui, body),
         }
-    });
+        Tab::PatchNotes => news::patch_notes(app, ui, body),
+    }
 }
 
 /// A row of the side bar: an icon, a name, chosen or not.
@@ -209,19 +218,6 @@ fn nav_row(
     response
 }
 
-/// The small title of a group of the side bar, as the admin's.
-fn group_label(ui: &mut Ui, text: &str) {
-    ui.add_space(4.0);
-    ui.horizontal(|ui| {
-        ui.add_space(10.0);
-        ui.label(
-            RichText::new(text.to_uppercase())
-                .font(theme::display_font(11.0))
-                .color(c::FAINT),
-        );
-    });
-}
-
 fn sidebar(app: &mut App, ui: &mut Ui, rect: Rect) {
     let t = app.t;
     let painter = ui.painter();
@@ -244,18 +240,6 @@ fn sidebar(app: &mut App, ui: &mut Ui, rect: Rect) {
         ui.set_clip_rect(upper.expand2(vec2(2.0, 0.0)));
         ui.spacing_mut().item_spacing.y = 3.0;
         account(app, ui);
-        ui.add_space(14.0);
-        let game = nav_row(
-            ui,
-            |p, r| widgets::paint_icon(p, r, BlockIcon::Grass),
-            t.nav_game,
-            app.page == Page::Game,
-            false,
-        );
-        if game.clicked() {
-            app.page = Page::Game;
-            close_sign_in(app);
-        }
         friends(app, ui);
     });
 
@@ -309,9 +293,9 @@ pub fn open_account(app: &mut App, ctx: &egui::Context) {
     }
 }
 
-/// The player: the account the game is logged in to, or a way to log in, and the friend
-/// requests that wait for an answer. Signed in, a click opens the account page; signed out, the
-/// sign-in screen.
+/// The player: the head of the skin the game wears, the account the game is logged in to or a
+/// way to log in, and the friend requests that wait for an answer. Signed in, a click opens the
+/// account page; signed out, the sign-in screen.
 fn account(app: &mut App, ui: &mut Ui) {
     let t = app.t;
     let player = app.friends.player().map(str::to_string);
@@ -328,8 +312,9 @@ fn account(app: &mut App, ui: &mut Ui) {
             theme::alpha(c::SURFACE_2, if open { 1.0 } else { hover }),
         );
     }
+    super::snapshots::mark(ui.ctx(), "profile", rect.center());
     let head = Rect::from_min_size(pos2(rect.left() + 4.0, rect.top() + 4.0), vec2(40.0, 40.0));
-    widgets::avatar(painter, head, player.as_deref());
+    widgets::face(painter, head, app.friends.head(), player.as_deref());
     if player.is_none() && (response.hovered() || open) {
         painter.rect_stroke(
             head,
@@ -360,6 +345,16 @@ fn account(app: &mut App, ui: &mut Ui) {
     let width = right - left;
     let clip = Rect::from_min_max(pos2(left, rect.top()), pos2(right, rect.bottom()));
     let (name, name_color, line, line_color) = match &player {
+        // The requests to answer, said where the account is
+        Some(name) if requests > 0 => (
+            name.clone(),
+            c::FG_STRONG,
+            match requests {
+                1 => t.request_waiting.to_string(),
+                n => fill(t.requests_waiting, &[&n.to_string()]),
+            },
+            c::ACCENT_HI,
+        ),
         Some(name) => (
             name.clone(),
             c::FG_STRONG,
@@ -395,13 +390,56 @@ fn account(app: &mut App, ui: &mut Ui) {
         c::MUTED,
     );
     if response.clicked() {
+        if requests > 0 {
+            app.account.tab = account_page::FriendsTab::Requests;
+        }
         open_account(app, ui.ctx());
     }
 }
 
-/// The friends, under the game: those online with what they do and, under the pointer, a Join
-/// button that plays the version of the official server on the selected installation and joins
-/// them at start; those offline folded under them. Hidden without an account or friends.
+/// What a click on a friend of the side bar offers, the first the one it is there for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FriendAction {
+    /// Play the official server and join it where it is.
+    Join,
+    /// Open the account page on the friends, this one unfolded.
+    Show,
+    CopyName,
+}
+
+/// The actions of `friend`'s menu: Join first when the hub says the game can join it.
+pub fn friend_actions(friend: &Friend) -> Vec<FriendAction> {
+    let mut actions = Vec::new();
+    if friend.online && friend.joinable {
+        actions.push(FriendAction::Join);
+    }
+    actions.extend([FriendAction::Show, FriendAction::CopyName]);
+    actions
+}
+
+/// Does `action` for `friend`.
+pub fn friend_act(app: &mut App, ctx: &egui::Context, friend: &Friend, action: FriendAction) {
+    match action {
+        FriendAction::Join => app.join(ctx, &friend.account, &friend.name),
+        FriendAction::Show => open_friends(app, ctx, Some(friend.account.clone())),
+        FriendAction::CopyName => {
+            ctx.copy_text(friend.name.clone());
+            app.info(fill(app.t.name_copied, &[&friend.name]));
+        }
+    }
+}
+
+/// The account page on its friends, `open` unfolded.
+fn open_friends(app: &mut App, ctx: &egui::Context, open: Option<String>) {
+    app.account.tab = account_page::FriendsTab::Friends;
+    app.account.open = open;
+    open_account(app, ctx);
+}
+
+/// The friends, under the player: a title that opens them on the account page, those online
+/// with what they do, then those offline folded under a row of their own. A friend opens a menu
+/// of what can be done with it, Join first; under the pointer, a joinable one shows its Join
+/// button. Hidden without an account or friends.
 fn friends(app: &mut App, ui: &mut Ui) {
     let t = app.t;
     let (online, offline): (Vec<Friend>, Vec<Friend>) = match app.friends.state() {
@@ -423,9 +461,16 @@ fn friends(app: &mut App, ui: &mut Ui) {
     if online.is_empty() && offline.is_empty() {
         return;
     }
-    ui.add_space(14.0);
-    group_label(ui, &fill(t.friends_online, &[&online.len().to_string()]));
-    let mut join = None;
+    ui.add_space(12.0);
+    let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 2.0), Sense::hover());
+    ui.painter().rect_filled(line, 0.0, c::LINE_SOFT);
+    ui.add_space(6.0);
+    let title = friends_title(ui, t.friends_title, online.len(), t);
+    if widgets::tip(title, t.friends_open_hint).clicked() {
+        open_friends(app, ui.ctx(), None);
+    }
+    ui.add_space(2.0);
+    let mut chosen = None;
     let folded_id = egui::Id::unique("friends-offline-open");
     let mut show_offline = ui
         .ctx()
@@ -435,54 +480,165 @@ fn friends(app: &mut App, ui: &mut Ui) {
         .id_salt("friends")
         .auto_shrink([false, true])
         .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
             for (n, friend) in online.iter().enumerate() {
                 if n == 0 {
-                    let at = ui.cursor().min + vec2(ui.available_width() / 2.0, 20.0);
+                    let at = ui.cursor().min + vec2(ui.available_width() / 2.0 - 30.0, 22.0);
                     super::snapshots::mark(ui.ctx(), "friend", at);
                 }
-                if friend_row(app, ui, friend) {
-                    join = Some(friend.clone());
+                if let Some(action) = friend_row(app, ui, friend) {
+                    chosen = Some((friend.clone(), action));
                 }
             }
             if !offline.is_empty() {
                 ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    ui.add_space(6.0);
-                    widgets::disclosure(
-                        ui,
-                        &mut show_offline,
-                        &fill(t.friends_offline, &[&offline.len().to_string()]),
-                    );
-                });
+                if offline_row(ui, t.presence_offline, offline.len(), show_offline).clicked() {
+                    show_offline = !show_offline;
+                }
                 if show_offline {
                     for friend in &offline {
-                        friend_row(app, ui, friend);
+                        if let Some(action) = friend_row(app, ui, friend) {
+                            chosen = Some((friend.clone(), action));
+                        }
                     }
                 }
             }
         });
     ui.ctx()
         .data_mut(|d| d.insert_temp(folded_id, show_offline));
-    if let Some(friend) = join {
-        app.join(ui.ctx(), &friend.account, &friend.name);
+    if let Some((friend, action)) = chosen {
+        friend_act(app, ui.ctx(), &friend, action);
     }
 }
 
-/// A friend: its initial and state, its name and what it does; Join under the pointer when the
-/// hub says the game can join it. Says whether Join was pressed.
-fn friend_row(app: &App, ui: &mut Ui, friend: &Friend) -> bool {
-    let t = app.t;
-    let (rect, row) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::hover());
+/// The ground of a row of the friends under the pointer: the launcher's bevelled face, faded in
+/// by `t`, sunk in when `pressed`.
+fn lit_row(painter: &egui::Painter, rect: Rect, t: f32, pressed: bool) {
+    if t <= 0.0 {
+        return;
+    }
+    widgets::bevel(
+        painter,
+        rect,
+        theme::alpha(c::SURFACE_2, t),
+        theme::alpha(c::LINE_HOVER, t),
+        Some(theme::alpha(c::BEVEL_HI, t)),
+        Some(theme::alpha(c::BEVEL_LO, t)),
+        pressed,
+    );
+}
+
+/// The title of the friends: their name in the display font, how many are online, and a
+/// chevron: it opens them on the account page.
+fn friends_title(ui: &mut Ui, text: &str, online: usize, t: &crate::i18n::Texts) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, text));
+    super::snapshots::mark(ui.ctx(), "friends-title", rect.center());
+    let hover = motion::hover(ui.ctx(), response.id, response.hovered());
+    let painter = ui.painter();
+    lit_row(painter, rect, hover, response.is_pointer_button_down_on());
+    let ink = motion::mix(c::FG_2, c::FG_STRONG, hover);
+    let galley = painter.layout_no_wrap(text.to_uppercase(), theme::display_font(13.0), ink);
+    let width = galley.size().x;
+    painter.galley(
+        pos2(rect.left() + 10.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        ink,
+    );
+    // How many are online: a square dot and the count, as the admin's badges
+    let count = fill(t.friends_online_count, &[&online.to_string()]);
+    let dot = if online > 0 { c::OK_DOT } else { c::FAINT };
+    let left = rect.left() + 10.0 + width + 10.0;
+    widgets::dot(painter, pos2(left + 4.0, rect.center().y), dot);
+    let (count, _) = widgets::fit(
+        painter,
+        &count,
+        theme::body_font(12.0),
+        c::FAINT,
+        (rect.right() - 22.0 - left - 14.0).max(0.0),
+    );
+    painter.galley(
+        pos2(left + 14.0, rect.center().y - count.size().y / 2.0),
+        count,
+        c::FAINT,
+    );
+    painter.text(
+        pos2(rect.right() - 10.0, rect.center().y),
+        Align2::CENTER_CENTER,
+        "›",
+        theme::body_font(15.0),
+        motion::mix(c::MUTED, c::FG_STRONG, hover),
+    );
+    widgets::focus_ring(ui, rect, &response);
+    response
+}
+
+/// The row that folds the friends offline: a turning triangle, the word and their number.
+fn offline_row(ui: &mut Ui, text: &str, count: usize, open: bool) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, text));
     let ctx = ui.ctx().clone();
+    let hover = motion::hover(&ctx, response.id, response.hovered());
+    let turned = motion::toggle(&ctx, response.id.with("open"), open, motion::HOVER);
+    let painter = ui.painter();
+    lit_row(painter, rect, hover, response.is_pointer_button_down_on());
+    let ink = motion::mix(c::MUTED, c::FG_STRONG, hover);
+    // A triangle of pixels, pointing right when folded and down when open
+    let center = pos2(rect.left() + 14.0, rect.center().y);
+    let angle = turned * std::f32::consts::FRAC_PI_2;
+    let rotate = |x: f32, y: f32| {
+        let (sin, cos) = angle.sin_cos();
+        center + vec2(x * cos - y * sin, x * sin + y * cos)
+    };
+    painter.add(egui::Shape::convex_polygon(
+        vec![rotate(-2.5, -4.0), rotate(3.5, 0.0), rotate(-2.5, 4.0)],
+        ink,
+        egui::Stroke::NONE,
+    ));
+    let galley = painter.layout_no_wrap(text.to_uppercase(), theme::display_font(12.0), ink);
+    let width = galley.size().x;
+    painter.galley(
+        pos2(rect.left() + 26.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        ink,
+    );
+    painter.text(
+        pos2(rect.left() + 26.0 + width + 8.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        count.to_string(),
+        theme::body_font(12.0),
+        c::FAINT,
+    );
+    widgets::focus_ring(ui, rect, &response);
+    response
+}
+
+/// A friend: its initial and state, its name and what it does, in the colour of a place to join
+/// when the game can join it. A click opens its menu; under the pointer, a joinable one shows
+/// its Join button. Says what was chosen.
+fn friend_row(app: &App, ui: &mut Ui, friend: &Friend) -> Option<FriendAction> {
+    let t = app.t;
+    let (rect, row) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), Sense::click());
+    row.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &friend.name));
+    let ctx = ui.ctx().clone();
+    let popup_id = egui::Popup::default_response_id(&row);
+    let menu_open = egui::Popup::is_id_open(&ctx, popup_id);
     let focus_id = row.id.with("join-focused");
     let focused = ctx.data(|d| d.get_temp::<bool>(focus_id)).unwrap_or(false);
-    let shown = motion::hover(&ctx, row.id, row.contains_pointer() || focused);
+    let shown = motion::hover(
+        &ctx,
+        row.id,
+        row.contains_pointer() || focused || menu_open || row.has_focus(),
+    );
     let painter = ui.painter();
-    if shown > 0.0 {
-        painter.rect_filled(rect, 0.0, theme::alpha(c::SURFACE_2, shown));
-    }
+    lit_row(
+        painter,
+        rect,
+        shown,
+        menu_open || row.is_pointer_button_down_on(),
+    );
     let square = Rect::from_min_size(
-        pos2(rect.left() + 6.0, rect.center().y - 14.0),
+        pos2(rect.left() + 8.0, rect.center().y - 14.0),
         vec2(28.0, 28.0),
     );
     widgets::avatar(painter, square, Some(&friend.name));
@@ -494,11 +650,7 @@ fn friend_row(app: &App, ui: &mut Ui, friend: &Friend) -> bool {
         painter,
         square,
         friend.online,
-        if shown > 0.0 {
-            motion::mix(c::SIDE, c::SURFACE_2, shown)
-        } else {
-            c::SIDE
-        },
+        motion::mix(c::SIDE, c::SURFACE_2, shown),
     );
     let join_width = painter
         .layout_no_wrap(t.join.to_string(), theme::display_font(12.0), c::FG)
@@ -507,9 +659,9 @@ fn friend_row(app: &App, ui: &mut Ui, friend: &Friend) -> bool {
         + 22.0;
     let joinable = friend.online && friend.joinable;
     let right = if joinable && shown > 0.0 {
-        rect.right() - join_width * shown - 6.0
+        rect.right() - join_width * shown - 10.0
     } else {
-        rect.right() - 4.0
+        rect.right() - 8.0
     };
     let text = Rect::from_min_max(
         pos2(square.right() + 10.0, rect.top()),
@@ -520,30 +672,33 @@ fn friend_row(app: &App, ui: &mut Ui, friend: &Friend) -> bool {
         .activity
         .clone()
         .unwrap_or_else(|| t.presence_offline.to_string());
-    let name_color = if friend.online { c::FG } else { c::MUTED };
+    let name_color = if friend.online {
+        motion::mix(c::FG, c::FG_STRONG, shown)
+    } else {
+        c::MUTED
+    };
     let (name, name_cut) = widgets::fit(
         &clipped,
         &friend.name,
-        theme::body_font(14.0),
+        theme::medium_font(13.5),
         name_color,
         text.width(),
     );
-    clipped.galley(pos2(text.left(), rect.top() + 4.0), name, name_color);
+    clipped.galley(pos2(text.left(), rect.top() + 6.0), name, name_color);
+    let line_color = if joinable { c::OK } else { c::FAINT };
     let (activity, line_cut) = widgets::fit(
         &clipped,
         &line,
         theme::body_font(11.5),
-        c::FAINT,
+        line_color,
         text.width(),
     );
-    clipped.galley(pos2(text.left(), rect.top() + 22.0), activity, c::FAINT);
-    if name_cut || line_cut {
-        widgets::tip(row, &format!("{}\n{line}", friend.name));
-    }
-    let mut pressed = false;
+    clipped.galley(pos2(text.left(), rect.top() + 24.0), activity, line_color);
+    widgets::focus_ring(ui, rect, &row);
+    let mut chosen = None;
     if joinable {
         let button = Rect::from_min_size(
-            pos2(rect.right() - join_width - 4.0, rect.top() + 6.0),
+            pos2(rect.right() - join_width - 8.0, rect.top() + 8.0),
             vec2(join_width, 28.0),
         );
         ui.scope_builder(UiBuilder::new().max_rect(button), |ui| {
@@ -556,10 +711,70 @@ fn friend_row(app: &App, ui: &mut Ui, friend: &Friend) -> bool {
             );
             let has_focus = response.has_focus();
             ctx.data_mut(|d| d.insert_temp(focus_id, has_focus));
-            pressed = response.clicked();
+            if response.clicked() {
+                chosen = Some(FriendAction::Join);
+            }
         });
     }
-    pressed
+    let row = if (name_cut || line_cut) && !menu_open {
+        widgets::tip(row, &format!("{}\n{line}", friend.name))
+    } else {
+        row
+    };
+    let shown_menu = egui::Popup::menu(&row)
+        .width(210.0)
+        .frame(widgets::menu_frame())
+        .show(|ui| friend_menu(app, ui, friend, &line));
+    if let Some(action) = shown_menu.as_ref().and_then(|inner| inner.inner) {
+        chosen = Some(action);
+    }
+    widgets::opening(&ctx, shown_menu, false);
+    chosen
+}
+
+/// The menu of a friend: who it is and where, then what can be done.
+fn friend_menu(app: &App, ui: &mut Ui, friend: &Friend, line: &str) -> Option<FriendAction> {
+    let t = app.t;
+    ui.set_min_width(200.0);
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.add_space(6.0);
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            widgets::fitted_label(ui, &friend.name, theme::medium_font(14.0), c::FG_STRONG);
+            let ink = if friend.online && friend.joinable {
+                c::OK
+            } else {
+                c::FAINT
+            };
+            widgets::fitted_label(ui, line, theme::body_font(12.0), ink);
+        });
+    });
+    ui.add_space(6.0);
+    let mut chosen = None;
+    for action in friend_actions(friend) {
+        let clicked = match action {
+            FriendAction::Join => {
+                let width = ui.available_width();
+                let clicked = ui
+                    .add(
+                        Button::primary(t.join)
+                            .small()
+                            .min_size(vec2(width, 32.0))
+                            .hint(fill(t.join_hint, &[&friend.name])),
+                    )
+                    .clicked();
+                ui.add_space(4.0);
+                clicked
+            }
+            FriendAction::Show => widgets::menu_item(ui, t.friend_show, false).clicked(),
+            FriendAction::CopyName => widgets::menu_item(ui, t.copy_name, false).clicked(),
+        };
+        if clicked {
+            chosen = Some(action);
+        }
+    }
+    chosen
 }
 
 /// The downloads the open page does not show: those the Play tab's bar does not hold.
@@ -810,6 +1025,34 @@ pub fn toast(app: &mut App, ctx: &egui::Context) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn friend(online: bool, joinable: bool) -> Friend {
+        Friend {
+            account: "a".into(),
+            name: "Alder".into(),
+            online,
+            activity: online.then(|| "Lobby".to_string()),
+            joinable,
+        }
+    }
+
+    #[test]
+    fn a_friend_the_game_can_join_offers_join_first_and_no_other_does() {
+        assert_eq!(
+            friend_actions(&friend(true, true)).first(),
+            Some(&FriendAction::Join)
+        );
+        for other in [
+            friend(true, false),
+            friend(false, false),
+            friend(false, true),
+        ] {
+            let actions = friend_actions(&other);
+            assert!(!actions.contains(&FriendAction::Join), "{other:?}");
+            // Every friend leads somewhere: never an empty menu
+            assert!(actions.contains(&FriendAction::Show));
+        }
+    }
 
     #[test]
     fn a_toast_comes_in_stays_and_goes_without_a_jump() {

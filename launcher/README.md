@@ -15,9 +15,10 @@ A small egui app (eframe, OpenGL) that installs the builds the CI publishes and 
 - it downloads an archive (resumed with `Range`), checks its SHA-256, unpacks it into
   `versions/<version>/`, and runs `bin/rustcraft --game-folder-path <folder>`.
 
-The window: a side bar (the Rustcraft account, the game with its friends online and their Join
-button, What's new, Settings), and for the game a header with three tabs: Play (a
-picture of the game, the installation to play and the big button, or the download under way),
+The window: a side bar (the Rustcraft account with the face of the skin the game wears, the
+friends, What's new, Settings), and over every page the game's header with three tabs, which
+lead back to the game from any page: Play (a picture of the game, the installation to play
+and the big button, or the download under way),
 Installations (a list to search, sort and filter, and the form that makes or changes one) and
 Patch notes (a card per version, then its notes). Its look is the web admin's (`web/admin`):
 the Brasier palette in `src/ui/theme.rs`, the admin's bevelled buttons and pills in

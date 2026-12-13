@@ -22,7 +22,6 @@ macro_rules! texts {
 
 texts! {
     launcher: "Launcher", "Launcher";
-    nav_game: "Rustcraft", "Rustcraft";
     nav_news: "What's new", "Nouveautés";
     nav_settings: "Settings", "Réglages";
     tab_play: "Play", "Jouer";
@@ -31,7 +30,10 @@ texts! {
     account_signed_in: "Rustcraft account", "Compte Rustcraft";
     not_signed_in: "Not signed in", "Non connecté";
     player: "Player", "Joueur";
-    friends_online: "Friends online · {}", "Amis en ligne · {}";
+    friends_open_hint: "Your friends, their requests and the players blocked", "Vos amis, leurs demandes et les joueurs bloqués";
+    friend_show: "Show in my friends", "Voir dans mes amis";
+    copy_name: "Copy the name", "Copier le pseudo";
+    name_copied: "{} copied", "{} copié";
     join: "Join", "Rejoindre";
     join_hint: "Play the official server and join {}", "Jouer au serveur officiel et rejoindre {}";
     downloading_version: "{} · {} %", "{} · {} %";
@@ -322,7 +324,6 @@ texts! {
     picture: "Picture", "Image";
     requests_waiting: "{} friend requests", "{} demandes d'ami";
     request_waiting: "1 friend request", "1 demande d'ami";
-    friends_offline: "Offline · {}", "Hors ligne · {}";
     sort_custom: "Custom", "Personnalisé";
     not_downloaded: "to download", "à télécharger";
     no_worlds: "no worlds", "aucun monde";

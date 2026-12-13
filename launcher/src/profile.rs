@@ -525,8 +525,9 @@ pub struct SkinFront {
 }
 
 /// The skin the game wears, from the newest `skin.ron` of `folders`; a skin of the game is read
-/// from the build's `data/`, an imported one from the folder's `skins/`. `None` when its picture
-/// is not there.
+/// from the build's `data/`, an imported one from the folder's `skins/`. With none chosen, the
+/// game's first, from the build or else the copy the launcher carries. `None` when the picture
+/// of the chosen one is not there or does not read.
 pub fn skin(folders: &[PathBuf], data: Option<&Path>) -> Option<SkinFront> {
     let chosen = folders
         .iter()
@@ -545,18 +546,46 @@ pub fn skin(folders: &[PathBuf], data: Option<&Path>) -> Option<SkinFront> {
             name.clone(),
             data?.join("graphics/skins").join(format!("{name}.png")),
         ),
-        _ => (
-            DEFAULT_SKIN.to_string(),
-            data?
-                .join("graphics/skins")
-                .join(format!("{DEFAULT_SKIN}.png")),
-        ),
+        _ => {
+            let path = data.map(|data| {
+                data.join("graphics/skins")
+                    .join(format!("{DEFAULT_SKIN}.png"))
+            });
+            let image = match path.and_then(|path| image::open(path).ok()) {
+                Some(image) => image,
+                None => image::load_from_memory(DEFAULT_SKIN_PNG).ok()?,
+            };
+            return Some(SkinFront {
+                name: DEFAULT_SKIN.to_string(),
+                pixels: front(&image.to_rgba8())?,
+            });
+        }
     };
     let image = image::open(path).ok()?.to_rgba8();
     Some(SkinFront {
         name,
         pixels: front(&image)?,
     })
+}
+
+/// The game's first skin (`assets/graphics/skins/Wanderer.png`), for a launcher with no build
+/// installed to read it from.
+const DEFAULT_SKIN_PNG: &[u8] = include_bytes!("../assets/default-skin.png");
+
+/// The side of a skin's head, in pixels.
+pub const HEAD: usize = 8;
+
+impl SkinFront {
+    /// The face of the skin, its hat over it: 8 by 8 pixels, RGBA, from the top left.
+    pub fn head(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(HEAD * HEAD * 4);
+        for y in 0..HEAD {
+            // The head is at x 4 to 11 of the front's first eight rows
+            let at = (y * 16 + 4) * 4;
+            out.extend_from_slice(&self.pixels[at..at + HEAD * 4]);
+        }
+        out
+    }
 }
 
 /// A name that stays in its folder.
@@ -577,12 +606,11 @@ fn front(image: &image::RgbaImage) -> Option<Vec<u8>> {
             for x in 0..w {
                 let from = if mirror { sx + w - 1 - x } else { sx + x };
                 let pixel = image.get_pixel(from, sy + y).0;
-                // A layer over the head leaves its transparent pixels to what is under
-                if pixel[3] == 0 {
-                    continue;
-                }
                 let at = (((dy + y) * 16 + dx + x) * 4) as usize;
-                out[at..at + 4].copy_from_slice(&pixel);
+                // A layer over the head leaves its transparent pixels to what is under, and
+                // shows it through its translucent ones
+                let under: [u8; 4] = out[at..at + 4].try_into().expect("four bytes");
+                out[at..at + 4].copy_from_slice(&over(pixel, under));
             }
         }
     };
@@ -599,6 +627,22 @@ fn front(image: &image::RgbaImage) -> Option<Vec<u8>> {
         copy(20, 52, 4, 12, 8, 20, false); // left leg
     }
     Some(out)
+}
+
+/// `top` laid over `under`, both RGBA with straight alpha.
+fn over(top: [u8; 4], under: [u8; 4]) -> [u8; 4] {
+    let (ta, ua) = (top[3] as f32 / 255.0, under[3] as f32 / 255.0);
+    let alpha = ta + ua * (1.0 - ta);
+    if alpha <= 0.0 {
+        return [0; 4];
+    }
+    let mut out = [0u8; 4];
+    for n in 0..3 {
+        let value = (top[n] as f32 * ta + under[n] as f32 * ua * (1.0 - ta)) / alpha;
+        out[n] = value.round().clamp(0.0, 255.0) as u8;
+    }
+    out[3] = (alpha * 255.0).round() as u8;
+    out
 }
 
 /// The folder a world downloaded from the cloud goes to: the player's Downloads.
@@ -1041,6 +1085,69 @@ mod tests {
         );
         // A skin of the game without a build to read it from
         std::fs::write(folder.join("skin.ron"), "BuiltIn(\"Miner\")").unwrap();
+        assert!(skin(std::slice::from_ref(&folder), None).is_none());
+    }
+
+    #[test]
+    fn the_head_is_the_face_of_the_skin_under_its_hat() {
+        let mut image = image::RgbaImage::new(SKIN_SIDE, SKIN_SIDE);
+        let face = image::Rgba([200, 150, 100, 255]);
+        let back = image::Rgba([10, 20, 30, 255]);
+        let hat = image::Rgba([40, 90, 220, 255]);
+        for y in 8..16 {
+            for x in 8..16 {
+                image.put_pixel(x, y, face);
+            }
+            // The back of the head, beside the face, must not show
+            for x in 24..32 {
+                image.put_pixel(x, y, back);
+            }
+        }
+        // One opaque pixel of the hat, and one half see-through
+        image.put_pixel(40 + 2, 8 + 3, hat);
+        image.put_pixel(40 + 5, 8 + 6, image::Rgba([255, 255, 255, 128]));
+        let skin = SkinFront {
+            name: "test".into(),
+            pixels: front(&image).unwrap(),
+        };
+        let head = skin.head();
+        assert_eq!(head.len(), HEAD * HEAD * 4);
+        let pixel = |x: usize, y: usize| &head[(y * HEAD + x) * 4..(y * HEAD + x) * 4 + 4];
+        assert_eq!(pixel(0, 0), face.0, "the face fills the head");
+        assert_eq!(pixel(7, 7), face.0);
+        assert_eq!(pixel(2, 3), hat.0, "the hat covers the face");
+        let mixed = pixel(5, 6);
+        assert_eq!(mixed[3], 255, "the face shows through the hat");
+        assert!(
+            mixed[0] > face.0[0] && mixed[2] > face.0[2],
+            "lighter, not replaced"
+        );
+        assert!(mixed[0] < 255, "nor the hat's colour alone");
+        assert!(
+            !head.chunks(4).any(|p| p == back.0),
+            "never the back of the head"
+        );
+    }
+
+    #[test]
+    fn without_a_build_the_head_is_the_default_skin_and_a_lost_choice_gives_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("game");
+        std::fs::create_dir_all(&folder).unwrap();
+        // Nothing chosen, no build on the disk: the skin the launcher carries
+        let worn = skin(std::slice::from_ref(&folder), None).unwrap();
+        assert_eq!(worn.name, DEFAULT_SKIN);
+        assert!(worn.head().chunks(4).all(|p| p[3] == 255), "a full face");
+        // A picture that does not read is no skin, never a crash
+        std::fs::create_dir_all(folder.join("skins")).unwrap();
+        std::fs::write(folder.join("skins/broken.png"), b"not a png").unwrap();
+        std::fs::write(folder.join("skin.ron"), "Custom(\"broken.png\")").unwrap();
+        assert!(skin(std::slice::from_ref(&folder), None).is_none());
+        // Nor one of the wrong size
+        image::RgbaImage::new(30, 30)
+            .save(folder.join("skins/small.png"))
+            .unwrap();
+        std::fs::write(folder.join("skin.ron"), "Custom(\"small.png\")").unwrap();
         assert!(skin(std::slice::from_ref(&folder), None).is_none());
     }
 

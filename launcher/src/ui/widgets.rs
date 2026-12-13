@@ -890,6 +890,35 @@ pub fn avatar(painter: &Painter, rect: Rect, name: Option<&str>) {
     );
 }
 
+/// A player's face: the head of its skin (`head`, 8 by 8 RGBA) in a sunken square, one sharp
+/// square per pixel, as the slots of the icons. Without a head, its initial ([`avatar`]).
+pub fn face(painter: &Painter, rect: Rect, head: Option<&[u8]>, name: Option<&str>) {
+    let side = crate::profile::HEAD;
+    let Some(head) = head.filter(|h| h.len() == side * side * 4) else {
+        avatar(painter, rect, name);
+        return;
+    };
+    painter.rect_filled(rect, 0.0, c::INSET);
+    // Whole pixels, the head centred in the room the border leaves
+    let inner = rect.shrink(2.0);
+    let cell = (inner.width().min(inner.height()) / side as f32)
+        .floor()
+        .max(1.0);
+    let origin = (inner.center() - vec2(cell, cell) * side as f32 / 2.0).round();
+    for (n, pixel) in head.as_chunks::<4>().0.iter().enumerate() {
+        if pixel[3] == 0 {
+            continue;
+        }
+        let (x, y) = ((n % side) as f32, (n / side) as f32);
+        painter.rect_filled(
+            Rect::from_min_size(origin + vec2(x * cell, y * cell), vec2(cell, cell)),
+            0.0,
+            Color32::from_rgba_unmultiplied(pixel[0], pixel[1], pixel[2], pixel[3]),
+        );
+    }
+    painter.rect_stroke(rect, 0.0, Stroke::new(2.0, c::LINE), StrokeKind::Inside);
+}
+
 /// The dot of a player's state at the corner of its square: online or not.
 pub fn presence_dot(painter: &Painter, square: Rect, online: bool, ground: Color32) {
     let center = square.right_bottom() - vec2(1.0, 1.0);

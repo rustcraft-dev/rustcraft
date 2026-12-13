@@ -103,9 +103,9 @@ impl Source {
     }
 }
 
-/// What a request of the list brings back: the friends and the requests to answer, and the
-/// name of the account it was asked with.
-type Answer = ((Friends, usize), Option<String>);
+/// What a request of the list brings back: the friends and the requests to answer, the name of
+/// the account it was asked with, and the head of the skin the game wears.
+type Answer = ((Friends, usize), Option<String>, Option<Vec<u8>>);
 
 /// The friends' list, asked in the background and kept fresh.
 pub struct FriendsFeed {
@@ -114,6 +114,9 @@ pub struct FriendsFeed {
     player: Option<String>,
     /// The friend requests the player has to answer.
     requests: usize,
+    /// The face of the skin the game wears, 8 by 8 RGBA (`crate::profile::SkinFront::head`):
+    /// read with the list, as a game that ends may have changed it.
+    head: Option<Vec<u8>>,
     job: Option<mpsc::Receiver<Answer>>,
     /// When the last answer came.
     read: Option<Instant>,
@@ -133,6 +136,7 @@ impl FriendsFeed {
             state: Friends::Loading,
             player: None,
             requests: 0,
+            head: None,
             job: None,
             read: None,
             frozen: false,
@@ -151,6 +155,16 @@ impl FriendsFeed {
     /// The friend requests waiting for the player's answer.
     pub fn requests(&self) -> usize {
         self.requests
+    }
+
+    /// The face of the skin the game wears, 8 by 8 RGBA; `None` while unread or unreadable.
+    pub fn head(&self) -> Option<&[u8]> {
+        self.head.as_deref()
+    }
+
+    /// Shows `head` from now on: the review snapshots.
+    pub fn show_head(&mut self, head: Option<Vec<u8>>) {
+        self.head = head;
     }
 
     /// Shows `state` and `player` from now on, without asking the hub: the review snapshots.
@@ -173,10 +187,11 @@ impl FriendsFeed {
         if self.frozen {
             return;
         }
-        if let Some(((answer, requests), player)) =
+        if let Some(((answer, requests), player, head)) =
             self.job.as_ref().and_then(|job| job.try_recv().ok())
         {
             self.job = None;
+            self.head = head;
             if matches!(answer, Friends::Ready(_) | Friends::NoAccount) {
                 self.requests = requests;
             }
@@ -195,7 +210,9 @@ impl FriendsFeed {
             let ctx = ctx.clone();
             thread::spawn(move || {
                 let player = read_account(&source.folders).map(|a| a.username);
-                let _ = sender.send((fetch_with_requests(&source), player));
+                let head = crate::profile::skin(&source.folders, source.data.as_deref())
+                    .map(|skin| skin.head());
+                let _ = sender.send((fetch_with_requests(&source), player, head));
                 ctx.request_repaint();
             });
             self.job = Some(receiver);
