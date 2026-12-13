@@ -300,7 +300,7 @@ mod tests {
             0,
         )]));
         let coarse = coarse_group(fine, &light, group, k, skirts);
-        let meshes = coarse_group_mesh(&coarse, k, &looks);
+        let meshes = coarse_group_mesh(&coarse, k, &looks, crate::world::meshing::UNBENT);
         let (min, max) = meshes
             .solid
             .iter()

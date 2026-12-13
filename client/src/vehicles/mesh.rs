@@ -19,7 +19,7 @@ use super::moving::{moving_cells, spawn_moving_parts, MovingLooks};
 use crate::state::GameState;
 use crate::world::lighting::LightVolume;
 use crate::world::meshing::{
-    bucket_material, chunk_faces_at, group_mesh, Lighting, Unshown, BUCKETS,
+    bucket_material, chunk_faces_at, group_mesh, Lighting, Unshown, BUCKETS, UNBENT,
 };
 use crate::world::{group_of, group_origin, ClientWorldMap, MaterialResource, GROUP_WIDTH};
 
@@ -122,6 +122,7 @@ pub(super) fn mesh_vehicles(
         volume: &volume,
         smooth: true,
         merge_dark: false,
+        longest: UNBENT,
     };
     let unshown = Unshown::default();
     for (id, drawn) in vehicle_meshes.drawn.iter_mut() {

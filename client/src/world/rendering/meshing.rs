@@ -13,7 +13,7 @@ use shared::{
     world::{
         liquid::{corner_heights_by, FALLING_LEVEL, WATER},
         to_global_pos, BlockData, BlockDirection, BlockId, BlockTransparency, Chunk, ChunkMap,
-        MAX_BREAKING_LEVEL, SIX_OFFSETS,
+        Globes, MAX_BREAKING_LEVEL, SIX_OFFSETS,
     },
     CHUNK_SIZE,
 };
@@ -1112,17 +1112,16 @@ const LAYER: usize = (CHUNK_SIZE * CHUNK_SIZE) as usize;
 /// is drawn straight, and a gap opens along it beside shorter ones.
 const MOST_SAG: f64 = 0.006;
 
-/// How many blocks long the rectangles of the chunk `chunk_pos` may be (`MOST_SAG`).
-fn longest_rectangle(world_map: &ChunkMap, chunk_pos: IVec3) -> usize {
+/// How many blocks long the merged rectangles around the chunk `chunk_pos` may be (`MOST_SAG`).
+pub(crate) fn longest_rectangle(globes: &Globes, chunk_pos: IVec3) -> usize {
     let middle = (chunk_pos.as_vec3() + 0.5) * CHUNK_SIZE as f32;
-    world_map
-        .globes()
-        .at(middle)
-        .map_or(CHUNK_SIZE as usize, |sheets| {
-            let longest = (8. * sheets.radius() * MOST_SAG).sqrt() as usize;
-            longest.clamp(1, CHUNK_SIZE as usize)
-        })
+    globes.at(middle).map_or(UNBENT, |sheets| {
+        ((8. * sheets.radius() * MOST_SAG).sqrt() as usize).max(1)
+    })
 }
+
+/// `longest_rectangle` on flat land: as long as they come.
+pub(crate) const UNBENT: usize = usize::MAX;
 
 /// The faces of whole blocks, waiting to be merged into rectangles: for each face of the cube,
 /// the layers of the chunk across it, and in each layer what face lies on each cell.
@@ -1418,6 +1417,8 @@ pub(crate) struct Lighting<'a> {
     /// ambient occlusion, as if lit alike: `chunk.wgsl` draws them at 3 % of the light the sky
     /// would give, where their shading does not show far away (`Shading::Dark`).
     pub merge_dark: bool,
+    /// How many blocks long the merged rectangles may be (`longest_rectangle`).
+    pub longest: usize,
 }
 
 /// The mesh of `chunk`: the faces of its blocks that are not hidden by a neighbouring block,
@@ -1437,6 +1438,7 @@ pub(crate) fn generate_chunk_mesh(
         volume: &LightVolume::open_sky(),
         smooth: true,
         merge_dark: false,
+        longest: UNBENT,
     };
     mesh_chunk(world_map, chunk, chunk_pos, looks, lighting, true)
 }
@@ -1456,6 +1458,7 @@ pub(crate) fn generate_lit_chunk_mesh(
         volume: &volume,
         smooth: true,
         merge_dark: false,
+        longest: UNBENT,
     };
     mesh_chunk(world_map, chunk, chunk_pos, looks, lighting, true)
 }
@@ -1739,11 +1742,17 @@ pub(crate) fn group_mesh(
 /// The meshes of a group drawn from its coarse cells `coarse` (`lod::coarse_group`), each
 /// `k` blocks wide: its faces as `group_mesh` makes them, the coarse cells lit flat, then placed
 /// `k` times larger. The texture of a face repeats on each coarse cell.
-pub(crate) fn coarse_group_mesh(coarse: &CoarseGroup, k: i32, looks: &BlockLooks) -> GroupMeshes {
+pub(crate) fn coarse_group_mesh(
+    coarse: &CoarseGroup,
+    k: i32,
+    looks: &BlockLooks,
+    longest: usize,
+) -> GroupMeshes {
     let lighting = Lighting {
         volume: &coarse.light,
         smooth: false,
         merge_dark: false,
+        longest: (longest / k as usize).max(1),
     };
     let Some(chunk) = coarse.map.chunk(coarse.chunk) else {
         return GroupMeshes::default();
@@ -2063,8 +2072,13 @@ fn chunk_faces<O: FaceObserver>(
         }
     }
 
-    let longest = longest_rectangle(world_map, *chunk_pos);
-    layers.merge_into(&mut solid, &mut liquid, *chunk_pos, longest, observer);
+    layers.merge_into(
+        &mut solid,
+        &mut liquid,
+        *chunk_pos,
+        lighting.longest,
+        observer,
+    );
     *cells = blocks.cells;
     SCRATCH.set(Some(scratch));
     (solid, liquid, ambient)
@@ -2434,6 +2448,7 @@ mod tests {
             volume: &LightVolume::open_sky(),
             smooth: false,
             merge_dark: false,
+            longest: UNBENT,
         };
         let filled = |id| Chunk::filled(BlockData::new(id, BlockDirection::Front));
         // the group of the origin, the chunk west of it in another, the one east in the same
@@ -2532,6 +2547,7 @@ mod tests {
             volume: &LightVolume::open_sky(),
             smooth: false,
             merge_dark: false,
+            longest: UNBENT,
         };
         let ChunkFaces(_, _, mut ambient) =
             chunk_faces_at(&world, chunk_pos, &looks, lighting, &Unshown::new()).unwrap();
@@ -2856,6 +2872,7 @@ mod tests {
             volume: &LightVolume::open_sky(),
             smooth: true,
             merge_dark: false,
+            longest: UNBENT,
         };
         let chunks: Vec<_> = world
             .chunk_positions()
@@ -2983,6 +3000,7 @@ mod tests {
             volume: &LightVolume::open_sky(),
             smooth: true,
             merge_dark: false,
+            longest: UNBENT,
         };
         let faces = chunk_faces_at(&world, IVec3::ZERO, &looks, lighting, &Unshown::new()).unwrap();
         let (solid, _, _) = group_faces([(IVec3::ZERO, faces)], IVec3::ZERO);
@@ -3247,6 +3265,7 @@ mod tests {
             volume: &LightVolume::open_sky(),
             smooth: false,
             merge_dark: false,
+            longest: UNBENT,
         };
         let cell = |x: i32| IVec3::new(x, 4, 4);
         let mut fronted = 0;
@@ -3898,6 +3917,7 @@ mod tests {
                 volume: &volume,
                 smooth: true,
                 merge_dark: false,
+                longest: UNBENT,
             };
             let merged = mesh_chunk(
                 &world,
@@ -3962,6 +3982,7 @@ mod tests {
                 volume: &LightVolume::open_sky(),
                 smooth: true,
                 merge_dark: false,
+                longest: UNBENT,
             };
             let mesh = |merge| {
                 let looks = BlockLooks::new(&tiles);
@@ -4306,6 +4327,7 @@ mod tests {
             volume: &volume,
             smooth: true,
             merge_dark,
+            longest: UNBENT,
         };
         let tiles = HashMap::from([("_Default".to_string(), 0)]);
         let looks = BlockLooks::new(&tiles);
@@ -4545,35 +4567,5 @@ mod tests {
     #[test]
     fn a_block_without_any_texture_is_not_drawn_instead_of_panicking() {
         assert_eq!(cracked_stone_mesh(&HashMap::new(), 0), 0);
-    }
-
-    /// The bug caught: gaps of darkness along the flat ground of a small planet.
-    #[test]
-    fn the_merged_faces_of_a_small_round_world_follow_its_ball() {
-        let mut chunk = Chunk::new();
-        for x in 0..CHUNK_SIZE {
-            for z in 0..CHUNK_SIZE {
-                let stone = BlockData::new(BlockId::Stone, BlockDirection::Front);
-                chunk.set(IVec3::new(x, 0, z), stone);
-            }
-        }
-        let mut world = ChunkMap::default();
-        world.set_earth(Some(shared::world::Sheets {
-            side: 320,
-            ..shared::world::Sheets::earth()
-        }));
-        let radius = world.globes().at(Vec3::ONE).unwrap().radius() as f32;
-        world.insert_chunk(IVec3::ZERO, chunk.clone());
-        let tiles = HashMap::from([("_Default".to_string(), 0)]);
-        let looks = BlockLooks::new(&tiles);
-        let mesh = generate_chunk_mesh(&world, &chunk, &IVec3::ZERO, &looks);
-        for face in positions_of(&mesh.solid_mesh.unwrap()).chunks(4) {
-            let across = (face
-                .iter()
-                .flat_map(|a| face.iter().map(|b| (*a - *b).abs())))
-            .fold(0., |most, side| side.max_element().max(most));
-            let sag = across * across / (8. * radius);
-            assert!(sag < 0.01, "a face of {across} blocks lies {sag} under");
-        }
     }
 }

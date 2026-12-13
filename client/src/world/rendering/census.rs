@@ -818,7 +818,11 @@ fn mesh_all(
                     let volume = LightVolume::of_chunks(map, &chunks, &mut prior());
                     // Shaded as the game shades it, for a player who stands still
                     let distance = group_distance(*group, &[bounds.player]);
-                    let lighting = Shading::of(distance, None, false).lighting(&volume, true);
+                    let lighting = Shading::of(distance, None, false).lighting(
+                        &volume,
+                        true,
+                        crate::world::meshing::UNBENT,
+                    );
                     for chunk in &chunks {
                         census.meshed_chunks += 1;
                         let mut observer = Observer {
@@ -1658,6 +1662,7 @@ fn lod_triangles(
                         volume: &volume,
                         smooth: true,
                         merge_dark: false,
+                        longest: crate::world::meshing::UNBENT,
                     };
                     for chunk in chunks {
                         let (ring, shaft) = ring_of(chunk);
@@ -1803,6 +1808,7 @@ mod tests {
             volume: &volume,
             smooth: true,
             merge_dark: false,
+            longest: crate::world::meshing::UNBENT,
         };
         for merge in [
             Merge::On,

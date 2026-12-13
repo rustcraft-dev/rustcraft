@@ -59,7 +59,8 @@ use super::lighting::{
 };
 use super::lod;
 use super::meshing::{
-    liquid_mesh, turned_away, BlockLooks, GroupMeshes, Lighting, LiquidFaces, Unshown,
+    liquid_mesh, longest_rectangle, turned_away, BlockLooks, GroupMeshes, Lighting, LiquidFaces,
+    Unshown,
 };
 
 /// How long a task may have been meshing before its outdated meshes are shown all the same
@@ -1514,12 +1515,13 @@ impl Shading {
     }
 
     /// How the faces are lit with this shading, by the light of `volume`, and smoothly if the
-    /// settings say `smooth`.
-    pub fn lighting(self, volume: &LightVolume, smooth: bool) -> Lighting<'_> {
+    /// settings say `smooth`, the merged ones at most `longest` blocks long.
+    pub fn lighting(self, volume: &LightVolume, smooth: bool, longest: usize) -> Lighting<'_> {
         Lighting {
             volume,
             smooth: smooth && matches!(self, Shading::Near | Shading::Dark),
             merge_dark: self == Shading::Dark,
+            longest,
         }
     }
 
@@ -1997,7 +1999,7 @@ pub(super) fn spawn_meshing_tasks(
                 thread: frame_work::spawn(async move {
                     // with the waits for the chunk tasks it spawned
                     shared::perf_scope!("client.meshing.task");
-                    let mut prior = TerrainPrior::new(surfaces).on(globes);
+                    let mut prior = TerrainPrior::new(surfaces).on(globes.clone());
                     let every_chunk: Vec<IVec3> = column
                         .iter()
                         .flat_map(|(_, chunks, _, _)| chunks.iter().copied())
@@ -2009,12 +2011,13 @@ pub(super) fn spawn_meshing_tasks(
                     frame_work::step().await;
                     let mut group_meshes = Vec::with_capacity(column.len());
                     for (group, chunks, shading, skirts) in column {
+                        let longest = longest_rectangle(&globes, group * GROUP_WIDTH);
                         let coarseness = shading.coarseness();
                         if coarseness > 1 {
                             let coarse =
                                 lod::coarse_group(&blocks, &light, group, coarseness, skirts);
                             group_meshes.push(world::meshing::coarse_group_mesh(
-                                &coarse, coarseness, &looks,
+                                &coarse, coarseness, &looks, longest,
                             ));
                             frame_work::step().await;
                             continue;
@@ -2031,7 +2034,7 @@ pub(super) fn spawn_meshing_tasks(
                                     let light = Arc::clone(&light);
                                     let unshown = Arc::clone(&unshown);
                                     pool.spawn(async move {
-                                        let lighting = shading.lighting(&light, smooth);
+                                        let lighting = shading.lighting(&light, smooth, longest);
                                         world::meshing::chunk_faces_at(
                                             &blocks, chunk_pos, &looks, lighting, &unshown,
                                         )
@@ -2045,7 +2048,7 @@ pub(super) fn spawn_meshing_tasks(
                         } else {
                             // In turn: tasks of its own would wait behind the light of every
                             // other column, which delays the nearest
-                            let lighting = shading.lighting(&light, smooth);
+                            let lighting = shading.lighting(&light, smooth, longest);
                             for chunk_pos in chunks {
                                 let faces = world::meshing::chunk_faces_at(
                                     &blocks, chunk_pos, &looks, lighting, &unshown,
@@ -2412,6 +2415,37 @@ mod tests {
         assert_ne!(whole, pierced);
     }
 
+    /// The bug caught: gaps of darkness along the flat ground of a small planet, whose long faces
+    /// are drawn straight under the ball their neighbours follow.
+    #[test]
+    fn a_meshing_task_keeps_the_faces_of_a_small_planet_short() {
+        use bevy::tasks::TaskPool;
+        AsyncComputeTaskPool::get_or_init(TaskPool::default);
+        let mut world = ChunkMap::with_loaded_region(IVec3::ZERO, IVec3::splat(15));
+        world.fill_box(IVec3::ZERO, IVec3::new(15, 0, 15), BlockId::Stone);
+        let tiles = HashMap::from([("_Default".to_string(), 0)]);
+        let looks = Arc::new(BlockLooks::new(&tiles));
+        let vertices = |world: &ChunkMap| {
+            let tasks = spawn_meshing_tasks(
+                world,
+                world.portals(),
+                &looks,
+                vec![(IVec3::ZERO, vec![IVec3::ZERO], Shading::Near, 0)],
+                (None, true, true),
+                |_| true,
+            );
+            block_on(tasks.into_iter().next().unwrap().thread)
+                .remove(0)
+                .solid_vertices()
+        };
+        let flat = vertices(&world);
+        world.set_earth(Some(Sheets {
+            side: 320,
+            ..Sheets::earth()
+        }));
+        assert!(vertices(&world) > flat);
+    }
+
     #[test]
     fn a_meshing_task_sees_the_blocks_of_the_neighbouring_chunks() {
         use bevy::tasks::TaskPool;
@@ -2647,9 +2681,9 @@ mod tests {
         assert_eq!(Shading::of(far + 5, Some(Far), true), Far);
         // Flat past it, as the settings say before it
         let volume = LightVolume::open_sky();
-        assert!(!Far.lighting(&volume, true).smooth);
-        assert!(Dark.lighting(&volume, true).smooth);
-        assert!(!Near.lighting(&volume, false).smooth);
+        assert!(!Far.lighting(&volume, true, 16).smooth);
+        assert!(Dark.lighting(&volume, true, 16).smooth);
+        assert!(!Near.lighting(&volume, false, 16).smooth);
     }
 
     #[test]
@@ -2677,7 +2711,9 @@ mod tests {
             [1, 1, 1, 2, 4]
         );
         let volume = LightVolume::open_sky();
-        assert!(!Half.lighting(&volume, true).smooth && !Quarter.lighting(&volume, true).smooth);
+        assert!(
+            !Half.lighting(&volume, true, 16).smooth && !Quarter.lighting(&volume, true, 16).smooth
+        );
     }
 
     #[test]
