@@ -42,12 +42,13 @@ use bevy::render::occlusion_culling::OcclusionCulling;
 use bevy::render::render_resource::{
     AsBindGroup, RenderPipelineDescriptor, SpecializedMeshPipelineError, TextureId,
 };
-use bevy::render::renderer::RenderAdapterInfo;
+use bevy::render::renderer::{RenderAdapterInfo, RenderDevice};
 use bevy::render::storage::ShaderBuffer;
 use bevy::render::view::{ColorGrading, ColorGradingGlobal};
 use bevy::shader::ShaderRef;
-use wgpu::DeviceType;
+use wgpu::{DeviceType, Features};
 
+use super::adaptive_quality::apply_video_quality_system;
 use super::volumetric_fog::{drawn_in, one_camera_offset, HazePerCamera};
 use crate::camera::{underwater_fog_system, CameraController, EyesInLiquid};
 use crate::portal::PortalCamera;
@@ -278,6 +279,13 @@ pub(super) fn integrated_gpu(adapter: Option<&RenderAdapterInfo>) -> bool {
     })
 }
 
+/// Whether the GPU cannot draw the physical sky: Bevy's atmosphere reads its tables of the air,
+/// 32-bit floats, with a linear filter, which some GPUs of phones lack (the PowerVR of the Pixel
+/// 10). Drawn there, wgpu refuses its bind groups, and Bevy quits the game.
+pub(crate) fn cannot_draw_the_sky(device: Option<&RenderDevice>) -> bool {
+    device.is_some_and(|device| !device.features().contains(Features::FLOAT32_FILTERABLE))
+}
+
 /// The exposure of the camera without the shaders, `Exposure::BLENDER`, for which the lights of
 /// the game were made.
 const BASE_EV100: f32 = 9.7;
@@ -346,7 +354,8 @@ pub fn shaders_plugin(app: &mut App) {
                     put_the_sky_map_aside_while_off,
                 )
                     .after(settle_the_sky),
-                settle_the_sky,
+                // From the first frame: a GPU that cannot draw the sky never sees it
+                settle_the_sky.after(apply_video_quality_system),
                 apply_light_features,
                 follow_camera_with_horizon.after(crate::state::GameSet::Camera),
                 apply_water_features,

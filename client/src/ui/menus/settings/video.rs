@@ -7,6 +7,7 @@
 use crate::i18n::{tr, trf};
 use bevy::{
     prelude::*,
+    render::renderer::RenderDevice,
     ui_widgets::{observe, Activate, ValueChange},
 };
 use shared::{GameFolderPaths, MIN_RENDER_DISTANCE};
@@ -25,6 +26,7 @@ use crate::ui::widgets::segmented::{spawn_segmented, SegmentChange, Segmented};
 use crate::ui::widgets::slider::{spawn_slider, SliderField, SliderScale, LABEL_WIDTH};
 use crate::web::IS_WEB;
 use crate::world::clouds::mesh::CloudStyle;
+use crate::world::shaders::cannot_draw_the_sky;
 use crate::world::{
     AdaptiveQuality, BiomeBlend, Multisampling, ServerRenderDistanceLimit, ShaderQuality,
     TargetFps, VerticalSync, VideoCeiling, MAX_BIOME_BLEND, MIN_RENDER_SCALE,
@@ -717,19 +719,15 @@ fn choose_lighting(
     ceiling.save(&blend, &paths);
 }
 
-/// Applies and saves the chosen shaders, and says what they draw. In game, the world is drawn
+/// Applies and saves the chosen shaders. In game, the world is drawn
 /// with them at once (`shaders.rs`).
 fn choose_shaders(
     change: On<SegmentChange>,
     mut ceiling: ResMut<VideoCeiling>,
     (blend, paths): Saved,
-    mut notes: Query<&mut Text, With<ShadersNote>>,
 ) {
     ceiling.graphics.shaders = ShaderQuality::ALL[change.index];
     ceiling.save(&blend, &paths);
-    for mut text in &mut notes {
-        text.0 = shaders_note(ceiling.graphics.shaders).to_string();
-    }
 }
 
 /// Applies and saves whether the sun and the moon cast shadows.
@@ -958,6 +956,25 @@ fn target_fps_note(target: TargetFps, lowered: bool) -> String {
             trf("video.target_fps.lowered", &[("fps", &fps)])
         ),
         _ => tr("video.target_fps.note").to_string(),
+    }
+}
+
+/// Writes the note under the shaders: what the quality chosen draws, or that the GPU cannot draw
+/// any (the world is then drawn without, `adaptive_quality.rs`).
+pub(super) fn show_shaders_note(
+    ceiling: Res<VideoCeiling>,
+    device: Option<Res<RenderDevice>>,
+    mut notes: Query<&mut Text, With<ShadersNote>>,
+) {
+    let note = if cannot_draw_the_sky(device.as_deref()) {
+        tr("video.shaders.unavailable.note")
+    } else {
+        shaders_note(ceiling.graphics.shaders)
+    };
+    for mut text in &mut notes {
+        if text.0 != note {
+            text.0 = note.to_string();
+        }
     }
 }
 

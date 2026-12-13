@@ -4149,6 +4149,7 @@
     "video.shaders.off.note": "The look of the game without shaders",
     "video.shaders.ultra": "Ultra",
     "video.shaders.ultra.note": "Finer shadows and rays of light, for a strong graphics card",
+    "video.shaders.unavailable.note": "This device’s graphics chip cannot draw the shaders: the game is drawn without them",
     "video.shadows": "Shadows",
     "video.smooth": "Smooth",
     "video.target_fps": "Target frame rate",

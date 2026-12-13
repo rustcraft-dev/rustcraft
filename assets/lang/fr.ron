@@ -4149,6 +4149,7 @@
     "video.shaders.off.note": "L’aspect du jeu sans shaders",
     "video.shaders.ultra": "Ultra",
     "video.shaders.ultra.note": "Ombres et rayons plus fins, pour une carte graphique puissante",
+    "video.shaders.unavailable.note": "La puce graphique de cet appareil ne peut pas dessiner les shaders : le jeu s’affiche sans eux",
     "video.shadows": "Ombres",
     "video.smooth": "Lisse",
     "video.target_fps": "Fréquence d’images visée",

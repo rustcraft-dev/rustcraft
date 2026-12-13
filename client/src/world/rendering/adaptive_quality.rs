@@ -28,7 +28,7 @@
 use std::collections::VecDeque;
 
 use bevy::prelude::*;
-use bevy::render::renderer::RenderAdapterInfo;
+use bevy::render::renderer::{RenderAdapterInfo, RenderDevice};
 use bevy::window::{Monitor, OnMonitor, PrimaryMonitor, PrimaryWindow};
 use serde::{Deserialize, Serialize};
 use shared::{GameFolderPaths, MIN_RENDER_DISTANCE};
@@ -307,6 +307,9 @@ pub struct LadderContext {
     pub integrated: bool,
     /// The largest render distance the server grants (`ServerRenderDistanceLimit`).
     pub server_limit: Option<u32>,
+    /// Whether the GPU cannot draw the physical sky (`shaders::cannot_draw_the_sky`), which every
+    /// shader quality but `Off` has: nothing above `Off` is then drawn.
+    pub no_sky: bool,
 }
 
 /// A step of the ladder: what is drawn there, and the rung that lowered the step above to it
@@ -317,11 +320,16 @@ pub struct Step {
     pub quality: VideoQuality,
 }
 
-/// Every step from `ceiling` down: at each, the first rung of `LADDER` that can lower.
+/// Every step from `ceiling` down, or from what the GPU can draw of it: at each, the first rung
+/// of `LADDER` that can lower.
 pub fn ladder(ceiling: &VideoQuality, context: LadderContext) -> Vec<Step> {
+    let mut first = *ceiling;
+    if context.no_sky {
+        first.graphics.shaders = ShaderQuality::Off;
+    }
     let mut steps = vec![Step {
         rung: None,
-        quality: *ceiling,
+        quality: first,
     }];
     // Each rung lowers a finite way, and only the shaders' steps raise the render scale: a bound
     // only against a mistake
@@ -704,11 +712,13 @@ pub fn adaptive_quality_plugin(app: &mut App) {
 /// The context of the ladder: the GPU and the server of the session.
 fn ladder_context(
     adapter: Option<&RenderAdapterInfo>,
+    device: Option<&RenderDevice>,
     limit: Option<&ServerRenderDistanceLimit>,
 ) -> LadderContext {
     LadderContext {
         integrated: super::shaders::integrated_gpu(adapter),
         server_limit: limit.map(|limit| limit.0),
+        no_sky: super::shaders::cannot_draw_the_sky(device),
     }
 }
 
@@ -745,8 +755,9 @@ pub fn adapt_quality_system(
     ui_mode: Option<Res<UIMode>>,
     windows: Query<(&Window, Option<&OnMonitor>), With<PrimaryWindow>>,
     monitors: Query<(&Monitor, Has<PrimaryMonitor>)>,
-    (adapter, limit): (
+    (adapter, device, limit): (
         Option<Res<RenderAdapterInfo>>,
+        Option<Res<RenderDevice>>,
         Option<Res<ServerRenderDistanceLimit>>,
     ),
     mut adaptive: ResMut<AdaptiveQuality>,
@@ -756,7 +767,7 @@ pub fn adapt_quality_system(
     };
     adaptive.refresh(
         &ceiling,
-        ladder_context(adapter.as_deref(), limit.as_deref()),
+        ladder_context(adapter.as_deref(), device.as_deref(), limit.as_deref()),
     );
     let window = windows.single().ok();
     let focused = window.is_none_or(|(window, _)| window.focused);
@@ -782,8 +793,9 @@ pub fn adapt_quality_system(
 #[allow(clippy::too_many_arguments)]
 pub fn apply_video_quality_system(
     ceiling: Res<VideoCeiling>,
-    (adapter, limit): (
+    (adapter, device, limit): (
         Option<Res<RenderAdapterInfo>>,
+        Option<Res<RenderDevice>>,
         Option<Res<ServerRenderDistanceLimit>>,
     ),
     mut adaptive: ResMut<AdaptiveQuality>,
@@ -792,15 +804,13 @@ pub fn apply_video_quality_system(
     mut render_distance: ResMut<RenderDistance>,
     mut clouds: ResMut<CloudStyle>,
 ) {
-    let context = ladder_context(adapter.as_deref(), limit.as_deref());
+    let context = ladder_context(adapter.as_deref(), device.as_deref(), limit.as_deref());
     if adaptive.stale(&ceiling, context) {
         adaptive.refresh(&ceiling, context);
     }
     let now = adaptive.quality().copied().unwrap_or(ceiling.0);
-    let Some(before) = applied.replace(now) else {
-        // What was loaded with the ceiling is drawn at the start
-        return;
-    };
+    // At the start, the ceiling is drawn, as it was loaded
+    let before = applied.replace(now).unwrap_or(ceiling.0);
     if before == now {
         return;
     }
@@ -900,6 +910,7 @@ mod tests {
     const NO_CONTEXT: LadderContext = LadderContext {
         integrated: false,
         server_limit: None,
+        no_sky: false,
     };
 
     /// Whether `quality` draws nothing more than `ceiling` in any setting the controller lowers.
@@ -967,6 +978,23 @@ mod tests {
             MIN_ADAPTIVE_RENDER_DISTANCE
         );
         assert_eq!(bottom.clouds, CloudStyle::Off);
+    }
+
+    /// The GPU of the Pixel 10: the physical sky drawn there quit the game at once.
+    #[test]
+    fn a_gpu_without_the_physical_sky_never_draws_the_shaders() {
+        let context = LadderContext {
+            no_sky: true,
+            ..NO_CONTEXT
+        };
+        let steps = ladder(&high(), context);
+        for step in &steps {
+            assert_eq!(step.quality.graphics.shaders, ShaderQuality::Off);
+        }
+        // Nothing else of what the player chose is lowered before the controller says so
+        let mut first = high();
+        first.graphics.shaders = ShaderQuality::Off;
+        assert_eq!(steps[0].quality, first);
     }
 
     #[test]
