@@ -567,6 +567,7 @@ fn enter(app: &mut App, ctx: &egui::Context, step: &str) {
                 installation: "nightly".into(),
                 version: nightly.clone(),
                 exit: crate::launch::Exit {
+                    run: uuid::Uuid::nil(),
                     success: false,
                     code: Some(101),
                     log: app.layout.logs().join("nightly-sample.log"),

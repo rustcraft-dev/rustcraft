@@ -10,11 +10,13 @@ use std::{
     thread,
 };
 
+use uuid::Uuid;
+
 use crate::paths::{self, Layout};
 
 /// The files of the game folder every installation shares when the setting is on: account,
-/// keys, video, sound, skin and the list of servers. Worlds stay apart.
-pub const SHARED_FILES: [&str; 9] = [
+/// keys, video, sound, skin, telemetry's consent and the list of servers. Worlds stay apart.
+pub const SHARED_FILES: [&str; 10] = [
     "account.ron",
     "video.ron",
     "interface.ron",
@@ -24,6 +26,7 @@ pub const SHARED_FILES: [&str; 9] = [
     "skin.ron",
     "servers.ron",
     "key_names.ron",
+    rc_telemetry::consent::FILE,
 ];
 
 /// How a game ended.
@@ -34,6 +37,8 @@ pub struct Exit {
     pub code: Option<i32>,
     pub log: PathBuf,
     pub seconds: u64,
+    /// The name the game gave its run in its telemetry.
+    pub run: Uuid,
 }
 
 /// A game that runs: `finished` receives its end once.
@@ -123,6 +128,8 @@ pub fn launch(
     for name in &plan.env_removed {
         command.env_remove(name);
     }
+    let run = Uuid::new_v4();
+    command.env(rc_telemetry::run::RUN_VARIABLE, run.to_string());
     let mut child = command
         .current_dir(install)
         .stdin(Stdio::null())
@@ -144,6 +151,7 @@ pub fn launch(
             code,
             log: log_path,
             seconds: started.elapsed().as_secs(),
+            run,
         });
     });
     Ok(Running { finished })
@@ -215,7 +223,7 @@ pub fn crash_lines(log: &Path, lines: usize) -> Vec<String> {
 }
 
 /// The lines of the last 256 KiB of a log.
-fn read_end(log: &Path) -> Vec<String> {
+pub fn read_end(log: &Path) -> Vec<String> {
     let Ok(mut file) = fs::File::open(log) else {
         return Vec::new();
     };
@@ -412,6 +420,7 @@ mod tests {
     #[test]
     fn a_quick_end_on_an_error_is_a_failure_even_with_code_0() {
         let exit = |success, seconds| Exit {
+            run: Uuid::nil(),
             success,
             code: Some(if success { 0 } else { 1 }),
             log: PathBuf::new(),

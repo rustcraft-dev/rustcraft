@@ -37,6 +37,10 @@ zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 # The signature of a new launcher; sha2 is the one it uses already
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 sys-locale = "0.3"
+# The report of a game that crashed, sent to the hub when the player agreed to telemetry
+rc_telemetry = { path = "../crates/rc_telemetry" }
+rustcraft-protocol = { path = "../crates/protocol" }
+uuid = { version = "1", features = ["v4"] }
 open = "5"
 
 # In an AppImage, the descriptors of its runtime are kept from the processes it starts (main.rs)

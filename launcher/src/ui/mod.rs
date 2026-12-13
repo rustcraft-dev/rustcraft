@@ -976,6 +976,15 @@ impl App {
             }
             if launch::failed(&exit, &launch::tail(&exit.log, 60)) {
                 let tail = launch::crash_lines(&exit.log, 60);
+                let build = rustcraft_protocol::telemetry::Build {
+                    version: game.version.clone(),
+                    commit: (self.build(&game.version))
+                        .map_or_else(|| "unknown".into(), |build| build.commit.clone()),
+                    dirty: false,
+                    profile: "release".into(),
+                };
+                let (ended, folder) = (exit.clone(), game.folder.clone());
+                std::thread::spawn(move || crate::crash_report::send(&ended, build, &folder));
                 self.crashed(game, exit, tail);
             }
         }

@@ -7,6 +7,7 @@
 
 mod account;
 mod config;
+mod crash_report;
 mod desktop;
 mod friends;
 mod i18n;
