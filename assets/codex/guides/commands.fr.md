@@ -125,8 +125,10 @@ Une règle par famille de mouvements, que les jeux du réseau officiel règlent 
 | */locate lush_caves* | Des grottes luxuriantes, à moins de 2048 blocs | Un endroit à l’intérieur (X, Y et Z) |
 | */locate crystal_caves* | Des grottes de cristal, à moins de 2048 blocs | Un endroit à l’intérieur (X, Y et Z) |
 | */locate basalt_galleries* | Des galeries de basalte, à moins de 2048 blocs | Un endroit à l’intérieur (X, Y et Z) |
+| */locate limestone_halls* | Des salles de calcaire, à moins de 2048 blocs | Un endroit à l’intérieur (X, Y et Z) |
+| */locate glowworm_grottoes* | Des grottes aux vers luisants, à moins de 2048 blocs | Un endroit à l’intérieur (X, Y et Z) |
 
-- Les grottes luxuriantes, les grottes de cristal et les galeries de basalte n’existent que dans les mondes profonds.
+- Les biomes de grotte n’existent que dans les mondes profonds.
 - Un monde créé sans villages ni donjons répond qu’il n’en a pas.
 - Voir [[guide:structures|les structures]] pour ce que contiennent les villages et les donjons.
 

@@ -785,6 +785,8 @@ pub const COMMANDS: &[CommandSyntax] = &[
                 "lush_caves",
                 "crystal_caves",
                 "basalt_galleries",
+                "limestone_halls",
+                "glowworm_grottoes",
             ]),
             Arg::Biome,
         ],

@@ -468,7 +468,7 @@ impl Content {
 
     /// Whether the chunks are drawn alike with `other`: no block changes the properties the
     /// meshes are made from (`palette`, `visibility`, `light_opacity`, `light_emission`,
-    /// `flags`, `look`, `hitbox` and `ray_hitbox`, which a `Shape::Box` is drawn from, and
+    /// `light_color`, `flags`, `look`, `hitbox` and `ray_hitbox`, which a `Shape::Box` is drawn from, and
     /// `ambience`, whose blocks the meshing counts).
     pub fn draws_like(&self, other: &Content) -> bool {
         if self.block_names != other.block_names {
@@ -479,6 +479,7 @@ impl Content {
                 && a.visibility == b.visibility
                 && a.light_opacity == b.light_opacity
                 && a.light_emission == b.light_emission
+                && a.light_color == b.light_color
                 && a.flags == b.flags
                 && a.look == b.look
                 && a.hitbox == b.hitbox
@@ -945,6 +946,11 @@ pub(super) struct BlockDef {
     /// `light_emission`, 0 by default.
     #[serde(default, deserialize_with = "present")]
     pub light: Option<u8>,
+    /// `light_color`: the colour of that light, red, green and blue from 0 to 255: it tints
+    /// what the block lights around it, and the bright parts of its textures shine of their
+    /// own. By default the warm light of a flame, and nothing shines.
+    #[serde(default, deserialize_with = "present")]
+    pub light_color: Option<(u8, u8, u8)>,
     /// `light_opacity`. By default, from `look`: none goes through a solid block, a decoration
     /// and a glass take 0, and the other blocks 1.
     #[serde(default, deserialize_with = "present")]
@@ -1206,6 +1212,7 @@ impl BlockDef {
             palette,
             look,
             light,
+            light_color,
             opacity,
             hardness,
             blast,
@@ -1279,6 +1286,7 @@ impl BlockDef {
             visibility,
             light_opacity: opacity.map_or_else(|| default_opacity(visibility, glass), Some),
             light_emission: light.unwrap_or(0),
+            light_color: light_color.map(|(r, g, b)| [r, g, b]),
             hardness: hardness.map(hundredths).transpose()?,
             blast_resistance: blast_resistance(blast.or(hardness))?,
             faster_tools: tools
@@ -1343,6 +1351,7 @@ impl Texts for BlockDef {
             palette,
             look: _,
             light: _,
+            light_color: _,
             opacity: _,
             hardness: _,
             blast: _,
@@ -1423,6 +1432,7 @@ impl BlockDef {
             palette,
             look,
             light,
+            light_color,
             opacity,
             hardness,
             blast,
@@ -1464,6 +1474,7 @@ impl BlockDef {
             palette: palette.or_else(|| base.palette.clone()),
             look: look.or(base.look),
             light: light.or(base.light),
+            light_color: light_color.or(base.light_color),
             opacity: opacity.or(base.opacity),
             hardness: hardness.or(base.hardness),
             blast: blast.or(base.blast),

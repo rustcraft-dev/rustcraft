@@ -45,6 +45,10 @@ pub enum Shape {
     Sign,
     /// The box of the collision, and flames in it (`CampfireFlame`).
     Campfire,
+    /// A bunch of leaning prisms with pointed tips, as crystals: on the floor, or under the roof
+    /// for a block that hangs (`BlockFlags::HANGS`). Each side of a prism shows its own quarter
+    /// of the width of the texture.
+    Crystals,
 }
 
 /// How the faces of a block are coloured: a colour map of the climate (`Grass`, `Foliage`), the

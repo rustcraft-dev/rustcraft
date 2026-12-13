@@ -166,21 +166,42 @@ fn glows(name: &str) -> bool {
     )
 }
 
+/// The bit of `w` in that table of a texture whose bright parts shine (`shining_textures`).
+const SHINE_BIT: u32 = 1 << 5;
+
+/// The bit of `w` in that table of the texture of the lava, which the shader draws itself
+/// (`lava_surface` in `chunk.wgsl`).
+const MOLTEN_BIT: u32 = 1 << 6;
+
+/// The block textures whose bright parts shine of their own, as a crystal's: those of the blocks
+/// whose light has a colour (`BlockProps::light_color`), but for those that glow whole.
+fn shining_textures() -> HashSet<&'static str> {
+    BlockId::all()
+        .filter(|id| id.props().light_color.is_some())
+        .flat_map(|id| id.look().faces.iter().map(String::as_str))
+        .filter(|name| !glows(name))
+        .collect()
+}
+
 /// The row of a texture in the table of `chunk.wgsl`: its first layer, its number of frames,
 /// how long a frame is shown, and whether a frame fades into the next, with its surface over
-/// that bit (three bits) and whether it glows over these (`GLOW_BIT`).
+/// that bit (three bits), and whether it glows or shines over these (`GLOW_BIT`, `SHINE_BIT`).
 fn table_row(
     layer: u32,
     frames: u32,
     animation: TextureAnimation,
     surface: WetSurface,
     glows: bool,
+    shines: bool,
 ) -> UVec4 {
     UVec4::new(
         layer,
         frames,
         animation.frame_time.max(1),
-        animation.interpolate as u32 | (surface as u32) << 1 | if glows { GLOW_BIT } else { 0 },
+        animation.interpolate as u32
+            | (surface as u32) << 1
+            | if glows { GLOW_BIT } else { 0 }
+            | if shines { SHINE_BIT } else { 0 },
     )
 }
 
@@ -1087,6 +1108,7 @@ fn build_block_textures(
     let mut tiles = HashMap::new();
     let mut table = [UVec4::ZERO; MAX_TILES];
     let mut opaque = Vec::new();
+    let shining = shining_textures();
     for (name, frames) in textures {
         opaque.push(frames.iter().all(|frame| {
             frame
@@ -1096,13 +1118,18 @@ fn build_block_textures(
                 .all(|texel| texel[3] == u8::MAX)
         }));
         let animation = handles.animations.get(name).copied().unwrap_or_default();
-        table[tiles.len()] = table_row(
+        let mut row = table_row(
             layers,
             frames.len() as u32,
             animation,
             WetSurface::of(name),
             glows(name),
+            shining.contains(name.as_str()),
         );
+        if name == "Lava" {
+            row.w |= MOLTEN_BIT;
+        }
+        table[tiles.len()] = row;
         tiles.insert(name.clone(), tiles.len() as u32);
         layers += frames.len() as u32;
         bytes.extend(frames.into_iter().flatten());
@@ -1685,15 +1712,23 @@ mod tests {
             frame_time: 10,
             interpolate: true,
         };
-        let row = table_row(7, 3, fading, WetSurface::Porous, false);
+        let row = table_row(7, 3, fading, WetSurface::Porous, false, false);
         assert_eq!(row.truncate(), UVec3::new(7, 3, 10));
         assert_eq!(row.w & 1, 1);
         assert_eq!((row.w >> 1) & 7, WetSurface::Porous as u32);
-        assert_eq!(row.w & GLOW_BIT, 0);
-        let row = table_row(0, 1, TextureAnimation::default(), WetSurface::Dry, true);
+        assert_eq!(row.w & (GLOW_BIT | SHINE_BIT), 0);
+        let row = table_row(
+            0,
+            1,
+            TextureAnimation::default(),
+            WetSurface::Dry,
+            true,
+            true,
+        );
         assert_eq!(row.w & 1, 0);
         assert_eq!((row.w >> 1) & 7, WetSurface::Dry as u32);
         assert_ne!(row.w & GLOW_BIT, 0);
+        assert_ne!(row.w & SHINE_BIT, 0);
     }
 
     /// A live cable and a rod hot from a strike glow in the dark; the same blocks at rest do not.

@@ -84,6 +84,8 @@ pub struct PrecipitationParams {
     pub mote_kind: u32,
     /// The way to the maps from the land around the camera (`WorldChart::home`).
     pub home: Vec4,
+    /// The colour of the dust of a cave, that of the light of the blocks around (`light_hues`).
+    pub mote_tint: Vec3,
 }
 
 /// The segments of a sheet of rain around the eye, each a quad (`precipitation.wgsl`).

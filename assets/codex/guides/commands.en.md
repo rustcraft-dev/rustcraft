@@ -125,6 +125,8 @@ One rule per family of moves, which the games of the official network set for th
 | */locate lush_caves* | Lush caves, within 2048 blocks | A spot in them (X, Y and Z) |
 | */locate crystal_caves* | Crystal caves, within 2048 blocks | A spot in them (X, Y and Z) |
 | */locate basalt_galleries* | Basalt galleries, within 2048 blocks | A spot in them (X, Y and Z) |
+| */locate limestone_halls* | Limestone halls, within 2048 blocks | A spot in them (X, Y and Z) |
+| */locate glowworm_grottoes* | Glow-worm grottoes, within 2048 blocks | A spot in them (X, Y and Z) |
 
 - Lush caves, crystal caves and basalt galleries exist only in deep worlds.
 - A world created without villages or dungeons answers that it has none.

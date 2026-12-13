@@ -34,6 +34,8 @@ struct Params {
     // The way to the maps from the land around the camera, over the edges of a round world: the
     // first column of a quarter turn, then a step
     home: vec4<f32>,
+    // The colour of the dust of a cave
+    mote_tint: vec3<f32>,
 }
 
 // The colour of a flake of ash, as a share of the light of the sky
@@ -74,6 +76,7 @@ const MOTE_SAND: u32 = 5u;
 const MOTE_SNOW_DUST: u32 = 6u;
 const MOTE_SPORES: u32 = 7u;
 const MOTE_ASH: u32 = 8u;
+const MOTE_CAVE_DUST: u32 = 9u;
 
 // `SNOW_LINE` of the generation, in `shared`: above it, what falls is snow, give or take
 // `SNOW_BAND` blocks from a drop to the next
@@ -561,6 +564,9 @@ fn mote_of(kind: u32) -> Mote {
         case MOTE_SPORES: {
             return Mote(vec3(12.0, 12.0, 6.0), vec2(0.03, 0.055), vec2(-0.16, 0.04), 0.2, 0.0, 0.6, 7.0, 0.0, 0.9, SNOW);
         }
+        case MOTE_CAVE_DUST: {
+            return Mote(vec3(14.0, 14.0, 7.0), vec2(0.022, 0.05), vec2(-0.12, 0.05), 0.0, 0.0, 0.9, 1000.0, 0.0, 0.9, GLOW);
+        }
         default: {
             return Mote(vec3(15.0, 16.0, 7.0), vec2(0.022, 0.05), vec2(0.35, 0.8), 0.8, 0.0, 0.4, 40.0, 0.0, 0.85, SNOW);
         }
@@ -594,6 +600,9 @@ fn mote_color(kind: u32, pick: f32) -> vec3<f32> {
         }
         case MOTE_SPORES: {
             return mix(vec3(0.55, 1.1, 0.85), vec3(0.9, 0.8, 1.2), pick);
+        }
+        case MOTE_CAVE_DUST: {
+            return mix(params.mote_tint, vec3(1.0), 0.3 * pick);
         }
         default: {
             return ASH_FLAKE;
@@ -638,8 +647,13 @@ fn mote(index: u32, corner: vec2<f32>) -> VertexOutput {
         at = wrap(start + vec3(blown.x, -speed * time, blown.y) + swaying, low, size);
         floor_height = textureLoad(ground, texel_of(floor(at.xz), textureDimensions(ground)), 0).r;
     }
-    let over = at.y - floor_height;
-    let crown = stop_height(floor(at.xz));
+    var over = at.y - floor_height;
+    var crown = stop_height(floor(at.xz));
+    if kind == MOTE_CAVE_DUST {
+        // In the rock too, which hides it
+        over = 1.0;
+        crown = -UNKNOWN;
+    }
     let under_crown = crown > floor_height + 0.01 && crown < UNKNOWN;
     // Nothing under the ground or a roof, nor where the world is not loaded; the leaves come
     // from the crowns, not from above them
@@ -705,6 +719,9 @@ fn mote(index: u32, corner: vec2<f32>) -> VertexOutput {
         // Lit by fits, its own light
         color = mote_color(kind, s.x);
         alpha *= smoothstep(-0.1, 0.8, sin(mix(0.9, 1.8, s.y) * time + 3.0 * phase));
+    } else if kind == MOTE_CAVE_DUST {
+        color = mote_color(kind, s.y);
+        alpha *= mix(0.25, 1.0, smoothstep(-0.6, 0.9, sin(mix(0.5, 1.2, s.y) * time + 3.0 * phase)));
     } else if kind == MOTE_SPORES {
         // A faint glimmer in the dark of the woods
         color += mote_color(kind, s.x) * 0.12;

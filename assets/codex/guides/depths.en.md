@@ -12,7 +12,7 @@ A **new world** is deep: its stone gives way to gloomrock under y 0 and goes dow
 | Lowest caves | y -59 | y 6 |
 | Lava lakes | every cave at y -54 and below | every cave at y 10 and below |
 | [[Gloomrock]] | below y 0, mixed with stone around -2 to 0 | none |
-| Deep cave biomes | y -1 to -56 | none |
+| Cave biomes | y 46 to -56 | none |
 
 Caves are carved on floors about 48 blocks apart. Below y 48 they open into chambers, and in a new world they widen into big caverns below y 0. Bedrock cannot be broken. Fall below y -114 and you leave the world and die.
 
@@ -52,21 +52,29 @@ Health, damage of a blow at Normal difficulty, and experience:
 
 Under a roof and below y 50, the usual hostiles are [[mob:Gnawer|Gnawers]] (in packs of 2 to 4) and [[mob:Roller|Rollers]]. From the Depths down, 1 spawn in 3 is a [[mob:Cinderling]] instead, which throws embers that set you burning.
 
-## Deep cave biomes
+## Cave biomes
 
-In a new world, the caves between y -1 and -56 belong to one of three biomes, or to none. Find the nearest with /locate lush_caves, /locate crystal_caves or /locate basalt_galleries (see [[guide:commands|commands]]).
+In a new world, the caves under y 46 belong to one of five biomes, or to none: two lie over y 0, three under it. Find the nearest with /locate and its name: limestone_halls, glowworm_grottoes, lush_caves, crystal_caves or basalt_galleries (see [[guide:commands|commands]]). The caves between them have spires of rock of their own.
+
+### Limestone halls
+
+From y 0 to 46: halls of pale limestone laid down in beds, with spires hanging from the roofs and standing on the floors, pillars where two of them met, and pools of clear water.
+
+### Glow-worm grottoes
+
+From y 0 to 46: grottoes of slate whose roofs hang with the blue threads of glow-worms, over still pools.
 
 ### Lush caves
 
-Damp caves carpeted with [[Moss]] on floors and ceilings, with patches of [[Clay]] on the walls, small pools of water in the floor and [[CaveVine|cave vines]] up to 4 blocks long hanging from the ceilings. Peaceful [[mob:Mossback|Mossbacks]] graze here; they appear with the cave and drop moss and sometimes leather. Moss makes potions last longer at the [[page:alchemy|alembic]], and cave vine brews splash poison.
+Damp caves carpeted with [[Moss]] on floors and ceilings, with pools of water in the floor, giant glowing mushrooms, bushes in bloom, and [[CaveVine|cave vines]] up to 6 blocks long hanging from the ceilings, some of them with a lantern that lights the cave. Peaceful [[mob:Mossback|Mossbacks]] graze here; they appear with the cave and drop moss and sometimes leather. Moss makes potions last longer at the [[page:alchemy|alembic]], and cave vine brews splash poison.
 
 ### Crystal caves
 
-Caverns walled with [[Geodestone]], studded with glowing [[Glowcrystal]], with [[CrystalCluster|crystal clusters]] growing on the floor. Both break with anything and give [[CrystalShard|crystal shards]]. [[mob:Shardling|Shardlings]] guard these caves: some are there when the cave is found, and more appear in the dark on geodestone. The glow of the crystals keeps hostiles from appearing close to them.
+Caverns walled with [[Geodestone]], run through by veins of glowing [[Glowcrystal]], with sheaves of crystal as tall as trees and [[CrystalCluster|crystal clusters]] on the floor and the roof. The crystal of a cavern is violet, azure or rose. Crystals and clusters break with anything and give [[CrystalShard|crystal shards]]. [[mob:Shardling|Shardlings]] guard these caves: some are there when the cave is found, and more appear in the dark on geodestone. The glow of the crystals keeps hostiles from appearing close to them.
 
 ### Basalt galleries
 
-Only below y -18, near the lava: galleries of [[Basalt]], with [[Magma]] on some floors and lava in some floor pits. [[mob:Slagcrawler|Slagcrawlers]] appear in the dark on basalt and magma; their bite burns. Standing on magma burns you unless you sneak. Magma is the ingredient of the potion of fire resistance.
+Only below y -18, near the lava: galleries of [[Basalt]] in steps and pillars, split by veins of glowing [[Magma]], with pools of lava in the floor. [[mob:Slagcrawler|Slagcrawlers]] appear in the dark on basalt and magma; their bite burns. Standing on magma burns you unless you sneak. Magma is the ingredient of the potion of fire resistance.
 
 ## Hazards
 

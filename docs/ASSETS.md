@@ -230,8 +230,8 @@ custom_textures/blocks/Left, custom_textures/blocks/Right, custom_textures/block
   texture were unknown. Since replaced (#218) by a title drawn by `tools/assetgen/generate_title.py`.
 - `background`: commit `04038a7e`, no source; not compared (160x96).
 - `blocks/SprucePlanks`, `items/Stick`: commit `40efc081`, no source; unlike any texture compared.
-- `blocks/Moss`: commit `4f123aa8`, no source; unlike any texture compared. Since replaced by one drawn by
-  `tools/assetgen/generate_caverns_textures.py`, for the moss of the damp caves.
+- `blocks/Moss`: commit `4f123aa8`, no source; unlike any texture compared. Since replaced by
+  that of Pixel Perfection CE, by `tools/assetgen/generate_cave_textures.py`.
 
 ## Fonts
 
@@ -305,8 +305,17 @@ blocks/AmberReef, blocks/AzureReef, blocks/Basalt, blocks/BasaltTop, blocks/Kelp
 blocks/PolishedBasalt, blocks/PolishedBasaltTop, blocks/RoseReef, blocks/Seagrass, items/Kelp,
 items/Seagrass
 
-Drawn by `tools/assetgen/generate_caverns_textures.py` (MIT): blocks/CaveVine, blocks/CrystalCluster,
-blocks/Geodestone, blocks/Glowcrystal, blocks/Moss, items/CrystalShard, items/TreasureMap; and by
+Made by `tools/assetgen/generate_cave_textures.py` from Pixel Perfection CE (CC BY-SA 4.0), as they are:
+blocks/Moss (`moss_block`), blocks/CaveVine (`cave_vines_plant`), blocks/LanternVine
+(`cave_vines_plant_lit`), blocks/RootFringe (`hanging_roots`), blocks/CaveBlossom (`spore_blossom`,
+turned over), blocks/GlowSprouts (`nether_sprouts`), blocks/BlossomBush (`flowering_azalea_leaves`)
+and blocks/Magma (`magma`); coloured along ramps of ours: blocks/Geodestone (`calcite`) and the clusters
+blocks/CrystalCluster, blocks/AzureCluster and blocks/RoseCluster (`amethyst_cluster`). Drawn by the same
+script (MIT): blocks/Glowcrystal, blocks/AzureCrystal, blocks/RoseCrystal, blocks/CrystalFacets, blocks/AzureFacets, blocks/RoseFacets, blocks/AbyssFacetsTeal,
+blocks/AbyssFacetsAmber, blocks/AbyssFacetsViolet, blocks/Lumecap, blocks/LumecapCap, blocks/LumecapGills,
+blocks/LumecapStem and blocks/GlowThread.
+
+Drawn by `tools/assetgen/generate_caverns_textures.py` (MIT): items/CrystalShard, items/TreasureMap; and by
 `tools/assetgen/generate_spawn_eggs.py` the eggs of the Glintfin, the Shoalback, the Mossback, the
 Shardling and the Slagcrawler.
 

@@ -2000,6 +2000,7 @@ impl WorldGenerator {
             self.underground,
             chunk_pos,
             caves,
+            &|column| self.chunk_columns(column),
             &mut chunk,
         );
         // the great structures reach down here with their foundations and their pits
@@ -2138,6 +2139,7 @@ impl WorldGenerator {
             self.underground,
             chunk_pos,
             mask,
+            &|column| self.chunk_columns(column),
             &mut chunk,
         );
         for plan in self
@@ -3057,23 +3059,20 @@ mod tests {
                         if !carved {
                             continue;
                         }
+                        // a crust floats on the lava of a deep world, and the caves over it are
+                        // dressed (`caverns`)
                         if y <= lava_level {
-                            assert_eq!(
-                                block.copied(),
-                                carved_block(y, underground),
-                                "({x}, {y}, {z})"
-                            );
-                            assert_eq!(block.unwrap().level, 0, "a source");
-                            lava += 1;
+                            let flood = carved_block(y, underground);
+                            if !deep || block.map(|b| b.id) == flood.map(|b| b.id) {
+                                assert_eq!(block.copied(), flood, "({x}, {y}, {z})");
+                                assert_eq!(block.unwrap().level, 0, "a source");
+                                lava += 1;
+                            }
                         } else {
-                            // the biomes of the deep caves hang vines and grow crystals there
-                            let grown = block.is_some_and(|b| {
-                                matches!(b.id, BlockId::CaveVine | BlockId::CrystalCluster)
-                            });
-                            if !grown {
+                            if !deep {
                                 assert_eq!(block, None, "({x}, {y}, {z})");
                             }
-                            air += 1;
+                            air += usize::from(block.is_none());
                         }
                     }
                 }
@@ -3367,7 +3366,9 @@ mod tests {
                                 )
                             }) || actual == Some(BlockId::Water)
                                 && column.height < SEA_LEVEL;
-                            let of_the_caves = generator.caverns.biome_at(pos).is_some();
+                            // a pillar may reach a roof over the highest cave dressed
+                            let of_the_caves = pos.y <= caverns::UPPER_TOP
+                                || carved && pos.y <= caverns::UPPER_TOP + CHUNK_SIZE;
                             if !over_a_cave && !of_the_seas && !of_the_caves {
                                 assert_eq!(
                                     actual, expected,

@@ -134,9 +134,13 @@ struct ChunkShading {
 // first `count` only (`HeldLightsShading` in `held_lights.rs`). Keep the length in sync with
 // `MAX_HELD_LIGHTS`. A field named `lights` would not do: naga_oil takes it for the lights of the
 // view.
+// Then the colours of the light of the blocks around the camera, from the block `hues_corner`
+// (`light_hues.rs`).
 struct HeldLights {
     sources: array<vec4<f32>, 8>,
     count: u32,
+    hues_corner: vec4<i32>,
+    hues: array<u32>,
 }
 @group(#{MATERIAL_BIND_GROUP}) @binding(109) var<storage, read> held_lights: HeldLights;
 // How the veil around the camera shades what lies under it, `VeilShading` in `clouds/veil.rs`,
@@ -210,6 +214,22 @@ const SURFACE_GRASS: u32 = 5u;
 // The bit of `w` in the table of the textures of a texture that glows (`GLOW_BIT` in
 // `materials.rs`): molten rock and flames, brighter than the full light of the blocks
 const GLOW_BIT: u32 = 16u;
+// The bit of a texture whose bright parts shine (`SHINE_BIT`): crystals, glowing mushrooms, and
+// how much brighter than the full light of the blocks they are, from how bright in the texture
+const SHINE_BIT: u32 = 32u;
+const SHINE_GAIN: f32 = 1.5;
+const SHINE_FROM: vec2<f32> = vec2(0.22, 0.85);
+// The bit of the texture of the lava, drawn by `lava_surface` (`MOLTEN_BIT`)
+const MOLTEN_BIT: u32 = 64u;
+// The grid of the colours of the light, `CELL` and `GRID` in `light_hues.rs`
+const HUE_CELL: f32 = 4.0;
+const HUE_GRID: vec3<i32> = vec3(32, 20, 32);
+// How bright the faces that look along x, along z and down are under the light of the blocks and
+// in the dark of a cave, where nothing else tells them from a top
+const CAVE_SIDES: vec3<f32> = vec3(0.8, 0.9, 0.7);
+// How much the light of coloured blocks tints and brightens the dark around them
+const DARK_HUE: f32 = 0.75;
+const DARK_LIFT: f32 = 1.1;
 // How much brighter than the full light of the blocks a glowing texture is: over 1, the bloom
 // of the shaders spreads it
 const GLOW_GAIN: f32 = 2.6;
@@ -687,6 +707,132 @@ fn held_light_level(at: vec3<f32>, N: vec3<f32>) -> f32 {
         }
     }
     return level;
+}
+
+fn hue_at(cell: vec3<i32>) -> vec4<f32> {
+    if any(cell < vec3(0)) || any(cell >= HUE_GRID) {
+        return vec4(0.0);
+    }
+    return unpack4x8unorm(held_lights.hues[(cell.y * HUE_GRID.z + cell.z) * HUE_GRID.x + cell.x]);
+}
+
+// The colour of the light of the blocks at `at`, times how much of it has one, and that share.
+fn light_hue(at: vec3<f32>) -> vec4<f32> {
+    let p = (at - vec3<f32>(held_lights.hues_corner.xyz)) / HUE_CELL - 0.5;
+    let cell = vec3<i32>(floor(p));
+    let f = p - floor(p);
+    let low = mix(
+        mix(hue_at(cell), hue_at(cell + vec3(1, 0, 0)), f.x),
+        mix(hue_at(cell + vec3(0, 0, 1)), hue_at(cell + vec3(1, 0, 1)), f.x),
+        f.z,
+    );
+    let high = mix(
+        mix(hue_at(cell + vec3(0, 1, 0)), hue_at(cell + vec3(1, 1, 0)), f.x),
+        mix(hue_at(cell + vec3(0, 1, 1)), hue_at(cell + vec3(1, 1, 1)), f.x),
+        f.z,
+    );
+    return mix(low, high, f.y);
+}
+
+// How bright a face of normal `N` is where only the blocks light it.
+fn side_shade(N: vec3<f32>) -> f32 {
+    let n = N * N;
+    return dot(n, vec3(CAVE_SIDES.x, select(CAVE_SIDES.z, 1.0, N.y > 0.0), CAVE_SIDES.y));
+}
+
+// The two nearest of the plates of crust around `at`, one a cell, and how near its border: the
+// distance to the nearest edge, then what is random of the plate.
+fn lava_plates(at: vec2<f32>) -> vec2<f32> {
+    let cell = floor(at);
+    let f = at - cell;
+    var nearest = 8.0;
+    var second = 8.0;
+    var plate = 0.0;
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let step = vec2(f32(x), f32(y));
+            let r = hash4(cell + step);
+            let to = step + 0.5 + (r.xy - 0.5) * 0.85 - f;
+            let d = dot(to, to);
+            if d < nearest {
+                second = nearest;
+                nearest = d;
+                plate = r.z;
+            } else if d < second {
+                second = d;
+            }
+        }
+    }
+    return vec2(sqrt(second) - sqrt(nearest), plate);
+}
+
+// How hot the lava is at `at`, along its surface: from 0, the crust, to 1, white-hot; then how
+// high the crust stands there. `fall` is 1 on a side, which flows down.
+fn lava_heat(at: vec2<f32>, fall: f32) -> vec2<f32> {
+    let t = seconds();
+    let drift = vec2(t * 0.045, t * 0.03) * (1.0 - fall);
+    let p = at + drift;
+    let bend = vec2(
+        value_noise(p / 3.3 + vec2(0.0, t * 0.04)),
+        value_noise(p / 3.3 + vec2(41.3, -t * 0.035)),
+    ) - 0.5;
+    // where the lake lies open, and where the crust holds
+    let open = value_noise(p / 11.0 + bend * 0.8 + vec2(t * 0.012, 7.7)) * 0.65
+        + value_noise(p / 4.3 + bend - vec2(3.1, t * 0.02)) * 0.35;
+    let plates = lava_plates(p / 2.1 + bend * 1.1);
+    let fine = lava_plates(p / 0.8 + bend * 1.7 + 19.0);
+    // the cracks between the plates, wider where the lake opens, and thin ones across them
+    let width = mix(0.05, 0.62, smoothstep(0.36, 0.72, open)) + 0.12 * fall;
+    let crack = 1.0 - smoothstep(width * 0.25, width, plates.x);
+    let hair = (1.0 - smoothstep(0.02, 0.11, fine.x)) * smoothstep(0.35, 0.6, open + 0.2 * plates.y);
+    // it seethes
+    let seethe = 0.82 + 0.18 * sin(t * mix(0.5, 1.1, plates.y) + 6.28 * plates.y + 4.0 * bend.x);
+    let grain = value_noise(p / 0.35 + bend * 3.0) - 0.5;
+    let heat = max(crack * mix(0.72, 1.0, open), hair * 0.5) * seethe;
+    let warm = 0.16 * smoothstep(0.3, 0.7, open) * plates.y;
+    return vec2(
+        clamp(max(heat, warm) + grain * 0.14 * (0.3 + heat), 0.0, 1.0),
+        (1.0 - crack) * (0.6 + 0.4 * plates.y) + grain * 0.35,
+    );
+}
+
+// The colour of molten rock as hot as `heat`, in linear RGB, as a share of the light of a flame.
+fn lava_color(heat: f32) -> vec3<f32> {
+    let red = mix(vec3(0.0), vec3(0.55, 0.02, 0.0), smoothstep(0.04, 0.3, heat));
+    let orange = mix(red, vec3(2.3, 0.36, 0.02), smoothstep(0.25, 0.62, heat));
+    return mix(orange, vec3(4.2, 1.75, 0.36), smoothstep(0.6, 1.0, heat));
+}
+
+// The light of the lava seen at `in`, its crust lit by `lit` for a white surface: a lake in plates
+// that drift apart over what glows, or a fall that runs down. Drawn in the grain of the textures,
+// as what it bathes; farther, where a pixel spans more, as it is.
+fn lava_surface(in: VertexOutput, way: vec3<f32>, lit: vec3<f32>) -> vec3<f32> {
+    // on the maps, where nothing moves as the camera crosses an edge of a round world
+    let at = map_position(in);
+    let N = map_way(way);
+    let side = abs(N.y) < 0.5;
+    let across = dot(at.xz, vec2(N.z, -N.x));
+    let t = seconds();
+    var p = at.xz;
+    if side {
+        p = vec2(across * 1.5, at.y * 0.45 + t * 0.35);
+    }
+    let footprint = length(fwidth(p));
+    let grained = (floor(p * 16.0) + 0.5) / 16.0;
+    p = mix(grained, p, smoothstep(0.04, 0.09, footprint));
+    let here = lava_heat(p, f32(side));
+    let unit = shading.block_light * BASE_EXPOSURE;
+    // the relief of the crust: its edges catch the glow of the cracks beside them
+    let e = max(0.0625, footprint);
+    let slope = here.y - vec2(
+        lava_heat(p + vec2(e, 0.0), f32(side)).y,
+        lava_heat(p + vec2(0.0, e), f32(side)).y,
+    );
+    let relief = clamp(0.5 + 0.9 * (slope.x * 0.6 + slope.y * 0.8), 0.1, 1.4);
+    let rock = mix(vec3(0.035, 0.022, 0.02), vec3(0.075, 0.04, 0.03), here.y);
+    let edge = length(slope) * (1.0 - smoothstep(0.0, 0.5, here.x));
+    let crust = rock * (lit + unit * (vec3(0.9, 0.35, 0.16) * relief + vec3(5.0, 0.9, 0.1) * edge));
+    return crust + lava_color(here.x) * unit;
 }
 
 // The normal of the surface of the water at `at`: small waves that cross it in three
@@ -1437,6 +1583,7 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
         );
     }
 
+    let lava = (block_textures[index_of(in.uv_b.x)].w & MOLTEN_BIT) != 0u;
     let water = shading.liquid != 0u && (shading.effects & EFFECT_WATER) != 0u;
     let screen_water = water && (shading.effects & EFFECT_SSR) != 0u;
     // The water shades itself (`water_surface`), not as seen through
@@ -1504,11 +1651,16 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
     );
     let block = level_brightness(block_level) * select(1.0, 0.0, block_level <= 0.0);
     let occlusion = 0.55 + 0.15 * light.b * 3.0;
-    let lit_by_blocks = pbr_input.material.base_color.rgb * block * shading.block_tint.rgb
+    // in the colour of what shines around, and in that of a flame for the rest
+    let hue = light_hue(flat_position(in) + side_normal * 0.5);
+    let block_tint = shading.block_tint.rgb * (1.0 - hue.a) + hue.rgb;
+    let shade = mix(side_shade(side_normal), 1.0, sky);
+    let lit_by_blocks = pbr_input.material.base_color.rgb * block * block_tint * shade
         * shading.block_light * BASE_EXPOSURE;
     // and nothing is darker than the darkest level under the light of a cave, by night too
     let lit_by_the_dark = pbr_input.material.base_color.rgb * level_brightness(0.0)
-        * shading.dark_light.rgb * CAVE_LIGHT * BASE_EXPOSURE;
+        * shading.dark_light.rgb * CAVE_LIGHT * BASE_EXPOSURE * shade
+        * (1.0 - hue.a * DARK_HUE + hue.rgb * (DARK_HUE + DARK_LIFT));
     out.color = vec4(
         max(max(out.color.rgb * sky, lit_by_blocks), lit_by_the_dark) * occlusion,
         out.color.a,
@@ -1519,10 +1671,21 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
         * shading.block_light * BASE_EXPOSURE * occlusion;
     out.color = vec4(max(out.color.rgb, seen), out.color.a);
     // Molten rock and flames glow of their own light, by day as by night
-    if (block_textures[index_of(in.uv_b.x)].w & GLOW_BIT) != 0u {
+    if lava {
+        let white = out.color.rgb / max(pbr_input.material.base_color.rgb, vec3(0.02));
+        out.color = vec4(lava_surface(in, side_normal, min(white, vec3(1.0))), 1.0);
+    } else if (block_textures[index_of(in.uv_b.x)].w & GLOW_BIT) != 0u {
         let glow = pbr_input.material.base_color.rgb * shading.block_tint.rgb * shading.block_light
             * BASE_EXPOSURE * GLOW_GAIN;
         out.color = vec4(max(out.color.rgb, glow), out.color.a);
+    }
+    // The bright parts of a crystal or of a glowing plant shine, in their own colours
+    if (block_textures[index_of(in.uv_b.x)].w & SHINE_BIT) != 0u {
+        let base = pbr_input.material.base_color.rgb;
+        let brightest = max(base.r, max(base.g, base.b));
+        let shine = base * smoothstep(SHINE_FROM.x, SHINE_FROM.y, brightest) * shading.block_light
+            * BASE_EXPOSURE * SHINE_GAIN;
+        out.color = vec4(max(out.color.rgb, shine), out.color.a);
     }
     // A flash of lightning lights what is open to the sky, as its light comes from it
     let flash = flash_light(flat_position(in), side_normal);

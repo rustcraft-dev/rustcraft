@@ -21,6 +21,7 @@ use crate::player::off_hand::OffHandItem;
 use crate::portal::PortalCamera;
 use crate::state::GameState;
 use crate::vehicles::plumes::EngineLights;
+use crate::world::light_hues::LightHues;
 use crate::world::lighting::MAX_LIGHT;
 use crate::world::MaterialResource;
 
@@ -39,9 +40,33 @@ pub struct HeldLightsShading {
     pub count: u32,
 }
 
-/// The buffer of `HeldLightsShading`, with no light.
+/// What the buffer holds: the held lights, then the colours of the light of the blocks around
+/// the camera (`light_hues`), which would otherwise take a binding of their own.
+#[derive(ShaderType)]
+struct LightsBuffer {
+    held: HeldLightsShading,
+    /// The lowest block of the grid of the colours.
+    hues_corner: IVec4,
+    #[shader(size(runtime))]
+    hues: Vec<u32>,
+}
+
+impl LightsBuffer {
+    fn new(held: HeldLightsShading, hues: &LightHues) -> Self {
+        Self {
+            held,
+            hues_corner: hues.corner.extend(0),
+            hues: hues.cells.clone(),
+        }
+    }
+}
+
+/// The buffer of the lights, with none.
 pub fn new_held_lights_buffer() -> ShaderBuffer {
-    ShaderBuffer::from(HeldLightsShading::default())
+    ShaderBuffer::from(LightsBuffer::new(
+        HeldLightsShading::default(),
+        &LightHues::default(),
+    ))
 }
 
 /// The light level of `item` held: that of the block it places, if it gives any.
@@ -103,9 +128,10 @@ pub fn held_lights_system(
     players: Query<(&GlobalTransform, &HeldItem, Option<&OffHandItem>), With<Player>>,
     cameras: Query<&GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>,
     engines: Option<Res<EngineLights>>,
+    hues: Res<LightHues>,
     materials: Res<MaterialResource>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
-    mut written: Local<Option<HeldLightsShading>>,
+    mut written: Local<Option<(HeldLightsShading, u32)>>,
 ) {
     let eye = cameras
         .iter()
@@ -125,13 +151,14 @@ pub fn held_lights_system(
         shading.sources[slot] = *light;
         shading.count = shading.count.max(slot as u32 + 1);
     }
-    if *written == Some(shading) {
+    let now = Some((shading, hues.version));
+    if *written == now {
         return;
     }
     if let Some(mut buffer) = buffers.get_mut(&materials.held_lights) {
         // The same size: the buffer on the GPU is written in place, and stays bound
-        buffer.set_data(shading);
-        *written = Some(shading);
+        buffer.set_data(LightsBuffer::new(shading, &hues));
+        *written = now;
     }
 }
 

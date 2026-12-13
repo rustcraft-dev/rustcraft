@@ -260,6 +260,7 @@ impl VoxelShape {
                     .extend(Self::flora(block).textured("CampfireFlame").faces);
                 shape
             }
+            Shape::Crystals => Self::crystals(texture, block.id.hangs()),
         };
         let shape = shape
             .coloured(look.tint, look.overlay.as_deref())
@@ -1264,6 +1265,96 @@ impl VoxelShape {
         .into_iter()
         .map(|(normal, uvs)| Face::of_model(texture, from, to, normal, uvs))
         .collect()
+    }
+
+    /// Leaning prisms with pointed tips, the tallest in the middle: standing on the bottom of
+    /// the cell, or hanging from its top if `hangs`. The four sides of a prism show the four
+    /// quarters of the width of the texture, from its foot at the bottom to its tip at the top.
+    pub fn crystals(texture: &str, hangs: bool) -> VoxelShape {
+        // in sixteenths: the middle of the foot, half the width, the height to the tip, how far
+        // the tip leans along x and z, and a turn about its axis, in degrees
+        const PRISMS: [([f32; 2], f32, f32, [f32; 2], f32); 6] = [
+            ([8.2, 7.6], 2.1, 15.5, [0.8, -0.6], 20.),
+            ([4.6, 9.4], 1.6, 10.5, [-2.6, 1.4], 50.),
+            ([11.6, 9.8], 1.5, 9., [2.6, 1.8], 5.),
+            ([9.6, 4.2], 1.4, 8., [1.0, -2.6], 35.),
+            ([6.6, 12.2], 1.2, 6.5, [-0.8, 2.4], 65.),
+            ([4.4, 4.8], 1.1, 5.5, [-1.8, -1.6], 15.),
+        ];
+        /// The share of a prism's height its point starts at.
+        const SHOULDER: f32 = 0.74;
+        let mut faces = Vec::new();
+        for ([x, z], half, height, [lean_x, lean_z], turn) in PRISMS {
+            let foot = Vec3::new(x, 0., z);
+            let lean = Vec3::new(lean_x, height, lean_z);
+            let tip = foot + lean;
+            let corner = |k: usize| {
+                let angle = (turn + 90. * k as f32).to_radians();
+                Vec3::new(angle.cos(), 0., angle.sin()) * half * std::f32::consts::SQRT_2
+            };
+            // a little under the floor, so that no gap shows where it leans
+            let at = |k: usize, share: f32| foot + lean * share + corner(k);
+            let place = |p: Vec3| {
+                let p = p / 16.;
+                if hangs {
+                    Vec3::new(p.x, 1. - p.y, p.z)
+                } else {
+                    p
+                }
+            };
+            for side in 0..4 {
+                let next = (side + 1) % 4;
+                let (left, right) = (side as f32 / 4. + 0.01, (side + 1) as f32 / 4. - 0.01);
+                let (foot_v, shoulder_v) = (1. - 1e-3, 1. - SHOULDER * height / 16.);
+                let tip_v = 1. - height / 16.;
+                let corners = [
+                    at(side, 0.),
+                    at(next, 0.),
+                    at(next, SHOULDER),
+                    at(side, SHOULDER),
+                ];
+                let out = (corner(side) + corner(next)).normalize();
+                let mut quad = |corners: [Vec3; 4], uvs: [[f32; 2]; 4]| {
+                    let corners = corners.map(place);
+                    let across = (corners[1] - corners[0]).cross(corners[2] - corners[0]);
+                    let away = if hangs { out.with_y(-out.y) } else { out };
+                    // counter-clockwise seen from outside
+                    let indices = if across.dot(away) > 0. {
+                        [0, 1, 2, 2, 3, 0]
+                    } else {
+                        [0, 2, 1, 2, 0, 3]
+                    };
+                    faces.push(Face::quad(
+                        texture,
+                        FaceDirection::Inset,
+                        corners.map(|c| c.to_array()),
+                        indices,
+                        away.to_array(),
+                        uvs,
+                    ));
+                };
+                quad(
+                    corners,
+                    [
+                        [left, foot_v],
+                        [right, foot_v],
+                        [right, shoulder_v],
+                        [left, shoulder_v],
+                    ],
+                );
+                let middle = (left + right) / 2.;
+                quad(
+                    [corners[3], corners[2], tip, tip],
+                    [
+                        [left, shoulder_v],
+                        [right, shoulder_v],
+                        [middle, tip_v],
+                        [middle, tip_v],
+                    ],
+                );
+            }
+        }
+        VoxelShape { faces }
     }
 
     pub fn flora(block: &BlockData) -> VoxelShape {

@@ -3,6 +3,7 @@
 //! particles that float in the air of the biomes (`motes.rs`).
 
 use bevy::prelude::*;
+use shared::world::AmbientParticles;
 
 use crate::camera::eye_under_water;
 use crate::portal::PortalCamera;
@@ -90,6 +91,11 @@ fn precipitation_draw_system(
             motes: floating.map_or(0., |(_, _, count)| count),
             mote_kind: floating.map_or(0, |(_, kind, _)| kind as u32),
             home: way(&chart.as_ref().map_or(Seam::IDENTITY, |chart| chart.home())),
+            // only the dust of a cave has the colour of the light around
+            mote_tint: match floating {
+                Some((_, AmbientParticles::CaveDust, _)) => motes.tint,
+                _ => Vec3::ZERO,
+            },
             ..if falls {
                 counts(graphics.shaders)
             } else {

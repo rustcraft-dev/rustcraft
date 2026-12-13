@@ -74,7 +74,7 @@ const ROOF_REACH: f32 = 64.;
 
 /// Whether a roof is over `ears`, under `top`, the top of their column: the crowns of the trees are
 /// none, the birds sing in them.
-fn under_a_roof(world_map: &ChunkMap, ears: Vec3, top: f32) -> bool {
+pub(crate) fn under_a_roof(world_map: &ChunkMap, ears: Vec3, top: f32) -> bool {
     let cell = ears.floor().as_ivec3();
     (cell.y + 1..top.min(ears.y + ROOF_REACH).ceil() as i32).any(|y| {
         world_map

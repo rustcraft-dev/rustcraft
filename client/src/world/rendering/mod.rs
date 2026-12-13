@@ -8,6 +8,7 @@ pub mod climate;
 mod fill;
 pub mod graphics;
 pub mod held_lights;
+pub mod light_hues;
 pub mod lighting;
 mod lod;
 pub mod materials;

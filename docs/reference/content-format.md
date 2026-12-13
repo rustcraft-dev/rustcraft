@@ -116,7 +116,7 @@ A field left out takes its default:
 | `like: "block"` | Takes every field it leaves out from that block (itself completed first), but `name` and `aliases` | none |
 | `aliases: [..]` | Former names, see Renaming | none |
 | `look` | `Solid`, `Transparent`, `Liquid`, `Decoration` | `Solid` |
-| `shape` | `Cube`, `Flora`, `Plate`, `Torch`, `WallTorch`, `Pod`, `Box`, `Fence`, `Sign`, `Campfire`: each is drawn by its own code, a new one is a Rust change. A `Box` is drawn as its `collision`, or as its `outline` without one, as the leaf litter lying flat | `Cube` |
+| `shape` | `Cube`, `Flora`, `Plate`, `Torch`, `WallTorch`, `Pod`, `Box`, `Fence`, `Sign`, `Campfire`, `Crystals`: each is drawn by its own code, a new one is a Rust change. A `Box` is drawn as its `collision`, or as its `outline` without one, as the leaf litter lying flat; `Crystals` is a sheaf of prisms, which hangs from a roof with `hangs: true` | `Cube` |
 | `faces: (all, sides, top, bottom, front, back, left, right)` | Texture of each face, `all` then `sides` then the face | the texture of the block's name on every face |
 | `overlay: "Tex"` | Texture drawn over the sides (grass) | none |
 | `tint` | `None`, `Grass`, `Foliage`, `Green`, `Water` | `None` |
@@ -127,6 +127,7 @@ A field left out takes its default:
 | `needs_tool: (kind: Pickaxe, level: 1)` | Tool and mining level that harvest it | none |
 | `drops: [(chance, "item", count)]` | One entry is rolled, by relative `chance`; `drops: []` drops nothing | the item of the block's name |
 | `light: 0..15` | Light it emits | 0 |
+| `light_color: (r, g, b)` | The colour of that light, from 0 to 255 each: it tints what it lights, and the bright parts of the textures of the block shine | that of a flame |
 | `opacity: 0..15` | Light it takes | from `look` (decoration and glass 0, solid and other 1) |
 | `collision`, `outline` | `FullBlock`, `None` or `Aabb((min: (x, y, z), max: (x, y, z)))`, inside the cell, up to 1.5 high | `FullBlock`; `outline` is `collision` |
 | `usable`, `replaceable`, `tall`, `glass`, `container`, `submerged`, `hangs`, `cushion`, `climb`, `bounce`, `portal_proof` | The flags: right click uses it, placing replaces it, fence-high, glass panes reach it, holds items, grows under water, hangs from above, a landing on it takes no fall damage whatever the height, it is climbed as a ladder (slow fall, climb by jumping or walking against it, hold on by sneaking), a landing on it takes no fall damage and throws the player back up about 14 blocks, higher from higher, unless it sneaks, no portal of the portal gun opens on it however solid it is (`portal_proof_plating`, the walls of The Chambers) | false |

@@ -19,6 +19,9 @@ pub struct BlockProps {
     pub light_opacity: Option<u8>,
     /// `BlockId::light_emission`.
     pub light_emission: u8,
+    /// The colour of that light, if it is not a flame's: it tints what the block lights, and
+    /// the bright parts of its textures shine of their own.
+    pub light_color: Option<[u8; 3]>,
     /// `BlockId::get_hardness`, in hundredths: stone's 1.5 is 150.
     pub hardness: Option<u16>,
     /// `BlockId::density`, in hundredths of water's: oak planks' 0.6 is 60.

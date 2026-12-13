@@ -405,6 +405,9 @@ pub enum AmbientParticles {
     SnowDust,
     Spores,
     Ash,
+    /// Motes lit by the crystals and the plants that glow in a cave, in their colour: the client
+    /// shows them under a roof, whatever the biome.
+    CaveDust,
 }
 
 /// How the client draws a biome. The fields after `map_colour` (look v2) all default to the

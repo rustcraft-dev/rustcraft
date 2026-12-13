@@ -4,7 +4,7 @@
 
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
-use shared::content::{content, Content};
+use shared::content::{content, Content, Shape};
 use shared::players::armour::{ArmourMaterial, ArmourPiece, WornArmour};
 use shared::players::melee::WeaponClass;
 use shared::world::{BlockId, MobKind};
@@ -197,6 +197,8 @@ impl SoundMaterial {
             shared::new_decor_blocks!() => return Self::of(block.decor()?.base),
             id if id.signal().is_some() => return Self::of(id.signal()?.base),
             // a block only the content files define
+            id if matches!(id.look().shape, Shape::Crystals) => Self::Glass,
+            id if matches!(id.look().shape, Shape::Flora) => Self::Grass,
             _ => Self::Stone,
         })
     }

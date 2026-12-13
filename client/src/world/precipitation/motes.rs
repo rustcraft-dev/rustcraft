@@ -4,18 +4,23 @@
 //! columns around that have them, so that they come and go a few at a time across a border;
 //! those of another kind only once the ones before them are gone.
 //!
-//! They fly over the ground under the crowns of the trees (`OcclusionMap::under_leaves`), never
-//! under a roof, in a cave nor in the water. The map of that ground is made and kept only while
+//! Those of the biomes fly over the ground under the crowns of the trees
+//! (`OcclusionMap::under_leaves`), never under a roof, in a cave nor in the water. In a cave, dust
+//! floats in the light of the crystals and of the plants that glow (`LightHues`), in their
+//! colour. The map of that ground is made and kept only while
 //! there are some: a world whose biomes have none costs nothing.
 
 use bevy::prelude::*;
-use shared::world::{AmbientParticles, Seam};
+use shared::world::depths::CAVE_HEIGHT;
+use shared::world::{AmbientParticles, ChunkMap, Seam};
 
 use super::occlusion::{write_heights, OcclusionMap};
+use crate::audio::ambience::under_a_roof;
 use crate::portal::PortalCamera;
 use crate::world::biome_look::BiomeAir;
 use crate::world::celestial::{smoothstep, sun_height};
 use crate::world::chart::WorldChart;
+use crate::world::light_hues::LightHues;
 use crate::world::time::ClientTime;
 use crate::world::under_veil::{sky_tick, UnderVeil};
 use crate::world::weather::ClientWeather;
@@ -37,6 +42,7 @@ fn count(kind: AmbientParticles) -> f32 {
         AmbientParticles::SnowDust => 900.,
         AmbientParticles::Spores => 260.,
         AmbientParticles::Ash => 500.,
+        AmbientParticles::CaveDust => 320.,
     }
 }
 
@@ -59,6 +65,8 @@ pub struct Motes {
     level: f32,
     /// The ground they fly over, while there are some.
     ground: Option<OcclusionMap>,
+    /// The colour of the dust of a cave, that of the light around.
+    pub tint: Vec3,
 }
 
 impl Motes {
@@ -81,6 +89,16 @@ impl Motes {
     }
 }
 
+/// The colour of the light around `eye` in a cave, and how much of it has one; `None` elsewhere, and
+/// where nothing there has a colour.
+fn cave_light(blocks: &ChunkMap, eye: Vec3, hues: &LightHues) -> Option<(Vec3, f32)> {
+    if eye.y >= CAVE_HEIGHT as f32 {
+        return None;
+    }
+    let (tint, lit) = hues.at(eye);
+    (lit > 0.05 && under_a_roof(blocks, eye, CAVE_HEIGHT as f32 + 32.)).then_some((tint, lit))
+}
+
 /// Brings the particles on toward those of the biomes around the camera, and keeps the map of
 /// the ground they fly over.
 #[allow(clippy::too_many_arguments)]
@@ -92,6 +110,7 @@ pub fn motes_system(
     weather: Res<ClientWeather>,
     graphics: Res<GraphicsSettings>,
     world_map: Res<ClientWorldMap>,
+    hues: Option<Res<LightHues>>,
     cameras: Query<&GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>,
     mut chunk_loads: MessageReader<ChunkLoadEvent>,
     mut block_changes: MessageReader<BlockChanged>,
@@ -99,8 +118,16 @@ pub fn motes_system(
     mut images: ResMut<Assets<Image>>,
     mut writes: Local<Vec<(i32, i32, f32)>>,
 ) {
+    let cave = cameras
+        .iter()
+        .next()
+        .zip(hues)
+        .and_then(|(camera, hues)| cave_light(&world_map.blocks, camera.translation(), &hues));
+    if let Some((tint, _)) = cave {
+        motes.bypass_change_detection().tint = tint;
+    }
     // the biome of a column is that of its surface: not what is under a veil
-    let wanted = air
+    let outdoors = air
         .as_deref()
         .and_then(|air| air.target.particles)
         .filter(|_| graphics.effects)
@@ -109,6 +136,9 @@ pub fn motes_system(
             let hour = at_hour(kind, sun_height(tick), weather.precipitation());
             (kind, share * hour * weather.open())
         });
+    let wanted = cave
+        .filter(|_| graphics.effects)
+        .map_or(outdoors, |(_, lit)| (AmbientParticles::CaveDust, lit));
     if wanted.1 <= 0. && motes.ground.is_none() {
         return;
     }
@@ -144,7 +174,7 @@ pub fn motes_system(
 mod tests {
     use super::*;
 
-    const KINDS: [AmbientParticles; 8] = [
+    const KINDS: [AmbientParticles; 9] = [
         AmbientParticles::Fireflies,
         AmbientParticles::Pollen,
         AmbientParticles::FallingLeaves,
@@ -153,6 +183,7 @@ mod tests {
         AmbientParticles::SnowDust,
         AmbientParticles::Spores,
         AmbientParticles::Ash,
+        AmbientParticles::CaveDust,
     ];
 
     #[test]

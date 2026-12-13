@@ -252,9 +252,13 @@ mod tests {
                         }
                         if let Some(rank) = ore_rank(table, block.id) {
                             let ore = &table[rank];
+                            // the caves lay slate and limestone in their walls at any height
+                            let of_the_caves = underground == Underground::Deep
+                                && matches!(ore.block, BlockId::Slate | BlockId::Limestone);
                             assert!(
-                                (ore.lowest - ORE_REACH..=ore.highest + ORE_REACH)
-                                    .contains(&world_y),
+                                of_the_caves
+                                    || (ore.lowest - ORE_REACH..=ore.highest + ORE_REACH)
+                                        .contains(&world_y),
                                 "{:?} at y {world_y}",
                                 ore.block
                             );

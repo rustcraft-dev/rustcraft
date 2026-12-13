@@ -48,7 +48,7 @@
         "seagrass": (look: Liquid, hardness: 0.0, collision: None, outline: Aabb((min: (0.19999999, 0, 0.19999999), max: (0.8, 0.6, 0.8))), soil: ["sand", "gravel", "clay", "dirt"], shape: Flora, sway: Top, submerged: true),
         "moss": (hardness: 0.1, tools: [Shovel, Hoe]),
         "cave_vine": (look: Decoration, hardness: 0.0, tools: [Hoe], collision: None, outline: Aabb((min: (0.19999999, 0, 0.19999999), max: (0.8, 1, 0.8))), shape: Flora, sway: Whole, hangs: true),
-        "crystal_cluster": (look: Decoration, light: 7, hardness: 1.5, tools: [Pickaxe], drops: [(2, "crystal_shard", 1), (1, "crystal_shard", 2)], collision: None, outline: Aabb((min: (0.19999999, 0, 0.19999999), max: (0.8, 0.6, 0.8))), shape: Flora),
+        "crystal_cluster": (look: Decoration, light: 7, light_color: (165, 105, 255), hardness: 1.5, tools: [Pickaxe], drops: [(2, "crystal_shard", 1), (1, "crystal_shard", 2)], collision: None, outline: Aabb((min: (0.19999999, 0, 0.19999999), max: (0.8, 0.6, 0.8))), shape: Crystals, faces: (all: "CrystalFacets")),
     },
     items: {
         "oak_leaves": (category: Nature),

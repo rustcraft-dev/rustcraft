@@ -197,9 +197,11 @@ https://github.com/NovaWostra/Pixel-Perfection-Chorus-Eddit
    (blocks/Seagrass.png, items/Seagrass.png), the reefs (blocks/AzureReef.png, RoseReef.png and
    AmberReef.png from tube_, brain_ and horn_coral_block), the basalt and the polished basalt
    (blocks/Basalt.png, BasaltTop.png, PolishedBasalt.png, PolishedBasaltTop.png) and the magma
-   (blocks/Magma.png). The moss, the cave vine, the glowing crystal and its cluster, the stone of
-   the geodes, the crystal shard and the treasure map are our own, drawn by
-   tools/assetgen/generate_caverns_textures.py; the fish, the Mossback, the Shardling and the Slagcrawler
+   (blocks/Magma.png). The moss, the vines of the caves with and without their lanterns, the roots, the
+   cave blossom, the glow sprouts and the blossom bush too, and, coloured by us, the stone of the
+   geodes and the items of the clusters (tools/assetgen/generate_cave_textures.py, which draws the
+   crystals and their facets, the lumecap and the glow-worm threads, our own). The crystal shard and the
+   treasure map are our own, drawn by tools/assetgen/generate_caverns_textures.py; the fish, the Mossback, the Shardling and the Slagcrawler
    are built by tools/assetgen/generate_caverns.py, and their voices by tools/assetgen/generate_feature_sounds.py.
 -> The workstations of the villagers, made by tools/assetgen/generate_village_textures.py: the compost bin
    (blocks/CompostBin*.png, the pack's composter_*, its top filled with its compost), the smithing

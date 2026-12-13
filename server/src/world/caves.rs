@@ -6,7 +6,7 @@
 //! third noise widens some tunnels into galleries and pinches others shut. The noises are
 //! sampled on a coarse grid aligned on the world and interpolated in between, so a cell is
 //! carved or not whichever chunk asks. Under height 0 of a deep world the chambers open wider
-//! the deeper they are, into caverns.
+//! the deeper they are, into caverns. A finer noise and the beds of the rock roughen the walls.
 
 use bevy::math::DVec3;
 use bevy::prelude::*;
@@ -52,6 +52,18 @@ const CAVERNS_BELOW: i32 = 0;
 const CAVERN_DROP: f64 = 0.22;
 const CAVERN_FADE: i32 = 40;
 
+/// The rock is rough: a noise of this wavelength pushes the walls of the chambers in and out by
+/// `ROUGH_CHAMBERS` of their own noise, all of it in the caverns and half above, and widens and
+/// pinches the tunnels by `ROUGH_TUNNELS` of their width.
+const ROUGH_WAVELENGTH: f64 = 14.0;
+const ROUGH_WAVELENGTH_Y: f64 = 9.0;
+const ROUGH_CHAMBERS: f64 = 0.15;
+const ROUGH_TUNNELS: f64 = 0.55;
+/// The beds of the rock, `BED` blocks thick: each one stands out from the walls or sinks in them,
+/// by up to this much of the noise of the chambers.
+const BED: i32 = 3;
+const BEDS: f64 = 0.045;
+
 /// The noises are sampled every this many blocks, on each axis, and interpolated in between.
 const STEP: i32 = 4;
 /// Samples along each axis of a chunk, both of its faces included.
@@ -62,6 +74,8 @@ const SALT_TUNNEL_A: u64 = 0x100;
 const SALT_TUNNEL_B: u64 = 0x101;
 const SALT_CHAMBERS: u64 = 0x102;
 const SALT_TUNNEL_SIZE: u64 = 0x103;
+const SALT_ROUGH: u64 = 0x104;
+const SALT_BEDS: u64 = 0x105;
 
 /// One SuperSimplex noise, stretched to its wavelengths and offset by its seed: a noise is
 /// zero at its origin whatever its seed. In a round world it is read in the ball, so that it
@@ -103,6 +117,26 @@ impl Noise3 {
         }
     }
 
+    /// The value at the point `corner` of the map.
+    pub(crate) fn at_corner(&self, corner: IVec3) -> f64 {
+        match &self.land {
+            Some(land) => {
+                let ground = land.ground(f64::from(corner.x), f64::from(corner.z));
+                self.on_ball(land, ground, corner.y)
+            }
+            None => self.on_flat(corner),
+        }
+    }
+
+    /// Where in a cell `get` reads it along x and z.
+    pub(crate) fn middle(&self) -> f32 {
+        if self.land.is_some() {
+            0.5
+        } else {
+            0.0
+        }
+    }
+
     /// The value at the height `y` over the point `ground` of the ball of `land`.
     fn on_ball(&self, land: &Sheets, ground: DVec3, y: i32) -> f64 {
         let [across, up, _] = self.frequency;
@@ -131,6 +165,8 @@ pub struct Caves {
     walls: Noise3,
     tunnel_size: Noise3,
     chambers: Noise3,
+    rough: Noise3,
+    beds: u64,
 }
 
 /// The cells of a chunk that the caves carve out.
@@ -144,6 +180,11 @@ impl CaveMask {
     pub fn contains(&self, local: IVec3) -> bool {
         let index = Self::index(local);
         self.0[index / 64] & (1 << (index % 64)) != 0
+    }
+
+    /// Whether the caves carve nothing of the chunk.
+    pub fn is_empty(&self) -> bool {
+        self.0.iter().all(|&word| word == 0)
     }
 
     fn insert(&mut self, local: IVec3) {
@@ -181,7 +222,20 @@ impl Caves {
                 (CHAMBER_WAVELENGTH, CHAMBER_WAVELENGTH_Y),
                 land,
             ),
+            rough: Noise3::new(
+                seed,
+                SALT_ROUGH,
+                (ROUGH_WAVELENGTH, ROUGH_WAVELENGTH_Y),
+                land,
+            ),
+            beds: splitmix64(u64::from(seed) ^ SALT_BEDS),
         }
+    }
+
+    /// How far the bed of rock at the height `y` stands out, from -1 to 1.
+    fn bed(&self, y: i32) -> f64 {
+        let bits = splitmix64(self.beds ^ y.div_euclid(BED) as u64);
+        (bits & 0xffff) as f64 / 32_767.5 - 1.0
     }
 
     /// The cells the caves carve out of the chunk whose lowest corner is `chunk_origin`,
@@ -230,6 +284,7 @@ impl Caves {
         let floors = AlongZ::new(&floors, middle);
         let walls = AlongZ::new(&sample(&self.walls), middle);
         let tunnel_size = AlongZ::new(&sample(&self.tunnel_size), middle);
+        let rough = AlongZ::new(&sample(&self.rough), middle);
         let chambers = deep.then(|| AlongZ::new(&sample(&self.chambers), middle));
 
         for y in 0..CHUNK_SIZE {
@@ -247,6 +302,13 @@ impl Caves {
             } else {
                 chamber_from
             };
+            let roughness = if caverns && world_y < CAVERNS_BELOW {
+                1.0
+            } else {
+                0.5
+            };
+            let chamber_from = chamber_from + roughness * BEDS * self.bed(world_y);
+            let rough = rough.layer(y);
             let floors = floors.layer(y);
             let walls = walls.layer(y);
             let tunnel_size = tunnel_size.layer(y);
@@ -260,11 +322,14 @@ impl Caves {
                     let floor = along_x(&floors, x, z, middle);
                     let wall = along_x(&walls, x, z, middle);
                     let size = smoothstep(-0.4, 0.5, along_x(&tunnel_size, x, z, middle));
-                    let width = TUNNEL_WIDTH * (TUNNEL_SHUT + (TUNNEL_WIDE - TUNNEL_SHUT) * size);
+                    let rough = along_x(&rough, x, z, middle);
+                    let width = TUNNEL_WIDTH
+                        * (TUNNEL_SHUT + (TUNNEL_WIDE - TUNNEL_SHUT) * size)
+                        * (1.0 + ROUGH_TUNNELS * rough);
                     let tunnel = floor * floor + wall * wall < width;
-                    let chamber = chambers
-                        .as_ref()
-                        .is_some_and(|c| along_x(c, x, z, middle) > chamber_from);
+                    let chamber = chambers.as_ref().is_some_and(|c| {
+                        along_x(c, x, z, middle) + roughness * ROUGH_CHAMBERS * rough > chamber_from
+                    });
                     if tunnel || chamber {
                         mask.insert(local);
                     }

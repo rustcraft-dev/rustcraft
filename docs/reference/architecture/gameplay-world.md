@@ -265,14 +265,16 @@ the mobs. Placed only into water, broken they leave a water source. The client d
 plant among the blocks and the faces of a cell of water among the liquids (`VoxelShape::in_water`,
 `is_water_face`); a column of kelp sways as a whole.
 
-`generation/caverns.rs` (`Caverns`) gives the deep caves of a deep world, from height -1 down to
--56, three biomes by two slow 3D noises (`biome_at`): damp caves (moss on the floors and the
-roofs, clay and moss on the walls, pools in the pits, cave vines hanging from the roofs), crystal
-caverns (a shell of geodestone with glowing crystal in it, clusters on the floors) and, below -18,
-galleries of basalt (magma on the floors, lava in the pits). `decorate` changes the rock next to
-the air of the caves (`Caves::carve`, the masks of the chunks around asked as needed) and the air
-itself after the ores, so that a cell is the same whichever chunk is generated first. The
-creatures: the Mossback, an animal, and the Shardling, a hostile, are born with the animals of their chunk
+`generation/caverns.rs` (`Caverns`) dresses the caves of a deep world, from height 46 down to
+-56, in five biomes by two slow 3D noises (`biome_at`): over height 0, halls of limestone and
+grottoes of glow-worms; under it, damp caves (moss, vines, glowing mushrooms), crystal caverns
+(veins and sheaves of crystal in three colours) and, below -18, galleries of basalt split by
+magma; and the plain caves between them. `decorate` changes the skin of the rock next to the air of
+the caves and what a column holds (`Caves::carve`, the masks of the chunks around asked as needed
+and kept a while, `caverns/region.rs`), then grows the formations larger than that (pillars, sheaves
+of crystal, giant mushrooms), each from an anchor drawn on a grid and written by each chunk it
+reaches (`caverns/formations.rs`). It runs after the ores, and a cell is the same whichever chunk is
+generated first. The creatures: the Mossback, an animal, and the Shardling, a hostile, are born with the animals of their chunk
 (`chunk_creatures`, `mob/birth.rs`); the Slagcrawler appears in the dark on basalt and magma (`spawn_kind`), as
 the Shardling on geodestone; its bite burns (`inflicted_effect`), as magma does who stands on it
 without sneaking (`fire::stands_on_magma`). The fish (`MobKind::is_aquatic`) live in

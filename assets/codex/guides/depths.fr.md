@@ -12,7 +12,7 @@ Un **nouveau monde** est profond : sa pierre cède la place à la sombreroche s
 | Grottes les plus basses | y -59 | y 6 |
 | Lacs de lave | toute grotte à y -54 et en dessous | toute grotte à y 10 et en dessous |
 | [[Gloomrock]] | sous y 0, mêlée à la pierre vers -2 à 0 | aucune |
-| Biomes de grotte profonds | y -1 à -56 | aucun |
+| Biomes de grotte | y 46 à -56 | aucun |
 
 Les grottes sont creusées sur des étages espacés d’environ 48 blocs. Sous y 48, elles s’ouvrent en salles, et dans un nouveau monde elles s’élargissent en grandes cavernes sous y 0. La bedrock est incassable. Si tu tombes sous y -114, tu quittes le monde et tu meurs.
 
@@ -52,21 +52,29 @@ Santé, dégâts d’un coup en difficulté Normale, et expérience :
 
 Sous un toit et sous y 50, les hostiles habituels sont les [[mob:Gnawer|Rongeurs]] (en meutes de 2 à 4) et les [[mob:Roller|Rouleurs]]. À partir des Profondeurs, une apparition sur 3 est une [[mob:Cinderling|Escarbille]] à la place : elle lance des braises qui t’enflamment.
 
-## Biomes de grotte profonds
+## Biomes de grotte
 
-Dans un nouveau monde, les grottes entre y -1 et -56 appartiennent à l’un de trois biomes, ou à aucun. Trouve le plus proche avec /locate lush_caves, /locate crystal_caves ou /locate basalt_galleries (voir [[guide:commands|les commandes]]).
+Dans un nouveau monde, les grottes sous y 46 appartiennent à l’un de cinq biomes, ou à aucun : deux se trouvent au-dessus de y 0, trois en dessous. Trouve le plus proche avec /locate et son nom : limestone_halls, glowworm_grottoes, lush_caves, crystal_caves ou basalt_galleries (voir [[guide:commands|les commandes]]). Entre eux, les grottes ont leurs propres flèches de roche.
+
+### Salles de calcaire
+
+De y 0 à 46 : des salles de calcaire pâle déposé en couches, avec des flèches pendues aux plafonds et dressées sur les sols, des piliers là où deux d’entre elles se sont rejointes, et des bassins d’eau claire.
+
+### Grottes aux vers luisants
+
+De y 0 à 46 : des grottes d’ardoise dont les plafonds portent les fils bleus des vers luisants, au-dessus de bassins immobiles.
 
 ### Grottes luxuriantes
 
-Des grottes humides tapissées de [[Moss|mousse]] au sol et au plafond, avec des plaques d’[[Clay|argile]] sur les parois, de petites mares dans le sol et des [[CaveVine|lianes des grottes]] longues de 4 blocs au plus, pendues aux plafonds. Des [[mob:Mossback|Moussecailles]] paisibles y broutent ; elles apparaissent avec la grotte et lâchent de la mousse et parfois du cuir. La mousse allonge la durée des potions à l’[[page:alchemy|alambic]], et la liane des grottes sert à brasser une potion de poison à lancer.
+Des grottes humides tapissées de [[Moss|mousse]] au sol et au plafond, avec des bassins d’eau dans le sol, des champignons géants qui luisent, des buissons en fleurs et des [[CaveVine|lianes des grottes]] longues de 6 blocs au plus, pendues aux plafonds, dont certaines portent une lanterne qui éclaire la grotte. Des [[mob:Mossback|Moussecailles]] paisibles y broutent ; elles apparaissent avec la grotte et lâchent de la mousse et parfois du cuir. La mousse allonge la durée des potions à l’[[page:alchemy|alambic]], et la liane des grottes sert à brasser une potion de poison à lancer.
 
 ### Grottes de cristal
 
-Des cavernes bordées de [[Geodestone|pierre de géode]], constellées de [[Glowcrystal|cristaux lumineux]], avec des [[CrystalCluster|amas de cristaux]] qui poussent au sol. Les deux se cassent avec n’importe quoi et donnent des [[CrystalShard|éclats de cristal]]. Des [[mob:Shardling|Éclatins]] gardent ces grottes : certains sont là quand on trouve la grotte, et d’autres apparaissent dans le noir sur la pierre de géode. L’éclat des cristaux empêche les hostiles d’apparaître près d’eux.
+Des cavernes bordées de [[Geodestone|pierre de géode]], parcourues de veines de [[Glowcrystal|cristaux lumineux]], avec des gerbes de cristal hautes comme des arbres et des [[CrystalCluster|amas de cristaux]] au sol et au plafond. Le cristal d’une caverne est violet, azur ou rose. Cristaux et amas se cassent avec n’importe quoi et donnent des [[CrystalShard|éclats de cristal]]. Des [[mob:Shardling|Éclatins]] gardent ces grottes : certains sont là quand on trouve la grotte, et d’autres apparaissent dans le noir sur la pierre de géode. L’éclat des cristaux empêche les hostiles d’apparaître près d’eux.
 
 ### Galeries de basalte
 
-Seulement sous y -18, près de la lave : des galeries de [[Basalt|basalte]], avec du [[Magma|magma]] sur certains sols et de la lave dans certaines fosses. Des [[mob:Slagcrawler|Rampe-scories]] apparaissent dans le noir sur le basalte et le magma ; leur morsure brûle. Se tenir sur du magma te brûle, sauf si tu t’accroupis. Le magma est l’ingrédient de la potion de résistance au feu.
+Seulement sous y -18, près de la lave : des galeries de [[Basalt|basalte]] en marches et en piliers, fendues de veines de [[Magma|magma]] incandescent, avec des bassins de lave dans le sol. Des [[mob:Slagcrawler|Rampe-scories]] apparaissent dans le noir sur le basalte et le magma ; leur morsure brûle. Se tenir sur du magma te brûle, sauf si tu t’accroupis. Le magma est l’ingrédient de la potion de résistance au feu.
 
 ## Dangers
 

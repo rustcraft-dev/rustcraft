@@ -452,6 +452,38 @@ outputs = [
     "assets/sounds/camera/zoom.ogg",
 ]
 
+[targets.cave_textures]
+kind = "texture"
+needs = "the textures/block folder of Pixel Perfection CE"
+outputs = [
+    "assets/graphics/base_textures/blocks/AbyssFacetsAmber.png",
+    "assets/graphics/base_textures/blocks/AbyssFacetsTeal.png",
+    "assets/graphics/base_textures/blocks/AbyssFacetsViolet.png",
+    "assets/graphics/base_textures/blocks/AzureCluster.png",
+    "assets/graphics/base_textures/blocks/AzureCrystal.png",
+    "assets/graphics/base_textures/blocks/AzureFacets.png",
+    "assets/graphics/base_textures/blocks/BlossomBush.png",
+    "assets/graphics/base_textures/blocks/CaveBlossom.png",
+    "assets/graphics/base_textures/blocks/CaveVine.png",
+    "assets/graphics/base_textures/blocks/CrystalCluster.png",
+    "assets/graphics/base_textures/blocks/CrystalFacets.png",
+    "assets/graphics/base_textures/blocks/Geodestone.png",
+    "assets/graphics/base_textures/blocks/GlowSprouts.png",
+    "assets/graphics/base_textures/blocks/GlowThread.png",
+    "assets/graphics/base_textures/blocks/Lumecap.png",
+    "assets/graphics/base_textures/blocks/LumecapCap.png",
+    "assets/graphics/base_textures/blocks/LumecapGills.png",
+    "assets/graphics/base_textures/blocks/LumecapStem.png",
+    "assets/graphics/base_textures/blocks/Glowcrystal.png",
+    "assets/graphics/base_textures/blocks/LanternVine.png",
+    "assets/graphics/base_textures/blocks/Magma.png",
+    "assets/graphics/base_textures/blocks/Moss.png",
+    "assets/graphics/base_textures/blocks/RootFringe.png",
+    "assets/graphics/base_textures/blocks/RoseCluster.png",
+    "assets/graphics/base_textures/blocks/RoseCrystal.png",
+    "assets/graphics/base_textures/blocks/RoseFacets.png",
+]
+
 [targets.caverns]
 kind = "model"
 runner = "blender"
@@ -466,11 +498,6 @@ outputs = [
 [targets.caverns_textures]
 kind = "texture"
 outputs = [
-    "assets/graphics/base_textures/blocks/CaveVine.png",
-    "assets/graphics/base_textures/blocks/CrystalCluster.png",
-    "assets/graphics/base_textures/blocks/Geodestone.png",
-    "assets/graphics/base_textures/blocks/Glowcrystal.png",
-    "assets/graphics/base_textures/blocks/Moss.png",
     "assets/graphics/base_textures/items/CrystalShard.png",
     "assets/graphics/base_textures/items/TreasureMap.png",
 ]
