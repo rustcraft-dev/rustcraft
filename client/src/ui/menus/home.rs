@@ -358,6 +358,8 @@ pub fn home_setup(
             .and_modify(|mut node| {
                 node.flex_grow = 1.0;
                 node.flex_basis = px(0);
+                // a third of the column holds its label on one line, at the scale of a phone too
+                node.padding = UiRect::all(px(theme::space_s()));
             });
     }
     // the player's name over the model, as a name tag, and the Skin button under it, the whole

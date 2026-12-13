@@ -22,6 +22,21 @@ pub fn menu_background(assets: &AssetServer) -> impl Bundle {
             height: percent(100),
             ..default()
         },
+        KeepClear::Content,
+        children![dirt(assets), vignette()],
+    )
+}
+
+/// The darkened dirt. On a node of its own: an image stops at the borders of its node, which the
+/// screen leaves beside a notch.
+fn dirt(assets: &AssetServer) -> impl Bundle {
+    (
+        Node {
+            position_type: PositionType::Absolute,
+            width: percent(100),
+            height: percent(100),
+            ..default()
+        },
         ImageNode {
             image: assets.load(BACKGROUND_IMAGE_PATH),
             color: theme::dirt_tint(),
@@ -32,8 +47,8 @@ pub fn menu_background(assets: &AssetServer) -> impl Bundle {
             },
             ..default()
         },
-        KeepClear::Content,
-        children![vignette()],
+        KeepClear::Beneath,
+        Pickable::IGNORE,
     )
 }
 
