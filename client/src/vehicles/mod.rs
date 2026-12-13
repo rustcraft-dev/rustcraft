@@ -10,9 +10,13 @@
 
 mod effects;
 mod mesh;
+pub mod modules;
 mod moving;
 mod overlay;
 pub mod pilot;
+pub mod plumes;
+pub mod power_view;
+mod smoke;
 mod track;
 
 use std::f32::consts::{PI, TAU};
@@ -48,7 +52,13 @@ pub fn vehicles_plugin(app: &mut App) {
         .init_resource::<VehicleMeshes>()
         .init_resource::<pilot::Pilot>()
         .init_resource::<DeckTurn>()
-        .add_plugins(overlay::overlay_plugin)
+        .init_resource::<modules::ModuleModels>()
+        .init_resource::<smoke::Jets>()
+        .add_plugins((
+            overlay::overlay_plugin,
+            plumes::plumes_plugin,
+            power_view::power_view_plugin,
+        ))
         // Read while the world loads too: the vehicles near the player when it joins (one saved
         // with the world) are told then, once
         .add_systems(
@@ -68,6 +78,18 @@ pub fn vehicles_plugin(app: &mut App) {
                 moving::open_canopies.after(pose_vehicles),
                 (effects::throw_particles, effects::throw_torn_pieces).after(pose_vehicles),
                 overlay::draw_overlay.after(pose_vehicles),
+                (
+                    modules::place_modules,
+                    modules::dress_modules,
+                    modules::run_modules,
+                    modules::move_nodes,
+                    plumes::light_plumes,
+                    plumes::burn_plumes,
+                    plumes::drift_puffs,
+                    smoke::smoke,
+                )
+                    .chain()
+                    .after(mesh::mesh_vehicles),
                 follow_decks
                     .after(GameSet::Reconciliation)
                     .before(GameSet::Camera),
@@ -88,7 +110,7 @@ pub fn vehicles_plugin(app: &mut App) {
         )
         .add_systems(
             OnExit(GameState::Game),
-            (forget_vehicles, pilot::forget_the_ride),
+            (forget_vehicles, pilot::forget_the_ride, smoke::clear_smoke),
         )
         // and those a cancelled loading was told of
         .add_systems(OnEnter(GameState::PreGameLoading), forget_vehicles);

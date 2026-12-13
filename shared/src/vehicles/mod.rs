@@ -14,6 +14,7 @@ pub mod ergol;
 pub mod flight;
 pub mod fuel;
 pub mod mass;
+pub mod modules;
 pub mod parts;
 
 use std::collections::BTreeMap;
@@ -22,7 +23,7 @@ use bevy::math::{IVec3, Quat, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::world::solar::Crossing;
-use crate::world::{global_block_to_chunk_pos, BlockData, BlockHitbox, Chunk, ChunkMap};
+use crate::world::{global_block_to_chunk_pos, BlockData, BlockHitbox, BlockId, Chunk, ChunkMap};
 use crate::CHUNK_SIZE;
 
 pub use mass::MassReport;
@@ -263,6 +264,8 @@ pub struct Vehicle {
     /// The cells changed since the last `take_changed_cells`: to send (the server) or to mesh
     /// again (the client).
     changed: std::collections::BTreeSet<[i32; 3]>,
+    /// The cores of modules taken out for want of room since the last `take_refused`.
+    refused: Vec<BlockId>,
 }
 
 /// The empty chunks kept loaded around a grid's blocks.
@@ -298,6 +301,7 @@ impl Vehicle {
             bounds: None,
             revision: 0,
             changed: Default::default(),
+            refused: Vec::new(),
         }
     }
 
@@ -469,6 +473,17 @@ impl Vehicle {
         self.grid.take_unsent_blocks();
         self.rebuild();
         cut
+    }
+
+    /// The cores of modules taken out since the previous call, with no room for the rest of them
+    /// (`modules::settle`).
+    pub fn take_refused(&mut self) -> Vec<BlockId> {
+        std::mem::take(&mut self.refused)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn split_off_is_none(&self) -> bool {
+        self.clone().split_off().is_empty()
     }
 
     /// The cells changed by `set_block` since the previous call, in order.
@@ -652,9 +667,18 @@ impl Vehicle {
     /// Counts the blocks, finds the bounds, keeps the margin chunks loaded and weighs the grid
     /// again: after every change of the blocks.
     fn rebuild(&mut self) {
+        let mut blocks: Vec<(IVec3, BlockData)> = self.blocks().collect();
+        let settled = modules::settle(&mut self.grid, &blocks);
+        self.refused.extend(settled.refused);
+        if !settled.changed.is_empty() {
+            self.grid.take_changed_blocks();
+            self.grid.take_unsent_blocks();
+            self.changed.extend(settled.changed);
+            blocks = self.blocks().collect();
+        }
         let mut count = 0;
         let mut bounds: Option<(IVec3, IVec3)> = None;
-        for (cell, _) in self.blocks() {
+        for (cell, _) in blocks {
             count += 1;
             bounds = Some(match bounds {
                 None => (cell, cell),

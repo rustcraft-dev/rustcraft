@@ -46,6 +46,9 @@ use crate::network::extensions::SendGameMessageExtension;
 /// its hands, and a block more for one who moved since it aimed.
 const PROBE_REACH: f32 = INTERACTION_DISTANCE + 1.0;
 
+/// How far from a vehicle the networks aboard are read whole, in blocks.
+const SHIP_PROBE_REACH: f32 = 48.0;
+
 /// The power networks of the world being played.
 #[derive(Resource, Default)]
 pub struct Power {
@@ -56,6 +59,8 @@ pub struct Power {
     /// The multimeters aiming at a block, by client, to answer at the end of the tick: the last
     /// probe of each client only, with the vehicle whose grid holds the block, if one.
     pub probes: Vec<(u64, Option<VehicleId>, IVec3)>,
+    /// The vehicles whose networks a client looks at, to answer at the end of the tick.
+    pub ship_probes: Vec<(u64, VehicleId)>,
     /// Where the pipes of drills broken go on down into a chunk not loaded: they are taken away
     /// once it is (`drill::pull_pipe`). Not saved.
     pub pulls: Vec<IVec3>,
@@ -104,6 +109,12 @@ impl ServerModule for PowerModule {
                     // a client that sends many in a tick is answered once
                     power.probes.retain(|&(id, ..)| id != client_id);
                     power.probes.push((client_id, vehicle, at));
+                }
+            }
+            Ok(PowerMsg::ProbeShip(vehicle)) => {
+                if let Some(mut power) = world.get_resource_mut::<Power>() {
+                    power.ship_probes.retain(|&(id, _)| id != client_id);
+                    power.ship_probes.push((client_id, vehicle));
                 }
             }
             Ok(_) => debug!("Client {client_id} sent a power message only the server sends"),
@@ -211,6 +222,7 @@ pub fn power_system(
         }
     }
     answer_probes(power, map, &mut server);
+    answer_ship_probes(power, map, &mut server);
 }
 
 /// What the world is like this world tick for the power networks of `map`, the drills kept out
@@ -231,6 +243,28 @@ fn context(
         shields,
         drilling,
         sockets: Default::default(),
+    }
+}
+
+/// Sends each client that looks at the networks of a vehicle what they do, when its player is
+/// within `SHIP_PROBE_REACH` of the vehicle.
+fn answer_ship_probes(power: &mut Power, map: &ServerWorldMap, server: &mut RenetServer) {
+    for (client_id, id) in std::mem::take(&mut power.ship_probes) {
+        let near = map.players.get(&client_id).is_some_and(|player| {
+            map.chunks
+                .vehicles()
+                .near(player.position, SHIP_PROBE_REACH)
+                .any(|(near, _)| near == id)
+        });
+        let (true, Some(vehicle), Some(sim)) =
+            (near, map.chunks.vehicles().get(id), power.vehicles.get(&id))
+        else {
+            continue;
+        };
+        match PowerMsg::Ship(sim.ship_reading(&vehicle.grid, id)).encode() {
+            Ok(msg) => server.send_game_message(client_id, ServerToClientMessage::Feature(msg)),
+            Err(err) => error!("{err}"),
+        }
     }
 }
 

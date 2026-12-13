@@ -2052,7 +2052,8 @@ fn placement(
     let on_wall = signal.is_some_and(SignalKind::goes_on_walls) && face.y == 0;
     let on_any_face = signal.is_some_and(SignalKind::goes_on_any_face);
     // A part of a vehicle faces the way it is placed (`vehicles::parts::placed`)
-    let part = PartKind::of(block_id).map(|kind| crate::vehicles::parts::placed(kind, face, look));
+    let part = PartKind::of(block_id)
+        .map(|kind| crate::vehicles::parts::placed(block_id, kind, face, look));
     // A vine is turned toward the block it is placed against, a furnace or a chest toward the
     // player
     let direction = match block_id {
@@ -3200,11 +3201,11 @@ mod tests {
     /// placed against (`docs/rfcs/space-living.md`, 5.1).
     #[test]
     fn a_part_of_a_vehicle_faces_away_from_the_block_it_is_placed_against() {
-        use crate::vehicles::parts::{facing, PartKind};
+        use crate::vehicles::parts::facing;
         let stone = IVec3::new(0, 0, -3);
         let six_way: Vec<ItemId> = ItemId::all()
             .filter(|item| match item.get_default_type() {
-                ItemType::Block(id) => PartKind::of(id).is_some_and(PartKind::faces_six_ways),
+                ItemType::Block(id) => crate::vehicles::parts::faces_six_ways(id),
                 _ => false,
             })
             .collect();

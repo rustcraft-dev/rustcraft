@@ -38,6 +38,8 @@ const PROPELLER_FULL: f32 = 0.6;
 const THRUSTER_FULL: f32 = 0.8;
 /// The volume of the rocket nozzles at full throttle: their roar is the thrusters', louder.
 const NOZZLE_FULL: f32 = 1.0;
+const MAIN_FULL: f32 = 1.4;
+const HEAVY_FULL: f32 = 2.2;
 /// The volume of the electric motors at full drive, softer than an engine, and how fast their
 /// whine plays at rest and at `WHINE_SPEED` blocks/s or faster: it rises as the vehicle speeds
 /// up.
@@ -121,13 +123,15 @@ impl Heard {
         let mut ions = [false; 6];
         for part in &parts {
             if let Some(way) = axes.way_of(part) {
-                if part.kind == PartKind::IonThruster {
+                if matches!(part.kind, PartKind::IonThruster | PartKind::IonDrive) {
                     ions[way.index()] = true;
                     continue;
                 }
                 let loud = &mut jets[way.index()];
                 *loud = loud.max(match part.kind {
                     PartKind::Nozzle => NOZZLE_FULL,
+                    PartKind::HeavyEngine => HEAVY_FULL,
+                    PartKind::MainEngine => MAIN_FULL,
                     PartKind::Maneuvering => PUFF_FULL,
                     _ => THRUSTER_FULL,
                 });
@@ -193,7 +197,8 @@ fn roar_of(heard: &Heard, throttles: &[f32; 6], nearness: f32) -> (f32, f32) {
             let pitch = if full <= PUFF_FULL {
                 PUFF_PITCH
             } else {
-                SLOWEST + (FASTEST - SLOWEST) * throttle
+                // the bigger the engine, the deeper it roars
+                (SLOWEST + (FASTEST - SLOWEST) * throttle) / full.max(1.0).sqrt()
             };
             (full * throttle * nearness * nearness, pitch)
         })

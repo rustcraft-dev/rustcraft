@@ -199,10 +199,7 @@ pub fn vehicle_text(
 pub fn lacks_power(vehicle: &Vehicle) -> bool {
     !vehicle.powered
         && vehicle.blocks().any(|(_, block)| {
-            matches!(
-                PartKind::of(block.id),
-                Some(PartKind::Motor | PartKind::IonThruster)
-            )
+            PartKind::of(block.id).is_some_and(|kind| kind == PartKind::Motor || kind.is_fed())
         })
 }
 

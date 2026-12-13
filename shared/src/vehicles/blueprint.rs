@@ -29,7 +29,7 @@ use std::collections::BTreeMap;
 use bevy::math::IVec3;
 use serde::{Deserialize, Serialize};
 
-use super::parts::{facing, facing_block, PartKind};
+use super::parts::{faces_six_ways, facing, facing_block};
 use crate::world::{BlockData, BlockDirection, BlockId};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -216,7 +216,7 @@ pub fn name_of_block(block: &BlockData) -> String {
 /// The block `id` facing `toward`: up and down only for the parts that face six ways, which
 /// may then face a `side` too.
 fn block_facing(id: BlockId, toward: Facing, side: Option<Facing>) -> BlockData {
-    let six = PartKind::of(id).is_some_and(PartKind::faces_six_ways);
+    let six = faces_six_ways(id);
     match toward {
         Facing::Up | Facing::Down if six => {
             let mut block = facing_block(id, toward.step());

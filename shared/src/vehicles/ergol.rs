@@ -3,7 +3,7 @@
 //! with an ergol in the hand, as fuel is poured into an engine (`fuel`), and weighs: each tank
 //! weighs its block's mass plus its share of the ergol aboard (`mass::mass_report`).
 
-use super::parts::PartKind;
+use super::parts::{worth, PartKind};
 use super::Vehicle;
 use crate::players::Player;
 use crate::world::{BlockId, ItemId};
@@ -21,12 +21,13 @@ pub fn is_tank(id: BlockId) -> bool {
     PartKind::of(id) == Some(PartKind::Tank)
 }
 
-/// How many ergol tanks `vehicle` has.
+/// How many ergol tanks `vehicle` has, a module for as many as it holds (`parts::worth`).
 pub fn tanks(vehicle: &Vehicle) -> usize {
     vehicle
         .blocks()
         .filter(|(_, block)| is_tank(block.id))
-        .count()
+        .map(|(_, block)| worth(block.id) as usize)
+        .sum()
 }
 
 /// The most ergol `vehicle` holds: `TANK_ERGOL` a tank.

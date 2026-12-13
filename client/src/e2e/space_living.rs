@@ -16,6 +16,7 @@ use shared::players::armour::ArmourPiece;
 use shared::players::game_mode::GameMode;
 use shared::players::inventory::{FURNACE_FUEL_SLOT, FURNACE_INPUT_SLOT};
 use shared::players::{Player, ViewMode, PLAYER_HEIGHT};
+use shared::vehicles::parts::is_cockpit;
 use shared::vehicles::VehicleId;
 use shared::world::{BiomeSet, BlockId, ItemId, ItemStack};
 
@@ -484,11 +485,19 @@ fn slot_of(w: &World, item: ItemId) -> Option<u32> {
 pub(super) fn cockpit(w: &World, id: VehicleId) -> (Vec3, Vec3) {
     let world = w.resource::<ClientWorldMap>();
     let vehicle = world.blocks.vehicles().get(id).expect("the Sparrow");
-    let (cell, _) = vehicle
+    let (cell, block) = vehicle
         .blocks()
-        .find(|(_, block)| block.id == BlockId::VehicleCockpit)
+        .find(|(_, block)| is_cockpit(block.id))
         .expect("a cockpit");
-    let top = vehicle.pose.to_world(cell.as_vec3() + Vec3::splat(0.5));
+    // a capsule is four blocks tall
+    let height = if block.id == BlockId::Capsule {
+        4.0
+    } else {
+        0.5
+    };
+    let top = vehicle
+        .pose
+        .to_world(cell.as_vec3() + Vec3::new(0.5, height, 0.5));
     (top, vehicle.pose.dir_to_world(Vec3::NEG_Z))
 }
 

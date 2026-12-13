@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 
 use bevy::math::{IVec3, Mat2, Mat3, Vec2, Vec3};
 use shared::vehicles::flight::{Axes, Flight, Way};
-use shared::vehicles::parts::{parts_of, Part, PartKind};
+use shared::vehicles::parts::{parts_of, worth, Part, PartKind};
 use shared::vehicles::{
     gravity_at, power_share, speed_limit, standard_gravity, Controls, Vehicle, VehiclePose,
 };
@@ -59,6 +59,13 @@ const NOZZLE_BURN: f32 = 60.0;
 /// The thrust of a maneuvering thruster, a quarter of a nozzle's, and what it burns.
 const MANEUVERING_THRUST: f32 = NOZZLE_THRUST / 4.0;
 const MANEUVERING_BURN: f32 = NOZZLE_BURN / 4.0;
+/// The thrusts of the big engines (`vehicles::modules`) and of the ion drive, and the ergol the
+/// first burn at full throttle, a second: the bigger, the less for the same push.
+const MAIN_ENGINE_THRUST: f32 = 16.0 * THRUSTER_THRUST;
+const MAIN_ENGINE_BURN: f32 = 300.0;
+const HEAVY_ENGINE_THRUST: f32 = 130.0 * THRUSTER_THRUST;
+const HEAVY_ENGINE_BURN: f32 = 1800.0;
+const ION_DRIVE_THRUST: f32 = 12.0 * ION_THRUST;
 /// The drag of an open parachute, per (block/s)² of its speed, in air of density 1.
 const CHUTE_DRAG: f32 = 40.0;
 
@@ -133,6 +140,9 @@ impl Jet {
             PartKind::Thruster => THRUSTER_THRUST,
             PartKind::Nozzle => NOZZLE_THRUST,
             PartKind::IonThruster => ION_THRUST,
+            PartKind::IonDrive => ION_DRIVE_THRUST,
+            PartKind::MainEngine => MAIN_ENGINE_THRUST,
+            PartKind::HeavyEngine => HEAVY_ENGINE_THRUST,
             _ => MANEUVERING_THRUST,
         }
     }
@@ -144,7 +154,7 @@ impl Jet {
         match self.part.kind {
             PartKind::Thruster if running.fueled => air,
             PartKind::Thruster => 0.0,
-            PartKind::IonThruster => 1.0,
+            PartKind::IonThruster | PartKind::IonDrive => 1.0,
             _ => f32::from(u8::from(running.ergol)),
         }
     }
@@ -245,12 +255,10 @@ impl GridForces {
                 .is_some_and(|(channel, _)| channel == Channel::Rise)
         }) && !parts.iter().any(|part| match part.kind {
             PartKind::Balloon => true,
-            PartKind::Propeller
-            | PartKind::Thruster
-            | PartKind::Nozzle
-            | PartKind::Maneuvering
-            | PartKind::IonThruster => part.facing.y != 0,
-            _ => false,
+            PartKind::Propeller | PartKind::Thruster | PartKind::Nozzle | PartKind::Maneuvering => {
+                part.facing.y != 0
+            }
+            kind => kind.is_fed() && part.facing.y != 0,
         });
         Self {
             blocks: blocks
@@ -708,9 +716,9 @@ pub fn apply(
         if throttle <= 0.0 {
             continue;
         }
-        let throttle = if jet.part.kind == PartKind::IonThruster {
-            // power alone, in any air and in the void: no more than what it got at the last
-            // world tick, nor than its throttle asks now
+        let throttle = if jet.part.kind.is_fed() {
+            // an ion thruster on power alone, in any air and in the void: no more than what it got at the last
+            // world tick, nor than its throttle asks now; a big engine no more than its pumps
             push.asked.push((jet.part.cell, throttle));
             running.fed(jet.part.cell).min(throttle)
         } else {
@@ -724,7 +732,9 @@ pub fn apply(
         match jet.part.kind {
             PartKind::Thruster => push.burn += throttle * THRUSTER_BURN,
             PartKind::Nozzle => push.ergol += throttle * NOZZLE_BURN,
-            PartKind::IonThruster => {}
+            PartKind::IonThruster | PartKind::IonDrive => {}
+            PartKind::MainEngine => push.ergol += throttle * MAIN_ENGINE_BURN,
+            PartKind::HeavyEngine => push.ergol += throttle * HEAVY_ENGINE_BURN,
             _ => push.ergol += throttle * MANEUVERING_BURN,
         }
         let shown = &mut push.throttles[jet.way.index()];
@@ -837,7 +847,8 @@ pub fn apply(
     let gyros = parts
         .iter()
         .filter(|part| part.kind == PartKind::Gyroscope)
-        .count() as f32;
+        .map(|part| worth(part.id))
+        .sum::<f32>();
     if let (true, Some(flight)) = (gyros > 0.0, &controls.flight) {
         let torque = hold_attitude(flight, state, gyros * GYRO_ATTITUDE, jets);
         if torque.is_finite() {

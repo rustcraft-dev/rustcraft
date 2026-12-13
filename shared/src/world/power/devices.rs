@@ -733,7 +733,7 @@ pub(super) fn step_net(
                 (block.id.power_props().rate as f64 * f64::from(drive_share)).round() as u64
             }
             // what its vehicle's throttle asked of it (`Aboard::asked`): nothing in the world
-            Some(PowerKind::IonThruster) => match aboard {
+            Some(PowerKind::IonThruster | PowerKind::Pumps) => match aboard {
                 Some(aboard) if !stopped => aboard.asked(pos, block.id.power_props().rate),
                 _ => 0,
             },
@@ -886,7 +886,9 @@ pub(super) fn step_net(
                 set_state(world, pos, block, state::LIVE, on);
             }
             // its vehicle's physics drives or pushes with it until the next tick
-            Some(PowerKind::Motor | PowerKind::IonThruster) if aboard.is_some() => {
+            Some(PowerKind::Motor | PowerKind::IonThruster | PowerKind::Pumps)
+                if aboard.is_some() =>
+            {
                 let rate = block.id.power_props().rate;
                 let share = if rate > 0 {
                     (got as f64 / rate as f64) as f32

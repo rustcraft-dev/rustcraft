@@ -98,8 +98,8 @@ impl Axes {
         let toward = -part.facing.as_vec3();
         let jet = matches!(
             part.kind,
-            PartKind::Thruster | PartKind::Nozzle | PartKind::Maneuvering | PartKind::IonThruster
-        );
+            PartKind::Thruster | PartKind::Nozzle | PartKind::Maneuvering
+        ) || part.kind.is_fed();
         jet.then(|| {
             Way::ALL
                 .into_iter()
@@ -246,6 +246,7 @@ mod tests {
             let axes = Axes::facing(helm);
             for way in Way::ALL {
                 let jet = Part {
+                    id: BlockId::RocketNozzle,
                     kind: PartKind::Nozzle,
                     cell: IVec3::ZERO,
                     facing: -axes.toward(way).as_ivec3(),

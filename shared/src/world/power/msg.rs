@@ -13,7 +13,8 @@ use crate::vehicles::VehicleId;
 pub const POWER_FEATURE: &str = ids::ELECTRICITY;
 
 /// A message of electricity. Its variants were all declared at once, at version 1; version 2
-/// names the vehicle of a probe and of a reading (`docs/rfcs/electricity-aboard.md`, A7).
+/// names the vehicle of a probe and of a reading (`docs/rfcs/electricity-aboard.md`, A7);
+/// version 3 reads a whole vehicle.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub enum PowerMsg {
     /// Client to server: a multimeter aims at the block `at`, a cell of the grid of `vehicle`
@@ -29,11 +30,25 @@ pub enum PowerMsg {
     Lines(Vec<PowerLine>),
     /// Server to client: a Tesla coil's arc, from its top to what it struck.
     Arc { from: Vec3, to: Vec3 },
+    /// Client to server: what the networks aboard a vehicle do, for the view of them
+    /// (`docs/rfcs/ship-modules.md`). Answered by a `Ship` when the player is near it.
+    ProbeShip(VehicleId),
+    /// Server to client: the networks aboard a vehicle.
+    Ship(ShipReading),
+}
+
+/// The networks aboard `vehicle`, and each device of theirs.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ShipReading {
+    pub vehicle: VehicleId,
+    pub nets: Vec<NetReading>,
+    /// The cell of each device, the place of its network in `nets`, and what it does.
+    pub devices: Vec<(IVec3, u16, DeviceReading)>,
 }
 
 impl FeatureCodec for PowerMsg {
     const FEATURE: &'static str = POWER_FEATURE;
-    const VERSION: u16 = 2;
+    const VERSION: u16 = 3;
 }
 
 /// What the multimeter reads of the electrical block at `at`, a cell of the grid of `vehicle`
@@ -129,6 +144,12 @@ mod tests {
                 vehicle: Some(VehicleId(u64::MAX)),
             },
             PowerMsg::Reading(reading.clone()),
+            PowerMsg::ProbeShip(VehicleId(3)),
+            PowerMsg::Ship(ShipReading {
+                vehicle: VehicleId(3),
+                nets: vec![NetReading::default()],
+                devices: vec![(IVec3::ONE, 0, reading.device.clone())],
+            }),
             PowerMsg::Reading(PowerReading {
                 net: None,
                 ..reading

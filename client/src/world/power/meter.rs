@@ -731,7 +731,7 @@ fn words(
 }
 
 /// The colour of `status`: running, at rest, or kept from running.
-fn status_colour(status: PowerStatus) -> Color {
+pub(crate) fn status_colour(status: PowerStatus) -> Color {
     use PowerStatus as S;
     match status {
         S::Working | S::Charging | S::Discharging => theme::ok(),
@@ -760,11 +760,13 @@ fn item_of(kind: PowerKind) -> ItemId {
         PowerKind::IonThruster => ItemId::IonThruster,
         PowerKind::Plug => ItemId::ShipPlug,
         PowerKind::Socket => ItemId::ShoreSocket,
+        PowerKind::Pumps => ItemId::HeavyEngine,
+        PowerKind::Frame => ItemId::TankSection,
     }
 }
 
 /// `part` of `whole`, from 0 to 1; nothing of nothing.
-fn share(part: u64, whole: u64) -> f32 {
+pub(crate) fn share(part: u64, whole: u64) -> f32 {
     if whole == 0 {
         return 0.0;
     }
@@ -788,7 +790,7 @@ fn quantity(value: f64, unit: &str) -> String {
 }
 
 /// A power of `mj_per_tick`.
-fn power(mj_per_tick: u64) -> String {
+pub(crate) fn power(mj_per_tick: u64) -> String {
     quantity(watts(mj_per_tick), "W")
 }
 
@@ -803,7 +805,7 @@ fn signed_power(rate: i64) -> String {
 }
 
 /// `stored` of `capacity`, in joules.
-fn energy_of(stored: u64, capacity: u64) -> String {
+pub(crate) fn energy_of(stored: u64, capacity: u64) -> String {
     format!(
         "{} / {}",
         quantity(joules(stored), "J"),

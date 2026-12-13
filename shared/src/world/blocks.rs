@@ -694,6 +694,34 @@ engine_blocks! {
     DeadBush,
     Lavender,
     LeafLitter,
+    // The modules of the ships (`vehicles::modules`), each the core of one that spans several
+    // blocks: keep them together
+    /// The biggest engine, 5 by 5 by 7 blocks: its pumps run on power, its fire on ergol.
+    HeavyEngine,
+    /// An engine of 3 by 3 by 4 blocks, as `HeavyEngine`.
+    MainEngine,
+    /// Pushes on power alone, 3 by 3 by 3 blocks.
+    IonDrive,
+    /// A round section of 5 by 5 by 4 blocks full of ergol.
+    TankSection,
+    /// One of 3 by 3 by 4.
+    SlimTank,
+    /// Batteries and gyroscopes in a section of 5 by 5 by 3.
+    ServiceSection,
+    /// A sealed helm of 5 by 5, at the top of a rocket.
+    Capsule,
+    /// The tip of a slim tank.
+    NoseCone,
+    /// A sealed helm of 3 by 3 by 5, at the bow of a ship that flies flat.
+    CockpitNose,
+    /// A wing with no lift yet, for the look.
+    SweptWing,
+    /// Holds its vehicle up, and to the ground.
+    LandingLeg,
+    /// Seven blocks of solar panels on a boom.
+    SolarWing,
+    /// What fills the other cells of a module.
+    ModuleFrame,
 }
 
 impl BlockId {

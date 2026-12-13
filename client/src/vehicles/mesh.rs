@@ -14,6 +14,7 @@ use bevy::prelude::*;
 use shared::vehicles::{Vehicle, VehicleId};
 use shared::world::global_block_to_chunk_pos;
 
+use super::modules::module_cells;
 use super::moving::{moving_cells, spawn_moving_parts, MovingLooks};
 use crate::state::GameState;
 use crate::world::lighting::LightVolume;
@@ -44,6 +45,14 @@ pub struct VehicleMeshes {
 pub struct VehicleRoot;
 
 impl VehicleMeshes {
+    /// The entities of the meshes of the blocks of the vehicle `id`.
+    pub fn blocks_of(&self, id: VehicleId) -> Vec<Entity> {
+        self.drawn.get(&id).map_or_else(Vec::new, |drawn| {
+            let groups = drawn.groups.values().flatten().flatten().copied();
+            groups.chain(drawn.moving.iter().copied()).collect()
+        })
+    }
+
     /// The entity of the vehicle `id`, once its first group is meshed.
     pub fn root(&self, id: VehicleId) -> Option<Entity> {
         self.drawn.get(&id)?.root
@@ -138,8 +147,9 @@ pub(super) fn mesh_vehicles(
                 ))
                 .id()
         });
-        // The grid as meshed: without its moving parts, drawn apart
-        let moving = moving_cells(vehicle);
+        // The grid as meshed: without its moving parts and its modules, drawn apart
+        let mut moving = moving_cells(vehicle);
+        moving.extend(module_cells(vehicle));
         let shown = if moving.is_empty() {
             std::borrow::Cow::Borrowed(&vehicle.grid)
         } else {

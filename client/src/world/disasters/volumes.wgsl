@@ -22,7 +22,7 @@ struct Volume {
     radii: vec4<f32>,
     // top offset along x and z, rise speed, nothing
     extra: vec4<f32>,
-    // bounding cylinder: middle x, middle z, radius, nothing
+    // bounding cylinder: middle x, middle z, radius; of a trail, how lit its newer end is
     bound: vec4<f32>,
 }
 
@@ -55,6 +55,8 @@ const WALL_CLOUD: u32 = 2u;
 const RAIN_SHAFT: u32 = 3u;
 const COLUMN: u32 = 4u;
 const BILLOW: u32 = 5u;
+const PAD_CLOUD: u32 = 6u;
+const TRAIL: u32 = 7u;
 
 // `MOST_VOLUMES`
 const MOST: u32 = 32u;
@@ -237,6 +239,59 @@ fn sample_volume(v: Volume, p: vec3<f32>, octaves: u32) -> Sample {
             let body = smoothstep(1.0, 0.55, extent);
             out.density = v.density * body * (0.5 + n);
             out.glow = exp(-q.y / 3.0) * n;
+        }
+        case PAD_CLOUD: {
+            // The smoke an engine blows over its pad: a sheet low under the jet, which rolls up
+            // into a wreath of billows at its rim, streaming out from the middle (its age, in
+            // seconds, in extra.x, how lit in extra.y)
+            let dist = length(q.xz);
+            let radius = v.radii.x;
+            if dist > radius * 1.15 {
+                return out;
+            }
+            let way = q.xz / max(dist, 0.01);
+            // the wreath turns over itself, its top going out
+            let run = dist - v.extra.x * 5.5;
+            let lump = fbm(vec3(way.x * 3.2, run * 0.09, way.y * 3.2) + seed, 2u);
+            let cell = vec3(way.x * 5.0 + run * 0.2, (q.y - v.extra.x * 1.8) * 0.26,
+                way.y * 5.0 - run * 0.16);
+            let puff = fbm(cell + seed, octaves);
+            // billows: round outside, creased between them
+            let billow = 1.0 - abs(2.0 * puff - 1.0);
+            let share = dist / radius;
+            let up = q.y / v.height;
+            let tall = 0.45 + 0.9 * lump;
+            let wreath = length(vec2((share - 0.66) / 0.36, (up - 0.2) / (0.62 * tall)));
+            let sheet = max(up / 0.14, share / 0.75);
+            let shape = min(wreath, sheet) + 0.75 * (0.55 - billow) + 0.5 * (0.5 - lump);
+            let body = smoothstep(1.0, 0.78, shape) * smoothstep(1.0, 0.8, up);
+            out.density = v.density * body * 2.4;
+            let from_fire = length(vec2(dist, q.y * 1.6)) / v.radii.y;
+            out.glow = v.extra.y * exp(-from_fire * from_fire) * (0.1 + 2.2 * puff * puff);
+            // the creases and the foot get less of the sky
+            out.up = clamp(up * 1.2 - 0.25 + 1.3 * (billow - 0.6), -0.75, 1.0);
+        }
+        case TRAIL: {
+            // A length of the smoke a ship leaves: from its newer end to its older one, wider
+            // there (`radii`: both radii, how dense the older end is against the newer)
+            let along = v.extra.xyz;
+            let newer = vec3(q.x, q.y - v.extra.w, q.z);
+            let k = dot(newer, along) / max(dot(along, along), 1e-3);
+            if k < 0.0 || k > 1.0 {
+                return out;
+            }
+            let radius = mix(v.radii.x, v.radii.y, k);
+            let dist = length(newer - along * k);
+            if dist > radius {
+                return out;
+            }
+            // its noise stands still in the world, whatever the ship does
+            let n = fbm(p * 0.26, octaves);
+            let edge = radius * (0.35 + 0.85 * n);
+            let body = smoothstep(edge, edge * 0.45, dist);
+            out.density = mix(v.density, v.density * v.radii.z, k) * body * (0.5 + n);
+            out.glow = v.bound.w * (1.0 - smoothstep(0.0, 0.3, k)) * n;
+            out.up = clamp(0.5 + 0.5 * (newer.y - along.y * k) / radius, 0.0, 1.0);
         }
         default: {}
     }

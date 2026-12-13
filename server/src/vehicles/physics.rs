@@ -8,7 +8,7 @@ use bevy::math::{IVec3, Quat, Vec3};
 use bevy::prelude::{Res, ResMut, Resource};
 use rapier3d::prelude as r;
 use shared::players::blocks::BrokenBlock;
-use shared::vehicles::{parts::PartKind, Vehicle, VehicleId};
+use shared::vehicles::{modules, parts::PartKind, Vehicle, VehicleId};
 use shared::world::{
     dropped_items::void_y, global_block_to_chunk_pos, BlockData, BlockHitbox, ChunkMap,
 };
@@ -304,10 +304,18 @@ fn land_on_gear(physics: &mut VehiclePhysics, chunks: &mut ChunkMap) {
         let touches = grid
             .parts()
             .iter()
-            .filter(|part| part.kind == PartKind::Gear)
-            .any(|gear| {
-                let at = vehicle.pose.to_world(gear.centre());
-                let ahead = gear.facing.as_vec3();
+            .filter_map(|part| match part.kind {
+                PartKind::Gear => Some((part.centre(), part.facing.as_vec3())),
+                // the foot of a landing leg, under its strut
+                PartKind::Leg => {
+                    let core = vehicle.block(part.cell)?;
+                    let foot = modules::axes(core) * modules::LEG_FOOT;
+                    Some((part.centre() + foot, -modules::axes(core).z_axis))
+                }
+                _ => None,
+            })
+            .any(|(centre, ahead)| {
+                let at = vehicle.pose.to_world(centre);
                 let (a, b) = ahead.any_orthonormal_pair();
                 let touches = |reach: f32, aside: Vec3| {
                     let feel = at + vehicle.pose.dir_to_world(ahead * reach + aside);
@@ -1668,22 +1676,20 @@ mod tests {
 
     /// The Sparrow at `at`, its ergol full, and `ballast` layers of stone on its cockpit.
     fn sparrow(chunks: &mut ChunkMap, at: Vec3, ballast: i32) -> VehicleId {
-        let mut blocks = prefab("sparrow");
-        let top = blocks.iter().map(|(cell, _)| cell.y).max().unwrap();
-        let (lo, hi) = blocks
-            .iter()
-            .fold((IVec3::MAX, IVec3::MIN), |(lo, hi), (cell, _)| {
-                (lo.min(*cell), hi.max(*cell))
-            });
+        // whole, its modules too
+        let ship = Vehicle::from_blocks(prefab("sparrow"), VehiclePose::default());
+        let (lo, hi) = ship.bounds().unwrap();
+        let mut blocks: Vec<_> = ship.blocks().collect();
         let stone = BlockData::new(BlockId::Stone, BlockDirection::Front);
-        for y in top + 1..=top + ballast {
+        for y in hi.y + 1..=hi.y + ballast {
             for x in lo.x..=hi.x {
                 for z in lo.z..=hi.z {
                     blocks.push((IVec3::new(x, y, z), stone));
                 }
             }
         }
-        let id = launch(chunks, blocks, at);
+        // its lowest block at `at`
+        let id = launch(chunks, blocks, at - Vec3::Y * lo.y as f32);
         let vehicle = chunks.vehicles_mut().get_mut(id).unwrap();
         vehicle.set_ergol(shared::vehicles::ergol::capacity(vehicle));
         id

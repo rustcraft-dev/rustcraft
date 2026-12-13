@@ -39,9 +39,10 @@ pub fn mass_report(blocks: impl IntoIterator<Item = (IVec3, BlockData)>, ergol: 
     let tanks = blocks
         .iter()
         .filter(|(_, block)| super::ergol::is_tank(block.id))
-        .count();
-    let share = if tanks > 0 {
-        super::ergol::mass_of(ergol) / tanks as f32
+        .map(|(_, block)| super::parts::worth(block.id))
+        .sum::<f32>();
+    let share = if tanks > 0.0 {
+        super::ergol::mass_of(ergol) / tanks
     } else {
         0.0
     };
@@ -49,7 +50,7 @@ pub fn mass_report(blocks: impl IntoIterator<Item = (IVec3, BlockData)>, ergol: 
         .into_iter()
         .map(|(cell, block)| {
             let carried = if super::ergol::is_tank(block.id) {
-                share
+                share * super::parts::worth(block.id)
             } else {
                 0.0
             };

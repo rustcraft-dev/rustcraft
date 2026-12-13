@@ -1,0 +1,461 @@
+//! The modules of the ships as drawn (`shared::vehicles::modules`, `docs/rfcs/ship-modules.md`):
+//! a model each, a child of its vehicle's entity, in place of its blocks, which the grid's mesh
+//! leaves out. The nodes of a model move or glow by their name: `bell` is swung by the controls,
+//! `heat` glows with the fire and cools slowly, `live` with the power aboard, `fold*` unfolds (a
+//! leg near the ground, the panels of a solar wing), `glass` is clear.
+
+use bevy::gltf::{Gltf, GltfMaterial, GltfMesh, GltfNode};
+use bevy::platform::collections::{HashMap, HashSet};
+use bevy::prelude::*;
+use shared::vehicles::flight::{Axes, Way};
+use shared::vehicles::modules::{self, Module, MODULES};
+use shared::vehicles::parts::{parts_of, Part, PartKind};
+use shared::vehicles::{Vehicle, VehicleId};
+use shared::world::{BlockData, BlockHitbox, BlockId, ChunkMap};
+
+use super::effects::push_of;
+use super::mesh::VehicleMeshes;
+use crate::world::ClientWorldMap;
+
+/// How bright the lines of power and the hottest metal are, for the bloom of the shaders.
+const LIVE_GLOW: f32 = 5.0;
+const HEAT_GLOW: f32 = 7.0;
+/// What is left of the glow of the lines on a vehicle without power.
+const DEAD_GLOW: f32 = 0.03;
+/// How fast the metal heats and cools, and how fast a throttle is followed, a share a second.
+const HEATING: f32 = 1.1;
+const COOLING: f32 = 0.22;
+const THROTTLE_FOLLOW: f32 = 9.0;
+/// The most a bell swings, in radians.
+const GIMBAL: f32 = 0.11;
+/// How far from the hull a folded leg lies, over its length.
+const FOLDED_AWAY: f32 = 0.1;
+/// How long a leg is once folded, over its length: its tubes slide into one another.
+const FOLDED_LENGTH: f32 = 0.66;
+/// How long a leg takes to fold, in seconds, and how far from the ground it unfolds, in blocks.
+const FOLD_SECONDS: f32 = 1.8;
+const LEG_OUT_WITHIN: i32 = 26;
+/// How far a panel of a solar wing slides from the one before, in blocks.
+const PANEL_SLIDE: f32 = 2.0;
+
+/// A module drawn, a child of its vehicle's entity.
+#[derive(Component, Debug)]
+pub struct ShipModule {
+    pub vehicle: VehicleId,
+    pub part: Part,
+    /// The way it pushes, if it is a jet, and the axes of its vehicle.
+    way: Option<Way>,
+    axes: Axes,
+    model: usize,
+    /// How hard it pushes as drawn, from 0 to 1.
+    pub throttle: f32,
+    /// How hot its metal is, and how far it is unfolded, from 0 to 1.
+    heat: f32,
+    out: f32,
+    /// How its leg is turned once folded, in its own axes.
+    folded: Quat,
+}
+
+/// A module whose model is not loaded yet.
+#[derive(Component)]
+pub(super) struct Bare;
+
+/// A node of a module that moves or glows.
+#[derive(Component, Debug)]
+pub(super) enum ModuleNode {
+    Bell,
+    Glow(Glow, Handle<StandardMaterial>),
+    Leg,
+    Panel(f32, Vec3),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Glow {
+    Heat,
+    Live,
+}
+
+/// A mesh of a module with the material it is drawn with, which the view of the networks
+/// replaces for a while (`power_view`).
+#[derive(Component)]
+pub(super) struct Painted(pub Handle<StandardMaterial>);
+
+/// The parts of one block drawn by a model too, in place of their cube.
+const SMALL: [(BlockId, &str); 5] = [
+    (BlockId::RocketNozzle, "nozzle"),
+    (BlockId::ManeuveringThruster, "maneuvering"),
+    (BlockId::ErgolTank, "ergol_tank"),
+    (BlockId::LandingGear, "landing_gear"),
+    (BlockId::IonThruster, "ion_thruster"),
+];
+
+/// What is drawn by a model, and by which.
+fn modelled() -> impl Iterator<Item = (BlockId, &'static str)> {
+    let modules = MODULES.iter().map(|module| (module.id, module.model));
+    modules.chain(SMALL)
+}
+
+/// The models of what is drawn by one, in the order of `modelled`.
+#[derive(Resource)]
+pub(super) struct ModuleModels(Vec<Handle<Gltf>>);
+
+impl FromWorld for ModuleModels {
+    fn from_world(world: &mut World) -> Self {
+        let assets = world.resource::<AssetServer>();
+        Self(
+            modelled()
+                .map(|(_, model)| assets.load(format!("models/ship/{model}.glb")))
+                .collect(),
+        )
+    }
+}
+
+fn has_model(id: BlockId) -> bool {
+    Module::of(id).is_some() || SMALL.iter().any(|(small, _)| *small == id)
+}
+
+/// The cells of `vehicle` its modules and the parts drawn by a model take.
+pub fn module_cells(vehicle: &Vehicle) -> Vec<IVec3> {
+    vehicle
+        .blocks()
+        .filter(|(_, block)| block.id == BlockId::ModuleFrame || has_model(block.id))
+        .map(|(cell, _)| cell)
+        .collect()
+}
+
+/// Where the foot of a module whose core is `block` at `cell` is, and its axes, in the grid.
+pub fn placed(cell: IVec3, block: &BlockData) -> Transform {
+    let axes = modules::axes(block);
+    Transform::from_translation(cell.as_vec3() + Vec3::splat(0.5) - axes.y_axis * 0.5)
+        .with_rotation(Quat::from_mat3(&axes))
+}
+
+/// How a leg whose core is `block` is turned to lie along the hull of `vehicle`, toward its nose:
+/// up a ship that stands, ahead under one that lies.
+fn folded_leg(vehicle: &Vehicle, axes: &Axes, block: &BlockData) -> Quat {
+    let Some((min, max)) = vehicle.bounds() else {
+        return Quat::IDENTITY;
+    };
+    let size = (max - min).as_vec3();
+    let stands = size.dot(axes.up.abs()) > size.dot(axes.forward.abs());
+    let nose = if stands { axes.up } else { axes.forward };
+    let nose = modules::axes(block).transpose() * nose;
+    let lying = (nose + Vec3::Y * FOLDED_AWAY).normalize();
+    Quat::from_rotation_arc(modules::LEG_FOOT.normalize(), lying)
+}
+
+/// The modules drawn of a vehicle: those of which blocks, under which entity.
+#[derive(Default)]
+pub(super) struct Placed {
+    revision: u64,
+    root: Option<Entity>,
+    modules: HashMap<IVec3, (BlockData, Entity)>,
+}
+
+/// Puts the modules of the vehicles under their entities, and takes away those gone.
+pub(super) fn place_modules(
+    mut commands: Commands,
+    world: Res<ClientWorldMap>,
+    meshes: Res<VehicleMeshes>,
+    mut placed_of: Local<HashMap<VehicleId, Placed>>,
+) {
+    let vehicles = world.blocks.vehicles();
+    placed_of.retain(|id, _| vehicles.contains(*id));
+    for (id, vehicle) in vehicles.iter() {
+        let Some(root) = meshes.root(id) else {
+            continue;
+        };
+        let drawn = placed_of.entry(id).or_default();
+        if drawn.root != Some(root) {
+            // gone with the entity they were under
+            *drawn = Placed {
+                root: Some(root),
+                ..default()
+            };
+        } else if drawn.revision == vehicle.revision() {
+            continue;
+        }
+        drawn.revision = vehicle.revision();
+        let cores: HashMap<IVec3, BlockData> = vehicle
+            .blocks()
+            .filter(|(_, block)| has_model(block.id))
+            .collect();
+        drawn.modules.retain(|cell, (block, entity)| {
+            let stays = cores.get(cell) == Some(block);
+            if !stays {
+                commands.entity(*entity).despawn();
+            }
+            stays
+        });
+        let parts = parts_of(vehicle.blocks());
+        let axes = Axes::of(&parts);
+        for (cell, block) in cores {
+            if drawn.modules.contains_key(&cell) {
+                continue;
+            }
+            let Some(model) = modelled().position(|(id, _)| id == block.id) else {
+                continue;
+            };
+            let Some(part) = parts.iter().find(|part| part.cell == cell).copied() else {
+                continue;
+            };
+            let mut at = placed(cell, &block);
+            // the two wings of a ship are each other's mirror: the sweep goes to the stern
+            if block.id == BlockId::SweptWing && (at.rotation * Vec3::X).dot(axes.forward) < -0.5 {
+                at.scale.x = -1.0;
+            }
+            let entity = commands
+                .spawn((
+                    Name::new("Ship module"),
+                    ShipModule {
+                        vehicle: id,
+                        part,
+                        way: axes.way_of(&part),
+                        axes,
+                        model,
+                        throttle: 0.0,
+                        heat: 0.0,
+                        out: 1.0,
+                        folded: folded_leg(vehicle, &axes, &block),
+                    },
+                    Bare,
+                    at,
+                    Visibility::Inherited,
+                    ChildOf(root),
+                ))
+                .id();
+            drawn.modules.insert(cell, (block, entity));
+        }
+    }
+}
+
+/// The material a model says, as the renderer takes it.
+fn standard(look: &GltfMaterial) -> StandardMaterial {
+    StandardMaterial {
+        base_color: look.base_color,
+        base_color_texture: look.base_color_texture.clone(),
+        emissive: LinearRgba::WHITE * 2.0,
+        emissive_texture: look.emissive_texture.clone(),
+        metallic: look.metallic,
+        perceptual_roughness: look.perceptual_roughness,
+        metallic_roughness_texture: look.metallic_roughness_texture.clone(),
+        ..default()
+    }
+}
+
+/// Gives the modules the nodes of their models once these are loaded.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn dress_modules(
+    mut commands: Commands,
+    bare: Query<(Entity, &ShipModule), With<Bare>>,
+    models: Res<ModuleModels>,
+    (gltfs, nodes, gltf_meshes, looks): (
+        Res<Assets<Gltf>>,
+        Res<Assets<GltfNode>>,
+        Res<Assets<GltfMesh>>,
+        Res<Assets<GltfMaterial>>,
+    ),
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut made: Local<HashMap<usize, [Handle<StandardMaterial>; 2]>>,
+) {
+    for (entity, module) in &bare {
+        let Some(gltf) = gltfs.get(&models.0[module.model]) else {
+            continue;
+        };
+        let Some(look) = gltf.materials.first().and_then(|look| looks.get(look)) else {
+            continue;
+        };
+        let [hull, glass] = made
+            .entry(module.model)
+            .or_insert_with(|| {
+                let hull = standard(look);
+                let glass = StandardMaterial {
+                    base_color: Color::srgba(0.55, 0.8, 0.95, 0.28),
+                    base_color_texture: None,
+                    emissive_texture: None,
+                    emissive: LinearRgba::BLACK,
+                    metallic_roughness_texture: None,
+                    metallic: 0.0,
+                    perceptual_roughness: 0.06,
+                    reflectance: 0.9,
+                    alpha_mode: AlphaMode::Blend,
+                    ..hull.clone()
+                };
+                [materials.add(hull), materials.add(glass)]
+            })
+            .clone();
+        for (name, node) in &gltf.named_nodes {
+            let Some(node) = nodes.get(node) else {
+                continue;
+            };
+            let Some(primitive) = node
+                .mesh
+                .as_ref()
+                .and_then(|mesh| gltf_meshes.get(mesh))
+                .and_then(|mesh| mesh.primitives.first())
+            else {
+                continue;
+            };
+            let mut glowing = |glow: Glow| {
+                // one of its own: each engine has its heat, each ship its power
+                let handle = materials.add(StandardMaterial {
+                    emissive: LinearRgba::BLACK,
+                    ..standard(look)
+                });
+                (handle.clone(), Some(ModuleNode::Glow(glow, handle)))
+            };
+            let (material, moves) = match name.as_ref() {
+                "bell" => (hull.clone(), Some(ModuleNode::Bell)),
+                "heat" => glowing(Glow::Heat),
+                "live" => glowing(Glow::Live),
+                "glass" => (glass.clone(), None),
+                "fold" => (hull.clone(), Some(ModuleNode::Leg)),
+                fold if fold.starts_with("fold") => {
+                    let rank: f32 = fold[4..].parse().unwrap_or(0.0);
+                    let at = node.transform.translation;
+                    (hull.clone(), Some(ModuleNode::Panel(rank, at)))
+                }
+                _ => (hull.clone(), None),
+            };
+            let mut child = commands.spawn((
+                Mesh3d(primitive.mesh.clone()),
+                MeshMaterial3d(material.clone()),
+                Painted(material),
+                node.transform,
+                Visibility::Inherited,
+                ChildOf(entity),
+            ));
+            if let Some(moves) = moves {
+                child.insert(moves);
+            }
+        }
+        commands.entity(entity).remove::<Bare>();
+    }
+}
+
+/// How far the first block along `way` from `from` is, up to `most`, in blocks.
+pub(super) fn ground_along(world: &ChunkMap, from: Vec3, way: Vec3, most: i32) -> Option<f32> {
+    (0..=most * 2).map(|step| step as f32 / 2.0).find(|reach| {
+        world
+            .get_block((from + way * *reach).floor().as_ivec3())
+            .is_some_and(|block| block.get_hitbox() != BlockHitbox::None)
+    })
+}
+
+/// `value` brought toward `wanted` by at most `step`.
+fn nudge(value: f32, wanted: f32, step: f32) -> f32 {
+    value + (wanted - value).clamp(-step, step)
+}
+
+/// Runs the engines as drawn: their throttle, their heat, the folds.
+pub(super) fn run_modules(
+    time: Res<Time>,
+    world: Res<ClientWorldMap>,
+    mut drawn: Query<&mut ShipModule>,
+    mut legs_out: Local<HashSet<VehicleId>>,
+) {
+    let dt = time.delta_secs();
+    let vehicles = world.blocks.vehicles();
+    legs_out.clear();
+    for module in &drawn {
+        let leg = module.part.kind == PartKind::Leg && !legs_out.contains(&module.vehicle);
+        let Some(vehicle) = leg.then(|| vehicles.get(module.vehicle)).flatten() else {
+            continue;
+        };
+        let at = vehicle.pose.to_world(module.part.centre());
+        let down = -vehicle.pose.dir_to_world(Vec3::Y);
+        let near = || ground_along(&world.blocks, at + down * 6.0, down, LEG_OUT_WITHIN).is_some();
+        if vehicle.anchored || near() {
+            legs_out.insert(module.vehicle);
+        }
+    }
+    for mut module in &mut drawn {
+        let Some(vehicle) = vehicles.get(module.vehicle) else {
+            continue;
+        };
+        let push = module
+            .way
+            .map_or(0.0, |way| push_of(vehicle, &module.axes, &module.part, way));
+        module.throttle += (push - module.throttle) * (THROTTLE_FOLLOW * dt).min(1.0);
+        let pace = if push > module.heat { HEATING } else { COOLING };
+        module.heat = nudge(module.heat, push, pace * dt);
+        let out = match module.part.kind {
+            PartKind::Leg => legs_out.contains(&module.vehicle),
+            _ => true,
+        };
+        module.out = nudge(module.out, f32::from(u8::from(out)), dt / FOLD_SECONDS);
+    }
+}
+
+/// Whether the networks of `vehicle` carry power.
+pub(super) fn has_power(vehicle: &Vehicle) -> bool {
+    vehicle.powered || vehicle.charge.is_some_and(|charge| charge > 0)
+}
+
+/// Swings the bells, unfolds what folds and lights what glows.
+pub(super) fn move_nodes(
+    time: Res<Time>,
+    world: Res<ClientWorldMap>,
+    drawn: Query<&ShipModule>,
+    mut nodes: Query<(&mut ModuleNode, &mut Transform, &ChildOf)>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let now = time.elapsed_secs();
+    for (mut node, mut transform, parent) in &mut nodes {
+        let Ok(module) = drawn.get(parent.parent()) else {
+            continue;
+        };
+        let Some(vehicle) = world.blocks.vehicles().get(module.vehicle) else {
+            continue;
+        };
+        match &mut *node {
+            ModuleNode::Bell => {
+                // against the turn of the ship, and shaken by the fire
+                let spin = vehicle.pose.rotation.inverse() * vehicle.spin;
+                let local = unturned(module.part, vehicle, spin);
+                let shake = module.throttle * 0.006;
+                let x = (local.x * 0.35).clamp(-1.0, 1.0) * GIMBAL + (now * 91.0).sin() * shake;
+                let z = (local.z * 0.35).clamp(-1.0, 1.0) * GIMBAL + (now * 77.0).cos() * shake;
+                let wanted = Quat::from_euler(EulerRot::XYZ, x, 0.0, z);
+                transform.rotation = transform
+                    .rotation
+                    .slerp(wanted, (8.0 * time.delta_secs()).min(1.0));
+            }
+            ModuleNode::Leg => {
+                let folded = 1.0 - module.out;
+                let eased = folded * folded * (3.0 - 2.0 * folded);
+                transform.rotation = Quat::IDENTITY.slerp(module.folded, eased);
+                transform.scale = Vec3::splat(1.0 + (FOLDED_LENGTH - 1.0) * eased);
+            }
+            ModuleNode::Panel(rank, at) => {
+                transform.translation = *at - Vec3::Y * PANEL_SLIDE * *rank * (1.0 - module.out);
+            }
+            ModuleNode::Glow(glow, handle) => {
+                let level = match glow {
+                    Glow::Heat => module.heat.powf(1.6) * HEAT_GLOW,
+                    Glow::Live if has_power(vehicle) => {
+                        // the power runs, and its lines breathe with it
+                        LIVE_GLOW * (0.85 + 0.15 * (now * 2.6).sin())
+                    }
+                    Glow::Live => DEAD_GLOW,
+                };
+                let emissive = LinearRgba::WHITE * level;
+                let changed = materials
+                    .get(&*handle)
+                    .is_some_and(|look| (look.emissive.red - level).abs() > 0.02);
+                if changed {
+                    if let Some(mut look) = materials.get_mut(&*handle) {
+                        look.emissive = emissive;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// `v`, in the grid of `vehicle`, in the axes of its module `part`.
+fn unturned(part: Part, vehicle: &Vehicle, v: Vec3) -> Vec3 {
+    vehicle
+        .block(part.cell)
+        .map_or(v, |block| modules::axes(block).transpose() * v)
+}

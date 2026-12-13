@@ -80,6 +80,7 @@ mod seed;
 mod settings;
 mod shaders;
 mod shield;
+mod ship_modules;
 mod skins;
 mod solar_look;
 mod solo;

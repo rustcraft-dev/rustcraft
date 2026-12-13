@@ -91,15 +91,12 @@ pub struct LineGauge(Line);
 /// thruster or an ion thruster.
 pub fn has_jets(vehicle: &Vehicle) -> bool {
     vehicle.blocks().any(|(_, block)| {
-        matches!(
-            PartKind::of(block.id),
-            Some(
-                PartKind::Thruster
-                    | PartKind::Nozzle
-                    | PartKind::Maneuvering
-                    | PartKind::IonThruster
-            )
-        )
+        PartKind::of(block.id).is_some_and(|kind| {
+            matches!(
+                kind,
+                PartKind::Thruster | PartKind::Nozzle | PartKind::Maneuvering
+            ) || kind.is_fed()
+        })
     })
 }
 

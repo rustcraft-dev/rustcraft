@@ -13,10 +13,14 @@ use bevy::math::{IVec3, Vec3};
 
 use super::specs::FUEL_MJ_PER_TICK;
 use super::world::in_the_void;
-use super::{PowerContext, PowerSim};
+use super::{PowerContext, PowerKind, PowerSim};
 use crate::vehicles::{power_share, sort_shares, Vehicle, VehicleId, VehiclePose};
 use crate::world::ticks::sees_sky;
 use crate::world::{global_block_to_chunk_pos, BlockId, ChunkMap};
+
+/// How much of their full speed the pumps of a big engine gain and lose at most in a world tick.
+const PUMPS_UP: f32 = 0.035;
+const PUMPS_DOWN: f32 = 0.2;
 
 /// Where a vehicle's grid lies in the world, for a step of its sim (`PowerSim::step_aboard`).
 #[derive(Debug, Clone, Copy)]
@@ -158,8 +162,19 @@ pub fn step_vehicle(
     let motor_rate = BlockId::ElectricMotor.power_props().rate;
     let drive_asked = effects.drive_asked + (f64::from(drive) * motor_rate as f64).round() as u64;
     vehicle.powered = !effects.fed.is_empty() && effects.drive_got * 2 >= drive_asked;
-    vehicle.power_fed = effects.fed;
+    let before = std::mem::replace(&mut vehicle.power_fed, effects.fed);
     sort_shares(&mut vehicle.power_fed);
+    // the pumps of a big engine take their time to spin up, and less to run down
+    for (cell, share) in &mut vehicle.power_fed {
+        let pumps = vehicle
+            .grid
+            .get_block(*cell)
+            .is_some_and(|block| block.id.power() == Some(PowerKind::Pumps));
+        if pumps {
+            let was = power_share(&before, *cell);
+            *share = was + (*share - was).clamp(-PUMPS_DOWN, PUMPS_UP);
+        }
+    }
     if burnt > 0 && !vehicle.free_fuel {
         let ticks = burnt as f64 / FUEL_MJ_PER_TICK as f64;
         vehicle.fuel = (vehicle.fuel - ticks as f32).max(0.0);

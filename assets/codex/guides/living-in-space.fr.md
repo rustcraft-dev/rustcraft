@@ -69,13 +69,20 @@ Là où le monde ne pèse presque plus, le poste de pilotage d’un vaisseau dot
 
 Le Moineau est une première fusée qui vole dans tous les sens. En créatif, */vehicle spawn sparrow* en lance un plein d’ergol, le meilleur modèle pour construire le vôtre :
 
-1. Six tuyères, bouche en bas, autour du milieu, avec un train magnétique aux quatre coins.
-2. Dessus, le cœur de véhicule, une nacelle de trois réservoirs d’ergol de chaque côté et deux gyroscopes, qui le tiennent droit.
-3. Au bout des nacelles, deux tuyères qui le poussent en avant et deux qui le freinent.
-4. Des propulseurs de manœuvre sur les deux côtés et sur le dessus, pour aller de côté et descendre.
-5. Au nez, le cockpit derrière son verre, et des marches à la poupe pour y monter.
+1. Au milieu, un module de service : sa batterie et les gyroscopes qui tiennent le vaisseau droit. Dessous, le cœur de véhicule.
+2. Dessus, la capsule d’équipage, au siège étanche.
+3. De chaque côté, un réservoir élancé sous sa coiffe, avec deux parachutes.
+4. Douze tuyères, bouche en bas : quatre sous chaque réservoir et quatre au milieu. Sur chaque réservoir, une tuyère pousse en avant et une autre freine.
+5. Des propulseurs de manœuvre pour aller de côté et descendre.
+6. Quatre pieds d’atterrissage, qui se replient en vol.
 
-Remplissez les réservoirs, asseyez-vous dans le cockpit, levez l’ancre et tenez Saut pour monter. Dans l’espace, verrouillez la Pâle, poussez en avant, freinez à temps, et posez-vous doucement sur le train.
+Remplissez les réservoirs, asseyez-vous dans la capsule, levez l’ancre et tenez Saut pour monter. Dans l’espace, verrouillez la Pâle, poussez en avant, freinez à temps, et posez-vous doucement sur les pieds.
+
+## Les grands vaisseaux
+
+- Les **modules de vaisseau** prennent plusieurs blocs et se posent bout à bout. Les gros moteurs-fusées et le moteur ionique ont besoin de courant, en plus de l’ergol ou à sa place : il suffit qu’ils touchent la coque d’un vaisseau doté d’un module de service.
+- **Vue électrique du vaisseau** (virgule par défaut) montre le courant du vaisseau le plus proche à travers sa coque : le vert en produit, le bleu en stocke, l’orange en consomme, le rouge en manque.
+- En créatif, */vehicle spawn albatross* lance une grande fusée, et */vehicle spawn kestrel* un vaisseau rapide.
 
 ## Bon à savoir
 

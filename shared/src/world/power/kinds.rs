@@ -39,6 +39,10 @@ pub enum PowerKind {
     /// The shore socket, in the world: it asks for the room of the buffer of the ship plug
     /// resting against it.
     Socket,
+    /// A big engine of a vehicle (`vehicles::modules`), whose pumps ask what its throttle asks.
+    Pumps,
+    /// What a module of a vehicle is made of, which carries power.
+    Frame,
 }
 
 /// What a block does in its network's balance.
@@ -57,7 +61,7 @@ pub enum Role {
 impl PowerKind {
     pub fn role(self) -> Role {
         match self {
-            Self::Cable | Self::Pole | Self::Breaker => Role::Conductor,
+            Self::Cable | Self::Pole | Self::Breaker | Self::Frame => Role::Conductor,
             Self::Generator
             | Self::Solar
             | Self::Wind
@@ -71,6 +75,7 @@ impl PowerKind {
             | Self::Regenerator
             | Self::Motor
             | Self::IonThruster
+            | Self::Pumps
             | Self::Socket => Role::Consumer,
         }
     }
@@ -102,7 +107,10 @@ impl PowerKind {
     /// Whether it works in the world: all but the devices of vehicles (a ship plug, an electric
     /// motor, an ion thruster), which say `PowerStatus::OnlyOnVehicles` there and do nothing.
     pub fn works_in_world(self) -> bool {
-        !matches!(self, Self::Plug | Self::Motor | Self::IonThruster)
+        !matches!(
+            self,
+            Self::Plug | Self::Motor | Self::IonThruster | Self::Pumps
+        )
     }
 
     /// Whether a block of it is turned toward the player who places it, as a furnace: it has a
@@ -162,6 +170,18 @@ impl BlockId {
             Self::IonThruster => K::IonThruster,
             Self::ShipPlug => K::Plug,
             Self::ShoreSocket => K::Socket,
+            Self::HeavyEngine | Self::MainEngine => K::Pumps,
+            Self::IonDrive => K::IonThruster,
+            Self::ServiceSection => K::Battery,
+            Self::SolarWing => K::Solar,
+            Self::ModuleFrame
+            | Self::TankSection
+            | Self::SlimTank
+            | Self::Capsule
+            | Self::NoseCone
+            | Self::CockpitNose
+            | Self::SweptWing
+            | Self::LandingLeg => K::Frame,
             _ => return None,
         })
     }
@@ -236,6 +256,8 @@ mod tests {
         for id in BlockId::ENGINE
             .into_iter()
             .filter(|id| id.power().is_some())
+            // breaks with its module, whose core drops the item
+            .filter(|id| *id != BlockId::ModuleFrame)
         {
             // the lit and hot variants drop their base block's item
             let item = id.get_drop_table().first().map(|(_, item, _)| *item);

@@ -11,6 +11,7 @@ use crate::{
     gravity::Gravity,
     messages::{NetworkAction, PlayerFrameInput},
     players::{movement::MovementOutcome, Player},
+    vehicles::modules::Module,
     world::{
         decor::{chair_heading, SEAT_HEIGHT},
         BlockDirection, BlockId, ChunkMap, DecorKind,
@@ -21,6 +22,9 @@ use crate::{
 const CONTACT_GAP: f32 = 1e-3;
 /// How far above its feet a seated player's hips are, as a rider's (`riding::seat_offset`).
 const HIPS: f32 = 0.75;
+
+/// How far from its seat a player who leaves a module of a vehicle looks for room, in blocks.
+const SEAT_MODULE_REACH: i32 = 6;
 
 /// The chair a player sits on. Part of the `MovementState`, which the server sends: the others
 /// see the player seated. Not saved: a player who joins stands.
@@ -81,9 +85,13 @@ pub fn stand_up(player: &mut Player, world: &ChunkMap) {
     let centre = seat.at.as_vec3() + Vec3::new(0.5, 0.0, 0.5);
     let ahead = Vec3::new(seat.heading.sin(), 0.0, seat.heading.cos());
     let side = Vec3::new(ahead.z, 0.0, -ahead.x);
-    let spot = [ahead, side, -side, -ahead]
-        .into_iter()
-        .map(|direction| (centre + direction).with_y(floor))
+    // out of a module, which is several blocks wide, farther than beside a chair
+    let wide = world
+        .get_block(seat.at)
+        .is_some_and(|block| Module::of(block.id).is_some());
+    let spot = (1..=if wide { SEAT_MODULE_REACH } else { 1 })
+        .flat_map(|far| [ahead, side, -side, -ahead].map(|way| way * far as f32))
+        .map(|step| (centre + step).with_y(floor))
         .find(|&spot| !world.check_collision_box(&Aabb3d::new(spot, half)))
         .unwrap_or(centre.with_y(seat.at.y as f32 + SEAT_HEIGHT + half.y + CONTACT_GAP));
     player.position = spot;

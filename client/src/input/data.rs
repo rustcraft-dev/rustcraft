@@ -96,6 +96,9 @@ pub enum GameAction {
     LockTarget,
     /// Held at the helm of a ship in space: the mouse turns the view, not the ship.
     FreeLook,
+    /// Shows the networks of the ship the player is aboard, or of the nearest
+    /// (`crate::vehicles::power_view`).
+    PowerView,
     /// Turns the Architect mode on and off: the world edit of the operators in Creative
     /// (`crate::world_edit`).
     ArchitectMode,
@@ -195,7 +198,7 @@ impl ActionCategory {
 
 impl GameAction {
     /// Every action but Escape, which always pauses and cannot be rebound, in display order.
-    pub const LISTED: [GameAction; 50] = [
+    pub const LISTED: [GameAction; 51] = [
         GameAction::MoveForward,
         GameAction::MoveBackward,
         GameAction::MoveLeft,
@@ -213,6 +216,7 @@ impl GameAction {
         GameAction::RollRight,
         GameAction::LockTarget,
         GameAction::FreeLook,
+        GameAction::PowerView,
         GameAction::ToggleInventory,
         GameAction::Drop,
         GameAction::SwapHands,
@@ -301,6 +305,7 @@ impl GameAction {
             GameAction::RollRight => tr("action.roll_right"),
             GameAction::LockTarget => tr("action.lock_target"),
             GameAction::FreeLook => tr("action.free_look"),
+            GameAction::PowerView => tr("action.power_view"),
             GameAction::ArchitectMode => tr("action.architect"),
         }
     }
@@ -333,6 +338,7 @@ impl GameAction {
             | GameAction::CycleFpsCounter
             | GameAction::OpenMap
             | GameAction::OpenCodex
+            | GameAction::PowerView
             | GameAction::MinimapZoomIn
             | GameAction::MinimapZoomOut
             | GameAction::ArchitectMode => ActionCategory::Interface,
@@ -372,7 +378,8 @@ impl GameAction {
             GameAction::RollLeft
             | GameAction::RollRight
             | GameAction::LockTarget
-            | GameAction::FreeLook => Some(ids::SPACE_SHIPS),
+            | GameAction::FreeLook
+            | GameAction::PowerView => Some(ids::SPACE_SHIPS),
             GameAction::ToggleReady
             | GameAction::BackToLobby
             | GameAction::RoomOption1

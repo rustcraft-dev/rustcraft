@@ -19,6 +19,7 @@ use crate::{
     players::{
         blocks::{held_item, holds_what_places, BlockInteractions},
         movement::MAX_FRAME_DELTA_MS,
+        sitting::sit,
         Player,
     },
     world::{furnace::fuel_ticks, raycast, raycast::FaceDirectionExt, BlockId, ChunkMap},
@@ -88,6 +89,11 @@ pub fn interact_on_grid(
         &player.position,
         local.view_mode,
     );
+    // A module is used, filled and broken by any of its cells
+    let module = aimed.and_then(|hit| super::modules::core_of(&vehicle.grid, hit.position));
+    let aimed_id = module
+        .map(|(_, core)| core.id)
+        .or_else(|| aimed.map(|hit| hit.block.id));
     // A right click on the Core lifts or drops the anchor, once a press; with a block in the
     // hand, the block is placed against it as against any
     let on_core = aimed.is_some_and(|hit| hit.block.id == BlockId::VehicleCore);
@@ -122,7 +128,7 @@ pub fn interact_on_grid(
         return Some(BlockInteractions::default());
     }
     // A right click on an ergol tank with an ergol in the hand pours it into the tanks, as fuel
-    let on_tank = aimed.is_some_and(|hit| super::ergol::is_tank(hit.block.id));
+    let on_tank = aimed_id.is_some_and(super::ergol::is_tank);
     let holds_ergol = held_item(player, action) == Some(crate::world::ItemId::Ergol);
     if on_tank
         && holds_ergol
@@ -149,7 +155,21 @@ pub fn interact_on_grid(
     }
     // The grid's down is its own, whatever pulls in the world
     player.gravity = Gravity::Down;
-    let mut interactions = interact(player, &mut vehicle.grid, &local);
+    let seat = module.filter(|(_, core)| {
+        super::parts::is_cockpit(core.id)
+            && action.is_pressed(NetworkAction::RightClick)
+            && !action.is_pressed(NetworkAction::SneakOrFlyDown)
+            && player.place_wait_ms <= action.delta_ms.min(MAX_FRAME_DELTA_MS)
+    });
+    let held = player.inventory.inner.get(&action.hotbar_slot).cloned();
+    let mut interactions = match seat {
+        Some((at, core)) => {
+            sit(player, at, core.direction);
+            player.place_wait_ms = u64::MAX;
+            BlockInteractions::default()
+        }
+        None => interact(player, &mut vehicle.grid, &local),
+    };
     player.gravity = gravity;
     if player.sitting.is_some() && !seated {
         // Seated on the grid: aboard, still on the seat
@@ -172,6 +192,18 @@ pub fn interact_on_grid(
         vehicle.touch(hit.position + hit.face.to_ivec3());
     }
     vehicle.take_in_edits();
+    // A module with no room for all its cells goes back to the hand that placed it
+    if !vehicle.take_refused().is_empty() {
+        interactions.placed.clear();
+        if let Some(held) = held {
+            player.inventory.inner.insert(action.hotbar_slot, held);
+        }
+    }
+    for broken in &mut interactions.broken {
+        if let Some((_, core)) = module.filter(|_| broken.block == BlockId::ModuleFrame) {
+            broken.block = core.id;
+        }
+    }
     let to_world_cell = |cell: IVec3| {
         frame
             .pose

@@ -1517,6 +1517,12 @@ impl Material for HorizonMaterial {
         AlphaMode::Blend
     }
 
+    // Right after the clouds: its centre is the camera, so it would else be drawn over all that
+    // is seen through and writes no depth, the fire of an engine high in the sky.
+    fn depth_bias(&self) -> f32 {
+        crate::world::clouds::material::CLOUDS_DEPTH_BIAS + 10_000.
+    }
+
     fn enable_prepass() -> bool {
         false
     }

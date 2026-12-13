@@ -16,7 +16,7 @@ use shared::vehicles::{Vehicle, VehicleId};
 use shared::world::liquid::liquid_height;
 use shared::world::ChunkMap;
 
-use super::VehicleNewsSeen;
+use super::{plumes, VehicleNewsSeen};
 use crate::portal::particles::spawn_particle;
 use crate::ui::hud::minimap::colors::MinimapColors;
 use crate::world::ClientWorldMap;
@@ -133,6 +133,8 @@ impl Sources {
             engines: kind(PartKind::Engine),
             jets: parts
                 .iter()
+                // the engines drawn by a model have plumes of their own
+                .filter(|part| !plumes::has_plume(part.kind))
                 .filter_map(|part| Some((*part, axes.way_of(part)?)))
                 .take(MOST_JETS)
                 .collect(),
@@ -330,8 +332,8 @@ fn passes_by(eye: Vec3, from: Vec3, along: Vec3) -> f32 {
 /// How hard `jet` pushes, `axes` being the vehicle's: as its group does (`Vehicle::throttles`),
 /// but in a turn in the air, where only those that yaw the vehicle that way push, as the server
 /// has it (`server::vehicles::forces`); an ion thruster only on the power aboard.
-fn push_of(vehicle: &Vehicle, axes: &Axes, jet: &Part, way: Way) -> f32 {
-    if jet.kind == PartKind::IonThruster && !vehicle.powered {
+pub(super) fn push_of(vehicle: &Vehicle, axes: &Axes, jet: &Part, way: Way) -> f32 {
+    if matches!(jet.kind, PartKind::IonThruster | PartKind::IonDrive) && !vehicle.powered {
         return 0.0;
     }
     let turn = vehicle.controls.turn;

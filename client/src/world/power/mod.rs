@@ -19,6 +19,7 @@ use crate::audio::PlayNamedSound;
 use crate::features::feature_enabled;
 use crate::network::IncomingFeatureMessage;
 use crate::state::{GameSet, GameState};
+use crate::vehicles::power_view::PowerView;
 use arcs::Arcs;
 use effects::NearBusy;
 use meter::MeterReadings;
@@ -66,6 +67,7 @@ fn receive_power_messages(
     mut news: MessageReader<IncomingFeatureMessage>,
     time: Res<Time>,
     mut readings: ResMut<MeterReadings>,
+    mut view: ResMut<PowerView>,
     mut arcs: ResMut<Arcs>,
     mut sounds: MessageWriter<PlayNamedSound>,
 ) {
@@ -74,6 +76,7 @@ fn receive_power_messages(
             continue;
         }
         match PowerMsg::decode(msg) {
+            Ok(PowerMsg::Ship(reading)) => view.record(reading),
             Ok(PowerMsg::Reading(reading)) => readings.record(reading, time.elapsed_secs_f64()),
             Ok(PowerMsg::Arc { from, to }) if from.is_finite() && to.is_finite() => {
                 arcs.strike(from, to);
@@ -104,6 +107,7 @@ mod tests {
             .add_message::<IncomingFeatureMessage>()
             .add_message::<PlayNamedSound>()
             .init_resource::<MeterReadings>()
+            .init_resource::<PowerView>()
             .init_resource::<Arcs>()
             .add_systems(Update, receive_power_messages);
         let (from, to) = (Vec3::new(0.5, 70.9, 0.5), Vec3::new(4.0, 69.0, -2.0));

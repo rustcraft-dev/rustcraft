@@ -395,7 +395,7 @@ Commits `46f510b06` (R1) and `0809d4dd0` (R2), on `feat/space-rockets`.
   - parachute (`physics::open_chutes`): opens falling over 8 blocks/s along the gravity with air
     over 0.2 at a chute, folds under 1 block/s; drag `CHUTE_DRAG × air × |v| v` at the part; the
     client spreads a canopy (`moving::Canopy`);
-  - the Sparrow (`assets/vehicles/sparrow.ron`, 27 blocks, `/vehicle spawn sparrow` fills its
+  - the Sparrow (`assets/vehicles/sparrow.ron`, built of modules since `ship-modules.md`, `/vehicle spawn sparrow` fills its
     ergol); the HUD line of a cockpit's pilot adds the climb, the weight in g and the ergol.
 - Protocol: `crates/protocol/changes/space-ships.md`. `vehicles.bin` starts with a version
   number and carries the ergol, the gear and the parachutes; a file of before is still read.

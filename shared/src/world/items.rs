@@ -25,7 +25,8 @@ pub struct ItemId(u16);
 macro_rules! engine_items {
     ($($(#[$meta:meta])* $name:ident,)*) => {
         /// Numbers the constants: the position of each in the list.
-        #[allow(dead_code)]
+        // some items are engines
+        #[allow(dead_code, clippy::enum_variant_names)]
         #[repr(u16)]
         enum Engine {
             $($name,)*
@@ -811,6 +812,19 @@ Lavender,
 /// The meat of the deer and the elk.
 RawVenison,
 RoastVenison,
+// The modules of the ships (`docs/rfcs/ship-modules.md`)
+HeavyEngine,
+MainEngine,
+IonDrive,
+TankSection,
+SlimTank,
+ServiceSection,
+Capsule,
+NoseCone,
+CockpitNose,
+SweptWing,
+LandingLeg,
+SolarWing,
 }
 
 impl ItemId {

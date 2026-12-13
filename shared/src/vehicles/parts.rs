@@ -8,6 +8,7 @@
 use bevy::math::{IVec3, Vec3};
 use serde::{Deserialize, Serialize};
 
+use super::modules::Module;
 use crate::world::{BlockData, BlockDirection, BlockId};
 
 /// The bit of a part's `level` that turns it to face up.
@@ -46,6 +47,16 @@ pub enum PartKind {
     /// A ship plug: plugged while its vehicle rests with its front against a shore socket
     /// (`docs/rfcs/electricity-aboard.md`, A11).
     Plug,
+    /// The big engines (`modules`): they burn ergol, which their pumps take to the fire on the
+    /// power of the vehicle's networks. Without the one or the other, they push nothing.
+    HeavyEngine,
+    MainEngine,
+    /// The ion drive (`modules`): an ion thruster of 27 blocks.
+    IonDrive,
+    /// A landing leg (`modules`): its foot anchors its vehicle as the landing gear does.
+    Leg,
+    /// A module that only faces a way: a section, a nose, a wing.
+    Frame,
 }
 
 impl PartKind {
@@ -71,6 +82,14 @@ impl PartKind {
             BlockId::ElectricMotor => Self::Motor,
             BlockId::IonThruster => Self::IonThruster,
             BlockId::ShipPlug => Self::Plug,
+            BlockId::HeavyEngine => Self::HeavyEngine,
+            BlockId::MainEngine => Self::MainEngine,
+            BlockId::IonDrive => Self::IonDrive,
+            BlockId::LandingLeg => Self::Leg,
+            BlockId::TankSection | BlockId::SlimTank => Self::Tank,
+            BlockId::ServiceSection => Self::Gyroscope,
+            BlockId::Capsule | BlockId::CockpitNose => Self::Helm,
+            BlockId::NoseCone | BlockId::SweptWing | BlockId::SolarWing => Self::Frame,
             _ => return None,
         })
     }
@@ -93,6 +112,15 @@ impl PartKind {
         )
     }
 
+    /// Whether the part is a jet that the power aboard feeds: the ion thrusters, and the big
+    /// engines, whose pumps it turns.
+    pub fn is_fed(self) -> bool {
+        matches!(
+            self,
+            Self::IonThruster | Self::IonDrive | Self::HeavyEngine | Self::MainEngine
+        )
+    }
+
     /// Whether the physics leaves the part out of the vehicle's collider: a wheel or a
     /// propeller would scrape the ground with a whole cube.
     pub fn is_out_of_collider(self) -> bool {
@@ -103,7 +131,27 @@ impl PartKind {
 /// Whether the block `id` is a cockpit: a helm whose seat is sealed, where its pilot breathes
 /// whatever the air outside (`aboard::in_sealed_cockpit`).
 pub fn is_cockpit(id: BlockId) -> bool {
-    id == BlockId::VehicleCockpit
+    matches!(
+        id,
+        BlockId::VehicleCockpit | BlockId::Capsule | BlockId::CockpitNose
+    )
+}
+
+/// Whether a block `id` faces six ways: its part does, or it is a module, which goes out of any
+/// face.
+pub fn faces_six_ways(id: BlockId) -> bool {
+    Module::of(id).is_some() || PartKind::of(id).is_some_and(PartKind::faces_six_ways)
+}
+
+/// How many blocks of its kind a part counts for: a module holds as much ergol as many tanks, or
+/// as many gyroscopes.
+pub fn worth(id: BlockId) -> f32 {
+    match id {
+        BlockId::TankSection => 24.0,
+        BlockId::SlimTank => 8.0,
+        BlockId::ServiceSection => 30.0,
+        _ => 1.0,
+    }
 }
 
 /// The grid direction a block faces: up or down by its level's bits, else its direction.
@@ -143,16 +191,16 @@ fn horizontal_step(look: Vec3) -> IVec3 {
 /// faces away from the block it is placed against, up from a floor and down from a ceiling (a
 /// plate there stands across the player's look), and any other part faces away from a side it
 /// is placed against, or the player from a floor or a ceiling, as a furnace does.
-pub fn placed(kind: PartKind, face: IVec3, look: Vec3) -> (BlockDirection, u8) {
+pub fn placed(id: BlockId, kind: PartKind, face: IVec3, look: Vec3) -> (BlockDirection, u8) {
     let ahead = horizontal_step(look);
     let toward = |step: IVec3| BlockDirection::toward(step).unwrap_or(BlockDirection::Front);
-    if kind == PartKind::Helm {
+    if kind == PartKind::Helm && Module::of(id).is_none() {
         return (toward(ahead), 0);
     }
     if face.y == 0 {
         return (toward(face), 0);
     }
-    if !kind.faces_six_ways() {
+    if !faces_six_ways(id) {
         return (toward(-ahead), 0);
     }
     let level = if face.y > 0 { FACING_UP } else { FACING_DOWN };
@@ -168,6 +216,7 @@ pub fn placed(kind: PartKind, face: IVec3, look: Vec3) -> (BlockDirection, u8) {
 /// A part of a vehicle, as the physics and the visuals use it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Part {
+    pub id: BlockId,
     pub kind: PartKind,
     pub cell: IVec3,
     /// The grid direction it faces.
@@ -201,6 +250,7 @@ pub fn parts_of(blocks: impl IntoIterator<Item = (IVec3, BlockData)>) -> Vec<Par
         .filter_map(|(cell, block)| {
             let kind = PartKind::of(block.id)?;
             Some(Part {
+                id: block.id,
                 kind,
                 cell,
                 facing: facing(&block),

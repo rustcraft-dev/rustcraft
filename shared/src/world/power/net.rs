@@ -22,8 +22,9 @@ use bevy::math::IVec3;
 use super::aboard::Aboard;
 use super::balance::share;
 use super::devices::{self, battery_fullness, DeviceState, PowerContext, PowerEffects};
-use super::msg::{DeviceReading, NetReading, PowerReading, READING_TICKS};
+use super::msg::{DeviceReading, NetReading, PowerReading, ShipReading, READING_TICKS};
 use super::{conducts, state, PowerCell, PowerKind, PowerLine, PowerStatus, Role};
+use crate::vehicles::VehicleId;
 use crate::world::signal::{self, SIDES};
 use crate::world::ticks::sees_sky;
 use crate::world::{to_global_pos, under_a_veil, BlockData, BlockId, ChunkMap, SkyWell};
@@ -516,6 +517,29 @@ impl PowerSim {
             },
             net,
         })
+    }
+
+    /// What the networks of the grid `world` of `vehicle` do, and each of their devices.
+    pub fn ship_reading(&self, world: &ChunkMap, vehicle: VehicleId) -> ShipReading {
+        let mut ship = ShipReading {
+            vehicle,
+            nets: Vec::new(),
+            devices: Vec::new(),
+        };
+        for net in self.nets.values() {
+            let place = ship.nets.len() as u16;
+            ship.nets.push(net_reading(world, net));
+            let devices = net
+                .producers
+                .iter()
+                .chain(&net.storages)
+                .chain(&net.consumers);
+            ship.devices.extend(devices.filter_map(|&at| {
+                let reading = self.reading(world, at)?;
+                Some((at, place, reading.device))
+            }));
+        }
+        ship
     }
 
     /// How full the batteries of its networks are, together, in hundredths rounded up (0 only

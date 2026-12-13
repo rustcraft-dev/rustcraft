@@ -1195,6 +1195,41 @@ outputs = [
     "assets/models/animated/Sheep.glb",
 ]
 
+[targets.ship_modules]
+kind = "model"
+outputs = [
+    "assets/graphics/base_textures/blocks/ShipCrate.png",
+    "assets/graphics/base_textures/items/Capsule.png",
+    "assets/graphics/base_textures/items/CockpitNose.png",
+    "assets/graphics/base_textures/items/HeavyEngine.png",
+    "assets/graphics/base_textures/items/IonDrive.png",
+    "assets/graphics/base_textures/items/LandingLeg.png",
+    "assets/graphics/base_textures/items/MainEngine.png",
+    "assets/graphics/base_textures/items/NoseCone.png",
+    "assets/graphics/base_textures/items/ServiceSection.png",
+    "assets/graphics/base_textures/items/SlimTank.png",
+    "assets/graphics/base_textures/items/SolarWing.png",
+    "assets/graphics/base_textures/items/SweptWing.png",
+    "assets/graphics/base_textures/items/TankSection.png",
+    "assets/models/ship/capsule.glb",
+    "assets/models/ship/cockpit_nose.glb",
+    "assets/models/ship/ergol_tank.glb",
+    "assets/models/ship/heavy_engine.glb",
+    "assets/models/ship/ion_drive.glb",
+    "assets/models/ship/ion_thruster.glb",
+    "assets/models/ship/landing_gear.glb",
+    "assets/models/ship/landing_leg.glb",
+    "assets/models/ship/main_engine.glb",
+    "assets/models/ship/maneuvering.glb",
+    "assets/models/ship/nose_cone.glb",
+    "assets/models/ship/nozzle.glb",
+    "assets/models/ship/service_section.glb",
+    "assets/models/ship/slim_tank.glb",
+    "assets/models/ship/solar_wing.glb",
+    "assets/models/ship/swept_wing.glb",
+    "assets/models/ship/tank_section.glb",
+]
+
 [targets.signal]
 kind = "texture"
 outputs = [

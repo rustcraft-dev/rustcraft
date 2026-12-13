@@ -20,6 +20,7 @@ use crate::player::hand::HeldItem;
 use crate::player::off_hand::OffHandItem;
 use crate::portal::PortalCamera;
 use crate::state::GameState;
+use crate::vehicles::plumes::EngineLights;
 use crate::world::lighting::MAX_LIGHT;
 use crate::world::MaterialResource;
 
@@ -101,6 +102,7 @@ pub fn held_lights_plugin(app: &mut App) {
 pub fn held_lights_system(
     players: Query<(&GlobalTransform, &HeldItem, Option<&OffHandItem>), With<Player>>,
     cameras: Query<&GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>,
+    engines: Option<Res<EngineLights>>,
     materials: Res<MaterialResource>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
     mut written: Local<Option<HeldLightsShading>>,
@@ -109,13 +111,20 @@ pub fn held_lights_system(
         .iter()
         .next()
         .map_or(Vec3::ZERO, GlobalTransform::translation);
-    let shading = shading_of(
+    let mut shading = shading_of(
         players.iter().map(|(transform, held, off_hand)| {
             let off_hand = off_hand.and_then(|off_hand| off_hand.item());
             (transform.translation(), [held.item(), off_hand])
         }),
         eye,
     );
+    // the fire of the big engines takes the place of the farthest of the lights held
+    let engines = engines.as_ref().map_or(&[][..], |lights| &lights.0);
+    for (rank, light) in engines.iter().take(MAX_HELD_LIGHTS).enumerate() {
+        let slot = (shading.count as usize).min(MAX_HELD_LIGHTS - 1 - rank);
+        shading.sources[slot] = *light;
+        shading.count = shading.count.max(slot as u32 + 1);
+    }
     if *written == Some(shading) {
         return;
     }

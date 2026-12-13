@@ -82,8 +82,12 @@ mod tests {
     use super::*;
     use crate::vehicles::physics::{step, VehiclePhysics};
     use bevy::math::{IVec3, Vec3};
+    use shared::vehicles::blueprint::Blueprint;
+    use shared::vehicles::flight::Flight;
+    use shared::vehicles::modules;
+    use shared::vehicles::parts::facing_block;
     use shared::vehicles::{fuel::MAX_FUEL, Controls, Vehicle, VehiclePose};
-    use shared::world::power::PowerCell;
+    use shared::world::power::{PowerCell, PowerKind};
     use shared::world::{BlockData, BlockDirection, BlockId, WeatherKind};
     use shared::CHUNK_SIZE;
 
@@ -454,5 +458,101 @@ mod tests {
             0,
             "its panel over chunks not loaded sees no sky"
         );
+    }
+
+    /// The bugs caught: the big engine of a rocket that lifts it with no power for its pumps, or
+    /// not at all with it, and one fed by no network through the hull (`vehicles::modules`).
+    #[test]
+    fn a_rocket_lifts_off_on_the_power_its_hull_brings_to_its_pumps_and_not_without() {
+        let rocket = |energy: u64, x: f32| {
+            let section = |y: i32, id| (IVec3::Y * y, facing_block(id, IVec3::Y));
+            let mut rocket = Vehicle::from_blocks(
+                [
+                    (
+                        IVec3::Y * -1,
+                        facing_block(BlockId::HeavyEngine, IVec3::NEG_Y),
+                    ),
+                    section(0, BlockId::TankSection),
+                    section(4, BlockId::ServiceSection),
+                    section(7, BlockId::Capsule),
+                ],
+                VehiclePose::at(Vec3::new(x, 20.0, 0.0)),
+            );
+            let cell = PowerCell {
+                energy,
+                ..Default::default()
+            };
+            rocket.grid.insert_power_cell(IVec3::Y * 4, cell);
+            rocket.set_ergol(shared::vehicles::ergol::capacity(&rocket));
+            rocket.controls.rise = 1.0;
+            rocket
+        };
+        let (charged, empty) = (VehicleId(1), VehicleId(2));
+        let mut chunks = ground();
+        let full = BlockId::ServiceSection.power_props().capacity;
+        chunks.vehicles_mut().insert(charged, rocket(full, -12.0));
+        chunks.vehicles_mut().insert(empty, rocket(0, 12.0));
+        let mut run = Run::new(chunks);
+        run.steps(shared::REALTIME_TICKS_PER_SECOND * 3);
+        let height = |id| run.vehicle(id).pose.translation.y;
+        assert!(height(charged) > 30.0, "{}", height(charged));
+        assert!(height(empty) < 20.5, "{}", height(empty));
+    }
+
+    /// The bugs caught: a ship of modules in which two take the same cells, one of them left out
+    /// when it is launched, and one whose engines tip it over as it takes off or goes ahead.
+    #[test]
+    fn the_ships_of_modules_are_whole_and_take_off_upright() {
+        for (name, text) in crate::vehicles::command::PREFABS {
+            let blocks = Blueprint::parse(text)
+                .and_then(|ship| ship.blocks())
+                .unwrap();
+            if modules::cores(blocks.iter().copied()).is_empty() {
+                continue;
+            }
+            let at = VehiclePose::at(Vec3::new(0.0, 12.0, 0.0));
+            let mut ship = Vehicle::from_blocks(blocks, at);
+            assert!(ship.take_refused().is_empty(), "the {name} lacks modules");
+            ship.set_ergol(shared::vehicles::ergol::capacity(&ship));
+            let batteries: Vec<_> = ship
+                .blocks()
+                .filter(|(_, block)| block.id.power() == Some(PowerKind::Battery))
+                .collect();
+            for (cell, block) in batteries {
+                let energy = block.id.power_props().capacity;
+                let cell_of = PowerCell {
+                    energy,
+                    ..Default::default()
+                };
+                ship.grid.insert_power_cell(cell, cell_of);
+            }
+            ship.controls.rise = 1.0;
+            ship.controls.flight = Some(Flight {
+                attitude: Default::default(),
+                dampeners: true,
+                lock: None,
+            });
+            let id = VehicleId(1);
+            let mut chunks = ground();
+            chunks.vehicles_mut().insert(id, ship);
+            let mut run = Run::new(chunks);
+            run.steps(shared::REALTIME_TICKS_PER_SECOND * 3);
+            let pose = run.vehicle(id).pose;
+            let up = pose.dir_to_world(Vec3::Y).y;
+            assert!(
+                pose.translation.y > 20.0,
+                "the {name} stays at {}",
+                pose.translation.y
+            );
+            assert!(up > 0.98, "the {name} leans: {up}");
+
+            // ahead too, its engines astern not in line with its weight
+            let ship = run.chunks.vehicles_mut().get_mut(id).unwrap();
+            ship.controls.forward = 1.0;
+            ship.controls.flight = None;
+            run.steps(shared::REALTIME_TICKS_PER_SECOND * 3);
+            let up = run.vehicle(id).pose.dir_to_world(Vec3::Y).y;
+            assert!(up > 0.9, "the {name} noses over: {up}");
+        }
     }
 }

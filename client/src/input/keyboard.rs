@@ -81,6 +81,8 @@ pub fn default_bindings() -> KeyMap {
     map.insert(GameAction::RollRight, vec![KeyCode::KeyX]);
     map.insert(GameAction::LockTarget, vec![KeyCode::KeyG]);
     map.insert(GameAction::FreeLook, vec![KeyCode::AltLeft]);
+    // Beside Period, the last of the free keys
+    map.insert(GameAction::PowerView, vec![KeyCode::Comma]);
     map.insert(GameAction::SpellWheel, vec![KeyCode::KeyR]);
     map.insert(GameAction::FlyUp, vec![KeyCode::Space]);
     map.insert(GameAction::FlyDown, vec![KeyCode::ShiftLeft]);

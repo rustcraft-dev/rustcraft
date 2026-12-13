@@ -69,13 +69,20 @@ Where the world hardly weighs any more, the helm of a ship with a [[VehicleGyros
 
 The Sparrow is a first rocket that flies every way. In Creative, */vehicle spawn sparrow* launches one full of ergol, the best model to build your own:
 
-1. Six nozzles, mouths down, around the middle, with landing gear at the four corners.
-2. On them, the vehicle core, a pod of three ergol tanks on each side and two gyroscopes, which hold it straight.
-3. At the ends of the pods, two nozzles that push it ahead and two that brake it.
-4. Maneuvering thrusters on both sides and on top, to go aside and down.
-5. At the nose, the cockpit behind its glass, and steps at the stern to reach it.
+1. In the middle, a service section: its battery and the gyroscopes that hold the ship straight. Under it, the vehicle core.
+2. On it, the crew capsule, whose seat is sealed.
+3. On each side, a slim tank under its nose cone, with two parachutes.
+4. Twelve nozzles, mouths down: four under each tank and four in the middle. On each tank, one nozzle pushes ahead and one brakes.
+5. Maneuvering thrusters to go aside and down.
+6. Four landing legs, which fold in flight.
 
-Fill the tanks, sit in the cockpit, lift the anchor and hold Jump to climb. In space, lock the Pâle, push ahead, brake in time, and come down gently on the gear.
+Fill the tanks, sit in the capsule, lift the anchor and hold Jump to climb. In space, lock the Pâle, push ahead, brake in time, and come down gently on the legs.
+
+## Big ships
+
+- The **ship modules** take several blocks and go end to end. The big rocket engines and the ion drive need power as well as, or in place of, ergol: touch them to the hull of a ship that has a service section.
+- **Ship power view** (comma by default) shows the power of the nearest ship through its hull: green makes it, blue stores it, orange takes it, red lacks it.
+- In Creative, */vehicle spawn albatross* launches a tall rocket, and */vehicle spawn kestrel* a fast ship.
 
 ## Good to know
 

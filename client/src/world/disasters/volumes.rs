@@ -63,6 +63,9 @@ pub const WALL_CLOUD: u32 = 2;
 pub const RAIN_SHAFT: u32 = 3;
 pub const COLUMN: u32 = 4;
 pub const BILLOW: u32 = 5;
+/// The smoke of the engines of the ships (`vehicles::smoke`).
+pub const PAD_CLOUD: u32 = 6;
+pub const TRAIL: u32 = 7;
 
 /// The most volumes drawn, for every disaster together.
 pub const MOST_VOLUMES: usize = 32;
@@ -92,7 +95,7 @@ pub struct Volume {
     /// second, and nothing.
     pub extra: Vec4,
     /// The upright cylinder it lies in, from its foot to its top: its middle along x and z, its
-    /// radius, and nothing.
+    /// radius, and for a trail how lit its newer end is.
     pub bound: Vec4,
 }
 
@@ -118,6 +121,10 @@ pub struct VolumeParams {
 /// world. `None` while none is seen: the pass then draws nothing.
 #[derive(Resource, Clone, Default, ExtractResource)]
 pub struct VolumesDraw(pub Option<(Vec<Volume>, VolumeParams)>);
+
+/// The volumes of others than the disasters, drawn with theirs: the smoke of the engines.
+#[derive(Resource, Clone, Default, Debug)]
+pub struct MoreVolumes(pub Vec<Volume>);
 
 /// The steps of the quality `quality`: through each volume, toward the light (none: the light
 /// is guessed from the height in the volume), and the octaves of the noise.
@@ -340,6 +347,7 @@ pub fn eruption_volumes(spec: &DisasterSpec, seconds: f32, presence: f32, out: &
 pub fn volumes_plugin(app: &mut App) {
     embed_shader!(app, "volumes.wgsl");
     app.init_resource::<VolumesDraw>()
+        .init_resource::<MoreVolumes>()
         .add_plugins(ExtractResourcePlugin::<VolumesDraw>::default())
         .add_systems(OnExit(GameState::Game), stop_drawing_volumes)
         .add_systems(
@@ -389,6 +397,7 @@ fn volumes_draw_system(
     lightning: Option<Res<Lightning>>,
     cameras: Query<&DistanceFog, (With<Camera3d>, Without<PortalCamera>)>,
     mut grounds: Local<HashMap<DisasterId, f32>>,
+    more: Res<MoreVolumes>,
     mut draw: ResMut<VolumesDraw>,
 ) {
     grounds.retain(|id, _| disasters.shown.iter().any(|s| s.spec().id == *id));
@@ -421,6 +430,7 @@ fn volumes_draw_system(
             _ => {}
         }
     }
+    volumes.extend_from_slice(&more.0);
     volumes.truncate(MOST_VOLUMES);
     if volumes.is_empty() {
         if draw.0.is_some() {
