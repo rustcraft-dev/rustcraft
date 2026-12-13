@@ -625,20 +625,21 @@ impl Replica {
 
     /// The messages that tell a client with nothing of the world what this replica holds: its
     /// players announced where they last were, with their views and their motions, and all the
-    /// rest as it was last told, what there is none of too.
+    /// rest as it was last told, what there is none of too. Each state goes with the tick it was
+    /// told of: with a later one, those of the ticks between would be taken for late.
     pub fn opening(&self) -> Vec<ServerToClientMessage> {
         use ServerToClientMessage as M;
         let mut messages = Vec::new();
-        let mut motions = Vec::new();
+        let mut motions: BTreeMap<u64, Vec<PlayerMotion>> = BTreeMap::new();
         for seen in self.players.values() {
             let Some(spawn) = &seen.spawn else {
                 continue;
             };
             let mut spawn = spawn.clone();
-            if let Some((_, motion)) = seen.motion {
+            if let Some((tick, motion)) = seen.motion {
                 spawn.data.position = motion.position;
                 spawn.data.camera_transform.rotation = motion.orientation.rotation();
-                motions.push(motion);
+                motions.entry(tick).or_default().push(motion);
             }
             messages.push(M::PlayerSpawn(spawn));
             if let Some(view) = &seen.view {
@@ -647,33 +648,33 @@ impl Replica {
         }
         messages.push(M::PlayerTeams(self.teams.clone()));
         messages.push(M::PlayerLooks(self.looks.clone()));
-        if !motions.is_empty() {
-            messages.push(M::PlayerSnapshot(PlayerSnapshot {
-                tick: self.tick,
+        messages.extend(motions.into_iter().map(|(tick, others)| {
+            M::PlayerSnapshot(PlayerSnapshot {
+                tick,
                 own: None,
-                others: motions,
-            }));
+                others,
+            })
+        }));
+        let mut mobs: BTreeMap<u64, Vec<MobUpdateEvent>> = BTreeMap::new();
+        for (&id, (tick, mob)) in &self.mobs {
+            let mob = mob.clone();
+            mobs.entry(*tick)
+                .or_default()
+                .push(MobUpdateEvent { id, mob });
         }
-        if !self.mobs.is_empty() {
-            messages.push(M::MobStates(MobStates {
-                tick: self.tick,
-                mobs: (self.mobs.iter())
-                    .map(|(&id, (_, mob))| MobUpdateEvent {
-                        id,
-                        mob: mob.clone(),
-                    })
-                    .collect(),
-            }));
+        let states = |(tick, mobs)| M::MobStates(MobStates { tick, mobs });
+        messages.extend(mobs.into_iter().map(states));
+        let mut items: BTreeMap<u64, Vec<(DroppedItemId, DroppedItemState)>> = BTreeMap::new();
+        for (&id, (tick, item)) in &self.items {
+            items.entry(*tick).or_default().push((id, item.clone()));
         }
-        if !self.items.is_empty() {
-            messages.push(M::DroppedItems(DroppedItemsUpdate {
-                tick: self.tick,
-                upserts: (self.items.iter())
-                    .map(|(&id, (_, item))| (id, item.clone()))
-                    .collect(),
+        messages.extend(items.into_iter().map(|(tick, upserts)| {
+            M::DroppedItems(DroppedItemsUpdate {
+                tick,
+                upserts,
                 removals: Vec::new(),
-            }));
-        }
+            })
+        }));
         messages.push(M::PrimedTnts(self.tnts.clone()));
         messages.push(M::ChestLids(self.lids.clone()));
         messages.push(M::PortalUpdates(self.portals.clone()));
@@ -684,12 +685,12 @@ impl Replica {
         for view in self.vehicles.values() {
             messages.push(M::Vehicles(VehicleNews::Spawned(view.clone())));
         }
-        if !self.vehicle_motions.is_empty() {
-            messages.push(M::VehicleMotions(VehicleMotions {
-                tick: self.tick,
-                motions: self.vehicle_motions.values().map(|(_, m)| *m).collect(),
-            }));
+        let mut motions: BTreeMap<u64, Vec<VehicleMotion>> = BTreeMap::new();
+        for &(tick, motion) in self.vehicle_motions.values() {
+            motions.entry(tick).or_default().push(motion);
         }
+        let moved = |(tick, motions)| M::VehicleMotions(VehicleMotions { tick, motions });
+        messages.extend(motions.into_iter().map(moved));
         messages.extend(self.weather.map(M::WeatherSet));
         let movers = MoversMessage::All(self.movers.values().cloned().collect());
         let disasters = self.disasters.values().flatten().map(FeatureCodec::encode);
@@ -812,9 +813,20 @@ impl Tape {
             *at = Some(frame.at);
         }
         let quiet = frame.messages.is_empty() && frame.map == MapChanges::default();
-        let soon = |last: &Frame| frame.at - last.at < SHORTEST_FRAME;
-        if quiet && self.frames.back().is_some_and(soon) {
-            return;
+        if let Some(last) = self.frames.back_mut().filter(|_| quiet) {
+            // of two frames of one moment, the picture is the second one: what the tape leaves
+            // out, a state of this client's player alone, may have moved the time drawn
+            if frame.at == last.at {
+                *last = Frame {
+                    messages: std::mem::take(&mut last.messages),
+                    map: std::mem::take(&mut last.map),
+                    ..frame
+                };
+                return;
+            }
+            if frame.at - last.at < SHORTEST_FRAME {
+                return;
+            }
         }
         let oldest = frame.at - KEEP_SECONDS;
         self.unloaded += frame.map.unloaded.len();
@@ -1271,6 +1283,36 @@ pub(crate) mod tests {
             _ => None,
         });
         assert_eq!(announced, Some(5.0));
+    }
+
+    /// The mobs told of a tick, its players not yet: their states of that tick, which come after,
+    /// are not late ones.
+    #[test]
+    fn an_opening_tells_each_state_with_its_own_tick() {
+        let mut replica = Replica::default();
+        replica.apply(&spawn(2));
+        replica.apply(&snapshot(60, vec![motion(2, 1.0)]));
+        let mob = shared::world::ServerMob::new(shared::world::MobKind::Cow, Vec3::ZERO);
+        replica.apply(&ServerToClientMessage::MobStates(MobStates {
+            tick: 62,
+            mobs: vec![MobUpdateEvent { id: 4, mob }],
+        }));
+        let ticks: Vec<u64> = replica.opening().iter().filter_map(tick_of).collect();
+        assert_eq!(ticks, [60, 62]);
+    }
+
+    /// The clock of a page may stand still from one frame to the next.
+    #[test]
+    fn two_frames_of_one_moment_are_the_second_picture_with_the_news_of_the_first() {
+        let mut tape = tape();
+        tape.record(&snapshot(60, vec![motion(2, 1.0)]));
+        frame(&mut tape, 1.0, 57.9, None);
+        tape.record(&snapshot(61, Vec::new()));
+        frame(&mut tape, 1.0, 58.1, None);
+        let [seen] = &tape.frames().iter().collect::<Vec<_>>()[..] else {
+            panic!("one frame");
+        };
+        assert_eq!((seen.drawn, seen.messages.len()), (Some(58.1), 1));
     }
 
     /// The server tells who is there in its answer to the join alone: a player that came before

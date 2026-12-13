@@ -45,7 +45,7 @@ use crate::mob::Mob;
 use crate::network::pump::NetworkPump;
 use crate::network::SendGameMessageExtension;
 use crate::player::hand::HeldItem;
-use crate::player::interpolation::RemoteMotion;
+use crate::player::interpolation::{RemoteClock, RemoteMotion};
 use crate::player::labels::PlateLook;
 use crate::player::model::{PlayerAnimation, Pose};
 use crate::player::off_hand::OffHandItem;
@@ -456,8 +456,8 @@ struct Duel {
     pace: u32,
     run: u32,
     game: Vec<Drawn>,
-    /// The moment kept last, and how many frames the tape holds of it.
-    kept: (f64, usize),
+    /// The moment kept last, how many frames the tape holds of it, and the time it drew.
+    kept: (f64, usize, Option<f64>),
     /// The frames of the game pictured, by name.
     pictured: Vec<(String, f64)>,
     /// The goals of the duel, with the one played for.
@@ -530,7 +530,7 @@ impl Duel {
             pace,
             run: 0,
             game: Vec::new(),
-            kept: (0.0, 0),
+            kept: (0.0, 0, None),
             pictured: Vec::new(),
             goals: 0,
             started: Instant::now(),
@@ -597,17 +597,19 @@ impl Duel {
     }
 
     /// Keeps what the game draws now, once for each moment: the last frame of it that changed
-    /// anything. The frames a picture takes, at a clock that stands still, change nothing.
+    /// anything. The frames a picture takes, at a clock that stands still, change nothing but by
+    /// what the server sent late.
     fn keep(&mut self) {
         let replays = self.h.world().resource::<Replays>();
         if replays.plays() {
             return;
         }
         let frames = replays.tape.frames();
-        let Some(at) = frames.back().map(|frame| frame.at) else {
+        let Some((at, time)) = frames.back().map(|frame| (frame.at, frame.drawn)) else {
             return;
         };
-        let kept = (at, frames.iter().rev().take_while(|f| f.at == at).count());
+        let count = frames.iter().rev().take_while(|f| f.at == at).count();
+        let kept = (at, count, time);
         if self.kept == kept {
             return;
         }
@@ -1033,13 +1035,15 @@ fn compare(
         ));
     }
     if let Some(player) = through {
-        // through any eyes, the camera is in the head of the player, turned as it looks, and its
-        // hand shows what it holds
+        // through any eyes, the camera is in the head of the player, turned as it looks, unless
+        // the game drew it elsewhere (a roll carries it ahead), and its hand shows what it holds
         let id = if player == DOUBLE { own } else { player };
         let body = &game.players[&id];
         let head = replay.camera.translation - body.place.translation;
         let turned = same_turn(replay.camera.rotation, body.look);
-        if head.xz().length() > 0.5 || !(0.0..1.2).contains(&head.y) || (!own_eyes && !turned) {
+        let as_in_the_game = own_eyes && game.first_person;
+        let in_the_head = head.xz().length() <= 0.5 && (0.0..1.2).contains(&head.y);
+        if !as_in_the_game && (!in_the_head || !own_eyes && !turned) {
             differences.push(format!(
                 "the eyes of {id}: {:?} for a player at {:?} looking {:?}",
                 replay.camera, body.place, body.look
@@ -1086,12 +1090,21 @@ fn compare(
             differences.push(format!("the model of {id} in the picture: {}", body.seen));
         }
     }
-    assert!(
-        differences.is_empty(),
-        "the frame {index} of {} (pass {pass}):\n{}",
-        window.len(),
-        differences.join("\n")
-    );
+    if !differences.is_empty() {
+        let staged = world.resource::<RemoteClock>().staged;
+        let drawn = staged.map(|staged| (staged.tick, staged.frame));
+        let mut others = world.query::<(&Player, &RemoteMotion)>();
+        let newest: Vec<_> = (others.iter(world))
+            .map(|(player, motion)| (player.id, motion.newest().map(|state| state.tick)))
+            .collect();
+        panic!(
+            "the frame {index} of {} (pass {pass}), {} s after it, the others drawn at {drawn:?}, \
+             their last states {newest:?}:\n{}",
+            window.len(),
+            at - window[index].at,
+            differences.join("\n")
+        );
+    }
     *last = Some(replay);
     Some(index)
 }
