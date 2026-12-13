@@ -841,6 +841,17 @@ pub fn establish_authenticated_connection_to_server(
                 // what the world has on, which the menus and the HUD follow, and its rules
                 commands.insert_resource(message.active_features);
                 commands.insert_resource(message.rules);
+                // what the maps remember of this world
+                let land = crate::ui::hud::minimap::memory::LandKey::of(
+                    origin.as_deref(),
+                    message.seed,
+                    message.world_cache,
+                );
+                if let Some(land) = land {
+                    commands.insert_resource(land);
+                } else {
+                    commands.remove_resource::<crate::ui::hud::minimap::memory::LandKey>();
+                }
                 // the server waits to hear which chunks of its world are kept
                 if let (Some(key), Some(paths)) = (message.world_cache, paths.as_deref()) {
                     let spawn = message

@@ -25,7 +25,9 @@ use shared::CHUNK_SIZE;
 
 use super::colors::MinimapColors;
 use super::compose::{compose_changes, compose_world, UNLOADED};
+use super::face::MinimapFace;
 use super::markers::{arrow_image, chevron_image, MarkLook, MinimapArrow, DOT_SIZE};
+use super::memory::{FarLand, LandMemory};
 use super::surface::MinimapSurface;
 use super::MinimapCoords;
 use crate::input::data::GameAction;
@@ -44,10 +46,10 @@ use crate::ui::widgets::scroll::scroll_steps;
 pub const WORLD_MAP_TITLE: &str = "map.title";
 
 /// The logical px a block takes on the world map, from the farthest view to the nearest.
-pub const SCALES: [f32; 4] = [1.0, 2.0, 4.0, 8.0];
+pub const SCALES: [f32; 6] = [0.25, 0.5, 1.0, 2.0, 4.0, 8.0];
 
 /// The index in `SCALES` the world map opens at, until the player zooms.
-const FIRST_SCALE: usize = 1;
+const FIRST_SCALE: usize = 3;
 
 /// How often the open map is drawn again at most while the world comes in around the player.
 const REDRAW_EVERY: Duration = Duration::from_millis(250);
@@ -92,6 +94,10 @@ pub struct WorldMapView;
 #[derive(Component)]
 pub struct WorldMapPicture;
 
+/// The image of the land remembered (`memory`), under that of the world.
+#[derive(Component)]
+pub struct WorldMapFar;
+
 /// The arrow of the player on the world map.
 #[derive(Component)]
 pub struct WorldMapArrow;
@@ -133,6 +139,9 @@ struct WorldMapChevron;
 #[derive(Resource)]
 pub struct WorldMap {
     pub handle: Handle<Image>,
+    /// The land remembered around the player, and its image.
+    pub far: FarLand,
+    far_handle: Handle<Image>,
     /// The image of the arrow of the player, and its size in logical px.
     arrow: (Handle<Image>, Vec2),
     /// The image of the chevron of a player held at the edge of the view, pointing north.
@@ -181,9 +190,12 @@ pub fn start_world_map(mut images: ResMut<Assets<Image>>, mut commands: Commands
         RenderAssetUsages::default(),
     );
     image.sampler = ImageSampler::nearest();
+    let far_handle = images.add(image.clone());
     let handle = images.add(image);
     commands.insert_resource(WorldMap {
         handle,
+        far: FarLand::default(),
+        far_handle,
         arrow: arrow_image(&mut images),
         chevron: chevron_image(&mut images),
         scale: FIRST_SCALE,
@@ -245,6 +257,17 @@ pub fn spawn_world_map(
         .observe(super::cartography::mark_on_click)
         .observe(zoom_world_map_with_the_wheel)
         .id();
+    commands.spawn((
+        WorldMapFar,
+        ImageNode::new(map.far_handle.clone()),
+        Node {
+            position_type: PositionType::Absolute,
+            ..default()
+        },
+        Visibility::Hidden,
+        Pickable::IGNORE,
+        ChildOf(view),
+    ));
     let picture = commands
         .spawn((
             WorldMapPicture,
@@ -433,7 +456,11 @@ pub fn from_view_centre(
 /// `focus` kept within the image of the world, so that the map is never dragged away from it.
 fn keep_on_the_world(focus: Vec2, map: &WorldMap) -> Vec2 {
     let corner = map.corner.as_vec2();
-    focus.clamp(corner, corner + map.size.as_vec2().max(Vec2::ZERO))
+    let mut world = Rect::from_corners(corner, corner + map.size.as_vec2());
+    if !map.far.is_empty() {
+        world = world.union(map.far.rect());
+    }
+    focus.clamp(world.min, world.max)
 }
 
 /// Where the top-left corner of the image goes in a view of `view` logical px centred on the
@@ -451,11 +478,30 @@ pub fn draw_world_map(
     map: Option<ResMut<WorldMap>>,
     surface: Option<Res<MinimapSurface>>,
     colors: Option<Res<MinimapColors>>,
+    (memory, face, player): (
+        Option<Res<LandMemory>>,
+        Option<Res<MinimapFace>>,
+        Query<&Transform, With<CurrentPlayerMarker>>,
+    ),
+    opened: Query<(), Added<WorldMapRoot>>,
     mut images: ResMut<Assets<Image>>,
 ) {
     let (Some(mut map), Some(surface), Some(colors)) = (map, surface, colors) else {
         return;
     };
+    // the land remembered, when the map opens and now and then while it grows
+    if let (Some(memory), Ok(player)) = (memory, player.single()) {
+        let now = time.elapsed();
+        let land = face.as_ref().map_or(Some(0), |face| face.land());
+        if !opened.is_empty() || map.far.is_stale(&memory, land, now) {
+            map.far = FarLand::of(&memory, &surface, land, player.translation, now);
+            if let Some(mut image) = images.get_mut(&map.far_handle) {
+                map.far.paint(&mut image);
+            }
+            // what it shows is let through where nothing is loaded
+            map.drawn = None;
+        }
+    }
     // in new colours, the content read again: all of it
     if colors.is_changed() {
         map.drawn = None;
@@ -503,6 +549,7 @@ pub fn draw_world_map(
             map.columns = surface.changes().map(|(column, _)| column).collect();
         }
     }
+    map.far.let_through(&surface, corner, size, pixels);
     map.corner = corner;
     map.size = size;
     map.drawn = Some((surface.revision, now));
@@ -530,6 +577,7 @@ pub struct PlayerMarks<'w, 's> {
             Without<WorldMapPicture>,
             Without<WorldMapArrow>,
             Without<WorldMapDot>,
+            Without<WorldMapFar>,
         ),
     >,
     chevrons: Query<'w, 's, &'static mut UiTransform, With<WorldMapChevron>>,
@@ -688,14 +736,29 @@ pub fn place_world_map(
     mut commands: Commands,
     (map, surface): (Option<Res<WorldMap>>, Option<Res<MinimapSurface>>),
     views: Query<(Entity, &ComputedNode), With<WorldMapView>>,
-    mut pictures: Query<(Entity, &mut Node, &mut Visibility), With<WorldMapPicture>>,
+    mut pictures: Query<
+        (Entity, &mut Node, &mut Visibility),
+        (With<WorldMapPicture>, Without<WorldMapFar>),
+    >,
+    mut fars: Query<(&mut Node, &mut Visibility), With<WorldMapFar>>,
     player: Query<&Transform, With<CurrentPlayerMarker>>,
     mut players: PlayerMarks,
     mobs: Query<(Entity, &GlobalTransform), With<MobRoot>>,
-    mut arrows: Query<&mut Node, (With<WorldMapArrow>, Without<WorldMapPicture>)>,
+    mut arrows: Query<
+        &mut Node,
+        (
+            With<WorldMapArrow>,
+            Without<WorldMapPicture>,
+            Without<WorldMapFar>,
+        ),
+    >,
     mut dots: Query<
         (Entity, &WorldMapDot, &mut Node),
-        (Without<WorldMapPicture>, Without<WorldMapArrow>),
+        (
+            Without<WorldMapPicture>,
+            Without<WorldMapArrow>,
+            Without<WorldMapFar>,
+        ),
     >,
     mut shown: Local<EntityHashMap<Vec2>>,
     mut shown_players: Local<EntityHashMap<PlayerMarkAt>>,
@@ -716,6 +779,17 @@ pub fn place_world_map(
     let corner = picture_corner(map.corner, focus, view, block_px);
     let size = map.size.as_vec2() * block_px;
     set_rect(&mut node, corner, size);
+    for (mut node, mut visibility) in &mut fars {
+        let far = map.far.rect();
+        visibility.set_if_neq(if map.far.is_empty() {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
+        // beside the image of the world to the px
+        let at = corner + (far.min - map.corner.as_vec2()) * block_px;
+        set_rect(&mut node, at, far.size() * block_px);
+    }
 
     // in percent of the image, so that the markers move and scale with it
     let at = |position: Vec3| {
@@ -905,7 +979,9 @@ mod tests {
             handle: Handle::default(),
             arrow: (Handle::default(), Vec2::ONE),
             chevron: Handle::default(),
-            scale: 1,
+            far: FarLand::default(),
+            far_handle: Handle::default(),
+            scale: FIRST_SCALE,
             focus: None,
             corner: IVec2::splat(-64),
             size: UVec2::splat(128),
@@ -1001,7 +1077,9 @@ mod tests {
             handle: Handle::default(),
             arrow: (Handle::default(), Vec2::ONE),
             chevron: Handle::default(),
-            scale: 1,
+            far: FarLand::default(),
+            far_handle: Handle::default(),
+            scale: FIRST_SCALE,
             focus: None,
             corner: IVec2::splat(-64),
             size: UVec2::splat(128),

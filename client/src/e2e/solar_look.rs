@@ -13,6 +13,7 @@ use bevy::camera::visibility::RenderLayers;
 use bevy::camera::RenderTarget;
 use bevy::prelude::*;
 use bevy::window::WindowRef;
+use shared::vehicles::flight::Lock;
 use shared::world::solar::{PlanetClock, Solar, View};
 use shared::world::BiomeSet;
 use shared::{DAY_DURATION_IN_TICKS, NOON_IN_DAY};
@@ -20,6 +21,7 @@ use shared::{DAY_DURATION_IN_TICKS, NOON_IN_DAY};
 use super::harness::Harness;
 use super::places::{enter_at, settle_frames, shoot};
 use crate::player::{CurrentPlayerMarker, PlayerBody};
+use crate::ui::hud::minimap::system_map::{MapView, SystemMap};
 use crate::world::celestial::sky_rotation;
 use crate::world::rendering::bench::GPU_FRAMES_MS;
 use crate::world::time::{ClientTime, DayStill};
@@ -148,6 +150,11 @@ impl Stage {
         sky_rotation(tick) * Vec3::Z
     }
 
+    /// The way toward the sun from the Earth, in the axes of space.
+    fn sun_in_space(&self, tick: u64) -> Vec3 {
+        self.solar.sun_way(self.solar.centre, tick as f64)
+    }
+
     /// The middle of the planet of rank `rank` in the open space.
     fn place(&self, rank: usize, tick: u64) -> Vec3 {
         self.solar.place(&self.solar.planets[rank], tick as f64)
@@ -215,7 +222,7 @@ fn the_system_from_the_earth_and_from_space() {
     s.cross("cross_earth_night", tick(0, 0.5), top, down(1.), Vec3::Y);
     // from space
     let centre = s.solar.centre;
-    let sun = Stage::sun(morning);
+    let sun = s.sun_in_space(morning);
     let aside = sun.any_orthonormal_vector();
     let lit = (sun + 0.5 * aside).normalize();
     for (name, from) in [
@@ -304,16 +311,21 @@ fn each_planet_from_its_ground_and_over_its_crossing() {
         let planet = s.solar.planets[rank].clone();
         let axis = planet.orbit.axis;
         // an hour with the sun well up over its top, one with the sun low, one at night
+        let into = |way: Vec3, tick: u64| Solar::planet_turn(&planet, tick as f64).inverse() * way;
+        let sun_over = |tick: u64| {
+            let place = s.solar.place(&planet, tick as f64);
+            into(s.solar.sun_way(place, tick as f64), tick)
+        };
         let when = |height: std::ops::Range<f32>| {
             (0..96)
                 .map(|quarter| tick(3, 0.) + quarter * DAY_DURATION_IN_TICKS / 96)
-                .find(|tick| height.contains(&Stage::sun(*tick).y))
+                .find(|tick| height.contains(&sun_over(*tick).y))
                 .expect("the sun goes up and down")
         };
         let (day, low, night) = (when(0.6..0.9), when(0.05..0.2), when(-0.9..-0.5));
         let eye = home + Vec3::new(8., radius + 30., 8.);
         let over = |s: &Stage, tick: u64| {
-            let earth = s.solar.centre - s.place(rank, tick);
+            let earth = into(s.solar.centre - s.place(rank, tick), tick);
             let flat = earth.with_y(0.).normalize_or(Vec3::X);
             (flat * 0.95 - Vec3::Y * 0.12).normalize()
         };
@@ -323,7 +335,7 @@ fn each_planet_from_its_ground_and_over_its_crossing() {
         }
         // the Earth from there
         let at = s.place(rank, day);
-        let to_earth = (s.solar.centre - at).normalize();
+        let to_earth = into(s.solar.centre - at, day).normalize();
         let side = to_earth.any_orthonormal_vector();
         let out = home + (to_earth + side * 0.5).normalize() * (radius + 45.);
         s.shoot(&format!("{name}_earth_seen"), day, out, to_earth, side);
@@ -344,6 +356,68 @@ fn each_planet_from_its_ground_and_over_its_crossing() {
         let way = (home - edge).normalize();
         s.cross(&format!("{name}_cross"), day, edge, way, axis);
     }
+}
+
+/// The sun where it is a body: from the ground by day, at dusk and through an eclipse, from the
+/// space of the Earth, and from ever nearer.
+#[test]
+#[ignore = "review pictures: UI_SNAPSHOTS=1 BENCH_GPU=1 BENCH_GPU_TIMES=1 cargo test --profile play -p client --lib e2e::solar_look -- --ignored"]
+fn the_sun_from_everywhere() {
+    let mut s = Stage::enter("SolarSun", GROUND);
+    let sun = s.solar.sun.expect("the pack has a sun");
+    for (name, tick) in [("noon", tick(1, 14.)), ("dusk", tick(1, 17.6))] {
+        s.shoot(
+            &format!("sun_{name}"),
+            tick,
+            GROUND,
+            Stage::sun(tick),
+            Vec3::X,
+        );
+    }
+    let top = s.solar.centre + Vec3::Y * s.solar.earth;
+    let hidden = |tick: &u64| {
+        let turn = s.solar.earth_turn(*tick as f64);
+        let place = s.solar.centre + turn * (top - s.solar.centre);
+        let up = Stage::sun(*tick).y > 0.3;
+        s.solar.eclipse(place, *tick as f64) * f32::from(up)
+    };
+    let eclipse = (0..12 * DAY_DURATION_IN_TICKS)
+        .step_by(50)
+        .max_by(|a, b| hidden(a).total_cmp(&hidden(b)))
+        .unwrap();
+    println!("ECLIPSE at {eclipse}: {}", hidden(&eclipse));
+    s.shoot("sun_eclipse", eclipse, GROUND, Stage::sun(eclipse), Vec3::X);
+    let morning = tick(1, 9.5);
+    let way = s.sun_in_space(morning);
+    let aside = way.any_orthonormal_vector();
+    let beside = s.solar.centre + aside * 2500.;
+    s.shoot(
+        "sun_over_the_earth",
+        morning,
+        beside - way * 1500.,
+        way,
+        Vec3::Y,
+    );
+    for far in [12_000., 7000., 4300., 2600., 1960.] {
+        let from = Vec3::new(0.7, 0.3, 0.65).normalize();
+        let eye = sun.centre + from * far;
+        let look = if far < 2000. {
+            (from.cross(Vec3::Y) - from * 0.5).normalize()
+        } else {
+            -from
+        };
+        s.shoot(&format!("sun_at_{far}"), morning, eye, look, Vec3::Y);
+    }
+    s.h.world_mut().resource_mut::<GraphicsSettings>().shaders = ShaderQuality::Off;
+    s.shoot(
+        "sun_plain_noon",
+        tick(1, 14.),
+        GROUND,
+        Stage::sun(tick(1, 14.)),
+        Vec3::X,
+    );
+    let eye = sun.centre + Vec3::new(0.7, 0.3, 0.65).normalize() * 5000.;
+    s.shoot("sun_plain_near", morning, eye, sun.centre - eye, Vec3::Y);
 }
 
 /// The system without the physical sky, its moon behind the rain, and the interface in space.
@@ -379,7 +453,8 @@ fn the_system_without_the_physical_sky_and_behind_the_rain() {
     s.cross("plain_cross_earth", morning, top, way, Vec3::Y);
     for (rank, name) in ["pale", "rouille", "givre"].iter().enumerate() {
         let at = s.place(rank, morning);
-        let from = (Stage::sun(morning) + Stage::sun(morning).any_orthonormal_vector()).normalize();
+        let sun = s.solar.sun_way(at, morning as f64);
+        let from = (sun + sun.any_orthonormal_vector()).normalize();
         s.shoot(
             &format!("plain_{name}"),
             morning,
@@ -397,6 +472,8 @@ fn the_interface_in_the_open_space() {
     for (name, stand) in [
         ("space", Vec3::new(300., 13_000., 200.)),
         ("moon", Vec3::new(258.5, 4460., -756.5)),
+        ("rouille", Vec3::new(-4095.5, 4380., 2048.5)),
+        ("sun", Vec3::new(3000., 25_400., 3800.)),
     ] {
         let mut h = enter_at(
             name,
@@ -412,6 +489,28 @@ fn the_interface_in_the_open_space() {
         h.press(KeyCode::F3);
         h.frames(30);
         h.snapshot(&format!("interface_{name}"));
+        h.press(KeyCode::F3);
+        // the views of the map, the far planet chosen, some days ahead
+        for (view, chosen, days) in [
+            (MapView::System, Lock::Planet(1), 0.),
+            (MapView::System, Lock::Planet(2), 3.5),
+            (MapView::Globe, Lock::Earth, 0.),
+            (MapView::Plan, Lock::Earth, 0.),
+        ] {
+            if name == "space" && view == MapView::Plan {
+                continue;
+            }
+            h.world_mut().resource_mut::<SystemMap>().view = view;
+            h.press(KeyCode::KeyM);
+            h.frames(4);
+            let mut map = h.world_mut().resource_mut::<SystemMap>();
+            map.chosen = chosen;
+            map.ahead = days * DAY_DURATION_IN_TICKS as f64;
+            h.frames(30);
+            h.snapshot(&format!("map_{name}_{view:?}_{days}"));
+            h.press(KeyCode::KeyM);
+            h.frames(4);
+        }
     }
 }
 
@@ -423,7 +522,7 @@ fn what_the_balls_cost_the_gpu() {
     s.h.resize(1920, 1080);
     let morning = tick(1, 9.5);
     let centre = s.solar.centre;
-    let lit = Stage::sun(morning);
+    let lit = s.sun_in_space(morning);
     let aside = lit.any_orthonormal_vector();
     let pale = s.place(0, morning);
     for (name, tick, eye, way) in [

@@ -42,6 +42,8 @@ use crate::world::globe::{Sheets, WIDEST};
 use crate::world::{BlockId, Body, SEA_LEVEL};
 use crate::{CHUNK_SIZE, TICKS_PER_SECOND, WORLD_TICK_RATIO};
 
+pub mod route;
+
 /// How far past the field of a planet its domain goes: one comes into its frame that far from
 /// its ground, where none of its chunks shows yet.
 const DOMAIN_MARGIN: f32 = 120.0;

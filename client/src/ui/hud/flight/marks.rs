@@ -7,10 +7,13 @@ use bevy::prelude::*;
 use bevy::transform::helper::TransformHelper;
 use bevy::window::PrimaryWindow;
 
+use shared::vehicles::flight::Lock;
+
 use super::{body_of, distance_text, name_of, speed_text, text, Motion};
 use crate::camera::CameraController;
-use crate::i18n::trf;
+use crate::i18n::{tr, trf};
 use crate::state::GameState;
+use crate::ui::hud::minimap::system_map::duration;
 use crate::ui::hud::UIMode;
 use crate::ui::theme;
 use crate::vehicles::pilot::{targets, Pilot};
@@ -35,6 +38,8 @@ const CAPTION: f32 = 340.0;
 const NAMES: usize = 6;
 /// Below this speed, in blocks/s, a ship goes nowhere.
 const STILL: f32 = 0.5;
+/// From which speed toward a body the time it takes to come to it is told.
+const ARRIVES_FROM: f32 = 15.0;
 /// The half size of the rings.
 const RING: f32 = 9.0;
 
@@ -45,6 +50,8 @@ pub enum FlightMark {
     Name(usize),
     Ahead,
     Behind,
+    /// Where to head for, beside the sun, when it is on the way.
+    Around,
 }
 
 /// The parts of the mark of the lock.
@@ -142,6 +149,22 @@ pub fn spawn_flight_marks(mut commands: Commands, assets: Res<AssetServer>) {
             }
         });
     }
+    commands
+        .spawn(mark(FlightMark::Around))
+        .with_children(|around| {
+            around.spawn((
+                Node {
+                    border: UiRect::all(px(THICK)),
+                    ..square(RING)
+                },
+                UiTransform::from_rotation(Rot2::degrees(45.0)),
+                BorderColor::all(theme::accent()),
+                Pickable::IGNORE,
+            ));
+            around
+                .spawn((caption(1.5 * RING), Pickable::IGNORE))
+                .with_child((MarkName(FlightMark::Around), text(&assets, theme::accent())));
+        });
     commands
         .spawn(mark(FlightMark::Lock))
         .with_children(|lock| {
@@ -277,7 +300,7 @@ pub fn show_flight_marks(
     let names: Vec<(String, Vec2)> = targets
         .iter()
         .filter(|target| Some(target.lock) != pilot.lock)
-        .filter(|target| !matches!(target.lock, shared::vehicles::flight::Lock::Vehicle(_)))
+        .filter(|target| !matches!(target.lock, Lock::Vehicle(_)))
         .filter(|target| Some(target.lock) != own || target.at.distance(at) > 2.0 * target.radius)
         .filter_map(|target| match place(target.at, target.radius) {
             Place::On(at, radius) => {
@@ -301,12 +324,25 @@ pub fn show_flight_marks(
         (target, place, Motion::beside(target, at, vehicle.velocity))
     });
 
+    // the fire of the sun between the ship and the body: the point to pass by
+    let around = locked
+        .zip(sight.0.as_ref())
+        .filter(|(target, _)| target.lock != Lock::Sun)
+        .and_then(|(target, sight)| {
+            let sun = sight.sun_ball()?.truncate();
+            let by = sight.solar.around_the_heat(at - sun, target.at - sun)?;
+            match place(sun + by, 0.0) {
+                Place::On(at, _) | Place::Beyond(at, _) => Some(at),
+            }
+        });
+
     for (mark, mut node, mut visibility) in &mut marks {
         let at = match *mark {
             FlightMark::Lock => lock.map(|(_, place, _)| match place {
                 Place::On(at, _) | Place::Beyond(at, _) => at,
             }),
             FlightMark::Name(rank) => names.get(rank).map(|(_, at)| *at),
+            FlightMark::Around => around,
             FlightMark::Ahead => toward(velocity),
             FlightMark::Behind => toward(-velocity),
         };
@@ -324,18 +360,34 @@ pub fn show_flight_marks(
             (Some(MarkName(FlightMark::Name(rank))), ..) => {
                 names.get(*rank).map(|(name, _)| name.clone())
             }
+            (Some(MarkName(FlightMark::Around)), ..) => {
+                Some(tr("hud.flight.mark.around").to_string())
+            }
             (Some(_), _, Some((target, ..))) => Some(name_of(blocks, target.lock)),
-            (_, Some(_), Some((_, _, motion))) => Some(trf(
-                if motion.closing >= 0.0 {
-                    "hud.flight.mark.closing"
+            (_, Some(_), Some((_, _, motion))) => {
+                let said = trf(
+                    if motion.closing >= 0.0 {
+                        "hud.flight.mark.closing"
+                    } else {
+                        "hud.flight.mark.leaving"
+                    },
+                    &[
+                        ("distance", &distance_text(motion.height)),
+                        ("speed", &speed_text(motion.closing.abs())),
+                    ],
+                );
+                // how long at this speed, while it is worth telling
+                let left = motion.height / motion.closing.max(STILL);
+                Some(if motion.closing > ARRIVES_FROM && left > 5.0 {
+                    let time = duration(f64::from(left));
+                    format!(
+                        "{said}\n{}",
+                        trf("hud.flight.mark.arrival", &[("time", &time)])
+                    )
                 } else {
-                    "hud.flight.mark.leaving"
-                },
-                &[
-                    ("distance", &distance_text(motion.height)),
-                    ("speed", &speed_text(motion.closing.abs())),
-                ],
-            )),
+                    said
+                })
+            }
             _ => None,
         };
         if let Some(said) = said.filter(|said| text.0 != *said) {
@@ -379,7 +431,7 @@ pub fn show_flight_marks(
             }
         } else {
             // under the mark, or over it where the foot of the window is near; within its sides
-            let high = 2.5 * theme::font_s();
+            let high = 3.5 * theme::font_s();
             let above = at.y + half + high > view.y * (0.5 + ARROW_AT);
             let middle = at.x.clamp(CAPTION / 2.0, view.x - CAPTION / 2.0);
             Node {

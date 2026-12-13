@@ -1,6 +1,5 @@
 //! What the minimap draws over its image: the arrow of the player and its cone of view, turned
-//! by the camera, the marks of the other players and of the mobs, and the coordinates of the
-//! player under it.
+//! by the camera, and the marks of the other players and of the mobs.
 
 use bevy::asset::RenderAssetUsages;
 use bevy::ecs::entity::EntityHashMap;
@@ -10,8 +9,10 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use shared::players::{Player, ViewMode};
 
 use super::compose::MAP_SIZE;
+use super::face::{Kind, MinimapFace};
 use super::surface::MinimapSurface;
-use super::{column_of, MinimapAxis, MinimapCoords, MinimapImage, MinimapView};
+use super::world_map::WorldMapArrow;
+use super::{column_of, MinimapImage, MinimapView};
 use crate::camera::CameraController;
 use crate::mob::{Mob, MobRoot};
 use crate::player::CurrentPlayerMarker;
@@ -266,19 +267,28 @@ pub fn heading(forward: Vec3) -> f32 {
     forward.x.atan2(-forward.z)
 }
 
-/// Turns the arrows, of the minimap and of the world map, the way the camera looks.
+/// Turns the arrows, of the minimap and of the world map, the way the camera looks: over a ball
+/// along its ground, and to the top of the radar, which turns with it.
 pub fn point_minimap_arrow(
     camera: Query<&GlobalTransform, With<CameraController>>,
-    mut arrows: Query<&mut UiTransform, With<MinimapArrow>>,
+    mut arrows: Query<(&mut UiTransform, Has<WorldMapArrow>), With<MinimapArrow>>,
     view_mode: Option<Res<ViewMode>>,
+    face: Option<Res<MinimapFace>>,
 ) {
     let Ok(camera) = camera.single() else {
         return;
     };
     // The way the player looks, which the camera in front of it does not
     let view = view_mode.as_deref().copied().unwrap_or_default();
-    let rotation = Rot2::radians(heading(view.look_direction(camera.forward().into())));
-    for mut transform in &mut arrows {
+    let look = view.look_direction(camera.forward().into());
+    let here = face.map_or(heading(look), |face| face.heading(look));
+    for (mut transform, on_the_world_map) in &mut arrows {
+        let angle = if on_the_world_map {
+            heading(look)
+        } else {
+            here
+        };
+        let rotation = Rot2::radians(angle);
         if transform.rotation != rotation {
             transform.rotation = rotation;
         }
@@ -290,6 +300,20 @@ pub fn point_minimap_arrow(
 pub fn map_offset(position: Vec3, center: IVec2, zoom: i32) -> Vec2 {
     let half = MAP_SIZE as f32 / 2.0;
     Vec2::splat(half) + (position.xz() - center.as_vec2()) / zoom as f32
+}
+
+/// Where something at `position` falls on what the minimap shows, as `map_offset`: none on the far
+/// side of a ball.
+pub fn face_offset(
+    face: Option<&MinimapFace>,
+    position: Vec3,
+    center: IVec2,
+    zoom: i32,
+) -> Option<Vec2> {
+    match face.filter(|face| face.kind != Kind::Plan) {
+        Some(face) => Some(face.place(position)? + MAP_SIZE as f32 / 2.0),
+        None => Some(map_offset(position, center, zoom)),
+    }
 }
 
 /// The top-left corner of a mark of side `size` centred at `offset` on the map, or `None` when
@@ -509,7 +533,11 @@ fn spawn_mark(
 pub fn place_minimap_dots(
     mut commands: Commands,
     settings: Res<InterfaceSettings>,
-    (image, surface): (Option<Res<MinimapImage>>, Option<Res<MinimapSurface>>),
+    (image, surface, face): (
+        Option<Res<MinimapImage>>,
+        Option<Res<MinimapSurface>>,
+        Option<Res<MinimapFace>>,
+    ),
     marks: Option<Res<MarkImages>>,
     assets: Option<Res<AssetServer>>,
     view: Query<(Entity, Option<&ComputedNode>), With<MinimapView>>,
@@ -538,7 +566,23 @@ pub fn place_minimap_dots(
     let zoom = image.blocks_per_pixel();
     // where the mark of every target the map shows goes
     shown.clear();
+    let face = face.as_deref();
     for (entity, transform, other) in &others {
+        if face.is_some_and(|face| face.kind != Kind::Plan) {
+            // no edge to be held at: on the ball or the radar, or nowhere
+            let at = face_offset(face, other.position, center, zoom);
+            let corner = at.and_then(|at| dot_corner(at, MarkLook::Player.size(), false));
+            if let Some(corner) = corner {
+                let mark = Shown {
+                    corner,
+                    look: MarkLook::Player,
+                    angle: 0.0,
+                    label: other.name.clone(),
+                };
+                shown.insert(entity, mark);
+            }
+            continue;
+        }
         // beside the player, on a round world
         let at = surface
             .as_ref()
@@ -573,8 +617,8 @@ pub fn place_minimap_dots(
         } else {
             MarkLook::Passive
         };
-        let offset = map_offset(transform.translation(), center, zoom);
-        if let Some(corner) = dot_corner(offset, look.size(), false) {
+        let offset = face_offset(face, transform.translation(), center, zoom);
+        if let Some(corner) = offset.and_then(|at| dot_corner(at, look.size(), false)) {
             shown.insert(
                 entity,
                 Shown {
@@ -644,31 +688,6 @@ pub fn place_minimap_dots(
         if let Some(mut here) = shown.remove(&target) {
             here.corner = snapped(here.corner, pixel);
             spawn_mark(&mut commands, target, &here, view, &font, chevron);
-        }
-    }
-}
-
-/// Writes the coordinates of the player in whole blocks: under the minimap, one by axis, and on
-/// one line on the world map.
-pub fn write_minimap_coords(
-    player: Query<&Transform, With<CurrentPlayerMarker>>,
-    mut coords: Query<&mut Text, With<MinimapCoords>>,
-    mut axes: Query<(&MinimapAxis, &mut Text), Without<MinimapCoords>>,
-) {
-    let Ok(player) = player.single() else {
-        return;
-    };
-    let block = player.translation.floor().as_ivec3();
-    let line = format!("X {}  Y {}  Z {}", block.x, block.y, block.z);
-    for mut text in &mut coords {
-        if text.0 != line {
-            text.0.clone_from(&line);
-        }
-    }
-    for (MinimapAxis(axis), mut text) in &mut axes {
-        let value = block[*axis].to_string();
-        if text.0 != value {
-            text.0 = value;
         }
     }
 }

@@ -181,6 +181,18 @@ impl MinimapSurface {
         self.tiles.contains_key(&column)
     }
 
+    /// The column of chunks of the map the column `shown` shows, and the way from there to where
+    /// it is shown.
+    pub fn source(&self, shown: IVec2) -> Option<(IVec2, Option<Seam>)> {
+        let tile = self.tiles.get(&shown)?;
+        Some((tile.from, tile.seam))
+    }
+
+    /// The way from the point `at` of the map to where it is shown: none where it is.
+    pub fn way_shown(&self, at: Vec3) -> Option<Seam> {
+        self.globes.unfolding(self.from, at)
+    }
+
     /// Every column of chunks held, with the `revision` its cells last changed at: those of a
     /// column that came in since a revision count as changed since then.
     pub fn changes(&self) -> impl Iterator<Item = (IVec2, u64)> + '_ {

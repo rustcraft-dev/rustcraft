@@ -10,13 +10,12 @@ use shared::CHUNK_SIZE;
 
 use super::colors::compute_minimap_colors;
 use super::markers::{place_minimap_dots, point_minimap_arrow};
+use super::readout::write_minimap_coords;
 use super::surface::MinimapSurface;
 use super::world_map::{
     draw_world_map, place_world_map, spawn_world_map, start_world_map, WorldMap,
 };
-use super::{
-    draw_minimap, spawn_minimap, start_minimap_surface, write_minimap_context, write_minimap_coords,
-};
+use super::{draw_minimap, spawn_minimap, start_minimap_surface, write_minimap_context};
 use crate::camera::CameraController;
 use crate::mob::{Mob, MobRoot};
 use crate::player::CurrentPlayerMarker;

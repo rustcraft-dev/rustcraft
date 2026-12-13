@@ -3,14 +3,17 @@
 
 use std::time::Duration;
 
+use accesskit::Role;
 use bevy::prelude::*;
 use shared::players::game_mode::GameMode;
+use shared::vehicles::flight::Lock;
 use shared::vehicles::VehicleId;
 use shared::world::solar::{moon_orbit, Frame};
 use shared::DAY_DURATION_IN_TICKS;
 
 use super::game::enter_world;
-use super::harness::{Harness, SERVER};
+use super::harness::{Harness, SCREEN, SERVER};
+use super::locator::Locator as L;
 use super::mobs::look_at;
 use super::places::{copy_mods, settle};
 use super::seed::GameFolder;
@@ -20,6 +23,9 @@ use crate::constants::VIDEO_SETTINGS_PATH;
 use crate::input::data::GameAction;
 use crate::network::TEST_PACKS_FOLDER;
 use crate::state::KeyMap;
+use crate::ui::hud::minimap::system_map::{SystemMap, SystemPane};
+use crate::ui::hud::minimap::world_map::WorldMapRoot;
+use crate::vehicles::pilot::Pilot;
 use crate::world::arrival::Arriving;
 use crate::world::solar::{Sight, SolarSight};
 use crate::world::ClientWorldMap;
@@ -46,6 +52,46 @@ const SHUTTLE: &str = r#"(
     ],
     origin: (2, 1, 2),
 )"#;
+
+/// The bugs caught: the views of the system shut behind the plan or out of the window, a body one
+/// cannot choose, or a way there never told.
+#[test]
+fn the_map_shows_the_system_and_the_way_to_the_body_clicked() {
+    let mut h = space_world("SystemMap", 1000);
+    h.press(KeyCode::KeyM);
+    h.wait_for(&L::marker::<WorldMapRoot>(), SCREEN);
+    let pane = L::marker::<SystemPane>();
+    assert!(!h.is_visible(&pane), "the plan of the land first");
+    h.click(&L::role_lang(Role::RadioButton, "map.view.system"));
+    h.wait_for(&pane, SCREEN);
+    h.frames(4);
+    h.assert_layout_sane();
+
+    // the planets are drawn somewhere, where a click chooses them
+    let view = h.rect_of(&pane);
+    let far = {
+        let w = h.world();
+        let (sight, map) = (sight(w), w.resource::<SystemMap>());
+        let far = sight.solar.planets.len() - 1;
+        let lock = Lock::Planet(far as u8);
+        (lock, map.shown_at(sight, view.size(), lock))
+    };
+    let (lock, at) = far;
+    h.click_at(view.min + at);
+    h.frames(4);
+    assert_eq!(h.world().resource::<SystemMap>().chosen, lock);
+
+    // locked from there, for the ship flown next
+    h.click(&L::role_lang(Role::Button, "map.system.lock"));
+    h.frames(2);
+    assert_eq!(h.world().resource::<Pilot>().lock, Some(lock));
+    h.click(&L::role_lang(Role::RadioButton, "map.view.globe"));
+    h.frames(4);
+    assert!(h.is_visible(&pane));
+    h.click(&L::role_lang(Role::RadioButton, "map.view.plan"));
+    h.frames(4);
+    assert!(!h.is_visible(&pane));
+}
 
 /// A game in Creative, flying, in a world with the pack of Space entered at `start`, the
 /// blueprint of the shuttle in its folder.
@@ -259,7 +305,10 @@ fn a_ship_flies_to_the_moon_and_back_with_its_pilot_in_its_seat() {
     let place = {
         let sight = sight(h.world());
         let way = sight.solar.place(&sight.solar.planets[0], sight.time) - sight.solar.centre;
-        let column = sight.solar.column_under(way.normalize(), IVec2::ZERO);
+        let column = {
+            let over = sight.solar.earth_turn(sight.time).inverse() * way.normalize();
+            sight.solar.column_under(over, IVec2::ZERO)
+        };
         assert!(
             shared::world::Solar::anchor_of(column.x, column.y) == IVec2::ZERO,
             "the moon is over the spawn: {column}"

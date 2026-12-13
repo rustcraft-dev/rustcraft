@@ -7,6 +7,7 @@ use shared::claude::ThreadId;
 
 use super::crew::{Builder, Crew};
 use crate::player::CurrentPlayerMarker;
+use crate::ui::hud::minimap::face::{Kind, MinimapFace};
 use crate::ui::hud::minimap::markers::{dot_corner, map_offset};
 use crate::ui::hud::minimap::{column_of, MinimapImage, MinimapView};
 use crate::ui::settings::{InterfaceSettings, MinimapChoice};
@@ -24,13 +25,14 @@ pub struct SiteMark(pub ThreadId);
 pub(super) fn place_site_marks(
     crew: Res<Crew>,
     settings: Res<InterfaceSettings>,
-    image: Option<Res<MinimapImage>>,
+    (image, face): (Option<Res<MinimapImage>>, Option<Res<MinimapFace>>),
     view: Query<Entity, With<MinimapView>>,
     player: Query<&Transform, With<CurrentPlayerMarker>>,
     mut marks: Query<(Entity, &SiteMark, &mut UiTransform)>,
     mut commands: Commands,
 ) {
-    let shown = settings.minimap != MinimapChoice::Off;
+    let plan = face.is_none_or(|face| face.kind == Kind::Plan);
+    let shown = settings.minimap != MinimapChoice::Off && plan;
     let ready = image.zip(view.single().ok()).zip(player.single().ok());
     let Some(((image, view), player)) = ready.filter(|_| shown) else {
         for (mark, ..) in &marks {

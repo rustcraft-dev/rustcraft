@@ -23,7 +23,8 @@ use shared::world::{BlockId, ItemId, ItemType};
 
 use super::colors::MinimapColors;
 use super::compose::shade;
-use super::markers::{dot_corner, map_offset};
+use super::face::{Kind, MinimapFace};
+use super::markers::{dot_corner, face_offset};
 use super::surface::MinimapSurface;
 use super::world_map::{from_view_centre, WorldMap, WorldMapPicture, WorldMapView};
 use super::{column_of, MinimapImage, MinimapView};
@@ -42,6 +43,7 @@ use crate::ui::widgets::dialog::{
 use crate::ui::widgets::hints::Hint;
 use crate::ui::widgets::raised_bevel;
 use crate::ui::widgets::text_field::{spawn_text_field, value_of, TextField};
+use crate::world::solar::SolarSight;
 use crate::world::{BlockChanged, ChunkLoadEvent, ClientWorldMap};
 
 /// The colour of the paper, where its holders never went.
@@ -482,6 +484,7 @@ fn place_minimap_marks(
     mut commands: Commands,
     cartography: Res<Cartography>,
     (image, surface): (Option<Res<MinimapImage>>, Option<Res<MinimapSurface>>),
+    (face, sight): (Option<Res<MinimapFace>>, Option<Res<SolarSight>>),
     view: Query<Entity, With<MinimapView>>,
     player: Query<&Transform, With<CurrentPlayerMarker>>,
     mut marks: Query<(Entity, &mut Node, &mut Visibility), With<MinimapMark>>,
@@ -514,8 +517,16 @@ fn place_minimap_marks(
     let zoom = image.blocks_per_pixel();
     for ((_, mut node, mut visibility), mark) in marks.iter_mut().zip(&spawned.1) {
         let at = surface.as_ref().map_or(mark.at, |s| s.shown(mark.at));
-        let offset = map_offset(at, center, zoom);
-        match dot_corner(offset, super::markers::DOT_SIZE, mark.held()) {
+        let face = face.as_deref();
+        // those of another body are nowhere here
+        let offset = sight
+            .as_ref()
+            .and_then(|sight| sight.0.as_ref())
+            .is_none_or(|sight| sight.solar.frame_of(mark.at) == sight.frame)
+            .then(|| face_offset(face, at, center, zoom))
+            .flatten();
+        let held = mark.held() && face.is_none_or(|face| face.kind == Kind::Plan);
+        match offset.and_then(|at| dot_corner(at, super::markers::DOT_SIZE, held)) {
             Some(corner) => {
                 // the corner of a dot, and a mark is placed by its centre
                 let centre = corner + Vec2::splat(super::markers::DOT_SIZE / 2.0);

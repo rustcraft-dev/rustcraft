@@ -8,6 +8,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use bevy::window::ExitSystems;
 
 use crate::i18n::tr;
 use crate::input::data::GameAction;
@@ -19,31 +20,43 @@ use crate::ui::hud::codex::biome_name;
 use crate::ui::hud::corner::TopRightColumn;
 use crate::ui::hud::debug::debug_font;
 use crate::ui::hud::debug::in_gameplay;
+use crate::ui::hud::flight::name_of;
 use crate::ui::hud::waiting_room::WaitingRoom;
 use crate::ui::settings::{InterfaceSettings, MinimapChoice};
 use crate::ui::theme;
 use crate::ui::widgets::raised_bevel;
 use crate::world::solar::SolarSight;
+use crate::world::vault_look::solar::ball::BallBakes;
 use crate::world::vault_look::VaultRise;
 use crate::world::{BlockChanged, ChunkLoadEvent, ClientWorldMap, WorldBiomes};
+use shared::players::Player;
+use shared::vehicles::flight::Lock;
 use shared::world::solar::Frame;
 use shared::CHUNK_SIZE;
 
 pub mod cartography;
 pub mod colors;
 pub mod compose;
+pub mod face;
 #[cfg(test)]
 mod goldens;
 pub(crate) mod markers;
+pub mod memory;
+pub mod readout;
 pub mod surface;
+pub mod system_map;
 pub mod world_map;
 
 use colors::{compute_minimap_colors, MinimapColors};
 use compose::{compose, MAP_SIZE, UNLOADED};
-use markers::{
-    place_minimap_dots, point_minimap_arrow, spawn_arrow, write_minimap_coords, PaintedCone,
-};
+use face::{choose_the_face, paint_globe, paint_radar, Kind, MinimapFace};
+use markers::{place_minimap_dots, point_minimap_arrow, spawn_arrow, PaintedCone};
+use memory::{keep_the_land, recall_the_land, remember_the_land, LandMemory};
+use readout::{heat_text, sun_heat, warn_of_the_heat, write_minimap_coords};
 use surface::{MinimapSurface, COLUMNS_PER_FRAME};
+use system_map::{
+    open_system_map, paint_system_map, run_the_days, start_system_map, tell_the_body,
+};
 use world_map::{draw_world_map, place_world_map, start_world_map, world_map_keys, world_map_open};
 
 /// The blocks a pixel of the map shows a column of, from the nearest to the farthest view.
@@ -82,9 +95,16 @@ pub struct MinimapView;
 #[derive(Component)]
 pub struct MinimapCoords;
 
-/// One coordinate of the player under the minimap: 0 for X, 1 for Y, 2 for Z.
+/// One coordinate of the player under the minimap: 0 for X, 1 for Y, 2 for Z, or what stands for
+/// them out of the land (`readout`); and what it is called.
 #[derive(Component)]
 pub struct MinimapAxis(pub usize);
+#[derive(Component)]
+pub struct MinimapAxisName(pub usize);
+
+/// A point of the compass, which the radar has none of.
+#[derive(Component)]
+struct CompassPoint;
 
 /// The name of the biome the player stands in, under the minimap.
 #[derive(Component)]
@@ -131,13 +151,24 @@ impl MinimapImage {
 
 pub fn minimap_plugin(app: &mut App) {
     cartography::cartography_plugin(app);
+    app.init_resource::<MinimapFace>()
+        .init_resource::<LandMemory>();
     app.add_systems(
         OnEnter(GameState::Game),
         (
             compute_minimap_colors,
             start_minimap_surface,
             start_world_map,
+            start_system_map,
+            recall_the_land,
         ),
+    )
+    .add_systems(OnExit(GameState::Game), keep_the_land)
+    .add_systems(
+        Last,
+        keep_the_land
+            .run_if(on_message::<AppExit>)
+            .after(ExitSystems),
     )
     // the colours follow the visibility of the blocks
     .add_systems(
@@ -156,7 +187,15 @@ pub fn minimap_plugin(app: &mut App) {
     // while the Journal shows it
     .add_systems(
         Update,
-        (world_map_keys, draw_world_map, place_world_map)
+        (
+            world_map_keys,
+            draw_world_map,
+            place_world_map,
+            open_system_map,
+            run_the_days,
+            paint_system_map,
+            tell_the_body,
+        )
             .chain()
             .run_if(world_map_open)
             .after(GameSet::UiMode)
@@ -168,11 +207,15 @@ pub fn minimap_plugin(app: &mut App) {
         (
             show_minimap,
             follow_the_world,
+            choose_the_face,
+            remember_the_land,
             draw_minimap,
+            draw_the_face,
             point_minimap_arrow,
             place_minimap_dots,
             write_minimap_coords,
             write_minimap_context,
+            warn_of_the_heat,
         )
             .chain()
             .after(GameSet::Camera)
@@ -268,6 +311,7 @@ pub fn spawn_minimap(
             Val2::percent(0., -50.)
         };
         commands.spawn((
+            CompassPoint,
             node,
             UiTransform::from_translation(centred),
             BackgroundColor(if north { theme::accent() } else { Color::NONE }),
@@ -358,6 +402,7 @@ pub fn spawn_minimap(
             ChildOf(coords),
             children![
                 (
+                    MinimapAxisName(axis),
                     Text::new(name),
                     small(&font, SMALL_FONT_SIZE),
                     TextColor(theme::muted()),
@@ -477,6 +522,8 @@ fn vignette_image() -> Image {
 const VAULT_NAMED_FROM: f32 = 0.5;
 /// The swatch of the Voûte and of the Void: the black of space.
 const SPACE_SWATCH: [u8; 3] = [14, 14, 22];
+/// That of the heat of the sun.
+const HEAT_SWATCH: [u8; 3] = [0xFF, 0x7A, 0x1E];
 
 /// What the minimap names the place of a player `rise` up the vault (`VaultRise`): the
 /// biome of its column, the Voûte or the Void, by its lang key, with its colour.
@@ -487,6 +534,10 @@ pub enum MinimapPlace {
     Void,
     /// Around the planet of that rank in the solar system.
     Planet(usize),
+    /// Out in space, that body the one the minimap tells.
+    Beside(Lock),
+    /// In the heat of the sun, in percent of that which burns.
+    Heat(u32),
 }
 
 impl MinimapPlace {
@@ -507,29 +558,52 @@ impl MinimapPlace {
 fn write_minimap_context(
     player: Query<&Transform, With<CurrentPlayerMarker>>,
     biomes: Option<Res<WorldBiomes>>,
-    (rise, sight): (Option<Res<VaultRise>>, Option<Res<SolarSight>>),
-    image: Option<Res<MinimapImage>>,
+    (rise, sight, world): (
+        Option<Res<VaultRise>>,
+        Option<Res<SolarSight>>,
+        Option<Res<ClientWorldMap>>,
+    ),
+    (image, face): (Option<Res<MinimapImage>>, Option<Res<MinimapFace>>),
     mut texts: ParamSet<(
         Query<&mut Text, With<MinimapBiome>>,
         Query<&mut Text, With<MinimapZoomLabel>>,
     )>,
+    mut points: Query<&mut Visibility, With<CompassPoint>>,
     mut swatches: Query<&mut BackgroundColor, With<MinimapBiomeSwatch>>,
     mut last: Local<Option<(IVec2, MinimapPlace, String)>>,
 ) {
     if let Some(image) = image {
-        let zoom = format!("×{}", image.blocks_per_pixel());
+        let zoom = match face.as_ref().map(|face| face.kind) {
+            Some(Kind::Globe) => tr("minimap.globe").to_string(),
+            Some(Kind::Radar) => tr("minimap.radar").to_string(),
+            _ => format!("×{}", image.blocks_per_pixel()),
+        };
         for mut text in &mut texts.p1() {
             if text.0 != zoom {
                 text.0.clone_from(&zoom);
             }
         }
     }
+    let turns = face.as_ref().is_some_and(|face| face.kind == Kind::Radar);
+    for mut point in &mut points {
+        point.set_if_neq(if turns {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
+    }
     let (Ok(player), Some(biomes)) = (player.single(), biomes) else {
         return;
     };
     let column = column_of(player.translation);
     let sight = sight.as_ref().and_then(|sight| sight.0.as_ref());
+    let heat = sight.map_or(0., |sight| sun_heat(sight, player.translation));
+    let body = face.as_ref().and_then(|face| face.body);
     let place = match sight.map(|sight| sight.frame) {
+        _ if heat > 0. => MinimapPlace::Heat((heat * 100.).round().max(1.) as u32),
+        Some(Frame::Space | Frame::Sun) if body.is_some() => {
+            MinimapPlace::Beside(body.unwrap_or(Lock::Earth))
+        }
         Some(Frame::Planet(rank)) => MinimapPlace::Planet(rank),
         _ => MinimapPlace::at(rise.map_or(0., |rise| rise.0)),
     };
@@ -552,6 +626,11 @@ fn write_minimap_context(
         }
         MinimapPlace::Vault => (tr("minimap.vault").to_string(), SPACE_SWATCH),
         MinimapPlace::Void => (tr("minimap.void").to_string(), SPACE_SWATCH),
+        MinimapPlace::Beside(body) => {
+            let world = world.as_ref().map(|world| name_of(&world.blocks, body));
+            (world.unwrap_or_default(), SPACE_SWATCH)
+        }
+        MinimapPlace::Heat(percent) => (heat_text(percent as f32 / 100.), HEAT_SWATCH),
         MinimapPlace::Planet(rank) => {
             let planet = sight.and_then(|sight| sight.solar.planets.get(rank));
             let key = planet.map_or(String::new(), |planet| format!("planet.{}", planet.id));
@@ -592,20 +671,22 @@ fn show_minimap(
     }
 }
 
-/// Zooms the map in and out on their keys, within `ZOOMS`.
+/// Zooms the map in and out on their keys, within `ZOOMS`, then past them to the ball and the
+/// radar of a world with a solar system.
 fn zoom_minimap(
     keyboard_input: Res<ButtonInput<KeyCode>>,
     key_map: Res<KeyMap>,
     image: Option<ResMut<MinimapImage>>,
+    mut face: ResMut<MinimapFace>,
 ) {
     let Some(mut image) = image else {
         return;
     };
     if is_action_just_pressed(GameAction::MinimapZoomIn, &keyboard_input, &key_map) {
-        image.zoom = image.zoom.saturating_sub(1);
+        face.zoom(&mut image, false);
     }
     if is_action_just_pressed(GameAction::MinimapZoomOut, &keyboard_input, &key_map) {
-        image.zoom = (image.zoom + 1).min(ZOOMS.len() - 1);
+        face.zoom(&mut image, true);
     }
 }
 
@@ -692,6 +773,56 @@ fn follow_the_world(
     }
 }
 
+/// How often the ball and the radar are drawn, in seconds.
+const FACE_EVERY: f32 = 0.08;
+
+/// Draws the ball of the body the player is on, or the radar of the open space.
+#[allow(clippy::too_many_arguments)]
+fn draw_the_face(
+    (settings, time): (Res<InterfaceSettings>, Res<Time>),
+    image: Option<ResMut<MinimapImage>>,
+    (face, sight, bakes): (
+        Res<MinimapFace>,
+        Option<Res<SolarSight>>,
+        Option<Res<BallBakes>>,
+    ),
+    player: Query<&Player, With<CurrentPlayerMarker>>,
+    world: Res<ClientWorldMap>,
+    mut images: ResMut<Assets<Image>>,
+    mut since: Local<f32>,
+) {
+    shared::perf_scope!("client.minimap.face");
+    *since += time.delta_secs();
+    let sight = sight.as_ref().and_then(|sight| sight.0.as_ref());
+    let (Some(mut image), Some(sight), Some(bakes)) = (image, sight, bakes) else {
+        return;
+    };
+    let off = settings.minimap == MinimapChoice::Off || face.kind == Kind::Plan;
+    if off || *since < FACE_EVERY {
+        return;
+    }
+    *since = 0.;
+    // the plan is drawn anew once back
+    image.drawn = None;
+    let Some(mut target) = images.get_mut(&image.handle) else {
+        return;
+    };
+    let Some(pixels) = target.data.as_mut() else {
+        return;
+    };
+    match face.kind {
+        Kind::Globe => paint_globe(&face, sight, &bakes, pixels),
+        _ => {
+            let going = player.single().ok().and_then(|player| {
+                let ship = player.deck?.vehicle;
+                let velocity = world.blocks.vehicles().get(ship)?.velocity;
+                velocity.try_normalize()
+            });
+            paint_radar(&face, sight, &bakes, going, pixels);
+        }
+    }
+}
+
 /// Draws the map again when the player moved to another column, zoomed, or the surface changed,
 /// while it is shown.
 fn draw_minimap(
@@ -700,6 +831,7 @@ fn draw_minimap(
     surface: Option<Res<MinimapSurface>>,
     colors: Option<Res<MinimapColors>>,
     player: Query<&Transform, With<CurrentPlayerMarker>>,
+    face: Option<Res<MinimapFace>>,
     mut images: ResMut<Assets<Image>>,
 ) {
     shared::perf_scope!("client.minimap.draw");
@@ -708,7 +840,8 @@ fn draw_minimap(
     else {
         return;
     };
-    if settings.minimap == MinimapChoice::Off {
+    let plan = face.is_none_or(|face| face.kind == Kind::Plan);
+    if settings.minimap == MinimapChoice::Off || !plan {
         return;
     }
     let state = (
