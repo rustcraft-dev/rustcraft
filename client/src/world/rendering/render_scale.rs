@@ -29,6 +29,7 @@ pub struct ScaledViewCamera;
 
 /// The picture of the world, stretched over the window.
 #[derive(Component)]
+#[require(crate::world::chart::Unbent)]
 struct ScaledViewPicture;
 
 /// The image the player's camera draws into while the render scale is below 100 %, and its

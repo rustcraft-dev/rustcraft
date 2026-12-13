@@ -41,7 +41,8 @@ const FINE_STEP: i32 = 8;
 const FINE_UNDER: i32 = 2048;
 
 /// What stands where its `Transform` says in the picture, on the ball or not: the sky, the
-/// cameras, the chunks, which have a way of their own (`OnBall`).
+/// cameras, the chunks, which have a way of their own (`OnBall`), and what is not in the world (the
+/// picture of the render scale, the scene of a menu).
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct Unbent;
 
@@ -847,6 +848,23 @@ mod tests {
         }
     }
 
+    /// Draws the bodies of `app` as the camera at `eye` sees them over `ball`.
+    fn bend_from(app: &mut App, ball: Arc<Ball>, eye: Vec3) {
+        app.insert_resource(WorldChart {
+            chart: Some(Chart::new(ball, eye)),
+            ..default()
+        })
+        .init_resource::<Bent>()
+        .add_systems(
+            PostUpdate,
+            (
+                bend_the_bodies.before(bevy::transform::systems::mark_dirty_trees),
+                give_the_bodies_back.after(bevy::transform::systems::sync_simple_transforms),
+            )
+                .in_set(TransformSystems::Propagate),
+        );
+    }
+
     #[test]
     fn a_body_is_drawn_in_the_chart_and_stays_where_it_is() {
         let mut app = App::new();
@@ -854,20 +872,8 @@ mod tests {
         map.blocks.set_earth(Some(SMALL));
         let ball = Arc::new(Ball::new(SMALL));
         let eye = Vec3::new(20.0, 70.0, 10.0);
-        app.add_plugins(bevy::transform::TransformPlugin)
-            .insert_resource(WorldChart {
-                chart: Some(Chart::new(ball.clone(), eye)),
-                ..default()
-            })
-            .init_resource::<Bent>()
-            .add_systems(
-                PostUpdate,
-                (
-                    bend_the_bodies.before(bevy::transform::systems::mark_dirty_trees),
-                    give_the_bodies_back.after(bevy::transform::systems::sync_simple_transforms),
-                )
-                    .in_set(TransformSystems::Propagate),
-            );
+        app.add_plugins(bevy::transform::TransformPlugin);
+        bend_from(&mut app, ball.clone(), eye);
         let known = Transform::from_xyz(120.0, 66.0, -90.0);
         let body = app.world_mut().spawn((known, Visibility::default())).id();
         for _ in 0..3 {
@@ -881,5 +887,43 @@ mod tests {
             );
             assert!(drawn.distance(known.translation) > 5.0);
         }
+    }
+
+    /// The bug caught: below 100 % of render scale, the picture of the world lay tilted and off
+    /// the window on black, the farther from the origin the more.
+    #[test]
+    fn the_picture_of_the_render_scale_stays_on_the_window_over_a_round_world() {
+        use crate::world::rendering::render_scale::render_scale_plugin;
+        use crate::world::GraphicsSettings;
+        use bevy::state::app::StatesPlugin;
+        use bevy::window::PrimaryWindow;
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            StatesPlugin,
+            AssetPlugin::default(),
+            bevy::transform::TransformPlugin,
+        ))
+        .init_asset::<Image>()
+        .insert_state(GameState::Game)
+        .insert_resource(GraphicsSettings {
+            render_scale: 50,
+            ..default()
+        })
+        .add_plugins(render_scale_plugin);
+        app.world_mut().spawn((Window::default(), PrimaryWindow));
+        bend_from(
+            &mut app,
+            Arc::new(Ball::new(SMALL)),
+            Vec3::new(120.0, 70.0, -90.0),
+        );
+        for _ in 0..3 {
+            app.update();
+        }
+        let mut pictures = app
+            .world_mut()
+            .query_filtered::<&GlobalTransform, With<Sprite>>();
+        let picture = pictures.single(app.world()).unwrap();
+        assert_eq!(*picture, GlobalTransform::IDENTITY);
     }
 }

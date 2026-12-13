@@ -127,6 +127,7 @@ struct CosmeticCard(&'static str);
 #[derive(Component)]
 struct Mannequin;
 #[derive(Component)]
+#[require(crate::world::chart::Unbent)]
 struct MannequinScene;
 #[derive(Component)]
 struct MannequinArrow;

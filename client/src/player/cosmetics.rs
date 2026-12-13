@@ -143,7 +143,8 @@ impl Motes<'_> {
             DespawnOnExit(GameState::Game),
         ));
         if let Some(layers) = layers {
-            mote.insert(layers.clone());
+            // before the mannequin of the Workshop, not in the world
+            mote.insert((layers.clone(), crate::world::chart::Unbent));
         }
     }
 }
