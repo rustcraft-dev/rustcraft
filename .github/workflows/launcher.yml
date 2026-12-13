@@ -62,6 +62,49 @@ jobs:
       if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
       run: cargo test
 
+  # The launcher on macOS (Apple silicon), the system the Linux job cannot compile its
+  # `cfg(target_os = "macos")` for: clippy, the tests, then its bundle, disk image and update
+  # archive packed around the debug build as archives.yml packs the release
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 60
+
+    defaults:
+      run:
+        working-directory: launcher
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    # The toolchain of rust-toolchain.toml; .cargo/config.toml sets mold and clang for Linux only
+    - name: Install Rust
+      run: rustup toolchain install
+
+    - name: Cache build artifacts
+      id: prepared
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: launcher
+
+    - name: Run clippy
+      run: cargo clippy --all-targets -- -D warnings
+
+    - name: Run tests
+      if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+      run: cargo test
+
+    - name: Pack the launcher
+      if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+      run: |
+        cargo build
+        packaging/macos/package.sh target/debug/rustcraft-launcher 0.0 "$RUNNER_TEMP/packed"
+        tar -tzf "$RUNNER_TEMP/packed/rustcraft-launcher-macos-aarch64.app.tar.gz" \
+          | grep -qx 'Rustcraft Launcher.app/Contents/MacOS/rustcraft-launcher'
+        hdiutil verify "$RUNNER_TEMP/packed/rustcraft-launcher-macos-aarch64.dmg"
+
   # The script of the Windows installer compiles, around a stand-in for the exe: archives.yml
   # builds the real one with each nightly, with the same NSIS
   installer:
