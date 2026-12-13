@@ -60,6 +60,7 @@ impl Mods {
                     self.notices.push(Notice {
                         text: format!("Mod {name} reloaded"),
                         operators_only: false,
+                        timing: false,
                     });
                 }
                 Err(reason) => self.notices.push(Notice::operators(format!(
@@ -94,6 +95,7 @@ impl Mods {
                         self.notices.push(Notice {
                             text,
                             operators_only: false,
+                            timing: false,
                         });
                     }
                 }
@@ -237,6 +239,7 @@ fn warning_notice(pack: &str, warning: String) -> Notice {
     Notice {
         text: format!("Mod {pack}: {warning}"),
         operators_only: true,
+        timing: false,
     }
 }
 

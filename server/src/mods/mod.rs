@@ -104,6 +104,9 @@ pub const INTENT_REACH: f32 = 128.0;
 pub struct Notice {
     pub text: String,
     pub operators_only: bool,
+    /// Whether it only says that a mod was slow, which depends on the machine and changes nothing
+    /// in the game: the log has it, the chat of the players has not.
+    pub timing: bool,
 }
 
 impl Notice {
@@ -113,6 +116,15 @@ impl Notice {
         Self {
             text,
             operators_only: true,
+            timing: false,
+        }
+    }
+
+    /// A notice that a mod took longer than its budget.
+    fn timing(text: String) -> Self {
+        Self {
+            timing: true,
+            ..Self::operators(text)
         }
     }
 }
@@ -1951,6 +1963,9 @@ pub fn flush_system(
     }
     let told: Vec<PlayerId> = operators(&lobby, &permissions, |id| config.is_owner(id)).collect();
     for notice in mods.take_notices() {
+        if notice.timing {
+            continue;
+        }
         if !notice.operators_only {
             send_to_players(&mut server, &lobby, server_chat(notice.text));
         } else if told.is_empty() {

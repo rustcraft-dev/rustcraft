@@ -345,12 +345,12 @@ impl WorldgenMods {
             if took > Duration::from_millis(self.limits.generate_ms)
                 && !pack.told_slow.swap(true, Ordering::Relaxed)
             {
-                self.tell(format!(
+                self.push(Notice::timing(format!(
                     "Mod {}: its generate took {} ms in chunk {chunk_pos}, over its {} ms",
                     pack.name,
                     took.as_millis(),
                     self.limits.generate_ms
-                ));
+                )));
             }
             let spent = std::mem::take(&mut store.data_mut().spent);
             if let Some(over) = spent.over() {
@@ -600,7 +600,7 @@ impl WorldgenMods {
         pack.spares = Mutex::new(instances);
         let took = start.elapsed();
         if let Some(over) = over_budget(&pack.name, "worldgen load", took, self.limits.load_ms) {
-            self.tell(over);
+            self.push(Notice::timing(over));
         }
         Ok(pack)
     }
@@ -750,7 +750,10 @@ impl WorldgenMods {
     }
 
     fn tell(&self, text: String) {
-        let notice = Notice::operators(text);
+        self.push(Notice::operators(text));
+    }
+
+    fn push(&self, notice: Notice) {
         self.notices.lock().expect("the notices").push(notice);
     }
 }

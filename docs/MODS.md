@@ -831,11 +831,11 @@ impl Gameplay for ProbeV3 {
 
 | Limit | Value | Past it |
 |---|---|---|
-| Calls of a gameplay mod in one tick | 20 ms in all | a warning to the operators, at most one a minute |
-| Average of a gameplay mod | 2 ms per tick over 200 ticks | a warning to the operators, at most one a minute |
-| `init`, `load`, `save` | 2000 ms each | a warning to the operators |
-| `generate` | 100 ms per chunk | a warning to the operators, once per load of the worldgen |
-| The load of a worldgen: its `init`, the `surface` calls of its sky well, its `veil` | 2000 ms in all | a warning to the operators |
+| Calls of a gameplay mod in one tick | 20 ms in all | a warning in the log, at most one a minute |
+| Average of a gameplay mod | 2 ms per tick over 200 ticks | a warning in the log, at most one a minute |
+| `init`, `load`, `save` | 2000 ms each | a warning in the log |
+| `generate` | 100 ms per chunk | a warning in the log, once per load of the worldgen |
+| The load of a worldgen: its `init`, the `surface` calls of its sky well, its `veil` | 2000 ms in all | a warning in the log |
 | The birds of a `veil` | 256 | cut to 256 |
 | Memory | 64 MiB per gameplay instance, 64 MiB per worldgen instance | the allocation fails, and the mod traps |
 | State | 1 MiB | refused |
@@ -899,10 +899,10 @@ the first who joins.
 | `Mod <pack>: the state was dropped: it does not decode (<error>)` | a state of another layout |
 | `Mod <pack>: its state is not saved: <reason>` | the save of the world, which keeps the state saved before |
 | `Mod <pack> disabled: <reason>` | a trap |
-| `Mod <pack> took <x> ms in a tick, over its 20 ms` | the budget of a tick, at most once a minute |
-| `Mod <pack> is slow: <x> ms per tick over the last 200 ticks` | the average budget |
-| `Mod <pack>: its <call> took <x> ms, over its 2000 ms` | `init`, `load-state`, `save-state` or `worldgen load` over its budget |
-| `Mod <pack>: its generate took <x> ms in chunk <pos>, over its 100 ms` | a chunk over its budget, once per worldgen mod |
+| `Mod <pack> took <x> ms in a tick, over its 20 ms` | the budget of a tick, at most once a minute (the log only) |
+| `Mod <pack> is slow: <x> ms per tick over the last 200 ticks` | the average budget (the log only) |
+| `Mod <pack>: its <call> took <x> ms, over its 2000 ms` | `init`, `load-state`, `save-state` or `worldgen load` over its budget (the log only) |
+| `Mod <pack>: its generate took <x> ms in chunk <pos>, over its 100 ms` | a chunk over its budget, once per worldgen mod (the log only) |
 | `Mod <pack> went past its quota in a tick: <quotas>; the rest was dropped` | a quota of what leaves the sandbox, at most once a minute (`<quotas>` as `128 messages, 100 log lines`) |
 | `Mod <pack> went past its quota in chunk <pos>: 100 log lines; the rest was dropped` | the lines of a worldgen, once per worldgen mod |
 | `Mod <pack>: its generate gave <n> numbers of no block in chunk <pos>, left as they were` | once per worldgen mod |

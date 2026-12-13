@@ -787,7 +787,7 @@ impl Pack {
             warned: None,
             warned_over: None,
             warned_quota: None,
-            notices: over.into_iter().map(Notice::operators).collect(),
+            notices: over.into_iter().map(Notice::timing).collect(),
         })
     }
 
@@ -885,7 +885,7 @@ impl Pack {
         let took = start.elapsed();
         std::mem::swap(world_map, &mut self.store.get().data_mut().world);
         if let Some(over) = over_budget(&self.name, export, took, self.load_ms) {
-            self.notices.push(Notice::operators(over));
+            self.notices.push(Notice::timing(over));
         }
         result.map_err(|err| {
             let reason = trap_reason(&err, self.store.get().data_mut());
@@ -922,7 +922,7 @@ impl Pack {
         }
         if self.used > Duration::from_millis(self.tick_ms) && !warned_lately(self.warned_over) {
             self.warned_over = Some(now);
-            self.notices.push(Notice::operators(format!(
+            self.notices.push(Notice::timing(format!(
                 "Mod {} took {} ms in a tick, over its {} ms",
                 self.name,
                 self.used.as_millis(),
@@ -940,7 +940,7 @@ impl Pack {
             self.recent.iter().sum::<Duration>().as_secs_f64() * 1e3 / AVERAGE_TICKS as f64;
         if average > self.average_ms && !warned_lately(self.warned) {
             self.warned = Some(now);
-            self.notices.push(Notice::operators(format!(
+            self.notices.push(Notice::timing(format!(
                 "Mod {} is slow: {average:.1} ms per tick over the last {AVERAGE_TICKS} ticks",
                 self.name
             )));

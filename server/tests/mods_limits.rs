@@ -1,4 +1,4 @@
-//! The budget of the mods: a mod that runs too long goes on, and the operators are warned; one
+//! The budget of the mods: a mod that runs too long goes on, and the log alone says so; one
 //! that panics or allocates too much is disabled, told to the operators, and the server goes on.
 //! The probe pack (`fixtures/packs/probe`) misbehaves on demand: `/probe spin <turns>`,
 //! `/probe panic`, `/probe alloc <MiB>`.
@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use bevy_renet::netcode::{ClientAuthentication, NetcodeClientTransport};
 use bevy_renet::RenetClient;
-use server::mods::{is_time_warning, testing, ModLimits, Mods};
+use server::mods::{testing, ModLimits, Mods};
 use server::ServerWorldMap;
 use shared::messages::{
     AuthRegisterRequest, ChatMessageRequest, ClientToServerMessage, ServerToClientMessage,
@@ -132,15 +132,10 @@ impl TestClient {
         }));
     }
 
-    /// Sends `line`, and returns the answer.
+    /// Sends `line`, and returns the next message of the server.
     fn ask(&mut self, line: &str) -> String {
         self.chat(line);
-        loop {
-            let answer = self.wait_for_chat(WAIT_TIMEOUT);
-            if !is_time_warning(&answer) {
-                return answer;
-            }
-        }
+        self.wait_for_chat(WAIT_TIMEOUT)
     }
 
     /// Leaves, which stops the solo server.
@@ -172,7 +167,7 @@ fn probe_mods(limits: ModLimits) -> Mods {
 }
 
 #[test]
-fn a_mod_over_its_budget_goes_on_and_the_operators_are_warned() {
+fn a_mod_over_its_budget_goes_on_and_nobody_reads_it_in_the_chat() {
     let tmp = tempfile::tempdir().unwrap();
     let paths = GameFolderPaths {
         game_folder_path: tmp.path().to_path_buf(),
@@ -205,24 +200,17 @@ fn a_mod_over_its_budget_goes_on_and_the_operators_are_warned() {
 
     // a hundred million turns: a tenth of a second or more
     client.chat("/probe spin 100000000");
-    // the warning of the tick and the answer, in either order, with maybe other warnings of a
-    // loaded machine (its load) between them
-    let (mut warning, mut answer) = (None, None);
-    while warning.is_none() || answer.is_none() {
-        let line = client.wait_for_chat(WAIT_TIMEOUT);
-        if line.starts_with("Mod probe took ") {
-            warning = Some(line);
-        } else if !is_time_warning(&line) {
-            answer = Some(line);
-        }
-    }
-    let warning = warning.unwrap();
-    assert!(
-        warning.ends_with(" ms in a tick, over its 20 ms"),
-        "{warning}"
+    // the lines of the chat come in their order: a warning of that tick would show before the
+    // answer to a later command
+    let lines = [
+        client.wait_for_chat(WAIT_TIMEOUT),
+        client.ask("/probe count"),
+    ];
+    assert_eq!(
+        lines,
+        ["ok", "3"],
+        "it still runs, with no word of its time"
     );
-    assert_eq!(answer.unwrap(), "ok", "its answer");
-    assert_eq!(client.ask("/probe count"), "3", "it still runs");
     client.exit(server);
 }
 
