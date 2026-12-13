@@ -781,31 +781,29 @@ fn the_fps_graph_is_chosen_in_the_menu_and_changed_in_game() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_fps_counter_key_goes_round_its_choices_and_saves_them() {
-    let folder = GameFolder::new().with_world("FpsKey");
-    let mut h = enter_world(folder.clone(), "FpsKey");
+    let mut h = enter_world(GameFolder::new().with_world("FpsKey"), "FpsKey");
     let counter = L::marker::<FpsCounter>();
     let graph = L::marker::<FpsGraph>();
-    let saved = |h: &Harness| {
-        h.saved::<InterfaceSettings>(INTERFACE_SETTINGS_PATH)
-            .fps_counter
-    };
-    assert!(!h.is_visible(&counter));
-
-    h.press(KeyCode::F8);
-    h.frames(2);
-    assert!(h.is_visible(&counter));
-    assert!(!h.is_visible(&graph));
-    assert_eq!(saved(&h), FpsCounterChoice::Number);
-
-    h.press(KeyCode::F8);
-    h.frames(2);
-    assert!(h.is_visible(&graph));
-    assert_eq!(saved(&h), FpsCounterChoice::Graph);
-
-    h.press(KeyCode::F8);
-    h.frames(2);
-    assert!(!h.is_visible(&counter));
-    assert_eq!(saved(&h), FpsCounterChoice::Off);
+    let mut choice = h.world().resource::<InterfaceSettings>().fps_counter;
+    for _ in FpsCounterChoice::ALL {
+        h.press(KeyCode::F8);
+        h.frames(2);
+        choice = choice.next();
+        let saved = h
+            .saved::<InterfaceSettings>(INTERFACE_SETTINGS_PATH)
+            .fps_counter;
+        assert_eq!(saved, choice);
+        assert_eq!(
+            h.is_visible(&counter),
+            choice != FpsCounterChoice::Off,
+            "{choice:?}"
+        );
+        assert_eq!(
+            h.is_visible(&graph),
+            choice == FpsCounterChoice::Graph,
+            "{choice:?}"
+        );
+    }
 }
 
 #[test]

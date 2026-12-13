@@ -29,9 +29,9 @@ use crate::ui::hud::chat::{
 };
 use crate::ui::hud::chat_completion::{Ghost, ModCommands, SuggestionPanel};
 use crate::ui::hud::debug::{DebugOptions, HudRoot};
-use crate::ui::hud::fps_counter::FpsCounter;
 use crate::ui::hud::hotbar::{Hotbar, HotbarItemName};
 use crate::ui::hud::{InventoryRoot, UIMode};
+use crate::ui::settings::InterfaceSettings;
 use crate::ui::theme;
 use crate::world::time::ClientTime;
 
@@ -477,6 +477,8 @@ fn the_chat_sits_above_the_hotbar_and_its_item_name() {
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn typing_in_the_chat_keeps_the_game_keys_quiet() {
     let mut h = enter_world(GameFolder::new().with_world("Quiet"), "Quiet");
+    let fps_counter = |h: &Harness| h.world().resource::<InterfaceSettings>().fps_counter;
+    let counter_before = fps_counter(&h);
     h.press(KeyCode::KeyT);
     // The key that opens the chat is not typed into it
     assert_eq!(h.value_of::<ChatInput>(), "");
@@ -505,7 +507,7 @@ fn typing_in_the_chat_keeps_the_game_keys_quiet() {
     assert!(!h.is_visible(&L::marker::<HudRoot>()));
     assert!(!h.world().resource::<WireframeConfig>().global);
     assert!(!h.world().resource::<DebugOptions>().any_enabled());
-    assert!(!h.is_visible(&L::marker::<FpsCounter>()));
+    assert_eq!(fps_counter(&h), counter_before);
     assert_eq!(h.value_of::<ChatInput>(), "e3");
 
     // Escape closes the chat, and the pause menu does not open
@@ -534,7 +536,7 @@ fn typing_in_the_chat_keeps_the_game_keys_quiet() {
     assert!(!h.is_visible(&L::marker::<HudRoot>()));
     assert!(!h.world().resource::<WireframeConfig>().global);
     assert!(!h.world().resource::<DebugOptions>().any_enabled());
-    assert!(!h.is_visible(&L::marker::<FpsCounter>()));
+    assert_eq!(fps_counter(&h), counter_before);
     h.press(KeyCode::Escape);
     h.press(KeyCode::F3);
     assert!(h.is_visible(&L::marker::<HudRoot>()));

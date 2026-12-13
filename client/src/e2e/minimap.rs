@@ -17,6 +17,7 @@ use crate::ui::hud::minimap::world_map::{
 };
 use crate::ui::hud::minimap::{column_of, MinimapAxis, MinimapImage, MinimapRoot};
 use crate::ui::menus::pause::PauseMenu;
+use crate::ui::settings::{FpsCounterChoice, InterfaceSettings};
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 
 /// The colour of the pixel at the centre of the map, under the player.
@@ -74,7 +75,12 @@ fn the_minimap_draws_the_world_top_right_and_its_key_opens_the_world_map() {
     }
 
     // the FPS counter goes under the map, and a toast under both
-    h.press(KeyCode::F8);
+    for _ in FpsCounterChoice::ALL {
+        if h.world().resource::<InterfaceSettings>().fps_counter == FpsCounterChoice::Number {
+            break;
+        }
+        h.press(KeyCode::F8);
+    }
     h.frames(2);
     let counter = h.rect_of(&L::marker::<FpsCounter>());
     assert!(counter.min.y > map.max.y, "{counter:?} under {map:?}");

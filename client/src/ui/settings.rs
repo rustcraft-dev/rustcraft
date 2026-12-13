@@ -54,9 +54,9 @@ impl UiScaleChoice {
 /// What the FPS counter in the top-right corner of the game shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FpsCounterChoice {
-    #[default]
     Off,
-    /// The frame rate alone.
+    /// The frame rate alone: what a first start shows.
+    #[default]
     Number,
     /// The frame rate, over a graph of the frame times of the last seconds.
     Graph,
@@ -624,11 +624,12 @@ mod tests {
     }
 
     #[test]
-    fn the_fps_counter_is_off_unless_saved_on() {
+    fn the_fps_counter_shows_as_saved_and_its_default_when_not_saved() {
         let paths = temp_paths("interface-fps");
         let file = paths.game_folder_path.join(INTERFACE_SETTINGS_PATH);
         for (content, expected) in [
-            ("(ui_scale: X2)", FpsCounterChoice::Off),
+            ("(ui_scale: X2)", FpsCounterChoice::default()),
+            ("(fps_counter: Off)", FpsCounterChoice::Off),
             ("(fps_counter: Number)", FpsCounterChoice::Number),
             ("(fps_counter: Graph)", FpsCounterChoice::Graph),
         ] {
