@@ -5,6 +5,7 @@
 //! asks it, drops it, and leaves the list in the main world. A new primary window is asked again;
 //! a lost surface keeps its window, and so its list.
 
+use bevy::ecs::system::NonSendMarker;
 use bevy::prelude::*;
 use bevy::render::renderer::{RenderAdapter, RenderInstance};
 use bevy::render::{ExtractSchedule, MainWorld, RenderApp};
@@ -24,8 +25,10 @@ pub fn surface_modes_plugin(app: &mut App) {
 
 type PrimaryWindowHandle = QueryState<(Entity, &'static RawHandleWrapper), With<PrimaryWindow>>;
 
-/// Asks the surface of a new primary window for its present modes, and logs them.
+/// Asks the surface of a new primary window for its present modes, and logs them. It runs on the
+/// main thread, the only one macOS lets make a surface from a window (wgpu panics on another).
 fn read_supported_present_modes(
+    _main_thread: NonSendMarker,
     mut main_world: ResMut<MainWorld>,
     renderer: Option<(Res<RenderInstance>, Res<RenderAdapter>)>,
     mut primary: Local<Option<PrimaryWindowHandle>>,
@@ -75,5 +78,20 @@ fn from_wgpu(mode: wgpu::PresentMode) -> Option<PresentMode> {
         wgpu::PresentMode::Immediate => Some(PresentMode::Immediate),
         wgpu::PresentMode::Mailbox => Some(PresentMode::Mailbox),
         wgpu::PresentMode::AutoVsync | wgpu::PresentMode::AutoNoVsync => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// macOS allows a surface to be made from a window on the main thread only: anywhere else,
+    /// the game panics at launch. Linux and Windows allow any thread, hence this check of the
+    /// system itself.
+    #[test]
+    fn the_surface_is_made_on_the_main_thread() {
+        let mut system = IntoSystem::into_system(read_supported_present_modes);
+        system.initialize(&mut World::new());
+        assert!(!system.is_send());
     }
 }
