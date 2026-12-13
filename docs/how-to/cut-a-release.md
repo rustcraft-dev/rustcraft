@@ -182,9 +182,11 @@ tag (null for a tag from before `crates/protocol/changes/`). The `index` job of 
 after each nightly, and `launcher-index.yml` when a release is published by hand, or by hand
 (`gh workflow run launcher-index.yml`). `--dry-run PATH` writes it locally and uploads nothing.
 
-The launcher's version is `0.N`, counted by `tools/dev/launcher_version.py` from the commits that
-touch `launcher/` (the `launcher-version` job of `archives.yml`, which needs the whole history:
-`fetch-depth: 0`), so a nightly that leaves the launcher alone offers no new one. The launchers
+The launcher's version is `0.N`, resolved by `tools/dev/launcher_version.py` from the newest
+`launcher-v0.N` tag reachable from the commit (the `launcher-version` job of `archives.yml`, which
+needs the commit history and tags: `fetch-depth: 0`, `fetch-tags: true`): it stays `0.N` while
+`launcher/` has not changed since that tag, and moves to `0.(N+1)` once `launcher/` differs from it
+— by one per published release. The launchers
 installed replace themselves with a newer one at start (`launcher/README.md`, "Its version and its
 updates"), and only with a binary signed by the secret `LAUNCHER_SIGNING_KEY` (PEM, PKCS#8, made by
 `openssl genpkey -algorithm ed25519`): the `publish` job signs the binaries, the AppImage and the macOS bundle with it before

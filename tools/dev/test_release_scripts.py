@@ -635,28 +635,45 @@ class LauncherVersion(unittest.TestCase):
             git("commit", "-q", "-m", path)
             return git("rev-parse", "HEAD")
 
-        return root, commit
+        return root, commit, git
 
-    def test_the_number_grows_with_each_commit_of_the_launcher_and_only_then(self):
-        root, commit = self.repository()
-        commit("launcher/before.rs")
-        base = commit("README.md")
-        self.assertEqual(launcher_version.launcher_version(root, base), "0.1")
+    def test_the_version_moves_by_one_per_release_only_when_the_launcher_changes(self):
+        root, commit, git = self.repository()
         commit("launcher/src/main.rs")
-        first = launcher_version.launcher_version(root, base)
-        self.assertEqual(first, "0.2")
+        git("tag", "launcher-v0.3")
+        self.assertEqual(launcher_version.launcher_version(root), "0.3")
         # a night that does not touch the launcher offers no new one
         commit("shared/lib.rs")
-        self.assertEqual(launcher_version.launcher_version(root, base), first)
+        self.assertEqual(launcher_version.launcher_version(root), "0.3")
+        # several commits in launcher/ before the next release move the version by one only
+        commit("launcher/src/main.rs")
+        self.assertEqual(launcher_version.launcher_version(root), "0.4")
         commit("launcher/README.md")
-        later = launcher_version.launcher_version(root, base)
-        self.assertEqual(later, "0.3")
+        self.assertEqual(launcher_version.launcher_version(root), "0.4")
+        # an annotated tag for that release freezes 0.4 until launcher/ changes again
+        git("tag", "-a", "launcher-v0.4", "-m", "v0.4")
+        self.assertEqual(launcher_version.launcher_version(root), "0.4")
+        commit("launcher/src/main.rs")
+        self.assertEqual(launcher_version.launcher_version(root), "0.5")
 
-    def test_a_history_without_the_base_is_refused_rather_than_counted_wrong(self):
-        root, commit = self.repository()
+    def test_the_newest_merged_tag_wins_numerically(self):
+        root, commit, git = self.repository()
+        commit("launcher/src/main.rs")
+        git("tag", "launcher-v0.9")
+        commit("launcher/src/main.rs")
+        git("tag", "launcher-v0.10")
+        at_ten = commit("shared/lib.rs")
+        # a newer tag ahead of head is not counted when building an older commit
+        commit("launcher/src/main.rs")
+        git("tag", "launcher-v0.11")
+        self.assertEqual(launcher_version.launcher_version(root, at_ten), "0.10")
+        self.assertEqual(launcher_version.launcher_version(root), "0.11")
+
+    def test_a_repository_without_a_launcher_tag_is_refused(self):
+        root, commit, _ = self.repository()
         commit("launcher/a.rs")
         with self.assertRaises(launcher_version.Unknown):
-            launcher_version.launcher_version(root, "0" * 40)
+            launcher_version.launcher_version(root)
 
 
 class Archive(unittest.TestCase):

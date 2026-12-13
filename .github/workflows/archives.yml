@@ -37,26 +37,27 @@ permissions:
   contents: read
 
 jobs:
-  # Counted once from the history, for both systems and for what nightly.yml publishes
+  # Resolved once from the newest launcher-v0.N tag, for every system and for nightly.yml
   launcher-version:
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
     outputs:
-      version: ${{ steps.count.outputs.version }}
+      version: ${{ steps.version.outputs.version }}
 
     steps:
-    # The whole history of commits and trees, without the files of the past: the count needs it
+    # The commit history and tags, without the blobs: launcher_version.py compares launcher/'s tree
     - name: Checkout code
       uses: actions/checkout@v7
       with:
         ref: ${{ inputs.commit }}
         persist-credentials: false
         fetch-depth: 0
+        fetch-tags: true
         filter: blob:none
 
-    - name: Count the launcher's version
-      id: count
+    - name: Resolve the launcher's version
+      id: version
       run: |
         version=$(python3 tools/dev/launcher_version.py)
         echo "version=$version" >> "$GITHUB_OUTPUT"

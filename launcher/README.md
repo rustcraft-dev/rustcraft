@@ -60,10 +60,11 @@ The system decides the build the launcher installs (`paths::platform_key`): `lin
 
 ## Its version and its updates
 
-The launcher's version has two numbers, as the game's: `0.N`, shown `v0.N`. The CI counts it
-(`tools/dev/launcher_version.py`): N is 1 plus the number of commits that touched `launcher/` since
-the commit `BASE` of the script (release 0.28.0, when the launchers installed said `0.1.0`), so a
-nightly that does not touch `launcher/` keeps the number of the one before and offers nothing new.
+The launcher's version has two numbers, as the game's: `0.N`, shown `v0.N`. The CI resolves it
+(`tools/dev/launcher_version.py`) from the newest `launcher-v0.N` tag reachable from the commit:
+it stays `0.N` while `launcher/` has not changed since that tag, and moves to `0.(N+1)` once
+`launcher/` differs from it — by one per published release, however many commits touched `launcher/`
+in between.
 `archives.yml` builds it in `RUSTCRAFT_LAUNCHER_VERSION` (read by `option_env!` in
 `src/selfupdate.rs`) and `nightly.yml` publishes it in `rustcraft-launcher.json`, which the index
 copies (`docs/how-to/cut-a-release.md`, "The launcher's index"). A build without it, as on a

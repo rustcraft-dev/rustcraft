@@ -1,7 +1,7 @@
 [package]
 name = "rustcraft-launcher"
-# Not the version the launcher says: the CI counts it (tools/dev/launcher_version.py, `0.N`) and
-# builds it in RUSTCRAFT_LAUNCHER_VERSION (src/selfupdate.rs)
+# Not the version the launcher says: the CI picks it from the newest launcher-v0.N tag
+# (tools/dev/launcher_version.py, `0.N`) and builds it in RUSTCRAFT_LAUNCHER_VERSION (src/selfupdate.rs)
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
