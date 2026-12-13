@@ -58,6 +58,7 @@ pub mod terrain;
 // dev-dependencies would make a second variant of `shared` and `server` for the tests.
 mod test_helpers;
 pub mod ticks;
+pub mod track;
 pub mod trade;
 mod utils;
 pub mod vault;

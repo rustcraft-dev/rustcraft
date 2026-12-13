@@ -153,6 +153,8 @@ pub enum Command {
     /// `/vehicle spawn <name>`, `save <name>`, `anchor`, `remove`, `list`: the vehicles near
     /// the author (`crate::vehicles::command`).
     Vehicle(crate::vehicles::command::VehicleCommand),
+    /// `/track lay <stretches>`, `lift`, `list`: the railway tracks (`crate::world::tracks`).
+    Track(crate::world::tracks::TrackCommand),
     /// `/fill <x1> <y1> <z1> <x2> <y2> <z2> <block> [fill] [shape] [mask]`: the box between the
     /// two corners (relative to the author's feet where they say `~`), both included, filled
     /// with the block as `fill` and `shape` say, in the cells `mask` allows, an edit of the author
@@ -512,6 +514,10 @@ pub fn parse_command(line: &str) -> Result<Command, String> {
             Some(command) => command.map(Command::Vehicle),
             None => Err(usage("vehicle")),
         },
+        ["track", ref rest @ ..] => match crate::world::tracks::parse(rest) {
+            Some(command) => command.map(Command::Track),
+            None => Err(usage("track")),
+        },
         ["orders"] | ["orders", "list"] => Ok(Command::Orders(OrdersAction::List)),
         ["orders", action @ ("take" | "drop"), number] => {
             let number = number
@@ -729,6 +735,7 @@ pub fn run_command(
         | Command::TeleportToPlayer(_)
         | Command::Workshop(_)
         | Command::Vehicle(_)
+        | Command::Track(_)
         | Command::Fill { .. }
         | Command::World(_)
         | Command::Undo

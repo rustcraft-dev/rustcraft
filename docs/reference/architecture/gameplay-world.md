@@ -83,6 +83,14 @@ dust and torn pieces, `overlay.rs` draws the builder's overlay (centre of mass a
 the parts) while a part is held, and `client/src/audio/vehicles.rs` plays the loops of the engines,
 propellers, thrusters and wind and the crashes.
 
+## Railway tracks
+
+Design and state: `docs/rfcs/trains.md`. The tracks (`shared/src/world/track.rs`) are no blocks: a
+graph of nodes joined by curves (`Tracks`), which `ChunkMap::tracks` holds whole, as the power
+lines, whatever chunks are loaded. They are saved in `world.ron` (`WorldMeta::tracks`), laid by
+`/track` (`server/src/world/tracks.rs`), told whole to each client (`TrackMsg`), and drawn within
+the render distance (`client/src/world/tracks.rs`). No train runs on them yet.
+
 ## Companions and steeds
 
 `server/src/mob/companions.rs` keeps the tamed animals beside their owners. A right click of its

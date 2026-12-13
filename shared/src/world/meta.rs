@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::players::game_mode::GameMode;
 use crate::world::hostiles::Difficulty;
 use crate::world::power::PowerLine;
+use crate::world::track::TrackMap;
 use crate::world::{
     DroppedItem, MobId, ServerMob, WeatherKind, WorldGenSettings, WorldSeed, Zipline,
 };
@@ -117,6 +118,11 @@ pub struct WorldMeta {
     /// some, so a world without any reads the same in an older game.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub power_lines: Vec<PowerLine>,
+    /// The railway tracks (`shared::world::track`). Missing from the worlds saved before them,
+    /// which have none, and written only when there are some, so a world without any reads the
+    /// same in an older game.
+    #[serde(default, skip_serializing_if = "TrackMap::is_empty")]
+    pub tracks: TrackMap,
     /// The mobs of kinds no loaded pack defines, parked by the name of their kind until their
     /// pack is back (`OrphanedMob`). Missing from the worlds saved before it, and written only
     /// when there are some, so a world without any reads the same in an older game.
@@ -163,6 +169,7 @@ impl WorldMeta {
             unborn: Vec::new(),
             ziplines: Vec::new(),
             power_lines: Vec::new(),
+            tracks: TrackMap::default(),
             orphaned_mobs: Vec::new(),
             manifest: None,
         }

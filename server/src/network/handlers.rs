@@ -494,6 +494,11 @@ pub(super) fn auth_register_request(
         client_id,
         crate::world::ziplines::all_ziplines(&world_map.chunks),
     );
+    if !world_map.chunks.tracks().is_empty() {
+        if let Some(tracks) = crate::world::tracks::all_tracks(&world_map.chunks) {
+            server.send_game_message(client_id, tracks);
+        }
+    }
     if !world_map.chunks.power_lines().is_empty() {
         if let Some(lines) = crate::world::power::lines::all_power_lines(&world_map.chunks) {
             server.send_game_message(client_id, lines);
@@ -1055,6 +1060,7 @@ pub(super) fn chat_message(
                 &game_folder_paths.game_folder_path,
                 command,
             ),
+            Ok(Command::Track(command)) => crate::world::tracks::run(world_map, client_id, command),
             Ok(command) => run_command(
                 command,
                 (time, weather, &mut world_map.difficulty),

@@ -60,6 +60,7 @@ In a usage, `<a|b>` is one of these words, `<name>` a value to type, and `[reaso
 | `/time` | `/time <set\|add> <dawn\|day\|noon\|dusk\|night\|midnight\|hours>` | operators |
 | `/title` | `/title <text>` | operators |
 | `/tp` | `/tp <x\|player> <y> <z>` | operators |
+| `/track` | `/track <lay\|lift\|list> [blocks\|left\|right\|climb ...]` | operators |
 | `/transfer` | `/transfer <player> <host:port>` | operators |
 | `/undo` | `/undo` | operators |
 | `/vehicle` | `/vehicle <spawn\|save\|anchor\|remove\|list> <name>` | operators |

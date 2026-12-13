@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use shared::players::game_mode::GameMode;
 use shared::world::hostiles::Difficulty;
 use shared::world::power::PowerLine;
+use shared::world::track::TrackMap;
 use shared::world::{
     Chunk, Container, DroppedItem, MobId, ServerMob, WorldGenSettings, WorldSeed, Zipline,
 };
@@ -76,6 +77,9 @@ pub struct WorldData {
     /// The overhead lines (`WorldMeta::power_lines`). The single-file formats had none.
     #[serde(default)]
     pub power_lines: Vec<PowerLine>,
+    /// The railway tracks (`WorldMeta::tracks`). The single-file formats had none.
+    #[serde(default)]
+    pub tracks: TrackMap,
     /// The names of the pack kinds of mobs the world listed (`WorldMeta::mob_names`), kept so
     /// that the next save lists them still. The single-file formats had none.
     #[serde(skip)]
@@ -107,6 +111,7 @@ impl From<&WorldData> for WorldMeta {
             unborn: world.unborn.clone(),
             ziplines: world.ziplines.clone(),
             power_lines: world.power_lines.clone(),
+            tracks: world.tracks.clone(),
             mob_names: world.mob_names.clone(),
             orphaned_mobs: world.orphaned_mobs.clone(),
             manifest: world.manifest.clone(),
@@ -140,6 +145,7 @@ impl From<WorldMeta> for WorldData {
             unborn: meta.unborn,
             ziplines: meta.ziplines,
             power_lines: meta.power_lines,
+            tracks: meta.tracks,
             mob_names: meta.mob_names,
             orphaned_mobs: meta.orphaned_mobs,
             manifest: meta.manifest,

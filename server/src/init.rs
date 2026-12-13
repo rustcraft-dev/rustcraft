@@ -792,6 +792,7 @@ fn load_world(
     }
     chunks.ziplines_mut().replace(world_data.ziplines);
     chunks.power_lines_mut().replace(world_data.power_lines);
+    chunks.tracks_mut().replace(world_data.tracks);
     let mut world_map = ServerWorldMap {
         // the folder the world was loaded from, whatever name its file claims
         name: world_name.to_string(),

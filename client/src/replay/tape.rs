@@ -36,6 +36,7 @@ use shared::world::disasters::net::{DisasterMsg, DISASTERS_FEATURE};
 use shared::world::disasters::DisasterId;
 use shared::world::giants::Quake;
 use shared::world::power::{PowerMsg, POWER_FEATURE};
+use shared::world::track::TrackMsg;
 use shared::world::{
     BlockData, Crack, DroppedItemId, EtherColumn, MobId, MobTarget, Mover, MoverId, MoversMessage,
     Portal, RemovedChunk, Zipline,
@@ -300,7 +301,7 @@ pub fn role(message: &ServerToClientMessage) -> Role {
 
 fn feature_role(message: &FeatureMessage) -> Role {
     let feature = message.feature.as_str();
-    if feature == MoversMessage::FEATURE {
+    if feature == MoversMessage::FEATURE || feature == TrackMsg::FEATURE {
         return Role::State;
     }
     if feature == Quake::FEATURE {
@@ -448,6 +449,7 @@ pub struct Replica {
     pub vehicles: BTreeMap<VehicleId, Box<VehicleView>>,
     pub vehicle_motions: BTreeMap<VehicleId, (u64, VehicleMotion)>,
     pub power_lines: Option<FeatureMessage>,
+    pub tracks: Option<FeatureMessage>,
     pub weather: Option<shared::world::weather::WeatherKind>,
     /// What was told of each disaster that runs, the last word on the water of a tsunami alone.
     pub disasters: BTreeMap<DisasterId, Vec<DisasterMsg>>,
@@ -603,6 +605,8 @@ impl Replica {
             }
         } else if let Ok(PowerMsg::Lines(_)) = PowerMsg::decode(message) {
             self.power_lines = Some(message.clone());
+        } else if message.feature == TrackMsg::FEATURE {
+            self.tracks = Some(message.clone());
         } else if let Ok(disaster) = DisasterMsg::decode(message) {
             let id = match &disaster {
                 DisasterMsg::Begin(spec) => spec.id,
@@ -699,6 +703,7 @@ impl Replica {
                 .chain(disasters)
                 .filter_map(Result::ok)
                 .chain(self.power_lines.clone())
+                .chain(self.tracks.clone())
                 .map(M::Feature),
         );
         messages

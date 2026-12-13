@@ -509,6 +509,7 @@ pub fn register_systems(app: &mut App) {
                         world::portals::broadcast_portals_system.in_set(FeatureSet::Portals),
                         world::ziplines::broadcast_ziplines_system.in_set(FeatureSet::Ziplines),
                         world::power::lines::broadcast_power_lines_system.in_set(FeatureSet::Power),
+                        world::tracks::broadcast_tracks_system,
                         world::ether::broadcast_columns_system.in_set(FeatureSet::Ether),
                         world::movers::broadcast_movers_system,
                         world::chest_lids::broadcast_chest_lids_system,

@@ -186,6 +186,9 @@ pub enum Arg {
     /// The rest of the line, which may be left out: what `/claude` tells Claude (alone, it opens
     /// the threads of Claude). It is the last argument of its command.
     Message,
+    /// The rest of the line, which may be left out: the stretches of track `/track lay` lays one
+    /// after the other. It is the last argument of its command.
+    Layout,
     /// The address of a server, `host:port` (`rustcraft_protocol::normalize_address`).
     Address,
     /// A name to give: any word, which the server checks.
@@ -346,6 +349,7 @@ impl Arg {
             Arg::Reason => "[reason]".into(),
             Arg::Why => "<reason>".into(),
             Arg::Message => "[message]".into(),
+            Arg::Layout => "[blocks|left|right|climb ...]".into(),
             Arg::Address => "<host:port>".into(),
             Arg::Name => "<name>".into(),
             Arg::Cosmetic => "<cosmetic>".into(),
@@ -421,6 +425,7 @@ impl Arg {
             | Arg::Reason
             | Arg::Why
             | Arg::Message
+            | Arg::Layout
             | Arg::Name
             | Arg::Text
             | Arg::Size => Vec::new(),
@@ -500,6 +505,7 @@ impl Arg {
             | Arg::Reason
             | Arg::Why
             | Arg::Message
+            | Arg::Layout
             | Arg::Text
             | Arg::Name => true,
         }
@@ -618,6 +624,7 @@ impl CommandSyntax {
             | Arg::Reason
             | Arg::Why
             | Arg::Message
+            | Arg::Layout
             | Arg::Text
             | Arg::Name
             | Arg::Cosmetic => {
@@ -929,6 +936,10 @@ pub const COMMANDS: &[CommandSyntax] = &[
         name: "tp",
         // `/tp <player>` stops after its first word
         args: &[Arg::Destination, Arg::Coordinate("y"), Arg::Coordinate("z")],
+    },
+    CommandSyntax {
+        name: "track",
+        args: &[Arg::Word(&["lay", "lift", "list"]), Arg::Layout],
     },
     CommandSyntax {
         name: "transfer",
@@ -1340,7 +1351,7 @@ pub fn complete_in(line: &str, mods: &ModNames, context: &CompletionContext) -> 
     // a reason takes every word left
     let takes_the_rest = matches!(
         command.args.last(),
-        Some(Arg::Reason | Arg::Why | Arg::Message | Arg::Text)
+        Some(Arg::Reason | Arg::Why | Arg::Message | Arg::Layout | Arg::Text)
     );
     let mut index = 0;
     for typed in typed_args {

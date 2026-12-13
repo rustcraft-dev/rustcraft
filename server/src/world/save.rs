@@ -181,6 +181,7 @@ fn queue_save(
             unborn: world_map.unborn.to_saved(),
             ziplines: world_map.chunks.ziplines().iter().copied().collect(),
             power_lines: world_map.chunks.power_lines().iter().copied().collect(),
+            tracks: world_map.chunks.tracks().to_map(),
             mob_names: Some(world_map.saved_mob_names.clone()),
             orphaned_mobs: world_map.orphaned_mobs.clone(),
             manifest: world_map.manifest.clone(),
@@ -451,6 +452,56 @@ mod tests {
                 ron::de::from_str(&std::fs::read_to_string(tmp.path().join("world.ron")).unwrap())
                     .unwrap();
             assert_eq!(meta.power_lines, vec![line]);
+        }
+
+        /// The bug caught: a line of track gone, or joined otherwise, once its world is left and
+        /// entered again.
+        #[test]
+        fn the_tracks_are_saved_with_the_world_and_loaded_as_they_were() {
+            use bevy::math::Vec3;
+            use shared::world::track::{TrackPoint, Tracks};
+            let tmp = tempfile::tempdir().unwrap();
+            let mut map = world_map(2);
+            let globes = map.chunks.globes().clone();
+            let [from, to] = [0.5, 40.5].map(|z| TrackPoint {
+                at: Vec3::new(z / 10.0, 64.0, z),
+                along: Vec3::Z,
+            });
+            let tracks = map.chunks.tracks_mut();
+            let (p, q) = (tracks.end_at(from, &globes), tracks.end_at(to, &globes));
+            tracks.lay(p, q.opposite(), &globes).unwrap();
+            let laid = tracks.to_map();
+            let mut app = app(
+                map,
+                WorldWriter::spawn(tmp.path().into(), None).unwrap(),
+                10,
+            );
+            app.world_mut().write_message(SaveRequestEvent::World);
+
+            app.update();
+            flush(&mut app);
+
+            let meta: WorldMeta =
+                ron::de::from_str(&std::fs::read_to_string(tmp.path().join("world.ron")).unwrap())
+                    .unwrap();
+            let world = crate::world::format::WorldData::from(meta);
+            let mut loaded = Tracks::default();
+            loaded.replace(world.tracks);
+            assert_eq!(loaded.to_map(), laid);
+
+            // a world saved before the tracks has none
+            let none = WorldMeta::new(
+                "w".into(),
+                shared::world::WorldSeed(1),
+                0,
+                Default::default(),
+            );
+            let text = ron::ser::to_string(&none).unwrap();
+            assert!(!text.contains("tracks"));
+            assert!(ron::de::from_str::<WorldMeta>(&text)
+                .unwrap()
+                .tracks
+                .is_empty());
         }
 
         /// The rules of the world now are saved in its manifest, and read back as they were; a

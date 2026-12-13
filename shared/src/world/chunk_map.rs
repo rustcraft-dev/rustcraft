@@ -69,6 +69,8 @@ pub struct ChunkMap {
     /// The overhead lines strung between power poles (`power::lines`), whose chunks need not be
     /// loaded.
     power_lines: PowerLines,
+    /// The railway tracks (`track`), whose chunks need not be loaded.
+    tracks: crate::world::track::Tracks,
     /// The rising columns of the ether runes (`world::ether`), whose chunks need not be loaded.
     pub(crate) ether_columns: crate::world::ether::EtherColumns,
     /// The movers of the world (`movers`), blocks off the grid on paths known in advance.
@@ -559,6 +561,14 @@ impl ChunkMap {
 
     pub fn power_lines_mut(&mut self) -> &mut PowerLines {
         &mut self.power_lines
+    }
+
+    pub fn tracks(&self) -> &crate::world::track::Tracks {
+        &self.tracks
+    }
+
+    pub fn tracks_mut(&mut self) -> &mut crate::world::track::Tracks {
+        &mut self.tracks
     }
 
     pub fn vehicles(&self) -> &crate::vehicles::Vehicles {

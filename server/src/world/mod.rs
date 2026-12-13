@@ -43,6 +43,7 @@ pub mod saved_map;
 pub mod signal;
 pub mod simulation;
 pub mod ticks;
+pub mod tracks;
 pub mod treasure;
 pub mod unload;
 pub mod weather;

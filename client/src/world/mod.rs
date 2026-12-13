@@ -32,6 +32,7 @@ pub mod sign_text;
 pub mod solar;
 pub mod time;
 pub mod tnt;
+pub mod tracks;
 pub mod under_veil;
 pub mod vault_look;
 pub mod warm_up;
@@ -118,6 +119,7 @@ pub fn world_plugin(app: &mut App) {
             warm_up::warm_up_plugin,
             tnt::tnt_plugin,
             movers::movers_plugin,
+            tracks::tracks_plugin,
             disasters::disasters_plugin,
             power::power_plugin,
             vault_look::vault_look_plugin,
