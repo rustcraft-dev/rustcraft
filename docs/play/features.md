@@ -5,11 +5,11 @@ Codex of the game (F1) tell each one in full.
 
 | Structures | Caves & lighting |
 | :---: | :---: |
-| ![Lakeside village with houses, crops, lanterns and a distant ruin](../screenshots/structures.png) | ![Deep crystal cavern lit by torches, lanterns and lava](../screenshots/caves.png) |
+| ![A thatched village in an autumn forest by the water](../screenshots/structures.webp) | ![Two explorers above a lake of lava in a cavern of crystals](../screenshots/caves.webp) |
 
 | Multiplayer | Interface |
 | :---: | :---: |
-| ![Multiplayer gathering around a village campfire with skins, chat and survival HUD](../screenshots/multiplayer.png) | ![Survival inventory, equipment and item browser over the world](../screenshots/ui.png) |
+| ![Five players and a wolf around a campfire on a dock](../screenshots/multiplayer.webp) | ![Survival inventory, equipment and item browser over the world](../screenshots/ui.webp) |
 
 - Procedurally generated worlds with biomes (Plains, Forest, Mountains, Desert, Savanna, Jungle, Ice Plain, Ice Spikes, Flower plains, Flower forest, Grove, rivers and oceans), trees, cactus, tall grass, ferns and flowers, in four world types: default, large biomes, archipelago and single biome.
 - Villages whose villagers trade, dungeons with loot and guards, and, at the bottom of the world, the Ember Mother, a boss that a depths compass points to. Below ground, hostile mobs get harder and more rewarding with depth.

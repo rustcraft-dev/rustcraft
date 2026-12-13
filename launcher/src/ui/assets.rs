@@ -51,15 +51,10 @@ impl Picture {
             ),
         }
     }
-
-    /// Width over height.
-    pub fn aspect(self) -> f32 {
-        match self {
-            Picture::Abyss => 910.0 / 512.0,
-            _ => 16.0 / 9.0,
-        }
-    }
 }
+
+/// Width over height of every picture.
+const ASPECT: f32 = 16.0 / 9.0;
 
 /// Draws `picture` over `rect`, cropped to fill it.
 pub fn cover(ui: &egui::Ui, picture: Picture, rect: egui::Rect) {
@@ -69,16 +64,15 @@ pub fn cover(ui: &egui::Ui, picture: Picture, rect: egui::Rect) {
 /// As [`cover`], `zoom` times closer (1 or more, towards the middle) and at `opacity`.
 pub fn cover_with(ui: &egui::Ui, picture: Picture, rect: egui::Rect, zoom: f32, opacity: f32) {
     use egui::{Pos2, Rect};
-    let aspect = picture.aspect();
     let wanted = rect.width() / rect.height().max(1.0);
-    let uv = if wanted > aspect {
-        let h = aspect / wanted;
+    let uv = if wanted > ASPECT {
+        let h = ASPECT / wanted;
         Rect::from_min_max(
             Pos2::new(0.0, (1.0 - h) / 2.0),
             Pos2::new(1.0, (1.0 + h) / 2.0),
         )
     } else {
-        let w = wanted / aspect;
+        let w = wanted / ASPECT;
         Rect::from_min_max(
             Pos2::new((1.0 - w) / 2.0, 0.0),
             Pos2::new((1.0 + w) / 2.0, 1.0),

@@ -6,7 +6,7 @@ server. Written in Rust with [Bevy](https://bevy.org).
 [![CI](https://github.com/rustcraft-dev/rustcraft/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rustcraft-dev/rustcraft/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/rustcraft-dev/rustcraft)](https://github.com/rustcraft-dev/rustcraft/releases/latest)
 
-![Procedural terrain with rivers, forests, clouds and shaders](./docs/screenshots/terrain.png)
+![A bay between conifers and autumn woods, under a snowy peak](./docs/screenshots/terrain.webp)
 
 Procedural worlds with biomes, villages, dungeons and caves; survival with hunger, tools, a
 furnace, enchantments and hostile mobs; the Abyss, a shaft 400 blocks across down to a boss;

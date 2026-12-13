@@ -92,12 +92,12 @@
 		<h2>Screenshots</h2>
 		<ul class="shots">
 			<li>
-				<a href="/og.jpg"><img src="/og.jpg" alt="A forest and a desert" width="1200" height="630" loading="lazy" /></a>
+				<a href="/og.jpg"><img src="/og.jpg" alt="An autumn forest, a lake and a snowy mountain" width="1200" height="630" loading="lazy" /></a>
 				<span>Link preview · 1200 × 630 · JPEG</span>
 			</li>
 			<li>
 				<a href="/images/world.webp"
-					><img src="/images/world.webp" alt="A forest and a desert, with a wooden house" width="1600" height="621" loading="lazy" /></a
+					><img src="/images/world.webp" alt="An autumn forest, a lake and a snowy mountain" width="1600" height="621" loading="lazy" /></a
 				>
 				<span>The world · 1600 × 621 · WebP</span>
 			</li>
