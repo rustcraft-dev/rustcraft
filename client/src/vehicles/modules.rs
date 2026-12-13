@@ -10,9 +10,10 @@ use bevy::gltf::{Gltf, GltfMaterial, GltfMesh, GltfNode};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use shared::vehicles::flight::{Axes, Way};
+use shared::vehicles::links::Link;
 use shared::vehicles::modules::{self, Module, MODULES};
 use shared::vehicles::parts::{facing, parts_of, Part, PartKind};
-use shared::vehicles::{stages, Vehicle, VehicleId};
+use shared::vehicles::{stages, Vehicle, VehicleId, Vehicles};
 use shared::world::{BlockData, BlockHitbox, BlockId, ChunkMap};
 
 use super::effects::push_of;
@@ -25,6 +26,10 @@ const LIVE_GLOW: f32 = 5.0;
 const HEAT_GLOW: f32 = 7.0;
 /// What is left of the glow of the lines on a vehicle without power.
 const DEAD_GLOW: f32 = 0.03;
+/// What the light of a connector, or of a port, is tinted by once another one is in reach, and
+/// once it holds it.
+const IN_REACH: LinearRgba = LinearRgba::rgb(1.0, 0.55, 0.02);
+const LOCKED: LinearRgba = LinearRgba::rgb(0.05, 1.0, 0.15);
 /// How fast the metal heats and cools, and how fast a throttle is followed, a share a second.
 const HEATING: f32 = 1.1;
 const COOLING: f32 = 0.22;
@@ -414,7 +419,9 @@ pub(super) fn run_modules(
             continue;
         };
         module.faulty = modules::is_faulty(block);
-        let push = if module.part.kind == PartKind::Booster {
+        let push = if module.part.kind == PartKind::Ring && !module.faulty {
+            vehicle.throttles.iter().copied().fold(0.0, f32::max)
+        } else if module.part.kind == PartKind::Booster {
             f32::from(u8::from(stages::is_lit(block)))
         } else if module.faulty || modules::is_covered(vehicle, module.part.cell, block) {
             0.0
@@ -442,6 +449,14 @@ pub(super) fn has_power(vehicle: &Vehicle) -> bool {
     vehicle.powered || vehicle.charge.is_some_and(|charge| charge > 0)
 }
 
+/// Both ends of the links `link` tells of, each a vehicle and the cell of its connector.
+fn ends(vehicles: &Vehicles, link: impl Fn(&Vehicle) -> Option<Link>) -> Vec<(VehicleId, IVec3)> {
+    let links = vehicles.iter().filter_map(|(id, v)| Some((id, link(v)?)));
+    links
+        .flat_map(|(id, (other, own, theirs))| [(id, own), (other, theirs)])
+        .collect()
+}
+
 /// Swings the bells, unfolds what folds and lights what glows.
 pub(super) fn move_nodes(
     time: Res<Time>,
@@ -451,6 +466,9 @@ pub(super) fn move_nodes(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let now = time.elapsed_secs();
+    let vehicles = world.blocks.vehicles();
+    // the connectors that hold another one, and those that draw one, by what each tells of itself
+    let (held, drawn_in) = (ends(vehicles, |v| v.docked), ends(vehicles, |v| v.pulled));
     for (mut node, mut transform, mut visibility, parent) in &mut nodes {
         let Ok(module) = drawn.get(parent.parent()) else {
             continue;
@@ -502,10 +520,21 @@ pub(super) fn move_nodes(
                     }
                     Glow::Live => DEAD_GLOW,
                 };
-                let emissive = LinearRgba::WHITE * level;
-                let changed = materials
-                    .get(&*handle)
-                    .is_some_and(|look| (look.emissive.red - level).abs() > 0.02);
+                let end = (module.vehicle, module.part.cell);
+                let tint = if *glow == Glow::Heat {
+                    LinearRgba::WHITE
+                } else if held.contains(&end) {
+                    LOCKED
+                } else if drawn_in.contains(&end) {
+                    IN_REACH
+                } else {
+                    LinearRgba::WHITE
+                };
+                let emissive = tint * level;
+                let changed = materials.get(&*handle).is_some_and(|look| {
+                    let off = look.emissive.to_vec4() - emissive.to_vec4();
+                    off.truncate().abs().max_element() > 0.02
+                });
                 if changed {
                     if let Some(mut look) = materials.get_mut(&*handle) {
                         look.emissive = emissive;

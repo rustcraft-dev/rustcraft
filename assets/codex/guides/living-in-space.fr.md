@@ -56,14 +56,15 @@ Posée contre un sol, une pièce regarde vers le haut ; contre un plafond, vers 
 
 ## Voler dans l’espace
 
-Là où le monde ne pèse presque plus, le poste de pilotage d’un vaisseau doté d’un [[VehicleGyroscope|gyroscope]] se conduit autrement. Les touches du vaisseau sont dans les réglages des commandes.
+Là où le monde ne pèse presque plus, le poste de pilotage d’un vaisseau doté d’un [[VehicleGyroscope|gyroscope]] ou d’une [[ManeuveringRing|couronne de manœuvre]] se conduit autrement. Un vaisseau qui pousse dans les six sens se conduit ainsi dans l’air aussi. Les touches du vaisseau sont dans les réglages des commandes.
 
 - **La souris tourne le vaisseau** : vous regardez où va son nez, et il suit. Deux touches le font rouler. Tenez la touche du regard libre pour regarder autour de vous sans le tourner.
 - **Les touches de déplacement le poussent** : en avant, en arrière et de côté ; Saut le pousse vers le haut, Courir vers le bas. Rien ne ralentit un vaisseau dans le Vide : il continue quand vous lâchez tout.
 - **Les amortisseurs** freinent pour vous : là où vous ne demandez rien, les tuyères arrêtent le vaisseau. Coupez-les pour dériver sans brûler d’ergol.
 - **Le verrouillage** prend le corps le plus proche du milieu de la vue : la Terre, une planète ou un autre vaisseau. Les amortisseurs suivent alors sa course : lâchez tout, et vous restez immobile à côté de lui. La même touche le libère.
 - **Les instruments**, en bas à droite, montrent votre vaisseau et la force de ses tuyères dans chaque sens, sa vitesse par rapport à sa référence, sa distance et son ergol. Dans la vue, l’anneau vert est là où vous allez, le rouge là d’où vous venez.
-- Un vaisseau ne va que dans les sens où ses tuyères le poussent. Donnez-lui-en de chaque côté ; le gyroscope le tient droit, même quand elles ne sont pas en son milieu.
+- Un vaisseau ne va que dans les sens où ses tuyères le poussent. La [[ManeuveringRing|couronne de manœuvre]] lui donne les six d’un coup, et la [[SlimManeuveringRing|couronne fine]] suffit à un vaisseau léger. Lâchez tout : il s’arrête, et tient en place.
+- **Pour se poser**, tenez Courir : près du sol, le vaisseau descend lentement et se redresse tout seul.
 
 ## Le Moineau
 
@@ -107,9 +108,19 @@ Les modules d’une station sont des pièces où l’on marche, avec leur lumiè
 - Le [[SolarArray|champ solaire]] donne trois fois le courant d’une aile solaire, et la [[Truss|poutre treillis]] l’éloigne de la coque.
 - En créatif, */vehicle spawn haven* lance une station et */vehicle spawn swift* une navette qui s’y amarre.
 
+## Soutes et connecteurs
+
+- Un vaisseau emporte ce que contiennent ses coffres : clic droit sur l’un d’eux pour l’ouvrir, même en vol. La [[CargoHold|soute]] prend 108 piles dans ses deux travées. Ce qu’un vaisseau emporte pèse un peu, tombe si le coffre casse, et reste à bord quand le monde est sauvegardé.
+- Le [[Connector|connecteur]] joint un vaisseau à une base. Approchez, les bouches face à face : elles s’attirent, leurs anneaux passent au jaune, et la **touche du connecteur** (H par défaut, aux commandes) les verrouille. Les anneaux passent au vert, et aucune poussée ne les défait.
+- **À la base**, posez un connecteur au sol, bouche en l’air, et tirez des [[Pipe|tuyaux]] de lui à vos coffres, à vos [[Accumulator|accumulateurs]] et à une station dotée de réservoirs. Les tuyaux transportent tout.
+- **Une fois verrouillé**, la même touche, ou un clic droit sur un connecteur, montre les deux côtés. Cliquez sur un objet pour en envoyer une pile, avec Maj pour tout envoyer, ou chargez et déchargez tout : vingt objets passent par seconde, et ils continuent une fois l’écran fermé.
+- **L’énergie et l’ergol** passent tout seuls : une base remplit son vaisseau, deux vaisseaux partagent à parts égales. Choisissez sinon de recevoir ou de donner. Un accumulateur remplit un module de service en une minute, et une base aux réservoirs vides ouvre les cellules d’ergol de ses coffres.
+- **Pour partir**, pressez de nouveau la touche sur cet écran, ou Détacher.
+- En créatif, */vehicle spawn pelican* lance un cargo avec sa soute, le connecteur sous le ventre : posez-le au-dessus du connecteur d’une base, puis pressez la touche.
+
 ## Le portique
 
-Le [[ShipGantry|portique de montage]] construit un vaisseau entier d’après un plan, devant lui : un vaisseau du jeu, ou un plan que vous avez enregistré. Clic droit, choisissez un plan et pressez Construire. Il prend les pièces sur vous tant que vous êtes près, et dans les coffres à côté de lui, et il attend ce qui manque. Relancez le même plan : il poursuit un vaisseau inachevé, ou répare celui qui a perdu des pièces.
+Le [[ShipGantry|portique de montage]] construit un vaisseau entier d’après un plan, devant lui : un vaisseau du jeu, ou un plan que vous avez enregistré. Clic droit, choisissez un plan et pressez Construire. Il prend les pièces sur vous tant que vous êtes près, et dans les coffres à côté de lui, et il attend ce qui manque. Relancez le même plan : il poursuit un vaisseau inachevé, ou répare celui qui a perdu des pièces. Son **bilan de vol** montre la force du plan dans chacun des six sens, ceux qui manquent en rouge ; un clic ajoute la couronne qui les donne.
 
 ## Bon à savoir
 

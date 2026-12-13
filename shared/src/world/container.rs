@@ -110,8 +110,15 @@ pub fn join_placed_chest(world: &mut ChunkMap, pos: IVec3) {
 
 /// The two halves of the large chest the chest at `pos` is part of, the first one first: two
 /// chests side by side joined when the second was placed (`join_placed_chest`), each to the
-/// other, open as one of 54 slots. `None` for a chest alone, or anything else.
+/// other, open as one of 54 slots. So are the two containers of a side of a cargo hold
+/// (`vehicles::cargo::hold_side`). `None` for a chest alone, or anything else.
 pub fn large_chest(world: &ChunkMap, pos: IVec3) -> Option<(IVec3, IVec3)> {
+    if matches!(
+        world.get_block(pos)?.id,
+        BlockId::CargoHold | BlockId::CargoBay
+    ) {
+        return crate::vehicles::cargo::hold_side(world, pos);
+    }
     let step = joined_side(world.get_block(pos)?)?;
     let other = pos + step;
     if joined_side(world.get_block(other)?) != Some(-step) {

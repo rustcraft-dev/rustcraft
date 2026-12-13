@@ -15,8 +15,8 @@ use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use bevy::window::WindowRef;
 use shared::players::game_mode::GameMode;
 use shared::players::Player;
-use shared::vehicles::{modules, Vehicle, VehicleId, VehiclePose};
-use shared::world::{BiomeSet, BlockId};
+use shared::vehicles::{links, modules, Vehicle, VehicleId, VehiclePose};
+use shared::world::{BiomeSet, BlockId, ItemId};
 
 use super::game::enter_world;
 use super::harness::{Harness, SERVER};
@@ -27,7 +27,9 @@ use super::seed::GameFolder;
 use crate::camera::CameraController;
 use crate::player::CurrentPlayerMarker;
 use crate::portal::TURNED_AWAY_LAYER;
+use crate::ui::hud::inventory::HOLD_TITLE;
 use crate::ui::menus::gantry::{PlanButton, WorkButton};
+use crate::ui::menus::link::{LetGoButton, LinkRoot, Sendable};
 use crate::vehicles::power_view::PowerView;
 use crate::vehicles::VehicleMeshes;
 use crate::world::ClientWorldMap;
@@ -828,6 +830,29 @@ fn a_hard_landing_breaks_modules_down() {
     networks(h, "03_networks", id, [22.0, 10.0, -26.0], middle);
 }
 
+/// Not a check: the rings of the ships.
+#[test]
+#[ignore = "review pictures: UI_SNAPSHOTS=1 cargo test --release -p client --lib e2e::ship_modules -- --ignored"]
+fn the_ships_wear_their_rings() {
+    let mut h = enter("Rings", &[], 9.5, None);
+    pad(&mut h);
+    let h = &mut h;
+    for name in [
+        "sparrow",
+        "kestrel",
+        "swift",
+        "albatross",
+        "airship",
+        "biplane",
+    ] {
+        let id = launch(h, name);
+        still(h, name, id, [12.0, 7.0, -14.0], [0.5, 3.0, 0.5]);
+        camera_back(h);
+        h.command("/vehicle remove");
+        h.frames(20);
+    }
+}
+
 /// Opens the screen of the gantry at `at` by a right click on it.
 fn open_the_gantry(h: &mut Harness, at: IVec3) {
     for _ in 0..5 {
@@ -875,4 +900,129 @@ fn a_gantry_builds_the_plan_its_screen_shows() {
     h.press(KeyCode::Escape);
     h.frames(5);
     assert!(!h.is_visible(&L::marker::<WorkButton>()));
+}
+
+/// Flies the player to `eye`, looking at `at`.
+fn fly_to(h: &mut Harness, eye: Vec3, at: Vec3) {
+    if !player(h.world()).is_flying {
+        h.press(KeyCode::KeyF);
+    }
+    // a little off the middle of a block, which `/tp` reads as a whole number
+    let eye = eye + Vec3::splat(0.013);
+    h.command(&format!("/tp {:.3} {:.3} {:.3}", eye.x, eye.y, eye.z));
+    until(h, 10, |w| player(w).position.distance(eye) < 1.0);
+    h.frames(10);
+    look_at(h, at);
+    h.frames(3);
+}
+
+/// The Pelican landed over a connector on the ground, which a pipe under it joins to a chest and
+/// to a battery, iron in its hold and the player at its helm.
+fn pelican_over_a_base(name: &str) -> (Harness, VehicleId) {
+    let items = [(0, ItemId::Connector, 1), (10, ItemId::IronIngot, 40)];
+    let folder = GameFolder::new()
+        .with_peaceful_world(name)
+        .with_items(name, "Tester", &items);
+    let mut h = enter_world(folder, name);
+    h.command("/gamemode creative");
+    h.wait_until("the player on the ground", SERVER, |w| player(w).on_ground);
+    pad(&mut h);
+    let ship = launch(&mut h, "pelican");
+    let (under, ahead) = of_vehicle(h.world(), ship, |v| {
+        let cell = links::connectors(v)[0];
+        let (mouth, way) = links::mouth(v, cell).unwrap();
+        let at = v.pose.to_world(mouth + way * 0.5).floor().as_ivec3();
+        (at, v.pose.dir_to_world(Vec3::NEG_Z))
+    });
+    let pipes = under - IVec3::Y;
+    fill(&mut h, pipes, pipes + IVec3::X * 8, "pipe");
+    let before = pipes + ahead.round().as_ivec3();
+    fill(&mut h, before, before, "pipe");
+    let end = under + IVec3::X * 8;
+    fill(&mut h, end, end, "chest");
+    let battery = end - IVec3::X * 2;
+    fill(&mut h, battery, battery, "accumulator");
+    h.frames(20);
+    // the connector on the pipe, laid from under the nose
+    let top = under.as_vec3() + Vec3::new(0.5, 0.0, 0.5);
+    // and a block off, which the lock makes up for
+    fly_to(
+        &mut h,
+        top + ahead * 4.2 + Vec3::Y * 0.95,
+        top + ahead * 1.1,
+    );
+    right_click(&mut h);
+    h.wait_until("the base's connector", SERVER, |w| vehicles(w).len() == 2);
+    (h, ship)
+}
+
+/// The bugs caught: a hold that does not open aboard or forgets what it is given; a connector in
+/// reach that its key does not lock; a screen of the link that does not open, does not fit, sends
+/// nothing, or does not let go.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn a_pilot_locks_its_connector_and_unloads_its_hold_into_the_chest_of_a_base() {
+    let (mut h, ship) = pelican_over_a_base("Connectors");
+    let h = &mut h;
+    // the hold, from its side
+    let (side, hold) = of_vehicle(h.world(), ship, |v| {
+        let (cell, _) = v
+            .blocks()
+            .find(|(_, block)| block.id == BlockId::CargoHold)
+            .unwrap();
+        let at = cell.as_vec3() + 0.5;
+        (
+            v.pose.to_world(at + Vec3::new(5.0, 0.0, 1.5)),
+            v.pose.to_world(at + Vec3::Z * 1.5),
+        )
+    });
+    fly_to(h, side, hold);
+    right_click(h);
+    h.wait_for(&L::lang(HOLD_TITLE), SERVER);
+    h.key_down(KeyCode::ShiftLeft);
+    h.click(&L::cell(10));
+    h.key_up(KeyCode::ShiftLeft);
+    h.frames(20);
+    h.snapshot("hold");
+    h.press(KeyCode::KeyE);
+    h.wait_until("the iron weighed aboard", SERVER, |w| {
+        of_vehicle(w, ship, |v| v.stowed.is_some_and(|stowed| stowed > 0))
+    });
+
+    board(h, ship, BlockId::CockpitNose, Vec3::new(0.3, 3.0, -2.0));
+    h.wait_until("the connector in reach", SERVER, |w| {
+        of_vehicle(w, ship, |v| v.pulled.is_some())
+    });
+    h.snapshot("in_reach");
+    h.press(KeyCode::KeyH);
+    h.wait_until("the connectors locked", SERVER, |w| {
+        of_vehicle(w, ship, links::is_coupled)
+    });
+    h.press(KeyCode::KeyH);
+    let held = |w: &World, near: bool| {
+        w.try_query::<&Sendable>().is_some_and(|mut items| {
+            items
+                .iter(w)
+                .any(|sent| sent.item == ItemId::IronIngot && sent.to_near != near)
+        })
+    };
+    h.wait_until("the iron of the hold shown", SERVER, |w| held(w, true));
+    h.frames(30);
+    h.assert_layout_sane();
+    h.snapshot("link");
+    h.click(&L::role_lang(Role::Button, "link.unload"));
+    h.frames(60);
+    h.snapshot("unloading");
+    h.wait_until("the iron in the chest of the base", SERVER, |w| {
+        held(w, false) && !held(w, true)
+    });
+    h.snapshot("unloaded");
+    h.click(&L::marker::<LetGoButton>());
+    h.wait_until("the connectors apart", SERVER, |w| {
+        of_vehicle(w, ship, |v| v.docked.is_none())
+    });
+    h.wait_until("the screen closed", SERVER, |w| {
+        !w.try_query_filtered::<(), With<LinkRoot>>()
+            .is_some_and(|mut roots| roots.iter(w).next().is_some())
+    });
 }

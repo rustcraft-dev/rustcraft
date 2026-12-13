@@ -1670,6 +1670,10 @@ mod tests {
                 },
                 27,
             ),
+            (
+                InventoryAction::OpenHold(crate::vehicles::VehicleId(0), IVec3::ZERO),
+                28,
+            ),
         ] {
             assert_eq!(variant_index(&action), expected, "{ENCODING_WARNING}");
         }

@@ -117,7 +117,7 @@ pub fn room(world: &ChunkMap, pos: IVec3, stack: &ItemStack) -> u32 {
 
 /// Puts what of `stack` fits into the container at `pos`, in its slots: onto what is already
 /// there first, then into the empty slots. Returns what is left.
-fn into_container(world: &mut ChunkMap, pos: IVec3, stack: ItemStack) -> Option<ItemStack> {
+pub fn into_container(world: &mut ChunkMap, pos: IVec3, stack: ItemStack) -> Option<ItemStack> {
     let Some(block) = world.get_block(pos) else {
         return Some(stack);
     };

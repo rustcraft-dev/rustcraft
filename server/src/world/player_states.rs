@@ -272,7 +272,7 @@ fn send_own_state(
     let inventory = &player.inventory;
     let open_chest = inventory
         .open_chest
-        .and_then(|chest| chunks.container(chest))
+        .and_then(|chest| inventory.chest_map(chunks)?.container(chest))
         .or_else(|| {
             let pack = inventory.open_pack?;
             if pack == shared::world::ENDER_CHEST_PACK {
@@ -282,6 +282,7 @@ fn send_own_state(
         });
     // the other half of a large chest
     let open_chest_half = inventory.open_chest.and_then(|chest| {
+        let chunks = inventory.chest_map(chunks)?;
         let (first, second) = large_chest(chunks, chest)?;
         let other = if first == chest { second } else { first };
         chunks.container(other)

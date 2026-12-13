@@ -172,7 +172,7 @@ impl BlockId {
     pub fn power(self) -> Option<PowerKind> {
         use PowerKind as K;
         Some(match self {
-            Self::PowerCable => K::Cable,
+            Self::PowerCable | Self::Pipe => K::Cable,
             Self::PowerPole => K::Pole,
             Self::Breaker => K::Breaker,
             Self::CombustionGenerator | Self::LitCombustionGenerator => K::Generator,
@@ -191,12 +191,15 @@ impl BlockId {
             Self::ShipPlug => K::Plug,
             Self::ShoreSocket => K::Socket,
             Self::HeavyEngine | Self::MainEngine | Self::NuclearEngine => K::Pumps,
-            Self::IonDrive => K::IonThruster,
-            Self::ServiceSection => K::Battery,
+            Self::IonDrive | Self::ManeuveringRing | Self::SlimManeuveringRing => K::IonThruster,
+            Self::ServiceSection | Self::Accumulator => K::Battery,
             Self::SolarWing | Self::SolarArray => K::Solar,
             Self::SolidBooster => K::Booster,
             Self::Airlock | Self::DockingPort => K::Curtain,
             Self::ModuleFrame
+            | Self::CargoBay
+            | Self::CargoHold
+            | Self::Connector
             | Self::TankSection
             | Self::SlimTank
             | Self::Capsule
@@ -287,7 +290,7 @@ mod tests {
             .into_iter()
             .filter(|id| id.power().is_some())
             // breaks with its module, whose core drops the item
-            .filter(|id| *id != BlockId::ModuleFrame)
+            .filter(|id| !matches!(*id, BlockId::ModuleFrame | BlockId::CargoBay))
         {
             // the lit and hot variants drop their base block's item
             let item = id.get_drop_table().first().map(|(_, item, _)| *item);

@@ -145,6 +145,7 @@ impl Sources {
                 // the engines drawn by a model have plumes of their own
                 .filter(|part| !plumes::has_plume(part.kind))
                 .filter_map(|part| Some((*part, axes.way_of(part)?)))
+                .chain(parts.iter().flat_map(|part| ring_mouths(part, &axes)))
                 .take(MOST_JETS)
                 .collect(),
             wheels: kind(PartKind::Wheel),
@@ -152,6 +153,35 @@ impl Sources {
             faults: faults_of(vehicle),
         }
     }
+}
+
+/// The mouths of `part`, if it is a maneuvering ring, each as a jet of one block at its rim, and
+/// the way that one pushes.
+fn ring_mouths(part: &Part, axes: &Axes) -> Vec<(Part, Way)> {
+    if part.kind != PartKind::Ring {
+        return Vec::new();
+    }
+    let rim = if part.id == shared::world::BlockId::SlimManeuveringRing {
+        1
+    } else {
+        2
+    };
+    let mut mouths = Vec::new();
+    for way in Way::ALL {
+        let out = -axes.toward(way).round().as_ivec3();
+        let mouth = |side: IVec3| Part {
+            cell: part.cell + side * rim,
+            facing: out,
+            ..*part
+        };
+        if out.dot(part.facing) == 0 {
+            mouths.push((mouth(out), way));
+        } else {
+            let sides = FACES.into_iter().filter(|side| side.dot(out) == 0);
+            mouths.extend(sides.map(|side| (mouth(side), way)));
+        }
+    }
+    mouths
 }
 
 /// Where each module of `vehicle` broken down smokes (`Sources::faults`).
@@ -267,7 +297,7 @@ pub fn throw_particles(
             let (scale, colour) = match jet.kind {
                 PartKind::Nozzle => (PLUME_SCALE, FLAME),
                 PartKind::Maneuvering => (PUFF_SCALE, PUFF),
-                PartKind::IonThruster => (ION_SCALE, ION_GLOW),
+                PartKind::IonThruster | PartKind::Ring => (ION_SCALE, ION_GLOW),
                 _ => (1.0, FLAME),
             };
             let flame = looks.material(&mut materials, colour, true);
@@ -406,6 +436,9 @@ pub(super) fn push_of(vehicle: &Vehicle, axes: &Axes, jet: &Part, way: Way) -> f
     }
     let turn = vehicle.controls.turn;
     if turn != 0.0 && matches!(way, Way::Left | Way::Right) {
+        if jet.kind == PartKind::Ring {
+            return 0.0;
+        }
         let ahead = (jet.centre() - vehicle.mass().centre).dot(axes.forward) >= 0.0;
         if (turn > 0.0) != (ahead == (way == Way::Right)) {
             return 0.0;

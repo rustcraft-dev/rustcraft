@@ -10,9 +10,11 @@
 pub mod aboard;
 pub mod blueprint;
 pub mod building;
+pub mod cargo;
 pub mod ergol;
 pub mod flight;
 pub mod fuel;
+pub mod links;
 pub mod mass;
 pub mod modules;
 pub mod msg;
@@ -25,7 +27,9 @@ use bevy::math::{IVec3, Quat, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::world::solar::Crossing;
-use crate::world::{global_block_to_chunk_pos, BlockData, BlockHitbox, BlockId, Chunk, ChunkMap};
+use crate::world::{
+    global_block_to_chunk_pos, BlockData, BlockHitbox, BlockId, Chunk, ChunkMap, Container,
+};
 use crate::CHUNK_SIZE;
 
 pub use mass::MassReport;
@@ -232,13 +236,21 @@ pub struct Vehicle {
     /// held back until it cools. Set by the server, and sent; not saved.
     pub heat: f32,
     pub overheated: bool,
-    /// The ship or the station its docking port holds to, and the cells of the two ports, its own
-    /// first. Set by the server; not saved, as it docks again at once.
-    pub docked: Option<(VehicleId, IVec3, IVec3)>,
+    /// The ship or the station its docking port or its connector is locked to, and the cells of
+    /// the two, its own first (`links`). Set by the server, saved and sent.
+    pub docked: Option<links::Link>,
+    /// The connector in reach of one of its own, likewise: near enough to be locked to. Set by the
+    /// server, and sent; not saved.
+    pub pulled: Option<links::Link>,
+    /// Whether its pilot asked for the lock to `pulled`. Only the server knows it.
+    pub locking: bool,
     /// How full its batteries are, together, in hundredths: none without a battery. Set by the
     /// server's power networks aboard at each world tick (`world::power::step_vehicle`), and
     /// sent; not saved (its batteries' cells are).
     pub charge: Option<u8>,
+    /// How full its holds and its chests are, together, in hundredths (`cargo::stowed`): none
+    /// without one. Set by the server at each world tick, and sent; not saved.
+    pub stowed: Option<u8>,
     /// Whether its electric motors and ion thrusters got at least half of what they asked at the
     /// last world tick (`docs/rfcs/electricity-aboard.md`, A8): false while it has none. Set by
     /// the server, and sent; not saved.
@@ -271,6 +283,7 @@ pub struct Vehicle {
     mass_revision: u64,
     count: usize,
     bounds: Option<(IVec3, IVec3)>,
+    abilities: flight::Abilities,
     /// Counts the changes of the blocks, for what is derived from them (the physics' body).
     revision: u64,
     /// The cells changed since the last `take_changed_cells`: to send (the server) or to mesh
@@ -278,6 +291,8 @@ pub struct Vehicle {
     changed: std::collections::BTreeSet<[i32; 3]>,
     /// The cores of modules taken out for want of room since the last `take_refused`.
     refused: Vec<BlockId>,
+    /// What the containers taken out of the grid held since the last `take_spilled`.
+    spilled: Vec<(IVec3, Container)>,
 }
 
 /// The bits of `Vehicle::folded`: its landing legs, its solar wings and arrays.
@@ -307,7 +322,10 @@ impl Vehicle {
             heat: 0.0,
             overheated: false,
             docked: None,
+            pulled: None,
+            locking: false,
             charge: None,
+            stowed: None,
             powered: false,
             drive_asked: 0.0,
             power_asked: Vec::new(),
@@ -319,9 +337,11 @@ impl Vehicle {
             mass_revision: 0,
             count: 0,
             bounds: None,
+            abilities: Default::default(),
             revision: 0,
             changed: Default::default(),
             refused: Vec::new(),
+            spilled: Vec::new(),
         }
     }
 
@@ -389,6 +409,9 @@ impl Vehicle {
             return Err(GridRefusal::Full);
         }
         load_chunk(&mut self.grid, global_block_to_chunk_pos(&cell));
+        if !block.is_some_and(|block| block.id.is_container()) {
+            spill(&mut self.grid, cell, &mut self.spilled);
+        }
         match block {
             Some(block) => self.grid.set_block(cell, block),
             None => {
@@ -495,7 +518,13 @@ impl Vehicle {
                 if let Some(state) = self.grid.power_cell(cell) {
                     off.grid.insert_power_cell(cell, *state);
                 }
+                if let Some(contents) = self.grid.take_container(cell) {
+                    if let Some(held) = cargo::contents_mut(&mut off.grid, cell) {
+                        *held = contents;
+                    }
+                }
             }
+            off.weigh_cargo();
             off.free_fuel = self.free_fuel;
             off.sky_anchor = self.sky_anchor;
             off.crossed = self.crossed;
@@ -522,6 +551,25 @@ impl Vehicle {
     /// (`modules::settle`).
     pub fn take_refused(&mut self) -> Vec<BlockId> {
         std::mem::take(&mut self.refused)
+    }
+
+    /// What the containers that went out of the grid held since the previous call, with their
+    /// cells: the server drops it there.
+    pub fn take_spilled(&mut self) -> Vec<(IVec3, Container)> {
+        std::mem::take(&mut self.spilled)
+    }
+
+    pub fn has_spilled(&self) -> bool {
+        !self.spilled.is_empty()
+    }
+
+    /// Weighs the grid again when what its containers hold changed (`cargo`): whether it did.
+    pub fn weigh_cargo(&mut self) -> bool {
+        let changed = !self.grid.take_changed_containers().is_empty();
+        if changed {
+            self.weigh();
+        }
+        changed
     }
 
     #[cfg(test)]
@@ -575,6 +623,11 @@ impl Vehicle {
     /// The smallest and the largest cell holding a block, none for an empty grid.
     pub fn bounds(&self) -> Option<(IVec3, IVec3)> {
         self.bounds
+    }
+
+    /// What its parts let its pilot do.
+    pub fn abilities(&self) -> flight::Abilities {
+        self.abilities
     }
 
     /// A number that changes with every change of the blocks.
@@ -713,6 +766,7 @@ impl Vehicle {
         let mut blocks: Vec<(IVec3, BlockData)> = self.blocks().collect();
         let settled = modules::settle(&mut self.grid, &blocks);
         self.refused.extend(settled.refused);
+        self.spilled.extend(settled.spilled);
         if !settled.changed.is_empty() {
             self.grid.take_changed_blocks();
             self.grid.take_unsent_blocks();
@@ -721,6 +775,7 @@ impl Vehicle {
         }
         let mut count = 0;
         let mut bounds: Option<(IVec3, IVec3)> = None;
+        self.abilities = flight::Abilities::of(blocks.iter().copied());
         for (cell, _) in blocks {
             count += 1;
             bounds = Some(match bounds {
@@ -751,7 +806,11 @@ impl Vehicle {
 
     /// Weighs the blocks and the ergol again.
     fn weigh(&mut self) {
-        self.mass = mass::mass_report(self.blocks(), self.ergol);
+        let cargo: Vec<(IVec3, f32)> = cargo::contents(&self.grid)
+            .into_iter()
+            .map(|(cell, contents)| (cell, cargo::mass_of(contents)))
+            .collect();
+        self.mass = mass::mass_report(self.blocks(), self.ergol, &cargo);
         self.mass_revision += 1;
     }
 }
@@ -783,6 +842,15 @@ pub fn sort_shares(shares: &mut [(IVec3, f32)]) {
 /// Whether `cell` is within the grid's limits.
 pub fn in_grid(cell: IVec3) -> bool {
     cell.cmpge(IVec3::splat(-GRID_HALF)).all() && cell.cmplt(IVec3::splat(GRID_HALF)).all()
+}
+
+/// Takes what the container at `cell` of `grid` holds, if any, into `spilled`.
+fn spill(grid: &mut ChunkMap, cell: IVec3, spilled: &mut Vec<(IVec3, Container)>) {
+    let held = grid.take_container(cell);
+    spilled.extend(
+        held.filter(|held| !held.is_empty())
+            .map(|held| (cell, held)),
+    );
 }
 
 fn load_chunk(grid: &mut ChunkMap, chunk_pos: IVec3) {

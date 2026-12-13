@@ -747,13 +747,27 @@ engine_blocks! {
     SolarArray,
     /// A panel that takes the heat of the engines out to the sky.
     Radiator,
+    /// A collar of 5 by 5 whose thrusters push a ship all six ways, on power alone.
+    ManeuveringRing,
+    /// One of 3 by 3.
+    SlimManeuveringRing,
+    /// A section of 5 by 5 by 4 that holds items.
+    CargoHold,
+    /// A mouth of 3 by 3 that joins a ship to a base or to another ship (`vehicles::links`).
+    Connector,
     /// What fills the other cells of a module.
     ModuleFrame,
+    /// A cell of a cargo hold where some of its items are.
+    CargoBay,
     /// A cell of a curtain of air: a player walks through it, and it holds the air while its
     /// module has power.
     AirCurtain,
     /// Builds a ship from a plan, module by module.
     ShipGantry,
+    /// Takes items, ergol and power from a connector to the chests and the batteries of a base.
+    Pipe,
+    /// A battery of a base, as large as a ship's.
+    Accumulator,
 }
 
 impl BlockId {

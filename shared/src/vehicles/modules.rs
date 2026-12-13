@@ -48,7 +48,7 @@ pub struct Module {
     /// Its model, `assets/models/ship/<model>.glb`.
     pub model: &'static str,
     cells: Cells,
-    /// The cells of its curtains of air.
+    /// The cells of its curtains of air, or those of a cargo hold its items are in.
     curtains: Cells,
     section: Section,
     /// Whether another goes on at its far end.
@@ -146,13 +146,33 @@ const DOME: Cells = &[
     ([3, 1, 1], [3, 2, 4]),
     ([-2, 3, 0], [2, 3, 4]),
 ];
+/// A section four blocks long, but for the cells of its bays.
+const HOLD: Cells = &[
+    ([-2, 0, -2], [2, 0, 2]),
+    ([-2, 1, -2], [2, 1, -1]),
+    ([-2, 1, 0], [0, 1, 0]),
+    ([2, 1, 0], [2, 1, 0]),
+    ([-2, 1, 1], [2, 1, 2]),
+    ([-2, 2, -2], [2, 2, -1]),
+    ([-2, 2, 0], [-2, 2, 0]),
+    ([0, 2, 0], [0, 2, 0]),
+    ([2, 2, 0], [2, 2, 0]),
+    ([-2, 2, 1], [2, 2, 2]),
+    ([-2, 3, -2], [2, 3, 2]),
+];
+/// The cells of the hold where its items are, beside those of its core.
+const BAYS: Cells = &[
+    ([1, 1, 0], [1, 1, 0]),
+    ([-1, 2, 0], [-1, 2, 0]),
+    ([1, 2, 0], [1, 2, 0]),
+];
 const NONE: Cells = &[];
 const BOTH_ENDS: Cells = &[([-1, 0, 1], [1, 0, 3]), ([-1, 3, 1], [1, 3, 3])];
 const FAR_END: Cells = &[([-1, 1, 1], [1, 1, 3])];
 
 use Section::{Ring, Solid};
 
-pub static MODULES: [Module; 25] = [
+pub static MODULES: [Module; 29] = [
     module(
         BlockId::HeavyEngine,
         "heavy_engine",
@@ -214,6 +234,25 @@ pub static MODULES: [Module; 25] = [
     module(BlockId::Truss, "truss", TRUSS, Solid(1), true),
     module(BlockId::SolarArray, "solar_array", ARRAY, Solid(0), false),
     module(BlockId::Radiator, "radiator", PANEL, Solid(0), false),
+    module(
+        BlockId::ManeuveringRing,
+        "maneuvering_ring",
+        WIDE_1,
+        Solid(2),
+        true,
+    ),
+    module(
+        BlockId::SlimManeuveringRing,
+        "slim_maneuvering_ring",
+        SLIM_1,
+        Solid(1),
+        true,
+    ),
+    Module {
+        curtains: BAYS,
+        ..module(BlockId::CargoHold, "cargo_hold", HOLD, Solid(2), true)
+    },
+    module(BlockId::Connector, "connector", SLIM_1, Solid(1), false),
 ];
 
 const fn module(
@@ -284,6 +323,15 @@ impl Module {
     /// The cells of its curtains of air, likewise.
     pub fn curtains_at(&self, at: IVec3, block: &BlockData) -> Vec<IVec3> {
         cells_of(self.curtains, at, block)
+    }
+
+    /// The block those cells are filled with.
+    fn curtain(&self) -> BlockId {
+        if self.id == BlockId::CargoHold {
+            BlockId::CargoBay
+        } else {
+            BlockId::AirCurtain
+        }
     }
 
     /// Whether it is a hollow module of a station, with an opening at its foot.
@@ -484,10 +532,13 @@ pub fn cores(blocks: impl IntoIterator<Item = (IVec3, BlockData)>) -> Vec<(IVec3
 
 /// Whether a block `id` fills a cell of a module whose core is elsewhere.
 pub fn is_filling(id: BlockId) -> bool {
-    matches!(id, BlockId::ModuleFrame | BlockId::AirCurtain)
+    matches!(
+        id,
+        BlockId::ModuleFrame | BlockId::AirCurtain | BlockId::CargoBay
+    )
 }
 
-/// The core of the module the frame, or the curtain, at `cell` is of.
+/// The core of the module the frame, the curtain or the bay at `cell` is of.
 pub fn core_of(grid: &ChunkMap, cell: IVec3) -> Option<(IVec3, BlockData)> {
     if !is_filling(grid.get_block(cell)?.id) {
         return None;
@@ -523,6 +574,8 @@ pub struct Settled {
     pub changed: BTreeSet<[i32; 3]>,
     /// The cores taken out again, with no room for their module.
     pub refused: Vec<BlockId>,
+    /// What the containers taken out held, with their cells.
+    pub spilled: Vec<(IVec3, crate::world::Container)>,
 }
 
 /// Makes the modules of `grid`, whose blocks are `blocks`, whole: a core without any frame gets
@@ -539,7 +592,7 @@ pub fn settle(grid: &mut ChunkMap, blocks: &[(IVec3, BlockData)]) -> Settled {
     if loose.is_empty() && cores.is_empty() {
         return settled;
     }
-    let mut missing: BTreeMap<[i32; 3], (Vec<IVec3>, Vec<IVec3>)> = BTreeMap::new();
+    let mut missing: BTreeMap<[i32; 3], (Vec<IVec3>, Vec<IVec3>, BlockId)> = BTreeMap::new();
     for (at, block) in &cores {
         let module = Module::of(block.id).expect("a core");
         let frames: Vec<IVec3> = module
@@ -552,16 +605,17 @@ pub fn settle(grid: &mut ChunkMap, blocks: &[(IVec3, BlockData)]) -> Settled {
                 loose.remove(&cell.to_array());
             }
         } else {
-            missing.insert(at.to_array(), (frames, module.curtains_at(*at, block)));
+            let curtains = module.curtains_at(*at, block);
+            missing.insert(at.to_array(), (frames, curtains, module.curtain()));
         }
     }
-    for (at, (frames, curtains)) in missing {
+    for (at, (frames, curtains, of_curtains)) in missing {
         let at = IVec3::from_array(at);
         let free = |cell: &IVec3| super::in_grid(*cell) && grid.get_block(*cell).is_none();
         if frames.iter().all(free) {
             for cell in frames {
                 let filling = if curtains.contains(&cell) {
-                    BlockId::AirCurtain
+                    of_curtains
                 } else {
                     BlockId::ModuleFrame
                 };
@@ -571,6 +625,7 @@ pub fn settle(grid: &mut ChunkMap, blocks: &[(IVec3, BlockData)]) -> Settled {
             }
             continue;
         }
+        super::spill(grid, at, &mut settled.spilled);
         let core = grid.remove_block(at).map(|block| block.id);
         settled.changed.insert(at.to_array());
         if !frames.iter().any(|cell| loose.contains(&cell.to_array())) {
@@ -578,6 +633,7 @@ pub fn settle(grid: &mut ChunkMap, blocks: &[(IVec3, BlockData)]) -> Settled {
         }
     }
     for cell in loose {
+        super::spill(grid, IVec3::from_array(cell), &mut settled.spilled);
         grid.remove_block(IVec3::from_array(cell));
         settled.changed.insert(cell);
     }

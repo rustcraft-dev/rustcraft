@@ -1,7 +1,7 @@
 use super::gestures::{planned_drag, CellGestures};
 use super::setup::hud_bottom_padding;
 use super::{
-    ANVIL_TITLE, CHEST_TITLE, CRAFTING_TABLE_TITLE, ENDER_CHEST_TITLE, ENGRAVING_TITLE,
+    ANVIL_TITLE, CHEST_TITLE, CRAFTING_TABLE_TITLE, ENDER_CHEST_TITLE, ENGRAVING_TITLE, HOLD_TITLE,
     INVENTORY_TITLE, LARGE_CHEST_TITLE, PACK_TITLE,
 };
 use crate::constants::MAX_HOTBAR_SLOTS;
@@ -588,12 +588,13 @@ pub fn display_ejector_slots_system(
         .open_chest
         .filter(|_| inventory.open_pack.is_none());
     let used = open
-        .and_then(|pos| world_map.blocks.get_block(pos))
+        .and_then(|pos| inventory.chest_map(&world_map.blocks)?.get_block(pos))
         .map_or(chest_slots().len(), |block| {
             shared::world::logistics::container_slots(block.id)
         });
-    let large =
-        open.is_some_and(|pos| shared::world::large_chest(&world_map.blocks, pos).is_some());
+    let large = open
+        .zip(inventory.chest_map(&world_map.blocks))
+        .is_some_and(|(pos, map)| shared::world::large_chest(map, pos).is_some());
     let last = CHEST_SLOT_START + used as u32;
     for (cell, mut node) in &mut cells {
         let shown = if chest_slots().contains(&cell.id) {
@@ -623,16 +624,17 @@ pub(crate) fn stack_in(
             None => {
                 // the first half of a large chest
                 let open = inventory.open_chest?;
-                let first = shared::world::large_chest(&world_map.blocks, open)
-                    .map_or(open, |(first, _)| first);
-                world_map.blocks.container(first)?
+                let map = inventory.chest_map(&world_map.blocks)?;
+                let first = shared::world::large_chest(map, open).map_or(open, |(first, _)| first);
+                map.container(first)?
             }
         };
         return chest.slots[(slot - CHEST_SLOT_START) as usize];
     }
     if second_half_slots().contains(&slot) {
-        let (_, second) = shared::world::large_chest(&world_map.blocks, inventory.open_chest?)?;
-        return world_map.blocks.container(second)?.slots[(slot - SECOND_HALF_START) as usize];
+        let map = inventory.chest_map(&world_map.blocks)?;
+        let (_, second) = shared::world::large_chest(map, inventory.open_chest?)?;
+        return map.container(second)?.slots[(slot - SECOND_HALF_START) as usize];
     }
     let furnace = || world_map.blocks.furnace(inventory.open_furnace?);
     match slot {
@@ -772,6 +774,16 @@ pub fn display_crafting_system(
     // The server checks that the table, the chest or the furnace is still within reach; the
     // dialog follows its updates
     let size = grid_in_use(&inventory);
+    let chest_map = world_map
+        .as_deref()
+        .and_then(|map| inventory.chest_map(&map.blocks));
+    // a bay of a hold is called as the hold is
+    let opened_block = |at| {
+        let map = chest_map?;
+        shared::vehicles::cargo::hold_side(map, at)
+            .map(|_| shared::world::BlockId::CargoHold)
+            .or_else(|| map.get_block(at).map(|block| block.id))
+    };
     let name = match (
         inventory.open_chest,
         inventory.open_furnace,
@@ -781,10 +793,11 @@ pub fn display_crafting_system(
             crate::i18n::tr(ENDER_CHEST_TITLE)
         }
         _ if inventory.open_pack.is_some() => crate::i18n::tr(PACK_TITLE),
+        (Some(at), _, _) if opened_block(at) == Some(shared::world::BlockId::CargoHold) => {
+            crate::i18n::tr(HOLD_TITLE)
+        }
         (Some(at), _, _)
-            if world_map
-                .as_deref()
-                .is_some_and(|map| shared::world::large_chest(&map.blocks, at).is_some()) =>
+            if chest_map.is_some_and(|map| shared::world::large_chest(map, at).is_some()) =>
         {
             crate::i18n::tr(LARGE_CHEST_TITLE)
         }

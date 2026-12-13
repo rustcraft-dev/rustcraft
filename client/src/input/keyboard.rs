@@ -86,6 +86,8 @@ pub fn default_bindings() -> KeyMap {
     // The keys of a spectator, who neither flies nor builds (`SHARED_KEYS`)
     map.insert(GameAction::Stage, vec![KeyCode::KeyB]);
     map.insert(GameAction::Mirror, vec![KeyCode::KeyN]);
+    // Of the options of a waiting room, which no pilot is in (`SHARED_KEYS`)
+    map.insert(GameAction::Couple, vec![KeyCode::KeyH]);
     map.insert(GameAction::SpellWheel, vec![KeyCode::KeyR]);
     map.insert(GameAction::FlyUp, vec![KeyCode::Space]);
     map.insert(GameAction::FlyDown, vec![KeyCode::ShiftLeft]);
@@ -216,13 +218,14 @@ pub fn clear_key(map: &mut KeyMap, action: GameAction, slot: usize) {
 
 /// Pairs that share a key on purpose: Space jumps on foot and flies up in fly mode, and a pilot
 /// in space, seated, neither slides, nor holds anything, nor waits for a mini-game.
-pub const SHARED_KEYS: [(GameAction, GameAction); 6] = [
+pub const SHARED_KEYS: [(GameAction, GameAction); 7] = [
     (GameAction::Jump, GameAction::FlyUp),
     (GameAction::SlideOrRoll, GameAction::RollLeft),
     (GameAction::SwapHands, GameAction::RollRight),
     (GameAction::ToggleReady, GameAction::LockTarget),
     (GameAction::SpectatePrevious, GameAction::Stage),
     (GameAction::SpectateNext, GameAction::Mirror),
+    (GameAction::RoomOption5, GameAction::Couple),
 ];
 
 fn share_on_purpose(a: GameAction, b: GameAction) -> bool {

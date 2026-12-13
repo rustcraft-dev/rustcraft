@@ -1,11 +1,17 @@
-//! The docking ports (`docs/rfcs/ship-modules.md`, Stations): a ship that comes slowly with its
+//! The docking ports and the connectors (`docs/rfcs/ship-modules.md`, Stations, Connectors): a
+//! ship that comes slowly with its
 //! port against that of an anchored vehicle, a station, is drawn into line and held to it, as by
 //! a landing gear: any throttle lets go. Held, its batteries and its tanks fill from those of the
 //! station, and its crew walks through the two ports.
+//!
+//! A connector draws from farther, any vehicle that is not heavier, and only holds in line: its
+//! pilot locks it (`Vehicle::locking`), and no throttle lets go of it then. What goes through it is
+//! the work of `links`.
 
 use std::collections::HashMap;
 
 use bevy::math::{Mat3, Quat, Vec3};
+use shared::vehicles::links::{self, Link};
 use shared::vehicles::parts::{Part, PartKind};
 use shared::vehicles::{ergol, modules, Vehicle, VehicleId, VehiclePose};
 use shared::world::power::PowerKind;
@@ -32,15 +38,22 @@ struct Port {
     cell: bevy::math::IVec3,
     mouth: Vec3,
     axes: Mat3,
+    connector: bool,
 }
 
 impl Port {
     fn of(vehicle: &Vehicle, part: &Part) -> Option<Self> {
         let axes = modules::axes(vehicle.block(part.cell)?);
+        let connector = part.kind == PartKind::Connector;
         Some(Self {
             cell: part.cell,
-            mouth: part.centre() + axes * Vec3::new(0.0, 1.5, 2.0),
+            mouth: if connector {
+                links::mouth(vehicle, part.cell)?.0
+            } else {
+                part.centre() + axes * Vec3::new(0.0, 1.5, 2.0)
+            },
             axes,
+            connector,
         })
     }
 }
@@ -83,7 +96,7 @@ pub fn step(
     for (id, vehicle) in chunks.vehicles().iter() {
         let found: Vec<Port> = parts(id)
             .iter()
-            .filter(|part| part.kind == PartKind::Dock)
+            .filter(|part| matches!(part.kind, PartKind::Dock | PartKind::Connector))
             .filter_map(|part| Port::of(vehicle, part))
             .collect();
         if !found.is_empty() {
@@ -92,9 +105,15 @@ pub fn step(
     }
     // the ships let go: by their throttle, their hand or the loss of their station
     for (id, vehicle) in chunks.vehicles().iter() {
-        if let Some((station, own, _)) = vehicle.docked {
-            let gone = !ports.iter().any(|(other, _)| *other == station);
-            if !vehicle.anchored || gone {
+        if let Some((station, own, to)) = vehicle.docked {
+            let held = chunks.vehicles().get(station).is_some_and(|v| v.anchored);
+            // the port or the connector may be gone too, its vehicle still there
+            let both = held
+                && [(id, own), (station, to)].iter().all(|(id, cell)| {
+                    let of = ports.iter().find(|(of, _)| of == id);
+                    of.is_some_and(|(_, ports)| ports.iter().any(|port| port.cell == *cell))
+                });
+            if !vehicle.anchored || !both {
                 let at = vehicle.pose.to_world(own.as_vec3());
                 docking.leaving.insert(id, at);
             }
@@ -124,68 +143,152 @@ pub fn step(
             }
         }
     }
-    let mut moved = Vec::new();
-    let mut held = Vec::new();
+    let mut met: Vec<Met> = Vec::new();
+    let in_use: Vec<(VehicleId, bevy::math::IVec3)> = chunks
+        .vehicles()
+        .iter()
+        .filter_map(|(id, vehicle)| Some((id, vehicle.docked?)))
+        .flat_map(|(id, (station, own, to))| [(id, own), (station, to)])
+        .collect();
     for (id, own) in &ports {
         let Some(ship) = chunks.vehicles().get(*id) else {
             continue;
         };
-        if ship.anchored || !ship.controls.is_idle() || docking.leaving.contains_key(id) {
+        // one on its legs is drawn only once its pilot asks for it
+        let on_legs = ship.anchored && ship.gear_held && has_helm(ship);
+        let moves = !ship.anchored || on_legs;
+        if !moves
+            || ship.docked.is_some()
+            || !ship.controls.is_idle()
+            || docking.leaving.contains_key(id)
+        {
             continue;
         }
-        let met = ports
+        let found = ports
             .iter()
             .filter(|(other, _)| other != id)
-            .filter_map(|(other, ports)| {
-                let station = chunks.vehicles().get(*other)?;
-                (station.anchored && station.docked.is_none()).then_some((other, station, ports))
-            })
+            .filter_map(|(other, ports)| Some((*other, chunks.vehicles().get(*other)?, ports)))
             .flat_map(|(other, station, theirs)| {
                 theirs
                     .iter()
-                    .flat_map(move |to| own.iter().map(move |own| (*other, station, *own, *to)))
+                    .flat_map(move |to| own.iter().map(move |own| (other, station, *own, *to)))
             })
-            .find(|(_, station, own, to)| {
+            .filter(|(other, station, own, to)| {
+                own.connector == to.connector
+                    && !in_use.contains(&(*other, to.cell))
+                    && !in_use.contains(&(*id, own.cell))
+                    && if own.connector {
+                        // of two that fly, the lighter comes
+                        station.anchored || (station.mass().mass, *other) > (ship.mass().mass, *id)
+                    } else {
+                        station.anchored && station.docked.is_none() && !on_legs
+                    }
+            })
+            .filter_map(|(other, station, own, to)| {
+                let (reach, facing) = if own.connector {
+                    (links::REACH, links::FACING)
+                } else {
+                    (REACH, FACING)
+                };
                 let mouth = ship.pose.to_world(own.mouth);
                 let out = ship.pose.dir_to_world(own.axes.y_axis);
-                mouth.distance(station.pose.to_world(to.mouth)) < REACH
-                    && out.dot(station.pose.dir_to_world(to.axes.y_axis)) < -FACING
-                    && ship.velocity.length() < SPEED
+                let apart = mouth.distance(station.pose.to_world(to.mouth));
+                (apart < reach
+                    && out.dot(station.pose.dir_to_world(to.axes.y_axis)) < -facing
+                    && (ship.velocity - station.velocity).length() < SPEED)
+                    .then_some((apart, other, station, own, to))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, other, station, own, to)) = found {
+            met.push(Met {
+                ship: *id,
+                station: other,
+                link: (other, own.cell, to.cell),
+                pose: docked_pose(&ship.pose, &own, &station.pose, &to),
+                velocity: station.velocity,
+                connector: own.connector,
+                still: on_legs && !ship.locking,
             });
-        let Some((station, at, own, to)) = met else {
-            continue;
-        };
-        let pose = docked_pose(&ship.pose, &own, &at.pose, &to);
-        held.push(*id);
-        moved.push((*id, station, own.cell, to.cell, pose));
+        }
     }
-    docking.lining_up.retain(|id, _| held.contains(id));
+    docking
+        .lining_up
+        .retain(|id, _| met.iter().any(|met| met.ship == *id && !met.still));
+    for (id, vehicle) in chunks.vehicles_mut().iter_mut() {
+        let near = met.iter().find(|met| met.ship == id && met.connector);
+        vehicle.pulled = near.map(|met| met.link);
+        vehicle.locking &= near.is_some();
+    }
     let mut set = Vec::new();
-    for (id, station, own, to, pose) in moved {
-        let Some(ship) = chunks.vehicles_mut().get_mut(id) else {
+    for met in met.into_iter().filter(|met| !met.still) {
+        let Some(ship) = chunks.vehicles_mut().get_mut(met.ship) else {
             continue;
         };
-        let steps = docking.lining_up.entry(id).or_insert(0);
+        let steps = docking.lining_up.entry(met.ship).or_insert(0);
         *steps += 1;
-        ship.velocity = Vec3::ZERO;
+        ship.velocity = met.velocity;
         ship.spin = Vec3::ZERO;
-        if *steps >= LINING_UP {
-            ship.pose = pose;
+        if *steps < LINING_UP {
+            ship.pose.translation = ship.pose.translation.lerp(met.pose.translation, CLOSING);
+            ship.pose.rotation = ship.pose.rotation.slerp(met.pose.rotation, CLOSING);
+        } else {
+            ship.pose = met.pose;
+        }
+        if *steps >= LINING_UP && (!met.connector || ship.locking) {
+            ship.velocity = Vec3::ZERO;
             ship.anchored = true;
             ship.gear_held = true;
-            ship.docked = Some((station, own, to));
-            docking.lining_up.remove(&id);
-        } else {
-            ship.pose.translation = ship.pose.translation.lerp(pose.translation, CLOSING);
-            ship.pose.rotation = ship.pose.rotation.slerp(pose.rotation, CLOSING);
+            ship.docked = Some(met.link);
+            ship.pulled = None;
+            ship.locking = false;
+            docking.lining_up.remove(&met.ship);
+            // the one it came to is held with it, until its pilot leaves
+            if let Some(station) = chunks.vehicles_mut().get_mut(met.station) {
+                if !station.anchored {
+                    station.anchored = true;
+                    station.gear_held = true;
+                    station.velocity = Vec3::ZERO;
+                    station.spin = Vec3::ZERO;
+                }
+            }
         }
-        set.push(id);
+        set.push(met.ship);
     }
     set
 }
 
+/// A ship whose port or connector meets that of another vehicle, and where that one wants it.
+struct Met {
+    ship: VehicleId,
+    station: VehicleId,
+    link: Link,
+    pose: VehiclePose,
+    velocity: Vec3,
+    connector: bool,
+    /// Whether it stays where it is: on its legs, its pilot not asking for the lock.
+    still: bool,
+}
+
+/// Whether someone can fly `vehicle`.
+fn has_helm(vehicle: &Vehicle) -> bool {
+    vehicle
+        .blocks()
+        .any(|(_, block)| PartKind::of(block.id) == Some(PartKind::Helm))
+}
+
+/// The vehicles their connectors hold, which no throttle frees.
+pub fn coupled(chunks: &ChunkMap) -> Vec<VehicleId> {
+    chunks
+        .vehicles()
+        .iter()
+        .filter(|(_, vehicle)| links::is_coupled(vehicle))
+        .filter_map(|(id, vehicle)| Some([id, vehicle.docked?.0]))
+        .flatten()
+        .collect()
+}
+
 /// The energy the batteries of `vehicle` hold and the most they hold, in mJ.
-fn stored(vehicle: &Vehicle) -> (u64, u64) {
+pub(super) fn stored(vehicle: &Vehicle) -> (u64, u64) {
     batteries(vehicle)
         .iter()
         .fold((0, 0), |(held, most), &(cell, capacity)| {
@@ -208,7 +311,7 @@ fn batteries(vehicle: &Vehicle) -> Vec<(bevy::math::IVec3, u64)> {
 }
 
 /// Gives `energy` to the batteries of `vehicle` (takes it when negative), the first first.
-fn pour(vehicle: &mut Vehicle, energy: i64) {
+pub(super) fn pour(vehicle: &mut Vehicle, energy: i64) {
     let mut left = energy;
     for (cell, capacity) in batteries(vehicle) {
         let mut state = vehicle.grid.power_cell(cell).copied().unwrap_or_default();
@@ -225,6 +328,8 @@ pub fn refill(chunks: &mut ChunkMap) {
     let docked: Vec<(VehicleId, VehicleId)> = chunks
         .vehicles()
         .iter()
+        // a connector gives what its pilot asks (`links`)
+        .filter(|(_, vehicle)| !links::is_coupled(vehicle))
         .filter_map(|(id, vehicle)| Some((id, vehicle.docked?.0)))
         .collect();
     for (ship_id, station_id) in docked {

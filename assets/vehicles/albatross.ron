@@ -2,6 +2,7 @@
 // tank sections, a service section with its solar wings and the capsule; at its sides, two boosters
 // with an engine each; four legs. Only the cores of the modules are written: each takes the rest of
 // its cells when the vehicle is made.
+// Two maneuvering rings push it every way.
 (
     palette: {
         'A': "heavy_engine@down@north",
@@ -18,6 +19,7 @@
         'L': "nose_cone@up@north",
         'M': "landing_leg@west",
         'N': "landing_leg@east",
+        'O': "maneuvering_ring@up@north",
     },
     layers: [
         [
@@ -159,6 +161,15 @@
             ".............",
             ".............",
             ".............",
+            "......O......",
+            ".............",
+            ".............",
+            ".............",
+        ],
+        [
+            ".............",
+            ".............",
+            ".............",
             "......C......",
             ".............",
             ".............",
@@ -178,6 +189,15 @@
             ".............",
             ".............",
             ".............",
+            ".............",
+            ".............",
+            ".............",
+        ],
+        [
+            ".............",
+            ".............",
+            ".............",
+            "......O......",
             ".............",
             ".............",
             ".............",

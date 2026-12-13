@@ -52,6 +52,10 @@ pub struct Inventory {
     /// The chest the player is using, if any. Never at the same time as a table.
     #[serde(default)]
     pub open_chest: Option<IVec3>,
+    /// The vehicle whose grid `open_chest` is a cell of, for a container aboard (`vehicles::cargo`):
+    /// none for one of the world.
+    #[serde(default)]
+    pub open_aboard: Option<crate::vehicles::VehicleId>,
     /// The furnace, lit or out, the player is using, if any. Never at the same time as a table
     /// or a chest.
     #[serde(default)]
@@ -108,6 +112,7 @@ impl Inventory {
             floating: None,
             open_table: None,
             open_chest: None,
+            open_aboard: None,
             open_furnace: None,
             open_engraver: None,
             open_anvil: None,
@@ -127,6 +132,7 @@ impl Inventory {
         self.open_anvil = None;
         self.open_table = None;
         self.open_chest = None;
+        self.open_aboard = None;
         self.open_furnace = None;
         self.open_engraver = None;
         self.open_pack = None;
@@ -148,6 +154,29 @@ impl Inventory {
     /// back of a donkey or a mule.
     pub fn has_chest_open(&self) -> bool {
         self.open_chest.is_some() || self.open_pack.is_some()
+    }
+
+    /// The blocks `open_chest` is a cell of: the grid of the vehicle it is aboard, or `world`.
+    /// None when that vehicle is gone.
+    pub fn chest_map<'a>(
+        &self,
+        world: &'a crate::world::ChunkMap,
+    ) -> Option<&'a crate::world::ChunkMap> {
+        match self.open_aboard {
+            Some(id) => Some(&world.vehicles().get(id)?.grid),
+            None => Some(world),
+        }
+    }
+
+    /// `chest_map`, to change.
+    pub fn chest_map_mut<'a>(
+        &self,
+        world: &'a mut crate::world::ChunkMap,
+    ) -> Option<&'a mut crate::world::ChunkMap> {
+        match self.open_aboard {
+            Some(id) => Some(&mut world.vehicles_mut().get_mut(id)?.grid),
+            None => Some(world),
+        }
     }
 
     /// What a player holds in its hand with the hotbar slot `slot` selected: the item of that

@@ -1984,6 +1984,8 @@ fn chunk_faces<O: FaceObserver>(
                 let step = turn(step, &block.direction);
                 let reaches = if block.id == BlockId::CopperWire {
                     shared::world::signal::wire_reaches(world_map, block_pos, step)
+                } else if block.id == BlockId::Pipe {
+                    shared::vehicles::links::pipe_reaches(world_map, block_pos, step)
                 } else if block.id == BlockId::PowerCable {
                     shared::world::power::cable_reaches(world_map, block_pos, step)
                 } else {

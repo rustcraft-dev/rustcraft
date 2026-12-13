@@ -1,6 +1,7 @@
 //! Flying a ship in space (`docs/rfcs/solar-system.md`): the six ways its jets push, when its
 //! helm flies it as in space rather than as in the air, and what its pilot asks of it there: an
-//! attitude, its dampeners, and the body it keeps still beside.
+//! attitude, its dampeners, and the body it keeps still beside. A ship that is pushed all six ways
+//! (`six_ways`) is flown so everywhere, in the air too.
 
 use bevy::math::{IVec2, IVec3, Quat, Vec3};
 use serde::{Deserialize, Serialize};
@@ -93,13 +94,22 @@ impl Axes {
         }
     }
 
-    /// The way `part` pushes, if it is a jet: away from its mouth.
+    /// The ways `part` pushes: all of them for a maneuvering ring, else that of `way_of`.
+    pub fn ways_of(&self, part: &Part) -> impl Iterator<Item = Way> {
+        let ring = part.kind == PartKind::Ring;
+        let one = self.way_of(part);
+        Way::ALL
+            .into_iter()
+            .filter(move |way| ring || one == Some(*way))
+    }
+
+    /// The way `part` pushes, if it is a jet with one mouth: away from it.
     pub fn way_of(&self, part: &Part) -> Option<Way> {
         let toward = -part.facing.as_vec3();
         let jet = matches!(
             part.kind,
             PartKind::Thruster | PartKind::Nozzle | PartKind::Maneuvering
-        ) || part.kind.is_fed();
+        ) || part.kind.is_fed() && part.kind != PartKind::Ring;
         jet.then(|| {
             Way::ALL
                 .into_iter()
@@ -124,11 +134,82 @@ pub fn in_space(world: &ChunkMap, y: f32, was: bool) -> bool {
     world.world_pull(y).weight < if was { AIR_ABOVE } else { SPACE_BELOW }
 }
 
-/// Whether `vehicle` can be flown as in space: a gyroscope holds its attitude.
+/// What the parts of a vehicle let its pilot do, found once for its blocks (`Vehicle::abilities`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Abilities {
+    /// A gyroscope or a maneuvering ring holds its attitude.
+    pub holds_attitude: bool,
+    /// The ways something pushes it, by `Way::index`.
+    pub pushed: [bool; 6],
+}
+
+impl Abilities {
+    pub fn of(blocks: impl IntoIterator<Item = (IVec3, crate::world::BlockData)>) -> Self {
+        // what is broken down does nothing, but a cockpit still steers
+        let parts = super::parts::parts_of(blocks.into_iter().filter(|(_, block)| {
+            PartKind::of(block.id) == Some(PartKind::Helm) || !super::modules::is_faulty(block)
+        }));
+        let axes = Axes::of(&parts);
+        let mut pushed = [false; 6];
+        for part in &parts {
+            for way in axes.ways_of(part) {
+                pushed[way.index()] = true;
+            }
+        }
+        Self {
+            holds_attitude: parts
+                .iter()
+                .any(|part| matches!(part.kind, PartKind::Gyroscope | PartKind::Ring)),
+            pushed,
+        }
+    }
+
+    /// Whether it goes any way without turning, and stops from any.
+    pub fn six_ways(&self) -> bool {
+        self.holds_attitude && self.pushed == [true; 6]
+    }
+}
+
+/// Whether `vehicle` can be flown as in space: something holds its attitude.
 pub fn is_ship(vehicle: &Vehicle) -> bool {
-    vehicle
-        .blocks()
-        .any(|(_, block)| PartKind::of(block.id) == Some(PartKind::Gyroscope))
+    vehicle.abilities().holds_attitude
+}
+
+/// Whether the helm of `vehicle` flies it as a ship, the mouse turning it and its dampeners
+/// stopping it: in space one that holds its attitude, and anywhere one pushed all six ways. `was`:
+/// as in `in_space`.
+pub fn flown_free(world: &ChunkMap, vehicle: &Vehicle, was: bool) -> bool {
+    vehicle.abilities().six_ways()
+        || is_ship(vehicle) && in_space(world, vehicle.pose.translation.y, was)
+}
+
+/// How far what a ship lands on is under `at`, along `down` (a unit), no farther than `reach`:
+/// none over nothing so near.
+pub fn ground_under(world: &ChunkMap, at: Vec3, down: Vec3, reach: f32) -> Option<f32> {
+    const STEP: f32 = 0.25;
+    let steps = (reach / STEP).ceil() as i32;
+    (0..=steps).map(|step| step as f32 * STEP).find(|&far| {
+        world
+            .get_block((at + down * far).floor().as_ivec3())
+            .is_some_and(|block| block.get_hitbox() != crate::world::BlockHitbox::None)
+    })
+}
+
+/// How high `vehicle` is over what it would land on, from its lowest point, no more than `reach`:
+/// none where nothing pulls it down, or over nothing so near.
+pub fn height(world: &ChunkMap, vehicle: &Vehicle, reach: f32) -> Option<f32> {
+    let at = vehicle.centre_of_mass();
+    let down = super::gravity_at(world, at).normalize_or_zero();
+    let (lo, hi) = vehicle.bounds().filter(|_| down != Vec3::ZERO)?;
+    let local = vehicle.pose.dir_to_local(down);
+    // the corner of its box farthest down
+    let corner = Vec3::select(
+        local.cmpgt(Vec3::ZERO),
+        hi.as_vec3() + Vec3::ONE,
+        lo.as_vec3(),
+    );
+    let under = (corner - vehicle.mass().centre).dot(local);
+    ground_under(world, at, down, under + reach).map(|far| far - under)
 }
 
 /// A body a pilot keeps in its sights, whose motion its dampeners match.

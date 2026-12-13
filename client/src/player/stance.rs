@@ -102,7 +102,10 @@ fn deck_under(player: &Player, position: Vec3, world: &shared::world::ChunkMap) 
     };
     let turns = match player.sitting {
         Some(seat) => vehicle.block(seat.at).is_some(),
-        None => shared::vehicles::flight::in_space(world, position.y, false),
+        None => {
+            shared::vehicles::flight::in_space(world, position.y, false)
+                || vehicle.abilities().six_ways() && !vehicle.anchored
+        }
     };
     turns.then_some(vehicle.pose.rotation)
 }

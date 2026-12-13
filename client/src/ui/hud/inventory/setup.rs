@@ -36,6 +36,7 @@ pub const CRAFTING_TABLE_TITLE: &str = "inventory.crafting_table";
 pub const CHEST_TITLE: &str = "inventory.chest";
 /// The title of the dialog while a large chest, two chests side by side, is open.
 pub const LARGE_CHEST_TITLE: &str = "inventory.large_chest";
+pub const HOLD_TITLE: &str = "inventory.hold";
 /// The title of the dialog while the chest on the back of a donkey or a mule is open.
 pub const PACK_TITLE: &str = "inventory.pack";
 pub const ENDER_CHEST_TITLE: &str = "inventory.ender_chest";

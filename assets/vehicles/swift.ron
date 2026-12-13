@@ -1,6 +1,7 @@
 // The Swift (fr « le Martinet »), the shuttle of the stations (`docs/rfcs/ship-modules.md`): its
 // cockpit, its batteries, a cabin and a docking port at its stern; at each side, a tank with an ion
 // drive behind and an engine under it.
+// A maneuvering ring pushes it every way.
 (
     palette: {
         'A': "cockpit_nose@north",
@@ -18,6 +19,7 @@
         'M': "maneuvering_thruster@up",
         'N': "landing_leg@east",
         'O': "maneuvering_thruster@east",
+        'P': "maneuvering_ring@south",
     },
     layers: [
         [
@@ -31,9 +33,11 @@
             ".............",
             ".............",
             ".............",
+            ".............",
         ],
         [
             "....F...F....",
+            ".............",
             ".............",
             ".............",
             ".............",
@@ -49,6 +53,7 @@
             ".............",
             ".............",
             ".............",
+            ".............",
             "K...........N",
             ".............",
             ".............",
@@ -60,7 +65,8 @@
             "......A......",
             "......B......",
             ".............",
-            "..G.......G..",
+            ".............",
+            "..G...P...G..",
             "..H.......H..",
             ".............",
             ".............",
@@ -69,6 +75,7 @@
             ".............",
         ],
         [
+            ".............",
             ".............",
             ".............",
             ".............",
@@ -82,6 +89,7 @@
         ],
         [
             "....F...F....",
+            ".............",
             ".............",
             ".............",
             ".............",

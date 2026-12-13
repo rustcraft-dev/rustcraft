@@ -50,6 +50,10 @@ pub const PREFABS: &[(&str, &str)] = &[
         include_str!("../../../assets/vehicles/kestrel.ron"),
     ),
     (
+        "pelican",
+        include_str!("../../../assets/vehicles/pelican.ron"),
+    ),
+    (
         "condor",
         include_str!("../../../assets/vehicles/condor.ron"),
     ),

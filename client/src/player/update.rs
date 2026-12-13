@@ -474,15 +474,16 @@ pub fn update_players_system(
     };
     sync.stale = false;
     player.inventory = base.inventory.clone();
-    if let (Some(chest), Some(contents)) = (base.inventory.open_chest, &base.open_chest) {
-        world_map
-            .blocks
-            .insert_container(chest, (**contents).clone());
+    let chest_map = base.inventory.chest_map_mut(&mut world_map.blocks);
+    if let (Some(chest), Some(contents), Some(map)) =
+        (base.inventory.open_chest, &base.open_chest, chest_map)
+    {
+        map.insert_container(chest, (**contents).clone());
         // and the other half of a large chest
-        let halves = shared::world::large_chest(&world_map.blocks, chest);
+        let halves = shared::world::large_chest(map, chest);
         if let (Some((first, second)), Some(half)) = (halves, &base.open_chest_half) {
             let other = if first == chest { second } else { first };
-            world_map.blocks.insert_container(other, (**half).clone());
+            map.insert_container(other, (**half).clone());
         }
     }
     // The chest on the back of a donkey comes the same way

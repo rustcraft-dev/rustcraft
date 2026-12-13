@@ -15,6 +15,7 @@ use crate::{
         blocks::{CallerType, INTERACTION_DISTANCE},
         Inventory, Player,
     },
+    vehicles::cargo,
     world::{
         copies_a_map, fuel_ticks, grid_slot, lacking_cells, large_chest,
         logistics::container_slots, match_recipe, plan_fill, power::PowerKind, recipes,
@@ -217,6 +218,9 @@ pub enum InventoryAction {
         item: ItemId,
         hotbar: u32,
     },
+    /// Right click on a container aboard this vehicle, at this cell of its grid: its slots can be
+    /// used while it stays within reach (`vehicles::cargo`).
+    OpenHold(crate::vehicles::VehicleId, IVec3),
 }
 
 /// Why an inventory action changed nothing.
@@ -465,11 +469,16 @@ pub fn simulate_inventory_actions(
         }
     }
     if let Some(chest) = inventory.open_chest {
-        if !container_in_reach(
-            |pos, id| block_in_reach(world_map, position, pos, id),
-            chest,
-        ) {
+        let reached = match inventory.open_aboard {
+            Some(vehicle) => cargo::in_reach(world_map, position, vehicle, chest),
+            None => container_in_reach(
+                |pos, id| block_in_reach(world_map, position, pos, id),
+                chest,
+            ),
+        };
+        if !reached {
             inventory.open_chest = None;
+            inventory.open_aboard = None;
         }
     }
     if let Some(furnace) = inventory.open_furnace {
@@ -511,9 +520,13 @@ pub fn simulate_inventory_actions(
             .flatten();
         // A client learns what a chest or a furnace holds from the server, after opening it
         let inventory = &player.inventory;
-        let mut chest = inventory
-            .open_chest
-            .and_then(|pos| Some((pos, opened_containers(world_map, pos)?)));
+        let mut chest = inventory.open_chest.and_then(|pos| {
+            Some((
+                pos,
+                opened_containers(inventory.chest_map(world_map)?, pos)?,
+            ))
+        });
+        let aboard = inventory.open_aboard;
         let mut pack = inventory
             .open_pack
             .and_then(|id| Some((id, world_map.packs.get(&id)?.clone())));
@@ -526,7 +539,10 @@ pub fn simulate_inventory_actions(
         let output_before = output(&furnace);
         let contents = match (&mut chest, &mut furnace, &mut pack) {
             (Some((pos, opened)), _, _) => {
-                OpenContents::of_opened(world_map.get_block(*pos).map(|block| block.id), opened)
+                let block = inventory
+                    .chest_map(world_map)
+                    .and_then(|map| map.get_block(*pos));
+                OpenContents::of_opened(block.map(|block| block.id), opened)
             }
             (None, Some((pos, furnace)), _) => Some(OpenContents::of_furnace(
                 world_map.get_block(*pos).map(|block| block.id),
@@ -546,6 +562,16 @@ pub fn simulate_inventory_actions(
                     Ok(None)
                 } else {
                     Err(InventoryRefusal::NoChest(IVec3::ZERO))
+                }
+            }
+            InventoryAction::OpenHold(vehicle, cell) => {
+                if cargo::in_reach(world_map, position, vehicle, cell) {
+                    player.inventory.close_blocks();
+                    player.inventory.open_chest = Some(cell);
+                    player.inventory.open_aboard = Some(vehicle);
+                    Ok(None)
+                } else {
+                    Err(InventoryRefusal::NoChest(cell))
                 }
             }
             InventoryAction::Forge(name) => {
@@ -590,10 +616,17 @@ pub fn simulate_inventory_actions(
             let left = output(&furnace).map_or(0, |stack| stack.nb);
             (left < before.nb).then(|| (before.item_id, before.nb - left))
         });
-        for (pos, contents) in chest.into_iter().flat_map(|(_, opened)| opened) {
-            if world_map.container(pos) != Some(&contents) {
-                if let Some(stored) = world_map.container_mut(pos) {
-                    *stored = contents;
+        // the map it was lent from: the action may have closed it
+        let lender = match aboard {
+            Some(id) => world_map.vehicles_mut().get_mut(id).map(|v| &mut v.grid),
+            None => Some(&mut *world_map),
+        };
+        if let Some(lender) = lender {
+            for (pos, contents) in chest.into_iter().flat_map(|(_, opened)| opened) {
+                if lender.container(pos) != Some(&contents) {
+                    if let Some(stored) = lender.container_mut(pos) {
+                        *stored = contents;
+                    }
                 }
             }
         }
@@ -915,8 +948,11 @@ fn apply_action(
             }
         }
         InventoryAction::Forge(_) => Err(InventoryRefusal::NoAnvil),
-        // `simulate_inventory_actions` applies it: it needs the packs lent to the map
-        InventoryAction::OpenPack(_) => Err(InventoryRefusal::NoChest(IVec3::ZERO)),
+        // `simulate_inventory_actions` applies them: they need the packs lent to the map, and the
+        // vehicles
+        InventoryAction::OpenPack(_) | InventoryAction::OpenHold(..) => {
+            Err(InventoryRefusal::NoChest(IVec3::ZERO))
+        }
         InventoryAction::TakeFromCatalog {
             item,
             count,

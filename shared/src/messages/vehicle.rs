@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use bevy::math::{IVec3, Quat, Vec3};
 use serde::{Deserialize, Serialize};
 
+use crate::vehicles::links::Link;
 use crate::vehicles::{Controls, Vehicle, VehicleId, VehiclePose};
 use crate::world::{BlockData, BlockId, Chunk};
 
@@ -47,6 +48,11 @@ pub struct VehicleView {
     pub chute_open: bool,
     /// How full its batteries are, in hundredths (`Vehicle::charge`).
     pub charge: Option<u8>,
+    /// How full its containers are, in hundredths (`Vehicle::stowed`).
+    pub stowed: Option<u8>,
+    /// What it is locked to, and what it may be (`Vehicle::docked`, `Vehicle::pulled`).
+    pub docked: Option<Link>,
+    pub pulled: Option<Link>,
     /// Whether its motors got what they asked (`Vehicle::powered`).
     pub powered: bool,
     /// What is folded away, how hot it is and whether its engines are held back
@@ -71,6 +77,9 @@ impl VehicleView {
             gear_held: vehicle.gear_held,
             chute_open: vehicle.chute_open,
             charge: vehicle.charge,
+            stowed: vehicle.stowed,
+            docked: vehicle.docked,
+            pulled: vehicle.pulled,
             powered: vehicle.powered,
             folded: vehicle.folded,
             heat: vehicle.heat,
@@ -90,6 +99,9 @@ impl VehicleView {
         vehicle.gear_held = self.gear_held;
         vehicle.chute_open = self.chute_open;
         vehicle.charge = self.charge;
+        vehicle.stowed = self.stowed;
+        vehicle.docked = self.docked;
+        vehicle.pulled = self.pulled;
         vehicle.powered = self.powered;
         vehicle.folded = self.folded;
         vehicle.heat = self.heat;
@@ -131,6 +143,11 @@ pub struct VehicleMotion {
     pub chute_open: bool,
     /// How full its batteries are, in hundredths: none without a battery (`Vehicle::charge`).
     pub charge: Option<u8>,
+    /// How full its containers are, in hundredths (`Vehicle::stowed`).
+    pub stowed: Option<u8>,
+    /// What it is locked to, and what it may be (`Vehicle::docked`, `Vehicle::pulled`).
+    pub docked: Option<Link>,
+    pub pulled: Option<Link>,
     /// Whether its electric motors and ion thrusters got at least half of what they asked at
     /// the last world tick (`Vehicle::powered`).
     pub powered: bool,
@@ -164,6 +181,9 @@ impl VehicleMotion {
             gear_held: vehicle.gear_held,
             chute_open: vehicle.chute_open,
             charge: vehicle.charge,
+            stowed: vehicle.stowed,
+            docked: vehicle.docked,
+            pulled: vehicle.pulled,
             powered: vehicle.powered,
             folded: vehicle.folded,
             heat: (vehicle.heat.clamp(0.0, 1.0) * 100.0).round() as u8,

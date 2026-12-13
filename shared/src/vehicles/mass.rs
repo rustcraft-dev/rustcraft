@@ -33,8 +33,13 @@ pub fn block_mass(block: &BlockData) -> f32 {
 }
 
 /// The mass report of these blocks, each a unit cube of its density at its cell, with `ergol`
-/// shared by their ergol tanks, each weighing its share on top (`ergol::mass_of`).
-pub fn mass_report(blocks: impl IntoIterator<Item = (IVec3, BlockData)>, ergol: f32) -> MassReport {
+/// shared by their ergol tanks, each weighing its share on top (`ergol::mass_of`), and what `cargo`
+/// says is carried at these cells (`cargo::mass_of`).
+pub fn mass_report(
+    blocks: impl IntoIterator<Item = (IVec3, BlockData)>,
+    ergol: f32,
+    cargo: &[(IVec3, f32)],
+) -> MassReport {
     let blocks: Vec<(IVec3, BlockData)> = blocks.into_iter().collect();
     let tanks = blocks
         .iter()
@@ -59,6 +64,11 @@ pub fn mass_report(blocks: impl IntoIterator<Item = (IVec3, BlockData)>, ergol: 
                 block_mass(&block) + carried,
             )
         })
+        .chain(
+            cargo
+                .iter()
+                .map(|(cell, mass)| (cell.as_vec3() + Vec3::splat(0.5), *mass)),
+        )
         .collect();
     let mass: f32 = blocks.iter().map(|(_, m)| m).sum();
     if mass <= 0.0 {
@@ -108,6 +118,7 @@ mod tests {
                 (IVec3::new(2, 0, 0), block(BlockId::Stone)),
             ],
             0.0,
+            &[],
         );
         let middle = 1.5;
         assert!(report.centre.x > middle, "{report:?}");
@@ -117,7 +128,7 @@ mod tests {
     #[test]
     fn a_long_grid_turns_harder_about_its_short_axes() {
         let row = (0..8).map(|x| (IVec3::new(x, 0, 0), block(BlockId::OakPlanks)));
-        let report = mass_report(row, 0.0);
+        let report = mass_report(row, 0.0, &[]);
         let about_x = report.inertia.x_axis.x;
         let about_y = report.inertia.y_axis.y;
         assert!(about_y > about_x * 10.0, "{report:?}");

@@ -177,6 +177,9 @@ fn apply_vehicle_news(
                 vehicle.gear_held = motion.gear_held;
                 vehicle.chute_open = motion.chute_open;
                 vehicle.charge = motion.charge;
+                vehicle.stowed = motion.stowed;
+                vehicle.docked = motion.docked;
+                vehicle.pulled = motion.pulled;
                 vehicle.powered = motion.powered;
                 vehicle.folded = motion.folded;
                 vehicle.heat = f32::from(motion.heat) / 100.0;

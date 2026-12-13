@@ -43,6 +43,16 @@
         "truss": (hardness: 3.0, tools: [Pickaxe], density: 2.0, faces: (all: "ShipCrate")),
         "solar_array": (hardness: 3.0, tools: [Pickaxe], density: 6.0, power: (watts: 9000), faces: (all: "ShipCrate")),
         "radiator": (hardness: 3.0, tools: [Pickaxe], density: 2.0, faces: (all: "ShipCrate")),
+        // six thrusts in one, on power alone, whatever the air (`PartKind::Ring`)
+        "maneuvering_ring": (hardness: 3.0, tools: [Pickaxe], density: 10.0, power: (watts: 16000), faces: (all: "ShipCrate")),
+        "slim_maneuvering_ring": (hardness: 3.0, tools: [Pickaxe], density: 4.0, power: (watts: 6000), faces: (all: "ShipCrate")),
+        // its items are in its core and in its three bays, which open two by two
+        "cargo_hold": (hardness: 3.0, tools: [Pickaxe], density: 8.0, usable: true, container: true, faces: (all: "ShipCrate")),
+        "cargo_bay": (look: Decoration, hardness: 3.0, tools: [Pickaxe], density: 0.35, drops: [], usable: true, container: true, faces: (all: "ShipCrate")),
+        "connector": (hardness: 3.0, tools: [Pickaxe], density: 4.0, usable: true, faces: (all: "ShipCrate")),
+        // the base's side of a connector (`shared/src/vehicles/links.rs`)
+        "pipe": (look: Decoration, hardness: 1.0, tools: [Pickaxe], density: 1.0, collision: Aabb((min: (0.25, 0.25, 0.25), max: (0.75, 0.75, 0.75))), outline: Aabb((min: (0.25, 0.25, 0.25), max: (0.75, 0.75, 0.75))), faces: (all: "Pipe")),
+        "accumulator": (hardness: 3.5, tools: [Pickaxe], density: 40.0, power: (watts: 400000, capacity: 24000), faces: (all: "Accumulator", top: "AccumulatorTop", bottom: "AccumulatorTop", front: "AccumulatorFront0")),
         // the rest of a module's cells, not drawn: the module breaks as one, and drops its core
         "module_frame": (look: Decoration, hardness: 3.0, tools: [Pickaxe], density: 0.35, drops: [], faces: (all: "ShipCrate")),
         // the field of air of an opening (an airlock's, a docking port's), which one walks through
@@ -85,6 +95,12 @@
         "truss": (category: Stations, name: (en: "Truss", fr: "Poutre treillis")),
         "solar_array": (category: Stations, name: (en: "Solar Array", fr: "Champ solaire")),
         "radiator": (category: Stations, name: (en: "Radiator", fr: "Radiateur")),
+        "maneuvering_ring": (category: Stations, name: (en: "Maneuvering Ring", fr: "Couronne de manœuvre")),
+        "slim_maneuvering_ring": (category: Stations, name: (en: "Slim Maneuvering Ring", fr: "Couronne de manœuvre fine")),
+        "cargo_hold": (category: Stations, name: (en: "Cargo Hold", fr: "Soute")),
+        "connector": (category: Stations, name: (en: "Connector", fr: "Connecteur")),
+        "pipe": (category: Stations, name: (en: "Pipe", fr: "Tuyau")),
+        "accumulator": (category: Stations, name: (en: "Accumulator", fr: "Accumulateur")),
         "ship_gantry": (category: Stations, name: (en: "Ship Gantry", fr: "Portique de montage")),
     },
     recipes: [
@@ -123,6 +139,13 @@
         (out: "truss", count: 2, pattern: ["I I", " W ", "I I"], key: {'I': "iron_ingot", 'W': "copper_wire"}),
         (out: "solar_array", pattern: ["SSS", " T "], key: {'S': "solar_wing", 'T': "truss"}),
         (out: "radiator", pattern: ["CIC", "CIC", "CIC"], key: {'C': "copper_ingot", 'I': "iron_ingot"}),
+        // thrusters all around, the same iron a ship is made of
+        (out: "maneuvering_ring", pattern: ["RCR", "C C", "RCR"], key: {'R': "slim_maneuvering_ring", 'C': "copper_coil"}),
+        (out: "slim_maneuvering_ring", pattern: ["IMI", "MCM", "IMI"], key: {'I': "iron_ingot", 'M': "maneuvering_thruster", 'C': "copper_coil"}),
+        (out: "cargo_hold", pattern: ["ICI", "C C", "ICI"], key: {'I': "iron_ingot", 'C': "chest"}),
+        (out: "connector", pattern: ["IKI", "PWP", "IKI"], key: {'I': "iron_ingot", 'K': "copper_coil", 'P': "pipe", 'W': "copper_wire"}),
+        (out: "pipe", count: 8, pattern: ["III", "CWC", "III"], key: {'I': "iron_ingot", 'C': "copper_ingot", 'W': "copper_wire"}),
+        (out: "accumulator", pattern: ["BBB", "IKI", "BBB"], key: {'B': "battery", 'I': "iron_ingot", 'K': "copper_coil"}),
         (out: "ship_gantry", pattern: ["BWB", "I I", "BMB"], key: {'B': "iron_block", 'W': "copper_wire", 'I': "iron_ingot", 'M': "electric_motor"}),
     ],
     // what the still makes of each item, `count` of it at a time

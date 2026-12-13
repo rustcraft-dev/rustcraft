@@ -1,0 +1,1 @@
+New blocks: the maneuvering rings, the cargo hold and its bays, the connector, the pipe and the accumulator. The gantry's plans carry the thrust of each of the six ways and the ring that would give the missing ones, and its order to build says whether to add that ring.

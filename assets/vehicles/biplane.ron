@@ -1,5 +1,6 @@
 // A biplane: two wings held by struts, two propellers at the nose, ailerons at the tips of the
 // lower wing, elevators and a rudder at the tail, and three wheels to take off from the ground.
+// A slim maneuvering ring on the upper wing lets it hover.
 (
     palette: {
         'P': "acacia_planks",
@@ -11,6 +12,7 @@
         'F': "vehicle_flap@north",
         'D': "vehicle_flap@up@east",
         'O': "vehicle_wheel@west",
+        'A': "slim_maneuvering_ring@up@north",
     },
     layers: [
         [
@@ -52,6 +54,21 @@
             ".........",
             "WWWWWWWWW",
             "WWWWWWWWW",
+            ".........",
+            ".........",
+            ".........",
+            ".........",
+        ],
+        [
+            ".........",
+            ".........",
+            ".........",
+            "....A....",
+            ".........",
+            ".........",
+            ".........",
+            ".........",
+            ".........",
         ],
     ],
     origin: (4, 1, 4),

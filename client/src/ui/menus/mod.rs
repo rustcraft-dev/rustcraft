@@ -10,6 +10,7 @@ pub mod gantry;
 pub mod home;
 pub mod hub_update;
 pub mod journal;
+pub mod link;
 pub mod multi;
 pub mod packs;
 pub mod panorama;

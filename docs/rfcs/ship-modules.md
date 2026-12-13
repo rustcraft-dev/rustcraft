@@ -40,6 +40,18 @@ throttle, and what the network serves spools them (`PowerSim::step_vehicle`): ab
 half to full thrust, less to fall. No power, no ergol in the chamber, no thrust. The ship lives on
 its battery during a climb and on its solar wings the rest of the time.
 
+## All six ways
+
+- `PartKind::Ring` (the maneuvering ring, 5×5×1, and its slim one, 3×3×1) is six jets that push from
+  the centre of mass (`server/src/vehicles/forces.rs`): they never turn the ship. Fed, a ring gives
+  all its thrust; its ship without power, a quarter, so that a dead battery strands nobody.
+- `Vehicle::abilities` says which of the six ways a vehicle pushes. With all six and something that
+  holds its attitude, it is flown as in space wherever it is (`flight::flown_free`).
+- The dampeners then hold it against its weight. Near the ground, Sprint comes down at a speed the
+  jets can stop, and stands the ship up.
+- Every plan of the game goes all six ways (`every_plan_that_flies_goes_all_six_ways_and_stops`).
+  The gantry shows the six of the plan chosen and adds the ring one lacks (`gantry::ring_for`).
+
 ## Seeing the networks
 
 `GameAction::PowerView` (comma) turns the ship the player is aboard, or the nearest within 24
@@ -88,6 +100,37 @@ for all its cells founds an anchored vehicle, so a station needs no Vehicle Core
 - **Docking** (`server/src/vehicles/dock.rs`): an idle ship whose port comes within 2.2 blocks of
   that of an anchored vehicle, facing it and slower than 4 blocks/s, is drawn into line and held. Its
   batteries take 40 kW of the station's and its tanks 5 ergol a tick. Any throttle lets go.
+
+## Holds
+
+- A container aboard works as one of the world: its contents are in the grid of its vehicle
+  (`shared::vehicles::cargo`), opened by `InventoryAction::OpenHold` and shown by the chest screen.
+  `Inventory::open_aboard` says which grid the open chest is of; `chest_map` gives its blocks.
+- The cargo hold (5×5×4) has four bays, two a side: the two of a side open as one large chest.
+- What is stowed weighs `STACK_MASS` a full stack; the server weighs it again when a container
+  changed (`Vehicle::weigh_cargo`) and tells the pilot how full the ship is (`Vehicle::stowed`).
+- A ship cut in two shares its containers out with their blocks (`Vehicle::split_off`). A container
+  broken drops what it held where it was (`Vehicle::take_spilled`, `server::vehicles::cargo`).
+- `vehicles.dat` holds the containers and the link of each vehicle since its version 5 (the one
+  before is still read).
+
+## Connectors
+
+- `BlockId::Connector` (3×3×1) joins any two vehicles; laid in the world, it founds an anchored one,
+  the connector of a base. `server::vehicles::dock` draws two that face each other within
+  `links::REACH`, holds them in line (`Vehicle::pulled`) and locks them only once a pilot asks
+  (`ShipMsg::Couple`, H): `Vehicle::docked`. No throttle undoes it, and the save keeps it. A ship on
+  its legs moves only once the lock is asked for.
+- `links::side_of` is what stands on a side: what is aboard its vehicle and, for one anchored, what
+  the `Pipe`s that touch its connector take to: chests and batteries of the world, and the tanks and
+  holds of other anchored vehicles. Pipes are of the world only, up to `MOST_PIPES`.
+- `server::vehicles::links` moves 400 kW, 200 ergol/s and 20 items/s at most, each world tick. Energy
+  and ergol go as their `Flow` says: `Auto` fills the ship at a base, evens out two ships. Nothing is
+  made nor lost (`an_accumulator_fills_the_batteries_of_a_ship_in_a_minute_and_takes_back`).
+- The screen (`client/src/ui/menus/link.rs`) shows both sides, the near one the player's ship. Who may
+  use it stands within 8 blocks or flies one of the two. The world knows no owner of a block: a
+  connector is as open as a chest.
+- The light of a connector is white alone, amber with another in reach, green once locked.
 
 ## Breakdowns
 

@@ -36,7 +36,12 @@ pub fn open_lid_counts<'a>(
 ) -> HashMap<IVec3, u32> {
     let mut counts = HashMap::new();
     for player in players {
-        let Some(chest) = player.inventory.open_chest else {
+        let inventory = &player.inventory;
+        // those aboard have no lid to open in the world
+        let Some(chest) = inventory
+            .open_chest
+            .filter(|_| inventory.open_aboard.is_none())
+        else {
             continue;
         };
         if chunks.get_block(chest).map(|block| block.id) != Some(BlockId::Chest) {

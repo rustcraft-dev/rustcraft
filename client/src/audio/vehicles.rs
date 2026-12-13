@@ -127,8 +127,11 @@ impl Heard {
         let mut jets = [0.0_f32; 6];
         let mut ions = [false; 6];
         for part in &parts {
-            if let Some(way) = axes.way_of(part) {
-                if matches!(part.kind, PartKind::IonThruster | PartKind::IonDrive) {
+            for way in axes.ways_of(part) {
+                if matches!(
+                    part.kind,
+                    PartKind::IonThruster | PartKind::IonDrive | PartKind::Ring
+                ) {
                     ions[way.index()] = true;
                     continue;
                 }

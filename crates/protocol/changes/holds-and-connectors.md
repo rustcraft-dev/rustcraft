@@ -1,0 +1,1 @@
+A player opens a container aboard a vehicle (`InventoryAction::OpenHold`). The news of a vehicle tell how full it is, what its connector is locked to and what draws it (`stowed`, `docked`, `pulled`). `ShipMsg` locks and lets go of connectors, opens the screen of a link, tells what stands on its two sides, sends items across and sets the way the power and the ergol go.

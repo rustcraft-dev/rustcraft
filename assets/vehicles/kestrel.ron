@@ -2,6 +2,7 @@
 // slim tank ahead of a service section, a rocket engine and two ion drives at its stern, two
 // engines under it to take off, two wings, a fin and four legs. Only the cores of the modules are
 // written, as in the Albatross.
+// A slim maneuvering ring gives the ways these lack.
 (
     palette: {
         'A': "cockpit_nose@north",
@@ -16,9 +17,11 @@
         'J': "landing_leg@west",
         'K': "landing_leg@east",
         'L': "vehicle_core",
+        'M': "slim_maneuvering_ring@north",
     },
     layers: [
         [
+            ".......",
             ".......",
             ".......",
             ".......",
@@ -30,6 +33,7 @@
             ".......",
         ],
         [
+            ".......",
             ".......",
             ".......",
             ".J.I.K.",
@@ -50,9 +54,11 @@
             ".......",
             ".......",
             ".......",
+            ".......",
         ],
         [
             "...A...",
+            "...M...",
             "...B...",
             ".......",
             ".......",
@@ -72,19 +78,22 @@
             ".......",
             ".......",
             ".......",
-        ],
-        [
-            ".......",
-            ".......",
-            ".......",
-            ".......",
-            ".......",
-            ".......",
-            ".......",
-            ".......",
             ".......",
         ],
         [
+            ".......",
+            ".......",
+            ".......",
+            ".......",
+            ".......",
+            ".......",
+            ".......",
+            ".......",
+            ".......",
+            ".......",
+        ],
+        [
+            ".......",
             ".......",
             ".......",
             ".......",
@@ -96,5 +105,5 @@
             ".......",
         ],
     ],
-    origin: (3, 3, 1),
+    origin: (3, 3, 2),
 )

@@ -839,6 +839,12 @@ Truss,
 SolarArray,
 Radiator,
 ShipGantry,
+ManeuveringRing,
+SlimManeuveringRing,
+CargoHold,
+Connector,
+Pipe,
+Accumulator,
 }
 
 impl ItemId {

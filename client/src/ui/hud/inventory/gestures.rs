@@ -205,7 +205,7 @@ pub(crate) fn planned_drag(
             .map(|contents| vec![(IVec3::ZERO, contents.clone())]),
         None => inventory
             .open_chest
-            .and_then(|pos| opened_containers(&world_map.blocks, pos)),
+            .and_then(|pos| opened_containers(inventory.chest_map(&world_map.blocks)?, pos)),
     };
     let mut furnace = inventory
         .open_furnace
@@ -219,7 +219,7 @@ pub(crate) fn planned_drag(
             None => OpenContents::of_opened(
                 inventory
                     .open_chest
-                    .and_then(|pos| world_map.blocks.get_block(pos))
+                    .and_then(|pos| inventory.chest_map(&world_map.blocks)?.get_block(pos))
                     .map(|block| block.id),
                 chest,
             ),

@@ -14,7 +14,7 @@ use shared::vehicles::stages::{self, Staged};
 use shared::vehicles::{VehicleId, MAX_VEHICLES};
 use shared::world::ChunkMap;
 
-use super::{command, gantry};
+use super::{command, gantry, links};
 use crate::modules::{gate_sets, ServerModule};
 use crate::network::dispatcher::FeatureSet;
 use crate::network::extensions::SendGameMessageExtension;
@@ -41,6 +41,7 @@ impl ServerModule for ShipsModule {
     }
 
     fn build(&self, app: &mut App) {
+        app.init_resource::<links::Links>();
         gate_sets(app, self.sets(), self.feature());
     }
 
@@ -59,8 +60,22 @@ impl ServerModule for ShipsModule {
                 .and_then(|mut map| stage(&mut map, client_id))
                 .map(ShipMsg::Staged),
             Ok(ShipMsg::OpenGantry { at }) => gantry::open(world, client_id, at),
-            Ok(ShipMsg::Build { at, plan }) => gantry::build(world, client_id, at, &plan),
+            Ok(ShipMsg::Build { at, plan, ring }) => {
+                gantry::build(world, client_id, at, &plan, ring)
+            }
             Ok(ShipMsg::StopBuilding { at }) => gantry::stop(world, client_id, at),
+            Ok(
+                msg @ (ShipMsg::Couple
+                | ShipMsg::Uncouple
+                | ShipMsg::OpenLink { .. }
+                | ShipMsg::CloseLink
+                | ShipMsg::Carry { .. }
+                | ShipMsg::StopCarrying
+                | ShipMsg::SetFlow { .. }),
+            ) => {
+                links::asked(world, client_id, &msg);
+                None
+            }
             Ok(_) => {
                 debug!("Client {client_id} sent a ship message only the server sends");
                 None

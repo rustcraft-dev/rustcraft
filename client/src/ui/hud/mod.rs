@@ -549,6 +549,7 @@ pub fn hud_plugin(app: &mut App) {
     crate::ui::menus::workshop::workshop_plugin(app);
     crate::ui::menus::shop::shop_plugin(app);
     crate::ui::menus::gantry::gantry_plugin(app);
+    crate::ui::menus::link::link_plugin(app);
     death_plugin(app);
     chat_completion_plugin(app);
     chat_touch::plugin(app);

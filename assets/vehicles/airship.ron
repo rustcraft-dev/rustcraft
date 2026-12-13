@@ -1,5 +1,6 @@
 // An airship: an envelope of balloons over a gondola, which a gyroscope keeps level. `rise`
 // climbs and sinks; two propellers push it and turn it by their difference.
+// A slim maneuvering ring under the gondola moves it aside and back.
 (
     palette: {
         'P': "oak_planks",
@@ -9,8 +10,18 @@
         'H': "vehicle_helm@north",
         'E': "vehicle_engine@south",
         'R': "vehicle_propeller@south",
+        'A': "slim_maneuvering_ring@down@north",
     },
     layers: [
+        [
+            ".....",
+            ".....",
+            ".....",
+            "..A..",
+            ".....",
+            ".....",
+            ".....",
+        ],
         [
             ".....",
             ".PPP.",
@@ -27,6 +38,7 @@
             ".....",
             ".....",
             ".PEP.",
+            ".....",
         ],
         [
             ".....",
@@ -35,6 +47,7 @@
             ".....",
             ".....",
             ".P.P.",
+            ".....",
         ],
         [
             ".....",
@@ -43,6 +56,7 @@
             ".....",
             ".....",
             ".P.P.",
+            ".....",
         ],
         [
             ".BBB.",
@@ -63,5 +77,5 @@
             ".BBB.",
         ],
     ],
-    origin: (2, 0, 2),
+    origin: (2, 1, 2),
 )

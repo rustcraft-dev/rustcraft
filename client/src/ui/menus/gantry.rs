@@ -13,6 +13,7 @@ use bevy::{
 };
 use bevy_renet::RenetClient;
 use shared::players::{Inventory, Player};
+use shared::vehicles::flight::Way;
 use shared::vehicles::msg::{GantryWork, Plan, ShipMsg};
 
 use super::shop::{carried, item_icon, text};
@@ -108,6 +109,10 @@ struct PlanDetail;
 /// The button that starts the gantry on the plan chosen, or stops it.
 #[derive(Component)]
 pub struct WorkButton;
+
+/// The button that starts it with the maneuvering ring the plan lacks.
+#[derive(Component)]
+pub struct RingButton;
 
 /// A plan of the list.
 #[derive(Component)]
@@ -341,6 +346,78 @@ fn fill_plans(commands: &mut Commands, list: Entity, open: &Open, font: &Handle<
     }
 }
 
+/// The flight check of `plan`: how fast it gains speed each of the six ways, in red where nothing
+/// pushes it. Nothing for a vehicle that no jet pushes.
+fn show_flight(commands: &mut Commands, detail: Entity, plan: &Plan, font: &Handle<Font>) {
+    if plan.pushed.iter().all(|&speed| speed <= 0.0) && plan.ring.is_none() {
+        return;
+    }
+    let lacks = plan.pushed.iter().any(|&speed| speed <= 0.0);
+    commands.spawn((
+        text(
+            tr(if lacks {
+                "gantry.lacks"
+            } else {
+                "gantry.flight"
+            }),
+            theme::font_s(),
+            if lacks {
+                theme::danger()
+            } else {
+                theme::muted()
+            },
+            font,
+        ),
+        ChildOf(detail),
+    ));
+    let ways = commands
+        .spawn((
+            Node {
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: px(theme::space_s()),
+                row_gap: px(theme::space_xs()),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            ChildOf(detail),
+        ))
+        .id();
+    for way in Way::ALL {
+        let speed = plan.pushed[way.index()];
+        let name = tr(way_key(way));
+        let (said, tint) = if speed > 0.0 {
+            let speed = format!("{speed:.1}");
+            let said = trf("gantry.way", &[("way", &name), ("speed", &speed)]);
+            (said, theme::text())
+        } else {
+            (
+                trf("gantry.way_missing", &[("way", &name)]),
+                theme::danger(),
+            )
+        };
+        commands.spawn((
+            Node {
+                width: percent(31),
+                ..default()
+            },
+            ChildOf(ways),
+            children![text(said, theme::font_s(), tint, font)],
+        ));
+    }
+}
+
+/// The lang key of the name of `way`.
+pub fn way_key(way: Way) -> &'static str {
+    match way {
+        Way::Ahead => "way.ahead",
+        Way::Back => "way.back",
+        Way::Right => "way.right",
+        Way::Left => "way.left",
+        Way::Up => "way.up",
+        Way::Down => "way.down",
+    }
+}
+
 /// The plan chosen: its size, its parts, and what the gantry does.
 fn fill_detail(
     commands: &mut Commands,
@@ -374,6 +451,7 @@ fn fill_detail(
         text(size, theme::font_s(), theme::muted(), font),
         ChildOf(detail),
     ));
+    show_flight(commands, detail, plan, font);
     let (frame, parts) = spawn_scroll_page(commands, theme::space_xs());
     commands.entity(frame).insert(ChildOf(detail));
     let has = shown.carried.iter().copied().chain(std::iter::repeat(0));
@@ -445,8 +523,34 @@ fn fill_detail(
             ChildOf(foot),
         ));
     }
+    if let (None, Some(ring)) = (&open.work, plan.ring) {
+        let (at, name) = (open.at, plan.name.clone());
+        let label = tr("gantry.build_ring");
+        let action = commands
+            .spawn((
+                RingButton,
+                button(label, ButtonVariant::Primary, font.clone()),
+                ChildOf(foot),
+                observe(
+                    move |_: On<Activate>, mut client: Option<ResMut<RenetClient>>| {
+                        let msg = ShipMsg::Build {
+                            at,
+                            plan: name.clone(),
+                            ring: true,
+                        };
+                        send(&mut client, &msg);
+                    },
+                ),
+            ))
+            .id();
+        commands
+            .entity(action)
+            .with_child(item_icon(ring, PART_ICON, materials));
+    }
     let (label, variant) = if open.work.is_some() {
         ("gantry.stop", ButtonVariant::Danger)
+    } else if plan.ring.is_some() {
+        ("gantry.build", ButtonVariant::Default)
     } else {
         ("gantry.build", ButtonVariant::Primary)
     };
@@ -466,6 +570,7 @@ fn fill_detail(
                         (None, Some(plan)) => ShipMsg::Build {
                             at,
                             plan: plan.name.clone(),
+                            ring: false,
                         },
                         (None, None) => return,
                     };

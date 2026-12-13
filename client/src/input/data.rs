@@ -102,6 +102,8 @@ pub enum GameAction {
     /// The stages of the rocket flown: lights its solid boosters, then drops its next part
     /// (`shared::vehicles::stages`).
     Stage,
+    /// At the helm: locks the connector to the one in reach, then opens its screen.
+    Couple,
     /// Turns the mirror of who builds a ship on and off: each module placed comes with its twin on
     /// the other side (`shared::vehicles::modules::mirrored`).
     Mirror,
@@ -204,7 +206,7 @@ impl ActionCategory {
 
 impl GameAction {
     /// Every action but Escape, which always pauses and cannot be rebound, in display order.
-    pub const LISTED: [GameAction; 53] = [
+    pub const LISTED: [GameAction; 54] = [
         GameAction::MoveForward,
         GameAction::MoveBackward,
         GameAction::MoveLeft,
@@ -224,6 +226,7 @@ impl GameAction {
         GameAction::FreeLook,
         GameAction::PowerView,
         GameAction::Stage,
+        GameAction::Couple,
         GameAction::Mirror,
         GameAction::ToggleInventory,
         GameAction::Drop,
@@ -315,6 +318,7 @@ impl GameAction {
             GameAction::FreeLook => tr("action.free_look"),
             GameAction::PowerView => tr("action.power_view"),
             GameAction::Stage => tr("action.stage"),
+            GameAction::Couple => tr("action.couple"),
             GameAction::Mirror => tr("action.mirror"),
             GameAction::ArchitectMode => tr("action.architect"),
         }
@@ -340,6 +344,7 @@ impl GameAction {
             | GameAction::LockTarget
             | GameAction::FreeLook
             | GameAction::Stage
+            | GameAction::Couple
             | GameAction::SlideOrRoll => ActionCategory::Movement,
             GameAction::Escape
             | GameAction::ToggleInventory
@@ -393,6 +398,7 @@ impl GameAction {
             | GameAction::FreeLook
             | GameAction::PowerView
             | GameAction::Stage
+            | GameAction::Couple
             | GameAction::Mirror => Some(ids::SPACE_SHIPS),
             GameAction::ToggleReady
             | GameAction::BackToLobby

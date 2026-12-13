@@ -14,7 +14,8 @@ use bevy::platform::collections::HashMap;
 use shared::{
     messages::{PlayerFrameInput, PlayerId},
     players::{blocks::INTERACTION_DISTANCE, inventory::InventoryAction, Player},
-    world::{BlockId, ChunkMap, Container, ENDER_CHEST_PACK},
+    vehicles::cargo::contents_mut,
+    world::{large_chest, BlockId, ChunkMap, Container, ENDER_CHEST_PACK},
 };
 
 use crate::mob::combat::Duels;
@@ -114,6 +115,18 @@ pub fn guard_chests<'a>(
                 chunks.insert_container(pos, Container::default());
                 // a change, so that its opener is sent it
                 chunks.container_mut(pos);
+            }
+        }
+        // and so do the containers of a hold just built
+        if let InventoryAction::OpenHold(id, cell) = *action {
+            if let Some(vehicle) = chunks.vehicles_mut().get_mut(id) {
+                let grid = &mut vehicle.grid;
+                let halves = large_chest(grid, cell).map_or([cell; 2], |(a, b)| [a, b]);
+                for half in halves {
+                    if grid.container(half).is_none() {
+                        contents_mut(grid, half);
+                    }
+                }
             }
         }
     }

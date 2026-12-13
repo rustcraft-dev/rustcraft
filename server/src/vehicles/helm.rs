@@ -3,7 +3,7 @@
 //! makes a vehicle of itself.
 
 use bevy::math::{IVec2, IVec3, Vec3};
-use shared::vehicles::flight::{in_space, is_ship, reference_velocity, Flight, Lock};
+use shared::vehicles::flight::{flown_free, reference_velocity, Flight, Lock};
 use shared::vehicles::modules::Module;
 use shared::world::solar::Frame;
 use shared::{
@@ -14,8 +14,8 @@ use shared::{
 };
 
 /// The controls of the vehicle whose helm `player` sits at, from the keys of `input`: forward
-/// and back, left and right, jump to rise and sprint to sink. A ship in space goes aside by the
-/// left and right keys, and takes the attitude and the dampeners of `input.flight`, beside the
+/// and back, left and right, jump to rise and sprint to sink. A ship in space, or pushed all six
+/// ways, goes aside by the left and right keys, and takes the attitude and the dampeners of `input.flight`, beside the
 /// body locked as it goes at `clock` (the time of the planets, and whether it runs). A driver in
 /// Creative burns no fuel (`Vehicle::free_fuel`). `input` is the client's, its `deck_frame` as it
 /// saw it.
@@ -26,7 +26,7 @@ pub fn steer(player: &Player, input: &PlayerFrameInput, chunks: &mut ChunkMap, c
     let flight = input.flight.and_then(|flight| {
         // the client chose, a little behind: near enough to where it may
         let vehicle = chunks.vehicles().get(id)?;
-        let may = in_space(chunks, vehicle.pose.translation.y, true) && is_ship(vehicle);
+        let may = flown_free(chunks, vehicle, true);
         may.then(|| checked(flight, id, input, vehicle, chunks))
     });
     let reference = flight.and_then(|flight| {

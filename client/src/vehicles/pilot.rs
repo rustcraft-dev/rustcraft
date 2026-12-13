@@ -8,7 +8,9 @@ use shared::players::constants::MAX_PITCH_DEGREES;
 use shared::players::movement::Look;
 use shared::players::Player;
 use shared::vehicles::aboard::helm_of;
-use shared::vehicles::flight::{in_space, is_ship, reference_velocity, Axes, Flight, Lock};
+use shared::vehicles::flight::{
+    flown_free, height, in_space, reference_velocity, Axes, Flight, Lock,
+};
 use shared::vehicles::parts::parts_of;
 use shared::vehicles::{Vehicle, VehicleId};
 use shared::world::solar::{Crossing, Frame};
@@ -31,6 +33,10 @@ const ROLL_RATE: f32 = std::f32::consts::FRAC_PI_2;
 const MOST_AHEAD: f32 = 1.8;
 /// How long the view takes to come back to the nose, as an exponential decay, in seconds.
 const VIEW_BACK: f32 = 0.2;
+/// Under this height a ship that goes down stands up, in blocks, and how long it takes to on the
+/// ground, as an exponential decay, in seconds.
+const LEVEL_UNDER: f32 = 14.0;
+const LEVEL_TIME: f32 = 0.25;
 /// How far from the middle of the view a body may be to be locked, in radians, over its own size.
 const LOCK_REACH: f32 = 0.3;
 /// How far a vehicle is a target, in blocks.
@@ -120,6 +126,14 @@ impl Ride {
         self.nose = (crossing.turn * self.nose).normalize();
     }
 
+    /// Turns the attitude asked to stand along `up`, the faster the nearer the ground is.
+    fn level(&mut self, up: Vec3, height: f32, secs: f32) {
+        let lean = Quat::from_rotation_arc(self.nose * Vec3::Y, up);
+        let near = 1.0 - (height / LEVEL_UNDER).clamp(0.0, 1.0);
+        let share = 1.0 - (-secs * near / LEVEL_TIME).exp();
+        self.nose = (Quat::IDENTITY.slerp(lean, share) * self.nose).normalize();
+    }
+
     /// Follows the ship as it is drawn now, `secs` later: `roll` is how the roll keys are held,
     /// from -1 to 1 (to the right).
     fn follow(&mut self, vehicle: &Vehicle, roll: f32, free: bool, secs: f32) {
@@ -202,10 +216,11 @@ pub fn ride_ships(
     let aboard = player.deck.and_then(|deck| {
         let vehicle = blocks.vehicles().get(deck.vehicle)?;
         let was = before.filter(|ride| ride.ship == deck.vehicle);
-        let up = in_space(blocks, vehicle.pose.translation.y, was.is_some());
-        // a gyroscope is looked for again when the blocks change
-        let known = was.is_some_and(|ride| ride.revision == vehicle.revision());
-        (up && (known || is_ship(vehicle))).then_some((deck.vehicle, vehicle))
+        let free = flown_free(blocks, vehicle, was.is_some());
+        // one that stands on the ground is no ride to who walks about in it
+        let stands = vehicle.anchored && !in_space(blocks, vehicle.pose.translation.y, true);
+        let seated = helm_of(player, blocks) == Some(deck.vehicle);
+        (free && (seated || !stands)).then_some((deck.vehicle, vehicle))
     });
     let Some((id, vehicle)) = aboard else {
         if before.is_some() {
@@ -237,6 +252,14 @@ pub fn ride_ships(
     let roll =
         f32::from(i8::from(held(GameAction::RollRight)) - i8::from(held(GameAction::RollLeft)));
     ride.follow(vehicle, roll, held(GameAction::FreeLook), time.delta_secs());
+    // asked to go down near the ground, it stands up to land on its feet
+    if held(GameAction::Sprint) && pilot.dampeners && !vehicle.anchored {
+        if let Some(height) = height(blocks, vehicle, LEVEL_UNDER) {
+            let at = vehicle.centre_of_mass();
+            let up = -shared::vehicles::gravity_at(blocks, at).normalize_or_zero();
+            ride.level(up, height, time.delta_secs());
+        }
+    }
     pilot.ride = Some(ride);
     if pressed(GameAction::ToggleDampeners) {
         pilot.dampeners = !pilot.dampeners;

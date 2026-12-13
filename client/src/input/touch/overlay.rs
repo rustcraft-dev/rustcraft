@@ -109,7 +109,7 @@ pub(super) enum Press {
 }
 
 /// The actions of the group of More, in its order, those of use now only (`more_shows`).
-pub(super) const MORE: [GameAction; 18] = [
+pub(super) const MORE: [GameAction; 19] = [
     GameAction::Drop,
     GameAction::SwapHands,
     GameAction::ToggleViewMode,
@@ -123,6 +123,7 @@ pub(super) const MORE: [GameAction; 18] = [
     GameAction::LockTarget,
     GameAction::FreeLook,
     GameAction::Stage,
+    GameAction::Couple,
     GameAction::PowerView,
     GameAction::Mirror,
     GameAction::OpenFriends,
@@ -141,7 +142,9 @@ fn more_shows(action: GameAction, situation: &Situation, origin: Option<&Session
         | GameAction::LockTarget
         | GameAction::FreeLook => ship,
         // on the pad a ship is at the helm of a vehicle still
-        GameAction::Stage => situation.near_ship && (ship || situation.seat == Some(Seat::Helm)),
+        GameAction::Stage | GameAction::Couple => {
+            situation.near_ship && (ship || situation.seat == Some(Seat::Helm))
+        }
         GameAction::PowerView => situation.near_ship,
         GameAction::Mirror => situation.near_ship && situation.seat.is_none(),
         // Claude plays in the worlds of this device only (`claude::ask`)
@@ -230,6 +233,7 @@ impl TouchButton {
                 GameAction::LockTarget => verb("touch.lock", TouchIcon::More),
                 GameAction::FreeLook => verb("touch.free_look", TouchIcon::More),
                 GameAction::Stage => verb("touch.stage", TouchIcon::More),
+                GameAction::Couple => verb("touch.couple", TouchIcon::More),
                 GameAction::PowerView => verb("touch.power_view", TouchIcon::More),
                 GameAction::Mirror => verb("touch.mirror", TouchIcon::More),
                 GameAction::OpenProfile => verb("touch.profile", TouchIcon::More),
@@ -1034,6 +1038,7 @@ mod tests {
             | A::LockTarget
             | A::FreeLook
             | A::Stage
+            | A::Couple
             | A::PowerView
             | A::Mirror
             | A::OpenFriends

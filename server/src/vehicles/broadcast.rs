@@ -13,6 +13,7 @@ use bevy::prelude::{Res, ResMut, Resource};
 use bevy_renet::RenetServer;
 use shared::messages::vehicle::{VehicleMotion, VehicleMotions, VehicleNews, VehicleView};
 use shared::messages::{PlayerId, ServerToClientMessage};
+use shared::vehicles::links::Link;
 use shared::vehicles::{Vehicle, VehicleId, Vehicles};
 use shared::world::{globe::Globes, BlockId};
 use shared::{CHUNK_SIZE, MOB_VIEW_DISTANCE, WORLD_TICKS_PER_SECOND};
@@ -39,9 +40,9 @@ pub struct VehicleViews {
     /// Whether each vehicle was anchored when last seen, and by its landing gear: a change is
     /// told to the players near it.
     anchors: HashMap<VehicleId, (bool, bool)>,
-    /// The charge of each vehicle and whether its motors were fed, when last seen: a change is
-    /// told with its motion, for its rider's HUD.
-    powers: HashMap<VehicleId, (Option<u8>, bool)>,
+    /// The state of the networks, the holds and the connectors of each vehicle, when last seen: a
+    /// change is told with its motion, for its rider's HUD.
+    powers: HashMap<VehicleId, Powers>,
     /// The world ticks counted since the server started: the clock of the charges told again.
     world_ticks: u64,
 }
@@ -77,7 +78,13 @@ impl VehicleViews {
     fn powers_changed(&mut self, vehicles: &Vehicles) -> Vec<VehicleId> {
         let mut changed = Vec::new();
         for (id, vehicle) in vehicles.iter() {
-            let now = (vehicle.charge, vehicle.powered);
+            let now = Powers {
+                charge: vehicle.charge,
+                fed: vehicle.powered,
+                stowed: vehicle.stowed,
+                docked: vehicle.docked,
+                pulled: vehicle.pulled,
+            };
             if self.powers.insert(id, now).is_some_and(|was| was != now) {
                 changed.push(id);
             }
@@ -99,13 +106,26 @@ impl VehicleViews {
                 .iter()
                 .filter(|(id, vehicle)| {
                     id.0 % WORLD_TICKS_PER_SECOND == tick
-                        && (vehicle.charge.is_some() || !vehicle.power_fed.is_empty())
+                        && (vehicle.charge.is_some()
+                            || vehicle.stowed.is_some()
+                            || vehicle.docked.is_some()
+                            || !vehicle.power_fed.is_empty())
                 })
                 .map(|(id, _)| id),
         );
         self.world_ticks += 1;
         told
     }
+}
+
+/// What of a vehicle changes at rest too (`VehicleViews::powers_changed`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Powers {
+    charge: Option<u8>,
+    fed: bool,
+    stowed: Option<u8>,
+    docked: Option<Link>,
+    pulled: Option<Link>,
 }
 
 /// Where the vehicle's core is in the world, or its centre of mass when it has none.

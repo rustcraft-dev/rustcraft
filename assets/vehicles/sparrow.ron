@@ -2,6 +2,7 @@
 // `docs/rfcs/ship-modules.md`): a squat lander that flies every way on ergol alone. Its capsule on
 // a service section, a tank at each side under its nose cone; twelve nozzles down, two ahead and
 // two back, maneuvering thrusters aside and down, four legs and four parachutes.
+// A maneuvering ring holds it still in the air.
 (
     palette: {
         'A': "capsule@up@north",
@@ -20,6 +21,7 @@
         'N': "maneuvering_thruster@up",
         'O': "landing_leg@east",
         'P': "maneuvering_thruster@east",
+        'Q': "maneuvering_ring@up@north",
     },
     layers: [
         [
@@ -62,7 +64,7 @@
             ".............",
             "..M.......M..",
             ".............",
-            "......A......",
+            "......Q......",
             ".............",
             "..M.......M..",
             ".............",
@@ -71,7 +73,7 @@
             ".............",
             ".............",
             ".............",
-            "..G.......G..",
+            "..G...A...G..",
             ".............",
             ".............",
             ".............",

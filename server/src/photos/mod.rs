@@ -442,7 +442,7 @@ fn held_prints(world_map: &ServerWorldMap, player: &Player) -> Vec<PhotoId> {
     let inventory = &player.inventory;
     let chest = inventory
         .open_chest
-        .and_then(|at| world_map.chunks.container(at))
+        .and_then(|at| inventory.chest_map(&world_map.chunks)?.container(at))
         .into_iter()
         .flat_map(|container| container.slots.iter().flatten());
     (0..MAX_INVENTORY_SLOTS)

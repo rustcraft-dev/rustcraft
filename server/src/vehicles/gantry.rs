@@ -9,13 +9,16 @@ use bevy::math::{IVec3, Vec3};
 use bevy::prelude::*;
 use bevy_renet::RenetServer;
 use shared::vehicles::blueprint::Blueprint;
+use shared::vehicles::flight::Axes;
 use shared::vehicles::modules::Module;
 use shared::vehicles::msg::{GantryWork, Plan, ShipMsg};
-use shared::vehicles::{Vehicle, VehicleId, FACES, MAX_VEHICLES};
+use shared::vehicles::parts::{facing_block, parts_of, Part, PartKind};
+use shared::vehicles::{Vehicle, VehicleId, VehiclePose, FACES, MAX_VEHICLES};
 use shared::world::{BlockData, BlockId, ChunkMap, ItemId};
 use shared::GameFolderPaths;
 
 use super::command::{self, BLUEPRINTS_DIR, PREFABS};
+use super::forces::GridForces;
 use crate::world::data::ServerWorldMap;
 
 /// How far from a player's eyes the gantry it works at may be, and how far it may go while the
@@ -113,11 +116,93 @@ fn plan_of(name: &str, blocks: &[(IVec3, BlockData)]) -> Plan {
     let (lo, hi) = cells.fold((IVec3::MAX, IVec3::MIN), |(lo, hi), cell| {
         (lo.min(cell), hi.max(cell))
     });
+    let ship = full(blocks);
+    let mass = ship.mass().mass.max(1e-3);
     Plan {
         name: name.to_string(),
         parts,
         size: hi - lo + IVec3::ONE,
+        pushed: GridForces::of(&ship).thrusts().map(|thrust| thrust / mass),
+        ring: ring_for(blocks).and_then(|(_, block)| item_of(&block)),
     }
+}
+
+/// The ship of `blocks`, its tanks full.
+fn full(blocks: &[(IVec3, BlockData)]) -> Vehicle {
+    let mut ship = Vehicle::from_blocks(blocks.iter().copied(), VehiclePose::default());
+    ship.set_ergol(f32::INFINITY);
+    ship
+}
+
+/// How fast a maneuvering ring must get a ship going for the slim one to do, in blocks per second
+/// squared.
+const RING_ENOUGH: f32 = 5.0;
+/// How far from the mouth of an engine, or before a helm or a docking port, nothing may be put, in
+/// blocks.
+const CLEAR_OF_MOUTHS: i32 = 12;
+
+/// The maneuvering ring that pushes the ship of `blocks` the ways it lacks, and where: against a
+/// free face of its hull, clear of the mouths of its engines, as near its middle as there is
+/// room. None for a ship that lacks no way, or has no such face.
+fn ring_for(blocks: &[(IVec3, BlockData)]) -> Option<(IVec3, BlockData)> {
+    let ship = full(blocks);
+    if ship.abilities().six_ways() {
+        return None;
+    }
+    let mut clear = HashSet::new();
+    let axes = Axes::of(&parts_of(ship.blocks()));
+    let open = |part: &Part| {
+        axes.way_of(part).is_some()
+            || matches!(
+                part.kind,
+                PartKind::Booster | PartKind::Dock | PartKind::Helm | PartKind::Propeller
+            )
+    };
+    for part in parts_of(ship.blocks()).into_iter().filter(open) {
+        let long = Module::of(part.id).map_or(1, Module::length);
+        let wide = if Module::of(part.id).is_some() { 2 } else { 0 };
+        let (a, b) = part.facing.as_vec3().any_orthonormal_pair();
+        for far in long..long + CLEAR_OF_MOUTHS {
+            for x in -wide..=wide {
+                for y in -wide..=wide {
+                    let aside = (a * x as f32 + b * y as f32).round().as_ivec3();
+                    clear.insert(part.cell + part.facing * far + aside);
+                }
+            }
+        }
+    }
+    let mut ids = [BlockId::SlimManeuveringRing, BlockId::ManeuveringRing];
+    let slim = facing_block(ids[0], IVec3::Y);
+    let alone = Vehicle::from_blocks([(IVec3::ZERO, slim)], VehiclePose::default());
+    let thrust = GridForces::of(&alone).thrusts()[0];
+    if thrust / ship.mass().mass.max(1e-3) < RING_ENOUGH {
+        ids.reverse();
+    }
+    let middle = ship.mass().centre - Vec3::splat(0.5);
+    let mut faces: Vec<(IVec3, IVec3)> = ship
+        .blocks()
+        .flat_map(|(cell, _)| FACES.map(|side| (cell + side, side)))
+        .filter(|(cell, _)| ship.block(*cell).is_none())
+        .collect();
+    faces.sort_by(|(a, _), (b, _)| {
+        let far = |cell: &IVec3| cell.as_vec3().distance_squared(middle);
+        far(a)
+            .total_cmp(&far(b))
+            .then(a.to_array().cmp(&b.to_array()))
+    });
+    ids.into_iter().find_map(|id| {
+        let module = Module::of(id)?;
+        faces.iter().find_map(|&(at, side)| {
+            let block = facing_block(id, side);
+            let mut cells = module.cells_at(at, &block).into_iter();
+            let free = |cell: IVec3| {
+                shared::vehicles::in_grid(cell)
+                    && ship.block(cell).is_none()
+                    && !clear.contains(&cell)
+            };
+            cells.all(free).then_some((at, block))
+        })
+    })
 }
 
 fn cells_of(at: IVec3, block: &BlockData) -> Vec<IVec3> {
@@ -188,11 +273,21 @@ pub fn open(world: &mut World, client_id: u64, at: IVec3) -> Option<ShipMsg> {
 }
 
 /// Starts building the plan `name` before the gantry at `at`, for the player `client_id`.
-pub fn build(world: &mut World, client_id: u64, at: IVec3, name: &str) -> Option<ShipMsg> {
+/// With `ring`, the maneuvering ring it lacks goes on it too.
+pub fn build(
+    world: &mut World,
+    client_id: u64,
+    at: IVec3,
+    name: &str,
+    ring: bool,
+) -> Option<ShipMsg> {
     if world.get_resource::<Gantries>()?.0.contains_key(&at) {
         return None;
     }
-    let (_, blocks) = plans(world).into_iter().find(|(plan, _)| plan == name)?;
+    let (_, mut blocks) = plans(world).into_iter().find(|(plan, _)| plan == name)?;
+    if ring {
+        blocks.extend(ring_for(&blocks));
+    }
     let mut map = world.get_resource_mut::<ServerWorldMap>()?;
     if !is_at(&map, client_id, at, REACH) || !map.players[&client_id].game_mode.may_build() {
         return None;
@@ -452,6 +547,33 @@ mod tests {
 
     fn begin(map: &mut ServerWorldMap, name: &str) -> Work {
         start(&mut map.chunks, 1, AT, name, prefab(name), IVec2::ZERO).expect("room")
+    }
+
+    /// The bug caught: a ship said to lack a way that a ring cannot give it, a ring put in the way
+    /// of its engines, or the builder told of one that is not needed.
+    #[test]
+    fn a_ring_put_on_a_plan_gives_it_the_ways_it_lacks() {
+        for (name, _) in PREFABS {
+            let mut blocks = prefab(name);
+            let whole = blocks.len();
+            blocks.retain(|(_, block)| PartKind::of(block.id) != Some(PartKind::Ring));
+            if blocks.len() == whole || full(&blocks).abilities().six_ways() {
+                continue;
+            }
+            // the hull that went over the ring may hang loose without it
+            let pieces = full(&blocks).split_off().len();
+            let told = plan_of(name, &blocks);
+            let ring = ring_for(&blocks).unwrap_or_else(|| panic!("{name}: no room"));
+            assert_eq!(told.ring, item_of(&ring.1), "{name}");
+            assert!(told.pushed.contains(&0.0), "{name}");
+            blocks.push(ring);
+            let told = plan_of(name, &blocks);
+            assert_eq!(told.ring, None, "{name}");
+            assert!(told.pushed.iter().all(|&way| way > 0.0), "{name}");
+            let mut ship = full(&blocks);
+            assert!(ship.take_refused().is_empty(), "{name}");
+            assert!(ship.split_off().len() <= pieces, "{name}: a loose ring");
+        }
     }
 
     /// The bugs caught: a ship left in pieces as it is built, or that is not its plan.

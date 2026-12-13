@@ -178,10 +178,10 @@ impl Eyes<'_, '_> {
     fn seat(&self, player: &Player) -> Option<Seat> {
         let world = &self.world.as_ref()?.blocks;
         if let Some(id) = aboard::helm_of(player, world) {
-            let ship = world.vehicles().get(id).is_some_and(|vehicle| {
-                flight::is_ship(vehicle)
-                    && flight::in_space(world, vehicle.pose.translation.y, true)
-            });
+            let ship = world
+                .vehicles()
+                .get(id)
+                .is_some_and(|vehicle| flight::flown_free(world, vehicle, true));
             return Some(if ship { Seat::Ship } else { Seat::Helm });
         }
         (player.riding.is_some() || player.sitting.is_some()).then_some(Seat::Passenger)

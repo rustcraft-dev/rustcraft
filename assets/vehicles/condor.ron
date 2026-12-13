@@ -1,6 +1,7 @@
 // The Condor, a rocket of two stages (`docs/rfcs/ship-modules.md`, Stages): a heavy engine under
 // three tank sections with four solid boosters hung from slim decouplers, then, over a decoupler,
 // a nuclear engine with its two radiators, a tank section, a service section and the capsule.
+// A maneuvering ring on each stage pushes it every way.
 (
     palette: {
         'A': "heavy_engine@down@north",
@@ -23,6 +24,7 @@
         'R': "slim_decoupler@west",
         'S': "landing_leg@east",
         'T': "slim_decoupler@east",
+        'U': "maneuvering_ring@up@north",
     },
     layers: [
         [
@@ -226,12 +228,25 @@
             "...........",
             "...........",
             "...........",
-            "N....C....N",
+            "N....U....N",
             "...........",
             "...........",
             "...........",
             "...........",
             ".....N.....",
+        ],
+        [
+            "...........",
+            "...........",
+            "...........",
+            "...........",
+            "...........",
+            ".....C.....",
+            "...........",
+            "...........",
+            "...........",
+            "...........",
+            "...........",
         ],
         [
             "...........",
@@ -396,6 +411,19 @@
             "...........",
             "...........",
             "...........",
+            "...........",
+            "...........",
+            "...........",
+            "...........",
+            "...........",
+        ],
+        [
+            "...........",
+            "...........",
+            "...........",
+            "...........",
+            "...........",
+            ".....U.....",
             "...........",
             "...........",
             "...........",

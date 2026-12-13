@@ -407,13 +407,18 @@ fn a_ship_at_the_speed_limit_burns_no_more_than_what_holds_its_weight() {
     assert!(burnt < full / 3.0, "it burnt {burnt} of {full}");
 }
 
-/// The bugs caught: a helm on the ground that takes the orders of one in space, or a pilot in
-/// space whose left and right keys turn the ship.
+/// The bugs caught: a helm on the ground that takes the orders of one in space, a pilot in space
+/// whose left and right keys turn the ship, or a ship pushed all six ways that loses some of them
+/// in the air.
 #[test]
-fn a_helm_goes_aside_in_space_and_turns_in_the_air() {
-    for (y, space) in [(128.0, true), (-128.0, false)] {
+fn a_helm_goes_aside_where_its_ship_can_and_turns_elsewhere() {
+    for (y, ways, space) in [
+        (128.0, &Way::ALL[..5], true),
+        (-128.0, &Way::ALL[..5], false),
+        (-128.0, &Way::ALL[..], true),
+    ] {
         let mut chunks = void();
-        ship(&mut chunks, &Way::ALL);
+        ship(&mut chunks, ways);
         chunks
             .vehicles_mut()
             .get_mut(SHIP)
@@ -533,4 +538,119 @@ fn a_ship_too_hot_pushes_less_until_it_cooled() {
     assert!(chunks.vehicles().get(SHIP).unwrap().heat > 0.0, "it warms");
     let held = push(&mut chunks, 1.0, true);
     assert!(held < whole * 0.5 && held > 0.0, "{held} of {whole}");
+}
+
+/// As `run`, with a world tick of the networks aboard when it is due: what the batteries give.
+fn run_powered(chunks: &mut ChunkMap, physics: &mut VehiclePhysics, ticks: u64) {
+    let mut sims = std::collections::HashMap::new();
+    for tick in 0..ticks {
+        step(physics, chunks, tick);
+        if tick.is_multiple_of(shared::WORLD_TICK_RATIO) {
+            let context = shared::world::power::PowerContext {
+                tick: tick / shared::WORLD_TICK_RATIO,
+                day: 0,
+                daylight: 0,
+                weather: shared::world::WeatherKind::Clear,
+                shields: Vec::new(),
+                drilling: true,
+                sockets: Default::default(),
+            };
+            crate::world::power::aboard::step_vehicles(&mut sims, chunks, &context, &[]);
+        }
+    }
+}
+
+/// The prefabs that leave the ground, by name, full and charged.
+fn flying_prefabs() -> Vec<(&'static str, Vehicle)> {
+    use shared::vehicles::parts::{parts_of, PartKind};
+    let read = |text: &str| {
+        let blocks = Blueprint::parse(text).unwrap().blocks().unwrap();
+        let mut vehicle = Vehicle::from_blocks(blocks, VehiclePose::at(Vec3::new(0.0, 128.0, 0.0)));
+        vehicle.set_ergol(f32::INFINITY);
+        vehicle.fuel = shared::vehicles::fuel::MAX_FUEL;
+        super::command::charge_batteries(&mut vehicle);
+        vehicle
+    };
+    super::command::PREFABS
+        .iter()
+        .map(|(name, text)| (*name, read(text)))
+        .filter(|(_, vehicle)| {
+            parts_of(vehicle.blocks()).iter().any(|part| {
+                matches!(part.kind, PartKind::Wing | PartKind::Balloon) || part.kind.is_fed()
+            })
+        })
+        .collect()
+}
+
+/// The bug caught: a plan of ours that cannot go one of the six ways, goes it so slowly that its
+/// pilot cannot dock, or does not stop.
+#[test]
+fn every_plan_that_flies_goes_all_six_ways_and_stops() {
+    let flying = flying_prefabs();
+    assert!(!flying.is_empty());
+    for (name, vehicle) in flying {
+        assert!(vehicle.abilities().six_ways(), "{name}");
+        let axes = Axes::of(&shared::vehicles::parts::parts_of(vehicle.blocks()));
+        for way in Way::ALL {
+            let mut chunks = void();
+            chunks.vehicles_mut().insert(SHIP, vehicle.clone());
+            let mut physics = VehiclePhysics::default();
+            let along = |chunks: &ChunkMap| {
+                let ship = chunks.vehicles().get(SHIP).unwrap();
+                ship.velocity.dot(axes.toward(way))
+            };
+            flown(&mut chunks, steady(Quat::IDENTITY), asking(way));
+            // its power comes at the first world ticks
+            run_powered(&mut chunks, &mut physics, SECOND / 4);
+            let before = along(&chunks);
+            run_powered(&mut chunks, &mut physics, SECOND);
+            let gained = along(&chunks) - before;
+            eprintln!("{name} {way:?}: {gained}");
+            assert!(gained > 5.0, "{name} {way:?}: {gained}");
+            let ship = chunks.vehicles_mut().get_mut(SHIP).unwrap();
+            ship.velocity = axes.toward(way) * 20.0;
+            let mut physics = VehiclePhysics::default();
+            flown(&mut chunks, steady(Quat::IDENTITY), Controls::IDLE);
+            run_powered(&mut chunks, &mut physics, 4 * SECOND);
+            let left = chunks.vehicles().get(SHIP).unwrap().velocity;
+            assert!(left.length() < 0.5, "{name} {way:?}: still at {left}");
+        }
+    }
+}
+
+/// The bugs caught: a ship that falls once its pilot lets go of the keys, that hits the ground
+/// when asked down, or that its jets hold over its landing gear.
+#[test]
+fn a_ship_hovers_where_it_is_left_and_comes_down_softly() {
+    let mut chunks =
+        ChunkMap::with_loaded_region(IVec3::new(-32, -16, -32), IVec3::new(31, 127, 31));
+    chunks.fill_box(
+        IVec3::new(-16, -4, -16),
+        IVec3::new(15, -1, 15),
+        BlockId::Stone,
+    );
+    chunks.set_vault(Vault::new(400, 1500));
+    chunks.take_changed_blocks();
+    sparrow(&mut chunks, Vec3::new(0.0, 70.0, 0.0));
+    let whole = chunks.vehicles().get(SHIP).unwrap().len();
+    let mut physics = VehiclePhysics::default();
+    let height = |chunks: &ChunkMap| chunks.vehicles().get(SHIP).unwrap().pose.translation.y;
+    flown(&mut chunks, steady(Quat::IDENTITY), Controls::IDLE);
+    run(&mut chunks, &mut physics, SECOND);
+    let left = height(&chunks);
+    run(&mut chunks, &mut physics, 4 * SECOND);
+    let sunk = left - height(&chunks);
+    assert!(sunk.abs() < 0.5, "it keeps its height: {sunk}");
+    flown(&mut chunks, steady(Quat::IDENTITY), asking(Way::Down));
+    let mut fastest: f32 = 0.0;
+    for _ in 0..30 {
+        run(&mut chunks, &mut physics, SECOND / 2);
+        fastest = fastest.max(chunks.vehicles().get(SHIP).unwrap().velocity.length());
+    }
+    assert!(fastest > 8.0, "it does not crawl down: {fastest}");
+    flown(&mut chunks, steady(Quat::IDENTITY), Controls::IDLE);
+    run(&mut chunks, &mut physics, 2 * SECOND);
+    let ship = chunks.vehicles().get(SHIP).unwrap();
+    assert!(ship.gear_held, "landed, at {}", ship.pose.translation.y);
+    assert_eq!(ship.len(), whole, "in one piece");
 }

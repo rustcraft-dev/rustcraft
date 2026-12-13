@@ -60,6 +60,26 @@ pub fn aims_at_grid(
         .then_some(frame)
 }
 
+/// The cell of the grid of `vehicle` the player aims at, as `interact_on_grid` finds it.
+pub fn aimed_at(
+    player: &Player,
+    vehicle: &super::Vehicle,
+    action: &PlayerFrameInput,
+) -> Option<IVec3> {
+    let frame = action.deck_frame?;
+    let mut local = player.clone();
+    local.position = frame.pose.to_local(player.position);
+    let mut action = action.clone();
+    action.camera = frame.camera_to_local(&action.camera);
+    raycast::raycast(
+        &vehicle.grid,
+        &crate::players::blocks::aim_camera(&local, &action),
+        &local.position,
+        action.view_mode,
+    )
+    .map(|hit| hit.position)
+}
+
 /// How far along the ray from `origin` toward `direction` it meets `bbox`.
 fn distance_to(origin: Vec3, direction: Vec3, bbox: &Aabb3d) -> Option<f32> {
     let direction = Dir3::new(direction).ok()?;

@@ -422,6 +422,8 @@ fn ask_power(chunks: &mut ChunkMap, pushes: &[(VehicleId, forces::Push)]) {
     }
 }
 
+/// How far under a ship its dampeners look for the ground, in blocks.
+const LANDING_REACH: f32 = 128.0;
 /// How long a vehicle rests on its landing gear before the gear holds it, in steps: half a
 /// second (`docs/rfcs/space-living.md`, 5.2).
 const GEAR_HOLD_STEPS: u32 = shared::REALTIME_TICKS_PER_SECOND as u32 / 2;
@@ -495,8 +497,12 @@ fn land_on_gear(physics: &mut VehiclePhysics, chunks: &mut ChunkMap) {
         }
     }
     physics.landing.retain(|id, _| touching.contains(id));
+    let coupled = dock::coupled(chunks);
     for (id, vehicle) in chunks.vehicles_mut().iter_mut() {
         if vehicle.gear_held {
+            if vehicle.anchored && coupled.contains(&id) {
+                continue;
+            }
             // lifted by hand, or by a throttle
             if !vehicle.anchored || !vehicle.controls.is_idle() {
                 vehicle.anchored = false;
@@ -573,6 +579,10 @@ fn split_vehicles(physics: &mut VehiclePhysics, chunks: &mut ChunkMap) {
             continue;
         };
         if vehicle.is_empty() {
+            // what its containers held is dropped first (`cargo`)
+            if vehicle.has_spilled() {
+                continue;
+            }
             chunks.vehicles_mut().remove(id);
             physics.checked.remove(&id);
             continue;
@@ -989,6 +999,11 @@ fn apply_forces(physics: &mut VehiclePhysics, chunks: &ChunkMap) -> Vec<(Vehicle
             grid,
             &vehicle.controls,
             forces::Running {
+                height: vehicle
+                    .controls
+                    .flight
+                    .filter(|flight| flight.dampeners)
+                    .and_then(|_| shared::vehicles::flight::height(chunks, vehicle, LANDING_REACH)),
                 lit: &body.lit,
                 ..forces::Running::of(vehicle)
             },

@@ -56,14 +56,15 @@ Place a part against a floor and it faces up, against a ceiling and it faces dow
 
 ## Flying in space
 
-Where the world hardly weighs any more, the helm of a ship with a [[VehicleGyroscope|gyroscope]] flies another way. The keys of the ship are in the settings of the controls.
+Where the world hardly weighs any more, the helm of a ship with a [[VehicleGyroscope|gyroscope]] or a [[ManeuveringRing|maneuvering ring]] flies another way. A ship that pushes all six ways flies like that in the air too. The keys of the ship are in the settings of the controls.
 
 - **The mouse turns the ship**: you look where its nose goes, and it follows. Two keys roll it. Hold the free look key to look around without turning it.
 - **The movement keys push it**: ahead, back and aside; Jump pushes it up, Sprint down. Nothing slows a ship in the Void: it goes on once you let go.
 - **The dampeners** do the braking: where you ask nothing, the jets stop the ship. Turn them off to drift without burning ergol.
 - **The lock** takes the body nearest to the middle of your view: the Earth, a planet or another ship. The dampeners then match its course: let go of everything, and you hang still beside it. The same key lets it go.
 - **The instruments**, at the bottom right, show your ship and how hard its jets push each way, its speed beside its reference, its distance and its ergol. In the view, the green ring is where you go, the red one where you come from.
-- A ship goes only the ways its jets push. Give it some on each side; the gyroscope holds it straight, even when they are not in its middle.
+- A ship goes only the ways its jets push. The [[ManeuveringRing|maneuvering ring]] gives it the six at once, and the [[SlimManeuveringRing|slim ring]] does for a light ship. Let go of everything: it stops, and holds still.
+- **To land**, hold Sprint: near the ground the ship comes down slowly and stands upright by itself.
 
 ## The Sparrow
 
@@ -107,9 +108,19 @@ The modules of a station are rooms you walk through, with their own light. Place
 - The [[SolarArray|solar array]] gives three times the power of a solar wing, and the [[Truss|truss]] carries it away from the hull.
 - In Creative, */vehicle spawn haven* launches a station and */vehicle spawn swift* a shuttle that docks at it.
 
+## Holds and connectors
+
+- A ship carries what its chests hold: right-click one aboard to open it, in flight too. The [[CargoHold|cargo hold]] takes 108 stacks in its two bays. What a ship carries weighs a little, comes out when its chest breaks, and stays aboard when the world is saved.
+- The [[Connector|connector]] joins a ship to a base. Come near with the mouths face to face: they draw together, their rings turn yellow, and the **connector key** (H by default, at the helm) locks them. The rings turn green, and no throttle undoes it.
+- **At the base**, lay a connector on the ground, its mouth up, and run [[Pipe|pipes]] from it to your chests, to your [[Accumulator|accumulators]] and to a station with tanks. Pipes carry everything.
+- **Once locked**, the same key, or a right click on a connector, shows both sides. Click an item to send a stack across, with Shift to send all of it, or load and unload everything: twenty items a second go through, and they go on once you close the screen.
+- **Power and ergol** flow by themselves: a base fills its ship, two ships share evenly. Choose to receive or to give instead. An accumulator fills a service section in a minute, and a base whose tanks are dry opens the ergol cells of its chests.
+- **To leave**, press the key again on that screen, or Let go.
+- In Creative, */vehicle spawn pelican* launches a freighter with a hold, its connector under its belly: land it over the connector of a base, then press the key.
+
 ## The gantry
 
-The [[ShipGantry|ship gantry]] builds a whole ship from a plan, in front of it: a ship of the game, or a blueprint you saved. Right-click it, choose a plan and press Build. It takes the parts from you while you are near, and from the chests beside it, and it waits for what is missing. Build the same plan again and it goes on with a ship unfinished, or repairs one that lost parts.
+The [[ShipGantry|ship gantry]] builds a whole ship from a plan, in front of it: a ship of the game, or a blueprint you saved. Right-click it, choose a plan and press Build. It takes the parts from you while you are near, and from the chests beside it, and it waits for what is missing. Build the same plan again and it goes on with a ship unfinished, or repairs one that lost parts. Its **flight report** shows how hard the plan pushes each of the six ways, the missing ones in red; one click adds the ring that gives them.
 
 ## Good to know
 

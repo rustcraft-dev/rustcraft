@@ -13,9 +13,9 @@ use bevy::prelude::*;
 use shared::players::{riding::Riding, Player};
 use shared::vehicles::{
     aboard::{helm_of, in_sealed_cockpit},
-    ergol, fuel, gravity_at,
+    ergol, fuel, gravity_at, links,
     parts::PartKind,
-    standard_gravity, Vehicle,
+    standard_gravity, Vehicle, VehicleId,
 };
 use shared::world::{BlockId, ChunkMap, MobKind};
 
@@ -224,6 +224,18 @@ fn space_keys(key_map: Option<&KeyMap>) -> String {
     )
 }
 
+/// What the key of the connectors does now for the ship `id`, once another is in its reach.
+fn connector_text(world: &ChunkMap, id: VehicleId, key_map: Option<&KeyMap>) -> Option<String> {
+    let said = if links::coupling_of(world, id).is_some() {
+        "hud.connector.locked"
+    } else {
+        links::drawn_to(world, id)?;
+        "hud.connector.in_reach"
+    };
+    let key = bound_key(key_map, GameAction::Couple);
+    Some(trf(said, &[("key", &key)]))
+}
+
 /// Writes the line while the local player rides or drives, and empties it once it is off.
 #[allow(clippy::too_many_arguments)]
 pub fn update_mount_line(
@@ -256,7 +268,12 @@ pub fn update_mount_line(
                 .any(|(_, block)| block.id == BlockId::VehicleWheel);
             let dragging = wheeled && vehicle.hull_on_ground(&world.blocks);
             let leave = tr("hud.vehicle.leave");
-            if has_jets(vehicle) {
+            let flown = helm_of(player, &world.blocks);
+            let connector =
+                flown.and_then(|id| connector_text(&world.blocks, id, key_map.as_deref()));
+            if let Some(connector) = connector {
+                connector
+            } else if has_jets(vehicle) {
                 if pilot.steering().is_none() {
                     leave.to_string()
                 } else if *told < KEYS_TOLD {

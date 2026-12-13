@@ -4,6 +4,7 @@
 
 pub mod air;
 pub mod broadcast;
+pub mod cargo;
 pub mod command;
 #[cfg(test)]
 mod crossing_tests;
@@ -15,6 +16,7 @@ pub mod forces;
 pub mod gantry;
 pub mod heat;
 pub mod helm;
+pub mod links;
 pub mod physics;
 pub mod ram;
 pub mod save;

@@ -65,6 +65,11 @@ pub enum PartKind {
     Radiator,
     /// A landing leg (`modules`): its foot anchors its vehicle as the landing gear does.
     Leg,
+    /// A maneuvering ring (`modules`): it pushes all six ways, on the power of its vehicle's
+    /// networks.
+    Ring,
+    /// A connector (`modules`, `links`).
+    Connector,
     /// A module that only faces a way: a section, a nose, a wing.
     Frame,
 }
@@ -102,6 +107,8 @@ impl PartKind {
             BlockId::Radiator => Self::Radiator,
             BlockId::LandingLeg => Self::Leg,
             BlockId::TankSection | BlockId::SlimTank => Self::Tank,
+            BlockId::ManeuveringRing | BlockId::SlimManeuveringRing => Self::Ring,
+            BlockId::Connector => Self::Connector,
             BlockId::ServiceSection => Self::Gyroscope,
             BlockId::Capsule | BlockId::CockpitNose => Self::Helm,
             BlockId::NoseCone
@@ -113,6 +120,7 @@ impl PartKind {
             | BlockId::Airlock
             | BlockId::Dome
             | BlockId::Habitat
+            | BlockId::CargoHold
             | BlockId::Truss => Self::Frame,
             _ => return None,
         })
@@ -146,6 +154,7 @@ impl PartKind {
                 | Self::HeavyEngine
                 | Self::MainEngine
                 | Self::NuclearEngine
+                | Self::Ring
         )
     }
 

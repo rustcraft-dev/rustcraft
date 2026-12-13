@@ -1154,6 +1154,102 @@ def small_ion():
     return "ion_thruster", {"hull": h, "live": live, "heat": heat}
 
 
+def maneuvering_ring(side, r, name):
+    """A maneuvering ring: a graphite collar between two white lips, with a block of thrusters on
+    each of its four sides, one mouth out and one to each side, and the light of its current."""
+    n, big = 16, side > 60
+    h, live, heat = Part((side, n, side)), Part((side, n, side)), Part((side, n, side))
+    h.put(h.r < r - 5, DARK)
+    h.put(h.ring(0, 4, r - 8, r + 0.4), WHITE)
+    h.put(h.ring(12, 16, r - 8, r + 0.4), WHITE)
+    h.put(h.ring(4, 12, r - 8, r - 2.4), INK)
+    h.put(h.ring(4, 12, r - 3, r - 1) & h.angular(int(r * 0.8) // 4 * 4, 0.45), GREY)
+    h.paint(h.ring(3, 4, r - 1, r + 1), ORANGE)
+    h.paint(h.ring(12, 13, r - 1, r + 1), ORANGE)
+    live.put(live.ring(7.4, 8.6, r - 2.4, r - 0.6), CYAN)
+    wide, out, bell = (9, 4.6, 3.0) if big else (6, 3.0, 2.0)
+    face = side / 2
+    for k in range(4):
+        a = np.pi / 2 * k
+        c, d = round(np.cos(a)), round(np.sin(a))
+        # along the radius, and across it
+        far, aside = h.x * c + h.z * d, h.z * c - h.x * d
+        block = (far > r - 7) & (far < face - 0.4) & (np.abs(aside) < wide) & (np.abs(h.y - 8) < 7)
+        live.cut(block)
+        h.put(block, ORANGE)
+        h.paint(block & (np.abs(h.y - 8) > 5.4), DARK)
+        h.paint(block & (np.abs(aside) > wide - 1.4) & (far > face - 2), DARK)
+        # its mouths: out, up and down the hull, and to both sides
+        mouths = [
+            (np.hypot(aside, h.y - 8), far > face - out, far > face - 1.4),
+            (np.hypot(aside, far - (face - 4)), h.y > 16 - out * 0.8, h.y > 14.6),
+            (np.hypot(aside, far - (face - 4)), h.y < out * 0.8, h.y < 1.4),
+            (np.hypot(h.y - 8, far - (face - 4)), np.abs(aside) > wide - out * 0.8, np.abs(aside) > wide - 1.4),
+        ]
+        for off, deep, lip in mouths:
+            h.put(block & (off < bell + 1.3) & deep, STEEL)
+            h.cut(block & (off < bell) & lip)
+            h.paint(block & (off < bell) & deep, BURNT)
+            heat.put(block & (off < bell - 0.9) & deep & (h.v == BURNT.id), CYAN)
+    h.cut(live.v > 0)
+    h.cut(heat.v > 0)
+    return name, {"hull": h, "live": live, "heat": heat}
+
+
+def cargo_hold():
+    """The cargo hold: a round section whose four sides are doors of orange ribs, with the light of
+    its lock on each."""
+    h, live = round_hull(80, 64, 37.5, (), raceway=False)
+    h.put(h.ring(0, 2, 0, 34), DARK)
+    h.put(h.ring(62, 64, 0, 34), DARK)
+    h.paint(h.ring(5, 8, 35, 39), ORANGE)
+    h.paint(h.ring(56, 59, 35, 39), ORANGE)
+    for k in range(4):
+        a = np.pi / 2 * k
+        c, d = round(np.cos(a)), round(np.sin(a))
+        far, aside = h.x * c + h.z * d, h.z * c - h.x * d
+        door = (far > 27) & (far < 38.6) & (np.abs(aside) < 17) & (h.y > 10) & (h.y < 54)
+        h.put(door, GREY)
+        h.paint(door & (far > 37) & (h.y % 8 < 4), PALE)
+        edge = (np.abs(aside) > 15) | (h.y < 12) | (h.y > 52)
+        h.put(door & edge, DARK)
+        h.put((far > 27) & (far < 39.6) & edge & (np.abs(aside) < 17) & (h.y > 10) & (h.y < 54), DARK)
+        seam = door & (np.abs(aside) < 0.8)
+        h.paint(seam, INK)
+        # the handle, its lock, and a light over it
+        h.put((far > 37) & (far < 39.8) & (np.abs(np.abs(aside) - 4) < 1) & (h.y > 25) & (h.y < 37), ORANGE)
+        live.put((far > 37) & (far < 39.4) & (np.abs(aside) < 6) & (np.abs(h.y - 46.5) < 1), CYAN)
+    h.cut(live.v > 0)
+    return "cargo_hold", {"hull": h, "live": live}
+
+
+def connector():
+    """The connector: a yellow collar round a dark mouth, its four guides, the sockets of the power
+    and of the pipes, and the ring that tells what it does."""
+    side, n, r = 48, 16, 22.6
+    h, live = Part((side, n, side)), Part((side, n, side))
+    h.put((h.y < 4) & (h.r < r), DARK)
+    h.put(h.ring(2, 11, r - 5, r), WHITE)
+    h.paint(h.ring(5, 8, r - 1, r + 1) & h.angular(16, 0.5), INK)
+    h.put(h.ring(9, 13, r - 8, r - 1), AMBER)
+    h.paint(h.ring(9, 13, r - 8, r - 1) & h.angular(8, 0.16, np.pi / 8), INK)
+    h.put((h.y < 8) & (h.r < r - 7), INK)
+    # the guides that centre the one in front
+    for k in range(4):
+        a = np.pi / 4 + np.pi / 2 * k
+        at = (np.cos(a) * 18, 12, np.sin(a) * 18)
+        h.put(h.tube(at, (at[0] * 0.94, 16, at[2] * 0.94), 2.6, 1.6), STEEL)
+    # a wide pipe for the items, four pins for the power, two valves for the ergol
+    h.put(h.ring(6, 11, 5, 8), STEEL)
+    h.cut(h.ring(7, 16, 0, 5))
+    for k in range(4):
+        a = np.pi / 2 * k
+        h.put(h.tube((np.cos(a) * 11.5, 6, np.sin(a) * 11.5), (np.cos(a) * 11.5, 12, np.sin(a) * 11.5), 1.5), COPPER)
+    live.put(live.ring(12, 13.4, r - 5, r - 3.4), CYAN)
+    h.cut(live.v > 0)
+    return "connector", {"hull": h, "live": live}
+
+
 # the engines and the parts of one block: their items have their pictures already
 SMALL = [nozzle, maneuvering, small_tank, gear, small_ion]
 
@@ -1164,7 +1260,13 @@ MODELS = [
     nuclear_engine, solid_booster,
     lambda: decoupler(80, 37.5, "decoupler"), lambda: decoupler(48, 22.0, "slim_decoupler"),
     corridor, junction, airlock, dome, habitat, docking_port, truss, solar_array, radiator,
+    lambda: maneuvering_ring(80, 37.5, "maneuvering_ring"),
+    lambda: maneuvering_ring(48, 22.0, "slim_maneuvering_ring"),
+    cargo_hold, connector,
 ]
+
+# how many of them, the last, came after the small ones
+ADDED = 4
 
 
 def icon(parts, flat, down):
@@ -1255,8 +1357,58 @@ def gantry():
         Image.fromarray(pixels, "RGB").save(TEXTURES / f"blocks/ShipGantry{name}.png")
 
 
+def base_blocks():
+    """The pipe and the accumulator of a base."""
+    rng = np.random.default_rng(13)
+    rows, cols = np.indices((16, 16))
+    edge = np.minimum.reduce([rows, 15 - rows, cols, 15 - cols])
+
+    def save(name, img, folder="blocks"):
+        img = img * (1 + rng.uniform(-0.05, 0.05, (16, 16, 1)))
+        pixels = (img.clip(0, 1) * 255).astype(np.uint8)
+        Image.fromarray(pixels, "RGB").save(TEXTURES / f"{folder}/{name}.png")
+
+    # a white pipe, its two copper lines and its collars
+    pipe = np.zeros((16, 16, 3)) + WHITE.colour * 0.92
+    pipe[:, [4, 11]] = DARK.colour
+    pipe[:, [5, 10]] = WHITE.colour * 0.75
+    pipe[:, 7:9] = ORANGE.colour
+    pipe[[0, 15, 4, 11], :] = STEEL.colour * 0.85
+    save("Pipe", pipe)
+    icon = np.zeros((16, 16, 4))
+    body = (np.abs(rows + cols - 15) < 4) & (np.abs(rows - cols) < 13)
+    icon[body, :3] = WHITE.colour * 0.92
+    icon[body & (np.abs(rows + cols - 15) == 3), :3] = DARK.colour
+    icon[body & (np.abs(rows + cols - 15) < 1), :3] = ORANGE.colour
+    icon[body & (np.abs(np.abs(rows - cols) - 11) < 2), :3] = STEEL.colour
+    icon[body, 3] = 1
+    Image.fromarray((icon.clip(0, 1) * 255).astype(np.uint8), "RGBA").save(TEXTURES / "items/Pipe.png")
+    # a bank of cells in a frame, with a gauge of four bars on the front
+    side = np.zeros((16, 16, 3)) + DARK.colour
+    side[edge == 0] = AMBER.colour * 0.9
+    side[(edge > 1) & (cols % 4 < 2)] = GREY.colour
+    side[(edge > 1) & (rows == 3)] = COPPER.colour
+    side[(edge > 1) & (rows == 12)] = COPPER.colour
+    save("Accumulator", side)
+    top = np.zeros((16, 16, 3)) + DARK.colour
+    top[edge == 0] = AMBER.colour * 0.9
+    for y in (4, 10):
+        for x in (4, 10):
+            top[y : y + 2, x : x + 2] = COPPER.colour
+    top[7:9, 2:14] = INK.colour
+    save("AccumulatorTop", top)
+    for bars in range(5):
+        front = side.copy()
+        front[2:14, 4:12] = INK.colour
+        for bar in range(4):
+            y = 11 - bar * 3
+            front[y : y + 2, 5:11] = CYAN.colour if bar < bars else DARK.colour
+        save(f"AccumulatorFront{bars}", front)
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
+    base_blocks()
     crate().save(TEXTURES / "blocks/ShipCrate.png")
     gantry()
     only = set(sys.argv[1:])
@@ -1269,7 +1421,10 @@ def main():
         if i < len(MODELS):
             # the rooms are seen by the side they are walked through
             icon(parts, name == "landing_leg", down).save(TEXTURES / f"items/{pascal}.png")
-        triangles, atlas = write_glb(OUT / f"{name}.glb", parts, i + 1)
+        # the grain of a model goes by its rank: those added since stand after the small ones
+        added = len(MODELS) - ADDED
+        rank = i if i < added else i - ADDED if i >= len(MODELS) else i + len(SMALL)
+        triangles, atlas = write_glb(OUT / f"{name}.glb", parts, rank + 1)
         size = (OUT / f"{name}.glb").stat().st_size // 1024
         print(f"{name}: {triangles} triangles, atlas {atlas}, {size} KiB")
 

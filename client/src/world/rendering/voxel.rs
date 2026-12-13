@@ -805,6 +805,19 @@ impl VoxelShape {
             shape.fronted(block)
         };
         Some(match kind {
+            // a pipe is as a thick cable
+            PowerKind::Cable if block.id == BlockId::Pipe => Self::boxes(
+                "Pipe",
+                &[
+                    of([4., 4., 4.], [12., 12., 12.]),
+                    of([5., 5., 0.], [11., 11., 4.]),
+                    of([5., 5., 12.], [11., 11., 16.]),
+                    of([0., 5., 5.], [4., 11., 11.]),
+                    of([12., 5., 5.], [16., 11., 11.]),
+                    of([5., 12., 5.], [11., 16., 11.]),
+                    of([5., 0., 5.], [11., 4., 11.]),
+                ],
+            ),
             PowerKind::Cable => {
                 let texture = if level & state::LIVE != 0 {
                     "PowerCableLive"
@@ -853,7 +866,12 @@ impl VoxelShape {
                 .to_string(),
             ),
             PowerKind::Battery => {
-                cube_with_front(format!("BatteryFront{}", (level & state::BARS).min(4)))
+                let name = if block.id == BlockId::Accumulator {
+                    "Accumulator"
+                } else {
+                    "Battery"
+                };
+                cube_with_front(format!("{name}Front{}", (level & state::BARS).min(4)))
             }
             PowerKind::Solar => {
                 let mut shape = Self::boxes("SolarPanelSide", &[of([0., 0., 0.], [16., 8., 16.])]);
@@ -1226,7 +1244,7 @@ impl VoxelShape {
     pub fn arm_side(id: BlockId, face_index: usize) -> Option<IVec3> {
         let per_side = match (id, id.form()) {
             (BlockId::Fence, _) => 12,
-            (BlockId::CopperWire | BlockId::PowerCable, _) => 6,
+            (BlockId::CopperWire | BlockId::PowerCable | BlockId::Pipe, _) => 6,
             (_, Some(Form::Pane | Form::LowWall)) => 6,
             _ => return None,
         };

@@ -206,7 +206,7 @@ pub fn update_schematic(
         let parts = parts_of(vehicle.blocks());
         let axes = Axes::of(&parts);
         let mut jets = [0; 6];
-        for way in parts.iter().filter_map(|part| axes.way_of(part)) {
+        for way in parts.iter().flat_map(|part| axes.ways_of(part)) {
             jets[way.index()] += 1;
         }
         let image = draw(vehicle, &axes, |block| {

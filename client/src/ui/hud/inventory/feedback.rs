@@ -39,6 +39,7 @@ pub fn refused_targets(action: InventoryAction) -> Vec<RefusedTarget> {
         InventoryAction::Close
         | InventoryAction::OpenCraftingTable(_)
         | InventoryAction::OpenChest(_)
+        | InventoryAction::OpenHold(..)
         | InventoryAction::OpenPack(_)
         | InventoryAction::OpenFurnace(_)
         | InventoryAction::OpenEngravingTable(_)
