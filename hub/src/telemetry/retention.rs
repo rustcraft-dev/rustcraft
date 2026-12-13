@@ -10,8 +10,8 @@ use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::{
-    create_partition, midnight, remove_files, rollup::roll_up_day, DAYS_AHEAD, MINUTES_DAYS,
-    PARTITIONED, SECONDS_DAYS, SNAPSHOT_BUDGET, SNAPSHOT_DAYS,
+    create_partition, midnight, remove_files, rollup::roll_up_day, DAYS_AHEAD, GOOD_RUNS_DAYS,
+    MINUTES_DAYS, PARTITIONED, SECONDS_DAYS, SNAPSHOT_BUDGET, SNAPSHOT_DAYS,
 };
 
 /// The days, before `today`, rolled up again at each run: late batches still reach them.
@@ -88,7 +88,14 @@ pub async fn run_retention(
     }
 
     let old = now - Duration::days(MINUTES_DAYS);
-    let mut deleted = 0;
+    let mut deleted = sqlx::query(
+        "DELETE FROM telemetry_runs WHERE ended_at < $1 OR (signature IS NULL AND ended_at < $2)",
+    )
+    .bind(old)
+    .bind(now - Duration::days(GOOD_RUNS_DAYS))
+    .execute(db)
+    .await?
+    .rows_affected();
     for sql in [
         "DELETE FROM telemetry_minutes WHERE at < $1",
         "DELETE FROM telemetry_events WHERE at < $1",
@@ -117,7 +124,8 @@ pub async fn run_retention(
         .rows_affected();
     deleted += sqlx::query(
         "DELETE FROM telemetry_installations i WHERE i.last_seen < $1 \
-         AND NOT EXISTS (SELECT 1 FROM telemetry_sessions s WHERE s.installation_id = i.id)",
+         AND NOT EXISTS (SELECT 1 FROM telemetry_sessions s WHERE s.installation_id = i.id) \
+         AND NOT EXISTS (SELECT 1 FROM telemetry_runs r WHERE r.installation_id = i.id)",
     )
     .bind(old)
     .execute(db)

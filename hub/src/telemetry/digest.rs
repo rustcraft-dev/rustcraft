@@ -195,6 +195,8 @@ pub async fn write(
         }
     }
 
+    out += &super::runs::digest(db, from).await?;
+
     // the levers in the game: the causes of the hitches
     let culprits = culprit_rows(db, from).await?;
     let first_ever = first_hitches(db).await?;

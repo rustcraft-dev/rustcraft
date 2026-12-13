@@ -2,7 +2,8 @@
 //! data" on register an anonymous installation and send a batch each minute, and full reports
 //! (snapshots) when they struggle; the servers of the hub send theirs with their realm token.
 //! The hub keeps the seconds 30 days in daily partitions, the minutes and events 90 days, the
-//! snapshots 14 days, and a daily rollup forever ([`retention`]).
+//! snapshots 14 days, and a daily rollup forever ([`retention`]). They also send how each of their
+//! runs ended, with what tells why when it crashed ([`runs`]).
 
 pub mod admin;
 mod auth;
@@ -11,6 +12,7 @@ pub mod digest;
 mod ingest;
 pub mod retention;
 pub mod rollup;
+pub mod runs;
 pub mod stats;
 pub mod tokens;
 
@@ -43,14 +45,20 @@ pub const SNAPSHOT_LIMIT: usize = 8 * 1024 * 1024;
 /// The largest snapshot once decompressed, past which it is refused as not a report.
 pub const SNAPSHOT_JSON_LIMIT: u64 = 256 * 1024 * 1024;
 /// Snapshots an installation sends in 24 hours.
-pub const SNAPSHOTS_PER_DAY: i64 = 10;
+pub const SNAPSHOTS_PER_DAY: i64 = 200;
+/// The largest report of a run, compressed as sent, then decompressed: its log, its stacks and the
+/// report of the system.
+pub const RUN_LIMIT: usize = 4 * 1024 * 1024;
+pub const RUN_JSON_LIMIT: usize = 32 * 1024 * 1024;
+/// How long the runs that ended well are kept, in days; the crashes are [`MINUTES_DAYS`].
+pub const GOOD_RUNS_DAYS: i64 = 14;
 /// How long the seconds are kept, in days.
 pub const SECONDS_DAYS: i64 = 30;
 /// How long the minutes, the events and the sessions are kept, in days.
 pub const MINUTES_DAYS: i64 = 90;
 /// How long the snapshots are kept, in days, and their most bytes in all.
 pub const SNAPSHOT_DAYS: i64 = 14;
-pub const SNAPSHOT_BUDGET: i64 = 5 * 1024 * 1024 * 1024;
+pub const SNAPSHOT_BUDGET: i64 = 15 * 1024 * 1024 * 1024;
 /// The days ahead whose partitions are made.
 pub const DAYS_AHEAD: i64 = 3;
 /// The most seconds, minutes and events a batch holds: a minute's, with room for a late one.
@@ -206,7 +214,7 @@ pub fn window(now: OffsetDateTime) -> (OffsetDateTime, OffsetDateTime) {
 }
 
 pub fn routes() -> Router<AppState> {
-    ingest::routes()
+    ingest::routes().merge(runs::routes())
 }
 
 /// Erases the telemetry linked to an account that is deleted, and unlinks its installations.
@@ -222,10 +230,12 @@ pub async fn erase_account(
     .bind(account)
     .fetch_all(&mut *conn)
     .await?;
-    sqlx::query("DELETE FROM telemetry_sessions WHERE account_id = $1")
-        .bind(account)
-        .execute(&mut *conn)
-        .await?;
+    for sql in [
+        "DELETE FROM telemetry_sessions WHERE account_id = $1",
+        "DELETE FROM telemetry_runs WHERE account_id = $1",
+    ] {
+        sqlx::query(sql).bind(account).execute(&mut *conn).await?;
+    }
     sqlx::query("UPDATE telemetry_installations SET account_id = NULL WHERE account_id = $1")
         .bind(account)
         .execute(&mut *conn)

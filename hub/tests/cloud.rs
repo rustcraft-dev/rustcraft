@@ -990,3 +990,34 @@ async fn the_friends_of_the_account_page_need_its_session_and_its_header() {
     .await;
     assert_eq!(response.status(), 403);
 }
+
+#[tokio::test]
+async fn telemetry_turned_on_on_the_site_is_told_to_the_games_of_the_account() {
+    let hub = TestHub::start().await;
+    let (_, session) = new_account(&hub, "Alex").await;
+    let cookie = account_cookie(&hub, "Alex").await;
+    let told = || async {
+        let bearer = format!("Bearer {session}");
+        let headers = [("authorization", bearer.as_str())];
+        let response = raw(&hub, "GET", "/v1/me", &headers, Vec::new()).await;
+        body(response).await["telemetry"].clone()
+    };
+    assert_eq!(told().await, false);
+    for on in [true, false] {
+        let response = raw(
+            &hub,
+            "PUT",
+            "/v1/account/telemetry",
+            &[
+                ("origin", SITE),
+                ("cookie", &cookie),
+                ("x-rustcraft-account", "1"),
+                ("content-type", "application/json"),
+            ],
+            json!({ "on": on }).to_string().into_bytes(),
+        )
+        .await;
+        assert_eq!(response.status(), 204);
+        assert_eq!(told().await, on);
+    }
+}

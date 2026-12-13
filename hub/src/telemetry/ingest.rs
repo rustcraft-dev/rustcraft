@@ -45,7 +45,7 @@ pub fn routes() -> Router<AppState> {
         .route("/v1/telemetry/server-batches", post(server_batch))
 }
 
-fn invalid(message: impl Into<String>) -> AppError {
+pub(super) fn invalid(message: impl Into<String>) -> AppError {
     AppError::new(ErrorCode::InvalidRequest, message)
 }
 
@@ -54,13 +54,17 @@ const GAME_SESSION_DAYS: i64 = 31;
 /// How far back a server's session may have begun: a server runs for longer.
 const SERVER_SESSION_DAYS: i64 = MINUTES_DAYS;
 /// The least time between two snapshots of an installation.
-const SNAPSHOT_GAP: f64 = 60.;
+const SNAPSHOT_GAP: f64 = 5.;
 /// How long a snapshot waits for its turn to be read, and how long it may take to come.
 const SNAPSHOT_TURN: Duration = Duration::from_secs(10);
 const SNAPSHOT_READ: Duration = Duration::from_secs(60);
 
 /// The body, refused with 413 past `limit` bytes as sent.
-async fn read_body(headers: &HeaderMap, body: Body, limit: usize) -> Result<Vec<u8>, AppError> {
+pub(super) async fn read_body(
+    headers: &HeaderMap,
+    body: Body,
+    limit: usize,
+) -> Result<Vec<u8>, AppError> {
     let too_large = || AppError::too_large(format!("The body is larger than {limit} bytes."));
     let announced = headers
         .get(CONTENT_LENGTH)

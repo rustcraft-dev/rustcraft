@@ -99,6 +99,9 @@ async fn the_reads_are_for_admins_only() {
         "/v1/admin/telemetry/servers".to_owned(),
         format!("/v1/admin/telemetry/servers/{id}"),
         format!("/v1/admin/telemetry/snapshots/{id}"),
+        "/v1/admin/telemetry/crashes".to_owned(),
+        format!("/v1/admin/telemetry/runs/{id}"),
+        format!("/v1/admin/telemetry/runs/{id}/text"),
     ] {
         assert_eq!(request(&hub, &path, &[]).await.status(), 401, "{path}");
         let refused = request(&hub, &path, &[("cookie", &moderator)]).await;

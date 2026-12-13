@@ -16,9 +16,9 @@ use rustcraft_agent_protocol::Request as AgentRequest;
 use rustcraft_hub::{admin, config::RoleArg, telemetry};
 use rustcraft_protocol::telemetry::{
     gzip, Build, ClientBatch, Culprit, Display, EventKind, EventSample, Machine, Measure,
-    MinuteSample, Registered, SecondSample, ServerBatch, ServerHeader, ServerMinuteSample,
-    ServerSecondSample, SessionHeader, SessionKind, SlowTickSample, TELEMETRY_HEADER,
-    TELEMETRY_SCHEMA,
+    MinuteSample, Outcome, PanicReport, Registered, RunReport, SecondSample, ServerBatch,
+    ServerHeader, ServerMinuteSample, ServerSecondSample, SessionHeader, SessionKind,
+    SlowTickSample, TELEMETRY_HEADER, TELEMETRY_SCHEMA,
 };
 use serde_json::{json, Value};
 use time::OffsetDateTime;
@@ -473,15 +473,16 @@ async fn wrong_keys_bad_schemas_and_big_batches_are_refused() {
 }
 
 #[tokio::test]
-async fn an_installation_sends_four_batches_a_minute() {
+async fn an_installation_sends_so_many_batches_a_minute() {
     let hub = TestHub::start().await;
     let installation = register(&hub).await;
     let session = Uuid::new_v4();
-    for seq in 0..4 {
+    let most = telemetry::BATCHES_PER_MINUTE as u32;
+    for seq in 0..most {
         let response = send_batch(&hub, &installation, None, &batch(session, seq, 2)).await;
         assert_eq!(response.status(), 200, "batch {seq}");
     }
-    let response = send_batch(&hub, &installation, None, &batch(session, 4, 2)).await;
+    let response = send_batch(&hub, &installation, None, &batch(session, most, 2)).await;
     assert_eq!(response.status(), 429);
     assert!(response.headers().contains_key(header::RETRY_AFTER));
     // another installation is not held back
@@ -1219,4 +1220,149 @@ async fn retention_forgets_installations_long_unseen_with_nothing_kept() {
     let mut kept = vec![busy.id, recent.id];
     kept.sort();
     assert_eq!(left, kept);
+}
+
+/// The report of a run of `outcome`, as the game's watcher sends it.
+fn run_report(outcome: Outcome) -> RunReport {
+    let now = OffsetDateTime::now_utc().unix_timestamp() * 1000;
+    RunReport {
+        schema: TELEMETRY_SCHEMA,
+        run: Uuid::new_v4(),
+        reporter: "game".into(),
+        started_at_ms: now - 60_000,
+        ended_at_ms: now,
+        outcome,
+        build: Some(header_of().build),
+        machine: Some(header_of().machine),
+        platform: "macos aarch64".into(),
+        log: "the last line\0 of the log".into(),
+        ..Default::default()
+    }
+}
+
+fn panicked(message: &str) -> RunReport {
+    RunReport {
+        reason: message.into(),
+        panics: vec![PanicReport {
+            at_ms: 0,
+            thread: "main".into(),
+            message: message.into(),
+            location: Some("client/src/a.rs:3:1".into()),
+            backtrace: "0: client::broken".into(),
+        }],
+        ..run_report(Outcome::Panic)
+    }
+}
+
+async fn send_run(
+    hub: &TestHub,
+    installation: &Registered,
+    bearer: Option<&str>,
+    report: &RunReport,
+) -> Response<Body> {
+    let mut headers = vec![
+        credentials(installation),
+        (header::CONTENT_ENCODING.as_str(), "gzip".to_owned()),
+    ];
+    if let Some(bearer) = bearer {
+        headers.push((header::AUTHORIZATION.as_str(), format!("Bearer {bearer}")));
+    }
+    raw(
+        hub,
+        "POST",
+        "/v1/telemetry/runs",
+        &headers,
+        gzip_json(report),
+    )
+    .await
+}
+
+async fn stored_run(hub: &TestHub, run: Uuid) -> Option<(String, Option<Uuid>, RunReport)> {
+    let row: Option<(String, Option<Uuid>, Value)> =
+        sqlx::query_as("SELECT outcome, account_id, report FROM telemetry_runs WHERE run = $1")
+            .bind(run)
+            .fetch_optional(&hub.state.db)
+            .await
+            .unwrap();
+    row.map(|(outcome, account, report)| {
+        (outcome, account, serde_json::from_value(report).unwrap())
+    })
+}
+
+#[tokio::test]
+async fn a_crash_is_kept_whole_and_told_to_the_admins_once() {
+    let hub = TestHub::start().await;
+    let (account, token) = new_account(&hub, "Steve").await;
+    let installation = register(&hub).await;
+    let report = panicked("index 5 out of 4");
+    let response = send_run(&hub, &installation, Some(&token), &report).await;
+    assert_eq!(response.status(), 200);
+    let (outcome, of, kept) = stored_run(&hub, report.run).await.unwrap();
+    assert_eq!((outcome.as_str(), of), ("panic", Some(account)));
+    assert_eq!(kept.panics, report.panics);
+    // PostgreSQL keeps no NUL: it must not cost the report
+    assert_eq!(kept.log, report.log.replace('\0', ""));
+
+    send_run(&hub, &installation, None, &panicked("index 9 out of 7")).await;
+    let told: i64 = sqlx::query_scalar("SELECT count(*) FROM admin_feed WHERE kind = 'crash'")
+        .fetch_one(&hub.state.db)
+        .await
+        .unwrap();
+    assert_eq!(told, 1, "the same cause, twice in a day");
+
+    let digest = telemetry::digest::write(&hub.state.db, None, OffsetDateTime::now_utc())
+        .await
+        .unwrap();
+    assert!(digest.contains("client/src/a.rs"), "{digest}");
+}
+
+#[tokio::test]
+async fn the_report_of_a_run_sent_again_replaces_it_and_only_by_who_sent_it() {
+    let hub = TestHub::start().await;
+    let installation = register(&hub).await;
+    let mut report = run_report(Outcome::Running);
+    report.reason = "the game no longer answers".into();
+    send_run(&hub, &installation, None, &report).await;
+    let ended = RunReport {
+        outcome: Outcome::Hang,
+        ..report.clone()
+    };
+    send_run(&hub, &installation, None, &ended).await;
+    assert_eq!(stored_run(&hub, report.run).await.unwrap().0, "hang");
+
+    let other = register(&hub).await;
+    assert_eq!(send_run(&hub, &other, None, &report).await.status(), 400);
+    assert_eq!(stored_run(&hub, report.run).await.unwrap().0, "hang");
+}
+
+#[tokio::test]
+async fn erasing_what_was_sent_erases_the_crashes() {
+    let hub = TestHub::start().await;
+    let installation = register(&hub).await;
+    let report = panicked("boom");
+    send_run(&hub, &installation, None, &report).await;
+    raw(
+        &hub,
+        "DELETE",
+        &format!("/v1/telemetry/installations/{}", installation.id),
+        &[credentials(&installation)],
+        Vec::new(),
+    )
+    .await;
+    assert!(stored_run(&hub, report.run).await.is_none());
+}
+
+#[tokio::test]
+async fn the_runs_that_ended_well_go_before_the_crashes() {
+    let hub = TestHub::start().await;
+    let installation = register(&hub).await;
+    let (well, crash) = (run_report(Outcome::Quit), panicked("boom"));
+    send_run(&hub, &installation, None, &well).await;
+    send_run(&hub, &installation, None, &crash).await;
+    let later = OffsetDateTime::now_utc() + time::Duration::days(telemetry::GOOD_RUNS_DAYS + 1);
+    telemetry::run_retention(&hub.state.db, None, later)
+        .await
+        .unwrap();
+    assert!(stored_run(&hub, well.run).await.is_none());
+    assert!(stored_run(&hub, crash.run).await.is_some());
 }

@@ -1013,7 +1013,8 @@ the game's (`src/friends/`), with the account's cookie in place of the game's se
 `POST /v1/account/friends/requests` (within the same limit per account),
 `POST /v1/account/friends/requests/{account}/accept`, `DELETE /v1/account/friends/requests/{account}`
 (decline or cancel), `DELETE /v1/account/friends/{account}` and
-`PUT|DELETE /v1/account/friends/blocks/{account}`. Joining and inviting stay in the game. The hub's
+`PUT|DELETE /v1/account/friends/blocks/{account}`. Its Telemetry switch is `PUT
+/v1/account/telemetry` ("Performance telemetry"). Joining and inviting stay in the game. The hub's
 side is `src/account_web.rs`, under `/v1/account`: a session of kind `account_web` in the cookie
 `__Host-rustcraft-account` (`HttpOnly`, `Secure`, `SameSite=Strict`, 7 days idle, 30 at most).
 The account page is another origin of the same site: its pages call these routes with credentials, which
@@ -1234,8 +1235,9 @@ cargo test -p rustcraft-realm-agent --test docker -- --ignored
 
 ## Performance telemetry
 
-The games whose player turned Video → "Performance data" on, and the servers of the hub,
-send what the performance report measures to the hub each minute (the design:
+The games whose player agreed, in Video → "Performance and crash data" or for all their games by
+the switch of their account page (`PUT /v1/account/telemetry {"on": bool}`, 204, kept in
+`accounts.telemetry`, which `GET /v1/me` gives the game), and the servers of the hub, send what the performance report measures to the hub each minute (the design:
 `docs/rfcs/2026-12-03-perf-telemetry-design.md`; the shared types:
 `crates/protocol/src/telemetry.rs`; the code: `src/telemetry/`, tables of migration
 `0024_telemetry.sql`). A session is one stay in a world; its batches are numbered from 0 and the
@@ -1247,27 +1249,27 @@ first carries its header (build, machine, kind of world, settings).
 - `POST /v1/telemetry/batches`: a `ClientBatch`, JSON with `Content-Encoding: gzip`, 512 KiB at most
   once decompressed (413 `invalid_request` beyond), of the schema the hub reads
   (`TELEMETRY_SCHEMA`, 400 with a message naming both otherwise, as for any batch that does not
-  parse), 4 a minute per installation (429 with `Retry-After`). A batch holds 70 seconds, 2
+  parse), 12 a minute per installation (429 with `Retry-After`). A batch holds 70 seconds, 2
   minutes and 1000 events at most; its numbers fit 32 bits (64 for `started_at_ms` and
   `visible_triangles`), and its session began within the last 31 days or the next one (400
-  otherwise). An installation sends 64 MiB of batches, decompressed, a day (UTC; about 8 hours of
+  otherwise). An installation sends 256 MiB of batches, decompressed, a day (UTC; about 32 hours of
   play), then 429 until midnight. The answer is 200 `{"stored":
   true}`, or `false` for a batch already stored (the same session and `seq`): a batch sent again
   after a timeout is stored once. A session belongs to the installation that sent it first (403
   to another). With the game session of a logged-in player (`Authorization: Bearer`), the session
   and the installation are linked to the account; a bearer that is no session is ignored.
 - `POST /v1/telemetry/snapshots?session=&t=&reason=`: a full report of the game (the report's
-  JSON, gzip), 8 MiB at most as sent, 10 per installation in 24 hours, one at a time and a
-  minute apart (429), 4 read and checked at once by the hub (503 after 10 s of waiting, 408 for
+  JSON, gzip), 8 MiB at most as sent, 200 per installation in 24 hours, one at a time and 5
+  seconds apart (429), 4 read and checked at once by the hub (503 after 10 s of waiting, 408 for
   a body that takes over a minute to come), written as `<id>.json.gz` in `--telemetry-dir`
   (`HUB_TELEMETRY_DIR`; without it, 503: the hub takes none). 503 too when the snapshots kept
-  would pass 5 GiB. 201 `{"id"}`.
+  would pass 15 GiB. 201 `{"id"}`.
 - `DELETE /v1/telemetry/installations/{id}`, with that installation's key: erases everything it
   sent, snapshots' files included, and the installation (204). Deleting an account erases the
   sessions linked to it, and unlinks its installations.
 - `POST /v1/telemetry/server-batches`: a `ServerBatch` of a server of the hub, with the token of
   its realm (`Authorization: Realm <token>`) of any kind, hosted or of the network, starting or
-  running; the same limits, 4 a minute per realm, but no daily share, and its session began
+  running; the same limits, 12 a minute per realm, but no daily share, and its session began
   within the last 90 days. The hub never stores an IP address.
 
 The seconds (`telemetry_seconds`, `server_telemetry_seconds`, `at` = the session's start + `t`)
@@ -1276,10 +1278,36 @@ they are missing, and a second, minute or event older than 29 days or more than 
 clock far off) is left out. Every hour, the retention (`telemetry::run_retention`) makes the partitions of the
 last 30 days and the next 3, drops the older ones (30 days kept), deletes the minutes, events and
 sessions after 90 days, the installations unseen for 90 days with no session left, the
-snapshots after 14 days or past 5 GiB in all (the oldest first) and the files of the snapshots'
+snapshots after 14 days or past 15 GiB in all (the oldest first) and the files of the snapshots'
 folder left behind for an hour (no row, or a `.part` never renamed), and sums each finished day into `telemetry_daily` (per day, commit, GPU and kind of session: hours,
 sessions, players, median frame, 95th percentile, share of seconds under 30 FPS, hitches per
 minute), kept forever: the last 3 days again at each run, for late batches.
+
+### Crash reports
+
+A run is one process of the game or of a server, from its start to its end; its `RunReport` says
+how it ended and, when it crashed, why: its panics with their stacks, the signal with its stack,
+the system's own report, what it was doing, its log (`src/telemetry/runs.rs`, table
+`telemetry_runs` of migration `0044_run_reports.sql`; how the game makes it:
+`docs/reference/architecture/telemetry.md`).
+
+- `POST /v1/telemetry/runs`, with the installation's key and the player's session as a batch: gzip
+  JSON, 4 MiB at most as sent and 32 MiB decompressed, 12 a minute per installation, apart from
+  the batches. 200 `{"stored": true}`. A run is sent several times (a panic it goes on after, its
+  end, the launcher's exit code, the system's report): each one completes or replaces the last,
+  and what the game said of its end stays. 400 for a run of another installation.
+- `POST /v1/telemetry/server-runs`: the same from a server, with its realm's token.
+
+Crashes of the same cause share a `signature`: the file and the message of the panic without its
+numbers, or the signal and the function. The first of each in a day goes to the admin's feed.
+Crashes are kept 90 days, the runs that ended well 14; an erased installation takes its runs with
+it, and a deleted account those linked to it. The nightly backup leaves them out.
+
+Read by an admin or a token: `GET /v1/admin/telemetry/crashes?days=` (the latest 200; the Crashes
+tab of Performance), `/runs/{id}` (JSON) and `/runs/{id}/text` (the whole report in plain text;
+`just crash <run>`). The digest lists them by cause.
+
+### Reading it
 
 The web admin's **Performance** pages read it (admins only, `GET /v1/admin/telemetry/...`,
 `src/telemetry/admin.rs`; `?days=` 1 to 90, 14 by default; the charts are uPlot,

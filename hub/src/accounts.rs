@@ -411,12 +411,13 @@ struct AccountRow {
     username: String,
     realm_quota: i32,
     created_at: OffsetDateTime,
+    telemetry: bool,
 }
 
 async fn me(State(state): State<AppState>, session: Session) -> Result<Json<Me>, AppError> {
     let account: AccountRow = sqlx::query_as(
-        "SELECT id, username::text AS username, realm_quota, created_at FROM accounts \
-         WHERE id = $1",
+        "SELECT id, username::text AS username, realm_quota, created_at, telemetry \
+         FROM accounts WHERE id = $1",
     )
     .bind(session.account_id)
     .fetch_one(&state.db)
@@ -428,6 +429,7 @@ async fn me(State(state): State<AppState>, session: Session) -> Result<Json<Me>,
             .await?;
     Ok(Json(Me {
         id: account.id,
+        telemetry: Some(account.telemetry),
         username: account.username,
         roles: roles
             .iter()

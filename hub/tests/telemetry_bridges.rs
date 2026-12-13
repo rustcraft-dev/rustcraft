@@ -16,7 +16,7 @@ use common::{
     TestHub,
 };
 use http_body_util::BodyExt;
-use rustcraft_hub::{admin, config::RoleArg};
+use rustcraft_hub::{admin, config::RoleArg, telemetry};
 use serde_json::{json, Value};
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -96,7 +96,7 @@ async fn the_bridges_are_for_admins_only() {
     let health = get(&hub, "/v1/admin/telemetry/health", &admin).await;
     assert_eq!(health["week"], Value::Null);
     assert_eq!(health["build"], Value::Null);
-    assert_eq!(health["snapshot_budget"], 5_i64 * 1024 * 1024 * 1024);
+    assert_eq!(health["snapshot_budget"], telemetry::SNAPSHOT_BUDGET);
     let ticks = get(&hub, "/v1/admin/telemetry/ticks", &admin).await;
     assert_eq!(ticks["realms"], json!([]));
 }

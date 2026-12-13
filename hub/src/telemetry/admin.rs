@@ -42,6 +42,7 @@ pub fn routes() -> Router<AppState> {
         .route("/telemetry/snapshots/{id}", get(snapshot))
         .route("/telemetry/export", get(export))
         .route("/telemetry/digest", get(super::digest::digest))
+        .merge(super::runs::admin_routes())
         .merge(super::tokens::routes())
         .merge(super::bridges::routes())
 }
@@ -70,7 +71,10 @@ struct DaysQuery {
 }
 
 /// The days asked for, within 1 and [`MAX_DAYS`], and the instant they begin.
-fn period(days: Option<i64>, now: OffsetDateTime) -> Result<(i64, OffsetDateTime), AppError> {
+pub(super) fn period(
+    days: Option<i64>,
+    now: OffsetDateTime,
+) -> Result<(i64, OffsetDateTime), AppError> {
     let days = days.unwrap_or(DEFAULT_DAYS);
     if !(1..=MAX_DAYS).contains(&days) {
         return Err(AppError::new(

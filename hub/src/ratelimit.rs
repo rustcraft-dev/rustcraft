@@ -569,11 +569,14 @@ impl FriendLimiter {
 }
 
 /// The performance telemetry's limits, in memory: new installations per address (10 an hour),
-/// batches per installation, or per realm for a server's (4 a minute), and the bytes of batches
+/// batches per installation, or per realm for a server's (12 a minute), as many
+/// reports of their runs, and the bytes of batches
 /// an installation sends in a day (UTC).
 pub struct TelemetryLimiter {
     registrations: Mutex<SlidingWindow<IpAddr>>,
     batches: Mutex<SlidingWindow<Uuid>>,
+    /// The reports of the runs, apart: a batch must not hold back the report of a crash.
+    runs: Mutex<SlidingWindow<Uuid>>,
     /// The bytes of batches stored for each installation, decompressed, and their day.
     daily: Mutex<HashMap<Uuid, (Date, u64)>>,
 }
@@ -581,10 +584,11 @@ pub struct TelemetryLimiter {
 /// New installations an address registers in an hour.
 pub const TELEMETRY_REGISTRATIONS: usize = 10;
 /// Batches an installation, or a realm, sends in a minute.
-pub const TELEMETRY_BATCHES: usize = 4;
+pub const TELEMETRY_BATCHES: usize = 12;
 /// The bytes of batches, decompressed, an installation sends in a day: a batch of a minute of
-/// play is about 130 KB, so this is about 8 hours of play.
-pub const TELEMETRY_DAILY_BYTES: u64 = 64 * 1024 * 1024;
+/// play is about 130 KB, so this is about 32 hours of play: a
+/// game left running all day is not cut.
+pub const TELEMETRY_DAILY_BYTES: u64 = 256 * 1024 * 1024;
 
 impl Default for TelemetryLimiter {
     fn default() -> Self {
@@ -594,6 +598,10 @@ impl Default for TelemetryLimiter {
                 Duration::from_secs(60 * 60),
             )),
             batches: Mutex::new(SlidingWindow::new(
+                TELEMETRY_BATCHES,
+                Duration::from_secs(60),
+            )),
+            runs: Mutex::new(SlidingWindow::new(
                 TELEMETRY_BATCHES,
                 Duration::from_secs(60),
             )),
@@ -621,7 +629,20 @@ impl TelemetryLimiter {
     /// Counts a batch of `sender` (an installation or a realm) at `now`, or refuses it past
     /// the limit.
     pub fn batch(&self, sender: Uuid, now: Instant) -> Result<(), AppError> {
-        let mut batches = self.batches.lock().unwrap();
+        Self::one_more(&self.batches, sender, now)
+    }
+
+    /// Counts the report of a run of `sender` at `now`, or refuses it past the limit.
+    pub fn run(&self, sender: Uuid, now: Instant) -> Result<(), AppError> {
+        Self::one_more(&self.runs, sender, now)
+    }
+
+    fn one_more(
+        sent: &Mutex<SlidingWindow<Uuid>>,
+        sender: Uuid,
+        now: Instant,
+    ) -> Result<(), AppError> {
+        let mut batches = sent.lock().unwrap();
         if let Some(wait) = batches.retry_after(&sender, now) {
             return Err(AppError::new(
                 ErrorCode::RateLimited,
@@ -666,6 +687,7 @@ impl TelemetryLimiter {
     pub fn prune(&self, now: Instant) {
         self.registrations.lock().unwrap().prune(now);
         self.batches.lock().unwrap().prune(now);
+        self.runs.lock().unwrap().prune(now);
         let today = OffsetDateTime::now_utc().date();
         self.daily
             .lock()

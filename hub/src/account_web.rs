@@ -100,6 +100,7 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/v1/account/session", post(log_in).delete(log_out))
         .route("/v1/account/signup", post(sign_up))
         .route("/v1/account/me", get(me))
+        .route("/v1/account/telemetry", put(set_telemetry))
         .route("/v1/account/admin-ticket", post(admin_ticket))
         .route("/v1/account/friends", get(friends_view))
         .route("/v1/account/friends/settings", put(friend_settings))
@@ -412,6 +413,30 @@ pub struct AccountPage {
     /// Its friends' names, sorted.
     pub friends: Vec<String>,
     pub cloud: CloudWorldList,
+    /// Whether the games logged in to it send their telemetry, unless refused in one of them.
+    pub telemetry: bool,
+}
+
+/// What `PUT /v1/account/telemetry` takes.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SetTelemetry {
+    on: bool,
+}
+
+/// Turns the telemetry of every game logged in to the account on or off: each asks for it when it
+/// starts, then every few minutes (`GET /v1/me`).
+async fn set_telemetry(
+    State(state): State<AppState>,
+    session: AccountWebSession,
+    ApiJson(request): ApiJson<SetTelemetry>,
+) -> Result<StatusCode, AppError> {
+    sqlx::query("UPDATE accounts SET telemetry = $2 WHERE id = $1")
+        .bind(session.account_id)
+        .bind(request.on)
+        .execute(&state.db)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn me(
@@ -419,8 +444,8 @@ async fn me(
     session: AccountWebSession,
 ) -> Result<Json<AccountPage>, AppError> {
     let account = session.account_id;
-    let created_at: OffsetDateTime =
-        sqlx::query_scalar("SELECT created_at FROM accounts WHERE id = $1")
+    let (created_at, telemetry): (OffsetDateTime, bool) =
+        sqlx::query_as("SELECT created_at, telemetry FROM accounts WHERE id = $1")
             .bind(account)
             .fetch_one(&state.db)
             .await?;
@@ -461,6 +486,7 @@ async fn me(
         wins: wins.into(),
         friends,
         cloud: cloud::list(&state, account).await?,
+        telemetry,
     }))
 }
 
