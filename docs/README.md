@@ -22,7 +22,7 @@ For players and the people who run a server. The wiki and the game's Codex (F1) 
 
 ## Tutorials: learn by doing
 
-- [Build the game](./tutorials/first-build.md): Rust, just, the packages of each platform,
+- [Build the game](./tutorials/first-build.md): `just install` on each platform,
   `just play`, and how to keep the builds short
 - [Write your first mod](./tutorials/first-mod.md): a pack, a command and a block that answers
 - [Write your first mini-game](./tutorials/first-minigame.md): the kit, and the bench

@@ -1,0 +1,98 @@
+name: Install
+
+# `just install`, then `just play`, on new machines: what docs/tutorials/first-build.md promises. The
+# rest of the CI sets its machines up by itself, and builds only releases on macOS and Windows.
+# Each week, as the packages of the systems change without us, and when the script does.
+on:
+  schedule:
+    # Monday, 04:00 UTC
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - tools/dev/install.sh
+      - .github/workflows/install.yml
+
+concurrency:
+  group: install
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # The packages of each distribution, in its bare image
+  linux:
+    name: ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        # The images of Arch come without the lists of its packages, which a machine has
+        - image: archlinux:latest
+          before: pacman -Syu --noconfirm
+        - image: fedora:latest
+        - image: debian:13
+        - image: ubuntu:22.04
+        - image: ubuntu:24.04
+        - image: ubuntu:26.04
+
+    env:
+      # GitHub sets another HOME than root's, which rustup refuses
+      HOME: /root
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    - name: Refresh the system
+      if: matrix.before
+      run: ${{ matrix.before }}
+
+    - name: Install, without just
+      run: sh tools/dev/install.sh
+
+    - name: Install again, with just
+      run: /root/.cargo/bin/just install
+
+  # The whole way. `--version`: the game is built and started, and stops there
+  play:
+    name: just play (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    # 3 cores on macOS
+    timeout-minutes: 300
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - runner: ubuntu-latest
+          just: sudo apt-get update && sudo apt-get install -y just
+        - runner: macos-latest
+          just: brew install just
+        # From PowerShell, as a player would
+        - runner: windows-latest
+          just: choco install -y just
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    - name: Install just
+      run: ${{ matrix.just }}
+
+    - name: just install
+      run: just install
+
+    - name: just play
+      run: just play --version

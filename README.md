@@ -43,17 +43,18 @@ The same in the game: the Codex (F1). On the web: the wiki, in `web/wiki/`.
 
 ## Build
 
-Install [Rust](https://rustup.rs) and [just](https://github.com/casey/just) (`cargo install just`),
-the system packages of your platform, then:
+Install git and [just](https://github.com/casey/just) (`brew install git just`, `sudo apt install git
+just`, `winget install Git.Git` and `Casey.Just`...), then, on Linux, macOS or Windows:
 
 ```sh
 git clone https://github.com/rustcraft-dev/rustcraft
 cd rustcraft
+just install    # the system packages, Rust and its toolchain
 just play
 ```
 
-The first build compiles Bevy and takes a while; the next ones take seconds to a minute. The
-packages of each platform, the other recipes (`just client 2`, `just server`, a release folder)
+The first build compiles Bevy and takes a while; the next ones take seconds to a minute. What
+`just install` installs on each platform, the other recipes (`just client 2`, `just server`, a release folder)
 and how to keep the builds short: [Build the game](./docs/tutorials/first-build.md).
 
 ## Make things

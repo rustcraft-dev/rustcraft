@@ -1,6 +1,27 @@
+# Git for Windows' own sh: its installer leaves it out of the PATH. (`[windows] set shell`, which
+# replaces this setting, is unknown to the just of Ubuntu and Debian)
+set windows-shell := ["C:/Program Files/Git/bin/sh.exe", "-cu"]
+
+# rustup's cargo, found in the very terminal that ran `just install`, and before any other
+# (no home_directory(): the just 1.21 of Ubuntu 24.04 lacks it)
+home := env_var_or_default("USERPROFILE", env_var_or_default("HOME", ""))
+export PATH := env_var_or_default("CARGO_HOME", home / ".cargo") / "bin" + (if os_family() == "windows" { ";" } else { ":" }) + env_var("PATH")
+
+# This folder, with `/` on Windows too: sh would eat the `\` of a path
+root := replace(justfile_directory(), '\', '/')
+
+# On Windows, Bevy is linked in the binary, as in a release: as a library it exports more symbols
+# than a DLL may (65535)
+features := if os_family() == "windows" { "--no-default-features" } else { "" }
+
 # Lists the recipes (bare `just` must never do anything destructive).
 default:
     @just --list
+
+# Installs all that `just play` needs: the system packages, Rust and its toolchain, on Linux, macOS
+# and Windows (tools/dev/install.sh). Run again, it installs only what is missing.
+install:
+    sh tools/dev/install.sh
 
 remove-game-folders:
     rm -rf .run
@@ -32,18 +53,18 @@ release: create-game-folders build-mods
 # through tools/dev/cargo.sh first, so that cargo-gc drops the stale `play` builds; `cargo run`
 # then only starts it. Extra arguments go to the client.
 play *args: create-game-folders (build-mods "--play")
-    tools/dev/cargo.sh build --profile play --package rustcraft-game --bin client
-    cargo run --profile play --package rustcraft-game --bin client -- \
-        --game-folder-path {{justfile_directory()}}/.run/client-1 \
-        --assets-folder-path {{justfile_directory()}}/assets {{args}}
+    tools/dev/cargo.sh build --profile play --package rustcraft-game --bin client {{features}}
+    cargo run --profile play --package rustcraft-game --bin client {{features}} -- \
+        --game-folder-path {{root}}/.run/client-1 \
+        --assets-folder-path {{root}}/assets {{args}}
 
 # The `release` profile, Bevy linked statically, no file watchers, the mods with their LTO. Slow
 # to rebuild (1 to 3 min after an edit): iterate with `just play`. Extra arguments go to the client.
 # Runs the client as the players get it, for the best frame rate.
 play-release *args: create-game-folders build-mods
     cargo run --release --no-default-features --package rustcraft-game --bin client -- \
-        --game-folder-path {{justfile_directory()}}/.run/client-1 \
-        --assets-folder-path {{justfile_directory()}}/assets {{args}}
+        --game-folder-path {{root}}/.run/client-1 \
+        --assets-folder-path {{root}}/assets {{args}}
 
 # The cargo profile of `just client` and `just server`: `dev`, `play` (release speed, quick to
 # rebuild) or `release`, set before the recipe: `just profile=play client 2`.
@@ -53,19 +74,19 @@ profile := "dev"
 # PlayerTwo, then PlayerN): two clients and `just server` test multiplayer on one machine. Extra
 # arguments go to the client. RUST_LOG replaces the debug logs of our crates.
 client n="1" *args="": create-game-folders (build-mods "--play")
-    mkdir -p {{justfile_directory()}}/.run/client-{{n}}/saves
+    mkdir -p {{root}}/.run/client-{{n}}/saves
     RUST_LOG="${RUST_LOG:-client=debug,server=debug,shared=debug,rc_audio=debug,rc_core=debug,rc_perf=debug,warn}" \
-    cargo run --profile {{profile}} --package rustcraft-game --bin client -- \
-        --game-folder-path {{justfile_directory()}}/.run/client-{{n}} \
-        --assets-folder-path {{justfile_directory()}}/assets \
+    cargo run --profile {{profile}} --package rustcraft-game --bin client {{features}} -- \
+        --game-folder-path {{root}}/.run/client-{{n}} \
+        --assets-folder-path {{root}}/assets \
         --player-name {{ if n == "1" { "PlayerOne" } else if n == "2" { "PlayerTwo" } else { "Player" + n } }} {{args}}
 
 # Runs a dedicated server on port 8000, with its game folder in .run/server. Extra arguments
 # go to the server. RUST_LOG replaces the debug logs of our crates.
 server *args: create-game-folders (build-mods "--play")
     RUST_LOG="${RUST_LOG:-server=debug,shared=debug,rc_core=debug,warn}" \
-    cargo run --profile {{profile}} --package server --bin server -- \
-        --port 8000 --game-folder-path {{justfile_directory()}}/.run/server {{args}}
+    cargo run --profile {{profile}} --package server --bin server {{features}} -- \
+        --port 8000 --game-folder-path {{root}}/.run/server {{args}}
 
 generate-release-folder: build-mods
     tools/dev/cargo.sh build --release --no-default-features
@@ -155,8 +176,8 @@ desktop-entry exec=("just --justfile " + justfile() + " play"):
 # Run it in the background; docs/how-to/brp.md lists the calls. Extra arguments go to the client.
 brp seconds="240" *args="": create-game-folders (build-mods "--play")
     tools/dev/headless.sh {{seconds}} cargo run --package rustcraft-game --bin client --features brp -- \
-        --game-folder-path {{justfile_directory()}}/.run/client-1 \
-        --assets-folder-path {{justfile_directory()}}/assets --player-name PlayerOne {{args}}
+        --game-folder-path {{root}}/.run/client-1 \
+        --assets-folder-path {{root}}/assets --player-name PlayerOne {{args}}
 
 # The arena of the bodies of Claude (server/src/agent/brain/arena.rs): whole games a body plays
 # by itself on a generated world of a fixed seed, a diamond from nothing, three nights alive, a
@@ -169,8 +190,8 @@ arena filter="arena_":
 # world, a window or a network: the errors name the file and the key. Pass a folder of `*.ron`
 # files to check that one instead. Builds the server only. See docs/reference/content-format.md.
 check-content *args:
-    cargo run --quiet --package server --bin server -- \
-        --assets-folder-path {{justfile_directory()}}/assets --check-content {{args}}
+    cargo run --quiet --package server --bin server {{features}} -- \
+        --assets-folder-path {{root}}/assets --check-content {{args}}
 
 # A review map of the biomes (docs/rfcs/biome-atlas.md): the climate of SEED over 16384 blocks
 # around the origin, a point every 32 blocks, drawn to target/biome-map/<set>-<seed>-<type>.png with
@@ -219,20 +240,20 @@ bench GAME N="1": create-game-folders
     set -euo pipefail
     tools/dev/build-mods.sh --dev {{GAME}}
     if [ "{{N}}" = 1 ]; then
-        exec cargo run --profile play --package rustcraft-game --bin client -- \
-            --game-folder-path {{justfile_directory()}}/.run/client-1 \
-            --assets-folder-path {{justfile_directory()}}/assets --bench {{GAME}}
+        exec cargo run --profile play --package rustcraft-game --bin client {{features}} -- \
+            --game-folder-path {{root}}/.run/client-1 \
+            --assets-folder-path {{root}}/assets --bench {{GAME}}
     fi
     # built first, so that the runs below only start them (the `play` profile links Bevy
     # dynamically: its binaries run through cargo)
-    tools/dev/cargo.sh build --profile play --package server --bin server --package rustcraft-game --bin client
+    tools/dev/cargo.sh build --profile play --package server --bin server --package rustcraft-game --bin client {{features}}
     trap 'kill 0' EXIT
-    cargo run --profile play --package server --bin server -- --port 8000 --game-folder-path {{justfile_directory()}}/.run/server \
-        --assets-folder-path {{justfile_directory()}}/assets --network-pack {{GAME}} --bench &
+    cargo run --profile play --package server --bin server {{features}} -- --port 8000 --game-folder-path {{root}}/.run/server \
+        --assets-folder-path {{root}}/assets --network-pack {{GAME}} --bench &
     for i in $(seq 1 {{N}}); do
-        mkdir -p {{justfile_directory()}}/.run/client-$i
-        cargo run --profile play --package rustcraft-game --bin client -- --game-folder-path {{justfile_directory()}}/.run/client-$i \
-            --assets-folder-path {{justfile_directory()}}/assets --player-name Bench$i \
+        mkdir -p {{root}}/.run/client-$i
+        cargo run --profile play --package rustcraft-game --bin client {{features}} -- --game-folder-path {{root}}/.run/client-$i \
+            --assets-folder-path {{root}}/assets --player-name Bench$i \
             --join 127.0.0.1:8000 &
     done
     wait -n
@@ -389,11 +410,11 @@ hot *dx_args: create-game-folders
     # dx needs the linker arguments of a fresh build of the client: without this, a client left
     # unchanged since the last `just hot` fails to start ("Missing linker args for fat link")
     touch crates/game/src/main.rs
-    BEVY_ASSET_ROOT="{{justfile_directory()}}/client" \
+    BEVY_ASSET_ROOT="{{root}}/client" \
     RUST_LOG="${RUST_LOG:-info,bevy_ecs::system=debug,wgpu=error,naga=warn}" \
     dx serve --hot-patch {{dx_args}} \
         -p rustcraft-game --bin client --no-default-features --features hot \
-        "--args=--game-folder-path {{justfile_directory()}}/.run/client-1 --assets-folder-path {{justfile_directory()}}/assets --player-name PlayerOne"
+        "--args=--game-folder-path {{root}}/.run/client-1 --assets-folder-path {{root}}/assets --player-name PlayerOne"
 
 # --- Hygiene tools, local only: none of them runs in the CI. Each says how to install its tool.
 

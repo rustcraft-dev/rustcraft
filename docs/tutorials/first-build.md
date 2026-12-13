@@ -5,69 +5,54 @@ few commands that keep the next builds short. It takes a while the first time: B
 dependencies are compiled once, from 15 minutes on a fast machine to more than an hour on a
 small one. Every build after that recompiles only what changed.
 
-## Install the tools
+## Install git and just
 
-To build and run this project, you need the following tools and dependencies installed:
+The one step that differs between systems: [just](https://github.com/casey/just) runs the commands
+of this repository, and installs the rest.
 
-### 1. Rust
-- Install Rust using [Rustup](https://rustup.rs)
-- The repository pins its nightly toolchain (with the Cranelift backend) in `rust-toolchain.toml`: rustup installs it automatically on the first `cargo` command run in the repository, with the `wasm32-wasip2` target the mods are built for. A toolchain installed otherwise needs that target too: `rustup target add wasm32-wasip2`.
+| System | Command |
+|---|---|
+| Arch Linux | `sudo pacman -S git just` |
+| Fedora | `sudo dnf install git just` |
+| Ubuntu 24.04, Debian 13 and later | `sudo apt install git just` |
+| macOS | `brew install git just` |
+| Windows 10 and 11 | `winget install Git.Git`, `winget install Casey.Just`, then open a new terminal |
 
-### 2. Just
-- **Just** is used in this project to manage build. Install it using Cargo:
-  ```bash
-  cargo install just
-  ```
-> Note: You can also install Just using your system's package manager.
+On Windows, keep the folder the installer of Git proposes (`C:\Program Files\Git`): the recipes run
+in the `sh` it brings.
 
-### 3. cargo-gc (recommended)
-- Without it, `target/` keeps every build it ever made (older `Cargo.lock`s, toolchains, flags) and grows by tens of GiB a month. With [cargo-gc](https://github.com/leostera/cargo-gc) installed, the recipes of the `Justfile` and the scripts remove the builds no recent command used (`tools/dev/cargo.sh`):
-  ```bash
-  cargo install cargo-gc --locked
-  ```
+Without a package of just (Ubuntu 22.04, a Mac without Homebrew), install git alone: below, `sh
+tools/dev/install.sh` takes the place of `just install`, and installs just too.
 
-### 4. The system packages
-
-Install the required dependencies based on your operating system:
-
-#### Windows
-- **Git Bash** is required to ensure the commands in the `Justfile` and scripts run correctly. Download and install [Git Bash](https://git-scm.com/).
-- After installation, make sure Git Bash is added to your system's `PATH`. You can verify it by running:
-  ```bash
-  bash --version
-  ```
-
-#### Arch Linux
-```bash
-sudo pacman -S base-devel mold clang vulkan-radeon vulkan-tools vulkan-swrast
-```
-- `vulkan-swrast` is the software renderer the UI screenshot tests draw with.
-- Replace `vulkan-radeon` with:   
-  - `vulkan-intel` for Intel GPUs.   
-  - `nvidia-utils` for NVIDIA GPUs.   
-
-#### Ubuntu/Debian
-```bash
-sudo apt install -y build-essential mold clang mesa-vulkan-drivers vulkan-tools pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libfontconfig1-dev
-```
-- For NVIDIA GPUs, also install:
-    ```shell
-    sudo apt install -y nvidia-driver nvidia-vulkan-icd
-    ```
-
-#### Fedora
-```bash
-sudo dnf install gcc gcc-c++ mold clang pkgconf-pkg-config alsa-lib-devel systemd-devel wayland-devel libxkbcommon-devel fontconfig-devel mesa-vulkan-drivers vulkan-tools
-```
-- `mesa-vulkan-drivers` also provides lavapipe, the software renderer the UI screenshot tests draw with.
-- For NVIDIA GPUs, install the driver from [RPM Fusion](https://rpmfusion.org/Howto/NVIDIA) (`akmod-nvidia`).
-
-## Get the sources
+## Get the sources and the tools
 
 ```sh
 git clone https://github.com/rustcraft-dev/rustcraft
 cd rustcraft
+just install
 ```
+
+`just install` (`tools/dev/install.sh`) installs all that the game needs to build and run:
+
+- the system packages, with pacman, apt or dnf: it shows the command, and `sudo` asks your password.
+  On macOS, Apple's Command Line Tools: click Install in the window that opens. On Windows,
+  Microsoft's C++ Build Tools (several GB): accept the administrator window;
+- [rustup](https://rustup.rs), and the nightly toolchain that `rust-toolchain.toml` pins, with the
+  Cranelift backend and the `wasm32-wasip2` target of the mods.
+
+Run it again at any time: it installs only what is missing. The toolchain and the first build take
+about 13 GB.
+
+It does not install the driver of an NVIDIA card, which goes with the system: it warns when no card
+has a Vulkan driver. Nor does it know the other distributions, the read-only ones (Silverblue,
+Bazzite: run it in a `toolbox` or a `distrobox`) and Windows on ARM.
+
+### cargo-gc (recommended to develop)
+
+Without it, `target/` keeps every build it ever made (older `Cargo.lock`s, toolchains, flags) and
+grows by tens of GiB a month. With [cargo-gc](https://github.com/leostera/cargo-gc) installed
+(`cargo install cargo-gc --locked`), the recipes of the `Justfile` and the scripts remove the builds
+no recent command used (`tools/dev/cargo.sh`).
 
 ## Play
 

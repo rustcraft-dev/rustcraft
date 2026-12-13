@@ -1,0 +1,3 @@
+# Git for Windows converts the ends of lines by default, and sh reads none but `
+`
+*.sh text eol=lf
