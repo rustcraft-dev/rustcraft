@@ -6,20 +6,24 @@ window. Its size is `TITLE_TEXELS` there: change both together.
 
 The lettering is the classic one of the genre: heavy block letters cut in cells of 3x3 pixels,
 straight and aligned on one line, with a face of pale cracked stone, a dark outline and a depth
-below. It is lit by the daylight of the celestial menu (#231): the top of each stroke catches
-the light, its underside and right side fall in shade, and the depth is a cool sky grey-blue.
-No glow, no gradient beyond that.
+below. It is in the "Brasier" colours of the launcher: a warm cream stone whose strokes catch the
+light on top and fall in a warm shade below and on the right, over a depth of dark rust going
+down to embers' brown, inside a dark brown outline. No glow, no gradient beyond that.
 
-    python3 tools/assetgen/generate_title.py   # writes assets/graphics/title.png with ImageMagick
+    python3 tools/assetgen/generate_title.py   # writes assets/graphics/title.png and its copies, with ImageMagick
 """
 
 import random
+import shutil
 import subprocess
 from pathlib import Path
 
 import numpy as np
 
-OUT = Path(__file__).resolve().parents[2] / "assets/graphics/title.png"
+ROOT = Path(__file__).resolve().parents[2]
+OUT = ROOT / "assets/graphics/title.png"
+# The launcher and the websites show the same title
+COPIES = [ROOT / "launcher/assets/title.png", ROOT / "web/ui/assets/title.png"]
 SEED = 218
 
 # The letters, 8 cells high, `#` filled
@@ -87,13 +91,13 @@ GAP = 1  # cells between two letters
 DEPTH = 3  # pixels of depth under the face
 MARGIN = 2
 
-STONE = np.array([200, 200, 196], float)  # the pale stone of the face
-LIT = np.array([238, 240, 236], float)  # the top of a stroke, in the daylight
-SHADE = np.array([150, 156, 164], float)  # the underside of a stroke, in a cool shade
-CRACK = np.array([118, 120, 124], float)
-DEPTH_TOP = np.array([108, 124, 146], float)  # the depth: a sky grey-blue under the face
-DEPTH_BOTTOM = np.array([62, 74, 94], float)
-OUTLINE = np.array([22, 26, 34], float)
+STONE = np.array([208, 200, 188], float)  # the warm cream stone of the face
+LIT = np.array([246, 238, 224], float)  # the top of a stroke, in the light
+SHADE = np.array([168, 150, 134], float)  # the underside of a stroke, in a warm shade
+CRACK = np.array([124, 110, 100], float)
+DEPTH_TOP = np.array([184, 68, 10], float)  # the depth: rust under the face, the launcher's edge
+DEPTH_BOTTOM = np.array([90, 32, 8], float)
+OUTLINE = np.array([26, 14, 8], float)
 
 
 def letter_mask(letter):
@@ -192,7 +196,9 @@ def main():
         ["magick", "-size", f"{w}x{h}", "-depth", "8", "rgba:-", "-strip",
          "-define", "png:color-type=6", str(OUT)],
         input=img.tobytes(), check=True)
-    print(f"{OUT}: {w}x{h}")
+    for copy in COPIES:
+        shutil.copyfile(OUT, copy)
+    print(f"{OUT}: {w}x{h}, copied to the launcher and the websites")
 
 
 if __name__ == "__main__":

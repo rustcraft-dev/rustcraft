@@ -77,9 +77,9 @@
 				</figcaption>
 			</figure>
 			<figure class="slot logo">
-				<img src={mark} alt="The Rustcraft mark" width="120" height="120" />
+				<img class="pixel" src={mark} alt="The Rustcraft mark" width="128" height="128" />
 				<figcaption>
-					The mark: a block of gold, the site's icon. <a href={mark} download="rustcraft-mark.svg">SVG</a>
+					The mark: a brazier block, the game's icon. 64 × 64 pixels, drawn without smoothing. <a href={mark} download="rustcraft-mark.svg">SVG</a>
 				</figcaption>
 			</figure>
 		</div>

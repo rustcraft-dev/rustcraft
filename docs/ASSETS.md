@@ -188,7 +188,8 @@ Not run again to compare their output.
 - `tools/assetgen/generate_title.py` (after the audit): title, the RUSTCRAFT of the main menu, in place
   of the one of H
 - `tools/assetgen/generate_app_icon.py` (after the audit, outside `assets/graphics/`): the icon of the game,
-  `assets/icons/hicolor/` (an SVG and 8 PNGs)
+  a brazier block: `assets/icons/hicolor/` (an SVG and 8 PNGs), and its copies for the launcher,
+  Android and the favicons of the websites
 - `tools/assetgen/generate_skins.py` (12): skins/Baker, skins/Courier, skins/Fisher, skins/Gardener,
   skins/Guard, skins/Healer, skins/Miner, skins/Ranger, skins/Sailor, skins/Scholar, skins/Smith,
   skins/Wanderer

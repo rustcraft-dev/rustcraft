@@ -1,84 +1,207 @@
 #!/usr/bin/env python3
-"""Draws the icon of the game, a rust-coloured block: `assets/icons/hicolor/`, laid out like the
-icon theme it is installed into (the SVG, and PNGs from 16 to 512 px drawn from it by
-`rsvg-convert`, the renderer of GNOME's icons).
+"""Draws the icon of the game, a brazier block, and writes it wherever the icon is used: the icon
+theme (`assets/icons/hicolor/`: PNGs from 16 to 512 px and the SVG), the launcher's icon and its
+Windows `.ico`, the Android launcher icons, and the favicons and mark of the websites.
 
-The block is the cube of rustcraft.dev, seen in isometric view, with a grain of 8x8 pixels on
-each face and a lit front edge."""
+The block is pixel art at 64x64 pixels, in the "Brasier" colours of the launcher and of the
+title: a frame of dark riveted iron seen in 2:1 dimetric view, a grate of embers on top, and
+slits on the sides through which the embers glow. 16 texels a face, lit from above (left face
+brighter than the right one), with the dark brown outline of the title around it.
 
-import math
+The PNGs of 64 px and more are the pixels scaled by a whole number, sampled to the nearest;
+smaller ones are reduced from them. The SVGs hold the 64 px picture, drawn without smoothing.
+
+    python3 tools/assetgen/generate_app_icon.py   # needs ImageMagick (`magick`)
+"""
+
+import base64
 import random
-import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2] / "assets/icons/hicolor"
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+HICOLOR = ROOT / "assets/icons/hicolor"
 SIZES = [16, 24, 32, 48, 64, 128, 256, 512]
-GRAIN = 8
-# Base colour, light and grain of the faces: top, front left, front right
-FACES = [((236, 132, 74), 1.0, 0.06), ((214, 98, 38), 0.8, 0.07), ((200, 84, 30), 0.52, 0.07)]
-EDGE = "#ffc08f"
-COS30 = math.cos(math.radians(30))
+ANDROID = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+ICO_SIZES = [256, 64, 48, 32, 16]
+FAVICONS = [
+    "web/ui/assets/mark.svg",
+    "web/site/src/lib/assets/favicon.svg",
+    "web/wiki/src/lib/assets/favicon.svg",
+    "web/account/src/lib/assets/favicon.svg",
+    "web/status/src/lib/assets/favicon.svg",
+    "web/admin/static/favicon.svg",
+]
+
+N = 64  # the picture's own pixels
+TEXELS = 16  # a face
+SIDE = 30  # the top is a rhombus of 2*SIDE x SIDE pixels, the faces SIDE + 2 pixels high
+TOP = 2  # pixels above the cube
 
 
-def corners():
-    """The corners of the cube scaled to fit 214x222 px, centred on (128, 122)."""
-    side = min(214 / (2 * COS30), 222 / 2)
-    cx, cy = 128, 122
-
-    def point(x, y, z):
-        return (cx + (x - y) * side * COS30, cy + (x + y - 1) * side * 0.5 - (z - 0.5) * side)
-    return point
+def rgb(*v):
+    return np.array(v, float)
 
 
-def face(paths, origin, u, v, base, light, amplitude, seed):
-    rnd = random.Random(seed)
-    # each channel of each cell varies on its own: a grain of hue as well as of light
-    cells = [[[min(255, int(c * (1 + rnd.uniform(-amplitude, amplitude)))) for c in base]
-              for _ in range(GRAIN)] for _ in range(GRAIN)]
-    for j in range(GRAIN):
-        for i in range(GRAIN):
-            colour = "#%02x%02x%02x" % tuple(min(255, int(c * light)) for c in cells[j][i])
-            points = [(origin[0] + u[0] * a / GRAIN + v[0] * b / GRAIN,
-                       origin[1] + u[1] * a / GRAIN + v[1] * b / GRAIN)
-                      for a, b in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))]
-            # the stroke of the fill colour closes the hairlines between the cells
-            paths.append('<path d="M%s Z" fill="%s" stroke="%s" stroke-width=".45" stroke-linejoin="round"/>'
-                         % (" L".join("%.1f %.1f" % p for p in points), colour, colour))
+LIT = rgb(246, 238, 224)  # the daylight on an upper edge, as on the title
+EMBER, EMBER_HI = rgb(255, 106, 26), rgb(255, 163, 106)
+EMBER_PALE = rgb(255, 214, 150)
+RUST, RUST_HI = rgb(137, 50, 9), rgb(184, 68, 10)
+IRON, IRON_HI, IRON_LO = rgb(70, 62, 60), rgb(118, 104, 96), rgb(42, 36, 34)
+OUTLINE = rgb(26, 14, 8)
 
 
-def svg():
-    p = corners()
+def noise(rnd, base, amp):
+    return np.array([[base * (1 + rnd.uniform(-amp, amp)) for _ in range(TEXELS)]
+                     for _ in range(TEXELS)])
 
-    def sub(a, b):
-        return (a[0] - b[0], a[1] - b[1])
-    paths = ['<ellipse cx="128" cy="240" rx="92" ry="9" fill="#000" opacity=".26"/>']
-    top, left, right = FACES
-    o = p(0, 1, 1)
-    face(paths, o, sub(p(1, 1, 1), o), sub(p(0, 1, 0), o), *left, 4)
-    o = p(1, 1, 1)
-    face(paths, o, sub(p(1, 0, 1), o), sub(p(1, 1, 0), o), *right, 5)
-    o = p(0, 0, 1)
-    face(paths, o, sub(p(1, 0, 1), o), sub(p(0, 1, 1), o), *top, 3)
-    edge = p(0, 1, 1) + p(1, 1, 1) + p(1, 0, 1)
-    paths.append('<path d="M%.1f %.1f L%.1f %.1f L%.1f %.1f" fill="none" stroke="%s" stroke-width="3.5" '
-                 'stroke-linejoin="round" stroke-linecap="round" opacity=".9"/>' % (edge + (EDGE,)))
-    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">\n'
-            + "\n".join(paths) + "\n</svg>\n")
+
+def top_face(rnd):
+    """The grate: an iron rim, bars every 5 texels, embers between them."""
+    t = np.array([[rnd.choice([EMBER, EMBER, EMBER_HI, RUST_HI, EMBER_PALE])
+                   for _ in range(TEXELS)] for _ in range(TEXELS)])
+    for i in range(TEXELS):
+        for j in range(TEXELS):
+            if i in (0, 15) or j in (0, 15):
+                t[i, j] = IRON_HI
+            elif i in (1, 14) or j in (1, 14):
+                t[i, j] = IRON
+            elif i % 5 == 0 or j % 5 == 0:
+                t[i, j] = IRON_LO
+    return t
+
+
+def side_face(rnd):
+    """A plate of iron: a lit rim, four rivets, two slits of embers, rust under the rim."""
+    t = noise(rnd, IRON, .07)
+    t[0], t[1] = IRON_HI, IRON_HI * .9
+    t[15] = IRON_LO
+    t[:, 0], t[:, 15] = IRON_HI * .95, IRON_LO
+    for y, x in [(3, 3), (3, 12), (12, 3), (12, 12)]:
+        t[y, x] = IRON_HI * 1.2
+        t[y + 1, x] = IRON_LO
+    for y in range(5, 11):
+        for x in (6, 9):
+            t[y, x] = EMBER if y in (6, 7, 8, 9) else RUST_HI
+    for x in range(2, 14, 3):
+        for y in range(2, 2 + rnd.randint(1, 4)):
+            t[y, x] = t[y, x] * .5 + RUST * .5
+    return t
+
+
+def lit_edge(t, k):
+    """The top row of a face catches the light."""
+    t = t.copy()
+    t[0] = t[0] * (1 - k) + LIT * k
+    return t
+
+
+def cube(top, left, right):
+    """The three faces in 2:1 dimetric view, as an RGBA array of N x N."""
+    img = np.zeros((N, N, 4))
+    cx, height = N / 2, SIDE + 2
+    for py in range(N):
+        for px in range(N):
+            x, y = px + .5 - cx, py + .5 - TOP
+            a = (x / SIDE + 2 * y / SIDE) / 2
+            b = (2 * y / SIDE - x / SIDE) / 2
+            if 0 <= a < 1 and 0 <= b < 1:
+                img[py, px, :3] = top[int(b * TEXELS), int(a * TEXELS)]
+                img[py, px, 3] = 255
+                continue
+            u = (x + SIDE) / SIDE
+            if 0 <= u < 1:
+                v = (y - (SIDE / 2 + u * SIDE / 2)) / height
+                if 0 <= v < 1:
+                    img[py, px, :3] = left[int(v * TEXELS), int(u * TEXELS)]
+                    img[py, px, 3] = 255
+                    continue
+            u = x / SIDE
+            if 0 <= u < 1:
+                v = (y - (SIDE - u * SIDE / 2)) / height
+                if 0 <= v < 1:
+                    img[py, px, :3] = right[int(v * TEXELS), int(u * TEXELS)]
+                    img[py, px, 3] = 255
+    return img
+
+
+def outline(img):
+    body = img[..., 3] > 0
+    ring = np.zeros_like(body)
+    for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        ring |= np.roll(body, (dy, dx), (0, 1))
+    ring &= ~body
+    img[ring, :3] = OUTLINE
+    img[ring, 3] = 255
+    return img
+
+
+def draw():
+    top = top_face(random.Random(6))
+    side = side_face(random.Random(7))
+    img = cube(top, lit_edge(side * .84, .25), lit_edge(side * .6, .15))
+    return np.clip(outline(img).round(), 0, 255).astype(np.uint8)
+
+
+def magick(pixels, *args):
+    subprocess.run(["magick", "-size", f"{N}x{N}", "-depth", "8", "rgba:-", *args],
+                   input=pixels.tobytes(), check=True)
+
+
+def png(pixels, size, out):
+    out.parent.mkdir(parents=True, exist_ok=True)
+    # whole multiples stay sharp; smaller sizes are reduced by averaging
+    resize = ["-filter", "point"] if size % N == 0 else ["-filter", "box"]
+    magick(pixels, *resize, "-resize", f"{size}x{size}", "-strip",
+           "-define", "png:color-type=6", str(out))
+
+
+def svg(pixels):
+    with tempfile.TemporaryDirectory() as tmp:
+        native = Path(tmp) / "icon.png"
+        magick(pixels, "-strip", "-define", "png:color-type=6", str(native))
+        data = base64.b64encode(native.read_bytes()).decode()
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {N} {N}" width="{N}" height="{N}">'
+            f'<image width="{N}" height="{N}" style="image-rendering:pixelated" '
+            f'href="data:image/png;base64,{data}"/></svg>\n')
 
 
 def main():
-    if shutil.which("rsvg-convert") is None:
-        raise SystemExit("rsvg-convert is missing (librsvg)")
-    scalable = ROOT / "scalable/apps/rustcraft.svg"
-    scalable.parent.mkdir(parents=True, exist_ok=True)
-    scalable.write_text(svg())
+    pixels = draw()
+    written = []
+
+    def note(path):
+        written.append(path.relative_to(ROOT))
+
     for size in SIZES:
-        png = ROOT / f"{size}x{size}/apps/rustcraft.png"
-        png.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["rsvg-convert", "-w", str(size), "-h", str(size), str(scalable), "-o", str(png)],
-                       check=True)
-    print(f"wrote {scalable.relative_to(ROOT.parent.parent.parent)} and {len(SIZES)} PNGs")
+        out = HICOLOR / f"{size}x{size}/apps/rustcraft.png"
+        png(pixels, size, out)
+        note(out)
+    text = svg(pixels)
+    for path in [HICOLOR / "scalable/apps/rustcraft.svg", *(ROOT / f for f in FAVICONS)]:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        note(path)
+    out = ROOT / "launcher/assets/icon.png"
+    png(pixels, 256, out)
+    note(out)
+    for density, size in ANDROID.items():
+        out = ROOT / f"android/app/src/main/res/mipmap-{density}/ic_launcher.png"
+        png(pixels, size, out)
+        note(out)
+    with tempfile.TemporaryDirectory() as tmp:
+        parts = []
+        for size in ICO_SIZES:
+            part = Path(tmp) / f"{size}.png"
+            png(pixels, size, part)
+            parts.append(str(part))
+        out = ROOT / "launcher/packaging/windows/rustcraft-launcher.ico"
+        subprocess.run(["magick", *parts, str(out)], check=True)
+        note(out)
+    print("\n".join(str(p) for p in written))
 
 
 if __name__ == "__main__":

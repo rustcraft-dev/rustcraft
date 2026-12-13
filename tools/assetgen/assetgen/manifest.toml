@@ -194,8 +194,13 @@ outputs = [
 
 [targets.app_icon]
 kind = "icon"
-uses = "rsvg-convert"
+uses = "ImageMagick"
 outputs = [
+    "android/app/src/main/res/mipmap-hdpi/ic_launcher.png",
+    "android/app/src/main/res/mipmap-mdpi/ic_launcher.png",
+    "android/app/src/main/res/mipmap-xhdpi/ic_launcher.png",
+    "android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png",
+    "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
     "assets/icons/hicolor/128x128/apps/rustcraft.png",
     "assets/icons/hicolor/16x16/apps/rustcraft.png",
     "assets/icons/hicolor/24x24/apps/rustcraft.png",
@@ -205,6 +210,14 @@ outputs = [
     "assets/icons/hicolor/512x512/apps/rustcraft.png",
     "assets/icons/hicolor/64x64/apps/rustcraft.png",
     "assets/icons/hicolor/scalable/apps/rustcraft.svg",
+    "launcher/assets/icon.png",
+    "launcher/packaging/windows/rustcraft-launcher.ico",
+    "web/account/src/lib/assets/favicon.svg",
+    "web/admin/static/favicon.svg",
+    "web/site/src/lib/assets/favicon.svg",
+    "web/status/src/lib/assets/favicon.svg",
+    "web/ui/assets/mark.svg",
+    "web/wiki/src/lib/assets/favicon.svg",
 ]
 
 [targets.armour]
@@ -1566,6 +1579,8 @@ kind = "texture"
 uses = "ImageMagick"
 outputs = [
     "assets/graphics/title.png",
+    "launcher/assets/title.png",
+    "web/ui/assets/title.png",
 ]
 
 [targets.trade_icons]
