@@ -1,9 +1,13 @@
 // The index the search box reads: every page's title, where it is, and what it is.
 import { json } from '@sveltejs/kit';
 import { NAV } from '#lib/nav.ts';
+import { OWN_DOCS } from '#lib/server/docs.ts';
+import { SECTIONS } from '#lib/sections.ts';
 import { biomeName, biomeSlug, creatures, game, refs, slugOf } from '#lib/server/game.ts';
 
 export const prerender = true;
+
+const section = (key: string) => SECTIONS.find((s) => s.key === key)!.title;
 
 export function GET() {
 	const entries = [
@@ -22,7 +26,12 @@ export function GET() {
 			k: m.boss ? 'Boss' : m.hostile ? 'Hostile' : m.villager ? 'Villager' : 'Animal',
 			i: refs[`mob:${m.id}`]?.picture
 		})),
-		...game.biomes.map((b) => ({ t: biomeName(b), h: `/biomes/${biomeSlug(b.key)}`, k: 'Biome' }))
+		...game.biomes.map((b) => ({ t: biomeName(b), h: `/biomes/${biomeSlug(b.key)}`, k: 'Biome' })),
+		// The documents of the sections, and each of their sections (`sub`: after the pages)
+		...OWN_DOCS.map((d) => ({ t: d.title, h: d.href, k: section(d.section) })),
+		...OWN_DOCS.flatMap((d) =>
+			d.headings.map((h) => ({ t: h.text, h: `${d.href}#${h.id}`, k: d.title, sub: true }))
+		)
 	];
 	return json(entries);
 }

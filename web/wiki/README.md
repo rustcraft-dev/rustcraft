@@ -1,7 +1,8 @@
 # wiki.rustcraft.dev
 
-The players' wiki of Rustcraft, built with SvelteKit and Bun like the [website](../site). Every
-page is prerendered: the build is a folder of static files that any web server can serve.
+The players' wiki of Rustcraft, and the documentation for those who write mods, run a server or
+work on the code ([below](#modding-hosting-contributing)), built with SvelteKit and Bun like the
+[website](../site). Every page is prerendered: the build is a folder of static files that any web server can serve.
 
 ```sh
 bun install
@@ -32,9 +33,34 @@ bun run data       # reads the game's tables again into src/lib/data/game.json (
   links to, shown at `/guides/<page>` beside the guides of the Codex: `src/lib/server/docs.ts`
   reads them at the build and renders them with `marked`. A page whose name is already a guide
   of the Codex takes another one there (`RENAMED`: `controls` is `/guides/keys`, `multiplayer`
-  is `/guides/play-together`), and the build stops on a new clash. A link to another page of
-  `docs/play/` becomes a link of the wiki, any other link of the repository one to GitHub. Edit
-  them there; a new page needs its link in `src/lib/nav.ts`.
+  is `/guides/play-together`), and the build stops on a new clash. Edit them there; a new page
+  needs its link in `src/lib/nav.ts`.
+
+## Modding, hosting, contributing
+
+The last group of the side bar leads to four sections for those who build on the game, which
+were dev.rustcraft.dev until 2026-12-13 (`web/dev`, removed; Caddy sends its addresses here, at
+the same paths):
+
+| Section | What it holds |
+|---|---|
+| `/mods/` | the tutorials of a first mod and a first mini-game, `docs/MODS.md`, `docs/MINIGAMES.md`, adding a block |
+| `/server/` | running a server and realms: the pages of the player guide (`/guides/run-a-server`, `/guides/realms`), listed here too |
+| `/reference/` | `docs/reference/` (content format, mod API, commands, command line, protocol, assets), `ARCHITECTURE.md` and `docs/reference/architecture/`, `docs/FEATURES.md` |
+| `/contribute/` | `CONTRIBUTING.md`, the first build, `SECURITY.md`, `docs/how-to/`, the READMEs of `changelog.d/` and `crates/protocol/changes/`, the decisions of `docs/adr/` |
+
+- Their words are the Markdown files of the repository, read at the build by the same
+  `src/lib/server/docs.ts`: its `LAYOUT` says which file goes on which page and in which group of
+  the side bar. A new file of `docs/how-to/`, `docs/reference/` or `docs/adr/` gets a page by
+  itself; a file elsewhere has to be added to `LAYOUT`. Edit the files, not the wiki.
+- The sections and their order are `src/lib/sections.ts`; `src/params.ts` lets
+  `src/routes/[section=section]/` take only their names. Their pages keep the addresses of
+  dev.rustcraft.dev, with the last slash (`/mods/first-mod/`): the layout of the folder sets
+  `trailingSlash = 'always'`. A page of the player guide listed in a section keeps its place in
+  `/guides/`, and its old address under the section (`/server/run-a-server/`) leads there.
+- In every page of `docs/play/` and of the sections, a link to another of these files leads to
+  its page of the wiki, a link to any other file of the repository to GitHub, and an image is
+  read from GitHub. The search box finds their titles and the headings of their sections.
 
 ## Writing a page
 

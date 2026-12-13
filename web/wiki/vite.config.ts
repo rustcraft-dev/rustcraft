@@ -17,5 +17,6 @@ export default defineConfig({
 	],
 	// web/ui lies outside this folder: its imports of svelte are this wiki's
 	resolve: { dedupe: ['svelte'] },
-	server: { fs: { allow: ['..'] } }
+	// web/ui, and the Markdown of the whole repository (#lib/server/docs.ts)
+	server: { fs: { allow: ['../..'] } }
 });

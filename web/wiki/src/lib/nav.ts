@@ -1,6 +1,17 @@
-// The wiki's table of contents: the sidebar, and the sections of the home page.
+// The wiki's table of contents: the sidebar, and the sections of the home page. The last group
+// leads to the sections for those who build on the game (#lib/sections.ts), whose documents the
+// side bar lists under the open one.
+import { SECTIONS, type SectionKey } from '#lib/sections.ts';
+
 export type NavLink = { href: string; title: string; icon?: string; blurb?: string };
 export type NavSection = { title: string; links: NavLink[] };
+
+const SECTION_ICONS: Record<SectionKey, string> = {
+	mods: 'CraftingTable',
+	server: 'Furnace',
+	reference: 'Book',
+	contribute: 'IronPickaxe'
+};
 
 export const NAV: NavSection[] = [
 	{
@@ -91,5 +102,14 @@ export const NAV: NavSection[] = [
 			{ href: '/guides/room-without-up', title: 'The Room Without Up', icon: 'Bow', blurb: 'Two teams, bows and jetpacks in a weightless room.' },
 			{ href: '/guides/commands', title: 'Commands', icon: 'Book', blurb: 'Every chat command.' }
 		]
+	},
+	{
+		title: 'Modding, hosting, contributing',
+		links: SECTIONS.map((sec) => ({
+			href: `/${sec.key}/`,
+			title: sec.title,
+			icon: SECTION_ICONS[sec.key],
+			blurb: sec.text
+		}))
 	}
 ];

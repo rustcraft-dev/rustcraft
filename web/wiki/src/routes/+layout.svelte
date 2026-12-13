@@ -20,7 +20,16 @@
 	afterNavigate(() => (menuOpen = false));
 
 	const current = (href: string) =>
-		page.url.pathname === href || (href !== '/' && page.url.pathname.startsWith(href + '/'));
+		page.url.pathname === href ||
+		(href !== '/' && page.url.pathname.startsWith(href.replace(/\/$/, '') + '/'));
+
+	// Under a section (src/routes/[section=section]): its documents, and the headings of the open one
+	type Group = { title: string; links: { title: string; href: string }[] };
+	const openSection = $derived(page.data.section as { key: string } | undefined);
+	const docNav = $derived((page.data.nav as Group[] | undefined) ?? []);
+	const headings = $derived(
+		(page.data.doc as { headings: { id: string; text: string }[] } | undefined)?.headings ?? []
+	);
 </script>
 
 <svelte:head>
@@ -54,7 +63,33 @@
 			<ul>
 				{#each section.links as link (link.href)}
 					<li>
-						<a href={link.href} aria-current={current(link.href) ? 'page' : undefined}>{link.title}</a>
+						<a
+							href={link.href}
+							aria-current={page.url.pathname === link.href || (current(link.href) && !openSection)
+								? 'page'
+								: undefined}>{link.title}</a
+						>
+						{#if openSection && link.href === `/${openSection.key}/`}
+							{#each docNav as group (group.title)}
+								<h3>{group.title}</h3>
+								<ul class="docs">
+									{#each group.links as doc (doc.href)}
+										<li>
+											<a href={doc.href} aria-current={page.url.pathname === doc.href ? 'page' : undefined}
+												>{doc.title}</a
+											>
+											{#if page.url.pathname === doc.href && headings.length > 1}
+												<ul class="toc">
+													{#each headings as h (h.id)}
+														<li><a href="#{h.id}">{h.text}</a></li>
+													{/each}
+												</ul>
+											{/if}
+										</li>
+									{/each}
+								</ul>
+							{/each}
+						{/if}
 					</li>
 				{/each}
 			</ul>
@@ -167,6 +202,24 @@
 		color: var(--gold);
 		background: var(--raise);
 		border-left-color: var(--gold);
+	}
+	/* The documents of the open section, under its entry */
+	nav h3 {
+		margin: 10px 0 4px 12px;
+		color: var(--muted);
+		font-size: 0.85rem;
+		font-weight: 500;
+	}
+	.docs {
+		margin-left: 12px;
+	}
+	.toc {
+		margin: 2px 0 6px;
+		font-size: 0.88rem;
+	}
+	.toc a {
+		padding: 3px 10px 3px 22px;
+		color: var(--muted);
 	}
 	main {
 		padding: 28px 0 64px;

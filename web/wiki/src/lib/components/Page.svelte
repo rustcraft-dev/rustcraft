@@ -1,20 +1,30 @@
-<!-- The head of an article: its title, with an icon, and its <title> and description. -->
+<!-- The head of an article: its title, with an icon, and its <title> and description. `path`,
+     the page's address from the root of the wiki, gives it its canonical link. -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { WIKI } from '$ui/links.ts';
 
 	let {
 		title,
 		description,
 		kicker,
+		path,
 		icon,
 		children
-	}: { title: string; description: string; kicker?: string; icon?: Snippet; children: Snippet } =
-		$props();
+	}: {
+		title: string;
+		description: string;
+		kicker?: string;
+		path?: string;
+		icon?: Snippet;
+		children: Snippet;
+	} = $props();
 </script>
 
 <svelte:head>
 	<title>{title} – Rustcraft Wiki</title>
 	<meta name="description" content={description} />
+	{#if path}<link rel="canonical" href="{WIKI}{path}" />{/if}
 	<meta property="og:title" content="{title} – Rustcraft Wiki" />
 	<meta property="og:description" content={description} />
 	<meta property="og:site_name" content="Rustcraft Wiki" />

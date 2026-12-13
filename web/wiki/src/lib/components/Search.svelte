@@ -7,7 +7,7 @@
 	// narrow screens.
 	let { id = 'search' }: { id?: string } = $props();
 
-	type Entry = { t: string; f?: string; h: string; k: string; i?: string };
+	type Entry = { t: string; f?: string; h: string; k: string; i?: string; sub?: boolean };
 	let index = $state<Entry[] | null>(null);
 	let query = $state('');
 	let results = $state<Entry[]>([]);
@@ -36,8 +36,9 @@
 			else if (n.split(/\s+/).some((w) => w.startsWith(q))) best = Math.max(best, 60 - n.length / 10);
 			else if (n.includes(q)) best = Math.max(best, 40 - n.length / 10);
 		}
-		// The guides first among equals: they are what a question usually wants
-		return best && (e.k === 'Guide' ? best + 5 : best);
+		// The guides first among equals: they are what a question usually wants. A section of a
+		// document after every whole page.
+		return best && (e.k === 'Guide' ? best + 5 : e.sub ? best - 10 : best);
 	}
 
 	function run() {
