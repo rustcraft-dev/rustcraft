@@ -1452,7 +1452,9 @@ Cloudflare address, and the hub's limits per address (sign-ups, failed logins) w
 Caddy to be told Cloudflare's ranges (`trusted_proxies` in its `servers` options) to see the
 player's. DNS only keeps Cloudflare out of the authentication path, and the client's address is
 the one Caddy sees. (Caddy sets `X-Forwarded-For` itself, discarding any the client sent, as no proxy
-is trusted on the way; the hub believes the last address of it.)
+is trusted on the way; the hub believes the last address of it.) For the same reason
+`admin.rustcraft.dev`, whose logins the hub limits per address too, is DNS only. The whole
+zone is described in `deploy/cloudflare/README.md`.
 
 ### 2. Get the code
 

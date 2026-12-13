@@ -22,6 +22,7 @@
 # rustcraft.dev: the showcase, built in place from web/site
 # (cd /srv/rustcraft/web/site && bun install && bun run build)
 rustcraft.dev {
+	header Strict-Transport-Security "max-age=31536000"
 	# The pages that moved to a subdomain of their own (2026-12-12). /account/ is written in
 	# the launchers already installed (launcher/src/account.rs): keep its redirect for good.
 	redir /play https://play.rustcraft.dev/ permanent
