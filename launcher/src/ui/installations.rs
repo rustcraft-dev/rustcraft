@@ -535,17 +535,20 @@ fn paint_card(app: &App, ui: &Ui, rect: Rect, installation: &Installation, hover
     } else {
         Tone::Ok
     };
+    // A shortcut's name says its channel; an installation's says its channel in a pill
     let label = match (installation.is_shortcut(), installation.is_nightly()) {
-        (true, _) => t.shortcut,
-        (false, true) => t.channel_nightly,
-        (false, false) => t.channel_stable,
+        (true, _) => None,
+        (false, true) => Some(t.channel_nightly),
+        (false, false) => Some(t.channel_stable),
     };
     // The name, cut to leave room for the pill after it
-    let pill = painter
-        .layout_no_wrap(label.to_string(), theme::medium_font(12.0), c::FG)
-        .size()
-        .x
-        + 29.0;
+    let pill = label.map_or(0.0, |label| {
+        painter
+            .layout_no_wrap(label.to_string(), theme::medium_font(12.0), c::FG)
+            .size()
+            .x
+            + 29.0
+    });
     let (name, cut) = widgets::fit(
         &clipped,
         &installation.name,
@@ -555,12 +558,14 @@ fn paint_card(app: &App, ui: &Ui, rect: Rect, installation: &Installation, hover
     );
     let name_width = name.size().x;
     clipped.galley(pos2(text.left(), rect.top() + 12.0), name, c::FG_STRONG);
-    widgets::paint_pill(
-        &clipped,
-        pos2(text.left() + name_width + 10.0, rect.top() + 12.0),
-        label,
-        tone,
-    );
+    if let Some(label) = label {
+        widgets::paint_pill(
+            &clipped,
+            pos2(text.left() + name_width + 10.0, rect.top() + 12.0),
+            label,
+            tone,
+        );
+    }
     for (n, (line, color)) in [
         (state_line(app, installation), c::MUTED),
         (folder_line(app, installation), c::FAINT),

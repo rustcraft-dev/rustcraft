@@ -281,14 +281,14 @@ impl Default for Config {
             installations: vec![
                 installation(
                     "stable",
-                    "Stable",
+                    shortcut_name(Channel::Stable),
                     BlockIcon::Grass,
                     Track::Stable,
                     Worlds::Default,
                 ),
                 installation(
                     "nightly",
-                    "Nightly",
+                    shortcut_name(Channel::Nightly),
                     BlockIcon::Ember,
                     Track::Nightly,
                     Worlds::Own,
@@ -490,7 +490,7 @@ impl Config {
                         .any(|i| i.track == Track::Fixed(version.clone()));
                     if let Some(pinned) = self.pin(&id, &version) {
                         if let Some(made) = self.get_mut(&pinned).filter(|_| fresh) {
-                            if installation.name != shortcut_name(channel) {
+                            if !is_shortcut_name(channel, &installation.name) {
                                 made.name = installation.name.clone();
                             }
                             made.last_played = Some(played);
@@ -509,10 +509,12 @@ impl Config {
         self.shortcuts = true;
     }
 
-    /// Each channel has its shortcut: one removed by hand comes back.
+    /// Each channel has its shortcut, under its name: one removed by hand comes back.
     fn keep_shortcuts(&mut self) {
         for channel in [Channel::Stable, Channel::Nightly] {
-            if self.shortcut(channel).is_some() {
+            let track = shortcut_track(channel);
+            if let Some(shortcut) = self.installations.iter_mut().find(|i| i.track == track) {
+                shortcut.name = shortcut_name(channel).into();
                 continue;
             }
             let id = match self.get(shortcut_id(channel)) {
@@ -602,12 +604,23 @@ fn shortcut_id(channel: Channel) -> &'static str {
     }
 }
 
-/// The name of the shortcut of `channel`: the channel's, the same in every language.
+/// The name of the shortcut of `channel`, the same in every language. A shortcut cannot be
+/// renamed: each load gives it this name.
 fn shortcut_name(channel: Channel) -> &'static str {
     match channel {
+        Channel::Stable => "Latest stable",
+        Channel::Nightly => "Latest nightly",
+    }
+}
+
+/// Whether `name` is one the launcher gave the shortcut of `channel`: today's, or the channel's
+/// alone, as launchers up to 0.17 named it. Not a name the player chose.
+fn is_shortcut_name(channel: Channel, name: &str) -> bool {
+    let old = match channel {
         Channel::Stable => "Stable",
         Channel::Nightly => "Nightly",
-    }
+    };
+    name == shortcut_name(channel) || name == old
 }
 
 /// The worlds of an installation made by playing `shortcut`: its folder, shared.
@@ -913,6 +926,22 @@ mod tests {
         let loaded = Config::load(&layout);
         assert!(loaded.shortcut(Channel::Nightly).is_some());
         assert_eq!(shortcuts(&loaded).len(), 2);
+    }
+
+    #[test]
+    fn a_shortcut_saved_under_an_older_name_loads_under_today_s() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::new(dir.path());
+        let mut config = Config::default();
+        for shortcut in config.installations.iter_mut().filter(|i| i.is_shortcut()) {
+            shortcut.name = "Named by an older launcher".into();
+        }
+        config.save(&layout).unwrap();
+        let loaded = Config::load(&layout);
+        for channel in [Channel::Stable, Channel::Nightly] {
+            let shortcut = loaded.shortcut(channel).unwrap();
+            assert_eq!(shortcut.name, shortcut_name(channel));
+        }
     }
 
     #[test]

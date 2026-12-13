@@ -80,7 +80,6 @@ texts! {
     playing_short: "Playing", "En jeu";
     section_shortcuts: "Shortcuts", "Raccourcis";
     section_installations: "My installations", "Mes installations";
-    shortcut: "Shortcut", "Raccourci";
     shortcut_hint: "Plays the newest version of its channel. The first game of a version adds an installation of it to My installations.", "Joue la dernière version de son canal. La première partie d'une version en ajoute une installation à Mes installations.";
     no_installation_yet: "Play a shortcut, or make an installation: it comes here.", "Jouez un raccourci, ou créez une installation : elle apparaîtra ici.";
     remove_old_nightly: "Remove an old nightly", "Retirer une ancienne nightly";
