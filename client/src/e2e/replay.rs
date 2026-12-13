@@ -251,6 +251,19 @@ fn a_replay_draws_at_each_tick_what_the_game_drew_at_that_tick() {
     // the friend stands in front of the local player, facing it
     let forward = Vec3::NEG_Z;
     let stand = me.position + forward * 5.0;
+    // on stone, under the open sky: in a lake or on a tree of this seed, its falls would not hurt
+    let ground = stand.floor().as_ivec3();
+    for (from, to, block) in [(0, 64, "air"), (-1, -1, "stone")] {
+        scene.command(&format!(
+            "/fill {} {} {} {} {} {} {block} solid cuboid",
+            ground.x - 1,
+            ground.y + from,
+            ground.z - 1,
+            ground.x + 1,
+            ground.y + to,
+            ground.z + 1
+        ));
+    }
     scene
         .friend
         .run_command(&format!("/tp {} {} {}", stand.x, stand.y, stand.z), SERVER);
