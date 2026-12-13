@@ -7,7 +7,7 @@ use egui::{pos2, vec2, Align2, Color32, Pos2, Rect, RichText, Sense, Ui, UiBuild
 use super::{
     assets::{self, Picture},
     installations, motion,
-    shell::{self, GUTTER},
+    shell::GUTTER,
     theme::{self, c},
     widgets::{self, Button, Tone, Variant},
     App,
@@ -289,18 +289,13 @@ pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
         0.0,
         c::LINE_SOFT,
     );
-    // The middle holds the big button, or the download that stands for it; the sides share
-    // what is left
-    let middle = vec2(PLAY.x + 90.0, PLAY.y);
-    let side = ((bar.width() - middle.x) / 2.0 - GUTTER - 20.0).max(120.0);
-    let selector = Rect::from_min_size(
-        pos2(bar.left() + GUTTER, bar.center().y - 26.0),
-        vec2(side.min(300.0), 52.0),
-    );
+    // The installation and the big button (or the download that stands for it), side by side
+    // in the middle of the bar: the account is the side bar's
+    let (selector, slot) = bar_places(bar);
     installation_selector(app, ui, selector, &installation);
     match app.version_of(&id).filter(|v| app.download_of(v).is_some()) {
         Some(version) => {
-            let rect = Rect::from_center_size(bar.center(), middle);
+            let rect = slot;
             // Where the review snapshots find its Cancel
             ui.ctx()
                 .data_mut(|d| d.insert_temp(egui::Id::unique("download-bar"), rect));
@@ -309,11 +304,31 @@ pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
         None => play_button(
             app,
             ui,
-            Rect::from_center_size(bar.center(), PLAY),
+            Rect::from_center_size(slot.center(), PLAY),
             &installation,
         ),
     }
-    player(app, ui, bar);
+}
+
+/// The room between the selector and the slot of the big button.
+const BAR_GAP: f32 = 24.0;
+
+/// Where the bar puts the installation's selector and the slot of the big button (wide enough
+/// for the download that takes its place): together in its middle, the selector narrower when
+/// the window is.
+fn bar_places(bar: Rect) -> (Rect, Rect) {
+    let slot = vec2(PLAY.x + 90.0, PLAY.y);
+    let room = bar.width() - 2.0 * GUTTER - slot.x - BAR_GAP;
+    let selector = room.clamp(120.0, 300.0);
+    let left = bar.center().x - (selector + BAR_GAP + slot.x) / 2.0;
+    let left = left.max(bar.left() + GUTTER);
+    (
+        Rect::from_min_size(pos2(left, bar.center().y - 26.0), vec2(selector, 52.0)),
+        Rect::from_min_size(
+            pos2(left + selector + BAR_GAP, bar.center().y - slot.y / 2.0),
+            slot,
+        ),
+    )
 }
 
 /// A vertical gradient of `color` over `rect`: each stop is a height (0 to 1) and an opacity.
@@ -793,66 +808,6 @@ fn download_bar(app: &mut App, ui: &mut Ui, rect: Rect, version: &str) {
         .clicked();
     if clicked {
         app.cancel_download(version);
-    }
-}
-
-/// The player, at the right of the bar: its initial in its colour, its name, and what waits
-/// for it; a click opens the account page (or the sign-in screen without an account).
-fn player(app: &mut App, ui: &mut Ui, bar: Rect) {
-    let t = app.t;
-    let right = bar.right() - GUTTER;
-    let width = ((bar.width() - PLAY.x - 90.0) / 2.0 - GUTTER - 20.0).clamp(0.0, 240.0);
-    let rect = Rect::from_min_max(
-        pos2(right - width, bar.center().y - 24.0),
-        pos2(right, bar.center().y + 24.0),
-    );
-    let response = ui.interact(rect, egui::Id::unique("play-player"), Sense::click());
-    super::snapshots::mark(ui.ctx(), "player", rect.center());
-    let player = app.friends.player().map(str::to_string);
-    let name = player
-        .clone()
-        .unwrap_or_else(|| t.not_signed_in.to_string());
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
-    let hover = widgets::row_hover(ui, rect, &response, false);
-    let painter = ui.painter();
-    let square = Rect::from_min_size(
-        pos2(rect.right() - 44.0, rect.center().y - 20.0),
-        vec2(40.0, 40.0),
-    );
-    widgets::avatar(painter, square, player.as_deref());
-    let text_right = square.left() - 10.0;
-    let clip = Rect::from_min_max(rect.min, pos2(text_right, rect.bottom()));
-    let clipped = painter.with_clip_rect(clip);
-    let requests = app.friends.requests();
-    let line = match (&player, requests) {
-        (None, _) => t.log_in.to_string(),
-        (Some(_), 0) => t.player.to_string(),
-        (Some(_), 1) => t.request_waiting.to_string(),
-        (Some(_), n) => fill(t.requests_waiting, &[&n.to_string()]),
-    };
-    let line_color = if player.is_none() || requests > 0 {
-        c::ACCENT_HI
-    } else {
-        c::FAINT
-    };
-    clipped.text(
-        pos2(text_right, rect.center().y - 9.0),
-        Align2::RIGHT_CENTER,
-        line,
-        theme::body_font(12.0),
-        line_color,
-    );
-    let ink = motion::mix(c::FG, c::FG_STRONG, hover);
-    let (galley, cut) = widgets::fit(&clipped, &name, theme::medium_font(15.0), ink, clip.width());
-    let at = pos2(text_right - galley.size().x, rect.center().y + 1.0);
-    clipped.galley(at, galley, ink);
-    let response = if cut {
-        widgets::tip(response, &name)
-    } else {
-        response
-    };
-    if response.clicked() {
-        shell::open_account(app, ui.ctx());
     }
 }
 

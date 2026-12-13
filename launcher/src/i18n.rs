@@ -29,7 +29,6 @@ texts! {
     tab_patch_notes: "Patch notes", "Notes de version";
     account_signed_in: "Rustcraft account", "Compte Rustcraft";
     not_signed_in: "Not signed in", "Non connecté";
-    player: "Player", "Joueur";
     friends_open_hint: "Your friends, their requests and the players blocked", "Vos amis, leurs demandes et les joueurs bloqués";
     friend_show: "Show in my friends", "Voir dans mes amis";
     copy_name: "Copy the name", "Copier le pseudo";
