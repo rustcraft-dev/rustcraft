@@ -48,10 +48,15 @@ from the site for that reason: `/v1/me` tells the game the `admin` and `host` ro
 moderator sees no Admin button; and the admin's sign-in ticket (`POST /v1/account/admin-ticket`)
 takes the site's cookie, so Admin opens `admin.rustcraft.dev/admin/`, where the admin logs in.
 
-Its files: `~/.local/share/rustcraft-launcher` (`%APPDATA%\rustcraft-launcher`): `launcher.json`,
+Its files: `~/.local/share/rustcraft-launcher` (`%APPDATA%\rustcraft-launcher` on Windows,
+`~/Library/Application Support/rustcraft-launcher` on macOS, `RUSTCRAFT_LAUNCHER_HOME` everywhere):
+`launcher.json`,
 `versions/`, `downloads/`, `profiles/`, `shared/` (the settings shared by the installations),
 `logs/`, `backups/` (worlds copied before a newer format opens them), `cache/`, `update/` (its own
-updates, below).
+updates, below). The game's default folder is the game's own (`crates/rc_core/src/paths.rs`):
+`~/.local/share/rustcraft`, `%APPDATA%\rustcraft`, `~/Library/Application Support/rustcraft`.
+The system decides the build the launcher installs (`paths::platform_key`): `linux-x86_64`,
+`windows-x86_64`, `macos-aarch64` (Apple silicon only).
 
 ## Its version and its updates
 
@@ -107,6 +112,27 @@ AppImage's runtime gave it from what it starts: else the new AppImage, or a game
 old AppImage's mount alive while it runs. The launchers 0.1.0 and 0.2
 read the index as before: the new key is one more entry of `launcher.files` they never look up.
 
+On macOS the launcher is a bundle, `Rustcraft Launcher.app`, its binary in
+`Contents/MacOS/rustcraft-launcher` (`paths::bundle_of`). The bundle's ad hoc signature seals it
+whole, so the update replaces the `.app`, never the binary inside: the index's `macos-aarch64`
+file is `rustcraft-launcher-macos-aarch64.app.tar.gz` (root `Rustcraft Launcher.app/`, signed as
+the other files with `macos-aarch64` as its system), downloaded to
+`update/rustcraft-launcher-<version>.app.tar.gz`. Putting it in place
+(`selfupdate::swap_bundle`) unpacks it beside the running `.app` (`.Rustcraft Launcher.app.new`,
+the same volume), removes `com.apple.quarantine` from it, renames the running `.app` aside
+(`.Rustcraft Launcher.app.previous`) and the new one into its place; if that fails, the old one is
+renamed back. The binary inside the new `.app` is started as in 2. Once it is ready, the old one
+removes the `.app` it kept aside; if it fails, it puts that `.app` back. A bare binary on macOS
+(a developer's) is offered no update: only the `.app` is published there.
+
+macOS runs an `.app` opened from its disk image, or from Downloads under quarantine (App
+Translocation), from a read-only place: `/Volumes/...`, or a random copy under
+`.../AppTranslocation/...` (`paths::misplaced_bundle`). There the launcher never updates itself
+and shows a strip at the top of the window asking to drag it into Applications. After unpacking a
+game, the launcher on macOS removes `com.apple.quarantine` from its folder (`xattr -dr`, a failure
+is not fatal): a launcher running under quarantine could pass it on to what it writes, and
+Gatekeeper would refuse the game, which is not notarized.
+
 Off, a new launcher is only offered by a button of the side bar ("Update the launcher to v0.N"),
 which prepares it, then "Restart to update". A launcher in a folder it cannot write (Program Files,
 `/usr/bin`) never replaces itself: the button opens the download of the new binary instead.
@@ -144,7 +170,8 @@ Environment variables, for development and tests:
   sample values, an error, a request under way and a recovery code, and ask no hub; the update
   steps show the restart button and the update screen in each state, and update nothing.
 
-On Linux its first start adds a menu entry and an icon to `~/.local/share/applications` and
+On macOS and Windows it writes no menu entry: the `.app` in Applications, or the installer's
+shortcuts, are the entries. On Linux its first start adds a menu entry and an icon to `~/.local/share/applications` and
 `icons/`, naming the AppImage when it runs from one (never the mount, gone once it quits). A later
 start writes the entry again when the launcher moved (an AppImage downloaded again elsewhere),
 never when the player removed it, and never from a developer's build.
