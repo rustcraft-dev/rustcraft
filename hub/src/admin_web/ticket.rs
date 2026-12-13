@@ -1,8 +1,9 @@
 //! The way from the account page to the web admin without a second password.
 //!
-//! The account page (`account.rustcraft.dev`, [`crate::account_web`]) and the web admin
-//! (`admin.rustcraft.dev`) are two origins with two cookies: the account's session says nothing
-//! to the admin's. So the account page asks the hub for a ticket
+//! The account page (`rustcraft.dev/account/`, [`crate::account_web`]) and the web admin
+//! (`hub.rustcraft.dev/admin/`) are two origins with two cookies of the hub,
+//! [`crate::account_web::ACCOUNT_COOKIE`] and [`crate::sessions::ADMIN_COOKIE`]: the account's
+//! session says nothing to the admin's. So the account page asks the hub for a ticket
 //! (`POST /v1/account/admin-ticket`, for a session of an account with the `admin` or the
 //! `moderator` role), then posts it as a form to the admin's host ([`redeem`],
 //! `POST /v1/admin/handoff`), which takes the browser there: the hub sets the admin's cookie on

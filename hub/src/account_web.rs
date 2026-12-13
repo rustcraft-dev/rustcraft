@@ -1,4 +1,4 @@
-//! The account pages of the site (`web/account`, account.rustcraft.dev): a player logs in with
+//! The account pages of the site (`web/account`, rustcraft.dev/account/): a player logs in with
 //! the game's username and password and sees their account, their friends (`crate::friends`, as
 //! the game's friends panel shows them) and their worlds in the cloud (`crate::cloud`). The staff
 //! go on to the web admin with a ticket (`crate::admin_web::ticket`).
@@ -667,6 +667,34 @@ mod tests {
             &headers(&[("sec-fetch-site", "cross-site")])
         )
         .is_err());
+    }
+
+    #[test]
+    fn the_account_s_cookie_and_the_admin_s_never_stand_for_each_other() {
+        // Both are cookies of the hub's host, which serves the web admin too: each route reads
+        // its own by name only.
+        assert_ne!(ACCOUNT_COOKIE, crate::sessions::ADMIN_COOKIE);
+        let token = |byte: u8| URL_SAFE_NO_PAD.encode([byte; 32]);
+        let mut both = HeaderMap::new();
+        both.insert(
+            header::COOKIE,
+            HeaderValue::from_str(&format!(
+                "{}={}; {ACCOUNT_COOKIE}={}",
+                crate::sessions::ADMIN_COOKIE,
+                token(1),
+                token(2)
+            ))
+            .unwrap(),
+        );
+        assert_eq!(account_cookie(&both), Some([2; 32]));
+        assert_eq!(crate::sessions::admin_cookie(&both), Some([1; 32]));
+        let mut admin_only = HeaderMap::new();
+        admin_only.insert(
+            header::COOKIE,
+            HeaderValue::from_str(&format!("{}={}", crate::sessions::ADMIN_COOKIE, token(1)))
+                .unwrap(),
+        );
+        assert_eq!(account_cookie(&admin_only), None);
     }
 
     #[test]

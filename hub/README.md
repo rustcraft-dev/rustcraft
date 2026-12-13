@@ -69,7 +69,7 @@ rustcraft-hub admin realms                           # id, name, owner, state, s
 
 ## Web admin
 
-The web admin, `https://admin.rustcraft.dev/admin/` (relayed to the hub by Caddy, `deploy/caddy/`), does what the admin commands do. Its sidebar
+The web admin, `https://hub.rustcraft.dev/admin/` (served by the hub, behind Caddy, `deploy/caddy/`), does what the admin commands do. Its sidebar
 groups its pages in four: **Overview** → Map (`/`); **Where players are** → Official server
 (`/official`), Habitants (`/habitants`), Realms (`/realms`), Friend invites (`/invites`); **People** → Players (`/players`,
 each player's file at `/players/<id>`), Moderation (`/moderation`: the inbox of reports and the
@@ -963,7 +963,7 @@ profiles (it knows no `[profiles]`), so they are added after the update.
 
 5. In the game: **Official server** on the main menu, with an account of this hub logged in (the
    game's default hub, `https://hub.rustcraft.dev`: no setting), lands in the lobby; its portals
-   or `/play floor|course|arena|replica|wall|pass|descent|bedwars|skyway|skyblock|orb` queue for a game. The web admin, `https://admin.rustcraft.dev/admin/`,
+   or `/play floor|course|arena|replica|wall|pass|descent|bedwars|skyway|skyblock|orb` queue for a game. The web admin, `https://hub.rustcraft.dev/admin/`,
    lists the running lobby and games on its **Network** page (kind, game, state, phase, players;
    Stop stops one), with the reports and the mutes; the Worlds page keeps the hosted worlds only,
    and the overview counts the network's slots apart (`network_running` of 6).
@@ -1003,7 +1003,7 @@ the game asks which copy to keep; it never replaces one in silence.
 
 ### The account pages of the site
 
-`account.rustcraft.dev` (`web/account`) logs a player in with the game's username and password, or makes an
+`https://rustcraft.dev/account/` (`web/account`) logs a player in with the game's username and password, or makes an
 account (`POST /v1/account/signup`: the game's sign-up, with its rules on the name and the
 password, its limits per address and on the whole hub, and the recovery code shown once), and
 shows their account: name, skin, date of sign-up, roles, the official server's record, friends, and their
@@ -1021,7 +1021,9 @@ the CORS allows to `--web-origins` only. Any request from another origin is refu
 a GET without `X-Rustcraft-Account: 1`. Logging out (`DELETE /v1/account/session`) deletes the
 session on the hub and clears the cookie.
 
-The web admin keeps its own login and cookie, on its own host: the account page's Admin button
+The web admin keeps its own login and cookie, `__Host-rustcraft-admin`: on the same host as the
+account's (both are cookies of `hub.rustcraft.dev`), under another name, each read by its own
+routes only. The account page's Admin button
 does not share its session, it hands the staff over with a ticket (`src/admin_web/ticket.rs`).
 `POST /v1/account/admin-ticket`, for a session of an account with the `admin` or the `moderator`
 role (403 otherwise), gives a ticket of 32 random bytes, good once and for 60 seconds, and the
@@ -1453,7 +1455,8 @@ Caddy to be told Cloudflare's ranges (`trusted_proxies` in its `servers` options
 player's. DNS only keeps Cloudflare out of the authentication path, and the client's address is
 the one Caddy sees. (Caddy sets `X-Forwarded-For` itself, discarding any the client sent, as no proxy
 is trusted on the way; the hub believes the last address of it.) For the same reason
-`admin.rustcraft.dev`, whose logins the hub limits per address too, is DNS only. The whole
+the web admin, at `hub.rustcraft.dev/admin/`, whose logins the hub limits per address too, is
+behind no proxy. The whole
 zone is described in `deploy/cloudflare/README.md`.
 
 ### 2. Get the code
