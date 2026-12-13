@@ -1,6 +1,8 @@
 //! Review snapshots: with `RUSTCRAFT_LAUNCHER_SNAPSHOTS=<folder>`, the launcher shows each
 //! screen and window in turn, saves a picture of each in that folder, and quits. For a person
 //! or an agent to look at the interface (`tools/dev/headless.sh`); no test compares them.
+//! `RUSTCRAFT_LAUNCHER_SNAPSHOTS_ONLY=<step>,<step>` takes those steps only (each takes a few
+//! seconds, and many more under a software renderer).
 
 use std::{
     path::PathBuf,
@@ -19,6 +21,8 @@ use super::{
 use crate::install::{Progress, Stage};
 
 pub const VARIABLE: &str = "RUSTCRAFT_LAUNCHER_SNAPSHOTS";
+/// The steps to take, separated by commas; all of them without it.
+const ONLY: &str = "RUSTCRAFT_LAUNCHER_SNAPSHOTS_ONLY";
 
 /// The version of a sample new launcher.
 const SAMPLE_LAUNCHER: &str = "0.3";
@@ -107,6 +111,8 @@ pub struct Snapshots {
     tabs: usize,
     /// The index, kept aside while a step shows the launcher reading it.
     index: Option<crate::index::Index>,
+    /// The steps asked for, `None` for all.
+    only: Option<Vec<String>>,
 }
 
 /// What the pointer rests on in a step.
@@ -204,18 +210,29 @@ impl Snapshots {
     pub fn from_env() -> Option<Self> {
         let folder = PathBuf::from(std::env::var_os(VARIABLE)?);
         std::fs::create_dir_all(&folder).ok()?;
+        let only = std::env::var(ONLY).ok().map(|list| {
+            list.split(',')
+                .map(|step| step.trim().to_string())
+                .filter(|step| !step.is_empty())
+                .collect::<Vec<_>>()
+        });
+        // The first step unwanted: skipped at the first frame, as if taken
+        let skip_first = only
+            .as_ref()
+            .is_some_and(|only| !only.iter().any(|s| s == STEPS[0]));
         Some(Self {
             folder,
             step: 0,
             since: Instant::now(),
             asked: false,
-            saved: Arc::new(AtomicBool::new(false)),
+            saved: Arc::new(AtomicBool::new(skip_first)),
             target: None,
             pointer: None,
             click: 0,
             scroll: 0.0,
             tabs: 0,
             index: None,
+            only,
         })
     }
 }
@@ -228,6 +245,12 @@ pub fn run(app: &mut App, ctx: &egui::Context) {
     ctx.request_repaint_after(Duration::from_millis(100));
     if snapshots.saved.swap(false, Ordering::Relaxed) {
         snapshots.step += 1;
+        while let (Some(only), Some(step)) = (&snapshots.only, STEPS.get(snapshots.step)) {
+            if only.iter().any(|s| s == step) {
+                break;
+            }
+            snapshots.step += 1;
+        }
         snapshots.asked = false;
         snapshots.since = Instant::now();
         snapshots.target = match STEPS.get(snapshots.step) {
