@@ -36,7 +36,7 @@ pub fn write_audio_settings(settings: &AudioSettings, paths: &GameFolderPaths) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rc_audio::settings::DEFAULT_MUSIC_VOLUME;
+    use rc_audio::settings::{Channel, DEFAULT_MUSIC_VOLUME};
     use std::fs;
 
     #[test]
@@ -84,5 +84,35 @@ mod tests {
         // the weather, which came later, at full volume, and the music at its default
         assert_eq!(loaded.weather, 1.0);
         assert_eq!(loaded.music, DEFAULT_MUSIC_VOLUME);
+    }
+
+    #[test]
+    fn an_old_music_gain_loads_as_the_slider_that_plays_it_the_same() {
+        for gain in [0.0, 0.15, 0.2] {
+            let old: AudioSettings =
+                ron::from_str(&format!("(master: 1.0, music: {gain:?})")).unwrap();
+            assert!(
+                (old.volume_of(Channel::Music) - gain).abs() < 1e-6,
+                "{gain}: {old:?}"
+            );
+        }
+        // louder than the new slider can go: as loud as it goes
+        let loud: AudioSettings = ron::from_str("(music: 0.9)").unwrap();
+        assert_eq!(loud.music, 1.0);
+        // a file saved now is read back as it was
+        let settings = AudioSettings {
+            music: 0.35,
+            ..AudioSettings::default()
+        };
+        let saved = ron::to_string(&settings).unwrap();
+        assert!(
+            saved.contains("music_level") && !saved.contains("music:"),
+            "{saved}"
+        );
+        assert_eq!(ron::from_str::<AudioSettings>(&saved).unwrap(), settings);
+        assert_eq!(
+            ron::from_str::<AudioSettings>("()").unwrap(),
+            AudioSettings::default()
+        );
     }
 }

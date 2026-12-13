@@ -41,6 +41,7 @@ use crate::world::{
     BiomeBlend, GraphicsSettings, RenderDistance, ServerRenderDistanceLimit, ShaderQuality,
     VerticalSync, VideoSettings, MAX_BIOME_BLEND,
 };
+use rc_audio::settings::DEFAULT_MUSIC_VOLUME;
 
 /// A client on the settings, with the game folder `folder`.
 #[track_caller]
@@ -259,9 +260,12 @@ fn a_click_and_the_arrows_change_the_volumes_saved_at_once() {
     });
     assert_eq!(h.menu_state(), MenuState::Settings);
 
-    // The music is under half at first
+    // The music's slider starts at its default
     let percent = |value: &str| L::text(value).within(L::row("Music"));
-    h.wait_for(&percent("40%"), SCREEN);
+    h.wait_for(
+        &percent(&format!("{}%", (DEFAULT_MUSIC_VOLUME * 100.0).round())),
+        SCREEN,
+    );
     let slider = L::role(Role::Slider, "Music");
     h.click(&slider);
     h.press(KeyCode::ArrowLeft);

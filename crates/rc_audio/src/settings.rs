@@ -37,24 +37,81 @@ impl Channel {
     }
 }
 
-/// Volumes from 0 (muted) to 1 (as the file is).
+/// Volumes from 0 (muted) to 1 (as the file is), as the sliders show them. The music's slider
+/// spans a quieter range: see [`MUSIC_GAIN_AT_FULL`].
 #[derive(Resource, Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
-#[serde(default)]
+#[serde(from = "SavedAudioSettings")]
 pub struct AudioSettings {
     pub master: f32,
     pub effects: f32,
     pub interface: f32,
     pub weather: f32,
-    /// Under half at first: the music stays behind the sounds of the world.
+    /// The music's slider. Saved as `music_level`: the older `music` held the gain itself.
+    #[serde(rename = "music_level")]
     pub music: f32,
 }
+
+/// The gain of the music when its slider is full. The music's slider used to give the gain
+/// itself, and the music was too loud: what its 15 % gave is now its 50 %.
+pub const MUSIC_GAIN_AT_FULL: f32 = 0.3;
 
 /// The master volume before the player sets one: a little under full, so that the player can
 /// still raise the game over the other sounds of the machine.
 pub const DEFAULT_MASTER_VOLUME: f32 = 0.7;
 
-/// The volume of the music before the player sets one.
-pub const DEFAULT_MUSIC_VOLUME: f32 = 0.4;
+/// The music's slider before the player sets it: half, behind the sounds of the world.
+pub const DEFAULT_MUSIC_VOLUME: f32 = 0.5;
+
+/// `audio.ron` as it is read: the files saved before `music_level` have `music`, the gain the
+/// music played at, which converts to the slider that gives the same gain.
+#[derive(Deserialize)]
+#[serde(default)]
+struct SavedAudioSettings {
+    master: f32,
+    effects: f32,
+    interface: f32,
+    weather: f32,
+    #[serde(deserialize_with = "present")]
+    music_level: Option<f32>,
+    #[serde(deserialize_with = "present")]
+    music: Option<f32>,
+}
+
+/// A field written in the file, as a plain value: RON would read an `Option` as `Some(...)`.
+fn present<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<f32>, D::Error> {
+    f32::deserialize(deserializer).map(Some)
+}
+
+impl Default for SavedAudioSettings {
+    fn default() -> Self {
+        let settings = AudioSettings::default();
+        Self {
+            master: settings.master,
+            effects: settings.effects,
+            interface: settings.interface,
+            weather: settings.weather,
+            music_level: None,
+            music: None,
+        }
+    }
+}
+
+impl From<SavedAudioSettings> for AudioSettings {
+    fn from(saved: SavedAudioSettings) -> Self {
+        let music = match (saved.music_level, saved.music) {
+            (Some(level), _) => level,
+            (None, Some(gain)) => gain / MUSIC_GAIN_AT_FULL,
+            (None, None) => DEFAULT_MUSIC_VOLUME,
+        };
+        Self {
+            master: saved.master,
+            effects: saved.effects,
+            interface: saved.interface,
+            weather: saved.weather,
+            music: music.clamp(0.0, 1.0),
+        }
+    }
+}
 
 impl Default for AudioSettings {
     fn default() -> Self {
@@ -81,7 +138,11 @@ impl AudioSettings {
 
     /// The volume a sound of `channel` plays at.
     pub fn volume_of(&self, channel: Channel) -> f32 {
-        self.master * self.get(channel)
+        let gain = match channel {
+            Channel::Music => self.music * MUSIC_GAIN_AT_FULL,
+            _ => self.get(channel),
+        };
+        self.master * gain
     }
 
     /// Sets the volume of `channel`, within 0 and 1.
@@ -111,7 +172,7 @@ mod tests {
             music: 0.8,
         };
         assert!((settings.volume_of(Channel::Effects) - 0.2).abs() < 1e-6);
-        assert!((settings.volume_of(Channel::Music) - 0.4).abs() < 1e-6);
+        assert!((settings.volume_of(Channel::Music) - 0.4 * MUSIC_GAIN_AT_FULL).abs() < 1e-6);
         assert_eq!(settings.volume_of(Channel::Interface), 0.5);
         assert!((settings.volume_of(Channel::Weather) - 0.3).abs() < 1e-6);
     }
@@ -127,5 +188,15 @@ mod tests {
             settings.set(Channel::Music, volume);
             assert_eq!(settings.music, expected);
         }
+    }
+
+    #[test]
+    fn the_music_plays_quieter_than_its_slider_shows() {
+        let settings = AudioSettings {
+            master: 1.0,
+            ..AudioSettings::default()
+        };
+        assert!(settings.volume_of(Channel::Music) < settings.get(Channel::Music));
+        assert!(settings.volume_of(Channel::Music) < settings.volume_of(Channel::Effects));
     }
 }
