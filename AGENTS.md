@@ -18,7 +18,8 @@ files above the root of the repository reads it before anything else, if it exis
   hands the client the server it embeds for Singleplayer), `crates/codex` (the Codex and the
   texts it reads), `crates/protocol`, `crates/rc_core` (the base under `shared`, with no game in
   it), `crates/rc_modhost` (the bindings of the mods' API that the server implements),
-  `crates/rc_audio` (the sound engine) and `crates/rc_perf` (the performance report). Run the
+  `crates/rc_audio` (the sound engine), `crates/rc_perf` (the performance report) and `crates/rc_telemetry` (the crash
+  reports and the sending of telemetry). Run the
   game with `cargo run -p rustcraft-game`.
 - Workspaces of their own, outside the root one: `hub/`, `launcher/` (the Rustcraft Launcher,
   egui; `launcher/README.md`), `crates/modapi`, `crates/minigame-kit`
@@ -38,12 +39,15 @@ files above the root of the repository reads it before anything else, if it exis
   binaries): `just bench-build PATH`, then `just bench-rim`; see `tools/bench-rim/run.sh`.
 - Performance reports: `<game folder>/perf-reports/<date>.txt` (`crates/rc_perf/`, fed by
   `client/src/perf_report/`), written on leaving a world or quitting with Video → "Performance
-  data" on (or `RUSTCRAFT_PERF_REPORT` set), drawn by `just perf-viewer`. A report given to you
+  and crash data" on (or `RUSTCRAFT_PERF_REPORT` set), drawn by `just perf-viewer`. A report given to you
   says how to read it. Time a span of code for it with `shared::perf_scope!("client.name")`.
-- Telemetry (the same Video → "Performance data"): the game sends each minute of a stay in a world
-  to the hub (`client/src/perf_report/telemetry/`, types in `crates/protocol/src/telemetry.rs`,
-  the hub's side in `hub/src/telemetry/`); servers with a realm send theirs
-  (`server/src/perf/telemetry.rs`). The nightly digest for an agent: `just telemetry-digest`.
+- Telemetry (Video → "Performance and crash data", or the switch of the player's account page):
+  the game sends each minute of a stay in a world to the hub (`client/src/perf_report/telemetry/`,
+  types in `crates/protocol/src/telemetry.rs`, the hub's side in `hub/src/telemetry/`), and the
+  report of every crash, by a second process that outlives it
+  (`docs/reference/architecture/telemetry.md`); servers with a realm send theirs
+  (`server/src/perf/telemetry.rs`). The nightly digest for an agent: `just telemetry-digest`. The
+  crashes: `just crash`, then `just crash <run>` for one's panics, stacks and log.
 
 ## Git
 

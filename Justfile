@@ -320,6 +320,27 @@ telemetry-digest day="":
     curl -sS --fail-with-body -H "Authorization: Bearer $RUSTCRAFT_TELEMETRY_TOKEN" \
         "$hub/v1/admin/telemetry/digest$since"
 
+# The report of a crash of a player's game or of a server, in plain text: its panics with their
+# stacks, the signal, what it was doing, its log. RUN is the id the digest gives; without one, the
+# crashes of the last 14 days. Reads the same token as telemetry-digest.
+crash run="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    : "${RUSTCRAFT_TELEMETRY_TOKEN:?set RUSTCRAFT_TELEMETRY_TOKEN to a token made in the web admin}"
+    hub="${RUSTCRAFT_HUB:-https://hub.rustcraft.dev}/v1/admin/telemetry"
+    get() { curl -sS --fail-with-body -H "Authorization: Bearer $RUSTCRAFT_TELEMETRY_TOKEN" "$1"; }
+    if [ -n "{{run}}" ]; then
+        get "$hub/runs/{{run}}/text"
+    else
+        get "$hub/crashes?days=14" | python3 -c '
+    import json, sys, time
+    for c in json.load(sys.stdin)["crashes"]:
+        at = time.strftime("%Y-%m-%d %H:%M", time.gmtime(c["ended_at"]))
+        who = c["player"] or c["realm"] or "anonymous"
+        print(c["run"], at, who, c["platform"], c["build_version"], c["signature"], sep="  ")
+    '
+    fi
+
 # Fmt, clippy and the whole suite; returns at once when the tree already passed.
 # `just check --force` runs it anyway.
 check *args:
