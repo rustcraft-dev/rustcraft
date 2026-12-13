@@ -36,7 +36,7 @@ pub const MIN_PASSWORD: usize = 10;
 pub const MAX_PASSWORD: usize = 128;
 
 /// The site where the player manages their account in a browser.
-pub const MANAGE_URL: &str = "https://account.rustcraft.dev/";
+pub const MANAGE_URL: &str = "https://rustcraft.dev/account/";
 
 /// The hub accounts are made on: the official one, or the one of `RUSTCRAFT_LAUNCHER_HUB` when
 /// it is an `https://` address, or `http://` to this computer (a hub of one's own). Not a folder:

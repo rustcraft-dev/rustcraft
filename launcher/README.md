@@ -36,7 +36,7 @@ signed in. Logging out (on the account page) tells the hub (`DELETE /v1/sessions
 deletes every copy, or the shared settings would bring one back.
 
 The account page (`src/profile.rs`, `src/ui/account.rs`): signed in, the block at the top of the
-side bar opens the same page as account.rustcraft.dev (`web/account`): the profile (the skin the
+side bar opens the same page as rustcraft.dev/account/ (`web/account`): the profile (the skin the
 game wears, from `skin.ron`; the name, the day the account was made, its roles, its rounds played
 and won and its coins; Admin and Log out), the friends as the game's friends panel shows them
 (adding one by name, the tabs Friends, Requests and Blocked, the actions of each row, confirmed
@@ -46,7 +46,7 @@ page reads and changes everything with the game's session through the game's rou
 `GET /v1/me`, `GET /v1/network/profile`, `/v1/friends*` and `/v1/cloud/worlds*`. Two things differ
 from the site for that reason: `/v1/me` tells the game the `admin` and `host` roles only, so a
 moderator sees no Admin button; and the admin's sign-in ticket (`POST /v1/account/admin-ticket`)
-takes the site's cookie, so Admin opens `admin.rustcraft.dev/admin/`, where the admin logs in.
+takes the site's cookie, so Admin opens `hub.rustcraft.dev/admin/`, where the admin logs in.
 
 Its files: `~/.local/share/rustcraft-launcher` (`%APPDATA%\rustcraft-launcher` on Windows,
 `~/Library/Application Support/rustcraft-launcher` on macOS, `RUSTCRAFT_LAUNCHER_HOME` everywhere):

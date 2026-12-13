@@ -224,7 +224,7 @@ texts! {
     wrote_it_down: "I wrote it down", "Je l'ai noté";
     months: "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec", "janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc.";
     date: "%m %d, %y", "%d %m %y";
-    // The account page, after account.rustcraft.dev; the friends in the game's words
+    // The account page, after rustcraft.dev/account/; the friends in the game's words
     account_loading: "Loading your account…", "Chargement de votre compte…";
     account_failed: "Cannot read your account", "Impossible de lire votre compte";
     try_again: "Try again", "Réessayer";

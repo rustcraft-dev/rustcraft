@@ -1,5 +1,5 @@
 //! The account page, opened by the account at the top of the side bar: the same page as
-//! account.rustcraft.dev (`web/account`), in the launcher's look. The profile (the skin, the
+//! rustcraft.dev/account/ (`web/account`), in the launcher's look. The profile (the skin, the
 //! name, the day the account was made, its roles, its record on the official server, Admin and
 //! Log out), the friends as the game's friends panel shows them (a field to add one, the tabs
 //! Friends, Requests and Blocked, the rows and their actions), the friend settings and the worlds

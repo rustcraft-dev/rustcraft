@@ -1,5 +1,5 @@
 //! The account page: what the hub tells the launcher of the account it is signed in to, and the
-//! changes the page asks for. The same page as account.rustcraft.dev (`web/account`), read with
+//! changes the page asks for. The same page as rustcraft.dev/account/ (`web/account`), read with
 //! the game's session (`account.ron`) through the game's routes rather than the site's, which
 //! take only the site's cookie:
 //!
@@ -32,7 +32,7 @@ use crate::{
 
 /// The web admin, opened in the browser for an admin. Its sign-in ticket
 /// (`POST /v1/account/admin-ticket`) takes the site's cookie only: the admin asks to log in.
-pub const ADMIN_URL: &str = "https://admin.rustcraft.dev/admin/";
+pub const ADMIN_URL: &str = "https://hub.rustcraft.dev/admin/";
 
 /// The account, as `GET /v1/me` tells it.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
