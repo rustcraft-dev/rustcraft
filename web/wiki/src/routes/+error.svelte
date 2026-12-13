@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inWiki } from '#lib/paths.ts';
 	import { page } from '$app/state';
 </script>
 
@@ -8,7 +9,7 @@
 <p>
 	{#if page.status === 404}
 		Nothing lives at <code>{page.url.pathname}</code>. Try the search box at the top, or start from the
-		<a href="/">home page</a>, <a href="/items">all items</a> or <a href="/creatures">all creatures</a>.
+		<a href={inWiki('/')}>home page</a>, <a href={inWiki('/items')}>all items</a> or <a href={inWiki('/creatures')}>all creatures</a>.
 	{:else}
 		{page.error?.message}
 	{/if}

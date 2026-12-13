@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inWiki } from '#lib/paths.ts';
 	import Page from '#lib/components/Page.svelte';
 	import Slot from '#lib/components/Slot.svelte';
 	import type { PageProps } from './$types';
@@ -19,7 +20,7 @@
 	<ul class="biomes">
 		{#each data.biomes as b (b.href)}
 			<li>
-				<a href={b.href}>
+				<a href={inWiki(b.href)}>
 					<span class="swatch" style:background={b.colour}><Slot id={b.surface} link={false} /></span>
 					<span class="text">
 						<strong>{b.name}</strong>

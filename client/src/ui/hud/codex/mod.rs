@@ -1,7 +1,7 @@
 //! The Codex: the game's own wiki, a tab of the Journal (`ui/menus/journal.rs`). Its sections list the items, the
 //! creatures, the biomes, the status effects and the guides; a page says what the tables of the
 //! game and the `codex.*` texts of the languages say of one of them, in the language of the game.
-//! The same texts make wiki.rustcraft.dev.
+//! The same texts make the wiki, at rustcraft.dev/wiki.
 //!
 //! The key of the Journal opens it during gameplay when it was the tab seen last, and the item
 //! browser opens it on the page of an item (`OpenCodex`). A link of a page opens another, the page
@@ -24,7 +24,7 @@ pub use screen::*;
 pub const CODEX_TITLE: &str = "codex.title";
 
 /// The address of the wiki on the web, whose pages have the same paths as these.
-pub const WIKI_URL: &str = "https://wiki.rustcraft.dev";
+pub const WIKI_URL: &str = "https://rustcraft.dev/wiki";
 
 /// A part of the Codex, with its list of pages.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]

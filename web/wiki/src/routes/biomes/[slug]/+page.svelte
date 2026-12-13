@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inWiki } from '#lib/paths.ts';
 	import Page from '#lib/components/Page.svelte';
 	import Infobox from '#lib/components/Infobox.svelte';
 	import Slot from '#lib/components/Slot.svelte';
@@ -49,9 +50,9 @@
 
 	{#if data.parents.length || data.border}
 		<p>
-			{#if data.border}It forms the border of <a href={data.border.href}>{data.border.name}</a>.{/if}
+			{#if data.border}It forms the border of <a href={inWiki(data.border.href)}>{data.border.name}</a>.{/if}
 			{#each data.parents as p (p.href)}
-				It appears inside or above <a href={p.href}>{p.name}</a>.
+				It appears inside or above <a href={inWiki(p.href)}>{p.name}</a>.
 			{/each}
 		</p>
 	{/if}
@@ -97,10 +98,10 @@
 		<h2>Nearby biomes</h2>
 		<ul>
 			{#each data.subBiomes as s (s.href)}
-				<li><a href={s.href}>{s.name}</a> takes {percent(s.share)} of it, in patches.</li>
+				<li><a href={inWiki(s.href)}>{s.name}</a> takes {percent(s.share)} of it, in patches.</li>
 			{/each}
 			{#each data.altitude as a (a.href)}
-				<li>Above height {a.height}, it becomes <a href={a.href}>{a.name}</a>.</li>
+				<li>Above height {a.height}, it becomes <a href={inWiki(a.href)}>{a.name}</a>.</li>
 			{/each}
 		</ul>
 	{/if}

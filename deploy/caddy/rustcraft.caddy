@@ -1,28 +1,15 @@
-# The sites of rustcraft.dev, one block per name (deploy/caddy/README.md): rustcraft.dev, wiki.,
-# play. and hub., and the old names that only redirect.
+# The sites of rustcraft.dev, one block per name (deploy/caddy/README.md): rustcraft.dev, play.
+# and hub., and the old names that only redirect.
 # The machine's /etc/caddy/Caddyfile imports this file from the site's checkout:
 #     import /srv/rustcraft/deploy/caddy/rustcraft.caddy
 # After a change: cd /srv/rustcraft && git pull --ff-only && caddy validate --config
 # /etc/caddy/Caddyfile && systemctl reload caddy
 
-# A static SvelteKit build: its pages, its hashed files kept for good, its own 404 page.
-(static) {
-	header Strict-Transport-Security "max-age=31536000"
-	encode zstd gzip
-	@immutable path /_app/immutable/*
-	header @immutable Cache-Control "public, max-age=31536000, immutable"
-	try_files {path} {path}.html {path}/index.html
-	file_server
-	handle_errors {
-		@missing expression {err.status_code} == 404
-		rewrite @missing /404.html
-		file_server
-	}
-}
-
 # rustcraft.dev: the showcase, built in place from web/site
-# (cd /srv/rustcraft/web/site && bun install && bun run build), and under it the account and the
-# state of the network, built in place from web/account and web/status the same way.
+# (cd /srv/rustcraft/web/site && bun install && bun run build), and under it the wiki, the account
+# and the state of the network. The account and the state are built in place from web/account and
+# web/status the same way; the wiki is built locally from web/wiki and copied with
+# rsync -az --delete web/wiki/build/ root@vps:/srv/rustcraft-wiki/
 rustcraft.dev {
 	header Strict-Transport-Security "max-age=31536000"
 	# The browser game moved to its own name (2026-12-12)
@@ -30,13 +17,28 @@ rustcraft.dev {
 	handle_path /play/* {
 		redir * https://play.rustcraft.dev{uri} permanent
 	}
-	# The player's account (web/account), which calls the hub's /v1/account/* from the browser
-	# (HUB_WEB_ORIGINS in hub/compose.yaml). /account/ is written in the launchers already
-	# installed (launcher/src/account.rs): never move it.
-	header /account* X-Robots-Tag "noindex, nofollow"
-	# A SvelteKit app built with the prefix (kit paths.base), which handle_path takes off before
-	# the folder is read; its 404 page is the block's handle_errors. Written out rather than as a
+	# The wiki (web/wiki), with the documentation for modders, hosts and contributors. A
+	# SvelteKit app built with the prefix (kit paths.base), which handle_path takes off before the
+	# folder is read; its 404 page is the block's handle_errors. Written out rather than as a
 	# snippet with arguments: the machine's Caddy (2.6) does not know {args[0]}.
+	redir /wiki /wiki/ permanent
+	# The player guide joined the other guides (2026-12-12); two of its pages were renamed
+	redir /wiki/play/controls /wiki/guides/keys permanent
+	redir /wiki/play/multiplayer /wiki/guides/play-together permanent
+	@old_play path_regexp old_play ^/wiki/play/(.*)$
+	redir @old_play /wiki/guides/{re.old_play.1} permanent
+	handle_path /wiki/* {
+		root * /srv/rustcraft-wiki
+		encode zstd gzip
+		@immutable path /_app/immutable/*
+		header @immutable Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} {path}.html {path}/index.html
+		file_server
+	}
+	# The player's account (web/account), under its prefix as the wiki, which calls the hub's
+	# /v1/account/* from the browser (HUB_WEB_ORIGINS in hub/compose.yaml). /account/ is written
+	# in the launchers already installed (launcher/src/account.rs): never move it.
+	header /account* X-Robots-Tag "noindex, nofollow"
 	redir /account /account/ permanent
 	handle_path /account/* {
 		root * /srv/rustcraft/web/account/build
@@ -100,6 +102,12 @@ rustcraft.dev {
 	# The 404 page of each app under a prefix: the path asked, before handle_path took the prefix
 	# off, says whose
 	handle_errors {
+		@wiki_missing expression `{err.status_code} == 404 && {http.request.orig_uri.path}.startsWith("/wiki/")`
+		handle @wiki_missing {
+			root * /srv/rustcraft-wiki
+			rewrite * /404.html
+			file_server
+		}
 		@account_missing expression `{err.status_code} == 404 && {http.request.orig_uri.path}.startsWith("/account/")`
 		handle @account_missing {
 			root * /srv/rustcraft/web/account/build
@@ -137,19 +145,6 @@ play.rustcraft.dev {
 	}
 }
 
-# wiki.rustcraft.dev: built locally from web/wiki and copied with
-# rsync -az --delete web/wiki/build/ root@vps:/srv/rustcraft-wiki/
-wiki.rustcraft.dev {
-	# The player guide joined the other guides (2026-12-12); two of its pages were renamed
-	redir /play/controls /guides/keys permanent
-	redir /play/multiplayer /guides/play-together permanent
-	handle_path /play/* {
-		redir * /guides{uri} permanent
-	}
-	root * /srv/rustcraft-wiki
-	import static
-}
-
 # The old names, redirected for good, the path kept (2026-12-13). They serve no file. Their DNS
 # records stay for these redirects only (deploy/cloudflare/README.md).
 account.rustcraft.dev {
@@ -160,13 +155,18 @@ status.rustcraft.dev {
 	redir https://rustcraft.dev/status{uri} permanent
 }
 
-# The documentation for developers is part of the wiki, at the same paths; the code page and the
-# state of the codebase are on rustcraft.dev
+# The wiki moved under rustcraft.dev (2026-12-13)
+wiki.rustcraft.dev {
+	redir https://rustcraft.dev/wiki{uri} permanent
+}
+
+# The documentation for developers is part of the wiki, at the same paths under /wiki; the code
+# page and the state of the codebase are on rustcraft.dev
 dev.rustcraft.dev {
 	redir /code https://rustcraft.dev/code/ permanent
 	redir /code/* https://rustcraft.dev/code/ permanent
 	redir /codebase.json https://rustcraft.dev/codebase.json permanent
-	redir https://wiki.rustcraft.dev{uri} permanent
+	redir https://rustcraft.dev/wiki{uri} permanent
 }
 
 # The web admin is back at hub.rustcraft.dev/admin/

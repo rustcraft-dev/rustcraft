@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inWiki } from '#lib/paths.ts';
 	import Page from '#lib/components/Page.svelte';
 	import Slot from '#lib/components/Slot.svelte';
 	import { ref } from '#lib/refs.ts';
@@ -82,7 +83,7 @@
 		<ul class="grid">
 			{#each g.items as i (i.id)}
 				<li>
-					<a href={ref(i.id)?.href}>
+					<a href={inWiki(ref(i.id)?.href ?? '#')}>
 						<Slot id={i.id} link={false} />
 						<span>{ref(i.id)?.name}</span>
 					</a>

@@ -1941,7 +1941,7 @@ update from the game or the web admin works either way. To deploy again a commit
 `rustcraft-probe` (`hub/probe`) tells the web admin's Machine page how the machine is, and reads
 only: the containers of the project (`rustcraft-hub-*`, `rustcraft-realm-*`: state, since when,
 image, memory) and the last lines of their logs, the disk of Docker's data, memory, load and
-uptime, the HTTP state of `rustcraft.dev`, `wiki.rustcraft.dev` and the hub's `/healthz` (asked
+uptime, the HTTP state of `rustcraft.dev`, `rustcraft.dev/wiki/` and the hub's `/healthz` (asked
 every minute), the dumps of step 12 and the sizes of the volumes. It runs no command and starts,
 stops or changes nothing: it reads Docker's API with GETs, `/proc` and the backups folder, and
 refuses any container name outside the project.

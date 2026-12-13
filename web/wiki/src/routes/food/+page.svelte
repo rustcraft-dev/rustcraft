@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inWiki } from '#lib/paths.ts';
 	import Page from '#lib/components/Page.svelte';
 	import Slot from '#lib/components/Slot.svelte';
 	import ItemLink from '#lib/components/ItemLink.svelte';
@@ -20,7 +21,7 @@
 		<strong>saturation</strong> is a hidden reserve that runs out first, so foods high in saturation keep
 		you full longer. You heal only while your hunger is at 18 or more, cannot sprint at 6 or less, and
 		starve at 0. You cannot eat with a full bar, unless the food gives an effect. See
-		<a href="/guides/health">health and hunger</a>.
+		<a href={inWiki('/guides/health')}>health and hunger</a>.
 	</p>
 
 	<div class="wide">
@@ -35,10 +36,10 @@
 						<td class="n">{f.hunger}</td>
 						<td class="n">{num(f.saturation)}</td>
 						<td>
-							{#if f.cooked}Smelt <ItemLink id={f.cooked} />{:else if f.crafted}<a href="/items/{f.id.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase()}">Crafted</a>{:else}Found{/if}
+							{#if f.cooked}Smelt <ItemLink id={f.cooked} />{:else if f.crafted}<a href={inWiki(`/items/${f.id.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase()}`)}>Crafted</a>{:else}Found{/if}
 						</td>
 						<td>
-							{#if f.effect}<a href="/effects#{f.effect.effect}">{f.effect.effect} {f.effect.level > 1 ? 'II' : 'I'}</a>, {duration(f.effect.seconds)}.{/if}
+							{#if f.effect}<a href={inWiki(`/effects#${f.effect.effect}`)}>{f.effect.effect} {f.effect.level > 1 ? 'II' : 'I'}</a>, {duration(f.effect.seconds)}.{/if}
 							{#if f.remains}Leaves a <ItemLink id={f.remains} />.{/if}
 						</td>
 					</tr>

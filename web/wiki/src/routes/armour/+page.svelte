@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inWiki } from '#lib/paths.ts';
 	import Page from '#lib/components/Page.svelte';
 	import Slot from '#lib/components/Slot.svelte';
 	import ItemLink from '#lib/components/ItemLink.svelte';
@@ -16,7 +17,7 @@
 
 	<p>
 		Put armour on in the four armour slots of your inventory. Each point absorbs 4 % of a blow, up to 20
-		points; with <a href="/enchanting">Protection</a> on top, no more than 90 % is ever absorbed. Every
+		points; with <a href={inWiki('/enchanting')}>Protection</a> on top, no more than 90 % is ever absorbed. Every
 		blow it softens wears each piece you wear by 1.
 	</p>
 	<p>

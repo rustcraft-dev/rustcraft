@@ -1,6 +1,6 @@
 # What is in the game
 
-What a player finds in Rustcraft, in a few lines each. The wiki (wiki.rustcraft.dev) and the
+What a player finds in Rustcraft, in a few lines each. The wiki (rustcraft.dev/wiki) and the
 Codex of the game (F1) tell each one in full.
 
 | Structures | Space |

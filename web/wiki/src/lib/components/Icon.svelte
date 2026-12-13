@@ -1,11 +1,12 @@
 <!-- An item's icon as the game draws it: its 16x16 texture grown without smoothing, or for a
      block of a whole cube, the cube seen from above at an angle. -->
 <script lang="ts">
+	import { inWiki } from '#lib/paths.ts';
 	import type { Ref } from '#lib/refs.ts';
 
 	let { r, size = 32 }: { r: Ref | undefined; size?: number } = $props();
 
-	const url = (path: string) => `url(/textures/${path})`;
+	const url = (path: string) => `url(${inWiki(`/textures/${path}`)})`;
 	// A grey texture tinted: the texture's own shape, in the colour multiplied with it
 	const paint = (path: string, tint: string | null) =>
 		tint
@@ -18,7 +19,7 @@
 </script>
 
 {#if r?.picture}
-	<span class="icon picture" style:--s="{size}px" style:background-image="url({r.picture})" aria-hidden="true"></span>
+	<span class="icon picture" style:--s="{size}px" style:background-image="url({inWiki(r.picture)})" aria-hidden="true"></span>
 {:else if !r || !side}
 	<span class="icon missing" style:--s="{size}px" aria-hidden="true" data-missing-ref="">?</span>
 {:else if r.cube}

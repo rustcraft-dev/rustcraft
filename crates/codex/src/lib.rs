@@ -1,4 +1,4 @@
-//! What the Codex, the game's own wiki, and wiki.rustcraft.dev show besides the tables of the
+//! What the Codex, the game's own wiki, and the wiki (rustcraft.dev/wiki) show besides the tables of the
 //! game: the markup of their texts. The texts themselves are in `assets/lang` (`codex.*`) and
 //! `assets/codex`, read when first needed from the data folder (`set_data_dir`), not embedded: an
 //! edit of a text rebuilds nothing.

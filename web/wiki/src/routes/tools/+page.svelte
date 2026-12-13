@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inWiki } from '#lib/paths.ts';
 	import Page from '#lib/components/Page.svelte';
 	import Slot from '#lib/components/Slot.svelte';
 	import ItemLink from '#lib/components/ItemLink.svelte';
@@ -50,7 +51,7 @@
 	<p>
 		Gold is the fastest of all, but lasts 32 blocks and harvests no more than wood. Bronze, made from
 		copper and tin, sits between stone and iron: it lasts longer than stone and harvests the same.
-		<a href="/enchanting">Efficiency</a> adds half the speed again per level, and Durability half the
+		<a href={inWiki('/enchanting')}>Efficiency</a> adds half the speed again per level, and Durability half the
 		durability.
 	</p>
 
@@ -63,7 +64,7 @@
 	<h2>Other tools</h2>
 	<ul>
 		<li><ItemLink id="FlintAndSteel" /> lights fires and campfires.</li>
-		<li><ItemLink id="FishingRod" />: see <a href="/guides/fishing">fishing</a>.</li>
+		<li><ItemLink id="FishingRod" />: see <a href={inWiki('/guides/fishing')}>fishing</a>.</li>
 		<li><ItemLink id="Bucket" /> carries water and lava, and milks cows.</li>
 		<li><ItemLink id="Compass" /> points to your bedroll; the <ItemLink id="DepthsCompass" /> to the Ember Mother's lair.</li>
 		<li><ItemLink id="PortalGun" /> opens a pair of portals on any flat wall, floor or ceiling, up to 32 blocks away.</li>

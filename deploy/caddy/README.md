@@ -1,25 +1,27 @@
 # Caddy
 
 `rustcraft.caddy` is the configuration of the sites of rustcraft.dev on the official machine,
-one block per name. Four names serve something:
+one block per name. Three names serve something:
 
 | Address | What | Served from |
 |---|---|---|
 | rustcraft.dev | the showcase (`web/site`) | `/srv/rustcraft/web/site/build` |
+| rustcraft.dev/wiki/ | the wiki, with the docs for modders, hosts and contributors (`web/wiki`) | `/srv/rustcraft-wiki` (copied by rsync) |
 | rustcraft.dev/account/ | the player's account (`web/account`) | `/srv/rustcraft/web/account/build` |
 | rustcraft.dev/status/ | the state of the network (`web/status`) | `/srv/rustcraft/web/status/build` |
-| wiki.rustcraft.dev | the wiki, with the docs for modders, hosts and contributors (`web/wiki`) | `/srv/rustcraft-wiki` (copied by rsync) |
 | play.rustcraft.dev | the browser game (`web/play`) | `/srv/rustcraft-play/current` |
 | hub.rustcraft.dev | the hub's API, and its web admin at `/admin/` | the hub |
 
-The account and the status are SvelteKit apps of their own, built with their prefix
-(`paths.base`): Caddy takes the prefix off before reading their folder and gives each its own
-`404.html` (the snippet `prefixed` and the block's `handle_errors`). `/account/` is written in
+The wiki, the account and the status are SvelteKit apps of their own, built with their prefix
+(`paths.base`): Caddy takes the prefix off before reading their folder (`handle_path`, one block
+each: the machine's Caddy 2.6 has no snippets with arguments) and gives each its own `404.html`
+(the block's `handle_errors`). `/account/` is written in
 the launchers already installed: it never moves.
 
 The old names only redirect, for good (301), the path kept: account.rustcraft.dev to
-`rustcraft.dev/account/`, status.rustcraft.dev to `rustcraft.dev/status/`, dev.rustcraft.dev to
-the same path on the wiki (but `/code` and `/codebase.json` to rustcraft.dev), and
+`rustcraft.dev/account/`, status.rustcraft.dev to `rustcraft.dev/status/`, wiki.rustcraft.dev to
+`rustcraft.dev/wiki/`, dev.rustcraft.dev to the same path under `rustcraft.dev/wiki/` (but `/code`
+and `/codebase.json` to rustcraft.dev), and
 admin.rustcraft.dev to hub.rustcraft.dev (`/` to `/admin/`).
 
 play.rustcraft.dev and hub.rustcraft.dev resolve straight to the machine (no proxy): the game

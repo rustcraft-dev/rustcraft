@@ -1,5 +1,6 @@
 <!-- The page of a section: its documents by group, with the first words of each. -->
 <script lang="ts">
+	import { inWiki } from '#lib/paths.ts';
 	import Page from '#lib/components/Page.svelte';
 	import type { PageProps } from './$types';
 
@@ -21,7 +22,7 @@
 		<ul class="docs">
 			{#each group.docs as doc (doc.href)}
 				<li>
-					<a href={doc.href}>{doc.title}</a>
+					<a href={inWiki(doc.href)}>{doc.title}</a>
 					<span>{doc.description}</span>
 				</li>
 			{/each}

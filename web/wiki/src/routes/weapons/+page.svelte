@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inWiki } from '#lib/paths.ts';
 	import Page from '#lib/components/Page.svelte';
 	import Slot from '#lib/components/Slot.svelte';
 	import ItemLink from '#lib/components/ItemLink.svelte';
@@ -17,7 +18,7 @@
 	<p>
 		A weapon hits hardest once it has recharged: a blow struck too soon does as little as a fifth of its
 		damage. Swords are quick, axes and the mace slow and heavy. Hold the attack button to strike again the
-		moment the weapon is ready. See <a href="/guides/combat">combat</a> for criticals, sweeps and armour.
+		moment the weapon is ready. See <a href={inWiki('/guides/combat')}>combat</a> for criticals, sweeps and armour.
 	</p>
 
 	<h2>Melee weapons</h2>
@@ -52,7 +53,7 @@
 		<dt><ItemLink id="Bow" /></dt>
 		<dd>
 			Hold to draw, up to one second, then release. A full draw does 9 damage, a quick one as little as 2;
-			<a href="/enchanting">Bow Power</a> adds 1 per level. Each shot uses an <ItemLink id="Arrow" />, and
+			<a href={inWiki('/enchanting')}>Bow Power</a> adds 1 per level. Each shot uses an <ItemLink id="Arrow" />, and
 			you walk slower while drawing.
 		</dd>
 		<dt><ItemLink id="Crossbow" /></dt>

@@ -1,4 +1,4 @@
-# wiki.rustcraft.dev
+# rustcraft.dev/wiki
 
 The players' wiki of Rustcraft, and the documentation for those who write mods, run a server or
 work on the code ([below](#modding-hosting-contributing)), built with SvelteKit and Bun like the
@@ -73,6 +73,10 @@ the same paths):
   Creatures are linked by their id too: `<ItemLink id="Gnawer" />`.
 - Numbers are numbers of the game: read them from the code, give them in seconds and blocks, and
   write for a player, not a programmer. Facts the code does not settle are left out.
+- The wiki is served under `/wiki/` (`paths.base` in `vite.config.ts`): write a link, an image or
+  a fetch of its own from the wiki's root, through `inWiki` (`src/lib/paths.ts`):
+  `href={inWiki('/items')}`. The data keeps the addresses from the wiki's root (`/items/apple`);
+  the components add the prefix when they draw them.
 - Content is in English, in sentence case.
 
 ## Creature portraits
@@ -87,32 +91,15 @@ blender -b -P web/wiki/scripts/render_creatures.py -- assets/models/animated ass
 
 ## Publishing
 
-`https://wiki.rustcraft.dev` is served by Caddy on the VPS (see `hub/README.md`) from
-`/srv/rustcraft-wiki`, behind Cloudflare. To publish, build here and copy the folder:
+`https://rustcraft.dev/wiki/` is served by Caddy on the VPS from `/srv/rustcraft-wiki`, behind
+Cloudflare (its block in `deploy/caddy/rustcraft.caddy`, under `rustcraft.dev`). To publish, build
+here and copy the folder:
 
 ```sh
 bun run build
 rsync -az --delete build/ root@<vps>:/srv/rustcraft-wiki/
 ```
 
-The block of `/etc/caddy/Caddyfile` (Caddy 2.6):
-
-```caddy
-wiki.rustcraft.dev {
-	header Strict-Transport-Security "max-age=31536000"
-	root * /srv/rustcraft-wiki
-	encode zstd gzip
-	@immutable path /_app/immutable/*
-	header @immutable Cache-Control "public, max-age=31536000, immutable"
-	try_files {path} {path}.html {path}/index.html
-	file_server
-	handle_errors {
-		@missing expression {err.status_code} == 404
-		rewrite @missing /404.html
-		file_server
-	}
-}
-```
-
-`try_files` serves `/items/iron-ingot` from `items/iron-ingot.html`; a page that does not exist
-gets `404.html`, which shows the wiki's own "No page here".
+Caddy takes `/wiki` off before reading the folder: `try_files` serves `/wiki/items/iron-ingot`
+from `items/iron-ingot.html`, and a page that does not exist gets `404.html`, which shows the
+wiki's own "No page here". The old address, `wiki.rustcraft.dev`, redirects there, path kept.

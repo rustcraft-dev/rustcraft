@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { inWiki } from '#lib/paths.ts';
+	import { WIKI } from '$ui/links.ts';
 	import Slot from '#lib/components/Slot.svelte';
 	import { NAV } from '#lib/nav.ts';
 	import type { PageProps } from './$types';
@@ -14,11 +16,11 @@
 	<meta property="og:title" content="Rustcraft Wiki" />
 	<meta property="og:description" content={description} />
 	<meta property="og:site_name" content="Rustcraft Wiki" />
-	<meta property="og:image" content="https://wiki.rustcraft.dev/images/world.webp" />
+	<meta property="og:image" content="{WIKI}/images/world.webp" />
 </svelte:head>
 
 <section class="hero">
-	<img src="/images/world.webp" alt="" width="1600" height="621" />
+	<img src={inWiki('/images/world.webp')} alt="" width="1600" height="621" />
 	<div class="text">
 		<h1>Rustcraft Wiki</h1>
 		<p>
@@ -26,10 +28,10 @@
 			night to the Ember Mother.
 		</p>
 		<p class="counts">
-			<a href="/items"><strong>{data.counts.items}</strong> items</a>
-			<a href="/crafting"><strong>{data.counts.recipes}</strong> recipes</a>
-			<a href="/creatures"><strong>{data.counts.creatures}</strong> creatures</a>
-			<a href="/biomes"><strong>{data.counts.biomes}</strong> biomes</a>
+			<a href={inWiki('/items')}><strong>{data.counts.items}</strong> items</a>
+			<a href={inWiki('/crafting')}><strong>{data.counts.recipes}</strong> recipes</a>
+			<a href={inWiki('/creatures')}><strong>{data.counts.creatures}</strong> creatures</a>
+			<a href={inWiki('/biomes')}><strong>{data.counts.biomes}</strong> biomes</a>
 		</p>
 		<p class="hint">Press <kbd>/</kbd> to search, in English or in French.</p>
 	</div>
@@ -38,8 +40,8 @@
 <div class="new">
 	<h2>New to the game?</h2>
 	<p>
-		Start with <a href="/guides/first-day">your first day</a>: wood, tools, a shelter and a bed before the first
-		night falls. Then follow <a href="/guides/progression">the progression</a> down to the depths.
+		Start with <a href={inWiki('/guides/first-day')}>your first day</a>: wood, tools, a shelter and a bed before the first
+		night falls. Then follow <a href={inWiki('/guides/progression')}>the progression</a> down to the depths.
 	</p>
 </div>
 
@@ -49,7 +51,7 @@
 		<ul>
 			{#each section.links as link (link.href)}
 				<li>
-					<a href={link.href}>
+					<a href={inWiki(link.href)}>
 						{#if link.icon}<Slot id={link.icon} link={false} />{/if}
 						<span><strong>{link.title}</strong>{#if link.blurb}<span>{link.blurb}</span>{/if}</span>
 					</a>

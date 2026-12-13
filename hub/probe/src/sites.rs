@@ -16,7 +16,7 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 /// The sites asked by default.
 pub const DEFAULT_SITES: [&str; 3] = [
     "https://rustcraft.dev",
-    "https://wiki.rustcraft.dev",
+    "https://rustcraft.dev/wiki/",
     "https://hub.rustcraft.dev/healthz",
 ];
 

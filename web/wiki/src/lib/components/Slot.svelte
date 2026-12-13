@@ -1,6 +1,7 @@
 <!-- A slot of the inventory, with an item or a family of items in it, and how many. A family
      shows each of its members in turn, as the item browser of the game does. -->
 <script lang="ts">
+	import { inWiki } from '#lib/paths.ts';
 	import { ref } from '#lib/refs.ts';
 	import Icon from './Icon.svelte';
 
@@ -19,7 +20,7 @@
 {#if !id}
 	<span class="slot" class:big aria-hidden="true"></span>
 {:else if link && r}
-	<a class="slot" class:big href={r.href} title={label} aria-label={label}>
+	<a class="slot" class:big href={inWiki(r.href)} title={label} aria-label={label}>
 		<Icon {r} size={big ? size * 1.5 : size} />
 		{#if count > 1}<span class="count">{count}</span>{/if}
 	</a>

@@ -22,7 +22,7 @@ the wiki's export of the game (`web/wiki/src/lib/data/game.json`).
 ## Its neighbours
 
 The other sites have their own folders, in the same look (`web/ui`): the wiki (`web/wiki`,
-wiki.rustcraft.dev, with the documentation for modders, hosts and contributors), the browser game
+`rustcraft.dev/wiki/`, with the documentation for modders, hosts and contributors), the browser game
 (`web/play`, play.rustcraft.dev), and two apps of their own served under this site's address by
 Caddy: the account (`web/account`, at `/account/`) and the server status (`web/status`, at
 `/status/`). Their links between them are full addresses (`web/ui/links.ts`): a link of this site

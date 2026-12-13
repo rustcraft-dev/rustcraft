@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inWiki } from '#lib/paths.ts';
 	import Page from '#lib/components/Page.svelte';
 	import Infobox from '#lib/components/Infobox.svelte';
 	import Slot from '#lib/components/Slot.svelte';
@@ -48,7 +49,7 @@
 	<Infobox title={name}>
 		{#snippet picture()}<Slot id={item.id} big link={false} size={48} />{/snippet}
 		<dt>Category</dt>
-		<dd><a href="/items?category={item.category}">{item.category}</a></dd>
+		<dd><a href={inWiki(`/items?category=${item.category}`)}>{item.category}</a></dd>
 		<dt>Stacks to</dt>
 		<dd>{item.maxStack}</dd>
 		{#if item.tool}
@@ -82,14 +83,14 @@
 		{#if item.foodEffect}
 			<dt>Effect</dt>
 			<dd>
-				<a href="/effects#{item.foodEffect.effect}">{item.foodEffect.effect}</a>
+				<a href={inWiki(`/effects#${item.foodEffect.effect}`)}>{item.foodEffect.effect}</a>
 				{item.foodEffect.level > 1 ? 'II' : 'I'}, {duration(item.foodEffect.seconds)}
 			</dd>
 		{/if}
 		{#if item.potion}
 			<dt>Effect</dt>
 			<dd>
-				<a href="/effects#{item.potion.effect}">{item.potion.effect}</a>{item.potion.seconds
+				<a href={inWiki(`/effects#${item.potion.effect}`)}>{item.potion.effect}</a>{item.potion.seconds
 					? `, ${duration(item.potion.seconds)}`
 					: ''}
 			</dd>
@@ -211,7 +212,7 @@
 				{/each}
 			</tbody>
 		</table>
-		<p>Creatures of the deeper tiers roll their loot more than once: see <a href="/guides/depths">the depths</a>.</p>
+		<p>Creatures of the deeper tiers roll their loot more than once: see <a href={inWiki('/guides/depths')}>the depths</a>.</p>
 	{/if}
 
 	{#if data.fishing.length}
@@ -221,7 +222,7 @@
 				A <ItemLink id="FishingRod" /> brings back {f.count > 1 ? `${f.count} of them` : 'one'} in
 				{percent((f.share * f.weight) / f.total)} of catches{f.night
 					? ', and only at night'
-					: ''}. See <a href="/guides/fishing">fishing</a>.
+					: ''}. See <a href={inWiki('/guides/fishing')}>fishing</a>.
 			</p>
 		{/each}
 	{/if}
@@ -281,7 +282,7 @@
 				</tbody>
 			</table>
 		</div>
-		<p>Each level of <a href="/enchanting">Efficiency</a> adds half the tool's speed again.</p>
+		<p>Each level of <a href={inWiki('/enchanting')}>Efficiency</a> adds half the tool's speed again.</p>
 	{/if}
 
 	{#if data.uses.length || item.smeltsInto || data.alchemyUses.length || data.modifier || item.fuelSeconds || data.eatenBy.length || data.repairs.length}
@@ -334,7 +335,7 @@
 		<h3>Feeding animals</h3>
 		<p>
 			{#each data.eatenBy as id, i (id)}{i ? (i === data.eatenBy.length - 1 ? ' and ' : ', ') : ''}<ItemLink {id} />{/each}
-			eat it from your hand: see <a href="/guides/animals">taming and breeding</a>.
+			eat it from your hand: see <a href={inWiki('/guides/animals')}>taming and breeding</a>.
 		</p>
 	{/if}
 
@@ -351,7 +352,7 @@
 		{#if data.enchantments.length}
 			<p>
 				It takes
-				{#each data.enchantments as e, i (e.id)}{i ? (i === data.enchantments.length - 1 ? ' and ' : ', ') : ''}<a href="/enchanting#{e.id}">{e.name}</a>{/each}
+				{#each data.enchantments as e, i (e.id)}{i ? (i === data.enchantments.length - 1 ? ' and ' : ', ') : ''}<a href={inWiki(`/enchanting#${e.id}`)}>{e.name}</a>{/each}
 				at an <ItemLink id="EngravingTable" />.
 			</p>
 		{/if}

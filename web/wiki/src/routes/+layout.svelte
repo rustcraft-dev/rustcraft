@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromWiki, inWiki } from '#lib/paths.ts';
 	import '@fontsource/pixelify-sans/500.css';
 	import '@fontsource/pixelify-sans/700.css';
 	import '@fontsource-variable/inter';
@@ -19,9 +20,10 @@
 	let menuOpen = $state(false);
 	afterNavigate(() => (menuOpen = false));
 
+	// The open page's address from the root of the wiki, as the links of NAV are written
+	const here = $derived(fromWiki(page.url.pathname));
 	const current = (href: string) =>
-		page.url.pathname === href ||
-		(href !== '/' && page.url.pathname.startsWith(href.replace(/\/$/, '') + '/'));
+		here === href || (href !== '/' && here.startsWith(href.replace(/\/$/, '') + '/'));
 
 	// Under a section (src/routes/[section=section]): its documents, and the headings of the open one
 	type Group = { title: string; links: { title: string; href: string }[] };
@@ -41,7 +43,7 @@
 
 <a class="skip" href="#content">Skip to the article</a>
 
-<SiteHeader origin={SITE} current="wiki" brand="Rustcraft Wiki" brandHref="/">
+<SiteHeader origin={SITE} current="wiki" brand="Rustcraft Wiki" brandHref={inWiki('/')}>
 	{#snippet extra()}<Search id="search" />{/snippet}
 </SiteHeader>
 
@@ -64,8 +66,8 @@
 				{#each section.links as link (link.href)}
 					<li>
 						<a
-							href={link.href}
-							aria-current={page.url.pathname === link.href || (current(link.href) && !openSection)
+							href={inWiki(link.href)}
+							aria-current={here === link.href || (current(link.href) && !openSection)
 								? 'page'
 								: undefined}>{link.title}</a
 						>
@@ -75,10 +77,10 @@
 								<ul class="docs">
 									{#each group.links as doc (doc.href)}
 										<li>
-											<a href={doc.href} aria-current={page.url.pathname === doc.href ? 'page' : undefined}
+											<a href={inWiki(doc.href)} aria-current={here === doc.href ? 'page' : undefined}
 												>{doc.title}</a
 											>
-											{#if page.url.pathname === doc.href && headings.length > 1}
+											{#if here === doc.href && headings.length > 1}
 												<ul class="toc">
 													{#each headings as h (h.id)}
 														<li><a href="#{h.id}">{h.text}</a></li>

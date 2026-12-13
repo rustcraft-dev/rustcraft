@@ -11,6 +11,7 @@
 import { Marked, type Tokens } from 'marked';
 import { REPO } from '$ui/links.ts';
 import { SECTIONS, type NavGroup, type SectionKey } from '#lib/sections.ts';
+import { inWiki } from '#lib/paths.ts';
 
 /** Where a link to the rest of the repository goes. */
 const BLOB = `${REPO}/blob/main/`;
@@ -219,9 +220,9 @@ export function rewrite(href: string, from: string, image: boolean): string {
 	const folder = file === '' || file.endsWith('/');
 	const readme = (folder ? file : `${file}/`) + 'README.md';
 	const page = pageOf.get(file) ?? pageOf.get(readme);
-	if (page) return page + anchor;
+	if (page) return inWiki(page) + anchor;
 	const play = PLAY_FILE.exec(file);
-	if (play) return `/guides/${slugOf(play[1])}${anchor}`;
+	if (play) return inWiki(`/guides/${slugOf(play[1])}`) + anchor;
 	if (folder) file = file.replace(/\/$/, '');
 	return (folder ? TREE : BLOB) + file + anchor;
 }

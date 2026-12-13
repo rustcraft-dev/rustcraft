@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inWiki } from '#lib/paths.ts';
 	import Page from '#lib/components/Page.svelte';
 	import Slot from '#lib/components/Slot.svelte';
 	import Recipe from '#lib/components/Recipe.svelte';
@@ -128,7 +129,7 @@
 			{/each}
 		</tbody>
 	</table>
-	<p>Experience comes from beating hostiles, mining coal and diamonds, smelting and fishing: see <a href="/guides/progression">progression</a>.</p>
+	<p>Experience comes from beating hostiles, mining coal and diamonds, smelting and fishing: see <a href={inWiki('/guides/progression')}>progression</a>.</p>
 </Page>
 
 <style>

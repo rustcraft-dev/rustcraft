@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inWiki } from '#lib/paths.ts';
 	import Page from '#lib/components/Page.svelte';
 	import Infobox from '#lib/components/Infobox.svelte';
 	import Slot from '#lib/components/Slot.svelte';
@@ -33,7 +34,7 @@
 	{#snippet icon()}<Slot id="mob:{mob.id}" big link={false} />{/snippet}
 
 	<Infobox title={name}>
-		{#snippet picture()}{#if data.portrait}<img class="portrait" src="/creatures/{mob.id}.png" alt="A {name.toLowerCase()}, as the game draws it" width="220" height="220" />{:else}<Slot id="mob:{mob.id}" big link={false} size={48} />{/if}{/snippet}
+		{#snippet picture()}{#if data.portrait}<img class="portrait" src={inWiki(`/creatures/${mob.id}.png`)} alt="A {name.toLowerCase()}, as the game draws it" width="220" height="220" />{:else}<Slot id="mob:{mob.id}" big link={false} size={48} />{/if}{/snippet}
 		<dt>Kind</dt>
 		<dd>{kind}</dd>
 		<dt>Health</dt>
@@ -62,7 +63,7 @@
 			<tbody>
 				{#each data.habitats as h (h.href)}
 					<tr>
-						<td><a href={h.href}>{h.name}</a></td>
+						<td><a href={inWiki(h.href)}>{h.name}</a></td>
 						<td class="n">{range(h.fewest, h.most)}</td>
 						<td class="n">{percent(h.chance)}</td>
 					</tr>
@@ -81,12 +82,12 @@
 		<p>
 			Each coat has its own average speed and endurance at a gallop; a wild horse is born within 1 block a
 			second and 2 seconds of them. Its jump is drawn apart, from 1.3 to 3.2 blocks. See
-			<a href="/guides/animals">riding</a>.
+			<a href={inWiki('/guides/animals')}>riding</a>.
 		</p>
 		<ul class="coats">
 			{#each COATS as c (c.name)}
 				<li>
-					<img src="/creatures/{c.model}.png" alt="A {c.name.toLowerCase()} horse" width="128" height="128" />
+					<img src={inWiki(`/creatures/${c.model}.png`)} alt="A {c.name.toLowerCase()} horse" width="128" height="128" />
 					<strong>{c.name}</strong>
 					<span>{c.speed} blocks/s, {c.endurance} s</span>
 				</li>
@@ -122,7 +123,7 @@
 		{#if mob.hostile && !mob.boss}
 			<p>
 				In the Depths its loot is rolled one and a half times on average and twice in the Furnace,
-				with a chance of iron, gold or a diamond on top: see <a href="/guides/depths">the depths</a>.
+				with a chance of iron, gold or a diamond on top: see <a href={inWiki('/guides/depths')}>the depths</a>.
 			</p>
 		{:else if mob.animal}
 			<p>A young one drops nothing.</p>
@@ -148,7 +149,7 @@
 				{/each}
 			</tbody>
 		</table>
-		<p>The stock comes back each sunrise. See <a href="/guides/trading">villagers and trade</a>.</p>
+		<p>The stock comes back each sunrise. See <a href={inWiki('/guides/trading')}>villagers and trade</a>.</p>
 	{/if}
 </Page>
 

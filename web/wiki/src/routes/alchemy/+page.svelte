@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inWiki } from '#lib/paths.ts';
 	import Page from '#lib/components/Page.svelte';
 	import Slot from '#lib/components/Slot.svelte';
 	import Recipe from '#lib/components/Recipe.svelte';
@@ -67,7 +68,7 @@
 					<tr>
 						<td><ItemLink id={p.result} /></td>
 						<td><ItemLink id={p.ingredient} /></td>
-						<td><a href="/effects#{p.potion.effect}">{EFFECT[p.potion.effect] ?? p.potion.effect}</a></td>
+						<td><a href={inWiki(`/effects#${p.potion.effect}`)}>{EFFECT[p.potion.effect] ?? p.potion.effect}</a></td>
 						<td class="n">{p.potion.seconds ? duration(p.potion.seconds) : 'Instant'}</td>
 						<td>{p.potion.longer ? duration(p.potion.seconds * 2) : '–'}</td>
 						<td>{p.potion.stronger ? (p.potion.seconds ? `II, ${duration(p.potion.seconds / 2)}` : 'II') : '–'}</td>
@@ -88,6 +89,6 @@
 	<p>
 		A stronger effect replaces a weaker one; at the same level, the longer time is kept. A <ItemLink
 			id="MilkBucket"
-		/> clears every effect, and so does death. See <a href="/effects">status effects</a>.
+		/> clears every effect, and so does death. See <a href={inWiki('/effects')}>status effects</a>.
 	</p>
 </Page>

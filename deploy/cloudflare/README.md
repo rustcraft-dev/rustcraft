@@ -23,9 +23,9 @@ update along with any change made there.
 - `play` cannot be proxied: the game servers speak UDP. `hub` is not, nor the web admin it
   serves at `hub.rustcraft.dev/admin/`: the hub limits sign-ups and logins per client address,
   which a proxy would replace with its own (`hub/README.md`, step 1).
-- `account`, `status`, `dev` and `admin` are old names kept for their redirects only (since
-  2026-12-13): Caddy sends them, path kept, to `rustcraft.dev/account/`, `rustcraft.dev/status/`,
-  the wiki and `hub.rustcraft.dev` (`deploy/caddy/rustcraft.caddy`). Nothing is logged in on
+- `wiki`, `account`, `status`, `dev` and `admin` are old names kept for their redirects only
+  (since 2026-12-13): Caddy sends them, path kept, to `rustcraft.dev/wiki/` (`wiki` and
+  `dev`), `rustcraft.dev/account/`, `rustcraft.dev/status/` and `hub.rustcraft.dev` (`deploy/caddy/rustcraft.caddy`). Nothing is logged in on
   them any more, so `admin` is proxied like the others.
 - The domain sends and receives no mail: a null MX, an SPF and a DMARC that refuse everything,
   and an empty DKIM key. Replace them if an address `@rustcraft.dev` is ever wanted (Email

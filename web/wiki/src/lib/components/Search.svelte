@@ -1,6 +1,7 @@
 <!-- The search box: it fetches the index on first use, then matches as you type. "/" focuses
      it, the arrows choose, Enter opens. -->
 <script lang="ts">
+	import { inWiki } from '#lib/paths.ts';
 	import { goto } from '$app/navigation';
 
 	// The prefix of its ids: the layout draws one in the header and one over the article on
@@ -16,7 +17,7 @@
 	let input: HTMLInputElement;
 
 	async function load() {
-		index ??= await (await fetch('/search.json')).json();
+		index ??= await (await fetch(inWiki('/search.json'))).json();
 		run();
 	}
 
@@ -62,7 +63,7 @@
 		results = [];
 		open = false;
 		input.blur();
-		goto(e.h);
+		goto(inWiki(e.h));
 	}
 
 	function keydown(ev: KeyboardEvent) {
@@ -116,14 +117,14 @@
 			{#each results as e, i (e.h)}
 				<li id="{id}-result-{i}" role="option" aria-selected={i === active}>
 					<a
-						href={e.h}
+						href={inWiki(e.h)}
 						onmousedown={(ev) => {
 							ev.preventDefault();
 							choose(e);
 						}}
 						onmouseenter={() => (active = i)}
 					>
-						{#if e.i}<span class="ic" style:background-image="url({e.i})"></span>{:else}<span class="ic"></span>{/if}
+						{#if e.i}<span class="ic" style:background-image="url({inWiki(e.i)})"></span>{:else}<span class="ic"></span>{/if}
 						<span class="t">{e.t}</span>
 						<span class="k">{e.k}</span>
 					</a>

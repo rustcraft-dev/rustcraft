@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inWiki } from '#lib/paths.ts';
 	import Page from '#lib/components/Page.svelte';
 	import Slot from '#lib/components/Slot.svelte';
 	import { ref } from '#lib/refs.ts';
@@ -36,7 +37,7 @@
 					{#each data.list.filter((m) => m.group === g) as m (m.id)}
 						<tr>
 							<td>
-								<a class="who" href={ref(`mob:${m.id}`)?.href}>
+								<a class="who" href={inWiki(ref(`mob:${m.id}`)?.href ?? '#')}>
 									<Slot id="mob:{m.id}" link={false} />
 									<span>{ref(`mob:${m.id}`)?.name}</span>
 								</a>
@@ -52,7 +53,7 @@
 	{/each}
 	<p>
 		Hostiles in the Depths have half again their health and damage, and twice in the Furnace: see
-		<a href="/guides/depths">the depths</a>.
+		<a href={inWiki('/guides/depths')}>the depths</a>.
 	</p>
 </Page>
 
