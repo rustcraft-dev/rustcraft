@@ -358,12 +358,13 @@ fn section(ui: &mut Ui, title: &str, extra: impl FnOnce(&mut Ui)) {
         pos2(rect.center().x, rect.top()),
         pos2(rect.right() - 14.0, rect.bottom()),
     );
-    ui.scope_builder(
+    // A child that takes no room: the cards go on under the title
+    let mut child = ui.new_child(
         UiBuilder::new()
             .max_rect(right)
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
-        extra,
     );
+    extra(&mut child);
 }
 
 fn toolbar(app: &mut App, ui: &mut Ui) {
@@ -987,6 +988,14 @@ impl Draft {
 
     pub fn valid(&self) -> bool {
         !self.name.trim().is_empty() && !self.fixed.is_empty()
+    }
+}
+
+/// Closes the page of an installation, as its Close does: only while nothing is changed. A
+/// change stays, with its bar to save or cancel it.
+pub fn close_unchanged(form: &mut Option<Draft>) {
+    if form.as_ref().is_some_and(|draft| !draft.changed()) {
+        *form = None;
     }
 }
 
@@ -1834,6 +1843,58 @@ mod tests {
         assert!(draft.changed());
         draft.fixed = String::new();
         assert!(!draft.valid(), "an installation runs a version");
+    }
+
+    #[test]
+    fn the_installations_tab_closes_an_unchanged_page_and_keeps_a_changed_one() {
+        let mut draft = Draft {
+            editing: Some("mine".into()),
+            name: "Mine".into(),
+            icon: BlockIcon::Grass,
+            fixed: "0.26.0".into(),
+            worlds: WorldsKind::Own,
+            share_with: String::new(),
+            args: String::new(),
+            policy: WorldPolicy::Ask,
+            more: false,
+            original: None,
+            confirm_delete: false,
+            delete_worlds: false,
+            reveal_delete: false,
+        };
+        draft.original = Some(draft.values());
+        let mut changed = draft_copy(&draft);
+        changed.name = "Renamed".into();
+        let mut form = Some(draft);
+        close_unchanged(&mut form);
+        assert!(form.is_none(), "back to the list");
+        let mut form = Some(changed);
+        close_unchanged(&mut form);
+        assert!(
+            form.is_some(),
+            "a change is never lost by a click on the tab"
+        );
+        let mut none = None;
+        close_unchanged(&mut none);
+        assert!(none.is_none());
+    }
+
+    fn draft_copy(draft: &Draft) -> Draft {
+        Draft {
+            editing: draft.editing.clone(),
+            name: draft.name.clone(),
+            icon: draft.icon,
+            fixed: draft.fixed.clone(),
+            worlds: draft.worlds,
+            share_with: draft.share_with.clone(),
+            args: draft.args.clone(),
+            policy: draft.policy,
+            more: draft.more,
+            original: draft.original.clone(),
+            confirm_delete: false,
+            delete_worlds: false,
+            reveal_delete: false,
+        }
     }
 
     #[test]

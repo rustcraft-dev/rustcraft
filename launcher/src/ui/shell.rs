@@ -130,6 +130,10 @@ fn game(app: &mut App, ui: &mut Ui, rect: Rect) {
                 (Tab::PatchNotes, t.tab_patch_notes),
             ] {
                 if widgets::tab(ui, label, app.tab == tab).clicked() {
+                    // Installations clicked again: an installation's page goes back to the list
+                    if app.tab == Tab::Installations && tab == Tab::Installations {
+                        installations::close_unchanged(&mut app.form);
+                    }
                     app.tab = tab;
                     if tab == Tab::PatchNotes {
                         app.notes_open = None;
