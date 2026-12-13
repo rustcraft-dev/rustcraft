@@ -61,16 +61,14 @@ sed -e "s/@VERSION@/$version/g" -e "s/@BUNDLE_VERSION@/$bundle_version/g" \
 printf 'APPL????' > "$app/Contents/PkgInfo"
 plutil -lint "$app/Contents/Info.plist" > /dev/null
 
-# The icon: an .iconset of every size iconutil knows, scaled down from the 512 px PNG (1024 px,
-# the @2x of 512, would only be scaled up: left out, macOS scales the 512 itself)
+# The icon: an .iconset of every size iconutil knows, from the 512 px PNG (the largest drawn)
 iconset=$work/rustcraft-launcher.iconset
 mkdir -p "$iconset"
 for size in 16 32 128 256 512; do
 	sips -z "$size" "$size" "$icon_png" --out "$iconset/icon_${size}x${size}.png" > /dev/null
+	# 512@2x (1024) scaled up from the 512: iconutil may refuse an iconset without it
 	double=$((size * 2))
-	if [ "$double" -le 512 ]; then
-		sips -z "$double" "$double" "$icon_png" --out "$iconset/icon_${size}x${size}@2x.png" > /dev/null
-	fi
+	sips -z "$double" "$double" "$icon_png" --out "$iconset/icon_${size}x${size}@2x.png" > /dev/null
 done
 iconutil --convert icns --output "$app/Contents/Resources/rustcraft-launcher.icns" "$iconset"
 
