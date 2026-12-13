@@ -13,7 +13,7 @@ pub const MEDIUM_FONT: &[u8] = include_bytes!("../../assets/fonts/Rubik-Medium.t
 pub enum Picture {
     Terrain,
     Village,
-    Caves,
+    Space,
     Multiplayer,
     Abyss,
 }
@@ -22,7 +22,7 @@ impl Picture {
     pub const ALL: [Picture; 5] = [
         Picture::Terrain,
         Picture::Village,
-        Picture::Caves,
+        Picture::Space,
         Picture::Multiplayer,
         Picture::Abyss,
     ];
@@ -37,9 +37,9 @@ impl Picture {
                 "bytes://village.jpg",
                 include_bytes!("../../assets/village.jpg"),
             ),
-            Picture::Caves => (
-                "bytes://caves.jpg",
-                include_bytes!("../../assets/caves.jpg"),
+            Picture::Space => (
+                "bytes://space.jpg",
+                include_bytes!("../../assets/space.jpg"),
             ),
             Picture::Multiplayer => (
                 "bytes://multiplayer.jpg",

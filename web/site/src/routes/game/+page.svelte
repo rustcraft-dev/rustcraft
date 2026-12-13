@@ -150,7 +150,7 @@
 	</div>
 </section>
 
-<section id="underground" class="layer pictured" style:--picture="url(/game/shots/caves.jpg)">
+<section id="underground" class="layer underground">
 	<div class="wrap">
 		<p class="depth">Below y 50</p>
 		<h2>Three tiers underground</h2>
@@ -199,8 +199,7 @@
 	</div>
 </section>
 
-<section id="sky" class="layer sky">
-	<div class="stars" aria-hidden="true"></div>
+<section id="sky" class="layer pictured right" style:--picture="url(/game/shots/space.jpg)">
 	<div class="wrap">
 		<p class="depth">Above y 400</p>
 		<h2>Up into space</h2>
@@ -597,44 +596,10 @@
 			linear-gradient(180deg, transparent 60%, rgb(11 12 16 / 0.6));
 	}
 
-	.sky {
+	.underground {
 		background:
-			radial-gradient(ellipse at 80% 120%, rgb(63 120 196 / 0.45), transparent 60%),
-			linear-gradient(180deg, #020306, #0a1226 70%, #14284a);
-	}
-	.stars {
-		position: absolute;
-		inset: 0;
-		opacity: 0.8;
-		background-image:
-			radial-gradient(1.5px 1.5px at 12% 18%, #fff 50%, transparent 51%),
-			radial-gradient(1px 1px at 28% 62%, #fff 50%, transparent 51%),
-			radial-gradient(2px 2px at 44% 30%, #f6cf86 50%, transparent 51%),
-			radial-gradient(1px 1px at 58% 12%, #fff 50%, transparent 51%),
-			radial-gradient(1.5px 1.5px at 72% 44%, #9cf2e4 50%, transparent 51%),
-			radial-gradient(1px 1px at 86% 22%, #fff 50%, transparent 51%),
-			radial-gradient(1px 1px at 92% 70%, #fff 50%, transparent 51%),
-			radial-gradient(1.5px 1.5px at 66% 80%, #fff 50%, transparent 51%),
-			radial-gradient(1px 1px at 6% 84%, #fff 50%, transparent 51%),
-			radial-gradient(1px 1px at 36% 90%, #fff 50%, transparent 51%);
-		background-size: 420px 420px;
-	}
-	.stars::after {
-		/* La Pâle: a grey moon of regolith, drawn in squares */
-		content: '';
-		position: absolute;
-		top: 14%;
-		right: 9%;
-		width: clamp(90px, 16vw, 220px);
-		aspect-ratio: 1;
-		background:
-			radial-gradient(circle at 30% 35%, #6f7178 0 12%, transparent 13%),
-			radial-gradient(circle at 65% 60%, #74767d 0 9%, transparent 10%),
-			radial-gradient(circle at 55% 25%, #7c7e85 0 6%, transparent 7%),
-			linear-gradient(135deg, #c9c7c0, #8f8e8a);
-		box-shadow:
-			0 0 60px rgb(201 199 192 / 0.25),
-			inset -16px -16px 0 rgb(0 0 0 / 0.22);
+			radial-gradient(ellipse at 85% 115%, rgb(227 89 63 / 0.28), transparent 58%),
+			linear-gradient(180deg, #0b0c10, #161012 70%, #241411);
 	}
 
 	.title {
@@ -724,9 +689,6 @@
 		}
 		.layer {
 			min-height: 0;
-		}
-		.stars::after {
-			opacity: 0.35;
 		}
 	}
 	@media (max-width: 520px) {

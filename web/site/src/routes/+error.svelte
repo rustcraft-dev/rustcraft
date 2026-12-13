@@ -11,7 +11,7 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<section class="lost" style:--picture="url(/game/shots/caves.jpg)">
+<section class="lost" style:--picture="url(/game/shots/space.jpg)">
 	<div class="wrap">
 		<p class="code">{page.status}</p>
 		<h1>{missing ? 'Nothing down here' : 'Something broke'}</h1>

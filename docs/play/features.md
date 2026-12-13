@@ -3,9 +3,9 @@
 What a player finds in Rustcraft, in a few lines each. The wiki (wiki.rustcraft.dev) and the
 Codex of the game (F1) tell each one in full.
 
-| Structures | Caves & lighting |
+| Structures | Space |
 | :---: | :---: |
-| ![A thatched village in an autumn forest by the water](../screenshots/structures.webp) | ![Two explorers above a lake of lava in a cavern of crystals](../screenshots/caves.webp) |
+| ![A thatched village in an autumn forest by the water](../screenshots/structures.webp) | ![A spaceship in orbit over the planet](../screenshots/space.webp) |
 
 | Multiplayer | Interface |
 | :---: | :---: |
