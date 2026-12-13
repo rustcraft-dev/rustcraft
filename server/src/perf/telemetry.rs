@@ -8,15 +8,19 @@
 //! Each second the loop's measures are drained (`super::take`) into a `Collector`, plain data;
 //! a thread of its own compresses and sends the batches, keeping 10 at most while the hub cannot
 //! take them, and waiting longer after each failure. Nothing goes to disk.
+//!
+//! A panic goes at once, with its stack (`POST /v1/telemetry/server-runs`), from the hook that
+//! tells it: the process may end right after.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
+use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bevy::prelude::*;
 use rustcraft_protocol::telemetry::{
-    gzip, Build, Measure, ServerBatch, ServerHeader, ServerMinuteSample, ServerSecondSample,
-    SlowTickSample, TELEMETRY_SCHEMA,
+    gzip, Build, Measure, Outcome, PanicReport, RunReport, ServerBatch, ServerHeader,
+    ServerMinuteSample, ServerSecondSample, SlowTickSample, TELEMETRY_SCHEMA,
 };
 use uuid::Uuid;
 
@@ -34,6 +38,11 @@ const BACKOFF_MAX: Duration = Duration::from_secs(600);
 const RATE_LIMITED_WAIT: Duration = Duration::from_secs(60);
 /// How long the last batch may take to go when the server stops.
 const LAST_BATCH_WAIT: Duration = Duration::from_secs(3);
+
+/// How long a panic holds its thread for the hub to take it.
+const PANIC_WAIT: Duration = Duration::from_secs(5);
+/// The panics of a run sent: one that comes back each tick must not hold them all.
+const MAX_PANICS: usize = 8;
 
 /// Whether a server with a realm link sends its telemetry: unless `RUSTCRAFT_TELEMETRY=0`.
 pub fn wanted() -> bool {
@@ -164,6 +173,27 @@ impl Collector {
         }
     }
 
+    /// The report of this run, to which its panics are added.
+    fn run_report(&self) -> RunReport {
+        let header = self.header.as_ref();
+        RunReport {
+            schema: TELEMETRY_SCHEMA,
+            run: self.session,
+            reporter: "server".into(),
+            started_at_ms: self.started_at_ms,
+            ended_at_ms: self.started_at_ms,
+            build: header.map(|h| h.build.clone()),
+            platform: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
+            session: Some(self.session),
+            context: header
+                .and_then(|h| h.game.clone())
+                .map(|game| ("game".to_string(), game))
+                .into_iter()
+                .collect(),
+            ..Default::default()
+        }
+    }
+
     /// The batch of what was added since the last one.
     pub fn batch(&mut self, ended: bool) -> ServerBatch {
         let summed = !self.work.is_empty() || !self.mods.is_empty() || !self.slow_ticks.is_empty();
@@ -213,6 +243,66 @@ impl Stats {
             max: at(1.),
         }
     }
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
+}
+
+/// `run` with one more panic, as it is sent.
+fn with_panic(run: &mut RunReport, panic: PanicReport) -> Vec<u8> {
+    run.ended_at_ms = panic.at_ms;
+    run.reason = panic.message.clone();
+    // the server ends with its main thread; the rest goes on
+    run.outcome = if panic.thread == "main" {
+        Outcome::Panic
+    } else {
+        Outcome::Running
+    };
+    run.panics.push(panic);
+    gzip(&serde_json::to_vec(run).unwrap_or_default())
+}
+
+/// From here on, sends the hub each panic of this process, after the hook in place told it.
+fn send_panics(link: RealmLink, run: RunReport) {
+    let run = Mutex::new(run);
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        previous(info);
+        let payload = info.payload();
+        let message = payload
+            .downcast_ref::<&str>()
+            .map(|s| s.to_string())
+            .or_else(|| payload.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "a panic".into());
+        let panic = PanicReport {
+            at_ms: now_ms(),
+            thread: std::thread::current().name().unwrap_or("unnamed").into(),
+            message,
+            location: info.location().map(|l| l.to_string()),
+            backtrace: std::backtrace::Backtrace::force_capture().to_string(),
+        };
+        let body = {
+            let mut run = run.lock().unwrap_or_else(|e| e.into_inner());
+            if run.panics.len() >= MAX_PANICS {
+                return;
+            }
+            with_panic(&mut run, panic)
+        };
+        let (done, sent) = channel();
+        let link = link.clone();
+        let spawned = std::thread::Builder::new()
+            .name("panic send".into())
+            .spawn(move || {
+                crate::hub::send_run_report(&link, body);
+                let _ = done.send(());
+            });
+        if spawned.is_ok() {
+            let _ = sent.recv_timeout(PANIC_WAIT);
+        }
+    }));
 }
 
 /// The cargo profile of the binary run: `target/<profile>/server`, or `unknown` (a release in
@@ -299,6 +389,9 @@ struct Telemetry {
 /// Turns telemetry on for the server of the realm `link`, of the game `game` of the network.
 pub fn plugin(app: &mut App, link: RealmLink, game: Option<String>) {
     shared::perf::set_enabled(true);
+    let now = Instant::now();
+    let collector = Collector::new(header(game), now, now_ms());
+    send_panics(link.clone(), collector.run_report());
     let (send, batches) = channel();
     let spawned = std::thread::Builder::new()
         .name("telemetry send".into())
@@ -307,13 +400,9 @@ pub fn plugin(app: &mut App, link: RealmLink, game: Option<String>) {
         warn!("Telemetry: cannot start its thread: {error}");
         return;
     }
-    let now = Instant::now();
-    let started_at_ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64);
     info!("Telemetry: the server sends its measures to its hub each minute");
     app.insert_resource(Telemetry {
-        collector: Collector::new(header(game), now, started_at_ms),
+        collector,
         send,
         last_second: now,
         last_batch: now,
@@ -509,6 +598,28 @@ mod tests {
             chunks_queued_for_send: 0,
             peak_chunk_channel_bytes: 0,
         }
+    }
+
+    #[test]
+    fn the_report_of_a_panic_keeps_those_before_it() {
+        let collector = Collector::new(header(), Instant::now(), 5);
+        let mut run = collector.run_report();
+        let panic = |thread: &str| PanicReport {
+            at_ms: 9,
+            thread: thread.into(),
+            message: "boom".into(),
+            location: None,
+            backtrace: "stack".into(),
+        };
+        let read = |body: &[u8]| -> RunReport {
+            serde_json::from_slice(&gunzip_limited(body, 1 << 20).unwrap()).unwrap()
+        };
+        let first = read(&with_panic(&mut run, panic("world gen")));
+        assert_eq!(first.outcome, Outcome::Running, "the server goes on");
+        let second = read(&with_panic(&mut run, panic("main")));
+        assert_eq!(second.outcome, Outcome::Panic);
+        assert_eq!((second.run, second.panics.len()), (first.run, 2));
+        assert_eq!(second.build, Some(header().build));
     }
 
     #[test]

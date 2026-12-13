@@ -419,8 +419,21 @@ fn realm_auth(link: &RealmLink) -> String {
 /// (`POST /v1/telemetry/server-batches`): the status of its answer, none when the call did not go
 /// through, and the wait its `Retry-After` asks for. It blocks for as long as the call.
 pub fn send_telemetry(link: &RealmLink, gzipped: Vec<u8>) -> (Option<u16>, Option<Duration>) {
+    post_telemetry(link, "server-batches", gzipped)
+}
+
+/// Sends it a gzipped `RunReport` the same way (`POST /v1/telemetry/server-runs`).
+pub fn send_run_report(link: &RealmLink, gzipped: Vec<u8>) -> Option<u16> {
+    post_telemetry(link, "server-runs", gzipped).0
+}
+
+fn post_telemetry(
+    link: &RealmLink,
+    what: &str,
+    gzipped: Vec<u8>,
+) -> (Option<u16>, Option<Duration>) {
     let answer = network_agent()
-        .post(format!("{}/v1/telemetry/server-batches", link.url))
+        .post(format!("{}/v1/telemetry/{what}", link.url))
         .header("Authorization", realm_auth(link))
         .header("Content-Type", "application/json")
         .header("Content-Encoding", "gzip")
