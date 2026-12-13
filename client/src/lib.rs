@@ -227,16 +227,15 @@ pub fn run() {
             ..default()
         });
     }
+    // In a page and on a phone, whose GPUs vary more than the game is tried on, what the GPU
+    // refuses is logged and left out (Bevy logs each error it catches), not the end of the game
+    #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+    app.insert_resource(bevy::render::error_handler::RenderErrorHandler(
+        |_, _, _| bevy::render::error_handler::RenderErrorPolicy::Ignore,
+    ));
+    // before the `AssetPlugin`
     #[cfg(target_arch = "wasm32")]
-    {
-        // in a page, a pipeline the browser refuses is logged and left out (Bevy logs each
-        // error it catches), not the end of the game
-        app.insert_resource(bevy::render::error_handler::RenderErrorHandler(
-            |_, _, _| bevy::render::error_handler::RenderErrorPolicy::Ignore,
-        ));
-        // before the `AssetPlugin`
-        web::register_pack_source(&mut app);
-    }
+    web::register_pack_source(&mut app);
     // Android: the assets come from the data folder, as on the desktop (`crates/android` writes
     // it out of the APK), not from the APK's assets, which Bevy reads there by default
     #[cfg(target_os = "android")]
