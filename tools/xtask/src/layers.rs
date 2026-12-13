@@ -17,7 +17,7 @@ type Layer<'a> = (&'a str, &'a [&'a str]);
 /// the client's tests run a server, the client never does.
 const LAYERS: &[Layer] = &[
     ("protocol", &["rustcraft-protocol"]),
-    ("core", &["rc_core"]),
+    ("core", &["rc_core", "rc_telemetry"]),
     ("game logic", &["shared"]),
     ("parts", &["codex", "rc_audio", "rc_modhost", "rc_perf"]),
     ("sides", &["client", "server"]),

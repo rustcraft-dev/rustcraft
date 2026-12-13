@@ -157,7 +157,9 @@ fn game_server(
 }
 
 /// Ticks the server `count` times, Ann's client sending each tick an input with no key held,
-/// as a player who does nothing: the server moves her (she falls when her floor goes).
+/// as a player who does nothing: the server moves her (she falls when her floor goes). Each
+/// second it says that it played the replay of the round, if there is one, as a client does by
+/// itself (`/replayed over`): the round waits for it.
 fn ticks(app: &mut App, count: u64) {
     for _ in 0..count {
         let now = app.world().resource::<server::ServerTime>().0;
@@ -169,6 +171,9 @@ fn ticks(app: &mut App, count: u64) {
                 ..Default::default()
             };
             server::testing::send_input(app, ANN, input);
+        }
+        if now.is_multiple_of(20) {
+            command(app, "replayed over");
         }
         app.update();
         if now.is_multiple_of(40) && std::env::var_os("BOTS_TRACE").is_some() {

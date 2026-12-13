@@ -1099,14 +1099,21 @@ mod at_work {
         }
 
         /// Updates the server until `done` holds, the news of the threads told meanwhile.
-        /// Claude Code runs beside it: past `LONGEST` it has failed.
+        /// Claude Code runs beside it: past `LONGEST` it has failed, if the world had its ticks
+        /// too, which a loaded machine takes longer to play.
         pub fn until(&mut self, mut done: impl FnMut(&mut Self) -> bool) -> Vec<ClaudeNews> {
             const LONGEST: std::time::Duration = std::time::Duration::from_secs(60);
+            const MOST_TICKS: u64 = 200 * shared::TICKS_PER_SECOND;
             let start = std::time::Instant::now();
+            let mut ticks = 0;
             let mut news = Vec::new();
             while !done(self) {
                 news.extend(self.news());
-                assert!(start.elapsed() < LONGEST, "never came: {news:?}");
+                ticks += 1;
+                assert!(
+                    start.elapsed() < LONGEST || ticks < MOST_TICKS,
+                    "never came: {news:?}"
+                );
                 std::thread::yield_now();
             }
             news.extend(self.news());
@@ -1783,8 +1790,13 @@ mod bodies {
     use crate::ServerWorldMap;
 
     /// A solo world in survival whose player asked Claude to play, the bodies played exactly.
+    /// No mob but those of the test: one that came by itself pushes a body off its work.
     fn desk() -> Desk {
         let mut desk = Desk::new("play with me");
+        desk.app.insert_resource(shared::world::WorldRules {
+            mob_spawning: false,
+            ..Default::default()
+        });
         desk.app
             .world_mut()
             .resource_mut::<ServerWorldMap>()

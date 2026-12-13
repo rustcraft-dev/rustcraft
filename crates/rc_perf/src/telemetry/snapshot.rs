@@ -205,8 +205,12 @@ mod tests {
     }
 
     #[test]
-    fn each_cause_calls_for_a_snapshot_a_minute_apart_three_a_session() {
-        let mut triggers = Triggers::new(Caps::default());
+    fn each_cause_calls_for_a_snapshot_apart_from_the_last_until_the_session_took_its_own() {
+        let mut triggers = Triggers::new(Caps {
+            per_session: 3,
+            per_day: 10,
+            gap: 60.,
+        });
         assert_eq!(triggers.check(&[second(1., 60)], &[], 0), None);
         assert_eq!(
             triggers.check(&[], &[event(2., hitch(100.))], 0),
@@ -279,15 +283,16 @@ mod tests {
     }
 
     #[test]
-    fn ten_a_day_at_most() {
+    fn a_day_takes_no_more_than_its_own() {
         let folder = tempfile::tempdir().unwrap();
         let day = "2026-12-03";
-        for _ in 0..10 {
+        let caps = Caps::default();
+        for _ in 0..caps.per_day {
             count_one(folder.path(), day);
         }
-        assert_eq!(taken_on(folder.path(), day), 10);
+        assert_eq!(taken_on(folder.path(), day), caps.per_day);
         assert_eq!(taken_on(folder.path(), "2026-12-04"), 0);
-        let mut triggers = Triggers::new(Caps::default());
+        let mut triggers = Triggers::new(caps);
         assert_eq!(
             triggers.check(
                 &[],

@@ -1522,6 +1522,9 @@ mod tests {
     fn a_pack_slow_on_average_is_told_once() {
         let mut pack = load("gameplay.wasm").unwrap();
         pack.average_ms = 0.0;
+        // The average, not one tick: on a loaded machine a call goes over the time of a tick,
+        // measured on the wall clock, which is told by a notice of its own
+        pack.tick_ms = 60_000;
         let now = Instant::now();
         for tick in 0..AVERAGE_TICKS * 2 {
             pack.call(&mut ServerWorldMap::default(), "test", |gameplay, store| {
