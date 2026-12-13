@@ -315,3 +315,74 @@ fn a_drag_scrolls_a_list_of_the_menus_without_clicking_the_button_it_began_on() 
     h.tap_at(at);
     h.wait_for(&L::lang(PRESS_A_KEY), SCREEN);
 }
+
+/// The thumb that breaks aims too, the stack leaves by a long press only, whatever the joystick
+/// does: the sprint holds Ctrl, which made of a drop the whole stack.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn one_thumb_breaks_and_aims_and_a_drop_while_sprinting_throws_one_item() {
+    let folder = GameFolder::new().with_peaceful_world("Thumbs").with_items(
+        "Thumbs",
+        "Tester",
+        &[(0, ItemId::Dirt, 5)],
+    );
+    let mut h = enter_world(folder, "Thumbs");
+    h.wait_until("the saved inventory", SERVER, |w| {
+        slot(w, 0) == Some((ItemId::Dirt, 5))
+    });
+    let (camera, _) = h.camera_and_player();
+    h.use_touch();
+    h.frames(30);
+
+    // A finger down on Break holds the left button, and turns the view as it goes on
+    let angle = |h: &Harness| h.world().get::<CameraController>(camera).unwrap().angle_x;
+    let strike = h.center_of(&L::role_lang(Role::Button, "touch.break"));
+    let before = angle(&h);
+    h.touch_down(1, strike);
+    let held = |h: &Harness| {
+        h.world()
+            .resource::<ButtonInput<MouseButton>>()
+            .pressed(MouseButton::Left)
+    };
+    assert!(held(&h));
+    assert_eq!(angle(&h), before);
+    let away = strike - Vec2::new(h.window_size().x * 0.2, 0.0);
+    h.touch_move(1, away);
+    assert_ne!(angle(&h), before, "the thumb on Break aims");
+    assert!(held(&h), "and breaks on");
+    h.touch_up(1, away);
+    assert!(!anything_pressed(h.world()));
+
+    // Two fingers that spread on the look side zoom
+    let at = look_point(&mut h);
+    let zoom = key_of(h.world(), GameAction::Zoom);
+    let zooms = |h: &Harness| h.world().resource::<ButtonInput<KeyCode>>().pressed(zoom);
+    let apart = Vec2::new(h.window_size().x * 0.04, 0.0);
+    h.touch_down(1, at);
+    h.touch_down(2, at - apart);
+    assert!(!zooms(&h));
+    h.touch_move(2, at - apart * 3.0);
+    assert!(zooms(&h), "two fingers apart zoom");
+    h.touch_up(2, at - apart * 3.0);
+    h.touch_up(1, at);
+    assert!(!anything_pressed(h.world()));
+
+    // Sprinting, a tap on Drop throws one item, a long press the rest
+    let thumb = stick_point(&mut h);
+    let far = thumb - Vec2::new(0.0, h.window_size().y * 0.25);
+    h.touch_down(3, thumb);
+    h.touch_move(3, far);
+    let sprint = key_of(h.world(), GameAction::Sprint);
+    assert!(h.world().resource::<ButtonInput<KeyCode>>().pressed(sprint));
+    h.tap(&L::role_lang(Role::Button, "touch.more"));
+    let drop = h.center_of(&L::role_lang(Role::Button, "touch.drop"));
+    h.tap_at(drop);
+    h.wait_until("one item thrown", SERVER, |w| {
+        slot(w, 0) == Some((ItemId::Dirt, 4))
+    });
+    h.touch_down(4, drop);
+    h.wait_until("the stack thrown", SERVER, |w| slot(w, 0).is_none());
+    h.touch_up(4, drop);
+    h.touch_up(3, far);
+    assert!(!anything_pressed(h.world()));
+}

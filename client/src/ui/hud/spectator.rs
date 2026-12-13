@@ -8,6 +8,7 @@ use bevy::prelude::*;
 use crate::camera::staging::{Spectating, SpectatorCamera, WatchMode};
 use crate::i18n::{tr, trf};
 use crate::input::data::GameAction;
+use crate::input::touch::ActiveInput;
 use crate::state::GameState;
 use crate::state::KeyMap;
 use crate::ui::assets::FONT_PATH;
@@ -64,11 +65,13 @@ pub fn draw_spectator_hint(
     roots: Query<(Entity, Ref<SpectatorHintRoot>)>,
     assets: Res<AssetServer>,
     key_map: Res<KeyMap>,
+    active: Res<ActiveInput>,
 ) {
     for (root, marker) in &roots {
         if !spectating.is_changed()
             && !camera.is_changed()
             && !key_map.is_changed()
+            && !active.is_changed()
             && !marker.is_added()
         {
             continue;
@@ -111,7 +114,15 @@ pub fn draw_spectator_hint(
                 ChildOf(root),
             ))
             .id();
-        let keys = keys_line(&camera.mode, &key_map);
+        let keys = if active.is_touch() {
+            let line = match camera.mode {
+                WatchMode::Free(_) => "spectator.touch.free",
+                _ => "spectator.touch",
+            };
+            tr(line).to_string()
+        } else {
+            keys_line(&camera.mode, &key_map)
+        };
         commands.spawn((
             text(
                 &tr("minigame.spectating").to_uppercase(),

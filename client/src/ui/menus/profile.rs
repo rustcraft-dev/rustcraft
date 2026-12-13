@@ -238,7 +238,7 @@ pub fn profile_plugin(app: &mut App) {
 }
 
 /// Whether the session is on the official network, where players have a profile.
-fn on_the_network(origin: Option<&SessionOrigin>) -> bool {
+pub fn on_the_network(origin: Option<&SessionOrigin>) -> bool {
     matches!(
         origin,
         Some(SessionOrigin::Server {

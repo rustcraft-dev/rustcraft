@@ -652,7 +652,7 @@ fn draw_stage_of(player: &Player, held: Option<ItemId>) -> Option<u8> {
 }
 
 /// How far `player` draws what it holds in `held`, from 0 to 1.
-fn power(player: &Player, held: Option<ItemId>) -> f32 {
+pub fn power(player: &Player, held: Option<ItemId>) -> f32 {
     let full = held.and_then(full_draw_ms).unwrap_or(1000);
     power_of(player.bow_draw_ms, full)
 }

@@ -13,7 +13,7 @@ use shared::players::Inventory;
 use super::{CellGestures, InventoryDialog, InventoryRoot};
 use crate::input::data::GameAction;
 use crate::input::keyboard::is_action_just_pressed;
-use crate::input::touch::{cursor_position, TouchCursor};
+use crate::input::touch::{cursor_position, Fingers, Mode, TouchCursor};
 use crate::network::buffered_client::CurrentFrameInputs;
 use crate::state::KeyMap;
 use crate::ui::hud::hotbar::Hotbar;
@@ -115,14 +115,15 @@ pub fn throw_carried_stack_system(
     }
 }
 
-/// Drop in the game throws one item of the selected hotbar slot, Ctrl+Drop its stack. Only
-/// during gameplay: not while a dialog is open or the player types.
+/// Drop in the game throws one item of the selected hotbar slot, Ctrl+Drop its stack, or a long
+/// press of its touch button: the fingers hold Ctrl to sprint. Only during gameplay: not while a dialog is open or the player types.
 pub fn drop_selected_item_system(
     keyboard_input: Res<ButtonInput<KeyCode>>,
     key_map: Res<KeyMap>,
     ui_mode: Res<UIMode>,
     inventory: Res<Inventory>,
     hotbar: Query<&Hotbar>,
+    fingers: Option<Res<Fingers>>,
     mut frame_inputs: ResMut<CurrentFrameInputs>,
 ) {
     if *ui_mode != UIMode::Closed
@@ -136,7 +137,10 @@ pub fn drop_selected_item_system(
     if !inventory.inner.contains_key(&hotbar.selected) {
         return;
     }
-    let all = keyboard_input.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
+    let all = match fingers.filter(|fingers| fingers.mode() != Mode::Off) {
+        Some(fingers) => fingers.drops_stack(),
+        None => keyboard_input.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]),
+    };
     frame_inputs
         .0
         .inventory_actions

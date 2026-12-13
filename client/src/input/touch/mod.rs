@@ -11,7 +11,11 @@
 
 mod controls;
 pub mod gesture;
+pub mod haptics;
+mod icons;
 pub mod overlay;
+pub mod settings;
+pub mod situation;
 
 use bevy::{
     camera::visibility::VisibilitySystems,
@@ -97,9 +101,14 @@ pub fn touch_plugin(app: &mut App) {
     app.init_resource::<ActiveInput>()
         .init_resource::<TouchCursor>()
         .init_resource::<Fingers>()
+        .init_resource::<situation::Situation>()
         .add_systems(
             PreUpdate,
-            (switch_active_input, controls::drive_fingers)
+            (
+                switch_active_input,
+                situation::read_situation,
+                controls::drive_fingers,
+            )
                 .chain()
                 .after(InputSystems)
                 // the mouse a finger moves in a dialog is picked in the same frame
@@ -114,6 +123,7 @@ pub fn touch_plugin(app: &mut App) {
                 .before(VisibilitySystems::VisibilityPropagate),
         );
     overlay::plugin(app);
+    haptics::plugin(app);
 }
 
 /// Starts the touch controls whatever is pressed (`--touch`).

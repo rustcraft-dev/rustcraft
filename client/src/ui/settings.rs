@@ -7,6 +7,7 @@ use shared::GameFolderPaths;
 
 use crate::constants::INTERFACE_SETTINGS_PATH;
 use crate::i18n::{tr, Language};
+use crate::input::touch::settings::TouchSettings;
 
 /// The UI scale the player asked for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -415,6 +416,8 @@ pub struct InterfaceSettings {
     /// Whether the tools of those who build the game show (the mini-game bench); chosen on the
     /// Interface tab. Read it with `developer_mode`.
     pub developer_mode: bool,
+    /// The touch controls, chosen on the Touch tab.
+    pub touch: TouchSettings,
 }
 
 /// Whether the work of Claude shows in the world: a run condition.
@@ -492,6 +495,10 @@ mod tests {
             mute_friends_online: true,
             hud: HudGaugeSettings::compact(),
             developer_mode: true,
+            touch: TouchSettings {
+                left_handed: true,
+                ..default()
+            },
         };
         write_interface_settings(&settings, &paths);
         let reloaded = load_interface_settings(&paths);

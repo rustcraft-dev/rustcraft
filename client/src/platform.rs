@@ -7,3 +7,45 @@ pub const IS_ANDROID: bool = cfg!(target_os = "android");
 /// Whether the fingers are the input the device is played with first: the touch controls show
 /// from the start, before any touch, and the hints of keyboard keys are left out.
 pub const TOUCH_FIRST: bool = IS_ANDROID;
+
+/// What only the Java side of Android can do, asked of the game's activity (`MainActivity`).
+#[cfg(target_os = "android")]
+pub mod activity {
+    use jni::objects::{JObject, JValue};
+    use jni::JNIEnv;
+
+    /// Calls `method` of the activity, which takes `argument` and returns nothing. A failure is
+    /// only logged: nothing the game does waits on it.
+    pub fn tell(method: &str, argument: i32) {
+        with_activity(|env, activity| {
+            env.call_method(activity, method, "(I)V", &[JValue::Int(argument)])
+                .map(|_| ())
+        });
+    }
+
+    /// The number `method` of the activity returns, 0 when it cannot be asked.
+    pub fn ask(method: &str) -> i32 {
+        with_activity(|env, activity| env.call_method(activity, method, "()I", &[])?.i())
+            .unwrap_or_default()
+    }
+
+    fn with_activity<T>(
+        call: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<T>,
+    ) -> Option<T> {
+        let app = bevy::android::ANDROID_APP.get()?;
+        // SAFETY: android-activity holds the VM and a global reference to the activity for as
+        // long as the app runs; the object made of it is not dropped as a local one
+        let result = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr().cast()) }.and_then(|vm| {
+            let mut env = vm.attach_current_thread_permanently()?;
+            let activity = unsafe { JObject::from_raw(app.activity_as_ptr().cast()) };
+            let result = call(&mut env, &activity);
+            if result.is_err() {
+                let _ = env.exception_clear();
+            }
+            result
+        });
+        result
+            .inspect_err(|err| log::warn!("The activity did not answer: {err}"))
+            .ok()
+    }
+}

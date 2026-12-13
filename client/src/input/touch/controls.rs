@@ -15,37 +15,38 @@ use bevy::{
         mouse::MouseMotion,
         touch::{TouchInput, TouchPhase},
     },
-    math::bounding::Aabb3d,
     picking::pointer::{Location, PointerAction, PointerId, PointerInput},
     prelude::*,
     ui_widgets::{Button as UiButton, ScrollArea, Scrollbar, Slider},
     window::{PrimaryWindow, WindowRef},
 };
-use shared::players::{blocks::aim, inventory::OFFHAND_SLOT, melee, Player, ViewMode};
-use shared::world::{aabb_ray_hit, ItemId};
 use web_time::Duration;
 
-use super::gesture::{self, Press, SLOP_VH, STICK_RADIUS_VH};
+use super::gesture::{self, Press, SLOP, STICK_RADIUS};
+use super::haptics::{Haptic, Haptics};
 use super::overlay::{Press as ButtonPress, TouchButton};
+use super::settings::TouchSettings;
+use super::situation::{Seat, Situation};
 use super::{ActiveInput, Mode, TouchCursor};
-use crate::camera::CameraController;
+use crate::camera::ViewSettings;
 use crate::constants::MAX_HOTBAR_SLOTS;
 use crate::input::data::GameAction;
-use crate::mob::Mob;
-use crate::player::CurrentPlayerMarker;
 use crate::state::{GameState, KeyMap};
 use crate::ui::hud::active_accessory::ActiveAccessorySlot;
-use crate::ui::hud::hotbar::{Hotbar, HOTBAR_KEYS};
+use crate::ui::hud::hotbar::HOTBAR_KEYS;
 use crate::ui::hud::{InventoryCell, UIMode};
-use crate::world::ClientWorldMap;
+use crate::ui::settings::InterfaceSettings;
 
-/// How far the camera turns for a finger dragged over the look side: pixels of the motion of the
-/// mouse for a logical pixel of the window, which the mouse sensitivity of the settings then
-/// turns into an angle, as for a mouse.
+/// How far the camera turns for a finger dragged over the look side: pixels of the motion of a
+/// mouse of sensitivity 1 for a logical pixel of the window.
 const LOOK_SCALE: f32 = 1.6;
-/// The share of the window's width, from its left edge, where a thumb that lands holds the
-/// joystick; elsewhere a finger looks.
+/// The share of it that stays while the crosshair is on a creature, with the help of the aim on.
+const ON_CREATURE: f32 = 0.6;
+/// The share of the window's width, from the edge of the thumb that walks, where a finger that
+/// lands holds the joystick; elsewhere a finger looks.
 const STICK_ZONE: f32 = 0.4;
+/// How much further apart than they landed two fingers on the look side zoom.
+const PINCH: f32 = 1.2;
 
 /// The fingers on the screen, what each does, and what they hold down.
 #[derive(Resource, Default)]
@@ -54,8 +55,14 @@ pub struct Fingers {
     mode: Mode,
     /// Whether the player sneaks, Sneak tapped once on foot.
     sneaking: bool,
+    /// Whether the joystick sprints.
+    sprinting: bool,
+    /// Whether the view is zoomed, Zoom tapped once.
+    zoomed: bool,
     /// Whether the group of More shows.
     more_open: bool,
+    /// Whether the Drop of this frame throws the whole stack, its button pressed long.
+    drops_stack: bool,
     /// The keys and the buttons the fingers held down in the last frame.
     keys: Vec<KeyCode>,
     buttons: Vec<MouseButton>,
@@ -74,18 +81,42 @@ impl Fingers {
         self.sneaking
     }
 
+    /// Whether the joystick sprints.
+    pub fn sprinting(&self) -> bool {
+        self.sprinting
+    }
+
+    /// Whether the Zoom of the group of More is on.
+    pub fn zooming(&self) -> bool {
+        self.zoomed
+    }
+
+    /// Whether the Drop pressed in this frame throws the whole stack.
+    pub fn drops_stack(&self) -> bool {
+        self.drops_stack
+    }
+
     /// Whether the group of More shows.
     pub fn more_open(&self) -> bool {
         self.more_open
     }
 
-    /// Where the thumb on the joystick landed, its middle, and where it is now, in logical
-    /// pixels of the window.
+    /// The middle of the joystick, where the thumb landed or pulled it, and where the thumb is
+    /// now, in logical pixels of the window.
     pub fn stick(&self) -> Option<(Vec2, Vec2)> {
         self.fingers
             .iter()
             .find(|finger| finger.role == Role::Stick)
-            .map(|finger| (finger.start, finger.position))
+            .map(|finger| (finger.centre, finger.position))
+    }
+
+    /// Where the finger that holds a mouse button down on the world is, in logical pixels of the
+    /// window.
+    pub fn pressing(&self) -> Option<Vec2> {
+        self.fingers.iter().find_map(|finger| match finger.role {
+            Role::Look { held: Some(_), .. } => Some(finger.position),
+            _ => None,
+        })
     }
 
     /// Whether a finger holds `button`.
@@ -93,6 +124,17 @@ impl Fingers {
         self.fingers
             .iter()
             .any(|finger| finger.role == Role::Button(button))
+    }
+
+    /// How far apart two fingers on the look side went, as a share of how far they landed.
+    fn pinch(&self) -> Option<f32> {
+        let at = |wanted: fn(&Role) -> bool| {
+            let finger = self.fingers.iter().find(|finger| wanted(&finger.role))?;
+            Some((finger.centre, finger.position))
+        };
+        let (look_from, look) = at(|role| matches!(role, Role::Look { .. }))?;
+        let (pinch_from, pinch) = at(|role| *role == Role::Pinch)?;
+        Some(look.distance(pinch) / look_from.distance(pinch_from).max(1.0))
     }
 
     fn has(&self, wanted: impl Fn(&Role) -> bool) -> bool {
@@ -112,6 +154,10 @@ struct Finger {
     /// How far from where it landed it went at most.
     travel: f32,
     role: Role,
+    /// The middle of the joystick it holds; where it was as the second finger of a pinch landed.
+    centre: Vec2,
+    /// Whether what its long press does on its button was done.
+    fired: bool,
     /// Whether it pressed a mouse button in this frame: the mouse stays where it landed for it.
     pressed_now: bool,
 }
@@ -121,13 +167,16 @@ enum Role {
     /// Does nothing until let go: it landed before the mode changed, on a widget that picking
     /// presses, on the hotbar, or beyond the fingers its mode takes.
     Idle,
-    /// The joystick, its middle where the thumb landed.
+    /// The joystick, its middle where the thumb landed, then pulled along by it.
     Stick,
     /// The look: a drag turns the camera, a tap clicks, a long press holds a button.
     Look {
         press: Press,
         held: Option<MouseButton>,
     },
+    /// The second finger on the look side, which spreads from the first to zoom.
+    Pinch,
+    /// A button; a drag from some of them turns the camera (`TouchButton::turns_the_view`).
     Button(TouchButton),
     /// The mouse, in a dialog: a tap is a left click, a long press holds the right button, a
     /// drag holds the left one, or scrolls the list it landed on, `scroll`, when along it.
@@ -154,12 +203,40 @@ pub(super) struct Context<'w, 's> {
     window: Query<'w, 's, (Entity, &'static Window), With<PrimaryWindow>>,
     ui_scale: Res<'w, UiScale>,
     key_map: Option<Res<'w, KeyMap>>,
+    situation: Res<'w, Situation>,
+    settings: Option<Res<'w, InterfaceSettings>>,
+    view: Option<Res<'w, ViewSettings>>,
 }
 
 impl Context<'_, '_> {
     /// The key of `action`: the first the player bound it to.
     fn key(&self, action: GameAction) -> Option<KeyCode> {
         self.key_map.as_ref()?.map.get(&action)?.first().copied()
+    }
+
+    fn touch(&self) -> TouchSettings {
+        self.settings
+            .as_ref()
+            .map_or_else(TouchSettings::default, |settings| settings.touch)
+            .bounded()
+    }
+
+    /// The motion of the mouse that turns the view as a finger dragged by `drag` in this frame
+    /// does, `unit` being that of the touch controls. The sensitivity of the mouse is undone: the
+    /// fingers have their own.
+    fn look(&self, drag: Vec2, unit: f32) -> Vec2 {
+        let settings = self.touch();
+        let mouse = self
+            .view
+            .as_ref()
+            .map_or(1.0, |view| view.mouse_sensitivity);
+        let help = if settings.aim_help && self.situation.on_creature {
+            ON_CREATURE
+        } else {
+            1.0
+        };
+        let boost = gesture::look_boost(drag.length() / unit, self.time.delta_secs());
+        drag * LOOK_SCALE * settings.sensitivity * help * boost / mouse.max(0.01)
     }
 }
 
@@ -288,107 +365,6 @@ impl Targets<'_, '_> {
     }
 }
 
-/// What the local player holds, and what it aims at.
-#[derive(SystemParam)]
-pub(super) struct Aim<'w, 's> {
-    player: Query<'w, 's, (&'static Player, &'static Transform), With<CurrentPlayerMarker>>,
-    camera:
-        Query<'w, 's, &'static Transform, (With<CameraController>, Without<CurrentPlayerMarker>)>,
-    mobs: Query<
-        'w,
-        's,
-        (&'static Mob, &'static Transform),
-        (Without<CameraController>, Without<CurrentPlayerMarker>),
-    >,
-    others: Query<'w, 's, &'static Player, Without<CurrentPlayerMarker>>,
-    hotbar: Query<'w, 's, &'static Hotbar>,
-    world: Option<Res<'w, ClientWorldMap>>,
-    view_mode: Option<Res<'w, ViewMode>>,
-    viewfinder: Option<Res<'w, crate::photo::Viewfinder>>,
-}
-
-impl Aim<'_, '_> {
-    /// The items in the main hand and in the off hand.
-    fn hands(&self) -> (Option<ItemId>, Option<ItemId>) {
-        let Ok((player, _)) = self.player.single() else {
-            return (None, None);
-        };
-        let selected = self.hotbar.single().map_or(0, |hotbar| hotbar.selected);
-        let item = |slot| player.inventory.inner.get(&slot).map(|stack| stack.item_id);
-        (item(selected), item(OFFHAND_SLOT))
-    }
-
-    fn flying(&self) -> bool {
-        self.player
-            .single()
-            .is_ok_and(|(player, _)| player.is_flying)
-    }
-
-    fn viewfinder_raised(&self) -> bool {
-        self.viewfinder
-            .as_ref()
-            .is_some_and(|viewfinder| viewfinder.raised())
-    }
-
-    /// The button a tap clicks now (`gesture::tap_button`).
-    fn tap_button(&self) -> MouseButton {
-        gesture::tap_button(self.aims_creature(), self.viewfinder_raised())
-    }
-
-    /// The button a long press holds now (`gesture::long_press_button`).
-    fn long_press_button(&self) -> MouseButton {
-        let (main, off) = self.hands();
-        gesture::long_press_button(
-            gesture::used_by_holding(main, off),
-            self.viewfinder_raised(),
-        )
-    }
-
-    /// Whether the crosshair is on a mob or another player within the reach of a blow, before
-    /// the block aimed at: what a left click strikes (`player::interactions`).
-    fn aims_creature(&self) -> bool {
-        let (Ok((player, at)), Ok(camera), Some(world), Some(view_mode)) = (
-            self.player.single(),
-            self.camera.single(),
-            self.world.as_deref(),
-            self.view_mode.as_deref(),
-        ) else {
-            return false;
-        };
-        let look = view_mode.look(camera);
-        let eye = match *view_mode {
-            ViewMode::FirstPerson => look.translation,
-            ViewMode::ThirdPerson | ViewMode::ThirdPersonFront => at.translation,
-        };
-        let (main, _) = self.hands();
-        let block =
-            aim(&world.blocks, &look, &at.translation, *view_mode, main).map(|target| target.bbox);
-        let (origin, direction) = (eye, look.forward().as_vec3());
-        let distance = |hitbox: &Aabb3d| {
-            aabb_ray_hit(hitbox, &origin, &direction, &direction.recip())
-                .map(|(hit, _)| hit.distance(origin))
-        };
-        let block = block.as_ref().and_then(distance);
-        let reach = melee::reach(main);
-        let riding = player.riding.as_ref().map(|riding| riding.mob);
-        self.mobs
-            .iter()
-            .filter(|(mob, _)| !mob.kind.is_projectile() && Some(mob.id) != riding)
-            .map(|(mob, at)| (at.translation, mob.kind.size() * mob.scale))
-            .chain(
-                self.others
-                    .iter()
-                    .filter(|other| !other.is_dead())
-                    .map(|other| {
-                        let size = Vec3::new(other.width, other.height, other.width);
-                        (other.position, size)
-                    }),
-            )
-            .filter_map(|(centre, size)| distance(&Aabb3d::new(centre, size / 2.0)))
-            .any(|hit| hit <= reach && block.is_none_or(|block| hit < block))
-    }
-}
-
 /// What the game reads of the fingers.
 #[derive(SystemParam)]
 pub(super) struct Outputs<'w> {
@@ -397,6 +373,7 @@ pub(super) struct Outputs<'w> {
     motion: MessageWriter<'w, MouseMotion>,
     pointer: MessageWriter<'w, PointerInput>,
     cursor: ResMut<'w, TouchCursor>,
+    haptics: ResMut<'w, Haptics>,
 }
 
 /// What the fingers press for this frame only, then let go.
@@ -416,11 +393,11 @@ pub(super) fn drive_fingers(
     mut fingers: ResMut<Fingers>,
     context: Context,
     targets: Targets,
-    aim: Aim,
     mut scrolls: Query<(&Node, &ComputedNode, &mut ScrollPosition), With<ScrollArea>>,
     mut out: Outputs,
 ) {
     let fingers = &mut *fingers;
+    let situation = *context.situation;
     let mode = Mode::of(
         *context.active,
         context.state.as_deref(),
@@ -435,6 +412,7 @@ pub(super) fn drive_fingers(
         fingers.pointer = None;
         if mode != Mode::Play {
             fingers.more_open = false;
+            fingers.zoomed = false;
         }
         if matches!(mode, Mode::Off | Mode::Menu) {
             fingers.sneaking = false;
@@ -448,12 +426,13 @@ pub(super) fn drive_fingers(
         touches.clear();
         return;
     };
-    let height = window.height();
-    let slop = SLOP_VH / 100.0 * height;
+    let unit = gesture::unit(window);
+    let slop = SLOP * unit;
     let ui_scale = context.ui_scale.0.max(0.01);
     let now = context.time.elapsed();
     let mut taps = Taps::default();
     let mut look = Vec2::ZERO;
+    fingers.drops_stack = false;
     // the fingers that began to scroll a list in this frame: picking forgets their press
     let mut scrolled: Vec<(u64, Vec2)> = Vec::new();
     let mut scroll = |area: Option<Entity>, by: Vec2| {
@@ -488,10 +467,23 @@ pub(super) fn drive_fingers(
                 touch.position,
                 window,
                 &targets,
-                &aim,
                 &context,
                 &mut taps,
             );
+            if matches!(role, Role::Button(_)) {
+                out.haptics.play(Haptic::Tick);
+            }
+            if role == Role::Pinch {
+                // the first finger neither taps nor holds any more
+                for finger in &mut fingers.fingers {
+                    if let Role::Look { press, .. } = &mut finger.role {
+                        if *press == Press::Pending {
+                            *press = Press::Dragged;
+                        }
+                        finger.centre = finger.position;
+                    }
+                }
+            }
             fingers.fingers.push(Finger {
                 id: touch.id,
                 start: touch.position,
@@ -500,6 +492,8 @@ pub(super) fn drive_fingers(
                 frames: 0,
                 travel: 0.0,
                 role,
+                centre: touch.position,
+                fired: false,
                 pressed_now: false,
             });
             continue;
@@ -507,15 +501,35 @@ pub(super) fn drive_fingers(
         let Some(index) = index else {
             continue;
         };
+        // two fingers that spread turn nothing: each turns the view by half
+        let share = if fingers.has(|role| *role == Role::Pinch) {
+            0.5
+        } else {
+            1.0
+        };
         let finger = &mut fingers.fingers[index];
+        let out_of_slop = finger.travel > slop;
+        let before = finger.position - finger.start;
         let delta = touch.position - finger.position;
         finger.position = touch.position;
         finger.travel = finger.travel.max(finger.position.distance(finger.start));
         let along = finger.position - finger.start;
         match &mut finger.role {
             Role::Look { press, .. } => {
-                look += delta;
+                // a long press turns at once: it aims at the next block
+                let drags = out_of_slop || *press == Press::Long;
+                look += gesture::look_of_drag(before, along, slop, drags) * share;
                 *press = press.advance(Duration::ZERO, 0, finger.travel, slop);
+            }
+            Role::Pinch => look += delta * share,
+            Role::Button(kind) if kind.turns_the_view() => {
+                // the wheel of the spells reads the finger from where it landed
+                let drags = out_of_slop || *kind == TouchButton::SpellWheel;
+                look += gesture::look_of_drag(before, along, slop, drags);
+            }
+            Role::Stick => {
+                finger.centre =
+                    gesture::stick_centre(finger.centre, finger.position, STICK_RADIUS * unit);
             }
             Role::Pointer {
                 press,
@@ -552,7 +566,7 @@ pub(super) fn drive_fingers(
         if matches!(touch.phase, TouchPhase::Ended | TouchPhase::Canceled) {
             let finger = fingers.fingers.remove(index);
             if touch.phase == TouchPhase::Ended {
-                lift(&finger, &aim, &mut taps);
+                lift(&finger, &context, &mut taps);
             }
         }
     }
@@ -566,7 +580,8 @@ pub(super) fn drive_fingers(
                 let was = *press;
                 *press = press.advance(held_for, finger.frames, finger.travel, slop);
                 if was != Press::Long && *press == Press::Long {
-                    *held = Some(aim.long_press_button());
+                    *held = Some(gesture::long_press_button(&situation));
+                    out.haptics.play(Haptic::Click);
                 }
             }
             Role::Pointer {
@@ -580,6 +595,17 @@ pub(super) fn drive_fingers(
                 if was != Press::Long && *press == Press::Long {
                     *held = Some(MouseButton::Right);
                     finger.pressed_now = true;
+                    out.haptics.play(Haptic::Click);
+                }
+            }
+            // a long press of Drop throws the whole stack
+            Role::Button(TouchButton::Action(GameAction::Drop)) if !finger.fired => {
+                let press = Press::Pending.advance(held_for, finger.frames, 0.0, slop);
+                if press == Press::Long {
+                    finger.fired = true;
+                    fingers.drops_stack = true;
+                    taps.keys.extend(context.key(GameAction::Drop));
+                    out.haptics.play(Haptic::Click);
                 }
             }
             _ => {}
@@ -587,20 +613,28 @@ pub(super) fn drive_fingers(
     }
 
     // What the fingers hold down
-    let flying = aim.flying();
-    if flying {
+    let flying = situation.flying;
+    if flying || situation.seat.is_some() {
         fingers.sneaking = false;
     }
-    let radius = STICK_RADIUS_VH / 100.0 * height;
+    let helm = matches!(situation.seat, Some(Seat::Helm | Seat::Ship));
+    let radius = STICK_RADIUS * unit;
+    let sprinted = std::mem::take(&mut fingers.sprinting);
+    let pinched = fingers.pinch().is_some_and(|spread| spread > PINCH);
     let mut keys: Vec<GameAction> = Vec::new();
     let mut buttons: Vec<MouseButton> = Vec::new();
     for finger in &fingers.fingers {
         match finger.role {
             Role::Stick => {
-                let offset = finger.position - finger.start;
+                let offset = finger.position - finger.centre;
                 keys.extend(gesture::stick_actions(offset, radius));
-                if gesture::stick_sprints(offset, radius) {
+                // at a helm the key of the sprint sinks: its own button presses it
+                if !helm && gesture::stick_sprints(offset, radius, sprinted) {
                     keys.push(GameAction::Sprint);
+                    fingers.sprinting = true;
+                    if !sprinted {
+                        out.haptics.play(Haptic::Tick);
+                    }
                 }
             }
             Role::Look {
@@ -611,6 +645,7 @@ pub(super) fn drive_fingers(
             } => buttons.push(button),
             Role::Button(kind) => match kind.press() {
                 ButtonPress::Held(action) => keys.push(action),
+                ButtonPress::Click(button) => buttons.push(button),
                 // in flight, Sneak is held to fly down
                 ButtonPress::Own if kind == TouchButton::Sneak && flying => {
                     keys.push(GameAction::FlyDown);
@@ -623,6 +658,9 @@ pub(super) fn drive_fingers(
     if mode == Mode::Play && fingers.sneaking {
         keys.push(GameAction::FlyDown);
     }
+    if mode == Mode::Play && (fingers.zoomed || pinched) {
+        keys.push(GameAction::Zoom);
+    }
     let keys: Vec<KeyCode> = keys
         .into_iter()
         .filter_map(|action| context.key(action))
@@ -632,7 +670,7 @@ pub(super) fn drive_fingers(
 
     if look != Vec2::ZERO {
         out.motion.write(MouseMotion {
-            delta: look * LOOK_SCALE,
+            delta: context.look(look, unit),
         });
     }
 
@@ -696,7 +734,6 @@ fn land(
     position: Vec2,
     window: &Window,
     targets: &Targets,
-    aim: &Aim,
     context: &Context,
     taps: &mut Taps,
 ) -> Role {
@@ -713,10 +750,17 @@ fn land(
     if let Some(kind) = targets.button(point) {
         match kind.press() {
             ButtonPress::Tap(action) => taps.keys.extend(context.key(action)),
-            ButtonPress::Held(_) => {}
+            ButtonPress::Held(_) | ButtonPress::Click(_) => {}
             ButtonPress::Own => match kind {
                 TouchButton::More => fingers.more_open = !fingers.more_open,
-                TouchButton::Sneak if !aim.flying() => fingers.sneaking = !fingers.sneaking,
+                // gets off the seat
+                TouchButton::Sneak if context.situation.seat.is_some() => {
+                    taps.keys.extend(context.key(GameAction::FlyDown));
+                }
+                TouchButton::Sneak if !context.situation.flying => {
+                    fingers.sneaking = !fingers.sneaking;
+                }
+                TouchButton::Action(GameAction::Zoom) => fingers.zoomed = !fingers.zoomed,
                 _ => {}
             },
         }
@@ -740,7 +784,13 @@ fn land(
     if targets.widget(point) {
         return Role::Idle;
     }
-    if position.x < window.width() * STICK_ZONE && !fingers.has(|role| *role == Role::Stick) {
+    let across = if context.touch().left_handed {
+        window.width() - position.x
+    } else {
+        position.x
+    };
+    let walks = across < window.width() * STICK_ZONE;
+    if walks && !fingers.has(|role| *role == Role::Stick) {
         return Role::Stick;
     }
     if !fingers.has(|role| matches!(role, Role::Look { .. })) {
@@ -749,14 +799,23 @@ fn land(
             held: None,
         };
     }
+    if !walks && !fingers.has(|role| *role == Role::Pinch) {
+        return Role::Pinch;
+    }
     Role::Idle
 }
 
 /// What a finger lifted from the screen does: a tap on the look side clicks the button of
-/// `Aim::tap_button`, a tap in a dialog clicks the left button where it landed.
-fn lift(finger: &Finger, aim: &Aim, taps: &mut Taps) {
+/// `gesture::tap_button`, a tap in a dialog clicks the left button where it landed, and Drop lets
+/// go of one item.
+fn lift(finger: &Finger, context: &Context, taps: &mut Taps) {
     match finger.role {
-        Role::Look { press, .. } if press.taps() => taps.buttons.push(aim.tap_button()),
+        Role::Look { press, .. } if press.taps() => {
+            taps.buttons.push(gesture::tap_button(&context.situation));
+        }
+        Role::Button(TouchButton::Action(GameAction::Drop)) if !finger.fired => {
+            taps.keys.extend(context.key(GameAction::Drop));
+        }
         Role::Pointer {
             press,
             scrolling: false,

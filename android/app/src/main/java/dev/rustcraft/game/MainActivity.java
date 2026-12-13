@@ -5,6 +5,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.text.InputType;
+import android.view.HapticFeedbackConstants;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -152,6 +153,18 @@ public class MainActivity extends GameActivity {
         MotionEvent copy = MotionEvent.obtain(event);
         copy.offsetLocation(-origin[0], -origin[1]);
         return copy;
+    }
+
+    /**
+     * A short vibration, as the game asks for it (`input/touch/haptics.rs`): 0 a tick, 1 a click,
+     * 2 a heavy one. The effects of the system, tuned for the phone's motor, which need no
+     * permission and follow the player's choice of touch feedback.
+     */
+    public void haptic(int kind) {
+        int effect = kind == 0 ? HapticFeedbackConstants.CLOCK_TICK
+                : kind == 1 ? HapticFeedbackConstants.VIRTUAL_KEY
+                : HapticFeedbackConstants.LONG_PRESS;
+        runOnUiThread(() -> mSurfaceView.performHapticFeedback(effect));
     }
 
     /**
