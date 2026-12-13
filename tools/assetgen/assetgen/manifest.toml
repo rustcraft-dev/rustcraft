@@ -194,7 +194,7 @@ outputs = [
 
 [targets.app_icon]
 kind = "icon"
-uses = "ImageMagick"
+uses = "rsvg-convert, ImageMagick"
 outputs = [
     "android/app/src/main/res/mipmap-hdpi/ic_launcher.png",
     "android/app/src/main/res/mipmap-mdpi/ic_launcher.png",
