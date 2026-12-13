@@ -81,6 +81,9 @@ pub const GOALS_TO_WIN: u32 = 5;
 pub const TIME_LIMIT_SECS: u64 = 600;
 /// The seconds a player waits in its pen after a fall or a death.
 pub const RESPAWN_SECS: u64 = 2;
+/// The seconds a side whose players all left has before the other wins by forfeit: both sides may
+/// be dropped a moment apart by the same cut, and then the goals decide.
+pub const FORFEIT_SECS: u64 = 2;
 /// The seconds everyone waits in its pen after a goal, once its replay played, and the last
 /// seconds of the point the replay shows.
 pub const GOAL_SECS: u64 = 2;

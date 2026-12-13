@@ -4,6 +4,8 @@
 //! hole at its back. Each goal puts everyone in the pen over its base while the last seconds of the
 //! point play again on every client (`Ctx::replay`), then the bridges go, and the next point
 //! starts from the bases. The first side to 5 goals wins, or the side with more after 10 minutes.
+//! A side whose players all left forfeits, unless the other side goes too within 2 s: then the
+//! goals decide.
 //!
 //! The players build only in the corridor (`players::set_build_zones`), the keystone at its middle
 //! left out; a fall into the void, or a death, waits 2 s in the pen; one's own goal scores
@@ -118,6 +120,8 @@ struct Passes {
     goals: [u32; 2],
     start: u64,
     fighters: Vec<Fighter>,
+    /// The tick the game ends at since a side lost its last player.
+    forfeit: Option<u64>,
     /// The fireballs in flight.
     flying: Vec<Flying>,
     /// What cracks and what fell of the road, in Footprints.
@@ -605,6 +609,7 @@ impl Game for Passes {
             goals: [0; 2],
             start: 0,
             fighters: Vec::new(),
+            forfeit: None,
             flying: Vec::new(),
             road: Road::default(),
             point: Point::default(),
@@ -699,6 +704,9 @@ impl Game for Passes {
                 through: None,
             })
             .collect();
+        // a side may have lost its players during the intro
+        let present = self.sides_present(ctx);
+        self.forfeit = (present != [true; 2]).then(|| ctx.now());
         for fighter in &self.fighters {
             // a death comes back in the pen, where `on_respawn` holds it
             let (feet, _) = common::pen(fighter.side, fighter.index, fighter.of);
@@ -778,12 +786,18 @@ impl Game for Passes {
         self.pen(ctx, index, until);
     }
 
+    fn on_leave(&mut self, ctx: &mut Ctx, _: PlayerId) {
+        if self.forfeit.is_none() && self.sides_present(ctx) != [true; 2] {
+            self.forfeit = Some(ctx.now() + common::FORFEIT_SECS * TICKS_PER_SECOND);
+        }
+    }
+
     fn is_over(&self, ctx: &Ctx) -> bool {
-        self.step == Step::Over || !self.sides_present(ctx).iter().all(|&here| here)
+        self.step == Step::Over || self.forfeit.is_some_and(|at| ctx.now() >= at)
     }
 
     fn results(&self, ctx: &Ctx) -> Vec<Standing> {
-        // a side whose players all left ranks after the other
+        // a side whose players all left ranks after the other; both gone, the goals decide
         let present = self.sides_present(ctx);
         let keys = [0, 1].map(|side| {
             self.goals[side]

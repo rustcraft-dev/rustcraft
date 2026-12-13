@@ -371,6 +371,13 @@ impl Game {
         );
     }
 
+    /// `player` leaves, or its connection is cut.
+    fn leave(&mut self, player: u64) {
+        self.world_map.players.remove(&player);
+        self.world_map.mod_events.push(ModEvent::Left(player));
+        self.mods.events(&mut self.world_map);
+    }
+
     /// The results the hub got, once.
     fn results(&mut self, hub: &testing::FakeHub, within: u64) -> Vec<(String, u64, bool, i64)> {
         self.tick(within);
@@ -956,4 +963,46 @@ fn in_footprints_the_road_falls_under_the_feet_and_comes_back_but_never_its_gold
     assert!(whole(&game));
     assert_eq!(game.count(1, orange), wool);
     assert!(game.mods.take_notices().is_empty(), "the pack still runs");
+}
+
+/// The public address of two players behind one box changed: the server dropped one, then the
+/// other, and the one dropped last won a game it was losing.
+#[test]
+fn when_a_cut_drops_both_sides_a_moment_apart_the_goals_decide() {
+    let content = content();
+    let hub = hub();
+    let mut game = Game::start(content.path(), &hub, &[(1, "ann"), (2, "bob")]);
+    game.ready(&[1, 2]);
+    game.drop_into(1, IN_GIVRE_GOAL);
+    game.until_at(2, BOB_START, 10);
+    game.leave(1);
+    game.tick(5);
+    assert!(hub.requests("POST /v1/network/results").is_empty());
+    game.leave(2);
+    assert_eq!(
+        game.results(&hub, 1),
+        [
+            (account(1).to_string(), 1, true, 1),
+            (account(2).to_string(), 2, false, 0),
+        ]
+    );
+}
+
+#[test]
+fn a_player_who_quits_the_pass_while_ahead_loses_to_the_one_who_stays() {
+    let content = content();
+    let hub = hub();
+    let mut game = Game::start(content.path(), &hub, &[(1, "ann"), (2, "bob")]);
+    game.ready(&[1, 2]);
+    game.drop_into(1, IN_GIVRE_GOAL);
+    game.until_at(2, BOB_START, 10);
+    game.leave(1);
+    // well within the time the game has left to run
+    assert_eq!(
+        game.results(&hub, 5 * 20),
+        [
+            (account(2).to_string(), 1, true, 0),
+            (account(1).to_string(), 2, false, 1),
+        ]
+    );
 }
