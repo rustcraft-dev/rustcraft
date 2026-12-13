@@ -4,7 +4,7 @@ use shared::world::{BlockId, ItemId};
 use crate::state::{GameSet, GameState};
 use crate::ui::hud::reticle::spawn_reticle;
 use celestial::{
-    celestial_light_system, setup_main_lighting, update_celestial_bodies,
+    celestial_light_system, setup_main_lighting, turn_the_stars, update_celestial_bodies,
     update_celestial_materials,
 };
 use time::{time_update_system, ClientTime};
@@ -168,7 +168,12 @@ pub fn world_plugin(app: &mut App) {
                 chunk_force_reload_system.after(GameSet::UiMode),
                 // from where the camera was just put (`vault_look::solar::sky`)
                 (
-                    (update_celestial_bodies, celestial_light_system).chain(),
+                    (
+                        update_celestial_bodies,
+                        turn_the_stars,
+                        celestial_light_system,
+                    )
+                        .chain(),
                     update_celestial_materials,
                     daylight_ambient_system,
                 )

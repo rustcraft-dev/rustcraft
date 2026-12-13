@@ -53,8 +53,8 @@ pub fn sun_factor(daylight: u8, weather: WeatherKind, sees_sky: bool) -> f32 {
 }
 
 /// What the sun gives a solar panel in the Void (`in_the_void`) that sees the sky, whatever the
-/// daylight and the weather (`docs/rfcs/electricity-aboard.md`, A5): no night, no weather, and
-/// twice the noon sun of the ground.
+/// daylight and the weather (`docs/rfcs/electricity-aboard.md`, A5): twice the noon sun of the
+/// ground, by the light of the sun where it is a body (`Solar::sunlight`).
 pub const VOID_SUN_FACTOR: f32 = 2.0;
 
 /// Whether `at` is in the Void of `world`: at or above its vault's `void_bottom`, where it has no

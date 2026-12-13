@@ -482,6 +482,8 @@ pub struct BodyState {
     pub mass: f32,
     /// About the centre of mass, in grid axes.
     pub inertia: Mat3,
+    /// The time of the planets (`PlanetClock::at`).
+    pub time: f64,
 }
 
 impl BodyState {
@@ -1007,7 +1009,7 @@ fn cruise_throttles(
         .into_iter()
         .sum();
     let wanted = wanted.normalize_or_zero();
-    let left = speed_limit(world, state.centre) - state.velocity.dot(wanted);
+    let left = speed_limit(world, state.centre, state.time) - state.velocity.dot(wanted);
     let faster = wanted * (left.max(0.0) / super::physics::STEP) - gravity_at(world, state.centre);
     Way::ALL.map(|way| {
         let full = group_thrust(grid, shares, way, running, state, world);
@@ -1273,6 +1275,7 @@ mod tests {
             spin: Vec3::ZERO,
             mass: vehicle.mass().mass,
             inertia: vehicle.mass().inertia,
+            time: 0.0,
         };
         apply(&grid, &controls, running, &state, world, &|_, _, _| None)
     }
@@ -1635,6 +1638,7 @@ mod tests {
             spin: Vec3::ZERO,
             mass: vehicle.mass().mass,
             inertia: vehicle.mass().inertia,
+            time: 0.0,
         };
         let fed = [(motor, 1.0)];
         let running = Running { fed: &fed, ..FULL };

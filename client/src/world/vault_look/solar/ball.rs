@@ -22,7 +22,7 @@ use bevy::render::render_resource::{
 use bevy::render::storage::ShaderBuffer;
 use bevy::shader::ShaderRef;
 use bevy::tasks::{block_on, futures_lite::future};
-use shared::world::solar::{sky_axis, Frame, Planet, Solar};
+use shared::world::solar::{hidden_share, sky_axis, Frame, Planet, Solar};
 use shared::world::{vertical_render_distance, TerrainNoises};
 use shared::{CHUNK_SIZE, DAY_DURATION_IN_TICKS};
 
@@ -58,7 +58,7 @@ const INSET: f32 = 34.;
 const NEAR: f32 = 24.;
 /// How many times farther than they are the planets are drawn from the Earth, for 32 km of the
 /// air of the physical sky, as much as it lays before anything, to lie before the nearest.
-const FARTHER: f32 = 9.;
+pub const FARTHER: f32 = 9.;
 /// How bright on screen white ground turned to the sun is with the physical sky, as the chunks
 /// under the sun of the day are, and without it.
 const SUNLIT: f32 = 4.2;
@@ -79,6 +79,7 @@ const EARTH_SIDE: usize = 512;
 #[cfg(target_arch = "wasm32")]
 const EARTH_SIDE: usize = 256;
 pub const PLANET_SIDE: usize = 256;
+const EARTH_KEPT: usize = 128;
 const CLOUD_SIDE: usize = 256;
 /// How many days the clouds of the Earth take to go around it.
 const CLOUD_DAYS: f64 = 5.;
@@ -305,6 +306,9 @@ pub struct BallBakes {
     /// of its maps, 0 until it is painted.
     pub earth: Option<Maps>,
     earth_side: usize,
+    /// What the Earth is painted from, at `EARTH_KEPT` texels a side at most: for its ball on the
+    /// maps.
+    earth_ground: (usize, Arc<Vec<Ground>>),
     earth_key: Option<EarthKey>,
     pub clouds: Option<Handle<Image>>,
     planets: Vec<Option<Maps>>,
@@ -346,6 +350,17 @@ impl BallBakes {
     pub fn ground(&self, rank: usize) -> Option<&Arc<Vec<Ground>>> {
         self.planets.get(rank)?.as_ref()?;
         self.grounds.get(rank)
+    }
+
+    /// What the Earth is painted from, and how many texels a side of it has, once it is.
+    pub fn earth_ground(&self) -> Option<(usize, &[Ground])> {
+        let (side, ground) = &self.earth_ground;
+        (*side > 0).then_some((*side, ground))
+    }
+
+    /// The same of the planet of rank `rank`.
+    pub fn planet_ground(&self, rank: usize) -> Option<(usize, &[Ground])> {
+        Some((PLANET_SIDE, self.ground(rank)?.as_slice()))
     }
 
     /// Paints `seen` over the planet of rank `rank`, unless a ground is being painted.
@@ -419,6 +434,9 @@ pub fn bake_system(
         bakes.baking = None;
         match bake {
             Bake::Earth(side) => {
+                let by = (side / EARTH_KEPT).max(1);
+                let kept = bake::thinned(&maps.ground, side, by);
+                bakes.earth_ground = (side / by, Arc::new(kept));
                 bakes.earth = Some(Maps::new(maps, side, &mut images));
                 bakes.earth_side = side;
             }
@@ -496,15 +514,20 @@ pub fn earth_params(sight: &Sight, sky: &Sky, light: Lighting, texel: f32) -> Ba
         // wholly wrapped, as the sky is from the ceiling
         Frame::Earth => {
             let up = sight.eye.with_y(solar.ceiling as f32);
-            solar.view(up, sight.time, sight.anchor).turn
+            solar.earth_turn(sight.time).inverse() * solar.view(up, sight.time, sight.anchor).turn
         }
-        _ => sight.view.turn,
+        _ => sight.to_ground(None),
+    };
+    let toward = sight.sun_from(solar.centre);
+    let toward = match sight.frame {
+        Frame::Earth => sky.sun.lerp(toward, sky.open).normalize(),
+        _ => toward,
     };
     let turns = (sight.time / (CLOUD_DAYS * DAY_DURATION_IN_TICKS as f64)).rem_euclid(1.);
     let drift = Quat::from_axis_angle(sky_axis(), -turns as f32 * std::f32::consts::TAU);
     BallParams {
         centre: sight.earth_ball(),
-        sun: sky.sun.extend(sun),
+        sun: toward.extend(sun),
         turn: turn.into(),
         clouds: drift.into(),
         air: EARTH_AIR.extend(1.),
@@ -555,6 +578,8 @@ pub fn under_the_ceiling(
 /// How much of the light of the sun a planet gets, as the camera sees it: the Earth's shadow
 /// falls on one near the camera, as on all that is around it; from afar the moon keeps its
 /// light through it, which else would go out each time it is full.
+///
+/// A ball too small to hide the whole of the sun there leaves it the rest of its light.
 fn unshadowed(sight: &Sight, planet: &Planet, sun: Vec3) -> f32 {
     let at = sight.planet(planet);
     let from = at - sight.earth();
@@ -567,7 +592,12 @@ fn unshadowed(sight: &Sight, planet: &Planet, sun: Vec3) -> f32 {
         1.
     };
     let far = at.distance(sight.eye) - planet.domain();
-    lit.lerp(1., smoothstep(0., 1500., far))
+    let wide = |radius: f32, far: f32| (radius / far.max(1.)).min(1.).asin();
+    let most = sight.sun_ball().map_or(1., |ball| {
+        let seen = wide(ball.w, ball.truncate().distance(at));
+        hidden_share(seen, wide(radius, from.length()), 0.)
+    });
+    (1. - (1. - lit) * most).lerp(1., smoothstep(0., 1500., far))
 }
 
 /// How the planet of rank `rank` is drawn.
@@ -585,10 +615,13 @@ pub fn planet_params(
     let home = sight.frame == Frame::Planet(rank);
     // in the dark of the ground's night the eye opens, as the exposure does for the world
     let eye = NIGHT_GAIN.lerp(1., sky.open.max(sky.day()));
-    let sun = light.sunlit() * eye;
+    let place = solar.place(planet, sight.time);
+    // (dimmer far from the sun, less than it is: the eye opens)
+    let sun = light.sunlit() * eye * solar.sun_power(place, sight.time).sqrt();
+    let toward = sight.sun_from(place);
     let earth = sight.earth() - middle;
     let wide = solar.earth / earth.length();
-    let full = 0.5 - 0.5 * earth.normalize_or(Vec3::Y).dot(sky.sun);
+    let full = 0.5 - 0.5 * earth.normalize_or(Vec3::Y).dot(toward);
     // what no sun lights is as the chunks are there, over its crossing too, and darker from afar
     let near = 1.
         - smoothstep(
@@ -603,9 +636,9 @@ pub fn planet_params(
     );
     BallParams {
         centre,
-        sun: sky.sun.extend(sun * unshadowed(sight, planet, sky.sun)),
+        sun: toward.extend(sun * unshadowed(sight, planet, toward)),
         turn: chart
-            .map_or(sight.view.turn, |chart| chart.turn().inverse())
+            .map_or(sight.to_ground(Some(rank)), |chart| chart.turn().inverse())
             .into(),
         clouds: Quat::IDENTITY.into(),
         air: DUST.extend(planet.air),

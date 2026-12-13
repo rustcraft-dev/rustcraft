@@ -129,6 +129,7 @@ pub fn name_of(world: &ChunkMap, lock: Lock) -> String {
     match lock {
         Lock::Earth => tr("planet.earth").to_string(),
         Lock::Planet(rank) => planet(rank).unwrap_or_default(),
+        Lock::Sun => tr("planet.sun").to_string(),
         Lock::Vehicle(_) => tr("hud.flight.vehicle").to_string(),
     }
 }
@@ -137,6 +138,7 @@ pub fn name_of(world: &ChunkMap, lock: Lock) -> String {
 pub fn body_of(frame: Frame) -> Lock {
     match frame {
         Frame::Earth | Frame::Space => Lock::Earth,
+        Frame::Sun => Lock::Sun,
         Frame::Planet(rank) => Lock::Planet(rank as u8),
     }
 }

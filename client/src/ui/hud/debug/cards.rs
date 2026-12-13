@@ -231,6 +231,7 @@ pub fn write_position(
     let out_of_the_world = sight.and_then(|sight| match sight.frame {
         Frame::Earth => None,
         Frame::Space => Some(tr("minimap.void").to_string()),
+        Frame::Sun => Some(tr("planet.sun").to_string()),
         Frame::Planet(rank) => {
             let planet = &sight.solar.planets[rank];
             Some(tr(&format!("planet.{}", planet.id)).to_string())

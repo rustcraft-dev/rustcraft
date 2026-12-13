@@ -27,7 +27,7 @@ How to write one: [MODS.md](../MODS.md). The Rust side of a mod uses the binding
 | [`scenery`](#interface-scenery) | 9 | Things of the world that only the clients draw, seen by every player of the server (those who join later included): floating texts, portal films, marks on what can be used, players shut in ice. |
 | [`movers`](#interface-movers) | 13 | Movers: groups of blocks off the grid that glide along a path told ahead, smoothly for every client, and push the players in their way, which each client predicts exactly (a wall that sweeps an arena, a door that slides, a platform that carries). |
 | [`gameplay`](#world-gameplay) | 48 | The behaviour of a pack: commands, uses of blocks, random ticks, a timer, places to locate, what the mobs of its kinds do, and a state kept across reloads. |
-| [`worldgen`](#world-worldgen) | 28 | What a pack adds to the chunks the world generates: a pure function of the seed and of the chunk, run on the threads that generate them, with no access to the live world. |
+| [`worldgen`](#world-worldgen) | 29 | What a pack adds to the chunks the world generates: a pure function of the seed and of the chunk, run on the threads that generate them, with no access to the live world. |
 
 ## interface types
 
@@ -1090,24 +1090,25 @@ What a pack adds to the chunks the world generates: a pure function of the seed 
 - `record body { centre: block-pos, half: f32, strength: f32, look: block-id }` — A body the pack declares: a rounded cube of half size `half` (blocks, over 0, at most 1024) round the middle of the cell `centre`, whose field pulls toward its nearest face with `strength` (a share of the world's gravity, 0 to 1) out to 1.6 times its half size; its `look`, the block whose map colour paints it from afar. The engine makes none of its blocks: the pack's `generate` does.
 - `record orbit { radius: f32, axis: vec3, period: s64, phase: f32 }` — A circle around the middle of the Earth: its `radius` in blocks, the `axis` it turns around (the right-hand way), the world's ticks of one turn, and the share of a turn made at tick 0. At the share 0, one is toward `+z` turned as `+x` is onto `axis`.
 - `enum terrain-look { craters, dunes, cracks }` — How the ground of a planet is painted from afar: bowls, dunes, or cracked plates.
-- **`planet`** — A planet: its `id` (named `planet.<id>` in the languages), the cell at the middle of its home, where the pack's `generate` makes its blocks, its `radius` and the `strength` of its gravity as those of a `body` (a ball, and not a rounded cube), its `orbit`, the density of the `air` on its ground (1 the world's), and the blocks whose map colours paint it from afar: its `ground`, its `patches` and its `poles`. With `sheets`, its blocks lie on those and not on a ball: the world's down is its down everywhere, one leaves it from under the `top` of its sheets, `home` is not read and `radius` is `side / sqrt(4π / 6)`. `was` is the ball it hung as before it had `sheets`.
+- **`planet`** — A planet: its `id` (named `planet.<id>` in the languages), the cell at the middle of its home, where the pack's `generate` makes its blocks, its `radius` and the `strength` of its gravity as those of a `body` (a ball, and not a rounded cube), its `orbit`, the density of the `air` on its ground (1 the world's), and the blocks whose map colours paint it from afar: its `ground`, its `patches` and its `poles`. With `sheets`, its blocks lie on those and not on a ball: the world's down is its down everywhere, one leaves it from under the `top` of its sheets, `home` is not read and `radius` is `side / sqrt(4π / 6)`. `was` is the ball it hung as before it had `sheets`. With `around-sun`, its orbit is around the `sun` of the system and not the Earth. It turns about itself among the stars in `spin` ticks, the way it goes on its orbit: in those of its orbit, it always shows the same side; 0 for one that does not turn.
 
   ```wit
   record planet {
     id: string, home: block-pos, radius: f32, strength: f32, orbit: orbit, air: f32,
     ground: block-id, patches: block-id, poles: block-id, terrain: terrain-look,
-    sheets: option<sheets>, was: option<old-ball>,
+    sheets: option<sheets>, was: option<old-ball>, around-sun: bool, spin: s64,
   }
   ```
 
 - `record old-ball { centre: block-pos, radius: f32, made-of: list<block-id> }` — The ball a planet of sheets hung as in the worlds saved before: the cell of its `centre`, its `radius`, and the blocks its ground was `made-of`. The first time such a world is opened, what was built on the ball, everything that is not `made-of` it and what is next to it, is carried to the sheet of its side.
 - `record belt { inner: f32, outer: f32, half-width: f32, axis: vec3 }` — A ring of asteroids around the Earth: between `inner` and `outer` blocks from its middle, within `half-width` of the plane across `axis`. The pack's `generate` makes its blocks, and none elsewhere in the open space.
-- **`solar`** — The solar system over the world: the Earth is a ball of radius `earth`, left over the height `ceiling` for the open space, whose map lies over the height `space-floor`, in the ball of radius `edge` around `centre`, the middle of the Earth. From the height `sky` up to the ceiling the sky turns from the one seen from the ground to the one over that land.
+- `record sun { radius: f32, centre: vec3, edge: f32, floor: s32, earth: orbit, bubble: f32 }` — The sun as a body: a ball of fire of `radius` blocks around `centre`, in the map, which heats within 3 times that and burns within 2. Its space lies over the height `floor`, as high over its middle as under it, in the ball of radius `edge`. The Earth goes around it on the orbit `earth`, and turns about itself once a day so that it goes over the ground at the hours of the world; `bubble` is how far from the Earth its own open space goes.
+- **`solar`** — The solar system over the world: the Earth is a ball of radius `earth`, left over the height `ceiling` for the open space, whose map lies over the height `space-floor`, in the ball of radius `edge` around `centre`, the middle of the Earth. From the height `sky` up to the ceiling the sky turns from the one seen from the ground to the one over that land. Without a `sun`, it is a light of the sky that goes around the Earth. With one, the open space of the Earth ends at its `bubble`, and `edge` is not read.
 
   ```wit
   record solar {
     earth: f32, sky: s32, ceiling: s32, centre: vec3, edge: f32, space-floor: s32,
-    planets: list<planet>, belt: option<belt>,
+    planets: list<planet>, belt: option<belt>, sun: option<sun>,
   }
   ```
 

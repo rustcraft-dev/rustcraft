@@ -890,7 +890,9 @@ pub(super) fn move_in_frame(
         player.velocity = match world_map.map.solar() {
             Some(solar) => {
                 let at = player.gravity.to_world(player.position);
-                solar.eased(at, player.velocity, DRIFT_TOP_SPEED, delta)
+                let tick = action.sim_tick.unwrap_or_default();
+                let time = world_map.map.planet_clock().at(tick as f64);
+                solar.eased(at, player.velocity, DRIFT_TOP_SPEED, delta, time)
             }
             None => player.velocity.clamp_length_max(DRIFT_TOP_SPEED),
         };

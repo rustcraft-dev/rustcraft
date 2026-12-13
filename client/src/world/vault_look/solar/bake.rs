@@ -70,6 +70,46 @@ pub fn texel_way(side: usize, index: usize) -> Vec3 {
     face_way(index / (side * side), across(x), across(y))
 }
 
+/// The index of the texel of the maps of `side` texels a side toward `way`.
+pub fn texel_of(side: usize, way: Vec3) -> usize {
+    let a = way.abs();
+    let (face, far, u, v) = if a.x >= a.y && a.x >= a.z {
+        if way.x > 0. {
+            (0, a.x, -way.z, -way.y)
+        } else {
+            (1, a.x, way.z, -way.y)
+        }
+    } else if a.y >= a.z {
+        if way.y > 0. {
+            (2, a.y, way.x, way.z)
+        } else {
+            (3, a.y, way.x, -way.z)
+        }
+    } else if way.z > 0. {
+        (4, a.z, way.x, -way.y)
+    } else {
+        (5, a.z, -way.x, -way.y)
+    };
+    let across = |at: f32| {
+        let at = (at / far.max(1e-6) * 0.5 + 0.5) * side as f32;
+        (at.max(0.) as usize).min(side - 1)
+    };
+    (face * side + across(v)) * side + across(u)
+}
+
+/// One texel in `by` each way of `ground`, of `side` texels a side.
+pub fn thinned(ground: &[Ground], side: usize, by: usize) -> Vec<Ground> {
+    let rows = (0..6 * side).filter(|row| row % side % by == by / 2);
+    rows.flat_map(|row| {
+        ground[row * side..(row + 1) * side]
+            .iter()
+            .skip(by / 2)
+            .step_by(by)
+    })
+    .copied()
+    .collect()
+}
+
 /// The way from the middle of a cube map to the point `(u, v)` of its face `face`, each from -1
 /// to 1, `v` down, as the GPU reads it.
 pub fn face_way(face: usize, u: f32, v: f32) -> Vec3 {

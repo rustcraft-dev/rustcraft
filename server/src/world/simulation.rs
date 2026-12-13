@@ -1344,13 +1344,41 @@ pub fn breath_at(
     }
 }
 
-/// Each player in lava is hurt by it and set burning, each player in a fire catches it, and a
-/// burning player burns for a tick, unless water or the rain under the open sky puts it out,
+/// How much of the heat of the sun (`Sun::heat`) a player stands: bare, in a whole space suit,
+/// and aboard a ship. On its ground nothing is left of any.
+const BARE_STANDS: f32 = 0.15;
+const SUIT_STANDS: f32 = 0.7;
+const HULL_STANDS: f32 = 1.2;
+const GROUND_OF_THE_SUN: f32 = 1.95;
+
+/// Whether the sun sets `player` on fire at `time`, and whether it is on its ground.
+fn sun_burns(chunks: &ChunkMap, player: &Player, time: f64) -> (bool, bool) {
+    let Some(solar) = chunks.solar() else {
+        return (false, false);
+    };
+    let heat = solar.heat_at(player.position, time);
+    let stands = if player.deck.is_some() {
+        HULL_STANDS
+    } else if player.inventory.wears_space_suit() {
+        SUIT_STANDS
+    } else {
+        BARE_STANDS
+    };
+    (heat > stands, heat >= GROUND_OF_THE_SUN)
+}
+
+/// Each player in lava is hurt by it and set burning, each player in a fire catches it, or is
+/// burnt by a sun too near (`sun_burns`), and a burning player burns for a tick, unless water or
+/// the rain under the open sky puts it out,
 /// which they do not while it is in lava. Runs once the inputs of the tick moved the players.
 /// A player who joined in the tick, which a mod is yet to be told of, is left alone: it stands
 /// where the server put it, over the origin in a void world, until the mod moves it to its
 /// spawn, and the lobby's origin is the lava of its forge.
 pub fn burn_system(mut world_map: ResMut<ServerWorldMap>, weather: Res<ServerWeather>) {
+    let time = world_map
+        .chunks
+        .planet_clock()
+        .at(world_map.realtime as f64);
     let raining = weather.kind != WeatherKind::Clear;
     let ServerWorldMap {
         chunks,
@@ -1362,9 +1390,13 @@ pub fn burn_system(mut world_map: ResMut<ServerWorldMap>, weather: Res<ServerWea
         if mod_events.queue.contains(&ModEvent::Joined(*id)) {
             continue;
         }
+        let (scorched, vaporised) = sun_burns(chunks, player, time);
+        if vaporised {
+            player.hurt(u32::MAX / 4, DamageSource::Lava);
+        }
         let in_lava = body_in_lava(chunks, player);
         player.bathe_in_lava(in_lava);
-        let in_fire = body_in_fire(chunks, player) || stands_on_magma(chunks, player);
+        let in_fire = scorched || body_in_fire(chunks, player) || stands_on_magma(chunks, player);
         let doused = !in_lava && is_doused(chunks, player, raining);
         player.burn(in_fire, doused);
     }

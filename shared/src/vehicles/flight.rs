@@ -224,6 +224,7 @@ pub enum Lock {
     /// The planet of that rank in `Solar::planets`.
     Planet(u8),
     Vehicle(VehicleId),
+    Sun,
 }
 
 /// What the pilot of a ship in space asks of it, beside its throttles.
@@ -261,7 +262,8 @@ mod packed {
 
 /// The velocity of what a pilot at `at` keeps still beside, in its frame, at `time` (`running`:
 /// whether the clock goes), for the Earth of `anchor`: the body it locked, or with none the
-/// nearest, still in its own frame, as space is far from them all. None for a vehicle gone.
+/// nearest, still in its own frame, as space is far from them all, but near the Earth, whose turn
+/// it goes along with. None for a vehicle gone.
 pub fn reference_velocity(
     world: &ChunkMap,
     at: Vec3,
@@ -270,36 +272,38 @@ pub fn reference_velocity(
     lock: Option<Lock>,
 ) -> Option<Vec3> {
     let vehicle = match lock {
-        None => return Some(Vec3::ZERO),
         Some(Lock::Vehicle(id)) => Some(world.vehicles().get(id)?),
         _ => None,
     };
     let Some(solar) = world.solar() else {
         return Some(vehicle.map_or(Vec3::ZERO, |vehicle| vehicle.velocity));
     };
-    // how fast a frame goes in space
-    let speed = |frame: Frame| match solar.planet(frame) {
-        Some(planet) if running => planet.orbit.velocity(time),
-        _ => Vec3::ZERO,
-    };
+    let view = solar.view(at, time, anchor);
     let target = match (lock, vehicle) {
         (_, Some(vehicle)) => {
             let place = vehicle.pose.translation;
             let turn = solar.view(place, time, vehicle.sky_anchor).turn;
-            turn * vehicle.velocity + speed(solar.frame_of(place))
+            turn * vehicle.velocity + solar.carried(place, time, running, vehicle.sky_anchor)
         }
-        (Some(Lock::Planet(rank)), _) => speed(Frame::Planet(usize::from(rank))),
-        _ => Vec3::ZERO,
+        (Some(Lock::Planet(rank)), _) => {
+            let rank = usize::from(rank);
+            solar.planets.get(rank)?;
+            solar.beside(Some(rank), view.at, time, running)
+        }
+        (Some(Lock::Sun), _) => solar.sun_velocity(time, running)?,
+        // over the land of the Earth, one goes along with its turn
+        (None, _) if solar.frame_of(at) != Frame::Space => return Some(Vec3::ZERO),
+        _ => solar.beside(None, view.at, time, running),
     };
-    let own = speed(solar.frame_of(at));
-    Some(solar.view(at, time, anchor).direction(target - own))
+    let own = solar.carried(at, time, running, anchor);
+    Some(view.direction(target - own))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::vehicles::VehiclePose;
-    use crate::world::solar::{Orbit, Planet, Solar, Terrain};
+    use crate::world::solar::{Around, Orbit, Planet, Solar, Terrain};
     use crate::world::{BlockData, BlockDirection, BlockId, Body, Vault};
 
     /// The bug caught: a pilot whose helm goes to and fro between its two ways of flying at the
@@ -377,6 +381,8 @@ mod tests {
                 period: 24_000,
                 phase: 0.25,
             },
+            around: Around::Earth,
+            spin: 0,
             air: 0.0,
             ground: BlockId::Stone,
             patches: BlockId::Stone,
@@ -399,6 +405,7 @@ mod tests {
             planets: vec![planet("near", 0, 5200.0), planet("far", 4000, 7600.0)],
             belt: None,
             land: None,
+            sun: None,
         })));
         world
     }

@@ -218,13 +218,13 @@ pub fn step(physics: &mut VehiclePhysics, chunks: &mut ChunkMap, tick: u64) -> V
     sync_terrain(physics, chunks, &needed, tick);
     freeze_over_unloaded(physics, chunks, &needed);
     open_chutes(physics, chunks);
-    let burnt = apply_forces(physics, chunks);
+    let burnt = apply_forces(physics, chunks, tick);
     burn_fuel(chunks, &burnt);
-    warm(physics, chunks, &burnt);
+    warm(physics, chunks, &burnt, tick);
     ask_power(chunks, &burnt);
     let VehiclePhysics { world, impacts, .. } = physics;
     world.step_with_events(&(), impacts);
-    cap_speed(physics, chunks);
+    cap_speed(physics, chunks, tick);
     read_back(physics, chunks);
     cross_frames(physics, chunks, tick);
     lose_the_fallen(chunks);
@@ -273,15 +273,31 @@ fn burn_fuel(chunks: &mut ChunkMap, burnt: &[(VehicleId, forces::Push)]) {
     }
 }
 
-/// Warms each vehicle by what its engines gave this step (`forces::Push::warmth`), and cools
+/// Warms each vehicle by what its engines gave this step (`forces::Push::warmth`) and by the sun
+/// it is near (`Solar::heat_at`), which eats its hull from nearer still (`heat::eaten`), and cools
 /// it.
-fn warm(physics: &VehiclePhysics, chunks: &mut ChunkMap, pushes: &[(VehicleId, forces::Push)]) {
-    let mut steps = Vec::new();
+fn warm(
+    physics: &VehiclePhysics,
+    chunks: &mut ChunkMap,
+    pushes: &[(VehicleId, forces::Push)],
+    tick: u64,
+) {
+    let time = chunks.planet_clock().at(tick as f64);
+    let (mut steps, mut burnt) = (Vec::new(), Vec::new());
     for (id, vehicle) in chunks.vehicles().iter() {
         let warmth = pushes
             .iter()
             .find(|(pushed, _)| *pushed == id)
             .map_or(0.0, |(_, push)| push.warmth);
+        let at = vehicle.centre_of_mass();
+        let sun = chunks.solar().map_or(0.0, |solar| solar.heat_at(at, time));
+        let eaten = heat::eaten(sun, tick);
+        if let Some(body) = chunks.solar().and_then(|solar| solar.sun) {
+            if eaten > 0 {
+                burnt.push((id, (body.centre - at).normalize_or(Vec3::Y), eaten));
+            }
+        }
+        let warmth = warmth + heat::SUN_WARMS * sun;
         if warmth <= 0.0 && vehicle.heat <= 0.0 {
             continue;
         }
@@ -299,6 +315,11 @@ fn warm(physics: &VehiclePhysics, chunks: &mut ChunkMap, pushes: &[(VehicleId, f
     for (id, warmth, radiators, air) in steps {
         if let Some(vehicle) = chunks.vehicles_mut().get_mut(id) {
             heat::step(vehicle, warmth, radiators, air, STEP);
+        }
+    }
+    for (id, toward, count) in burnt {
+        if let Some(vehicle) = chunks.vehicles_mut().get_mut(id) {
+            heat::scorch(vehicle, toward, count);
         }
     }
 }
@@ -951,7 +972,12 @@ fn freeze_over_unloaded(
 /// Puts the forces of this step on each moving body. Returns what each vehicle burnt for them
 /// (`forces::Push::burn`, `forces::Push::ergol`) and asked of its electric motors and ion
 /// thrusters (`forces::Push::asked`).
-fn apply_forces(physics: &mut VehiclePhysics, chunks: &ChunkMap) -> Vec<(VehicleId, forces::Push)> {
+fn apply_forces(
+    physics: &mut VehiclePhysics,
+    chunks: &ChunkMap,
+    tick: u64,
+) -> Vec<(VehicleId, forces::Push)> {
+    let time = chunks.planet_clock().at(tick as f64);
     let mut pushes = Vec::new();
     let mut burnt = Vec::new();
     for (id, vehicle) in chunks.vehicles().iter() {
@@ -981,6 +1007,7 @@ fn apply_forces(physics: &mut VehiclePhysics, chunks: &ChunkMap) -> Vec<(Vehicle
             spin: from_r(rb.angvel()),
             mass: rb.mass(),
             inertia: vehicle.mass().inertia,
+            time,
         };
         let world = &physics.world;
         let own = body.handle;
@@ -1036,7 +1063,8 @@ fn apply_forces(physics: &mut VehiclePhysics, chunks: &ChunkMap) -> Vec<(Vehicle
 /// so that the terrain loads in time ahead of a vehicle and f32 holds its position; in a solar
 /// system, brings it down toward the limit of where it is (`Solar::eased`), and pushes it back
 /// from the edge of the open space.
-fn cap_speed(physics: &mut VehiclePhysics, chunks: &ChunkMap) {
+fn cap_speed(physics: &mut VehiclePhysics, chunks: &ChunkMap, tick: u64) {
+    let time = chunks.planet_clock().at(tick as f64);
     let max = shared::vehicles::MAX_VEHICLE_SPEED;
     for body in physics.bodies.values() {
         let Some(rb) = physics.world.bodies.get_mut(body.handle) else {
@@ -1046,7 +1074,7 @@ fn cap_speed(physics: &mut VehiclePhysics, chunks: &ChunkMap) {
         if let Some(solar) = chunks.solar() {
             let at = from_r(rb.center_of_mass());
             let pushed = velocity + solar.push_back(at, velocity) * STEP;
-            let eased = solar.eased(at, pushed, max, STEP);
+            let eased = solar.eased(at, pushed, max, STEP, time);
             if eased != velocity {
                 rb.set_linvel(to_r(eased), false);
             }

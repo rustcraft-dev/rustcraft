@@ -66,14 +66,15 @@ pub fn gravity_at(world: &ChunkMap, at: Vec3) -> Vec3 {
     if let Some(pull) = world.bodies().free_pull(at) {
         return pull * g;
     }
-    Vec3::NEG_Y * (g * world.world_pull(at.y).weight)
+    let sun = world.solar().map_or(Vec3::ZERO, |solar| solar.sun_pull(at));
+    (Vec3::NEG_Y * world.world_pull(at.y).weight + sun) * g
 }
 
-/// The fastest a vehicle goes at `at` in `world`: `MAX_VEHICLE_SPEED`, and more in the open
+/// The fastest a vehicle goes at `at` in `world`, at the time `time` of its planets: `MAX_VEHICLE_SPEED`, and more in the open
 /// space of a solar system (`Solar::speed_limit`).
-pub fn speed_limit(world: &ChunkMap, at: Vec3) -> f32 {
+pub fn speed_limit(world: &ChunkMap, at: Vec3, time: f64) -> f32 {
     world.solar().map_or(MAX_VEHICLE_SPEED, |solar| {
-        solar.speed_limit(at, MAX_VEHICLE_SPEED)
+        solar.speed_limit(at, MAX_VEHICLE_SPEED, time)
     })
 }
 

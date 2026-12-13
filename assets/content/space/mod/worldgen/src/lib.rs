@@ -179,6 +179,8 @@ impl Worldgen for SpaceGen {
             terrain: TerrainLook::Craters,
             sheets: None,
             was: None,
+            around_sun: false,
+            spin: orbit.period,
         };
         let space = &self.space;
         let moon = Planet {
@@ -211,6 +213,8 @@ impl Worldgen for SpaceGen {
             patches: palette.rust_rock,
             poles: palette.snow,
             terrain: TerrainLook::Dunes,
+            around_sun: true,
+            spin: ROUILLE_SPIN,
             ..planet("rouille", space.rouille.ball, rouille::STRENGTH, ROUILLE)
         };
         let givre = Planet {
@@ -218,6 +222,8 @@ impl Worldgen for SpaceGen {
             patches: palette.frost_ice,
             poles: palette.frost_ice,
             terrain: TerrainLook::Cracks,
+            around_sun: true,
+            spin: GIVRE_SPIN,
             ..planet("givre", space.givre.ball, givre::STRENGTH, GIVRE)
         };
         Some(Solar {
@@ -234,6 +240,14 @@ impl Worldgen for SpaceGen {
                 half_width: common::BELT_HALF_WIDTH,
                 axis: vec3([0.0, 0.0, 1.0]),
             }),
+            sun: Some(Sun {
+                radius: common::SUN_RADIUS,
+                centre: vec3(common::SUN.map(|c| c as f32)),
+                edge: common::SUN_EDGE,
+                floor: common::SUN_FLOOR,
+                earth: EARTH,
+                bubble: common::BUBBLE,
+            }),
         })
     }
 }
@@ -242,30 +256,47 @@ const fn vec3([x, y, z]: [f32; 3]) -> Vec3 {
     Vec3 { x, y, z }
 }
 
-/// The moon's orbit: on the path of the sun, whose axis leans by 30° (the engine's
-/// `solar::sky_axis`), a turn behind it every 8 days and full on the first (`moon_orbit`), so
-/// that its phases are those the nights had.
+/// The Earth's orbit: a year of 12 days. The way up of the map is across it, so that it goes
+/// level through the space of the sun, which is far wider than it is high.
+const EARTH: Orbit = Orbit {
+    radius: 20_000.0,
+    axis: UP,
+    period: 12 * DAY,
+    phase: 0.0,
+};
+/// The moon's orbit: in the plane of the Earth's, so that it goes before the sun at each new moon,
+/// full on the first day, then every 8 days as the sun sees it, as the nights always had it. It
+/// always shows the same side.
 const MOON: Orbit = Orbit {
     radius: 5200.0,
-    axis: vec3([0.866_025_4, 0.5, 0.0]),
-    period: DAY * 8 / 7,
-    phase: 0.5,
+    axis: UP,
+    period: DAY * 24 / 5,
+    phase: 0.0,
 };
-/// The planets' orbits lie flatter, each leaning its own way, farther and slower: by 40° and 29°,
-/// about the most that keeps them over the bottom of the open space, so that they rise well over
-/// the horizon of the spawn.
+/// The planets' orbits lean a little, each its own way, and their years are those of their
+/// distances (the third law of Kepler, the Earth's for measure). On their ground a day is one of
+/// the world's on Rouille and one and a half on Givre.
 const ROUILLE: Orbit = Orbit {
-    radius: 7600.0,
-    axis: vec3([0.625039, 0.766044, 0.150009]),
-    period: 2 * DAY,
-    phase: 0.1,
+    radius: 12_000.0,
+    axis: vec3([0.0523, 0.99756, 0.0453]),
+    period: 133_850,
+    phase: 0.93,
 };
 const GIVRE: Orbit = Orbit {
-    radius: 10_400.0,
-    axis: vec3([-0.279582, 0.87462, 0.396074]),
-    period: 3 * DAY,
-    phase: 0.62,
+    radius: 29_500.0,
+    axis: vec3([-0.0349, 0.99864, 0.0388]),
+    period: 515_900,
+    phase: 0.12,
 };
+const ROUILLE_SPIN: i64 = turn_of(DAY, ROUILLE.period);
+const GIVRE_SPIN: i64 = turn_of(DAY * 3 / 2, GIVRE.period);
+
+/// The ticks a planet turns in among the stars for its days to be `day`, its year being `year`.
+const fn turn_of(day: i64, year: i64) -> i64 {
+    day * year / (day + year)
+}
+
+const UP: Vec3 = vec3([0.0, 1.0, 0.0]);
 /// The ticks of a day of the world.
 const DAY: i64 = 24_000;
 

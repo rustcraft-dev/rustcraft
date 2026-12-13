@@ -522,6 +522,10 @@ mod tests {
                 dust: 0.,
                 up: Vec3::Y,
                 ground: Vec4::ZERO,
+                face: Quat::IDENTITY,
+                stars: Quat::IDENTITY,
+                ball: Vec4::ZERO,
+                power: 1.,
             })));
             app.update();
             assert_eq!(app.world().resource::<BiomeAir>().target, target, "{open}");

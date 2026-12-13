@@ -313,6 +313,9 @@ pub fn targets(world: &ChunkMap, sight: &SolarSight, from: Vec3, own: VehicleId)
         if sight.frame != Frame::Earth {
             add(Lock::Earth, sight.earth(), sight.solar.earth);
         }
+        if let Some(sun) = sight.sun_ball().filter(|_| sight.frame != Frame::Earth) {
+            add(Lock::Sun, sun.truncate(), sun.w);
+        }
         for (rank, planet) in sight.solar.planets.iter().enumerate() {
             add(
                 Lock::Planet(rank as u8),

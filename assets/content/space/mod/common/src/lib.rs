@@ -26,6 +26,14 @@ pub const CEILING: i32 = 1600;
 pub const EARTH: [i32; 3] = [0, 10_450, 0];
 pub const EDGE: f32 = 12_800.0;
 pub const SPACE_FLOOR: i32 = 4800;
+/// The sun: its radius, its middle in the map, how far from there its space goes and over which
+/// height; and how far from the Earth the Earth's own open space goes. Every place of it is under
+/// 32 768 along each axis, where an `f32` still holds 2 mm.
+pub const SUN_RADIUS: f32 = 1800.0;
+pub const SUN: [i32; 3] = [0, 25_000, 0];
+pub const SUN_EDGE: f32 = 31_500.0;
+pub const SUN_FLOOR: i32 = 18_000;
+pub const BUBBLE: f32 = 6400.0;
 /// The ring of the asteroids around the Earth, upright over the spawn.
 pub const BELT_INNER: f32 = 3700.0;
 pub const BELT_OUTER: f32 = 4500.0;

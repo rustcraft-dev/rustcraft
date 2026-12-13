@@ -32,7 +32,7 @@ pub use types::{
 };
 pub use worldgen::{cell_index, Cells, Worldgen, CHUNK_CELLS, FALLING_LEVEL};
 pub use worldgen_bindings::{
-    Belt, Body, OldBall, Orbit, Planet, Solar, TerrainLook, Vault, Veil, Way, Zone, ZoneGravity,
+    Belt, Body, OldBall, Orbit, Planet, Solar, Sun, TerrainLook, Vault, Veil, Way, Zone, ZoneGravity,
     ZoneLook,
 };
 
@@ -411,7 +411,7 @@ pub mod prelude {
         cell_index, client, ghosts, log, maps, mobs, movers, network, players, rules, scenery,
         state, terrain, world, Belt, BlockEvent, BlockId, BlockPos, Body, Cells, GameMode,
         Gameplay, Intent, ItemId, ItemUseEvent, LangText, MobId, MobKind, MobUseEvent, MobView,
-        OldBall, Orbit, Planet, PlayerId, Region, Registry, Sheets, Solar, TerrainLook, TickEvent,
+        OldBall, Orbit, Planet, PlayerId, Region, Registry, Sheets, Solar, Sun, TerrainLook, TickEvent,
         UseEvent, Vault, Vec3, Veil, Way, Worldgen, Zone, ZoneGravity, ZoneLook, AIR, CHUNK_CELLS,
     };
     pub use serde::{Deserialize, Serialize};

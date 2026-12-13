@@ -1,6 +1,7 @@
 # The solar system
 
-Status: built (2026-12-12). Follows `space-floating.md`, `space-rising.md` and
+Status: built (2026-12-12); the sun as a body and the maps of space, sections 5 and 6, built
+2026-12-13. Follows `space-floating.md`, `space-rising.md` and
 `space-living.md`.
 
 The moon was a cube hung over the spawn. It becomes a body of the sky: it goes around the Earth,
@@ -60,14 +61,14 @@ standing in the open space is swept by a planet that comes through. Turning the 
 | Radius | 1 600 | 192 | 240 | 208 |
 | Weight | 1 | 0.4 | 0.6 | 0.5 |
 | Air | whole | none | 0.3: parachutes hold, not breathed | none |
-| Orbit | | 5 200, behind the sun by a turn in 8 days | 7 600, in 2 days | 10 400, in 3 days |
+| Orbit | 20 000 around the sun, in 12 days | 5 200 around the Earth, behind the sun by a turn in 8 days | 12 000 around the sun, in 5.6 days | 29 500 around the sun, in 21.5 days |
 | Ground | | regolith, craters | dunes, mesas, canyons | ice plates, crevasses, crystals |
 
 The moon's orbit is on the sun's path, full on the first day: the phases the game had come out of
 its lighting by the sun. It replaces the moon that was drawn on the sky, in a world with the pack.
 It keeps the home of the Pâle of before: what was built on it stays.
-The orbits of Rouille and Givre lean by 40° and 29° from the horizon of the spawn, about the most
-that keeps them over the bottom of the open space: both rise well into the sky, by day and by night.
+The orbits of Rouille and Givre lean a little on the Earth's, and their years follow from their
+distances (the third law of Kepler).
 
 **Their look.** The Earth and the planets are drawn by one path (`client/src/world/vault_look/solar`):
 a ball whose colours and relief are painted once on a worker into cube maps, lit by the sun. The
@@ -113,3 +114,49 @@ A ship in the open space does not wait for the chunks around it: nothing is ther
 The worldgen's export `solar` gives the whole system (`Solar`, `docs/MODS.md`); the server checks
 it (`Solar::check`: no frame meets another, no orbit goes through the Earth), tells the clients in
 `AuthRegisterResponse::solar`, and its planets are bodies beside those of `bodies`.
+
+## 5. The sun
+
+`Solar::sun` makes the sun a body, a ball of fire of 1 800 blocks; a world whose pack declares none
+keeps the square sun of the sky.
+
+**A frame more.** `Frame::Sun` is the map over y 18 000, the middle of the sun at (0, 25 000, 0):
+the space the Earth, Rouille and Givre go around in. The Earth keeps its own, `Frame::Space`, which
+ends 6 400 blocks from its middle; the moon and the belt are in it. Every place is still told in
+one set of axes, those of the open space of the Earth, which do not turn (`Solar::place`,
+`View::at`), so the crossings of section 1 are the same.
+
+**The Earth turns.** A day is a turn of the Earth (`Solar::earth_turn`), reckoned from the hours of
+the world, so that the sun is over the ground when it was. The stars stand still in space and are
+seen to turn from the ground. The planets turn too, each with its day (`Planet::spin`).
+
+**Light.** The light on a body is that of its distance to the sun, less what another body hides
+(`Solar::sunlight`): eclipses, the night side of a planet and the shadow of the Earth are one rule.
+The client draws by it, and the panels make power by it.
+
+**Heat.** None at 3 radii, 1 at 2 radii where it burns, 2 on its ground (`Sun::heat`). The hull of a
+ship warms, then loses its blocks from the side of the sun (`vehicles::heat`); a player burns from
+0.15 bare, 0.7 in a suit and 1.2 aboard, and is lost on the ground. The sun pulls a little, in the
+hot part only.
+
+**Speed.** 360 blocks/s around the sun, less near a body as one brakes by 30 blocks/s² for it
+(`Solar::speed_limit`): a planet is never passed for want of braking.
+
+**Limits.** What was built in the open space farther than 6 400 blocks from the Earth is out of
+reach. Mobs and dropped items still do not cross.
+
+## 6. The maps
+
+- **The minimap** (`ui/hud/minimap/face.rs`) has three faces: the plan, the ball of a small world or
+  of the Earth from high over it, and the radar of the open space, turned as the player looks, its
+  distances by their logarithm. It goes from one to the next by itself, and by the zoom keys.
+- **The map of the Journal** (`system_map.rs`) has a view of the system from over its plane, with
+  the bodies on the day a slider says and the way to the one chosen, and a ball that a drag turns.
+- **Routes** (`shared/src/world/solar/route.rs`): a flight in a straight line to where the body will
+  be, at the speeds of section 5; the next good departure is the first one out of the heat about as
+  short as the shortest of the 16 days ahead. Dampeners matched to a locked body make up for its
+  motion, so its pilot heads for the body itself; only the heat of the sun is worth a mark aside
+  (`Solar::around_the_heat`).
+- **The land seen** (`memory.rs`) is kept by the client, a colour every four blocks by four, in
+  `maps/<key>.bin` of the game folder: a solo world by its name and seed, a server by the key it
+  gives its chunks. A page remembers it until it closes.

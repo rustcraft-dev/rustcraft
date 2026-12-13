@@ -35,7 +35,7 @@ La plupart des machines se fabriquent avec une [[CopperCoil|bobine de cuivre]], 
 
 [[SolarPanel]] (150 W) : produit du courant avec la lumière du jour : toute sa puissance à midi, moins le matin et le soir, rien la nuit. La pluie divise sa production par deux, l’orage par quatre. Il lui faut le ciel ouvert : aucun bloc au-dessus, pas même du verre. Il vérifie son ciel toutes les 5 secondes. Six panneaux font tourner un four à induction à midi.
 
-Dans le [[guide:space|Vide]], au-dessus de y 1 500, le soleil est au plus fort : un panneau qui voit le ciel donne deux fois sa puissance de midi, 300 W, de jour comme de nuit, par tous les temps.
+Dans le [[guide:space|Vide]], au-dessus de y 1 500, le soleil est au plus fort : un panneau qui voit le ciel donne deux fois sa puissance de midi, 300 W, par tous les temps, tant qu’aucune planète ne lui fait de l’ombre. Près du Soleil il donne plus, loin de lui moins.
 
 {{recipe SolarPanel}}
 
@@ -143,7 +143,7 @@ Tiens un [[Multimeter|multimètre]] et vise un bloc électrique à portée : une
 Un [[guide:vehicles|véhicule]] a ses propres réseaux. Ses blocs électriques qui se touchent sont reliés comme dans le monde, et fonctionnent pendant qu’il navigue, roule ou vole : câbles, disjoncteurs, batteries, panneaux solaires, génératrices à braise, et les pièces ci-dessous. Les réseaux d’un véhicule ne rejoignent jamais ceux du monde, ni ceux d’un autre véhicule, même là où leurs câbles se touchent : seule une prise de bord fait passer le courant, dans un seul sens, du quai au vaisseau.
 
 - Les éoliennes, les roues à aubes, les paratonnerres, les foreuses, les bobines Tesla, les fours à induction, les régénérateurs d’air et les bornes de quai ont besoin du monde autour d’eux : sur un véhicule, ils ne font rien et disent *Pas sur un véhicule*. Un touret de câble n’y tend aucune ligne.
-- Un panneau solaire à bord a besoin du ciel au-dessus de lui, sur le véhicule et dans le monde. Il donne moins quand le véhicule penche, et rien à l’envers ; dans le Vide, deux fois sa puissance de midi, comme au sol.
+- Un panneau solaire à bord a besoin du ciel au-dessus de lui, sur le véhicule et dans le monde. Il donne moins quand le véhicule penche, et rien à l’envers ; dans le Vide, deux fois sa puissance de midi, quelle que soit la position du véhicule, et rien dans l’ombre d’une planète.
 - Une [[CombustionGenerator|génératrice à braise]] à bord brûle le réservoir du véhicule, le combustible de ses moteurs, et non une case à elle : utilise un combustible sur elle (bouton droit) et il va dans le réservoir, comme sur un moteur. Quand le véhicule est piloté en Créatif, elle ne brûle rien.
 - Les batteries à bord gardent leur charge quand le monde est sauvegardé, et une batterie arrachée dans un choc garde la sienne.
 - Un véhicule tout entier là où le monde n’est pas chargé s’arrête, ses réseaux aussi.

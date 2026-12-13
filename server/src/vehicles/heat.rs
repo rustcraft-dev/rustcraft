@@ -2,6 +2,7 @@
 //! warm it as they push, its hull and its radiators cool it, the faster in the air. Too hot, its
 //! engines are held back until it has cooled.
 
+use bevy::math::Vec3;
 use shared::vehicles::parts::PartKind;
 use shared::vehicles::Vehicle;
 
@@ -20,10 +21,46 @@ pub fn warmth(kind: PartKind) -> f32 {
 /// What a hull and a radiator cool in the Void, a second; the air of the ground doubles both.
 const HULL_COOLS: f32 = 0.002;
 const RADIATOR_COOLS: f32 = 0.018;
+/// What the sun warms a hull, a second, where it starts to burn (`Sun::heat`): more than any
+/// radiators cool there, and what a pair of them holds at half the way.
+pub const SUN_WARMS: f32 = 0.1;
 /// How cool a ship must be again for its engines to push whole.
 const COOL_AGAIN: f32 = 0.7;
 /// The most an engine of a ship too hot is throttled.
 pub const HELD_BACK: f32 = 0.3;
+
+/// How many steps the fire of the sun takes to eat a block of a hull where it starts to burn
+/// (`Sun::heat` 1), and how many blocks it eats a step on its ground (2).
+const A_BLOCK_EVERY: f32 = 40.0;
+const VAPORISED: usize = 24;
+
+/// How many blocks of a hull the sun eats at the step `step`, its heat being `heat`.
+pub fn eaten(heat: f32, step: u64) -> usize {
+    if heat < 1.0 {
+        return 0;
+    }
+    if heat >= 2.0 {
+        return VAPORISED;
+    }
+    let every = A_BLOCK_EVERY * (1.0 - 0.9 * (heat - 1.0));
+    usize::from(step.is_multiple_of(every.max(1.0) as u64))
+}
+
+/// Burns `count` blocks of `vehicle`, those the most turned `toward` the sun, a way in the map:
+/// nothing is left of them.
+pub fn scorch(vehicle: &mut Vehicle, toward: Vec3, count: usize) {
+    let toward = vehicle.pose.rotation.inverse() * toward;
+    for _ in 0..count {
+        let facing = |cell: &bevy::math::IVec3| cell.as_vec3().dot(toward);
+        let cells = vehicle.blocks().map(|(cell, _)| cell);
+        let Some(cell) = cells.max_by(|a, b| facing(a).total_cmp(&facing(b))) else {
+            return;
+        };
+        if !vehicle.set_block(cell, None).unwrap_or(false) {
+            return;
+        }
+    }
+}
 
 /// Warms `vehicle` by `warmth`, what its engines gave this step of `seconds`, and cools it by its
 /// `radiators` in `air`.

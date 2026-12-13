@@ -5,7 +5,6 @@
 use bevy::math::{IVec2, IVec3, Vec3};
 use shared::vehicles::flight::{flown_free, reference_velocity, Flight, Lock};
 use shared::vehicles::modules::Module;
-use shared::world::solar::Frame;
 use shared::{
     messages::{NetworkAction, PlayerFrameInput, PlayerId},
     players::Player,
@@ -66,13 +65,9 @@ fn checked(
     vehicle: &Vehicle,
     chunks: &ChunkMap,
 ) -> Flight {
-    let on_earth = |at: Vec3| {
-        chunks
-            .solar()
-            .map(|solar| solar.frame_of(at) == Frame::Earth)
-    };
+    let in_frame = |at: Vec3| chunks.solar().map(|solar| solar.frame_of(at));
     let crossed = input.deck_frame.is_some_and(|frame| {
-        on_earth(frame.pose.translation) != on_earth(vehicle.pose.translation)
+        in_frame(frame.pose.translation) != in_frame(vehicle.pose.translation)
     });
     Flight {
         attitude: if crossed {

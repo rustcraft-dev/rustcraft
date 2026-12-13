@@ -1410,8 +1410,11 @@ impl<const VERSION: u32> Worldgen for Diagonal<VERSION> {
                 terrain: TerrainLook::Craters,
                 sheets: None,
                 was: None,
+                around_sun: false,
+                spin: 0,
             }],
             belt: None,
+            sun: None,
         })
     }
 }

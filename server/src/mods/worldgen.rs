@@ -972,6 +972,12 @@ fn solar_of(solar: WorldgenSolar) -> Result<Solar, String> {
                 ..ball.body
             },
             orbit: orbit(planet.orbit).map_err(told)?,
+            around: if planet.around_sun {
+                solar::Around::Sun
+            } else {
+                solar::Around::Earth
+            },
+            spin: planet.spin,
             air: planet.air,
             ground: ball.look,
             patches: BlockId::from_index(planet.patches),
@@ -994,6 +1000,17 @@ fn solar_of(solar: WorldgenSolar) -> Result<Solar, String> {
         }),
         None => None,
     };
+    let sun = match solar.sun {
+        Some(sun) => Some(solar::Sun {
+            radius: sun.radius,
+            centre: vec3(sun.centre),
+            edge: sun.edge,
+            floor: sun.floor,
+            earth: orbit(sun.earth)?,
+            bubble: sun.bubble,
+        }),
+        None => None,
+    };
     let system = Solar {
         earth: solar.earth,
         sky: solar.sky,
@@ -1005,6 +1022,7 @@ fn solar_of(solar: WorldgenSolar) -> Result<Solar, String> {
         belt,
         // the world's, not the pack's
         land: None,
+        sun,
     };
     system.check()?;
     Ok(system)

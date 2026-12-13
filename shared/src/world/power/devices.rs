@@ -227,8 +227,10 @@ fn free_offer(
     let scaled = |factor: f32| (rate as f64 * f64::from(factor)).floor() as u64;
     match around {
         Surroundings::Sky(false) => 0,
-        Surroundings::Sky(true) if sun.void => scaled(VOID_SUN_FACTOR * sun.up),
-        Surroundings::Sky(sky) => scaled(sun_factor(ctx.daylight, ctx.weather, sky) * sun.up),
+        Surroundings::Sky(true) => scaled(match sun.space {
+            Some(light) => VOID_SUN_FACTOR * light * sun.up,
+            None => sun_factor(ctx.daylight, ctx.weather, true) * sun.up,
+        }),
         Surroundings::Rotor { blocked: true } => 0,
         Surroundings::Rotor { blocked: false } => scaled(wind_factor(pos, ctx.weather, ctx.day)),
         Surroundings::Water(points) => rate.saturating_mul(u64::from(points.min(MAX_WATER_SCORE))),
@@ -248,7 +250,9 @@ fn free_status(
     match around {
         Surroundings::Sky(false) => PowerStatus::NoSky,
         Surroundings::Sky(true) if sun.up <= 0.0 => PowerStatus::NoSky,
-        Surroundings::Sky(true) if ctx.daylight == 0 && !sun.void => PowerStatus::Night,
+        Surroundings::Sky(true) if sun.space.map_or(ctx.daylight == 0, |light| light <= 0.0) => {
+            PowerStatus::Night
+        }
         Surroundings::Rotor { blocked: true } => PowerStatus::Blocked,
         Surroundings::Rotor { .. } if offer == 0 => PowerStatus::NoWind,
         Surroundings::Water(0) => PowerStatus::NoWater,
@@ -611,7 +615,7 @@ pub(super) fn step_net(
                 // a free producer stopped reads nothing around it
                 let around = (!stopped)
                     .then(|| surroundings(world, devices, pos, &block, kind, ctx.tick, aboard));
-                let sun = Sun::on(world, pos, aboard);
+                let sun = Sun::on(world, pos, aboard, ctx.day);
                 let offer = around.map_or(0, |around| free_offer(&block, pos, around, sun, ctx));
                 free.push((pos, around, sun));
                 supply.free.push(offer);

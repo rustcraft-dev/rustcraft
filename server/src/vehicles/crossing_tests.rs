@@ -7,7 +7,9 @@ use shared::players::Player;
 use shared::vehicles::aboard::{carry, cross_input, frame_for, Deck};
 use shared::vehicles::parts::facing_block;
 use shared::vehicles::{Vehicle, VehicleId, VehiclePose, MAX_VEHICLE_SPEED};
-use shared::world::solar::{test_system, Frame, PlanetClock, SPACE_SPEED};
+use shared::world::solar::{
+    sunny_test_system, test_system, Frame, PlanetClock, CRUISE_SPEED, SPACE_SPEED,
+};
 use shared::world::{
     world_position_to_chunk_position, BlockData, BlockDirection, BlockId, Bodies, Chunk, ChunkMap,
     Solar, Vault,
@@ -21,7 +23,10 @@ const SHIP: VehicleId = VehicleId(1);
 
 /// A world under the solar system of the tests, its planets going, nothing of it loaded.
 fn space() -> (Solar, ChunkMap) {
-    let solar = test_system();
+    space_of(test_system())
+}
+
+fn space_of(solar: Solar) -> (Solar, ChunkMap) {
     let mut chunks = ChunkMap::default();
     chunks.set_bodies(Bodies::default().with_solar(Some(solar.clone())));
     chunks.set_vault(Vault::new(400, 1500));
@@ -59,7 +64,17 @@ fn load_around(chunks: &mut ChunkMap, at: Vec3, radius: i32) {
 /// from a frame to another, its inputs telling of the ship as it was a moment ago.
 #[test]
 fn a_ship_leaves_the_world_with_who_stands_on_its_deck() {
-    let (solar, mut chunks) = space();
+    leaves_the_world(test_system());
+}
+
+/// The bug caught: one thrown off the deck by the turn of an Earth that goes around its sun.
+#[test]
+fn a_ship_leaves_an_earth_that_turns_with_who_stands_on_its_deck() {
+    leaves_the_world(sunny_test_system());
+}
+
+fn leaves_the_world(solar: Solar) {
+    let (solar, mut chunks) = space_of(solar);
     let start = Vec3::new(700.0, 1590.0, -300.0);
     let velocity = Vec3::new(8.0, 30.0, -5.0);
     load_around(&mut chunks, start, 3);
@@ -124,8 +139,62 @@ fn a_ship_leaves_the_world_with_who_stands_on_its_deck() {
     assert!(crossed.is_some(), "it left the world");
     let ship = the_ship(&chunks);
     let out = ship.centre_of_mass() - solar.centre;
-    assert!(ship.velocity.dot(out.normalize()) > velocity.y * 0.95);
-    assert!((ship.velocity.length() - velocity.length()).abs() < velocity.length() * 0.05);
+    let time = chunks.planet_clock().at(240.0);
+    let along = solar.beside(None, ship.centre_of_mass(), time, true);
+    // beside the ground it left, as fast as it climbed
+    let went = ship.velocity - along;
+    assert!(went.dot(out.normalize()) > velocity.y * 0.95);
+    assert!((went.length() - velocity.length()).abs() < velocity.length() * 0.05);
+}
+
+/// The bugs caught: a ship that goes to the sun stopped at the edge of the space of the Earth, or
+/// held there to the speed it goes at near the planets; or one that comes back and misses it.
+#[test]
+fn a_ship_goes_out_of_the_space_of_the_earth_at_the_cruise_speed_and_comes_back() {
+    let (solar, mut chunks) = space_of(sunny_test_system());
+    let sun = solar.sun.unwrap();
+    let way = Vec3::new(0.8, 0.1, 0.6).normalize();
+    ship(
+        &mut chunks,
+        solar.centre + way * (sun.bubble - 60.0),
+        way * SPACE_SPEED,
+    );
+    let mut physics = VehiclePhysics::default();
+    let place = |chunks: &ChunkMap, tick: u64| {
+        let time = chunks.planet_clock().at(tick as f64);
+        solar
+            .view(the_ship(chunks).centre_of_mass(), time, IVec2::ZERO)
+            .at
+    };
+    let mut was = place(&chunks, 0);
+    for tick in 0..120 {
+        step(&mut physics, &mut chunks, tick);
+        let is = place(&chunks, tick);
+        assert!(was.distance(is) < CRUISE_SPEED * STEP, "a jump at {tick}");
+        was = is;
+    }
+    let out = the_ship(&chunks).centre_of_mass();
+    assert_eq!(solar.frame_of(out), Frame::Sun);
+
+    // far from all, it goes faster
+    let fast = CRUISE_SPEED * 0.9;
+    ship(&mut chunks, out + way * 4000.0, way * fast);
+    let mut physics = VehiclePhysics::default();
+    for tick in 120..240 {
+        step(&mut physics, &mut chunks, tick);
+        assert!(the_ship(&chunks).velocity.length() > fast * 0.98);
+    }
+
+    // and it is slow again once home
+    ship(&mut chunks, out + way * 3000.0, -way * fast);
+    let mut physics = VehiclePhysics::default();
+    let mut tick = 240;
+    while solar.frame_of(the_ship(&chunks).centre_of_mass()) != Frame::Space {
+        step(&mut physics, &mut chunks, tick);
+        tick += 1;
+        assert!(tick < 6000, "it never came back");
+    }
+    assert!(the_ship(&chunks).velocity.length() < SPACE_SPEED * 1.2);
 }
 
 /// The bug caught: a ship that comes to the moon with the speed of the space about it, dragged
@@ -454,4 +523,27 @@ fn a_wall_over_an_edge_stops_a_vehicle() {
             assert!(gone < 7.5, "through the wall: {gone}");
         }
     }
+}
+
+/// The bugs caught: a hull eaten far from the sun, or one that comes out of its fire whole.
+#[test]
+fn the_sun_eats_the_hull_of_a_ship_that_goes_too_near() {
+    let blocks_left = |far: f32, ticks: u64| {
+        let (solar, mut chunks) = space_of(sunny_test_system());
+        let sun = solar.sun.expect("a body");
+        let at = sun.centre + Vec3::X * sun.radius * far;
+        load_around(&mut chunks, at, 2);
+        ship(&mut chunks, at, Vec3::ZERO);
+        let mut physics = VehiclePhysics::default();
+        for tick in 0..ticks {
+            step(&mut physics, &mut chunks, tick);
+        }
+        let ship = chunks.vehicles().get(SHIP);
+        ship.map_or(0, |ship| ship.blocks().count())
+    };
+    let whole = blocks_left(3.5, 100);
+    assert_eq!(blocks_left(2.5, 100), whole, "warm, not burnt");
+    let burnt = blocks_left(1.9, 100);
+    assert!(burnt < whole, "{burnt} of {whole} left");
+    assert!(blocks_left(1.5, 100) < burnt, "the faster the nearer");
 }

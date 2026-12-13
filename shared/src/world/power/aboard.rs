@@ -16,6 +16,7 @@ use super::world::in_the_void;
 use super::{PowerContext, PowerKind, PowerSim};
 use crate::vehicles::modules::Module;
 use crate::vehicles::{power_share, sort_shares, Vehicle, VehicleId, VehiclePose, FOLDED_WINGS};
+use crate::world::solar::{Frame, Solar};
 use crate::world::ticks::sees_sky;
 use crate::world::{global_block_to_chunk_pos, BlockId, ChunkMap};
 
@@ -92,23 +93,40 @@ impl<'a> Aboard<'a> {
 /// How the sun falls on a solar panel this tick (A4, A5).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Sun {
-    /// Whether it is in the Void (`world::in_the_void`), which knows no night and no weather.
-    pub(super) void: bool,
+    /// Out of the air of the world, in the Void (`world::in_the_void`) and on the planets, which
+    /// know none of its nights nor of its weather: the light there against the Earth's, none in
+    /// the shadow of a planet (`Solar::sunlight`).
+    pub(super) space: Option<f32>,
     /// How much its top faces the sky, `max(0, up · Y)` of its grid's up: 1 in the world.
     pub(super) up: f32,
 }
 
 impl Sun {
-    /// The sun on the panel at `pos` of `world`, a vehicle's grid when `aboard`.
-    pub(super) fn on(world: &ChunkMap, pos: IVec3, aboard: Option<&Aboard>) -> Self {
-        match aboard {
-            None => Self {
-                void: in_the_void(world, pos.as_vec3() + 0.5),
-                up: 1.0,
-            },
-            Some(aboard) => Self {
-                void: in_the_void(aboard.world, aboard.centre(pos)),
-                up: aboard.pose.dir_to_world(Vec3::Y).y.max(0.0),
+    /// The sun on the panel at `pos` of `world`, a vehicle's grid when `aboard`, at the tick `day`
+    /// of the time of day.
+    pub(super) fn on(world: &ChunkMap, pos: IVec3, aboard: Option<&Aboard>, day: u64) -> Self {
+        let (world, at, up) = match aboard {
+            None => (world, pos.as_vec3() + 0.5, 1.0),
+            Some(aboard) => (
+                aboard.world,
+                aboard.centre(pos),
+                aboard.pose.dir_to_world(Vec3::Y).y.max(0.0),
+            ),
+        };
+        let solar = world.solar().filter(|solar| solar.sun.is_some());
+        let frame = solar.map_or(Frame::Earth, |solar| solar.frame_of(at));
+        let away = frame != Frame::Earth || in_the_void(world, at);
+        Self {
+            space: away.then(|| {
+                solar.map_or(1.0, |solar| {
+                    let place = solar.view(at, day as f64, Solar::anchor_of(at.x, at.z)).at;
+                    solar.sunlight(place, day as f64)
+                })
+            }),
+            // with no down there, a panel is turned to the sun
+            up: match frame {
+                Frame::Space | Frame::Sun => 1.0,
+                _ => up,
             },
         }
     }

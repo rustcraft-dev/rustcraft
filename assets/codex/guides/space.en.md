@@ -21,9 +21,25 @@ Above y 1 500 you weigh nothing: you drift, as in the [[guide:weightlessness|wei
 
 Go over y 1 600 and you leave the world: the Earth is a ball under you, and you are in the open space around it. Come back toward the Earth from any side and you come down on the land there: straight back down, it is the land you left.
 
-- The moon and the planets go around the Earth, each on its way and at its pace: from the ground you see them rise, cross the sky and set. What you see in the sky from the ground is where they are: one goes there.
+- The moon goes around the Earth, and the Earth goes around the Sun with the two planets, in twelve days. From the ground you see them rise, cross the sky and set. What you see in the sky from the ground is where they are: one goes there.
+- Past 6 400 blocks from the Earth's heart, you leave its space for that of the Sun. Far from any body ships go up to 360 blocks a second, and slow down by themselves near one.
 - A planet moves: match its speed to come near it, or let it come to you. Once near, you go along with it, and its ground stands still under you.
 - They are all balls, with ground all around. On Rouille and Givre, walk far enough and you turn with the ground; where it slopes, jump from step to step. On the Pâle the ground is flat under your feet wherever you stand.
+
+## The Sun
+
+The Sun is a ball of fire 3 600 blocks across, 20 000 blocks from the Earth. It lights every world from where it is: a planet behind another is in its shadow, and the moon can hide it for a moment.
+
+- Its heat is felt within 5 400 blocks of its heart, and burns within 3 600. The minimap's frame glows and tells how much.
+- A [[guide:living-in-space|space suit]] lets you come nearer than bare skin, and a hull nearer still. Then you burn, and the hull loses its blocks one by one, those that face the Sun first.
+- Nothing comes back from its ground.
+- A panel gives more near it and less far from it: two thirds more at Rouille than at the Earth, a third less at Givre. In the shadow of a planet it gives nothing.
+
+## Finding your way
+
+- The minimap shows the land where you walk, a globe where the world is small or far under you, and a radar in the open space: what is ahead is at its top, and each body stands on the stem that says how far over or under you it is. **=** and **-** go from one to the next.
+- **M** opens the map, which keeps the land you saw. Its System view shows every body on its orbit, the heat of the Sun and the way to the body you click. The slider shows the days to come, and the panel tells when the next good departure is.
+- Lock a body from the map, and your ship's instruments follow it: how far it is, how fast you near it and in how long you are there. When the Sun is in the way, a mark shows where to pass.
 
 ## A round Earth
 
@@ -44,7 +60,7 @@ La Pâle, the Pale, is the moon, a ball 442 blocks across, 5 200 blocks from the
 
 ## Rouille
 
-Rouille, Rust, is a desert 480 blocks across, 7 600 blocks from the Earth's heart, around it in two days. It pulls with six tenths of the world's weight.
+Rouille, Rust, is a desert 480 blocks across, 12 000 blocks from the Sun, nearer than the Earth, around it in five days and a half. It pulls with six tenths of the world's weight.
 
 - It has a thin air: not enough to breathe, enough for a [[VehicleParachute|parachute]] to slow a ship. Its sky is a dusty pink.
 - Dunes of [[SpaceRustDust|red dust]], flat mesas and winding canyons, whose cliffs show layers of [[SpaceRustRock|rust rock]] and terracotta. Snow lies on its two poles.
@@ -52,7 +68,7 @@ Rouille, Rust, is a desert 480 blocks across, 7 600 blocks from the Earth's hear
 
 ## Givre
 
-Givre, Frost, is a ball of ice 416 blocks across, the farthest, 10 400 blocks from the Earth's heart, around it in three days. It pulls with half the world's weight and has no air.
+Givre, Frost, is a ball of ice 416 blocks across, the farthest, 29 500 blocks from the Sun, around it in twenty-one days and a half. It pulls with half the world's weight and has no air.
 
 - Its plates of [[SpaceFrostIce|hard ice]] lie higher or lower than the next, with crevasses between them: mind your step, the ice is slippery.
 - Spires of [[SpaceFrostCrystal|frost crystal]] light the ice around them.

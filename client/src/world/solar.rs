@@ -72,7 +72,7 @@ fn zoom_of(solar: &Solar, frame: Frame, eye: Vec3) -> f32 {
     let (sheets, drawn) = match frame {
         Frame::Earth => (solar.land, solar.earth),
         Frame::Planet(rank) => (solar.planets[rank].sheets, solar.planets[rank].body.half),
-        Frame::Space => return 1.0,
+        Frame::Space | Frame::Sun => return 1.0,
     };
     sheets.map_or(1.0, |sheets| {
         let (_, _, block) = sheets.on_ball(eye);
@@ -91,6 +91,29 @@ impl Sight {
     /// Where the middle of the Earth is, in the map as the camera sees it.
     pub fn earth(&self) -> Vec3 {
         self.view.seen(self.eye, self.solar.centre)
+    }
+
+    /// The ball of the sun, where it is a body, in the map as the camera sees it: its middle and
+    /// its radius.
+    pub fn sun_ball(&self) -> Option<Vec4> {
+        let sun = self.solar.sun?;
+        let place = self.solar.sun_place(self.time)?;
+        Some(self.view.seen(self.eye, place).extend(sun.radius))
+    }
+
+    /// The way to the sun from `place` in space, in the map as the camera sees it.
+    pub fn sun_from(&self, place: Vec3) -> Vec3 {
+        self.view.direction(self.solar.sun_way(place, self.time))
+    }
+
+    /// The turn from the axes of the map to those of the ground of the planet of rank `rank`, or
+    /// of the Earth.
+    pub fn to_ground(&self, rank: Option<usize>) -> Quat {
+        let turned = match rank {
+            Some(rank) => Solar::planet_turn(&self.solar.planets[rank], self.time),
+            None => self.solar.earth_turn(self.time),
+        };
+        turned.inverse() * self.view.turn
     }
 
     /// The ball of the planet of rank `rank` as it is drawn, its middle and its radius: as large

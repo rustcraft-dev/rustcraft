@@ -21,9 +21,25 @@ Au-dessus de y 1 500, tu ne pèses plus rien : tu dérives, comme dans les [[gui
 
 Passe y 1 600 et tu quittes le monde : la Terre est une boule sous toi, et tu es dans l’espace autour d’elle. Reviens vers la Terre par n’importe quel côté et tu redescends sur les terres qui s’y trouvent : tout droit vers le bas, ce sont celles que tu as quittées.
 
-- La lune et les planètes tournent autour de la Terre, chacune sur sa route et à son allure : depuis le sol, tu les vois se lever, traverser le ciel et se coucher. Ce que tu vois dans le ciel depuis le sol est là où elles sont : on y va.
+- La lune tourne autour de la Terre, et la Terre tourne autour du Soleil avec les deux planètes, en douze jours. Depuis le sol, tu les vois se lever, traverser le ciel et se coucher. Ce que tu vois dans le ciel depuis le sol est là où elles sont : on y va.
+- À plus de 6 400 blocs du cœur de la Terre, tu quittes son espace pour celui du Soleil. Loin de tout astre, les vaisseaux vont jusqu’à 360 blocs par seconde, et ralentissent d’eux-mêmes près de l’un d’eux.
 - Une planète bouge : prends sa vitesse pour l’approcher, ou laisse-la venir à toi. Une fois près d’elle, tu l’accompagnes, et son sol est immobile sous toi.
 - Toutes sont des boules, avec du sol tout autour. Sur Rouille et Givre, marche assez loin et tu tournes avec le sol ; là où il penche, saute de marche en marche. Sur la Pâle, le sol est plat sous tes pieds où que tu sois.
+
+## Le Soleil
+
+Le Soleil est une boule de feu de 3 600 blocs de large, à 20 000 blocs de la Terre. Il éclaire chaque monde depuis l’endroit où il est : une planète derrière une autre est dans son ombre, et la lune peut le cacher un moment.
+
+- Sa chaleur se sent à moins de 5 400 blocs de son cœur, et brûle à moins de 3 600. Le cadre de la mini-carte rougeoie et dit de combien.
+- Un [[guide:living-in-space|scaphandre]] permet d’aller plus près qu’à peau nue, et une coque plus près encore. Ensuite tu brûles, et la coque perd ses blocs un à un, d’abord ceux qui font face au Soleil.
+- Rien ne revient de son sol.
+- Un panneau donne plus près de lui et moins loin de lui : deux tiers de plus vers Rouille que vers la Terre, un tiers de moins vers Givre. Dans l’ombre d’une planète, il ne donne rien.
+
+## Trouver son chemin
+
+- La mini-carte montre les terres là où tu marches, un globe là où le monde est petit ou loin sous toi, et un radar dans l’espace : ce qui est devant est en haut, et chaque astre se tient sur la tige qui dit de combien il est au-dessus ou au-dessous de toi. **=** et **-** passent de l’un à l’autre.
+- **M** ouvre la carte, qui garde les terres que tu as vues. Sa vue Système montre chaque astre sur son orbite, la chaleur du Soleil et le chemin vers l’astre où tu cliques. Le curseur montre les jours à venir, et le panneau dit quand est le prochain bon départ.
+- Verrouille un astre depuis la carte, et les instruments de ton vaisseau le suivent : à quelle distance il est, à quelle vitesse tu t’en approches et dans combien de temps tu y es. Quand le Soleil est sur le chemin, une marque montre par où passer.
 
 ## Une Terre ronde
 
@@ -44,7 +60,7 @@ La Pâle est la lune, une boule de 442 blocs de large, à 5 200 blocs du cœur d
 
 ## Rouille
 
-Rouille est un désert de 480 blocs de large, à 7 600 blocs du cœur de la Terre, dont elle fait le tour en deux jours. Elle attire avec six dixièmes du poids du monde.
+Rouille est un désert de 480 blocs de large, à 12 000 blocs du Soleil, plus près que la Terre, dont elle fait le tour en cinq jours et demi. Elle attire avec six dixièmes du poids du monde.
 
 - Elle a un air mince : trop peu pour respirer, assez pour qu’un [[VehicleParachute|parachute]] freine un vaisseau. Son ciel est d’un rose poussiéreux.
 - Des dunes de [[SpaceRustDust|poussière rouge]], des mesas plates et des canyons sinueux, dont les falaises montrent des couches de [[SpaceRustRock|roche de rouille]] et de terre cuite. La neige couvre ses deux pôles.
@@ -52,7 +68,7 @@ Rouille est un désert de 480 blocs de large, à 7 600 blocs du cœur de la Terr
 
 ## Givre
 
-Givre est une boule de glace de 416 blocs de large, la plus lointaine, à 10 400 blocs du cœur de la Terre, dont elle fait le tour en trois jours. Elle attire avec la moitié du poids du monde et n’a pas d’air.
+Givre est une boule de glace de 416 blocs de large, la plus lointaine, à 29 500 blocs du Soleil, dont elle fait le tour en vingt et un jours et demi. Elle attire avec la moitié du poids du monde et n’a pas d’air.
 
 - Ses plaques de [[SpaceFrostIce|glace dure]] sont plus hautes ou plus basses que leurs voisines, avec des crevasses entre elles : attention où tu marches, la glace glisse.
 - Des aiguilles de [[SpaceFrostCrystal|cristal de Givre]] éclairent la glace autour d’elles.

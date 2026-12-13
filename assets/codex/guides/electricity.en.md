@@ -35,7 +35,7 @@ Most machines are made with a [[CopperCoil|copper coil]], eight copper wires aro
 
 [[SolarPanel]] (150 W): makes power from the daylight: all its power at noon, less in the morning and the evening, nothing at night. Rain halves it, a thunderstorm quarters it. It needs the open sky: no block above it, not even glass. It checks its sky every 5 seconds. Six panels run an induction furnace at noon.
 
-In the [[guide:space|Void]], above y 1 500, the sun is strongest: a panel that sees the sky gives twice its noon power, 300 W, by day and by night, in any weather.
+In the [[guide:space|Void]], above y 1 500, the sun is strongest: a panel that sees the sky gives twice its noon power, 300 W, in any weather, as long as no planet shades it. Near the Sun it gives more, far from it less.
 
 {{recipe SolarPanel}}
 
@@ -143,7 +143,7 @@ Hold a [[Multimeter]] and aim at an electrical block within reach: a card at the
 A [[guide:vehicles|vehicle]] has networks of its own. Its electrical blocks that touch are connected as in the world, and run while it sails, rolls or flies: cables, breakers, batteries, solar panels, combustion generators, and the parts below. A vehicle's networks never join the world's, nor another vehicle's, even where their cables touch: only a ship plug carries power across, one way, from the shore to the ship.
 
 - Wind turbines, water wheels, lightning rods, drills, Tesla coils, induction furnaces, air regenerators and shore sockets need the world around them: on a vehicle they do nothing and say *Not on vehicles*. A wire spool strings no line there.
-- A solar panel aboard needs the sky above it, on the vehicle and in the world. It gives less as the vehicle leans, and nothing upside down; in the Void, twice its noon power, as on the ground.
+- A solar panel aboard needs the sky above it, on the vehicle and in the world. It gives less as the vehicle leans, and nothing upside down; in the Void, twice its noon power, however the vehicle is turned, and nothing in the shadow of a planet.
 - A [[CombustionGenerator|combustion generator]] aboard burns the vehicle's tank, the fuel of its engines, and not a slot of its own: use a fuel on it (right button) and it goes into the tank, as on an engine. While the vehicle is driven in Creative, it burns nothing.
 - Batteries aboard keep their charge when the world is saved, and a battery torn off in a crash keeps its own.
 - A vehicle wholly where the world is not loaded stands still, its networks too.

@@ -676,9 +676,13 @@ The rules:
   a ball of the map of radius `edge` around `centre`, over the height `space_floor`; and the
   `planets`, balls with a gravity of their own (as a body's, but round), each with the cell of
   its `home`, where `generate` makes its blocks and where they stay, and its `orbit` around the
-  Earth, where one sees it and flies to it: the server takes who comes near it in the open space
+  Earth, or around the sun with `around_sun`, where one sees it and flies to it: the server takes who comes near it in the open space
   to its home, and back. `air` is the density of the air on its ground, `ground`, `patches`,
-  `poles` and `terrain` how it is painted from afar, `planet.<id>` its name in the languages.
+  `poles` and `terrain` how it is painted from afar, `planet.<id>` its name in the languages, and
+  `spin` the ticks it turns about itself in. With a `sun`, the light of the sky is a body: a ball
+  of fire of `radius` blocks around `centre`, in a space of its own over the height `floor`, the
+  Earth on its orbit `earth` around it. It heats within three radii and burns within two, and the
+  Earth's own open space ends `bubble` blocks from it.
   A planet with `sheets` has for ground six flat squares of the map, the faces of a cube laid on
   its ball (`docs/rfcs/round-earth.md`): the world's down is its down everywhere, going over the
   edge of one leads onto the next, and `terrain.place-on-ball` gives the way to a column from the

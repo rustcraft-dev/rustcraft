@@ -7,7 +7,7 @@
 use std::f32::consts::FRAC_PI_2;
 
 use bevy::prelude::*;
-use shared::world::solar::{Frame, Planet};
+use shared::world::solar::{hidden_share, Around, Frame, Planet};
 
 use super::super::earth_seen;
 use super::ball::DUST;
@@ -55,6 +55,14 @@ pub struct Sky {
     pub up: Vec3,
     /// The ball of the planet whose frame the camera is in, its radius in `w`; none, 0.
     pub ground: Vec4,
+    /// How the square of the sun is turned around the camera, the sun at its `Z`, and how the
+    /// stars are: with it, unless the sun is a body, which goes among them.
+    pub face: Quat,
+    pub stars: Quat,
+    /// The ball of the sun where it is a body, its radius in `w`, and 0 where it is none; and how
+    /// bright its light is, against that on the Earth.
+    pub ball: Vec4,
+    pub power: f32,
 }
 
 impl Sky {
@@ -115,6 +123,13 @@ impl Disc {
         let faster = (LARGE / self.angle.max(1e-3)).clamp(1., FASTEST);
         (over * faster).clamp(-FRAC_PI_2, FRAC_PI_2).sin()
     }
+
+    /// `height` of a sun whose disc is under the angle `sun`: a ball that hides a part of it only
+    /// takes that part of the day.
+    fn height_of_the_sun(&self, way: Vec3, sun: f32) -> f32 {
+        let most = hidden_share(sun, self.angle, 0.);
+        1f32.lerp(self.height(way), most)
+    }
 }
 
 /// The disc of `planet` from the camera of `sight`.
@@ -122,9 +137,25 @@ fn planet_disc(sight: &Sight, planet: &Planet) -> Disc {
     Disc::new(sight.eye, sight.planet(planet), planet.body.half)
 }
 
-/// How high `way` is over what hides it from the camera, every ball but the one of rank
-/// `without`: over the horizon of the ground on the Earth, as the sine of its height.
-fn height_over(sight: &Sight, way: Vec3, open: f32, without: Option<usize>) -> f32 {
+/// What is seen toward a way: the sun, its disc under that angle and as far as that, or the
+/// planet of that rank.
+#[derive(Clone, Copy)]
+enum Seen {
+    Sun { angle: f32, far: f32 },
+    Planet(usize),
+}
+
+/// How high `what`, toward `way`, is over what hides it from the camera: over the horizon of the
+/// ground on the Earth, as the sine of its height.
+fn height_over(sight: &Sight, way: Vec3, open: f32, what: Seen) -> f32 {
+    let over = |middle: Vec3, radius: f32| {
+        let disc = Disc::new(sight.eye, middle, radius);
+        match what {
+            Seen::Sun { far, .. } if sight.eye.distance(middle) > far => 1.,
+            Seen::Sun { angle, .. } => disc.height_of_the_sun(way, angle),
+            Seen::Planet(_) => disc.height(way),
+        }
+    };
     let solar = &sight.solar;
     let earth = if sight.frame == Frame::Earth {
         // the horizon sinks from the camera's horizontal to the limb of the ball
@@ -137,12 +168,12 @@ fn height_over(sight: &Sight, way: Vec3, open: f32, without: Option<usize>) -> f
                 .sin()
         }
     } else {
-        Disc::new(sight.eye, sight.earth(), solar.earth).height(way)
+        over(sight.earth(), solar.earth)
     };
     let planets = solar.planets.iter().enumerate();
     planets
-        .filter(|(rank, _)| open > 0. && Some(*rank) != without)
-        .map(|(_, planet)| 1f32.lerp(planet_disc(sight, planet).height(way), open))
+        .filter(|(rank, _)| open > 0. && !matches!(what, Seen::Planet(seen) if seen == *rank))
+        .map(|(_, planet)| 1f32.lerp(over(sight.planet(planet), planet.body.half), open))
         .fold(earth, f32::min)
 }
 
@@ -151,24 +182,49 @@ fn lit_share(way: Vec3, sun: Vec3) -> f32 {
     (1. - way.dot(sun)) * 0.5
 }
 
-/// The sky from the camera of `sight`, `sun` the way of space toward the sun.
-pub fn sky_of(sight: &Sight, sun: Vec3) -> Sky {
+/// The sky from the camera of `sight`, the sky of the ground at the world clock `tick`, which a
+/// veil holds at noon.
+pub fn sky_of(sight: &Sight, tick: u64) -> Sky {
     let solar = &sight.solar;
     let open = match sight.frame {
         Frame::Earth => solar.wrapping(sight.eye.y),
         _ => 1.,
     };
-    let sun = sight.view.direction(sun);
-    let height = height_over(sight, sun, open, None);
+    // as the sky is turned over the ground of the Earth
+    let turn = sight.view.turn.inverse();
+    let face = turn * solar.earth_turn(sight.time) * sky_rotation(tick);
+    let ball = sight.sun_ball();
+    // from the ground the sun is where its clock has it, and from space where its ball is
+    let (sun, seen) = match ball {
+        Some(ball) => {
+            let to = ball.truncate() - sight.eye;
+            let far = to.length();
+            let way = (face * Vec3::Z).lerp(to / far, open).normalize();
+            let angle = (ball.w / far).min(1.).asin();
+            (way, Seen::Sun { angle, far })
+        }
+        None => {
+            // a point, as far as the stars
+            let seen = Seen::Sun {
+                angle: 0.,
+                far: f32::INFINITY,
+            };
+            (face * Vec3::Z, seen)
+        }
+    };
+    let face = Quat::from_rotation_arc(face * Vec3::Z, sun) * face;
+    let height = height_over(sight, sun, open, seen);
     // the light of the night: the nearest planet to the Earth, then the Earth from elsewhere
     let mut lights = Vec::with_capacity(2);
-    let moon = (0..solar.planets.len()).min_by(|a, b| {
+    let moons = (0..solar.planets.len())
+        .filter(|rank| solar.sun.is_none() || solar.planets[*rank].around == Around::Earth);
+    let moon = moons.min_by(|a, b| {
         let far = |rank: &usize| solar.planets[*rank].orbit.radius;
         far(a).total_cmp(&far(b))
     });
     if let Some(rank) = moon.filter(|rank| sight.frame != Frame::Planet(*rank)) {
         let way = planet_disc(sight, &solar.planets[rank]).toward;
-        let over = height_over(sight, way, open, Some(rank));
+        let over = height_over(sight, way, open, Seen::Planet(rank));
         // as bright as from the Earth, less from farther, and none near it, where it is ground
         let moon = &solar.planets[rank];
         let far = sight.eye.distance(sight.planet(moon));
@@ -198,7 +254,7 @@ pub fn sky_of(sight: &Sight, sun: Vec3) -> Sky {
     };
     let air = planet.map_or(0., |planet| planet.air_at(sight.eye));
     Sky {
-        turn: sight.view.turn.inverse(),
+        turn,
         sun,
         height,
         open,
@@ -210,6 +266,13 @@ pub fn sky_of(sight: &Sight, sun: Vec3) -> Sky {
             Frame::Planet(rank) => sight.planet_ball(rank),
             _ => Vec4::ZERO,
         },
+        face,
+        stars: if ball.is_some() { turn } else { face },
+        ball: ball.map_or(Vec4::ZERO, |ball| {
+            let far = ball.truncate().distance(sight.eye);
+            (sight.eye + sun * far).extend(ball.w)
+        }),
+        power: 1f32.lerp(solar.sun_power(sight.view.at, sight.time), open),
     }
 }
 
@@ -222,7 +285,7 @@ pub fn solar_sky_system(
 ) {
     let now = sight.zip(time).and_then(|(sight, time)| {
         let tick = sky_tick(time.0, under_veil.as_deref());
-        Some(sky_of(sight.0.as_ref()?, sky_rotation(tick) * Vec3::Z))
+        Some(sky_of(sight.0.as_ref()?, tick))
     });
     sky.set_if_neq(SolarSky(now));
 }

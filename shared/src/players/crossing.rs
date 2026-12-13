@@ -8,7 +8,7 @@
 
 use bevy::math::{Vec2, Vec3};
 
-use super::{movement::let_go_of_places, Player};
+use super::{constants::GRAVITY, movement::let_go_of_places, Player};
 use crate::{
     gravity::Gravity,
     messages::PlayerFrameInput,
@@ -116,7 +116,8 @@ pub(super) fn cross_frames(
         let push = solar.push_back(player.position, Vec3::ZERO);
         player.position += (push * FLYER_BACK / EDGE_PUSH).clamp_length_max(FLYER_MOST) * delta;
     } else {
-        player.velocity += solar.push_back(player.position, player.velocity) * delta;
+        let pull = solar.sun_pull(player.position) * GRAVITY.abs();
+        player.velocity += (pull + solar.push_back(player.position, player.velocity)) * delta;
     }
     let clock = world.planet_clock();
     let time = clock.at(action.sim_tick? as f64);
