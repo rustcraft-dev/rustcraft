@@ -20,21 +20,6 @@
 	}
 }
 
-# A SvelteKit app of its own under a prefix of rustcraft.dev, built in place with that prefix
-# (kit paths.base): {args[0]} is the prefix, {args[1]} its build. The prefix is taken off before
-# the folder is read; its 404 page is the block's handle_errors.
-(prefixed) {
-	redir /{args[0]} /{args[0]}/ permanent
-	handle_path /{args[0]}/* {
-		root * {args[1]}
-		encode zstd gzip
-		@immutable path /_app/immutable/*
-		header @immutable Cache-Control "public, max-age=31536000, immutable"
-		try_files {path} {path}.html {path}/index.html
-		file_server
-	}
-}
-
 # rustcraft.dev: the showcase, built in place from web/site
 # (cd /srv/rustcraft/web/site && bun install && bun run build), and under it the account and the
 # state of the network, built in place from web/account and web/status the same way.
@@ -49,10 +34,29 @@ rustcraft.dev {
 	# (HUB_WEB_ORIGINS in hub/compose.yaml). /account/ is written in the launchers already
 	# installed (launcher/src/account.rs): never move it.
 	header /account* X-Robots-Tag "noindex, nofollow"
-	import prefixed account /srv/rustcraft/web/account/build
+	# A SvelteKit app built with the prefix (kit paths.base), which handle_path takes off before
+	# the folder is read; its 404 page is the block's handle_errors. Written out rather than as a
+	# snippet with arguments: the machine's Caddy (2.6) does not know {args[0]}.
+	redir /account /account/ permanent
+	handle_path /account/* {
+		root * /srv/rustcraft/web/account/build
+		encode zstd gzip
+		@immutable path /_app/immutable/*
+		header @immutable Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} {path}.html {path}/index.html
+		file_server
+	}
 	# The state of the official network (web/status), read from the hub's GET /v1/status
 	# (HUB_STATUS_ORIGINS in hub/compose.yaml)
-	import prefixed status /srv/rustcraft/web/status/build
+	redir /status /status/ permanent
+	handle_path /status/* {
+		root * /srv/rustcraft/web/status/build
+		encode zstd gzip
+		@immutable path /_app/immutable/*
+		header @immutable Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} {path}.html {path}/index.html
+		file_server
+	}
 	# The state of the codebase that /code/ and the home page read (web/site/README.md)
 	handle /codebase.json {
 		root * /srv/rustcraft-codebase
