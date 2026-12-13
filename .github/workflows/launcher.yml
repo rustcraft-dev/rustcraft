@@ -17,6 +17,9 @@ on:
       - 'rust-toolchain.toml'
       - '.cargo/**'
       - '.github/workflows/launcher.yml'
+  # By hand on a branch (Actions > Launcher > Run workflow): the jobs of macOS and Windows, which
+  # cannot run on the machines of the developers, before the branch reaches main
+  workflow_dispatch:
 
 # A new push cancels the run of a pull request still in progress, never that of main (see ci.yml)
 concurrency:

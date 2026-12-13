@@ -9,8 +9,9 @@ name: Archives
 # (tools/dev/launcher_version.py), which the workflow returns: the bare binary
 # `rustcraft-launcher-<system>-x86_64` on Linux and Windows, with the AppImage on Linux; on macOS
 # the bundle `Rustcraft Launcher.app` as `rustcraft-launcher-macos-aarch64.app.tar.gz` (what it
-# updates from) and `.dmg` (launcher/packaging/macos/package.sh). The artifact `archive-windows-setup` holds the launcher's installer for
-# Windows, built on Linux from the Windows launcher.
+# updates from) and `.dmg` (launcher/packaging/macos/package.sh). The artifact
+# `archive-windows-setup` holds the launcher's installer for Windows, built on Linux from the
+# Windows launcher.
 # Here the scripts of the build run, with no right to write to the repository.
 on:
   workflow_call:
