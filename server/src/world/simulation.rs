@@ -483,7 +483,8 @@ pub fn load_generator(
     // not change while the server runs
     let generator = match generation {
         Some(generation) => generation.generator(seed),
-        None => WorldGenerator::new(seed),
+        // the map of an app of the tests is flat
+        None => WorldGenerator::flat(seed),
     };
     let bottom = generator.underground().bottom();
     // the sky islets, whose gravity the simulation reads
