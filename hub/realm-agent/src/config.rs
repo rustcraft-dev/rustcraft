@@ -48,6 +48,12 @@ pub struct Config {
     /// How many days an archived world is kept before `purge` removes it.
     #[serde(default = "default_archive_days")]
     pub archive_days: u32,
+    /// The folder the logs of a world's container are kept in once it is removed.
+    #[serde(default = "default_logs_dir")]
+    pub logs_dir: PathBuf,
+    /// How many days those logs are kept.
+    #[serde(default = "default_log_days")]
+    pub log_days: u32,
     /// The limits of the official network's realms, by kind; what a profile leaves out is the
     /// hosted worlds' value above.
     #[serde(default)]
@@ -124,6 +130,14 @@ fn default_network() -> String {
 
 fn default_archive_days() -> u32 {
     30
+}
+
+fn default_logs_dir() -> PathBuf {
+    "/var/log/rustcraft-realms".into()
+}
+
+fn default_log_days() -> u32 {
+    14
 }
 
 fn memory_in_bytes<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<i64, D::Error> {

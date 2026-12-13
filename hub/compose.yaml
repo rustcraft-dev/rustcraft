@@ -150,6 +150,8 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - agent-socket:/run/realm-agent
+      # the logs of the worlds that stopped, for `log_days` (the agent's logs_dir)
+      - realm-logs:/var/log/rustcraft-realms
     network_mode: none
     read_only: true
     cap_drop: [ALL]
@@ -169,6 +171,7 @@ networks:
 volumes:
   db-data:
   agent-socket:
+  realm-logs:
   telemetry-snapshots:
   cloud-worlds:
 

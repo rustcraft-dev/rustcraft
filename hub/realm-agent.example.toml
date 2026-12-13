@@ -30,6 +30,10 @@ stop_grace_seconds = 30
 network = "bridge"
 # How many days `purge` keeps an archived world.
 archive_days = 30
+# The folder that keeps the logs of a world's container once the world stopped, a file per run
+# (compose.yaml mounts a volume there), and how many days it keeps them.
+logs_dir = "/var/log/rustcraft-realms"
+log_days = 14
 
 # The realms of the official network (hub/README.md, "Official network"): a lobby, and the games
 # players join from it. They save nothing, so they have no volume. What a profile leaves out is

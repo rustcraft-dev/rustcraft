@@ -21,7 +21,7 @@ const STAND_IN: &str = r#"
 FROM alpine:latest
 RUN adduser -D -H -u 10001 rustcraft && mkdir /data && chown rustcraft /data
 USER rustcraft
-ENTRYPOINT ["sh", "-c", "echo \"$RUSTCRAFT_REALM_TOKEN $*\" > /data/args; trap 'exit 0' TERM; while true; do sleep 1 & wait $!; done", "stand-in"]
+ENTRYPOINT ["sh", "-c", "echo \"$RUSTCRAFT_REALM_TOKEN $*\" > /data/args; echo up; trap 'exit 0' TERM; while true; do sleep 1 & wait $!; done", "stand-in"]
 "#;
 const TOKEN: &str = "c3RhbmQtaW4tdG9rZW4tb2YtdGhlLXRlc3Q";
 const BASE_PORT: u16 = 47310;
@@ -118,8 +118,10 @@ async fn a_world_starts_stops_and_is_archived_then_purged() {
         base_port = {BASE_PORT}
         slots = 2
         stop_grace_seconds = 5
+        logs_dir = "{}"
         "#,
-        path.display()
+        path.display(),
+        folder.join("logs").display()
     ))
     .unwrap();
     let listener = socket::bind(&path).unwrap();
@@ -227,6 +229,17 @@ async fn a_world_starts_stops_and_is_archived_then_purged() {
         }
     );
     assert_eq!(volumes_of(realm), [format!("rustcraft-realm-{realm}")]);
+    // Its container is gone, its logs are kept
+    let logs: Vec<_> = std::fs::read_dir(folder.join("logs"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    let [log] = &logs[..] else {
+        panic!("a file for the run: {logs:?}");
+    };
+    assert!(log.to_string_lossy().contains(&realm.to_string()));
+    let log = std::fs::read_to_string(log).unwrap();
+    assert!(log.trim_end().ends_with(" up"), "{log}");
 
     // An interrupted archive left its copy container and a partial archive, long ago
     let partial = format!("rustcraft-realm-{realm}-archived-20200102030405");

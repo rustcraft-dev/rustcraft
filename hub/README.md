@@ -1168,10 +1168,10 @@ The requests are newline-delimited JSON, a response per line in order (types in
 | Request | Does | Response |
 |---|---|---|
 | `{"request":"start","realm":…,"slot":n,"token":…,"settings":{…},"kind":…,"game":…}` | creates volume and container `rustcraft-realm-<uuid>` and starts it | `done`; `refused` if it runs |
-| `{"request":"stop","realm":…}` | SIGTERM, `stop_grace_seconds` (30) to save, then removes the container; the volume stays | `done` |
+| `{"request":"stop","realm":…}` | SIGTERM, `stop_grace_seconds` (30) to save, then removes the container, its logs kept; the volume stays | `done` |
 | `{"request":"status","realm":…}` | reads the state of the container | `status` with `absent`, `running` or `exited` and its code |
 | `{"request":"archive","realm":…}` | stops the world, moves its volume to `rustcraft-realm-<uuid>-archived-<yyyymmddHHMMSS>` (UTC) | `done` |
-| `{"request":"purge"}` | removes the archives older than `archive_days` (30), by the time in their name | `purged` with their names |
+| `{"request":"purge"}` | removes the archives older than `archive_days` (30), by the time in their name, and the logs older than `log_days` (14) | `purged` with the names of the archives |
 
 A malformed or out-of-bounds request gets `{"result":"refused","reason":…}`, a Docker failure
 `{"result":"failed","error":…}`.
@@ -1187,6 +1187,16 @@ server listens on IPv4, and the game joins over IPv4): on a network without IPv6
 --auth hub --hub <hub_url> --public-address <public_host>:<game port> --realm <uuid>
 --max-render-distance 12 --max-players 10` and the settings, with the token in
 `RUSTCRAFT_REALM_TOKEN`.
+
+Docker drops the logs of a container with it, and a round of the official network lasts minutes:
+before it removes a world's container, the agent copies its logs to `logs_dir`
+(`/var/log/rustcraft-realms`, the volume `rustcraft-hub_realm-logs`), a file per run named after the
+world and the UTC second it was removed, each line after its time. The daily `purge` removes the files older than `log_days`
+(14). A copy that fails is told in the agent's log and holds nothing up. To read them on the host:
+
+```sh
+ls -t /var/lib/docker/volumes/rustcraft-hub_realm-logs/_data | head
+```
 
 A start of `kind` `lobby` or `game` (`hosted`, the default, when it is left out) is a realm of
 the official network. It takes no settings, and a game names its `game` (`[a-z][a-z0-9_-]*`, 32

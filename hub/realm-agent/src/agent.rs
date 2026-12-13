@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use bollard::errors::Error as DockerError;
 use bollard::models::{ContainerStateStatusEnum, VolumeCreateRequest};
@@ -16,6 +17,7 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::config::Config;
+use crate::logs;
 use crate::spec::{self, archive_step, archived_at, realm_name, ArchiveStep};
 
 /// How long an archive's copy may take.
@@ -104,7 +106,7 @@ impl Agent {
                 })
             }
             // Left over by a server that exited: the new start brings a new token and image
-            RealmState::Exited { .. } => self.remove_container(&name).await?,
+            RealmState::Exited { .. } => self.remove_server(&name).await?,
             RealmState::Absent => {}
         }
         // a realm of the official network saves nothing: its game folder is a tmpfs
@@ -166,7 +168,7 @@ impl Agent {
             }) => {}
             Err(err) => return Err(failed("stop the container")(err)),
         }
-        self.remove_container(&name).await?;
+        self.remove_server(&name).await?;
         tracing::info!(%realm, "stopped");
         Ok(())
     }
@@ -270,8 +272,16 @@ impl Agent {
         copied
     }
 
-    /// Removes the archives older than `archive_days`, by the time in their name.
+    /// Removes the archives older than `archive_days`, by the time in their name, and the logs
+    /// older than `log_days`.
     async fn purge(&self) -> Result<Response, Failure> {
+        let (dir, days) = (&self.config.logs_dir, self.config.log_days);
+        match logs::purge(dir, days, SystemTime::now()) {
+            Ok(removed) => tracing::info!(removed, "purged old logs of worlds"),
+            // Not made yet: no world stopped
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => tracing::warn!("could not purge the logs of {}: {err}", dir.display()),
+        }
         let oldest =
             OffsetDateTime::now_utc().date() - Duration::days(self.config.archive_days.into());
         let filters = HashMap::from([("name", vec!["rustcraft-realm-"])]);
@@ -296,6 +306,16 @@ impl Agent {
         }
         volumes.sort();
         Ok(Response::Purged { volumes })
+    }
+
+    /// Removes the container of a world's server, its logs kept. A world stops and starts whether
+    /// they could be or not.
+    async fn remove_server(&self, name: &str) -> Result<(), Failure> {
+        match logs::keep(&self.docker, &self.config.logs_dir, name).await {
+            Ok(path) => tracing::info!(path = %path.display(), "kept the logs"),
+            Err(err) => tracing::warn!(name, "could not keep the logs: {err:#}"),
+        }
+        self.remove_container(name).await
     }
 
     async fn remove_container(&self, name: &str) -> Result<(), Failure> {
