@@ -735,7 +735,9 @@ impl Gameplay for Abyss {
         reg.on_use_mob(tortoise);
         // the serpent's, its feeding
         reg.on_use_mob(serpent);
-        reg.command(SUMMON, SUMMON_USAGE);
+        // the chat suggests the creatures from it
+        let choices = CREATURES.join("|");
+        reg.command(SUMMON, &format!("/{SUMMON} <{choices}> <x> <y> <z>"));
         let site = common::site(
             terrain::seed(),
             terrain::surface_height,
@@ -990,12 +992,13 @@ impl Gameplay for Abyss {
         }
     }
 
-    /// `/abyss_summon <creature> <x> <y> <z>`: one of the pack's creatures, its feet at the point.
+    /// `/abyss_summon <creature> <x> <y> <z>`: one of the pack's creatures, its feet at the point,
+    /// each coordinate a number or `~` and an offset from the player.
     fn command(
         &mut self,
         _name: &str,
         args: &[String],
-        _player: PlayerId,
+        player: PlayerId,
     ) -> Result<String, String> {
         let [name, x, y, z] = args else {
             return Err(SUMMON_USAGE.to_string());
@@ -1006,11 +1009,21 @@ impl Gameplay for Abyss {
                 CREATURES.join(", ")
             ));
         };
-        let number = |word: &String| word.parse::<f32>().map_err(|_| SUMMON_USAGE.to_string());
+        let here = players::position(player);
+        let number = |word: &String, here: Option<f32>| {
+            let read = match (word.strip_prefix('~'), here) {
+                (Some(""), here) => here,
+                (Some(offset), Some(here)) => offset.parse::<f32>().ok().map(|by| here + by),
+                (Some(_), None) => None,
+                (None, _) => word.parse::<f32>().ok(),
+            };
+            read.ok_or_else(|| SUMMON_USAGE.to_string())
+        };
         let at = Vec3 {
-            x: number(x)?,
-            y: number(y)?,
-            z: number(z)?,
+            x: number(x, here.map(|at| at.x))?,
+            // the bottom of the block the player is in
+            y: number(y, here.map(|at| at.y.floor()))?,
+            z: number(z, here.map(|at| at.z))?,
         };
         mobs::spawn(kind, at)
             .map(|_| format!("Summoned {name}"))

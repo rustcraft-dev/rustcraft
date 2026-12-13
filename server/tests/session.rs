@@ -3365,6 +3365,39 @@ fn every_player_is_told_in_the_chat_who_joins_and_who_leaves() {
 }
 
 #[test]
+fn the_names_the_chat_completes_are_told_to_the_operators_only() {
+    use shared::commands::NameList;
+    let server = TestServer::start_dedicated_with_ops(WORLD_NAME, r#"["alice"]"#);
+    let mut alice = TestClient::connect(server.addr, PLAYER_ID);
+    join(&mut alice, "alice");
+    let mut bob = TestClient::connect(server.addr, PLAYER_ID + 1);
+    join(&mut bob, "bob");
+    alice.send(chat_message("/ban carol"));
+    command_answer(&mut alice, "Banned carol");
+
+    let told = |client: &mut TestClient, list: NameList| {
+        client.send(ClientToServerMessage::AskNames(list));
+        client.wait_for("Names", |m| match m {
+            ServerToClientMessage::Names(of, names) if *of == list => Some(names.clone()),
+            _ => None,
+        })
+    };
+    assert_eq!(told(&mut alice, NameList::Banned), ["carol"]);
+    assert_eq!(told(&mut alice, NameList::Operators), ["alice"]);
+    let vehicles = told(&mut alice, NameList::Vehicles);
+    for (prefab, _) in server::vehicles::command::PREFABS {
+        assert!(vehicles.iter().any(|name| name == prefab), "{prefab}");
+    }
+
+    // a player is told nothing: the answer to what it asks next comes without them
+    bob.send(ClientToServerMessage::AskNames(NameList::Banned));
+    bob.send(chat_message("/list"));
+    command_answer(&mut bob, "2 players online: alice, bob");
+    let names = |m: &ServerToClientMessage| matches!(m, ServerToClientMessage::Names(..));
+    assert!(!bob.inbox.iter().any(names));
+}
+
+#[test]
 fn the_chat_tells_who_was_made_an_operator_and_who_was_kicked_and_why() {
     let server = TestServer::start_dedicated_with_ops(WORLD_NAME, r#"["alice", "dave"]"#);
     let mut alice = TestClient::connect(server.addr, PLAYER_ID);

@@ -268,6 +268,7 @@ pub fn role(message: &ServerToClientMessage) -> Role {
         | M::Content(_)
         | M::ModTitle { .. }
         | M::ModCommands(_)
+        | M::Names(..)
         | M::ModSidebar { .. }
         | M::ModActionBar { .. }
         | M::WaitingRoom(_)

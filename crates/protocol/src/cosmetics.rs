@@ -30,7 +30,7 @@ impl CosmeticKind {
     pub const ALL: [CosmeticKind; 4] = [Self::Trail, Self::Aura, Self::Feather, Self::Title];
 
     /// Its name in the commands and the requests: `trail`, `aura`, `feather`, `title`.
-    pub fn name(self) -> &'static str {
+    pub const fn name(self) -> &'static str {
         match self {
             Self::Trail => "trail",
             Self::Aura => "aura",

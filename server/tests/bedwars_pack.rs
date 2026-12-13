@@ -489,6 +489,25 @@ fn common_respawn_ticks() -> u64 {
 }
 
 #[test]
+fn the_chat_completes_the_options_of_the_rules_and_their_choices() {
+    let (content, hub) = (content(), hub());
+    let game = Game::start(content.path(), &hub, &[1]);
+    let names = game.mods.names();
+    let suggested = |line: &str| -> Vec<String> {
+        let completion = shared::commands::complete(line, &names).unwrap();
+        (completion.suggestions.into_iter())
+            .map(|suggestion| suggestion.text)
+            .collect()
+    };
+    let options = suggested("/option ");
+    assert!(!options.is_empty());
+    for option in options {
+        let choices = suggested(&format!("/option {option} "));
+        assert!(choices.len() > 1, "/option {option}: {choices:?}");
+    }
+}
+
+#[test]
 fn a_duel_buys_bridges_breaks_a_bed_and_ends_with_a_final_kill() {
     let content = content();
     let hub = hub();

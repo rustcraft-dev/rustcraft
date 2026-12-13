@@ -24,7 +24,7 @@ use crate::player::skin::ChosenSkin;
 use crate::portal::shot::ShotFired;
 use crate::state::{GameState, PlayerNameSupplied};
 use crate::ui::assets::load_font;
-use crate::ui::hud::chat_completion::ModCommands;
+use crate::ui::hud::chat_completion::{ModCommands, ServerNames};
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 use crate::world::lightning::Strike;
 use crate::world::time::ClientTime;
@@ -837,6 +837,7 @@ pub fn establish_authenticated_connection_to_server(
                     commands.insert_resource(UnknownBiomesWarning(warning));
                 }
                 commands.insert_resource(ModCommands(message.mod_names));
+                commands.insert_resource(ServerNames::default());
                 // what the world has on, which the menus and the HUD follow, and its rules
                 commands.insert_resource(message.active_features);
                 commands.insert_resource(message.rules);

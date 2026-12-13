@@ -26,7 +26,7 @@ use crate::portal::shot::ShotFired;
 use crate::ui::credits::CreditsDue;
 use crate::ui::hud::action_bar::ModActionBar;
 use crate::ui::hud::boss::{ModBossBar, NearBoss};
-use crate::ui::hud::chat_completion::ModCommands;
+use crate::ui::hud::chat_completion::{ModCommands, ServerNames};
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::minimap::cartography::Cartography;
 use crate::ui::hud::progress::Earn;
@@ -726,6 +726,12 @@ pub fn update_world_from_network(
             }
             ServerToClientMessage::ModCommands(names) => {
                 commands.insert_resource(ModCommands(names));
+            }
+            ServerToClientMessage::Names(list, names) => {
+                commands.queue(move |world: &mut World| {
+                    let mut known = world.get_resource_or_init::<ServerNames>();
+                    known.0.insert(list, names);
+                });
             }
             // The levels ease towards it
             ServerToClientMessage::WeatherSet(kind) => {

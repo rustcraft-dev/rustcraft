@@ -53,7 +53,7 @@ pub enum Facing {
 }
 
 impl Facing {
-    const NAMES: [(Facing, &'static str); 6] = [
+    pub const NAMES: [(Facing, &'static str); 6] = [
         (Facing::North, "north"),
         (Facing::South, "south"),
         (Facing::East, "east"),

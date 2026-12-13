@@ -9,7 +9,7 @@ use rustcraft_protocol::cosmetics::CosmeticKind;
 use serde::{Deserialize, Serialize};
 
 use crate::players::effects::EffectKind;
-use crate::vehicles::blueprint::block_of_name;
+use crate::vehicles::blueprint::{block_of_name, Facing};
 use crate::world::world_edit::{may_put, Fill, Mask, Material, Shape, MAX_MATERIAL_BLOCKS};
 use crate::world::{Biomes, BlockId, Enchantment, ItemId, MobId, MobKind, BASE_NAMESPACE};
 
@@ -60,6 +60,63 @@ pub struct CompletionContext {
     pub biomes: Vec<String>,
     /// The addresses of the servers the player saved.
     pub addresses: Vec<String>,
+    /// The names of the members of the player's group, on the official network.
+    pub party: Vec<String>,
+    /// The names of the players who invited the player to theirs.
+    pub invited_by: Vec<String>,
+    /// The names only the server knows, for the lists it was asked (`names_needed`).
+    pub lists: BTreeMap<NameList, Vec<String>>,
+}
+
+/// A list of names only the server knows, which the chat asks it for once a command that takes
+/// one is typed (`ClientToServerMessage::AskNames`).
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum NameList {
+    /// What `/vehicle spawn` launches: the prefabs, and the vehicles saved.
+    Vehicles,
+    /// The vehicles saved, which `/vehicle save` writes again.
+    SavedVehicles,
+    /// The boxes saved by `/blueprint`.
+    Blueprints,
+    /// The maps saved by `/savemap`.
+    SavedMaps,
+    /// The sounds of `/sound`.
+    Sounds,
+    Operators,
+    Banned,
+    Whitelisted,
+}
+
+impl NameList {
+    /// The command that takes the names: who may run it may ask for them.
+    pub fn command(self) -> &'static str {
+        match self {
+            Self::Vehicles | Self::SavedVehicles => "vehicle",
+            Self::Blueprints => "blueprint",
+            Self::SavedMaps => "savemap",
+            Self::Sounds => "sound",
+            Self::Operators => "deop",
+            Self::Banned => "pardon",
+            Self::Whitelisted => "whitelist",
+        }
+    }
+
+    /// Whether the names are those of players, which may hold spaces.
+    fn of_players(self) -> bool {
+        matches!(self, Self::Operators | Self::Banned | Self::Whitelisted)
+    }
+}
+
+/// The list of the server that the arguments of `line`, the text of the chat before the caret,
+/// take a name from, if any.
+pub fn names_needed(line: &str) -> Option<NameList> {
+    let (before, _) = split_words(line.strip_prefix('/')?);
+    let (name, typed) = before.split_first()?;
+    let args = find(name)?.args_given(typed.first().copied());
+    args.iter().find_map(|arg| match arg {
+        Arg::Listed(list) => Some(*list),
+        _ => None,
+    })
 }
 
 impl CompletionContext {
@@ -193,8 +250,13 @@ pub enum Arg {
     Address,
     /// A name to give: any word, which the server checks.
     Name,
-    /// The id of a cosmetic of the Workshop, or the kind `/workshop unequip` takes off
-    /// (`rustcraft_protocol::cosmetics`).
+    /// A name of a list the server keeps, or a new one: any word, which the server checks.
+    Listed(NameList),
+    /// The name of a member of the player's group: any word.
+    Member,
+    /// The name of a player who invited the player to its group: any word.
+    Inviter,
+    /// The id of a cosmetic of the Workshop (`rustcraft_protocol::cosmetics`).
     Cosmetic,
     /// A size in blocks, which may be left out: that of `/giant`, which the server brings
     /// within the sizes of the giants. It is the last argument of its command.
@@ -249,6 +311,53 @@ const MOMENT_NAMES: [&str; MOMENTS.len()] = {
     }
     names
 };
+
+/// The names of the kinds of cosmetics, which `/workshop unequip` takes off.
+const COSMETIC_KINDS: [&str; CosmeticKind::ALL.len()] = {
+    let mut names = [""; CosmeticKind::ALL.len()];
+    let mut at = 0;
+    while at < names.len() {
+        names[at] = CosmeticKind::ALL[at].name();
+        at += 1;
+    }
+    names
+};
+
+/// The numbers to suggest for a number the usage calls `name`: a few over what it may be.
+fn numbers(name: &str) -> &'static [&'static str] {
+    match name {
+        "count" => &["1", "8", "16", "32", "64"],
+        "number" | "level" | "power" => &["1", "2", "3", "4", "5"],
+        "radius" => &["8", "16", "32", "64", "128"],
+        "distance" => &["50", "100", "150", "300"],
+        "seconds" => &["10", "30", "60", "120", "300", "600"],
+        "hours" => &["1", "2", "6", "12", "24"],
+        "volume" => &["0.5", "1", "2", "4"],
+        "size" => &["8", "16", "32", "64", "128"],
+        "value" => &["0", "5", "10", "20", "50", "100"],
+        _ => &[],
+    }
+}
+
+/// What may follow the words `typed` of `/track lay`: a stretch, or a number of the one begun.
+fn layout_values(typed: &[&str]) -> &'static [&'static str] {
+    let mut words = typed.iter();
+    while let Some(word) = words.next() {
+        match *word {
+            "left" | "right" => {
+                if words.next().is_none() {
+                    return &["16", "32", "48", "96"];
+                }
+                if words.next().is_none() {
+                    return &["45", "90", "180"];
+                }
+            }
+            "climb" if words.next().is_none() => return &["-5", "-2", "0", "2", "5"],
+            _ => {}
+        }
+    }
+    &["16", "64", "128", "left", "right", "climb"]
+}
 
 /// The ways `/stack` repeats a box.
 pub const WAYS: [&str; 6] = ["north", "south", "east", "west", "up", "down"];
@@ -351,7 +460,9 @@ impl Arg {
             Arg::Message => "[message]".into(),
             Arg::Layout => "[blocks|left|right|climb ...]".into(),
             Arg::Address => "<host:port>".into(),
-            Arg::Name => "<name>".into(),
+            Arg::Listed(list) if list.of_players() => "<player>".into(),
+            Arg::Member | Arg::Inviter => "<player>".into(),
+            Arg::Name | Arg::Listed(_) => "<name>".into(),
             Arg::Cosmetic => "<cosmetic>".into(),
             Arg::Size => "[size]".into(),
             Arg::Block | Arg::Material => "<block>".into(),
@@ -371,11 +482,13 @@ impl Arg {
         }
     }
 
-    /// The values to suggest: none for a count or a reason, the players connected for a player
-    /// (`context`), `~` and the coordinate of the block aimed at for a coordinate.
+    /// The values to suggest: none for a reason, a few for a number, the players connected for a
+    /// player (`context`), `~` and the coordinate of the block aimed at for a coordinate.
     fn values(&self, mods: &ModNames, context: &CompletionContext) -> Vec<String> {
+        let owned =
+            |words: &[&str]| -> Vec<String> { words.iter().map(|word| word.to_string()).collect() };
         match self {
-            Arg::Word(words) => words.iter().map(|word| word.to_string()).collect(),
+            Arg::Word(words) => owned(words),
             Arg::Place(words) => words
                 .iter()
                 .map(|word| word.to_string())
@@ -391,7 +504,26 @@ impl Arg {
                 .map(|word| word.to_string())
                 .chain(summoned_mobs())
                 .collect(),
-            Arg::WordOr(words, _) => words.iter().map(|word| word.to_string()).collect(),
+            Arg::WordOr([], name) | Arg::Amount(name) => owned(numbers(name)),
+            Arg::WordOr(words, _) => owned(words),
+            Arg::Number => owned(numbers("number")),
+            Arg::Size => owned(numbers("size")),
+            Arg::Listed(list) => {
+                let names = context.lists.get(list).into_iter().flatten();
+                match list.of_players() {
+                    true => names.map(|name| quoted_name(name)).collect(),
+                    false => names.cloned().collect(),
+                }
+            }
+            Arg::Member => {
+                let others = context.party.iter();
+                let others = others.filter(|name| Some(*name) != context.me.as_ref());
+                others.map(|name| quoted_name(name)).collect()
+            }
+            Arg::Inviter => {
+                let names = context.invited_by.iter();
+                names.map(|name| quoted_name(name)).collect()
+            }
             Arg::Effect => std::iter::once("clear".to_string())
                 .chain(EffectKind::ALL.map(effect_name))
                 .collect(),
@@ -419,20 +551,17 @@ impl Arg {
                 .filter(|address| rustcraft_protocol::normalize_address(address).is_some())
                 .cloned()
                 .collect(),
+            // a count and a layout depend on the words before (`values_at`)
             Arg::Count
-            | Arg::Number
-            | Arg::Amount(_)
             | Arg::Reason
             | Arg::Why
             | Arg::Message
             | Arg::Layout
             | Arg::Name
-            | Arg::Text
-            | Arg::Size => Vec::new(),
+            | Arg::Text => Vec::new(),
             Arg::Cosmetic => rustcraft_protocol::cosmetics::COSMETICS
                 .iter()
                 .map(|cosmetic| cosmetic.id.to_string())
-                .chain(CosmeticKind::ALL.map(|kind| kind.name().to_string()))
                 .collect(),
             Arg::Biome if !context.biomes.is_empty() => context
                 .biomes
@@ -494,10 +623,7 @@ impl Arg {
                 .parse::<f32>()
                 .is_ok_and(|size| size.is_finite() && size > 0.0),
             Arg::Address => rustcraft_protocol::normalize_address(word).is_some(),
-            Arg::Cosmetic => {
-                rustcraft_protocol::cosmetics::cosmetic_of(word).is_some()
-                    || CosmeticKind::parse(word).is_some()
-            }
+            Arg::Cosmetic => rustcraft_protocol::cosmetics::cosmetic_of(word).is_some(),
             // a biome of a mod is checked by the server
             Arg::Biome
             | Arg::Player
@@ -507,6 +633,9 @@ impl Arg {
             | Arg::Message
             | Arg::Layout
             | Arg::Text
+            | Arg::Listed(_)
+            | Arg::Member
+            | Arg::Inviter
             | Arg::Name => true,
         }
     }
@@ -534,68 +663,71 @@ impl CommandSyntax {
         self.usage_words().join(" ")
     }
 
-    /// The places of the arguments that the word after `index` others may be: the next one, and
-    /// when it may be left out, those after it that are one of a few words, up to the first that
-    /// is needed (`/fill ... stone empty`, which names no shape).
-    fn args_from(&self, index: usize) -> impl Iterator<Item = usize> + '_ {
-        let optional = |at: &usize| matches!(self.args[*at], Arg::Optional(_));
-        let may_skip = self.args.get(index).is_some() && optional(&index);
-        let after = (index + 1..self.args.len())
-            .take_while(move |at| may_skip && optional(at))
-            .filter(|at| matches!(self.args[*at], Arg::Optional(Arg::Word(_))));
-        std::iter::once(index).chain(after)
+    /// What follows the first word `first` of the command, when it is not what its usage says:
+    /// `/vehicle list` stops there, and `/whitelist remove` takes a player of the whitelist.
+    fn after_first(&self, first: &str) -> Option<&'static [Arg]> {
+        use crate::world::WorldRules;
+        Some(match (self.name, first) {
+            ("blueprint", "save") => &[
+                Arg::Listed(NameList::Blueprints),
+                Arg::Coordinate("x1"),
+                Arg::Coordinate("y1"),
+                Arg::Coordinate("z1"),
+                Arg::Coordinate("x2"),
+                Arg::Coordinate("y2"),
+                Arg::Coordinate("z2"),
+            ],
+            ("blueprint", "load") => &[Arg::Listed(NameList::Blueprints)],
+            ("disaster", "stop" | "list") => &[],
+            ("effect", "clear") => &[Arg::Optional(&Arg::Player)],
+            ("gamerule", rule) if WorldRules::NAMES.contains(&rule) => {
+                &[Arg::Optional(&Arg::Word(&["true", "false"]))]
+            }
+            ("gamerule", rule) if WorldRules::NUMBER_NAMES.contains(&rule) => {
+                &[Arg::Optional(&Arg::WordOr(&[], "value"))]
+            }
+            ("gamerule", "combat") => {
+                &[Arg::Optional(&Arg::Word(&crate::world::CombatStyle::NAMES))]
+            }
+            ("giant", "kill") => &[],
+            ("kill", word) if VICTIMS.contains(&word) => &[Arg::Optional(&Arg::Amount("radius"))],
+            ("kill", id) if id.parse::<MobId>().is_ok() => &[Arg::Optional(&Arg::Word(&["tame"]))],
+            ("locate", place) if place != "biome" => &[],
+            ("night" | "soiree", "stop") => &[],
+            ("orders", "list") => &[],
+            ("party", "leave" | "list") => &[],
+            ("party", "accept") => &[Arg::Optional(&Arg::Inviter)],
+            ("party", "kick") => &[Arg::Member],
+            ("time", "add") => &[Arg::WordOr(&[], "hours")],
+            ("tp", player) if Coordinate::parse(player).is_none() => &[],
+            ("track", "lift") => &[Arg::Optional(&Arg::Word(&["all"]))],
+            ("vehicle", "spawn") => &[Arg::Listed(NameList::Vehicles)],
+            ("vehicle", "save") => &[Arg::Listed(NameList::SavedVehicles)],
+            ("vehicle", "anchor" | "remove") => &[],
+            ("whitelist", "on" | "off") => &[],
+            ("whitelist", "remove") => &[Arg::Listed(NameList::Whitelisted)],
+            ("workshop", "unequip") => &[Arg::Word(&COSMETIC_KINDS)],
+            ("blueprint" | "track" | "vehicle" | "whitelist", "list") => &[],
+            _ => return None,
+        })
     }
 
-    /// The values of the argument `index` that come from the others: the coordinates that follow
-    /// it all at once (`~ ~ ~`), a full stack of the item `previous` for a count, the levels of
-    /// the enchantment `previous`.
-    fn values_at(
-        &self,
-        index: usize,
-        previous: Option<&str>,
-        context: &CompletionContext,
-    ) -> Vec<String> {
-        let arg = self.args[index];
-        let before = index.checked_sub(1).map(|at| self.args[at]);
-        let axes: Vec<&str> = match arg {
-            Arg::Destination => std::iter::once("x")
-                .chain(self.args[index + 1..].iter().map_while(Arg::axis))
+    /// The arguments of the command once its first one is `first`.
+    fn args_given(&self, first: Option<&str>) -> Vec<Arg> {
+        match first.and_then(|first| self.after_first(first)) {
+            Some(after) => self.args[..1].iter().chain(after).copied().collect(),
+            None => self.args.to_vec(),
+        }
+    }
+
+    /// The usage, word by word, once the first argument is `first`: that word, and what it takes.
+    fn usage_given(&self, first: Option<&str>) -> Vec<String> {
+        match first.and_then(|first| Some((first, self.after_first(first)?))) {
+            Some((first, after)) => [format!("/{}", self.name), first.to_string()]
+                .into_iter()
+                .chain(after.iter().map(Arg::placeholder))
                 .collect(),
-            _ if arg.axis().is_some_and(|axis| axis.starts_with('x')) => {
-                self.args[index..].iter().map_while(Arg::axis).collect()
-            }
-            _ => Vec::new(),
-        };
-        if axes.len() > 1 && arg == Arg::Destination {
-            // a teleport stands on the block, not in it
-            let mut on_top = context.clone();
-            if let Some(cell) = &mut on_top.cell {
-                cell[1] += 1;
-            }
-            return on_top.coordinate_groups(&axes);
-        }
-        if axes.len() > 1 {
-            return context.coordinate_groups(&axes);
-        }
-        match (before, arg, previous) {
-            (Some(Arg::Item), Arg::Count, Some(item)) => ItemId::from_name(item)
-                .map(|item| {
-                    let stack = item.get_max_stack().max(1);
-                    let mut counts = vec!["1".to_string(), stack.to_string()];
-                    counts.dedup();
-                    counts
-                })
-                .unwrap_or_default(),
-            (Some(Arg::Enchantment), Arg::Optional(Arg::Amount("level")), Some(enchantment)) => {
-                enchantment_named(enchantment)
-                    .map(|enchantment| {
-                        (1..=enchantment.max_level())
-                            .map(|level| level.to_string())
-                            .collect()
-                    })
-                    .unwrap_or_default()
-            }
-            _ => Vec::new(),
+            None => self.usage_words(),
         }
     }
 
@@ -626,11 +758,88 @@ impl CommandSyntax {
             | Arg::Message
             | Arg::Layout
             | Arg::Text
+            | Arg::Listed(_)
+            | Arg::Member
+            | Arg::Inviter
             | Arg::Name
             | Arg::Cosmetic => {
                 format!("Usage: {}", self.usage())
             }
         }
+    }
+}
+
+/// The places of the arguments that the word after `index` others may be: the next one, and
+/// when it may be left out, those after it that are one of a few words, up to the first that
+/// is needed (`/fill ... stone empty`, which names no shape).
+fn args_from(args: &[Arg], index: usize) -> impl Iterator<Item = usize> + '_ {
+    let optional = |at: &usize| matches!(args[*at], Arg::Optional(_));
+    let may_skip = args.get(index).is_some() && optional(&index);
+    let after = (index + 1..args.len())
+        .take_while(move |at| may_skip && optional(at))
+        .filter(|at| matches!(args[*at], Arg::Optional(Arg::Word(_))));
+    std::iter::once(index).chain(after)
+}
+
+/// The values of the argument `index` that come from the others: the coordinates that follow
+/// it all at once (`~ ~ ~`), a full stack of the item typed before for a count, the
+/// levels of the enchantment typed before, what goes on a layout.
+fn values_at(
+    args: &[Arg],
+    index: usize,
+    typed: &[&str],
+    context: &CompletionContext,
+) -> Vec<String> {
+    let arg = args[index];
+    let previous = typed.last().copied();
+    let before = index.checked_sub(1).map(|at| args[at]);
+    let axes: Vec<&str> = match arg {
+        Arg::Destination => std::iter::once("x")
+            .chain(args[index + 1..].iter().map_while(Arg::axis))
+            .collect(),
+        _ if arg.axis().is_some_and(|axis| axis.starts_with('x')) => {
+            args[index..].iter().map_while(Arg::axis).collect()
+        }
+        _ => Vec::new(),
+    };
+    if axes.len() > 1 && arg == Arg::Destination {
+        // a teleport stands on the block, not in it
+        let mut on_top = context.clone();
+        if let Some(cell) = &mut on_top.cell {
+            cell[1] += 1;
+        }
+        return on_top.coordinate_groups(&axes);
+    }
+    if axes.len() > 1 {
+        return context.coordinate_groups(&axes);
+    }
+    match (before, arg, previous) {
+        (_, Arg::Layout, _) => {
+            let values = layout_values(typed.get(index..).unwrap_or_default());
+            values.iter().map(|value| value.to_string()).collect()
+        }
+        (Some(Arg::Item), Arg::Count, Some(item)) => ItemId::from_name(item)
+            .map(|item| {
+                let stack = item.get_max_stack().max(1);
+                let mut counts = vec!["1".to_string(), stack.to_string()];
+                counts.dedup();
+                counts
+            })
+            .unwrap_or_default(),
+        (Some(Arg::Enchantment), Arg::Optional(Arg::Amount("level")), Some(enchantment)) => {
+            enchantment_named(enchantment)
+                .map(|enchantment| {
+                    (1..=enchantment.max_level())
+                        .map(|level| level.to_string())
+                        .collect()
+                })
+                .unwrap_or_default()
+        }
+        (_, Arg::Count | Arg::Optional(Arg::Count), _) => {
+            let values = numbers("count");
+            values.iter().map(|value| value.to_string()).collect()
+        }
+        _ => Vec::new(),
     }
 }
 
@@ -678,7 +887,7 @@ pub const COMMANDS: &[CommandSyntax] = &[
     },
     CommandSyntax {
         name: "deop",
-        args: &[Arg::Player],
+        args: &[Arg::Listed(NameList::Operators)],
     },
     CommandSyntax {
         name: "difficulty",
@@ -820,7 +1029,7 @@ pub const COMMANDS: &[CommandSyntax] = &[
     },
     CommandSyntax {
         name: "pardon",
-        args: &[Arg::Player],
+        args: &[Arg::Listed(NameList::Banned)],
     },
     CommandSyntax {
         name: "party",
@@ -863,7 +1072,7 @@ pub const COMMANDS: &[CommandSyntax] = &[
     CommandSyntax {
         name: "savemap",
         args: &[
-            Arg::Name,
+            Arg::Listed(NameList::SavedMaps),
             Arg::Coordinate("x1"),
             Arg::Coordinate("y1"),
             Arg::Coordinate("z1"),
@@ -891,7 +1100,10 @@ pub const COMMANDS: &[CommandSyntax] = &[
     },
     CommandSyntax {
         name: "sound",
-        args: &[Arg::Name, Arg::Optional(&Arg::WordOr(&[], "volume"))],
+        args: &[
+            Arg::Listed(NameList::Sounds),
+            Arg::Optional(&Arg::WordOr(&[], "volume")),
+        ],
     },
     CommandSyntax {
         name: "spawnpoint",
@@ -981,7 +1193,7 @@ pub const COMMANDS: &[CommandSyntax] = &[
 const MAX_WAYS: usize = 16;
 
 /// The widest range of numbers of a usage (`<0-4|auto>`) whose numbers are suggested.
-const MAX_RANGE: u32 = 16;
+const MAX_RANGE: u32 = 128;
 
 /// The words of `usage`, split on the spaces outside `<...>` and `[...]`: `[<course 0-80>|month]`
 /// is one word.
@@ -1108,10 +1320,9 @@ fn merged(words: &[&str], everywhere: bool) -> String {
 }
 
 /// The values a word of a usage stands for: itself when it is a bare word (`buy`), the words of
-/// its choices between `<>` or `[]` (`<floor|course>`), each number of a short range (`0-4`), the
-/// players connected for a name of a player (`<player>`), `~` and the place aimed at for an axis
-/// (`<x>`), and none for another name of a value (`<offer>`, `[choice]`) or a choice that is one
-/// (`<course 0-80>`).
+/// its choices between `<>` or `[]` (`<floor|course>`), each number of a range, alone or named
+/// (`0-4`, `<course 0-80>`), a few numbers for the name of one (`<seconds>`), the players connected for a name of a player (`<player>`), `~` and the place aimed at for an axis
+/// (`<x>`), and none for another name of a value (`<offer>`, `[choice]`).
 fn usage_values(word: &str, context: &CompletionContext) -> Vec<String> {
     let Some((inner, _)) = bracketed(word) else {
         return vec![word.to_string()];
@@ -1126,7 +1337,8 @@ fn usage_values(word: &str, context: &CompletionContext) -> Vec<String> {
         if matches!(name.as_str(), "x" | "y" | "z") {
             return context.coordinates(&name);
         }
-        return range(inner).unwrap_or_default();
+        return range(inner)
+            .unwrap_or_else(|| numbers(&name).iter().map(|n| n.to_string()).collect());
     }
     let mut values = Vec::new();
     for choice in choices {
@@ -1143,9 +1355,10 @@ fn usage_values(word: &str, context: &CompletionContext) -> Vec<String> {
     values
 }
 
-/// The numbers of `a-b`, when it is a range of at most `MAX_RANGE` numbers.
+/// The numbers of `a-b`, which a name may come before (`course 0-80`), when it is a range of at
+/// most `MAX_RANGE` numbers.
 fn range(word: &str) -> Option<Vec<String>> {
-    let (low, high) = word.split_once('-')?;
+    let (low, high) = word.split_whitespace().last()?.split_once('-')?;
     let (low, high) = (low.parse::<u32>().ok()?, high.parse::<u32>().ok()?);
     (low <= high && high - low < MAX_RANGE).then(|| (low..=high).map(|n| n.to_string()).collect())
 }
@@ -1347,59 +1560,77 @@ pub fn complete_in(line: &str, mods: &ModNames, context: &CompletionContext) -> 
         }
         return Some(completion);
     };
-    completion.usage = command.usage_words();
+    // the first word says what follows it, as soon as it is a whole one
+    let first = typed_args.first().copied().or_else(|| {
+        let whole = command.args.first()?.values(mods, context);
+        whole.iter().any(|value| value == word).then_some(word)
+    });
+    let args = command.args_given(first);
+    completion.usage = command.usage_given(first);
     // a reason takes every word left
     let takes_the_rest = matches!(
-        command.args.last(),
+        args.last(),
         Some(Arg::Reason | Arg::Why | Arg::Message | Arg::Layout | Arg::Text)
     );
     let mut index = 0;
     for typed in typed_args {
-        let Some(arg) = command.args.get(index) else {
+        let Some(arg) = args.get(index) else {
             index += 1;
             continue;
         };
-        let Some(read) = command
-            .args_from(index)
-            .find(|at| command.args[*at].accepts(typed, mods))
-        else {
+        let Some(read) = args_from(&args, index).find(|at| args[*at].accepts(typed, mods)) else {
             completion.error = Some(command.error(arg, typed));
             return Some(completion);
         };
         index = read + 1;
         if takes_the_rest {
-            index = index.min(command.args.len() - 1);
+            index = index.min(args.len() - 1);
         }
     }
-    let Some(arg) = command.args.get(index) else {
-        if !word.is_empty() {
+    let Some(arg) = args.get(index) else {
+        if !word.is_empty() || index > args.len() {
             completion.error = Some(format!("Usage: {}", command.usage()));
         }
         return Some(completion);
     };
     // the words of those left out are suggested with its own
-    let choices: Vec<usize> = command.args_from(index).collect();
+    let choices: Vec<usize> = args_from(&args, index).collect();
     let mut values: Vec<(String, String)> = Vec::new();
+    let own = values_at(&args, index, typed_args, context);
+    // the levels of an enchantment, in place of those of any
+    let levels = matches!(arg, Arg::Optional(Arg::Amount(_))) && !own.is_empty();
     let suggested = choices
         .iter()
-        .flat_map(|at| command.args[*at].values(mods, context))
-        .chain(command.values_at(index, typed_args.last().copied(), context));
+        .filter(|at| !(levels && **at == index))
+        .flat_map(|at| args[*at].values(mods, context))
+        .chain(own);
     for value in suggested {
-        if !values.iter().any(|(known, _)| *known == value) || choices.len() == 1 {
+        if !values.iter().any(|(known, _)| *known == value) {
             values.push((value, String::new()));
         }
     }
     let read = choices
         .into_iter()
-        .find(|at| !word.is_empty() && command.args[*at].accepts(word, mods));
+        .find(|at| !word.is_empty() && args[*at].accepts(word, mods));
     let index = read.unwrap_or(index);
     completion.current = Some(index + 1);
-    completion.more = index + 1 < command.args.len();
-    // the last block of a mix is the one typed
+    completion.more = index + 1 < args.len();
     let mut typing = word;
-    if let (Arg::Material, Some((mix, last))) = (arg, word.rsplit_once(',')) {
-        completion.word_start += mix.len() + 1;
-        typing = last;
+    if matches!(arg, Arg::Material) {
+        // the last block of a mix is the one typed
+        if let Some((mix, last)) = word.rsplit_once(',') {
+            completion.word_start += mix.len() + 1;
+            typing = last;
+        }
+        // and the ways it may face, once it is named
+        if let Some((block, _)) = typing.rsplit_once('@') {
+            if material_named(block).is_ok() {
+                let facings = Facing::NAMES.iter();
+                values = facings
+                    .map(|(_, toward)| (format!("{block}@{toward}"), String::new()))
+                    .collect();
+            }
+        }
     }
     completion.suggestions = suggest(typing, values);
     if completion.suggestions.is_empty() && !word.is_empty() && read.is_none() {
@@ -1414,7 +1645,8 @@ fn find(name: &str) -> Option<&'static CommandSyntax> {
 }
 
 /// The `(value, detail)` of `values` that contain `word`, both in any case: those that start with
-/// it first, each in alphabetical order. None when the only one is the word itself.
+/// it first, each with its numbers in their order, then in alphabetical order. None when the only
+/// one is the word itself.
 fn suggest(word: &str, values: impl IntoIterator<Item = (String, String)>) -> Vec<Suggestion> {
     // in ASCII, which keeps the places of the bytes
     let lower = word.to_ascii_lowercase();
@@ -1429,8 +1661,13 @@ fn suggest(word: &str, values: impl IntoIterator<Item = (String, String)>) -> Ve
             })
         })
         .partition(|suggestion| suggestion.matched.start == 0);
-    starting.sort_by(|a, b| a.text.cmp(&b.text));
-    containing.sort_by(|a, b| a.text.cmp(&b.text));
+    let in_order = |a: &Suggestion, b: &Suggestion| match (number(&a.text), number(&b.text)) {
+        (Some(x), Some(y)) => x.total_cmp(&y),
+        (None, None) => a.text.cmp(&b.text),
+        (x, y) => y.is_some().cmp(&x.is_some()),
+    };
+    starting.sort_by(in_order);
+    containing.sort_by(in_order);
     starting.append(&mut containing);
     // a value typed in another case is suggested, to be written as it is
     if let [only] = &starting[..] {
@@ -1439,6 +1676,12 @@ fn suggest(word: &str, values: impl IntoIterator<Item = (String, String)>) -> Ve
         }
     }
     starting
+}
+
+/// The number `text` writes in digits, if any.
+fn number(text: &str) -> Option<f64> {
+    let digits = text.starts_with(|c: char| c.is_ascii_digit() || c == '-');
+    digits.then(|| text.parse().ok()).flatten()
 }
 
 #[cfg(test)]
@@ -1852,7 +2095,8 @@ mod tests {
         assert_eq!(reason.current, Some(2));
         let tp = completed("/tp \"Bad Guy\" ");
         assert_eq!(tp.error, None);
-        assert_eq!(tp.current, Some(2));
+        // nothing follows a player
+        assert_eq!(tp.current, None);
         // a quote of the name, written `\"`
         let (words, start) = split_words(r#"kick "say \"hi\"" now"#);
         assert_eq!(words, ["kick", r#""say \"hi\"""#]);
@@ -1919,36 +2163,143 @@ mod tests {
         assert_eq!(texts(&completion), ["play.example.org:8000"]);
     }
 
+    /// A context that knows something of everything.
+    fn full_context() -> CompletionContext {
+        use NameList::*;
+        let lists = [
+            Vehicles,
+            SavedVehicles,
+            Blueprints,
+            SavedMaps,
+            Sounds,
+            Operators,
+            Banned,
+            Whitelisted,
+        ];
+        CompletionContext {
+            addresses: vec!["play.example.org:8000".into()],
+            party: vec!["Ada".into(), "me".into()],
+            invited_by: vec!["Ada".into()],
+            lists: lists
+                .map(|list| (list, vec![format!("{list:?}").to_lowercase()]))
+                .into(),
+            ..context()
+        }
+    }
+
     #[test]
-    fn every_argument_of_every_command_shows_suggestions_or_its_place() {
-        let context = context();
-        // a word each argument takes: a value it suggests, else one of its kind
-        let word_for = |arg: &Arg| -> String {
-            let values = arg.values(&ModNames::default(), &context);
-            match values.first() {
-                Some(value) if !value.contains(' ') => value.clone(),
-                _ => match arg {
-                    Arg::Coordinate(_) | Arg::Optional(Arg::Coordinate(_)) => "~".into(),
-                    _ => "1".into(),
-                },
-            }
-        };
+    fn every_argument_of_every_command_is_suggested_but_for_free_text() {
+        let context = full_context();
+        let at = |line: &str| complete_in(line, &ModNames::default(), &context).unwrap();
+        let mut seen = 0;
         for command in COMMANDS {
-            let mut line = format!("/{} ", command.name);
-            for (at, arg) in command.args.iter().enumerate() {
-                let completion = complete_in(&line, &ModNames::default(), &context).unwrap();
-                assert_eq!(completion.error, None, "{line}");
-                assert_eq!(completion.current, Some(at + 1), "{line}");
-                let shown = &completion.usage[at + 1];
-                assert_eq!(*shown, arg.placeholder(), "{line}");
-                // what the context knows is suggested
-                if !arg.values(&ModNames::default(), &context).is_empty() {
+            // each first word leads to arguments of its own
+            let mut lines = vec![format!("/{} ", command.name)];
+            let firsts = at(&lines[0]).suggestions;
+            let few = firsts.len() <= WAYS_TRIED;
+            let firsts = firsts.into_iter().take(if few { WAYS_TRIED } else { 1 });
+            lines.extend(firsts.map(|first| format!("/{} {} ", command.name, first.text)));
+            for mut line in lines {
+                for _ in 0..12 {
+                    let completion = at(&line);
+                    assert_eq!(completion.error, None, "{line}");
+                    let Some(current) = completion.current else {
+                        break;
+                    };
+                    seen += 1;
+                    let (_, start) = split_words(&line[1..]);
+                    assert_eq!(completion.word_start, start + 1);
+                    let words = split_words(&line[1..]).0;
+                    let args = command.args_given(words.get(1).copied());
+                    let arg = args[current - 1];
+                    if matches!(arg, Arg::Reason | Arg::Why | Arg::Message | Arg::Text) {
+                        break;
+                    }
                     assert!(!completion.suggestions.is_empty(), "{line}");
+                    // one that is one word
+                    let one = |text: &&str| split_words(&format!("{text} ")).0.len() == 1;
+                    let next = texts(&completion)
+                        .into_iter()
+                        .find(one)
+                        .unwrap()
+                        .to_string();
+                    line.push_str(&next);
+                    line.push(' ');
                 }
-                line.push_str(&word_for(arg));
-                line.push(' ');
             }
         }
+        assert!(seen > COMMANDS.len());
+    }
+
+    /// The most first words of a command whose arguments are all walked.
+    const WAYS_TRIED: usize = 60;
+
+    #[test]
+    fn the_names_the_server_keeps_are_suggested_for_the_command_that_takes_them() {
+        let context = full_context();
+        let at = |line: &str| complete_in(line, &ModNames::default(), &context).unwrap();
+        for (line, list) in [
+            ("/vehicle spawn ", NameList::Vehicles),
+            ("/vehicle save ", NameList::SavedVehicles),
+            ("/blueprint load ", NameList::Blueprints),
+            ("/savemap ", NameList::SavedMaps),
+            ("/sound ", NameList::Sounds),
+            ("/deop ", NameList::Operators),
+            ("/pardon ", NameList::Banned),
+            ("/whitelist remove ", NameList::Whitelisted),
+        ] {
+            assert_eq!(names_needed(line), Some(list), "{line}");
+            assert_eq!(texts(&at(line)), context.lists[&list], "{line}");
+        }
+        for line in [
+            "",
+            "vehicle spawn ",
+            "/",
+            "/vehicle",
+            "/vehicle list ",
+            "/give ",
+        ] {
+            assert_eq!(names_needed(line), None, "{line}");
+        }
+    }
+
+    #[test]
+    fn what_follows_a_word_is_what_that_word_takes() {
+        let spawn = completed("/vehicle spawn ");
+        assert_eq!(spawn.usage, ["/vehicle", "spawn", "<name>"]);
+        for line in [
+            "/vehicle list ",
+            "/locate village ",
+            "/tp Ada ",
+            "/whitelist on ",
+        ] {
+            let done = completed(line);
+            assert_eq!((done.current, done.error), (None, None), "{line}");
+            assert!(done.suggestions.is_empty(), "{line}");
+        }
+        assert!(completed("/vehicle list now").error.is_some());
+        let mut styles = crate::world::CombatStyle::NAMES.to_vec();
+        styles.sort_unstable();
+        assert_eq!(texts(&completed("/gamerule combat ")), styles);
+        assert_eq!(texts(&completed("/gamerule pvp ")), ["false", "true"]);
+        for rule in crate::world::WorldRules::NUMBER_NAMES {
+            assert_eq!(completed(&format!("/gamerule {rule} 7")).error, None);
+        }
+        // the stretches of a track, one after the other
+        assert!(texts(&completed("/track lay 16 ")).contains(&"left"));
+        assert!(!texts(&completed("/track lay left ")).contains(&"left"));
+        assert!(texts(&completed("/track lay left 48 90 ")).contains(&"climb"));
+        // the ways a block faces
+        let facing = completed("/setblock 0 0 0 oak_stairs@e");
+        assert_eq!(facing.suggestions[0].text, "oak_stairs@east");
+        assert_eq!(facing.error, None);
+    }
+
+    #[test]
+    fn numbers_are_suggested_in_their_order() {
+        let counts = completed("/stack 0 0 0 1 1 1 up ");
+        let numbers: Vec<u32> = texts(&counts).iter().map(|n| n.parse().unwrap()).collect();
+        assert!(numbers.len() > 1 && numbers.is_sorted(), "{numbers:?}");
     }
 
     #[test]

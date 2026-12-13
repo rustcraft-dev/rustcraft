@@ -996,6 +996,16 @@ fn handle_client_messages_system(
                 ClientToServerMessage::Feature(msg) => {
                     handlers::feature_message(&mut commands, client_id, msg);
                 }
+                ClientToServerMessage::AskNames(list) => {
+                    handlers::ask_names(
+                        clients,
+                        client_id,
+                        list,
+                        &permissions,
+                        config.is_owner(client_id),
+                        &game_folder_paths,
+                    );
+                }
             }
         }
     }
@@ -1066,6 +1076,7 @@ fn message_kind(message: &ClientToServerMessage) -> &'static str {
         ClientToServerMessage::CachedChunks(_) => "CachedChunks",
         ClientToServerMessage::ResendChunks(_) => "ResendChunks",
         ClientToServerMessage::Feature(_) => "Feature",
+        ClientToServerMessage::AskNames(_) => "AskNames",
     }
 }
 

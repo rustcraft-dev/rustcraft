@@ -451,6 +451,22 @@ pub fn lay_chunk(
 /// The folder of the game folder `/savemap` writes the maps in.
 pub const SAVED_MAPS_DIR: &str = "saved_maps";
 
+/// The maps `/savemap` wrote in `game_folder`, sorted.
+pub fn saved_map_names(game_folder: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(game_folder.join(SAVED_MAPS_DIR))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|file| {
+            let name = file.file_name().into_string().ok()?;
+            let name = name.strip_suffix(".ron")?;
+            is_map_name(name).then(|| name.to_string())
+        })
+        .collect();
+    names.sort();
+    names
+}
+
 /// Runs `/savemap name corners` for `author`: the box between the corners (relative to its feet
 /// where they say `~`), both included, written as `<game folder>/saved_maps/<name>.ron`. Returns
 /// the answer.

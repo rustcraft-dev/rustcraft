@@ -436,7 +436,7 @@ fn a_blueprint_saved_is_listed_and_loaded_to_paste() {
         .folder
         .path()
         .join(crate::vehicles::command::BLUEPRINTS_DIR);
-    assert_eq!(blueprints(&dir), ["hut"]);
+    assert_eq!(blueprints(&dir, true), ["hut"]);
     assert!(world.run("blueprint list").unwrap().contains("hut"));
     let loaded = world.edit("blueprint load hut");
     assert!(

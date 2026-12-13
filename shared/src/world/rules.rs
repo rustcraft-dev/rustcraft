@@ -321,15 +321,21 @@ impl WorldRules {
     pub const CHOICE_NAMES: [&'static str; 1] = ["combat"];
 
     /// Every name `/gamerule` takes: the switches (`NAMES`), then the rules of a few words
-    /// (`CHOICE_NAMES`).
-    pub const COMMAND_NAMES: [&'static str; 37] = {
-        let mut names = [""; 37];
+    /// (`CHOICE_NAMES`), then those that hold a number (`NUMBER_NAMES`).
+    pub const COMMAND_NAMES: [&'static str; 40] = {
+        let mut names = [""; 40];
         let mut i = 0;
         while i < Self::NAMES.len() {
             names[i] = Self::NAMES[i];
             i += 1;
         }
         names[i] = Self::CHOICE_NAMES[0];
+        let mut number = 0;
+        while number < Self::NUMBER_NAMES.len() {
+            i += 1;
+            names[i] = Self::NUMBER_NAMES[number];
+            number += 1;
+        }
         names
     };
 
@@ -735,7 +741,10 @@ mod tests {
         assert_eq!(rules.get_choice("pvp"), None);
         assert_eq!(rules.get("combat"), None);
         // The command takes every name, each once, and the words of each style
-        for name in WorldRules::NAMES.iter().chain(&WorldRules::CHOICE_NAMES) {
+        let all = (WorldRules::NAMES.iter())
+            .chain(&WorldRules::CHOICE_NAMES)
+            .chain(&WorldRules::NUMBER_NAMES);
+        for name in all {
             assert_eq!(
                 WorldRules::COMMAND_NAMES
                     .iter()

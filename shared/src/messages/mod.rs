@@ -66,6 +66,9 @@ pub enum ClientToServerMessage {
     /// A message of a feature module (`crate::features::FeatureCodec`), routed by the server to
     /// the module that handles `FeatureMessage::feature`.
     Feature(FeatureMessage),
+    /// The chat completes a command that takes a name of this list: the server answers a player
+    /// who may run the command with `ServerToClientMessage::Names`.
+    AskNames(crate::commands::NameList),
 }
 
 /// The envelope of the messages of a feature module, in both directions: new features send
@@ -414,6 +417,8 @@ pub enum ServerToClientMessage {
     /// What time it is for the planets (`world::solar`): to a player who joins a world with a
     /// solar system, and to everyone when it changes.
     PlanetClock(crate::world::solar::PlanetClock),
+    /// The names of a list the chat asked for (`ClientToServerMessage::AskNames`), sorted.
+    Names(crate::commands::NameList, Vec<String>),
 }
 
 /// How far from a spell a player sees and hears it, in blocks.

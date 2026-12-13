@@ -235,6 +235,16 @@ fn blueprint(game_folder: &Path, name: &str) -> Result<Blueprint, String> {
     Blueprint::parse(&text).map_err(|err| format!("The blueprint {name} cannot be read: {err}"))
 }
 
+/// What `/vehicle spawn` launches, sorted: the prefabs, and the vehicles saved in `game_folder`.
+pub fn blueprint_names(game_folder: &Path) -> Vec<String> {
+    let dir = game_folder.join(BLUEPRINTS_DIR);
+    let mut names = crate::network::world_commands::blueprints(&dir, false);
+    names.extend(PREFABS.iter().map(|(name, _)| name.to_string()));
+    names.sort();
+    names.dedup();
+    names
+}
+
 /// A number no vehicle of the world has.
 pub(crate) fn new_id(chunks: &ChunkMap) -> VehicleId {
     let mut rng = rand::thread_rng();

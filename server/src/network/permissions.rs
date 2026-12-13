@@ -26,6 +26,7 @@ use bevy_renet::RenetServer;
 use rustcraft_protocol::api::{MemberRole, RealmConfig};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use shared::commands::NameList;
 use shared::messages::ServerToClientMessage;
 use uuid::Uuid;
 
@@ -464,6 +465,19 @@ impl Permissions {
                 error!("{err}");
             }
         }
+    }
+
+    /// The names of the players of `list`, sorted: none for a list of something else.
+    pub fn names_of(&self, list: NameList) -> Vec<String> {
+        let entries: Vec<&Entry> = match list {
+            NameList::Operators => self.ops.iter().collect(),
+            NameList::Banned => self.banned.iter().map(|ban| &ban.player).collect(),
+            NameList::Whitelisted => self.whitelist.players.iter().collect(),
+            _ => Vec::new(),
+        };
+        let mut names: Vec<String> = entries.iter().map(|entry| entry.name.clone()).collect();
+        names.sort();
+        names
     }
 
     /// The names that the lists hold without an account, on a server in hub mode: they stay

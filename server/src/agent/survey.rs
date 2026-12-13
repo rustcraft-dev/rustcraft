@@ -408,9 +408,10 @@ pub fn search(
         Catalogue::Effects => EffectKind::ALL.into_iter().map(effect_name).collect(),
         Catalogue::Enchantments => Enchantment::ALL.into_iter().map(enchantment_name).collect(),
         Catalogue::Biomes => biomes.to_vec(),
-        Catalogue::Blueprints => {
-            blueprints(&game_folder.join(crate::vehicles::command::BLUEPRINTS_DIR))
-        }
+        Catalogue::Blueprints => blueprints(
+            &game_folder.join(crate::vehicles::command::BLUEPRINTS_DIR),
+            true,
+        ),
     };
     let mut found: Vec<String> = names.into_iter().filter(|name| says(name, text)).collect();
     let total = found.len();

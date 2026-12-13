@@ -7,6 +7,8 @@
 //! Tab takes the chosen suggestion, Up and Down choose another, a click takes one, and Escape
 //! puts the panel away until the text changes.
 
+use std::collections::BTreeMap;
+
 use bevy::ecs::system::SystemParam;
 use bevy::input::{keyboard::KeyboardInput, ButtonState};
 use bevy::input_focus::FocusedInput;
@@ -17,16 +19,20 @@ use bevy::text::{
 };
 use bevy::ui::widget::{scroll_editable_text, update_editable_text_layout, TextScroll};
 use bevy::ui::{UiGlobalTransform, UiSystems};
-use shared::commands::{complete_in, Completion, CompletionContext, ModNames, Suggestion};
-use shared::messages::WaitingRoomView;
+use bevy_renet::RenetClient;
+use shared::commands::{
+    complete_in, names_needed, Completion, CompletionContext, ModNames, NameList, Suggestion,
+};
+use shared::messages::ClientToServerMessage;
 use shared::players::{Player, ViewMode};
 use shared::world::raycast;
 use shared::GameFolderPaths;
 
 use super::chat::ChatInput;
-use super::waiting_room::WaitingRoom;
+use super::party::PartyPanel;
 use crate::camera::CameraController;
 use crate::constants::SERVER_LIST_SAVE_NAME;
+use crate::network::SendGameMessageExtension;
 use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
 use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
@@ -44,9 +50,11 @@ const MARK_WIDTH: f32 = 2.0;
 /// Follows the chat field and writes the panel before the texts are measured, then places the
 /// ghost at the caret once the field is laid out.
 pub fn chat_completion_plugin(app: &mut App) {
+    app.init_resource::<ServerNames>();
     app.add_systems(
         PostUpdate,
         (
+            ask_for_names.after(EditableTextSystems),
             // with the edits of the frame, and before Bevy measures the texts written
             (follow_the_chat_field, draw_the_suggestions)
                 .chain()
@@ -86,6 +94,10 @@ pub struct CommandCompletion {
 /// (`ServerToClientMessage::ModCommands`).
 #[derive(Resource, Default)]
 pub struct ModCommands(pub ModNames);
+
+/// The names only the server knows, of the lists the chat asked it for (`ask_for_names`).
+#[derive(Resource, Default)]
+pub struct ServerNames(pub BTreeMap<NameList, Vec<String>>);
 
 impl CommandCompletion {
     /// Follows the text of the field: `line` before the caret, `None` while text is selected or
@@ -451,13 +463,25 @@ struct KnownToTheChat<'w, 's> {
     view_mode: Option<Res<'w, ViewMode>>,
     biomes: Option<Res<'w, WorldBiomes>>,
     paths: Option<Res<'w, GameFolderPaths>>,
+    party: Option<Res<'w, PartyPanel>>,
+    server_names: Res<'w, ServerNames>,
 }
 
 impl KnownToTheChat<'_, '_> {
-    /// The players connected, the block aimed at, the biomes of the world; the servers saved,
+    /// The players connected and those of the group, the block aimed at, the biomes of the world,
+    /// the names the server sent; the servers saved,
     /// read from the disk only for `/transfer`.
     fn context(&self, value: &str) -> CompletionContext {
-        let mut context = CompletionContext::default();
+        let mut context = CompletionContext {
+            lists: self.server_names.0.clone(),
+            ..CompletionContext::default()
+        };
+        if let Some(party) = self.party.as_ref().and_then(|party| party.0.as_ref()) {
+            context.party = (party.members.iter())
+                .map(|member| member.name.clone())
+                .collect();
+            context.invited_by = party.invited_by.clone();
+        }
         let mut feet = None;
         for (player, transform, mine) in &self.players {
             if mine {
@@ -499,23 +523,38 @@ impl KnownToTheChat<'_, '_> {
     }
 }
 
-/// Follows the text of the chat field, once the edits of the frame are applied.
+/// Asks the server for the names the command being typed takes, once each time one is typed:
+/// those saved since the last one are there too.
+fn ask_for_names(
+    fields: Query<&EditableText, With<CommandCompletion>>,
+    client: Option<ResMut<RenetClient>>,
+    mut asked: Local<Option<NameList>>,
+) {
+    let needed = (fields.iter()).find_map(|text| names_needed(&text.value().to_string()));
+    if needed == *asked {
+        return;
+    }
+    *asked = needed;
+    if let (Some(list), Some(mut client)) = (needed, client) {
+        client.send_game_message(ClientToServerMessage::AskNames(list));
+    }
+}
+
+/// Follows the text of the chat field, once the edits of the frame are applied, and the names
+/// the server answers.
 fn follow_the_chat_field(
-    mut fields: Query<(&EditableText, &mut CommandCompletion), Changed<EditableText>>,
+    mut fields: Query<(Ref<EditableText>, &mut CommandCompletion)>,
     mod_commands: Option<Res<ModCommands>>,
-    room: Option<Res<WaitingRoom>>,
     known: KnownToTheChat,
 ) {
     let none = ModNames::default();
     let mod_names = mod_commands.as_ref().map_or(&none, |commands| &commands.0);
+    let told = known.server_names.is_changed();
     for (text, mut completion) in &mut fields {
+        if !text.is_changed() && !told {
+            continue;
+        }
         let value = text.value().to_string();
-        let with_options = value
-            .starts_with("/option ")
-            .then(|| room.as_ref().and_then(|room| room.0.as_ref()))
-            .flatten()
-            .map(|room| with_room_options(mod_names, room));
-        let mod_names = with_options.as_ref().unwrap_or(mod_names);
         let selection = text.editor().raw_selection();
         let line = (selection.is_collapsed() && !text.is_composing())
             .then(|| value.get(..selection.focus().index()))
@@ -526,34 +565,16 @@ fn follow_the_chat_field(
             .dismissed
             .as_deref()
             .is_some_and(|dismissed| dismissed != value);
+        if told {
+            // completed again
+            completion.line = None;
+        }
         if completion.line.as_deref() != line || completion.at_end != at_end || undismissed {
             let context = known.context(&value);
             completion.update(&value, line, mod_names, &context);
         }
     }
 }
-
-/// `names`, `/option` taking the ids of the options of the rules of `room` (`/option <match|hazards>
-/// [choice]`): the mini-games register it with a name for its argument only, the options being
-/// known only once in a room. Its choices are not sent to the client.
-pub fn with_room_options(names: &ModNames, room: &WaitingRoomView) -> ModNames {
-    let mut names = names.clone();
-    if !room.options.is_empty() && names.commands.iter().any(|name| name == OPTION_COMMAND) {
-        let ids: Vec<&str> = room
-            .options
-            .iter()
-            .map(|option| option.id.as_str())
-            .collect();
-        names.usages.insert(
-            OPTION_COMMAND.to_string(),
-            format!("/{OPTION_COMMAND} <{}> [choice]", ids.join("|")),
-        );
-    }
-    names
-}
-
-/// The command of the kit of the mini-games that changes an option of the rules.
-const OPTION_COMMAND: &str = "option";
 
 /// Replaces `text` with `value` unless it reads so already: a text written is measured again.
 fn write(text: &mut String, value: &str) {
@@ -898,34 +919,6 @@ mod tests {
         let edits = typed("/time set NI").take(0).unwrap();
         assert_eq!(edits.last(), Some(&TextEdit::Insert("night".into())));
         assert_eq!(edits.len(), 3);
-    }
-
-    #[test]
-    fn option_suggests_the_ids_of_the_options_of_the_room() {
-        use shared::messages::WaitingOptionView;
-        let names = ModNames {
-            commands: vec!["option".to_string()],
-            usages: [("option".to_string(), "/option <name> [choice]".to_string())].into(),
-            ..ModNames::default()
-        };
-        let option = |id: &str| WaitingOptionView {
-            id: id.to_string(),
-            label: String::new(),
-            value: String::new(),
-        };
-        let room = WaitingRoomView {
-            options: vec![option("match"), option("hazards")],
-            ..WaitingRoomView::default()
-        };
-        let names = with_room_options(&names, &room);
-        let completion = complete("/option ", &names).unwrap();
-        let texts: Vec<&str> = completion
-            .suggestions
-            .iter()
-            .map(|s| s.text.as_str())
-            .collect();
-        assert_eq!(texts, ["hazards", "match"]);
-        assert_eq!(completion.usage, ["/option", "<match|hazards>", "[choice]"]);
     }
 
     #[test]

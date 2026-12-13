@@ -830,7 +830,7 @@ fn answer(
                 .game_folder
                 .join(crate::vehicles::command::BLUEPRINTS_DIR);
             match command {
-                BlueprintCommand::List => Ok(match blueprints(&dir) {
+                BlueprintCommand::List => Ok(match blueprints(&dir, true) {
                     names if names.is_empty() => "No blueprint".to_string(),
                     names => format!("Blueprints: {}", names.join(", ")),
                 }),
@@ -876,9 +876,9 @@ fn alive<'a>(
         .ok_or_else(|| format!("{name}: not alive in the world"))
 }
 
-/// The blueprints of the folder `dir` a box can be laid from, sorted: those of the vehicles, kept
-/// there too, hold no box.
-pub fn blueprints(dir: &Path) -> Vec<String> {
+/// The blueprints of the folder `dir`, sorted: those a box can be laid from (`boxes`), or those
+/// of the vehicles, kept there too, which hold no box.
+pub fn blueprints(dir: &Path, boxes: bool) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
@@ -887,7 +887,7 @@ pub fn blueprints(dir: &Path) -> Vec<String> {
             let name = file.file_name().into_string().ok()?;
             let name = name.strip_suffix(".ron")?;
             let text = std::fs::read_to_string(file.path()).ok()?;
-            (is_blueprint_name(name) && text.contains("size:")).then(|| name.to_string())
+            (is_blueprint_name(name) && text.contains("size:") == boxes).then(|| name.to_string())
         })
         .collect();
     names.sort();

@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use bevy_renet::renet::{ClientId, DisconnectReason};
 use bevy_renet::RenetServer;
 use rustcraft_protocol::api::PartyCommand;
+use shared::commands::NameList;
 use shared::messages::{
     sanitize_username, AuthRegisterRequest, AuthRegisterResponse, ChatConversation,
     ChatMessageRequest, FeatureMessage, FullChatMessage, LangText, PlayerFrameInput, PlayerSave,
@@ -1170,6 +1171,39 @@ pub(super) fn chat_message(
 /// dropped when none does.
 pub(super) fn feature_message(commands: &mut Commands, client_id: ClientId, msg: FeatureMessage) {
     crate::modules::queue_feature_message(commands, client_id, msg);
+}
+
+/// Sends `client_id` the names of `list`, which its chat suggests, when it may run the command
+/// that takes them.
+pub(super) fn ask_names(
+    clients: Clients,
+    client_id: ClientId,
+    list: NameList,
+    permissions: &Permissions,
+    is_owner: bool,
+    paths: &GameFolderPaths,
+) {
+    let Clients { server, lobby } = clients;
+    let Some(player) = lobby.players.get(&client_id) else {
+        return;
+    };
+    let is_operator = permissions.may_run(&player.name, player.account, is_owner);
+    if refusal(list.command(), true, is_operator).is_some() {
+        return;
+    }
+    let game_folder = &paths.game_folder_path;
+    let blueprints = game_folder.join(crate::vehicles::command::BLUEPRINTS_DIR);
+    let names = match list {
+        NameList::Vehicles => crate::vehicles::command::blueprint_names(game_folder),
+        NameList::SavedVehicles => super::world_commands::blueprints(&blueprints, false),
+        NameList::Blueprints => super::world_commands::blueprints(&blueprints, true),
+        NameList::SavedMaps => crate::world::saved_map::saved_map_names(game_folder),
+        NameList::Sounds => super::world_commands::sounds(&paths.assets_folder_path),
+        NameList::Operators | NameList::Banned | NameList::Whitelisted => {
+            permissions.names_of(list)
+        }
+    };
+    server.send_game_message(client_id, ServerToClientMessage::Names(list, names));
 }
 
 pub(super) fn exit(

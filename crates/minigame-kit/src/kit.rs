@@ -1486,6 +1486,23 @@ impl<G: Game> MiniGame<G> {
         Ok(String::new())
     }
 
+    /// The usage of `/option` the chat completes it from: each option with its choices,
+    /// `/option match [single|bo3|bo5] | bots [on|off]`.
+    pub(crate) fn option_usage(&self) -> String {
+        let options: Vec<String> = self
+            .options
+            .iter()
+            .map(|option| {
+                let choices: Vec<&str> = option.choices.iter().map(|(id, _)| id.as_str()).collect();
+                format!("{} [{}]", option.id, choices.join("|"))
+            })
+            .collect();
+        match options.is_empty() {
+            true => "/option <name> [choice]".to_string(),
+            false => format!("/option {}", options.join(" | ")),
+        }
+    }
+
     /// `/option <id> [choice]`: `player` gives the option `id` its next choice, or `choice`,
     /// while the players wait. Everyone is told who changed what, and no one is ready any more:
     /// the rules changed. The answer is empty, since its author is told with them. The option

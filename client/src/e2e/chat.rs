@@ -11,7 +11,7 @@ use bevy::{
     ui::UiGlobalTransform,
     ui_widgets::ScrollbarThumb,
 };
-use shared::commands::{complete, Suggestion, MOMENTS};
+use shared::commands::{complete, NameList, Suggestion, MOMENTS};
 use shared::messages::FullChatMessage;
 use shared::utils::unix_time_ms;
 use shared::world::ItemId;
@@ -27,7 +27,7 @@ use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
 use crate::ui::hud::chat::{
     chat_line_height, ChatInput, ChatLine, ChatLines, ChatLog, ChatRoot, CHAT_WIDTH,
 };
-use crate::ui::hud::chat_completion::{Ghost, ModCommands, SuggestionPanel};
+use crate::ui::hud::chat_completion::{Ghost, ModCommands, ServerNames, SuggestionPanel};
 use crate::ui::hud::debug::{DebugOptions, HudRoot};
 use crate::ui::hud::hotbar::{Hotbar, HotbarItemName};
 use crate::ui::hud::{InventoryRoot, UIMode};
@@ -650,6 +650,26 @@ fn commands_are_completed_as_they_are_typed() {
     assert!(h.is_visible(&L::marker::<ChatRoot>()));
     h.press(KeyCode::Escape);
     assert!(!h.is_visible(&L::marker::<ChatRoot>()));
+
+    // the names only the server knows are suggested once it answers
+    h.type_text("/vehicle spawn ");
+    let vehicles = |world: &World| {
+        let names = &world.resource::<ServerNames>().0;
+        names.get(&NameList::Vehicles).cloned().unwrap_or_default()
+    };
+    h.wait_until("the vehicles of the server", SERVER, |world| {
+        !vehicles(world).is_empty()
+    });
+    let first = vehicles(h.world_mut()).remove(0);
+    h.frames(10);
+    assert!(h.suggests(&first));
+    h.snapshot("vehicle");
+    h.press(KeyCode::Tab);
+    assert_eq!(h.value_of::<ChatInput>(), format!("/vehicle spawn {first}"));
+    h.press(KeyCode::Escape);
+    if h.is_visible(&L::marker::<ChatRoot>()) {
+        h.press(KeyCode::Escape);
+    }
 
     // a click takes a suggestion
     h.type_text("/tim");
