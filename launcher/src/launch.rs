@@ -186,17 +186,46 @@ fn prune_logs(logs: &Path, installation_id: &str, keep: usize) {
 
 /// The last `lines` lines of a log, read from its end.
 pub fn tail(log: &Path, lines: usize) -> Vec<String> {
+    let all = read_end(log);
+    all[all.len().saturating_sub(lines)..].to_vec()
+}
+
+/// What a crash report shows of a log: its last `lines` lines, after the panics above them. The
+/// game can log much once it has panicked, as Bevy does when its systems are dropped.
+pub fn crash_lines(log: &Path, lines: usize) -> Vec<String> {
+    /// The first panics tell the cause, the next ones mostly follow from them
+    const PANICS: usize = 3;
+    /// Where it panicked, then its message
+    const PANIC_LINES: usize = 5;
+    let all = read_end(log);
+    let (above, end) = all.split_at(all.len().saturating_sub(lines));
+    let mut shown = Vec::new();
+    let mut next = 0;
+    for _ in 0..PANICS {
+        let Some(found) = above[next..].iter().position(|l| l.contains("panicked at")) else {
+            break;
+        };
+        let start = next + found;
+        next = (start + PANIC_LINES).min(above.len());
+        shown.extend_from_slice(&above[start..next]);
+        shown.push("[...]".to_string());
+    }
+    shown.extend_from_slice(end);
+    shown
+}
+
+/// The lines of the last 256 KiB of a log.
+fn read_end(log: &Path) -> Vec<String> {
     let Ok(mut file) = fs::File::open(log) else {
         return Vec::new();
     };
     let length = file.metadata().map(|m| m.len()).unwrap_or(0);
     let _ = file.seek(SeekFrom::Start(length.saturating_sub(256 * 1024)));
-    let all: Vec<String> = BufReader::new(file)
+    BufReader::new(file)
         .lines()
         .map_while(Result::ok)
         .map(|line| without_colours(&line))
-        .collect();
-    all[all.len().saturating_sub(lines)..].to_vec()
+        .collect()
 }
 
 /// `line` without the ANSI colour codes the game's log writes even into a file.
@@ -295,6 +324,31 @@ mod tests {
         )
         .unwrap();
         assert_eq!(tail(&log, 2), ["line 499", "19:21Z  INFO client"]);
+    }
+
+    #[test]
+    fn a_crash_shows_the_panic_the_log_buried() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("a.log");
+        let panic = "thread 'main' panicked at src/lib.rs:403:9:\nonly on the main thread\n";
+        let after: String = (0..100).map(|n| format!("warning {n}\n")).collect();
+        fs::write(&log, format!("started\n{panic}{after}")).unwrap();
+        assert_eq!(
+            crash_lines(&log, 2),
+            [
+                "thread 'main' panicked at src/lib.rs:403:9:",
+                "only on the main thread",
+                "warning 0",
+                "warning 1",
+                "warning 2",
+                "[...]",
+                "warning 98",
+                "warning 99",
+            ]
+        );
+        // a panic among the last lines is there already
+        fs::write(&log, format!("started\n{panic}")).unwrap();
+        assert_eq!(crash_lines(&log, 2), tail(&log, 2));
     }
 
     fn names(list: &[&str]) -> Vec<OsString> {

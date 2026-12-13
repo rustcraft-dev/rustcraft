@@ -974,8 +974,8 @@ impl App {
             if self.config.settings.share_settings {
                 let _ = launch::settings_out(&self.layout.shared(), &game.folder);
             }
-            let tail = launch::tail(&exit.log, 60);
-            if launch::failed(&exit, &tail) {
+            if launch::failed(&exit, &launch::tail(&exit.log, 60)) {
+                let tail = launch::crash_lines(&exit.log, 60);
                 self.crashed(game, exit, tail);
             }
         }
