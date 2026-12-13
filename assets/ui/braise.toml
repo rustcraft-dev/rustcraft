@@ -1,0 +1,172 @@
+# Braise: the one look of every product of Rustcraft (the game, the launcher, the sites, the
+# admin). This file is the only source of its tokens; `just tokens` writes from it
+#
+#   web/ui/tokens.css           the block of custom properties between the braise markers
+#   launcher/src/ui/theme.rs    the module `c`, between the braise markers
+#   assets/ui/theme.ron         the theme of the game, whole
+#
+# and `just tokens --check` fails while one of them differs (the CI runs it). Never edit a
+# generated copy: edit this file and run `just tokens`.
+#
+# A colour is "#rrggbb" in sRGB. Its name is the CSS's (`--surface-2`) and, in upper snake case,
+# the launcher's (`c::SURFACE_2`). The values are the launcher's, which took them from the admin.
+
+[color.grounds]
+side = "#100d0b"
+bg = "#15110f"
+surface = "#231b17"
+surface-2 = "#2c221d"
+surface-2-hover = "#3a2d26"
+inset = "#15110f"
+
+[color.lines]
+line-soft = "#30261f"
+line = "#4f3f34"
+line-strong = "#5a4636"
+line-hover = "#8a6c55"
+
+[color.text]
+fg-strong = "#fff7ea"
+fg = "#f3e9dc"
+fg-2 = "#d8ccbd"
+muted = "#b9ac9e"
+faint = "#9c9085"
+
+[color.focus]
+link = "#7fe6ff"
+focus = "#7fe6ff"
+focus-bg = "#10262c"
+focus-hi = "#c4f5ff"
+focus-lo = "#2c7d8f"
+
+[color.accent]
+accent = "#ff6a1a"
+accent-fg = "#1a0c04"
+accent-edge = "#b8440a"
+accent-hi = "#ffa36a"
+accent-hover = "#ff8a45"
+
+[color.bevel]
+bevel-lo = "#1b1513"
+bevel-hi = "#3d3028"
+
+[color.mode]
+mode = "#b48cff"
+mode-bg = "#261c38"
+
+[color.states]
+ok = "#9af0a4"
+ok-bg = "#17361d"
+ok-dot = "#6be27a"
+warn = "#ffb27a"
+warn-bg = "#4a210c"
+warn-dot = "#ff6a1a"
+danger = "#ff9a86"
+danger-bg = "#2c1a15"
+danger-dot = "#e3593f"
+danger-line = "#7a2f22"
+danger-lo = "#1d100c"
+danger-hover = "#3a2019"
+danger-line-hover = "#a8402e"
+danger-strong = "#ffc2b5"
+
+# What each colour is for, written beside it in the generated files
+[doc]
+side = "The darkest ground: side bars, sunken fields, slots."
+bg = "The ground of a page."
+surface = "A panel."
+surface-2 = "A plain button, a raised row."
+surface-2-hover = "A plain button or a row under the pointer: a step above `surface-2` that the eye sees."
+inset = "The inside of a text field."
+line-hover = "The border of what the pointer is over: it lights up."
+link = "Links."
+focus = "The focus of the keyboard and of a gamepad."
+focus-bg = "The ground of a pill in the focus colour."
+focus-hi = "The light edge of a bevel in the focus colour."
+focus-lo = "The dark edge of a bevel in the focus colour."
+accent = "The one primary action of a screen (Play, Join, Install, Download): ember orange."
+accent-fg = "The text on the accent."
+accent-edge = "The border and the dark edge of the accent's bevel."
+accent-hi = "The light edge of the accent's bevel."
+mode = "Nightlies and realms."
+danger-dot = "The dot of a danger pill, and a filled danger control."
+
+[size]
+# Square corners everywhere
+radius = 0
+# The border of a control or a panel
+border = 2
+# The bevel of a button: its light top edge and its dark bottom edge
+bevel-top = 2
+bevel-bottom = 3
+
+# The type: Pixelify Sans for titles, tabs and buttons, Rubik for the text
+[size.font]
+page-title = 40
+block-title = 22
+button = 16
+label = 14
+text = 15
+detail = 12
+
+[font]
+display = "'Pixelify Sans', ui-monospace, monospace"
+text = "'Rubik', system-ui, -apple-system, 'Segoe UI', sans-serif"
+mono = "ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace"
+
+# The theme of the game (`assets/ui/theme.ron`, read by `client/src/ui/theme.rs`), key by key in
+# its order: "@name" is a colour above, anything else is written as is. The gold of the game's
+# focus becomes the cyan of the focus, its green primary the ember orange.
+[game]
+panel = "@surface"
+raise = "@surface-2"
+raise_hover = "@surface-2-hover"
+bevel_hi = "@bevel-hi"
+bevel_lo = "@bevel-lo"
+bevel_width = 2.0
+slot = "@side"
+accent = "@focus"
+accent_hi = "@focus-hi"
+accent_lo = "@focus-lo"
+experience = "#3FC4B4"
+experience_hi = "#9CF2E4"
+experience_lo = "#1D7A78"
+ok_hover = "@accent-hover"
+ok = "@accent"
+danger_hover = "@danger"
+danger = "@danger-dot"
+text = "@fg"
+muted = "@muted"
+reticle = "#FFFFFF"
+wireframe = "#FFFFFF"
+dirt_tint = "#999999"
+thumbnail_colors = ["#5D8A3A", "#86603A", "#C9B27A", "#7D7F82", "#A0583A", "#2F5D50"]
+focus_ring_width = 3.0
+focus_ring_offset = 2.0
+disabled_alpha = 0.4
+font_s = 16.0
+font_m = 20.0
+font_l = 24.0
+font_xl = 32.0
+space_xs = 4.0
+space_s = 8.0
+space_m = 12.0
+space_l = 16.0
+space_xl = 24.0
+space_xxl = 32.0
+
+# What each key of the game's theme is for, written above it in theme.ron
+[game_doc]
+panel = "Background of the panels, opaque: a translucent panel shows the world through, as the colours are blended in linear space."
+raise = "Surface of the raised controls, and under the cursor."
+bevel_hi = "Light and dark edges of a bevel."
+slot = "Background of the item slots and the text fields."
+accent = "The focus of the keyboard and of a gamepad, and what is selected."
+accent_hi = "The light and the dark edges of the bevel of a control in the accent colour."
+experience = "The experience: its bar, its orbs, and the light and the dark edges of its fill."
+ok_hover = "The primary action of a screen, in ember orange."
+reticle = "The bars of the reticle, over their bevel_lo outline."
+wireframe = "The wireframes of the debug overlay, drawn over the world."
+dirt_tint = "The tint of the dirt texture behind the menus: about 45 % of its brightness on screen, so that the text over it reads. The tint multiplies in linear space, hence 0.6 in sRGB."
+thumbnail_colors = "The earthy colours a world's thumbnail takes: grass, dirt, sand, stone, clay and pine."
+disabled_alpha = "Opacity of a disabled control."

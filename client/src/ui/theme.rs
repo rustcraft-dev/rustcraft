@@ -276,83 +276,23 @@ tokens! {
 mod tests {
     use super::*;
 
-    /// The theme as the constants of the code held it before it moved to `ui/theme.ron`.
-    fn former_constants() -> Theme {
-        Theme {
-            panel: Color::srgb_u8(0x11, 0x13, 0x18),
-            raise: Color::srgb_u8(0x25, 0x2A, 0x33),
-            raise_hover: Color::srgb_u8(0x2E, 0x34, 0x40),
-            bevel_hi: Color::srgb_u8(0x48, 0x50, 0x5F),
-            bevel_lo: Color::srgb_u8(0x07, 0x08, 0x0A),
-            bevel_width: 2.0,
-            slot: Color::srgb_u8(0x0C, 0x0E, 0x12),
-            accent: Color::srgb_u8(0xF0, 0xB5, 0x4A),
-            accent_hi: Color::srgb_u8(0xF6, 0xCF, 0x86),
-            accent_lo: Color::srgb_u8(0x8A, 0x65, 0x24),
-            experience: Color::srgb_u8(0x3F, 0xC4, 0xB4),
-            experience_hi: Color::srgb_u8(0x9C, 0xF2, 0xE4),
-            experience_lo: Color::srgb_u8(0x1D, 0x7A, 0x78),
-            ok_hover: Color::srgb_u8(0x8F, 0xD8, 0x77),
-            ok: Color::srgb_u8(0x78, 0xC7, 0x5F),
-            danger_hover: Color::srgb_u8(0xEA, 0x72, 0x5C),
-            danger: Color::srgb_u8(0xE3, 0x59, 0x3F),
-            text: Color::srgb_u8(0xEF, 0xE9, 0xDA),
-            muted: Color::srgb_u8(0x9A, 0xA2, 0xAE),
-            reticle: Color::WHITE,
-            wireframe: Color::WHITE,
-            dirt_tint: Color::srgb(0.6, 0.6, 0.6),
-            thumbnail_colors: [
-                Color::srgb_u8(0x5D, 0x8A, 0x3A),
-                Color::srgb_u8(0x86, 0x60, 0x3A),
-                Color::srgb_u8(0xC9, 0xB2, 0x7A),
-                Color::srgb_u8(0x7D, 0x7F, 0x82),
-                Color::srgb_u8(0xA0, 0x58, 0x3A),
-                Color::srgb_u8(0x2F, 0x5D, 0x50),
-            ],
-            focus_ring_width: 3.0,
-            focus_ring_offset: 2.0,
-            disabled_alpha: 0.4,
-            font_s: 16.0,
-            font_m: 20.0,
-            font_l: 24.0,
-            font_xl: 32.0,
-            space_xs: 4.0,
-            space_s: 8.0,
-            space_m: 12.0,
-            space_l: 16.0,
-            space_xl: 24.0,
-            space_xxl: 32.0,
-        }
-    }
-
+    /// The theme of the source tree reads, and is the one built into a release.
     #[test]
-    fn the_theme_file_holds_the_values_of_the_former_constants_to_the_bit() {
+    fn the_theme_file_reads_and_is_built_in() {
         let data = shared::paths::source_assets();
         let file = read(&theme_file(&data)).unwrap();
-        let mut former = former_constants();
-        // `Color::WHITE` is linear, and "#FFFFFF" sRGB: the renderer takes both as the same
-        // linear white, to the bit
-        for (white, read) in [
-            (former.reticle, file.reticle),
-            (former.wireframe, file.wireframe),
-        ] {
-            assert_eq!(
-                format!("{:?}", white.to_linear()),
-                format!("{:?}", read.to_linear())
-            );
-        }
-        (former.reticle, former.wireframe) = (file.reticle, file.wireframe);
-        // the shortest decimal `Debug` writes tells every two `f32`s apart, -0.0 from 0.0 too
-        assert_eq!(format!("{file:?}"), format!("{former:?}"));
         assert_eq!(*BUILT_IN, file, "the built-in theme is the file");
     }
 
     #[test]
     fn a_wrong_colour_is_named() {
-        let err = ron::from_str::<Theme>(
-            &include_str!("../../../assets/ui/theme.ron").replace("\"#111318\"", "\"#11131\""),
-        )
-        .unwrap_err();
+        let source = include_str!("../../../assets/ui/theme.ron");
+        let panel = source
+            .lines()
+            .find(|line| line.trim_start().starts_with("panel:"))
+            .expect("the theme has a panel");
+        let err =
+            ron::from_str::<Theme>(&source.replace(panel, "    panel: \"#11131\",")).unwrap_err();
         assert!(err.to_string().contains("#11131"), "{err}");
     }
 }

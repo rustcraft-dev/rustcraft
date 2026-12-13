@@ -83,6 +83,17 @@ mod tests {
         (dir, file)
     }
 
+    /// The line of `key` in `file`, whatever its value (the values come from
+    /// `assets/ui/braise.toml` and change with it).
+    fn line_of(file: &Path, key: &str) -> String {
+        let source = std::fs::read_to_string(file).unwrap();
+        let line = source
+            .lines()
+            .find(|line| line.trim_start().starts_with(&format!("{key}:")))
+            .unwrap_or_else(|| panic!("no {key} in the theme"));
+        line.to_string()
+    }
+
     /// Replaces `from` by `to` in `file`.
     fn edit(file: &Path, from: &str, to: &str) {
         let source = std::fs::read_to_string(file).unwrap();
@@ -126,18 +137,24 @@ mod tests {
         let (mut app, sender) = app(&file);
         app.update();
         assert_eq!(rebuilds(&app), 0, "nothing changed yet");
-        let accent = theme::accent();
-        edit(&file, "accent: \"#F0B54A\"", "accent: \"#FF0000\"");
-        edit(&file, "space_m: 12.0", "space_m: 13.0");
+        let (accent, panel) = (theme::accent(), theme::panel());
+        assert_ne!(
+            accent,
+            Color::srgb_u8(0xFF, 0, 0),
+            "the edit changes the accent"
+        );
+        edit(&file, &line_of(&file, "accent"), "    accent: \"#FF0000\",");
+        let space_m = theme::space_m();
+        edit(
+            &file,
+            &line_of(&file, "space_m"),
+            &format!("    space_m: {:?},", space_m + 1.0),
+        );
         change_and_settle(&mut app, &sender);
         assert_eq!(theme::accent(), Color::srgb_u8(0xFF, 0, 0));
         assert_ne!(theme::accent(), accent);
-        assert_eq!(theme::space_m(), 13.0);
-        assert_eq!(
-            theme::panel(),
-            Color::srgb_u8(0x11, 0x13, 0x18),
-            "the rest stays"
-        );
+        assert_eq!(theme::space_m(), space_m + 1.0);
+        assert_eq!(theme::panel(), panel, "the rest stays");
         assert_eq!(rebuilds(&app), 1);
     }
 
@@ -145,9 +162,10 @@ mod tests {
     fn a_wrong_file_changes_nothing() {
         let (_dir, file) = copied_theme();
         let (mut app, sender) = app(&file);
-        edit(&file, "accent: \"#F0B54A\"", "accent: \"#F0B54\"");
+        let accent = theme::accent();
+        edit(&file, &line_of(&file, "accent"), "    accent: \"#F0B54\",");
         change_and_settle(&mut app, &sender);
         assert_eq!(rebuilds(&app), 0);
-        assert_eq!(theme::accent(), Color::srgb_u8(0xF0, 0xB5, 0x4A));
+        assert_eq!(theme::accent(), accent);
     }
 }

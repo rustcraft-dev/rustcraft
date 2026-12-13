@@ -27,6 +27,9 @@ step() { echo "prepush: $1" >&2; }
 step "test hygiene"
 tools/dev/test-hygiene.sh "$base" || failed=1
 
+step "tokens of Braise (just tokens --check)"
+python3 tools/dev/tokens.py --check || failed=1
+
 step "cargo fmt --check (root)"
 cargo fmt --all -- --check || { failed=1; echo "prepush: run cargo fmt --all" >&2; }
 if [ -d hub ]; then
