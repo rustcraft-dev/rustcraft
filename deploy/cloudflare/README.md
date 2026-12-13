@@ -10,8 +10,8 @@ update along with any change made there.
 |---|---|---|---|
 | `rustcraft.dev` | A, AAAA | the machine's addresses | proxied |
 | `wiki` | A, AAAA | the machine's addresses | proxied |
-| `account`, `status`, `dev` | CNAME | `rustcraft.dev` | proxied |
-| `hub`, `admin` | CNAME | `rustcraft.dev` | DNS only |
+| `account`, `status`, `dev`, `admin` | CNAME | `rustcraft.dev` | proxied |
+| `hub` | CNAME | `rustcraft.dev` | DNS only |
 | `play` | A, AAAA | the machine's addresses | DNS only |
 | `www` | AAAA | `100::` | proxied, redirected (below) |
 | `rustcraft.dev` | MX | `0 .` | |
@@ -20,9 +20,13 @@ update along with any change made there.
 | `*._domainkey` | TXT | `v=DKIM1; p=` | |
 | `rustcraft.dev` | CAA | `0 issue "letsencrypt.org"`, `0 issue "sectigo.com"` | |
 
-- `play` cannot be proxied: the game servers speak UDP. `hub` and `admin` are not: the hub
-  limits sign-ups and logins per client address, which a proxy would replace with its own
-  (`hub/README.md`, step 1).
+- `play` cannot be proxied: the game servers speak UDP. `hub` is not, nor the web admin it
+  serves at `hub.rustcraft.dev/admin/`: the hub limits sign-ups and logins per client address,
+  which a proxy would replace with its own (`hub/README.md`, step 1).
+- `account`, `status`, `dev` and `admin` are old names kept for their redirects only (since
+  2026-12-13): Caddy sends them, path kept, to `rustcraft.dev/account/`, `rustcraft.dev/status/`,
+  the wiki and `hub.rustcraft.dev` (`deploy/caddy/rustcraft.caddy`). Nothing is logged in on
+  them any more, so `admin` is proxied like the others.
 - The domain sends and receives no mail: a null MX, an SPF and a DMARC that refuse everything,
   and an empty DKIM key. Replace them if an address `@rustcraft.dev` is ever wanted (Email
   Routing sets its own MX and SPF; keep the DMARC).

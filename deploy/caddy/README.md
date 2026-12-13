@@ -1,23 +1,31 @@
 # Caddy
 
 `rustcraft.caddy` is the configuration of the sites of rustcraft.dev on the official machine,
-one block per subdomain:
+one block per name. Four names serve something:
 
 | Address | What | Served from |
 |---|---|---|
 | rustcraft.dev | the showcase (`web/site`) | `/srv/rustcraft/web/site/build` |
+| rustcraft.dev/account/ | the player's account (`web/account`) | `/srv/rustcraft/web/account/build` |
+| rustcraft.dev/status/ | the state of the network (`web/status`) | `/srv/rustcraft/web/status/build` |
+| wiki.rustcraft.dev | the wiki, with the docs for modders, hosts and contributors (`web/wiki`) | `/srv/rustcraft-wiki` (copied by rsync) |
 | play.rustcraft.dev | the browser game (`web/play`) | `/srv/rustcraft-play/current` |
-| wiki.rustcraft.dev | the wiki (`web/wiki`) | `/srv/rustcraft-wiki` (copied by rsync) |
-| account.rustcraft.dev | the player's account (`web/account`) | `/srv/rustcraft/web/account/build` |
-| status.rustcraft.dev | the state of the network (`web/status`) | `/srv/rustcraft/web/status/build` |
-| dev.rustcraft.dev | modding, hosting, contributing, the code (`web/dev`) | `/srv/rustcraft/web/dev/build` |
-| admin.rustcraft.dev | the hub's web admin, relayed to the hub | the hub's image |
-| hub.rustcraft.dev | the hub's API | the hub |
+| hub.rustcraft.dev | the hub's API, and its web admin at `/admin/` | the hub |
 
-play.rustcraft.dev, hub.rustcraft.dev and admin.rustcraft.dev resolve straight to the machine (no
-proxy): the game servers listen on UDP at play.rustcraft.dev, and the hub limits requests,
-the admin's logins among them, by the address of the client, which a proxy would hide. The
-others sit behind Cloudflare's proxy. The zone's records and settings are in
+The account and the status are SvelteKit apps of their own, built with their prefix
+(`paths.base`): Caddy takes the prefix off before reading their folder and gives each its own
+`404.html` (the snippet `prefixed` and the block's `handle_errors`). `/account/` is written in
+the launchers already installed: it never moves.
+
+The old names only redirect, for good (301), the path kept: account.rustcraft.dev to
+`rustcraft.dev/account/`, status.rustcraft.dev to `rustcraft.dev/status/`, dev.rustcraft.dev to
+the same path on the wiki (but `/code` and `/codebase.json` to rustcraft.dev), and
+admin.rustcraft.dev to hub.rustcraft.dev (`/` to `/admin/`).
+
+play.rustcraft.dev and hub.rustcraft.dev resolve straight to the machine (no proxy): the game
+servers listen on UDP at play.rustcraft.dev, and the hub limits requests, the admin's logins
+among them, by the address of the client, which a proxy would hide. The others sit behind
+Cloudflare's proxy. The zone's records and settings are in
 `deploy/cloudflare/README.md`.
 
 The machine's `/etc/caddy/Caddyfile` imports it from the site's checkout, beside the blocks of
@@ -35,6 +43,6 @@ caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
 ```
 
 The static sites are built in their checkout on the machine (`bun install && bun run build` in
-`web/site`, `web/account`, `web/status` and `web/dev`); the wiki is built elsewhere and copied
+`web/site`, `web/account` and `web/status`); the wiki is built elsewhere and copied
 (`web/wiki/README.md`). The browsers' origins the hub accepts are `HUB_WEB_ORIGINS` and
 `HUB_STATUS_ORIGINS` in `hub/compose.yaml`.

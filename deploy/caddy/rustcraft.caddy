@@ -1,4 +1,5 @@
-# The sites of rustcraft.dev, one block per subdomain (deploy/caddy/README.md).
+# The sites of rustcraft.dev, one block per name (deploy/caddy/README.md): rustcraft.dev, wiki.,
+# play. and hub., and the old names that only redirect.
 # The machine's /etc/caddy/Caddyfile imports this file from the site's checkout:
 #     import /srv/rustcraft/deploy/caddy/rustcraft.caddy
 # After a change: cd /srv/rustcraft && git pull --ff-only && caddy validate --config
@@ -19,20 +20,39 @@
 	}
 }
 
+# A SvelteKit app of its own under a prefix of rustcraft.dev, built in place with that prefix
+# (kit paths.base): {args[0]} is the prefix, {args[1]} its build. The prefix is taken off before
+# the folder is read; its 404 page is the block's handle_errors.
+(prefixed) {
+	redir /{args[0]} /{args[0]}/ permanent
+	handle_path /{args[0]}/* {
+		root * {args[1]}
+		encode zstd gzip
+		@immutable path /_app/immutable/*
+		header @immutable Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} {path}.html {path}/index.html
+		file_server
+	}
+}
+
 # rustcraft.dev: the showcase, built in place from web/site
-# (cd /srv/rustcraft/web/site && bun install && bun run build)
+# (cd /srv/rustcraft/web/site && bun install && bun run build), and under it the account and the
+# state of the network, built in place from web/account and web/status the same way.
 rustcraft.dev {
 	header Strict-Transport-Security "max-age=31536000"
-	# The pages that moved to a subdomain of their own (2026-12-12). /account/ is written in
-	# the launchers already installed (launcher/src/account.rs): keep its redirect for good.
+	# The browser game moved to its own name (2026-12-12)
 	redir /play https://play.rustcraft.dev/ permanent
 	handle_path /play/* {
 		redir * https://play.rustcraft.dev{uri} permanent
 	}
-	redir /account https://account.rustcraft.dev/ permanent
-	redir /account/* https://account.rustcraft.dev/ permanent
-	redir /status https://status.rustcraft.dev/ permanent
-	redir /status/* https://status.rustcraft.dev/ permanent
+	# The player's account (web/account), which calls the hub's /v1/account/* from the browser
+	# (HUB_WEB_ORIGINS in hub/compose.yaml). /account/ is written in the launchers already
+	# installed (launcher/src/account.rs): never move it.
+	header /account* X-Robots-Tag "noindex, nofollow"
+	import prefixed account /srv/rustcraft/web/account/build
+	# The state of the official network (web/status), read from the hub's GET /v1/status
+	# (HUB_STATUS_ORIGINS in hub/compose.yaml)
+	import prefixed status /srv/rustcraft/web/status/build
 	# The state of the codebase that /code/ and the home page read (web/site/README.md)
 	handle /codebase.json {
 		root * /srv/rustcraft-codebase
@@ -73,6 +93,22 @@ rustcraft.dev {
 		header @immutable Cache-Control "public, max-age=31536000, immutable"
 		file_server
 	}
+	# The 404 page of each app under a prefix: the path asked, before handle_path took the prefix
+	# off, says whose
+	handle_errors {
+		@account_missing expression `{err.status_code} == 404 && {http.request.orig_uri.path}.startsWith("/account/")`
+		handle @account_missing {
+			root * /srv/rustcraft/web/account/build
+			rewrite * /404.html
+			file_server
+		}
+		@status_missing expression `{err.status_code} == 404 && {http.request.orig_uri.path}.startsWith("/status/")`
+		handle @status_missing {
+			root * /srv/rustcraft/web/status/build
+			rewrite * /404.html
+			file_server
+		}
+	}
 }
 
 # play.rustcraft.dev: the browser game (web/play/README.md, "Deploy"), the release of the
@@ -110,67 +146,38 @@ wiki.rustcraft.dev {
 	import static
 }
 
-# account.rustcraft.dev: the player's account (web/account), which calls the hub's
-# /v1/account/* from the browser (HUB_WEB_ORIGINS in hub/compose.yaml)
+# The old names, redirected for good, the path kept (2026-12-13). They serve no file. Their DNS
+# records stay for these redirects only (deploy/cloudflare/README.md).
 account.rustcraft.dev {
-	header X-Robots-Tag "noindex, nofollow"
-	root * /srv/rustcraft/web/account/build
-	import static
+	redir https://rustcraft.dev/account{uri} permanent
 }
 
-# status.rustcraft.dev: the state of the official network (web/status), read from the hub's
-# GET /v1/status (HUB_STATUS_ORIGINS in hub/compose.yaml)
 status.rustcraft.dev {
-	root * /srv/rustcraft/web/status/build
-	import static
+	redir https://rustcraft.dev/status{uri} permanent
 }
 
-# dev.rustcraft.dev: the documentation for modders, hosts and contributors (web/dev)
+# The documentation for developers is part of the wiki, at the same paths; the code page and the
+# state of the codebase are on rustcraft.dev
 dev.rustcraft.dev {
-	# The code page moved to the showcase (2026-12-12)
 	redir /code https://rustcraft.dev/code/ permanent
 	redir /code/* https://rustcraft.dev/code/ permanent
-	# The state of the codebase, written every 2 minutes by rustcraft-codebase.timer: served on
-	# both hosts, here for the pages that still read it from this address
-	handle /codebase.json {
-		root * /srv/rustcraft-codebase
-		header Cache-Control no-cache
-		header Access-Control-Allow-Origin https://rustcraft.dev
-		encode zstd gzip
-		file_server
-	}
-	root * /srv/rustcraft/web/dev/build
-	import static
+	redir /codebase.json https://rustcraft.dev/codebase.json permanent
+	redir https://wiki.rustcraft.dev{uri} permanent
 }
 
-# admin.rustcraft.dev: the hub's web admin (web/admin, built into the hub's image), relayed to
-# the hub. The admin's API takes requests from the hub's own origin only
-# (hub/src/admin_web/mod.rs, `check_request`): Caddy gives that origin to the requests of this
-# one, and to no other. Its cookie stays on this host.
+# The web admin is back at hub.rustcraft.dev/admin/
 admin.rustcraft.dev {
-	header Strict-Transport-Security "max-age=31536000"
-	header X-Robots-Tag "noindex, nofollow"
-	redir / /admin/
-	@admin path /admin /admin/* /v1/admin/*
-	handle @admin {
-		@ours header Origin https://admin.rustcraft.dev
-		request_header @ours Origin https://hub.rustcraft.dev
-		reverse_proxy 127.0.0.1:8080 {
-			lb_try_duration 20s
-			lb_try_interval 250ms
-		}
-	}
-	handle {
-		respond 404
-	}
+	redir / https://hub.rustcraft.dev/admin/ permanent
+	redir https://hub.rustcraft.dev{uri} permanent
 }
 
-# hub.rustcraft.dev: the hub's API, written in every game and launcher: never renamed
+# hub.rustcraft.dev: the hub's API, written in every game and launcher: never renamed. The hub
+# serves its web admin too, at /admin/ (web/admin, built into its image), on its own origin: the
+# admin's API takes requests from that origin only (hub/src/admin_web/mod.rs, `check_request`).
 hub.rustcraft.dev {
 	header Strict-Transport-Security "max-age=31536000"
-	# The web admin moved to admin.rustcraft.dev (2026-12-12)
-	redir /admin https://admin.rustcraft.dev/admin/ permanent
-	redir /admin/* https://admin.rustcraft.dev{uri} permanent
+	@admin path /admin /admin/* /v1/admin/*
+	header @admin X-Robots-Tag "noindex, nofollow"
 	# The status of the hub's updates is the updater's file (hub/README.md, step 13), which
 	# stays readable while the hub restarts; the browser game reads it
 	@update_status {
