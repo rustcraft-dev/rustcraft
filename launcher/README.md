@@ -201,3 +201,16 @@ What `archives.yml` publishes beside the bare binaries, from `packaging/`:
   not signed (no Authenticode certificate): SmartScreen warns about it ("More info", "Run
   anyway"). In English or French, as Windows is. `packaging/windows/rustcraft-launcher.ico` is
   `assets/icon.png` at 256, 64, 48, 32 and 16 px.
+- **The app and the disk image for macOS** (`rustcraft-launcher-macos-aarch64.app.tar.gz` and
+  `rustcraft-launcher-macos-aarch64.dmg`, Apple silicon): `packaging/macos/package.sh BINARY
+  VERSION OUTPUT_DIR`, run on the macOS job of `archives.yml` (and by `launcher.yml` around a
+  debug build), lays out `Rustcraft Launcher.app` (`Contents/MacOS/rustcraft-launcher`,
+  `packaging/macos/Info.plist` with the version, identifier `dev.rustcraft.launcher`, macOS 11 and
+  later; the icon `rustcraft-launcher.icns`, made with `sips` and `iconutil` from the game's 512 px
+  icon), signs it ad hoc (`codesign --force --deep -s -`, then `--verify --deep --strict`), and
+  writes the bundle in a tar.gz (the bundle at its root, which the launcher updates from: signed
+  under `macos-aarch64` like the binaries) and a disk image (UDZO) holding it beside a link to
+  `/Applications`, for a first install only, unsigned and never in the index, like the installer
+  for Windows. Not notarized (no Apple developer account): Gatekeeper refuses it the first time,
+  until Open Anyway in System Settings, Privacy & Security. The macOS job may fail without holding
+  the others back: a night without it keeps and signs the launchers of Linux and Windows.

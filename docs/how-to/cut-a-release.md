@@ -85,8 +85,10 @@ version, which the game's binary embeds at build time:
      the built mod of a pack; the macOS one is signed ad hoc, not notarized, and its job may fail
      without stopping the release, which then has none), the launcher's binaries
      `rustcraft-launcher-linux-x86_64` and `rustcraft-launcher-windows-x86_64.exe`, its AppImage
-     `rustcraft-launcher-linux-x86_64.AppImage` and its installer
-     `rustcraft-launcher-windows-x86_64-setup.exe` (`launcher/README.md`, "Packages"), all in
+     `rustcraft-launcher-linux-x86_64.AppImage`, its installer
+     `rustcraft-launcher-windows-x86_64-setup.exe` and, from the same optional macOS job, its
+     bundle `rustcraft-launcher-macos-aarch64.app.tar.gz` and disk image
+     `rustcraft-launcher-macos-aarch64.dmg` (`launcher/README.md`, "Packages"), all in
      `SHA256SUMS.txt`;
    - `server-image` runs `docker-image.yml`: `ghcr.io/<repo>/rustcraft-server:v0.27`, `:0.27` (which
      `v0.27.1` moves) and `:latest`. They are public at once, before the draft is published;
@@ -158,13 +160,17 @@ The pre-release `nightly-builds` (never `latest`) holds:
   `macos-aarch64`, and never leaves out a version without it), `rustcraft-<version>.json` (commit, build time, protocol, world format) and `notes-<version>.md`
   (the fragments). A nightly is removed 14 days after the newest one (`KEEP_DAYS`);
 - the launcher of the last nightly, `rustcraft-launcher-linux-x86_64`,
-  `rustcraft-launcher-windows-x86_64.exe`, `rustcraft-launcher-linux-x86_64.AppImage` and
-  `rustcraft-launcher.json` (its version and the ed25519 signature of each of the three, which the
-  index copies into `launcher.files` under `linux-x86_64`, `windows-x86_64` and
-  `linux-x86_64-appimage`), and its installer for Windows,
-  `rustcraft-launcher-windows-x86_64-setup.exe` (unsigned, never in the index: the launchers
-  update by replacing their exe, the site links to it for a first install). The bare binaries
-  stay published: the launchers installed from them update from them;
+  `rustcraft-launcher-windows-x86_64.exe`, `rustcraft-launcher-linux-x86_64.AppImage`,
+  `rustcraft-launcher-macos-aarch64.app.tar.gz` (the bundle `Rustcraft Launcher.app` at its root)
+  and `rustcraft-launcher.json` (its version and the ed25519 signature of each of them, which the
+  index copies into `launcher.files` under `linux-x86_64`, `windows-x86_64`,
+  `linux-x86_64-appimage` and `macos-aarch64`), and its installers for a first install,
+  `rustcraft-launcher-windows-x86_64-setup.exe` and `rustcraft-launcher-macos-aarch64.dmg`
+  (unsigned, never in the index: the launchers update from the files above, the site links to
+  them). The bare binaries stay published: the launchers installed from them update from them.
+  The macOS files are optional (`OPTIONAL_LAUNCHERS`): a night whose macOS job failed keeps and
+  signs the others, and the index leaves out a macOS bundle that the launcher's JSON of that
+  version does not sign (one left from a night before);
 - `notes-<version>.md` of each stable release, copied from its page;
 - `index.json`.
 
@@ -180,7 +186,7 @@ touch `launcher/` (the `launcher-version` job of `archives.yml`, which needs the
 `fetch-depth: 0`), so a nightly that leaves the launcher alone offers no new one. The launchers
 installed replace themselves with a newer one at start (`launcher/README.md`, "Its version and its
 updates"), and only with a binary signed by the secret `LAUNCHER_SIGNING_KEY` (PEM, PKCS#8, made by
-`openssl genpkey -algorithm ed25519`): the `publish` job signs the binaries and the AppImage with it before
+`openssl genpkey -algorithm ed25519`): the `publish` job signs the binaries, the AppImage and the macOS bundle with it before
 uploading them, refuses a key whose public key is not the one the launcher embeds
 (`PUBLIC_KEY_HEX` in `launcher/src/selfupdate.rs`), and fails on `rustcraft-dev/rustcraft` when
 the secret is missing; a fork without it keeps no launcher. To change the key: a new pair, the new
@@ -190,7 +196,9 @@ same version, but the launchers update only from `nightly-builds`.
 
 The launcher's versions have releases of their own, never the game's tags: `launcher-v0.N`, made
 by the `publish` job the first night a version of the launcher is built, never `latest` and never
-replaced (a later night only adds a file it lacked, such as the installer). The game's tags stay
+replaced: its binaries, installers and `rustcraft-launcher.json`, with the `.app.tar.gz` and the
+`.dmg` of macOS when they were built (a later night only adds a file it lacked, such as an
+installer or the files of macOS, without signing them in that JSON again). The game's tags stay
 `v0.N`, which `release.yml` and `launcher_index.py` take for the game's; never tag the launcher with
 one.
 

@@ -17,6 +17,11 @@ The Rustcraft Launcher installs the game for you and keeps it up to date:
   AppImage; without it: `./rustcraft-launcher-linux-x86_64.AppImage --appimage-extract-and-run`.
   The [bare binary](https://github.com/rustcraft-dev/rustcraft/releases/download/nightly-builds/rustcraft-launcher-linux-x86_64)
   works as well (`chmod +x rustcraft-launcher-linux-x86_64`).
+- [macOS](https://github.com/rustcraft-dev/rustcraft/releases/download/nightly-builds/rustcraft-launcher-macos-aarch64.dmg):
+  a disk image, for Apple silicon (M1 and later) and macOS 11 or later. Open it and drag
+  Rustcraft Launcher into Applications. It is signed ad hoc, not notarized by Apple, so macOS
+  refuses to open it the first time ("Apple could not verify..."): open System Settings, Privacy &
+  Security, and click **Open Anyway** below the message about it. Once is enough.
 
 It installs the stable releases and the nightlies of the last 14 days, checks each download (SHA-256),
 and keeps several versions side by side. An installation is a version (the newest stable, the newest
@@ -37,8 +42,8 @@ Once downloaded, extract the archive for your operating system. Run `bin/rustcra
 On Linux, the game and the launcher need glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40 and
 later; `ldd --version` prints it), and the game a GPU driver with Vulkan.
 
-On macOS, the build is new and has no launcher yet. It is not notarized by Apple, so macOS refuses
-to open it at first ("Apple could not verify..."). Once the archive is extracted, let it through
+On macOS, the archive is for those who do without the launcher. It is not notarized by Apple, so
+macOS refuses to open it at first ("Apple could not verify..."). Once the archive is extracted, let it through
 from a terminal in its folder:
 
 ```sh
