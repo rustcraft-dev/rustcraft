@@ -23,6 +23,7 @@ mod doors;
 mod drop;
 mod duels;
 mod dungeons;
+mod edges;
 mod experience;
 mod feedback;
 mod friends;

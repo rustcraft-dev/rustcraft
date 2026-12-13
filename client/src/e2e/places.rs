@@ -666,7 +666,7 @@ pub(super) fn enter_as_with(
 }
 
 /// A flat world of `biomes`, deep and with dungeons.
-fn flat_world(biomes: BiomeSet) -> WorldGenSettings {
+pub(super) fn flat_world(biomes: BiomeSet) -> WorldGenSettings {
     WorldGenSettings {
         great_structures: None,
         biomes,
@@ -677,7 +677,7 @@ fn flat_world(biomes: BiomeSet) -> WorldGenSettings {
 
 /// As `enter_as_with`, the world generated as `generation` says.
 #[allow(clippy::too_many_arguments)]
-fn enter_generated(
+pub(super) fn enter_generated(
     name: &str,
     seed: u32,
     packs: &[String],
