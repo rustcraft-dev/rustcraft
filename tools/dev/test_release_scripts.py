@@ -23,6 +23,11 @@ from nightly_release import (
     BUILDS, INSTALLERS, KEEP_DAYS, LAUNCHER_TAG, LAUNCHERS, NEXT, PREVIOUS, SUMS, TAG, Build
 )
 
+# The files of macOS's launcher, which a night may lack: the bundle (LAUNCHERS, under the key the
+# launcher's builds for macOS look for) and the disk image (INSTALLERS)
+MAC = "macos-aarch64"
+MAC_FILES = {LAUNCHERS[MAC]} | {name for name in INSTALLERS if name.endswith(".dmg")}
+
 OLD, NEW = "a" * 40, "b" * 40
 REPOSITORY = "owner/repo"
 
@@ -165,15 +170,17 @@ def verifies(key, message, signature_hex):
 
 class Nightly(unittest.TestCase):
     def publish(self, github, version, commit, build=BUILD, launcher=True, installers=True,
-                mac=False):
+                mac=False, mac_launcher=True):
         with tempfile.TemporaryDirectory() as dist, contextlib.redirect_stderr(io.StringIO()):
             ends = ["linux-x86_64.tar.gz", "windows-x86_64.zip"] + ["macos-aarch64.tar.gz"] * mac
             for name in ends:
                 Path(dist, f"rustcraft-nightly-{name}").write_text(f"{version} {name}")
             for name in LAUNCHERS.values() if launcher else ():
-                Path(dist, name).write_text(f"launcher {version}")
+                if mac_launcher or name not in MAC_FILES:
+                    Path(dist, name).write_text(f"launcher {version}")
             for name in INSTALLERS if launcher and installers else ():
-                Path(dist, name).write_text(f"installer {version}")
+                if mac_launcher or name not in MAC_FILES:
+                    Path(dist, name).write_text(f"installer {version}")
             nightly_release.publish(github, version, commit, "Intro\nNotes", dist, 0, build)
 
     def published_once(self):
@@ -317,6 +324,27 @@ class Nightly(unittest.TestCase):
             self.assertEqual(github.fetch(files[name]["browser_download_url"]), b"installer new")
         for name in LAUNCHERS.values():
             self.assertEqual(github.fetch(files[name]["browser_download_url"]), b"launcher old")
+
+    def test_a_night_without_the_mac_launcher_keeps_and_signs_the_others(self):
+        github = FakeGitHub()
+        self.publish(github, "old", OLD, mac_launcher=False)
+        files = github.builds()
+        self.assertFalse(MAC_FILES & set(files))
+        launcher = json.loads(github.fetch(files["rustcraft-launcher.json"]["browser_download_url"]))
+        others = set(LAUNCHERS) - {MAC}
+        self.assertEqual(set(launcher["signatures"]), others)
+        for platform in others:
+            self.assertEqual(github.fetch(files[LAUNCHERS[platform]]["browser_download_url"]),
+                             b"launcher old")
+        (release,) = github.launcher_releases().values()
+        self.assertFalse(MAC_FILES & {asset["name"] for asset in release["assets"]})
+        # a night with it signs it beside the others
+        self.publish(github, "new", NEW, build=Build(BUILD.notes, BUILD.protocol, 1, "0.3", KEY))
+        launcher = json.loads(
+            github.fetch(github.builds()["rustcraft-launcher.json"]["browser_download_url"])
+        )
+        self.assertEqual(set(launcher["signatures"]), set(LAUNCHERS))
+        self.assertTrue(MAC_FILES <= set(github.builds()))
 
     def test_a_night_without_the_launcher_keeps_the_game(self):
         github = FakeGitHub()
@@ -544,7 +572,23 @@ class Index(unittest.TestCase):
         github = self.published()
         github.delete_asset(github.builds()[LAUNCHERS["linux-x86_64-appimage"]])
         files = self.index(github)["launcher"]["files"]
-        self.assertEqual(set(files), {"linux-x86_64", "windows-x86_64"})
+        self.assertEqual(set(files), set(LAUNCHERS) - {"linux-x86_64-appimage"})
+
+    def test_the_mac_launcher_is_offered_only_signed_for_the_version_listed(self):
+        github = FakeGitHub()
+        Nightly.publish(self, github, nightly(date(2026, 12, 10)), NEW)
+        self.assertIn(MAC, self.index(github)["launcher"]["files"])
+        # the next version is built without it: the bundle of the night before stays in BUILDS,
+        # but it is not that version, and its signature is not in that version's JSON
+        newer = Build(BUILD.notes, BUILD.protocol, 1, "0.3", KEY)
+        Nightly.publish(self, github, nightly(date(2026, 12, 11)), NEW, build=newer,
+                        mac_launcher=False)
+        launcher = self.index(github)["launcher"]
+        self.assertEqual(launcher["version"], "0.3")
+        self.assertEqual(set(launcher["files"]), set(LAUNCHERS) - {MAC})
+        for platform, file in launcher["files"].items():
+            message = nightly_release.signed_message("0.3", platform, file["sha256"])
+            self.assertTrue(verifies(KEY, message, file["signature"]), platform)
 
     def test_the_protocol_is_counted_as_version_rs_counts_it(self):
         # the example of crates/protocol/src/version.rs, run through it on 2026-12-11; and the

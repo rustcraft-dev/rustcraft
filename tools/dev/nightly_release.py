@@ -15,15 +15,16 @@ fails, the old one is put back. `rollback` swaps the nightly with `nightly-previ
 Once published, the nightly is also kept under its own version in the release `nightly-builds`,
 which the launcher downloads from (tools/dev/launcher_index.py): its archives, notes and a JSON
 that describes it, for KEEP_DAYS days, and the launcher's binaries, replaced each night. `dist`
-holds the launcher's files beside the archives when they were built: its binaries and AppImage
-(LAUNCHERS), which the launchers installed update from, and its installer for Windows
-(INSTALLERS), for a first install only.
+holds the launcher's files beside the archives when they were built: its binaries, AppImage and
+macOS bundle (LAUNCHERS), which the launchers installed update from, and its installer for Windows
+and disk image for macOS (INSTALLERS), for a first install only. The files of macOS may be missing
+(OPTIONAL_LAUNCHERS): the others are kept and signed without them.
 
 The launcher's files are kept only signed: `--launcher-key` is the ed25519 private key (PEM,
 PKCS#8, as `openssl genpkey -algorithm ed25519` writes it) whose public key the launcher embeds
 (PUBLIC_KEY_HEX in launcher/src/selfupdate.rs). The signature of each file of LAUNCHERS, in
 rustcraft-launcher.json, is that of `signed_message()`: the launcher refuses a new launcher without
-a valid one. The installer is not signed: the launcher never runs it.
+a valid one. The installers are not signed: the launcher never runs them.
 
 Each version of the launcher also gets a release of its own, `launcher-v<version>` (LAUNCHER_TAG),
 made the first night that version is built and never replaced: its binaries, installer and
@@ -72,15 +73,21 @@ ARCHIVES = {
 OPTIONAL_ARCHIVES = ("macos-aarch64",)
 LAUNCHER = "rustcraft-launcher"
 # The launcher's files it updates itself from, by their key in the index's `launcher.files`, which
-# is also the system their signature names: the bare binaries, and the AppImage, which an AppImage
-# takes (launcher/src/paths.rs, APPIMAGE_PLATFORM). The launchers 0.1.0 and 0.2 know the first two
+# is also the system their signature names: the bare binaries, the AppImage, which an AppImage
+# takes (launcher/src/paths.rs, APPIMAGE_PLATFORM), and on macOS the bundle `Rustcraft
+# Launcher.app` in a tar.gz (launcher/packaging/macos/package.sh). The launchers 0.1.0 and 0.2
+# know the first two
 LAUNCHERS = {
     "linux-x86_64": f"{LAUNCHER}-linux-x86_64",
     "windows-x86_64": f"{LAUNCHER}-windows-x86_64.exe",
     "linux-x86_64-appimage": f"{LAUNCHER}-linux-x86_64.AppImage",
+    "macos-aarch64": f"{LAUNCHER}-macos-aarch64.app.tar.gz",
 }
-# Beside them, for a first install only (the site links to it): never in the index, not signed
-INSTALLERS = [f"{LAUNCHER}-windows-x86_64-setup.exe"]
+# The launchers a night may lack and still keep the others: macOS, whose build may fail
+# (archives.yml, as for OPTIONAL_ARCHIVES)
+OPTIONAL_LAUNCHERS = ("macos-aarch64",)
+# Beside them, for a first install only (the site links to them): never in the index, not signed
+INSTALLERS = [f"{LAUNCHER}-windows-x86_64-setup.exe", f"{LAUNCHER}-macos-aarch64.dmg"]
 # The tag of the release of a version of the launcher: never `v...`, which are the game's
 LAUNCHER_TAG = "launcher-v{}"
 # Where the launcher embeds the public key its updates are checked with
@@ -285,7 +292,7 @@ def launcher_notes(repository, version, commit):
     return (
         f"**Rustcraft Launcher v{version}**, built from [`{commit[:7]}`]({url}/commit/{commit}). "
         "The launchers installed update themselves to it at start. To install it: the AppImage on "
-        "Linux, the installer (`-setup.exe`) on Windows.\n\n"
+        "Linux, the installer (`-setup.exe`) on Windows, the disk image (`.dmg`) on macOS.\n\n"
         f"Its changes: [the commits of `launcher/`]({url}/commits/{commit}/launcher).\n\n"
         f"Not a version of the game: the game's are the [releases `v0.N`]({url}/releases/latest).\n"
     )
@@ -346,8 +353,13 @@ def keep_build(github, version, commit, archives, dist, build, pause):
         send(described)
 
         binaries = {platform: Path(dist, name) for platform, name in LAUNCHERS.items()}
+        required = [b for p, b in binaries.items() if p not in OPTIONAL_LAUNCHERS]
+        for platform in OPTIONAL_LAUNCHERS:
+            if not binaries[platform].exists():
+                print(f"no launcher for {platform} tonight: the others are kept", file=sys.stderr)
+                del binaries[platform]
         installers = [Path(dist, name) for name in INSTALLERS]
-        if not build.launcher_version or not all(b.exists() for b in binaries.values()):
+        if not build.launcher_version or not all(b.exists() for b in required):
             print("no launcher to keep: its version or a file is missing", file=sys.stderr)
         elif not build.launcher_key:
             print("no launcher to keep: no key to sign it", file=sys.stderr)
@@ -367,7 +379,7 @@ def keep_build(github, version, commit, archives, dist, build, pause):
             # a night without it keeps the one before, whose launcher updates itself at start
             present = [installer for installer in installers if installer.exists()]
             if len(present) < len(installers):
-                print("an installer of the launcher is missing: the last one stays", file=sys.stderr)
+                print("an installer of the launcher is missing: its last one stays", file=sys.stderr)
             if present:
                 send(*present)
             launcher_release(

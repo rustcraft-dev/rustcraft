@@ -28,7 +28,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import nightly_release
-from nightly_release import ARCHIVES, BUILDS, LAUNCHER, LAUNCHERS, OPTIONAL_ARCHIVES, SUMS
+from nightly_release import (
+    ARCHIVES, BUILDS, LAUNCHER, LAUNCHERS, OPTIONAL_ARCHIVES, OPTIONAL_LAUNCHERS, SUMS
+)
 
 SCHEMA = 1
 API = "https://api.github.com"
@@ -38,8 +40,9 @@ CHANGES = "crates/protocol/changes"
 WORLD_FORMAT = ["shared/src/world/meta.rs", "server/src/world/format.rs"]
 STABLE = re.compile(r"v(\d+)\.(\d+)(?:\.(\d+))?")
 NIGHTLY = re.compile(r"rustcraft-(.+-nightly\.\d{8})\.json")
-# The files of the launcher the index lists without the others when they are missing
-APPIMAGE = ("linux-x86_64-appimage",)
+# The files of the launcher the index lists without the others when they are missing: the
+# AppImage came after the bare binaries, and macOS may fail to build (OPTIONAL_LAUNCHERS)
+OPTIONAL = ("linux-x86_64-appimage", *OPTIONAL_LAUNCHERS)
 
 
 class GitHub(nightly_release.GitHub):
@@ -270,14 +273,18 @@ def build_index(github, repository, facts=facts_at, upload=True):
 
     launcher = None
     described = read_json(github, assets.get(f"{LAUNCHER}.json"))
-    # the AppImage came after the bare binaries: a launcher without it still updates the others
-    files = described and files_of(assets, LAUNCHERS, optional=APPIMAGE)
+    # a launcher without one of OPTIONAL still updates the others
+    files = described and files_of(assets, LAUNCHERS, optional=OPTIONAL)
     if files:
         # the signature of each file (nightly_release.py), which the launcher checks
         signatures = described.get("signatures") or {}
-        for key, file in files.items():
+        for key, file in list(files.items()):
             if signatures.get(key):
                 file["signature"] = signatures[key]
+            elif key in OPTIONAL and signatures:
+                # left from a night before, which this version's launcher.json does not sign:
+                # offered as this version, it would be refused
+                del files[key]
         launcher = {"version": described["version"], "files": files}
     return {
         "schema": SCHEMA,
