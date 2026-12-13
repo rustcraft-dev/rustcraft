@@ -2,6 +2,7 @@ use crate::camera::staging::{SpectatorCamera, WatchMode};
 use crate::camera::CameraController;
 use crate::input::data::GameAction;
 use crate::input::keyboard::*;
+use crate::input::touch::{Fingers, Mode};
 use crate::network::buffered_client::{
     CurrentFrameInputs, CurrentFrameInputsExt, PlayerTickInputsBuffer, SyncTime, SyncTimeExt,
 };
@@ -9,6 +10,7 @@ use crate::state::KeyMap;
 use crate::ui::hud::claude::pilot::ClaudePilot;
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::UIMode;
+use crate::ui::settings::InterfaceSettings;
 use crate::world::{BlockChanged, ClientWorldMap};
 use bevy::prelude::*;
 use shared::fixed_step_ms;
@@ -19,7 +21,7 @@ use shared::players::{MovementState, Player, ViewMode};
 
 use super::interpolation::RemoteClock;
 use super::sim_clock::{LatchedInput, SimClock};
-use super::smoothing::StepBack;
+use super::smoothing::{StepBack, VisualErrorOffset};
 use super::{CurrentPlayerMarker, PlayerBody};
 use crate::portal::BODY_LAYER;
 use bevy::camera::visibility::RenderLayers;
@@ -113,6 +115,10 @@ pub struct LocalPlayerMoved {
     pub through_portal: bool,
 }
 
+/// How much the player rises in one fixed step, in blocks, at least when it steps onto a block or
+/// a slab: no jump rises as fast.
+const STEPPED_RISE: f32 = 0.3;
+
 /// The longest time between two presses of the forward key for the second to start a sprint:
 /// 7 ticks, 350 ms, as in Minecraft.
 pub(crate) const DOUBLE_TAP_MS: u64 = 350;
@@ -149,13 +155,15 @@ impl ForwardTaps {
 
 /// Whether the player sprints after this frame. As in Minecraft, the sprint key starts a sprint
 /// while moving forward, as does a double tap of the forward key (`ForwardTaps`), and the sprint
-/// lasts until the player stops moving forward, or sneaks on foot: the key need not be held.
+/// lasts until the player stops moving forward, or sneaks on foot: the key need not be held. The
+/// stick of the touch controls holds it: let back in, the player walks.
 fn keeps_sprinting(
     was_sprinting: bool,
     sprint_key: bool,
     inputs: &PlayerFrameInput,
     flying: bool,
 ) -> bool {
+    let was_sprinting = was_sprinting && inputs.stick.is_none();
     inputs.is_pressed(NetworkAction::MoveForward)
         && (flying || !inputs.is_pressed(NetworkAction::SneakOrFlyDown))
         && (was_sprinting || sprint_key)
@@ -171,9 +179,10 @@ fn keeps_sprinting(
 /// its camera turned with it, here only: a replay of the reconciliation does not turn it again.
 pub fn player_movement_system(
     mut player_query: Query<
-        (&mut Player, &mut Transform),
+        (&mut Player, &mut Transform, Option<&mut VisualErrorOffset>),
         (With<CurrentPlayerMarker>, Without<Camera>),
     >,
+    (fingers, interface): (Option<Res<Fingers>>, Option<Res<InterfaceSettings>>),
     (keyboard_input, ui_mode, key_map, spectator, pilot): (
         Res<ButtonInput<KeyCode>>,
         Res<UIMode>,
@@ -206,12 +215,12 @@ pub fn player_movement_system(
         return;
     }
     // The player has not been spawned yet
-    let Ok((mut player, mut player_transform)) = player_query.single_mut() else {
+    let Ok((mut player, mut player_transform, mut drawn_offset)) = player_query.single_mut() else {
         return;
     };
 
     // The keys of this frame, and those of the frames since the last step
-    let keyboard_input = &match latched {
+    let keyboard_input = &match &latched {
         Some(latched) => latched.keys(&keyboard_input),
         None => keyboard_input.clone(),
     };
@@ -234,6 +243,16 @@ pub fn player_movement_system(
             }
         }
     }
+    if let (true, Some(fingers)) = (keys_move, fingers) {
+        frame_inputs.0.stick = match &latched {
+            Some(latched) => latched.stick(fingers.lead()),
+            None => fingers.lead(),
+        };
+        let steps = interface.is_none_or(|settings| settings.touch.auto_step);
+        if steps && fingers.mode() != Mode::Off {
+            frame_inputs.0.inputs.insert(NetworkAction::AutoStep);
+        }
+    }
     // A double tap of the jump key toggles the flight, as in Minecraft, for a player who may
     // fly: the server sees the same `ToggleFlyMode` as from its key
     let double_jump = jumps.double_tapped(
@@ -244,11 +263,11 @@ pub fn player_movement_system(
         frame_inputs.0.inputs.insert(NetworkAction::ToggleFlyMode);
     }
     // A double tap of the forward key starts a sprint as the sprint key does; the server sees
-    // the same `Sprint` action
+    // the same `Sprint` action. Not of the joystick, which has its own way to sprint
     let double_tap = taps.double_tapped(
         frame_inputs.0.is_pressed(NetworkAction::MoveForward),
         frame_inputs.0.time_ms,
-    );
+    ) && frame_inputs.0.stick.is_none();
     let sprint_key = keys_move
         && (double_tap || is_action_pressed(GameAction::Sprint, keyboard_input, &key_map));
     *sprinting = keeps_sprinting(*sprinting, sprint_key, &frame_inputs.0, player.is_flying);
@@ -367,6 +386,17 @@ pub fn player_movement_system(
                 }
                 _ => start - player.position,
             };
+            // Stepped onto a block, the view rises to it over a few frames, not in one
+            let rise = -player.gravity.to_local(step_back.0).y;
+            let stepped = input.is_pressed(NetworkAction::AutoStep)
+                && from.on_ground
+                && player.velocity.y.abs() < 1.0
+                && rise > STEPPED_RISE;
+            if let (true, Some(offset)) = (stepped, drawn_offset.as_deref_mut()) {
+                let up = player.gravity.to_world(Vec3::Y * rise);
+                step_back.0 += up;
+                offset.0 -= up;
+            }
         }
 
         // The step is final: record what it predicts and queue it for the server, which takes
@@ -508,6 +538,13 @@ mod tests {
         assert!(keeps_sprinting(false, true, &forward, false));
         // The key may be released
         assert!(keeps_sprinting(true, false, &forward, false));
+        // but not the stick let back in, which walks again
+        let stick = PlayerFrameInput {
+            stick: Some(shared::messages::Stick::new(Vec2::Y)),
+            ..forward.clone()
+        };
+        assert!(keeps_sprinting(true, true, &stick, false));
+        assert!(!keeps_sprinting(true, false, &stick, false));
         // Without moving forward, the key does nothing and the sprint stops
         assert!(!keeps_sprinting(false, true, &inputs(&[]), false));
         assert!(!keeps_sprinting(true, false, &inputs(&[]), false));

@@ -8,7 +8,7 @@ use rand::Rng;
 use shared::{
     messages::{NetworkAction, PlayerFrameInput, PlayerId},
     players::{
-        blocks::{aim, held_item},
+        blocks::{aim, held_item, pointed},
         bow::BowShot,
         constants::{
             GUST_CONE_DEGREES, GUST_LIFT, GUST_PUSH, GUST_RANGE, SLAM_DAMAGE, SLAM_RADIUS,
@@ -820,7 +820,8 @@ impl Aim {
             held,
             cadence: player.fencing.cadence(),
         };
-        if player.is_dead() {
+        // A finger that points clicks on blocks only
+        if player.is_dead() || pointed(player, input).is_some() {
             return aim;
         }
         let Some(reach) = Reach::of(player, input, held, world.chunks) else {

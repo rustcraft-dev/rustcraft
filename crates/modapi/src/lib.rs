@@ -198,10 +198,12 @@ pub mod rules {
     /// jump), `rocketing` (the Rocket Boots' thrust), `slow_falling` (the Down Cape's slow fall),
     /// `charged_jumping` (the Spring Soles' charged jump), `slamming` (the Anvil Heels' slam),
     /// `gusting` (the Gust Bellows' gust), `dashing` (the Dash Bracer's dash), `jetpacking` (the
-    /// jetpack's thrust and dampeners) and `magnetising` (the magnetic boots' hold). Off, the shared
+    /// jetpack's thrust and dampeners), `magnetising` (the magnetic boots' hold), `auto_stepping`
+    /// (a whole block stepped onto without a jump, with the touch controls) and `finger_aiming`
+    /// (the blocks pointed at with a finger, away from the crosshair). Off, the shared
     /// simulation never does the move, for the client nor the server.
     /// `flapping` holds the wingbeats of the flying mounts too.
-    pub const MOVES: [&str; 20] = [
+    pub const MOVES: [&str; 22] = [
         "sliding",
         "mantling",
         "wall_kicking",
@@ -222,6 +224,8 @@ pub mod rules {
         "dashing",
         "jetpacking",
         "magnetising",
+        "auto_stepping",
+        "finger_aiming",
     ];
 }
 
@@ -291,11 +295,12 @@ pub mod maps {
 pub mod client {
     pub use crate::api::client::{
         action_bar, action_bar_lang, play_sound, play_sound_for, set_boss_bar, set_camera_shot,
-        set_replay, set_round_hud, set_round_intro, set_round_results, set_round_series, set_shop, set_sidebar,
-        set_spectating, set_waiting_room, set_waiting_room_options, show_title, show_title_lang,
-        BossBar, BossColour, CameraKey, CameraOrbit, CameraShot, CameraSubject, HudEntry,
-        IntroRule, Replay, ResultRow, RoundHud, RoundIntro, RoundResults, RoundSeries, SeriesSide, Shop,
-        ShopOffer, ShopTab, Verdict, WaitingOption, WaitingPlayer, WaitingRoom, WatchedPlayer,
+        set_replay, set_round_hud, set_round_intro, set_round_results, set_round_series, set_shop,
+        set_sidebar, set_spectating, set_waiting_room, set_waiting_room_options, show_title,
+        show_title_lang, BossBar, BossColour, CameraKey, CameraOrbit, CameraShot, CameraSubject,
+        HudEntry, IntroRule, Replay, ResultRow, RoundHud, RoundIntro, RoundResults, RoundSeries,
+        SeriesSide, Shop, ShopOffer, ShopTab, Verdict, WaitingOption, WaitingPlayer, WaitingRoom,
+        WatchedPlayer,
     };
 
     /// The text of the key `key` of the language files, its `{0}`, `{1}`... replaced by `args`.

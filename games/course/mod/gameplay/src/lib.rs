@@ -102,6 +102,7 @@ impl Game for Maze {
             ("ziplining", false),
             ("blinking", false),
             ("climbing", false),
+            ("auto_stepping", false),
         ] {
             rules::set(rule, value);
         }

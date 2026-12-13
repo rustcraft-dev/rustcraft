@@ -44,7 +44,7 @@ const COMBO_TICKS: u64 = 40;
 
 /// The rules of the world: no blows between players, no hunger, no mob of the world, nothing
 /// dropped, no harm from a fall; the moves of the loadout on, those of other gear off.
-const RULES: [(&str, bool); 14] = [
+const RULES: [(&str, bool); 15] = [
     ("pvp", false),
     ("hunger", false),
     ("mob_spawning", false),
@@ -57,6 +57,7 @@ const RULES: [(&str, bool); 14] = [
     ("wall_kicking", true),
     ("gliding", false),
     ("grappling", false),
+    ("auto_stepping", false),
     ("ziplining", false),
     ("blinking", false),
 ];

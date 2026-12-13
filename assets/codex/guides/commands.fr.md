@@ -103,6 +103,8 @@ Une règle par famille de mouvements, que les jeux du réseau officiel règlent 
 - *dashing* : le [[DashBracer|brassard de ruée]] fonce sur un appui de la touche d’accessoire. Coupée, il ne fonce pas.
 - *jetpacking* : le [[Jetpack|jetpack]] pousse et freine là où tu pèses peu. Coupée, il ne pousse rien.
 - *magnetising* : les [[MagneticBoots|bottes magnétiques]] te tiennent à ce contre quoi tu dérives. Coupée, elles n’attrapent rien et lâchent.
+- *auto_stepping* : avec les contrôles tactiles, tu montes un bloc en marchant, sans sauter. Coupée, il faut sauter.
+- *finger_aiming* : avec les contrôles tactiles, tu peux viser les blocs du doigt. Coupée, tout le monde vise avec le viseur.
 
 ## /difficulty
 

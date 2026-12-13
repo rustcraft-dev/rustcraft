@@ -95,3 +95,27 @@ Every key can be changed in Settings > Controls. These are the defaults.
 |                   | Decrease render distance | O                        |
 |                   | Increase render distance | P                        |
 
+## On a touchscreen
+
+The touch controls show at the first touch, and leave at the first key or mouse button. Settings >
+Controls then holds their settings in place of the keys.
+
+| **Action**             | **Fingers**                  |
+|------------------------|------------------------------|
+| Walk                   | The left thumb, anywhere on the left: the further it is pushed, the faster |
+| Sprint                 | Push past the ring; pull back to walk |
+| Climb a block          | Walk into it (Settings > Controls > Climb blocks), or Jump |
+| Look                   | Drag on the right, or from Break, Use and Jump while they are held |
+| Break, strike          | Hold Break (Strike with a weapon), or hold a finger still on the world |
+| Use, place, talk       | Use (it says what it does), or a tap on the world |
+| Select a slot          | Tap it |
+| Drop one item / the stack | Tap / hold Drop, in More |
+| Zoom                   | Spread two fingers on the right, or Zoom in More |
+| Open the map           | Tap the minimap |
+| Move a stack to the chest, the bag or the hotbar | Move, then tap the stack |
+| Half a stack           | Hold a finger on it |
+
+Aim, in the settings, is the Crosshair by default: every press acts on what is in the middle of the
+screen. With Finger, a press breaks or places at the block under the finger, with a tool, a block or
+an empty hand; a weapon keeps the crosshair, and so does everyone in the games against other
+players.

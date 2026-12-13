@@ -647,6 +647,7 @@ impl Game for Cages {
             ("bouncing", false),
             ("blinking", false),
             ("climbing", false),
+            ("finger_aiming", false),
         ] {
             rules::set(rule, value);
         }

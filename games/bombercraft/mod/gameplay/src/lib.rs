@@ -790,6 +790,7 @@ impl Game for Bombercraft {
             ("ziplining", false),
             ("blinking", false),
             ("climbing", false),
+            ("auto_stepping", false),
             ("air_jumping", false),
             ("rocketing", false),
             ("charged_jumping", false),

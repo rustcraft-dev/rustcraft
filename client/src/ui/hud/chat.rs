@@ -31,11 +31,9 @@ use chrono::{DateTime, FixedOffset, Local, TimeZone};
 use parley::{Affinity, Selection};
 use shared::messages::{ChatMessageRequest, ClientToServerMessage, FullChatMessage};
 
-use super::armour::armour_band;
 use super::chat_completion::{spawn_command_completion, CommandCompletion};
-use super::health::health_band;
-use super::hotbar::item_name_band;
-use super::inventory::hotbar_top;
+use super::chat_touch::spawn_touch_chat;
+use super::mount::clear_of_the_bars;
 use super::UIMode;
 use crate::input::data::GameAction;
 use crate::network::SendGameMessageExtension;
@@ -46,6 +44,7 @@ use crate::ui::hud::UiDialog;
 use crate::ui::menus::pause::{overlay_open, Overlays};
 use crate::ui::theme;
 use crate::ui::widgets::list::{spawn_scroll_list, WheelStep};
+use crate::ui::widgets::safe_area::KeepClear;
 use crate::ui::widgets::text_field::{set_text, spawn_text_field, Cancel, Submit, TextField};
 
 /// The messages the log keeps; the oldest go first.
@@ -53,7 +52,7 @@ pub const CHAT_MAX_MESSAGES: usize = 100;
 /// The width of the log and the field of the chat, when the window has room for it.
 pub const CHAT_WIDTH: f32 = 420.0;
 /// The room between the left edge of the window and the chat.
-fn chat_left() -> f32 {
+pub(super) fn chat_left() -> f32 {
     theme::space_l()
 }
 /// The lines the open log shows, and the most recent lines the closed chat shows.
@@ -302,6 +301,7 @@ pub fn setup_chat(mut commands: Commands, asset_server: Res<AssetServer>) {
             Name::new("ChatRoot"),
             DespawnOnExit(crate::state::GameState::Game),
             ChatRoot,
+            KeepClear::Anchored,
             SentMessages::default(),
             UiDialog,
             // Tab stays in the field
@@ -310,11 +310,7 @@ pub fn setup_chat(mut commands: Commands, asset_server: Res<AssetServer>) {
                 position_type: PositionType::Absolute,
                 left: px(chat_left()),
                 // above the hotbar, the hearts, the armour and the name of its item, at every size
-                bottom: px(hotbar_top()
-                    + health_band()
-                    + armour_band()
-                    + item_name_band()
-                    + theme::space_s()),
+                bottom: px(clear_of_the_bars()),
                 width: px(CHAT_WIDTH),
                 flex_direction: FlexDirection::Column,
                 row_gap: px(theme::space_xs()),
@@ -370,7 +366,19 @@ pub fn setup_chat(mut commands: Commands, asset_server: Res<AssetServer>) {
             reserve_error: false,
         },
     );
-    commands.entity(root).add_child(field.root);
+    // the buttons of the fingers beside it (`chat_touch`)
+    let row = commands
+        .spawn((
+            Node {
+                align_items: AlignItems::FlexStart,
+                column_gap: px(theme::space_s()),
+                ..default()
+            },
+            ChildOf(root),
+        ))
+        .id();
+    commands.entity(row).add_child(field.root);
+    spawn_touch_chat(&mut commands, root, row, field.input, &asset_server);
     commands
         .entity(field.input)
         .insert(ChatInput)

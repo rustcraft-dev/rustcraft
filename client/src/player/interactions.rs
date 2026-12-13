@@ -1,6 +1,7 @@
 use crate::camera::CameraController;
 use crate::input::data::GameAction;
 use crate::input::keyboard::is_action_pressed;
+use crate::input::touch::Fingers;
 use crate::mob::Mob;
 use crate::network::buffered_client::{CurrentFrameInputs, PlayerTickInputsBuffer};
 use crate::portal::shot::ShotFired;
@@ -15,7 +16,8 @@ use bevy::math::bounding::Aabb3d;
 use bevy::prelude::*;
 use shared::messages::NetworkAction;
 use shared::players::blocks::{
-    aim, held_item, simulate_player_block_interactions, CallerType, PORTAL_GUN_REACH,
+    aim, held_item, pointed, simulate_player_block_interactions, turned_to, CallerType,
+    PORTAL_GUN_REACH,
 };
 use shared::players::consumption::consumed_since;
 use shared::players::inventory::{
@@ -39,7 +41,10 @@ pub fn outline_aimed_block(
     world_map: Res<ClientWorldMap>,
     (ui_mode, view_mode): (Res<UIMode>, Res<ViewMode>),
     frame_inputs: Res<CurrentFrameInputs>,
-    architect: Option<Res<crate::world_edit::Architect>>,
+    (architect, fingers): (
+        Option<Res<crate::world_edit::Architect>>,
+        Option<Res<Fingers>>,
+    ),
     mut gizmos: Gizmos,
 ) {
     if *ui_mode != UIMode::Closed || architect.is_some_and(|architect| architect.on) {
@@ -54,7 +59,9 @@ pub fn outline_aimed_block(
     {
         return;
     }
-    let camera_transform = &view_mode.look(camera_transform);
+    // where the finger that presses the block points, or the crosshair
+    let pointed = fingers.and_then(|fingers| fingers.pointed());
+    let camera_transform = &turned_to(&view_mode.look(camera_transform), pointed);
     let Some(target) = aim(
         &world_map.blocks,
         camera_transform,
@@ -99,7 +106,8 @@ pub fn handle_block_interactions(
         Res<KeyMap>,
         Option<Res<ClaudePilot>>,
     ),
-    (mobs, others): (
+    (fingers, mobs, others): (
+        Option<Res<Fingers>>,
         Query<(&Mob, &Transform), (Without<CameraController>, Without<CurrentPlayerMarker>)>,
         Query<&Player, Without<CurrentPlayerMarker>>,
     ),
@@ -149,7 +157,16 @@ pub fn handle_block_interactions(
         .is_some_and(|item| shared::players::spells::is_staff(item) || item == ItemId::Camera);
     let held = |button| !wields && held(button);
     // The player aims the way it looks, which the camera in front of it does not
-    let camera_transform = &view_mode.look(camera_transform);
+    // but to the block a finger points at
+    frame_inputs.0.pointed =
+        fingers
+            .filter(|_| !piloted)
+            .and_then(|fingers| match latched.as_deref() {
+                Some(latched) => latched.pointed(fingers.pointed()),
+                None => fingers.pointed(),
+            });
+    let pointed = pointed(&player, &frame_inputs.0);
+    let camera_transform = &turned_to(&view_mode.look(camera_transform), pointed);
 
     // A right click, sneaking, on a donkey or a mule of the player opens the chest on its back;
     // on a minecart with a chest, it opens its chest
@@ -188,6 +205,7 @@ pub fn handle_block_interactions(
         return;
     }
     if !wields
+        && pointed.is_none()
         && mouse_input.just_pressed(MouseButton::Right)
         && !pressed_in_ui.contains(&MouseButton::Right)
     {
@@ -277,10 +295,11 @@ pub fn handle_block_interactions(
                 ViewMode::ThirdPerson | ViewMode::ThirdPersonFront => player_transform.translation,
             };
             let ray = Ray3d::new(eye, camera_transform.forward());
-            !mobs
-                .iter()
-                .filter(|(mob, _)| mob.kind.is_villager())
-                .any(|(mob, at)| is_before(ray, at.translation, mob.kind.size(), target.bbox))
+            pointed.is_some()
+                || !mobs
+                    .iter()
+                    .filter(|(mob, _)| mob.kind.is_villager())
+                    .any(|(mob, at)| is_before(ray, at.translation, mob.kind.size(), target.bbox))
         });
     if let Some(open) = opens {
         frame_inputs.0.inventory_actions.push(open);
@@ -305,7 +324,8 @@ pub fn handle_block_interactions(
     let ray = Ray3d::new(eye, camera_transform.forward());
     let reach = melee::reach(holding);
     let riding = player.riding.as_ref().map(|riding| riding.mob);
-    let strikes = frame_inputs.0.is_pressed(NetworkAction::LeftClick)
+    let strikes = pointed.is_none()
+        && frame_inputs.0.is_pressed(NetworkAction::LeftClick)
         && mobs
             .iter()
             .filter(|(mob, _)| !mob.kind.is_projectile() && Some(mob.id) != riding)

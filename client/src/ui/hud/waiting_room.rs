@@ -28,6 +28,7 @@ use crate::ui::menus::round_results::RoundResultsRoot;
 use crate::ui::menus::settings::controls::key_label;
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
+use crate::ui::widgets::safe_area::KeepClear;
 
 /// How opaque the ground of the panel is, as the side panel's.
 const GROUND_ALPHA: f32 = 0.6;
@@ -119,6 +120,7 @@ pub fn spawn_waiting_room(mut commands: Commands) {
     commands.spawn((
         WaitingRoomRoot,
         Name::new("Waiting room"),
+        KeepClear::Anchored,
         // at the bottom, clear of the minimap above it: the room is taller than most side panels
         Node {
             position_type: PositionType::Absolute,

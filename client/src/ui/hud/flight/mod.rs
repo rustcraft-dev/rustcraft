@@ -9,6 +9,7 @@ pub mod marks;
 pub mod schematic;
 
 use bevy::prelude::*;
+use bevy::ui::UiGlobalTransform;
 use shared::players::Player;
 use shared::vehicles::aboard::helm_of;
 use shared::vehicles::flight::Lock;
@@ -18,13 +19,16 @@ use shared::world::solar::Frame;
 use shared::world::ChunkMap;
 
 use crate::i18n::{tr, trf};
+use crate::input::touch::ActiveInput;
 use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
+use crate::ui::hud::corner::{foot_of, TopLeftColumn};
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::mount::{clear_of_the_bars, decimal, lacks_power};
 use crate::ui::hud::InventoryRoot;
 use crate::ui::theme;
+use crate::ui::widgets::safe_area::KeepClear;
 use crate::vehicles::pilot::{targets, Pilot, Target};
 use crate::world::solar::SolarSight;
 use crate::world::ClientWorldMap;
@@ -332,6 +336,7 @@ pub fn spawn_flight_panel(mut commands: Commands, assets: Res<AssetServer>) {
         .spawn((
             FlightPanel,
             Name::new(tr("hud.flight")),
+            KeepClear::Anchored,
             DespawnOnExit(GameState::Game),
             // under the panels, like the columns
             GlobalZIndex(-1),
@@ -402,10 +407,18 @@ fn spawn_line(panel: &mut ChildSpawnerCommands, assets: &AssetServer, line: Line
 }
 
 /// Puts the panel in a window `wide`: at its foot on the right, or where it would cover the
-/// `hotbar`, on the left over the bars of the player, clear of the minimap.
-fn place(node: &mut Mut<Node>, wide: f32, hotbar: f32) {
+/// `hotbar`, on the left over the bars of the player, clear of the minimap. While the fingers
+/// play, `touch`, at the top on the left: their buttons have the foot of the window.
+fn place(node: &mut Mut<Node>, wide: f32, hotbar: f32, touch: Option<f32>) {
     let edge = px(theme::space_s());
-    let (left, right, bottom) = if (wide - hotbar) / 2.0 >= WIDTH + 2.0 * theme::space_s() {
+    let top = touch.map_or(Val::Auto, |under| px(under.max(theme::space_s())));
+    let touch = touch.is_some();
+    if node.top != top {
+        node.top = top;
+    }
+    let (left, right, bottom) = if touch {
+        (edge, Val::Auto, Val::Auto)
+    } else if (wide - hotbar) / 2.0 >= WIDTH + 2.0 * theme::space_s() {
         (Val::Auto, edge, edge)
     } else {
         (edge, Val::Auto, px(clear_of_the_bars()))
@@ -420,9 +433,12 @@ fn place(node: &mut Mut<Node>, wide: f32, hotbar: f32) {
 pub fn update_flight_panel(
     player: Query<&Player, With<CurrentPlayerMarker>>,
     (world, sight, pilot): (Res<ClientWorldMap>, Res<SolarSight>, Res<Pilot>),
-    (windows, ui_scale): (Query<&Window>, Res<UiScale>),
+    (windows, ui_scale, active): (Query<&Window>, Res<UiScale>, Res<ActiveInput>),
     inventory: Query<&Visibility, (With<InventoryRoot>, Without<FlightPanel>)>,
-    hotbar: Query<&ComputedNode, With<Hotbar>>,
+    (hotbar, corner): (
+        Query<&ComputedNode, With<Hotbar>>,
+        Query<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility), With<TopLeftColumn>>,
+    ),
     mut panel: Query<(&mut Node, &mut Visibility), With<FlightPanel>>,
     mut lines: Query<(&Line, &mut Node), Without<FlightPanel>>,
     mut texts: Query<(&mut Text, &mut TextColor, AnyOf<(&LineLabel, &LineValue)>)>,
@@ -450,7 +466,9 @@ pub fn update_flight_panel(
     visibility.set_if_neq(Visibility::Inherited);
     if let (Ok(window), Ok(hotbar)) = (windows.single(), hotbar.single()) {
         let hotbar = hotbar.size().x * hotbar.inverse_scale_factor();
-        place(&mut node, window.width() / ui_scale.0, hotbar);
+        let wide = window.width() / ui_scale.0;
+        let touch = active.is_touch().then(|| foot_of(corner.iter().next()));
+        place(&mut node, wide, hotbar, touch);
     }
 
     let steering = pilot.steering();

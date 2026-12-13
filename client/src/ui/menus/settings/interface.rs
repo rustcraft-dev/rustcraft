@@ -13,6 +13,7 @@ use crate::ui::settings::{
     GrapplePreviewChoice, HintsChoice, InterfaceSettings, MinimapChoice, UiScaleChoice,
 };
 use crate::ui::theme;
+use crate::ui::widgets::list::spawn_scroll_page;
 use crate::ui::widgets::scale::ui_scale_for;
 use crate::ui::widgets::segmented::{spawn_segmented, SegmentChange, Segmented};
 use crate::ui::widgets::slider::LABEL_WIDTH;
@@ -70,6 +71,9 @@ pub fn spawn_interface_tab(
     settings: &InterfaceSettings,
     font: Handle<Font>,
 ) {
+    // the rows scroll when they are taller than the panel, as on a phone
+    let (frame, page) = spawn_scroll_page(commands, theme::space_s());
+    commands.entity(frame).insert(ChildOf(panel));
     // closer rows than those of the other tabs: there are more of them
     let panel = commands
         .spawn((
@@ -78,7 +82,7 @@ pub fn spawn_interface_tab(
                 row_gap: px(theme::space_s()),
                 ..default()
             },
-            ChildOf(panel),
+            ChildOf(page),
         ))
         .id();
     let row = spawn_row(commands, panel, tr("interface.language"), &font);

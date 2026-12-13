@@ -41,7 +41,7 @@ use rustcraft_modapi::prelude::*;
 const SHOT_REACH: f32 = 88.0;
 
 /// The rules of the world: The Maze's, every move on but the ether runes.
-const RULES: [(&str, bool); 17] = [
+const RULES: [(&str, bool); 18] = [
     ("pvp", false),
     ("hunger", false),
     ("mob_spawning", false),
@@ -58,6 +58,7 @@ const RULES: [(&str, bool); 17] = [
     ("ziplining", true),
     ("bouncing", true),
     ("climbing", true),
+    ("auto_stepping", false),
     // the ether step would cut almost every section short
     ("blinking", false),
 ];

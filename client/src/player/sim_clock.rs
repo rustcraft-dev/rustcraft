@@ -26,10 +26,12 @@
 use std::hash::Hash;
 
 use bevy::prelude::*;
+use shared::messages::Stick;
 use shared::{fixed_step_ms, MAX_COAST_TICKS, REALTIME_TICK_SECS};
 
 use crate::input::data::GameAction;
 use crate::input::keyboard::is_action_just_pressed;
+use crate::input::touch::Fingers;
 use crate::network::buffered_client::CurrentFrameInputs;
 use crate::state::KeyMap;
 
@@ -228,6 +230,10 @@ fn next_seq(last_seq: u32, step: u32) -> u32 {
 pub struct LatchedInput {
     keys: ButtonInput<KeyCode>,
     mouse: ButtonInput<MouseButton>,
+    /// How far the joystick led and where the finger pointed, the last time they did, for the
+    /// keys and the buttons they pressed with it (`input::touch::Fingers`).
+    stick: Option<Stick>,
+    pointed: Option<Vec3>,
     /// `SimClock::subtick` of the first frame that saw an instant action, 0 without one.
     subtick: u8,
 }
@@ -241,6 +247,16 @@ impl LatchedInput {
     /// The mouse buttons as the step of this frame sees them.
     pub fn mouse(&self, now: &ButtonInput<MouseButton>) -> ButtonInput<MouseButton> {
         merged(now, &self.mouse)
+    }
+
+    /// How far the joystick leads, as the step of this frame sees it.
+    pub fn stick(&self, now: Option<Stick>) -> Option<Stick> {
+        now.or(self.stick)
+    }
+
+    /// Where the finger points, as the step of this frame sees it.
+    pub fn pointed(&self, now: Option<Vec3>) -> Option<Vec3> {
+        now.or(self.pointed)
     }
 
     /// Takes in what a frame that ran no step saw.
@@ -335,6 +351,7 @@ pub fn latch_frame_input(
         Res<ButtonInput<MouseButton>>,
         Res<KeyMap>,
     ),
+    fingers: Option<Res<Fingers>>,
     mut latched: ResMut<LatchedInput>,
 ) {
     if clock.steps() > 0 {
@@ -345,6 +362,10 @@ pub fn latch_frame_input(
         latched.subtick = clock.subtick();
     }
     latched.fold(&keys, &mouse);
+    if let Some(fingers) = fingers {
+        latched.stick = latched.stick(fingers.lead());
+        latched.pointed = latched.pointed(fingers.pointed());
+    }
 }
 
 /// Starts the clock, the latch and the step drawn of a new session afresh.
@@ -550,6 +571,24 @@ mod tests {
         let seen = latched.keys(&keys);
         assert!(seen.pressed(KeyCode::KeyW));
         assert!(!seen.just_pressed(KeyCode::KeyW));
+    }
+
+    /// The finger lifted between two steps: the step that plays its last click still plays it
+    /// where it pointed, not at the crosshair.
+    #[test]
+    fn a_step_sees_the_joystick_and_the_finger_of_the_frames_before_it() {
+        let (lead, way) = (Stick::new(Vec2::Y), Vec3::new(0.1, 0.2, -1.0));
+        let latched = LatchedInput {
+            stick: Some(lead),
+            pointed: Some(way),
+            ..default()
+        };
+        assert_eq!(latched.stick(None), Some(lead));
+        assert_eq!(latched.pointed(None), Some(way));
+        // what the frame itself sees comes first
+        let now = Stick::new(Vec2::X);
+        assert_eq!(latched.stick(Some(now)), Some(now));
+        assert_eq!(LatchedInput::default().pointed(None), None);
     }
 
     #[test]

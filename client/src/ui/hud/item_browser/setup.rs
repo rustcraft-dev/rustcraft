@@ -27,6 +27,7 @@ use crate::ui::theme;
 use crate::ui::widgets::focus::{ArrowNav, FocusRing};
 use crate::ui::widgets::hints::key_cap;
 use crate::ui::widgets::list::{ring_room, spawn_scroll_list, ScrollListParts, WheelStep};
+use crate::ui::widgets::safe_area::KeepClear;
 use crate::ui::widgets::slot::{slot, SlotIcon, SLOT_SIZE};
 use crate::ui::widgets::text_field::{set_text, spawn_text_field, TextField};
 use crate::ui::widgets::tooltip::Tooltip;
@@ -86,6 +87,7 @@ pub fn setup_item_browser(
     let panel = commands
         .spawn((
             ItemBrowser,
+            KeepClear::Anchored,
             // the role before the label: the label's default node must not win
             AccessibilityNode(accesskit::Node::new(Role::Group)),
             AccessibleLabel::new(crate::i18n::tr(ITEM_BROWSER_TITLE)),

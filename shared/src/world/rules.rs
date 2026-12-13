@@ -114,6 +114,13 @@ pub struct WorldRules {
     /// The magnetic boots worn hold their wearer to what it drifts against
     /// (`players::space_moves`): off, they catch nothing and let go.
     pub magnetising: bool,
+    /// The players may step onto whole blocks without jumping (`NetworkAction::AutoStep`), as
+    /// the touch controls do: off, as in a game of jumps, they jump.
+    pub auto_stepping: bool,
+    /// The players may point at the blocks with a finger, away from the crosshair
+    /// (`PlayerFrameInput::pointed`): off, as where players fight, everyone aims with the
+    /// crosshair.
+    pub finger_aiming: bool,
     /// The open air thins with height, and nobody breathes it in the void
     /// (`docs/rfcs/space-living.md`): off, the air is breathed everywhere, and a bed works
     /// anywhere.
@@ -208,6 +215,10 @@ pub struct ForbiddenMoves {
     pub jetpacking: bool,
     /// The hold of the magnetic boots (`WorldRules::magnetising` off).
     pub magnetising: bool,
+    /// The step onto a whole block without a jump (`WorldRules::auto_stepping` off).
+    pub auto_stepping: bool,
+    /// The blocks pointed at with a finger (`WorldRules::finger_aiming` off).
+    pub finger_aiming: bool,
 }
 
 impl Default for WorldRules {
@@ -246,6 +257,8 @@ impl Default for WorldRules {
             photography: true,
             jetpacking: true,
             magnetising: true,
+            auto_stepping: true,
+            finger_aiming: true,
             vacuum: true,
             rift_pearl_damage: super::pearl::PEARL_DAMAGE,
             rift_pearl_cooldown: super::pearl::PEARL_COOLDOWN_TICKS,
@@ -257,7 +270,7 @@ impl Default for WorldRules {
 
 impl WorldRules {
     /// The names of the rules, as `/gamerule` and the mods write them.
-    pub const NAMES: [&'static str; 34] = [
+    pub const NAMES: [&'static str; 36] = [
         "pvp",
         "hunger",
         "mob_spawning",
@@ -291,6 +304,8 @@ impl WorldRules {
         "photography",
         "jetpacking",
         "magnetising",
+        "auto_stepping",
+        "finger_aiming",
         "vacuum",
     ];
 
@@ -307,8 +322,8 @@ impl WorldRules {
 
     /// Every name `/gamerule` takes: the switches (`NAMES`), then the rules of a few words
     /// (`CHOICE_NAMES`).
-    pub const COMMAND_NAMES: [&'static str; 35] = {
-        let mut names = [""; 35];
+    pub const COMMAND_NAMES: [&'static str; 37] = {
+        let mut names = [""; 37];
         let mut i = 0;
         while i < Self::NAMES.len() {
             names[i] = Self::NAMES[i];
@@ -348,7 +363,7 @@ impl WorldRules {
 
     /// The names of the rules of the moves (`ForbiddenMoves`), one per family, as `NAMES`
     /// spells them.
-    pub const MOVE_NAMES: [&'static str; 20] = [
+    pub const MOVE_NAMES: [&'static str; 22] = [
         "sliding",
         "mantling",
         "wall_kicking",
@@ -369,6 +384,8 @@ impl WorldRules {
         "dashing",
         "jetpacking",
         "magnetising",
+        "auto_stepping",
+        "finger_aiming",
     ];
 
     /// The moves these rules forbid.
@@ -394,6 +411,8 @@ impl WorldRules {
             dashing: !self.dashing,
             jetpacking: !self.jetpacking,
             magnetising: !self.magnetising,
+            auto_stepping: !self.auto_stepping,
+            finger_aiming: !self.finger_aiming,
         }
     }
 
@@ -433,6 +452,8 @@ impl WorldRules {
             "photography" => &mut self.photography,
             "jetpacking" => &mut self.jetpacking,
             "magnetising" => &mut self.magnetising,
+            "auto_stepping" => &mut self.auto_stepping,
+            "finger_aiming" => &mut self.finger_aiming,
             "vacuum" => &mut self.vacuum,
             _ => return None,
         })
@@ -586,6 +607,8 @@ mod tests {
                 photography: false,
                 jetpacking: false,
                 magnetising: false,
+                auto_stepping: false,
+                finger_aiming: false,
                 vacuum: false,
                 ..WorldRules::default()
             }
@@ -622,6 +645,8 @@ mod tests {
                 forbidden.dashing,
                 forbidden.jetpacking,
                 forbidden.magnetising,
+                forbidden.auto_stepping,
+                forbidden.finger_aiming,
             ];
             assert_eq!(flags.iter().filter(|&&f| f).count(), 1, "{name}");
         }

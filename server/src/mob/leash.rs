@@ -9,7 +9,10 @@ use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use shared::{
     messages::{NetworkAction, PlayerFrameInput, PlayerId},
-    players::{blocks::aim, Player},
+    players::{
+        blocks::{aim, aim_camera},
+        Player,
+    },
     world::{BlockId, ChunkMap, ItemId, Leash, MobAction, MobId, MobTarget, ServerMob},
 };
 
@@ -163,7 +166,7 @@ pub fn tie_to_post(
     }
     let Some(target) = aim(
         chunks,
-        &input.camera,
+        &aim_camera(player, input),
         &player.position,
         input.view_mode,
         None,

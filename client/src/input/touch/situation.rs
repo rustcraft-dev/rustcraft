@@ -63,6 +63,8 @@ pub struct Situation {
     pub slides: bool,
     pub jetpack: bool,
     pub first_person: bool,
+    /// Whether the rules have everyone aim with the crosshair (`WorldRules::finger_aiming`).
+    pub crosshair_only: bool,
     /// Whether the player watches a round, and whether its keys fly the camera or pass through.
     pub watching: bool,
     /// Whether the photo camera is at the eye.
@@ -139,6 +141,7 @@ impl Eyes<'_, '_> {
                 .view_mode
                 .as_ref()
                 .is_some_and(|mode| mode.is_first_person()),
+            crosshair_only: player.forbidden_moves.finger_aiming,
             watching: self
                 .spectating
                 .as_ref()

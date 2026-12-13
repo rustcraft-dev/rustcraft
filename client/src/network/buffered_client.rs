@@ -124,6 +124,8 @@ impl CurrentFrameInputsExt for CurrentFrameInputs {
             time_ms: new_time,
             delta_ms: new_delta,
             inputs: HashSet::default(),
+            stick: None,
+            pointed: None,
             camera: Transform::default(),
             predicted: MovementState::default(),
             hotbar_slot: 0,

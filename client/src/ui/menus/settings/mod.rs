@@ -7,6 +7,7 @@ pub mod audio;
 pub mod controls;
 pub mod hud;
 pub mod interface;
+pub mod touch;
 pub mod video;
 
 use crate::i18n::tr;
@@ -24,6 +25,7 @@ use super::background::menu_background;
 use super::MenuState;
 use crate::audio::settings::AudioSettings;
 use crate::camera::ViewSettings;
+use crate::input::touch::ActiveInput;
 use crate::state::{GameState, KeyMap};
 use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
 use crate::ui::credits::scroll_credits;
@@ -43,6 +45,7 @@ use controls::{
 };
 use hud::spawn_hud_tab;
 use interface::{show_scale_limit, spawn_interface_tab};
+use touch::spawn_touch_tab;
 use video::{
     show_fullscreen, show_render_distance_note, show_shaders_note, show_target_fps_note,
     spawn_video_tab,
@@ -66,7 +69,8 @@ pub struct SettingsRoot {
     pub restore_focus: Option<Entity>,
 }
 
-/// The tabs of the settings, in the order of the tab bar.
+/// The tabs of the settings, in the order of the tab bar. Controls holds the keys and the mouse,
+/// or the touch controls when the fingers play as it shows (`touch`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum SettingsTab {
     #[default]
@@ -370,7 +374,7 @@ fn show_tab(
     root: Single<(Entity, &SettingsRoot)>,
     hint_bars: Query<(Entity, &ChildOf), With<HintBar>>,
     key_map: Res<KeyMap>,
-    (search, controls_view): (Res<KeySearch>, Res<ControlsView>),
+    (search, controls_view, active): (Res<KeySearch>, Res<ControlsView>, Res<ActiveInput>),
     audio: Res<AudioSettings>,
     interface: Res<InterfaceSettings>,
     features: Option<Res<shared::ActiveFeatures>>,
@@ -397,6 +401,7 @@ fn show_tab(
         }
     }
     let hints: &[Hint] = match tab {
+        SettingsTab::Controls if active.is_touch() => &SETTINGS_HINTS,
         SettingsTab::Controls => &CONTROLS_HINTS,
         SettingsTab::Video | SettingsTab::Audio | SettingsTab::Interface | SettingsTab::Hud => {
             &SETTINGS_HINTS
@@ -405,6 +410,9 @@ fn show_tab(
     };
     spawn_hints(&mut commands, root, hints, &assets);
     match tab {
+        SettingsTab::Controls if active.is_touch() => {
+            spawn_touch_tab(&mut commands, panel, interface.touch, font)
+        }
         SettingsTab::Controls => spawn_controls_tab(
             &mut commands,
             (panel, *footer),

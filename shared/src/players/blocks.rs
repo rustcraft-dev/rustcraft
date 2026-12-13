@@ -39,7 +39,7 @@ use crate::{
     HALF_BLOCK, HOTBAR_SLOTS, MAX_INVENTORY_SLOTS,
 };
 use bevy::{
-    math::{IVec3, Vec3},
+    math::{IVec3, Quat, Vec3},
     prelude::Transform,
 };
 
@@ -843,6 +843,39 @@ fn place_ready(player: &mut Player, action: &PlayerFrameInput) -> bool {
     player.place_wait_ms == 0
 }
 
+/// The cosine of the widest angle between the look and where a finger points (`pointed`): 75°,
+/// past the corner of a wide screen. Beyond, the finger is not listened to.
+const POINTED_MIN_COS: f32 = 0.258_819;
+
+/// Where the finger of `player` points in `action` (`PlayerFrameInput::pointed`), in the frame
+/// of its camera; none out of its view, or where the rules have everyone aim with the crosshair
+/// (`WorldRules::finger_aiming`). A player who points clicks on blocks only, on no creature nor
+/// player.
+pub fn pointed(player: &Player, action: &PlayerFrameInput) -> Option<Vec3> {
+    action
+        .pointed
+        .filter(|pointed| pointed.is_finite() && !player.forbidden_moves.finger_aiming)
+        .and_then(Vec3::try_normalize)
+        .filter(|pointed| pointed.dot(Vec3::NEG_Z) >= POINTED_MIN_COS)
+}
+
+/// The camera `player` aims at the blocks with in `action`: the input's, turned to where the
+/// finger points (`pointed`).
+pub fn aim_camera(player: &Player, action: &PlayerFrameInput) -> Transform {
+    turned_to(&action.camera, pointed(player, action))
+}
+
+/// `camera` turned to look along `pointed`, a direction in its own frame.
+pub fn turned_to(camera: &Transform, pointed: Option<Vec3>) -> Transform {
+    let turn = pointed.map_or(Quat::IDENTITY, |pointed| {
+        Quat::from_rotation_arc(Vec3::NEG_Z, pointed)
+    });
+    Transform {
+        rotation: camera.rotation * turn,
+        ..*camera
+    }
+}
+
 /// The block the player aims at through `camera`, holding `held`: an empty bucket aims at the
 /// sources of the liquids too, any other item through them. The portal gun aims further than
 /// the rest.
@@ -932,8 +965,8 @@ fn shoot_portal(
     (shot, None)
 }
 
-/// The block the player aims at with the item it holds, if it is within `reach` of its centre.
-/// An out of reach refusal names `predicted_at(target)` as the block to re-state.
+/// The block the player aims at with the item it holds, or points at with its finger
+/// (`aim_camera`), if it is within `reach` of its centre. An out of reach refusal names `predicted_at(target)` as the block to re-state.
 fn aimed_block(
     player: &Player,
     world_map: &ChunkMap,
@@ -943,7 +976,7 @@ fn aimed_block(
 ) -> Result<RaycastResponse, Refused> {
     let target = aim(
         world_map,
-        &action.camera,
+        &aim_camera(player, action),
         &player.position,
         action.view_mode,
         held_item(player, action),
@@ -4092,6 +4125,31 @@ mod tests {
             assert!(!fire, "{blocks:?}");
             assert_eq!(wear_of_lighter(&player), Some(0), "{blocks:?}");
             assert_eq!(world.take_changed_blocks(), vec![IN_FRONT], "{blocks:?}");
+        }
+    }
+
+    #[test]
+    fn a_finger_breaks_the_block_it_points_at_unless_the_rules_forbid_it() {
+        let stone = BlockData::new(BlockId::Stone, BlockDirection::Front);
+        // the block beside the one the crosshair is on, and the way to it
+        let beside = TARGET + IVec3::X;
+        let hit = |pointed: Option<Vec3>, forbidden: bool| {
+            let (mut player, mut world, mut input) = left_click_on(BlockId::Stone);
+            world.set_block(beside, stone);
+            player.forbidden_moves.finger_aiming = forbidden;
+            input.pointed = pointed;
+            simulate_player_block_interactions(&mut player, &mut world, &input, CallerType::Server);
+            [TARGET, beside].map(|at| world.cracks().progress(at) > 0)
+        };
+        let (_, _, input) = left_click_on(BlockId::Stone);
+        let way = input.camera.rotation.inverse()
+            * (beside.as_vec3() + HALF_BLOCK - input.camera.translation);
+        assert_eq!(hit(None, false), [true, false]);
+        assert_eq!(hit(Some(way), false), [false, true]);
+        assert_eq!(hit(Some(way), true), [true, false], "the rules say");
+        // out of the view, or no direction: the crosshair aims
+        for lie in [Vec3::Z, Vec3::X, Vec3::ZERO, Vec3::NAN] {
+            assert_eq!(hit(Some(lie), false), [true, false], "{lie}");
         }
     }
 

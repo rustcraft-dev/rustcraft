@@ -15,6 +15,7 @@ use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
 use crate::ui::theme;
+use crate::ui::widgets::safe_area::KeepClear;
 
 /// How many lines show at most, and how long each one, in seconds; it fades over its last
 /// `FADE_SECONDS`.
@@ -94,6 +95,7 @@ pub fn spawn_highlight_feed(mut commands: Commands) {
     commands.spawn((
         HighlightFeedRoot,
         Name::new("Highlight feed"),
+        KeepClear::Anchored,
         Node {
             position_type: PositionType::Absolute,
             left: px(theme::space_m()),

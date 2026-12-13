@@ -103,6 +103,8 @@ One rule per family of moves, which the games of the official network set for th
 - *dashing*: the [[DashBracer|Dash Bracer]] dashes on a press of the accessory key. Off, it does not.
 - *jetpacking*: the [[Jetpack|jetpack]] thrusts and brakes where you weigh little. Off, it pushes nothing.
 - *magnetising*: the [[MagneticBoots|magnetic boots]] hold you to what you drift against. Off, they catch nothing and let go.
+- *auto_stepping*: with the touch controls, you walk up a block without jumping. Off, you jump.
+- *finger_aiming*: with the touch controls, the blocks can be aimed at with a finger. Off, everyone aims with the crosshair.
 
 ## /difficulty
 

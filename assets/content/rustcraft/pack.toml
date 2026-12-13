@@ -86,6 +86,20 @@ label = { en = "Wall kicks", fr = "Rebonds muraux" }
 help = { en = "Kick off a wall with a jump in the air.", fr = "Rebondir sur un mur en sautant." }
 
 [[modules.settings]]
+key = "auto_stepping"
+kind = { Bool = true }
+rule = "auto_stepping"
+label = { en = "Climbing blocks (touch)", fr = "Montée des blocs (tactile)" }
+help = { en = "With the touch controls, walk up a block without jumping.", fr = "Au tactile, monter un bloc en marchant, sans sauter." }
+
+[[modules.settings]]
+key = "finger_aiming"
+kind = { Bool = true }
+rule = "finger_aiming"
+label = { en = "Aiming with a finger (touch)", fr = "Visée au doigt (tactile)" }
+help = { en = "With the touch controls, the blocks can be aimed at with a finger.", fr = "Au tactile, viser les blocs du doigt." }
+
+[[modules.settings]]
 key = "giant_breaking"
 kind = { Bool = true }
 rule = "giant_breaking"

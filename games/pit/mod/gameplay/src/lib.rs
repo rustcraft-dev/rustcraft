@@ -739,6 +739,7 @@ impl Game for Pit {
             ("ziplining", false),
             ("blinking", false),
             ("climbing", false),
+            ("auto_stepping", false),
             ("rocketing", false),
             ("slow_falling", false),
             ("charged_jumping", false),

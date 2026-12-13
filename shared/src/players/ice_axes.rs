@@ -209,7 +209,7 @@ fn climb_on(
     player.is_swimming = false;
     player.fall_distance = 0.0;
     move_vertically(player, world_map, delta);
-    apply_wished_direction(player, world_map, Vec3::ZERO, false, false, delta);
+    apply_wished_direction(player, world_map, Vec3::ZERO, 0.0, (false, false), delta);
     player.fall_distance = 0.0;
     // Near the top, the hands go over it
     if up > 0.0 && !player.forbidden_moves.mantling {

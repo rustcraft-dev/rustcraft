@@ -16,6 +16,7 @@ pub mod friends_button;
 pub mod hints;
 pub mod list;
 pub mod progress;
+pub mod safe_area;
 pub mod scale;
 pub mod scroll;
 pub mod segmented;
@@ -61,6 +62,7 @@ pub fn widgets_plugin(app: &mut App) {
     friends_button::plugin(app);
     list::plugin(app);
     progress::plugin(app);
+    safe_area::plugin(app);
     scale::plugin(app);
     segmented::plugin(app);
     shortened::plugin(app);

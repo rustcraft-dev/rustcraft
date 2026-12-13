@@ -369,6 +369,7 @@ impl Game for Match {
             ("ziplining", false),
             ("blinking", false),
             ("climbing", false),
+            ("finger_aiming", false),
         ] {
             rules::set(rule, value);
         }

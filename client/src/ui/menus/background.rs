@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use super::panorama::{PanoramaBackground, PanoramaTurns};
 use crate::ui::assets::BACKGROUND_IMAGE_PATH;
 use crate::ui::theme;
+use crate::ui::widgets::safe_area::KeepClear;
 
 /// The size of a texel of the dirt texture, in logical pixels. Bevy measures the tiles in the
 /// units of the scaled UI, so a texel covers `BACKGROUND_TEXEL_PX × UiScale` physical pixels: a
@@ -31,6 +32,7 @@ pub fn menu_background(assets: &AssetServer) -> impl Bundle {
             },
             ..default()
         },
+        KeepClear::Content,
         children![vignette()],
     )
 }
@@ -47,6 +49,7 @@ pub fn panorama_background() -> impl Bundle {
         BackgroundColor(Color::BLACK),
         PanoramaBackground,
         PanoramaTurns,
+        KeepClear::Content,
         children![vignette()],
     )
 }
@@ -67,6 +70,7 @@ fn vignette() -> impl Bundle {
             ],
             ..default()
         }),
+        KeepClear::Beneath,
         Pickable::IGNORE,
     )
 }

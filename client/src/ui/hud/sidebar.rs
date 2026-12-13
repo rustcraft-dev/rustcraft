@@ -11,12 +11,14 @@ use bevy::prelude::*;
 use bevy::ui::UiGlobalTransform;
 
 use crate::i18n::{tr, tr_lang};
+use crate::input::touch::ActiveInput;
 use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
-use crate::ui::hud::corner::TopRightColumn;
+use crate::ui::hud::corner::{foot_of, TopRightColumn};
 use crate::ui::hud::waiting_room::WaitingRoom;
 use crate::ui::markup::spawn_spans;
 use crate::ui::theme;
+use crate::ui::widgets::safe_area::KeepClear;
 
 /// The characters a line shows at most, as the server cuts a line of text.
 const LINE_CHARS: usize = 40;
@@ -58,6 +60,7 @@ pub fn spawn_sidebar(mut commands: Commands) {
     commands.spawn((
         SidebarRoot,
         Name::new("Sidebar"),
+        KeepClear::Anchored,
         Node {
             position_type: PositionType::Absolute,
             top: px(0.),
@@ -78,18 +81,15 @@ pub fn spawn_sidebar(mut commands: Commands) {
 /// counter), as it was laid out last frame: centred on the whole height, a panel of 15 lines ran
 /// under the minimap at 1280 by 720.
 pub fn keep_sidebar_below_the_corner(
+    active: Res<ActiveInput>,
     corner: Query<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility), With<TopRightColumn>>,
     mut roots: Query<&mut Node, With<SidebarRoot>>,
 ) {
-    let bottom = corner
-        .iter()
-        .filter(|(node, _, visibility)| visibility.get() && node.size().y > 0.0)
-        .map(|(node, transform, _)| {
-            (transform.translation.y + node.size().y / 2.0) * node.inverse_scale_factor()
-                + theme::space_s()
-        })
-        .fold(0.0, f32::max);
-    let top = px(bottom);
+    // while the fingers play, `touch::overlay` places it
+    if active.is_touch() {
+        return;
+    }
+    let top = px(foot_of(corner.iter().next()));
     for mut root in &mut roots {
         if root.top != top {
             root.top = top;

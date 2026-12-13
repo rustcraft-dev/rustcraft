@@ -643,6 +643,7 @@ impl Game for Floor {
             ("ziplining", false),
             ("blinking", false),
             ("climbing", false),
+            ("auto_stepping", false),
         ] {
             rules::set(rule, value);
         }

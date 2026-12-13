@@ -36,21 +36,19 @@ pub fn aims_at_grid(
 ) -> Option<DeckFrame> {
     let frame = action.deck_frame?;
     let vehicle = world.vehicles().get(frame.vehicle)?;
+    let aim = crate::players::blocks::aim_camera(player, action);
     let (camera, position) = (
-        frame.camera_to_local(&action.camera),
+        frame.camera_to_local(&aim),
         frame.pose.to_local(player.position),
     );
     let grid_hit = raycast::raycast(&vehicle.grid, &camera, &position, action.view_mode)?;
     let (origin, direction) = raycast::aim_ray(&camera, &position, action.view_mode);
     let grid_distance = distance_to(origin, direction, &grid_hit.bbox)?;
-    let world_distance =
-        raycast::raycast(world, &action.camera, &player.position, action.view_mode).and_then(
-            |hit| {
-                let (origin, direction) =
-                    raycast::aim_ray(&action.camera, &player.position, action.view_mode);
-                distance_to(origin, direction, &hit.bbox)
-            },
-        );
+    let world_distance = raycast::raycast(world, &aim, &player.position, action.view_mode)
+        .and_then(|hit| {
+            let (origin, direction) = raycast::aim_ray(&aim, &player.position, action.view_mode);
+            distance_to(origin, direction, &hit.bbox)
+        });
     world_distance
         .is_none_or(|world| grid_distance < world)
         .then_some(frame)
@@ -86,7 +84,7 @@ pub fn interact_on_grid(
     player.position = frame.pose.to_local(world_position);
     let aimed = raycast::raycast(
         &vehicle.grid,
-        &local.camera,
+        &crate::players::blocks::aim_camera(player, &local),
         &player.position,
         local.view_mode,
     );

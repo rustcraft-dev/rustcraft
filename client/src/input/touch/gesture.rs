@@ -8,6 +8,7 @@
 use std::f32::consts::FRAC_PI_4;
 
 use bevy::prelude::*;
+use shared::messages::Stick;
 use shared::players::{bow::full_draw_ms, melee::WeaponClass, spells::is_staff};
 use shared::world::{ItemId, ItemType};
 use web_time::Duration;
@@ -115,6 +116,18 @@ pub fn stick_actions(offset: Vec2, radius: f32) -> &'static [GameAction] {
     SECTORS[sector % 8]
 }
 
+/// How far the joystick pushed by `offset`, in window pixels (y down), on its ring of `radius`
+/// leads the player, right and forward: slowly just out of its dead zone, whole at the ring.
+pub fn stick_lead(offset: Vec2, radius: f32) -> Option<Stick> {
+    let pushed = offset.length() / radius.max(1.0);
+    if pushed <= DEAD_ZONE {
+        return None;
+    }
+    let lead = ((pushed - DEAD_ZONE) / (1.0 - DEAD_ZONE)).min(1.0);
+    let way = offset.normalize_or_zero();
+    Some(Stick::new(Vec2::new(way.x, -way.y) * lead))
+}
+
 /// Whether the joystick pushed by `offset` on its ring of `radius` sprints, `was` telling whether
 /// it did: past the ring, until the thumb comes back within it.
 pub fn stick_sprints(offset: Vec2, radius: f32, was: bool) -> bool {
@@ -186,6 +199,35 @@ pub fn long_press_button(situation: &Situation) -> MouseButton {
     } else {
         MouseButton::Left
     }
+}
+
+/// Whether a finger points at the blocks with `item` in hand, in the Finger scheme: a tool, a
+/// block, an empty hand. The weapons and what is thrown or shot keep the crosshair.
+pub fn points(item: Option<ItemId>) -> bool {
+    let class = WeaponClass::of(item);
+    let weapon = class.melee() && class != WeaponClass::Axe;
+    !weapon
+        && item.is_none_or(|item| {
+            full_draw_ms(item).is_none()
+                && !is_staff(item)
+                && !matches!(
+                    item,
+                    ItemId::Camera
+                        | ItemId::PortalGun
+                        | ItemId::FishingRod
+                        | ItemId::RiftPearl
+                        | ItemId::Shield
+                )
+        })
+}
+
+/// Where a finger at `at` on a window of `size` points, both in its logical pixels, in the frame
+/// of a camera of vertical field of view `fov`, in radians.
+pub fn pointed(at: Vec2, size: Vec2, fov: f32) -> Vec3 {
+    let up = (fov / 2.0).tan();
+    let from_middle = at - size / 2.0;
+    let per_pixel = up / (size.y / 2.0).max(1.0);
+    Vec3::new(from_middle.x * per_pixel, -from_middle.y * per_pixel, -1.0).normalize()
 }
 
 /// What an action button does now: the key of its name in the language files, and its icon.
@@ -283,6 +325,30 @@ mod tests {
 
     fn after(press: Press, ms: u64, frames: u32, travel: f32) -> Press {
         press.advance(Duration::from_millis(ms), frames, travel, SLOP_PX)
+    }
+
+    #[test]
+    fn the_stick_leads_faster_the_further_it_is_pushed_up_to_its_ring() {
+        let lead = |pushed: f32| {
+            stick_lead(Vec2::new(0.0, -pushed * RADIUS), RADIUS).map(|lead| lead.pushed())
+        };
+        assert_eq!(lead(DEAD_ZONE / 2.0), None);
+        let speeds = [0.3, 0.6, 1.0, 1.5].map(|pushed| lead(pushed).unwrap());
+        assert!(speeds.iter().all(|lead| lead.x == 0.0 && lead.y > 0.0));
+        assert!(speeds[0].y < speeds[1].y && speeds[1].y < speeds[2].y);
+        assert_eq!(speeds[2], Vec2::Y, "whole at the ring");
+        assert_eq!(speeds[3], Vec2::Y, "and no more past it");
+    }
+
+    #[test]
+    fn a_finger_points_ahead_in_the_middle_and_at_the_edge_of_the_view_at_the_edge() {
+        let size = Vec2::new(1280.0, 720.0);
+        let fov = 1.2_f32;
+        assert!(pointed(size / 2.0, size, fov).abs_diff_eq(Vec3::NEG_Z, 1e-6));
+        let top = pointed(Vec2::new(size.x / 2.0, 0.0), size, fov);
+        assert!(top.y > 0.0);
+        assert!((top.angle_between(Vec3::NEG_Z) - fov / 2.0).abs() < 1e-3);
+        assert!(pointed(size, size, fov).x > 0.0);
     }
 
     #[test]

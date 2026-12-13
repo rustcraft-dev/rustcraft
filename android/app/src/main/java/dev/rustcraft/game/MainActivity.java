@@ -10,9 +10,7 @@ import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
-import android.widget.FrameLayout;
 import android.window.OnBackInvokedDispatcher;
 
 import androidx.core.graphics.Insets;
@@ -30,7 +28,7 @@ import java.nio.charset.StandardCharsets;
 /**
  * The game's activity: GameActivity, which runs the game's library (`crates/android`) and hands it
  * the touches, the keys and the text of the soft keyboard. What only the Java side can do is
- * here: the screen kept whole (no system bars, the game clear of a notch), Back made Escape, and
+ * here: the screen kept whole (no system bars), Back made Escape, and
  * the arguments of a development launch.
  */
 public class MainActivity extends GameActivity {
@@ -103,29 +101,46 @@ public class MainActivity extends GameActivity {
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
     }
 
+    /** What the notch takes of each edge of the screen, and the soft keyboard of its foot. */
+    private volatile Insets cutout = Insets.NONE;
+    private volatile int keyboard = 0;
+
     /**
-     * Keeps the game's surface clear of the notch or the camera hole: its margins are the
-     * display's cutout, black around it. The bars are hidden and the game draws its own UI from
-     * the surface's edges, so the cutout is the one part of the screen it must stay clear of.
+     * Keeps what the notch and the soft keyboard cover, for the game, which fills the whole
+     * screen and keeps only its buttons clear of them (`widgets/safe_area.rs`,
+     * `widgets/soft_keyboard.rs`).
      */
     @Override
     public WindowInsetsCompat onApplyWindowInsets(View view, WindowInsetsCompat insets) {
-        Insets cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout());
-        ViewGroup.LayoutParams params = mSurfaceView.getLayoutParams();
-        if (params instanceof FrameLayout.LayoutParams) {
-            FrameLayout.LayoutParams frame = (FrameLayout.LayoutParams) params;
-            if (frame.leftMargin != cutout.left || frame.topMargin != cutout.top
-                    || frame.rightMargin != cutout.right || frame.bottomMargin != cutout.bottom) {
-                frame.setMargins(cutout.left, cutout.top, cutout.right, cutout.bottom);
-                mSurfaceView.setLayoutParams(frame);
-            }
-        }
+        cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout());
+        keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
         return super.onApplyWindowInsets(view, insets);
+    }
+
+    public int insetLeft() {
+        return cutout.left;
+    }
+
+    public int insetTop() {
+        return cutout.top;
+    }
+
+    public int insetRight() {
+        return cutout.right;
+    }
+
+    public int insetBottom() {
+        return cutout.bottom;
+    }
+
+    /** The height of the soft keyboard in pixels, 0 while it is closed. */
+    public int keyboardHeight() {
+        return keyboard;
     }
 
     /**
      * The activity gets the touches in the window's coordinates, the game reads them in its
-     * surface's: they move by the surface's margins (the cutout, `onApplyWindowInsets`), else
+     * surface's: they move by where the surface is in the window, else
      * every touch lands that far beside what it points at.
      */
     @Override

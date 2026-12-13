@@ -4,20 +4,27 @@
 use accesskit::Role;
 use bevy::prelude::*;
 use bevy::ui::{ScrollPosition, UiGlobalTransform};
-use shared::world::ItemId;
+use shared::players::inventory::CHEST_SLOT_START;
+use shared::world::{FaceDirectionExt, ItemId};
 
-use super::game::{aimed_cells, enter_world, floating, is_block, slot};
+use super::game::{aimed_cells, enter_world, floating, hold_click, is_block, place_ahead, slot};
 use super::harness::{Harness, SCREEN, SERVER, STARTUP};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
 use crate::camera::CameraController;
 use crate::input::data::GameAction;
+use crate::input::touch::settings::TouchScheme;
 use crate::player::CurrentPlayerMarker;
 use crate::state::KeyMap;
+use crate::ui::hud::chat::{ChatInput, ChatRoot};
 use crate::ui::hud::hotbar::Hotbar;
-use crate::ui::hud::InventoryRoot;
+use crate::ui::hud::{InventoryRoot, CHEST_TITLE};
 use crate::ui::menus::settings::controls::{KeySlot, PRESS_A_KEY};
+use crate::ui::menus::settings::touch::{TouchSlider, TouchSwitch};
+use crate::ui::settings::InterfaceSettings;
 use crate::ui::widgets::slot::SlotNumber;
+use crate::ui::widgets::soft_keyboard::SoftKeyboard;
+use crate::world::ClientWorldMap;
 
 /// Where a finger looks: right of the middle, clear of the HUD.
 fn look_point(h: &mut Harness) -> Vec2 {
@@ -265,10 +272,11 @@ fn the_inventory_button_opens_it_taps_move_a_stack_and_the_key_hints_hide() {
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn a_drag_scrolls_a_list_of_the_menus_without_clicking_the_button_it_began_on() {
     let mut h = Harness::new();
-    h.use_touch();
     h.wait_for(&L::lang("home.settings"), STARTUP);
-    h.tap(&L::lang("home.settings"));
+    // with the mouse: the keys, where the fingers have the touch controls
+    h.click(&L::lang("home.settings"));
     h.wait_for(&L::marker::<KeySlot>(), SCREEN);
+    h.use_touch();
     let scrolled = |w: &mut World| {
         w.query_filtered::<&ScrollPosition, With<bevy::ui_widgets::ScrollArea>>()
             .iter(w)
@@ -314,6 +322,96 @@ fn a_drag_scrolls_a_list_of_the_menus_without_clicking_the_button_it_began_on() 
     let at = centre(&h, slot);
     h.tap_at(at);
     h.wait_for(&L::lang(PRESS_A_KEY), SCREEN);
+}
+
+/// In the Finger scheme a press acts on the block under the finger, the server agreeing, while the
+/// crosshair and the view stay; and the joystick walks up that block with no jump.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn a_finger_places_and_breaks_where_it_points_and_the_joystick_climbs_the_block() {
+    let folder = GameFolder::new().with_peaceful_world("Points").with_items(
+        "Points",
+        "Tester",
+        &[(0, ItemId::Dirt, 2)],
+    );
+    let mut h = enter_world(folder, "Points");
+    h.wait_until("the saved inventory", SERVER, |w| {
+        slot(w, 0) == Some((ItemId::Dirt, 2))
+    });
+    let (camera, player) = h.camera_and_player();
+    h.use_touch();
+    h.world_mut()
+        .resource_mut::<InterfaceSettings>()
+        .touch
+        .scheme = TouchScheme::Finger;
+    h.world_mut()
+        .get_mut::<CameraController>(camera)
+        .unwrap()
+        .angle_y = 0.9;
+    h.wait_until("the ground within reach", SERVER, |w| {
+        aimed_cells(w, camera, player).is_some_and(|(target, _)| {
+            let centre = w.get::<Transform>(player).unwrap().translation;
+            target.as_vec3().distance(centre) < 3.
+        })
+    });
+    h.frames(30);
+
+    // Over the crosshair, the finger points further ahead
+    let window = h.window_size();
+    let finger = Vec2::new(window.x / 2.0, window.y * 0.3);
+    let cells = |h: &Harness| {
+        let w = h.world();
+        let Some(Projection::Perspective(lens)) = w.get::<Projection>(camera) else {
+            panic!("a perspective camera");
+        };
+        let way = crate::input::touch::gesture::pointed(finger, window, lens.fov);
+        let target = shared::world::raycast(
+            &w.resource::<ClientWorldMap>().blocks,
+            &shared::players::blocks::turned_to(w.get::<Transform>(camera).unwrap(), Some(way)),
+            &w.get::<Transform>(player).unwrap().translation,
+            shared::players::ViewMode::FirstPerson,
+        )
+        .expect("a block under the finger");
+        (target.position, target.position + target.face.to_ivec3())
+    };
+    let angle = |h: &Harness| h.world().get::<CameraController>(camera).unwrap().angle_y;
+    let before = angle(&h);
+    let (_, crosshair) = aimed_cells(h.world(), camera, player).unwrap();
+    let (_, under_the_finger) = cells(&h);
+    assert_ne!(under_the_finger, crosshair);
+
+    h.tap_at(finger);
+    h.wait_until("the dirt under the finger", SERVER, |w| {
+        is_block(w, under_the_finger) && slot(w, 0) == Some((ItemId::Dirt, 1))
+    });
+    assert!(!is_block(h.world(), crosshair));
+    h.frames(5);
+    assert_eq!(cells(&h).0, under_the_finger);
+
+    h.touch_down(1, finger);
+    h.wait_until("the dirt under the finger broken", SERVER, |w| {
+        !is_block(w, under_the_finger)
+    });
+    h.touch_up(1, finger);
+    assert!(is_block(h.world(), crosshair - IVec3::Y));
+    assert_eq!(angle(&h), before, "the view stays");
+
+    h.frames(5);
+    h.tap_at(finger);
+    h.wait_until("the dirt placed again", SERVER, |w| {
+        is_block(w, under_the_finger)
+    });
+    let start = h.world().get::<Transform>(player).unwrap().translation.y;
+    let thumb = stick_point(&mut h);
+    let pushed = thumb - Vec2::new(0.0, window.y * 0.08);
+    h.touch_down(2, thumb);
+    h.touch_move(2, pushed);
+    let jump = key_of(h.world(), GameAction::Jump);
+    h.wait_until("the player on the dirt", SERVER, |w| {
+        assert!(!w.resource::<ButtonInput<KeyCode>>().pressed(jump));
+        w.get::<Transform>(player).unwrap().translation.y > start + 0.9
+    });
+    h.touch_up(2, pushed);
 }
 
 /// The thumb that breaks aims too, the stack leaves by a long press only, whatever the joystick
@@ -385,4 +483,114 @@ fn one_thumb_breaks_and_aims_and_a_drop_while_sprinting_throws_one_item() {
     h.touch_up(4, drop);
     h.touch_up(3, far);
     assert!(!anything_pressed(h.world()));
+}
+
+/// A tap on a quick reply sends it, with no keyboard; a tap in the field asks for the keyboard,
+/// and the chat slides up to stay in sight over it.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn the_chat_is_used_without_a_keyboard_and_stays_in_sight_over_it() {
+    let folder = GameFolder::new().with_peaceful_world("Talk");
+    let mut h = enter_world(folder, "Talk");
+    h.use_touch();
+    let field = L::marker::<ChatInput>();
+    h.tap(&L::role_lang(Role::Button, "touch.chat"));
+    h.wait_for(&field, SCREEN);
+    h.snapshot("touch-chat");
+    h.tap(&L::role_lang(Role::Button, "chat.quick.hello"));
+    h.wait_until("the chat closed", SCREEN, |w| {
+        w.try_query_filtered::<&Visibility, With<ChatRoot>>()
+            .and_then(|mut root| root.single(w).ok())
+            == Some(&Visibility::Hidden)
+    });
+    // the replies left with the chat: the one seen now is the line of the log
+    h.wait_for(
+        &L::text_containing(crate::i18n::tr("chat.quick.hello")),
+        SERVER,
+    );
+
+    h.tap(&L::role_lang(Role::Button, "touch.chat"));
+    h.wait_for(&field, SCREEN);
+    // laid out open, no longer over the joystick
+    h.frames(3);
+    let window = h.window_size();
+    let rest = h.center_of(&field).y;
+    h.tap(&field);
+    h.world_mut().resource_mut::<SoftKeyboard>().height = window.y * 0.6;
+    h.wait_until("the field over the keyboard", SCREEN, move |w| {
+        let mut fields = w
+            .try_query_filtered::<&UiGlobalTransform, With<ChatInput>>()
+            .unwrap();
+        fields.single(w).unwrap().translation.y < window.y * 0.4
+    });
+    h.snapshot("touch-chat-keyboard");
+    h.world_mut().resource_mut::<SoftKeyboard>().height = 0.0;
+    h.wait_until("the chat back in its place", SCREEN, move |w| {
+        let mut fields = w
+            .try_query_filtered::<&UiGlobalTransform, With<ChatInput>>()
+            .unwrap();
+        (fields.single(w).unwrap().translation.y - rest).abs() < 1.0
+    });
+    h.tap(&L::role_lang(Role::Button, "touch.close"));
+    h.frames(2);
+    assert!(!h.is_visible(&field));
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn a_stack_goes_into_the_chest_by_a_tap_with_move_on() {
+    let folder = GameFolder::new().with_peaceful_world("Store").with_items(
+        "Store",
+        "Tester",
+        &[(0, ItemId::Chest, 1), (9, ItemId::Dirt, 5)],
+    );
+    let mut h = enter_world(folder, "Store");
+    h.wait_until("the saved inventory", SERVER, |w| {
+        slot(w, 9) == Some((ItemId::Dirt, 5))
+    });
+    let chest = place_ahead(&mut h);
+    hold_click(&mut h, &L::marker::<Hotbar>(), MouseButton::Right, 1);
+    h.wait_for(&L::lang(CHEST_TITLE), SCREEN);
+    h.wait_for(&L::cell(CHEST_SLOT_START), SERVER);
+    h.use_touch();
+    h.resize(1333, 600);
+    h.frames(2);
+    h.tap(&L::role_lang(Role::Button, "touch.quick_move"));
+    h.snapshot("touch-chest");
+    h.tap(&L::cell(9));
+    h.wait_until("the dirt in the chest", SERVER, |w| {
+        slot(w, 9).is_none()
+            && w.resource::<ClientWorldMap>()
+                .blocks
+                .container(chest)
+                .is_some_and(|chest| chest.slots.iter().flatten().any(|stack| stack.nb == 5))
+    });
+    h.tap(&L::role_lang(Role::Button, "touch.close"));
+    h.frames(2);
+    assert!(!h.is_visible(&L::marker::<InventoryRoot>()));
+    assert!(!anything_pressed(h.world()), "Move lets go of its key");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn the_settings_hold_the_touch_controls_while_the_fingers_play() {
+    let mut h = Harness::new();
+    h.use_touch();
+    h.resize(1333, 600);
+    h.wait_for(&L::lang("home.settings"), STARTUP);
+    h.snapshot("touch-home");
+    h.tap(&L::lang("home.settings"));
+    h.wait_for(&L::marker::<TouchSlider>(), SCREEN);
+    assert!(!h.is_visible(&L::marker::<KeySlot>()));
+    assert!(h.is_visible(&L::marker::<TouchSwitch>()));
+    h.assert_layout_sane();
+    h.snapshot("touch-settings");
+    let before = h.world().resource::<InterfaceSettings>().touch;
+    let off = L::role_lang(Role::RadioButton, "touch.scheme.finger");
+    h.tap(&off);
+    h.frames(2);
+    assert_ne!(h.world().resource::<InterfaceSettings>().touch, before);
+    h.tap(&L::lang("settings.interface"));
+    h.wait_for(&L::lang("interface.ui_scale"), SCREEN);
+    h.snapshot("touch-settings-interface");
 }

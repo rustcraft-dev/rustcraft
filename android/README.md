@@ -39,8 +39,8 @@ A release APK is signed with the key `RUSTCRAFT_ANDROID_KEYSTORE` names
 
 - **The activity** (`app/src/main/java/dev/rustcraft/game/MainActivity.java`): GameActivity
   2.0.2, the version whose C sources android-activity 0.6 builds into the library. It hides the
-  system bars, keeps the game's surface clear of a notch (black margins) and moves the touches
-  into the surface's coordinates, turns Back into Escape (pause, close a menu) instead of
+  system bars, draws the game under the notch and tells it the margins to keep clear of it
+  (`ui/widgets/safe_area.rs`), turns Back into Escape (pause, close a menu) instead of
   leaving the game, sets up the soft keyboard, and writes the
   arguments of a development launch (`--es args "..."`, debuggable APKs only) to
   `files/launch-args.txt`.
@@ -56,8 +56,8 @@ A release APK is signed with the key `RUSTCRAFT_ANDROID_KEYSTORE` names
   would leave a phone in landscape about 410.
 - **Text**: Bevy opens the soft keyboard when a text field takes the focus, but winit drops the
   text typed on it; `ui/widgets/soft_keyboard.rs` mirrors GameActivity's text state and the
-  focused field into one another, and shows the text typed at the top of the screen, above the
-  keyboard.
+  focused field into one another, opens the keyboard only for a field that was touched, and
+  slides the screen up so that the field stays in sight above it.
 - **First settings**: `VideoSettings::mobile()`: distance 6, no shadows, low shaders, flat
   clouds, no MSAA, 75 % render scale, 30 frames a second held by the adaptive quality.
 - **The background** (`client/src/lifecycle.rs`): when Android suspends the app, a solo world is

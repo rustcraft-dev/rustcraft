@@ -111,6 +111,14 @@ const LADDER_SPEED: f32 = 3.0;
 /// How high a player on the ground steps up without jumping, onto a slab or a stair.
 const STEP_HEIGHT: f32 = 0.5 + 2.0 * CONTACT_GAP;
 
+/// How high a player on the ground steps up without jumping while its input asks for it
+/// (`NetworkAction::AutoStep`): onto a whole block.
+const AUTO_STEP_HEIGHT: f32 = 1.0 + 2.0 * CONTACT_GAP;
+
+/// The share of the way of a stick that leads forward, at least, for the player to sprint: a
+/// little less than in the diagonals of the keys.
+const STICK_AHEAD: f32 = 0.35;
+
 /// Longest vertical move tested at once, in blocks, so that a fast fall cannot cross a block.
 const MAX_VERTICAL_STEP: f32 = 0.5;
 
@@ -1004,7 +1012,22 @@ pub(super) fn move_in_frame(
         let in_lava = in_liquid && world_map.touches_block(player, BlockId::Lava);
         let before = player.velocity;
         approach = before;
-        apply_wished_direction(player, world_map, direction, in_liquid, in_lava, delta);
+        let steps_up = action.is_pressed(NetworkAction::AutoStep)
+            && !player.is_sneaking
+            && !player.forbidden_moves.auto_stepping;
+        let step_height = if steps_up {
+            AUTO_STEP_HEIGHT
+        } else {
+            STEP_HEIGHT
+        };
+        apply_wished_direction(
+            player,
+            world_map,
+            direction,
+            step_height,
+            (in_liquid, in_lava),
+            delta,
+        );
         // A wall stops what goes into it, and a player thrown into it fast enough splats
         let lost = (before - player.velocity).xz().length();
         if player.is_gliding && lost > 0.0 {
@@ -1387,10 +1410,17 @@ fn pass_through_portal(player: &mut Player, world_map: &Turned, from: Vec3) -> O
 
 /// Whether the player sneaks, sprints and swims in this input. Sprinting starts with the sprint
 /// key while moving forward, and lasts as long as the player moves forward, the key released,
-/// until it sneaks or gets too hungry (`Player::may_sprint`). A sprint in a liquid is a swim. Sneak is the fly down key in flight and the
+/// until it sneaks or gets too hungry (`Player::may_sprint`); moved by a stick, only as long as
+/// the sprint is asked for, so that a stick let back in walks again. A sprint in a liquid is a swim. Sneak is the fly down key in flight and the
 /// swim down key in a liquid: the player only sneaks on foot.
 fn update_stance(player: &mut Player, action: &PlayerFrameInput, in_liquid: bool) {
-    let forward = action.is_pressed(NetworkAction::MoveForward)
+    // A stick leads as much forward as the keys of its eight ways do: no sprint aside or back
+    let ahead = action.stick.is_none_or(|stick| {
+        let pushed = stick.pushed();
+        pushed.y > STICK_AHEAD * pushed.length()
+    });
+    let forward = ahead
+        && action.is_pressed(NetworkAction::MoveForward)
         && !action.is_pressed(NetworkAction::MoveBackward);
     player.is_sneaking =
         action.is_pressed(NetworkAction::SneakOrFlyDown) && !player.is_flying && !in_liquid;
@@ -1403,13 +1433,15 @@ fn update_stance(player: &mut Player, action: &PlayerFrameInput, in_liquid: bool
         && player.fencing.guard_ms == 0
         && !player.fencing.stunned()
         && player.may_sprint()
-        && (player.is_sprinting || action.is_pressed(NetworkAction::Sprint));
+        && (player.is_sprinting && action.stick.is_none()
+            || action.is_pressed(NetworkAction::Sprint));
     player.is_swimming = in_liquid && player.is_sprinting;
 }
 
 /// Where the pressed keys ask to go, in the frame of the player's gravity: horizontally
 /// relative to the camera, and straight up or down for the fly keys. The horizontal part has
-/// length 1 or 0, so diagonals are not faster. A swimmer goes where the camera looks, up and
+/// length 1 or 0, so diagonals are not faster; a stick (`PlayerFrameInput::stick`) leads any way
+/// and as far as it is pushed, 1 at most. A swimmer goes where the camera looks, up and
 /// down included, and the keys add no height.
 pub(super) fn wished_direction(player: &Player, action: &PlayerFrameInput) -> Vec3 {
     // A glider goes where it looks, not where the keys say
@@ -1426,20 +1458,25 @@ pub(super) fn wished_direction(player: &Player, action: &PlayerFrameInput) -> Ve
     };
     let right = horizontal(action.camera.right());
 
-    let mut direction = Vec3::ZERO;
-    if action.is_pressed(NetworkAction::MoveBackward) {
-        direction -= forward;
-    }
-    if action.is_pressed(NetworkAction::MoveForward) {
-        direction += forward;
-    }
-    if action.is_pressed(NetworkAction::MoveLeft) {
-        direction -= right;
-    }
-    if action.is_pressed(NetworkAction::MoveRight) {
-        direction += right;
-    }
-    direction = direction.normalize_or_zero();
+    let mut direction = if let Some(stick) = action.stick {
+        let pushed = stick.pushed();
+        right * pushed.x + forward * pushed.y
+    } else {
+        let mut direction = Vec3::ZERO;
+        if action.is_pressed(NetworkAction::MoveBackward) {
+            direction -= forward;
+        }
+        if action.is_pressed(NetworkAction::MoveForward) {
+            direction += forward;
+        }
+        if action.is_pressed(NetworkAction::MoveLeft) {
+            direction -= right;
+        }
+        if action.is_pressed(NetworkAction::MoveRight) {
+            direction += right;
+        }
+        direction.normalize_or_zero()
+    };
     if player.is_swimming {
         return direction;
     }
@@ -2333,13 +2370,14 @@ pub(super) fn speed(player: &Player, in_liquid: bool, in_lava: bool) -> f32 {
 /// along walls, and a player sneaking on the ground does not step off it; a step into an open
 /// portal that lets the player through is made whatever lies behind its wall cells, and ends
 /// the move (`goes_into_portal`). A flying player is stopped by the blocks as a walking one,
-/// without stepping up; a spectator goes through them (`passes_through_blocks`).
+/// without stepping up; a player on the ground steps up `step_height` at most, where the keys lead
+/// it beyond `STEP_HEIGHT`; a spectator goes through them (`passes_through_blocks`).
 pub(super) fn apply_wished_direction(
     player: &mut Player,
     world_map: &Turned,
     direction: Vec3,
-    in_liquid: bool,
-    in_lava: bool,
+    step_height: f32,
+    (in_liquid, in_lava): (bool, bool),
     delta: f32,
 ) {
     // A running conveyor carries a player standing on it (`logistics::conveyor_push`)
@@ -2352,7 +2390,10 @@ pub(super) fn apply_wished_direction(
     // The keys add what the velocity lacks of the speed along where they lead, no more: a
     // player carried faster than it walks is not sped up by walking
     let speed = speed(player, in_liquid, in_lava);
-    let along = player.velocity.xz().dot(direction.xz()).max(0.0);
+    // (a stick half pushed leads half as fast: a direction shorter than 1)
+    let wished = direction.xz();
+    let along =
+        player.velocity.xz().dot(wished).max(0.0) / wished.length_squared().max(f32::MIN_POSITIVE);
     let walk = (speed - along).max(0.0);
     let step = direction.with_y(0.0) * (walk * delta)
         + Vec3::Y * (direction.y * (speed * delta))
@@ -2377,14 +2418,20 @@ pub(super) fn apply_wished_direction(
                 return;
             }
             if world_map.collides(&moved, player) {
-                let up = moved + Vec3::Y * STEP_HEIGHT;
-                let over = player.position + Vec3::Y * STEP_HEIGHT;
-                if player.on_ground
-                    && along != 0.0
-                    && !world_map.collides(&over, player)
-                    && !world_map.collides(&up, player)
-                {
-                    player.position = up;
+                // As low as it goes: onto a slab first, then onto a whole block if the player
+                // steps that high (`step_height`) and the keys lead it there, not a push
+                let led = direction.dot(axis) * along > 0.0;
+                let up = [STEP_HEIGHT, step_height]
+                    .into_iter()
+                    .take(if led { 2 } else { 1 })
+                    .map(|height| Vec3::Y * height)
+                    .find(|&up| {
+                        player.on_ground
+                            && !world_map.collides(&(player.position + up), player)
+                            && !world_map.collides(&(moved + up), player)
+                    });
+                if let Some(up) = up {
+                    player.position = moved + up;
                     continue;
                 }
                 if player.drifts() {
@@ -5071,6 +5118,128 @@ mod tests {
         let start = player.position;
         simulate(&mut player, &world, &[NetworkAction::MoveForward], 50);
         assert_eq!(player.position, start);
+    }
+
+    /// The input of a stick pushed by `by`, right and forward, with `actions`.
+    fn stick(by: Vec2, actions: &[NetworkAction]) -> PlayerFrameInput {
+        PlayerFrameInput {
+            stick: Some(crate::messages::Stick::new(by)),
+            ..frame(actions)
+        }
+    }
+
+    /// Where `player` goes in 50 inputs `input`, from where it stands.
+    fn travelled(player: &mut Player, world: &ChunkMap, input: &PlayerFrameInput) -> Vec3 {
+        let start = player.position;
+        for _ in 0..50 {
+            simulate_player_movement(player, world, input);
+        }
+        player.position - start
+    }
+
+    #[test]
+    fn a_stick_walks_any_way_as_fast_as_it_is_pushed_and_no_faster_than_the_keys() {
+        let world = flat_world();
+        let keys = travelled(
+            &mut standing_player(),
+            &world,
+            &frame(&[NetworkAction::MoveForward]),
+        );
+        let pushed = |by: Vec2| {
+            let input = stick(by, &[NetworkAction::MoveForward]);
+            travelled(&mut standing_player(), &world, &input)
+        };
+        assert!((pushed(Vec2::Y) - keys).length() < 1e-2);
+        let half = pushed(Vec2::Y / 2.0);
+        assert!((half.length() / keys.length() - 0.5).abs() < 0.02, "{half}");
+        // between two of the eight ways of the keys
+        let way = Vec2::from_angle(1.2);
+        let aside = pushed(way);
+        assert!((Vec2::new(aside.x, -aside.z).normalize() - way).length() < 0.02);
+        // a client that lies about its stick goes no faster
+        let mut cheat = stick(Vec2::ZERO, &[]);
+        cheat.stick = Some(crate::messages::Stick {
+            x: i8::MIN,
+            y: i8::MIN,
+        });
+        let cheated = travelled(&mut standing_player(), &world, &cheat);
+        assert!(cheated.length() < keys.length() + 1e-2, "{cheated}");
+    }
+
+    #[test]
+    fn a_stick_let_back_in_walks_again_and_the_keys_keep_sprinting() {
+        let world = flat_world();
+        let sprint = [NetworkAction::MoveForward, NetworkAction::Sprint];
+        for (by, goes_on) in [(Some(Vec2::Y), false), (None, true)] {
+            let input = |actions: &[NetworkAction]| match by {
+                Some(by) => stick(by, actions),
+                None => frame(actions),
+            };
+            let mut player = standing_player();
+            simulate_player_movement(&mut player, &world, &input(&sprint));
+            assert!(player.is_sprinting);
+            simulate_player_movement(&mut player, &world, &input(&sprint[..1]));
+            assert_eq!(player.is_sprinting, goes_on);
+        }
+        // nor does a stick sprint backward, whatever its client presses
+        let mut player = standing_player();
+        simulate_player_movement(&mut player, &world, &stick(Vec2::NEG_Y, &sprint));
+        assert!(!player.is_sprinting);
+    }
+
+    #[test]
+    fn an_input_that_steps_up_climbs_a_block_where_the_rules_let_it_and_never_two() {
+        // a wall across the way, `height` blocks high
+        let climbs = |height: i32, actions: &[NetworkAction], change: &dyn Fn(&mut Player)| {
+            let mut world = flat_world();
+            let floor = FLOOR_TOP as i32;
+            world.fill_box(
+                IVec3::new(-5, floor, -10),
+                IVec3::new(5, floor + height - 1, -3),
+                BlockId::Stone,
+            );
+            let mut player = bare_player();
+            change(&mut player);
+            let start = player.position.y;
+            let mut highest = start;
+            for _ in 0..90 {
+                simulate_player_movement(&mut player, &world, &frame(actions));
+                highest = highest.max(player.position.y);
+            }
+            highest - start > 0.9
+        };
+        use NetworkAction::{AutoStep, MoveForward, SneakOrFlyDown};
+        let free = |_: &mut Player| {};
+        assert!(climbs(1, &[MoveForward, AutoStep], &free));
+        assert!(!climbs(1, &[MoveForward], &free), "not asked for");
+        assert!(!climbs(2, &[MoveForward, AutoStep], &free), "a wall");
+        assert!(!climbs(1, &[MoveForward, AutoStep, SneakOrFlyDown], &free));
+        assert!(!climbs(1, &[MoveForward, AutoStep], &|player| {
+            player.forbidden_moves.auto_stepping = true;
+        }));
+        // standing still, it stays down
+        assert!(!climbs(1, &[AutoStep], &free));
+    }
+
+    #[test]
+    fn a_player_does_not_step_onto_a_block_with_no_room_over_it() {
+        let mut world = flat_world();
+        let floor = FLOOR_TOP as i32;
+        world.fill_box(
+            IVec3::new(-5, floor, -10),
+            IVec3::new(5, floor, -3),
+            BlockId::Stone,
+        );
+        world.fill_box(
+            IVec3::new(-5, floor + 2, -10),
+            IVec3::new(5, floor + 2, 3),
+            BlockId::Stone,
+        );
+        let mut player = bare_player();
+        let start = player.position.y;
+        let keys = [NetworkAction::MoveForward, NetworkAction::AutoStep];
+        simulate(&mut player, &world, &keys, 90);
+        assert!((player.position.y - start).abs() < 0.1);
     }
 
     #[test]

@@ -1,124 +1,163 @@
 //! The soft keyboard of a phone, for the text fields.
 //!
-//! Bevy opens it when a text field takes the focus (`Window::ime_enabled`, which winit turns into
-//! a request to show it), but on Android the text typed on it reaches the game neither as keys
-//! nor as IME events: GameActivity keeps it in the state of its text input (GameTextInput), which
-//! winit leaves unread. `mirror_soft_keyboard` mirrors that state and the focused field into one
-//! another, each frame: what the player types goes into the field, what the game writes into the
-//! field (a sent message clears it) goes back to the keyboard, and the keyboard's Enter submits.
+//! It opens when a finger touches the field that has the focus, never by itself: a screen that
+//! gives the focus to a field as it opens is read first. Bevy would open it with the focus
+//! (`Window::ime_enabled`, which winit turns into a request to show it): `SoftKeyboard` decides
+//! instead.
 //!
-//! In landscape the keyboard covers the lower half of the screen, where the chat's field is: on a
-//! device played by touch the text being typed shows at the top of the screen too
-//! (`show_typed_text`).
+//! On Android the text typed on it reaches the game neither as keys nor as IME events:
+//! GameActivity keeps it in the state of its text input (GameTextInput), which winit leaves
+//! unread. `mirror_soft_keyboard` mirrors that state and the focused field into one another, each
+//! frame: what the player types goes into the field, what the game writes into the field (a sent
+//! message clears it) goes back to the keyboard, and the keyboard's Enter submits.
+//!
+//! In landscape the keyboard covers the lower half of the screen: the screen of the field slides
+//! up until the field shows above it (`keep_the_field_in_sight`).
 
 use bevy::input_focus::InputFocus;
 use bevy::prelude::*;
 use bevy::text::EditableText;
+use bevy::ui::UiGlobalTransform;
+use bevy::window::PrimaryWindow;
 
-use crate::platform::TOUCH_FIRST;
+use crate::input::touch::ActiveInput;
 use crate::ui::theme;
 
-/// Over everything but the dialogs' own overlays: the text typed shows above the screen typed in.
-const TYPED_TEXT_Z: i32 = 60;
+/// The frames after a finger landed in which the focus it gives counts as asked by it: picking
+/// gives it a frame later.
+const FOCUS_FRAMES: u32 = 3;
+/// How fast the screen slides, a share of what is left of the way a second.
+const SLIDE_SPEED: f32 = 16.0;
 
-/// The widest the bar of the typed text grows, in logical px.
-const TYPED_TEXT_MAX_WIDTH: f32 = 640.0;
+/// The soft keyboard, as the fingers ask for it.
+#[derive(Resource, Default, Debug)]
+pub struct SoftKeyboard {
+    /// The field a finger touched, while it has the focus.
+    field: Option<Entity>,
+    /// Counts the touches of the field: each opens the keyboard again, if Back closed it.
+    asked: u32,
+    /// What the keyboard covers of the foot of the window, in physical pixels.
+    pub height: f32,
+}
+
+/// The last finger that landed, and the frames since.
+#[derive(Default)]
+struct LastTouch(Option<(Vec2, u32)>);
 
 pub(super) fn plugin(app: &mut App) {
-    if TOUCH_FIRST {
-        app.add_systems(Update, show_typed_text);
-    }
+    app.init_resource::<SoftKeyboard>()
+        .add_systems(Update, (ask_by_touch, keep_the_field_in_sight).chain());
     #[cfg(target_os = "android")]
     app.add_systems(
         PreUpdate,
         android::mirror_soft_keyboard.after(bevy::input_focus::InputFocusSystems::Dispatch),
-    );
+    )
+    .add_systems(Update, android::read_keyboard_height.before(ask_by_touch))
+    // after Bevy asked for winit's keyboard at a change of the focus, before winit reads it
+    .add_systems(PostUpdate, android::leave_the_keyboard_to_the_mirror);
 }
 
-/// The bar at the top of the screen that shows the text of the focused field.
-#[derive(Component)]
-struct TypedText {
-    field: Entity,
-}
-
-/// The text of the bar.
-#[derive(Component)]
-struct TypedTextLabel;
-
-/// Shows the text of the focused text field in a bar at the top of the screen while it has the
-/// focus, so that it stays in sight above the soft keyboard.
-fn show_typed_text(
-    mut commands: Commands,
+/// The keyboard is asked for by a finger in the field that has the focus, or that takes it.
+fn ask_by_touch(
+    mut keyboard: ResMut<SoftKeyboard>,
     focus: Res<InputFocus>,
-    fields: Query<&EditableText>,
-    bars: Query<(Entity, &TypedText)>,
-    mut labels: Query<&mut Text, With<TypedTextLabel>>,
-    asset_server: Option<Res<AssetServer>>,
+    touches: Option<Res<Touches>>,
+    window: Query<&Window, With<PrimaryWindow>>,
+    fields: Query<&ChildOf, With<EditableText>>,
+    nodes: Query<(&ComputedNode, &UiGlobalTransform)>,
+    mut last: Local<LastTouch>,
 ) {
-    let field = focus.get().filter(|entity| fields.contains(*entity));
-    for (bar, shown) in &bars {
-        if Some(shown.field) != field {
-            commands.entity(bar).despawn();
-        }
-    }
-    let Some(field) = field else {
+    let (Some(touches), Ok(window)) = (touches, window.single()) else {
         return;
     };
-    let value = fields
-        .get(field)
-        .map(|text| text.value().to_string())
-        .unwrap_or_default();
-    // the caret, as the field shows it at the end of its text
-    let shown = format!("{value}_");
-    if bars.iter().any(|(_, bar)| bar.field == field) {
-        for mut label in &mut labels {
-            if label.0 != shown {
-                label.0.clone_from(&shown);
-            }
-        }
-        return;
+    if let Some((_, frames)) = &mut last.0 {
+        *frames += 1;
     }
-    let Some(asset_server) = asset_server else {
+    if let Some(touch) = touches.iter_just_pressed().last() {
+        last.0 = Some((touch.position() * window.scale_factor(), 0));
+    }
+    let focused = focus.get().filter(|entity| fields.contains(*entity));
+    if keyboard.field.is_some() && keyboard.field != focused {
+        keyboard.field = None;
+    }
+    let Some(field) = focused else {
         return;
     };
-    let font = crate::ui::assets::load_font(&asset_server);
-    commands.spawn((
-        TypedText { field },
-        Node {
-            position_type: PositionType::Absolute,
-            top: px(theme::space_s()),
-            left: px(0.0),
-            right: px(0.0),
-            justify_content: JustifyContent::Center,
-            ..default()
-        },
-        GlobalZIndex(TYPED_TEXT_Z),
-        Pickable::IGNORE,
-        children![(
-            Node {
-                max_width: px(TYPED_TEXT_MAX_WIDTH),
-                min_width: percent(40.0),
-                padding: UiRect::axes(px(theme::space_m()), px(theme::space_s())),
-                border: UiRect::all(px(theme::bevel_width())),
-                ..default()
-            },
-            BackgroundColor(theme::slot()),
-            super::sunken_bevel(),
-            Pickable::IGNORE,
-            children![(
-                TypedTextLabel,
-                Text::new(shown),
-                TextFont {
-                    font: font.into(),
-                    font_size: px(theme::font_m()).into(),
-                    ..default()
-                },
-                TextColor(theme::text()),
-                TextLayout::linebreak(LineBreak::WordOrCharacter),
-                Pickable::IGNORE,
-            )],
-        )],
-    ));
+    // the frame around the text, larger than it
+    let frame = fields.get(field).map_or(field, ChildOf::parent);
+    let touched = last.0.is_some_and(|(point, frames)| {
+        frames <= FOCUS_FRAMES
+            && nodes
+                .get(frame)
+                .is_ok_and(|(node, transform)| node.contains_point(*transform, point))
+    });
+    if touched {
+        last.0 = None;
+        keyboard.field = Some(field);
+        keyboard.asked = keyboard.asked.wrapping_add(1);
+    }
+}
+
+/// How far up a screen slides for a field whose foot is at `foot` to show above a keyboard of
+/// `keyboard` pixels, in a window `window` pixels high: not at all when it already does, and
+/// never past the top of the window.
+fn slide_for(foot: f32, field_height: f32, window: f32, keyboard: f32, margin: f32) -> f32 {
+    let room = window - keyboard - margin;
+    (foot - room).clamp(0.0, (foot - field_height).max(0.0))
+}
+
+/// Slides the screen of the field typed in above the soft keyboard, and back once it closes.
+#[allow(clippy::type_complexity)]
+fn keep_the_field_in_sight(
+    keyboard: Res<SoftKeyboard>,
+    (time, ui_scale, active): (Res<Time<Real>>, Res<UiScale>, Option<Res<ActiveInput>>),
+    window: Query<&Window, With<PrimaryWindow>>,
+    parents: Query<&ChildOf>,
+    nodes: Query<(&ComputedNode, &UiGlobalTransform)>,
+    mut transforms: Query<&mut UiTransform>,
+    // the root of the screen that slid, and how far, in physical pixels
+    mut slid: Local<Option<(Entity, f32)>>,
+) {
+    let Ok(window) = window.single() else {
+        return;
+    };
+    let typed = keyboard
+        .field
+        .filter(|_| keyboard.height > 0.0 && active.is_none_or(|active| active.is_touch()));
+    let root = typed.map(|field| parents.root_ancestor(field));
+    // another screen: the last one back in its place at once
+    if let Some((last, _)) = slid.filter(|(last, _)| root.is_some_and(|root| root != *last)) {
+        if let Ok(mut transform) = transforms.get_mut(last) {
+            transform.translation = Val2::ZERO;
+        }
+        *slid = None;
+    }
+    let Some(root) = root.or(slid.map(|(root, _)| root)) else {
+        return;
+    };
+    let now = slid.map_or(0.0, |(_, by)| by);
+    let frame = typed.and_then(|field| nodes.get(parents.get(field).ok()?.parent()).ok());
+    let wanted = frame.map_or(0.0, |(node, transform)| {
+        let foot = transform.translation.y + node.size().y / 2.0 + now;
+        let margin = theme::space_m() * window.scale_factor() * ui_scale.0;
+        let height = window.physical_height() as f32;
+        slide_for(foot, node.size().y, height, keyboard.height, margin)
+    });
+    let step = (time.delta_secs() * SLIDE_SPEED).min(1.0);
+    let mut by = now + (wanted - now) * step;
+    if (wanted - by).abs() < 1.0 {
+        by = wanted;
+    }
+    let scale = (window.scale_factor() * ui_scale.0).max(0.01);
+    let Ok(mut transform) = transforms.get_mut(root) else {
+        *slid = None;
+        return;
+    };
+    let translation = Val2::px(0.0, -by / scale);
+    if transform.translation != translation {
+        transform.translation = translation;
+    }
+    *slid = (by > 0.0 || typed.is_some()).then_some((root, by));
 }
 
 /// Characters that take no room and that no key types (zero-width spaces and joiners, the word
@@ -155,6 +194,7 @@ mod android {
     use bevy::text::EditableText;
     use bevy::window::PrimaryWindow;
 
+    use super::SoftKeyboard;
     use crate::ui::widgets::text_field::set_text;
 
     /// A real Enter within this many frames of the keyboard's new line already submitted it.
@@ -165,6 +205,8 @@ mod android {
     pub(super) struct Mirror {
         /// The text field it mirrors, the focused one.
         field: Option<Entity>,
+        /// The touches of the field the keyboard was opened for (`SoftKeyboard::asked`).
+        asked: u32,
         /// The text the keyboard holds, as last read or written.
         keyboard: String,
         /// The frames since an Enter key came, a hardware keyboard's.
@@ -184,6 +226,46 @@ mod android {
         }
     }
 
+    /// winit asks for no keyboard of its own.
+    pub(super) fn leave_the_keyboard_to_the_mirror(
+        mut windows: Query<&mut Window, With<PrimaryWindow>>,
+    ) {
+        for mut window in &mut windows {
+            if window.ime_enabled {
+                window.ime_enabled = false;
+            }
+        }
+    }
+
+    /// What the keyboard covers of the screen, which Android says from its version 11 on; before,
+    /// half of the screen while it is asked for.
+    pub(super) fn read_keyboard_height(
+        _main_thread: NonSendMarker,
+        mut keyboard: ResMut<SoftKeyboard>,
+        window: Query<&Window, With<PrimaryWindow>>,
+    ) {
+        let height = if keyboard.field.is_none() && keyboard.height == 0.0 {
+            0.0
+        } else if bevy::android::ANDROID_APP
+            .get()
+            .is_some_and(|app| app.config().sdk_version() < 30)
+        {
+            let half = window
+                .single()
+                .map_or(0.0, |window| window.physical_height() as f32 / 2.0);
+            if keyboard.field.is_some() {
+                half
+            } else {
+                0.0
+            }
+        } else {
+            crate::platform::activity::ask("keyboardHeight") as f32
+        };
+        if keyboard.height != height {
+            keyboard.height = height;
+        }
+    }
+
     /// Mirrors the soft keyboard and the focused text field (see the module). On the main
     /// thread (`NonSendMarker`), the one winit reads the activity's input on: GameTextInput's
     /// state has no lock. After the focused keys are dispatched, so that an edit Bevy made of a
@@ -194,7 +276,7 @@ mod android {
         focus: Res<InputFocus>,
         mut fields: Query<&mut EditableText>,
         window: Query<Entity, With<PrimaryWindow>>,
-        touches: Res<Touches>,
+        soft_keyboard: Res<SoftKeyboard>,
         mut keys: ResMut<Messages<KeyboardInput>>,
         mut mirror: Local<Mirror>,
     ) {
@@ -225,11 +307,7 @@ mod android {
                         .unwrap_or_default();
                     app.set_text_input_state(state_of(&value));
                     mirror.keyboard = value;
-                    // asked for explicitly: winit's request is an implicit one, which some
-                    // keyboards pass over
-                    app.show_soft_input(false);
                 }
-                // winit hides only a keyboard shown implicitly
                 None => app.hide_soft_input(false),
             }
             return;
@@ -237,8 +315,9 @@ mod android {
         let Some(field) = focused else {
             return;
         };
-        // a touch while a field has the focus: the keyboard, closed by Back, opens again
-        if touches.any_just_pressed() {
+        // each touch of the field opens the keyboard, which Back may have closed
+        if soft_keyboard.field == Some(field) && soft_keyboard.asked != mirror.asked {
+            mirror.asked = soft_keyboard.asked;
             app.show_soft_input(false);
         }
         let Ok(mut text) = fields.get_mut(field) else {
@@ -298,6 +377,18 @@ mod android {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_screen_slides_no_more_than_its_field_needs() {
+        // above the keyboard already
+        assert_eq!(slide_for(200.0, 40.0, 1000.0, 500.0, 10.0), 0.0);
+        // at the foot of the window: just above the keyboard
+        let by = slide_for(900.0, 40.0, 1000.0, 500.0, 10.0);
+        assert_eq!(900.0 - by, 490.0);
+        // a keyboard over nearly the whole window leaves the field at its top
+        assert_eq!(slide_for(900.0, 40.0, 1000.0, 990.0, 10.0), 860.0);
+        assert_eq!(slide_for(900.0, 40.0, 1000.0, 0.0, 10.0), 0.0);
+    }
 
     #[test]
     fn what_a_key_writes_into_the_keyboards_text_stays_out_of_the_field() {

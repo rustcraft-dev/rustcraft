@@ -69,6 +69,11 @@ fn shown_columns(column: IVec2, zoom: i32) -> i32 {
 #[derive(Component)]
 pub struct MinimapRoot;
 
+/// What the minimap says under the map, and how it is laid out: left out while the fingers play,
+/// whose buttons need the room.
+#[derive(Component)]
+pub struct MinimapDetail(pub Display);
+
 /// The square the map, its arrow and its dots are drawn in.
 #[derive(Component)]
 pub struct MinimapView;
@@ -327,6 +332,7 @@ pub fn spawn_minimap(
     // the coordinates, one column an axis
     let coords = commands
         .spawn((
+            MinimapDetail(Display::Grid),
             Node {
                 display: Display::Grid,
                 grid_template_columns: RepeatedGridTrack::flex(3, 1.0),
@@ -371,6 +377,7 @@ pub fn spawn_minimap(
 
     // the biome the player stands in, and the zoom
     commands.spawn((
+        MinimapDetail(Display::Flex),
         Node {
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,

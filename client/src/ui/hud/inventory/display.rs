@@ -462,7 +462,11 @@ pub fn display_inventory_system(
             Some(cursor / ui_scale.0)
         };
         if let Some(center) = focused_slot.or_else(cursor) {
-            let top_left = center - SLOT_SIZE / 2.;
+            let mut top_left = center - SLOT_SIZE / 2.;
+            // over the finger, which would hide it
+            if touch.as_ref().is_some_and(|touch| touch.0.is_some()) {
+                top_left.y -= SLOT_SIZE;
+            }
             // A write marks the node changed, which lays the UI out again: only on a move
             if node.left != Val::Px(top_left.x) || node.top != Val::Px(top_left.y) {
                 node.left = Val::Px(top_left.x);

@@ -23,7 +23,7 @@ use rustcraft_modapi::prelude::*;
 
 /// The rules of the world: no fight, hunger, fall damage, mob or drop; the moves of the air and
 /// of the loadout on, the others off.
-const RULES: [(&str, bool); 23] = [
+const RULES: [(&str, bool); 24] = [
     ("pvp", false),
     ("hunger", false),
     ("mob_spawning", false),
@@ -45,6 +45,7 @@ const RULES: [(&str, bool); 23] = [
     ("grappling", false),
     ("ziplining", false),
     ("climbing", false),
+    ("auto_stepping", false),
     ("blinking", false),
     ("slamming", false),
     ("slow_falling", false),

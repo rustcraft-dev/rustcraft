@@ -9,7 +9,11 @@ use std::f32::consts::TAU;
 
 use accesskit::Role;
 use bevy::{
-    a11y::AccessibilityNode, camera::visibility::VisibilitySystems, prelude::*, ui::UiSystems,
+    a11y::AccessibilityNode,
+    camera::visibility::VisibilitySystems,
+    ecs::system::SystemParam,
+    prelude::*,
+    ui::{UiGlobalTransform, UiSystems},
 };
 
 use super::controls::Fingers;
@@ -17,24 +21,30 @@ use super::gesture::{self, Verb, STICK_RADIUS};
 use super::icons::{TouchIcon, TouchIcons};
 use super::settings::TouchSettings;
 use super::situation::{Seat, Situation};
-use super::Mode;
+use super::{ActiveInput, Mode};
 use crate::i18n::tr;
 use crate::input::data::GameAction;
 use crate::network::session::SessionOrigin;
 use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
-use crate::ui::hud::corner::TopRightColumn;
+use crate::ui::hud::corner::{foot_of, TopLeftColumn, TopRightColumn};
 use crate::ui::hud::hotbar::Hotbar;
+use crate::ui::hud::minimap::MinimapDetail;
+use crate::ui::hud::sidebar::SidebarRoot;
+use crate::ui::hud::waiting_room::WaitingRoomRoot;
 use crate::ui::hud::{setup_inventory, InventoryRoot, SpawnHud};
 use crate::ui::menus::profile::on_the_network;
 use crate::ui::settings::InterfaceSettings;
 use crate::ui::theme;
+use crate::ui::widgets::safe_area::SafeArea;
 use crate::ui::widgets::slot::slot_node;
 
 /// The side of the buttons at the top, in units, the room between two, and between them and the
 /// edges of the window.
 const SMALL: f32 = 12.0;
 const GAP: f32 = 2.0;
+/// The side of the button of the quick moves, in units.
+const QUICK_MOVE: f32 = 16.0;
 const EDGE: f32 = 4.0;
 /// The size of a button of the group of More, in units, and how many stand in a row.
 const MORE_SIZE: Vec2 = Vec2::new(27.0, 11.0);
@@ -80,6 +90,8 @@ pub enum TouchButton {
     Accessory,
     /// Closes the open inventory, as Escape does.
     Close,
+    /// While on, over the open inventory, a tap sends a stack to the other side, as Shift+click.
+    QuickMove,
     /// An action by its name: those of the group of More, and those of a player who watches.
     Action(GameAction),
 }
@@ -147,7 +159,9 @@ impl TouchButton {
             Self::Chat => Press::Tap(A::OpenChat),
             Self::Pause | Self::Close => Press::Tap(A::Escape),
             // held or toggled in flight and at a helm, on foot, zooming; a drop takes its time
-            Self::Sneak | Self::More | Self::Action(A::Zoom | A::Drop) => Press::Own,
+            Self::Sneak | Self::More | Self::QuickMove | Self::Action(A::Zoom | A::Drop) => {
+                Press::Own
+            }
             Self::Action(action @ (A::RollLeft | A::RollRight | A::FreeLook)) => {
                 Press::Held(action)
             }
@@ -194,6 +208,7 @@ impl TouchButton {
             Self::Pause => verb("touch.pause", TouchIcon::Pause),
             Self::More => verb("touch.more", TouchIcon::More),
             Self::Close => verb("touch.close", TouchIcon::Close),
+            Self::QuickMove => verb("touch.quick_move", TouchIcon::Next),
             Self::Action(action) => match action {
                 GameAction::Drop => verb("touch.drop", TouchIcon::More),
                 GameAction::SwapHands => verb("touch.swap_hands", TouchIcon::More),
@@ -315,6 +330,7 @@ pub(super) fn plugin(app: &mut App) {
                 (show_touch_buttons, name_the_buttons).chain(),
                 place_the_stick,
                 fill_the_ring.after(show_touch_buttons),
+                make_room,
                 place_the_top_row,
             )
                 .before(UiSystems::Layout)
@@ -476,16 +492,14 @@ pub fn spawn_touch_overlay(
     for kind in TouchButton::PLACED {
         spawn_button(&mut commands, root, kind, round(), Shows::Both, &font);
     }
-    let close = spawn_button(
-        &mut commands,
-        root,
-        TouchButton::Close,
-        round(),
-        Shows::Icon,
-        &font,
-    );
-    // over the open inventory
-    commands.entity(close).insert(GlobalZIndex(10));
+    for (kind, shows) in [
+        (TouchButton::Close, Shows::Icon),
+        (TouchButton::QuickMove, Shows::Both),
+    ] {
+        let button = spawn_button(&mut commands, root, kind, round(), shows, &font);
+        // over the open inventory
+        commands.entity(button).insert(GlobalZIndex(10));
+    }
 
     // The row at the top: More, Chat, Pause, its right end placed by `place_the_top_row`
     let row = commands
@@ -548,16 +562,45 @@ pub fn spawn_touch_overlay(
     }
 }
 
-/// What the touch controls look like, from the settings and the window.
-fn look(
-    settings: Option<&InterfaceSettings>,
-    window: &Window,
-    ui_scale: &UiScale,
-) -> (TouchSettings, f32) {
-    let settings = settings.map_or_else(TouchSettings::default, |settings| settings.touch);
-    let settings = settings.bounded();
-    let unit = gesture::unit(window) * settings.button_size / ui_scale.0.max(0.01);
-    (settings, unit)
+/// What the touch controls look like, from the settings, the window and its notch.
+#[derive(SystemParam)]
+struct Look<'w, 's> {
+    window: Query<'w, 's, &'static Window, With<bevy::window::PrimaryWindow>>,
+    ui_scale: Res<'w, UiScale>,
+    settings: Option<Res<'w, InterfaceSettings>>,
+    safe: Res<'w, SafeArea>,
+}
+
+impl Look<'_, '_> {
+    fn settings(&self) -> TouchSettings {
+        self.settings
+            .as_ref()
+            .map_or_else(TouchSettings::default, |settings| settings.touch)
+            .bounded()
+    }
+
+    /// The UI scale, a logical pixel of the window being that many of the UI's.
+    fn scale(&self) -> f32 {
+        self.ui_scale.0.max(0.01)
+    }
+
+    /// A unit of the buttons, in pixels of the UI.
+    fn unit(&self) -> Option<f32> {
+        let window = self.window.single().ok()?;
+        Some(gesture::unit(window) * self.settings().button_size / self.scale())
+    }
+
+    /// The insets of the notch, left, top, right and bottom, in pixels of the UI.
+    fn insets(&self) -> [f32; 4] {
+        let scale = self.window.single().map_or(1.0, Window::scale_factor) * self.scale();
+        let SafeArea {
+            left,
+            top,
+            right,
+            bottom,
+        } = *self.safe;
+        [left, top, right, bottom].map(|inset| inset / scale.max(0.01))
+    }
 }
 
 /// Shows the buttons of the touch controls that are of use now, where they stand, and lights
@@ -565,9 +608,7 @@ fn look(
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn show_touch_buttons(
     (fingers, situation): (Res<Fingers>, Res<Situation>),
-    window: Query<&Window, With<bevy::window::PrimaryWindow>>,
-    ui_scale: Res<UiScale>,
-    settings: Option<Res<InterfaceSettings>>,
+    look: Look,
     origin: Option<Res<SessionOrigin>>,
     inventory: Query<&Visibility, (With<InventoryRoot>, Without<TouchButton>)>,
     mut buttons: Query<
@@ -582,10 +623,11 @@ fn show_touch_buttons(
         Without<InventoryRoot>,
     >,
 ) {
-    let Ok(window) = window.single() else {
+    let Some(unit) = look.unit() else {
         return;
     };
-    let (settings, unit) = look(settings.as_deref(), window, &ui_scale);
+    let settings = look.settings();
+    let [left, top, right, bottom] = look.insets();
     let playing = fingers.mode() == Mode::Play;
     let inventory_open = inventory
         .single()
@@ -598,8 +640,9 @@ fn show_touch_buttons(
             if let Some(spot) = spot {
                 let side = px(spot.side * unit);
                 (wanted.width, wanted.height) = (side, side);
-                wanted.bottom = px(spot.y * unit);
-                let across = px(spot.x * unit);
+                wanted.bottom = px(spot.y * unit + bottom);
+                let edge = if settings.left_handed { left } else { right };
+                let across = px(spot.x * unit + edge);
                 (wanted.left, wanted.right) = if settings.left_handed {
                     (across, Val::Auto)
                 } else {
@@ -611,9 +654,16 @@ fn show_touch_buttons(
         } else {
             match kind {
                 TouchButton::Close => {
-                    wanted.left = px(EDGE * unit);
-                    wanted.top = px(EDGE * unit);
+                    wanted.left = px(EDGE * unit + left);
+                    wanted.top = px(EDGE * unit + top);
                     (wanted.width, wanted.height) = (px(SMALL * unit), px(SMALL * unit));
+                    fingers.mode() == Mode::Dialog && inventory_open
+                }
+                TouchButton::QuickMove => {
+                    let side = px(QUICK_MOVE * unit);
+                    wanted.left = px(EDGE * unit + left);
+                    wanted.top = px((EDGE + SMALL + 2.0 * GAP) * unit + top);
+                    (wanted.width, wanted.height) = (side, side);
                     fingers.mode() == Mode::Dialog && inventory_open
                 }
                 TouchButton::Action(action) => {
@@ -639,6 +689,7 @@ fn show_touch_buttons(
         let on = match kind {
             TouchButton::Sneak => fingers.sneaking(),
             TouchButton::More => fingers.more_open(),
+            TouchButton::QuickMove => fingers.quick_moves(),
             TouchButton::Action(GameAction::Zoom) => fingers.zooming(),
             _ => false,
         };
@@ -674,9 +725,7 @@ fn show_touch_buttons(
 fn name_the_buttons(
     mut commands: Commands,
     situation: Res<Situation>,
-    window: Query<&Window, With<bevy::window::PrimaryWindow>>,
-    ui_scale: Res<UiScale>,
-    settings: Option<Res<InterfaceSettings>>,
+    look: Look,
     icons: Res<TouchIcons>,
     buttons: Query<(Entity, &TouchButton, &Face)>,
     mut images: Query<&mut ImageNode>,
@@ -684,13 +733,12 @@ fn name_the_buttons(
     mut shown: Local<Vec<(TouchButton, Verb)>>,
     added: Query<(), Added<Face>>,
 ) {
-    let Ok(window) = window.single() else {
+    let Some(unit) = look.unit() else {
         return;
     };
     if !added.is_empty() {
         shown.clear();
     }
-    let (_, unit) = look(settings.as_deref(), window, &ui_scale);
     let size: bevy::text::FontSize = px(NAME * unit).into();
     for (button, kind, face) in &buttons {
         if let Some((_, mut font)) = face.name.and_then(|name| names.get_mut(name).ok()) {
@@ -721,9 +769,7 @@ fn name_the_buttons(
 #[allow(clippy::type_complexity)]
 fn place_the_stick(
     fingers: Res<Fingers>,
-    window: Query<&Window, With<bevy::window::PrimaryWindow>>,
-    ui_scale: Res<UiScale>,
-    settings: Option<Res<InterfaceSettings>>,
+    look: Look,
     mut ring: Query<
         (
             &mut Node,
@@ -739,7 +785,7 @@ fn place_the_stick(
         Ok(window),
         Ok((mut node, mut visibility, mut background, mut border)),
         Ok((mut knob, mut knob_color)),
-    ) = (window.single(), ring.single_mut(), knob.single_mut())
+    ) = (look.window.single(), ring.single_mut(), knob.single_mut())
     else {
         return;
     };
@@ -752,25 +798,26 @@ fn place_the_stick(
     if !shown {
         return;
     }
-    let (settings, _) = look(settings.as_deref(), window, &ui_scale);
+    let settings = look.settings();
+    let scale = look.scale();
+    let [left, _, right, bottom] = look.insets();
     // in logical pixels of the window, as the fingers
     let unit = gesture::unit(window);
     let radius = STICK_RADIUS * unit;
     let edge = EDGE * 2.0 * unit + radius;
     let rest = Vec2::new(
         if settings.left_handed {
-            window.width() - edge
+            window.width() - edge - right * scale
         } else {
-            edge
+            edge + left * scale
         },
-        window.height() - edge,
+        window.height() - edge - bottom * scale,
     );
     let (centre, thumb, alpha) = match fingers.stick() {
         Some((centre, thumb)) => (centre, thumb, settings.opacity * 0.75),
         None => (rest, rest, settings.opacity * 0.35),
     };
     let offset = (thumb - centre).clamp_length_max(radius * 1.1);
-    let scale = ui_scale.0.max(0.01);
     let mut wanted = node.clone();
     wanted.left = px((centre.x - radius) / scale);
     wanted.top = px((centre.y - radius) / scale);
@@ -802,13 +849,12 @@ fn place_the_stick(
 #[allow(clippy::type_complexity)]
 fn fill_the_ring(
     (fingers, situation): (Res<Fingers>, Res<Situation>),
-    window: Query<&Window, With<bevy::window::PrimaryWindow>>,
-    ui_scale: Res<UiScale>,
+    look: Look,
     buttons: Query<(&TouchButton, &Node), Without<ProgressRing>>,
     mut ring: Query<(&mut Node, &mut Visibility, &mut BorderGradient), With<ProgressRing>>,
 ) {
     let (Ok(window), Ok((mut node, mut visibility, mut border))) =
-        (window.single(), ring.single_mut())
+        (look.window.single(), ring.single_mut())
     else {
         return;
     };
@@ -822,7 +868,7 @@ fn fill_the_ring(
         (wanted.width, wanted.height) = (button.width, button.height);
         true
     } else if let Some(at) = fingers.pressing() {
-        let scale = ui_scale.0.max(0.01);
+        let scale = look.scale();
         let side = FINGER_RING * gesture::unit(window) / scale;
         (wanted.left, wanted.right) = (px(at.x / scale - side / 2.0), Val::Auto);
         (wanted.top, wanted.bottom) = (px(at.y / scale - side / 2.0), Val::Auto);
@@ -849,31 +895,74 @@ fn fill_the_ring(
     border.set_if_neq(gradient);
 }
 
+/// While the fingers play, the panels of the right side stand at the top on the left, where no
+/// button is, and the minimap shows its map alone.
+#[allow(clippy::type_complexity)]
+fn make_room(
+    active: Res<ActiveInput>,
+    corner: Query<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility), With<TopLeftColumn>>,
+    mut panels: Query<
+        (&mut Node, Has<WaitingRoomRoot>),
+        (
+            Or<(With<WaitingRoomRoot>, With<SidebarRoot>)>,
+            Without<MinimapDetail>,
+        ),
+    >,
+    mut details: Query<(&mut Node, &MinimapDetail)>,
+) {
+    let touch = active.is_touch();
+    for (mut node, room) in &mut panels {
+        let mut wanted = node.clone();
+        if touch {
+            (wanted.left, wanted.right) = (percent(1.0), Val::Auto);
+            // under the effects and the hints
+            let foot = foot_of(corner.iter().next());
+            wanted.top = if foot > 0.0 { px(foot) } else { percent(1.0) };
+            wanted.bottom = Val::Auto;
+        } else {
+            (wanted.left, wanted.right) = (Val::Auto, percent(1.0));
+            // the panel's own system keeps it under the minimap (`sidebar`)
+            if room {
+                wanted.top = px(0.0);
+            }
+            wanted.bottom = px(if room { theme::space_xl() } else { 0.0 });
+        }
+        node.set_if_neq(wanted);
+    }
+    for (mut node, MinimapDetail(shown)) in &mut details {
+        let display = if touch { Display::None } else { *shown };
+        if node.display != display {
+            node.display = display;
+        }
+    }
+}
+
 /// Puts the row at the top at the left of the column of the minimap, whatever its width, and the
 /// group of More under it.
 #[allow(clippy::type_complexity)]
 fn place_the_top_row(
     column: Query<&ComputedNode, With<TopRightColumn>>,
-    window: Query<&Window, With<bevy::window::PrimaryWindow>>,
-    ui_scale: Res<UiScale>,
-    settings: Option<Res<InterfaceSettings>>,
+    look: Look,
     mut row: Query<&mut Node, (With<TopRow>, Without<MoreGroup>)>,
     mut group: Query<&mut Node, (With<MoreGroup>, Without<TopRow>)>,
 ) {
-    let (Ok(window), Ok(mut row), Ok(mut group)) =
-        (window.single(), row.single_mut(), group.single_mut())
-    else {
+    let (Ok(window), Some(unit), Ok(mut row), Ok(mut group)) = (
+        look.window.single(),
+        look.unit(),
+        row.single_mut(),
+        group.single_mut(),
+    ) else {
         return;
     };
-    let (_, unit) = look(settings.as_deref(), window, &ui_scale);
+    let [_, top, right, _] = look.insets();
     // the column stands 1 % of the width from the right edge
     let column = column.single().map_or(0.0, |column| {
         column.size().x * column.inverse_scale_factor()
     });
     let mut wanted = row.clone();
-    wanted.top = px(EDGE * unit);
+    wanted.top = px(EDGE * unit + top);
     wanted.column_gap = px(GAP * unit);
-    wanted.right = px(window.width() * 0.01 / ui_scale.0.max(0.01) + column + EDGE * unit);
+    wanted.right = px(window.width() * 0.01 / look.scale() + column + EDGE * unit + right);
     row.set_if_neq(wanted);
     let mut wanted = group.clone();
     wanted.top = px((SMALL + GAP) * unit);

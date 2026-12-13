@@ -56,6 +56,32 @@ pub enum NetworkAction {
     /// Sent while the key of the dampeners is held: a press of it turns the dampeners of the
     /// jetpack on or off (`space_moves`).
     ToggleDampeners,
+    /// Sent while the player steps onto whole blocks without jumping, as the fingers play
+    /// (`movement`), unless the rules forbid it (`WorldRules::auto_stepping`).
+    AutoStep,
+}
+
+/// How far a stick is pushed, in 127ths of its way: `x` to the right, `y` forward.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Stick {
+    pub x: i8,
+    pub y: i8,
+}
+
+impl Stick {
+    /// The stick pushed by `by`, right and forward, 1 at most.
+    pub fn new(by: Vec2) -> Self {
+        let by = by.clamp_length_max(1.0) * f32::from(i8::MAX);
+        Self {
+            x: by.x.round() as i8,
+            y: by.y.round() as i8,
+        }
+    }
+
+    /// How far it is pushed, right and forward, 1 at most whatever the client sent.
+    pub fn pushed(self) -> Vec2 {
+        (Vec2::new(f32::from(self.x), f32::from(self.y)) / f32::from(i8::MAX)).clamp_length_max(1.0)
+    }
 }
 
 #[derive(Serialize, Deserialize, Default, PartialEq, Debug, Clone)]
@@ -447,6 +473,14 @@ pub struct PlayerFrameInput {
     pub time_ms: u64,
     pub delta_ms: u64,
     pub inputs: HashSet<NetworkAction>,
+    /// How far the stick of a player who moves by one is pushed: it leads the walk, the flight
+    /// and the swim in place of the direction keys (`movement`), which are pressed too, for the
+    /// moves that know only them. None for a player at the keys.
+    pub stick: Option<Stick>,
+    /// Where the finger of a player who points at the blocks with it points: a direction in the
+    /// frame of the camera (`blocks::aim_camera`). None for a player who aims with the crosshair, as
+    /// every other thing than the blocks is.
+    pub pointed: Option<Vec3>,
     pub camera: Transform,
     pub hotbar_slot: u32,
     pub view_mode: ViewMode,

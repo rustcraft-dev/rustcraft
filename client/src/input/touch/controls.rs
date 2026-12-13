@@ -20,20 +20,22 @@ use bevy::{
     ui_widgets::{Button as UiButton, ScrollArea, Scrollbar, Slider},
     window::{PrimaryWindow, WindowRef},
 };
+use shared::messages::Stick;
 use web_time::Duration;
 
 use super::gesture::{self, Press, SLOP, STICK_RADIUS};
 use super::haptics::{Haptic, Haptics};
 use super::overlay::{Press as ButtonPress, TouchButton};
-use super::settings::TouchSettings;
+use super::settings::{TouchScheme, TouchSettings};
 use super::situation::{Seat, Situation};
 use super::{ActiveInput, Mode, TouchCursor};
-use crate::camera::ViewSettings;
+use crate::camera::{CameraController, ViewSettings};
 use crate::constants::MAX_HOTBAR_SLOTS;
 use crate::input::data::GameAction;
 use crate::state::{GameState, KeyMap};
 use crate::ui::hud::active_accessory::ActiveAccessorySlot;
 use crate::ui::hud::hotbar::HOTBAR_KEYS;
+use crate::ui::hud::minimap::MinimapRoot;
 use crate::ui::hud::{InventoryCell, UIMode};
 use crate::ui::settings::InterfaceSettings;
 
@@ -47,6 +49,11 @@ const ON_CREATURE: f32 = 0.6;
 const STICK_ZONE: f32 = 0.4;
 /// How much further apart than they landed two fingers on the look side zoom.
 const PINCH: f32 = 1.2;
+/// The same for a step of the zoom of the map.
+const MAP_PINCH: f32 = 1.35;
+
+/// How long after a tap where it pointed still counts: past the next step of the simulation.
+const TAP_POINTS: Duration = Duration::from_millis(60);
 
 /// The fingers on the screen, what each does, and what they hold down.
 #[derive(Resource, Default)]
@@ -61,8 +68,16 @@ pub struct Fingers {
     zoomed: bool,
     /// Whether the group of More shows.
     more_open: bool,
+    /// Whether a tap over the open inventory sends the stack to the other side.
+    quick_moves: bool,
     /// Whether the Drop of this frame throws the whole stack, its button pressed long.
     drops_stack: bool,
+    /// How far the joystick leads the player.
+    lead: Option<Stick>,
+    /// Where the finger that presses the world points, in the Finger scheme, in the frame of the
+    /// camera, and until when: a tap is played by the next step of the simulation, the finger
+    /// gone.
+    pointed: Option<(Vec3, Duration)>,
     /// The keys and the buttons the fingers held down in the last frame.
     keys: Vec<KeyCode>,
     buttons: Vec<MouseButton>,
@@ -86,9 +101,25 @@ impl Fingers {
         self.sprinting
     }
 
+    /// How far the joystick leads the player, if a thumb pushes it.
+    pub fn lead(&self) -> Option<Stick> {
+        self.lead
+    }
+
+    /// Where the finger that presses the world points, in the frame of the camera, in the Finger
+    /// scheme (`TouchScheme`); none while the crosshair aims.
+    pub fn pointed(&self) -> Option<Vec3> {
+        self.pointed.map(|(pointed, _)| pointed)
+    }
+
     /// Whether the Zoom of the group of More is on.
     pub fn zooming(&self) -> bool {
         self.zoomed
+    }
+
+    /// Whether a tap over the open inventory sends the stack to the other side.
+    pub fn quick_moves(&self) -> bool {
+        self.quick_moves
     }
 
     /// Whether the Drop pressed in this frame throws the whole stack.
@@ -126,13 +157,14 @@ impl Fingers {
             .any(|finger| finger.role == Role::Button(button))
     }
 
-    /// How far apart two fingers on the look side went, as a share of how far they landed.
+    /// How far apart two fingers on the look side, or in a dialog, went, as a share of how far they landed.
     fn pinch(&self) -> Option<f32> {
         let at = |wanted: fn(&Role) -> bool| {
             let finger = self.fingers.iter().find(|finger| wanted(&finger.role))?;
             Some((finger.centre, finger.position))
         };
-        let (look_from, look) = at(|role| matches!(role, Role::Look { .. }))?;
+        let (look_from, look) =
+            at(|role| matches!(role, Role::Look { .. } | Role::Pointer { .. }))?;
         let (pinch_from, pinch) = at(|role| *role == Role::Pinch)?;
         Some(look.distance(pinch) / look_from.distance(pinch_from).max(1.0))
     }
@@ -173,8 +205,11 @@ enum Role {
     Look {
         press: Press,
         held: Option<MouseButton>,
+        /// Whether the long press points at the blocks (`Context::points`), as it was when it
+        /// began: what comes under the crosshair meanwhile is not struck.
+        points: bool,
     },
-    /// The second finger on the look side, which spreads from the first to zoom.
+    /// The second finger on the look side, or on the map, which spreads from the first to zoom.
     Pinch,
     /// A button; a drag from some of them turns the camera (`TouchButton::turns_the_view`).
     Button(TouchButton),
@@ -206,6 +241,7 @@ pub(super) struct Context<'w, 's> {
     situation: Res<'w, Situation>,
     settings: Option<Res<'w, InterfaceSettings>>,
     view: Option<Res<'w, ViewSettings>>,
+    projection: Query<'w, 's, &'static Projection, With<CameraController>>,
 }
 
 impl Context<'_, '_> {
@@ -219,6 +255,32 @@ impl Context<'_, '_> {
             .as_ref()
             .map_or_else(TouchSettings::default, |settings| settings.touch)
             .bounded()
+    }
+
+    /// Whether a finger that presses the world points at the block under it: in the Finger scheme,
+    /// in first person, with what `gesture::points`, unless the crosshair is on a creature or a
+    /// player, which a press strikes or uses, or the rules forbid it.
+    fn points(&self) -> bool {
+        let situation = &*self.situation;
+        self.touch().scheme == TouchScheme::Finger
+            && situation.first_person
+            && !situation.watching
+            && !situation.viewfinder
+            && situation.target.is_none()
+            && !situation.crosshair_only
+            && gesture::points(situation.main)
+    }
+
+    /// Where a finger at `at` on `window` points (`gesture::pointed`).
+    fn pointed(&self, at: Vec2, window: &Window) -> Vec3 {
+        let fov = match self.projection.single() {
+            Ok(Projection::Perspective(lens)) => lens.fov,
+            _ => self.view.as_ref().map_or_else(
+                || ViewSettings::default().fov_radians(),
+                |view| view.fov_radians(),
+            ),
+        };
+        gesture::pointed(at, window.size(), fov)
     }
 
     /// The motion of the mouse that turns the view as a finger dragged by `drag` in this frame
@@ -262,6 +324,16 @@ pub(super) struct Targets<'w, 's> {
             &'static InheritedVisibility,
         ),
         With<ActiveAccessorySlot>,
+    >,
+    minimap: Query<
+        'w,
+        's,
+        (
+            &'static ComputedNode,
+            &'static UiGlobalTransform,
+            &'static InheritedVisibility,
+        ),
+        With<MinimapRoot>,
     >,
     cells: Query<
         'w,
@@ -317,7 +389,7 @@ fn holds(
 
 impl Targets<'_, '_> {
     /// The button of the touch controls shown at `point`, the slot of the active accessory being
-    /// its button.
+    /// its button, and the minimap that of the map.
     fn button(&self, point: Vec2) -> Option<TouchButton> {
         self.buttons
             .iter()
@@ -328,6 +400,12 @@ impl Targets<'_, '_> {
                     .iter()
                     .any(|node| holds(node, point))
                     .then_some(TouchButton::Accessory)
+            })
+            .or_else(|| {
+                self.minimap
+                    .iter()
+                    .any(|node| holds(node, point))
+                    .then_some(TouchButton::Action(GameAction::OpenMap))
             })
     }
 
@@ -410,6 +488,7 @@ pub(super) fn drive_fingers(
         }
         fingers.mode = mode;
         fingers.pointer = None;
+        fingers.quick_moves = false;
         if mode != Mode::Play {
             fingers.more_open = false;
             fingers.zoomed = false;
@@ -432,6 +511,7 @@ pub(super) fn drive_fingers(
     let now = context.time.elapsed();
     let mut taps = Taps::default();
     let mut look = Vec2::ZERO;
+    let points = mode == Mode::Play && context.points();
     fingers.drops_stack = false;
     // the fingers that began to scroll a list in this frame: picking forgets their press
     let mut scrolled: Vec<(u64, Vec2)> = Vec::new();
@@ -476,7 +556,8 @@ pub(super) fn drive_fingers(
             if role == Role::Pinch {
                 // the first finger neither taps nor holds any more
                 for finger in &mut fingers.fingers {
-                    if let Role::Look { press, .. } = &mut finger.role {
+                    if let Role::Look { press, .. } | Role::Pointer { press, .. } = &mut finger.role
+                    {
                         if *press == Press::Pending {
                             *press = Press::Dragged;
                         }
@@ -515,13 +596,16 @@ pub(super) fn drive_fingers(
         finger.travel = finger.travel.max(finger.position.distance(finger.start));
         let along = finger.position - finger.start;
         match &mut finger.role {
-            Role::Look { press, .. } => {
-                // a long press turns at once: it aims at the next block
+            Role::Look { press, points, .. } => {
+                // a long press turns at once: it aims at the next block, which a finger that
+                // points slides to instead
                 let drags = out_of_slop || *press == Press::Long;
-                look += gesture::look_of_drag(before, along, slop, drags) * share;
+                if *press != Press::Long || !*points {
+                    look += gesture::look_of_drag(before, along, slop, drags) * share;
+                }
                 *press = press.advance(Duration::ZERO, 0, finger.travel, slop);
             }
-            Role::Pinch => look += delta * share,
+            Role::Pinch if mode == Mode::Play => look += delta * share,
             Role::Button(kind) if kind.turns_the_view() => {
                 // the wheel of the spells reads the finger from where it landed
                 let drags = out_of_slop || *kind == TouchButton::SpellWheel;
@@ -566,6 +650,10 @@ pub(super) fn drive_fingers(
         if matches!(touch.phase, TouchPhase::Ended | TouchPhase::Canceled) {
             let finger = fingers.fingers.remove(index);
             if touch.phase == TouchPhase::Ended {
+                if points && matches!(finger.role, Role::Look { press, .. } if press.taps()) {
+                    let at = context.pointed(finger.start, window);
+                    fingers.pointed = Some((at, now + TAP_POINTS));
+                }
                 lift(&finger, &context, &mut taps);
             }
         }
@@ -576,11 +664,16 @@ pub(super) fn drive_fingers(
         finger.frames += 1;
         let held_for = now.saturating_sub(finger.landed);
         match &mut finger.role {
-            Role::Look { press, held } => {
+            Role::Look {
+                press,
+                held,
+                points: pointing,
+            } => {
                 let was = *press;
                 *press = press.advance(held_for, finger.frames, finger.travel, slop);
                 if was != Press::Long && *press == Press::Long {
                     *held = Some(gesture::long_press_button(&situation));
+                    *pointing = points;
                     out.haptics.play(Haptic::Click);
                 }
             }
@@ -621,6 +714,8 @@ pub(super) fn drive_fingers(
     let radius = STICK_RADIUS * unit;
     let sprinted = std::mem::take(&mut fingers.sprinting);
     let pinched = fingers.pinch().is_some_and(|spread| spread > PINCH);
+    fingers.lead = None;
+    let mut clicks = false;
     let mut keys: Vec<GameAction> = Vec::new();
     let mut buttons: Vec<MouseButton> = Vec::new();
     for finger in &fingers.fingers {
@@ -628,6 +723,7 @@ pub(super) fn drive_fingers(
             Role::Stick => {
                 let offset = finger.position - finger.centre;
                 keys.extend(gesture::stick_actions(offset, radius));
+                fingers.lead = gesture::stick_lead(offset, radius);
                 // at a helm the key of the sprint sinks: its own button presses it
                 if !helm && gesture::stick_sprints(offset, radius, sprinted) {
                     keys.push(GameAction::Sprint);
@@ -645,7 +741,10 @@ pub(super) fn drive_fingers(
             } => buttons.push(button),
             Role::Button(kind) => match kind.press() {
                 ButtonPress::Held(action) => keys.push(action),
-                ButtonPress::Click(button) => buttons.push(button),
+                ButtonPress::Click(button) => {
+                    buttons.push(button);
+                    clicks = true;
+                }
                 // in flight, Sneak is held to fly down
                 ButtonPress::Own if kind == TouchButton::Sneak && flying => {
                     keys.push(GameAction::FlyDown);
@@ -655,16 +754,47 @@ pub(super) fn drive_fingers(
             _ => {}
         }
     }
+    // the finger that breaks points; the buttons click on what the crosshair is on
+    let pointing = fingers.fingers.iter().find_map(|finger| match finger.role {
+        Role::Look {
+            held: Some(_),
+            points: true,
+            ..
+        } => Some(finger.position),
+        _ => None,
+    });
+    fingers.pointed = match pointing {
+        _ if clicks || mode != Mode::Play => None,
+        Some(at) => Some((context.pointed(at, window), now)),
+        None => fingers.pointed.filter(|&(_, until)| now <= until),
+    };
     if mode == Mode::Play && fingers.sneaking {
         keys.push(GameAction::FlyDown);
     }
     if mode == Mode::Play && (fingers.zoomed || pinched) {
         keys.push(GameAction::Zoom);
     }
-    let keys: Vec<KeyCode> = keys
+    // two fingers on the map zoom it, a step each time they went far enough
+    if mode == Mode::Dialog {
+        let zoom = match fingers.pinch() {
+            Some(spread) if spread > MAP_PINCH => Some(GameAction::MinimapZoomIn),
+            Some(spread) if spread < 1.0 / MAP_PINCH => Some(GameAction::MinimapZoomOut),
+            _ => None,
+        };
+        if let Some(zoom) = zoom {
+            taps.keys.extend(context.key(zoom));
+            for finger in &mut fingers.fingers {
+                finger.centre = finger.position;
+            }
+        }
+    }
+    let mut keys: Vec<KeyCode> = keys
         .into_iter()
         .filter_map(|action| context.key(action))
         .collect();
+    if fingers.quick_moves {
+        keys.push(KeyCode::ShiftLeft);
+    }
     press(&mut fingers.keys, keys, &taps.keys, &mut out.keys);
     press(&mut fingers.buttons, buttons, &taps.buttons, &mut out.mouse);
 
@@ -747,12 +877,16 @@ fn land(
             scrolling: false,
         };
     }
-    if let Some(kind) = targets.button(point) {
+    // the buttons over the game are hidden in a dialog, but Close; the minimap under it is not
+    if let Some(kind) = targets.button(point).filter(|&kind| {
+        mode == Mode::Play || matches!(kind, TouchButton::Close | TouchButton::QuickMove)
+    }) {
         match kind.press() {
             ButtonPress::Tap(action) => taps.keys.extend(context.key(action)),
             ButtonPress::Held(_) | ButtonPress::Click(_) => {}
             ButtonPress::Own => match kind {
                 TouchButton::More => fingers.more_open = !fingers.more_open,
+                TouchButton::QuickMove => fingers.quick_moves = !fingers.quick_moves,
                 // gets off the seat
                 TouchButton::Sneak if context.situation.seat.is_some() => {
                     taps.keys.extend(context.key(GameAction::FlyDown));
@@ -768,7 +902,11 @@ fn land(
     }
     if mode == Mode::Dialog {
         if fingers.has(|role| matches!(role, Role::Pointer { .. })) {
-            return Role::Idle;
+            return if fingers.has(|role| *role == Role::Pinch) {
+                Role::Idle
+            } else {
+                Role::Pinch
+            };
         }
         return Role::Pointer {
             press: Press::Pending,
@@ -797,6 +935,7 @@ fn land(
         return Role::Look {
             press: Press::Pending,
             held: None,
+            points: false,
         };
     }
     if !walks && !fingers.has(|role| *role == Role::Pinch) {
