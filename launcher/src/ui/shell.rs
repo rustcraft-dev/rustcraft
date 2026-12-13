@@ -36,7 +36,12 @@ pub fn window(app: &mut App, ui: &mut Ui) {
             }
             let full = ui.max_rect();
             let side = Rect::from_min_max(full.min, pos2(full.left() + SIDEBAR, full.bottom()));
-            let main = Rect::from_min_max(pos2(side.right(), full.top()), full.max);
+            let mut main = Rect::from_min_max(pos2(side.right(), full.top()), full.max);
+            if app.updater.misplaced {
+                let strip = Rect::from_min_size(main.min, vec2(main.width(), MISPLACED_BANNER));
+                misplaced_banner(app, ui, strip);
+                main.min.y = strip.bottom();
+            }
             sidebar(app, ui, side);
             ui.scope_builder(UiBuilder::new().max_rect(main), |ui| {
                 ui.set_clip_rect(main);
@@ -66,6 +71,31 @@ pub fn window(app: &mut App, ui: &mut Ui) {
                 });
             });
         });
+}
+
+/// The height of the strip over the main area of a `.app` macOS runs from where it cannot update
+/// itself.
+const MISPLACED_BANNER: f32 = 34.0;
+
+/// Asks to drag the launcher into Applications: macOS runs it from its disk image or from a
+/// translocated copy (`paths::misplaced_bundle`).
+fn misplaced_banner(app: &App, ui: &mut Ui, rect: Rect) {
+    ui.painter().rect_filled(rect, 0.0, c::WARN_BG);
+    ui.scope_builder(
+        UiBuilder::new()
+            .max_rect(rect.shrink2(vec2(GUTTER, 0.0)))
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        |ui| {
+            ui.add(
+                egui::Label::new(
+                    RichText::new(app.t.move_to_applications)
+                        .color(c::WARN)
+                        .size(13.0),
+                )
+                .truncate(),
+            );
+        },
+    );
 }
 
 /// What the main area shows: a change of it fades the new page in.
@@ -814,6 +844,10 @@ fn update_row(app: &App) -> UpdateRow {
     let Some(entry) = app.launcher_offered() else {
         return UpdateRow::None;
     };
+    // Moved into Applications, it updates itself: the banner says so
+    if app.updater.misplaced {
+        return UpdateRow::None;
+    }
     if !app.updater.can_replace() {
         return match entry.files.get(&app.updater.platform) {
             Some(file) => UpdateRow::Download(entry.version.clone(), file.url.clone()),

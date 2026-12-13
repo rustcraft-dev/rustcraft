@@ -230,6 +230,7 @@ pub fn install(layout: &Layout, build: &Build, progress: &Progress) -> Result<Pa
             fs::remove_dir_all(&target)?;
         }
         fs::rename(&root, &target)?;
+        clear_quarantine(&target);
         if partial.exists() {
             fs::remove_dir_all(&partial)?;
         }
@@ -337,8 +338,25 @@ pub fn sha256_of(path: &Path) -> io::Result<String> {
     Ok(hex::encode(hasher.finalize()))
 }
 
+/// On macOS, removes `com.apple.quarantine` from `folder` and all it holds. The launcher's
+/// downloads should not carry it, but a launcher that runs under quarantine can pass it on to the
+/// files it writes, and Gatekeeper would then refuse the game, which is not notarized. A failure
+/// is not fatal: the game may start all the same.
+pub fn clear_quarantine(folder: &Path) {
+    if crate::paths::Os::CURRENT != crate::paths::Os::Mac {
+        return;
+    }
+    let _ = std::process::Command::new("xattr")
+        .args(["-dr", "com.apple.quarantine"])
+        .arg(folder)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+}
+
 /// Unpacks a `.tar.gz` or a `.zip`. Both refuse entries that would land outside `into`.
-fn unpack(archive: &Path, into: &Path) -> Result<(), Error> {
+pub fn unpack(archive: &Path, into: &Path) -> Result<(), Error> {
     let name = archive.to_string_lossy();
     if name.ends_with(".zip") {
         let mut zip = zip::ZipArchive::new(fs::File::open(archive)?)
@@ -486,6 +504,16 @@ pub(crate) mod tests {
             build_of(&layout, &build.version).unwrap().world_format,
             build.world_format
         );
+        // The game of a .tar.gz (Linux, macOS) can still be run once unpacked
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(crate::paths::game_binary(&folder))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_ne!(mode & 0o111, 0, "the game lost its execute bits");
+        }
     }
 
     #[cfg(unix)]

@@ -8,12 +8,40 @@ use std::{
 /// Overrides the launcher's folder: the tests and a portable install use it.
 pub const HOME_VARIABLE: &str = "RUSTCRAFT_LAUNCHER_HOME";
 
+/// The systems the launcher knows: what decides its folders and the builds it takes. A function
+/// that depends on it takes one, so that the tests check every system on any machine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Os {
+    Linux,
+    Windows,
+    Mac,
+}
+
+impl Os {
+    /// The system this launcher was built for.
+    pub const CURRENT: Os = if cfg!(windows) {
+        Os::Windows
+    } else if cfg!(target_os = "macos") {
+        Os::Mac
+    } else {
+        Os::Linux
+    };
+}
+
+/// The key of macOS in the index: Apple silicon only. In `launcher.files`, the file is the
+/// launcher's `.app` in a `.tar.gz` (`rustcraft-launcher-macos-aarch64.app.tar.gz`).
+pub const MACOS_PLATFORM: &str = "macos-aarch64";
+
 /// The builds of the CI this launcher can run: an archive is published for each.
 pub fn platform_key() -> &'static str {
-    if cfg!(windows) {
-        "windows-x86_64"
-    } else {
-        "linux-x86_64"
+    platform_key_for(Os::CURRENT)
+}
+
+fn platform_key_for(os: Os) -> &'static str {
+    match os {
+        Os::Linux => "linux-x86_64",
+        Os::Windows => "windows-x86_64",
+        Os::Mac => MACOS_PLATFORM,
     }
 }
 
@@ -36,6 +64,41 @@ fn appimage_with(env: impl Fn(&str) -> Option<OsString>, exe: &Path) -> Option<P
     let var = |key: &str| env(key).filter(|v| !v.is_empty()).map(PathBuf::from);
     let (image, mount) = (var("APPIMAGE")?, var("APPDIR")?);
     (image.is_absolute() && image.is_file() && exe.starts_with(&mount)).then_some(image)
+}
+
+/// The name of the launcher's binary inside its `.app`: `Contents/MacOS/rustcraft-launcher`.
+pub const BUNDLE_BINARY: &str = "rustcraft-launcher";
+
+/// The `.app` this launcher runs from, on macOS: the bundle around `Contents/MacOS/<binary>`. A
+/// bare binary (a developer's build) has none.
+pub fn app_bundle() -> Option<PathBuf> {
+    if Os::CURRENT != Os::Mac {
+        return None;
+    }
+    bundle_of(&std::env::current_exe().ok()?)
+}
+
+/// The `<X>.app` of a binary at `<X>.app/Contents/MacOS/<binary>`.
+pub fn bundle_of(exe: &Path) -> Option<PathBuf> {
+    let macos = exe.parent()?;
+    let contents = macos.parent()?;
+    let app = contents.parent()?;
+    let is_app = app
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("app"));
+    (macos.file_name()? == "MacOS" && contents.file_name()? == "Contents" && is_app)
+        .then(|| app.to_path_buf())
+}
+
+/// Whether macOS runs the `.app` from a place that is not its home: a copy App Translocation
+/// made at a random read-only path (an app opened from Downloads under quarantine), or the disk
+/// image it came in (`/Volumes/...`, read-only). The launcher cannot update itself there, and
+/// asks to be dragged into Applications. A `.app` kept on an external disk it can write is at home.
+pub fn misplaced_bundle(app: &Path, folder_writable: bool) -> bool {
+    let translocated = app
+        .components()
+        .any(|part| part.as_os_str() == "AppTranslocation");
+    translocated || (app.starts_with("/Volumes") && !folder_writable)
 }
 
 /// Keeps the descriptors this process inherited from the processes it starts (close on exec).
@@ -67,18 +130,23 @@ pub fn keep_inherited_descriptors() {
 }
 
 /// The launcher's own folder: `~/.local/share/rustcraft-launcher` on Linux,
-/// `%APPDATA%\rustcraft-launcher` on Windows.
+/// `%APPDATA%\rustcraft-launcher` on Windows, `~/Library/Application Support/rustcraft-launcher`
+/// on macOS.
 pub fn launcher_home() -> PathBuf {
-    home_with(|name| std::env::var_os(name), "rustcraft-launcher")
+    home_with(
+        |name| std::env::var_os(name),
+        Os::CURRENT,
+        "rustcraft-launcher",
+    )
 }
 
-/// The folder the game uses when it is given none: Stable's, so that a player who had the game
-/// before the launcher keeps worlds and settings.
+/// The folder the game uses when it is given none (`crates/rc_core/src/paths.rs`): Stable's, so
+/// that a player who had the game before the launcher keeps worlds and settings.
 pub fn default_game_folder() -> PathBuf {
-    home_with(|name| std::env::var_os(name), "rustcraft")
+    home_with(|name| std::env::var_os(name), Os::CURRENT, "rustcraft")
 }
 
-fn home_with(env: impl Fn(&str) -> Option<OsString>, name: &str) -> PathBuf {
+fn home_with(env: impl Fn(&str) -> Option<OsString>, os: Os, name: &str) -> PathBuf {
     let var = |key: &str| {
         env(key)
             .filter(|value| !value.is_empty())
@@ -89,10 +157,13 @@ fn home_with(env: impl Fn(&str) -> Option<OsString>, name: &str) -> PathBuf {
             return home;
         }
     }
-    let base = if cfg!(windows) {
-        var("APPDATA")
-    } else {
-        var("XDG_DATA_HOME").or_else(|| var("HOME").map(|home| home.join(".local/share")))
+    let base = match os {
+        Os::Windows => var("APPDATA"),
+        // Not XDG_DATA_HOME, which the game does not read on macOS either
+        Os::Mac => var("HOME").map(|home| home.join("Library/Application Support")),
+        Os::Linux => {
+            var("XDG_DATA_HOME").or_else(|| var("HOME").map(|home| home.join(".local/share")))
+        }
     };
     base.unwrap_or_default().join(name)
 }
@@ -155,12 +226,17 @@ mod tests {
     use super::*;
 
     fn with(vars: &[(&str, &str)], name: &str) -> PathBuf {
+        with_on(Os::Linux, vars, name)
+    }
+
+    fn with_on(os: Os, vars: &[(&str, &str)], name: &str) -> PathBuf {
         home_with(
             |key| {
                 vars.iter()
                     .find(|(k, _)| *k == key)
                     .map(|(_, v)| OsString::from(v))
             },
+            os,
             name,
         )
     }
@@ -204,7 +280,6 @@ mod tests {
         assert_eq!(appimage_with(|_| None, &inside), None);
     }
 
-    #[cfg(not(windows))]
     #[test]
     fn the_game_folder_is_the_games_own_default() {
         let vars = [("HOME", "/home/a")];
@@ -214,5 +289,69 @@ mod tests {
         );
         let vars = [("HOME", "/home/a"), ("XDG_DATA_HOME", "/data")];
         assert_eq!(with(&vars, "rustcraft"), PathBuf::from("/data/rustcraft"));
+    }
+
+    #[test]
+    fn on_macos_both_folders_are_in_application_support_whatever_xdg_says() {
+        let vars = [("HOME", "/Users/a"), ("XDG_DATA_HOME", "/data")];
+        let support = PathBuf::from("/Users/a/Library/Application Support");
+        assert_eq!(
+            with_on(Os::Mac, &vars, "rustcraft"),
+            support.join("rustcraft")
+        );
+        assert_eq!(
+            with_on(Os::Mac, &vars, "rustcraft-launcher"),
+            support.join("rustcraft-launcher")
+        );
+        // The override still moves the launcher there
+        let vars = [(HOME_VARIABLE, "/portable"), ("HOME", "/Users/a")];
+        assert_eq!(
+            with_on(Os::Mac, &vars, "rustcraft-launcher"),
+            PathBuf::from("/portable")
+        );
+    }
+
+    #[test]
+    fn each_system_takes_its_own_build_of_the_index() {
+        let keys = [Os::Linux, Os::Windows, Os::Mac].map(platform_key_for);
+        assert_eq!(platform_key_for(Os::Mac), MACOS_PLATFORM);
+        assert!(keys.iter().all(|k| *k != APPIMAGE_PLATFORM));
+        assert!(keys[0] != keys[1] && keys[1] != keys[2] && keys[0] != keys[2]);
+    }
+
+    #[test]
+    fn only_a_binary_in_contents_macos_of_an_app_has_a_bundle() {
+        let app = Path::new("/Applications/Rustcraft Launcher.app");
+        let exe = app.join("Contents/MacOS").join(BUNDLE_BINARY);
+        assert_eq!(bundle_of(&exe), Some(app.to_path_buf()));
+        assert_eq!(
+            bundle_of(Path::new("/usr/local/bin/rustcraft-launcher")),
+            None
+        );
+        // A folder named like a bundle's, but not in an .app
+        assert_eq!(
+            bundle_of(Path::new("/Users/a/Contents/MacOS/rustcraft-launcher")),
+            None
+        );
+        assert_eq!(bundle_of(Path::new("rustcraft-launcher")), None);
+    }
+
+    #[test]
+    fn a_translocated_app_or_one_run_from_its_disk_image_is_misplaced() {
+        let translocated = Path::new(
+            "/private/var/folders/x1/abc/T/AppTranslocation/1F2E/d/Rustcraft Launcher.app",
+        );
+        assert!(misplaced_bundle(translocated, false));
+        assert!(misplaced_bundle(translocated, true));
+        let image = Path::new("/Volumes/Rustcraft Launcher/Rustcraft Launcher.app");
+        assert!(misplaced_bundle(image, false));
+        // On an external disk the player writes to, it updates itself
+        assert!(!misplaced_bundle(image, true));
+        let home = Path::new("/Applications/Rustcraft Launcher.app");
+        assert!(!misplaced_bundle(home, true));
+        assert!(!misplaced_bundle(
+            Path::new("/Users/a/Applications/Rustcraft Launcher.app"),
+            true
+        ));
     }
 }

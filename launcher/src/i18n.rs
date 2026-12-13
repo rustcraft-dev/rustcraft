@@ -50,6 +50,7 @@ texts! {
     auto_update: "Update the launcher automatically", "Mettre à jour le launcher automatiquement";
     auto_update_hint: "At start, a new launcher is downloaded, checked and opened in place of this one. Off, it is only offered.", "Au démarrage, un nouveau launcher est téléchargé, vérifié et ouvert à la place de celui-ci. Désactivé, il est seulement proposé.";
     auto_update_unavailable: "This launcher cannot replace itself (a build of a developer, or a folder it cannot write): new launchers are only offered.", "Ce launcher ne peut pas se remplacer (build de développement, ou dossier non modifiable) : les nouveaux launchers sont seulement proposés.";
+    move_to_applications: "Drag Rustcraft Launcher into Applications, then open it from there: run from here, it cannot update itself.", "Glissez Rustcraft Launcher dans Applications, puis ouvrez-le de là : lancé d'ici, il ne peut pas se mettre à jour.";
     offline: "Offline: last known versions", "Hors ligne : dernières versions connues";
     play: "PLAY", "JOUER";
     install: "INSTALL", "INSTALLER";

@@ -163,6 +163,7 @@ pub fn poll(app: &mut App, ctx: &egui::Context) {
                 handoff: Some(handoff),
             }),
             Outcome::Ready => {
+                app.updater.settle();
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 Some(Phase::Restarting {
                     version,
