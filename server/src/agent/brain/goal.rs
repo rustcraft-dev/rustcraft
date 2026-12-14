@@ -549,6 +549,10 @@ impl Skill for Pursue {
         step
     }
 
+    fn saved(&self) -> Option<super::saved::SavedTask> {
+        Some(super::saved::SavedTask::of_goal(self.goal))
+    }
+
     fn progress(&self) -> String {
         let board = lock(&self.board);
         match &board.state {
@@ -872,6 +876,70 @@ impl Goals {
         }))
     }
 
+    /// Takes up again the tasks saved with the world for the bodies that came back
+    /// (`Bodies::take_restores`): the goals planned again from what the body holds now, the
+    /// builds of the blocks they still lay. A task that cannot be taken up is told and dropped.
+    pub fn restore(
+        &mut self,
+        bodies: &mut Bodies,
+        world_map: &mut ServerWorldMap,
+        host: Option<PlayerId>,
+    ) {
+        let Some(host) = host else {
+            return;
+        };
+        for (body, tasks) in bodies.take_restores() {
+            let mut taken = Vec::new();
+            for (index, task) in tasks.iter().enumerate() {
+                let answer = if let Some(order) = task.goal_order() {
+                    if index == 0 {
+                        self.start(bodies, world_map, host, body, order)
+                    } else {
+                        // a goal behind another task waits its turn
+                        match order.goal() {
+                            Ok(goal) => {
+                                let board = SharedBoard::new(Mutex::new(Board::default()));
+                                bodies
+                                    .brain_mut(body)
+                                    .push_back(Box::new(Pursue::new(goal, board.clone())));
+                                self.boards.insert(body, board);
+                                ok(json!({}))
+                            }
+                            Err(why) => error(why),
+                        }
+                    }
+                } else if let Some(shapes) = task.build_shapes() {
+                    bodies.order(
+                        world_map,
+                        host,
+                        body,
+                        crate::agent::body::Order::Build { shapes },
+                        index > 0,
+                    )
+                } else {
+                    continue;
+                };
+                match answer.get("error") {
+                    Some(why) => bodies.brain_mut(body).emit(BodyEvent::Goal {
+                        news: format!(
+                            "the saved task ({}) could not be taken up again: {why}",
+                            task.describe()
+                        ),
+                    }),
+                    None => taken.push(task.describe()),
+                }
+            }
+            if !taken.is_empty() {
+                bodies.brain_mut(body).emit(BodyEvent::Goal {
+                    news: format!(
+                        "taken up again where the world was left: {}",
+                        taken.join(", ")
+                    ),
+                });
+            }
+        }
+    }
+
     /// The quest card the game of `host` shows: the goal of the body whose hand Claude holds,
     /// else of the Claude player, else of an agent's body; none while no body plays one.
     pub fn quest(
@@ -1055,4 +1123,4 @@ pub fn tools(agent: bool) -> Vec<Value> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

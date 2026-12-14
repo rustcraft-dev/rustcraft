@@ -31,6 +31,7 @@ use super::api::{self, error, ok};
 use super::brain::build::{self, BuildSkill};
 use super::brain::instincts::{After, Doctrine, Posture};
 use super::brain::memory::{MemoryKind, WorldMemory};
+use super::brain::saved::{SavedQueues, SavedTask};
 use super::brain::skill::{Skill, SkillCtx, Step};
 use super::brain::{BodyEvent, Brain};
 use super::http::Reply;
@@ -534,6 +535,12 @@ pub struct Bodies {
     now: u64,
     /// What happened to the bodies, not yet told to Claude.
     events: Vec<(Body, BodyEvent)>,
+    /// The long tasks of the queues of the bodies, saved with the world.
+    queues: SavedQueues,
+    /// The queues as they were last saved or loaded.
+    queues_saved: SavedQueues,
+    /// The saved tasks of the bodies that came back, to take up again (`Goals::restore`).
+    restores: Vec<(Body, Vec<SavedTask>)>,
 }
 
 impl Default for Bodies {
@@ -554,6 +561,9 @@ impl Default for Bodies {
             board_saved: TeamBoard::default(),
             now: 0,
             events: Vec::new(),
+            queues: SavedQueues::default(),
+            queues_saved: SavedQueues::default(),
+            restores: Vec::new(),
         }
     }
 }
@@ -640,15 +650,57 @@ impl Bodies {
         self.memory = dir.as_deref().map(WorldMemory::load).unwrap_or_default();
         self.board = dir.as_deref().map(TeamBoard::load).unwrap_or_default();
         self.board_saved = self.board.clone();
+        self.queues = dir.as_deref().map(SavedQueues::load).unwrap_or_default();
+        self.queues_saved = self.queues.clone();
         self.memory_dir = dir;
         self.memory_changed = false;
     }
 
+    /// Keeps the long tasks of the queue of `body` (the Claude player, the player whose hand
+    /// Claude holds) for the next save: what it is still doing when the world closes.
+    fn snapshot_queue(&mut self, body: Body) {
+        let present = match body {
+            Body::Claude => self.claude.is_some(),
+            Body::Player => self.piloting,
+            Body::Agent(_) | Body::Own => false,
+        };
+        if !present {
+            return;
+        }
+        let tasks: Vec<SavedTask> = self
+            .brain(body)
+            .queue()
+            .filter_map(|skill| skill.saved())
+            .collect();
+        self.queues.set(&body.name(), tasks);
+    }
+
+    /// The saved tasks of the bodies that came back, to take up again.
+    pub fn take_restores(&mut self) -> Vec<(Body, Vec<SavedTask>)> {
+        std::mem::take(&mut self.restores)
+    }
+
+    /// The tasks saved for `body` when the world closed, to take up now it is back.
+    fn restore_queue(&mut self, body: Body) {
+        let tasks = self.queues.take(&body.name());
+        if !tasks.is_empty() {
+            self.restores.push((body, tasks));
+        }
+    }
+
     /// Saves the memory of the bodies and the board of the team, those that changed.
     pub fn save_memory(&mut self) {
+        self.snapshot_queue(Body::Claude);
+        self.snapshot_queue(Body::Player);
         let Some(dir) = &self.memory_dir else {
             return;
         };
+        if self.queues != self.queues_saved {
+            if let Err(err) = self.queues.save(dir) {
+                bevy::log::warn!("The queues of Claude's bodies could not be saved: {err}");
+            }
+            self.queues_saved = self.queues.clone();
+        }
         if self.memory_changed {
             if let Err(err) = self.memory.save(dir) {
                 bevy::log::warn!("The memory of Claude's bodies could not be saved: {err}");
@@ -705,17 +757,26 @@ impl Bodies {
                 self.piloting = true;
                 self.taken_back = false;
                 self.forget(Body::Player);
+                self.restore_queue(Body::Player);
                 (ok(json!({})), Some(Told::Piloting(true)))
             }
             (Body::Player, Control::GiveBack) => match self.let_go(world_map, host) {
-                true => (ok(json!({})), Some(Told::Piloting(false))),
+                true => {
+                    // given back on purpose: nothing waits for the next time
+                    self.queues.set(&Body::Player.name(), Vec::new());
+                    (ok(json!({})), Some(Told::Piloting(false)))
+                }
                 false => (error("you do not hold the hand of the player"), None),
             },
             (Body::Claude, Control::Spawn) => (self.spawn(world_map, host), None),
-            (Body::Claude, Control::Dismiss) => match self.dismiss(world_map) {
-                true => (ok(json!({})), None),
-                false => (error("there is no Claude player"), None),
-            },
+            (Body::Claude, Control::Dismiss) => {
+                // dismissed on purpose: nothing waits for the next time
+                self.queues.set(&Body::Claude.name(), Vec::new());
+                match self.dismiss(world_map) {
+                    true => (ok(json!({})), None),
+                    false => (error("there is no Claude player"), None),
+                }
+            }
             (body, Control::Stop) => match self.player_of(body, host) {
                 Ok(id) => {
                     let brain = self.brain_mut(body);
@@ -799,6 +860,7 @@ impl Bodies {
                 world_map.bots.set_style(id, self.style);
                 self.claude = Some(id);
                 self.forget(Body::Claude);
+                self.restore_queue(Body::Claude);
                 if self
                     .memory
                     .nearest(MemoryKind::Base, feet.as_ivec3())
@@ -836,10 +898,15 @@ impl Bodies {
     /// Lets go of everything as the bridge closes: the hand of `host`, the Claude player, the
     /// waits; the memory is saved.
     pub fn close(&mut self, world_map: &mut ServerWorldMap, host: Option<PlayerId>) {
+        // what the bodies were doing is kept for when they come back
+        self.snapshot_queue(Body::Claude);
+        self.snapshot_queue(Body::Player);
+        let queues = self.queues.clone();
         if let Some(host) = host {
             self.let_go(world_map, host);
         }
         self.dismiss(world_map);
+        self.queues = queues;
         for (reply, _, _) in self.waits.drain(..) {
             reply.send(error("the bridge closed"));
         }
@@ -1072,6 +1139,8 @@ impl Bodies {
         self.now += 1;
         // the player left: its hand was let go with it
         if self.piloting && host.is_none_or(|host| !world_map.bots.is_piloted(host)) {
+            // what it was doing waits for the hand to be taken again
+            self.snapshot_queue(Body::Player);
             self.piloting = false;
             self.brain_mut(Body::Player).stop("the player left");
         }

@@ -229,23 +229,17 @@ fn felling_a_tree_picks_up_its_logs() {
     assert!(count(&map(&app).players[&id], item) >= wanted);
 }
 
-/// The bug caught: a craft that needs a crafting table done without one, or a table laid and
-/// left behind. From logs alone, the crafts of the plan of a pickaxe make it, laying a table
-/// for the recipes that need one and picking it up after.
-#[test]
-fn crafting_a_pickaxe_from_logs_lays_a_table_and_makes_it() {
-    let (log, _, item) = a_tree();
-    let _ = log;
-    let (mut app, id) = world(|_| {});
-    give(&mut app, id, item, 16);
+/// The crafts that make a pickaxe from the logs the body holds: the pickaxe of the lowest level
+/// whose plan is made of crafts only, and the plan.
+fn a_pickaxe_from_logs(app: &App, id: PlayerId) -> (ItemId, Vec<PlanStep>) {
     let mut state = PlanState::new(
-        &map(&app).players[&id].inventory,
+        &map(app).players[&id].inventory,
         GameMode::Survival,
-        feet_of(&app, id).y,
+        feet_of(app, id).y,
     );
     state.surface_y = state.y;
-    // the pickaxe of the lowest level whose plan from the logs is made of crafts only
-    let (pickaxe, plan) = ItemId::all()
+    state.roofed = false;
+    ItemId::all()
         .filter(|item| {
             item.tool()
                 .is_some_and(|tool| tool.kind == shared::world::ToolKind::Pickaxe)
@@ -259,20 +253,21 @@ fn crafting_a_pickaxe_from_logs_lays_a_table_and_makes_it() {
                 &state,
             )
             .ok()?;
-            plan.steps
-                .iter()
-                .all(|step| matches!(step, PlanStep::Craft { .. }))
-                .then_some((pickaxe, plan))
+            // a pickaxe already held needs no craft: not the one to make
+            (!plan.steps.is_empty()
+                && plan
+                    .steps
+                    .iter()
+                    .all(|step| matches!(step, PlanStep::Craft { .. })))
+            .then_some((pickaxe, plan.steps))
         })
-        .min_by_key(|(_, plan)| plan.steps.len())
-        .expect("a pickaxe is crafted from logs");
-    assert!(
-        plan.steps
-            .iter()
-            .any(|step| matches!(step, PlanStep::Craft { table: true, .. })),
-        "a pickaxe needs a crafting table"
-    );
-    for step in plan.steps {
+        .min_by_key(|(_, steps)| steps.len())
+        .expect("a pickaxe is crafted from logs")
+}
+
+/// Plays the crafts of `steps`, each to its end.
+fn play_crafts(app: &mut App, id: PlayerId, steps: Vec<PlanStep>) {
+    for step in steps {
         let PlanStep::Craft {
             recipe,
             times,
@@ -283,9 +278,27 @@ fn crafting_a_pickaxe_from_logs_lays_a_table_and_makes_it() {
             unreachable!()
         };
         let mut craft = Craft::new(recipe, times, table);
-        let end = play(&mut app, id, &mut craft, 20 * 60, |_| {});
+        let end = play(app, id, &mut craft, 20 * 60, |_| {});
         assert_eq!(end, End::Done, "{}", craft.progress());
     }
+}
+
+/// The bug caught: a craft that needs a crafting table done without one, or a table laid and
+/// left behind. From logs alone, the crafts of the plan of a pickaxe make it, laying a table
+/// for the recipes that need one and picking it up after.
+#[test]
+fn crafting_a_pickaxe_from_logs_lays_a_table_and_makes_it() {
+    let (_, _, item) = a_tree();
+    let (mut app, id) = world(|_| {});
+    give(&mut app, id, item, 16);
+    let (pickaxe, steps) = a_pickaxe_from_logs(&app, id);
+    assert!(
+        steps
+            .iter()
+            .any(|step| matches!(step, PlanStep::Craft { table: true, .. })),
+        "a pickaxe needs a crafting table"
+    );
+    play_crafts(&mut app, id, steps);
     let player = &map(&app).players[&id];
     assert!(count(player, pickaxe) >= 1, "the pickaxe is held");
     assert!(
@@ -300,6 +313,50 @@ fn crafting_a_pickaxe_from_logs_lays_a_table_and_makes_it() {
         !around.contains(&BlockId::CraftingTable),
         "no table left behind"
     );
+}
+
+/// The bug caught: deep in a mine, "no crafting_table could be laid near the body": the body
+/// in a corridor of rock, or at the bottom of a pit with no room at all around it, found no
+/// cell for its table, or one it could not lay in, and the goal stalled there. Wherever it
+/// stands underground, it lays its table (digging a niche for it if it must), crafts, and
+/// takes the table back.
+#[test]
+fn a_crafting_table_is_laid_in_a_corridor_and_at_the_bottom_of_a_pit() {
+    let (_, _, item) = a_tree();
+    // a dead end of a corridor of one by two, and a pit of one cell
+    for (name, dig) in [
+        (
+            "corridor",
+            (-6..=0)
+                .flat_map(|x| [IVec3::new(x, -10, 0), IVec3::new(x, -9, 0)])
+                .collect::<Vec<_>>(),
+        ),
+        ("pit", vec![IVec3::new(0, -10, 0), IVec3::new(0, -9, 0)]),
+    ] {
+        let (mut app, id) = world(|chunks| {
+            for cell in &dig {
+                chunks.remove_block(*cell);
+            }
+        });
+        {
+            let mut world_map = app.world_mut().resource_mut::<ServerWorldMap>();
+            let player = world_map.players.get_mut(&id).expect("the bot");
+            player.position = Vec3::new(0.5, -10.0 + player.height / 2.0, 0.5);
+        }
+        app.update();
+        give(&mut app, id, item, 16);
+        // the plan before the pickaxe that digs a niche: with it held, any pickaxe is had
+        let (pickaxe, steps) = a_pickaxe_from_logs(&app, id);
+        give(&mut app, id, stone_pickaxe(), 1);
+        let held = count(&map(&app).players[&id], pickaxe);
+        play_crafts(&mut app, id, steps);
+        let player = &map(&app).players[&id];
+        assert!(count(player, pickaxe) > held, "{name}: the pickaxe is made");
+        assert!(
+            count(player, ItemId::CraftingTable) >= 1,
+            "{name}: the table was taken back"
+        );
+    }
 }
 
 /// The bug caught: a furnace loaded with all the fuel held, or what it made left in it. A body
@@ -449,4 +506,46 @@ fn a_shelter_closes_around_the_body_then_opens_a_way_out() {
             || clear([here + *side + IVec3::Y, here + *side + IVec3::Y * 2])
     });
     assert!(open, "no way out");
+}
+
+/// The bug caught: the weapon chosen by the damage of one blow, so that a heavy axe that strikes
+/// hard and slowly was taken over a quick blade that deals more in a second, and a pack wore
+/// the body down. Of two items held, the one that deals more in a second is the weapon.
+#[test]
+fn the_weapon_is_the_item_that_deals_the_most_in_a_second() {
+    use super::{damage_per_second, weapon};
+    let weapons: Vec<ItemId> = ItemId::all()
+        .filter(|item| item.get_max_stack() == 1 && item.attack_damage() > 1)
+        .collect();
+    // a pair where the hardest blow is not the most in a second, if the content has one; else
+    // any two that differ
+    let pair = weapons
+        .iter()
+        .flat_map(|a| weapons.iter().map(move |b| (*a, *b)))
+        .find(|(a, b)| {
+            a.attack_damage() > b.attack_damage() && damage_per_second(*a) < damage_per_second(*b)
+        })
+        .or_else(|| {
+            weapons
+                .iter()
+                .flat_map(|a| weapons.iter().map(move |b| (*a, *b)))
+                .find(|(a, b)| damage_per_second(*a) < damage_per_second(*b))
+        });
+    let Some((slower, quicker)) = pair else {
+        return;
+    };
+    let (mut app, id) = world(|_| {});
+    give(&mut app, id, slower, 1);
+    give(&mut app, id, quicker, 1);
+    let player = &map(&app).players[&id];
+    let slot = weapon(player).expect("a weapon is held");
+    assert_eq!(
+        player.inventory.inner[&slot].item_id,
+        quicker,
+        "{} ({} a second) was taken over {} ({} a second)",
+        slower.name(),
+        damage_per_second(slower),
+        quicker.name(),
+        damage_per_second(quicker)
+    );
 }

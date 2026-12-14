@@ -56,4 +56,9 @@ pub trait Skill: Send + Sync {
     fn remaining_cells(&self) -> Vec<(bevy::math::IVec3, shared::world::BlockId)> {
         Vec::new()
     }
+    /// What of the task is saved with the world, to take it up again when the body comes back:
+    /// none for a gesture, which is not worth keeping.
+    fn saved(&self) -> Option<super::saved::SavedTask> {
+        None
+    }
 }

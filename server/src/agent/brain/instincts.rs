@@ -51,13 +51,17 @@ const ZIG_TICKS: u64 = 15;
 const RETREAT_PILLAR: i32 = 3;
 /// How much health over the threshold of retreat a body on its pillar waits for before it
 /// comes down while hostiles are near.
-const RECOVERY: u32 = 8;
+pub(crate) const RECOVERY: u32 = 8;
 /// How long a body healing on its pillar sees no hostile near before it comes down unhealed, in
 /// ticks: long, as those at the foot of the pillar are hidden by its edge (it would come down
 /// into them).
 const CALM_TICKS: u32 = TICKS_PER_SECOND as u32 * 30;
 /// The most health of a player.
 const MAX_HEALTH: u32 = 20;
+/// How many hostiles hunting a body at once are a pack: it does not fight one down to its
+/// threshold of retreat, it retreats while it still has health to climb (`RECOVERY` over the
+/// threshold), as the blows of a pack fall faster than a body heals.
+pub const PACK: usize = 3;
 /// How near to the line of a blow a player or a tamed animal stops it, in blocks.
 const LINE_OF_FIRE: f32 = 0.8;
 /// How far a body steps aside to clear its line of fire, in blocks.
@@ -184,6 +188,9 @@ pub struct Instincts {
     /// Whether it comes down its pillar: once begun, it goes down to the ground (a body two
     /// blocks up is in the reach of what strikes in melee).
     descending: bool,
+    /// Whether it went up its pillar before a pack: healed, it still waits for the pack to go
+    /// (coming down into it, it would be worn down again and again).
+    from_pack: bool,
 }
 
 /// A hostile a body sees.
@@ -337,8 +344,11 @@ impl Instincts {
             .iter()
             .filter(|foe| foe.distance <= DANGER)
             .min_by(|a, b| a.distance.total_cmp(&b.distance));
-        let low = player.health <= doctrine.retreat;
+        let pack = threats.len() >= PACK;
+        let pack_retreat = (doctrine.retreat + RECOVERY).min(MAX_HEALTH - 1);
+        let low = player.health <= doctrine.retreat || (pack && player.health <= pack_retreat);
         if let (true, Some(foe)) = (low, danger) {
+            self.from_pack |= pack;
             // a meal begun up the pillar goes on there
             if !self.on_pillar(player) {
                 self.eating = None;
@@ -352,7 +362,8 @@ impl Instincts {
                 None => self.calm_ticks + 1,
             };
             let healed = player.health >= (doctrine.retreat + RECOVERY).min(MAX_HEALTH);
-            self.descending |= healed || self.calm_ticks >= CALM_TICKS;
+            // before a pack, healed is not enough: it waits for the pack to be gone a while
+            self.descending |= (healed && !self.from_pack) || self.calm_ticks >= CALM_TICKS;
             if !self.descending {
                 return Reaction::Act(self.wait_up(player, danger.map(|foe| foe.mob.position)));
             }
@@ -363,6 +374,7 @@ impl Instincts {
             self.pillar_base = None;
             self.up_to_heal = false;
             self.descending = false;
+            self.from_pack = false;
         }
         if !threats.is_empty() && doctrine.posture == Posture::Flee {
             let nearest = nearest(&threats);
@@ -597,10 +609,12 @@ fn seen_foes<'a>(ctx: &'a SkillCtx, player: &Player, doctrine: &Doctrine) -> Vec
         .collect()
 }
 
-/// The slot of the weapon `player` fights with: that of the doctrine, else the item that
-/// strikes hardest, if it strikes harder than a hand.
+/// The slot of the weapon `player` fights with: that of the doctrine, else the item that deals
+/// the most damage in a second (`damage_per_second`: a slow axe that strikes hard loses to a
+/// quick sword), if it deals more than a hand.
 fn best_weapon(player: &Player, doctrine: &Doctrine) -> Option<u32> {
-    let hand = ItemId::attack_damage(&ItemId::Dirt);
+    use super::skills::{damage_per_second, hand_per_second};
+    let hand = hand_per_second();
     let mut slots: Vec<(&u32, &shared::world::ItemStack)> = player
         .inventory
         .inner
@@ -615,8 +629,13 @@ fn best_weapon(player: &Player, doctrine: &Doctrine) -> Option<u32> {
     }
     slots
         .iter()
-        .filter(|(_, stack)| stack.item_id.attack_damage() > hand)
-        .max_by_key(|(slot, stack)| (stack.item_id.attack_damage(), std::cmp::Reverse(**slot)))
+        .filter(|(_, stack)| damage_per_second(stack.item_id) > hand)
+        .max_by_key(|(slot, stack)| {
+            (
+                (damage_per_second(stack.item_id) * 100.0) as u32,
+                std::cmp::Reverse(**slot),
+            )
+        })
         .map(|(slot, _)| **slot)
 }
 

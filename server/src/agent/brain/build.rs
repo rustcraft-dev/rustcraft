@@ -865,6 +865,20 @@ impl Skill for BuildSkill {
     fn remaining_cells(&self) -> Vec<(IVec3, BlockId)> {
         self.remaining()
     }
+
+    fn saved(&self) -> Option<super::saved::SavedTask> {
+        let cells: Vec<super::saved::SavedCell> = self
+            .remaining()
+            .into_iter()
+            .filter_map(|(at, block)| {
+                Some(super::saved::SavedCell {
+                    at: at.to_array(),
+                    block: block.name()?.to_string(),
+                })
+            })
+            .collect();
+        (!cells.is_empty()).then_some(super::saved::SavedTask::Build { cells })
+    }
 }
 
 #[cfg(test)]

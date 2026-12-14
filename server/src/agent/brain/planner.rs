@@ -923,10 +923,27 @@ impl Planner<'_> {
     }
 
     /// Sends the body to the heights `block` is found at, or back up for a block of the surface.
+    /// A block of the depths none of which is known is looked for underground, under the
+    /// surface: the range of heights of an ore may hold the surface (iron is found up to the
+    /// hills), but the ore there is buried out of sight, and a body walking the ground for it
+    /// never finds it.
     fn go_to_height_of(&mut self, block: BlockId) {
         match self.estimates.heights.get(&block) {
-            Some(Some((lowest, highest))) if !(*lowest..=*highest).contains(&self.state.y) => {
-                let y = target_height(*lowest, *highest);
+            Some(Some((lowest, highest))) => {
+                let (lowest, highest) = (*lowest, *highest);
+                let in_range = (lowest..=highest).contains(&self.state.y);
+                let underground =
+                    self.state.roofed || self.state.y <= self.state.surface_y - UNDERGROUND;
+                let known = self.estimates.known.contains(&block);
+                if in_range && (underground || known) {
+                    return;
+                }
+                let Some(y) = ore_depth(lowest, highest, self.state.surface_y) else {
+                    return;
+                };
+                if y == self.state.y {
+                    return;
+                }
                 self.steps.push(PlanStep::Reach { y });
                 self.state.y = y;
                 self.state.roofed = true;
@@ -952,6 +969,17 @@ impl Planner<'_> {
 /// from the bottom, clear of the lowest layers.
 pub fn target_height(lowest: i32, highest: i32) -> i32 {
     lowest + (highest - lowest) / 3
+}
+
+/// How far under the surface a body digs at least to look for an ore none of which it knows.
+pub const DIG_UNDER: i32 = 8;
+
+/// The height a body digs down to for an ore found from `lowest` to `highest`, the surface at
+/// `surface`: `target_height`, and always `DIG_UNDER` under the surface, never under the ore's
+/// lowest layer. None when the ore lies only above that: it is found at the surface, if at all.
+pub fn ore_depth(lowest: i32, highest: i32, surface: i32) -> Option<i32> {
+    let y = target_height(lowest, highest).min(surface - DIG_UNDER);
+    (y >= lowest).then_some(y)
 }
 
 #[cfg(test)]
@@ -1190,6 +1218,75 @@ mod tests {
                 _ => {}
             }
         }
+    }
+
+    /// The bug caught: iron is found up to the hills, so a body on the ground was "at its
+    /// heights" and walked the surface for an ore buried out of sight. An ore none of which is
+    /// known is looked for under the surface, wherever the surface stands in its range.
+    #[test]
+    fn an_ore_none_of_which_is_known_is_looked_for_under_the_surface() {
+        for ore in ORES.iter() {
+            let item = ore.block.get_drop_table().first().map(|(_, item, _)| *item);
+            let Some(item) = item else { continue };
+            // the surface inside the range of the ore, high enough to dig under
+            let surface = (ore.highest - 1).max(ore.lowest + DIG_UNDER + 1);
+            if !(ore.lowest..=ore.highest).contains(&surface) {
+                continue;
+            }
+            let state = PlanState {
+                y: surface,
+                surface_y: surface,
+                ..Default::default()
+            };
+            let Ok(plan) = plan(Goal::Have { item, count: 1 }, &state) else {
+                continue;
+            };
+            let mut y = state.y;
+            for step in &plan.steps {
+                match step {
+                    PlanStep::Reach { y: to } => y = *to,
+                    PlanStep::Gather { block, .. } if *block == ore.block => {
+                        assert!(
+                            y <= surface - DIG_UNDER,
+                            "{} is looked for at y {y}, the surface at {surface}: {:#?}",
+                            step.describe(),
+                            plan.steps
+                        );
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    /// The same body, once it knows where such an ore lies near, mines it where it stands.
+    #[test]
+    fn an_ore_the_body_knows_of_in_its_range_is_mined_without_going_down() {
+        let iron = ORES
+            .iter()
+            .find(|ore| ore.highest - ore.lowest > DIG_UNDER * 2)
+            .expect("an ore with a wide range");
+        let Some((_, item, _)) = iron.block.get_drop_table().first().copied() else {
+            return;
+        };
+        let surface = iron.highest - 1;
+        let mut state = PlanState {
+            y: surface,
+            surface_y: surface,
+            ..Default::default()
+        };
+        state.known_blocks.insert(iron.block);
+        let plan = plan(Goal::Have { item, count: 1 }, &state).expect("a plan");
+        let before_it = plan.steps.iter().take_while(
+            |step| !matches!(step, PlanStep::Gather { block, .. } if *block == iron.block),
+        );
+        assert!(
+            !before_it
+                .clone()
+                .any(|step| matches!(step, PlanStep::Reach { y } if *y < surface)),
+            "{:#?}",
+            plan.steps
+        );
     }
 
     #[test]

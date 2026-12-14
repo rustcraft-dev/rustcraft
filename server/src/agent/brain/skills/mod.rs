@@ -201,12 +201,31 @@ pub fn tool_for(player: &Player, block: BlockId) -> Result<Option<u32>, String> 
     }
 }
 
-/// The best weapon held: the item that strikes hardest.
+/// The damage a body deals in a second striking with `item`, a full blow each time its weapon
+/// is recharged (a bot holds the button: a held button swings at each full recharge). A heavy
+/// axe that strikes hard but slowly may deal less than a quick sword.
+pub fn damage_per_second(item: ItemId) -> f32 {
+    use shared::players::melee::WeaponClass;
+    let recharge = WeaponClass::of(Some(item)).recharge_ms().max(1) as f32;
+    item.attack_damage() as f32 * 1000.0 / recharge
+}
+
+/// What a bare hand deals in a second: an item that does no better is no weapon.
+pub fn hand_per_second() -> f32 {
+    use shared::players::melee::WeaponClass;
+    // a block in hand strikes as the hand does
+    let recharge = WeaponClass::of(None).recharge_ms().max(1) as f32;
+    ItemId::Dirt.attack_damage() as f32 * 1000.0 / recharge
+}
+
+/// The best weapon held: the item that deals the most damage in a second.
 pub fn weapon(player: &Player) -> Option<u32> {
+    let hand = hand_per_second();
     slot_of(
         player,
-        |item| item.attack_damage() > 1,
-        |item| item.attack_damage() as i32,
+        |item| damage_per_second(item) > hand,
+        // in hundredths, to rank them
+        |item| (damage_per_second(item) * 100.0) as i32,
     )
 }
 
@@ -272,28 +291,72 @@ pub fn go_orders(to: Vec3, slot: Option<u32>) -> BotOrders {
     }
 }
 
-/// An empty cell beside the body, on solid ground, out of its own cells, to lay a station in.
-pub fn spot_beside(chunks: &ChunkMap, player: &Player) -> Option<IVec3> {
+/// The cells around the feet of a body a station may go in, the nearest after those two steps
+/// away (out of the way of its feet).
+const AROUND: [IVec3; 12] = [
+    IVec3::new(2, 0, 0),
+    IVec3::new(-2, 0, 0),
+    IVec3::new(0, 0, 2),
+    IVec3::new(0, 0, -2),
+    IVec3::new(1, 0, 1),
+    IVec3::new(-1, 0, 1),
+    IVec3::new(1, 0, -1),
+    IVec3::new(-1, 0, -1),
+    IVec3::new(1, 0, 0),
+    IVec3::new(-1, 0, 0),
+    IVec3::new(0, 0, 1),
+    IVec3::new(0, 0, -1),
+];
+
+/// Whether the box of `player` overlaps `cell`: a block cannot be laid there.
+pub fn overlaps(player: &Player, cell: IVec3) -> bool {
+    let feet = feet(player);
+    let half = player.width / 2.0;
+    let low = cell.as_vec3();
+    feet.x + half > low.x
+        && feet.x - half < low.x + 1.0
+        && feet.z + half > low.z
+        && feet.z - half < low.z + 1.0
+        && feet.y < low.y + 1.0
+        && feet.y + player.height > low.y
+}
+
+/// An empty cell beside the body, on solid ground, clear of its box, in its reach, with a face
+/// its eyes see to lay a block against, and not in `refused`: to lay a station in.
+pub fn spot_beside(chunks: &ChunkMap, player: &Player, refused: &[IVec3]) -> Option<IVec3> {
     let at = feet_cell(player);
-    let around = [
-        IVec3::new(2, 0, 0),
-        IVec3::new(-2, 0, 0),
-        IVec3::new(0, 0, 2),
-        IVec3::new(0, 0, -2),
-        IVec3::new(1, 0, 1),
-        IVec3::new(-1, 0, 1),
-        IVec3::new(1, 0, -1),
-        IVec3::new(-1, 0, -1),
-        IVec3::new(1, 0, 0),
-        IVec3::new(-1, 0, 0),
-        IVec3::new(0, 0, 1),
-        IVec3::new(0, 0, -1),
-    ];
-    around.into_iter().map(|step| at + step).find(|cell| {
-        block_at(chunks, *cell).is_none()
+    let eyes = player.standing_eyes();
+    AROUND.into_iter().map(|step| at + step).find(|cell| {
+        !refused.contains(cell)
+            && block_at(chunks, *cell).is_none()
             && is_solid(chunks, *cell - IVec3::Y)
             && !is_liquid(chunks, *cell - IVec3::Y)
+            && !overlaps(player, *cell)
+            && in_reach(player, *cell)
+            && crate::bots::sees_a_face_to_lay(chunks, *cell, eyes, None)
     })
+}
+
+/// A cell of rock beside the feet of the body to dig a niche in for a station, when no cell
+/// beside it is empty: solid, on solid ground, not opening onto a liquid, and not in `refused`.
+pub fn niche_beside(chunks: &ChunkMap, player: &Player, refused: &[IVec3]) -> Option<IVec3> {
+    let at = feet_cell(player);
+    let support = support_cells(player);
+    ACROSS
+        .into_iter()
+        .chain(ACROSS.into_iter().map(|step| step + IVec3::Y))
+        .map(|step| at + step)
+        .find(|cell| {
+            !refused.contains(cell)
+                && is_solid(chunks, *cell)
+                && !support.contains(cell)
+                && is_solid(chunks, *cell - IVec3::Y)
+                && !opens_onto_danger(chunks, *cell)
+                && block_at(chunks, *cell).is_some_and(|block| {
+                    block.get_hardness().is_some_and(|hardness| hardness >= 0.0)
+                        && !block.is_usable()
+                })
+        })
 }
 
 /// The nearest block of `block` within `radius` of the body, open or not: a station laid by a

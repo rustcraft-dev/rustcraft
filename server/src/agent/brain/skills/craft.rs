@@ -12,8 +12,8 @@ use shared::world::{furnace::COOK_TICKS, BlockId, ItemId, ItemType};
 use shared::MAX_INVENTORY_SLOTS;
 
 use super::{
-    block_at, break_orders, centre, count, go_orders, hold, idle, in_reach, place_orders, slot_of,
-    spot_beside, station_near, tool_for, walk_near, ActionGate, Hold, Ticks,
+    block_at, break_orders, centre, count, go_orders, hold, idle, in_reach, niche_beside,
+    place_orders, slot_of, spot_beside, station_near, tool_for, walk_near, ActionGate, Hold, Ticks,
 };
 use crate::agent::brain::planner::recipe_view;
 use crate::agent::brain::skill::{Skill, SkillCtx, Step};
@@ -34,13 +34,29 @@ struct Station {
     laid: bool,
 }
 
+/// How long a body tries to lay a station in one cell before it tries another, in ticks.
+const SPOT_TICKS: u32 = 20 * 3;
+
+/// Where a body is in finding or laying a station.
+#[derive(Debug, Clone, Default)]
+struct StationSearch {
+    /// The cell it lays the station in, or digs a niche in for it.
+    laying: Option<IVec3>,
+    /// The ticks it has tried, in all and in this cell.
+    ticks: Ticks,
+    spot_ticks: Ticks,
+    /// The cells it could not lay in.
+    refused: Vec<IVec3>,
+}
+
 /// Finds a station of `block` near the body, or lays one from the item `item`: the step to play
-/// meanwhile, or the station once there.
+/// meanwhile, or the station once there. A cell the station will not go in after a while is
+/// given up for another; with no room at all beside the body (a pit, a corridor of rock), it
+/// digs a niche in the rock beside its feet and lays the station there.
 fn get_station(
     ctx: &SkillCtx,
     gate: &mut ActionGate,
-    ticks: &mut Ticks,
-    laying: &mut Option<IVec3>,
+    search: &mut StationSearch,
     usable: impl Fn(BlockId, IVec3) -> bool,
     item: ItemId,
 ) -> Result<Station, Step> {
@@ -48,9 +64,9 @@ fn get_station(
         return Err(Step::Failed("the body is not in the world".to_string()));
     };
     let chunks = &ctx.world_map.chunks;
-    if let Some(cell) = *laying {
+    if let Some(cell) = search.laying {
         if block_at(chunks, cell).is_some_and(|block| usable(block, cell)) {
-            *laying = None;
+            search.laying = None;
             return Ok(Station {
                 at: cell,
                 laid: true,
@@ -61,28 +77,49 @@ fn get_station(
     {
         return Ok(Station { at, laid: false });
     }
-    if ticks.tick() > STATION_TICKS {
+    if search.ticks.tick() > STATION_TICKS {
         return Err(Step::Failed(format!(
-            "no {} could be laid near the body",
-            item.name()
+            "no {} could be laid near the body (tried {:?})",
+            item.name(),
+            search.refused
         )));
     }
     let Some(slot) = slot_of(player, |held| held == item, |_| 0) else {
         return Err(Step::Failed(format!("no {} held to lay", item.name())));
     };
-    let cell = match *laying {
+    // a cell tried too long is given up
+    if let Some(cell) = search.laying {
+        if search.spot_ticks.tick() > SPOT_TICKS {
+            search.refused.push(cell);
+            search.laying = None;
+        }
+    }
+    let cell = match search.laying {
         Some(cell) if block_at(chunks, cell).is_none() => cell,
-        _ => match spot_beside(chunks, player) {
-            Some(cell) => cell,
-            None => {
-                return Err(Step::Failed(format!(
-                    "no room beside the body for a {}",
-                    item.name()
-                )))
+        Some(cell) if !block_at(chunks, cell).is_some_and(|block| block_is(item, block)) => {
+            // the niche under way
+            let block = block_at(chunks, cell).unwrap_or(BlockId::Stone);
+            let tool = tool_for(player, block).ok().flatten();
+            return Err(Step::Orders(break_orders(player, cell, tool)));
+        }
+        _ => {
+            search.spot_ticks.reset();
+            match spot_beside(chunks, player, &search.refused)
+                .or_else(|| niche_beside(chunks, player, &search.refused))
+            {
+                Some(cell) => {
+                    search.laying = Some(cell);
+                    return Err(idle());
+                }
+                None => {
+                    return Err(Step::Failed(format!(
+                        "no room beside the body for a {}",
+                        item.name()
+                    )))
+                }
             }
-        },
+        }
     };
-    *laying = Some(cell);
     Err(match hold(slot) {
         Hold::Slot(slot) => Step::Orders(place_orders(player, cell, slot)),
         Hold::Bring(action) => {
@@ -141,7 +178,7 @@ pub struct Craft {
     table: bool,
     phase: CraftPhase,
     station: Option<Station>,
-    laying: Option<IVec3>,
+    search: StationSearch,
     before: Option<u32>,
     ticks: Ticks,
     gate: ActionGate,
@@ -155,7 +192,7 @@ impl Craft {
             table,
             phase: CraftPhase::Station,
             station: None,
-            laying: None,
+            search: StationSearch::default(),
             before: None,
             ticks: Ticks::default(),
             gate: ActionGate::default(),
@@ -195,8 +232,7 @@ impl Skill for Craft {
                 match get_station(
                     ctx,
                     &mut self.gate,
-                    &mut self.ticks,
-                    &mut self.laying,
+                    &mut self.search,
                     |block, _| block == BlockId::CraftingTable,
                     ItemId::CraftingTable,
                 ) {
@@ -288,7 +324,7 @@ pub struct Smelt {
     fuel_count: u32,
     phase: SmeltPhase,
     station: Option<Station>,
-    laying: Option<IVec3>,
+    search: StationSearch,
     before: Option<u32>,
     ticks: Ticks,
     gate: ActionGate,
@@ -306,7 +342,7 @@ impl Smelt {
             fuel_count,
             phase: SmeltPhase::Station,
             station: None,
-            laying: None,
+            search: StationSearch::default(),
             before: None,
             ticks: Ticks::default(),
             gate: ActionGate::default(),
@@ -369,8 +405,7 @@ impl Skill for Smelt {
                 match get_station(
                     ctx,
                     &mut self.gate,
-                    &mut self.ticks,
-                    &mut self.laying,
+                    &mut self.search,
                     // an idle furnace, or one whose output is what is made here
                     |block, at| {
                         block.is_furnace()

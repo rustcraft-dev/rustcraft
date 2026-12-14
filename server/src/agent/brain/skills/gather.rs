@@ -95,6 +95,11 @@ impl Gather {
         self.block == BlockId::Stone || ORES.iter().any(|ore| ore.block == self.block)
     }
 
+    /// Whether the block is an ore: buried in the rock, seen only by digging to it.
+    fn is_ore(&self) -> bool {
+        ORES.iter().any(|ore| ore.block == self.block)
+    }
+
     /// The nearest block of its kind the body sees or remembers, not given up.
     fn find(&self, ctx: &SkillCtx, from: IVec3) -> Option<IVec3> {
         let chunks = &ctx.world_map.chunks;
@@ -233,7 +238,9 @@ impl Skill for Gather {
                 }
                 self.searching = None;
             }
-            if self.searches < SEARCHES && !(self.is_deep() && self.searches > 0) {
+            // an ore is buried: walking about shows none, a branch through the rock does
+            let walks = if self.is_ore() { 0 } else { SEARCHES };
+            if self.searches < walks && !(self.is_deep() && self.searches > 0) {
                 let to = from + ACROSS[self.searches % ACROSS.len()] * SEARCH_STEP;
                 self.searches += 1;
                 self.searching = Some((to, Ticks::default()));

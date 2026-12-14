@@ -2422,6 +2422,90 @@ mod bodies {
         }
     }
 
+    /// The bug caught: a body before a pack fought it down to its threshold of retreat, and the
+    /// blows of a pack, falling faster than it could climb, killed it there. Before a pack it
+    /// cannot beat, with health over that threshold but not much, the Claude player goes up a
+    /// pillar at once, stays up while the pack is about (healed or not), lives through a whole
+    /// minute of it, and walks on once it is gone.
+    #[test]
+    fn a_body_with_some_health_left_lives_through_a_pack_it_cannot_beat() {
+        use crate::agent::brain::build::item_of;
+        use crate::agent::brain::instincts;
+        let mut desk = desk();
+        spawn(&mut desk);
+        let id = desk
+            .app
+            .world()
+            .resource::<AgentBridge>()
+            .bodies
+            .claude()
+            .unwrap();
+        let food = a_wholesome_food();
+        let block = item_of(a_cheap_block(BlockId::Cobblestone)).unwrap();
+        put_stack(&mut desk, id, 1, block, 16);
+        put_stack(&mut desk, id, 2, food, 16);
+        let goal = Vec3::new(-10.5, 1.0, 10.5);
+        desk.done(
+            MAIN_THREAD,
+            json!({ "op": "body_go", "body": "claude", "to": goal.to_array() }),
+        );
+        let ground = {
+            let mut world_map = desk.app.world_mut().resource_mut::<ServerWorldMap>();
+            let player = world_map.players.get_mut(&id).unwrap();
+            // over the threshold of retreat: enough to fight one hostile, not a pack
+            player.health = instincts::Doctrine::default().retreat + instincts::RECOVERY / 2;
+            feet_of(player).y
+        };
+        let kind = a_melee_hunter();
+        for offset in [
+            Vec3::new(4.0, 0.0, 0.0),
+            Vec3::new(-4.0, 0.0, 1.0),
+            Vec3::new(0.0, 0.0, 4.0),
+            Vec3::new(1.0, 0.0, -4.0),
+        ] {
+            a_hunter_at(&mut desk, id, kind, offset);
+        }
+        // a minute of the pack about it
+        let mut ticks = 0;
+        let mut highest = ground;
+        let mut lowest_health = claude_player(&desk).health;
+        desk.until(|desk| {
+            ticks += 1;
+            // a pack it cannot beat: its blows never wear the hunters down
+            for mob in desk
+                .app
+                .world_mut()
+                .resource_mut::<ServerWorldMap>()
+                .mobs
+                .values_mut()
+            {
+                mob.damage = 0;
+            }
+            let player = claude_player(desk);
+            highest = highest.max(feet_of(&player).y);
+            lowest_health = lowest_health.min(player.health);
+            player.is_dead() || ticks >= 60 * shared::TICKS_PER_SECOND
+        });
+        let left = desk.app.world().resource::<ServerWorldMap>().mobs.len();
+        assert!(
+            !claude_player(&desk).is_dead(),
+            "the pack killed the body (lowest health {lowest_health}, {left} mobs left)"
+        );
+        assert!(
+            highest >= ground + 2.0,
+            "it never went up out of reach (lowest health {lowest_health}, {left} mobs left)"
+        );
+        desk.app
+            .world_mut()
+            .resource_mut::<ServerWorldMap>()
+            .mobs
+            .clear();
+        desk.until(|desk| claude_player(desk).is_dead() || !is_busy(desk));
+        assert!(!claude_player(&desk).is_dead(), "the body died");
+        let state = finished(&mut desk, "claude");
+        assert_eq!(state["order"]["state"], "done", "{state}");
+    }
+
     /// The bug caught: a body struck at a hostile through the player between them, or with
     /// the sweep of its sword, and hurt them. With the player of the world in the line of the
     /// blow, the Claude player steps aside, kills the hostile, and the player keeps its health.
@@ -2542,6 +2626,47 @@ mod bodies {
         let state = finished(&mut desk, "claude");
         assert_eq!(state["order"]["state"], "done", "{state}");
         assert!(feet_of(&claude_player(&desk)).distance(back) < 1.0);
+    }
+
+    /// The bug caught: the queue of a body was lost when the world closed, and a goal of an
+    /// hour started again only if Claude remembered it. A goal under way when the bridge closes
+    /// is taken up again, planned from what the body holds, when the Claude player comes back.
+    #[test]
+    fn a_goal_under_way_is_taken_up_again_when_the_body_comes_back() {
+        let mut desk = desk();
+        spawn(&mut desk);
+        let diamond = crate::agent::brain::goal::tests::diamond_item();
+        let started = desk.done(
+            MAIN_THREAD,
+            json!({ "op": "body_goal", "body": "claude", "have": diamond.name() }),
+        );
+        assert_eq!(started["state"], "working", "{started}");
+        for _ in 0..10 {
+            desk.app.update();
+        }
+        // the world closes
+        desk.app.world_mut().resource_scope(
+            |world, mut bridge: bevy::prelude::Mut<AgentBridge>| {
+                let mut world_map = world.resource_mut::<ServerWorldMap>();
+                let host = bridge.host();
+                bridge.bodies.close(&mut world_map, host);
+            },
+        );
+        assert!(desk
+            .app
+            .world()
+            .resource::<AgentBridge>()
+            .bodies
+            .claude()
+            .is_none());
+        // and the body comes back
+        spawn(&mut desk);
+        for _ in 0..5 {
+            desk.app.update();
+        }
+        let plan = desk.done(MAIN_THREAD, json!({ "op": "body_plan", "body": "claude" }));
+        assert_eq!(plan["goal"], started["goal"], "{plan}");
+        assert_eq!(plan["state"], "working", "{plan}");
     }
 
     /// The bug caught: the board of the team was lost when the world closed. Saved with the

@@ -22,6 +22,7 @@ pub mod instincts;
 pub mod memory;
 pub mod needs;
 pub mod planner;
+pub mod saved;
 pub mod skill;
 pub mod skills;
 pub mod tasks;

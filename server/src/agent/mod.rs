@@ -1739,6 +1739,9 @@ pub fn agent_replies_system(
     let day_tick = world_map.day_tick(time.map_or(0, |time| time.0));
     let bridge_ref = &mut *bridge;
     bridge_ref.goals.tick(&mut bridge_ref.bodies, day_tick);
+    bridge_ref
+        .goals
+        .restore(&mut bridge_ref.bodies, &mut world_map, host);
     for (ticket, layer, area) in std::mem::take(&mut world_map.world_edit.agent_layers) {
         if let Some(&(id, _)) = bridge.building.get(&ticket) {
             let place = activity::Place {
