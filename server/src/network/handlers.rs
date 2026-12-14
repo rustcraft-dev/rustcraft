@@ -1,6 +1,7 @@
 //! One handler per kind of client message, called by `handle_client_messages_system`.
 
 use std::ops::ControlFlow;
+use std::sync::Arc;
 use std::time::Instant;
 
 use bevy::prelude::*;
@@ -28,8 +29,8 @@ use crate::network::broadcast_chat::{
 };
 use crate::network::cleanup::cleanup_player_from_world;
 use crate::network::commands::{
-    command_line, list_players, mod_place_answer, modules_answer, packs_answer, parse_command,
-    refusal, run_command, Command, Place, OPEN_COMMANDS, SERVER_AUTHOR,
+    command_line, list_players, modules_answer, packs_answer, parse_command, refusal, run_command,
+    Command, Place, OPEN_COMMANDS, SERVER_AUTHOR,
 };
 use crate::network::extensions::SendGameMessageExtension;
 use crate::network::join::{check_proof, BAD_NAME};
@@ -42,7 +43,7 @@ use crate::network::realm::RealmEvents;
 use crate::network::transfer::{PendingTransfers, TransferRefused};
 use crate::network::world_commands;
 use crate::world::data::{ServerWorldMap, KEPT_CHUNKS_WAIT};
-use crate::world::generation::WorldGeneration;
+use crate::world::generation::{WorldGeneration, WorldGenerator};
 use crate::world::load_from_file::load_player_data;
 use crate::world::locate::Locator;
 use crate::world::portals::all_portals;
@@ -658,6 +659,8 @@ pub(super) fn chat_message(
     weather: &mut ServerWeather,
     mods: &mut Mods,
     (seed, generation, locator): (WorldSeed, &WorldGeneration, &Locator),
+    // the generator of the world, once it is loaded
+    generator: Option<Arc<WorldGenerator>>,
     access: Access,
     content_files: Option<&mut ContentFiles>,
     transfers: &mut PendingTransfers,
@@ -693,6 +696,7 @@ pub(super) fn chat_message(
             && !OPEN_COMMANDS.contains(&name)
             && !mods.is_open_command(name)
             && !QUIET_COMMANDS.contains(&name);
+        let generator = || generator.unwrap_or_else(|| Arc::new(generation.generator(seed.0)));
         let mut overflow = Vec::new();
         // inside a Game Night, `/start` in its standings is the night's, and the next game comes
         // from it, not from Play again
@@ -1068,14 +1072,18 @@ pub(super) fn chat_message(
                 player,
                 world_map.chunks.globes(),
                 |place, from| match place {
-                    Place::Biome(key) => locator.start(client_id, (seed.0, generation), &key, from),
+                    Place::Biome(key) => locator.start(client_id, generator(), &key, from),
                     Place::Dungeon(kind) => {
-                        locator.start_dungeon(client_id, (seed.0, generation), kind, from)
+                        locator.start_dungeon(client_id, generator(), kind, from)
                     }
-                    Place::Village => locator.start_village(client_id, (seed.0, generation), from),
-                    Place::Wreck => locator.start_wreck(client_id, (seed.0, generation), from),
+                    Place::Village => {
+                        let villages = generation.settings.villages;
+                        locator.start_village(client_id, (generator(), villages), from)
+                    }
+                    Place::Wreck => locator.start_wreck(client_id, generator(), from),
                     Place::Cave(biome) => {
-                        locator.start_cave(client_id, (seed.0, generation), biome, from)
+                        let deep = generation.settings.deep;
+                        locator.start_cave(client_id, (generator(), deep), biome, from)
                     }
                 },
                 &mut overflow,
@@ -1084,7 +1092,13 @@ pub(super) fn chat_message(
             Err(error) => match line.split_whitespace().collect::<Vec<_>>()[..] {
                 ["locate", place] => mods
                     .locate(place, from, world_map)
-                    .map(|found| mod_place_answer(place, from, found))
+                    .map(|found| match found {
+                        Some(at) => {
+                            let world = (generator(), mods.sky_wells());
+                            locator.start_mod_place(client_id, world, place, at, from.as_vec3())
+                        }
+                        None => format!("No {place} was found"),
+                    })
                     .unwrap_or(error),
                 _ => mods
                     .run_command(line, client_id, world_map)

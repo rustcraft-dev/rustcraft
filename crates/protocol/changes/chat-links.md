@@ -1,0 +1,1 @@
+The links of the chat: `ServerToClientMessage::LinkedChat`, an answer of the server (`FullChatMessage`) with its `ChatLink`s, each a label (`LangText`) and the command a click on it sends. `/locate` is answered with one that runs `/tp`.

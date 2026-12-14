@@ -545,6 +545,9 @@ pub fn update_world_from_network(
             ServerToClientMessage::ChatMessage(message) => {
                 chat.unread.push(message.into());
             }
+            ServerToClientMessage::LinkedChat { message, links } => {
+                chat.unread.push(super::ChatEntry::Linked(message, links));
+            }
             ServerToClientMessage::SystemChat(text) => {
                 chat.unread.push(super::ChatEntry::System {
                     text: crate::i18n::tr_system(&text),

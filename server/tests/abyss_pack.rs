@@ -11,7 +11,9 @@ use bevy::transform::components::Transform;
 use server::mods::{ModEvent, ModLimits, Mods};
 use server::{ServerWorldMap, WorldGenerator};
 use shared::content::{content, install, Content};
-use shared::messages::{ClientToServerMessage, PlayerFrameInput, ServerToClientMessage};
+use shared::messages::{
+    ChatMessageRequest, ClientToServerMessage, PlayerFrameInput, ServerToClientMessage,
+};
 use shared::players::game_mode::GameMode;
 use shared::players::Player;
 use shared::world::liquid::{flow_step, FALLING_LEVEL, WATER};
@@ -580,6 +582,23 @@ fn the_first_player_to_join_is_sent_the_sky_well_its_zones_and_the_place_of_loca
         _ => None,
     });
     let answer = client.ask("/locate abyss");
+    // its link leads to the rim, not over the void
+    client.send(ClientToServerMessage::ChatMessage(ChatMessageRequest {
+        content: "/locate abyss".to_string(),
+    }));
+    let command = client.wait_for("the link to the abyss", |m| match m {
+        ServerToClientMessage::LinkedChat { links, .. } => Some(links[0].command.clone()),
+        _ => None,
+    });
+    let arrival: Vec<i32> = command
+        .split(' ')
+        .filter_map(|word| word.parse().ok())
+        .collect();
+    assert_eq!(
+        well_surface(&wells, arrival[0], arrival[2]),
+        None,
+        "{command}"
+    );
     client.exit(server);
     // what the other tests take for the answer of `/locate abyss`, as `locate` reads it
     let top: Vec<i32> = answer

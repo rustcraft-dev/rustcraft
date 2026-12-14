@@ -272,9 +272,10 @@ fn pump(
             while let Some(message) = client.receive_game_message_by_channel(channel.channel_id) {
                 match message {
                     Ok(ServerToClientMessage::AuthRegisterResponse(_)) => authenticated = true,
-                    Ok(ServerToClientMessage::ChatMessage(message))
-                        if message.author == "Server" =>
-                    {
+                    Ok(
+                        ServerToClientMessage::ChatMessage(message)
+                        | ServerToClientMessage::LinkedChat { message, .. },
+                    ) if message.author == "Server" => {
                         answers.push(message.content);
                     }
                     Ok(ServerToClientMessage::ModLangChat(text)) => {

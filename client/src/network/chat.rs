@@ -1,5 +1,5 @@
 use bevy::prelude::*;
-use shared::messages::FullChatMessage;
+use shared::messages::{ChatLink, FullChatMessage};
 
 /// Chat messages received from the server and not displayed yet, oldest first.
 #[derive(Resource, Default, Debug)]
@@ -12,6 +12,8 @@ pub struct CachedChatConversation {
 pub enum ChatEntry {
     /// What a player said, or an answer of the server to this player.
     Said(FullChatMessage),
+    /// An answer of the server with links (`ServerToClientMessage::LinkedChat`).
+    Linked(FullChatMessage, Vec<ChatLink>),
     /// A line of the server itself (`ServerToClientMessage::SystemChat`), already in the
     /// language of the game: drawn without an author, in a colour of its own.
     System { text: String, timestamp: u64 },

@@ -419,6 +419,12 @@ pub enum ServerToClientMessage {
     PlanetClock(crate::world::solar::PlanetClock),
     /// The names of a list the chat asked for (`ClientToServerMessage::AskNames`), sorted.
     Names(crate::commands::NameList, Vec<String>),
+    /// An answer of the server to the player of this client, as a `ChatMessage`, with links: a
+    /// player cannot write one.
+    LinkedChat {
+        message: FullChatMessage,
+        links: Vec<ChatLink>,
+    },
 }
 
 /// How far from a spell a player sees and hears it, in blocks.

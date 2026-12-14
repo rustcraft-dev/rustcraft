@@ -451,6 +451,7 @@
     "chat.complete": "compléter",
     "chat.hide": "masquer",
     "chat.label": "Tchat",
+    "chat.link.teleport": "S’y téléporter",
     "chat.placeholder": "Envoyer un message…",
     "chat.server": "Serveur",
     "chat.system.banned": "{1} a été banni par {0}",

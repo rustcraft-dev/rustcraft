@@ -251,6 +251,7 @@ pub fn role(message: &ServerToClientMessage) -> Role {
         M::AuthRegisterResponse(_)
         | M::AuthChallenge { .. }
         | M::ChatMessage(_)
+        | M::LinkedChat { .. }
         | M::SystemChat(_)
         | M::RetiredPlayerUpdate
         | M::RetiredDepthReached

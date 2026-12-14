@@ -7,7 +7,7 @@ use bevy::{
     input::keyboard::KeyCode,
     pbr::wireframe::WireframeConfig,
     prelude::*,
-    text::{FontSource, TextLayoutInfo},
+    text::{ComputedTextBlock, FontSource, TextLayoutInfo},
     ui::UiGlobalTransform,
     ui_widgets::ScrollbarThumb,
 };
@@ -15,7 +15,7 @@ use shared::commands::{complete, NameList, Suggestion, MOMENTS};
 use shared::messages::FullChatMessage;
 use shared::utils::unix_time_ms;
 use shared::world::ItemId;
-use shared::{DAY_DURATION_IN_TICKS, MIDNIGHT_IN_DAY};
+use shared::{DAY_DURATION_IN_TICKS, MIDNIGHT_IN_DAY, NOON_IN_DAY};
 
 use super::game::{enter_world, enter_world_with, hold_click_at, slot};
 use super::harness::{Harness, Options, SCREEN, SERVER};
@@ -23,9 +23,10 @@ use super::helpers::ctrl;
 use super::locator::{is_inside, Locator as L};
 use super::seed::GameFolder;
 use crate::network::CachedChatConversation;
+use crate::player::CurrentPlayerMarker;
 use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
 use crate::ui::hud::chat::{
-    chat_line_height, ChatInput, ChatLine, ChatLines, ChatLog, ChatRoot, CHAT_WIDTH,
+    chat_line_height, ChatInput, ChatLine, ChatLines, ChatLinkSpan, ChatLog, ChatRoot, CHAT_WIDTH,
 };
 use crate::ui::hud::chat_completion::{Ghost, ModCommands, ServerNames, SuggestionPanel};
 use crate::ui::hud::debug::{DebugOptions, HudRoot};
@@ -786,4 +787,83 @@ fn a_drag_over_the_log_selects_its_lines_and_ctrl_c_copies_them() {
             let _ = clipboard.set_text(text);
         }
     }
+}
+
+/// The bugs caught: a link of the answer of `/locate` that a press does not reach, that takes its
+/// player into the ground, or that is followed by a drag that selects it.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn a_click_on_the_link_of_locate_takes_the_player_there() {
+    let noon = NOON_IN_DAY;
+    let folder = GameFolder::new().with_seeded_world("Links", 42, noon, std::time::Duration::ZERO);
+    let mut h = enter_world(folder, "Links");
+    h.press(KeyCode::KeyT);
+    h.type_text("/locate biome desert");
+    h.press(KeyCode::Enter);
+    h.wait_until("the link", SERVER, |w| {
+        w.try_query::<&ChatLinkSpan>()
+            .is_some_and(|mut links| links.iter(w).next().is_some())
+    });
+    h.press(KeyCode::KeyT);
+    h.frames(2);
+    let world = h.world_mut();
+    let (link, command, text) = world
+        .query::<(Entity, &ChatLinkSpan, &ChildOf)>()
+        .single(world)
+        .map(|(link, span, of)| (link, span.0.clone(), of.parent()))
+        .unwrap();
+    let run = {
+        let blocks = world.get::<ComputedTextBlock>(text).unwrap();
+        let section = blocks
+            .entities()
+            .iter()
+            .position(|part| part.entity == link)
+            .unwrap();
+        let runs = &world.get::<TextLayoutInfo>(text).unwrap().run_geometry;
+        let run = runs.iter().find(|run| run.section_index == section);
+        run.unwrap().bounds
+    };
+    let at = run.center() + h.rect_of_entity(text).min;
+    h.snapshot("link");
+    let place = |h: &mut Harness| {
+        let world = h.world_mut();
+        world
+            .query_filtered::<&Transform, With<CurrentPlayerMarker>>()
+            .single(world)
+            .unwrap()
+            .translation
+    };
+    let start = place(&mut h);
+
+    // a drag that ends on the link where it started selects
+    h.hover_at(at - Vec2::X * run.width() / 3.0);
+    h.button_down(MouseButton::Left);
+    h.hover_at(at);
+    h.mouse_up();
+    h.frames(2);
+    assert!(h.highlighted(text), "the link is selected with its line");
+    assert!(h.is_visible(&L::marker::<ChatRoot>()), "{command}");
+
+    h.click_at(at);
+    h.frames(1);
+    assert!(!h.is_visible(&L::marker::<ChatRoot>()));
+    let to: Vec<f32> = command
+        .strip_prefix("/tp ")
+        .unwrap()
+        .split(' ')
+        .map(|word| word.parse().unwrap())
+        .collect();
+    let to = Vec3::new(to[0] + 0.5, to[1], to[2] + 0.5);
+    assert!(start.distance(to) > 4.0, "{start} is there already");
+    h.wait_until("the player there", SERVER, |w| {
+        w.try_query_filtered::<&Transform, With<CurrentPlayerMarker>>()
+            .unwrap()
+            .single(w)
+            .is_ok_and(|player| player.translation.distance(to) < 3.0)
+    });
+    // it stands there, rather than falling or stuck in a block
+    h.frames(30);
+    let stands = place(&mut h);
+    assert!(stands.distance(to) < 3.0, "{stands} from {to}");
+    h.snapshot("there");
 }

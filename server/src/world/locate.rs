@@ -8,14 +8,15 @@ use std::sync::{Arc, Mutex};
 use bevy::prelude::*;
 use bevy_renet::renet::ClientId;
 use bevy_renet::RenetServer;
-use shared::messages::{FullChatMessage, ServerToClientMessage};
+use shared::messages::{ChatLink, FullChatMessage, LangText, ServerToClientMessage};
 use shared::utils::unix_time_ms;
-use shared::world::{BiomeId, Sheets, TerrainNoises};
+use shared::world::{BiomeId, Sheets, SkyWell, TerrainNoises};
 
-use super::generation::caverns::{CaveBiome, Caverns};
+use super::arrival::Arrivals;
+use super::generation::caverns::CaveBiome;
 use super::generation::dungeon::{self, DungeonKind};
 use super::generation::ocean;
-use super::generation::{village, WorldGeneration, WorldGenerator};
+use super::generation::{village, WorldGenerator};
 use super::pool::generation_pool;
 use crate::agent::AgentBridge;
 use crate::init::ServerLobby;
@@ -101,11 +102,27 @@ impl<'a> Around<'a> {
     }
 }
 
+/// What a search answers: what the player reads, and where the link of the answer takes them.
+#[derive(Debug, Clone, PartialEq)]
+struct Answer {
+    content: String,
+    arrival: Option<IVec3>,
+}
+
+impl From<String> for Answer {
+    fn from(content: String) -> Self {
+        Self {
+            content,
+            arrival: None,
+        }
+    }
+}
+
 /// The searches under way, whose answers come back with the player who asked.
 #[derive(Resource)]
 pub struct Locator {
-    sender: Sender<(ClientId, String)>,
-    receiver: Mutex<Receiver<(ClientId, String)>>,
+    sender: Sender<(ClientId, Answer)>,
+    receiver: Mutex<Receiver<(ClientId, Answer)>>,
 }
 
 impl Default for Locator {
@@ -119,37 +136,20 @@ impl Default for Locator {
 }
 
 impl Locator {
-    /// Searches the nearest column of the biome `key` to `from`, in the world of `seed` made by
-    /// `generation`, for the player `client`. Returns the answer to give at once: an error, or
-    /// nothing while the search runs.
-    pub fn start(
+    /// Runs `search` on the generation pool for the player `client`, in the world of `generator`
+    /// seen from `from`. Returns the answer to give at once: nothing while the search runs.
+    fn search(
         &self,
         client: ClientId,
-        (seed, generation): (u32, &WorldGeneration),
-        key: &str,
+        generator: Arc<WorldGenerator>,
         from: Vec3,
+        search: impl FnOnce(&WorldGenerator, Around) -> Answer + Send + 'static,
     ) -> String {
-        let Some(biome) = generation.biomes.id(key) else {
-            return format!("Unknown biome: {key}");
-        };
         let sender = self.sender.clone();
-        let generation = generation.clone();
         let from = from.floor().as_ivec3().xz();
         generation_pool()
             .spawn(async move {
-                let terrain =
-                    TerrainNoises::with(seed, &generation.settings, generation.biomes.clone());
-                let name = &generation.biomes.get(biome).name;
-                let answer = match nearest_biome(&terrain, biome, from, LOCATE_RADIUS) {
-                    Some(at) => {
-                        let distance = Around::new(&terrain, from).distance(at.extend(0).xzy());
-                        format!(
-                            "The nearest {name} is at {} {}, {distance} blocks away",
-                            at.x, at.y
-                        )
-                    }
-                    None => format!("No {name} within {LOCATE_RADIUS} blocks"),
-                };
+                let answer = search(&generator, Around::new(generator.terrain(), from));
                 // the server may have stopped meanwhile
                 let _ = sender.send((client, answer));
             })
@@ -157,124 +157,123 @@ impl Locator {
         String::new()
     }
 
-    /// Searches the nearest village to `from`, in the world of `seed` made by `generation`, for
-    /// the player `client`, as [`Locator::start`] does.
+    /// Searches the nearest column of the biome `key` to `from`, in the world of `generator`,
+    /// for the player `client`. Returns the answer to give at once: an error, or nothing while
+    /// the search runs.
+    pub fn start(
+        &self,
+        client: ClientId,
+        generator: Arc<WorldGenerator>,
+        key: &str,
+        from: Vec3,
+    ) -> String {
+        let Some(biome) = generator.terrain().biomes().id(key) else {
+            return format!("Unknown biome: {key}");
+        };
+        self.search(client, generator, from, move |generator, around| {
+            let terrain = generator.terrain();
+            let name = &terrain.biomes().get(biome).name;
+            let Some(at) = nearest_biome(terrain, biome, around.from, LOCATE_RADIUS) else {
+                return format!("No {name} within {LOCATE_RADIUS} blocks").into();
+            };
+            let distance = around.distance(at.extend(0).xzy());
+            Answer {
+                content: format!(
+                    "The nearest {name} is at {} {}, {distance} blocks away",
+                    at.x, at.y
+                ),
+                arrival: Arrivals::new(generator).on_the_surface(at, Some(biome)),
+            }
+        })
+    }
+
+    /// Searches the nearest village to `from`, in the world of `generator`, which has villages
+    /// if `villages`, for the player `client`, as [`Locator::start`] does.
     pub fn start_village(
         &self,
         client: ClientId,
-        (seed, generation): (u32, &WorldGeneration),
+        (generator, villages): (Arc<WorldGenerator>, bool),
         from: Vec3,
     ) -> String {
-        if !generation.settings.villages {
+        if !villages {
             return "This world has no villages".to_string();
         }
-        let sender = self.sender.clone();
-        let generation = generation.clone();
-        let from = from.floor().as_ivec3().xz();
-        generation_pool()
-            .spawn(async move {
-                let terrain =
-                    TerrainNoises::with(seed, &generation.settings, generation.biomes.clone());
-                let answer = match nearest_village(seed, &terrain, from, LOCATE_RADIUS) {
-                    Some(at) => {
-                        let distance = Around::new(&terrain, from).distance(at.extend(0).xzy());
-                        format!(
-                            "The nearest village is at {} {}, {distance} blocks away",
-                            at.x, at.y
-                        )
-                    }
-                    None => format!("No village within {LOCATE_RADIUS} blocks"),
-                };
-                let _ = sender.send((client, answer));
-            })
-            .detach();
-        String::new()
+        self.search(client, generator, from, |generator, around| {
+            let (seed, terrain) = (generator.seed(), generator.terrain());
+            let Some(at) = nearest_village(seed, terrain, around.from, LOCATE_RADIUS) else {
+                return format!("No village within {LOCATE_RADIUS} blocks").into();
+            };
+            let distance = around.distance(at.extend(0).xzy());
+            Answer {
+                content: format!(
+                    "The nearest village is at {} {}, {distance} blocks away",
+                    at.x, at.y
+                ),
+                arrival: Arrivals::new(generator).on_the_surface(at, None),
+            }
+        })
     }
 
     /// Searches the nearest wreck to `from`, as [`Locator::start_village`] does: its chest.
     pub fn start_wreck(
         &self,
         client: ClientId,
-        (seed, generation): (u32, &WorldGeneration),
+        generator: Arc<WorldGenerator>,
         from: Vec3,
     ) -> String {
-        let sender = self.sender.clone();
-        let generation = generation.clone();
-        let from = from.floor().as_ivec3().xz();
-        generation_pool()
-            .spawn(async move {
-                let generator = generation.generator(seed);
-                let chest_of = |region| generator.wreck(region).map(|wreck| wreck.chest);
-                let around = Around::new(generator.terrain(), from);
-                let nearest = nearest_of(around, ocean::WRECK_REGION, DUNGEON_RADIUS, chest_of);
-                let name = "shipwreck";
-                let answer = match nearest {
-                    Some(at) => {
-                        let distance = around.distance(at);
-                        format!(
-                            "The nearest {name} is at {} {} {}, {distance} blocks away",
-                            at.x, at.y, at.z
-                        )
-                    }
-                    None => format!("No {name} within {DUNGEON_RADIUS} blocks"),
-                };
-                let _ = sender.send((client, answer));
-            })
-            .detach();
-        String::new()
+        self.search(client, generator, from, |generator, around| {
+            let chest_of = |region| generator.wreck(region).map(|wreck| wreck.chest);
+            match nearest_of(around, ocean::WRECK_REGION, DUNGEON_RADIUS, chest_of) {
+                Some(at) => Answer {
+                    content: nearest_answer("shipwreck", at, around.distance(at)),
+                    arrival: Arrivals::new(generator).beside(at, true),
+                },
+                None => format!("No shipwreck within {DUNGEON_RADIUS} blocks").into(),
+            }
+        })
     }
 
-    /// Searches the nearest place of the biome of the deep caves `biome` to `from`, as
-    /// [`Locator::start_village`] does.
+    /// Searches the nearest gallery of the biome of the deep caves `biome` to `from`, in the
+    /// world of `generator`, which has them if `deep`, as [`Locator::start_village`] does.
     pub fn start_cave(
         &self,
         client: ClientId,
-        (seed, generation): (u32, &WorldGeneration),
+        (generator, deep): (Arc<WorldGenerator>, bool),
         biome: CaveBiome,
         from: Vec3,
     ) -> String {
         let name = biome.name();
-        if !generation.settings.deep {
+        if !deep {
             return format!("No {name} within {DUNGEON_RADIUS} blocks");
         }
-        let sender = self.sender.clone();
-        let settings = generation.settings.clone();
-        let from = from.floor().as_ivec3().xz();
-        generation_pool()
-            .spawn(async move {
-                let land = settings.land();
-                let around = Around {
-                    land: land.as_ref(),
-                    from,
-                };
-                let caverns = Caverns::new(seed, land.as_ref());
-                let place = |at| around.place(at);
-                let answer = match caverns.nearest(biome, from, DUNGEON_RADIUS, place) {
-                    Some(at) => {
-                        let distance = around.distance(at);
-                        format!(
-                            "The nearest {name} is at {} {} {}, {distance} blocks away",
-                            at.x, at.y, at.z
-                        )
-                    }
-                    None => format!("No {name} within {DUNGEON_RADIUS} blocks"),
-                };
-                let _ = sender.send((client, answer));
-            })
-            .detach();
-        String::new()
+        self.search(client, generator, from, move |generator, around| {
+            let caverns = generator.caverns();
+            let mut places = caverns
+                .nearest(biome, around.from, DUNGEON_RADIUS, |at| around.place(at))
+                .peekable();
+            // its rock, when no gallery is found in it
+            let Some(&rock) = places.peek() else {
+                return format!("No {name} within {DUNGEON_RADIUS} blocks").into();
+            };
+            let arrival = Arrivals::new(generator).in_a_cave(biome, places);
+            let at = arrival.unwrap_or(rock);
+            Answer {
+                content: nearest_answer(name, at, around.distance(at)),
+                arrival,
+            }
+        })
     }
 
     /// Searches the nearest dungeon of `kind` to `from`, as [`Locator::start_village`] does.
     pub fn start_dungeon(
         &self,
         client: ClientId,
-        (seed, generation): (u32, &WorldGeneration),
+        generator: Arc<WorldGenerator>,
         kind: DungeonKind,
         from: Vec3,
     ) -> String {
         let name = kind.spoken();
-        if !generation.settings.dungeons {
+        if !generator.has_dungeons() {
             return format!("This world has no {name}");
         }
         let radius = if kind.is_great() {
@@ -282,29 +281,35 @@ impl Locator {
         } else {
             DUNGEON_RADIUS
         };
-        let sender = self.sender.clone();
-        let generation = generation.clone();
-        let from = from.floor().as_ivec3().xz();
-        generation_pool()
-            .spawn(async move {
-                let generator = generation.generator(seed);
-                let door_of = |region| generator.dungeon_site(kind, region).map(|site| site.door);
-                let around = Around::new(generator.terrain(), from);
-                let nearest = nearest_of(around, dungeon::REGION, radius, door_of);
-                let answer = match nearest {
-                    Some(at) => {
-                        let distance = around.distance(at);
-                        format!(
-                            "The nearest {name} is at {} {} {}, {distance} blocks away",
-                            at.x, at.y, at.z
-                        )
-                    }
-                    None => format!("No {name} within {radius} blocks"),
-                };
-                let _ = sender.send((client, answer));
-            })
-            .detach();
-        String::new()
+        self.search(client, generator, from, move |generator, around| {
+            let door_of = |region| generator.dungeon_site(kind, region).map(|site| site.door);
+            match nearest_of(around, dungeon::REGION, radius, door_of) {
+                Some(at) => Answer {
+                    content: nearest_answer(&name, at, around.distance(at)),
+                    arrival: Arrivals::new(generator)
+                        .beside(at + IVec3::Y, kind == DungeonKind::SunkenCity),
+                },
+                None => format!("No {name} within {radius} blocks").into(),
+            }
+        })
+    }
+
+    /// Answers the player `client`, at `from`, that the mod of the place `place` found it at
+    /// `at`, as [`Locator::start`] does. `wells` are those of the worldgen mods.
+    pub fn start_mod_place(
+        &self,
+        client: ClientId,
+        (generator, wells): (Arc<WorldGenerator>, Vec<SkyWell>),
+        place: &str,
+        at: IVec3,
+        from: Vec3,
+    ) -> String {
+        let distance = (at.xz() - from.floor().as_ivec3().xz()).as_vec2().length();
+        let content = nearest_answer(place, at, distance.round());
+        self.search(client, generator, from, move |generator, _| Answer {
+            content,
+            arrival: Some(Arrivals::new(generator).at_a_place_of_a_mod(at, &wells)),
+        })
     }
 
     /// Searches the nearest common dungeon to `from` in the world of `generator`, and tells the
@@ -340,16 +345,24 @@ impl Locator {
                 if let Some((kind, at)) = nearest_great(&generator, around, DUNGEON_RADIUS) {
                     answer.push_str(&rumour(kind, way(at)));
                 }
-                let _ = sender.send((client, answer));
+                let _ = sender.send((client, answer.into()));
             })
             .detach();
     }
 
     /// The answers of the searches done since the last call.
-    fn finished(&self) -> Vec<(ClientId, String)> {
+    fn finished(&self) -> Vec<(ClientId, Answer)> {
         let receiver = self.receiver.lock().unwrap_or_else(|err| err.into_inner());
         receiver.try_iter().collect()
     }
+}
+
+/// The answer that the nearest `name` is at `at`, `distance` blocks away.
+fn nearest_answer(name: &str, at: IVec3, distance: f32) -> String {
+    format!(
+        "The nearest {name} is at {} {} {}, {distance} blocks away",
+        at.x, at.y, at.z
+    )
 }
 
 /// The column of `biome` nearest to `from`, within about `radius` blocks of it along each axis,
@@ -513,7 +526,7 @@ pub fn answer_locates_system(
     mut server: ResMut<RenetServer>,
     mut agent: Option<ResMut<AgentBridge>>,
 ) {
-    for (client, content) in locator.finished() {
+    for (client, Answer { content, arrival }) in locator.finished() {
         let for_agent = agent
             .as_mut()
             .is_some_and(|agent| agent.take_located(client, &content));
@@ -528,7 +541,20 @@ pub fn answer_locates_system(
             content,
             timestamp: unix_time_ms(),
         };
-        server.send_game_message(client, ServerToClientMessage::ChatMessage(answer));
+        let message = match arrival {
+            Some(at) => ServerToClientMessage::LinkedChat {
+                message: answer,
+                links: vec![ChatLink {
+                    label: LangText {
+                        key: "chat.link.teleport".to_string(),
+                        args: Vec::new(),
+                    },
+                    command: format!("/tp {} {} {}", at.x, at.y, at.z),
+                }],
+            },
+            None => ServerToClientMessage::ChatMessage(answer),
+        };
+        server.send_game_message(client, message);
     }
 }
 
@@ -653,10 +679,10 @@ mod tests {
     #[test]
     fn the_answer_comes_back_for_the_player_who_asked() {
         let locator = Locator::default();
-        let generation = WorldGeneration::default();
-        let unknown = locator.start(7, (42, &generation), "nowhere", Vec3::ZERO);
+        let generator = Arc::new(WorldGenerator::new(42));
+        let unknown = locator.start(7, generator.clone(), "nowhere", Vec3::ZERO);
         assert_eq!(unknown, "Unknown biome: nowhere");
-        let started = locator.start(7, (42, &generation), "desert", Vec3::new(0.5, 70.0, 0.5));
+        let started = locator.start(7, generator, "desert", Vec3::new(0.5, 70.0, 0.5));
         assert_eq!(started, "");
         let start = std::time::Instant::now();
         let answers = loop {
@@ -670,6 +696,11 @@ mod tests {
             panic!("{answers:?}");
         };
         assert_eq!(*client, 7);
-        assert!(answer.starts_with("The nearest Desert is at "), "{answer}");
+        let content = &answer.content;
+        assert!(
+            content.starts_with("The nearest Desert is at "),
+            "{content}"
+        );
+        assert!(answer.arrival.is_some(), "{answer:?}");
     }
 }

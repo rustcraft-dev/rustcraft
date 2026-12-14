@@ -1089,7 +1089,8 @@ fn the_search_of_a_place_answers_the_agent_that_asked_for_it() {
     let answer = found["answer"].as_str().expect("where it is");
     assert!(!answer.is_empty());
     let told = received(&mut app, &mut host).into_iter().any(|message| {
-        matches!(message, ServerToClientMessage::ChatMessage(line) if line.content == answer)
+        matches!(message, ServerToClientMessage::ChatMessage(line)
+            | ServerToClientMessage::LinkedChat { message: line, .. } if line.content == answer)
     });
     assert!(!told, "the player asked for nothing");
 }

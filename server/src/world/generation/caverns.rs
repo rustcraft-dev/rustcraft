@@ -734,20 +734,20 @@ impl Caverns {
         creatures
     }
 
-    /// The cell of the biome `biome` nearest to `from`, looked for every 16 blocks within
-    /// `radius` along each axis, at a few heights. `place` gives the one place of a column seen
-    /// from `from`, which may be past an edge of a round world.
-    pub fn nearest(
-        &self,
+    /// The cells of the biome `biome` around `from`, the nearest first, looked for every 16 blocks
+    /// within `radius` along each axis, at a few heights. `place` gives the one place of a column
+    /// seen from `from`, which may be past an edge of a round world.
+    pub fn nearest<'a>(
+        &'a self,
         biome: CaveBiome,
         from: IVec2,
         radius: i32,
-        place: impl Fn(IVec2) -> IVec2,
-    ) -> Option<IVec3> {
+        place: impl Fn(IVec2) -> IVec2 + 'a,
+    ) -> impl Iterator<Item = IVec3> + 'a {
         const STEP: i32 = 16;
         let heights = biome.heights();
-        for ring in 0..=radius / STEP {
-            let mut best: Option<(i64, IVec3)> = None;
+        (0..=radius / STEP).flat_map(move |ring| {
+            let mut found: Vec<(i64, IVec3)> = Vec::new();
             for dx in -ring..=ring {
                 for dz in -ring..=ring {
                     if dx.abs() != ring && dz.abs() != ring {
@@ -759,18 +759,14 @@ impl Caverns {
                         let pos = IVec3::new(there.x, y, there.y);
                         if self.biome_at(pos) == Some(biome) {
                             let distance = (column - from).as_i64vec2().length_squared();
-                            if best.is_none_or(|(d, _)| distance < d) {
-                                best = Some((distance, pos));
-                            }
+                            found.push((distance, pos));
                         }
                     }
                 }
             }
-            if let Some((_, pos)) = best {
-                return Some(pos);
-            }
-        }
-        None
+            found.sort_by_key(|&(distance, _)| distance);
+            found.into_iter().map(|(_, pos)| pos)
+        })
     }
 }
 

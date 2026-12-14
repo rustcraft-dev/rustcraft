@@ -239,6 +239,7 @@ impl TestClient {
     pub fn wait_for_chat(&mut self) -> String {
         self.wait_for("a chat message of the server", |m| match m {
             ServerToClientMessage::ChatMessage(message)
+            | ServerToClientMessage::LinkedChat { message, .. }
                 if message.author == "Server" && !is_time_warning(&message.content) =>
             {
                 Some(message.content.clone())

@@ -3710,7 +3710,10 @@ fn a_world_is_played_from_its_first_tool_to_the_credits_and_reloaded() {
     // The village: where, then by its farmer
     client.send(chat_message("/locate village"));
     let answer = client.wait_for("the village", |m| match m {
-        ServerToClientMessage::ChatMessage(m) if m.content.starts_with("The nearest village") => {
+        ServerToClientMessage::ChatMessage(m)
+        | ServerToClientMessage::LinkedChat { message: m, .. }
+            if m.content.starts_with("The nearest village") =>
+        {
             Some(m.content.clone())
         }
         _ => None,

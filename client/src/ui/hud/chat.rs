@@ -22,14 +22,14 @@ use bevy::picking::pointer::PointerButton;
 use bevy::prelude::*;
 use bevy::text::{
     ComputedTextBlock, EditableText, FontSource, LineBreak, LineHeight, TextCursorStyle, TextEdit,
-    TextLayoutInfo,
+    TextLayoutInfo, Underline,
 };
 use bevy::ui::{ComputedUiRenderTargetInfo, UiGlobalTransform};
 use bevy::window::PrimaryWindow;
 use bevy_renet::RenetClient;
 use chrono::{DateTime, FixedOffset, Local, TimeZone};
 use parley::{Affinity, Selection};
-use shared::messages::{ChatMessageRequest, ClientToServerMessage, FullChatMessage};
+use shared::messages::{ChatLink, ChatMessageRequest, ClientToServerMessage, FullChatMessage};
 
 use super::chat_completion::{spawn_command_completion, CommandCompletion};
 use super::chat_touch::spawn_touch_chat;
@@ -90,6 +90,11 @@ pub struct ChatLine {
     pub received: Instant,
 }
 
+/// A link of a line, a `TextSpan` after what was said: the command a click on it runs, while the
+/// chat is open.
+#[derive(Component)]
+pub struct ChatLinkSpan(pub String);
+
 #[derive(Component)]
 pub struct ChatInput;
 
@@ -146,7 +151,7 @@ fn covered(
 
 /// The text a selection from `start` to `end` covers in `lines`, each its time and what was said:
 /// the texts of a line joined by a space, the lines by a line break.
-fn selected_text(lines: &[[&str; 2]], start: Place, end: Place) -> String {
+fn selected_text<T: AsRef<str>>(lines: &[[T; 2]], start: Place, end: Place) -> String {
     lines
         .iter()
         .enumerate()
@@ -157,6 +162,7 @@ fn selected_text(lines: &[[&str; 2]], start: Place, end: Place) -> String {
                 .iter()
                 .enumerate()
                 .filter_map(|(text, value)| {
+                    let value = value.as_ref();
                     covered((line, text), value.len(), start, end)
                         .and_then(|range| value.get(range))
                 })
@@ -599,6 +605,7 @@ pub fn fade_chat_messages_system(
     overlays: Overlays,
     logs: Query<&Children, With<ChatLines>>,
     mut lines: Query<(&ChatLine, &Children, &mut Visibility, &mut BackgroundColor)>,
+    links: Query<&Children, With<Text>>,
     mut colors: Query<&mut TextColor>,
 ) {
     let open = chat_root
@@ -628,7 +635,8 @@ pub fn fade_chat_messages_system(
             };
             visibility.set_if_neq(shown);
             strip.set_if_neq(BackgroundColor(ground));
-            for text in texts.iter() {
+            let links = texts.iter().flat_map(|text| links.get(text)).flatten();
+            for text in texts.iter().chain(links.copied()) {
                 if let Ok(mut color) = colors.get_mut(text) {
                     let faded = TextColor(color.0.with_alpha(alpha));
                     color.set_if_neq(faded);
@@ -674,12 +682,26 @@ pub fn display_chat_messages_system(
     let now = Instant::now();
     for entry in &incoming[skipped..] {
         // the lines of the server itself have no author, and a colour of their own
-        let (said, timestamp, color) = match entry {
-            ChatEntry::Said(message) => (said(message), message.timestamp, theme::text()),
-            ChatEntry::System { text, timestamp } => (text.clone(), *timestamp, theme::accent()),
+        let (said, timestamp, color, links) = match entry {
+            ChatEntry::Said(message) => (said(message), message.timestamp, theme::text(), &[][..]),
+            ChatEntry::Linked(message, links) => {
+                (said(message), message.timestamp, theme::text(), &links[..])
+            }
+            ChatEntry::System { text, timestamp } => {
+                (text.clone(), *timestamp, theme::accent(), &[][..])
+            }
         };
+        let links: Vec<(String, &ChatLink)> = links
+            .iter()
+            .map(|link| (format!("[{}]", crate::i18n::tr_lang(&link.label)), link))
+            .collect();
+        // a line is drawn in one font, its links too
+        let whole: String = std::iter::once(said.as_str())
+            .chain(links.iter().map(|(label, _)| label.as_str()))
+            .collect();
+        let font: Handle<Font> = asset_server.load(font_for(&whole));
         let time = chat_time(timestamp, local_offset(timestamp));
-        commands.spawn((
+        let line = commands.spawn((
             ChatLine { received: now },
             Node {
                 column_gap: px(theme::space_s()),
@@ -692,23 +714,43 @@ pub fn display_chat_messages_system(
             // takes the wheel and the clicks
             Pickable::IGNORE,
             ChildOf(column),
-            children![
-                (
-                    line_text(time, asset_server.load(TEXT_FONT_PATH), theme::muted()),
-                    Node {
-                        flex_shrink: 0.0,
-                        ..default()
-                    },
-                ),
-                (
-                    line_text(said.clone(), asset_server.load(font_for(&said)), color),
-                    TextLayout {
-                        linebreak: LineBreak::WordOrCharacter,
-                        ..default()
-                    },
-                ),
-            ],
+            children![(
+                line_text(time, asset_server.load(TEXT_FONT_PATH), theme::muted()),
+                Node {
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+            )],
         ));
+        let line = line.id();
+        let text = commands.spawn((
+            line_text(said, font.clone(), color),
+            TextLayout {
+                linebreak: LineBreak::WordOrCharacter,
+                ..default()
+            },
+            ChildOf(line),
+        ));
+        let text = text.id();
+        for (label, link) in links {
+            commands.spawn((
+                TextSpan::new(" "),
+                text_font(font.clone()),
+                LineHeight::Px(chat_line_height()),
+                ChildOf(text),
+            ));
+            // takes the clicks, unlike the rest of the line; a press on it still reaches the log
+            let span = (
+                ChatLinkSpan(link.command.clone()),
+                TextSpan::new(label),
+                text_font(font.clone()),
+                LineHeight::Px(chat_line_height()),
+                TextColor(theme::accent()),
+                Underline,
+                ChildOf(text),
+            );
+            commands.spawn(span).observe(follow_the_link);
+        }
     }
 
     // physical pixels, as the layout left them on the last frame
@@ -721,15 +763,20 @@ pub fn display_chat_messages_system(
     }
 }
 
+/// The font `font` at the size of the log.
+fn text_font(font: Handle<Font>) -> TextFont {
+    TextFont {
+        font: FontSource::Handle(font),
+        font_size: px(theme::font_s()).into(),
+        ..default()
+    }
+}
+
 /// A text of a line of the log.
 fn line_text(text: String, font: Handle<Font>, color: Color) -> impl Bundle {
     (
         Text::new(text),
-        TextFont {
-            font: FontSource::Handle(font),
-            font_size: px(theme::font_s()).into(),
-            ..default()
-        },
+        text_font(font),
         LineHeight::Px(chat_line_height()),
         TextColor(color),
         // the selection of the log, which `show_the_log_selection` gives the text and Bevy draws
@@ -788,6 +835,40 @@ fn drag_the_log_selection(
     selection.0 = Some((anchor, focus));
 }
 
+/// A click on a link of the open chat runs its command, as if the player typed it, and closes the
+/// chat. One that ends a drag selected text, and follows nothing.
+fn follow_the_link(
+    click: On<Pointer<Click>>,
+    links: Query<&ChatLinkSpan>,
+    selections: Query<&LogSelection>,
+    columns: Query<&Children, With<ChatLines>>,
+    input: Query<Entity, With<ChatInput>>,
+    mut client: ResMut<RenetClient>,
+    chat_root: Query<(&mut Visibility, &mut SentMessages), With<ChatRoot>>,
+    texts: Query<&mut EditableText>,
+    logs: Query<&mut ScrollPosition, With<ChatLog>>,
+    focus: ResMut<InputFocus>,
+) {
+    let open = chat_root
+        .single()
+        .is_ok_and(|(visibility, _)| *visibility != Visibility::Hidden);
+    let selected = columns.single().is_ok_and(|lines| {
+        selections
+            .iter()
+            .any(|selection| selection.places(lines).is_some())
+    });
+    if click.button != PointerButton::Primary || !open || selected {
+        return;
+    }
+    let (Ok(link), Ok(input)) = (links.get(click.event_target()), input.single()) else {
+        return;
+    };
+    client.send_game_message(ClientToServerMessage::ChatMessage(ChatMessageRequest {
+        content: link.0.clone(),
+    }));
+    close_chat(input, chat_root, texts, logs, focus);
+}
+
 /// Ctrl+C (Cmd+C on macOS) in the field copies what is selected in the log to the clipboard of
 /// the system, unless the field has a selection of its own, which Bevy copies.
 fn copy_the_log_selection(
@@ -797,7 +878,7 @@ fn copy_the_log_selection(
     logs: Query<&LogSelection>,
     columns: Query<&Children, With<ChatLines>>,
     lines: Query<&Children, With<ChatLine>>,
-    texts: Query<&Text>,
+    mut texts: TextUiReader,
     clipboard: Option<ResMut<Clipboard>>,
 ) {
     let key = &event.input;
@@ -826,20 +907,28 @@ fn copy_the_log_selection(
     let Some((start, end)) = selection.places(column) else {
         return;
     };
-    let shown: Vec<[&str; 2]> = column
+    let shown: Vec<[String; 2]> = column
         .iter()
         .map(|line| {
             let line = lines.get(line).map(|texts| &texts[..]).unwrap_or_default();
             std::array::from_fn(|text| {
                 line.get(text)
-                    .and_then(|&text| texts.get(text).ok())
-                    .map_or("", |text| text.0.as_str())
+                    .map(|&text| whole_text(&mut texts, text))
+                    .unwrap_or_default()
             })
         })
         .collect();
     if let Err(err) = clipboard.set_text(selected_text(&shown, start, end)) {
         warn!("Could not copy the selection of the chat: {err:?}");
     }
+}
+
+/// What the text `entity` of a line reads, its links included.
+fn whole_text(texts: &mut TextUiReader, entity: Entity) -> String {
+    texts
+        .iter(entity)
+        .map(|(_, _, part, ..)| part.to_string())
+        .collect()
 }
 
 /// Highlights what is selected in the log, once Bevy has laid its lines out: each text covered
@@ -850,7 +939,8 @@ pub fn show_the_log_selection(
     mut logs: Query<&mut LogSelection>,
     columns: Query<&Children, With<ChatLines>>,
     lines: Query<&Children, With<ChatLine>>,
-    mut texts: Query<(&Text, &ComputedTextBlock, &mut TextLayoutInfo)>,
+    mut texts: Query<(&ComputedTextBlock, &mut TextLayoutInfo)>,
+    mut values: TextUiReader,
 ) {
     let (Ok(mut selection), Ok(column)) = (logs.single_mut(), columns.single()) else {
         return;
@@ -871,12 +961,13 @@ pub fn show_the_log_selection(
             continue;
         };
         for (text, entity) in line_texts.iter().enumerate() {
-            let Ok((value, block, mut info)) = texts.get_mut(entity) else {
+            let Ok((block, mut info)) = texts.get_mut(entity) else {
                 continue;
             };
             let layout = block.buffer();
+            let length = whole_text(&mut values, entity).len();
             let rects: Vec<Rect> = places
-                .and_then(|(start, end)| covered((line, text), value.0.len(), start, end))
+                .and_then(|(start, end)| covered((line, text), length, start, end))
                 .map(|range| {
                     Selection::from_byte_index(layout, range.start, Affinity::Downstream)
                         .extend(parley::Cursor::from_byte_index(

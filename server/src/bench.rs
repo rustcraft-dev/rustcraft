@@ -687,7 +687,7 @@ pub fn look_to(from: IVec2, to: IVec2) -> (f32, f32) {
 /// makes, with its chunks: the highest block that stops a player there, if it is the ground,
 /// within a block of the engine's surface (not a tree's crown or a block a mod put over it),
 /// and no liquid. The chunks it generates are kept in `chunks`.
-fn firm_ground(
+pub(crate) fn firm_ground(
     generator: &WorldGenerator,
     chunks: &mut std::collections::HashMap<IVec3, Chunk>,
     x: i32,

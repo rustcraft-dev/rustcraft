@@ -1,3 +1,4 @@
+pub mod arrival;
 #[cfg(test)]
 mod bench;
 pub mod block_numbers;

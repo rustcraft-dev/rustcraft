@@ -1,7 +1,7 @@
 //! The chat commands: a chat message that starts with `/` is run by the server for its author,
 //! who alone gets the answer, instead of being relayed.
 
-use bevy::math::{IVec3, Vec3, Vec3Swizzles};
+use bevy::math::Vec3;
 use rustcraft_protocol::api::{PartyCommand, WorkshopAction};
 use rustcraft_protocol::cosmetics::CosmeticKind;
 use shared::commands::Coordinate;
@@ -262,21 +262,6 @@ pub enum Place {
     Wreck,
     /// A biome of the deep caves.
     Cave(CaveBiome),
-}
-
-/// The answer to `/locate place`, a place of a mod, which found it at `found` from `from`,
-/// the block of the player who asked: worded as the game's.
-pub fn mod_place_answer(place: &str, from: IVec3, found: Option<IVec3>) -> String {
-    match found {
-        Some(at) => {
-            let distance = (at.xz() - from.xz()).as_vec2().length().round();
-            format!(
-                "The nearest {place} is at {} {} {}, {distance} blocks away",
-                at.x, at.y, at.z
-            )
-        }
-        None => format!("No {place} was found"),
-    }
 }
 
 /// The command in `message`, without its `/`, or `None` when it is an ordinary message.

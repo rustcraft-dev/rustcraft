@@ -782,7 +782,10 @@ fn handle_client_messages_system(
     let default_generation = WorldGeneration::default();
     // The worldgen mods are loaded before a join is answered, which carries their sky wells:
     // the server loads them when it starts, the apps of the tests at the first join
-    let mut generator_ready = loaded.is_some_and(|loaded| loaded.0.seed() == seed.0);
+    let generator = loaded
+        .map(|loaded| loaded.0.clone())
+        .filter(|generator| generator.seed() == seed.0);
+    let mut generator_ready = generator.is_some();
     // a message of the chat from `client_id`, a player's or one the agent bridge sends as it
     macro_rules! chat_message {
         ($clients:expr, $client_id:expr, $chat_msg:expr) => {
@@ -800,6 +803,7 @@ fn handle_client_messages_system(
                     generation.as_deref().unwrap_or(&default_generation),
                     &locator,
                 ),
+                generator.clone(),
                 Access {
                     permissions: &mut permissions,
                     dismissals: &mut dismissals,
