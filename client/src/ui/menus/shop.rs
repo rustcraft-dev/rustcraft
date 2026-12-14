@@ -878,7 +878,9 @@ mod tests {
         golden.world_mut().insert_resource(iron(9));
         let mut view = shop(true);
         let first = view.tabs[0].offers[1].clone();
-        view.tabs[0].offers = (0..16)
+        // far more cards than any window holds, whatever the font: three times the quick buy
+        let many = 3 * 16;
+        view.tabs[0].offers = (0..many)
             .map(|id| ShopOfferView {
                 id,
                 ..first.clone()
@@ -902,7 +904,7 @@ mod tests {
         golden.world_mut().flush();
         golden.wait_for_fonts();
         golden.frames(2);
-        assert_eq!(cards(&mut golden).len(), 16);
+        assert_eq!(cards(&mut golden).len(), many as usize);
         let world = golden.world_mut();
         let mut lists = world.query_filtered::<(&Node, &ComputedNode), With<ShopScroll>>();
         let (node, computed) = lists.single(world).unwrap();
