@@ -214,7 +214,7 @@ pub(crate) fn spawn_scrollbar_shown(
                 ..default()
             },
             Hovered::default(),
-            BackgroundColor(theme::bevel_hi()),
+            BackgroundColor(theme::line()),
             raised_bevel(),
         )],
     ));
@@ -299,7 +299,7 @@ pub fn spawn_list_card_in_slot(
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(theme::raise()),
+            BackgroundColor(theme::panel()),
             raised_bevel(),
             ChildOf(slot),
         ))
@@ -429,8 +429,8 @@ fn first_card_takes_tab(
     }
 }
 
-/// Lightens the card under the cursor, and gives the selected card an accent border in place of
-/// its bevel.
+/// Lightens the card under the cursor and its border, and gives the selected card an accent
+/// border.
 fn style_cards(
     mut cards: Query<
         (
@@ -443,14 +443,16 @@ fn style_cards(
     >,
 ) {
     for (hovered, selected, mut background, mut border) in &mut cards {
-        let surface = if hovered.get() {
-            theme::raise_hover()
-        } else {
+        let surface = if hovered.get() || selected {
             theme::raise()
+        } else {
+            theme::panel()
         };
         background.set_if_neq(BackgroundColor(surface));
         let edge = if selected {
             BorderColor::all(theme::accent())
+        } else if hovered.get() {
+            BorderColor::all(theme::line_hover())
         } else {
             raised_bevel()
         };
@@ -494,7 +496,7 @@ fn style_thumb(
         let fill = if hovered.get() || drag.dragging {
             theme::muted()
         } else {
-            theme::bevel_hi()
+            theme::line()
         };
         background.set_if_neq(BackgroundColor(fill));
     }

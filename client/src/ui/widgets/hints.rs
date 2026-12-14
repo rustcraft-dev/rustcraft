@@ -60,11 +60,7 @@ pub fn hint_bar_of(
                     key_cap(keys, font.clone(), glyph_font.clone()),
                     (
                         Text::new(tr_as("hint", action)),
-                        TextFont {
-                            font: font.clone().into(),
-                            font_size: px(theme::font_s()).into(),
-                            ..default()
-                        },
+                        crate::ui::fonts::text_font(theme::font_s()),
                         TextColor(theme::muted()),
                         Pickable::IGNORE,
                     ),
@@ -82,15 +78,17 @@ pub fn hint_bar_of(
             height: px(HINT_BAR_HEIGHT),
             column_gap: px(theme::space_l()),
             padding: UiRect::axes(px(theme::space_l()), px(theme::space_s())),
+            border: UiRect::top(px(1)),
             ..default()
         },
-        BackgroundColor(theme::panel()),
+        BackgroundColor(theme::side().with_alpha(0.94)),
+        BorderColor::all(theme::line_soft()),
         Pickable::IGNORE,
         Children::spawn(SpawnIter(hints.into_iter())),
     )
 }
 
-/// A key cap: `keys` on a sunken square. `glyph_font` replaces `font` when `keys` has an arrow.
+/// A key cap: `keys` on a raised square. `glyph_font` replaces `font` when `keys` has an arrow.
 pub fn key_cap(keys: &str, font: Handle<Font>, glyph_font: Handle<Font>) -> impl Bundle {
     let keys = tr_as("keycap", keys);
     let font = if uses_glyph_font(keys) {
@@ -104,12 +102,11 @@ pub fn key_cap(keys: &str, font: Handle<Font>, glyph_font: Handle<Font>) -> impl
             padding: UiRect::axes(px(theme::space_xs()), px(KEY_CAP_PADDING_Y)),
             ..default()
         },
-        BackgroundColor(theme::slot()),
+        BackgroundColor(theme::raise()),
+        // a key stands up from the bar: its dark edge at the bottom
         BorderColor {
-            top: theme::bevel_lo(),
-            left: theme::bevel_lo(),
-            bottom: theme::bevel_hi(),
-            right: theme::bevel_hi(),
+            bottom: theme::bevel_lo(),
+            ..BorderColor::all(theme::line_strong())
         },
         Pickable::IGNORE,
         children![(
@@ -119,7 +116,7 @@ pub fn key_cap(keys: &str, font: Handle<Font>, glyph_font: Handle<Font>) -> impl
                 font_size: px(theme::font_s()).into(),
                 ..default()
             },
-            TextColor(theme::text()),
+            TextColor(theme::strong()),
             Pickable::IGNORE,
         )],
     )

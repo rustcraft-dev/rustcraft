@@ -222,12 +222,7 @@ fn inset() -> BorderColor {
 
 /// The raised edges of the plaque.
 fn raised() -> BorderColor {
-    BorderColor {
-        top: theme::bevel_hi(),
-        left: theme::bevel_hi(),
-        bottom: theme::bevel_lo(),
-        right: theme::bevel_lo(),
-    }
+    theme::panel_border()
 }
 
 /// Spawns the wheel and the ready glyph, hidden.

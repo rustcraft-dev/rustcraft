@@ -341,35 +341,35 @@ fn build_dialog(
                 ..default()
             },
             BackgroundColor(theme::panel()),
-            BorderColor {
-                top: theme::bevel_hi(),
-                left: theme::bevel_hi(),
-                bottom: theme::bevel_lo(),
-                right: theme::bevel_lo(),
-            },
+            theme::panel_border(),
             ChildOf(root),
         ))
         .id();
-    let text = |content: &str, size: f32, color: Color| {
+    let display = |size: f32| TextFont {
+        font: font.clone().into(),
+        font_size: px(size).into(),
+        ..default()
+    };
+    let text = |content: &str, text_font: TextFont, color: Color| {
         (
             Text::new(content),
-            TextFont {
-                font: font.clone().into(),
-                font_size: px(size).into(),
-                ..default()
-            },
+            text_font,
             TextColor(color),
             // a word wider than the dialog, such as a long address, breaks rather than leaves it
             TextLayout::linebreak(LineBreak::WordOrCharacter),
         )
     };
     commands.spawn((
-        text(dialog.title, theme::font_l(), theme::text()),
+        text(dialog.title, display(theme::font_l()), theme::text()),
         ChildOf(panel),
     ));
     if !dialog.body.is_empty() {
         commands.spawn((
-            text(dialog.body, theme::font_m(), theme::muted()),
+            text(
+                dialog.body,
+                crate::ui::fonts::text_font(theme::font_m()),
+                theme::muted(),
+            ),
             ChildOf(panel),
         ));
     }
@@ -397,7 +397,11 @@ fn build_dialog(
                 ))
                 .id();
             commands.spawn((
-                text(caption, theme::font_s(), theme::muted()),
+                text(
+                    caption,
+                    crate::ui::fonts::label_font(theme::font_s()),
+                    theme::muted(),
+                ),
                 ChildOf(column),
             ));
             commands.entity(field.root).insert(ChildOf(column));

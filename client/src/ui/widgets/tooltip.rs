@@ -11,7 +11,7 @@ use bevy::{
     window::PrimaryWindow,
 };
 
-use crate::ui::{assets::load_font, theme};
+use crate::ui::theme;
 
 /// How far the tooltip sits right of and below the cursor or the focused element, in logical px.
 const TOOLTIP_OFFSET: f32 = 12.0;
@@ -55,17 +55,12 @@ pub(super) fn plugin(app: &mut App) {
         .add_systems(Update, show_tooltip);
 }
 
-fn spawn_tooltip(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let font = load_font(&asset_server);
+fn spawn_tooltip(mut commands: Commands) {
     let line = |index: usize, color: Color| {
         (
             TooltipLine(index),
             Text::new(""),
-            TextFont {
-                font: font.clone().into(),
-                font_size: px(theme::font_s()).into(),
-                ..default()
-            },
+            crate::ui::fonts::text_font(theme::font_s()),
             TextColor(color),
             Pickable::IGNORE,
             Node {
@@ -89,12 +84,7 @@ fn spawn_tooltip(mut commands: Commands, asset_server: Res<AssetServer>) {
             ..default()
         },
         BackgroundColor(theme::panel()),
-        BorderColor {
-            top: theme::bevel_hi(),
-            left: theme::bevel_hi(),
-            bottom: theme::bevel_lo(),
-            right: theme::bevel_lo(),
-        },
+        theme::panel_border(),
         children![
             (
                 TooltipImage,

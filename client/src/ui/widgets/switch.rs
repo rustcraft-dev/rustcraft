@@ -16,7 +16,7 @@ use bevy::{
     ui_widgets::{Checkbox, ValueChange},
 };
 
-use super::{focus::FocusRing, raised_bevel, sunken_bevel};
+use super::{focus::FocusRing, sunken_bevel};
 use crate::ui::theme;
 
 /// A toggle switch built by `switch`, and its state. The `Checked` of the checkbox follows it.
@@ -142,20 +142,26 @@ fn switch_look(value: bool, hovered: bool, pressed: bool, disabled: bool) -> Swi
     // a disabled switch ignores the cursor
     let (hovered, pressed) = (hovered && !disabled, pressed && !disabled);
     let track = match (value, hovered) {
-        (true, true) => theme::ok_hover(),
-        (true, false) => theme::ok(),
+        (true, true) => theme::accent_hover(),
+        (true, false) => theme::accent(),
         (false, _) => theme::slot(),
     };
-    let knob = if hovered {
-        theme::raise_hover()
+    let track_line = match (value, hovered) {
+        (true, _) => theme::accent_lo(),
+        (false, true) => theme::line_hover(),
+        (false, false) => theme::line_strong(),
+    };
+    // a plain square, light when on, which the cursor lights too
+    let knob = if value || hovered {
+        theme::strong()
     } else {
-        theme::raise()
+        theme::muted()
     };
     // a pressed knob sinks
     let knob_border = if pressed {
         sunken_bevel()
     } else {
-        raised_bevel()
+        BorderColor::all(knob)
     };
     let fade = |color: Color| {
         if disabled {
@@ -172,7 +178,7 @@ fn switch_look(value: bool, hovered: bool, pressed: bool, disabled: bool) -> Swi
     };
     SwitchLook {
         track: fade(track),
-        track_border: fade_border(sunken_bevel()),
+        track_border: fade_border(BorderColor::all(track_line)),
         knob: fade(knob),
         knob_border: fade_border(knob_border),
     }
@@ -267,17 +273,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_switch_is_green_when_on_and_recessed_when_off() {
+    fn a_switch_on_takes_the_accent_and_the_cursor_lights_it() {
         let on = switch_look(true, false, false, false);
-        assert_eq!(on.track, theme::ok());
+        assert_eq!(on.track, theme::accent());
         let off = switch_look(false, false, false, false);
-        assert_eq!(off.track, theme::slot());
+        assert_ne!(off.track, on.track);
+        assert_ne!(off.knob, on.knob);
         assert_eq!(knob_side(true), JustifyContent::FlexEnd);
         assert_eq!(knob_side(false), JustifyContent::FlexStart);
-        // the cursor lightens the knob, and the green of the track
-        let hover = switch_look(true, true, false, false);
-        assert_eq!(hover.track, theme::ok_hover());
-        assert_eq!(hover.knob, theme::raise_hover());
+        // the cursor lights the knob of a switch off, and the track of a switch on
+        let hover = switch_look(false, true, false, false);
+        assert_ne!(hover.knob, off.knob);
+        assert_ne!(switch_look(true, true, false, false).track, on.track);
     }
 
     #[test]

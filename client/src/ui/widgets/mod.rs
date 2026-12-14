@@ -30,24 +30,14 @@ pub mod text_field;
 pub mod toast;
 pub mod tooltip;
 
-/// The bevel of a raised surface: light at the top and left, dark at the bottom and right.
+/// The border of a raised surface, a panel: `theme::panel_border`.
 pub(super) fn raised_bevel() -> BorderColor {
-    BorderColor {
-        top: theme::bevel_hi(),
-        left: theme::bevel_hi(),
-        bottom: theme::bevel_lo(),
-        right: theme::bevel_lo(),
-    }
+    theme::panel_border()
 }
 
-/// The bevel of a recessed surface: dark at the top and left, light at the bottom and right.
+/// The border of a recessed surface, a field or a slot: `theme::sunken_border`.
 pub(super) fn sunken_bevel() -> BorderColor {
-    BorderColor {
-        top: theme::bevel_lo(),
-        left: theme::bevel_lo(),
-        bottom: theme::bevel_hi(),
-        right: theme::bevel_hi(),
-    }
+    theme::sunken_border()
 }
 
 pub fn widgets_plugin(app: &mut App) {

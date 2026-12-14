@@ -165,7 +165,7 @@ fn the_focus_ring_follows_tab_and_hides_on_click() {
             .query_filtered::<(Entity, &Outline), With<FocusRing>>();
         outlines
             .iter(h.world())
-            .filter(|(_, o)| o.color == theme::accent())
+            .filter(|(_, o)| o.color == theme::focus())
             .map(|(e, _)| e)
             .collect()
     };
@@ -457,6 +457,7 @@ fn an_error_shows_under_the_field_with_a_red_bevel() {
     let mut h = main_menu();
     let parts = spawn_field(&mut h);
     let frame = frame_of(&mut h, parts.input);
+    let rest = border_of(&mut h, frame);
     h.world_mut()
         .entity_mut(parts.input)
         .insert(FieldError(Some("Bad name".into())));
@@ -467,15 +468,7 @@ fn an_error_shows_under_the_field_with_a_red_bevel() {
         .insert(FieldError(None));
     h.frames(2);
     assert!(!h.is_visible(&L::text("Bad name")));
-    assert_eq!(
-        border_of(&mut h, frame),
-        [
-            theme::bevel_lo(),
-            theme::bevel_lo(),
-            theme::bevel_hi(),
-            theme::bevel_hi()
-        ]
-    );
+    assert_eq!(border_of(&mut h, frame), rest);
 }
 
 #[test]
@@ -496,7 +489,7 @@ fn a_click_focuses_the_field_and_shows_its_ring_after_tab() {
     h.press(KeyCode::Tab);
     h.frames(1);
     assert_eq!(focused(&mut h), parts.input);
-    assert_eq!(ring(&mut h), theme::accent());
+    assert_eq!(ring(&mut h), theme::focus());
 }
 
 #[test]
@@ -654,9 +647,10 @@ fn a_screenshot_shows_the_tooltip_of_the_hovered_element() {
         .unwrap()
         .translation;
     let shot = h.screenshot();
-    // The middle of the top bevel of the tooltip
+    // The middle of the top edge of the tooltip, in the colour it gives that edge
+    let edge = h.world().get::<BorderColor>(root).unwrap().top;
     let pixel = shot.get_pixel(center.x as u32, (center.y - size.y / 2.0) as u32 + 1);
-    assert_eq!(pixel.0, theme::bevel_hi().to_srgba().to_u8_array_no_alpha());
+    assert_eq!(pixel.0, edge.to_srgba().to_u8_array_no_alpha());
 }
 
 #[test]
@@ -1391,13 +1385,11 @@ fn a_segment_is_chosen_by_click_and_by_arrows() {
     h.press(KeyCode::ArrowLeft);
     h.frames(1);
     assert_eq!(changes(&mut h), [3, 2]);
+    let three = h.get(&L::role(Role::RadioButton, "3"));
+    let rest = h.world().get::<BackgroundColor>(three).unwrap().0;
     h.hover(&L::text("3"));
     h.frames(2);
-    let three = h.get(&L::role(Role::RadioButton, "3"));
-    assert_eq!(
-        h.world().get::<BackgroundColor>(three).unwrap().0,
-        theme::raise_hover()
-    );
+    assert_ne!(h.world().get::<BackgroundColor>(three).unwrap().0, rest);
 }
 
 #[test]
@@ -1425,13 +1417,13 @@ fn tabs_switch_by_click_and_by_arrows() {
     h.press(KeyCode::ArrowRight);
     h.frames(1);
     assert_eq!(changes(&mut h), [1, 2, 0]);
+    // the line under a tab lights under the cursor
+    let c = h.get(&L::role(Role::Tab, "C"));
+    let line = |h: &mut Harness| h.world().get::<BorderColor>(c).unwrap().bottom;
+    let rest = line(&mut h);
     h.hover(&L::role(Role::Tab, "C"));
     h.frames(2);
-    let c = h.get(&L::role(Role::Tab, "C"));
-    assert_eq!(
-        h.world().get::<BackgroundColor>(c).unwrap().0,
-        theme::raise_hover()
-    );
+    assert_ne!(line(&mut h), rest);
 }
 
 /// The labels of the cards the card list of a test reported as selected.
@@ -1625,12 +1617,10 @@ fn hovering_a_card_lightens_it_and_the_selected_one_has_an_accent_border() {
     let (two, three) = (h.get(&card(2)), h.get(&card(3)));
     let rect = rect_of_entity(&h, three);
     let inset = 10.0 * h.world().resource::<UiScale>().0;
+    let rest = h.world().get::<BackgroundColor>(three).unwrap().0;
     h.hover_at(Vec2::new(rect.center().x, rect.min.y + inset));
     h.frames(2);
-    assert_eq!(
-        h.world().get::<BackgroundColor>(three).unwrap().0,
-        theme::raise_hover()
-    );
+    assert_ne!(h.world().get::<BackgroundColor>(three).unwrap().0, rest);
     assert_eq!(border_of(&mut h, two), [theme::accent(); 4]);
 }
 

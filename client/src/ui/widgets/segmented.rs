@@ -12,7 +12,7 @@ use bevy::{
     ui_widgets::{RadioButton, RadioGroup, ValueChange},
 };
 
-use super::{focus::FocusRing, sunken_bevel};
+use super::focus::FocusRing;
 use crate::ui::theme;
 
 /// What `spawn_segmented` builds.
@@ -52,12 +52,12 @@ pub fn spawn_segmented(
             Node {
                 align_self: AlignSelf::FlexStart,
                 border: UiRect::all(px(theme::bevel_width())),
-                padding: UiRect::all(px(theme::space_xs())),
-                column_gap: px(theme::space_xs()),
+                padding: UiRect::all(px(2)),
+                column_gap: px(2),
                 ..default()
             },
             BackgroundColor(theme::slot()),
-            sunken_bevel(),
+            BorderColor::all(theme::line_strong()),
         ))
         .observe(choose_segment)
         .id();
@@ -70,6 +70,7 @@ pub fn spawn_segmented(
             Segment(index),
             Hovered::default(),
             Node {
+                border: UiRect::vertical(px(2)),
                 padding: UiRect::axes(px(theme::space_m()), px(theme::space_xs())),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
@@ -154,12 +155,22 @@ impl ChoiceOption for Segment {
     }
 
     fn look(checked: bool, hovered: bool) -> OptionLook {
-        let (background, text) = if checked {
-            (theme::accent(), theme::panel())
-        } else if hovered {
-            (theme::raise_hover(), theme::text())
+        // the chosen one in the accent of the primary action, with its bevel
+        if checked {
+            return OptionLook {
+                background: theme::accent(),
+                border: BorderColor {
+                    top: theme::accent_hi(),
+                    bottom: theme::accent_lo(),
+                    ..BorderColor::all(theme::accent())
+                },
+                text: theme::accent_text(),
+            };
+        }
+        let (background, text) = if hovered {
+            (theme::raise(), theme::strong())
         } else {
-            (Color::NONE, theme::text())
+            (Color::NONE, theme::text_2())
         };
         OptionLook {
             background,

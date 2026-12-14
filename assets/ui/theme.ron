@@ -15,29 +15,59 @@
     bevel_width: 2.0,
     // Background of the item slots and the text fields.
     slot: "#100D0B",
-    // The focus of the keyboard and of a gamepad, and what is selected.
-    accent: "#7FE6FF",
-    // The light and the dark edges of the bevel of a control in the accent colour.
-    accent_hi: "#C4F5FF",
-    accent_lo: "#2C7D8F",
+    // Ember orange: the one primary action of a screen (Play, Join), what is chosen, what is
+    // earned.
+    accent: "#FF6A1A",
+    // The light and the dark edges of the bevel of a control in the accent colour, the accent
+    // under the cursor, and the text on it.
+    accent_hi: "#FFA36A",
+    accent_lo: "#B8440A",
+    accent_hover: "#FF8A45",
+    accent_text: "#1A0C04",
+    // The focus of the keyboard and of a gamepad: cyan.
+    focus: "#7FE6FF",
     // The experience: its bar, its orbs, and the light and the dark edges of its fill.
-    experience: "#3FC4B4",
-    experience_hi: "#9CF2E4",
-    experience_lo: "#1D7A78",
-    // The primary action of a screen, in ember orange.
-    ok_hover: "#FF8A45",
-    ok: "#FF6A1A",
-    danger_hover: "#FF9A86",
+    experience: "#FF6A1A",
+    experience_hi: "#FFA36A",
+    experience_lo: "#B8440A",
+    // Green, for the states only: online, ready, done.
+    ok_hover: "#9AF0A4",
+    ok: "#6BE27A",
     danger: "#E3593F",
     text: "#F3E9DC",
     muted: "#B9AC9E",
+    // The strongest text: titles, names, what is chosen.
+    strong: "#FFF7EA",
+    // The second text: the lines of a list, a value beside its label.
+    text_2: "#D8CCBD",
+    // The faintest text: details, sizes, dates.
+    faint: "#9C9085",
+    // The flat ground of the menus, where the dirt texture was.
+    ground: "#15110F",
+    // The darkest ground: the bar of the key hints, the fields, the slots.
+    side: "#100D0B",
+    // The soft lines between the rows of a list.
+    line_soft: "#30261F",
+    // The border of a panel, a card or a field.
+    line: "#4F3F34",
+    // The border of a button.
+    line_strong: "#5A4636",
+    // The border of what the cursor is over: it lights up.
+    line_hover: "#8A6C55",
+    // A destructive action (Delete, Quit): its ground, border and text, at rest and under the
+    // cursor, and the dark edge of its bevel.
+    danger_ground: "#2C1A15",
+    danger_ground_hover: "#3A2019",
+    danger_line: "#7A2F22",
+    danger_line_hover: "#A8402E",
+    danger_text: "#FF9A86",
+    danger_text_hover: "#FFC2B5",
+    danger_lo: "#1D100C",
+    state_ok_ground: "#17361D",
     // The bars of the reticle, over their bevel_lo outline.
     reticle: "#FFFFFF",
     // The wireframes of the debug overlay, drawn over the world.
     wireframe: "#FFFFFF",
-    // The tint of the dirt texture behind the menus: about 45 % of its brightness on screen, so
-    // that the text over it reads. The tint multiplies in linear space, hence 0.6 in sRGB.
-    dirt_tint: "#999999",
     // The earthy colours a world's thumbnail takes: grass, dirt, sand, stone, clay and pine.
     thumbnail_colors: ["#5D8A3A", "#86603A", "#C9B27A", "#7D7F82", "#A0583A", "#2F5D50"],
     focus_ring_width: 3.0,

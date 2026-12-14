@@ -36,6 +36,12 @@ struct Theme {
     #[serde(deserialize_with = "hex")]
     accent_lo: Color,
     #[serde(deserialize_with = "hex")]
+    accent_hover: Color,
+    #[serde(deserialize_with = "hex")]
+    accent_text: Color,
+    #[serde(deserialize_with = "hex")]
+    focus: Color,
+    #[serde(deserialize_with = "hex")]
     experience: Color,
     #[serde(deserialize_with = "hex")]
     experience_hi: Color,
@@ -46,19 +52,49 @@ struct Theme {
     #[serde(deserialize_with = "hex")]
     ok: Color,
     #[serde(deserialize_with = "hex")]
-    danger_hover: Color,
-    #[serde(deserialize_with = "hex")]
     danger: Color,
     #[serde(deserialize_with = "hex")]
     text: Color,
     #[serde(deserialize_with = "hex")]
     muted: Color,
     #[serde(deserialize_with = "hex")]
+    strong: Color,
+    #[serde(deserialize_with = "hex")]
+    text_2: Color,
+    #[serde(deserialize_with = "hex")]
+    faint: Color,
+    #[serde(deserialize_with = "hex")]
+    ground: Color,
+    #[serde(deserialize_with = "hex")]
+    side: Color,
+    #[serde(deserialize_with = "hex")]
+    line_soft: Color,
+    #[serde(deserialize_with = "hex")]
+    line: Color,
+    #[serde(deserialize_with = "hex")]
+    line_strong: Color,
+    #[serde(deserialize_with = "hex")]
+    line_hover: Color,
+    #[serde(deserialize_with = "hex")]
+    danger_ground: Color,
+    #[serde(deserialize_with = "hex")]
+    danger_ground_hover: Color,
+    #[serde(deserialize_with = "hex")]
+    danger_line: Color,
+    #[serde(deserialize_with = "hex")]
+    danger_line_hover: Color,
+    #[serde(deserialize_with = "hex")]
+    danger_text: Color,
+    #[serde(deserialize_with = "hex")]
+    danger_text_hover: Color,
+    #[serde(deserialize_with = "hex")]
+    danger_lo: Color,
+    #[serde(deserialize_with = "hex")]
+    state_ok_ground: Color,
+    #[serde(deserialize_with = "hex")]
     reticle: Color,
     #[serde(deserialize_with = "hex")]
     wireframe: Color,
-    #[serde(deserialize_with = "hex")]
-    dirt_tint: Color,
     #[serde(deserialize_with = "hexes")]
     thumbnail_colors: [Color; 6],
     focus_ring_width: f32,
@@ -233,6 +269,12 @@ tokens! {
     accent_hi: Color;
     /// The dark edge of the bevel of a control in the `accent` colour.
     accent_lo: Color;
+    /// `accent` under the cursor.
+    accent_hover: Color;
+    /// The text on the accent.
+    accent_text: Color;
+    /// The focus of the keyboard and of a gamepad: cyan.
+    focus: Color;
     /// The experience: its bar and its orbs.
     experience: Color;
     /// The light edge of the fill of the experience bar.
@@ -242,18 +284,47 @@ tokens! {
     /// `ok` under the cursor.
     ok_hover: Color;
     ok: Color;
-    /// `danger` under the cursor.
-    danger_hover: Color;
     danger: Color;
     text: Color;
     muted: Color;
+    /// The strongest text: titles, names, what is chosen.
+    strong: Color;
+    /// The second text: the lines of a list, a value beside its label.
+    text_2: Color;
+    /// The faintest text: details, sizes, dates.
+    faint: Color;
+    /// The flat ground of the menus.
+    ground: Color;
+    /// The darkest ground: the bar of the key hints, the fields, the slots.
+    side: Color;
+    /// The soft lines between the rows of a list.
+    line_soft: Color;
+    /// The border of a panel, a card or a field.
+    line: Color;
+    /// The border of a button.
+    line_strong: Color;
+    /// The border of what the cursor is over.
+    line_hover: Color;
+    /// The ground of a destructive action.
+    danger_ground: Color;
+    /// `danger_ground` under the cursor.
+    danger_ground_hover: Color;
+    /// The border of a destructive action.
+    danger_line: Color;
+    /// `danger_line` under the cursor.
+    danger_line_hover: Color;
+    /// The text of a destructive action.
+    danger_text: Color;
+    /// `danger_text` under the cursor.
+    danger_text_hover: Color;
+    /// The dark edge of the bevel of a destructive action.
+    danger_lo: Color;
+    /// The ground of a pill of a good state.
+    state_ok_ground: Color;
     /// The bars of the reticle, over their `bevel_lo` outline.
     reticle: Color;
     /// The wireframes of the debug overlay, drawn over the world.
     wireframe: Color;
-    /// The tint of the dirt texture behind the menus: about 45 % of its brightness on screen, so
-    /// that the text over it reads. The tint multiplies in linear space, hence 0.6 in sRGB.
-    dirt_tint: Color;
     /// The earthy colours a world's thumbnail takes: grass, dirt, sand, stone, clay and pine.
     thumbnail_colors: [Color; 6];
     focus_ring_width: f32;
@@ -270,6 +341,22 @@ tokens! {
     space_l: f32;
     space_xl: f32;
     space_xxl: f32;
+}
+
+/// The border of a panel, a card, a list or a tooltip: one colour all round, square.
+pub fn panel_border() -> BorderColor {
+    BorderColor::all(line())
+}
+
+/// The border of what is sunk into a panel, a field or a slot: a shadow along its top and its left
+/// edges, inside the line of its border.
+pub fn sunken_border() -> BorderColor {
+    BorderColor {
+        top: bevel_lo(),
+        left: bevel_lo(),
+        bottom: line(),
+        right: line(),
+    }
 }
 
 #[cfg(test)]

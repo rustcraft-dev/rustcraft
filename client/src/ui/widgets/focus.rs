@@ -1,4 +1,4 @@
-//! Focus: Tab navigation, the amber focus ring and arrow navigation inside a container.
+//! Focus: Tab navigation, the cyan focus ring and arrow navigation inside a container.
 
 use bevy::{
     input::{keyboard::KeyboardInput, ButtonState},
@@ -75,7 +75,7 @@ fn show_focus_ring(
 ) {
     for (entity, mut outline) in &mut rings {
         let color = if focus.is_focus_within_visible(entity) {
-            theme::accent()
+            theme::focus()
         } else {
             Color::NONE
         };
@@ -164,7 +164,7 @@ mod tests {
 
         app.insert_resource(InputFocus::from_entity(child));
         app.update();
-        assert_eq!(ring_color(&app, parent), theme::accent());
+        assert_eq!(ring_color(&app, parent), theme::focus());
 
         app.world_mut().resource_mut::<InputFocusVisible>().0 = false;
         app.update();

@@ -63,14 +63,15 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 /// Shows `text` in a toast under the ones already shown, for `TOAST_DURATION`. The oldest goes
-/// when there would be more than `MAX_TOASTS`.
+/// when there would be more than `MAX_TOASTS`. A toast is read: it draws its text in the text
+/// font, whatever the display font `_font` the caller holds.
 pub fn show_toast(
     commands: &mut Commands,
     text: &str,
     kind: ToastKind,
-    font: Handle<Font>,
+    _font: Handle<Font>,
 ) -> Entity {
-    let toast = spawn_toast(commands, text, kind, font);
+    let toast = spawn_toast(commands, text, kind);
     stack_toast(commands, toast, kind);
     toast
 }
@@ -93,7 +94,7 @@ pub fn show_toast_with_key(
     kind: ToastKind,
     font: Handle<Font>,
 ) -> Entity {
-    let toast = spawn_toast(commands, text, kind, font.clone());
+    let toast = spawn_toast(commands, text, kind);
     commands
         .entity(toast)
         .entry::<Node>()
@@ -104,11 +105,7 @@ pub fn show_toast_with_key(
     if let Some(detail) = extra.detail {
         commands.spawn((
             Text::new(detail),
-            TextFont {
-                font: font.clone().into(),
-                font_size: px(theme::font_s()).into(),
-                ..default()
-            },
+            crate::ui::fonts::text_font(theme::font_s()),
             TextColor(theme::muted()),
             TextLayout::linebreak(LineBreak::WordOrCharacter),
             Pickable::IGNORE,
@@ -126,14 +123,10 @@ pub fn show_toast_with_key(
             Pickable::IGNORE,
             ChildOf(toast),
             children![
-                key_cap(key, font.clone(), extra.glyph_font),
+                key_cap(key, font, extra.glyph_font),
                 (
                     Text::new(action),
-                    TextFont {
-                        font: font.into(),
-                        font_size: px(theme::font_s()).into(),
-                        ..default()
-                    },
+                    crate::ui::fonts::text_font(theme::font_s()),
                     TextColor(theme::text()),
                     Pickable::IGNORE,
                 ),
@@ -145,7 +138,7 @@ pub fn show_toast_with_key(
 }
 
 /// The toast itself, without a parent: its edge in the colour of its kind, and its text.
-fn spawn_toast(commands: &mut Commands, text: &str, kind: ToastKind, font: Handle<Font>) -> Entity {
+fn spawn_toast(commands: &mut Commands, text: &str, kind: ToastKind) -> Entity {
     let (role, edge) = match kind {
         ToastKind::Info => (Role::Status, theme::ok()),
         ToastKind::Error => (Role::Alert, theme::danger()),
@@ -173,11 +166,7 @@ fn spawn_toast(commands: &mut Commands, text: &str, kind: ToastKind, font: Handl
             Pickable::IGNORE,
             children![(
                 Text::new(text),
-                TextFont {
-                    font: font.into(),
-                    font_size: px(theme::font_s()).into(),
-                    ..default()
-                },
+                crate::ui::fonts::label_font(theme::font_s()),
                 TextColor(theme::text()),
                 TextLayout::linebreak(LineBreak::WordOrCharacter),
                 Pickable::IGNORE,

@@ -47,6 +47,9 @@ pub struct TabChange {
 }
 
 /// Spawns a tab bar, without a parent, and returns it.
+/// The height of the line under a tab.
+const TAB_LINE: f32 = 3.0;
+
 pub fn spawn_tabs(commands: &mut Commands, tabs: &Tabs, font: Handle<Font>) -> Entity {
     let bar = commands
         .spawn((
@@ -57,9 +60,11 @@ pub fn spawn_tabs(commands: &mut Commands, tabs: &Tabs, font: Handle<Font>) -> E
             TabIndex(0),
             FocusRing,
             Node {
-                column_gap: px(theme::space_xs()),
+                column_gap: px(theme::space_xl()),
+                border: UiRect::bottom(px(1)),
                 ..default()
             },
+            BorderColor::all(theme::line_soft()),
         ))
         .observe(choose_tab)
         .id();
@@ -72,9 +77,10 @@ pub fn spawn_tabs(commands: &mut Commands, tabs: &Tabs, font: Handle<Font>) -> E
             AccessibleLabel::new(*label),
             TabButton(index),
             Hovered::default(),
+            // a tab is its label over a line, which the chosen one lights in the accent
             Node {
-                border: UiRect::all(px(theme::bevel_width())),
-                padding: UiRect::axes(px(theme::space_l()), px(theme::space_s())),
+                border: UiRect::bottom(px(TAB_LINE)),
+                padding: UiRect::axes(px(2), px(theme::space_s())),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 ..default()
@@ -166,32 +172,17 @@ impl ChoiceOption for TabButton {
     }
 
     fn look(checked: bool, hovered: bool) -> OptionLook {
-        let raised = BorderColor {
-            top: theme::bevel_hi(),
-            left: theme::bevel_hi(),
-            bottom: theme::bevel_lo(),
-            right: theme::bevel_lo(),
-        };
-        if checked {
-            // the checked tab opens onto the panel under it, underlined in the accent
-            OptionLook {
-                background: theme::panel(),
-                border: BorderColor {
-                    bottom: theme::accent(),
-                    ..raised
-                },
-                text: theme::text(),
-            }
+        let (line, text) = if checked {
+            (theme::accent(), theme::strong())
+        } else if hovered {
+            (theme::line(), theme::strong())
         } else {
-            OptionLook {
-                background: if hovered {
-                    theme::raise_hover()
-                } else {
-                    theme::raise()
-                },
-                border: raised,
-                text: theme::muted(),
-            }
+            (Color::NONE, theme::text_2())
+        };
+        OptionLook {
+            background: Color::NONE,
+            border: BorderColor::all(line),
+            text,
         }
     }
 }

@@ -186,12 +186,7 @@ fn sized(font: &TextFont, size: f32) -> TextFont {
 
 /// A raised bevel: the light edge on the top and the left.
 fn bevel() -> BorderColor {
-    BorderColor {
-        top: theme::bevel_hi(),
-        left: theme::bevel_hi(),
-        bottom: theme::bevel_lo(),
-        right: theme::bevel_lo(),
-    }
+    theme::panel_border()
 }
 
 pub(crate) fn row(gap: f32) -> Node {

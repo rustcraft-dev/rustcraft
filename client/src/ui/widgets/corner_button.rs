@@ -23,8 +23,7 @@ pub fn spawn_corner(commands: &mut Commands, parent: Entity) -> Entity {
                 position_type: PositionType::Absolute,
                 top: px(CORNER),
                 right: px(CORNER),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(theme::space_s()),
+                column_gap: px(theme::space_s()),
                 ..default()
             },
             Pickable::IGNORE,
@@ -49,11 +48,7 @@ pub fn spawn_corner_button(
     label: &str,
     font: Handle<Font>,
 ) -> CornerButton {
-    let small = TextFont {
-        font: font.clone().into(),
-        font_size: px(theme::font_s()).into(),
-        ..default()
-    };
+    let small = crate::ui::fonts::text_font(theme::font_s());
     let button = commands
         .spawn((button(label, ButtonVariant::Default, font), ChildOf(corner)))
         .id();
@@ -91,7 +86,7 @@ pub fn spawn_corner_button(
     commands.spawn((
         Text::default(),
         small,
-        TextColor(theme::muted()),
+        TextColor(theme::faint()),
         Pickable::IGNORE,
         ChildOf(aside),
     ));

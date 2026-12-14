@@ -18,7 +18,7 @@ use bevy::{
     },
 };
 
-use super::{focus::FocusRing, sunken_bevel};
+use super::focus::FocusRing;
 use crate::ui::theme;
 
 /// How much an arrow key moves a percentage slider.
@@ -105,8 +105,8 @@ pub fn spawn_slider(
         .id();
     commands.spawn((
         Text::new(field.label),
-        text_font.clone(),
-        TextColor(theme::text()),
+        crate::ui::fonts::label_font(theme::font_m()),
+        TextColor(theme::strong()),
         // measured as wrapped on two lines otherwise, which puts it above the middle of the row
         TextLayout::no_wrap(),
         Node {
@@ -136,7 +136,7 @@ pub fn spawn_slider(
                 ..default()
             },
             BackgroundColor(theme::slot()),
-            sunken_bevel(),
+            BorderColor::all(theme::line()),
             ChildOf(root),
         ))
         .observe(slider_self_update)
@@ -151,6 +151,7 @@ pub fn spawn_slider(
                 height: percent(100),
                 ..default()
             },
+            // the part already travelled, in the accent of the primary action
             BackgroundColor(theme::accent()),
             ChildOf(slider),
         ))
@@ -167,13 +168,8 @@ pub fn spawn_slider(
                 border: UiRect::all(px(theme::bevel_width())),
                 ..default()
             },
-            BackgroundColor(theme::raise()),
-            BorderColor {
-                top: theme::bevel_hi(),
-                left: theme::bevel_hi(),
-                bottom: theme::bevel_lo(),
-                right: theme::bevel_lo(),
-            },
+            BackgroundColor(theme::strong()),
+            BorderColor::all(theme::accent_lo()),
             ChildOf(slider),
         ))
         .id();
@@ -182,7 +178,7 @@ pub fn spawn_slider(
             SliderReadout,
             Text::new((field.scale.readout)(field.value)),
             text_font,
-            TextColor(theme::text()),
+            TextColor(theme::strong()),
             TextLayout::justify(Justify::Right),
             Node {
                 width: px(READOUT_WIDTH),
