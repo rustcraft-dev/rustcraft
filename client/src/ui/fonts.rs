@@ -1,10 +1,10 @@
 //! The fonts of the UI, kept loaded, and what each one draws.
 //!
 //! The game draws its whole UI in RustCraft Regular (`FONT_PATH`), its pixel font, the titles as
-//! the text: the site and the launcher read their text in Rubik, the game stays pixel. RustCraft
-//! Accents (`assets/fonts/RustCraftAccents.ttf`, drawn by
-//! `tools/assetgen/generate_accent_font.py`), the letters French needs that the pixel font lacks, is given to the text engine as the fallback of every Latin text, glyph by glyph:
-//! it also draws the narrow no-break space and the crown, which the pixel font lacks.
+//! the text, as the launcher and the sites do. RustCraft Accents
+//! (`assets/fonts/RustCraftAccents.ttf`, drawn by `tools/assetgen/generate_accent_font.py`), the
+//! letters French needs that the pixel font lacks, is given to the text engine as the fallback of
+//! every Latin text, glyph by glyph: it also draws the narrow no-break space and the crown.
 
 use bevy::asset::uuid_handle;
 use bevy::prelude::*;

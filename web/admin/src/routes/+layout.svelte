@@ -1,7 +1,4 @@
 <script lang="ts">
-	import '@fontsource/rubik/400.css';
-	import '@fontsource/rubik/500.css';
-	import '@fontsource/rubik/600.css';
 	import '@ui-sdk/core/web.css';
 	import '../app.css';
 	import { beforeNavigate, goto } from '$app/navigation';

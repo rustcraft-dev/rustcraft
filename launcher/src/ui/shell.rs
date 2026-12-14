@@ -244,7 +244,7 @@ fn nav_row(
     } else {
         motion::mix(c::FG_2, c::FG_STRONG, hover)
     };
-    // a link out of the launcher ends in an arrow drawn at the size of the text: Rubik has none,
+    // a link out of the launcher ends in an arrow drawn at the size of the text: the pixel font has none,
     // and the fallback's is a small one
     let (text, external) = match label.strip_suffix('↗') {
         Some(text) => (text.trim_end(), true),

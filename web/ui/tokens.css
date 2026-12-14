@@ -1,8 +1,8 @@
 /*
  * Braise, the look of every site of rustcraft.dev, the same as the launcher's and the game's:
  * warm brown grounds, square corners, 2 px borders, bevelled buttons, one ember-orange action per
- * screen, cyan for the focus and the links, RustCraft Regular for titles, tabs and buttons and Rubik
- * for the text. Imported once by each site's root layout.
+ * screen, cyan for the focus and the links, RustCraft Regular, the game's pixel
+ * font, for every text. Imported once by each site's root layout.
  *
  * The colours, sizes and fonts come from assets/ui/braise.toml: the block between the braise
  * markers is written by `just tokens`, never by hand. The names the pages used before Braise
@@ -83,14 +83,13 @@
 
 	/* Fonts */
 	--font-display: 'RustCraft', 'RustCraft Accents', ui-monospace, monospace;
-	--font-text: 'Rubik', system-ui, -apple-system, 'Segoe UI', sans-serif;
+	--font-text: 'RustCraft', 'RustCraft Accents', ui-monospace, monospace;
 	--font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 }
 /* braise:end */
 
 /* The fonts, served by the sites themselves (web/ui/assets/fonts): RustCraft Regular, the game's
- * pixel font, in one weight for all, with RustCraft Accents for the letters it lacks; Rubik under
- * the SIL OFL */
+ * pixel font, in one weight for all, with RustCraft Accents for the letters it lacks */
 @font-face {
 	font-family: 'RustCraft';
 	font-style: normal;
@@ -104,20 +103,6 @@
 	font-display: swap;
 	font-weight: 100 900;
 	src: url('./assets/fonts/rustcraft-accents.woff2') format('woff2');
-}
-@font-face {
-	font-family: 'Rubik';
-	font-style: normal;
-	font-display: swap;
-	font-weight: 400;
-	src: url('./assets/fonts/Rubik-Regular.ttf') format('truetype');
-}
-@font-face {
-	font-family: 'Rubik';
-	font-style: normal;
-	font-display: swap;
-	font-weight: 500 700;
-	src: url('./assets/fonts/Rubik-Medium.ttf') format('truetype');
 }
 
 :root {

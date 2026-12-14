@@ -18,7 +18,7 @@
 </button>
 
 <style>
-	/* A sunken field of Braise: the darkest ground, a 2px line, Rubik */
+	/* A sunken field of Braise: the darkest ground, a 2px line, the text font */
 	.search {
 		display: flex;
 		align-items: center;

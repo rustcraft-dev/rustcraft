@@ -165,11 +165,7 @@
 		<div class="fonts">
 			<div class="panel">
 				<p class="sample display">RustCraft Regular</p>
-				<p class="note">The game's pixel font: titles, tabs and buttons.</p>
-			</div>
-			<div class="panel">
-				<p class="sample text">Rubik</p>
-				<p class="note">Names, labels and text. SIL Open Font License.</p>
+				<p class="note">The game's pixel font, for every text.</p>
 			</div>
 		</div>
 	</div>
@@ -193,10 +189,6 @@
 	.sample.display {
 		font-family: var(--font-display);
 		font-weight: 600;
-	}
-	.sample.text {
-		font-family: var(--font-text);
-		font-weight: 500;
 	}
 	h2.sub {
 		margin-top: 48px;

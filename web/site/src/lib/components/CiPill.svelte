@@ -30,7 +30,7 @@
 {/if}
 
 <style>
-	/* The pill of the mockup: a tinted ground, a square dot, Rubik 12 px */
+	/* The pill of the mockup: a tinted ground, a square dot, the text at 12 px */
 	.pill {
 		display: inline-flex;
 		align-items: center;

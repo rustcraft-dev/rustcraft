@@ -81,7 +81,7 @@
 
 	/* Fonts */
 	--font-display: 'RustCraft', 'RustCraft Accents', ui-monospace, monospace;
-	--font-text: 'Rubik', system-ui, -apple-system, 'Segoe UI', sans-serif;
+	--font-text: 'RustCraft', 'RustCraft Accents', ui-monospace, monospace;
 	--font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 }
 /* braise:end */

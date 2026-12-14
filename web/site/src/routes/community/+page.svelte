@@ -74,7 +74,7 @@
 			</a>
 			<a class="card" href="/media/#fonts">
 				<div class="im type" aria-hidden="true">Aa</div>
-				<div class="ct"><b>Fonts</b><p>RustCraft Regular, Rubik</p></div>
+				<div class="ct"><b>Fonts</b><p>RustCraft Regular</p></div>
 			</a>
 		</div>
 	</section>

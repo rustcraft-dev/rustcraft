@@ -1,7 +1,6 @@
 //! The look of the launcher: Braise, the palette of every product (`assets/ui/braise.toml`),
-//! its fonts (RustCraft Regular, the game's pixel font, for titles, tabs and buttons, Rubik for
-//! the rest), square corners everywhere, and egui's stock widgets restyled to match. The widgets
-//! drawn by hand are in `widgets.rs`.
+//! its font (RustCraft Regular, the game's pixel font, for every text), square corners everywhere,
+//! and egui's stock widgets restyled to match. The widgets drawn by hand are in `widgets.rs`.
 
 use std::sync::Arc;
 
@@ -111,7 +110,7 @@ pub fn display() -> FontFamily {
     FontFamily::Name("display".into())
 }
 
-/// Rubik Medium: names and labels that stand out.
+/// The names and labels that stand out: the pixel font too, which has one weight.
 pub fn medium() -> FontFamily {
     FontFamily::Name("medium".into())
 }
@@ -134,14 +133,12 @@ pub fn install(ctx: &egui::Context) {
     for (name, bytes) in [
         ("rustcraft", assets::DISPLAY_FONT),
         ("rustcraft-accents", assets::ACCENTS_FONT),
-        ("rubik", assets::BODY_FONT),
-        ("rubik-medium", assets::MEDIUM_FONT),
     ] {
         fonts
             .font_data
             .insert(name.into(), Arc::new(FontData::from_static(bytes)));
     }
-    // egui's own fonts stay behind ours, for the arrows, symbols and emoji Rubik lacks
+    // egui's own fonts stay behind ours, for the arrows, symbols and emoji the pixel font lacks
     let mut fallback = fonts.families[&FontFamily::Proportional].clone();
     // Hack has the arrows and triangles the others lack
     fallback.insert(1.min(fallback.len()), "Hack".into());
@@ -150,13 +147,13 @@ pub fn install(ctx: &egui::Context) {
         list.extend(fallback.iter().cloned());
         list
     };
-    fonts
-        .families
-        .insert(FontFamily::Proportional, family("rubik"));
     let mut pixel = family("rustcraft");
     pixel.insert(1, "rustcraft-accents".into());
+    fonts
+        .families
+        .insert(FontFamily::Proportional, pixel.clone());
+    fonts.families.insert(medium(), pixel.clone());
     fonts.families.insert(display(), pixel);
-    fonts.families.insert(medium(), family("rubik-medium"));
     ctx.set_fonts(fonts);
 
     ctx.all_styles_mut(|style| {

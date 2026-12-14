@@ -1,8 +1,8 @@
 use bevy::prelude::*;
 
 // The fonts of the game: RustCraft Regular, its pixel font, for everything, the titles as the
-// text (the site and the launcher read their text in Rubik, the game stays pixel). Fira Mono for what needs a fixed width
-// (F3, the characters the pixel font and its accents lack).
+// text, as in the launcher and on the sites. Fira Mono for what needs a fixed width (F3, the
+// characters the pixel font and its accents lack).
 pub const FONT_PATH: &str = "fonts/RustCraftRegular-Bmg3.otf";
 /// The font of the text: the display font too, the game is pixel all through.
 pub const TEXT_FONT_PATH: &str = FONT_PATH;

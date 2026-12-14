@@ -3,13 +3,13 @@
 Braise, the look shared by the sites of rustcraft.dev (the site, the wiki, the account, the status),
 the same as the launcher's and the game's: warm brown grounds, square corners, 2 px borders,
 bevelled buttons, one ember-orange action per screen, cyan for the focus and the links, RustCraft
-Regular (the game's pixel font) for titles, tabs and buttons and Rubik for the text. The admin (web/admin) takes the same
-values in its own `app.css`, and the page of the game in a browser (web/play) a copy of them.
+Regular (the game's pixel font) for every text. The admin (web/admin) takes the same values in its
+own `app.css`, and the page of the game in a browser (web/play) a copy of them.
 
 It is a folder of sources, not a package: each site reaches it through the alias `$ui`
 (`alias: { $ui: '../ui' }` in its `vite.config.ts`, with `resolve.dedupe: ['svelte']` and
 `server.fs.allow: ['..']`, since the folder lies outside the site). The fonts are served from
-`assets/fonts/` (SIL OFL), declared by `tokens.css`: no site brings its own.
+`assets/fonts/`, declared by `tokens.css`: no site brings its own.
 
 - `tokens.css`: the tokens, the fonts, and the classes `.band`, `.wrap`, `.lead`, `.btn`
   (`.primary`, `.danger`, `.sm`, `.big`), `.panel`, `.card` (`.im`, `.ct`), `.g3`, `.g4`, `.stat`,
