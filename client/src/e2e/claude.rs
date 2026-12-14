@@ -343,16 +343,16 @@ fn the_threads_of_claude_open_from_their_badge_their_key_and_their_cards() {
     h.press(KeyCode::Escape);
     wait_for_no_drawer(&mut h);
 
-    // the pause menu has its button under that of the friends, which opens the drawer in place
-    // of the menu: it closes, and the drawer stays over the game
+    // the pause menu has its button in the corner beside that of the friends, which opens the
+    // drawer in place of the menu: it closes, and the drawer stays over the game
     h.press(KeyCode::Escape);
     let claude = L::marker::<ClaudeButton>().within(L::marker::<PauseMenu>());
     h.wait_for(&claude, SCREEN);
     h.frames(4);
     h.assert_layout_sane();
     h.snapshot("claude_pause");
-    let friends = L::marker::<FriendsButton>();
-    assert!(h.center_of(&friends).y < h.center_of(&claude).y);
+    assert!(h.is_visible(&L::marker::<FriendsButton>()));
+    assert!(h.is_visible(&claude));
     h.click(&claude);
     wait_for_view(&mut h, View::List);
     assert_eq!(h.count::<PauseMenu>(), 0, "the menu gave way to the drawer");
