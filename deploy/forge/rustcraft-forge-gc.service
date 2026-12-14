@@ -1,0 +1,28 @@
+# The Forge's collector (see the script): removes the releases no channel lists and the blobs no
+# release kept cites. Started each day by rustcraft-forge-gc.timer; `systemctl start
+# rustcraft-forge-gc` runs it now, and `/usr/local/sbin/rustcraft-forge-gc.sh --dry-run` says what
+# it would remove. Installed by deploy/forge/README.md.
+[Unit]
+Description=Rustcraft: remove from the Forge what no channel keeps
+Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/docs/reference/forge.md
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/default/rustcraft-forge-gc
+ExecStart=/usr/local/sbin/rustcraft-forge-gc.sh
+# The owner of the files the CI sends: removing them needs nothing more
+User=forge
+Group=forge
+TimeoutStartSec=30min
+# It yields to the hub, the game servers and Caddy
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/rustcraft-forge
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes

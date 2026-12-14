@@ -1,0 +1,13 @@
+# Starts rustcraft-forge-gc.service each day; a day the machine was off, at its next boot. Away
+# from the nightly's usual hours, though a removal is safe at any time (GRACE_HOURS).
+# Installed by deploy/forge/README.md.
+[Unit]
+Description=Rustcraft: clean the Forge each day
+
+[Timer]
+OnCalendar=*-*-* 12:41:00
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
