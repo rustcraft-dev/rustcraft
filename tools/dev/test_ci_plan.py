@@ -119,12 +119,23 @@ class Workflow(unittest.TestCase):
         for part in set(ci_plan.PARTS) - {"site", "docs", "ci"}:
             self.assertIn(part, read, f"no job of check.yml runs on the part {part}")
 
+    def needs_of(self, job):
+        block = self.text.split(f"\n  {job}:\n", 1)[1]
+        needs = re.search(r"needs:\s*\[([^\]]*)\]", block, re.S).group(1)
+        return {n.strip() for n in needs.split(",") if n.strip()}
+
     def test_the_job_ok_needs_every_other_job(self):
         jobs = re.findall(r"^  ([a-z0-9-]+):\n", self.text.split("\njobs:\n", 1)[1], re.M)
-        block = self.text.split("\n  ok:\n", 1)[1]
-        needs = re.search(r"needs:\s*\[([^\]]*)\]", block, re.S).group(1)
-        named = {n.strip() for n in needs.split(",") if n.strip()}
-        self.assertEqual(set(jobs) - {"ok"}, named)
+        self.assertEqual(set(jobs) - {"ok"}, self.needs_of("ok"))
+
+    def test_the_deploy_verdict_waits_for_the_server_and_the_hub_and_not_the_client(self):
+        # what the machine of the official server runs, and nothing that would let a red client
+        # hold its deploys back
+        needs = self.needs_of("deploy-ok")
+        self.assertTrue({"plan", "shared-server", "hub", "hub-admin"} <= needs)
+        self.assertFalse({n for n in needs if n.startswith(("client-", "e2e-", "launcher"))})
+        job = self.text.split("\n  deploy-ok:\n", 1)[1].split("\n  ok:\n")[0]
+        self.assertIn("if: always()", job)
 
 
 class Base(unittest.TestCase):

@@ -147,9 +147,10 @@ Worktrees:
   rewrites it. Add none ("Writing tests"); see `docs/how-to/update-goldens.md`.
 - The CI is one workflow, Check (`.github/workflows/check.yml`): its job `plan` runs only the
   jobs of what the diff changed (`tools/dev/ci_plan.py`; a new top folder needs a rule there, or
-  `tools/dev/test_ci_plan.py` fails), its job `ok` is the verdict that the server's machine and
-  a protection of `main` read. A new check is a job of Check, with its part, never a workflow
-  of its own.
+  `tools/dev/test_ci_plan.py` fails); its job `ok` is the verdict of everything, which a
+  protection of `main` reads, and `deploy-ok` that of what the server's machine runs, which it
+  deploys on (never the client's jobs). A new check is a job of Check, with its part, never a
+  workflow of its own; one of what the machine runs goes in the `needs` of `deploy-ok` too.
 - `just prepush` checks what the CI refuses first in a minute or two: the tests the diff adds
   (`tools/dev/test-hygiene.sh`, see "Writing tests"), the formatting of the root and of `apps/hub/`, and
   clippy on what changed since `origin/main`. `just install-hooks` runs it before each push.

@@ -18,8 +18,9 @@
 #     and change something of `VPS_PATHS` since;
 #   - it is not a commit an update failed on, nor one a rollback left, nor older than one of
 #     them (`autoupdate.rejected`): a newer commit, or an update from the game, goes past;
-#   - the job `ok` of that run passed: every job that the diff called for passed, the client's
-#     included (check.yml);
+#   - the job `deploy-ok` of that run passed: the jobs of what the machine runs that the diff
+#     called for (fmt, clippy, shared-server, native-mods, hub, hub-admin), not the client's: a
+#     red client does not hold the server back (check.yml);
 #   - before check.yml (no run of Check newer than `built`), as it was: the candidate is that of
 #     the newest run of the workflow CI (ci.yml) that ended, and the CI passed on what the
 #     machine runs, the jobs and steps of `LEGACY_CI_STEPS`, and the newest run of the workflows
@@ -95,11 +96,12 @@ VPS_PATHS=(
     ':(exclude)ops/systemd/probe-status.sh' ':(exclude)ops/systemd/rustcraft-web-update.sh'
 )
 
-# The workflow whose job `CHECK_JOB` must pass on a commit to deploy it: the verdict of every
-# job of check.yml that the commit's diff called for. Renaming it in check.yml means renaming it
-# here, or nothing deploys (the log says the job is missing).
+# The workflow whose job `CHECK_JOB` must pass on a commit to deploy it: the verdict of the jobs
+# of check.yml that check what the machine runs, as far as the commit's diff called for them
+# (not `ok`, the verdict of everything, which a red client turns red). Renaming it in check.yml
+# means renaming it here, or nothing deploys (the log says the job is missing).
 CHECK_WORKFLOW=check.yml
-CHECK_JOB=ok
+CHECK_JOB=deploy-ok
 
 # Before check.yml: the steps of `ci.yml` that checked what the machine runs, as `job/step`
 # (`job/*`: the whole job), and the workflows that ran only on the pushes of their paths, whose

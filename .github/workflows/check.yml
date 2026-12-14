@@ -3,10 +3,10 @@ name: Check
 # Every check of the repository, in one workflow: the game, the hub, the launcher, the sounds, the
 # install on new machines and, each night, every end-to-end test. Its first job, `plan`, reads the
 # diff (tools/dev/ci_plan.py: the parts of the repository each file belongs to) and the jobs of
-# the parts that changed run; the others are skipped. Its last job, `ok`, passes when every job
-# that ran passed: it is the one name to look at. The machine of the official server deploys a
-# commit of main once `ok` passed on it (ops/systemd/rustcraft-autoupdate.sh), and a protection
-# of main would require it.
+# the parts that changed run; the others are skipped. Two verdicts end it, each green when every
+# job it waits for that ran passed: `ok`, of every job, which a protection of main would require;
+# and `deploy-ok`, of the jobs of what the machine of the official server runs (not the client's),
+# after which that machine deploys a commit of main (ops/systemd/rustcraft-autoupdate.sh).
 #
 # The diff of a push of main is taken since the commit of the newest green run of Check that is
 # an ancestor (not since the push before: a run that waited gives way to the next push and never
@@ -883,15 +883,43 @@ jobs:
         else
           gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label bug --body "$body"
         fi
-  # The verdict: red when a job that ran failed or was cancelled (or the plan did), green when
-  # every other job passed or was skipped by the plan. The one name that the machine of the
-  # official server and a protection of main look at: renaming it means renaming it in
-  # ops/systemd/rustcraft-autoupdate.sh.
+  # The verdict of what the machine of the official server runs, read by
+  # ops/systemd/rustcraft-autoupdate.sh (renaming it means renaming it there): the server, the
+  # packs and their mods, the habitants, the hub and its web admin. Not the client's jobs, nor
+  # web-check: the browser game is not in the machine's images, rustcraft-web-update.sh installs
+  # the builds of web.yml apart. A red client never holds the server back. Same logic as `ok`.
+  deploy-ok:
+    if: always()
+    needs: [plan, fmt, clippy, shared-server, native-mods, hub, hub-admin]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+    - name: Check that every job of the machine's side that ran passed
+      env:
+        NEEDS: ${{ toJSON(needs) }}
+      run: |
+        python3 - <<'PY'
+        import json, os, sys
+        needs = json.loads(os.environ["NEEDS"])
+        failed = []
+        for name, job in sorted(needs.items()):
+            print(f"{name}: {job['result']}")
+            if job["result"] not in ("success", "skipped"):
+                failed.append(f"{name} ({job['result']})")
+        if failed:
+            print(f"::error::Failed or cancelled: {', '.join(failed)}")
+            sys.exit(1)
+        PY
+
+  # The verdict of everything: red when a job that ran failed or was cancelled (or the plan
+  # did), green when every other job passed or was skipped by the plan. The name a protection
+  # of main looks at; the nightly takes the newest commit whose run of Check is green.
   ok:
     if: always()
     needs: [plan, fmt, test-hygiene, clippy, web-check, android-check, shared-server, native-mods,
       client-unit, client-e2e, hub, hub-admin, launcher, launcher-macos, launcher-installer,
-      audio-lint, install-linux, install-play, e2e-all, e2e-report]
+      audio-lint, install-linux, install-play, e2e-all, e2e-report, deploy-ok]
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
