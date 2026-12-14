@@ -308,6 +308,10 @@ fn the_first_server_is_selected_and_shown_in_the_detail_pane() {
     assert!(h.is_visible(&L::text("Survival").within(pane())));
     assert!(h.is_visible(&L::text_containing("3 / 20 players").within(pane())));
     assert!(h.is_visible(&L::text("42 ms").within(pane())));
+    // the state in its pill, beside the count of the players
+    assert!(h.is_visible(&L::lang("servers.status.online").within(pane())));
+    h.assert_layout_sane();
+    h.snapshot("multi_pane");
 
     h.click(&card("Old friends"));
     h.frames(1);

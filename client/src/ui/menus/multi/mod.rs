@@ -665,7 +665,7 @@ fn show_detail(
     font: &Handle<Font>,
 ) {
     commands.entity(facts).despawn_related::<Children>();
-    let (headline, color, line) = pane_status(status);
+    let pane = pane_status(status);
     let mut show = |content: &str, size: f32, color: Color| {
         commands
             .spawn((text(content, size, color, font), ChildOf(facts)))
@@ -673,14 +673,32 @@ fn show_detail(
     };
     show(&server.name, theme::font_l(), theme::text());
     show(shown_address(server), theme::font_s(), theme::muted());
-    let headline = show(&headline, theme::font_m(), color);
-    if !line.is_empty() {
-        show(&line, theme::font_s(), theme::muted());
+    // the state in a pill, the count of the players beside it, as in the mockup of Braise
+    let headline = commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: px(theme::space_s()),
+                margin: UiRect::top(px(theme::space_s())),
+                ..default()
+            },
+            ChildOf(facts),
+        ))
+        .id();
+    let (ground, ink, dot) = pane.look;
+    commands.spawn((pill(&pane.word, ground, ink, dot), ChildOf(headline)));
+    if !pane.count.is_empty() {
+        commands.spawn((
+            text(&pane.count, theme::font_s(), theme::faint(), font),
+            ChildOf(headline),
+        ));
     }
-    commands.entity(headline).insert(Node {
-        margin: UiRect::top(px(theme::space_s())),
-        ..default()
-    });
+    if !pane.line.is_empty() {
+        commands.spawn((
+            text(&pane.line, theme::font_s(), theme::muted(), font),
+            ChildOf(facts),
+        ));
+    }
     if server.is_official() {
         commands.spawn((
             friends_here::pane_friends(friends_here::Place::Official),

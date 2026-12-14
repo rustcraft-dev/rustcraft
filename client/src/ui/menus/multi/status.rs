@@ -144,54 +144,93 @@ pub fn card_status(status: &ServerStatus) -> (String, Color) {
     }
 }
 
-/// The headline of a status in the pane, its colour, and the line under it (empty: none).
-pub fn pane_status(status: &ServerStatus) -> (String, Color, String) {
-    let (headline, color, line) = match status {
+/// The colours of a pill of state: its ground, its text and its square dot.
+pub type PillLook = (Color, Color, Color);
+
+/// The pill of a good state (online, the official network): green.
+fn ok_pill() -> PillLook {
+    (theme::state_ok_ground(), theme::ok_hover(), theme::ok())
+}
+
+/// The pill of a server that cannot be joined as it is: red.
+fn danger_pill() -> PillLook {
+    (
+        theme::danger_ground(),
+        theme::danger_text(),
+        theme::danger(),
+    )
+}
+
+/// The pill of a state that is not known, or of no answer: grey.
+fn neutral_pill() -> PillLook {
+    (theme::raise(), theme::text_2(), theme::faint())
+}
+
+/// What the detail pane says of a status, as in the mockup of Braise: the state in a pill, the
+/// count of the players beside it, and the line under them (empty: none).
+pub struct PaneStatus {
+    pub word: String,
+    pub look: PillLook,
+    pub count: String,
+    pub line: String,
+}
+
+/// What the detail pane says of `status`.
+pub fn pane_status(status: &ServerStatus) -> PaneStatus {
+    let (word, look, line) = match status {
         ServerStatus::Online {
             players,
             max_players,
             latency,
         } => {
-            let headline = trf(
-                "servers.status.online",
-                &[("players", players), ("max_players", max_players)],
-            );
-            let ms = format!("{} ms", latency.as_millis());
-            return (headline, theme::ok(), ms);
+            return PaneStatus {
+                word: tr("servers.status.online").to_string(),
+                look: ok_pill(),
+                count: trf(
+                    "servers.status.players",
+                    &[("players", players), ("max_players", max_players)],
+                ),
+                line: format!("{} ms", latency.as_millis()),
+            };
         }
-        ServerStatus::Pinging => (tr("servers.status.pinging"), theme::muted(), ""),
+        ServerStatus::Pinging => (tr("servers.status.pinging"), neutral_pill(), ""),
         ServerStatus::Offline => (
             tr("servers.status.offline"),
-            theme::muted(),
+            neutral_pill(),
             tr("servers.status.offline.note"),
         ),
         ServerStatus::Incompatible => (
             tr("servers.status.incompatible_version"),
-            theme::danger(),
+            danger_pill(),
             tr("servers.status.incompatible.note"),
         ),
         ServerStatus::UnknownHost => (
             tr("servers.status.unknown_host"),
-            theme::danger(),
+            danger_pill(),
             tr("servers.status.unknown_host.note"),
         ),
         ServerStatus::BadAddress => (
             tr("servers.status.bad_address"),
-            theme::danger(),
+            danger_pill(),
             tr("servers.status.bad_address.note"),
         ),
         ServerStatus::Official => (
             tr("servers.status.official_network"),
-            theme::ok(),
+            ok_pill(),
             tr("servers.status.official.note"),
         ),
         ServerStatus::Unavailable => (
             tr("servers.status.unavailable"),
-            theme::muted(),
+            neutral_pill(),
             tr("servers.status.unavailable.note"),
         ),
     };
-    (headline.to_string(), color, line.to_string())
+    PaneStatus {
+        word: word.to_string(),
+        look,
+        count: String::new(),
+        line: line.to_string(),
+    }
 }
 
 /// The colour of the dot of a card: green online, grey while it is unknown or offline, red when
@@ -242,15 +281,9 @@ pub(super) fn show_card_status(
     // count of the players and the wait stay text
     let pill = match status {
         ServerStatus::Incompatible | ServerStatus::UnknownHost | ServerStatus::BadAddress => {
-            Some((
-                theme::danger_ground(),
-                theme::danger_text(),
-                theme::danger(),
-            ))
+            Some(danger_pill())
         }
-        ServerStatus::Offline | ServerStatus::Unavailable => {
-            Some((theme::raise(), theme::text_2(), theme::faint()))
-        }
+        ServerStatus::Offline | ServerStatus::Unavailable => Some(neutral_pill()),
         _ => None,
     };
     match pill {
@@ -431,9 +464,9 @@ mod tests {
         ] {
             assert_eq!(card_status(&status).1, theme::danger(), "{status:?}");
         }
-        let (headline, _, line) = pane_status(&online(3, 20, 42));
-        assert!(headline.contains("3 / 20 players"), "{headline}");
-        assert_eq!(line, "42 ms");
+        let pane = pane_status(&online(3, 20, 42));
+        assert!(pane.count.contains("3 / 20"), "{}", pane.count);
+        assert_eq!(pane.line, "42 ms");
     }
 
     /// Held by the test while the slow probe must not answer.
