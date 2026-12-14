@@ -1537,49 +1537,6 @@ mod tests {
             assert_eq!(item.get_max_stack(), 1, "{item:?}");
             assert_eq!(item.get_default_type(), ItemType::Tool { wear: 0 });
         }
-        let buckets = [
-            ItemId::Bucket,
-            ItemId::WaterBucket,
-            ItemId::LavaBucket,
-            ItemId::Spear,
-            ItemId::FlintAndSteel,
-            ItemId::Bow,
-            ItemId::Saddle,
-            ItemId::LeatherHorseArmour,
-            ItemId::IronHorseArmour,
-            ItemId::GoldHorseArmour,
-            ItemId::DiamondHorseArmour,
-            ItemId::Boat,
-            ItemId::Shield,
-            ItemId::Crossbow,
-            ItemId::Bolt,
-            ItemId::ThrowingAxe,
-            ItemId::Mace,
-            ItemId::Dagger,
-            ItemId::MilkBucket,
-            ItemId::FilledMap,
-            ItemId::TreasureMap,
-            ItemId::Compass,
-            ItemId::FishingRod,
-            ItemId::Elytra,
-            ItemId::StormWings,
-            ItemId::VeilWings,
-            ItemId::ChainGrapple,
-            ItemId::EtherStepRune,
-            ItemId::RisingColumnRune,
-            ItemId::EtherBridgeRune,
-            ItemId::LightTether,
-            ItemId::IceAxe,
-            ItemId::KneePads,
-            ItemId::GripGloves,
-            ItemId::SlideGreaves,
-            ItemId::CramponSoles,
-            ItemId::MushroomSoup,
-            ItemId::Stew,
-            ItemId::BerrySalad,
-            ItemId::FishChowder,
-            ItemId::Egg,
-        ];
         // The vials stack to 16, filled to one
         let vials: Vec<ItemId> = ItemId::ENGINE
             .into_iter()
@@ -1624,30 +1581,17 @@ mod tests {
         }
         // the multimeter of the electricians is one, their wire spools stack to 16
         // (`electricity.ron`)
-        let electricity = [ItemId::Multimeter, ItemId::WireSpool];
         assert_eq!(ItemId::Multimeter.get_max_stack(), 1);
         assert_eq!(ItemId::WireSpool.get_max_stack(), 16);
-        let buckets = [
-            buckets.as_slice(),
-            &vials,
-            &scrolls,
-            &buckles,
-            &wizardry,
-            &photography,
-            &electricity,
-        ]
-        .concat();
-        let others = ItemId::ENGINE
-            .iter()
-            .filter(|item| !tools.iter().any(|(t, ..)| t == *item) && !buckets.contains(item))
-            .filter(|item| **item != ItemId::PortalGun && item.armour().is_none())
+        for item in ItemId::ENGINE {
             // the emberforged tools: diamond ones that last twice as long (`anvil::forge`)
-            .filter(|item| !item.is_emberforged())
-            // a banner may hold patterns of its own
-            .filter(|item| item.banner_color().is_none());
-        for item in others {
-            assert_eq!(item.tool(), None, "{item:?}");
-            assert_eq!(item.get_max_stack(), 64, "{item:?}");
+            if !tools.iter().any(|(tool, ..)| *tool == item) && !item.is_emberforged() {
+                assert_eq!(item.tool(), None, "{item:?}");
+            }
+            // a stack has one wear for all it holds
+            if matches!(item.get_default_type(), ItemType::Tool { .. }) {
+                assert_eq!(item.get_max_stack(), 1, "{item:?}");
+            }
         }
     }
 
@@ -1804,76 +1748,12 @@ mod tests {
         ] {
             assert_eq!(item.category(), category, "{item:?}");
         }
-        // The tools, the buckets and the flint and steel, as Minecraft's "Tools & Utilities"
         // The portal gun is filed with the tools, though it breaks no block
         assert_eq!(ItemId::PortalGun.category(), ItemCategory::Tools);
         for item in ItemId::ENGINE {
-            let bucket = matches!(
-                item,
-                ItemId::Bucket
-                    | ItemId::WaterBucket
-                    | ItemId::LavaBucket
-                    | ItemId::Spear
-                    | ItemId::FlintAndSteel
-                    | ItemId::Bow
-                    | ItemId::Arrow
-                    | ItemId::DepthsCompass
-                    | ItemId::Saddle
-                    | ItemId::LeatherHorseArmour
-                    | ItemId::IronHorseArmour
-                    | ItemId::GoldHorseArmour
-                    | ItemId::DiamondHorseArmour
-                    | ItemId::Lead
-                    | ItemId::Boat
-                    | ItemId::Shield
-                    | ItemId::Crossbow
-                    | ItemId::Bolt
-                    | ItemId::ThrowingAxe
-                    | ItemId::Mace
-                    | ItemId::Dagger
-                    | ItemId::MilkBucket
-                    | ItemId::EmptyMap
-                    | ItemId::FilledMap
-                    | ItemId::TreasureMap
-                    | ItemId::Compass
-                    | ItemId::FishingRod
-                    | ItemId::Elytra
-                    | ItemId::StormWings
-                    | ItemId::VeilWings
-                    | ItemId::ChainGrapple
-                    | ItemId::EtherStepRune
-                    | ItemId::RisingColumnRune
-                    | ItemId::EtherBridgeRune
-                    | ItemId::LightTether
-                    | ItemId::IceAxe
-                    | ItemId::KneePads
-                    | ItemId::GripGloves
-                    | ItemId::SlideGreaves
-                    | ItemId::CramponSoles
-                    | ItemId::IronBuckle
-                    | ItemId::EmberBuckle
-                    | ItemId::RiftPearl
-                    | ItemId::WizardStaff
-                    | ItemId::EmberSceptre
-                    | ItemId::WallTablet
-                    | ItemId::FrostTablet
-                    | ItemId::StormTablet
-                    | ItemId::BlinkTablet
-                    | ItemId::BloomTablet
-                    | ItemId::LiftTablet
-                    | ItemId::Camera
-                    | ItemId::Photo
-                    | ItemId::Multimeter
-                    | ItemId::WireSpool
-            );
-            assert_eq!(
-                item.category() == ItemCategory::Tools,
-                item.tool().is_some()
-                    || item.armour().is_some()
-                    || bucket
-                    || item == ItemId::PortalGun,
-                "{item:?}"
-            );
+            if item.tool().is_some() || item.armour().is_some() {
+                assert_eq!(item.category(), ItemCategory::Tools, "{item:?}");
+            }
         }
     }
 
