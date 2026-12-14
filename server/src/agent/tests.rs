@@ -1703,6 +1703,59 @@ done
             .is_working(MAIN_THREAD));
     }
 
+    /// The bug caught: an agent at work when the world closed was lost, its task and its cost
+    /// with it. It is kept in the memory of the world (its line in the journal, its task, where
+    /// it was, its conversation), Claude is told when the world opens again, and the agent taken
+    /// up again goes on in its conversation.
+    #[test]
+    fn an_agent_interrupted_by_the_closing_world_is_told_to_claude_and_taken_up_again() {
+        let mut desk = open(tempfile::tempdir().unwrap(), "build a villa");
+        let agent = desk.start_agent();
+        desk.until(|desk| read(desk.folder(), "input.log").contains("build it"));
+        let store = store(&desk);
+        assert!(store.interrupted().is_empty());
+        let dir = desk.close();
+
+        let interrupted = store.interrupted();
+        assert_eq!(interrupted.len(), 1, "{interrupted:?}");
+        assert_eq!(interrupted[0].task, "build it");
+        assert_eq!(interrupted[0].session.as_deref(), Some("s-1"));
+        let journal = store.load().journal;
+        assert!(
+            journal
+                .iter()
+                .any(|line| line.contains(&interrupted[0].title)),
+            "{journal:?}"
+        );
+
+        let mut desk = open(dir, "hello again");
+        desk.until(|desk| read(desk.folder(), "input.log").contains("hello again"));
+        let told = read(desk.folder(), "input.log");
+        let told = told.lines().last().unwrap_or_default();
+        assert!(told.contains(&interrupted[0].title), "{told}");
+        let title = interrupted[0].title.clone();
+        let resumed = desk.done(
+            MAIN_THREAD,
+            json!({ "op": "start_agent", "title": title, "task": "", "resume": true }),
+        );
+        let resumed: u32 = serde_json::from_value(resumed["agent"].clone()).unwrap();
+        assert_ne!(resumed, MAIN_THREAD);
+        let config = format!("threads/{resumed}.json");
+        desk.until(|desk| {
+            let args = read(desk.folder(), "args.log");
+            args.lines()
+                .any(|run| run.contains(&config) && run.contains("--resume s-1"))
+        });
+        assert!(store.interrupted().is_empty());
+        // taken up once only
+        let again = desk.call(
+            MAIN_THREAD,
+            json!({ "op": "start_agent", "title": title, "task": "", "resume": true }),
+        );
+        assert_eq!(again["ok"], false, "{again}");
+        let _ = agent;
+    }
+
     /// The bug caught: the work of the agents was not written in the journal of the world.
     #[test]
     fn an_agent_that_ends_writes_its_work_in_the_journal() {

@@ -16,7 +16,7 @@ use std::time::Instant;
 use serde_json::{json, Value};
 use shared::claude::{ThreadTrace, ToolTrace, TRACE_TOOLS};
 
-use super::claude::{call_detail, Event};
+use super::claude::{call_detail, Event, Usage};
 use super::roles::Role;
 
 /// The folder of the traces, in that of the bridge.
@@ -30,6 +30,9 @@ pub struct Trace {
     /// The calls not answered yet, the oldest first, with when they were made: Claude Code
     /// answers them in the order of the calls.
     open: VecDeque<(String, Instant)>,
+    /// What the calls of the API of the answer under way used so far, by call: what a stop
+    /// costs, whose answer tells no cost.
+    under_way: BTreeMap<String, Usage>,
 }
 
 impl Trace {
@@ -57,9 +60,14 @@ impl Trace {
                 }
                 line
             }
+            Event::Spent { message, usage } => {
+                self.under_way.insert(message.clone(), *usage);
+                return None;
+            }
             Event::Ended {
                 ms, turns, usage, ..
             } => {
+                self.under_way.clear();
                 let total = &mut self.total;
                 total.answers += 1;
                 total.turns += turns;
@@ -86,16 +94,61 @@ impl Trace {
             Event::Failed(why) => {
                 self.total.failures += 1;
                 self.open.clear();
+                self.under_way.clear();
                 json!({ "event": "fail", "why": format!("{why:?}") })
             }
             Event::Session(_) | Event::Read(_) | Event::Text(_) | Event::Failing => return None,
         })
     }
 
-    /// The thread was stopped: its open calls are not answered.
-    pub fn stopped(&mut self) -> Value {
+    /// The thread was stopped: its open calls are not answered, and the answer under way, which
+    /// Claude Code ends without telling its cost, costs its tokens at `rate` dollars a weighted
+    /// token (`claude::weight`), if known: counted, and told estimated.
+    pub fn stopped(&mut self, rate: Option<f64>) -> Value {
         self.open.clear();
-        json!({ "event": "stop" })
+        let mut line = json!({ "event": "stop" });
+        let spent = std::mem::take(&mut self.under_way);
+        if spent.is_empty() {
+            return line;
+        }
+        let total = &mut self.total;
+        let mut weight = 0.0;
+        for usage in spent.values() {
+            total.input_tokens += usage.input;
+            total.cache_read_tokens += usage.cache_read;
+            total.cache_write_tokens += usage.cache_write;
+            total.output_tokens += usage.output;
+            weight += usage.weight();
+        }
+        let tokens = |of: fn(&Usage) -> u64| spent.values().map(of).sum::<u64>();
+        line["input_tokens"] = json!(tokens(|usage| usage.input));
+        line["cache_read_tokens"] = json!(tokens(|usage| usage.cache_read));
+        line["cache_write_tokens"] = json!(tokens(|usage| usage.cache_write));
+        line["output_tokens"] = json!(tokens(|usage| usage.output));
+        if let Some(rate) = rate {
+            let cost = weight * rate;
+            total.cost_usd += cost;
+            line["cost_usd"] = json!(cost);
+            line["estimated"] = json!(true);
+        }
+        line
+    }
+
+    /// What its answers cost a weighted token (`claude::weight`), once one told its cost: the
+    /// cost of all the threads over their weight.
+    pub fn rate<'a>(traces: impl IntoIterator<Item = &'a Trace>) -> Option<f64> {
+        let (mut cost, mut weight) = (0.0, 0.0);
+        for trace in traces {
+            let total = &trace.total;
+            cost += total.cost_usd;
+            weight += super::claude::weight(
+                total.input_tokens,
+                total.cache_read_tokens,
+                total.cache_write_tokens,
+                total.output_tokens,
+            );
+        }
+        (cost > 0.0 && weight > 0.0).then_some(cost / weight)
     }
 
     fn tool(&mut self, tool: &str) -> &mut ToolTrace {
@@ -276,12 +329,48 @@ mod tests {
         assert!((view.cost_usd - 0.02).abs() < 1e-9);
     }
 
+    /// The bug caught: an answer stopped midway (by the player, or the world that closed) was
+    /// never counted: Claude Code tells no cost for it. Its calls of the API count their tokens,
+    /// each its last telling, and cost them at the rate of the answers that told theirs.
+    #[test]
+    fn an_answer_stopped_midway_counts_what_its_calls_spent() {
+        let mut trace = Trace::default();
+        let spent = |message: &str, input, output| Event::Spent {
+            message: message.into(),
+            usage: Usage {
+                input,
+                output,
+                ..Default::default()
+            },
+        };
+        // the first call told twice as it went on, then a second call
+        trace.take(&spent("a", 1000, 10), Instant::now());
+        trace.take(&spent("a", 1000, 200), Instant::now());
+        trace.take(&spent("b", 3000, 100), Instant::now());
+        let rate = 1e-6;
+        let line = trace.stopped(Some(rate));
+        let view = trace.view();
+        assert_eq!(view.tokens(), 1000 + 200 + 3000 + 100);
+        let weight = super::super::claude::weight(4000, 0, 0, 300);
+        assert!((view.cost_usd - weight * rate).abs() < 1e-12, "{view:?}");
+        assert_eq!(line["estimated"], true);
+        // stopped again with nothing under way: nothing more
+        trace.stopped(Some(rate));
+        assert_eq!(trace.view().tokens(), view.tokens());
+        // with no rate known, the tokens count and no cost is made up
+        let mut unknown = Trace::default();
+        unknown.take(&spent("c", 500, 5), Instant::now());
+        let line = unknown.stopped(None);
+        assert_eq!(unknown.view().tokens(), 505);
+        assert!(line.get("cost_usd").is_none());
+    }
+
     #[test]
     fn an_answer_with_no_call_open_counts_nothing() {
         let mut trace = Trace::default();
         assert!(trace.take(&answered(true), Instant::now()).is_none());
         trace.take(&called("here"), Instant::now());
-        trace.stopped();
+        trace.stopped(None);
         assert!(trace.take(&answered(true), Instant::now()).is_none());
         assert_eq!(trace.view().calls(), (1, 0));
     }

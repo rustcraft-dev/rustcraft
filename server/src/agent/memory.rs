@@ -12,7 +12,7 @@
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 /// The folder of a world that holds what Claude remembers of it.
@@ -21,6 +21,26 @@ pub const MEMORY_DIR: &str = "claude";
 pub const MEMORY_FILE: &str = "memory.md";
 /// The file that keeps the conversation of Claude, in that folder.
 pub const SESSION_FILE: &str = "session.json";
+/// The file that keeps the agents the closing of the world interrupted, in that folder.
+pub const INTERRUPTED_FILE: &str = "interrupted.json";
+/// The most interrupted agents kept: past them, the oldest goes.
+const MOST_INTERRUPTED: usize = 8;
+
+/// An agent at work when the world closed: what Claude is told when it opens again, and what
+/// takes it up again (`start_agent` with `resume`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Interrupted {
+    pub title: String,
+    pub task: String,
+    /// What it did last: the tool it called, or what it wrote.
+    pub doing: String,
+    /// Its conversation, which it goes on in.
+    pub session: Option<String>,
+    /// What it cost, its last answer estimated (`trace::Trace::stopped`).
+    pub cost_usd: f64,
+    /// When the world closed.
+    pub at: String,
+}
 /// The lines the journal keeps, the last ones.
 pub const JOURNAL_LINES: usize = 40;
 /// The entries a section keeps: past them, the oldest goes.
@@ -365,6 +385,62 @@ impl Store {
     pub fn keep_session(&self, session: &str) -> std::io::Result<()> {
         let text = json!({ "session": session }).to_string();
         super::write_private(&self.dir.join(SESSION_FILE), &text)
+    }
+
+    /// The agents the closing of the world interrupted, not taken up again, the oldest first.
+    pub fn interrupted(&self) -> Vec<Interrupted> {
+        let text = std::fs::read_to_string(self.dir.join(INTERRUPTED_FILE)).unwrap_or_default();
+        serde_json::from_str(&text).unwrap_or_default()
+    }
+
+    fn keep_interrupted(&self, agents: &[Interrupted]) -> std::io::Result<()> {
+        let file = self.dir.join(INTERRUPTED_FILE);
+        if agents.is_empty() {
+            return match std::fs::remove_file(file) {
+                Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err),
+                _ => Ok(()),
+            };
+        }
+        let text = serde_json::to_string_pretty(agents).map_err(std::io::Error::other)?;
+        super::write_private(&file, &text)
+    }
+
+    /// Keeps the agents `agents`, interrupted, with those kept before, and writes a line of the
+    /// journal for each.
+    pub fn interrupt(&self, agents: Vec<Interrupted>) -> std::io::Result<()> {
+        if agents.is_empty() {
+            return Ok(());
+        }
+        self.change(|memory| {
+            for agent in &agents {
+                let mut line = format!(
+                    "{} · {} · interrupted: the world closed",
+                    agent.at, agent.title
+                );
+                if !agent.doing.is_empty() {
+                    line.push_str(&format!(" · it was at: {}", agent.doing));
+                }
+                memory.log(&line);
+            }
+        })?;
+        let mut kept = self.interrupted();
+        // an agent interrupted again, once taken up, is kept once
+        kept.retain(|old| !agents.iter().any(|new| new.title == old.title));
+        kept.extend(agents);
+        let past = kept.len().saturating_sub(MOST_INTERRUPTED);
+        kept.drain(..past);
+        self.keep_interrupted(&kept)
+    }
+
+    /// Takes the interrupted agent `title` off those kept, to take it up again.
+    pub fn take_interrupted(&self, title: &str) -> Option<Interrupted> {
+        let mut kept = self.interrupted();
+        let index = kept.iter().position(|agent| agent.title == title)?;
+        let agent = kept.remove(index);
+        if let Err(err) = self.keep_interrupted(&kept) {
+            bevy::log::warn!("The interrupted agents are not written: {err}");
+        }
+        Some(agent)
     }
 }
 

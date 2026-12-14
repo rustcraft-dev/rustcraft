@@ -184,6 +184,10 @@ pub enum Request {
         /// Where its work is: its body appears near there.
         #[serde(default)]
         at: Option<[i32; 3]>,
+        /// Whether it takes up the agent of the same title that the closing of the world
+        /// interrupted, in its conversation.
+        #[serde(default)]
+        resume: bool,
     },
     /// The board the team of bodies shares: read it, and write the fields given.
     TeamBoard {

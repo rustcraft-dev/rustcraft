@@ -19,7 +19,7 @@ use shared::claude::{
 
 use super::activity::Place;
 use super::claude::{answer_detail, call_detail, Event, Failure, Launch, Talk, NAME};
-use super::memory::{self, Section, Store};
+use super::memory::{self, Interrupted, Section, Store};
 use super::roles::{Role, Settings};
 use super::trace::{self, Trace, TraceLog};
 use super::{guide, http};
@@ -116,12 +116,15 @@ pub struct Threads {
     /// The verdicts of the inspectors since the last `take_verdicts`: the agent inspected, and
     /// whether its work passed.
     verdicts: Vec<(ThreadId, bool)>,
+    /// What Claude remembers of the world, which the agents interrupted as it closes are kept in.
+    memory: Option<Store>,
 }
 
-/// The world closes: the file of the traces gets its summaries.
+/// The world closes: the agents at work are interrupted, and the file of the traces gets its
+/// summaries.
 impl Drop for Threads {
     fn drop(&mut self) {
-        self.close_log();
+        self.close();
     }
 }
 
@@ -213,7 +216,7 @@ fn cut(text: &str, chars: usize) -> String {
 /// The line of a thread of an event of its conversation, if it has one.
 fn line_of(event: &Event) -> Option<ThreadLine> {
     Some(match event {
-        Event::Session(_) | Event::Read(_) | Event::Failing => return None,
+        Event::Session(_) | Event::Read(_) | Event::Failing | Event::Spent { .. } => return None,
         Event::Text(text) => ThreadLine::Said(text.clone()),
         Event::Called { tool, input } => ThreadLine::Called {
             tool: tool.clone(),
@@ -341,6 +344,9 @@ impl Threads {
             trace: Trace::default(),
         });
         self.log.get_or_insert_with(|| TraceLog::new(desk.dir));
+        if self.memory.is_none() {
+            self.memory = desk.memory.cloned();
+        }
         id
     }
 
@@ -381,6 +387,27 @@ impl Threads {
                     "\n\nWhat you remember of this world (its file, which the player may edit \
                      too; change it with `remember`):\n{}",
                     remembered.for_claude()
+                ));
+            }
+            let interrupted = desk.memory.map(Store::interrupted).unwrap_or_default();
+            if !interrupted.is_empty() {
+                let agents: Vec<String> = interrupted
+                    .iter()
+                    .map(|agent| {
+                        format!(
+                            "\"{}\" (its task: {}; it was at: {}; it cost ${:.2})",
+                            agent.title,
+                            cut(&agent.task, REPORT_CHARS / 8),
+                            agent.doing,
+                            agent.cost_usd
+                        )
+                    })
+                    .collect();
+                self.notes.push(format!(
+                    "[When the world closed, agents were interrupted at work: {}. Offer the \
+                     player to take them up again: `start_agent` with the same `title` and \
+                     `resume: true` goes on where it was]",
+                    agents.join("; ")
                 ));
             }
             let session = desk.memory.and_then(Store::session);
@@ -467,25 +494,54 @@ impl Threads {
         })
     }
 
-    /// Starts an agent on `task`, named `title`: its id.
+    /// Starts an agent on `task`, named `title`: its id. With `resume`, it is the agent of that
+    /// title that the closing of the world interrupted, which goes on in its conversation, told
+    /// `task` if any.
     pub fn start_agent(
         &mut self,
         title: &str,
         task: &str,
+        resume: bool,
         desk: &Desk,
     ) -> Result<ThreadId, String> {
         let (title, task) = (cut(title, TITLE_CHARS), task.trim());
-        if title.is_empty() || task.is_empty() {
+        if title.is_empty() || (task.is_empty() && !resume) {
             return Err("an agent takes a title and a task".into());
         }
         if let Some(full) = self.full() {
             return Err(full);
         }
+        let resumed = match resume {
+            true => Some(
+                desk.memory
+                    .and_then(|store| store.take_interrupted(&title))
+                    .ok_or_else(|| format!("no agent \"{title}\" was interrupted"))?,
+            ),
+            false => None,
+        };
         // the agent works from where the player was as they wrote to Claude
         let anchor = self.anchor(MAIN_THREAD).cloned();
         let system = guide::agent(desk.player, desk.world);
-        let id = self.add((title, Role::Agent), system, None, desk);
-        self.threads[id as usize].task = task.to_string();
+        let session = resumed.as_ref().and_then(|agent| agent.session.clone());
+        let id = self.add((title, Role::Agent), system, session.clone(), desk);
+        // what it was asked: its task, and what is asked anew
+        let whole = match &resumed {
+            Some(agent) if !task.is_empty() => format!("{}\n{task}", agent.task),
+            Some(agent) => agent.task.clone(),
+            None => task.to_string(),
+        };
+        self.threads[id as usize].task = whole.clone();
+        let task = match (&resumed, session) {
+            // its conversation has its task already
+            (Some(agent), Some(_)) => format!(
+                "[Game: the world closed while you worked on your task, and opened again: go \
+                 on where you were (you were at: {}); read what is built before you build on \
+                 it]\n{task}",
+                agent.doing
+            ),
+            _ => whole,
+        };
+        let task = task.trim();
         self.tell(id, ThreadLine::Asked(task.to_string()));
         let here = anchor.as_ref().map(|anchor| anchor.here.clone());
         let mut game = json!({ "here": here.unwrap_or_default() });
@@ -543,6 +599,7 @@ impl Threads {
 
     /// Stops the thread `id` where it is, if it is at work; `by_player` as for `tell_agent`.
     pub fn stop(&mut self, id: ThreadId, by_player: bool) -> bool {
+        let rate = Trace::rate(self.threads.iter().map(|thread| &thread.trace));
         let Some(thread) = self.threads.get_mut(id as usize) else {
             return false;
         };
@@ -550,7 +607,7 @@ impl Threads {
             return false;
         }
         let unread = thread.talk.stop();
-        let line = thread.trace.stopped();
+        let line = thread.trace.stopped(rate);
         if let Some(log) = self.log.as_mut() {
             log.write((id, thread.role, &thread.head.title), line);
         }
@@ -582,6 +639,41 @@ impl Threads {
             }
         }
         self.close_log();
+    }
+
+    /// The world closes, or the bridge: the agents at work are interrupted, kept in the memory of
+    /// the world with their tasks, where they were, their conversations and what they cost
+    /// (their last answer estimated), for Claude to be told when it opens again and to take
+    /// them up; then every thread stops.
+    pub fn close(&mut self) {
+        let at = memory::stamp(shared::utils::unix_time_ms());
+        let working: Vec<ThreadId> = self
+            .threads
+            .iter()
+            .filter(|thread| thread.is_agent() && thread.talk.is_busy())
+            .map(|thread| thread.head.id)
+            .collect();
+        let mut interrupted = Vec::new();
+        for id in working {
+            self.stop(id, false);
+            let thread = &self.threads[id as usize];
+            interrupted.push(Interrupted {
+                title: thread.head.title.clone(),
+                task: thread.task.clone(),
+                doing: thread.doing.clone(),
+                session: thread.talk.session().map(str::to_string),
+                cost_usd: thread.trace.view().cost_usd,
+                at: at.clone(),
+            });
+        }
+        // their lines of the journal tell they were interrupted
+        self.journal.clear();
+        if let Some(store) = &self.memory {
+            if let Err(err) = store.interrupt(interrupted) {
+                bevy::log::warn!("The interrupted agents are not kept: {err}");
+            }
+        }
+        self.stop_all();
     }
 
     /// Writes the summary of each thread in the file of the traces, and closes it.

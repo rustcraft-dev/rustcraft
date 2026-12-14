@@ -288,6 +288,12 @@ fn agent_tools() -> Vec<Value> {
                         "description": "Where its work is: its body appears near there (in \
                             survival, only near you; beside you without).",
                     },
+                    "resume": {
+                        "type": "boolean",
+                        "description": "Takes up the agent of this `title` that the closing of \
+                            the world interrupted: it goes on in its conversation, where it was \
+                            (`task` may then be empty, or what to change).",
+                    },
                 },
                 "required": ["title", "task"],
                 "additionalProperties": false,

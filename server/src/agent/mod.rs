@@ -432,7 +432,7 @@ impl AgentBridge {
     /// Closes the bridge: the requests still waiting are told it closed, and Claude and its
     /// agents stop.
     fn close(&mut self) {
-        self.threads.stop_all();
+        self.threads.close();
         self.scripts.stop_all();
         self.script_calls.clear();
         self.candidates.clear();
@@ -1795,6 +1795,7 @@ fn direct(bridge: &mut AgentBridge, request: Request, player: &str, world: &str)
             body,
             role,
             at,
+            resume,
         } => match bridge.link.as_ref() {
             Some(_) if body && bridge.bodies.agent_bodies().count() >= threads::MAX_AGENTS => {
                 Err(format!(
@@ -1807,9 +1808,10 @@ fn direct(bridge: &mut AgentBridge, request: Request, player: &str, world: &str)
                     true => format!("{task}\n{}", guide::agent_body(role)),
                     false => task,
                 };
-                let started = bridge
-                    .threads
-                    .start_agent(&title, &task, &link.desk(player, world));
+                let started =
+                    bridge
+                        .threads
+                        .start_agent(&title, &task, resume, &link.desk(player, world));
                 started.and_then(|agent| {
                     let mut answer = json!({ "agent": agent });
                     if body {

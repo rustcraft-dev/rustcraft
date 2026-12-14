@@ -13,6 +13,8 @@ The cost of an answer: its `cost_usd`. Traces written before the end lines told 
 (December 2026) have in `cost_usd` what Claude Code tells, the total of the process since it
 started (or since the conversation it resumed): their real cost is recomputed from the rises of
 that total, thread by thread (`answer_costs`), and the sum the game showed is printed beside it.
+An answer stopped midway (a stop, the world closed) tells no cost: its stop line has its tokens
+and, once another answer told what a token costs, its cost estimated (`estimated`).
 """
 
 import argparse
@@ -89,6 +91,7 @@ def summarize(lines: list[dict]) -> str:
                 "output": 0,
                 "cost": 0.0,
                 "shown": 0.0,
+                "stopped": 0.0,
                 "calls": 0,
                 "refused": 0,
                 "failures": 0,
@@ -128,8 +131,23 @@ def summarize(lines: list[dict]) -> str:
             failures.append((thread["title"], line.get("why", "")))
         elif event == "stop":
             thread["stops"] += 1
+            # an answer stopped midway: its tokens, and its cost estimated
+            thread["stopped"] += line.get("cost_usd", 0.0)
+            thread["output"] += line.get("output_tokens", 0)
+            thread["tokens"] += sum(
+                line.get(field, 0)
+                for field in (
+                    "input_tokens",
+                    "cache_read_tokens",
+                    "cache_write_tokens",
+                    "output_tokens",
+                )
+            )
     for number, thread_ends in ends.items():
         threads[number]["cost"] = sum(answer_costs(thread_ends))
+    for thread in threads.values():
+        thread["cost"] += thread["stopped"]
+        thread["shown"] += thread["stopped"]
     out = ["## Threads", ""]
     out.append("| # | part | title | answers | turns | time | tokens (written) | cost | calls (refused) | failures |")
     out.append("|---|---|---|---|---|---|---|---|---|---|")

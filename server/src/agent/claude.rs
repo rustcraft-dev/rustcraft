@@ -49,6 +49,9 @@ pub enum Event {
     Called { tool: String, input: Value },
     /// The answer of the tool called last: whether it did it, and its text.
     Answered { ok: bool, text: String },
+    /// A call of the API in the answer under way, `message`, used `usage` so far (no cost): told
+    /// again as it goes on, the last telling counts.
+    Spent { message: String, usage: Usage },
     /// It ended its answer, after `ms` milliseconds and `turns` turns, with these last words,
     /// having used `usage`.
     Ended {
@@ -100,7 +103,7 @@ const SIDE_TOKENS: u64 = 4_000;
 /// The tokens read anew, read from the cache, written to it and written, weighted by what each
 /// costs against a token read anew: the same for every model of Claude, so that the share of an
 /// answer in a total of tokens is its share of the money.
-fn weight(input: u64, cache_read: u64, cache_write: u64, output: u64) -> f64 {
+pub fn weight(input: u64, cache_read: u64, cache_write: u64, output: u64) -> f64 {
     input as f64 + 0.1 * cache_read as f64 + 1.25 * cache_write as f64 + 5.0 * output as f64
 }
 
@@ -137,6 +140,23 @@ impl Usage {
         }
     }
 
+    /// What a call of the API told it used (the `usage` of an `assistant` line): no cost.
+    fn of_call(usage: &Value) -> Self {
+        let tokens = |field: &str| usage[field].as_u64().unwrap_or_default();
+        Self {
+            input: tokens("input_tokens"),
+            cache_read: tokens("cache_read_input_tokens"),
+            cache_write: tokens("cache_creation_input_tokens"),
+            output: tokens("output_tokens"),
+            ..Default::default()
+        }
+    }
+
+    /// Its tokens weighted by what each kind costs (`weight`).
+    pub fn weight(&self) -> f64 {
+        weight(self.input, self.cache_read, self.cache_write, self.output)
+    }
+
     /// All the tokens of the answer.
     pub fn tokens(&self) -> u64 {
         self.input + self.cache_read + self.cache_write + self.output
@@ -155,8 +175,7 @@ impl Usage {
         if beside <= SIDE_TOKENS.max(self.tokens() / 2) || total.weight <= 0.0 {
             return 0.0;
         }
-        let answer = weight(self.input, self.cache_read, self.cache_write, self.output);
-        total.usd * (1.0 - (answer / total.weight).min(1.0))
+        total.usd * (1.0 - (self.weight() / total.weight).min(1.0))
     }
 }
 
@@ -264,6 +283,11 @@ impl Talk {
             waiting: Vec::new(),
             told: None,
         }
+    }
+
+    /// The conversation its next process continues, once it has one.
+    pub fn session(&self) -> Option<&str> {
+        self.session.as_deref()
     }
 
     /// Whether it has messages to answer.
@@ -636,23 +660,31 @@ impl Reading {
                         _ => Failure::Other(text.join(" ")),
                     });
                 }
-                blocks
-                    .filter_map(|block| match block["type"].as_str()? {
-                        "text" => {
-                            let text = block["text"].as_str()?.trim();
-                            (!text.is_empty()).then(|| Event::Text(text.to_string()))
-                        }
-                        "tool_use" => {
-                            let name = block["name"].as_str()?;
-                            let prefix = format!("mcp__{SERVER_NAME}__");
-                            Some(Event::Called {
-                                tool: name.strip_prefix(&prefix).unwrap_or(name).to_string(),
-                                input: block["input"].clone(),
-                            })
-                        }
-                        _ => None,
-                    })
-                    .collect()
+                // what its call of the API used so far
+                let call = &message["message"];
+                let spent = match (call["id"].as_str(), call["usage"].is_object()) {
+                    (Some(id), true) => Some(Event::Spent {
+                        message: id.to_string(),
+                        usage: Usage::of_call(&call["usage"]),
+                    }),
+                    _ => None,
+                };
+                let said = blocks.filter_map(|block| match block["type"].as_str()? {
+                    "text" => {
+                        let text = block["text"].as_str()?.trim();
+                        (!text.is_empty()).then(|| Event::Text(text.to_string()))
+                    }
+                    "tool_use" => {
+                        let name = block["name"].as_str()?;
+                        let prefix = format!("mcp__{SERVER_NAME}__");
+                        Some(Event::Called {
+                            tool: name.strip_prefix(&prefix).unwrap_or(name).to_string(),
+                            input: block["input"].clone(),
+                        })
+                    }
+                    _ => None,
+                });
+                spent.into_iter().chain(said).collect()
             }
             // the messages it was sent, told back once it read them
             Some("user") if message["isReplay"] == true => {
