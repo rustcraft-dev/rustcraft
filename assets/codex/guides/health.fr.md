@@ -57,7 +57,7 @@ Une chute de 3 blocs ou moins ne fait aucun mal. Au-delà, tu subis **1 point pa
 - Atterrir dans l’eau, grimper à une [[Ladder|échelle]] ou voler annule la chute.
 - Monter un [[mob:Horse|cheval]] retire 3 blocs à ta chute.
 - Avec les [[KneePads|genouillères]], appuyer sur Glisser / rouler au moment d’atterrir, un peu avant ou après, te fait **rouler** en avant : les blocs au-delà des 3 sans danger comptent moitié, et la roulade change une part de la chute en vitesse. Voir [[guide:controls|Commandes]].
-- Une chute mortelle dans les 3 secondes qui suivent un coup d’une créature est mise sur le compte de cette créature : « vous a fait tomber dans le vide ».
+- Une chute mortelle dans les 3 secondes qui suivent un coup d’une créature est mise sur le compte de cette créature : « t’a fait tomber dans le vide ».
 
 ## Air et noyade
 
@@ -88,15 +88,15 @@ L’écran de mort dit ce qui t’a tué :
 
 | Cause | Message |
 |---|---|
-| Une chute | Vous avez heurté le sol trop fort |
-| Une chute dans les 3 s qui suivent un coup d’une créature | … vous a fait tomber dans le vide |
-| Une créature | … vous a eu |
-| Une flèche | … vous a abattu d’une flèche, ou Une flèche vous a eu |
-| Le feu ou une brûlure | Vous êtes parti en fumée |
-| La lave | Vous avez tenté de nager dans la lave |
-| Plus d’air | Vous avez manqué d’air |
-| Plus de nourriture | Vous êtes mort de faim |
-| Le vide | Vous êtes tombé hors du monde |
+| Une chute | Tu as heurté le sol trop fort |
+| Une chute dans les 3 s qui suivent un coup d’une créature | … t’a fait tomber dans le vide |
+| Une créature | … t’a eu |
+| Une flèche | … t’a abattu d’une flèche, ou Une flèche t’a eu |
+| Le feu ou une brûlure | Tu es parti en fumée |
+| La lave | Tu as tenté de nager dans la lave |
+| Plus d’air | Tu as manqué d’air |
+| Plus de nourriture | Tu es mort de faim |
+| Le vide | Tu es tombé hors du monde |
 
 Le poison seul ne tue jamais : il s’arrête à 1 point de santé.
 

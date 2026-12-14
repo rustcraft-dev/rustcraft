@@ -114,7 +114,7 @@ Le navigateur d’objets à côté de l’inventaire a ses propres touches, sur 
 
 Ouvre les **Paramètres** depuis le menu principal ou depuis le menu du jeu (Échap), puis va à l’onglet **Commandes**. Les actions sont classées en quatre groupes, Déplacement, Interface, Vue et Débogage, chacune avec une touche **Principale** et une touche **Secondaire**.
 
-1. Clique sur un emplacement de touche, ou sélectionne-le et appuie sur Entrée ou Espace. Il affiche « Appuyez sur une touche… ».
+1. Clique sur un emplacement de touche, ou sélectionne-le et appuie sur Entrée ou Espace. Il affiche « Appuie sur une touche… ».
 2. Appuie sur la nouvelle touche. Échap annule. Maj, Ctrl et Alt peuvent aussi être assignées.
 3. Pour vider un emplacement, fais un clic droit dessus ou appuie sur Suppr ou Retour arrière.
 

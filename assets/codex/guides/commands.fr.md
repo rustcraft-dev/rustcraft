@@ -18,16 +18,16 @@ Les commandes se tapent dans le chat : appuie sur **T**, ou sur **/** pour ouvr
 - */weather <clear|rain|thunder> [secondes]* : fixe la météo.
 - */difficulty <peaceful|easy|normal|hard>* : fixe la difficulté du monde.
 - */locate <lieu>* : trouve le biome, village, donjon, naufrage ou biome de grotte le plus proche.
-- */tp <x> <y> <z>* : vous emmène à ces coordonnées ; */tp <joueur>* vous emmène auprès d’un joueur.
-- */giant <titan|wyrm|behemoth> [taille]* : fait venir un géant devant vous ; */giant kill* abat le plus proche. Voir [[guide:giants|les géants]].
-- */fill <x1> <y1> <z1> <x2> <y2> <z2> <bloc> [remplissage] [forme] [cases]* : remplit la zone entre deux coins d’un bloc, ou d’*air* ; */undo* et */redo* annulent votre dernière édition et la refont. Voir [[guide:architect|le mode Architecte]].
+- */tp <x> <y> <z>* : t’emmène à ces coordonnées ; */tp <joueur>* t’emmène auprès d’un joueur.
+- */giant <titan|wyrm|behemoth> [taille]* : fait venir un géant devant toi ; */giant kill* abat le plus proche. Voir [[guide:giants|les géants]].
+- */fill <x1> <y1> <z1> <x2> <y2> <z2> <bloc> [remplissage] [forme] [cases]* : remplit la zone entre deux coins d’un bloc, ou d’*air* ; */undo* et */redo* annulent ta dernière édition et la refont. Voir [[guide:architect|le mode Architecte]].
 - */setblock*, */replace*, */copy*, */cut*, */paste*, */stack*, */blueprint* : changent les blocs sans tes mains (voir Construire, plus bas).
 - */summon <créature> [quantité] [x] [y] [z] [baby|tame|still]* : fait venir des créatures ; */kill <all|hostiles|animals|items|créature|id> [rayon] [tame]* les fait disparaître (voir Les créatures, plus bas).
 - */effect*, */heal*, */clear*, */enchant*, */spawnpoint* : agissent sur toi, ou sur un joueur (voir Les joueurs, plus bas).
 - */explode*, */lightning*, */sound*, */title* : pour le spectacle (voir plus bas).
 - */find <bloc> [rayon]* : donne le bloc d’une sorte le plus proche, jusqu’à 128 blocs ; */seed* donne la graine du monde.
-- */agent <on|off>* : en solo, laisse un programme de votre ordinateur, un agent IA comme Claude Code, agir dans votre monde en votre nom pendant que vous jouez : voir où vous êtes, lire les blocs, construire, lancer des commandes, écrire dans le chat. Chacune de ses constructions est une édition que */undo* annule. Fermé tant que vous ne l’ouvrez pas ; */agent off*, ou quitter le monde, le ferme.
-- */claude <message>* : en solo, parle à Claude depuis le chat, si Claude Code est installé et connecté sur votre ordinateur. Claude confie le travail à des agents, qui agissent dans votre monde en votre nom (constructions, commandes, objets, et ce que font vos mains : votre inventaire, votre armure, les clics), jusqu’à quatre à la fois ; il reste libre pour parler, et vous prévient quand chacun a fini. Il voit le terrain, s’en fait des images sous tous les angles, construit des formes entières et remplit les coffres de là où il est : il ne vous déplace jamais, sauf si vous le lui demandez (*/claude téléporte-moi au village*). Chaque construction est une édition que */undo* annule. Un badge en haut à droite dit ce que fait chacun : cliquez dessus, appuyez sur F12 ou tapez */claude* seul pour voir tous les fils, suivre leur travail, leur écrire ou les arrêter.
+- */agent <on|off>* : en solo, laisse un programme de ton ordinateur, un agent IA comme Claude Code, agir dans ton monde en ton nom pendant que tu joues : voir où tu es, lire les blocs, construire, lancer des commandes, écrire dans le chat. Chacune de ses constructions est une édition que */undo* annule. Fermé tant que tu ne l’ouvres pas ; */agent off*, ou quitter le monde, le ferme.
+- */claude <message>* : en solo, parle à Claude depuis le chat, si Claude Code est installé et connecté sur ton ordinateur. Claude confie le travail à des agents, qui agissent dans ton monde en ton nom (constructions, commandes, objets, et ce que font tes mains : ton inventaire, ton armure, les clics), jusqu’à quatre à la fois ; il reste libre pour parler, et te prévient quand chacun a fini. Il voit le terrain, s’en fait des images sous tous les angles, construit des formes entières et remplit les coffres de là où il est : il ne te déplace jamais, sauf si tu le lui demandes (*/claude téléporte-moi au village*). Chaque construction est une édition que */undo* annule. Un badge en haut à droite dit ce que fait chacun : clique dessus, appuie sur F12 ou tape */claude* seul pour voir tous les fils, suivre leur travail, leur écrire ou les arrêter.
 - */list* : nomme les joueurs en ligne. Ouverte à tous.
 - */report <joueur> <raison>* : signale un joueur aux modérateurs du serveur officiel. Ouverte à tous.
 - */op <joueur>*, */deop <joueur>* : fait d’un joueur un opérateur, ou lui retire ce rang.
@@ -140,9 +140,9 @@ Une règle par famille de mouvements, que les jeux du réseau officiel règlent 
 
 ## /tp
 
-*/tp 412 70 -880* vous emmène là, les pieds à la hauteur 70 : un X ou un Z entier est le milieu de son bloc. Une coordonnée écrite *~* est celle où vous êtes, et *~10* ou *~-10* à tant de blocs d’elle : */tp ~ ~50 ~* vous élève de 50 blocs. Choisissez une hauteur au-dessus du sol, sinon vous arrivez dedans ; les coordonnées que répond */locate* sont un bon départ.
+*/tp 412 70 -880* t’emmène là, les pieds à la hauteur 70 : un X ou un Z entier est le milieu de son bloc. Une coordonnée écrite *~* est celle où tu es, et *~10* ou *~-10* à tant de blocs d’elle : */tp ~ ~50 ~* t’élève de 50 blocs. Choisis une hauteur au-dessus du sol, sinon tu arrives dedans ; les coordonnées que répond */locate* sont un bon départ.
 
-*/tp Alice* vous emmène là où se tient Alice, sur un mur aussi si elle y marche ; un nom à espaces s’écrit entre guillemets : */tp "Bad Guy"*.
+*/tp Alice* t’emmène là où se tient Alice, sur un mur aussi si elle y marche ; un nom à espaces s’écrit entre guillemets : */tp "Bad Guy"*.
 
 ## Construire
 

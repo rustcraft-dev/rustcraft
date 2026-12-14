@@ -777,7 +777,7 @@ mod tests {
         // and the line of its death names it
         let line = |language| in_language(language, || trf("death.mob.other", &[("mob", &"Moth")]));
         assert_eq!(line(Language::English), "Moth was the end of you");
-        assert_eq!(line(Language::French), "Moth a eu raison de vous");
+        assert_eq!(line(Language::French), "Moth a eu raison de toi");
     }
 
     #[test]

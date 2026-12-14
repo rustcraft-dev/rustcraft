@@ -34,8 +34,8 @@ Les serveurs ne sont joignables qu’en IPv4.
 | Impossible de joindre « … » | Le serveur n’a pas répondu en 10 secondes. Vérifie qu’il tourne et que ses deux ports UDP sont ouverts. |
 | « … » a une autre version | Rejoins avec la même version de Rustcraft que le serveur. |
 | « … » est plein | Le serveur n’a plus de place pour un joueur de plus. Réessaie plus tard. |
-| « … » vous a refusé | Le plus souvent, un joueur portant ton nom est déjà sur le serveur. Change de nom et réessaie. |
-| Votre nom n’est pas accepté | Un nom compte de 1 à 32 caractères, sans caractère de contrôle. |
+| « … » t’a refusé | Le plus souvent, un joueur portant ton nom est déjà sur le serveur. Change de nom et réessaie. |
+| Ton nom n’est pas accepté | Un nom compte de 1 à 32 caractères, sans caractère de contrôle. |
 | Connexion à « … » perdue, « … » arrêté | Le serveur a cessé de répondre, ou s’est éteint. |
 | Déconnecté de « … » | Le serveur t’a renvoyé, et dit pourquoi : tu as été expulsé ou banni, ou tu n’es pas sur sa liste blanche. |
 
@@ -82,15 +82,15 @@ Le **Serveur officiel**, en haut de l’onglet *Serveurs*, est le serveur public
 
 | Jeu | À deux |
 |---|---|
-| Réplique | Recopiez cinq modèles, chacun sur son socle ; le meilleur total gagne. |
+| Réplique | Recopie cinq modèles, chacun sur son socle ; le meilleur total gagne. |
 | Le Mur | Esquivez les murs côte à côte ; deux manches gagnées emportent la partie. |
-| Effondrement | Restez debout sur des étages de neige qui s’effritent sous vos pieds, en trois manches. |
-| Le Dédale | Courez le parcours du mois contre le fantôme de l’autre. |
-| La Passe | Construisez un pont au-dessus du vide et sautez dans le but adverse ; le premier à 5. |
-| La Cage | Faites tomber l’autre, ou tenez le centre ; au meilleur des 7 manches. |
+| Effondrement | Reste debout sur des étages de neige qui s’effritent sous tes pieds, en trois manches. |
+| Le Dédale | Cours le parcours du mois contre le fantôme de l’autre. |
+| La Passe | Construis un pont au-dessus du vide et saute dans le but adverse ; le premier à 5. |
+| La Cage | Fais tomber l’autre, ou tiens le centre ; au meilleur des 7 manches. |
 | La Descente | Descendez ensemble dans l’Abîme et remontez avec le butin. |
-| Guerre des lits | Gardez votre lit, achetez chez votre marchand, construisez un pont et cassez le sien ; un duel base contre base. |
-| Skyblock | Faites grandir votre île à partir d’un L d’herbe au-dessus du vide : la pierre du générateur, les défis et les commandes du ciel ; le plus haut niveau gagne. |
+| Guerre des lits | Garde ton lit, achète chez ton marchand, construis un pont et casse le sien ; un duel base contre base. |
+| Skyblock | Fais grandir ton île à partir d’un L d’herbe au-dessus du vide : la pierre du générateur, les défis et les commandes du ciel ; le plus haut niveau gagne. |
 
 ## Faire tourner ton propre serveur
 
@@ -134,7 +134,7 @@ Les arguments placés après le nom de l’image remplacent les valeurs par déf
 
 ## Opérateurs et permissions
 
-Sur un serveur dédié, toutes les commandes sauf /list sont réservées aux opérateurs, celles des mods comprises. Tout autre joueur reçoit « Vous devez être opérateur pour utiliser /… ». En solo, tu es toujours opérateur. Les commandes sont sur la [[guide:commands|page des commandes]].
+Sur un serveur dédié, toutes les commandes sauf /list sont réservées aux opérateurs, celles des mods comprises. Tout autre joueur reçoit « Tu dois être opérateur pour utiliser /… ». En solo, tu es toujours opérateur. Les commandes sont sur la [[guide:commands|page des commandes]].
 
 - /op <player> et /deop <player> font d’un joueur un opérateur, ou lui retirent ce statut.
 - /kick <player> [reason] déconnecte un joueur, qui voit la raison. /ban <player> [reason] le refuse en plus, jusqu’à /pardon <player>.

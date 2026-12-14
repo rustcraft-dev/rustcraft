@@ -24,7 +24,7 @@ Fais un clic droit sur ta vouivre pour la monter. Son maître tient les rênes 
 | Aucune touche | Ralentir et descendre en planant lentement |
 
 - Au sol, elle marche avec les touches de déplacement, là où tu regardes, et Sauter la fait redécoller.
-- Aucun atterrissage ne vous blesse, ni elle ni toi.
+- Aucun atterrissage ne te blesse, ni elle ni toi.
 - Un passager ne fait que s’asseoir : S’accroupir le fait descendre, même en l’air. Qui tient les rênes ne descend qu’au sol.
 
 ## Bon à savoir
