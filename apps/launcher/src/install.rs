@@ -1109,4 +1109,61 @@ pub(crate) mod tests {
         ));
         assert!(!other.exists());
     }
+
+    /// A try against a real Forge, by hand: `RUSTCRAFT_FORGE_TRY` its address,
+    /// `RUSTCRAFT_FORGE_TRY_KEY` the public key (hex) its manifests are signed with,
+    /// `RUSTCRAFT_FORGE_TRY_HOME` the launcher's folder to install into. The newest nightly is
+    /// installed, then installed again from the store alone.
+    #[test]
+    #[ignore = "a try against a real Forge, by hand"]
+    fn a_real_forge_installs_its_newest_nightly() {
+        let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} is unset"));
+        let key: [u8; 32] = hex::decode(var("RUSTCRAFT_FORGE_TRY_KEY"))
+            .unwrap()
+            .try_into()
+            .unwrap();
+        let key = ed25519_dalek::VerifyingKey::from_bytes(&key).unwrap();
+        crate::forge::tests::KEY.with(|k| k.set(Some(key)));
+        let layout = Layout::new(var("RUSTCRAFT_FORGE_TRY_HOME"));
+        let forge = crate::forge::Forge::new(&var("RUSTCRAFT_FORGE_TRY"), &layout.cache(), key);
+
+        let started = std::time::Instant::now();
+        let index = forge.index(true).unwrap();
+        let build = index
+            .versions
+            .iter()
+            .find(|b| b.channel == Channel::Nightly)
+            .expect("a nightly");
+        println!(
+            "index: {} builds in {:?}; {} would download {:?} bytes, its archive {:?}",
+            index.versions.len(),
+            started.elapsed(),
+            build.version,
+            download_size(&layout, build),
+            build.file().map(|f| f.download_size()),
+        );
+        for pass in ["first", "again, from the store"] {
+            let started = std::time::Instant::now();
+            let progress = Progress::default();
+            let folder = install(&layout, build, &progress).unwrap();
+            println!(
+                "{pass}: {:?}, downloaded {} of {} bytes, {} files",
+                started.elapsed(),
+                progress.done.load(Ordering::Relaxed),
+                progress.total.load(Ordering::Relaxed),
+                fs::read_to_string(folder.join(FILES))
+                    .unwrap()
+                    .lines()
+                    .count(),
+            );
+            assert!(crate::paths::game_binary(&folder).is_file());
+            assert!(fs::read_dir(layout.downloads().join("blobs"))
+                .map(|d| d.count() == 0)
+                .unwrap_or(true));
+            if pass == "first" {
+                // not `remove`: it would prune the store
+                fs::remove_dir_all(&folder).unwrap();
+            }
+        }
+    }
 }
