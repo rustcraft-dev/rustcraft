@@ -2031,9 +2031,7 @@ pub fn agent_replies_system(
     // the scripts that ended: their edits one step of the undo, and their answers
     if let Some(host) = host {
         for (mut running, ended) in bridge.scripts.take_ended() {
-            let kept = world_map.world_edit.history_kept(host);
-            let steps = kept.saturating_sub(running.undo_before);
-            world_map.world_edit.merge_last(host, steps);
+            let steps = world_map.world_edit.merge_since(host, running.undo_before);
             if let Some(reply) = running.reply.take() {
                 reply.send(script::answer(running.id, &ended, steps));
             }

@@ -347,7 +347,8 @@ impl Job {
 /// What an author may undo and redo, the latest last.
 #[derive(Default)]
 struct History {
-    undo: VecDeque<Vec<ChunkRecord>>,
+    /// Each step with its number, its rank among those ever kept (`kept` then).
+    undo: VecDeque<(u64, Vec<ChunkRecord>)>,
     redo: Vec<Vec<ChunkRecord>>,
     /// How many steps were ever kept to undo: what a script counts its own steps by.
     kept: u64,
@@ -365,18 +366,15 @@ impl History {
     /// Keeps `record` to undo, forgetting the oldest edits beyond the limits.
     fn keep(&mut self, record: Vec<ChunkRecord>) {
         self.kept += 1;
-        self.undo.push_back(record);
-        let mut cells: usize = self
-            .undo
-            .iter()
-            .chain(&self.redo)
-            .map(|record| record_cells(record))
-            .sum();
+        self.undo.push_back((self.kept, record));
+        let undo = self.undo.iter().map(|(_, record)| record_cells(record));
+        let redo = self.redo.iter().map(|record| record_cells(record));
+        let mut cells: usize = undo.chain(redo).sum();
         while self.undo.len() > HISTORY_STEPS || (cells > HISTORY_CELLS && self.undo.len() > 1) {
             let Some(oldest) = self.undo.pop_front() else {
                 break;
             };
-            cells -= record_cells(&oldest);
+            cells -= record_cells(&oldest.1);
         }
     }
 }
@@ -597,19 +595,30 @@ impl WorldEdits {
             .map_or(0, |history| history.kept)
     }
 
-    /// Makes the last `steps` steps of `author`'s undo one step (those of a script), as many of
-    /// them as are still kept: undone together, the latest first.
-    pub fn merge_last(&mut self, author: PlayerId, steps: u64) {
+    /// Makes the steps of `author`'s undo kept since `kept` of them were (`history_kept`), those
+    /// of a script, one step: undone together, the latest first. Those undone meanwhile are not
+    /// in it, nor those before: the steps at the end of the undo numbered past `kept`. How many
+    /// steps it took.
+    pub fn merge_since(&mut self, author: PlayerId, kept: u64) -> u64 {
         let Some(history) = self.histories.get_mut(&author) else {
-            return;
+            return 0;
         };
-        let steps = (steps.min(history.undo.len() as u64)) as usize;
-        if steps < 2 {
-            return;
+        let steps = history
+            .undo
+            .iter()
+            .rev()
+            .take_while(|(number, _)| *number > kept)
+            .count();
+        if steps >= 2 {
+            let first = history.undo.len() - steps;
+            let merged = history.undo.drain(first..);
+            let (numbers, records): (Vec<u64>, Vec<Vec<ChunkRecord>>) = merged.unzip();
+            let number = numbers.last().copied().unwrap_or(kept);
+            history
+                .undo
+                .push_back((number, records.into_iter().flatten().collect()));
         }
-        let first = history.undo.len() - steps;
-        let merged: Vec<ChunkRecord> = history.undo.drain(first..).flatten().collect();
-        history.undo.push_back(merged);
+        steps as u64
     }
 
     /// Runs a world tick of the edits: starts the orders whose turn it is, then works the edits
@@ -952,6 +961,7 @@ impl WorldEdits {
                     .histories
                     .get_mut(&author)
                     .and_then(|history| history.undo.pop_back())
+                    .map(|(_, record)| record)
                     .ok_or(EditRefusal::NothingToUndo)?;
                 let tasks = record.into_iter().rev().map(Task::Record).collect();
                 Ok(Some(Job::new(

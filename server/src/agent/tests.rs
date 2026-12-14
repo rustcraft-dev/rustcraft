@@ -3473,6 +3473,57 @@ mod scripts {
         }
     }
 
+    /// The bug caught: the player undid an edit of a script while it ran, and the undo of the
+    /// script, once it ended, took back with it an edit the player made before it. The script
+    /// is still one step of the undo, of the edits it kept, and the edit before it stays.
+    #[test]
+    fn an_undo_while_a_script_runs_leaves_the_edit_before_it_alone() {
+        use crate::world_edit::Origin;
+        use shared::world::world_edit::EditOrder;
+
+        let mut desk = Desk::new("posts");
+        let agent = desk.start_agent();
+        let planks = BlockId::from_name("oak_planks");
+        // an edit of the player's before the script
+        let before = r#"build([box([6, 0, 8], [6, 2, 8], "oak_planks")]);"#;
+        desk.done(agent, json!({ "op": "run_script", "source": before }));
+        let earlier = IVec3::new(6, 1, 8);
+        assert_eq!(desk.block(earlier), planks);
+
+        let source = r#"
+            build([box([0, 0, 8], [0, 2, 8], "oak_planks")]);
+            wait(2);
+            build([box([3, 0, 8], [3, 2, 8], "oak_planks")]);
+        "#;
+        let request = json!({ "op": "run_script", "source": source });
+        let answer = desk.send(agent, request.clone());
+        let (first, second) = (IVec3::new(0, 1, 8), IVec3::new(3, 1, 8));
+        for _ in 0..2_000 {
+            desk.app.update();
+            if desk.block(first) == planks {
+                break;
+            }
+        }
+        assert_eq!(desk.block(first), planks, "the script built its first post");
+        // the player undoes it, the script waiting
+        let mut world_map = desk.app.world_mut().resource_mut::<crate::ServerWorldMap>();
+        world_map
+            .world_edit
+            .order(super::at_work::HOST, EditOrder::Undo, Origin::Tool);
+        let ran = desk.wait(answer, &request);
+        assert_eq!(ran["ok"], true, "{ran}");
+        assert_eq!(desk.block(first), None, "the player's undo took it back");
+        assert_eq!(desk.block(second), planks);
+
+        desk.done(agent, json!({ "op": "undo" }));
+        assert_eq!(desk.block(second), None, "the script is taken back");
+        assert_eq!(
+            desk.block(earlier),
+            planks,
+            "the edit before the script stays"
+        );
+    }
+
     /// The bug caught: a script ran where it must not: Claude, who hands the work to agents,
     /// or a source that does not compile, which would fail only after edits.
     #[test]

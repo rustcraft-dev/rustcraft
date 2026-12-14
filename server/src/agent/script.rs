@@ -11,7 +11,7 @@
 //!   of tools, `MAX_SECONDS` seconds, strings, arrays and maps bounded, no module, no file, no
 //!   network: it reaches the world through the tools only.
 //! - It stops at once when its thread stops, or when the agent calls `stop_script`.
-//! - Its edits are one step of the player's undo (`WorldEdits::merge_last`): all the edits made
+//! - Its edits are one step of the player's undo (`WorldEdits::merge_since`): all the edits made
 //!   while it ran, the player's own included, if they made any.
 //! - Its answer: what it returned, what it wrote with `log` or `print`, its calls, its edits, its
 //!   steps and its time; or where it failed and why.
