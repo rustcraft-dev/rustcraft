@@ -153,7 +153,8 @@ fn trace(chunks: &ChunkMap, palette: &Palette, from: Vec3, way: Vec3) -> [f32; 3
             let color = [0, 1, 2].map(|i| color[i] * (1.0 - haze) + SKY[i] * haze);
             let opacity = match block.get_visibility() {
                 BlockTransparency::Solid => 1.0,
-                BlockTransparency::Liquid => 0.7,
+                // clear water: what stands in it or under it shows
+                BlockTransparency::Liquid => 0.08,
                 BlockTransparency::Transparent => 0.85,
                 BlockTransparency::Decoration => 0.6,
             };
@@ -225,16 +226,27 @@ pub fn top_view(chunks: &ChunkMap, palette: &Palette, (min, max): (IVec3, IVec3)
     for z in 0..size.z {
         for x in 0..size.x {
             let column = IVec3::new(min.x.min(max.x) + x, 0, min.z.min(max.z) + z);
-            let top = (low - 8..=high + 8)
-                .rev()
-                .find_map(|y| Some((y, chunks.get_block(column.with_y(y))?.id)));
-            let color = match top {
+            // seen through the water, tinted by it
+            let mut water = None;
+            let top = (low - 8..=high + 8).rev().find_map(|y| {
+                let block = chunks.get_block(column.with_y(y))?.id;
+                if block.get_visibility() == BlockTransparency::Liquid {
+                    water.get_or_insert(block);
+                    return None;
+                }
+                Some((y, block))
+            });
+            let mut color = match top {
                 Some((y, block)) => {
                     let lift = (y - low + 8) as f32 / (high - low + 16).max(1) as f32;
                     palette.of(block).map(|c| c * (0.55 + 0.6 * lift))
                 }
                 None => SKY,
             };
+            if let Some(water) = water {
+                let tint = palette.of(water);
+                color = [0, 1, 2].map(|i| color[i] * 0.7 + tint[i] * 0.3);
+            }
             let color = srgb(color);
             for dz in 0..scale {
                 for dx in 0..scale {
@@ -272,6 +284,8 @@ pub fn views(
 
 #[cfg(test)]
 mod tests {
+    use shared::world::{BlockData, BlockDirection};
+
     use super::*;
 
     fn floor_and_tower() -> ChunkMap {
@@ -329,5 +343,50 @@ mod tests {
         let floor = pixel(&picture, 6 * scale, 6 * scale);
         assert_ne!(tower, floor);
         assert!(!picture.jpeg().is_empty());
+    }
+
+    /// The bug caught: deep water hid what was built in it, and the judge saw only water.
+    #[test]
+    fn what_stands_under_water_shows_through_it() {
+        let mut chunks = floor_and_tower();
+        let water = BlockId::from_name("water").unwrap();
+        for y in 1..=12 {
+            for z in -16..=15 {
+                for x in -16..=15 {
+                    let at = IVec3::new(x, y, z);
+                    if chunks.get_block(at).is_none() {
+                        chunks.set_block(at, BlockData::new(water, BlockDirection::Front));
+                    }
+                }
+            }
+        }
+        let palette = Palette::default();
+        let area = (IVec3::new(0, 0, 0), IVec3::new(7, 8, 7));
+        let picture = top_view(&chunks, &palette, area);
+        let scale = picture.width / 8;
+        let tower = pixel(&picture, 3 * scale, 3 * scale);
+        let floor = pixel(&picture, 6 * scale, 6 * scale);
+        assert_ne!(
+            tower, floor,
+            "the top view sees the tower through the water"
+        );
+        // from the side, through ten blocks of water
+        let side = |chunks: &ChunkMap| {
+            let eyes = (Vec3::new(3.5, 5.0, -8.0), Vec3::new(3.5, 5.0, 3.0));
+            perspective(chunks, &palette, eyes, (16, 16), 30.0)
+        };
+        let mut empty = chunks.clone();
+        let glass = BlockId::from_name("glass").unwrap();
+        for y in 1..=8 {
+            for z in 2..=4 {
+                for x in 2..=4 {
+                    let at = IVec3::new(x, y, z);
+                    if empty.get_block(at).map(|block| block.id) == Some(glass) {
+                        empty.set_block(at, BlockData::new(water, BlockDirection::Front));
+                    }
+                }
+            }
+        }
+        assert_ne!(pixel(&side(&chunks), 8, 8), pixel(&side(&empty), 8, 8));
     }
 }

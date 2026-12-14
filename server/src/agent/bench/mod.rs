@@ -50,6 +50,8 @@ pub const SEED: u32 = 20_261_214;
 const HOST: u64 = 1;
 /// The chunks generated around the origin before a request: the others come as a body walks.
 const READY_CHUNKS: i32 = 3;
+/// How far the bench looks for dry land, in rings of two chunks around the origin.
+const DRY_RINGS: i32 = 12;
 /// How far around the player the checks read the world, across and up and down.
 const AROUND: i32 = 48;
 const BELOW: i32 = 24;
@@ -255,8 +257,46 @@ pub fn run(cases: &[Case], options: &Options) -> Vec<Outcome> {
     outcomes
 }
 
-/// A world for `case`: the land of `options`, the player standing at the origin, looking north.
+/// The top block of the column `(x, z)` of `chunks`, from `top` down, and its height.
+fn top_block(chunks: &ChunkMap, x: i32, z: i32, top: i32) -> Option<(i32, BlockId)> {
+    let bottom = shared::world::depths::WORLD_BOTTOM;
+    (bottom..=top)
+        .rev()
+        .find_map(|y| Some((y, chunks.get_block(IVec3::new(x, y, z))?.id)))
+}
+
+/// The corner of the chunk nearest the origin whose column stands dry, in chunks: a request
+/// typed at the bottom of the sea tests the water, not the request. The origin if none is near.
+fn dry_spot(generator: &WorldGenerator) -> (i32, i32) {
+    let bottom = shared::world::depths::WORLD_BOTTOM.div_euclid(CHUNK_SIZE);
+    let top = 160 / CHUNK_SIZE;
+    let rings = (0..=DRY_RINGS).flat_map(|ring| {
+        (-ring..=ring).flat_map(move |x| {
+            (-ring..=ring)
+                .filter(move |z| x.abs() == ring || z.abs() == ring)
+                .map(move |z| (x * 2, z * 2))
+        })
+    });
+    for (x, z) in rings {
+        let mut column = ChunkMap::default();
+        for y in bottom..=top {
+            let at = IVec3::new(x, y, z);
+            column.insert_chunk(at, generator.generate_chunk(at));
+        }
+        let corner = (x * CHUNK_SIZE, z * CHUNK_SIZE);
+        let top = top_block(&column, corner.0, corner.1, (top + 1) * CHUNK_SIZE);
+        let visibility = top.map(|(_, block)| block.get_visibility());
+        if visibility == Some(shared::world::BlockTransparency::Solid) {
+            return (x, z);
+        }
+    }
+    (0, 0)
+}
+
+/// A world for `case`: the land of `options`, the player standing at the origin (the dry land
+/// nearest it, in a generated world), looking north.
 fn world(case: &Case, options: &Options) -> (ServerWorldMap, Option<Arc<WorldGenerator>>) {
+    let mut corner = IVec3::ZERO;
     let (chunks, generator) = match options.land {
         Land::Flat => {
             let mut chunks =
@@ -272,11 +312,13 @@ fn world(case: &Case, options: &Options) -> (ServerWorldMap, Option<Arc<WorldGen
         Land::Generated => {
             crate::testing::generation_at_full_priority();
             let generator = Arc::new(WorldGenerator::new(SEED));
+            let (dry_x, dry_z) = dry_spot(&generator);
+            corner = IVec3::new(dry_x * CHUNK_SIZE, 0, dry_z * CHUNK_SIZE);
             let mut chunks = ChunkMap::default();
             let bottom = shared::world::depths::WORLD_BOTTOM.div_euclid(CHUNK_SIZE);
             let top = 160 / CHUNK_SIZE;
-            for x in -READY_CHUNKS..READY_CHUNKS {
-                for z in -READY_CHUNKS..READY_CHUNKS {
+            for x in dry_x - READY_CHUNKS..dry_x + READY_CHUNKS {
+                for z in dry_z - READY_CHUNKS..dry_z + READY_CHUNKS {
                     for y in bottom..=top {
                         let at = IVec3::new(x, y, z);
                         chunks.insert_chunk(at, generator.generate_chunk(at));
@@ -286,14 +328,7 @@ fn world(case: &Case, options: &Options) -> (ServerWorldMap, Option<Arc<WorldGen
             (chunks, Some(generator))
         }
     };
-    let ground = (-64..200)
-        .rev()
-        .find(|y| {
-            chunks.get_block(IVec3::new(0, *y, 0)).is_some_and(|block| {
-                block.id.get_visibility() == shared::world::BlockTransparency::Solid
-            })
-        })
-        .unwrap_or(0);
+    let ground = top_block(&chunks, corner.x, corner.z, 200).map_or(0, |(y, _)| y);
     let game_mode = match case.mode {
         Mode::Creative => GameMode::Creative,
         Mode::Survival => GameMode::Survival,
@@ -304,7 +339,11 @@ fn world(case: &Case, options: &Options) -> (ServerWorldMap, Option<Arc<WorldGen
         game_mode,
         ..Default::default()
     };
-    let center = Vec3::new(0.5, ground as f32 + 1.0 + PLAYER_HEIGHT / 2.0, 0.5);
+    let center = Vec3::new(
+        corner.x as f32 + 0.5,
+        ground as f32 + 1.0 + PLAYER_HEIGHT / 2.0,
+        corner.z as f32 + 0.5,
+    );
     let eyes = center + Vec3::Y * PLAYER_HEIGHT / 3.0;
     let camera = Transform::from_translation(eyes).looking_to(Vec3::new(0.0, -0.3, -1.0), Vec3::Y);
     let mut player = Player::new(HOST, format!("player {HOST}"), center, camera);
