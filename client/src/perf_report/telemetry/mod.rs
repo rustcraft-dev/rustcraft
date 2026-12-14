@@ -704,7 +704,7 @@ fn install_panic_hook() {
 }
 
 /// Ends the session under way with what ends the game, for `reason`, as a panic does.
-#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub fn end_with_panic(reason: String) {
     end_with(reason, None);
 }

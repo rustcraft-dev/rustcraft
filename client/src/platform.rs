@@ -4,9 +4,16 @@
 /// Whether the client runs on Android, a phone or a tablet (`crates/android`).
 pub const IS_ANDROID: bool = cfg!(target_os = "android");
 
+/// Whether the client runs on iOS, an iPhone or an iPad (`crates/ios`).
+pub const IS_IOS: bool = cfg!(target_os = "ios");
+
+/// Whether the client runs on a phone or a tablet, Android or iOS: its settings, its scale and
+/// its controls are those of a touch screen.
+pub const IS_MOBILE: bool = IS_ANDROID || IS_IOS;
+
 /// Whether the fingers are the input the device is played with first: the touch controls show
 /// from the start, before any touch, and the hints of keyboard keys are left out.
-pub const TOUCH_FIRST: bool = IS_ANDROID;
+pub const TOUCH_FIRST: bool = IS_MOBILE;
 
 /// What only the Java side of Android can do, asked of the game's activity (`MainActivity`).
 #[cfg(target_os = "android")]

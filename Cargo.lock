@@ -6669,6 +6669,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustcraft-ios"
+version = "0.28.0"
+dependencies = [
+ "client",
+ "server",
+ "shared",
+]
+
+[[package]]
 name = "rustcraft-protocol"
 version = "0.0.0"
 dependencies = [

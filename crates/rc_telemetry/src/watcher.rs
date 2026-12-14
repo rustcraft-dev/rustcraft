@@ -40,7 +40,7 @@ pub fn ran() -> bool {
 
 /// Starts the watcher of `run`. A phone has none: an app starts no process there.
 pub fn start(run: &Run) {
-    if cfg!(target_os = "android") {
+    if cfg!(any(target_os = "android", target_os = "ios")) {
         return;
     }
     let Ok(binary) = std::env::current_exe() else {

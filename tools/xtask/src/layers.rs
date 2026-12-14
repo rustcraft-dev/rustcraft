@@ -23,7 +23,12 @@ const LAYERS: &[Layer] = &[
     ("sides", &["client", "server"]),
     (
         "binaries",
-        &["rustcraft-game", "rustcraft-web", "rustcraft-android"],
+        &[
+            "rustcraft-game",
+            "rustcraft-web",
+            "rustcraft-android",
+            "rustcraft-ios",
+        ],
     ),
     // depends on nothing, and nothing on it
     ("tools", &["xtask"]),

@@ -33,7 +33,6 @@ ed25519-dalek = { workspace = true, features = ["std"] }
 uuid = { workspace = true, features = ["serde"] }
 # The Docker image has no CA bundle: the roots of webpki come with rustls
 ureq = { workspace = true, features = ["rustls", "json"] }
-sysinfo = { workspace = true, features = ["system"] }
 # The answers of the official network's calls, read whatever their status (`hub.rs`)
 serde_json.workspace = true
 # The pictures the agent bridge hands its agents (`src/agent/`)
@@ -43,6 +42,16 @@ rapier3d.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = { workspace = true, features = ["fs", "process", "thread"] }
+
+# iOS runs no code made at run time: there the mods are compiled to Pulley's bytecode, which
+# wasmtime interprets (`mods::runtime::engine_config`)
+[target.'cfg(target_os = "ios")'.dependencies]
+wasmtime = { workspace = true, features = ["pulley"] }
+
+# The machine the server runs on, for telemetry (`perf::telemetry`): sysinfo does not build for
+# iOS (it names functions of macOS that iOS lacks)
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+sysinfo = { workspace = true, features = ["system"] }
 
 # Define the library target
 [lib]

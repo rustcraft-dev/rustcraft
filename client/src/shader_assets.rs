@@ -22,13 +22,15 @@ macro_rules! embed_shader {
         #[cfg(all(
             feature = "dev",
             not(target_arch = "wasm32"),
-            not(target_os = "android")
+            not(target_os = "android"),
+            not(target_os = "ios")
         ))]
         let source = $crate::shader_assets::read_shader(file!(), $path);
         #[cfg(not(all(
             feature = "dev",
             not(target_arch = "wasm32"),
-            not(target_os = "android")
+            not(target_os = "android"),
+            not(target_os = "ios")
         )))]
         let source: &'static [u8] = include_bytes!($path);
         $app.world_mut()
@@ -71,7 +73,8 @@ fn source_path(source_file: &str, path: &str) -> PathBuf {
 #[cfg(all(
     feature = "dev",
     not(target_arch = "wasm32"),
-    not(target_os = "android")
+    not(target_os = "android"),
+    not(target_os = "ios")
 ))]
 pub fn read_shader(source_file: &str, path: &str) -> Vec<u8> {
     let file = source_path(source_file, path);
@@ -116,7 +119,8 @@ mod tests {
     #[cfg(all(
         feature = "dev",
         not(target_arch = "wasm32"),
-        not(target_os = "android")
+        not(target_os = "android"),
+        not(target_os = "ios")
     ))]
     #[test]
     fn a_dev_build_reads_a_shader_from_its_sources() {

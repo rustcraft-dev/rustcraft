@@ -42,6 +42,8 @@ pub(super) fn plugin(app: &mut App) {
         .add_systems(PostUpdate, keep_clear.before(bevy::ui::UiSystems::Layout));
     #[cfg(target_os = "android")]
     app.add_systems(Update, read_safe_area);
+    #[cfg(target_os = "ios")]
+    app.add_systems(Update, read_safe_area_of_ios);
 }
 
 /// Moves the nodes clear of the notch, as they are spawned and as the phone turns over.
@@ -99,6 +101,45 @@ fn read_safe_area(
         right: ask("insetRight"),
         bottom: ask("insetBottom"),
     });
+}
+
+/// Reads the notch and the home bar of an iPhone twice a second, from winit: on iOS the window's
+/// inner rectangle is its safe area, the outer one the whole screen.
+#[cfg(target_os = "ios")]
+fn read_safe_area_of_ios(
+    time: Res<Time<Real>>,
+    mut next: Local<f32>,
+    mut area: ResMut<SafeArea>,
+    window: Query<Entity, With<bevy::window::PrimaryWindow>>,
+    _main_thread: bevy::ecs::system::NonSendMarker,
+) {
+    *next -= time.delta_secs();
+    if *next > 0.0 {
+        return;
+    }
+    *next = 0.5;
+    let Ok(entity) = window.single() else {
+        return;
+    };
+    let read = bevy::winit::WINIT_WINDOWS.with_borrow(|windows| {
+        let window = windows.get_window(entity)?;
+        let inner = window.inner_position().ok()?;
+        let outer = window.outer_position().ok()?;
+        let (inner_size, outer_size) = (window.inner_size(), window.outer_size());
+        let left = (inner.x - outer.x).max(0) as f32;
+        let top = (inner.y - outer.y).max(0) as f32;
+        let right = (outer_size.width as f32 - inner_size.width as f32 - left).max(0.0);
+        let bottom = (outer_size.height as f32 - inner_size.height as f32 - top).max(0.0);
+        Some(SafeArea {
+            left,
+            top,
+            right,
+            bottom,
+        })
+    });
+    if let Some(read) = read {
+        area.set_if_neq(read);
+    }
 }
 
 #[cfg(test)]

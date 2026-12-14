@@ -15,6 +15,7 @@ members = [
     "crates/rc_telemetry",
     "crates/web",
     "crates/android",
+    "crates/ios",
     "tools/xtask",
 ]
 

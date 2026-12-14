@@ -1,12 +1,15 @@
 //! What the report and telemetry say of the machine and the build: the build's version, commit
 //! and profile, and the machine's OS, CPU, memory, GPU and screen, read through `sysinfo` on
-//! every platform. The game's memory and CPU use are sampled once a second (`Usage`).
+//! every platform but iOS, where sysinfo does not build (it names functions of macOS that iOS
+//! lacks): there the OS, the processor and its threads only. The game's memory and CPU use are
+//! sampled once a second (`Usage`).
 
 use std::sync::OnceLock;
 
 use bevy::render::renderer::RenderAdapterInfo;
 use bevy::window::Window;
 use rustcraft_protocol::telemetry::{Build, Display, Machine};
+#[cfg(not(target_os = "ios"))]
 use sysinfo::{
     CpuRefreshKind, MemoryRefreshKind, Pid, ProcessRefreshKind, ProcessesToUpdate, RefreshKind,
     System,
@@ -159,6 +162,19 @@ pub fn warm() {
     }
 }
 
+#[cfg(target_os = "ios")]
+fn read_static() -> &'static Static {
+    static STATIC: OnceLock<Static> = OnceLock::new();
+    STATIC.get_or_init(|| Static {
+        os: "iOS".to_string(),
+        kernel: None,
+        cpu: std::env::consts::ARCH.to_string(),
+        threads: std::thread::available_parallelism().map_or(1, |n| n.get()) as u32,
+        ram_mib: 0,
+    })
+}
+
+#[cfg(not(target_os = "ios"))]
 fn read_static() -> &'static Static {
     static STATIC: OnceLock<Static> = OnceLock::new();
     STATIC.get_or_init(|| {
@@ -252,7 +268,21 @@ pub struct Usage {
     pub peak_mib: f32,
 }
 
+/// Samples nothing on iOS, where sysinfo does not build: `Usage` stays at zero.
+#[cfg(target_os = "ios")]
+#[derive(Default)]
+pub struct UsageSampler;
+
+#[cfg(target_os = "ios")]
+impl UsageSampler {
+    /// Nothing is sampled on iOS (see the top of this file).
+    pub fn sample(&mut self) -> Usage {
+        Usage::default()
+    }
+}
+
 /// Samples `Usage`: the CPU percents are over the time since the last sample, zeros at the first.
+#[cfg(not(target_os = "ios"))]
 pub struct UsageSampler {
     system: System,
     pid: Option<Pid>,
@@ -260,6 +290,7 @@ pub struct UsageSampler {
     peak_mib: f32,
 }
 
+#[cfg(not(target_os = "ios"))]
 impl Default for UsageSampler {
     fn default() -> Self {
         Self {
@@ -271,6 +302,7 @@ impl Default for UsageSampler {
     }
 }
 
+#[cfg(not(target_os = "ios"))]
 impl UsageSampler {
     pub fn sample(&mut self) -> Usage {
         self.system.refresh_cpu_usage();

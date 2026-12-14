@@ -542,7 +542,27 @@ pub(super) fn engine_config() -> Config {
         .concurrency_support(false)
         .epoch_interruption(true)
         .cranelift_nan_canonicalization(true);
+    #[cfg(target_os = "ios")]
+    interpreted(&mut config);
     config
+}
+
+/// iOS runs no code made at run time (no JIT outside the debugger): the mods are compiled to
+/// Pulley's bytecode, which wasmtime interprets, slower than native code but the same mods. Its
+/// address space is small too: a memory reserves only what it holds, bounds-checked, with no
+/// guard pages, instead of the 4 GiB a native build reserves for each.
+#[cfg(target_os = "ios")]
+fn interpreted(config: &mut Config) {
+    config
+        .target("pulley64")
+        .expect("wasmtime is built with Pulley on iOS (server/Cargo.toml)");
+    config
+        .signals_based_traps(false)
+        .macos_use_mach_ports(false)
+        .memory_reservation(0)
+        .memory_guard_size(0)
+        .memory_reservation_for_growth(1 << 20)
+        .memory_init_cow(false);
 }
 
 /// Moves the epoch of an engine on every `EPOCH_TICK`, until dropped.

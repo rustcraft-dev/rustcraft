@@ -125,7 +125,7 @@ impl Default for VideoSettings {
     fn default() -> Self {
         if crate::web::IS_WEB {
             Self::web()
-        } else if crate::platform::IS_ANDROID {
+        } else if crate::platform::IS_MOBILE {
             Self::mobile()
         } else {
             Self::desktop()

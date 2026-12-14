@@ -1,5 +1,5 @@
 use crate::input::touch::ActiveInput;
-use crate::platform::IS_ANDROID;
+use crate::platform::IS_MOBILE;
 use crate::state::GameState;
 use crate::ui::hud::UIMode;
 use bevy::prelude::*;
@@ -27,7 +27,7 @@ pub fn handle_mouse_system(
     };
 
     let is_playing = *state.get() == GameState::Game && (*ui_mode == UIMode::Closed || flies);
-    let touch = IS_ANDROID || active.is_some_and(|active| active.is_touch());
+    let touch = IS_MOBILE || active.is_some_and(|active| active.is_touch());
     let grab_mode = if is_playing && !touch {
         CursorGrabMode::Locked
     } else {

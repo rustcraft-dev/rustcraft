@@ -126,7 +126,8 @@ static BUILT_IN: LazyLock<Theme> = LazyLock::new(|| {
 #[cfg(all(
     feature = "dev",
     not(target_arch = "wasm32"),
-    not(target_os = "android")
+    not(target_os = "android"),
+    not(target_os = "ios")
 ))]
 fn built_in_source() -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets/ui/theme.ron");
@@ -142,7 +143,8 @@ fn built_in_source() -> String {
 #[cfg(not(all(
     feature = "dev",
     not(target_arch = "wasm32"),
-    not(target_os = "android")
+    not(target_os = "android"),
+    not(target_os = "ios")
 )))]
 fn built_in_source() -> String {
     include_str!("../../../assets/ui/theme.ron").to_owned()

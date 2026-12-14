@@ -72,9 +72,6 @@ uuid = { workspace = true, features = ["serde"] }
 ed25519-dalek = { workspace = true, features = ["std"] }
 # The pages of the wiki, opened in the web browser from the Codex
 opener.workspace = true
-# The machine of the performance report and of telemetry (OS, CPU, memory, CPU use), on every
-# platform: the version Bevy's diagnostics use
-sysinfo = { workspace = true, features = ["system"] }
 # The watcher of the language files, in a dev build
 notify = { workspace = true, optional = true }
 
@@ -152,9 +149,15 @@ renetcode.workspace = true
 ring = { workspace = true, features = ["wasm32_unknown_unknown_js"] }
 rustls-pki-types = { workspace = true, features = ["web"] }
 
-# The clipboard of the system: arboard has no Android backend (Android counts as `unix`). The
+# The machine of the performance report and of telemetry (OS, CPU, memory, CPU use), on every
+# platform but iOS, for which it does not build (it names functions of macOS that iOS lacks; Bevy
+# leaves it out there too): the version Bevy's diagnostics use
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+sysinfo = { workspace = true, features = ["system"] }
+
+# The clipboard of the system: arboard has no Android nor iOS backend (both count as `unix`). The
 # activity of Android is `crates/android`'s choice.
-[target.'cfg(not(target_os = "android"))'.dependencies]
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 bevy = { workspace = true, default-features = true, features = ["system_clipboard"] }
 
 # Android: the links open by an intent to view them (`ui/hud/codex/text.rs`), through Java; the

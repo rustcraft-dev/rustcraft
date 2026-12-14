@@ -70,7 +70,9 @@ enum Platform {
 pub fn default_game_folder_paths() -> GameFolderPaths {
     let platform = if cfg!(target_os = "windows") {
         Platform::Windows
-    } else if cfg!(target_os = "macos") {
+    } else if cfg!(any(target_os = "macos", target_os = "ios")) {
+        // iOS: `HOME` is the app's container, whose `Library/Application Support` iOS keeps
+        // and backs up, as macOS does for a user
         Platform::MacOs
     } else {
         Platform::Linux

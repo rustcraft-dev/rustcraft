@@ -1,0 +1,23 @@
+[package]
+name = "rustcraft-ios"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# The game on iOS (docs/play/iphone.md): the executable of `Rustcraft.app`, with the
+# same client and embedded server as `crates/game`. Built for iOS only (`tools/dev/ios.sh`, on a
+# Mac or the runner of .github/workflows/ios.yml). Elsewhere an empty program: its dependencies
+# are iOS's alone, so that they never join the features of the desktop's build of Bevy.
+[[bin]]
+name = "rustcraft-ios"
+path = "src/main.rs"
+test = false
+doctest = false
+
+[target.'cfg(target_os = "ios")'.dependencies]
+client = { path = "../../client", default-features = false }
+server = { path = "../../server", default-features = false }
+shared = { path = "../../shared" }
+
+[lints]
+workspace = true

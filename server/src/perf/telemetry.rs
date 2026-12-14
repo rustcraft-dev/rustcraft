@@ -342,12 +342,7 @@ pub fn header(game: Option<String>) -> ServerHeader {
             .get()
             .copied()
             .unwrap_or((env!("CARGO_PKG_VERSION"), "dev", false));
-    use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
-    let system = System::new_with_specifics(
-        RefreshKind::nothing()
-            .with_cpu(CpuRefreshKind::nothing())
-            .with_memory(MemoryRefreshKind::nothing().with_ram()),
-    );
+    let (os, cpu, cores, ram_mib) = machine();
     ServerHeader {
         build: Build {
             version: version.into(),
@@ -356,18 +351,45 @@ pub fn header(game: Option<String>) -> ServerHeader {
             profile: profile(),
         },
         game,
-        os: System::long_os_version()
-            .or_else(System::name)
-            .unwrap_or_else(|| std::env::consts::OS.into()),
-        cpu: system
-            .cpus()
-            .first()
-            .map(|cpu| cpu.brand().trim().to_string())
-            .filter(|brand| !brand.is_empty())
-            .unwrap_or_else(|| std::env::consts::ARCH.into()),
-        cores: system.cpus().len().max(1) as u32,
-        ram_mib: (system.total_memory() / (1024 * 1024)) as u32,
+        os,
+        cpu,
+        cores,
+        ram_mib,
     }
+}
+
+/// The OS, the CPU, its threads and the memory (MiB) of the machine.
+#[cfg(not(target_os = "ios"))]
+fn machine() -> (String, String, u32, u32) {
+    use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
+    let system = System::new_with_specifics(
+        RefreshKind::nothing()
+            .with_cpu(CpuRefreshKind::nothing())
+            .with_memory(MemoryRefreshKind::nothing().with_ram()),
+    );
+    let os = System::long_os_version()
+        .or_else(System::name)
+        .unwrap_or_else(|| std::env::consts::OS.into());
+    let cpu = system
+        .cpus()
+        .first()
+        .map(|cpu| cpu.brand().trim().to_string())
+        .filter(|brand| !brand.is_empty())
+        .unwrap_or_else(|| std::env::consts::ARCH.into());
+    let cores = system.cpus().len().max(1) as u32;
+    (
+        os,
+        cpu,
+        cores,
+        (system.total_memory() / (1024 * 1024)) as u32,
+    )
+}
+
+/// iOS: sysinfo does not build there; the OS and the threads only.
+#[cfg(target_os = "ios")]
+fn machine() -> (String, String, u32, u32) {
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get()) as u32;
+    ("iOS".into(), std::env::consts::ARCH.into(), cores, 0)
 }
 
 /// What the sending thread is given.

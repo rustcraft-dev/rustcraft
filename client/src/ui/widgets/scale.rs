@@ -45,7 +45,7 @@ pub fn touch_scale_factor(physical_height: u32, native: f32) -> f32 {
 
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(Update, update_ui_scale);
-    if crate::platform::IS_ANDROID {
+    if crate::platform::IS_MOBILE {
         app.add_systems(Update, fit_touch_scale_factor.before(update_ui_scale));
     }
 }

@@ -175,13 +175,13 @@ pub fn run() -> AppExit {
     #[cfg(target_arch = "wasm32")]
     let args = Args::parse_from(web::args());
     // An app has no command line: those of a development launch come in `RUSTCRAFT_ARGS`
-    // (`crates/android`)
-    #[cfg(target_os = "android")]
+    // (`crates/android`, `crates/ios`)
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     let args = {
         let line = std::env::var("RUSTCRAFT_ARGS").unwrap_or_default();
         Args::parse_from(std::iter::once("rustcraft").chain(line.split_whitespace()))
     };
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     let args = Args::parse();
     let texture_path = if args.use_custom_textures {
         TEXTURE_PATH_CUSTOM
@@ -241,11 +241,11 @@ pub fn run() -> AppExit {
     }
     // In a page and on a phone, whose GPUs vary more than the game is tried on, what the GPU
     // refuses is logged and left out (Bevy logs each error it catches), not the end of the game
-    #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+    #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
     app.insert_resource(bevy::render::error_handler::RenderErrorHandler(
         |_, _, _| bevy::render::error_handler::RenderErrorPolicy::Ignore,
     ));
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     app.insert_resource(perf_report::telemetry::run::render_error_handler());
     // before the `AssetPlugin`
     #[cfg(target_arch = "wasm32")]
@@ -412,8 +412,8 @@ fn engine_plugins(spans_wanted: bool) -> PluginGroupBuilder {
                 // Drawing wireframes, for the block debug mode. Native only: it does not
                 // exist in WebGL or WebGPU.
                 // Many phone GPUs (Mali, PowerVR) lack it: asked for, the game would not start
-                // there. Bevy still turns it on where the adapter has it.
-                features: if cfg!(target_os = "android") {
+                // there; it is left out on iOS too. Bevy still turns it on where the adapter has it.
+                features: if cfg!(any(target_os = "android", target_os = "ios")) {
                     WgpuFeatures::empty()
                 } else {
                     WgpuFeatures::POLYGON_MODE_LINE

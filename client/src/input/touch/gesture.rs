@@ -16,7 +16,7 @@ use web_time::Duration;
 use super::icons::TouchIcon;
 use super::situation::{Situation, Target};
 use crate::input::data::GameAction;
-use crate::platform::IS_ANDROID;
+use crate::platform::IS_MOBILE;
 use crate::web::IS_WEB;
 
 /// How long a finger held still is a long press.
@@ -49,8 +49,8 @@ const LEAST_OF_HEIGHT: f32 = 0.5;
 pub fn unit(window: &Window) -> f32 {
     let resolution = &window.resolution;
     let height = window.height();
-    let tall = if IS_ANDROID || IS_WEB {
-        // Android and the browsers count 160 of their own pixels an inch
+    let tall = if IS_MOBILE || IS_WEB {
+        // Android and the browsers count 160 of their own pixels an inch, iOS about 163
         let per_mm = resolution.base_scale_factor() * 160.0 / 25.4;
         let mm = resolution.physical_height() as f32 / per_mm.max(0.01);
         (PHONE_HEIGHT_MM / mm.max(1.0)).clamp(LEAST_OF_HEIGHT, 1.0)

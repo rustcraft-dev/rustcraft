@@ -10,7 +10,7 @@ use bevy::log::tracing::{Event, Subscriber};
 use bevy::log::tracing_subscriber::{layer::Context, Layer};
 use bevy::log::BoxedLayer;
 use bevy::prelude::*;
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use bevy::render::error_handler::{RenderErrorHandler, RenderErrorPolicy};
 use bevy::render::renderer::RenderAdapterInfo;
 use bevy::window::{Monitor, PrimaryMonitor, PrimaryWindow, WindowCloseRequested};
@@ -103,7 +103,7 @@ impl<S: Subscriber> Layer<S> for RunLog {
 /// What the desktop does of an error of the renderer: the game ends, as Bevy has it by default,
 /// once the run and the session under way know why. Bevy writes the exit between two frames, and
 /// the app may leave before another one could tell it.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn render_error_handler() -> RenderErrorHandler {
     RenderErrorHandler(|error, main_world, _| {
         let reason = format!("the renderer failed: {:?}: {}", error.ty, error.description);
