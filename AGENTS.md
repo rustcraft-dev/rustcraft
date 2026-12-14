@@ -145,6 +145,11 @@ Worktrees:
 - Goldens only report: by default (`GOLDEN` unset) a golden that differs writes its `.actual.png`
   and `.diff.png` and warns, without failing; `GOLDEN=strict` fails on it, `UPDATE_GOLDEN=1`
   rewrites it. Add none ("Writing tests"); see `docs/how-to/update-goldens.md`.
+- The CI is one workflow, Check (`.github/workflows/check.yml`): its job `plan` runs only the
+  jobs of what the diff changed (`tools/dev/ci_plan.py`; a new top folder needs a rule there, or
+  `tools/dev/test_ci_plan.py` fails), its job `ok` is the verdict that the server's machine and
+  a protection of `main` read. A new check is a job of Check, with its part, never a workflow
+  of its own.
 - `just prepush` checks what the CI refuses first in a minute or two: the tests the diff adds
   (`tools/dev/test-hygiene.sh`, see "Writing tests"), the formatting of the root and of `apps/hub/`, and
   clippy on what changed since `origin/main`. `just install-hooks` runs it before each push.

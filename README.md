@@ -3,7 +3,7 @@
 A voxel sandbox with survival, an underworld to go down into, and mini-games on its official
 server. Written in Rust with [Bevy](https://bevy.org).
 
-[![CI](https://github.com/rustcraft-dev/rustcraft/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rustcraft-dev/rustcraft/actions/workflows/ci.yml)
+[![Check](https://github.com/rustcraft-dev/rustcraft/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/rustcraft-dev/rustcraft/actions/workflows/check.yml)
 [![Release](https://img.shields.io/github/v/release/rustcraft-dev/rustcraft)](https://github.com/rustcraft-dev/rustcraft/releases/latest)
 
 ![A bay between conifers and autumn woods, under a snowy peak](./docs/screenshots/terrain.webp)

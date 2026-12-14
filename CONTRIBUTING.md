@@ -18,7 +18,10 @@ Everything in the repository is in English: code, comments, commits, the changel
 ## Checks
 
 Run `just check` before committing: it checks the formatting (`cargo fmt`), runs clippy without
-any warning allowed, and runs the tests (`just test`). The CI runs the same three steps.
+any warning allowed, and runs the tests (`just test`). The CI, one workflow (Check,
+`.github/workflows/check.yml`), runs the same three steps, and only those of what a change
+touched: its job `plan` reads the diff (`tools/dev/ci_plan.py`), its job `ok` gives the verdict
+([docs/how-to/run-the-tests.md](./docs/how-to/run-the-tests.md), "Levels").
 
 Before a push, `just prepush` checks in a minute or two what the CI refuses first:
 `tools/dev/test-hygiene.sh` (no new golden screenshot, no literal count of content, no literal text

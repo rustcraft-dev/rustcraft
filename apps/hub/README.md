@@ -1928,10 +1928,12 @@ It asks for an update when all of these hold, and says why not otherwise:
   examples of configuration, nor the units of `ops/` installed by hand. A push of the client,
   the docs, the wiki or the goldens alone deploys nothing. `VPS_PATHS` in the script lists them;
   `rustcraft-autoupdate.sh --paths A B` prints the files of `A..B` that would deploy;
-- the commit is that of the newest run of the CI on `main` that ended, and the CI passed on what
-  the machine runs: the jobs `fmt` and `clippy`, and the steps of `shared-server` up to the
-  server's integration tests (`CI_STEPS`), the client's jobs left aside; and the newest run of Hub and of Docker Image at
-  or before that commit succeeded (when newer than `built`);
+- the commit is that of the newest run of the workflow Check (`.github/workflows/check.yml`) on
+  `main` that ended, and its job `ok` passed: every job that the commit's diff called for, the
+  client's included (`CHECK_JOB` in the script). A commit from before check.yml is read as it
+  was: the newest run of the workflow CI (`ci.yml`), the jobs `fmt` and `clippy` and the steps
+  of `shared-server` up to the server's integration tests (`LEGACY_CI_STEPS`), and the newest run
+  of Hub and of Docker Image at or before that commit (when newer than `built`);
 - no update failed on that commit or a newer one, and no rollback left it
   (`autoupdate.rejected`): after a failed update or a rollback, the machine waits for a newer
   commit, or an update asked by hand;

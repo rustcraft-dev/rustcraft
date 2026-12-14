@@ -192,7 +192,8 @@ What `archives.yml` publishes beside the bare binaries, from `packaging/`:
   binary. Without FUSE: `--appimage-extract-and-run`, or `APPIMAGE_EXTRACT_AND_RUN=1`.
 - **The installer for Windows** (`rustcraft-launcher-windows-x86_64-setup.exe`):
   `packaging/windows/installer.nsi`, built with NSIS on Linux (Ubuntu's `nsis`, pinned; the job
-  `windows-installer` of `archives.yml`, and `launcher.yml` checks that the script compiles):
+  `windows-installer` of `archives.yml`, and the job `launcher-installer` of `check.yml` checks
+  that the script compiles):
   `makensis -DVERSION=0.N -DEXE=<exe> -DOUTFILE=<setup.exe> packaging/windows/installer.nsi`.
   NSIS rather than Inno Setup or an `.msi`: it builds on Linux beside the rest, in seconds, from a
   script a few dozen lines long, and installs for one user without administrator rights. It
@@ -207,8 +208,8 @@ What `archives.yml` publishes beside the bare binaries, from `packaging/`:
   `assets/icon.png` at 256, 64, 48, 32 and 16 px.
 - **The app and the disk image for macOS** (`rustcraft-launcher-macos-aarch64.app.tar.gz` and
   `rustcraft-launcher-macos-aarch64.dmg`, Apple silicon): `packaging/macos/package.sh BINARY
-  VERSION OUTPUT_DIR`, run on the macOS job of `archives.yml` (and by `launcher.yml` around a
-  debug build), lays out `Rustcraft Launcher.app` (`Contents/MacOS/rustcraft-launcher`,
+  VERSION OUTPUT_DIR`, run on the macOS job of `archives.yml` (and by the job `launcher-macos` of
+  `check.yml` around a debug build), lays out `Rustcraft Launcher.app` (`Contents/MacOS/rustcraft-launcher`,
   `packaging/macos/Info.plist` with the version, identifier `dev.rustcraft.launcher`, macOS 11 and
   later; the icon `rustcraft-launcher.icns`, made with `sips` and `iconutil` from the game's 512 px
   icon), signs it ad hoc (`codesign --force --deep -s -`, then `--verify --deep --strict`), and
