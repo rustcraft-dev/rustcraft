@@ -41,6 +41,8 @@ pub struct Call {
     pub thread: Option<ThreadId>,
     pub request: Request,
     pub reply: Reply,
+    /// The script that calls (`super::script`): none for a call of the agent itself.
+    pub script: Option<u32>,
 }
 
 /// Where the answer to a call goes: the thread of its connection waits for it.
@@ -246,6 +248,7 @@ fn ask(calls: &Sender<Call>, thread: Option<ThreadId>, request: Request) -> (u16
         thread,
         request,
         reply,
+        script: None,
     };
     if calls.send(call).is_err() {
         return (503, error("the bridge is closed"));

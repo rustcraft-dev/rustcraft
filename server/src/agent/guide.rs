@@ -212,6 +212,13 @@ again: /blueprint save <name> and its corners; later /blueprint load <name> take
 clipboard, and /paste x y z 90 lays it from that corner turned 0, 90, 180 or 270 degrees (no \
 mirror).
 - `furnish` fills the chests, writes the signs, puts the items in the frames and the pots.
+- Repetitive or parametric work is one `run_script`, not dozens of calls: a street of houses each \
+its own (size, colours, roof drawn with `rand` and `pick`), rows of trees or lamps, a wall around \
+a zone, the ground of many columns read with `ground(x, z)`. Write a short script that computes \
+the shapes in loops and builds them with few `build` calls (a house a `build`, or the whole row \
+in one), returns what it did, and `log`s what you want to see; then `look` at the result as \
+usual. It answers once done, its edits one step of the undo. A script that fails tells where: \
+fix it and run it again.
 - Turn every stair, chest, chair, bed, door, ladder and torch on a wall: {TURNS}
 - When it stands, `look` at it from outside and above and inside, and mend what is wrong: a \
 hole, a floating block, a stair the wrong way. Two or three pictures are enough.

@@ -3796,7 +3796,7 @@ mod tests {
         players::Host::tell_lang(&mut state, 1, text);
         client::Host::play_sound_for(&mut state, 1, "ui/depth".into(), f32::NAN, 9.0);
         // 80 characters that read, the tags not counted
-        let tagged = "{ember}".to_owned() + &"x".repeat(100);
+        let tagged = "{ember}".to_owned() + "x".repeat(100).as_str();
         client::Host::action_bar(&mut state, 1, tagged);
         let [Outgoing::LangChat { text, .. }, Outgoing::SoundHere { volume, pitch, .. }, Outgoing::ActionBar { text: bar, .. }] =
             &state.outbox[..]
@@ -3807,7 +3807,10 @@ mod tests {
         assert_eq!(text.args.len(), LANG_ARGS);
         assert!(text.args.iter().all(|arg| arg.len() == LANG_ARG_BYTES));
         assert_eq!((*volume, *pitch), (0.0, 2.0));
-        assert_eq!(bar, &("{ember}".to_owned() + &"x".repeat(ACTION_BAR_CHARS)));
+        assert_eq!(
+            bar,
+            &("{ember}".to_owned() + "x".repeat(ACTION_BAR_CHARS).as_str())
+        );
     }
 
     #[test]

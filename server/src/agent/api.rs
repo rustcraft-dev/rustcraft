@@ -197,6 +197,17 @@ pub enum Request {
     },
     /// Shows the player Claude's plan (`super::plan`): Claude's alone.
     Plan { steps: Vec<super::plan::Step> },
+    /// Runs a script of Rhai that calls the tools (`super::script`), or the skill `skill` of the
+    /// library: answered once it ended.
+    RunScript {
+        source: Option<String>,
+        params: Option<Value>,
+        name: Option<String>,
+        description: Option<String>,
+        skill: Option<String>,
+    },
+    /// Stops a script of the thread under way.
+    StopScript { script: u32 },
     /// Takes or gives back the hand of the player, spawns or dismisses the Claude player, or
     /// stops the order of a body (`super::body`): Claude's, as the body requests below.
     BodyControl { body: Body, action: Control },

@@ -1076,9 +1076,11 @@ mod at_work {
                 .push((HOST, message.to_string()));
             app.update();
             let (calls, taken) = mpsc::channel();
-            let bridge = app.world().resource::<AgentBridge>();
-            let link = bridge.link.as_ref().expect("the bridge opened for Claude");
+            let mut bridge = app.world_mut().resource_mut::<AgentBridge>();
+            let link = bridge.link.as_mut().expect("the bridge opened for Claude");
             *link.calls.lock().unwrap() = taken;
+            link.calls_tx = calls.clone();
+            let bridge = app.world().resource::<AgentBridge>();
             assert!(bridge.threads.is_working(MAIN_THREAD));
             Self {
                 app,
@@ -1169,6 +1171,7 @@ mod at_work {
                 thread: Some(thread),
                 request,
                 reply,
+                script: None,
             };
             self.calls.send(call).unwrap();
             answer
@@ -3110,7 +3113,9 @@ done
         let file = bridge.threads.trace_file().expect("a file").to_path_buf();
         let lines = |file: &Path| -> Vec<Value> {
             let text = std::fs::read_to_string(file).unwrap_or_default();
-            text.lines().map(|l| serde_json::from_str(l).unwrap()).collect()
+            text.lines()
+                .map(|l| serde_json::from_str(l).unwrap())
+                .collect()
         };
         let events: Vec<Value> = lines(&file).iter().map(|l| l["event"].clone()).collect();
         for event in ["call", "answer", "end"] {
@@ -3121,5 +3126,62 @@ done
         let last = lines(&file).pop().unwrap();
         assert_eq!(last["event"], "summary");
         assert!(last["output_tokens"].as_u64() > Some(0));
+    }
+}
+
+/// The scripts of the agents (`super::script`), run by the bridge in the world.
+mod scripts {
+    use bevy::math::IVec3;
+    use serde_json::json;
+    use shared::claude::MAIN_THREAD;
+    use shared::world::BlockId;
+
+    use super::at_work::Desk;
+
+    /// The bug caught: the calls of a script never reached the world, or its builds were as many
+    /// steps of the undo as calls, which the player would take back one by one.
+    #[test]
+    fn the_builds_of_a_script_are_made_in_the_world_and_undone_in_one_step() {
+        let mut desk = Desk::new("a row of posts");
+        let agent = desk.start_agent();
+        let source = r#"
+            for i in 0..params.posts {
+                build([box([i * 3, 0, 8], [i * 3, 2, 8], "oak_planks")]);
+            }
+            params.posts
+        "#;
+        let ran = desk.done(
+            agent,
+            json!({ "op": "run_script", "source": source, "params": { "posts": 3 } }),
+        );
+        assert_eq!(ran["result"], 3, "{ran}");
+        assert!(ran["edits"].as_u64() >= Some(3), "{ran}");
+        let planks = BlockId::from_name("oak_planks");
+        let posts = [0, 3, 6].map(|x| IVec3::new(x, 1, 8));
+        for at in posts {
+            assert_eq!(desk.block(at), planks, "a post at {at}");
+        }
+        desk.done(agent, json!({ "op": "undo" }));
+        for at in posts {
+            assert_eq!(
+                desk.block(at),
+                None,
+                "every post is taken back at once: {at}"
+            );
+        }
+    }
+
+    /// The bug caught: a script ran where it must not: Claude, who hands the work to agents,
+    /// or a source that does not compile, which would fail only after edits.
+    #[test]
+    fn claude_and_a_wrong_script_are_refused_before_anything_runs() {
+        let mut desk = Desk::new("a row of posts");
+        let source = r#"build([box([0, 0, 8], [0, 2, 8], "oak_planks")]);"#;
+        let refused = desk.call(MAIN_THREAD, json!({ "op": "run_script", "source": source }));
+        assert_eq!(refused["ok"], false, "{refused}");
+        let agent = desk.start_agent();
+        let wrong = desk.call(agent, json!({ "op": "run_script", "source": "for i in {" }));
+        assert_eq!(wrong["ok"], false, "{wrong}");
+        assert_eq!(desk.block(IVec3::new(0, 1, 8)), None);
     }
 }

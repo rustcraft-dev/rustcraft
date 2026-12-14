@@ -45,6 +45,7 @@ pub mod plan;
 pub mod roads;
 pub mod roles;
 pub mod scatter;
+pub mod script;
 pub mod shapes;
 pub mod sketch;
 pub mod style;
@@ -57,7 +58,7 @@ pub mod trace;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -158,6 +159,10 @@ pub struct AgentBridge {
     pub(crate) bodies: body::Bodies,
     /// The goals of the bodies, which they play to the end by themselves.
     pub(crate) goals: brain::goal::Goals,
+    /// The scripts under way (`run_script`).
+    scripts: script::Scripts,
+    /// The calls of the scripts left for the next ticks (`script::CALLS_PER_TICK`).
+    script_calls: Vec<Call>,
 }
 
 /// An `act` under way: what it takes to answer it.
@@ -175,6 +180,8 @@ struct Link {
     host: PlayerId,
     /// Behind a lock for the resource to be `Sync`: only the requests system takes them.
     calls: Mutex<Receiver<Call>>,
+    /// Where the scripts hand their calls: with those of the listener.
+    calls_tx: Sender<Call>,
     listener: Listener,
     /// Where it listens, and its token.
     url: String,
@@ -239,7 +246,8 @@ impl Link {
         let game_folder = paths.game_folder_path.as_path();
         let token = new_token();
         let (calls_tx, calls) = mpsc::channel();
-        let listener = Listener::start(token.clone(), calls_tx).map_err(|err| err.to_string())?;
+        let listener =
+            Listener::start(token.clone(), calls_tx.clone()).map_err(|err| err.to_string())?;
         let url = format!("http://127.0.0.1:{}", listener.port());
         let session = session_file(game_folder);
         let text = json!({
@@ -256,6 +264,7 @@ impl Link {
         let link = Self {
             host,
             calls: Mutex::new(calls),
+            calls_tx,
             listener,
             url,
             token,
@@ -301,6 +310,8 @@ impl AgentBridge {
     /// agents stop.
     fn close(&mut self) {
         self.threads.stop_all();
+        self.scripts.stop_all();
+        self.script_calls.clear();
         self.link = None;
         self.edits.clear();
         self.building.clear();
@@ -724,10 +735,16 @@ pub fn agent_requests_system(
         Ok(calls) => calls.try_iter().collect(),
         Err(_) => Vec::new(),
     };
+    // the scripts of the threads stopped stop; theirs take their turns
+    let threads = &bridge.threads;
+    let stopped = |thread: Option<ThreadId>| thread.is_some_and(|id| !threads.is_working(id));
+    bridge.scripts.stop_of(stopped);
+    let calls = script::budget(calls, &mut bridge.script_calls);
     for Call {
         thread,
         request,
         reply,
+        script: from_script,
     } in calls
     {
         // the last call of a thread stopped meanwhile
@@ -964,6 +981,44 @@ pub fn agent_requests_system(
                     error("only Claude, in the conversation of /claude, directs agents")
                 });
             }
+            Request::RunScript {
+                source,
+                params,
+                name,
+                description,
+                skill,
+            } => {
+                let started = start_script(
+                    bridge,
+                    &world_map,
+                    (host, thread, from_script),
+                    script::Asked {
+                        source,
+                        params,
+                        name,
+                        description,
+                        skill,
+                    },
+                );
+                match started {
+                    Ok(start) => {
+                        let Some(link) = bridge.link.as_ref() else {
+                            reply.send(error("the bridge is closed"));
+                            continue;
+                        };
+                        let calls = link.calls_tx.clone();
+                        let undo_before = world_map.world_edit.history_kept(host);
+                        bridge.scripts.start(start, calls, reply, undo_before);
+                    }
+                    Err(why) => reply.send(error(why)),
+                }
+            }
+            Request::StopScript { script } => {
+                reply.send(match bridge.scripts.stop(script, thread) {
+                    Ok(()) => ok(json!({ "stopped": script })),
+                    Err(why) => error(why),
+                });
+            }
             Request::Plan { steps } => {
                 reply.send(match thread {
                     Some(MAIN_THREAD) => bridge.threads.plan(&steps).map_or_else(error, ok),
@@ -1070,6 +1125,45 @@ pub fn agent_requests_system(
             }
         }
     }
+}
+
+/// What the script asked of `thread` starts with: its source, given or of the library, checked,
+/// and the tools of its thread. A script does not start another.
+fn start_script(
+    bridge: &AgentBridge,
+    world_map: &ServerWorldMap,
+    (host, thread, from_script): (PlayerId, Option<ThreadId>, Option<u32>),
+    asked: script::Asked,
+) -> Result<script::Start, String> {
+    if from_script.is_some() {
+        return Err("a script does not start another".into());
+    }
+    if thread == Some(MAIN_THREAD) {
+        return Err("only the agents run scripts: hand them the work".into());
+    }
+    if !world_map.players.contains_key(&host) {
+        return Err("the player is not in the world".into());
+    }
+    let source = match (asked.source, &asked.skill) {
+        (Some(source), None) => source,
+        (None, Some(skill)) => return Err(format!("no skill {skill} in the library")),
+        _ => return Err("give the `source` of a script, or the name of a `skill`".into()),
+    };
+    script::check(&source)?;
+    let inspector = thread.is_some_and(|id| bridge.threads.is_inspector(id));
+    let tools = mcp::tools_of(thread, inspector)
+        .iter()
+        .filter_map(|tool| tool["name"].as_str().map(str::to_string))
+        .collect();
+    Ok(script::Start {
+        thread,
+        source,
+        params: asked.params.unwrap_or_else(|| json!({})),
+        tools,
+        name: asked.name,
+        description: asked.description,
+        skill: asked.skill,
+    })
 }
 
 /// Does the request `request` about the bodies Claude plays (`body`), for the player `host`.
@@ -1587,6 +1681,17 @@ pub fn agent_replies_system(
             None => {
                 let outcome = chat_answer(&news).unwrap_or_default();
                 bridge.errands.edited(ticket, outcome);
+            }
+        }
+    }
+    // the scripts that ended: their edits one step of the undo, and their answers
+    if let Some(host) = host {
+        for (running, ended) in bridge.scripts.take_ended() {
+            let kept = world_map.world_edit.history_kept(host);
+            let steps = kept.saturating_sub(running.undo_before);
+            world_map.world_edit.merge_last(host, steps);
+            if let Some(reply) = running.reply {
+                reply.send(script::answer(running.id, &ended, steps));
             }
         }
     }

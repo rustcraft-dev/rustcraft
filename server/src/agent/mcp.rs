@@ -151,6 +151,10 @@ pub fn tools(thread: Option<ThreadId>) -> Vec<Value> {
     if thread.is_some() {
         tools.push(super::body::team_board_tool());
     }
+    // those who work in the world write scripts of their work; Claude hands it to them
+    if thread != Some(MAIN_THREAD) {
+        tools.extend(super::script::tools());
+    }
     if thread == Some(MAIN_THREAD) {
         tools.retain(|tool| !WORK.iter().any(|work| tool["name"] == *work));
         tools.extend(agent_tools());

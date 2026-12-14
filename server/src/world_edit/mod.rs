@@ -349,6 +349,8 @@ impl Job {
 struct History {
     undo: VecDeque<Vec<ChunkRecord>>,
     redo: Vec<Vec<ChunkRecord>>,
+    /// How many steps were ever kept to undo: what a script counts its own steps by.
+    kept: u64,
 }
 
 fn record_cells(record: &[ChunkRecord]) -> usize {
@@ -362,6 +364,7 @@ impl History {
 
     /// Keeps `record` to undo, forgetting the oldest edits beyond the limits.
     fn keep(&mut self, record: Vec<ChunkRecord>) {
+        self.kept += 1;
         self.undo.push_back(record);
         let mut cells: usize = self
             .undo
@@ -585,6 +588,28 @@ impl WorldEdits {
             .get(&author)
             .map(History::counts)
             .unwrap_or_default()
+    }
+
+    /// How many steps `author` ever kept to undo.
+    pub fn history_kept(&self, author: PlayerId) -> u64 {
+        self.histories
+            .get(&author)
+            .map_or(0, |history| history.kept)
+    }
+
+    /// Makes the last `steps` steps of `author`'s undo one step (those of a script), as many of
+    /// them as are still kept: undone together, the latest first.
+    pub fn merge_last(&mut self, author: PlayerId, steps: u64) {
+        let Some(history) = self.histories.get_mut(&author) else {
+            return;
+        };
+        let steps = (steps.min(history.undo.len() as u64)) as usize;
+        if steps < 2 {
+            return;
+        }
+        let first = history.undo.len() - steps;
+        let merged: Vec<ChunkRecord> = history.undo.drain(first..).flatten().collect();
+        history.undo.push_back(merged);
     }
 
     /// Runs a world tick of the edits: starts the orders whose turn it is, then works the edits
