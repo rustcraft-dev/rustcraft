@@ -23,6 +23,9 @@ const INSTRUCTIONS: &str = "The tools act in the Rustcraft world of the player w
 
 /// The field of an answer that holds a picture, a JPEG in base 64.
 pub const JPEG: &str = "jpeg";
+/// The field of an answer that holds several pictures: each a `label`, and a `jpeg` or a `png`
+/// in base 64. The other fields go with them as text.
+pub const IMAGES: &str = "images";
 
 /// What the bridge makes of a JSON-RPC message of the client.
 #[derive(Debug, PartialEq)]
@@ -97,6 +100,28 @@ fn call(id: Value, params: &Value, tools: Vec<Value>) -> Rpc {
 /// The answer to the call `id` of a tool: the bridge's answer as JSON text, an error of the tool
 /// when the bridge refused, or a picture (`JPEG`) as an image.
 pub fn tool_result(id: Value, answer: &Value) -> Value {
+    if let Some(images) = answer[IMAGES].as_array() {
+        let mut text = answer.clone();
+        if let Some(fields) = text.as_object_mut() {
+            fields.remove(IMAGES);
+        }
+        let mut content = vec![json!({ "type": "text", "text": text.to_string() })];
+        for image in images {
+            let (data, mime) = match (image[JPEG].as_str(), image["png"].as_str()) {
+                (Some(jpeg), _) => (jpeg, "image/jpeg"),
+                (None, Some(png)) => (png, "image/png"),
+                (None, None) => continue,
+            };
+            if let Some(label) = image["label"].as_str() {
+                content.push(json!({ "type": "text", "text": label }));
+            }
+            content.push(json!({ "type": "image", "data": data, "mimeType": mime }));
+        }
+        return result(
+            id,
+            json!({ "content": content, "isError": answer["ok"] == false }),
+        );
+    }
     let content = match answer[JPEG].as_str() {
         Some(jpeg) => json!({ "type": "image", "data": jpeg, "mimeType": "image/jpeg" }),
         None => json!({ "type": "text", "text": answer.to_string() }),
@@ -380,10 +405,29 @@ fn reading_tools() -> Vec<Value> {
                 else the view from the point `from` toward the point `at` \
                 (without `from`, from the player's eyes), wherever the world is loaded and \
                 without moving the player. Check what you built with it, from outside, a little \
-                above, 15 to 40 blocks away.",
+                above, 15 to 40 blocks away. `ortho` draws it without perspective, that many \
+                blocks from the middle to the top edge: a true elevation or plan.",
             "inputSchema": {
                 "type": "object",
-                "properties": { "from": point(), "at": point() },
+                "properties": {
+                    "from": point(),
+                    "at": point(),
+                    "ortho": { "type": "number", "minimum": 0.5, "maximum": 256 },
+                },
+                "additionalProperties": false,
+            },
+        }),
+        json!({
+            "name": "look_box",
+            "description": "Three pictures of the box `min`..`max` without perspective, framed \
+                on it: its front from the south, its side from the east and its plan from \
+                above, north up; the way to check a building's proportions, alignments and \
+                roof. Looked at again after an edit, the box also comes with its pictures of \
+                before, labelled, so that you see what changed.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "min": corner(), "max": corner() },
+                "required": ["min", "max"],
                 "additionalProperties": false,
             },
         }),
@@ -403,6 +447,12 @@ fn reading_tools() -> Vec<Value> {
                     "max": flat_corner(),
                     "step": { "type": "integer" },
                     "top": { "type": "integer" },
+                    "picture": {
+                        "type": "boolean",
+                        "description": "Also a map of the heights as a picture, north up: low \
+                            green to high brown and white, water blue, a contour line every \
+                            4 blocks.",
+                    },
                 },
                 "required": ["min", "max"],
                 "additionalProperties": false,

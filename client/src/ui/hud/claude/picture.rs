@@ -48,6 +48,8 @@ pub struct Look {
     pub from: Option<[f32; 3]>,
     pub at: Option<[f32; 3]>,
     pub thread: Option<ThreadId>,
+    /// Drawn without perspective, this many blocks from the middle to the top edge.
+    pub ortho: Option<f32>,
 }
 
 /// The last pictures the threads looked at, oldest first, as the game keeps them to show.
@@ -161,6 +163,18 @@ fn view_of(look: &Look, eye: &Transform) -> Option<Transform> {
     Some(Transform::from_translation(from).looking_to(way, up))
 }
 
+/// The projection of a picture drawn without perspective (an elevation, a plan), showing `ortho`
+/// blocks from its middle to its top edge; none for one drawn as the eye sees, the camera's own.
+fn projection_of(look: &Look) -> Option<Projection> {
+    let half = look.ortho?;
+    Some(Projection::Orthographic(OrthographicProjection {
+        scaling_mode: bevy::camera::ScalingMode::FixedVertical {
+            viewport_height: half * 2.0,
+        },
+        ..OrthographicProjection::default_3d()
+    }))
+}
+
 /// Starts the next picture asked, once the one before is taken.
 fn start(
     mut pictures: ResMut<Pictures>,
@@ -211,6 +225,9 @@ fn start(
         .and_modify(move |mut camera| camera.clear_color = sky)
         .entity()
         .id();
+    if let Some(projection) = projection_of(&look) {
+        commands.entity(camera).insert(projection);
+    }
     pictures.drawing = Some(Drawing {
         ticket: look.ticket,
         thread: look.thread,
@@ -325,6 +342,7 @@ mod tests {
             from,
             at,
             thread: None,
+            ortho: None,
         }
     }
 
@@ -362,6 +380,25 @@ mod tests {
             assert!(view.forward().dot(way) > 0.999, "{view:?}");
             assert!(view.rotation.is_finite());
         }
+    }
+
+    /// The bug caught: a plan asked for drawn with perspective, its far walls shrunk, or one
+    /// shown cut. Without perspective, the picture shows `ortho` blocks each side of its middle.
+    #[test]
+    fn a_look_without_perspective_shows_the_half_height_it_asked_for() {
+        assert!(projection_of(&look(None, None)).is_none());
+        let asked = Look {
+            ortho: Some(12.0),
+            ..look(None, None)
+        };
+        let Some(Projection::Orthographic(ortho)) = projection_of(&asked) else {
+            panic!("not orthographic");
+        };
+        let bevy::camera::ScalingMode::FixedVertical { viewport_height } = ortho.scaling_mode
+        else {
+            panic!("not fixed to its height");
+        };
+        assert!((viewport_height - 24.0).abs() < 1e-3);
     }
 
     #[test]

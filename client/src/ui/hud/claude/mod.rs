@@ -93,12 +93,14 @@ fn receive_news(
                 from,
                 at,
                 thread,
+                ortho,
             }) => {
                 let look = Look {
                     ticket,
                     from,
                     at,
                     thread,
+                    ortho,
                 };
                 pictures.asked.push_back(look);
             }

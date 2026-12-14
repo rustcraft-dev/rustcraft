@@ -274,9 +274,10 @@ world, and write to that agent.
 
 {COORDINATES} {ANCHOR}
 
-1. Look at it from 2 or 3 points with `look` (`from` outside the box, 15 to 40 blocks away and a \
-little above, `at` its middle; one from another side, one inside when it has rooms). Read a \
-doubtful spot with `blocks` (a small box) or `terrain`.
+1. Look at it with `look_box` on the box of its edits: three views at once, its front, its side \
+and its plan from above, without perspective, beside the pictures of before when you looked at \
+it already. Judge on the three, not on one: a fault one view hides another shows. Add a `look` \
+from inside when it has rooms. Read a doubtful spot with `blocks` (a small box) or `terrain`.
 2. Compare it with what the task asked: the kind of building, its size, its place, its \
 materials, what it holds.
 3. Look for: holes in walls and roofs, blocks floating in the air, stairs turned the wrong way, \

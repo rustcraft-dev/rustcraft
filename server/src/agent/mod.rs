@@ -35,6 +35,7 @@ pub mod errands;
 pub mod furnish;
 pub mod guide;
 pub mod hands;
+pub mod heightmap;
 mod http;
 pub mod land;
 #[cfg(test)]
@@ -57,6 +58,7 @@ pub mod terraform;
 mod tests;
 pub mod threads;
 pub mod trace;
+pub mod views;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -172,6 +174,8 @@ pub struct AgentBridge {
     proposals: propose::Proposals,
     /// The choices of the player to tell the threads whose calls no longer waited.
     proposals_told: Vec<(Option<ThreadId>, String)>,
+    /// The boxes looked at from three sides (`look_box`), and their pictures of before.
+    box_looks: views::BoxLooks,
 }
 
 /// An `act` under way: what it takes to answer it.
@@ -361,6 +365,7 @@ impl AgentBridge {
         self.looks.clear();
         self.waits.clear();
         self.proposals.clear();
+        self.box_looks.clear();
     }
 
     /// Stops the thread `id` where it is, and what it does with the hands of its player;
@@ -908,7 +913,47 @@ pub fn agent_requests_system(
                 max,
                 step,
                 top,
-            } => reply.send(survey::terrain(chunks, min, max, step, top)),
+                picture,
+            } => {
+                let mut answer = survey::terrain(chunks, min, max, step, top);
+                if picture && answer["ok"] == true {
+                    if let Some(columns) = heightmap::columns_of(&answer) {
+                        use base64::Engine;
+                        let png = heightmap::picture(&columns);
+                        let png = base64::engine::general_purpose::STANDARD.encode(png);
+                        answer[mcp::IMAGES] =
+                            json!([{ "label": "height map, north up", "png": png }]);
+                    }
+                }
+                reply.send(answer);
+            }
+            Request::LookBox { min, max } => {
+                let (low, high) = (
+                    IVec3::from(min).min(max.into()),
+                    IVec3::from(min).max(max.into()),
+                );
+                if (high - low).max_element() >= views::WIDEST_BOX {
+                    let widest = views::WIDEST_BOX;
+                    reply.send(error(format!("a box of at most {widest} blocks a side")));
+                    continue;
+                }
+                let mut gathered = Vec::new();
+                for view in views::views_of(low, high) {
+                    let (drawn, answer) = Reply::new();
+                    let ticket = bridge.ticket();
+                    bridge.looks.insert(ticket, (drawn, Instant::now()));
+                    let look = ClaudeNews::Look {
+                        ticket,
+                        from: Some(view.from.to_array()),
+                        at: Some(view.at.to_array()),
+                        thread,
+                        ortho: Some(view.ortho),
+                    };
+                    tell_news(&mut server, host, look);
+                    gathered.push((view.name.to_string(), answer));
+                }
+                bridge.box_looks.start((low, high), reply, gathered);
+            }
             Request::Find {
                 block,
                 near,
@@ -949,7 +994,11 @@ pub fn agent_requests_system(
                 }
                 _ => reply.send(error(format!("a wait lasts 0 to {LONGEST_WAIT} seconds"))),
             },
-            Request::Look { from, at } => {
+            Request::Look { from, at, ortho } => {
+                if ortho.is_some_and(|ortho| !(0.5..=256.0).contains(&ortho)) {
+                    reply.send(error("`ortho` is 0.5 to 256 blocks"));
+                    continue;
+                }
                 if from.is_some() && at.is_none() {
                     reply.send(error("say what to look `at` from there"));
                     continue;
@@ -981,6 +1030,7 @@ pub fn agent_requests_system(
                     from,
                     at,
                     thread,
+                    ortho,
                 };
                 tell_news(&mut server, host, look);
             }
@@ -1839,6 +1889,7 @@ pub fn agent_replies_system(
 ) {
     // a call of `propose` waits for the player's choice only so long
     bridge.proposals.expire(Instant::now());
+    bridge.box_looks.poll();
     // the orders of the bodies Claude plays, for their pilots' next inputs
     let host = bridge.host();
     let memory_dir = bridge

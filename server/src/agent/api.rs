@@ -110,7 +110,13 @@ pub enum Request {
         step: Option<i32>,
         #[serde(default)]
         top: Option<i32>,
+        /// Also a picture of it: a map of the heights (`super::heightmap`).
+        #[serde(default)]
+        picture: bool,
     },
+    /// Three pictures of a box without perspective: front, side and plan, with those of before
+    /// if it was looked at already (`super::views`).
+    LookBox { min: [i32; 3], max: [i32; 3] },
     /// The nearest blocks of a name, around the player or `near`.
     Find {
         block: String,
@@ -147,6 +153,9 @@ pub enum Request {
         from: Option<[f32; 3]>,
         #[serde(default)]
         at: Option<[f32; 3]>,
+        /// Without perspective: the half height of what the picture shows, in blocks.
+        #[serde(default)]
+        ortho: Option<f32>,
     },
     /// Fills a chest, writes a sign, shows an item in a frame, opens a door, at a distance.
     Furnish(Furnishing),
@@ -475,6 +484,7 @@ impl Request {
                 | Self::Search { .. }
                 | Self::Recipe { .. }
                 | Self::Look { .. }
+                | Self::LookBox { .. }
                 | Self::Wait { .. }
                 | Self::SkillSearch { .. }
                 | Self::SkillRead { .. }
