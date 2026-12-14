@@ -724,7 +724,7 @@ pub(super) fn drive_fingers(
                 let offset = finger.position - finger.centre;
                 keys.extend(gesture::stick_actions(offset, radius));
                 fingers.lead = gesture::stick_lead(offset, radius);
-                // at a helm the key of the sprint sinks: its own button presses it
+                // nobody sprints at a helm
                 if !helm && gesture::stick_sprints(offset, radius, sprinted) {
                     keys.push(GameAction::Sprint);
                     fingers.sprinting = true;
@@ -889,7 +889,11 @@ fn land(
                 TouchButton::QuickMove => fingers.quick_moves = !fingers.quick_moves,
                 // gets off the seat
                 TouchButton::Sneak if context.situation.seat.is_some() => {
-                    taps.keys.extend(context.key(GameAction::FlyDown));
+                    let leaves = match context.situation.seat {
+                        Some(Seat::Helm | Seat::Ship) => GameAction::LeaveHelm,
+                        _ => GameAction::FlyDown,
+                    };
+                    taps.keys.extend(context.key(leaves));
                 }
                 TouchButton::Sneak if !context.situation.flying => {
                     fingers.sneaking = !fingers.sneaking;

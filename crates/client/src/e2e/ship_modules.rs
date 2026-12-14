@@ -806,7 +806,7 @@ fn dive(h: &mut Harness, id: VehicleId, height: f32) {
     h.key_down(KeyCode::Space);
     until(h, 30, |w| up(w) > ground + height);
     h.key_up(KeyCode::Space);
-    h.key_down(KeyCode::ControlLeft);
+    h.key_down(KeyCode::ShiftLeft);
     let alarm = until(h, 20, |w| of_vehicle(w, id, |v| v.alarm != Alarm::None));
     tell(h, &format!("alarm {alarm}"), id);
 }
@@ -838,7 +838,7 @@ fn a_ship_crashes_at_full_speed() {
             h.snapshot("03_after");
         }
         settle_frames(h, 4.0);
-        h.key_up(KeyCode::ControlLeft);
+        h.key_up(KeyCode::ShiftLeft);
         let seated = player(h.world()).sitting.is_some();
         eprintln!(
             "{name}: {} vehicles, seated {seated}",
@@ -853,7 +853,7 @@ fn a_ship_crashes_at_full_speed() {
         );
         camera_back(h);
         if !from_beside {
-            h.press(KeyCode::ShiftLeft);
+            h.press(KeyCode::KeyF);
             fly_to(h, ground + Vec3::Z * 20.0, ground + Vec3::NEG_Z * 10.0);
             for _ in vehicles(h.world()) {
                 h.command("/vehicle remove");
@@ -922,7 +922,7 @@ fn the_ships_show_the_jets_that_push_them() {
             ("right", KeyCode::KeyD),
             ("back", KeyCode::KeyS),
             ("up", KeyCode::Space),
-            ("down", KeyCode::ControlLeft),
+            ("down", KeyCode::ShiftLeft),
         ] {
             h.key_down(key);
             settle_frames(h, 0.6);
@@ -1180,7 +1180,7 @@ fn the_pelican_comes_back_to_its_base() {
             Way::Right => KeyCode::KeyD,
             Way::Left => KeyCode::KeyA,
             Way::Up => KeyCode::Space,
-            Way::Down => KeyCode::ControlLeft,
+            Way::Down => KeyCode::ShiftLeft,
         };
         h.key_down(key);
         settle_frames(h, f64::from(far.abs() * 0.1).clamp(0.08, 0.6));

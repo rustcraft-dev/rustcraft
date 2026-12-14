@@ -7,7 +7,8 @@
 //! cockpit,
 //! the flight display adds its vertical speed and the weight felt aboard
 //! (`docs/rfcs/space-living.md`, 5.2). Those of a ship with jets are on its own panel (`flight`):
-//! the line then tells only how to stand up, and in space, for a while, how to fly.
+//! the line then tells only how to leave the helm, until it flies, and in space, for a while, how to
+//! fly.
 
 use bevy::prelude::*;
 use shared::players::{riding::Riding, Player};
@@ -142,13 +143,14 @@ pub fn mount_text(riding: &Riding, mob: Option<&Mob>) -> String {
 /// when `dragging`, how high, in a `cockpit` how fast it climbs and the weight felt in g, the
 /// charge of its batteries if it has any, whether its motors and ion thrusters lack power, the
 /// fuel in its tank and the ergol in its tanks when `fuel_shown` and it has any, and how to
-/// stand up.
+/// leave the helm.
 pub fn vehicle_text(
     vehicle: &Vehicle,
     world: &ChunkMap,
     cockpit: bool,
     fuel_shown: bool,
     dragging: bool,
+    key_map: Option<&KeyMap>,
 ) -> String {
     let speed = vehicle.velocity.length().round() as u32;
     let height = vehicle.centre_of_mass().y.floor() as i32;
@@ -193,8 +195,14 @@ pub fn vehicle_text(
             tr("hud.vehicle.no_fuel").to_string()
         });
     }
-    parts.push(tr("hud.vehicle.leave").to_string());
+    parts.push(leave_text(key_map));
     parts.join("  ·  ")
+}
+
+/// How to leave the helm, with its key.
+pub fn leave_text(key_map: Option<&KeyMap>) -> String {
+    let key = bound_key(key_map, GameAction::LeaveHelm);
+    trf("hud.vehicle.leave", &[("key", &key)])
 }
 
 /// Whether `vehicle` has an electric motor or an ion thruster short of power: they got less than
@@ -217,7 +225,7 @@ fn space_keys(key_map: Option<&KeyMap>) -> String {
             ("left", &key(GameAction::MoveLeft)),
             ("right", &key(GameAction::MoveRight)),
             ("up", &key(GameAction::Jump)),
-            ("down", &key(GameAction::Sprint)),
+            ("down", &key(GameAction::FlyDown)),
             ("roll_left", &key(GameAction::RollLeft)),
             ("roll_right", &key(GameAction::RollRight)),
             ("lock", &key(GameAction::LockTarget)),
@@ -285,7 +293,7 @@ pub fn update_mount_line(
                 .blocks()
                 .any(|(_, block)| block.id == BlockId::VehicleWheel);
             let dragging = wheeled && vehicle.hull_on_ground(&world.blocks);
-            let leave = tr("hud.vehicle.leave");
+            let leave = leave_text(key_map.as_deref());
             // the screens of a cockpit say it themselves
             let flown = helm_of(player, &world.blocks).filter(|_| !cockpit.has_screens());
             let connector =
@@ -294,11 +302,14 @@ pub fn update_mount_line(
                 connector
             } else if has_jets(vehicle) {
                 if pilot.steering().is_none() {
-                    leave.to_string()
+                    leave
                 } else if *told < KEYS_TOLD {
                     *told += time.delta_secs();
                     telling_keys = true;
-                    format!("{}  ·  {leave}", space_keys(key_map.as_deref()))
+                    format!("{}\n{leave}", space_keys(key_map.as_deref()))
+                } else if vehicle.anchored {
+                    // landed, where its pilot gets out
+                    leave
                 } else {
                     String::new()
                 }
@@ -310,6 +321,7 @@ pub fn update_mount_line(
                     cockpit,
                     !player.game_mode.is_creative(),
                     dragging,
+                    key_map.as_deref(),
                 )
             }
         }
@@ -362,7 +374,7 @@ mod tests {
         use shared::vehicles::VehiclePose;
         let world = ChunkMap::default();
         let mut vehicle = Vehicle::new(VehiclePose::default());
-        let line = |vehicle: &Vehicle| vehicle_text(vehicle, &world, false, true, false);
+        let line = |vehicle: &Vehicle| vehicle_text(vehicle, &world, false, true, false, None);
         let without = line(&vehicle);
         vehicle.charge = Some(37);
         let charged = line(&vehicle);
@@ -382,7 +394,7 @@ mod tests {
         use shared::vehicles::VehiclePose;
         use shared::world::{BlockData, BlockDirection};
         let world = ChunkMap::default();
-        let line = |vehicle: &Vehicle| vehicle_text(vehicle, &world, false, true, false);
+        let line = |vehicle: &Vehicle| vehicle_text(vehicle, &world, false, true, false, None);
         let one = |id: BlockId| {
             let block = BlockData::new(id, BlockDirection::Front);
             Vehicle::from_blocks([(IVec3::ZERO, block)], VehiclePose::default())

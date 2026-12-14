@@ -49,8 +49,8 @@ A car is made of ordinary blocks: break them, place others, repaint it all. Ches
 - **Forward, back**: one notch of the throttle more, or less: four ahead, two astern.
 - **Left, right**: the way to take at the next switch.
 - **Jump**: brakes as long as you hold it.
-- **Sprint**: the whistle.
-- **Sneak**: leaves the seat.
+- **Sneak**: the whistle.
+- **Leave the helm** (F): leaves the seat.
 
 Each notch is a speed, 6 blocks a second more than the one before it. The throttle stays where you leave it: set it, get up and have a walk through the train. It brakes by itself before the end of the track, before a block on it and before other cars. With nobody at the helm, it slows down for the curves as well.
 

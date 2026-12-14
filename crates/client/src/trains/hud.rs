@@ -7,6 +7,7 @@ use crate::i18n::{tr, trf};
 use crate::input::data::GameAction;
 use crate::state::KeyMap;
 use crate::ui::hud::inventory::bound_key;
+use crate::ui::hud::mount::leave_text;
 
 /// How long after it went over the speed allowed a train is said to go too fast: the share of it.
 const TOO_FAST: f32 = 1.02;
@@ -63,10 +64,10 @@ pub fn train_text(
             ("left", &key(GameAction::MoveLeft)),
             ("right", &key(GameAction::MoveRight)),
             ("brake", &key(GameAction::Jump)),
-            ("whistle", &key(GameAction::Sprint)),
+            ("whistle", &key(GameAction::FlyDown)),
         ],
     ));
-    parts.push(tr("hud.vehicle.leave").to_string());
+    parts.push(leave_text(key_map));
     parts.join("  ·  ")
 }
 

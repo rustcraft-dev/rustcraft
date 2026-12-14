@@ -1,7 +1,8 @@
 //! Sitting on a chair (`decor`): the seat of the furniture, as the passenger's seat of a mount
 //! (`riding`). A right click on a chair seats the player on it, its hips on the seat and its legs
 //! bent forward as a rider's, facing the front of the chair; the sneak key stands it up beside
-//! the chair, as a rider gets off its mount. A chair broken under its sitter stands it up too.
+//! the chair, as a rider gets off its mount. At the helm of a vehicle, which the sneak key sinks, a key
+//! of its own does (`NetworkAction::LeaveSeat`). A chair broken under its sitter stands it up too.
 //! The client predicts it all, the server repeats it.
 
 use bevy::math::{bounding::Aabb3d, IVec3, Vec3};
@@ -11,7 +12,7 @@ use crate::{
     gravity::Gravity,
     messages::{NetworkAction, PlayerFrameInput},
     players::{movement::MovementOutcome, Player},
-    vehicles::modules::Module,
+    vehicles::{modules::Module, parts::PartKind},
     world::{
         decor::{chair_heading, SEAT_HEIGHT},
         BlockDirection, BlockId, ChunkMap, DecorKind,
@@ -65,8 +66,7 @@ pub fn sit(player: &mut Player, at: IVec3, direction: BlockDirection) -> bool {
 /// Whether a block of `id` is sat on: a chair, or the helm or the cockpit of a vehicle
 /// (`vehicles`).
 pub fn is_seat(id: BlockId) -> bool {
-    id.decor_kind() == Some(DecorKind::Chair)
-        || crate::vehicles::parts::PartKind::of(id) == Some(crate::vehicles::parts::PartKind::Helm)
+    id.decor_kind() == Some(DecorKind::Chair) || PartKind::of(id) == Some(PartKind::Helm)
 }
 
 /// Whether the block at `at` is a chair.
@@ -100,8 +100,17 @@ pub fn stand_up(player: &mut Player, world: &ChunkMap) {
     player.on_ground = false;
 }
 
-/// One input of a seated player: it stands up with the sneak key, or once its chair is gone;
-/// else it stays on the seat, looking where it likes.
+/// Whether the player seated on the chair at `at` drives a vehicle, whose grid `world` is then
+/// (`vehicles::aboard`): the sneak key sinks it.
+fn is_helm(player: &Player, world: &ChunkMap, at: IVec3) -> bool {
+    player.deck.is_some()
+        && world
+            .get_block(at)
+            .is_some_and(|block| PartKind::of(block.id) == Some(PartKind::Helm))
+}
+
+/// One input of a seated player: it stands up with the key that leaves a seat, with the sneak key
+/// but at the helm of a vehicle, or once its chair is gone; else it stays on the seat, looking where it likes.
 pub fn simulate_sitting(
     player: &mut Player,
     world: &ChunkMap,
@@ -116,7 +125,9 @@ pub fn simulate_sitting(
     let Some(seat) = player.sitting else {
         return MovementOutcome::default();
     };
-    if action.is_pressed(NetworkAction::SneakOrFlyDown) || !is_chair(world, seat.at) {
+    let leaves = action.is_pressed(NetworkAction::LeaveSeat)
+        || action.is_pressed(NetworkAction::SneakOrFlyDown) && !is_helm(player, world, seat.at);
+    if leaves || !is_chair(world, seat.at) {
         stand_up(player, world);
         return MovementOutcome::default();
     }

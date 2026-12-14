@@ -13,7 +13,7 @@ use shared::{
 };
 
 /// The controls of the vehicle whose helm `player` sits at, from the keys of `input`: forward
-/// and back, left and right, jump to rise and sprint to sink. A ship in space, or pushed all six
+/// and back, left and right, jump to rise and sneak to sink. A ship in space, or pushed all six
 /// ways, goes aside by the left and right keys, and takes the attitude and the dampeners of `input.flight`, beside the
 /// body locked as it goes at `clock` (the time of the planets, and whether it runs). A driver in
 /// Creative burns no fuel (`Vehicle::free_fuel`). `input` is the client's, its `deck_frame` as it
@@ -47,7 +47,7 @@ pub fn steer(player: &Player, input: &PlayerFrameInput, chunks: &mut ChunkMap, c
     vehicle.controls = Controls {
         forward: axis(NetworkAction::MoveForward, NetworkAction::MoveBackward),
         turn,
-        rise: axis(NetworkAction::JumpOrFlyUp, NetworkAction::Sprint),
+        rise: axis(NetworkAction::JumpOrFlyUp, NetworkAction::SneakOrFlyDown),
         strafe,
         flight,
     };

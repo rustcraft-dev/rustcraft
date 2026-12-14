@@ -852,7 +852,8 @@ fn acting_tools() -> Vec<Value> {
                 left: break, strike) aimed at a `block` (with its `face`: up, down, north, \
                 south, east, west), a `mob` (its id in `mobs`) or along a `look` [x, y, z], \
                 with the item of the `hotbar` slot in hand, and `keys` (forward, back, left, \
-                right, jump, sneak, sprint, toggle_fly, glide, use_accessory, slide), held \
+                right, jump, sneak, sprint, toggle_fly, glide, use_accessory, slide, \
+                leave_seat: out of the helm of a vehicle, where sneak goes down), held \
                 `hold` seconds (0: one tick; eating holds 2). The player reaches 5 blocks. \
                 The answer gives the slots changed, [slot, before, after], what is in hand \
                 and on the cursor, and what the aim met instead of its block.",

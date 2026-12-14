@@ -123,6 +123,7 @@ pub enum Key {
     UseAccessory,
     Slide,
     ToggleDampeners,
+    LeaveSeat,
 }
 
 impl Key {
@@ -140,6 +141,7 @@ impl Key {
             Self::UseAccessory => NetworkAction::UseAccessory,
             Self::Slide => NetworkAction::SlideOrRoll,
             Self::ToggleDampeners => NetworkAction::ToggleDampeners,
+            Self::LeaveSeat => NetworkAction::LeaveSeat,
         }
     }
 }

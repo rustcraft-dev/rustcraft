@@ -37,14 +37,14 @@ Chaque bloc pèse le poids de sa matière : les planches flottent, la pierre et 
 
 ## Piloter
 
-Assieds-toi à la barre avec le bouton droit, et lève-toi avec S’accroupir.
+Assieds-toi à la barre avec le bouton droit, et quitte-la avec **Quitter les commandes** (F).
 
 | Touche | À la barre |
 |---|---|
 | Avancer, Reculer | Les gaz, en avant ou en arrière (moins vite) |
 | Gauche, Droite | Tourner |
 | Sauter | Monter : s’élever sur des ballons, cabrer sur des ailes ; sur une voiture, qui n’a rien pour monter, le frein |
-| Sprint | Descendre, piquer |
+| S’accroupir / descendre en vol | Descendre, piquer |
 
 Pendant que tu pilotes, une ligne au-dessus de la barre d’action donne la vitesse, l’altitude et le carburant qui reste. À la troisième personne, la caméra suit tout le véhicule.
 

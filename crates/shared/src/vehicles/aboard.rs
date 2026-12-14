@@ -652,6 +652,7 @@ pub fn yaw_of(rotation: Quat) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::messages::NetworkAction;
     use crate::players::movement::simulate_player_movement;
     use crate::vehicles::Vehicles;
     use crate::world::{BlockData, BlockDirection, BlockId, Chunk};
@@ -832,6 +833,39 @@ mod tests {
             assert_eq!(player.deck.is_some(), seated, "seated: {seated}");
             assert_eq!(player.sitting.is_some(), seated, "seated: {seated}");
         }
+    }
+
+    /// The bugs caught: a pilot who goes down and is thrown out of its seat, and one who has no way
+    /// to leave it.
+    #[test]
+    fn going_down_keeps_the_pilot_at_the_helm_and_its_own_key_stands_it_up() {
+        let helm = IVec3::new(4, 1, 4);
+        let mut world = world_with_deck(deck_pose(), Vec3::ZERO);
+        world.vehicles_mut().get_mut(BOAT).unwrap().grid.set_block(
+            helm,
+            BlockData::new(BlockId::VehicleHelm, BlockDirection::Front),
+        );
+        let mut player = player_at(Vec3::ZERO);
+        assert!(crate::players::sitting::sit(
+            &mut player,
+            helm,
+            BlockDirection::Front
+        ));
+        player.deck = Some(Deck {
+            vehicle: BOAT,
+            position: player.position,
+            velocity: Vec3::ZERO,
+        });
+        carry(&mut player, &world);
+        for (key, seated) in [
+            (NetworkAction::SneakOrFlyDown, true),
+            (NetworkAction::LeaveSeat, false),
+        ] {
+            let action = input(&world, &player, std::slice::from_ref(&key));
+            simulate_player_movement(&mut player, &world, &action);
+            assert_eq!(helm_of(&player, &world).is_some(), seated, "{key:?}");
+        }
+        assert!(player.deck.is_some(), "still aboard");
     }
 
     /// The bug caught: a ship turning over in space that throws its passengers into it.

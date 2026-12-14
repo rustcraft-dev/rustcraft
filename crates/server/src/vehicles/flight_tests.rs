@@ -448,6 +448,17 @@ fn a_helm_goes_aside_where_its_ship_can_and_turns_elsewhere() {
         assert_eq!(controls.flight.is_some(), space);
         assert_eq!(controls.strafe > 0.0, space);
         assert_eq!(controls.turn > 0.0, !space);
+        // the key that sneaks on foot pushes the other way than the one that jumps
+        let mut rise = |key| {
+            let input = PlayerFrameInput {
+                inputs: [key].into_iter().collect(),
+                ..input.clone()
+            };
+            super::helm::steer(&pilot, &input, &mut chunks, (0.0, true));
+            chunks.vehicles().get(SHIP).unwrap().controls.rise
+        };
+        assert!(rise(NetworkAction::JumpOrFlyUp) > 0.0);
+        assert!(rise(NetworkAction::SneakOrFlyDown) < 0.0);
     }
 }
 

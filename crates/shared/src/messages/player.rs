@@ -62,6 +62,9 @@ pub enum NetworkAction {
     /// Sent with every input while the builder's mirror is on: what is placed on a vehicle is
     /// placed on its other side too (`vehicles::building`).
     Mirror,
+    /// Sent while the key that leaves the helm is held (`F` by default): it stands a seated player
+    /// up, from the helm of a vehicle too, which sneaking sinks (`sitting`).
+    LeaveSeat,
 }
 
 /// How far a stick is pushed, in 127ths of its way: `x` to the right, `y` forward.

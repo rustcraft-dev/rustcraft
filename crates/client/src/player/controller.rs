@@ -90,7 +90,7 @@ pub fn local_player_is_simulated(
 }
 
 /// The movement keys, held down, and the action each of them sends to the server.
-const HELD_ACTIONS: [(GameAction, NetworkAction); 9] = [
+const HELD_ACTIONS: [(GameAction, NetworkAction); 10] = [
     (GameAction::MoveBackward, NetworkAction::MoveBackward),
     (GameAction::MoveForward, NetworkAction::MoveForward),
     (GameAction::MoveLeft, NetworkAction::MoveLeft),
@@ -103,6 +103,7 @@ const HELD_ACTIONS: [(GameAction, NetworkAction); 9] = [
     (GameAction::UseAccessory, NetworkAction::UseAccessory),
     // Held: a press of it turns the dampeners of the jetpack on or off
     (GameAction::ToggleDampeners, NetworkAction::ToggleDampeners),
+    (GameAction::LeaveHelm, NetworkAction::LeaveSeat),
 ];
 
 /// The local player moved by one predicted fixed step. Replays of the reconciliation are not
@@ -271,11 +272,7 @@ pub fn player_movement_system(
     let sprint_key = keys_move
         && (double_tap || is_action_pressed(GameAction::Sprint, keyboard_input, &key_map));
     *sprinting = keeps_sprinting(*sprinting, sprint_key, &frame_inputs.0, player.is_flying);
-    // At the helm of a vehicle, the sprint key sinks it (`vehicles::Controls::rise`)
-    let at_helm = shared::vehicles::aboard::helm_of(&player, &world_map.blocks).is_some();
-    // while it is held alone: a sprint that lasts would go on sinking it
-    let sinks = keys_move && is_action_pressed(GameAction::Sprint, keyboard_input, &key_map);
-    if (at_helm && sinks) || (!at_helm && *sprinting) {
+    if *sprinting {
         frame_inputs.0.inputs.insert(NetworkAction::Sprint);
     }
 

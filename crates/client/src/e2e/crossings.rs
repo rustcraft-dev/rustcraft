@@ -243,7 +243,7 @@ impl Flight {
         let keys = &h.world().resource::<KeyMap>().map;
         let key = |action: GameAction| keys[&action][0];
         let axes = [
-            [key(GameAction::Jump), key(GameAction::Sprint)],
+            [key(GameAction::Jump), key(GameAction::FlyDown)],
             [key(GameAction::MoveForward), key(GameAction::MoveBackward)],
         ];
         let mut held: [Option<KeyCode>; 2] = [None; 2];

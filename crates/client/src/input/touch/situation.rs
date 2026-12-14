@@ -42,7 +42,7 @@ pub enum Target {
 pub enum Seat {
     /// A chair, a mount, a boat: sneaking gets off.
     Passenger,
-    /// The helm of a vehicle: jump rises, the sprint key sinks.
+    /// The helm of a vehicle: jump rises, the key to fly down sinks.
     Helm,
     /// The helm of a ship flown as in space: it rolls, locks on a body, looks aside too.
     Ship,

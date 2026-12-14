@@ -460,7 +460,7 @@ fn a_survival_crash() {
     let whole = blocks(h.world());
     lift_the_anchor(&mut h);
     h.key_down(KeyCode::KeyW);
-    h.key_down(KeyCode::ControlLeft);
+    h.key_down(KeyCode::ShiftLeft);
     let mut fastest: f32 = 0.0;
     let mut unseated = None;
     for frame in 0..1500 {
@@ -485,7 +485,7 @@ fn a_survival_crash() {
         h.frames(1);
     }
     h.key_up(KeyCode::KeyW);
-    h.key_up(KeyCode::ControlLeft);
+    h.key_up(KeyCode::ShiftLeft);
     h.snapshot("torn");
     h.frames(30);
     let helm_left = h

@@ -144,7 +144,7 @@ fn key_of(way: Way) -> GameAction {
         Way::Right => GameAction::MoveRight,
         Way::Left => GameAction::MoveLeft,
         Way::Up => GameAction::Jump,
-        Way::Down => GameAction::Sprint,
+        Way::Down => GameAction::FlyDown,
     }
 }
 

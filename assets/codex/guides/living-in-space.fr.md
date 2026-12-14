@@ -59,13 +59,13 @@ Posée contre un sol, une pièce regarde vers le haut ; contre un plafond, vers 
 Là où le monde ne pèse presque plus, le poste de pilotage d’un vaisseau doté d’un [[VehicleGyroscope|gyroscope]] ou d’une [[ManeuveringRing|couronne de manœuvre]] se conduit autrement. Un vaisseau qui pousse dans les six sens se conduit ainsi dans l’air aussi. Les touches du vaisseau sont dans les réglages des commandes.
 
 - **La souris tourne le vaisseau** : tu regardes où va son nez, et il suit. Deux touches le font rouler. Tiens la touche du regard libre pour regarder autour de toi sans le tourner.
-- **Les touches de déplacement le poussent** : en avant, en arrière et de côté ; Saut le pousse vers le haut, Courir vers le bas. Rien ne ralentit un vaisseau dans le Vide : il continue quand tu lâches tout.
+- **Les touches de déplacement le poussent** : en avant, en arrière et de côté ; Saut le pousse vers le haut, S’accroupir vers le bas. Rien ne ralentit un vaisseau dans le Vide : il continue quand tu lâches tout.
 - **Les amortisseurs** freinent pour toi : là où tu ne demandes rien, les tuyères arrêtent le vaisseau. Coupe-les pour dériver sans brûler d’ergol.
 - **Le verrouillage** prend le corps le plus proche du milieu de la vue : la Terre, une planète ou un autre vaisseau. Les amortisseurs suivent alors sa course : lâche tout, et tu restes immobile à côté de lui. La même touche le libère.
 - **Le cockpit** a trois écrans : la poussée du vaisseau dans chaque sens, sa route, et sa batterie, son ergol et sa soute. À moins de 60 blocs d’un connecteur ou d’un port d’amarrage, celui du milieu devient un viseur : amène le point au centre avec les touches qu’il indique, puis approche jusqu’à pouvoir verrouiller le connecteur. La barre d’objets se cache pendant que tu pilotes.
 - **Les instruments**, en bas à droite quand tu pilotes d’un autre siège ou vois le vaisseau de l’extérieur, montrent ton vaisseau et la force de ses tuyères dans chaque sens, sa vitesse par rapport à sa référence, sa distance et son ergol. Dans la vue, l’anneau vert est là où tu vas, le rouge là d’où tu viens.
 - Un vaisseau ne va que dans les sens où ses tuyères le poussent. La [[ManeuveringRing|couronne de manœuvre]] lui donne les six d’un coup, et la [[SlimManeuveringRing|couronne fine]] suffit à un vaisseau léger. Lâchez tout : il s’arrête, et tient en place.
-- **Pour se poser**, tiens Courir : près du sol, le vaisseau descend lentement et se redresse tout seul.
+- **Pour se poser**, tiens S’accroupir : près du sol, le vaisseau descend lentement et se redresse tout seul. Puis **Quitter les commandes** (F) te fait quitter le siège.
 
 ## Le Moineau
 

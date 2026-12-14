@@ -402,8 +402,8 @@ it checks a click of the player. A step holds, all optional but one at least:
 - `click` (`use`, the right button: place, eat, open, ride, sleep; `hit`, the left: break,
   strike), aimed at a `block` (and its `face`), a `mob` (its `id`) or a `look` (a way).
 - `keys` (`forward`, `back`, `left`, `right`, `jump`, `sneak`, `sprint`, `toggle_fly`, `glide`,
-  `use_accessory`, `slide`, `toggle_dampeners`) and `hold`, the seconds the buttons and keys are
-  held (0 to 10; one tick when 0).
+  `use_accessory`, `slide`, `toggle_dampeners`, `leave_seat`: out of the helm of a vehicle) and
+  `hold`, the seconds the buttons and keys are held (0 to 10; one tick when 0).
 
 Each input takes one part of a step: its inventory actions first, as many as an input carries,
 then its buttons held `hold` seconds. The aim turns the camera the server simulates with, not

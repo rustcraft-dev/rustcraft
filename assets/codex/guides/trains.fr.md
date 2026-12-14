@@ -49,8 +49,8 @@ Une voiture est faite de blocs ordinaires : casse, ajoute, change tout. Les coff
 - **Avancer, reculer** : un cran de régulateur de plus, ou de moins : quatre en avant, deux en arrière.
 - **Gauche, droite** : la voie à prendre au prochain aiguillage.
 - **Sauter** : freine tant que la touche est tenue.
-- **Courir** : le sifflet.
-- **S’accroupir** : quitte le siège.
+- **S’accroupir** : le sifflet.
+- **Quitter les commandes** (F) : quitte le siège.
 
 Chaque cran est une vitesse, de 6 blocs par seconde de plus que le précédent. Le régulateur reste où tu le laisses : règle-le, lève-toi et promène-toi dans le train. Il freine tout seul avant le bout de la voie, avant un bloc posé dessus et avant d’autres voitures. Sans personne à la barre, il ralentit aussi pour les courbes.
 

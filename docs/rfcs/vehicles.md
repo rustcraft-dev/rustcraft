@@ -56,7 +56,7 @@ crashes that tear blocks off).
 | D5 | Per-part forces, computed each physics step from the grid's parts | One model for every family; adding a part is adding a force. |
 | D6 | Mass, centre of mass and inertia from the blocks (density per block), not from the collider | Wool floats, iron sinks; the build overlay shows the same numbers the server uses. |
 | D7 | The first block of a vehicle is the Core (`vehicle_core`); a vehicle is anchored until its Core is used | Build an airship in the air or a boat on water without it moving; free it when ready. |
-| D8 | One control scheme: forward/back, left/right, rise (jump), sink (sprint), leave (sneak) | Each part reads the channels it understands (below). |
+| D8 | One control scheme: forward/back, left/right, rise (jump), sink (sneak), leave (a key of its own) | Each part reads the channels it understands (below). |
 | D9 | Poses at 20 Hz (world ticks), Hermite-interpolated with their velocities | Smooth at a fraction of 60 Hz bandwidth; the aboard frame hides the interpolation delay. |
 | D10 | Vehicle physics runs every real-time tick (60 Hz) | The physics step of a typical world costs tens of microseconds (spike below). |
 
@@ -137,7 +137,7 @@ force events go to the damage system.
 ### Parts and channels (D5, D8)
 
 The helm's facing defines the vehicle's frame: forward, right, up (grid axes). Channels:
-`forward` (W/S, -1..1), `turn` (A/D), `rise` (jump/sprint, -1..1). Parts read them:
+`forward` (W/S, -1..1), `turn` (A/D), `rise` (jump/sneak, -1..1). Parts read them:
 
 | Part | Block | Force |
 |---|---|---|
@@ -159,8 +159,8 @@ stands vertical, its normal across the placer's look.
 ### Controls and driving
 
 Sitting on the helm is sitting on a chair aboard (`players::sitting`, in the grid frame), and
-makes the player the vehicle's driver. The driver's held keys become the channels; sneak stands
-up. The driver's input reaches the server each real-time tick; the server sets the vehicle's
+makes the player the vehicle's driver. The driver's held keys become the channels; a key of its
+own (`NetworkAction::LeaveSeat`, F) stands up. The driver's input reaches the server each real-time tick; the server sets the vehicle's
 `Controls` and broadcasts them with the pose (the visuals of propellers, flaps and flames follow
 them).
 

@@ -37,14 +37,14 @@ Every block weighs as much as its material: planks float, stone and iron sink. A
 
 ## Driving
 
-Sit at the helm with the right button, and stand up with Sneak.
+Sit at the helm with the right button, and leave it with **Leave the helm** (F).
 
 | Key | At the helm |
 |---|---|
 | Move forward, Move backward | Throttle, ahead or astern (slower) |
 | Move left, Move right | Steer |
 | Jump | Rise: climb on balloons, pull up on wings; on a car, which has nothing to climb with, the brake |
-| Sprint | Sink, dive |
+| Sneak / fly down | Sink, dive |
 
 While you drive, a line over the hotbar tells the speed, the height and the fuel left. In third person the camera follows the whole vehicle.
 

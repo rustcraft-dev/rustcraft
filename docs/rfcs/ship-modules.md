@@ -47,7 +47,7 @@ its battery during a climb and on its solar wings the rest of the time.
   all its thrust; its ship without power, a quarter, so that a dead battery strands nobody.
 - `Vehicle::abilities` says which of the six ways a vehicle pushes. With all six and something that
   holds its attitude, it is flown as in space wherever it is (`flight::flown_free`).
-- The dampeners then hold it against its weight. Near the ground, Sprint comes down at a speed the
+- The dampeners then hold it against its weight. Near the ground, Sneak comes down at a speed the
   jets can stop, and stands the ship up.
 - Every plan of the game goes all six ways (`every_plan_that_flies_goes_all_six_ways_and_stops`).
   The gantry shows the six of the plan chosen and adds the ring one lacks (`gantry::ring_for`).

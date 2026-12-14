@@ -258,7 +258,7 @@ pub fn ride_ships(
         f32::from(i8::from(held(GameAction::RollRight)) - i8::from(held(GameAction::RollLeft)));
     ride.follow(vehicle, roll, held(GameAction::FreeLook), time.delta_secs());
     // asked to go down near the ground, it stands up to land on its feet
-    if held(GameAction::Sprint) && pilot.dampeners && !vehicle.anchored {
+    if held(GameAction::FlyDown) && pilot.dampeners && !vehicle.anchored {
         if let Some(height) = height(blocks, vehicle, LEVEL_UNDER) {
             let at = vehicle.centre_of_mass();
             let up = -shared::vehicles::gravity_at(blocks, at).normalize_or_zero();

@@ -116,7 +116,8 @@ pub fn throw_carried_stack_system(
 }
 
 /// Drop in the game throws one item of the selected hotbar slot, Ctrl+Drop its stack, or a long
-/// press of its touch button: the fingers hold Ctrl to sprint. Only during gameplay: not while a dialog is open or the player types.
+/// press of its touch button: the fingers hold Ctrl to sprint. Only during gameplay: not while a dialog is open or the player types,
+/// nor from the helm of a ship, where the hotbar is hidden and what is thrown is lost.
 pub fn drop_selected_item_system(
     keyboard_input: Res<ButtonInput<KeyCode>>,
     key_map: Res<KeyMap>,
@@ -124,9 +125,11 @@ pub fn drop_selected_item_system(
     inventory: Res<Inventory>,
     hotbar: Query<&Hotbar>,
     fingers: Option<Res<Fingers>>,
+    cockpit: Option<Res<crate::vehicles::cockpit::Cockpit>>,
     mut frame_inputs: ResMut<CurrentFrameInputs>,
 ) {
     if *ui_mode != UIMode::Closed
+        || cockpit.is_some_and(|cockpit| cockpit.flies)
         || !is_action_just_pressed(GameAction::Drop, &keyboard_input, &key_map)
     {
         return;

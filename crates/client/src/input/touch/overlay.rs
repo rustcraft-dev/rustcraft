@@ -147,6 +147,8 @@ fn more_shows(action: GameAction, situation: &Situation, origin: Option<&Session
         }
         GameAction::PowerView => situation.near_ship,
         GameAction::Mirror => situation.near_ship && situation.seat.is_none(),
+        // its pilot's hands are on the controls
+        GameAction::Drop | GameAction::SwapHands => !ship,
         // Claude plays in the worlds of this device only (`claude::ask`)
         GameAction::TalkToClaude => origin.is_some_and(SessionOrigin::is_world),
         GameAction::OpenProfile => on_the_network(origin),
@@ -162,7 +164,7 @@ impl TouchButton {
             Self::Use => Press::Click(MouseButton::Right),
             Self::Jump => Press::Held(A::Jump),
             Self::Slide => Press::Held(A::SlideOrRoll),
-            Self::Sink => Press::Held(A::Sprint),
+            Self::Sink => Press::Held(A::FlyDown),
             Self::SpellWheel => Press::Held(A::SpellWheel),
             Self::Accessory => Press::Held(A::UseAccessory),
             Self::Inventory => Press::Tap(A::ToggleInventory),
@@ -1016,7 +1018,7 @@ mod tests {
                 Path::Stick
             }
             A::Jump | A::FlyUp => Path::Button(TouchButton::Jump),
-            A::FlyDown => Path::Button(TouchButton::Sneak),
+            A::FlyDown | A::LeaveHelm => Path::Button(TouchButton::Sneak),
             A::SlideOrRoll => Path::Button(TouchButton::Slide),
             A::UseAccessory => Path::Button(TouchButton::Accessory),
             A::SpellWheel => Path::Button(TouchButton::SpellWheel),

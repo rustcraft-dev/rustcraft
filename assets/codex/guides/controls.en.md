@@ -29,6 +29,7 @@ but Esc can be changed in the settings, and each action can have two keys.
 | Fly up | Space |
 | Sneak / fly down | Left Shift |
 | Use accessory | V |
+| Leave the helm | F |
 | Spell wheel | R |
 
 ### Interface
@@ -79,7 +80,8 @@ but Esc can be changed in the settings, and each action can have two keys.
   while gliding on them to **hover**, three seconds before you land.
 - **Sneak** (Left Shift): you walk slowly and cannot fall off an edge, even pressed in a sprint.
   The same key swims down in water, flies down in Creative, gets you off a horse or a boat, and
-  stands you up from a chair. Gliding on the [[StormWings]] with a full charge, it **dashes**
+  stands you up from a chair. At the helm of a [[guide:vehicles|vehicle]] or a ship it goes down, and
+  **Leave the helm** (F) gets you out. Gliding on the [[StormWings]] with a full charge, it **dashes**
   straight where you look.
 - **Slide / roll** (Z): wearing the [[KneePads]], pressed just as you land from a fall that
   hurts, it **rolls** you forward: the fall hurts half as much, and you run on faster than a

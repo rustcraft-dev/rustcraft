@@ -383,9 +383,9 @@ fn a_solar_car_on_grass_and_the_multimeter_on_its_battery() {
     // third person from behind, then from the front, then the first person again
     h.press(KeyCode::F5);
     h.press(KeyCode::F5);
-    h.key_down(KeyCode::ShiftLeft);
+    h.key_down(KeyCode::KeyF);
     until(&mut h, 10, |w| local_player(w).sitting.is_none());
-    h.key_up(KeyCode::ShiftLeft);
+    h.key_up(KeyCode::KeyF);
     let battery = cell_of(h.world(), id, BlockId::Battery);
     let front = to_world(h.world(), id, battery.as_vec3() + Vec3::new(0.5, 0.5, 1.0));
     // within two blocks of the car's box, from where its blocks can be aimed at

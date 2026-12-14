@@ -1606,6 +1606,8 @@ mod tests {
             (NetworkAction::Trace, 14),
             (NetworkAction::ToggleDampeners, 15),
             (NetworkAction::AutoStep, 16),
+            (NetworkAction::Mirror, 17),
+            (NetworkAction::LeaveSeat, 18),
         ] {
             assert_eq!(variant_index(&action), expected, "{ENCODING_WARNING}");
         }

@@ -96,6 +96,8 @@ pub enum GameAction {
     LockTarget,
     /// Held at the helm of a ship in space: the mouse turns the view, not the ship.
     FreeLook,
+    /// Stands up from the helm of a vehicle, which the key to fly down sinks.
+    LeaveHelm,
     /// Shows the networks of the ship the player is aboard, or of the nearest
     /// (`crate::vehicles::power_view`).
     PowerView,
@@ -206,7 +208,7 @@ impl ActionCategory {
 
 impl GameAction {
     /// Every action but Escape, which always pauses and cannot be rebound, in display order.
-    pub const LISTED: [GameAction; 54] = [
+    pub const LISTED: [GameAction; 55] = [
         GameAction::MoveForward,
         GameAction::MoveBackward,
         GameAction::MoveLeft,
@@ -224,6 +226,7 @@ impl GameAction {
         GameAction::RollRight,
         GameAction::LockTarget,
         GameAction::FreeLook,
+        GameAction::LeaveHelm,
         GameAction::PowerView,
         GameAction::Stage,
         GameAction::Couple,
@@ -316,6 +319,7 @@ impl GameAction {
             GameAction::RollRight => tr("action.roll_right"),
             GameAction::LockTarget => tr("action.lock_target"),
             GameAction::FreeLook => tr("action.free_look"),
+            GameAction::LeaveHelm => tr("action.leave_helm"),
             GameAction::PowerView => tr("action.power_view"),
             GameAction::Stage => tr("action.stage"),
             GameAction::Couple => tr("action.couple"),
@@ -343,6 +347,7 @@ impl GameAction {
             | GameAction::RollRight
             | GameAction::LockTarget
             | GameAction::FreeLook
+            | GameAction::LeaveHelm
             | GameAction::Stage
             | GameAction::Couple
             | GameAction::SlideOrRoll => ActionCategory::Movement,
@@ -444,6 +449,7 @@ impl GameAction {
             | GameAction::TalkToClaude
             | GameAction::UseAccessory
             | GameAction::ToggleDampeners
+            | GameAction::LeaveHelm
             | GameAction::SlideOrRoll
             | GameAction::ArchitectMode => None,
         }

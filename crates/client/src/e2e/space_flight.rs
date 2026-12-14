@@ -18,6 +18,8 @@ use super::space_living::{
     cockpit, launch_sparrow, local_player, packs, quiet_chat, until_within, IN_FRENCH, SEED,
 };
 use crate::camera::CameraController;
+use crate::input::data::GameAction;
+use crate::state::KeyMap;
 use crate::ui::hud::flight::FlightPanel;
 use crate::vehicles::pilot::{targets, Pilot};
 use crate::world::solar::SolarSight;
@@ -107,7 +109,8 @@ fn throttle(w: &World, id: VehicleId, way: Way) -> f32 {
 }
 
 /// The bugs caught: a helm in space whose instruments do not show, or cover the hotbar or leave
-/// the window at one of its sizes; keys that push nothing, and dampeners that stop nothing.
+/// the window at one of its sizes; keys that push nothing, and dampeners that stop nothing; a pilot
+/// thrown out of its seat as it goes down, or who cannot leave it.
 #[test]
 fn a_pilot_in_space_flies_by_its_instruments() {
     let (mut h, id) = pilot_in_space("SpaceFlight", &[]);
@@ -126,6 +129,17 @@ fn a_pilot_in_space_flies_by_its_instruments() {
     h.wait_until("the dampeners braking", SERVER, |w| {
         throttle(w, id, Way::Back) > 0.0
     });
+    let key = |h: &Harness, action| h.world().resource::<KeyMap>().map[&action][0];
+    let (down, leave) = (key(&h, GameAction::FlyDown), key(&h, GameAction::LeaveHelm));
+    h.key_down(down);
+    h.wait_until("the ship pushed down", SERVER, |w| {
+        throttle(w, id, Way::Down) > 0.0
+    });
+    h.key_up(down);
+    let steers = |w: &World| w.resource::<Pilot>().steering().is_some();
+    assert!(steers(h.world()), "going down leaves the pilot in its seat");
+    h.press(leave);
+    h.wait_until("the pilot out of its seat", SERVER, |w| !steers(w));
 }
 
 /// Not a check: the instruments and the marks of a flight in space, in French.
