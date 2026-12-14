@@ -33,6 +33,11 @@ installations. After a crash it shows the end of the log, relaunches, or plays t
 It updates itself. Its own files are in `~/.local/share/rustcraft-launcher`
 (`%APPDATA%\rustcraft-launcher` on Windows).
 
+## iPhone and iPad
+
+The app is not in the App Store: [Play on an iPhone or an iPad](./iphone.md) says how to install it
+with your own Apple ID from a computer, or to play in Safari.
+
 ## By hand
 
 You can download the game for **Windows**, **Linux** and **macOS** (Apple silicon, M1 and later) from the [Releases page](https://github.com/rustcraft-dev/rustcraft/releases) of the GitHub repository.

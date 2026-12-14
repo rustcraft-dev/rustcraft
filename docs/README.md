@@ -10,6 +10,7 @@ For players and the people who run a server. The wiki and the game's Codex (F1) 
 
 - [What is in the game](./play/features.md)
 - [Install the game](./play/install.md): the archives, the nightly
+- [Play on an iPhone or an iPad](./play/iphone.md): the app signed with your Apple ID, or the page in Safari
 - [Controls](./play/controls.md)
 - [Multiplayer](./play/multiplayer.md): servers, realms, inviting friends, the official server,
   and who is what
