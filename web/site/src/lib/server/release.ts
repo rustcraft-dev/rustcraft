@@ -17,8 +17,7 @@ export interface Release {
 
 const parts = (version: string) => version.split('.').map((n) => Number.parseInt(n, 10) || 0);
 
-/** Above 0 when `a` is a newer version than `b`, below 0 when older, 0 when the same. */
-export function newer(a: string, b: string): number {
+function newer(a: string, b: string): number {
 	const [x, y] = [parts(a), parts(b)];
 	for (let i = 0; i < Math.max(x.length, y.length); i++) {
 		const d = (x[i] ?? 0) - (y[i] ?? 0);

@@ -17,7 +17,7 @@ Rustcraft runs on iOS two ways:
 - A computer with Linux, Windows or macOS. The steps below are those of Linux.
 - The app, from [rustcraft.dev/download](https://rustcraft.dev/download/): the `.ipa` of the
   latest [release](https://github.com/rustcraft-dev/rustcraft/releases/latest),
-  `rustcraft-v<version>-ios-aarch64.ipa` (from 0.29 on), or the nightly's,
+  `rustcraft-v<version>-ios-aarch64.ipa` when it has one, or the nightly's,
   `rustcraft-nightly-ios-aarch64.ipa` in the
   [nightly](https://github.com/rustcraft-dev/rustcraft/releases/tag/nightly). The artifact `ios`
   of a run of the [iOS workflow](https://github.com/rustcraft-dev/rustcraft/actions/workflows/ios.yml)

@@ -93,9 +93,9 @@ version, which the game's binary embeds at build time:
    - `ios` runs `ios.yml`: the app for iPhone and iPad, `rustcraft-v0.27-ios-aarch64.ipa`
      (unsigned, `docs/play/iphone.md`), in `SHA256SUMS.txt` with the archives. It is the one build
      that is not required: when it fails, the draft has no `.ipa` and says so in a warning of the
-     run, and the site's download page links a release from 0.29 on to an `.ipa` that is not
-     there. Run `ios.yml` by hand on the tag, then add its `.ipa` to the draft, or publish
-     without it;
+     run. Run `ios.yml` by hand on the tag and add its `.ipa` to the draft, or publish without it:
+     the site's download page reads the assets of the latest release when it is built, and offers
+     the nightly's `.ipa` when that release has none;
    - `server-image` runs `docker-image.yml`: `ghcr.io/<repo>/rustcraft-server:v0.27`, `:0.27` (which
      `v0.27.1` moves) and `:latest`. They are public at once, before the draft is published;
    - `attest-image` and `draft-release` sign where the image and the archives were built
