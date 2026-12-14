@@ -46,7 +46,7 @@ Without the player's agreement the folder is deleted at the end, never sent.
 
 A game that closes for a reason the player can act on says it (`Run::explain`): the watcher shows
 it in a window of the system (`rc_telemetry::notice`), whether the player agreed or not. Today,
-the memory of the graphics card being full: see `client/src/world/rendering/video_memory.rs`,
+the memory of the graphics card being full: see `crates/client/src/world/rendering/video_memory.rs`,
 which also warns before and draws the world less far. `RUSTCRAFT_VIDEO_MEMORY_PERCENT=10 just play`
 gives the game a tenth of what is left on the card, to see it.
 
