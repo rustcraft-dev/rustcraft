@@ -1,5 +1,6 @@
-//! The index of the builds the CI published: `index.json` in the release `nightly-builds`,
-//! written by `tools/dev/launcher_index.py`.
+//! The index of the builds the CI published: the channels of the Forge (`forge.rs`), else, when
+//! the Forge does not answer or its signature fails, `index.json` in the GitHub release
+//! `nightly-builds`, written by `tools/dev/launcher_index.py`.
 
 use std::{cmp::Ordering, collections::BTreeMap, path::Path};
 
@@ -36,6 +37,24 @@ pub struct File {
     /// archives of the game have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signature: Option<String>,
+    /// How the file is stored where `url` points: compressed on the Forge, as it is on GitHub.
+    /// `size` and `sha256` are those of the content, once decoded.
+    #[serde(default, skip_serializing_if = "is_identity")]
+    pub encoding: crate::forge::Encoding,
+    /// The size of what is downloaded, when it differs from `size`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stored_size: Option<u64>,
+}
+
+fn is_identity(encoding: &crate::forge::Encoding) -> bool {
+    *encoding == crate::forge::Encoding::Identity
+}
+
+impl File {
+    /// What downloading it takes.
+    pub fn download_size(&self) -> u64 {
+        self.stored_size.unwrap_or(self.size)
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -84,6 +103,10 @@ pub struct Build {
     pub page_url: Option<String>,
     #[serde(default)]
     pub files: BTreeMap<String, File>,
+    /// The address of the Forge that lists it, which installs it file by file; none for a
+    /// build of GitHub's index, installed from its archive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forge: Option<String>,
 }
 
 impl Build {
@@ -108,10 +131,14 @@ impl Build {
 impl Index {
     pub fn parse(text: &str) -> Result<Self, serde_json::Error> {
         let mut index: Index = serde_json::from_str(text)?;
-        index
-            .versions
-            .sort_by(|a, b| compare_versions(&b.version, &a.version));
+        index.sort();
         Ok(index)
+    }
+
+    /// Newest version first.
+    pub fn sort(&mut self) {
+        self.versions
+            .sort_by(|a, b| compare_versions(&b.version, &a.version));
     }
 
     /// The newest build of `channel` this platform can run.
@@ -134,10 +161,48 @@ impl Index {
 }
 
 /// Fetches the index, and keeps a copy in `cache` to start without the network. Without it, the
-/// copy is returned with `offline` set.
+/// copy is returned with `offline` set. The Forge first; GitHub's index when the Forge does not
+/// answer or its signatures fail; then the copies, the Forge's first. INDEX_VARIABLE alone reads
+/// that index only (a mirror, a test).
 pub fn fetch(cache: &Path) -> Result<(Index, bool), net::Error> {
-    let url = std::env::var(INDEX_VARIABLE).unwrap_or_else(|_| INDEX_URL.to_string());
-    fetch_from(&url, cache)
+    let legacy = std::env::var(INDEX_VARIABLE).ok();
+    if legacy.is_some() && std::env::var(crate::forge::FORGE_VARIABLE).is_err() {
+        return fetch_from(legacy.as_deref().unwrap_or(INDEX_URL), cache);
+    }
+    let forge = crate::forge::Forge::official(cache);
+    let url = legacy.unwrap_or_else(|| INDEX_URL.to_string());
+    fetch_through(&forge, &url, cache)
+}
+
+/// The index of `forge`, else GitHub's at `url`, else the copy of either kept in `cache`; whether
+/// it is a copy.
+fn fetch_through(
+    forge: &crate::forge::Forge,
+    url: &str,
+    cache: &Path,
+) -> Result<(Index, bool), net::Error> {
+    match forge.index(true) {
+        Ok(index) => return Ok((index, false)),
+        Err(e) => eprintln!("the Forge: {e}; GitHub's index instead"),
+    }
+    match fetch_online(url, cache) {
+        Ok(index) => Ok((index, false)),
+        Err(error) => match forge.index(false) {
+            Ok(index) => Ok((index, true)),
+            Err(_) => std::fs::read_to_string(cache.join("index.json"))
+                .map_err(|_| error)
+                .and_then(|text| Ok((Index::parse(&text)?, true))),
+        },
+    }
+}
+
+/// The index at `url`, kept in `cache`.
+fn fetch_online(url: &str, cache: &Path) -> Result<Index, net::Error> {
+    let text = net::get_text(url)?;
+    let index = Index::parse(&text)?;
+    let _ = std::fs::create_dir_all(cache);
+    let _ = std::fs::write(cache.join("index.json"), text);
+    Ok(index)
 }
 
 fn fetch_from(url: &str, cache: &Path) -> Result<(Index, bool), net::Error> {
@@ -300,5 +365,34 @@ pub(crate) mod tests {
         let (index, offline) = fetch_from(missing.to_str().unwrap(), dir.path()).unwrap();
         assert!(offline);
         assert_eq!(index.versions.len(), 3);
+    }
+
+    #[test]
+    fn a_forge_that_fails_its_signature_leaves_the_index_of_github() {
+        let dir = tempfile::tempdir().unwrap();
+        let test = crate::forge::tests::TestForge::new(&dir.path().join("forge"));
+        test.release(
+            "nightly",
+            "0.29.0-nightly.20261214",
+            &[("bin/rustcraft", b"game", false, true)],
+        );
+        let legacy = dir.path().join("index.json");
+        std::fs::write(&legacy, sample("https://example.invalid")).unwrap();
+        let cache = dir.path().join("cache");
+        let forge = test.forge(&cache);
+        let url = legacy.to_string_lossy().into_owned();
+
+        let (index, _) = fetch_through(&forge, &url, &cache).unwrap();
+        assert!(
+            index.versions.iter().all(|b| b.forge.is_some()),
+            "the Forge's"
+        );
+
+        let signature = test.root.join("v1/channels/nightly.json.sig");
+        std::fs::write(&signature, format!("{}\n", "00".repeat(64))).unwrap();
+        let (index, copy) = fetch_through(&forge, &url, &cache).unwrap();
+        assert!(!copy);
+        assert!(!index.versions.is_empty());
+        assert!(index.versions.iter().all(|b| b.forge.is_none()), "GitHub's");
     }
 }

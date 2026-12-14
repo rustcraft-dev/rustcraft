@@ -88,6 +88,28 @@ pub fn signed_message(version: &str, platform: &str, sha256: &str) -> Vec<u8> {
     .into_bytes()
 }
 
+/// What the CI signs for a manifest of the Forge (`signed_message` of
+/// `tools/xtask/src/ship/manifest.rs`, docs/reference/forge.md): a first line no binary's
+/// message starts with, the manifest's path under `v1/`, and the SHA-256 of its bytes.
+pub fn manifest_message(path: &str, bytes: &[u8]) -> Vec<u8> {
+    use sha2::{Digest, Sha256};
+    let sha256 = hex::encode(Sha256::digest(bytes));
+    format!("rustcraft-forge-manifest\n{path}\n{sha256}\n").into_bytes()
+}
+
+/// Whether `signature` (hex, as a `.sig` of the Forge holds it) is the CI's for the manifest
+/// `path` whose bytes are `bytes`.
+pub fn manifest_holds(key: &VerifyingKey, path: &str, bytes: &[u8], signature: &str) -> bool {
+    let Some(signature) = hex::decode(signature.trim())
+        .ok()
+        .and_then(|bytes| Signature::from_slice(&bytes).ok())
+    else {
+        return false;
+    };
+    key.verify_strict(&manifest_message(path, bytes), &signature)
+        .is_ok()
+}
+
 /// Whether `file` carries a valid signature of `version` for `platform`.
 pub fn signature_holds(key: &VerifyingKey, version: &str, platform: &str, file: &File) -> bool {
     let Some(signature) = file
@@ -561,6 +583,8 @@ mod tests {
                     size: bytes.len() as u64,
                     sha256,
                     signature: Some(hex::encode(signature.to_bytes())),
+                    encoding: Default::default(),
+                    stored_size: None,
                 },
             )]),
         }
@@ -695,6 +719,8 @@ mod tests {
             size: 0,
             sha256: "ab".repeat(32),
             signature: Some(signature.into()),
+            encoding: Default::default(),
+            stored_size: None,
         };
         let key = key_from_hex("6eb79cb8b1304f922fbf15d2062f7e72c87eef0d01c23e445d8e65a63f49eae2")
             .unwrap();
@@ -965,5 +991,48 @@ mod tests {
             ..updater(dir.path(), "0.2")
         };
         assert!(bare.offered(&index).is_none());
+    }
+
+    #[test]
+    fn a_manifest_signature_never_passes_for_a_launcher_or_another_manifest() {
+        let key = test_key();
+        let bytes = b"{\"schema\":1}";
+        let signature = hex::encode(
+            key.sign(&manifest_message("channels/nightly.json", bytes))
+                .to_bytes(),
+        );
+        let public = key.verifying_key();
+        assert!(manifest_holds(
+            &public,
+            "channels/nightly.json",
+            bytes,
+            &signature
+        ));
+        assert!(!manifest_holds(
+            &public,
+            "channels/stable.json",
+            bytes,
+            &signature
+        ));
+        assert!(!manifest_holds(
+            &public,
+            "channels/nightly.json",
+            b"{}",
+            &signature
+        ));
+        let file = File {
+            url: String::new(),
+            size: bytes.len() as u64,
+            sha256: hex::encode(<sha2::Sha256 as sha2::Digest>::digest(bytes)),
+            signature: Some(signature),
+            encoding: Default::default(),
+            stored_size: None,
+        };
+        assert!(!signature_holds(
+            &public,
+            "channels/nightly.json",
+            "x",
+            &file
+        ));
     }
 }

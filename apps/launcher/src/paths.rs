@@ -210,6 +210,11 @@ impl Layout {
     pub fn cache(&self) -> PathBuf {
         self.home.join("cache")
     }
+    /// The files of the versions installed from the Forge, each once, by the SHA-256 of its
+    /// content: what every version shares is downloaded and kept once.
+    pub fn blobs(&self) -> PathBuf {
+        self.home.join("blobs")
+    }
 }
 
 /// The game's binary in an unpacked archive.

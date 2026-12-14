@@ -461,8 +461,7 @@ fn state_line(app: &App, installation: &Installation) -> String {
             let disk = if app.installed.contains(&version) {
                 t.installed.to_string()
             } else {
-                app.build(&version)
-                    .and_then(|b| b.file().map(|f| f.size))
+                app.download_size(&version)
                     .map(|size| fill(t.size_to_download, &[&theme::size(size, app.french())]))
                     .unwrap_or_else(|| t.not_downloaded.to_string())
             };

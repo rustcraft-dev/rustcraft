@@ -32,6 +32,8 @@ ureq = "3"
 sha2 = "0.10"
 hex = "0.4"
 flate2 = "1"
+# The blobs of the Forge, compressed by zstd: pure Rust, built alike for every system
+ruzstd = "0.8"
 tar = "0.4"
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 # The signature of a new launcher; sha2 is the one it uses already

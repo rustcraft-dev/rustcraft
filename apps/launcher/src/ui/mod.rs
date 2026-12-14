@@ -159,6 +159,9 @@ pub struct App {
     official_read: Option<Instant>,
     pub notes: HashMap<String, Result<Notes, String>>,
     notes_jobs: HashMap<String, Job<Result<Notes, String>>>,
+    /// What installing each version downloads, counted once (`install::download_size`) and
+    /// counted again when the installed versions change.
+    download_sizes: std::cell::RefCell<HashMap<String, Option<u64>>>,
     pub downloads: Vec<Download>,
     pub games: Vec<Game>,
     pub toast: Option<Toast>,
@@ -241,6 +244,7 @@ impl App {
             official_read: None,
             notes: HashMap::new(),
             notes_jobs: HashMap::new(),
+            download_sizes: Default::default(),
             downloads: Vec::new(),
             games: Vec::new(),
             toast: None,
@@ -365,6 +369,21 @@ impl App {
             }
         }
         self.notes.get(&build.version)
+    }
+
+    /// What installing `version` downloads: from the Forge, only the files no installed version
+    /// has.
+    pub fn download_size(&self, version: &str) -> Option<u64> {
+        if let Some(size) = self.download_sizes.borrow().get(version) {
+            return *size;
+        }
+        let size = self
+            .build(version)
+            .and_then(|build| install::download_size(&self.layout, &build));
+        self.download_sizes
+            .borrow_mut()
+            .insert(version.to_string(), size);
+        size
     }
 
     /// The build of `version`: from the index, else as installed.
@@ -694,6 +713,7 @@ impl App {
             }
         }
         self.installed = install::installed(&self.layout);
+        self.download_sizes.borrow_mut().clear();
         self.disk.changed();
         removed
     }
@@ -886,6 +906,8 @@ impl App {
     fn poll(&mut self, ctx: &egui::Context) {
         if let Some(result) = self.index_job.as_ref().and_then(Job::poll) {
             self.index_job = None;
+            // the releases it read are known now: what they download too
+            self.download_sizes.borrow_mut().clear();
             self.index_read = Some(Instant::now());
             self.index_checked = Some(config::now());
             match result {
@@ -932,6 +954,7 @@ impl App {
         for (n, result) in done.into_iter().rev() {
             let download = self.downloads.remove(n);
             self.installed = install::installed(&self.layout);
+            self.download_sizes.borrow_mut().clear();
             self.disk.changed();
             match result {
                 Ok(_) => {

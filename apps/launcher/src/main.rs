@@ -9,6 +9,7 @@ mod account;
 mod config;
 mod crash_report;
 mod desktop;
+mod forge;
 mod friends;
 mod i18n;
 mod index;

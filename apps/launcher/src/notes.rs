@@ -106,7 +106,15 @@ pub fn fetch(
     if let Ok(text) = std::fs::read_to_string(&copy) {
         return Ok(parse(&text));
     }
-    let text = crate::net::get_text(url)?;
+    // the notes of a release of the Forge are in its manifest, its signature checked
+    let text = match url.strip_prefix(crate::forge::NOTES_SCHEME) {
+        Some(base) => {
+            crate::forge::Forge::new(base, cache, crate::selfupdate::public_key())
+                .release(version, true)?
+                .notes
+        }
+        None => crate::net::get_text(url)?,
+    };
     let _ = std::fs::create_dir_all(cache);
     let _ = std::fs::write(&copy, &text);
     Ok(parse(&text))

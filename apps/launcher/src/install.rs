@@ -1,6 +1,9 @@
-//! Downloads a build of the CI, checks it and unpacks it under `versions/<version>`.
+//! Downloads a build of the CI, checks it and puts it under `versions/<version>`: from the
+//! Forge file by file, each file a blob of the store `blobs/` shared by every version, so that an
+//! update downloads only the files that changed; else, or when that fails, its archive whole.
 
 use std::{
+    collections::HashSet,
     fs,
     io::{self, Read, Write},
     path::{Path, PathBuf},
@@ -13,6 +16,7 @@ use std::{
 use sha2::{Digest, Sha256};
 
 use crate::{
+    forge::{Forge, InstalledFile},
     index::{Build, File},
     net,
     paths::Layout,
@@ -26,6 +30,9 @@ const BUILD: &str = "build.json";
 const OFFICIAL_FLAG: &str = ".official-flag";
 /// Whether the game takes `--join-friend`, asked once to its `--help`.
 const JOIN_FRIEND_FLAG: &str = ".join-friend-flag";
+/// The SHA-256 of every file of a version installed from the Forge, one a line: what the store
+/// keeps for it.
+const FILES: &str = ".files";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Stage {
@@ -201,16 +208,89 @@ pub fn remove(layout: &Layout, version: &str) -> io::Result<()> {
     if folder.exists() {
         fs::remove_dir_all(folder)?;
     }
+    prune_store(layout);
     Ok(())
 }
 
-/// Installs `build` unless it is already: download (resumed if a part is there), SHA-256
-/// check, unpacking. Returns the version's folder.
+/// Removes from the store the blobs no installed version lists. Not while a version is being
+/// installed: its blobs are not listed yet.
+pub fn prune_store(layout: &Layout) {
+    let entries: Vec<_> = fs::read_dir(layout.versions())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .collect();
+    if entries
+        .iter()
+        .any(|e| e.file_name().to_string_lossy().ends_with(".partial"))
+    {
+        return;
+    }
+    let kept: HashSet<String> = entries
+        .iter()
+        .filter_map(|entry| fs::read_to_string(entry.path().join(FILES)).ok())
+        .flat_map(|text| text.lines().map(str::to_string).collect::<Vec<_>>())
+        .collect();
+    for blob in fs::read_dir(layout.blobs()).into_iter().flatten().flatten() {
+        let name = blob.file_name().to_string_lossy().into_owned();
+        if !kept.contains(&name) {
+            let _ = fs::remove_file(blob.path());
+        }
+    }
+}
+
+/// What installing `build` downloads: from the Forge, the blobs the store lacks (when its release
+/// was read already), else its archive.
+pub fn download_size(layout: &Layout, build: &Build) -> Option<u64> {
+    if let Some(release) =
+        Forge::of(build, &layout.cache()).and_then(|forge| forge.cached_release(&build.version))
+    {
+        if let Some(files) = release
+            .platforms
+            .get(crate::paths::platform_key())
+            .and_then(|platform| platform.files.as_ref())
+        {
+            let mut seen = HashSet::new();
+            return Some(
+                files
+                    .iter()
+                    .filter(|file| seen.insert(file.sha256.as_str()))
+                    .filter(|file| !in_store(layout, &file.sha256, file.size))
+                    .map(|file| file.stored_size)
+                    .sum(),
+            );
+        }
+    }
+    build.file().map(File::download_size)
+}
+
+/// Whether the store holds the blob `sha256` of `size` bytes (its hash is checked when used).
+fn in_store(layout: &Layout, sha256: &str, size: u64) -> bool {
+    fs::metadata(layout.blobs().join(sha256)).is_ok_and(|m| m.is_file() && m.len() == size)
+}
+
+/// Installs `build` unless it is already: from the Forge file by file when it lists the build,
+/// else, or when that fails, from its archive (download resumed if a part is there, SHA-256
+/// check, unpacking). Returns the version's folder.
 pub fn install(layout: &Layout, build: &Build, progress: &Progress) -> Result<PathBuf, Error> {
     let target = layout.version(&build.version);
     if is_installed(layout, &build.version) {
         progress.set(Stage::Done);
         return Ok(target);
+    }
+    if let Some(forge) = Forge::of(build, &layout.cache()) {
+        match install_files(layout, build, &forge, progress) {
+            Ok(folder) => {
+                progress.set(Stage::Done);
+                return Ok(folder);
+            }
+            Err(Error::Cancelled) => {
+                progress.set(Stage::Cancelled);
+                return Err(Error::Cancelled);
+            }
+            Err(e) => eprintln!("{} file by file: {e}; its archive instead", build.version),
+        }
+        progress.done.store(0, Ordering::Relaxed);
     }
     let file = build.file().ok_or(Error::NoBuildForThisSystem)?;
     let result = (|| {
@@ -250,13 +330,232 @@ pub fn install(layout: &Layout, build: &Build, progress: &Progress) -> Result<Pa
     result
 }
 
+/// The version's files from the Forge: the blobs the store lacks are downloaded, decoded and
+/// checked, then every file is linked from the store into the version's folder (copied where
+/// the file system has no links), its mode set.
+fn install_files(
+    layout: &Layout,
+    build: &Build,
+    forge: &Forge,
+    progress: &Progress,
+) -> Result<PathBuf, Error> {
+    let release = forge
+        .release(&build.version, true)
+        .map_err(|e| Error::Network(e.to_string()))?;
+    let files = release
+        .platforms
+        .get(crate::paths::platform_key())
+        .ok_or(Error::NoBuildForThisSystem)?
+        .files
+        .clone()
+        .ok_or(Error::NoGameInArchive)?;
+    if !files.iter().any(|file| file.path.starts_with("bin/")) {
+        return Err(Error::NoGameInArchive);
+    }
+    let mut seen = HashSet::new();
+    let unique: Vec<&InstalledFile> = files
+        .iter()
+        .filter(|file| seen.insert(file.sha256.to_lowercase()))
+        .collect();
+    let missing: Vec<&InstalledFile> = unique
+        .iter()
+        .copied()
+        .filter(|file| !in_store(layout, &file.sha256, file.size))
+        .collect();
+    progress.done.store(0, Ordering::Relaxed);
+    progress.total.store(
+        missing.iter().map(|f| f.stored_size).sum(),
+        Ordering::Relaxed,
+    );
+    progress.set(Stage::Downloading);
+    let store = layout.blobs();
+    fs::create_dir_all(&store)?;
+    for file in &missing {
+        let blob = File {
+            url: forge.blob_url(&file.sha256),
+            size: file.size,
+            sha256: file.sha256.to_lowercase(),
+            signature: None,
+            encoding: file.encoding,
+            stored_size: Some(file.stored_size),
+        };
+        let part = layout.downloads().join("blobs").join(&blob.sha256);
+        fetch_blob(&blob, &part, &store.join(&blob.sha256), progress)?;
+    }
+
+    // the blobs kept before are checked too: a link of an installed version may have been
+    // written to
+    progress.set(Stage::Verifying);
+    for file in &unique {
+        if progress.cancelled() {
+            return Err(Error::Cancelled);
+        }
+        let path = store.join(file.sha256.to_lowercase());
+        if !sha256_of(&path)?.eq_ignore_ascii_case(&file.sha256) {
+            let _ = fs::remove_file(&path);
+            return Err(Error::Checksum);
+        }
+    }
+
+    progress.set(Stage::Unpacking);
+    let target = layout.version(&build.version);
+    let partial = layout.versions().join(format!("{}.partial", build.version));
+    if partial.exists() {
+        fs::remove_dir_all(&partial)?;
+    }
+    fs::create_dir_all(&partial)?;
+    let mut listed = HashSet::new();
+    for file in &files {
+        let relative = safe_path(&file.path).ok_or(Error::NoGameInArchive)?;
+        let destination = partial.join(&relative);
+        if let Some(parent) = destination.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        place(
+            &store.join(file.sha256.to_lowercase()),
+            &destination,
+            file.executable,
+        )?;
+        listed.insert(relative);
+    }
+    remove_unlisted(&partial, &partial, &listed)?;
+    if target.exists() {
+        fs::remove_dir_all(&target)?;
+    }
+    fs::rename(&partial, &target)?;
+    clear_quarantine(&target);
+    fs::write(
+        target.join(BUILD),
+        serde_json::to_string_pretty(build).unwrap_or_default(),
+    )?;
+    let shas: String = unique
+        .iter()
+        .map(|file| format!("{}\n", file.sha256.to_lowercase()))
+        .collect();
+    fs::write(target.join(FILES), shas)?;
+    fs::write(target.join(COMPLETE), &release.version)?;
+    prune_store(layout);
+    Ok(target)
+}
+
+/// `path` of a manifest as a path under a folder, or None when it would leave it.
+fn safe_path(path: &str) -> Option<PathBuf> {
+    let mut safe = PathBuf::new();
+    for part in path.split('/') {
+        if part.is_empty() || part == "." || part == ".." || part.contains(['\\', ':']) {
+            return None;
+        }
+        safe.push(part);
+    }
+    (!safe.as_os_str().is_empty()).then_some(safe)
+}
+
+/// The blob `file` into the store at `destination`, through its download `part`: decoded,
+/// checked against the SHA-256 of its content, then renamed into place.
+fn fetch_blob(
+    file: &File,
+    part: &Path,
+    destination: &Path,
+    progress: &Progress,
+) -> Result<(), Error> {
+    if let Some(parent) = part.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let before = progress.done.load(Ordering::Relaxed);
+    let stored = file.download_size();
+    fetch_counted(&file.url, part, stored, progress, before)?;
+    let decoded = destination.with_extension("tmp");
+    let whole = decode_checked(file, part, &decoded);
+    let _ = fs::remove_file(part);
+    if !whole? {
+        let _ = fs::remove_file(&decoded);
+        return Err(Error::Checksum);
+    }
+    fs::rename(&decoded, destination)?;
+    progress.done.store(before + stored, Ordering::Relaxed);
+    Ok(())
+}
+
+/// Decodes the download `part` of `file` into `into`; whether its content is the one named.
+fn decode_checked(file: &File, part: &Path, into: &Path) -> Result<bool, Error> {
+    let mut output = HashingWriter {
+        inner: io::BufWriter::new(fs::File::create(into)?),
+        hasher: Sha256::new(),
+        written: 0,
+    };
+    if crate::forge::decode(
+        file.encoding,
+        io::BufReader::new(fs::File::open(part)?),
+        &mut output,
+    )
+    .is_err()
+    {
+        return Ok(false);
+    }
+    output.inner.flush()?;
+    let sha256 = hex::encode(output.hasher.finalize());
+    Ok(output.written == file.size && sha256.eq_ignore_ascii_case(&file.sha256))
+}
+
+struct HashingWriter<W: Write> {
+    inner: W,
+    hasher: Sha256,
+    written: u64,
+}
+
+impl<W: Write> Write for HashingWriter<W> {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        let written = self.inner.write(data)?;
+        self.hasher.update(&data[..written]);
+        self.written += written as u64;
+        Ok(written)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+/// The blob `blob` of the store at `destination`: a link where the file system has them, else a
+/// copy. An executable file gets its mode.
+fn place(blob: &Path, destination: &Path, executable: bool) -> io::Result<()> {
+    if fs::hard_link(blob, destination).is_err() {
+        fs::copy(blob, destination)?;
+    }
+    // on the blob itself when linked: a data file made executable is harmless
+    #[cfg(unix)]
+    if executable {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(destination, fs::Permissions::from_mode(0o755))?;
+    }
+    #[cfg(not(unix))]
+    let _ = executable;
+    Ok(())
+}
+
+/// Removes under `folder` the files whose path from `root` is not `listed`.
+fn remove_unlisted(root: &Path, folder: &Path, listed: &HashSet<PathBuf>) -> io::Result<()> {
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            remove_unlisted(root, &path, listed)?;
+        } else if !path.strip_prefix(root).is_ok_and(|p| listed.contains(p)) {
+            fs::remove_file(&path)?;
+        }
+    }
+    Ok(())
+}
+
 /// Downloads `file` to `destination` and checks it. A `.part` beside it is resumed with a
-/// `Range` request; a damaged download is removed so that the next try starts over.
+/// `Range` request; a damaged download is removed so that the next try starts over. A file
+/// stored compressed is decoded once downloaded.
 pub fn download(file: &File, destination: &Path, progress: &Progress) -> Result<(), Error> {
     if let Some(parent) = destination.parent() {
         fs::create_dir_all(parent)?;
     }
-    progress.total.store(file.size, Ordering::Relaxed);
+    progress
+        .total
+        .store(file.download_size(), Ordering::Relaxed);
     let part = destination.with_extension(
         destination
             .extension()
@@ -265,8 +564,18 @@ pub fn download(file: &File, destination: &Path, progress: &Progress) -> Result<
     );
     if !destination.is_file() {
         progress.set(Stage::Downloading);
-        fetch(&file.url, &part, file.size, progress)?;
-        fs::rename(&part, destination)?;
+        fetch(&file.url, &part, file.download_size(), progress)?;
+        if file.encoding == crate::forge::Encoding::Identity {
+            fs::rename(&part, destination)?;
+        } else {
+            progress.set(Stage::Verifying);
+            let whole = decode_checked(file, &part, destination);
+            let _ = fs::remove_file(&part);
+            if !whole? {
+                let _ = fs::remove_file(destination);
+                return Err(Error::Checksum);
+            }
+        }
     }
     progress.set(Stage::Verifying);
     if !sha256_of(destination)?.eq_ignore_ascii_case(&file.sha256) {
@@ -277,6 +586,17 @@ pub fn download(file: &File, destination: &Path, progress: &Progress) -> Result<
 }
 
 fn fetch(url: &str, part: &Path, size: u64, progress: &Progress) -> Result<(), Error> {
+    fetch_counted(url, part, size, progress, 0)
+}
+
+/// `fetch`, its bytes counted in `progress` after `before` (the blobs fetched before it).
+fn fetch_counted(
+    url: &str,
+    part: &Path,
+    size: u64,
+    progress: &Progress,
+    before: u64,
+) -> Result<(), Error> {
     let mut have = fs::metadata(part).map(|m| m.len()).unwrap_or(0);
     if have > size {
         fs::remove_file(part)?;
@@ -303,7 +623,7 @@ fn fetch(url: &str, part: &Path, size: u64, progress: &Progress) -> Result<(), E
             io::copy(&mut (&mut input).take(have), &mut io::sink())?;
             (Box::new(input) as Box<dyn Read>, open_part(part, have)?)
         };
-        progress.done.store(have, Ordering::Relaxed);
+        progress.done.store(before + have, Ordering::Relaxed);
         let mut buffer = vec![0; 64 * 1024];
         loop {
             if progress.cancelled() {
@@ -430,6 +750,8 @@ pub(crate) mod tests {
                 size: fs::metadata(archive).unwrap().len(),
                 sha256: sha256_of(archive).unwrap(),
                 signature: None,
+                encoding: Default::default(),
+                stored_size: None,
             },
         );
         Build {
@@ -442,6 +764,7 @@ pub(crate) mod tests {
             notes_url: None,
             page_url: None,
             files,
+            forge: None,
         }
     }
 
@@ -645,5 +968,145 @@ pub(crate) mod tests {
         ));
         assert_eq!(progress.stage(), Stage::Cancelled);
         assert!(!is_installed(&layout, &build.version));
+    }
+
+    /// The build of `version` as the Forge `test` lists it.
+    fn forge_build(test: &crate::forge::tests::TestForge, version: &str) -> Build {
+        let cache = tempfile::tempdir().unwrap();
+        let index = test.forge(cache.path()).index(true).unwrap();
+        index
+            .versions
+            .into_iter()
+            .find(|b| b.version == version)
+            .unwrap()
+    }
+
+    #[cfg(unix)]
+    fn inode(path: &Path) -> u64 {
+        use std::os::unix::fs::MetadataExt;
+        fs::metadata(path).unwrap().ino()
+    }
+
+    #[test]
+    fn a_forge_build_is_installed_file_by_file_and_shares_its_blobs_with_the_next() {
+        let dir = tempfile::tempdir().unwrap();
+        let test = crate::forge::tests::TestForge::new(&dir.path().join("forge"));
+        let data = b"blocks blocks blocks blocks blocks blocks".repeat(50);
+        test.release(
+            "nightly",
+            "0.29.0-nightly.20261213",
+            &[
+                ("bin/rustcraft", b"#!/bin/sh\necho one\n", false, true),
+                ("data/blocks.ron", &data, true, false),
+                ("data/copy/blocks.ron", &data, true, false),
+            ],
+        );
+        let layout = Layout::new(dir.path().join("launcher"));
+        let first = forge_build(&test, "0.29.0-nightly.20261213");
+        let progress = Progress::default();
+
+        let folder = install(&layout, &first, &progress).unwrap();
+        assert_eq!(progress.stage(), Stage::Done);
+        assert_eq!(fs::read(folder.join("data/blocks.ron")).unwrap(), data);
+        assert_eq!(fs::read(folder.join("data/copy/blocks.ron")).unwrap(), data);
+        assert!(crate::paths::game_binary(&folder).is_file());
+        assert!(is_installed(&layout, &first.version));
+        // installed from its blobs, not its archive: nothing of the archive was fetched
+        assert_eq!(fs::read_dir(layout.blobs()).unwrap().count(), 2);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode();
+            assert_ne!(mode(&folder.join("bin/rustcraft")) & 0o111, 0);
+            // linked from the store, the same content once on the disk
+            assert_eq!(
+                inode(&folder.join("data/blocks.ron")),
+                inode(&folder.join("data/copy/blocks.ron"))
+            );
+        }
+
+        // the next nightly changes the game only: its data is not downloaded again
+        test.release(
+            "nightly",
+            "0.29.0-nightly.20261214",
+            &[
+                ("bin/rustcraft", b"#!/bin/sh\necho two\n", false, true),
+                ("data/blocks.ron", &data, true, false),
+            ],
+        );
+        let second = forge_build(&test, "0.29.0-nightly.20261214");
+        let new_game = b"#!/bin/sh\necho two\n".len() as u64;
+        // what it downloads is known once its release is read (the index reads the newest)
+        let forge = crate::forge::Forge::of(&second, &layout.cache()).unwrap();
+        forge.release(&second.version, true).unwrap();
+        assert_eq!(download_size(&layout, &second), Some(new_game));
+        let data_sha = hex::encode(<Sha256 as sha2::Digest>::digest(&data));
+        fs::remove_file(test.root.join("v1/blobs").join(&data_sha)).unwrap();
+        let folder2 = install(&layout, &second, &Progress::default()).unwrap();
+        assert_eq!(fs::read(folder2.join("data/blocks.ron")).unwrap(), data);
+        assert!(
+            !folder2.join("data/copy").exists(),
+            "a file it does not list"
+        );
+
+        // the first removed, the blobs only it listed go, the shared one stays
+        remove(&layout, &first.version).unwrap();
+        assert_eq!(fs::read_dir(layout.blobs()).unwrap().count(), 2);
+        assert!(layout.blobs().join(&data_sha).is_file());
+    }
+
+    #[test]
+    fn a_damaged_blob_is_refused_and_the_archive_installed_instead() {
+        let dir = tempfile::tempdir().unwrap();
+        let test = crate::forge::tests::TestForge::new(&dir.path().join("forge"));
+        test.release(
+            "nightly",
+            "0.27.0-nightly.20261211",
+            &[("bin/rustcraft", b"#!/bin/sh\n", false, true)],
+        );
+        for blob in fs::read_dir(test.root.join("v1/blobs")).unwrap() {
+            fs::write(blob.unwrap().path(), b"damaged").unwrap();
+        }
+        // the archive of the build is a real one, beside the Forge
+        let archive = game_archive(dir.path(), "#!/bin/sh\n");
+        let mut build = build_for(&archive, archive.to_string_lossy().into_owned());
+        build.forge = Some(test.base());
+        let layout = Layout::new(dir.path().join("launcher"));
+
+        let folder = install(&layout, &build, &Progress::default()).unwrap();
+        assert!(
+            folder.join("data/fonts/readme.txt").is_file(),
+            "the archive's"
+        );
+        assert!(fs::read_dir(layout.blobs())
+            .map(|d| d.count() == 0)
+            .unwrap_or(true));
+    }
+
+    #[test]
+    fn a_file_stored_compressed_is_decoded_and_checked_once_downloaded() {
+        let dir = tempfile::tempdir().unwrap();
+        let content = b"a launcher, a launcher, a launcher".repeat(20);
+        let stored = dir.path().join("stored");
+        fs::write(&stored, crate::forge::tests::zstd(&content)).unwrap();
+        let mut file = File {
+            url: stored.to_string_lossy().into_owned(),
+            size: content.len() as u64,
+            sha256: hex::encode(<Sha256 as sha2::Digest>::digest(&content)),
+            signature: None,
+            encoding: crate::forge::Encoding::Zstd,
+            stored_size: Some(fs::metadata(&stored).unwrap().len()),
+        };
+        let destination = dir.path().join("out/launcher");
+        download(&file, &destination, &Progress::default()).unwrap();
+        assert_eq!(fs::read(&destination).unwrap(), content);
+
+        file.sha256 = "00".repeat(32);
+        let other = dir.path().join("out/other");
+        assert!(matches!(
+            download(&file, &other, &Progress::default()),
+            Err(Error::Checksum)
+        ));
+        assert!(!other.exists());
     }
 }

@@ -709,8 +709,7 @@ fn play_button(app: &mut App, ui: &mut Ui, rect: Rect, installation: &Installati
     let under = match action {
         Action::Install | Action::Update => version
             .as_deref()
-            .and_then(|v| app.build(v))
-            .and_then(|b| b.file().map(|f| f.size))
+            .and_then(|v| app.download_size(v))
             .map(|size| fill(t.size_to_download, &[&theme::size(size, app.french())])),
         // The version it plays, under JOUER
         Action::Play => version.as_deref().map(version_label),
