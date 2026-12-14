@@ -1,7 +1,7 @@
 //! The falls at rest: the water the shape lays where it falls (`Material::Falls`, levelled by
 //! `water_level`) is what the game's flow would leave there, so that it stays as it is when a
 //! block near it changes and the flow looks at it. Its rules, those of
-//! `shared/src/world/liquid.rs` for water, are written again in the tests here, which check
+//! `crates/shared/src/world/liquid.rs` for water, are written again in the tests here, which check
 //! every cell near the falls of a few sites against them.
 
 #[cfg(test)]

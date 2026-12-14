@@ -1,6 +1,6 @@
-//! What an integrated server measures for the client it runs in (`server/src/perf.rs` measures
+//! What an integrated server measures for the client it runs in (`crates/server/src/perf.rs` measures
 //! it): in `shared`, so that the client reads it without depending on the server
-//! (`client/src/local_server.rs`).
+//! (`crates/client/src/local_server.rs`).
 
 use web_time::Instant;
 

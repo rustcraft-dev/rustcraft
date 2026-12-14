@@ -1,5 +1,5 @@
 // The player signed in on rustcraft.dev, for the head in the header of every site: their name and
-// their skin, read from the hub with its cookie (`GET /v1/account/me`, `hub/src/account_web.rs`).
+// their skin, read from the hub with its cookie (`GET /v1/account/me`, `apps/hub/src/account_web.rs`).
 // Kept a few minutes in the tab's session storage, so that the pages do not each ask the hub.
 
 import { ACCOUNT } from './links.ts';

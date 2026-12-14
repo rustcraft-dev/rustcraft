@@ -8,7 +8,7 @@ effect_waterbreathing, effect_swiftness (`speed`), effect_strength and effect_ju
 
 Put together from its files, so under its license: each vial and potion is `item/potion` (the
 splash ones `item/splash_potion`) with the inside of its flask filled with the colour of its
-potion (`ItemId::potion_color` in `shared/src/world/alchemy.rs`, copied in `COLOURS`), shaded;
+potion (`ItemId::potion_color` in `crates/shared/src/world/alchemy.rs`, copied in `COLOURS`), shaded;
 blocks/Alembic is `block/cauldron_side` with its gaps closed by `block/cauldron_inner`, and
 blocks/AlembicTop `block/cauldron_top` over a violet brew; hud/effect_fireresistance is
 `mob_effect/fire_resistance` turned golden, as hud/effect_burn is that icon as it is.

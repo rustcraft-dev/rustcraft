@@ -20,7 +20,7 @@ use uuid::Uuid;
 use crate::AppState;
 
 /// How long the habitants a server reported are kept without a new report: the servers report
-/// every 30 seconds (`server/src/mods/network.rs`).
+/// every 30 seconds (`crates/server/src/mods/network.rs`).
 pub const REPORT_TTL: Duration = Duration::from_secs(90);
 
 /// The account id a habitant shows where a player shows its account's: in a friend request it

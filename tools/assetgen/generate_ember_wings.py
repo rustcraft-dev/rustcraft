@@ -5,11 +5,11 @@ glow. Our own.
 - items/Elytra.png: the icon, both wings spread in a V seen from behind, 16x16.
 - armour/EmberWings.png: the feathers worn, 64x32: feather `k` of a wing is a box of
   `FEATHER_WIDTH` x `FEATHER_LENGTHS[k]` x 1 pixels laid out from (8 k, 0) as a skin's
-  (`client/src/player/armour.rs`), the rest transparent. Feather 0 is the leading edge, the
+  (`crates/client/src/player/armour.rs`), the rest transparent. Feather 0 is the leading edge, the
   longest.
 - armour/EmberWings_glow.png: the same layout, what glows of it (the material's emissive
   texture): the tips, bright, and the shafts, faint.
-- hud/flap.png: a flap of the wings left, on the HUD (`client/src/ui/hud/wings.rs`), 9x9.
+- hud/flap.png: a flap of the wings left, on the HUD (`crates/client/src/ui/hud/wings.rs`), 9x9.
 
 It also draws the two wings of the mobility lot 6, with the very same layout:
 
@@ -32,7 +32,7 @@ from generate_village_textures import write  # noqa: E402
 
 GRAPHICS = Path(__file__).resolve().parents[2] / "assets" / "graphics"
 
-# Keep in step with `FEATHER_LENGTHS` and `FEATHER_WIDTH` in client/src/player/armour.rs
+# Keep in step with `FEATHER_LENGTHS` and `FEATHER_WIDTH` in crates/client/src/player/armour.rs
 FEATHER_LENGTHS = [24, 22, 19, 16, 12]
 FEATHER_WIDTH = 3
 

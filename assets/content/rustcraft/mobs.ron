@@ -2,8 +2,8 @@
 // `*.ron` of this folder is read at start, and again once one is saved (or on `/reload`), by the
 // server, which sends the content to its players; a set of files with an error changes nothing,
 // and the error goes to the log and to the chat. The fields of an item are those of `ItemDef`
-// in `shared/src/content/files.rs`, those of a mob those of `MobDef` in
-// `shared/src/content/mobs.rs`. Every kind of `MobKind` has its entry, and only those: a new
+// in `crates/shared/src/content/files.rs`, those of a mob those of `MobDef` in
+// `crates/shared/src/content/mobs.rs`. Every kind of `MobKind` has its entry, and only those: a new
 // kind is a change to the Rust code, which gives it its behaviour.
 //
 // A mob: `health` in points; `size` the width, height and depth of its box, in blocks;
@@ -610,7 +610,7 @@
             clips: [Attack, Idle, Walk],
             sounds: "thrown_potion",
         ),
-        // A rift pearl in flight (`shared/src/world/pearl.rs`): a projectile, which takes its
+        // A rift pearl in flight (`crates/shared/src/world/pearl.rs`): a projectile, which takes its
         // thrower where it lands
         "thrown_pearl": (
             health: 1,
@@ -621,7 +621,7 @@
             clips: [Attack, Idle, Walk],
             sounds: "thrown_potion",
         ),
-        // The minecarts (`shared/src/world/rails.rs`): vehicles on the rails, which knock as a
+        // The minecarts (`crates/shared/src/world/rails.rs`): vehicles on the rails, which knock as a
         // boat when struck. The bodies of `tools/assetgen/generate_minecarts.py`, 14 voxels wide and
         // 20 long, 10 high; their box is as wide as it is deep.
         "minecart": (
@@ -907,7 +907,7 @@
             clips: [Attack, Idle, Walk],
             sounds: "tidecaller",
         ),
-        // A sack of straw on a post (`server/src/mob/dummy.rs`): it never dies (a hurt is healed
+        // A sack of straw on a post (`crates/server/src/mob/dummy.rs`): it never dies (a hurt is healed
         // at once), never moves, and, set to spar by a right click, strikes slowly back
         "training_dummy": (
             // healed at once: only a hundred points in one tick fell it
@@ -920,7 +920,7 @@
             clips: [Attack, Idle, Walk],
             sounds: "training_dummy",
         ),
-        // A fireball a mod launched (`server/src/mob/fireball.rs`, the Bed Wars fireball): a
+        // A fireball a mod launched (`crates/server/src/mob/fireball.rs`, the Bed Wars fireball): a
         // projectile that flies straight and bursts where it meets a block or a body
         "fireball": (
             health: 1,

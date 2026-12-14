@@ -688,7 +688,7 @@ fn bench_flight() {
     // its thread writes it
     h.frames(30);
     let out = std::env::var("BENCH_OUT").map_or_else(
-        |_| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../target/bench"),
+        |_| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/bench"),
         std::path::PathBuf::from,
     );
     std::fs::create_dir_all(&out).unwrap();

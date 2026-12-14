@@ -1,5 +1,5 @@
 //! The progression of the players of the official network, as this server hands it to their
-//! clients: the hub counts it all (`hub/src/network/progression.rs`), and its answers become the
+//! clients: the hub counts it all (`apps/hub/src/network/progression.rs`), and its answers become the
 //! views of the messages here. The experience of a round comes with the credit of its results
 //! (`Mods::progress`), and shows on them; the levels come with the groups (`super::party`), and
 //! show on the names; the profile comes to `/profile`, the Workshop to `/workshop`, and what the

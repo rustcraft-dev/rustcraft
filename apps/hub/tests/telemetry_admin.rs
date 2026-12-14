@@ -353,13 +353,16 @@ async fn the_digest_ranks_the_seeded_culprits_first() {
         portal.contains(&format!("first seen in {NEW_COMMIT}")),
         "{portal}"
     );
-    assert!(portal.contains("client/src/portal/camera.rs"), "{portal}");
+    assert!(
+        portal.contains("crates/client/src/portal/camera.rs"),
+        "{portal}"
+    );
     // lever 1 of the servers: collecting the chunks read
     let servers = levers(&section(&digest, "Levers on the servers"));
     assert!(servers[0].contains(COLLECT_READY), "{digest}");
     assert!(section(&digest, "Levers on the servers")
         .join("\n")
-        .contains("server/src/world/simulation.rs"));
+        .contains("crates/server/src/world/simulation.rs"));
 
     // the newer commit is worse than the older, on the same GPUs
     let regressions = section(&digest, "Regressions").join("\n");

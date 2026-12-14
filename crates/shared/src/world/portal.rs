@@ -421,7 +421,7 @@ impl Portals {
 
     /// Whether `portal` shares a wall cell with another portal, but the one of its owner and
     /// colour, which it would replace, and one on the opposite face of the cell: a portal's box
-    /// fills the half of its cells behind its face (`client/src/portal/`), so two portals
+    /// fills the half of its cells behind its face (`crates/client/src/portal/`), so two portals
     /// through a wall one block thick keep apart, but two on faces at a corner would cut into
     /// each other.
     pub fn overlaps(&self, portal: &Portal) -> bool {

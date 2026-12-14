@@ -181,7 +181,7 @@ fn player_text(second: &Second) -> String {
 
 /// The chunks received and not applied at the end of a second past which the client is
 /// behind the server: two frames of its budget (`CHUNKS_APPLIED_PER_FRAME` in
-/// client/src/network/world.rs).
+/// crates/client/src/network/world.rs).
 const PENDING_BEHIND: u32 = 1000;
 
 /// Whether the generation queue of the integrated server was full (9 in 10 of its places or
@@ -592,8 +592,8 @@ fn suspects(rec: &Recording, game: &[&Second], hitches: &[&Event]) -> Vec<String
         lines.push(format!(
             "The server sent more chunks than the client applied: {} seconds of play ended with \
              {PENDING_BEHIND} or more chunks received and not applied (most {most}). The client \
-             applies 512 chunks or 3 ms of them a frame (client/src/network/world.rs); the server \
-             paces what it sends (server/src/world/broadcast_world.rs). Compare pend and rcv \
+             applies 512 chunks or 3 ms of them a frame (crates/client/src/network/world.rs); the server \
+             paces what it sends (crates/server/src/world/broadcast_world.rs). Compare pend and rcv \
              with sent in the timeline.",
             behind.len()
         ));
@@ -1771,7 +1771,7 @@ const GLOSSARY: &str = "
 ## Glossary: where each measure is taken
 
 - frame, main, steps (first..last): crates/rc_perf/src/timing.rs (FrameStart, PhaseMark,
-  FrameEnd schedules around Bevy's main schedule), recorded by client/src/perf_report/mod.rs.
+  FrameEnd schedules around Bevy's main schedule), recorded by crates/client/src/perf_report/mod.rs.
 - wait render / extract / other: crates/rc_perf/src/timing.rs (FrameStamps::end, and
   stamp_extract around the render app's extract function).
 - render prepare / graph / rndmx: crates/rc_perf/src/timing.rs (systems of the render
@@ -1780,37 +1780,37 @@ const GLOSSARY: &str = "
   where each runs (its step, the render world): read from both worlds' schedules at the extract
   (crates/rc_perf/src/timing.rs, stamp_extract). Zones run by the main schedule's systems:
   crates/rc_core/src/perf.rs (enter_system, told by that layer).
-- render load: client/src/perf_report/mod.rs (render_load: the VisibleEntities of Mesh3d of the
+- render load: crates/client/src/perf_report/mod.rs (render_load: the VisibleEntities of Mesh3d of the
   player's camera, MeshTriangles of the chunk entities); meshes sent: MESH_UPLOADS in
-  client/src/world/rendering/render.rs (counted when a chunk mesh is added to Assets<Mesh>, which
+  crates/client/src/world/rendering/render.rs (counted when a chunk mesh is added to Assets<Mesh>, which
   the render world uploads in its next frame); ents: every entity of the main world.
 - gpu: crates/rc_perf/src/timing.rs (GpuRing: timestamp queries around the render graph).
 - render passes: Bevy's RenderDiagnosticsPlugin (paths render/<pass>/elapsed_gpu|elapsed_cpu).
 - timed zones: crates/rc_core/src/perf.rs (perf_scope!); grep the zone's name to find its code.
-  report.*: the recording of this report itself (client/src/perf_report/mod.rs).
-- chunks: ClientWorldMap::blocks (client/src/world/data.rs); rcv: chunks of the
-  WorldUpdate messages applied (client/src/network/world.rs, perf_report::count_message).
-- mesh / meshes shown, started, backlog: client/src/world/rendering/render.rs (MESHES_SHOWN,
+  report.*: the recording of this report itself (crates/client/src/perf_report/mod.rs).
+- chunks: ClientWorldMap::blocks (crates/client/src/world/data.rs); rcv: chunks of the
+  WorldUpdate messages applied (crates/client/src/network/world.rs, perf_report::count_message).
+- mesh / meshes shown, started, backlog: crates/client/src/world/rendering/render.rs (MESHES_SHOWN,
   MESHES_STARTED, MeshBacklog).
-- mobs: client mob roots (client/src/mob/); server mobs: server/src/perf.rs.
-- server loop and busy: server/src/perf.rs. Fixed ticks, stages, work and the send interval:
-  server/src/perf/tick.rs. Background chunk counts describe completions during the tick.
-- minimap: client/src/ui/hud/minimap/mod.rs (events, counters) and surface.rs (column work).
+- mobs: client mob roots (crates/client/src/mob/); server mobs: crates/server/src/perf.rs.
+- server loop and busy: crates/server/src/perf.rs. Fixed ticks, stages, work and the send interval:
+  crates/server/src/perf/tick.rs. Background chunk counts describe completions during the tick.
+- minimap: crates/client/src/ui/hud/minimap/mod.rs (events, counters) and surface.rs (column work).
 - render cycle ID: assigned at extract, carried to the GPU query slot, and linked from the
   next client's wait. CPU calls are wgpu profiling spans (crates/rc_perf/src/render_trace.rs).
-- server chunks (sLoadK, unsav, genQ, gen, drop, sent, sKiB): server/src/perf.rs, counted by
-  the loader (server/src/world/simulation.rs: ChunkLoader::ask, insert_wanted) and the
-  broadcast (server/src/world/broadcast_world.rs); the queue's limit is chunks_in_flight.
-- pend: DecodingChunkMessages::backlog in client/src/network/world.rs, at the end of the second.
-- threads (Session): Bevy's task pools (client/src/app.rs, task_pool_plugin), the server's
-  (server/src/world/pool.rs, writer.rs: server::perf::threads).
-- network: renet's NetworkInfo of the client; messages by kind: client/src/network/world.rs.
+- server chunks (sLoadK, unsav, genQ, gen, drop, sent, sKiB): crates/server/src/perf.rs, counted by
+  the loader (crates/server/src/world/simulation.rs: ChunkLoader::ask, insert_wanted) and the
+  broadcast (crates/server/src/world/broadcast_world.rs); the queue's limit is chunks_in_flight.
+- pend: DecodingChunkMessages::backlog in crates/client/src/network/world.rs, at the end of the second.
+- threads (Session): Bevy's task pools (crates/client/src/app.rs, task_pool_plugin), the server's
+  (crates/server/src/world/pool.rs, writer.rs: server::perf::threads).
+- network: renet's NetworkInfo of the client; messages by kind: crates/client/src/network/world.rs.
 - rss: the game's resident memory, and its peak as sampled each second (sysinfo;
-  client/src/perf_report/info.rs, UsageSampler).
+  crates/client/src/perf_report/info.rs, UsageSampler).
 - cpu / game: the machine's CPU busy and the game's share, in percents of all its cores, over
-  the second (sysinfo; client/src/perf_report/info.rs, UsageSampler).
+  the second (sysinfo; crates/client/src/perf_report/info.rs, UsageSampler).
 - log: crates/rc_perf/src/log.rs (a layer on Bevy's LogPlugin).
-- The bench probe (client/src/perf_probe.rs, RUSTCRAFT_PERF) and the rim bench
+- The bench probe (crates/client/src/perf_probe.rs, RUSTCRAFT_PERF) and the rim bench
   (tools/bench-rim/) measure the same clocks in a reproducible run: use them to compare a fix.
 ";
 

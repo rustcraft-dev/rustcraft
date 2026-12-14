@@ -1247,7 +1247,7 @@ fn panicked(message: &str) -> RunReport {
             at_ms: 0,
             thread: "main".into(),
             message: message.into(),
-            location: Some("client/src/a.rs:3:1".into()),
+            location: Some("crates/client/src/a.rs:3:1".into()),
             backtrace: "0: client::broken".into(),
         }],
         ..run_report(Outcome::Panic)
@@ -1313,7 +1313,7 @@ async fn a_crash_is_kept_whole_and_told_to_the_admins_once() {
     let digest = telemetry::digest::write(&hub.state.db, None, OffsetDateTime::now_utc())
         .await
         .unwrap();
-    assert!(digest.contains("client/src/a.rs"), "{digest}");
+    assert!(digest.contains("crates/client/src/a.rs"), "{digest}");
 }
 
 #[tokio::test]

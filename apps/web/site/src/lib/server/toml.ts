@@ -1,6 +1,6 @@
 // A reader of the small part of TOML the manifests of the repository use: `key = value` lines,
 // `[[array]]` tables, strings, numbers, booleans and inline tables of them. Enough for
-// `games/*/pack.toml` and `hub/network.example.toml`; arrays are kept as their text.
+// `games/*/pack.toml` and `apps/hub/network.example.toml`; arrays are kept as their text.
 
 export type Value = string | number | boolean | { [key: string]: Value };
 export type Table = Record<string, Value>;

@@ -48,30 +48,38 @@ max_defer_hours=${AUTO_MAX_DEFER_HOURS:-6}
 github_repo=${GITHUB_REPO:-rustcraft-dev/rustcraft}
 
 # What the machine runs is built from these paths: a push that changes none of them is not
-# deployed. Git pathspecs; keep them in step with the Dockerfiles (hub/README.md, "Automatic
+# deployed. Git pathspecs; keep them in step with the Dockerfiles (apps/hub/README.md, "Automatic
 # updates"). Each moved path is named at both places, the old and the new one (the tree's
-# reorganisation: `data/` into `assets/` and `games/`, `scripts/` into `tools/`, the Dockerfile
-# and `hub/deploy` into `deploy/`, `hub/admin` into `web/admin`): this script, once installed,
-# must see the changes of either tree. A pathspec that names nothing is no error.
+# reorganisations: `data/` into `assets/` and `games/`, `scripts/` into `tools/`, the Dockerfile
+# and `hub/deploy` into `deploy/`, `hub/admin` into `web/admin`; then the layout by role of
+# 2026-12-14: `server`, `shared` and `client` into `crates/`, `crates/modapi` and
+# `crates/minigame-kit` into `sdk/`, `hub` and `web` into `apps/`, `deploy` into `ops/`): this
+# script, once installed, must see the changes of either tree. A pathspec that names nothing is
+# no error.
 VPS_PATHS=(
-    # the image of the worlds (Dockerfile): the server, the crates it builds with, the packs and
-    # their mods (the mod API and the kit of the mini-games)
-    server shared crates/protocol crates/rc_core crates/rc_modhost crates/modapi crates/minigame-kit crates/habitants
+    # the image of the worlds (ops/docker/Dockerfile): the server, the crates it builds with, the
+    # packs and their mods (the mod API and the kit of the mini-games)
+    server shared crates/server crates/shared crates/protocol crates/rc_core crates/rc_modhost
+    crates/modapi crates/minigame-kit sdk/modapi sdk/minigame-kit crates/habitants
     data/content data/network scripts/build-mods.sh Dockerfile .dockerignore
-    assets/content games tools/dev/build-mods.sh deploy/docker
+    assets/content games tools/dev/build-mods.sh deploy/docker ops/docker
     # the workspace's manifests, the lock, the toolchain and cargo's configuration
-    Cargo.toml Cargo.lock client/Cargo.toml crates/game/Cargo.toml crates/codex/Cargo.toml
-    crates/rc_audio/Cargo.toml crates/rc_perf/Cargo.toml
+    Cargo.toml Cargo.lock client/Cargo.toml crates/client/Cargo.toml crates/game/Cargo.toml
+    crates/codex/Cargo.toml crates/rc_audio/Cargo.toml crates/rc_perf/Cargo.toml
     .cargo rust-toolchain.toml
-    # the hub, the realm agent and the web admin (hub/Dockerfile, which copies the perf viewer),
-    # Compose, the migrations, the catalogue of the network, and the updaters themselves
-    hub tools/perf-viewer web/admin deploy/systemd
+    # the hub, the realm agent and the web admin (apps/hub/Dockerfile, which copies the perf
+    # viewer), Compose, the migrations, the catalogue of the network, and the updaters themselves
+    hub apps/hub tools/perf-viewer web/admin apps/web/admin deploy/systemd ops/systemd
     # what none of the images holds: the tests, the docs, the probe and the units installed by
     # hand (README.md), the hub's scripts of development, the perf viewer's local server
     ':(exclude)server/tests' ':(exclude)server/examples' ':(exclude)shared/tests'
+    ':(exclude)crates/server/tests' ':(exclude)crates/server/examples' ':(exclude)crates/shared/tests'
     ':(exclude)hub/tests' ':(exclude)hub/scripts' ':(exclude)hub/probe'
     ':(exclude)hub/secrets.example' ':(exclude)hub/realm-agent.example.toml'
-    ':(exclude)hub/.gitignore' ':(exclude,glob)**/*.md' ':(exclude)tools/perf-viewer/serve.py'
+    ':(exclude)hub/.gitignore'
+    ':(exclude)apps/hub/tests' ':(exclude)apps/hub/scripts' ':(exclude)apps/hub/probe'
+    ':(exclude)apps/hub/secrets.example' ':(exclude)apps/hub/realm-agent.example.toml'
+    ':(exclude)apps/hub/.gitignore' ':(exclude,glob)**/*.md' ':(exclude)tools/perf-viewer/serve.py'
     ':(exclude,glob)hub/deploy/*.service' ':(exclude,glob)hub/deploy/*.timer'
     ':(exclude,glob)hub/deploy/*.path' ':(exclude)hub/deploy/rustcraft-backup.sh'
     ':(exclude)hub/deploy/rustcraft-docker-firewall.sh' ':(exclude)hub/deploy/probe-status.sh'
@@ -79,6 +87,10 @@ VPS_PATHS=(
     ':(exclude,glob)deploy/systemd/*.path' ':(exclude)deploy/systemd/rustcraft-backup.sh'
     ':(exclude)deploy/systemd/rustcraft-docker-firewall.sh'
     ':(exclude)deploy/systemd/probe-status.sh' ':(exclude)deploy/systemd/rustcraft-web-update.sh'
+    ':(exclude,glob)ops/systemd/*.service' ':(exclude,glob)ops/systemd/*.timer'
+    ':(exclude,glob)ops/systemd/*.path' ':(exclude)ops/systemd/rustcraft-backup.sh'
+    ':(exclude)ops/systemd/rustcraft-docker-firewall.sh'
+    ':(exclude)ops/systemd/probe-status.sh' ':(exclude)ops/systemd/rustcraft-web-update.sh'
 )
 
 # The steps of `ci.yml` that check what the machine runs, as `job/step` (`job/*`: the whole

@@ -1,4 +1,4 @@
-// The account pages of the hub (`hub/src/account_web.rs`), called from rustcraft.dev/account/ with the
+// The account pages of the hub (`apps/hub/src/account_web.rs`), called from rustcraft.dev/account/ with the
 // hub's cookie: `credentials: 'include'`, and the header the hub asks of every change.
 
 export const HUB = 'https://hub.rustcraft.dev';
@@ -171,7 +171,7 @@ export async function logOut(): Promise<void> {
 
 /**
  * Opens the web admin logged in, for the staff: the hub gives a ticket good once and for a minute
- * (`hub/src/admin_web/ticket.rs`), which a form posts to the admin's host. The ticket travels in
+ * (`apps/hub/src/admin_web/ticket.rs`), which a form posts to the admin's host. The ticket travels in
  * the body of the POST, never in an address. When the hub gives none, the admin's login page.
  */
 export async function openAdmin(fallback: string): Promise<void> {

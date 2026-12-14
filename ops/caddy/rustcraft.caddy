@@ -1,15 +1,15 @@
-# The sites of rustcraft.dev, one block per name (deploy/caddy/README.md): rustcraft.dev, play.,
+# The sites of rustcraft.dev, one block per name (ops/caddy/README.md): rustcraft.dev, play.,
 # hub. and dl., and the old names that only redirect.
 # The machine's /etc/caddy/Caddyfile imports this file from the site's checkout:
-#     import /srv/rustcraft/deploy/caddy/rustcraft.caddy
+#     import /srv/rustcraft/ops/caddy/rustcraft.caddy
 # After a change: cd /srv/rustcraft && git pull --ff-only && caddy validate --config
 # /etc/caddy/Caddyfile && systemctl reload caddy
 
-# rustcraft.dev: the showcase, built in place from web/site
-# (cd /srv/rustcraft/web/site && bun install && bun run build), and under it the wiki, the account
-# and the state of the network. The account and the state are built in place from web/account and
-# web/status the same way; the wiki is built locally from web/wiki and copied with
-# rsync -az --delete web/wiki/build/ root@vps:/srv/rustcraft-wiki/
+# rustcraft.dev: the showcase, built in place from apps/web/site
+# (cd /srv/rustcraft/apps/web/site && bun install && bun run build), and under it the wiki, the account
+# and the state of the network. The account and the state are built in place from apps/web/account and
+# apps/web/status the same way; the wiki is built locally from apps/web/wiki and copied with
+# rsync -az --delete apps/web/wiki/build/ root@vps:/srv/rustcraft-wiki/
 rustcraft.dev {
 	header Strict-Transport-Security "max-age=31536000"
 	# The browser game moved to its own name (2026-12-12)
@@ -17,7 +17,7 @@ rustcraft.dev {
 	handle_path /play/* {
 		redir * https://play.rustcraft.dev{uri} permanent
 	}
-	# The wiki (web/wiki), with the documentation for modders, hosts and contributors. A
+	# The wiki (apps/web/wiki), with the documentation for modders, hosts and contributors. A
 	# SvelteKit app built with the prefix (kit paths.base), which handle_path takes off before the
 	# folder is read; its 404 page is the block's handle_errors. Written out rather than as a
 	# snippet with arguments: the machine's Caddy (2.6) does not know {args[0]}.
@@ -35,31 +35,31 @@ rustcraft.dev {
 		try_files {path} {path}.html {path}/index.html
 		file_server
 	}
-	# The player's account (web/account), under its prefix as the wiki, which calls the hub's
-	# /v1/account/* from the browser (HUB_WEB_ORIGINS in hub/compose.yaml). /account/ is written
-	# in the launchers already installed (launcher/src/account.rs): never move it.
+	# The player's account (apps/web/account), under its prefix as the wiki, which calls the hub's
+	# /v1/account/* from the browser (HUB_WEB_ORIGINS in apps/hub/compose.yaml). /account/ is written
+	# in the launchers already installed (apps/launcher/src/account.rs): never move it.
 	header /account* X-Robots-Tag "noindex, nofollow"
 	redir /account /account/ permanent
 	handle_path /account/* {
-		root * /srv/rustcraft/web/account/build
+		root * /srv/rustcraft/apps/web/account/build
 		encode zstd gzip
 		@immutable path /_app/immutable/*
 		header @immutable Cache-Control "public, max-age=31536000, immutable"
 		try_files {path} {path}.html {path}/index.html
 		file_server
 	}
-	# The state of the official network (web/status), read from the hub's GET /v1/status
-	# (HUB_STATUS_ORIGINS in hub/compose.yaml)
+	# The state of the official network (apps/web/status), read from the hub's GET /v1/status
+	# (HUB_STATUS_ORIGINS in apps/hub/compose.yaml)
 	redir /status /status/ permanent
 	handle_path /status/* {
-		root * /srv/rustcraft/web/status/build
+		root * /srv/rustcraft/apps/web/status/build
 		encode zstd gzip
 		@immutable path /_app/immutable/*
 		header @immutable Cache-Control "public, max-age=31536000, immutable"
 		try_files {path} {path}.html {path}/index.html
 		file_server
 	}
-	# The state of the codebase that /code/ and the home page read (web/site/README.md)
+	# The state of the codebase that /code/ and the home page read (apps/web/site/README.md)
 	handle /codebase.json {
 		root * /srv/rustcraft-codebase
 		header Cache-Control no-cache
@@ -93,7 +93,7 @@ rustcraft.dev {
 		file_server
 	}
 	handle {
-		root * /srv/rustcraft/web/site/build
+		root * /srv/rustcraft/apps/web/site/build
 		encode zstd gzip
 		@immutable path /_app/immutable/*
 		header @immutable Cache-Control "public, max-age=31536000, immutable"
@@ -110,20 +110,20 @@ rustcraft.dev {
 		}
 		@account_missing expression `{err.status_code} == 404 && {http.request.orig_uri.path}.startsWith("/account/")`
 		handle @account_missing {
-			root * /srv/rustcraft/web/account/build
+			root * /srv/rustcraft/apps/web/account/build
 			rewrite * /404.html
 			file_server
 		}
 		@status_missing expression `{err.status_code} == 404 && {http.request.orig_uri.path}.startsWith("/status/")`
 		handle @status_missing {
-			root * /srv/rustcraft/web/status/build
+			root * /srv/rustcraft/apps/web/status/build
 			rewrite * /404.html
 			file_server
 		}
 	}
 }
 
-# play.rustcraft.dev: the browser game (web/play/README.md, "Deploy"), the release of the
+# play.rustcraft.dev: the browser game (apps/web/play/README.md, "Deploy"), the release of the
 # official server's protocol, which rustcraft-web-update.sh links as /srv/rustcraft-play/current.
 # The same name is the address of the game servers: they keep their UDP ports, Caddy takes 443.
 play.rustcraft.dev {
@@ -146,7 +146,7 @@ play.rustcraft.dev {
 }
 
 # The old names, redirected for good, the path kept (2026-12-13). They serve no file. Their DNS
-# records stay for these redirects only (deploy/cloudflare/README.md).
+# records stay for these redirects only (ops/cloudflare/README.md).
 account.rustcraft.dev {
 	redir https://rustcraft.dev/account{uri} permanent
 }
@@ -170,10 +170,10 @@ dev.rustcraft.dev {
 }
 
 # dl.rustcraft.dev: the Forge, where the CI puts the builds the launcher, the site and the machine
-# install (deploy/caddy/README.md). Static files of /srv/rustcraft-forge, sent there with rsync by
+# install (ops/caddy/README.md). Static files of /srv/rustcraft-forge, sent there with rsync by
 # the user forge (rrsync, /etc/rustcraft-forge/authorized_keys). Behind Cloudflare's proxy, which
 # keeps the blobs, named by their SHA-256 and so never changed, for a year
-# (deploy/cloudflare/README.md); the manifests that name them change with each build.
+# (ops/cloudflare/README.md); the manifests that name them change with each build.
 dl.rustcraft.dev {
 	header Strict-Transport-Security "max-age=31536000"
 	header Access-Control-Allow-Origin *
@@ -192,13 +192,13 @@ admin.rustcraft.dev {
 }
 
 # hub.rustcraft.dev: the hub's API, written in every game and launcher: never renamed. The hub
-# serves its web admin too, at /admin/ (web/admin, built into its image), on its own origin: the
-# admin's API takes requests from that origin only (hub/src/admin_web/mod.rs, `check_request`).
+# serves its web admin too, at /admin/ (apps/web/admin, built into its image), on its own origin: the
+# admin's API takes requests from that origin only (apps/hub/src/admin_web/mod.rs, `check_request`).
 hub.rustcraft.dev {
 	header Strict-Transport-Security "max-age=31536000"
 	@admin path /admin /admin/* /v1/admin/*
 	header @admin X-Robots-Tag "noindex, nofollow"
-	# The status of the hub's updates is the updater's file (hub/README.md, step 13), which
+	# The status of the hub's updates is the updater's file (apps/hub/README.md, step 13), which
 	# stays readable while the hub restarts; the browser game reads it
 	@update_status {
 		method GET HEAD
@@ -213,7 +213,7 @@ hub.rustcraft.dev {
 	}
 	handle {
 		# While an update restarts the hub, its requests wait for the new one (up to 20 s)
-		# rather than fail with a 502 (hub/README.md, step 8)
+		# rather than fail with a 502 (apps/hub/README.md, step 8)
 		reverse_proxy 127.0.0.1:8080 {
 			lb_try_duration 20s
 			lb_try_interval 250ms

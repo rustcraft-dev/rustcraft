@@ -1,10 +1,10 @@
 [workspace]
 resolver = "2"
-exclude = ["hub", "crates/modapi", "crates/minigame-kit", "crates/habitants", "assets/content", "games", "server/tests/fixtures", "third_party"]
+exclude = ["apps/hub", "sdk/modapi", "sdk/minigame-kit", "crates/habitants", "assets/content", "games", "crates/server/tests/fixtures", "vendor"]
 members = [
-    "shared",
-    "client",
-    "server",
+    "crates/shared",
+    "crates/client",
+    "crates/server",
     "crates/protocol",
     "crates/codex",
     "crates/game",
@@ -30,11 +30,11 @@ license = "MIT"
 # Every version is written here, once; a crate takes one with `workspace = true` and adds the
 # features it needs. A dependency that some crate takes without its default features has
 # `default-features = false` here, and the crates that want them say `default-features = true`.
-# The workspaces of their own (`hub/`, the mods, `crates/modapi`, `crates/minigame-kit`,
+# The workspaces of their own (`apps/hub/`, the mods, `sdk/modapi`, `sdk/minigame-kit`,
 # `crates/habitants`) have their own versions.
 [workspace.dependencies]
 # Bevy and its crates, pinned: the client reads a component Bevy keeps private
-# (`client/src/world/rendering/shaders.rs`), and a test fails once Bevy is another version
+# (`crates/client/src/world/rendering/shaders.rs`), and a test fails once Bevy is another version
 bevy = { version = "=0.19.1", default-features = false }
 bevy_app = { version = "=0.19.1", default-features = false }
 bevy_ecs = { version = "=0.19.1", default-features = false }
@@ -84,7 +84,7 @@ postcard = { version = "1", default-features = false }
 profiling = "1.0"
 rand = "0.8.5"
 rapier3d = "0.36"
-# The scripts of the agents of /claude (`server/src/agent/script.rs`)
+# The scripts of the agents of /claude (`crates/server/src/agent/script.rs`)
 rhai = { version = "1.27", features = ["serde"] }
 ron = "0.6"
 rustix = "1.1"
@@ -150,6 +150,6 @@ strip = true
 type_complexity = "allow"
 too_many_arguments = "allow"
 
-# The server follows a player whose public address changes (third_party/renetcode/README.rustcraft.md)
+# The server follows a player whose public address changes (vendor/renetcode/README.rustcraft.md)
 [patch.crates-io]
-renetcode = { path = "third_party/renetcode" }
+renetcode = { path = "vendor/renetcode" }

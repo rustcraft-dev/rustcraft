@@ -690,7 +690,7 @@ mod tests {
     #[test]
     fn docs_examples_validate() {
         let path =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/reference/content-format.md");
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/reference/content-format.md");
         let text = std::fs::read_to_string(path).unwrap();
         let mut examples = Vec::new();
         let mut open: Option<(String, String)> = None;
@@ -888,7 +888,7 @@ mod tests {
 
     /// What the files of a world read by a Rust name: a known one installs nothing, and a word
     /// no block or item could be named is not given a place. A placeholder installed is the
-    /// test `server/tests/removed_pack.rs`, in a process of its own.
+    /// test `crates/server/tests/removed_pack.rs`, in a process of its own.
     #[test]
     fn a_name_read_from_a_file_is_given_a_place_only_if_it_could_name_one() {
         let before = content();

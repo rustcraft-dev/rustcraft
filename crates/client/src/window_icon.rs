@@ -2,7 +2,7 @@
 //!
 //! X11 and Windows take the icon from the window itself, which this sets. Wayland has no such
 //! request in winit: GNOME and KDE show the icon of the `rustcraft.desktop` file named after
-//! the application id (`deploy/linux/`, installed by `just desktop-entry`).
+//! the application id (`ops/linux/`, installed by `just desktop-entry`).
 
 use bevy::{ecs::system::NonSendMarker, prelude::*, window::PrimaryWindow, winit::WINIT_WINDOWS};
 
@@ -11,7 +11,7 @@ use bevy::{ecs::system::NonSendMarker, prelude::*, window::PrimaryWindow, winit:
 pub const APP_ID: &str = "rustcraft";
 
 /// Drawn by `tools/assetgen/generate_app_icon.py`.
-const ICON_PNG: &[u8] = include_bytes!("../../assets/icons/hicolor/256x256/apps/rustcraft.png");
+const ICON_PNG: &[u8] = include_bytes!("../../../assets/icons/hicolor/256x256/apps/rustcraft.png");
 
 pub fn plugin(app: &mut App) {
     app.add_systems(Update, set_window_icon);

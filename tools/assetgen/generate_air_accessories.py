@@ -6,7 +6,7 @@ assets/graphics/base_textures/items/ and a 9x9 HUD icon:
 - RocketBoots.png: the Iron Boots of the pack, copper at the cuffs and a copper nozzle through
   each heel, a lick of flame under it.
 - hud/rocket_fuel.png: a flame, the fuel of the Rocket Boots on the HUD
-  (`client/src/ui/hud/rocket_fuel.rs`), in the palette of hud/flap.png.
+  (`crates/client/src/ui/hud/rocket_fuel.rs`), in the palette of hud/flap.png.
 - DownCape.png: a cape of cream wool on a leather collar, its hem fringed with feathers.
 - SpringSoles.png: the Crampon Soles' leather sole on two iron coil springs, a red pad of
   bounce cap between them.

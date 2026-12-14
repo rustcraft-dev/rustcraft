@@ -59,7 +59,7 @@ async fn main() -> anyhow::Result<()> {
 async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     // Bound first, so that a request that comes while the hub starts waits for it rather than
     // finds no one: as an update restarts it, Caddy's requests reach the port as soon as the
-    // container runs (hub/README.md, step 8)
+    // container runs (apps/hub/README.md, step 8)
     let listener = tokio::net::TcpListener::bind(args.listen).await?;
     let signing_key = config::read_signing_key(&args.signing_key_file)?;
     let ip_secret = config::read_ip_secret(&args.ip_secret_file)?;

@@ -441,7 +441,7 @@ impl Map {
         self.marks.insert(name.to_string(), at);
     }
 
-    /// The map as the server reads it (`server/src/world/saved_map.rs`).
+    /// The map as the server reads it (`crates/server/src/world/saved_map.rs`).
     pub fn to_ron(&self) -> String {
         let mut out = String::new();
         out.push_str(

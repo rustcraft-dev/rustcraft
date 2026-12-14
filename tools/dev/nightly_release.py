@@ -23,7 +23,7 @@ launcher.
 
 The launcher's files are kept only signed: `--launcher-key` is the ed25519 private key (PEM,
 PKCS#8, as `openssl genpkey -algorithm ed25519` writes it) whose public key the launcher embeds
-(PUBLIC_KEY_HEX in launcher/src/selfupdate.rs). The signature of each file of LAUNCHERS, in
+(PUBLIC_KEY_HEX in apps/launcher/src/selfupdate.rs). The signature of each file of LAUNCHERS, in
 rustcraft-launcher.json, is that of `signed_message()`: the launcher refuses a new launcher without
 a valid one. The installers are not signed: the launcher never runs them.
 
@@ -63,7 +63,7 @@ BUILDS_NOTES = (
     "or the launcher.\n"
 )
 # The end of the name of an archive, after `rustcraft-<name>-`, by its key in the index's `files`
-# (the system and the processor, launcher/src/paths.rs `platform_key`)
+# (the system and the processor, apps/launcher/src/paths.rs `platform_key`)
 ARCHIVES = {
     "linux-x86_64": "linux-x86_64.tar.gz",
     "windows-x86_64": "windows-x86_64.zip",
@@ -72,8 +72,8 @@ ARCHIVES = {
 LAUNCHER = "rustcraft-launcher"
 # The launcher's files it updates itself from, by their key in the index's `launcher.files`, which
 # is also the system their signature names: the bare binaries, the AppImage, which an AppImage
-# takes (launcher/src/paths.rs, APPIMAGE_PLATFORM), and on macOS the bundle `Rustcraft
-# Launcher.app` in a tar.gz (launcher/packaging/macos/package.sh). The launchers 0.1.0 and 0.2
+# takes (apps/launcher/src/paths.rs, APPIMAGE_PLATFORM), and on macOS the bundle `Rustcraft
+# Launcher.app` in a tar.gz (apps/launcher/packaging/macos/package.sh). The launchers 0.1.0 and 0.2
 # know the first two
 LAUNCHERS = {
     "linux-x86_64": f"{LAUNCHER}-linux-x86_64",
@@ -86,7 +86,7 @@ INSTALLERS = [f"{LAUNCHER}-windows-x86_64-setup.exe", f"{LAUNCHER}-macos-aarch64
 # The tag of the release of a version of the launcher: never `v...`, which are the game's
 LAUNCHER_TAG = "launcher-v{}"
 # Where the launcher embeds the public key its updates are checked with
-LAUNCHER_KEY_SOURCE = Path(__file__).resolve().parents[2] / "launcher/src/selfupdate.rs"
+LAUNCHER_KEY_SOURCE = Path(__file__).resolve().parents[2] / "apps/launcher/src/selfupdate.rs"
 
 
 class GitHub:
@@ -238,7 +238,7 @@ def signed_message(version, platform, sha256_hex):
     """What the signature of a launcher's file is made over: its version, its key of LAUNCHERS
     (`linux-x86_64`...) and its SHA-256, so that a signed file cannot be offered as another
     version, for another system, or as the AppImage for the bare binary.
-    launcher/src/selfupdate.rs (`signed_message`) writes the same bytes."""
+    apps/launcher/src/selfupdate.rs (`signed_message`) writes the same bytes."""
     return f"rustcraft-launcher\n{version}\n{platform}\n{sha256_hex.lower()}\n".encode()
 
 
@@ -302,7 +302,7 @@ def launcher_notes(repository, version, commit):
         f"**Rustcraft Launcher v{version}**, built from [`{commit[:7]}`]({url}/commit/{commit}). "
         "The launchers installed update themselves to it at start. To install it: the AppImage on "
         "Linux, the installer (`-setup.exe`) on Windows, the disk image (`.dmg`) on macOS.\n\n"
-        f"Its changes: [the commits of `launcher/`]({url}/commits/{commit}/launcher).\n\n"
+        f"Its changes: [the commits of `apps/launcher/`]({url}/commits/{commit}/apps/launcher).\n\n"
         f"Not a version of the game: the game's are the [releases `v0.N`]({url}/releases/latest).\n"
     )
 

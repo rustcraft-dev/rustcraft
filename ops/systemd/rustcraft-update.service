@@ -1,8 +1,8 @@
 # The hub's updater: fetch, build, restart (see the script). Started by rustcraft-update.path;
-# its settings are in /etc/default/rustcraft-update. Installed by hub/README.md, "Deploy".
+# its settings are in /etc/default/rustcraft-update. Installed by apps/hub/README.md, "Deploy".
 [Unit]
 Description=Rustcraft: update the hub and its worlds to the latest code
-Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/hub/README.md
+Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/apps/hub/README.md
 After=docker.service network-online.target
 Wants=network-online.target
 Requires=docker.service

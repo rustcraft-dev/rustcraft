@@ -1178,7 +1178,7 @@ fn each_module_keeps_the_map_its_runs_were_recorded_on() {
             fingerprint(&module.map.to_ron()),
             REFERENCES[section][variant].map,
             "{name} changed since its reference runs: record them again \
-             (games/skyway/runs/{name}.ron, then UPDATE_RUNS=1 on server/tests/skyway_runs.rs)"
+             (games/skyway/runs/{name}.ron, then UPDATE_RUNS=1 on crates/server/tests/skyway_runs.rs)"
         );
         // purple pays: the expert line is faster, by a second at least in the Cheminée
         let run = REFERENCES[section][variant];
@@ -1350,7 +1350,7 @@ fn the_advanced_route_keeps_the_maps_its_runs_were_recorded_on_and_its_medals_co
             fingerprint(&module.map.to_ron()),
             run.map,
             "{name} changed since its reference run: record it again \
-             (games/skyway/runs/{name}.ron, then UPDATE_RUNS=1 on server/tests/skyway_runs.rs)"
+             (games/skyway/runs/{name}.ron, then UPDATE_RUNS=1 on crates/server/tests/skyway_runs.rs)"
         );
         if module.map.palette.contains(&EXPERT_BLOCK) {
             assert!(run.expert < run.normal, "{name}: purple pays: {run:?}");

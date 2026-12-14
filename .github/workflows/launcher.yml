@@ -1,19 +1,19 @@
 name: Launcher
 
-# The launcher (launcher/), a workspace of its own as hub/ is: formatting, clippy and its tests,
+# The launcher (apps/launcher/), a workspace of its own as apps/hub/ is: formatting, clippy and its tests,
 # when it or what builds it changes. archives.yml builds its release with each nightly.
 on:
   push:
     branches:
       - main
     paths:
-      - 'launcher/**'
+      - 'apps/launcher/**'
       - 'rust-toolchain.toml'
       - '.cargo/**'
       - '.github/workflows/launcher.yml'
   pull_request:
     paths:
-      - 'launcher/**'
+      - 'apps/launcher/**'
       - 'rust-toolchain.toml'
       - '.cargo/**'
       - '.github/workflows/launcher.yml'
@@ -33,7 +33,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: launcher
+        working-directory: apps/launcher
 
     steps:
     - name: Checkout code
@@ -51,7 +51,7 @@ jobs:
       id: prepared
       uses: Swatinem/rust-cache@v2
       with:
-        workspaces: launcher
+        workspaces: apps/launcher
 
     - name: Check code formatting
       run: cargo fmt --check
@@ -74,7 +74,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: launcher
+        working-directory: apps/launcher
 
     steps:
     - name: Checkout code
@@ -90,7 +90,7 @@ jobs:
       id: prepared
       uses: Swatinem/rust-cache@v2
       with:
-        workspaces: launcher
+        workspaces: apps/launcher
 
     - name: Run clippy
       run: cargo clippy --all-targets -- -D warnings
@@ -130,4 +130,4 @@ jobs:
         printf 'stand-in' > "$RUNNER_TEMP/rustcraft-launcher.exe"
         makensis -V2 -WX -DVERSION=0.0 -DEXE="$RUNNER_TEMP/rustcraft-launcher.exe" \
           -DOUTFILE="$RUNNER_TEMP/rustcraft-launcher-windows-x86_64-setup.exe" \
-          launcher/packaging/windows/installer.nsi
+          apps/launcher/packaging/windows/installer.nsi

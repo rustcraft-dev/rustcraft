@@ -1,6 +1,6 @@
 # The dedicated server, for hosting a world in a container. The build context is the repository
 # root:
-#   docker build --file deploy/docker/Dockerfile --tag rustcraft-server .
+#   docker build --file ops/docker/Dockerfile --tag rustcraft-server .
 #   docker run --read-only -v rustcraft-data:/data -p 8000:8000/udp -p 8001:8001/udp rustcraft-server
 FROM debian:bookworm-slim AS builder
 
@@ -37,7 +37,7 @@ ARG CARGO_BUILD_JOBS
 # The version the server says (`--version`, its log, its telemetry), as `cargo xtask version` prints
 # it: `--build-arg RUSTCRAFT_VERSION=$(cargo xtask version --nightly)`; left unset, the workspace's
 ARG RUSTCRAFT_VERSION
-# The commit and the branch the server tells in its telemetry (`server/src/main.rs`), since the image
+# The commit and the branch the server tells in its telemetry (`crates/server/src/main.rs`), since the image
 # has no `.git`: `--build-arg RUSTCRAFT_COMMIT=$(git rev-parse --short=7 HEAD)` and
 # `--build-arg RUSTCRAFT_BRANCH=$(git rev-parse --abbrev-ref HEAD)`; left unset, `unknown`
 ARG RUSTCRAFT_COMMIT
@@ -82,8 +82,8 @@ COPY --from=builder /rustcraft-server /usr/local/bin/rustcraft-server
 # The packs carry their built mods
 COPY --from=builder /content /usr/local/share/rustcraft/content
 # The packs of the official network (lobby, games), their mods built: `--network-pack <name>`
-# runs `network/<name>/` beside `content/` (`server/src/init.rs`, `network_folder`), as the realm
-# agent asks for a lobby or a game (`hub/realm-agent/src/spec.rs`)
+# runs `network/<name>/` beside `content/` (`crates/server/src/init.rs`, `network_folder`), as the realm
+# agent asks for a lobby or a game (`apps/hub/realm-agent/src/spec.rs`)
 COPY --from=builder /network /usr/local/share/rustcraft/network
 # The mods compiled once, here, into the cache of compiled mods the server reads (read only at
 # run time): a world then loads them in milliseconds, where it compiled each one at its start

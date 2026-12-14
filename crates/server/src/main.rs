@@ -665,7 +665,7 @@ mod tests {
 
     /// The hub's copy of the world settings a hosted world may have.
     mod agent_allowlist {
-        include!("../../hub/agent-protocol/src/allowlist.rs");
+        include!("../../../apps/hub/agent-protocol/src/allowlist.rs");
     }
 
     #[test]
@@ -696,7 +696,7 @@ mod tests {
     }
 
     /// The flags the realm agent puts on the command line of a server of the official network
-    /// (`hub/realm-agent/src/spec.rs`).
+    /// (`apps/hub/realm-agent/src/spec.rs`).
     #[test]
     fn the_flags_of_the_network_are_taken() {
         let args = Args::try_parse_from([

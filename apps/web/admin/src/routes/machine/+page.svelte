@@ -327,7 +327,7 @@
 			<Panel title="Probe not installed">
 				<p class="muted">
 					The machine's probe tells its health, containers, logs and backups. It is not installed
-					here, or its socket is not mounted: see “The machine's probe” in hub/README.md. The rest
+					here, or its socket is not mounted: see “The machine's probe” in apps/hub/README.md. The rest
 					of the hub works without it.
 				</p>
 			</Panel>

@@ -1,7 +1,7 @@
 //! What a world's folder holds that both sides read: `world.ron` (`WorldMeta`), its format
 //! version, and the atomic write every file of the folder goes through. The server loads and
-//! saves worlds (`server/src/world/format.rs`); the client lists them, makes new ones and
-//! repairs their `world.ron` (`client/src/ui/menus/worlds.rs`).
+//! saves worlds (`crates/server/src/world/format.rs`); the client lists them, makes new ones and
+//! repairs their `world.ron` (`crates/client/src/ui/menus/worlds.rs`).
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -185,7 +185,7 @@ impl WorldMeta {
 }
 
 /// The place of a guardian: its structure and the cell of its feet as it appears, which no two
-/// structures share. What `Guardians::defeated` (`server/src/mob/guardians.rs`) remembers, saved in `world.ron`.
+/// structures share. What `Guardians::defeated` (`crates/server/src/mob/guardians.rs`) remembers, saved in `world.ron`.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct GuardianPlace {
     pub structure: String,

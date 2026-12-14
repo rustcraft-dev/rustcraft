@@ -72,7 +72,7 @@ pub fn bench_account(name: &str) -> Uuid {
 }
 
 /// The coins of one player of a round, as the hub's catalogue counts them
-/// (`hub/network.example.toml`, `[games.rewards]`).
+/// (`apps/hub/network.example.toml`, `[games.rewards]`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Rewards {
     pub participation: u32,
@@ -93,7 +93,7 @@ pub struct BenchGame {
     pub rewards: Rewards,
 }
 
-/// The games of the hub's catalogue file, `hub/network.example.toml`: the few keys the bench
+/// The games of the hub's catalogue file, `apps/hub/network.example.toml`: the few keys the bench
 /// needs, read line by line (the server has no TOML reader). A game it does not list is played
 /// all the same, with `participation` 2 and `win` 10.
 pub fn read_catalogue(text: &str) -> Vec<BenchGame> {
@@ -151,10 +151,10 @@ pub fn read_catalogue(text: &str) -> Vec<BenchGame> {
     games
 }
 
-/// The catalogue file of the repository whose data folder is `assets`: `hub/network.example.toml`
+/// The catalogue file of the repository whose data folder is `assets`: `apps/hub/network.example.toml`
 /// beside `assets/`. Empty when there is none, as in a release folder.
 pub fn catalogue_beside(assets: &Path) -> Vec<BenchGame> {
-    let file = assets.join("../hub/network.example.toml");
+    let file = assets.join("../apps/hub/network.example.toml");
     std::fs::read_to_string(file)
         .map(|text| read_catalogue(&text))
         .unwrap_or_default()

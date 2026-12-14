@@ -8,7 +8,7 @@ reproducible.
 
 The clips move the parts as whole objects, with no skinning. They are Eat, Idle and Walk,
 which the exporter sorts by name into glTF animations 0, 1 and 2, the indices that
-client/src/mob/models.rs expects. Eat and Idle last 3 s, Walk 1 s, at 24 fps. The model
+crates/client/src/mob/models.rs expects. Eat and Idle last 3 s, Walk 1 s, at 24 fps. The model
 is in metres with its feet on the origin, and faces -Y in Blender, which is +Z in glTF.
 
 Usage: blender --background --factory-startup --python tools/assetgen/generate_sheep.py -- [output.glb]

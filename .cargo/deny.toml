@@ -1,6 +1,6 @@
 # The dependencies of the root workspace, checked by cargo-deny
 # (https://github.com/EmbarkStudios/cargo-deny): `just deny`. Local only for now: nothing in the
-# CI runs it. The hub has its own lockfile: `just deny --manifest-path hub/Cargo.toml`.
+# CI runs it. The hub has its own lockfile: `just deny --manifest-path apps/hub/Cargo.toml`.
 
 [graph]
 # What the game is released for

@@ -3,7 +3,7 @@
 export const SITE = 'https://rustcraft.dev';
 export const PLAY = 'https://play.rustcraft.dev';
 // The wiki, the account and the state of the network are apps of their own under the site's
-// address (web/wiki, web/account, web/status); the documentation for developers is part of the
+// address (apps/web/wiki, apps/web/account, apps/web/status); the documentation for developers is part of the
 // wiki.
 export const WIKI = `${SITE}/wiki`;
 export const ACCOUNT = `${SITE}/account`;

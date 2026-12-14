@@ -33,7 +33,7 @@
 // the About tab of the settings: the page `docs/releases/<version>.md` (or `archive/`) of a stable
 // build, the fragments of `changelog.d/` for a nightly, nothing for a dev build.
 //
-// The dedicated server (`server/src/main.rs`) has no build script: it takes `RUSTCRAFT_VERSION`,
+// The dedicated server (`crates/server/src/main.rs`) has no build script: it takes `RUSTCRAFT_VERSION`,
 // `RUSTCRAFT_COMMIT` and `RUSTCRAFT_DIRTY` from the environment of its build (Docker's build
 // arguments); without them its version is the crate's and its commit GitHub's `GITHUB_SHA`.
 

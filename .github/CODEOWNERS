@@ -5,7 +5,7 @@
 # access to the repository for GitHub to request their review.
 
 # The hub, its realm agent, its web admin and its deployment
-/hub/ @eztaah @AudranTourneur
+/apps/hub/ @eztaah @AudranTourneur
 
 # The network protocol, shared by the game and the hub: a change may need a new PROTOCOL_ID
 /crates/protocol/ @AudranTourneur @eztaah

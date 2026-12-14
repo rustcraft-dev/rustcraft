@@ -313,7 +313,7 @@ fn reel_while(
         return;
     }
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../target/ui-snapshots/ship_reels")
+        .join("../../target/ui-snapshots/ship_reels")
         .join(name);
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();

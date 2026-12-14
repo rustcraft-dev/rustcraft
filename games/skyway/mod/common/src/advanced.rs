@@ -7,7 +7,7 @@
 //! The modules are built as the classic ones (`modules::Build`), each a saved map of the pack
 //! (`maps/adv-<nn>-<name>.ron`, written by the tests under `UPDATE_MAPS=1`), each with its
 //! reference run (`runs/adv-<nn>-<name>.ron`), which names the stage's loadout and the pieces it
-//! cannot do without (`server/tests/skyway_runs.rs` replays it without each of them and expects
+//! cannot do without (`crates/server/tests/skyway_runs.rs` replays it without each of them and expects
 //! a fall). An expert line in purple is there when the stage has a shortcut worth it.
 
 use super::modules::{Build, Module};

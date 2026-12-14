@@ -1,4 +1,4 @@
-# The manifest of Space (`PackManifest`, `shared/src/content/manifest.rs`): its content
+# The manifest of Space (`PackManifest`, `crates/shared/src/content/manifest.rs`): its content
 # (`space.ron`) and its mod (`mod/`, built to `worldgen.wasm`), docs/rfcs/solar-system.md.
 schema = 1
 id = "space"

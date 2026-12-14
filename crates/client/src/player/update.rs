@@ -939,7 +939,7 @@ mod tests {
     /// The server refused the stamp of an input, its queue having stood still meanwhile, and
     /// takes it and those sent after it at its own ticks, where a wall pushes the player: the
     /// client replays them there, though it predicted the acknowledged one right, so that each
-    /// of the next ones is not corrected in turn (`server/tests/movers.rs`).
+    /// of the next ones is not corrected in turn (`crates/server/tests/movers.rs`).
     #[test]
     fn the_inputs_after_a_refused_stamp_are_replayed_at_the_server_ticks() {
         use shared::world::{Mover, MoverCell, MoverKey};

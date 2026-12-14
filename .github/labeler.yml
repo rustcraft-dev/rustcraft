@@ -5,54 +5,54 @@
 "area:ui":
   - changed-files:
       - any-glob-to-any-file:
-          - client/src/ui/**
-          - client/src/i18n/**
+          - crates/client/src/ui/**
+          - crates/client/src/i18n/**
           - assets/lang/**
           - assets/ui/**
 
 "area:rendering":
   - changed-files:
       - any-glob-to-any-file:
-          - client/src/world/rendering/**
-          - client/src/camera/**
-          - client/src/portal/**
-          - client/src/scenery/**
+          - crates/client/src/world/rendering/**
+          - crates/client/src/camera/**
+          - crates/client/src/portal/**
+          - crates/client/src/scenery/**
           - assets/graphics/**
           - assets/models/**
 
 "area:gameplay":
   - changed-files:
       - any-glob-to-any-file:
-          - shared/src/players/**
-          - shared/src/world/**
-          - server/src/world/**
+          - crates/shared/src/players/**
+          - crates/shared/src/world/**
+          - crates/server/src/world/**
           - assets/content/**
 
 "area:multiplayer":
   - changed-files:
       - any-glob-to-any-file:
           - crates/protocol/**
-          - server/src/network/**
-          - client/src/network/**
-          - shared/src/messages/**
+          - crates/server/src/network/**
+          - crates/client/src/network/**
+          - crates/shared/src/messages/**
 
 "area:hub":
   - changed-files:
       - any-glob-to-any-file:
-          - hub/**
+          - apps/hub/**
 
 "area:minigames":
   - changed-files:
       - any-glob-to-any-file:
           - games/**
-          - crates/minigame-kit/**
+          - sdk/minigame-kit/**
           - crates/habitants/**
 
 "area:mods":
   - changed-files:
       - any-glob-to-any-file:
-          - crates/modapi/**
-          - server/src/mods/**
+          - sdk/modapi/**
+          - crates/server/src/mods/**
           - assets/content/*/mod/**
           - docs/MODS.md
 
@@ -61,7 +61,7 @@
       - any-glob-to-any-file:
           - assets/sounds/**
           - assets/music/**
-          - client/src/audio/**
+          - crates/client/src/audio/**
           - crates/rc_audio/**
           - tools/assetgen/audio_lint.py
           - tools/assetgen/sound_master.py
@@ -69,9 +69,9 @@
 "area:web":
   - changed-files:
       - any-glob-to-any-file:
-          - web/site/**
-          - web/wiki/**
-          - web/admin/**
+          - apps/web/site/**
+          - apps/web/wiki/**
+          - apps/web/admin/**
 
 "area:ci":
   - changed-files:

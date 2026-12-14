@@ -420,7 +420,7 @@ fn redundant_unreliable_inputs_cover_losses_without_head_of_line_blocking() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The client side, mirrored from `client/src/player/interpolation.rs`
+// The client side, mirrored from `crates/client/src/player/interpolation.rs`
 // ---------------------------------------------------------------------------------------------
 
 /// `RemoteClock`, in ms: a loop locked onto the arrivals of the snapshots, which follows their

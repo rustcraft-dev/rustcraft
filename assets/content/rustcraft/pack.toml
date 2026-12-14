@@ -1,4 +1,4 @@
-# The manifest of the base game (`PackManifest`, `shared/src/content/manifest.rs`). It splits the
+# The manifest of the base game (`PackManifest`, `crates/shared/src/content/manifest.rs`). It splits the
 # game into its official modules: each owns the content files it lists (a file no module lists
 # is the core's) and the world rules of its settings (`WorldRules`, by their `/gamerule` names).
 # A field left out takes its default: a setting without `rule` sets no world rule.

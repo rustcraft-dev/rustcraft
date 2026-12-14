@@ -173,7 +173,7 @@ static BUILT_IN: LazyLock<Theme> = LazyLock::new(|| {
     not(target_os = "ios")
 ))]
 fn built_in_source() -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets/ui/theme.ron");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/ui/theme.ron");
     std::fs::read_to_string(&path).unwrap_or_else(|e| {
         panic!(
             "the built-in theme {} cannot be read ({e}): a build with the `dev` feature reads it from its sources",
@@ -190,7 +190,7 @@ fn built_in_source() -> String {
     not(target_os = "ios")
 )))]
 fn built_in_source() -> String {
-    include_str!("../../../assets/ui/theme.ron").to_owned()
+    include_str!("../../../../assets/ui/theme.ron").to_owned()
 }
 
 /// The theme in use, installed by `load` or `install`; the built-in one until then.
@@ -390,7 +390,7 @@ mod tests {
 
     #[test]
     fn a_wrong_colour_is_named() {
-        let source = include_str!("../../../assets/ui/theme.ron");
+        let source = include_str!("../../../../assets/ui/theme.ron");
         let panel = source
             .lines()
             .find(|line| line.trim_start().starts_with("panel:"))

@@ -263,7 +263,7 @@
 		background: var(--surface-2);
 	}
 	/* The front of the head, from the skin's 64x64 layout (8 pixels at 8, 8): 3.5 times over, as
-	   in the header of the sites (web/ui/SiteHeader.svelte) */
+	   in the header of the sites (apps/web/ui/SiteHeader.svelte) */
 	.head {
 		width: 28px;
 		height: 28px;

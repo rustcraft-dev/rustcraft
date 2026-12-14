@@ -1,6 +1,6 @@
 // The classic game: the core and survival, the classic blows, none of the moves, magic, portals,
 // gravity or the Abyss. The fields are those of `ExperiencePreset` in
-// `shared/src/content/experiences.rs`.
+// `crates/shared/src/content/experiences.rs`.
 (
     id: "classic",
     name: (en: "Classic", fr: "Classique"),

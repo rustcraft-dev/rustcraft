@@ -1,8 +1,8 @@
 // Living in space (`docs/rfcs/space-living.md`), the module `rustcraft:space_living`: the air thins
 // up in the vault, and nobody breathes it in the void (the world rule `vacuum`). The space suit's
 // four pieces, worn together, carry a bottle of five minutes of air
-// (`shared/src/players/air.rs`); each guards less than iron (`shared/src/players/armour.rs`).
-// The sealed rooms hold air (`server/src/world/rooms.rs`): the air generator burns ice into the
+// (`crates/shared/src/players/air.rs`); each guards less than iron (`crates/shared/src/players/armour.rs`).
+// The sealed rooms hold air (`crates/server/src/world/rooms.rs`): the air generator burns ice into the
 // room it stands in, the air pump moves air from the room behind it to the room in front while the
 // signal powers it, and the respawn beacon sets a respawn point anywhere. Everything here is made
 // from what the ground gives. The textures are drawn by `tools/assetgen/generate_space_living.py`.

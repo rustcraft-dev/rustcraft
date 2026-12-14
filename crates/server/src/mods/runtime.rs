@@ -555,7 +555,7 @@ pub(super) fn engine_config() -> Config {
 fn interpreted(config: &mut Config) {
     config
         .target("pulley64")
-        .expect("wasmtime is built with Pulley on iOS (server/Cargo.toml)");
+        .expect("wasmtime is built with Pulley on iOS (crates/server/Cargo.toml)");
     config
         .signals_based_traps(false)
         .macos_use_mach_ports(false)

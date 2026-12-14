@@ -2,10 +2,10 @@
 # official server speaks, when a newer build of it is published: a page of another protocol could
 # not join it, so it follows the server's updates and rollbacks within that time. Pause it with
 # `touch /srv/rustcraft-play/paused` (the log says since when), or stop this timer. Installed by
-# web/play/README.md, "Deploy".
+# apps/web/play/README.md, "Deploy".
 [Unit]
 Description=Rustcraft: look for a build of the browser game to install, every 2 minutes
-Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/web/play/README.md
+Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/apps/web/play/README.md
 
 [Timer]
 OnActiveSec=1min

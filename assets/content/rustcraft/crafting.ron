@@ -1,6 +1,6 @@
 // The recipes of the basics: what is made of wood, stone and the first finds. The recipes are
 // tried in the order of the files, then of each file: these come first. The fields are those of
-// `RecipeDef` in `shared/src/content/recipes.rs`.
+// `RecipeDef` in `crates/shared/src/content/recipes.rs`.
 (
     recipes: [
         (out: "oak_planks", count: 4, pattern: ["O"], key: {'O': "oak_log"}),

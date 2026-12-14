@@ -92,7 +92,7 @@ pub struct SeasonNow {
 }
 
 /// The protocol of the official server: the hub's, since the hub restarts on any change of
-/// `crates/protocol` (`deploy/systemd/rustcraft-update.sh`). The launcher runs the build that
+/// `crates/protocol` (`ops/systemd/rustcraft-update.sh`). The launcher runs the build that
 /// speaks it.
 #[derive(Clone, Debug, Serialize)]
 pub struct ProtocolNow {

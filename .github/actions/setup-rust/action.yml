@@ -73,7 +73,7 @@ runs:
       path: ~/.cache/rustcraft/wasm
       key: >-
         wasm-${{ runner.os }}-${{ hashFiles('assets/content/*/mod/**', 'games/*/mod/**',
-        'crates/modapi/**', 'crates/minigame-kit/**', 'Cargo.lock') }}
+        'sdk/modapi/**', 'sdk/minigame-kit/**', 'Cargo.lock') }}
       restore-keys: wasm-${{ runner.os }}-
 
   - name: Restore the mods' compiled code
@@ -83,7 +83,7 @@ runs:
       path: ~/.cache/rustcraft/wasm
       key: >-
         wasm-${{ runner.os }}-${{ hashFiles('assets/content/*/mod/**', 'games/*/mod/**',
-        'crates/modapi/**', 'crates/minigame-kit/**', 'Cargo.lock') }}
+        'sdk/modapi/**', 'sdk/minigame-kit/**', 'Cargo.lock') }}
       restore-keys: wasm-${{ runner.os }}-
 
   # lavapipe's cache holds machine code, compiled for the exact model of the processor

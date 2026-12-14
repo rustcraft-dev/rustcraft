@@ -11,7 +11,7 @@ cd "$(git rev-parse --show-toplevel)"
 # Each entry: the target, the manifest and the arguments.
 native=(
     # The shaft of the shaft pack
-    "target/mods/shaft server/tests/fixtures/packs/shaft/mod/Cargo.toml -p common"
+    "target/mods/shaft crates/server/tests/fixtures/packs/shaft/mod/Cargo.toml -p common"
     # The shape of the Abyss
     "target/mods/abyss assets/content/abyss/mod/Cargo.toml -p common"
     # The Pâle and the asteroids of Space
@@ -60,7 +60,7 @@ native=(
     # its arcade and the scoring
     "target/mods/network-bombercraft games/bombercraft/mod/Cargo.toml -p common"
     # The kit of the network's mini-games, its rounds played against a fake host
-    "target/mods/minigame-kit crates/minigame-kit/Cargo.toml"
+    "target/mods/minigame-kit sdk/minigame-kit/Cargo.toml"
     # The habitants: their personas, presence, mood and speech, and the guardrails of their lines
     "target/mods/habitants crates/habitants/Cargo.toml"
 )

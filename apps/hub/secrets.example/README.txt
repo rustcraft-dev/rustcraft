@@ -1,4 +1,4 @@
-The files `compose.yaml` expects in `hub/secrets/` (git-ignored). Never commit real ones.
+The files `compose.yaml` expects in `apps/hub/secrets/` (git-ignored). Never commit real ones.
 
   db_password    the password of the Postgres user `hub`: one line of random characters
   database_url   postgres://hub:<db_password>@db:5432/hub   (one line; the password must be

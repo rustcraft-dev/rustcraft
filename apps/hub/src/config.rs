@@ -162,7 +162,7 @@ pub struct ServeArgs {
         default_value = "/run/realm-agent/agent.sock"
     )]
     pub agent_socket: PathBuf,
-    /// The built web admin (`web/admin`), served under `/admin/`; without it, there is none.
+    /// The built web admin (`apps/web/admin`), served under `/admin/`; without it, there is none.
     #[arg(long, env = "HUB_ADMIN_DIR")]
     pub admin_dir: Option<PathBuf>,
     /// The address the web admin is opened at, when a proxy serves it on a host of its own
@@ -170,7 +170,7 @@ pub struct ServeArgs {
     /// staff in there. `<public URL>/admin/` by default.
     #[arg(long, env = "HUB_ADMIN_URL")]
     pub admin_url: Option<String>,
-    /// The folder shared with the machine's updater (`deploy/systemd/rustcraft-update.sh`): its
+    /// The folder shared with the machine's updater (`ops/systemd/rustcraft-update.sh`): its
     /// `status.json`, and `request/`, where the hub asks for an update. Without it, the hub
     /// does not update itself.
     #[arg(long, env = "HUB_UPDATE_DIR")]

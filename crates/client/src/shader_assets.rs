@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 /// would otherwise rebuild the client at each edit of a shader.
 ///
 /// `embedded_asset!` names the file for the watcher by `file!()`, which is relative to the root
-/// of the workspace (`client/src/...`), while the watcher names a saved file relative to Bevy's
+/// of the workspace (`crates/client/src/...`), while the watcher names a saved file relative to Bevy's
 /// base path, the folder of the client under `cargo run` (`src/...`): the two never meet and no
 /// shader would reload.
 macro_rules! embed_shader {
@@ -59,8 +59,9 @@ pub fn watched_path(source_file: &str, path: &str) -> PathBuf {
 /// it), in the sources the client was built from.
 fn source_path(source_file: &str, path: &str) -> PathBuf {
     let workspace = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("the client is a member of the workspace");
+        .ancestors()
+        .nth(2)
+        .expect("the client is a member of the workspace, in crates/");
     workspace
         .join(source_file)
         .parent()
@@ -110,7 +111,7 @@ mod tests {
     #[test]
     fn a_shader_is_watched_relative_to_the_folder_of_the_client() {
         assert_eq!(
-            watched_path("client/src/world/rendering/materials.rs", "sky.wgsl"),
+            watched_path("crates/client/src/world/rendering/materials.rs", "sky.wgsl"),
             Path::new("src/world/rendering/sky.wgsl")
         );
     }
@@ -125,7 +126,7 @@ mod tests {
     #[test]
     fn a_dev_build_reads_a_shader_from_its_sources() {
         assert_eq!(
-            read_shader("client/src/world/rendering/materials.rs", "sky.wgsl"),
+            read_shader("crates/client/src/world/rendering/materials.rs", "sky.wgsl"),
             include_bytes!("world/rendering/sky.wgsl")
         );
     }

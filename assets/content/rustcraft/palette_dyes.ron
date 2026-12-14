@@ -2,10 +2,10 @@
 // folder is read at start, and again once one is saved (or on `/reload`), by the server, which
 // sends the content to its players; a set of files with an error changes nothing, and the error
 // goes to the log and to the chat. The fields, and their defaults, are those of `BlockDef` and
-// `ItemDef` in `shared/src/content/files.rs`. A block or an item is defined in one file only.
+// `ItemDef` in `crates/shared/src/content/files.rs`. A block or an item is defined in one file only.
 //
 // The dyes, and the wool, glass, terracotta and concrete of each of their colours, a family
-// written once for its members (`shared/src/content/families.rs`). The white wool is `wool`,
+// written once for its members (`crates/shared/src/content/families.rs`). The white wool is `wool`,
 // whose alias `white_wool` the family meets. The recipes follow those of `palette.ron` and come
 // before those of `recipes.ron`, the dyes' first, in the order the item browser numbers them.
 (

@@ -5,7 +5,7 @@
 //!   so that it builds in seconds and never builds Bevy.
 //! - `commands.md` needs the syntax of the commands, which the code computes (the names of the
 //!   rules, of the weathers...): a test of the server makes it
-//!   (`server/src/network/commands/reference.rs`), fails when it differs, and writes it when
+//!   (`crates/server/src/network/commands/reference.rs`), fails when it differs, and writes it when
 //!   asked. `cargo xtask docs` runs that test; `--check` leaves it to the server's tests.
 //! - `protocol.md` is `cargo xtask protocol`'s, written at each release.
 

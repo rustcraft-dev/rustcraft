@@ -971,7 +971,7 @@ mod tests {
 
     /// The hub's copy of the world settings a hosted world may have.
     mod agent_allowlist {
-        include!("../../../../../hub/agent-protocol/src/allowlist.rs");
+        include!("../../../../../../apps/hub/agent-protocol/src/allowlist.rs");
     }
 
     #[test]

@@ -1,4 +1,4 @@
-// The rails and the minecarts. Their behaviour is the engine's (`shared/src/world/rails.rs`):
+// The rails and the minecarts. Their behaviour is the engine's (`crates/shared/src/world/rails.rs`):
 // it shapes each rail from the rails beside it, draws it in its shape, speeds a minecart up on
 // a powered rail that receives the signal and brakes it on one that does not. The minecarts
 // are mobs (`mobs.ron`), put on a rail as a spawn egg is used.

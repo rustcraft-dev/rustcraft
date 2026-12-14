@@ -1,4 +1,4 @@
--- Performance telemetry (hub/README.md, "Performance telemetry"): what the games with "Send
+-- Performance telemetry (apps/hub/README.md, "Performance telemetry"): what the games with "Send
 -- performance data" on, and the servers of the hub, send each minute. The seconds are kept 30
 -- days in daily partitions, which `telemetry::retention` makes ahead and drops; the minutes and
 -- events 90 days; the snapshots 14 days (their files in HUB_TELEMETRY_DIR); `telemetry_daily`

@@ -1,12 +1,12 @@
 //! The groups of the official network, on one of its servers (a lobby or a game instance). The
-//! hub keeps the groups (`hub/src/network/parties.rs`); this server tells it, every
+//! hub keeps the groups (`apps/hub/src/network/parties.rs`); this server tells it, every
 //! `POLL_EVERY` from a thread of its own, the accounts connected here, and hands each player
 //! what the hub answers: the lines of what happened to its group (`ModLangChat`, an invite over
 //! the hotbar too), the transfer to the instance its leader took the group to, and, in a lobby,
 //! the panel of its group (`ServerToClientMessage::Party`), sent when it changed. A game takes
 //! the panel away: it stays out of the way of the round.
 //!
-//! The Game Night of a group (`/night`, `hub/src/network/nights.rs`) comes with the rest: each
+//! The Game Night of a group (`/night`, `apps/hub/src/network/nights.rs`) comes with the rest: each
 //! member, on a lobby or a game, is sent it (`ServerToClientMessage::GameNight`) when it
 //! changed, and each second while its standings show, their countdown kept here between two
 //! answers of the hub. Inside a night, `/start` in the standings goes to the hub, and Play again

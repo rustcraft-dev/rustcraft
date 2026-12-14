@@ -118,27 +118,27 @@ pub fn builtin_experiences() -> Vec<ExperiencePreset> {
 const BUILTIN: [(&str, &str); 6] = [
     (
         "classic.ron",
-        include_str!("../../../assets/experiences/classic.ron"),
+        include_str!("../../../../assets/experiences/classic.ron"),
     ),
     (
         "survival.ron",
-        include_str!("../../../assets/experiences/survival.ron"),
+        include_str!("../../../../assets/experiences/survival.ron"),
     ),
     (
         "full.ron",
-        include_str!("../../../assets/experiences/full.ron"),
+        include_str!("../../../../assets/experiences/full.ron"),
     ),
     (
         "mobility.ron",
-        include_str!("../../../assets/experiences/mobility.ron"),
+        include_str!("../../../../assets/experiences/mobility.ron"),
     ),
     (
         "magic_abyss.ron",
-        include_str!("../../../assets/experiences/magic_abyss.ron"),
+        include_str!("../../../../assets/experiences/magic_abyss.ron"),
     ),
     (
         "custom.ron",
-        include_str!("../../../assets/experiences/custom.ron"),
+        include_str!("../../../../assets/experiences/custom.ron"),
     ),
 ];
 

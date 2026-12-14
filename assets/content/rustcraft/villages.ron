@@ -1,9 +1,9 @@
 // The villages that live: the workstation of each profession of the villagers, and the order
 // board of a village. Each house of a new village is built with the workstation of its
 // villager, and a villager born in a village takes the profession of a workstation no villager
-// works at (`shared/src/world/trade.rs`, `PROFESSIONS`, which names them). The order board posts
+// works at (`crates/shared/src/world/trade.rs`, `PROFESSIONS`, which names them). The order board posts
 // the orders of the village; a right click on it hands in those fulfilled and reads the others
-// (`shared/src/world/orders.rs`).
+// (`crates/shared/src/world/orders.rs`).
 //
 // The faces are Pixel Perfection's, made by `tools/assetgen/generate_village_textures.py`, but the
 // order board and the top of the remedy table, drawn by it.
@@ -41,7 +41,7 @@
             hardness: 3.5, tools: [Pickaxe], needs_tool: (kind: Pickaxe, level: 0),
             faces: (sides: "StoneSaw", top: "StoneSawTop", bottom: "StoneSawBottom"),
         ),
-        // A right click on it is the game's (`server/src/world/orders.rs`), as on a block of a mod
+        // A right click on it is the game's (`crates/server/src/world/orders.rs`), as on a block of a mod
         "order_board": (
             hardness: 2.5, tools: [Axe], behaviour: Scripted,
             faces: (all: "OakPlanks", front: "OrderBoard"),

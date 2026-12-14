@@ -137,7 +137,7 @@ export type Game = {
 	enchantments: { id: string; name: string; levels: string[]; items: string[] }[];
 	effects: { id: string; name: Text; beneficial: boolean; instant: boolean; does: Text }[];
 	achievements: { id: string; title: Text; goal: Text }[];
-	/// What a fishing rod brings back (`shared/src/world/fishing.rs`): first the kind of catch,
+	/// What a fishing rod brings back (`crates/shared/src/world/fishing.rs`): first the kind of catch,
 	/// by its share, then an entry of its pool by weight.
 	fishing: { name: string; share: number; entries: { item: string; weight: number; count: number; night: boolean }[] }[];
 	guides: { slug: string; en: TextBlock[]; fr: TextBlock[] | null }[];
@@ -200,10 +200,10 @@ export function itemRef(item: Item): Ref {
 	};
 }
 
-// The creatures whose portrait Blender has rendered (web/wiki/README.md): a creature added since
+// The creatures whose portrait Blender has rendered (apps/web/wiki/README.md): a creature added since
 // has none until they are rendered again, and its pages show its egg instead.
 const PORTRAITS = new Set(
-	Object.keys(import.meta.glob('../../../../../assets/graphics/creatures/*.png')).map((path) =>
+	Object.keys(import.meta.glob('../../../../../../assets/graphics/creatures/*.png')).map((path) =>
 		path.slice(path.lastIndexOf('/') + 1, -'.png'.length)
 	)
 );

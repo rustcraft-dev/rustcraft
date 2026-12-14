@@ -10,8 +10,8 @@ members = ["common", "gameplay"]
 
 [workspace.dependencies]
 common = { path = "common" }
-rustcraft-modapi = { path = "../../../crates/modapi" }
-rustcraft-minigame-kit = { path = "../../../crates/minigame-kit" }
+rustcraft-modapi = { path = "../../../sdk/modapi" }
+rustcraft-minigame-kit = { path = "../../../sdk/minigame-kit" }
 serde = { version = "1", features = ["derive"] }
 
 [profile.release]

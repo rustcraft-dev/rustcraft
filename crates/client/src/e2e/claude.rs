@@ -5,7 +5,7 @@
 //! `UI_SNAPSHOTS=1` as `claude_badges`, `claude_list`, `claude_thread` and `claude_piloting`.
 //!
 //! No message is written here: the integrated server would hand it to the Claude Code of the
-//! computer. `server/tests/agent_bridge.rs` covers what becomes of one.
+//! computer. `crates/server/tests/agent_bridge.rs` covers what becomes of one.
 
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;

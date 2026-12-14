@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # run.sh SCENARIO BIN OUT: one run of the rim bench. Plays BIN (a release client built with the
 # probe, `just bench-build`) headless on the real GPU in a fresh copy of a base game folder and
-# writes into OUT: probe.jsonl (client/src/perf_probe.rs), log.txt, gpu.csv (nvidia-smi each
+# writes into OUT: probe.jsonl (crates/client/src/perf_probe.rs), log.txt, gpu.csv (nvidia-smi each
 # second), load.txt (uptime and memory before the run) and the probe's screenshot.
 #
 # BENCH_DIR holds the base game folders: base/game (the owner's world "Abyss test", with its mobs)
@@ -89,7 +89,7 @@ cd "$WT"
 # The binary finds the assets through CARGO_MANIFEST_DIR when it is not run by cargo: without
 # it, it logs a missing font 60 times a second, which costs about 5 ms a frame.
 setsid gamescope --backend headless -W $w -H $h -w $w -h $h -r 1000 -- env -u WAYLAND_DISPLAY \
-  RUSTCRAFT_SILENT=1 CARGO_MANIFEST_DIR="$WT/client" \
+  RUSTCRAFT_SILENT=1 CARGO_MANIFEST_DIR="$WT/crates/client" \
   RUSTCRAFT_PERF="$out/probe.jsonl" RUSTCRAFT_WINDOW=${w}x${h} RUSTCRAFT_PERF_LOOK=$look \
   RUSTCRAFT_PERF_RD=$rd RUSTCRAFT_PERF_SETTLE=$settle RUSTCRAFT_PERF_MEASURE=$measure \
   ${deadline:+RUSTCRAFT_PERF_DEADLINE=$deadline} \

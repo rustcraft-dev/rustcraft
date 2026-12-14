@@ -688,20 +688,20 @@ fn system_file(name: &str) -> String {
 fn server_code(work: &str) -> String {
     let file = match work {
         "collect_ready" | "request_generation" | "sync_read" | "sync_generate" => {
-            "server/src/world/simulation.rs (the chunk loader: chunks read or generated are \
+            "crates/server/src/world/simulation.rs (the chunk loader: chunks read or generated are \
              collected into the world, and new ones asked of the pool)"
         }
         "encode" | "enqueue" => {
-            "server/src/world/broadcast_world.rs (chunks encoded and queued for the players)"
+            "crates/server/src/world/broadcast_world.rs (chunks encoded and queued for the players)"
         }
         _ => {
             return format!(
-                "grep -rn '{work}' server/src (the tick's work is timed in \
-                 server/src/perf/tick.rs and server/src/perf.rs)"
+                "grep -rn '{work}' crates/server/src (the tick's work is timed in \
+                 crates/server/src/perf/tick.rs and crates/server/src/perf.rs)"
             )
         }
     };
-    format!("{file}; timed as \"{work}\" in server/src/perf/tick.rs")
+    format!("{file}; timed as \"{work}\" in crates/server/src/perf/tick.rs")
 }
 
 /// "frame p95 20.4 → 23.9 ms (+17 %)".
@@ -879,18 +879,18 @@ How to read this digest:
 const GLOSSARY: &str = "
 Where the measures are taken:
 - frame, main, hitches and their culprit: crates/rc_perf/src/timing.rs and
-  client/src/perf_report/mod.rs; the telemetry's seconds and events are cut from the same
-  recorder (client/src/perf_report/).
+  crates/client/src/perf_report/mod.rs; the telemetry's seconds and events are cut from the same
+  recorder (crates/client/src/perf_report/).
 - systems: crates/rc_perf/src/systems.rs (Bevy's system spans); a system's name is its
   Rust path, crate::module::function.
 - timed zones: crates/rc_core/src/perf.rs (perf_scope!); grep the zone's name to find its code.
 - gpu and render passes: crates/rc_perf/src/timing.rs (GpuRing) and Bevy's
   RenderDiagnosticsPlugin.
-- server ticks, slow ticks and their work: server/src/perf.rs and server/src/perf/tick.rs
-  (WORK_NAMES); the chunk loader's work in server/src/world/simulation.rs, the sending of
-  chunks in server/src/world/broadcast_world.rs.
+- server ticks, slow ticks and their work: crates/server/src/perf.rs and crates/server/src/perf/tick.rs
+  (WORK_NAMES); the chunk loader's work in crates/server/src/world/simulation.rs, the sending of
+  chunks in crates/server/src/world/broadcast_world.rs.
 - mods' hooks: `<mod>.<hook>`, the time of a wasm mod's hook (docs/MODS.md); its source is in
   assets/content/<pack>/mod/.
-- To measure a fix: the bench probe (client/src/perf_probe.rs, RUSTCRAFT_PERF) and the rim
+- To measure a fix: the bench probe (crates/client/src/perf_probe.rs, RUSTCRAFT_PERF) and the rim
   bench (tools/bench-rim/) time the same clocks in a run that can be repeated.
 ";

@@ -21,21 +21,21 @@ const TREE = `${REPO}/tree/main/`;
 const RAW = 'https://raw.githubusercontent.com/rustcraft-dev/rustcraft/main/';
 
 // The paths are relative to this file: five folders up is the root of the repository.
-const ROOT = '../../../../../';
+const ROOT = '../../../../../../';
 const files = Object.fromEntries(
 	Object.entries(
 		import.meta.glob(
 			[
-				'../../../../../{ARCHITECTURE,CONTRIBUTING,SECURITY}.md',
-				'../../../../../docs/{MODS,MINIGAMES,FEATURES}.md',
-				'../../../../../docs/tutorials/*.md',
-				'../../../../../docs/how-to/*.md',
-				'../../../../../docs/reference/*.md',
-				'../../../../../docs/reference/architecture/*.md',
-				'../../../../../docs/adr/*.md',
-				'../../../../../docs/play/*.md',
-				'../../../../../changelog.d/README.md',
-				'../../../../../crates/protocol/changes/README.md'
+				'../../../../../../{ARCHITECTURE,CONTRIBUTING,SECURITY}.md',
+				'../../../../../../docs/{MODS,MINIGAMES,FEATURES}.md',
+				'../../../../../../docs/tutorials/*.md',
+				'../../../../../../docs/how-to/*.md',
+				'../../../../../../docs/reference/*.md',
+				'../../../../../../docs/reference/architecture/*.md',
+				'../../../../../../docs/adr/*.md',
+				'../../../../../../docs/play/*.md',
+				'../../../../../../changelog.d/README.md',
+				'../../../../../../crates/protocol/changes/README.md'
 			],
 			{ query: '?raw', import: 'default', eager: true }
 		) as Record<string, string>

@@ -1,4 +1,4 @@
-//! The gateway of the browser game alone (hub/README.md, "The browser game"), with no database:
+//! The gateway of the browser game alone (apps/hub/README.md, "The browser game"), with no database:
 //! to play the game in a browser against a server run on this machine. It reads the first
 //! message, `{"session": …}`, as the hub's gateway does, and takes any session.
 //!

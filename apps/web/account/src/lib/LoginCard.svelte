@@ -19,7 +19,7 @@
 	let error = $state('');
 	let busy = $state(false);
 
-	// The rules of the hub (`hub/src/password.rs`), said before it is asked: it checks them again.
+	// The rules of the hub (`apps/hub/src/password.rs`), said before it is asked: it checks them again.
 	function check(): string {
 		if (mode === 'login') return '';
 		if (!/^[A-Za-z0-9_]{3,20}$/.test(username.trim())) return 'Username: 3 to 20 letters, digits or _.';

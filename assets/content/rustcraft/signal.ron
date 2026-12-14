@@ -1,5 +1,5 @@
 // The signal: copper wire, its sources, its components and what it moves. Their behaviour is
-// the engine's (`shared/src/world/signal.rs`), which also draws each of them in its state: the
+// the engine's (`crates/shared/src/world/signal.rs`), which also draws each of them in its state: the
 // faces below are those of their icons and of a block the engine does not draw.
 (
     blocks: {
@@ -22,7 +22,7 @@
         "grappling_ram_head": (like: "ram_head", faces: (all: "RamSide", front: "GrapplingRam")),
         "ejector": (hardness: 3.5, tools: [Pickaxe], needs_tool: (kind: Pickaxe, level: 0), usable: true, container: true, faces: (all: "FurnaceSide", top: "FurnaceTop", bottom: "FurnaceTop", front: "Ejector")),
         // Held on any face of a block, it pulls the players near it toward that block while
-        // lit (`shared/src/world/crystals.rs`); the signal puts it out
+        // lit (`crates/shared/src/world/crystals.rs`); the signal puts it out
         "gravity_crystal": (look: Decoration, light: 10, hardness: 0.3, collision: None, outline: Aabb((min: (0.25, 0.25, 0.25), max: (0.75, 0.75, 0.75)))),
         "gravity_crystal_out": (like: "gravity_crystal", light: 0, drops: [(1, "gravity_crystal", 1)], faces: (all: "GravityCrystalOut")),
     },

@@ -22,14 +22,20 @@ const TOKENS: [&str; 5] = ["abyss", "veil", "zipline", "spell", "bedwars"];
 /// The watched core files, relative to the root of the repository, with the most mentions of
 /// each of `TOKENS` (in that order) they may hold.
 const WATCHED: &[(&str, [usize; 5])] = &[
-    ("shared/src/world/chunk.rs", [0, 0, 0, 0, 0]),
-    ("shared/src/world/chunk_map.rs", [0, 0, 11, 0, 0]),
-    ("shared/src/messages/auth.rs", [0, 0, 0, 0, 0]),
-    ("shared/src/codec.rs", [0, 0, 0, 0, 0]),
+    ("crates/shared/src/world/chunk.rs", [0, 0, 0, 0, 0]),
+    ("crates/shared/src/world/chunk_map.rs", [0, 0, 11, 0, 0]),
+    ("crates/shared/src/messages/auth.rs", [0, 0, 0, 0, 0]),
+    ("crates/shared/src/codec.rs", [0, 0, 0, 0, 0]),
     // netcode v2 routes the zipline and spell messages to their channel
-    ("shared/src/channels.rs", [0, 0, 1, 2, 0]),
-    ("client/src/world/rendering/render.rs", [2, 0, 0, 0, 0]),
-    ("client/src/world/rendering/meshing.rs", [0, 0, 0, 0, 0]),
+    ("crates/shared/src/channels.rs", [0, 0, 1, 2, 0]),
+    (
+        "crates/client/src/world/rendering/render.rs",
+        [2, 0, 0, 0, 0],
+    ),
+    (
+        "crates/client/src/world/rendering/meshing.rs",
+        [0, 0, 0, 0, 0],
+    ),
     ("crates/rc_audio/src/playback.rs", [3, 0, 0, 0, 0]),
 ];
 
@@ -42,8 +48,9 @@ fn count_tokens(text: &str) -> [usize; 5] {
 #[test]
 fn tier1_files_leak_no_more_features() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("the shared crate is in the repository");
+        .ancestors()
+        .nth(2)
+        .expect("the shared crate is in the repository, in crates/");
 
     println!(
         "{:<40} {}",

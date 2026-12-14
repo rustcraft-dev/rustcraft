@@ -37,7 +37,7 @@
 # A test on another machine: WEB_ROOT, STATE (a folder with a `built` file), REPO (a checkout)
 # and WEB_SOURCE set to a `file://` folder holding the JSON and the archive.
 #
-# Roll back (web/play/README.md, "Deploy"): `touch /srv/rustcraft-play/paused`, then point
+# Roll back (apps/web/play/README.md, "Deploy"): `touch /srv/rustcraft-play/paused`, then point
 # `current` at another folder of `releases/`; `rm` the file to resume.
 #
 # Environment (/etc/default/rustcraft-update, the updaters' file): REPO (/srv/rustcraft-hub),

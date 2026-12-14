@@ -3,7 +3,7 @@
 //! earned in it (the same as the Braise level's, nothing to buy): each tier gives
 //! [`TIER_SHARDS`] shards, and every [`REWARD_EVERY`]th tier a cosmetic of the Workshop too,
 //! earned (`crate::cosmetics::Unlock::Season`). The hub counts it
-//! (`hub/src/network/seasons.rs`), and the game shows the tier with how far the next one is.
+//! (`apps/hub/src/network/seasons.rs`), and the game shows the tier with how far the next one is.
 //!
 //! A tier takes [`TIER_XP`]: the whole track is about 6000 experience, some 18 evenings of a pair
 //! that plays a handful of rounds and a challenge or two, three evenings a week, before the

@@ -1,7 +1,7 @@
 // The shapes of trees the biomes of the new worlds grow (`biomes.ron`, `flora: (trees:
 // [(Shape("spruce"), 0.02)])`), by key: `spruce` is `rustcraft:spruce`. The Classic trees (Oak,
 // BigOak, Jungle, Bush, Acacia, BounceMushroom) are not here: they keep their shapes in the code.
-// The fields are those of `TreeFileDef` in `shared/src/content/trees.rs`, documented in
+// The fields are those of `TreeFileDef` in `crates/shared/src/content/trees.rs`, documented in
 // `docs/reference/content-format.md` (Trees). The largest tree of a shape must stay within 3
 // columns of its root and 27 blocks above the ground: the check refuses one that does not.
 //

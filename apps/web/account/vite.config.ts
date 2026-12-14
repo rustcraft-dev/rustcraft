@@ -10,15 +10,15 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			// The look shared with the other sites (web/ui/README.md)
+			// The look shared with the other sites (apps/web/ui/README.md)
 			alias: { $ui: '../ui' },
 			adapter: adapter({ fallback: '404.html' }),
-			// Served at rustcraft.dev/account/ (deploy/caddy/rustcraft.caddy): every link, file and
+			// Served at rustcraft.dev/account/ (ops/caddy/rustcraft.caddy): every link, file and
 			// fetch of its own goes through $app/paths
 			paths: { base: '/account' }
 		})
 	],
-	// web/ui lies outside this folder: its imports of svelte are this site's
+	// apps/web/ui lies outside this folder: its imports of svelte are this site's
 	resolve: { dedupe: ['svelte'] },
 	server: { fs: { allow: ['..'] } }
 });

@@ -1,4 +1,4 @@
-//! The game in a browser page (`crates/web`, `web/play/README.md`): what differs there.
+//! The game in a browser page (`crates/web`, `apps/web/play/README.md`): what differs there.
 //!
 //! - `IS_WEB`, for the menus and the rest to leave out what a page cannot do (solo worlds, a
 //!   server on this computer, folders, quitting).
@@ -53,7 +53,7 @@ pub fn game_folder() -> PathBuf {
 }
 
 /// Tells the page to send its crashes to the hub of `link`, or none: the page sends them by
-/// itself (`sendCrash` of `web/play/index.html`), as the game runs no more once it panicked. It is
+/// itself (`sendCrash` of `apps/web/play/index.html`), as the game runs no more once it panicked. It is
 /// given the report of this run, to which it adds what happened.
 #[cfg(target_arch = "wasm32")]
 pub fn report_crashes(link: Option<rc_telemetry::hub::HubLink>) {
@@ -132,7 +132,7 @@ pub fn register_pack_source(app: &mut bevy::app::App) {
 }
 
 /// What the game does in a page: tells it when its first frames are drawn, for its loading screen
-/// to go (`rustcraftReady` of `web/play/index.html`).
+/// to go (`rustcraftReady` of `apps/web/play/index.html`).
 #[cfg(target_arch = "wasm32")]
 pub fn plugin(app: &mut bevy::app::App) {
     use bevy::diagnostic::FrameCount;

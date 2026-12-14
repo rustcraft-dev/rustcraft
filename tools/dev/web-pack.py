@@ -5,7 +5,7 @@
 
 Writes OUT_DIR/assets-<hash>.pack, named after a hash of its bytes so that a browser may keep it
 for good, and prints its name. The page fetches it whole before the game starts
-(web/play/README.md); `shared::web_files::pack` reads it, and documents the format:
+(apps/web/play/README.md); `shared::web_files::pack` reads it, and documents the format:
 
     magic  b"RCPACK01"
     count  u32 LE

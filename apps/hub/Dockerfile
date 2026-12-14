@@ -1,18 +1,18 @@
 # The hub and its realm agent. The build context is the repository root:
-#   docker build --file hub/Dockerfile --target hub --tag rustcraft-hub .
-#   docker build --file hub/Dockerfile --target realm-agent --tag rustcraft-realm-agent .
+#   docker build --file apps/hub/Dockerfile --target hub --tag rustcraft-hub .
+#   docker build --file apps/hub/Dockerfile --target realm-agent --tag rustcraft-realm-agent .
 # and the machine's probe, which runs outside Docker (README.md, "The machine's probe"):
-#   docker build --file hub/Dockerfile --target probe --output type=local,dest=out .
-# The web admin (web/admin), served by the hub under /admin/
+#   docker build --file apps/hub/Dockerfile --target probe --output type=local,dest=out .
+# The web admin (apps/web/admin), served by the hub under /admin/
 FROM oven/bun:1.4.4 AS admin-ui
 
-# laid out as in the repository: the admin reads web/ui ($ui) and the account site's skins
+# laid out as in the repository: the admin reads apps/web/ui ($ui) and the account site's skins
 WORKDIR /web/admin
-COPY web/admin/package.json web/admin/bun.lock ./
+COPY apps/web/admin/package.json apps/web/admin/bun.lock ./
 RUN bun install --frozen-lockfile
-COPY web/ui /web/ui
-COPY web/account/static/skins /web/account/static/skins
-COPY web/admin ./
+COPY apps/web/ui /web/ui
+COPY apps/web/account/static/skins /web/account/static/skins
+COPY apps/web/admin ./
 RUN bun run build
 
 
@@ -40,9 +40,9 @@ COPY Cargo.toml ./
 COPY .cargo .cargo
 COPY crates/protocol crates/protocol
 COPY crates/habitants crates/habitants
-COPY hub hub
+COPY apps/hub apps/hub
 
-WORKDIR /app/hub
+WORKDIR /app/apps/hub
 # How many jobs cargo runs at once (`--build-arg CARGO_BUILD_JOBS=2`, as the updater builds on
 # the hub's machine); left unset, as many as the builder has cores
 ARG CARGO_BUILD_JOBS
@@ -51,7 +51,7 @@ ARG CARGO_BUILD_JOBS
 ARG RUSTCRAFT_HUB_COMMIT
 RUN --mount=type=cache,target=/root/.cargo/registry \
     --mount=type=cache,target=/root/.cargo/git \
-    --mount=type=cache,target=/app/hub/target \
+    --mount=type=cache,target=/app/apps/hub/target \
     cargo build --release --locked --workspace \
     && cp target/release/rustcraft-hub target/release/rustcraft-realm-agent \
         target/release/rustcraft-probe / \
@@ -89,7 +89,7 @@ COPY --from=builder --chown=65532:65532 /telemetry /var/lib/rustcraft-hub/teleme
 COPY --from=builder --chown=65532:65532 /cloud /var/lib/rustcraft-hub/cloud
 
 # The commit again, on the image: the updater reads it to tell whether an update changes the hub
-# (deploy/systemd/rustcraft-update.sh, `hub_commit`). Not on the agent's image, which stays the same
+# (ops/systemd/rustcraft-update.sh, `hub_commit`). Not on the agent's image, which stays the same
 # from one commit to the next as long as its binary does.
 ARG RUSTCRAFT_HUB_COMMIT
 LABEL dev.rustcraft.hub-commit="${RUSTCRAFT_HUB_COMMIT}"

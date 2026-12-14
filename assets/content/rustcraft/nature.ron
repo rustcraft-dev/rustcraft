@@ -2,7 +2,7 @@
 // folder is read at start, and again once one is saved (or on `/reload`), by the server, which
 // sends the content to its players; a set of files with an error changes nothing, and the error
 // goes to the log and to the chat. The fields, and their defaults, are those of `BlockDef` and
-// `ItemDef` in `shared/src/content/files.rs`. A block or an item is defined in one file only.
+// `ItemDef` in `crates/shared/src/content/files.rs`. A block or an item is defined in one file only.
 (
     blocks: {
         "oak_leaves": (look: Transparent, hardness: 0.2, tools: [Hoe], drops: [], sapling: "oak_sapling", tint: Foliage, sway: Whole),

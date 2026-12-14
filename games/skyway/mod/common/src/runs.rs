@@ -1,4 +1,4 @@
-//! The times of the reference runs of the modules, written by `server/tests/skyway_runs.rs`
+//! The times of the reference runs of the modules, written by `crates/server/tests/skyway_runs.rs`
 //! (`UPDATE_RUNS=1`), which replays them: do not edit by hand.
 
 use crate::Reference;

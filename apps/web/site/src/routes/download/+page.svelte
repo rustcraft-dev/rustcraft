@@ -182,7 +182,7 @@
 							<p class="small">Android 10 or later, with Vulkan.</p>
 						</div>
 						<div class="act">
-							<a class="btn big" href="{REPO}/blob/main/android/README.md">How to build it</a>
+							<a class="btn big" href="{REPO}/blob/main/apps/android/README.md">How to build it</a>
 						</div>
 					{/if}
 				</li>

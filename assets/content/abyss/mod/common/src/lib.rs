@@ -470,7 +470,7 @@ impl Column<'_> {
 /// The level the water of `cell` is laid at (`Cells::set_level` of the mod API), `None` for a
 /// source or no water: `Falls` is falling water (level 8) under water, else the top of a fall
 /// (level 1), which spills from a source beside it; `Water` under `Falls` is where the fall
-/// plunges, falling water too. As the game's flow (`shared/src/world/liquid.rs`) leaves them:
+/// plunges, falling water too. As the game's flow (`crates/shared/src/world/liquid.rs`) leaves them:
 /// what the shape lays is at rest (`falls::tests`).
 pub fn water_level(cell: Cell, above: impl FnOnce() -> Cell) -> Option<u8> {
     const FALLING: u8 = 8;

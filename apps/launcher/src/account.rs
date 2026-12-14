@@ -1,7 +1,7 @@
 //! The player's Rustcraft account, from the launcher: log in (`POST /v1/sessions`), create an
 //! account (`POST /v1/accounts`) and log out (`DELETE /v1/sessions/current`) on the hub, and keep
 //! the session in the game's own `account.ron`, written as the game writes it
-//! (`client/src/account/file.rs`), so that the game the launcher starts is signed in and the
+//! (`crates/client/src/account/file.rs`), so that the game the launcher starts is signed in and the
 //! friends' list works.
 //!
 //! Where: the account is the launcher's, not an installation's. It goes to every game folder
@@ -354,7 +354,7 @@ pub fn log_out(transport: &dyn Transport, hub: &str, session: &str) {
 }
 
 /// `account.ron`, field for field and in the same order as the game's `AccountFile`
-/// (`client/src/account/file.rs`). It holds secrets: no `Debug` that prints them.
+/// (`crates/client/src/account/file.rs`). It holds secrets: no `Debug` that prints them.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccountFile {
     /// The base URL of the hub the account is on.

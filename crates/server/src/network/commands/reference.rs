@@ -13,7 +13,7 @@ use super::OPEN_COMMANDS;
 const WRITE: &str = "RUSTCRAFT_WRITE_REFERENCE";
 
 fn page_path() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/reference/commands.md")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/reference/commands.md")
 }
 
 /// The page, from the code alone.

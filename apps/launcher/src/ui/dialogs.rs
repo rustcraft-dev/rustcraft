@@ -596,7 +596,7 @@ mod tests {
     #[test]
     fn a_panic_and_an_error_outrank_a_warning_and_an_info() {
         let error = level_of("12:00:01 ERROR rustcraft the game stopped");
-        let panic = level_of("thread 'main' panicked at client/src/main.rs:3:5:");
+        let panic = level_of("thread 'main' panicked at crates/client/src/main.rs:3:5:");
         let warn = level_of("12:00:00  WARN client::audio a sound is missing");
         let info = level_of("12:00:00 INFO client::world ready");
         let plain = level_of("index out of bounds: the len is 4 but the index is 4");

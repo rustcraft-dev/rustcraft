@@ -106,7 +106,7 @@ fn a_request_of_the_bench_is_checked_on_the_world_judged_and_reported() {
         speed: 0.0,
         land: Land::Flat,
         out: dir.path().join("out"),
-        assets: Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets"),
+        assets: Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets"),
     };
     let case = Case {
         id: "box".into(),

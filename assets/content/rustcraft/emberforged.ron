@@ -1,9 +1,9 @@
 // The tier beyond diamond: the Mother's Ember, which the Ember Mother leaves when she falls
 // (`mobs.ron`), tempers a piece of diamond gear at an anvil into its emberforged self
-// (`shared/src/world/anvil.rs`, `ItemId::EMBERFORGED`). The piece keeps its wear, its
+// (`crates/shared/src/world/anvil.rs`, `ItemId::EMBERFORGED`). The piece keeps its wear, its
 // enchantments and its name; it lasts twice as long, mines and strikes as diamond, never burns
 // in lava or fire, and a whole suit of it wards off half of what fire and lava leave
-// (`shared/src/players/armour.rs`). It is repaired with diamonds.
+// (`crates/shared/src/players/armour.rs`). It is repaired with diamonds.
 //
 // The textures are those of the diamond gear of Pixel Perfection CE turned to ember, and the
 // ember its fire charge, by `tools/assetgen/generate_emberforged.py`.
@@ -20,12 +20,12 @@
         "emberforged_leggings": (stack: 1, durability: 960, category: Tools, default_type: Tool(wear: 0)),
         "emberforged_boots": (stack: 1, durability: 832, category: Tools, default_type: Tool(wear: 0)),
         // Her wings, which she also leaves: worn on the back, they let a falling player glide
-        // (`shared/src/players/movement.rs`). An accessory, they do not wear. Drawn by
+        // (`crates/shared/src/players/movement.rs`). An accessory, they do not wear. Drawn by
         // `tools/assetgen/generate_ember_wings.py`.
         "elytra": (stack: 1, category: Tools, accessory: (slot: Back, grants: [Glide])),
-        // The Ember Wings struck by lightning while they glide (`server/src/world/weather.rs`):
+        // The Ember Wings struck by lightning while they glide (`crates/server/src/world/weather.rs`):
         // they glide as those, and a thunderstorm charges their dash
-        // (`shared/src/players/wings.rs`).
+        // (`crates/shared/src/players/wings.rs`).
         "storm_wings": (stack: 1, category: Tools, accessory: (slot: Back, grants: [Glide])),
         // The wings of the Abyss, which the Old One of its precipice may leave (the Abyss pack's
         // `abyss.ron`): a slow glide that hovers.

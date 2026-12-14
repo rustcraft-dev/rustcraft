@@ -1,7 +1,7 @@
 // The biomes of the new worlds (the Atlas set, `BiomeSet::Atlas`), by key: `plains` is
 // `rustcraft:plains`. A world saved before the biome sets keeps the Classic set, frozen in
-// `shared/src/world/biome/vanilla.rs`; these may change without touching it. The fields are
-// those of `BiomeFileDef` in `shared/src/content/biomes.rs`, documented in
+// `crates/shared/src/world/biome/vanilla.rs`; these may change without touching it. The fields are
+// those of `BiomeFileDef` in `crates/shared/src/content/biomes.rs`, documented in
 // `docs/reference/content-format.md` (Biomes).
 //
 // Where a biome stands is a list of `climate` boxes, each a range `(min, max)` of the climate

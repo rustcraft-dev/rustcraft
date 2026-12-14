@@ -5,8 +5,8 @@ on:
     branches:
       - main
     paths:
-      - 'hub/**'
-      - 'web/admin/**'
+      - 'apps/hub/**'
+      - 'apps/web/admin/**'
       - 'crates/protocol/**'
       - 'crates/habitants/**'
       - 'rust-toolchain.toml'
@@ -15,8 +15,8 @@ on:
       - '.github/actions/apt-install/**'
   pull_request:
     paths:
-      - 'hub/**'
-      - 'web/admin/**'
+      - 'apps/hub/**'
+      - 'apps/web/admin/**'
       - 'crates/protocol/**'
       - 'crates/habitants/**'
       - 'rust-toolchain.toml'
@@ -52,7 +52,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: hub
+        working-directory: apps/hub
 
     steps:
     - name: Checkout code
@@ -70,7 +70,7 @@ jobs:
       id: prepared
       uses: Swatinem/rust-cache@v2
       with:
-        workspaces: hub
+        workspaces: apps/hub
 
     - name: Check code formatting
       run: cargo fmt --check
@@ -91,7 +91,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: web/admin
+        working-directory: apps/web/admin
 
     steps:
     - name: Checkout code
@@ -135,6 +135,6 @@ jobs:
       run: |
         image=ghcr.io/${{ github.repository }}/rustcraft-hub
         hash=$(echo ${GITHUB_SHA} | cut -c1-7)
-        docker build --file hub/Dockerfile --target hub \
+        docker build --file apps/hub/Dockerfile --target hub \
           --build-arg "RUSTCRAFT_HUB_COMMIT=${GITHUB_SHA}" --tag "${image}:dev-${hash}" .
         docker push "${image}:dev-${hash}"

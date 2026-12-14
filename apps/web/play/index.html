@@ -20,15 +20,15 @@
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="icon" type="image/png" sizes="32x32" href="favicon.png">
   <!--
-    The page of the game in a browser (web/play/README.md). tools/dev/web-build.sh copies it into
+    The page of the game in a browser (apps/web/play/README.md). tools/dev/web-build.sh copies it into
     the site and fills the build's files in where `null` stands after `rustcraftBuild =` below.
     All its links are relative, so that the site works under any path (/play/).
   -->
   <style>
     /*
-      Braise, the look of every product of Rustcraft (assets/ui/braise.toml, web/ui/tokens.css),
+      Braise, the look of every product of Rustcraft (assets/ui/braise.toml, apps/web/ui/tokens.css),
       copied here by `just tokens` between the braise markers: this page is plain HTML served beside
-      the site and cannot import web/ui. Edit assets/ui/braise.toml, never the copy.
+      the site and cannot import apps/web/ui. Edit assets/ui/braise.toml, never the copy.
       tools/dev/web-build.sh copies the fonts and the picture beside it.
     */
     @font-face { font-family: 'RustCraft'; font-weight: 100 900; font-display: swap; src: url("rustcraft-regular.woff2") format("woff2"); }
@@ -254,7 +254,7 @@
     let fatal = false;
 
     // --- The crashes sent to the hub, when the player agreed: the game said so and gave the --
-    // --- report to complete in `rustcraftTelemetry` (`client/src/web.rs`, `report_crashes`) ---
+    // --- report to complete in `rustcraftTelemetry` (`crates/client/src/web.rs`, `report_crashes`) ---
     const LOG_LINES = 400;
     const log = [];
     for (const level of ["debug", "log", "info", "warn", "error"]) {

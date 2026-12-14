@@ -1,5 +1,5 @@
 #![enable(implicit_some)]
-// The requests of the bench of /claude (`server/src/agent/bench/mod.rs`, docs/how-to/run-the-claude-bench.md):
+// The requests of the bench of /claude (`crates/server/src/agent/bench/mod.rs`, docs/how-to/run-the-claude-bench.md):
 // each is typed by the player of a world generated from a fixed seed, standing at its origin, as
 // they would type `/claude <prompt>`. Read at each run: editing it builds nothing.
 //

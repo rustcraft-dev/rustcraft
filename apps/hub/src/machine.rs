@@ -1,4 +1,4 @@
-//! The hub's side of `rustcraft-probe` (`hub/probe`): the service of the machine that tells,
+//! The hub's side of `rustcraft-probe` (`apps/hub/probe`): the service of the machine that tells,
 //! read only, its containers and their logs, its disk, memory and load, the sites and the
 //! backups. It serves them on a Unix socket that the hub's container mounts (`--probe-socket`).
 //! Without the socket, the probe is not installed, and the web admin says so: nothing of the

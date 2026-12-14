@@ -7,7 +7,7 @@ extend-exclude = [
     # the speech of the villagers
     "assets/lang/fr.ron",
     "assets/codex/guides/*.fr.md",
-    "web/wiki/src/lib/data/",
+    "apps/web/wiki/src/lib/data/",
     "crates/habitants/src/speech/bank_fr.rs",
     "crates/habitants/src/speech/",
     # Studies and design notes kept as they were written, which quote French
@@ -24,7 +24,7 @@ extend-exclude = [
     "assets/sounds/",
     "assets/music/",
     "assets/fonts/",
-    "client/tests/golden/",
+    "crates/client/tests/golden/",
     # History: an entry is not rewritten after its release
     "CHANGELOG.md",
     "docs/releases/archive/",

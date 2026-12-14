@@ -1,4 +1,4 @@
-//! The account pages of the site (`web/account`, rustcraft.dev/account/): a player logs in with
+//! The account pages of the site (`apps/web/account`, rustcraft.dev/account/): a player logs in with
 //! the game's username and password and sees their account, their friends (`crate::friends`, as
 //! the game's friends panel shows them) and their worlds in the cloud (`crate::cloud`). The staff
 //! go on to the web admin with a ticket (`crate::admin_web::ticket`).

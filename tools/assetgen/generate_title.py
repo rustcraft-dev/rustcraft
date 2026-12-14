@@ -23,7 +23,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "assets/graphics/title.png"
 # The launcher and the websites show the same title
-COPIES = [ROOT / "launcher/assets/title.png", ROOT / "web/ui/assets/title.png"]
+COPIES = [ROOT / "apps/launcher/assets/title.png", ROOT / "apps/web/ui/assets/title.png"]
 SEED = 218
 
 # The letters, 8 cells high, `#` filled

@@ -1,4 +1,4 @@
-//! What the performance report (`client/src/perf_report`) measures in code both sides run: one
+//! What the performance report (`crates/client/src/perf_report`) measures in code both sides run: one
 //! switch for every measure, the timed zones of code (`perf_scope!`), and the name of a message.
 //!
 //! Off, a timed zone costs one atomic read and nothing is stored. On, each zone adds its time to

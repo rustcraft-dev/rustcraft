@@ -701,7 +701,7 @@ mod tests {
         recorder.push_second(s);
         recorder.push_frame(Frame::default());
         session.pull(&recorder);
-        let batch = session.panic_batch("boom".into(), Some("client/src/main.rs:1".into()));
+        let batch = session.panic_batch("boom".into(), Some("crates/client/src/main.rs:1".into()));
         assert!(batch.ended);
         assert_eq!(batch.seconds.len(), 1);
         assert!(batch.minutes.is_empty());

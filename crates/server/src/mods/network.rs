@@ -1,4 +1,4 @@
-//! The interface `network` of the mods (`crates/modapi/wit/modapi.wit`), on a server of the
+//! The interface `network` of the mods (`sdk/modapi/wit/modapi.wit`), on a server of the
 //! official network: a lobby or a game instance (`--realm` of a public kind). The tick never
 //! waits for the hub. A call of a mod checks what it can at once and hands the request to a
 //! thread: one thread per place (`queue`, `to-lobby`), profile or catalogue asked, and a single

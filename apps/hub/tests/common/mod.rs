@@ -200,7 +200,7 @@ impl TestHub {
         relay: Arc<rustcraft_hub::hosting::Relay>,
     ) -> Self {
         let url = std::env::var("HUB_TEST_DATABASE_URL")
-            .expect("HUB_TEST_DATABASE_URL is not set: run hub/scripts/test-db.sh start");
+            .expect("HUB_TEST_DATABASE_URL is not set: run apps/hub/scripts/test-db.sh start");
         let admin_options: PgConnectOptions = url.parse().unwrap();
         let process = format!("hub_test_{}_", std::process::id());
         let database = format!("{process}{}", uuid::Uuid::new_v4().simple());

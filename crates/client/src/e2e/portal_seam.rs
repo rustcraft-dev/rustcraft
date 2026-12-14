@@ -420,8 +420,8 @@ fn difference_image(a: &RgbImage, b: &RgbImage) -> GrayImage {
 }
 
 fn out_dir() -> PathBuf {
-    let dir =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.superpowers/sdd/portals/seam-screens");
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../.superpowers/sdd/portals/seam-screens");
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }

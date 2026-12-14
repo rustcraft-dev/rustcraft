@@ -1,7 +1,7 @@
 //! The sound engine of the game: the sounds and their files (`sounds`), what asks for one
 //! (`playback::PlaySound`), and the mix every sound plays through (`mix`, `voices`), on a bus and
 //! under a limiter. It knows the content of `shared` (a block, a creature), not the client: the
-//! triggers, which read the game and ask for the sounds, are `client/src/audio/`.
+//! triggers, which read the game and ask for the sounds, are `crates/client/src/audio/`.
 
 use bevy::audio::AddAudioSource;
 use bevy::prelude::*;

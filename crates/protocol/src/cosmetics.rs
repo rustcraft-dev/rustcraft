@@ -5,7 +5,7 @@
 //! of the track of a season (`crate::season`).
 //!
 //! The catalogue is here, so that the hub (which keeps what each account owns and wears,
-//! `hub/src/network/workshop.rs`), the server and the client read the same: the client draws a
+//! `apps/hub/src/network/workshop.rs`), the server and the client read the same: the client draws a
 //! cosmetic from its id and its colours, and names it with the keys `cosmetic.<id>` and
 //! `cosmetic.<id>.desc` of the language files. A new one is a line of [`COSMETICS`] and its two
 //! keys.

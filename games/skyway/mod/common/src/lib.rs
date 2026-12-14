@@ -310,7 +310,7 @@ impl Map {
         self.marks[name]
     }
 
-    /// The map as the server reads it (`server/src/world/saved_map.rs`).
+    /// The map as the server reads it (`crates/server/src/world/saved_map.rs`).
     pub fn to_ron(&self) -> String {
         let mut out = String::new();
         out.push_str("// A module of The Skyway, built by its common crate (`module`):\n");
@@ -379,7 +379,7 @@ pub fn module(section: usize, variant: usize) -> Map {
 }
 
 /// A module's reference runs (`games/skyway/runs/`, replayed by
-/// `server/tests/skyway_runs.rs`): the [`fingerprint`] of the map they were recorded on, and the
+/// `crates/server/tests/skyway_runs.rs`): the [`fingerprint`] of the map they were recorded on, and the
 /// inputs of [`RUN_TICK_MS`] its normal and its expert line took from the `start` mark to the
 /// checkpoint's zone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -420,7 +420,7 @@ pub fn transition_inputs_of(sections: usize) -> u32 {
 }
 
 /// The reference times of the course of `variants`, in ms: along the normal lines, and along the
-/// expert lines, each faster than its module's normal line (`server/tests/skyway_runs.rs`).
+/// expert lines, each faster than its module's normal line (`crates/server/tests/skyway_runs.rs`).
 pub fn reference_ms(variants: &[usize; SECTIONS]) -> [u64; 2] {
     let mut inputs = [transition_inputs(); 2];
     for (section, &variant) in variants.iter().enumerate() {

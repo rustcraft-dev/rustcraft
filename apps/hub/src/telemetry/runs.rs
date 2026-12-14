@@ -636,10 +636,13 @@ mod tests {
 
     #[test]
     fn the_same_crash_of_two_builds_and_two_moments_has_one_signature() {
-        let one = panicked("client/src/a.rs:10:3", "index 5 out of 4 at 0x7f3a\nmore");
-        let two = panicked("client/src/a.rs:99:8", "index 12 out of 7 at 0x11");
+        let one = panicked(
+            "crates/client/src/a.rs:10:3",
+            "index 5 out of 4 at 0x7f3a\nmore",
+        );
+        let two = panicked("crates/client/src/a.rs:99:8", "index 12 out of 7 at 0x11");
         assert_eq!(signature(&one), signature(&two));
-        let other = panicked("client/src/b.rs:10:3", "index 5 out of 4 at 0x7f3a");
+        let other = panicked("crates/client/src/b.rs:10:3", "index 5 out of 4 at 0x7f3a");
         assert_ne!(signature(&one), signature(&other));
 
         let signal = |address: &str, frames: &[&str]| RunReport {

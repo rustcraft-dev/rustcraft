@@ -249,7 +249,7 @@ fn a_ship_pushed_off_its_middle_keeps_its_attitude() {
 
 /// The Sparrow in `chunks` at `at`, its tanks full.
 fn sparrow(chunks: &mut ChunkMap, at: Vec3) {
-    let text = include_str!("../../../assets/vehicles/sparrow.ron");
+    let text = include_str!("../../../../assets/vehicles/sparrow.ron");
     let blocks = Blueprint::parse(text).unwrap().blocks().unwrap();
     let mut vehicle = Vehicle::from_blocks(blocks, VehiclePose::at(at));
     vehicle.set_ergol(shared::vehicles::ergol::capacity(&vehicle));
@@ -464,7 +464,7 @@ fn a_rocket_of_stages_climbs_on_its_boosters_then_drops_them_and_its_first_stage
     );
     chunks.set_vault(Vault::new(400, 1500));
     chunks.take_changed_blocks();
-    let text = include_str!("../../../assets/vehicles/condor.ron");
+    let text = include_str!("../../../../assets/vehicles/condor.ron");
     let blocks = Blueprint::parse(text).unwrap().blocks().unwrap();
     let mut vehicle = Vehicle::from_blocks(blocks, VehiclePose::at(Vec3::new(0.0, 9.0, 0.0)));
     assert!(vehicle.take_refused().is_empty());

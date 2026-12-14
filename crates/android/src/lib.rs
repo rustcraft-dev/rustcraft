@@ -1,5 +1,5 @@
-//! The game on Android (`android/README.md`). `#[bevy_main]` makes `android_main`, which the
-//! activity of `android/` (a GameActivity) calls on a thread of its own; it runs `main` below, as
+//! The game on Android (`apps/android/README.md`). `#[bevy_main]` makes `android_main`, which the
+//! activity of `apps/android/` (a GameActivity) calls on a thread of its own; it runs `main` below, as
 //! the desktop's binary (`crates/game`) runs its own: the client, with the server it embeds for
 //! solo worlds.
 //!

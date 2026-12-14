@@ -9,7 +9,7 @@
 //! The three are blocks of the signal (`signal::SignalKind`): a funnel or a conveyor that
 //! receives the signal stops (`signal::state::LOCKED`), a harvester reaps as an ejector throws.
 //! Their state is in their block, the items a funnel holds in its `Container`, so that all of it
-//! is saved with the world. The server moves the items (`server/src/world/logistics.rs`), at
+//! is saved with the world. The server moves the items (`crates/server/src/world/logistics.rs`), at
 //! most `MAX_TRANSFERS` a tick; a player on a conveyor is carried by the movement both sides
 //! simulate (`conveyor_push`).
 

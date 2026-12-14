@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the game for a browser page into a site folder, ready to be served under any path
-# (`/play/`): its links are relative (web/play/README.md).
+# (`/play/`): its links are relative (apps/web/play/README.md).
 #
 #   tools/dev/web-build.sh [--release | --dist] [--out DIR]   build into DIR (target/web-site)
 #   tools/dev/web-build.sh --check [--quiet]         cargo check of the page's crates for wasm32
@@ -8,14 +8,14 @@
 # The build: `crates/web` for wasm32-unknown-unknown (the `play` profile, `--release` for a
 # release), bound to the page by the wasm-bindgen CLI, which must be the version of the
 # wasm-bindgen crate in Cargo.lock; the asset pack of assets/ (tools/dev/web-pack.py);
-# web/play/index.html with the names and sizes of those files, and its pictures. The module and
+# apps/web/play/index.html with the names and sizes of those files, and its pictures. The module and
 # the pack are named after a hash of their bytes, so that a browser may keep them for good;
 # index.html names them.
 #
 # --dist is the build of rustcraft.dev/play, which the CI makes (.github/workflows/web.yml): the
 # `web-release` profile (Cargo.toml), the module optimized again by wasm-opt (binaryen), and a
 # brotli and a gzip copy of the module, its glue and the pack, which Caddy serves to the
-# browsers that take them (web/play/README.md, "Deploy"). It takes long: brotli -q 11 alone is
+# browsers that take them (apps/web/play/README.md, "Deploy"). It takes long: brotli -q 11 alone is
 # minutes.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -102,12 +102,12 @@ pack="$(python3 tools/dev/web-pack.py assets "$staging")"
 cp assets/icons/hicolor/scalable/apps/rustcraft.svg "$staging/favicon.svg"
 cp assets/icons/hicolor/32x32/apps/rustcraft.png "$staging/favicon.png"
 cp assets/graphics/title.png "$staging/"
-# The loading screen of Braise: a picture of the game behind it, and the fonts of web/ui
-cp launcher/assets/terrain.jpg "$staging/loading.jpg"
-cp web/ui/assets/fonts/rustcraft-regular.woff2 web/ui/assets/fonts/rustcraft-accents.woff2 "$staging/"
-# what a phone keeps when the page is added to its home screen: the manifest (web/play/README.md,
+# The loading screen of Braise: a picture of the game behind it, and the fonts of apps/web/ui
+cp apps/launcher/assets/terrain.jpg "$staging/loading.jpg"
+cp apps/web/ui/assets/fonts/rustcraft-regular.woff2 apps/web/ui/assets/fonts/rustcraft-accents.woff2 "$staging/"
+# what a phone keeps when the page is added to its home screen: the manifest (apps/web/play/README.md,
 # "On a phone") and its icons, the 256 px one also as the icon of iOS
-cp web/play/manifest.webmanifest "$staging/"
+cp apps/web/play/manifest.webmanifest "$staging/"
 cp assets/icons/hicolor/256x256/apps/rustcraft.png "$staging/icon-256.png"
 cp assets/icons/hicolor/512x512/apps/rustcraft.png "$staging/icon-512.png"
 
@@ -122,9 +122,9 @@ build = {
     "packSize": os.path.getsize(os.path.join(site, pack)),
     "commit": commit,
 }
-page = open("web/play/index.html").read()
+page = open("apps/web/play/index.html").read()
 marker = "const rustcraftBuild = null;"
-assert page.count(marker) == 1, "web/play/index.html: the build's marker is missing"
+assert page.count(marker) == 1, "apps/web/play/index.html: the build's marker is missing"
 page = page.replace(marker, f"const rustcraftBuild = {json.dumps(build)};")
 open(os.path.join(site, "index.html"), "w").write(page)
 EOF

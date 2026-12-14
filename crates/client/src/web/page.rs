@@ -1,5 +1,5 @@
 //! What a browser does differently from a window of the desktop, and the game's answers
-//! (`web/play/README.md`, "The page around the game").
+//! (`apps/web/play/README.md`, "The page around the game").
 //!
 //! - **The pointer lock.** A browser grants it after a click on the page only, and takes it back
 //!   on Escape, which it keeps for itself. A click on the game while it wants the cursor locked

@@ -1,11 +1,11 @@
 // The games of the official network, read when the site is built: each game's manifest
 // (`games/<id>/pack.toml`: its name and summary) and the hub's built-in catalogue
-// (`hub/network.example.toml`: the players a round needs and takes, the order of the games, the
+// (`apps/hub/network.example.toml`: the players a round needs and takes, the order of the games, the
 // coins of a round). What the release notes said of each game comes from `docs/releases/`.
 import { parseToml, type Table, type Value } from './toml.ts';
 
-const ROOT = '../../../../../';
-const packs = import.meta.glob('../../../../../games/*/pack.toml', {
+const ROOT = '../../../../../../';
+const packs = import.meta.glob('../../../../../../games/*/pack.toml', {
 	query: '?raw',
 	import: 'default',
 	eager: true
@@ -15,7 +15,7 @@ const catalogue = import.meta.glob('../../../../../hub/network.example.toml', {
 	import: 'default',
 	eager: true
 }) as Record<string, string>;
-const releases = import.meta.glob('../../../../../docs/releases/*.md', {
+const releases = import.meta.glob('../../../../../../docs/releases/*.md', {
 	query: '?raw',
 	import: 'default',
 	eager: true

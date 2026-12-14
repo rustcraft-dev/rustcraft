@@ -119,9 +119,9 @@ jobs:
           echo "::error::launcher_index.py counts the protocol $counted, the build $protocol_id $protocol_hash"
           exit 1
         fi
-        world_format=$(sed -nE 's/^pub const FORMAT_VERSION: u32 = ([0-9]+);/\1/p' shared/src/world/meta.rs)
+        world_format=$(sed -nE 's/^pub const FORMAT_VERSION: u32 = ([0-9]+);/\1/p' crates/shared/src/world/meta.rs)
         if [ -z "$world_format" ]; then
-          echo "::error::No FORMAT_VERSION in shared/src/world/meta.rs: say where it went here"
+          echo "::error::No FORMAT_VERSION in crates/shared/src/world/meta.rs: say where it went here"
           exit 1
         fi
         {

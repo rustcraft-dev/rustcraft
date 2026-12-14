@@ -4,7 +4,7 @@ sixteenth of a block. White thermal panels, graphite structure, burnt orange, co
 the cyan of electricity wherever the current goes. Deterministic.
 
 A model's frame is `ship_modules.voxel`'s: `y` out of the block the module is put against. Its
-nodes are read by name by `client/src/vehicles/modules.rs`: `hull` stands still, `bell` follows
+nodes are read by name by `crates/client/src/vehicles/modules.rs`: `hull` stands still, `bell` follows
 the gimbal, `heat` glows with the fire, `live` with the power, `fold*` unfold, `glass` is glass,
 `curtain` is of the air a field holds.
 
@@ -469,7 +469,7 @@ def nose_cone():
     return "nose_cone", {"hull": h}
 
 
-# the three screens before a pilot (`client/src/vehicles/cockpit.rs`): how far they are from its
+# the three screens before a pilot (`crates/client/src/vehicles/cockpit.rs`): how far they are from its
 # eye, how far under the horizon, how far apart about it, in degrees, and half their size
 EYE, SCREEN_FAR, SCREEN_DOWN, SCREEN_APART, SCREEN = (0, 8, 15.2), 24, 25, 30, (5.2, 3.9)
 

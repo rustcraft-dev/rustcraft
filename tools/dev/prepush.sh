@@ -5,11 +5,11 @@
 # changed since origin/main. `just prepush` runs it; `just install-hooks` makes git run it before each push
 # (skipped by `git push --no-verify`).
 #
-# Clippy runs on the root workspace when a crate of it changed (shared, server, client, crates/,
+# Clippy runs on the root workspace when a crate of it changed (crates/,
 # Cargo.*, .cargo/), with `cargo check` of the browser's build (`tools/dev/web-build.sh --check`,
-# web/play/README.md; not for a change of server/ alone, which it does not build) and of
+# apps/web/play/README.md; not for a change of crates/server/ alone, which it does not build) and of
 # Android's where the NDK is (`tools/dev/android.sh check`,
-# android/README.md), and on the hub's when hub/ changed; a change of assets/, games/ or docs/
+# apps/android/README.md), and on the hub's when apps/hub/ changed; a change of assets/, games/ or docs/
 # only needs the formatting. PREPUSH_RUNNER, when set, prefixes the cargo commands (a wrapper
 # that queues or limits the builds of a machine, for instance).
 set -euo pipefail
@@ -32,16 +32,17 @@ python3 tools/dev/tokens.py --check || failed=1
 
 step "cargo fmt --check (root)"
 cargo fmt --all -- --check || { failed=1; echo "prepush: run cargo fmt --all" >&2; }
-if [ -d hub ]; then
+if [ -d apps/hub ]; then
     step "cargo fmt --check (hub)"
-    (cd hub && cargo fmt --check) || { failed=1; echo "prepush: run cargo fmt in hub/" >&2; }
+    (cd apps/hub && cargo fmt --check) || { failed=1; echo "prepush: run cargo fmt in apps/hub/" >&2; }
 fi
 
-if grep -qE '^(shared|server|client|crates)/|^Cargo\.(toml|lock)$|^\.cargo/|^rust-toolchain\.toml$' <<< "$changed"; then
+if grep -qE '^crates/|^Cargo\.(toml|lock)$|^\.cargo/|^rust-toolchain\.toml$' <<< "$changed"; then
     step "cargo clippy (root workspace)"
     "${runner[@]}" tools/dev/cargo.sh clippy --workspace --all-targets --quiet -- -D warnings || failed=1
-    # the browser's build is the client alone: a change of server/ only leaves it as it was
-    if grep -qE '^(shared|client|crates)/|^Cargo\.(toml|lock)$|^\.cargo/|^rust-toolchain\.toml$' <<< "$changed"; then
+    # the browser's build is the client alone: a change of crates/server/ only leaves it as it was
+    if grep -E '^crates/|^Cargo\.(toml|lock)$|^\.cargo/|^rust-toolchain\.toml$' <<< "$changed" |
+        grep -qvE '^crates/server/'; then
         step "cargo check for the browser (wasm32)"
         if rustup target list --installed 2>/dev/null | grep -qx wasm32-unknown-unknown; then
             "${runner[@]}" tools/dev/web-build.sh --check --quiet || failed=1
@@ -53,9 +54,9 @@ if grep -qE '^(shared|server|client|crates)/|^Cargo\.(toml|lock)$|^\.cargo/|^rus
     step "cargo check for Android (arm64)"
     "${runner[@]}" tools/dev/android.sh check --quiet --optional || failed=1
 fi
-if grep -qE '^hub/.*\.(rs|toml)$|^hub/Cargo\.lock$' <<< "$changed"; then
+if grep -qE '^apps/hub/.*\.(rs|toml)$|^apps/hub/Cargo\.lock$' <<< "$changed"; then
     step "cargo clippy (hub)"
-    (cd hub && "${runner[@]}" ../tools/dev/cargo.sh clippy --workspace --all-targets --quiet -- -D warnings) || failed=1
+    (cd apps/hub && "${runner[@]}" ../../tools/dev/cargo.sh clippy --workspace --all-targets --quiet -- -D warnings) || failed=1
 fi
 
 if [ "$failed" -ne 0 ]; then

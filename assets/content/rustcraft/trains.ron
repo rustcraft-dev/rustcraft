@@ -1,7 +1,7 @@
 // The trains (`docs/rfcs/trains.md`). The tracks are curves over the blocks, not blocks
-// (`shared/src/world/track.rs`): the track layer lays them, on a bed of ballast. A car is a
+// (`crates/shared/src/world/track.rs`): the track layer lays them, on a bed of ballast. A car is a
 // vehicle of ordinary blocks on bogies; it couples by its couplers, and the boiler drives it
-// (`server/src/trains`). The crates hold the ready cars of `assets/trains`.
+// (`crates/server/src/trains`). The crates hold the ready cars of `assets/trains`.
 (
     blocks: {
         "ballast": (hardness: 0.9, tools: [Shovel], density: 1.6),

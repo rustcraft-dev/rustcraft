@@ -377,7 +377,7 @@ fn log_filter(spans_wanted: bool) -> String {
 /// at the root of the repository under `cargo run`. A release has no `assets/` beside `bin/`.
 fn data_folder(base_path: &Path) -> &'static str {
     const RELEASE: &str = "../data";
-    const SOURCE_TREE: &str = "../assets";
+    const SOURCE_TREE: &str = "../../assets";
     if base_path.join(SOURCE_TREE).is_dir() {
         SOURCE_TREE
     } else {

@@ -869,7 +869,7 @@ const PROBE_TEXTURES: &str = "bevy_pbr::atmosphere::environment::AtmosphereProbe
 /// and the map was drawn with the old ones, as they were when the sky went off: the chunks
 /// faded into a sky of dusk at noon. It takes them anew while the player's camera is alone with
 /// an atmosphere (`settle_the_sky`, `give_portal_cameras_the_sky`). The name needs Bevy's
-/// `debug` feature, which `client/Cargo.toml` asks of `bevy_utils`. Only the player's camera has
+/// `debug` feature, which `crates/client/Cargo.toml` asks of `bevy_utils`. Only the player's camera has
 /// an `AtmosphereEnvironmentMapLight` here; on a `LightProbe` entity, which never has an
 /// `ExtractedAtmosphere`, Bevy would make the tables again every frame.
 fn forget_the_sky_tables_while_off(
@@ -2132,7 +2132,7 @@ mod tests {
     /// `forget_the_sky_tables_while_off`): another version needs them looked at again.
     #[test]
     fn the_sky_rests_on_the_internals_of_bevy_0_19_1() {
-        let lock = include_str!("../../../../Cargo.lock");
+        let lock = include_str!("../../../../../Cargo.lock");
         assert!(
             lock.contains("name = \"bevy_pbr\"\nversion = \"0.19.1\"")
                 && lock.contains("name = \"bevy_render\"\nversion = \"0.19.1\""),

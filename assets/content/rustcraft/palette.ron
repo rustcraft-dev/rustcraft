@@ -2,11 +2,11 @@
 // folder is read at start, and again once one is saved (or on `/reload`), by the server, which
 // sends the content to its players; a set of files with an error changes nothing, and the error
 // goes to the log and to the chat. The fields, and their defaults, are those of `BlockDef` and
-// `ItemDef` in `shared/src/content/files.rs`. A block or an item is defined in one file only.
+// `ItemDef` in `crates/shared/src/content/files.rs`. A block or an item is defined in one file only.
 //
 // The palette of the builder: the logs and planks of each wood with their slabs, stairs, doors,
 // trapdoors and fence gates, and the slabs, stairs, low walls, polished and chiseled blocks of each
-// rock. Each family is written once for its members (`shared/src/content/families.rs`): a new
+// rock. Each family is written once for its members (`crates/shared/src/content/families.rs`): a new
 // wood is a word in the list of the woods, and its textures (`<Wood>Log`, `<Wood>LogTop`,
 // `<Wood>Planks`, `<Wood>Door`, `<Wood>DoorTop`, `<Wood>Trapdoor`), and nothing else: the recipe
 // of its planks is the family's too. The five woods that are older write that recipe in

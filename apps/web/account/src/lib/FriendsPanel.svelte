@@ -1,5 +1,5 @@
 <!--
-	The friends, as the game's friends panel shows them (client/src/ui/menus/friends.rs): the field
+	The friends, as the game's friends panel shows them (crates/client/src/ui/menus/friends.rs): the field
 	that sends a request, the tabs Friends, Requests and Blocked, and a row per player with its dot,
 	where it is and what is done most on the row itself; the other actions unfold on the row.
 	Joining and inviting stay in the game.

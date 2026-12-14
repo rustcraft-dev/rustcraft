@@ -1,5 +1,5 @@
 // The ether runes and the light tether of the mobility (`docs/rfcs/mobility.md`, lot 7). Their
-// behaviour is the engine's (`shared/src/players/ether.rs`, `shared/src/players/grapple.rs`):
+// behaviour is the engine's (`crates/shared/src/players/ether.rs`, `crates/shared/src/players/grapple.rs`):
 // worn in the active accessory slot, a rune cast by its key (V) casts its passage spell, then rests
 // for its cooldown; the light tether throws its hook by that key. Accessories, they do not wear.
 //

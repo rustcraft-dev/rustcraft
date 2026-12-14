@@ -354,7 +354,7 @@
             category: Materials,
         ),
         // two claws and leather: a passive accessory that climbs any wall as the ice axes do
-        // (shared/src/players/ice_axes.rs)
+        // (crates/shared/src/players/ice_axes.rs)
         "abyss_climbing_claws": (
             name: (en: "Climbing Claws", fr: "Griffes d’escalade"),
             stack: 1,

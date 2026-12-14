@@ -19,7 +19,7 @@ max_render_distance = 12
 max_players = 10
 
 # Slot n publishes UDP base_port + 2n (game) and base_port + 2n + 1 (status), on IPv4 and IPv6
-# (the worlds answer over IPv4 only for now: hub/README.md, "Realm agent").
+# (the worlds answer over IPv4 only for now: apps/hub/README.md, "Realm agent").
 # Both must be the hub's --realm-base-port and --realm-slots.
 base_port = 25000
 slots = 20
@@ -35,7 +35,7 @@ archive_days = 30
 logs_dir = "/var/log/rustcraft-realms"
 log_days = 14
 
-# The realms of the official network (hub/README.md, "Official network"): a lobby, and the games
+# The realms of the official network (apps/hub/README.md, "Official network"): a lobby, and the games
 # players join from it. They save nothing, so they have no volume. What a profile leaves out is
 # the value of a hosted world above.
 #

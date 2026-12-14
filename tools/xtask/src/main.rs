@@ -67,7 +67,7 @@ Tasks:
 
   docs [--check]
       Writes the generated pages of docs/reference/: cli.md (the options of the game and of
-      the server, from their clap Args), modapi.md (from crates/modapi/wit/modapi.wit) and
+      the server, from their clap Args), modapi.md (from sdk/modapi/wit/modapi.wit) and
       commands.md (through a test of the server, which builds the server's tests). --check
       fails when cli.md or modapi.md differs from the code, and writes nothing; commands.md
       is checked by that test of the server.

@@ -93,7 +93,7 @@ fn folders(place: &str) -> (std::path::PathBuf, std::path::PathBuf) {
             .join("graphics/panorama")
             .join(place),
         Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../target/ui-snapshots/panorama")
+            .join("../../target/ui-snapshots/panorama")
             .join(place),
     )
 }

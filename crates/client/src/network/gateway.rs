@@ -1,5 +1,5 @@
 //! The hub's gateway, through which the game in a browser page reaches the game servers
-//! (hub/README.md, "The gateway"): a WebSocket at `<hub>/v1/gateway?to=<host>:<port>`, whose
+//! (apps/hub/README.md, "The gateway"): a WebSocket at `<hub>/v1/gateway?to=<host>:<port>`, whose
 //! first message is the session of the account (`{"session": …}`), answered `{"ok":true}`, then
 //! one binary message per UDP datagram each way. The netcode of the game crosses it unchanged.
 //!
@@ -20,7 +20,7 @@ use rustcraft_protocol::relay::{Packet, PacketKind, RelayToken};
 use super::address::parse_server_address;
 use super::session::SessionOrigin;
 
-/// The close codes of the gateway (hub/README.md, "The gateway").
+/// The close codes of the gateway (apps/hub/README.md, "The gateway").
 pub mod close {
     /// No datagram either way for the idle time of the gateway.
     pub const IDLE: u16 = 4000;

@@ -1,6 +1,6 @@
-# The machine's probe (hub/probe): tells the hub, read only, its containers and their logs, its
+# The machine's probe (apps/hub/probe): tells the hub, read only, its containers and their logs, its
 # disk, memory and load, the sites and the backups, on /run/rustcraft-probe/probe.sock, which
-# the hub's container mounts. Installed by hub/README.md, "The machine's probe".
+# the hub's container mounts. Installed by apps/hub/README.md, "The machine's probe".
 #
 # It runs as root for Docker's socket (root:docker 0660) and the backups folder (root, 0700), but
 # with no capability at all: root's files are open to it as their owner, nothing else is. Its
@@ -8,7 +8,7 @@
 # It reads the sites over the internet, and serves nothing on the network.
 [Unit]
 Description=Rustcraft: the machine's probe for the hub (read only)
-Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/hub/README.md
+Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/apps/hub/README.md
 After=docker.service network-online.target
 Wants=network-online.target docker.service
 

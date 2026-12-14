@@ -598,7 +598,7 @@ fn let_go_of_the_buttons(mut interactions: Query<&mut Interaction>) {
 /// The schedule that spawns the HUD: the reticle, the panel at the bottom with the hotbar and the
 /// inventory, the bars over it, the item browser, the top right column with the minimap and the
 /// FPS counter, and the debug overlays. Run on entering a world by `spawn_hud`; the hot patching
-/// runs it again to rebuild the HUD with the patched code (`client/src/hot.rs`). Its systems only
+/// runs it again to rebuild the HUD with the patched code (`crates/client/src/hot.rs`). Its systems only
 /// spawn: what must be reset for a new world is reset in `OnEnter(GameState::Game)`.
 #[derive(ScheduleLabel, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SpawnHud;

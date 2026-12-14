@@ -37,7 +37,7 @@ threads-required = 1
 
 # A test of `e2e` runs clients that draw with lavapipe on threads of their own: it takes two
 # places, so that at most half the cores run clients at once, as the harness allows within one
-# process (`max_clients` in client/src/e2e/harness.rs; nextest runs each test in its own
+# process (`max_clients` in crates/client/src/e2e/harness.rs; nextest runs each test in its own
 # process, where that limit no longer holds). The overrides of the default profile hold in all
 # of them.
 [[profile.default.overrides]]

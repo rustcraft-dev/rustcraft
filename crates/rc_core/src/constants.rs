@@ -48,7 +48,7 @@ pub const fn fixed_step_ms(step: u64) -> u64 {
     (step + 1) * ms_per_three / 3 - step * ms_per_three / 3
 }
 /// Length of a day and night cycle: twenty minutes, as in Minecraft. A cycle starts at sunset,
-/// so its first half is the night (`client/src/world/celestial.rs`). Bump `PROTOCOL_ID` with
+/// so its first half is the night (`crates/client/src/world/celestial.rs`). Bump `PROTOCOL_ID` with
 /// it: a client and a server must see the sun at the same place.
 pub const DAY_DURATION_IN_TICKS: u64 = TICKS_PER_SECOND * 60 * 20;
 /// When the sun is at its highest, counted from the start of a cycle.

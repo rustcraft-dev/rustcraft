@@ -1,7 +1,7 @@
 // The parts of the space ships (`docs/rfcs/space-living.md`, 5.2): rockets are vehicles
-// (`vehicles.ron`, `docs/rfcs/vehicles.md`) with these parts, which `shared/src/vehicles/parts.rs`
-// and `server/src/vehicles/forces.rs` give their forces. The rocket nozzle burns the ergol of the
-// ship's ergol tanks (`shared/src/vehicles/ergol.rs`), which the still distils from what the
+// (`vehicles.ron`, `docs/rfcs/vehicles.md`) with these parts, which `crates/shared/src/vehicles/parts.rs`
+// and `crates/server/src/vehicles/forces.rs` give their forces. The rocket nozzle burns the ergol of the
+// ship's ergol tanks (`crates/shared/src/vehicles/ergol.rs`), which the still distils from what the
 // ground gives (`distilling`). Every recipe takes only what the ground gives.
 (
     blocks: {
@@ -17,7 +17,7 @@
         // a furnace that distils (`distilling` below) instead of smelting
         "still": (hardness: 3.5, tools: [Pickaxe], needs_tool: (kind: Pickaxe, level: 0), usable: true, faces: (sides: "Still", top: "StillTop", bottom: "StillTop", front: "StillFront")),
         // the modules: each is the core of one that spans several blocks of a vehicle
-        // (`shared/src/vehicles/modules.rs`), drawn by its model; on the ground, its crate
+        // (`crates/shared/src/vehicles/modules.rs`), drawn by its model; on the ground, its crate
         "heavy_engine": (hardness: 3.0, tools: [Pickaxe], density: 20.0, power: (watts: 16000), faces: (all: "ShipCrate")),
         "main_engine": (hardness: 3.0, tools: [Pickaxe], density: 8.0, power: (watts: 4000), faces: (all: "ShipCrate")),
         "ion_drive": (hardness: 3.0, tools: [Pickaxe], density: 6.0, power: (watts: 20000), faces: (all: "ShipCrate")),
@@ -50,17 +50,17 @@
         "cargo_hold": (hardness: 3.0, tools: [Pickaxe], density: 8.0, usable: true, container: true, faces: (all: "ShipCrate")),
         "cargo_bay": (look: Decoration, hardness: 3.0, tools: [Pickaxe], density: 0.35, drops: [], usable: true, container: true, faces: (all: "ShipCrate")),
         "connector": (hardness: 3.0, tools: [Pickaxe], density: 4.0, usable: true, faces: (all: "ShipCrate")),
-        // the base's side of a connector (`shared/src/vehicles/links.rs`)
+        // the base's side of a connector (`crates/shared/src/vehicles/links.rs`)
         "pipe": (look: Decoration, hardness: 1.0, tools: [Pickaxe], density: 1.0, collision: Aabb((min: (0.25, 0.25, 0.25), max: (0.75, 0.75, 0.75))), outline: Aabb((min: (0.25, 0.25, 0.25), max: (0.75, 0.75, 0.75))), faces: (all: "Pipe")),
         "accumulator": (hardness: 3.5, tools: [Pickaxe], density: 40.0, power: (watts: 400000, capacity: 24000), faces: (all: "Accumulator", top: "AccumulatorTop", bottom: "AccumulatorTop", front: "AccumulatorFront0")),
         // the rest of a module's cells, not drawn: the module breaks as one, and drops its core
         "module_frame": (look: Decoration, hardness: 3.0, tools: [Pickaxe], density: 0.35, drops: [], faces: (all: "ShipCrate")),
-        // what is left of the skin of a module that burst in a crash (`server/src/vehicles/crash.rs`)
+        // what is left of the skin of a module that burst in a crash (`crates/server/src/vehicles/crash.rs`)
         "hull_plate": (hardness: 2.0, tools: [Pickaxe], density: 1.0, faces: (all: "HullPlate")),
         // the field of air of an opening (an airlock's, a docking port's), which one walks through
-        // and which holds the air while it has power (`shared/src/world/rooms.rs`)
+        // and which holds the air while it has power (`crates/shared/src/world/rooms.rs`)
         "air_curtain": (look: Decoration, hardness: 3.0, density: 0.01, drops: [], collision: None, outline: None, faces: (all: "ShipCrate")),
-        // builds a ship from a plan, in front of it (`server/src/vehicles/gantry.rs`)
+        // builds a ship from a plan, in front of it (`crates/server/src/vehicles/gantry.rs`)
         "ship_gantry": (hardness: 3.5, tools: [Pickaxe], usable: true, faces: (sides: "ShipGantry", top: "ShipGantryTop", bottom: "ShipGantryTop", front: "ShipGantryFront")),
     },
     items: {

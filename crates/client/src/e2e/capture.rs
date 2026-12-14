@@ -33,7 +33,7 @@ const MAX_FRAMES: usize = 500;
 /// welcome in a file name, is the folder.
 fn snapshot_path(test: &str, name: &str, width: u32, height: u32) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../target/ui-snapshots")
+        .join("../../target/ui-snapshots")
         .join(test.replace("::", "__"))
         .join(format!("{name}_{width}x{height}.png"))
 }

@@ -1,6 +1,6 @@
 // The parts of the vehicles (`docs/rfcs/vehicles.md`). A vehicle is a grid of ordinary blocks
-// moved by the server's physics; these blocks put forces on it (`shared/src/vehicles/parts.rs`,
-// `server/src/vehicles/forces.rs`). The Core placed in the world makes a vehicle of itself.
+// moved by the server's physics; these blocks put forces on it (`crates/shared/src/vehicles/parts.rs`,
+// `crates/server/src/vehicles/forces.rs`). The Core placed in the world makes a vehicle of itself.
 // `density` (water is 1) weighs each block of a vehicle.
 (
     blocks: {

@@ -2,7 +2,7 @@
 //! systems (`timing`, `systems`, `render_trace`), the last minutes kept (`recorder`, `log`), their
 //! words and their files (`report`, `report_file`), and what telemetry sends of them
 //! (`telemetry`). The client reads its world into the recorder, asks for the reports and talks to
-//! the hub (`client/src/perf_report/`); nothing here knows the client nor `shared`.
+//! the hub (`crates/client/src/perf_report/`); nothing here knows the client nor `shared`.
 
 // The long `json!` objects of the report overflow the default limit
 #![recursion_limit = "256"]

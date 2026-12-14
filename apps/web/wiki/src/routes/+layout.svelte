@@ -104,7 +104,7 @@
 
 <style>
 	/*
-	 * The names the wiki's pages used, mapped to the game's look of web/ui/tokens.css (which
+	 * The names the wiki's pages used, mapped to the game's look of apps/web/ui/tokens.css (which
 	 * already aliases --fg, --surface, --rust, --rust-deep, --good and --bad): a slot is the
 	 * game's, a dark face between its dark and its light bevel.
 	 */

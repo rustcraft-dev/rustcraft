@@ -5,7 +5,7 @@
 #   tools/dev/mod-dev.sh PACK
 #
 # Builds `PACK` once with `tools/dev/build-mods.sh --dev`, then again at each change under the
-# pack's `mod/`, `crates/modapi/` or `crates/minigame-kit/`. Changes saved during a build make one
+# pack's `mod/`, `sdk/modapi/` or `sdk/minigame-kit/`. Changes saved during a build make one
 # more build. Each build writes how it went to `<pack folder>/build-status.txt`: `ok`, or
 # `failed` and the first error of the compiler, which a game on the bench shows
 # (`docs/MINIGAMES.md`, "The bench").
@@ -22,7 +22,7 @@ fi
 
 sources=
 for manifest in assets/content/*/mod/Cargo.toml games/*/mod/Cargo.toml \
-    server/tests/fixtures/packs/*/mod/Cargo.toml; do
+    crates/server/tests/fixtures/packs/*/mod/Cargo.toml; do
     folder="${manifest%/mod/Cargo.toml}"
     if [ -f "$manifest" ] && [ "${folder##*/}" = "$pack" ]; then
         sources="$folder/mod"
@@ -48,7 +48,7 @@ build() {
     if tools/dev/build-mods.sh --dev "$pack" 2>&1 | tee "$log"; [ "${PIPESTATUS[0]}" -eq 0 ]; then
         took=$((($(date +%s%N) - started) / 1000000))
         write_status ok "$took ms"
-        echo "mod-dev: $pack built in $took ms, waiting for a change under $sources, crates/modapi or crates/minigame-kit"
+        echo "mod-dev: $pack built in $took ms, waiting for a change under $sources, sdk/modapi or sdk/minigame-kit"
     else
         # the first error of the compiler, and the place it names
         write_status failed "$(grep -m1 -A4 -E '^error(\[|:)' "$log" | grep -v '^ *|$' | head -4)"
@@ -60,7 +60,7 @@ build
 # One line per change; those that come while a build runs wait in the pipe, and are taken
 # together after it.
 inotifywait -m -r -q -e close_write,move,create,delete --exclude '/target/' \
-    "$sources" crates/modapi crates/minigame-kit |
+    "$sources" sdk/modapi sdk/minigame-kit |
     while read -r _; do
         while read -r -t 0.2 _; do :; done
         build

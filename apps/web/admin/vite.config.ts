@@ -13,7 +13,7 @@ export default defineConfig({
 
 			// One page for every route: the hub serves index.html for any path under /admin/ that
 			// has no file, and the app routes in the browser.
-			// The look shared with the other sites (web/ui/README.md)
+			// The look shared with the other sites (apps/web/ui/README.md)
 			alias: { $ui: '../ui' },
 
 			adapter: adapter({ fallback: 'index.html' }),
@@ -40,7 +40,7 @@ export default defineConfig({
 			}
 		})
 	],
-	// web/ui lies outside this folder: its imports of svelte are this site's
+	// apps/web/ui lies outside this folder: its imports of svelte are this site's
 	resolve: { dedupe: ['svelte'] },
 	server: { fs: { allow: ['..'] } },
 	build: {

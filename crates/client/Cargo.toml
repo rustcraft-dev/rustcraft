@@ -28,17 +28,17 @@ fontique.workspace = true
 parley.workspace = true
 shared = { path = "../shared" }
 # The files written whole or not at all (`atomic_write`)
-rc_core = { path = "../crates/rc_core" }
+rc_core = { path = "../rc_core" }
 # The sound engine, which the triggers of `audio/` ask for sounds
-rc_audio = { path = "../crates/rc_audio" }
+rc_audio = { path = "../rc_audio" }
 # The performance report but what reads the game for it (`perf_report/`)
-rc_perf = { path = "../crates/rc_perf" }
+rc_perf = { path = "../rc_perf" }
 # The telemetry but what reads the game for it (`perf_report/telemetry/`)
-rc_telemetry = { path = "../crates/rc_telemetry" }
+rc_telemetry = { path = "../rc_telemetry" }
 # The Codex's guides and tables, and the texts they embed
-codex = { path = "../crates/codex" }
+codex = { path = "../codex" }
 # The certificates and the JSON types of the hub API
-rustcraft-protocol = { path = "../crates/protocol" }
+rustcraft-protocol = { path = "../protocol" }
 log = { workspace = true, features = ["max_level_debug", "release_max_level_warn"] }
 clap = { workspace = true, features = ["derive"] }
 bevy-inspector-egui.workspace = true
@@ -98,10 +98,10 @@ dev = ["bevy/dynamic_linking", "bevy/file_watcher", "bevy/embedded_watcher", "de
 # default: normal builds are unchanged.
 hot = ["bevy/hotpatching"]
 # The Bevy Remote Protocol, through which agents drive the game and take screenshots of it (`just
-# brp`, `client/src/brp.rs`). Off by default: normal builds are unchanged.
+# brp`, `crates/client/src/brp.rs`). Off by default: normal builds are unchanged.
 brp = ["bevy/bevy_remote"]
 
-# The game in a browser page (`crates/web`, `web/play/README.md`): WebGPU (the chunks read storage
+# The game in a browser page (`crates/web`, `apps/web/play/README.md`): WebGPU (the chunks read storage
 # buffers in their vertex shader, which WebGL2 lacks), and the randomness of the page for the
 # crates that ask the OS for it
 [target.'cfg(target_arch = "wasm32")'.dependencies]

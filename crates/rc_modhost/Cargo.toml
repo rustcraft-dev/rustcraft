@@ -5,9 +5,9 @@ edition.workspace = true
 license.workspace = true
 
 # The host side of the mods' API that does not depend on the server's state: the bindings that
-# wasmtime generates from the WIT of `crates/modapi`. Expanding them took part of every build of
+# wasmtime generates from the WIT of `sdk/modapi`. Expanding them took part of every build of
 # `server`; here they are built once, and again only when the WIT changes. The server implements
-# their `Host` traits (`server/src/mods/host.rs`) and links them (`server/src/mods/runtime.rs`).
+# their `Host` traits (`crates/server/src/mods/host.rs`) and links them (`crates/server/src/mods/runtime.rs`).
 [dependencies]
 # The features the server takes, so that the workspace keeps one build of wasmtime
 wasmtime = { workspace = true, features = ["runtime", "component-model"] }

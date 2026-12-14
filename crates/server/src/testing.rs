@@ -1,4 +1,4 @@
-//! A server without a network for the tests of `server/tests/`: the systems of a tick, run one
+//! A server without a network for the tests of `crates/server/tests/`: the systems of a tick, run one
 //! world tick (`tick_app`) or one real-time tick (`realtime_tick_app`) per `App::update`, on a
 //! world the test builds, and nothing written.
 

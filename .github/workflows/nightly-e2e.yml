@@ -68,8 +68,8 @@ jobs:
       with:
         name: golden-failures-e2e-${{ matrix.shard }}
         path: |
-          client/tests/golden/*.actual.png
-          client/tests/golden/*.diff.png
+          crates/client/tests/golden/*.actual.png
+          crates/client/tests/golden/*.diff.png
         if-no-files-found: ignore
 
   # One issue for the failures of the nightly runs: opened by the first, commented by the next

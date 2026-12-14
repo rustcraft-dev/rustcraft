@@ -4,7 +4,7 @@ name: Docker Image
 # its commit built here too, then names it `:nightly`; release.yml has `:vX.Y`, `:X.Y` and `:latest`.
 #
 # The machine of the official server waits for the run of the commit it deploys, and reads this
-# workflow by the name of its file (deploy/systemd/rustcraft-autoupdate.sh): do not rename it. It
+# workflow by the name of its file (ops/systemd/rustcraft-autoupdate.sh): do not rename it. It
 # refuses a commit whose run was cancelled, so there is no `concurrency` here: each push builds its
 # own image to the end, side by side. A group would cancel some of them even without
 # `cancel-in-progress`, as GitHub keeps only the newest run that waits.
@@ -13,12 +13,11 @@ on:
     branches:
       - main
     # What the image is built from: the server, what it embeds (assets/lang, assets/codex) and the
-    # packs; client/Cargo.toml for the workspace
+    # packs; crates/client/Cargo.toml for the workspace
     paths:
-      - 'server/**'
-      - 'shared/**'
       - 'crates/**'
-      - 'client/Cargo.toml'
+      - '!crates/client/**'
+      - 'crates/client/Cargo.toml'
       - 'assets/content/**'
       - 'games/**'
       - 'assets/lang/**'
@@ -28,7 +27,7 @@ on:
       - '.cargo/**'
       - 'rust-toolchain.toml'
       - 'tools/dev/build-mods.sh'
-      - 'deploy/docker/Dockerfile'
+      - 'ops/docker/Dockerfile'
       - '.dockerignore'
       - '.github/actions/setup-xtask/**'
       - '.github/workflows/docker-image.yml'
@@ -110,8 +109,8 @@ jobs:
         COMMIT: ${{ steps.names.outputs.commit }}
         IMAGE: ${{ steps.names.outputs.image }}
       run: |
-        # what the server says of its build (`server/src/main.rs`): the image has no .git
-        docker build --file deploy/docker/Dockerfile --tag "$IMAGE:built" \
+        # what the server says of its build (`crates/server/src/main.rs`): the image has no .git
+        docker build --file ops/docker/Dockerfile --tag "$IMAGE:built" \
           --build-arg "RUSTCRAFT_VERSION=$VERSION" \
           --build-arg "RUSTCRAFT_COMMIT=$COMMIT" \
           --build-arg "RUSTCRAFT_BRANCH=$GITHUB_REF_NAME" .

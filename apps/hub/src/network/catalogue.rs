@@ -374,7 +374,7 @@ mod tests {
         let catalogue = Catalogue::default();
         // each game is a network pack of the repository, once
         for (i, game) in catalogue.games.iter().enumerate() {
-            let manifest = format!("../games/{}/pack.toml", game.id);
+            let manifest = format!("../../games/{}/pack.toml", game.id);
             assert!(
                 std::path::Path::new(&manifest).exists(),
                 "{}: no {manifest}",

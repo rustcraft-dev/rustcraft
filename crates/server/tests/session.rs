@@ -1,5 +1,5 @@
 //! End-to-end test of a solo session: a real server thread driven over loopback UDP by a
-//! renet client set up the same way as `client/src/network/setup.rs`.
+//! renet client set up the same way as `crates/client/src/network/setup.rs`.
 
 use bevy::math::{IVec3, Vec3};
 use bevy::prelude::Transform;

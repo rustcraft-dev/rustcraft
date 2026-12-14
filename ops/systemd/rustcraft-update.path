@@ -1,8 +1,8 @@
 # Starts the hub's updater when the hub asks for an update (`POST /v1/update` writes the request
-# file) or a rollback (from the web admin's Machine page). Installed by hub/README.md, "Deploy".
+# file) or a rollback (from the web admin's Machine page). Installed by apps/hub/README.md, "Deploy".
 [Unit]
 Description=Rustcraft: update the hub, or roll it back, when an admin asks for it
-Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/hub/README.md
+Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/apps/hub/README.md
 
 [Path]
 PathExists=/var/lib/rustcraft-update/request/update

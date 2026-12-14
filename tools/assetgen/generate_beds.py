@@ -1,6 +1,6 @@
 """Cuts the faces of the beds out of the bed sheets of Pixel Perfection CE
 (assets/minecraft/textures/entity/bed/<colour>.png, 64x64), for the model of a bed
-(client/src/world/rendering/voxel.rs, `VoxelShape::bed`), and copies its bed items
+(crates/client/src/world/rendering/voxel.rs, `VoxelShape::bed`), and copies its bed items
 (assets/minecraft/textures/item/<colour>_bed.png) as the icons of the bedrolls.
 
 A half of a bed is a mattress 16 wide, 16 long and 6 thick on legs 3 high; on the sheet, the head

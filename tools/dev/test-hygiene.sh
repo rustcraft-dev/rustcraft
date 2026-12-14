@@ -8,15 +8,15 @@
 # plus the untracked files. Only the added lines count; an added line identical to a removed one
 # of the same diff (a line moved) does not. Refused:
 #
-# - a new file under client/tests/golden/ (a golden screenshot);
+# - a new file under crates/client/tests/golden/ (a golden screenshot);
 # - in a .rs file, a call of `assert_screenshot` or `assert_screenshot_of`;
 # - in a .rs file, an `assert_eq!(` with `.len()` or `.count()` and a literal number of 10 or more
 #   on the same line (a count copied from today's content);
-# - in a .rs file of client/src/e2e/, `L::text("` or `L::text_containing("` (a locator by a literal
+# - in a .rs file of crates/client/src/e2e/, `L::text("` or `L::text_containing("` (a locator by a literal
 #   English text).
 #
 # Refused as well, whatever the diff: a test named one by one in .config/nextest.toml (the smoke
-# profile's `test(=e2e::...)`) that is no `fn` of its module under client/src/e2e/ any more.
+# profile's `test(=e2e::...)`) that is no `fn` of its module under crates/client/src/e2e/ any more.
 #
 # The rules on .rs files skip the comment lines (`//`, `///`, `//!`). A line that carries
 # `// hygiene: <reason>` passes. Exit status: 0 passes, 1 refused, 2 usage error.
@@ -55,7 +55,7 @@ new_goldens=$(
     {
         git diff --name-only --diff-filter=A -M "$base" --
         printf '%s\n' "$untracked"
-    } | grep -E '^client/tests/golden/.*\.png$' | sort -u || true
+    } | grep -E '^crates/client/tests/golden/.*\.png$' | sort -u || true
 )
 
 problems=$(
@@ -119,7 +119,7 @@ problems=$(
                 } else if (text ~ /assert_eq!\(/ && literal_count(text)) {
                     rule = "literal count of content (assert a property, or read the count from the data)"
                 }
-                if (rule == "" && file ~ /^client\/src\/e2e\// && text ~ /L::text(_containing)?\("/)
+                if (rule == "" && file ~ /^crates\/client\/src\/e2e\// && text ~ /L::text(_containing)?\("/)
                     rule = "locator by a literal text (use L::role, L::name, L::marker or L::lang)"
                 if (rule != "") printf "%s:%d: %s\n    %s\n", file, n, rule, t
             }
@@ -128,7 +128,7 @@ problems=$(
 )
 
 # The tests that .config/nextest.toml names one by one (`test(=e2e::<module>::...::<name>)`, the
-# smoke profile): each must still be a `fn` of its module under client/src/e2e/. Nextest skips a
+# smoke profile): each must still be a `fn` of its module under crates/client/src/e2e/. Nextest skips a
 # name that matches nothing without a word, so a renamed test would silently leave the smoke run.
 dangling=$(
     { grep -oE 'test\(=e2e::[A-Za-z0-9_:]+\)' .config/nextest.toml 2>/dev/null || true; } |
@@ -138,8 +138,8 @@ dangling=$(
             module=${path%%::*}
             name=${path##*::}
             if ! grep -rqE "fn[[:space:]]+$name[[:space:]]*[(<]" \
-                "client/src/e2e/$module.rs" "client/src/e2e/$module" 2>/dev/null; then
-                printf '.config/nextest.toml: e2e::%s is no test of client/src/e2e/ (renamed or removed?)\n' "$path"
+                "crates/client/src/e2e/$module.rs" "crates/client/src/e2e/$module" 2>/dev/null; then
+                printf '.config/nextest.toml: e2e::%s is no test of crates/client/src/e2e/ (renamed or removed?)\n' "$path"
             fi
         done
 )

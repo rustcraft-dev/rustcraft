@@ -1,4 +1,4 @@
-# The manifest of the Abyss (`PackManifest`, `shared/src/content/manifest.rs`): its content
+# The manifest of the Abyss (`PackManifest`, `crates/shared/src/content/manifest.rs`): its content
 # (`abyss.ron`) and its mods (`mod/`, built to `gameplay.wasm` and `worldgen.wasm`).
 schema = 1
 id = "abyss"

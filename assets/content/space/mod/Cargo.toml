@@ -8,7 +8,7 @@ members = ["common", "worldgen"]
 
 [workspace.dependencies]
 common = { path = "common" }
-rustcraft-modapi = { path = "../../../../crates/modapi" }
+rustcraft-modapi = { path = "../../../../sdk/modapi" }
 
 [profile.release]
 opt-level = 3

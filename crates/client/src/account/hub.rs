@@ -694,7 +694,7 @@ fn prepare<B>(
 }
 
 /// The calls to the hub in a page: `fetch`, from the page's origin, which the hub lets call its
-/// game's routes (CORS, `hub/README.md`, "The browser game"). No cookie goes: the session is the
+/// game's routes (CORS, `apps/hub/README.md`, "The browser game"). No cookie goes: the session is the
 /// `Authorization` header.
 #[cfg(target_arch = "wasm32")]
 mod fetch {

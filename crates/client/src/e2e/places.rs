@@ -323,8 +323,8 @@ fn take_panoramas_at_the_places_of_a_file() {
     let text = std::fs::read_to_string(&file).unwrap_or_else(|err| panic!("{file}: {err}"));
     let places = parse(&text).unwrap_or_else(|err| panic!("{file}: {err}"));
     let from_centre = |at: Vec3| places.centre + at;
-    let out =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/ui-snapshots/panoramas");
+    let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/ui-snapshots/panoramas");
     for (i, stand) in places.stands.iter().enumerate() {
         let mut h = enter_at(
             &format!("Panoramas{i}"),

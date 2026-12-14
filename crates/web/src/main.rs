@@ -1,5 +1,5 @@
-//! The game in a browser page (`web/play/README.md`): the client alone, which joins servers. The
-//! page (`web/play/index.html`) fetches this module and the asset pack together, then starts it
+//! The game in a browser page (`apps/web/play/README.md`): the client alone, which joins servers. The
+//! page (`apps/web/play/index.html`) fetches this module and the asset pack together, then starts it
 //! with the pack's bytes in `globalThis.rustcraftPack`; Bevy draws into the page's canvas
 //! `#rustcraft` with WebGPU. Built for wasm32-unknown-unknown only (`tools/dev/web-build.sh`).
 
@@ -30,7 +30,7 @@ fn main() {
 }
 
 /// Logs a panic to the console as Bevy would, then shows it over the page, which would otherwise
-/// stay frozen on its last frame (`rustcraftFatal` of `web/play/index.html`).
+/// stay frozen on its last frame (`rustcraftFatal` of `apps/web/play/index.html`).
 #[cfg(target_arch = "wasm32")]
 fn show_panic(info: &std::panic::PanicHookInfo) {
     use wasm_bindgen::JsCast;

@@ -1,14 +1,14 @@
 # The mod of the test pack `bossroom`: a round of the kit of the mini-games against a boss in a
 # saved arena (`maps/room.ron`), which shows the kit's `Arena` and `BossFight`
 # (`docs/MINIGAMES.md`) and the mod API's saved maps and boss bar to the tests of the server
-# (`server/tests/bossroom_pack.rs`). Not a game of the network.
+# (`crates/server/tests/bossroom_pack.rs`). Not a game of the network.
 [workspace]
 resolver = "2"
 members = ["gameplay"]
 
 [workspace.dependencies]
-rustcraft-modapi = { path = "../../../../../../crates/modapi" }
-rustcraft-minigame-kit = { path = "../../../../../../crates/minigame-kit" }
+rustcraft-modapi = { path = "../../../../../../../sdk/modapi" }
+rustcraft-minigame-kit = { path = "../../../../../../../sdk/minigame-kit" }
 serde = { version = "1", features = ["derive"] }
 
 [profile.release]

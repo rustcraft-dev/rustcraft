@@ -1,10 +1,10 @@
-//! `docs/reference/modapi.md`, generated from `crates/modapi/wit/modapi.wit`: its interfaces and
+//! `docs/reference/modapi.md`, generated from `sdk/modapi/wit/modapi.wit`: its interfaces and
 //! worlds, each item with its doc comment and its definition.
 
 use std::{fs, path::Path};
 
 /// The WIT of the mod API, from the root of the repository.
-pub const WIT: &str = "crates/modapi/wit/modapi.wit";
+pub const WIT: &str = "sdk/modapi/wit/modapi.wit";
 
 /// An item of an interface or a world: a function, a type, an import or an export.
 #[derive(Debug, PartialEq)]
@@ -143,7 +143,7 @@ pub fn page(root: &Path) -> Result<String, String> {
          is a WebAssembly component built for `wasm32-wasip2` against one of the worlds below:\n\
          it calls the functions of the interfaces it imports and implements those it exports.\n\
          How to write one: [MODS.md](../MODS.md). The Rust side of a mod uses the bindings of\n\
-         `crates/modapi`.\n\
+         `sdk/modapi`.\n\
          \n\
          | Interface or world | Items | What it is |\n\
          |--------------------|-------|------------|\n"

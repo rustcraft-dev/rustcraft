@@ -1064,7 +1064,7 @@ fn keep(shot: &RgbImage, test: &str, name: &str) {
         return;
     }
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join(format!("../target/ui-snapshots/e2e__portals__{test}"));
+        .join(format!("../../target/ui-snapshots/e2e__portals__{test}"));
     std::fs::create_dir_all(&folder).unwrap();
     shot.save(folder.join(format!("{name}.png"))).unwrap();
 }

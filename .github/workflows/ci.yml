@@ -17,7 +17,7 @@ concurrency:
 # The jobs run side by side, each on its runner: the verdict comes with the longest of them, not
 # their sum (one job of 56 minutes until 2026-12-07). The machine of the official server deploys a
 # commit of main on its own once the jobs of what it runs passed: `fmt`, `clippy` and the steps of
-# `shared-server`, named in CI_STEPS of deploy/systemd/rustcraft-autoupdate.sh, which must follow a
+# `shared-server`, named in CI_STEPS of ops/systemd/rustcraft-autoupdate.sh, which must follow a
 # rename of these jobs or steps. The client's jobs are not among them: a red client does not hold
 # the server back.
 jobs:
@@ -96,7 +96,7 @@ jobs:
     - name: Run clippy
       run: cargo clippy --workspace --all-targets -- -D warnings
 
-  # The client built for a browser page (web/play/README.md): `cargo check` for wasm32, as `just
+  # The client built for a browser page (apps/web/play/README.md): `cargo check` for wasm32, as `just
   # web-check` and `just prepush` run it, with a cache of its own. Not among the jobs that the
   # server's machine waits for.
   web-check:
@@ -120,7 +120,7 @@ jobs:
       run: tools/dev/web-build.sh --check
 
   # `cargo check` of the Android app's library for arm64 (`tools/dev/android.sh check`,
-  # android/README.md), with the NDK of the runner's SDK, as `just prepush` runs it where the NDK
+  # apps/android/README.md), with the NDK of the runner's SDK, as `just prepush` runs it where the NDK
   # is, with a cache of its own. Not among the jobs that the server's machine waits for.
   android-check:
     runs-on: ubuntu-latest
@@ -263,8 +263,8 @@ jobs:
       with:
         name: golden-failures-unit
         path: |
-          client/tests/golden/*.actual.png
-          client/tests/golden/*.diff.png
+          crates/client/tests/golden/*.actual.png
+          crates/client/tests/golden/*.diff.png
         if-no-files-found: ignore
 
     # GOLDEN is unset: a golden that differs is reported, never a failure (docs/TESTING.md)
@@ -335,8 +335,8 @@ jobs:
       with:
         name: golden-failures-e2e-${{ matrix.shard }}
         path: |
-          client/tests/golden/*.actual.png
-          client/tests/golden/*.diff.png
+          crates/client/tests/golden/*.actual.png
+          crates/client/tests/golden/*.diff.png
         if-no-files-found: ignore
 
     # GOLDEN is unset: a golden that differs is reported, never a failure (docs/TESTING.md)

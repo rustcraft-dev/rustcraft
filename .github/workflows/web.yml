@@ -1,9 +1,9 @@
 name: Web
 
-# The browser game (web/play/README.md, "Deploy"), built for production at each push of main that
+# The browser game (apps/web/play/README.md, "Deploy"), built for production at each push of main that
 # changes it and published to the release `web-builds`: one build per network protocol, the newest
 # of each. The machine of rustcraft.dev installs the one of the protocol its official server
-# speaks (deploy/systemd/rustcraft-web-update.sh), so that a change of the client alone goes out
+# speaks (ops/systemd/rustcraft-web-update.sh), so that a change of the client alone goes out
 # once built, and a change of the protocol when the server runs it. Run by hand (Actions > Web >
 # Run workflow) on another branch, it builds the site and keeps it as an artifact of the run, and
 # publishes nothing.
@@ -15,11 +15,10 @@ on:
     # pack, the page and its scripts, the workspace's manifests and toolchain. A change of the
     # protocol is a file of crates/protocol/changes/, so each protocol gets its build.
     paths:
-      - 'client/**'
-      - 'shared/**'
       - 'crates/**'
+      - '!crates/server/**'
       - 'assets/**'
-      - 'web/play/**'
+      - 'apps/web/play/**'
       - 'tools/dev/web-*'
       - 'tools/dev/cargo.sh'
       - 'Cargo.toml'
@@ -119,7 +118,7 @@ jobs:
       shell: bash
       run: |
         version=$(cargo xtask protocol --print)
-        counted=$(REPO=. deploy/systemd/rustcraft-web-update.sh --protocol-of HEAD)
+        counted=$(REPO=. ops/systemd/rustcraft-web-update.sh --protocol-of HEAD)
         if [ "$counted" != "$version" ]; then
           echo "::error::rustcraft-web-update.sh counts the protocol $counted, the build $version"
           exit 1
@@ -213,7 +212,7 @@ jobs:
         Not a version of the game to download: the builds of the browser game that
         https://play.rustcraft.dev/ serves, the newest of each network protocol. The machine of
         rustcraft.dev installs the one of its official server's protocol
-        (`deploy/systemd/rustcraft-web-update.sh`). To play in a browser, open
+        (`ops/systemd/rustcraft-web-update.sh`). To play in a browser, open
         https://play.rustcraft.dev/; to install the game, take the latest release.
         EOF
           gh release create "$TAG" --prerelease --latest=false --target "$GITHUB_SHA" \

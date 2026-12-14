@@ -251,7 +251,7 @@ mod layout {
         }
         assert!(
             missing.is_empty(),
-            "add them to server/tests/it.rs: {missing:?}"
+            "add them to crates/server/tests/it.rs: {missing:?}"
         );
     }
 }

@@ -3,13 +3,13 @@
 // changelog.d/ (changelog.d/README.md). Never written here: only read and rendered.
 import { Marked } from 'marked';
 
-// The pages and the fragments, from the root of the repository (web/site/src/lib/server/../..).
-const PAGES = import.meta.glob('../../../../../docs/releases/{,archive/}*.md', {
+// The pages and the fragments, from the root of the repository (apps/web/site/src/lib/server/../..).
+const PAGES = import.meta.glob('../../../../../../docs/releases/{,archive/}*.md', {
 	query: '?raw',
 	import: 'default',
 	eager: true
 }) as Record<string, string>;
-const FRAGMENTS = import.meta.glob('../../../../../changelog.d/*.md', {
+const FRAGMENTS = import.meta.glob('../../../../../../changelog.d/*.md', {
 	query: '?raw',
 	import: 'default',
 	eager: true

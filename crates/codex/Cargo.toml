@@ -8,7 +8,7 @@ license.workspace = true
 # texts they read at run time (`assets/lang`, `assets/codex/guides`), which no build embeds. Only the
 # client reads them: in `shared`, it rebuilt the server and its tests as well.
 [dependencies]
-shared = { path = "../../shared" }
+shared = { path = "../shared" }
 # The language files, read by the tables of the guides
 ron.workspace = true
 serde = { workspace = true, features = ["derive"] }

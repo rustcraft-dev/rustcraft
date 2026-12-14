@@ -1,7 +1,7 @@
 // The recipes, what a furnace smelts and burns, and the families of items (tags) they take, named
 // as the commands name the items, a family as `#planks`. The recipes are tried in the order of
 // the files, then of each file. The fields are those of `RecipeDef` in
-// `shared/src/content/recipes.rs`.
+// `crates/shared/src/content/recipes.rs`.
 (
     tags: {
         "cobble": ["cobblestone", "cobbled_gloomrock"],

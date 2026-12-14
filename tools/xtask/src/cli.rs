@@ -18,12 +18,12 @@ pub const PROGRAMS: [Program; 2] = [
     Program {
         title: "The game",
         command: "rustcraft",
-        source: "client/src/lib.rs",
+        source: "crates/client/src/lib.rs",
     },
     Program {
         title: "The server",
         command: "rustcraft-server",
-        source: "server/src/main.rs",
+        source: "crates/server/src/main.rs",
     },
 ];
 
@@ -31,9 +31,9 @@ pub const PROGRAMS: [Program; 2] = [
 const CONSTANT_FOLDERS: [&str; 5] = [
     "crates/protocol/src",
     "crates/rc_core/src",
-    "shared/src",
-    "server/src",
-    "client/src",
+    "crates/shared/src",
+    "crates/server/src",
+    "crates/client/src",
 ];
 
 /// An option of a command line.

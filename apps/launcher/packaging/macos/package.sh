@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Packs a built launcher for macOS (Apple silicon), as archives.yml does for each nightly:
 #
-#     launcher/packaging/macos/package.sh BINARY VERSION OUTPUT_DIR
+#     apps/launcher/packaging/macos/package.sh BINARY VERSION OUTPUT_DIR
 #
 # BINARY is `target/release/rustcraft-launcher` built on a Mac, VERSION the launcher's version
 # (`0.N`, RUSTCRAFT_LAUNCHER_VERSION), OUTPUT_DIR the folder that receives:
@@ -29,8 +29,8 @@ binary=$1
 version=$2
 output=$3
 here=$(cd "$(dirname "$0")" && pwd)
-root=$(cd "$here/../../.." && pwd)
-# The game's icon, which the launcher's (launcher/assets/icon.png) is at 256 px; the largest here
+root=$(cd "$here/../../../.." && pwd)
+# The game's icon, which the launcher's (apps/launcher/assets/icon.png) is at 256 px; the largest here
 icon_png=$root/assets/icons/hicolor/512x512/apps/rustcraft.png
 
 name="Rustcraft Launcher"

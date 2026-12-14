@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Packs a built launcher into an AppImage, as archives.yml does for each nightly:
 #
-#     launcher/packaging/appimage.sh BINARY OUTPUT [TOOLS]
+#     apps/launcher/packaging/appimage.sh BINARY OUTPUT [TOOLS]
 #
 # BINARY is `target/release/rustcraft-launcher`, OUTPUT the AppImage to write. TOOLS is a folder
 # for appimagetool and the AppImage runtime (a temporary one by default): each is downloaded once

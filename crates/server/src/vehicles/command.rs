@@ -23,42 +23,51 @@ pub const BLUEPRINTS_DIR: &str = "blueprints";
 
 /// The prefabs, by name.
 pub const PREFABS: &[(&str, &str)] = &[
-    ("raft", include_str!("../../../assets/vehicles/raft.ron")),
+    ("raft", include_str!("../../../../assets/vehicles/raft.ron")),
     (
         "motorboat",
-        include_str!("../../../assets/vehicles/motorboat.ron"),
+        include_str!("../../../../assets/vehicles/motorboat.ron"),
     ),
-    ("buggy", include_str!("../../../assets/vehicles/buggy.ron")),
+    (
+        "buggy",
+        include_str!("../../../../assets/vehicles/buggy.ron"),
+    ),
     (
         "biplane",
-        include_str!("../../../assets/vehicles/biplane.ron"),
+        include_str!("../../../../assets/vehicles/biplane.ron"),
     ),
     (
         "airship",
-        include_str!("../../../assets/vehicles/airship.ron"),
+        include_str!("../../../../assets/vehicles/airship.ron"),
     ),
     (
         "sparrow",
-        include_str!("../../../assets/vehicles/sparrow.ron"),
+        include_str!("../../../../assets/vehicles/sparrow.ron"),
     ),
     (
         "albatross",
-        include_str!("../../../assets/vehicles/albatross.ron"),
+        include_str!("../../../../assets/vehicles/albatross.ron"),
     ),
     (
         "kestrel",
-        include_str!("../../../assets/vehicles/kestrel.ron"),
+        include_str!("../../../../assets/vehicles/kestrel.ron"),
     ),
     (
         "pelican",
-        include_str!("../../../assets/vehicles/pelican.ron"),
+        include_str!("../../../../assets/vehicles/pelican.ron"),
     ),
     (
         "condor",
-        include_str!("../../../assets/vehicles/condor.ron"),
+        include_str!("../../../../assets/vehicles/condor.ron"),
     ),
-    ("haven", include_str!("../../../assets/vehicles/haven.ron")),
-    ("swift", include_str!("../../../assets/vehicles/swift.ron")),
+    (
+        "haven",
+        include_str!("../../../../assets/vehicles/haven.ron"),
+    ),
+    (
+        "swift",
+        include_str!("../../../../assets/vehicles/swift.ron"),
+    ),
 ];
 
 /// How far a vehicle may be from the author of a command that acts on the nearest one.

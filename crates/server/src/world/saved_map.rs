@@ -930,7 +930,7 @@ mod tests {
     }
 
     /// Lays out the room of the test pack `bossroom` and saves it, as `/savemap` does, in
-    /// `server/tests/fixtures/packs/bossroom/maps/room.ron`, with its marks: run it with
+    /// `crates/server/tests/fixtures/packs/bossroom/maps/room.ron`, with its marks: run it with
     /// `--ignored` after a change of its plan. A hall of 13 by 13, open to the sky, walled 4
     /// high with a doorway north, four pillars with their lanterns, and the boss's plate of
     /// Braise in the middle of a ring.

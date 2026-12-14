@@ -17,7 +17,7 @@ use crate::ui::menus::progress::stat_values;
 use crate::ui::theme;
 use crate::ui::widgets::focus::keep_focus_inside;
 
-const CREDITS: &str = include_str!("../../../assets/credits.txt");
+const CREDITS: &str = include_str!("../../../../assets/credits.txt");
 
 /// How fast they scroll, in logical px a second, and faster while Space is held.
 const SPEED: f32 = 42.0;

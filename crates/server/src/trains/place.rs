@@ -27,16 +27,16 @@ const BESIDE: f32 = 1.6;
 const CARS: [(&str, &str); 4] = [
     (
         "locomotive",
-        include_str!("../../../assets/trains/locomotive.ron"),
+        include_str!("../../../../assets/trains/locomotive.ron"),
     ),
-    ("coach", include_str!("../../../assets/trains/coach.ron")),
+    ("coach", include_str!("../../../../assets/trains/coach.ron")),
     (
         "sleeping_car",
-        include_str!("../../../assets/trains/sleeping_car.ron"),
+        include_str!("../../../../assets/trains/sleeping_car.ron"),
     ),
     (
         "freight_car",
-        include_str!("../../../assets/trains/freight_car.ron"),
+        include_str!("../../../../assets/trains/freight_car.ron"),
     ),
 ];
 

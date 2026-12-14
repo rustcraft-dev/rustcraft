@@ -430,7 +430,7 @@ pub fn game_key(game: &str) -> Option<String> {
     game_name(game).map(|_| format!("{game}.name"))
 }
 
-/// The lines of a side panel the host shows (`SIDEBAR_LINES` of `server/src/mods/host.rs`).
+/// The lines of a side panel the host shows (`SIDEBAR_LINES` of `crates/server/src/mods/host.rs`).
 const SIDEBAR_LINES: usize = 15;
 
 /// The side panel of a player, in lines of the lang files: its shards, wins and rounds (`record`, `None` until the hub told
@@ -3737,7 +3737,7 @@ mod tests {
 
     #[test]
     fn the_pad_of_collapse_to_the_heart_lands_where_the_server_tests_wait_for_it() {
-        // `LOBBY_FLOOR_PAD` and `LOBBY_FLOOR_PAD_LANDING` of `server/tests/session.rs`
+        // `LOBBY_FLOOR_PAD` and `LOBBY_FLOOR_PAD_LANDING` of `crates/server/tests/session.rs`
         let pad = pad_at([-44.5, 74.0, -60.5]).unwrap();
         assert_eq!((pad.on, pad.to), (Isle::Islet(1), Isle::Heart));
         assert_eq!(pad.start_feet(), [-44.5, 74.0, -60.5]);
@@ -4129,7 +4129,7 @@ mod tests {
         assert_eq!(game_name("course"), Some("The Maze"));
         assert_eq!(game_name("trapline"), None);
         assert_eq!(game_name("nope"), None);
-        // its portal, south-east of the Heart (`server/tests/session.rs`), and its host
+        // its portal, south-east of the Heart (`crates/server/tests/session.rs`), and its host
         assert_eq!(portal_at([52.5, 72.0, 71.5]), Some(skyway));
         assert_eq!(skyway.host_feet(), [42.5, 72.0, 68.5]);
         // the École is the Maze's, walked to from its frame along the terrace, where the
@@ -4229,7 +4229,8 @@ mod tests {
 
     #[test]
     fn every_game_of_the_hubs_catalogue_has_an_islet_with_its_name() {
-        let catalogue = std::fs::read_to_string("../../../../hub/network.example.toml").unwrap();
+        let catalogue =
+            std::fs::read_to_string("../../../../apps/hub/network.example.toml").unwrap();
         let mut lines = catalogue.lines().map(str::trim);
         let mut games = Vec::new();
         while let Some(line) = lines.next() {
@@ -4537,7 +4538,7 @@ mod tests {
     #[test]
     fn the_side_panel_fits_its_lines_and_names_the_most_played_games_first() {
         // the lines of a side panel the host shows, and the characters of each
-        // (`SIDEBAR_LINES` and `SIDEBAR_CHARS` of `server/src/mods/host.rs`)
+        // (`SIDEBAR_LINES` and `SIDEBAR_CHARS` of `crates/server/src/mods/host.rs`)
         const SIDEBAR_CHARS: usize = 40;
         let games: Vec<&str> = ISLETS.iter().map(|islet| islet.game).collect();
         let game_line = |line: &str| {

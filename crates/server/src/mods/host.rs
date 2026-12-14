@@ -1,4 +1,4 @@
-//! The imports of the mods (`crates/modapi/wit/modapi.wit`), on the data of their store.
+//! The imports of the mods (`sdk/modapi/wit/modapi.wit`), on the data of their store.
 
 use bevy::platform::collections::{HashMap, HashSet};
 use std::collections::VecDeque;

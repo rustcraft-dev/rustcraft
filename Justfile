@@ -115,7 +115,7 @@ generate-release-folder: build-mods
     cp target/release/server release/bin/rustcraft-server
 
     # the launcher of the desktop, which names the icon in assets/icons/hicolor
-    if [ "$(uname -s)" = Linux ]; then cp deploy/linux/rustcraft.desktop release/; fi
+    if [ "$(uname -s)" = Linux ]; then cp ops/linux/rustcraft.desktop release/; fi
 
 generate-release-folder-server: build-mods
     RUSTCRAFT_COMMIT="${RUSTCRAFT_COMMIT:-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}" \
@@ -166,7 +166,7 @@ desktop-entry exec=("just --justfile " + justfile() + " play"):
     share="${XDG_DATA_HOME:-$HOME/.local/share}"
     mkdir -p "$share/icons" "$share/applications"
     cp -r assets/icons/hicolor "$share/icons/"
-    sed 's|^Exec=.*|Exec={{exec}}|' deploy/linux/rustcraft.desktop > "$share/applications/rustcraft.desktop"
+    sed 's|^Exec=.*|Exec={{exec}}|' ops/linux/rustcraft.desktop > "$share/applications/rustcraft.desktop"
     gtk-update-icon-cache -q -t "$share/icons/hicolor" 2>/dev/null || true
     update-desktop-database -q "$share/applications" 2>/dev/null || true
     echo "Installed the icon and the launcher in $share"
@@ -179,19 +179,19 @@ brp seconds="240" *args="": create-game-folders (build-mods "--play")
         --game-folder-path {{root}}/.run/client-1 \
         --assets-folder-path {{root}}/assets --player-name PlayerOne {{args}}
 
-# The traces of the threads of /claude (server/src/agent/trace.rs), summed up in Markdown: the
+# The traces of the threads of /claude (crates/server/src/agent/trace.rs), summed up in Markdown: the
 # last session of .run/client-1, or FILE (a .jsonl of <game folder>/agent/traces/).
 claude-traces *args:
     python3 tools/dev/claude_traces.py {{args}}
 
-# The bench of /claude (server/src/agent/bench/, docs/how-to/run-the-claude-bench.md): requests
+# The bench of /claude (crates/server/src/agent/bench/, docs/how-to/run-the-claude-bench.md): requests
 # typed in a generated world with the Claude Code of the computer, scored on their goal, time,
 # tokens and a judge's look at pictures of the work. CASES: ids or tags by commas (all if empty);
 # MODEL: every part's; JUDGE: the judge's. Writes target/claude-bench/<date>/report.md.
 claude-bench cases="" model="" judge="":
     CLAUDE_BENCH_CASES="{{cases}}" CLAUDE_BENCH_MODEL="{{model}}" CLAUDE_BENCH_JUDGE_MODEL="{{judge}}" tools/dev/cargo.sh test -p server --lib agent::bench::claude_bench -- --ignored --nocapture --exact 2>&1 | grep -E '^BENCH|^\||panicked|test result' || true
 
-# The arena of the bodies of Claude (server/src/agent/brain/arena.rs): whole games a body plays
+# The arena of the bodies of Claude (crates/server/src/agent/brain/arena.rs): whole games a body plays
 # by itself on a generated world of a fixed seed, a diamond from nothing, three nights alive, a
 # first pickaxe. Long; one line `ARENA <challenge>: ...` each (reached, ticks, deaths, food,
 # health, steps). FILTER picks challenges by name. See docs/how-to/run-the-arena.md.
@@ -217,7 +217,7 @@ biome-map seed="42" set="atlas" type="default":
     @echo target/biome-map/{{set}}-{{seed}}-{{type}}.png
 
 # Writes the tokens of Braise, the look of every product (assets/ui/braise.toml), into
-# web/ui/tokens.css, launcher/src/ui/theme.rs (module `c`) and assets/ui/theme.ron;
+# apps/web/ui/tokens.css, apps/launcher/src/ui/theme.rs (module `c`) and assets/ui/theme.ron;
 # `just tokens --check` only tells which differ (the CI runs it).
 tokens *args:
     python3 tools/dev/tokens.py {{args}}
@@ -288,7 +288,7 @@ bench-build OUT:
 bench-rim *args:
     tools/bench-rim/bench.sh {{args}}
 
-# The game in a browser page (web/play/README.md): builds the site into target/web-site (the
+# The game in a browser page (apps/web/play/README.md): builds the site into target/web-site (the
 # `play` profile; `--release` for a release, `--dist` for the build of rustcraft.dev), then serves
 # it on a free port of 127.0.0.1 until Ctrl+C. Open the address it prints in Chrome (WebGPU).
 web *args:
@@ -299,7 +299,7 @@ web *args:
 web-check:
     tools/dev/web-build.sh --check
 
-# The game on Android (android/README.md): builds the APK, installs it on the phone or the
+# The game on Android (apps/android/README.md): builds the APK, installs it on the phone or the
 # emulator adb sees, starts it and follows its log. The client's options after `--`:
 # `just android -- --bench abyss`; `--abi x86_64` for the emulator, `--release` for a release APK.
 android *args:
@@ -325,7 +325,7 @@ web-chrome seconds="40" *args="":
 perf-viewer *folders:
     python3 tools/perf-viewer/serve.py {{folders}}
 
-# The digest of the players' performance telemetry for an agent (hub/README.md, "Performance
+# The digest of the players' performance telemetry for an agent (apps/hub/README.md, "Performance
 # telemetry"): everything since DAY (YYYY-MM-DD, UTC), or the last 24 hours. Reads a token of the
 # web admin's Performance page from RUSTCRAFT_TELEMETRY_TOKEN, from the hub RUSTCRAFT_HUB.
 telemetry-digest day="":
@@ -449,7 +449,7 @@ hot *dx_args: create-game-folders
     # dx needs the linker arguments of a fresh build of the client: without this, a client left
     # unchanged since the last `just hot` fails to start ("Missing linker args for fat link")
     touch crates/game/src/main.rs
-    BEVY_ASSET_ROOT="{{root}}/client" \
+    BEVY_ASSET_ROOT="{{root}}/crates/client" \
     RUST_LOG="${RUST_LOG:-info,bevy_ecs::system=debug,wgpu=error,naga=warn}" \
     dx serve --hot-patch {{dx_args}} \
         -p rustcraft-game --bin client --no-default-features --features hot \
@@ -457,28 +457,29 @@ hot *dx_args: create-game-folders
 
 # --- Hygiene tools, local only: none of them runs in the CI. Each says how to install its tool.
 
-# Spelling of the code and of the docs (typos.toml). `just typos -w` writes the corrections.
+# Spelling of the code and of the docs (.typos.toml). `just typos -w` writes the corrections.
 typos *args:
     #!/usr/bin/env bash
     set -eu
     command -v typos >/dev/null || { echo "typos: not installed; cargo install typos-cli --locked (or a release of https://github.com/crate-ci/typos)" >&2; exit 127; }
-    typos {{args}}
+    typos --config .typos.toml {{args}}
 
-# Formatting of the root workspace's manifests and of the tools' configurations (taplo.toml).
+# Formatting of the root workspace's manifests and of the tools' configurations (.taplo.toml).
 # `just toml-fmt --fix` rewrites them.
 toml-fmt *args:
     #!/usr/bin/env bash
     set -eu
     command -v taplo >/dev/null || { echo "toml-fmt: taplo is not installed; cargo install taplo-cli --locked (or a release of https://github.com/tamasfe/taplo)" >&2; exit 127; }
-    if [ "{{args}}" = "--fix" ]; then taplo fmt; else taplo fmt --check --diff {{args}}; fi
+    if [ "{{args}}" = "--fix" ]; then taplo fmt --config .taplo.toml; else taplo fmt --config .taplo.toml --check --diff {{args}}; fi
 
-# Advisories, licenses and sources of the dependencies (deny.toml). Compiles nothing, reads the
-# advisory database from the network. The hub: `just deny --manifest-path hub/Cargo.toml`.
+# Advisories, licenses and sources of the dependencies (.cargo/deny.toml). Compiles nothing, reads the
+# advisory database from the network. The hub: `just deny --manifest-path apps/hub/Cargo.toml`.
 deny *args:
     #!/usr/bin/env bash
     set -eu
     cargo deny --version >/dev/null 2>&1 || { echo "deny: cargo-deny is not installed; cargo install cargo-deny --locked (or a release of https://github.com/EmbarkStudios/cargo-deny)" >&2; exit 127; }
-    cargo deny --locked {{args}} check
+    # named, as the hub's manifest is not beside it
+    cargo deny --locked {{args}} check --config "{{root}}/.cargo/deny.toml"
 
 # Dependencies a crate declares and never uses. Reads the sources, compiles nothing.
 machete *args:

@@ -2,7 +2,7 @@
 // folder is read at start, and again once one is saved (or on `/reload`), by the server, which
 // sends the content to its players; a set of files with an error changes nothing, and the error
 // goes to the log and to the chat. The fields, and their defaults, are those of `BlockDef` and
-// `ItemDef` in `shared/src/content/files.rs`. A block or an item is defined in one file only.
+// `ItemDef` in `crates/shared/src/content/files.rs`. A block or an item is defined in one file only.
 (
     items: {
         "wooden_pickaxe": (stack: 1, attack_damage: 2, tool: (kind: Pickaxe, tier: Wood, speed: 2, durability: 59, wear_per_block: 1), durability: 59, category: Tools, default_type: Tool(wear: 0)),
@@ -75,15 +75,15 @@
         "fishing_rod": (stack: 1, durability: 64, category: Tools, default_type: Tool(wear: 0)),
         "chain_grapple": (stack: 1, category: Tools, accessory: (slot: Active, grants: [Grapple])),
         // one item for the pair: worn in a passive accessory slot, it climbs a wall
-        // (shared/src/players/ice_axes.rs); an accessory, it does not wear
+        // (crates/shared/src/players/ice_axes.rs); an accessory, it does not wear
         "ice_axe": (stack: 1, category: Tools, accessory: (slot: Passive, grants: [Climb])),
-        // The passive accessories of the body (shared/src/players/accessories.rs): each grants
+        // The passive accessories of the body (crates/shared/src/players/accessories.rs): each grants
         // its move while worn in an open passive slot, and never wears
         "knee_pads": (stack: 1, category: Tools, accessory: (slot: Passive, grants: [Roll])),
         "grip_gloves": (stack: 1, category: Tools, accessory: (slot: Passive, grants: [Mantle])),
         "slide_greaves": (stack: 1, category: Tools, accessory: (slot: Passive, grants: [Slide])),
         "crampon_soles": (stack: 1, category: Tools, accessory: (slot: Passive, grants: [WallKick])),
-        // The air accessories (docs/rfcs/air-accessories.md, shared/src/players/air_moves.rs):
+        // The air accessories (docs/rfcs/air-accessories.md, crates/shared/src/players/air_moves.rs):
         // one more jump in the air, and the thrust of a held jump
         "gust_anklet": (stack: 1, category: Tools, accessory: (slot: Passive, grants: [AirJump])),
         "rocket_boots": (stack: 1, category: Tools, accessory: (slot: Passive, grants: [Rocket])),
@@ -100,11 +100,11 @@
         // back in place of wings, boots that hold a drifter to the walls
         "jetpack": (stack: 1, category: Tools, accessory: (slot: Back, grants: [Jetpack])),
         "magnetic_boots": (stack: 1, category: Tools, accessory: (slot: Passive, grants: [Magnetise])),
-        // The harness buckles (shared/src/players/accessories.rs): used, each opens one more
+        // The harness buckles (crates/shared/src/players/accessories.rs): used, each opens one more
         // passive accessory slot for good, once per kind
         "iron_buckle": (stack: 16, category: Tools),
         "ember_buckle": (stack: 16, category: Tools),
-        // Thrown by a right click, it takes its thrower where it lands (shared/src/world/pearl.rs);
+        // Thrown by a right click, it takes its thrower where it lands (crates/shared/src/world/pearl.rs);
         // the Hushstalkers drop it, and the crypts hold some
         "rift_pearl": (stack: 16, category: Tools),
         "treasure_map": (stack: 1, category: Tools, default_type: Treasure(at: (0, 0, 0))),

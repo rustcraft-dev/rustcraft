@@ -35,8 +35,8 @@ services:
 
   hub:
     build:
-      context: ..
-      dockerfile: hub/Dockerfile
+      context: ../..
+      dockerfile: apps/hub/Dockerfile
       target: hub
     image: rustcraft-hub
     restart: unless-stopped
@@ -121,7 +121,7 @@ services:
     # from the gateway of the `default` network (below), which is therefore the trusted proxy.
     ports:
       - "127.0.0.1:${HUB_PORT:-8080}:8080"
-      # The relay, open to the internet (deploy/systemd/rustcraft-docker-firewall.sh lets it in). Docker
+      # The relay, open to the internet (ops/systemd/rustcraft-docker-firewall.sh lets it in). Docker
       # forwards it with NAT, which keeps the players' addresses the relay locks its guests to.
       - "24000:24000/udp"
     networks:
@@ -136,8 +136,8 @@ services:
   # socket in the agent-socket volume, and talks to Docker on docker.sock.
   realm-agent:
     build:
-      context: ..
-      dockerfile: hub/Dockerfile
+      context: ../..
+      dockerfile: apps/hub/Dockerfile
       target: realm-agent
     image: rustcraft-realm-agent
     restart: unless-stopped
@@ -179,7 +179,7 @@ configs:
   realm_agent:
     file: ./realm-agent.toml
   # The games of the official network: network.example.toml, as it is versioned, unless
-  # HUB_NETWORK_FILE (in hub/.env) names a file of this folder made from it, such as the
+  # HUB_NETWORK_FILE (in apps/hub/.env) names a file of this folder made from it, such as the
   # git-ignored network.toml.
   network_games:
     file: ./${HUB_NETWORK_FILE:-network.example.toml}

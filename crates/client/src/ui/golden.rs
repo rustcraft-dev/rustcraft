@@ -1,5 +1,5 @@
 //! Golden screenshots of the UI. A scene is rendered off screen, with the game's textures and
-//! its UI systems, then compared with the image saved for it in `client/tests/golden/`.
+//! its UI systems, then compared with the image saved for it in `crates/client/tests/golden/`.
 //!
 //! - On a mismatch, `<name>.actual.png` and `<name>.diff.png` (differing pixels in red) are
 //!   written next to the golden.
@@ -477,7 +477,7 @@ pub fn assert_image_matches(name: &str, shot: &RgbImage) {
     let update = std::env::var_os("UPDATE_GOLDEN").is_some_and(|value| value == "1");
     let places = GoldenPlaces {
         dir: Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden"),
-        report: Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/golden-report.tsv"),
+        report: Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/golden-report.tsv"),
     };
     if let Err(failure) = check_image(name, shot, GoldenMode::from_env(), update, &places) {
         panic!("{failure}");

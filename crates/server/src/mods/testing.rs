@@ -1,4 +1,4 @@
-//! The packs of the tests (`server/tests/fixtures/packs/`), whose mods `just build-mods`
+//! The packs of the tests (`crates/server/tests/fixtures/packs/`), whose mods `just build-mods`
 //! builds.
 
 use std::path::{Path, PathBuf};

@@ -1,4 +1,4 @@
-//! The bots of the mini-games (`server/src/bots.rs`, the option Bots of the kit): a server of a
+//! The bots of the mini-games (`crates/server/src/bots.rs`, the option Bots of the kit): a server of a
 //! game of the network runs whole, its systems ticking as a real one's (`testing::tick_app`), with
 //! one player and bots (habitants, as the server is on the network); the bots are moved by the
 //! server as its game orders. Each test plays a
@@ -316,7 +316,7 @@ fn a_round_is_full_of_bots_as_soon_as_a_player_joins_up_to_the_catalogue_max() {
         let game = catalogue
             .iter()
             .find(|game| game.id == pack)
-            .unwrap_or_else(|| panic!("{pack} in hub/network.example.toml"));
+            .unwrap_or_else(|| panic!("{pack} in apps/hub/network.example.toml"));
         let hub = hub();
         let mut app = game_server(pack, content.path(), &hub, chunks, spawn);
         ticks(&mut app, 2);

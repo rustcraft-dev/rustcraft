@@ -5,7 +5,7 @@
 ;
 ; It installs for the user alone, without administrator rights, in
 ; %LOCALAPPDATA%\Programs\Rustcraft Launcher: a folder the user can write, where the launcher
-; replaces its own exe when it updates itself (launcher/README.md). The installer is not used for the
+; replaces its own exe when it updates itself (apps/launcher/README.md). The installer is not used for the
 ; updates, so the version shown in Installed apps is the one installed by it. The uninstaller removes
 ; the exe and the shortcuts and leaves the launcher's data (%APPDATA%\rustcraft-launcher) and the
 ; game's (%APPDATA%\rustcraft), and says so. Unsigned: SmartScreen warns about it.

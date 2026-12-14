@@ -1,4 +1,4 @@
-//! The volumes the player chose. The client saves them (`client/src/audio/settings.rs`).
+//! The volumes the player chose. The client saves them (`crates/client/src/audio/settings.rs`).
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};

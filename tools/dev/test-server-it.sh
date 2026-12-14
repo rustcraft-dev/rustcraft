@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The integration tests of the server: one binary, `server/tests/it.rs`, whose tests must not
+# The integration tests of the server: one binary, `crates/server/tests/it.rs`, whose tests must not
 # share a process with those of another file. cargo-nextest runs each in a process of its own,
 # many at once; without it, `cargo test` runs the binary once per file, one after the other
 # (about 110 s instead of 45). Install it with `cargo install cargo-nextest --locked`.

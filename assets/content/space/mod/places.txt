@@ -1,4 +1,4 @@
-# Space of seed 42, for the e2e `places` pictures (client/src/e2e/places.rs), in release:
+# Space of seed 42, for the e2e `places` pictures (crates/client/src/e2e/places.rs), in release:
 # UI_SNAPSHOTS=1 RUSTCRAFT_PLACES=$PWD/assets/content/space/mod/places.txt cargo test --release -p client e2e::places -- --ignored
 # The Pâle's sheets are around the origin, the ground of the first at y 2 688 (`common::pale`).
 # Rouille's are around (-4096, 2048), 384 blocks wide, and Givre's around (3072, 4096), 320 wide,

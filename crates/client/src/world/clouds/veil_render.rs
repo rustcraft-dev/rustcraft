@@ -733,7 +733,7 @@ mod tests {
     /// The pass of the sky is found by its name, and the seas can be ordered after it.
     #[test]
     fn the_pass_of_the_sky_is_found_by_its_name() {
-        let lock = include_str!("../../../../Cargo.lock");
+        let lock = include_str!("../../../../../Cargo.lock");
         assert!(
             lock.contains("name = \"bevy_pbr\"\nversion = \"0.19.1\""),
             "Bevy is no longer 0.19.1: check that its pass of the sky is still \

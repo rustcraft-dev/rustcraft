@@ -46,7 +46,7 @@ pub const VERSION: &str = match option_env!("RUSTCRAFT_LAUNCHER_VERSION") {
 pub const PUBLIC_KEY_HEX: &str = "a595cd80cfdd30d5a37dcc005fd80afafe7fe7bc4b219bb831ca3f98f383e6c4";
 
 /// Another public key, set when the launcher is built, for a test of the update from end to end
-/// with a key of one's own (`launcher/README.md`). Read at build time only: nothing on a player's
+/// with a key of one's own (`apps/launcher/README.md`). Read at build time only: nothing on a player's
 /// computer can change the key of a launcher built without it, and the CI never sets it.
 const PUBLIC_KEY_OVERRIDE: Option<&str> = option_env!("RUSTCRAFT_LAUNCHER_PUBLIC_KEY");
 

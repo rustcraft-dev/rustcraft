@@ -5,11 +5,11 @@ name: Archives
 # publish them in a job of their own. macOS is for Apple silicon, signed ad hoc and not notarized
 # (no Apple developer account). Every system is required: a failed one fails the run, and
 # nothing is published (tools/dev/nightly_release.py).
-# Each artifact also holds the launcher of its system (launcher/), built with its version `0.N`
+# Each artifact also holds the launcher of its system (apps/launcher/), built with its version `0.N`
 # (tools/dev/launcher_version.py), which the workflow returns: the bare binary
 # `rustcraft-launcher-<system>-x86_64` on Linux and Windows, with the AppImage on Linux; on macOS
 # the bundle `Rustcraft Launcher.app` as `rustcraft-launcher-macos-aarch64.app.tar.gz` (what it
-# updates from) and `.dmg` (launcher/packaging/macos/package.sh). The artifact
+# updates from) and `.dmg` (apps/launcher/packaging/macos/package.sh). The artifact
 # `archive-windows-setup` holds the launcher's installer for Windows, built on Linux from the
 # Windows launcher.
 # Here the scripts of the build run, with no right to write to the repository.
@@ -46,7 +46,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
 
     steps:
-    # The commit history and tags, without the blobs: launcher_version.py compares launcher/'s tree
+    # The commit history and tags, without the blobs: launcher_version.py compares apps/launcher/'s tree
     - name: Checkout code
       uses: actions/checkout@v7
       with:
@@ -139,9 +139,9 @@ jobs:
           ~/.cargo/registry/cache
           ~/.cargo/git/db
           target
-          launcher/target
+          apps/launcher/target
         key: >-
-          archives-macos-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'launcher/Cargo.lock') }}
+          archives-macos-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'apps/launcher/Cargo.lock') }}
         restore-keys: archives-macos-
 
     # rustup is on the runner; the toolchain of rust-toolchain.toml, its Cranelift and the target
@@ -168,24 +168,24 @@ jobs:
     - name: Build the launcher
       env:
         RUSTCRAFT_LAUNCHER_VERSION: ${{ needs.launcher-version.outputs.version }}
-      run: cargo build --release --manifest-path launcher/Cargo.toml
+      run: cargo build --release --manifest-path apps/launcher/Cargo.toml
 
     # The bare binary, which the launchers of Linux and Windows update from; macOS takes the bundle
     - name: Keep the bare launcher (Linux, Windows)
       if: runner.os != 'macOS'
-      run: cp launcher/target/release/rustcraft-launcher${{ matrix.exe }} rustcraft-launcher-${{ matrix.system }}-${{ matrix.processor }}${{ matrix.exe }}
+      run: cp apps/launcher/target/release/rustcraft-launcher${{ matrix.exe }} rustcraft-launcher-${{ matrix.system }}-${{ matrix.processor }}${{ matrix.exe }}
 
     # appimagetool and the AppImage runtime at the versions and SHA-256 the script pins
     - name: Pack the launcher as an AppImage (Linux)
       if: runner.os == 'Linux'
-      run: launcher/packaging/appimage.sh launcher/target/release/rustcraft-launcher rustcraft-launcher-linux-x86_64.AppImage
+      run: apps/launcher/packaging/appimage.sh apps/launcher/target/release/rustcraft-launcher rustcraft-launcher-linux-x86_64.AppImage
 
     # Rustcraft Launcher.app, signed ad hoc, as `.app.tar.gz` and `.dmg`
     - name: Pack the launcher as an app and a disk image (macOS)
       if: runner.os == 'macOS'
       env:
         VERSION: ${{ needs.launcher-version.outputs.version }}
-      run: launcher/packaging/macos/package.sh launcher/target/release/rustcraft-launcher "$VERSION" .
+      run: apps/launcher/packaging/macos/package.sh apps/launcher/target/release/rustcraft-launcher "$VERSION" .
 
     - name: Keep the archive and the launcher
       uses: actions/upload-artifact@v7
@@ -233,7 +233,7 @@ jobs:
         makensis -V2 -WX -DVERSION="$VERSION" \
           -DEXE="$PWD/windows/rustcraft-launcher-windows-x86_64.exe" \
           -DOUTFILE="$PWD/rustcraft-launcher-windows-x86_64-setup.exe" \
-          launcher/packaging/windows/installer.nsi
+          apps/launcher/packaging/windows/installer.nsi
 
     - name: Keep the installer
       uses: actions/upload-artifact@v7

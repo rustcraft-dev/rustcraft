@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the files dumped by `server/examples/worldgen_dump.rs`, to judge the world generation.
+"""Draws the files dumped by `crates/server/examples/worldgen_dump.rs`, to judge the world generation.
 
     worldgen_preview.py map   <dump> <out.png>   top view: shaded relief coloured by top block
     worldgen_preview.py biome <dump> <out.png>   top view coloured by biome
@@ -21,7 +21,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-# In the order of the variants of BlockId (shared/src/world/blocks.rs)
+# In the order of the variants of BlockId (crates/shared/src/world/blocks.rs)
 BLOCKS = [
     ("Dirt", (134, 96, 67)),
     ("Debug", (255, 0, 255)),

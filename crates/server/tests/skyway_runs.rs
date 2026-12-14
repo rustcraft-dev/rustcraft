@@ -448,7 +448,7 @@ fn runs_rs(
 ) -> String {
     let mut out = String::new();
     out.push_str(
-        "//! The times of the reference runs of the modules, written by `server/tests/skyway_runs.rs`\n\
+        "//! The times of the reference runs of the modules, written by `crates/server/tests/skyway_runs.rs`\n\
          //! (`UPDATE_RUNS=1`), which replays them: do not edit by hand.\n\n\
          use crate::Reference;\n\n",
     );

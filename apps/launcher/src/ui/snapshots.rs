@@ -572,7 +572,7 @@ fn enter(app: &mut App, ctx: &egui::Context, step: &str) {
                 tail: vec![
                     "18:02:13 INFO client::world entering chunk (12, -3, 40)".into(),
                     "18:02:14 WARN client::audio sound not found: space/air_hiss".into(),
-                    "thread 'Compute Task Pool (3)' panicked at client/src/world/rendering/meshing.rs:412:17:".into(),
+                    "thread 'Compute Task Pool (3)' panicked at crates/client/src/world/rendering/meshing.rs:412:17:".into(),
                     "index out of bounds: the len is 4096 but the index is 4096".into(),
                     "18:02:14 ERROR rustcraft the game stopped: exit code 101".into(),
                 ],

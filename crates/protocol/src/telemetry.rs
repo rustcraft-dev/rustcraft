@@ -459,7 +459,7 @@ mod tests {
             },
             EventKind::Panic {
                 message: "boom".into(),
-                location: Some("client/src/main.rs:1".into()),
+                location: Some("crates/client/src/main.rs:1".into()),
             },
             EventKind::Snapshot {
                 reason: "mark".into(),

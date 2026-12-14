@@ -210,14 +210,14 @@ outputs = [
     "assets/icons/hicolor/512x512/apps/rustcraft.png",
     "assets/icons/hicolor/64x64/apps/rustcraft.png",
     "assets/icons/hicolor/scalable/apps/rustcraft.svg",
-    "launcher/assets/icon.png",
-    "launcher/packaging/windows/rustcraft-launcher.ico",
-    "web/account/src/lib/assets/favicon.svg",
-    "web/admin/static/favicon.svg",
-    "web/site/src/lib/assets/favicon.svg",
-    "web/status/src/lib/assets/favicon.svg",
-    "web/ui/assets/mark.svg",
-    "web/wiki/src/lib/assets/favicon.svg",
+    "apps/launcher/assets/icon.png",
+    "apps/launcher/packaging/windows/rustcraft-launcher.ico",
+    "apps/web/account/src/lib/assets/favicon.svg",
+    "apps/web/admin/static/favicon.svg",
+    "apps/web/site/src/lib/assets/favicon.svg",
+    "apps/web/status/src/lib/assets/favicon.svg",
+    "apps/web/ui/assets/mark.svg",
+    "apps/web/wiki/src/lib/assets/favicon.svg",
 ]
 
 [targets.armour]
@@ -1598,8 +1598,8 @@ kind = "texture"
 uses = "ImageMagick"
 outputs = [
     "assets/graphics/title.png",
-    "launcher/assets/title.png",
-    "web/ui/assets/title.png",
+    "apps/launcher/assets/title.png",
+    "apps/web/ui/assets/title.png",
 ]
 
 [targets.trade_icons]

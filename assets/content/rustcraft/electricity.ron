@@ -1,5 +1,5 @@
 // Electricity (`docs/rfcs/electricity.md`): generators, batteries, cables, overhead lines and the
-// machines they run. What each block does is the engine's (`shared/src/world/power/`), which also
+// machines they run. What each block does is the engine's (`crates/shared/src/world/power/`), which also
 // draws the cable, the pole, the breaker, the battery's bars, the solar panel, the rod and the
 // Tesla coil in their state: the faces below are those of their icons and of the blocks the
 // engine does not draw. `power: (watts, capacity, cost)` is what a block makes, draws

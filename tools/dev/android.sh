@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The game on Android (android/README.md): builds the APK, installs it, starts it, shows its log.
+# The game on Android (apps/android/README.md): builds the APK, installs it, starts it, shows its log.
 #
 #   tools/dev/android.sh build [--abi ABI] [--release] [--profile PROFILE]
 #   tools/dev/android.sh run [--abi ABI] [--release] [--profile PROFILE] [-- GAME ARGS...]
@@ -10,7 +10,7 @@
 #
 # build: the mods of the packs of assets/content (tools/dev/build-mods.sh), the game's library
 # (`crates/android`) for ABI, the asset pack with the mods (tools/dev/web-pack.py --with-mods),
-# then the APK by Gradle (`android/`), printed at the end. ABI is `arm64-v8a` (phones, the
+# then the APK by Gradle (`apps/android/`), printed at the end. ABI is `arm64-v8a` (phones, the
 # default) or `x86_64` (the emulator); without --abi, that of the device adb sees, if any. The
 # library is built in the `play` profile, `release` with --release, which also makes a release
 # APK (signed with the key of `RUSTCRAFT_ANDROID_KEYSTORE`, else the debug key) in place of a
@@ -30,7 +30,7 @@ cd "$(dirname "$0")/../.."
 
 PACKAGE=dev.rustcraft.game
 ACTIVITY="$PACKAGE/.MainActivity"
-# the lowest Android the app runs on (android/app/build.gradle.kts), whose libc the library links
+# the lowest Android the app runs on (apps/android/app/build.gradle.kts), whose libc the library links
 MIN_SDK=29
 
 die() {
@@ -149,9 +149,9 @@ name_the_build() {
 
 apk_path() {
     if [ "$release" = 1 ]; then
-        echo android/app/build/outputs/apk/release/app-release.apk
+        echo apps/android/app/build/outputs/apk/release/app-release.apk
     else
-        echo android/app/build/outputs/apk/debug/app-debug.apk
+        echo apps/android/app/build/outputs/apk/debug/app-debug.apk
     fi
 }
 
@@ -182,7 +182,7 @@ build() {
     local built=target/$triple/$profile/librustcraft_android.so
     [ -f "$built" ] || die "no $built"
 
-    local jni=android/app/rust/jniLibs assets=android/app/rust/assets
+    local jni=apps/android/app/rust/jniLibs assets=apps/android/app/rust/assets
     rm -rf "$jni" "$assets"
     mkdir -p "$jni/$abi" "$assets"
     # without its debug info and its table of symbols, which Android never reads: the `play`
@@ -198,7 +198,7 @@ build() {
     # packaged anew each time: Gradle's incremental packaging leaves the old library's bytes in
     # the APK when it replaces it, which grows it by half
     rm -f "$(apk_path)"
-    gradle --project-dir android --quiet "$task" \
+    gradle --project-dir apps/android --quiet "$task" \
         "-Prustcraft.versionName=$version ($RUSTCRAFT_COMMIT)" \
         "-Prustcraft.versionCode=$(git rev-list --count HEAD 2>/dev/null || echo 1)"
     local apk

@@ -37,7 +37,7 @@ async fn healthz_answers_while_the_database_does() {
     assert_eq!(hub.get("/healthz").await.status(), 200);
 }
 
-/// The tables the migrations of `hub/migrations/` leave, read from their SQL in the order they
+/// The tables the migrations of `apps/hub/migrations/` leave, read from their SQL in the order they
 /// run: each `CREATE TABLE`, less each `DROP TABLE`, renamed by each `ALTER TABLE ... RENAME TO`.
 fn tables_of_the_migrations() -> std::collections::BTreeSet<String> {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");

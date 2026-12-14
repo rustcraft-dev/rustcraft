@@ -1,6 +1,6 @@
-// The blocks of the great structures (`server/src/world/generation/dungeon/great.rs`): the
+// The blocks of the great structures (`crates/server/src/world/generation/dungeon/great.rs`): the
 // wardstone that walls their vaults, which nothing breaks, and the vault door, which no hand
-// opens and nothing breaks: only the signal opens it (`shared/src/world/signal.rs`). Neither is
+// opens and nothing breaks: only the signal opens it (`crates/shared/src/world/signal.rs`). Neither is
 // crafted, nor dropped.
 (
     blocks: {

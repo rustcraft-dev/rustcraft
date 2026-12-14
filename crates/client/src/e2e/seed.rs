@@ -196,7 +196,7 @@ impl GameFolder {
     }
 
     /// Adds the mod of the server's probe pack, whose `/probe` builds what a test needs
-    /// (`server/tests/fixtures/packs/probe`), for the solo server to run.
+    /// (`crates/server/tests/fixtures/packs/probe`), for the solo server to run.
     pub fn with_probe(self) -> Self {
         server::mods::testing::copy_mod("probe", &self.path().join(TEST_PACKS_FOLDER));
         self

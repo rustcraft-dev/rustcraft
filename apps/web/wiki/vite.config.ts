@@ -10,17 +10,17 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			// The look shared with the site (web/ui/README.md)
+			// The look shared with the site (apps/web/ui/README.md)
 			alias: { $ui: '../ui' },
 			adapter: adapter({ fallback: '404.html' }),
-			// Served at rustcraft.dev/wiki/ (deploy/caddy/rustcraft.caddy): every link, file and fetch
+			// Served at rustcraft.dev/wiki/ (ops/caddy/rustcraft.caddy): every link, file and fetch
 			// of its own goes through #lib/paths.ts. Absolute paths, so that the addresses written
 			// into the data of a page hold on every page.
 			paths: { base: '/wiki', relative: false }
 		})
 	],
-	// web/ui lies outside this folder: its imports of svelte are this wiki's
+	// apps/web/ui lies outside this folder: its imports of svelte are this wiki's
 	resolve: { dedupe: ['svelte'] },
-	// web/ui, and the Markdown of the whole repository (#lib/server/docs.ts)
-	server: { fs: { allow: ['../..'] } }
+	// apps/web/ui, and the Markdown of the whole repository (#lib/server/docs.ts)
+	server: { fs: { allow: ['../../..'] } }
 });

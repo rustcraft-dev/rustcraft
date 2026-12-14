@@ -7,7 +7,7 @@
 - items/MagneticBoots.png: the Iron Boots of the pack, red magnet cuff with silver tips and a
   red sole plate.
 - hud/weightless.png (9x9): a small ringed moon, the cue of the HUD that the player weighs less
-  than the world (`client/src/ui/hud/weight.rs`), in the outline of hud/rocket_fuel.png.
+  than the world (`crates/client/src/ui/hud/weight.rs`), in the outline of hud/rocket_fuel.png.
 - blocks/SpaceRegolith.png: the Pâle's loose skin (assets/content/space), the Gravel of the pack
   turned a pale cool grey.
 - blocks/SpaceAnorthosite.png: the Pâle's pale stone, Pixel Perfection's block/calcite cooled to

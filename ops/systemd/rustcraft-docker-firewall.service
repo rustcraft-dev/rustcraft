@@ -1,8 +1,8 @@
 # Restricts what the internet reaches of Docker's published ports (see the script). Installed by
-# hub/README.md, "Deploy".
+# apps/hub/README.md, "Deploy".
 [Unit]
 Description=Rustcraft: only the worlds' UDP ports and the relay are open to the internet in DOCKER-USER
-Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/hub/README.md
+Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/apps/hub/README.md
 After=docker.service network-online.target
 Wants=network-online.target
 Requires=docker.service

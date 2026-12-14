@@ -177,7 +177,7 @@ def bar(filled):
     ]
 
 
-# The worn layers are laid out as a skin (`client/src/player/model.rs`): the helmet, the
+# The worn layers are laid out as a skin (`crates/client/src/player/model.rs`): the helmet, the
 # chestplate and the boots where the skin has its first layer, the leggings where it has its
 # second one. Each box is drawn face by face: (x, y, width, height).
 def faces(x, y, w, h, d):

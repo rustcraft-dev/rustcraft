@@ -1,5 +1,5 @@
 //! The Braise level of an account of the official network, from its experience (XP): the hub
-//! counts the experience of each round (`hub/src/network/progression.rs`), and the game shows
+//! counts the experience of each round (`apps/hub/src/network/progression.rs`), and the game shows
 //! the level it makes, with how far the next one is.
 //!
 //! The curve is gentle, for a small group of friends: the second level takes 100 XP, about two

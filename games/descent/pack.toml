@@ -1,5 +1,5 @@
 # The manifest of a game of the official network (`PackManifest`,
-# `shared/src/content/manifest.rs`): its mods are in `mod/`, built to `*.wasm`.
+# `crates/shared/src/content/manifest.rs`): its mods are in `mod/`, built to `*.wasm`.
 schema = 1
 id = "descent"
 version = "1.0.0"

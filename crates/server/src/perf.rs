@@ -1,5 +1,5 @@
-//! The server's side of the client's perf probe (`client/src/perf_probe.rs`) and performance
-//! report (`client/src/perf_report`), on while `shared::perf` is (`RUSTCRAFT_PERF` turns it on
+//! The server's side of the client's perf probe (`crates/client/src/perf_probe.rs`) and performance
+//! report (`crates/client/src/perf_report`), on while `shared::perf` is (`RUSTCRAFT_PERF` turns it on
 //! at the start): the time of each run of the server's loop and the ticks it ran, the mobs held,
 //! and the mob messages sent. The client the server runs in drains them with `take` once a
 //! second. Off, the counters are never touched.
@@ -23,7 +23,7 @@ pub use tick::{
     SlowLoop, SlowTick, WorkSum, PART_NAMES as TICK_PART_NAMES, WORK_NAMES as TICK_WORK_NAMES,
 };
 // What `take` and `threads` return, in `shared` for the client the server runs in, which does
-// not depend on this crate (`client/src/local_server.rs`)
+// not depend on this crate (`crates/client/src/local_server.rs`)
 pub use shared::perf::server::{ServerPerf, ServerThreads};
 
 /// A counter which can be read across a tick even if the client samples it mid-tick.

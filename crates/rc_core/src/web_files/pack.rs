@@ -1,6 +1,6 @@
 //! The asset pack: every data file a browser build of the client reads, in one file the page
 //! fetches whole before the game starts. `tools/dev/web-pack.py` writes it, `AssetPack::parse`
-//! reads it; `web/play/README.md` says which files go in.
+//! reads it; `apps/web/play/README.md` says which files go in.
 //!
 //! The format, all integers little-endian:
 //!

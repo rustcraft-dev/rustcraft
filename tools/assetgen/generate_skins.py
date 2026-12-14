@@ -4,7 +4,7 @@
 A skin is a 64x64 image in the usual layout of block-people skins: each part of the body (head,
 body, arms, legs) is a box whose six faces are laid out around a cross at a fixed place of the
 image, and the second layer (hat, jacket, sleeves, trousers) at another. The client's model
-(client/src/player/model.rs) reads them there. The skins here are drawn from a few parameters:
+(crates/client/src/player/model.rs) reads them there. The skins here are drawn from a few parameters:
 skin tone, hair and its style, a beard, glasses, shirt, trousers and shoes, and on the second layer
 a hat and a jacket, with a little noise so that a face is not flat. Their names are those of
 shared::players::skin::BUILT_IN_SKINS.

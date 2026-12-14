@@ -2,22 +2,22 @@ target/
 **/target/
 .run/
 release/
-web/site/
-web/wiki/
-hub/target/
+apps/web/site/
+apps/web/wiki/
+apps/hub/target/
 
 .git
 .gitignore
 
-deploy/docker/Dockerfile
+ops/docker/Dockerfile
 .dockerignore
 
 # Secrets of the hub, which must not enter any build context
-hub/secrets/
-hub/*.key
-hub/ip-secret
+apps/hub/secrets/
+apps/hub/*.key
+apps/hub/ip-secret
 
-# The web admin is installed and built in its own stage of hub/Dockerfile
-web/admin/node_modules/
-web/admin/build/
-web/admin/.svelte-kit/
+# The web admin is installed and built in its own stage of apps/hub/Dockerfile
+apps/web/admin/node_modules/
+apps/web/admin/build/
+apps/web/admin/.svelte-kit/

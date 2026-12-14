@@ -36,8 +36,13 @@ SCHEMA = 1
 API = "https://api.github.com"
 ROOT = Path(__file__).resolve().parents[2]
 CHANGES = "crates/protocol/changes"
-# Where the format of saved worlds was, newest first
-WORLD_FORMAT = ["shared/src/world/meta.rs", "server/src/world/format.rs"]
+# Where the format of saved worlds was, newest first (the crates moved into crates/ on 2026-12-14)
+WORLD_FORMAT = [
+    "crates/shared/src/world/meta.rs",
+    "shared/src/world/meta.rs",
+    "crates/server/src/world/format.rs",
+    "server/src/world/format.rs",
+]
 STABLE = re.compile(r"v(\d+)\.(\d+)(?:\.(\d+))?")
 NIGHTLY = re.compile(r"rustcraft-(.+-nightly\.\d{8})\.json")
 # The archives the versions published before them lack, which the index lists those versions

@@ -10,7 +10,7 @@ const list = (folder: string, ext: RegExp) =>
 
 /** The colours of braise.toml (its `[color.*]` tables), with their notes (its `[doc]`). */
 function colours() {
-	const text = readFileSync(resolve('../../assets/ui/braise.toml'), 'utf8');
+	const text = readFileSync(resolve('../../../assets/ui/braise.toml'), 'utf8');
 	const found: { name: string; value: string; group: string }[] = [];
 	const docs: Record<string, string> = {};
 	let table = '';
@@ -30,7 +30,7 @@ function colours() {
 
 export function load() {
 	return {
-		portraits: list('../../assets/graphics/creatures', /\.png$/).map((f) => f.replace(/\.png$/, '')),
+		portraits: list('../../../assets/graphics/creatures', /\.png$/).map((f) => f.replace(/\.png$/, '')),
 		shots: list('../../launcher/assets', /\.jpg$/),
 		colours: colours()
 	};

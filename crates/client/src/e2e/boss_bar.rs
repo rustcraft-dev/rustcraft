@@ -1,5 +1,5 @@
 //! The bar of a boss a mod shows, on a server running the pack of the server's tests `bossroom`
-//! (`server/tests/fixtures/packs/bossroom/`, built by `just build-mods bossroom`): its round
+//! (`crates/server/tests/fixtures/packs/bossroom/`, built by `just build-mods bossroom`): its round
 //! starts in a saved room, its Stumpling appears, and its bar shows at the top of the screen,
 //! its title in the language of the game and its gauge full, in the Braise's ember. Saved with
 //! `UI_SNAPSHOTS=1` as `boss_bar`.

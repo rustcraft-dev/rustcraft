@@ -16,7 +16,7 @@
 
 	let username = $state('');
 	let password = $state('');
-	// Where the hub sends a ticket of the account page it refused (hub/src/admin_web/ticket.rs)
+	// Where the hub sends a ticket of the account page it refused (apps/hub/src/admin_web/ticket.rs)
 	const handoff: Record<string, string> = {
 		expired: 'The link from your account page expired or was used. Log in here, or try again from the account page.',
 		refused: 'This account cannot open the admin.'

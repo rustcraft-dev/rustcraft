@@ -161,7 +161,7 @@ fn inspect_tells_air_and_refuses_a_place_not_loaded() {
 fn every_name_search_tells_is_taken_by_the_command_or_the_tool_it_is_for() {
     use crate::network::world_commands::parse;
     let dir = tempfile::tempdir().unwrap();
-    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets");
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
     let all = |what| -> Vec<String> {
         let biomes = ["plains".to_string()];
         let read = search(what, "", &biomes, (dir.path(), &assets));

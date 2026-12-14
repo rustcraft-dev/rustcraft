@@ -111,7 +111,7 @@ pub struct AppState {
 impl AppState {
     /// The commit the machine runs: that of the updater's last update or rollback (`built`),
     /// which the hub's own ([`HUB_COMMIT`]) may be older than, as an update that changes none
-    /// of the hub's files leaves the hub running (`deploy/systemd/rustcraft-update.sh`); the hub's own
+    /// of the hub's files leaves the hub running (`ops/systemd/rustcraft-update.sh`); the hub's own
     /// without an updater, or before its first update.
     pub fn deployed_commit(&self) -> String {
         self.updates
@@ -132,7 +132,7 @@ pub async fn connect(database_url: &str) -> anyhow::Result<PgPool> {
     Ok(db)
 }
 
-/// Applies the migrations of `hub/migrations`.
+/// Applies the migrations of `apps/hub/migrations`.
 pub async fn migrate(db: &PgPool) -> anyhow::Result<()> {
     sqlx::migrate!("./migrations").run(db).await?;
     Ok(())

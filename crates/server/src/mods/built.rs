@@ -1,6 +1,6 @@
 //! Whether the mods of a pack can run as its sources are today: built, not older than their
 //! sources, and made for the mod API of this server. A `.wasm` built before a change of
-//! `crates/modapi` or of its WIT either does not load, or loads and does something else; a test
+//! `sdk/modapi` or of its WIT either does not load, or loads and does something else; a test
 //! that starts a server with it waited for what never came and failed on a timeout, with no word
 //! of the mod. The tests check their packs first (`testing::assert_built`), and fail with what
 //! this tells and the command that rebuilds the pack.
@@ -39,8 +39,8 @@ pub(super) fn link_error(pack: &str, err: &str) -> String {
 /// Why the mods of the pack in `dir` cannot run as its sources are today, with the command that
 /// rebuilds them; `Ok` when they can. A pack with the sources of a mod (`mod/Cargo.toml`) must
 /// have the component of each crate `gameplay` and `worldgen` of `mod/`, each newer than every
-/// file of `mod/` and of the crates it reaches by a path (`crates/modapi`,
-/// `crates/minigame-kit`...). A pack without them (a release) must have one component at least.
+/// file of `mod/` and of the crates it reaches by a path (`sdk/modapi`,
+/// `sdk/minigame-kit`...). A pack without them (a release) must have one component at least.
 /// Each component must link with the imports of this server and have the exports it calls.
 pub fn check_built(dir: &Path) -> Result<(), String> {
     let pack = pack_name(dir);

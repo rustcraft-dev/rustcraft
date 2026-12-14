@@ -1,7 +1,7 @@
 // The newest version of the game, read from its release notes (`docs/releases/<version>.md`,
 // written by `cargo xtask release`) when the site is built.
 
-const files = import.meta.glob('../../../../../docs/releases/*.md', {
+const files = import.meta.glob('../../../../../../docs/releases/*.md', {
 	query: '?raw',
 	import: 'default',
 	eager: true

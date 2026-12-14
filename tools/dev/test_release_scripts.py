@@ -639,39 +639,50 @@ class LauncherVersion(unittest.TestCase):
 
     def test_the_version_moves_by_one_per_release_only_when_the_launcher_changes(self):
         root, commit, git = self.repository()
-        commit("launcher/src/main.rs")
+        commit("apps/launcher/src/main.rs")
         git("tag", "launcher-v0.3")
         self.assertEqual(launcher_version.launcher_version(root), "0.3")
         # a night that does not touch the launcher offers no new one
         commit("shared/lib.rs")
         self.assertEqual(launcher_version.launcher_version(root), "0.3")
-        # several commits in launcher/ before the next release move the version by one only
-        commit("launcher/src/main.rs")
+        # several commits in apps/launcher/ before the next release move the version by one only
+        commit("apps/launcher/src/main.rs")
         self.assertEqual(launcher_version.launcher_version(root), "0.4")
-        commit("launcher/README.md")
+        commit("apps/launcher/README.md")
         self.assertEqual(launcher_version.launcher_version(root), "0.4")
-        # an annotated tag for that release freezes 0.4 until launcher/ changes again
+        # an annotated tag for that release freezes 0.4 until apps/launcher/ changes again
         git("tag", "-a", "launcher-v0.4", "-m", "v0.4")
         self.assertEqual(launcher_version.launcher_version(root), "0.4")
-        commit("launcher/src/main.rs")
+        commit("apps/launcher/src/main.rs")
         self.assertEqual(launcher_version.launcher_version(root), "0.5")
 
     def test_the_newest_merged_tag_wins_numerically(self):
         root, commit, git = self.repository()
-        commit("launcher/src/main.rs")
+        commit("apps/launcher/src/main.rs")
         git("tag", "launcher-v0.9")
-        commit("launcher/src/main.rs")
+        commit("apps/launcher/src/main.rs")
         git("tag", "launcher-v0.10")
         at_ten = commit("shared/lib.rs")
         # a newer tag ahead of head is not counted when building an older commit
-        commit("launcher/src/main.rs")
+        commit("apps/launcher/src/main.rs")
         git("tag", "launcher-v0.11")
         self.assertEqual(launcher_version.launcher_version(root, at_ten), "0.10")
         self.assertEqual(launcher_version.launcher_version(root), "0.11")
 
+    def test_a_launcher_moved_unchanged_since_a_tag_of_its_former_folder_keeps_its_version(self):
+        root, commit, git = self.repository()
+        commit("launcher/src/main.rs")
+        git("tag", "launcher-v0.3")
+        Path(root, "apps").mkdir()
+        git("mv", "launcher", "apps/launcher")
+        git("commit", "-q", "-m", "move")
+        self.assertEqual(launcher_version.launcher_version(root), "0.3")
+        commit("apps/launcher/src/main.rs")
+        self.assertEqual(launcher_version.launcher_version(root), "0.4")
+
     def test_a_repository_without_a_launcher_tag_is_refused(self):
         root, commit, _ = self.repository()
-        commit("launcher/a.rs")
+        commit("apps/launcher/a.rs")
         with self.assertRaises(launcher_version.Unknown):
             launcher_version.launcher_version(root)
 

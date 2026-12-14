@@ -63,14 +63,14 @@ cargo fmt --all -- --check
 # each in the target of its pack, as `build-mods.sh` does: the packs' crates of the same name and
 # path in their workspaces (`common`) have the same hash, and one would link against the other's.
 tools/dev/build-mods.sh
-for manifest in crates/modapi/Cargo.toml crates/minigame-kit/Cargo.toml \
+for manifest in sdk/modapi/Cargo.toml sdk/minigame-kit/Cargo.toml \
     crates/habitants/Cargo.toml assets/content/*/mod/Cargo.toml games/*/mod/Cargo.toml \
-    server/tests/fixtures/packs/*/mod/Cargo.toml; do
+    crates/server/tests/fixtures/packs/*/mod/Cargo.toml; do
     [ -f "$manifest" ] || continue
     echo "check: fmt and clippy of $manifest"
     case "$manifest" in
-        crates/modapi/*) target=target/mods/modapi ;;
-        crates/minigame-kit/*) target=target/mods/minigame-kit ;;
+        sdk/modapi/*) target=target/mods/modapi ;;
+        sdk/minigame-kit/*) target=target/mods/minigame-kit ;;
         crates/habitants/*) target=target/mods/habitants ;;
         games/*) target="target/mods/network-$(basename "$(dirname "$(dirname "$manifest")")")" ;;
         *) target="target/mods/$(basename "$(dirname "$(dirname "$manifest")")")" ;;

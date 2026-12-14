@@ -9,8 +9,8 @@ on a bare mirror as on a checkout. Standard library only.
     tools/dev/codebase_stats.py --json out.json         the JSON that rustcraft.dev/code/ reads
     tools/dev/codebase_stats.py --repo R --rev origin/main --cache DIR --json OUT
 
-On the official machine, `deploy/systemd/rustcraft-codebase.sh` runs it every 2 minutes on a
-mirror of the repository (web/site/README.md, "The code page").
+On the official machine, `ops/systemd/rustcraft-codebase.sh` runs it every 2 minutes on a
+mirror of the repository (apps/web/site/README.md, "The code page").
 
 What counts as a line: a line of a text file of a known language (`LANGUAGES`), lock files and
 files over `MAX_BYTES` left out, at the commit read. The history counts the same files, from the
@@ -121,10 +121,17 @@ def language_of(path: str) -> tuple[str, str] | None:
     return LANGUAGES.get(p.name) or LANGUAGES.get(p.suffix)
 
 
+# The folders whose every folder is an area of its own (the repository is laid out by role,
+# docs/adr/0010-the-repository-is-laid-out-by-role.md): `crates/client`, `apps/hub`, `sdk/modapi`
+GROUPS = ("crates", "apps", "sdk")
+
+
 def area_of(path: str) -> str:
     parts = path.split("/")
     if len(parts) == 1:
         return "(root)"
+    if parts[0] in GROUPS and len(parts) > 2:
+        return parts[1]
     return parts[0]
 
 

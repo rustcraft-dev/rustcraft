@@ -295,7 +295,7 @@ fn millis(since: Instant) -> f64 {
 
 fn output_dir() -> PathBuf {
     let dir = std::env::var_os("BENCH_OUT").map_or_else(
-        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/bench"),
+        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/bench"),
         PathBuf::from,
     );
     std::fs::create_dir_all(&dir).unwrap();

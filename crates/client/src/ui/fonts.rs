@@ -92,11 +92,11 @@ pub fn plugin(app: &mut App) {
         for (handle, bytes) in [
             (
                 &TEXT_FONT,
-                &include_bytes!("../../../assets/fonts/RustCraftRegular-Bmg3.otf")[..],
+                &include_bytes!("../../../../assets/fonts/RustCraftRegular-Bmg3.otf")[..],
             ),
             (
                 &TEXT_MEDIUM_FONT,
-                &include_bytes!("../../../assets/fonts/RustCraftRegular-Bmg3.otf")[..],
+                &include_bytes!("../../../../assets/fonts/RustCraftRegular-Bmg3.otf")[..],
             ),
         ] {
             let _ = fonts.insert(handle.id(), Font::from_bytes(bytes.to_vec()));

@@ -24,7 +24,7 @@ members = [
 ]
 
 [workspace.dependencies]
-rustcraft-modapi = { path = "../../../../../../crates/modapi" }
+rustcraft-modapi = { path = "../../../../../../../sdk/modapi" }
 serde = { version = "1", features = ["derive"] }
 wit-bindgen = "0.63"
 

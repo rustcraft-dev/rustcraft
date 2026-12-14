@@ -883,7 +883,7 @@ pub fn options_from_env() -> (Vec<String>, Options) {
                 .collect()
         })
         .unwrap_or_default();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let stamp = super::memory::stamp(shared::utils::unix_time_ms());
     let stamp: String = stamp
         .trim_end_matches(" UTC")

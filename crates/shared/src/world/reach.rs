@@ -211,7 +211,7 @@ struct View {
 
 /// The widest margin a reach is asked about (`areas_within`, `approached_twins_within`,
 /// `kept`): the server's, which keeps what it loaded that much beyond (`KEPT_MARGIN`,
-/// `server/src/world/unload.rs`).
+/// `crates/server/src/world/unload.rs`).
 pub const MAX_REACH_MARGIN: i32 = crate::UNLOAD_MARGIN + 2;
 
 /// The reach of a player in the chunk `center` with the render distance `distance`, among the

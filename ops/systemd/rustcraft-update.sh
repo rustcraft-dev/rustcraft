@@ -69,24 +69,36 @@ hub_url=${HUB_URL:-http://127.0.0.1:8080}
 request=
 log=$state/update.log
 run=$state/run
-compose=(docker compose -f "$repo/hub/compose.yaml")
+# The hub's folder in the checkout: `apps/hub`, or `hub` in a tree from before the layout by role
+# (2026-12-14). Compose names its project after the folder, `hub` at both places.
+hub_dir() {
+    if [[ -d $repo/apps/hub ]]; then
+        printf '%s' "$repo/apps/hub"
+    else
+        printf '%s' "$repo/hub"
+    fi
+}
+compose() { docker compose -f "$(hub_dir)/compose.yaml" "$@"; }
 build=(docker build --progress=plain --build-arg "CARGO_BUILD_JOBS=$jobs")
 # image:current-tag, as Compose and realm-agent.toml name them
 images=(rustcraft-server:hub rustcraft-hub:latest rustcraft-realm-agent:latest)
 
-# What the images of the hub and of its agent are built from (hub/Dockerfile) and what Compose
+# What the images of the hub and of its agent are built from (apps/hub/Dockerfile) and what Compose
 # runs them with (compose.yaml and the files of its `configs`): an update that changes none of
 # them leaves the hub running (see the header). Git pathspecs, as VPS_PATHS of
-# rustcraft-autoupdate.sh; keep them in step with hub/Dockerfile. Not `hub/deploy` (nor
-# `deploy/systemd`, where it moves): the updaters install themselves at the end of any update.
-# The web admin is named at both its places (`hub/admin`, then `web/admin`), as VPS_PATHS names
-# the moved paths.
+# rustcraft-autoupdate.sh; keep them in step with apps/hub/Dockerfile. Not `hub/deploy` (nor
+# `deploy/systemd`, nor `ops/systemd`, where they moved): the updaters install themselves at the
+# end of any update. Each moved path is named at both its places (`hub/admin`, then `web/admin`,
+# then `apps/web/admin`; `hub`, then `apps/hub`), as VPS_PATHS names the moved paths.
 HUB_PATHS=(
-    rust-toolchain.toml Cargo.toml .cargo crates/protocol crates/habitants hub tools/perf-viewer
-    web/admin
+    rust-toolchain.toml Cargo.toml .cargo crates/protocol crates/habitants hub apps/hub
+    tools/perf-viewer web/admin apps/web/admin
     ':(exclude)hub/deploy' ':(exclude)hub/tests' ':(exclude)hub/scripts' ':(exclude)hub/probe'
     ':(exclude)hub/secrets.example' ':(exclude)hub/realm-agent.example.toml'
-    ':(exclude)hub/.gitignore' ':(exclude,glob)**/*.md' ':(exclude)tools/perf-viewer/serve.py'
+    ':(exclude)hub/.gitignore'
+    ':(exclude)apps/hub/tests' ':(exclude)apps/hub/scripts' ':(exclude)apps/hub/probe'
+    ':(exclude)apps/hub/secrets.example' ':(exclude)apps/hub/realm-agent.example.toml'
+    ':(exclude)apps/hub/.gitignore' ':(exclude,glob)**/*.md' ':(exclude)tools/perf-viewer/serve.py'
 )
 
 # A JSON string of $1, without the control characters a log may hold.
@@ -244,7 +256,7 @@ on_exit() {
             if [[ -n $swapped ]]; then
                 echo "== trading the images back"
                 swap_previous
-                "${compose[@]}" up -d --no-build hub realm-agent
+                compose up -d --no-build hub realm-agent
                 hub_answers && echo "== the hub answers again" || echo "== the hub does not answer"
             fi
         } >> "$log" 2>&1 || true
@@ -256,12 +268,12 @@ on_exit() {
                 retag previous current
                 # the version before is gone: the `:previous` images are the current ones again
                 rm -f "$state/previous"
-                if [[ -n $dumped ]] && ! git -C "$repo" diff --quiet "$from_commit" HEAD -- hub/migrations; then
+                if [[ -n $dumped ]] && ! git -C "$repo" diff --quiet "$from_commit" HEAD -- hub/migrations apps/hub/migrations; then
                     echo "== the update brought migrations: restoring the dump"
-                    "${compose[@]}" stop hub
-                    "${compose[@]}" exec -T db pg_restore -U hub -d hub --clean --if-exists < "$dumped"
+                    compose stop hub
+                    compose exec -T db pg_restore -U hub -d hub --clean --if-exists < "$dumped"
                 fi
-                "${compose[@]}" up -d --no-build hub realm-agent
+                compose up -d --no-build hub realm-agent
                 hub_answers && echo "== the hub answers again" || echo "== the hub does not answer"
             fi
             if [[ -n $from_commit ]]; then
@@ -310,7 +322,7 @@ rollback() {
     fail_with "Going back to the previous version failed."
     swapped=1
     swap_previous
-    "${compose[@]}" up -d --no-build hub realm-agent >> "$log" 2>&1
+    compose up -d --no-build hub realm-agent >> "$log" 2>&1
 
     step checking
     fail_with "The previous hub did not answer."
@@ -359,10 +371,12 @@ fail_with() {
     printf '%s' "$1" > "$run/error"
 }
 
-# The Dockerfile of the worlds' image in the checkout: `deploy/docker/Dockerfile`, or the root's
-# in a tree from before it moved there.
+# The Dockerfile of the worlds' image in the checkout: `ops/docker/Dockerfile`, then
+# `deploy/docker/Dockerfile`, or the root's in a tree from before they moved there.
 server_dockerfile() {
-    if [[ -f $repo/deploy/docker/Dockerfile ]]; then
+    if [[ -f $repo/ops/docker/Dockerfile ]]; then
+        printf '%s' "$repo/ops/docker/Dockerfile"
+    elif [[ -f $repo/deploy/docker/Dockerfile ]]; then
         printf '%s' "$repo/deploy/docker/Dockerfile"
     else
         printf '%s' "$repo/Dockerfile"
@@ -393,10 +407,12 @@ finish() {
     docker image prune -f >> "$log" 2>&1 || true
     # the updater of the new code, for the next update (a new file: this one keeps running),
     # and the automatic updates' script, where it is installed beside it. Their folder in the
-    # checkout is `deploy/systemd`, or `hub/deploy` in a tree from before it moved there.
+    # checkout is `ops/systemd`, then `deploy/systemd`, or `hub/deploy` in a tree from before
+    # they moved there.
     local script new installed
     for script in rustcraft-update.sh rustcraft-autoupdate.sh; do
-        new=$repo/deploy/systemd/$script
+        new=$repo/ops/systemd/$script
+        [[ -f $new ]] || new=$repo/deploy/systemd/$script
         [[ -f $new ]] || new=$repo/hub/deploy/$script
         installed=$(dirname "$0")/$script
         [[ $script == rustcraft-update.sh || -f $installed ]] || continue
@@ -521,8 +537,8 @@ main() {
     # the commit the hub tells on the admin's Pulse; both targets share the builder stage, so
     # both get it, or the agent's build would build the hub again
     local hub_build=("${build[@]}" --build-arg "RUSTCRAFT_HUB_COMMIT=$(git -C "$repo" rev-parse HEAD)")
-    "${hub_build[@]}" -f "$repo/hub/Dockerfile" --target hub -t rustcraft-hub:next "$repo" >> "$log" 2>&1
-    "${hub_build[@]}" -f "$repo/hub/Dockerfile" --target realm-agent -t rustcraft-realm-agent:next \
+    "${hub_build[@]}" -f "$(hub_dir)/Dockerfile" --target hub -t rustcraft-hub:next "$repo" >> "$log" 2>&1
+    "${hub_build[@]}" -f "$(hub_dir)/Dockerfile" --target realm-agent -t rustcraft-realm-agent:next \
         "$repo" >> "$log" 2>&1
 
     step saving_worlds
@@ -545,17 +561,17 @@ main() {
     fail_with "Restarting the hub failed."
     # the dump a failure restores (`on_exit`), which takes seconds of the closed server: only
     # when the update brings migrations, which a failure must undo
-    if ! git -C "$repo" diff --quiet "$from_commit" HEAD -- hub/migrations; then
+    if ! git -C "$repo" diff --quiet "$from_commit" HEAD -- hub/migrations apps/hub/migrations; then
         install -d -m 700 "$backups"
         dumped=$backups/hub-before-update.dump
-        (umask 077 && "${compose[@]}" exec -T db pg_dump -U hub -Fc hub > "$dumped.part")
+        (umask 077 && compose exec -T db pg_dump -U hub -Fc hub > "$dumped.part")
         mv "$dumped.part" "$dumped"
     fi
     switched=1
     retag current previous
     retag next current
     keep_previous_commit
-    "${compose[@]}" up -d --no-build hub realm-agent >> "$log" 2>&1
+    compose up -d --no-build hub realm-agent >> "$log" 2>&1
 
     step checking
     fail_with "The new hub did not answer."

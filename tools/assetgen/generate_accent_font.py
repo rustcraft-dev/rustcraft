@@ -2,7 +2,7 @@
 font (assets/fonts/RustCraftRegular-Bmg3.otf) lacks: é è ï œ, the accented capitals, the curly
 quotes, the ellipsis, the degree sign, the multiplication sign, the en dash, the backquote, the
 no-break spaces, and the crown of the winner of a Game Night (♛). The client gives it as the
-fallback of the pixel font, glyph by glyph (client/src/ui/fonts.rs).
+fallback of the pixel font, glyph by glyph (crates/client/src/ui/fonts.rs).
 
 Every glyph is drawn here, pixel by pixel, on the grid of the pixel font: a pixel is 100 units of
 an em of 1000, the baseline under row 0, capitals 7 pixels high, small letters 5, a column of

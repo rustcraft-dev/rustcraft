@@ -1,5 +1,5 @@
 // What the world page shows of the game's data: the biomes and the creatures, from the export of
-// the game's registries the wiki is built from (`web/wiki/src/lib/data/game.json`), so that both
+// the game's registries the wiki is built from (`apps/web/wiki/src/lib/data/game.json`), so that both
 // sites name the same things. Read when the site is built.
 import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -35,9 +35,9 @@ interface GameData {
 const game: GameData = Object.values(files)[0] ?? { mobs: [], biomes: [], biomeNotes: {} };
 
 // The portraits rendered from the game's models (`assets/graphics/creatures`), from the folder
-// of the site the build runs in (web/site)
+// of the site the build runs in (apps/web/site)
 const portraits = new Set(
-	readdirSync(resolve('../../assets/graphics/creatures'))
+	readdirSync(resolve('../../../assets/graphics/creatures'))
 		.filter((file) => file.endsWith('.png'))
 		.map((file) => file.replace(/\.png$/, ''))
 );

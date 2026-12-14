@@ -1,5 +1,5 @@
 //! The account page: what the hub tells the launcher of the account it is signed in to, and the
-//! changes the page asks for. The same page as rustcraft.dev/account/ (`web/account`), read with
+//! changes the page asks for. The same page as rustcraft.dev/account/ (`apps/web/account`), read with
 //! the game's session (`account.ron`) through the game's routes rather than the site's, which
 //! take only the site's cookie:
 //!
@@ -504,7 +504,7 @@ pub fn friends_for(t: &Texts, secs: u64) -> String {
     }
 }
 
-/// The skin the game wears: `skin.ron` of the game folder (`client/src/player/skin.rs`).
+/// The skin the game wears: `skin.ron` of the game folder (`crates/client/src/player/skin.rs`).
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 enum SkinChoice {
     BuiltIn(String),
@@ -594,7 +594,7 @@ fn plain_file(name: &str) -> bool {
 }
 
 /// The front of a 64x64 skin (or a 64x32 one, whose left arm and leg are the right ones,
-/// mirrored, as the game reads them), as `web/account`'s `SkinFront` draws it.
+/// mirrored, as the game reads them), as `apps/web/account`'s `SkinFront` draws it.
 fn front(image: &image::RgbaImage) -> Option<Vec<u8>> {
     if image.width() != SKIN_SIDE || !(image.height() == SKIN_SIDE || image.height() == 32) {
         return None;

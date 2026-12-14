@@ -1,6 +1,6 @@
 """Cuts the inside of a chest drawn open out of the chest's sheet of Pixel Perfection CE
 (assets/minecraft/textures/entity/chest/normal.png, 64x64), for the lids of the chests
-(client/src/world/chest_lids.rs):
+(crates/client/src/world/chest_lids.rs):
 
 - ChestInside, the inside of its body seen from above: the top of the body's box on the sheet;
 - ChestLidInside, the inside of its lid seen from below: the bottom of the lid's box;

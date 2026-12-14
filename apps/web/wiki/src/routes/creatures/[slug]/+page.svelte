@@ -13,7 +13,7 @@
 	let mob = $derived(data.mob);
 	let facts = $derived(data.facts);
 	let name = $derived(mob.name.en ?? mob.id);
-	// The coats of `shared/src/world/mobs.rs` (`Coat::base`) and the model of each
+	// The coats of `crates/shared/src/world/mobs.rs` (`Coat::base`) and the model of each
 	const COATS = [
 		{ name: 'Bay', model: 'Horse', speed: 8.5, endurance: 8 },
 		{ name: 'Chestnut', model: 'HorseChestnut', speed: 9.5, endurance: 6.5 },

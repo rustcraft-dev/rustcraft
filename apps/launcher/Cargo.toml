@@ -8,7 +8,7 @@ license = "MIT"
 description = "The Rustcraft Launcher: installs the builds the CI makes, keeps several side by side, and runs them."
 publish = false
 
-# A workspace of its own, as hub/: its dependencies (eframe and its winit and wgpu or glow) never
+# A workspace of its own, as apps/hub/: its dependencies (eframe and its winit and wgpu or glow) never
 # meet Bevy's, and the root workspace's builds are not touched by it.
 [workspace]
 
@@ -38,8 +38,8 @@ zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 sys-locale = "0.3"
 # The report of a game that crashed, sent to the hub when the player agreed to telemetry
-rc_telemetry = { path = "../crates/rc_telemetry" }
-rustcraft-protocol = { path = "../crates/protocol" }
+rc_telemetry = { path = "../../crates/rc_telemetry" }
+rustcraft-protocol = { path = "../../crates/protocol" }
 uuid = { version = "1", features = ["v4"] }
 open = "5"
 

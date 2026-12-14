@@ -1,5 +1,5 @@
 // The logistics: the funnel, the conveyor and the harvester. Their behaviour is the engine's
-// (`shared/src/world/logistics.rs`, simulated by `server/src/world/logistics.rs`), which also
+// (`crates/shared/src/world/logistics.rs`, simulated by `crates/server/src/world/logistics.rs`), which also
 // draws each in its state: the faces below are those of their icons and of a block the engine
 // does not draw. All three are blocks of the signal, which stops a funnel or a conveyor and has
 // a harvester reap.

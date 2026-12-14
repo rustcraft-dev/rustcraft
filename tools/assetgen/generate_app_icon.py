@@ -27,12 +27,12 @@ SIZES = [16, 24, 32, 48, 64, 128, 256, 512]
 ANDROID = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
 ICO_SIZES = [256, 64, 48, 32, 16]
 FAVICONS = [
-    "web/ui/assets/mark.svg",
-    "web/site/src/lib/assets/favicon.svg",
-    "web/wiki/src/lib/assets/favicon.svg",
-    "web/account/src/lib/assets/favicon.svg",
-    "web/status/src/lib/assets/favicon.svg",
-    "web/admin/static/favicon.svg",
+    "apps/web/ui/assets/mark.svg",
+    "apps/web/site/src/lib/assets/favicon.svg",
+    "apps/web/wiki/src/lib/assets/favicon.svg",
+    "apps/web/account/src/lib/assets/favicon.svg",
+    "apps/web/status/src/lib/assets/favicon.svg",
+    "apps/web/admin/static/favicon.svg",
 ]
 
 TEXELS = 16  # cells a face
@@ -166,11 +166,11 @@ def main():
         out = HICOLOR / f"{size}x{size}/apps/rustcraft.png"
         png(scalable, size, out)
         note(out)
-    out = ROOT / "launcher/assets/icon.png"
+    out = ROOT / "apps/launcher/assets/icon.png"
     png(scalable, 256, out)
     note(out)
     for density, size in ANDROID.items():
-        out = ROOT / f"android/app/src/main/res/mipmap-{density}/ic_launcher.png"
+        out = ROOT / f"apps/android/app/src/main/res/mipmap-{density}/ic_launcher.png"
         png(scalable, size, out)
         note(out)
     with tempfile.TemporaryDirectory() as tmp:
@@ -179,7 +179,7 @@ def main():
             part = Path(tmp) / f"{size}.png"
             png(scalable, size, part)
             parts.append(str(part))
-        out = ROOT / "launcher/packaging/windows/rustcraft-launcher.ico"
+        out = ROOT / "apps/launcher/packaging/windows/rustcraft-launcher.ico"
         subprocess.run(["magick", *parts, str(out)], check=True)
         note(out)
     print("\n".join(str(p) for p in written))
