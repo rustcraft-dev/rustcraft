@@ -13,6 +13,7 @@ pub(crate) mod data;
 pub mod decor;
 pub mod disasters;
 pub mod dropped_items;
+pub mod earthworks;
 #[cfg(test)]
 pub(crate) mod edge_tests;
 pub mod ether;
@@ -45,6 +46,7 @@ pub mod saved_map;
 pub mod signal;
 pub mod simulation;
 pub mod ticks;
+pub mod track_laying;
 pub mod tracks;
 pub mod treasure;
 pub mod unload;

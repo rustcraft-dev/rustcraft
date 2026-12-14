@@ -7,6 +7,7 @@ use bevy::math::IVec3;
 use ron::ser::PrettyConfig;
 use serde::{Deserialize, Serialize};
 use shared::players::game_mode::GameMode;
+use shared::trains::SavedTrain;
 use shared::world::hostiles::Difficulty;
 use shared::world::power::PowerLine;
 use shared::world::track::TrackMap;
@@ -80,6 +81,9 @@ pub struct WorldData {
     /// The railway tracks (`WorldMeta::tracks`). The single-file formats had none.
     #[serde(default)]
     pub tracks: TrackMap,
+    /// The trains (`WorldMeta::trains`). The single-file formats had none.
+    #[serde(default)]
+    pub trains: Vec<SavedTrain>,
     /// The names of the pack kinds of mobs the world listed (`WorldMeta::mob_names`), kept so
     /// that the next save lists them still. The single-file formats had none.
     #[serde(skip)]
@@ -112,6 +116,7 @@ impl From<&WorldData> for WorldMeta {
             ziplines: world.ziplines.clone(),
             power_lines: world.power_lines.clone(),
             tracks: world.tracks.clone(),
+            trains: world.trains.clone(),
             mob_names: world.mob_names.clone(),
             orphaned_mobs: world.orphaned_mobs.clone(),
             manifest: world.manifest.clone(),
@@ -146,6 +151,7 @@ impl From<WorldMeta> for WorldData {
             ziplines: meta.ziplines,
             power_lines: meta.power_lines,
             tracks: meta.tracks,
+            trains: meta.trains,
             mob_names: meta.mob_names,
             orphaned_mobs: meta.orphaned_mobs,
             manifest: meta.manifest,

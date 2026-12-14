@@ -849,6 +849,7 @@ fn load_world(
             }
             disasters
         },
+        trains: Default::default(),
         world_edit: Default::default(),
         agent_switches: Vec::new(),
         claude_messages: Vec::new(),
@@ -896,6 +897,7 @@ fn load_world(
             &world_map.numbers.blocks,
         );
     }
+    world_map.trains = crate::trains::Trains::load(world_data.trains, &mut world_map.chunks);
 
     let weather = ServerWeather::from_saved(world_data.weather, &mut rand::thread_rng());
     Ok((

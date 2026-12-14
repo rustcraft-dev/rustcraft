@@ -33,6 +33,7 @@ Les commandes se tapent dans le chat : appuie sur **T**, ou sur **/** pour ouvr
 - */op <joueur>*, */deop <joueur>* : fait d’un joueur un opérateur, ou lui retire ce rang.
 - */kick <joueur> [motif]* : déconnecte un joueur.
 - */ban <joueur> [motif]*, */pardon <joueur>* : bannit un joueur, ou lève le bannissement.
+- */track lay <layout>*, */track lift [all]*, */track list* : pose une voie, l’enlève ou liste les voies ; */train spawn <car>*, */train remove*, */train list* : met une voiture sur la voie la plus proche, l’enlève ou liste les trains. Voir les [[guide:trains|trains]].
 - */whitelist <on|off|list>*, */whitelist <add|remove> <joueur>* : gère la liste blanche.
 
 Les mots entre *<chevrons>* sont obligatoires ; *[motif]* peut être omis. *a|b* signifie l’un des deux mots. Les mots-clés comme *day*, *creative* ou *add* s’écrivent tels quels, en anglais.
@@ -81,6 +82,7 @@ Tous les objets figurent sur la [[page:items|page des objets]].
 - *weather* : la météo change seule. Coupée, elle reste telle quelle.
 - *pvp* : les joueurs peuvent se blesser entre eux.
 - *combat* : la façon dont les joueurs se battent avec leurs armes, *crossed* (le fer croisé, par défaut) ou *classic* : */gamerule combat classic*. Le classique garde les anciennes règles : coups bâclés, critiques en sautant, un moment intouchable après chaque coup, et une hache qui renverse le bouclier.
+- *derailing* : un train mené trop vite dans une courbe quitte ses [[guide:trains|rails]], et casse ce qu’il rencontre. Coupée, il y tient toujours.
 
 Une règle par famille de mouvements, que les jeux du réseau officiel règlent pour le leur (pas d’escalade sur un parcours, rien qui sauve un joueur poussé hors d’une arène) :
 

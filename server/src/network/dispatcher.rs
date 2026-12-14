@@ -76,6 +76,7 @@ pub fn setup_resources_and_events(app: &mut App) {
         .init_resource::<JoinRequests>()
         .init_resource::<crate::agent::AgentBridge>()
         .init_resource::<world::flow::LiquidFlow>()
+        .init_resource::<world::earthworks::Earthworks>()
         .init_resource::<world::ticks::BlockTicks>()
         .init_resource::<world::cracks::Cracks>()
         .init_resource::<world::chest_lids::ChestLids>()
@@ -396,6 +397,8 @@ pub fn register_systems(app: &mut App) {
                     // generators the funnels fed, and right after them those aboard the
                     // vehicles
                     (
+                        // the beds of the tracks before the flow, which fills what they dig
+                        world::earthworks::earthworks_system,
                         world::flow::liquid_flow_system.in_set(FeatureSet::Flow),
                         world::signal::signal_system.in_set(FeatureSet::Signal),
                         world::logistics::logistics_system.in_set(FeatureSet::Logistics),
@@ -512,6 +515,7 @@ pub fn register_systems(app: &mut App) {
                         world::ziplines::broadcast_ziplines_system.in_set(FeatureSet::Ziplines),
                         world::power::lines::broadcast_power_lines_system.in_set(FeatureSet::Power),
                         world::tracks::broadcast_tracks_system,
+                        crate::trains::view::broadcast_trains_system,
                         world::ether::broadcast_columns_system.in_set(FeatureSet::Ether),
                         world::movers::broadcast_movers_system,
                         world::chest_lids::broadcast_chest_lids_system,

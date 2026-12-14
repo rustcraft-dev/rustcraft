@@ -23,14 +23,19 @@ use crate::state::GameState;
 /// of a block from its middle to its ends.
 const PIECE: f32 = 16.0;
 /// Between the middles of the two rails, in blocks.
-const GAUGE: f32 = 2.0;
-/// A rail, in blocks: how wide, how high, and the length of the straight bars it is made of.
-const RAIL: Vec3 = Vec3::new(0.14, 0.2, 1.0);
+pub(crate) const GAUGE: f32 = 2.0;
+/// A rail, in blocks: how wide, and the length of the straight bars it is made of.
+const RAIL: Vec2 = Vec2::new(0.14, 1.0);
+/// How high the top of the rails is over the track's line, where the wheels roll.
+pub(crate) const RAILHEAD: f32 = 0.34;
 const STEEL: Color = Color::srgb(0.46, 0.45, 0.46);
 /// A sleeper: how long across the track, how high, how wide along it, and how far apart two are.
 const SLEEPER: Vec3 = Vec3::new(3.0, 0.14, 0.32);
 const SLEEPER_STEP: f32 = 0.8;
 const WOOD: Color = Color::srgb(0.27, 0.18, 0.11);
+/// The ballast the sleepers lie in: how wide, and how high it comes between them.
+const BALLAST: Vec2 = Vec2::new(3.8, 0.08);
+const STONE: Color = Color::srgb(0.38, 0.37, 0.36);
 
 /// The sections drawn: the curve and the pieces of each; and what they were chosen from.
 #[derive(Resource, Default)]
@@ -57,6 +62,8 @@ pub fn receive_tracks(blocks: &mut ChunkMap, msg: &FeatureMessage) -> bool {
     }
     match TrackMsg::decode(msg) {
         Ok(TrackMsg::All(map)) => blocks.tracks_mut().replace(map),
+        // the answers to the track layer (`trains::layer`)
+        Ok(_) => return false,
         Err(err) => warn!("{err}"),
     }
     true
@@ -117,7 +124,7 @@ fn draw_tracks(
                         })
                     })
                     .clone();
-                pieces(&curve, globes)
+                pieces(&curve, globes, COLORS)
                     .map(|(at, mesh)| {
                         commands
                             .spawn((
@@ -146,10 +153,14 @@ fn forget_tracks(mut drawn: ResMut<DrawnTracks>) {
     drawn.from = None;
 }
 
+/// The colours of a track: its rails, its sleepers and its ballast.
+const COLORS: [Color; 3] = [STEEL, WOOD, STONE];
+
 /// The pieces of `curve`: the mesh of each, laid from its middle, and where that is.
-fn pieces<'a>(
+pub(crate) fn pieces<'a>(
     curve: &'a Curve,
     globes: &'a Globes,
+    [steel, wood, stone]: [Color; 3],
 ) -> impl Iterator<Item = (Transform, Mesh)> + 'a {
     let length = curve.length();
     let count = (length / PIECE).ceil().max(1.0);
@@ -159,16 +170,25 @@ fn pieces<'a>(
         let (start, end) = (i as f32 * step, (i + 1) as f32 * step);
         let middle = curve.point((start + end) / 2.0).at;
         let mut bars = Bars::default();
-        let parts = (step / RAIL.z).ceil();
+        let parts = (step / RAIL.y).ceil();
         for part in 0..parts as u32 {
             let along = |part: u32| start + step * part as f32 / parts;
             let (near, far) = (curve.point(along(part)), curve.point(along(part + 1)));
+            let (bed, bed_end) = (near.at - middle, far.at - middle);
+            bars.add(bed, bed_end, 0.0, BALLAST.x, BALLAST.y, stone);
             for side in [-0.5, 0.5] {
                 let rail = |point: shared::world::track::TrackPoint| {
                     let aside = point.along.cross(Vec3::Y).normalize_or(Vec3::X);
                     point.at - middle + aside * (side * GAUGE)
                 };
-                bars.add(rail(near), rail(far), SLEEPER.y, RAIL.x, RAIL.y, STEEL);
+                bars.add(
+                    rail(near),
+                    rail(far),
+                    SLEEPER.y,
+                    RAIL.x,
+                    RAILHEAD - SLEEPER.y,
+                    steel,
+                );
             }
         }
         // those whose middle is on the piece, evenly along the whole section
@@ -181,7 +201,7 @@ fn pieces<'a>(
             let point = curve.point(along);
             let half = point.along * (SLEEPER.z / 2.0);
             let at = point.at - middle;
-            bars.add(at - half, at + half, 0.0, SLEEPER.x, SLEEPER.y, WOOD);
+            bars.add(at - half, at + half, 0.0, SLEEPER.x, SLEEPER.y, wood);
         }
         let seam = globes.seam_at(middle).unwrap_or_default();
         let at = Transform::from_translation(seam.point(middle)).with_rotation(seam.rotation());
@@ -191,7 +211,7 @@ fn pieces<'a>(
 
 /// The bars a piece of track is made of.
 #[derive(Default)]
-struct Bars {
+pub(crate) struct Bars {
     positions: Vec<Vec3>,
     normals: Vec<Vec3>,
     colors: Vec<[f32; 4]>,
@@ -201,7 +221,15 @@ struct Bars {
 impl Bars {
     /// Adds a bar of `width` by `height` that goes from `start` to `end`, its underside `raised`
     /// over them, which is not drawn.
-    fn add(&mut self, start: Vec3, end: Vec3, raised: f32, width: f32, height: f32, color: Color) {
+    pub fn add(
+        &mut self,
+        start: Vec3,
+        end: Vec3,
+        raised: f32,
+        width: f32,
+        height: f32,
+        color: Color,
+    ) {
         let along = (end - start).normalize_or(Vec3::Z);
         let aside = along.cross(Vec3::Y).normalize_or(Vec3::X);
         let up = aside.cross(along);
@@ -268,7 +296,7 @@ impl Bars {
         }
     }
 
-    fn mesh(self) -> Mesh {
+    pub fn mesh(self) -> Mesh {
         Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::RENDER_WORLD,
@@ -318,7 +346,7 @@ mod tests {
         });
         let (p, q) = (tracks.end_at(from, &globes), tracks.end_at(to, &globes));
         let curve = tracks.lay(p, q.opposite(), &globes).unwrap();
-        let placed: Vec<Transform> = pieces(&curve, &globes).map(|(at, _)| at).collect();
+        let placed: Vec<Transform> = pieces(&curve, &globes, COLORS).map(|(at, _)| at).collect();
         let step = curve.length() / placed.len() as f32;
         for (i, at) in placed.iter().enumerate() {
             assert_eq!(globes.seam_at(at.translation), None);

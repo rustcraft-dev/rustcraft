@@ -526,6 +526,9 @@ pub struct PlayerFrameInput {
     /// (`vehicles::aboard::frame_for`): the move aboard is made with this pose on both sides
     /// (`vehicles::aboard::checked_frame`).
     pub deck_frame: Option<crate::vehicles::aboard::DeckFrame>,
+    /// The other vehicle beside the player aboard one, as it was drawn, which the move may take
+    /// it onto (`vehicles::aboard::next_frame_for`).
+    pub next_frame: Option<crate::vehicles::aboard::DeckFrame>,
     /// What the pilot of a ship flown as in space asks of it beside its keys; none in the air
     /// and out of a helm (`vehicles::flight::in_space`).
     pub flight: Option<crate::vehicles::flight::Flight>,

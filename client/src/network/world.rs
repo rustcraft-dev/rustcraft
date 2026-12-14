@@ -824,6 +824,10 @@ pub fn update_world_from_network(
                 {
                     continue;
                 }
+                if let Some(trains) = crate::trains::told(&msg) {
+                    commands.insert_resource(trains);
+                    continue;
+                }
                 debug!(
                     "Feature message {} (version {}, {} bytes)",
                     msg.feature,

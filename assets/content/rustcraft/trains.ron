@@ -1,0 +1,38 @@
+// The trains (`docs/rfcs/trains.md`). The tracks are curves over the blocks, not blocks
+// (`shared/src/world/track.rs`): the track layer lays them, on a bed of ballast. A car is a
+// vehicle of ordinary blocks on bogies; it couples by its couplers, and the boiler drives it
+// (`server/src/trains`). The crates hold the ready cars of `assets/trains`.
+(
+    blocks: {
+        "ballast": (hardness: 0.9, tools: [Shovel], density: 1.6),
+        "bogie": (hardness: 2.5, tools: [Pickaxe], density: 4.0, faces: (all: "Bogie", top: "BogieTop", bottom: "BogieTop")),
+        "coupler": (look: Decoration, hardness: 2.0, tools: [Pickaxe], density: 1.5, usable: true, collision: Aabb((min: (0.3125, 0.3125, 0), max: (0.6875, 0.6875, 1))), shape: Box, faces: (all: "Coupler")),
+        "steam_boiler": (hardness: 3.0, tools: [Pickaxe], density: 3.0, usable: true, faces: (all: "SteamBoiler", front: "SteamBoilerFront", top: "SteamBoilerTop", bottom: "SteamBoiler")),
+        "locomotive_crate": (hardness: 2.0, tools: [Axe], faces: (all: "LocomotiveCrate", top: "TrainCrate", bottom: "TrainCrate")),
+        "coach_crate": (hardness: 2.0, tools: [Axe], faces: (all: "CoachCrate", top: "TrainCrate", bottom: "TrainCrate")),
+        "sleeping_car_crate": (hardness: 2.0, tools: [Axe], faces: (all: "SleepingCarCrate", top: "TrainCrate", bottom: "TrainCrate")),
+        "freight_car_crate": (hardness: 2.0, tools: [Axe], faces: (all: "FreightCarCrate", top: "TrainCrate", bottom: "TrainCrate")),
+    },
+    recipes: [
+        (out: "track_layer", pattern: [" RI", " SR", "S  "], key: {'R': "rail", 'I': "iron_ingot", 'S': "stick"}),
+        (out: "ballast", count: 8, pattern: ["CCC", "CGC", "CCC"], key: {'C': "#cobble", 'G': "gravel"}),
+        (out: "bogie", pattern: ["III", "R R"], key: {'I': "iron_ingot", 'R': "rail"}),
+        (out: "coupler", count: 2, pattern: ["I I", " I ", "I I"], key: {'I': "iron_ingot"}),
+        (out: "steam_boiler", pattern: ["ICI", "CFC", "ICI"], key: {'I': "iron_ingot", 'C': "copper_ingot", 'F': "furnace"}),
+        (out: "locomotive_crate", pattern: ["PVP", "BSB", "CPC"], key: {'P': "#planks", 'V': "vehicle_helm", 'B': "bogie", 'S': "steam_boiler", 'C': "coupler"}),
+        (out: "coach_crate", pattern: ["PGP", "BPB", "CPC"], key: {'P': "#planks", 'G': "glass", 'B': "bogie", 'C': "coupler"}),
+        (out: "sleeping_car_crate", shapeless: ["coach_crate", "#wool", "#wool", "#wool", "furnace"]),
+        (out: "freight_car_crate", shapeless: ["coach_crate", "chest", "chest"]),
+    ],
+    items: {
+        "ballast": (category: Blocks, name: (en: "Ballast", fr: "Ballast")),
+        "track_layer": (stack: 1, category: Tools),
+        "bogie": (category: Stations),
+        "coupler": (category: Stations),
+        "steam_boiler": (category: Stations),
+        "locomotive_crate": (stack: 1, category: Stations),
+        "coach_crate": (stack: 1, category: Stations),
+        "sleeping_car_crate": (stack: 1, category: Stations),
+        "freight_car_crate": (stack: 1, category: Stations),
+    },
+)

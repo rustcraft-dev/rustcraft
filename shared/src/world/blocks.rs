@@ -768,6 +768,20 @@ engine_blocks! {
     Pipe,
     /// A battery of a base, as large as a ship's.
     Accumulator,
+    // The trains: see `trains` (`docs/rfcs/trains.md`)
+    /// The bed of the tracks.
+    Ballast,
+    /// What a car stands on the rails by: put on a track, it founds a car.
+    Bogie,
+    /// At an end of a car, couples it to the next; used, it lets go.
+    Coupler,
+    /// Burns fuel into steam, which drives its train.
+    SteamBoiler,
+    /// The crates of the ready cars: put on a track, each becomes its car.
+    LocomotiveCrate,
+    CoachCrate,
+    SleepingCarCrate,
+    FreightCarCrate,
 }
 
 impl BlockId {

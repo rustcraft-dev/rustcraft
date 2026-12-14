@@ -17,6 +17,7 @@ mod shutdown;
 mod spells;
 #[doc(hidden)]
 pub mod testing;
+mod trains;
 pub mod vehicles;
 mod world;
 mod world_edit;

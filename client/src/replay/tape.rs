@@ -31,6 +31,7 @@ use shared::messages::{
     PlayerId, PlayerMotion, PlayerSnapshot, PlayerSpawnEvent, PlayerStateView, PortalFilm,
     PrimedTntView, SceneryChange, SceneryLabel, ServerToClientMessage, WorldUpdate,
 };
+use shared::trains::TrainMsg;
 use shared::vehicles::VehicleId;
 use shared::world::disasters::net::{DisasterMsg, DISASTERS_FEATURE};
 use shared::world::disasters::DisasterId;
@@ -303,8 +304,14 @@ pub fn role(message: &ServerToClientMessage) -> Role {
 
 fn feature_role(message: &FeatureMessage) -> Role {
     let feature = message.feature.as_str();
-    if feature == MoversMessage::FEATURE || feature == TrackMsg::FEATURE {
+    if feature == MoversMessage::FEATURE || feature == TrainMsg::FEATURE {
         return Role::State;
+    }
+    if feature == TrackMsg::FEATURE {
+        return match TrackMsg::decode(message) {
+            Ok(TrackMsg::All(_)) => Role::State,
+            _ => Role::Screen,
+        };
     }
     if feature == Quake::FEATURE {
         return Role::Event;
@@ -452,6 +459,8 @@ pub struct Replica {
     pub vehicle_motions: BTreeMap<VehicleId, (u64, VehicleMotion)>,
     pub power_lines: Option<FeatureMessage>,
     pub tracks: Option<FeatureMessage>,
+    /// The trains on them (`TrainMsg::All`).
+    pub trains: Option<FeatureMessage>,
     pub weather: Option<shared::world::weather::WeatherKind>,
     /// What was told of each disaster that runs, the last word on the water of a tsunami alone.
     pub disasters: BTreeMap<DisasterId, Vec<DisasterMsg>>,
@@ -607,6 +616,8 @@ impl Replica {
             self.power_lines = Some(message.clone());
         } else if message.feature == TrackMsg::FEATURE {
             self.tracks = Some(message.clone());
+        } else if message.feature == TrainMsg::FEATURE {
+            self.trains = Some(message.clone());
         } else if let Ok(disaster) = DisasterMsg::decode(message) {
             let id = match &disaster {
                 DisasterMsg::Begin(spec) => spec.id,
@@ -704,6 +715,7 @@ impl Replica {
                 .filter_map(Result::ok)
                 .chain(self.power_lines.clone())
                 .chain(self.tracks.clone())
+                .chain(self.trains.clone())
                 .map(M::Feature),
         );
         messages

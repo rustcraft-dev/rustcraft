@@ -12,6 +12,7 @@ use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use shared::messages::vehicle::VehicleNews;
 use shared::players::Player;
+use shared::trains::TrainView;
 use shared::vehicles::flight::{Axes, Way};
 use shared::vehicles::parts::{parts_of, PartKind};
 use shared::vehicles::{aboard::helm_of, stages, Vehicle, VehicleId, MAX_VEHICLE_SPEED};
@@ -24,6 +25,7 @@ use super::voices::{Voice, VoiceSink};
 use super::weather::{ease, sink_gain};
 use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
+use crate::trains::Trains;
 use crate::vehicles::VehicleNewsSeen;
 use crate::world::ClientWorldMap;
 
@@ -58,6 +60,12 @@ const PUFF_PITCH: f32 = 2.0;
 /// and that volume.
 const WIND_SPEED: f32 = 40.0;
 const WIND_FULL: f32 = 0.7;
+/// The volume of the wheels of a train at `RAILS_SPEED` blocks/s, at which their loop was made,
+/// of its brakes and of its whistle.
+const RAILS_FULL: f32 = 0.9;
+const RAILS_SPEED: f32 = 12.0;
+const BRAKES_FULL: f32 = 0.5;
+const WHISTLE_FULL: f32 = 1.2;
 /// How fast a loop plays idle and at full throttle: its pitch.
 const SLOWEST: f32 = 0.75;
 const FASTEST: f32 = 1.5;
@@ -71,16 +79,22 @@ enum Hum {
     Motor,
     Ion,
     Wind,
+    Rails,
+    Whistle,
+    Brakes,
 }
 
 impl Hum {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 9] = [
         Self::Engine,
         Self::Propeller,
         Self::Thruster,
         Self::Motor,
         Self::Ion,
         Self::Wind,
+        Self::Rails,
+        Self::Whistle,
+        Self::Brakes,
     ];
 
     fn sound(self) -> Sound {
@@ -91,6 +105,9 @@ impl Hum {
             Self::Motor => Sound::VehicleMotor,
             Self::Ion => Sound::IonThruster,
             Self::Wind => Sound::Wind,
+            Self::Rails => Sound::TrainRoll,
+            Self::Whistle => Sound::TrainWhistle,
+            Self::Brakes => Sound::TrainBrake,
         }
     }
 }
@@ -292,6 +309,39 @@ fn loops_of(
     })
 }
 
+/// The volume and the speed of the loops of a car going at `speed` blocks/s, heard at `nearness`:
+/// its wheels, its brakes, and the whistle of the train if the car `leads` it.
+fn rail_loops(train: &TrainView, leads: bool, speed: f32, nearness: f32) -> [(Hum, (f32, f32)); 3] {
+    let near = nearness * nearness;
+    let share = (speed / RAILS_SPEED).clamp(0.0, 2.0);
+    let braking = train.braking && speed > 0.5;
+    let whistles = train.whistling && leads;
+    [
+        (
+            Hum::Rails,
+            (RAILS_FULL * share.min(1.0).sqrt() * near, 0.5 + 0.5 * share),
+        ),
+        (
+            Hum::Brakes,
+            (
+                if braking { BRAKES_FULL * near } else { 0.0 },
+                0.8 + 0.2 * share,
+            ),
+        ),
+        (
+            Hum::Whistle,
+            (
+                if whistles {
+                    WHISTLE_FULL * nearness
+                } else {
+                    0.0
+                },
+                1.0,
+            ),
+        ),
+    ]
+}
+
 /// Spawns the loops paused and silent, once: they are kept from a world to the next.
 fn spawn_hums(
     mut commands: Commands,
@@ -336,7 +386,7 @@ fn play_hums(
     time: Res<Time>,
     settings: Res<AudioSettings>,
     player: Query<&Player, With<CurrentPlayerMarker>>,
-    world: Res<ClientWorldMap>,
+    (world, trains): (Res<ClientWorldMap>, Res<Trains>),
     mut heard: Local<HashMap<VehicleId, Heard>>,
     mut loops: Query<(&mut VehicleHum, Option<&mut VoiceSink>)>,
 ) {
@@ -366,7 +416,12 @@ fn play_hums(
                     }
                 })
                 .or_insert_with(|| Heard::of(vehicle));
-            for (hum, (volume, speed)) in loops_of(vehicle, parts, driven == Some(id), nearness) {
+            let rolling = trains.of(id).map(|(train, _)| {
+                let leads = train.cars.first().is_some_and(|(car, _)| *car == id);
+                rail_loops(train, leads, vehicle.velocity.length(), nearness)
+            });
+            let loops = loops_of(vehicle, parts, driven == Some(id), nearness);
+            for (hum, (volume, speed)) in loops.into_iter().chain(rolling.into_iter().flatten()) {
                 let target = targets.entry(hum).or_insert((0.0, SLOWEST));
                 if volume > target.0 {
                     *target = (volume, speed);

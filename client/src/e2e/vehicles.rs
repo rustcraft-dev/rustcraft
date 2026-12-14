@@ -23,7 +23,7 @@ use crate::ui::hud::mount::MountLine;
 use crate::vehicles::VehicleMeshes;
 use crate::world::ClientWorldMap;
 
-fn local_player(w: &World) -> Player {
+pub(super) fn local_player(w: &World) -> Player {
     w.try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
         .unwrap()
         .single(w)
@@ -218,7 +218,7 @@ fn drawn_vehicle(w: &World) -> Option<VehicleId> {
 
 /// The top of the helm of the vehicle `id` (the centre of its half-high block's top) and the
 /// vehicle's forward, in the world.
-fn helm_and_forward(w: &World, id: VehicleId) -> (Vec3, Vec3) {
+pub(super) fn helm_and_forward(w: &World, id: VehicleId) -> (Vec3, Vec3) {
     let world = w.resource::<ClientWorldMap>();
     let vehicle = world.blocks.vehicles().get(id).expect("the vehicle drawn");
     let (cell, _) = vehicle
@@ -274,7 +274,7 @@ fn take_the_helm(h: &mut Harness, id: VehicleId) {
 
 /// Seats the player, standing aboard the vehicle `id` within reach of its helm, at the helm as
 /// a player does: a right click on it. Then looks ahead with the vehicle.
-fn sit_at_the_helm(h: &mut Harness, id: VehicleId) {
+pub(super) fn sit_at_the_helm(h: &mut Harness, id: VehicleId) {
     // a vehicle settling on a slope may move the helm under the aim: clicked again
     for attempt in 0.. {
         let (helm, forward) = helm_and_forward(h.world(), id);

@@ -182,6 +182,8 @@ pub struct ServerWorldMap {
     pub bots: crate::bots::Bots,
     /// The spells cast and what they raised (`spells`).
     pub spells: crate::spells::Spells,
+    /// The trains on the tracks of `chunks` (`trains`). Saved in `world.ron`.
+    pub trains: crate::trains::Trains,
     /// The natural disasters running and settling (`world::disasters`).
     pub disasters: crate::world::disasters::Disasters,
     /// The operators' edits of the world: received, under way, and what each may undo

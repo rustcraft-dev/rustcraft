@@ -163,12 +163,22 @@ pub fn vehicle_physics_system(
     (tick, rules): (Option<Res<RealtimeTick>>, Option<Res<WorldRules>>),
 ) {
     let tick = tick.map_or(0, |tick| tick.0);
-    if world_map.chunks.vehicles().is_empty() && physics.bodies.is_empty() {
+    if world_map.chunks.vehicles().is_empty()
+        && physics.bodies.is_empty()
+        && world_map.trains.placed.is_empty()
+    {
         return;
     }
     shared::perf_scope!("server.vehicles.physics");
     let world_map = &mut *world_map;
     super::helm::idle_unmanned(&mut world_map.chunks, world_map.players.iter());
+    let trains = &mut world_map.trains;
+    trains.settle(&mut world_map.chunks, &mut world_map.players);
+    trains.step(
+        &mut world_map.chunks,
+        world_map.players.values(),
+        rules.as_deref().is_none_or(|rules| rules.derailing),
+    );
     let crashes = step(&mut physics, &mut world_map.chunks, tick);
     for crash in &crashes {
         let rules = rules.as_deref().cloned().unwrap_or_default();
@@ -745,7 +755,7 @@ fn sync_bodies(physics: &mut VehiclePhysics, chunks: &ChunkMap) {
         .bodies
         .keys()
         .copied()
-        .filter(|id| !vehicles.contains(*id))
+        .filter(|id| vehicles.get(*id).is_none_or(|vehicle| vehicle.on_rails))
         .collect();
     for id in gone {
         if let Some(body) = physics.bodies.remove(&id) {
@@ -753,7 +763,7 @@ fn sync_bodies(physics: &mut VehiclePhysics, chunks: &ChunkMap) {
         }
         physics.grids.remove(&id);
     }
-    for (id, vehicle) in vehicles.iter() {
+    for (id, vehicle) in vehicles.iter().filter(|(_, v)| !v.on_rails) {
         match physics.bodies.get(&id) {
             None => {
                 let body = make_body(&mut physics.world, id, vehicle);
@@ -896,7 +906,7 @@ fn needed_terrain(physics: &VehiclePhysics, chunks: &ChunkMap) -> HashMap<Vehicl
     let mut needed = HashMap::new();
     let floor_chunk = global_block_to_chunk_pos(&IVec3::new(0, chunks.floor(), 0)).y;
     for (id, vehicle) in chunks.vehicles().iter() {
-        if vehicle.anchored {
+        if vehicle.anchored || vehicle.on_rails {
             continue;
         }
         // a driver about to wake it needs the ground under it

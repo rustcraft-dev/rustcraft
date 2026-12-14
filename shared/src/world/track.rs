@@ -94,6 +94,9 @@ impl Section {
 pub struct TrackMap {
     pub nodes: Vec<(NodeId, TrackNode)>,
     pub sections: Vec<Section>,
+    /// Those of `sections` whose bed the server has yet to make (`Tracks::unbuilt`).
+    #[serde(default)]
+    pub unbuilt: Vec<Section>,
 }
 
 impl TrackMap {
@@ -107,6 +110,38 @@ impl TrackMap {
 pub enum TrackMsg {
     /// Server to client: every track of the world, at join and when one changes.
     All(TrackMap),
+    /// Client to server: lay track from a point to another with the track layer in hand
+    /// (`track_plan::plan`), and make its bed.
+    Lay { from: TrackPoint, to: Vec3 },
+    /// Client to server: take up the section nearest to a point, with the track layer in hand.
+    Lift { at: Vec3 },
+    /// Client to server: put the vehicle, off its rails, back on the track beside it.
+    Rerail(crate::vehicles::VehicleId),
+    /// Server to client: what became of a `Lay`, a `Lift` or a `Rerail`, to show the player: the
+    /// key of a text, and what it says of.
+    Told(TrackNews),
+}
+
+/// What the server answers to the track layer.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub enum TrackNews {
+    /// Laid, in blocks.
+    Laid(f32),
+    /// Lifted.
+    Lifted,
+    /// Nothing to lift there.
+    NoTrack,
+    /// A train stands on it.
+    Occupied,
+    /// Back on its rails.
+    Rerailed,
+    /// No room on the track, or none near enough.
+    NoRoom,
+    /// Not enough rails: how many it takes.
+    Rails(u32),
+    Refused(TrackRefusal),
+    /// The player may not build there, or is too far from it.
+    Forbidden,
 }
 
 impl FeatureCodec for TrackMsg {
@@ -114,7 +149,7 @@ impl FeatureCodec for TrackMsg {
 }
 
 /// A point of a section, and the way the track runs there, of length 1.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct TrackPoint {
     pub at: Vec3,
     pub along: Vec3,
@@ -231,10 +266,26 @@ impl Curve {
             )
         })
     }
+
+    /// Its limits, if a section may be it.
+    pub fn check(&self) -> Result<(f32, f32), TrackRefusal> {
+        let length = self.length();
+        if !(MIN_SECTION / SLACK..=MAX_SECTION * SLACK).contains(&length) {
+            return Err(TrackRefusal::Length(length));
+        }
+        let (radius, grade) = self.limits();
+        if radius < MIN_RADIUS / SLACK {
+            return Err(TrackRefusal::Radius(radius));
+        }
+        if grade > MAX_GRADE * SLACK {
+            return Err(TrackRefusal::Grade(grade));
+        }
+        Ok((radius, grade))
+    }
 }
 
 /// Why a section cannot be laid.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
 pub enum TrackRefusal {
     /// One of its nodes is not of the tracks.
     NoNode,
@@ -279,6 +330,8 @@ impl std::fmt::Display for TrackRefusal {
 pub struct Tracks {
     nodes: BTreeMap<NodeId, TrackNode>,
     sections: BTreeSet<Section>,
+    /// The sections whose bed is yet to be made (`server::world::earthworks`).
+    unbuilt: BTreeSet<Section>,
     changed: bool,
     version: u64,
 }
@@ -393,17 +446,7 @@ impl Tracks {
             return Err(TrackRefusal::NoNode);
         }
         let curve = self.curve(section, globes).ok_or(TrackRefusal::TurnsBack)?;
-        let length = curve.length();
-        if !(MIN_SECTION / SLACK..=MAX_SECTION * SLACK).contains(&length) {
-            return Err(TrackRefusal::Length(length));
-        }
-        let (radius, grade) = curve.limits();
-        if radius < MIN_RADIUS / SLACK {
-            return Err(TrackRefusal::Radius(radius));
-        }
-        if grade > MAX_GRADE * SLACK {
-            return Err(TrackRefusal::Grade(grade));
-        }
+        curve.check()?;
         Ok(curve)
     }
 
@@ -412,6 +455,7 @@ impl Tracks {
         if !self.sections.remove(section) {
             return false;
         }
+        self.unbuilt.remove(section);
         self.drop_lone_nodes();
         self.touched();
         true
@@ -432,7 +476,27 @@ impl Tracks {
         TrackMap {
             nodes: self.nodes.iter().map(|(id, node)| (*id, *node)).collect(),
             sections: self.sections.iter().copied().collect(),
+            unbuilt: self.unbuilt.iter().copied().collect(),
         }
+    }
+
+    /// The sections whose bed is yet to be made.
+    pub fn unbuilt(&self) -> impl Iterator<Item = &Section> {
+        self.unbuilt.iter()
+    }
+
+    /// Asks for the bed of `section`, or with `built` says it is made.
+    pub fn set_built(&mut self, section: Section, built: bool) {
+        if built {
+            self.unbuilt.remove(&section);
+        } else if self.sections.contains(&section) {
+            self.unbuilt.insert(section);
+        }
+    }
+
+    /// The sections that leave `end`.
+    pub fn at_end(&self, end: TrackEnd) -> impl Iterator<Item = &Section> {
+        (self.sections.iter()).filter(move |section| section.a == end || section.b == end)
     }
 
     /// The tracks become those of `map`, as the server loads them or tells a client. A section
@@ -444,6 +508,9 @@ impl Tracks {
             .into_iter()
             .filter(|s| self.nodes.contains_key(&s.a.node) && self.nodes.contains_key(&s.b.node))
             .collect();
+        self.unbuilt = map.unbuilt.into_iter().collect();
+        let sections = &self.sections;
+        self.unbuilt.retain(|section| sections.contains(section));
         self.drop_lone_nodes();
         self.touched();
     }

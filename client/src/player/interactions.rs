@@ -34,6 +34,11 @@ use shared::world::{
 use super::sim_clock::LatchedInput;
 use super::CurrentPlayerMarker;
 
+/// Whether the mouse buttons with `item` in hand are for it alone, and not for the blocks.
+fn has_own_buttons(item: ItemId) -> bool {
+    shared::players::spells::is_staff(item) || matches!(item, ItemId::Camera | ItemId::TrackLayer)
+}
+
 /// Outlines the block the player aims at, at every frame: the interactions with it run at the
 /// fixed steps only (`handle_block_interactions`). Not that of a staff, which casts where the
 /// glyph points, nor of a photo camera, which shoots what the screen shows, nor behind a dialog,
@@ -58,8 +63,7 @@ pub fn outline_aimed_block(
         return;
     };
     let holding = held_item(player, &frame_inputs.0);
-    if holding.is_some_and(|item| shared::players::spells::is_staff(item) || item == ItemId::Camera)
-    {
+    if holding.is_some_and(has_own_buttons) {
         return;
     }
     // where the finger that presses the block points, or the crosshair
@@ -161,9 +165,8 @@ pub fn handle_block_interactions(
     };
     let world_map = world_map.into_inner();
     // The buttons of a staff in hand trace and cast (`crate::spells`), those of a photo camera
-    // raise it and shoot (`crate::photo`): no block is hit, opened or placed with them
-    let wields = held_item(&player, &frame_inputs.0)
-        .is_some_and(|item| shared::players::spells::is_staff(item) || item == ItemId::Camera);
+    // raise it and shoot (`crate::photo`), those of a track layer lay (`crate::trains::layer`): no block is hit, opened or placed with them
+    let wields = held_item(&player, &frame_inputs.0).is_some_and(has_own_buttons);
     let held = |button| !wields && held(button);
     // The player aims the way it looks, which the camera in front of it does not
     // but to the block a finger points at

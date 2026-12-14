@@ -501,6 +501,12 @@ pub(super) fn auth_register_request(
             server.send_game_message(client_id, tracks);
         }
     }
+    let trains = world_map.trains.views(&world_map.chunks);
+    if !trains.is_empty() {
+        if let Some(trains) = crate::trains::view::all_trains(trains) {
+            server.send_game_message(client_id, trains);
+        }
+    }
     if !world_map.chunks.power_lines().is_empty() {
         if let Some(lines) = crate::world::power::lines::all_power_lines(&world_map.chunks) {
             server.send_game_message(client_id, lines);
@@ -1065,6 +1071,9 @@ pub(super) fn chat_message(
                 &game_folder_paths.game_folder_path,
                 command,
             ),
+            Ok(Command::Train(command)) => {
+                crate::trains::command::run(world_map, client_id, command)
+            }
             Ok(Command::Track(command)) => crate::world::tracks::run(world_map, client_id, command),
             Ok(command) => run_command(
                 command,

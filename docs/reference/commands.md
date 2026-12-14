@@ -26,7 +26,7 @@ In a usage, `<a|b>` is one of these words, `<name>` a value to type, and `[reaso
 | `/fill` | `/fill <x1> <y1> <z1> <x2> <y2> <z2> <block> [solid\|hollow\|walls\|outline] [cuboid\|cylinder\|sphere] [all\|empty\|blocks]` | operators |
 | `/find` | `/find <block> [radius]` | operators |
 | `/gamemode` | `/gamemode <survival\|creative\|adventure\|spectator>` | operators |
-| `/gamerule` | `/gamerule <pvp\|hunger\|mob_spawning\|natural_regen\|fall_damage\|item_drops\|keep_inventory\|daylight_cycle\|weather\|sliding\|mantling\|wall_kicking\|gliding\|flapping\|grappling\|ziplining\|bouncing\|blinking\|climbing\|blast_breaking\|giant_breaking\|drilling\|rift_pearls\|air_jumping\|rocketing\|slow_falling\|charged_jumping\|slamming\|gusting\|dashing\|photography\|jetpacking\|magnetising\|auto_stepping\|finger_aiming\|vacuum\|combat\|rift_pearl_damage\|rift_pearl_cooldown\|fall_damage_percent> <true\|false\|classic\|crossed>` | operators |
+| `/gamerule` | `/gamerule <pvp\|hunger\|mob_spawning\|natural_regen\|fall_damage\|item_drops\|keep_inventory\|daylight_cycle\|weather\|sliding\|mantling\|wall_kicking\|gliding\|flapping\|grappling\|ziplining\|bouncing\|blinking\|climbing\|blast_breaking\|giant_breaking\|derailing\|drilling\|rift_pearls\|air_jumping\|rocketing\|slow_falling\|charged_jumping\|slamming\|gusting\|dashing\|photography\|jetpacking\|magnetising\|auto_stepping\|finger_aiming\|vacuum\|combat\|rift_pearl_damage\|rift_pearl_cooldown\|fall_damage_percent> <true\|false\|classic\|crossed>` | operators |
 | `/giant` | `/giant <titan\|wyrm\|behemoth\|kill> [size]` | operators |
 | `/give` | `/give <item> <count> [player]` | operators |
 | `/heal` | `/heal [player]` | operators |
@@ -61,6 +61,7 @@ In a usage, `<a|b>` is one of these words, `<name>` a value to type, and `[reaso
 | `/title` | `/title <text>` | operators |
 | `/tp` | `/tp <x\|player> <y> <z>` | operators |
 | `/track` | `/track <lay\|lift\|list> [blocks\|left\|right\|climb ...]` | operators |
+| `/train` | `/train <spawn\|remove\|list> <name>` | operators |
 | `/transfer` | `/transfer <player> <host:port>` | operators |
 | `/undo` | `/undo` | operators |
 | `/vehicle` | `/vehicle <spawn\|save\|anchor\|remove\|list> <name>` | operators |

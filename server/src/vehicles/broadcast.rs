@@ -265,7 +265,11 @@ pub fn broadcast_vehicles_system(
             .as_ref()
             .is_some_and(|physics| physics.is_resting(id))
     };
-    let moving: HashSet<VehicleId> = vehicles.ids().filter(|id| !resting(*id)).collect();
+    let moving: HashSet<VehicleId> = vehicles
+        .iter()
+        .filter(|(id, vehicle)| vehicle.velocity != Vec3::ZERO && vehicle.on_rails || !resting(*id))
+        .map(|(id, _)| id)
+        .collect();
     for client in &clients {
         let Some(player) = world_map.players.get(client) else {
             continue;

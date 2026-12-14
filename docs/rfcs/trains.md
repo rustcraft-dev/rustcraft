@@ -1,7 +1,7 @@
 # Trains
 
-Status: lots 1 and 2 of the first wave done, 2026-12-13. The owner ordered them after a study of
-trains ("La Grande Ligne"). Nothing runs on the tracks yet.
+Status: the first wave, "the first station", is done, 2026-12-14: one lays a line and drives a
+train on it. The owner ordered it after a study of trains ("La Grande Ligne").
 
 A train here is a line of coaches built of blocks, which players walk in while it runs, on tracks
 that curve. It is a thing apart from the minecarts, which keep their rails of blocks.
@@ -84,10 +84,66 @@ it is not.
   256 sections) is 7.5 KB. A tool that lays fast on a large network will want the changes alone.
 - **Drawn** within the render distance, in pieces of 16 blocks at most, which the chart of a round
   world puts on the ground one by one.
-- `/track`, for operators, until the tool of lot 3: `lay 200 left 60 180 200 left 60 180` is a
+- `/track`, for operators, which lays a layout by words: `lay 200 left 60 180 200 left 60 180` is a
   loop, `climb 3 100 climb 0 50` a slope; it goes on from a node within 4 blocks, the way the
   author looks, and lays everything or nothing. `lift` takes up the nearest section, `lift all`
   everything.
 
-Not there: the track digs nothing, holds nothing and stops nobody; blocks may stand in it. That is
-lot 3.
+## Lot 3: the track layer and the earthworks
+
+- **`shared/src/world/track_plan.rs`** makes the track a click would lay, on both sides: the client
+  shows it, the server makes it again and refuses what its own would refuse. The plan is one arc
+  from the start to the aim, cut in sections of 128 blocks at most; a climb eases in and out. Near
+  the end of another track it ends on it.
+- **`server/src/world/track_laying.rs`** answers `TrackMsg::Lay`, `Lift` and `Rerail`: reach, right
+  to build, rails (one for two blocks, given back when lifted), and no lifting under a train.
+- **`server/src/world/earthworks.rs`** makes the bed, some sixty columns of blocks a tick: ballast 5
+  wide, 8 blocks cleared over it, a bank over a hollow of 4 blocks at most, a deck with piers over a
+  deeper one, a lining where the cut meets a liquid. It is free and gives nothing back: the digging
+  is a service of the tool, not a mine. What holds items, and what cannot be broken, stays.
+- Lifting a track leaves its bed.
+
+## Lots 4 and 6: the trains
+
+`shared/src/trains.rs`, `server/src/trains/`.
+
+- A **car** is a vehicle with a bogie (`CarShape`): one or two bogies in line, a coupler at each
+  end, its boilers. `Vehicle::on_rails` leaves its physics aside; the server poses it by its bogies.
+- A **train** is one position along a route of sections. It always goes toward its head: one that
+  backs is turned round first, so all the rest looks one way.
+- Cars that meet below 1.6 blocks/s **couple**; a right click on a coupler parts them, and they do
+  not couple again until they are apart.
+- The **throttle** has four notches ahead and two astern, 6 blocks/s each, and stays where it is
+  put, so a lone driver can walk through the train. Boilers share their strength among the cars;
+  pressure rises while fuel burns, and is drawn by the throttle.
+- A train **brakes by itself** for the end of the track, a block on it and other cars, and, with
+  nobody at the helm, for the curves. With a driver, 1.25 times the speed of a curve throws it off
+  (rule `derailing`): its cars are ordinary vehicles again, and the track layer puts them back.
+- The boiler never bursts and needs no water: a tender to fill is a chore without a choice in it.
+- It runs where no chunk is loaded, as long as a player is connected. A block out there is only met
+  once the chunk is there.
+- The walk through the coaches is the one of the probe (lot 1), with its four changes.
+- **Ready cars** are plans in `assets/trains`, made by `tools/assetgen/generate_train_cars.py`, put
+  down by their crates.
+- Saved in `world.ron` (`WorldMeta::trains`); the cars are in `vehicles.bin`.
+
+## Lot 5: the life aboard
+
+It serves every vehicle, not the trains alone.
+
+- A furnace, an alembic or a still opens, burns and is saved aboard (`cargo::is_stove`,
+  `vehicles.bin` version 6); what it holds comes out when it breaks, and goes along when the vehicle
+  is cut in two.
+- A bed aboard is slept in (`aboard::lie_down`): the night passes as in any bed. It is no respawn
+  point, since it is far away by then.
+
+## Lot 7: sounds, recipes, Codex
+
+Chuffs at the pace of the wheels, the roll on the rails, the brakes, the whistle, the couplers; all
+made by `tools/assetgen/generate_feature_sounds.py`. Recipes in
+`assets/content/rustcraft/trains.ron`, the guide in `assets/codex/guides/trains.en.md`.
+
+## Not there
+
+Levers for the switches, stations, signals, timetables, freight that loads itself, trains of the
+electricity: the next wave. A line at 60 blocks/s, which wants its land made ahead along the track.

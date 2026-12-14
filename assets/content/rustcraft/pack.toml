@@ -107,6 +107,13 @@ label = { en = "Giants break blocks", fr = "Les géants cassent" }
 help = { en = "The giants crush what they tread on.", fr = "Les géants écrasent ce qu'ils piétinent." }
 
 [[modules.settings]]
+key = "derailing"
+kind = { Bool = true }
+rule = "derailing"
+label = { en = "Trains derail", fr = "Les trains déraillent" }
+help = { en = "A train driven too fast into a curve leaves the rails.", fr = "Un train mené trop vite dans une courbe quitte les rails." }
+
+[[modules.settings]]
 key = "photography"
 kind = { Bool = true }
 rule = "photography"

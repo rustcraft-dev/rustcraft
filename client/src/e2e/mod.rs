@@ -94,6 +94,7 @@ mod survival;
 mod telemetry;
 mod touch;
 mod tracks;
+mod trains;
 mod transfer;
 mod vehicles;
 mod veil;

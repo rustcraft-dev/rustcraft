@@ -455,6 +455,15 @@ pub enum Sound {
     IonThruster,
     /// A vehicle that hits something, not hard enough to break up (`VehicleNews::Crashed`).
     VehicleCrash,
+    // The trains (`docs/rfcs/trains.md`)
+    /// A puff of the steam of a locomotive, at each stroke of its pistons.
+    TrainChuff,
+    /// The wheels of a train on the rails, a loop, faster with its speed.
+    TrainRoll,
+    /// The whistle of a train held, a loop.
+    TrainWhistle,
+    /// The brakes of a train on its wheels, a loop.
+    TrainBrake,
     // Space living (`docs/rfcs/space-living.md`)
     /// The bottle of the space suit runs low: a soft two-note alarm, once.
     BottleAlarm,
@@ -742,6 +751,10 @@ impl Sound {
                 Sound::VehicleMotor,
                 Sound::IonThruster,
                 Sound::VehicleCrash,
+                Sound::TrainChuff,
+                Sound::TrainRoll,
+                Sound::TrainWhistle,
+                Sound::TrainBrake,
                 Sound::BottleAlarm,
                 Sound::AirHiss,
             ])
@@ -953,6 +966,12 @@ impl Sound {
             Sound::VehicleMotor => one("vehicle/motor"),
             Sound::IonThruster => one("vehicle/ion_thruster"),
             Sound::VehicleCrash => one("vehicle/crash"),
+            Sound::TrainChuff => (1..=3)
+                .map(|i| format!("sounds/train/chuff{i}.ogg"))
+                .collect(),
+            Sound::TrainRoll => one("train/roll"),
+            Sound::TrainWhistle => one("train/whistle"),
+            Sound::TrainBrake => one("train/brake"),
             Sound::BottleAlarm => one("player/bottle_alarm"),
             Sound::AirHiss => one("player/air_hiss"),
             Sound::BowLoose => one("bow/loose"),

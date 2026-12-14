@@ -59,6 +59,7 @@ pub mod terrain;
 mod test_helpers;
 pub mod ticks;
 pub mod track;
+pub mod track_plan;
 pub mod trade;
 mod utils;
 pub mod vault;

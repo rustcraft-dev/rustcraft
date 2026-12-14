@@ -28,7 +28,9 @@ hiss of the jetpack, a seamless loop, and the clank of the magnetic boots catchi
 the vehicles: an engine and a propeller, both seamless loops, a crash, a ship breaking
 up, the alarm of its cockpit, and an
 anchor dropped and lifted, and the whine of an electric motor and the hiss of an ion thruster,
-both seamless loops; and electricity: the hum of a machine at work, the swish of a wind
+both seamless loops; and the trains: the puffs of their steam, the roll of their wheels, their
+whistle and their brakes, all three seamless loops, two cars coupled and let go, and a train
+derailed; and electricity: the hum of a machine at work, the swish of a wind
 turbine's blades and the whir of an air regenerator, all seamless loops, the zap of a Tesla
 coil's arc, the clack of a breaker, a strike caught by a lightning rod, and the click of a ship's
 plug.
@@ -1514,6 +1516,88 @@ def build_vehicle_ion_thruster(rng):
     return y * 10 ** ((-26 - loudness(y)) / 20)
 
 
+def build_train_chuff(rng, low, high):
+    """A puff of a steam locomotive: the steam let out of a cylinder up the chimney, a burst
+    that opens sharply and dies over a tenth of a second, with the thump of the piston under it."""
+    d = 0.45
+    burst = band(colored(rng, d, 1), low, high, order=2) * env(d, 0.012, 0.075)
+    breath = band(white(rng, d), 1800, 5200) * env(d, 0.02, 0.05) * 0.18
+    return finish(outdoors(rng, burst + breath + thump(rng, d, 95, 48, 0.05) * 0.5, 0.14), -20)
+
+
+def build_train_roll(rng):
+    """Seamless 2 s loop of a train rolling at 12 blocks a second: the wheels' rumble on the
+    rails, and the two double knocks of its bogies over the joints. The client plays it faster
+    with the speed. The rumble is crossfaded at the seam; the knocks end within the loop."""
+    d, xf = 2.0, 0.4
+    rumble = seam(band(colored(rng, d + xf, 2), 45, 380, order=2), d, xf)
+    sing = seam(band(white(rng, d + xf), 900, 1500, order=2), d, xf) * 0.05
+    knocks = np.zeros(n_of(d))
+    for beat in (0.1, 1.1):
+        for after, gain in ((0.0, 1.0), (0.17, 0.8)):
+            hit = thump(rng, 0.2, 210, 110, 0.025) + modes(rng, 0.2, [(540, 0.03, 0.5), (1130, 0.02, 0.3)], 0.02)
+            knocks = mix(knocks, place_at(d, hit * gain, beat + after))
+    y = rumble * 0.7 + sing + knocks[: n_of(d)] * 0.5
+    return y * 10 ** ((-23 - loudness(y)) / 20)
+
+
+def build_train_whistle(rng):
+    """Seamless 2 s loop of a steam whistle held: a chord of three pipes, each a little breathy,
+    the steam hissing over them. Every partial has a whole number of cycles in the loop."""
+    d, xf = 2.0, 0.4
+    t = t_axis(d)
+    y = np.zeros(n_of(d))
+    for hertz, gain in ((466, 1.0), (587, 0.8), (698, 0.7)):
+        wobble = 0.5 * np.sin(2 * np.pi * 5 * t + rng.uniform(0, 2 * np.pi))
+        for k, part in ((1, 1.0), (2, 0.35), (3, 0.16)):
+            y += gain * part * np.sin(2 * np.pi * hertz * k * t + k * wobble + rng.uniform(0, 2 * np.pi))
+    hiss = seam(band(white(rng, d + xf), 1500, 7000, order=2), d, xf)
+    y = y + hiss * 0.5
+    return y * 10 ** ((-20 - loudness(y)) / 20)
+
+
+def build_train_brake(rng):
+    """Seamless 2 s loop of iron shoes on iron wheels: a thin uneven squeal over their rasp."""
+    d, xf = 2.0, 0.4
+    t = t_axis(d)
+    squeal = sum(
+        gain * np.sin(2 * np.pi * hertz * t + 2.0 * np.sin(2 * np.pi * slow * t) + rng.uniform(0, 2 * np.pi))
+        for hertz, gain, slow in ((1870, 0.5, 2), (2810, 0.35, 3), (3745, 0.15, 5))
+    )
+    squeal *= 0.6 + 0.4 * np.sin(2 * np.pi * 3 * t + rng.uniform(0, 2 * np.pi))
+    rasp = seam(band(white(rng, d + xf), 500, 2600, order=2), d, xf)
+    y = squeal * 0.5 + rasp * 0.6
+    return y * 10 ** ((-27 - loudness(y)) / 20)
+
+
+def build_train_couple(rng):
+    """Two couplers meeting: the heavy knock of their iron, the pin falling in, and the slack of
+    the chain taken up."""
+    d = 1.0
+    knock = thump(rng, d, 160, 62, 0.07) + modes(rng, d, [(290, 0.12, 1.0), (505, 0.08, 0.6), (930, 0.05, 0.3)], 0.02) * 0.6
+    pin = clinks(rng, d, [0.16, 0.24], 1500, 2100, 0.05)
+    return finish(outdoors(rng, knock + pin * 0.6, 0.16), -18)
+
+
+def build_train_uncouple(rng):
+    """A coupler let go: the pin drawn, its links falling, and the sigh of the brake pipe."""
+    d = 1.1
+    pin = clinks(rng, d, [0.02, 0.1, 0.17], 1300, 1900, 0.05)
+    sigh = place_at(d, band(white(rng, 0.8), 1200, 6000) * env(0.8, 0.01, 0.16), 0.2)
+    return finish(outdoors(rng, pin + sigh * 0.6, 0.14), -20)
+
+
+def build_train_derail(rng):
+    """A train leaving the rails: the bang of its wheels off them, the iron dragged over the
+    stones and its cars knocking into each other."""
+    d = 2.4
+    bang = thump(rng, d, 120, 40, 0.14) + modes(rng, d, [(180, 0.2, 1.0), (330, 0.14, 0.7), (610, 0.08, 0.4)], 0.03)
+    drag = band(colored(rng, d, 1), 250, 3800) * env(d, 0.05, 0.6)
+    knocks = clinks(rng, d, np.cumsum(rng.uniform(0.12, 0.3, 8)), 500, 1400, 0.09)
+    stones = rubble(rng, d, 16, 600, 2400, 0.2)
+    return finish(outdoors(rng, bang + drag * 0.6 + knocks * 0.7 + stones * 0.5, 0.2), -15)
+
+
 # --- electricity ---------------------------------------------------------------
 
 
@@ -1750,6 +1834,14 @@ def main():
     write_ogg("vehicle/anchor_lift", build_vehicle_anchor_lift)
     write_ogg("vehicle/motor", build_vehicle_motor)
     write_ogg("vehicle/ion_thruster", build_vehicle_ion_thruster)
+    for i, (low, high) in enumerate(((160, 900), (190, 1050), (150, 800)), 1):
+        write_ogg(f"train/chuff{i}", build_train_chuff, low, high)
+    write_ogg("train/roll", build_train_roll)
+    write_ogg("train/whistle", build_train_whistle)
+    write_ogg("train/brake", build_train_brake)
+    write_ogg("train/couple", build_train_couple)
+    write_ogg("train/uncouple", build_train_uncouple)
+    write_ogg("train/derail", build_train_derail)
     write_ogg("power/hum", build_power_hum)
     write_ogg("power/swish", build_power_swish)
     write_ogg("power/zap", build_power_zap)

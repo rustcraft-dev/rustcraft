@@ -13,6 +13,7 @@ use ron::ser::PrettyConfig;
 use serde::{Deserialize, Serialize};
 
 use crate::players::game_mode::GameMode;
+use crate::trains::SavedTrain;
 use crate::world::hostiles::Difficulty;
 use crate::world::power::PowerLine;
 use crate::world::track::TrackMap;
@@ -125,6 +126,10 @@ pub struct WorldMeta {
     /// same in an older game.
     #[serde(default, skip_serializing_if = "TrackMap::is_empty")]
     pub tracks: TrackMap,
+    /// The trains on them, whose cars are vehicles of the world (`trains`). Missing from the
+    /// worlds saved before them, and written only when there are some, as the tracks.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trains: Vec<SavedTrain>,
     /// The mobs of kinds no loaded pack defines, parked by the name of their kind until their
     /// pack is back (`OrphanedMob`). Missing from the worlds saved before it, and written only
     /// when there are some, so a world without any reads the same in an older game.
@@ -172,6 +177,7 @@ impl WorldMeta {
             ziplines: Vec::new(),
             power_lines: Vec::new(),
             tracks: TrackMap::default(),
+            trains: Vec::new(),
             orphaned_mobs: Vec::new(),
             manifest: None,
         }

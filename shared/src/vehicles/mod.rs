@@ -226,6 +226,11 @@ pub struct Vehicle {
     pub spin: Vec3,
     /// An anchored vehicle does not move (`docs/rfcs/vehicles.md`, D7).
     pub anchored: bool,
+    /// A coach led along its track: the physics leaves it alone. Only the server knows it.
+    pub on_rails: bool,
+    /// The coupler a player used since the train last looked (`building`), by its cell. Only the
+    /// server reads it.
+    pub coupler_used: Option<IVec3>,
     pub controls: Controls,
     /// The velocity its dampeners keep it at (`flight::reference_velocity`). Only the server
     /// knows it.
@@ -327,6 +332,8 @@ impl Vehicle {
             velocity: Vec3::ZERO,
             spin: Vec3::ZERO,
             anchored: false,
+            on_rails: false,
+            coupler_used: None,
             controls: Controls::IDLE,
             reference: Vec3::ZERO,
             throttles: [0.0; 6],

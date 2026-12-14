@@ -2,6 +2,7 @@
 //! change, and of all of them as they join; and `/track`, an operator's command that lays track
 //! from a list of stretches, takes it up, or counts it (`docs/rfcs/trains.md`).
 
+use std::collections::HashSet;
 use std::f32::consts::FRAC_PI_4;
 
 use bevy::math::{Quat, Vec3};
@@ -11,7 +12,7 @@ use shared::features::FeatureCodec;
 use shared::messages::ServerToClientMessage;
 use shared::players::PLAYER_HEIGHT;
 use shared::world::track::{
-    allowed_speed, TrackEnd, TrackMsg, TrackPoint, TrackRefusal, Tracks, MAX_SECTION,
+    allowed_speed, Section, TrackEnd, TrackMsg, TrackPoint, TrackRefusal, Tracks, MAX_SECTION,
 };
 use shared::world::{ChunkMap, Globes};
 
@@ -40,8 +41,8 @@ pub enum Stretch {
 /// What `/track` does.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TrackCommand {
-    /// `/track lay <stretches>`
-    Lay(Vec<Stretch>),
+    /// `/track lay [bare] <stretches>`: with its bed, unless it is bare.
+    Lay { bare: bool, stretches: Vec<Stretch> },
     /// `/track lift`: the nearest section.
     Lift,
     /// `/track lift all`
@@ -53,8 +54,19 @@ pub enum TrackCommand {
 /// Reads the words after `/track`.
 pub fn parse(words: &[&str]) -> Option<Result<TrackCommand, String>> {
     match words {
-        ["lay", stretches @ ..] if !stretches.is_empty() => {
-            Some(parse_stretches(stretches).map(TrackCommand::Lay))
+        ["lay", "bare", stretches @ ..] if !stretches.is_empty() => {
+            let lay = |stretches| TrackCommand::Lay {
+                bare: true,
+                stretches,
+            };
+            Some(parse_stretches(stretches).map(lay))
+        }
+        ["lay", stretches @ ..] if !stretches.is_empty() && stretches != ["bare"] => {
+            let lay = |stretches| TrackCommand::Lay {
+                bare: false,
+                stretches,
+            };
+            Some(parse_stretches(stretches).map(lay))
         }
         ["lift"] => Some(Ok(TrackCommand::Lift)),
         ["lift", "all"] => Some(Ok(TrackCommand::LiftAll)),
@@ -107,12 +119,23 @@ pub fn run(world_map: &mut ServerWorldMap, author: u64, command: TrackCommand) -
     let globes = world_map.chunks.globes().clone();
     let tracks = world_map.chunks.tracks_mut();
     match command {
-        TrackCommand::Lay(stretches) => {
+        TrackCommand::Lay { bare, stretches } => {
             // all of them, or none
             let mut laid = tracks.clone();
             let start = start(&mut laid, &globes, feet, look);
             match lay(&mut laid, &globes, start, &stretches) {
                 Ok(answer) => {
+                    if !bare {
+                        let before: HashSet<Section> = tracks.sections().copied().collect();
+                        let new: Vec<Section> = laid
+                            .sections()
+                            .filter(|s| !before.contains(s))
+                            .copied()
+                            .collect();
+                        for section in new {
+                            laid.set_built(section, false);
+                        }
+                    }
                     *tracks = laid;
                     answer
                 }
@@ -134,25 +157,48 @@ pub fn run(world_map: &mut ServerWorldMap, author: u64, command: TrackCommand) -
             let Some((_, section)) = nearest else {
                 return "No track near you".to_string();
             };
+            if world_map.trains.is_on(&section) {
+                return "A train stands on this track".to_string();
+            }
             tracks.lift(&section);
             "Lifted a section of track".to_string()
         }
         TrackCommand::LiftAll => {
-            let count = tracks.sections().len();
-            tracks.replace(Default::default());
-            format!("Lifted {count} sections of track")
+            let (kept, lifted): (Vec<Section>, Vec<Section>) = tracks
+                .sections()
+                .copied()
+                .partition(|section| world_map.trains.is_on(section));
+            for section in &lifted {
+                tracks.lift(section);
+            }
+            let mut answer = format!("Lifted {}", sections(lifted.len()));
+            if !kept.is_empty() {
+                answer += &format!(", {} under the trains left", kept.len());
+            }
+            answer
         }
         TrackCommand::List => {
+            if tracks.is_empty() {
+                return "No track in this world".to_string();
+            }
             let length: f32 = tracks
                 .sections()
                 .filter_map(|section| tracks.curve(section, &globes))
                 .map(|curve| curve.length())
                 .sum();
             format!(
-                "{} sections of track, {length:.0} blocks in all",
-                tracks.sections().len()
+                "{}, {length:.0} blocks in all",
+                sections(tracks.sections().len())
             )
         }
+    }
+}
+
+/// `count` sections, as they are read.
+fn sections(count: usize) -> String {
+    match count {
+        1 => "1 section of track".to_string(),
+        _ => format!("{count} sections of track"),
     }
 }
 
@@ -245,7 +291,7 @@ fn lay(
             "Nothing to lay: give a length or a curve, where there is no track yet".to_string(),
         );
     }
-    let mut answer = format!("Laid {length:.0} blocks of track in {count} sections");
+    let mut answer = format!("Laid {length:.0} blocks: {}", sections(count));
     // the rounding bends a straight track a little
     if tightest < MAX_STRAIGHT {
         answer += &format!(

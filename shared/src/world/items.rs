@@ -845,6 +845,16 @@ CargoHold,
 Connector,
 Pipe,
 Accumulator,
+// The trains (`docs/rfcs/trains.md`)
+/// Lays the railway tracks, and takes them up (`world::track_plan`).
+TrackLayer,
+Bogie,
+Coupler,
+SteamBoiler,
+LocomotiveCrate,
+CoachCrate,
+SleepingCarCrate,
+FreightCarCrate,
 }
 
 impl ItemId {

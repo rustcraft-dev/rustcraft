@@ -33,6 +33,7 @@ Commands are typed in the chat: press **T**, or **/** to open the chat with the 
 - */op <player>*, */deop <player>*: makes a player an operator, or no longer one.
 - */kick <player> [reason]*: disconnects a player.
 - */ban <player> [reason]*, */pardon <player>*: bans a player, or lifts the ban.
+- */track lay <layout>*, */track lift [all]*, */track list*: lays a railway track, takes it up or lists the tracks; */train spawn <car>*, */train remove*, */train list*: puts a car on the nearest track, takes it away or lists the trains. See [[guide:trains|the trains]].
 - */whitelist <on|off|list>*, */whitelist <add|remove> <player>*: manages the whitelist.
 
 Words in *<angle brackets>* are required; *[reason]* may be left out. *a|b* means one of the words.
@@ -81,6 +82,7 @@ Every item is on the [[page:items|items page]].
 - *weather*: the weather changes on its own. Off, it stays as it is.
 - *pvp*: players may hurt each other.
 - *combat*: how players fight with their weapons, *crossed* (crossing blades, the default) or *classic*: */gamerule combat classic*. Classic keeps the old rules: hurried blows, jump crits, a moment untouchable after each hit, and an axe that knocks a shield down.
+- *derailing*: a train driven too fast in a curve leaves its [[guide:trains|rails]], and breaks what it meets. Off, it holds them.
 
 One rule per family of moves, which the games of the official network set for theirs (no mantle on a parkour course, nothing that saves a player knocked off an arena):
 

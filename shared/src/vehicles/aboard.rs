@@ -46,7 +46,7 @@ const LEAST_THROWING: f32 = 0.25;
 pub const FRAME_TOLERANCE: f32 = 16.0;
 /// How long before, in seconds, a client may have seen a fast vehicle: it may then be that much
 /// of its way from the server's.
-const FRAME_LAG: f32 = 0.35;
+const FRAME_LAG: f32 = 0.6;
 /// How far, in radians, the rotation a client saw may be from the server's, and its spin in
 /// radians per second from the server's by four times as much.
 const FRAME_TURN_TOLERANCE: f32 = 0.6;
@@ -55,6 +55,15 @@ const FRAME_SPEED_TOLERANCE: f32 = 20.0;
 /// How far from a vehicle's box a player in the world names it in its inputs, to board it or to
 /// build on it: as far as a player reaches.
 const NEAR_MARGIN: f32 = 6.0;
+
+/// How far from a player aboard another vehicle is named in its inputs, for it to walk across.
+const NEXT_MARGIN: f32 = 1.5;
+/// How much deeper on the next deck than on its own a player is to change: it never swings from
+/// one to the other where it stands.
+const ACROSS_MARGIN: f32 = 0.2;
+/// How far aside, a step and how many of them, a player is put to pass a door of the next deck.
+const ACROSS_SLIDE: f32 = 0.05;
+const ACROSS_SLIDE_STEPS: u32 = 8;
 
 /// Where a player aboard a vehicle is, in its grid. Part of the `MovementState`; not saved: a
 /// player who joins stands in the world, and boards again the deck under its feet.
@@ -129,6 +138,60 @@ pub fn frame_for(player: &Player, world: &ChunkMap) -> Option<DeckFrame> {
         .map(|(id, vehicle)| DeckFrame::of(id, vehicle))
 }
 
+/// The other vehicle a client names in an input of `player` aboard one
+/// (`PlayerFrameInput::next_frame`): the one whose box, within `NEXT_MARGIN`, is nearest, for the
+/// player to walk onto from the deck it is on, from a coach of a train to the next.
+pub fn next_frame_for(player: &Player, world: &ChunkMap) -> Option<DeckFrame> {
+    let deck = player.deck?;
+    let vehicles = world.vehicles();
+    // where it stands on the deck as it is drawn now, not where the last frame drew it
+    let at = vehicles.get(deck.vehicle)?.pose.to_world(deck.position);
+    vehicles
+        .near(at, NEXT_MARGIN)
+        .filter(|(id, _)| *id != deck.vehicle)
+        .map(|(id, vehicle)| (depth_in(vehicle, vehicle.pose.to_local(at)), id, vehicle))
+        .max_by(|(a, id_a, _), (b, id_b, _)| a.total_cmp(b).then(id_b.cmp(id_a)))
+        .map(|(_, id, vehicle)| DeckFrame::of(id, vehicle))
+}
+
+/// How deep the grid point `at` is in the box of the blocks of `vehicle`, across its deck:
+/// negative out of it.
+fn depth_in(vehicle: &Vehicle, at: Vec3) -> f32 {
+    let Some((lo, hi)) = vehicle.bounds() else {
+        return f32::NEG_INFINITY;
+    };
+    let (lo, hi) = (lo.as_vec3(), (hi + 1).as_vec3());
+    let deep = (at - lo).min(hi - at);
+    deep.x.min(deep.z)
+}
+
+/// The two frames the server moves `player` with for `input`: the one it is aboard or boards
+/// (`checked_frame`) and the next (`next_frame`). Both as the client saw them when both are near
+/// enough to the server's, else both the server's own: the step from a deck to the other is made
+/// between two poses of the same moment.
+pub fn checked_frames(
+    player: &Player,
+    input: &PlayerFrameInput,
+    world: &ChunkMap,
+) -> (Option<DeckFrame>, Option<DeckFrame>) {
+    let own = |frame: DeckFrame| {
+        let vehicle = world.vehicles().get(frame.vehicle)?;
+        Some(DeckFrame::of(frame.vehicle, vehicle))
+    };
+    let frame = checked_frame(player, input, world);
+    let Some(seen) = input.next_frame else {
+        return (frame, None);
+    };
+    let next = world
+        .vehicles()
+        .get(seen.vehicle)
+        .map(|vehicle| near_enough(seen, vehicle));
+    if frame == input.deck_frame && next == Some(seen) {
+        return (frame, next);
+    }
+    (frame.and_then(own), own(seen))
+}
+
 /// The frame the server moves `player` with for `input`: the one the client saw when the vehicle
 /// exists and the pose is within `FRAME_TOLERANCE` of the server's, the server's own when it is
 /// farther, or when the player is aboard and the input names none (a bot's, a test's). None when
@@ -143,25 +206,33 @@ pub fn checked_frame(
         .deck_frame
         .and_then(|frame| Some((frame, vehicles.get(frame.vehicle)?)));
     match named {
-        Some((frame, vehicle)) => {
-            let own = DeckFrame::of(frame.vehicle, vehicle);
-            let finite = frame.pose.translation.is_finite()
-                && frame.pose.rotation.is_finite()
-                && frame.pose.rotation.is_normalized()
-                && frame.velocity.is_finite()
-                && frame.spin.is_finite();
-            let near = finite
-                && frame.pose.translation.distance(own.pose.translation)
-                    <= FRAME_TOLERANCE.max(own.velocity.length() * FRAME_LAG)
-                && frame.pose.rotation.angle_between(own.pose.rotation) <= FRAME_TURN_TOLERANCE
-                && frame.velocity.distance(own.velocity) <= FRAME_SPEED_TOLERANCE
-                && frame.spin.distance(own.spin) <= FRAME_TURN_TOLERANCE * 4.0;
-            Some(if near { frame } else { own })
-        }
+        Some((frame, vehicle)) => Some(near_enough(frame, vehicle)),
         None => {
             let deck = player.deck?;
             Some(DeckFrame::of(deck.vehicle, vehicles.get(deck.vehicle)?))
         }
+    }
+}
+
+/// `frame`, as a client saw `vehicle`, within `FRAME_TOLERANCE` of the server's, else the
+/// server's own.
+fn near_enough(frame: DeckFrame, vehicle: &Vehicle) -> DeckFrame {
+    let own = DeckFrame::of(frame.vehicle, vehicle);
+    let finite = frame.pose.translation.is_finite()
+        && frame.pose.rotation.is_finite()
+        && frame.pose.rotation.is_normalized()
+        && frame.velocity.is_finite()
+        && frame.spin.is_finite();
+    let near = finite
+        && frame.pose.translation.distance(own.pose.translation)
+            <= FRAME_TOLERANCE.max(own.velocity.length() * FRAME_LAG)
+        && frame.pose.rotation.angle_between(own.pose.rotation) <= FRAME_TURN_TOLERANCE
+        && frame.velocity.distance(own.velocity) <= FRAME_SPEED_TOLERANCE
+        && frame.spin.distance(own.spin) <= FRAME_TURN_TOLERANCE * 4.0;
+    if near {
+        frame
+    } else {
+        own
     }
 }
 
@@ -213,6 +284,22 @@ pub(crate) fn move_on_decks(
     action: &PlayerFrameInput,
     move_player: impl FnOnce(&mut Player, &ChunkMap, &PlayerFrameInput) -> MovementOutcome,
 ) -> MovementOutcome {
+    // An input that names the deck the player just left and the one it is on, as one the server
+    // makes up from the last it took, is of the latter
+    let swapped;
+    let mut action = action;
+    if let (Some(deck), Some(frame), Some(next)) =
+        (player.deck, action.deck_frame, action.next_frame)
+    {
+        if deck.vehicle == next.vehicle && deck.vehicle != frame.vehicle {
+            swapped = PlayerFrameInput {
+                deck_frame: Some(next),
+                next_frame: Some(frame),
+                ..action.clone()
+            };
+            action = &swapped;
+        }
+    }
     let frame = action
         .deck_frame
         .filter(|frame| world_map.vehicles().contains(frame.vehicle));
@@ -256,6 +343,7 @@ fn move_aboard(
 ) -> MovementOutcome {
     // The deck is down, whatever pulls in the world
     let gravity = std::mem::replace(&mut player.gravity, Gravity::Down);
+    let from = deck.position;
     player.position = deck.position;
     player.velocity = deck.velocity;
     let mut local = action.clone();
@@ -290,8 +378,62 @@ fn move_aboard(
         )
     {
         go_ashore(player);
+    } else if let Some(next) = action.next_frame {
+        step_across(player, world_map, vehicle, (frame, next), from);
     }
     outcome
+}
+
+/// Takes `player` from the deck of `from` onto that of the vehicle of `next`, where the two
+/// overlap and it is deeper on the latter by `ACROSS_MARGIN`, standing on its floor: the gangway
+/// between two coaches has its floor in both grids.
+fn step_across(
+    player: &mut Player,
+    world: &ChunkMap,
+    from: &Vehicle,
+    (frame, next): (DeckFrame, DeckFrame),
+    before: Vec3,
+) {
+    let (Some(deck), Some(onto)) = (player.deck, world.vehicles().get(next.vehicle)) else {
+        return;
+    };
+    let there = depth_in(onto, next.pose.to_local(player.position));
+    if next.vehicle == deck.vehicle
+        || there <= 0.0
+        || there < depth_in(from, deck.position) + ACROSS_MARGIN
+    {
+        return;
+    }
+    let start = player.position;
+    if board(player, world, onto, next, start) {
+        return;
+    }
+    // In the air over it, the player goes on, and steps across as it comes down
+    let half = Gravity::Down.half_size(player.width, player.height);
+    let at = next.pose.to_local(start);
+    let lifted = Aabb3d::new(at + Vec3::Y * BOARD_LIFT, half);
+    if !onto.grid.check_collision_box(&lifted) {
+        return;
+    }
+    // The jamb of a narrow door, askew in a bend, is slid past; what else stands there stops the
+    // player on its deck, as a wall
+    let aside = next.pose.dir_to_world(Vec3::X);
+    for i in 1..=ACROSS_SLIDE_STEPS {
+        for side in [aside, -aside] {
+            player.position = start + side * (i as f32 * ACROSS_SLIDE);
+            if board(player, world, onto, next, player.position) {
+                return;
+            }
+        }
+    }
+    player.position = start;
+    let held = Deck {
+        position: Vec3::new(before.x, deck.position.y, before.z),
+        velocity: Vec3::new(0.0, deck.velocity.y, 0.0),
+        ..deck
+    };
+    player.deck = Some(held);
+    set_world_motion(player, &held, &frame);
 }
 
 /// Puts `player`, aboard a vehicle, at its place on the deck as `world` has the vehicle now:

@@ -761,6 +761,7 @@ outputs = [
     "assets/sounds/ui/trade_open.ogg",
     "assets/sounds/ui/trade_refused.ogg",
     "assets/sounds/ui/victory.ogg",
+    "assets/sounds/train/*.ogg",
     "assets/sounds/vehicle/*.ogg",
 ]
 
@@ -1613,6 +1614,24 @@ kind = "model"
 runner = "blender"
 outputs = [
     "assets/models/animated/TrainingDummy.glb",
+]
+
+[targets.trains]
+kind = "texture"
+outputs = [
+    "assets/graphics/base_textures/blocks/Ballast.png",
+    "assets/graphics/base_textures/blocks/Bogie.png",
+    "assets/graphics/base_textures/blocks/BogieTop.png",
+    "assets/graphics/base_textures/blocks/CoachCrate.png",
+    "assets/graphics/base_textures/blocks/Coupler.png",
+    "assets/graphics/base_textures/blocks/FreightCarCrate.png",
+    "assets/graphics/base_textures/blocks/LocomotiveCrate.png",
+    "assets/graphics/base_textures/blocks/SleepingCarCrate.png",
+    "assets/graphics/base_textures/blocks/SteamBoiler.png",
+    "assets/graphics/base_textures/blocks/SteamBoilerFront.png",
+    "assets/graphics/base_textures/blocks/SteamBoilerTop.png",
+    "assets/graphics/base_textures/blocks/TrainCrate.png",
+    "assets/graphics/base_textures/items/TrackLayer.png",
 ]
 
 [targets.vehicle_parts]

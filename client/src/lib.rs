@@ -43,6 +43,7 @@ mod shader_assets;
 mod spells;
 mod state;
 mod storage;
+mod trains;
 mod ui;
 mod vehicles;
 pub mod web;

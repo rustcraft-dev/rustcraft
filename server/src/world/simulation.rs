@@ -906,13 +906,15 @@ pub fn handle_player_inputs_system(
             rules.rift_pearl_cooldown * 1000 / shared::TICKS_PER_SECOND as u32;
         player.in_storm = storm;
         // The vehicle the player moves aboard, or boards, as the client saw it near enough
-        let frame = shared::vehicles::aboard::checked_frame(player, input, mob_world.chunks);
+        let (frame, next) =
+            shared::vehicles::aboard::checked_frames(player, input, mob_world.chunks);
         let framed;
-        let input: &PlayerFrameInput = if frame == input.deck_frame {
+        let input: &PlayerFrameInput = if frame == input.deck_frame && next == input.next_frame {
             input
         } else {
             framed = PlayerFrameInput {
                 deck_frame: frame,
+                next_frame: next,
                 ..input.clone()
             };
             &framed
@@ -935,6 +937,14 @@ pub fn handle_player_inputs_system(
             &outcome.placed_at,
             player.sky_anchor,
         );
+        // and a bogie or the crate of a car, by a track, a train
+        let cars = outcome.placed_at.iter().filter(|&&cell| {
+            let block = mob_world.chunks.get_block(cell);
+            block.is_some_and(|block| crate::trains::place::is_car(block.id))
+        });
+        let look = player.camera_transform.forward().as_vec3();
+        let placed = &mut world_map.trains.placed;
+        placed.extend(cars.map(|&cell| (player.id, cell, look)));
         crate::vehicles::helm::steer(player, &guarded, mob_world.chunks, clock);
         // A chain of hits ends once its target is back on the ground and out of its hitstun
         if player.on_ground && player.fencing.hitstun_ms == 0 {

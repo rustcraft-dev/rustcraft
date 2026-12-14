@@ -11,6 +11,7 @@
 
 use bevy::prelude::*;
 use shared::players::{riding::Riding, Player};
+use shared::trains::helm_way;
 use shared::vehicles::{
     aboard::{helm_of, in_sealed_cockpit},
     ergol, fuel, gravity_at, links,
@@ -24,6 +25,7 @@ use crate::input::data::GameAction;
 use crate::mob::{Mob, MobEntities};
 use crate::player::CurrentPlayerMarker;
 use crate::state::{GameState, KeyMap};
+use crate::trains::{hud::train_text, layer::Layer, Trains};
 use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::armour::armour_band;
 use crate::ui::hud::flight::has_jets;
@@ -245,6 +247,7 @@ pub fn update_mount_line(
     mobs: Query<&Mob>,
     world: Res<ClientWorldMap>,
     (time, pilot, cockpit, key_map): (Res<Time>, Res<Pilot>, Res<Cockpit>, Option<Res<KeyMap>>),
+    (trains, layer): (Res<Trains>, Res<Layer>),
     mut lines: Query<(&mut Text, &ChildOf), With<MountLine>>,
     mut places: Query<&mut Node>,
     mut told: Local<f32>,
@@ -257,7 +260,21 @@ pub fn update_mount_line(
     };
     let driven = helm_of(player, &world.blocks).and_then(|id| world.blocks.vehicles().get(id));
     let mut telling_keys = false;
+    let train = helm_of(player, &world.blocks).and_then(|id| trains.of(id));
     let text = match (player.riding, driven) {
+        (None, Some(vehicle)) if train.is_some() => {
+            let helm = player.sitting.map_or(IVec3::ZERO, |seat| seat.at);
+            let forward = helm_way(vehicle, helm) > 0;
+            train.map_or_else(String::new, |(train, ahead)| {
+                train_text(
+                    train,
+                    vehicle.velocity.length(),
+                    ahead == forward,
+                    player.game_mode.is_creative(),
+                    key_map.as_deref(),
+                )
+            })
+        }
         (Some(riding), _) => {
             let mob = entities.get(riding.mob).and_then(|e| mobs.get(e).ok());
             mount_text(&riding, mob)
@@ -296,7 +313,8 @@ pub fn update_mount_line(
                 )
             }
         }
-        (None, None) => String::new(),
+        // the track layer says what it would do
+        (None, None) => layer.line.clone(),
     };
     if line.0 != text {
         line.0 = text;

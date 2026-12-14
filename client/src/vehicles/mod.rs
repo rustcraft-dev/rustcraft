@@ -13,7 +13,7 @@ mod effects;
 mod ghost;
 mod mesh;
 pub mod modules;
-mod moving;
+pub(crate) mod moving;
 mod overlay;
 pub mod pilot;
 pub mod plumes;
@@ -300,13 +300,15 @@ fn follow_decks(
     aboard::carry(&mut player, &world.blocks);
     transform.translation = player.position;
     let rotation = vehicle.pose.rotation;
-    if let Some((last_id, last)) = last.0 {
-        if last_id == id {
-            let turn = aboard::yaw_of(rotation) - aboard::yaw_of(last);
-            let turn = (turn + PI).rem_euclid(TAU) - PI;
-            for mut camera in &mut cameras {
-                camera.angle_x += turn;
-            }
+    // the turn of the deck it was on: who walks onto the next one goes on looking the same way
+    let left = last
+        .0
+        .and_then(|(last_id, last)| Some((last, world.blocks.vehicles().get(last_id)?)));
+    if let Some((last, left)) = left {
+        let turn = aboard::yaw_of(left.pose.rotation) - aboard::yaw_of(last);
+        let turn = (turn + PI).rem_euclid(TAU) - PI;
+        for mut camera in &mut cameras {
+            camera.angle_x += turn;
         }
     }
     last.0 = Some((id, rotation));

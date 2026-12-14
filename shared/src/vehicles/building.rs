@@ -136,6 +136,21 @@ pub fn interact_on_grid(
         player.position = world_position;
         return Some(BlockInteractions::default());
     }
+    // One on the coupler of a railway car lets the next car go (`server::trains`)
+    let coupler = aimed.filter(|hit| hit.block.id == BlockId::Coupler);
+    if let Some(hit) = coupler.filter(|_| {
+        action.is_pressed(NetworkAction::RightClick)
+            && !action.is_pressed(NetworkAction::SneakOrFlyDown)
+            && !holds_what_places(player, action)
+            && player.game_mode.may_build()
+    }) {
+        if player.place_wait_ms <= action.delta_ms.min(MAX_FRAME_DELTA_MS) {
+            vehicle.coupler_used = Some(hit.position);
+        }
+        player.place_wait_ms = u64::MAX;
+        player.position = world_position;
+        return Some(BlockInteractions::default());
+    }
     // A right click on an engine or a thruster with a fuel in the hand pours one into the tank,
     // once a press; sneaking, the block is placed against it as against any
     let on_burner = aimed.is_some_and(|hit| super::fuel::is_burner(hit.block.id));

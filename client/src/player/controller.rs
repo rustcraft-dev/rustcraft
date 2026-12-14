@@ -317,6 +317,7 @@ pub fn player_movement_system(
         // with its pose here and on the server (`vehicles::aboard`)
         if step >= first_own {
             input.deck_frame = shared::vehicles::aboard::frame_for(&player, &world_map.blocks);
+            input.next_frame = shared::vehicles::aboard::next_frame_for(&player, &world_map.blocks);
         }
         let seq = tick_buffer.next_seq();
         input.delta_ms = fixed_step_ms(u64::from(seq));
@@ -383,6 +384,10 @@ pub fn player_movement_system(
                 // Aboard, the step is the one on the deck, which is drawn moving under it
                 (Some(before), Some(after), Some(frame)) if before.vehicle == after.vehicle => {
                     frame.pose.dir_to_world(before.position - after.position)
+                }
+                // and so is the step onto the next deck, from the place on the one it left
+                (Some(before), Some(_), Some(frame)) if before.vehicle == frame.vehicle => {
+                    frame.pose.to_world(before.position) - player.position
                 }
                 _ => start - player.position,
             };

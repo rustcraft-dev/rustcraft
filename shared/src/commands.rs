@@ -341,6 +341,9 @@ fn numbers(name: &str) -> &'static [&'static str] {
 
 /// What may follow the words `typed` of `/track lay`: a stretch, or a number of the one begun.
 fn layout_values(typed: &[&str]) -> &'static [&'static str] {
+    if typed.is_empty() {
+        return &["16", "64", "128", "left", "right", "climb", "bare"];
+    }
     let mut words = typed.iter();
     while let Some(word) = words.next() {
         match *word {
@@ -701,6 +704,8 @@ impl CommandSyntax {
             ("time", "add") => &[Arg::WordOr(&[], "hours")],
             ("tp", player) if Coordinate::parse(player).is_none() => &[],
             ("track", "lift") => &[Arg::Optional(&Arg::Word(&["all"]))],
+            ("train", "spawn") => &[Arg::Word(&crate::trains::CAR_NAMES)],
+            ("train", "remove" | "list") => &[],
             ("vehicle", "spawn") => &[Arg::Listed(NameList::Vehicles)],
             ("vehicle", "save") => &[Arg::Listed(NameList::SavedVehicles)],
             ("vehicle", "anchor" | "remove") => &[],
@@ -1152,6 +1157,10 @@ pub const COMMANDS: &[CommandSyntax] = &[
     CommandSyntax {
         name: "track",
         args: &[Arg::Word(&["lay", "lift", "list"]), Arg::Layout],
+    },
+    CommandSyntax {
+        name: "train",
+        args: &[Arg::Word(&["spawn", "remove", "list"]), Arg::Name],
     },
     CommandSyntax {
         name: "transfer",

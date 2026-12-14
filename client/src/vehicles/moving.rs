@@ -9,9 +9,12 @@
 use std::f32::consts::TAU;
 
 use bevy::prelude::*;
+use shared::trains::cells;
 use shared::vehicles::parts::{parts_of, Part, PartKind};
 use shared::vehicles::{Vehicle, VehicleId};
+use shared::world::BlockId;
 
+use crate::trains::bogies::BogieLooks;
 use crate::world::ClientWorldMap;
 
 /// How fast a propeller turns at full throttle, in radians per second.
@@ -76,6 +79,7 @@ pub struct MovingLooks {
     rubber: Handle<StandardMaterial>,
     canopy: Handle<Mesh>,
     cloth: Handle<StandardMaterial>,
+    bogies: BogieLooks,
 }
 
 impl MovingLooks {
@@ -111,13 +115,17 @@ impl MovingLooks {
                 reflectance: 0.1,
                 ..default()
             }),
+            bogies: BogieLooks::new(meshes, materials),
         }
     }
 }
 
-/// The cells of a grid drawn as moving parts: its propellers and wheels.
+/// The cells of a grid drawn as moving parts: its propellers, its wheels and its bogies.
 pub fn moving_cells(vehicle: &Vehicle) -> Vec<IVec3> {
-    moving_parts(vehicle).map(|part| part.cell).collect()
+    moving_parts(vehicle)
+        .map(|part| part.cell)
+        .chain(cells(vehicle, BlockId::Bogie))
+        .collect()
 }
 
 /// Whether `vehicle` has an electric motor.
@@ -166,6 +174,9 @@ pub fn spawn_moving_parts(
                 ))
                 .id(),
         );
+    }
+    for cell in cells(vehicle, BlockId::Bogie) {
+        spawned.extend(looks.bogies.spawn(id, cell, root, commands));
     }
     let motors = has_motors(vehicle);
     for part in moving_parts(vehicle) {
@@ -238,7 +249,7 @@ pub(super) fn turn_moving_parts(
                 let wanted = throttle(vehicle, part.axis, part.motors) * PROPELLER_SPIN;
                 part.speed + (wanted - part.speed) * (SPIN_UP * dt).min(1.0)
             }
-            _ => rolling(vehicle, part.centre, part.axis),
+            _ => rolling(vehicle, part.centre, part.axis, WHEEL_RADIUS),
         };
         part.angle = (part.angle + part.speed * dt).rem_euclid(TAU);
         transform.rotation = part.rotation();
@@ -291,14 +302,14 @@ fn throttle(vehicle: &Vehicle, axis: Vec3, motors: bool) -> f32 {
     }
 }
 
-/// How fast a wheel at `centre` with its axle along `axis` (grid frame) turns, in radians per
+/// How fast a wheel of `radius` at `centre` with its axle along `axis` (grid frame) turns, in radians per
 /// second about its axle: rolling with the ground speed under it.
-fn rolling(vehicle: &Vehicle, centre: Vec3, axis: Vec3) -> f32 {
+pub(crate) fn rolling(vehicle: &Vehicle, centre: Vec3, axis: Vec3, radius: f32) -> f32 {
     let at = vehicle.pose.to_world(centre);
     let velocity = vehicle.velocity_at(at);
     let up = vehicle.pose.dir_to_world(Vec3::Y);
     // rolling without slipping: the point on the ground stands still, ω × (-up · r) = -v
-    up.cross(velocity).dot(vehicle.pose.dir_to_world(axis)) / WHEEL_RADIUS
+    up.cross(velocity).dot(vehicle.pose.dir_to_world(axis)) / radius
 }
 
 #[cfg(test)]
@@ -306,7 +317,6 @@ mod tests {
     use super::*;
     use shared::vehicles::parts::facing_block;
     use shared::vehicles::VehiclePose;
-    use shared::world::BlockId;
 
     #[test]
     fn a_wheel_rolls_with_its_top_going_the_way_the_vehicle_goes() {
@@ -314,10 +324,14 @@ mod tests {
             [(IVec3::ZERO, facing_block(BlockId::VehicleWheel, IVec3::X))],
             VehiclePose::at(Vec3::ZERO),
         );
-        assert_eq!(rolling(&vehicle, Vec3::splat(0.5), Vec3::X), 0.0, "still");
+        assert_eq!(
+            rolling(&vehicle, Vec3::splat(0.5), Vec3::X, 0.5),
+            0.0,
+            "still"
+        );
         for ahead in [Vec3::NEG_Z, Vec3::Z] {
             vehicle.velocity = ahead * 3.0;
-            let turn = rolling(&vehicle, Vec3::splat(0.5), Vec3::X);
+            let turn = rolling(&vehicle, Vec3::splat(0.5), Vec3::X, 0.5);
             let top = Quat::from_axis_angle(Vec3::X, turn * 0.01) * Vec3::Y;
             assert!(top.dot(ahead) > 0.0, "going {ahead}, turned by {turn}");
         }
