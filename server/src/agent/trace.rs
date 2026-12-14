@@ -1,5 +1,6 @@
 //! The traces of the threads of `/claude`: what each costs (the tokens and the money of its
-//! answers, as Claude Code counts them in its `result` lines), the time each tool of the bridge
+//! answers, as Claude Code counts them in its `result` lines, each answer's own: an end line has
+//! its cost in `cost_usd` and the total its process told in `total_cost_usd`), the time each tool of the bridge
 //! takes to answer it, and its failures. The game is told them as they change
 //! (`ClaudeNews::Trace`, shown under the title of a thread), and they are written as they come
 //! to a file per session of the threads, `<game folder>/agent/traces/<date>.jsonl`: one JSON
@@ -79,6 +80,7 @@ impl Trace {
                     "cache_write_tokens": usage.cache_write,
                     "output_tokens": usage.output,
                     "cost_usd": usage.cost_usd,
+                    "total_cost_usd": usage.told.usd,
                 })
             }
             Event::Failed(why) => {
@@ -255,6 +257,7 @@ mod tests {
             cache_write: 200,
             output: 50,
             cost_usd: 0.01,
+            ..Default::default()
         };
         for _ in 0..2 {
             let ended = Event::Ended {

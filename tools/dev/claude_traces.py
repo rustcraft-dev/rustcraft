@@ -8,6 +8,11 @@
 Prints, in Markdown: each thread (its part, title, answers, turns, time, tokens, cost, calls,
 refusals and failures), then the tools of all threads by time spent, then the refusals and the
 failures with their reasons.
+
+The cost of an answer: its `cost_usd`. Traces written before the end lines told `total_cost_usd`
+(December 2026) have in `cost_usd` what Claude Code tells, the total of the process since it
+started (or since the conversation it resumed): their real cost is recomputed from the rises of
+that total, thread by thread (`answer_costs`), and the sum the game showed is printed beside it.
 """
 
 import argparse
@@ -45,10 +50,32 @@ def thousands(count: float) -> str:
     return str(int(count))
 
 
+def answer_costs(ends: list[dict]) -> list[float]:
+    """The cost of each answer of a thread, from its end lines in order.
+
+    An end line that tells `total_cost_usd` has its own cost in `cost_usd`. An older one has the
+    total of its process: within a process it only rises, so an answer costs the rise since the
+    one before; a total lower than the one before is a new process, which starts from nothing.
+    (A new process that resumed the conversation and took its total back rises too: counted as a
+    rise, right.)
+    """
+    costs, last = [], 0.0
+    for end in ends:
+        cost = end.get("cost_usd", 0.0)
+        if "total_cost_usd" in end:
+            costs.append(cost)
+            last = end["total_cost_usd"]
+            continue
+        costs.append(cost - last if cost >= last else cost)
+        last = cost
+    return costs
+
+
 def summarize(lines: list[dict]) -> str:
     threads: dict[int, dict] = {}
     tools: dict[str, dict] = defaultdict(lambda: {"calls": 0, "refused": 0, "ms": 0, "longest": 0})
     refusals, failures = [], []
+    ends: dict[int, list[dict]] = defaultdict(list)
     for line in lines:
         thread = threads.setdefault(
             line.get("thread", -1),
@@ -61,6 +88,7 @@ def summarize(lines: list[dict]) -> str:
                 "tokens": 0,
                 "output": 0,
                 "cost": 0.0,
+                "shown": 0.0,
                 "calls": 0,
                 "refused": 0,
                 "failures": 0,
@@ -93,19 +121,23 @@ def summarize(lines: list[dict]) -> str:
                     "output_tokens",
                 )
             )
-            thread["cost"] += line.get("cost_usd", 0.0)
+            thread["shown"] += line.get("cost_usd", 0.0)
+            ends[line.get("thread", -1)].append(line)
         elif event == "fail":
             thread["failures"] += 1
             failures.append((thread["title"], line.get("why", "")))
         elif event == "stop":
             thread["stops"] += 1
+    for number, thread_ends in ends.items():
+        threads[number]["cost"] = sum(answer_costs(thread_ends))
     out = ["## Threads", ""]
     out.append("| # | part | title | answers | turns | time | tokens (written) | cost | calls (refused) | failures |")
     out.append("|---|---|---|---|---|---|---|---|---|---|")
-    total = {"tokens": 0, "cost": 0.0, "ms": 0}
+    total = {"tokens": 0, "cost": 0.0, "shown": 0.0, "ms": 0}
     for number, thread in sorted(threads.items()):
         total["tokens"] += thread["tokens"]
         total["cost"] += thread["cost"]
+        total["shown"] += thread["shown"]
         total["ms"] += thread["ms"]
         out.append(
             f"| {number} | {thread['role']} | {thread['title']} | {thread['answers']} | "
@@ -116,7 +148,12 @@ def summarize(lines: list[dict]) -> str:
     out += [
         "",
         f"All: {thousands(total['tokens'])} tokens, ${total['cost']:.3f}, "
-        f"{total['ms'] / 1000:.0f} s of answers.",
+        f"{total['ms'] / 1000:.0f} s of answers."
+        + (
+            f" (The game summed ${total['shown']:.3f}: totals of processes counted again.)"
+            if abs(total["shown"] - total["cost"]) > 5e-4
+            else ""
+        ),
         "",
         "## Tools, by time spent",
         "",

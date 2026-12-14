@@ -66,28 +66,97 @@ pub enum Event {
 /// The tokens an answer used and what it cost, as the `result` of Claude Code tells them.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Usage {
-    /// The tokens read anew, read from the cache and written to it.
+    /// The tokens read anew, read from the cache and written to it, by the answer alone.
     pub input: u64,
     pub cache_read: u64,
     pub cache_write: u64,
     /// The tokens written.
     pub output: u64,
-    /// In US dollars.
+    /// What the answer cost, in US dollars: `Reading` makes it that of the answer alone.
     pub cost_usd: f64,
+    /// What its process told it cost in all so far.
+    pub told: Told,
+}
+
+/// What a process of Claude Code tells it cost in all so far, in each `result`: not the answer's
+/// cost but the sum since the process started, to which a process that resumes a conversation
+/// may add what the one before told (Claude Code takes the cost of the last conversation of a
+/// folder back when it resumes it).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Told {
+    /// In US dollars (`total_cost_usd`).
+    pub usd: f64,
+    /// The tokens of all its calls of the API, those beside the answers too (`modelUsage`).
+    pub tokens: u64,
+    /// The same, weighted by what each kind costs (`weight`).
+    pub weight: f64,
+}
+
+/// The tokens of the calls of the API that a process of Claude Code makes beside its answers
+/// (a title, a summary): past them, a first answer that tells more tokens than its own had the
+/// total of a conversation before it.
+const SIDE_TOKENS: u64 = 4_000;
+
+/// The tokens read anew, read from the cache, written to it and written, weighted by what each
+/// costs against a token read anew: the same for every model of Claude, so that the share of an
+/// answer in a total of tokens is its share of the money.
+fn weight(input: u64, cache_read: u64, cache_write: u64, output: u64) -> f64 {
+    input as f64 + 0.1 * cache_read as f64 + 1.25 * cache_write as f64 + 5.0 * output as f64
 }
 
 impl Usage {
-    /// What the `result` line `result` tells: nothing it does not say.
+    /// What the `result` line `result` tells: nothing it does not say. Its cost is the total of
+    /// its process (`told`), which `Reading` makes that of the answer.
     pub fn of(result: &Value) -> Self {
         let usage = &result["usage"];
         let tokens = |field: &str| usage[field].as_u64().unwrap_or_default();
+        let usd = result["total_cost_usd"].as_f64().unwrap_or_default();
+        let mut told = Told {
+            usd,
+            ..Default::default()
+        };
+        for model in result["modelUsage"].as_object().into_iter().flatten() {
+            let tokens = |field: &str| model.1[field].as_u64().unwrap_or_default();
+            let kinds = [
+                "inputTokens",
+                "cacheReadInputTokens",
+                "cacheCreationInputTokens",
+                "outputTokens",
+            ]
+            .map(tokens);
+            told.tokens += kinds.iter().sum::<u64>();
+            told.weight += weight(kinds[0], kinds[1], kinds[2], kinds[3]);
+        }
         Self {
             input: tokens("input_tokens"),
             cache_read: tokens("cache_read_input_tokens"),
             cache_write: tokens("cache_creation_input_tokens"),
             output: tokens("output_tokens"),
-            cost_usd: result["total_cost_usd"].as_f64().unwrap_or_default(),
+            cost_usd: usd,
+            told,
         }
+    }
+
+    /// All the tokens of the answer.
+    pub fn tokens(&self) -> u64 {
+        self.input + self.cache_read + self.cache_write + self.output
+    }
+
+    /// What a first answer of a process that resumed a conversation took back of the cost told
+    /// before: what the conversation was told to cost last (`known`), if its tokens are all in
+    /// the total; else, if the total has more tokens than the answer and the calls beside it,
+    /// the share of the total that is not the answer's, by weight; else nothing.
+    fn taken_back(&self, known: Option<Told>) -> f64 {
+        let total = self.told;
+        if let Some(known) = known.filter(|known| total.tokens >= known.tokens + self.tokens()) {
+            return known.usd;
+        }
+        let beside = total.tokens.saturating_sub(self.tokens());
+        if beside <= SIDE_TOKENS.max(self.tokens() / 2) || total.weight <= 0.0 {
+            return 0.0;
+        }
+        let answer = weight(self.input, self.cache_read, self.cache_write, self.output);
+        total.usd * (1.0 - (answer / total.weight).min(1.0))
     }
 }
 
@@ -156,6 +225,9 @@ pub struct Talk {
     session: Option<String>,
     /// The messages that came while the process was ending: the next one takes them.
     waiting: Vec<String>,
+    /// What the conversation was told to cost last, by the last process of the conversation
+    /// `session`.
+    told: Option<Told>,
 }
 
 /// A process of Claude Code, killed when the run is dropped, and what its output tells.
@@ -190,6 +262,7 @@ impl Talk {
             launch,
             run: None,
             waiting: Vec::new(),
+            told: None,
         }
     }
 
@@ -231,7 +304,11 @@ impl Talk {
             self.session.as_deref(),
             self.launch.model.as_deref(),
         );
-        let mut run = Run::start(&program, &self.launch.dir, &arguments)?;
+        let reading = match self.session {
+            Some(_) => Reading::resuming(self.told),
+            None => Reading::default(),
+        };
+        let mut run = Run::start(&program, &self.launch.dir, &arguments, reading)?;
         run.resumed = self.session.is_some();
         for message in &messages {
             // a program that ended at once tells why on its errors
@@ -263,12 +340,18 @@ impl Talk {
         for event in &events {
             match event {
                 Event::Session(id) => {
+                    if self.session.as_ref() != Some(id) {
+                        self.told = None;
+                    }
                     self.session = Some(id.clone());
                     run.told_session = true;
                 }
                 Event::Read(text) => run.has_read(text),
                 // a message it has not read gets an answer of its own
-                Event::Ended { .. } => run.busy = !run.unread.is_empty(),
+                Event::Ended { usage, .. } => {
+                    run.busy = !run.unread.is_empty();
+                    self.told = Some(usage.told);
+                }
                 // no more messages: it ends
                 Event::Failing => run.input = None,
                 Event::Failed(_) => {
@@ -286,6 +369,7 @@ impl Talk {
             let mut waiting = Vec::new();
             if !run.told_session {
                 self.session = None;
+                self.told = None;
                 if run.resumed {
                     // gone on the side of the CLI: a new conversation takes what it never read
                     waiting.extend(std::mem::take(&mut run.unread));
@@ -371,7 +455,12 @@ pub(crate) fn find_claude() -> PathBuf {
 }
 
 impl Run {
-    fn start(program: &Path, dir: &Path, arguments: &[OsString]) -> io::Result<Self> {
+    fn start(
+        program: &Path,
+        dir: &Path,
+        arguments: &[OsString],
+        reading: Reading,
+    ) -> io::Result<Self> {
         std::fs::create_dir_all(dir)?;
         let mut child = Command::new(program)
             .args(arguments)
@@ -406,7 +495,7 @@ impl Run {
             })?;
         thread::Builder::new()
             .name("claude".into())
-            .spawn(move || read_output(stdout, errors, sender))?;
+            .spawn(move || read_output(stdout, errors, sender, reading))?;
         Ok(run)
     }
 
@@ -450,8 +539,12 @@ impl Run {
 
 /// Reads the output of a run until it ends, and tells what it says; why it failed when it ended
 /// without a result.
-fn read_output(stdout: ChildStdout, errors: JoinHandle<String>, events: Sender<Event>) {
-    let mut reading = Reading::default();
+fn read_output(
+    stdout: ChildStdout,
+    errors: JoinHandle<String>,
+    events: Sender<Event>,
+    mut reading: Reading,
+) {
     for line in BufReader::new(stdout).lines() {
         let Ok(line) = line else {
             break;
@@ -478,9 +571,40 @@ pub struct Reading {
     failed: bool,
     /// Its result was an error with no text, which its errors may tell: the kind of the error.
     unexplained: Option<String>,
+    /// What its process told it cost in all, at its last result; before its first, what the
+    /// conversation it resumes was told to cost last, if known.
+    told: Option<Told>,
+    /// Whether it told a result yet.
+    counted: bool,
+    /// Whether its process resumes a conversation.
+    resumes: bool,
 }
 
 impl Reading {
+    /// The reading of a process that resumes a conversation, which was told to cost `told` last
+    /// (if known).
+    pub fn resuming(told: Option<Told>) -> Self {
+        Self {
+            told,
+            resumes: true,
+            ..Default::default()
+        }
+    }
+
+    /// Makes the cost of `usage`, the total its process told, that of the answer alone: what the
+    /// total rose by since the last result, or since what the process took back of the
+    /// conversation it resumed.
+    fn cost_of_answer(&mut self, usage: &mut Usage) {
+        let before = match (self.counted, self.resumes) {
+            (true, _) => self.told.map_or(0.0, |told| told.usd),
+            (false, false) => 0.0,
+            (false, true) => usage.taken_back(self.told),
+        };
+        usage.cost_usd = (usage.told.usd - before).max(0.0);
+        self.told = Some(usage.told);
+        self.counted = true;
+    }
+
     /// What a line of the output (`--output-format stream-json`) tells: the conversation, the
     /// texts Claude wrote, or a failure, told once.
     pub fn events_of(&mut self, line: &str) -> Vec<Event> {
@@ -548,11 +672,13 @@ impl Reading {
             Some("result") => {
                 self.answered = true;
                 if message["is_error"] != true {
+                    let mut usage = Usage::of(&message);
+                    self.cost_of_answer(&mut usage);
                     return vec![Event::Ended {
                         ms: message["duration_ms"].as_u64().unwrap_or_default(),
                         turns: message["num_turns"].as_u64().unwrap_or_default() as u32,
                         words: message["result"].as_str().unwrap_or_default().into(),
-                        usage: Usage::of(&message),
+                        usage,
                     }];
                 }
                 match message["result"].as_str() {

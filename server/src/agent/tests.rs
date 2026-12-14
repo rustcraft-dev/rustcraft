@@ -471,7 +471,7 @@ fn the_call_of_a_tool_waits_for_the_answer_of_the_server() {
 
 mod claude {
     use super::super::api::cell_edit;
-    use super::super::claude::{chat_lines, Event, Failure, Reading};
+    use super::super::claude::{chat_lines, Event, Failure, Reading, Told};
     use super::super::guide;
     use shared::messages::CHAT_MAX_MESSAGE_LENGTH;
     use shared::world::ChunkMap;
@@ -529,6 +529,76 @@ mod claude {
             ]
         );
         assert_eq!(reading.end(""), None);
+    }
+
+    /// The result of an answer that used `answer` tokens, its process telling a total of
+    /// `total` dollars and `all` tokens, as Claude Code does.
+    fn result(total: f64, answer: u64, all: u64) -> String {
+        serde_json::json!({
+            "type": "result",
+            "is_error": false,
+            "result": "done",
+            "total_cost_usd": total,
+            "usage": { "input_tokens": answer, "output_tokens": 0 },
+            "modelUsage": { "a-model": { "inputTokens": all, "outputTokens": 0 } },
+        })
+        .to_string()
+    }
+
+    /// The costs of the answers `lines` tell, and the last total.
+    fn costs(reading: &mut Reading, lines: &[String]) -> (Vec<f64>, Told) {
+        let mut costs = Vec::new();
+        let mut told = Told::default();
+        for line in lines {
+            for event in reading.events_of(line) {
+                if let Event::Ended { usage, .. } = event {
+                    costs.push(usage.cost_usd);
+                    told = usage.told;
+                }
+            }
+        }
+        (costs, told)
+    }
+
+    fn near(a: &[f64], b: &[f64]) -> bool {
+        a.len() == b.len() && a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-9)
+    }
+
+    /// The bug caught: each answer was counted with the cost of all those before it in its
+    /// process, Claude Code telling in each `result` the total of its process: the game showed
+    /// $1.99 for $0.44. An answer counts what the total rose by; a process that resumed a
+    /// conversation and took its total back counts only its own answers, one that did not take
+    /// it back all it tells.
+    #[test]
+    fn each_answer_counts_its_own_cost_and_not_the_total_of_its_process() {
+        let mut reading = Reading::default();
+        let lines = [
+            result(0.10, 1000, 1000),
+            result(0.25, 1500, 2500),
+            result(0.30, 500, 3000),
+        ];
+        let (first, told) = costs(&mut reading, &lines);
+        assert!(near(&first, &[0.10, 0.15, 0.05]), "{first:?}");
+        assert!((first.iter().sum::<f64>() - told.usd).abs() < 1e-9);
+
+        // resumed: the total taken back, then not
+        let (taken_back, _) = costs(
+            &mut Reading::resuming(Some(told)),
+            &[result(0.40, 1000, 4000)],
+        );
+        assert!(near(&taken_back, &[0.10]), "{taken_back:?}");
+        let (anew, _) = costs(
+            &mut Reading::resuming(Some(told)),
+            &[result(0.08, 1000, 1000)],
+        );
+        assert!(near(&anew, &[0.08]), "{anew:?}");
+        // taken back, what it was told to cost unknown (the world opened again): the share of
+        // the answer's tokens
+        let (unknown, _) = costs(
+            &mut Reading::resuming(None),
+            &[result(0.40, 10_000, 40_000)],
+        );
+        assert!(near(&unknown, &[0.10]), "{unknown:?}");
     }
 
     #[test]
@@ -3213,6 +3283,60 @@ done
         std::fs::write(&script, text).unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
         script
+    }
+
+    /// A stand-in for `claude` that answers the messages that say "answer", telling, as Claude
+    /// Code does, the total of its process at each answer, each answer costing $0.10 and 1000
+    /// tokens, and takes back the total of the conversation it resumes.
+    fn adding_claude(dir: &Path) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let script = dir.join("claude");
+        let text = r#"#!/bin/sh
+dir=$(dirname "$0")
+session="s-$$"
+answers=0
+while [ $# -gt 0 ]; do
+  [ "$1" = --resume ] && session="$2" && answers=$(cat "$dir/answers-$2" 2>/dev/null || echo 0)
+  shift
+done
+echo "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"$session\"}"
+while IFS= read -r line; do
+  printf '%s\n' "$line" | sed 's/^{/{"isReplay":true,/'
+  case "$line" in *answer*) ;; *) continue;; esac
+  answers=$((answers + 1))
+  echo "$answers" > "$dir/answers-$session"
+  echo "{\"type\":\"result\",\"is_error\":false,\"result\":\"done\",\"total_cost_usd\":0.$answers,\"usage\":{\"input_tokens\":1000,\"output_tokens\":0},\"modelUsage\":{\"m\":{\"inputTokens\":${answers}000,\"outputTokens\":0}}}"
+done
+"#;
+        std::fs::write(&script, text).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        script
+    }
+
+    /// The bug caught: an agent written to again, whose new process resumed its conversation
+    /// and took its total back, was counted the cost of its first answer twice.
+    #[test]
+    fn an_agent_that_answers_twice_in_two_processes_costs_its_two_answers() {
+        let dir = tempfile::tempdir().unwrap();
+        let program = adding_claude(dir.path());
+        let mut desk = Desk::open(dir, program, "build");
+        let agent = desk.start_agent();
+        let answers = |desk: &Desk| {
+            let bridge = desk.app.world().resource::<AgentBridge>();
+            let traces = bridge.threads.traces();
+            let (.., trace) = traces.into_iter().find(|(id, ..)| *id == agent).unwrap();
+            trace
+        };
+        let working = |desk: &Desk| {
+            let bridge = desk.app.world().resource::<AgentBridge>();
+            bridge.threads.is_working(agent)
+        };
+        desk.tell(agent, "answer");
+        desk.until(|desk| answers(desk).answers == 1 && !working(desk));
+        desk.tell(agent, "answer again");
+        desk.until(|desk| answers(desk).answers == 2);
+        let trace = answers(&desk);
+        assert!((trace.cost_usd - 0.2).abs() < 1e-9, "{trace:?}");
     }
 
     /// The bug caught: the cost of a thread was lost: neither the game nor a file was told its
