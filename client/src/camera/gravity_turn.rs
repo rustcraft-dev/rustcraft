@@ -83,7 +83,7 @@ fn upright_look(old: Quat, to: Gravity) -> Look {
 }
 
 /// The look in the frame of `to` of a player that looked so in the frame of `from` and was
-/// carried over an edge to the face of `to`, as walking over the edge of a body (a sky islet):
+/// carried over an edge to the face of `to`, as walking over the edge of a body:
 /// the view turns with the body, by the quarter turn from the old up to the new, so that what
 /// was ahead along the old face is ahead along the new one, the pitch kept. Walking off a top
 /// face looking ahead, the view goes on down the side rather than staring at the sky, as

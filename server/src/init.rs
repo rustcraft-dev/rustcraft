@@ -21,7 +21,7 @@ use crate::{
         dropped_items::DroppedItems,
         generation::{spawn_position, WorldGeneration},
         load_from_file::{new_world_data, open_world},
-        old_ball,
+        old_ball, old_islets,
         save::Autosave,
         simulation::{load_generator, LoadedGenerator},
         weather::ServerWeather,
@@ -603,6 +603,12 @@ fn run_with(
         for ball in balls.unwrap_or_default() {
             old_ball::carry(map, &ball, &generator, &world_dir);
         }
+    }
+    let void = app.world().resource::<WorldGeneration>().settings.preset
+        == shared::world::WorldPreset::Void;
+    if !ephemeral && !void && saved_version < old_islets::NO_ISLETS_VERSION {
+        let map = &mut app.world_mut().resource_mut::<ServerWorldMap>();
+        old_islets::clear(map, seed.0, generator.terrain(), &world_dir);
     }
     app.insert_resource(LoadedGenerator(generator));
     if let Some(place) = spawn_at_rim {

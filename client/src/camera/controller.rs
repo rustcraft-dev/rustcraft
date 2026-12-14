@@ -185,7 +185,7 @@ pub fn camera_control_system(
                 yaw: controller.angle_x,
                 pitch: controller.angle_y,
             };
-            // over the edge of a body (a sky islet), the view turns with the body; else it
+            // over the edge of a body (`shared::world::bodies`), the view turns with the body; else it
             // keeps where it looks
             let over_an_edge = world_map
                 .blocks

@@ -248,7 +248,7 @@ const LEAST_LAND: i32 = 16;
 
 /// How far above and below its player, in chunks, the chunks of a body within its render
 /// distance across are reached at least, whatever the render distance (`ChunkReach::bodies`):
-/// from the sea, past the highest sky islet.
+/// from the ground, past a body at the clouds' height.
 pub const BODY_VERTICAL_REACH: i32 = 16;
 
 impl ChunkReach {
@@ -336,9 +336,9 @@ impl ChunkReach {
         self
     }
 
-    /// This reach, going up and down to the chunks of the bodies (the sky islets) whose
+    /// This reach, going up and down to the chunks of the bodies whose
     /// columns lie within the render distance, as far as `BODY_VERTICAL_REACH` or the render
-    /// distance, whichever is farther: an islet at the clouds is seen from the ground under
+    /// distance, whichever is farther: a body at the clouds is seen from the ground under
     /// it and around it, which the vertical render distance alone does not reach.
     pub fn bodies(mut self, bodies: &crate::world::Bodies) -> Self {
         let up = self.distance.max(BODY_VERTICAL_REACH) + MAX_REACH_MARGIN;
@@ -1420,7 +1420,7 @@ mod tests {
     }
 
     /// A body of half size 18 at the clouds, round the cell (8, 220, 8).
-    fn islet() -> crate::world::Bodies {
+    fn small_body() -> crate::world::Bodies {
         crate::world::Bodies::new(vec![crate::world::Body {
             centre: IVec3::new(8, 220, 8),
             half: 18.0,
@@ -1431,7 +1431,7 @@ mod tests {
 
     #[test]
     fn the_chunks_of_a_body_over_the_ground_are_reached_whole_and_sent_once() {
-        let bodies = islet();
+        let bodies = small_body();
         // on the ground under it and beside it, at the smallest render distances too
         for (center, distance) in [
             (IVec3::new(0, 4, 0), 4),
@@ -1465,7 +1465,7 @@ mod tests {
     }
 
     #[test]
-    fn the_chunks_of_a_moon_are_reached_no_farther_up_or_down_than_an_islets() {
+    fn the_chunks_of_a_moon_are_reached_no_farther_up_or_down_than_a_small_bodys() {
         // a body of half size 192 (24 chunks) high over the ground, as a pack may declare
         let moon = crate::world::Body {
             centre: IVec3::new(8, 4200, 8),
@@ -1508,7 +1508,7 @@ mod tests {
 
     #[test]
     fn a_reach_far_from_the_bodies_is_as_without_them() {
-        let bodies = islet();
+        let bodies = small_body();
         let far = ChunkReach::new(IVec3::new(60, 4, 0), 12, &Portals::default());
         assert_eq!(far.clone().bodies(&bodies), far);
         // deep under it, farther than a body is reached

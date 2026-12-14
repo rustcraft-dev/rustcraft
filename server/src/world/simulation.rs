@@ -487,8 +487,6 @@ pub fn load_generator(
         None => WorldGenerator::flat(seed),
     };
     let bottom = generator.underground().bottom();
-    // the sky islets, whose gravity the simulation reads
-    chunks.set_bodies(generator.bodies().clone());
     let mut mods = mods;
     let worldgen = mods.as_mut().and_then(|mods| {
         let terrain = generator.terrain().clone();
@@ -1506,12 +1504,11 @@ mod tests {
         let seed = 42;
         let settings = shared::world::WorldGenSettings::default();
         let mut mods = Mods::start_with(Some(packs.path()), ModLimits::default(), seed, &settings);
-        // without the mods: no vault, no declared body, the islets of the seed
+        // without the mods: no vault, no declared body
         let mut chunks = ChunkMap::default();
         load_generator(seed, None, None, &mut chunks);
         assert_eq!(chunks.vault(), None);
         assert!(chunks.bodies().declared().is_empty());
-        assert!(chunks.bodies().islets().is_some());
 
         load_generator(seed, None, Some(&mut mods), &mut chunks);
         assert!(mods.take_notices().is_empty());
@@ -1520,7 +1517,6 @@ mod tests {
         let declared = chunks.bodies().declared().to_vec();
         assert!(!declared.is_empty());
         assert_eq!(declared, mods.declared_bodies());
-        assert!(chunks.bodies().islets().is_some(), "the islets kept");
         // the body pulls over its top, the world above the void weighs nothing, and under the
         // vault as it always did
         let body = declared[0].body;

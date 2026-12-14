@@ -340,7 +340,7 @@ fn spawn_at(
     if !weighs_whole(chunks, centre + Vec3::Y) {
         return Vec::new();
     }
-    // nor on a body of the sky (an islet), nor in its field; and the ground under one is lit
+    // nor on a body of the sky, nor in its field; and the ground under one is lit
     // by the sky as the client draws it, not a cave's
     if chunks.bodies().reaching(centre + Vec3::Y).is_some() {
         return Vec::new();

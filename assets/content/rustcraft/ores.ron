@@ -11,7 +11,7 @@
         "diamond_ore": (hardness: 3.0, tools: [Pickaxe], needs_tool: (kind: Pickaxe, level: 2), drops: [(1, "diamond", 1)]),
         "copper_ore": (hardness: 3.0, tools: [Pickaxe], needs_tool: (kind: Pickaxe, level: 0)),
         "tin_ore": (hardness: 3.0, tools: [Pickaxe], needs_tool: (kind: Pickaxe, level: 1)),
-        // only in the stone of the sky islets (`server/src/world/generation/islets.rs`)
+        // only in space, made by the pack `space`
         "meteoric_iron_ore": (hardness: 3.0, tools: [Pickaxe], needs_tool: (kind: Pickaxe, level: 1)),
     },
     items: {

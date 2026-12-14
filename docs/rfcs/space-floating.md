@@ -2,6 +2,10 @@
 
 Status: ordered 2026-12-10, being built on `feat/space`.
 
+**The sky islets were removed on 2026-12-14**, on the owner's word: ugly, and in the way of those
+who fly. The bodies, their gravity and the accessories stay; meteoric iron is found in space only
+(`docs/rfcs/space-rising.md`, `docs/rfcs/solar-system.md`).
+
 The first wave of the space extension studied in "Franchir la Voûte" (French artifact:
 https://claude.ai/artifact/YbJtJqqEpBXv3RQgZ1MBxG). On 2026-12-10 the owner answered the study
 with "lance l'implémentation": every recommendation D1–D8 of the study is a decision, and this

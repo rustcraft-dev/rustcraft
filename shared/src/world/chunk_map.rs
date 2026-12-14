@@ -51,9 +51,8 @@ pub struct ChunkMap {
     /// The zones the worldgen mods declare (`zones`): their gravity, read by
     /// `crystals::select_gravity`. None until the server or the client sets them.
     zones: crate::world::Zones,
-    /// The bodies with a gravity of their own (`bodies`): the sky islets of the world's seed
-    /// and those the worldgen mods declare, read by `crystals::select_pull`. None until the
-    /// server or the client sets them.
+    /// The bodies with a gravity of their own (`bodies`): those the worldgen mods declare,
+    /// read by `crystals::select_pull`. None until the server or the client sets them.
     bodies: crate::world::Bodies,
     /// The sheets of the Earth, in a round world (`globe`).
     earth: Option<crate::world::Sheets>,

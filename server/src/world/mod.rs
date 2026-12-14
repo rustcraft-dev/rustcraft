@@ -29,6 +29,7 @@ pub mod locate;
 pub mod logistics;
 pub mod movers;
 pub mod old_ball;
+pub mod old_islets;
 pub mod orders;
 pub mod planets;
 pub mod player_states;

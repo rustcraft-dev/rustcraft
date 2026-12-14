@@ -1,7 +1,7 @@
 module: rustcraft:air_mobility
 # Weightlessness
 
-Above the clouds float the sky islets, rounded rocks of grass and stone. Each pulls you onto its six faces with half the world's weight: a jump on one rises twice as high, and walking over an edge turns you onto the next face. Their pull fades away from them, to nothing a few blocks out. Some games and servers also set up weightless rooms, where nothing pulls at all.
+High over the world lies the Void, where nothing pulls at all, and in it the Pâle and the planets, which pull you with less than the world's weight: see [[guide:space|The Voûte and the Void]]. Some games and servers also set up weightless rooms.
 
 ## Drifting
 
@@ -14,7 +14,7 @@ Where you weigh almost nothing, you drift. The HUD tells you, at the top left, u
 
 ## The jetpack
 
-The [[Jetpack|jetpack]] goes on the back, in place of wings. It pushes only where you weigh little, half the world's weight or less: in a weightless room, on the faces of a sky islet and in the fading pull around it, never on the ground of the world.
+The [[Jetpack|jetpack]] goes on the back, in place of wings. It pushes only where you weigh little, half the world's weight or less: in the Void, in a weightless room, on the Pâle, never on the ground of the world.
 
 | Key | Push |
 |---|---|
@@ -31,7 +31,7 @@ The [[Jetpack|jetpack]] goes on the back, in place of wings. It pushes only wher
 
 ## The magnetic boots
 
-The [[MagneticBoots|magnetic boots]] go in a passive slot. Where you drift, or weigh half the world's weight or less, as on a sky islet, touch a block with any side of you and they clank onto it: that face becomes your ground, and you walk on it at your full weight, the view turning with you.
+The [[MagneticBoots|magnetic boots]] go in a passive slot. Where you drift, or weigh half the world's weight or less, as on the Pâle, touch a block with any side of you and they clank onto it: that face becomes your ground, and you walk on it at your full weight, the view turning with you.
 
 - They hold while the block under your feet stays: walk off its edge and they let go, and you drift on at the pace you walked.
 - A press of Jump lets go too: a jump off the face, then you drift. Jump held as they catch you, for the jetpack's up, does not: press it again.
@@ -41,5 +41,5 @@ The [[MagneticBoots|magnetic boots]] go in a passive slot. Where you drift, or w
 
 ## Good to know
 
-- Both are made of meteoric iron, the ore in the stone of the sky islets: see [[MeteoricIronIngot|meteoric iron]].
+- Both are made of meteoric iron, an ore found only in space: see [[MeteoricIronIngot|meteoric iron]].
 - Servers and the games of the official network can turn them off: the *jetpacking* and *magnetising* rules of */gamerule*, in the [[guide:commands|commands]].

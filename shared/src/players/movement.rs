@@ -8400,11 +8400,11 @@ mod tests {
 
     /// A body of stone of half size 8 round the cell (0, 100, 0), in loaded chunks around its
     /// field, with nothing else.
-    fn islet_world() -> (ChunkMap, crate::world::Body) {
+    fn body_world() -> (ChunkMap, crate::world::Body) {
         let body = crate::world::Body {
             centre: IVec3::new(0, 100, 0),
             half: 8.0,
-            strength: crate::world::bodies::STRENGTH,
+            strength: 0.5,
             round: false,
         };
         let mut world =
@@ -8425,8 +8425,8 @@ mod tests {
         (world, body)
     }
 
-    /// A player standing on the top face of the body of `islet_world`, over the column `x`.
-    fn on_the_islet(world: &ChunkMap, body: &crate::world::Body, x: i32) -> Player {
+    /// A player standing on the top face of the body of `body_world`, over the column `x`.
+    fn on_the_body(world: &ChunkMap, body: &crate::world::Body, x: i32) -> Player {
         let mut player = standing_player();
         let top = (body.centre.y..)
             .find(|&y| world.get_block(IVec3::new(x, y, 0)).is_none())
@@ -8438,8 +8438,8 @@ mod tests {
 
     #[test]
     fn walking_over_the_edge_of_a_body_turns_the_walker_onto_the_next_face_and_keeps_it_there() {
-        let (world, body) = islet_world();
-        let mut player = on_the_islet(&world, &body, 2);
+        let (world, body) = body_world();
+        let mut player = on_the_body(&world, &body, 2);
         // walking east, looking ahead, the camera turning with the body over each edge as the
         // client turns it (`camera::carry`)
         let mut camera = Transform::default().looking_to(Vec3::X, Vec3::Y);
@@ -8471,7 +8471,7 @@ mod tests {
 
     #[test]
     fn a_flip_out_to_where_the_body_would_not_hold_it_is_refused() {
-        let (world, body) = islet_world();
+        let (world, body) = body_world();
         // on the east side, near the reach: the body turns it west, but with its feet kept,
         // its centre would go out of the field, where the world turns it down again
         let at = body.middle() + Vec3::new(body.reach() - 0.3, 0.0, 0.0);
@@ -8505,19 +8505,19 @@ mod tests {
 
     #[test]
     fn a_jump_on_a_body_rises_higher_than_in_the_world() {
-        let (islet, body) = islet_world();
-        let mut on_islet = on_the_islet(&islet, &body, 0);
+        let (with_body, body) = body_world();
+        let mut on_body = on_the_body(&with_body, &body, 0);
         let mut in_world = standing_player();
         let world = flat_world();
-        simulate(&mut on_islet, &islet, &[], 2);
+        simulate(&mut on_body, &with_body, &[], 2);
         simulate(&mut in_world, &world, &[], 2);
-        assert!(on_islet.weight < in_world.weight);
+        assert!(on_body.weight < in_world.weight);
         let (light, heavy) = (
-            jump_rise(&mut on_islet, &islet),
+            jump_rise(&mut on_body, &with_body),
             jump_rise(&mut in_world, &world),
         );
         assert!(light > heavy * 1.5, "{light} against {heavy}");
-        assert_eq!(on_islet.gravity, Gravity::Down);
+        assert_eq!(on_body.gravity, Gravity::Down);
     }
 
     // The vault: the world's weight fading with height (`docs/rfcs/space-rising.md`)
@@ -8615,7 +8615,7 @@ mod tests {
         }
     }
 
-    // Declared bodies: those a worldgen pack declares, beside the islets
+    // Declared bodies: those a worldgen pack declares
 
     /// Loaded chunks from `min` to `max` holding the stone of `body` there, which a pack
     /// declares, under `vault`.

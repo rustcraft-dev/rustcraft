@@ -663,7 +663,7 @@ The rules:
   whose `void_bottom` is not above its `fade_bottom` is told to the operators and left.
 - **Bodies.** `bodies()` declares rounded cubes with a gravity of their own (`Body`: the cell
   at its `centre`, its `half` size in blocks, its `strength`, a share of the world's gravity,
-  and its `look`, the block whose map colour paints it from afar), as the engine's sky islets:
+  and its `look`, the block whose map colour paints it from afar):
   a body standing in its field is pulled onto its nearest face, at full strength up to a block
   over its surface and fading to nothing at 1.6 times its half size, and walks over its edges
   onto the next face. The engine makes none of its blocks: `generate` does, in the pack's

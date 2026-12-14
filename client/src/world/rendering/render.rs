@@ -1693,7 +1693,7 @@ pub enum ShadowRole {
 /// (`keep_twin_shadows_to_portal_cameras`). The sky light shadows `PORTAL_CHUNKS_LAYER` too, for
 /// the groups around a far twin: a group past the player's own reach, on that layer, never casts
 /// in every view, as it would into the player's cascades from beyond its fog. Nor does a group
-/// beyond the vertical render distance, reached only as part of a body of the sky (a sky islet
+/// beyond the vertical render distance, reached only as part of a body of the sky (one
 /// overhead, `BODY_VERTICAL_REACH`), which would cast into every cascade.
 fn shadow_role(group: IVec3, players: &[IVec3], twins: &[IVec3], distance: i32) -> ShadowRole {
     let casts_around = |centre: IVec3| {
@@ -2987,7 +2987,7 @@ mod tests {
         );
     }
 
-    /// A sky islet is reached far above the vertical render distance (`BODY_VERTICAL_REACH`):
+    /// A body of the sky is reached far above the vertical render distance (`BODY_VERTICAL_REACH`):
     /// its groups there cast no shadow into every cascade, while the ground under the player
     /// and the groups within the vertical reach still cast.
     #[test]

@@ -47,7 +47,9 @@ pub const WORLD_FILE: &str = "world.ron";
 /// would never bear them. A world without the list has the animals of every chunk it saved.
 /// Version 10 has the moon on its six sheets: what was built on the ball it was in a world saved
 /// before is carried there when the world is opened (the server's `world::old_ball`).
-pub const FORMAT_VERSION: u32 = 10;
+/// Version 11 has no sky islets: those a world saved before holds are taken out when it is opened
+/// (the server's `world::old_islets`).
+pub const FORMAT_VERSION: u32 = 11;
 
 /// The weather of a world as `world.ron` holds it: its kind and the ticks it has left.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]

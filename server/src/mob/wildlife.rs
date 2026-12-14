@@ -66,7 +66,7 @@ fn ground(chunks: &ChunkMap, x: i32, top: i32, z: i32) -> Option<IVec3> {
             continue;
         };
         let free = |up: i32| chunks.get_block(cell + IVec3::Y * up).is_none();
-        // never on a sky islet, whose gravity a herd would not keep, nor up in the vault, whose
+        // never on a body of the sky, whose gravity a herd would not keep, nor up in the vault, whose
         // lighter weight it would not keep either
         return ((block.id.is_wild_ground() || block.id == BlockId::Snow)
             && free(1)

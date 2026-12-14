@@ -566,8 +566,7 @@ impl Mods {
     }
 
     /// Gives `chunks` what the worldgen mods declare, as they were loaded or last reloaded: the
-    /// columns of their sky wells, their zones, their vault, and their bodies and planets beside
-    /// the sky islets `chunks` has.
+    /// columns of their sky wells, their zones, their vault, and their bodies and planets.
     pub fn set_worldgen_on(&self, chunks: &mut shared::world::ChunkMap) {
         chunks.set_wells(shared::world::WellColumns::of(&self.sky_wells));
         chunks.set_zones(shared::world::sky_wells::zones_of(&self.sky_wells));

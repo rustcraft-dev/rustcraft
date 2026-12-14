@@ -463,21 +463,14 @@ fn a_held_player_resumed_from_its_state_moves_as_the_server_moves_it() {
     }
 }
 
-#[test]
-fn on_a_sky_islet_the_jetpack_pushes_and_the_boots_hold_but_never_in_the_world() {
-    // The islets pull with less than the jetpack's ceiling, the world with more
-    const { assert!(crate::world::bodies::STRENGTH < JETPACK_MAX_WEIGHT) };
-    const { assert!(JETPACK_MAX_WEIGHT < 1.0) };
-}
-
-/// A sky islet of stone of half size 8 round the cell (0, 100, 0), as `bodies::SkyIslets` makes
-/// them, and a slab of stone over the middle of its top face, `gap` blocks over it, inside its
+/// A body of stone of half size 8 round the cell (0, 100, 0), pulling with half the world's
+/// weight, and a slab of stone over the middle of its top face, `gap` blocks over it, inside its
 /// fading field: the leaves of a tree. Returns the world and the height of the top face.
-fn islet_under_a_slab(gap: i32) -> (ChunkMap, f32) {
+fn body_under_a_slab(gap: i32) -> (ChunkMap, f32) {
     let body = crate::world::Body {
         centre: IVec3::new(0, 100, 0),
         half: 8.0,
-        strength: crate::world::bodies::STRENGTH,
+        strength: 0.5,
         round: false,
     };
     let mut world = ChunkMap::with_loaded_region(IVec3::new(-32, 64, -32), IVec3::new(31, 143, 31));
@@ -504,9 +497,9 @@ fn islet_under_a_slab(gap: i32) -> (ChunkMap, f32) {
     (world, top as f32)
 }
 
-/// A player of the islet of `islet_under_a_slab` standing on its top face, under the slab,
+/// A player of the body of `body_under_a_slab` standing on its top face, under the slab,
 /// wearing the jetpack and the magnetic boots as asked.
-fn on_the_islet(top: f32, jetpack: bool, boots: bool) -> Player {
+fn on_the_body(top: f32, jetpack: bool, boots: bool) -> Player {
     let mut player = player(
         Gravity::Down,
         Vec3::new(0.5, top + 0.9 + 1e-3, 0.5),
@@ -519,22 +512,22 @@ fn on_the_islet(top: f32, jetpack: bool, boots: bool) -> Player {
 }
 
 #[test]
-fn on_a_sky_islet_the_jetpack_burns_its_fuel_while_it_lifts_and_while_it_holds_the_body_up() {
-    let (islet, top) = islet_under_a_slab(30);
-    let mut flyer = on_the_islet(top, true, false);
+fn on_a_body_the_jetpack_burns_its_fuel_while_it_lifts_and_while_it_holds_the_body_up() {
+    let (world, top) = body_under_a_slab(30);
+    let mut flyer = on_the_body(top, true, false);
     let up = ahead(Gravity::Down, &[NetworkAction::JumpOrFlyUp]);
     let mut spent = flyer.footwork.jet_spent_ms;
     // a jump, then the jetpack lifts it off the face
     for _ in 0..10 {
-        step(&mut flyer, &islet, &up);
+        step(&mut flyer, &world, &up);
     }
     assert!(!flyer.on_ground && flyer.weight < JETPACK_MAX_WEIGHT);
     assert!(flyer.position.y > top + 1.0, "{}", flyer.position);
     assert!(flyer.footwork.jet_spent_ms > spent, "pushing burns fuel");
-    // no key: its dampeners hold it up against the pull of the islet, and burn on
+    // no key: its dampeners hold it up against the pull of the body, and burn on
     spent = flyer.footwork.jet_spent_ms;
     for _ in 0..60 {
-        step(&mut flyer, &islet, &ahead(Gravity::Down, &[]));
+        step(&mut flyer, &world, &ahead(Gravity::Down, &[]));
         assert!(!flyer.on_ground);
     }
     assert!(flyer.footwork.jet_spent_ms > spent, "braking burns fuel");
@@ -542,12 +535,12 @@ fn on_a_sky_islet_the_jetpack_burns_its_fuel_while_it_lifts_and_while_it_holds_t
 }
 
 #[test]
-fn jump_held_with_the_jetpack_and_the_boots_on_an_islet_lifts_to_the_slab_over_it_and_stays() {
-    let (islet, top) = islet_under_a_slab(4);
-    let mut flyer = on_the_islet(top, true, true);
+fn jump_held_with_the_jetpack_and_the_boots_on_a_body_lifts_to_the_slab_over_it_and_stays() {
+    let (world, top) = body_under_a_slab(4);
+    let mut flyer = on_the_body(top, true, true);
     // standing, the boots hold it to the face
     for _ in 0..10 {
-        step(&mut flyer, &islet, &ahead(Gravity::Down, &[]));
+        step(&mut flyer, &world, &ahead(Gravity::Down, &[]));
     }
     assert!(flyer.footwork.magnetised && flyer.on_ground);
     let caught = flyer.footwork.magnet_catches;
@@ -556,7 +549,7 @@ fn jump_held_with_the_jetpack_and_the_boots_on_an_islet_lifts_to_the_slab_over_i
     let up = ahead(Gravity::Down, &[NetworkAction::JumpOrFlyUp]);
     let mut heights = Vec::new();
     for _ in 0..300 {
-        step(&mut flyer, &islet, &up);
+        step(&mut flyer, &world, &up);
         heights.push(flyer.position.y);
     }
     assert!(
@@ -573,7 +566,7 @@ fn jump_held_with_the_jetpack_and_the_boots_on_an_islet_lifts_to_the_slab_over_i
         heights.iter().copied().fold(f32::MIN, f32::max),
     );
     // let go and pressed again, the key jumps off the slab
-    step(&mut flyer, &islet, &ahead(Gravity::Up, &[]));
-    step(&mut flyer, &islet, &ahead(Gravity::Up, &PRESS_JUMP));
+    step(&mut flyer, &world, &ahead(Gravity::Up, &[]));
+    step(&mut flyer, &world, &ahead(Gravity::Up, &PRESS_JUMP));
     assert!(!flyer.footwork.magnetised);
 }

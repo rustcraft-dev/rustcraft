@@ -58,7 +58,7 @@ pub fn sees_sky(world: &ChunkMap, pos: IVec3) -> bool {
 
 /// Whether the cell at `pos` sees the sky as its light does (`sees_sky`), the bodies of the sky
 /// casting no shadow: up to the lowest cell of a body over it (`Bodies::lowest_cell`), as the
-/// client lights it. A sky islet does not make the ground under it a cave.
+/// client lights it. A body does not make the ground under it a cave.
 pub fn sees_sky_past_bodies(world: &ChunkMap, pos: IVec3) -> bool {
     let ceiling = world
         .bodies()

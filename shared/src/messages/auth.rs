@@ -84,8 +84,7 @@ pub struct AuthRegisterResponse {
     /// it (the first that has one), which the client weighs its player by as the server does.
     #[serde(default)]
     pub vault: Option<Vault>,
-    /// The bodies the worldgen mods of the server declare, in the order of their packs, which
-    /// the client adds to the sky islets it draws from the seed.
+    /// The bodies the worldgen mods of the server declare, in the order of their packs.
     #[serde(default)]
     pub bodies: Vec<DeclaredBody>,
     /// The solar system over the world, as the worldgen mods of the server declare it (the first

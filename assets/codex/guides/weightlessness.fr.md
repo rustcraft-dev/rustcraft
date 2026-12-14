@@ -1,7 +1,7 @@
 module: rustcraft:air_mobility
 # L’apesanteur
 
-Au-dessus des nuages flottent les îlots célestes, des rochers arrondis d’herbe et de pierre. Chacun t’attire sur ses six faces avec la moitié du poids du monde : un saut y monte deux fois plus haut, et passer un bord te fait tourner sur la face suivante. Leur attraction faiblit en s’en éloignant, jusqu’à rien à quelques blocs. Certains jeux et serveurs aménagent aussi des salles en apesanteur, où rien n’attire.
+Très haut au-dessus du monde s’étend le Vide, où rien n’attire, et dans le Vide la Pâle et les planètes, qui t’attirent avec moins que le poids du monde : voir [[guide:space|La Voûte et le Vide]]. Certains jeux et serveurs aménagent aussi des salles en apesanteur.
 
 ## Dériver
 
@@ -14,7 +14,7 @@ Là où tu ne pèses presque rien, tu dérives. Le HUD te le dit, en haut à gau
 
 ## Le jetpack
 
-Le [[Jetpack|jetpack]] se porte dans le dos, à la place des ailes. Il ne pousse que là où tu pèses peu, la moitié du poids du monde ou moins : dans une salle en apesanteur, sur les faces d’un îlot céleste et dans l’attraction qui faiblit autour, jamais sur le sol du monde.
+Le [[Jetpack|jetpack]] se porte dans le dos, à la place des ailes. Il ne pousse que là où tu pèses peu, la moitié du poids du monde ou moins : dans le Vide, dans une salle en apesanteur, sur la Pâle, jamais sur le sol du monde.
 
 | Touche | Poussée |
 |---|---|
@@ -31,7 +31,7 @@ Le [[Jetpack|jetpack]] se porte dans le dos, à la place des ailes. Il ne pousse
 
 ## Les bottes magnétiques
 
-Les [[MagneticBoots|bottes magnétiques]] se portent dans un emplacement passif. Là où tu dérives, ou pèses la moitié du poids du monde ou moins, comme sur un îlot céleste, touche un bloc de n’importe quel côté et elles s’y collent dans un claquement : cette face devient ton sol, et tu y marches de tout ton poids, la vue tournant avec toi.
+Les [[MagneticBoots|bottes magnétiques]] se portent dans un emplacement passif. Là où tu dérives, ou pèses la moitié du poids du monde ou moins, comme sur la Pâle, touche un bloc de n’importe quel côté et elles s’y collent dans un claquement : cette face devient ton sol, et tu y marches de tout ton poids, la vue tournant avec toi.
 
 - Elles tiennent tant que le bloc sous tes pieds reste : sors de son bord et elles lâchent, et tu dérives à l’allure où tu marchais.
 - Appuyer sur Sauter les fait lâcher aussi : un saut hors de la face, puis tu dérives. Sauter tenu quand elles te prennent, pour monter au jetpack, ne les fait pas lâcher : appuie de nouveau.
@@ -41,5 +41,5 @@ Les [[MagneticBoots|bottes magnétiques]] se portent dans un emplacement passif.
 
 ## Bon à savoir
 
-- Les deux sont faits de fer météorique, le minerai dans la pierre des îlots célestes : voir [[MeteoricIronIngot|le fer météorique]].
+- Les deux sont faits de fer météorique, un minerai qu’on ne trouve que dans l’espace : voir [[MeteoricIronIngot|le fer météorique]].
 - Les serveurs et les jeux du réseau officiel peuvent les couper : les règles *jetpacking* et *magnetising* de */gamerule*, dans les [[guide:commands|commandes]].

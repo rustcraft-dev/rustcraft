@@ -10,7 +10,7 @@
 //! comes into the box through the loaded chunks above it, and where no chunk is loaded, the
 //! terrain as generated says whether a cell is ground or air (`TerrainPrior`).
 //!
-//! A body of the sky, a sky islet (`shared::world::bodies`), casts no shadow: under its lowest
+//! A body of the sky (`shared::world::bodies`) casts no shadow: under its lowest
 //! cell in a column, the sky shines again as if it were not there, so that its underside and the
 //! ground under it are lit by the open sky around, as they would be by the light it scatters.
 

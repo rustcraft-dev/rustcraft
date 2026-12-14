@@ -108,7 +108,7 @@ pub fn crystals_near(map: &ChunkMap, point: Vec3) -> impl Iterator<Item = Crysta
 
 /// What pulls a body whose centre is at `point` and whose gravity is `current`, by order of
 /// precedence: a lit crystal's field, whole (`crystal_gravity`); else the field of a body, a
-/// rounded cube such as a sky islet (`Bodies::pull`: toward its dominant face, with its
+/// rounded cube or a planet (`Bodies::pull`: toward its dominant face, with its
 /// strength fading out to its reach); else the zone it is in (`Zones::pull`, which may weigh
 /// nothing); else the world's at its height (`ChunkMap::world_pull`: down, whole, or lighter in
 /// the vault).
@@ -593,7 +593,7 @@ mod tests {
     fn bench_body_pull() {
         use std::hint::black_box;
         use std::time::Instant;
-        // a loaded islet's crystal in one corner, the bodies in the far one
+        // a loaded crystal in one corner, the bodies in the far one
         let mut map = ChunkMap::with_loaded_region(IVec3::splat(-16), IVec3::splat(47));
         put(&mut map, IVec3::splat(-8), Gravity::Down, true);
         let points: Vec<Vec3> = (0..10_000)

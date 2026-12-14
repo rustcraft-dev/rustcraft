@@ -423,7 +423,7 @@ mod tests {
         let body = crate::world::Body {
             centre: IVec3::new(0, 56, 0),
             half: 6.0,
-            strength: crate::world::bodies::STRENGTH,
+            strength: 0.5,
             round: false,
         };
         let mut world =
