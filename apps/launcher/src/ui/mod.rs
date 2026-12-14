@@ -293,8 +293,8 @@ impl App {
         self.config.settings.check_updates && self.updater.can_replace()
     }
 
-    pub fn french(&self) -> bool {
-        std::ptr::eq(self.t, &i18n::FR)
+    pub fn language(&self) -> crate::config::Language {
+        crate::config::Language::resolve(self.config.settings.language)
     }
 
     pub fn save(&mut self) {

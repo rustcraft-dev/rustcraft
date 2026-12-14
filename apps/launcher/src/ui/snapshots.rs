@@ -391,7 +391,7 @@ fn sample_page(app: &mut App, step: &str) {
         .first()
         .map(|version| app.layout.version(version).join("data"));
     let skin = crate::profile::skin(&[], data.as_deref());
-    let names = crate::friends::GameNames::read(data.as_deref(), app.french());
+    let names = crate::friends::GameNames::read(data.as_deref(), app.language());
     let now = crate::config::now();
     fn json<T: serde::de::DeserializeOwned>(text: &str) -> T {
         serde_json::from_str(text).expect("a sample of the hub")

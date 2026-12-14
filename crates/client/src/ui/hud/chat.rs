@@ -1585,7 +1585,7 @@ mod tests {
     fn every_text_of_every_language_is_drawn_by_the_fonts_of_the_ui() {
         use crate::ui::fonts::DISPLAY_FONT_CHARS;
         // a text may be a title, in the display font, or read, in the text font; the accents of
-        // French included: é è ê à ç ô û î ï ù œ « » …
+        // French and Portuguese accents included.
         let missing = |text: &str| -> String {
             text.chars()
                 .filter(|&c| {
@@ -1595,7 +1595,7 @@ mod tests {
                 })
                 .collect()
         };
-        for language in ["en", "fr"] {
+        for language in crate::i18n::Language::ALL.map(crate::i18n::Language::code) {
             let path = shared::paths::source_assets().join(format!("lang/{language}.ron"));
             let source = std::fs::read_to_string(&path).unwrap();
             let texts: std::collections::HashMap<String, String> = ron::from_str(&source).unwrap();

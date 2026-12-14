@@ -1536,9 +1536,10 @@ impl BlockDef {
 
 impl Texts for NameDef {
     fn texts(&mut self, each: &mut dyn FnMut(&mut String)) {
-        let Self { en, fr } = self;
+        let Self { en, fr, pt } = self;
         en.texts(each);
         fr.texts(each);
+        pt.texts(each);
     }
 }
 
@@ -1581,11 +1582,13 @@ pub(super) struct NameDef {
     pub en: Option<String>,
     #[serde(default, deserialize_with = "present")]
     pub fr: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    pub pt: Option<String>,
 }
 
 impl From<NameDef> for DisplayName {
-    fn from(NameDef { en, fr }: NameDef) -> Self {
-        Self { en, fr }
+    fn from(NameDef { en, fr, pt }: NameDef) -> Self {
+        Self { en, fr, pt }
     }
 }
 

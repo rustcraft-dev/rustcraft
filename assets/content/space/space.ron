@@ -7,36 +7,36 @@
     blocks: {
         // the Pâle's loose grey skin, a few blocks deep
         "space_regolith": (
-            name: (en: "Regolith", fr: "Régolithe"),
+            name: (en: "Regolith", fr: "Régolithe", pt: "Regolito"),
             like: "gravel",
             drops: [(1, "space_regolith", 1)],
         ),
         // the Pâle's pale stone, under the regolith
         "space_anorthosite": (
-            name: (en: "Anorthosite", fr: "Anorthosite"),
+            name: (en: "Anorthosite", fr: "Anorthosite", pt: "Anortosito"),
             like: "stone",
             drops: [(1, "space_anorthosite", 1)],
         ),
         // Rouille: its dust over the dunes, and the dark rock between the strata of its cliffs
         "space_rust_dust": (
-            name: (en: "Rust Dust", fr: "Poussière de rouille"),
+            name: (en: "Rust Dust", fr: "Poussière de rouille", pt: "Poeira de ferrugem"),
             like: "sand",
             drops: [(1, "space_rust_dust", 1)],
         ),
         "space_rust_rock": (
-            name: (en: "Rust Rock", fr: "Roche de rouille"),
+            name: (en: "Rust Rock", fr: "Roche de rouille", pt: "Rocha ferruginosa"),
             like: "stone",
             drops: [(1, "space_rust_rock", 1)],
         ),
         // Givre: its hard ice, and the crystal of its lit spires
         "space_frost_ice": (
-            name: (en: "Frost Ice", fr: "Glace de Givre"),
+            name: (en: "Frost Ice", fr: "Glace de Givre", pt: "Gelo de geada"),
             like: "ice",
             hardness: 1.0,
             drops: [(1, "space_frost_ice", 1)],
         ),
         "space_frost_crystal": (
-            name: (en: "Frost Crystal", fr: "Cristal de Givre"),
+            name: (en: "Frost Crystal", fr: "Cristal de Givre", pt: "Cristal de geada"),
             like: "glowcrystal",
             light: 11,
             light_color: (150, 215, 255),

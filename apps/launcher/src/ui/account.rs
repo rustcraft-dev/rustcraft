@@ -137,7 +137,7 @@ fn source(app: &App) -> friends::Source {
         None => friends::Source {
             folders: account::folders(&app.config, &app.layout),
             data: None,
-            french: app.french(),
+            language: app.language(),
         },
     }
 }
@@ -155,7 +155,7 @@ fn reload(app: &mut App, ctx: &egui::Context) {
     }
     let source = source(app);
     app.account.job = Some(Job::spawn(ctx, move || {
-        let names = GameNames::read(source.data.as_deref(), source.french);
+        let names = GameNames::read(source.data.as_deref(), source.language);
         let skin = profile::skin(&source.folders, source.data.as_deref());
         let page = match friends::read_account(&source.folders) {
             Some(account) => profile::fetch(&account::Http, &account),
@@ -1057,7 +1057,7 @@ fn settings_card(app: &mut App, ui: &mut Ui, width: f32, settings: Settings) {
 fn cloud_card(app: &mut App, ui: &mut Ui, width: f32, cloud: &Result<CloudList, Failure>) {
     let t = app.t;
     let ctx = ui.ctx().clone();
-    let french = app.french();
+    let language = app.language();
     let count = cloud.as_ref().ok().map(|cloud| {
         fill(
             t.cloud_count,
@@ -1087,7 +1087,7 @@ fn cloud_card(app: &mut App, ui: &mut Ui, width: f32, cloud: &Result<CloudList, 
         let enabled = !app.account.busy() && app.account.download.is_none();
         for world in &cloud.worlds {
             let mut about = vec![
-                theme::size(world.size, french),
+                theme::size(world.size, language),
                 i18n::ago(t, world.uploaded_at),
             ];
             about.extend(world.device.clone());
@@ -1175,8 +1175,8 @@ fn cloud_card(app: &mut App, ui: &mut Ui, width: f32, cloud: &Result<CloudList, 
             theme::faint(fill(
                 t.cloud_used,
                 &[
-                    &theme::size(cloud.limits.used_bytes, french),
-                    &theme::size(cloud.limits.max_total_bytes, french),
+                    &theme::size(cloud.limits.used_bytes, language),
+                    &theme::size(cloud.limits.max_total_bytes, language),
                 ],
             ))
             .size(12.5),

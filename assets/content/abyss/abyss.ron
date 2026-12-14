@@ -21,19 +21,19 @@
 (
     blocks: {
         "abyss_rootstone": (
-            name: (en: "Rootstone", fr: "Pierre-racine"),
+            name: (en: "Rootstone", fr: "Pierre-racine", pt: "Pedra-raiz"),
             like: "stone",
             drops: [(1, "abyss_rootstone", 1)],
         ),
         // the Green Deep's pale stone, travertine, in its basins and on its steps
         "abyss_travertine": (
-            name: (en: "Travertine", fr: "Travertin"),
+            name: (en: "Travertine", fr: "Travertin", pt: "Travertino"),
             like: "stone",
             drops: [(1, "abyss_travertine", 1)],
         ),
         // a cyan mushroom lighting the Green Deep, under the roots
         "abyss_glowcap": (
-            name: (en: "Glowcap", fr: "Luisette"),
+            name: (en: "Glowcap", fr: "Luisette", pt: "Cogumelo luminoso"),
             like: "mushroom",
             light: 7,
             drops: [(1, "abyss_glowcap", 1)],
@@ -42,28 +42,28 @@
         // drowned caves, solid and in clusters: teal along the way, amber near an air bell,
         // violet in a dead end; each breaks into itself
         "abyss_crystal_teal": (
-            name: (en: "Teal Light Crystal", fr: "Cristal de lumière turquoise"),
+            name: (en: "Teal Light Crystal", fr: "Cristal de lumière turquoise", pt: "Cristal de luz azul-petróleo"),
             like: "glowcrystal",
             light: 12,
             light_color: (70, 235, 205),
             drops: [(1, "abyss_crystal_teal", 1)],
         ),
         "abyss_crystal_amber": (
-            name: (en: "Amber Light Crystal", fr: "Cristal de lumière ambre"),
+            name: (en: "Amber Light Crystal", fr: "Cristal de lumière ambre", pt: "Cristal de luz âmbar"),
             like: "glowcrystal",
             light: 13,
             light_color: (255, 176, 70),
             drops: [(1, "abyss_crystal_amber", 1)],
         ),
         "abyss_crystal_violet": (
-            name: (en: "Violet Light Crystal", fr: "Cristal de lumière violet"),
+            name: (en: "Violet Light Crystal", fr: "Cristal de lumière violet", pt: "Cristal de luz violeta"),
             like: "glowcrystal",
             light: 10,
             light_color: (150, 90, 255),
             drops: [(1, "abyss_crystal_violet", 1)],
         ),
         "abyss_cluster_teal": (
-            name: (en: "Teal Crystal Cluster", fr: "Grappe de cristaux turquoise"),
+            name: (en: "Teal Crystal Cluster", fr: "Grappe de cristaux turquoise", pt: "Drusa azul-petróleo"),
             like: "crystal_cluster",
             light: 8,
             light_color: (70, 235, 205),
@@ -71,7 +71,7 @@
             drops: [(1, "abyss_cluster_teal", 1)],
         ),
         "abyss_cluster_amber": (
-            name: (en: "Amber Crystal Cluster", fr: "Grappe de cristaux ambre"),
+            name: (en: "Amber Crystal Cluster", fr: "Grappe de cristaux ambre", pt: "Drusa âmbar"),
             like: "crystal_cluster",
             light: 9,
             light_color: (255, 176, 70),
@@ -79,7 +79,7 @@
             drops: [(1, "abyss_cluster_amber", 1)],
         ),
         "abyss_cluster_violet": (
-            name: (en: "Violet Crystal Cluster", fr: "Grappe de cristaux violets"),
+            name: (en: "Violet Crystal Cluster", fr: "Grappe de cristaux violets", pt: "Drusa violeta"),
             like: "crystal_cluster",
             light: 7,
             light_color: (150, 90, 255),
@@ -88,13 +88,13 @@
         ),
         // the inverted forest's dark trees
         "abyss_umbral_log": (
-            name: (en: "Umbral Log", fr: "Bûche ombreuse"),
+            name: (en: "Umbral Log", fr: "Bûche ombreuse", pt: "Tronco de umbrácea"),
             like: "jungle_log",
             faces: (all: "AbyssUmbralLog", top: "AbyssUmbralLogTop", bottom: "AbyssUmbralLogTop"),
             drops: [(1, "abyss_umbral_log", 1)],
         ),
         "abyss_umbral_leaves": (
-            name: (en: "Umbral Leaves", fr: "Feuilles ombreuses"),
+            name: (en: "Umbral Leaves", fr: "Feuilles ombreuses", pt: "Folhas de umbrácea"),
             like: "jungle_leaves",
             drops: [],
             // leaves for the engine, but holding no jungle sapling
@@ -103,7 +103,7 @@
         ),
         // turf whose grass grows on its underside, as la Dalle's underside holds it
         "abyss_underturf": (
-            name: (en: "Underturf", fr: "Gazon renversé"),
+            name: (en: "Underturf", fr: "Gazon renversé", pt: "Relva do Abismo"),
             hardness: 0.6,
             tools: [Shovel],
             drops: [(1, "dirt", 1)],
@@ -111,18 +111,18 @@
         ),
         // the grass and the ferns hanging from the underturf
         "abyss_hanging_grass": (
-            name: (en: "Hanging Grass", fr: "Herbe pendante"),
+            name: (en: "Hanging Grass", fr: "Herbe pendante", pt: "Grama pendente"),
             like: "cave_vine",
             drops: [],
         ),
         "abyss_hanging_fern": (
-            name: (en: "Hanging Fern", fr: "Fougère pendante"),
+            name: (en: "Hanging Fern", fr: "Fougère pendante", pt: "Samambaia pendente"),
             like: "cave_vine",
             drops: [],
         ),
         // the glowing moss of the deep
         "abyss_glowmoss": (
-            name: (en: "Glowmoss", fr: "Mousse luisante"),
+            name: (en: "Glowmoss", fr: "Mousse luisante", pt: "Musgo luminoso"),
             like: "moss",
             light: 6,
             drops: [(1, "abyss_glowmoss", 1)],
@@ -130,7 +130,7 @@
         // the waymarks of the drowned caves: lines of warm light with an arrow's head every few
         // blocks on their ceilings and floors, pointing the way on to la Salle du Seuil
         "abyss_waymark": (
-            name: (en: "Waymark", fr: "Balise"),
+            name: (en: "Waymark", fr: "Balise", pt: "Marco"),
             like: "glowcrystal",
             light: 14,
             light_color: (255, 209, 153),
@@ -138,7 +138,7 @@
         ),
         // the light under the great lake's water
         "abyss_lake_light": (
-            name: (en: "Lake Light", fr: "Lueur du lac"),
+            name: (en: "Lake Light", fr: "Lueur du lac", pt: "Luz do lago"),
             like: "glowcrystal",
             light: 15,
             light_color: (120, 225, 235),
@@ -146,7 +146,7 @@
         ),
         // the pink blossom of the Green Deep's flowering trees
         "abyss_blossom": (
-            name: (en: "Deep Blossom", fr: "Fleurs des profondeurs"),
+            name: (en: "Deep Blossom", fr: "Fleurs des profondeurs", pt: "Flor das profundezas"),
             like: "oak_leaves",
             drops: [],
             // leaves for the engine, but holding no oak sapling
@@ -154,7 +154,7 @@
             tint: None,
         ),
         "abyss_root": (
-            name: (en: "Abyss Root", fr: "Racine de l’abîme"),
+            name: (en: "Abyss Root", fr: "Racine de l’abîme", pt: "Raiz do Abismo"),
             hardness: 2.0,
             tools: [Axe],
             // its texture has holes: the faces behind are drawn
@@ -162,7 +162,7 @@
             faces: (all: "AbyssRoot", top: "AbyssRootTop", bottom: "AbyssRootTop"),
         ),
         "abyss_hanging_leaves": (
-            name: (en: "Hanging Leaves", fr: "Feuilles pendantes"),
+            name: (en: "Hanging Leaves", fr: "Feuilles pendantes", pt: "Folhas pendentes"),
             like: "jungle_leaves",
             drops: [],
             // leaves for the engine, but holding no jungle sapling: now and then a hanging leaf
@@ -170,24 +170,24 @@
             tint: None,
         ),
         "abyss_liana": (
-            name: (en: "Liana", fr: "Liane"),
+            name: (en: "Liana", fr: "Liane", pt: "Cipó"),
             like: "cave_vine",
             drops: [(1, "abyss_liana", 1)],
         ),
         "abyss_hanging_roots": (
-            name: (en: "Hanging Roots", fr: "Racines pendantes"),
+            name: (en: "Hanging Roots", fr: "Racines pendantes", pt: "Raízes pendentes"),
             like: "cave_vine",
             drops: [(1, "abyss_hanging_roots", 1)],
         ),
         "abyss_amber": (
-            name: (en: "Living Amber", fr: "Ambre vivant"),
+            name: (en: "Living Amber", fr: "Ambre vivant", pt: "Âmbar vivo"),
             like: "stone",
             light: 12,
             drops: [(1, "abyss_amber", 1)],
         ),
         // the glyph near the top of each Borne, the menhirs around the lip
         "abyss_glyph": (
-            name: (en: "Glyph Stone", fr: "Pierre à glyphe"),
+            name: (en: "Glyph Stone", fr: "Pierre à glyphe", pt: "Pedra com glifo"),
             like: "basalt",
             light: 10,
             faces: (all: "AbyssGlyph"),
@@ -195,7 +195,7 @@
         ),
         // the chains under the broken arch
         "abyss_chain": (
-            name: (en: "Chain", fr: "Chaîne"),
+            name: (en: "Chain", fr: "Chaîne", pt: "Corrente"),
             like: "cave_vine",
             tools: [Pickaxe],
             sway: None,
@@ -204,7 +204,7 @@
         // the life of the precipice (docs/rfcs/abyss-life.md)
         // a fungus shelf on the cliff: a landing on it takes no fall damage, its gills glow
         "abyss_bracket": (
-            name: (en: "Bracket Fungus", fr: "Amadouvier"),
+            name: (en: "Bracket Fungus", fr: "Amadouvier", pt: "Orelha-de-pau"),
             hardness: 0.5,
             tools: [Axe],
             light: 5,
@@ -214,40 +214,40 @@
         ),
         // hanging lichen, climbed as a ladder
         "abyss_cliff_beard": (
-            name: (en: "Cliff Beard", fr: "Barbe-de-falaise"),
+            name: (en: "Cliff Beard", fr: "Barbe-de-falaise", pt: "Barba do penhasco"),
             like: "cave_vine",
             climb: true,
             drops: [(1, "abyss_cliff_beard", 1)],
         ),
         "abyss_plume": (
-            name: (en: "Windplume", fr: "Aigrette"),
+            name: (en: "Windplume", fr: "Aigrette", pt: "Pluma do vento"),
             like: "tall_grass",
             tint: None,
             drops: [(1, "abyss_plume", 1)],
         ),
         // the leaning tree: pale silver bark, a dark heart, silver-green leaves
         "abyss_leaning_log": (
-            name: (en: "Leaning Log", fr: "Bûche de penchant"),
+            name: (en: "Leaning Log", fr: "Bûche de penchant", pt: "Tronco inclinado"),
             hardness: 2.0,
             tools: [Axe],
             faces: (top: "AbyssLeaningLogTop", bottom: "AbyssLeaningLogTop"),
             drops: [(1, "abyss_leaning_log", 1)],
         ),
         "abyss_leaning_leaves": (
-            name: (en: "Leaning Leaves", fr: "Feuilles de penchant"),
+            name: (en: "Leaning Leaves", fr: "Feuilles de penchant", pt: "Folhas inclinadas"),
             like: "oak_leaves",
             drops: [],
             sapling: "abyss_leaning_leaves",
             tint: None,
         ),
         "abyss_leaning_planks": (
-            name: (en: "Leaning Planks", fr: "Planches de penchant"),
+            name: (en: "Leaning Planks", fr: "Planches de penchant", pt: "Tábuas de madeira inclinada"),
             like: "oak_planks",
             drops: [(1, "abyss_leaning_planks", 1)],
         ),
         // a fruit hanging under the crown of a giant
         "abyss_lantern_fruit_pod": (
-            name: (en: "Lantern Fruit Pod", fr: "Gousse de lampe-fruit"),
+            name: (en: "Lantern Fruit Pod", fr: "Gousse de lampe-fruit", pt: "Vagem de fruto-lanterna"),
             like: "cave_vine",
             light: 13,
             outline: Aabb((min: (0.3, 0.1, 0.3), max: (0.7, 1, 0.7))),
@@ -255,14 +255,14 @@
         ),
         // no hay block in the content: a solid of its own
         "abyss_nest": (
-            name: (en: "Woven Nest", fr: "Nid tressé"),
+            name: (en: "Woven Nest", fr: "Nid tressé", pt: "Ninho trançado"),
             hardness: 0.5,
             tools: [Axe],
             faces: (all: "AbyssNest", top: "AbyssNestTop", bottom: "AbyssNestTop"),
             drops: [(1, "abyss_nest", 1)],
         ),
         "abyss_wyvern_egg": (
-            name: (en: "Wyvern Egg", fr: "Œuf de vouivre"),
+            name: (en: "Wyvern Egg", fr: "Œuf de vouivre", pt: "Ovo de serpe"),
             look: Decoration,
             hardness: 3.0,
             collision: Aabb((min: (0.1875, 0, 0.1875), max: (0.8125, 0.75, 0.8125))),
@@ -272,7 +272,7 @@
         // the creatures under the Veil (docs/rfcs/abyss-creatures.md)
         // laid by a garden tortoise on the grass beside it: broken, an egg to eat
         "abyss_tortoise_egg": (
-            name: (en: "Garden Tortoise Egg", fr: "Œuf de tortue-jardin"),
+            name: (en: "Garden Tortoise Egg", fr: "Œuf de tortue-jardin", pt: "Ovo de jabuti-jardineiro"),
             look: Decoration,
             hardness: 0.5,
             collision: Aabb((min: (0.25, 0, 0.25), max: (0.75, 0.5, 0.75))),
@@ -283,7 +283,7 @@
         // as a ladder (a fall into it is caught), it cushions a landing too; its outline is the
         // whole cell, so that it is aimed at and broken
         "abyss_web": (
-            name: (en: "Weaver Web", fr: "Toile de tisserande"),
+            name: (en: "Weaver Web", fr: "Toile de tisserande", pt: "Teia de tecelã"),
             look: Transparent,
             hardness: 0.4,
             tools: [Sword],
@@ -295,7 +295,7 @@
         ),
         // what a mist snatcher leaves: a soft, see-through pale block that breaks a fall
         "abyss_veil_jelly": (
-            name: (en: "Veil Jelly", fr: "Gelée du Voile"),
+            name: (en: "Veil Jelly", fr: "Gelée du Voile", pt: "Gelatina do Véu"),
             look: Transparent,
             hardness: 0.3,
             cushion: true,
@@ -309,61 +309,61 @@
         "abyss_leaning_leaves": (category: Nature),
         "abyss_blossom": (category: Nature),
         "abyss_lantern_fruit": (
-            name: (en: "Lantern Fruit", fr: "Lampe-fruit"),
+            name: (en: "Lantern Fruit", fr: "Lampe-fruit", pt: "Fruto-lanterna"),
             food_value: (4, 6.0),
             category: Materials,
         ),
         "abyss_wyvern_scale": (
-            name: (en: "Wyvern Scale", fr: "Écaille de vouivre"),
+            name: (en: "Wyvern Scale", fr: "Écaille de vouivre", pt: "Escama de serpe"),
             category: Materials,
         ),
         "abyss_parasol_silk": (
-            name: (en: "Parasol Silk", fr: "Soie d’ombrelle"),
+            name: (en: "Parasol Silk", fr: "Soie d’ombrelle", pt: "Seda de sombrinha"),
             category: Materials,
         ),
         // the spawn eggs of the creatures: one hatched lives where it was put, out of the life
         // of the precipice (`mobs::hatched`), the wyvern still tamed by three lantern fruits
         "abyss_wyvern_spawn_egg": (
-            name: (en: "Strata Wyvern Spawn Egg", fr: "Œuf d’apparition de vouivre des strates"),
+            name: (en: "Strata Wyvern Spawn Egg", fr: "Œuf d’apparition de vouivre des strates", pt: "Ovo invocador de serpe dos estratos"),
             spawned_mob: abyss_wyvern,
             category: Mobs,
         ),
         "abyss_matriarch_spawn_egg": (
-            name: (en: "The Old One Spawn Egg", fr: "Œuf d’apparition de la Vieille"),
+            name: (en: "The Old One Spawn Egg", fr: "Œuf d’apparition de la Vieille", pt: "Ovo invocador do Ancião"),
             spawned_mob: abyss_matriarch,
             category: Mobs,
         ),
         "abyss_swift_spawn_egg": (
-            name: (en: "Rock Swift Spawn Egg", fr: "Œuf d’apparition de pique-roc"),
+            name: (en: "Rock Swift Spawn Egg", fr: "Œuf d’apparition de pique-roc", pt: "Ovo invocador de andorinhão-das-rochas"),
             spawned_mob: abyss_swift,
             category: Mobs,
         ),
         "abyss_parasol_spawn_egg": (
-            name: (en: "Parasol Spawn Egg", fr: "Œuf d’apparition d’ombrelle"),
+            name: (en: "Parasol Spawn Egg", fr: "Œuf d’apparition d’ombrelle", pt: "Ovo invocador de sombrinha"),
             spawned_mob: abyss_parasol,
             category: Mobs,
         ),
         // eaten, never placed: only a tortoise lays one
         "abyss_tortoise_egg": (food_value: (3, 1.8), category: Materials),
         "abyss_weaver_silk": (
-            name: (en: "Weaver Silk", fr: "Soie de tisserande"),
+            name: (en: "Weaver Silk", fr: "Soie de tisserande", pt: "Seda de tecelã"),
             category: Materials,
         ),
         "abyss_prowler_claw": (
-            name: (en: "Prowler Claw", fr: "Griffe de rôdeur"),
+            name: (en: "Prowler Claw", fr: "Griffe de rôdeur", pt: "Garra de espreitador"),
             category: Materials,
         ),
         // two claws and leather: a passive accessory that climbs any wall as the ice axes do
         // (crates/shared/src/players/ice_axes.rs)
         "abyss_climbing_claws": (
-            name: (en: "Climbing Claws", fr: "Griffes d’escalade"),
+            name: (en: "Climbing Claws", fr: "Griffes d’escalade", pt: "Garras de escalada"),
             stack: 1,
             category: Tools,
             accessory: (slot: Passive, grants: [Climb]),
         ),
         "abyss_veil_jelly": (category: Nature),
         "abyss_serpent_scale": (
-            name: (en: "Serpent Scale", fr: "Écaille de fendeur"),
+            name: (en: "Serpent Scale", fr: "Écaille de fendeur", pt: "Escama de serpente"),
             category: Materials,
         ),
     },
@@ -373,7 +373,7 @@
     // Models by `tools/assetgen/generate_abyss_creatures.py`, sounds by `tools/assetgen/generate_abyss_sounds.py`.
     mobs: {
         "abyss_wyvern": (
-            name: (en: "Strata Wyvern", fr: "Vouivre des strates"),
+            name: (en: "Strata Wyvern", fr: "Vouivre des strates", pt: "Serpe dos estratos"),
             health: 30, size: (2.4, 1.4, 2.4), walk_speed: 8.0, body: Flyer,
             // fed three lantern fruits by a player, the gameplay tames it for them: a flying
             // mount of the engine, its owner ahead and anyone behind
@@ -389,7 +389,7 @@
             ],
         ),
         "abyss_matriarch": (
-            name: (en: "The Old One", fr: "La Vieille"),
+            name: (en: "The Old One", fr: "La Vieille", pt: "O Ancião"),
             health: 90, size: (3.2, 1.8, 3.2), walk_speed: 7.0, body: Flyer,
             model: "models/animated/AbyssMatriarch.glb", clips: [Attack, Idle, Walk],
             sounds: "abyss_matriarch",
@@ -402,13 +402,13 @@
             ],
         ),
         "abyss_swift": (
-            name: (en: "Rock Swift", fr: "Pique-roc"),
+            name: (en: "Rock Swift", fr: "Pique-roc", pt: "Andorinhão-das-rochas"),
             health: 2, size: (0.5, 0.3, 0.5), walk_speed: 10.0, body: Flyer,
             model: "models/animated/AbyssSwift.glb", clips: [Attack, Idle, Walk],
             sounds: "abyss_swift",
         ),
         "abyss_parasol": (
-            name: (en: "Parasol", fr: "Ombrelle"),
+            name: (en: "Parasol", fr: "Ombrelle", pt: "Sombrinha"),
             health: 4, size: (1.2, 1.2, 1.2), walk_speed: 1.2, body: Flyer,
             model: "models/animated/AbyssParasol.glb", clips: [Attack, Idle, Walk],
             sounds: "abyss_parasol",
@@ -417,14 +417,14 @@
         // the creatures under the Veil (docs/rfcs/abyss-creatures.md): their models are their
         // whole bodies, the tortoise's garden standing over its box
         "abyss_tortoise": (
-            name: (en: "Garden Tortoise", fr: "Tortue-jardin"),
+            name: (en: "Garden Tortoise", fr: "Tortue-jardin", pt: "Jabuti-jardineiro"),
             health: 80, size: (2.6, 2.2, 2.6), walk_speed: 0.8,
             model: "models/animated/AbyssTortoise.glb", clips: [Attack, Idle, Walk],
             sounds: "abyss_tortoise",
             drops: [(item: "abyss_glowcap", count: Range(2, 4))],
         ),
         "abyss_weaver": (
-            name: (en: "Weaver", fr: "Tisserande"),
+            name: (en: "Weaver", fr: "Tisserande", pt: "Tecelã"),
             health: 30, size: (1.4, 1.0, 1.4), walk_speed: 2.0,
             model: "models/animated/AbyssWeaver.glb", clips: [Attack, Idle, Walk],
             sounds: "abyss_weaver",
@@ -433,7 +433,7 @@
             drops: [(item: "abyss_weaver_silk", count: Range(2, 4))],
         ),
         "abyss_prowler": (
-            name: (en: "Root Prowler", fr: "Rôdeur des racines"),
+            name: (en: "Root Prowler", fr: "Rôdeur des racines", pt: "Espreitador das raízes"),
             health: 24, size: (1.2, 1.1, 1.2), walk_speed: 4.5,
             model: "models/animated/AbyssProwler.glb", clips: [Attack, Idle, Walk],
             sounds: "abyss_prowler",
@@ -444,7 +444,7 @@
         ),
         // its tendrils hang 4 under its box; it strikes with none: the gameplay grabs and drags
         "abyss_snatcher": (
-            name: (en: "Mist Snatcher", fr: "Happe-brume"),
+            name: (en: "Mist Snatcher", fr: "Happe-brume", pt: "Capturador da névoa"),
             health: 20, size: (1.6, 1.6, 1.6), walk_speed: 7.0, body: Flyer,
             model: "models/animated/AbyssSnatcher.glb", clips: [Attack, Idle, Walk],
             sounds: "abyss_snatcher",
@@ -453,7 +453,7 @@
         // peaceful, fed and trusted by the gameplay; its box is its head, its body trailing
         // some 34 behind it out of the box, through the fog of the Veil
         "abyss_serpent": (
-            name: (en: "Veil Serpent", fr: "Fendeur"),
+            name: (en: "Veil Serpent", fr: "Fendeur", pt: "Serpente do Véu"),
             health: 200, size: (3.0, 2.0, 3.0), walk_speed: 6.0, body: Flyer,
             model: "models/animated/AbyssSerpent.glb", clips: [Attack, Idle, Walk],
             sounds: "abyss_serpent",

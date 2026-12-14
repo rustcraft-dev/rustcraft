@@ -20,10 +20,7 @@ use crate::world::AtlasWrapper;
 
 /// The code of the language of the game, for the guides and their tables.
 fn language_code() -> &'static str {
-    match crate::i18n::language() {
-        crate::i18n::Language::French => "fr",
-        _ => "en",
-    }
+    crate::i18n::language().code()
 }
 
 /// The text of a guide in the language of the game, English when it lacks one.
@@ -179,7 +176,7 @@ fn number(value: f64) -> String {
     } else {
         format!("{value:.1}")
     };
-    if crate::i18n::language() == crate::i18n::Language::French {
+    if crate::i18n::language().uses_decimal_comma() {
         text.replace('.', ",")
     } else {
         text

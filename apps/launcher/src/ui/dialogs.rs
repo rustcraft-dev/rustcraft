@@ -161,7 +161,7 @@ fn buttons(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
 
 fn worlds(app: &mut App, ctx: &egui::Context, check: &mut WorldsCheck) -> bool {
     let t = app.t;
-    let french = app.french();
+    let language = app.language();
     modal(ctx, "worlds", 520.0, |ui, idle| {
         ui.label(theme::heading(&fill(
             t.older_worlds_title,
@@ -199,7 +199,7 @@ fn worlds(app: &mut App, ctx: &egui::Context, check: &mut WorldsCheck) -> bool {
                                         .format
                                         .map(|f| fill(t.format_n, &[&f.to_string()]))
                                         .unwrap_or_else(|| t.format_unknown.into()),
-                                    theme::size(world.size, french)
+                                    theme::size(world.size, language)
                                 )));
                             });
                         }
@@ -407,7 +407,7 @@ pub fn delete_installation(app: &mut App, id: &str, worlds_too: bool) {
 
 fn free_space(app: &mut App, ctx: &egui::Context, free: &mut FreeSpace) -> bool {
     let t = app.t;
-    let french = app.french();
+    let language = app.language();
     let sizes: Vec<Option<u64>> = free
         .versions
         .iter()
@@ -444,7 +444,7 @@ fn free_space(app: &mut App, ctx: &egui::Context, free: &mut FreeSpace) -> bool 
                                             .color(c::FG_STRONG),
                                     );
                                     if let Some(size) = *size {
-                                        ui.label(theme::faint(theme::size(size, french)));
+                                        ui.label(theme::faint(theme::size(size, language)));
                                     }
                                 });
                             }
@@ -454,7 +454,7 @@ fn free_space(app: &mut App, ctx: &egui::Context, free: &mut FreeSpace) -> bool 
         let mut keep = true;
         buttons(ui, |ui| {
             if !free.versions.is_empty() {
-                let label = fill(t.free_space_button, &[&theme::size(total, french)]);
+                let label = fill(t.free_space_button, &[&theme::size(total, language)]);
                 if main_button(ui, idle, Button::danger(label)).clicked() {
                     let removed = app.prune();
                     app.info(fill(t.free_space_done, &[&removed.to_string()]));

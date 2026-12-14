@@ -52,10 +52,10 @@ pub fn clear_of_the_bars() -> f32 {
     hotbar_top() + health_band() + armour_band() + item_name_band() + theme::space_s()
 }
 
-/// `value` to a tenth, as the language writes it: French has a decimal comma.
+/// `value` to a tenth, with the decimal mark of the active language.
 pub fn decimal(value: f32) -> String {
     let written = format!("{value:.1}");
-    if crate::i18n::language() == crate::i18n::Language::French {
+    if crate::i18n::language().uses_decimal_comma() {
         return written.replace('.', ",");
     }
     written

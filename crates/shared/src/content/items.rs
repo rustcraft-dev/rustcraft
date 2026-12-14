@@ -14,6 +14,7 @@ use crate::world::{ItemCategory, ItemId, ItemType, MobKind, Tool};
 pub struct DisplayName {
     pub en: Option<String>,
     pub fr: Option<String>,
+    pub pt: Option<String>,
 }
 
 /// What an item is and does, as the getters of `ItemId` read it: see each getter.

@@ -25,10 +25,11 @@ pub enum Language {
     #[default]
     English,
     French,
+    Portuguese,
 }
 
 impl Language {
-    pub const ALL: [Language; 2] = [Language::English, Language::French];
+    pub const ALL: [Language; 3] = [Language::English, Language::French, Language::Portuguese];
 
     fn index(self) -> usize {
         self as usize
@@ -39,6 +40,7 @@ impl Language {
         match self {
             Language::English => "en",
             Language::French => "fr",
+            Language::Portuguese => "pt",
         }
     }
 
@@ -47,7 +49,12 @@ impl Language {
         match self {
             Language::English => "English",
             Language::French => "Français",
+            Language::Portuguese => "Português (Brasil)",
         }
+    }
+
+    pub fn uses_decimal_comma(self) -> bool {
+        matches!(self, Language::French | Language::Portuguese)
     }
 
     /// The language of a locale such as `fr-FR` or `fr_CA.UTF-8`: English unless it is one of ours.
@@ -446,6 +453,7 @@ pub fn item_name(item: ItemId) -> &'static str {
     let written = item.display_name().and_then(|name| match language() {
         Language::English => name.en.as_deref(),
         Language::French => name.fr.as_deref(),
+        Language::Portuguese => name.pt.as_deref(),
     });
     if let Some(name) = written {
         return name;
@@ -531,6 +539,7 @@ fn pack_mob_name(
         .and_then(|name| match language {
             Language::English => name.en.as_deref(),
             Language::French => name.fr.as_deref(),
+            Language::Portuguese => name.pt.as_deref(),
         });
     written
         .or_else(|| content.mob_names.get(kind.index()).map(String::as_str))
@@ -609,11 +618,13 @@ pub fn folded(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         let plain = match c {
-            'à' | 'â' | 'ä' | 'á' | 'å' | 'À' | 'Â' | 'Ä' | 'Á' | 'Å' => "a",
+            'à' | 'â' | 'ä' | 'á' | 'ã' | 'å' | 'À' | 'Â' | 'Ä' | 'Á' | 'Ã' | 'Å' => {
+                "a"
+            }
             'ç' | 'Ç' => "c",
             'é' | 'è' | 'ê' | 'ë' | 'É' | 'È' | 'Ê' | 'Ë' => "e",
             'î' | 'ï' | 'í' | 'Î' | 'Ï' | 'Í' => "i",
-            'ô' | 'ö' | 'ó' | 'Ô' | 'Ö' | 'Ó' => "o",
+            'ô' | 'ö' | 'ó' | 'õ' | 'Ô' | 'Ö' | 'Ó' | 'Õ' => "o",
             'ù' | 'û' | 'ü' | 'ú' | 'Ù' | 'Û' | 'Ü' | 'Ú' => "u",
             'ÿ' | 'Ÿ' => "y",
             'ñ' | 'Ñ' => "n",
@@ -764,6 +775,7 @@ mod tests {
         moth.display = Some(shared::content::DisplayName {
             en: Some("Probe Moth".to_string()),
             fr: None,
+            pt: Some("Mariposa de teste".to_string()),
         });
         content.mob_names.push("probe_moth".to_string());
         content.mobs.push(moth);
@@ -774,6 +786,10 @@ mod tests {
             "Probe Moth"
         );
         assert_eq!(pack_mob_name(content, moth, Language::French), "probe_moth");
+        assert_eq!(
+            pack_mob_name(content, moth, Language::Portuguese),
+            "Mariposa de teste"
+        );
         // and the line of its death names it
         let line = |language| in_language(language, || trf("death.mob.other", &[("mob", &"Moth")]));
         assert_eq!(line(Language::English), "Moth was the end of you");
@@ -971,7 +987,7 @@ mod tests {
         std::fs::write(
             folder.path().join("amber.ron"),
             r#"(
-                blocks: {"amber": (name: (en: "Amber", fr: "Ambre"))},
+                blocks: {"amber": (name: (en: "Amber", fr: "Ambre", pt: "Âmbar"))},
                 items: {"amber_shard": (name: (en: "Amber Shard"))},
             )"#,
         )
@@ -990,12 +1006,23 @@ mod tests {
             // an engine item keeps the name of the language files
             assert_eq!(item_name(ItemId::OakLog), "Bûche de chêne");
         });
+        in_language(Language::Portuguese, || {
+            assert_eq!(item_name(block_item), "Âmbar");
+            assert_eq!(item_name(shard), "amber_shard");
+            assert_eq!(
+                Some(item_name(ItemId::OakLog)),
+                lookup(Language::Portuguese, "item.OakLog")
+            );
+        });
     }
 
     #[test]
     fn a_locale_gives_its_language_or_english() {
         assert_eq!(Language::of_locale("fr_FR.UTF-8"), Language::French);
         assert_eq!(Language::of_locale("fr-CA"), Language::French);
+        for locale in ["pt-BR", "pt_BR.UTF-8", "pt-PT", "pt"] {
+            assert_eq!(Language::of_locale(locale), Language::Portuguese);
+        }
         assert_eq!(Language::of_locale("en-GB"), Language::English);
         assert_eq!(Language::of_locale("de-DE"), Language::English);
         assert_eq!(Language::of_locale(""), Language::English);

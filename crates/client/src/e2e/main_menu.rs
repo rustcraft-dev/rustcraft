@@ -37,6 +37,34 @@ use crate::ui::widgets::hints::HintBar;
 
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn brazilian_portuguese_home_and_interface_settings_fit_the_window() {
+    use crate::i18n::{in_language, Language};
+
+    in_language(Language::Portuguese, || {
+        let folder =
+            GameFolder::new().with_file(INTERFACE_SETTINGS_PATH, "(language: Some(Portuguese))");
+        let mut h = main_menu_with(folder);
+        h.resize(800, 600);
+        h.wait_for_ui_images();
+        h.frames(5);
+        h.assert_layout_sane();
+        h.snapshot("home");
+
+        h.click(&L::role_lang(Role::Button, "home.settings"));
+        let interface = L::role_lang(Role::Tab, "settings.interface");
+        h.wait_for(&interface, SCREEN);
+        h.click(&interface);
+        h.wait_for(
+            &L::role(Role::RadioButton, Language::Portuguese.native_name()),
+            SCREEN,
+        );
+        h.assert_layout_sane();
+        h.snapshot("interface");
+    });
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_skin_shows_beside_the_buttons_and_fits_every_window() {
     let folder = GameFolder::new().with_file("skin.ron", "(skin: BuiltIn(\"Sailor\"))");
     let mut h = main_menu_with(folder);

@@ -492,7 +492,7 @@ fn selector_line(app: &App, installation: &Installation) -> String {
         .map(|f| f.size)
         .filter(|size| *size >= 50_000)
     {
-        parts.push(theme::size(size, app.french()));
+        parts.push(theme::size(size, app.language()));
     }
     parts.join(" · ")
 }
@@ -710,7 +710,7 @@ fn play_button(app: &mut App, ui: &mut Ui, rect: Rect, installation: &Installati
         Action::Install | Action::Update => version
             .as_deref()
             .and_then(|v| app.download_size(v))
-            .map(|size| fill(t.size_to_download, &[&theme::size(size, app.french())])),
+            .map(|size| fill(t.size_to_download, &[&theme::size(size, app.language())])),
         // The version it plays, under JOUER
         Action::Play => version.as_deref().map(version_label),
         _ => None,
@@ -800,7 +800,7 @@ fn download_bar(app: &mut App, ui: &mut Ui, rect: Rect, version: &str) {
         load(&download.progress.total),
     );
     let fraction = download.progress.fraction();
-    let french = app.french();
+    let language = app.language();
     let line = match download.progress.stage() {
         Stage::Verifying => t.stage_verify.to_string(),
         Stage::Unpacking => t.stage_unpack.to_string(),
@@ -808,8 +808,8 @@ fn download_bar(app: &mut App, ui: &mut Ui, rect: Rect, version: &str) {
             t.downloading_progress,
             &[
                 &format!("{:.0}", fraction * 100.0),
-                &theme::size(done, french),
-                &theme::size(total.max(done), french),
+                &theme::size(done, language),
+                &theme::size(total.max(done), language),
             ],
         ),
     };

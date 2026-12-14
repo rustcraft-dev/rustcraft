@@ -124,7 +124,7 @@ A field left out takes its default:
 
 | Field | Meaning | Default |
 |---|---|---|
-| `name: (en: .., fr: ..)` | Display name, per language; one language may be left out | the language files (`assets/lang/`), else the name |
+| `name: (en: .., fr: .., pt: ..)` | Display name with optional English, French and Brazilian Portuguese fields | the language files (`assets/lang/`), else the name |
 | `like: "block"` | Takes every field it leaves out from that block (itself completed first), but `name` and `aliases` | none |
 | `aliases: [..]` | Former names, see Renaming | none |
 | `look` | `Solid`, `Transparent`, `Liquid`, `Decoration` | `Solid` |

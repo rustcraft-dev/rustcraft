@@ -71,7 +71,7 @@ pub struct Source {
     pub folders: Vec<PathBuf>,
     /// The `data/` folder of an installed build, whose lang files name the games.
     pub data: Option<PathBuf>,
-    pub french: bool,
+    pub language: Language,
 }
 
 impl Source {
@@ -94,11 +94,7 @@ impl Source {
             data: version
                 .map(|version| layout.version(version).join("data"))
                 .filter(|data| data.is_dir()),
-            french: match language {
-                Some(language) => language == Language::French,
-                None => sys_locale::get_locale()
-                    .is_some_and(|locale| locale.to_lowercase().starts_with("fr")),
-            },
+            language: Language::resolve(language),
         }
     }
 }
@@ -273,10 +269,10 @@ fn fetch_with_requests(source: &Source) -> (Friends, usize) {
         Err(e) => (Friends::Error(e.to_string()), 0),
         Ok(text) => match parse_view(&text) {
             Ok(view) => {
-                let names = GameNames::load(source.data.as_deref(), source.french, &view);
+                let names = GameNames::load(source.data.as_deref(), source.language, &view);
                 let requests = view.incoming.len();
                 (
-                    Friends::Ready(friends_of(view, &names, source.french)),
+                    Friends::Ready(friends_of(view, &names, source.language)),
                     requests,
                 )
             }
@@ -383,11 +379,11 @@ fn parse_view(text: &str) -> Result<View, serde_json::Error> {
     serde_json::from_str(text)
 }
 
-fn friends_of(view: View, names: &GameNames, french: bool) -> Vec<Friend> {
+fn friends_of(view: View, names: &GameNames, language: Language) -> Vec<Friend> {
     view.friends
         .into_iter()
         .map(|friend| {
-            let activity = activity(&friend.presence, names, french);
+            let activity = activity(&friend.presence, names, language);
             Friend {
                 account: friend.account,
                 name: friend.name,
@@ -400,36 +396,33 @@ fn friends_of(view: View, names: &GameNames, french: bool) -> Vec<Friend> {
 }
 
 /// What a friend does, in words, as the game's friends' panel tells it; `None` offline.
-fn activity(presence: &Presence, names: &GameNames, french: bool) -> Option<String> {
-    let text = |fr: &str, en: &str| Some(if french { fr } else { en }.to_string());
-    match presence {
-        Presence::Offline { .. } => None,
-        Presence::Menus => text("Dans le menu", "In the menus"),
-        Presence::Solo => text("Joue en solo", "Playing alone"),
-        Presence::Lobby => text("Lobby du serveur officiel", "Official server lobby"),
+fn activity(presence: &Presence, names: &GameNames, language: Language) -> Option<String> {
+    use crate::i18n::{fill, texts};
+
+    let t = texts(Some(language));
+    Some(match presence {
+        Presence::Offline { .. } => return None,
+        Presence::Menus => t.presence_sidebar_menus.to_string(),
+        Presence::Solo => t.presence_solo.to_string(),
+        Presence::Lobby => t.presence_sidebar_lobby.to_string(),
         Presence::Game { game, phase } => {
             let name = names.name(game);
-            Some(match (phase.as_deref(), french) {
-                (Some("waiting"), true) => format!("{name} · en attente"),
-                (Some("waiting"), false) => format!("{name} · waiting"),
-                _ => name,
-            })
+            if phase.as_deref() == Some("waiting") {
+                fill(t.presence_waiting, &[&name])
+            } else {
+                name
+            }
         }
-        Presence::Realm { name: Some(name) } if french => Some(format!("Realm « {name} »")),
-        Presence::Realm { name: Some(name) } => Some(format!("Realm \"{name}\"")),
-        Presence::Realm { name: None } => text("Dans un realm", "In a realm"),
-        Presence::Hosting { guests, max } if french => {
-            Some(format!("Accueille dans son monde · {guests}/{max}"))
+        Presence::Realm { name: Some(name) } => fill(t.presence_sidebar_realm, &[name]),
+        Presence::Realm { name: None } => t.presence_a_realm.to_string(),
+        Presence::Hosting { guests, max } => {
+            fill(t.presence_hosting, &[&guests.to_string(), &max.to_string()])
         }
-        Presence::Hosting { guests, max } => Some(format!("Hosting their world · {guests}/{max}")),
-        Presence::Guest { host } if host.is_empty() => {
-            text("Dans le monde d’un ami", "In a friend's world")
-        }
-        Presence::Guest { host } if french => Some(format!("Dans le monde de {host}")),
-        Presence::Guest { host } => Some(format!("In {host}'s world")),
-        Presence::Elsewhere => text("Sur un autre serveur", "On another server"),
-        Presence::Other => text("En ligne", "Online"),
-    }
+        Presence::Guest { host } if host.is_empty() => t.presence_guest_hidden.to_string(),
+        Presence::Guest { host } => fill(t.presence_guest, &[host]),
+        Presence::Elsewhere => t.presence_elsewhere.to_string(),
+        Presence::Other => t.presence_online.to_string(),
+    })
 }
 
 /// The names of the games of the official network, from the game's lang files (`<game>.name`).
@@ -437,18 +430,17 @@ fn activity(presence: &Presence, names: &GameNames, french: bool) -> Option<Stri
 pub(crate) struct GameNames(HashMap<String, String>);
 
 impl GameNames {
-    /// The names of the build's `data/lang/`, in French or English (English filling what
-    /// French lacks, as the game does). Read only when a friend is in a game.
-    fn load(data: Option<&Path>, french: bool, view: &View) -> Self {
+    /// The names of the build's `data/lang/`, in the active language, with English fallback. Read only when a friend is in a game.
+    fn load(data: Option<&Path>, language: Language, view: &View) -> Self {
         let in_a_game = view
             .friends
             .iter()
             .any(|friend| matches!(friend.presence, Presence::Game { .. }));
-        Self::read(data.filter(|_| in_a_game), french)
+        Self::read(data.filter(|_| in_a_game), language)
     }
 
     /// The texts of the build's `data/lang/`, whatever the friends do: none without a build.
-    pub(crate) fn read(data: Option<&Path>, french: bool) -> Self {
+    pub(crate) fn read(data: Option<&Path>, language: Language) -> Self {
         let Some(data) = data else {
             return Self::default();
         };
@@ -459,8 +451,8 @@ impl GameNames {
                 .unwrap_or_default()
         };
         let mut texts = read("en");
-        if french {
-            texts.extend(read("fr"));
+        if language != Language::English {
+            texts.extend(read(language.code()));
         }
         Self(texts)
     }
@@ -507,7 +499,7 @@ mod tests {
         Source {
             folders,
             data: None,
-            french: true,
+            language: Language::French,
         }
     }
 
@@ -575,7 +567,7 @@ mod tests {
              ],"incoming":[],"settings":{"accept_requests":true,"appear_offline":false}}"#,
         )
         .unwrap();
-        let friends = friends_of(view, &GameNames::default(), true);
+        let friends = friends_of(view, &GameNames::default(), Language::French);
         let names: Vec<&str> = friends.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(
             names,
@@ -618,21 +610,35 @@ mod tests {
             "{\n    \"bedwars.name\": \"Guerre des lits\",\n}\n",
         )
         .unwrap();
+        std::fs::write(
+            lang.join("pt.ron"),
+            r#"{"bedwars.name": "Bedwars em português"}"#,
+        )
+        .unwrap();
         let view = parse_view(
             r#"{"friends":[{"account":"a","name":"A","presence":{"state":"game","game":"floor"}}]}"#,
         )
         .unwrap();
-        let french = GameNames::load(Some(dir.path()), true, &view);
+        let french = GameNames::load(Some(dir.path()), Language::French, &view);
         assert_eq!(french.name("bedwars"), "Guerre des lits");
         assert_eq!(french.name("floor"), "The Floor", "English fills French");
+        let portuguese = GameNames::load(Some(dir.path()), Language::Portuguese, &view);
+        assert_eq!(portuguese.name("bedwars"), "Bedwars em português");
+        assert_eq!(
+            portuguese.name("floor"),
+            "The Floor",
+            "English fills Portuguese"
+        );
         assert_eq!(GameNames::default().name("skyway"), "Skyway");
 
         let in_menus =
             parse_view(r#"{"friends":[{"account":"a","name":"A","presence":{"state":"menus"}}]}"#)
                 .unwrap();
-        assert!(GameNames::load(Some(dir.path()), true, &in_menus)
-            .0
-            .is_empty());
+        assert!(
+            GameNames::load(Some(dir.path()), Language::French, &in_menus)
+                .0
+                .is_empty()
+        );
     }
 
     #[test]

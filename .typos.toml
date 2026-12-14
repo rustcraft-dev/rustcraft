@@ -6,6 +6,7 @@ extend-exclude = [
     # French texts: the language file, the Codex's guides, the wiki's data exported from them,
     # the speech of the villagers
     "assets/lang/fr.ron",
+    "assets/lang/pt.ron",
     "assets/codex/guides/*.fr.md",
     "apps/web/wiki/src/lib/data/",
     "crates/habitants/src/speech/bank_fr.rs",

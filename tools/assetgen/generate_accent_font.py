@@ -1,4 +1,4 @@
-"""Draws RustCraft Accents, the pixel font of the letters French needs that the RustCraft pixel
+"""Draws RustCraft Accents, the pixel font of the letters French and Portuguese need that the RustCraft pixel
 font (assets/fonts/RustCraftRegular-Bmg3.otf) lacks: é è ï œ, the accented capitals, the curly
 quotes, the ellipsis, the degree sign, the multiplication sign, the en dash, the backquote, the
 no-break spaces, and the crown of the winner of a Game Night (♛). The client gives it as the
@@ -24,6 +24,8 @@ PIXEL = 100
 
 # The bodies, top row first; the bottom row of the body sits on the baseline unless a glyph says
 # otherwise. `#` is ink.
+A_SMALL = [".###.", "....#", ".####", "#...#", ".####"]
+O_SMALL = [".###.", "#...#", "#...#", "#...#", ".###."]
 E_SMALL = [".###.", "#...#", "#####", "#....", ".####"]
 I_SMALL = [".#", ".#", ".#", ".#", ".#"]
 A_CAP = [".###.", "#...#", "#####", "#...#", "#...#", "#...#", "#...#"]
@@ -34,6 +36,7 @@ U_CAP = ["#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."]
 Y_CAP = ["#...#", ".#.#.", "..#..", "..#..", "..#..", "..#..", "..#.."]
 
 ACUTE = ["...##"]
+TILDE = [".##..", "#..##"]
 GRAVE = ["##..."]
 CIRCUMFLEX = [".###.", "#...#"]
 DIAERESIS = ["#...#"]
@@ -59,6 +62,14 @@ def narrow(accent):
 
 # char: (rows, the row of the bottom one, advance in pixels or None for the width + 1)
 GLYPHS = {
+    "Ã": (capital(TILDE, A_CAP), 0, None),
+    "Á": (capital(ACUTE, A_CAP), 0, None),
+    "Í": (capital(["..#"], I_CAP), 0, None),
+    "Ó": (capital(ACUTE, O_CAP), 0, None),
+    "Õ": (capital(TILDE, O_CAP), 0, None),
+    "Ú": (capital(ACUTE, U_CAP), 0, None),
+    "ã": (small(TILDE, A_SMALL), 0, None),
+    "õ": (small(TILDE, O_SMALL), 0, None),
     "é": (small(ACUTE, E_SMALL), 0, None),
     "è": (small(GRAVE, E_SMALL), 0, None),
     "ï": (small(["#.#"], [".#.", ".#.", ".#.", ".#.", ".#."]), 0, None),

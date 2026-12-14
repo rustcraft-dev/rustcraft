@@ -3,7 +3,7 @@
 //! The game draws its whole UI in RustCraft Regular (`FONT_PATH`), its pixel font, the titles as
 //! the text, as the launcher and the sites do. RustCraft Accents
 //! (`assets/fonts/RustCraftAccents.ttf`, drawn by `tools/assetgen/generate_accent_font.py`), the
-//! letters French needs that the pixel font lacks, is given to the text engine as the fallback of
+//! letters French and Portuguese need that the pixel font lacks, is given to the text engine as the fallback of
 //! every Latin text, glyph by glyph: it also draws the narrow no-break space and the crown.
 
 use bevy::asset::uuid_handle;
@@ -24,7 +24,7 @@ pub const DISPLAY_FONT_CHARS: &str = TEXT_FONT_CHARS;
 pub const TEXT_FONT_CHARS: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_abcdefghijklmnopqrstuvwxyz{|}~¡¢£¤§«¬\u{ad}®±¶·¸»¿ÄÅÆÇÑØÜàáâåæçêëíîñòóôö÷øùúûüÿƒΩ—•∑√∞≈⌂☺☻☼♀♂♠♣♥♦";
 
 /// The characters of RustCraft Accents.
-pub const ACCENTS_FONT_CHARS: &str = "`\u{a0}°×ÀÂÈÉÊËÎÏÔÙÛèéïŒœŸ–‘’“”…\u{202f}\u{265B}";
+pub const ACCENTS_FONT_CHARS: &str = "`\u{a0}°×ÀÁÂÃÈÉÊËÍÎÏÓÔÕÙÚÛãèéïõŒœŸ–‘’“”…\u{202f}\u{265B}";
 
 /// The accents font, kept loaded, and whether the text engine falls back on it yet.
 #[derive(Resource)]

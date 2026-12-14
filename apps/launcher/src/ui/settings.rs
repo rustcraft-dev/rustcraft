@@ -160,6 +160,7 @@ fn launcher_card(app: &mut App, ui: &mut Ui) {
                     (None, t.language_system),
                     (Some(Language::English), "English"),
                     (Some(Language::French), "Français"),
+                    (Some(Language::Portuguese), "Português (Brasil)"),
                 ],
             );
         });
@@ -260,7 +261,7 @@ fn updates_card(app: &mut App, ui: &mut Ui) {
 /// worlds. Unused versions and the cache can be given back; worlds never.
 fn storage_card(app: &mut App, ui: &mut Ui) {
     let t = app.t;
-    let french = app.french();
+    let language = app.language();
     let unused = app.unused_versions();
     let measuring = app.disk.measuring();
     let report = app.disk.usage.clone();
@@ -293,7 +294,7 @@ fn storage_card(app: &mut App, ui: &mut Ui) {
             };
             row(ui, version_label(version), Some(theme::faint(line)), |ui| {
                 match size_of(version) {
-                    Some(size) => ui.label(theme::muted(theme::size(size, french))),
+                    Some(size) => ui.label(theme::muted(theme::size(size, language))),
                     None => ui.label(theme::faint(t.measuring)),
                 };
             });
@@ -308,7 +309,7 @@ fn storage_card(app: &mut App, ui: &mut Ui) {
         separator(ui);
         let cache = report
             .as_ref()
-            .map(|r| theme::size(r.cache, french))
+            .map(|r| theme::size(r.cache, language))
             .unwrap_or_else(|| t.measuring.to_string());
         row(
             ui,
@@ -335,7 +336,7 @@ fn storage_card(app: &mut App, ui: &mut Ui) {
                     let line = fill(
                         t.backup_copies,
                         &[
-                            &theme::size(backup.size, french),
+                            &theme::size(backup.size, language),
                             &backup.copies.to_string(),
                         ],
                     );

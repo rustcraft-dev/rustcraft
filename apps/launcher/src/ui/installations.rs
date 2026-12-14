@@ -462,7 +462,7 @@ fn state_line(app: &App, installation: &Installation) -> String {
                 t.installed.to_string()
             } else {
                 app.download_size(&version)
-                    .map(|size| fill(t.size_to_download, &[&theme::size(size, app.french())]))
+                    .map(|size| fill(t.size_to_download, &[&theme::size(size, app.language())]))
                     .unwrap_or_else(|| t.not_downloaded.to_string())
             };
             format!("{} · {disk} · {played}", version_label(&version))
@@ -480,7 +480,7 @@ fn folder_line(app: &App, installation: &Installation) -> String {
     if let Some(measured) = app.disk.usage.as_ref().and_then(|u| u.folder(&folder)) {
         // A folder of a few settings files is not worth a "0.0 MB"
         if measured.size >= 50_000 {
-            parts.push(theme::size(measured.size, app.french()));
+            parts.push(theme::size(measured.size, app.language()));
         }
         parts.push(match measured.worlds.len() {
             0 => t.no_worlds.to_string(),
@@ -761,7 +761,7 @@ fn card_menu(app: &mut App, ui: &mut Ui, installation: &Installation) {
 /// and "Make room", which removes the versions no installation uses.
 fn storage_gauge(app: &mut App, ui: &mut Ui) {
     let t = app.t;
-    let french = app.french();
+    let language = app.language();
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 50.0), Sense::hover());
     let painter = ui.painter().clone();
     let button_width = 150.0;
@@ -809,7 +809,7 @@ fn storage_gauge(app: &mut App, ui: &mut Ui) {
             let mut at = bar.left();
             for (label, size, color) in parts {
                 widgets::dot(&painter, pos2(at + 4.0, bar.bottom() + 17.0), *color);
-                let text = format!("{label} {}", theme::size(*size, french));
+                let text = format!("{label} {}", theme::size(*size, language));
                 let galley = painter.layout_no_wrap(text, theme::body_font(12.5), c::FG_2);
                 let width = galley.size().x;
                 painter.galley(pos2(at + 13.0, bar.bottom() + 9.0), galley, c::FG_2);
@@ -1407,7 +1407,7 @@ fn fixed_picker(app: &App, ui: &mut Ui, draft: &mut Draft) {
 /// with their size and save format.
 fn game_folder(app: &mut App, ui: &mut Ui, draft: &Draft) {
     let t = app.t;
-    let french = app.french();
+    let language = app.language();
     let folder = app
         .config
         .game_folder(&app.layout, &installation_of(app, draft));
@@ -1452,7 +1452,7 @@ fn game_folder(app: &mut App, ui: &mut Ui, draft: &Draft) {
                             ui.label(
                                 theme::faint(format!(
                                     "{} · {}",
-                                    theme::size(world.size, french),
+                                    theme::size(world.size, language),
                                     world
                                         .format
                                         .map(|f| fill(t.format_n, &[&f.to_string()]))
@@ -1516,7 +1516,7 @@ fn confirm_delete(
     installation: &Installation,
 ) -> Outcome {
     let t = app.t;
-    let french = app.french();
+    let language = app.language();
     let mut outcome = Outcome::Keep;
     let folder = app.config.game_folder(&app.layout, installation);
     let measured = app.disk.usage.as_ref().and_then(|u| u.folder(&folder));
@@ -1548,7 +1548,7 @@ fn confirm_delete(
                         t.delete_stays_measured,
                         &[
                             &folder.display().to_string(),
-                            &theme::size(m.size, french),
+                            &theme::size(m.size, language),
                             &m.worlds.len().to_string(),
                         ],
                     ),

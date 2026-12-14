@@ -249,8 +249,14 @@ pub fn danger(text: impl Into<String>) -> RichText {
 }
 
 /// `bytes` in MB or GB, as people read them.
-pub fn size(bytes: u64, french: bool) -> String {
-    let (mega, giga) = if french { ("Mo", "Go") } else { ("MB", "GB") };
+pub fn size(bytes: u64, language: crate::config::Language) -> String {
+    use crate::config::Language;
+
+    let (mega, giga) = if language == Language::French {
+        ("Mo", "Go")
+    } else {
+        ("MB", "GB")
+    };
     let value = bytes as f64 / 1_000_000.0;
     let text = if value >= 1000.0 {
         format!("{:.1} {giga}", value / 1000.0)
@@ -260,7 +266,7 @@ pub fn size(bytes: u64, french: bool) -> String {
     } else {
         format!("{value:.0} {mega}")
     };
-    if french {
+    if language != Language::English {
         text.replace('.', ",")
     } else {
         text
@@ -270,12 +276,15 @@ pub fn size(bytes: u64, french: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::Language;
 
     #[test]
     fn sizes_read_in_the_units_and_the_decimal_mark_of_the_language() {
-        assert!(size(60_000_000, false).ends_with("MB"));
-        assert!(size(2_500_000_000, false).ends_with("GB"));
-        assert!(size(2_500_000_000, true).contains(','));
-        assert!(!size(2_500_000_000, false).contains(','));
+        assert!(size(60_000_000, Language::English).ends_with("MB"));
+        assert!(size(2_500_000_000, Language::English).ends_with("GB"));
+        assert!(size(2_500_000_000, Language::French).contains(','));
+        assert!(!size(2_500_000_000, Language::English).contains(','));
+        let portuguese = size(2_500_000_000, Language::Portuguese);
+        assert!(portuguese.contains(',') && portuguese.ends_with("GB"));
     }
 }

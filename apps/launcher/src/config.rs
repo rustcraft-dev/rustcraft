@@ -116,6 +116,36 @@ pub enum AfterLaunch {
 pub enum Language {
     English,
     French,
+    Portuguese,
+}
+
+impl Language {
+    pub fn resolve(chosen: Option<Self>) -> Self {
+        chosen.unwrap_or_else(|| {
+            sys_locale::get_locale()
+                .as_deref()
+                .map_or(Self::English, Self::of_locale)
+        })
+    }
+
+    fn of_locale(locale: &str) -> Self {
+        let code = locale.split(['-', '_', '.']).next().unwrap_or("");
+        if code.eq_ignore_ascii_case("fr") {
+            Self::French
+        } else if code.eq_ignore_ascii_case("pt") {
+            Self::Portuguese
+        } else {
+            Self::English
+        }
+    }
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::English => "en",
+            Self::French => "fr",
+            Self::Portuguese => "pt",
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -682,6 +712,19 @@ mod tests {
     use crate::index::tests::sample;
 
     #[test]
+    fn locales_and_explicit_preferences_select_brazilian_portuguese() {
+        for locale in ["pt", "pt-BR", "pt_BR.UTF-8", "pt-PT"] {
+            assert_eq!(Language::of_locale(locale), Language::Portuguese);
+        }
+        assert_eq!(Language::of_locale("fr_CA.UTF-8"), Language::French);
+        assert_eq!(Language::of_locale("en-US"), Language::English);
+        assert_eq!(
+            Language::resolve(Some(Language::Portuguese)),
+            Language::Portuguese
+        );
+    }
+
+    #[test]
     fn the_configuration_survives_a_save_and_a_load() {
         let dir = tempfile::tempdir().unwrap();
         let layout = Layout::new(dir.path());
@@ -699,9 +742,11 @@ mod tests {
             world_policy: WorldPolicy::Backup,
         });
         config.settings.reduced_motion = true;
+        config.settings.language = Some(Language::Portuguese);
         config.save(&layout).unwrap();
         let loaded = Config::load(&layout);
         assert!(loaded.settings.reduced_motion);
+        assert_eq!(loaded.settings.language, Some(Language::Portuguese));
         let installation = loaded.get(&id).unwrap();
         assert_eq!(installation.track, Track::Fixed("0.26.0".into()));
         assert_eq!(installation.worlds, Worlds::SharedWith("nightly".into()));

@@ -26,7 +26,7 @@ use super::markup::{inline, Block, Line, Span, Target};
 use shared::world::{ItemId, MobKind};
 
 /// The blocks of the table `name` (`<guide>.<table>`) with the words `args`, its numbers
-/// written the way of `language` (`en`, `fr`).
+/// written in `language`.
 pub fn expand(name: &str, args: &[String], language: &str) -> Result<Vec<Block>, String> {
     let (guide, table) = name
         .split_once('.')
@@ -92,8 +92,7 @@ impl Table<'_> {
         inline(&text)
     }
 
-    /// `value` with at most `decimals` decimals, without trailing zeros, the French way with a
-    /// comma.
+    /// `value` with at most `decimals` decimals and the decimal mark of the language.
     pub fn number(&self, value: f64, decimals: usize) -> String {
         number(value, decimals, self.language)
     }
@@ -131,13 +130,13 @@ impl Table<'_> {
     }
 }
 
-/// `value` with at most `decimals` decimals, without trailing zeros; a comma in French.
+/// `value` with at most `decimals` decimals, without trailing zeros, localized for `language`.
 pub fn number(value: f64, decimals: usize, language: &str) -> String {
     let mut text = format!("{value:.decimals$}");
     if text.contains('.') {
         text = text.trim_end_matches('0').trim_end_matches('.').to_string();
     }
-    if language == "fr" {
+    if matches!(language, "fr" | "pt") {
         text = text.replace('.', ",");
     }
     text
@@ -149,16 +148,23 @@ pub fn lang_text(language: &str, key: &str) -> Option<&'static str> {
     use std::collections::HashMap;
     use std::sync::OnceLock;
     type Texts = HashMap<String, String>;
-    static TEXTS: OnceLock<(Texts, Texts)> = OnceLock::new();
-    let (en, fr) = TEXTS.get_or_init(|| {
-        let read = |path: &str| {
-            ron::from_str::<Texts>(&crate::read_data(path))
-                .unwrap_or_else(|e| panic!("{path} cannot be read: {e}"))
-        };
-        (read("lang/en.ron"), read("lang/fr.ron"))
-    });
-    let fr = (language == "fr").then(|| fr.get(key)).flatten();
-    fr.or_else(|| en.get(key)).map(String::as_str)
+    static EN: OnceLock<Texts> = OnceLock::new();
+    static FR: OnceLock<Texts> = OnceLock::new();
+    static PT: OnceLock<Texts> = OnceLock::new();
+
+    fn read(path: &str) -> Texts {
+        ron::from_str(&crate::read_data(path))
+            .unwrap_or_else(|e| panic!("{path} cannot be read: {e}"))
+    }
+
+    let localized = match language {
+        "fr" => FR.get_or_init(|| read("lang/fr.ron")).get(key),
+        "pt" => PT.get_or_init(|| read("lang/pt.ron")).get(key),
+        _ => None,
+    };
+    localized
+        .or_else(|| EN.get_or_init(|| read("lang/en.ron")).get(key))
+        .map(String::as_str)
 }
 
 /// A cell of plain words.
