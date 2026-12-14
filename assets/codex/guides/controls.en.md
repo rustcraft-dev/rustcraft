@@ -206,17 +206,17 @@ The arrows move between the slots, Enter takes or places a stack, Space takes ha
 | F1 | Open or close the Journal: your progress, the Codex, the map and the world's rules. |
 | M | Open or close the world map, a tab of the Journal. = and -, or the wheel, zoom; drag to move it; Space centres it on you. |
 
-The minimap is shown or hidden in Settings → Interface.
+The minimap is shown or hidden in Settings > Interface.
 
 ## On a touchscreen
 
-The touch controls show at the first touch, and leave at the first key or mouse button. Settings → Controls then holds their settings in place of the keys.
+The touch controls show at the first touch, and leave at the first key or mouse button. Settings > Controls then holds their settings in place of the keys.
 
 | Action | Fingers |
 |---|---|
 | Walk | The left thumb, anywhere on the left: the further it is pushed, the faster. |
 | Sprint | Push past the ring; pull back to walk. |
-| Climb a block | Walk into it (Settings → Controls → Climb blocks), or Jump. |
+| Climb a block | Walk into it (Settings > Controls > Climb blocks), or Jump. |
 | Look | Drag on the right, or from Break, Use and Jump while they are held. |
 | Break, strike | Hold Break (Strike with a weapon), or hold a finger still on the world. |
 | Use, place, talk | Use (it says what it does), or a tap on the world. |

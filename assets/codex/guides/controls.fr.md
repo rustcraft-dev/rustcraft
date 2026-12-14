@@ -137,17 +137,17 @@ Les flèches passent d’une case à l’autre, Entrée prend ou pose une pile, 
 | F1 | Ouvrir ou fermer le Journal : ta progression, le Codex, la carte et les règles du monde. |
 | M | Ouvrir ou fermer la carte du monde, un onglet du Journal. = et -, ou la molette, zooment ; fais-la glisser pour la déplacer ; Espace la centre sur toi. |
 
-La minicarte s’affiche ou se cache dans Paramètres → Interface.
+La minicarte s’affiche ou se cache dans Paramètres > Interface.
 
 ## Sur un écran tactile
 
-Les commandes tactiles apparaissent au premier toucher, et s’en vont à la première touche ou au premier bouton de souris. Paramètres → Commandes montre alors leurs réglages à la place des touches.
+Les commandes tactiles apparaissent au premier toucher, et s’en vont à la première touche ou au premier bouton de souris. Paramètres > Commandes montre alors leurs réglages à la place des touches.
 
 | Action | Doigts |
 |---|---|
 | Marcher | Le pouce gauche, n’importe où à gauche : plus il est poussé, plus tu vas vite. |
 | Courir | Pousse au-delà de l’anneau ; reviens en arrière pour marcher. |
-| Monter sur un bloc | Marche vers lui (Paramètres → Commandes → Monter les blocs), ou Sauter. |
+| Monter sur un bloc | Marche vers lui (Paramètres > Commandes > Monter les blocs), ou Sauter. |
 | Regarder | Glisse à droite, ou depuis Casser, Utiliser et Sauter tant qu’ils sont tenus. |
 | Casser, frapper | Tiens Casser (Frapper avec une arme), ou garde un doigt immobile sur le monde. |
 | Utiliser, poser, parler | Utiliser (il dit ce qu’il fait), ou un appui sur le monde. |
