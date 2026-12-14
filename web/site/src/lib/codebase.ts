@@ -58,6 +58,37 @@ export interface Commit {
 	removed: number;
 }
 
+/** A week from its Monday: its commits, and the net lines each folder gained or lost in it. */
+export interface Week {
+	week: string;
+	commits: number;
+	net: number;
+	areas: Record<string, number>;
+}
+
+/** What the tree holds, counted by the script; any key may be missing from an older JSON. */
+export interface Inventory {
+	tests?: number;
+	rust_functions?: number;
+	rust_types?: number;
+	cargo_packages?: number;
+	dependencies?: number;
+	wit_functions?: number;
+	e2e_files?: number;
+	network_games?: number;
+	content_packs?: number;
+	textures?: number;
+	sounds?: number;
+	codex_guides?: number;
+	game_languages?: number;
+	sql_migrations?: number;
+	protocol_changes?: number;
+	ci_workflows?: number;
+	docs_pages?: number;
+	changelog_waiting?: number;
+	releases?: number;
+}
+
 export interface Codebase {
 	version: 1;
 	generated_at: string;
@@ -82,6 +113,10 @@ export interface Codebase {
 	kinds_30d: Record<string, number>;
 	authors: { name: string; commits: number; commits_30d: number }[];
 	recent: Commit[];
+	/** Absent from a JSON written before them. */
+	weeks?: Week[];
+	inventory?: Inventory;
+	biggest_file?: { path: string; lines: number };
 }
 
 export async function fetchCodebase(url = CODEBASE_URL): Promise<Codebase | null> {
@@ -126,6 +161,11 @@ export function num(n: number): string {
  * thin space, and the one of the fallback is too narrow to read between them. */
 export function big(n: number): string {
 	return num(n).replace(/\u202f/g, '\u00a0');
+}
+
+/** `1,006,772`: the English way, as the page about the code writes its numbers. */
+export function en(n: number): string {
+	return Math.round(n).toLocaleString('en-US');
 }
 
 /** `883k`, `1.2M`. */

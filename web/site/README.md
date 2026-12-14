@@ -39,8 +39,11 @@ pages of games), `/news/` and `/devlog/` are redirected by Caddy (`deploy/caddy/
 
 ## The code pages
 
-`/code/` shows the state of the codebase: lines by language and by folder, commits, lines added
-and removed over the last day, week and month, and the history of each day. It reads
+`/code/` shows the state of the codebase: the growth of its lines since the first commit, commits
+and lines added and removed over the last day, week and month, its rank among known open-source
+projects, a map of its folders and their growth week by week, its languages, what the tree holds
+(tests, functions, packages, games, textures...), the types of the commits, records, the latest
+commits and the people. Missing fields of an older JSON hide their sections. It reads
 `/codebase.json` each minute while it is shown (`src/lib/codebase.ts`), and the home page reads
 its totals once. The file is not part of the build: Caddy serves it beside the build, on
 rustcraft.dev (`deploy/caddy/rustcraft.caddy`).
@@ -57,6 +60,10 @@ install -m 644 deploy/systemd/rustcraft-codebase.{service,timer} /etc/systemd/sy
 install -d -m 755 /srv/rustcraft-codebase
 systemctl daemon-reload && systemctl enable --now rustcraft-codebase.timer
 ```
+
+The other projects of the ranking are in `src/lib/codebase-ranking.json`, with the day they were
+measured: each one counted by `tree_stats` of the same script (the same `LANGUAGES`) on a shallow
+clone of its default branch, by hand for now. Rustcraft's own line is the live count.
 
 To look at the page locally: `python3 tools/dev/codebase_stats.py --json web/site/static/codebase.json`
 from the root of the repository (the file is ignored by git), then `bun run dev`.

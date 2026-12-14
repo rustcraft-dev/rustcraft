@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The state of the codebase: lines by language and by area, commits, lines added and removed
-over the last day, week and month, and the history of each day. Reads one commit of a git
+over the last day, week and month, the history of each day, the growth of each folder week by
+week, and what the tree holds (tests, functions, packages, games, textures...). Reads one commit of a git
 repository (its tree and its history), never the working tree, so that it gives the same answer
 on a bare mirror as on a checkout. Standard library only.
 
@@ -14,7 +15,11 @@ mirror of the repository (web/site/README.md, "The code page").
 What counts as a line: a line of a text file of a known language (`LANGUAGES`), lock files and
 files over `MAX_BYTES` left out, at the commit read. The history counts the same files, from the
 `--numstat` of each commit (merges left out), dated by the committer's time: when a commit
-reached the branch, not when it was first written.
+reached the branch, not when it was first written. The growth by folder compares the tree at the
+end of each week with the one at the end of the week before.
+
+The same rules count the other projects of the ranking on /code/
+(web/site/src/lib/codebase-ranking.json): keep `LANGUAGES` for every language they use.
 """
 
 from __future__ import annotations
@@ -64,13 +69,49 @@ LANGUAGES: dict[str, tuple[str, str]] = {
     ".yml": ("YAML", "data"),
     ".yaml": ("YAML", "data"),
     ".md": ("Markdown", "docs"),
+    # Languages Rustcraft has little or none of, so that other repositories counted by this
+    # script for the ranking of /code/ are counted by the same rules
+    ".c": ("C", "code"),
+    ".h": ("C", "code"),
+    ".cc": ("C++", "code"),
+    ".cpp": ("C++", "code"),
+    ".cxx": ("C++", "code"),
+    ".hh": ("C++", "code"),
+    ".hpp": ("C++", "code"),
+    ".hxx": ("C++", "code"),
+    ".inl": ("C++", "code"),
+    ".m": ("Objective-C", "code"),
+    ".mm": ("Objective-C", "code"),
+    ".swift": ("Swift", "code"),
+    ".go": ("Go", "code"),
+    ".lua": ("Lua", "code"),
+    ".gd": ("GDScript", "code"),
+    ".cs": ("C#", "code"),
+    ".glsl": ("GLSL", "code"),
+    ".metal": ("Metal", "code"),
+    ".cu": ("CUDA", "code"),
+    ".osl": ("OSL", "code"),
+    ".vim": ("Vim script", "code"),
+    ".S": ("Assembly", "code"),
+    ".s": ("Assembly", "code"),
+    ".jsx": ("JavaScript", "code"),
+    ".cjs": ("JavaScript", "code"),
+    ".scss": ("CSS", "code"),
+    ".tcl": ("Tcl", "code"),
+    ".pl": ("Perl", "code"),
+    ".perl": ("Perl", "code"),
+    ".rb": ("Ruby", "code"),
+    "Makefile": ("Make", "code"),
+    "CMakeLists.txt": ("CMake", "code"),
+    ".cmake": ("CMake", "code"),
+    ".rst": ("reStructuredText", "docs"),
 }
 # Generated, not written: never counted.
 LOCK_FILES = {"Cargo.lock", "bun.lock", "bun.lockb", "package-lock.json", "uv.lock", "yarn.lock"}
 # A text file larger than this is data dumped by a tool, not something someone wrote.
 MAX_BYTES = 1_000_000
 # Bumped when what is counted changes, so that the caches are thrown away.
-CACHE_VERSION = 2
+CACHE_VERSION = 3
 
 
 def language_of(path: str) -> tuple[str, str] | None:
@@ -135,10 +176,13 @@ def tree_stats(repo: str, rev: str, blob_cache: dict[str, int | None]) -> dict:
     areas: dict[str, dict] = {}
     kinds = Counter()
     files = lines = 0
+    biggest = ("", 0)
     for path, blob, lang, kind in entries:
         n = blob_cache.get(blob)
         if n is None:
             continue
+        if kind == "code" and n > biggest[1]:
+            biggest = (path, n)
         files += 1
         lines += n
         kinds[kind] += n
@@ -156,6 +200,7 @@ def tree_stats(repo: str, rev: str, blob_cache: dict[str, int | None]) -> dict:
         "by_kind": dict(kinds),
         "languages": sorted(languages.values(), key=lambda e: -e["lines"]),
         "areas": sorted(areas.values(), key=lambda e: -e["lines"]),
+        "biggest": {"path": biggest[0], "lines": biggest[1]},
     }
 
 
@@ -297,6 +342,7 @@ def history(commits: list[dict], now: datetime, tz, day_lines: dict[str, dict]) 
     return {
         "windows": windows,
         "daily": daily,
+        "weeks": weeks(daily, day_lines),
         "hourly": hourly,
         "kinds_30d": dict(kinds.most_common()),
         "authors": authors,
@@ -304,8 +350,8 @@ def history(commits: list[dict], now: datetime, tz, day_lines: dict[str, dict]) 
 
 
 def day_sizes(repo: str, commits: list[dict], tz, blob_cache: dict, tree_cache: dict) -> dict[str, dict]:
-    """The lines (all, and of code) of the tree at the last commit of each day, by day. A tree
-    counted once is kept in `tree_cache`, by commit."""
+    """The lines (all, of code, and of each folder) of the tree at the last commit of each day,
+    by day. A tree counted once is kept in `tree_cache`, by commit."""
     last_of_day: dict[str, str] = {}
     for c in sorted(commits, key=lambda c: c["time"]):
         last_of_day[datetime.fromtimestamp(c["time"], tz).date().isoformat()] = c["sha"]
@@ -313,10 +359,137 @@ def day_sizes(repo: str, commits: list[dict], tz, blob_cache: dict, tree_cache: 
     for day, sha in last_of_day.items():
         if sha not in tree_cache:
             t = tree_stats(repo, sha, blob_cache)
-            tree_cache[sha] = [t["lines"], t["by_kind"].get("code", 0)]
-        lines, code = tree_cache[sha]
-        sizes[day] = {"lines": lines, "code": code}
+            tree_cache[sha] = [t["lines"], t["by_kind"].get("code", 0),
+                               {a["name"]: a["lines"] for a in t["areas"]}]
+        lines, code, areas = tree_cache[sha]
+        sizes[day] = {"lines": lines, "code": code, "areas": areas}
     return sizes
+
+
+# How many weeks of growth by folder the JSON carries
+WEEKS = 16
+
+
+def weeks(daily: list[dict], day_lines: dict[str, dict]) -> list[dict]:
+    """The last `WEEKS` weeks (from Monday), each with its commits and the net lines each folder
+    gained or lost in it: its size at the end of the week less its size at the end of the one
+    before, so that a folder moved shows as lines leaving one and reaching another."""
+    if not daily:
+        return []
+    ends: list[tuple[str, dict, int, int]] = []  # (monday, areas at the end, commits, lines)
+    areas: dict = {}
+    for d in daily:
+        sizes = day_lines.get(d["date"])
+        if sizes:
+            areas = sizes["areas"]
+        day = datetime.fromisoformat(d["date"]).date()
+        monday = (day - timedelta(days=day.weekday())).isoformat()
+        if ends and ends[-1][0] == monday:
+            ends[-1] = (monday, areas, ends[-1][2] + d["commits"], d["lines"])
+        else:
+            ends.append((monday, areas, d["commits"], d["lines"]))
+    out = []
+    for i in range(max(1, len(ends) - WEEKS), len(ends)):
+        monday, now, commits, lines = ends[i]
+        before, lines_before = ends[i - 1][1], ends[i - 1][3]
+        net = {n: now.get(n, 0) - before.get(n, 0) for n in set(now) | set(before)}
+        out.append({"week": monday, "commits": commits, "net": lines - lines_before,
+                    "areas": {n: v for n, v in sorted(net.items(), key=lambda e: -abs(e[1])) if v}})
+    return out
+
+
+# --- what the tree holds ----------------------------------------------------------------------
+
+RUST_TEST = re.compile(rb"^[ \t]*#\[(?:[A-Za-z_][\w]*::)*test(?:\]|\()", re.M)
+RUST_FN = re.compile(rb"\bfn[ \t]+[A-Za-z_]\w*")
+RUST_TYPE = re.compile(rb"^[ \t]*(?:pub(?:\([^)]*\))?[ \t]+)?(?:struct|enum)[ \t]+[A-Za-z_]", re.M)
+WIT_FUNC = re.compile(rb"^[ \t]*[a-z0-9-]+[ \t]*:[ \t]*func\b", re.M)
+TOML_PACKAGE = re.compile(rb"^\[package\]", re.M)
+LOCK_PACKAGE = re.compile(rb'\[\[package\]\]\s*name = "([^"]+)"\s*version = "([^"]+)"\s*source = ', re.M)
+
+# Paths counted by name, whatever folder the repository moves them to
+PATHS = {
+    "e2e_files": re.compile(r"(^|/)e2e/.+\.rs$"),
+    "network_games": re.compile(r"(^|/)games/[^/]+/pack\.toml$"),
+    "content_packs": re.compile(r"(^|/)content/[^/]+/pack\.toml$"),
+    "textures": re.compile(r"\.png$", re.I),
+    "sounds": re.compile(r"\.(ogg|wav|flac|mp3)$", re.I),
+    "codex_guides": re.compile(r"(^|/)codex/guides/[^/]+\.md$"),
+    "game_languages": re.compile(r"(^|/)assets/lang/[^/]+\.ron$"),
+    "sql_migrations": re.compile(r"(^|/)migrations/[^/]+\.sql$"),
+    "protocol_changes": re.compile(r"(^|/)protocol/changes/(?!README\.md$)[^/]+\.md$"),
+    "ci_workflows": re.compile(r"^\.github/workflows/[^/]+\.ya?ml$"),
+    "docs_pages": re.compile(r"^docs/.+\.md$"),
+    "changelog_waiting": re.compile(r"^changelog\.d/(?!README\.md$)[^/]+\.md$"),
+    "releases": re.compile(r"(^|/)docs/releases/(archive/)?\d[^/]*\.md$"),
+}
+
+
+def scan(path: str, data: bytes) -> list:
+    """What the inventory reads in a file, by its kind; kept in the cache by blob."""
+    name = PurePosixPath(path).name
+    if path.endswith(".rs"):
+        return [len(RUST_TEST.findall(data)), len(RUST_FN.findall(data)), len(RUST_TYPE.findall(data))]
+    if path.endswith(".wit"):
+        return [len(WIT_FUNC.findall(data))]
+    if name == "Cargo.toml":
+        return [1 if TOML_PACKAGE.search(data) else 0]
+    if name == "Cargo.lock":
+        return sorted({f"{n.decode()} {v.decode()}" for n, v in LOCK_PACKAGE.findall(data)})
+    return []
+
+
+def scanned(path: str) -> bool:
+    return path.endswith((".rs", ".wit")) or PurePosixPath(path).name in ("Cargo.toml", "Cargo.lock")
+
+
+def inventory(repo: str, rev: str, facts: dict[str, list]) -> dict[str, int]:
+    """What the tree holds: tests, functions, types, packages, dependencies, games, textures,
+    sounds... Read from the files of `rev`; the counts of a file are kept in `facts`, by blob."""
+    entries = []
+    for line in git(repo, "ls-tree", "-r", "-l", "-z", rev).split(b"\0"):
+        if not line:
+            continue
+        meta, path = line.split(b"\t", 1)
+        mode, kind, blob, size = meta.split()
+        if kind != b"blob" or mode == b"120000":
+            continue
+        entries.append((path.decode("utf-8", "replace"), blob.decode(), int(size) if size != b"-" else 0))
+
+    missing = sorted({b for p, b, size in entries if scanned(p) and size <= 4 * MAX_BYTES and b not in facts})
+    if missing:
+        paths = {b: p for p, b, _ in entries}
+        out = git(repo, "cat-file", "--batch", input="\n".join(missing).encode() + b"\n")
+        pos = 0
+        for blob in missing:
+            header_end = out.index(b"\n", pos)
+            size = int(out[pos:header_end].split()[2])
+            facts[blob] = scan(paths[blob], out[header_end + 1 : header_end + 1 + size])
+            pos = header_end + 1 + size + 1
+
+    counts = Counter({k: 0 for k in ("tests", "rust_functions", "rust_types", "cargo_packages",
+                                     "dependencies", "wit_functions", *PATHS)})
+    locked: set[str] = set()
+    for path, blob, _ in entries:
+        for key, pattern in PATHS.items():
+            if pattern.search(path):
+                counts[key] += 1
+        f = facts.get(blob)
+        if f is None:
+            continue
+        name = PurePosixPath(path).name
+        if path.endswith(".rs"):
+            counts["tests"] += f[0]
+            counts["rust_functions"] += f[1]
+            counts["rust_types"] += f[2]
+        elif path.endswith(".wit"):
+            counts["wit_functions"] += f[0]
+        elif name == "Cargo.toml":
+            counts["cargo_packages"] += f[0]
+        elif name == "Cargo.lock":
+            locked.update(f)
+    counts["dependencies"] = len(locked)
+    return dict(counts)
 
 
 # --- the whole --------------------------------------------------------------------------------
@@ -354,6 +527,8 @@ def stats(repo: str, rev: str, cache_path: str | None, tz_name: str) -> dict:
     commit_cache = cache.setdefault("commits", {})
     head = git(repo, "rev-parse", f"{rev}^{{commit}}").decode().strip()
     tree = tree_stats(repo, head, blob_cache)
+    facts = cache.setdefault("facts", {})
+    held = inventory(repo, head, facts)
     commits = commit_stats(repo, head, commit_cache)
     now = datetime.now(timezone.utc)
     hist = history(commits, now, tz, day_sizes(repo, commits, tz, blob_cache, cache.setdefault("trees", {})))
@@ -369,6 +544,7 @@ def stats(repo: str, rev: str, cache_path: str | None, tz_name: str) -> dict:
             if line:
                 live.add(line.split(b"\t", 1)[0].split()[2].decode())
         cache["blobs"] = {k: v for k, v in blob_cache.items() if k in live}
+        cache["facts"] = {k: v for k, v in facts.items() if k in live}
         known = {c["sha"] for c in commits}
         cache["trees"] = {k: v for k, v in cache.get("trees", {}).items() if k in known}
         save_json(cache_path, cache)
@@ -397,6 +573,8 @@ def stats(repo: str, rev: str, cache_path: str | None, tz_name: str) -> dict:
         },
         "languages": tree["languages"],
         "areas": tree["areas"],
+        "inventory": held,
+        "biggest_file": tree["biggest"],
         **hist,
         "recent": [
             {k: c[k] for k in ("sha", "time", "author", "title", "added", "removed")}
@@ -427,6 +605,8 @@ def summary(s: dict) -> str:
     out.append("")
     for area in s["areas"][:12]:
         out.append(f"  {area['name']:<11} {fmt(area['lines']):>10}  {fmt(area['code']):>10} of code")
+    out.append("")
+    out.append("  " + ", ".join(f"{k.replace('_', ' ')} {fmt(v)}" for k, v in s["inventory"].items()))
     return "\n".join(out)
 
 
