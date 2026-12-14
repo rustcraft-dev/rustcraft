@@ -173,6 +173,9 @@ jobs:
     - name: Test the scripts of the release
       run: python3 tools/dev/test_release_scripts.py
 
+    - name: Test the automatic update of the server's machine
+      run: tools/dev/test-autoupdate.sh
+
     - name: Check the tests added
       env:
         PR_BASE: ${{ github.event.pull_request.base.sha }}
