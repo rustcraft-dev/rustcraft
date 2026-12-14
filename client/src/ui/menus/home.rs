@@ -28,7 +28,7 @@ use crate::state::KeyMap;
 use crate::ui::assets::{load_font, load_title_image, MONO_FONT_PATH};
 use crate::ui::settings::InterfaceSettings;
 use crate::ui::theme;
-use crate::ui::widgets::button::{button, ButtonVariant};
+use crate::ui::widgets::button::{button, label_size, ButtonVariant};
 use crate::ui::widgets::corner_button::{spawn_corner, spawn_corner_button};
 use crate::ui::widgets::dev_pill::spawn_dev_pill;
 use crate::ui::widgets::dialog::{spawn_dialog, Dialog, DialogClosed};
@@ -305,6 +305,7 @@ pub fn home_setup(
                 action,
                 ChildOf(column),
             ))
+            .queue(label_size(theme::font_button_l()))
             .id()
     };
     // a page plays on servers only: no solo world, no bench, nothing to quit
@@ -395,7 +396,7 @@ pub fn home_setup(
             .unwrap_or_default();
         for child in children {
             if let Some(mut text) = world.get_mut::<TextFont>(child) {
-                *text = crate::ui::fonts::label_font(theme::font_m());
+                *text = crate::ui::fonts::label_font(theme::font_button());
             }
         }
     });

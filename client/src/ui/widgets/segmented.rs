@@ -83,7 +83,7 @@ pub fn spawn_segmented(
                 Text::new(*option),
                 TextFont {
                     font: font.clone().into(),
-                    font_size: px(theme::font_m()).into(),
+                    font_size: px(theme::font_button()).into(),
                     ..default()
                 },
                 TextColor(look.text),

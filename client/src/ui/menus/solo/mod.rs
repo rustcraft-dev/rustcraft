@@ -43,7 +43,7 @@ use crate::network::session::SessionEnd;
 use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
 use crate::ui::theme;
-use crate::ui::widgets::button::{button, ButtonVariant};
+use crate::ui::widgets::button::{button, label_size, ButtonVariant};
 use crate::ui::widgets::focus::ArrowNav;
 use crate::ui::widgets::hints::{Hint, HINT_BAR_HEIGHT};
 use crate::ui::widgets::list::{
@@ -411,12 +411,16 @@ fn spawn_detail_pane(commands: &mut Commands, body: Entity, font: &Handle<Font>)
                 ..default()
             },
             ChildOf(actions),
-            children![(
-                button(tr("worlds.play"), ButtonVariant::Primary, font.clone()),
-                WorldAction::Play,
-            )],
         ))
         .id();
+    // the one primary action of the screen, larger than the buttons under it
+    commands
+        .spawn((
+            button(tr("worlds.play"), ButtonVariant::Primary, font.clone()),
+            WorldAction::Play,
+            ChildOf(buttons),
+        ))
+        .queue(label_size(theme::font_m()));
     // side by side under Play, which leaves a long name two lines of the pane at 800x600
     let pair = commands
         .spawn((

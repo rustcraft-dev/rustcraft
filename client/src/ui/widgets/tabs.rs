@@ -92,7 +92,7 @@ pub fn spawn_tabs(commands: &mut Commands, tabs: &Tabs, font: Handle<Font>) -> E
                 Text::new(*label),
                 TextFont {
                     font: font.clone().into(),
-                    font_size: px(theme::font_m()).into(),
+                    font_size: px(theme::font_button()).into(),
                     ..default()
                 },
                 TextColor(look.text),

@@ -168,6 +168,9 @@ font_s = 16.0
 font_m = 20.0
 font_l = 24.0
 font_xl = 32.0
+font_button = 16.0
+font_button_s = 14.0
+font_button_l = 18.0
 space_xs = 4.0
 space_s = 8.0
 space_m = 12.0
@@ -177,6 +180,9 @@ space_xxl = 32.0
 
 # What each key of the game's theme is for, written above it in theme.ron
 [game_doc]
+font_button = "The label of a button, a tab or a segment, in the display font: smaller than the text of a title, as in the mockup of Braise."
+font_button_s = "The label of a small button, in a narrow panel."
+font_button_l = "The label of the wide buttons of the home screen's column."
 panel = "Background of the panels, opaque: a translucent panel shows the world through, as the colours are blended in linear space."
 raise = "Surface of the raised controls, and under the cursor."
 bevel_hi = "Light and dark edges of a bevel."

@@ -51,7 +51,7 @@ use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
 use crate::ui::menus::modal_open;
 use crate::ui::theme;
-use crate::ui::widgets::button::{button, ButtonVariant};
+use crate::ui::widgets::button::{button, label_size, ButtonVariant};
 use crate::ui::widgets::focus::ArrowNav;
 use crate::ui::widgets::hints::{Hint, HINT_BAR_HEIGHT};
 use crate::ui::widgets::list::{
@@ -427,12 +427,16 @@ fn spawn_detail_pane(commands: &mut Commands, body: Entity, font: &Handle<Font>)
                 ..default()
             },
             ChildOf(actions),
-            children![(
-                button(tr("servers.join"), ButtonVariant::Primary, font.clone()),
-                ServerAction::Join,
-            )],
         ))
         .id();
+    // the one primary action of the screen, larger than the buttons under it
+    commands
+        .spawn((
+            button(tr("servers.join"), ButtonVariant::Primary, font.clone()),
+            ServerAction::Join,
+            ChildOf(buttons),
+        ))
+        .queue(label_size(theme::font_m()));
     // side by side under Join, as Rename and Delete under Play in Singleplayer
     let pair = commands
         .spawn((

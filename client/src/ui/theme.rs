@@ -108,6 +108,9 @@ struct Theme {
     font_m: f32,
     font_l: f32,
     font_xl: f32,
+    font_button: f32,
+    font_button_s: f32,
+    font_button_l: f32,
     space_xs: f32,
     space_s: f32,
     space_m: f32,
@@ -343,6 +346,12 @@ tokens! {
     font_m: f32;
     font_l: f32;
     font_xl: f32;
+    /// The label of a button, a tab or a segment.
+    font_button: f32;
+    /// The label of a small button, in a narrow panel.
+    font_button_s: f32;
+    /// The label of the wide buttons of the home screen's column.
+    font_button_l: f32;
     space_xs: f32;
     space_s: f32;
     space_m: f32;

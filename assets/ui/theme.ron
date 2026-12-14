@@ -80,6 +80,13 @@
     font_m: 20.0,
     font_l: 24.0,
     font_xl: 32.0,
+    // The label of a button, a tab or a segment, in the display font: smaller than the text of a
+    // title, as in the mockup of Braise.
+    font_button: 16.0,
+    // The label of a small button, in a narrow panel.
+    font_button_s: 14.0,
+    // The label of the wide buttons of the home screen's column.
+    font_button_l: 18.0,
     space_xs: 4.0,
     space_s: 8.0,
     space_m: 12.0,

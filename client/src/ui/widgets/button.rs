@@ -64,7 +64,7 @@ pub fn button(label: &str, variant: ButtonVariant, font: Handle<Font>) -> impl B
             Text::new(label),
             TextFont {
                 font: font.into(),
-                font_size: px(theme::font_m()).into(),
+                font_size: px(theme::font_button()).into(),
                 ..default()
             },
             TextColor(colors.text),
@@ -102,8 +102,26 @@ pub fn shrink(world: &mut World, control: Entity, padding: UiRect) {
         .unwrap_or_default();
     for child in children {
         if let Some(mut font) = world.get_mut::<TextFont>(child) {
-            font.font_size = px(theme::font_s()).into();
+            font.font_size = px(theme::font_button_s()).into();
         }
+    }
+}
+
+/// Draws the label of a button built by `button` at `size`: the wide buttons of the home screen,
+/// the one primary action of a detail pane.
+pub fn label_size(size: f32) -> impl EntityCommand {
+    move |mut button: EntityWorldMut| {
+        let children: Vec<Entity> = button
+            .get::<Children>()
+            .map(|children| children.to_vec())
+            .unwrap_or_default();
+        button.world_scope(|world| {
+            for child in children {
+                if let Some(mut font) = world.get_mut::<TextFont>(child) {
+                    font.font_size = px(size).into();
+                }
+            }
+        });
     }
 }
 
