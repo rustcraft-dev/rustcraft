@@ -53,11 +53,9 @@ pub enum FurnaceKind {
 }
 
 impl FurnaceKind {
-    /// What the block at `at` is: a furnace when it is not known.
-    pub fn of(world_map: Option<&ClientWorldMap>, at: IVec3) -> Self {
-        let id = world_map
-            .and_then(|map| map.blocks.get_block(at))
-            .map(|block| block.id);
+    /// What the block at `at` of `map`, the world or the grid of a vehicle, is: a furnace when it is not known.
+    pub fn of(map: Option<&ChunkMap>, at: IVec3) -> Self {
+        let id = map.and_then(|map| map.get_block(at)).map(|block| block.id);
         match (id, id.and_then(BlockId::power)) {
             (Some(BlockId::Alembic), _) => Self::Alembic,
             (Some(id), _) if is_air_generator(id) => Self::AirGenerator,
@@ -384,9 +382,9 @@ pub fn display_room_line_system(
     mut lines: Query<(&mut Text, &mut Node), With<RoomLine>>,
     mut frames: Local<u32>,
 ) {
-    let open = inventory
-        .open_furnace
-        .filter(|&at| FurnaceKind::of(Some(&world_map), at) == FurnaceKind::AirGenerator);
+    let open = inventory.open_furnace.filter(|&at| {
+        FurnaceKind::of(inventory.chest_map(&world_map.blocks), at) == FurnaceKind::AirGenerator
+    });
     for (_, mut node) in &mut lines {
         let wanted = if open.is_some() {
             Display::Flex
@@ -432,11 +430,11 @@ pub fn display_furnace_system(
 ) {
     let furnace = inventory
         .open_furnace
-        .and_then(|pos| world_map.blocks.furnace(pos))
+        .and_then(|pos| inventory.chest_map(&world_map.blocks)?.furnace(pos))
         .cloned()
         .unwrap_or_default();
     let kind = inventory.open_furnace.map_or(FurnaceKind::Furnace, |at| {
-        FurnaceKind::of(Some(&world_map), at)
+        FurnaceKind::of(inventory.chest_map(&world_map.blocks), at)
     });
     let display = |shown: bool| if shown { Display::Flex } else { Display::None };
     for (cell, mut node) in &mut cells {
@@ -570,7 +568,7 @@ mod tests {
             (BlockId::LitAirGenerator, K::AirGenerator),
         ] {
             world_map.blocks.fill_box(at, at, id);
-            assert_eq!(K::of(Some(&world_map), at), kind, "{id:?}");
+            assert_eq!(K::of(Some(&world_map.blocks), at), kind, "{id:?}");
         }
     }
 

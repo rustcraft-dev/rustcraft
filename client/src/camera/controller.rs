@@ -9,6 +9,7 @@ use bevy::{input::mouse::MouseMotion, prelude::*, window::PrimaryWindow};
 use shared::players::constants::{EYE_HEIGHT, MAX_PITCH_DEGREES};
 use shared::players::movement::Look;
 use shared::players::ViewMode;
+use shared::vehicles::aboard;
 use shared::world::ChunkMap;
 
 /// How far behind the player the camera is in third-person view.
@@ -61,6 +62,8 @@ pub(crate) fn unobstructed_distance(
     distance
 }
 
+/// How far over the driver of a train the point its camera from outside turns round is.
+const OVER_THE_TRAIN: f32 = 6.0;
 /// How far over the ship its chase camera in space is, as a share of its distance.
 const CHASE_OVER: f32 = 0.2;
 
@@ -101,7 +104,10 @@ pub fn camera_control_system(
     world_map: Res<ClientWorldMap>,
     (time, mut roll, mut turn): (Res<Time>, Local<f32>, ResMut<GravityTurn>),
     mut pilot: ResMut<crate::vehicles::pilot::Pilot>,
-    ring: Option<Res<crate::spells::Ring>>,
+    (ring, trains): (
+        Option<Res<crate::spells::Ring>>,
+        Option<Res<crate::trains::Trains>>,
+    ),
 ) {
     // The window can be missing while the app is closing, the player while it is spawning
     let (Ok(window), Ok((player_transform, children, player))) =
@@ -113,7 +119,16 @@ pub fn camera_control_system(
     // The eyes go down with the body of a sneaking player, along the up of its gravity, and lie
     // on the pillow of a sleeper
     let eyes = match player.sleeping {
-        Some(rest) => rest.eyes() - player_position,
+        Some(rest) => match player
+            .deck
+            .and_then(|deck| world_map.blocks.vehicles().get(deck.vehicle))
+        {
+            // the cells of a bed aboard are the vehicle's
+            Some(vehicle) => vehicle.pose.dir_to_world(
+                rest.eyes() - shared::players::sleeping::lying_centre(&rest, player.height),
+            ),
+            None => rest.eyes() - player_position,
+        },
         None => player.gravity.to_world(
             bodies
                 .iter_many(children)
@@ -241,6 +256,17 @@ pub fn camera_control_system(
                 // At the helm of a vehicle, far enough to see it whole
                 controller.distance = crate::vehicles::chase_distance(player, &world_map.blocks)
                     .unwrap_or(THIRD_PERSON_DISTANCE);
+                // The driver of a train sees it from over its roofs: behind the cab are the coaches
+                let in_cab = aboard::helm_of(player, &world_map.blocks).is_some_and(|car| {
+                    trains
+                        .as_ref()
+                        .is_some_and(|trains| trains.of(car).is_some())
+                });
+                let centre = if in_cab {
+                    player_position + frame.up() * OVER_THE_TRAIN
+                } else {
+                    player_position
+                };
                 // From the player toward the camera behind it, which looks the way the player
                 // does; the camera in front of the player is on the other side, looking back
                 let behind = frame.to_world(Vec3::new(
@@ -255,15 +281,14 @@ pub fn camera_control_system(
                 };
                 let distance = unobstructed_distance(
                     &world_map.blocks,
-                    player_position,
+                    centre,
                     direction,
                     controller.distance,
                 );
                 // `looking_at` needs the camera away from the player to give a rotation
                 let distance = distance.max(CAMERA_CLEARANCE);
-                *camera_transform =
-                    Transform::from_translation(player_position + direction * distance)
-                        .looking_at(player_position, frame.up());
+                *camera_transform = Transform::from_translation(centre + direction * distance)
+                    .looking_at(centre, frame.up());
             }
         }
     }

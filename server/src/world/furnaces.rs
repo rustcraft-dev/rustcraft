@@ -1,5 +1,5 @@
 //! The furnaces smelt on the server: each furnace of the loaded chunks ticks once per tick. One
-//! in a chunk that is not loaded waits, as in Minecraft.
+//! in a chunk that is not loaded waits, as in Minecraft. Those aboard a vehicle go with it.
 
 use bevy::prelude::*;
 use shared::world::{BlockData, BlockId, ChunkMap, FurnaceChange, Station};
@@ -9,6 +9,14 @@ use crate::world::data::ServerWorldMap;
 /// Ticks every furnace of the loaded chunks once.
 pub fn tick_furnaces_system(mut world_map: ResMut<ServerWorldMap>) {
     tick_furnaces(&mut world_map.chunks);
+    for (_, vehicle) in world_map.chunks.vehicles_mut().iter_mut() {
+        if vehicle.grid.furnace_positions().next().is_none() {
+            continue;
+        }
+        tick_furnaces(&mut vehicle.grid);
+        // one that lit or went out is told with the cells of the grid
+        vehicle.take_in_edits();
+    }
 }
 
 /// Ticks every furnace of `chunks` once. One that changed is recorded, for the save and for the
@@ -128,6 +136,36 @@ mod tests {
             assert_eq!(chunks.furnace(AT), Some(&furnace), "{id:?}");
             assert_eq!(chunks.get_block(AT).unwrap().id, id);
         }
+    }
+
+    /// The bug caught: a furnace aboard that never lights, or whose fire the players are not told.
+    #[test]
+    fn a_furnace_aboard_burns_on_its_way() {
+        use bevy::ecs::system::RunSystemOnce;
+        use shared::vehicles::{Vehicle, VehicleId, VehiclePose};
+        let at = IVec3::ZERO;
+        let block = BlockData::new(BlockId::Furnace, BlockDirection::Front);
+        let mut car = Vehicle::from_blocks([(at, block)], VehiclePose::default());
+        car.grid.insert_furnace(
+            at,
+            Furnace {
+                input: Some(stack(ItemId::Sand, 2)),
+                fuel: Some(stack(ItemId::Coal, 1)),
+                ..Default::default()
+            },
+        );
+        car.take_changed_cells();
+        let mut world_map = ServerWorldMap::default();
+        world_map.chunks.vehicles_mut().insert(VehicleId(1), car);
+        let mut world = World::new();
+        world.insert_resource(world_map);
+        world.run_system_once(tick_furnaces_system).unwrap();
+        let mut world_map = world.resource_mut::<ServerWorldMap>();
+        let vehicles = world_map.chunks.vehicles_mut();
+        let car = vehicles.get_mut(VehicleId(1)).unwrap();
+        assert_eq!(car.block(at).unwrap().id, BlockId::LitFurnace);
+        assert!(car.grid.furnace(at).unwrap().is_lit());
+        assert_eq!(car.take_changed_cells(), [at]);
     }
 
     #[test]

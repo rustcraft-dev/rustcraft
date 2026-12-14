@@ -209,7 +209,7 @@ pub(crate) fn planned_drag(
     };
     let mut furnace = inventory
         .open_furnace
-        .and_then(|pos| world_map.blocks.furnace(pos))
+        .and_then(|pos| inventory.chest_map(&world_map.blocks)?.furnace(pos))
         .cloned();
     let contents = match (&mut chest, &mut furnace) {
         (Some(chest), _) => match inventory.open_pack {
@@ -227,7 +227,7 @@ pub(crate) fn planned_drag(
         (None, Some(furnace)) => Some(OpenContents::of_furnace(
             inventory
                 .open_furnace
-                .and_then(|pos| world_map.blocks.get_block(pos))
+                .and_then(|pos| inventory.chest_map(&world_map.blocks)?.get_block(pos))
                 .map(|block| block.id),
             furnace,
         )),

@@ -492,7 +492,9 @@ pub fn update_players_system(
         world_map.blocks.packs.insert(pack, (**contents).clone());
     }
     if let (Some(pos), Some(furnace)) = (base.inventory.open_furnace, &base.open_furnace) {
-        world_map.blocks.insert_furnace(pos, (**furnace).clone());
+        if let Some(map) = base.inventory.chest_map_mut(&mut world_map.blocks) {
+            map.insert_furnace(pos, (**furnace).clone());
+        }
     }
     let not_applied = unacknowledged_inputs
         .0

@@ -226,6 +226,8 @@ pub struct BlockInteractions {
     /// The signs a player reads, and the bedrolls it lies on or the respawn beacons it uses.
     pub signs: Vec<IVec3>,
     pub bedrolls: Vec<IVec3>,
+    /// The beds aboard a vehicle it lies on, with the vehicle.
+    pub berths: Vec<(crate::vehicles::VehicleId, IVec3)>,
     /// The frames of maps the player clicked, to put the held map on or take the one there.
     pub frames: Vec<IVec3>,
     /// The photo frames the player clicked, to hang the held print on or take the one there
@@ -604,6 +606,7 @@ pub fn simulate_player_block_interactions(
         dropped,
         signs,
         bedrolls,
+        berths: Vec::new(),
         frames,
         photo_frames,
         displays,

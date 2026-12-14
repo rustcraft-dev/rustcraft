@@ -156,7 +156,7 @@ impl Inventory {
         self.open_chest.is_some() || self.open_pack.is_some()
     }
 
-    /// The blocks `open_chest` is a cell of: the grid of the vehicle it is aboard, or `world`.
+    /// The blocks `open_chest` or `open_furnace` is a cell of: the grid of the vehicle it is aboard, or `world`.
     /// None when that vehicle is gone.
     pub fn chest_map<'a>(
         &self,

@@ -988,6 +988,8 @@ pub fn handle_player_inputs_system(
             .extend(outcome.signs.iter().map(|&pos| (ev.client_id, pos)));
         home.slept
             .extend(outcome.bedrolls.iter().map(|&pos| (ev.client_id, pos)));
+        home.berths
+            .extend((outcome.berths.iter()).map(|&(on, at)| (ev.client_id, on, at)));
         home.framed
             .extend(outcome.frames.iter().map(|&pos| (ev.client_id, pos)));
         home.photo_framed
@@ -1035,7 +1037,7 @@ pub fn handle_player_inputs_system(
                 }
             }
         }
-        if !outcome.bedrolls.is_empty() {
+        if !outcome.bedrolls.is_empty() || !outcome.berths.is_empty() {
             player.earn(Achievement::Bed);
         }
         player.learn_blocks(outcome.broken.iter().map(|b| b.block), &outcome.placed);

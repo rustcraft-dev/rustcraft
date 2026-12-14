@@ -21,9 +21,10 @@ use shared::{
     messages::{FullChatMessage, PlayerId, ServerToClientMessage, SIGN_LINES, SIGN_LINE_LENGTH},
     players::{
         blocks::aim,
-        sleeping::{get_up, lie_down, Rest, SLEEP_MS},
+        sleeping::{lie_down, Rest, SLEEP_MS},
         Player,
     },
+    vehicles::{aboard, VehicleId},
     world::{decor::bed_foot, BlockId, WeatherKind},
     DAY_DURATION_IN_TICKS,
 };
@@ -98,6 +99,8 @@ impl Places {
 pub struct HomeEvents {
     pub read: Vec<(PlayerId, IVec3)>,
     pub slept: Vec<(PlayerId, IVec3)>,
+    /// The beds aboard the vehicles clicked: one sleeps there, but does not come back there.
+    pub berths: Vec<(PlayerId, VehicleId, IVec3)>,
     /// The frames of maps clicked, and the hotbar slots of the empty maps used
     /// (`cartography`).
     pub framed: Vec<(PlayerId, IVec3)>,
@@ -163,10 +166,11 @@ pub fn air_breathed_at(
     super::rooms::breathable_at(&world_map.chunks, vacuum, rooms, over)
 }
 
-/// Whether `id` may lie down in the bed whose foot is `foot`, at a time of rest (`may_rest`).
+/// Whether `id` may lie down in the bed whose foot is `foot`, of the world or `aboard` a vehicle, at a time of rest (`may_rest`).
 pub fn unrest(
     world_map: &ServerWorldMap,
     id: PlayerId,
+    aboard: Option<VehicleId>,
     foot: IVec3,
     may_rest: bool,
 ) -> Option<Unrest> {
@@ -176,12 +180,20 @@ pub fn unrest(
     if world_map.players.values().any(|other| {
         other.id != id && {
             let asleep = other.sleeping;
-            asleep.is_some_and(|rest| world_map.chunks.place_of(rest.foot) == foot)
+            other.deck.map(|deck| deck.vehicle) == aboard
+                && asleep.is_some_and(|rest| match aboard {
+                    Some(_) => rest.foot == foot,
+                    None => world_map.chunks.place_of(rest.foot) == foot,
+                })
         }
     }) {
         return Some(Unrest::Occupied);
     }
     let centre = foot.as_vec3() + Vec3::splat(0.5);
+    let centre = match aboard {
+        Some(id) => (world_map.chunks.vehicles().get(id)?.pose).to_world(centre),
+        None => centre,
+    };
     let globes = world_map.chunks.globes();
     let monster = world_map.mobs.values().any(|mob| {
         mob.kind.is_hostile()
@@ -450,7 +462,7 @@ pub fn home_system(
             world_map.places.save(world_map.saved.as_deref());
             notice.push_str("Respawn point set. ");
         }
-        match unrest(world_map, id, foot, may_rest) {
+        match unrest(world_map, id, None, foot, may_rest) {
             Some(why) => notice.push_str(why.notice()),
             None => {
                 let rest = Rest::of_bed(&world_map.chunks, pos);
@@ -466,6 +478,46 @@ pub fn home_system(
         }
         if !notice.is_empty() {
             notices.push((id, notice.trim_end().to_string()));
+        }
+    }
+    // A bed aboard is slept in, but is no place to come back to: it goes away
+    for (id, vehicle, cell) in std::mem::take(&mut world_map.home.berths) {
+        let chunks = &world_map.chunks;
+        let Some(berth) = chunks.vehicles().get(vehicle) else {
+            continue;
+        };
+        let Some(rest) = Rest::of_bed(&berth.grid, cell) else {
+            continue;
+        };
+        let over = rest.foot.as_vec3() + Vec3::new(0.5, 1.5, 0.5);
+        let over = berth.pose.to_world(over);
+        let asleep = |id| {
+            let player: Option<&Player> = world_map.players.get(id);
+            player.is_none_or(|player| player.sleeping.is_some())
+        };
+        if asleep(&id) {
+            continue;
+        }
+        if !super::rooms::breathable_at(chunks, vacuum, rooms, over) {
+            notices.push((id, NO_AIR_TO_SLEEP.to_string()));
+            continue;
+        }
+        if let Some(why) = unrest(world_map, id, Some(vehicle), rest.foot, may_rest) {
+            notices.push((id, why.notice().to_string()));
+            continue;
+        }
+        let ServerWorldMap {
+            players,
+            chunks,
+            home,
+            ..
+        } = &mut *world_map;
+        if let Some(player) = players.get_mut(&id) {
+            if aboard::lie_down(player, chunks, vehicle, cell) {
+                home.sleepers.insert(id, player.health);
+                lay_down.push(player.name.clone());
+                notices.push((id, "Sleeping...".into()));
+            }
         }
     }
     // A sign broken since, and another put in its place, starts empty; the players are told,
@@ -499,7 +551,7 @@ pub fn home_system(
         let hurt = player.health < *health;
         *health = player.health;
         if hurt || !may_rest {
-            get_up(player, chunks);
+            aboard::get_up(player, chunks);
             return false;
         }
         true
@@ -542,7 +594,7 @@ pub fn home_system(
         } = world_map;
         for id in std::mem::take(&mut home.sleepers).into_keys() {
             if let Some(player) = players.get_mut(&id) {
-                get_up(player, chunks);
+                aboard::get_up(player, chunks);
             }
         }
         // A night slept away is not lived through
@@ -749,6 +801,60 @@ mod tests {
         assert!(!player.progress.has(Achievement::Night));
     }
 
+    /// The bug caught: a sleeper of a night train left on the line, or back in the morning at
+    /// the place in the world of the cell of its bed.
+    #[test]
+    fn a_player_sleeps_aboard_a_vehicle_on_its_way_and_keeps_its_home() {
+        use shared::vehicles::{aboard, Vehicle, VehiclePose};
+        let mut world = bedroom(&[1], NIGHT);
+        let id = VehicleId(4);
+        let foot = BlockData::new(BlockId::Bedroll, BlockDirection::Back);
+        let head = BlockData {
+            level: BED_HEAD,
+            ..foot
+        };
+        let floor = BlockData::new(BlockId::OakPlanks, BlockDirection::Front);
+        let blocks = (-3..4)
+            .flat_map(|x| (-3..4).map(move |z| (IVec3::new(x, 0, z), floor)))
+            .chain([(FOOT, foot), (FOOT + IVec3::NEG_Z, head)]);
+        let pose = VehiclePose {
+            translation: Vec3::new(4.0, 5.0, 4.0),
+            ..Default::default()
+        };
+        {
+            let mut world_map = world.resource_mut::<ServerWorldMap>();
+            let car = Vehicle::from_blocks(blocks, pose);
+            world_map.chunks.vehicles_mut().insert(id, car);
+            world_map.home.berths.push((1, id, FOOT));
+        }
+        world.run_system_once(home_system).unwrap();
+        assert!(asleep(&world, 1));
+        doze(&mut world, SLEEP_MS / 2);
+
+        // the train goes on, its sleeper with it
+        let gone = Vec3::new(5.0, 0.0, 3.0);
+        {
+            let mut world_map = world.resource_mut::<ServerWorldMap>();
+            let ServerWorldMap {
+                players, chunks, ..
+            } = &mut *world_map;
+            let before = players[&1].position;
+            let car = chunks.vehicles_mut().get_mut(id).unwrap();
+            car.pose.translation += gone;
+            let player = players.get_mut(&1).unwrap();
+            aboard::carry(player, chunks);
+            assert!(player.position.distance(before + gone) < 1e-3);
+        }
+        doze(&mut world, SLEEP_MS);
+        assert!(!asleep(&world, 1), "up in the morning");
+        let world_map = world.resource::<ServerWorldMap>();
+        assert!(world_map.places.bedrolls.is_empty());
+        let player = &world_map.players[&1];
+        assert_eq!(player.deck.map(|deck| deck.vehicle), Some(id));
+        let on_board = player.position - pose.translation - gone;
+        assert!(on_board.abs().max_element() < 4.0, "{on_board}");
+    }
+
     #[test]
     fn a_bed_where_the_air_cannot_be_breathed_sets_no_home_unless_the_vacuum_is_off() {
         for vacuum in [true, false] {
@@ -814,7 +920,10 @@ mod tests {
         assert_eq!(world_map.places.bedrolls["sleeper 1"], FOOT);
         assert!(world_map.home.sleepers.is_empty());
         assert!(!asleep(&world, 1));
-        assert_eq!(unrest(world_map, 1, FOOT, false), Some(Unrest::NotTired));
+        assert_eq!(
+            unrest(world_map, 1, None, FOOT, false),
+            Some(Unrest::NotTired)
+        );
     }
 
     #[test]
@@ -826,14 +935,14 @@ mod tests {
         assert!(asleep(&world, 1));
         // the second one in the same bed: it is taken
         assert_eq!(
-            unrest(world.resource::<ServerWorldMap>(), 2, FOOT, true),
+            unrest(world.resource::<ServerWorldMap>(), 2, None, FOOT, true),
             Some(Unrest::Occupied)
         );
         // the first one gets up by itself, as with the jump key
         {
             let mut world_map = world.resource_mut::<ServerWorldMap>();
             let world_map = world_map.as_mut();
-            get_up(world_map.players.get_mut(&1).unwrap(), &world_map.chunks);
+            aboard::get_up(world_map.players.get_mut(&1).unwrap(), &world_map.chunks);
         }
         world.run_system_once(home_system).unwrap();
         assert!(world.resource::<ServerWorldMap>().home.sleepers.is_empty());
@@ -887,7 +996,10 @@ mod tests {
         sleep(&mut world, 1, FOOT);
         assert_eq!(time(&world), NIGHT);
         let world_map = world.resource::<ServerWorldMap>();
-        assert_eq!(unrest(world_map, 1, FOOT, true), Some(Unrest::Monsters));
+        assert_eq!(
+            unrest(world_map, 1, None, FOOT, true),
+            Some(Unrest::Monsters)
+        );
         // but the home is set
         assert_eq!(world_map.places.bedrolls["sleeper 1"], FOOT);
     }

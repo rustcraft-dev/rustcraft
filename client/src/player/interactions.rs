@@ -224,7 +224,7 @@ pub fn handle_block_interactions(
             link.ask(frame.vehicle);
             return;
         }
-        // One on a container aboard opens it
+        // One on a container or a furnace aboard opens it
         let opens = clicked
             .and_then(|(vehicle, hit)| shared::vehicles::cargo::opened_at(&vehicle.grid, hit));
         if let Some(cell) = opens {

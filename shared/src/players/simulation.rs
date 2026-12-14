@@ -38,6 +38,8 @@ pub struct ActionsOutcome {
     /// The signs the player reads, and the bedrolls it lies on.
     pub signs: Vec<IVec3>,
     pub bedrolls: Vec<IVec3>,
+    /// The beds aboard a vehicle it lies on, with the vehicle.
+    pub berths: Vec<(crate::vehicles::VehicleId, IVec3)>,
     /// The frames of maps the player clicked, and the slots of the empty maps it used.
     pub frames: Vec<IVec3>,
     /// The photo frames it clicked (`world::photos`).
@@ -234,6 +236,7 @@ impl ActionsStarted {
                 .collect(),
             signs: interactions.signs,
             bedrolls: interactions.bedrolls,
+            berths: interactions.berths,
             frames: interactions.frames,
             photo_frames: interactions.photo_frames,
             displays: interactions.displays,

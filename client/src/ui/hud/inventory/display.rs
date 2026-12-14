@@ -636,7 +636,10 @@ pub(crate) fn stack_in(
         let (_, second) = shared::world::large_chest(map, inventory.open_chest?)?;
         return map.container(second)?.slots[(slot - SECOND_HALF_START) as usize];
     }
-    let furnace = || world_map.blocks.furnace(inventory.open_furnace?);
+    let furnace = || {
+        let map = inventory.chest_map(&world_map.blocks)?;
+        map.furnace(inventory.open_furnace?)
+    };
     match slot {
         FURNACE_INPUT_SLOT => furnace()?.input,
         FURNACE_FUEL_SLOT => furnace()?.fuel,
@@ -809,7 +812,7 @@ pub fn display_crafting_system(
         }
         (Some(_), _, _) => crate::i18n::tr(CHEST_TITLE),
         (None, Some(at), _) => {
-            crate::i18n::tr(super::furnace::FurnaceKind::of(world_map.as_deref(), at).title())
+            crate::i18n::tr(super::furnace::FurnaceKind::of(chest_map, at).title())
         }
         (None, None, Some(_)) => crate::i18n::tr(CRAFTING_TABLE_TITLE),
         (None, None, None) if is_anvil_shown(&inventory) => crate::i18n::tr(ANVIL_TITLE),

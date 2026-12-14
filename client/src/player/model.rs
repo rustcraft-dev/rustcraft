@@ -1200,7 +1200,12 @@ pub fn animate_players_system(
         let posed = hold.map_or(delta, |mut hold| hold.0.advance(delta));
         let mut pose = animation.advance(motion, posed, time.elapsed_secs());
         if let Some(rest) = player.sleeping {
-            pose.feet = Some(lying_feet(&rest, player.height) - position);
+            // aboard, the body is turned with the bed, whose cells are the vehicle's
+            let lies_at = match player.deck {
+                Some(_) => shared::players::sleeping::lying_centre(&rest, player.height),
+                None => position,
+            };
+            pose.feet = Some(lying_feet(&rest, player.height) - lies_at);
         }
         if let Some(stood) = stood.get(&player.id).filter(|_| !local) {
             pose = stood.pose;

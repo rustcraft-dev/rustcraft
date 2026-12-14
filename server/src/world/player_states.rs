@@ -289,7 +289,7 @@ fn send_own_state(
     });
     let open_furnace = inventory
         .open_furnace
-        .and_then(|furnace| chunks.furnace(furnace));
+        .and_then(|furnace| inventory.chest_map(chunks)?.furnace(furnace));
     let hash = state_hash(&(inventory, open_chest, open_chest_half, open_furnace));
     if sent.inventory != Some(hash) {
         sent.inventory = Some(hash);

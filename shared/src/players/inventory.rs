@@ -482,11 +482,16 @@ pub fn simulate_inventory_actions(
         }
     }
     if let Some(furnace) = inventory.open_furnace {
-        if !furnace_in_reach(
-            |pos, id| block_in_reach(world_map, position, pos, id),
-            furnace,
-        ) {
+        let reached = match inventory.open_aboard {
+            Some(vehicle) => cargo::in_reach(world_map, position, vehicle, furnace),
+            None => furnace_in_reach(
+                |pos, id| block_in_reach(world_map, position, pos, id),
+                furnace,
+            ),
+        };
+        if !reached {
             inventory.open_furnace = None;
+            inventory.open_aboard = None;
         }
     }
     if let Some(engraver) = inventory.open_engraver {
@@ -532,7 +537,7 @@ pub fn simulate_inventory_actions(
             .and_then(|id| Some((id, world_map.packs.get(&id)?.clone())));
         let mut furnace = inventory
             .open_furnace
-            .and_then(|pos| Some((pos, world_map.furnace(pos)?.clone())));
+            .and_then(|pos| Some((pos, inventory.chest_map(world_map)?.furnace(pos)?.clone())));
         let output = |furnace: &Option<(IVec3, Furnace)>| {
             furnace.as_ref().and_then(|(_, furnace)| furnace.output)
         };
@@ -545,7 +550,10 @@ pub fn simulate_inventory_actions(
                 OpenContents::of_opened(block.map(|block| block.id), opened)
             }
             (None, Some((pos, furnace)), _) => Some(OpenContents::of_furnace(
-                world_map.get_block(*pos).map(|block| block.id),
+                inventory
+                    .chest_map(world_map)
+                    .and_then(|map| map.get_block(*pos))
+                    .map(|block| block.id),
                 furnace,
             )),
             (None, None, Some((_, contents))) => Some(OpenContents::Chest(contents)),
@@ -566,9 +574,19 @@ pub fn simulate_inventory_actions(
             }
             InventoryAction::OpenHold(vehicle, cell) => {
                 if cargo::in_reach(world_map, position, vehicle, cell) {
-                    player.inventory.close_blocks();
-                    player.inventory.open_chest = Some(cell);
-                    player.inventory.open_aboard = Some(vehicle);
+                    let stove = world_map
+                        .vehicles()
+                        .get(vehicle)
+                        .and_then(|vehicle| vehicle.block(cell))
+                        .is_some_and(|block| cargo::is_stove(block.id));
+                    let inventory = &mut player.inventory;
+                    inventory.close_blocks();
+                    inventory.open_aboard = Some(vehicle);
+                    if stove {
+                        inventory.open_furnace = Some(cell);
+                    } else {
+                        inventory.open_chest = Some(cell);
+                    }
                     Ok(None)
                 } else {
                     Err(InventoryRefusal::NoChest(cell))
@@ -622,6 +640,13 @@ pub fn simulate_inventory_actions(
             None => Some(&mut *world_map),
         };
         if let Some(lender) = lender {
+            if let Some((pos, furnace)) = furnace {
+                if lender.furnace(pos) != Some(&furnace) {
+                    if let Some(stored) = lender.furnace_mut(pos) {
+                        *stored = furnace;
+                    }
+                }
+            }
             for (pos, contents) in chest.into_iter().flat_map(|(_, opened)| opened) {
                 if lender.container(pos) != Some(&contents) {
                     if let Some(stored) = lender.container_mut(pos) {
@@ -632,13 +657,6 @@ pub fn simulate_inventory_actions(
         }
         if let Some((id, contents)) = pack {
             world_map.packs.insert(id, contents);
-        }
-        if let Some((pos, furnace)) = furnace {
-            if world_map.furnace(pos) != Some(&furnace) {
-                if let Some(stored) = world_map.furnace_mut(pos) {
-                    *stored = furnace;
-                }
-            }
         }
         if let Err(refusal) = applied {
             log::debug!(

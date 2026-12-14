@@ -6,7 +6,7 @@ use bevy::math::{IVec3, Vec3};
 
 use super::{modules, Vehicle, VehicleId};
 use crate::players::blocks::INTERACTION_DISTANCE;
-use crate::world::{BlockId, ChunkMap, Container, CHEST_SLOTS};
+use crate::world::{BlockData, BlockId, ChunkMap, Container, Furnace, CHEST_SLOTS};
 
 /// What a full stack weighs, in blocks of water: the 108 of a cargo hold as much as a few engines.
 pub const STACK_MASS: f32 = 2.0;
@@ -32,23 +32,31 @@ pub fn hold_side(grid: &ChunkMap, at: IVec3) -> Option<(IVec3, IVec3)> {
     })
 }
 
-/// The container a click on the cell `at` of the grid of a vehicle opens.
+/// Whether a furnace of the kind `id` is used aboard: one that burns or boils by itself. The
+/// devices of the electricity and of the air are their networks'.
+pub fn is_stove(id: BlockId) -> bool {
+    id.is_furnace() || matches!(id, BlockId::Alembic | BlockId::Still)
+}
+
+/// The container or the stove (`is_stove`) a click on the cell `at` of the grid of a vehicle
+/// opens.
 pub fn opened_at(grid: &ChunkMap, at: IVec3) -> Option<IVec3> {
     hold_side(grid, at).map(|(first, _)| first).or_else(|| {
         let block = grid.get_block(at)?;
-        block.id.is_container().then_some(at)
+        (block.id.is_container() || is_stove(block.id)).then_some(at)
     })
 }
 
-/// Whether a player at `position` reaches the container at `at` of the vehicle `id` of `world`:
+/// Whether a player at `position` reaches the container or the stove at `at` of the vehicle `id` of `world`:
 /// for a hold, any cell of it.
 pub fn in_reach(world: &ChunkMap, position: Vec3, id: VehicleId, at: IVec3) -> bool {
     let Some(vehicle) = world.vehicles().get(id) else {
         return false;
     };
-    let Some(block) = vehicle.block(at).filter(|b| b.id.is_container()).copied() else {
+    let opens = |block: &&BlockData| block.id.is_container() || is_stove(block.id);
+    if vehicle.block(at).filter(opens).is_none() {
         return false;
-    };
+    }
     let local = vehicle.pose.to_local(position);
     let reached = |cell: &IVec3| {
         (cell.as_vec3() + 0.5).distance(local) <= INTERACTION_DISTANCE + MOVING_SLACK
@@ -56,7 +64,7 @@ pub fn in_reach(world: &ChunkMap, position: Vec3, id: VehicleId, at: IVec3) -> b
     match modules::core_at(&vehicle.grid, at) {
         Some((core, of)) => modules::Module::of(of.id)
             .is_some_and(|module| module.cells_at(core, &of).iter().any(reached)),
-        None => block.id.is_container() && reached(&at),
+        None => reached(&at),
     }
 }
 
@@ -78,6 +86,17 @@ pub fn contents_mut(grid: &mut ChunkMap, at: IVec3) -> Option<&mut Container> {
         grid.insert_container(at, Container::default());
     }
     grid.container_mut(at)
+}
+
+/// Every furnace of `grid` that was used, with its cell, in order.
+pub fn furnaces(grid: &ChunkMap) -> Vec<(IVec3, &Furnace)> {
+    let mut found: Vec<(IVec3, &Furnace)> = grid
+        .furnace_positions()
+        .filter_map(|cell| Some((cell, grid.furnace(cell)?)))
+        .filter(|(_, furnace)| **furnace != Furnace::default())
+        .collect();
+    found.sort_by_key(|(cell, _)| cell.to_array());
+    found
 }
 
 /// What the items of `contents` weigh, in blocks of water.
@@ -176,6 +195,62 @@ mod tests {
         assert_eq!(cut.len(), 1);
         assert_eq!(cut[0].grid.container(IVec3::new(5, 0, 0)), Some(&stones(7)));
         assert!(contents(&ship.grid).is_empty() && ship.take_spilled().is_empty());
+    }
+
+    /// The bug caught: a furnace aboard opened as one of the world's, or whose items are lost
+    /// when the vehicle is cut in two or breaks.
+    #[test]
+    fn a_furnace_aboard_is_filled_by_hand_and_keeps_its_items() {
+        use crate::messages::PlayerFrameInput;
+        use crate::players::{
+            blocks::CallerType,
+            inventory::{simulate_inventory_actions, InventoryAction, FURNACE_FUEL_SLOT},
+            Player,
+        };
+        let stone = BlockData::new(BlockId::Stone, BlockDirection::Front);
+        let furnace = BlockData::new(BlockId::Furnace, BlockDirection::Front);
+        let at = IVec3::new(5, 0, 0);
+        let mut ship = Vehicle::from_blocks(
+            (0..5)
+                .map(|x| (IVec3::new(x, 0, 0), stone))
+                .chain([(at, furnace)]),
+            VehiclePose::default(),
+        );
+        assert_eq!(opened_at(&ship.grid, at), Some(at));
+        ship.grid.insert_furnace(at, Furnace::default());
+        let mut world = ChunkMap::default();
+        world.vehicles_mut().insert(VehicleId(1), ship);
+
+        let coal = ItemStack {
+            item_id: ItemId::Coal,
+            item_type: ItemId::Coal.get_default_type(),
+            nb: 3,
+        };
+        let mut player = Player {
+            position: at.as_vec3() + Vec3::new(0.5, 1.0, 1.5),
+            ..Default::default()
+        };
+        player.inventory.floating = Some(coal);
+        let input = PlayerFrameInput {
+            inventory_actions: vec![
+                InventoryAction::OpenHold(VehicleId(1), at),
+                InventoryAction::LeftClickSlot(FURNACE_FUEL_SLOT),
+            ],
+            ..Default::default()
+        };
+        simulate_inventory_actions(&mut player, &mut world, &input, CallerType::Server);
+        assert_eq!(player.inventory.open_furnace, Some(at));
+        assert_eq!(player.inventory.floating, None);
+        let ship = world.vehicles_mut().get_mut(VehicleId(1)).unwrap();
+        assert_eq!(ship.grid.furnace(at).unwrap().fuel, Some(coal));
+
+        ship.set_block(IVec3::new(3, 0, 0), None).unwrap();
+        let mut cut = ship.split_off();
+        assert_eq!(cut[0].grid.furnace(at).unwrap().fuel, Some(coal));
+        cut[0].set_block(at, None).unwrap();
+        let spilled = cut[0].take_spilled();
+        assert_eq!(spilled.len(), 1);
+        assert_eq!(spilled[0].1.stacks().collect::<Vec<_>>(), [coal]);
     }
 
     /// The bug caught: a hold broken, and its items with it.

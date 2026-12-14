@@ -93,15 +93,16 @@ pub struct BodyTurn {
     last: Vec3,
 }
 
-/// The turn of the vehicle a player at `position` sits in, or rides in space, where its deck may
+/// The turn of the vehicle a player at `position` sits or sleeps in, or rides in space, where its deck may
 /// be turned any way: its body is turned with it.
 fn deck_under(player: &Player, position: Vec3, world: &shared::world::ChunkMap) -> Option<Quat> {
     let (_, vehicle) = match player.deck {
         Some(deck) => (deck.vehicle, world.vehicles().get(deck.vehicle)?),
         None => world.vehicles().near(position, 0.0).next()?,
     };
-    let turns = match player.sitting {
-        Some(seat) => vehicle.block(seat.at).is_some(),
+    let held = (player.sitting.map(|seat| seat.at)).or(player.sleeping.map(|rest| rest.foot));
+    let turns = match held {
+        Some(at) => vehicle.block(at).is_some(),
         None => {
             shared::vehicles::flight::in_space(world, position.y, false)
                 || vehicle.abilities().six_ways() && !vehicle.anchored

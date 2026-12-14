@@ -14,8 +14,8 @@ use bevy::platform::collections::HashMap;
 use shared::{
     messages::{PlayerFrameInput, PlayerId},
     players::{blocks::INTERACTION_DISTANCE, inventory::InventoryAction, Player},
-    vehicles::cargo::contents_mut,
-    world::{large_chest, BlockId, ChunkMap, Container, ENDER_CHEST_PACK},
+    vehicles::cargo::{contents_mut, is_stove},
+    world::{large_chest, BlockId, ChunkMap, Container, Furnace, ENDER_CHEST_PACK},
 };
 
 use crate::mob::combat::Duels;
@@ -126,6 +126,10 @@ pub fn guard_chests<'a>(
                     if grid.container(half).is_none() {
                         contents_mut(grid, half);
                     }
+                }
+                let stove = grid.get_block(cell).is_some_and(|b| is_stove(b.id));
+                if stove && grid.furnace(cell).is_none() {
+                    grid.insert_furnace(cell, Furnace::default());
                 }
             }
         }

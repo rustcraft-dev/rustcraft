@@ -9,7 +9,7 @@
 //! the client and the server move the player with the same pose, so they agree on the boarding,
 //! on the look turned into the grid and on the velocity a player leaving it keeps.
 
-use bevy::math::{bounding::Aabb3d, Quat, Vec3};
+use bevy::math::{bounding::Aabb3d, IVec3, Quat, Vec3};
 use bevy::prelude::Transform;
 use serde::{Deserialize, Serialize};
 
@@ -19,6 +19,7 @@ use crate::{
     messages::PlayerFrameInput,
     players::{
         movement::{let_go_of_places, MovementOutcome},
+        sleeping::{self, Rest},
         Player,
     },
     world::ChunkMap,
@@ -374,11 +375,11 @@ fn move_aboard(
             vehicle,
             &frame.pose,
             deck.position,
-            player.sitting.is_some(),
+            player.sitting.is_some() || player.sleeping.is_some(),
         )
     {
         go_ashore(player);
-    } else if let Some(next) = action.next_frame {
+    } else if let Some(next) = action.next_frame.filter(|_| player.sleeping.is_none()) {
         step_across(player, world_map, vehicle, (frame, next), from);
     }
     outcome
@@ -480,11 +481,47 @@ fn may_board(world: &ChunkMap, pose: &VehiclePose, at: Vec3) -> bool {
     gravity == Vec3::ZERO || pose.dir_to_world(Vec3::NEG_Y).angle_between(gravity) <= MAX_BOARD_TILT
 }
 
+/// Lies `player` down in the bed one of whose halves is at `cell` of the vehicle `id` of `world`:
+/// it sleeps aboard, carried with it. Returns whether it does.
+pub fn lie_down(player: &mut Player, world: &ChunkMap, id: VehicleId, cell: IVec3) -> bool {
+    let rest = (world.vehicles().get(id)).and_then(|vehicle| Rest::of_bed(&vehicle.grid, cell));
+    if !rest.is_some_and(|rest| sleeping::lie_down(player, rest)) {
+        return false;
+    }
+    let_go_of_places(player);
+    player.deck = Some(Deck {
+        vehicle: id,
+        position: player.position,
+        velocity: Vec3::ZERO,
+    });
+    carry(player, world);
+    true
+}
+
+/// Gets `player` up from its bed, in `world` or aboard one of its vehicles.
+pub fn get_up(player: &mut Player, world: &ChunkMap) {
+    let Some(deck) = player.deck else {
+        return sleeping::get_up(player, world);
+    };
+    let Some(vehicle) = world.vehicles().get(deck.vehicle) else {
+        player.sleeping = None;
+        return;
+    };
+    sleeping::get_up(player, &vehicle.grid);
+    player.deck = Some(Deck {
+        position: player.position,
+        velocity: Vec3::ZERO,
+        ..deck
+    });
+    carry(player, world);
+}
+
 /// Takes `player` off its deck, where it is in the world, with the velocity it has there. What
-/// holds it to places of the grid (a chain, a cable, a wall, a ledge, a seat) lets go.
+/// holds it to places of the grid (a chain, a cable, a wall, a ledge, a seat, a bed) lets go.
 pub fn go_ashore(player: &mut Player) {
     if player.deck.take().is_some() {
         let_go_of_places(player);
+        player.sleeping = None;
     }
 }
 
@@ -618,7 +655,7 @@ mod tests {
     use crate::players::movement::simulate_player_movement;
     use crate::vehicles::Vehicles;
     use crate::world::{BlockData, BlockDirection, BlockId, Chunk};
-    use bevy::math::{IVec3, Vec3Swizzles};
+    use bevy::math::Vec3Swizzles;
 
     const BOAT: VehicleId = VehicleId(7);
 

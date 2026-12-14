@@ -312,7 +312,7 @@ pub struct Vehicle {
     changed: std::collections::BTreeSet<[i32; 3]>,
     /// The cores of modules taken out for want of room since the last `take_refused`.
     refused: Vec<BlockId>,
-    /// What the containers taken out of the grid held since the last `take_spilled`.
+    /// What the containers and the furnaces taken out of the grid held since the last `take_spilled`.
     spilled: Vec<(IVec3, Container)>,
 }
 
@@ -436,6 +436,9 @@ impl Vehicle {
         if !block.is_some_and(|block| block.id.is_container()) {
             spill(&mut self.grid, cell, &mut self.spilled);
         }
+        if !block.is_some_and(|block| block.id.holds_furnace()) {
+            spill_furnace(&mut self.grid, cell, &mut self.spilled);
+        }
         match block {
             Some(block) => self.grid.set_block(cell, block),
             None => {
@@ -553,6 +556,9 @@ impl Vehicle {
                         *held = contents;
                     }
                 }
+                if let Some(furnace) = self.grid.take_furnace(cell) {
+                    off.grid.insert_furnace(cell, furnace);
+                }
             }
             off.weigh_cargo();
             off.free_fuel = self.free_fuel;
@@ -613,7 +619,7 @@ impl Vehicle {
         std::mem::take(&mut self.refused)
     }
 
-    /// What the containers that went out of the grid held since the previous call, with their
+    /// What the containers and the furnaces that went out of the grid held since the previous call, with their
     /// cells: the server drops it there.
     pub fn take_spilled(&mut self) -> Vec<(IVec3, Container)> {
         std::mem::take(&mut self.spilled)
@@ -911,6 +917,20 @@ fn spill(grid: &mut ChunkMap, cell: IVec3, spilled: &mut Vec<(IVec3, Container)>
         held.filter(|held| !held.is_empty())
             .map(|held| (cell, held)),
     );
+}
+
+/// Takes what the furnace at `cell` of `grid` holds, if any, into `spilled`.
+fn spill_furnace(grid: &mut ChunkMap, cell: IVec3, spilled: &mut Vec<(IVec3, Container)>) {
+    let Some(furnace) = grid.take_furnace(cell) else {
+        return;
+    };
+    let mut held = Container::default();
+    for (slot, stack) in held.slots.iter_mut().zip(furnace.stacks()) {
+        *slot = Some(stack);
+    }
+    if !held.is_empty() {
+        spilled.push((cell, held));
+    }
 }
 
 fn load_chunk(grid: &mut ChunkMap, chunk_pos: IVec3) {
