@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { inWiki } from '#lib/paths.ts';
+	import { REPO } from '$ui/links.ts';
 	import Page from '#lib/components/Page.svelte';
 	import Infobox from '#lib/components/Infobox.svelte';
 	import Slot from '#lib/components/Slot.svelte';
@@ -37,6 +38,10 @@
 		{#snippet picture()}{#if data.portrait}<img class="portrait" src={inWiki(`/creatures/${mob.id}.png`)} alt="A {name.toLowerCase()}, as the game draws it" width="220" height="220" />{:else}<Slot id="mob:{mob.id}" big link={false} size={48} />{/if}{/snippet}
 		<dt>Kind</dt>
 		<dd>{kind}</dd>
+		{#if data.origin}
+			<dt>From</dt>
+			<dd>{#if data.origin.href}<a href={inWiki(data.origin.href)}>{data.origin.name}</a>{:else}{data.origin.name}{/if}</dd>
+		{/if}
 		<dt>Health</dt>
 		<dd>{mob.health} ({mob.health / 2} hearts)</dd>
 		{#if facts.damage}<dt>Damage</dt><dd>{facts.damage}</dd>{/if}
@@ -52,6 +57,15 @@
 		{#if mob.egg}<dt>Spawn egg</dt><dd><ItemLink id={mob.egg} label="Egg" /></dd>{/if}
 		{#if mob.name.fr && mob.name.fr !== name}<dt>In French</dt><dd>{mob.name.fr}</dd>{/if}
 	</Infobox>
+
+	{#if data.origin}
+		<p>
+			It comes with {data.origin.href ? 'the mini-game' : 'the pack'}
+			{#if data.origin.href}<a href={inWiki(data.origin.href)}>{data.origin.name}</a>{:else}{data.origin.name}{/if}: its
+			behaviour is written in the pack's mod, in
+			<a href="{REPO}/tree/main/{data.origin.folder}"><code>{data.origin.folder}</code></a>.
+		</p>
+	{/if}
 
 	{#if facts.spawns}
 		<h2>Where it lives</h2>

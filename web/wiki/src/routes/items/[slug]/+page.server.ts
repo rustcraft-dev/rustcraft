@@ -36,6 +36,14 @@ export function load({ params }) {
 	const repairs = game.items.filter((i) => i.repair !== null && members(i.repair).includes(item.id)).map((i) => i.id);
 	const enchantments = game.enchantments.filter((e) => item.enchantments.includes(e.id));
 	const ownRepair = item.repair;
+	// The furnace's page lists what it smelts and what it burns, longest fuel first
+	const station =
+		item.id === 'Furnace'
+			? {
+					smelts: game.items.filter((i) => i.smeltsInto).map((i) => ({ from: i.id, to: i.smeltsInto! })),
+					fuels: fuelGroups()
+				}
+			: null;
 	return withRefs({
 		item,
 		block,
@@ -52,6 +60,7 @@ export function load({ params }) {
 		eatenBy,
 		repairs,
 		ownRepair,
+		station,
 		enchantments,
 		spawns: item.spawns,
 		placedBlockDrops: block?.drops ?? [],
@@ -61,6 +70,13 @@ export function load({ params }) {
 		breakSeconds: block?.breakTime != null ? block.breakTime * 0.05 : null,
 		bestTools: block ? bestTools(block.fasterWith, block.requiredTool) : []
 	}, ['Furnace', 'Alembic', 'Anvil', 'EngravingTable', 'FishingRod']);
+}
+
+/// The fuels, grouped by how long each burns.
+function fuelGroups() {
+	const by = new Map<number, string[]>();
+	for (const i of game.items) if (i.fuelSeconds) by.set(i.fuelSeconds, [...(by.get(i.fuelSeconds) ?? []), i.id]);
+	return [...by].sort((a, b) => b[0] - a[0]).map(([seconds, ids]) => ({ seconds, ids }));
 }
 
 /// The tools of each tier that break the block faster, and how long each takes.

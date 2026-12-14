@@ -12,6 +12,7 @@ import { Marked, type Tokens } from 'marked';
 import { REPO } from '$ui/links.ts';
 import { SECTIONS, type NavGroup, type SectionKey } from '#lib/sections.ts';
 import { inWiki } from '#lib/paths.ts';
+import { anchorOf } from '#lib/anchor.ts';
 
 /** Where a link to the rest of the repository goes. */
 const BLOB = `${REPO}/blob/main/`;
@@ -47,12 +48,29 @@ const files = Object.fromEntries(
  */
 const RENAMED: Record<string, string> = { controls: 'keys', multiplayer: 'play-together' };
 
+/**
+ * The pages of `docs/play/` the wiki shows as a guide of the Codex instead, where their words
+ * went: their file stays for GitHub, as a pointer, and their old address leads to the guide.
+ */
+const MOVED: Record<string, string> = {
+	controls: '/guides/controls',
+	multiplayer: '/guides/multiplayer'
+};
+
 const nameOf = (path: string) => path.split('/').pop()!.replace(/\.md$/, '').toLowerCase();
 
 /** The name in the wiki of the page `docs/play/<file>.md`. */
 export const slugOf = (file: string) => RENAMED[file] ?? file;
 
 const PLAY_FILE = /^docs\/play\/([\w-]+)\.md$/;
+/** A page of a mini-game (`#lib/server/games.ts`), at /games/<id>. */
+const GAME_FILE = /^docs\/play\/games\/([\w-]+)\.md$/;
+
+/** Where the wiki shows `docs/play/<file>.md`. */
+const playHref = (file: string) => MOVED[file] ?? `/guides/${slugOf(file)}`;
+
+/** The old addresses of the moved pages, and where they lead. */
+export const MOVED_PAGES = Object.keys(MOVED).map((file) => ({ slug: slugOf(file), to: MOVED[file] }));
 
 /**
  * Where each file of the sections goes: the section, the group of its side bar, and the files in
@@ -196,15 +214,7 @@ const placed: Placed[] = [];
 
 const pageOf = new Map(placed.map((p) => [p.path, p.href]));
 
-/** The id GitHub gives a heading, so that the anchors work in both places. */
-export function anchorOf(text: string): string {
-	return text
-		.toLowerCase()
-		.replace(/<[^>]*>/g, '')
-		.replace(/[^\p{L}\p{N}\s_-]/gu, '')
-		.trim()
-		.replace(/\s/g, '-');
-}
+export { anchorOf };
 
 /**
  * A link of the file `from`: to a page of the wiki if its target is one, to GitHub for anything
@@ -222,7 +232,9 @@ export function rewrite(href: string, from: string, image: boolean): string {
 	const page = pageOf.get(file) ?? pageOf.get(readme);
 	if (page) return inWiki(page) + anchor;
 	const play = PLAY_FILE.exec(file);
-	if (play) return inWiki(`/guides/${slugOf(play[1])}`) + anchor;
+	if (play) return inWiki(playHref(play[1])) + anchor;
+	const game = GAME_FILE.exec(file);
+	if (game) return inWiki(`/games/${game[1]}`) + anchor;
 	if (folder) file = file.replace(/\/$/, '');
 	return (folder ? TREE : BLOB) + file + anchor;
 }
@@ -237,13 +249,18 @@ const textOf = (html: string) =>
 		.replace(/&gt;/g, '>')
 		.replace(/&amp;/g, '&');
 
-type Rendered = {
+export type Rendered = {
 	title: string;
 	description: string;
 	/** The headings of level 2, for the side bar and the search. */
 	headings: { id: string; text: string }[];
 	html: string;
 };
+
+/** A Markdown file of the repository, as a page of the wiki. */
+export function renderDoc(path: string, source: string): Rendered {
+	return render(path, source);
+}
 
 function render(path: string, source: string): Rendered {
 	const [, title = nameOf(path), body = source] = /^# (.+)\n([\s\S]*)$/.exec(source.trimStart()) ?? [];
@@ -300,7 +317,7 @@ export type PlayPage = Rendered & { slug: string; path: string };
 
 /** Every page of the player guide, in the order of their names. */
 export const PLAY: PlayPage[] = Object.keys(files)
-	.filter((path) => PLAY_FILE.test(path))
+	.filter((path) => PLAY_FILE.test(path) && !MOVED[nameOf(path)])
 	.sort()
 	.map((path) => ({ slug: slugOf(nameOf(path)), path, ...render(path, files[path]) }));
 

@@ -3,7 +3,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Line from './Line.svelte';
-	import type { Block } from '#lib/markup.ts';
+	import { plain, type Block } from '#lib/markup.ts';
+	import { anchorOf } from '#lib/anchor.ts';
 
 	let { blocks, extra }: { blocks: Block[]; extra?: Snippet<[Block]> } = $props();
 </script>
@@ -11,7 +12,7 @@
 {#each blocks as b, i (i)}
 	{#if b.type === 'heading'}
 		{#if b.level === 1}<h1><Line line={b.text} /></h1>
-		{:else if b.level === 2}<h2><Line line={b.text} /></h2>
+		{:else if b.level === 2}<h2 id={anchorOf(plain(b.text))}><Line line={b.text} /></h2>
 		{:else}<h3><Line line={b.text} /></h3>{/if}
 	{:else if b.type === 'paragraph'}
 		<p><Line line={b.text} /></p>

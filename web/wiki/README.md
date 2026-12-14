@@ -31,10 +31,32 @@ bun run data       # reads the game's tables again into src/lib/data/game.json (
 
 - The player guide is `docs/play/<page>.md` of the repository, in Markdown, the pages the README
   links to, shown at `/guides/<page>` beside the guides of the Codex: `src/lib/server/docs.ts`
-  reads them at the build and renders them with `marked`. A page whose name is already a guide
-  of the Codex takes another one there (`RENAMED`: `controls` is `/guides/keys`, `multiplayer`
-  is `/guides/play-together`), and the build stops on a new clash. Edit them there; a new page
-  needs its link in `src/lib/nav.ts`.
+  reads them at the build and renders them with `marked`. A page whose subject is already a
+  guide of the Codex points there and is not shown twice (`MOVED_PAGES`: `controls` and
+  `multiplayer`); their old addresses (`/guides/keys`, `/guides/play-together`) redirect. The
+  build stops on a new clash. Edit them there.
+- The mini-games are `games/*/pack.toml` (name, line, French name), the players of
+  `hub/network.example.toml` and a page each in `docs/play/games/<id>.md`, read by
+  `src/lib/server/games.ts` and shown at `/games/<id>`. A game with neither a page nor a guide
+  of the Codex (`GUIDE`) stops the build.
+- The creatures of the packs (the Abyss, Bed Wars, the Red Line) are exported with the others;
+  their page says which pack adds them.
+
+## The side bar and the home page
+
+- The order of the side bar is `src/lib/nav.ts`, the only place it is written: groups, then
+  links. A title left out is read from the page (the first heading of a guide, the title of a
+  page of `docs/play/`, the name of a game). The home page shows the groups and the links
+  marked `home`.
+- `src/lib/server/nav.ts` checks it at the build: a link to a page that does not exist, a link
+  twice, an unknown icon, or a page (a guide, a page of `docs/play/`, a game, a page of
+  `src/routes/`) that is in no group stops the build with the list. A new page needs its line
+  in `src/lib/nav.ts`.
+- The counts of the home page (items, blocks, recipes, creatures, biomes, mini-games, commands,
+  guides) are counted from the data, the news is read from `CHANGELOG.md`: nothing to edit.
+- The search (`src/routes/search.json`) holds the pages of the side bar, the items, blocks,
+  creatures, biomes, mini-games, the commands of `docs/reference/commands.md`, and the headings
+  of the guides and of the documentation.
 
 ## Modding, hosting, contributing
 

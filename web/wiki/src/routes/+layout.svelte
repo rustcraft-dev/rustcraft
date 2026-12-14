@@ -6,12 +6,13 @@
 	import { REPO, SITE } from '$ui/links.ts';
 	import favicon from '#lib/assets/favicon.svg';
 	import Search from '#lib/components/Search.svelte';
-	import { NAV } from '#lib/nav.ts';
 	import { page } from '$app/state';
 	import { afterNavigate } from '$app/navigation';
 	import type { LayoutProps } from './$types';
 
-	let { children }: LayoutProps = $props();
+	let { children, data }: LayoutProps = $props();
+	// The home page has its own search in its hero, which takes the / key
+	const home = $derived(fromWiki(page.url.pathname) === '/' || fromWiki(page.url.pathname) === '');
 	let menuOpen = $state(false);
 	afterNavigate(() => (menuOpen = false));
 
@@ -46,13 +47,13 @@
 		aria-controls="sidebar"
 		onclick={() => (menuOpen = !menuOpen)}>Contents</button
 	>
-	<div class="search"><Search id="search-narrow" /></div>
+	<div class="search"><Search id="search-narrow" hotkey={!home} /></div>
 </div>
 
 <div class="frame">
 	<nav id="sidebar" class:open={menuOpen} aria-label="Wiki">
-		<div class="search"><Search id="search" /></div>
-		{#each NAV as section (section.title)}
+		<div class="search"><Search id="search" hotkey={!home} /></div>
+		{#each data.wikiNav as section (section.title)}
 			<h2>{section.title}</h2>
 			<ul>
 				{#each section.links as link (link.href)}

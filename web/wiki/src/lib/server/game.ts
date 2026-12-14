@@ -66,6 +66,8 @@ export type Trade = {
 export type Mob = {
 	id: string;
 	name: Text;
+	/// The pack that adds it (`abyss`, `bedwars`...), or null for the base game.
+	pack: string | null;
 	health: number;
 	hostile: boolean;
 	aquatic: boolean;

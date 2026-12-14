@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { inWiki } from '#lib/paths.ts';
+	import { REPO } from '$ui/links.ts';
 	import Page from '#lib/components/Page.svelte';
 	import Infobox from '#lib/components/Infobox.svelte';
 	import Slot from '#lib/components/Slot.svelte';
@@ -40,11 +41,19 @@
 
 	/// What a pickaxe of the right tier is called, for the block's line.
 	const tierName = (level: number) => TIER_LEVEL[level] ?? `level ${level}`;
+	/// A block no item places (a lit furnace), named from its id.
+	const blockName = (id: string) => id.replace(/([a-z])([A-Z])/g, (_, a, b) => `${a} ${b.toLowerCase()}`);
+	const SHOWN_FUELS = 8;
 	const seconds = (hits: number, speed: number) => duration(Math.ceil(hits / speed) * 0.05);
 </script>
 
 <Page title={name} {description} kicker={item.name.fr && item.name.fr !== name ? `In French: ${item.name.fr}` : undefined}>
 	{#snippet icon()}<Slot id={item.id} big link={false} />{/snippet}
+
+	<nav class="crumb" aria-label="Breadcrumb">
+		<a href={inWiki('/')}>Wiki</a> › <a href={inWiki('/items')}>Items</a> ›
+		<a href={inWiki(`/items?category=${item.category}`)}>{item.category}</a> › {name}
+	</nav>
 
 	<Infobox title={name}>
 		{#snippet picture()}<Slot id={item.id} big link={false} size={48} />{/snippet}
@@ -126,6 +135,8 @@
 				{duration(item.fuelSeconds)} ({+(item.fuelSeconds / data.cookSeconds).toFixed(2)} items)
 			</dd>
 		{/if}
+		<dt>ID</dt>
+		<dd><code>{item.slug}</code></dd>
 		<dt>Command</dt>
 		<dd><code>/give {item.slug} 1</code></dd>
 	</Infobox>
@@ -189,7 +200,7 @@
 			<tbody>
 				{#each data.blockSources as s (s.block)}
 					<tr>
-						<td>{#if s.item}<ItemLink id={s.item} />{:else}{s.block}{/if}</td>
+						<td>{#if s.item}<ItemLink id={s.item} />{:else}{blockName(s.block)}{/if}</td>
 						<td class="n">{s.count}</td>
 						<td class="n">{percent(s.chance)}</td>
 					</tr>
@@ -285,6 +296,43 @@
 		<p>Each level of <a href={inWiki('/enchanting')}>Efficiency</a> adds half the tool's speed again.</p>
 	{/if}
 
+	{#if data.station}
+		<h2>What it smelts</h2>
+		<p>
+			One item every {duration(data.cookSeconds)}, as long as it has fuel. See
+			<a href={inWiki('/smelting')}>smelting</a>.
+		</p>
+		<div class="wide">
+			<table>
+				<thead><tr><th>Put in</th><th>Gives</th></tr></thead>
+				<tbody>
+					{#each data.station.smelts as s (s.from)}
+						<tr><td><ItemLink id={s.from} /></td><td><ItemLink id={s.to} /></td></tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+		<h3>Fuels</h3>
+		<div class="wide">
+			<table>
+				<thead><tr><th class="n">Burns</th><th class="n">Smelts</th><th>Fuel</th></tr></thead>
+				<tbody>
+					{#each data.station.fuels as f (f.seconds)}
+						<tr>
+							<td class="n">{duration(f.seconds)}</td>
+							<td class="n">{+(f.seconds / data.cookSeconds).toFixed(2)}</td>
+							<td>
+								{#each f.ids.slice(0, SHOWN_FUELS) as id, i (id)}{i ? ', ' : ''}<ItemLink {id} />{/each}{f.ids.length > SHOWN_FUELS
+									? ` and ${f.ids.length - SHOWN_FUELS} more`
+									: ''}
+							</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+	{/if}
+
 	{#if data.uses.length || item.smeltsInto || data.alchemyUses.length || data.modifier || item.fuelSeconds || data.eatenBy.length || data.repairs.length}
 		<h2>What it is for</h2>
 	{/if}
@@ -360,9 +408,26 @@
 			<p>An <ItemLink id="Anvil" /> repairs it with <ItemLink id={data.ownRepair} />: each one gives back a quarter of its durability.</p>
 		{/if}
 	{/if}
+
+	<p class="source">
+		Read from the game: change it in <a href="{REPO}/tree/main/assets/content"><code>assets/content/</code></a>,
+		then run <code>bun run data</code> in <code>web/wiki</code>.
+	</p>
 </Page>
 
 <style>
+	.crumb {
+		color: var(--muted);
+		font-size: 13px;
+		margin: -6px 0 16px;
+	}
+	.source {
+		margin-top: 36px;
+		padding-top: 14px;
+		border-top: 1px solid var(--line);
+		color: var(--muted);
+		font-size: 0.9rem;
+	}
 	.more {
 		font: inherit;
 		font-family: var(--display);

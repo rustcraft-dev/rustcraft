@@ -6,9 +6,16 @@
 
 	// The prefix of its ids: the layout draws one in the header and one over the article on
 	// narrow screens.
-	let { id = 'search' }: { id?: string } = $props();
+	// `hotkey`: whether / focuses it, when it is shown. `placeholder` and `big`: the box of the
+	// home page.
+	let {
+		id = 'search',
+		hotkey = true,
+		placeholder = 'Search the wiki  /',
+		big = false
+	}: { id?: string; hotkey?: boolean; placeholder?: string; big?: boolean } = $props();
 
-	type Entry = { t: string; f?: string; h: string; k: string; i?: string; sub?: boolean };
+	type Entry = { t: string; f?: string; h: string; k: string; i?: string; sub?: boolean; p?: boolean };
 	let index = $state<Entry[] | null>(null);
 	let query = $state('');
 	let results = $state<Entry[]>([]);
@@ -37,9 +44,9 @@
 			else if (n.split(/\s+/).some((w) => w.startsWith(q))) best = Math.max(best, 60 - n.length / 10);
 			else if (n.includes(q)) best = Math.max(best, 40 - n.length / 10);
 		}
-		// The guides first among equals: they are what a question usually wants. A section of a
+		// The pages of the side bar first among equals: they are what a question usually wants. A section of a
 		// document after every whole page.
-		return best && (e.k === 'Guide' ? best + 5 : e.sub ? best - 10 : best);
+		return best && (e.p ? best + 5 : e.sub ? best - 10 : best);
 	}
 
 	function run() {
@@ -84,6 +91,8 @@
 
 	function global(ev: KeyboardEvent) {
 		const target = ev.target as HTMLElement;
+		// Only a box that is shown: the side bar's is hidden on a narrow screen
+		if (!hotkey || input.offsetParent === null) return;
 		if (ev.key === '/' && !['INPUT', 'TEXTAREA'].includes(target.tagName)) {
 			ev.preventDefault();
 			input.focus();
@@ -93,7 +102,7 @@
 
 <svelte:window onkeydown={global} />
 
-<div class="box" role="combobox" aria-expanded={open && results.length > 0} aria-haspopup="listbox" aria-controls="{id}-results" aria-owns="{id}-results">
+<div class="box" class:big role="combobox" aria-expanded={open && results.length > 0} aria-haspopup="listbox" aria-controls="{id}-results" aria-owns="{id}-results">
 	<input
 		bind:this={input}
 		bind:value={query}
@@ -105,7 +114,7 @@
 		onblur={() => setTimeout(() => (open = false), 150)}
 		onkeydown={keydown}
 		type="search"
-		placeholder="Search the wiki  /"
+		{placeholder}
 		aria-label="Search the wiki"
 		aria-autocomplete="list"
 		aria-activedescendant={results.length ? `${id}-result-${active}` : undefined}
@@ -114,7 +123,7 @@
 	/>
 	{#if open && query.trim()}
 		<ul id="{id}-results" role="listbox">
-			{#each results as e, i (e.h)}
+			{#each results as e, i (i)}
 				<li id="{id}-result-{i}" role="option" aria-selected={i === active}>
 					<a
 						href={inWiki(e.h)}
@@ -139,6 +148,11 @@
 <style>
 	.box {
 		position: relative;
+	}
+	.big input {
+		min-height: 48px;
+		font-size: 16px;
+		padding: 8px 14px;
 	}
 	input {
 		width: 100%;

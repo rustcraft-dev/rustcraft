@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { hasPortrait, biomeName, biomeSlug, creatures, factsOf, game, lootOf, slugOf, withRefs } from '#lib/server/game.ts';
+import { packOrigin } from '#lib/server/games.ts';
 import type { EntryGenerator } from './$types';
 
 const bySlug = new Map(creatures.map((m) => [slugOf(m.id), m]));
@@ -20,7 +21,8 @@ export function load({ params }) {
 			portrait: hasPortrait(mob.id),
 			facts: factsOf(mob),
 			loot: lootOf(mob.id),
-			habitats
+			habitats,
+			origin: mob.pack ? packOrigin(mob.pack) : null
 		},
 		[`mob:${mob.id}`]
 	);

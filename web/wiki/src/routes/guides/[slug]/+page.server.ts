@@ -1,11 +1,12 @@
 // A guide: one written in the Codex's markup (`assets/codex/guides`), which the game shows too, or
 // a page of the player guide, `docs/play/<file>.md` of the repository (`#lib/server/docs.ts`).
-import { error } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import { game, recipesFor, withRefs } from '#lib/server/game.ts';
-import { PLAY } from '#lib/server/docs.ts';
+import { MOVED_PAGES, PLAY } from '#lib/server/docs.ts';
+import { inWiki } from '#lib/paths.ts';
 
 type Recipe = ReturnType<typeof recipesFor>[number];
-import { NAV } from '#lib/nav.ts';
+import { linkOf } from '#lib/server/nav.ts';
 import { plain, type Block } from '#lib/markup.ts';
 import type { EntryGenerator } from './$types';
 
@@ -15,10 +16,14 @@ if (clash) throw new Error(`docs/play and assets/codex/guides both have a guide 
 
 export const entries: EntryGenerator = () => [
 	...game.guides.map((g) => ({ slug: g.slug })),
-	...PLAY.map((p) => ({ slug: p.slug }))
+	...PLAY.map((p) => ({ slug: p.slug })),
+	// The old addresses of the pages moved into a guide, which lead there
+	...MOVED_PAGES.map((m) => ({ slug: m.slug }))
 ];
 
 export function load({ params }) {
+	const moved = MOVED_PAGES.find((m) => m.slug === params.slug);
+	if (moved) redirect(308, inWiki(moved.to));
 	const guide = game.guides.find((g) => g.slug === params.slug);
 	if (!guide) {
 		const doc = PLAY.find((p) => p.slug === params.slug);
@@ -27,7 +32,7 @@ export function load({ params }) {
 	}
 	const [head, ...blocks] = guide.en as Block[];
 	const title = head?.type === 'heading' ? plain(head.text) : params.slug;
-	const link = NAV.flatMap((s) => s.links).find((l) => l.href === `/guides/${params.slug}`);
+	const link = linkOf(`/guides/${params.slug}`);
 	// The recipes in a row are shown side by side: the first recipe of each item
 	const shown: (Block | { type: 'recipes'; recipes: Recipe[] })[] = [];
 	for (const b of blocks) {
