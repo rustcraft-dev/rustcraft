@@ -83,7 +83,7 @@ CI of `main` failing, the hub behind `main` or an update that failed. Its foot s
 page is live, the build of the hub and who is signed in. The pages are listed in
 `web/admin/src/lib/nav.ts`, the components they share are in `web/admin/src/lib/ui/` and the calls
 of the API in `web/admin/src/lib/api/`, one module per zone. Dark only, in the Brasier palette,
-square, with Pixelify Sans and Rubik served from the admin's own files. `Ctrl K` (`Cmd K`), or
+square, with RustCraft Regular and Rubik served from the admin's own files. `Ctrl K` (`Cmd K`), or
 the search field, opens a palette of commands: the pages, the players by name (`mute <name>`
 opens their file on the mute dialog, `open <name>` their file), and what the page shown adds
 (`web/admin/src/lib/palette.svelte.ts`, `useCommands`); a command that changes something asks

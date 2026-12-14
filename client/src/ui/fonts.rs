@@ -1,11 +1,10 @@
 //! The fonts of the UI, kept loaded, and what each one draws.
 //!
-//! Braise draws the UI in Pixelify Sans (`FONT_PATH`: titles, tabs, buttons, the figures of the
-//! HUD) and Rubik (`TEXT_FONT_PATH`: the text), both under the SIL Open Font License beside them in
-//! `assets/fonts/`. RustCraft Accents (`assets/fonts/RustCraftAccents.ttf`, drawn by
-//! `tools/assetgen/generate_accent_font.py`), the letters French needs that the pixel font of the
-//! signs lacks, is given to the text engine as the fallback of every Latin text, glyph by glyph:
-//! it also draws the narrow no-break space and the crown, which the two others lack.
+//! The game draws its whole UI in RustCraft Regular (`FONT_PATH`), its pixel font, the titles as
+//! the text: the site and the launcher read their text in Rubik, the game stays pixel. RustCraft
+//! Accents (`assets/fonts/RustCraftAccents.ttf`, drawn by
+//! `tools/assetgen/generate_accent_font.py`), the letters French needs that the pixel font lacks, is given to the text engine as the fallback of every Latin text, glyph by glyph:
+//! it also draws the narrow no-break space and the crown, which the pixel font lacks.
 
 use bevy::asset::uuid_handle;
 use bevy::prelude::*;
@@ -15,24 +14,17 @@ use fontique::Script;
 pub const ACCENTS_FONT_PATH: &str = "fonts/RustCraftAccents.ttf";
 const ACCENTS_FAMILY: &str = "RustCraft Accents";
 
-/// Every character Pixelify Sans (`FONT_PATH`) draws, read from its character map: the tests
+/// Every character RustCraft Regular (`FONT_PATH`) draws, read from its character map: the tests
 /// check the texts against it, the chat falls back by the text font's.
 #[cfg(test)]
-pub const DISPLAY_FONT_CHARS: &str =
-    " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`\
-abcdefghijklmnopqrstuvwxyz{|}~\u{a0}¡¢£¤¥§¨©ª«¬®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞß\
-àáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿĀāĂăĄąĆćĈĉĊċČčĎďĐđĒēĔĕĖėĘęĚěĜĝĞğĠġĢģĤĥĦħĨĩĪīĬĭĮįİıĲĳĴĵĶķĹĺĻļĽľĿŀŁł\
-ŃńŅņŇňŉŊŋŌōŎŏŐőŒœŔŕŖŗŘřŚśŜŝŞşŠšŢţŤťŦŧŨũŪūŬŭŮůŰűŲųŴŵŶŷŸŹźŻżŽžƒǼǽǾǿȘșȚțȷ–—‘’‚“”„†•…‰‹›‼€−";
+pub const DISPLAY_FONT_CHARS: &str = TEXT_FONT_CHARS;
 
-/// Every character Rubik (`TEXT_FONT_PATH`, and its medium weight) draws, read from its character
-/// map.
-pub const TEXT_FONT_CHARS: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`\
-abcdefghijklmnopqrstuvwxyz{|}~\u{a0}¡¢£¤¥¦§¨©ª«¬\u{ad}®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞß\
-àáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿĀāĂăĄąĆćĈĉĊċČčĎďĐđĒēĔĕĖėĘęĚěĜĝĞğĠġĢģĤĥĦħĨĩĪīĬĭĮįİıĲĳĴĵĶķĸĹĺĻļĽľĿŀŁł\
-ŃńŅņŇňŉŊŋŌōŎŏŐőŒœŔŕŖŗŘřŚśŜŝŞşŠšŤťŦŧŨũŪūŬŭŮůŰűŲųŴŵŶŷŸŹźŻżŽžſƒǼǽǾǿȘșȚțȷ–—‘’‚“”„†‡•…‰‹›⁄€−";
+/// Every character the text font (`TEXT_FONT_PATH`, RustCraft Regular as the display font) draws,
+/// read from its character map.
+pub const TEXT_FONT_CHARS: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_abcdefghijklmnopqrstuvwxyz{|}~¡¢£¤§«¬\u{ad}®±¶·¸»¿ÄÅÆÇÑØÜàáâåæçêëíîñòóôö÷øùúûüÿƒΩ—•∑√∞≈⌂☺☻☼♀♂♠♣♥♦";
 
 /// The characters of RustCraft Accents.
-pub const ACCENTS_FONT_CHARS: &str = "\u{a0}°×ÀÂÈÉÊËÎÏÔÙÛèéïŒœŸ‘’“”…\u{202f}\u{265B}";
+pub const ACCENTS_FONT_CHARS: &str = "`\u{a0}°×ÀÂÈÉÊËÎÏÔÙÛèéïŒœŸ–‘’“”…\u{202f}\u{265B}";
 
 /// The accents font, kept loaded, and whether the text engine falls back on it yet.
 #[derive(Resource)]
@@ -51,10 +43,10 @@ struct KeptFonts {
     _handles: [Handle<Font>; 4],
 }
 
-/// Rubik, the text font, built into the game: a widget takes it with no `AssetServer`, and it is
-/// there from the first frame.
+/// The text font, RustCraft Regular, built into the game: a widget takes it with no
+/// `AssetServer`, and it is there from the first frame.
 pub const TEXT_FONT: Handle<Font> = uuid_handle!("6a1c5e0b-3f7d-4a8e-9b21-5c4d7e8f9a01");
-/// Rubik of weight 500, built into the game: the names and the labels.
+/// The font of the names and the labels, RustCraft Regular too, built into the game.
 pub const TEXT_MEDIUM_FONT: Handle<Font> = uuid_handle!("6a1c5e0b-3f7d-4a8e-9b21-5c4d7e8f9a02");
 
 /// The text font at `size`: what is read rather than pressed.
@@ -66,7 +58,7 @@ pub fn text_font(size: f32) -> TextFont {
     }
 }
 
-/// The text font of weight 500 at `size`: the names and the labels.
+/// The font of the names and the labels at `size`.
 pub fn label_font(size: f32) -> TextFont {
     TextFont {
         font: TEXT_MEDIUM_FONT.into(),
@@ -75,9 +67,9 @@ pub fn label_font(size: f32) -> TextFont {
     }
 }
 
-/// The font of a text of `size` in a screen, by the rule of Braise: the display font `display`
-/// (Pixelify Sans) for a title, from `font_l` up; Rubik for the text below it, of weight 500 from
-/// `font_m` (the names, the labels), regular under it. Buttons, tabs and the figures of the HUD
+/// The font of a text of `size` in a screen: the display font `display` for a title, from `font_l`
+/// up; the text font below it, the labels' from `font_m` (the names, the labels). All of them are
+/// RustCraft Regular in the game. Buttons, tabs and the figures of the HUD
 /// take the display font of their own.
 pub fn reading_font(display: &Handle<Font>, size: f32) -> TextFont {
     use super::theme;
@@ -100,11 +92,11 @@ pub fn plugin(app: &mut App) {
         for (handle, bytes) in [
             (
                 &TEXT_FONT,
-                &include_bytes!("../../../assets/fonts/Rubik-Regular.ttf")[..],
+                &include_bytes!("../../../assets/fonts/RustCraftRegular-Bmg3.otf")[..],
             ),
             (
                 &TEXT_MEDIUM_FONT,
-                &include_bytes!("../../../assets/fonts/Rubik-Medium.ttf")[..],
+                &include_bytes!("../../../assets/fonts/RustCraftRegular-Bmg3.otf")[..],
             ),
         ] {
             let _ = fonts.insert(handle.id(), Font::from_bytes(bytes.to_vec()));

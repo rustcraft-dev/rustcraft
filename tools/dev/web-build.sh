@@ -104,7 +104,7 @@ cp assets/icons/hicolor/32x32/apps/rustcraft.png "$staging/favicon.png"
 cp assets/graphics/title.png "$staging/"
 # The loading screen of Braise: a picture of the game behind it, and the fonts of web/ui
 cp launcher/assets/terrain.jpg "$staging/loading.jpg"
-cp web/ui/assets/fonts/pixelify-sans-latin-600-normal.woff2 web/ui/assets/fonts/Rubik-Regular.ttf "$staging/"
+cp web/ui/assets/fonts/rustcraft-regular.woff2 web/ui/assets/fonts/rustcraft-accents.woff2 web/ui/assets/fonts/Rubik-Regular.ttf "$staging/"
 # what a phone keeps when the page is added to its home screen: the manifest (web/play/README.md,
 # "On a phone") and its icons, the 256 px one also as the icon of iOS
 cp web/play/manifest.webmanifest "$staging/"

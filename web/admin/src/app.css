@@ -80,11 +80,28 @@
 	--size-detail: 12px;
 
 	/* Fonts */
-	--font-display: 'Pixelify Sans', ui-monospace, monospace;
+	--font-display: 'RustCraft', 'RustCraft Accents', ui-monospace, monospace;
 	--font-text: 'Rubik', system-ui, -apple-system, 'Segoe UI', sans-serif;
 	--font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 }
 /* braise:end */
+
+/* RustCraft Regular, the game's pixel font, and RustCraft Accents for the letters it lacks: the files
+ * of web/ui, bundled by Vite (the Dockerfile copies web/ui beside the admin) */
+@font-face {
+	font-family: 'RustCraft';
+	font-style: normal;
+	font-display: swap;
+	font-weight: 100 900;
+	src: url('../../ui/assets/fonts/rustcraft-regular.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'RustCraft Accents';
+	font-style: normal;
+	font-display: swap;
+	font-weight: 100 900;
+	src: url('../../ui/assets/fonts/rustcraft-accents.woff2') format('woff2');
+}
 
 /* The roles only the admin draws, and the short names of its fonts */
 :root {

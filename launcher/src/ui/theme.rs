@@ -1,7 +1,7 @@
 //! The look of the launcher: Braise, the palette of every product (`assets/ui/braise.toml`),
-//! its fonts (Pixelify Sans for titles, tabs and buttons, Rubik for the rest), square corners
-//! everywhere, and egui's stock widgets restyled to match. The widgets drawn by hand are in
-//! `widgets.rs`.
+//! its fonts (RustCraft Regular, the game's pixel font, for titles, tabs and buttons, Rubik for
+//! the rest), square corners everywhere, and egui's stock widgets restyled to match. The widgets
+//! drawn by hand are in `widgets.rs`.
 
 use std::sync::Arc;
 
@@ -105,7 +105,8 @@ pub fn alpha(color: Color32, alpha: f32) -> Color32 {
     color.gamma_multiply(alpha.clamp(0.0, 1.0))
 }
 
-/// Pixelify Sans: titles, tabs, buttons.
+/// RustCraft Regular, the game's pixel font, with RustCraft Accents behind it: titles, tabs,
+/// buttons.
 pub fn display() -> FontFamily {
     FontFamily::Name("display".into())
 }
@@ -131,7 +132,8 @@ pub fn install(ctx: &egui::Context) {
     use super::assets;
     let mut fonts = FontDefinitions::default();
     for (name, bytes) in [
-        ("pixelify", assets::DISPLAY_FONT),
+        ("rustcraft", assets::DISPLAY_FONT),
+        ("rustcraft-accents", assets::ACCENTS_FONT),
         ("rubik", assets::BODY_FONT),
         ("rubik-medium", assets::MEDIUM_FONT),
     ] {
@@ -151,7 +153,9 @@ pub fn install(ctx: &egui::Context) {
     fonts
         .families
         .insert(FontFamily::Proportional, family("rubik"));
-    fonts.families.insert(display(), family("pixelify"));
+    let mut pixel = family("rustcraft");
+    pixel.insert(1, "rustcraft-accents".into());
+    fonts.families.insert(display(), pixel);
     fonts.families.insert(medium(), family("rubik-medium"));
     ctx.set_fonts(fonts);
 

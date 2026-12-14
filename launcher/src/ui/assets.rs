@@ -2,9 +2,12 @@
 
 pub const ICON: &[u8] = include_bytes!("../../assets/icon.png");
 pub const TITLE: &[u8] = include_bytes!("../../assets/title.png");
-/// The fonts of the web admin (SIL Open Font License, `assets/fonts/*-OFL.txt`), cut to the
-/// Latin letters and punctuation.
-pub const DISPLAY_FONT: &[u8] = include_bytes!("../../assets/fonts/PixelifySans-Medium.ttf");
+/// RustCraft Regular, the game's pixel font, and RustCraft Accents, the letters it lacks (the
+/// game's files, `docs/ASSETS.md`).
+pub const DISPLAY_FONT: &[u8] = include_bytes!("../../assets/fonts/RustCraftRegular.otf");
+pub const ACCENTS_FONT: &[u8] = include_bytes!("../../assets/fonts/RustCraftAccents.ttf");
+/// Rubik, the text (SIL Open Font License, `assets/fonts/Rubik-OFL.txt`), cut to the Latin letters
+/// and punctuation.
 pub const BODY_FONT: &[u8] = include_bytes!("../../assets/fonts/Rubik-Regular.ttf");
 pub const MEDIUM_FONT: &[u8] = include_bytes!("../../assets/fonts/Rubik-Medium.ttf");
 

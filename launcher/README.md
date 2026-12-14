@@ -25,8 +25,8 @@ version is unread, then its notes); the side bar ends with the wiki, a link to
 rustcraft.dev/wiki/, and the settings. Over the picture of Play, a pill tells how many players
 and games the official network has. Its look is Braise, the design system of every product
 (`assets/ui/braise.toml`): the palette in `src/ui/theme.rs`, the admin's bevelled buttons and pills in
-`src/ui/widgets.rs`, and its fonts, Pixelify Sans and Rubik (`assets/fonts/`, SIL Open Font
-License), cut to the Latin letters.
+`src/ui/widgets.rs`, and its fonts, RustCraft Regular (the game's pixel font, with RustCraft Accents) and Rubik
+(`assets/fonts/`, Rubik under the SIL Open Font License, cut to the Latin letters).
 
 The account (`src/account.rs`, `src/ui/signin.rs`): the block at the top of the side bar opens a
 sign-in page over the main area, and so does the first start without an account (never in the way:

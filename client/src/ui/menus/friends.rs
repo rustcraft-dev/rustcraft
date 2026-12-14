@@ -1824,7 +1824,7 @@ fn show_notice(
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
                 // the texts as wide as the notice, centred inside: shrunk to their content, a
-                // wrapped line of Rubik came out a few pixels wider than its box
+                // wrapped line of text came out a few pixels wider than its box
                 align_items: AlignItems::Stretch,
                 row_gap: px(theme::space_m()),
                 padding: UiRect::all(px(theme::space_l())),

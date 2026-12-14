@@ -100,7 +100,8 @@ border = 2
 bevel-top = 2
 bevel-bottom = 3
 
-# The type: Pixelify Sans for titles, tabs and buttons, Rubik for the text
+# The type: RustCraft Regular, the game's pixel font, for titles, tabs and buttons (with RustCraft
+# Accents for the letters it lacks), Rubik for the text of the site and the launcher
 [size.font]
 page-title = 40
 block-title = 22
@@ -110,7 +111,7 @@ text = 15
 detail = 12
 
 [font]
-display = "'Pixelify Sans', ui-monospace, monospace"
+display = "'RustCraft', 'RustCraft Accents', ui-monospace, monospace"
 text = "'Rubik', system-ui, -apple-system, 'Segoe UI', sans-serif"
 mono = "ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace"
 

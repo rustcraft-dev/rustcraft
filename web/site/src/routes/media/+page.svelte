@@ -164,8 +164,8 @@
 		<h2>Fonts</h2>
 		<div class="fonts">
 			<div class="panel">
-				<p class="sample display">Pixelify Sans</p>
-				<p class="note">Titles, tabs and buttons. SIL Open Font License.</p>
+				<p class="sample display">RustCraft Regular</p>
+				<p class="note">The game's pixel font: titles, tabs and buttons.</p>
 			</div>
 			<div class="panel">
 				<p class="sample text">Rubik</p>

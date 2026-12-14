@@ -616,7 +616,7 @@ fn official_pill() -> impl Bundle {
     )
 }
 
-/// A pill of Braise: a square dot of `dot` and `word` in Rubik, on `ground`.
+/// A pill of Braise: a square dot of `dot` and `word` in the text font, on `ground`.
 pub(super) fn pill(word: &str, ground: Color, color: Color, dot: Color) -> impl Bundle {
     (
         Node {

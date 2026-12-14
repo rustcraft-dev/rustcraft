@@ -388,7 +388,7 @@ pub fn home_setup(
             ChildOf(skin),
         ))
         .id();
-    // a name, not an action: framed, in Rubik of weight 500, as in the mockup of Braise
+    // a name, not an action: framed, in the label font
     commands.queue(move |world: &mut World| {
         let children: Vec<Entity> = world
             .get::<Children>(name)

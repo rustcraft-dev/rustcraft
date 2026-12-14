@@ -22,7 +22,7 @@ use crate::ui::widgets::slider::LABEL_WIDTH;
 #[derive(Component)]
 pub struct ScaleLimitNote;
 
-/// The text of the tab, in Rubik: its labels in the medium weight, its notes in the regular.
+/// The text of the tab, in the text font: its labels in the label font.
 fn text_font(_font: &Handle<Font>, size: f32) -> TextFont {
     if size >= theme::font_m() {
         crate::ui::fonts::label_font(size)

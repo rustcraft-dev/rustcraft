@@ -830,7 +830,7 @@ fn spawn_pill(
     (pill, dot)
 }
 
-/// The text of a pill: Rubik of weight 500, smaller than the lines.
+/// The text of a pill: the label font, smaller than the lines.
 fn pill_font() -> TextFont {
     crate::ui::fonts::label_font(theme::font_button_s())
 }

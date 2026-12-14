@@ -238,9 +238,7 @@ custom_textures/blocks/Left, custom_textures/blocks/Right, custom_textures/block
 
 | File | Source | State |
 |---|---|---|
-| `fonts/RustCraftRegular-Bmg3.otf` | "Minecraft Font" by JDGraphics, [FontSpace](https://www.fontspace.com/minecraft-font-f28180) | FontSpace says "Public Domain"; the file itself says "Copyright 2017 by Jacob Debono" and "Free for Commercial Use". **The two differ: uncertain.** |
-| `fonts/PixelifySans-Medium.ttf` | Pixelify Sans, by the Pixelify Sans Project Authors ([github.com/eifetx/Pixelify-Sans](https://github.com/eifetx/Pixelify-Sans)), the same file as the launcher's | SIL Open Font License 1.1: `fonts/PixelifySans-OFL.txt`. The display font of the UI (Braise): titles, tabs, buttons, the figures of the HUD. |
-| `fonts/Rubik-Regular.ttf`, `fonts/Rubik-Medium.ttf` | Rubik, by the Rubik Project Authors ([github.com/googlefonts/rubik](https://github.com/googlefonts/rubik)), the same files as the launcher's | SIL Open Font License 1.1: `fonts/Rubik-OFL.txt`. The text font of the UI (Braise). |
+| `fonts/RustCraftRegular-Bmg3.otf` (and `launcher/assets/fonts/RustCraftRegular.otf`, `web/ui/assets/fonts/rustcraft-regular.woff2`) | "Minecraft Font" by JDGraphics, [FontSpace](https://www.fontspace.com/minecraft-font-f28180) | FontSpace says "Public Domain"; the file itself says "Copyright 2017 by Jacob Debono" and "Free for Commercial Use". **The two differ: uncertain.** |
 | `fonts/FiraMono-Medium.ttf` | Fira Mono 3.206, by Carrois and Edenspiekermann for Mozilla | Verified in the file: SIL Open Font License 1.1 or later. **`LICENSE.txt` is wrong here: it says that the fonts are in the public domain.** The text of the license is not shipped. |
 
 ## Sounds, music and models

@@ -138,7 +138,7 @@ texts! {
     show_nightly_hint: "In the release notes and the versions of an installation.", "Dans les notes de version et les versions d'une installation.";
     launcher_folder: "Launcher folder", "Dossier du launcher";
     open: "Open", "Ouvrir";
-    fonts_credit: "Fonts: Pixelify Sans and Rubik, under the SIL Open Font License.", "Polices : Pixelify Sans et Rubik, sous licence SIL Open Font License.";
+    fonts_credit: "Fonts: RustCraft Regular, the game's, and Rubik, under the SIL Open Font License.", "Polices : RustCraft Regular, celle du jeu, et Rubik, sous licence SIL Open Font License.";
     older_worlds_title: "{} worlds come from an older version", "{} mondes viennent d'une version plus ancienne";
     older_worlds_explain: "Before {} opens this folder: the game saves these worlds in its own format as soon as you open them, and older versions then refuse them.", "Avant que {} ouvre ce dossier : le jeu enregistre ces mondes dans son format dès que tu les ouvres, et les versions plus anciennes les refusent ensuite.";
     format_n: "format {}", "format {}";

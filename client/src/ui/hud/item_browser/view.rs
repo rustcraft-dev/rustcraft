@@ -74,7 +74,7 @@ fn label(text: &str, font: &Handle<Font>, size: f32, color: Color) -> impl Bundl
     )
 }
 
-/// A text to read in the browser (a name, a note, a hint), in Rubik by the rule of Braise: the
+/// A text to read in the browser (a name, a note, a hint), in the text font: the
 /// titles, the chips and the figures keep the display font of `label`.
 fn prose(text: &str, font: &Handle<Font>, size: f32, color: Color) -> impl Bundle {
     (
