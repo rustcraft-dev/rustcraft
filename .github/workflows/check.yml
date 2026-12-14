@@ -1,0 +1,914 @@
+name: Check
+
+# Every check of the repository, in one workflow: the game, the hub, the launcher, the sounds, the
+# install on new machines and, each night, every end-to-end test. Its first job, `plan`, reads the
+# diff (tools/dev/ci_plan.py: the parts of the repository each file belongs to) and the jobs of
+# the parts that changed run; the others are skipped. Its last job, `ok`, passes when every job
+# that ran passed: it is the one name to look at. The machine of the official server deploys a
+# commit of main once `ok` passed on it (ops/systemd/rustcraft-autoupdate.sh), and a protection
+# of main would require it.
+#
+# The diff of a push of main is taken since the commit of the newest green run of Check that is
+# an ancestor (not since the push before: a run that waited gives way to the next push and never
+# runs, and what it changed would never be checked); that of a pull request since its merge
+# base. Everything runs when no such commit is found, on a run by hand, and when .github changes.
+#
+# The schedule runs only its own jobs: every end-to-end test each night (`e2e-all`, which opens
+# an issue when one fails instead of holding back the pushes of the day), the install on new
+# machines each week (`install-*`, as the packages of the systems change without us). By hand
+# (Actions > Check > Run workflow): everything, and those two when asked; on a branch, it is the
+# way to run the launcher's job of macOS before it reaches main.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  schedule:
+    # every end-to-end test, 02:00 UTC
+    - cron: '0 2 * * *'
+    # the install on new machines, Monday 04:00 UTC
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      e2e:
+        description: Run every end-to-end test too, as each night
+        type: boolean
+        default: false
+      install:
+        description: Run the install on new machines too, as each week
+        type: boolean
+        default: false
+
+# A new push cancels the run of a pull request still in progress, never that of main: on main,
+# with a push every few minutes, the 60 minutes of the tests were nearly always cancelled, and a
+# red main went unseen for days. There, runs wait their turn instead (GitHub keeps the newest
+# pending one). The schedule and the runs by hand have groups of their own, so that they never
+# take the place of a push that waits.
+concurrency:
+  group: check-${{ github.event_name }}-${{ github.event.schedule }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    permissions:
+      contents: read
+      # the runs of Check, for the base of a push
+      actions: read
+
+    outputs:
+      game: ${{ steps.plan.outputs.game }}
+      content: ${{ steps.plan.outputs.content }}
+      hub: ${{ steps.plan.outputs.hub }}
+      launcher: ${{ steps.plan.outputs.launcher }}
+      web: ${{ steps.plan.outputs.web }}
+      site: ${{ steps.plan.outputs.site }}
+      mobile: ${{ steps.plan.outputs.mobile }}
+      audio: ${{ steps.plan.outputs.audio }}
+      docs: ${{ steps.plan.outputs.docs }}
+      install: ${{ steps.plan.outputs.install }}
+      ci: ${{ steps.plan.outputs.ci }}
+      e2e_full: ${{ steps.plan.outputs.e2e_full }}
+      base: ${{ steps.plan.outputs.base }}
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+
+    - name: Read the diff
+      id: plan
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        PR_BASE: ${{ github.event.pull_request.base.sha }}
+        SCHEDULE: ${{ github.event.schedule }}
+        ASK_E2E: ${{ inputs.e2e }}
+        ASK_INSTALL: ${{ inputs.install }}
+      run: |
+        extras=()
+        [ "$ASK_E2E" = true ] && extras+=(--with e2e_full)
+        [ "$ASK_INSTALL" = true ] && extras+=(--with install)
+        case "$GITHUB_EVENT_NAME" in
+          schedule)
+            case "$SCHEDULE" in
+              '0 2 * * *') extras+=(--with e2e_full) ;;
+              '0 4 * * 1') extras+=(--with install) ;;
+            esac
+            python3 tools/dev/ci_plan.py --none "${extras[@]}"
+            ;;
+          workflow_dispatch)
+            python3 tools/dev/ci_plan.py --all "a run by hand" "${extras[@]}"
+            ;;
+          pull_request)
+            python3 tools/dev/ci_plan.py --head HEAD --base "$PR_BASE"
+            ;;
+          push)
+            runs="repos/{owner}/{repo}/actions/workflows/check.yml/runs"
+            if green=$(gh api "$runs?branch=main&event=push&status=success&per_page=30" \
+              --jq '.workflow_runs[].head_sha'); then
+              python3 tools/dev/ci_plan.py --head HEAD --candidate "$green"
+            else
+              python3 tools/dev/ci_plan.py --all "GitHub's API did not answer"
+            fi
+            ;;
+          *)
+            python3 tools/dev/ci_plan.py --all "the event $GITHUB_EVENT_NAME"
+            ;;
+        esac
+
+  # Formatting on its own, in a minute: when it failed as the first step of `check`, the mods
+  # were not built, clippy did not run, and the tests ran without the mods, burying the real
+  # failures under a hundred "is not built" ones.
+  fmt:
+    needs: plan
+    if: needs.plan.outputs.game == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Install Rust
+      run: rustup toolchain install
+
+    - name: Check code formatting
+      run: cargo fmt --all -- --check
+
+  # The tests a diff adds that would fail on a change of content without a bug (a golden, a
+  # literal count, a literal text locator...), refused by tools/dev/test-hygiene.sh, in seconds.
+  # "Writing tests" in AGENTS.md. On every diff, but not on the schedule.
+  test-hygiene:
+    needs: plan
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+
+    - name: Test the script
+      run: tools/dev/test-hygiene-selftest.sh
+
+    - name: Test the plan of this workflow
+      run: python3 tools/dev/test_ci_plan.py
+
+    - name: Check the generated tokens of Braise (just tokens)
+      run: python3 tools/dev/tokens.py --check
+
+    - name: Test the installation of the system packages
+      run: .github/actions/apt-install/install-selftest.sh
+
+    - name: Test the scripts of the release
+      run: python3 tools/dev/test_release_scripts.py
+
+    - name: Check the tests added
+      env:
+        PR_BASE: ${{ github.event.pull_request.base.sha }}
+        PUSH_BEFORE: ${{ github.event.before }}
+      run: |
+        base="${PR_BASE:-$PUSH_BEFORE}"
+        if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ]; then
+          echo "test-hygiene: no base to compare with (a new branch); skipped"
+          exit 0
+        fi
+        if ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+          echo "test-hygiene: base $base not in the history (a force push); skipped"
+          exit 0
+        fi
+        tools/dev/test-hygiene.sh "$base"
+
+  clippy:
+    needs: plan
+    if: needs.plan.outputs.game == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Set up the Rust build
+      uses: ./.github/actions/setup-rust
+      with:
+        cache-key: clippy
+        save-cache: 'true'
+
+    - name: Run clippy
+      run: cargo clippy --workspace --all-targets -- -D warnings
+
+  # The client built for a browser page (apps/web/play/README.md): `cargo check` for wasm32, as `just
+  # web-check` and `just prepush` run it, with a cache of its own.
+  web-check:
+    needs: plan
+    if: needs.plan.outputs.game == 'true' || needs.plan.outputs.content == 'true' || needs.plan.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Set up the Rust build
+      uses: ./.github/actions/setup-rust
+      with:
+        cache-key: web
+        save-cache: 'true'
+
+    - name: Add the browser's target
+      run: rustup target add wasm32-unknown-unknown
+
+    - name: Check the browser's build
+      run: tools/dev/web-build.sh --check
+
+  # `cargo check` of the Android app's library for arm64 (`tools/dev/android.sh check`,
+  # apps/android/README.md), with the NDK of the runner's SDK, as `just prepush` runs it where the NDK
+  # is, with a cache of its own.
+  android-check:
+    needs: plan
+    if: needs.plan.outputs.game == 'true' || needs.plan.outputs.content == 'true' || needs.plan.outputs.mobile == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Set up the Rust build
+      uses: ./.github/actions/setup-rust
+      with:
+        cache-key: android
+        save-cache: 'true'
+
+    - name: Check the Android build
+      run: tools/dev/android.sh check
+
+  # Everything but the client: what the machine of the official server runs, apart from the
+  # hub (the job `hub`)
+  shared-server:
+    needs: plan
+    if: needs.plan.outputs.game == 'true' || needs.plan.outputs.content == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Set up the Rust build
+      uses: ./.github/actions/setup-rust
+      with:
+        cache-key: tests
+        wasm-cache: 'true'
+
+    - name: Build the mods
+      id: mods
+      run: sh tools/dev/build-mods.sh
+
+    # Each suite below runs whatever the suites before it gave: the failures of one hid those of
+    # the next. None runs when the preparation failed (the mods are built only after the rest of
+    # it): without mold or the mods, every suite fails and buries the one cause.
+    - name: Run the tests of shared and the Codex
+      if: ${{ !cancelled() && steps.mods.outcome == 'success' }}
+      run: >-
+        cargo test -p shared -p codex -p rc_core -p rc_perf -p rc_audio -p xtask -p rustcraft-protocol
+        --no-fail-fast
+      env:
+        RUST_BACKTRACE: 1
+
+    - name: Run the unit tests of the server
+      if: ${{ !cancelled() && steps.mods.outcome == 'success' }}
+      run: cargo test -p server --lib --bins --no-fail-fast
+      env:
+        RUST_BACKTRACE: 1
+
+    # One process per test, as many at once as the runner has cores; a plain `cargo test` would
+    # run the binary once per file, one after the other
+    - name: Install cargo-nextest
+      id: nextest
+      if: ${{ !cancelled() && steps.mods.outcome == 'success' }}
+      uses: taiki-e/install-action@v2
+      with:
+        tool: cargo-nextest
+
+    - name: Run the integration tests of the server
+      if: ${{ !cancelled() && steps.nextest.outcome == 'success' }}
+      run: tools/dev/test-server-it.sh
+      env:
+        RUST_BACKTRACE: 1
+        NEXTEST_TEST_THREADS: num-cpus
+        # one more try for a test that fails, reported FLAKY when it then passes (.config/nextest.toml)
+        NEXTEST_PROFILE: ci
+
+  # The native tests of the mods' plain libraries, of the kit of the mini-games and of the
+  # habitants (tools/dev/test-native-mods.sh, as `just check` runs them), with the profile
+  # `mod-test` of each workspace that has one.
+  native-mods:
+    needs: plan
+    if: needs.plan.outputs.game == 'true' || needs.plan.outputs.content == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Set up the Rust build
+      uses: ./.github/actions/setup-rust
+      with:
+        cache-key: native-mods
+        save-cache: 'true'
+
+    - name: Run the native tests of the mods
+      run: tools/dev/test-native-mods.sh
+      env:
+        RUST_BACKTRACE: 1
+
+  # The client's tests but the end-to-end ones: units and goldens, in one process. It saves the
+  # cache of the test builds: its build holds the server's (a dev-dependency of the client).
+  client-unit:
+    needs: plan
+    if: needs.plan.outputs.game == 'true' || needs.plan.outputs.content == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Set up the Rust build
+      uses: ./.github/actions/setup-rust
+      with:
+        cache-key: tests
+        save-cache: 'true'
+        wasm-cache: 'true'
+        shader-cache: client-unit
+
+    - name: Build the mods
+      run: sh tools/dev/build-mods.sh
+
+    # The report of the goldens that differ is this run's only, never one the cache restored
+    - name: Clear the report of the goldens
+      run: rm -f target/golden-report.tsv
+
+    # lavapipe's threads, one per core by default: two on the runner's 4 cores, where 8 per
+    # client thrashed them
+    - name: Run the tests of the client but the end-to-end ones
+      run: cargo test -p client --lib --no-fail-fast -- --skip 'e2e::'
+      env:
+        RUST_BACKTRACE: 1
+        LP_NUM_THREADS: 2
+
+    # The game's binary (crates/game), which links the client: here, with the client's build,
+    # rather than in `shared-server`
+    - name: Run the tests of the game's binary
+      if: ${{ !cancelled() }}
+      run: cargo test -p rustcraft-game --no-fail-fast
+      env:
+        RUST_BACKTRACE: 1
+
+    - name: Upload the UI screenshots that differ from their golden
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: golden-failures-unit
+        path: |
+          crates/client/tests/golden/*.actual.png
+          crates/client/tests/golden/*.diff.png
+        if-no-files-found: ignore
+
+    # GOLDEN is unset: a golden that differs is reported, never a failure (docs/TESTING.md)
+    - name: List the goldens that differ
+      if: always()
+      run: |
+        {
+          echo '### Goldens that differ (report only, not a failure)'
+          if [ -s target/golden-report.tsv ]; then
+            echo
+            echo '| Golden | Differing pixels |'
+            echo '|---|---|'
+            sort target/golden-report.tsv | awk -F '\t' '{ print "| `" $1 "` | " $2 " |" }'
+          else
+            echo
+            echo 'none'
+          fi
+        } >> "$GITHUB_STEP_SUMMARY"
+
+  # The smoke tests of the end-to-end ones (profile `smoke` of .config/nextest.toml: about 100 of
+  # them, one per screen and per mode of the game), in 2 slices on 2 runners, each test in its own
+  # process (cargo-nextest), at most two drawing at once. All of them run each night
+  # (the job `e2e-all`). See docs/TESTING.md, "Levels".
+  client-e2e:
+    needs: plan
+    if: needs.plan.outputs.game == 'true' || needs.plan.outputs.content == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Set up the Rust build
+      uses: ./.github/actions/setup-rust
+      with:
+        cache-key: tests
+        wasm-cache: 'true'
+        shader-cache: client-e2e-${{ matrix.shard }}
+
+    - name: Build the mods
+      run: sh tools/dev/build-mods.sh
+
+    - name: Install cargo-nextest
+      uses: taiki-e/install-action@v2
+      with:
+        tool: cargo-nextest
+
+    # The report of the goldens that differ is this run's only, never one the cache restored
+    - name: Clear the report of the goldens
+      run: rm -f target/golden-report.tsv
+
+    - name: Run the smoke tests of the client
+      run: >-
+        cargo nextest run -p client --lib --profile smoke --no-fail-fast
+        --partition count:${{ matrix.shard }}/2
+      env:
+        RUST_BACKTRACE: 1
+        # lavapipe's threads per client: two on the runner's 4 cores, two clients drawing at once
+        LP_NUM_THREADS: 2
+
+    - name: Upload the UI screenshots that differ from their golden
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: golden-failures-e2e-${{ matrix.shard }}
+        path: |
+          crates/client/tests/golden/*.actual.png
+          crates/client/tests/golden/*.diff.png
+        if-no-files-found: ignore
+
+    # GOLDEN is unset: a golden that differs is reported, never a failure (docs/TESTING.md)
+    - name: List the goldens that differ
+      if: always()
+      run: |
+        {
+          echo '### Goldens that differ (report only, not a failure)'
+          if [ -s target/golden-report.tsv ]; then
+            echo
+            echo '| Golden | Differing pixels |'
+            echo '|---|---|'
+            sort target/golden-report.tsv | awk -F '\t' '{ print "| `" $1 "` | " $2 " |" }'
+          else
+            echo
+            echo 'none'
+          fi
+        } >> "$GITHUB_STEP_SUMMARY"
+
+  hub:
+    needs: plan
+    if: needs.plan.outputs.hub == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      HUB_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+
+    defaults:
+      run:
+        working-directory: apps/hub
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Install system dependencies
+      uses: ./.github/actions/apt-install
+      with:
+        packages: mold clang
+
+    - name: Install Rust
+      run: rustup toolchain install
+
+    - name: Cache build artifacts
+      id: prepared
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: apps/hub
+
+    - name: Check code formatting
+      run: cargo fmt --check
+
+    # Whatever the checks before gave: a failed formatting hid clippy and the tests for a day
+    # (0298355e). Not when the preparation failed: without mold, nothing links.
+    - name: Run clippy
+      if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+      run: cargo clippy --workspace --all-targets -- -D warnings
+
+    - name: Run tests
+      if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+      run: cargo test --workspace
+
+  hub-admin:
+    needs: plan
+    if: needs.plan.outputs.hub == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    defaults:
+      run:
+        working-directory: apps/web/admin
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Install Bun
+      uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: 1.4.4
+
+    - name: Install dependencies
+      run: bun install --frozen-lockfile
+
+    - name: Type-check the web admin
+      run: bun run check
+
+    - name: Build the web admin
+      run: bun run build
+
+  launcher:
+    needs: plan
+    if: needs.plan.outputs.launcher == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    defaults:
+      run:
+        working-directory: apps/launcher
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Install system dependencies
+      uses: ./.github/actions/apt-install
+      with:
+        packages: mold clang
+
+    - name: Install Rust
+      run: rustup toolchain install
+
+    - name: Cache build artifacts
+      id: prepared
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: apps/launcher
+
+    - name: Check code formatting
+      run: cargo fmt --check
+
+    # Whatever the formatting gave, as the job `hub` does
+    - name: Run clippy
+      if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+      run: cargo clippy --all-targets -- -D warnings
+
+    - name: Run tests
+      if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+      run: cargo test
+
+  # The launcher on macOS (Apple silicon), the system the Linux job cannot compile its
+  # `cfg(target_os = "macos")` for: clippy, the tests, then its bundle, disk image and update
+  # archive packed around the debug build as archives.yml packs the release
+  launcher-macos:
+    needs: plan
+    if: needs.plan.outputs.launcher == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 60
+
+    defaults:
+      run:
+        working-directory: apps/launcher
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    # The toolchain of rust-toolchain.toml; .cargo/config.toml sets mold and clang for Linux only
+    - name: Install Rust
+      run: rustup toolchain install
+
+    - name: Cache build artifacts
+      id: prepared
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: apps/launcher
+
+    - name: Run clippy
+      run: cargo clippy --all-targets -- -D warnings
+
+    - name: Run tests
+      if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+      run: cargo test
+
+    - name: Pack the launcher
+      if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+      run: |
+        cargo build
+        packaging/macos/package.sh target/debug/rustcraft-launcher 0.0 "$RUNNER_TEMP/packed"
+        tar -tzf "$RUNNER_TEMP/packed/rustcraft-launcher-macos-aarch64.app.tar.gz" \
+          | grep -qx 'Rustcraft Launcher.app/Contents/MacOS/rustcraft-launcher'
+        hdiutil verify "$RUNNER_TEMP/packed/rustcraft-launcher-macos-aarch64.dmg"
+
+  # The script of the Windows installer compiles, around a stand-in for the exe: archives.yml
+  # builds the real one with each nightly, with the same NSIS
+  launcher-installer:
+    needs: plan
+    if: needs.plan.outputs.launcher == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    - name: Install NSIS
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y --no-install-recommends nsis=3.09-4ubuntu1 nsis-common=3.09-4ubuntu1
+
+    - name: Compile the installer's script
+      run: |
+        printf 'stand-in' > "$RUNNER_TEMP/rustcraft-launcher.exe"
+        makensis -V2 -WX -DVERSION=0.0 -DEXE="$RUNNER_TEMP/rustcraft-launcher.exe" \
+          -DOUTFILE="$RUNNER_TEMP/rustcraft-launcher-windows-x86_64-setup.exe" \
+          apps/launcher/packaging/windows/installer.nsi
+
+  audio-lint:
+    needs: plan
+    if: needs.plan.outputs.audio == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Install ffmpeg
+      uses: ./.github/actions/apt-install
+      with:
+        packages: ffmpeg
+
+    - name: Set up Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: '3.x'
+
+    - name: Install numpy and scipy
+      run: python3 -m pip install numpy scipy
+
+    - name: Lint the sounds
+      run: python3 tools/assetgen/audio_lint.py
+
+  # The packages of each distribution, in its bare image
+  install-linux:
+    needs: plan
+    if: needs.plan.outputs.install == 'true'
+    name: ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        # The images of Arch come without the lists of its packages, which a machine has
+        - image: archlinux:latest
+          before: pacman -Syu --noconfirm
+        - image: fedora:latest
+        - image: debian:13
+        - image: ubuntu:22.04
+        - image: ubuntu:24.04
+        - image: ubuntu:26.04
+
+    env:
+      # GitHub sets another HOME than root's, which rustup refuses
+      HOME: /root
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    - name: Refresh the system
+      if: matrix.before
+      run: ${{ matrix.before }}
+
+    - name: Install, without just
+      run: sh tools/dev/install.sh
+
+    - name: Install again, with just
+      run: /root/.cargo/bin/just install
+
+  # The whole way. `--version`: the game is built and started, and stops there
+  install-play:
+    needs: plan
+    if: needs.plan.outputs.install == 'true'
+    name: just play (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    # 3 cores on macOS
+    timeout-minutes: 300
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - runner: ubuntu-latest
+          just: sudo apt-get update && sudo apt-get install -y just
+        - runner: macos-latest
+          just: brew install just
+        # From PowerShell, as a player would
+        - runner: windows-latest
+          just: choco install -y just
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    - name: Install just
+      run: ${{ matrix.just }}
+
+    - name: just install
+      run: just install
+
+    - name: just play
+      run: just play --version
+
+  # In 4 slices on 4 runners, each test in its own process (cargo-nextest), at most two drawing
+  # at once: about 9 minutes of tests each
+  e2e-all:
+    needs: plan
+    if: needs.plan.outputs.e2e_full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Set up the Rust build
+      uses: ./.github/actions/setup-rust
+      with:
+        cache-key: tests
+        wasm-cache: 'true'
+        shader-cache: nightly-e2e-${{ matrix.shard }}
+
+    - name: Build the mods
+      run: sh tools/dev/build-mods.sh
+
+    - name: Install cargo-nextest
+      uses: taiki-e/install-action@v2
+      with:
+        tool: cargo-nextest
+
+    - name: Run the end-to-end tests of the client
+      run: >-
+        cargo nextest run -p client --lib --profile ci --no-fail-fast
+        -E 'test(/^e2e::/)' --partition count:${{ matrix.shard }}/4
+      env:
+        RUST_BACKTRACE: 1
+        # lavapipe's threads per client: two on the runner's 4 cores, two clients drawing at once
+        LP_NUM_THREADS: 2
+
+    - name: Upload the report of the tests
+      if: success() || failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: junit-${{ matrix.shard }}
+        path: target/nextest/ci/junit.xml
+        if-no-files-found: ignore
+
+    - name: Upload the UI screenshots that differ from their golden
+      if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: golden-failures-e2e-${{ matrix.shard }}
+        path: |
+          crates/client/tests/golden/*.actual.png
+          crates/client/tests/golden/*.diff.png
+        if-no-files-found: ignore
+
+  # One issue for the failures of the nightly runs: opened by the first, commented by the next
+  # ones while it is open. Close it once main passes again.
+  e2e-report:
+    needs: e2e-all
+    if: failure() && needs.e2e-all.result == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      issues: write
+      actions: read
+
+    steps:
+    - name: Download the reports of the tests
+      uses: actions/download-artifact@v7
+      with:
+        pattern: junit-*
+        path: junit
+
+    - name: Open or comment the issue of the nightly failures
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        title="Nightly end-to-end tests failed"
+        failed=$(python3 - <<'EOF'
+        import glob, xml.etree.ElementTree as ET
+        names = set()
+        for path in glob.glob("junit/*/junit.xml"):
+            for case in ET.parse(path).iter("testcase"):
+                if case.find("failure") is not None or case.find("error") is not None:
+                    names.add(case.get("name"))
+        print("\n".join(f"- `{name}`" for name in sorted(names)) or "- (no report: a slice failed before its tests, see the run)")
+        EOF
+        )
+        # shellcheck disable=SC2016 # the backquotes of the body are Markdown
+        body=$(printf 'The nightly run of every end-to-end test failed on %s (%s).\n\nFailed tests:\n%s\n\nRun them with `cargo test -p client --lib -- --exact <name>`. A test that fails often goes into quarantine: `#[ignore = "flaky/broken: #NNN"]` with an issue (docs/TESTING.md, "Main stays green").\n' \
+          "${GITHUB_SHA:0:8}" "$RUN_URL" "$failed")
+        number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" \
+          --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+        if [ -n "$number" ]; then
+          gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
+        else
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label bug --body "$body"
+        fi
+  # The verdict: red when a job that ran failed or was cancelled (or the plan did), green when
+  # every other job passed or was skipped by the plan. The one name that the machine of the
+  # official server and a protection of main look at: renaming it means renaming it in
+  # ops/systemd/rustcraft-autoupdate.sh.
+  ok:
+    if: always()
+    needs: [plan, fmt, test-hygiene, clippy, web-check, android-check, shared-server, native-mods,
+      client-unit, client-e2e, hub, hub-admin, launcher, launcher-macos, launcher-installer,
+      audio-lint, install-linux, install-play, e2e-all, e2e-report]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+    - name: Check that every job that ran passed
+      env:
+        NEEDS: ${{ toJSON(needs) }}
+      run: |
+        python3 - <<'PY'
+        import json, os, sys
+        needs = json.loads(os.environ["NEEDS"])
+        failed = []
+        for name, job in sorted(needs.items()):
+            print(f"{name}: {job['result']}")
+            if job["result"] not in ("success", "skipped"):
+                failed.append(f"{name} ({job['result']})")
+        if failed:
+            print(f"::error::Failed or cancelled: {', '.join(failed)}")
+            sys.exit(1)
+        PY

@@ -1,5 +1,10 @@
 name: Hub
 
+# The image of the hub, `ghcr.io/<repository>/rustcraft-hub:dev-<commit>`, published at each push
+# of main that changes it. Nothing is checked here: the hub's formatting, clippy, tests and its
+# web admin are the jobs `hub` and `hub-admin` of check.yml. The machine of the official server
+# does not take this image: it builds its own (ops/systemd/rustcraft-update.sh).
+
 on:
   push:
     branches:
@@ -12,109 +17,15 @@ on:
       - 'rust-toolchain.toml'
       - '.cargo/**'
       - '.github/workflows/hub.yml'
-      - '.github/actions/apt-install/**'
-  pull_request:
-    paths:
-      - 'apps/hub/**'
-      - 'apps/web/admin/**'
-      - 'crates/protocol/**'
-      - 'crates/habitants/**'
-      - 'rust-toolchain.toml'
-      - '.cargo/**'
-      - '.github/workflows/hub.yml'
-      - '.github/actions/apt-install/**'
 
-# A new push cancels the run of a pull request still in progress, never that of main (see ci.yml)
 concurrency:
   group: hub-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: false
 
 jobs:
-  check:
+  publish:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-
-    env:
-      HUB_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
-
-    defaults:
-      run:
-        working-directory: apps/hub
-
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v7
-
-    - name: Install system dependencies
-      uses: ./.github/actions/apt-install
-      with:
-        packages: mold clang
-
-    - name: Install Rust
-      run: rustup toolchain install
-
-    - name: Cache build artifacts
-      id: prepared
-      uses: Swatinem/rust-cache@v2
-      with:
-        workspaces: apps/hub
-
-    - name: Check code formatting
-      run: cargo fmt --check
-
-    # Whatever the checks before gave: a failed formatting hid clippy and the tests for a day
-    # (0298355e). Not when the preparation failed: without mold, nothing links.
-    - name: Run clippy
-      if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
-      run: cargo clippy --workspace --all-targets -- -D warnings
-
-    - name: Run tests
-      if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
-      run: cargo test --workspace
-
-  admin:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    defaults:
-      run:
-        working-directory: apps/web/admin
-
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v7
-
-    - name: Install Bun
-      uses: oven-sh/setup-bun@v2
-      with:
-        bun-version: 1.4.4
-
-    - name: Install dependencies
-      run: bun install --frozen-lockfile
-
-    - name: Type-check the web admin
-      run: bun run check
-
-    - name: Build the web admin
-      run: bun run build
-
-  publish:
-    needs: [check, admin]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
 
     permissions:
       contents: read
@@ -134,7 +45,7 @@ jobs:
     - name: Build and push the hub image
       run: |
         image=ghcr.io/${{ github.repository }}/rustcraft-hub
-        hash=$(echo ${GITHUB_SHA} | cut -c1-7)
+        hash=$(echo "${GITHUB_SHA}" | cut -c1-7)
         docker build --file apps/hub/Dockerfile --target hub \
           --build-arg "RUSTCRAFT_HUB_COMMIT=${GITHUB_SHA}" --tag "${image}:dev-${hash}" .
         docker push "${image}:dev-${hash}"

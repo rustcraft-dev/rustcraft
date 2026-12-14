@@ -2,8 +2,8 @@ name: Set up the Rust build
 description: >-
   The system libraries of the game (and lavapipe, which the client's tests draw with), the
   toolchain of rust-toolchain.toml, the cache of the target folder and, for the jobs that ask,
-  those of the mods' compiled code and of lavapipe's shaders. Used by the jobs of ci.yml
-  and nightly-e2e.yml, after actions/checkout.
+  those of the mods' compiled code and of lavapipe's shaders. Used by the jobs of check.yml,
+  after actions/checkout.
 
 inputs:
   cache-key:
