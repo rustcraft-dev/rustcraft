@@ -6,9 +6,12 @@
 # The web admin (web/admin), served by the hub under /admin/
 FROM oven/bun:1.4.4 AS admin-ui
 
-WORKDIR /admin
+# laid out as in the repository: the admin reads web/ui ($ui) and the account site's skins
+WORKDIR /web/admin
 COPY web/admin/package.json web/admin/bun.lock ./
 RUN bun install --frozen-lockfile
+COPY web/ui /web/ui
+COPY web/account/static/skins /web/account/static/skins
 COPY web/admin ./
 RUN bun run build
 
@@ -76,7 +79,7 @@ ENTRYPOINT ["rustcraft-realm-agent", "--config", "/etc/rustcraft/realm-agent.tom
 FROM gcr.io/distroless/cc-debian12 AS hub
 
 COPY --from=builder /rustcraft-hub /usr/local/bin/rustcraft-hub
-COPY --from=admin-ui /admin/build /usr/share/rustcraft-hub/admin
+COPY --from=admin-ui /web/admin/build /usr/share/rustcraft-hub/admin
 # The perf viewer, which opens a player's snapshot at /admin/perf-viewer/?url=
 COPY tools/perf-viewer/index.html tools/perf-viewer/analysis.js tools/perf-viewer/app.js \
     /usr/share/rustcraft-hub/admin/perf-viewer/
