@@ -62,7 +62,10 @@ fn hit_on(vehicle: &Vehicle, player: &Player) -> Option<Vec3> {
     {
         return None;
     }
-    let hit = vehicle.velocity_at(player.position) - player.velocity;
+    // what the player brings of its own speed counts no more than the vehicle's: else one that
+    // moves in a vehicle at rest would be thrown faster at each tick
+    let moving = vehicle.velocity_at(player.position);
+    let hit = (moving - player.velocity).clamp_length_max(moving.length());
     let aside = (player.position - vehicle.centre_of_mass())
         .with_y(0.0)
         .normalize_or_zero();
@@ -123,6 +126,16 @@ mod tests {
         let (chunks, mut player) = wall_into_player(Vec3::ZERO);
         run_over(&chunks, std::iter::once(&mut player));
         assert_eq!(player.velocity, Vec3::ZERO);
+    }
+
+    /// The bug caught: a player who falls in a train at rest thrown a hundred blocks away.
+    #[test]
+    fn a_player_moving_in_a_vehicle_at_rest_is_not_thrown() {
+        let (chunks, mut player) = wall_into_player(Vec3::ZERO);
+        player.velocity = Vec3::new(3.0, -12.0, 2.0);
+        let (before, health) = (player.velocity, player.health);
+        run_over(&chunks, std::iter::once(&mut player));
+        assert_eq!((player.velocity, player.health), (before, health));
     }
 
     #[test]
