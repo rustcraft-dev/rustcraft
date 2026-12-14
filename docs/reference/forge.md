@@ -3,12 +3,12 @@
 The Forge is Rustcraft's own release server: every build of the game and of the Rustcraft
 Launcher, and the manifests that describe them, served as static files at
 **https://dl.rustcraft.dev** from the folder `/srv/rustcraft-forge` of the official machine
-(`deploy/caddy/README.md`, `deploy/cloudflare/README.md`). GitHub keeps a mirror of the stable
+(`ops/caddy/README.md`, `ops/cloudflare/README.md`). GitHub keeps a mirror of the stable
 releases only.
 
 Only the CI publishes there, with `cargo xtask ship` (`tools/xtask/src/ship/`), and only
 adds or replaces files; the collector of the machine removes what is no longer kept
-(`deploy/forge/`).
+(`ops/forge/`).
 
 ## Layout
 
@@ -111,7 +111,7 @@ Every file a manifest cites, archive, installed file or launcher, carries:
 | `protocol` | `PROTOCOL_ID` and `PROTOCOL_HASH` (hex, 16 digits) of the build, as `cargo xtask protocol --print`; `null` when unknown. A launcher picks the build that speaks a server's protocol by the hash |
 | `world_format` | `FORMAT_VERSION` of the saved worlds; `null` when unknown |
 | `notes` | the notes of the release, Markdown: the fragments of `changelog.d/` for a nightly, the page of the version for a stable |
-| `platforms` | by the key of the system and processor (`launcher/src/paths.rs`, `platform_key`) |
+| `platforms` | by the key of the system and processor (`apps/launcher/src/paths.rs`, `platform_key`) |
 | `platforms.*.archive` | the archive whole, as archives.yml built it: what the launchers already installed download, and the fallback of a new one |
 | `platforms.*.files` | every file of the installation, sorted by `path` (from the root of the installation, `/` between folders); `executable` is the mode to give it on Unix. Absent for a platform installed whole (the iPhone's `.ipa`) |
 | `launcher` | the launcher built with the release, `null` when none was: its `version` (`0.N`, its own number), the `files` it updates itself from, by the key its signature names, and the `installers`, for a first install only (the site links to them; no launcher runs them: not signed) |
@@ -160,7 +160,7 @@ install. A launcher reads the channel, then the release it installs.
 Every manifest has its signature beside it, `<manifest>.sig`: 64 bytes of ed25519, in lowercase
 hex, then a line feed. The key is the launcher's, the secret `LAUNCHER_SIGNING_KEY` of the
 repository (PEM, PKCS#8), whose public key every installed launcher embeds (`PUBLIC_KEY_HEX` in
-`launcher/src/selfupdate.rs`).
+`apps/launcher/src/selfupdate.rs`).
 
 The signature is made over these bytes, UTF-8, each line closed by a line feed:
 
@@ -191,7 +191,7 @@ files go in the release before the release is signed.
 - **Stable** releases stay for good.
 - **Nightlies** leave their channel 14 days after a newer day (as `nightly-builds` kept them).
 - What no channel lists is removed by the collector of the machine
-  (`deploy/forge/forge-gc.sh`, each day): the releases out of every channel, then the blobs that
+  (`ops/forge/forge-gc.sh`, each day): the releases out of every channel, then the blobs that
   no release kept cites. It removes nothing younger than 48 hours, so that a publication on its
   way is never taken for left-overs.
 

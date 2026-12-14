@@ -21,7 +21,7 @@ use super::{
 use crate::protocol_version::ProtocolVersion;
 
 /// The end of the name of each archive, after `rustcraft-<name>-`, by the key of its platform (the
-/// system and the processor, launcher/src/paths.rs `platform_key`), as nightly_release.py
+/// system and the processor, apps/launcher/src/paths.rs `platform_key`), as nightly_release.py
 /// ARCHIVES names them. Every one is required.
 pub const ARCHIVES: [(&str, &str); 3] = [
     ("linux-x86_64", "linux-x86_64.tar.gz"),

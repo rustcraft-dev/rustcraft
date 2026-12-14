@@ -15,7 +15,7 @@ pub const ROOT: &str = "v1";
 pub const NIGHTLY_KEEP_DAYS: i64 = 14;
 
 /// What the signature of a manifest is made over. It starts with a line no signature of a
-/// launcher's binary starts with (`rustcraft-launcher`, launcher/src/selfupdate.rs
+/// launcher's binary starts with (`rustcraft-launcher`, apps/launcher/src/selfupdate.rs
 /// `signed_message`), so that neither can be offered as the other, and it names the path of the
 /// manifest under `v1/`, so that a release cannot be offered as a channel, nor the nightly
 /// channel as the stable one.
@@ -28,7 +28,7 @@ pub fn signed_message(path: &str, sha256_hex: &str) -> Vec<u8> {
 }
 
 /// What the signature of a launcher's binary is made over, as `signed_message` of
-/// launcher/src/selfupdate.rs writes it.
+/// apps/launcher/src/selfupdate.rs writes it.
 pub fn launcher_message(version: &str, platform: &str, sha256_hex: &str) -> Vec<u8> {
     format!(
         "rustcraft-launcher\n{version}\n{platform}\n{}\n",

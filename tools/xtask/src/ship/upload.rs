@@ -3,7 +3,7 @@
 //! cites a file not there yet: the blobs first, then the manifests of the releases, the channels
 //! last. Blobs and releases never change once sent (`--ignore-existing`); a channel is replaced
 //! when its content differs (`--checksum`). Nothing is ever deleted: that is the collector's
-//! work on the machine (deploy/forge/forge-gc.sh).
+//! work on the machine (ops/forge/forge-gc.sh).
 
 use std::{
     collections::BTreeSet,

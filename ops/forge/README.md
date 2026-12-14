@@ -1,7 +1,7 @@
 # The Forge on the machine
 
 The Forge (`docs/reference/forge.md`) is the folder `/srv/rustcraft-forge`, served by Caddy at
-dl.rustcraft.dev (`deploy/caddy/README.md`) and filled by the CI as the user `forge`, which can
+dl.rustcraft.dev (`ops/caddy/README.md`) and filled by the CI as the user `forge`, which can
 only add and replace files there (`rrsync`, no shell). What no channel keeps any more is removed
 here, by `forge-gc.sh`, each day.
 
@@ -10,8 +10,8 @@ here, by `forge-gc.sh`, each day.
 As root, from the checkout of the site (`/srv/rustcraft`):
 
 ```sh
-install -m 755 deploy/forge/forge-gc.sh /usr/local/sbin/rustcraft-forge-gc.sh
-install -m 644 deploy/forge/rustcraft-forge-gc.service deploy/forge/rustcraft-forge-gc.timer \
+install -m 755 ops/forge/forge-gc.sh /usr/local/sbin/rustcraft-forge-gc.sh
+install -m 644 ops/forge/rustcraft-forge-gc.service ops/forge/rustcraft-forge-gc.timer \
     /etc/systemd/system/
 systemctl daemon-reload
 # first, what it would remove
