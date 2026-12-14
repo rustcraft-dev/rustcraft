@@ -117,8 +117,16 @@ pub fn mcp_config_file(game_folder: &Path) -> PathBuf {
 
 /// The commands that move a player, or send it away: no thread of `/claude` runs them.
 const MOVES_PLAYERS: [&str; 2] = ["tp", "transfer"];
-/// How long the game of the player has to draw a picture.
-const PICTURE_TIME: Duration = Duration::from_secs(20);
+/// How long the game of the player has to draw a picture, past which the server sketches it
+/// (`sketch`): a shown window draws one in a few seconds, a hidden one never.
+const PICTURE_TIME: Duration = Duration::from_secs(10);
+/// The size of a sketch, and how wide it sees, in degrees, as the game's pictures.
+const SKETCH_SIZE: (u32, u32) = (512, 320);
+const SKETCH_FOV: f32 = 70.0;
+/// What a sketch is told with.
+const SKETCH_NOTE: &str = "the game of the player drew no picture in time (its window may be \
+    hidden): this is a coarse sketch drawn by the server, each block the mean colour of its \
+    texture, without light, mobs or players";
 /// How far ahead of the eyes of the player a `look` of a thread aims by default, in blocks: only
 /// its direction matters.
 const LOOK_AHEAD: f32 = 16.0;
@@ -147,8 +155,10 @@ pub struct AgentBridge {
     pub(crate) hands: hands::Hands,
     /// The requests waiting for their `act`s to end, by ticket.
     acts: HashMap<u32, Act>,
-    /// The pictures the game of the player draws, by ticket, and since when.
-    looks: HashMap<u32, (Reply, Instant)>,
+    /// The pictures the game of the player draws, by ticket.
+    looks: HashMap<u32, Look>,
+    /// The colours of the blocks for the sketches, loaded at the first.
+    palette: Option<sketch::Palette>,
     /// The requests that wait, and the ticks they still wait for.
     waits: Vec<(Reply, u32)>,
     /// The terrain of the world, which tells the biomes: made once, the first time.
@@ -176,6 +186,73 @@ pub struct AgentBridge {
     proposals_told: Vec<(Option<ThreadId>, String)>,
     /// The boxes looked at from three sides (`look_box`), and their pictures of before.
     box_looks: views::BoxLooks,
+}
+
+/// A picture asked of the game of the player: the call it answers, since when, and what it shows,
+/// for the server to sketch it if the game does not draw it.
+struct Look {
+    reply: Reply,
+    since: Instant,
+    from: Option<[f32; 3]>,
+    at: Option<[f32; 3]>,
+    ortho: Option<f32>,
+    /// A view of a `look_box`, which gathers the pictures of its views.
+    of_box: bool,
+}
+
+impl Look {
+    fn new(
+        reply: Reply,
+        (from, at, ortho): (Option<[f32; 3]>, Option<[f32; 3]>, Option<f32>),
+    ) -> Self {
+        Self {
+            reply,
+            since: Instant::now(),
+            from,
+            at,
+            ortho,
+            of_box: false,
+        }
+    }
+
+    /// Its sketch by the server, from the world's `chunks`, the eyes of the player at `camera`
+    /// when it does not say where from.
+    fn sketch(
+        &self,
+        chunks: &shared::world::ChunkMap,
+        palette: &sketch::Palette,
+        camera: Transform,
+    ) -> Value {
+        let from = self.from.map_or(camera.translation, Vec3::from_array);
+        let at = self
+            .at
+            .map_or(from + camera.forward() * LOOK_AHEAD, Vec3::from_array);
+        // a view without perspective, `ortho` its half height: seen from as far as frames as much
+        let (from, fov) = match self.ortho {
+            Some(half) => {
+                let fov = SKETCH_FOV.max((half / 120.0).atan().to_degrees() * 2.0);
+                let away = (from - at).normalize_or(Vec3::Y);
+                (at + away * half / (fov.to_radians() / 2.0).tan(), fov)
+            }
+            None => (from, SKETCH_FOV),
+        };
+        let drawn = sketch::perspective(chunks, palette, (from, at), SKETCH_SIZE, fov);
+        let mut answer = picture(Some(drawn.jpeg()));
+        if answer["ok"] != true {
+            return answer;
+        }
+        answer["sketch"] = true.into();
+        if self.of_box {
+            return answer;
+        }
+        // told in words beside the image
+        let jpeg = answer[mcp::JPEG].take();
+        ok(json!({
+            "sketch": true,
+            "note": SKETCH_NOTE,
+            mcp::IMAGES: [{ "label": "sketch of the server", mcp::JPEG: jpeg }],
+        }))
+    }
 }
 
 /// An `act` under way: what it takes to answer it.
@@ -513,8 +590,8 @@ pub fn claude_system(
             }
             ClaudeOrder::Tell { .. } => {}
             ClaudeOrder::Picture { ticket, jpeg } if bridge.host() == Some(author) => {
-                if let Some((reply, _)) = bridge.looks.remove(&ticket) {
-                    reply.send(picture(jpeg));
+                if let Some(look) = bridge.looks.remove(&ticket) {
+                    look.reply.send(picture(jpeg));
                 }
             }
             ClaudeOrder::Picture { .. } => {}
@@ -944,7 +1021,16 @@ pub fn agent_requests_system(
                 for view in views::views_of(low, high) {
                     let (drawn, answer) = Reply::new();
                     let ticket = bridge.ticket();
-                    bridge.looks.insert(ticket, (drawn, Instant::now()));
+                    let mut look = Look::new(
+                        drawn,
+                        (
+                            Some(view.from.to_array()),
+                            Some(view.at.to_array()),
+                            Some(view.ortho),
+                        ),
+                    );
+                    look.of_box = true;
+                    bridge.looks.insert(ticket, look);
                     let look = ClaudeNews::Look {
                         ticket,
                         from: Some(view.from.to_array()),
@@ -1027,7 +1113,9 @@ pub fn agent_requests_system(
                     bridge.threads.activity(id, place);
                 }
                 let ticket = bridge.ticket();
-                bridge.looks.insert(ticket, (reply, Instant::now()));
+                bridge
+                    .looks
+                    .insert(ticket, Look::new(reply, (from, at, ortho)));
                 let look = ClaudeNews::Look {
                     ticket,
                     from,
@@ -1889,6 +1977,7 @@ pub fn agent_replies_system(
     mut bridge: ResMut<AgentBridge>,
     mut world_map: ResMut<ServerWorldMap>,
     time: Option<Res<ServerTime>>,
+    paths: Option<Res<GameFolderPaths>>,
 ) {
     // a call of `propose` waits for the player's choice only so long
     bridge.proposals.expire(Instant::now());
@@ -1959,19 +2048,29 @@ pub fn agent_replies_system(
             None => reply.send(ok(json!({}))),
         }
     }
-    let late = bridge
-        .looks
-        .iter()
-        .filter(|(_, (_, since))| since.elapsed() > PICTURE_TIME);
+    // the pictures the game did not draw in time: sketched by the server
+    let now = Instant::now();
+    let late = bridge.looks.iter();
+    let late = late.filter(|(_, look)| now.saturating_duration_since(look.since) > PICTURE_TIME);
     let late: Vec<u32> = late.map(|(ticket, _)| *ticket).collect();
-    for ticket in late {
-        if let Some((reply, _)) = bridge.looks.remove(&ticket) {
-            reply.send(error(
-                "the game of the player drew no picture in time: is its window hidden?",
-            ));
-        }
-    }
     let host = bridge.host();
+    let camera = host
+        .and_then(|host| world_map.players.get(&host))
+        .map(|player| player.camera_transform);
+    for ticket in late {
+        let Some(look) = bridge.looks.remove(&ticket) else {
+            continue;
+        };
+        let (Some(camera), Some(paths)) = (camera, paths.as_ref()) else {
+            look.reply.send(error("the player is not in the world"));
+            continue;
+        };
+        let palette = bridge
+            .palette
+            .get_or_insert_with(|| sketch::Palette::load(&paths.assets_folder_path));
+        let answer = look.sketch(&world_map.chunks, palette, camera);
+        look.reply.send(answer);
+    }
     for done in bridge.hands.take_finished() {
         let Some(Act { reply, before, .. }) = bridge.acts.remove(&done.ticket) else {
             continue;

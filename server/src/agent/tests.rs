@@ -3560,3 +3560,80 @@ while IFS= read -r line; do :; done
         }
     }
 }
+
+/// The pictures the game of the player does not draw, its window hidden: sketched by the server.
+#[cfg(unix)]
+mod sketches {
+    use std::time::Duration;
+
+    use serde_json::{json, Value};
+
+    use super::super::mcp::{IMAGES, JPEG};
+    use super::super::{AgentBridge, PICTURE_TIME};
+    use super::at_work::Desk;
+
+    /// The answer of `request` of the agent of `desk`, the game of the player drawing nothing:
+    /// once the server took it, its time to draw passes at once (its start moved back).
+    fn undrawn(desk: &mut Desk, request: Value) -> Value {
+        let agent = desk.start_agent();
+        let answer = desk.send(agent, request.clone());
+        for _ in 0..100 {
+            desk.app.update();
+            if !desk.app.world().resource::<AgentBridge>().looks.is_empty() {
+                break;
+            }
+        }
+        let mut bridge = desk.app.world_mut().resource_mut::<AgentBridge>();
+        assert!(!bridge.looks.is_empty(), "the game was asked no picture");
+        for look in bridge.looks.values_mut() {
+            look.since = look
+                .since
+                .checked_sub(PICTURE_TIME + Duration::from_secs(1))
+                .expect("an instant that far back");
+        }
+        desk.wait(answer, &request)
+    }
+
+    fn is_jpeg(base64: &Value) -> bool {
+        use base64::Engine;
+        let text = base64.as_str().unwrap_or_default();
+        let bytes = base64::engine::general_purpose::STANDARD.decode(text);
+        bytes.is_ok_and(|bytes| bytes.starts_with(&[0xff, 0xd8]))
+    }
+
+    /// The bug caught: with the window of the game hidden, a `look` waited and failed, and the
+    /// agent saw nothing of its work. Past the time the game has to draw it, the server sketches
+    /// the picture, and says that it is a sketch.
+    #[test]
+    fn a_look_the_game_does_not_draw_is_sketched_by_the_server_and_said_so() {
+        let mut desk = Desk::new("look at it");
+        let answer = undrawn(&mut desk, json!({ "op": "look" }));
+        assert_eq!(answer["ok"], true, "{answer}");
+        assert_eq!(answer["sketch"], true);
+        assert!(answer["note"].as_str().is_some_and(|note| !note.is_empty()));
+        let images = answer[IMAGES].as_array().expect("images");
+        assert!(
+            images.iter().all(|image| is_jpeg(&image[JPEG])),
+            "{images:?}"
+        );
+        assert!(!images.is_empty());
+    }
+
+    /// The same bug for `look_box`: each view the game does not draw is sketched, and the box
+    /// says so.
+    #[test]
+    fn a_box_the_game_does_not_draw_is_sketched_from_each_side() {
+        let mut desk = Desk::new("look at the box");
+        let request = json!({ "op": "look_box", "min": [-4, 0, -4], "max": [4, 6, 4] });
+        let answer = undrawn(&mut desk, request);
+        assert_eq!(answer["ok"], true, "{answer}");
+        assert_eq!(answer["sketch"], true);
+        let images = answer[IMAGES].as_array().expect("images");
+        let views = answer["views"].as_array().expect("views");
+        assert_eq!(images.len(), views.len());
+        assert!(
+            images.iter().all(|image| is_jpeg(&image[JPEG])),
+            "{images:?}"
+        );
+    }
+}

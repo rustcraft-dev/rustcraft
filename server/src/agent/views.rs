@@ -143,6 +143,10 @@ impl BoxLooks {
         let Gathering {
             key, reply, views, ..
         } = gathering;
+        // views the game did not draw, sketched by the server
+        let sketched = views
+            .iter()
+            .any(|(_, _, got)| got.as_ref().is_some_and(|got| got["sketch"] == true));
         let now: Vec<Kept> = views
             .into_iter()
             .filter_map(|(view, _, got)| {
@@ -174,6 +178,10 @@ impl BoxLooks {
             "views": views,
             "before": !before.is_empty(),
         });
+        if sketched {
+            answer["sketch"] = true.into();
+            answer["note"] = super::SKETCH_NOTE.into();
+        }
         answer[IMAGES] = Value::Array(images);
         reply.send(ok(answer));
         self.kept.push((key, now));
