@@ -219,7 +219,7 @@ mod tests {
                     .into_iter()
                     .map(|span| world.get::<TextSpan>(span).unwrap().0.clone())
                     .collect();
-                world.get::<Text>(line).unwrap().0.clone() + &spans
+                world.get::<Text>(line).unwrap().0.clone() + spans.as_str()
             })
             .collect()
     }

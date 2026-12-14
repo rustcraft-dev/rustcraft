@@ -82,6 +82,8 @@ postcard = { version = "1", default-features = false }
 profiling = "1.0"
 rand = "0.8.5"
 rapier3d = "0.36"
+# The scripts of the agents of /claude (`server/src/agent/script.rs`)
+rhai = { version = "1.27", features = ["serde"] }
 ron = "0.6"
 rustix = "1.1"
 serde = "1.0.210"

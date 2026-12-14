@@ -687,7 +687,7 @@ fn threads_words(integrated: bool) -> String {
         );
     }
     let cores = std::thread::available_parallelism().map_or(0, |n| n.get());
-    words + &format!(" ({cores} logical cores)")
+    words + format!(" ({cores} logical cores)").as_str()
 }
 
 /// The lines of the session: build, system, GPU, window, settings, world.

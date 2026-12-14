@@ -226,7 +226,7 @@ fn a_marked_villager_aimed_at_glows_and_says_what_a_right_click_does() {
         .unwrap()
         .0
         .clone();
-    assert_eq!(key + &prompt, "[Right click] Talk");
+    assert_eq!(key + prompt.as_str(), "[Right click] Talk");
     h.snapshot("npc_aimed");
 }
 

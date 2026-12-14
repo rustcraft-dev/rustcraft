@@ -353,7 +353,7 @@ mod tests {
             .world_mut()
             .query_filtered::<&TextSpan, With<marks::HintPrompt>>();
         let prompt = prompts.single(app.world()).unwrap().0.clone();
-        assert_eq!(key + &prompt, "[Right click] Talk");
+        assert_eq!(key + prompt.as_str(), "[Right click] Talk");
         assert_eq!(hint_text(&mark).1, "Talk");
 
         app.insert_resource(AimedMark(None));
