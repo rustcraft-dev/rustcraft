@@ -218,6 +218,62 @@ export async function fetchRepoState(): Promise<RepoState> {
 	return state;
 }
 
+const CHECKS_KEY = 'rustcraft-main-checks-v1';
+
+/** How main's checks stand: its workflows' last finished runs, and those running. */
+export interface Checks {
+	tone: 'good' | 'bad' | 'busy';
+	failed: number;
+	running: number;
+	total: number;
+}
+
+/** How main's checks stand from its workflows, or `null` without a run. */
+export function checksOf(list: Workflow[]): Checks | null {
+	if (!list.length) return null;
+	const ends = list
+		.map((w) =>
+			w.runs.find(
+				(r) => r.status === 'completed' && r.conclusion !== 'cancelled' && r.conclusion !== 'skipped'
+			)
+		)
+		.filter((r): r is Run => !!r);
+	const failed = ends.filter((r) =>
+		['failure', 'timed_out', 'startup_failure'].includes(r.conclusion ?? '')
+	).length;
+	const running = list.filter((w) => w.runs[0].status !== 'completed').length;
+	const tone = failed ? 'bad' : running ? 'busy' : 'good';
+	return { tone, failed, running, total: list.length };
+}
+
+/**
+ * How main's checks stand, for the pill of `/code/`: from the state `/repo/` keeps when it is
+ * recent, else from the one request of the runs (kept 5 minutes too). `null` when GitHub could not
+ * be read.
+ */
+export async function fetchMainChecks(): Promise<Checks | null> {
+	const full = cached();
+	if (full?.workflows) return checksOf(full.workflows);
+	try {
+		const kept = JSON.parse(sessionStorage.getItem(CHECKS_KEY) ?? 'null') as {
+			read: number;
+			checks: Checks | null;
+		} | null;
+		if (kept && Date.now() - kept.read < CACHE_MS) return kept.checks;
+	} catch {
+		// nothing kept
+	}
+	const runs = await ask('/actions/runs?branch=main&per_page=40&exclude_pull_requests=true');
+	if (!runs.ok) return null;
+	const checks = checksOf(workflows(runs.value));
+	try {
+		sessionStorage.setItem(CHECKS_KEY, JSON.stringify({ read: Date.now(), checks }));
+	} catch {
+		// the next load asks again
+	}
+	return checks;
+}
+
 /** The time between two instants given as text, in seconds; 0 when one is missing. */
 export function seconds(from: string, to: string | number): number {
 	const a = Date.parse(from);

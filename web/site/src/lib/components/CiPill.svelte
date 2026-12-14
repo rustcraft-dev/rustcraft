@@ -1,0 +1,72 @@
+<!--
+	How main's checks stand, as a pill at the end of the title of `/code/`: green when every workflow
+	passed its last run, orange while one runs, red when one failed. Leads to `/repo/`, which lists
+	them. Nothing while GitHub has not answered.
+-->
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { fetchMainChecks, type Checks } from '#lib/github.ts';
+
+	let checks = $state<Checks | null>(null);
+	onMount(() => {
+		fetchMainChecks().then((found) => (checks = found));
+	});
+
+	const word = $derived(
+		!checks
+			? ''
+			: checks.tone === 'bad'
+				? `CI of main: ${checks.failed} of ${checks.total} failed`
+				: checks.tone === 'busy'
+					? 'CI of main: running'
+					: 'CI of main: green'
+	);
+</script>
+
+{#if checks}
+	<a class="pill {checks.tone}" href="/repo/" title="The checks of main, on the Repository tab"
+		><span class="dot" aria-hidden="true"></span>{word}</a
+	>
+{/if}
+
+<style>
+	/* The pill of the mockup: a tinted ground, a square dot, Rubik 12 px */
+	.pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		height: 24px;
+		padding: 0 10px;
+		font: 500 13px var(--font-text);
+		white-space: nowrap;
+		text-decoration: none;
+	}
+	.dot {
+		width: 7px;
+		height: 7px;
+	}
+	.good {
+		background: var(--ok-bg);
+		color: var(--ok);
+	}
+	.good .dot {
+		background: var(--ok-dot);
+	}
+	.busy {
+		background: var(--warn-bg);
+		color: var(--warn);
+	}
+	.busy .dot {
+		background: var(--warn-dot);
+	}
+	.bad {
+		background: var(--danger-bg);
+		color: var(--danger);
+	}
+	.bad .dot {
+		background: var(--danger-dot);
+	}
+	.pill:hover {
+		filter: brightness(1.15);
+	}
+</style>

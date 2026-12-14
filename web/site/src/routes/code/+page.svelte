@@ -3,6 +3,7 @@
 	// while the page is shown: the file is written again every 2 minutes.
 	import { onMount } from 'svelte';
 	import { DISCORD, REPO, SITE, WIKI } from '$ui/links.ts';
+	import CiPill from '#lib/components/CiPill.svelte';
 	import CodeTabs from '#lib/components/CodeTabs.svelte';
 	import TimeChart from '#lib/components/TimeChart.svelte';
 	import { ago, big, fetchCodebase, num, short, type Codebase, type Day } from '#lib/codebase.ts';
@@ -136,6 +137,7 @@
 	title="Code"
 	description="The repository in numbers, as it is on main, read again every two minutes."
 >
+	{#snippet state()}<CiPill />{/snippet}
 	<a class="btn sm" href={REPO}>The code on GitHub ↗</a>
 	<a class="btn sm" href="#contribute">Contribute</a>
 </CodeTabs>

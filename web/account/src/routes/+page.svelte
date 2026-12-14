@@ -17,22 +17,8 @@
 		type AccountPage,
 		type FriendsView
 	} from '#lib/account.ts';
+	import { SKINS } from '$ui/face.ts';
 
-	// The skins of the game (`assets/graphics/skins`), copied to this site's `static/skins`.
-	const SKINS = [
-		'Wanderer',
-		'Miner',
-		'Gardener',
-		'Sailor',
-		'Scholar',
-		'Ranger',
-		'Smith',
-		'Baker',
-		'Guard',
-		'Courier',
-		'Healer',
-		'Fisher'
-	];
 	/** How often the friends are read again while the page shows, as the game's panel does. */
 	const FRIENDS_EVERY_MS = 20_000;
 

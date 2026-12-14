@@ -11,6 +11,8 @@
 	import title from './assets/title.png';
 	import Icon from './Icon.svelte';
 	import StatusPill from './StatusPill.svelte';
+	import { onMount } from 'svelte';
+	import { FACE_CHANGED, fetchFace, type Face } from './face.ts';
 	import { ACCOUNT, NAV, STATUS, linkHref, sitePath, type NavKey } from './links.ts';
 
 	let {
@@ -29,6 +31,14 @@
 	} = $props();
 
 	let open = $state(false);
+	// The player signed in, whose head stands for the account; a frame with an icon until then.
+	let face = $state<Face | null>(null);
+	onMount(() => {
+		const read = () => fetchFace().then((found) => (face = found));
+		read();
+		window.addEventListener(FACE_CHANGED, read);
+		return () => window.removeEventListener(FACE_CHANGED, read);
+	});
 </script>
 
 <svelte:window onkeydown={(event) => event.key === 'Escape' && (open = false)} />
@@ -57,9 +67,12 @@
 			<a
 				class="face"
 				href="{ACCOUNT}/"
-				title="Your account"
-				aria-label="Your account"
-				aria-current={current === 'account' ? 'page' : undefined}><Icon name="user" /></a
+				title={face ? `${face.name}, your account` : 'Your account'}
+				aria-label={face ? `${face.name}, your account` : 'Your account'}
+				aria-current={current === 'account' ? 'page' : undefined}
+				>{#if face}<span class="head" style:background-image="url({face.skin})"></span>{:else}<Icon
+						name="user"
+					/>{/if}</a
 			>
 			<a
 				class="btn primary download"
@@ -151,6 +164,13 @@
 		border: 2px solid var(--line);
 		background: var(--surface-2);
 		color: var(--fg-2);
+	}
+	/* The front of the head, from the skin's 64x64 layout (8 pixels at 8, 8): 3.5 times over */
+	.head {
+		width: 28px;
+		height: 28px;
+		background: no-repeat -28px -28px / 224px auto;
+		image-rendering: pixelated;
 	}
 	.face:hover {
 		border-color: var(--line-hover);

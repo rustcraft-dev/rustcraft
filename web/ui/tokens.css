@@ -74,12 +74,12 @@
 	--border: 2px;
 	--bevel-top: 2px;
 	--bevel-bottom: 3px;
-	--font-page-title: 40px;
-	--font-block-title: 22px;
-	--font-button: 16px;
-	--font-label: 14px;
-	--font-text: 15px;
-	--font-detail: 12px;
+	--size-page-title: 40px;
+	--size-block-title: 22px;
+	--size-button: 16px;
+	--size-label: 14px;
+	--size-text: 15px;
+	--size-detail: 12px;
 
 	/* Fonts */
 	--font-display: 'Pixelify Sans', ui-monospace, monospace;

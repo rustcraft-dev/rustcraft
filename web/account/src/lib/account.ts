@@ -2,6 +2,8 @@
 // hub's cookie: `credentials: 'include'`, and the header the hub asks of every change.
 
 export const HUB = 'https://hub.rustcraft.dev';
+import { faceChanged } from '$ui/face.ts';
+
 const HEADER = { 'X-Rustcraft-Account': '1' };
 
 /**
@@ -148,6 +150,7 @@ export async function fetchAccount(): Promise<AccountPage | null> {
 
 export async function logIn(username: string, password: string): Promise<void> {
 	await call('POST', '/v1/account/session', { username, password });
+	faceChanged();
 }
 
 /**
@@ -156,12 +159,14 @@ export async function logIn(username: string, password: string): Promise<void> {
  */
 export async function signUp(username: string, password: string): Promise<string> {
 	const created = await (await call('POST', '/v1/account/signup', { username, password })).json();
+	faceChanged();
 	return created.recovery_code;
 }
 
 /** Ends the session on the hub and clears its cookie. */
 export async function logOut(): Promise<void> {
 	await call('DELETE', '/v1/account/session');
+	faceChanged();
 }
 
 /**

@@ -22,7 +22,7 @@
 		tabs,
 		value = $bindable(),
 		label,
-		color = 'var(--mode-official)',
+		color = 'var(--accent)',
 		onchange,
 		children
 	}: {
@@ -31,7 +31,7 @@
 		value?: string;
 		/** The accessible name of the tablist. */
 		label: string;
-		/** The line under the chosen tab: its page's mode color. */
+		/** The line under the chosen tab: the accent, as everywhere in Braise. */
 		color?: string;
 		onchange?: (id: string) => void;
 		children?: Snippet<[string]>;
@@ -87,39 +87,39 @@
 {/if}
 
 <style>
+	/* The tabs of Braise, as in the launcher and the site: Pixelify Sans, underlined in orange */
 	.tablist {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 4px;
-		border-bottom: 1px solid var(--line);
+		gap: 0 28px;
+		border-bottom: 1px solid var(--line-soft);
 	}
 	button {
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
 		min-height: 40px;
-		padding: 0 14px;
+		padding: 3px 2px 0;
 		border: 0;
-		border-bottom: 2px solid transparent;
+		border-bottom: 3px solid transparent;
 		margin-bottom: -1px;
 		background: transparent;
-		color: var(--muted);
-		font: inherit;
-		font-family: var(--display);
-		font-weight: 500;
+		color: var(--fg-2);
+		font: 400 1rem var(--display);
+		white-space: nowrap;
 		cursor: pointer;
 	}
 	button:hover {
-		color: var(--fg);
+		color: var(--fg-strong);
+		border-bottom-color: var(--line);
 	}
 	button[aria-selected='true'] {
 		border-bottom-color: var(--tab-line);
 		color: var(--fg-strong);
-		font-weight: 600;
 	}
 	.count {
-		color: var(--muted);
-		font-weight: 500;
+		color: var(--faint);
+		font: 0.75rem var(--body);
 	}
 	.tabpanel {
 		display: flex;

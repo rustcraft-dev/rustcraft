@@ -2,7 +2,9 @@
 """Writes the tokens of Braise, the look of every product of Rustcraft, from their one source,
 `assets/ui/braise.toml`, into the files that use them:
 
-- `web/ui/tokens.css`: the custom properties between the `braise:begin` and `braise:end` markers;
+- `web/ui/tokens.css`: the custom properties between the `braise:begin` and `braise:end` markers,
+  and the same block in the pages that cannot import it: `web/admin/src/app.css` (the admin is
+  built apart from `web/ui`) and `web/play/index.html` (plain HTML);
 - `launcher/src/ui/theme.rs`: the module `c`, between the same markers;
 - `assets/ui/theme.ron`: the theme of the game, whole.
 
@@ -21,6 +23,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "assets/ui/braise.toml"
 CSS = ROOT / "web/ui/tokens.css"
+# The copies of the CSS block, in pages that cannot import web/ui/tokens.css.
+CSS_COPIES = [ROOT / "web/admin/src/app.css", ROOT / "web/play/index.html"]
 RUST = ROOT / "launcher/src/ui/theme.rs"
 RON = ROOT / "assets/ui/theme.ron"
 
@@ -64,7 +68,7 @@ def css_block(data: dict) -> str:
             continue
         out.append(f"\t--{name}: {value}px;")
     for name, value in sizes["font"].items():
-        out.append(f"\t--font-{name}: {value}px;")
+        out.append(f"\t--size-{name}: {value}px;")
     out.append("")
     out.append("\t/* Fonts */")
     for name, value in data["font"].items():
@@ -156,6 +160,10 @@ def main() -> int:
         RUST: replace_block(RUST.read_text(), rust_block(data), "// braise:begin", "// braise:end", RUST),
         RON: ron_file(data),
     }
+    for copy in CSS_COPIES:
+        wanted[copy] = replace_block(
+            copy.read_text(), css_block(data), "/* braise:begin", "/* braise:end */", copy
+        )
     stale = []
     for path, text in wanted.items():
         if not path.exists() or path.read_text() != text:

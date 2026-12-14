@@ -65,7 +65,7 @@
 				{/each}
 			</div>
 		</PageHeader>
-		<Tabs label="Performance" {tabs} value={current} color="var(--mode-perf)" onchange={open}>
+		<Tabs label="Performance" {tabs} value={current} onchange={open}>
 			{#snippet children()}
 				<div class="tab">{@render pageContent()}</div>
 			{/snippet}

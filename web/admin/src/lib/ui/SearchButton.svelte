@@ -18,23 +18,26 @@
 </button>
 
 <style>
+	/* A sunken field of Braise: the darkest ground, a 2px line, Rubik */
 	.search {
 		display: flex;
 		align-items: center;
 		gap: 10px;
-		min-height: 40px;
-		padding: 0 12px;
+		width: 260px;
+		max-width: 100%;
+		height: 36px;
+		padding: 0 10px;
 		border: 2px solid var(--line);
 		border-radius: 0;
-		background: var(--surface);
-		color: var(--muted);
-		font: inherit;
-		font-family: var(--display);
+		background: var(--side);
+		box-shadow: inset 0 2px #0006;
+		color: var(--faint);
+		font: 0.875rem var(--body);
 		cursor: pointer;
 	}
 	.search:hover {
-		border-color: var(--line-strong);
-		color: var(--fg);
+		border-color: var(--line-hover);
+		color: var(--fg-2);
 	}
 	.search svg {
 		flex: none;
@@ -49,15 +52,15 @@
 	}
 	.compact {
 		width: 100%;
-		min-height: 36px;
+		height: 34px;
 		font-size: 0.8125rem;
 	}
 	kbd {
 		flex: none;
-		padding: 1px 6px;
-		border: 2px solid var(--line);
+		padding: 0 6px;
+		border: 1px solid var(--line-strong);
+		background: var(--surface-2);
 		color: var(--fg-2);
-		font-family: var(--mono);
-		font-size: 0.6875rem;
+		font: 0.75rem var(--display);
 	}
 </style>

@@ -48,11 +48,17 @@
 </header>
 
 <style>
+	/* The head of a page, as the mockup draws the admin's: the title in Pixelify Sans, the search
+	   field and the actions at the right */
 	.page-header {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 12px 16px;
+	}
+	h1 {
+		font-weight: 600;
+		color: var(--fg-strong);
 	}
 	.text {
 		flex: 1 1 320px;
