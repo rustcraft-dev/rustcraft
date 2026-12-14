@@ -63,6 +63,10 @@ pub enum ClaudeNews {
     /// The goal a body of Claude plays by itself (`body_goal`), told whole each time it changes;
     /// none once no body plays one. The game shows it as a quest card.
     Quest(Option<Box<Quest>>),
+    /// An edit Claude proposes and the player accepts or refuses (`propose`), told when it is
+    /// proposed; none once decided. The game draws each variant as a hologram, side by side,
+    /// and sends the choice back (`ClaudeOrder::Choose`).
+    Proposal(Option<Box<Proposal>>),
     /// The blocks a body of Claude still lays for its build (`body_build`), told when it starts
     /// one; none once it ended. The game draws them as ghosts, and hides each one laid.
     Ghost(Vec<GhostCell>),
@@ -280,6 +284,53 @@ pub enum ClaudeOrder {
     /// The player takes its hand back from Claude (a key or a click of its own while Claude held
     /// it, `ClaudeNews::Piloting`): Claude stops playing it at once, and is told.
     TakeBack,
+    /// The player's answer to the proposal `proposal` (`ClaudeNews::Proposal`): the index of the
+    /// variant accepted, or none when refused.
+    Choose { proposal: u32, variant: Option<u8> },
+}
+
+/// The most variants of a proposal.
+pub const PROPOSAL_VARIANTS: usize = 3;
+/// The most cells of a variant told.
+pub const PROPOSAL_CELLS: usize = 4096;
+
+/// An edit Claude proposes, in one to `PROPOSAL_VARIANTS` variants.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+pub struct Proposal {
+    pub id: u32,
+    /// What it is, in a few words.
+    pub about: String,
+    pub variants: Vec<ProposalVariant>,
+}
+
+/// A variant of a proposal: where it is drawn, and the cells it changes.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+pub struct ProposalVariant {
+    pub label: String,
+    /// How far from its place its hologram is drawn, beside the others: accepted, it is built
+    /// at its place.
+    pub offset: [i32; 3],
+    pub cells: Vec<ProposedCell>,
+}
+
+/// A cell a variant changes, at its place.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProposedCell {
+    pub at: [i32; 3],
+    /// The block it puts there; none takes the block away.
+    pub block: Option<crate::world::BlockId>,
+    pub change: CellChange,
+}
+
+/// What a variant does to a cell, beside what the world holds there.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CellChange {
+    /// A block where there is none.
+    Added,
+    /// The block there taken away.
+    Removed,
+    /// Another block in place of the one there.
+    Replaced,
 }
 
 impl FeatureCodec for ClaudeNews {

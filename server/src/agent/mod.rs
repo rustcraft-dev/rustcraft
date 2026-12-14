@@ -42,6 +42,7 @@ mod land_tests;
 pub mod mcp;
 pub mod memory;
 pub mod plan;
+pub mod propose;
 pub mod roads;
 pub mod roles;
 pub mod scatter;
@@ -71,6 +72,7 @@ use rand::Rng;
 use serde_json::{json, Value};
 use shared::claude::{
     ActivityKind, ClaudeNews, ClaudeOrder, ThreadId, MAIN_THREAD, MESSAGE_CHARS, PICTURE_BYTES,
+    PROPOSAL_VARIANTS,
 };
 use shared::features::FeatureCodec;
 use shared::messages::{
@@ -166,6 +168,10 @@ pub struct AgentBridge {
     script_calls: Vec<Call>,
     /// The scripts that did their work, named, by thread: kept in the library once checked.
     candidates: Vec<(Option<ThreadId>, skills::Candidate)>,
+    /// The edit proposed to the player (`propose`), shown until they choose.
+    proposals: propose::Proposals,
+    /// The choices of the player to tell the threads whose calls no longer waited.
+    proposals_told: Vec<(Option<ThreadId>, String)>,
 }
 
 /// An `act` under way: what it takes to answer it.
@@ -354,6 +360,7 @@ impl AgentBridge {
         self.acts.clear();
         self.looks.clear();
         self.waits.clear();
+        self.proposals.clear();
     }
 
     /// Stops the thread `id` where it is, and what it does with the hands of its player;
@@ -510,6 +517,16 @@ pub fn claude_system(
                 }
             }
             ClaudeOrder::TakeBack => {}
+            ClaudeOrder::Choose { proposal, variant } if bridge.host() == Some(author) => {
+                choose(
+                    bridge,
+                    &mut world_map,
+                    &mut server,
+                    author,
+                    (proposal, variant),
+                );
+            }
+            ClaudeOrder::Choose { .. } => {}
         }
     }
     if let Some(link) = bridge.link.as_ref() {
@@ -528,6 +545,18 @@ pub fn claude_system(
         }
         if bridge.bodies.take_taken_back() {
             let told = bridge.threads.tell_claude(TAKEN_BACK, &desk);
+            if let Err(failure) = told {
+                tell_lang(&mut server, host, failure.lang());
+            }
+        }
+        // the choices of proposals whose calls no longer waited
+        for (thread, line) in std::mem::take(&mut bridge.proposals_told) {
+            let told = match thread {
+                Some(id) if id != MAIN_THREAD && bridge.threads.is_working(id) => {
+                    bridge.threads.tell_thread(id, &line, &desk)
+                }
+                _ => bridge.threads.tell_claude(&line, &desk),
+            };
             if let Err(failure) = told {
                 tell_lang(&mut server, host, failure.lang());
             }
@@ -969,6 +998,51 @@ pub fn agent_requests_system(
                 ),
                 Err(why) => reply.send(error(why)),
             },
+            Request::Propose { about, variants } => {
+                let edits: Result<Vec<(String, CellEdit)>, String> = variants
+                    .iter()
+                    .enumerate()
+                    .map(|(index, variant)| {
+                        let label = variant
+                            .label
+                            .clone()
+                            .unwrap_or_else(|| format!("variant {}", index + 1));
+                        match api::cell_edit(
+                            chunks,
+                            &variant.palette,
+                            &variant.cells,
+                            &variant.shapes,
+                        ) {
+                            Ok(mut edit) => {
+                                edit.complete();
+                                Ok((label, edit))
+                            }
+                            Err(why) => Err(format!("{label}: {why}")),
+                        }
+                    })
+                    .collect();
+                match edits {
+                    Err(why) => reply.send(error(why)),
+                    Ok(edits) if edits.is_empty() || edits.len() > PROPOSAL_VARIANTS => {
+                        reply.send(error(format!("give 1 to {PROPOSAL_VARIANTS} `variants`")))
+                    }
+                    Ok(edits) if edits.iter().all(|(_, edit)| edit.is_empty()) => {
+                        reply.send(error("the variants change nothing"))
+                    }
+                    Ok(edits) => {
+                        let across = player.camera_transform.right().as_vec3();
+                        let about = about.unwrap_or_else(|| "a proposal".to_string());
+                        let news = bridge
+                            .proposals
+                            .propose(chunks, thread, about, edits, across, reply);
+                        tell_news(
+                            &mut server,
+                            host,
+                            ClaudeNews::Proposal(Some(Box::new(news))),
+                        );
+                    }
+                }
+            }
             Request::Terraform(order) => {
                 let nature = sky.nature();
                 let mut land = land::Land::new(chunks);
@@ -1509,6 +1583,47 @@ fn order_edit(
         .order_cells(host, edit, Origin::Agent(ticket));
 }
 
+/// Carries out the player's choice of the proposal shown: the variant accepted built as one
+/// edit of the player (one step of its undo), the hologram taken away, and Claude told, by the
+/// answer of its call if it still waits, else by a line of its thread.
+fn choose(
+    bridge: &mut AgentBridge,
+    world_map: &mut ServerWorldMap,
+    server: &mut RenetServer,
+    host: PlayerId,
+    (proposal, variant): (u32, Option<u8>),
+) {
+    let Some(decision) = bridge.proposals.choose(proposal, variant) else {
+        return;
+    };
+    tell_news(server, host, ClaudeNews::Proposal(None));
+    let line = decision.line();
+    let propose::Decision {
+        id,
+        thread,
+        reply,
+        accepted,
+        ..
+    } = decision;
+    let waited = reply.is_some();
+    // a call no longer waiting is told by a line: its answer goes nowhere
+    let reply = reply.unwrap_or_else(|| Reply::new().0);
+    match accepted {
+        Some((label, edit)) => {
+            let told = json!({ "proposal": id, "accepted": label });
+            order_edit(bridge, world_map, (host, thread), reply, (edit, told));
+        }
+        None => reply.send(ok(json!({
+            "proposal": id,
+            "refused": true,
+            "state": "the player refused every variant: nothing was built",
+        }))),
+    }
+    if !waited {
+        bridge.proposals_told.push((thread, line));
+    }
+}
+
 /// The answer to `look`: the picture the game drew, which the MCP endpoint gives as an image.
 fn picture(jpeg: Option<Vec<u8>>) -> Value {
     match jpeg {
@@ -1722,6 +1837,8 @@ pub fn agent_replies_system(
     mut world_map: ResMut<ServerWorldMap>,
     time: Option<Res<ServerTime>>,
 ) {
+    // a call of `propose` waits for the player's choice only so long
+    bridge.proposals.expire(Instant::now());
     // the orders of the bodies Claude plays, for their pilots' next inputs
     let host = bridge.host();
     let memory_dir = bridge

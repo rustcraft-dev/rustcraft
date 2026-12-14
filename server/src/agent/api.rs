@@ -73,6 +73,13 @@ pub enum Request {
         #[serde(default)]
         shapes: Vec<ShapeOrder>,
     },
+    /// Shows the player an edit as a hologram, in 1 to 3 variants, for them to accept one,
+    /// built then as one edit, or refuse them (`super::propose`).
+    Propose {
+        #[serde(default)]
+        about: Option<String>,
+        variants: Vec<super::propose::VariantOrder>,
+    },
     /// Reshapes the ground of a zone, as one edit (`super::terraform`).
     Terraform(Terraform),
     /// Lays a road, a bridge or a tunnel between points, as one edit (`super::roads`).

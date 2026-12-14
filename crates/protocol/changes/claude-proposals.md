@@ -1,0 +1,1 @@
+`ClaudeNews` (the feature `rustcraft:claude`) gains `Proposal`, an edit Claude proposes in one to three variants (each its label, the offset its hologram is drawn at, and the cells it adds, removes or replaces), and `ClaudeOrder` gains `Choose`, the player's answer to it: the variant accepted, or none.

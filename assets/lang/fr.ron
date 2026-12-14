@@ -21,6 +21,8 @@
     "claude.plan.count": "{done}/{all} faites",
     "claude.plan.title": "Plan",
     "claude.progress": "Avancement",
+    "claude.proposal.hint": "1–{count} : choisir · Entrée : accepter · Échap : refuser",
+    "claude.proposal.title": "Claude propose",
     "claude.quest.choice": "attend ton choix",
     "claude.quest.detour": "d’abord : {need}",
     "claude.quest.food": "Faim",

@@ -387,7 +387,8 @@ impl ClaudeThreads {
             ClaudeNews::Piloting(_)
             | ClaudeNews::Pilot(_)
             | ClaudeNews::Quest(_)
-            | ClaudeNews::Ghost(_) => {}
+            | ClaudeNews::Ghost(_)
+            | ClaudeNews::Proposal(_) => {}
         }
         self.time_steps(now);
     }

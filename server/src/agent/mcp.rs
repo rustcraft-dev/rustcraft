@@ -150,6 +150,7 @@ pub fn tools(thread: Option<ThreadId>) -> Vec<Value> {
     }
     if thread.is_some() {
         tools.push(super::body::team_board_tool());
+        tools.push(super::propose::tool(shape()));
     }
     // those who work in the world write scripts of their work; Claude hands it to them
     if thread != Some(MAIN_THREAD) {
