@@ -184,6 +184,13 @@ brp seconds="240" *args="": create-game-folders (build-mods "--play")
 claude-traces *args:
     python3 tools/dev/claude_traces.py {{args}}
 
+# The bench of /claude (server/src/agent/bench/, docs/how-to/run-the-claude-bench.md): requests
+# typed in a generated world with the Claude Code of the computer, scored on their goal, time,
+# tokens and a judge's look at pictures of the work. CASES: ids or tags by commas (all if empty);
+# MODEL: every part's; JUDGE: the judge's. Writes target/claude-bench/<date>/report.md.
+claude-bench cases="" model="" judge="":
+    CLAUDE_BENCH_CASES="{{cases}}" CLAUDE_BENCH_MODEL="{{model}}" CLAUDE_BENCH_JUDGE_MODEL="{{judge}}" tools/dev/cargo.sh test -p server --lib agent::bench::claude_bench -- --ignored --nocapture --exact 2>&1 | grep -E '^BENCH|^\||panicked|test result' || true
+
 # The arena of the bodies of Claude (server/src/agent/brain/arena.rs): whole games a body plays
 # by itself on a generated world of a fixed seed, a diamond from nothing, three nights alive, a
 # first pickaxe. Long; one line `ARENA <challenge>: ...` each (reached, ticks, deaths, food,

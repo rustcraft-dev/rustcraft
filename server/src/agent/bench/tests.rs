@@ -1,0 +1,157 @@
+use std::path::{Path, PathBuf};
+
+use shared::world::{BlockId, ItemId};
+
+use super::judge::read_verdict;
+use super::*;
+
+/// The bug caught: a request of the bench checks a block or an item the game does not have, and
+/// can never be reached.
+#[test]
+fn every_check_of_the_bench_names_blocks_and_items_of_the_game() {
+    let cases = cases().expect("cases.ron reads");
+    let blocks: Vec<&str> = BlockId::all().filter_map(BlockId::name).collect();
+    let items: Vec<String> = ItemId::all().map(|item| item.name()).collect();
+    let mut ids = Vec::new();
+    for case in &cases {
+        assert!(!ids.contains(&&case.id), "{} twice", case.id);
+        ids.push(&case.id);
+        assert!(!case.checks.is_empty(), "{}: no check", case.id);
+        for check in &case.checks {
+            match check {
+                Check::Laid { block, .. } => assert!(
+                    blocks.iter().any(|name| name.contains(block.as_str())),
+                    "{}: no block holds {block}",
+                    case.id
+                ),
+                Check::Holds { item, .. } => {
+                    assert!(items.contains(item), "{}: no item {item}", case.id)
+                }
+                Check::HoldsLike { text, .. } => assert!(
+                    items.iter().any(|name| name.contains(text.as_str())),
+                    "{}: no item holds {text}",
+                    case.id
+                ),
+                _ => {}
+            }
+        }
+    }
+    // a tag picks its requests, an id its own
+    let smoke = pick(cases.clone(), &["smoke".to_string()]);
+    assert!(!smoke.is_empty() && smoke.len() < cases.len());
+    let first = ids[0].to_string();
+    let one = pick(cases, &[first]);
+    assert_eq!(one.len(), 1);
+}
+
+#[test]
+fn the_verdict_of_the_judge_is_read_from_its_json_even_in_a_fence() {
+    let verdict = read_verdict(
+        "Here:\n```json\n{\"score\": 6.5, \"reason\": \"ok\", \"faults\": [\"no door\"]}\n```",
+    )
+    .unwrap();
+    assert_eq!((verdict.score, verdict.faults.len()), (6.5, 1));
+    assert!(read_verdict("no idea").is_err());
+    assert!(read_verdict("{\"reason\": \"no score\"}").is_err());
+}
+
+/// A stand-in for `claude` in `dir`: in a thread (with `--mcp-config`), each message has it call
+/// the bridge's `command` with a `/fill` of planks beside the player, over curl as Claude Code
+/// would, and end with its tokens; without, it is the judge, and gives its mark in a fence.
+fn building_claude(dir: &Path) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let script = dir.join("claude");
+    let text = r#"#!/bin/sh
+config=""
+while [ $# -gt 0 ]; do
+  case $1 in --mcp-config) config=$2 ;; esac
+  shift
+done
+if [ -z "$config" ]; then
+  cat > /dev/null
+  echo '{"type":"result","is_error":false,"result":"```json\n{\"score\": 7, \"reason\": \"a box of planks\", \"faults\": [\"no roof\"]}\n```","total_cost_usd":0.001,"usage":{"input_tokens":5,"output_tokens":20}}'
+  exit 0
+fi
+url=$(sed -e 's/.*"url":"\([^"]*\)".*/\1/' "$config")
+token=$(sed -e 's/.*Bearer \([0-9a-f]*\).*/\1/' "$config")
+while IFS= read -r line; do
+  echo '{"type":"system","subtype":"init","session_id":"s-1"}'
+  printf '%s\n' "$line" | sed 's/^{/{"isReplay":true,/'
+  echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__rustcraft__command","input":{"line":"/fill ~2 ~ ~2 ~6 ~4 ~6 oak_planks"}}]}}'
+  curl -s "$url" -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+    -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"command","arguments":{"line":"/fill ~2 ~ ~2 ~6 ~4 ~6 oak_planks"}}}' > /dev/null
+  echo '{"type":"user","message":{"content":[{"type":"tool_result","content":"filled"}]}}'
+  echo '{"type":"assistant","message":{"content":[{"type":"text","text":"Built."}]}}'
+  echo '{"type":"result","is_error":false,"duration_ms":10,"num_turns":2,"result":"Built.","total_cost_usd":0.002,"usage":{"input_tokens":10,"output_tokens":30}}'
+done
+"#;
+    std::fs::write(&script, text).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    script
+}
+
+/// The bug caught: the bench lost what a run did: its checks read nothing of the world, the
+/// judge was not asked or not read, the tokens of the threads or the report went missing.
+#[test]
+fn a_request_of_the_bench_is_checked_on_the_world_judged_and_reported() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = Options {
+        program: Some(building_claude(dir.path())),
+        model: None,
+        judge_model: None,
+        judge: true,
+        inspection: false,
+        speed: 0.0,
+        land: Land::Flat,
+        out: dir.path().join("out"),
+        assets: Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets"),
+    };
+    let case = Case {
+        id: "box".into(),
+        tags: Vec::new(),
+        prompt: "a box of planks beside me".into(),
+        brief: Some("a box of planks".into()),
+        mode: Mode::Creative,
+        time: TimeOfDay::Noon,
+        checks: vec![
+            Check::Laid {
+                block: "planks".into(),
+                min: 20,
+            },
+            Check::Answered,
+            // never true: the score tells the share of the checks held
+            Check::Unchanged,
+        ],
+        minutes: 2.0,
+        ticks: 0,
+        until_checks: false,
+    };
+    let outcomes = run(&[case], &options);
+    let outcome = &outcomes[0];
+    assert!(outcome.error.is_none(), "{outcome:?}");
+    let held: Vec<bool> = outcome.checks.iter().map(|checked| checked.ok).collect();
+    assert_eq!(held, [true, true, false], "{outcome:?}");
+    assert!(!outcome.reached);
+    let verdict = outcome.judge.as_ref().expect("the judge looked");
+    assert!(verdict.score > 0.0 && !verdict.faults.is_empty());
+    // a part of the checks and the judge's mark
+    assert!(
+        outcome.score > 0.0 && outcome.score < 100.0,
+        "{}",
+        outcome.score
+    );
+    assert!(outcome.tokens > 0 && outcome.calls > 0, "{outcome:?}");
+    let out = &options.out;
+    for file in [
+        "report.json",
+        "report.md",
+        "box/top.jpg",
+        "box/south-east.jpg",
+        "box/trace.jsonl",
+    ] {
+        assert!(out.join(file).exists(), "{file}");
+    }
+    let report: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(out.join("report.json")).unwrap()).unwrap();
+    assert_eq!(report["cases"][0]["id"], "box");
+}

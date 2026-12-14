@@ -27,6 +27,7 @@
 
 pub mod activity;
 pub mod api;
+pub mod bench;
 pub mod body;
 pub mod brain;
 pub mod claude;
@@ -45,6 +46,7 @@ pub mod roads;
 pub mod roles;
 pub mod scatter;
 pub mod shapes;
+pub mod sketch;
 pub mod style;
 pub mod survey;
 pub mod terraform;
