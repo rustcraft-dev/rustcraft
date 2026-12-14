@@ -209,15 +209,22 @@ fn spawn_sort_button(parent: &mut ChildSpawnerCommands, font: &Handle<Font>) {
             ..default()
         })
         .with_children(|holder| {
-            holder.spawn((
-                SortButton,
-                button(tr(SORT_LABEL), ButtonVariant::Ghost, font.clone()),
-                Tooltip {
-                    title: tr(SORT_HINT).to_string(),
-                    ..default()
-                },
-                observe(sort_clicked),
-            ));
+            // a small framed button, as in the mockup of Braise
+            let sort = holder
+                .spawn((
+                    SortButton,
+                    button(tr(SORT_LABEL), ButtonVariant::Default, font.clone()),
+                    Tooltip {
+                        title: tr(SORT_HINT).to_string(),
+                        ..default()
+                    },
+                    observe(sort_clicked),
+                ))
+                .id();
+            holder.commands().queue(move |world: &mut World| {
+                let padding = UiRect::axes(px(theme::space_s()), px(2.0));
+                crate::ui::widgets::button::shrink(world, sort, padding);
+            });
         });
 }
 
@@ -327,6 +334,9 @@ fn spawn_backpack(parent: &mut ChildSpawnerCommands, atlas: &AtlasWrapper, font:
         });
 }
 
+/// The room between the frame of the closed hotbar and its slots, in logical px.
+const HOTBAR_FRAME_PADDING: f32 = 3.0;
+
 /// The bottom row of the panel, numbered 1 to 9.
 fn spawn_hotbar(parent: &mut ChildSpawnerCommands, atlas: &AtlasWrapper, font: &Handle<Font>) {
     parent
@@ -334,8 +344,15 @@ fn spawn_hotbar(parent: &mut ChildSpawnerCommands, atlas: &AtlasWrapper, font: &
             Hotbar { selected: 0 },
             Node {
                 column_gap: px(theme::space_xs()),
+                // the frame of the closed hotbar (`style_inventory_panel`), drawn in the padding
+                // of the panel: the slots stay where they are
+                padding: UiRect::all(px(HOTBAR_FRAME_PADDING)),
+                border: UiRect::all(px(theme::bevel_width())),
+                margin: UiRect::all(px(-(HOTBAR_FRAME_PADDING + theme::bevel_width()))),
                 ..default()
             },
+            BackgroundColor(Color::NONE),
+            BorderColor::all(Color::NONE),
         ))
         .with_children(|bar| {
             // Over the row, centred; shown by `show_selected_item_name`

@@ -468,11 +468,7 @@ fn spawn_workshop(
 fn text(content: impl Into<String>, size: f32, color: Color, font: &Handle<Font>) -> impl Bundle {
     (
         Text::new(content),
-        TextFont {
-            font: font.clone().into(),
-            font_size: px(size).into(),
-            ..default()
-        },
+        crate::ui::fonts::reading_font(font, size),
         TextColor(color),
         Pickable::IGNORE,
     )

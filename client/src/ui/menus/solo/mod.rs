@@ -447,17 +447,19 @@ fn spawn_detail_pane(commands: &mut Commands, body: Entity, font: &Handle<Font>)
             ChildOf(buttons),
         ));
     }
-    // red only in the confirmation: Play stays the one strong action
+    // the destructive one outlined in red, as in the mockup of Braise: Play stays the one
+    // filled action
     for (label, action) in [
         (tr("worlds.rename"), WorldAction::Rename),
         (tr("worlds.delete"), WorldAction::Delete),
     ] {
+        let variant = if matches!(action, WorldAction::Delete) {
+            ButtonVariant::Danger
+        } else {
+            ButtonVariant::Default
+        };
         commands
-            .spawn((
-                button(label, ButtonVariant::Default, font.clone()),
-                action,
-                ChildOf(pair),
-            ))
+            .spawn((button(label, variant, font.clone()), action, ChildOf(pair)))
             .entry::<Node>()
             .and_modify(|mut node| {
                 // halves of the width, whatever their labels

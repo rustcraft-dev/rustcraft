@@ -64,6 +64,8 @@
     danger_text_hover: "#FFC2B5",
     danger_lo: "#1D100C",
     state_ok_ground: "#17361D",
+    state_warn_ground: "#4A210C",
+    state_warn_text: "#FFB27A",
     // The bars of the reticle, over their bevel_lo outline.
     reticle: "#FFFFFF",
     // The wireframes of the debug overlay, drawn over the world.

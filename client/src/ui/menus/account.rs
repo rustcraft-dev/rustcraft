@@ -331,7 +331,6 @@ fn field(
     commands: &mut Commands,
     label: &str,
     max_characters: usize,
-    font: &Handle<Font>,
     masked: bool,
 ) -> TextFieldParts {
     let parts = spawn_text_field(
@@ -350,11 +349,8 @@ fn field(
         let overlay = commands
             .spawn((
                 Text::default(),
-                TextFont {
-                    font: font.clone().into(),
-                    font_size: px(theme::font_m()).into(),
-                    ..default()
-                },
+                // the font of the field, which it lies over
+                crate::ui::fonts::text_font(theme::font_m()),
                 TextColor(theme::text()),
                 TextLayout {
                     linebreak: LineBreak::NoWrap,
@@ -398,16 +394,16 @@ fn open_form(commands: &mut Commands, kind: FormKind, font: Handle<Font>, focus:
         ["account.username", "account.password", "account.confirm"]
     }
     .map(tr);
-    let username = field(commands, labels[0], *USERNAME_LENGTHS.end(), &font, false);
+    let username = field(commands, labels[0], *USERNAME_LENGTHS.end(), false);
     let (second, third) = if recover {
         (
-            field(commands, labels[1], MAX_RECOVERY_CODE, &font, false),
-            field(commands, labels[2], MAX_PASSWORD, &font, true),
+            field(commands, labels[1], MAX_RECOVERY_CODE, false),
+            field(commands, labels[2], MAX_PASSWORD, true),
         )
     } else {
         (
-            field(commands, labels[1], MAX_PASSWORD, &font, true),
-            field(commands, labels[2], MAX_PASSWORD, &font, true),
+            field(commands, labels[1], MAX_PASSWORD, true),
+            field(commands, labels[2], MAX_PASSWORD, true),
         )
     };
     let (title, body, actions): (_, _, &[(&str, ButtonVariant)]) = if recover {
@@ -844,11 +840,7 @@ fn text_bundle(
 ) -> (Text, TextFont, TextColor, TextLayout) {
     (
         Text::new(content),
-        TextFont {
-            font: font.into(),
-            font_size: px(size).into(),
-            ..default()
-        },
+        crate::ui::fonts::reading_font(&font, size),
         TextColor(color),
         TextLayout::linebreak(LineBreak::WordOrCharacter),
     )

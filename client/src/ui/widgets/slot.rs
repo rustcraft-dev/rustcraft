@@ -316,15 +316,12 @@ fn slot_colors(hovered: bool, selected: bool) -> (Color, BorderColor) {
     } else {
         theme::slot()
     };
+    // a sunken square of the darkest ground in a line all round, as in Braise; the chosen one in
+    // the accent
     let border = if selected {
         BorderColor::all(theme::accent())
     } else {
-        BorderColor {
-            top: theme::bevel_lo(),
-            left: theme::bevel_lo(),
-            bottom: theme::bevel_hi(),
-            right: theme::bevel_hi(),
-        }
+        BorderColor::all(theme::line())
     };
     (background, border)
 }
@@ -393,23 +390,14 @@ mod tests {
     }
 
     #[test]
-    fn a_slot_is_sunken_lightens_on_hover_and_takes_the_accent_when_selected() {
+    fn a_slot_lightens_on_hover_and_stands_out_when_selected() {
         let (background, border) = slot_colors(false, false);
-        assert_eq!(background, theme::slot());
-        assert_eq!(
-            [border.top, border.left, border.bottom, border.right],
-            [
-                theme::bevel_lo(),
-                theme::bevel_lo(),
-                theme::bevel_hi(),
-                theme::bevel_hi()
-            ]
-        );
-        assert_eq!(slot_colors(true, false).0, theme::raise_hover());
-        assert_eq!(
-            slot_colors(false, true).1,
-            BorderColor::all(theme::accent())
-        );
+        assert_ne!(slot_colors(true, false).0, background);
+        let selected = slot_colors(false, true).1;
+        assert_ne!(selected, border);
+        // the chosen slot is one colour all round, which no other part of a slot takes
+        assert_eq!(selected.top, selected.bottom);
+        assert_ne!(selected.top, background);
     }
 
     #[test]

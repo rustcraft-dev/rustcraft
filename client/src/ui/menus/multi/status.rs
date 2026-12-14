@@ -238,7 +238,31 @@ pub(super) fn show_card_status(
 ) {
     commands.entity(side).despawn_related::<Children>();
     let (word, color) = card_status(status);
-    commands.spawn((text(&word, theme::font_s(), color, font), ChildOf(side)));
+    // a server that cannot be played on says why in a pill, as in the mockup of Braise; the
+    // count of the players and the wait stay text
+    let pill = match status {
+        ServerStatus::Incompatible | ServerStatus::UnknownHost | ServerStatus::BadAddress => {
+            Some((
+                theme::danger_ground(),
+                theme::danger_text(),
+                theme::danger(),
+            ))
+        }
+        ServerStatus::Offline | ServerStatus::Unavailable => {
+            Some((theme::raise(), theme::text_2(), theme::faint()))
+        }
+        _ => None,
+    };
+    match pill {
+        Some((ground, ink, dot)) => {
+            commands.spawn((super::pill(&word, ground, ink, dot), ChildOf(side)));
+        }
+        // the official server's pill beside its name says it already
+        None if matches!(status, ServerStatus::Official) => {}
+        None => {
+            commands.spawn((text(&word, theme::font_s(), color, font), ChildOf(side)));
+        }
+    }
     if let ServerStatus::Online { latency, .. } = status {
         commands.spawn((
             latency_bars_of(LatencyBars(latency_bars(*latency))),

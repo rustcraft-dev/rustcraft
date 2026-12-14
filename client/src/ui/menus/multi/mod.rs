@@ -443,17 +443,19 @@ fn spawn_detail_pane(commands: &mut Commands, body: Entity, font: &Handle<Font>)
             ChildOf(buttons),
         ))
         .id();
-    // red only in the confirmation: Join stays the one strong action
+    // the destructive one outlined in red, as in the mockup of Braise: Join stays the one
+    // filled action
     for (label, action) in [
         (tr("servers.edit"), ServerAction::Edit),
         (tr("common.remove"), ServerAction::Remove),
     ] {
+        let variant = if matches!(action, ServerAction::Remove) {
+            ButtonVariant::Danger
+        } else {
+            ButtonVariant::Default
+        };
         commands
-            .spawn((
-                button(label, ButtonVariant::Default, font.clone()),
-                action,
-                ChildOf(pair),
-            ))
+            .spawn((button(label, variant, font.clone()), action, ChildOf(pair)))
             .entry::<Node>()
             .and_modify(|mut node| {
                 // halves of the width, whatever their labels
@@ -543,29 +545,44 @@ fn show_servers(
                     children![content],
                 )
             };
-            commands.entity(card).insert((
-                ServerCard(server.clone()),
-                children![
-                    status_dot(&status),
-                    (
-                        Node {
-                            flex_direction: FlexDirection::Column,
-                            flex_grow: 1.0,
-                            min_width: px(0),
-                            row_gap: px(theme::space_xs()),
-                            ..default()
-                        },
-                        children![
-                            boxed(text(&server.name, theme::font_m(), theme::text(), font)),
-                            boxed(text(
-                                shown_address(server),
-                                theme::font_s(),
-                                theme::muted(),
-                                font
-                            )),
-                        ],
-                    ),
-                ],
+            commands.entity(card).insert(ServerCard(server.clone()));
+            commands.spawn((status_dot(&status), ChildOf(card)));
+            let column = commands
+                .spawn((
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        flex_grow: 1.0,
+                        min_width: px(0),
+                        row_gap: px(theme::space_xs()),
+                        ..default()
+                    },
+                    ChildOf(card),
+                ))
+                .id();
+            let name = commands
+                .spawn((
+                    Node {
+                        min_width: px(0),
+                        column_gap: px(theme::space_s()),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    ChildOf(column),
+                    children![text(&server.name, theme::font_m(), theme::text(), font)],
+                ))
+                .id();
+            // the official server, pinned at the top, is marked by a pill beside its name
+            if server.is_official() {
+                commands.spawn((official_pill(), ChildOf(name)));
+            }
+            commands.spawn((
+                boxed(text(
+                    shown_address(server),
+                    theme::font_s(),
+                    theme::muted(),
+                    font,
+                )),
+                ChildOf(column),
             ));
             // the friends playing on the official network, before its status
             if server.is_official() {
@@ -579,6 +596,50 @@ fn show_servers(
             card
         })
         .collect()
+}
+
+/// The pill of the official server, beside its name on its card: an orange dot and "Official"
+/// on the warm ground of the pills that mark out.
+fn official_pill() -> impl Bundle {
+    (
+        Name::new("official-pill"),
+        pill(
+            tr("servers.official_pill"),
+            theme::state_warn_ground(),
+            theme::state_warn_text(),
+            theme::accent(),
+        ),
+    )
+}
+
+/// A pill of Braise: a square dot of `dot` and `word` in Rubik, on `ground`.
+pub(super) fn pill(word: &str, ground: Color, color: Color, dot: Color) -> impl Bundle {
+    (
+        Node {
+            flex_shrink: 0.0,
+            align_items: AlignItems::Center,
+            column_gap: px(6.0),
+            padding: UiRect::axes(px(8.0), px(2.0)),
+            ..default()
+        },
+        BackgroundColor(ground),
+        Pickable::IGNORE,
+        children![
+            (
+                Node {
+                    width: px(7.0),
+                    height: px(7.0),
+                    ..default()
+                },
+                BackgroundColor(dot),
+            ),
+            (
+                Text::new(word),
+                crate::ui::fonts::label_font(theme::font_s() * 0.8),
+                TextColor(color),
+            ),
+        ],
+    )
 }
 
 /// The address of `server` as its card and the pane show it: what the official server is, which

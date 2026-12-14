@@ -692,6 +692,10 @@ pub fn style_inventory_panel(
     mut inventory_root: Query<(&Visibility, Option<&mut Node>), With<InventoryRoot>>,
     mut panel: Query<(&mut BackgroundColor, &mut BorderColor), With<InventoryDialog>>,
     mut bottom: Query<&mut Node, (With<HudBottom>, Without<InventoryRoot>)>,
+    mut hotbar: Query<
+        (&mut BackgroundColor, &mut BorderColor),
+        (With<Hotbar>, Without<InventoryDialog>),
+    >,
 ) {
     let is_open = inventory_root
         .single()
@@ -705,6 +709,16 @@ pub fn style_inventory_panel(
     for (mut panel_background, mut panel_border) in &mut panel {
         panel_background.set_if_neq(BackgroundColor(background));
         panel_border.set_if_neq(border);
+    }
+    // closed, the hotbar has a frame of its own over the world, as in the mockup of Braise
+    let (frame_background, frame_border) = if is_open {
+        (Color::NONE, BorderColor::all(Color::NONE))
+    } else {
+        (theme::side().with_alpha(0.8), theme::panel_border())
+    };
+    for (mut hotbar_background, mut hotbar_border) in &mut hotbar {
+        hotbar_background.set_if_neq(BackgroundColor(frame_background));
+        hotbar_border.set_if_neq(frame_border);
     }
     // as much room above as the hotbar leaves below: the middle of the window
     let (justify, top) = if is_open {

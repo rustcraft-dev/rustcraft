@@ -191,9 +191,16 @@ fn the_connecting_card_is_drawn_on_its_first_frame() {
         })
         .collect();
     assert!(!fonts.is_empty());
+    // a font of the assets folder is loaded, one built into the game (Rubik) is there from the
+    // start
     let assets = world.resource::<AssetServer>();
+    let built_in = world.resource::<Assets<Font>>();
     for font in fonts {
-        assert!(assets.is_loaded(&font), "{:?}", font.path());
+        assert!(
+            assets.is_loaded(&font) || built_in.contains(&font),
+            "{:?}",
+            font.path()
+        );
     }
 }
 

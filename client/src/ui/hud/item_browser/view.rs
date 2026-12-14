@@ -74,6 +74,17 @@ fn label(text: &str, font: &Handle<Font>, size: f32, color: Color) -> impl Bundl
     )
 }
 
+/// A text to read in the browser (a name, a note, a hint), in Rubik by the rule of Braise: the
+/// titles, the chips and the figures keep the display font of `label`.
+fn prose(text: &str, font: &Handle<Font>, size: f32, color: Color) -> impl Bundle {
+    (
+        Text::new(text),
+        crate::ui::fonts::reading_font(font, size),
+        TextColor(color),
+        Pickable::IGNORE,
+    )
+}
+
 /// The icon of `item`, on its sprite of the items atlas.
 fn icon(atlas: &AtlasWrapper, item: ItemId) -> ImageNode {
     ImageNode::from_atlas_image(
@@ -176,11 +187,11 @@ pub fn spawn_recipe_panel(
                     children![
                         (
                             ViewedItemName,
-                            label("", font, theme::font_m(), theme::text())
+                            prose("", font, theme::font_m(), theme::text())
                         ),
                         (
                             ViewedItemCategory,
-                            label("", font, theme::font_s(), theme::muted())
+                            prose("", font, theme::font_s(), theme::muted())
                         ),
                     ],
                 ),
@@ -480,7 +491,7 @@ fn spawn_card(
         children![
             (
                 RecipeNote(recipe.index),
-                label(station_label(recipe), font, theme::font_s(), theme::muted()),
+                prose(station_label(recipe), font, theme::font_s(), theme::muted()),
             ),
             (
                 FillGridButton(recipe.index),
@@ -575,7 +586,7 @@ fn spawn_smelting_card(
         font,
     );
     commands.spawn((
-        label(&smelting_note(), font, theme::font_s(), theme::muted()),
+        prose(&smelting_note(), font, theme::font_s(), theme::muted()),
         ChildOf(card),
     ));
 }
@@ -594,11 +605,11 @@ fn spawn_fuel_card(
     let (card, body) =
         spawn_furnace_card(commands, cards, name, None, Some(item), atlas, font, assets);
     commands.spawn((
-        label(&burns_for(ticks), font, theme::font_s(), theme::text()),
+        prose(&burns_for(ticks), font, theme::font_s(), theme::text()),
         ChildOf(body),
     ));
     commands.spawn((
-        label(&fuel_note(ticks), font, theme::font_s(), theme::muted()),
+        prose(&fuel_note(ticks), font, theme::font_s(), theme::muted()),
         ChildOf(card),
     ));
 }
@@ -644,7 +655,7 @@ fn spawn_distilling_card(
     commands.spawn((card_arrow(font), ChildOf(body)));
     slot(commands, output);
     commands.spawn((
-        label(
+        prose(
             &distilling_note(ingredient),
             font,
             theme::font_s(),
@@ -831,7 +842,7 @@ pub fn show_view(
     let shown = cards_shown(view, features);
     if shown.is_empty() {
         commands.spawn((
-            label(
+            prose(
                 &empty_view_message(view),
                 &font,
                 theme::font_s(),

@@ -92,6 +92,10 @@ struct Theme {
     #[serde(deserialize_with = "hex")]
     state_ok_ground: Color,
     #[serde(deserialize_with = "hex")]
+    state_warn_ground: Color,
+    #[serde(deserialize_with = "hex")]
+    state_warn_text: Color,
+    #[serde(deserialize_with = "hex")]
     reticle: Color,
     #[serde(deserialize_with = "hex")]
     wireframe: Color,
@@ -321,6 +325,10 @@ tokens! {
     danger_lo: Color;
     /// The ground of a pill of a good state.
     state_ok_ground: Color;
+    /// The ground of a pill that marks out (the official server), with the accent's dot.
+    state_warn_ground: Color;
+    /// The text of a pill on `state_warn_ground`.
+    state_warn_text: Color;
     /// The bars of the reticle, over their `bevel_lo` outline.
     reticle: Color;
     /// The wireframes of the debug overlay, drawn over the world.

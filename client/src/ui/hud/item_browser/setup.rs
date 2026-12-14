@@ -62,6 +62,17 @@ fn label(text: &str, font: &Handle<Font>, size: f32, color: Color) -> impl Bundl
     )
 }
 
+/// A text to read in the browser (a name, a note, a hint), in Rubik by the rule of Braise: the
+/// titles, the chips and the figures keep the display font of `label`.
+fn prose(text: &str, font: &Handle<Font>, size: f32, color: Color) -> impl Bundle {
+    (
+        Text::new(text),
+        crate::ui::fonts::reading_font(font, size),
+        TextColor(color),
+        Pickable::IGNORE,
+    )
+}
+
 /// The icon of the catalog slot of `item`, on its sprite of the items atlas.
 fn icon(atlas: &AtlasWrapper, item: ItemId) -> ImageNode {
     ImageNode::from_atlas_image(
@@ -201,7 +212,7 @@ fn spawn_footer(
         }
         commands.spawn((key_cap(key, font.clone(), glyph_font.clone()), ChildOf(row)));
         commands.spawn((
-            label(tr(action), font, theme::font_s(), theme::muted()),
+            prose(tr(action), font, theme::font_s(), theme::muted()),
             ChildOf(row),
         ));
     }
@@ -238,7 +249,7 @@ fn spawn_footer(
             },
         ));
     commands.spawn((
-        label(
+        prose(
             crate::i18n::tr(TRASH_HINT),
             font,
             theme::font_s(),
@@ -632,7 +643,7 @@ fn spawn_shelf_bar(
         },
         ChildOf(panel),
         children![
-            label(name, font, theme::font_s(), theme::muted()),
+            prose(name, font, theme::font_s(), theme::muted()),
             (
                 row,
                 // the role before the label: the label's default node must not win
@@ -694,11 +705,11 @@ fn spawn_grid(commands: &mut Commands, panel: Entity, font: &Handle<Font>) {
         children![
             (
                 NoMatchMessage,
-                label("", font, theme::font_s(), theme::text())
+                prose("", font, theme::font_s(), theme::text())
             ),
             (
                 NoMatchHint,
-                label(
+                prose(
                     crate::i18n::tr(NO_MATCH_HINT),
                     font,
                     theme::font_s(),

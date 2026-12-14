@@ -1770,15 +1770,17 @@ fn show_body(
             );
             // no friend yet: where they can be joined, once they are
             if *tab == Tab::Friends {
-                commands.spawn((
-                    text(
-                        tr("friends.list.empty_friends_where"),
-                        theme::font_s(),
-                        theme::muted(),
-                        font,
-                    ),
-                    ChildOf(notice),
-                ));
+                commands
+                    .spawn((
+                        text(
+                            tr("friends.list.empty_friends_where"),
+                            theme::font_s(),
+                            theme::muted(),
+                            font,
+                        ),
+                        ChildOf(notice),
+                    ))
+                    .insert(TextLayout::new(Justify::Center, LineBreak::WordOrCharacter));
             }
             return nothing;
         }
@@ -1821,7 +1823,9 @@ fn show_notice(
                 flex_grow: 1.0,
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
+                // the texts as wide as the notice, centred inside: shrunk to their content, a
+                // wrapped line of Rubik came out a few pixels wider than its box
+                align_items: AlignItems::Stretch,
                 row_gap: px(theme::space_m()),
                 padding: UiRect::all(px(theme::space_l())),
                 border: UiRect::all(px(theme::bevel_width())),
@@ -1830,11 +1834,18 @@ fn show_notice(
             BackgroundColor(theme::slot()),
             sunken_bevel(),
             ChildOf(body),
-            children![text(title, theme::font_m(), theme::text(), font)],
         ))
         .id();
+    commands
+        .spawn((
+            text(title, theme::font_m(), theme::text(), font),
+            ChildOf(notice),
+        ))
+        .insert(TextLayout::new(Justify::Center, LineBreak::WordOrCharacter));
     if !line.is_empty() {
-        commands.spawn((text(line, theme::font_s(), color, font), ChildOf(notice)));
+        commands
+            .spawn((text(line, theme::font_s(), color, font), ChildOf(notice)))
+            .insert(TextLayout::new(Justify::Center, LineBreak::WordOrCharacter));
     }
     notice
 }
@@ -1843,11 +1854,7 @@ fn show_notice(
 fn one_line(content: &str, size: f32, color: Color, font: &Handle<Font>) -> impl Bundle {
     (
         Text::new(content),
-        TextFont {
-            font: font.clone().into(),
-            font_size: px(size).into(),
-            ..default()
-        },
+        crate::ui::fonts::reading_font(font, size),
         TextColor(color),
         TextLayout::linebreak(LineBreak::NoWrap),
     )

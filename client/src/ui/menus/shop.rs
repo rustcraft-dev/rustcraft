@@ -310,11 +310,7 @@ pub(super) fn text(
 ) -> impl Bundle {
     (
         Text::new(content),
-        TextFont {
-            font: font.clone().into(),
-            font_size: px(size).into(),
-            ..default()
-        },
+        crate::ui::fonts::reading_font(font, size),
         TextColor(color),
         Pickable::IGNORE,
     )

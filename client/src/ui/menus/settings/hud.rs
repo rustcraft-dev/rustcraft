@@ -52,12 +52,8 @@ const COLUMNS: [&[(&str, &[HudGauge])]; 2] = [
 ];
 
 /// The text of the tab, in Rubik: its labels in the medium weight, its notes in the regular.
-fn text_font(_font: &Handle<Font>, size: f32) -> TextFont {
-    if size >= theme::font_m() {
-        crate::ui::fonts::label_font(size)
-    } else {
-        crate::ui::fonts::text_font(size)
-    }
+fn text_font(font: &Handle<Font>, size: f32) -> TextFont {
+    crate::ui::fonts::reading_font(font, size)
 }
 
 /// Spawns the switches of the gauges under `panel`, showing the choices of `settings`, with the

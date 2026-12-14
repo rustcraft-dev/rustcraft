@@ -378,11 +378,7 @@ fn reset_to_preset(root: Entity, editor: &mut RulesEditor, commands: &mut Comman
 }
 
 fn text_font(font: &Handle<Font>, size: f32) -> TextFont {
-    TextFont {
-        font: font.clone().into(),
-        font_size: px(size).into(),
-        ..default()
-    }
+    crate::ui::fonts::reading_font(font, size)
 }
 
 /// Builds again the rows of the rules editors asked to.

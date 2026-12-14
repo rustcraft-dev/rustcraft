@@ -3892,6 +3892,7 @@
     "servers.looking_up": "Looking up {host}...",
     "servers.name_exists": "Another server has this name",
     "servers.official_address": "Lobby and minigames, with a Rustcraft account",
+    "servers.official_pill": "Official",
     "servers.refresh": "Refresh",
     "servers.remove_body": "{address} will leave your server list.",
     "servers.remove_title": "Remove \"{name}\"?",

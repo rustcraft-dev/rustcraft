@@ -75,6 +75,25 @@ pub fn label_font(size: f32) -> TextFont {
     }
 }
 
+/// The font of a text of `size` in a screen, by the rule of Braise: the display font `display`
+/// (Pixelify Sans) for a title, from `font_l` up; Rubik for the text below it, of weight 500 from
+/// `font_m` (the names, the labels), regular under it. Buttons, tabs and the figures of the HUD
+/// take the display font of their own.
+pub fn reading_font(display: &Handle<Font>, size: f32) -> TextFont {
+    use super::theme;
+    if size >= theme::font_l() {
+        TextFont {
+            font: display.clone().into(),
+            font_size: px(size).into(),
+            ..default()
+        }
+    } else if size >= theme::font_m() {
+        label_font(size)
+    } else {
+        text_font(size)
+    }
+}
+
 pub fn plugin(app: &mut App) {
     if app.world().contains_resource::<Assets<Font>>() {
         let mut fonts = app.world_mut().resource_mut::<Assets<Font>>();

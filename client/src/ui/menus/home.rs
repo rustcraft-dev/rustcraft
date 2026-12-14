@@ -375,16 +375,30 @@ pub fn home_setup(
             ChildOf(right),
         ))
         .id();
-    commands.spawn((
-        button(
-            &name_button_label(account.as_deref(), explicit.is_some(), &profile),
-            ButtonVariant::Ghost,
-            font.clone(),
-        ),
-        PlayerNameButton,
-        observe(open_account_on_activate),
-        ChildOf(skin),
-    ));
+    let name = commands
+        .spawn((
+            button(
+                &name_button_label(account.as_deref(), explicit.is_some(), &profile),
+                ButtonVariant::Default,
+                font.clone(),
+            ),
+            PlayerNameButton,
+            observe(open_account_on_activate),
+            ChildOf(skin),
+        ))
+        .id();
+    // a name, not an action: framed, in Rubik of weight 500, as in the mockup of Braise
+    commands.queue(move |world: &mut World| {
+        let children: Vec<Entity> = world
+            .get::<Children>(name)
+            .map(|children| children.to_vec())
+            .unwrap_or_default();
+        for child in children {
+            if let Some(mut text) = world.get_mut::<TextFont>(child) {
+                *text = crate::ui::fonts::label_font(theme::font_m());
+            }
+        }
+    });
     spawn_home_preview(&mut commands, skin, &asset_server, &mut preview);
     commands
         .spawn((

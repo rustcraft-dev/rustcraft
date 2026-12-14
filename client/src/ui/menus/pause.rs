@@ -614,10 +614,12 @@ pub(crate) fn spawn_pause_menu(commands: &mut Commands, context: &PauseContext) 
             ChildOf(root),
         ))
         .id();
+    // the name and its line, centred over the buttons as in the mockup of Braise
     let header = commands
         .spawn((
             Node {
                 flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
                 row_gap: px(theme::space_xs()),
                 ..default()
             },
@@ -633,9 +635,9 @@ pub(crate) fn spawn_pause_menu(commands: &mut Commands, context: &PauseContext) 
             font_size: px(theme::font_xl()).into(),
             ..default()
         },
-        TextColor(theme::text()),
+        TextColor(theme::strong()),
         // a long name without spaces breaks rather than leave the panel
-        TextLayout::linebreak(LineBreak::WordOrCharacter),
+        TextLayout::new(Justify::Center, LineBreak::WordOrCharacter),
         ChildOf(header),
     ));
     let subtitle = context.subtitle();
@@ -644,6 +646,7 @@ pub(crate) fn spawn_pause_menu(commands: &mut Commands, context: &PauseContext) 
             Text::new(subtitle),
             small.clone(),
             TextColor(theme::muted()),
+            TextLayout::justify(Justify::Center),
             ChildOf(header),
         ));
     }
