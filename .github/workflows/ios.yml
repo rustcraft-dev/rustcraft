@@ -79,6 +79,11 @@ jobs:
             echo "::notice::The nightly ${published:0:7} has its .ipa already"
             exit 0
           fi
+          # a nightly from before the iOS build has nothing to build it with
+          if ! gh api "repos/{owner}/{repo}/contents/tools/dev/ios.sh?ref=$published" --silent 2>/dev/null; then
+            echo "::notice::The nightly ${published:0:7} predates the iOS build"
+            exit 0
+          fi
           commit=$published
           publish=true
         else
