@@ -58,6 +58,8 @@ fn the_verdict_of_the_judge_is_read_from_its_json_even_in_a_fence() {
 /// A stand-in for `claude` in `dir`: in a thread (with `--mcp-config`), each message has it call
 /// the bridge's `command` with a `/fill` of planks beside the player, over curl as Claude Code
 /// would, and end with its tokens; without, it is the judge, and gives its mark in a fence.
+/// Its JSON goes out through `printf '%s'`: the `echo` of dash, `/bin/sh` on the CI's
+/// Ubuntu, turns the `\n` of the fence into line breaks, and the judge read no result.
 fn building_claude(dir: &Path) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let script = dir.join("claude");
@@ -69,7 +71,7 @@ while [ $# -gt 0 ]; do
 done
 if [ -z "$config" ]; then
   cat > /dev/null
-  echo '{"type":"result","is_error":false,"result":"```json\n{\"score\": 7, \"reason\": \"a box of planks\", \"faults\": [\"no roof\"]}\n```","total_cost_usd":0.001,"usage":{"input_tokens":5,"output_tokens":20}}'
+  printf '%s\n' '{"type":"result","is_error":false,"result":"```json\n{\"score\": 7, \"reason\": \"a box of planks\", \"faults\": [\"no roof\"]}\n```","total_cost_usd":0.001,"usage":{"input_tokens":5,"output_tokens":20}}'
   exit 0
 fi
 url=$(sed -e 's/.*"url":"\([^"]*\)".*/\1/' "$config")
