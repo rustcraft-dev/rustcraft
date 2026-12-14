@@ -56,7 +56,8 @@ update along with any change made there.
 - Single Redirect: `www.rustcraft.dev` to `https://rustcraft.dev`, 301, path and query kept.
 - Cache Rule "Forge blobs": on `dl.rustcraft.dev` under `/v1/blobs/`, eligible for cache
   whatever the extension, kept a year at the edge (the files are named by their SHA-256 and never
-  change), the query string left out of the key. The manifests follow Caddy's `Cache-Control` (a
-  minute). Purge after a manifest is rewritten: Cache Purge by URL, `https://dl.rustcraft.dev/v1/<channel>.json`.
+  change), the query string left out of the key. The rest, the manifests among them, is not
+  kept at the edge (`cf-cache-status: DYNAMIC`, Cloudflare caches no `.json` by default), so a new
+  manifest needs no purge. Tested on 2026-12-14: a blob is `MISS`, then `HIT`.
 - No other rule: no config, transform or firewall rule. Caddy holds the redirects of the
   sites (`deploy/caddy/rustcraft.caddy`).

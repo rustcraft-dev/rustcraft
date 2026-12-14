@@ -29,7 +29,9 @@ The Forge's files are sent by the CI as the user `forge`, whose one key
 (`/etc/rustcraft-forge/authorized_keys`, set by `/etc/ssh/sshd_config.d/rustcraft-forge.conf`)
 runs `rrsync /srv/rustcraft-forge` and nothing else: no shell, no forwarding, no path outside
 the folder. The CI holds that key as the secret `FORGE_SSH_KEY`, and the machine's host key as
-`FORGE_KNOWN_HOSTS`. Blobs (`/v1/blobs/<sha256>`) never change and are cached for a year; every
+`FORGE_KNOWN_HOSTS`, and connects to `FORGE_SSH_HOST` (`hub.rustcraft.dev`: `dl` is proxied, so
+it carries no SSH); the public address is the variable `FORGE_URL`. Manifests are signed with the
+launcher's key (`LAUNCHER_SIGNING_KEY`), which every installed launcher already trusts. Blobs (`/v1/blobs/<sha256>`) never change and are cached for a year; every
 other file, the manifests among them, for a minute.
 
 play.rustcraft.dev and hub.rustcraft.dev resolve straight to the machine (no proxy): the game
