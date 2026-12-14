@@ -20,7 +20,7 @@ const iconOf = (id: string | undefined) => {
 
 // The chat commands, from the page generated from the game's code (`just docs`)
 const COMMANDS = Object.values(
-	import.meta.glob('../../../../../docs/reference/commands.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+	import.meta.glob('../../../../../../docs/reference/commands.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 )[0]
 	.split('\n')
 	.flatMap((line) => {

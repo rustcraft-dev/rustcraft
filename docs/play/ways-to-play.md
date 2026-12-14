@@ -69,11 +69,11 @@ right. They name the same things.
 
 | In the game | In the code and the technical docs | Notes |
 |---|---|---|
-| Rustcraft account | An account on the hub (`hub/src/accounts`, `client/src/account`) | The game does not say "hub" to players, except on the screen that updates it, which only its admins see. |
-| Invite friends, Join a friend | `friends` in the client (`network/friends.rs`, `FriendsHosting`), `hosting` and `relay` in the hub (`/v1/hosting`, `hub/src/hosting/`) | `hosting` here is the host's session on the relay. It has nothing to do with realms. |
+| Rustcraft account | An account on the hub (`apps/hub/src/accounts`, `crates/client/src/account`) | The game does not say "hub" to players, except on the screen that updates it, which only its admins see. |
+| Invite friends, Join a friend | `friends` in the client (`network/friends.rs`, `FriendsHosting`), `hosting` and `relay` in the hub (`/v1/hosting`, `apps/hub/src/hosting/`) | `hosting` here is the host's session on the relay. It has nothing to do with realms. |
 | Server | `server`, the `rustcraft-server` binary; `servers.ron` for the list | |
-| Realm | `realm` (`/v1/realms`, `hub/src/realms/`, `hub/realm-agent`, `--realm`); `hosted` in the client (`network/hosted.rs`, `ui/menus/multi/hosted.rs`) | Older documents and the changelog say "hosted world". |
-| Official server | `network` ("the official network": `hub/src/network/`, `games/`, `client/src/network/official.rs`) | "Network" is the lobby and the game instances together. |
+| Realm | `realm` (`/v1/realms`, `apps/hub/src/realms/`, `apps/hub/realm-agent`, `--realm`); `hosted` in the client (`network/hosted.rs`, `ui/menus/multi/hosted.rs`) | Older documents and the changelog say "hosted world". |
+| Official server | `network` ("the official network": `apps/hub/src/network/`, `games/`, `crates/client/src/network/official.rs`) | "Network" is the lobby and the game instances together. |
 | Lobby | `lobby`, a profile of the official network | A world of the official server. Not the hub. |
 | Realm creator (web admin) | The `host` role (`rustcraft-hub admin grant <user> host`) | The right to create realms, up to a quota. Inviting friends needs no role. |
 

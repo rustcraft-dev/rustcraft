@@ -7,10 +7,10 @@ import { GAMES } from '#lib/server/games.ts';
 
 const read = (glob: Record<string, string>) => Object.values(glob)[0] ?? '';
 const CHANGELOG = read(
-	import.meta.glob('../../../../CHANGELOG.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+	import.meta.glob('../../../../../CHANGELOG.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 );
 const COMMANDS = read(
-	import.meta.glob('../../../../docs/reference/commands.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+	import.meta.glob('../../../../../docs/reference/commands.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 );
 
 /** The last release of the changelog: its version and, for each part of its New, its first line. */

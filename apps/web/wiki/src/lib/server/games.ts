@@ -1,18 +1,18 @@
 // The mini-games of the official network, read when the wiki is built: their names and their one
-// line from `games/<id>/pack.toml`, the players a round takes from `hub/network.example.toml` (the
+// line from `games/<id>/pack.toml`, the players a round takes from `apps/hub/network.example.toml` (the
 // hub's built-in catalogue), and their page, `docs/play/games/<id>.md`, written by hand. The three
 // games the Codex has a guide for keep that guide as their page (`GUIDE`).
 import { renderDoc, type Rendered } from '#lib/server/docs.ts';
 
-const ROOT = '../../../../../';
+const ROOT = '../../../../../../';
 const read = (pattern: Record<string, string>) =>
 	Object.fromEntries(Object.entries(pattern).map(([path, text]) => [path.slice(ROOT.length), text]));
 
 const packs = read(
-	import.meta.glob('../../../../../games/*/pack.toml', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+	import.meta.glob('../../../../../../games/*/pack.toml', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 );
 const pages = read(
-	import.meta.glob('../../../../../docs/play/games/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+	import.meta.glob('../../../../../../docs/play/games/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 );
 const network = Object.values(
 	import.meta.glob('../../../../../hub/network.example.toml', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
@@ -82,7 +82,7 @@ export const GAMES: Game[] = Object.entries(packs)
 		return rank(a) - rank(b) || a.id.localeCompare(b.id);
 	});
 
-const contentPacks = import.meta.glob('../../../../../assets/content/*/pack.toml', {
+const contentPacks = import.meta.glob('../../../../../../assets/content/*/pack.toml', {
 	query: '?raw',
 	import: 'default',
 	eager: true
