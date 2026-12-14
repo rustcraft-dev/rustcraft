@@ -1091,6 +1091,16 @@ pub const GLYPH_FOLDER: Glyph = [
     "........", "###.....", "#..####.", "#......#", "#......#", "#......#", "########", "........",
 ];
 
+/// The arrow of a link that leaves the launcher (↗), `size` px wide from `left_center`.
+pub fn paint_external_arrow(painter: &Painter, left_center: egui::Pos2, size: f32, color: Color32) {
+    let stroke = Stroke::new(1.5, color);
+    let bottom_left = left_center + vec2(0.0, size / 2.0);
+    let top_right = left_center + vec2(size, -size / 2.0);
+    painter.line_segment([bottom_left, top_right], stroke);
+    painter.line_segment([top_right, top_right - vec2(size * 0.7, 0.0)], stroke);
+    painter.line_segment([top_right, top_right + vec2(0.0, size * 0.7)], stroke);
+}
+
 pub fn paint_glyph(painter: &Painter, rect: Rect, glyph: &Glyph, color: Color32) {
     let cell = (rect.width().min(rect.height()) / 8.0).floor().max(1.0);
     let origin = (rect.center() - vec2(cell * 4.0, cell * 4.0)).round();

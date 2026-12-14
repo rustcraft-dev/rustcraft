@@ -239,21 +239,36 @@ fn nav_row(
         painter,
         Rect::from_center_size(pos2(rect.left() + 20.0, rect.center().y), vec2(16.0, 16.0)),
     );
-    painter.text(
+    let ink = if active {
+        c::FG_STRONG
+    } else {
+        motion::mix(c::FG_2, c::FG_STRONG, hover)
+    };
+    // a link out of the launcher ends in an arrow drawn at the size of the text: Rubik has none,
+    // and the fallback's is a small one
+    let (text, external) = match label.strip_suffix('↗') {
+        Some(text) => (text.trim_end(), true),
+        None => (label, false),
+    };
+    let drawn = painter.text(
         pos2(rect.left() + 38.0, rect.center().y),
         Align2::LEFT_CENTER,
-        label,
+        text,
         if active {
             theme::medium_font(14.0)
         } else {
             theme::body_font(14.0)
         },
-        if active {
-            c::FG_STRONG
-        } else {
-            motion::mix(c::FG_2, c::FG_STRONG, hover)
-        },
+        ink,
     );
+    if external {
+        widgets::paint_external_arrow(
+            painter,
+            pos2(drawn.right() + 5.0, rect.center().y),
+            9.0,
+            ink,
+        );
+    }
     widgets::focus_ring(ui, rect, &response);
     response
 }
