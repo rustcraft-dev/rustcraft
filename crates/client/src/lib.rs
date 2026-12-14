@@ -575,10 +575,10 @@ mod tests {
     #[test]
     fn the_assets_of_a_source_tree_are_used_under_cargo_run() {
         let tree = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(tree.path().join("client")).unwrap();
+        std::fs::create_dir_all(tree.path().join("crates/client")).unwrap();
         std::fs::create_dir_all(tree.path().join("assets")).unwrap();
 
-        let folder = bundled_assets_folder(&tree.path().join("client")).unwrap();
+        let folder = bundled_assets_folder(&tree.path().join("crates/client")).unwrap();
         assert_eq!(
             folder.canonicalize().unwrap(),
             tree.path().join("assets").canonicalize().unwrap()
