@@ -1,13 +1,25 @@
 //! Givre, the frozen planet: plates of ice under a thin snow, each a little higher or lower than
-//! the next, cracked apart by deep crevasses, with spires of lit crystal standing on them.
+//! the next, cracked apart by deep crevasses, with spires of lit crystal standing on them. Its
+//! relief is made on the ball, in blocks of the ball (`ground`).
 
-use crate::ball::{vein, Ball, Spot, CORE};
+use crate::ground::{vein, Ground, Lay, LEAST_SCALE, RELIEF, SPIRE_HEIGHT};
 use crate::hash::{apart, dot, hash, noise_at, smoothstep, splitmix64, unit, way};
 use crate::Material;
 
-pub const RADIUS: f32 = 208.0;
+/// Its ground in the map, far enough aside from the other planets' for none to be seen from
+/// another.
+pub const GROUND: Ground = Ground {
+    side: 320,
+    pitch: 576,
+    middle: [3072, 4096],
+    sea: 2688,
+    bottom: 2560,
+    top: 2912,
+    corner: 5.0,
+};
+/// The radius of its ball, as wide as its sheets: `side / sqrt(4π / 6)`.
+pub const RADIUS: f32 = 221.117;
 pub const STRENGTH: f32 = 0.5;
-pub const CENTRE: [i32; 3] = [3072, 4150, 4096];
 
 /// How far apart the middles of the plates are, how much higher one may be than another, how
 /// wide the crevasses between them and how deep.
@@ -24,6 +36,11 @@ const MOST_SPIRES: u64 = 5;
 const GROUP_WIDTH: f32 = 9.0;
 const SMALLEST_SPIRE: f32 = 5.0;
 const LARGEST_SPIRE: f32 = 23.0;
+/// How near a corner of its sheets no spire stands: its blocks are smaller there, and it would
+/// take more of them than the ships wait for (`RELIEF`).
+const CLEAR_OF_CORNERS: f32 = 45.0;
+/// The share of the spire of a corner that is ice, its top lit crystal.
+const ICY_SHARE: f32 = 0.6;
 const ORES: [(u64, Material); 3] = [
     (6, Material::DiamondOre),
     (16, Material::MeteoricIron),
@@ -32,7 +49,7 @@ const ORES: [(u64, Material); 3] = [
 
 const SALT: u64 = 0x4749_5652;
 
-/// A spire: its foot on the ball, the way it leans, how high and how wide at its foot.
+/// A spire: its foot over the ball, the way it leans, how high and how wide at its foot.
 #[derive(Debug, Clone, Copy)]
 struct Spire {
     foot: [f32; 3],
@@ -58,20 +75,30 @@ impl Spire {
 /// Givre, in a world.
 #[derive(Debug, Clone)]
 pub struct Givre {
-    pub ball: Ball,
     key: u64,
+    lay: Lay,
     spires: Vec<Spire>,
 }
 
+/// The ground of a column: how high it is, in the map, whether snow may lie on it, and where it
+/// is on the ball.
+#[derive(Debug, Clone, Copy)]
+struct Column {
+    at: [i32; 2],
+    way: [f32; 3],
+    /// How wide a block is there on the ball (`LEAST_SCALE`).
+    scale: f32,
+    top: f32,
+    snowy: bool,
+    corner: f32,
+}
+
 impl Givre {
-    pub fn new(seed: u64) -> Self {
-        let key = splitmix64(seed ^ SALT);
+    /// `lay` is the engine's: where the columns of a ground are on its ball.
+    pub fn new(seed: u64, lay: Lay) -> Self {
         let mut givre = Self {
-            ball: Ball {
-                centre: CENTRE,
-                radius: RADIUS,
-            },
-            key,
+            key: splitmix64(seed ^ SALT),
+            lay,
             spires: Vec::new(),
         };
         givre.spires = givre.plan_spires();
@@ -92,6 +119,10 @@ impl Givre {
                     v.map(|c| c / length)
                 };
                 let foot = place(draw(0) * GROUP_WIDTH / RADIUS);
+                let corner = foot.map(|c| (RADIUS / 3f32.sqrt()).copysign(c));
+                if apart(foot.map(|c| c * RADIUS), corner) < CLEAR_OF_CORNERS {
+                    continue;
+                }
                 // none in a crevasse
                 let (ground, crevasse) = self.ground(foot);
                 if crevasse > 0.0 {
@@ -145,52 +176,82 @@ impl Givre {
         (step + rough - (CREVASSE_DEPTH + step) * crevasse, crevasse)
     }
 
-    /// What the cell `spot` is made of, if anything, with `spires` those that may hold it.
-    fn material(&self, spot: Spot, spires: &[Spire]) -> Option<Material> {
-        if spot.far < RADIUS - CORE {
-            return Some(self.rock(spot.off));
-        }
-        let (ground, crevasse) = self.ground(spot.way);
-        let depth = RADIUS + ground - spot.far;
-        let off = spot.off.map(|c| c as f32);
-        if spires.iter().any(|spire| spire.holds(off)) {
-            return Some(Material::FrostCrystal);
-        }
-        if depth <= 0.0 {
-            return None;
-        }
+    /// The ground of the column `(x, z)`, if it is on a sheet.
+    fn column(&self, x: i32, z: i32) -> Option<Column> {
+        let corner = GROUND.corner_gap(GROUND.on_sheet(x, z)?);
+        let place = (self.lay)(&GROUND, x, z);
+        let scale = place.scale.max(LEAST_SCALE);
+        let (height, crevasse) = self.ground(place.way);
         // the wind bares the ice in places
-        let drift = noise_at(self.key, 16, spot.way.map(|c| c * RADIUS), 23.0);
-        Some(if depth < SNOW && crevasse <= 0.0 && drift > -0.25 {
-            Material::Snow
-        } else if RADIUS - spot.far < ICE {
-            Material::FrostIce
-        } else {
-            self.rock(spot.off)
+        let drift = noise_at(self.key, 16, place.way.map(|c| c * RADIUS), 23.0);
+        Some(Column {
+            at: [x, z],
+            way: place.way,
+            scale,
+            top: GROUND.sea as f32 + height / scale,
+            snowy: crevasse <= 0.0 && drift > -0.25,
+            corner,
         })
     }
 
-    fn rock(&self, off: [i32; 3]) -> Material {
-        vein(self.key, &ORES, off).unwrap_or(Material::DarkRock)
+    /// What the cell of `column` at the height `y` is made of, if anything, with `spires` those
+    /// that may hold it.
+    fn material(&self, column: &Column, y: i32, spires: &[Spire]) -> Option<Material> {
+        if y < GROUND.bottom {
+            return None;
+        }
+        let cell = [column.at[0], y, column.at[1]];
+        if GROUND.is_bedrock(self.key, cell) {
+            return Some(Material::Bedrock);
+        }
+        let high = (y - GROUND.sea) as f32;
+        if GROUND.in_spire(column.corner, y) && high > -ICE {
+            return Some(if high < ICY_SHARE * SPIRE_HEIGHT {
+                Material::FrostIce
+            } else {
+                Material::FrostCrystal
+            });
+        }
+        let off = column.way.map(|c| c * (RADIUS + high * column.scale));
+        if spires.iter().any(|spire| spire.holds(off)) {
+            return Some(Material::FrostCrystal);
+        }
+        let depth = column.top - y as f32;
+        if depth <= 0.0 {
+            return None;
+        }
+        Some(if depth < SNOW && column.snowy {
+            Material::Snow
+        } else if high > -ICE {
+            Material::FrostIce
+        } else {
+            vein(self.key, &ORES, cell).unwrap_or(Material::DarkRock)
+        })
     }
 
-    /// What the cell at `off` from its centre is made of, if anything: one cell, for the tests.
-    pub fn material_at(&self, off: [i32; 3]) -> Option<Material> {
-        self.material(Spot::at(off), &self.spires)
+    /// What the cell `cell` is made of, if anything: one cell, for the tests.
+    pub fn material_at(&self, cell: [i32; 3]) -> Option<Material> {
+        self.material(&self.column(cell[0], cell[2])?, cell[1], &self.spires)
     }
 
     pub fn fill_chunk(&self, low: [i32; 3], put: &mut dyn FnMut(usize, Material)) -> bool {
-        if !self.ball.meets(low) {
+        if !GROUND.meets(low, RELIEF) {
             return false;
         }
-        let middle = [0, 1, 2].map(|i| (low[i] - self.ball.centre[i]) as f32 + 7.5);
+        // the spires around the chunk, as far as its blocks reach on the ball
+        let on = (self.lay)(&GROUND, low[0] + 7, low[2] + 7).way;
+        let on = on.map(|c| c * RADIUS);
         let near: Vec<Spire> = self
             .spires
             .iter()
-            .filter(|spire| apart(spire.foot, middle) < spire.height + spire.width + 16.0)
+            .filter(|spire| apart(spire.foot, on) < spire.height + spire.width + 24.0)
             .copied()
             .collect();
-        self.ball
-            .fill_chunk(low, &|spot| self.material(spot, &near), put)
+        Ground::fill_chunk(
+            low,
+            |x, z| self.column(x, z),
+            |column, y| self.material(column, y, &near),
+            put,
+        )
     }
 }

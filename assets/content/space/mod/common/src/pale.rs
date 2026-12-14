@@ -10,7 +10,7 @@
 //! a little lower than the rest. A spire of dark rock stands on each of the eight corners, which
 //! the engine lets nobody into.
 
-use crate::ball::vein;
+use crate::ground::{vein, Ground, Lay, LEAST_SCALE, SPIRE_HEIGHT};
 use crate::hash::{apart, hash, noise_at, smoothstep, splitmix64, unit, way};
 use crate::{Box3, Material, Way};
 
@@ -29,6 +29,9 @@ pub const RADIUS: f32 = 221.117;
 /// The share of the world's gravity it pulls with.
 pub const STRENGTH: f32 = 0.4;
 
+/// How high over its sea its ground is made: over its rims and its spires.
+const OVER: i32 = SPIRE_HEIGHT as i32 + 41;
+
 /// What it was in the worlds made before its sheets: a ball of this radius, `OLD_DISTANCE` blocks
 /// from the origin's column in a direction drawn from the seed, at this height.
 pub const OLD_RADIUS: f32 = 192.0;
@@ -44,56 +47,6 @@ pub fn old_centre(seed: u64) -> [i32; 3] {
     let back = (key >> 32) & 1 == 1;
     [dx, OLD_CENTRE_Y, if back { -dz } else { dz }]
 }
-
-/// The sheets of the ground of a round planet (the mod API's `sheets`).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Ground {
-    pub side: i32,
-    pub pitch: i32,
-    pub middle: [i32; 2],
-    pub sea: i32,
-    pub bottom: i32,
-    pub top: i32,
-    pub corner: f32,
-}
-
-/// Where the sheets lie in the map, in pitches from the middle of the first.
-const LAYOUT: [[i32; 2]; 6] = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1]];
-
-impl Ground {
-    /// The middles of its sheets.
-    pub fn centres(&self) -> [[i32; 2]; 6] {
-        LAYOUT.map(|at| [0, 1].map(|i| self.middle[i] + at[i] * self.pitch))
-    }
-
-    /// How far the column `(x, z)` is from the middle of the sheet it is on, if it is on one.
-    pub fn on_sheet(&self, x: i32, z: i32) -> Option<[i32; 2]> {
-        let half = self.side / 2;
-        let within = |c: i32| (-half..half).contains(&c);
-        self.centres()
-            .into_iter()
-            .map(|centre| [x - centre[0], z - centre[1]])
-            .find(|[a, b]| within(*a) && within(*b))
-    }
-
-    /// How far the middle of a column at `at` from the middle of its sheet is from the nearest
-    /// corner.
-    fn corner_gap(&self, at: [i32; 2]) -> f32 {
-        let aside = at.map(|c| self.side as f32 / 2.0 - (c as f32 + 0.5).abs());
-        (aside[0] * aside[0] + aside[1] * aside[1]).sqrt()
-    }
-}
-
-/// Where a column of `GROUND` is on the ball: the way to it from the middle, a unit, and how wide
-/// a block is there, in blocks of the ball. The engine's (`terrain::place_on_ball`).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Place {
-    pub way: [f32; 3],
-    pub scale: f32,
-}
-
-/// What gives the place of the column `(x, z)`.
-pub type Lay = fn(i32, i32) -> Place;
 
 /// How many craters are drawn, and their radii, the smallest more often.
 const CRATERS: i32 = 190;
@@ -115,15 +68,6 @@ const CRYSTAL_CHANCE: u64 = 45;
 /// The skin of regolith, in blocks: this, and up to two more in patches of `SKIN_PATCH` blocks.
 const SKIN: f32 = 3.0;
 const SKIN_PATCH: i32 = 5;
-/// The layers of bedrock at the bottom: one whole, then fewer and fewer of its blocks.
-const BEDROCK: i32 = 4;
-/// The spires of the corners: how wide at the foot, how tall, and how wide left at the top.
-const SPIRE_FOOT: f32 = 11.0;
-const SPIRE_HEIGHT: f32 = 56.0;
-const SPIRE_TOP: f32 = 6.0;
-/// The smallest scale the relief is drawn at: near a corner the blocks are smaller, and as many
-/// more would be needed.
-const LEAST_SCALE: f32 = 0.45;
 /// The seas, plains of dark rock a little lower than the rest: how far apart, and how low.
 const SEA_SPACING: f32 = 120.0;
 const SEA_DEPTH: f32 = 3.0;
@@ -133,7 +77,6 @@ const SALT_PLACE: u64 = 0x5041_4C45;
 const SALT_CRATER: u64 = 1;
 const SALT_CRYSTAL: u64 = 2;
 const SALT_SKIN: u64 = 4;
-const SALT_BEDROCK: u64 = 7;
 const SALT_SEA: u64 = 5;
 
 /// A crater: its middle on the ball, its radius, the depth of its bowl and the height of its rim.
@@ -190,18 +133,7 @@ impl Pale {
 
     /// The boxes of cells its ground may fill, one for each sheet.
     pub fn cell_boxes(&self) -> Vec<Box3> {
-        let half = GROUND.side / 2;
-        let top = GROUND.sea + SPIRE_HEIGHT as i32 + 40;
-        GROUND
-            .centres()
-            .iter()
-            .map(|[x, z]| {
-                (
-                    [x - half, GROUND.bottom, z - half],
-                    [x + half - 1, top, z + half - 1],
-                )
-            })
-            .collect()
+        GROUND.cell_boxes(OVER)
     }
 
     /// The lit gravity crystals, by their cell, each with its way.
@@ -250,7 +182,7 @@ impl Pale {
     /// The ground of the column `(x, z)`, if it is on a sheet.
     fn column(&self, x: i32, z: i32, craters: &[Crater]) -> Option<Column> {
         let corner = GROUND.corner_gap(GROUND.on_sheet(x, z)?);
-        let place = (self.lay)(x, z);
+        let place = (self.lay)(&GROUND, x, z);
         let (height, skin) = self.ground(place.way, craters);
         Some(Column {
             at: [x, z],
@@ -266,14 +198,10 @@ impl Pale {
             return None;
         }
         let cell = [column.at[0], y, column.at[1]];
-        let low = y - GROUND.bottom;
-        let h = || hash(self.key, SALT_BEDROCK, cell) % BEDROCK as u64;
-        if low == 0 || (low < BEDROCK && h() >= low as u64) {
+        if GROUND.is_bedrock(self.key, cell) {
             return Some(Material::Bedrock);
         }
-        let high = (y - GROUND.sea) as f32;
-        let spire = SPIRE_FOOT + (SPIRE_TOP - SPIRE_FOOT) * (high / SPIRE_HEIGHT).clamp(0.0, 1.0);
-        if high < SPIRE_HEIGHT && column.corner < spire {
+        if GROUND.in_spire(column.corner, y) {
             return Some(Material::DarkRock);
         }
         let depth = column.top - y as f32;
@@ -301,38 +229,25 @@ impl Pale {
     }
 
     pub fn fill_chunk(&self, low: [i32; 3], put: &mut dyn FnMut(usize, Material)) -> bool {
-        let met = self.cell_boxes().into_iter().any(|boxed| {
-            let high = low.map(|c| c + 15);
-            crate::meet(boxed, (low, high))
-        });
-        if !met {
+        if !GROUND.meets(low, OVER) {
             return false;
         }
         // the craters around the chunk, as far as its blocks reach on the ball
-        let on = (self.lay)(low[0] + 7, low[2] + 7).way.map(|c| c * RADIUS);
+        let on = (self.lay)(&GROUND, low[0] + 7, low[2] + 7)
+            .way
+            .map(|c| c * RADIUS);
         let near: Vec<Crater> = self
             .craters
             .iter()
             .filter(|c| apart(on, c.middle) < RIM_REACH * c.radius + 24.0)
             .copied()
             .collect();
-        let mut any = false;
-        for x in 0..16 {
-            for z in 0..16 {
-                let Some(column) = self.column(low[0] + x, low[2] + z, &near) else {
-                    continue;
-                };
-                for y in 0..16 {
-                    if let Some(material) = self.rock(&column, low[1] + y) {
-                        put(
-                            crate::cell_index(x as usize, y as usize, z as usize),
-                            material,
-                        );
-                        any = true;
-                    }
-                }
-            }
-        }
+        let mut any = Ground::fill_chunk(
+            low,
+            |x, z| self.column(x, z, &near),
+            |column, y| self.rock(column, y),
+            put,
+        );
         for (at, way) in self.crystals() {
             let local = [0, 1, 2].map(|i| at[i] - low[i]);
             if local.iter().all(|c| (0..16).contains(c)) {
@@ -361,7 +276,7 @@ impl Pale {
                     continue;
                 }
                 let [cx, cz] = crater.column;
-                let far = 0.8 * crater.radius / (self.lay)(cx, cz).scale.max(LEAST_SCALE);
+                let far = 0.8 * crater.radius / (self.lay)(&GROUND, cx, cz).scale.max(LEAST_SCALE);
                 let aside = |c: f32| (c / length * far).round() as i32;
                 let (x, z) = (cx + aside(side[0]), cz + aside(side[2]));
                 let Some(column) = self.column(x, z, &self.craters) else {
@@ -407,7 +322,7 @@ fn plan_craters(key: u64, lay: Lay) -> Vec<Crater> {
                 let centre = GROUND.centres()[(h % 6) as usize];
                 let aside = |h: u64| (unit(h) * GROUND.side as f32) as i32 - GROUND.side / 2;
                 let column = [centre[0] + aside(h), centre[1] + aside(splitmix64(h))];
-                let middle = lay(column[0], column[1]).way.map(|c| c * RADIUS);
+                let middle = lay(&GROUND, column[0], column[1]).way.map(|c| c * RADIUS);
                 (column, middle)
             })
             .find(|(_, middle)| {

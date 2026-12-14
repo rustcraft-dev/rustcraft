@@ -1,8 +1,8 @@
 # Space of seed 42, for the e2e `places` pictures (client/src/e2e/places.rs), in release:
 # UI_SNAPSHOTS=1 RUSTCRAFT_PLACES=$PWD/assets/content/space/mod/places.txt cargo test --release -p client e2e::places -- --ignored
 # The Pâle's sheets are around the origin, the ground of the first at y 2 688 (`common::pale`).
-# Rouille's home is (-4096, 4100, 2048), of radius 240, and Givre's (3072, 4150, 4096), of
-# radius 208.
+# Rouille's are around (-4096, 2048), 384 blocks wide, and Givre's around (3072, 4096), 320 wide,
+# their ground at the same height.
 seed 42
 pack space
 centre 0 0
@@ -21,12 +21,27 @@ shot pale_spire 112 2730 112 160 2722 160
 stand 20 2820 20
 shot pale_ball 20 2820 20 60 2690 60
 
-# Rouille: its dunes from the top, a mesa from its flank
-stand -4096 4365 2048
-shot rouille_top -4096 4372 2048 -3992 4330 2103
-shot rouille_low -4096 4385 2048 -4202 4320 1963
+# Rouille: its dunes and mesas, over the edge between two sheets, a spire of its corners, and the
+# whole ball from under its ceiling
+stand -4096 2730 2048
+shot rouille_ground -4096 2722 2048 -4030 2700 2083
+shot rouille_high -4096 2750 2048 -4202 2690 1963
+stand -3924 2735 2058
+shot rouille_edge -3918 2722 2058 -3870 2700 2068
+shot rouille_along -3912 2730 2028 -3896 2705 2108
+stand -3944 2745 2200
+shot rouille_spire -3952 2735 2192 -3904 2724 2240
+stand -4076 2820 2068
+shot rouille_ball -4076 2820 2068 -4036 2690 2108
 
-# Givre: its plates and spires
-stand 3072 4385 4096
-shot givre_top 3072 4388 4096 3158 4345 4143
-shot givre_wide 3072 4420 4096 2958 4330 4023
+# Givre: its plates and its spires of crystal, then the same
+stand 3072 2730 4096
+shot givre_ground 3072 2722 4096 3130 2700 4130
+shot givre_high 3072 2750 4096 2958 2690 4023
+stand 3212 2735 4106
+shot givre_edge 3218 2722 4106 3262 2700 4116
+shot givre_along 3224 2730 4076 3240 2705 4156
+stand 3192 2745 4216
+shot givre_spire 3184 2735 4208 3232 2724 4256
+stand 3092 2820 4116
+shot givre_ball 3092 2820 4116 3132 2690 4156

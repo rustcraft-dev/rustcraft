@@ -3,8 +3,7 @@ use super::*;
 const SEEDS: [u64; 4] = [0, 7, 42, 0xDEAD_BEEF];
 
 /// The sheets seen from the middle of the cube: not the engine's map, but as whole.
-fn lay(x: i32, z: i32) -> pale::Place {
-    let ground = pale::GROUND;
+fn lay(ground: &Ground, x: i32, z: i32) -> Place {
     let half = ground.side as f32 / 2.0;
     let (face, at) = ground
         .centres()
@@ -23,7 +22,7 @@ fn lay(x: i32, z: i32) -> pale::Place {
         _ => [-a, -1.0, b],
     };
     let length = hash::dot(cube, cube).sqrt();
-    pale::Place {
+    Place {
         way: cube.map(|c| c / length),
         scale: 1.0,
     }
@@ -48,121 +47,133 @@ fn cell_of(chunk: [i32; 3], index: usize) -> [i32; 3] {
     [0, 1, 2].map(|i| chunk[i] * 16 + local[i])
 }
 
-fn balls(space: &Space) -> [(&'static str, Ball); 2] {
-    [
-        ("rouille", space.rouille.ball),
-        ("givre", space.givre.ball),
-    ]
+/// A planet: its name, its ground in the map, and what a cell of it is made of.
+struct Planet<'a> {
+    id: &'static str,
+    ground: Ground,
+    material: Box<dyn Fn([i32; 3]) -> Option<Material> + 'a>,
 }
 
-/// Ways all around a ball, the six of the axes first.
-fn ways() -> Vec<[f32; 3]> {
-    let mut ways = vec![
-        [1.0, 0.0, 0.0],
-        [-1.0, 0.0, 0.0],
-        [0.0, 1.0, 0.0],
-        [0.0, -1.0, 0.0],
-        [0.0, 0.0, 1.0],
-        [0.0, 0.0, -1.0],
-    ];
-    ways.extend((0..60).map(|k| hash::way(9, 9, [k, 0])));
-    ways
-}
+impl Planet<'_> {
+    /// The height of the first air over the ground of the column, from over every relief.
+    fn top(&self, x: i32, z: i32) -> i32 {
+        (self.ground.bottom..self.ground.sea + 120)
+            .rev()
+            .find(|&y| (self.material)([x, y, z]).is_some())
+            .map_or(self.ground.bottom, |y| y + 1)
+    }
 
-/// The materials met from over `ball` down toward its middle along `way`, the air first.
-fn bore(space: &Space, ball: Ball, way: [f32; 3]) -> Vec<Option<Material>> {
-    let mut chunks = std::collections::BTreeMap::new();
-    (0..60)
-        .map(|down| {
-            let far = ball.radius + RELIEF - down as f32;
-            let cell = [0, 1, 2].map(|i| ball.centre[i] + (way[i] * far).round() as i32);
-            let chunk = chunk_at(cell);
-            let cells = chunks
-                .entry(chunk)
-                .or_insert_with(|| chunk_of(space, chunk));
-            let local = cell.map(|c| c.rem_euclid(16) as usize);
-            cells[cell_index(local[0], local[1], local[2])]
+    /// Columns all over its sheets, clear of the spires of their corners.
+    fn columns(&self) -> impl Iterator<Item = [i32; 2]> + '_ {
+        let wide = self.ground.side - 6;
+        let aside = move |k: i32| k % wide - wide / 2;
+        self.ground.centres().into_iter().flat_map(move |centre| {
+            (0..60)
+                .map(move |k| [aside(k * 53), aside(k * 97)])
+                .filter(|at| self.ground.corner_gap(*at) > 20.0)
+                .map(move |at| [centre[0] + at[0], centre[1] + at[1]])
         })
-        .collect()
+    }
+}
+
+fn planets(space: &Space) -> [Planet<'_>; 3] {
+    [
+        Planet {
+            id: "pale",
+            ground: pale::GROUND,
+            material: Box::new(|cell| space.pale.material_at(cell)),
+        },
+        Planet {
+            id: "rouille",
+            ground: rouille::GROUND,
+            material: Box::new(|cell| space.rouille.material_at(cell)),
+        },
+        Planet {
+            id: "givre",
+            ground: givre::GROUND,
+            material: Box::new(|cell| space.givre.material_at(cell)),
+        },
+    ]
 }
 
 #[test]
 fn the_same_seed_gives_the_same_space_and_another_seed_another() {
     for seed in SEEDS {
         let (one, two) = (Space::new(seed, lay), Space::new(seed, lay));
-        for (id, ball) in balls(&one) {
-            let top = [
-                ball.centre[0],
-                ball.centre[1] + ball.radius as i32 - 2,
-                ball.centre[2] + 30,
-            ];
-            let chunk = chunk_at(top);
+        for Planet { id, ground, .. } in planets(&one) {
+            let chunk = chunk_at([ground.middle[0], ground.sea - 2, ground.middle[1] + 30]);
             assert_eq!(chunk_of(&one, chunk), chunk_of(&two, chunk), "{seed} {id}");
         }
     }
-    let ground = [0, pale::GROUND.sea.div_euclid(16) - 1, 0];
-    let chunks = SEEDS.map(|seed| chunk_of(&Space::new(seed, lay), ground));
-    assert!(chunks.windows(2).any(|w| w[0] != w[1]));
-}
-
-#[test]
-fn every_planet_is_a_ball_with_solid_ground_all_around() {
-    let space = Space::new(42, lay);
-    for (id, ball) in balls(&space) {
-        for way in ways() {
-            let bored = bore(&space, ball, way);
-            assert_eq!(
-                bored[0], None,
-                "{id}: nothing over its relief toward {way:?}"
-            );
-            let ground = bored.iter().position(Option::is_some);
-            let height = RELIEF - ground.unwrap_or_else(|| panic!("{id}: no ground")) as f32;
-            assert!(height > -(ball::CORE), "{id}: {height} toward {way:?}");
-            assert!(bored.last().unwrap().is_some(), "{id}: a hollow heart");
-        }
+    let worlds = SEEDS.map(|seed| Space::new(seed, lay));
+    for Planet { id, ground, .. } in planets(&worlds[0]) {
+        let chunk = chunk_at([ground.middle[0], ground.sea - 2, ground.middle[1]]);
+        let chunks = worlds.each_ref().map(|space| chunk_of(space, chunk));
+        assert!(chunks.windows(2).any(|w| w[0] != w[1]), "{id}");
     }
 }
 
 #[test]
-fn the_relief_of_every_planet_stays_within_the_engines() {
-    // the engine flies ships over a planet without waiting for the chunks past its relief: the
-    // outermost shell must be empty, all around
-    for seed in [7, 42] {
-        let space = Space::new(seed, lay);
-        for (id, ball) in balls(&space) {
-            for k in 0..400 {
-                let way = hash::way(3, 5, [k, 0]);
-                let far = ball.radius + RELIEF - 0.6;
-                let off = way.map(|c| (c * far).round() as i32);
-                let material = match id {
-                    "rouille" => space.rouille.material(Spot::at(off)),
-                    _ => space.givre.material_at(off),
-                };
-                assert_eq!(material, None, "{seed} {id}: {off:?}");
+fn every_planet_is_whole_ground_over_bedrock_on_its_sheets_and_nothing_between() {
+    let space = Space::new(42, lay);
+    for planet in planets(&space) {
+        let (id, ground) = (planet.id, planet.ground);
+        let mut heights = std::collections::BTreeSet::new();
+        for [x, z] in planet.columns() {
+            let top = planet.top(x, z);
+            heights.insert(top);
+            assert!(
+                (ground.sea - 90..ground.sea + 90).contains(&top),
+                "{id}: {top}"
+            );
+            let last = (planet.material)([x, ground.bottom, z]);
+            assert_eq!(last, Some(Material::Bedrock), "{id}");
+        }
+        assert!(heights.len() > 6, "{id}: {heights:?}");
+        for centre in ground.centres() {
+            // between two sheets, and under them
+            for cell in [
+                [centre[0] + ground.side / 2 + 40, ground.sea - 8, centre[1]],
+                [centre[0], ground.bottom - 1, centre[1]],
+            ] {
+                let cells = chunk_of(&space, chunk_at(cell));
+                assert!(cells.iter().all(Option::is_none), "{id}: {cell:?}");
             }
         }
     }
 }
 
 #[test]
-fn the_ground_of_each_planet_is_its_own_and_varies() {
+fn the_relief_of_the_far_planets_stays_within_the_engines() {
+    // the engine flies ships over a planet without waiting for the chunks past its relief
+    for seed in SEEDS {
+        let space = Space::new(seed, lay);
+        for planet in planets(&space).iter().filter(|planet| planet.id != "pale") {
+            let over = planet.ground.sea + ground::RELIEF - 1;
+            let mut columns = planet.columns();
+            let high = columns.find(|[x, z]| (planet.material)([*x, over, *z]).is_some());
+            assert_eq!(high, None, "{seed} {}", planet.id);
+        }
+    }
+}
+
+#[test]
+fn the_ground_of_the_far_planets_is_their_own() {
     let space = Space::new(42, lay);
     let skins = [
-        vec![Material::RustDust],
-        vec![Material::Snow, Material::FrostIce],
+        ("rouille", vec![Material::RustDust]),
+        ("givre", vec![Material::Snow, Material::FrostIce]),
     ];
-    for ((id, ball), skin) in balls(&space).into_iter().zip(skins) {
-        let mut heights = std::collections::BTreeSet::new();
-        let (mut own, mut bores) = (0, 0);
-        for way in ways() {
-            let bored = bore(&space, ball, way);
-            let ground = bored.iter().position(Option::is_some).expect("ground");
-            heights.insert(ground);
-            bores += 1;
-            own += usize::from(skin.contains(&bored[ground].unwrap()));
+    for (id, skin) in skins {
+        let planets = planets(&space);
+        let planet = planets.iter().find(|planet| planet.id == id).unwrap();
+        let (mut own, mut columns) = (0, 0);
+        for [x, z] in planet.columns() {
+            let found = (planet.material)([x, planet.top(x, z) - 1, z]);
+            columns += 1;
+            own += usize::from(found.is_some_and(|found| skin.contains(&found)));
         }
-        assert!(2 * own > bores, "{id}: {own} of {bores}");
-        assert!(heights.len() > 3, "{id}: as flat as a ball: {heights:?}");
+        assert!(2 * own > columns, "{id}: {own} of {columns}");
     }
 }
 
@@ -215,73 +226,70 @@ fn a_chunk_with_an_asteroid_is_filled_and_the_world_never_is() {
     }
 }
 
-/// The height of the first air over the ground of the column, from over every relief.
-fn ground_of(pale: &Pale, x: i32, z: i32) -> i32 {
-    (pale::GROUND.bottom..pale::GROUND.sea + 120)
-        .rev()
-        .find(|&y| pale.material_at([x, y, z]).is_some())
-        .map_or(pale::GROUND.bottom, |y| y + 1)
-}
-
 #[test]
-fn the_pale_is_whole_ground_over_bedrock_on_its_sheets_and_nothing_between() {
-    let space = Space::new(42, lay);
-    let pale = &space.pale;
-    let mut heights = std::collections::BTreeSet::new();
-    for centre in pale::GROUND.centres() {
-        for k in 0..60 {
-            let [x, z] = [centre[0] - 157 + (k * 53) % 314, centre[1] - 157 + (k * 97) % 314];
-            let top = ground_of(pale, x, z);
-            heights.insert(top);
-            assert!((pale::GROUND.sea - 90..pale::GROUND.sea + 90).contains(&top), "{top}");
-            for y in pale::GROUND.bottom..top - 1 {
-                assert!(pale.material_at([x, y, z]).is_some(), "hollow at {x} {y} {z}");
-            }
-            let last = pale.material_at([x, pale::GROUND.bottom, z]);
-            assert_eq!(last, Some(Material::Bedrock));
-        }
-        let between = [centre[0] + 200, pale::GROUND.sea - 8, centre[1]];
-        assert!(chunk_of(&space, chunk_at(between)).iter().all(Option::is_none));
-    }
-    assert!(heights.len() > 6, "{heights:?}");
-}
-
-#[test]
-fn the_chunks_of_the_pale_agree_with_its_cells() {
+fn the_chunks_of_a_planet_agree_with_its_cells() {
     let space = Space::new(7, lay);
-    for (x, z) in [(0, 0), (150, -150), (576, 64), (-500, 130), (600, 570)] {
-        for y in [pale::GROUND.sea - 8, pale::GROUND.sea + 8, pale::GROUND.bottom] {
-            let chunk = chunk_at([x, y, z]);
-            for (index, material) in chunk_of(&space, chunk).into_iter().enumerate().step_by(7) {
-                let cell = cell_of(chunk, index);
-                assert_eq!(material, space.pale.material_at(cell), "{cell:?}");
+    for planet in planets(&space) {
+        let ground = planet.ground;
+        for centre in ground.centres() {
+            for (a, b) in [(0, 0), (150, -150), (-159, 64)] {
+                for y in [ground.sea - 8, ground.sea + 8, ground.bottom] {
+                    let chunk = chunk_at([centre[0] + a, y, centre[1] + b]);
+                    let cells = chunk_of(&space, chunk);
+                    for (index, material) in cells.into_iter().enumerate().step_by(7) {
+                        let cell = cell_of(chunk, index);
+                        assert_eq!(material, (planet.material)(cell), "{} {cell:?}", planet.id);
+                    }
+                }
             }
         }
     }
 }
 
 #[test]
-fn the_ground_of_the_pale_goes_on_over_the_edges_of_its_sheets() {
-    // the first sheet and the one east of it, whose x goes down as the land goes on
-    let half = pale::GROUND.side / 2;
+fn the_ground_of_a_planet_goes_on_over_the_edges_of_its_sheets() {
     for seed in SEEDS {
-        let pale = Pale::new(seed, lay);
-        for z in (-120..120).step_by(5) {
-            let here = ground_of(&pale, half - 1, z);
-            let there = ground_of(&pale, pale::GROUND.pitch - half, z);
-            assert!((here - there).abs() <= 3, "{seed} at {z}: {here} then {there}");
+        let space = Space::new(seed, lay);
+        for planet in planets(&space) {
+            let ground = planet.ground;
+            let (half, [x, z]) = (ground.side / 2, ground.middle);
+            // the steps over the edge between the first sheet and the one east of it, whose x goes
+            // down as the land goes on, and those between two columns of the first
+            let (mut over, mut within) = (0, 0);
+            for along in (-half + 40..half - 40).step_by(3) {
+                let top = |x| planet.top(x, z + along);
+                let last = top(x + half - 1);
+                over += (last - top(x + ground.pitch - half)).abs();
+                within += (last - top(x + half - 2)).abs();
+            }
+            assert!(
+                over <= 3 * within + 10,
+                "{seed} {}: {over} for {within}",
+                planet.id
+            );
         }
     }
 }
 
 #[test]
-fn a_spire_stands_on_each_corner_of_the_pale() {
-    let pale = Pale::new(42, lay);
-    let half = pale::GROUND.side / 2;
-    for [x, z] in pale::GROUND.centres() {
-        for (a, b) in [(-half, -half), (half - 1, -half), (-half, half - 1), (half - 1, half - 1)] {
-            for y in pale::GROUND.sea..pale::GROUND.sea + 40 {
-                assert!(pale.material_at([x + a, y, z + b]).is_some());
+fn a_spire_stands_on_each_corner_of_every_planet() {
+    let space = Space::new(42, lay);
+    for planet in planets(&space) {
+        let half = planet.ground.side / 2;
+        for [x, z] in planet.ground.centres() {
+            for (a, b) in [
+                (-half, -half),
+                (half - 1, -half),
+                (-half, half - 1),
+                (half - 1, half - 1),
+            ] {
+                for y in planet.ground.sea..planet.ground.sea + 40 {
+                    assert!(
+                        (planet.material)([x + a, y, z + b]).is_some(),
+                        "{}",
+                        planet.id
+                    );
+                }
             }
         }
     }

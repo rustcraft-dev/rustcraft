@@ -1,15 +1,27 @@
 //! Rouille, the rust planet: dunes of red dust, flat-topped mesas whose cliffs show the strata
-//! of the rock, canyons winding between them, and caps of snow at its two poles.
+//! of the rock, canyons winding between them, and caps of snow at its two poles. Its relief is made
+//! on the ball, in blocks of the ball (`ground`).
 
-use crate::ball::{vein, Ball, Spot, CORE};
+use crate::ground::{vein, Ground, Lay, LEAST_SCALE, RELIEF};
 use crate::hash::{noise_at, smoothstep, splitmix64};
 use crate::Material;
 
-pub const RADIUS: f32 = 240.0;
+/// Its ground in the map, far enough aside from the other planets' for none to be seen from
+/// another.
+pub const GROUND: Ground = Ground {
+    side: 384,
+    pitch: 640,
+    middle: [-4096, 2048],
+    sea: 2688,
+    bottom: 2560,
+    top: 2912,
+    corner: 5.0,
+};
+/// The radius of its ball, as wide as its sheets: `side / sqrt(4π / 6)`.
+pub const RADIUS: f32 = 265.34;
 pub const STRENGTH: f32 = 0.6;
 /// The density of its air: too thin to breathe, thick enough for a parachute.
 pub const AIR: f32 = 0.3;
-pub const CENTRE: [i32; 3] = [-4096, 4100, 2048];
 
 /// The size of the mesas and of the canyons' bends, in blocks, the steps of a mesa, and how deep a
 /// canyon goes.
@@ -52,18 +64,30 @@ const SALT: u64 = 0x524F_5549;
 /// Rouille, in a world.
 #[derive(Debug, Clone)]
 pub struct Rouille {
-    pub ball: Ball,
     key: u64,
+    lay: Lay,
+}
+
+/// The ground of a column: how high it is, in the map, whether it is a cliff, and what its rock
+/// is drawn from.
+#[derive(Debug, Clone, Copy)]
+struct Column {
+    at: [i32; 2],
+    way: [f32; 3],
+    /// How wide a block is there on the ball (`LEAST_SCALE`).
+    scale: f32,
+    top: f32,
+    cliff: bool,
+    snowy: bool,
+    corner: f32,
 }
 
 impl Rouille {
-    pub fn new(seed: u64) -> Self {
+    /// `lay` is the engine's: where the columns of a ground are on its ball.
+    pub fn new(seed: u64, lay: Lay) -> Self {
         Self {
-            ball: Ball {
-                centre: CENTRE,
-                radius: RADIUS,
-            },
             key: splitmix64(seed ^ SALT),
+            lay,
         }
     }
 
@@ -98,43 +122,77 @@ impl Rouille {
         (dunes + mesa - CANYON_DEPTH * dug, cliff)
     }
 
-    /// What the cell `spot` is made of, if anything.
-    pub fn material(&self, spot: Spot) -> Option<Material> {
-        if spot.far < RADIUS - CORE {
-            return Some(self.rock(spot));
+    /// The ground of the column `(x, z)`, if it is on a sheet.
+    fn column(&self, x: i32, z: i32) -> Option<Column> {
+        let corner = GROUND.corner_gap(GROUND.on_sheet(x, z)?);
+        let place = (self.lay)(&GROUND, x, z);
+        let scale = place.scale.max(LEAST_SCALE);
+        let (height, cliff) = self.ground(place.way);
+        let fray = noise_at(self.key, 6, place.way.map(|c| c * RADIUS), 17.0) * 0.03;
+        Some(Column {
+            at: [x, z],
+            way: place.way,
+            scale,
+            top: GROUND.sea as f32 + height / scale,
+            cliff,
+            snowy: place.way[1].abs() + fray > POLES,
+            corner,
+        })
+    }
+
+    /// What the cell of `column` at the height `y` is made of, if anything.
+    fn material(&self, column: &Column, y: i32) -> Option<Material> {
+        if y < GROUND.bottom {
+            return None;
         }
-        let (ground, cliff) = self.ground(spot.way);
-        let depth = RADIUS + ground - spot.far;
+        let cell = [column.at[0], y, column.at[1]];
+        if GROUND.is_bedrock(self.key, cell) {
+            return Some(Material::Bedrock);
+        }
+        let depth = column.top - y as f32;
+        // a spire is a tall butte, as its mesas
+        if GROUND.in_spire(column.corner, y) {
+            return Some(self.rock(column, cell));
+        }
         if depth <= 0.0 {
             return None;
         }
-        let fray = noise_at(self.key, 6, spot.way.map(|c| c * RADIUS), 17.0) * 0.03;
-        if spot.way[1].abs() + fray > POLES {
-            if depth < SNOW {
-                return Some(Material::Snow);
-            }
-            if depth < 2.0 * SNOW {
-                return Some(Material::Ice);
-            }
+        if column.snowy && depth < 2.0 * SNOW {
+            return Some(if depth < SNOW {
+                Material::Snow
+            } else {
+                Material::Ice
+            });
         }
-        Some(if depth < DUST && !cliff {
+        Some(if depth < DUST && !column.cliff {
             Material::RustDust
         } else {
-            self.rock(spot)
+            self.rock(column, cell)
         })
     }
 
     /// The rock under its dust: strata as deep all around, a little bent, and ore.
-    fn rock(&self, spot: Spot) -> Material {
-        if let Some(ore) = vein(self.key, &ORES, spot.off) {
+    fn rock(&self, column: &Column, cell: [i32; 3]) -> Material {
+        if let Some(ore) = vein(self.key, &ORES, cell) {
             return ore;
         }
-        let on = spot.off.map(|c| c as f32);
-        let bent = spot.far + noise_at(self.key, 7, on, 40.0) * 3.0;
+        let far = RADIUS + (cell[1] - GROUND.sea) as f32 * column.scale;
+        let bent = far + noise_at(self.key, 7, column.way.map(|c| c * far), 40.0) * 3.0;
         STRATA[(bent / STRATUM) as usize % STRATA.len()]
     }
 
+    /// What the cell `cell` is made of, if anything: one cell, for the tests.
+    pub fn material_at(&self, cell: [i32; 3]) -> Option<Material> {
+        self.material(&self.column(cell[0], cell[2])?, cell[1])
+    }
+
     pub fn fill_chunk(&self, low: [i32; 3], put: &mut dyn FnMut(usize, Material)) -> bool {
-        self.ball.meets(low) && self.ball.fill_chunk(low, &|spot| self.material(spot), put)
+        GROUND.meets(low, RELIEF)
+            && Ground::fill_chunk(
+                low,
+                |x, z| self.column(x, z),
+                |column, y| self.material(column, y),
+                put,
+            )
     }
 }

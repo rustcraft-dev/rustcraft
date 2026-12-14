@@ -24,7 +24,7 @@ Go over y 1 600 and you leave the world: the Earth is a ball under you, and you 
 - The moon goes around the Earth, and the Earth goes around the Sun with the two planets, in twelve days. From the ground you see them rise, cross the sky and set. What you see in the sky from the ground is where they are: one goes there.
 - Past 6 400 blocks from the Earth's heart, you leave its space for that of the Sun. Far from any body ships go up to 360 blocks a second, and slow down by themselves near one.
 - A planet moves: match its speed to come near it, or let it come to you. Once near, you go along with it, and its ground stands still under you.
-- They are all balls, with ground all around. On Rouille and Givre, walk far enough and you turn with the ground; where it slopes, jump from step to step. On the Pâle the ground is flat under your feet wherever you stand.
+- They are all balls, with ground all around. The ground is flat under your feet wherever you stand, and down is always down: walk straight on and you come back to where you left. Only eight spires of rock, at the corners of each, cannot be walked through.
 
 ## The Sun
 
@@ -60,7 +60,7 @@ La Pâle, the Pale, is the moon, a ball 442 blocks across, 5 200 blocks from the
 
 ## Rouille
 
-Rouille, Rust, is a desert 480 blocks across, 12 000 blocks from the Sun, nearer than the Earth, around it in five days and a half. It pulls with six tenths of the world's weight.
+Rouille, Rust, is a desert 530 blocks across, 1 536 to walk around it, 12 000 blocks from the Sun, nearer than the Earth, around it in five days and a half. It pulls with six tenths of the world's weight.
 
 - It has a thin air: not enough to breathe, enough for a [[VehicleParachute|parachute]] to slow a ship. Its sky is a dusty pink.
 - Dunes of [[SpaceRustDust|red dust]], flat mesas and winding canyons, whose cliffs show layers of [[SpaceRustRock|rust rock]] and terracotta. Snow lies on its two poles.
@@ -68,7 +68,7 @@ Rouille, Rust, is a desert 480 blocks across, 12 000 blocks from the Sun, nearer
 
 ## Givre
 
-Givre, Frost, is a ball of ice 416 blocks across, the farthest, 29 500 blocks from the Sun, around it in twenty-one days and a half. It pulls with half the world's weight and has no air.
+Givre, Frost, is a ball of ice 440 blocks across, 1 280 to walk around it, the farthest, 29 500 blocks from the Sun, around it in twenty-one days and a half. It pulls with half the world's weight and has no air.
 
 - Its plates of [[SpaceFrostIce|hard ice]] lie higher or lower than the next, with crevasses between them: mind your step, the ice is slippery.
 - Spires of [[SpaceFrostCrystal|frost crystal]] light the ice around them.

@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use bevy::math::{IVec3, Vec3};
 use shared::content::{install, Content};
 use shared::gravity::Gravity;
-use shared::world::{solar, BlockData, BlockDirection, BlockId, Chunk, ChunkMap, WorldSeed};
+use shared::world::{BlockData, BlockDirection, BlockId, Chunk, ChunkMap, WorldSeed};
 
 use crate::pack_harness::*;
 
@@ -37,7 +37,7 @@ fn block(
 }
 
 #[test]
-fn a_world_with_space_has_its_vault_and_planets_whose_ground_is_generated() {
+fn a_world_with_space_has_its_vault_and_planets_whose_ground_never_turns_the_gravity() {
     let (_tmp, paths) = space();
     let (generator, mods) = generator_and_mods(&paths, SEED);
     let mut map = ChunkMap::default();
@@ -51,48 +51,37 @@ fn a_world_with_space_has_its_vault_and_planets_whose_ground_is_generated() {
     assert!(solar.planets.len() > 1, "{:?}", solar.planets);
     let mut chunks = HashMap::new();
     for planet in &solar.planets {
-        let body = planet.body;
-        if let Some(sheets) = planet.sheets {
-            let mut ground = |x: i32, z: i32| {
-                (sheets.bottom..sheets.sea + 100)
-                    .rev()
-                    .find(|&y| block(&generator, &mut chunks, IVec3::new(x, y, z)).is_some())
-                    .unwrap_or_else(|| panic!("{}: no ground at {x} {z}", planet.id))
-            };
-            for face in 0..6 {
-                let centre = sheets.centre(face);
-                let top = ground(centre.x, centre.y);
-                let feet = Vec3::new(centre.x as f32, top as f32 + 2.0, centre.y as f32);
-                let pull = map.bodies().pull(feet, Gravity::East).expect("a pull");
-                assert_eq!(pull.gravity, Gravity::Down);
-                assert!(pull.weight > 0.0);
-                assert!(!solar.is_open(feet.as_ivec3().div_euclid(IVec3::splat(16))));
-                // its land goes on over an edge: no step there but the relief's
-                for along in [-90, -20, 45, 100] {
-                    let here = IVec3::new(centre.x + sheets.half() - 1, top, centre.y + along);
-                    let past = map.globes().cell(here + IVec3::X);
-                    assert_ne!(past, here + IVec3::X);
-                    let step = (ground(here.x, here.z) - ground(past.x, past.z)).abs();
-                    assert!(step <= 4, "{}: {step} at {here} then {past}", planet.id);
+        let sheets = planet.sheets;
+        let sheets = sheets.unwrap_or_else(|| panic!("{}: a ball of six ways down", planet.id));
+        let mut ground = |x: i32, z: i32| {
+            (sheets.bottom..sheets.sea + 100)
+                .rev()
+                .find(|&y| block(&generator, &mut chunks, IVec3::new(x, y, z)).is_some())
+                .unwrap_or_else(|| panic!("{}: no ground at {x} {z}", planet.id))
+        };
+        for face in 0..6 {
+            let centre = sheets.centre(face);
+            let top = ground(centre.x, centre.y);
+            let feet = Vec3::new(centre.x as f32, top as f32 + 2.0, centre.y as f32);
+            // from its middle to its edges and its corners, whatever pulled before
+            let aside = sheets.half() as f32 - 6.0;
+            for (x, z) in [(0.0, 0.0), (aside, 0.0), (0.0, -aside), (-aside, aside)] {
+                for before in Gravity::ALL {
+                    let pull = map.bodies().pull(feet + Vec3::new(x, 0.0, z), before);
+                    let pull = pull.unwrap_or_else(|| panic!("{}: no pull", planet.id));
+                    assert_eq!(pull.gravity, Gravity::Down, "{}", planet.id);
+                    assert!(pull.weight > 0.0);
                 }
             }
-            continue;
-        }
-        // its field pulls who stands over any side of it toward its middle, and its ground is
-        // within the relief the ships count on
-        for way in [IVec3::Y, IVec3::X, IVec3::NEG_Z, IVec3::NEG_Y] {
-            let over = body.middle() + way.as_vec3() * (body.half + 1.0);
-            let pull = map.bodies().pull(over, Gravity::Down);
-            let pull = pull.unwrap_or_else(|| panic!("{}: no pull", planet.id));
-            assert!(pull.weight > 0.0);
-            assert_eq!(pull.gravity.pull(), -way, "{}", planet.id);
-            let relief = solar::RELIEF as i32;
-            let ground = (-relief..=relief)
-                .rev()
-                .map(|high| body.centre + way * (body.half as i32 + high))
-                .find(|&cell| block(&generator, &mut chunks, cell).is_some());
-            let ground = ground.unwrap_or_else(|| panic!("{}: no ground", planet.id));
-            assert!(!solar.is_open(ground.div_euclid(IVec3::splat(16))));
+            assert!(!solar.is_open(feet.as_ivec3().div_euclid(IVec3::splat(16))));
+            // its land goes on over an edge: no step there but the relief's
+            for along in [-90, -20, 45, 100] {
+                let here = IVec3::new(centre.x + sheets.half() - 1, top, centre.y + along);
+                let past = map.globes().cell(here + IVec3::X);
+                assert_ne!(past, here + IVec3::X);
+                let step = (ground(here.x, here.z) - ground(past.x, past.z)).abs();
+                assert!(step <= 4, "{}: {step} at {here} then {past}", planet.id);
+            }
         }
     }
 }

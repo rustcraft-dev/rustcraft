@@ -1,7 +1,7 @@
 //! Space's worldgen, as the pack's `worldgen.wasm`: declares the vault and the solar system, and
 //! lays the planets and the asteroids of `common` into the chunks of its regions.
 
-use common::{givre, pale, rouille, Ball, Material, Space, Way as CommonWay};
+use common::{givre, pale, rouille, Ground, Material, Place, Space, Way as CommonWay};
 use rustcraft_modapi::prelude::*;
 
 /// The blocks space is made of.
@@ -72,9 +72,8 @@ fn way(way: CommonWay) -> Way {
     }
 }
 
-/// The Pâle's ground, in the mod API's terms.
-fn ground() -> Sheets {
-    let ground = pale::GROUND;
+/// The ground of a planet, in the mod API's terms.
+fn sheets(ground: &Ground) -> Sheets {
     Sheets {
         side: ground.side,
         pitch: ground.pitch,
@@ -87,10 +86,10 @@ fn ground() -> Sheets {
     }
 }
 
-/// Where the column `(x, z)` of the Pâle is on its ball.
-fn lay(x: i32, z: i32) -> pale::Place {
-    let place = terrain::place_on_ball(ground(), x, z);
-    pale::Place {
+/// Where the column `(x, z)` of `ground` is on its ball.
+fn lay(ground: &Ground, x: i32, z: i32) -> Place {
+    let place = terrain::place_on_ball(sheets(ground), x, z);
+    Place {
         way: [place.way.x, place.way.y, place.way.z],
         scale: place.scale,
     }
@@ -166,10 +165,10 @@ impl Worldgen for SpaceGen {
 
     fn solar(&self) -> Option<Solar> {
         let palette = &self.palette;
-        let planet = |id: &str, ball: Ball, strength: f32, orbit: Orbit| Planet {
+        let planet = |id: &str, ground: &Ground, radius: f32, strength: f32, orbit: Orbit| Planet {
             id: id.to_string(),
-            home: pos(ball.centre),
-            radius: ball.radius,
+            home: pos([ground.middle[0], ground.sea, ground.middle[1]]),
+            radius,
             strength,
             orbit,
             air: 0.0,
@@ -177,14 +176,12 @@ impl Worldgen for SpaceGen {
             patches: palette.dark_rock,
             poles: palette.regolith,
             terrain: TerrainLook::Craters,
-            sheets: None,
+            sheets: Some(sheets(ground)),
             was: None,
             around_sun: false,
             spin: orbit.period,
         };
-        let space = &self.space;
         let moon = Planet {
-            sheets: Some(ground()),
             was: Some(OldBall {
                 centre: pos(pale::old_centre(terrain::seed())),
                 radius: pale::OLD_RADIUS,
@@ -197,15 +194,7 @@ impl Worldgen for SpaceGen {
                     palette.crystal,
                 ],
             }),
-            ..planet(
-                "pale",
-                Ball {
-                    centre: [pale::GROUND.middle[0], pale::GROUND.sea, pale::GROUND.middle[1]],
-                    radius: pale::RADIUS,
-                },
-                pale::STRENGTH,
-                MOON,
-            )
+            ..planet("pale", &pale::GROUND, pale::RADIUS, pale::STRENGTH, MOON)
         };
         let rouille = Planet {
             air: rouille::AIR,
@@ -215,7 +204,13 @@ impl Worldgen for SpaceGen {
             terrain: TerrainLook::Dunes,
             around_sun: true,
             spin: ROUILLE_SPIN,
-            ..planet("rouille", space.rouille.ball, rouille::STRENGTH, ROUILLE)
+            ..planet(
+                "rouille",
+                &rouille::GROUND,
+                rouille::RADIUS,
+                rouille::STRENGTH,
+                ROUILLE,
+            )
         };
         let givre = Planet {
             ground: palette.snow,
@@ -224,7 +219,13 @@ impl Worldgen for SpaceGen {
             terrain: TerrainLook::Cracks,
             around_sun: true,
             spin: GIVRE_SPIN,
-            ..planet("givre", space.givre.ball, givre::STRENGTH, GIVRE)
+            ..planet(
+                "givre",
+                &givre::GROUND,
+                givre::RADIUS,
+                givre::STRENGTH,
+                GIVRE,
+            )
         };
         Some(Solar {
             earth: common::EARTH_RADIUS,

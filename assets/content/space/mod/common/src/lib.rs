@@ -3,15 +3,15 @@
 //! function of the world's seed, with no dependency, so that it is tested natively and the
 //! worldgen only lays it into the chunks.
 
-mod ball;
 pub mod givre;
+pub mod ground;
 mod hash;
 pub mod pale;
 pub mod rouille;
 mod scree;
 
-pub use ball::{Ball, Spot, RELIEF};
 pub use givre::Givre;
+pub use ground::{Ground, Lay, Place};
 pub use pale::Pale;
 pub use rouille::Rouille;
 pub use scree::{asteroid_in, belt_box, Asteroid, CELL};
@@ -125,23 +125,22 @@ pub struct Space {
 }
 
 impl Space {
-    /// `lay` is the engine's: where the columns of the Pâle are on its ball.
-    pub fn new(seed: u64, lay: pale::Lay) -> Self {
+    /// `lay` is the engine's: where the columns of a ground are on its ball.
+    pub fn new(seed: u64, lay: Lay) -> Self {
         Self {
             seed,
             pale: Pale::new(seed, lay),
-            rouille: Rouille::new(seed),
-            givre: Givre::new(seed),
+            rouille: Rouille::new(seed, lay),
+            givre: Givre::new(seed, lay),
         }
     }
 
     /// The boxes of blocks whose chunks the pack changes: the homes and the ring. None reaches
     /// the world.
     pub fn regions(&self) -> Vec<Box3> {
-        let balls = [self.rouille.ball, self.givre.ball];
-        balls
+        [rouille::GROUND, givre::GROUND]
             .iter()
-            .map(Ball::cell_box)
+            .flat_map(|ground| ground.cell_boxes(ground::RELIEF))
             .chain(self.pale.cell_boxes())
             .chain([belt_box()])
             .collect()

@@ -1,6 +1,7 @@
 # The round Earth
 
-Status: done for the Earth and the moon (branch `feat/round-earth`); what is left is in 7. Follows `solar-system.md`, whose flat Earth and
+Status: done for the Earth and the moon (branch `feat/round-earth`), then for Rouille and Givre
+(2026-12-14); what is left is in 7. Follows `solar-system.md`, whose flat Earth and
 moon of blocks it replaces.
 
 The Earth is a ball, and each place of the ball is one place of the world: walk straight on and
@@ -19,13 +20,14 @@ map (`shared/src/world/globe.rs`, `Sheets`). Blocks stay on the grid, down stays
 simulation is that of flat land. Past the edge of a sheet, the land goes on with the next one, a
 quarter turn and a step away (`Seam`): whole numbers, the same on both sides of the wire.
 
-| | Earth | Pâle |
-|---|---|---|
-| Side of a sheet | 8 192 | 320 |
-| Between two middles | 10 240 | 576 |
-| Radius of the ball | 5 661 | 221 |
-| Once around | 32 768 blocks | 1 280 blocks |
-| Heights | to y 2 048 | y 2 560 to 2 912, its sea at 2 688 |
+| | Earth | Pâle | Rouille | Givre |
+|---|---|---|---|---|
+| Side of a sheet | 8 192 | 320 | 384 | 320 |
+| Between two middles | 10 240 | 576 | 640 | 576 |
+| Middle of the first sheet | (0, 0) | (0, 0) | (-4 096, 2 048) | (3 072, 4 096) |
+| Radius of the ball | 5 661 | 221 | 265 | 221 |
+| Once around | 32 768 blocks | 1 280 blocks | 1 536 blocks | 1 280 blocks |
+| Heights | to y 2 048 | y 2 560 to 2 912, its sea at 2 688 | the same | the same |
 
 The first sheet of the Earth is centred on the column (0, 0): the spawn and the Abyss are on it.
 

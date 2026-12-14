@@ -292,69 +292,60 @@ fn the_system_from_the_earth_and_from_space() {
 #[test]
 #[ignore = "review pictures: UI_SNAPSHOTS=1 BENCH_GPU=1 BENCH_GPU_TIMES=1 cargo test --profile play -p client --lib e2e::solar_look -- --ignored"]
 fn each_planet_from_its_ground_and_over_its_crossing() {
-    // the sheets of the Pâle, rank 0, are in the pictures of its pack (`e2e::places`)
-    for (rank, name) in [(1, "rouille"), (2, "givre")] {
-        let solar = {
-            // the home of the planet is the pack's: told by a world of it
-            let wanted = std::env::var("SOLAR_SHOTS").unwrap_or_default();
-            let any = wanted.is_empty() || wanted.split(',').any(|part| part.contains(name));
-            if !any {
-                continue;
-            }
-            [
-                (Vec3::new(-4095.5, 4100., 2048.5), 240.),
-                (Vec3::new(3072.5, 4150., 4096.5), 208.),
-            ][rank - 1]
+    // where the planets lie is the pack's: told by a world of it
+    let solar = Stage::enter("SolarPlanets", GROUND).solar;
+    let names = ["pale", "rouille", "givre"];
+    for (planet, name) in solar.planets.iter().zip(names) {
+        let wanted = std::env::var("SOLAR_SHOTS").unwrap_or_default();
+        if !wanted.is_empty() && !wanted.split(',').any(|part| part.contains(name)) {
+            continue;
+        }
+        let sheets = planet.sheets.expect("a planet lies on sheets");
+        let ground = Vec3::new(
+            sheets.middle.x as f32 + 0.5,
+            sheets.sea as f32,
+            sheets.middle.y as f32 + 0.5,
+        );
+        let mut s = Stage::enter(&format!("Solar{name}"), ground + Vec3::Y * 34.);
+        // a place of space as a way from the point `eye` of the map
+        let way_to = |solar: &Solar, eye: Vec3, place: Vec3, tick: u64| {
+            let view = solar.view(eye, tick as f64, Solar::anchor_of(eye.x, eye.z));
+            (view.seen(eye, place) - eye).normalize()
         };
-        let (home, radius) = solar;
-        let mut s = Stage::enter(&format!("Solar{name}"), home + Vec3::Y * (radius + 34.));
-        let planet = s.solar.planets[rank].clone();
-        let axis = planet.orbit.axis;
-        // an hour with the sun well up over its top, one with the sun low, one at night
-        let into = |way: Vec3, tick: u64| Solar::planet_turn(&planet, tick as f64).inverse() * way;
-        let sun_over = |tick: u64| {
-            let place = s.solar.place(&planet, tick as f64);
-            into(s.solar.sun_way(place, tick as f64), tick)
-        };
+        // an hour with the sun well up over there, one with the sun low, one at night
         let when = |height: std::ops::Range<f32>| {
-            (0..96)
+            (0..96 * 6)
                 .map(|quarter| tick(3, 0.) + quarter * DAY_DURATION_IN_TICKS / 96)
-                .find(|tick| height.contains(&sun_over(*tick).y))
+                .find(|tick| {
+                    let time = *tick as f64;
+                    let view = solar.view(ground, time, Solar::anchor_of(ground.x, ground.z));
+                    let sun = solar.sun_way(solar.place(planet, time), time);
+                    height.contains(&view.direction(sun).y)
+                })
                 .expect("the sun goes up and down")
         };
-        let (day, low, night) = (when(0.6..0.9), when(0.05..0.2), when(-0.9..-0.5));
-        let eye = home + Vec3::new(8., radius + 30., 8.);
-        let over = |s: &Stage, tick: u64| {
-            let earth = into(s.solar.centre - s.place(rank, tick), tick);
-            let flat = earth.with_y(0.).normalize_or(Vec3::X);
-            (flat * 0.95 - Vec3::Y * 0.12).normalize()
-        };
+        let (day, low, night) = (when(0.6..1.0), when(0.05..0.3), when(-1.0..-0.5));
+        let eye = ground + Vec3::new(8., 30., 8.);
         for (hour, tick) in [("day", day), ("low", low), ("night", night)] {
-            let way = over(&s, tick);
+            let earth = way_to(&solar, eye, solar.centre, tick);
+            let flat = earth.with_y(0.).normalize_or(Vec3::X);
+            let way = (flat * 0.95 - Vec3::Y * 0.12).normalize();
             s.shoot(&format!("{name}_ground_{hour}"), tick, eye, way, Vec3::Y);
         }
         // the Earth from there
-        let at = s.place(rank, day);
-        let to_earth = into(s.solar.centre - at, day).normalize();
-        let side = to_earth.any_orthonormal_vector();
-        let out = home + (to_earth + side * 0.5).normalize() * (radius + 45.);
-        s.shoot(&format!("{name}_earth_seen"), day, out, to_earth, side);
+        let to_earth = way_to(&solar, eye, solar.centre, day);
+        let up = to_earth.any_orthonormal_vector();
+        s.shoot(&format!("{name}_earth_seen"), day, eye, to_earth, up);
         // its chunks and its ball past them
-        let high = home + Vec3::new(0.35, 1., 0.2).normalize() * (radius + 130.);
-        let down = (home - high).normalize();
-        s.shoot(&format!("{name}_high"), day, high, down, axis);
-        s.shoot(
-            &format!("{name}_rim"),
-            day,
-            high,
-            (down + 0.75 * down.any_orthonormal_vector()).normalize(),
-            -down,
-        );
+        let high = ground + Vec3::new(20., 130., 20.);
+        s.shoot(&format!("{name}_high"), day, high, -Vec3::Y, Vec3::X);
+        let aside = Vec3::new(1., -0.8, 0.4).normalize();
+        s.shoot(&format!("{name}_rim"), day, high, aside, Vec3::Y);
         // and the crossing out of its frame, its ground read by then (`solar::survey`)
         s.h.frames(1600);
-        let edge = home + Vec3::new(0.5, 1., 0.3).normalize() * (planet.domain() + 17.);
-        let way = (home - edge).normalize();
-        s.cross(&format!("{name}_cross"), day, edge, way, axis);
+        // one leaves the sheets 32 blocks under their top
+        let edge = high.with_y(sheets.top as f32 - 31.);
+        s.cross(&format!("{name}_cross"), day, edge, -Vec3::Y, Vec3::X);
     }
 }
 
@@ -472,7 +463,7 @@ fn the_interface_in_the_open_space() {
     for (name, stand) in [
         ("space", Vec3::new(300., 13_000., 200.)),
         ("moon", Vec3::new(258.5, 4460., -756.5)),
-        ("rouille", Vec3::new(-4095.5, 4380., 2048.5)),
+        ("rouille", Vec3::new(-4095.5, 2730., 2048.5)),
         ("sun", Vec3::new(3000., 25_400., 3800.)),
     ] {
         let mut h = enter_at(

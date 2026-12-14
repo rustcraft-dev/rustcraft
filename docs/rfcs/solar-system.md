@@ -18,7 +18,7 @@ disagree:
 | Frame | Where in the map | What moves |
 |---|---|---|
 | `Earth` | the world, up to the ceiling (y 1 600) | the sky |
-| `Planet(i)` | around the home of a planet (y 4 100 to 4 200), as far as its domain, 1.6 radii + 120 blocks | the sky |
+| `Planet(i)` | around the sheets of a planet (`round-earth.md`), y 2 560 to 2 912; around the home of one that is a ball of blocks, as far as its domain, 1.6 radii + 120 blocks | the sky |
 | `Space` | a ball of the map over y 4 800, the middle of the Earth at (0, 10 450, 0) | the planets, on their orbits |
 
 No block is generated in `Space` but the belt's. The Earth is drawn there as a ball, and pulls
@@ -58,7 +58,7 @@ standing in the open space is swept by a planet that comes through. Turning the 
 
 | | Earth | Pâle (the moon) | Rouille (Rust) | Givre (Frost) |
 |---|---|---|---|---|
-| Radius | 1 600 | 192 | 240 | 208 |
+| Radius | 1 600 | 221 | 265 | 221 |
 | Weight | 1 | 0.4 | 0.6 | 0.5 |
 | Air | whole | none | 0.3: parachutes hold, not breathed | none |
 | Orbit | 20 000 around the sun, in 12 days | 5 200 around the Earth, behind the sun by a turn in 8 days | 12 000 around the sun, in 5.6 days | 29 500 around the sun, in 21.5 days |
@@ -76,9 +76,12 @@ Earth's are the land itself, wrapped, from the height where its curve shows; a p
 the blocks and the kind of relief its pack tells, painted again from its chunks once a player has
 seen them. The light of the night is that of the nearest lit planet.
 
-A planet is a **round** `Body`: its norm is the distance. Its gravity for who walks stays one of
-six ways, toward the face of the cube around it; between two faces the ground slopes by 45°, and
-the body turns over as it did on the edges of the Pâle. For a ship it is the way to the middle.
+The ground of the three is six flat sheets drawn on a ball (`round-earth.md`): down is the world's
+everywhere on them, and the gravity never turns. Rouille and Givre were balls of blocks at first,
+whose gravity for who walks was one of six ways and turned over by 90° past some 51° from the middle
+of a face, four times or more a lap; they are on sheets since 2026-12-14, and what was built on
+the old balls is not carried over. A pack can still hang a planet with no sheets, a **round**
+`Body`, with that gravity.
 
 **The belt.** The asteroids leave the band over the world for a ring around the Earth, between
 3 700 and 4 500 blocks from its middle, 500 blocks wide, upright over the spawn, across the moon's

@@ -24,7 +24,7 @@ Passe y 1 600 et tu quittes le monde : la Terre est une boule sous toi, et tu es
 - La lune tourne autour de la Terre, et la Terre tourne autour du Soleil avec les deux planètes, en douze jours. Depuis le sol, tu les vois se lever, traverser le ciel et se coucher. Ce que tu vois dans le ciel depuis le sol est là où elles sont : on y va.
 - À plus de 6 400 blocs du cœur de la Terre, tu quittes son espace pour celui du Soleil. Loin de tout astre, les vaisseaux vont jusqu’à 360 blocs par seconde, et ralentissent d’eux-mêmes près de l’un d’eux.
 - Une planète bouge : prends sa vitesse pour l’approcher, ou laisse-la venir à toi. Une fois près d’elle, tu l’accompagnes, et son sol est immobile sous toi.
-- Toutes sont des boules, avec du sol tout autour. Sur Rouille et Givre, marche assez loin et tu tournes avec le sol ; là où il penche, saute de marche en marche. Sur la Pâle, le sol est plat sous tes pieds où que tu sois.
+- Toutes sont des boules, avec du sol tout autour. Le sol est plat sous tes pieds où que tu sois, et le bas reste toujours le bas : marche tout droit et tu reviens à ton point de départ. Seules huit aiguilles de roche, aux coins de chacune, ne se traversent pas.
 
 ## Le Soleil
 
@@ -60,7 +60,7 @@ La Pâle est la lune, une boule de 442 blocs de large, à 5 200 blocs du cœur d
 
 ## Rouille
 
-Rouille est un désert de 480 blocs de large, à 12 000 blocs du Soleil, plus près que la Terre, dont elle fait le tour en cinq jours et demi. Elle attire avec six dixièmes du poids du monde.
+Rouille est un désert de 530 blocs de large, dont on fait le tour en 1 536 blocs, à 12 000 blocs du Soleil, plus près que la Terre, dont elle fait le tour en cinq jours et demi. Elle attire avec six dixièmes du poids du monde.
 
 - Elle a un air mince : trop peu pour respirer, assez pour qu’un [[VehicleParachute|parachute]] freine un vaisseau. Son ciel est d’un rose poussiéreux.
 - Des dunes de [[SpaceRustDust|poussière rouge]], des mesas plates et des canyons sinueux, dont les falaises montrent des couches de [[SpaceRustRock|roche de rouille]] et de terre cuite. La neige couvre ses deux pôles.
@@ -68,7 +68,7 @@ Rouille est un désert de 480 blocs de large, à 12 000 blocs du Soleil, plus pr
 
 ## Givre
 
-Givre est une boule de glace de 416 blocs de large, la plus lointaine, à 29 500 blocs du Soleil, dont elle fait le tour en vingt et un jours et demi. Elle attire avec la moitié du poids du monde et n’a pas d’air.
+Givre est une boule de glace de 440 blocs de large, dont on fait le tour en 1 280 blocs, la plus lointaine, à 29 500 blocs du Soleil, dont elle fait le tour en vingt et un jours et demi. Elle attire avec la moitié du poids du monde et n’a pas d’air.
 
 - Ses plaques de [[SpaceFrostIce|glace dure]] sont plus hautes ou plus basses que leurs voisines, avec des crevasses entre elles : attention où tu marches, la glace glisse.
 - Des aiguilles de [[SpaceFrostCrystal|cristal de Givre]] éclairent la glace autour d’elles.
