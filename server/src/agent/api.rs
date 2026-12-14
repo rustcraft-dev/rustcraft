@@ -208,6 +208,10 @@ pub enum Request {
     },
     /// Stops a script of the thread under way.
     StopScript { script: u32 },
+    /// The skills of the library (`super::skills`) whose name or description hold `text`.
+    SkillSearch { text: String },
+    /// A skill of the library whole, its source with it.
+    SkillRead { name: String },
     /// Takes or gives back the hand of the player, spawns or dismisses the Claude player, or
     /// stops the order of a body (`super::body`): Claude's, as the body requests below.
     BodyControl { body: Body, action: Control },
@@ -465,6 +469,8 @@ impl Request {
                 | Self::Recipe { .. }
                 | Self::Look { .. }
                 | Self::Wait { .. }
+                | Self::SkillSearch { .. }
+                | Self::SkillRead { .. }
         )
     }
 }

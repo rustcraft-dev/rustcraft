@@ -3185,3 +3185,65 @@ mod scripts {
         assert_eq!(desk.block(IVec3::new(0, 1, 8)), None);
     }
 }
+
+/// The library of skills (`super::skills`), fed by the scripts of the agents.
+mod skills {
+    use serde_json::json;
+
+    use super::super::AgentBridge;
+    use super::at_work::Desk;
+
+    /// The bugs caught: a script joined the library before its work was checked, a script
+    /// checked was not found by its words, or a skill of the library did not run by its name.
+    #[test]
+    fn a_script_joins_the_library_once_its_work_is_checked_and_runs_again_by_name() {
+        let mut desk = Desk::new("a row of posts");
+        let agent = desk.start_agent();
+        let source = r#"
+            for i in 0..params.posts {
+                build([box([i * 3, 0, 8], [i * 3, 2, 8], "oak_planks")]);
+            }
+            params.posts
+        "#;
+        let run = json!({ "op": "run_script", "source": source, "params": { "posts": 2 },
+            "name": "Post row", "description": "a row of wooden posts, params.posts of them" });
+        desk.done(agent, run);
+        let search = json!({ "op": "skill_search", "text": "row of posts" });
+        let found = desk.done(agent, search.clone());
+        assert!(
+            found["skills"].as_array().unwrap().is_empty(),
+            "not checked yet: {found}"
+        );
+        // its work is checked
+        let mut bridge = desk.app.world_mut().resource_mut::<AgentBridge>();
+        let kept = bridge.keep_skills(Some(agent), true, "inspector");
+        assert_eq!(kept, ["Post row"]);
+        let found = desk.done(agent, search);
+        assert_eq!(found["skills"][0]["name"], "Post row", "{found}");
+        let read = desk.done(agent, json!({ "op": "skill_read", "name": "post row" }));
+        assert_eq!(read["source"], source);
+        let again = json!({ "op": "run_script", "skill": "Post row", "params": { "posts": 1 } });
+        let ran = desk.done(agent, again);
+        assert_eq!(ran["result"], 1, "{ran}");
+    }
+
+    /// The bug caught: the scripts of work an inspector failed joined the library.
+    #[test]
+    fn the_scripts_of_work_that_failed_its_check_are_forgotten() {
+        let mut desk = Desk::new("a row of posts");
+        let agent = desk.start_agent();
+        let run = json!({ "op": "run_script", "source": "1", "name": "One",
+            "description": "nothing" });
+        desk.done(agent, run);
+        let mut bridge = desk.app.world_mut().resource_mut::<AgentBridge>();
+        assert!(bridge
+            .keep_skills(Some(agent), false, "inspector")
+            .is_empty());
+        assert!(
+            bridge
+                .keep_skills(Some(agent), true, "inspector")
+                .is_empty(),
+            "forgotten"
+        );
+    }
+}

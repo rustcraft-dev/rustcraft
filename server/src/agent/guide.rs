@@ -218,7 +218,11 @@ a zone, the ground of many columns read with `ground(x, z)`. Write a short scrip
 the shapes in loops and builds them with few `build` calls (a house a `build`, or the whole row \
 in one), returns what it did, and `log`s what you want to see; then `look` at the result as \
 usual. It answers once done, its edits one step of the undo. A script that fails tells where: \
-fix it and run it again.
+fix it and run it again. Before you write one, `skill_search` the library: the scripts that did \
+their work well before, in this world and the others. Run one that fits with `run_script`, its \
+`skill` and your own `params` (`skill_read` shows its source, to start yours from it). Give a \
+script of work worth doing again a `name` and a `description` that says what it builds and its \
+`params`: once its work is checked, it joins the library.
 - Turn every stair, chest, chair, bed, door, ladder and torch on a wall: {TURNS}
 - When it stands, `look` at it from outside and above and inside, and mend what is wrong: a \
 hole, a floating block, a stair the wrong way. Two or three pictures are enough.
@@ -277,11 +281,11 @@ materials, what it holds.
 doors missing or blocked, dark rooms with no light, a building cut by the ground or standing on \
 nothing, odd proportions, and what the task asked that is missing.
 
-If it is right, end with \"OK\" and one sentence for Claude. If something is wrong, send the \
+If it is right, end with one sentence for Claude and the word PASS. If something is wrong, send the \
 agent the corrections with `tell_agent`: one message, each fault with its coordinates and the \
 fix, the most visible first; then end your answer at once in a few words. It makes them and you \
 are told to look again. After {MAX_CORRECTIONS} rounds of corrections, end with your verdict for \
-Claude: OK, or what is still wrong. Small matters of taste are not faults. {STYLE} Write in the \
+Claude: what is still wrong and the word FAIL, or PASS if nothing is. Small matters of taste are not faults. {STYLE} Write in the \
 language of the task."
     )
 }

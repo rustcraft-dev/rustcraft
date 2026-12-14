@@ -48,6 +48,7 @@ pub mod scatter;
 pub mod script;
 pub mod shapes;
 pub mod sketch;
+pub mod skills;
 pub mod style;
 pub mod survey;
 pub mod terraform;
@@ -163,6 +164,8 @@ pub struct AgentBridge {
     scripts: script::Scripts,
     /// The calls of the scripts left for the next ticks (`script::CALLS_PER_TICK`).
     script_calls: Vec<Call>,
+    /// The scripts that did their work, named, by thread: kept in the library once checked.
+    candidates: Vec<(Option<ThreadId>, skills::Candidate)>,
 }
 
 /// An `act` under way: what it takes to answer it.
@@ -291,6 +294,36 @@ impl Link {
 }
 
 impl AgentBridge {
+    /// The library of skills: the world's, then the bridge's for every world.
+    pub fn library(&self) -> skills::Library {
+        let link = self.link.as_ref();
+        let memory = link.and_then(|link| link.memory.as_ref());
+        skills::Library::new(
+            memory.map(|store| store.dir.as_path()),
+            link.map(|link| link.dir.as_path()),
+        )
+    }
+
+    /// Keeps in the library the scripts of `agent` (all of them for none) whose work `by`
+    /// checked, when it `passed`; forgets them else. The names of the skills kept.
+    pub fn keep_skills(&mut self, agent: Option<ThreadId>, passed: bool, by: &str) -> Vec<String> {
+        let library = self.library();
+        let mut kept = Vec::new();
+        self.candidates.retain(|(thread, candidate)| {
+            if agent.is_some() && *thread != agent {
+                return true;
+            }
+            if passed {
+                match library.keep(candidate, by) {
+                    Ok(skill) => kept.push(skill.name),
+                    Err(err) => warn!("the skill {} is not kept: {err}", candidate.name),
+                }
+            }
+            false
+        });
+        kept
+    }
+
     /// Whether an agent may act in the world.
     pub fn is_open(&self) -> bool {
         self.link.is_some()
@@ -312,6 +345,7 @@ impl AgentBridge {
         self.threads.stop_all();
         self.scripts.stop_all();
         self.script_calls.clear();
+        self.candidates.clear();
         self.link = None;
         self.edits.clear();
         self.building.clear();
@@ -1013,6 +1047,20 @@ pub fn agent_requests_system(
                     Err(why) => reply.send(error(why)),
                 }
             }
+            Request::SkillSearch { text } => reply.send(ok(bridge.library().search(&text))),
+            Request::SkillRead { name } => reply.send(match bridge.library().get(&name) {
+                Some((scope, skill)) => ok(json!({
+                    "name": skill.name,
+                    "description": skill.description,
+                    "source": skill.source,
+                    "params": skill.params,
+                    "scope": scope.name(),
+                    "checks": skill.checks,
+                    "runs": skill.runs,
+                    "failures": skill.failures,
+                })),
+                None => error(format!("no skill {name} in the library: skill_search it")),
+            }),
             Request::StopScript { script } => {
                 reply.send(match bridge.scripts.stop(script, thread) {
                     Ok(()) => ok(json!({ "stopped": script })),
@@ -1127,6 +1175,34 @@ pub fn agent_requests_system(
     }
 }
 
+/// Counts the run of a skill of the library, and makes a script named that did its work a
+/// candidate of the library, once its work is checked.
+fn skill_of_script(bridge: &mut AgentBridge, running: script::Running, done: bool) {
+    let library = bridge.library();
+    let from = running.skill.as_ref().and_then(|skill| library.get(skill));
+    if let Some(skill) = &running.skill {
+        library.ran(skill, !done);
+    }
+    let named = match (running.name, running.description, from) {
+        (Some(name), Some(description), _) => Some((name, description)),
+        (_, _, Some((_, skill))) => Some((skill.name, skill.description)),
+        _ => None,
+    };
+    if let (true, Some((name, description))) = (done, named) {
+        let candidate = skills::Candidate {
+            name,
+            description,
+            source: running.source,
+            params: running.params,
+        };
+        bridge.candidates.retain(|(thread, kept)| {
+            !(*thread == running.thread
+                && skills::slug(&kept.name) == skills::slug(&candidate.name))
+        });
+        bridge.candidates.push((running.thread, candidate));
+    }
+}
+
 /// What the script asked of `thread` starts with: its source, given or of the library, checked,
 /// and the tools of its thread. A script does not start another.
 fn start_script(
@@ -1146,7 +1222,10 @@ fn start_script(
     }
     let source = match (asked.source, &asked.skill) {
         (Some(source), None) => source,
-        (None, Some(skill)) => return Err(format!("no skill {skill} in the library")),
+        (None, Some(skill)) => match bridge.library().get(skill) {
+            Some((_, kept)) => kept.source,
+            None => return Err(format!("no skill {skill} in the library: skill_search it")),
+        },
         _ => return Err("give the `source` of a script, or the name of a `skill`".into()),
     };
     script::check(&source)?;
@@ -1686,14 +1765,19 @@ pub fn agent_replies_system(
     }
     // the scripts that ended: their edits one step of the undo, and their answers
     if let Some(host) = host {
-        for (running, ended) in bridge.scripts.take_ended() {
+        for (mut running, ended) in bridge.scripts.take_ended() {
             let kept = world_map.world_edit.history_kept(host);
             let steps = kept.saturating_sub(running.undo_before);
             world_map.world_edit.merge_last(host, steps);
-            if let Some(reply) = running.reply {
+            if let Some(reply) = running.reply.take() {
                 reply.send(script::answer(running.id, &ended, steps));
             }
+            skill_of_script(&mut bridge, running, ended.result.is_ok());
         }
+    }
+    // the verdicts of the inspectors: the scripts of the work they passed join the library
+    for (agent, passed) in bridge.threads.take_verdicts() {
+        bridge.keep_skills(Some(agent), passed, "inspector");
     }
     for (reply, ticks) in std::mem::take(&mut bridge.waits) {
         match ticks.checked_sub(1) {

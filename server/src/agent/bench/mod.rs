@@ -219,6 +219,8 @@ pub struct Outcome {
     pub timed_out: bool,
     /// What Claude said in the chat.
     pub said: Vec<String>,
+    /// The skills its scripts gave the library, once it reached its goal.
+    pub skills: Vec<String>,
 }
 
 /// Runs `cases`, writes the report in `options.out`, and returns how each went.
@@ -576,6 +578,9 @@ fn run_case(case: &Case, options: &Options, palette: &Palette) -> Outcome {
         None => Vec::new(),
     };
     // the threads stop: their traces are written whole
+    // the scripts of a request reached join the library of every world
+    let mut bridge = game.app.world_mut().resource_mut::<AgentBridge>();
+    outcome.skills = bridge.keep_skills(None, outcome.reached, "bench");
     let file = game.bridge().threads.trace_file().map(Path::to_path_buf);
     game.app
         .world_mut()
@@ -794,6 +799,9 @@ pub fn markdown(outcomes: &[Outcome], options: &Options) -> String {
                 "- {mark} `{:?}`: {}\n",
                 checked.check, checked.got
             ));
+        }
+        if !o.skills.is_empty() {
+            out.push_str(&format!("- skills kept: {}\n", o.skills.join(", ")));
         }
         if let Some(verdict) = &o.judge {
             out.push_str(&format!(

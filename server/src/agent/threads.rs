@@ -113,6 +113,9 @@ pub struct Threads {
     journal: Vec<ThreadId>,
     /// The file of the traces of the threads, from the first thread to `stop_all`.
     log: Option<TraceLog>,
+    /// The verdicts of the inspectors since the last `take_verdicts`: the agent inspected, and
+    /// whether its work passed.
+    verdicts: Vec<(ThreadId, bool)>,
 }
 
 /// The world closes: the file of the traces gets its summaries.
@@ -675,6 +678,13 @@ impl Threads {
                 continue;
             };
             let title = thread.head.title.clone();
+            // the verdict of an inspector that looked for good: its last word
+            if thread.role == Role::Inspector && !thread.corrected {
+                if let Some(agent) = thread.inspects {
+                    let passed = state == ThreadState::Done && super::skills::passes(&report);
+                    self.verdicts.push((agent, passed));
+                }
+            }
             let report = cut(&report, REPORT_CHARS);
             let text = match thread.role {
                 Role::Claude => continue,
@@ -710,6 +720,11 @@ impl Threads {
 }
 
 impl Threads {
+    /// The verdicts of the inspectors since the last call: the agent, and whether it passed.
+    pub fn take_verdicts(&mut self) -> Vec<(ThreadId, bool)> {
+        std::mem::take(&mut self.verdicts)
+    }
+
     /// Whether the thread `id` is an inspector.
     pub fn is_inspector(&self, id: ThreadId) -> bool {
         self.get(id)
