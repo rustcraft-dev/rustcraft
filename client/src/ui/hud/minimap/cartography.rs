@@ -717,7 +717,7 @@ fn open_marker_editor(
             label: tr("marker.name"),
             placeholder: "",
             max_characters: Some(MAX_MARKER_NAME),
-            font: font.clone(),
+            font: crate::ui::fonts::TEXT_FONT,
             font_size: theme::font_m(),
             reserve_error: false,
         },

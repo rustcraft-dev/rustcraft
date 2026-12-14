@@ -722,7 +722,7 @@ fn build_board(
             label: tr("friends.list.add_field"),
             placeholder: tr("friends.list.add_placeholder"),
             max_characters: Some(USERNAME_LENGTH),
-            font: font.clone(),
+            font: crate::ui::fonts::TEXT_FONT,
             font_size: theme::font_s(),
             reserve_error: true,
         },

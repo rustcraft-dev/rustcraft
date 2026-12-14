@@ -414,7 +414,7 @@ fn spawn_field(
             label: placeholder,
             placeholder,
             max_characters: Some(MESSAGE_CHARS),
-            font: font.clone(),
+            font: crate::ui::fonts::TEXT_FONT,
             font_size: theme::font_s(),
             reserve_error: false,
         },

@@ -6,9 +6,9 @@ use crate::i18n::tr;
 use std::ops::Range;
 use web_time::{Duration, Instant};
 
-use crate::ui::fonts::ACCENTS_FONT_CHARS;
 #[cfg(test)]
 use crate::ui::fonts::ACCENTS_FONT_PATH;
+use crate::ui::fonts::{ACCENTS_FONT_CHARS, TEXT_FONT_CHARS};
 use bevy::clipboard::Clipboard;
 use bevy::ecs::system::SystemParam;
 use bevy::input::{
@@ -39,7 +39,7 @@ use crate::input::data::GameAction;
 use crate::network::SendGameMessageExtension;
 use crate::network::{CachedChatConversation, ChatEntry};
 use crate::state::KeyMap;
-use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
+use crate::ui::assets::{MONO_FONT_PATH, TEXT_FONT_PATH};
 use crate::ui::hud::UiDialog;
 use crate::ui::menus::pause::{overlay_open, Overlays};
 use crate::ui::theme;
@@ -69,12 +69,7 @@ pub fn chat_line_height() -> f32 {
 /// The opacity of the well of the open log: the game stays readable through it.
 const LOG_ALPHA: f32 = 0.75;
 /// The opacity of the strip under a line shown over the game.
-const STRIP_ALPHA: f32 = 0.6;
-
-/// Every character the pixel font of `FONT_PATH` draws, read from its character map: some
-/// accented letters, such as `ç` and `à`, but no `é` or `è`.
-const PIXEL_FONT_CHARS: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_\
-abcdefghijklmnopqrstuvwxyz{|}~¡¢£¤§«¬\u{ad}®±¶·¸»¿ÄÅÆÇÑØÜàáâåæçêëíîñòóôö÷øùúûüÿƒΩ—•∑√∞≈⌂☺☻☼♀♂♠♣♥♦";
+const STRIP_ALPHA: f32 = 0.72;
 
 #[derive(Component)]
 pub struct ChatRoot;
@@ -361,7 +356,7 @@ pub fn setup_chat(mut commands: Commands, asset_server: Res<AssetServer>) {
             label: tr("chat.label"),
             placeholder: tr("chat.placeholder"),
             max_characters: Some(shared::messages::CHAT_MAX_MESSAGE_LENGTH),
-            font: asset_server.load(FONT_PATH),
+            font: asset_server.load(TEXT_FONT_PATH),
             font_size: theme::font_s(),
             reserve_error: false,
         },
@@ -448,15 +443,15 @@ fn server_answer(content: &str) -> String {
 /// The author of the answers of the server, as it writes it.
 const SERVER_AUTHOR: &str = "Server";
 
-/// The font that draws all of `text`: the pixel font, with the accents that fall back on
+/// The font that draws all of `text`: the text font, with the characters that fall back on
 /// RustCraft Accents, or Fira Mono when they lack one of its characters. A message is drawn in a
 /// single font, without a missing letter.
 pub(crate) fn font_for(text: &str) -> &'static str {
     if text
         .chars()
-        .all(|c| PIXEL_FONT_CHARS.contains(c) || ACCENTS_FONT_CHARS.contains(c))
+        .all(|c| TEXT_FONT_CHARS.contains(c) || ACCENTS_FONT_CHARS.contains(c))
     {
-        FONT_PATH
+        TEXT_FONT_PATH
     } else {
         MONO_FONT_PATH
     }
@@ -626,7 +621,7 @@ pub fn fade_chat_messages_system(
                 !open && !dialog_open && index >= recent && age < CHAT_FADE_AFTER + CHAT_FADE;
             let (shown, alpha, ground) = if over_the_game {
                 let alpha = line_alpha(age);
-                let ground = theme::panel().with_alpha(STRIP_ALPHA * alpha);
+                let ground = theme::side().with_alpha(STRIP_ALPHA * alpha);
                 (Visibility::Visible, alpha, ground)
             } else {
                 (Visibility::Inherited, 1.0, Color::NONE)
@@ -699,7 +694,7 @@ pub fn display_chat_messages_system(
             ChildOf(column),
             children![
                 (
-                    line_text(time, asset_server.load(FONT_PATH), theme::muted()),
+                    line_text(time, asset_server.load(TEXT_FONT_PATH), theme::muted()),
                     Node {
                         flex_shrink: 0.0,
                         ..default()
@@ -1118,7 +1113,7 @@ fn close_chat(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
+    use crate::ui::assets::{MONO_FONT_PATH, TEXT_FONT_PATH};
     use chrono::FixedOffset;
     use shared::messages::FullChatMessage;
 
@@ -1354,16 +1349,16 @@ mod tests {
     }
 
     #[test]
-    fn a_message_the_pixel_font_cannot_draw_is_drawn_in_fira_mono() {
+    fn a_message_the_text_font_cannot_draw_is_drawn_in_fira_mono() {
         let (mut app, log) = chat_app();
         receive(
             &mut app,
             [
                 message("steve", "hello"),
-                // the pixel font and its accents have `ç` and `é`, but no `ã`
+                // the text font has `ç` and `é`, but no Cyrillic
                 message("steve", "ça va"),
-                message("steve", "não sei"),
-                message("João", "hello"),
+                message("steve", "привет"),
+                message("Жора", "hello"),
             ],
         );
         let assets = app.world().resource::<AssetServer>().clone();
@@ -1378,15 +1373,15 @@ mod tests {
                 assets.get_path(font).unwrap().to_string()
             })
             .collect();
-        let (pixel, mono) = (
-            assets.load::<Font>(FONT_PATH),
+        let (text, mono) = (
+            assets.load::<Font>(TEXT_FONT_PATH),
             assets.load::<Font>(MONO_FONT_PATH),
         );
-        let (pixel, mono) = (
-            assets.get_path(&pixel).unwrap().to_string(),
+        let (text, mono) = (
+            assets.get_path(&text).unwrap().to_string(),
             assets.get_path(&mono).unwrap().to_string(),
         );
-        assert_eq!(fonts, [pixel.clone(), pixel, mono.clone(), mono]);
+        assert_eq!(fonts, [text.clone(), text, mono.clone(), mono]);
     }
 
     #[test]
@@ -1397,7 +1392,7 @@ mod tests {
             .add_systems(Update, match_the_field_font);
         let mut text = EditableText::new("ca");
         // typed this frame, applied by Bevy after the style of the field is read
-        text.queue_edit(TextEdit::Insert("ã".into()));
+        text.queue_edit(TextEdit::Insert("ж".into()));
         let field = app.world_mut().spawn((ChatInput, text)).id();
         app.update();
         let assets = app.world().resource::<AssetServer>().clone();
@@ -1416,7 +1411,7 @@ mod tests {
             .add_systems(Update, match_the_field_font);
         let mut text = EditableText::new("ca");
         // what Up puts in the field, applied by Bevy after the style of the field is read
-        set_text(&mut text, "não");
+        set_text(&mut text, "даа");
         let field = app.world_mut().spawn((ChatInput, text)).id();
         app.update();
         let assets = app.world().resource::<AssetServer>().clone();
@@ -1475,31 +1470,46 @@ mod tests {
     }
 
     #[test]
-    fn the_characters_of_the_pixel_font_are_those_of_its_file() {
-        let path = shared::paths::source_assets().join("fonts/RustCraftRegular-Bmg3.otf");
-        assert!(path.ends_with(FONT_PATH.trim_start_matches("./")));
-        let font = std::fs::read(&path).unwrap();
-        let listed: std::collections::BTreeSet<char> = PIXEL_FONT_CHARS.chars().collect();
-        assert_eq!(
-            listed.len(),
-            PIXEL_FONT_CHARS.chars().count(),
-            "listed once each"
-        );
-        assert_eq!(listed, mapped_characters(&font));
+    fn the_characters_of_the_fonts_of_the_ui_are_those_of_their_files() {
+        use crate::ui::assets::{FONT_PATH, TEXT_MEDIUM_FONT_PATH};
+        use crate::ui::fonts::DISPLAY_FONT_CHARS;
+        for (path, chars) in [
+            (FONT_PATH, DISPLAY_FONT_CHARS),
+            (TEXT_FONT_PATH, TEXT_FONT_CHARS),
+            (TEXT_MEDIUM_FONT_PATH, TEXT_FONT_CHARS),
+            (ACCENTS_FONT_PATH, ACCENTS_FONT_CHARS),
+        ] {
+            let font = std::fs::read(shared::paths::source_assets().join(path)).unwrap();
+            let listed: std::collections::BTreeSet<char> = chars.chars().collect();
+            assert_eq!(
+                listed.len(),
+                chars.chars().count(),
+                "{path}: listed once each"
+            );
+            assert_eq!(listed, mapped_characters(&font), "{path}");
+        }
     }
 
     #[test]
-    fn every_text_of_every_language_is_drawn_by_the_pixel_fonts() {
-        // the accents of French included: é è ê à ç ô û î ï ù œ « » …
+    fn every_text_of_every_language_is_drawn_by_the_fonts_of_the_ui() {
+        use crate::ui::fonts::DISPLAY_FONT_CHARS;
+        // a text may be a title, in the display font, or read, in the text font; the accents of
+        // French included: é è ê à ç ô û î ï ù œ « » …
+        let missing = |text: &str| -> String {
+            text.chars()
+                .filter(|&c| {
+                    !c.is_whitespace()
+                        && !ACCENTS_FONT_CHARS.contains(c)
+                        && !(DISPLAY_FONT_CHARS.contains(c) && TEXT_FONT_CHARS.contains(c))
+                })
+                .collect()
+        };
         for language in ["en", "fr"] {
             let path = shared::paths::source_assets().join(format!("lang/{language}.ron"));
             let source = std::fs::read_to_string(&path).unwrap();
             let texts: std::collections::HashMap<String, String> = ron::from_str(&source).unwrap();
             for (key, text) in texts {
-                let missing: String = text
-                    .chars()
-                    .filter(|&c| !PIXEL_FONT_CHARS.contains(c) && !ACCENTS_FONT_CHARS.contains(c))
-                    .collect();
+                let missing = missing(&text);
                 assert!(
                     missing.is_empty(),
                     "{language} {key}: no glyph for {missing:?}"
@@ -1509,33 +1519,13 @@ mod tests {
         // and the guides of the Codex
         for &(slug, en, fr) in codex::guides::guides() {
             for (language, text) in [("en", en), ("fr", fr)] {
-                let missing: String = text
-                    .chars()
-                    .filter(|&c| {
-                        !c.is_whitespace()
-                            && !PIXEL_FONT_CHARS.contains(c)
-                            && !ACCENTS_FONT_CHARS.contains(c)
-                    })
-                    .collect();
+                let missing = missing(text);
                 assert!(
                     missing.is_empty(),
                     "the guide {slug}.{language}: no glyph for {missing:?}"
                 );
             }
         }
-    }
-
-    #[test]
-    fn the_characters_of_the_accents_font_are_those_of_its_file() {
-        let path = shared::paths::source_assets().join("fonts/RustCraftAccents.ttf");
-        assert!(path.ends_with(ACCENTS_FONT_PATH));
-        let font = std::fs::read(&path).unwrap();
-        let listed: std::collections::BTreeSet<char> = ACCENTS_FONT_CHARS.chars().collect();
-        assert_eq!(listed, mapped_characters(&font));
-        // and the pixel font lacks every one of them
-        assert!(!ACCENTS_FONT_CHARS
-            .chars()
-            .any(|c| PIXEL_FONT_CHARS.contains(c)));
     }
 
     #[test]

@@ -321,7 +321,7 @@ fn spawn_general(
                 label: caption,
                 placeholder,
                 max_characters: Some(max),
-                font: font.clone(),
+                font: crate::ui::fonts::TEXT_FONT,
                 font_size: theme::font_m(),
                 reserve_error: true,
             },

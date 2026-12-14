@@ -80,7 +80,7 @@ pub(super) fn open_join_code_dialog(
             label: tr("friends.code_field"),
             placeholder: "XXX-XXX",
             max_characters: Some(MAX_CODE_LENGTH),
-            font: font.clone(),
+            font: crate::ui::fonts::TEXT_FONT,
             font_size: theme::font_m(),
             reserve_error: true,
         },

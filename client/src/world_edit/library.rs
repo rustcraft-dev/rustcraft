@@ -198,7 +198,7 @@ fn open_library(
             label: tr("world_edit.blueprints.name"),
             placeholder: "",
             max_characters: Some(BLUEPRINT_NAME_CHARS),
-            font: font.clone(),
+            font: crate::ui::fonts::TEXT_FONT,
             font_size: theme::font_m(),
             reserve_error: true,
         },

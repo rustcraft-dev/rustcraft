@@ -200,7 +200,7 @@ pub fn spawn_pack_browser(
             label: tr("packs.search_placeholder"),
             placeholder: tr("packs.search_placeholder"),
             max_characters: Some(40),
-            font: font.clone(),
+            font: crate::ui::fonts::TEXT_FONT,
             font_size: theme::font_m(),
             reserve_error: false,
         },

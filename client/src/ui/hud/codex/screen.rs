@@ -207,7 +207,7 @@ pub fn spawn_codex(
             label: tr("codex.search"),
             placeholder: tr("codex.search"),
             max_characters: Some(40),
-            font: font.clone(),
+            font: crate::ui::fonts::TEXT_FONT,
             font_size: theme::font_s(),
             reserve_error: false,
         },
