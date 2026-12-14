@@ -2114,15 +2114,21 @@ pub(super) mod tests {
         assert_eq!(flagged(BlockFlags::CLIMB), [BlockId::Ladder]);
         assert!(flagged(BlockFlags::CUSHION).is_empty());
         assert_eq!(flagged(BlockFlags::BOUNCE), [BlockId::BounceMushroomCap]);
-        assert_eq!(
-            flagged(BlockFlags::CONTAINER),
-            [
-                BlockId::Chest,
-                BlockId::Barrel,
-                BlockId::Ejector,
-                BlockId::Funnel
-            ]
+        // Packs add containers (the cargo holds of the ships): check the flag's meaning, not
+        // today's list. The chest and the barrel hold one, and each one can be opened.
+        let containers = flagged(BlockFlags::CONTAINER);
+        assert!(
+            [BlockId::Chest, BlockId::Barrel]
+                .iter()
+                .all(|id| containers.contains(id)),
+            "{containers:?}"
         );
+        for id in &containers {
+            assert!(
+                game.block(*id).flags.contains(BlockFlags::USABLE),
+                "{id:?} holds a container that no right click opens"
+            );
+        }
         let furnaces: Vec<_> = BlockId::ENGINE
             .into_iter()
             .filter_map(|id| match game.block(id).behaviour {
