@@ -27,6 +27,9 @@ const GIVE_UP_TICKS: u32 = 20 * 20;
 /// How long a body walks to look for a block, in ticks, and how far.
 const SEARCH_TICKS: u32 = 20 * 15;
 const SEARCH_STEP: i32 = 16;
+/// How far from the body the ores it remembers are gathered, in blocks.
+pub const REMEMBERED_REACH: f32 = SIGHT as f32 * 2.0;
+
 /// How many times it walks to look before it gives up.
 const SEARCHES: usize = 4;
 /// How long a body tries to plant a sapling, in ticks.
@@ -106,7 +109,7 @@ impl Gather {
         let name = self.block.name().unwrap_or_default();
         let remembered = ctx
             .memory
-            .near(Some(MemoryKind::Ore), from, SIGHT as f32 * 2.0)
+            .near(Some(MemoryKind::Ore), from, REMEMBERED_REACH)
             .into_iter()
             .filter(|thing| thing.what == name)
             .map(|thing| thing.pos())

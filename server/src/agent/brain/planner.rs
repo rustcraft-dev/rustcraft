@@ -221,6 +221,9 @@ pub struct PlanState {
     pub surface_y: i32,
     /// The blocks the memory knows the place of: cheaper to gather.
     pub known_blocks: BTreeSet<BlockId>,
+    /// The blocks the body sees or remembers within reach of where it stands: an ore of them in
+    /// its range is mined there, without going down for it.
+    pub near_blocks: BTreeSet<BlockId>,
     /// The blocks the body looked for and did not find: not gathered.
     pub missing: BTreeSet<BlockId>,
     /// Whether the body is under a roof of rock, the sky out of sight: a step at the surface
@@ -244,6 +247,7 @@ impl PlanState {
             y,
             surface_y: y,
             known_blocks: BTreeSet::new(),
+            near_blocks: BTreeSet::new(),
             missing: BTreeSet::new(),
             roofed: false,
         }
@@ -934,8 +938,9 @@ impl Planner<'_> {
                 let in_range = (lowest..=highest).contains(&self.state.y);
                 let underground =
                     self.state.roofed || self.state.y <= self.state.surface_y - UNDERGROUND;
-                let known = self.estimates.known.contains(&block);
-                if in_range && (underground || known) {
+                // known far away is not enough: the body does not walk across the world to it
+                let near = self.state.near_blocks.contains(&block);
+                if in_range && (underground || near) {
                     return;
                 }
                 let Some(y) = ore_depth(lowest, highest, self.state.surface_y) else {
@@ -1224,7 +1229,7 @@ mod tests {
     /// heights" and walked the surface for an ore buried out of sight. An ore none of which is
     /// known is looked for under the surface, wherever the surface stands in its range.
     #[test]
-    fn an_ore_none_of_which_is_known_is_looked_for_under_the_surface() {
+    fn an_ore_none_of_which_is_known_near_is_looked_for_under_the_surface() {
         for ore in ORES.iter() {
             let item = ore.block.get_drop_table().first().map(|(_, item, _)| *item);
             let Some(item) = item else { continue };
@@ -1233,11 +1238,13 @@ mod tests {
             if !(ore.lowest..=ore.highest).contains(&surface) {
                 continue;
             }
-            let state = PlanState {
+            // remembered somewhere far away: not where it stands
+            let mut state = PlanState {
                 y: surface,
                 surface_y: surface,
                 ..Default::default()
             };
+            state.known_blocks.insert(ore.block);
             let Ok(plan) = plan(Goal::Have { item, count: 1 }, &state) else {
                 continue;
             };
@@ -1276,6 +1283,7 @@ mod tests {
             ..Default::default()
         };
         state.known_blocks.insert(iron.block);
+        state.near_blocks.insert(iron.block);
         let plan = plan(Goal::Have { item, count: 1 }, &state).expect("a plan");
         let before_it = plan.steps.iter().take_while(
             |step| !matches!(step, PlanStep::Gather { block, .. } if *block == iron.block),

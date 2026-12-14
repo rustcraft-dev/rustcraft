@@ -143,11 +143,11 @@ fn a_goal_another_order_replaced_is_told_stopped() {
     );
 }
 
-/// The whole game of the goal of a diamond, from an empty inventory in survival: wood, a table,
-/// tools, stone, a furnace, iron smelted, down a staircase to the diamonds. Long: it plays tens
-/// of thousands of ticks.
+/// The bug caught: a body that never got a diamond, stalled on the way (no descent to an ore it
+/// saw no more, the leaves of a grove taken for a roof of rock, a table it could not lay). The
+/// whole game of the goal of a diamond, from an empty inventory in survival: wood, a table,
+/// tools, stone, a furnace, iron smelted, down a staircase to the diamonds.
 #[test]
-#[ignore = "long: a whole game from nothing to a diamond (cargo test -- --ignored)"]
 fn a_body_from_nothing_mines_a_diamond() {
     let (mut app, id) = surface_diamond_world();
     let board = board();
@@ -187,8 +187,10 @@ fn a_body_from_nothing_mines_a_diamond() {
             );
         }
     });
-    let board = lock(&board);
-    assert_eq!(end, End::Done, "{}: done {:?}", goal.progress(), board.done);
+    // the progress first: it locks the board itself
+    let progress = goal.progress();
+    let done = lock(&board).done.clone();
+    assert_eq!(end, End::Done, "{progress}: done {done:?}");
     assert!(count(&map(&app).players[&id], diamond) >= 1);
 }
 
@@ -252,4 +254,19 @@ fn the_bottom_of_a_shaft_open_to_the_sky_is_not_the_surface() {
     }
     assert!(super::on_open_ground(&chunks, IVec3::new(4, 1, 4)));
     assert!(!super::on_open_ground(&chunks, IVec3::new(0, -6, 0)));
+}
+
+/// The bug caught: a body in a grove taken for one underground, the leaves over its head for a
+/// roof of rock, whose plan then looked for iron where it stood, on the surface, and never dug
+/// down to it. Leaves are no roof; rock is.
+#[test]
+fn the_leaves_of_a_tree_over_a_body_are_no_roof() {
+    let mut chunks = ChunkMap::with_loaded_region(IVec3::splat(-16), IVec3::splat(31));
+    chunks.fill_box(IVec3::new(-8, -8, -8), IVec3::new(8, 0, 8), BlockId::Stone);
+    plant(&mut chunks, IVec3::new(0, 1, 0));
+    // under the leaves, beside the trunk
+    assert!(!super::under_a_roof(&chunks, IVec3::new(1, 1, 1)));
+    // under a slab of rock
+    chunks.fill_box(IVec3::new(4, 4, 4), IVec3::new(6, 4, 6), BlockId::Stone);
+    assert!(super::under_a_roof(&chunks, IVec3::new(5, 1, 5)));
 }

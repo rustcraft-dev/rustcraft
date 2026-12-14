@@ -18,6 +18,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use shared::claude::{GhostCell, Quest, QuestState, GHOST_CELLS, QUEST_STEPS};
+use shared::content::content;
 use shared::messages::PlayerId;
 use shared::players::game_mode::GameMode;
 use shared::players::inventory::InventoryAction;
@@ -28,11 +29,12 @@ use shared::DAY_DURATION_IN_TICKS;
 
 use super::events::BodyEvent;
 use super::instincts::{After, Posture};
+use super::memory::MemoryKind;
 use super::needs::{gives_light, Need, NeedKind, Needs, Snapshot, Thresholds};
 use super::planner::{plan, Goal, PlanState, PlanStep};
 use super::skill::{Skill, SkillCtx, Step};
 use super::skills::craft::{Craft, Smelt};
-use super::skills::gather::Gather;
+use super::skills::gather::{Gather, REMEMBERED_REACH};
 use super::skills::home::{kept_by_default, Shelter, Store};
 use super::skills::hunt::{Fight, Hunt};
 use super::skills::stairs::Staircase;
@@ -250,13 +252,22 @@ impl Pursue {
     /// Plans again from what the body holds now and where it stands; why not, if it cannot.
     fn replan(&mut self, ctx: &SkillCtx, player: &Player) -> Result<(), String> {
         let feet = feet_cell(player);
-        self.seen.extend(blocks_seen(&ctx.world_map.chunks, feet));
+        let seen_here = blocks_seen(&ctx.world_map.chunks, feet);
+        self.seen.extend(seen_here.iter().copied());
         let mut state =
             PlanState::new(&player.inventory, player.game_mode, feet.y).with_memory(ctx.memory);
         state.known_blocks.extend(self.seen.iter().copied());
+        // what a gathering finds from here: seen now, or remembered as near as it looks
+        state.near_blocks = seen_here;
+        state.near_blocks.extend(
+            ctx.memory
+                .near(Some(MemoryKind::Ore), feet, REMEMBERED_REACH)
+                .into_iter()
+                .filter_map(|thing| content().block_named(&thing.what)),
+        );
         state.surface_y = self.surface_y.unwrap_or(feet.y);
         state.missing = self.missing.clone();
-        state.roofed = !sees_sky(&ctx.world_map.chunks, feet);
+        state.roofed = under_a_roof(&ctx.world_map.chunks, feet);
         let plan = match plan(self.goal, &state) {
             Ok(plan) => plan,
             // what was not found may be elsewhere: plan again with it
@@ -654,6 +665,21 @@ fn blocks_seen(chunks: &ChunkMap, feet: IVec3) -> BTreeSet<BlockId> {
 /// Whether nothing solid stands over the head of a body whose feet are in `feet`.
 fn sees_sky(chunks: &ChunkMap, feet: IVec3) -> bool {
     (2..2 + SKY_REACH).all(|up| !is_solid(chunks, feet + IVec3::Y * up))
+}
+
+/// Whether something other than a tree stands over the head of a body whose feet are in
+/// `feet`: in a grove, the leaves over it are no roof of rock, and it is not underground.
+fn under_a_roof(chunks: &ChunkMap, feet: IVec3) -> bool {
+    let trees = &content().trees;
+    (2..2 + SKY_REACH).any(|up| {
+        let cell = feet + IVec3::Y * up;
+        is_solid(chunks, cell)
+            && block_at(chunks, cell).is_none_or(|block| {
+                !trees
+                    .iter()
+                    .any(|tree| tree.log == block || tree.leaves == block)
+            })
+    })
 }
 
 /// Whether a body whose feet are in `feet` stands on the open ground of the surface: the sky
