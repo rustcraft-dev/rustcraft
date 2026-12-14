@@ -1457,6 +1457,7 @@ outputs = [
 kind = "texture"
 outputs = [
     "assets/graphics/base_textures/blocks/ErgolTank.png",
+    "assets/graphics/base_textures/blocks/HullPlate.png",
     "assets/graphics/base_textures/blocks/ErgolTankTop.png",
     "assets/graphics/base_textures/blocks/LandingGear.png",
     "assets/graphics/base_textures/blocks/ManeuveringThruster.png",

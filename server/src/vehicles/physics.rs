@@ -9,17 +9,23 @@ use bevy::prelude::{Res, ResMut, Resource};
 use rapier3d::prelude as r;
 use shared::players::blocks::BrokenBlock;
 use shared::vehicles::{
-    modules, parts::PartKind, stages, Vehicle, VehicleId, FOLDED_LEGS, FOLDED_WINGS,
+    crash::SAFE,
+    flight::{self, is_ship},
+    modules,
+    parts::PartKind,
+    stages, Alarm, Vehicle, VehicleId, FOLDED_LEGS, FOLDED_WINGS,
 };
 use shared::world::{
-    dropped_items::void_y, global_block_to_chunk_pos, to_global_pos, BlockData, BlockHitbox,
-    BlockId, ChunkMap,
+    dropped_items::void_y, global_block_to_chunk_pos, to_global_pos, BlockHitbox, BlockId,
+    ChunkMap, WorldRules,
 };
 use shared::CHUNK_SIZE;
 
+use super::crash::{self, Crash, Crashes, Moving};
 use super::{dock, forces, heat};
 use crate::init::RealtimeTick;
 use crate::world::data::ServerWorldMap;
+use crate::world::explosion::{dig, explode, Blast};
 
 /// The length of a step: a real-time tick.
 pub const STEP: f32 = 1.0 / shared::REALTIME_TICKS_PER_SECOND as f32;
@@ -77,23 +83,15 @@ pub struct VehiclePhysics {
     grids: HashMap<VehicleId, forces::GridForces>,
     /// The changed blocks of the world already seen: the log is only emptied at a world tick.
     seen_changes: HashSet<IVec3>,
-    /// The hard contacts of the last step (`damage`).
-    impacts: super::damage::ImpactCollector,
+    /// The blows under way (`crash`).
+    blows: Crashes,
     /// The revision of each vehicle's grid last checked for parts cut off (`Vehicle::split_off`).
     checked: HashMap<VehicleId, u64>,
-    /// The blocks torn off by impacts since the clients were last told (`take_torn`).
-    torn: Vec<Torn>,
+    /// The crashes since the clients were last told (`take_crashes`).
+    crashes: Vec<Crash>,
     /// How many steps in a row each vehicle has rested on its landing gear (`land_on_gear`).
     landing: HashMap<VehicleId, u32>,
     docking: dock::Docking,
-}
-
-/// A block an impact tore off a vehicle (`damage`): where its centre was in the world.
-#[derive(Clone, Copy, Debug)]
-pub struct Torn {
-    pub vehicle: VehicleId,
-    pub at: Vec3,
-    pub block: BlockData,
 }
 
 impl Default for VehiclePhysics {
@@ -110,9 +108,9 @@ impl Default for VehiclePhysics {
             terrain: HashMap::new(),
             grids: HashMap::new(),
             seen_changes: HashSet::new(),
-            impacts: Default::default(),
+            blows: Default::default(),
             checked: HashMap::new(),
-            torn: Vec::new(),
+            crashes: Vec::new(),
             landing: HashMap::new(),
             docking: Default::default(),
         }
@@ -138,9 +136,14 @@ impl VehiclePhysics {
         })
     }
 
-    /// The blocks torn off since the last call, for the clients to hear and see.
-    pub fn take_torn(&mut self) -> Vec<Torn> {
-        std::mem::take(&mut self.torn)
+    /// Whether a crash was not told to the clients yet (`take_crashes`).
+    pub fn crashed(&self) -> bool {
+        !self.crashes.is_empty()
+    }
+
+    /// The crashes since the last call, for the clients to hear and see.
+    pub fn take_crashes(&mut self) -> Vec<Crash> {
+        std::mem::take(&mut self.crashes)
     }
 
     /// Wakes the vehicle's body: something changed that the physics must see.
@@ -157,7 +160,7 @@ impl VehiclePhysics {
 pub fn vehicle_physics_system(
     mut world_map: ResMut<ServerWorldMap>,
     mut physics: ResMut<VehiclePhysics>,
-    tick: Option<Res<RealtimeTick>>,
+    (tick, rules): (Option<Res<RealtimeTick>>, Option<Res<WorldRules>>),
 ) {
     let tick = tick.map_or(0, |tick| tick.0);
     if world_map.chunks.vehicles().is_empty() && physics.bodies.is_empty() {
@@ -166,7 +169,11 @@ pub fn vehicle_physics_system(
     shared::perf_scope!("server.vehicles.physics");
     let world_map = &mut *world_map;
     super::helm::idle_unmanned(&mut world_map.chunks, world_map.players.iter());
-    let torn = step(&mut physics, &mut world_map.chunks, tick);
+    let crashes = step(&mut physics, &mut world_map.chunks, tick);
+    for crash in &crashes {
+        let rules = rules.as_deref().cloned().unwrap_or_default();
+        settle_crash(world_map, &rules, crash);
+    }
     // The players aboard go where their decks went, and those in the way are hit
     for player in world_map.players.values_mut() {
         shared::vehicles::aboard::carry(player, &world_map.chunks);
@@ -178,14 +185,25 @@ pub fn vehicle_physics_system(
         }
     }
     super::ram::run_over(&world_map.chunks, world_map.players.values_mut());
-    // What is torn off drops as a broken block's items, but in a Creative world
-    if !world_map.game_mode.is_creative() {
-        let mut rng = rand::thread_rng();
-        for torn in &torn {
-            world_map.dropped_items.drop_block_items(
+    physics.crashes.extend(crashes);
+}
+
+/// What `crash` does to the world around the vehicle: its crew is hurt, the blocks lost drop as
+/// broken ones (but in a Creative world), and the ground is dug, by the blast of its tanks or by
+/// the blow. The crew is hurt by the crash alone, not by the blast of its own ship.
+pub(super) fn settle_crash(map: &mut ServerWorldMap, rules: &WorldRules, crash: &Crash) {
+    let crew = crash::shake_crew(&map.chunks, crash, map.players.values_mut());
+    let mut rng = rand::thread_rng();
+    if !map.game_mode.is_creative() {
+        for &(at, block) in &crash.lost {
+            // a module that burst left its plates
+            if modules::Module::of(block).is_some() {
+                continue;
+            }
+            map.dropped_items.drop_block_items(
                 &BrokenBlock {
-                    position: torn.at.floor().as_ivec3(),
-                    block: torn.block.id,
+                    position: at.floor().as_ivec3(),
+                    block,
                     contents: None,
                     furnace: None,
                     harvested: true,
@@ -194,12 +212,32 @@ pub fn vehicle_physics_system(
             );
         }
     }
-    physics.torn.extend(torn);
+    if let Some(power) = crash.blast {
+        let mut spared = Vec::new();
+        for id in crew {
+            if let Some(player) = map.players.get_mut(&id).filter(|p| !p.damage_immune) {
+                player.damage_immune = true;
+                spared.push(id);
+            }
+        }
+        let blast = Blast {
+            power,
+            ..Blast::tnt(crash.at)
+        };
+        explode(map, rules, &blast, &mut rng);
+        for id in spared {
+            if let Some(player) = map.players.get_mut(&id) {
+                player.damage_immune = false;
+            }
+        }
+    } else if let Some(power) = crash.digs() {
+        dig(map, rules, crash.at, power, &mut rng);
+    }
 }
 
 /// One step of the physics of `chunks`' vehicles at the real-time tick `tick`. Returns the
-/// blocks impacts tore off.
-pub fn step(physics: &mut VehiclePhysics, chunks: &mut ChunkMap, tick: u64) -> Vec<Torn> {
+/// crashes it ended.
+pub fn step(physics: &mut VehiclePhysics, chunks: &mut ChunkMap, tick: u64) -> Vec<Crash> {
     split_vehicles(physics, chunks);
     if tick.is_multiple_of(FOLD_EVERY) {
         fold(chunks);
@@ -222,13 +260,89 @@ pub fn step(physics: &mut VehiclePhysics, chunks: &mut ChunkMap, tick: u64) -> V
     burn_fuel(chunks, &burnt);
     warm(physics, chunks, &burnt, tick);
     ask_power(chunks, &burnt);
-    let VehiclePhysics { world, impacts, .. } = physics;
-    world.step_with_events(&(), impacts);
+    let before = moving(physics);
+    physics.world.step();
+    physics.blows.watch(&physics.world, &before, tick);
     cap_speed(physics, chunks, tick);
     read_back(physics, chunks);
     cross_frames(physics, chunks, tick);
     lose_the_fallen(chunks);
-    tear_off(physics, chunks)
+    if tick.is_multiple_of(WARN_EVERY) {
+        warn_pilots(physics, chunks);
+    }
+    physics.blows.resolve(chunks, tick)
+}
+
+/// The bodies free to move, as they are before a step.
+fn moving(physics: &VehiclePhysics) -> Vec<Moving> {
+    let free = physics.bodies.iter();
+    free.filter(|(_, body)| !body.anchored && !body.frozen)
+        .filter_map(|(id, body)| Moving::of(&physics.world, *id, body.handle, body.collider?))
+        .collect()
+}
+
+/// How many steps apart the pilots are warned of the ground (`warn_pilots`).
+const WARN_EVERY: u64 = 6;
+/// How long before they would hit it, in seconds, and how much longer than it takes to brake.
+const WARN_FROM: f32 = 5.0;
+const WARN_MARGIN: f32 = 1.5;
+
+/// Warns the pilot of each ship that goes at the ground too fast to stand it (`Vehicle::alarm`):
+/// to brake while its jets can still stop it, then that it is too late.
+fn warn_pilots(physics: &VehiclePhysics, chunks: &mut ChunkMap) {
+    let mut alarms = Vec::new();
+    for (id, vehicle) in chunks.vehicles().iter() {
+        let alarm = physics
+            .grids
+            .get(&id)
+            .filter(|_| !vehicle.anchored && is_ship(vehicle))
+            .map_or(Alarm::None, |grid| alarm_of(chunks, vehicle, grid));
+        if alarm != vehicle.alarm {
+            alarms.push((id, alarm));
+        }
+    }
+    for (id, alarm) in alarms {
+        if let Some(vehicle) = chunks.vehicles_mut().get_mut(id) {
+            vehicle.alarm = alarm;
+        }
+    }
+}
+
+fn alarm_of(chunks: &ChunkMap, vehicle: &Vehicle, grid: &forces::GridForces) -> Alarm {
+    let speed = vehicle.velocity.length();
+    if speed <= SAFE {
+        return Alarm::None;
+    }
+    let way = vehicle.velocity / speed;
+    let Some(far) = flight::ahead(chunks, vehicle, way, speed * WARN_FROM) else {
+        return Alarm::None;
+    };
+    // what slows it: its jets as it is turned, and its weight
+    let axes = grid.frame();
+    let thrusts = if vehicle.has_ergol() || vehicle.powered {
+        grid.thrusts()
+    } else {
+        [0.0; 6]
+    };
+    let back = vehicle.pose.dir_to_local(-way);
+    let pushed: f32 = flight::Way::ALL
+        .iter()
+        .map(|&way| axes.toward(way).dot(back).max(0.0) * thrusts[way.index()])
+        .sum();
+    let gravity = shared::vehicles::gravity_at(chunks, vehicle.centre_of_mass());
+    let slows = pushed / vehicle.mass().mass.max(0.01) - gravity.dot(way);
+    let brakes_in = if slows > 0.1 {
+        (speed * speed - SAFE * SAFE) / (2.0 * slows)
+    } else {
+        f32::INFINITY
+    };
+    if brakes_in > far {
+        Alarm::Impact
+    } else if brakes_in * WARN_MARGIN + speed * 0.5 > far {
+        Alarm::Brake
+    } else {
+        Alarm::None
+    }
 }
 
 /// Takes out the vehicles fallen out of the world, as the dropped items: wholly below
@@ -623,33 +737,6 @@ fn split_vehicles(physics: &mut VehiclePhysics, chunks: &mut ChunkMap) {
         .retain(|id, _| chunks.vehicles().contains(*id));
 }
 
-/// Breaks the blocks that the hard contacts of the last step hit (`damage`), and returns them.
-fn tear_off(physics: &mut VehiclePhysics, chunks: &mut ChunkMap) -> Vec<Torn> {
-    let mut torn = Vec::new();
-    for contact in physics.impacts.take() {
-        for side in 0..2 {
-            let Some(id) = super::damage::vehicle_of(&physics.world, contact.colliders[side])
-            else {
-                continue;
-            };
-            let Some(vehicle) = chunks.vehicles_mut().get_mut(id) else {
-                continue;
-            };
-            if vehicle.anchored {
-                continue;
-            }
-            let cells = super::damage::touched_cells(&contact.points[side]);
-            let broken = super::damage::break_cells(vehicle, &cells, contact.force);
-            torn.extend(broken.into_iter().map(|(cell, block)| Torn {
-                vehicle: id,
-                at: vehicle.pose.to_world(cell.as_vec3() + Vec3::splat(0.5)),
-                block,
-            }));
-        }
-    }
-    torn
-}
-
 /// Makes a body for each new vehicle, rebuilds those whose grid changed, and drops those of
 /// the vehicles gone.
 fn sync_bodies(physics: &mut VehiclePhysics, chunks: &ChunkMap) {
@@ -750,8 +837,6 @@ fn make_collider(vehicle: &Vehicle) -> Option<r::Collider> {
             .density(0.0)
             .friction(0.7)
             .restitution(0.05)
-            .active_events(r::ActiveEvents::CONTACT_FORCE_EVENTS)
-            .contact_force_event_threshold(super::damage::threshold(vehicle))
             .build()
     })
 }
@@ -1136,6 +1221,7 @@ fn cross_frames(physics: &mut VehiclePhysics, chunks: &mut ChunkMap, tick: u64) 
             continue;
         };
         vehicle.cross(&crossing);
+        physics.blows.forget(id);
         let Some(body) = physics.bodies.get_mut(&id) else {
             continue;
         };
@@ -1874,7 +1960,7 @@ mod tests {
     }
 
     #[test]
-    fn a_crash_into_a_wall_tears_blocks_off_and_a_landing_breaks_none() {
+    fn a_crash_into_a_wall_breaks_a_vehicle_and_a_landing_does_not() {
         let mut chunks = ground();
         chunks.fill_box(
             IVec3::new(-14, 0, -8),
@@ -1888,7 +1974,7 @@ mod tests {
         let landed = launch(&mut chunks, blocks.clone(), Vec3::new(8.0, 1.5, 0.0));
         let crashed = launch(&mut chunks, blocks, Vec3::new(0.0, 0.05, -1.5));
         chunks.vehicles_mut().get_mut(crashed).unwrap().velocity = Vec3::new(-40.0, 0.0, 0.0);
-        let torn: Vec<Torn> = (0..90)
+        let crashes: Vec<Crash> = (0..90)
             .flat_map(|tick| step(&mut physics, &mut chunks, tick))
             .collect();
         assert_eq!(
@@ -1896,22 +1982,12 @@ mod tests {
             Some(count),
             "a landing"
         );
-        let left: usize = chunks
-            .vehicles()
-            .iter()
-            .filter(|(id, _)| *id != landed)
-            .map(|(_, vehicle)| vehicle.len())
-            .sum();
-        assert!(
-            left < count,
-            "the crash tore blocks off: {left} of {count} left"
-        );
-        assert_eq!(torn.len(), count - left, "each block torn is told");
-        assert!(
-            torn.iter()
-                .all(|piece| piece.vehicle != landed && piece.at.x < 0.0),
-            "off the crashed vehicle, where it hit the wall"
-        );
+        let left = chunks.vehicles().get(crashed).map_or(0, Vehicle::len);
+        assert!(left < count, "the crash broke it: {left} of {count} left");
+        let hard = crashes.iter().max_by(|a, b| a.shock.total_cmp(&b.shock));
+        let hard = hard.expect("a crash");
+        assert_eq!(hard.vehicle, crashed);
+        assert!(hard.at.x < 0.0, "where it hit the wall");
     }
 
     /// The Sparrow at `at`, its ergol full, and `ballast` layers of stone on its cockpit.

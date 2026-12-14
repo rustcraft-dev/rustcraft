@@ -6,7 +6,7 @@ use bevy::math::{IVec3, Quat, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::vehicles::links::Link;
-use crate::vehicles::{Controls, Vehicle, VehicleId, VehiclePose};
+use crate::vehicles::{Alarm, Controls, Vehicle, VehicleId, VehiclePose};
 use crate::world::{BlockData, BlockId, Chunk};
 
 /// The news of a vehicle that are never lost (`STC_GAMEPLAY_CHANNEL`).
@@ -21,10 +21,17 @@ pub enum VehicleNews {
     },
     /// The vehicle is gone, or left the view of the client.
     Removed(VehicleId),
-    /// An impact tore these blocks off the vehicle, their centres where they were in the world:
-    /// the client hears the crash and sees the pieces fly. The blocks themselves go as `Blocks`.
-    Torn {
+    /// The vehicle hit something at `at` in the world: the client hears it, shakes and sees the
+    /// pieces fly. The blocks themselves go as `Blocks`, and the parts come off as `Spawned`.
+    Crashed {
         id: VehicleId,
+        at: Vec3,
+        /// How hard (`vehicles::crash`), in blocks per second.
+        shock: f32,
+        /// The power of the blast of its tanks, if they blew up.
+        blast: Option<f32>,
+        /// The blocks broken, their centres where they were in the world, not all when they are
+        /// many.
         blocks: Vec<(Vec3, BlockId)>,
     },
 }
@@ -155,6 +162,7 @@ pub struct VehicleMotion {
     pub folded: u8,
     pub heat: u8,
     pub overheated: bool,
+    pub alarm: Alarm,
 }
 
 const VELOCITY_STEP: f32 = 64.0;
@@ -188,6 +196,7 @@ impl VehicleMotion {
             folded: vehicle.folded,
             heat: (vehicle.heat.clamp(0.0, 1.0) * 100.0).round() as u8,
             overheated: vehicle.overheated,
+            alarm: vehicle.alarm,
         }
     }
 

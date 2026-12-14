@@ -1,0 +1,1 @@
+The crashes of the vehicles: `VehicleNews::Crashed` (where a vehicle hit, its shock and the blocks broken) takes the place of `VehicleNews::Torn`; `VehicleMotion::alarm`, the warning of the ground to a pilot; and `DeathCause::VehicleCrash`.

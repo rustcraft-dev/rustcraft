@@ -453,7 +453,7 @@ pub enum Sound {
     /// The ion thrusters of a vehicle pushing: a thin hiss, looped, louder and higher with their
     /// push (A10).
     IonThruster,
-    /// A vehicle crashing: blocks torn off it (`VehicleNews::Torn`).
+    /// A vehicle that hits something, not hard enough to break up (`VehicleNews::Crashed`).
     VehicleCrash,
     // Space living (`docs/rfcs/space-living.md`)
     /// The bottle of the space suit runs low: a soft two-note alarm, once.

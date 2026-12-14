@@ -58,7 +58,14 @@ Marche sur un pont en mouvement comme sur la terre ferme : tu vas avec lui, il t
 
 ## Les chocs
 
-Un choc violent arrache les blocs qu’il touche, les plus tendres d’abord : le verre et la laine avant le bois, le bois et la pierre avant le fer ; ils tombent en objets, sauf dans un monde en Créatif. Un atterrissage ne casse rien. Un véhicule coupé en deux continue en deux véhicules, chacun avec la vitesse qu’il avait.
+Plus un véhicule frappe fort, plus il casse, à partir du point touché :
+
+- **Un atterrissage ou une bosse** ne casse rien.
+- **Un choc rude** met des modules en panne : un [[IronIngot|lingot de fer]] répare chacun.
+- **Un choc violent** détache des morceaux, les plus tendres d’abord : le verre et la laine avant le bois, le bois avant le fer. Ils restent où ils tombent : démonte-les comme tout véhicule, avec ce que contiennent leurs coffres.
+- **À pleine vitesse**, les modules éclatent en [[HullPlate|tôles de coque]], dont quatre redonnent un lingot de fer, et un réservoir qui contient encore de l’ergol explose.
+
+L’équipage est blessé aussi, et ne survit pas au crash le plus violent. Les pieds d’atterrissage encaissent une partie du choc. Deux véhicules qui se heurtent le partagent, et le plus léger souffre le plus. À la barre d’un vaisseau, une alarme dit quand freiner. Un véhicule coupé en deux continue en deux véhicules, chacun avec la vitesse qu’il avait.
 
 Un véhicule écarte qui se trouve sur son chemin ; à plus de 6 blocs par seconde, il le blesse aussi, d’autant plus qu’il va vite.
 

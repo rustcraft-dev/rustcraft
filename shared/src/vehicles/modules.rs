@@ -404,20 +404,27 @@ pub fn is_covered(vehicle: &Vehicle, at: IVec3, block: &BlockData) -> bool {
 
 /// Breaks the module whose core is at `at` down, or repairs it.
 pub fn set_fault(vehicle: &mut Vehicle, at: IVec3, faulty: bool) {
-    let Some(core) = vehicle.block(at).copied() else {
-        return;
-    };
-    let Some(module) = Module::of(core.id) else {
-        return;
-    };
-    for cell in module.cells_at(at, &core) {
-        if let Some(mut block) = vehicle.block(cell).copied() {
-            block.level = if faulty {
-                block.level | FAULT
-            } else {
-                block.level & !FAULT
-            };
-            vehicle.grid.set_block(cell, block);
+    set_faults(vehicle, &[at], faulty);
+}
+
+/// `set_fault` of the modules whose cores are at `cores`, the grid weighed again once.
+pub fn set_faults(vehicle: &mut Vehicle, cores: &[IVec3], faulty: bool) {
+    for &at in cores {
+        let Some(core) = vehicle.block(at).copied() else {
+            continue;
+        };
+        let Some(module) = Module::of(core.id) else {
+            continue;
+        };
+        for cell in module.cells_at(at, &core) {
+            if let Some(mut block) = vehicle.block(cell).copied() {
+                block.level = if faulty {
+                    block.level | FAULT
+                } else {
+                    block.level & !FAULT
+                };
+                vehicle.grid.set_block(cell, block);
+            }
         }
     }
     vehicle.take_in_edits();

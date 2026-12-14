@@ -3,8 +3,9 @@
 //! push each way now (`schematic`), its speed beside the body its dampeners match, how fast it
 //! nears it, its height, its weight, its ergol, its batteries and its
 //! dampeners; and in space the marks over the
-//! world (`marks`). They take the place of the line of the other vehicles (`mount`).
+//! world (`marks`), and the warning of the ground (`alarm`). They take the place of the line of the other vehicles (`mount`).
 
+pub mod alarm;
 pub mod marks;
 pub mod schematic;
 pub mod screens;

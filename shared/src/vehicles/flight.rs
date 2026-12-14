@@ -203,18 +203,24 @@ pub fn ground_under(world: &ChunkMap, at: Vec3, down: Vec3, reach: f32) -> Optio
 /// How high `vehicle` is over what it would land on, from its lowest point, no more than `reach`:
 /// none where nothing pulls it down, or over nothing so near.
 pub fn height(world: &ChunkMap, vehicle: &Vehicle, reach: f32) -> Option<f32> {
+    let down = super::gravity_at(world, vehicle.centre_of_mass()).normalize_or_zero();
+    ahead(world, vehicle, down, reach)
+}
+
+/// How far `vehicle` goes `way`, a unit, before it meets the ground there, no more than `reach`:
+/// none without a way, or with nothing so near.
+pub fn ahead(world: &ChunkMap, vehicle: &Vehicle, way: Vec3, reach: f32) -> Option<f32> {
     let at = vehicle.centre_of_mass();
-    let down = super::gravity_at(world, at).normalize_or_zero();
-    let (lo, hi) = vehicle.bounds().filter(|_| down != Vec3::ZERO)?;
-    let local = vehicle.pose.dir_to_local(down);
-    // the corner of its box farthest down
+    let (lo, hi) = vehicle.bounds().filter(|_| way != Vec3::ZERO)?;
+    let local = vehicle.pose.dir_to_local(way);
+    // the corner of its box farthest that way
     let corner = Vec3::select(
         local.cmpgt(Vec3::ZERO),
         hi.as_vec3() + Vec3::ONE,
         lo.as_vec3(),
     );
     let under = (corner - vehicle.mass().centre).dot(local);
-    ground_under(world, at, down, under + reach).map(|far| far - under)
+    ground_under(world, at, way, under + reach).map(|far| far - under)
 }
 
 /// A body a pilot keeps in its sights, whose motion its dampeners match.

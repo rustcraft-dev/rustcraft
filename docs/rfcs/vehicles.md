@@ -25,7 +25,7 @@ crashes that tear blocks off).
 - Build on the vehicle itself, at rest or moving, like on the ground.
 - Multiplayer from the start: the server simulates; players walk on a moving deck, ride as
   passengers, see each other aboard without jitter.
-- A crash tears blocks off; a vehicle cut in two becomes two vehicles.
+- A crash breaks a vehicle up; one cut in two becomes two vehicles.
 - Survival: parts are crafted; engines burn fuel.
 
 ## Non-goals (v1)
@@ -226,11 +226,31 @@ the vehicle.
 
 ### Damage
 
-Rapier's contact force events above a threshold break the vehicle's blocks near the contact whose
-strength (from hardness) is below the impulse; the blocks drop as items (survival) or vanish
-(creative). The grid may split. A world-frame player in a vehicle's way faster than 6 blocks/s
-takes damage and knockback (`DeathCause::RunOver`); slower, it is only pushed aside. Mobs are
-not hit in v1.
+`server/src/vehicles/crash.rs`, with the numbers players feel in `shared/src/vehicles/crash.rs`.
+
+- **The shock.** A blow starts when the velocity of a body jumps within a step and ends four steps
+  later, as a big hull on an edge takes a few to stop. Its shock is the energy of motion lost per
+  unit of mass, as a speed: never more than the vehicle went at, so a hull that grazes a slope
+  feels little. Two vehicles that meet share what they lost together, half each: the lighter one
+  takes the harder shock. A vehicle at anchor stands as the ground does.
+- **Through the hull.** The shock is whole where the vehicle was touched and loses 1.2 a block
+  from there. Each part, a module or a block, stands `12 + 4 x hardness`. Past 0.6 of that a module
+  breaks down, past it the part comes off whole as a vehicle of its own, and past twice that a
+  module bursts into hull plates. The part of the pilot never bursts and stays the vehicle, so its
+  pilot never changes ship.
+- **Landing legs** touched first take 8 of the shock off the rest of the ship.
+- **The tanks.** Past 35, a tank that comes off or bursts blows up with its share of the ergol
+  (`world::explosion::explode`, a crater under `WorldRules::blast_breaking` and the shields); without
+  ergol the blow alone digs the ground.
+- **The crew** loses 0.6 health per point of shock past 16, and follows the part it stands on.
+- **The wrecks** stay, are saved, and are taken apart as any vehicle. At most 24 parts come off a
+  crash and 96 wrecks lie in a world: the smallest go first.
+- **The warning.** The server tells the pilot of a ship (`Vehicle::alarm`) to brake while its jets
+  can still stop it, then that they cannot.
+
+A world-frame player in a vehicle's way faster than 6 blocks/s takes damage and knockback
+(`DeathCause::RunOver`); slower, it is only pushed aside. Mobs are not hit in v1. The water does
+not break a hull.
 
 ### Fuel
 
@@ -254,7 +274,7 @@ Server to client:
 | `VehicleBlocks { id, updates }` | gameplay | a block of the grid changed |
 | `VehicleMotions { tick, entries }` | snapshot (unreliable) | each world tick, vehicles in view that moved: id, pose (f32 position, rotation as 4×i16), velocity, spin (i16), controls (3×i8), anchored, fuel (u16), free fuel |
 | `VehicleRemoved { id }` | gameplay | gone or out of view |
-| `VehicleTorn { id, blocks }` | gameplay | an impact tore blocks off: their world centres and ids, to players within the view (the crash's sound and pieces) |
+| `VehicleCrashed { id, at, shock, blast, blocks }` | gameplay | the vehicle hit something: where, how hard, the blast of its tanks, and the blocks broken, to players within the view (the sound, the shake, the pieces) |
 
 Client to server: `VehicleEdit` (standard, reliable); the driving channels ride in the existing
 `PlayerFrameInput` (keys held).
@@ -286,7 +306,7 @@ Client to server: `VehicleEdit` (standard, reliable); the driving channels ride 
   speed, and the pieces of torn blocks (of their colours).
 - Sounds (`audio/vehicles.rs`): engine, propeller and thruster loops of the loudest vehicle at
   work within 48 blocks (pitch and volume with the throttle; the engine idles under its local
-  driver), the wind aboard with the speed, a crash at each `VehicleTorn`, and the anchor's chain.
+  driver), the wind aboard with the speed, a crash at each `VehicleCrashed`, and the anchor's chain.
   The engine, propeller, crash and anchor are generated (`tools/assetgen/generate_feature_sounds.py`, `vehicle/`); the
   thruster is the Rocket Boots' roar.
 

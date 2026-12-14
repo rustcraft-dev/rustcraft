@@ -83,7 +83,7 @@ pub fn vehicles_plugin(app: &mut App) {
                 mesh::mesh_vehicles.after(pose_vehicles),
                 moving::turn_moving_parts.after(pose_vehicles),
                 moving::open_canopies.after(pose_vehicles),
-                (effects::throw_particles, effects::throw_torn_pieces).after(pose_vehicles),
+                (effects::throw_particles, effects::show_crashes).after(pose_vehicles),
                 overlay::draw_overlay.after(pose_vehicles),
                 (
                     modules::place_modules,
@@ -150,10 +150,7 @@ fn apply_vehicle_news(
                 let Some(vehicle) = world.blocks.vehicles_mut().get_mut(*id) else {
                     continue;
                 };
-                for (cell, block) in updates {
-                    // the server's grid holds it: a refusal here would be a stale copy
-                    let _ = vehicle.set_block(*cell, *block);
-                }
+                vehicle.put_blocks(updates);
                 let cells = vehicle.take_changed_cells();
                 meshes.cells_dirty(*id, &cells);
                 tracks.reweigh(*id, vehicle);
@@ -164,7 +161,7 @@ fn apply_vehicle_news(
                 meshes.forget(*id, &mut commands);
             }
             // heard and seen by `effects`
-            VehicleNews::Torn { .. } => {}
+            VehicleNews::Crashed { .. } => {}
         }
     }
     let solar = world.blocks.solar().cloned();
@@ -189,6 +186,7 @@ fn apply_vehicle_news(
                 vehicle.folded = motion.folded;
                 vehicle.heat = f32::from(motion.heat) / 100.0;
                 vehicle.overheated = motion.overheated;
+                vehicle.alarm = motion.alarm;
                 let space = solar.as_deref().map(|solar| (solar, clock));
                 tracks.push(motion.id, motions.tick, motion, vehicle, space, &globes);
             }

@@ -25,7 +25,8 @@ the Rocket Boots catching fire, their roar, a seamless loop, and their cough as 
 out; the creak of the Spring Soles fully charged and the twang of their jump, and the thud of
 the Anvil Heels' slam; the blow of the Gust Bellows and the whoosh of the Dash Bracer; the
 hiss of the jetpack, a seamless loop, and the clank of the magnetic boots catching a wall; and
-the vehicles: an engine and a propeller, both seamless loops, a crash, and an
+the vehicles: an engine and a propeller, both seamless loops, a crash, a ship breaking
+up, the alarm of its cockpit, and an
 anchor dropped and lifted, and the whine of an electric motor and the hiss of an ion thruster,
 both seamless loops; and electricity: the hum of a machine at work, the swish of a wind
 turbine's blades and the whir of an air regenerator, all seamless loops, the zap of a Tesla
@@ -1422,6 +1423,36 @@ def build_vehicle_crash(rng):
     return finish(outdoors(rng, hit + hull * 0.5 + crack * 0.5 + debris * 0.5, 0.18), -17)
 
 
+def build_vehicle_wreck(rng):
+    """A ship breaking up at full speed: a deep boom, its hull torn open with a long groan of
+    metal, and its plates and modules coming down one after the other."""
+    d = 3.2
+    boom = thump(rng, d, 90, 28, 0.35)
+    burst = band(white(rng, d), 120, 5000) * env(d, 0.001, 0.22)
+    groan = modes(
+        rng, d, [(96, 0.7, 1.0), (163, 0.55, 0.8), (271, 0.4, 0.6), (447, 0.3, 0.45), (742, 0.2, 0.3)], 0.06
+    )
+    times = np.sort(rng.uniform(0.25, 2.6, 16))
+    plates = clinks(rng, d, times, 380, 1700, 0.09)
+    debris = rubble(rng, d, 26, 300, 2200, 0.7)
+    return finish(
+        outdoors(rng, boom * 1.2 + burst * 0.7 + groan * 0.7 + plates * 0.4 + debris * 0.5, 0.3), -14
+    )
+
+
+def build_vehicle_alarm(rng):
+    """The alarm of a cockpit when the ground comes too fast: two short hard tones."""
+    d = 0.42
+    t = t_axis(d)
+    tone = np.zeros_like(t)
+    for start, f in ((0.0, 880.0), (0.16, 660.0)):
+        on = (t >= start) & (t < start + 0.12)
+        wave = np.sin(2 * np.pi * f * t) + 0.35 * np.sin(2 * np.pi * 3 * f * t)
+        fade = np.clip((t - start) / 0.004, 0, 1) * np.clip((start + 0.12 - t) / 0.01, 0, 1)
+        tone = tone + on * wave * fade
+    return finish(tone, -20)
+
+
 def build_vehicle_anchor_drop(rng):
     """An anchor dropped: its chain running out fast, link after link, and the iron coming to
     rest with a heavy clunk."""
@@ -1713,6 +1744,8 @@ def main():
     write_ogg("vehicle/engine", build_vehicle_engine)
     write_ogg("vehicle/propeller", build_vehicle_propeller)
     write_ogg("vehicle/crash", build_vehicle_crash)
+    write_ogg("vehicle/wreck", build_vehicle_wreck)
+    write_ogg("vehicle/alarm", build_vehicle_alarm)
     write_ogg("vehicle/anchor_drop", build_vehicle_anchor_drop)
     write_ogg("vehicle/anchor_lift", build_vehicle_anchor_lift)
     write_ogg("vehicle/motor", build_vehicle_motor)

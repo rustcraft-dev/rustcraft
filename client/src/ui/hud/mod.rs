@@ -190,6 +190,7 @@ pub fn hud_plugin(app: &mut App) {
                 mount::spawn_mount_line,
                 flight::spawn_flight_panel,
                 flight::marks::spawn_flight_marks,
+                flight::alarm::spawn_ground_alarm,
             ),
         )
         .add_systems(SpawnHud, hit_marker::spawn_hit_marks)
@@ -231,6 +232,7 @@ pub fn hud_plugin(app: &mut App) {
                 flight::schematic::update_schematic,
                 flight::sight::update_sight,
                 flight::screens::update_key_help,
+                flight::alarm::update_ground_alarm,
             )
                 .after(GameSet::Reconciliation)
                 .run_if(in_state(GameState::Game)),

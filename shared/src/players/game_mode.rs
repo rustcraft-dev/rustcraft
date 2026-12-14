@@ -168,6 +168,8 @@ pub enum DamageSource {
     Vehicle,
     /// It ran out of air in the void, where there is none to breathe (`air::Breath::Vacuum`).
     Suffocation,
+    /// The vehicle it was aboard crashed (`server::vehicles::crash`).
+    VehicleCrash,
 }
 
 impl DamageSource {
@@ -229,6 +231,8 @@ pub enum DeathCause {
     RunOver,
     /// It ran out of air in the void.
     Suffocated,
+    /// The vehicle it was aboard crashed.
+    VehicleCrash,
 }
 
 impl DeathCause {
@@ -253,6 +257,7 @@ impl DeathCause {
             (DamageSource::Giant(kind, blow), _) => DeathCause::Giant(kind, blow),
             (DamageSource::Vehicle, _) => DeathCause::RunOver,
             (DamageSource::Suffocation, _) => DeathCause::Suffocated,
+            (DamageSource::VehicleCrash, _) => DeathCause::VehicleCrash,
         }
     }
 
@@ -283,6 +288,7 @@ impl DeathCause {
             DeathCause::Spellbound(_) => "A spell got you".into(),
             DeathCause::RunOver => "A vehicle ran you over".into(),
             DeathCause::Suffocated => "You suffocated in the void".into(),
+            DeathCause::VehicleCrash => "You did not survive the crash".into(),
             DeathCause::Mob(kind) => format!("A {} got you", kind.display_name()),
             DeathCause::ThrownOff(kind) => {
                 format!("A {} threw you off a ledge", kind.display_name())

@@ -16,7 +16,7 @@ use bevy::window::WindowRef;
 use shared::players::game_mode::GameMode;
 use shared::players::Player;
 use shared::vehicles::flight::Way;
-use shared::vehicles::{links, modules, Vehicle, VehicleId, VehiclePose};
+use shared::vehicles::{links, modules, Alarm, Vehicle, VehicleId, VehiclePose};
 use shared::world::{BiomeSet, BlockId, ItemId};
 
 use super::game::enter_world;
@@ -799,38 +799,67 @@ fn a_ship_is_built_at_the_yard() {
     }
 }
 
-/// Not a check: the modules of a ship dropped from too high, broken down, in the air and in the
-/// view of its networks.
+/// Takes the ship its pilot stands at up to `height`, then dives it until its alarm rings.
+fn dive(h: &mut Harness, id: VehicleId, height: f32) {
+    let up = |w: &World| of_vehicle(w, id, |v| v.pose.translation.y);
+    let ground = up(h.world());
+    h.key_down(KeyCode::Space);
+    until(h, 30, |w| up(w) > ground + height);
+    h.key_up(KeyCode::Space);
+    h.key_down(KeyCode::ControlLeft);
+    let alarm = until(h, 20, |w| of_vehicle(w, id, |v| v.alarm != Alarm::None));
+    tell(h, &format!("alarm {alarm}"), id);
+}
+
+/// Not a check: the Kestrel dived into the ground, seen from its helm then from beside its pad, and
+/// what is left of it.
 #[test]
 #[ignore = "review pictures: UI_SNAPSHOTS=1 cargo test --release -p client --lib e2e::ship_modules -- --ignored"]
-fn a_hard_landing_breaks_modules_down() {
+fn a_ship_crashes_at_full_speed() {
     let mut h = enter("Crash", &[], 9.5, None);
     pad(&mut h);
     let h = &mut h;
-    if !player(h.world()).is_flying {
-        h.press(KeyCode::KeyF);
-    }
     let ground = player(h.world()).position;
-    let up = ground + Vec3::Y * 70.0;
-    h.command(&format!("/tp {:.3} {:.3} {:.3}", up.x, up.y, up.z));
-    until(h, 10, |w| player(w).position.distance(up) < 2.0);
-    let id = launch(h, "albatross");
-    settle_frames(h, 8.0);
-    let faulty = of_vehicle(h.world(), id, |v| {
-        modules::cores(v.blocks())
-            .iter()
-            .filter(|(_, block)| modules::is_faulty(block))
-            .map(|(_, block)| block.id)
-            .collect::<Vec<_>>()
-    });
-    eprintln!("broken down: {faulty:?}");
-    let middle = [0.5, 6.0, 0.5];
-    still(h, "01_broken", id, [20.0, 6.0, -26.0], middle);
-    still(h, "02_near", id, [11.0, 4.0, -13.0], [0.5, 2.0, 0.5]);
-    let near = ground + Vec3::Y * 12.0;
-    h.command(&format!("/tp {:.3} {:.3} {:.3}", near.x, near.y, near.z));
-    until(h, 10, |w| player(w).position.distance(near) < 2.0);
-    networks(h, "03_networks", id, [22.0, 10.0, -26.0], middle);
+    for (name, from_beside) in [("helm", false), ("beside", true)] {
+        let id = launch(h, "kestrel");
+        board(h, id, BlockId::CockpitNose, Vec3::new(3.5, 1.5, -1.0));
+        settle_frames(h, CHAT_FADES);
+        let stood = of_vehicle(h.world(), id, |v| v.pose);
+        dive(h, id, 90.0);
+        if from_beside {
+            let shot = Shot::From(stood, Vec3::new(30.0, 7.0, -26.0), Vec3::new(0.5, 0.0, 2.0));
+            reel(h, "crash", id, shot, 6.0);
+        } else {
+            h.snapshot("01_alarm");
+            let wrecked = until(h, 20, |w| vehicles(w).len() > 3);
+            h.snapshot("02_crash");
+            tell(h, &format!("wrecked {wrecked}"), id);
+            settle_frames(h, 1.0);
+            h.snapshot("03_after");
+        }
+        settle_frames(h, 4.0);
+        h.key_up(KeyCode::ControlLeft);
+        let seated = player(h.world()).sitting.is_some();
+        eprintln!(
+            "{name}: {} vehicles, seated {seated}",
+            vehicles(h.world()).len()
+        );
+        still(
+            h,
+            &format!("04_{name}_wreck"),
+            id,
+            [24.0, 12.0, -20.0],
+            [0.5, 0.0, 2.0],
+        );
+        camera_back(h);
+        if !from_beside {
+            h.press(KeyCode::ShiftLeft);
+            fly_to(h, ground + Vec3::Z * 20.0, ground + Vec3::NEG_Z * 10.0);
+            for _ in vehicles(h.world()) {
+                h.command("/vehicle remove");
+            }
+        }
+    }
 }
 
 /// Not a check: the rings of the ships.

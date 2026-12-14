@@ -200,49 +200,7 @@ fn blow_up(
     let globes = map.chunks.globes().clone();
     map.tnt.blasts.push((globes.point(centre), power));
 
-    // The blocks, then the TNT among them
-    let breaking = blast.breaks && rules.blast_breaking;
-    let tnt = &map.tnt;
-    let only = blast.only.as_ref();
-    let stops = &blast.stops;
-    let cells = blast_cells(
-        &map.chunks,
-        centre,
-        power,
-        rng,
-        |cell, block| {
-            let cell = globes.cell(cell);
-            let allowed = !tnt.shielded(cell) && only.is_none_or(|only| only.contains(&cell));
-            // the TNT is lit even when nothing else breaks, but where a shield stands
-            allowed && (breaking || is_tnt(block))
-        },
-        |block| stops.contains(&block.id),
-    );
-    for cell in cells {
-        let cell = globes.cell(cell);
-        let Some(block) = map.chunks.get_block(cell).copied() else {
-            continue;
-        };
-        if is_tnt(&block) {
-            map.chunks.remove_block(cell);
-            let fuse = rng.gen_range(CHAIN_FUSE_TICKS);
-            map.tnt.prime(cell, fuse, rng);
-            outcome.broken.push(cell);
-            continue;
-        }
-        let contents = map.chunks.take_container(cell);
-        let furnace = map.chunks.take_furnace(cell);
-        map.chunks.remove_block(cell);
-        outcome.broken.push(cell);
-        let broken = BrokenBlock {
-            position: cell,
-            block: block.id,
-            contents,
-            furnace,
-            harvested: rng.gen_range(0.0..1.0) < 1.0 / power,
-        };
-        map.dropped_items.drop_block_items(&broken, rng);
-    }
+    outcome.broken = break_around(map, rules, blast, power, rng);
 
     // The bodies around
     let reach = power * 2.0;
@@ -337,6 +295,73 @@ fn blow_up(
     }
     super::portals::remove_unfit_portals(&mut map.chunks);
     outcome
+}
+
+/// Breaks the ground a blow of `power` hits at `at` as a blast does, without its fire: where a
+/// vehicle crashed.
+pub fn dig(map: &mut ServerWorldMap, rules: &WorldRules, at: Vec3, power: f32, rng: &mut impl Rng) {
+    if at.is_finite() && rules.blast_breaking {
+        break_around(map, rules, &Blast::tnt(at), power, rng);
+        super::portals::remove_unfit_portals(&mut map.chunks);
+    }
+}
+
+/// Breaks the blocks `blast`, of `power`, reaches, and lights the TNT among them: the cells it
+/// broke.
+fn break_around(
+    map: &mut ServerWorldMap,
+    rules: &WorldRules,
+    blast: &Blast,
+    power: f32,
+    rng: &mut impl Rng,
+) -> Vec<IVec3> {
+    let centre = blast.at;
+    let globes = map.chunks.globes().clone();
+    let mut broken_cells = Vec::new();
+    // The blocks, then the TNT among them
+    let breaking = blast.breaks && rules.blast_breaking;
+    let tnt = &map.tnt;
+    let only = blast.only.as_ref();
+    let stops = &blast.stops;
+    let cells = blast_cells(
+        &map.chunks,
+        centre,
+        power,
+        rng,
+        |cell, block| {
+            let cell = globes.cell(cell);
+            let allowed = !tnt.shielded(cell) && only.is_none_or(|only| only.contains(&cell));
+            // the TNT is lit even when nothing else breaks, but where a shield stands
+            allowed && (breaking || is_tnt(block))
+        },
+        |block| stops.contains(&block.id),
+    );
+    for cell in cells {
+        let cell = globes.cell(cell);
+        let Some(block) = map.chunks.get_block(cell).copied() else {
+            continue;
+        };
+        if is_tnt(&block) {
+            map.chunks.remove_block(cell);
+            let fuse = rng.gen_range(CHAIN_FUSE_TICKS);
+            map.tnt.prime(cell, fuse, rng);
+            broken_cells.push(cell);
+            continue;
+        }
+        let contents = map.chunks.take_container(cell);
+        let furnace = map.chunks.take_furnace(cell);
+        map.chunks.remove_block(cell);
+        broken_cells.push(cell);
+        let broken = BrokenBlock {
+            position: cell,
+            block: block.id,
+            contents,
+            furnace,
+            harvested: rng.gen_range(0.0..1.0) < 1.0 / power,
+        };
+        map.dropped_items.drop_block_items(&broken, rng);
+    }
+    broken_cells
 }
 
 /// The most power a blast has: a mod's beyond it is cut to it, so that one call never breaks a

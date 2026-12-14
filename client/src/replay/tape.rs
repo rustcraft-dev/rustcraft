@@ -238,7 +238,7 @@ pub fn role(message: &ServerToClientMessage) -> Role {
         | M::SpellImpact(_)
         | M::ModSound { .. }
         | M::ModSoundHere { .. }
-        | M::Vehicles(VehicleNews::Torn { .. }) => Role::Event,
+        | M::Vehicles(VehicleNews::Crashed { .. }) => Role::Event,
         M::WorldUpdate(_)
         | M::BlockUpdates(_)
         | M::BlockCracks(_)
@@ -576,9 +576,7 @@ impl Replica {
             VehicleNews::Blocks { id, updates } => {
                 if let Some(view) = self.vehicles.get_mut(id) {
                     let mut vehicle = view.as_ref().clone().vehicle();
-                    for (cell, block) in updates {
-                        let _ = vehicle.set_block(*cell, *block);
-                    }
+                    vehicle.put_blocks(updates);
                     **view = VehicleView::of(*id, &vehicle);
                 }
             }
@@ -586,7 +584,7 @@ impl Replica {
                 self.vehicles.remove(id);
                 self.vehicle_motions.remove(id);
             }
-            VehicleNews::Torn { .. } => {}
+            VehicleNews::Crashed { .. } => {}
         }
     }
 

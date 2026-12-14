@@ -235,7 +235,28 @@ def ergol():
     return t
 
 
+# --- Hull plate, torn off a module -----------------------------------------
+def hull_plate():
+    t = plate(WHITE, 41, 2)
+    r = random.Random(43)
+    # scorched from one corner, the bare iron showing under the paint
+    for y in range(16):
+        for x in range(16):
+            burnt = (x + (15 - y)) / 30 + r.uniform(-0.18, 0.18)
+            if burnt > 0.72:
+                t.set(x, y, DARK_IRON[r.randrange(0, 2)])
+            elif burnt > 0.5:
+                t.set(x, y, DARK_IRON[2] if r.random() < 0.6 else IRON[1])
+            elif burnt > 0.42:
+                t.set(x, y, IRON[2])
+    for i in range(2, 11):  # a gash
+        t.set(i, 4 + i // 2, DARK_IRON[0])
+        t.set(i, 5 + i // 2, IRON[4])
+    return t
+
+
 BLOCKS = {
+    "HullPlate.png": hull_plate,
     "RocketNozzle.png": nozzle_side,
     "RocketNozzleFront.png": nozzle_front,
     "ManeuveringThruster.png": maneuvering_side,

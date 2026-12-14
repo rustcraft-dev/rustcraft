@@ -11,6 +11,7 @@ pub mod aboard;
 pub mod blueprint;
 pub mod building;
 pub mod cargo;
+pub mod crash;
 pub mod ergol;
 pub mod flight;
 pub mod fuel;
@@ -192,6 +193,17 @@ impl Controls {
     }
 }
 
+/// What the pilot of a vehicle that falls is warned of (`Vehicle::alarm`).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Alarm {
+    #[default]
+    None,
+    /// It must brake now to land unharmed.
+    Brake,
+    /// Its engines cannot stop it in time any more.
+    Impact,
+}
+
 /// Why a block cannot go into a grid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GridRefusal {
@@ -237,6 +249,9 @@ pub struct Vehicle {
     /// held back until it cools. Set by the server, and sent; not saved.
     pub heat: f32,
     pub overheated: bool,
+    /// Whether it is about to hit the ground too hard. Set by the server's physics, and sent; not
+    /// saved.
+    pub alarm: Alarm,
     /// The ship or the station its docking port or its connector is locked to, and the cells of
     /// the two, its own first (`links`). Set by the server, saved and sent.
     pub docked: Option<links::Link>,
@@ -322,6 +337,7 @@ impl Vehicle {
             folded: 0,
             heat: 0.0,
             overheated: false,
+            alarm: Alarm::None,
             docked: None,
             pulled: None,
             locking: false,
@@ -504,15 +520,21 @@ impl Vehicle {
         let kept = (0..parts.len())
             .max_by_key(|&i| (piloted(&parts[i]), parts[i].len(), std::cmp::Reverse(i)))
             .expect("two parts");
+        parts.remove(kept);
+        self.cut_out(parts)
+    }
+
+    /// Takes `parts`, each the cells of blocks of the grid, out of it: each becomes a vehicle of
+    /// its own at the same pose, moving as the grid moved there, the electrical devices and the
+    /// containers with what they hold, and its tanks with the ergol that those that stay cannot
+    /// hold.
+    pub fn cut_out(&mut self, parts: Vec<Vec<IVec3>>) -> Vec<Vehicle> {
         let mut cut = Vec::new();
-        for (i, part) in parts.into_iter().enumerate() {
-            if i == kept {
-                continue;
-            }
-            let mut off = Vehicle::from_blocks(
-                part.iter().map(|cell| (*cell, blocks[&cell.to_array()])),
-                self.pose,
-            );
+        for part in parts {
+            let blocks = part
+                .iter()
+                .filter_map(|cell| Some((*cell, *self.block(*cell)?)));
+            let mut off = Vehicle::from_blocks(blocks, self.pose);
             off.velocity = self.velocity_at(off.centre_of_mass());
             off.spin = self.spin;
             for &cell in &part {
@@ -546,6 +568,36 @@ impl Vehicle {
             over -= part.ergol();
         }
         cut
+    }
+
+    /// Puts these blocks, or air for `None`, at their cells, at once: the changes of a grid told by
+    /// the server.
+    pub fn put_blocks(&mut self, blocks: &[(IVec3, Option<BlockData>)]) {
+        for &(cell, block) in blocks.iter().filter(|(cell, _)| in_grid(*cell)) {
+            match block {
+                Some(block) => {
+                    load_chunk(&mut self.grid, global_block_to_chunk_pos(&cell));
+                    self.grid.set_block(cell, block);
+                }
+                None => {
+                    self.grid.remove_block(cell);
+                }
+            }
+        }
+        self.take_in_edits();
+    }
+
+    /// Takes the blocks at `cells` out of the grid at once, as `set_block` does each.
+    pub fn take_out(&mut self, cells: &[IVec3]) {
+        for &cell in cells {
+            spill(&mut self.grid, cell, &mut self.spilled);
+            if self.grid.remove_block(cell).is_some() {
+                self.changed.insert(cell.to_array());
+            }
+        }
+        self.grid.take_changed_blocks();
+        self.grid.take_unsent_blocks();
+        self.rebuild();
     }
 
     /// The cores of modules taken out since the previous call, with no room for the rest of them

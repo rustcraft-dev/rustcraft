@@ -58,7 +58,14 @@ Walk on a moving deck as on the ground: you go with it, it turns under you and y
 
 ## Crashes
 
-A hard crash tears off the blocks it hits, the softer first: glass and wool before wood, wood and stone before iron; they drop as items, but in a Creative world. A landing breaks nothing. A vehicle cut in two goes on as two vehicles, each with the speed it had.
+The harder a vehicle hits, the more of it breaks, from where it hit inward:
+
+- **A landing or a bump** breaks nothing.
+- **A rough hit** breaks modules down: an [[IronIngot|iron ingot]] repairs each.
+- **A hard one** takes parts off, the softer first: glass and wool before wood, wood before iron. They lie where they fall: take them apart as any vehicle, what their chests hold too.
+- **At full speed**, modules burst into [[HullPlate|hull plates]], four of which melt back into an iron ingot, and a tank that still holds ergol blows up.
+
+Those aboard are hurt too, and do not survive the hardest crash. Landing legs take part of the shock. Two vehicles that meet share it, and the lighter suffers more. At the helm of a ship, an alarm says when to brake. A vehicle cut in two goes on as two vehicles, each with the speed it had.
 
 A vehicle pushes aside whoever stands in its way; faster than 6 blocks a second, it hurts them too, the more the faster.
 

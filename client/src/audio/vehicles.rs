@@ -5,8 +5,7 @@
 //! engine idling under its driver; the whine of the electric motors driving, higher as the
 //! vehicle goes faster, and the hiss of the ion thrusters pushing, both only while the power
 //! aboard feeds them (`docs/rfcs/electricity-aboard.md`, A9, A10); the wind past the vehicle
-//! the player is aboard, with its speed. And the crash of the blocks an impact tears off
-//! (`VehicleNews::Torn`).
+//! the player is aboard, with its speed. And the crashes (`VehicleNews::Crashed`).
 
 use bevy::audio::Volume;
 use bevy::platform::collections::HashMap;
@@ -15,10 +14,10 @@ use shared::messages::vehicle::VehicleNews;
 use shared::players::Player;
 use shared::vehicles::flight::{Axes, Way};
 use shared::vehicles::parts::{parts_of, PartKind};
-use shared::vehicles::{aboard::helm_of, stages, Vehicle, VehicleId};
+use shared::vehicles::{aboard::helm_of, stages, Vehicle, VehicleId, MAX_VEHICLE_SPEED};
 
 use super::mix::Bus;
-use super::playback::PlaySound;
+use super::playback::{PlayNamedSound, PlaySound};
 use super::settings::{AudioSettings, Channel};
 use super::sounds::{Sound, SoundLibrary};
 use super::voices::{Voice, VoiceSink};
@@ -403,15 +402,33 @@ fn play_hums(
     }
 }
 
-/// The crash of the blocks an impact tore off a vehicle, where they were.
-fn crash_sounds(mut news: MessageReader<VehicleNewsSeen>, mut sounds: MessageWriter<PlaySound>) {
+/// The shock from which a crash is that of a ship that breaks up, and how deep the hardest sounds.
+const WRECKS_FROM: f32 = 24.0;
+const DEEPEST: f32 = 0.75;
+
+/// The crash of a vehicle, where it hit: a knock, or the hull torn open, deeper the harder.
+fn crash_sounds(
+    mut news: MessageReader<VehicleNewsSeen>,
+    mut sounds: MessageWriter<PlaySound>,
+    mut named: MessageWriter<PlayNamedSound>,
+) {
     for VehicleNewsSeen(news) in news.read() {
-        if let VehicleNews::Torn { blocks, .. } = news {
-            if blocks.is_empty() {
-                continue;
-            }
-            let centre = blocks.iter().map(|(at, _)| *at).sum::<Vec3>() / blocks.len() as f32;
-            sounds.write(PlaySound::at(Sound::VehicleCrash, centre));
+        let VehicleNews::Crashed { at, shock, .. } = news else {
+            continue;
+        };
+        let hard = (shock / MAX_VEHICLE_SPEED).clamp(0.0, 1.0);
+        if *shock < WRECKS_FROM {
+            sounds.write(PlaySound {
+                speed: Some(1.3 - hard),
+                ..PlaySound::at(Sound::VehicleCrash, *at)
+            });
+        } else {
+            named.write(PlayNamedSound {
+                name: "vehicle/wreck".into(),
+                at: Some(*at),
+                volume: 0.7 + 0.5 * hard,
+                pitch: Some(1.15 - (1.15 - DEEPEST) * hard),
+            });
         }
     }
 }

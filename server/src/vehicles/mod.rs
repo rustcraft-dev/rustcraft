@@ -6,9 +6,11 @@ pub mod air;
 pub mod broadcast;
 pub mod cargo;
 pub mod command;
+pub mod crash;
+#[cfg(test)]
+mod crash_tests;
 #[cfg(test)]
 mod crossing_tests;
-pub mod damage;
 pub mod dock;
 #[cfg(test)]
 mod flight_tests;

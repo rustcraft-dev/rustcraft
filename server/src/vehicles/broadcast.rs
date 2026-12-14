@@ -6,7 +6,7 @@
 //! they may be; and once a second those of every vehicle with a charge or a motor, whose last
 //! change that channel may have lost.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use bevy::math::Vec3;
 use bevy::prelude::{Res, ResMut, Resource};
@@ -169,22 +169,25 @@ pub fn broadcast_vehicles_system(
         .collect();
     views.known.retain(|client, _| clients.contains(client));
 
-    // the blocks changed, to those who know the vehicle
-    // The crashes, heard and seen by the players near them
-    let torn = physics
-        .as_mut()
-        .map(|physics| physics.take_torn())
-        .unwrap_or_default();
-    let mut crashes: BTreeMap<VehicleId, Vec<(Vec3, BlockId)>> = BTreeMap::new();
-    for piece in torn {
-        crashes
-            .entry(piece.vehicle)
-            .or_default()
-            .push((piece.at, piece.block.id));
+    // A vehicle that came apart is told with its parts, which go at the world ticks: else it would
+    // be gone a moment before they are there
+    if !world_tick && physics.as_ref().is_some_and(|physics| physics.crashed()) {
+        return;
     }
-    for (id, blocks) in crashes {
-        let at = blocks[0].0;
-        let message = ServerToClientMessage::Vehicles(VehicleNews::Torn { id, blocks });
+    // The crashes, heard and seen by the players near them
+    let crashes = physics
+        .as_mut()
+        .map(|physics| physics.take_crashes())
+        .unwrap_or_default();
+    for crash in crashes {
+        let at = crash.at;
+        let message = ServerToClientMessage::Vehicles(VehicleNews::Crashed {
+            id: crash.vehicle,
+            at,
+            shock: crash.shock,
+            blast: crash.blast,
+            blocks: crash.told(),
+        });
         for client in &clients {
             let near = world_map.players.get(client).is_some_and(|player| {
                 world_map.chunks.globes().distance(player.position, at) <= VEHICLE_VIEW
@@ -195,6 +198,7 @@ pub fn broadcast_vehicles_system(
         }
     }
 
+    // the blocks changed, to those who know the vehicle
     let ids: Vec<VehicleId> = world_map.chunks.vehicles().ids().collect();
     for id in ids {
         let Some(vehicle) = world_map.chunks.vehicles_mut().get_mut(id) else {

@@ -151,8 +151,8 @@ for all its cells founds an anchored vehicle, so a station needs no Vehicle Core
 ## Breakdowns
 
 - The consumers aboard are served by rank: the air, the curtains, the devices, the engines last.
-- An impact breaks a module down (`modules::FAULT`) before it tears it off, past 2.5 times its
-  limit. Broken down, it does nothing and carries no power, so a hull hit in its middle is cut in
+- A crash breaks a module down (`modules::FAULT`) before it takes it off (`vehicles.md`, Damage).
+  Broken down, it does nothing and carries no power, so a hull hit in its middle is cut in
   two networks. An iron ingot repairs it.
 - The big engines warm the ship (`server/src/vehicles/heat.rs`), the hull and the radiators cool
   it. At its limit, its engines are held to 0.3 until it is back at 0.7.

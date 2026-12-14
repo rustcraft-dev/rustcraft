@@ -55,6 +55,8 @@
         "accumulator": (hardness: 3.5, tools: [Pickaxe], density: 40.0, power: (watts: 400000, capacity: 24000), faces: (all: "Accumulator", top: "AccumulatorTop", bottom: "AccumulatorTop", front: "AccumulatorFront0")),
         // the rest of a module's cells, not drawn: the module breaks as one, and drops its core
         "module_frame": (look: Decoration, hardness: 3.0, tools: [Pickaxe], density: 0.35, drops: [], faces: (all: "ShipCrate")),
+        // what is left of the skin of a module that burst in a crash (`server/src/vehicles/crash.rs`)
+        "hull_plate": (hardness: 2.0, tools: [Pickaxe], density: 1.0, faces: (all: "HullPlate")),
         // the field of air of an opening (an airlock's, a docking port's), which one walks through
         // and which holds the air while it has power (`shared/src/world/rooms.rs`)
         "air_curtain": (look: Decoration, hardness: 3.0, density: 0.01, drops: [], collision: None, outline: None, faces: (all: "ShipCrate")),
@@ -101,6 +103,7 @@
         "connector": (category: Stations, name: (en: "Connector", fr: "Connecteur")),
         "pipe": (category: Stations, name: (en: "Pipe", fr: "Tuyau")),
         "accumulator": (category: Stations, name: (en: "Accumulator", fr: "Accumulateur")),
+        "hull_plate": (category: Stations, name: (en: "Hull Plate", fr: "Tôle de coque")),
         "ship_gantry": (category: Stations, name: (en: "Ship Gantry", fr: "Portique de montage")),
     },
     recipes: [
@@ -146,6 +149,8 @@
         (out: "connector", pattern: ["IKI", "PWP", "IKI"], key: {'I': "iron_ingot", 'K': "copper_coil", 'P': "pipe", 'W': "copper_wire"}),
         (out: "pipe", count: 8, pattern: ["III", "CWC", "III"], key: {'I': "iron_ingot", 'C': "copper_ingot", 'W': "copper_wire"}),
         (out: "accumulator", pattern: ["BBB", "IKI", "BBB"], key: {'B': "battery", 'I': "iron_ingot", 'K': "copper_coil"}),
+        // what a wreck gives back
+        (out: "iron_ingot", pattern: ["PP", "PP"], key: {'P': "hull_plate"}),
         (out: "ship_gantry", pattern: ["BWB", "I I", "BMB"], key: {'B': "iron_block", 'W': "copper_wire", 'I': "iron_ingot", 'M': "electric_motor"}),
     ],
     // what the still makes of each item, `count` of it at a time

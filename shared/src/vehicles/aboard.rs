@@ -340,7 +340,7 @@ fn may_board(world: &ChunkMap, pose: &VehiclePose, at: Vec3) -> bool {
 
 /// Takes `player` off its deck, where it is in the world, with the velocity it has there. What
 /// holds it to places of the grid (a chain, a cable, a wall, a ledge, a seat) lets go.
-fn go_ashore(player: &mut Player) {
+pub fn go_ashore(player: &mut Player) {
     if player.deck.take().is_some() {
         let_go_of_places(player);
     }

@@ -592,12 +592,6 @@ mod tests {
             assert!(smeltings.contains(&smelting(input, output)));
             assert_eq!(cards(output, RecipeTab::Recipes), smeltings);
         }
-        // An iron ingot comes out of its block, then of the furnace
-        let ingot = cards(ItemId::IronIngot, RecipeTab::Recipes);
-        assert!(
-            matches!(ingot[0], BrowserCard::Crafting(recipe) if recipe.cells == [Some(Ingredient::Item(ItemId::IronBlock))])
-        );
-        assert_eq!(ingot[1..], [smelting(ItemId::IronOre, ItemId::IronIngot)]);
         // The crafting first, then the smelting, then the burning
         let rank = |card: &BrowserCard| match card {
             BrowserCard::Crafting(_) => 0,
@@ -605,6 +599,15 @@ mod tests {
             BrowserCard::Fuel { .. } => 3,
             _ => 2,
         };
+        // An iron ingot comes out of its block and of the furnace, what is crafted first
+        let ingot = cards(ItemId::IronIngot, RecipeTab::Recipes);
+        assert!(ingot.iter().any(|card| {
+            matches!(card, BrowserCard::Crafting(recipe) if recipe.cells == [Some(Ingredient::Item(ItemId::IronBlock))])
+        }));
+        assert!(ingot.contains(&smelting(ItemId::IronOre, ItemId::IronIngot)));
+        assert!(ingot
+            .windows(2)
+            .all(|pair| rank(&pair[0]) <= rank(&pair[1])));
         let makes = |cards: &[BrowserCard], item: ItemId| {
             cards.iter().any(
                 |card| matches!(card, BrowserCard::Crafting(recipe) if recipe.output.item_id == item),
