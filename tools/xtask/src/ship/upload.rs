@@ -116,11 +116,16 @@ pub fn check(out: &Path) -> Result<(), String> {
             }
         }
     }
+    let remote: BTreeSet<String> = fs::read_to_string(out.join(super::stage::REMOTE))
+        .unwrap_or_default()
+        .lines()
+        .map(String::from)
+        .collect();
     let mut missing = BTreeSet::new();
     for channel in CHANNELS {
         for release in staged(out, channel)? {
             for sha256 in release.cited() {
-                if !forge.join("blobs").join(sha256).is_file() {
+                if !forge.join("blobs").join(sha256).is_file() && !remote.contains(sha256) {
                     missing.insert(format!("{} cites {sha256}", release.version));
                 }
             }

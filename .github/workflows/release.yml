@@ -219,7 +219,10 @@ jobs:
         cargo xtask notes "$GITHUB_REF_NAME" > notes.md
         # the protocol and the world format are read from git at the tag
         cargo xtask ship stage --dist dist --out forge --version "$VERSION" --channel stable \
-          --commit "$GITHUB_SHA" --notes notes.md --launcher-version "$LAUNCHER_VERSION"
+          --commit "$GITHUB_SHA" --notes notes.md --launcher-version "$LAUNCHER_VERSION" \
+          --forge-url "$FORGE_URL"
+        # --new writes the first channel when the Forge has none: to remove after the first
+        # real publication, so that a wrong FORGE_URL never starts the channel again empty
         cargo xtask ship channel --out forge --channel stable --forge-url "$FORGE_URL" --new
         cargo xtask ship sign --out forge --key-env LAUNCHER_SIGNING_KEY --check-embedded
         unset LAUNCHER_SIGNING_KEY

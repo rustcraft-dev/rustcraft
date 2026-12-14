@@ -7,8 +7,12 @@ use std::{
     process::Command,
 };
 
+use std::collections::BTreeMap;
+
 use super::{
-    manifest::{check_channel, check_version, signed_message, Channel, Release, ROOT},
+    manifest::{
+        check_channel, check_version, signed_message, Channel, Release, Stored, CHANNELS, ROOT,
+    },
     sha256,
     sign::{verify, Temporary},
 };
@@ -64,6 +68,52 @@ pub fn checked(
     }
 }
 
+/// The manifest `path` (under `v1/`) of the Forge at `url`, once its signature is checked; None
+/// when the Forge does not hold it.
+pub fn fetch_signed(url: &str, path: &str, public: &str) -> Result<Option<String>, String> {
+    let folder = Temporary::new()?;
+    let file = folder.0.join("manifest.json");
+    let url = format!("{}/{ROOT}/{path}", url.trim_end_matches('/'));
+    if !download(&url, &file)? {
+        return Ok(None);
+    }
+    let signature_file = folder.0.join("manifest.json.sig");
+    let signature = download(&format!("{url}.sig"), &signature_file)?
+        .then(|| fs::read_to_string(&signature_file).unwrap_or_default());
+    let text = fs::read_to_string(&file).map_err(|err| err.to_string())?;
+    checked(path, &text, signature.as_deref(), public)?;
+    Ok(Some(text))
+}
+
+/// How the blobs of the newest releases of every channel of the Forge are stored, by the SHA-256
+/// of their content: what a stage need not compress nor send again.
+pub fn known_blobs(
+    url: &str,
+    public: &str,
+    per_channel: usize,
+) -> Result<BTreeMap<String, Stored>, String> {
+    let mut known = BTreeMap::new();
+    for channel in CHANNELS {
+        let Some(text) = fetch_signed(url, &Channel::path(channel), public)? else {
+            continue;
+        };
+        for entry in Channel::parse(&text)?.releases.iter().take(per_channel) {
+            let path = Release::path(&entry.version);
+            let Some(text) = fetch_signed(url, &path, public)? else {
+                return Err(format!(
+                    "{path} is in the channel {channel} but not on the Forge"
+                ));
+            };
+            known.extend(
+                Release::parse(&text)
+                    .map_err(|err| format!("{path}: {err}"))?
+                    .stored(),
+            );
+        }
+    }
+    Ok(known)
+}
+
 /// The channel of now, its signature checked.
 fn current(options: &Options) -> Result<Channel, String> {
     let path = Channel::path(&options.channel);
@@ -72,25 +122,20 @@ fn current(options: &Options) -> Result<Channel, String> {
         let signature = fs::read_to_string(from.with_extension("json.sig")).ok();
         (text, signature)
     } else if let Some(url) = &options.forge_url {
-        let folder = Temporary::new()?;
-        let file = folder.0.join("channel.json");
-        let url = format!("{}/{ROOT}/{path}", url.trim_end_matches('/'));
-        if !download(&url, &file)? {
-            if options.new {
+        match fetch_signed(url, &path, &options.public_key)? {
+            Some(text) => (text, None),
+            None if options.new => {
                 return Ok(Channel {
                     channel: options.channel.clone(),
                     ..Channel::default()
-                });
+                })
             }
-            return Err(format!(
-                "{url} is not there: --new to write the first channel"
-            ));
+            None => {
+                return Err(format!(
+                    "{url}: no {path}; --new to write the first channel"
+                ))
+            }
         }
-        let signature_file = folder.0.join("channel.json.sig");
-        let signature = download(&format!("{url}.sig"), &signature_file)?
-            .then(|| fs::read_to_string(&signature_file).unwrap_or_default());
-        let text = fs::read_to_string(&file).map_err(|err| err.to_string())?;
-        (text, signature)
     } else if options.new {
         return Ok(Channel {
             channel: options.channel.clone(),
@@ -99,7 +144,9 @@ fn current(options: &Options) -> Result<Channel, String> {
     } else {
         return Err("--forge-url, --from or --new: where is the channel of now?".into());
     };
-    checked(&path, &text, signature.as_deref(), &options.public_key)?;
+    if options.forge_url.is_none() || options.from.is_some() {
+        checked(&path, &text, signature.as_deref(), &options.public_key)?;
+    }
     let channel = Channel::parse(&text)?;
     if channel.channel != options.channel {
         return Err(format!("{path} says it is the channel {}", channel.channel));

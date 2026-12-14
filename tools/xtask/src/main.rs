@@ -86,10 +86,12 @@ Tasks:
       nothing, and says what it would.
       stage --dist DIR --version V --channel stable|nightly [--commit C] [--notes FILE]
             [--built-at TIME] [--protocol-id N --protocol-hash 0xHEX] [--world-format N]
-            [--launcher-version 0.N]
+            [--launcher-version 0.N] [--zstd-level 15] [--forge-url URL [--public-key HEX]]
           Unpacks the archives of DIR (as archives.yml builds them) into blobs named by
-          their SHA-256 and writes v1/releases/V.json. What is not given is read from git
-          at the commit (HEAD by default); the time is the commit's.
+          the SHA-256 of their content, compressed by zstd when that saves 5 % or more, and
+          writes v1/releases/V.json. What is not given is read from git at the commit (HEAD
+          by default); the time is the commit's. With --forge-url, the blobs of the newest
+          releases there are neither compressed nor staged again (remote-blobs.txt).
       channel --channel C (--forge-url URL | --from FILE | --new) [--withdraw V]...
             [--public-key HEX]
           Writes v1/channels/C.json again: the releases of the Forge's channel of now (its

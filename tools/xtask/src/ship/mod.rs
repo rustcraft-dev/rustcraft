@@ -104,7 +104,24 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
                 (None, None) => None,
                 _ => return Err("--protocol-id and --protocol-hash go together".into()),
             };
+            // what the Forge holds already is neither compressed nor sent again
+            let known = match args.take("forge-url").filter(|url| !url.is_empty()) {
+                None => Default::default(),
+                Some(url) => {
+                    let public = match args.take("public-key") {
+                        Some(key) => key,
+                        None => sign::embedded_public_key(root)?,
+                    };
+                    let releases = args.number("known-releases")?.unwrap_or(3) as usize;
+                    channel::known_blobs(&url, &public, releases)?
+                }
+            };
+            let zstd_level = args
+                .number("zstd-level")?
+                .unwrap_or(stage::ZSTD_LEVEL.into());
             let options = stage::Options {
+                zstd_level: u32::try_from(zstd_level).map_err(|_| "--zstd-level: too high")?,
+                known,
                 dist: PathBuf::from(args.required("dist")?),
                 out,
                 version: args.required("version")?,
@@ -121,7 +138,9 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
             let (release, summary) = stage::stage(root, options)?;
             let mb = |bytes: u64| format!("{:.1} MB", bytes as f64 / 1e6);
             println!(
-                "{}{} ({}): {} files, {}; {} blobs, {}; new {} blobs, {}; shared by platforms {}",
+                "{}{} ({}): {} files, {}; {} blobs, {} ({} stored); \
+                 on the Forge already {} blobs; new {} blobs, {} ({} stored); \
+                 shared by platforms {}",
                 if dry_run { "would stage " } else { "staged " },
                 release.version,
                 &release.commit[..release.commit.len().min(9)],
@@ -129,8 +148,11 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
                 mb(summary.bytes),
                 summary.blobs,
                 mb(summary.blob_bytes),
+                mb(summary.stored_bytes),
+                summary.remote_blobs,
                 summary.new_blobs,
                 mb(summary.new_bytes),
+                mb(summary.new_stored_bytes),
                 mb(summary.shared_bytes),
             );
             Ok(())

@@ -37,14 +37,59 @@ pub fn launcher_message(version: &str, platform: &str, sha256_hex: &str) -> Vec<
     .into_bytes()
 }
 
-/// A file kept as a blob, named by its SHA-256.
+/// How a blob's bytes are stored on the Forge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Encoding {
+    /// The file as it is.
+    Identity,
+    /// The file compressed by zstd: one or more standard frames.
+    Zstd,
+}
+
+impl Encoding {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Encoding::Identity => "identity",
+            Encoding::Zstd => "zstd",
+        }
+    }
+
+    pub fn parse(text: &str) -> Result<Self, String> {
+        match text {
+            "identity" => Ok(Encoding::Identity),
+            "zstd" => Ok(Encoding::Zstd),
+            other => Err(format!("unknown encoding `{other}`")),
+        }
+    }
+}
+
+/// What a blob is on the Forge: its encoding and the size of what is downloaded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stored {
+    pub encoding: Encoding,
+    pub size: u64,
+}
+
+impl Stored {
+    /// A file stored as it is.
+    pub fn identity(size: u64) -> Self {
+        Self {
+            encoding: Encoding::Identity,
+            size,
+        }
+    }
+}
+
+/// A file kept as a blob, at the address of the SHA-256 of its content.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Blob {
     /// The name it was published under (`rustcraft-nightly-linux-x86_64.tar.gz`), for the file a
     /// launcher saves: the blob's own name is its hash.
     pub name: String,
+    /// The SHA-256 and size of the content, as checked once decoded.
     pub sha256: String,
     pub size: u64,
+    pub stored: Stored,
 }
 
 /// A file of an installation.
@@ -52,9 +97,11 @@ pub struct Blob {
 pub struct InstalledFile {
     /// From the root of the installation, with `/` (`bin/rustcraft`).
     pub path: String,
+    /// The SHA-256 and size of the content, as checked once decoded.
     pub sha256: String,
     pub size: u64,
     pub executable: bool,
+    pub stored: Stored,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -111,6 +158,9 @@ pub struct Entry {
     pub commit: String,
     pub protocol: Option<Protocol>,
     pub world_format: Option<u64>,
+    /// The archive whole of each platform, as the release has it: what a launcher lists the
+    /// versions it can install by, and installs from when it cannot install file by file.
+    pub archives: BTreeMap<String, Blob>,
 }
 
 /// `v1/channels/<channel>.json`.
@@ -184,6 +234,20 @@ impl Release {
         cited
     }
 
+    /// How each blob it cites is stored, by the SHA-256 of its content.
+    pub fn stored(&self) -> BTreeMap<String, Stored> {
+        let mut stored = BTreeMap::new();
+        for blob in self.blobs() {
+            stored.insert(blob.sha256.clone(), blob.stored);
+        }
+        for platform in self.platforms.values() {
+            for file in platform.files.iter().flatten() {
+                stored.insert(file.sha256.clone(), file.stored);
+            }
+        }
+        stored
+    }
+
     pub fn entry(&self) -> Entry {
         Entry {
             version: self.version.clone(),
@@ -191,6 +255,11 @@ impl Release {
             commit: self.commit.clone(),
             protocol: self.protocol.clone(),
             world_format: self.world_format,
+            archives: self
+                .platforms
+                .iter()
+                .map(|(key, platform)| (key.clone(), platform.archive.clone()))
+                .collect(),
         }
     }
 
@@ -217,11 +286,12 @@ impl Release {
                 out.open('[');
                 for file in files {
                     out.item(&format!(
-                        "{{\"path\": {}, \"sha256\": {}, \"size\": {}, \"executable\": {}}}",
+                        "{{\"path\": {}, \"sha256\": {}, \"size\": {}, \"executable\": {}, {}}}",
                         quote(&file.path),
                         quote(&file.sha256),
                         file.size,
-                        file.executable
+                        file.executable,
+                        stored_json(&file.stored)
                     ));
                 }
                 out.close(']');
@@ -276,6 +346,7 @@ impl Release {
                                     file.get("executable"),
                                     Some(Json::Bool(true))
                                 ),
+                                stored: stored(file)?,
                             })
                         })
                         .collect::<Result<_, String>>()?,
@@ -341,14 +412,19 @@ impl Channel {
         out.key("releases");
         out.open('[');
         for entry in &self.releases {
-            out.item(&format!(
-                "{{\"version\": {}, \"built_at\": {}, \"commit\": {}, \"protocol\": {}, \"world_format\": {}}}",
-                quote(&entry.version),
-                quote(&entry.built_at),
-                quote(&entry.commit),
-                protocol_json(&entry.protocol),
-                number_or_null(entry.world_format)
-            ));
+            out.open('{');
+            out.field("version", &quote(&entry.version));
+            out.field("built_at", &quote(&entry.built_at));
+            out.field("commit", &quote(&entry.commit));
+            out.field("protocol", &protocol_json(&entry.protocol));
+            out.field("world_format", &number_or_null(entry.world_format));
+            out.key("archives");
+            out.open('{');
+            for (key, blob) in &entry.archives {
+                out.field(key, &blob_json(blob));
+            }
+            out.close('}');
+            out.close('}');
         }
         out.close(']');
         out.key("withdrawn");
@@ -376,6 +452,10 @@ impl Channel {
                     commit: text(entry, "commit")?,
                     protocol: protocol(entry.get("protocol"))?,
                     world_format: optional_number(entry.get("world_format"))?,
+                    archives: fields(entry.get("archives"))?
+                        .iter()
+                        .map(|(key, file)| Ok((key.clone(), blob(file)?)))
+                        .collect::<Result<_, String>>()?,
                 })
             })
             .collect::<Result<_, String>>()?;
@@ -543,7 +623,23 @@ fn blob(json: &Json) -> Result<Blob, String> {
         name: text(json, "name")?,
         sha256: text(json, "sha256")?,
         size: number(json, "size")?,
+        stored: stored(json)?,
     })
+}
+
+fn stored(json: &Json) -> Result<Stored, String> {
+    Ok(Stored {
+        encoding: Encoding::parse(&text(json, "encoding")?)?,
+        size: number(json, "stored_size")?,
+    })
+}
+
+fn stored_json(stored: &Stored) -> String {
+    format!(
+        "\"encoding\": {}, \"stored_size\": {}",
+        quote(stored.encoding.as_str()),
+        stored.size
+    )
 }
 
 fn protocol(json: Option<&Json>) -> Result<Option<Protocol>, String> {
@@ -574,10 +670,11 @@ fn number_or_null(number: Option<u64>) -> String {
 
 fn blob_json(blob: &Blob) -> String {
     format!(
-        "{{\"name\": {}, \"sha256\": {}, \"size\": {}}}",
+        "{{\"name\": {}, \"sha256\": {}, \"size\": {}, {}}}",
         quote(&blob.name),
         quote(&blob.sha256),
-        blob.size
+        blob.size,
+        stored_json(&blob.stored)
     )
 }
 

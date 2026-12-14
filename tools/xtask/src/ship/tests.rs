@@ -2,7 +2,9 @@ use std::{fs, path::Path, process::Command};
 
 use super::{
     channel,
-    manifest::{days_from_civil, utc_time, Channel, Entry, Release, NIGHTLY_KEEP_DAYS},
+    manifest::{
+        days_from_civil, utc_time, Channel, Encoding, Entry, Release, Stored, NIGHTLY_KEEP_DAYS,
+    },
     sign::Key,
     stage, upload,
 };
@@ -38,9 +40,10 @@ fn dist(scratch: &Scratch, binary: &str) -> std::path::PathBuf {
         fs::create_dir_all(tree.join("data/content")).unwrap();
         fs::write(
             tree.join("data/content/blocks.ron"),
-            "the same on every system",
+            "the same on every system\n".repeat(500),
         )
         .unwrap();
+        fs::write(tree.join("data/noise.bin"), noise(64 * 1024)).unwrap();
         fs::write(tree.join("bin/rustcraft"), format!("{binary} for {key}")).unwrap();
         #[cfg(unix)]
         {
@@ -73,6 +76,19 @@ fn dist(scratch: &Scratch, binary: &str) -> std::path::PathBuf {
     dist
 }
 
+/// Bytes no compressor shrinks (xorshift).
+fn noise(length: usize) -> Vec<u8> {
+    let mut state = 0x2545_f491_4f6c_dd1du64;
+    (0..length)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 24) as u8
+        })
+        .collect()
+}
+
 fn options(dist: &Path, out: &Path, version: &str) -> stage::Options {
     stage::Options {
         dist: dist.to_path_buf(),
@@ -88,6 +104,8 @@ fn options(dist: &Path, out: &Path, version: &str) -> stage::Options {
         }),
         world_format: Some(3),
         launcher_version: Some("0.5".into()),
+        zstd_level: 3,
+        known: Default::default(),
         dry_run: false,
     }
 }
@@ -99,6 +117,7 @@ fn entry(version: &str, built_at: &str) -> Entry {
         commit: COMMIT.into(),
         protocol: None,
         world_format: None,
+        archives: Default::default(),
     }
 }
 
@@ -442,4 +461,99 @@ fn a_time_is_written_back_to_its_day() {
             days_from_civil(y, m, d)
         );
     }
+}
+
+/// The content of the blob `sha256` of the staged Forge `out`, decoded.
+fn decoded(out: &Path, sha256: &str, stored: Stored) -> Vec<u8> {
+    let path = out.join("v1/blobs").join(sha256);
+    assert_eq!(fs::metadata(&path).unwrap().len(), stored.size);
+    match stored.encoding {
+        Encoding::Identity => fs::read(path).unwrap(),
+        Encoding::Zstd => {
+            let out = Command::new("zstd")
+                .arg("-dcq")
+                .arg(&path)
+                .output()
+                .unwrap();
+            assert!(out.status.success());
+            out.stdout
+        }
+    }
+}
+
+#[test]
+fn a_blob_is_compressed_only_when_that_saves_enough_and_decodes_to_its_content() {
+    let scratch = Scratch::new();
+    let dist = dist(&scratch, "build");
+    let out = scratch.root().join("forge");
+    let (release, summary) = stage::stage(
+        &crate::repository(),
+        options(&dist, &out, "0.29.0-nightly.20261214"),
+    )
+    .unwrap();
+    assert!(summary.stored_bytes < summary.blob_bytes);
+    let linux = &release.platforms["linux-x86_64"];
+    let data = linux
+        .files
+        .iter()
+        .flatten()
+        .find(|f| f.path.ends_with("blocks.ron"))
+        .unwrap();
+    assert_eq!(data.stored.encoding, Encoding::Zstd, "text compresses");
+    assert!(data.stored.size < data.size);
+    // what compresses by less than the threshold is kept as it is
+    let noise = linux
+        .files
+        .iter()
+        .flatten()
+        .find(|f| f.path.ends_with("noise.bin"))
+        .unwrap();
+    assert_eq!(noise.stored, Stored::identity(noise.size));
+    for platform in release.platforms.values() {
+        for file in platform.files.iter().flatten() {
+            let content = decoded(&out, &file.sha256, file.stored);
+            assert_eq!(
+                super::sha256::of_bytes(&content),
+                file.sha256,
+                "{}",
+                file.path
+            );
+            assert_eq!(content.len() as u64, file.size);
+        }
+    }
+    // the manifest says it, and reads it back
+    assert_eq!(Release::parse(&release.to_json()).unwrap(), release);
+}
+
+#[test]
+fn a_blob_the_forge_holds_is_neither_staged_nor_sent_again() {
+    let scratch = Scratch::new();
+    let dist = dist(&scratch, "build");
+    let first = scratch.root().join("first");
+    let (before, _) = stage::stage(
+        &crate::repository(),
+        options(&dist, &first, "0.29.0-nightly.20261214"),
+    )
+    .unwrap();
+
+    let out = scratch.root().join("forge");
+    let mut next = options(&dist, &out, "0.29.0-nightly.20261215");
+    next.known = before.stored();
+    let (release, summary) = stage::stage(&crate::repository(), next).unwrap();
+    assert_eq!(summary.new_blobs, 0);
+    assert_eq!(summary.remote_blobs, summary.blobs);
+    assert_eq!(
+        release.stored(),
+        before.stored(),
+        "stored as the Forge stores them"
+    );
+    for sha256 in release.cited() {
+        assert!(!out.join("v1/blobs").join(sha256).exists());
+    }
+    let key = throwaway_key(&scratch);
+    super::sign_all(&out, &key, false).unwrap();
+    upload::check(&out).unwrap();
+    // without the list of what the Forge holds, the release would cite missing blobs
+    fs::remove_file(out.join(stage::REMOTE)).unwrap();
+    assert!(upload::check(&out).is_err());
 }

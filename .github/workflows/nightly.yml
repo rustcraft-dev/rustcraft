@@ -293,7 +293,9 @@ jobs:
         cargo xtask ship stage --dist dist --out forge --version "$VERSION" --channel nightly \
           --commit "$COMMIT" --notes notes.md --protocol-id "$PROTOCOL_ID" \
           --protocol-hash "$PROTOCOL_HASH" --world-format "$WORLD_FORMAT" \
-          --launcher-version "$LAUNCHER_VERSION"
+          --launcher-version "$LAUNCHER_VERSION" --forge-url "$FORGE_URL"
+        # --new writes the first channel when the Forge has none: to remove after the first
+        # real publication, so that a wrong FORGE_URL never starts the channel again empty
         cargo xtask ship channel --out forge --channel nightly --forge-url "$FORGE_URL" --new
         cargo xtask ship sign --out forge --key-env LAUNCHER_SIGNING_KEY --check-embedded
         unset LAUNCHER_SIGNING_KEY

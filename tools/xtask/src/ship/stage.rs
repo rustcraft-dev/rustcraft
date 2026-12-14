@@ -12,10 +12,11 @@ use std::{
 
 use super::{
     manifest::{
-        check_channel, check_version, utc_time, Blob, InstalledFile, Launcher, LauncherFile,
-        Platform, Protocol, Release, ROOT,
+        check_channel, check_version, utc_time, Blob, Encoding, InstalledFile, Launcher,
+        LauncherFile, Platform, Protocol, Release, Stored, ROOT,
     },
     sha256,
+    sign::Temporary,
 };
 use crate::protocol_version::ProtocolVersion;
 
@@ -73,8 +74,17 @@ pub struct Options {
     pub protocol: Option<Protocol>,
     pub world_format: Option<u64>,
     pub launcher_version: Option<String>,
+    /// The zstd level the blobs are compressed at.
+    pub zstd_level: u32,
+    /// How the Forge already stores some blobs (`channel::known_blobs`): those are neither
+    /// compressed nor staged again.
+    pub known: BTreeMap<String, Stored>,
     pub dry_run: bool,
 }
+
+/// The zstd level by default: about 4 times smaller than 19 for 11 % more (measured on the
+/// game's binary of 2026-12-14: 390 MB to 62 MB in 13.5 s on 4 threads).
+pub const ZSTD_LEVEL: u32 = 15;
 
 /// What a stage did, for its summary.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -85,9 +95,14 @@ pub struct Summary {
     /// Distinct blobs of the release, and their bytes.
     pub blobs: usize,
     pub blob_bytes: u64,
-    /// Blobs that were not in the staging folder before.
+    /// What the distinct blobs take once stored.
+    pub stored_bytes: u64,
+    /// Blobs that were in neither the staging folder nor the Forge before: what is sent.
     pub new_blobs: usize,
     pub new_bytes: u64,
+    pub new_stored_bytes: u64,
+    /// Blobs the Forge holds already.
+    pub remote_blobs: usize,
     /// Bytes of the installed files that two platforms or more share.
     pub shared_bytes: u64,
 }
@@ -208,61 +223,147 @@ fn archive(dist: &[PathBuf], ending: &str) -> Result<Option<PathBuf>, String> {
 struct Blobs {
     folder: PathBuf,
     dry_run: bool,
-    /// The blobs this stage wrote or would write.
-    written: BTreeSet<String>,
+    /// The zstd level blobs are compressed at.
+    level: u32,
+    /// How each blob of this stage is stored.
+    stored: BTreeMap<String, Stored>,
+    /// The blobs the Forge holds already, which are neither compressed nor staged again.
+    known: BTreeMap<String, Stored>,
+    /// Those of `known` this release cites.
+    remote: BTreeSet<String>,
+    /// Where a dry run compresses, to measure.
+    scratch: Option<Temporary>,
     summary: Summary,
 }
 
+/// The least a compression must save for a blob to be stored compressed: 5 %.
+const WORTH: (u64, u64) = (95, 100);
+
 impl Blobs {
-    fn exists(&self, sha256: &str) -> bool {
-        self.written.contains(sha256) || self.folder.join(sha256).is_file()
+    /// How the blob `target`, staged before, of the content `sha256` and `size`, is stored.
+    fn stored_before(target: &Path, sha256: &str, size: u64) -> Result<Stored, String> {
+        let length = fs::metadata(target).map_err(io(target))?.len();
+        if length == size && sha256::of_file(target)?.0 == sha256 {
+            return Ok(Stored::identity(size));
+        }
+        Ok(Stored {
+            encoding: Encoding::Zstd,
+            size: length,
+        })
     }
 
-    /// Keeps `path` as the blob `sha256`: moved there when `movable` (a file unpacked for this
-    /// stage), else linked or copied. A blob already there is left as it is.
-    fn keep(&mut self, path: &Path, sha256: &str, size: u64, movable: bool) -> Result<(), String> {
-        let first = !self.written.contains(sha256);
-        if first {
-            self.summary.blobs += 1;
-            self.summary.blob_bytes += size;
+    /// Keeps `path` as the blob `sha256`, compressed when that saves enough: the uncompressed
+    /// file moved there when `movable` (a file unpacked for this stage), else linked or copied.
+    /// A blob staged or on the Forge already is left as it is.
+    fn keep(
+        &mut self,
+        path: &Path,
+        sha256: &str,
+        size: u64,
+        movable: bool,
+    ) -> Result<Stored, String> {
+        if let Some(stored) = self.stored.get(sha256) {
+            return Ok(*stored);
         }
-        if self.exists(sha256) {
-            self.written.insert(sha256.to_string());
-            return Ok(());
-        }
-        self.summary.new_blobs += 1;
-        self.summary.new_bytes += size;
-        self.written.insert(sha256.to_string());
-        if self.dry_run {
-            return Ok(());
-        }
+        self.summary.blobs += 1;
+        self.summary.blob_bytes += size;
         let target = self.folder.join(sha256);
-        let part = self.folder.join(format!(".{sha256}.part"));
+        let stored = if let Some(stored) = self.known.get(sha256).copied() {
+            self.remote.insert(sha256.to_string());
+            self.summary.remote_blobs += 1;
+            stored
+        } else if target.is_file() {
+            Self::stored_before(&target, sha256, size)?
+        } else {
+            let stored = self.write(path, &target, sha256, size, movable)?;
+            self.summary.new_blobs += 1;
+            self.summary.new_bytes += size;
+            self.summary.new_stored_bytes += stored.size;
+            stored
+        };
+        self.summary.stored_bytes += stored.size;
+        self.stored.insert(sha256.to_string(), stored);
+        Ok(stored)
+    }
+
+    fn write(
+        &mut self,
+        path: &Path,
+        target: &Path,
+        sha256: &str,
+        size: u64,
+        movable: bool,
+    ) -> Result<Stored, String> {
+        let part = match &self.scratch {
+            Some(scratch) => scratch.0.join("part"),
+            None => self.folder.join(format!(".{sha256}.part")),
+        };
         let _ = fs::remove_file(&part);
-        let moved = movable && fs::rename(path, &part).is_ok();
-        if !moved && fs::hard_link(path, &part).is_err() {
-            fs::copy(path, &part).map_err(io(path))?;
+        let compressed = compress(path, &part, self.level)?;
+        let stored = if compressed * WORTH.1 <= size * WORTH.0 {
+            Stored {
+                encoding: Encoding::Zstd,
+                size: compressed,
+            }
+        } else {
+            let _ = fs::remove_file(&part);
+            if !self.dry_run {
+                let moved = movable && fs::rename(path, &part).is_ok();
+                if !moved && fs::hard_link(path, &part).is_err() {
+                    fs::copy(path, &part).map_err(io(path))?;
+                }
+            }
+            Stored::identity(size)
+        };
+        if self.dry_run {
+            let _ = fs::remove_file(&part);
+            return Ok(stored);
         }
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             fs::set_permissions(&part, fs::Permissions::from_mode(0o644)).map_err(io(&part))?;
         }
-        fs::rename(&part, &target).map_err(io(&target))
+        fs::rename(&part, target).map_err(io(target))?;
+        Ok(stored)
     }
 
     fn file(&mut self, path: &Path, name: &str) -> Result<Blob, String> {
         let (sha256, size) = sha256::of_file(path)?;
-        self.keep(path, &sha256, size, false)?;
+        let stored = self.keep(path, &sha256, size, false)?;
         self.summary.files += 1;
         self.summary.bytes += size;
         Ok(Blob {
             name: name.to_string(),
             sha256,
             size,
+            stored,
         })
     }
 }
+
+/// `path` compressed by zstd into `into`, with every processor; the size written.
+fn compress(path: &Path, into: &Path, level: u32) -> Result<u64, String> {
+    let out = Command::new("zstd")
+        .arg(format!("-{level}"))
+        .args(["-T0", "-q", "-f", "--no-progress", "-o"])
+        .arg(into)
+        .arg(path)
+        .output()
+        .map_err(|err| format!("zstd: {err}: install zstd"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "zstd {}: {}",
+            path.display(),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    Ok(fs::metadata(into).map_err(io(into))?.len())
+}
+
+/// The file beside the staged Forge that lists the blobs a staged release cites but the Forge
+/// holds already: `upload` does not look for them in `v1/blobs/`.
+pub const REMOTE: &str = "remote-blobs.txt";
 
 /// Unpacks `archive` into the empty folder `into`.
 fn unpack(archive: &Path, into: &Path) -> Result<(), String> {
@@ -361,7 +462,15 @@ pub fn stage(root: &Path, mut options: Options) -> Result<(Release, Summary), St
     let mut blobs = Blobs {
         folder: blobs_folder,
         dry_run: options.dry_run,
-        written: BTreeSet::new(),
+        level: options.zstd_level,
+        stored: BTreeMap::new(),
+        known: std::mem::take(&mut options.known),
+        remote: BTreeSet::new(),
+        scratch: if options.dry_run {
+            Some(Temporary::new()?)
+        } else {
+            None
+        },
         summary: Summary::default(),
     };
 
@@ -387,7 +496,7 @@ pub fn stage(root: &Path, mut options: Options) -> Result<(Release, Summary), St
         for (relative, file) in walk(&unpacked)? {
             let (sha256, size) = sha256::of_file(&file)?;
             let executable = executable(&file, &relative);
-            blobs.keep(&file, &sha256, size, true)?;
+            let stored = blobs.keep(&file, &sha256, size, true)?;
             blobs.summary.files += 1;
             blobs.summary.bytes += size;
             let owner = owners
@@ -399,6 +508,7 @@ pub fn stage(root: &Path, mut options: Options) -> Result<(Release, Summary), St
                 sha256,
                 size,
                 executable,
+                stored,
             });
         }
         let _ = fs::remove_dir_all(&unpacked);
@@ -495,6 +605,16 @@ pub fn stage(root: &Path, mut options: Options) -> Result<(Release, Summary), St
             fs::write(&path, text).map_err(io(&path))?;
             let _ = fs::remove_file(path.with_extension("json.sig"));
         }
+        // what the Forge holds already, beside the ones of other stages in this folder
+        let list = options.out.join(REMOTE);
+        let mut remote: BTreeSet<String> = fs::read_to_string(&list)
+            .unwrap_or_default()
+            .lines()
+            .map(String::from)
+            .collect();
+        remote.extend(blobs.remote.iter().cloned());
+        let text: String = remote.iter().map(|sha256| format!("{sha256}\n")).collect();
+        fs::write(&list, text).map_err(io(&list))?;
     }
     Ok((release, blobs.summary))
 }
