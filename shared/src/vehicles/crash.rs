@@ -3,6 +3,7 @@
 //! server breaks by it (`server::vehicles::crash`), and the clients show and fear it.
 
 use super::{parts, parts::PartKind, Vehicle};
+use crate::world::BlockId;
 
 /// A shock up to this does nothing: a landing, a bump.
 pub const SAFE: f32 = 12.0;
@@ -31,13 +32,14 @@ pub fn crew_damage(shock: f32) -> u32 {
     ((shock - CREW_SAFE) * CREW_HURT).max(0.0) as u32
 }
 
-/// Whether `vehicle` is the wreck of another, or a part cut off one: it has no Core and no helm.
+/// Whether `vehicle` is the wreck of another, or a part cut off one: it has no Core and no helm,
+/// nor a bogie, as the coaches of a train.
 pub fn is_wreck(vehicle: &Vehicle) -> bool {
     !vehicle.blocks().any(|(_, block)| {
         matches!(
             parts::PartKind::of(block.id),
             Some(PartKind::Core | PartKind::Helm)
-        )
+        ) || block.id == BlockId::Bogie
     })
 }
 
@@ -45,6 +47,19 @@ pub fn is_wreck(vehicle: &Vehicle) -> bool {
 mod tests {
     use super::*;
     use crate::players::game_mode::MAX_HEALTH;
+    use crate::vehicles::VehiclePose;
+    use crate::world::{BlockData, BlockDirection};
+    use bevy::math::IVec3;
+
+    #[test]
+    fn a_coach_without_a_helm_is_no_wreck() {
+        let of = |id| {
+            let block = BlockData::new(id, BlockDirection::Front);
+            Vehicle::from_blocks([(IVec3::ZERO, block)], VehiclePose::default())
+        };
+        assert!(!is_wreck(&of(BlockId::Bogie)));
+        assert!(is_wreck(&of(BlockId::OakPlanks)));
+    }
 
     #[test]
     fn a_crew_is_unhurt_by_what_breaks_nothing_and_dies_before_the_fastest_crash() {
