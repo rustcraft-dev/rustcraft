@@ -169,7 +169,7 @@ fn header(app: &mut App, ui: &mut Ui, rect: Rect) -> Rect {
                 let mark = tab == Tab::PatchNotes && !active && app.news_unseen();
                 let response = widgets::tab(ui, label, active);
                 if mark {
-                    let at = pos2(response.rect.right() + 9.0, response.rect.center().y);
+                    let at = pos2(response.rect.right() + 9.5, response.rect.center().y);
                     widgets::new_mark(ui.painter(), at);
                 }
                 let response = if mark {

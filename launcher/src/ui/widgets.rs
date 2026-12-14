@@ -668,16 +668,11 @@ pub fn when(ui: &mut Ui, t: &crate::i18n::Texts, at: u64, text: RichText) -> Res
 
 /// The small square that marks what is new, as the dots of the admin, in the ember colour.
 pub fn new_mark(painter: &Painter, center: egui::Pos2) {
+    // a plain square of the accent, 7 points, as in the mockup of Braise
     painter.rect_filled(
-        Rect::from_center_size(center, vec2(8.0, 8.0)),
+        Rect::from_center_size(center, vec2(7.0, 7.0)),
         0.0,
         c::ACCENT,
-    );
-    painter.rect_stroke(
-        Rect::from_center_size(center, vec2(8.0, 8.0)),
-        0.0,
-        Stroke::new(1.0, c::ACCENT_HI),
-        StrokeKind::Inside,
     );
 }
 
