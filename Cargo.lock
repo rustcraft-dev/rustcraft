@@ -2467,6 +2467,7 @@ dependencies = [
  "ab_glyph",
  "accesskit",
  "arboard",
+ "ash",
  "async-task",
  "bevy",
  "bevy-inspector-egui",

@@ -19,29 +19,36 @@ The launcher shares `telemetry.json` between its installations, with the other s
 ## A run and its watcher
 
 `rc_telemetry::run`. Each process of the game keeps a folder, `telemetry/runs/<run>/`: who it is,
-what it does each second (state, interface, window, camera, settings), its log, each panic with
+what it does each second (state, interface, window, camera, settings, the memory left on the
+graphics card and in the computer), its log, each panic with
 its stack, the signal or exception that killed it with its stack (`native`), how it ended. Each
 line is handed to the system as it is written, so it outlives the process whatever ends it.
 
 `rc_telemetry::watcher` is a second process of the same binary (`client --watch-run <folder>`),
 started first thing. It reads a pipe whose other end the game holds: the system closes it when
 the game dies. It then makes the `RunReport`, sends it at once with what the spool still holds,
-and sends it again with the report the system wrote (macOS's `.ips`, `coredumpctl`'s stacks)
-when there is one. While the game runs it tells the hub of a panic the game goes on after, and of
+and sends it again with the report the system wrote (macOS's `.ips`, `coredumpctl`'s stacks,
+the line of the kernel that killed it for want of memory) when there is one. While the game runs it tells the hub of a panic the game goes on after, and of
 a window in focus that says nothing for 20 s. What it cannot send waits in the spool for the next
 start.
 
 | How the run ended | `outcome` |
 |---|---|
-| Asked (window closed, Quit) | `quit` |
+| Asked (window closed, Quit, its terminal closed), even killed while it closes | `quit` |
 | A panic | `panic` |
-| An error of the GPU or of the app | `error` |
+| An error of the GPU or of the app, whatever panics after it | `error` |
 | A signal, an exception of Windows | `signal` |
 | It no longer answered, then ended | `hang` |
 | The launcher saw it end before it was up | `no_start` |
 | No word: killed, out of memory, power cut | `lost` |
 
 Without the player's agreement the folder is deleted at the end, never sent.
+
+A game that closes for a reason the player can act on says it (`Run::explain`): the watcher shows
+it in a window of the system (`rc_telemetry::notice`), whether the player agreed or not. Today,
+the memory of the graphics card being full: see `client/src/world/rendering/video_memory.rs`,
+which also warns before and draws the world less far. `RUSTCRAFT_VIDEO_MEMORY_PERCENT=10 just play`
+gives the game a tenth of what is left on the card, to see it.
 
 The others:
 

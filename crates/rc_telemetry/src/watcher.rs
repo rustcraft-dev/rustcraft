@@ -16,7 +16,7 @@ use rustcraft_protocol::telemetry::{Outcome, RunReport};
 use crate::hub::{self, HubLink, Verdict};
 use crate::run::{self, Run};
 use crate::spool::Item;
-use crate::{consent, scrub, FOLDER};
+use crate::{consent, notice, scrub, FOLDER};
 
 /// The first argument of the watcher, followed by the folder of the run.
 pub const ARGUMENT: &str = "--watch-run";
@@ -126,6 +126,17 @@ fn watch(dir: &Path) {
             Err(RecvTimeoutError::Disconnected) => break,
         }
     }
+    // at once, beside the report, which may take minutes to send
+    let shown = run::notice(dir)
+        .map(|notice| std::thread::spawn(move || notice::show(&notice.title, &notice.text)));
+    report_end(dir, game_folder, &info);
+    if let Some(shown) = shown {
+        let _ = shown.join();
+    }
+}
+
+/// Sends the report of the run of `dir`, now over, and what else the game left.
+fn report_end(dir: &Path, game_folder: &Path, info: &run::Info) {
     let Some(mut report) = run::take_ended(dir, game_folder) else {
         return;
     };
@@ -133,7 +144,7 @@ fn watch(dir: &Path) {
     send_the_rest(game_folder, &info.hub);
     // what the system made of it takes it a moment: the report goes again with it
     if report.signal.is_some() || matches!(report.outcome, Outcome::Lost | Outcome::Hang) {
-        if let Some(text) = os_report(&info, report.outcome) {
+        if let Some(text) = os_report(info, report.outcome) {
             report.os_report = scrub::scrub(&text, &scrub::private(game_folder));
             send(&report, game_folder, &info.hub, &TRIES);
         }
@@ -238,9 +249,18 @@ fn os_report(info: &run::Info, _: Outcome) -> Option<String> {
     None
 }
 
-/// The stacks of every thread, from the core systemd kept, where it keeps them.
+/// The stacks of every thread, from the core systemd kept, where it keeps them; for a game that
+/// ended with no word, the line of the kernel that killed it for want of memory.
 #[cfg(target_os = "linux")]
 fn os_report(info: &run::Info, outcome: Outcome) -> Option<String> {
+    if outcome == Outcome::Lost {
+        let output = Command::new("journalctl")
+            .args(["--dmesg", "--no-pager", "--output=cat", "--since=-5min"])
+            .stdin(Stdio::null())
+            .output()
+            .ok()?;
+        return killed_for_memory(&String::from_utf8_lossy(&output.stdout), info.pid);
+    }
     if outcome != Outcome::Signal {
         return None;
     }
@@ -260,6 +280,14 @@ fn os_report(info: &run::Info, outcome: Outcome) -> Option<String> {
     None
 }
 
+/// The line of the kernel's log `log` that says it killed the process `pid` for want of memory.
+#[cfg(target_os = "linux")]
+fn killed_for_memory(log: &str, pid: u32) -> Option<String> {
+    let killed = format!("Killed process {pid} ");
+    let line = log.lines().find(|line| line.contains(&killed))?;
+    Some(line.chars().take(MAX_OS_REPORT).collect())
+}
+
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn os_report(_: &run::Info, _: Outcome) -> Option<String> {
     None
@@ -267,3 +295,16 @@ fn os_report(_: &run::Info, _: Outcome) -> Option<String> {
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 const MAX_OS_REPORT: usize = 1024 * 1024;
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_game_the_kernel_killed_for_memory_is_told_from_another_process() {
+        let log = "usb 1-2: new device\n\
+            Out of memory: Killed process 4242 (client) total-vm:9kB, anon-rss:8kB\n";
+        assert!(killed_for_memory(log, 4242).unwrap().contains("anon-rss"));
+        assert_eq!(killed_for_memory(log, 42), None);
+    }
+}

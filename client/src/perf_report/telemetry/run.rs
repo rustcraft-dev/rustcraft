@@ -3,6 +3,7 @@
 //! doing. The watcher (`rc_telemetry::watcher`) sends it once the game is gone.
 
 use std::fmt::{Debug, Write};
+use std::sync::Once;
 
 use bevy::app::AppExit;
 use bevy::log::tracing::field::{Field, Visit};
@@ -11,7 +12,7 @@ use bevy::log::tracing_subscriber::{layer::Context, Layer};
 use bevy::log::BoxedLayer;
 use bevy::prelude::*;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-use bevy::render::error_handler::{RenderErrorHandler, RenderErrorPolicy};
+use bevy::render::error_handler::{ErrorType, RenderErrorHandler, RenderErrorPolicy};
 use bevy::render::renderer::RenderAdapterInfo;
 use bevy::window::{Monitor, PrimaryMonitor, PrimaryWindow, WindowCloseRequested};
 use rc_telemetry::run::{self, Run};
@@ -28,6 +29,7 @@ use crate::state::GameState;
 use crate::ui::hud::UIMode;
 use crate::world::clouds::mesh::CloudStyle;
 use crate::world::rendering::render_distance::ServerRenderDistanceLimit;
+use crate::world::rendering::video_memory::{self, VideoMemory};
 use crate::world::{BiomeBlend, GraphicsSettings, RenderDistance};
 
 /// A line of the log is cut beyond this many characters.
@@ -97,7 +99,27 @@ impl<S: Subscriber> Layer<S> for RunLog {
             None => &line.0,
         };
         run.log(text);
+        if meta.target() == "bevy_render::error_handler" && text.contains("Out of Memory") {
+            static TOLD: Once = Once::new();
+            TOLD.call_once(|| video_memory_full(run));
+        }
     }
+}
+
+/// Why the renderer fails once an allocation did.
+const VIDEO_MEMORY_FULL: &str = "the renderer failed: the video memory is full";
+
+/// An allocation on the graphics card failed, as Bevy logs at once, which ends the game: by the
+/// handler of the errors of the renderer (`render_error_handler`), or before it by a panic of wgpu
+/// on the buffer that is not there. Either way the run and the player know why.
+fn video_memory_full(run: &Run) {
+    run.end(Outcome::Error, VIDEO_MEMORY_FULL);
+    let memory = video_memory::last();
+    if let Some(memory) = memory {
+        run.tell([("video memory", memory.words())]);
+    }
+    let (title, text) = video_memory::closed_notice(memory);
+    run.explain(&title, &text);
 }
 
 /// What the desktop does of an error of the renderer: the game ends, as Bevy has it by default,
@@ -106,7 +128,10 @@ impl<S: Subscriber> Layer<S> for RunLog {
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn render_error_handler() -> RenderErrorHandler {
     RenderErrorHandler(|error, main_world, _| {
-        let reason = format!("the renderer failed: {:?}: {}", error.ty, error.description);
+        let reason = match error.ty {
+            ErrorType::OutOfMemory => VIDEO_MEMORY_FULL.to_string(),
+            _ => format!("the renderer failed: {:?}: {}", error.ty, error.description),
+        };
         error!("Quitting: {reason}");
         ends(Outcome::Error, &reason);
         super::end_with_panic(reason);
@@ -125,9 +150,10 @@ pub fn plugin(app: &mut App) {
         second: Instant::now(),
         frames: 0,
         words: Vec::new(),
+        memory: default(),
     })
     .add_systems(Update, (note_close_requests, note_machine))
-    .add_systems(Last, tell);
+    .add_systems(Last, (tell, note_exit));
 }
 
 /// What the run was told last.
@@ -138,11 +164,19 @@ struct Told {
     second: Instant,
     frames: u32,
     words: Vec<(&'static str, String)>,
+    memory: info::MemorySampler,
 }
 
 fn note_close_requests(mut closes: MessageReader<WindowCloseRequested>) {
     if closes.read().count() > 0 {
         info!("The window was asked to close");
+    }
+}
+
+/// The app was asked to quit: what is left is to close, which takes it seconds.
+fn note_exit(told: Res<Told>, mut exits: MessageReader<AppExit>) {
+    if exits.read().any(AppExit::is_success) {
+        told.run.closing();
     }
 }
 
@@ -181,6 +215,7 @@ fn tell(
         Res<ViewSettings>,
     ),
     (origin, friend): (Option<Res<SessionOrigin>>, Option<Res<FriendBridge>>),
+    video_memory: Option<Res<VideoMemory>>,
     window: Query<&Window, With<PrimaryWindow>>,
     camera: Query<&Transform, With<CameraController>>,
 ) {
@@ -206,6 +241,10 @@ fn tell(
     words.push(("state", format!("{:?}", state.get())));
     words.push(("interface", ui.as_deref().map_or("Closed", ui_words).into()));
     words.push(("fps", format!("{fps}")));
+    words.push(("memory", told.memory.words()));
+    if let Some(memory) = video_memory {
+        words.push(("video memory", memory.words()));
+    }
     let session = match origin.as_deref() {
         None => "none".into(),
         origin => format!("{:?}", session_kind(origin, friend.is_some()).0),

@@ -39,6 +39,8 @@ fn main() {
             ("trap", Outcome::Signal),
             ("sent-segfault", Outcome::Signal),
             ("kill", Outcome::Lost),
+            ("kill-while-closing", Outcome::Quit),
+            ("terminal-closed", Outcome::Quit),
         ]);
     }
     for (how, outcome) in deaths {
@@ -107,10 +109,14 @@ fn die(how: &str, folder: &Path, hub: &str) {
         "stack-overflow" => {
             std::hint::black_box(deeper(1));
         }
-        "kill" | "trap" | "sent-segfault" => {
+        "kill" | "kill-while-closing" | "terminal-closed" | "trap" | "sent-segfault" => {
+            if how == "kill-while-closing" {
+                run.closing();
+            }
             let pid = std::process::id().to_string();
             let signal = match how {
-                "kill" => "-KILL",
+                "kill" | "kill-while-closing" => "-KILL",
+                "terminal-closed" => "-HUP",
                 "trap" => "-TRAP",
                 _ => "-SEGV",
             };

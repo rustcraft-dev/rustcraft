@@ -21,11 +21,13 @@ use crate::i18n::tr;
 use crate::mob::Mob;
 use crate::player::CurrentPlayerMarker;
 use crate::ui::hud::fps_counter::{bucket_of, frame_graph, FrameTimes, BARS};
+use crate::ui::menus::worlds::format_size;
 use crate::ui::theme;
 use crate::world::adaptive_quality::lowered_words;
 use crate::world::materials::MaterialResource;
 use crate::world::solar::SolarSight;
 use crate::world::time::ClientTime;
+use crate::world::video_memory::VideoMemory;
 use crate::world::weather::ClientWeather;
 use crate::world::{AdaptiveQuality, ClientWorldMap, MeshBacklog, VideoCeiling, WorldBiomes};
 
@@ -158,15 +160,25 @@ pub fn write_performance(
 }
 
 /// What the target frame rate lowers (`adaptive_quality`), in the performance card: "Target
-/// 60 fps: step 3/24 (scale 70%, clouds Fast)".
+/// 60 fps: step 3/24 (scale 70%, clouds Fast)", and the memory of the graphics card.
 pub fn write_adaptive_quality(
     ceiling: Res<VideoCeiling>,
     adaptive: Res<AdaptiveQuality>,
+    memory: Option<Res<VideoMemory>>,
     mut texts: Query<(&Field, &mut Text)>,
 ) {
     let line = adaptive_words(&ceiling, &adaptive);
-    write(&mut texts, |field| {
-        (field == Field::AdaptiveQuality).then(|| line.clone())
+    let memory = memory.map_or("GPU memory N/A".to_string(), |memory| {
+        format!(
+            "GPU memory {} (free {})",
+            format_size(memory.used),
+            format_size(memory.free())
+        )
+    });
+    write(&mut texts, |field| match field {
+        Field::AdaptiveQuality => Some(line.clone()),
+        Field::VideoMemory => Some(memory.clone()),
+        _ => None,
     });
 }
 

@@ -56,7 +56,19 @@ struct End {
     at_ms: i64,
     outcome: Outcome,
     reason: String,
+    /// The panics there had been by then.
+    #[serde(default)]
+    panics: u32,
 }
+
+/// What the player is shown once the run is over (`Run::explain`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Notice {
+    pub title: String,
+    pub text: String,
+}
+
+const NOTICE: &str = "notice.json";
 
 #[derive(Default)]
 struct Log {
@@ -286,9 +298,28 @@ impl Run {
             at_ms: now_ms(),
             outcome,
             reason: reason.into(),
+            panics: self.panics.load(Ordering::SeqCst),
         };
         if let Ok(json) = serde_json::to_vec(&end) {
             let _ = crate::write_atomically(&path, &json);
+        }
+    }
+
+    /// Says that the game was asked to quit and closes, which takes it seconds: what ends it from
+    /// here on, with no crash and no word of `end`, is the quit asked for.
+    pub fn closing(&self) {
+        let _ = std::fs::write(self.dir.join("closing"), b"");
+    }
+
+    /// Has the watcher show `text` to the player in a window of its own once the game is gone: why
+    /// it closed, which a game that dies can show no longer.
+    pub fn explain(&self, title: &str, text: &str) {
+        let notice = Notice {
+            title: title.into(),
+            text: text.into(),
+        };
+        if let Ok(json) = serde_json::to_vec(&notice) {
+            let _ = crate::write_atomically(&self.dir.join(NOTICE), &json);
         }
     }
 
@@ -374,7 +405,14 @@ pub fn report(dir: &Path, game_folder: &Path, running: bool) -> Option<RunReport
             (Some(signal), _, _) if signal.name.starts_with("SIGTERM") => {
                 (Outcome::Lost, "SIGTERM: the system ended it".into())
             }
+            (Some(signal), _, _) if signal.name.starts_with("SIGHUP") => {
+                (Outcome::Quit, "SIGHUP: its terminal was closed".into())
+            }
             (Some(signal), _, _) => (Outcome::Signal, signal.name.clone()),
+            // what panics once the game ended on an error comes of that error
+            (None, Some(end), Some(_)) if end.outcome == Outcome::Error && end.panics == 0 => {
+                (end.outcome, end.reason.clone())
+            }
             // the render thread panicked: the game ended on an error
             (None, Some(end), Some(panic)) if end.outcome == Outcome::Error => {
                 (Outcome::Panic, panic)
@@ -384,6 +422,10 @@ pub fn report(dir: &Path, game_folder: &Path, running: bool) -> Option<RunReport
             (None, None, None) if hung => (
                 Outcome::Hang,
                 "the game no longer answered, then ended".into(),
+            ),
+            (None, None, None) if dir.join("closing").exists() => (
+                Outcome::Quit,
+                "asked to quit, then ended before it was done closing".into(),
             ),
             (None, None, None) if dir.join("exit").exists() => (
                 Outcome::Quit,
@@ -439,6 +481,11 @@ pub fn report(dir: &Path, game_folder: &Path, running: bool) -> Option<RunReport
         os_report: String::new(),
         log: clean(&log),
     })
+}
+
+/// What the run kept in `dir` wants shown to the player now that it is over (`Run::explain`).
+pub(crate) fn notice(dir: &Path) -> Option<Notice> {
+    json(dir, NOTICE)
 }
 
 /// A report as it is sent.
@@ -597,6 +644,24 @@ mod tests {
             outcome(&|run| signal(run, "SIGSEGV at 0x0\nlib+0x1\n")),
             (Outcome::Signal, "SIGSEGV at 0x0".into())
         );
+        // an error that ended the game, then what panicked of it as the game went down
+        let (full, reason) = outcome(&|run| {
+            run.end(Outcome::Error, "no memory left");
+            panic(run);
+        });
+        assert_eq!((full, reason.as_str()), (Outcome::Error, "no memory left"));
+        // killed while it closes, as asked
+        assert_eq!(outcome(&|run| run.closing()).0, Outcome::Quit);
+        assert_eq!(
+            outcome(&|run| {
+                run.closing();
+                signal(run, "SIGSEGV at 0x0\n");
+            })
+            .0,
+            Outcome::Signal
+        );
+        // the terminal it runs in was closed
+        assert_eq!(outcome(&|run| signal(run, "SIGHUP\n")).0, Outcome::Quit);
         // a crash while quitting is one
         assert_eq!(
             outcome(&|run| {

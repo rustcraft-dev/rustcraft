@@ -17,6 +17,9 @@
 //! have room before it is undone (`Rung::timing`). The ladder is a function of the ceiling: going
 //! down a step and up a step are each other's mirror.
 //!
+//! The render distance is lowered too, whatever the target, when the graphics card has little
+//! memory left (`video_memory`).
+//!
 //! The controller (`Controller`) is pure: it is given the time of each frame and says when to
 //! move. It measures the mean frame time of the last second, the hitches left out, and lowers a
 //! step once it has been over the target by 12 % for 2 seconds (1 second when 45 % over); it
@@ -799,6 +802,7 @@ pub fn apply_video_quality_system(
         Option<Res<ServerRenderDistanceLimit>>,
     ),
     mut adaptive: ResMut<AdaptiveQuality>,
+    guard: Option<Res<super::video_memory::Guard>>,
     mut applied: Local<Option<VideoQuality>>,
     mut graphics: ResMut<GraphicsSettings>,
     mut render_distance: ResMut<RenderDistance>,
@@ -808,7 +812,10 @@ pub fn apply_video_quality_system(
     if adaptive.stale(&ceiling, context) {
         adaptive.refresh(&ceiling, context);
     }
-    let now = adaptive.quality().copied().unwrap_or(ceiling.0);
+    let mut now = adaptive.quality().copied().unwrap_or(ceiling.0);
+    if let Some(cap) = guard.and_then(|guard| guard.cap) {
+        now.render_distance.distance = now.render_distance.distance.min(cap);
+    }
     // At the start, the ceiling is drawn, as it was loaded
     let before = applied.replace(now).unwrap_or(ceiling.0);
     if before == now {

@@ -20,6 +20,9 @@ const ACHIEVEMENT_DURATION: Duration = Duration::from_secs(5);
 /// How long the toast of an invite shows: long enough to read it and press its key.
 const INVITE_DURATION: Duration = Duration::from_secs(8);
 
+/// How long the toast of a warning shows: two sentences.
+const WARNING_DURATION: Duration = Duration::from_secs(12);
+
 /// Over the screens and their overlays, under the dialogs (`DIALOG_Z`).
 pub const TOAST_Z: i32 = 40;
 
@@ -38,6 +41,8 @@ pub enum ToastKind {
     Info,
     Error,
     Achievement,
+    /// Something to do before it fails: it shows longer, for its text to be read.
+    Warning,
     /// Someone asks something of the player (an invite to play): it shows longer, with the key
     /// that answers it (`show_toast_with_key`).
     Invite,
@@ -142,6 +147,7 @@ fn spawn_toast(commands: &mut Commands, text: &str, kind: ToastKind) -> Entity {
     let (role, edge) = match kind {
         ToastKind::Info => (Role::Status, theme::ok()),
         ToastKind::Error => (Role::Alert, theme::danger()),
+        ToastKind::Warning => (Role::Alert, theme::accent()),
         ToastKind::Achievement | ToastKind::Invite => (Role::Status, theme::accent()),
     };
     commands
@@ -181,6 +187,7 @@ fn stack_toast(commands: &mut Commands, toast: Entity, kind: ToastKind) {
     let duration = match kind {
         ToastKind::Achievement => ACHIEVEMENT_DURATION,
         ToastKind::Invite => INVITE_DURATION,
+        ToastKind::Warning => WARNING_DURATION,
         _ => TOAST_DURATION,
     };
     commands.queue(move |world: &mut World| {

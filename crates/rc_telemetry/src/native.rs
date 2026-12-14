@@ -136,7 +136,7 @@ mod imp {
     use std::os::fd::IntoRawFd;
     use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
-    const SIGNALS: [(libc::c_int, &[u8]); 7] = [
+    const SIGNALS: [(libc::c_int, &[u8]); 8] = [
         (libc::SIGSEGV, b"SIGSEGV"),
         (libc::SIGBUS, b"SIGBUS"),
         (libc::SIGILL, b"SIGILL"),
@@ -145,7 +145,14 @@ mod imp {
         (libc::SIGTRAP, b"SIGTRAP"),
         (libc::SIGABRT, b"SIGABRT"),
         (libc::SIGTERM, b"SIGTERM"),
+        // its terminal was closed
+        (libc::SIGHUP, b"SIGHUP"),
     ];
+
+    /// Whether `signal` asks the process to end: no fault of its own, with no stack to read.
+    fn asks_to_end(signal: libc::c_int) -> bool {
+        signal == libc::SIGTERM || signal == libc::SIGHUP
+    }
 
     static FILE: AtomicI32 = AtomicI32::new(-1);
     static ENTERED: AtomicBool = AtomicBool::new(false);
@@ -164,7 +171,10 @@ mod imp {
                 action.sa_flags = libc::SA_SIGINFO | libc::SA_ONSTACK;
                 libc::sigemptyset(&mut action.sa_mask);
                 let before = (&raw mut BEFORE[n]).cast::<libc::sigaction>();
-                if libc::sigaction(*signal, std::ptr::null(), before) == 0 {
+                if libc::sigaction(*signal, std::ptr::null(), before) == 0
+                    // `nohup`: this one does not end the process
+                    && !(*signal == libc::SIGHUP && (*before).sa_sigaction == libc::SIG_IGN)
+                {
                     libc::sigaction(*signal, &action, std::ptr::null_mut());
                 }
             }
@@ -193,7 +203,7 @@ mod imp {
         if !ENTERED.swap(true, Ordering::SeqCst) {
             let mut line = Line::new();
             line.text(known.map_or(b"signal", |n| SIGNALS[n].1));
-            let faults = signal != libc::SIGABRT && signal != libc::SIGTERM;
+            let faults = signal != libc::SIGABRT && !asks_to_end(signal);
             if faults && !info.is_null() {
                 line.text(b" at ");
                 // SAFETY: the kernel hands a valid siginfo, whose address is set for a fault
@@ -201,7 +211,7 @@ mod imp {
             }
             line.text(b"\n");
             write(line.bytes());
-            if signal != libc::SIGTERM {
+            if !asks_to_end(signal) {
                 // SAFETY: alarm(2) may be called from a signal handler. Its signal ends the
                 // process, unless something handles it
                 unsafe { libc::alarm(10) };
@@ -228,7 +238,7 @@ mod imp {
             let code = if info.is_null() { 0 } else { (*info).si_code };
             let sent = code <= 0 || code == SI_USER;
             // neither does one that stands for the end of an instruction
-            let once = [libc::SIGABRT, libc::SIGTERM, libc::SIGTRAP].contains(&signal);
+            let once = [libc::SIGABRT, libc::SIGTRAP].contains(&signal) || asks_to_end(signal);
             if sent && !once {
                 // Rust's handler lets a fault come again, which this one does not
                 libc::signal(signal, libc::SIG_DFL);

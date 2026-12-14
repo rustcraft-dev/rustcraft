@@ -419,6 +419,11 @@ fn engine_plugins(spans_wanted: bool) -> PluginGroupBuilder {
                 } else {
                     WgpuFeatures::POLYGON_MODE_LINE
                 },
+                // `RUSTCRAFT_VIDEO_MEMORY_PERCENT`: past it, as on a card that is full
+                instance_memory_budget_thresholds: wgpu::MemoryBudgetThresholds {
+                    for_resource_creation: world::rendering::video_memory::share_percent(),
+                    for_device_loss: None,
+                },
                 ..default()
             })),
             ..default()

@@ -338,6 +338,34 @@ impl UsageSampler {
     }
 }
 
+/// Samples the memory of the computer, for the report of a crash: a system with none left kills
+/// the game with no word.
+#[derive(Default)]
+pub struct MemorySampler {
+    #[cfg(not(target_os = "ios"))]
+    system: System,
+}
+
+impl MemorySampler {
+    #[cfg(not(target_os = "ios"))]
+    pub fn words(&mut self) -> String {
+        const MIB: u64 = 1024 * 1024;
+        self.system.refresh_memory();
+        format!(
+            "{} MiB free of {} MiB, swap {} MiB free of {} MiB",
+            self.system.available_memory() / MIB,
+            self.system.total_memory() / MIB,
+            self.system.free_swap() / MIB,
+            self.system.total_swap() / MIB
+        )
+    }
+
+    #[cfg(target_os = "ios")]
+    pub fn words(&mut self) -> String {
+        "unknown".into()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

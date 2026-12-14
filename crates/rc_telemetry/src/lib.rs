@@ -6,6 +6,8 @@ pub mod hub;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod native;
 #[cfg(not(target_arch = "wasm32"))]
+mod notice;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod run;
 pub mod scrub;
 pub mod spool;

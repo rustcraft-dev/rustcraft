@@ -32,6 +32,7 @@ use crate::ui::widgets::slider::{spawn_slider, SliderField, SliderScale, LABEL_W
 use crate::web::IS_WEB;
 use crate::world::clouds::mesh::CloudStyle;
 use crate::world::shaders::cannot_draw_the_sky;
+use crate::world::video_memory::Guard;
 use crate::world::{
     AdaptiveQuality, BiomeBlend, Multisampling, ServerRenderDistanceLimit, ShaderQuality,
     TargetFps, VerticalSync, VideoCeiling, MAX_BIOME_BLEND, MIN_RENDER_SCALE,
@@ -944,8 +945,12 @@ fn save_on_release(_: On<Pointer<Release>>, ceiling: Res<VideoCeiling>, (blend, 
 }
 
 /// What the note under the render distance says: what the distance is, or that the server of
-/// the game grants less, when its `limit` is below the `distance` chosen.
-fn render_distance_note(distance: u32, limit: Option<u32>) -> String {
+/// the game grants less, when its `limit` is below the `distance` chosen, or that the graphics
+/// card holds no more than `cap` (`video_memory`).
+fn render_distance_note(distance: u32, limit: Option<u32>, cap: Option<u32>) -> String {
+    if let Some(cap) = cap.filter(|cap| *cap < distance.min(limit.unwrap_or(u32::MAX))) {
+        return trf("video.render_distance.video_memory", &[("limit", &cap)]);
+    }
     match limit {
         Some(limit) if limit < distance => {
             trf("video.render_distance.limited", &[("limit", &limit)])
@@ -976,18 +981,22 @@ pub(super) fn show_fullscreen(
 pub(super) fn show_render_distance_note(
     ceiling: Res<VideoCeiling>,
     limit: Option<Res<ServerRenderDistanceLimit>>,
+    guard: Option<Res<Guard>>,
+    mut cap: Local<Option<u32>>,
     roots: Query<&SettingsRoot>,
     added: Query<(), Added<RenderDistanceNote>>,
     mut notes: Query<&mut Text, With<RenderDistanceNote>>,
 ) {
-    if !(ceiling.is_changed() || !added.is_empty()) {
+    let now = guard.and_then(|guard| guard.cap);
+    let cut = std::mem::replace(&mut *cap, now) != now;
+    if !(ceiling.is_changed() || cut || !added.is_empty()) {
         return;
     }
     let in_game = roots
         .iter()
         .any(|root| root.context == SettingsContext::Game);
     let limit = limit.filter(|_| in_game).map(|limit| limit.0);
-    let note = render_distance_note(ceiling.render_distance.distance, limit);
+    let note = render_distance_note(ceiling.render_distance.distance, limit, now);
     for mut text in &mut notes {
         text.0.clone_from(&note);
     }
@@ -1122,12 +1131,16 @@ mod tests {
     fn the_note_says_when_the_server_grants_less_than_chosen() {
         let plain = "Chunks loaded in every direction around you";
         assert_eq!(
-            render_distance_note(8, Some(6)),
+            render_distance_note(8, Some(6), None),
             "Limited to 6 by this server"
         );
-        assert_eq!(render_distance_note(6, Some(6)), plain);
-        assert_eq!(render_distance_note(3, Some(6)), plain);
-        assert_eq!(render_distance_note(8, None), plain);
+        assert_eq!(render_distance_note(6, Some(6), None), plain);
+        assert_eq!(render_distance_note(3, Some(6), None), plain);
+        assert_eq!(render_distance_note(8, None, None), plain);
+        // the card is told only when it is what holds the distance down
+        let cut = render_distance_note(8, Some(6), Some(4));
+        assert!(cut.contains('4') && cut != plain, "{cut}");
+        assert_eq!(render_distance_note(3, None, Some(4)), plain);
     }
 
     #[test]

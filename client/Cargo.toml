@@ -149,6 +149,10 @@ renetcode.workspace = true
 ring = { workspace = true, features = ["wasm32_unknown_unknown_js"] }
 rustls-pki-types = { workspace = true, features = ["web"] }
 
+# The memory left on the graphics card, which wgpu does not tell (`world::rendering::video_memory`)
+[target.'cfg(any(target_os = "linux", target_os = "android", windows))'.dependencies]
+ash.workspace = true
+
 # The machine of the performance report and of telemetry (OS, CPU, memory, CPU use), on every
 # platform but iOS, for which it does not build (it names functions of macOS that iOS lacks; Bevy
 # leaves it out there too): the version Bevy's diagnostics use
