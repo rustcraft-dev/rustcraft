@@ -70,6 +70,13 @@ pub struct ShipModule {
     pub faulty: bool,
 }
 
+impl ShipModule {
+    /// The axes of its vehicle.
+    pub(super) fn axes(&self) -> Axes {
+        self.axes
+    }
+}
+
 /// A module whose model is not loaded yet.
 #[derive(Component)]
 pub(super) struct Bare;

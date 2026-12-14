@@ -18,6 +18,7 @@ mod overlay;
 pub mod pilot;
 pub mod plumes;
 pub mod power_view;
+mod ring_jets;
 pub mod ships;
 mod smoke;
 mod track;
@@ -90,6 +91,8 @@ pub fn vehicles_plugin(app: &mut App) {
                     modules::run_modules,
                     modules::move_nodes,
                     modules::swap_meshes,
+                    ring_jets::light_rings,
+                    ring_jets::burn_rings,
                     plumes::light_plumes,
                     plumes::burn_plumes,
                     plumes::drift_puffs,

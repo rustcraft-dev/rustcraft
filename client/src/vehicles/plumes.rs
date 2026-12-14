@@ -147,6 +147,9 @@ const EMBERS_FOR: f32 = 0.22;
 const SHAKES_WITHIN: f32 = 22.0;
 const SHAKE: f32 = 0.42;
 
+/// The steps of the beam of a maneuvering ring, whose box is hardly wider than it.
+const BEAM_STEPS: f32 = 16.0;
+
 /// What a plume is drawn with (`plume.wgsl`, which says what each number is).
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 pub struct PlumeMaterial {
@@ -159,6 +162,27 @@ struct PlumeParams {
     shape: Vec4,
     state: Vec4,
     look: Vec4,
+}
+
+impl PlumeMaterial {
+    /// The beam of a mouth of `radius`, `length` long at full throttle, in a box `half_width` to
+    /// each side, as `bright` as it pushes hard.
+    pub(super) fn beam(
+        radius: f32,
+        length: f32,
+        half_width: f32,
+        throttle: f32,
+        bright: f32,
+    ) -> Self {
+        Self {
+            params: PlumeParams {
+                // nothing stops it: what is before it hides it
+                shape: Vec4::new(radius, length, 1e4, half_width),
+                state: Vec4::new(throttle, 1.0, 0.0, Style::Beam as u8 as f32),
+                look: Vec4::new(bright, BEAM_STEPS, 0.0, length),
+            },
+        }
+    }
 }
 
 impl Material for PlumeMaterial {

@@ -856,6 +856,59 @@ fn the_ships_wear_their_rings() {
     }
 }
 
+/// Not a check: the jets of the Kestrel and of the Albatross, each way they go in the Void.
+#[test]
+#[ignore = "review pictures: UI_SNAPSHOTS=1 cargo test --release -p client --lib e2e::ship_modules -- --ignored"]
+fn the_ships_show_the_jets_that_push_them() {
+    for (name, seat, side, far) in [
+        (
+            "kestrel",
+            BlockId::CockpitNose,
+            Vec3::new(3.5, 1.5, -1.0),
+            1.0,
+        ),
+        ("albatross", BlockId::Capsule, CAPSULE_SIDE, 1.6),
+    ] {
+        let mut h = enter(
+            name,
+            &super::space_living::packs(),
+            12.0,
+            Some(Vec3::new(2600.0, 11400.0, 1800.0)),
+        );
+        let h = &mut h;
+        let id = launch(h, name);
+        let middle = [0.5, 0.5, 1.0];
+        still(
+            h,
+            &format!("{name}_0_still"),
+            id,
+            [11.0, 5.0, -12.0],
+            middle,
+        );
+        camera_back(h);
+        board(h, id, seat, side);
+        settle_frames(h, CHAT_FADES);
+        for (way, key) in [
+            ("left", KeyCode::KeyA),
+            ("right", KeyCode::KeyD),
+            ("back", KeyCode::KeyS),
+            ("up", KeyCode::Space),
+            ("down", KeyCode::ControlLeft),
+        ] {
+            h.key_down(key);
+            settle_frames(h, 0.6);
+            if matches!(way, "left" | "back") {
+                h.snapshot(&format!("{name}_{way}_aboard"));
+            }
+            let eye = [11.0 * far, 6.0 * far, -13.0 * far];
+            still(h, &format!("{name}_{way}"), id, eye, middle);
+            camera_back(h);
+            h.key_up(key);
+            settle_frames(h, 2.0);
+        }
+    }
+}
+
 /// Opens the screen of the gantry at `at` by a right click on it.
 fn open_the_gantry(h: &mut Harness, at: IVec3) {
     for _ in 0..5 {

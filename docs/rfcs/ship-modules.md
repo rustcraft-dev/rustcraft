@@ -51,6 +51,8 @@ its battery during a climb and on its solar wings the rest of the time.
   jets can stop, and stands the ship up.
 - Every plan of the game goes all six ways (`every_plan_that_flies_goes_all_six_ways_and_stops`).
   The gantry shows the six of the plan chosen and adds the ring one lacks (`gantry::ring_for`).
+  Each mouth that pushes blows a beam (`client/src/vehicles/ring_jets.rs`), away from where the
+  ship goes.
 
 ## Seeing the networks
 
