@@ -165,7 +165,13 @@ fn the_minimap_draws_the_world_top_right_and_its_key_opens_the_world_map() {
     assert_eq!(scale(&mut h), 0);
     assert_eq!(h.world().resource::<WorldMap>().focus, None);
 
-    // a drag moves the map: the arrow with it; Space centres it on the player again
+    // a drag moves the map: the arrow with it; Space centres it on the player again. Back at
+    // the first scale, where the drag stays within the land loaded around the player: at the
+    // farthest, a block is a fraction of a px and the map stops at the edge of the world
+    for _ in 0..first {
+        h.scroll(1.0);
+    }
+    assert_eq!(scale(&mut h), first);
     let focus = |h: &mut Harness| h.world().resource::<WorldMap>().focus;
     h.mouse_down(&L::marker::<WorldMapView>());
     h.hover_at(view.center() + Vec2::new(40.0, 0.0));
