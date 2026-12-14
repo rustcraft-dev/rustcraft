@@ -15,10 +15,14 @@ Rustcraft runs on iOS two ways:
 - An iPhone or an iPad with iOS 15 or later, and its USB cable.
 - A free Apple ID (the one of the phone is fine; a second one keeps the first apart).
 - A computer with Linux, Windows or macOS. The steps below are those of Linux.
-- The app: `rustcraft-nightly-ios-aarch64.ipa` from the
-  [nightly](https://github.com/rustcraft-dev/rustcraft/releases/tag/nightly), or the artifact
-  `ios` of a run of the [iOS workflow](https://github.com/rustcraft-dev/rustcraft/actions/workflows/ios.yml)
-  (a zip that holds the `.ipa`).
+- The app, from [rustcraft.dev/download](https://rustcraft.dev/download/): the `.ipa` of the
+  latest [release](https://github.com/rustcraft-dev/rustcraft/releases/latest),
+  `rustcraft-v<version>-ios-aarch64.ipa` (from 0.29 on), or the nightly's,
+  `rustcraft-nightly-ios-aarch64.ipa` in the
+  [nightly](https://github.com/rustcraft-dev/rustcraft/releases/tag/nightly). The artifact `ios`
+  of a run of the [iOS workflow](https://github.com/rustcraft-dev/rustcraft/actions/workflows/ios.yml)
+  is a zip that holds one too. A release's `.ipa` is in its `SHA256SUMS.txt` and attested as its
+  archives (`gh attestation verify`). The steps below call it `Rustcraft.ipa`.
 
 ### Install it from Linux with Impactor
 
@@ -40,7 +44,7 @@ release still works, and the alternatives are at the end of this page.
 3. In Impactor, sign in with your Apple ID (its password, then the code of the two-factor
    authentication that your other devices show). The password goes to Apple only. The first time,
    Impactor makes a development certificate for your Apple ID.
-4. Give it `rustcraft-nightly-ios-aarch64.ipa` (drop it on the window, or choose it) and install it
+4. Give it the `.ipa` (drop it on the window, or choose it) and install it
    on the phone. It registers the phone and an app identifier of your own, signs the app, and
    installs it.
 5. On the phone, the first time:
@@ -106,6 +110,6 @@ is kept.
 
 `tools/dev/ios.sh build` builds the app on a Mac with Xcode (`--release` for a release build,
 `--out DIR`), into `target/ios/Rustcraft.ipa`; `.github/workflows/ios.yml` runs it on a macOS
-runner after each nightly, and by hand (Actions, iOS, Run workflow). The executable is
-`crates/ios`, the client and the server it embeds as on the desktop, with `cfg(target_os =
-"ios")` where iOS differs (`client::platform::IS_IOS`).
+runner after each nightly, for each stable release (called by `release.yml`), and by hand
+(Actions, iOS, Run workflow). The executable is `crates/ios`, the client and the server it
+embeds as on the desktop, with `cfg(target_os = "ios")` where iOS differs (`client::platform::IS_IOS`).

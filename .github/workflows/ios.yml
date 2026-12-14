@@ -11,6 +11,11 @@ name: iOS
 # nightly of the other systems; a nightly that replaces the release drops the .ipa, and the run
 # that follows adds the new one.
 #
+# Called by release.yml with the tag's commit: the .ipa of a stable release,
+# `rustcraft-<tag>-ios-aarch64.ipa`, as the artifact `archive-ios` beside the archives, which
+# draft-release checksums, attests and drafts with them. A failure there leaves the release
+# without it, and holds back nothing else.
+#
 # By hand (Actions > iOS > Run workflow): the branch chosen, as an artifact of the run, and on
 # main also in the nightly when `publish` is ticked. `profile` play builds faster than release
 # (the same optimisation, more codegen units).
@@ -19,6 +24,20 @@ on:
     workflows: [Nightly]
     types: [completed]
     branches: [main]
+  workflow_call:
+    inputs:
+      commit:
+        description: The commit to build
+        required: true
+        type: string
+      version:
+        description: The version the game says, as `cargo xtask version` prints it
+        required: true
+        type: string
+      name:
+        description: What the .ipa is named after, the tag of the release
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       profile:
@@ -39,13 +58,16 @@ permissions:
   contents: read
 
 env:
-  ASSET: rustcraft-nightly-ios-aarch64.ipa
+  ASSET: rustcraft-${{ inputs.name || 'nightly' }}-ios-aarch64.ipa
+  # what release.yml downloads with the archives (`archive-*`); `ios` otherwise
+  ARTIFACT: ${{ inputs.name && 'archive-ios' || 'ios' }}
 
 jobs:
-  # What to build: the nightly's commit after a nightly, the branch's head by hand
+  # What to build: the nightly's commit after a nightly, the release's when called, the
+  # branch's head by hand
   plan:
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'workflow_dispatch' || inputs.commit ||
       github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -63,7 +85,19 @@ jobs:
         GH_REPO: ${{ github.repository }}
         EVENT: ${{ github.event_name }}
         PUBLISH: ${{ inputs.publish }}
+        CALLED_COMMIT: ${{ inputs.commit }}
+        CALLED_VERSION: ${{ inputs.version }}
       run: |
+        # called by release.yml: its commit and version, published by its draft
+        if [ -n "$CALLED_COMMIT" ]; then
+          {
+            echo "commit=$CALLED_COMMIT"
+            echo "version=$CALLED_VERSION"
+            echo "publish=false"
+          } >> "$GITHUB_OUTPUT"
+          echo "iOS: ${CALLED_COMMIT:0:7} $CALLED_VERSION, for the release $ASSET" >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
         published=$(gh api "repos/{owner}/{repo}/git/matching-refs/tags/nightly" \
           --jq '.[] | select(.ref == "refs/tags/nightly") | .object.sha' || true)
         # "Nightly 0.28.0-nightly.20261214": the version the nightly's archives say
@@ -173,7 +207,7 @@ jobs:
     - name: Keep the app
       uses: actions/upload-artifact@v7
       with:
-        name: ios
+        name: ${{ env.ARTIFACT }}
         path: ${{ env.ASSET }}
         retention-days: 14
         compression-level: 0

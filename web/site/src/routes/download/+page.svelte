@@ -7,7 +7,7 @@
 	let { data }: PageProps = $props();
 
 	type Os = 'windows' | 'linux' | 'android' | 'mac' | 'ios' | 'other';
-	type Way = 'windows' | 'linux' | 'mac' | 'android' | 'browser';
+	type Way = 'windows' | 'linux' | 'mac' | 'android' | 'ios' | 'browser';
 
 	// Read in the browser: the page is prerendered, so it starts with every way in its order.
 	let os = $state<Os>('other');
@@ -27,7 +27,7 @@
 		linux: 'Linux',
 		android: 'Android',
 		mac: 'macOS',
-		ios: 'iOS',
+		ios: 'iPhone and iPad',
 		other: ''
 	};
 	// What each system is offered first
@@ -39,14 +39,19 @@
 		ios: 'browser',
 		other: 'windows'
 	};
-	const ORDER: Way[] = ['windows', 'linux', 'mac', 'browser', 'android'];
-	const ways = $derived([FIRST[os], ...ORDER.filter((w) => w !== FIRST[os])]);
+	// What comes right after it: on an iPhone, the app after the browser
+	const SECOND: Partial<Record<Os, Way>> = { ios: 'ios' };
+	const ORDER: Way[] = ['windows', 'linux', 'mac', 'browser', 'android', 'ios'];
+	const ways = $derived.by(() => {
+		const head = [FIRST[os], SECOND[os]].filter((w): w is Way => !!w);
+		return [...head, ...ORDER.filter((w) => !head.includes(w))];
+	});
 </script>
 
 <PageHead
 	kicker="Download"
 	title="Get Rustcraft"
-	description="The launcher for Windows, Linux and macOS installs the game and keeps it up to date. The browser needs nothing installed."
+	description="The launcher for Windows, Linux and macOS installs the game and keeps it up to date. The browser needs nothing installed, and iPhones and iPads have an app you sign yourself."
 	image="/game/shots/village.jpg"
 >
 	{#if data.release}
@@ -57,7 +62,7 @@
 <section class="band">
 	<div class="wrap">
 		{#if OS_NAME[os]}
-			<p class="detected">For {OS_NAME[os]}{os === 'ios' ? ': no native build yet, play in the browser' : ''}</p>
+			<p class="detected">For {OS_NAME[os]}</p>
 		{/if}
 		<ol class="ways">
 			{#each ways as way, i (way)}
@@ -128,13 +133,43 @@
 							</p>
 							<p class="small">
 								A browser with WebGPU: Chrome or Edge on a computer, Firefox on Windows, Safari 26 on
-								a Mac.
+								a Mac, an iPhone or an iPad (Share, then Add to Home Screen).
 							</p>
 						</div>
 						<div class="act">
 							<a class="btn big" class:primary={i === 0} href="{PLAY}/"
 								>Play in the browser</a
 							>
+						</div>
+					{:else if way === 'ios'}
+						<div class="text">
+							<h2>iPhone and iPad</h2>
+							<p>
+								The whole game, solo worlds included, with touch controls. It is not in the App Store:
+								you sign the app with your own Apple ID, from a computer.
+							</p>
+							<ol class="steps">
+								<li>
+									On a computer (Linux, Windows or macOS), install
+									<a href="https://github.com/claration/Impactor">Impactor</a> and sign in with your
+									Apple ID.
+								</li>
+								<li>Plug the phone in, trust the computer, and install the <code>.ipa</code> with it.</li>
+								<li>
+									On the phone: Settings → Privacy &amp; Security → Developer Mode, then General → VPN
+									&amp; Device Management → trust your Apple ID.
+								</li>
+								<li>The signature lasts 7 days: install it again before then. Your worlds stay.</li>
+							</ol>
+							<p class="small">
+								iOS 15 or later. SideStore renews the signature from the phone itself; Sideloadly and
+								AltStore work too. New, and little tested yet.
+							</p>
+						</div>
+						<div class="act">
+							<a class="btn big" class:primary={i === 0} href={data.ipa.href}>Download the .ipa</a>
+							{#if data.ipa.nightly}<span class="alt">the nightly build</span>{/if}
+							<a class="alt" href="{WIKI}/guides/iphone">the full guide</a>
 						</div>
 					{:else}
 						<div class="text">
@@ -183,6 +218,9 @@
 				>
 				<a class="btn" href="{REPO}/releases/download/nightly/rustcraft-nightly-macos-aarch64.tar.gz"
 					>macOS</a
+				>
+				<a class="btn" href="{REPO}/releases/download/nightly/rustcraft-nightly-ios-aarch64.ipa"
+					>iPhone</a
 				>
 			</div>
 		</div>
@@ -282,6 +320,15 @@
 		display: grid;
 		justify-items: center;
 		gap: 8px;
+	}
+	.steps {
+		margin: 4px 0 8px;
+		padding-left: 1.4em;
+		color: var(--fg-2);
+		max-width: 70ch;
+	}
+	.steps li {
+		margin: 0 0 4px;
 	}
 	.alt {
 		color: var(--muted);

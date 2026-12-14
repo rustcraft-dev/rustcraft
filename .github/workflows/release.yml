@@ -60,6 +60,20 @@ jobs:
       version: ${{ needs.check-version.outputs.version }}
       name: ${{ github.ref_name }}
 
+  # The .ipa for iPhone and iPad, `rustcraft-<tag>-ios-aarch64.ipa` (docs/play/iphone.md), as the
+  # artifact `archive-ios`. Not required: a failed build drafts the release without it. The write
+  # access only lets ios.yml declare its job `publish`, which never runs for a tag; its build
+  # reads only.
+  ios:
+    needs: check-version
+    permissions:
+      contents: write
+    uses: ./.github/workflows/ios.yml
+    with:
+      commit: ${{ github.sha }}
+      version: ${{ needs.check-version.outputs.version }}
+      name: ${{ github.ref_name }}
+
   server-image:
     needs: check-version
     permissions:
@@ -101,7 +115,11 @@ jobs:
         create-storage-record: false
 
   draft-release:
-    needs: [archives, attest-image]
+    needs: [archives, attest-image, ios]
+    # the .ipa is not required (job `ios`)
+    if: >-
+      !cancelled() && needs.archives.result == 'success' &&
+      needs.attest-image.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -116,7 +134,8 @@ jobs:
       with:
         persist-credentials: false
 
-    # The archives and the launcher's binaries (archives.yml), all `rustcraft-*`: checksummed,
+    # The archives and the launcher's binaries (archives.yml), and the .ipa (ios.yml) when it
+    # was built, all `rustcraft-*`: checksummed,
     # attested and drafted alike
     - name: Download the archives
       uses: actions/download-artifact@v8
@@ -131,7 +150,13 @@ jobs:
         name: notes
 
     - name: Compute the checksums
-      run: cd dist && sha256sum rustcraft-* > SHA256SUMS.txt
+      env:
+        IOS: ${{ needs.ios.result }}
+      run: |
+        if [ "$IOS" != success ]; then
+          echo "::warning::The iOS build did not pass ($IOS): the release has no .ipa"
+        fi
+        cd dist && sha256sum rustcraft-* > SHA256SUMS.txt
 
     - name: Attest where the archives were built
       uses: actions/attest@v4
