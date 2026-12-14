@@ -105,7 +105,8 @@ has come. A request to join brings the next tick forward to the turn it arrives 
 
    Each client gets the chunks within the render distance of its own player along x and z,
    and within at most `MAX_VERTICAL_RENDER_DISTANCE` (8) of it along y, as the ground lies
-   within a few chunks of height (`within_render_distance`): nearest first
+   within a few chunks of height (`within_render_distance`), or down to the ground for a player
+   high over it, up to about 400 blocks (`lowest_in_reach`): nearest first
    (`render_distance_offsets`) and at most 1024 per tick, not counting the chunks of one kind
    of cell, in messages of 32 chunks encoded in parallel. The mobs are sent within a view of
    their own (`MobView`), whatever the render distance: within `MOB_VIEW_DISTANCE` (12) chunks

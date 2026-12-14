@@ -17,6 +17,8 @@ pub const SEA_LEVEL: i32 = 62;
 /// next, and what falls from the sky is snow: the server's generation, the client's sounds and
 /// its shaders (`chunk.wgsl`, `precipitation.wgsl`, held to it by a test) all go by it.
 pub const SNOW_LINE: i32 = 122;
+/// From this height, or that of the snow, the ground is bare stone.
+pub const STONE_LINE: i32 = 104;
 
 /// The climate parameters: their distance from one extreme to the other, which sets the size of
 /// the biomes, and their octaves. Each is spread evenly over `[-1, 1]` (`Remap`).

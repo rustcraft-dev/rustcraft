@@ -13,7 +13,7 @@ use std::sync::Arc;
 use bevy::asset::{embedded_path, RenderAssetUsages};
 use bevy::camera::visibility::NoFrustumCulling;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
-use bevy::mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology};
+use bevy::mesh::{Indices, MeshTag, MeshVertexBufferLayoutRef, PrimitiveTopology};
 use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
 use bevy::prelude::*;
 use bevy::render::render_resource::{
@@ -23,12 +23,14 @@ use bevy::render::storage::ShaderBuffer;
 use bevy::shader::ShaderRef;
 use bevy::tasks::{block_on, futures_lite::future};
 use shared::world::solar::{hidden_share, sky_axis, Frame, Planet, Solar};
-use shared::world::{vertical_render_distance, TerrainNoises};
+use shared::world::{lowest_in_reach, vertical_render_distance, TerrainNoises, GROUND_SEEN_FROM};
 use shared::{CHUNK_SIZE, DAY_DURATION_IN_TICKS};
 
 use super::super::globe::{gives_way_to_the_ball, GlobeReach};
 use super::super::{earth_seen, from_space, land_radius};
 use super::bake::{self, BallMaps, Clouds, EarthLand, Ground, PlanetGround};
+use super::near::{self, Detail, NearLand};
+use super::palette::LandColours;
 use super::sky::{Sky, SolarSky};
 use crate::frame_work::{self, Work};
 use crate::portal::PortalCamera;
@@ -36,7 +38,7 @@ use crate::shader_assets::embedded_shader;
 use crate::state::GameState;
 use crate::ui::hud::minimap::colors::MinimapColors;
 use crate::world::celestial::smoothstep;
-use crate::world::chart::{Chart, WorldChart};
+use crate::world::chart::{Chart, Join, WorldChart};
 use crate::world::lighting::TerrainSurfaces;
 use crate::world::overcast::Overcast;
 use crate::world::rendering::shaders::ShaderFeatures;
@@ -80,6 +82,8 @@ const EARTH_SIDE: usize = 512;
 const EARTH_SIDE: usize = 256;
 pub const PLANET_SIDE: usize = 256;
 const EARTH_KEPT: usize = 128;
+/// The side of the map of the land around the player, in texels: `DETAIL_SIDE` in `ball.wgsl`.
+pub const DETAIL_SIDE: usize = 512;
 const CLOUD_SIDE: usize = 256;
 /// How many days the clouds of the Earth take to go around it.
 const CLOUD_DAYS: f64 = 5.;
@@ -108,6 +112,9 @@ pub struct BallParams {
     pub texel: f32,
     pub dust: f32,
     pub raised: f32,
+    pub detail: Vec4,
+    pub join: Join,
+    pub soft: f32,
 }
 
 /// What `ball.wgsl` draws a ball with.
@@ -122,6 +129,11 @@ pub struct BallMaterial {
     pub height: Handle<Image>,
     #[texture(103, dimension = "cube")]
     pub clouds: Option<Handle<Image>>,
+    /// The land around the player (`near`).
+    #[texture(105)]
+    pub detail_surface: Option<Handle<Image>>,
+    #[texture(106, visibility(vertex, fragment))]
+    pub detail_height: Option<Handle<Image>>,
     #[storage(107, read_only)]
     pub weather: Handle<ShaderBuffer>,
 }
@@ -207,6 +219,15 @@ impl Material for HaloMaterial {
         Ok(())
     }
 }
+
+/// Draws the land around the player (`near`) with the material of the Earth: its `MeshTag` tells
+/// `ball.wgsl` so.
+#[derive(Component, Clone, Copy, Debug)]
+#[require(crate::world::chart::Unbent, MeshTag(DETAIL_TAG))]
+pub struct NearGround;
+
+/// `DETAIL` in `ball.wgsl`.
+const DETAIL_TAG: u32 = 1;
 
 /// Which ball an entity draws.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -317,6 +338,8 @@ pub struct BallBakes {
     /// The system the planets were baked of.
     baked_of: Option<Arc<Solar>>,
     baking: Option<(Bake, Work<BallMaps>)>,
+    /// What a round Earth is painted from, once it is.
+    land: Option<Arc<EarthLand>>,
 }
 
 impl BallBakes {
@@ -339,6 +362,11 @@ impl BallBakes {
     /// Whether the Earth is painted, if coarsely.
     pub fn earth_is_painted(&self) -> bool {
         self.earth_side > 0
+    }
+
+    /// What a round Earth is painted from, once it is, if coarsely.
+    pub fn land(&self) -> Option<&Arc<EarthLand>> {
+        (self.land.as_ref()).filter(|land| self.earth_is_painted() && land.solar.land.is_some())
     }
 
     /// Whether the Earth is painted for good.
@@ -385,11 +413,12 @@ impl BallBakes {
 pub fn bake_system(
     sight: Res<SolarSight>,
     colours: Option<Res<MinimapColors>>,
+    resources: Option<Res<MaterialResource>>,
     (biomes, wells): (Option<Res<WorldBiomes>>, Option<Res<WorldSkyWells>>),
     mut bakes: ResMut<BallBakes>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    let (Some(sight), Some(colours)) = (&sight.0, colours) else {
+    let (Some(sight), Some(colours), Some(resources)) = (&sight.0, colours, resources) else {
         return;
     };
     let solar = &sight.solar;
@@ -419,6 +448,15 @@ pub fn bake_system(
             anchor: if round { IVec2::ZERO } else { sight.anchor },
         };
         if bakes.earth_key.as_ref() != Some(&key) {
+            let wells = wells.map_or_else(|| Arc::from([]), |wells| wells.0.clone());
+            let palette = LandColours::of(key.noises.biomes(), &colours, &resources, &images);
+            bakes.land = Some(Arc::new(EarthLand {
+                surfaces: TerrainSurfaces::new(key.noises.clone(), wells),
+                solar: key.solar.clone(),
+                anchor: key.anchor,
+                colours: Arc::new(palette),
+                wide: 0.,
+            }));
             bakes.earth_key = Some(key);
             bakes.earth_side = 0;
             if matches!(bakes.baking, Some((Bake::Earth(_), _))) {
@@ -435,7 +473,10 @@ pub fn bake_system(
         match bake {
             Bake::Earth(side) => {
                 let by = (side / EARTH_KEPT).max(1);
-                let kept = bake::thinned(&maps.ground, side, by);
+                let mut kept = bake::thinned(&maps.ground, side, by);
+                if round {
+                    kept = kept.into_iter().map(bake::seen_from_space).collect();
+                }
                 bakes.earth_ground = (side / by, Arc::new(kept));
                 bakes.earth = Some(Maps::new(maps, side, &mut images));
                 bakes.earth_side = side;
@@ -453,13 +494,11 @@ pub fn bake_system(
     let Some(next) = bakes.next(seen) else {
         return;
     };
-    let work = match (next, &bakes.earth_key) {
-        (Bake::Earth(side), Some(key)) => {
-            let wells = wells.map_or_else(|| Arc::from([]), |wells| wells.0.clone());
+    let work = match (next, &bakes.land) {
+        (Bake::Earth(side), Some(land)) => {
             let land = EarthLand {
-                surfaces: TerrainSurfaces::new(key.noises.clone(), wells),
-                solar: key.solar.clone(),
-                anchor: key.anchor,
+                wide: land_radius(solar) * std::f32::consts::FRAC_PI_2 / side as f32,
+                ..EarthLand::clone(land)
             };
             frame_work::spawn(bake::bake(side, land))
         }
@@ -483,6 +522,8 @@ pub struct Lighting {
     pub behind: Vec3,
     /// How far the chunks are shown, aside and up and down, in blocks.
     pub chunks: Vec2,
+    /// How far down the ground of the Earth is, in blocks.
+    pub ground: f32,
 }
 
 impl Lighting {
@@ -493,6 +534,7 @@ impl Lighting {
             overcast: 0.,
             behind: Vec3::ZERO,
             chunks: Vec2::ONE,
+            ground: 0.,
         }
     }
 
@@ -538,6 +580,7 @@ pub fn earth_params(sight: &Sight, sky: &Sky, light: Lighting, texel: f32) -> Ba
         // (its heights are in blocks of the land)
         raised: sight.earth_ball().w / land_radius(solar),
         texel,
+        soft: if solar.land.is_some() { 1. } else { 0. },
         shine: Vec4::Y.truncate().extend(0.),
         ..default()
     }
@@ -560,9 +603,11 @@ pub fn under_the_ceiling(
     BallParams {
         centre: middle.extend(shown),
         turn: chart.turn().inverse().into(),
-        chunks: light.chunks,
+        // (the ground is sent from higher than the rest: `lowest_in_reach`)
+        chunks: light.chunks.max(Vec2::Y * light.ground),
         inset: INSET,
         near: NEAR,
+        soft: space,
         air: ball
             .air
             .truncate()
@@ -660,6 +705,7 @@ pub fn planet_params(
         texel,
         dust: if home { planet.air } else { 0. },
         raised: centre.w / planet.body.half,
+        ..default()
     }
 }
 
@@ -702,7 +748,13 @@ type BallQuery<'w, 's> = Query<
         &'static mut Transform,
         &'static mut Visibility,
     ),
-    Without<Halo>,
+    (Without<Halo>, Without<NearGround>),
+>;
+type LandQuery<'w, 's> = Query<
+    'w,
+    's,
+    (Entity, &'static mut Transform, &'static mut Visibility),
+    (With<NearGround>, Without<SolarBall>, Without<Halo>),
 >;
 type HaloQuery<'w, 's> = Query<
     'w,
@@ -714,17 +766,18 @@ type HaloQuery<'w, 's> = Query<
         &'static mut Transform,
         &'static mut Visibility,
     ),
-    Without<SolarBall>,
+    (Without<SolarBall>, Without<NearGround>),
 >;
 
 /// Draws a ball for each planet whose ground is baked, and the Earth out of its own frame, where
 /// the globe is it (`vault_look::globe`), each lit and placed as the camera sees it now.
 #[allow(clippy::too_many_arguments)]
 pub fn balls_system(
-    (sight, sky, bakes, globe, chart): (
+    (sight, sky, bakes, near, globe, chart): (
         Res<SolarSight>,
         Res<SolarSky>,
         Res<BallBakes>,
+        Res<NearLand>,
         Res<GlobeReach>,
         Res<WorldChart>,
     ),
@@ -738,6 +791,7 @@ pub fn balls_system(
     resources: Option<Res<MaterialResource>>,
     mut shape: Local<Option<Handle<Mesh>>>,
     mut balls: BallQuery,
+    (mut lands, mut land_shape): (LandQuery, Local<Option<Handle<Mesh>>>),
     mut halos: HaloQuery,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<BallMaterial>>,
@@ -749,6 +803,7 @@ pub fn balls_system(
             .iter()
             .map(|(entity, ..)| entity)
             .chain(halos.iter().map(|(entity, ..)| entity))
+            .chain(lands.iter().map(|(entity, ..)| entity))
         {
             commands.entity(entity).despawn();
         }
@@ -764,6 +819,9 @@ pub fn balls_system(
         behind: Vec3::new(behind.red, behind.green, behind.blue),
         chunks: Vec2::new(chunks as f32, vertical_render_distance(chunks) as f32)
             * CHUNK_SIZE as f32,
+        ground: (GROUND_SEEN_FROM - lowest_in_reach(GROUND_SEEN_FROM, chunks, 0)) as f32
+            * CHUNK_SIZE as f32
+            - 64.,
         ..Lighting::of(graphics.as_deref())
     };
     let chart = chart.seen_from(sight.eye);
@@ -774,9 +832,11 @@ pub fn balls_system(
                 ..earth_params(sight, sky, light, texel)
             };
             match &chart {
-                Some(chart) if sight.frame == Frame::Earth => {
-                    under_the_ceiling(from_space, chart, sight, sky, light)
-                }
+                Some(chart) if sight.frame == Frame::Earth => BallParams {
+                    detail: near.detail().map_or(Vec4::ZERO, Detail::shading),
+                    join: near.join(),
+                    ..under_the_ceiling(from_space, chart, sight, sky, light)
+                },
                 _ => from_space,
             }
         }
@@ -813,20 +873,53 @@ pub fn balls_system(
         } else {
             Visibility::Inherited
         };
+        let detail = near.detail().filter(|_| ball == SolarBall::Earth);
+        let [detail_surface, detail_height] = [
+            detail.map(|detail| detail.surface.clone()),
+            detail.map(|detail| detail.height.clone()),
+        ];
         match balls.iter_mut().find(|(_, drawn, ..)| **drawn == ball) {
             Some((_, _, handle, mut transform, mut visibility)) => {
+                if ball == SolarBall::Earth {
+                    let shown = if now.detail.w > 0. {
+                        shown
+                    } else {
+                        Visibility::Hidden
+                    };
+                    match lands.iter_mut().next() {
+                        Some((_, mut land_at, mut land_shown)) => {
+                            land_at.set_if_neq(at);
+                            land_shown.set_if_neq(shown);
+                        }
+                        None => {
+                            let mesh =
+                                land_shape.get_or_insert_with(|| meshes.add(near::land_mesh()));
+                            commands.spawn((
+                                NearGround,
+                                Mesh3d(mesh.clone()),
+                                MeshMaterial3d(handle.0.clone()),
+                                at,
+                                shown,
+                                never_culled(),
+                            ));
+                        }
+                    }
+                }
                 transform.set_if_neq(at);
                 visibility.set_if_neq(shown);
                 let stale = materials.get(handle).is_some_and(|material| {
                     material.params != now
                         || material.surface != maps.surface
                         || material.clouds != bakes.clouds
+                        || material.detail_surface != detail_surface
                 });
                 if let Some(mut material) = stale.then(|| materials.get_mut(handle)).flatten() {
                     material.params = now;
                     material.surface = maps.surface.clone();
                     material.height = maps.height.clone();
                     material.clouds = bakes.clouds.clone();
+                    material.detail_surface = detail_surface;
+                    material.detail_height = detail_height;
                 }
             }
             None => {
@@ -838,6 +931,8 @@ pub fn balls_system(
                         surface: maps.surface.clone(),
                         height: maps.height.clone(),
                         clouds: bakes.clouds.clone(),
+                        detail_surface,
+                        detail_height,
                         weather: resources.weather.clone(),
                     })),
                     at,

@@ -17,6 +17,26 @@ struct ChartAt {
     z: vec4<f32>,
 }
 
+// `Join` in `chart.rs`
+struct Join {
+    reach: vec4<f32>,
+    start: vec4<f32>,
+}
+
+// How much of the chunks is gone at `at` of the picture, seen from `eye`: the far ground shows in
+// their place.
+fn gone(join: Join, eye: vec3<f32>, at: vec3<f32>) -> f32 {
+    if join.reach.y <= 0.0 {
+        return 0.0;
+    }
+    let aside = smoothstep(join.reach.x, join.reach.y, length(at.xz - eye.xz));
+    if at.y > join.start.z {
+        return aside;
+    }
+    let under = smoothstep(join.reach.z, join.reach.w, eye.y - at.y);
+    return max(aside, under * smoothstep(join.start.x, join.start.y, eye.y));
+}
+
 // `ChartShading` in `chart.rs`
 struct ChartShading {
     now: ChartAt,
@@ -26,6 +46,7 @@ struct ChartShading {
     home: vec4<f32>,
     // The width of a square of the table, the squares along a side, the radius and the sea
     ball: vec4<f32>,
+    join: Join,
 }
 @group(#{MATERIAL_BIND_GROUP}) @binding(114) var<storage, read> chart: ChartShading;
 // For each face, the place on the ball of the nodes of a grid over its sheet, and the scale there
@@ -80,6 +101,50 @@ fn home_way(way: vec3<f32>) -> vec3<f32> {
 fn home_way_back(way: vec3<f32>) -> vec3<f32> {
     let xz = quarter(vec2(chart.home.x, -chart.home.y), way.xz);
     return vec3(xz.x, way.y, xz.y);
+}
+
+// The way from the middle of the ball of the point `at` of the picture.
+fn way_of(at: vec3<f32>) -> vec3<f32> {
+    let eye = chart.now;
+    let turn = mat3x3(eye.x.xyz, eye.y.xyz, eye.z.xyz);
+    let from_eye = transpose(turn) * (at - eye.centre.xyz) / dot(eye.x.xyz, eye.x.xyz);
+    return normalize(eye.place.xyz + eye.place_rest.xyz + from_eye);
+}
+
+// A draw from 0 to 1, the same over a square of the ball toward `way`, `squares` of them along
+// each of its faces.
+fn draw_of_square(way: vec3<f32>, squares: f32) -> f32 {
+    let a = abs(way);
+    var face = select(0u, 1u, way.x < 0.0);
+    var at = way.yz / a.x;
+    if a.y >= a.x && a.y >= a.z {
+        face = select(2u, 3u, way.y < 0.0);
+        at = way.xz / a.y;
+    } else if a.z >= a.x {
+        face = select(4u, 5u, way.z < 0.0);
+        at = way.xy / a.z;
+    }
+    let square = vec2<u32>((atan(at) / 0.7853982 * 0.5 + 0.5) * squares);
+    var h = square.x * 0x9E3779B1u ^ square.y * 0x85EBCA77u ^ face * 0xC2B2AE3Du;
+    h ^= h >> 15u;
+    h *= 0x2C1B3C6Du;
+    h ^= h >> 12u;
+    h *= 0x297A2D39u;
+    h ^= h >> 15u;
+    return f32(h & 0xFFFFu) / 65536.0;
+}
+
+// Whether the chunks are gone at the point `at` of the picture, for a camera at `eye`: square by
+// square of the ground, whatever stands on it, the large ones frayed by small ones.
+fn dissolved(at: vec3<f32>, eye: vec3<f32>) -> bool {
+    let share = gone(chart.join, eye, at);
+    if share <= 0.0 || share >= 1.0 {
+        return share >= 1.0;
+    }
+    let way = way_of(at);
+    let squares = chart.join.start.w;
+    let draw = mix(draw_of_square(way, squares), draw_of_square(way, squares * 4.0), 0.35);
+    return (draw - 0.5) * 1.15 + 0.5 < share;
 }
 
 // exp(x) - 1, exact for the small ones too.

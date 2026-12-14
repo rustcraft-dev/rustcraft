@@ -31,7 +31,8 @@ use crate::portal::PortalCamera;
 use crate::shader_assets::embed_shader;
 use crate::state::{GameSet, GameState};
 use crate::world::rendering::MeshTriangles;
-use crate::world::{ChunkMaterial, ClientWorldMap, MaterialResource};
+use crate::world::vault_look::solar::near::NearLand;
+use crate::world::{ChunkMaterial, ClientWorldMap, GlobalMaterial, MaterialResource};
 
 /// How wide the squares of the table are, in blocks: an arc of the ball is drawn as its chord
 /// over each, 2 hundredths of a block under it at the most.
@@ -357,6 +358,49 @@ struct ChartAt {
     z: Vec4,
 }
 
+/// How the chunks dissolve into the far ground (`vault_look::solar::near`), square by square, the
+/// more the farther: `Join` in `chart.wgsl`. Not at all by default.
+#[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
+pub struct Join {
+    /// How far aside from the camera they start to go, and all are gone, then how far under it.
+    reach: Vec4,
+    /// The heights of the camera between which those under it go, the height over which none
+    /// does, and how many squares there are along a face of the ball.
+    from: Vec4,
+}
+
+impl Join {
+    pub fn new(aside: Vec2, under: Vec2, from: Vec2, top: f32, squares: f32) -> Self {
+        Self {
+            reach: Vec4::new(aside.x, aside.y, under.x, under.y),
+            from: Vec4::new(from.x, from.y, top, squares.round()),
+        }
+    }
+
+    /// How much of the chunks is gone at `at` seen from `eye`, both in the picture: `gone` in
+    /// `chart.wgsl`.
+    #[cfg(test)]
+    pub fn gone(&self, eye: Vec3, at: Vec3) -> f32 {
+        use crate::world::celestial::smoothstep;
+        if self.reach.y <= 0.0 {
+            return 0.0;
+        }
+        let aside = smoothstep(self.reach.x, self.reach.y, (at - eye).xz().length());
+        if at.y > self.from.z {
+            return aside;
+        }
+        let under = smoothstep(self.reach.z, self.reach.w, eye.y - at.y);
+        aside.max(under * smoothstep(self.from.x, self.from.y, eye.y))
+    }
+
+    /// Whether some of what lies within `radius` of `at` may be gone.
+    fn cuts(&self, eye: Vec3, at: Vec3, radius: f32) -> bool {
+        self.reach.y > 0.0
+            && ((at - eye).xz().length() + radius > self.reach.x
+                || (eye.y > self.from.x && eye.y - at.y + radius > self.reach.z))
+    }
+}
+
 /// `ChartShading` in `chart.wgsl`.
 #[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
 pub struct ChartShading {
@@ -372,6 +416,7 @@ pub struct ChartShading {
     /// The width of a square of the table, the squares along a side, the radius of the ball and
     /// the height of the sea on it.
     ball: Vec4,
+    join: Join,
 }
 
 fn chart_at(chart: &Chart) -> ChartAt {
@@ -395,7 +440,7 @@ pub fn way(seam: &Seam) -> Vec4 {
 }
 
 impl ChartShading {
-    fn of(now: &WorldChart, chart: &Chart, before: Option<ChartAt>) -> Self {
+    fn of(now: &WorldChart, chart: &Chart, before: Option<ChartAt>, join: Join) -> Self {
         let sheets = chart.sheets();
         let at = chart_at(chart);
         Self {
@@ -417,6 +462,7 @@ impl ChartShading {
                 sheets.radius() as f32,
                 sheets.sea as f32,
             ),
+            join,
         }
     }
 }
@@ -437,9 +483,15 @@ fn tag_of(sheets: &Sheets, origin: IVec3, middle: Vec3) -> MeshTag {
     MeshTag(face as u32 | (at.x as u32) << 3 | (at.y as u32) << 12 | (up as u32) << 21)
 }
 
+/// Whether a chunk entity is drawn with `GlobalMaterial::Blocks` in place of `OpaqueBlocks`, as it
+/// dissolves into the far ground.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct Cut(bool);
+
 /// A chunk entity of a round world, whose vertices the shader bends: its `Transform` is only
 /// about where it is drawn, for what culls it.
 #[derive(Component, Clone, Copy, Debug)]
+#[require(Cut)]
 pub struct OnBall {
     /// The block its vertices are placed from.
     pub origin: IVec3,
@@ -489,7 +541,7 @@ fn look_at_the_ball(
     mut world_chart: ResMut<WorldChart>,
     map: Res<ClientWorldMap>,
     cameras: Query<(&Transform, Has<CameraController>), (With<Camera3d>, Without<PortalCamera>)>,
-    materials: Res<MaterialResource>,
+    (materials, near): (Res<MaterialResource>, Option<Res<NearLand>>),
     mut chunk_materials: ResMut<Assets<ChunkMaterial>>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
     mut images: ResMut<Assets<Image>>,
@@ -532,7 +584,8 @@ fn look_at_the_ball(
     let Some(chart) = world_chart.get() else {
         return;
     };
-    let shading = ChartShading::of(&world_chart, chart, told.map(|told| told.now));
+    let join = near.map_or(Join::default(), |near| near.join());
+    let shading = ChartShading::of(&world_chart, chart, told.map(|told| told.now), join);
     if *told != Some(shading) {
         if let Some(mut buffer) = buffers.get_mut(&materials.chart) {
             buffer.set_data(shading);
@@ -615,6 +668,54 @@ fn place_the_chunks(
             *transform = placed;
         }
         chunk.from = chart.centre;
+    }
+}
+
+/// How far the camera goes before the materials of the chunks are looked at again
+/// (`cut_the_chunks_that_dissolve`), in blocks.
+const CUT_AGAIN: f32 = 8.0;
+
+/// Draws the chunks some of which dissolves into the far ground (`Join`) with the material that can
+/// discard a fragment, and the others, the near ones, with the one that cannot, which the GPU
+/// draws faster (`meshing::CUTOUT_BUCKET`).
+fn cut_the_chunks_that_dissolve(
+    world_chart: Res<WorldChart>,
+    near: Option<Res<NearLand>>,
+    materials: Res<MaterialResource>,
+    mut chunks: Query<(
+        Ref<OnBall>,
+        &Transform,
+        &mut MeshMaterial3d<ChunkMaterial>,
+        &mut Cut,
+    )>,
+    mut last: Local<(Vec3, Join)>,
+) {
+    let (Some(chart), Some(near)) = (world_chart.get(), near) else {
+        return;
+    };
+    let (Some(whole), Some(cut)) = (
+        materials.chunk_materials.get(&GlobalMaterial::OpaqueBlocks),
+        materials.chunk_materials.get(&GlobalMaterial::Blocks),
+    ) else {
+        return;
+    };
+    let (eye, join) = (chart.centre, near.join());
+    let again = last.1 != join || last.0.distance(eye) > CUT_AGAIN;
+    if again {
+        *last = (eye, join);
+    }
+    for (chunk, transform, mut material, mut was) in &mut chunks {
+        if !again && !chunk.is_added() {
+            continue;
+        }
+        let middle = transform.transform_point(chunk.bounds.center.into());
+        let radius = chunk.bounds.half_extents.length() * transform.scale.x + CUT_AGAIN;
+        let cuts = join.cuts(eye, middle, radius);
+        // (the one with holes keeps its own)
+        if cuts != was.0 && material.0 == *(if was.0 { cut } else { whole }) {
+            was.0 = cuts;
+            material.0 = if cuts { cut } else { whole }.clone();
+        }
     }
 }
 
@@ -712,6 +813,7 @@ pub fn chart_plugin(app: &mut App) {
                     look_at_the_ball,
                     put_new_chunks_on_the_ball,
                     place_the_chunks,
+                    cut_the_chunks_that_dissolve,
                     bend_the_bodies,
                 )
                     .chain()

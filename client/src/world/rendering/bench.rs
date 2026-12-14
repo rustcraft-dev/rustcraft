@@ -51,7 +51,7 @@ use shared::{GameFolderPaths, CHUNK_SIZE};
 use super::meshing::{generate_chunk_mesh, generate_lit_chunk_mesh, BlockLooks, ChunkMeshResponse};
 use super::render::{
     ask_for_loads, lets_the_sky_down_as_before, show_mesh, spawn_meshing_tasks, GroupToMesh,
-    Shading, WaitingChunks,
+    SentBox, Shading, WaitingChunks,
 };
 use super::shaders::shaders_plugin;
 use crate::camera::SKY_COLOR;
@@ -552,7 +552,12 @@ fn bench_waiting_chunks() {
                 .filter(|pos| groups.contains_key(&group_of(*pos)))
                 .collect::<Vec<_>>();
             let ready: HashSet<IVec3> = waiting
-                .ready(&blocks, &[(player, DISTANCE)], asked.into_iter(), now)
+                .ready(
+                    &blocks,
+                    &[SentBox::of_player(player, DISTANCE)],
+                    asked.into_iter(),
+                    now,
+                )
                 .into_iter()
                 .map(group_of)
                 .collect();

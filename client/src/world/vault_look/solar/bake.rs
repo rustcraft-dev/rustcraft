@@ -18,6 +18,7 @@ use bevy::render::render_resource::{
 use shared::world::solar::{sky_axis, Planet, Solar, Terrain};
 use shared::world::{Sheets, SEA_LEVEL};
 
+use super::palette::{LandColours, Painted};
 use crate::ui::hud::minimap::colors::MinimapColors;
 use crate::world::celestial::smoothstep;
 use crate::world::lighting::TerrainSurfaces;
@@ -70,31 +71,42 @@ pub fn texel_way(side: usize, index: usize) -> Vec3 {
     face_way(index / (side * side), across(x), across(y))
 }
 
+/// The face of a cube map toward `way`.
+pub fn face_of(way: Vec3) -> usize {
+    let a = way.abs();
+    let (axis, along) = if a.x >= a.y && a.x >= a.z {
+        (0, way.x)
+    } else if a.y >= a.z {
+        (2, way.y)
+    } else {
+        (4, way.z)
+    };
+    axis + usize::from(along <= 0.)
+}
+
+/// Where `way` goes through the plane of the face `face`, its own or one beside it, as `face_way`
+/// takes it: past -1 or 1 out of the face.
+pub fn on_face(face: usize, way: Vec3) -> Vec2 {
+    let (far, u, v) = match face {
+        0 => (way.x, -way.z, -way.y),
+        1 => (-way.x, way.z, -way.y),
+        2 => (way.y, way.x, way.z),
+        3 => (-way.y, way.x, -way.z),
+        4 => (way.z, way.x, -way.y),
+        _ => (-way.z, -way.x, -way.y),
+    };
+    Vec2::new(u, v) / far.max(1e-6)
+}
+
 /// The index of the texel of the maps of `side` texels a side toward `way`.
 pub fn texel_of(side: usize, way: Vec3) -> usize {
-    let a = way.abs();
-    let (face, far, u, v) = if a.x >= a.y && a.x >= a.z {
-        if way.x > 0. {
-            (0, a.x, -way.z, -way.y)
-        } else {
-            (1, a.x, way.z, -way.y)
-        }
-    } else if a.y >= a.z {
-        if way.y > 0. {
-            (2, a.y, way.x, way.z)
-        } else {
-            (3, a.y, way.x, -way.z)
-        }
-    } else if way.z > 0. {
-        (4, a.z, way.x, -way.y)
-    } else {
-        (5, a.z, -way.x, -way.y)
-    };
+    let face = face_of(way);
     let across = |at: f32| {
-        let at = (at / far.max(1e-6) * 0.5 + 0.5) * side as f32;
+        let at = (at * 0.5 + 0.5) * side as f32;
         (at.max(0.) as usize).min(side - 1)
     };
-    (face * side + across(v)) * side + across(u)
+    let at = on_face(face, way);
+    (face * side + across(at.y)) * side + across(at.x)
 }
 
 /// One texel in `by` each way of `ground`, of `side` texels a side.
@@ -135,20 +147,26 @@ fn half(x: f32) -> u16 {
     sign | (exponent.min(30) as u16) << 10 | (bits >> 13 & 0x3FF) as u16
 }
 
-fn cube_image(side: usize, mips: u32, format: TextureFormat, data: Vec<u8>) -> Image {
+/// A map of `side` texels a side: of the six faces of a cube, or of one square of land.
+fn map_image(
+    side: usize,
+    (mips, cube): (u32, bool),
+    format: TextureFormat,
+    data: Vec<u8>,
+) -> Image {
     // (`Image::new` wants the data of the first mip alone)
     let mut image = Image::default();
     image.texture_descriptor.size = Extent3d {
         width: side as u32,
         height: side as u32,
-        depth_or_array_layers: 6,
+        depth_or_array_layers: if cube { 6 } else { 1 },
     };
     image.texture_descriptor.dimension = TextureDimension::D2;
     image.texture_descriptor.format = format;
     image.texture_descriptor.mip_level_count = mips;
     image.data = Some(data);
     image.asset_usage = RenderAssetUsages::RENDER_WORLD;
-    image.texture_view_descriptor = Some(TextureViewDescriptor {
+    image.texture_view_descriptor = cube.then(|| TextureViewDescriptor {
         dimension: Some(TextureViewDimension::Cube),
         ..default()
     });
@@ -216,7 +234,9 @@ pub fn sea() -> BallMaps {
     maps_of(1, vec![sea; texels(1)])
 }
 
-fn maps_of(side: usize, ground: Vec<Ground>) -> BallMaps {
+/// The maps of `ground`, of the six faces of a ball, or of one square of `side` texels a side.
+pub fn maps_of(side: usize, ground: Vec<Ground>) -> BallMaps {
+    let cube = ground.len() == texels(side);
     let (mut surface, mut height) = (Vec::new(), Vec::new());
     let mut mip_count = 1;
     for face in ground.chunks(side * side) {
@@ -230,8 +250,13 @@ fn maps_of(side: usize, ground: Vec<Ground>) -> BallMaps {
         }
     }
     BallMaps {
-        surface: cube_image(side, mip_count, TextureFormat::Rgba8UnormSrgb, surface),
-        height: cube_image(side, mip_count, TextureFormat::R16Float, height),
+        surface: map_image(
+            side,
+            (mip_count, cube),
+            TextureFormat::Rgba8UnormSrgb,
+            surface,
+        ),
+        height: map_image(side, (mip_count, cube), TextureFormat::R16Float, height),
         ground: Arc::new(ground),
     }
 }
@@ -265,10 +290,15 @@ const FAR_LAND: Vec2 = Vec2::new(24_576., -12_288.);
 const CAPS: [f32; 2] = [0.975, 0.91];
 
 /// The Earth as a ball: the world's ground, wrapped from an anchor.
+#[derive(Clone)]
 pub struct EarthLand {
     pub surfaces: Arc<TerrainSurfaces>,
     pub solar: Arc<Solar>,
     pub anchor: IVec2,
+    /// What a round one is painted with.
+    pub colours: Arc<LandColours>,
+    /// How wide a texel of its maps is, in blocks.
+    pub wide: f32,
 }
 
 /// How high the ground of the Earth stands on its ball, against the world's: as it is, its
@@ -277,6 +307,16 @@ const RELIEF: f32 = 0.3;
 
 /// How bright its sea is from space, against the globe's.
 const SEA: f32 = 0.7;
+
+/// What of the colour of the water of a round Earth is seen from space (`from_space` in
+/// `surface.wgsl`).
+const SEA_FROM_SPACE: Vec3 = Vec3::new(0.3, 0.5, 0.65);
+
+/// `ground`, of a round Earth, with the colour it has from space.
+pub fn seen_from_space(ground: Ground) -> Ground {
+    let color = from_space(ground.color).lerp(ground.color * SEA_FROM_SPACE, ground.shine);
+    Ground { color, ..ground }
+}
 
 /// `color`, one of the minimap's, as the ground has it seen from space: softer.
 fn from_space(color: Vec3) -> Vec3 {
@@ -298,22 +338,22 @@ impl EarthLand {
     }
 
     /// The ground of a round Earth toward `way`: that of its column, as high as it stands on the
-    /// ball, the chunks around the player going on into it.
+    /// ball and in the colours of its blocks, the chunks around the player going on into it.
     fn round(&self, land: &Sheets, way: Vec3) -> Ground {
         let column = land.column_under(way.as_dvec3()).floor().as_ivec2();
         let (surface, biome, in_well) = self.surfaces.column(column.x, column.y);
-        let look = &self.surfaces.noises.biomes().get(biome).look;
-        let (y, color) = paint(surface, look.map_colour, in_well);
-        let sea = surface < SEA_LEVEL && !in_well;
-        let mottled = 1. + 0.5 * fbm(7, way, 60., 3);
+        let painted = if in_well {
+            let look = &self.surfaces.noises.biomes().get(biome).look;
+            let (y, color) = paint(surface, look.map_colour, true);
+            let shine = 0.;
+            Painted { color, shine, y }
+        } else {
+            self.colours.paint(column, surface, biome, self.wide)
+        };
         Ground {
-            color: if sea {
-                color * SEA
-            } else {
-                from_space(color) * mottled
-            },
-            shine: if sea { 1. } else { 0. },
-            height: height_on(land, column, y),
+            color: painted.color,
+            shine: painted.shine,
+            height: height_on(land, column, painted.y),
         }
     }
 }

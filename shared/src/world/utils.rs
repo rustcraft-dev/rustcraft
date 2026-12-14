@@ -3,6 +3,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 use bevy::math::{IVec3, Vec3};
 
+use crate::world::LOWEST_SURFACE;
 use crate::CHUNK_SIZE;
 
 pub fn block_to_chunk_coord(x: i32) -> i32 {
@@ -51,8 +52,30 @@ pub fn chunk_distance(a: IVec3, b: IVec3) -> i32 {
 /// lies within a few chunks of height, so a larger render distance only reaches farther along x
 /// and z. The chunks within 8 reach 128 blocks above and below the player. In the columns of a
 /// sky well, a shaft seen from top to bottom, the reach goes as far up and down as along x and z
-/// (`ChunkReach::wells`).
+/// (`ChunkReach::wells`), and from high over the ground, it goes down to it (`lowest_in_reach`).
 pub const MAX_VERTICAL_RENDER_DISTANCE: i32 = 8;
+
+/// The lowest chunk a surface of the terrain lies in: what a player high over the ground is
+/// still sent (`lowest_in_reach`).
+pub const LOWEST_GROUND_CHUNK: i32 = LOWEST_SURFACE.div_euclid(CHUNK_SIZE);
+
+/// The highest chunk the ground is sent to a player in, about 400 blocks over the sea: there a
+/// block of it is a pixel or two wide, and the client already faded it into the far ground.
+pub const GROUND_SEEN_FROM: i32 = 28;
+
+/// The lowest chunk the reach of a player in the chunk layer `center` goes down to, with the
+/// render distance `distance`, grown by `margin`: the vertical render distance, or, from high
+/// over the ground up to `GROUND_SEEN_FROM`, the ground, which would else go away under who climbs,
+/// a layer of the whole land at a time. A render distance under the vertical one's most asks
+/// for little, and gets no more.
+pub fn lowest_in_reach(center: i32, distance: i32, margin: i32) -> i32 {
+    let own = center - vertical_render_distance(distance);
+    if distance >= MAX_VERTICAL_RENDER_DISTANCE && center <= GROUND_SEEN_FROM + margin {
+        own.min(LOWEST_GROUND_CHUNK) - margin
+    } else {
+        own - margin
+    }
+}
 
 /// How far above and below its player the render distance `distance` reaches, in chunks.
 pub fn vertical_render_distance(distance: i32) -> i32 {

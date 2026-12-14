@@ -99,6 +99,7 @@ const LIGHT: Lighting = Lighting {
     overcast: 0.,
     behind: Vec3::ZERO,
     chunks: Vec2::splat(256.),
+    ground: 0.,
 };
 
 /// The camera on either side of each crossing of the system, at `tick`: what it crosses, and the

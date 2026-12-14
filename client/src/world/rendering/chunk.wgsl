@@ -68,6 +68,9 @@
 
 #ifdef ROUND
 #import rustcraft::chart
+#ifdef PREPASS_PIPELINE
+#import bevy_pbr::mesh_view_bindings::view
+#endif
 #ifndef PREPASS_PIPELINE
 
 // What a chunk of a round world is drawn from: bent onto the ball (`chart.wgsl`), with where it is
@@ -518,6 +521,13 @@ const PREMULTIPLIED_ALPHA_CUTOFF: f32 = 0.05;
 // What `prepass_alpha_discard` does, with the colour of the block texture: the standard
 // material has no texture of its own.
 fn block_alpha_discard(in: VertexOutput) {
+#ifdef DISSOLVES
+    // the shadows are those of the whole land: only they are seen without perspective
+    if view.clip_from_view[3][3] == 0.0
+        && chart::dissolved(in.world_position.xyz, view.world_position) {
+        discard;
+    }
+#endif
 #ifdef MAY_DISCARD
     let alpha = pbr_bindings::material.base_color.a * block_color(in).a;
     let alpha_mode = pbr_bindings::material.flags & pbr_types::STANDARD_MATERIAL_FLAGS_ALPHA_MODE_RESERVED_BITS;
@@ -1534,6 +1544,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
 fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput {
     var in = vertex_output;
+#ifdef DISSOLVES
+    if chart::dissolved(in.world_position.xyz, view.world_position) {
+        discard;
+    }
+#endif
     let colouring = colouring_of(in.uv_b);
     var texture = block_color(in);
     // falling water slides down, white with foam where it streaks

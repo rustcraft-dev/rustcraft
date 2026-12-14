@@ -5,6 +5,7 @@
 
 #define_import_path rustcraft::ball
 
+#import rustcraft::chart::Join
 #import rustcraft::sky::quat_rotate
 
 struct Ball {
@@ -45,6 +46,13 @@ struct Ball {
     dust: f32,
     // How many times larger it is drawn than its heights are told for
     raised: f32,
+    // The square of land around the camera painted finer (`near.rs`): its first texel, how many
+    // there are along a face, and the face, from 1; 0 for none
+    detail: vec4<f32>,
+    // How the chunks dissolve into its ground
+    join: Join,
+    // How much of its colours is as from space, softer than those of the blocks
+    soft: f32,
 }
 
 // `v` in the axes of the map, from those of the ground of `ball`.
@@ -58,6 +66,49 @@ const UNBENT: vec4<f32> = vec4(0.0, 0.0, 0.0, 1.0);
 // by `bend` from where the ball has it.
 fn painted_at(ball: Ball, bend: vec4<f32>, up: vec3<f32>) -> vec3<f32> {
     return quat_rotate(ball.turn, quat_rotate(vec4(-bend.xyz, bend.w), up));
+}
+
+// What of the colour of the water is seen from space (`SEA_FROM_SPACE` in `bake.rs`).
+const SEA_FROM_SPACE: vec3<f32> = vec3(0.3, 0.5, 0.65);
+
+// The colour `ground` of the blocks, with how much they shine, as it is from space (`from_space`
+// in `bake.rs`).
+fn from_space(ground: vec4<f32>) -> vec3<f32> {
+    let grey = vec3(dot(ground.rgb, vec3(0.21, 0.72, 0.07)));
+    return mix(mix(ground.rgb, grey, 0.4) * 0.5, ground.rgb * SEA_FROM_SPACE, ground.a);
+}
+
+// A point of the ground of a ball: its colour with how much it shines, and its normal, in the
+// axes of the ball.
+struct Painted {
+    ground: vec4<f32>,
+    normal: vec3<f32>,
+}
+
+// The ground of `ball` toward `p`, a way in its axes, read from its maps.
+fn painted_on(
+    ball: Ball,
+    ground_map: texture_cube<f32>,
+    height_map: texture_cube<f32>,
+    cube_sampler: sampler,
+    p: vec3<f32>,
+    footprint: f32,
+) -> Painted {
+    let level = max(log2(footprint / ball.texel), 0.0);
+    let ground = textureSampleLevel(ground_map, cube_sampler, p, level);
+
+    // The slope of the ground, from its height on either side
+    let aside = select(vec3(0.0, 1.0, 0.0), vec3(1.0, 0.0, 0.0), abs(p.y) > 0.9);
+    let t1 = normalize(cross(p, aside));
+    let t2 = cross(p, t1);
+    let e = max(ball.texel, footprint);
+    let rise = vec2(
+        textureSampleLevel(height_map, cube_sampler, p + t1 * e, level).r
+            - textureSampleLevel(height_map, cube_sampler, p - t1 * e, level).r,
+        textureSampleLevel(height_map, cube_sampler, p + t2 * e, level).r
+            - textureSampleLevel(height_map, cube_sampler, p - t2 * e, level).r,
+    ) * ball.raised / (2.0 * e * ball.centre.w);
+    return Painted(ground, normalize(p - t1 * rise.x - t2 * rise.y));
 }
 
 // The light the ground of `ball` sends to the eye: `up` its way from the middle, `to_eye` the
@@ -74,23 +125,27 @@ fn ball_light(
     bend: vec4<f32>,
     footprint: f32,
 ) -> vec3<f32> {
+    let p = painted_at(ball, bend, up);
+    let painted = painted_on(ball, ground_map, height_map, cube_sampler, p, footprint);
+    return painted_light(ball, painted, cloud_map, cube_sampler, up, to_eye, bend, footprint);
+}
+
+// `ball_light` of the ground `painted` there.
+fn painted_light(
+    ball: Ball,
+    painted: Painted,
+    cloud_map: texture_cube<f32>,
+    cube_sampler: sampler,
+    up: vec3<f32>,
+    to_eye: vec3<f32>,
+    bend: vec4<f32>,
+    footprint: f32,
+) -> vec3<f32> {
     let sun = ball.sun.xyz;
     let p = painted_at(ball, bend, up);
     let level = max(log2(footprint / ball.texel), 0.0);
-    let ground = textureSampleLevel(ground_map, cube_sampler, p, level);
-
-    // The slope of the ground, from its height on either side
-    let aside = select(vec3(0.0, 1.0, 0.0), vec3(1.0, 0.0, 0.0), abs(p.y) > 0.9);
-    let t1 = normalize(cross(p, aside));
-    let t2 = cross(p, t1);
-    let e = max(ball.texel, footprint);
-    let rise = vec2(
-        textureSampleLevel(height_map, cube_sampler, p + t1 * e, level).r
-            - textureSampleLevel(height_map, cube_sampler, p - t1 * e, level).r,
-        textureSampleLevel(height_map, cube_sampler, p + t2 * e, level).r
-            - textureSampleLevel(height_map, cube_sampler, p - t2 * e, level).r,
-    ) * ball.raised / (2.0 * e * ball.centre.w);
-    let normal = quat_rotate(bend, to_map(ball, normalize(p - t1 * rise.x - t2 * rise.y)));
+    let ground = vec4(mix(painted.ground.rgb, from_space(painted.ground), ball.soft), painted.ground.a);
+    let normal = quat_rotate(bend, to_map(ball, painted.normal));
 
     // The day fades over a band where there is air, and is cut short where there is none
     let air = ball.air.w;

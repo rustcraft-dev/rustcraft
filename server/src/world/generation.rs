@@ -188,9 +188,7 @@ impl Decoration {
     }
 }
 
-/// From this height the ground is bare stone, and from `SNOW_LINE` snow over stone: both lines
-/// move up or down by up to `ROCK_LINE_JITTER` from one column to the next.
-const STONE_LINE: i32 = 104;
+/// `STONE_LINE` and `SNOW_LINE` move up or down by up to this much from one column to the next.
 const ROCK_LINE_JITTER: u64 = 3;
 /// A mountain column higher than a neighbour by more than this is a rock face: bare stone,
 /// even under the snow line.

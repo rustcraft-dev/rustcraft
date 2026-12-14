@@ -1708,6 +1708,7 @@ mod tests {
                             water: default(),
                             chart: default(),
                             ball: None,
+                            dissolves: true,
                         },
                     });
             let mut materials = MaterialResource::default();

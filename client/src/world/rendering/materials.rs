@@ -319,19 +319,25 @@ pub struct BlockLayers {
         visibility(vertex)
     )]
     pub ball: Option<Handle<Image>>,
+    /// Whether what is drawn with it may dissolve into the far ground of a round world
+    /// (`chart::Join`), which costs the early test of its depth: all but the opaque blocks, which
+    /// are drawn with the others where they do (`chart::Cut`).
+    pub dissolves: bool,
 }
 
 /// What the pipelines of the chunks depend on: whether the world is round (`ROUND` in
-/// `chunk.wgsl`).
+/// `chunk.wgsl`), and whether they may dissolve there (`DISSOLVES`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ChunkKey {
     round: bool,
+    dissolves: bool,
 }
 
 impl From<&BlockLayers> for ChunkKey {
     fn from(layers: &BlockLayers) -> Self {
         Self {
             round: layers.ball.is_some(),
+            dissolves: layers.ball.is_some() && layers.dissolves,
         }
     }
 }
@@ -421,6 +427,9 @@ impl MaterialExtension for BlockLayers {
             descriptor.vertex.shader_defs.push("ROUND".into());
             if let Some(fragment) = descriptor.fragment.as_mut() {
                 fragment.shader_defs.push("ROUND".into());
+                if key.bind_group_data.dissolves {
+                    fragment.shader_defs.push("DISSOLVES".into());
+                }
             }
         }
         if !layout.0.contains(PACKED) {
@@ -798,6 +807,7 @@ pub fn create_all_atlases(
                 veil_shade_map: material_resource.veil_shade_map.clone(),
                 chart: material_resource.chart.clone(),
                 ball: None,
+                dissolves: true,
                 occlusion: occlusion
                     .as_ref()
                     .map(|occlusion| occlusion.image.clone())
@@ -820,10 +830,11 @@ pub fn create_all_atlases(
             // The faces of the wholly opaque textures (`meshing::CUTOUT_BUCKET`): their
             // shader never discards a fragment nor changes its coverage, so the GPU tests its
             // depth before shading it
-            material_resource.chunk_materials.insert(
-                GlobalMaterial::OpaqueBlocks,
-                chunk_materials.add(chunk_material(textured(None, AlphaMode::Opaque), false)),
-            );
+            let mut opaque = chunk_material(textured(None, AlphaMode::Opaque), false);
+            opaque.extension.dissolves = false;
+            material_resource
+                .chunk_materials
+                .insert(GlobalMaterial::OpaqueBlocks, chunk_materials.add(opaque));
             // A liquid is seen through, and from below its surface too
             material_resource.chunk_materials.insert(
                 GlobalMaterial::Liquids,

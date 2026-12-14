@@ -28,9 +28,10 @@ use bevy::{
     tasks::{block_on, futures_lite::future, AsyncComputeTaskPool, ComputeTaskPool},
 };
 use shared::world::{
-    chunk_in_reach, global_block_to_chunk_pos, vertical_render_distance, within_render_distance,
+    chunk_in_reach, global_block_to_chunk_pos, lowest_in_reach, vertical_render_distance,
     world_position_to_chunk_position, BlockData, BlockTransparency, ChunkMap, ChunkReach, Globes,
-    Portals, HIGHEST_SURFACE, MAX_VERTICAL_RENDER_DISTANCE, SIX_OFFSETS,
+    Portals, GROUND_SEEN_FROM, HIGHEST_SURFACE, LOWEST_GROUND_CHUNK, MAX_VERTICAL_RENDER_DISTANCE,
+    SIX_OFFSETS,
 };
 use shared::{CHUNK_SIZE, UNLOAD_MARGIN};
 
@@ -741,7 +742,8 @@ pub struct WaitingChunks {
 impl WaitingChunks {
     /// The groups with chunks waiting whose wait the chunk arriving at `arrived` may end
     /// (`Awaited`): those of its columns and of the columns along their sides, at its
-    /// height and under it, as far as the vertical render distance reaches. A chunk arriving
+    /// height and under it, as far as the vertical render distance reaches, or down to the
+    /// ground a player high over it is still sent. A chunk arriving
     /// asks for its neighbours only, which leaves out the groups far under it.
     fn woken_by(&self, globes: &Globes, arrived: IVec3) -> Vec<IVec3> {
         if self.chunks.is_empty() {
@@ -750,7 +752,10 @@ impl WaitingChunks {
         // The groups whose columns from one before to one after them hold it
         let first = (arrived - IVec3::ONE).div_euclid(IVec3::splat(GROUP_WIDTH));
         let last = (arrived + IVec3::ONE).div_euclid(IVec3::splat(GROUP_WIDTH));
-        let lowest = last.y - (2 * MAX_VERTICAL_RENDER_DISTANCE + 1) / GROUP_WIDTH - 1;
+        let mut lowest = last.y - (2 * MAX_VERTICAL_RENDER_DISTANCE + 1) / GROUP_WIDTH - 1;
+        if arrived.y <= GROUND_SEEN_FROM + MAX_VERTICAL_RENDER_DISTANCE {
+            lowest = lowest.min(LOWEST_GROUND_CHUNK.div_euclid(GROUP_WIDTH));
+        }
         let mut woken = Vec::new();
         for x in first.x..=last.x {
             for z in first.z..=last.z {
@@ -766,8 +771,8 @@ impl WaitingChunks {
     }
 
     /// Of `requested`, the chunks to mesh now: while chunks keep arriving, a chunk waits for
-    /// the chunks it is sent with that its mesh depends on: those within the render distance of
-    /// each of `reaches`, a chunk and a distance (the player's, and the area around each twin of
+    /// the chunks it is sent with that its mesh depends on: those of each of `reaches` (the
+    /// player's, and the area around each twin of
     /// a portal, `ChunkReach::areas`), among its six neighbours, and those of its group and
     /// around it, as each of them would mesh the whole group again. Once no chunk arrived for
     /// `STREAM_PAUSE`, those that wait are meshed too: the player may have moved, or the server
@@ -775,7 +780,7 @@ impl WaitingChunks {
     pub(super) fn ready(
         &mut self,
         blocks: &ChunkMap,
-        reaches: &[(IVec3, i32)],
+        reaches: &[SentBox],
         requested: impl Iterator<Item = IVec3>,
         now: Instant,
     ) -> Vec<IVec3> {
@@ -786,10 +791,7 @@ impl WaitingChunks {
         let has_neighbours = |chunk: IVec3| {
             SIX_OFFSETS.iter().all(|offset| {
                 let neighbour = chunk + *offset;
-                is_seen(blocks, neighbour)
-                    || !reaches.iter().any(|&(center, distance)| {
-                        within_render_distance(neighbour, center, distance)
-                    })
+                is_seen(blocks, neighbour) || !reaches.iter().any(|reach| reach.contains(neighbour))
             })
         };
         let Self {
@@ -819,9 +821,9 @@ impl WaitingChunks {
             // player climbs, the groups under them all wait for the new layer at the top
             let still_missing = missing.get(&group).is_some_and(|&chunk| {
                 !is_seen(blocks, chunk)
-                    && reaches.iter().any(|&(center, distance)| {
-                        Awaited::new(group, center, distance).contains(chunk)
-                    })
+                    && reaches
+                        .iter()
+                        .any(|reach| Awaited::new(group, reach).contains(chunk))
             });
             complete.insert(group, false);
             if !still_missing {
@@ -884,12 +886,12 @@ fn is_seen(blocks: &ChunkMap, chunk_pos: IVec3) -> bool {
 fn first_missing_of(
     groups: &[IVec3],
     blocks: &ChunkMap,
-    reaches: &[(IVec3, i32)],
+    reaches: &[SentBox],
 ) -> Vec<Option<IVec3>> {
     on_the_compute_pool(groups, 32, |group| {
-        reaches.iter().find_map(|&(center, distance)| {
-            Awaited::new(*group, center, distance).first_missing(blocks)
-        })
+        reaches
+            .iter()
+            .find_map(|reach| Awaited::new(*group, reach).first_missing(blocks))
     })
 }
 
@@ -1008,8 +1010,40 @@ fn kept_chunks<'a>(
     }
 }
 
-/// The chunks the group `group` waits for within the render distance `distance` of the chunk
-/// `center`: those of its columns and of the columns along its sides, which its faces touch,
+/// Chunks sent together, from `low` to `high`: those a group waits for are among them
+/// (`WaitingChunks::ready`).
+#[derive(Clone, Copy)]
+pub(super) struct SentBox {
+    low: IVec3,
+    high: IVec3,
+}
+
+impl SentBox {
+    /// Those within the render distance `distance` of the chunk `center`.
+    pub(super) fn around(center: IVec3, distance: i32) -> Self {
+        let reach = IVec3::new(distance, vertical_render_distance(distance), distance);
+        Self {
+            low: center - reach,
+            high: center + reach,
+        }
+    }
+
+    /// Those sent to a player in the chunk `center`, with the render distance `distance`: down to
+    /// the ground from high over it (`lowest_in_reach`).
+    pub(super) fn of_player(center: IVec3, distance: i32) -> Self {
+        let around = Self::around(center, distance);
+        Self {
+            low: around.low.with_y(lowest_in_reach(center.y, distance, 0)),
+            ..around
+        }
+    }
+
+    fn contains(&self, chunk: IVec3) -> bool {
+        chunk.cmpge(self.low).all() && chunk.cmple(self.high).all()
+    }
+}
+
+/// The chunks the group `group` waits for among those of `sent`: those of its columns and of the columns along its sides, which its faces touch,
 /// from the layer under it up: the sky comes down to it through the chunks above. The columns
 /// at its corners touch none: a chunk arriving there does not ask for the group again.
 struct Awaited {
@@ -1019,13 +1053,10 @@ struct Awaited {
 }
 
 impl Awaited {
-    fn new(group: IVec3, center: IVec3, distance: i32) -> Self {
+    fn new(group: IVec3, sent: &SentBox) -> Self {
         let inside = group * GROUP_WIDTH..group * GROUP_WIDTH + IVec3::splat(GROUP_WIDTH);
-        let vertical = vertical_render_distance(distance);
-        let lowest = center - IVec3::new(distance, vertical, distance);
-        let highest = center + IVec3::new(distance, vertical, distance);
-        let first = (inside.start - IVec3::ONE).max(lowest);
-        let last = inside.end.min(highest).with_y(highest.y);
+        let first = (inside.start - IVec3::ONE).max(sent.low);
+        let last = inside.end.min(sent.high).with_y(sent.high.y);
         Self {
             inside,
             first,
@@ -1158,7 +1189,10 @@ pub fn world_render_system(
         .filter(|chunk_pos| world_map.render.contains_key(&group_of(*chunk_pos)))
         .collect::<Vec<_>>();
     // The player's chunks, and those around the twins, which come with them
-    let mut reaches: Vec<_> = player_chunks.iter().map(|at| (*at, distance)).collect();
+    let mut reaches: Vec<_> = player_chunks
+        .iter()
+        .map(|at| SentBox::of_player(*at, distance))
+        .collect();
     reaches.extend(
         approach
             .reach(player_chunk, distance, &world_map)
@@ -1167,7 +1201,7 @@ pub fn world_render_system(
             .flat_map(|area| {
                 seen_from_the_sheets(world_map.blocks.globes(), area.twin, area.radius)
                     .into_iter()
-                    .map(move |twin| (twin, area.radius))
+                    .map(move |twin| SentBox::around(twin, area.radius))
             }),
     );
     // The groups are shaded by how far they are from the player and the twins (`Shading`):
@@ -3475,7 +3509,7 @@ mod tests {
             ..default()
         };
         // Within reach: the cube from -1 to 1
-        let reach = (IVec3::ZERO, 1);
+        let reach = SentBox::around(IVec3::ZERO, 1);
         let requested = [IVec3::ZERO, IVec3::X];
         // The neighbours of the middle chunk above, below and on the sides are missing
         assert!(waiting
@@ -3506,11 +3540,21 @@ mod tests {
         // The stream pauses: a chunk that still waits is meshed as it is
         let lacking = IVec3::new(5, 0, 0);
         assert!(waiting
-            .ready(&blocks, &[(lacking, 1)], [lacking].into_iter(), start)
+            .ready(
+                &blocks,
+                &[SentBox::around(lacking, 1)],
+                [lacking].into_iter(),
+                start
+            )
             .is_empty());
         let later = start + STREAM_PAUSE;
         assert_eq!(
-            waiting.ready(&blocks, &[(lacking, 1)], iter::empty(), later),
+            waiting.ready(
+                &blocks,
+                &[SentBox::around(lacking, 1)],
+                iter::empty(),
+                later
+            ),
             vec![lacking]
         );
         assert!(waiting
@@ -3647,13 +3691,23 @@ mod tests {
             ..default()
         };
         assert!(waiting
-            .ready(&blocks, &[(IVec3::ZERO, 1)], [IVec3::ZERO].into_iter(), now)
+            .ready(
+                &blocks,
+                &[SentBox::around(IVec3::ZERO, 1)],
+                [IVec3::ZERO].into_iter(),
+                now
+            )
             .is_empty());
         assert_eq!(waiting.missing.get(&group_of(IVec3::ZERO)), Some(&gap));
         // The player went down: the chunk it waited for is out of reach, the rest is in
         let lower = IVec3::new(0, -1, 0);
         assert_eq!(
-            waiting.ready(&blocks, &[(lower, 1)], [IVec3::ZERO].into_iter(), now),
+            waiting.ready(
+                &blocks,
+                &[SentBox::around(lower, 1)],
+                [IVec3::ZERO].into_iter(),
+                now
+            ),
             vec![IVec3::ZERO]
         );
         assert!(waiting.missing.is_empty());
@@ -3670,7 +3724,7 @@ mod tests {
             ..default()
         };
         // Far beyond the player's reach, but in the area around the twin
-        let reaches = [(IVec3::ZERO, 2), (twin, 1)];
+        let reaches = [SentBox::around(IVec3::ZERO, 2), SentBox::around(twin, 1)];
         assert!(waiting
             .ready(&blocks, &reaches, [twin].into_iter(), now)
             .is_empty());
@@ -3679,6 +3733,31 @@ mod tests {
             waiting.ready(&blocks, &reaches[..1], [twin].into_iter(), now),
             vec![twin]
         );
+    }
+
+    #[test]
+    fn the_ground_under_a_player_high_over_it_waits_for_what_comes_with_it() {
+        let center = IVec3::new(0, GROUND_SEEN_FROM, 0);
+        let ground = IVec3::new(0, LOWEST_GROUND_CHUNK + 1, 0);
+        let mut blocks = ChunkMap::default();
+        blocks.insert_chunk(ground, Chunk::new());
+        let now = Instant::now();
+        let mut waiting = WaitingChunks {
+            last_arrival: Some(now),
+            ..default()
+        };
+        let sent = SentBox::of_player(center, MAX_VERTICAL_RENDER_DISTANCE);
+        assert!(waiting
+            .ready(&blocks, &[sent], [ground].into_iter(), now)
+            .is_empty());
+        // whatever comes over it, up to the top of what is sent, may end its wait
+        for y in ground.y..=center.y + MAX_VERTICAL_RENDER_DISTANCE {
+            assert_eq!(
+                waiting.woken_by(&Globes::default(), ground.with_y(y)),
+                vec![group_of(ground)],
+                "{y}"
+            );
+        }
     }
 
     #[test]
@@ -3691,7 +3770,12 @@ mod tests {
             ..default()
         };
         assert_eq!(
-            waiting.ready(&blocks, &[(IVec3::ZERO, 0)], [IVec3::ZERO].into_iter(), now),
+            waiting.ready(
+                &blocks,
+                &[SentBox::around(IVec3::ZERO, 0)],
+                [IVec3::ZERO].into_iter(),
+                now
+            ),
             vec![IVec3::ZERO]
         );
     }

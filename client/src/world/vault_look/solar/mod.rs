@@ -12,6 +12,8 @@ use crate::state::{GameSet, GameState};
 pub mod bake;
 pub mod ball;
 pub mod belt;
+pub mod near;
+pub mod palette;
 pub mod sky;
 pub mod sun;
 pub mod survey;
@@ -34,12 +36,14 @@ pub fn solar_look_plugin(app: &mut App) {
     ))
     .init_resource::<sky::SolarSky>()
     .init_resource::<ball::BallBakes>()
+    .init_resource::<near::NearLand>()
     .init_resource::<survey::Survey>()
     .add_systems(
         Update,
         (
             survey::survey_system,
             ball::bake_system,
+            near::near_land_system,
             ball::balls_system,
             belt::belt_system,
             sun::sun_system,
@@ -53,9 +57,11 @@ pub fn solar_look_plugin(app: &mut App) {
         OnExit(GameState::Game),
         |mut sky: ResMut<sky::SolarSky>,
          mut bakes: ResMut<ball::BallBakes>,
+         mut near: ResMut<near::NearLand>,
          mut survey: ResMut<survey::Survey>| {
             *sky = sky::SolarSky::default();
             *bakes = ball::BallBakes::default();
+            *near = near::NearLand::default();
             *survey = survey::Survey::default();
         },
     );
