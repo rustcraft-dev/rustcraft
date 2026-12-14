@@ -13,15 +13,17 @@
 #   - main (`git fetch` in the checkout) changes nothing of `VPS_PATHS` since `built`, the
 #     commit of the running images: a push of the client, the docs or the goldens alone deploys
 #     nothing;
-#   - the candidate is the commit of the newest run of the workflow CI on main that ended
-#     (cancelled runs, never started, are passed over); it must be newer than `built` and change
-#     something of `VPS_PATHS` since;
+#   - the candidate is the commit of the newest run of the workflow Check (check.yml) on main
+#     that ended (cancelled runs, never started, are passed over); it must be newer than `built`
+#     and change something of `VPS_PATHS` since;
 #   - it is not a commit an update failed on, nor one a rollback left, nor older than one of
 #     them (`autoupdate.rejected`): a newer commit, or an update from the game, goes past;
-#   - the CI passed on what the machine runs: the jobs and steps of `CI_STEPS` (`fmt`, `clippy`,
-#     `shared-server`; not the client's jobs); and the newest run of the workflows Hub and Docker
-#     Image at or before the candidate succeeded, when it is newer than `built` (they run only
-#     on the pushes that change their paths);
+#   - the job `ok` of that run passed: every job that the diff called for passed, the client's
+#     included (check.yml);
+#   - before check.yml (no run of Check newer than `built`), as it was: the candidate is that of
+#     the newest run of the workflow CI (ci.yml) that ended, and the CI passed on what the
+#     machine runs, the jobs and steps of `LEGACY_CI_STEPS`, and the newest run of the workflows
+#     of `LEGACY_PATH_WORKFLOWS` at or before the candidate succeeded when newer than `built`;
 #   - worlds run (`rustcraft-realm-*`) and the update restarts the hub, which stops them: it
 #     waits for them to stop (10 minutes after their last player left), up to
 #     AUTO_MAX_DEFER_HOURS (6; 0 waits forever), then goes on: their servers save as they stop.
@@ -37,7 +39,7 @@
 # Pause: `touch /var/lib/rustcraft-update/autoupdate.paused` (resume: `rm` it), or stop the
 # timer. Environment (/etc/default/rustcraft-update, as the updater's): REPO, BRANCH, REMOTE,
 # STATE, AUTO_MAX_DEFER_HOURS, GITHUB_REPO (rustcraft-dev/rustcraft), GITHUB_TOKEN (optional: the
-# API's 60 requests an hour without one are enough, a run asks 4 at most).
+# API's 60 requests an hour without one are enough, a run asks 2 at most, 5 before check.yml).
 set -euo pipefail
 
 repo=${REPO:-/srv/rustcraft-hub}
@@ -93,11 +95,16 @@ VPS_PATHS=(
     ':(exclude)ops/systemd/probe-status.sh' ':(exclude)ops/systemd/rustcraft-web-update.sh'
 )
 
-# The steps of `ci.yml` that check what the machine runs, as `job/step` (`job/*`: the whole
-# job). The client's jobs (`client-unit`, `client-e2e`) are not among them: a red client does not
-# hold the server back. A job or step renamed in ci.yml must be renamed here, or nothing deploys
-# (the log says which is missing).
-CI_STEPS=(
+# The workflow whose job `CHECK_JOB` must pass on a commit to deploy it: the verdict of every
+# job of check.yml that the commit's diff called for. Renaming it in check.yml means renaming it
+# here, or nothing deploys (the log says the job is missing).
+CHECK_WORKFLOW=check.yml
+CHECK_JOB=ok
+
+# Before check.yml: the steps of `ci.yml` that checked what the machine runs, as `job/step`
+# (`job/*`: the whole job), and the workflows that ran only on the pushes of their paths, whose
+# newest run must have succeeded. Read only for a commit that no run of Check checked.
+LEGACY_CI_STEPS=(
     'fmt/*'
     'clippy/Run clippy'
     'shared-server/Build the mods'
@@ -105,8 +112,7 @@ CI_STEPS=(
     'shared-server/Run the unit tests of the server'
     'shared-server/Run the integration tests of the server'
 )
-# The workflows that run only on the pushes of their paths, whose newest run must have succeeded.
-PATH_WORKFLOWS=(hub.yml docker-image.yml)
+LEGACY_PATH_WORKFLOWS=(hub.yml docker-image.yml)
 
 paused=$state/autoupdate.paused
 log=$state/autoupdate.log
@@ -154,16 +160,32 @@ api() {
 }
 
 # The runs of the workflow $1 on the branch, newest first: sha, status, conclusion, id.
+# Fails, silent, when the API does not answer or knows no such workflow (ci.yml once removed).
 runs_of() {
-    api "actions/workflows/$1/runs?branch=$branch&event=push&per_page=30" | python3 -c '
+    local body
+    body=$(api "actions/workflows/$1/runs?branch=$branch&event=push&per_page=30" 2> /dev/null) || return 1
+    python3 -c '
 import json, sys
 for run in json.load(sys.stdin)["workflow_runs"]:
     print(run["head_sha"], run["status"], run["conclusion"] or "-", run["id"])
-'
+' <<< "$body"
 }
 
-# `ok`, or the first of CI_STEPS that did not succeed in the run $1.
-ci_verdict() {
+# `ok` when the job CHECK_JOB of the run $1 of Check passed, or what it gave.
+check_verdict() {
+    api "actions/runs/$1/jobs?per_page=100" | python3 -c '
+import json, sys
+wanted = sys.argv[1]
+found = [job for job in json.load(sys.stdin)["jobs"] if job["name"] == wanted]
+if not found:
+    sys.exit(print(f"no job {wanted}"))
+result = found[0].get("conclusion")
+print("ok" if result == "success" else f"{wanted}: {result}")
+' "$CHECK_JOB"
+}
+
+# Before check.yml: `ok`, or the first of LEGACY_CI_STEPS that did not succeed in the run $1 of CI.
+legacy_ci_verdict() {
     api "actions/runs/$1/jobs?per_page=100" | python3 -c '
 import json, sys
 jobs = {job["name"]: job for job in json.load(sys.stdin)["jobs"]}
@@ -182,7 +204,7 @@ for wanted in sys.argv[1:]:
     if result != "success":
         sys.exit(print(f"{wanted}: {result}"))
 print("ok")
-' "${CI_STEPS[@]}"
+' "${LEGACY_CI_STEPS[@]}"
 }
 
 # The updater's status.json: id, state, kind, to, started_at, finished_at, reverted ("-" when
@@ -295,6 +317,23 @@ path_workflow() {
     echo ok
 }
 
+# The newest run of $1 (the lines of `runs_of`) that ended on a commit at or before $2: its
+# commit and its id; nothing when none did. Cancelled runs, never started, are passed over.
+newest_ended() {
+    local sha status conclusion id
+    while read -r sha status conclusion id; do
+        [[ -n $sha && $status == completed && $conclusion != cancelled && $conclusion != skipped ]] || continue
+        at_or_before "$sha" "$2" || continue
+        echo "$sha $id"
+        return
+    done <<< "$1"
+}
+
+# Whether $1 is a commit newer than $2 that changes what the machine runs.
+newer_for_machine() {
+    [[ -n $1 ]] && ! at_or_before "$1" "$2" && [[ -n $(vps_files "$2" "$1") ]]
+}
+
 request_update() {
     local commit=$1 id part
     id=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
@@ -360,19 +399,25 @@ main() {
         return
     fi
 
-    # the candidate: the newest commit the CI ended on
-    local runs sha status conclusion id candidate= ci_run=
-    if ! runs=$(runs_of ci.yml); then
-        once api api-error - "GitHub's API did not answer"
-        return
+    # the candidate: the newest commit Check ended on; before check.yml, the newest CI ended on
+    local check_runs legacy_runs candidate='' ci_run='' legacy=''
+    check_runs=$(runs_of "$CHECK_WORKFLOW") || check_runs=
+    read -r candidate ci_run < <(newest_ended "$check_runs" "$head") || true
+    if ! newer_for_machine "$candidate" "$built"; then
+        candidate='' ci_run=''
+        if legacy_runs=$(runs_of ci.yml); then
+            read -r candidate ci_run < <(newest_ended "$legacy_runs" "$head") || true
+            if newer_for_machine "$candidate" "$built"; then
+                legacy=1
+            else
+                candidate='' ci_run=''
+            fi
+        elif [[ -z $check_runs ]]; then
+            once api api-error - "GitHub's API did not answer"
+            return
+        fi
     fi
-    while read -r sha status conclusion id; do
-        [[ $status == completed && $conclusion != cancelled && $conclusion != skipped ]] || continue
-        at_or_before "$sha" "$head" || continue
-        candidate=$sha ci_run=$id
-        break
-    done <<< "$runs"
-    if [[ -z $candidate ]] || at_or_before "$candidate" "$built" || [[ -z $(vps_files "$built" "$candidate") ]]; then
+    if [[ -z $candidate ]]; then
         once "wait-ci $head" waiting "$head" "the CI has not ended on a commit newer than ${built:0:8} that changes the machine"
         return
     fi
@@ -384,16 +429,25 @@ main() {
     local verdict
     verdict=$(grep "^$ci_run " "$ci_cache" 2> /dev/null | cut -d' ' -f2- || true)
     if [[ -z $verdict ]]; then
-        verdict=$(ci_verdict "$ci_run") || verdict="the API did not answer"
+        if [[ -n $legacy ]]; then
+            verdict=$(legacy_ci_verdict "$ci_run") || verdict="the API did not answer"
+        else
+            verdict=$(check_verdict "$ci_run") || verdict="the API did not answer"
+        fi
         # only a success is kept: a failed job may be run again, in the same run
         [[ -n $dry_run || $verdict != ok ]] || printf '%s ok\n' "$ci_run" >> "$ci_cache"
     fi
     if [[ $verdict != ok ]]; then
-        once "ci $candidate $verdict" ci-red "$candidate" "the CI failed on the machine's side: $verdict"
+        if [[ -n $legacy ]]; then
+            once "ci $candidate $verdict" ci-red "$candidate" "the CI failed on the machine's side: $verdict"
+        else
+            once "ci $candidate $verdict" ci-red "$candidate" "Check failed: $verdict"
+        fi
         return
     fi
     local workflow
-    for workflow in "${PATH_WORKFLOWS[@]}"; do
+    for workflow in "${LEGACY_PATH_WORKFLOWS[@]}"; do
+        [[ -n $legacy ]] || break
         verdict=$(path_workflow "$candidate" "$workflow" "$built")
         if [[ $verdict == waiting ]]; then
             once "wait $workflow $candidate" waiting "$candidate" "$workflow has not ended"
