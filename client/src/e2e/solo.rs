@@ -484,8 +484,16 @@ fn a_long_name_stays_inside_its_card_at_800x600() {
     let pane = h.rect_of(&L::marker::<WorldDetail>());
     let pane_name = h.rect_of(&L::text(&name).within(L::marker::<WorldDetail>()));
     assert!(inside(pane, pane_name), "{pane_name:?} in {pane:?}");
-    // the name takes two lines of the pane: its buttons stay inside it
-    for action in ["worlds.play", "worlds.rename", "worlds.delete"] {
+    h.snapshot("solo_800x600");
+    // the name takes two lines of the pane: its buttons stay inside it, Rename, Configure and
+    // Delete side by side without overlapping
+    h.assert_layout_sane();
+    for action in [
+        "worlds.play",
+        "worlds.rename",
+        "solo.configure",
+        "worlds.delete",
+    ] {
         let button =
             h.rect_of(&L::role_lang(Role::Button, action).within(L::marker::<WorldDetail>()));
         assert!(inside(pane, button), "{action}: {button:?} in {pane:?}");

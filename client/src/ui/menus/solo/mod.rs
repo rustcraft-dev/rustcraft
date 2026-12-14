@@ -43,7 +43,7 @@ use crate::network::session::SessionEnd;
 use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
 use crate::ui::theme;
-use crate::ui::widgets::button::{button, label_size, ButtonVariant};
+use crate::ui::widgets::button::{button, label_size, small_button, ButtonVariant};
 use crate::ui::widgets::focus::ArrowNav;
 use crate::ui::widgets::hints::{Hint, HINT_BAR_HEIGHT};
 use crate::ui::widgets::list::{
@@ -190,7 +190,7 @@ impl ListHints for SoloHints {
 }
 
 /// The width of the detail pane.
-const DETAIL_WIDTH: f32 = 280.0;
+const DETAIL_WIDTH: f32 = 340.0;
 /// The side of the thumbnail of a card.
 const CARD_THUMBNAIL: f32 = 40.0;
 /// The side of the thumbnail of the detail pane.
@@ -421,7 +421,8 @@ fn spawn_detail_pane(commands: &mut Commands, body: Entity, font: &Handle<Font>)
             ChildOf(buttons),
         ))
         .queue(label_size(theme::font_m()));
-    // side by side under Play, which leaves a long name two lines of the pane at 800x600
+    // Rename, Configure and Delete side by side under Play, as in the mockup of Braise, which
+    // leaves a long name two lines of the pane at 800x600
     let pair = commands
         .spawn((
             Node {
@@ -434,11 +435,6 @@ fn spawn_detail_pane(commands: &mut Commands, body: Entity, font: &Handle<Font>)
     commands.spawn((
         button(tr("cloud.download"), ButtonVariant::Primary, font.clone()),
         WorldAction::Download,
-        ChildOf(buttons),
-    ));
-    commands.spawn((
-        button(tr("solo.configure"), ButtonVariant::Default, font.clone()),
-        WorldAction::Configure,
         ChildOf(buttons),
     ));
     for (label, action) in [
@@ -455,6 +451,7 @@ fn spawn_detail_pane(commands: &mut Commands, body: Entity, font: &Handle<Font>)
     // filled action
     for (label, action) in [
         (tr("worlds.rename"), WorldAction::Rename),
+        (tr("solo.configure"), WorldAction::Configure),
         (tr("worlds.delete"), WorldAction::Delete),
     ] {
         let variant = if matches!(action, WorldAction::Delete) {
@@ -462,13 +459,15 @@ fn spawn_detail_pane(commands: &mut Commands, body: Entity, font: &Handle<Font>)
         } else {
             ButtonVariant::Default
         };
+        let action_button = small_button(commands, label, variant, font);
         commands
-            .spawn((button(label, variant, font.clone()), action, ChildOf(pair)))
+            .entity(action_button)
+            .insert((action, ChildOf(pair)))
             .entry::<Node>()
             .and_modify(|mut node| {
-                // halves of the width, whatever their labels
+                // the room their labels need, then the rest shared out: three labels of the
+                // longest language fit the pane side by side
                 node.flex_grow = 1.0;
-                node.flex_basis = px(0);
             });
     }
     commands.spawn((
