@@ -96,7 +96,7 @@ fn main() {
                     "durability": a.durability(),
                 })),
                 "horseArmour": id.horse_armour(),
-                "spawns": id.spawned_mob().map(|m| format!("{m:?}")),
+                "spawns": id.spawned_mob().map(mob_id),
                 "fuelSeconds": fuel_ticks(id).map(|t| seconds(t as u32)),
                 "smeltsInto": smelting_result(id).map(|i| format!("{i:?}")),
                 "potion": id.potion().map(|p| json!({
@@ -174,17 +174,27 @@ fn main() {
         })
         .collect();
 
-    let mobs: Vec<Value> = MobKind::ALL
-        .iter()
+    // The kinds of the engine, then those of the packs (the Abyss, the mini-games...), which
+    // the content of every pack in assets/content defines
+    let content = shared::content::content();
+    let mobs: Vec<Value> = (0..content.mobs.len())
+        .filter_map(|index| content.mob_kind(index))
         .filter(|kind| !kind.is_projectile())
-        .map(|&kind| {
-            let key = format!("{kind:?}");
+        .map(|kind| {
+            let key = mob_id(kind);
             let size = kind.size();
+            let pack = kind.is_scripted();
+            let name = match kind.props().display.as_ref() {
+                Some(display) if pack => json!({ "en": display.en, "fr": display.fr }),
+                _ => tr(format!("mob.{key}")),
+            };
             json!({
                 "id": key,
-                "name": tr(format!("mob.{key}")),
+                "name": name,
+                "pack": pack.then(|| pack_of(&kind.name())),
                 "health": kind.health(),
-                "hostile": kind.is_hostile(),
+                // A pack kind is hostile when it hunts or strikes: the engine's list knows only its own
+                "hostile": kind.is_hostile() || (pack && (kind.hunt().is_some() || kind.strike().is_some())),
                 "aquatic": kind.is_aquatic(),
                 "boss": kind.is_boss(),
                 "villager": kind.is_villager(),
@@ -391,6 +401,30 @@ fn link_name(link: &Value, language: &str) -> Option<String> {
         }
         _ => None,
     }
+}
+
+/// The id of a kind of mob on the wiki: its variant for a kind of the engine (`GustOwl`), its
+/// name in the files in the same case for a kind of a pack (`abyss_wyvern` is `AbyssWyvern`), as
+/// the items of the packs are.
+fn mob_id(kind: MobKind) -> String {
+    if !kind.is_scripted() {
+        return format!("{kind:?}");
+    }
+    kind.name()
+        .split('_')
+        .map(|word| {
+            let mut chars = word.chars();
+            chars.next().map_or(String::new(), |first| {
+                first.to_uppercase().chain(chars).collect()
+            })
+        })
+        .collect()
+}
+
+/// The pack a kind of a pack comes from, by the first word of its name (`abyss_wyvern`,
+/// `bedwars_dragon`): the packs name their kinds so.
+fn pack_of(name: &str) -> String {
+    name.split('_').next().unwrap_or(name).to_string()
 }
 
 /// A speed or a distance of the game, an `f32`, as it is written in its code: `2.8`, not
