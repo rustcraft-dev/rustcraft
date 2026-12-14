@@ -26,7 +26,7 @@ use super::{
     BackButton, BookmarkBar, BrowserRequests, BrowserTitle, CatalogPart, CatalogSlot, CraftableNow,
     FillGridButton, ItemBrowserState, ItemCount, ItemView, MissingTint, RecentBar, RecipeCard,
     RecipeCards, RecipeNote, RecipePanel, RecipeSlot, RecipeStop, RecipeTab, RecipeTabChip,
-    TagCell, ViewedItem, ViewedItemCategory, ViewedItemName, OK_HI, OK_LO,
+    TagCell, ViewedItem, ViewedItemCategory, ViewedItemName,
 };
 use crate::ui::hud::codex::pages::{spawn_page, PageContext};
 use crate::ui::hud::codex::text::LinkHost;
@@ -48,10 +48,6 @@ use shared::GameFolderPaths;
 pub const CARD_CELL: f32 = 40.0;
 /// The gap between the cells of the grid of a card.
 const CARD_CELL_GAP: f32 = 3.0;
-/// The background of a card, a little lighter than the slots.
-const CARD: Color = Color::srgb_u8(0x17, 0x1A, 0x20);
-/// The dashes around an empty cell of a card.
-const DASH: Color = Color::srgb_u8(0x26, 0x2B, 0x34);
 /// The length of a dash, and how far a dash starts from the previous one.
 const DASH_LENGTH: f32 = 4.0;
 const DASH_PERIOD: f32 = 9.0;
@@ -63,8 +59,6 @@ pub const FILL_GRID: &str = "browser.fill_grid";
 fn fill_disabled_text() -> Color {
     theme::muted().with_alpha(theme::disabled_alpha() * 2.0)
 }
-/// The fill of an enabled `+ Fill grid` under the cursor, as the mockup.
-const OK_HOVER: Color = Color::srgb_u8(0x8F, 0xD8, 0x77);
 
 /// A text in the game font.
 fn label(text: &str, font: &Handle<Font>, size: f32, color: Color) -> impl Bundle {
@@ -104,12 +98,7 @@ fn small_button(text: &str, color: Color, font: &Handle<Font>) -> impl Bundle {
             ..default()
         },
         BackgroundColor(theme::raise()),
-        BorderColor {
-            top: theme::bevel_hi(),
-            left: theme::bevel_hi(),
-            bottom: theme::bevel_lo(),
-            right: theme::bevel_lo(),
-        },
+        theme::panel_border(),
         children![label(text, font, theme::font_s(), color)],
     )
 }
@@ -255,7 +244,7 @@ pub fn spawn_recipe_panel(
 fn dashes() -> impl Iterator<Item = (Node, BackgroundColor, Pickable)> {
     (0..5).flat_map(|index| {
         let along = px(index as f32 * DASH_PERIOD);
-        let dash = |node: Node| (node, BackgroundColor(DASH), Pickable::IGNORE);
+        let dash = |node: Node| (node, BackgroundColor(theme::line_soft()), Pickable::IGNORE);
         let (long, thin) = (px(DASH_LENGTH), px(theme::bevel_width()));
         [
             dash(Node {
@@ -381,7 +370,7 @@ fn spawn_card_frame(commands: &mut Commands, cards: Entity, name: String) -> (En
                 border: UiRect::all(px(theme::bevel_width())),
                 ..default()
             },
-            BackgroundColor(CARD),
+            BackgroundColor(theme::panel()),
             BorderColor {
                 top: theme::bevel_lo(),
                 left: theme::bevel_lo(),
@@ -997,9 +986,17 @@ pub fn style_fill_buttons(
                 fill_disabled_text(),
             )
         } else if hovered.get() {
-            (OK_HOVER, bevel(OK_HI, OK_LO), theme::panel())
+            (
+                theme::accent_hover(),
+                bevel(theme::accent_hi(), theme::accent_lo()),
+                theme::accent_text(),
+            )
         } else {
-            (theme::ok(), bevel(OK_HI, OK_LO), theme::panel())
+            (
+                theme::accent(),
+                bevel(theme::accent_hi(), theme::accent_lo()),
+                theme::accent_text(),
+            )
         };
         background.set_if_neq(BackgroundColor(fill));
         border.set_if_neq(edge);

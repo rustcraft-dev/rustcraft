@@ -799,10 +799,6 @@ pub fn style_chips(
     }
 }
 
-/// The light and dark edges of the bevel of the green chip and of `+ Fill grid`, as the mockup.
-pub const OK_HI: Color = Color::srgb_u8(0xAE, 0xE0, 0x9C);
-pub const OK_LO: Color = Color::srgb_u8(0x3F, 0x73, 0x30);
-
 /// The fill, the bevel and the text colour of a chip: chosen, in the accent or green, else
 /// raised, lighter under the cursor, with green text for the Craftable chip.
 fn chip_look(chosen: bool, green: bool, hovered: bool) -> (Color, BorderColor, Color) {
@@ -818,7 +814,11 @@ fn chip_look(chosen: bool, green: bool, hovered: bool) -> (Color, BorderColor, C
             bevel(theme::accent_hi(), theme::accent_lo()),
             theme::panel(),
         ),
-        (true, true) => (theme::ok(), bevel(OK_HI, OK_LO), theme::panel()),
+        (true, true) => (
+            theme::state_ok_ground(),
+            bevel(theme::ok(), theme::ok().darker(0.3)),
+            theme::ok_hover(),
+        ),
         (false, green) => (
             if hovered {
                 theme::raise_hover()

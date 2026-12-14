@@ -110,12 +110,8 @@ fn clouds_note(style: CloudStyle) -> &'static str {
     }
 }
 
-fn note_font(font: &Handle<Font>) -> TextFont {
-    TextFont {
-        font: font.clone().into(),
-        font_size: px(theme::font_s()).into(),
-        ..default()
-    }
+fn note_font(_font: &Handle<Font>) -> TextFont {
+    crate::ui::fonts::text_font(theme::font_s())
 }
 
 /// The options of the lighting, in the order of the control: smooth first.

@@ -292,12 +292,7 @@ pub fn spawn_settings_on(
                 ..default()
             },
             BackgroundColor(theme::panel()),
-            BorderColor {
-                top: theme::bevel_hi(),
-                left: theme::bevel_hi(),
-                bottom: theme::bevel_lo(),
-                right: theme::bevel_lo(),
-            },
+            theme::panel_border(),
             ChildOf(content),
         ))
         .id();

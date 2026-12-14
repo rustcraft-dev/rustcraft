@@ -83,7 +83,7 @@ fn ringed_cells(h: &mut Harness) -> Vec<u32> {
     let mut cells = h.world_mut().query::<(&InventoryCell, &Outline)>();
     cells
         .iter(h.world())
-        .filter(|(_, outline)| outline.color == theme::accent())
+        .filter(|(_, outline)| outline.color == theme::focus())
         .map(|(cell, _)| cell.id)
         .collect()
 }

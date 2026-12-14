@@ -572,11 +572,7 @@ pub(crate) fn spawn_pause_menu(commands: &mut Commands, context: &PauseContext) 
     let bench = context.bench.is_some();
     let room = context.room.as_ref().and_then(|room| room.0.as_ref());
     let font: Handle<Font> = assets.load(FONT_PATH);
-    let small = TextFont {
-        font: font.clone().into(),
-        font_size: px(theme::font_s()).into(),
-        ..default()
-    };
+    let small = crate::ui::fonts::text_font(theme::font_s());
     let root = commands
         .spawn((
             PauseMenu,
@@ -614,12 +610,7 @@ pub(crate) fn spawn_pause_menu(commands: &mut Commands, context: &PauseContext) 
                 ..default()
             },
             BackgroundColor(theme::panel()),
-            BorderColor {
-                top: theme::bevel_hi(),
-                left: theme::bevel_hi(),
-                bottom: theme::bevel_lo(),
-                right: theme::bevel_lo(),
-            },
+            theme::panel_border(),
             ChildOf(root),
         ))
         .id();
@@ -702,8 +693,14 @@ pub(crate) fn spawn_pause_menu(commands: &mut Commands, context: &PauseContext) 
             Some(room) if action == PauseButton::Ready => ready_label(room.ready),
             _ => action.label(),
         };
+        // back to the game is the one primary action of the panel
+        let variant = if action == PauseButton::BackToGame {
+            ButtonVariant::Primary
+        } else {
+            ButtonVariant::Default
+        };
         let mut entity = commands.spawn((
-            button(label, ButtonVariant::Default, font.clone()),
+            button(label, variant, font.clone()),
             action,
             observe(act_on_pause_button),
             ChildOf(column),

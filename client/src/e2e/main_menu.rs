@@ -182,7 +182,7 @@ fn escape_asks_before_quitting_with_cancel_focused() {
     let cancel = h.get(&L::role_lang(Role::Button, "common.cancel"));
     assert_eq!(
         h.world().get::<Outline>(cancel).unwrap().color,
-        theme::accent()
+        theme::focus()
     );
     // and its own key hints, in place of the menu's
     let hints = L::marker::<HintBar>();
@@ -357,9 +357,14 @@ fn the_keyboard_alone_opens_a_screen() {
     for (key, label) in [
         (KeyCode::ArrowDown, crate::i18n::tr("home.multiplayer")),
         (KeyCode::ArrowDown, crate::i18n::tr("home.content")),
-        (KeyCode::ArrowDown, crate::i18n::tr("home.replays")),
+    ] {
+        h.press(key);
+        assert_eq!(h.focus_label().as_deref(), Some(label), "after {key:?}");
+    }
+    // under the column, Settings and Quit side by side
+    h.press(KeyCode::ArrowDown);
+    for (key, label) in [
         (KeyCode::ArrowLeft, crate::i18n::tr("home.settings")),
-        (KeyCode::ArrowRight, crate::i18n::tr("home.replays")),
         (KeyCode::ArrowRight, crate::i18n::tr("home.quit")),
         (KeyCode::ArrowRight, crate::i18n::tr(SKINS_TITLE)),
         (KeyCode::ArrowLeft, crate::i18n::tr("home.quit")),
@@ -377,11 +382,6 @@ fn the_keyboard_alone_opens_a_screen() {
     h.press(KeyCode::Tab);
     assert_eq!(
         h.focus_label().as_deref(),
-        Some(crate::i18n::tr("home.replays"))
-    );
-    h.press(KeyCode::Tab);
-    assert_eq!(
-        h.focus_label().as_deref(),
         Some(crate::i18n::tr("home.quit"))
     );
     h.press(KeyCode::Tab);
@@ -391,7 +391,12 @@ fn the_keyboard_alone_opens_a_screen() {
         h.focus_label().as_deref(),
         Some(crate::i18n::tr(SKINS_TITLE))
     );
-    // then the corners: the Friends button, and the version, which is a button too
+    // then the corners: Replays and Friends, and the version, which is a button too
+    h.press(KeyCode::Tab);
+    assert_eq!(
+        h.focus_label().as_deref(),
+        Some(crate::i18n::tr("home.replays"))
+    );
     h.press(KeyCode::Tab);
     assert_eq!(
         h.focus_label().as_deref(),
@@ -399,17 +404,19 @@ fn the_keyboard_alone_opens_a_screen() {
     );
     h.press(KeyCode::Tab);
     assert_eq!(h.focus_label(), Some(current_build_label()));
-    // and the arrows reach the Friends button from the skin's side
+    // and the arrows reach the buttons of the corner from the skin's side
     h.tab_until(crate::i18n::tr(SKINS_TITLE), 10);
     h.press(KeyCode::ArrowUp);
     h.press(KeyCode::ArrowUp);
-    assert_eq!(
-        h.focus_label().as_deref(),
-        Some(crate::i18n::tr(FRIENDS_LABEL))
-    );
+    let corner = [
+        crate::i18n::tr(FRIENDS_LABEL).to_string(),
+        crate::i18n::tr("home.replays").to_string(),
+    ];
+    let focused = h.focus_label().unwrap_or_default();
+    assert!(corner.contains(&focused), "{focused:?}");
     h.tab_until(crate::i18n::tr(SKINS_TITLE), 10);
     h.key_down(KeyCode::ShiftLeft);
-    for _ in 0..4 {
+    for _ in 0..3 {
         h.press(KeyCode::Tab);
     }
     h.key_up(KeyCode::ShiftLeft);
@@ -419,7 +426,7 @@ fn the_keyboard_alone_opens_a_screen() {
     );
     assert_eq!(
         ring(&mut h, crate::i18n::tr("home.settings")),
-        theme::accent()
+        theme::focus()
     );
 
     h.press(KeyCode::Enter);

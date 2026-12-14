@@ -160,7 +160,7 @@ fn spawn_death_screen(
                 row_gap: px(theme::space_l()),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.35, 0.02, 0.0, 0.6)),
+            BackgroundColor(theme::danger_ground().with_alpha(0.72)),
             Visibility::Visible,
             // under the pause menu, which a player dying with it open closes first
             GlobalZIndex(4),
@@ -181,12 +181,8 @@ fn spawn_death_screen(
     if let Some(cause) = cause {
         commands.spawn((
             Text::new(cause),
-            TextFont {
-                font: font.clone().into(),
-                font_size: px(theme::font_l()).into(),
-                ..default()
-            },
-            TextColor(theme::text()),
+            crate::ui::fonts::text_font(theme::font_m()),
+            TextColor(theme::text_2()),
             TextShadow::default(),
             Node {
                 margin: UiRect::bottom(px(theme::space_xl())),

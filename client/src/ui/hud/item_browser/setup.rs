@@ -103,12 +103,7 @@ pub fn setup_item_browser(
                 ..default()
             },
             BackgroundColor(theme::panel()),
-            BorderColor {
-                top: theme::bevel_hi(),
-                left: theme::bevel_hi(),
-                bottom: theme::bevel_lo(),
-                right: theme::bevel_lo(),
-            },
+            theme::panel_border(),
             // A click outside it closes the drawer
             Hovered::default(),
             // The arrows move between its chips and its slots as they lie
@@ -290,12 +285,7 @@ fn spawn_handle(
             },
             UiTransform::from_translation(Val2::percent(0.0, -50.0)),
             BackgroundColor(theme::panel()),
-            BorderColor {
-                top: theme::bevel_hi(),
-                left: theme::bevel_hi(),
-                bottom: theme::bevel_lo(),
-                right: theme::bevel_lo(),
-            },
+            theme::panel_border(),
             Visibility::Hidden,
             ChildOf(bottom),
             children![
@@ -346,7 +336,7 @@ fn spawn_search_field(
             label: crate::i18n::tr(SEARCH_LABEL),
             placeholder: crate::i18n::tr(SEARCH_LABEL),
             max_characters: Some(SEARCH_MAX_CHARACTERS),
-            font: font.clone(),
+            font: crate::ui::fonts::TEXT_FONT,
             font_size: theme::font_s(),
             reserve_error: false,
         },
@@ -424,12 +414,7 @@ fn spawn_chips(
                     ..default()
                 },
                 BackgroundColor(theme::raise()),
-                BorderColor {
-                    top: theme::bevel_hi(),
-                    left: theme::bevel_hi(),
-                    bottom: theme::bevel_lo(),
-                    right: theme::bevel_lo(),
-                },
+                theme::panel_border(),
                 ChildOf(row),
                 children![label(name, font, theme::font_s(), theme::muted())],
             ))
@@ -451,12 +436,7 @@ fn spawn_chips(
                 ..default()
             },
             BackgroundColor(theme::raise()),
-            BorderColor {
-                top: theme::bevel_hi(),
-                left: theme::bevel_hi(),
-                bottom: theme::bevel_lo(),
-                right: theme::bevel_lo(),
-            },
+            theme::panel_border(),
             ChildOf(row),
             children![label(
                 crate::i18n::tr(CRAFTABLE_CHIP),
@@ -483,12 +463,7 @@ fn spawn_chips(
                 ..default()
             },
             BackgroundColor(theme::raise()),
-            BorderColor {
-                top: theme::bevel_hi(),
-                left: theme::bevel_hi(),
-                bottom: theme::bevel_lo(),
-                right: theme::bevel_lo(),
-            },
+            theme::panel_border(),
             ChildOf(row),
             children![label(&pack, font, theme::font_s(), theme::muted())],
         ))

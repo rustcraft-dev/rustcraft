@@ -698,15 +698,7 @@ pub fn style_inventory_panel(
         .is_ok_and(|(visibility, _)| *visibility == Visibility::Visible);
     lay_out_inventory_root(inventory_root.reborrow());
     let (background, border) = if is_open {
-        (
-            theme::panel(),
-            BorderColor {
-                top: theme::bevel_hi(),
-                left: theme::bevel_hi(),
-                bottom: theme::bevel_lo(),
-                right: theme::bevel_lo(),
-            },
-        )
+        (theme::panel(), theme::panel_border())
     } else {
         (Color::NONE, BorderColor::all(Color::NONE))
     };

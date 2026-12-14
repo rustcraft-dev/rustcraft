@@ -29,7 +29,7 @@ use crate::ui::assets::{load_font, load_title_image, MONO_FONT_PATH};
 use crate::ui::settings::InterfaceSettings;
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
-use crate::ui::widgets::corner_button::spawn_corner;
+use crate::ui::widgets::corner_button::{spawn_corner, spawn_corner_button};
 use crate::ui::widgets::dev_pill::spawn_dev_pill;
 use crate::ui::widgets::dialog::{spawn_dialog, Dialog, DialogClosed};
 use crate::ui::widgets::focus::{ArrowNav, FocusRing};
@@ -38,7 +38,7 @@ use crate::ui::widgets::hints::{hint_bar_of, Hint, HINT_BAR_HEIGHT};
 use crate::web::IS_WEB;
 
 /// The buttons of the main menu.
-#[derive(Component, Clone, Copy)]
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub enum MainMenuButton {
     Singleplayer,
     Multiplayer,
@@ -338,15 +338,12 @@ pub fn home_setup(
         .id();
     let pair_buttons = [
         (tr("home.settings"), MainMenuButton::Settings),
-        (tr("home.replays"), MainMenuButton::Replays),
         (tr("home.quit"), MainMenuButton::Quit),
     ];
     for (label, action) in pair_buttons
         .into_iter()
-        // a page saves no replay, and quits nothing
-        .filter(|(_, action)| {
-            !(IS_WEB && matches!(action, MainMenuButton::Quit | MainMenuButton::Replays))
-        })
+        // a page quits nothing
+        .filter(|(_, action)| !(IS_WEB && *action == MainMenuButton::Quit))
     {
         commands
             .spawn((
@@ -397,7 +394,16 @@ pub fn home_setup(
         ))
         .entry::<Node>()
         .and_modify(|mut node| node.align_self = AlignSelf::Stretch);
+    // Replays and Friends, the two ways out of the column, side by side in the corner
     let corner = spawn_corner(&mut commands, root);
+    // a page saves no replay
+    if !IS_WEB {
+        let replays = spawn_corner_button(&mut commands, corner, tr("home.replays"), font.clone());
+        commands.entity(replays.dot).despawn();
+        commands
+            .entity(replays.button)
+            .insert(MainMenuButton::Replays);
+    }
     spawn_friends_button(&mut commands, corner, font.clone());
     // a page has no bench: it runs no server
     if !IS_WEB

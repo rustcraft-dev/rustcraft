@@ -181,7 +181,7 @@ fn the_keyboard_alone_drives_the_pause_menu() {
     );
     // the arrows go down the buttons, by the Journal, to the settings
     h.press_until(KeyCode::ArrowDown, "settings.title", 8);
-    assert_eq!(h.focus_ring(), theme::accent());
+    assert_eq!(h.focus_ring(), theme::focus());
 
     // Enter opens the settings, and Escape gives the focus back to Settings
     h.press(KeyCode::Enter);
@@ -194,7 +194,7 @@ fn the_keyboard_alone_drives_the_pause_menu() {
         h.world().get::<PauseButton>(focused),
         Some(&PauseButton::Settings)
     );
-    assert_eq!(h.focus_ring(), theme::accent());
+    assert_eq!(h.focus_ring(), theme::focus());
     h.press(KeyCode::Enter);
     h.wait_for(&L::role_lang(Role::Tab, "settings.controls"), SCREEN);
     h.press(KeyCode::Escape);
@@ -209,7 +209,7 @@ fn the_keyboard_alone_drives_the_pause_menu() {
         Some(&PauseButton::Settings)
     );
     // closed by a key: the ring shows where Enter goes
-    assert_eq!(h.focus_ring(), theme::accent());
+    assert_eq!(h.focus_ring(), theme::focus());
 
     // Tab stays in the menu and goes through the small Save now and the Friends button; so
     // does a click beside its buttons

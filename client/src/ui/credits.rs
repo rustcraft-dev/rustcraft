@@ -181,7 +181,7 @@ pub fn spawn_credits(
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.03, 0.015, 0.01, 0.98)),
+            BackgroundColor(theme::side().with_alpha(0.98)),
             Visibility::Visible,
             // Over the death screen and the pause menu
             GlobalZIndex(20),

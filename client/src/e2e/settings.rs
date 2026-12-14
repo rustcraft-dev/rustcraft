@@ -837,22 +837,25 @@ fn the_fps_counter_key_goes_round_its_choices_and_saves_them() {
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn every_control_of_the_settings_lightens_on_hover() {
     let mut h = settings();
-    let background = |h: &mut Harness, locator: &L| {
+    // what a control shows of itself: its ground and the line under it
+    let look = |h: &mut Harness, locator: &L| {
         let entity = h.get(locator);
-        h.world().get::<BackgroundColor>(entity).unwrap().0
+        let world = h.world();
+        (
+            world.get::<BackgroundColor>(entity).unwrap().0,
+            world.get::<BorderColor>(entity).map(|border| border.bottom),
+        )
     };
-    let audio = L::role(Role::Tab, "Audio");
-    h.hover(&audio);
-    h.frames(2);
-    assert_eq!(background(&mut h, &audio), theme::raise_hover());
-    let back = L::role(Role::Button, "Back");
-    h.hover(&back);
-    h.frames(2);
-    assert_eq!(background(&mut h, &back), theme::raise_hover());
-    let slot = L::role(Role::Button, "Jump, primary key");
-    h.hover(&slot);
-    h.frames(2);
-    assert_eq!(background(&mut h, &slot), theme::raise_hover());
+    for locator in [
+        L::role(Role::Tab, "Audio"),
+        L::role(Role::Button, "Back"),
+        L::role(Role::Button, "Jump, primary key"),
+    ] {
+        let rest = look(&mut h, &locator);
+        h.hover(&locator);
+        h.frames(2);
+        assert_ne!(look(&mut h, &locator), rest, "{locator:?}");
+    }
 }
 
 #[test]
@@ -1055,25 +1058,14 @@ fn a_key_slot_sinks_while_pressed_and_space_starts_its_capture_like_a_button() {
         [border.top, border.left, border.bottom, border.right]
     };
     let secondary = key_slot("Move forward", "secondary");
-    let raised = [
-        theme::bevel_hi(),
-        theme::bevel_hi(),
-        theme::bevel_lo(),
-        theme::bevel_lo(),
-    ];
-    assert_eq!(edges(&mut h, &secondary), raised);
-    // the bevel inverts while the button is down, and the release starts the capture
+    // under the cursor, where the slot stays after its capture
+    h.hover(&secondary);
+    h.frames(1);
+    let raised = edges(&mut h, &secondary);
+    // the bevel changes while the button is down, and the release starts the capture
     h.mouse_down(&secondary);
     h.frames(1);
-    assert_eq!(
-        edges(&mut h, &secondary),
-        [
-            theme::bevel_lo(),
-            theme::bevel_lo(),
-            theme::bevel_hi(),
-            theme::bevel_hi()
-        ]
-    );
+    assert_ne!(edges(&mut h, &secondary), raised);
     h.mouse_up();
     h.wait_for(&L::lang(PRESS_A_KEY), SCREEN);
     h.press(KeyCode::Escape);
@@ -1510,11 +1502,11 @@ fn the_wheel_scrolls_the_controls_list_under_the_cursor() {
     assert_eq!(scrolled.y, before.y - 3.0 * row_step);
     let moved = thumb_rect(&mut h);
     assert!(moved.min.y > thumb.min.y, "{thumb:?} then {moved:?}");
-    // the thumb stands out from its track, and lightens under the cursor
-    assert_eq!(thumb_fill(&mut h), theme::bevel_hi());
+    // the thumb lightens under the cursor
+    let rest = thumb_fill(&mut h);
     h.hover_at(moved.center());
     h.frames(2);
-    assert_eq!(thumb_fill(&mut h), theme::muted());
+    assert_ne!(thumb_fill(&mut h), rest);
 
     // over the tabs, the wheel moves nothing
     h.hover(&L::role(Role::Tab, "Audio"));

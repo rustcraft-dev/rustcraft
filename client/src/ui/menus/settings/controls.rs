@@ -573,7 +573,7 @@ pub fn spawn_controls_tab(
             label: crate::i18n::tr(SEARCH_LABEL),
             placeholder: crate::i18n::tr(SEARCH_LABEL),
             max_characters: Some(32),
-            font: font.clone(),
+            font: crate::ui::fonts::TEXT_FONT,
             font_size: theme::font_s(),
             reserve_error: false,
         },
@@ -1079,6 +1079,8 @@ fn style_key_slots(
             BorderColor::all(theme::danger())
         } else if pressed {
             sunken_bevel()
+        } else if hovered.get() {
+            BorderColor::all(theme::line_hover())
         } else {
             raised_bevel()
         };

@@ -1,21 +1,15 @@
-//! The background of the menus: the dirt texture, darkened, tiled in big crisp texels, under a
-//! vignette; the main menu shows the panorama of a world instead (`panorama`).
+//! The background of the menus: the flat brown ground of Braise, lit a little from the top; the
+//! main menu shows the panorama of a world instead (`panorama`), darkened in brown.
 
 use bevy::prelude::*;
 
 use super::panorama::{PanoramaBackground, PanoramaTurns};
-use crate::ui::assets::BACKGROUND_IMAGE_PATH;
 use crate::ui::theme;
 use crate::ui::widgets::safe_area::KeepClear;
 
-/// The size of a texel of the dirt texture, in logical pixels. Bevy measures the tiles in the
-/// units of the scaled UI, so a texel covers `BACKGROUND_TEXEL_PX × UiScale` physical pixels: a
-/// whole number at every scale, with no system to keep it so.
-pub const BACKGROUND_TEXEL_PX: f32 = 4.0;
-
-/// A background over the whole window: the darkened dirt, and a vignette over it. Spawn the
+/// A background over the whole window: the flat ground, a little lighter at the top. Spawn the
 /// screen's content as its children.
-pub fn menu_background(assets: &AssetServer) -> impl Bundle {
+pub fn menu_background(_assets: &AssetServer) -> impl Bundle {
     (
         Node {
             width: percent(100),
@@ -23,13 +17,13 @@ pub fn menu_background(assets: &AssetServer) -> impl Bundle {
             ..default()
         },
         KeepClear::Content,
-        children![dirt(assets), vignette()],
+        children![ground()],
     )
 }
 
-/// The darkened dirt. On a node of its own: an image stops at the borders of its node, which the
-/// screen leaves beside a notch.
-fn dirt(assets: &AssetServer) -> impl Bundle {
+/// The flat ground of the menus. On a node of its own: it stops at the borders of its node, which
+/// the screen leaves beside a notch.
+fn ground() -> impl Bundle {
     (
         Node {
             position_type: PositionType::Absolute,
@@ -37,16 +31,16 @@ fn dirt(assets: &AssetServer) -> impl Bundle {
             height: percent(100),
             ..default()
         },
-        ImageNode {
-            image: assets.load(BACKGROUND_IMAGE_PATH),
-            color: theme::dirt_tint(),
-            image_mode: NodeImageMode::Tiled {
-                tile_x: true,
-                tile_y: true,
-                stretch_value: BACKGROUND_TEXEL_PX,
-            },
+        BackgroundColor(theme::ground()),
+        BackgroundGradient::from(RadialGradient {
+            position: UiPosition::TOP,
+            shape: RadialGradientShape::FarthestCorner,
+            stops: vec![
+                ColorStop::percent(theme::raise(), 0),
+                ColorStop::percent(theme::ground(), 60),
+            ],
             ..default()
-        },
+        }),
         KeepClear::Beneath,
         Pickable::IGNORE,
     )
@@ -69,7 +63,8 @@ pub fn panorama_background() -> impl Bundle {
     )
 }
 
-/// The vignette, darker toward the edges of the window.
+/// The vignette over the panorama: the whole of it darkened in brown, more toward the edges of
+/// the window, so that the logo and the buttons read over any world.
 fn vignette() -> impl Bundle {
     (
         Node {
@@ -79,9 +74,11 @@ fn vignette() -> impl Bundle {
             ..default()
         },
         BackgroundGradient::from(RadialGradient {
+            position: UiPosition::anchor(Vec2::new(0.0, -0.08)),
             stops: vec![
-                ColorStop::percent(Color::NONE, 45),
-                ColorStop::percent(theme::bevel_lo().with_alpha(0.85), 100),
+                ColorStop::percent(theme::ground().with_alpha(0.3), 0),
+                ColorStop::percent(theme::ground().with_alpha(0.65), 70),
+                ColorStop::percent(theme::ground().with_alpha(0.93), 100),
             ],
             ..default()
         }),

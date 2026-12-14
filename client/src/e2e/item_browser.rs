@@ -520,7 +520,7 @@ fn the_keyboard_reaches_the_item_browser_and_typing_in_it_moves_nothing() {
     assert_eq!(focused(&h), Some(oak_planks));
     assert_eq!(
         h.world().get::<Outline>(oak_planks).unwrap().color,
-        theme::accent()
+        theme::focus()
     );
     h.wait_for(
         &L::text(item_name(ItemId::OakPlanks)).within(L::marker::<TooltipRoot>()),
