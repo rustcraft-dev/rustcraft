@@ -6,9 +6,8 @@
 use egui::{pos2, vec2, Rect, RichText, Sense, Ui, UiBuilder};
 
 use super::{
-    assets::{self, Picture},
     motion,
-    play::{gradient, headline},
+    play::headline,
     shell::GUTTER,
     theme::{self, c},
     widgets::{self, Button, Tone},
@@ -25,13 +24,6 @@ const READ_WIDTH: f32 = 760.0;
 /// The width of the contents beside a version's notes, and the narrowest page that has them.
 const CONTENTS: f32 = 200.0;
 const CONTENTS_FROM: f32 = 860.0;
-
-/// The cards of a grid: how many go in a row of `width`, and how wide each is.
-pub fn grid_columns(width: f32, smallest: f32, gap: f32) -> (usize, f32) {
-    let columns = (((width + gap) / (smallest + gap)).floor() as usize).max(1);
-    let card = (width - gap * (columns as f32 - 1.0)) / columns as f32;
-    (columns, card)
-}
 
 fn channel_pill(app: &App, ui: &mut Ui, channel: Channel) {
     match channel {
@@ -212,6 +204,7 @@ fn empty(app: &App, ui: &mut Ui, rows: usize, height: f32) {
 
 /// The Patch notes tab, over `rect`.
 pub fn patch_notes(app: &mut App, ui: &mut Ui, rect: Rect) {
+    app.saw_news();
     let builds = with_notes(app);
     if let Some(build) = app
         .notes_open
@@ -709,192 +702,6 @@ fn notes_body(
     }
 }
 
-/// The News page: the stable versions only. The newest in large, its picture across the page;
-/// the ones before in a grid of smaller cards. A card opens the version's patch notes.
-pub fn page(app: &mut App, ui: &mut Ui) {
-    let t = app.t;
-    let ctx = ui.ctx().clone();
-    ui.label(theme::heading(t.nav_news));
-    ui.add_space(16.0);
-    app.saw_news();
-    let builds: Vec<Build> = with_notes(app)
-        .into_iter()
-        .filter(|b| b.channel == Channel::Stable)
-        .take(7)
-        .collect();
-    let width = ui.available_width().min(1200.0);
-    if builds.is_empty() {
-        if app.index_loading() && app.index.is_none() {
-            let (rect, _) = ui.allocate_exact_size(vec2(width, 320.0), Sense::hover());
-            widgets::skeleton(ui, rect);
-        } else if app.index.is_some() {
-            ui.label(theme::muted(t.no_stable_yet));
-        } else {
-            empty(app, ui, 1, 320.0);
-        }
-        return;
-    }
-    let mut open = None;
-    let hero_height = (width * 0.36).clamp(260.0, 400.0);
-    if card(app, ui, &ctx, &builds[0], vec2(width, hero_height), 0, true) {
-        open = Some(builds[0].version.clone());
-    }
-    if builds.len() > 1 {
-        ui.add_space(24.0);
-        ui.label(
-            RichText::new(t.news_earlier)
-                .font(theme::display_font(18.0))
-                .color(c::FG_STRONG),
-        );
-        ui.add_space(8.0);
-        let gap = 16.0;
-        let (columns, card_width) = grid_columns(width, 280.0, gap);
-        for (r, row) in builds[1..].chunks(columns).enumerate() {
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = gap;
-                for (n, build) in row.iter().enumerate() {
-                    let picture = 1 + r * columns + n;
-                    if card(
-                        app,
-                        ui,
-                        &ctx,
-                        build,
-                        vec2(card_width, 248.0),
-                        picture,
-                        false,
-                    ) {
-                        open = Some(build.version.clone());
-                    }
-                }
-            });
-            ui.add_space(gap);
-        }
-    }
-    if let Some(version) = open {
-        app.open_notes(&version);
-    }
-}
-
-/// A card of the News: its picture, zooming a little under the pointer, over its title, date and
-/// first points. `large` for the newest. The whole card opens the notes.
-fn card(
-    app: &mut App,
-    ui: &mut Ui,
-    ctx: &egui::Context,
-    build: &Build,
-    size: egui::Vec2,
-    picture: usize,
-    large: bool,
-) -> bool {
-    let t = app.t;
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, title_of(app, build)));
-    if !ui.is_rect_visible(rect) {
-        return false;
-    }
-    let hover = motion::hover(ctx, response.id, response.hovered());
-    let painter = ui.painter();
-    painter.rect_filled(rect, 0.0, c::SURFACE);
-    let image = if large {
-        rect.shrink(2.0)
-    } else {
-        Rect::from_min_size(rect.min + vec2(2.0, 2.0), vec2(rect.width() - 4.0, 128.0))
-    };
-    // The picture grows by a few hundredths under the pointer, within its frame
-    let grown = image.expand2(image.size() * 0.03 * hover);
-    // Children that take no room in the row: the card took it
-    {
-        let mut child = ui.new_child(UiBuilder::new().max_rect(image));
-        child.set_clip_rect(image.intersect(ui.clip_rect()));
-        assets::cover(&child, Picture::ALL[picture % Picture::ALL.len()], grown);
-    }
-    let stops: &[(f32, f32)] = if large {
-        &[(0.0, 0.1), (0.45, 0.2), (1.0, 0.95)]
-    } else {
-        &[(0.0, 0.0), (0.6, 0.1), (1.0, 0.85)]
-    };
-    gradient(ui.painter(), image, c::SURFACE, stops);
-    let text = if large {
-        Rect::from_min_max(
-            pos2(rect.left() + 32.0, rect.top() + rect.height() * 0.4),
-            rect.max - vec2(32.0, 24.0),
-        )
-    } else {
-        Rect::from_min_max(
-            pos2(rect.left() + 16.0, image.bottom() - 24.0),
-            rect.max - vec2(16.0, 16.0),
-        )
-    };
-    let notes = app.notes_of(ctx, build).cloned();
-    {
-        let ui = &mut ui.new_child(
-            UiBuilder::new()
-                .max_rect(text)
-                .layout(egui::Layout::bottom_up(egui::Align::Min)),
-        );
-        {
-            ui.set_clip_rect(text.intersect(ui.clip_rect()));
-            ui.spacing_mut().item_spacing.y = 8.0;
-            // Bottom up: the points first
-            match &notes {
-                Some(Ok(notes)) => {
-                    let lines = headlines(notes, if large { 3 } else { 2 });
-                    for line in lines.iter().rev() {
-                        ui.add(
-                            egui::Label::new(RichText::new(line).color(c::FG_2).size(if large {
-                                14.0
-                            } else {
-                                13.0
-                            }))
-                            .truncate(),
-                        );
-                    }
-                }
-                Some(Err(_)) => {}
-                None => {
-                    for _ in 0..2 {
-                        let (bar, _) = ui.allocate_exact_size(
-                            vec2(ui.available_width() * 0.8, 12.0),
-                            Sense::hover(),
-                        );
-                        widgets::skeleton(ui, bar);
-                    }
-                }
-            }
-            ui.add(
-                egui::Label::new(
-                    RichText::new(title_of(app, build))
-                        .font(theme::display_font(if large { 32.0 } else { 18.0 }))
-                        .color(c::FG_STRONG),
-                )
-                .truncate(),
-            );
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                if large {
-                    widgets::pill(ui, t.news_latest, Tone::Accent);
-                }
-                built(app, ui, build, |s| {
-                    RichText::new(s).color(c::FG_2).size(12.5)
-                });
-            });
-        }
-    }
-    let painter = ui.painter();
-    painter.rect_stroke(
-        rect,
-        0.0,
-        egui::Stroke::new(2.0, motion::mix(c::LINE, c::LINE_HOVER, hover)),
-        egui::StrokeKind::Inside,
-    );
-    widgets::focus_ring(ui, rect, &response);
-    if large {
-        super::snapshots::mark(ctx, "news-card", rect.center());
-    }
-    response.clicked()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -909,18 +716,6 @@ mod tests {
         let (lead, details) = split_item("A well-made point");
         assert_eq!(lead, "A well-made point");
         assert!(details.is_empty());
-    }
-
-    #[test]
-    fn a_grid_of_cards_never_spills_out_of_its_width() {
-        for width in [200.0, 640.0, 960.0, 1064.0, 1800.0] {
-            let (columns, card) = grid_columns(width, 250.0, 16.0);
-            assert!(columns >= 1);
-            let used = columns as f32 * card + (columns as f32 - 1.0) * 16.0;
-            assert!(used <= width + 0.5, "{width}: {used}");
-            // A card is never narrower than asked, unless one alone does not fit
-            assert!(card >= 250.0 || columns == 1);
-        }
     }
 
     const NOTES: &str = "Intro.\n\n## New\n\n### Abyss\n\n- Falls are real water.\n- Swifts nest in cliffs.\n\n## Fixes\n\n- A crash on start.\n\n## Balance\n\n- Bows draw slower.\n";

@@ -1081,7 +1081,7 @@ pub fn slot(painter: &Painter, rect: Rect, icon: BlockIcon) {
 /// A glyph of 8 × 8 pixels for the side bar: `#` is painted.
 pub type Glyph = [&'static str; 8];
 
-pub const GLYPH_NEWS: Glyph = [
+pub const GLYPH_WIKI: Glyph = [
     "########", "#......#", "#.####.#", "#......#", "#.####.#", "#.###..#", "#......#", "########",
 ];
 pub const GLYPH_SETTINGS: Glyph = [

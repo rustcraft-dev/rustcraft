@@ -56,12 +56,8 @@ impl Picture {
 /// Width over height of every picture.
 const ASPECT: f32 = 16.0 / 9.0;
 
-/// Draws `picture` over `rect`, cropped to fill it.
-pub fn cover(ui: &egui::Ui, picture: Picture, rect: egui::Rect) {
-    cover_with(ui, picture, rect, 1.0, 1.0);
-}
-
-/// As [`cover`], `zoom` times closer (1 or more, towards the middle) and at `opacity`.
+/// Draws `picture` over `rect`, cropped to fill it, `zoom` times closer (1 or more, towards the
+/// middle) and at `opacity`.
 pub fn cover_with(ui: &egui::Ui, picture: Picture, rect: egui::Rect, zoom: f32, opacity: f32) {
     use egui::{Pos2, Rect};
     let wanted = rect.width() / rect.height().max(1.0);

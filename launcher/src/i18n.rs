@@ -22,11 +22,11 @@ macro_rules! texts {
 
 texts! {
     launcher: "Launcher", "Launcher";
-    nav_news: "What's new", "Nouveautés";
+    nav_wiki: "Wiki ↗", "Wiki ↗";
     nav_settings: "Settings", "Réglages";
     tab_play: "Play", "Jouer";
     tab_installations: "Installations", "Installations";
-    tab_patch_notes: "Patch notes", "Notes de version";
+    tab_patch_notes: "Release notes", "Notes de version";
     account_signed_in: "Rustcraft account", "Compte Rustcraft";
     not_signed_in: "Not signed in", "Non connecté";
     friends_open_hint: "Your friends, their requests and the players blocked", "Tes amis, leurs demandes et les joueurs bloqués";
@@ -62,7 +62,7 @@ texts! {
     stage_unpack: "Unpacking", "Décompression";
     cancel: "Cancel", "Annuler";
     resumes_later: "An interrupted download resumes where it stopped.", "Un téléchargement interrompu reprend où il s'était arrêté.";
-    read_patch_notes: "Read the patch notes", "Lire les notes de version";
+    read_patch_notes: "Read the release notes", "Lire les notes de version";
     manage_installations: "Manage installations", "Gérer les installations";
     channel_stable: "Stable", "Stable";
     channel_nightly: "Nightly", "Nightly";
@@ -117,7 +117,7 @@ texts! {
     create: "Create", "Créer";
     worlds_copied: "{} worlds copied", "{} mondes copiés";
     copy_failed: "Copy failed", "La copie a échoué";
-    all_patch_notes: "← All patch notes", "← Toutes les notes";
+    all_patch_notes: "← All release notes", "← Toutes les notes";
     newer: "Newer →", "Plus récente →";
     older: "← Older", "← Plus ancienne";
     news_of_nightly: "What's new in the nightly of {}", "Nouveautés de la nightly du {}";
@@ -135,7 +135,7 @@ texts! {
     show_nightly: "Show nightly builds", "Afficher les nightlies";
     reduced_motion: "Reduced animations", "Animations réduites";
     reduced_motion_hint: "Buttons, pages and windows change at once, without transitions.", "Les boutons, pages et fenêtres changent d'un coup, sans transition.";
-    show_nightly_hint: "In the patch notes and the versions of an installation.", "Dans les notes de version et les versions d'une installation.";
+    show_nightly_hint: "In the release notes and the versions of an installation.", "Dans les notes de version et les versions d'une installation.";
     launcher_folder: "Launcher folder", "Dossier du launcher";
     open: "Open", "Ouvrir";
     fonts_credit: "Fonts: Pixelify Sans and Rubik, under the SIL Open Font License.", "Polices : Pixelify Sans et Rubik, sous licence SIL Open Font License.";
@@ -374,10 +374,8 @@ texts! {
     install_version: "Install", "Installer";
     play_version: "Play", "Jouer";
     contents: "Contents", "Sommaire";
-    news_latest: "Latest version", "Dernière version";
-    news_earlier: "Earlier versions", "Versions précédentes";
-    no_stable_yet: "No stable version yet: the nightlies are in the patch notes.", "Pas encore de version stable : les nightlies sont dans les notes de version.";
     new_badge: "New", "Nouveau";
+    official_network: "Official network: {} online, {} games", "Réseau officiel : {} en ligne, {} parties";
     after_launch: "When the game starts", "Au lancement du jeu";
     after_keep: "Stay open", "Rester ouvert";
     after_minimize: "Minimize", "Réduire";

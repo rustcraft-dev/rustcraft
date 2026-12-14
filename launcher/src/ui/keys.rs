@@ -139,7 +139,7 @@ mod tests {
         for tab in [Tab::Installations, Tab::PatchNotes] {
             assert_eq!(command(at(Page::Game, tab), false), None);
         }
-        for page in [Page::News, Page::Settings, Page::Account] {
+        for page in [Page::Settings, Page::Account] {
             assert_eq!(command(at(page, Tab::Play), false), None);
         }
     }
@@ -147,7 +147,7 @@ mod tests {
     #[test]
     fn escape_goes_back_and_never_leaves_the_play_tab() {
         assert_eq!(command(at(Page::Game, Tab::Play), true), None);
-        for page in [Page::News, Page::Settings, Page::Account] {
+        for page in [Page::Settings, Page::Account] {
             assert_eq!(command(at(page, Tab::Play), true), Some(Command::Home));
         }
         assert_eq!(

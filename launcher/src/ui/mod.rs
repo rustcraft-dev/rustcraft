@@ -65,7 +65,6 @@ impl<T: Send + 'static> Job<T> {
 pub enum Page {
     /// The game, with its tabs.
     Game,
-    News,
     Settings,
     /// The account page, opened by the account at the top of the side bar.
     Account,

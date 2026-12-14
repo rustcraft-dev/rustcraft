@@ -20,8 +20,11 @@ friends, What's new, Settings), and over every page the game's header with three
 lead back to the game from any page: Play (a picture of the game, the installation to play
 and the big button, or the download under way),
 Installations (a list to search, sort and filter, and the form that makes or changes one) and
-Patch notes (a card per version, then its notes). Its look is the web admin's (`web/admin`):
-the Brasier palette in `src/ui/theme.rs`, the admin's bevelled buttons and pills in
+Release notes (the versions of the game and of the launcher, a mark on the tab while a stable
+version is unread, then its notes); the side bar ends with the wiki, a link to
+rustcraft.dev/wiki/, and the settings. Over the picture of Play, a pill tells how many players
+and games the official network has. Its look is Braise, the design system of every product
+(`assets/ui/braise.toml`): the palette in `src/ui/theme.rs`, the admin's bevelled buttons and pills in
 `src/ui/widgets.rs`, and its fonts, Pixelify Sans and Rubik (`assets/fonts/`, SIL Open Font
 License), cut to the Latin letters.
 

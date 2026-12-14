@@ -275,6 +275,7 @@ pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
         ),
     );
     backdrop_dashes(app, ui, hero);
+    network_chip(app, ui, hero);
     ui.scope_builder(
         UiBuilder::new()
             .max_rect(teaser)
@@ -308,6 +309,45 @@ pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
             &installation,
         ),
     }
+}
+
+/// How busy the official network is, in the top right corner of the picture: once the hub
+/// answered, never a guess.
+fn network_chip(app: &App, ui: &mut Ui, hero: Rect) {
+    let Some(network) = app.official.as_ref().and_then(|o| o.network.as_ref()) else {
+        return;
+    };
+    let text = fill(
+        app.t.official_network,
+        &[&network.players.to_string(), &network.games.to_string()],
+    );
+    let painter = ui.painter();
+    let galley = painter.layout_no_wrap(text, theme::body_font(13.0), c::FG);
+    let size = vec2(
+        10.0 + 8.0 + 8.0 + galley.size().x + 10.0,
+        galley.size().y + 12.0,
+    );
+    let rect = Rect::from_min_size(pos2(hero.right() - 20.0 - size.x, hero.top() + 18.0), size);
+    painter.rect_filled(rect, 0.0, theme::alpha(c::BG, 0.85));
+    painter.rect_stroke(
+        rect,
+        0.0,
+        egui::Stroke::new(2.0, c::LINE),
+        egui::StrokeKind::Inside,
+    );
+    painter.rect_filled(
+        Rect::from_min_size(
+            pos2(rect.left() + 10.0, rect.center().y - 4.0),
+            vec2(8.0, 8.0),
+        ),
+        0.0,
+        c::OK_DOT,
+    );
+    painter.galley(
+        pos2(rect.left() + 26.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        c::FG,
+    );
 }
 
 /// The room between the selector and the slot of the big button.
@@ -666,15 +706,16 @@ fn play_button(app: &mut App, ui: &mut Ui, rect: Rect, installation: &Installati
         Action::Playing if minutes == 0 => t.playing.to_string(),
         Action::Playing => fill(t.playing_for, &[&minutes.to_string()]),
     };
-    let under = matches!(action, Action::Install | Action::Update)
-        .then(|| {
-            version
-                .as_deref()
-                .and_then(|v| app.build(v))
-                .and_then(|b| b.file().map(|f| f.size))
-                .map(|size| fill(t.size_to_download, &[&theme::size(size, app.french())]))
-        })
-        .flatten();
+    let under = match action {
+        Action::Install | Action::Update => version
+            .as_deref()
+            .and_then(|v| app.build(v))
+            .and_then(|b| b.file().map(|f| f.size))
+            .map(|size| fill(t.size_to_download, &[&theme::size(size, app.french())])),
+        // The version it plays, under JOUER
+        Action::Play => version.as_deref().map(version_label),
+        _ => None,
+    };
     let enabled = !matches!(action, Action::Playing | Action::Launching);
     let response = ui.interact(
         rect,

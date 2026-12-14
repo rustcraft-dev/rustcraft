@@ -9,12 +9,24 @@ pub const HUB_URL: &str = "https://hub.rustcraft.dev";
 /// Reads the status of another hub: a test, or a hub of one's own.
 pub const HUB_VARIABLE: &str = "RUSTCRAFT_LAUNCHER_HUB";
 
-/// What the launcher reads of the status: the rest (players, games, season) is the site's.
+/// What the launcher reads of the status: the version the server speaks, and how busy the
+/// network is for the pill of the Play tab. The rest (the season) is the site's.
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct Official {
     /// Missing from a hub older than the launcher: the version is then unknown.
     #[serde(default)]
     pub version: Option<Version>,
+    #[serde(default)]
+    pub network: Option<Network>,
+}
+
+/// The players online and the games under way on the official network.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Network {
+    #[serde(default)]
+    pub players: u32,
+    #[serde(default)]
+    pub games: u32,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -60,5 +72,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(new.protocol_hash(), Some(0x1b9bec6e9ab5d655));
+        let network = new.network.expect("the network of the status");
+        assert!(network.players > network.games);
     }
 }

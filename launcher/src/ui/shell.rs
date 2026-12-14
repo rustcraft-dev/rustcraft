@@ -64,7 +64,6 @@ pub fn window(app: &mut App, ui: &mut Ui) {
                     ui.multiply_opacity(t);
                     match app.page {
                         Page::Game => game(app, ui, body),
-                        Page::News => padded(ui, body, |ui| news::page(app, ui)),
                         Page::Settings => padded(ui, body, |ui| settings::page(app, ui)),
                         Page::Account => padded(ui, body, |ui| account_page::page(app, ui)),
                     }
@@ -165,7 +164,20 @@ fn header(app: &mut App, ui: &mut Ui, rect: Rect) -> Rect {
                 (Tab::Installations, t.tab_installations),
                 (Tab::PatchNotes, t.tab_patch_notes),
             ] {
-                if widgets::tab(ui, label, game && app.tab == tab).clicked() {
+                let active = game && app.tab == tab;
+                // A stable version not seen yet marks the tab of the notes until they are read
+                let mark = tab == Tab::PatchNotes && !active && app.news_unseen();
+                let response = widgets::tab(ui, label, active);
+                if mark {
+                    let at = pos2(response.rect.right() + 9.0, response.rect.center().y);
+                    widgets::new_mark(ui.painter(), at);
+                }
+                let response = if mark {
+                    widgets::tip(response, t.new_badge)
+                } else {
+                    response
+                };
+                if response.clicked() {
                     // Installations clicked again: an installation's page goes back to the list
                     if game && app.tab == Tab::Installations && tab == Tab::Installations {
                         installations::close_unchanged(&mut app.form);
@@ -197,13 +209,15 @@ fn game(app: &mut App, ui: &mut Ui, body: Rect) {
     }
 }
 
+/// The wiki, at the bottom of the side bar.
+const WIKI_URL: &str = "https://rustcraft.dev/wiki/";
+
 /// A row of the side bar: an icon, a name, chosen or not.
 fn nav_row(
     ui: &mut Ui,
     icon: impl FnOnce(&egui::Painter, Rect),
     label: &str,
     active: bool,
-    mark: bool,
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, active, label));
@@ -240,10 +254,6 @@ fn nav_row(
             motion::mix(c::FG_2, c::FG_STRONG, hover)
         },
     );
-    // Something new behind it: a square at the right
-    if mark {
-        widgets::new_mark(painter, pos2(rect.right() - 16.0, rect.center().y));
-    }
     widgets::focus_ring(ui, rect, &response);
     response
 }
@@ -275,31 +285,29 @@ fn sidebar(app: &mut App, ui: &mut Ui, rect: Rect) {
 
     ui.scope_builder(UiBuilder::new().max_rect(bottom), |ui| {
         ui.spacing_mut().item_spacing.y = 3.0;
-        let news_unseen = app.news_unseen();
-        for (page, glyph, label) in [
-            (Page::News, &widgets::GLYPH_NEWS, t.nav_news),
-            (Page::Settings, &widgets::GLYPH_SETTINGS, t.nav_settings),
-        ] {
-            let active = app.page == page;
-            let mark = page == Page::News && news_unseen && !active;
-            let row = nav_row(
-                ui,
-                |p, r| {
-                    widgets::paint_glyph(p, r, glyph, if active { c::FG_STRONG } else { c::MUTED })
-                },
-                label,
-                active,
-                mark,
-            );
-            let row = if mark {
-                widgets::tip(row, t.new_badge)
-            } else {
-                row
-            };
-            if row.clicked() {
-                app.page = page;
-                close_sign_in(app);
-            }
+        // The wiki opens in the browser: a link, never a page of the launcher
+        let wiki = nav_row(
+            ui,
+            |p, r| widgets::paint_glyph(p, r, &widgets::GLYPH_WIKI, c::MUTED),
+            t.nav_wiki,
+            false,
+        );
+        if widgets::tip(wiki, WIKI_URL).clicked() {
+            let _ = open::that(WIKI_URL);
+        }
+        let active = app.page == Page::Settings;
+        let settings = nav_row(
+            ui,
+            |p, r| {
+                let ink = if active { c::FG_STRONG } else { c::MUTED };
+                widgets::paint_glyph(p, r, &widgets::GLYPH_SETTINGS, ink)
+            },
+            t.nav_settings,
+            active,
+        );
+        if settings.clicked() {
+            app.page = Page::Settings;
+            close_sign_in(app);
         }
         ui.add_space(9.0);
         foot(app, ui);

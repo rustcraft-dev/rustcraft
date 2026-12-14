@@ -39,7 +39,6 @@ const STEPS: &[&str] = &[
     "new",
     "patch-notes",
     "notes-open",
-    "news",
     "settings",
     "signed-out",
     "worlds",
@@ -82,7 +81,6 @@ const STEPS: &[&str] = &[
     "notes-stable-only",
     "notes-search",
     "notes-contents",
-    "news-hover",
     "news-mark",
     "settings-storage",
     "settings-bottom",
@@ -265,7 +263,6 @@ pub fn run(app: &mut App, ctx: &egui::Context) {
             Some(&"installations-menu") => Some(Target::Click("card-more")),
             Some(&"installations-sort") => Some(Target::Click("sort")),
             Some(&"notes-row-hover") => Some(Target::Hover("notes-row")),
-            Some(&"news-hover") => Some(Target::Hover("news-card")),
             _ => None,
         };
         snapshots.click = 0;
@@ -537,7 +534,6 @@ fn enter(app: &mut App, ctx: &egui::Context, step: &str) {
                 app.open_notes(&build.version);
             }
         }
-        "news" => app.page = Page::News,
         "settings" => app.page = Page::Settings,
         "signed-out" => {
             app.tab = Tab::Play;
@@ -627,8 +623,7 @@ fn enter(app: &mut App, ctx: &egui::Context, step: &str) {
                 app.notes_jump = Some(1);
             }
         }
-        "news-hover" => app.page = Page::News,
-        // A stable version not seen yet: the mark of the side bar
+        // A stable version not seen yet: the mark of the Release notes tab
         "news-mark" => {
             app.tab = Tab::Play;
             app.config.settings.news_seen = None;
