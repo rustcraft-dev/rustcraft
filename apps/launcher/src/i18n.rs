@@ -67,7 +67,7 @@ texts! {
     read_patch_notes: "Read the release notes", "Lire les notes de version", "Ler as notas da versão";
     manage_installations: "Manage installations", "Gérer les installations", "Gerenciar instalações";
     channel_stable: "Stable", "Stable", "Estável";
-    channel_nightly: "Nightly", "Nightly", "Nightly";
+    channel_nightly: "Nightly", "Nightly", "Experimental";
     reading_index: "Reading the list of versions…", "Lecture de la liste des versions…", "Carregando a lista de versões…";
     no_version_for_installation: "No version to play for this installation.", "Aucune version à jouer pour cette installation.", "Nenhuma versão para jogar para esta instalação.";
     search_installations: "Search installations", "Chercher une installation", "Pesquisar instalações";
@@ -328,8 +328,8 @@ texts! {
     launching: "LAUNCHING…", "LANCEMENT…", "INICIANDO…";
     playing_for: "IN GAME · {} MIN", "EN JEU · {} MIN", "EM JOGO · {} MIN";
     picture: "Picture", "Image", "Imagem";
-    requests_waiting: "{} friend requests", "{} demandes d'ami", "{} pedidos de amizade";
-    request_waiting: "1 friend request", "1 demande d'ami", "1 pedido de amigo";
+    requests_waiting: "{} friend requests", "{} demandes d'ami", "{} pedidos";
+    request_waiting: "1 friend request", "1 demande d'ami", "1 pedido";
     sort_custom: "Custom", "Personnalisé", "Personalizado";
     not_downloaded: "to download", "à télécharger", "Não baixado";
     no_worlds: "no worlds", "aucun monde", "Nenhum mundo";
@@ -365,7 +365,7 @@ texts! {
     on_day: "on {}", "le {}", "em {}";
     at_time: "{}, {} UTC", "{}, {} UTC", "{}, {} UTC";
     filter_stable: "Stable", "Stable", "Estável";
-    filter_nightly: "Nightly", "Nightly", "Nightly";
+    filter_nightly: "Nightly", "Nightly", "Experimental";
     search_notes: "Search the notes", "Chercher dans les notes", "Pesquisar as notas";
     no_match: "No version says \"{}\".", "Aucune version ne parle de « {} ».", "Nenhuma versão diz \"{}\".";
     searching_notes: "Reading the notes of every version…", "Lecture des notes de chaque version…", "Carregando as notas de todas as versões…";
