@@ -1,11 +1,6 @@
 <script lang="ts">
 	import { fromWiki, inWiki } from '#lib/paths.ts';
-	import '@fontsource/pixelify-sans/500.css';
-	import '@fontsource/pixelify-sans/700.css';
-	import '@fontsource-variable/inter';
 	import '$ui/tokens.css';
-	import digits from '@fontsource/press-start-2p/files/press-start-2p-latin-400-normal.woff2?url';
-	import { digitFaces } from '$ui/fonts.ts';
 	import SiteHeader from '$ui/SiteHeader.svelte';
 	import SiteFooter from '$ui/SiteFooter.svelte';
 	import { REPO, SITE } from '$ui/links.ts';
@@ -36,16 +31,12 @@
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
-	<meta name="theme-color" content="#0b0c10" />
-	<!-- eslint-disable-next-line svelte/no-at-html-tags: our own constant CSS -->
-	{@html `<style>${digitFaces(digits)}</style>`}
+	<meta name="theme-color" content="#100d0b" />
 </svelte:head>
 
 <a class="skip" href="#content">Skip to the article</a>
 
-<SiteHeader origin={SITE} current="wiki" brand="Rustcraft Wiki" brandHref={inWiki('/')}>
-	{#snippet extra()}<Search id="search" />{/snippet}
-</SiteHeader>
+<SiteHeader origin={SITE} current="wiki" />
 
 <!-- On narrow screens the header hides its search: the menu of the wiki and the search come here -->
 <div class="bar">
@@ -60,6 +51,7 @@
 
 <div class="frame">
 	<nav id="sidebar" class:open={menuOpen} aria-label="Wiki">
+		<div class="search"><Search id="search" /></div>
 		{#each NAV as section (section.title)}
 			<h2>{section.title}</h2>
 			<ul>
@@ -116,9 +108,12 @@
 	 * game's, a dark face between its dark and its light bevel.
 	 */
 	:global(:root) {
-		--slot-hover: var(--raise);
-		--slot-deep: var(--bevel-lo);
-		--slot-lit: var(--bevel-hi);
+		--slot-hover: var(--surface-2);
+		--slot-deep: var(--line);
+		--slot-lit: var(--line);
+		/* The wiki's highlights: the light of the ember, not the orange of the action */
+		--rust: var(--accent-hi);
+		--rust-deep: var(--accent-edge);
 	}
 	:global(h1, h2, h3) {
 		line-height: 1.15;
@@ -126,18 +121,9 @@
 	:global(code) {
 		font-family: var(--mono);
 		font-size: 0.9em;
-		background: var(--slot);
+		background: var(--side);
 		padding: 0.05em 0.3em;
 		border: 1px solid var(--line);
-	}
-	:global(kbd) {
-		font-family: var(--display);
-		font-size: 0.9em;
-		padding: 0 0.4em;
-		background: var(--raise);
-		border: 2px solid;
-		border-color: var(--slot-lit) var(--slot-deep) var(--slot-deep) var(--slot-lit);
-		white-space: nowrap;
 	}
 
 	.skip {
@@ -156,32 +142,35 @@
 		display: none;
 	}
 
+	/* The launcher's side bar for the contents, the article beside it */
 	.frame {
 		display: grid;
-		grid-template-columns: 230px minmax(0, 1fr);
-		gap: 40px;
-		max-width: calc(var(--width) + 2 * var(--gutter));
-		margin: 0 auto;
-		padding: 0 var(--gutter);
+		grid-template-columns: 240px minmax(0, 1fr);
+		min-height: calc(100vh - var(--header-h));
 	}
 	nav {
 		position: sticky;
 		top: var(--header-h);
 		align-self: start;
 		max-height: calc(100vh - var(--header-h));
+		min-height: calc(100vh - var(--header-h));
 		overflow-y: auto;
-		padding: 24px 4px 40px 0;
-		font-size: 0.95rem;
+		padding: 16px 12px 40px;
+		background: var(--side);
+		border-right: 1px solid var(--line-soft);
 		scrollbar-width: thin;
+		scrollbar-color: var(--line) var(--side);
+	}
+	nav .search {
+		margin-bottom: 10px;
 	}
 	nav h2 {
-		margin: 20px 0 6px;
-		color: var(--teal);
-		font-size: 0.95rem;
-		font-weight: 500;
-	}
-	nav h2:first-child {
-		margin-top: 0;
+		margin: 0;
+		padding: 12px 6px 4px;
+		color: var(--muted);
+		font: 12px var(--font-display);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
 	}
 	nav ul {
 		list-style: none;
@@ -189,52 +178,62 @@
 		padding: 0;
 	}
 	nav a {
-		display: block;
-		padding: 4px 10px;
-		color: #d9d3c5;
+		position: relative;
+		display: flex;
+		align-items: center;
+		min-height: 30px;
+		padding: 0 12px 0 14px;
+		color: var(--fg-2);
+		font-size: 13.5px;
 		text-decoration: none;
-		border-left: 2px solid var(--line);
 	}
 	nav a:hover {
-		color: var(--text);
-		background: rgb(255 255 255 / 0.04);
-		border-left-color: var(--bevel-hi);
+		color: var(--fg-strong);
+		background: #2c221d99;
 	}
 	nav a[aria-current='page'] {
-		color: var(--gold);
-		background: var(--raise);
-		border-left-color: var(--gold);
+		color: var(--fg-strong);
+		background: var(--surface-2);
+		font-weight: 500;
+	}
+	nav a[aria-current='page']::before {
+		content: '';
+		position: absolute;
+		left: 0;
+		top: 0;
+		bottom: 0;
+		width: 3px;
+		background: var(--accent);
 	}
 	/* The documents of the open section, under its entry */
 	nav h3 {
-		margin: 10px 0 4px 12px;
-		color: var(--muted);
-		font-size: 0.85rem;
-		font-weight: 500;
+		margin: 8px 0 2px 14px;
+		color: var(--faint);
+		font: 500 12px var(--font-text);
 	}
 	.docs {
-		margin-left: 12px;
+		margin-left: 10px;
 	}
 	.toc {
 		margin: 2px 0 6px;
-		font-size: 0.88rem;
 	}
 	.toc a {
-		padding: 3px 10px 3px 22px;
+		min-height: 26px;
+		padding-left: 24px;
 		color: var(--muted);
+		font-size: 13px;
 	}
 	main {
-		padding: 28px 0 64px;
+		padding: 28px clamp(16px, 3vw, 40px) 64px;
 		min-width: 0;
 	}
 
 	.note {
-		max-width: calc(var(--width) + 2 * var(--gutter));
-		margin: 0 auto;
-		padding: 20px var(--gutter);
-		color: var(--muted);
-		font-size: 0.9rem;
-		border-top: 1px solid var(--line);
+		margin: 0;
+		padding: 16px max(5vw, 16px);
+		color: var(--faint);
+		font-size: 13px;
+		border-top: 1px solid var(--line-soft);
 	}
 
 	@media (max-width: 960px) {
@@ -242,9 +241,9 @@
 			display: flex;
 			gap: 10px;
 			align-items: center;
-			padding: 12px var(--gutter);
-			background: var(--panel);
-			border-bottom: 1px solid var(--line);
+			padding: 12px 16px;
+			background: var(--side);
+			border-bottom: 1px solid var(--line-soft);
 		}
 		.bar .search {
 			flex: 1;
@@ -266,8 +265,13 @@
 			display: block;
 			position: static;
 			max-height: none;
+			min-height: 0;
 			padding-bottom: 20px;
-			border-bottom: 1px solid var(--line);
+			border-right: 0;
+			border-bottom: 1px solid var(--line-soft);
+		}
+		nav .search {
+			display: none;
 		}
 	}
 </style>

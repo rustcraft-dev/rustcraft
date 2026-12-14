@@ -46,30 +46,29 @@
 		display: flex;
 		align-items: center;
 		gap: 16px;
-		margin-bottom: 22px;
-		padding-bottom: 14px;
-		border-bottom: 2px solid var(--line);
+		margin-bottom: 14px;
 	}
 	h1 {
 		margin: 0;
-		font-size: clamp(2rem, 4.5vw, 2.8rem);
-		font-weight: 700;
-		text-shadow: 0 3px 0 var(--rust-deep);
+		font-size: clamp(2rem, 4vw, 2.5rem);
 	}
 	.kicker {
 		margin: 4px 0 0;
-		color: var(--muted);
+		color: var(--faint);
+		font-size: 14px;
+	}
+	article {
+		color: var(--fg-2);
+		font-size: 15px;
 	}
 	article :global(h2) {
-		font-size: 1.55rem;
-		font-weight: 700;
-		margin: 36px 0 12px;
+		font-size: 1.4rem;
+		margin: 26px 0 10px;
 	}
 	article :global(h3) {
-		font-size: 1.15rem;
-		font-weight: 500;
-		color: var(--rust);
-		margin: 24px 0 8px;
+		font-size: 1.1rem;
+		color: var(--fg-strong);
+		margin: 22px 0 8px;
 	}
 	article :global(p),
 	article :global(ul:not([class])),
@@ -84,13 +83,16 @@
 	article :global(th),
 	article :global(td) {
 		padding: 6px 12px;
-		border: 1px solid var(--line);
+		border-bottom: 1px solid var(--line-soft);
 		text-align: left;
 		vertical-align: middle;
 	}
 	article :global(th) {
-		background: var(--surface);
-		font-weight: 600;
+		background: var(--side);
+		color: var(--muted);
+		font: 12px var(--font-display);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
 	}
 	article :global(td.n),
 	article :global(th.n) {
@@ -108,7 +110,7 @@
 		margin: 8px 0 16px;
 	}
 	article :global(.note) {
-		border-left: 4px solid var(--rust);
+		border-left: 3px solid var(--focus);
 		background: var(--surface);
 		padding: 10px 16px;
 		max-width: 72ch;

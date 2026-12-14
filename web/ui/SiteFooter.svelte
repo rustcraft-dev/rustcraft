@@ -1,11 +1,11 @@
 <!--
-	The footer of every site of rustcraft.dev: the map of the sites, the links, the credits.
+	The footer of every site of rustcraft.dev: the mark and the title, then the map of the sites.
 	`origin` is '' on the site (rustcraft.dev) and SITE on every other one, as in the header.
 -->
 <script lang="ts">
 	import mark from './assets/mark.svg';
-	import Icon from './Icon.svelte';
-	import { DISCORD, FOOTER, REPO, linkHref, sitePath } from './links.ts';
+	import title from './assets/title.png';
+	import { FOOTER, linkHref, sitePath } from './links.ts';
 
 	let { origin = '' }: { origin?: string } = $props();
 </script>
@@ -13,107 +13,73 @@
 <footer class="site-footer">
 	<div class="inner">
 		<div class="about">
-			<a class="brand" href={sitePath(origin, '/')}><img src={mark} alt="" width="28" height="28" />Rustcraft</a>
-			<p>An open-source sandbox of blocks, written in Rust with Bevy.</p>
-			<div class="social">
-				<a class="btn" href={DISCORD}><Icon name="discord" /> Discord</a>
-				<a class="btn" href={REPO}><Icon name="github" /> GitHub</a>
-			</div>
+			<a class="brand" href={sitePath(origin, '/')} aria-label="Rustcraft, home">
+				<img src={mark} alt="" width="28" height="28" />
+				<img class="pixel" src={title} alt="Rustcraft" width="152" height="25" />
+			</a>
+			<p>A free game, under the MIT licence. The pictures come from the game.</p>
+			<p class="credits">
+				Textures from the <a href="https://github.com/NovaWostra/Pixel-Perfection-Chorus-Eddit"
+					>Pixel Perfection</a
+				> pack by XSSheep and Nova_Wostra. Not affiliated with Mojang or Microsoft.
+			</p>
 		</div>
 		{#each FOOTER as column (column.title)}
 			<div class="col">
 				<h2>{column.title}</h2>
-				<ul>
-					{#each column.links as link (link.title)}
-						<li>
-							<a href={linkHref(origin, link)}>{link.title}</a>
-						</li>
-					{/each}
-				</ul>
+				{#each column.links as link (link.title)}
+					<a href={linkHref(origin, link)}>{link.title}</a>
+				{/each}
 			</div>
 		{/each}
-	</div>
-	<div class="legal">
-		<p>
-			Textures from the <a href="https://github.com/NovaWostra/Pixel-Perfection-Chorus-Eddit"
-				>Pixel Perfection</a
-			> resource pack by XSSheep and Nova_Wostra. Not affiliated with Mojang or Microsoft.
-		</p>
 	</div>
 </footer>
 
 <style>
 	.site-footer {
-		background: var(--panel);
-		border-top: 1px solid var(--line);
-		color: var(--muted);
-		font-size: 0.95rem;
+		background: var(--side);
+		border-top: 1px solid var(--line-soft);
+		font-size: 13px;
 	}
 	.inner {
 		display: grid;
-		grid-template-columns: minmax(0, 1.6fr) repeat(4, minmax(0, 1fr));
-		gap: 32px;
-		max-width: calc(var(--width) + 2 * var(--gutter));
-		margin-inline: auto;
-		padding: 48px var(--gutter) 32px;
+		grid-template-columns: minmax(0, 1.4fr) repeat(4, minmax(0, 1fr));
+		gap: 24px;
+		padding: 28px max(5vw, 16px);
 	}
 	.brand {
 		display: inline-flex;
 		align-items: center;
 		gap: 10px;
-		color: var(--text);
-		font: 700 1.5rem/1 var(--display);
-		text-decoration: none;
 	}
 	.about p {
-		max-width: 34ch;
+		margin: 10px 0 0;
+		color: var(--faint);
+		max-width: 40ch;
 	}
-	.social {
-		display: flex;
-		gap: 8px;
-		flex-wrap: wrap;
+	.credits a {
+		color: var(--muted);
 	}
 	h2 {
-		margin: 4px 0 12px;
-		color: var(--text);
-		font-size: 1.05rem;
-	}
-	ul {
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-	li {
-		margin-bottom: 6px;
+		margin: 0 0 8px;
+		font: 14px var(--font-display);
+		color: var(--fg-strong);
 	}
 	.col a {
-		color: var(--muted);
+		display: block;
+		color: var(--fg-2);
 		text-decoration: none;
+		line-height: 1.9;
 	}
 	.col a:hover {
-		color: var(--gold);
+		color: var(--fg-strong);
 	}
-	.legal {
-		max-width: calc(var(--width) + 2 * var(--gutter));
-		margin-inline: auto;
-		padding: 16px var(--gutter) 28px;
-		border-top: 1px solid var(--line);
-		font-size: 0.85rem;
-	}
-	.legal a {
-		color: var(--muted);
-	}
-	@media (max-width: 960px) {
+	@media (max-width: 900px) {
 		.inner {
-			grid-template-columns: repeat(4, minmax(0, 1fr));
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 		.about {
 			grid-column: 1 / -1;
-		}
-	}
-	@media (max-width: 640px) {
-		.inner {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 	}
 </style>

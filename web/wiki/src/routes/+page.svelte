@@ -66,8 +66,8 @@
 		position: relative;
 		display: grid;
 		align-items: end;
-		min-height: 340px;
-		margin: 0 0 28px;
+		min-height: 300px;
+		margin: 0 0 24px;
 		overflow: hidden;
 		border: 2px solid var(--line);
 	}
@@ -83,7 +83,9 @@
 		content: '';
 		position: absolute;
 		inset: 0;
-		background: linear-gradient(to top, var(--bg) 6%, rgb(22 19 15 / 0.78) 45%, rgb(22 19 15 / 0.1) 85%);
+		background:
+			linear-gradient(90deg, #15110ff0 0, #15110fa8 40%, #15110f00 75%),
+			linear-gradient(0deg, #15110f 0, #15110f00 45%);
 	}
 	.text {
 		position: relative;
@@ -92,14 +94,14 @@
 	}
 	h1 {
 		margin: 0 0 10px;
-		font-size: clamp(2.6rem, 7vw, 4.6rem);
-		line-height: 0.95;
-		text-shadow: 0 4px 0 var(--rust-deep);
+		font-size: clamp(2.2rem, 5vw, 2.8rem);
+		line-height: 1.05;
 	}
 	.text p {
 		margin: 0;
 		max-width: 40rem;
-		font-size: 1.12rem;
+		font-size: 16px;
+		color: var(--fg);
 	}
 	.counts {
 		display: flex;
@@ -115,9 +117,8 @@
 		color: var(--rust);
 	}
 	.counts strong {
-		font-family: var(--display);
-		font-size: 1.5rem;
-		color: var(--rust);
+		font: 600 22px var(--font-display);
+		color: var(--accent-hi);
 		margin-right: 4px;
 	}
 	.hint {
@@ -126,7 +127,8 @@
 		font-size: 0.95rem !important;
 	}
 	.new {
-		border-left: 4px solid var(--rust);
+		border: 2px solid var(--line);
+		border-left: 3px solid var(--accent);
 		background: var(--surface);
 		padding: 12px 20px;
 		margin-bottom: 8px;
@@ -139,8 +141,8 @@
 		margin: 0;
 	}
 	.portal h2 {
-		font-size: 1.5rem;
-		margin: 32px 0 12px;
+		font-size: 1.4rem;
+		margin: 28px 0 12px;
 	}
 	.portal ul {
 		list-style: none;
@@ -154,12 +156,17 @@
 		display: flex;
 		gap: 12px;
 		align-items: flex-start;
-		padding: 6px;
+		padding: 8px;
 		color: var(--fg);
 		text-decoration: none;
+		background: var(--surface);
+		border: 2px solid var(--line);
+	}
+	.portal a:hover {
+		border-color: var(--line-hover);
 	}
 	.portal a:hover strong {
-		color: var(--rust);
+		color: var(--fg-strong);
 	}
 	.portal a:hover :global(.slot) {
 		background: var(--slot-hover);
@@ -169,10 +176,11 @@
 		flex-direction: column;
 	}
 	.portal strong {
-		font-weight: 600;
+		font: 600 15px var(--font-display);
+		color: var(--fg-strong);
 	}
 	.portal a > span > span {
-		font-size: 0.92rem;
+		font-size: 13px;
 		color: var(--muted);
 	}
 </style>

@@ -2,7 +2,7 @@
    adds at run time. */
 @layer ui-sdk;
 
-/* The Brasier palette of the admin's mockup, dark only. Every color of a page comes from here:
+/* Braise, the palette of every product (assets/ui/braise.toml), dark only. Every color of a page comes from here:
    pages and the components of src/lib/ui use these names, never a literal color. */
 :root {
 	color-scheme: dark;
@@ -14,7 +14,7 @@
 	--surface-2: #2c221d;
 	/* Under the pointer: a panel that is a link, a button */
 	--surface-hover: #281f1a;
-	--surface-2-hover: #352a24;
+	--surface-2-hover: #3a2d26;
 	--inset: #15110f;
 
 	/* Lines */
@@ -37,8 +37,8 @@
 	--accent: #ff6a1a;
 	--accent-fg: #1a0c04;
 	--accent-edge: #b8440a;
-	--accent-hi: #ff9552;
-	--accent-hover: #ff7d36;
+	--accent-hi: #ffa36a;
+	--accent-hover: #ff8a45;
 
 	/* The bevel of a plain button */
 	--bevel-lo: #1b1513;

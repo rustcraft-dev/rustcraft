@@ -12,45 +12,47 @@
 </aside>
 
 <style>
+	/* A panel of Braise: the picture on the darkest ground, then the rows */
 	.infobox {
 		float: right;
 		clear: right;
-		width: 300px;
-		margin: 0 0 20px 28px;
-		/* A panel of the game: raised, a light and a dark bevel */
-		background: var(--panel);
-		box-shadow:
-			inset 2px 2px 0 var(--bevel-hi),
-			inset -2px -2px 0 var(--bevel-lo),
-			6px 6px 0 rgb(0 0 0 / 0.35);
+		width: 280px;
+		margin: 0 0 20px 32px;
+		background: var(--surface);
+		border: 2px solid var(--line);
 	}
 	.infobox h2 {
 		margin: 0;
-		padding: 12px 14px 8px;
-		font-size: 1.2rem;
-		color: var(--gold);
-		font-weight: 700;
-		text-align: center;
+		padding: 12px 14px 10px;
+		font: 600 16px var(--font-display);
+		color: var(--fg-strong);
 	}
 	.picture {
 		display: grid;
 		place-items: center;
-		padding: 4px 0 14px;
+		min-height: 150px;
+		background: var(--side);
+		border-block: 2px solid var(--line);
 	}
 	dl {
 		margin: 0;
-		padding: 0 16px 14px;
+		padding: 6px 14px;
 		display: grid;
 		grid-template-columns: auto 1fr;
-		gap: 5px 14px;
-		font-size: 0.93rem;
+		font-size: 13px;
+	}
+	dl :global(dt),
+	dl :global(dd) {
+		padding: 7px 0;
+		border-bottom: 1px solid var(--line-soft);
 	}
 	dl :global(dt) {
-		color: var(--muted);
+		color: var(--faint);
 	}
 	dl :global(dd) {
 		margin: 0;
 		text-align: right;
+		color: var(--fg-strong);
 	}
 	@media (max-width: 700px) {
 		.infobox {

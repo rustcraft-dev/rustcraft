@@ -2,7 +2,6 @@
 	// The state of the repository on GitHub, read by the browser (#lib/github.ts): kept 5 minutes
 	// in the tab, read again every 10 minutes while the page is shown.
 	import { onMount } from 'svelte';
-	import PageHead from '$ui/PageHead.svelte';
 	import { ISSUES, RELEASES, REPO, SITE } from '$ui/links.ts';
 	import CodeTabs from '#lib/components/CodeTabs.svelte';
 	import { ago } from '#lib/codebase.ts';
@@ -80,16 +79,14 @@
 	<link rel="canonical" href="{SITE}/repo/" />
 </svelte:head>
 
-<CodeTabs current="repo" />
-
-<PageHead
-	title="Repository"
-	kicker="The repository, live"
+<CodeTabs
+	current="repo"
+	title="Code"
 	description="The state of rustcraft-dev/rustcraft on GitHub: the checks of main, its latest commits, the open issues and pull requests, the releases."
 >
-	<a class="btn" href={REPO}>Open on GitHub</a>
-	<a class="btn" href="/code/">The code in numbers</a>
-</PageHead>
+	<a class="btn sm" href={REPO}>The code on GitHub ↗</a>
+	<a class="btn sm" href="/code/#contribute">Contribute</a>
+</CodeTabs>
 
 <div class="band">
 	<div class="wrap">

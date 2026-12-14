@@ -264,7 +264,7 @@
 		padding-block: clamp(24px, 3vw, 36px);
 		border-color: var(--gold-lo);
 		box-shadow: inset 4px 0 0 var(--gold);
-		background: linear-gradient(90deg, rgb(240 181 74 / 0.08), transparent 50%), var(--panel);
+		background: linear-gradient(90deg, #ff6a1a14, transparent 50%), var(--panel);
 	}
 	.way h2 {
 		margin: 0 0 8px;
@@ -275,7 +275,7 @@
 	}
 	.way p {
 		margin: 0 0 6px;
-		color: #cfc9bb;
+		color: var(--fg-2);
 		max-width: 70ch;
 	}
 	.act {
@@ -307,7 +307,7 @@
 		gap: clamp(20px, 4vw, 48px);
 	}
 	.other p {
-		color: #cfc9bb;
+		color: var(--fg-2);
 	}
 	.row {
 		display: flex;
@@ -330,7 +330,7 @@
 	}
 	details p {
 		margin: 0 0 18px;
-		color: #cfc9bb;
+		color: var(--fg-2);
 	}
 	.more {
 		margin-top: 24px;

@@ -2,7 +2,6 @@
 	// The state of the codebase, read from /codebase.json (#lib/codebase.ts) and again each minute
 	// while the page is shown: the file is written again every 2 minutes.
 	import { onMount } from 'svelte';
-	import PageHead from '$ui/PageHead.svelte';
 	import { DISCORD, REPO, SITE, WIKI } from '$ui/links.ts';
 	import CodeTabs from '#lib/components/CodeTabs.svelte';
 	import TimeChart from '#lib/components/TimeChart.svelte';
@@ -132,20 +131,17 @@
 	<link rel="canonical" href="{SITE}/code/" />
 </svelte:head>
 
-<CodeTabs current="code" />
-
-<PageHead
+<CodeTabs
+	current="code"
 	title="Code"
-	kicker="The codebase, live"
-	description="The Rustcraft codebase as it is on main: lines, languages, folders and commits, read again every two minutes."
+	description="The repository in numbers, as it is on main, read again every two minutes."
 >
-	<a class="btn" href={REPO}>Source on GitHub</a>
-	<a class="btn" href="/repo/">State of the repository</a>
-	<a class="btn" href="#contribute">Contribute</a>
-</PageHead>
+	<a class="btn sm" href={REPO}>The code on GitHub ↗</a>
+	<a class="btn sm" href="#contribute">Contribute</a>
+</CodeTabs>
 
-<div class="band">
-	<div class="wrap">
+<div class="wsec">
+	<div>
 		{#if data}
 			<p class="muted small status">
 				Read from <a href={`${data.repository}/commit/${data.head.sha}`}
@@ -201,7 +197,8 @@
 				{#each [['30', '30 days'], ['90', '90 days'], ['all', 'All']] as [key, label] (key)}
 					<button
 						type="button"
-						class:on={range === key}
+						class="btn sm"
+						class:primary={range === key}
 						aria-pressed={range === key}
 						onclick={() => (range = key as typeof range)}>{label}</button
 					>
@@ -311,10 +308,9 @@
 	</div>
 </div>
 
-<section class="band alt" id="contribute">
-	<div class="wrap">
-		<p class="kicker">Contribute</p>
-		<h2 class="band-title">Work on the code</h2>
+<section class="wsec alt" id="contribute">
+	<div>
+		<h2 class="band-title">Working on the code</h2>
 		<p class="lead">
 			Everything in the repository is open, in English, and checked by the same tests on every
 			machine. Start with an issue, or ask on the <a href={DISCORD}>Discord</a>.
@@ -330,12 +326,23 @@
 </section>
 
 <style>
+	.wsec {
+		padding: 22px max(5vw, 16px) 40px;
+	}
+	.wsec.alt {
+		padding-top: 40px;
+		background: var(--side);
+		border-top: 1px solid var(--line-soft);
+	}
 	.status {
 		margin: 0 0 8px;
 	}
-	h2 {
-		margin: 0 0 8px;
-		font-size: 1.2rem;
+	/* The title of a panel: small, faint, as in the launcher */
+	.panel h2 {
+		margin: 0 0 10px;
+		font: 14px var(--font-text);
+		color: var(--faint);
+		letter-spacing: 0;
 	}
 	.muted {
 		color: var(--muted);
@@ -352,6 +359,7 @@
 	.card {
 		margin-bottom: 16px;
 		min-width: 0;
+		padding: 14px 16px;
 	}
 	.tiles,
 	.windows {
@@ -381,34 +389,38 @@
 		gap: 2px;
 		padding: 14px 16px;
 	}
-	/* The totals as the game's slots: sunken, the number in gold */
+	/* The totals as the launcher's figures: the number in the light of the ember */
 	.tile {
-		background: var(--slot);
-		box-shadow:
-			inset 2px 2px 0 var(--bevel-lo),
-			inset -2px -2px 0 var(--bevel-hi);
+		background: var(--side);
+		border: 2px solid var(--line);
+		text-align: center;
+		padding: 10px 12px;
 	}
 	.tile .value {
-		color: var(--gold);
-		font-size: 2rem;
+		color: var(--accent-hi);
+		font-size: 24px;
+		font-weight: 600;
 	}
 	.window {
-		background: var(--panel);
-		border: 1px solid var(--line);
+		background: var(--surface);
+		border: 2px solid var(--line);
+		padding: 10px 14px;
 	}
 	.label {
-		color: var(--muted);
-		font-size: 0.8rem;
+		color: var(--faint);
+		font-size: 12px;
 	}
 	.value {
-		font-family: var(--display);
-		font-size: 1.7rem;
+		font-family: var(--font-display);
+		font-size: 22px;
+		font-weight: 600;
+		color: var(--fg-strong);
 		line-height: 1.2;
 		font-variant-numeric: tabular-nums;
 	}
 	.sub {
-		color: var(--muted);
-		font-size: 0.85rem;
+		color: var(--faint);
+		font-size: 12px;
 	}
 
 	.plus {
@@ -422,29 +434,7 @@
 		gap: 6px;
 		margin: 8px 0 12px;
 	}
-	.ranges button {
-		min-height: 36px;
-		padding: 6px 14px;
-		font: 500 0.88rem var(--body);
-		color: var(--muted);
-		background: var(--raise);
-		border: 0;
-		cursor: pointer;
-		box-shadow:
-			inset 2px 2px 0 var(--bevel-hi),
-			inset -2px -2px 0 var(--bevel-lo);
-	}
-	.ranges button:hover {
-		color: var(--text);
-		background: var(--raise-hover);
-	}
-	.ranges button.on {
-		color: var(--ink-on-gold);
-		background: var(--gold);
-		box-shadow:
-			inset 2px 2px 0 var(--gold-hi),
-			inset -2px -2px 0 var(--gold-lo);
-	}
+
 	.two {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
@@ -471,15 +461,15 @@
 		white-space: nowrap;
 	}
 	.track {
-		height: 10px;
-		background: var(--slot);
-		box-shadow: inset 1px 1px 0 var(--bevel-lo);
+		height: 8px;
+		background: var(--side);
+		border: 1px solid var(--line-soft);
 	}
 	.track .fill {
 		display: block;
 		height: 100%;
 		min-width: 2px;
-		background: var(--gold);
+		background: var(--accent);
 	}
 	.n {
 		text-align: right;
@@ -534,7 +524,7 @@
 	/* Contribute */
 	.band-title {
 		margin: 0 0 12px;
-		font-size: clamp(1.6rem, 3.2vw, 2.2rem);
+		font-size: 26px;
 	}
 	.contribute {
 		display: grid;
@@ -549,24 +539,25 @@
 		flex-direction: column;
 		gap: 6px;
 		height: 100%;
-		padding: 18px;
-		color: var(--text);
+		padding: 12px 14px;
+		color: var(--fg);
 		text-decoration: none;
-		background: var(--raise);
-		box-shadow:
-			inset 2px 2px 0 var(--bevel-hi),
-			inset -2px -2px 0 var(--bevel-lo);
+		background: var(--surface);
+		border: 2px solid var(--line);
+		transition:
+			border-color 0.12s,
+			transform 0.12s;
 	}
 	.go:hover {
-		background: var(--raise-hover);
+		border-color: var(--line-hover);
+		transform: translateY(-1px);
 	}
 	.go strong {
-		color: var(--gold);
-		font-family: var(--display);
-		font-size: 1.1rem;
+		color: var(--fg-strong);
+		font: 600 16px var(--font-display);
 	}
 	.go span {
 		color: var(--muted);
-		font-size: 0.92rem;
+		font-size: 13px;
 	}
 </style>

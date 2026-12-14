@@ -56,33 +56,32 @@
 		display: inline-flex;
 		min-width: 0;
 	}
+	/* A frame with a square dot, as in the launcher */
 	.pill {
 		display: inline-flex;
 		align-items: center;
-		gap: 8px;
-		padding: 5px 12px;
-		border-radius: 999px;
-		border: 1px solid var(--line);
-		background: rgb(17 19 24 / 0.85);
-		color: var(--text);
-		font-size: 0.82rem;
+		gap: 7px;
+		padding: 3px 9px;
+		border: 2px solid var(--line);
+		background: var(--bg);
+		color: var(--fg-2);
+		font: 13px var(--font-text);
 		text-decoration: none;
 		white-space: nowrap;
 	}
 	.pill:hover {
-		border-color: var(--bevel-hi);
+		border-color: var(--line-hover);
+		color: var(--fg-strong);
 	}
 	.dot {
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		background: var(--muted);
+		width: 7px;
+		height: 7px;
+		background: var(--faint);
 	}
 	.dot.open {
-		background: var(--green);
-		box-shadow: 0 0 8px var(--green);
+		background: var(--ok-dot);
 	}
 	.dot.starting {
-		background: var(--gold);
+		background: var(--warn-dot);
 	}
 </style>

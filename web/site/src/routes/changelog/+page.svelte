@@ -5,7 +5,6 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import PageHead from '$ui/PageHead.svelte';
 	import { longDate } from '#lib/dates.ts';
 	import { REPO } from '$ui/links.ts';
 	import type { Release } from '#lib/server/releases.ts';
@@ -86,25 +85,19 @@
 {/snippet}
 
 <svelte:head>
-	<link rel="alternate" type="application/atom+xml" title="Rustcraft changelog" href="/changelog.xml" />
+	<link rel="alternate" type="application/atom+xml" title="Rustcraft release notes" href="/changelog.xml" />
+	<title>Release notes – Rustcraft</title>
+	<meta
+		name="description"
+		content="What each version of Rustcraft adds, changes and fixes, the newest first."
+	/>
 </svelte:head>
 
-<PageHead
-	title="Changelog"
-	kicker="Notes of every version"
-	description="What each version of Rustcraft adds, changes and fixes, the newest first. The notes come from the repository at each release."
->
-	{#if data.releases[0]}
-		<a class="btn primary" href="#{data.releases[0].version}">Latest: {data.releases[0].version}</a>
-	{/if}
-	<a class="btn" href="/changelog.xml">Atom feed</a>
-	<a class="btn" href="{REPO}/releases">Releases on GitHub</a>
-</PageHead>
-
-<div class="band">
-	<div class="wrap layout">
+<div class="page">
+	<h1 class="visually-hidden">Release notes</h1>
+	<div class="layout">
 		<nav class="versions" aria-label="Versions">
-			<h2 class="visually-hidden">Versions</h2>
+			<h2 class="sl">Versions</h2>
 			<ol>
 				{#each all as release (release.version)}
 					{@const id = release.version === 'next' ? 'next' : release.version}
@@ -116,18 +109,28 @@
 							class:empty={filtering && matches(release) === 0}
 						>
 							<span class="v">{release.version === 'next' ? 'Next' : release.version}</span>
-							<span class="d">{release.version === 'next' ? 'In progress' : shortDate(release.date)}</span>
+							{#if release.version === 'next'}
+								<span class="pill mode">Nightly</span>
+							{:else if data.releases[0]?.version === release.version}
+								<span class="pill ok">Stable</span>
+							{:else}
+								<span class="d">{shortDate(release.date)}</span>
+							{/if}
 						</a>
 					</li>
 				{/each}
 			</ol>
+			<div class="feeds">
+				<a href="/changelog.xml">Atom feed ↗</a>
+				<a href="{REPO}/releases">Releases on GitHub ↗</a>
+			</div>
 		</nav>
 
 		<div class="notes-col">
-			<form class="filters panel" onsubmit={(e) => e.preventDefault()} aria-label="Filter the notes">
+			<form class="filters" onsubmit={(e) => e.preventDefault()} aria-label="Filter the notes">
 				<label>
 					<span>Area</span>
-					<select bind:value={area}>
+					<select class="field" bind:value={area}>
 						<option value="all">All areas</option>
 						{#each areas as [title, count] (title)}
 							<option value={title}>{title} ({count})</option>
@@ -135,11 +138,11 @@
 					</select>
 				</label>
 				<div class="kinds" role="group" aria-label="Kind">
-					<button type="button" class="chip" aria-pressed={kind === 'all'} onclick={() => (kind = 'all')}
+					<button type="button" class="btn sm" aria-pressed={kind === 'all'} onclick={() => (kind = 'all')}
 						>All</button
 					>
 					{#each kinds as k (k)}
-						<button type="button" class="chip" aria-pressed={kind === k} onclick={() => (kind = k)}
+						<button type="button" class="btn sm" aria-pressed={kind === k} onclick={() => (kind = k)}
 							>{k}</button
 						>
 					{/each}
@@ -170,9 +173,9 @@
 								{#if next}Next version{:else}<a href="#{id}">{release.version}</a>{/if}
 							</h2>
 							{#if next}
-								<span class="tag teal">In development</span>
+								<span class="pill mode">In development</span>
 							{:else if data.releases[0]?.version === release.version}
-								<span class="tag gold">Latest</span>
+								<span class="pill ok">Stable</span>
 							{/if}
 						</div>
 						<p class="meta">
@@ -184,7 +187,7 @@
 								{#if release.date}<time datetime={release.date}>{longDate(release.date)}</time>{/if}
 								{#if release.protocol !== null}
 									<span class="sep">·</span> Protocol {release.protocol}
-									{#if release.protocolChanged}<span class="tag gold">Changed</span>{/if}
+									{#if release.protocolChanged}<span class="pill warn">Changed</span>{/if}
 								{/if}
 								<span class="sep">·</span>
 								{filtering ? `${shown} of ${release.count}` : release.count}
@@ -215,13 +218,13 @@
 </div>
 
 <style>
-	.band {
-		padding-top: clamp(24px, 4vw, 48px);
+	.page {
+		padding: 40px max(5vw, 16px) 56px;
 	}
 	.layout {
 		display: grid;
-		grid-template-columns: 200px minmax(0, 1fr);
-		gap: clamp(24px, 4vw, 56px);
+		grid-template-columns: 260px minmax(0, 1fr);
+		gap: clamp(24px, 3.4vw, 40px);
 		align-items: start;
 	}
 
@@ -232,38 +235,68 @@
 		max-height: calc(100vh - var(--header-h) - 32px);
 		overflow-y: auto;
 		scrollbar-width: thin;
-		background: var(--panel);
-		border: 1px solid var(--line);
+	}
+	.versions h2.sl {
+		margin: 0;
+		padding: 0 14px 6px;
 	}
 	.versions ol {
 		margin: 0;
-		padding: 6px;
+		padding: 0;
 		list-style: none;
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
 	}
+	/* The rows of the launcher's side bar: an orange stroke marks the version in view */
 	.versions a {
+		position: relative;
 		display: flex;
 		justify-content: space-between;
-		align-items: baseline;
+		align-items: center;
 		gap: 8px;
-		padding: 6px 10px;
-		color: var(--text);
+		min-height: 36px;
+		padding: 0 12px 0 14px;
+		color: var(--fg-2);
 		text-decoration: none;
-		border-left: 2px solid transparent;
 	}
 	.versions a:hover {
-		background: var(--raise);
+		background: #2c221d99;
+		color: var(--fg-strong);
 	}
 	.versions a.current {
-		border-left-color: var(--gold);
-		background: var(--raise);
-		color: var(--gold);
+		background: var(--surface-2);
+		color: var(--fg-strong);
+	}
+	.versions a.current::before {
+		content: '';
+		position: absolute;
+		left: 0;
+		top: 0;
+		bottom: 0;
+		width: 3px;
+		background: var(--accent);
+	}
+	.feeds {
+		margin-top: 8px;
+		padding-top: 8px;
+		border-top: 1px solid var(--line-soft);
+	}
+	.feeds a {
+		display: block;
+		padding: 6px 14px;
+		color: var(--fg-2);
+		font-size: 14px;
+		text-decoration: none;
+	}
+	.feeds a:hover {
+		color: var(--fg-strong);
 	}
 	.versions a.empty {
 		opacity: 0.35;
 	}
 	.versions .v {
-		font-family: var(--display);
-		font-size: 1rem;
+		font: 14px var(--font-text);
 	}
 	.versions .d {
 		color: var(--muted);
@@ -286,48 +319,19 @@
 		color: var(--muted);
 		font-size: 0.9rem;
 	}
-	select {
-		min-height: 40px;
-		padding: 6px 10px;
-		font: inherit;
-		font-size: 0.95rem;
-		color: var(--text);
-		background: var(--slot);
-		border: 0;
-		border-radius: 0;
-		box-shadow:
-			inset 2px 2px 0 var(--bevel-lo),
-			inset -2px -2px 0 var(--bevel-hi);
-	}
 	.kinds {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 6px;
 	}
-	.chip,
 	.reset {
-		min-height: 36px;
-		padding: 6px 12px;
-		font: 500 0.88rem var(--body);
-		color: var(--muted);
-		background: var(--raise);
+		min-height: 26px;
+		padding: 2px 10px;
+		font: 13px var(--font-text);
+		color: var(--fg-2);
+		background: none;
 		border: 0;
 		cursor: pointer;
-		box-shadow:
-			inset 2px 2px 0 var(--bevel-hi),
-			inset -2px -2px 0 var(--bevel-lo);
-	}
-	.chip:hover,
-	.reset:hover {
-		color: var(--text);
-		background: var(--raise-hover);
-	}
-	.chip[aria-pressed='true'] {
-		color: var(--ink-on-gold);
-		background: var(--gold);
-		box-shadow:
-			inset 2px 2px 0 var(--gold-hi),
-			inset -2px -2px 0 var(--gold-lo);
 	}
 	.reset {
 		margin-left: auto;
@@ -343,14 +347,17 @@
 
 	/* A version */
 	.version {
-		padding: clamp(28px, 4vw, 44px) 0;
-		border-bottom: 1px solid var(--line);
+		padding: 28px 0 36px;
+		border-bottom: 1px solid var(--line-soft);
+	}
+	.version:first-of-type {
+		padding-top: 4px;
 	}
 	.version.next {
 		margin-top: 12px;
-		padding: clamp(18px, 2.4vw, 26px);
-		background: var(--panel);
-		border: 1px dashed var(--teal);
+		padding: 18px 20px;
+		background: var(--surface);
+		border: 2px dashed var(--mode);
 	}
 	.pending summary {
 		display: inline-flex;
@@ -359,15 +366,16 @@
 		margin-top: 16px;
 		padding: 8px 16px;
 		font-weight: 600;
-		font-size: 0.92rem;
-		background: var(--raise);
+		font: 15px var(--font-display);
+		background: var(--surface-2);
+		border: 2px solid var(--line-strong);
 		cursor: pointer;
 		box-shadow:
-			inset 2px 2px 0 var(--bevel-hi),
-			inset -2px -2px 0 var(--bevel-lo);
+			inset 0 2px var(--bevel-hi),
+			inset 0 -3px var(--bevel-lo);
 	}
 	.pending summary:hover {
-		background: var(--raise-hover);
+		background: var(--surface-2-hover);
 	}
 	.pending[open] summary {
 		display: none;
@@ -385,37 +393,37 @@
 	}
 	.version h2 {
 		margin: 0;
-		font-size: clamp(1.9rem, 4vw, 2.6rem);
+		font-size: clamp(2rem, 4vw, 2.6rem);
 	}
 	.version.next h2 {
 		font-size: clamp(1.4rem, 3vw, 1.8rem);
 	}
 	.version h2 a {
-		color: var(--text);
+		color: var(--fg-strong);
 		text-decoration: none;
 	}
 	.version h2 a:hover {
-		color: var(--gold);
+		color: var(--accent-hi);
 	}
 	.meta {
 		margin: 8px 0 0;
-		color: var(--muted);
-		font-size: 0.95rem;
+		color: var(--faint);
+		font-size: 14px;
 	}
 	.sep {
 		margin: 0 4px;
 		opacity: 0.6;
 	}
-	.warn {
+	p.warn {
 		margin: 6px 0 0;
-		color: var(--gold);
+		color: var(--warn);
 		font-size: 0.9rem;
 	}
 	.summary {
 		max-width: 72ch;
 		margin-top: 14px;
-		font-size: 1.08rem;
-		color: #d9d3c5;
+		font-size: 1.0625rem;
+		color: var(--fg-2);
 	}
 	.summary :global(p) {
 		margin: 0 0 10px;
@@ -430,7 +438,7 @@
 		align-items: center;
 		gap: 10px;
 		margin: 0 0 6px;
-		font-size: 1.35rem;
+		font-size: 1.4rem;
 	}
 	.k::before {
 		content: '';
@@ -442,40 +450,44 @@
 		background: var(--muted);
 	}
 	.k-new::before {
-		background: var(--green);
+		background: var(--ok-dot);
 	}
 	.k-fixes::before {
-		background: var(--teal);
+		background: var(--focus);
 	}
 	.k-balance::before {
-		background: var(--gold);
+		background: var(--accent);
 	}
 	.k-mods::before {
-		background: #b48ce8;
+		background: var(--mode);
 	}
 	.k-performance::before {
-		background: var(--red);
+		background: var(--danger-dot);
 	}
 	.count {
 		padding: 1px 8px;
 		color: var(--muted);
-		background: var(--raise);
-		font: 500 0.8rem var(--body);
+		background: var(--surface-2);
+		font: 500 12px var(--font-text);
 	}
 	.area {
 		margin-top: 16px;
 		scroll-margin-top: calc(var(--header-h) + 16px);
 	}
+	/* The area: a pill, as in the launcher's notes */
 	h4 {
 		margin: 0 0 4px;
-		font-family: var(--body);
-		font-size: 0.82rem;
-		font-weight: 650;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
+		padding-top: 9px;
+		border-top: 1px solid var(--line-soft);
 	}
 	h4 a {
-		color: var(--teal);
+		display: inline-flex;
+		align-items: center;
+		height: 20px;
+		padding: 0 8px;
+		background: var(--surface-2);
+		color: var(--fg-2);
+		font: 500 12px var(--font-text);
 		text-decoration: none;
 	}
 	h4 a:hover {
@@ -485,7 +497,8 @@
 	/* The Markdown of the notes */
 	.notes {
 		max-width: 80ch;
-		font-size: 0.98rem;
+		font-size: 15px;
+		color: var(--fg-2);
 	}
 	.notes :global(ul) {
 		margin: 0;
@@ -496,11 +509,11 @@
 		padding-left: 4px;
 	}
 	.notes :global(li::marker) {
-		color: var(--bevel-hi);
+		color: var(--line-strong);
 	}
 	.notes :global(li:target) {
-		background: rgb(240 181 74 / 0.08);
-		outline: 1px solid var(--gold-lo);
+		background: var(--focus-bg);
+		outline: 1px solid var(--focus);
 		outline-offset: 4px;
 	}
 	.notes :global(p) {
@@ -530,7 +543,7 @@
 			grid-template-columns: minmax(0, 1fr);
 			gap: 16px;
 		}
-		.band {
+		.page {
 			padding-top: 0;
 		}
 		/* A scroller of the versions under the header */
@@ -538,7 +551,8 @@
 			top: var(--header-h);
 			z-index: 10;
 			max-height: none;
-			margin-inline: calc(-1 * var(--gutter));
+			margin-inline: calc(-1 * max(5vw, 16px));
+			background: var(--side);
 			overflow-x: auto;
 			overflow-y: hidden;
 			border-inline: 0;
@@ -558,8 +572,15 @@
 			border-left: 0;
 			border-bottom: 2px solid transparent;
 		}
-		.versions a.current {
-			border-bottom-color: var(--gold);
+		.versions a.current::before {
+			top: auto;
+			width: auto;
+			right: 0;
+			height: 3px;
+		}
+		.versions h2.sl,
+		.feeds {
+			display: none;
 		}
 		.versions .d {
 			font-size: 0.72rem;

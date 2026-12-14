@@ -1,54 +1,88 @@
 <!--
-	The small menu over the two pages about the code: the codebase in numbers (`/code/`) and the
-	state of the repository on GitHub (`/repo/`).
+	The head of the two pages about the code: its title and line, then the tabs Code (`/code/`, the
+	codebase in numbers) and Repository (`/repo/`, the state of the repository on GitHub), with the
+	page's buttons at the end of their row.
 -->
 <script lang="ts">
-	let { current }: { current: 'code' | 'repo' } = $props();
+	import type { Snippet } from 'svelte';
+
+	let {
+		current,
+		title,
+		description,
+		state,
+		children
+	}: {
+		current: 'code' | 'repo';
+		title: string;
+		description: string;
+		/** A pill at the end of the title's row (the checks of main). */
+		state?: Snippet;
+		children?: Snippet;
+	} = $props();
 
 	const TABS = [
 		{ key: 'code', title: 'Code', href: '/code/' },
 		{ key: 'repo', title: 'Repository', href: '/repo/' }
 	] as const;
+	const full = $derived(`${title} – Rustcraft`);
 </script>
 
-<nav class="tabs" aria-label="The code">
-	<div class="inner">
-		{#each TABS as tab, i (tab.key)}
-			{#if i > 0}<span class="dot" aria-hidden="true">·</span>{/if}
-			<a href={tab.href} aria-current={current === tab.key ? 'page' : undefined}>{tab.title}</a>
-		{/each}
+<svelte:head>
+	<title>{full}</title>
+	<meta name="description" content={description} />
+	<meta property="og:title" content={full} />
+	<meta property="og:description" content={description} />
+	<meta property="og:site_name" content="Rustcraft" />
+</svelte:head>
+
+<header class="code-head">
+	<div class="top">
+		<div>
+			<h1>{title}</h1>
+			<p class="lead">{description}</p>
+		</div>
+		{#if state}<div class="state">{@render state()}</div>{/if}
 	</div>
-</nav>
+	<div class="row">
+		<nav class="tabs" aria-label="The code">
+			{#each TABS as tab (tab.key)}
+				<a href={tab.href} aria-current={current === tab.key ? 'page' : undefined}>{tab.title}</a>
+			{/each}
+		</nav>
+		{#if children}{@render children()}{/if}
+	</div>
+</header>
 
 <style>
-	.tabs {
-		background: var(--panel);
-		border-bottom: 1px solid var(--line);
+	.code-head {
+		padding: 40px max(5vw, 16px) 0;
 	}
-	.inner {
+	.top {
+		display: flex;
+		align-items: end;
+		gap: 20px;
+		flex-wrap: wrap;
+	}
+	.top > div:first-child {
+		flex: 1;
+	}
+	h1 {
+		margin: 0;
+		font-size: clamp(2rem, 4vw, 2.6rem);
+	}
+	.lead {
+		margin: 6px 0 0;
+	}
+	.row {
 		display: flex;
 		align-items: center;
-		gap: 4px;
-		max-width: calc(var(--width) + 2 * var(--gutter));
-		margin-inline: auto;
-		padding: 6px var(--gutter);
+		gap: 8px;
+		flex-wrap: wrap;
+		margin-top: 18px;
 	}
-	a {
-		padding: 8px 12px;
-		color: #d9d3c5;
-		text-decoration: none;
-		font-size: 0.95rem;
-		font-weight: 500;
-	}
-	a:hover {
-		color: var(--text);
-		background: rgb(255 255 255 / 0.06);
-	}
-	a[aria-current='page'] {
-		color: var(--gold);
-		box-shadow: inset 0 -2px 0 var(--gold);
-	}
-	.dot {
-		color: var(--muted);
+	.tabs {
+		flex: 1;
+		min-width: 200px;
 	}
 </style>

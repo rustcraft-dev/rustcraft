@@ -39,9 +39,10 @@
 		width: 44px;
 		height: 44px;
 		box-sizing: border-box;
-		background: var(--slot);
-		border: 2px solid;
-		border-color: var(--slot-deep) var(--slot-lit) var(--slot-lit) var(--slot-deep);
+		/* A slot of the game, in Braise: sunken into the darkest ground */
+		background: var(--side);
+		border: 2px solid var(--line);
+		box-shadow: inset 2px 2px #0008;
 		text-decoration: none;
 		flex: none;
 	}
@@ -50,17 +51,15 @@
 		height: 64px;
 	}
 	a.slot:hover {
-		background: var(--slot-hover);
+		border-color: var(--line-hover);
 	}
 	.count {
 		position: absolute;
 		right: 2px;
 		bottom: -2px;
-		font-family: var(--display);
-		font-weight: 700;
-		font-size: 0.95rem;
-		color: #fff;
-		text-shadow: 2px 2px 0 #3e3e3e;
+		font: 12px var(--font-display);
+		color: var(--fg-strong);
+		text-shadow: 1px 1px #000;
 		pointer-events: none;
 	}
 </style>

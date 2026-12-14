@@ -58,7 +58,7 @@
 	.doc :global(blockquote) {
 		margin: 12px 0;
 		padding: 4px 16px;
-		border-left: 4px solid var(--gold);
+		border-left: 3px solid var(--focus);
 		background: var(--surface);
 	}
 	.doc :global(img) {

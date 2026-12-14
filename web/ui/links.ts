@@ -33,9 +33,9 @@ export const linkHref = (origin: string, link: Link) =>
 
 /** The pages of the site's header, in order. `key` marks the current one. */
 export const NAV = [
-	{ key: 'game', title: 'Game', path: '/game/' },
+	{ key: 'game', title: 'The game', path: '/game/' },
 	{ key: 'wiki', title: 'Wiki', href: WIKI },
-	{ key: 'changelog', title: 'Changelog', path: '/changelog/' },
+	{ key: 'changelog', title: 'Release notes', path: '/changelog/' },
 	{ key: 'code', title: 'Code', path: '/code/' },
 	{ key: 'community', title: 'Community', path: '/community/' }
 ] as const;
@@ -59,7 +59,7 @@ export const FOOTER: readonly { title: string; links: readonly Link[] }[] = [
 			{ title: 'Download', path: '/download/' },
 			{ title: 'Play in browser', href: `${PLAY}/` },
 			{ title: 'The game', path: '/game/' },
-			{ title: 'Changelog', path: '/changelog/' }
+			{ title: 'Release notes', path: '/changelog/' }
 		]
 	},
 	{
@@ -74,10 +74,10 @@ export const FOOTER: readonly { title: string; links: readonly Link[] }[] = [
 	{
 		title: 'Build',
 		links: [
-			{ title: 'Modding docs', href: `${WIKI}/mods/` },
+			{ title: 'Make a mod', href: `${WIKI}/mods/` },
 			{ title: 'Host a server', href: `${WIKI}/server/` },
 			{ title: 'The code', path: '/code/' },
-			{ title: 'Repository state', path: '/repo/' },
+			{ title: 'The repository', path: '/repo/' },
 			{ title: 'GitHub', href: REPO }
 		]
 	},
@@ -85,7 +85,7 @@ export const FOOTER: readonly { title: string; links: readonly Link[] }[] = [
 		title: 'Project',
 		links: [
 			{ title: 'Discord', href: DISCORD },
-			{ title: 'Media kit', path: '/media/' },
+			{ title: 'Press kit', path: '/media/' },
 			{ title: 'Community', path: '/community/' }
 		]
 	}

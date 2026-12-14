@@ -18,6 +18,10 @@
 
 	let { onlogout }: { onlogout: () => void } = $props();
 
+	/** The site, and the account page the signed-in person's row leads to. */
+	const SITE = 'https://rustcraft.dev/';
+	const ACCOUNT = `${SITE}account/`;
+
 	const groups = $derived(navFor(isAdmin()));
 
 	let pulse = $state<Pulse | null>(null);
@@ -124,10 +128,22 @@
 </script>
 
 <aside class="side">
-	<a class="brand" href={resolve('/')}>
-		<span class="name">Rustcraft</span>
-		<span class="where">hub admin</span>
-	</a>
+	<!-- Who is signed in, at the top of the bar as in the launcher: it leads to their account -->
+	{#if session.me}
+		<a class="brand acct" href={ACCOUNT} title="Your account on rustcraft.dev">
+			<span class="face" aria-hidden="true">{session.me.username.slice(0, 1).toUpperCase()}</span>
+			<span class="acct-text">
+				<span class="acct-name">{session.me.username}</span>
+				<span class="where">{session.me.role}, hub admin</span>
+			</span>
+			<span class="chev" aria-hidden="true">›</span>
+		</a>
+	{:else}
+		<a class="brand" href={resolve('/')}>
+			<span class="name">Rustcraft</span>
+			<span class="where">hub admin</span>
+		</a>
+	{/if}
 	<div class="search"><Palette /></div>
 	<nav aria-label="Admin">
 		{#each groups as group (group.label)}
@@ -163,6 +179,7 @@
 			</div>
 		{/each}
 	</nav>
+	<a class="site" href={SITE}>rustcraft.dev ↗</a>
 	<div class="foot">
 		<div class="live" data-on={live.connected}>
 			<span class="live-dot" aria-hidden="true"></span>
@@ -210,6 +227,58 @@
 		color: var(--fg-strong);
 		text-decoration: none;
 	}
+	/* The row of the person signed in */
+	.acct {
+		flex-direction: row;
+		align-items: center;
+		gap: 10px;
+		padding: 6px;
+		border: 2px solid transparent;
+	}
+	.acct:hover {
+		background: var(--surface-2);
+		border-color: var(--line);
+	}
+	.face {
+		display: grid;
+		place-items: center;
+		width: 32px;
+		height: 32px;
+		flex: none;
+		border: 2px solid var(--line);
+		background: var(--surface-2);
+		color: var(--accent-hi);
+		font: 600 14px var(--display);
+	}
+	.acct-text {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		flex: 1;
+	}
+	.acct-name {
+		color: var(--fg-strong);
+		font-weight: 500;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.chev {
+		color: var(--faint);
+		font-size: 1.1rem;
+	}
+	.site {
+		display: flex;
+		align-items: center;
+		min-height: 36px;
+		padding: 0 10px;
+		color: var(--fg-2);
+		text-decoration: none;
+	}
+	.site:hover {
+		background: var(--surface-2);
+		color: var(--fg-strong);
+		text-decoration: none;
+	}
 	.name {
 		font-family: var(--display);
 		font-size: 1.5rem;
@@ -247,6 +316,7 @@
 		list-style: none;
 	}
 	nav a {
+		position: relative;
 		display: flex;
 		align-items: center;
 		gap: 10px;
@@ -265,6 +335,16 @@
 		background: var(--surface-2);
 		color: var(--fg-strong);
 		font-weight: 600;
+	}
+	/* The orange stroke of the current row, as in the launcher */
+	nav a[aria-current='page']::before {
+		content: '';
+		position: absolute;
+		left: 0;
+		top: 0;
+		bottom: 0;
+		width: 3px;
+		background: var(--accent);
 	}
 	.label {
 		flex: 1 1 auto;
@@ -351,6 +431,9 @@
 		.search {
 			grid-area: search;
 			min-width: 0;
+		}
+		.site {
+			display: none;
 		}
 		nav {
 			grid-area: nav;

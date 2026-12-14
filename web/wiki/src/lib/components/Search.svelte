@@ -105,7 +105,7 @@
 		onblur={() => setTimeout(() => (open = false), 150)}
 		onkeydown={keydown}
 		type="search"
-		placeholder="Search items, creatures, guides  /"
+		placeholder="Search the wiki  /"
 		aria-label="Search the wiki"
 		aria-autocomplete="list"
 		aria-activedescendant={results.length ? `${id}-result-${active}` : undefined}
@@ -143,25 +143,22 @@
 	input {
 		width: 100%;
 		box-sizing: border-box;
-		font: inherit;
-		font-size: 0.98rem;
-		min-height: 40px;
+		font: 14px var(--font-text);
+		min-height: 34px;
 		color: var(--fg);
-		/* A text field of the game: a sunken slot */
-		background: var(--slot);
-		border: 0;
+		/* A text field of Braise: sunken, its border cyan under the focus */
+		background: var(--side);
+		border: 2px solid var(--line);
 		border-radius: 0;
-		box-shadow:
-			inset 2px 2px 0 var(--slot-deep),
-			inset -2px -2px 0 var(--slot-lit);
-		padding: 7px 12px;
+		box-shadow: inset 0 2px #0006;
+		padding: 4px 10px;
 	}
 	input::placeholder {
-		color: var(--muted);
+		color: var(--faint);
 	}
 	input:focus {
-		outline: 2px solid var(--rust);
-		outline-offset: 0;
+		border-color: var(--focus);
+		outline: 0;
 	}
 	ul {
 		position: absolute;
@@ -171,9 +168,9 @@
 		margin: 0;
 		padding: 4px;
 		list-style: none;
-		background: var(--panel);
-		border: 1px solid var(--slot-lit);
-		box-shadow: 6px 6px 0 rgb(0 0 0 / 0.45);
+		background: var(--surface);
+		border: 2px solid var(--line);
+		box-shadow: 0 8px 24px #0009;
 		z-index: 20;
 	}
 	li a {
@@ -185,8 +182,8 @@
 		text-decoration: none;
 	}
 	li[aria-selected='true'] a {
-		background: var(--slot-hover);
-		color: var(--rust);
+		background: var(--surface-2);
+		color: var(--fg-strong);
 	}
 	.ic {
 		width: 24px;

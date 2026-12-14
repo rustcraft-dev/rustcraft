@@ -137,7 +137,7 @@
 			spellcheck="false"
 			maxlength="32"
 		/>
-		<button class="btn primary" type="submit" disabled={sending || !name.trim()}>
+		<button class="btn" type="submit" disabled={sending || !name.trim()}>
 			{sending ? 'Sending…' : 'Add'}
 		</button>
 	</form>

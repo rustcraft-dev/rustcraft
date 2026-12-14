@@ -46,7 +46,7 @@
 			{/if}
 		</dl>
 		<div class="row">
-			<a class="btn primary big" href="/download/">Play now</a>
+			<a class="btn big" href="/download/">Download</a>
 			<a class="btn big" href="{PLAY}/">Play in the browser</a>
 			{#if guide}<a class="btn big" href={guide}>Guide on the wiki</a>{/if}
 		</div>
@@ -110,7 +110,7 @@
 		inset: 0;
 		background:
 			linear-gradient(160deg, color-mix(in srgb, var(--colour) 45%, transparent), transparent 70%),
-			linear-gradient(180deg, rgb(11 12 16 / 0.6), rgb(11 12 16 / 0.92));
+			linear-gradient(180deg, #15110f99, #15110feb);
 	}
 	.hero .wrap {
 		position: relative;
@@ -198,7 +198,7 @@
 		grid-template-columns: auto 1fr;
 		gap: 10px;
 		align-items: start;
-		color: #cfc9bb;
+		color: var(--fg-2);
 		font-size: 0.95rem;
 	}
 	.notes a {
@@ -233,7 +233,7 @@
 	}
 	.next p {
 		margin: 0;
-		color: #cfc9bb;
+		color: var(--fg-2);
 		font-size: 0.95rem;
 	}
 	@media (max-width: 860px) {

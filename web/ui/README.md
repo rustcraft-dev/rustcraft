@@ -1,31 +1,37 @@
 # web/ui
 
-The look shared by the sites of rustcraft.dev (the site, the wiki, the account, the status and the
-developers' site), taken from the game's own UI: the tokens of `assets/ui/theme.ron` (charcoal panels, the
-gold of the Brasier, the teal of experience), bevelled buttons and inventory slots, Pixelify Sans
-for titles and Inter for text.
+Braise, the look shared by the sites of rustcraft.dev (the site, the wiki, the account, the status),
+the same as the launcher's and the game's: warm brown grounds, square corners, 2 px borders,
+bevelled buttons, one ember-orange action per screen, cyan for the focus and the links, Pixelify
+Sans for titles, tabs and buttons and Rubik for the text. The admin (web/admin) takes the same
+values in its own `app.css`, and the page of the game in a browser (web/play) a copy of them.
 
 It is a folder of sources, not a package: each site reaches it through the alias `$ui`
 (`alias: { $ui: '../ui' }` in its `vite.config.ts`, with `resolve.dedupe: ['svelte']` and
-`server.fs.allow: ['..']`, since the folder lies outside the site), and brings the fonts itself
-(`@fontsource/pixelify-sans`, `@fontsource-variable/inter`, `@fontsource/press-start-2p`).
+`server.fs.allow: ['..']`, since the folder lies outside the site). The fonts are served from
+`assets/fonts/` (SIL OFL), declared by `tokens.css`: no site brings its own.
 
-- `tokens.css`: the colours, the type, the layout, and the classes `.band`, `.wrap`, `.lead`,
-  `.kicker`, `.btn` (`.primary`, `.big`), `.panel`, `.slot`, `.tag` (`.gold`, `.teal`), `.pixel`.
-  Imported once by each site's root layout. The old names (`--rust`, `--fg`, `--surface`...)
-  are aliases of the new ones.
+- `tokens.css`: the tokens, the fonts, and the classes `.band`, `.wrap`, `.lead`, `.btn`
+  (`.primary`, `.danger`, `.sm`, `.big`), `.panel`, `.card` (`.im`, `.ct`), `.g3`, `.g4`, `.stat`,
+  `.slot`, `.pill` (`.ok`, `.warn`, `.mode`, `.danger`, `.focus`), `.field`, `.tabs`, `.nr` (a row
+  of a side bar), `.sl`, `.list`, `.pixel`. The block of custom properties between the `braise`
+  markers is written by `just tokens` from `assets/ui/braise.toml`: edit that file, never the
+  block. The names of before Braise (`--gold`, `--panel`, `--text`...) are aliases of its tokens.
 - `links.ts`: every address (the sites: `SITE`, `PLAY`, and `WIKI`, `ACCOUNT`, `STATUS` under
   `SITE`; Discord, GitHub, the launcher...), the header's entries and the footer's columns. A link of
   them is a page of the site (`path`) or a full address (`href`); `linkHref` resolves it.
-- `SiteHeader.svelte`, `SiteFooter.svelte`: on every page of every site. `origin` is `''` on the
+- `SiteHeader.svelte`, `SiteFooter.svelte`: on every page of every site: the launcher's header
+  laid flat (the mark and the title, the tabs underlined in orange, the state of the network, the
+  account, Download). `origin` is `''` on the
   site (rustcraft.dev) and `SITE` on every other one, so that their links lead to the site's
   pages; the links to the other sites are always full addresses. A site's layout passes
   `current` (a `NavKey`; the site's own reads it from the path with `navKeyOf`).
 - `PageHead.svelte`: the head of a page (its `<title>`, description and title band, over a
   picture of the game if given).
 - `StatusPill.svelte`, `status.ts`: the state of the official server, read from the hub.
-- `fonts.ts`: the display font's digits.
-- `assets/`: the mark (the favicon) and the game's title, `title.png` (draw it with `.pixel`).
+- `ErrorPage.svelte`: the page of an address a site does not have, the same on every site.
+- `assets/`: the mark (the favicon), the game's title, `title.png` (draw it with `.pixel`), and
+  the fonts.
 
 The copy of the sites is in English, factual and short: what a player does in the game, no
 slogans.

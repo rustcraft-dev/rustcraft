@@ -42,28 +42,28 @@
 <style>
 	.page-head {
 		position: relative;
-		padding: clamp(48px, 7vw, 96px) var(--gutter) clamp(32px, 4vw, 56px);
-		background: var(--panel);
-		border-bottom: 1px solid var(--line);
+		padding: 40px var(--gutter) 24px;
 	}
 	.page-head.pictured {
 		background:
-			linear-gradient(180deg, rgb(11 12 16 / 0.35), rgb(11 12 16 / 0.92)),
+			linear-gradient(90deg, #15110ff0 0, #15110fa8 45%, #15110f40 80%),
+			linear-gradient(0deg, var(--bg) 0, #15110f00 50%),
 			var(--image) center / cover;
-		padding-top: clamp(96px, 14vw, 180px);
+		padding-top: clamp(64px, 9vw, 120px);
 	}
 	h1 {
-		margin: 0 0 12px;
-		font-size: clamp(2.2rem, 5vw, 3.4rem);
+		margin: 0 0 10px;
+		font-size: clamp(2rem, 4vw, 2.6rem);
 	}
 	.lead {
 		margin: 0;
-		color: #d4cec0;
+		color: var(--fg-2);
 	}
 	.more {
-		margin-top: 20px;
+		margin-top: 18px;
 		display: flex;
 		gap: 10px;
 		flex-wrap: wrap;
+		align-items: center;
 	}
 </style>

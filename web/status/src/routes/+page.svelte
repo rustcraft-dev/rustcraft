@@ -94,8 +94,7 @@
 </script>
 
 <PageHead
-	kicker="Status"
-	title="Server status"
+	title="Network status"
 	description="The state of the official server, as its hub tells it. This page reads it again each minute."
 />
 
@@ -180,47 +179,47 @@
 		align-items: center;
 		gap: 20px;
 		padding: clamp(20px, 3vw, 32px);
-		background: var(--panel);
-		border: 1px solid var(--line);
-		box-shadow: inset 4px 0 0 var(--muted);
+		background: var(--surface);
+		border: 2px solid var(--line);
+		box-shadow: inset 3px 0 0 var(--faint);
 	}
 	.banner h2 {
 		margin: 0;
-		font-size: clamp(1.5rem, 3.4vw, 2.3rem);
+		font-size: clamp(1.4rem, 3vw, 1.9rem);
 	}
 	.banner p {
 		margin: 6px 0 0;
-		color: #cfc9bb;
+		color: var(--fg-2);
 	}
+	/* The state's square dot, as the pills draw it */
 	.light {
-		width: 22px;
-		height: 22px;
-		background: var(--muted);
+		width: 16px;
+		height: 16px;
+		background: var(--faint);
 	}
 	.open {
-		box-shadow: inset 4px 0 0 var(--green);
+		box-shadow: inset 3px 0 0 var(--ok-dot);
 	}
 	.open .light {
-		background: var(--green);
-		box-shadow: 0 0 16px var(--green);
+		background: var(--ok-dot);
 	}
 	.starting,
 	.asleep {
-		box-shadow: inset 4px 0 0 var(--gold);
+		box-shadow: inset 3px 0 0 var(--warn-dot);
 	}
 	.starting .light {
-		background: var(--gold);
+		background: var(--warn-dot);
 	}
 	.asleep .light {
-		background: var(--gold-lo);
+		background: var(--warn);
 	}
 	.down,
 	.stale {
-		box-shadow: inset 4px 0 0 var(--red);
+		box-shadow: inset 3px 0 0 var(--danger-dot);
 	}
 	.down .light,
 	.stale .light {
-		background: var(--red);
+		background: var(--danger-dot);
 	}
 	.loading .light {
 		animation: blink 1s steps(2) infinite;
@@ -229,10 +228,6 @@
 		50% {
 			opacity: 0.3;
 		}
-	}
-	.btn:disabled {
-		opacity: 0.6;
-		cursor: default;
 	}
 
 	.grid {
@@ -244,32 +239,32 @@
 	.grid.dim {
 		opacity: 0.6;
 	}
+	/* The launcher's figures: the darkest ground, a 2 px frame */
 	.slotted {
-		padding: 18px 20px;
-		background: var(--slot);
-		box-shadow:
-			inset 2px 2px 0 var(--bevel-lo),
-			inset -2px -2px 0 var(--bevel-hi);
+		padding: 12px 14px;
+		background: var(--side);
+		border: 2px solid var(--line);
 	}
 	.wide {
 		grid-column: span 2;
 	}
 	dt {
 		color: var(--muted);
-		font-size: 0.85rem;
+		font-size: 12px;
 	}
 	dd {
 		display: grid;
 		gap: 2px;
 		margin: 6px 0 0;
-		font: 700 clamp(1.5rem, 3vw, 2.1rem) / 1.1 var(--display);
+		font: 600 24px / 1.1 var(--font-display);
+		color: var(--accent-hi);
 	}
 	dd small {
 		color: var(--muted);
-		font: 500 0.9rem/1.4 var(--body);
+		font: 13px/1.4 var(--font-text);
 	}
 	dd a {
-		color: var(--gold);
+		color: var(--link);
 		text-decoration: none;
 	}
 	dd a:hover {
@@ -277,8 +272,8 @@
 	}
 	.checked {
 		margin-top: 18px;
-		color: var(--muted);
-		font-size: 0.9rem;
+		color: var(--faint);
+		font-size: 13px;
 	}
 	@media (max-width: 860px) {
 		.grid {

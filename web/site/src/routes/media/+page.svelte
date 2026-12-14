@@ -11,23 +11,14 @@
 	const spaced = (name: string) => name.replace(/([a-z])([A-Z])/g, '$1 $2');
 	const named = (file: string) => file.replace(/\.\w+$/, '').replace(/^\w/, (c) => c.toUpperCase());
 
-	// The colours of the look, from the game's own theme (assets/ui/theme.ron)
-	const colours = [
-		{ name: 'Gold', value: '#F0B54A', note: 'The Brasier: actions, highlights' },
-		{ name: 'Teal', value: '#3FC4B4', note: 'Experience: labels, links of a second rank' },
-		{ name: 'Panel', value: '#111318', note: 'The panels of the interface' },
-		{ name: 'Raised', value: '#252A33', note: 'Buttons' },
-		{ name: 'Slot', value: '#0C0E12', note: 'Inventory slots' },
-		{ name: 'Text', value: '#EFE9DA', note: 'Text on the dark' },
-		{ name: 'Green', value: '#78C75F', note: 'Open, online' },
-		{ name: 'Red', value: '#E3593F', note: 'Danger, unreachable' }
-	];
+	// The colours a reader wants first; every other one follows in its group
+	const MAIN = ['bg', 'surface', 'surface-2', 'line', 'fg', 'muted', 'accent', 'focus', 'mode', 'ok-dot', 'danger'];
+	const main = $derived(MAIN.map((n) => data.colours.find((c) => c.name === n)).filter((c) => !!c));
 </script>
 
 <PageHead
-	kicker="Media kit"
-	title="Pictures, logo and facts"
-	description="For an article, a video or a post: the game's pictures, its title and mark, its colours and a short fact sheet."
+	title="Press kit"
+	description="For an article, a video or a post: the game's pictures, its title and icon, its colours and fonts, and a short fact sheet."
 	image="/game/shots/abyss.jpg"
 />
 
@@ -64,10 +55,9 @@
 	</div>
 </section>
 
-<section class="band alt">
+<section class="band alt" id="brand">
 	<div class="wrap">
-		<p class="kicker">Logo</p>
-		<h2>Title and mark</h2>
+		<h2>Title and icon</h2>
 		<div class="logos">
 			<figure class="slot logo">
 				<img class="pixel" src={title} alt="The Rustcraft title" width="570" height="93" />
@@ -79,16 +69,15 @@
 			<figure class="slot logo">
 				<img src={mark} alt="The Rustcraft mark" width="120" height="120" />
 				<figcaption>
-					The mark: a brazier block, the game's icon. <a href={mark} download="rustcraft-mark.svg">SVG</a>
+					The icon: a brazier block, the game's mark. <a href={mark} download="rustcraft-mark.svg">SVG</a>
 				</figcaption>
 			</figure>
 		</div>
 	</div>
 </section>
 
-<section class="band">
+<section class="band" id="screenshots">
 	<div class="wrap">
-		<p class="kicker">Pictures</p>
 		<h2>Screenshots</h2>
 		<ul class="shots">
 			<li>
@@ -150,15 +139,15 @@
 	</div>
 </section>
 
-<section class="band">
+<section class="band" id="colours">
 	<div class="wrap">
-		<p class="kicker">Colours</p>
-		<h2>The look</h2>
+		<h2>Colours: Braise</h2>
 		<p class="note">
-			Taken from the game's interface. Titles in Pixelify Sans, text in Inter.
+			The palette of the game, the launcher and the sites: warm browns, one ember orange for the
+			action of a screen, cyan for the focus and the links.
 		</p>
 		<ul class="colours">
-			{#each colours as c (c.name)}
+			{#each main as c (c.name)}
 				<li>
 					<span class="swatch" style:background={c.value}></span>
 					<strong>{c.name}</strong>
@@ -170,10 +159,44 @@
 	</div>
 </section>
 
+<section class="band alt" id="fonts">
+	<div class="wrap">
+		<h2>Fonts</h2>
+		<div class="fonts">
+			<div class="panel">
+				<p class="sample display">Pixelify Sans</p>
+				<p class="note">Titles, tabs and buttons. SIL Open Font License.</p>
+			</div>
+			<div class="panel">
+				<p class="sample text">Rubik</p>
+				<p class="note">Names, labels and text. SIL Open Font License.</p>
+			</div>
+		</div>
+	</div>
+</section>
+
 <style>
 	h2 {
 		margin: 0 0 16px;
-		font-size: clamp(1.9rem, 4vw, 2.8rem);
+		font-size: 26px;
+	}
+	.fonts {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+		gap: 16px;
+	}
+	.sample {
+		margin: 0 0 6px;
+		font-size: 34px;
+		color: var(--fg-strong);
+	}
+	.sample.display {
+		font-family: var(--font-display);
+		font-weight: 600;
+	}
+	.sample.text {
+		font-family: var(--font-text);
+		font-weight: 500;
 	}
 	h2.sub {
 		margin-top: 48px;

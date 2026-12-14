@@ -1,54 +1,79 @@
+<!--
+	The home page: a picture of the game with the one action, Download, and the latest version at
+	its foot; the four ways to play; the official network as it is now; where it is built.
+-->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import title from '$ui/assets/title.png';
-	import Icon from '$ui/Icon.svelte';
-	import { DISCORD, PLAY, REPO, SITE, WIKI } from '$ui/links.ts';
-	import Panorama from '#lib/components/Panorama.svelte';
-	import ServerLine from '#lib/components/ServerLine.svelte';
-	import { colourOf } from '#lib/network.ts';
+	import { DISCORD, PLAY, REPO, SITE, STATUS, WIKI } from '$ui/links.ts';
+	import { fetchStatus, type Status } from '$ui/status.ts';
 	import { big, fetchCodebase, num, type Codebase } from '#lib/codebase.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
 	const description =
-		'Rustcraft is an open-source block sandbox written in Rust with Bevy: generated worlds, survival, the Abyss, and the mini-games of its official network.';
+		'Rustcraft is a free block sandbox written in Rust: build, go down into the Abyss, take off into space, alone or with friends, and meet them on the official network.';
 
-	// The portraits of the world's band, rendered from the game's models
-	const creatures = [
-		{ id: 'Fox', name: 'Fox' },
-		{ id: 'Wolf', name: 'Wolf' },
-		{ id: 'GustOwl', name: 'Gust Owl' },
-		{ id: 'Cinderling', name: 'Cinderling' },
-		{ id: 'EmberMother', name: 'Ember Mother' },
-		{ id: 'Titan', name: 'Cairn Titan' }
+	const ways = [
+		{
+			picture: 'terrain',
+			title: 'Survival',
+			line: 'Gather, craft, and last the night.',
+			href: '/game/'
+		},
+		{
+			picture: 'village',
+			title: 'Creative',
+			line: 'Every block, and no danger.',
+			href: '/game/'
+		},
+		{
+			picture: 'multiplayer',
+			title: 'Official network',
+			line: 'The lobby and its games, with an account.',
+			href: '/game/#games'
+		},
+		{
+			picture: 'abyss',
+			title: 'With your friends',
+			line: 'Open your world, or a realm.',
+			href: `${WIKI}/server/`
+		}
 	];
-	const shown = $derived(data.games.slice(0, 6));
 
-	// The codebase's totals, read live like /code/ does; the fixed facts stand in until then
+	// The network and the codebase, read live by the browser; nothing is shown that was not read
+	let status = $state<Status | null>(null);
 	let codebase = $state<Codebase | null>(null);
 	onMount(() => {
 		let alive = true;
+		fetchStatus().then((fresh) => {
+			if (alive) status = fresh;
+		});
 		fetchCodebase().then((fresh) => {
 			if (alive) codebase = fresh;
 		});
 		return () => (alive = false);
 	});
-	const facts = $derived(
-		codebase
-			? [
-					{ label: 'Lines', value: big(codebase.totals.lines) },
-					{ label: 'Commits', value: big(codebase.totals.commits) },
-					{ label: 'Commits this week', value: num(codebase.windows['7d'].commits) },
-					{ label: 'Contributors', value: num(codebase.totals.contributors) }
-				]
-			: [
-					{ label: 'Language', value: 'Rust' },
-					{ label: 'Engine', value: 'Bevy' },
-					{ label: 'Mods', value: 'WebAssembly' },
-					{ label: 'Licence', value: 'MIT' }
-				]
-	);
+
+	const network = $derived.by(() => {
+		const n = status?.network;
+		const season = status?.season;
+		return [
+			{
+				value: n ? (n.lobby === 'open' ? num(n.players) : n.lobby === 'asleep' ? 'Asleep' : 'Starting') : '–',
+				label: n?.lobby === 'asleep' ? 'it wakes up when you join' : 'players online'
+			},
+			{ value: n ? num(n.games) : '–', label: 'games under way' },
+			{
+				value: season?.featured.name ?? '–',
+				label: 'game of the week'
+			},
+			{
+				value: season ? `Season ${season.number}` : '–',
+				label: season ? `week ${season.week} of ${season.weeks}` : 'the season'
+			}
+		];
+	});
 </script>
 
 <svelte:head>
@@ -69,436 +94,192 @@
 
 <main>
 	<section class="hero" aria-labelledby="hero-title">
-		<Panorama place="lobby" />
-		<div class="shade" aria-hidden="true"></div>
-		<div class="hero-inner">
-			<h1 id="hero-title">
-				<img class="pixel logo" src={title} alt="Rustcraft" width="190" height="31" />
-			</h1>
+		<div class="hero-in">
+			<h1 id="hero-title">Blocks, from the Abyss up to space</h1>
 			<p class="tagline">
-				A sandbox of blocks: generated worlds to survive in, an Abyss to go down into, and the
-				mini-games of an official network. Open source, written in Rust.
+				A free sandbox game. Build, go down, take off, alone or with your friends, and meet them on
+				the official network.
 			</p>
 			<div class="actions">
-				<a class="btn primary big" href="/download/">Play now</a>
-				<a class="btn big" href="{PLAY}/">Play in the browser</a>
+				<a class="btn primary big" href="/download/">DOWNLOAD<small>Windows, Linux, macOS</small></a>
+				<a class="btn browser" href="{PLAY}/">Play in the browser</a>
 			</div>
-			<p class="platforms">Windows · Linux · Android · Browser</p>
-			<ServerLine />
+			<p class="faint">Also on Android. Free, and open source.</p>
 		</div>
 
 		{#if data.release}
-			<a class="release panel" href="/changelog/#{data.release.version}">
-				<span class="kicker">Latest version</span>
-				<strong>Rustcraft {data.release.version}</strong>
-				{#if data.release.when}<span class="date">{data.release.when}</span>{/if}
+			<div class="latest">
+				<span class="pill ok">Stable</span>
+				<b>{data.release.version}</b>
 				<span class="summary">{data.release.summary}</span>
-				<span class="more">What changed →</span>
-			</a>
+				<a class="btn sm" href="/changelog/#{data.release.version}">Release notes</a>
+			</div>
 		{/if}
 	</section>
 
-	<section class="band pictured world" style:--picture="url(/game/shots/terrain.jpg)">
-		<div class="wrap split">
-			<div class="copy">
-				<p class="kicker">The world</p>
-				<h2>From the surface down to the Abyss, and up into space</h2>
-				<p class="lead">
-					Eighteen biomes with rivers, villages and dungeons. Caves that get harder with depth, down
-					to the lair of the Ember Mother. A shaft 400 blocks across down to the Lagoon, and above
-					the clouds the Voûte, the Void and a moon to land on.
-				</p>
-				<div class="row">
-					<a class="btn primary" href="/game/">Explore the world</a>
-					<a class="btn" href={WIKI}>Open the wiki</a>
-				</div>
-			</div>
-			<ul class="slots" aria-label="Some of the creatures">
-				{#each creatures as c (c.id)}
-					<li class="slot" title={c.name}>
-						<img src="/game/creatures/{c.id}.png" alt={c.name} width="256" height="256" loading="lazy" />
-					</li>
-				{/each}
-			</ul>
+	<section class="wsec" aria-labelledby="ways-title">
+		<h2 id="ways-title">Four ways to play</h2>
+		<div class="g4">
+			{#each ways as way (way.title)}
+				<a class="card" href={way.href}>
+					<div class="im" style:background-image="url(/game/shots/{way.picture}.jpg)"></div>
+					<div class="ct"><b>{way.title}</b><p>{way.line}</p></div>
+				</a>
+			{/each}
 		</div>
 	</section>
 
-	<section class="band network" aria-labelledby="network-title">
-		<div class="wrap">
-			<div class="head">
-				<div>
-					<p class="kicker">The official network</p>
-					<h2 id="network-title">{data.games.length} games from one lobby</h2>
-					<p class="lead">
-						Log in and you land in Le Brasier, an archipelago over the clouds with a portal for each
-						game. Rounds fill with AI players when people are few, and a season puts one game forward each
-						week.
+	<section class="wsec alt" aria-labelledby="network-title">
+		<div class="head">
+			<h2 id="network-title">The official network, right now</h2>
+			<a class="btn" href="{STATUS}/">Detailed status</a>
+		</div>
+		<div class="stats" aria-live="polite">
+			{#each network as stat (stat.label)}
+				<div class="stat"><b>{stat.value}</b><small>{stat.label}</small></div>
+			{/each}
+		</div>
+	</section>
+
+	<section class="wsec" aria-labelledby="public-title">
+		<h2 id="public-title">Built in public</h2>
+		<div class="g3">
+			<a class="card" href={DISCORD}
+				><div class="ct"><b>Discord</b><p>The news, some help, the screenshots.</p></div></a
+			>
+			<a class="card" href={REPO}
+				><div class="ct"><b>GitHub</b><p>The code, the issues, the releases.</p></div></a
+			>
+			<a class="card" href="/code/"
+				><div class="ct">
+					<b>The code</b>
+					<p>
+						{#if codebase}
+							{big(codebase.totals.lines)} lines, {num(codebase.windows['30d'].commits)} commits this month.
+						{:else}
+							Every line of it, counted live.
+						{/if}
 					</p>
-				</div>
-				<a class="btn" href="/game/#games">All the games</a>
-			</div>
-			<ul class="games">
-				{#each shown as game, i (game.id)}
-					<li style:--colour={colourOf(game.id, i)}>
-						<a href="/game/{game.id}/">
-							<h3>{game.name}</h3>
-							<p>{game.summary}</p>
-							{#if game.players}<span class="tag">{game.players}</span>{/if}
-						</a>
-					</li>
-				{/each}
-			</ul>
-		</div>
-	</section>
-
-	<section class="band pictured community" style:--picture="url(/game/shots/abyss.jpg)">
-		<div class="wrap">
-			<p class="kicker">Community</p>
-			<h2>Play together, and make it with us</h2>
-			<div class="cards">
-				<a class="card panel" href={DISCORD}>
-					<Icon name="discord" size={32} />
-					<h3>Discord</h3>
-					<p>Find people to play with, ask for help, and follow the work on the game.</p>
-					<span class="more">Join the server →</span>
-				</a>
-				<a class="card panel" href={REPO}>
-					<Icon name="github" size={32} />
-					<h3>GitHub</h3>
-					<p>Report a bug, suggest a change, or send a pull request.</p>
-					<span class="more">Open the repository →</span>
-				</a>
-			</div>
-		</div>
-	</section>
-
-	<section class="band alt source" aria-labelledby="source-title">
-		<div class="wrap split">
-			<div class="copy">
-				<p class="kicker">Open source</p>
-				<h2 id="source-title">Every line of it is public</h2>
-				<p class="lead">
-					Rustcraft is written in Rust with the Bevy engine, under the MIT licence. Its mods are Rust
-					compiled to WebAssembly, which the server loads and swaps while it runs. Build it yourself,
-					read how it works, or write a mod.
-				</p>
-				<div class="row">
-					<a class="btn primary" href="/code/">The code, live</a>
-					<a class="btn" href={REPO}>GitHub</a>
-				</div>
-			</div>
-			<a class="facts" href="/code/">
-				<dl>
-					{#each facts as fact (fact.label)}
-						<div><dt>{fact.label}</dt><dd>{fact.value}</dd></div>
-					{/each}
-				</dl>
-				<span class="more">
-					{codebase ? 'Live from main, read every 2 minutes' : 'The codebase, live'} →
-				</span>
-			</a>
+				</div></a
+			>
 		</div>
 	</section>
 </main>
 
 <style>
-	/* The first screen: the lobby's panorama, the game's title, one action */
+	/* The first screen: a picture of the game, darkened toward the text */
 	.hero {
 		position: relative;
-		display: grid;
-		align-content: center;
-		min-height: min(100svh, 920px);
-		padding: calc(var(--header-h) + 40px) var(--gutter) 48px;
-		overflow: hidden;
+		min-height: 520px;
+		background: url(/game/shots/terrain.jpg) center / cover;
 		isolation: isolate;
 	}
-	.shade {
+	.hero::before {
+		content: '';
 		position: absolute;
 		inset: 0;
+		z-index: -1;
 		background:
-			radial-gradient(ellipse at 50% 45%, rgb(11 12 16 / 0.25), rgb(11 12 16 / 0.7) 75%),
-			linear-gradient(180deg, rgb(11 12 16 / 0.1) 55%, var(--bg));
+			linear-gradient(90deg, #15110ff0 0, #15110fa8 40%, #15110f00 70%),
+			linear-gradient(0deg, #15110f 0, #15110f00 35%);
 	}
-	.hero-inner {
-		position: relative;
-		display: grid;
-		justify-items: center;
-		gap: 20px;
-		text-align: center;
+	.hero-in {
+		display: flex;
+		flex-direction: column;
+		gap: 18px;
+		max-width: 560px;
+		padding: 96px max(5vw, 16px) 120px;
 	}
 	h1 {
 		margin: 0;
-		line-height: 0;
-	}
-	.logo {
-		width: min(760px, 88vw);
-		height: auto;
-		filter: drop-shadow(0 6px 0 rgb(0 0 0 / 0.45)) drop-shadow(0 18px 40px rgb(0 0 0 / 0.5));
+		font-size: clamp(2.4rem, 5vw, 3.25rem);
+		line-height: 1.05;
 	}
 	.tagline {
-		max-width: 46ch;
 		margin: 0;
-		color: #f4efe3;
-		font-size: clamp(1.05rem, 1.6vw, 1.3rem);
-		text-shadow: 0 2px 12px rgb(0 0 0 / 0.7);
+		font-size: 18px;
+		color: var(--fg);
 	}
 	.actions {
 		display: flex;
 		flex-wrap: wrap;
-		justify-content: center;
 		gap: 12px;
-		margin-top: 6px;
-	}
-	.actions .btn:not(.primary) {
-		background: rgb(37 42 51 / 0.88);
-	}
-	.platforms {
-		margin: 0;
-		color: #e2dccd;
-		font-family: var(--display);
-		font-size: 1.05rem;
-		letter-spacing: 0.04em;
-		text-shadow: 0 2px 8px rgb(0 0 0 / 0.8);
-	}
-	.hero :global(.server-line) {
-		color: #e2dccd;
-		text-shadow: 0 2px 8px rgb(0 0 0 / 0.8);
-	}
-
-	.release {
-		position: relative;
-		justify-self: center;
-		display: grid;
-		gap: 4px;
-		width: min(560px, 100%);
-		margin-top: 40px;
-		background: rgb(17 19 24 / 0.9);
-		color: var(--text);
-		text-decoration: none;
-		box-shadow: inset 0 2px 0 var(--gold);
-	}
-	.release:hover {
-		border-color: var(--bevel-hi);
-	}
-	.release .kicker {
-		margin: 0;
-	}
-	.release strong {
-		font: 700 1.5rem/1.1 var(--display);
-	}
-	.date {
-		color: var(--muted);
-		font-size: 0.9rem;
-	}
-	.summary {
-		display: -webkit-box;
-		margin-top: 6px;
-		overflow: hidden;
-		color: #d4cec0;
-		font-size: 0.95rem;
-		-webkit-line-clamp: 3;
-		line-clamp: 3;
-		-webkit-box-orient: vertical;
-	}
-	.more {
-		margin-top: 6px;
-		color: var(--gold);
-		font-weight: 600;
-		font-size: 0.92rem;
-	}
-
-	/* The bands */
-	h2 {
-		margin: 0 0 14px;
-		font-size: clamp(2rem, 4.4vw, 3.2rem);
-	}
-	.pictured {
-		position: relative;
-		background:
-			linear-gradient(90deg, rgb(11 12 16 / 0.94) 0%, rgb(11 12 16 / 0.78) 45%, rgb(11 12 16 / 0.3)),
-			var(--picture) center / cover;
-		padding-block: clamp(72px, 10vw, 140px);
-	}
-	.pictured .lead {
-		color: #ddd6c6;
-	}
-	.split {
-		display: grid;
-		grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
 		align-items: center;
-		gap: clamp(28px, 5vw, 72px);
 	}
-	.row {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 10px;
-		margin-top: 24px;
+	.browser {
+		min-height: 58px;
+		padding: 0 22px;
+		font-size: 16px;
 	}
-
-	.slots {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 10px;
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-	.slots .slot {
-		aspect-ratio: 1;
-		padding: 8%;
-		background: rgb(12 14 18 / 0.82);
-	}
-	.slots img {
-		width: 100%;
-		height: 100%;
-		object-fit: contain;
-	}
-
-	.network .head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: end;
-		justify-content: space-between;
-		gap: 20px;
-		margin-bottom: 32px;
-	}
-	.network .head .lead {
+	.faint {
 		margin: 0;
 	}
-	.games {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+	/* The latest version, at the foot of the picture, as on Play in the launcher */
+	.latest {
+		position: absolute;
+		left: max(5vw, 16px);
+		right: max(5vw, 16px);
+		bottom: 22px;
+		display: flex;
+		align-items: center;
 		gap: 14px;
-		margin: 0;
-		padding: 0;
-		list-style: none;
+		padding: 12px 16px;
+		background: #100d0be0;
+		border: 2px solid var(--line);
 	}
-	.games a {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		height: 100%;
-		padding: 22px 22px 20px;
-		background:
-			linear-gradient(160deg, color-mix(in srgb, var(--colour) 22%, transparent), transparent 60%),
-			var(--panel);
-		border: 1px solid var(--line);
-		box-shadow: inset 0 4px 0 var(--colour);
-		color: var(--text);
-		text-decoration: none;
+	.latest b {
+		font: 600 18px var(--font-display);
+		color: var(--fg-strong);
 	}
-	.games a:hover {
-		border-color: var(--colour);
-	}
-	.games h3 {
-		margin: 0;
-		color: var(--colour);
-		font-size: 1.55rem;
-	}
-	.games p {
+	.latest .summary {
 		flex: 1;
-		margin: 0;
-		color: #cfc9bb;
-		font-size: 0.97rem;
+		color: var(--fg-2);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
-	.games .tag {
-		align-self: start;
+	.wsec {
+		padding: 40px max(5vw, 16px);
+		border-top: 1px solid var(--line-soft);
 	}
-
-	.community {
-		background:
-			linear-gradient(180deg, rgb(11 12 16 / 0.82), rgb(11 12 16 / 0.92)),
-			var(--picture) center / cover;
+	.wsec.alt {
+		background: var(--side);
 	}
-	.cards {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
+	.wsec h2 {
+		margin: 0 0 18px;
+		font-size: 26px;
+	}
+	.head {
+		display: flex;
+		justify-content: space-between;
+		align-items: end;
 		gap: 16px;
-		margin-top: 28px;
-		max-width: 900px;
+		flex-wrap: wrap;
+		margin-bottom: 18px;
 	}
-	.card {
-		display: grid;
-		gap: 6px;
-		color: var(--text);
-		text-decoration: none;
-		background: rgb(17 19 24 / 0.9);
-	}
-	.card:hover {
-		border-color: var(--gold);
-	}
-	.card h3 {
-		margin: 8px 0 0;
-		font-size: 1.6rem;
-	}
-	.card p {
+	.head h2 {
 		margin: 0;
-		color: #cfc9bb;
 	}
-
-	.facts {
+	.stats {
 		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
 		gap: 12px;
-		color: inherit;
-		text-decoration: none;
 	}
-	.facts dl {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 10px;
-		margin: 0;
-	}
-	.facts .more {
-		color: var(--muted);
-		font-size: 0.9rem;
-		text-align: right;
-	}
-	.facts:hover .more,
-	.facts:focus-visible .more {
-		color: var(--gold);
-	}
-	.facts:hover div {
-		background: var(--raise);
-	}
-	.facts div {
-		padding: 20px;
-		background: var(--slot);
-		box-shadow:
-			inset 2px 2px 0 var(--bevel-lo),
-			inset -2px -2px 0 var(--bevel-hi);
-	}
-	.facts dt {
-		color: var(--muted);
-		font-size: 0.85rem;
-	}
-	.facts dd {
-		margin: 4px 0 0;
-		color: var(--gold);
-		font: 700 clamp(1.4rem, 2.4vw, 1.9rem) / 1.1 var(--display);
-	}
-
-	@media (max-width: 860px) {
-		.split {
-			grid-template-columns: 1fr;
-		}
-		.games {
+	@media (max-width: 760px) {
+		.stats {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
-		.pictured {
-			background:
-				linear-gradient(180deg, rgb(11 12 16 / 0.88), rgb(11 12 16 / 0.8)),
-				var(--picture) center / cover;
+		.hero-in {
+			padding: 56px 16px 24px;
 		}
-	}
-	@media (max-width: 560px) {
-		.games,
-		.cards {
-			grid-template-columns: 1fr;
+		.latest {
+			position: static;
+			flex-wrap: wrap;
+			margin: 0 16px 22px;
 		}
-		.actions {
-			flex-direction: column;
-			align-self: stretch;
-			width: 100%;
+		.latest .summary {
+			flex-basis: 100%;
+			white-space: normal;
 		}
 	}
 </style>

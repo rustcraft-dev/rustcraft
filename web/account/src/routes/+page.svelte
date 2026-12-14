@@ -114,7 +114,8 @@
 		openAdmin(account.admin_url);
 	}
 
-	const ROLE_TAG: Record<string, string> = { admin: 'gold', moderator: 'teal' };
+	const ROLE_PILL: Record<string, string> = { admin: 'warn', moderator: 'mode', host: 'mode' };
+	const requests = $derived(friends?.incoming.length ?? 0);
 </script>
 
 <svelte:head>
@@ -125,107 +126,205 @@
 	/>
 </svelte:head>
 
-<main class="wrap account" class:out={!account}>
-	{#if loading}
-		<p class="muted loading">Loading…</p>
-	{:else if !account}
-		<LoginCard done={loggedIn} unreachable={error} />
-	{:else}
-		{#if recoveryCode}
-			<section class="panel recovery" aria-labelledby="recovery-title">
-				<h2 class="section-title" id="recovery-title">Your recovery code</h2>
-				<p class="muted">
-					It is the only way back into your account if you forget your password. It is shown once:
-					write it down.
-				</p>
-				<p class="code">{recoveryCode}</p>
-				<button class="btn" type="button" onclick={() => (recoveryCode = '')}>I wrote it down</button>
-			</section>
-		{/if}
+{#if loading}
+	<main class="out"><p class="muted">Loading…</p></main>
+{:else if !account}
+	<main class="out"><LoginCard done={loggedIn} unreachable={error} /></main>
+{:else}
+	<div class="shell">
+		<!-- The side bar of the tools (the launcher, the admin): who is signed in, then the pages -->
+		<aside class="side-bar" aria-label="Your account">
+			<div class="who-row">
+				<span class="face"><SkinFront {skin} /></span>
+				<div><b>{account.username}</b><small>Rustcraft account</small></div>
+			</div>
+			<div class="hr"></div>
+			<nav>
+				<a class="nr on" href="#profile">Profile</a>
+				<a class="nr" href="#friends">Friends{#if requests}<span class="badge">{requests}</span>{/if}</a>
+				<a class="nr" href="#cloud">Worlds in the cloud</a>
+				<a class="nr" href="#privacy">Privacy</a>
+			</nav>
+			<div class="grow"></div>
+			{#if account.staff && account.admin_url}
+				<button class="nr" type="button" disabled={busy} onclick={admin}>Admin ↗</button>
+			{/if}
+			<button class="nr out-row" type="button" onclick={leave} disabled={busy}>Sign out</button>
+		</aside>
 
-		<section class="panel profile" aria-labelledby="profile-name">
-			<div class="skin slot"><SkinFront {skin} /></div>
-			<div class="who">
-				<p class="kicker">Rustcraft account</p>
-				<h1 id="profile-name">{account.username}</h1>
-				<p class="muted small meta">
-					Since {formatDay(account.created_at)} · Skin: {skin}
-				</p>
-				{#if account.roles.length}
-					<p class="roles">
-						{#each account.roles as role (role)}
-							<span class="tag {ROLE_TAG[role] ?? ''}">{role}</span>
-						{/each}
+		<main class="content">
+			{#if recoveryCode}
+				<section class="panel recovery" aria-labelledby="recovery-title">
+					<h2 class="section-title" id="recovery-title">Your recovery code</h2>
+					<p class="muted">
+						It is the only way back into your account if you forget your password. It is shown once:
+						write it down.
 					</p>
-				{/if}
-			</div>
-			<dl class="stats" aria-label="On the official server">
-				<div class="slot"><dt>Played</dt><dd>{account.played}</dd></div>
-				<div class="slot"><dt>Won</dt><dd>{account.wins}</dd></div>
-				<div class="slot"><dt>Coins</dt><dd>{account.coins}</dd></div>
-			</dl>
-			<div class="actions">
-				{#if account.staff && account.admin_url}
-					<button class="btn" type="button" disabled={busy} onclick={admin}>Admin</button>
-				{/if}
-				<button class="btn" type="button" onclick={leave} disabled={busy}>Log out</button>
-			</div>
-		</section>
+					<p class="code">{recoveryCode}</p>
+					<button class="btn" type="button" onclick={() => (recoveryCode = '')}>I wrote it down</button>
+				</section>
+			{/if}
 
-		{#if error}<p class="error" role="alert">{error}</p>{/if}
+			<section class="panel profile" id="profile" aria-labelledby="profile-name">
+				<div class="skin"><SkinFront {skin} /></div>
+				<div class="who">
+					<p class="kicker">Rustcraft account</p>
+					<h1 id="profile-name">{account.username}</h1>
+					<p class="faint meta">Since {formatDay(account.created_at)}, skin: {skin}</p>
+					{#if account.roles.length}
+						<p class="roles">
+							{#each account.roles as role (role)}
+								<span class="pill {ROLE_PILL[role] ?? ''}">{role}</span>
+							{/each}
+						</p>
+					{/if}
+				</div>
+				<dl class="stats" aria-label="On the official server">
+					<div class="stat"><dt>Rounds</dt><dd>{account.played}</dd></div>
+					<div class="stat"><dt>Wins</dt><dd>{account.wins}</dd></div>
+					<div class="stat"><dt>Coins</dt><dd>{account.coins}</dd></div>
+				</dl>
+			</section>
 
-		<div class="columns">
-			<FriendsPanel view={friends} failed={friendsFailed} self={account.username} reload={loadFriends} />
-			<div class="side">
-				<CloudPanel cloud={account.cloud} reload={load} />
+			{#if error}<p class="error" role="alert">{error}</p>{/if}
+
+			<div class="columns">
+				<div id="friends">
+					<FriendsPanel view={friends} failed={friendsFailed} self={account.username} reload={loadFriends} />
+				</div>
+				<div id="cloud"><CloudPanel cloud={account.cloud} reload={load} /></div>
+			</div>
+			<div class="columns" id="privacy">
 				{#if friends}
 					<SettingsPanel settings={friends.settings} reload={loadFriends} />
 				{/if}
 				<TelemetryPanel on={account.telemetry} reload={load} />
 			</div>
-		</div>
-	{/if}
-</main>
+		</main>
+	</div>
+{/if}
 
 <style>
-	.account {
+	.out {
 		display: grid;
-		gap: 16px;
-		align-content: start;
-		max-width: 1120px;
-		padding: clamp(20px, 4vw, 48px) var(--gutter) clamp(40px, 6vw, 72px);
+		place-items: center;
 		min-height: 70vh;
+		padding: 40px 16px;
 	}
-	.account.out {
-		align-content: center;
+	.shell {
+		display: grid;
+		grid-template-columns: 220px minmax(0, 1fr);
+		min-height: calc(100vh - var(--header-h));
 	}
-	.loading {
+	.side-bar {
+		position: sticky;
+		top: var(--header-h);
+		align-self: start;
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+		height: calc(100vh - var(--header-h));
+		padding: 12px 10px;
+		background: var(--side);
+		border-right: 1px solid var(--line-soft);
+	}
+	.who-row {
+		display: flex;
+		gap: 10px;
+		align-items: center;
+		padding: 6px 6px 8px;
+	}
+	.who-row b {
+		display: block;
+		font: 500 14px var(--font-text);
+		color: var(--fg-strong);
+		overflow-wrap: anywhere;
+	}
+	.who-row small {
+		font-size: 12px;
+		color: var(--faint);
+	}
+	/* The player's head: the top of the skin's front */
+	.face {
+		width: 32px;
+		height: 32px;
+		flex: none;
+		overflow: hidden;
+		border: 2px solid var(--line);
+		background: var(--surface-2);
+	}
+	.face :global(canvas) {
+		display: block;
+		/* the head is 8 of the canvas's 16 pixels across, from its 4th: 3.5 times over */
+		width: 56px;
+		height: auto;
+		margin-left: -14px;
+		image-rendering: pixelated;
+	}
+	.hr {
+		height: 1px;
+		margin: 4px 0;
+		background: var(--line-soft);
+	}
+	nav {
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+	}
+	.badge {
+		margin-left: auto;
+		min-width: 18px;
+		padding: 0 5px;
+		background: var(--accent);
+		color: var(--accent-fg);
+		font: 12px var(--font-display);
 		text-align: center;
 	}
+	.grow {
+		flex: 1;
+	}
+	.out-row {
+		color: var(--danger);
+	}
+	.content {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+		padding: 24px clamp(16px, 2.6vw, 32px) 40px;
+		min-width: 0;
+	}
 	.kicker {
-		margin: 0 0 4px;
+		margin: 0;
 	}
 
 	.profile {
 		display: grid;
-		grid-template-columns: auto 1fr auto auto;
+		grid-template-columns: auto 1fr auto;
 		align-items: center;
-		gap: 16px 24px;
+		gap: 16px 28px;
+		padding: 20px 24px;
 	}
 	.skin {
-		width: 80px;
-		height: 120px;
+		padding: 10px;
+		background: var(--side);
+		border: 2px solid var(--line);
+	}
+	.skin :global(canvas) {
+		display: block;
+		width: 64px;
+		height: 128px;
+		image-rendering: pixelated;
 	}
 	.who {
 		min-width: 0;
 	}
 	.who h1 {
-		margin: 0;
-		font-size: clamp(1.8rem, 4vw, 2.4rem);
+		margin: 4px 0;
+		font-size: clamp(1.8rem, 3.4vw, 2.25rem);
 		overflow-wrap: anywhere;
 	}
 	.meta {
-		margin: 6px 0 0;
+		margin: 0;
 	}
 	.roles {
 		display: flex;
@@ -233,47 +332,43 @@
 		margin: 10px 0 0;
 	}
 	.stats {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(76px, 1fr));
-		gap: 6px;
+		display: flex;
+		gap: 8px;
 		margin: 0;
 	}
-	.stats div {
+	.stats .stat {
+		width: 92px;
 		display: flex;
 		flex-direction: column-reverse;
-		align-items: center;
-		padding: 10px 8px;
 	}
 	.stats dt {
 		color: var(--muted);
-		font-size: 0.8rem;
+		font-size: 12px;
 	}
 	.stats dd {
 		margin: 0;
-		color: var(--gold);
-		font-family: var(--display);
-		font-size: 1.35rem;
-		line-height: 1.2;
-	}
-	.actions {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
+		font: 600 24px/1.1 var(--font-display);
+		color: var(--accent-hi);
 	}
 
 	.columns {
 		display: grid;
-		grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
 		gap: 16px;
 		align-items: start;
 	}
-	.side {
-		display: grid;
-		gap: 16px;
+	.columns > div {
+		min-width: 0;
+	}
+	#friends,
+	#cloud,
+	#privacy,
+	#profile {
+		scroll-margin-top: calc(var(--header-h) + 16px);
 	}
 
 	.recovery {
-		border-color: var(--gold-lo);
+		border-color: var(--accent-edge);
 	}
 	.recovery p {
 		margin: 8px 0 0;
@@ -281,11 +376,12 @@
 	.code {
 		margin: 12px 0 16px !important;
 		padding: 12px 16px;
-		font-family: var(--mono);
+		font-family: var(--font-mono);
 		font-size: 1.2rem;
 		letter-spacing: 0.05em;
-		color: var(--gold);
-		background: var(--slot);
+		color: var(--accent-hi);
+		background: var(--side);
+		border: 2px solid var(--line);
 		user-select: all;
 		overflow-wrap: anywhere;
 	}
@@ -297,22 +393,29 @@
 		.stats {
 			grid-column: 1 / -1;
 		}
-		.actions {
-			grid-column: 1 / -1;
-			flex-direction: row;
-			flex-wrap: wrap;
-		}
 		.columns {
 			grid-template-columns: minmax(0, 1fr);
 		}
 	}
-	@media (max-width: 480px) {
-		.skin {
-			width: 64px;
-			height: 104px;
+	@media (max-width: 760px) {
+		.shell {
+			grid-template-columns: minmax(0, 1fr);
 		}
-		.actions .btn {
-			flex: 1;
+		.side-bar {
+			position: static;
+			height: auto;
+			border-right: 0;
+			border-bottom: 1px solid var(--line-soft);
+		}
+		.side-bar nav {
+			flex-direction: row;
+			flex-wrap: wrap;
+		}
+		.side-bar nav .nr {
+			width: auto;
+		}
+		.grow {
+			display: none;
 		}
 	}
 </style>

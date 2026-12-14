@@ -1,12 +1,14 @@
 <!--
-	The header of every site of rustcraft.dev. `origin` is '' on the site (rustcraft.dev) and SITE
-	on every other one (the wiki, the account, the status...), so that its links lead to the site's
-	pages; the links to the other sites are full addresses. `extra` takes what a site adds (the
-	wiki's search). `overlay` lays it over the picture at the top of a page.
+	The header of every site of rustcraft.dev: the launcher's header laid flat. The mark and the
+	title, the tabs underlined in orange, then the state of the network, the account and the one
+	orange button, Download. `origin` is '' on the site (rustcraft.dev) and SITE on every other one
+	(the wiki, the account, the status...), so that its links lead to the site's pages; the links
+	to the other sites are full addresses. `extra` takes what a site adds (a search).
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import mark from './assets/mark.svg';
+	import title from './assets/title.png';
 	import Icon from './Icon.svelte';
 	import StatusPill from './StatusPill.svelte';
 	import { ACCOUNT, NAV, STATUS, linkHref, sitePath, type NavKey } from './links.ts';
@@ -14,13 +16,12 @@
 	let {
 		current = '',
 		origin = '',
-		overlay = false,
-		brand = 'Rustcraft',
 		brandHref,
 		extra
 	}: {
 		current?: NavKey;
 		origin?: string;
+		/** Kept for the sites that passed them; the header is the same everywhere. */
 		overlay?: boolean;
 		brand?: string;
 		brandHref?: string;
@@ -32,14 +33,12 @@
 
 <svelte:window onkeydown={(event) => event.key === 'Escape' && (open = false)} />
 
-<header class="site-header" class:overlay class:searching={!!extra}>
+<header class="site-header" class:searching={!!extra}>
 	<div class="inner">
-		<a class="brand" href={brandHref ?? sitePath(origin, '/')}>
-			<img src={mark} alt="" width="26" height="26" />
-			<span>{brand}</span>
+		<a class="brand" href={brandHref ?? sitePath(origin, '/')} aria-label="Rustcraft, home">
+			<img class="mk" src={mark} alt="" width="28" height="28" />
+			<img class="logo pixel" src={title} alt="Rustcraft" width="152" height="25" />
 		</a>
-
-		{#if extra}<div class="extra">{@render extra()}</div>{/if}
 
 		<nav id="site-nav" class:open aria-label="Main">
 			{#each NAV as link (link.key)}
@@ -51,19 +50,21 @@
 			{/each}
 		</nav>
 
+		{#if extra}<div class="extra">{@render extra()}</div>{/if}
+
 		<div class="end">
 			<StatusPill href="{STATUS}/" />
+			<a
+				class="face"
+				href="{ACCOUNT}/"
+				title="Your account"
+				aria-label="Your account"
+				aria-current={current === 'account' ? 'page' : undefined}><Icon name="user" /></a
+			>
 			<a
 				class="btn primary download"
 				href={sitePath(origin, '/download/')}
 				aria-current={current === 'download' ? 'page' : undefined}>Download</a
-			>
-			<a
-				class="icon"
-				href="{ACCOUNT}/"
-				title="Account"
-				aria-label="Account"
-				aria-current={current === 'account' ? 'page' : undefined}><Icon name="user" /></a
 			>
 			<button
 				class="toggle"
@@ -82,98 +83,100 @@
 		position: sticky;
 		top: 0;
 		z-index: 50;
-		background: rgb(11 12 16 / 0.92);
-		backdrop-filter: blur(8px);
-		border-bottom: 1px solid var(--line);
-	}
-	.site-header.overlay {
-		position: absolute;
-		inset: 0 0 auto;
-		background: linear-gradient(rgb(8 9 12 / 0.85), rgb(8 9 12 / 0));
-		border-bottom: 0;
-		backdrop-filter: none;
+		background: var(--side);
+		border-bottom: 1px solid var(--line-soft);
 	}
 	.inner {
 		display: flex;
-		align-items: center;
-		gap: clamp(12px, 2vw, 28px);
-		max-width: calc(var(--width) + 2 * var(--gutter));
-		min-height: var(--header-h);
-		margin-inline: auto;
-		padding: 8px var(--gutter);
+		align-items: stretch;
+		gap: clamp(16px, 2.4vw, 32px);
+		height: var(--header-h);
+		padding: 0 max(2.5vw, 16px);
 	}
 	.brand {
-		display: inline-flex;
+		display: flex;
 		align-items: center;
-		gap: 10px;
-		color: var(--text);
-		font: 700 1.4rem/1 var(--display);
-		text-decoration: none;
+		gap: 6px;
 		flex: none;
+		text-decoration: none;
 	}
-	.extra {
-		flex: 1 1 260px;
-		max-width: 420px;
+	.mk {
+		width: 28px;
+		height: 28px;
+	}
+	.logo {
+		width: 152px;
+		height: 25px;
 	}
 	nav {
 		display: flex;
-		gap: 4px;
+		gap: 24px;
 	}
 	nav a {
-		padding: 8px 12px;
-		color: #d9d3c5;
+		display: flex;
+		align-items: center;
+		padding-top: 3px;
+		border-bottom: 3px solid transparent;
+		color: var(--fg-2);
+		font: 16px var(--font-display);
 		text-decoration: none;
-		font-size: 0.95rem;
-		font-weight: 500;
+		white-space: nowrap;
 	}
 	nav a:hover {
-		color: var(--text);
-		background: rgb(255 255 255 / 0.06);
+		color: var(--fg-strong);
+		border-color: var(--line);
 	}
 	nav a[aria-current='page'] {
-		color: var(--gold);
-		box-shadow: inset 0 -2px 0 var(--gold);
+		color: var(--fg-strong);
+		border-color: var(--accent);
+	}
+	.extra {
+		display: flex;
+		align-items: center;
+		flex: 1 1 220px;
+		max-width: 360px;
 	}
 	.end {
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		gap: 12px;
 		margin-left: auto;
 	}
-	.icon {
+	/* The player's place: their head once signed in, a frame until then */
+	.face {
 		display: grid;
 		place-items: center;
-		width: 40px;
-		height: 40px;
-		color: #d9d3c5;
+		width: 32px;
+		height: 32px;
+		border: 2px solid var(--line);
+		background: var(--surface-2);
+		color: var(--fg-2);
 	}
-	.icon:hover {
-		color: var(--text);
+	.face:hover {
+		border-color: var(--line-hover);
+		color: var(--fg-strong);
 	}
-	.icon[aria-current='page'] {
-		color: var(--gold);
+	.face[aria-current='page'] {
+		border-color: var(--accent);
+		color: var(--fg-strong);
 	}
-	.download {
-		min-height: 40px;
-		padding: 8px 18px;
-		margin-left: 4px;
+	.download[aria-current='page'] {
+		transform: none;
 	}
 	.toggle {
 		display: none;
-		width: 44px;
-		height: 44px;
-		border: 0;
-		background: transparent;
-		color: var(--text);
+		width: 40px;
+		height: 40px;
+		border: 2px solid var(--line);
+		background: var(--surface-2);
+		color: var(--fg);
 		cursor: pointer;
 	}
 	/*
-		The entries of NAV and the buttons fit on one line down to about 880 px, and the status
-		pill takes up to about 110 px more: the menu button shows below 1040 px. A site with a
-		search beside them (the wiki, dev) gives them that room below 1200 px. Measured with the
-		five entries of 2026-12-12.
+		The five tabs and the end of the header fit on one line down to about 1000 px; below, the
+		tabs fold into a menu. A site with a search beside them folds them below 1200 px.
 	*/
-	@media (max-width: 1040px) {
+	@media (max-width: 1000px) {
 		.toggle {
 			display: grid;
 			place-items: center;
@@ -185,15 +188,22 @@
 			left: 0;
 			right: 0;
 			flex-direction: column;
-			padding: 8px var(--gutter) 16px;
-			background: var(--panel);
-			border-bottom: 1px solid var(--line);
+			gap: 0;
+			padding: 6px var(--gutter) 12px;
+			background: var(--side);
+			border-bottom: 1px solid var(--line-soft);
 		}
 		nav.open {
 			display: flex;
 		}
 		nav a {
-			padding: 12px 8px;
+			padding: 10px 0;
+			border-bottom: 0;
+			border-left: 3px solid transparent;
+			padding-left: 12px;
+		}
+		nav a[aria-current='page'] {
+			border-left-color: var(--accent);
 		}
 	}
 	@media (max-width: 1200px) {
@@ -208,25 +218,31 @@
 			left: 0;
 			right: 0;
 			flex-direction: column;
-			padding: 8px var(--gutter) 16px;
-			background: var(--panel);
-			border-bottom: 1px solid var(--line);
+			gap: 0;
+			padding: 6px var(--gutter) 12px;
+			background: var(--side);
+			border-bottom: 1px solid var(--line-soft);
 		}
 		.searching nav.open {
 			display: flex;
 		}
 		.searching nav a {
-			padding: 12px 8px;
+			padding: 10px 0 10px 12px;
+			border-bottom: 0;
 		}
 	}
-	@media (max-width: 960px) {
+	@media (max-width: 860px) {
 		.extra {
 			display: none;
 		}
 	}
-	@media (max-width: 560px) {
-		.brand span {
+	@media (max-width: 600px) {
+		.logo,
+		.end :global(.slot-pill) {
 			display: none;
+		}
+		.download {
+			padding: 4px 10px;
 		}
 	}
 </style>
