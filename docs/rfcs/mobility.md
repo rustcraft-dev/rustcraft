@@ -13,7 +13,7 @@ and the tamed wyvern (8). What is left is tuning by hand in play.
 
 ## Why
 
-`shared/src/players/movement.rs` moves a walker by its wished direction times its speed, with no
+`crates/shared/src/players/movement.rs` moves a walker by its wished direction times its speed, with no
 velocity of its own. Only portals, knock-back and the glide give a horizontal velocity, and a
 landing zeroes it. Nothing a move gains is handed to the next one, so nothing chains. A 27
 blocks/s glide that lands goes on at 6.5.
@@ -105,7 +105,7 @@ the player off the ground, as when it leaves it.
   over about 200 ms and keeps some speed. Never into a ceiling, never through a portal.
 - **Wall-kick**: jump pressed in the air against a wall kicks up and away; 2 before touching the
   ground again.
-- Client poses: slide, mantle, roll, wall-kick (`client/src/player/stance.rs`, `model.rs`), with
+- Client poses: slide, mantle, roll, wall-kick (`crates/client/src/player/stance.rs`, `model.rs`), with
   sounds.
 
 As built: the three moves are in `movement.rs` with their state in `Footwork` (`sliding`,
@@ -155,7 +155,7 @@ the player turned back into the frame for it. A turn of the gravity drops a mant
 
 As built: the item keeps its id (`elytra`, `ItemId::Elytra`), so saves load as they are; its names
 (`item.Elytra`), the Codex and the textures make it the Ember Wings. The model
-(`client/src/player/armour.rs`) is five stepped feather boxes per wing, `FEATHER_LENGTHS` long,
+(`crates/client/src/player/armour.rs`) is five stepped feather boxes per wing, `FEATHER_LENGTHS` long,
 fanned toward the trailing edge, with an emissive texture for the tips (`EmberWings_glow.png`);
 folded, the joint is scaled by `FOLDED_SCALE` so they close over the back, and a flap seen in
 `Footwork::flaps` beats them (`STROKE_SECONDS`, `STROKE_SWEEP`). Textures by
@@ -176,11 +176,11 @@ glide's own gravity. It counts `thermal_ms` and gives a flap back each `THERMAL_
 The **ember dive** (`ember_dive`) counts `dive_ms` while the look is below `DIVE_STEEP` (60°), holds
 it between 30° and 60°, and on a pull-out above `DIVE_PULL_OUT` (30°) after `DIVE_MIN_MS` 500 adds
 `DIVE_BONUS` 15 % of the speed, at most `DIVE_MAX_GAIN` 6 blocks/s, horizontally along the look, and
-sets `burst_ms` (`DIVE_BURST_MS`) for the client. The client (`client/src/player/embers.rs`) throws
+sets `burst_ms` (`DIVE_BURST_MS`) for the client. The client (`crates/client/src/player/embers.rs`) throws
 a gold puff on a flap, sparks on a burst and off the tips while gliding, for every player from its
 state, and embers over lava around the local player, sampling 4 random columns within 24 blocks
 every 0.1 s. The HUD shows the flaps left as three feathers where the air's bubbles go
-(`client/src/ui/hud/wings.rs`), hidden while the bubbles show. Sounds `player/wing_flap` and
+(`crates/client/src/ui/hud/wings.rs`), hidden while the bubbles show. Sounds `player/wing_flap` and
 `player/ember_dive` are synthesised by `tools/assetgen/generate_feature_sounds.py`.
 
 Under the gravity crystals the wings keep the crystals' rule: they open only under
@@ -202,7 +202,7 @@ and the thermals are scanned in the world (`Turned::map`), up the world's column
 
 As first built (the controls below are those of the first version: held to stay hooked, forward reeled in, four corners around the reticle; grapple v2 changed them, see `grapple.md`): the item is `chain_grapple` (`ItemId::ChainGrapple`, appended), 250 uses, crafted from
 three iron ingots and two ropes; its texture is drawn by `tools/assetgen/generate_grapple.py` (Pixel
-Perfection has no grapple). The throw and the swing are in `shared/src/players/grapple.rs`, with
+Perfection has no grapple). The throw and the swing are in `crates/shared/src/players/grapple.rs`, with
 the state in `Footwork`: `rope` (`Rope { anchor, block, length }`), `grapple_spent` and `throw_ms`.
 `update_grapple` reads the right button (not while drawing a bow): a press with the grapple in the
 hand, not flying, mounted, seated or asleep, casts `raycast_colliding` from the eyes (the body's
@@ -230,12 +230,12 @@ thrown by its key (`NetworkAction::UseAccessory`, V by default), not by the righ
 in hand: a press throws, and taking it out of the slot
 lets go (in v2 the hook holds on its own, held pulls, jump lets go); `Player::may(AccessoryMove::Grapple)` gates it. Neither it nor the tether wears any
 more (no durability, no `hooked` outcome).
-The client (`client/src/player/grapple.rs`) draws for every player a chain of links turned a
+The client (`crates/client/src/player/grapple.rs`) draws for every player a chain of links turned a
 quarter from each other from the hand to the hook, sagging by its slack (a parabola, at most 3
 blocks), the hook flying out over 0.12 s and a miss going out and falling back; it raises the
 right arm toward the hook (`Motion::reach`) in third person and holds the item up
 (`hold_the_chain`) in first person. A mark on the point where the hook would catch, with its distance
-(`client/src/ui/hud/grapple_hint.rs`), replaced the four corners of the first version. Sounds `player/grapple_throw`,
+(`crates/client/src/ui/hud/grapple_hint.rs`), replaced the four corners of the first version. Sounds `player/grapple_throw`,
 `grapple_hook`, `grapple_reel` (a click every 0.6 blocks reeled) and `grapple_release` are
 synthesised by `tools/assetgen/generate_feature_sounds.py`.
 
@@ -317,11 +317,11 @@ crystals it runs in the world: the rider hangs along its own up and its gravity 
 cable; a turn of the gravity lets go (`Player::set_gravity`), as the body would land on the other
 side of the cable.
 
-The client (`client/src/player/zipline.rs`) draws every cable in thin iron pieces, sagging
+The client (`crates/client/src/player/zipline.rs`) draws every cable in thin iron pieces, sagging
 `SAG_PER_BLOCK` of its span (at most `MOST_SAG` 0.7) between the posts and the hands of its
 riders, through which it runs taut; it raises the right arm of a rider to the cable (`Motion::reach`,
 the grapple's), and plays the loop `player/zipline_whirr` for the local rider, louder and faster
-with its speed (`client/src/audio/zipline.rs`). Sounds by `tools/assetgen/generate_feature_sounds.py`.
+with its speed (`crates/client/src/audio/zipline.rs`). Sounds by `tools/assetgen/generate_feature_sounds.py`.
 A refused cable says nothing yet; the Codex gives the rules.
 
 ### 6. Wind rivers, Storm Wings, Veil Wings, rules
@@ -358,13 +358,13 @@ bear at the horizon (`-GRAVITY * (1 - lift)`, so a level glide holds its height)
 `WIND_CENTRING` 1.2/s toward the axis across it, all by the strength of the air (1 inside, fading
 over the 2 blocks inside the edge and the 12 from the ends). It runs after the glide, the
 thermal and the dive, so a Veil glider, capped at 14 blocks/s by its glide each input, gains
-little from a river. The client (`client/src/world/wind_rivers.rs`) draws each river within 384
+little from a river. The client (`crates/client/src/world/wind_rivers.rs`) draws each river within 384
 blocks as two static meshes, 18 thin ribbons near and 6 broad ones far, swapped by
 `VisibilityRange` at 160 blocks, each ribbon at its own place across the axis, turning slowly
 about it, with a dashed texture that one shared additive material slides along at the speed of
 the wind (`uv_transform`), so no vertex changes after the spawn; the rivers are looked up again
 each 32 blocks the camera goes. The roar (`player/wind_river`, a loop) plays while the local
-player is in one, by its strength (`client/src/audio/glide.rs`).
+player is in one, by its strength (`crates/client/src/audio/glide.rs`).
 
 The species of wings are `players::wings::WingKind`, from the item worn in the back slot since
 the accessories (`Inventory::wings`, [`accessories.md`](accessories.md); they were worn in the
@@ -391,7 +391,7 @@ hurts as any glider's crash.
 
 The Storm Wings are obtained by surviving a lightning strike while gliding on the Ember Wings:
 the wings transform (no drop), which keeps their enchantments and leaves nothing on the
-ground to lose in mid-air. Lightning hurt no one before; now `server/src/world/weather.rs`, when
+ground to lose in mid-air. Lightning hurt no one before; now `crates/server/src/world/weather.rs`, when
 a strike is due, picks a player that `may_be_struck` (gliding on the Ember Wings with nothing
 over its head) one time in four (`GLIDER_STRIKE_CHANCE`): with a strike every 3 to 15 s, about one
 a minute of storm. The bolt falls at the player, burns it for `STRIKE_DAMAGE` 4 (a fire damage,
@@ -418,7 +418,7 @@ the mods' `rules::set`: `sliding` (slide, long jump, roll), `mantling`, `wall_ki
 the same. Off, `sliding` starts no slide (so no long jump) and a hard landing hurts at once with
 no roll; `mantling` starts no mantle; `wall_kicking` gives no kick; `flapping` gives no flap,
 dash nor hover (the wings still glide, and the thermals still lift); `bouncing` lands softly on a
-cap, as a sneak would. The mod API has the names in `rules::MOVES` (`crates/modapi`) and in its
+cap, as a sneak would. The mod API has the names in `rules::MOVES` (`sdk/modapi`) and in its
 WIT doc. The kits of Le Brasier (`games/*/mod/gameplay`, `Game::setup`) set theirs:
 
 | Kit | Loadout lent, locked | sliding | mantling | wall_kicking | gliding | flapping | grappling | ziplining | bouncing | blinking | climbing |
@@ -482,7 +482,7 @@ used in the hand goes to its slot when it is free.
   (`levitate`): half the gravity taken back, the vertical speed eased toward `COLUMN_RISE` 6
   times the strength, or down at `COLUMN_SINK` 2 while sneaking, at `COLUMN_GRIP` 5/s, the fall
   forgotten. The server raises the column the input cast (`ActionsOutcome::cast`), counts it down
-  by its ticks (`server/src/world/ether.rs`) and sends every column when one is raised or runs
+  by its ticks (`crates/server/src/world/ether.rs`) and sends every column when one is raised or runs
   out (`ServerToClientMessage::EtherColumns`, and at a join). The client raises its own at once
   in its prediction, counts them down by its frames, and takes the server's when they come. A
   column lifts its caster only from the input after the cast (`EtherColumn::cast_ms`), so a
@@ -508,7 +508,7 @@ used in the hand goes to its slot when it is free.
   the other tier taken in hand lets it go). The client draws a light rope as a straight emissive
   beam with a glowing tip instead of the links and the hook.
 
-The client (`client/src/player/ether.rs`) leaves five afterimages, teal body boxes along the
+The client (`crates/client/src/player/ether.rs`) leaves five afterimages, teal body boxes along the
 path of a blink that thin away (the furthest last longest), draws each column as an open pale
 cylinder, its vertices' colours fading toward its top, with motes rising in it, and puffs sparks
 from a slab that fades. Sounds `player/ether_step`, `rising_column`, `ether_bridge` and
@@ -583,7 +583,7 @@ precipice: `think` tells it `Stand`, so it hovers where it was left. A right cli
 
 Riding (`shared::players::riding`, `Riding::flyer`, `flier`): the driver's input moves the
 mount's box in the shared simulation, as a horse's (client-predicted, the server repeating it and
-putting the mob where its rider's input left it, `server/src/mob/riding.rs`), so a flight feels
+putting the mob where its rider's input left it, `crates/server/src/mob/riding.rs`), so a flight feels
 as a walk does, with no latency of its own; the passenger is carried by the server and sees its
 seat with the usual interpolation. In the air: the heading follows the look; with forward held
 the wished velocity is the look times `FLIGHT_SPEED` 12 across, and up the look's pitch times it

@@ -14,7 +14,7 @@ they were, and the screen shown is rebuilt with the new code.
    `dynamic_linking` (14 min on a loaded machine); later runs build only what changed, about
    30 s.
 
-The client's `hot` feature (`client/Cargo.toml`) turns `bevy/hotpatching` on. It is off by
+The client's `hot` feature (`crates/client/Cargo.toml`) turns `bevy/hotpatching` on. It is off by
 default: `cargo build`, `cargo test` and the releases do not change. Bevy 0.19.1 asks for
 dioxus-devtools `0.7.0-alpha.1` and subsecond `0.7.0-rc.0`, which cargo resolves to alphas that
 do not build on our nightly; the lock file pins the 0.7.10 crates instead (with libloading
@@ -45,7 +45,7 @@ headless run: build it first, without running the game, then run `just hot`, whi
 the client again (about 20 s):
 
 ```
-BEVY_ASSET_ROOT=$PWD/client timeout -k 10 1500 dx build --fat-binary \
+BEVY_ASSET_ROOT=$PWD/crates/client timeout -k 10 1500 dx build --fat-binary \
     -p rustcraft-game --bin client --no-default-features --features hot
 ```
 
@@ -74,8 +74,8 @@ which the client embeds, extracting assets, linking).
 
 ### Menu screens
 
-A patch re-enters the menu screen shown (`client/src/hot.rs` sends `RebuildScreens`,
-`client/src/ui/rebuild.rs` does it; a saved language file does the same): `NextState::set` to the same
+A patch re-enters the menu screen shown (`crates/client/src/hot.rs` sends `RebuildScreens`,
+`crates/client/src/ui/rebuild.rs` does it; a saved language file does the same): `NextState::set` to the same
 state runs `OnExit` (which despawns the screen, `DespawnOnExit`) and `OnEnter` (which spawns
 it with the patched code). What lived only in the screen's entities is lost: the focus goes
 back to the screen's `AutoFocus`, text typed in its fields and scroll positions are gone; what
@@ -85,8 +85,8 @@ is not part of the screen and would be left over the new one.
 ### In game
 
 In game, a patch rebuilds the HUD and the pause menu without leaving the world
-(`rebuild_in_game_screens` in `client/src/ui/rebuild.rs`). The HUD's setup systems are in a schedule of
-their own, `SpawnHud` (`client/src/ui/hud/mod.rs`), which entering a world runs: the reticle, the
+(`rebuild_in_game_screens` in `crates/client/src/ui/rebuild.rs`). The HUD's setup systems are in a schedule of
+their own, `SpawnHud` (`crates/client/src/ui/hud/mod.rs`), which entering a world runs: the reticle, the
 panel at the bottom with the hotbar, the inventory and the bars over it, the item browser, the top
 right column with the minimap and the FPS counter, and the debug overlays. `respawn_hud`
 despawns the roots it spawned last and runs it again; the pause menu, if open, is despawned and
@@ -111,7 +111,7 @@ join it again for them.
 
 Bevy finds a system's new code by the symbol of its `run`, which is generic over the system's
 parameters: once they change, the patch has no such symbol, and the system silently keeps the
-code the game was started with, old body included. Bevy says nothing. `client/src/hot.rs`
+code the game was started with, old body included. Bevy says nothing. `crates/client/src/hot.rs`
 collects the systems Bevy moved to the patched code (it logs `system <name> hotpatched` at the
 debug level, which the recipe's `RUST_LOG` keeps), and a few frames after each patch warns of
 the systems of the client that run every frame and were not moved:

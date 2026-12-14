@@ -5,11 +5,11 @@ one block per name. Four names serve something:
 
 | Address | What | Served from |
 |---|---|---|
-| rustcraft.dev | the showcase (`web/site`) | `/srv/rustcraft/web/site/build` |
-| rustcraft.dev/wiki/ | the wiki, with the docs for modders, hosts and contributors (`web/wiki`) | `/srv/rustcraft-wiki` (copied by rsync) |
-| rustcraft.dev/account/ | the player's account (`web/account`) | `/srv/rustcraft/web/account/build` |
-| rustcraft.dev/status/ | the state of the network (`web/status`) | `/srv/rustcraft/web/status/build` |
-| play.rustcraft.dev | the browser game (`web/play`) | `/srv/rustcraft-play/current` |
+| rustcraft.dev | the showcase (`apps/web/site`) | `/srv/rustcraft/apps/web/site/build` |
+| rustcraft.dev/wiki/ | the wiki, with the docs for modders, hosts and contributors (`apps/web/wiki`) | `/srv/rustcraft-wiki` (copied by rsync) |
+| rustcraft.dev/account/ | the player's account (`apps/web/account`) | `/srv/rustcraft/apps/web/account/build` |
+| rustcraft.dev/status/ | the state of the network (`apps/web/status`) | `/srv/rustcraft/apps/web/status/build` |
+| play.rustcraft.dev | the browser game (`apps/web/play`) | `/srv/rustcraft-play/current` |
 | hub.rustcraft.dev | the hub's API, and its web admin at `/admin/` | the hub |
 | dl.rustcraft.dev | the Forge: the builds of the game, the launcher and the sites, and their manifests | `/srv/rustcraft-forge` (sent by rsync) |
 
@@ -38,13 +38,13 @@ play.rustcraft.dev and hub.rustcraft.dev resolve straight to the machine (no pro
 servers listen on UDP at play.rustcraft.dev, and the hub limits requests, the admin's logins
 among them, by the address of the client, which a proxy would hide. The others sit behind
 Cloudflare's proxy. The zone's records and settings are in
-`deploy/cloudflare/README.md`.
+`ops/cloudflare/README.md`.
 
 The machine's `/etc/caddy/Caddyfile` imports it from the site's checkout, beside the blocks of
 other services:
 
 ```caddy
-import /srv/rustcraft/deploy/caddy/rustcraft.caddy
+import /srv/rustcraft/ops/caddy/rustcraft.caddy
 ```
 
 After a change, as root:
@@ -55,6 +55,6 @@ caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
 ```
 
 The static sites are built in their checkout on the machine (`bun install && bun run build` in
-`web/site`, `web/account` and `web/status`); the wiki is built elsewhere and copied
-(`web/wiki/README.md`). The browsers' origins the hub accepts are `HUB_WEB_ORIGINS` and
-`HUB_STATUS_ORIGINS` in `hub/compose.yaml`.
+`apps/web/site`, `apps/web/account` and `apps/web/status`); the wiki is built elsewhere and copied
+(`apps/web/wiki/README.md`). The browsers' origins the hub accepts are `HUB_WEB_ORIGINS` and
+`HUB_STATUS_ORIGINS` in `apps/hub/compose.yaml`.

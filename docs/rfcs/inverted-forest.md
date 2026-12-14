@@ -117,7 +117,7 @@ no room (it flies through blocks).
 So the walk through la Fenêtre is: on the hall's floor (down) → over the rim onto the hole's
 side (a crystal's horizontal pull, 90°) → round the bottom edge onto la Dalle's underside (a
 crystal pulling up, 90°) → out of the crystals' fields, the zone's up keeps the player there.
-Back the same way. Gravity crystals: `shared/src/world/crystals.rs` and
+Back the same way. Gravity crystals: `crates/shared/src/world/crystals.rs` and
 `docs/rfcs/2026-12-04-gravity-crystals-design.md`. A crystal pulls toward the block
 that holds it; its field is 9×9 cells across the pull, 4 deep away from its holder; a body keeps
 its gravity while a field of that pull holds it (the sticky rule), else takes the nearest field's.
@@ -132,7 +132,7 @@ the `Pull` way.
    water the deep carves is skinned with at least 3 of breakable rock (`Face(Gloomrock)` in the
    caves, `Face(Stone(Slate))` for la Dalle and the cavern) before bedrock.
 3. The caves are swum through: no more than 40 blocks of swimming between two air (the air lasts
-   15 s, `shared/src/players/air.rs`), every passage at least 3 wide and 3 high, and the way is
+   15 s, `crates/shared/src/players/air.rs`), every passage at least 3 wide and 3 high, and the way is
    told by the waymarks (lines of light and arrows pointing on to the door, D10) and the crystals'
    colours (teal on the way, amber within 12 of an air bell, violet in a dead end). An air bell is a dome over the water whose air a player can stand or tread in.
 4. The water stays put: a water cell touches air only through its top (as the Lagoon's), and the

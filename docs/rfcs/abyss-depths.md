@@ -212,7 +212,7 @@ the sky.
   it or beside it toward the needle), basins hold their water (the water rule again), sheets join
   each notch to the next tier, roots' spans merged and deterministic, no cell of the engine kept
   within `LIQUID_MARGIN` of the shaft's air (the existing test still passes).
-- `server/tests/abyss_pack.rs`: the shaft is open from the sky to the plunge pool; the rest
+- `crates/server/tests/abyss_pack.rs`: the shaft is open from the sky to the plunge pool; the rest
   passes.
 - `places.txt`: the two Hanging Woods shots are replaced by four of the Green Deep (across from
   y -110, straight down from y -100, a basin stair, a root bridge), checked by eye.

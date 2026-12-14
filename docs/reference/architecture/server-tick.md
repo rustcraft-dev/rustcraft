@@ -8,12 +8,12 @@ transport sends and receives on every turn, so that the round trips of a connect
 each wait for a tick, and the tick, the systems of `FixedUpdate`, runs on the turns its time
 has come. A request to join brings the next tick forward to the turn it arrives on
 (`take_join_requests_system`), so that the player gets its chunks at once. `ServerSet`
-(`server/src/network/dispatcher.rs`) orders the systems of the tick:
+(`crates/server/src/network/dispatcher.rs`) orders the systems of the tick:
 
 1. **Receive**: connection events, then the messages of each client, one handler per kind of
    message (`network/handlers.rs`). A client that is not authenticated may only ask to be.
    A chat message that starts with `/` is a command (`network/commands.rs`): the server runs
-   it and answers its author alone. Their syntax is in `shared/src/commands.rs`, which the
+   it and answers its author alone. Their syntax is in `crates/shared/src/commands.rs`, which the
    client completes them from. On a dedicated server every command but `/list` is an
    operator's (`commands::refusal`), the mods' included; a solo player is always an operator.
    A line the game does not parse goes to the mod that registered its first word
@@ -75,24 +75,24 @@ has come. A request to join brings the next tick forward to the turn it arrives 
    saved. Then the blocks get their ticks (`world/ticks.rs`, the one system of the blocks that
    change by themselves): 4 random cells of each loaded chunk within `SIMULATION_DISTANCE`
    (4 chunks) of a player (`chunks_near_players`), but the chunks of air, get a random tick,
-   what the shared rules make of them (`shared/src/world/ticks.rs`, `random_tick`): crops step
+   what the shared rules make of them (`crates/shared/src/world/ticks.rs`, `random_tick`): crops step
    up a stage one tick in 4, in 2 when the rain falls on them or water lies within 4 blocks of
    their tilled soil, berries ripen, the rain fills the cisterns and puts the campfires out
-   (`shared/src/world/growth.rs`), and a sapling grows into the tree the server's generator
+   (`crates/shared/src/world/growth.rs`), and a sapling grows into the tree the server's generator
    shapes; fires get theirs on their own schedule instead, every 30 to 40 ticks, at
-   most 64 a tick (`shared/src/world/fire.rs`: they age, spread to and burn what is flammable,
+   most 64 a tick (`crates/shared/src/world/fire.rs`: they age, spread to and burn what is flammable,
    and go out in the rain or without support); lava may set fire to the air by a flammable
-   block near it (`shared/src/world/lava.rs`). Then the liquids flow (`world/flow.rs`): every
+   block near it (`crates/shared/src/world/lava.rs`). Then the liquids flow (`world/flow.rs`): every
    5 ticks for water and 30 for lava (`Liquid::ticks_per_step`), the cells next to a block that
    changed take the level their neighbours give them, lava 2 levels down a cell so that it
    reaches 3 cells, and lava touched by water hardens into obsidian (a source) or cobblestone
-   (`shared/src/world/liquid.rs`). The cells to look at are noted at the end of the tick
+   (`crates/shared/src/world/liquid.rs`). The cells to look at are noted at the end of the tick
    (`wake_liquids_system`), so that those a blast, a drill or a mod changed after the flow ran
    count too. A generated chunk changes no cell, so the lava lakes that
    fill the caves up to y = 10 (`LAVA_LEVEL`) are not scheduled until something touches them.
    Then the weather counts down (`world/weather.rs`): a clear
    spell of 10 to 100 minutes is followed by rain (2 in 3) or a thunderstorm (1 in 3) of 5 to
-   15 minutes, then by a clear spell again (`shared/src/world/weather.rs`), and `/weather`
+   15 minutes, then by a clear spell again (`crates/shared/src/world/weather.rs`), and `/weather`
    sets one for a spell of the same length. A change is sent to the authenticated clients
    (`WeatherSet`), and the answer to the authentication carries the weather of the moment.
    During a thunderstorm a strike falls every 3 to 15 seconds, on the top block of a column
@@ -149,7 +149,7 @@ has come. A request to join brings the next tick forward to the turn it arrives 
 
    A client also gets the chunks within `PORTAL_VIEW_RADIUS` (4) of the twin of every open
    portal within its render distance, which the portal shows, after its own: one rule in
-   `shared/src/world/reach.rs` (`ChunkReach`) says what a client is sent and keeps, and the
+   `crates/shared/src/world/reach.rs` (`ChunkReach`) says what a client is sent and keeps, and the
    server unloads, loads and forgets chunks by it. The chunk of a portal is that of the cells
    it opens onto. They take at most a quarter of the 1024 chunks of a tick, the player's own
    the rest, so that neither starves, and come after the player's own on the wire. With the

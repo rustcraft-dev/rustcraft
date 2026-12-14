@@ -61,7 +61,7 @@ resolver = "2"
 members = ["gameplay"]
 
 [workspace.dependencies]
-rustcraft-modapi = { path = "../../../../crates/modapi" }
+rustcraft-modapi = { path = "../../../../sdk/modapi" }
 
 [profile.release]
 opt-level = "s"
@@ -164,9 +164,9 @@ each reload: a mod that keeps its state across reloads (and in the save) impleme
 
 ## Read a real one
 
-The SDK is `crates/modapi` (package `rustcraft-modapi`): a mod implements the trait `Gameplay`
+The SDK is `sdk/modapi` (package `rustcraft-modapi`): a mod implements the trait `Gameplay`
 and exports it with `gameplay!`; every hook but `init` does nothing by default. The heart of the
-Abyss's gameplay, from `server/tests/fixtures/packs/shaft/mod/gameplay/src/lib.rs` (cut where `// ...` says):
+Abyss's gameplay, from `crates/server/tests/fixtures/packs/shaft/mod/gameplay/src/lib.rs` (cut where `// ...` says):
 
 ```rust
 use rustcraft_modapi::prelude::*;
@@ -203,7 +203,7 @@ content and builds the pack's tables from them. `block`, `item` and `mob` (from
 `content::`) turn a name into the number of this process, and panic with the name when the
 content has none, which fails the load with that name in the message.
 
-What the click does, `server/tests/fixtures/packs/shaft/mod/gameplay/src/seals.rs`:
+What the click does, `crates/server/tests/fixtures/packs/shaft/mod/gameplay/src/seals.rs`:
 
 ```rust
 pub fn use_seal(keys: &mut [u32; 2], site: &Site, event: UseEvent) {

@@ -2,7 +2,7 @@
 
 The specification of the netcode overhaul, pinned before any of it lands (Phase 0). Phases 1 to
 5 implement it in order; each phase's lot names the section it closes and turns the matching
-measures of `server/tests/netcode_v2.rs` into strict assertions. A choice made here is not
+measures of `crates/server/tests/netcode_v2.rs` into strict assertions. A choice made here is not
 reopened by a phase: a phase that finds it wrong amends this file first, in its own commit.
 
 Goal: a fast duel that is fair at 150 ms of ping with jitter and loss, a prediction that never
@@ -13,20 +13,20 @@ any more expensive to simulate.
 
 | Area | Today | File |
 |---|---|---|
-| Tick | One rate, 20 Hz (`TICKS_PER_SECOND = 20`), for everything: players, mobs, liquids, growth, chunks. | `shared/src/constants.rs`, `server/src/clock.rs` |
-| Client input | One `PlayerFrameInput` per **render frame** (variable `delta_ms`), keyed by `time_ms` (Unix ms), predicted in `Update` (`player/controller.rs`), batched and uploaded at 20 Hz in `FixedUpdate` (`network/inputs.rs`). | `client/src/network/inputs.rs` |
-| Input transport | `PlayerInputs(Vec<PlayerFrameInput>)` on `CTS_STANDARD_CHANNEL`, `ReliableOrdered`, resend 300 ms. A lost packet stalls every later input a resend time (head-of-line). | `shared/src/channels.rs` |
-| Server intake | Every input that arrived is simulated in the next tick, up to `MAX_INPUTS_PER_TICK = 512`: a client that sends more `delta_ms` than real time moves faster. | `server/src/network/handlers.rs::player_inputs`, `server/src/world/simulation.rs::handle_player_inputs_system` |
-| Acknowledgement | `PlayerUpdate { movement, last_ack_time, tick, inventory, … }` on `STC_STANDARD_CHANNEL` (reliable). | `shared/src/messages/player.rs` |
-| Reconciliation | Exact `predicted == Some(update.movement)` (`MovementState: PartialEq`), else snap to the server's state and replay. No visual smoothing. | `client/src/player/update.rs::reconcile_prediction` |
-| Remote players | `RemoteClock` (min-delay offset, 2 % drag per tick) and `RemoteMotion` (lerp between 20 Hz states, 1 tick of extrapolation), drawn `INTERPOLATION_DELAY = 100 ms` behind. Mobs have their own path (`MobMotions`, unreliable `STC_MOB_MOTION_CHANNEL`). | `client/src/player/interpolation.rs` |
-| Lag compensation | `BoxHistory`: player boxes at the end of the last `HISTORY_TICKS = 10` ticks, rewound to `PlayerFrameInput::remote_tick`, capped at `REWIND_CAP_TICKS = 6` (300 ms), plus a present-reach check with `PRESENT_LEEWAY = 1.0` block. Players only, no mobs, no projectiles. | `server/src/mob/rewind.rs`, `server/src/mob/combat.rs::foes` |
-| Combat | `combat::interact` may return a rewritten input (`rest`) that the rest of the tick moves with; `fencing::step_player` runs from `combat` on the server and from `simulate_player_movement` on the client (`Player::fencing_stepped` guards the double step). | `server/src/mob/combat.rs`, `shared/src/players/{fencing,movement}.rs` |
-| Blocks | `BlockData::breaking_progress: u8` stored in the chunk; block edits travel with chunks (`BlockUpdates` on `STC_CHUNK_DATA_CHANNEL`), behind any chunk the channel is sending. | `shared/src/world/blocks.rs`, `shared/src/channels.rs` |
-| Bots | `bot_ai::blunders` rolls afresh every call: a bot re-picks between targets tick to tick (dithering). | `crates/minigame-kit/src/bot_ai.rs` |
+| Tick | One rate, 20 Hz (`TICKS_PER_SECOND = 20`), for everything: players, mobs, liquids, growth, chunks. | `crates/shared/src/constants.rs`, `crates/server/src/clock.rs` |
+| Client input | One `PlayerFrameInput` per **render frame** (variable `delta_ms`), keyed by `time_ms` (Unix ms), predicted in `Update` (`player/controller.rs`), batched and uploaded at 20 Hz in `FixedUpdate` (`network/inputs.rs`). | `crates/client/src/network/inputs.rs` |
+| Input transport | `PlayerInputs(Vec<PlayerFrameInput>)` on `CTS_STANDARD_CHANNEL`, `ReliableOrdered`, resend 300 ms. A lost packet stalls every later input a resend time (head-of-line). | `crates/shared/src/channels.rs` |
+| Server intake | Every input that arrived is simulated in the next tick, up to `MAX_INPUTS_PER_TICK = 512`: a client that sends more `delta_ms` than real time moves faster. | `crates/server/src/network/handlers.rs::player_inputs`, `crates/server/src/world/simulation.rs::handle_player_inputs_system` |
+| Acknowledgement | `PlayerUpdate { movement, last_ack_time, tick, inventory, … }` on `STC_STANDARD_CHANNEL` (reliable). | `crates/shared/src/messages/player.rs` |
+| Reconciliation | Exact `predicted == Some(update.movement)` (`MovementState: PartialEq`), else snap to the server's state and replay. No visual smoothing. | `crates/client/src/player/update.rs::reconcile_prediction` |
+| Remote players | `RemoteClock` (min-delay offset, 2 % drag per tick) and `RemoteMotion` (lerp between 20 Hz states, 1 tick of extrapolation), drawn `INTERPOLATION_DELAY = 100 ms` behind. Mobs have their own path (`MobMotions`, unreliable `STC_MOB_MOTION_CHANNEL`). | `crates/client/src/player/interpolation.rs` |
+| Lag compensation | `BoxHistory`: player boxes at the end of the last `HISTORY_TICKS = 10` ticks, rewound to `PlayerFrameInput::remote_tick`, capped at `REWIND_CAP_TICKS = 6` (300 ms), plus a present-reach check with `PRESENT_LEEWAY = 1.0` block. Players only, no mobs, no projectiles. | `crates/server/src/mob/rewind.rs`, `crates/server/src/mob/combat.rs::foes` |
+| Combat | `combat::interact` may return a rewritten input (`rest`) that the rest of the tick moves with; `fencing::step_player` runs from `combat` on the server and from `simulate_player_movement` on the client (`Player::fencing_stepped` guards the double step). | `crates/server/src/mob/combat.rs`, `crates/shared/src/players/{fencing,movement}.rs` |
+| Blocks | `BlockData::breaking_progress: u8` stored in the chunk; block edits travel with chunks (`BlockUpdates` on `STC_CHUNK_DATA_CHANNEL`), behind any chunk the channel is sending. | `crates/shared/src/world/blocks.rs`, `crates/shared/src/channels.rs` |
+| Bots | `bot_ai::blunders` rolls afresh every call: a bot re-picks between targets tick to tick (dithering). | `sdk/minigame-kit/src/bot_ai.rs` |
 | Bed Wars fireball | A block (`blocks.fireball`) handled by the pack's mod, not an entity with a motion. | `games/bedwars/mod/gameplay/src/lib.rs` |
 
-The measures of these limits are in `server/tests/netcode_v2.rs` (see "Test harness").
+The measures of these limits are in `crates/server/tests/netcode_v2.rs` (see "Test harness").
 
 ## 1. Dual rate and sub-tick (Phase 2)
 
@@ -34,7 +34,7 @@ Two rates on one clock. The server's `FixedUpdate` runs at the real-time rate; t
 every third real-time tick.
 
 ```rust
-// shared/src/constants.rs
+// crates/shared/src/constants.rs
 pub const REALTIME_TPS: u64 = 60;                       // 16.667 ms fixed step
 pub const WORLD_TPS: u64 = 20;                          // 1 real-time tick in 3
 pub const WORLD_EVERY: u64 = REALTIME_TPS / WORLD_TPS;  // 3
@@ -181,7 +181,7 @@ pub struct EntityMotion {
 
 ### `ClientInputQueue`
 
-Per client, a jitter buffer of inputs by `InputSeq` (`server/src/network/input_queue.rs`, new).
+Per client, a jitter buffer of inputs by `InputSeq` (`crates/server/src/network/input_queue.rs`, new).
 
 - Each real-time tick consumes **exactly one** input per client: the next `InputSeq`. A client
   that sends faster only fills the queue; it never moves faster (structural anti-speedhack,
@@ -269,7 +269,7 @@ Per client, a jitter buffer of inputs by `InputSeq` (`server/src/network/input_q
 
 ### As built (amended with the Phase 4 interpolation lot)
 
-- `RemoteClock` (`client/src/player/interpolation.rs`) is a second-order loop on the arrivals of
+- `RemoteClock` (`crates/client/src/player/interpolation.rs`) is a second-order loop on the arrivals of
   the snapshot channel (`PlayerSnapshot`, `MobMotions`, `ItemMotions`, observed as they are
   read, not the reliable messages a resend holds back): its phase is pulled toward each arrival
   both ways (3 /s, at most 0.1 tick an update, so the time drawn never steps back) and its rate
@@ -311,7 +311,7 @@ Per client, a jitter buffer of inputs by `InputSeq` (`server/src/network/input_q
 
 ### `WorldHistory` lag compensation
 
-Replaces `BoxHistory` (`server/src/mob/rewind.rs`).
+Replaces `BoxHistory` (`crates/server/src/mob/rewind.rs`).
 
 - The boxes of players **and mobs** at every real-time tick, `WORLD_HISTORY_TICKS = 16` ticks
   (267 ms) plus the sub-tick: a claim is lerped between the two ticks around
@@ -364,7 +364,7 @@ Replaces `BoxHistory` (`server/src/mob/rewind.rs`).
 - `BlockData::breaking_progress` leaves the chunk: a `MiningProgress` overlay
   (`HashMap<IVec3, (PlayerId, u8)>` on the server, broadcast as deltas on the gameplay
   channel, cleared on break or after 1 s without a hit). `BlockData` loses a byte; the save
-  format reads the old field and ignores it (`server/src/world/legacy.rs`).
+  format reads the old field and ignores it (`crates/server/src/world/legacy.rs`).
 - The input carries what the client aimed at: `PlayerFrameInput::target: Option<(IVec3,
   Face)>`. The server re-raycasts and accepts the client's cell when it is within one cell of its
   own hit and within reach (favour the player within the same rewind cap); otherwise it refuses
@@ -381,7 +381,7 @@ Replaces `BoxHistory` (`server/src/mob/rewind.rs`).
 
 ### As built (amended with the Phase 5 lot)
 
-**One history for every rewind (§4 closed).** `WorldHistory` (`server/src/mob/rewind.rs`)
+**One history for every rewind (§4 closed).** `WorldHistory` (`crates/server/src/mob/rewind.rs`)
 replaced `BoxHistory`: the boxes of the players at the end of each of the last
 `HISTORY_TICKS = 30` real-time ticks (500 ms) and of each mob awake at each world tick (20 Hz,
 the ticks mobs move at), the very states the clients draw. A claim is lerped between the two
@@ -404,14 +404,14 @@ may burst on its way (the burst is kept as any). Past the fast-forward, projecti
 present.
 
 **Mining decoupled from the blocks.** The cracks are an overlay of the chunks,
-`MiningCracks` in `ChunkMap` (`shared/src/world/mining.rs`): `Crack { progress, miner }` by cell,
+`MiningCracks` in `ChunkMap` (`crates/shared/src/world/mining.rs`): `Crack { progress, miner }` by cell,
 laid only on a block that stands and gone with it, with its own change log
 (`take_changed_cracks`, each change with the crack before). A hit changes no block, so it sends
 no block update, re-meshes a chunk only when the crack changes stage, and no late block update
 resurrects a block or puts a crack back. The server sends the changes as
 `ServerToClientMessage::BlockCracks(Vec<BlockCrack { position, progress, miner }>)` (appended,
 gameplay channel, chunks the client has), and mends idle cracks in the overlay
-(`server/src/world/cracks.rs`: 0.5 s, then a stage at a time over at most 2 s, the miner kept).
+(`crates/server/src/world/cracks.rs`: 0.5 s, then a stage at a time over at most 2 s, the miner kept).
 Not the plan's `HashMap<IVec3, (PlayerId, u8)>` on the server alone: the client holds the same
 overlay, which its mesher reads. `BlockData::breaking_progress` stays, always 0 in a live
 world, for the formats that carry it (chunk files, RON saves, the wire): old saves load as
@@ -420,7 +420,7 @@ cracks of its own player and never applies the server's cracks of a block its pl
 `LIVE_CRACK_SEQS = 30` inputs (older than its own), nor any crack of a cell with a pending edit
 or of air.
 
-**`BlockPredictionLedger`** (`client/src/world/prediction.rs`). The plan's re-raycast of a
+**`BlockPredictionLedger`** (`crates/client/src/world/prediction.rs`). The plan's re-raycast of a
 client-told `target` was not built: the server raycasts itself, and settles any disagreement
 through the ledger.
 
@@ -450,7 +450,7 @@ through the ledger.
   client shifts its current wait by the difference, once per input (`align_place_wait`).
 
 **Inventory consumption replay.** The client notes what the prediction of each frame used up
-(`shared/src/players/consumption.rs`: `Consumption { slot, item, count, left }`, from
+(`crates/shared/src/players/consumption.rs`: `Consumption { slot, item, count, left }`, from
 `consumed_since`, on the first step of the frame, client only, not on the wire) and, on each
 `OwnMotion`, replays the consumption of the inputs not acknowledged yet on the server's
 inventory before the inventory actions: placing a stack faster than a round trip never shows a
@@ -465,15 +465,15 @@ which the client's prediction already reads (`Player::may_build_at`): a placemen
 shop or a generator is refused by the prediction, never placed then reverted. The host's cap
 (`BUILD_ZONES`) went from 32 to 128 boxes.
 
-**Tests.** `server/src/mob/arrow.rs` and `fireball.rs` (a lagged shooter's shot starts its
+**Tests.** `crates/server/src/mob/arrow.rs` and `fireball.rs` (a lagged shooter's shot starts its
 one-way delay ahead and hits a strafing player, or a mob between world ticks, where it was seen;
 the same shot judged at present misses), `rewind.rs` (mobs, teleports, passes),
-`client/src/world/prediction.rs` (the ledger, and a lagged harness at 100 ms where a mined block
+`crates/client/src/world/prediction.rs` (the ledger, and a lagged harness at 100 ms where a mined block
 never steps back nor comes back, and a block placed against one the server no longer has is
-taken back within a round trip), `client/src/player/update.rs` (the last blocks of a stack
+taken back within a round trip), `crates/client/src/player/update.rs` (the last blocks of a stack
 placed within a round trip never come back; the wait follows the server's),
-`server/src/world/cracks.rs`, `server/tests/session.rs` (cracks then one update, never a whole
-chunk; mending sends cracks only), `server/tests/bedwars_pack.rs` (protected cells refused by
+`crates/server/src/world/cracks.rs`, `crates/server/tests/session.rs` (cracks then one update, never a whole
+chunk; mending sends cracks only), `crates/server/tests/bedwars_pack.rs` (protected cells refused by
 `may_build_at`) and the Bed Wars `common` tests (the zones are the build zone but the protected
 cells).
 
@@ -520,7 +520,7 @@ What netcode v2 leaves, end to end:
 
 ## Test harness
 
-`server/tests/netcode_v2.rs` (`cargo test -p server --test it netcode_v2::`):
+`crates/server/tests/netcode_v2.rs` (`cargo test -p server --test it netcode_v2::`):
 
 - `NetPipe<T>`: a seeded one-way path, `PipeConfig { owd_ms, jitter_ms, loss_pct, reorder,
   delivery }` with `Delivery::Unreliable` or `Delivery::ReliableOrdered { resend_ms }`
@@ -536,7 +536,7 @@ What netcode v2 leaves, end to end:
 | `strafing_hitreg_under_jitter_and_loss_is_measured` | blows seen on screen and refused, strafing target, 0 to 150 ms with jitter and loss | Phase 4: < 3 % at every row |
 | `knockback_combo_hitreg_is_measured` | the same during a sprinted knockback combo | Phase 4: < 3 % |
 | `movement_reconciliation_over_the_pipes_is_measured` | acks, mispredictions, worst error, end drift | strict today: zero mismatches on a flat floor, kept through Phases 2 and 3 |
-| `block_edits_over_the_pipes_are_measured` | click → confirmation and break latencies | Phase 5: ledger confirmation in one RTT, zero ghost (pinned by the lagged harness of `client/src/world/prediction.rs`) |
+| `block_edits_over_the_pipes_are_measured` | click → confirmation and break latencies | Phase 5: ledger confirmation in one RTT, zero ghost (pinned by the lagged harness of `crates/client/src/world/prediction.rs`) |
 
 Each phase switches its scenarios' pipes to its channels (Phase 1: inputs `Unreliable` with
 redundancy, snapshots `Unreliable`) and its clocks to `REALTIME_TPS`, then tightens the
@@ -546,7 +546,7 @@ assertions in the column above. Until then, the assertions only guard today's ba
 
 | Phase | Lot | Closes |
 |---|---|---|
-| 0 | This file, `server/tests/netcode_v2.rs` | — |
+| 0 | This file, `crates/server/tests/netcode_v2.rs` | — |
 | 1A | `seq` acks, symmetric step, `approx_eq`, `teleport_epoch`, `VisualErrorOffset`, RTT rewind cap, `Dodged`/`Shielded`, bot perception, on today's transport | §3 and §4 in part |
 | 1 | Channels, `InputSeq`, `InputPacket`, `WorldSnapshot`, gameplay channel, chunk pacing | §2 |
 | 2 | 60/20 Hz sets, client fixed-step prediction, sub-tick, render alpha | §1 |

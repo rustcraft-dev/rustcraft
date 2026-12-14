@@ -7,7 +7,7 @@ Part of the [architecture reference](README.md); the map of the repository is
 
 The properties of the blocks, the items, the recipes, the smelting, the fuels, the families of
 items and the mobs are data, `assets/content/rustcraft/*.ron`, read into one table, `Content`
-(`shared/src/content/`: `files.rs` reads the files, `blocks.rs`, `items.rs`, `recipes.rs`,
+(`crates/shared/src/content/`: `files.rs` reads the files, `blocks.rs`, `items.rs`, `recipes.rs`,
 `families.rs`, `mobs.rs` and `look.rs` hold what they define). [content-format.md](../content-format.md) documents the
 files, and `docs/rfcs/content-registry.md` the design.
 
@@ -20,7 +20,7 @@ files, and `docs/rfcs/content-registry.md` the design.
   server read the files at start (`content::start`, from `<assets>/content/rustcraft/`, else
   the source tree's), and stop on an error; a process that did not, the tests, starts on those
   of the source tree. `--check-content` (`just check-content`) reads them without a game.
-- **The server** (`server/src/content.rs`): `ContentFiles` reads the files again when
+- **The server** (`crates/server/src/content.rs`): `ContentFiles` reads the files again when
   `GameServerConfig::content` says so (`ContentSource`: the tests keep the content they started
   with; the dedicated server and solo watch the files). A `notify` watcher on the folder above
   the files, `content/`, which holds every namespace, asks for a read 200 ms after the last save
@@ -37,7 +37,7 @@ files, and `docs/rfcs/content-registry.md` the design.
 - **The join check**: a client plays only with content that is whole and whose blocks and items
   of the engine are the first of the table, by the same names as its own
   (`Content::engine_mismatch`); otherwise the session ends with the reason (`Dismissal`).
-- **The client** (`client/src/world/content.rs`): `apply_received_content_system` applies the
+- **The client** (`crates/client/src/world/content.rs`): `apply_received_content_system` applies the
   content received. The client of a solo world installs nothing: its server shares the content
   of the process and alone writes it. The client of a remote server installs what it was sent,
   once no embedded server of an earlier session still runs (one may still be saving its world,
@@ -50,11 +50,11 @@ files, and `docs/rfcs/content-registry.md` the design.
 ## Mods
 
 The behaviour of new content runs as mods: Rust compiled to WebAssembly components, loaded by
-the server with wasmtime (`server/src/mods/`). A pack, a folder of `content/` beside
+the server with wasmtime (`crates/server/src/mods/`). A pack, a folder of `content/` beside
 `rustcraft/` (`assets/content/abyss/`), holds its `.ron` files, read after the base game's
 (`Content::load_packs`), and up to two components, built from its `mod/` by `just build-mods`
 and not committed: `gameplay.wasm` and `worldgen.wasm`. The contract is
-`crates/modapi/wit/modapi.wit` (`rustcraft:modapi@0.3.0`), the guest SDK `crates/modapi`. How
+`sdk/modapi/wit/modapi.wit` (`rustcraft:modapi@0.3.0`), the guest SDK `sdk/modapi`. How
 to write one: `docs/MODS.md`; the design: `docs/rfcs/wasm-mods.md`.
 
 - **Network packs** (`games/<pack>/`): the maps and games of the official network,
@@ -109,27 +109,27 @@ to write one: `docs/MODS.md`; the design: `docs/rfcs/wasm-mods.md`.
   the tests, at the first join or input), before it answers a join; a gameplay mod's `init`
   already reads the ground of the world's seed and settings (`Mods::start_with`,
   `runtime::Terrain`), its lair included (`terrain::reserved`, `reserved_of`).
-- **Sky wells** (`shared/src/world/sky_wells.rs`): after its `init`, each worldgen's `surface`
+- **Sky wells** (`crates/shared/src/world/sky_wells.rs`): after its `init`, each worldgen's `surface`
   is asked at the middle of every square of `SKY_WELL_STEP` (8) blocks over the x-z box of its
   regions, at most 128 by 128 squares, within a deadline of their own of 2000 ms; a pack whose
   answers are not all none gets a `SkyWell`, its surfaces by square (`KEEP` where the engine's stays). `Mods`
   keeps them (`sky_wells`), and `AuthRegisterResponse` carries them to every player who joins
   (a worldgen reloaded later sends none to the players connected). The client keeps them in
-  `WorldSkyWells`, and its light prior (`TerrainSurfaces`, `client/src/world/rendering/
+  `WorldSkyWells`, and its light prior (`TerrainSurfaces`, `crates/client/src/world/rendering/
   lighting.rs`), which says where the chunks that are not loaded are ground, reads a column's
   well before the noise, with no lower bound: a shaft whose upper chunks are far is lit by the
   sky down to its bottom. The generator reads them too (`WorldgenMods::surface_at`): no engine
   animal is born, nor comes back, in a column a pack lowered. A well may carry the pack's veil
   (`SkyWell::veil`, the worldgen's `veil` export, asked once after `surface`): a band of
   clouds, `top` and `bottom`, which the client draws as a sea of clouds over the squares whose
-  surface is under `bottom` and near them (`client/src/world/clouds/veil.rs`, [One client frame](client-frame.md)).
+  surface is under `bottom` and near them (`crates/client/src/world/clouds/veil.rs`, [One client frame](client-frame.md)).
 - **The world floor** (`ChunkMap::floor`): the lowest height of the world, which the server
   sets with its generator, and again after a reload of the worldgen mods: the engine's bottom,
   or the lowest `min.y` of the packs' regions when it is lower. A player falls out of the world
   50 blocks under it (`fall_limit`, read through `simulation::fell_out`), an item 64
   (`void_y`), and the depth statistic counts down to it (`Player::count_tick`). The client
   never reads it.
-- **Reload** (`reload.rs`): the content watcher (`server/src/content.rs`) also sees `.wasm`
+- **Reload** (`reload.rs`): the content watcher (`crates/server/src/content.rs`) also sees `.wasm`
   files, and `/reload` reads content and mods together. A changed `gameplay.wasm` is compiled and
   instantiated, its `init` checked, the old instance's `save-state` handed to the new one's
   `load-state`, and the two swapped, with their tables; a failure keeps the old one, untouched.
@@ -141,7 +141,7 @@ to write one: `docs/MODS.md`; the design: `docs/rfcs/wasm-mods.md`.
   `--check-content` loads every built pack and runs its `init` (`mods::check`).
 - **Three messages**, appended to `ServerToClientMessage`: `ModSound` (a sound of the assets by
   name, to the players within 48 blocks; `crates/rc_audio/src/playback.rs`), `ModTitle` (a title
-  and a line under it, `client/src/ui/hud/title.rs`) and `ModCommands` (the commands of the
+  and a line under it, `crates/client/src/ui/hud/title.rs`) and `ModCommands` (the commands of the
   mods, after a reload changed them, for the completion of the chat; `AuthRegisterResponse`
   carries them at the join). Errors go to the log and to the chat of the operators.
 - **`MobKind::Pack(u16)`**: a kind a pack's `.ron` defines, numbered after the engine's kinds

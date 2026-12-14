@@ -17,6 +17,7 @@ The longer studies and designs a decision may come from are in `docs/rfcs/`.
 - [0007. Our crates are named with the rc_ prefix](./0007-crates-are-prefixed-rc.md)
 - [0008. Nightly and stable channels first; preview later](./0008-nightly-and-stable-channels-first.md)
 - [0009. No required pull requests until the CI is redesigned](./0009-no-required-pull-requests-until-the-ci-is-redesigned.md)
+- [0010. The repository is laid out by role: crates/, apps/, sdk/, ops/, vendor/](./0010-the-repository-is-laid-out-by-role.md)
 
 ## Template
 

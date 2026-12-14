@@ -3,7 +3,7 @@
 The game on phones and tablets: the same client and embedded server as the desktop's, built as
 the shared library `crates/android` and run by a GameActivity (this Gradle project). Solo worlds,
 the Abyss and its mods, and the servers of the network all work there; the fingers play it
-(`client/src/input/touch/`) and the phone's keyboard types in its text fields.
+(`crates/client/src/input/touch/`) and the phone's keyboard types in its text fields.
 
 ## Build and run
 
@@ -60,7 +60,7 @@ A release APK is signed with the key `RUSTCRAFT_ANDROID_KEYSTORE` names
   slides the screen up so that the field stays in sight above it.
 - **First settings**: `VideoSettings::mobile()`: distance 6, no shadows, low shaders, flat
   clouds, no MSAA, 75 % render scale, 30 frames a second held by the adaptive quality.
-- **The background** (`client/src/lifecycle.rs`): when Android suspends the app, a solo world is
+- **The background** (`crates/client/src/lifecycle.rs`): when Android suspends the app, a solo world is
   saved and the sound stops until it comes back.
 - **Quitting**: when the game ends, its process ends too (`crates/android/src/lib.rs`): Android
   would keep it for the next launch, and Bevy cannot start twice in one process.

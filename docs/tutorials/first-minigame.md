@@ -1,7 +1,7 @@
 # Write your first mini-game
 
 The games of the official network (Collapse, Bed Wars, Skyblock...) are mods written with the kit
-of the mini-games, `crates/minigame-kit/`. The game says what happens in its round; the kit runs
+of the mini-games, `sdk/minigame-kit/`. The game says what happens in its round; the kit runs
 the rest: the waiting room, the countdown, the intro card, the spectators, the results and the
 way back to the lobby. This tutorial writes a small game of last-one-standing and plays it on
 the bench, on your computer, without the hub. It assumes you built the game
@@ -43,8 +43,8 @@ resolver = "2"
 members = ["gameplay"]
 
 [workspace.dependencies]
-rustcraft-modapi = { path = "../../../crates/modapi" }
-rustcraft-minigame-kit = { path = "../../../crates/minigame-kit" }
+rustcraft-modapi = { path = "../../../sdk/modapi" }
+rustcraft-minigame-kit = { path = "../../../sdk/minigame-kit" }
 serde = { version = "1", features = ["derive"] }
 
 # [profile.release], [profile.mod-dev] and [profile.mod-play] as in the first mod
@@ -128,8 +128,8 @@ rustcraft_modapi::gameplay!(MiniGame<Floor>);
 
 ```toml
 [workspace.dependencies]
-rustcraft-modapi = { path = "../../../../crates/modapi" }
-rustcraft-minigame-kit = { path = "../../../../crates/minigame-kit" }
+rustcraft-modapi = { path = "../../../../sdk/modapi" }
+rustcraft-minigame-kit = { path = "../../../../sdk/minigame-kit" }
 serde = { version = "1", features = ["derive"] }
 ```
 
@@ -173,7 +173,7 @@ Before a push, `just build-mods drop` builds it in release, as the official netw
 - [docs/MINIGAMES.md](../MINIGAMES.md): the round phase by phase, the trait and the context in
   full, teams, bots, options, and how each game of the network plays.
 - Test the game: its rules in a plain `common` crate tested natively, and whole rounds in
-  `server/tests/` with a hub of the tests, as `server/tests/floor_pack.rs` does ("Tests" in
+  `crates/server/tests/` with a hub of the tests, as `crates/server/tests/floor_pack.rs` does ("Tests" in
   [docs/MINIGAMES.md](../MINIGAMES.md#tests)).
 - A game on the official network is listed in the hub's configuration: "Official network" in
-  [`hub/README.md`](../../hub/README.md#official-network).
+  [`apps/hub/README.md`](../../apps/hub/README.md#official-network).

@@ -4,8 +4,8 @@ Status: built on the grapple worktree. Replaces the controls of the first chain 
 (`mobility.md`, lot 4) and of the light tether. The decisions D1 to D7 below are the study's
 recommendations.
 
-Code: `shared/src/players/grapple.rs` (module doc), the `GRAPPLE_*` constants of
-`shared/src/players/constants.rs`; the HUD in `client/src/ui/hud/grapple_mark.rs`.
+Code: `crates/shared/src/players/grapple.rs` (module doc), the `GRAPPLE_*` constants of
+`crates/shared/src/players/constants.rs`; the HUD in `crates/client/src/ui/hud/grapple_mark.rs`.
 
 ## What was wrong
 

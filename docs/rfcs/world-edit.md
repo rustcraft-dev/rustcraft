@@ -40,7 +40,7 @@ stacks or aims at the selection (`Architect::takes_the_wheel`).
 
 ## The wire
 
-One feature message, `rustcraft:world_edit` (`shared/src/world/world_edit.rs`): the client sends
+One feature message, `rustcraft:world_edit` (`crates/shared/src/world/world_edit.rs`): the client sends
 `EditOrder` (`Fill { area, shape, fill, material, mask }`, `Copy { area, cut }`,
 `Paste { at, turns, skip_air }`, `Stack { area, step, count }`, `Undo`, `Redo`,
 `SaveBlueprint { name, area }`, `LoadBlueprint { name, part, parts, text }`); the server answers
@@ -51,7 +51,7 @@ One feature message, `rustcraft:world_edit` (`shared/src/world/world_edit.rs`): 
 
 ## The server
 
-`server/src/world_edit/`, a `ServerModule` (`WorldEditModule`) and two systems in the block
+`crates/server/src/world_edit/`, a `ServerModule` (`WorldEditModule`) and two systems in the block
 changes stage (`world_edit_access_system`, `world_edit_system`):
 
 - **Rights**: every order is checked against `Permissions::may_run` (an operator, or the host of
@@ -85,7 +85,7 @@ changes stage (`world_edit_access_system`, `world_edit_system`):
 
 The second study ("Plans de l'Architecte") asked for builds kept and moved between worlds. A
 blueprint lives with the player, not with a world: one file per blueprint in the folder
-`blueprints` of the game folder (`client/src/world_edit/library.rs`), its name as its file name
+`blueprints` of the game folder (`crates/client/src/world_edit/library.rs`), its name as its file name
 (`is_blueprint_name`: letters of any language, digits, spaces, `-`, `_`, apostrophes), its text
 that of a saved map, so that a pack can place it from its `maps/`. In a page, the files are
 entries of `localStorage` (`storage::files_in`).

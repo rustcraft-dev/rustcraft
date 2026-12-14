@@ -29,7 +29,7 @@ the stable release it leads to (`0.26.0 < 0.27.0-nightly.20261210 < 0.27.0`).
   - `RUSTCRAFT_NIGHTLY_DATE`: the day of a nightly built with `RUSTCRAFT_CHANNEL=nightly`
     alone; today in UTC without it. Prefer `RUSTCRAFT_VERSION` in the CI, so that every job of
     one nightly names it alike, even across midnight.
-- The dedicated server (`server/src/main.rs`) says `RUSTCRAFT_VERSION` too, else the version of the
+- The dedicated server (`crates/server/src/main.rs`) says `RUSTCRAFT_VERSION` too, else the version of the
   workspace: `rustcraft-server --version`, the first line of its log, its telemetry.
 - The main menu shows it at the bottom right (`v0.26 · main@3dd695b`,
   `v0.27.0-nightly.20261210 · main@3dd695b`), and so does Settings > About.
@@ -88,7 +88,7 @@ version, which the game's binary embeds at build time:
      `rustcraft-launcher-linux-x86_64.AppImage`, its installer
      `rustcraft-launcher-windows-x86_64-setup.exe` and, from the macOS job, its
      bundle `rustcraft-launcher-macos-aarch64.app.tar.gz` and disk image
-     `rustcraft-launcher-macos-aarch64.dmg` (`launcher/README.md`, "Packages"), all in
+     `rustcraft-launcher-macos-aarch64.dmg` (`apps/launcher/README.md`, "Packages"), all in
      `SHA256SUMS.txt`;
    - `ios` runs `ios.yml`: the app for iPhone and iPad, `rustcraft-v0.27-ios-aarch64.ipa`
      (unsigned, `docs/play/iphone.md`), in `SHA256SUMS.txt` with the archives. It is the one build
@@ -153,7 +153,7 @@ launcher's builds (`nightly-builds`) and the browser's builds (`web-builds`) rep
 
 ## The launcher's index
 
-The Rustcraft Launcher (`launcher/`) reads one file,
+The Rustcraft Launcher (`apps/launcher/`) reads one file,
 `https://github.com/<repo>/releases/download/nightly-builds/index.json`: the versions it can
 install, newest first, each with its archives (URL, size, SHA-256), commit, network protocol,
 world format and notes, and the launcher itself.
@@ -191,13 +191,13 @@ after each nightly, and `launcher-index.yml` when a release is published by hand
 The launcher's version is `0.N`, resolved by `tools/dev/launcher_version.py` from the newest
 `launcher-v0.N` tag reachable from the commit (the `launcher-version` job of `archives.yml`, which
 needs the commit history and tags: `fetch-depth: 0`, `fetch-tags: true`): it stays `0.N` while
-`launcher/` has not changed since that tag, and moves to `0.(N+1)` once `launcher/` differs from it
+`apps/launcher/` has not changed since that tag, and moves to `0.(N+1)` once `apps/launcher/` differs from it
 — by one per published release. The launchers
-installed replace themselves with a newer one at start (`launcher/README.md`, "Its version and its
+installed replace themselves with a newer one at start (`apps/launcher/README.md`, "Its version and its
 updates"), and only with a binary signed by the secret `LAUNCHER_SIGNING_KEY` (PEM, PKCS#8, made by
 `openssl genpkey -algorithm ed25519`): the `publish` job signs the binaries, the AppImage and the macOS bundle with it before
 uploading them, refuses a key whose public key is not the one the launcher embeds
-(`PUBLIC_KEY_HEX` in `launcher/src/selfupdate.rs`), and fails on `rustcraft-dev/rustcraft` when
+(`PUBLIC_KEY_HEX` in `apps/launcher/src/selfupdate.rs`), and fails on `rustcraft-dev/rustcraft` when
 the secret is missing; a fork without it keeps no launcher. To change the key: a new pair, the new
 public key in the launcher, the new secret, and a launcher signed with the old key to carry the new
 one to the launchers installed. Stable releases hold the launcher's binaries too, built with the

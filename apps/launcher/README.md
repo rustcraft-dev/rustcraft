@@ -32,14 +32,14 @@ The account (`src/account.rs`, `src/ui/signin.rs`): the block at the top of the 
 sign-in page over the main area, and so does the first start without an account (never in the way:
 "Play without an account" closes it). It logs in (`POST /v1/sessions`) or creates the account
 (`POST /v1/accounts`, then shows the recovery code once) on the hub, on a thread, and writes the
-session as the game's own `account.ron` (same fields and format as `client/src/account/file.rs`,
+session as the game's own `account.ron` (same fields and format as `crates/client/src/account/file.rs`,
 a new device key, no certificate: the game asks for one at start) to the shared settings when
 they are shared and to the game folder of every installation, so that every game it starts is
 signed in. Logging out (on the account page) tells the hub (`DELETE /v1/sessions/current`) and
 deletes every copy, or the shared settings would bring one back.
 
 The account page (`src/profile.rs`, `src/ui/account.rs`): signed in, the block at the top of the
-side bar opens the same page as rustcraft.dev/account/ (`web/account`): the profile (the skin the
+side bar opens the same page as rustcraft.dev/account/ (`apps/web/account`): the profile (the skin the
 game wears, from `skin.ron`; the name, the day the account was made, its roles, its rounds played
 and won and its coins; Admin and Log out), the friends as the game's friends panel shows them
 (adding one by name, the tabs Friends, Requests and Blocked, the actions of each row, confirmed
@@ -65,8 +65,8 @@ The system decides the build the launcher installs (`paths::platform_key`): `lin
 
 The launcher's version has two numbers, as the game's: `0.N`, shown `v0.N`. The CI resolves it
 (`tools/dev/launcher_version.py`) from the newest `launcher-v0.N` tag reachable from the commit:
-it stays `0.N` while `launcher/` has not changed since that tag, and moves to `0.(N+1)` once
-`launcher/` differs from it — by one per published release, however many commits touched `launcher/`
+it stays `0.N` while `apps/launcher/` has not changed since that tag, and moves to `0.(N+1)` once
+`apps/launcher/` differs from it — by one per published release, however many commits touched `apps/launcher/`
 in between.
 `archives.yml` builds it in `RUSTCRAFT_LAUNCHER_VERSION` (read by `option_env!` in
 `src/selfupdate.rs`) and `nightly.yml` publishes it in `rustcraft-launcher.json`, which the index
@@ -143,7 +143,7 @@ which prepares it, then "Restart to update". A launcher in a folder it cannot wr
 
 ## Build and run
 
-A workspace of its own, as `hub/`; the root `.cargo/config.toml` and toolchain apply.
+A workspace of its own, as `apps/hub/`; the root `.cargo/config.toml` and toolchain apply.
 
 ```sh
 cd launcher
@@ -168,7 +168,7 @@ Environment variables, for development and tests:
   built, never at run time, so nothing on a player's computer can change it; the CI never sets it;
 - `RUSTCRAFT_LAUNCHER_SNAPSHOTS=<folder>`: shows each screen and window in turn, saves a picture
   of each in the folder and quits, to look at the interface. Headless, from the repository:
-  `RUSTCRAFT_LAUNCHER_SNAPSHOTS=/tmp/snaps tools/dev/headless.sh 90 launcher/target/debug/rustcraft-launcher`.
+  `RUSTCRAFT_LAUNCHER_SNAPSHOTS=/tmp/snaps tools/dev/headless.sh 90 apps/launcher/target/debug/rustcraft-launcher`.
   The "download" steps pretend to download the newest nightly of the index, at a steady pace;
   the side bar shows a sample account and sample friends; the sign-in steps show the forms with
   sample values, an error, a request under way and a recovery code, and ask no hub; the update

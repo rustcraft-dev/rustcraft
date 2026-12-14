@@ -75,7 +75,7 @@ keeps accumulating unless `reset_torques` is called too (it blew the raft up).
 
 ## The model
 
-### Data (`shared/src/vehicles/`)
+### Data (`crates/shared/src/vehicles/`)
 
 ```rust
 pub struct VehicleId(pub u64);              // given by the server, saved
@@ -107,7 +107,7 @@ mass, centre of mass, inertia tensor (parallel axes). The server gives it to Rap
 additional mass properties (colliders have density 0); the client computes the same for the
 build overlay.
 
-### Physics (server, `server/src/vehicles/physics.rs`)
+### Physics (server, `crates/server/src/vehicles/physics.rs`)
 
 `VehicleWorld` (a resource, one per server world, i.e. per `ChunkMap`) holds a Rapier
 `PhysicsWorld` with gravity zero (D4), a body per vehicle (fixed when anchored, dynamic otherwise,
@@ -169,7 +169,7 @@ smoothed); first person stays available.
 
 ### The aboard frame (D3)
 
-`Player::deck: Option<Deck>` (`shared/src/vehicles/aboard.rs`), part of the `MovementState`:
+`Player::deck: Option<Deck>` (`crates/shared/src/vehicles/aboard.rs`), part of the `MovementState`:
 the vehicle, and the player's position and velocity in its grid. `Player::position` and
 `velocity` stay in the world for everything else (the view, the blows, the reach, the others),
 found from the deck through the vehicle's pose. While aboard, the movement simulation runs on the
@@ -226,7 +226,7 @@ the vehicle.
 
 ### Damage
 
-`server/src/vehicles/crash.rs`, with the numbers players feel in `shared/src/vehicles/crash.rs`.
+`crates/server/src/vehicles/crash.rs`, with the numbers players feel in `crates/shared/src/vehicles/crash.rs`.
 
 - **The shock.** A blow starts when the velocity of a body jumps within a step and ends four steps
   later, as a big hull on an edge takes a few to stop. Its shock is the energy of motion lost per
@@ -283,7 +283,7 @@ Client to server: `VehicleEdit` (standard, reliable); the driving channels ride 
 
 ### Client
 
-- `client/src/vehicles/`: `ClientVehicles` keeps each grid (`ChunkMap`) and a pose track.
+- `crates/client/src/vehicles/`: `ClientVehicles` keeps each grid (`ChunkMap`) and a pose track.
 - Drawing: each 32³ group of a grid is meshed by the terrain mesher (`chunk_faces_at`,
   `group_mesh`) into the any and cutout buckets only (no side culling: the grid turns), under a
   root entity whose `Transform` is the interpolated pose. Lighting is baked from the grid alone,
@@ -312,7 +312,7 @@ Client to server: `VehicleEdit` (standard, reliable); the driving channels ride 
 
 ### Saving
 
-`<world>/vehicles.bin` (`server/src/vehicles/save.rs`), every vehicle of the world in one
+`<world>/vehicles.bin` (`crates/server/src/vehicles/save.rs`), every vehicle of the world in one
 file: its id, the grid's chunks (block ids in the numbers of the world, `SavedBlocks`, as
 chunks), the pose, the velocities and the anchor. Written whole at each save of the world,
 before its metadata (which lists the numbers of the blocks); read at load. A world that never

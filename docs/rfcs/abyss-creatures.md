@@ -219,7 +219,7 @@ New: `abyss_tortoise_egg` (block and food item), `abyss_prowler_claw`, `abyss_cl
 
 - Native tests of each `common::life` module: spawning bands and caps, the stalking and
   backing off, the web growing and the anger, the grab and the light, the loops and the catch.
-- `just check-content`, the pack built (`just build-mods abyss`), `server/tests/abyss_pack.rs`.
+- `just check-content`, the pack built (`just build-mods abyss`), `crates/server/tests/abyss_pack.rs`.
 - In-game pictures of each creature (`e2e::places`), and the renders of each model.
 - Only the targeted tests run (owner's rule on this machine), and the goldens touched by the
   new items.

@@ -8,6 +8,6 @@ key, not only by its address. When the public address of a player changes during
 that come from the new one move the connection there, instead of being refused until the player times
 out 15 s later. The packets themselves are unchanged: a game without the patch is followed too.
 
-Run its tests with `cargo test --manifest-path third_party/renetcode/Cargo.toml`. To update it, copy
+Run its tests with `cargo test --manifest-path vendor/renetcode/Cargo.toml`. To update it, copy
 the sources of the new version and apply the change again; drop the folder once renet follows
 address changes itself.

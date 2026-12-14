@@ -4,7 +4,7 @@
 
 A team game of the official network made to show every spell of the wizards
 (`docs/rfcs/` has none for the spells; see `assets/codex/guides/spells.en.md` and
-`shared/src/players/spells/`). Two teams, Braise and Givre, each wizard with a staff and every
+`crates/shared/src/players/spells/`). Two teams, Braise and Givre, each wizard with a staff and every
 glyph, push an orb of ether into the other team's goal. Nothing touches the orb but spells and
 bodies: every spell has a job on the pitch.
 
@@ -57,7 +57,7 @@ knocked out comes back at once at its goal: knocking out the keeper opens the go
 
 - **The orb is a mob of the engine**, `MobKind::EtherOrb` (after `TrainingDummy`: the variants
   are the wire format; a protocol bump). It has no AI. Its physics are its own
-  (`server/src/mob/orb.rs`): a ball of 0.9 blocks, light gravity, bounces off the blocks,
+  (`crates/server/src/mob/orb.rs`): a ball of 0.9 blocks, light gravity, bounces off the blocks,
   rolls with a little friction, a top speed.
   - A spell does not hurt it: its push is added to the orb's speed, a little stronger than on a
     mob (the orb is light). Every spell's blow already reaches the mobs (`spells::bodies`).
@@ -105,7 +105,7 @@ knocked out comes back at once at its goal: knocking out the keeper opens the go
 2. **The mod API**: `players.set-glyphs`, `players.set-ether`, `mobs.touched-by`; the kit's
    `Host`; `docs/MODS.md`.
 3. **The pack**: common (the pitch, goals, the rules of a match, tested natively), worldgen,
-   gameplay; the hub's catalogue; lang (en, fr); `server/tests/orb_pack.rs`.
+   gameplay; the hub's catalogue; lang (en, fr); `crates/server/tests/orb_pack.rs`.
 4. **Show and tell**: the Codex guide, `docs/MINIGAMES.md`, CHANGELOG, the lobby's portal, the
    wiki; in-game pictures; tuning of the physics from headless runs.
 
@@ -118,7 +118,7 @@ knocked out comes back at once at its goal: knocking out the keeper opens the go
 - The match: `common` (tested natively), `gameplay` as `MiniGame<Match>`; the clock counts the
   ticks of play only. An orb resting over a side wall's cells is out (no spell reaches it there).
 - Lot 4: the Codex guide (`assets/codex/guides/orb.*.md`), `docs/MINIGAMES.md`, the changelog, the
-  wiki's nav, pictures (`client/src/e2e/minigame_shots.rs`, `snapshot_the_orb`).
+  wiki's nav, pictures (`crates/client/src/e2e/minigame_shots.rs`, `snapshot_the_orb`).
 - **Not done, for the owner:** the islet in the lobby (the ring has nine at 40 degrees: a tenth
   moves every islet, the Hall's plinths and the lobby's pictures), so the lobby queues it by
   `/play orb` only (`common::OFF_RING`) and the bench opens it; bots (casting is no order of the bots); the tuning of the orb's

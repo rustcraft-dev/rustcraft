@@ -35,14 +35,14 @@ missing):
 
 | Recipe | Tool | What it checks | Configuration |
 |---|---|---|---|
-| `just typos` | [typos](https://github.com/crate-ci/typos) | spelling, in the code and the docs | `typos.toml` |
-| `just toml-fmt` | [taplo](https://taplo.tamasfe.dev/) | the formatting of the `Cargo.toml` files and of the tools' configurations | `taplo.toml` |
-| `just deny` | [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) | the advisories, the licenses and the sources of the dependencies | `deny.toml` |
+| `just typos` | [typos](https://github.com/crate-ci/typos) | spelling, in the code and the docs | `.typos.toml` |
+| `just toml-fmt` | [taplo](https://taplo.tamasfe.dev/) | the formatting of the `Cargo.toml` files and of the tools' configurations | `.taplo.toml` |
+| `just deny` | [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) | the advisories, the licenses and the sources of the dependencies | `.cargo/deny.toml` |
 
 ## Tests
 
 - While working, run the tests of what you change: `cargo test -p <crate> --lib -- <filter>`.
-- `just test-fast` runs the tests without the end-to-end ones of `client/src/e2e/`: about 10 s.
+- `just test-fast` runs the tests without the end-to-end ones of `crates/client/src/e2e/`: about 10 s.
 - `just test-smoke` runs the smoke tests, about 100 end-to-end tests that the CI runs at each
   push; all of them run each night.
 - `just test` runs every test, the client's beside the other crates' rather than after them:
@@ -118,5 +118,5 @@ refuse each other as another version. No number is written by hand;
 The versions of the root workspace's dependencies are written once, in `[workspace.dependencies]`
 of the root `Cargo.toml`; a crate takes one with `workspace = true` and adds the features it
 needs. A change of `Cargo.lock` or of a feature rebuilds Bevy and every dependency: keep it apart
-from other changes. `hub/`, the mods of the packs, `crates/modapi`, `crates/minigame-kit` and
+from other changes. `apps/hub/`, the mods of the packs, `sdk/modapi`, `sdk/minigame-kit` and
 `crates/habitants` are workspaces of their own, with their own versions.

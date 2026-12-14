@@ -218,7 +218,7 @@ one layer is laid at once.
 
 ### On the screen
 
-`client/src/ui/hud/claude/`, for the player of the solo world alone:
+`crates/client/src/ui/hud/claude/`, for the player of the solo world alone:
 
 - **A badge** at the top right for each thread at work (`badges`): a beating light, the task, the
   time it has taken at the right edge and what it does (the tool it called and waits for, by its
@@ -230,7 +230,7 @@ one layer is laid at once.
   ended, each with its light, what it does or its report (or why it failed), its time, its bar and
   its Stop. Enter or a click opens a thread; Escape goes back, then closes. `/claude` alone or F12
   (`GameAction::OpenThreads`) opens it.
-- **The plan** (`plan`): Claude calls `plan` (its tool alone, `server/src/agent/plan.rs`) for a
+- **The plan** (`plan`): Claude calls `plan` (its tool alone, `crates/server/src/agent/plan.rs`) for a
   request of several tasks, with its steps, each naming the agent that does it by number or title;
   the game is told `ClaudeNews::Plan { steps }`, whole each time. A box a step: empty, under way,
   ticked or failed, with its time. A step with an agent follows the agent (a stopped one counts as
@@ -383,7 +383,7 @@ A door, a bed or a wide canvas is laid whole. The shapes of a build span 2^19 ce
 
 `look` is drawn by the game of the player, whose world it is: the server asks it
 (`ClaudeNews::Look`), it sets a camera of its own there, draws a few frames off the screen and
-sends a JPEG of 1024 by 640 (`ClaudeOrder::Picture`, `client/src/ui/hud/claude/picture.rs`),
+sends a JPEG of 1024 by 640 (`ClaudeOrder::Picture`, `crates/client/src/ui/hud/claude/picture.rs`),
 which the MCP endpoint gives as an image. The player sees nothing of it. It shows the chunks the
 game has; without an answer after 20 s the request fails.
 
@@ -419,7 +419,7 @@ not loaded, or when it holds more than `MAX_EDIT_CELLS`.
 
 ## How it is made
 
-- `server/src/agent/`: `http.rs` listens (one thread, a thread per connection, keep-alive,
+- `crates/server/src/agent/`: `http.rs` listens (one thread, a thread per connection, keep-alive,
   `Content-Length` bodies only) and hands each request to the world tick through a channel with
   a one-shot reply; `api.rs` holds the requests and the pure functions that answer them;
   `mod.rs` the resource `AgentBridge` and its systems.

@@ -11,7 +11,7 @@ designer (calls C1–C3 below).
 Electricity was built as the foundation of space (`docs/rfcs/electricity.md`, Why). Since
 2026-12-11 the game has rockets, a cockpit, airlocks and the Sparrow (`docs/rfcs/space-living.md`),
 and they run on fuel, ergol and the signal only. A vehicle's blocks are a `ChunkMap` of their own
-(`shared/src/vehicles/mod.rs`) and the power sim is generic over a `ChunkMap` (D2 of wave 1): the
+(`crates/shared/src/vehicles/mod.rs`) and the power sim is generic over a `ChunkMap` (D2 of wave 1): the
 cost of running it aboard is low, and it turns electricity from a base system into the energy of
 ships.
 
@@ -117,8 +117,8 @@ ships.
 
 Textures (16-px, the wave's cyan for electricity), recipes from existing materials (copper coil,
 iron, the engine and thruster they echo), the data layout of the satisfaction and throttles on
-`Vehicle`, the sound design, where exactly the vehicles' pass lives (`server/src/world/power/` or
-`server/src/vehicles/`), and the tuning of every number above against play.
+`Vehicle`, the sound design, where exactly the vehicles' pass lives (`crates/server/src/world/power/` or
+`crates/server/src/vehicles/`), and the tuning of every number above against play.
 
 ## As built
 
@@ -162,4 +162,4 @@ tell why):
   press on any other block aboard does what an empty hand does (a breaker turns).
 - **Numbers (C2).** The numbers above stand as designed: no tuning in play was done. The
   in-game pictures of lot 7d are taken separately; the smoke end-to-end test is the rider's
-  charge line (`client/src/e2e/vehicles.rs`).
+  charge line (`crates/client/src/e2e/vehicles.rs`).

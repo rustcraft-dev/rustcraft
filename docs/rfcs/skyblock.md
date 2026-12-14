@@ -182,7 +182,7 @@ level grows like a beginner's.
 1. **The core** (`agent-7`): the pack, the map, the generator and the forge, the zones, falls,
    the merchant and the shop (sell, buy, upgrades, showcase), the level, the side panel, the bar,
    labels, results and stats, the content (`sky_coin`, cobblestone dropping itself), the texts,
-   native tests and `server/tests/skyblock_pack.rs`.
+   native tests and `crates/server/tests/skyblock_pack.rs`.
 2. **The network** (`agent-6`): the hub (catalogue, migration, trophies, seasons, realms, tests)
    and the lobby's tenth islet.
 3. **The life of the round** (`agent-6`, after 1, done): challenges, the sky's orders, the events

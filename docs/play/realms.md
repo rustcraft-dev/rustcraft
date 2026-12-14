@@ -18,4 +18,4 @@ an open port. Realms are on the Realms tab of the Multiplayer screen, when you a
   few at a time (3 on the official one): if they are all taken, starting another says so; try again
   later.
 
-Whoever runs a hub installs it by the guide in [`hub/README.md`](../../hub/README.md).
+Whoever runs a hub installs it by the guide in [`apps/hub/README.md`](../../apps/hub/README.md).

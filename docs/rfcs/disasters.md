@@ -57,7 +57,7 @@ Owner decisions so far:
   `BlockUpdates` per client per tick on the reliable-ordered gameplay channel, uncapped (100k
   changes ≈ one 0.6–1.2 MB message that every other gameplay message waits behind). The client
   applies all updates in one frame and plays one `Sound::Break` per remote break
-  (`client/src/audio/blocks.rs:118`).
+  (`crates/client/src/audio/blocks.rs:118`).
 - **Liquids are slow and never make sources**: water steps every 0.25 s with at most 4096 cells per
   step; lava every 1.5 s. A tsunami cannot be the voxel water simulation.
 - **Weather is global** (`WeatherKind` Clear/Rain/Thunder) and only one scalar overcast darkens
@@ -68,9 +68,9 @@ Owner decisions so far:
 - **No particle system** beyond one ECS entity per particle (`portal/particles.rs`); rain is a GPU
   pass driven by vertex index (`precipitation/render.rs`), a good model.
 - **Precedent for a shared push**: wind rivers live on `ChunkMap` (`wind_rivers()`), and the
-  shared movement step (`shared/src/players/movement.rs:699`, `ride_wind`) reads them, so client
+  shared movement step (`crates/shared/src/players/movement.rs:699`, `ride_wind`) reads them, so client
   prediction and server agree. Server-side `Player::launch`/`knock_back` reconcile too.
-- **The Veil** (`client/src/world/clouds/veil*.rs`) is a raymarched volume pass after the opaque
+- **The Veil** (`crates/client/src/world/clouds/veil*.rs`) is a raymarched volume pass after the opaque
   pass with a gyre, light shafts and a shade map: the model for funnel and ash volumes.
 - **Block textures** are one `D2Array` (`BlockTextures.array`, `materials.rs:938`) with
   `BlockLooks` mapping a block to its layers: flying blocks can sample it.
@@ -125,7 +125,7 @@ The owner delegated the "how"; C is my call.
   maps) do not have it, so an operator cannot wreck a reset map by mistake. The command is
   refused where the module is off.
 
-### 2. Shared model (`shared/src/world/disasters/`)
+### 2. Shared model (`crates/shared/src/world/disasters/`)
 
 - `DisasterKind { Tornado, Eruption, Tsunami }` (append-only), `DisasterId(u32)`.
 - `DisasterSpec { id, kind, seed: u64, origin: IVec3, heading: Vec2, power: u8, start_tick: u64 }`
@@ -156,7 +156,7 @@ The owner delegated the "how"; C is my call.
 - One protocol change file, `crates/protocol/changes/natural-disasters.md` (the feature message
   `rustcraft:disasters` and its payloads).
 
-### 4. Server: the director and the edit stream (`server/src/world/disasters/`)
+### 4. Server: the director and the edit stream (`crates/server/src/world/disasters/`)
 
 - `Disasters` resource: active disasters, each a state machine driven at world ticks (20 Hz) in
   `SimulateStage::BlockChanges`, **before** `liquid_flow_system` so water reacts to new holes.
@@ -191,7 +191,7 @@ The owner delegated the "how"; C is my call.
   a cap of live debris per disaster (start: 500 per disaster on the client, server sends no more).
   A client-side landing just hides the cube; the server's block update shows the result.
 
-### 6. Rendering common (`client/src/world/disasters/`)
+### 6. Rendering common (`crates/client/src/world/disasters/`)
 
 - **Disaster volumes pass**: one fullscreen raymarch pass modelled on the Veil pass (after opaque
   and sky, before transmissive, depth-tested), over a small storage buffer of analytic volume
@@ -330,7 +330,7 @@ points inward near the ground; the path is the same for the same seed; the cone 
 shallow-water step conserves water and never goes negative; a wall shadows the land behind it;
 debris on a floor lands.
 
-Server (`server/tests/it` and `--lib`): a non-operator is refused; `/disaster tornado` creates one
+Server (`crates/server/tests/it` and `--lib`): a non-operator is refused; `/disaster tornado` creates one
 and `stop` ends it with an `End`; leaves go before stone under the same wind; nothing changes
 outside the footprint; the edit budget per tick is never exceeded; an eruption raises the ground
 and its lava cools to basalt; a tsunami exposes seabed, floods beyond the beach, and leaves the
@@ -418,4 +418,4 @@ the volumes pass shares code with the Veil, how held-light slots are extended.
 - An engine fix came with the eruption: a meshing task re-requested before it finished never
   showed its meshes, so a group of chunks under constant edits (a growing cone) stayed invisible.
   A mesh more than 250 ms old is now shown even when a newer one is on its way
-  (`client/src/world/rendering/render.rs`).
+  (`crates/client/src/world/rendering/render.rs`).

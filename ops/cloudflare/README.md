@@ -23,13 +23,13 @@ update along with any change made there.
 
 - `play` cannot be proxied: the game servers speak UDP. `hub` is not, nor the web admin it
   serves at `hub.rustcraft.dev/admin/`: the hub limits sign-ups and logins per client address,
-  which a proxy would replace with its own (`hub/README.md`, step 1).
-- `dl` is the Forge (`deploy/caddy/README.md`): proxied so that Cloudflare, not the machine,
+  which a proxy would replace with its own (`apps/hub/README.md`, step 1).
+- `dl` is the Forge (`ops/caddy/README.md`): proxied so that Cloudflare, not the machine,
   sends the downloads of the launchers and the players again and again; the cache rule below
   keeps them.
 - `wiki`, `account`, `status`, `dev` and `admin` are old names kept for their redirects only
   (since 2026-12-13): Caddy sends them, path kept, to `rustcraft.dev/wiki/` (`wiki` and
-  `dev`), `rustcraft.dev/account/`, `rustcraft.dev/status/` and `hub.rustcraft.dev` (`deploy/caddy/rustcraft.caddy`). Nothing is logged in on
+  `dev`), `rustcraft.dev/account/`, `rustcraft.dev/status/` and `hub.rustcraft.dev` (`ops/caddy/rustcraft.caddy`). Nothing is logged in on
   them any more, so `admin` is proxied like the others.
 - The domain sends and receives no mail: a null MX, an SPF and a DMARC that refuse everything,
   and an empty DKIM key. Replace them if an address `@rustcraft.dev` is ever wanted (Email
@@ -45,7 +45,7 @@ update along with any change made there.
 | SSL/TLS mode | Full (strict) | Caddy holds a valid certificate for every name |
 | Minimum TLS version | 1.2 | |
 | Always Use HTTPS | off | Caddy redirects HTTP itself, and renews its certificates through port 80 |
-| HSTS | off | sent by Caddy (`deploy/caddy/rustcraft.caddy`), one source |
+| HSTS | off | sent by Caddy (`ops/caddy/rustcraft.caddy`), one source |
 | Browser Cache TTL | Respect Existing Headers | Caddy sets `Cache-Control` per file |
 | Email Obfuscation, Server Side Excludes, Automatic HTTPS Rewrites | off | the pages leave Caddy unchanged |
 | Rocket Loader, Polish, minification | off | the builds already optimise the sites |
@@ -60,4 +60,4 @@ update along with any change made there.
   kept at the edge (`cf-cache-status: DYNAMIC`, Cloudflare caches no `.json` by default), so a new
   manifest needs no purge. Tested on 2026-12-14: a blob is `MISS`, then `HIT`.
 - No other rule: no config, transform or firewall rule. Caddy holds the redirects of the
-  sites (`deploy/caddy/rustcraft.caddy`).
+  sites (`ops/caddy/rustcraft.caddy`).

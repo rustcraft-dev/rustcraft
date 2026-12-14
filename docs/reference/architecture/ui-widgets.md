@@ -122,7 +122,7 @@ account has the `host` role and room in its `realm_quota`. The form and the Memb
 for their call (`busy`), and say under their field why the hub refused. Its dialogs are in `hosted_dialogs.rs`: the form of a new world sends the
 names of `GameMode`, `Difficulty` and `WorldPreset` (kebab-case, no single biome) as the
 server's flags take them, which a test checks against the hub's allowlist
-(`hub/agent-protocol/src/allowlist.rs`). Joining a hosted world (`network/hosted.rs`) opens a
+(`apps/hub/agent-protocol/src/allowlist.rs`). Joining a hosted world (`network/hosted.rs`) opens a
 session whose `SessionOrigin::Server` has its `realm`, and an empty `ip` and an unspecified
 `address` until they are known: `HostedStart` asks the hub to start the world (`POST
 /v1/realms/{id}/start`, which only says where a running world is; up to 200 s, above the 3

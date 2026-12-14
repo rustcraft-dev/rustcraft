@@ -39,7 +39,7 @@ The player guide:
 - [Run a server](./docs/play/run-a-server.md): ports, options, Docker, operators, bans and the
   whitelist; [command-line options](./docs/play/command-line.md) of the game.
 
-The same in the game: the Codex (F1). On the web: the wiki, in `web/wiki/`.
+The same in the game: the Codex (F1). On the web: the wiki, in `apps/web/wiki/`.
 
 ## Build
 

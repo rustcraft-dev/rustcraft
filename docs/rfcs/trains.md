@@ -65,7 +65,7 @@ edge of a sheet of a round world, a person playing it.
 
 ## Lot 2: the tracks
 
-`shared/src/world/track.rs`. A **node** is a point and the way the track runs there. A **section**
+`crates/shared/src/world/track.rs`. A **node** is a point and the way the track runs there. A **section**
 joins an end of a node to an end of another by a cubic curve, which is an arc of a circle when the
 nodes are on one. A track that comes by one end of a node goes on by the other, the same way: no
 joint has an angle. Several sections may share an end: the graph of a switch is there, what throws
@@ -91,13 +91,13 @@ it is not.
 
 ## Lot 3: the track layer and the earthworks
 
-- **`shared/src/world/track_plan.rs`** makes the track a click would lay, on both sides: the client
+- **`crates/shared/src/world/track_plan.rs`** makes the track a click would lay, on both sides: the client
   shows it, the server makes it again and refuses what its own would refuse. The plan is one arc
   from the start to the aim, cut in sections of 128 blocks at most; a climb eases in and out. Near
   the end of another track it ends on it.
-- **`server/src/world/track_laying.rs`** answers `TrackMsg::Lay`, `Lift` and `Rerail`: reach, right
+- **`crates/server/src/world/track_laying.rs`** answers `TrackMsg::Lay`, `Lift` and `Rerail`: reach, right
   to build, rails (one for two blocks, given back when lifted), and no lifting under a train.
-- **`server/src/world/earthworks.rs`** makes the bed, some sixty columns of blocks a tick: ballast 5
+- **`crates/server/src/world/earthworks.rs`** makes the bed, some sixty columns of blocks a tick: ballast 5
   wide, 8 blocks cleared over it, a bank over a hollow of 4 blocks at most, a deck with piers over a
   deeper one, a lining where the cut meets a liquid. It is free and gives nothing back: the digging
   is a service of the tool, not a mine. What holds items, and what cannot be broken, stays.
@@ -105,7 +105,7 @@ it is not.
 
 ## Lots 4 and 6: the trains
 
-`shared/src/trains.rs`, `server/src/trains/`.
+`crates/shared/src/trains.rs`, `crates/server/src/trains/`.
 
 - A **car** is a vehicle with a bogie (`CarShape`): one or two bogies in line, a coupler at each
   end, its boilers. `Vehicle::on_rails` leaves its physics aside; the server poses it by its bogies.

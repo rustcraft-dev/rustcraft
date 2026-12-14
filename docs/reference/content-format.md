@@ -12,10 +12,10 @@ just check-content        # validates the files: no game, no world (see Checking
 /reload                   # in a running game or server: reads them again now
 ```
 
-The fields below are those of the structs of `shared/src/content/` (`BlockDef` and `ItemDef` in
+The fields below are those of the structs of `crates/shared/src/content/` (`BlockDef` and `ItemDef` in
 `files.rs`, `RecipeDef` and `FuelDef` in `recipes.rs`, `FamilyDef` in `families.rs`, `MobDef` in
 `mobs.rs`, `BiomeFileDef` in `biomes.rs`). Every example of this page that is fenced as `ron` is loaded by a test
-(`docs_examples_validate` in `shared/src/content/mod.rs`), each added to a copy of the game's
+(`docs_examples_validate` in `crates/shared/src/content/mod.rs`), each added to a copy of the game's
 files; the manifests fenced as `toml pack` are read by the same test.
 
 ## Where the files are
@@ -40,7 +40,7 @@ Each pack has a manifest at the root of its folder, `pack.toml`: `assets/content
 or `games/<pack>/pack.toml` for a game of the official network. It names the pack and says what
 it needs and what its mods may do. It is TOML, not RON, so that any tool (the hub, the wiki, a
 script, `python -c 'import tomllib'`) reads a pack without the game's code. It is `PackManifest`,
-in `shared/src/content/manifest.rs`; the base game's own, `assets/content/rustcraft/pack.toml`,
+in `crates/shared/src/content/manifest.rs`; the base game's own, `assets/content/rustcraft/pack.toml`,
 also splits the game into its official modules.
 
 ```toml pack
@@ -122,7 +122,7 @@ A field left out takes its default:
 | `tint` | `None`, `Grass`, `Foliage`, `Green`, `Water` | `None` |
 | `sway` | `None`, `Whole`, `Top` (wind) | `None` |
 | `hardness: h` | Minecraft's hardness (dirt 0.5, stone 1.5, obsidian 50, a flower 0): it breaks in h × 1.5 s when it drops its items broken so (`needs_tool`), h × 5 s otherwise, divided by the speed of a tool made for it (`tools`: wood 2, stone 4, iron 6, diamond 8, gold 12); 0 breaks at once; without it, it cannot be broken | unbreakable |
-| `blast: r` | Minecraft's blast resistance (dirt 0.5, stone 6): how hard a blast breaks through the block (`shared/src/world/explosion.rs`); 50 or more, or a block without a hardness, never breaks, and stops the blast | its hardness |
+| `blast: r` | Minecraft's blast resistance (dirt 0.5, stone 6): how hard a blast breaks through the block (`crates/shared/src/world/explosion.rs`); 50 or more, or a block without a hardness, never breaks, and stops the blast | its hardness |
 | `tools: [Pickaxe, Axe, Shovel, Hoe, Sword]` | Tools that mine it faster | none |
 | `needs_tool: (kind: Pickaxe, level: 1)` | Tool and mining level that harvest it | none |
 | `drops: [(chance, "item", count)]` | One entry is rolled, by relative `chance`; `drops: []` drops nothing | the item of the block's name |
@@ -213,7 +213,7 @@ the `Tool` type, as in `tools.ron`; the loader does not enforce it.
 (`Roll`, `Slide`, `Mantle`, `WallKick`, `Climb`, `Glide`, `Grapple`, `Blink`, `RisingColumn`,
 `EtherBridge`, `AirJump`, `Rocket`, `SlowFall`, `ChargedJump`, `Slam`, `Gust`, `Dash`), at least one and each once. An accessory is worn alone: it needs `stack: 1`.
 A pack declares its own accessories the same way, in its `.ron` (the probe pack's
-`probe_crampons`, `server/tests/fixtures/packs/probe/probe.ron`): worn, they grant the engine's
+`probe_crampons`, `crates/server/tests/fixtures/packs/probe/probe.ron`): worn, they grant the engine's
 moves as the game's do, and its mod may lend them (`players::lock_accessories`,
 `docs/MODS.md`). A move beyond the list is engine work.
 
@@ -350,7 +350,7 @@ the commands and in other files. To rename a block, give it the new key and put 
 `mobs.ron` has one entry per kind of the engine (`MobKind::ALL`), which the Rust code gives
 its behaviour; the file gives it its numbers. A name no engine kind has defines a kind of a
 pack (`MobKind::Pack`), numbered after the engine's kinds, as a block of a pack is. Each field
-of a pack kind, in the shaft pack's glass moth (`server/tests/fixtures/packs/shaft/shaft.ron`) with every optional
+of a pack kind, in the shaft pack's glass moth (`crates/server/tests/fixtures/packs/shaft/shaft.ron`) with every optional
 field it uses written out:
 
 ```ron
@@ -417,7 +417,7 @@ the Codex; its death line is a generic one that names it.
 
 `biomes.ron` holds the biomes of the new worlds, the Atlas set (`docs/rfcs/biome-atlas.md`). A
 world saved before the biome sets keeps the Classic set, frozen in Rust
-(`shared/src/world/biome/vanilla.rs`), whatever these files say; a world keeps the biomes it was
+(`crates/shared/src/world/biome/vanilla.rs`), whatever these files say; a world keeps the biomes it was
 created with while it runs, so a reload changes those of the worlds created after it.
 
 A biome is named by its key: bare for one of the base game (`desert` is `rustcraft:desert`), after
@@ -437,7 +437,7 @@ its default:
             priority: 2,                     // 0; the boxes of the highest priority holding a climate win it
             weight: 1.0,                     // its share of a climate it shares at its priority, above 0
             dither: true,                    // its borders with other dithering biomes are scattered
-            tags: ["hot", "dry"],            // none; see `tags` in `shared/src/world/biome.rs` (no new player spawns in "harsh")
+            tags: ["hot", "dry"],            // none; see `tags` in `crates/shared/src/world/biome.rs` (no new player spawns in "harsh")
             altitude_variants: [(100, "high_mountain_grass"), (84, "medium_mountain")],  // (height, biome)
             sub_biomes: [("desert", 0.1)],   // (biome, share): patches deep inside it
             border: (biome: "savanna", width: 0.05),   // none; a biome along its border with another
@@ -593,7 +593,7 @@ files the server reads: those of the base game, then those of every pack beside 
 mods of the packs are then loaded too, and their `init` run (`docs/MODS.md`).
 
 Speed: the check itself takes about 0.5 s, but `just check-content` is `cargo run -p server`,
-so it first rebuilds the server when `shared/` or `server/` changed (not for `assets/lang/*.ron` or
+so it first rebuilds the server when `crates/shared/` or `crates/server/` changed (not for `assets/lang/*.ron` or
 `assets/codex/guides/*.md`, which only the client embeds); on a cold `target/` that is a full
 server build. Editing `assets/content/*.ron` alone rebuilds nothing.
 

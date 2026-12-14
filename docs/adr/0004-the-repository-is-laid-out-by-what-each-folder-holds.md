@@ -1,7 +1,10 @@
 # 0004. The repository is laid out by what each folder holds; the installed game keeps data/
 
-- Status: accepted
+- Status: accepted, completed by [0010](./0010-the-repository-is-laid-out-by-role.md)
 - Date: 2026-12-10
+
+Since 2026-12-14, `web/` is `apps/web/` and `deploy/` is `ops/`, and the code is grouped by role
+as well: see [0010](./0010-the-repository-is-laid-out-by-role.md).
 
 ## Context
 

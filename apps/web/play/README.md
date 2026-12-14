@@ -28,7 +28,7 @@ logs in with a hub account. No solo world: a page cannot run the server.
   default asset source. The game's assets folder there is the pack's root, the empty path: the
   paths the game builds from it are those of the pack (`graphics/title.png`). On the desktop
   nothing changes.
-- **The page** (`web/play/index.html`, no dependency): a full-page canvas `#rustcraft`; a
+- **The page** (`apps/web/play/index.html`, no dependency): a full-page canvas `#rustcraft`; a
   loading screen that fetches the module and the pack side by side, with their progress,
   compiles the module while it downloads, then hands the pack over in `globalThis.rustcraftPack`
   and starts the game; the game calls `rustcraftReady()` after its first frames, and the screen
@@ -38,7 +38,7 @@ logs in with a hub account. No solo world: a page cannot run the server.
   `WGSL error`.
 - **The game folder** is the empty path in a page (`client::web::game_folder`), and its files
   are entries of the page's `localStorage` under their path, `rustcraft:<path>`
-  (`client/src/storage.rs`): the settings (`video.ron`, `audio.ron`, `view.ron`,
+  (`crates/client/src/storage.rs`): the settings (`video.ron`, `audio.ron`, `view.ron`,
   `interface.ron`), the key bindings and key names, the name, the skin, the item browser's
   bookmarks, the server list (`servers.ron`) and the account (`account.ron`: the hub, the
   session token, the device key and its certificate). On the desktop the same functions are
@@ -47,14 +47,14 @@ logs in with a hub account. No solo world: a page cannot run the server.
   for good (`navigator.storage.persist()`). Nothing else is kept: no worlds, no chunk cache, no
   performance report, no imported skin.
 - **The crashes** go to the hub when the player agreed to telemetry (their account's switch, or
-  the video settings): the game tells the page so (`report_crashes` of `client/src/web.rs`), and
+  the video settings): the game tells the page so (`report_crashes` of `crates/client/src/web.rs`), and
   the page sends them by itself (`sendCrash` of `index.html`), with the last lines of its console,
   as the game runs no more once it panicked. The game measures no performance in a page.
-- **The hub's calls** (`client/src/account/hub.rs`): each method of `HubClient` describes its
+- **The hub's calls** (`crates/client/src/account/hub.rs`): each method of `HubClient` describes its
   call (`HubCall`: method, path, session, JSON body, timeout), which goes once awaited. On the
   desktop it goes through ureq on a thread (`InFlight::spawn_async` runs the future with
   `block_on`; `wait` blocks); in a page through `fetch` (`wasm-bindgen-futures`), on the page's
-  event loop, from its origin, which the hub lets call the game's routes (`hub/README.md`, "The
+  event loop, from its origin, which the hub lets call the game's routes (`apps/hub/README.md`, "The
   browser game"). The answers become the same `HubError`s: a failed or refused request, or one
   past its time (`AbortSignal.timeout`), is `Unreachable`. The hub is `--hub`, by default
   `https://hub.rustcraft.dev`, as on the desktop: `#--hub http://127.0.0.1:8080` for a local
@@ -72,8 +72,8 @@ logs in with a hub account. No solo world: a page cannot run the server.
   `e2e::shaders` counts those of every pipeline at each quality. To play as such a GPU, lower
   `GPUAdapter.prototype.limits` with `--script` of `tools/dev/web-chrome.py`.
 - **The network.** A page has no UDP, no DNS and no threads. It speaks the same netcode to the
-  same servers through the hub's WebSocket gateway (`hub/README.md`, "The browser game"):
-  `client/src/network/web/` opens `ws(s)://<hub>/v1/gateway?to=<host:port>`, sends the
+  same servers through the hub's WebSocket gateway (`apps/hub/README.md`, "The browser game"):
+  `crates/client/src/network/web/` opens `ws(s)://<hub>/v1/gateway?to=<host:port>`, sends the
   account's session first, then one binary message per datagram, and runs renetcode's
   `NetcodeClient` over it (`WebClientTransport`, the resource the desktop's
   `NetcodeClientTransport` is; `network::transport` picks one). `to` is the server as it was
@@ -85,7 +85,7 @@ logs in with a hub account. No solo world: a page cannot run the server.
   gateway too, or shown as "No status" when the gateway does not carry it. What ran on threads
   runs on the page's event loop (`InFlight::spawn_async`, `wasm_bindgen_futures`), and the
   connection is pumped by a timer while the tab is hidden, where frames stop.
-- **The page around the game** (`client/src/web/page.rs`, `web/play/index.html`): a click on
+- **The page around the game** (`crates/client/src/web/page.rs`, `apps/web/play/index.html`): a click on
   the canvas takes the pointer lock the game wants (the browser grants one only on a click) and
   is not a hit; a lock ended by the browser (Escape) opens the Game menu, and the Escape that
   ended it does not close the menu again; leaving the tab or the window lets go of the keys and
@@ -96,7 +96,7 @@ logs in with a hub account. No solo world: a page cannot run the server.
   version mismatch, the card offers to reload the page.
 - **Smooth frames.** Bevy's task pools have no thread in a page: a task runs at once, inside the
   frame. The work done beside the frames (chunk meshes, the climate, the clouds) goes to
-  `client/src/frame_work.rs`, which runs it for a slice of each frame (5 ms, 50 ms while the
+  `crates/client/src/frame_work.rs`, which runs it for a slice of each frame (5 ms, 50 ms while the
   world loads). The page gives the WebGPU device a frozen copy of its limits and features:
   wgpu reads them from the page at each `Device::limits()`, which Bevy calls at each draw. A
   page starts with lighter video settings than the desktop (`VideoSettings::web`: render
@@ -166,7 +166,7 @@ official server's protocol, since a page of another `PROTOCOL_HASH` cannot join 
 (`crates/protocol/changes/README.md`).
 
 1. **Build.** The workflow Web (`.github/workflows/web.yml`) runs at each push of `main` that
-   changes the client, the crates it builds with, `assets/`, `web/play/` or the web scripts,
+   changes the client, the crates it builds with, `assets/`, `apps/web/play/` or the web scripts,
    and by hand. It runs `tools/dev/web-build.sh --dist`, then writes the site's `version.json`:
    `commit`, `protocol_id` and `protocol_hash` (`cargo xtask protocol --print`), `commit_time`
    and `built_at`.
@@ -178,7 +178,7 @@ official server's protocol, since a page of another `PROTOCOL_HASH` cannot join 
    nothing is set up in GitHub. A run on another branch publishes nothing; its site is an
    artifact of the run.
 3. **Install.** On the machine, `rustcraft-web-update.timer` runs
-   `deploy/systemd/rustcraft-web-update.sh` every 2 minutes. It counts the protocol of the
+   `ops/systemd/rustcraft-web-update.sh` every 2 minutes. It counts the protocol of the
    running server from the `crates/protocol/changes/` of the commit in
    `/var/lib/rustcraft-update/built` (the checkout of the updater), reads
    `rustcraft-web-<that hash>.json`, and when it names another commit than the one installed,
@@ -195,14 +195,14 @@ official server's protocol, since a page of another `PROTOCOL_HASH` cannot join 
 
 ### Install it on the machine
 
-As root, the hub's updater installed (`hub/README.md`, "Updates from the game"), its checkout
+As root, the hub's updater installed (`apps/hub/README.md`, "Updates from the game"), its checkout
 holding this commit:
 
 ```sh
 cd /srv/rustcraft-hub
 install -d -m 755 /srv/rustcraft-play
-install -m 755 deploy/systemd/rustcraft-web-update.sh /usr/local/sbin/
-install -m 644 deploy/systemd/rustcraft-web-update.service deploy/systemd/rustcraft-web-update.timer /etc/systemd/system/
+install -m 755 ops/systemd/rustcraft-web-update.sh /usr/local/sbin/
+install -m 644 ops/systemd/rustcraft-web-update.service ops/systemd/rustcraft-web-update.timer /etc/systemd/system/
 systemctl daemon-reload
 rustcraft-web-update.sh --dry-run        # what it would install, writing nothing
 systemctl enable --now rustcraft-web-update.timer
@@ -218,7 +218,7 @@ address, `rustcraft.dev/play/`, is redirected to it from the block of `rustcraft
 
 ```caddy
 play.rustcraft.dev {
-	# The browser game (web/play/README.md, "Deploy"): the release of the official server's
+	# The browser game (apps/web/play/README.md, "Deploy"): the release of the official server's
 	# protocol, which rustcraft-web-update.sh links as /srv/rustcraft-play/current
 	root * /srv/rustcraft-play/current
 	# The module, its glue and the pack are named after their bytes: kept for good. The
@@ -246,12 +246,12 @@ rustcraft.dev {
 	handle_path /play/* {
 		redir * https://play.rustcraft.dev{uri} permanent
 	}
-	# ... the site (web/site/README.md)
+	# ... the site (apps/web/site/README.md)
 }
 ```
 
 The game also reads the hub's updates (`GET /v1/update`), which Caddy serves from the updater's
-file (`hub/README.md`, "8. Caddy"): that `handle` of `hub.rustcraft.dev` gives the page's
+file (`apps/hub/README.md`, "8. Caddy"): that `handle` of `hub.rustcraft.dev` gives the page's
 origin the right to read it, while the hub answers the preflight, as for its other routes:
 
 ```caddy
@@ -304,7 +304,7 @@ of the server's protocol again at its next run.
 
 The page plays on a phone whose browser has WebGPU: Chrome on Android, Safari on iOS and iPadOS
 26 or later. The fingers play the touch controls of the game from their first touch, as on the
-Android app (`client/src/input/touch/`).
+Android app (`crates/client/src/input/touch/`).
 
 - **Home screen.** `manifest.webmanifest` (and the `apple-` tags of the page, which Safari reads)
   make the page an app once added to the home screen: full screen, in landscape, with the game's

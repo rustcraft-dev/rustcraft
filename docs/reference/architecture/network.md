@@ -6,7 +6,7 @@ Part of the [architecture reference](README.md); the map of the repository is
 The game goes through netcode (renet) on one UDP port, the game port (`shared::DEFAULT_PORT`,
 8000, by default). The server list asks a server for its status before anyone joins it, on a
 second UDP port, the game port + 1 (`shared::status::status_port`), where a thread of the
-dedicated server answers (`server/src/network/status.rs`); the integrated server of solo opens
+dedicated server answers (`crates/server/src/network/status.rs`); the integrated server of solo opens
 none. The status is not on the game socket because `NetcodeServerTransport` reads that socket
 itself and drops whatever is not netcode: a second reader would race it for packets.
 
@@ -16,7 +16,7 @@ in a reply the server's `PROTOCOL_ID`, its players, its maximum and, in the two 
 padding, the hash of the changes of its protocol folded to a tag
 (`ProtocolVersion::status_tag`; zero from a server older than the tag). A reply is never larger than
 its request, so the port cannot amplify a spoofed request, and the server drops anything but a
-well-formed request of exactly 32 bytes. The client (`client/src/network/status.rs`) asks from a
+well-formed request of exactly 32 bytes. The client (`crates/client/src/network/status.rs`) asks from a
 connected socket, sends a new nonce every 500 ms, takes only a reply that carries one of them,
 measures the latency from the send of that nonce, and says "Offline" after 2 s, or at once when
 the port is refused. The exchange is versioned by its own `STATUS_FORMAT`, not by `PROTOCOL_ID`,
@@ -26,7 +26,7 @@ as its protocol id, so a client of other changes is refused by the handshake wha
 status said. Format 1 never changes; a new layout gets a new
 format, and servers keep answering the older ones.
 
-A session (`client/src/network/session.rs`) goes from the Singleplayer or Multiplayer screen to
+A session (`crates/client/src/network/session.rs`) goes from the Singleplayer or Multiplayer screen to
 the game and back. `SessionOrigin` says where it was started from: a world, or a server with
 its address as typed, which may be a hosted world of the hub (`realm`). `SessionEnd` says why it ended, and the menus read it when they open: no
 error is a cancel, which lands on the list the session came from with its card selected; an
@@ -37,11 +37,11 @@ session wins, whatever the order of the systems.
 
 A server sends a player to another server with `ServerToClientMessage::Transfer { address,
 connect_token }` (`host:port`), on the authentication channel: `/transfer <player> <host:port>`
-(an operator's) or any system pushes into `PendingTransfers` (`server/src/network/transfer.rs`),
+(an operator's) or any system pushes into `PendingTransfers` (`crates/server/src/network/transfer.rs`),
 sent at the end of the tick; the server does not disconnect the player itself. On a server of
 the official network a transfer needs the connect token the hub issued with the place it gave
 (see the authenticated transport below), and `/transfer`, which has none, is refused. The client
-(`client/src/network/transfer.rs`) follows it only in a session of the official network,
+(`crates/client/src/network/transfer.rs`) follows it only in a session of the official network,
 opened by `open_network_session` (`SessionOrigin::Server::network`: the host the hub announced,
 the lobby, and how the current server was reached, `Hop`), and only to a port of that host
 (Decision 3); anywhere else it logs and ignores it. Following leaves the game for the menus,
@@ -56,7 +56,7 @@ failure there shows the error card; with an account the hub is asked for a lobby
 **The authenticated transport of the official network** (`rustcraft_protocol::netcode`). A
 lobby or a game runs netcode with `ServerAuthentication::Secure`: the `netcode` of its realm's
 config holds a private key, new at each start of the realm (the hub derives it from the hash of
-the realm token of that start, `hub/src/network/netcode.rs`, and stores nothing), and the
+the realm token of that start, `apps/hub/src/network/netcode.rs`, and stores nothing), and the
 addresses (`ip:port`) the hub's tokens name, which the server answers at beside its socket's
 (`init::secure_transport`). The hub issues a connect token (60 s, for the player id of one
 account and that server's addresses) with the lobby of `GET /v1/network` and with the places of
@@ -72,7 +72,7 @@ encrypted and authenticated with the keys of the token. A hub that cannot resolv
 the unauthenticated transport, which it warns about. Every other server (hosted worlds,
 dedicated, solo) is unchanged.
 
-**The relay of friends' worlds** (`rustcraft_protocol::relay`, `hub/src/hosting/`). A world of
+**The relay of friends' worlds** (`rustcraft_protocol::relay`, `apps/hub/src/hosting/`). A world of
 solo opened to friends keeps its integrated server on 127.0.0.1; two players who can take no
 connection in (both on a phone's 4G) meet through a UDP relay that the hub runs (`--relay-port`,
 24000, announced as `--relay-public`). The host asks `POST /v1/hosting` for a session: a code
@@ -102,7 +102,7 @@ The bridges are `rustcraft_protocol::relay::bridge`, in std alone (blocking sock
 connected to the integrated server) and `GuestBridge` (a socket on 127.0.0.1 for the client, one
 to the relay, never changed). Both say `Hello` at once and every 10 s, end when the relay sends
 their token's `Close`, and send it when stopped; the relay's host is resolved to IPv4. The game
-(`client/src/network/friends.rs`) runs them: the pause menu of a world opens it to friends
+(`crates/client/src/network/friends.rs`) runs them: the pause menu of a world opens it to friends
 (`FriendsHosting`: the hub's `POST /v1/hosting`, then the host bridge, both on a thread), shows
 its code and closes it (the bridge's `Close`, then `DELETE /v1/hosting`), as leaving the game
 does; Join with a code on the Multiplayer screen (`ui/menus/multi/friends.rs`) turns a code into
@@ -158,7 +158,7 @@ last one, told to stop, still saves waits for it on the connecting card ("Closin
 world...") up to `STOP_TIMEOUT` (10 s), then says so (`WorldBusy`) rather than starting a second
 server on the same save; one never told to stop says so at once.
 
-Leaving a world never blocks a frame (`client/src/network/leave.rs`). Save and quit to title
+Leaving a world never blocks a frame (`crates/client/src/network/leave.rs`). Save and quit to title
 triggers `LeaveGame`: `Exit` is sent to the local server at once, `ExitSent` records it so that
 the end of the session does not send it again, and `Leaving` keeps the game running behind the
 pause menu's "Saving..." until the server has saved and stopped, or for `STOP_TIMEOUT`, when the
@@ -168,6 +168,6 @@ a world being played or still starting, a card says the world is being saved, th
 as by `LeaveGame` (a world still starting is cancelled, then told to stop once it accepts the
 connection), and the app exits once its server stopped, or after `STOP_TIMEOUT`. A second close
 quits at once. "Save now" knows when the world is written from a `SaveCounter`
-(`shared/src/lib.rs`), counters of the saves written and failed that the embedded server bumps
+(`crates/shared/src/lib.rs`), counters of the saves written and failed that the embedded server bumps
 and the client of the same process reads: nothing goes over the network, so the protocol is
 unchanged, and a dedicated server's saves are not counted.

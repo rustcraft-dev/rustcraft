@@ -85,7 +85,7 @@ Four eggs per family (Creative tab of the eggs, colours by family): titan 16 / 3
 behemoth 12 / 24 / 48 / 80, wyrm 20 / 40 / 70 / 110 (wingspan). `/giant <titan|wyrm|behemoth>
 [size]` (operators, or Creative) summons one 1.5 sizes in front of the player.
 
-### Server: `server/src/mob/giants/`
+### Server: `crates/server/src/mob/giants/`
 
 Giants are skipped by `step_mobs`' physics, `push_mobs`, `fit_boxes_system`, pathfinding and
 despawning; they sleep only when no player is within their view distance (below). The module

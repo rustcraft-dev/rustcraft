@@ -16,7 +16,7 @@ under its bedrock; the eight corners are monoliths nobody enters, the Bounds (*l
 ## 1. Sheets
 
 The ground of a round world is the six faces of a cube, each a flat square *sheet* of the block
-map (`shared/src/world/globe.rs`, `Sheets`). Blocks stay on the grid, down stays -Y, and all the
+map (`crates/shared/src/world/globe.rs`, `Sheets`). Blocks stay on the grid, down stays -Y, and all the
 simulation is that of flat land. Past the edge of a sheet, the land goes on with the next one, a
 quarter turn and a step away (`Seam`): whole numbers, the same on both sides of the wire.
 
@@ -124,7 +124,7 @@ enough for no gap to show between them (`MOST_SAG`).
 
 Their Earth stays flat. Their moon is the new one: at the first opening of a world saved before
 the format 10, what was built or dug within reach of the six faces of the old ball is moved, with
-who and what was there, to the ground of the sheets (`server/src/world/old_ball.rs`,
+who and what was there, to the ground of the sheets (`crates/server/src/world/old_ball.rs`,
 `planet.was` of the mod API). The chunks saved where the sheets now are go to
 `chunks/forgotten/`.
 

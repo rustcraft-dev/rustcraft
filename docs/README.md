@@ -52,7 +52,7 @@ For players and the people who run a server. The wiki and the game's Codex (F1) 
 - [Features and modular tiers](./FEATURES.md): where each feature lives in the code
 - [The habitants](./reference/architecture/habitants.md): the AI players of the official network
 - [Where the assets come from](./ASSETS.md), and [ressources.txt](./ressources.txt)
-- [The hub](../hub/README.md): accounts, realms, the official network, its deployment
+- [The hub](../apps/hub/README.md): accounts, realms, the official network, its deployment
 - [The changelog fragments](../changelog.d/README.md) and
   [the protocol changes](../crates/protocol/changes/README.md)
 

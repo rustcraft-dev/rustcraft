@@ -6,7 +6,7 @@ Part of the [architecture reference](README.md); the map of the repository is
 ## End-to-end tests
 
 `main.rs` builds the `App` and hands the wiring of the client to `app::add_client`
-(`client/src/app.rs`). The end-to-end tests (`client/src/e2e/`, compiled for tests only) call
+(`crates/client/src/app.rs`). The end-to-end tests (`crates/client/src/e2e/`, compiled for tests only) call
 the same function on an `App` with a surfaceless window, so they run the client that players
 run: a `Harness` finds elements by their text, `Name`, marker or accessibility role, injects the
 mouse (including the window events of picking) and keyboard as messages, and draws the cameras

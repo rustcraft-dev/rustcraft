@@ -31,7 +31,7 @@ a link, `[Teleport there]`, that a click in the open chat follows.
 - The links work in the open chat only: the mouse turns the camera otherwise.
 - An agent that asked for a `/locate` reads the text alone, as before.
 
-## Where one arrives (`server/src/world/arrival.rs`)
+## Where one arrives (`crates/server/src/world/arrival.rs`)
 
 The places `/locate` finds were not places to stand: a biome has no height, the caves' biomes are
 volumes of rock and air, a dungeon is the floor under its door, a wreck its chest. The search, on

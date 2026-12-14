@@ -13,16 +13,20 @@ files above the root of the repository reads it before anything else, if it exis
 
 ## Where things are
 
-- The root cargo workspace: `shared` (the game's logic and worldgen), `server`, `client` (Bevy, a
-  library that does not depend on `server`), `crates/game` (the game's binary, `client`, which
+- The folders by role (`docs/adr/0010-the-repository-is-laid-out-by-role.md`): `crates/` the crates
+  of the game's workspace, `apps/` the products built apart (`hub`, `launcher`, `web`, `android`),
+  `sdk/` what mods build against, `ops/` what goes to a machine, `vendor/` the crates we patch. The
+  packages keep their names: `-p server` builds `crates/server`.
+- The root cargo workspace: `crates/shared` (the game's logic and worldgen), `crates/server`,
+  `crates/client` (Bevy, a library that does not depend on `server`), `crates/game` (the game's binary, `client`, which
   hands the client the server it embeds for Singleplayer), `crates/codex` (the Codex and the
   texts it reads), `crates/protocol`, `crates/rc_core` (the base under `shared`, with no game in
   it), `crates/rc_modhost` (the bindings of the mods' API that the server implements),
   `crates/rc_audio` (the sound engine), `crates/rc_perf` (the performance report) and `crates/rc_telemetry` (the crash
   reports and the sending of telemetry). Run the
   game with `cargo run -p rustcraft-game`.
-- Workspaces of their own, outside the root one: `hub/`, `launcher/` (the Rustcraft Launcher,
-  egui; `launcher/README.md`), `crates/modapi`, `crates/minigame-kit`
+- Workspaces of their own, outside the root one: `apps/hub/`, `apps/launcher/` (the Rustcraft Launcher,
+  egui; `apps/launcher/README.md`), `sdk/modapi`, `sdk/minigame-kit`
   and the mods of the packs (`assets/content/*/mod`, `games/*/mod`).
 - Assets are in `assets/`, the packs of the official network in `games/` (a release puts them
   in `data/` and `data/network/` beside `bin/`), the generators of the assets in
@@ -31,22 +35,22 @@ files above the root of the repository reads it before anything else, if it exis
   development scripts in `tools/dev/`, recipes in `Justfile`, and the
   map of the architecture in `ARCHITECTURE.md` (details in `docs/reference/architecture/`).
   Never `find /`.
-- UI goldens: `client/tests/golden/`. `UPDATE_GOLDEN=1` rewrites the ones a test run touches.
+- UI goldens: `crates/client/tests/golden/`. `UPDATE_GOLDEN=1` rewrites the ones a test run touches.
   Running the tests: `docs/how-to/run-the-tests.md`; writing an end-to-end test and updating a
   golden: `docs/how-to/write-an-e2e-test.md`, `docs/how-to/update-goldens.md`.
-- Benchmarks: `client/src/world/rendering/bench.rs`, `client/src/e2e/bench.rs` and
-  `server/src/world/bench.rs`, run in release with `--ignored`. The rim bench (A/B of client
+- Benchmarks: `crates/client/src/world/rendering/bench.rs`, `crates/client/src/e2e/bench.rs` and
+  `crates/server/src/world/bench.rs`, run in release with `--ignored`. The rim bench (A/B of client
   binaries): `just bench-build PATH`, then `just bench-rim`; see `tools/bench-rim/run.sh`.
 - Performance reports: `<game folder>/perf-reports/<date>.txt` (`crates/rc_perf/`, fed by
-  `client/src/perf_report/`), written on leaving a world or quitting with Video → "Performance
+  `crates/client/src/perf_report/`), written on leaving a world or quitting with Video → "Performance
   and crash data" on (or `RUSTCRAFT_PERF_REPORT` set), drawn by `just perf-viewer`. A report given to you
   says how to read it. Time a span of code for it with `shared::perf_scope!("client.name")`.
 - Telemetry (Video → "Performance and crash data", or the switch of the player's account page):
-  the game sends each minute of a stay in a world to the hub (`client/src/perf_report/telemetry/`,
-  types in `crates/protocol/src/telemetry.rs`, the hub's side in `hub/src/telemetry/`), and the
+  the game sends each minute of a stay in a world to the hub (`crates/client/src/perf_report/telemetry/`,
+  types in `crates/protocol/src/telemetry.rs`, the hub's side in `apps/hub/src/telemetry/`), and the
   report of every crash, by a second process that outlives it
   (`docs/reference/architecture/telemetry.md`); servers with a realm send theirs
-  (`server/src/perf/telemetry.rs`). The nightly digest for an agent: `just telemetry-digest`. The
+  (`crates/server/src/perf/telemetry.rs`). The nightly digest for an agent: `just telemetry-digest`. The
   crashes: `just crash`, then `just crash <run>` for one's panics, stacks and log.
 
 ## Git
@@ -77,9 +81,9 @@ What a change rebuilds:
 - `assets/content/**/*.ron` (blocks, items, recipes, mobs, tags...): nothing. See Content.
 - `assets/lang/*.ron` and `assets/codex/guides/*.md`: nothing. The client and `crates/codex` read
   them at run time.
-- The client's shaders (`client/src/**/*.wgsl`) and `assets/ui/theme.ron`: nothing in a `dev` or
+- The client's shaders (`crates/client/src/**/*.wgsl`) and `assets/ui/theme.ron`: nothing in a `dev` or
   `play` build, which reads them from the sources at start-up and reloads them when saved
-  (`client/src/shader_assets.rs`, `client/src/ui/theme.rs`); a release, a page and Android embed
+  (`crates/client/src/shader_assets.rs`, `crates/client/src/ui/theme.rs`); a release, a page and Android embed
   them.
 - A crate of ours: itself and the crates that depend on it. `shared`, `crates/rc_core` or
   `crates/protocol` rebuilds `server`, `codex` and `client`; `server` and `client` rebuild
@@ -110,7 +114,7 @@ So, to rebuild as little as possible:
   server --lib <filter>`, `cargo gc clippy ...`), as the `Justfile` and the scripts do through
   `tools/dev/cargo.sh`: after each command it removes from `target/` the builds no recent command
   used, which plain Cargo keeps for good. `cargo run` stays plain. A `target/` that grew before
-  it: `touch shared/src/lib.rs crates/protocol/src/lib.rs` (a build that compiles nothing marks
+  it: `touch crates/shared/src/lib.rs crates/protocol/src/lib.rs` (a build that compiles nothing marks
   no incremental cache as used), build through it each profile you use, then `cargo gc
   --unused`.
 - `cargo clippy` does not reuse `cargo build` (about 30 s): run it at the end of a lot.
@@ -134,7 +138,7 @@ Worktrees:
   lot, after the last edit. Do not rerun a check without a code change in between.
 - Filters that build only what they need: `cargo test -p server --lib <filter>` (without `--lib`,
   the integration tests are built too); `cargo test -p server --test it <file>::` for those of
-  one file of `server/tests/`, which are modules of one binary (`server/tests/it.rs`; a new file
+  one file of `crates/server/tests/`, which are modules of one binary (`crates/server/tests/it.rs`; a new file
   needs its `mod` there; all of them: `tools/dev/test-server-it.sh`);
   `cargo test -p client --lib -- <filter>` for the client's unit and end-to-end tests;
   `cargo test -p shared --lib <filter>`.
@@ -142,7 +146,7 @@ Worktrees:
   and `.diff.png` and warns, without failing; `GOLDEN=strict` fails on it, `UPDATE_GOLDEN=1`
   rewrites it. Add none ("Writing tests"); see `docs/how-to/update-goldens.md`.
 - `just prepush` checks what the CI refuses first in a minute or two: the tests the diff adds
-  (`tools/dev/test-hygiene.sh`, see "Writing tests"), the formatting of the root and of `hub/`, and
+  (`tools/dev/test-hygiene.sh`, see "Writing tests"), the formatting of the root and of `apps/hub/`, and
   clippy on what changed since `origin/main`. `just install-hooks` runs it before each push.
 - `just check` remembers the tree that last passed and returns at once on it (`--force` skips
   the memo). The suites of `just check` and `just test-fast` run under a lock shared by all
@@ -225,11 +229,11 @@ or of `games/` for a game of the official network, with its mods' sources in `mo
 `just build-mods [--dev] [pack...]` builds them to `<pack>/*.wasm` (ignored by git, never
 committed), in `target/mods/`, for `wasm32-wasip2`, never
 in `dev`; packs named build those only (`just build-mods lobby skyblock`). Run it before the
-server's tests that load mods (`server/tests/mods_*.rs`, `*_pack.rs`) and the end-to-end tests
+server's tests that load mods (`crates/server/tests/mods_*.rs`, `*_pack.rs`) and the end-to-end tests
 of a pack; `just test` and `just check` do it themselves. Such a test checks its packs first
 (`server::mods::testing::assert_built`) and fails with `Mod <pack>: <file> <cause>: run just
 build-mods <pack>` when a `.wasm` is missing, older than its sources (its `mod/`,
-`crates/modapi`, `crates/minigame-kit`) or built for another mod API: run that command, do not
+`sdk/modapi`, `sdk/minigame-kit`) or built for another mod API: run that command, do not
 look elsewhere. A test helper that loads a pack calls it. `just mod-dev <pack>` rebuilds a pack
 at each save. How to write a mod: `docs/MODS.md`.
 

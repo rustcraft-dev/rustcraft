@@ -157,7 +157,7 @@ A game pack `games/weightless` on the minigame kit (pattern of `games/arena`, `d
 - the mode: two teams start on opposite walls; a hit freezes the struck player (it drifts,
   unable to thrust, for a few seconds) and an arrow kill counts; first team to N eliminations, or
   most when the time ends (rounds as the kit does them); no fall damage (none exists there);
-- listed in the lobby and the hub's catalogue like the other games (`hub/network.example.toml`),
+- listed in the lobby and the hub's catalogue like the other games (`apps/hub/network.example.toml`),
   with its lang keys.
 
 ## Protocol and saves
@@ -193,11 +193,11 @@ saved. New items and blocks are data.
 
 Built on `feat/space`, 2026-12-10.
 
-**Constants** (`shared/src/players/constants.rs`): `DRIFT_WEIGHT` 0.02, `DRIFT_TOP_SPEED` 60
+**Constants** (`crates/shared/src/players/constants.rs`): `DRIFT_WEIGHT` 0.02, `DRIFT_TOP_SPEED` 60
 blocks/s, `PUSH_SPEED` 5 blocks/s (a walk).
 
 **The one choice of a pull.** `shared::gravity::Pull { gravity, weight }`, and
-`crystals::select_pull(map, point, current) -> Pull` in `shared/src/world/crystals.rs`: a lit
+`crystals::select_pull(map, point, current) -> Pull` in `crates/shared/src/world/crystals.rs`: a lit
 crystal's field whole (`crystal_gravity`), then the zones (`Zones::pull`), then `Pull::WORLD`.
 `select_gravity` and `body_gravity` are now its `.gravity`; `crystals::body_pull(map, centre,
 half_size) -> Pull` is the small bodies' (the world's in a liquid). Lot 2 puts the bodies' field
@@ -244,8 +244,8 @@ drifter, the one along the axis it goes fastest along (its own when still). Used
 `move_player`, the client's `local_player_is_simulated` and the server's `held_by`.
 
 **Zones.** `ZoneGravity::Weightless` (shared), `zone-gravity.weightless` in
-`crates/modapi/wit/modapi.wit` (API 0.3.0 kept, as the additions of `docs/MODS.md`'s rule;
-the packs must be rebuilt), converted in `server/src/mods/worldgen.rs`. The server now asks
+`sdk/modapi/wit/modapi.wit` (API 0.3.0 kept, as the additions of `docs/MODS.md`'s rule;
+the packs must be rebuilt), converted in `crates/server/src/mods/worldgen.rs`. The server now asks
 `zones` of every worldgen: a pack that lowered no column sends them in a well of no cell
 (`SkyWell::of_zones`, through `with_zones`), so they reach the clients in the same
 `AuthRegisterResponse::sky_wells`. A zone's `reach` still needs a real well (`WellColumns::of`
@@ -266,7 +266,7 @@ bisection, which a walker does not get.
 
 Built on `feat/space`, 2026-12-10.
 
-**Bodies** (`shared/src/world/bodies.rs`). `Body { centre, half, strength }`: the cells whose
+**Bodies** (`crates/shared/src/world/bodies.rs`). `Body { centre, half, strength }`: the cells whose
 centres are nearer the middle of `centre` than `half` in the norm `(|x|⁴ + |y|⁴ + |z|⁴)^¼` (so a
 face's surface lies half a block inside `half`); the field reaches `REACH_SCALE` (1.6) × `half`.
 The gravity is toward the middle along the dominant axis (y, then x, then z among equals); the
@@ -303,7 +303,7 @@ and kept (`Mutex<HashMap>`). The server's `WorldGenerator` owns the `Bodies`, an
 `load_generator` gives them to the `ChunkMap`; the client sets them from the seed and its noises
 on `AuthRegisterResponse`, beside the wind rivers. No message carries them: no protocol change.
 
-**Generation** (`server/src/world/generation/islets.rs`). `engine_chunk` is now the ground
+**Generation** (`crates/server/src/world/generation/islets.rs`). `engine_chunk` is now the ground
 (`ground_chunk`, the former body with its early returns) then `place_islets`: a range check of
 the chunk's heights (`islet_cells_meet`), then the one region's islet, then its box. Inside: a
 hollow of 3 × 2 × 3 at the heart with a lit native gravity crystal on its floor
@@ -344,7 +344,7 @@ an islet.
 gravity taken as down, so no sticky edge), with the body's weight; mobs fall along
 `body_gravity` as in a crystal's field.
 
-**View over an edge** (`client/src/camera/gravity_turn.rs`, `carry`). `reupright` keeps where the
+**View over an edge** (`crates/client/src/camera/gravity_turn.rs`, `carry`). `reupright` keeps where the
 look points: walking east off the top, the look east became straight up in the frame of the east
 face, the sky. When the new gravity is a body's and the old look points out along the new up
 (over the edge), the view now turns with the body by the quarter turn from the old up to the
@@ -372,13 +372,13 @@ nothing (drifting) before the world's gravity takes it back, as the design says.
 
 Built on `feat/space`, 2026-12-10.
 
-**Constants** (`shared/src/players/constants.rs`): `JETPACK_MAX_WEIGHT` 0.6 (raised from 0.5 after lot 3; strictly below it
+**Constants** (`crates/shared/src/players/constants.rs`): `JETPACK_MAX_WEIGHT` 0.6 (raised from 0.5 after lot 3; strictly below it
 the jetpack pushes and the boots catch; at it or above, standing, the jetpack fills again),
 `JETPACK_THRUST` 15 blocks/s², `JETPACK_FUEL_MS` 30 000, `JETPACK_REFUEL` 6 (full in 5 s),
 `MAGNET_REACH` 0.05 block (how near a side a block must be to catch), `MAGNET_GRIP` 1 block (how
 far under the feet a block must be to keep holding).
 
-**The moves** (`shared/src/players/space_moves.rs`, called from `movement.rs`). State in
+**The moves** (`crates/shared/src/players/space_moves.rs`, called from `movement.rs`). State in
 `Footwork`: `jet_spent_ms`, `jet_thrust` (the push of this input, a world direction as long as
 the share of full thrust, for the flames and the hiss), `dampeners_off`, `dampeners_key_held`,
 `magnetised`, `magnet_catches` (wrapping, for the clank).
@@ -495,13 +495,13 @@ only on the side walls, the map mirrored, the cover clear of the walls, the zone
 and not the gallery, the waiting spawn on the gallery floor, the spawns on opposite walls within
 the boots' reach without overlap and each with a clear view across the room, the score, the
 throw, the side panel's widths and the bots' aim (most shots wide of a still foe across the room,
-more hits nearer, a foe that moved its width since the draw began missed). `server/tests/weightless_pack.rs`: a joined player starts in
+more hits nearer, a foe that moved its width since the draw began missed). `crates/server/tests/weightless_pack.rs`: a joined player starts in
 the room on its wall, weightless, with the bow, the arrows, the dagger and the locked jetpack
 and boots, is held by the boots after a few ticks and drifts off with a jump; a hit freezes (no
 accessories, no bow, whole health, a second hit not counted), thaws with the kit back, and hits
 play a match to its results.
 
-**Listing.** `hub/network.example.toml` and migration `0041_weightless.sql`, the hub's catalogue
+**Listing.** `apps/hub/network.example.toml` and migration `0041_weightless.sql`, the hub's catalogue
 test lists, `NETWORK_MAX_RUNNING` 13 (a lobby and one of each of 12 games); the lobby's
 `common::OFF_RING` (no islet yet: `/play weightless` queues for it, the bench opens it); 23
 `weightless.*` lang keys in `en` and `fr`; a Codex guide `room-without-up` and its wiki nav entry.

@@ -3,8 +3,8 @@
 Part of the [architecture reference](README.md); the map of the repository is
 [ARCHITECTURE.md](../../../ARCHITECTURE.md).
 
-`GameSet` (`client/src/state.rs`) orders the in-game systems of `Update`; `game_plugin`
-(`client/src/game.rs`) chains them:
+`GameSet` (`crates/client/src/state.rs`) orders the in-game systems of `Update`; `game_plugin`
+(`crates/client/src/game.rs`) chains them:
 
 1. **UiMode**: is a dialog open, or is the player typing?
 2. **Input**: the camera, the selected hotbar slot and the view mode of the frame.
@@ -98,7 +98,7 @@ Part of the [architecture reference](README.md); the map of the repository is
    player's reach changes), culled on the CPU for that frame like a new view's chunks.
    The faces of the blocks a portal lies on, sides, tops or bottoms, are not meshed.
 
-Then the portals are drawn (`client/src/portal/`, in `PostUpdate` before `GameSet::Meshing`
+Then the portals are drawn (`crates/client/src/portal/`, in `PostUpdate` before `GameSet::Meshing`
 and the propagation of the transforms). A portal is a box hollowed half a block into its wall (or
 floor, or ceiling), drawn by its inner faces, and a glowing rim, all built in the portal's frame
 (right, up, normal): deeper than the near plane of the player's camera
@@ -164,7 +164,7 @@ panics), the map is put aside (`put_the_sky_map_aside_while_off`), and its table
 from the camera's render entity (`forget_the_sky_tables_while_off`, by the private name), so
 that on again Bevy takes the camera's new ones; once off, the sky is shown again only after
 every camera lost its atmosphere (`settle_the_sky`), however short the switch. The name needs
-Bevy's `debug` feature, which `client/Cargo.toml` asks of `bevy_utils`. A test fails once Bevy is another version
+Bevy's `debug` feature, which `crates/client/Cargo.toml` asks of `bevy_utils`. A test fails once Bevy is another version
 (`the_sky_rests_on_the_internals_of_bevy_0_19_1`). Its image is in 16-bit floats at every quality, which hold
 the colours before tonemapping with the shaders, and after it without. It draws the god-ray
 haze, a layer 640 blocks wide of its own, centred under it (`follow_cameras_with_haze`): Bevy

@@ -2,7 +2,7 @@
 
 A player's Rustcraft account in the browser: log in or create an account, the profile, the worlds
 in the cloud and the friends. A SvelteKit app with Bun, prerendered to static files, with the look
-of the other sites (`web/ui`). Nothing of it is indexed (`noindex`, and Caddy's
+of the other sites (`apps/web/ui`). Nothing of it is indexed (`noindex`, and Caddy's
 `X-Robots-Tag`).
 
 The page calls the hub (`https://hub.rustcraft.dev/v1/account/*`, `src/lib/account.ts`) with the
@@ -28,5 +28,5 @@ build leaves that file out.
 The app lives under `/account` (`paths.base` in `vite.config.ts`): its links, files and the
 address of its error page go through `$app/paths` (`resolve`, `asset`), never a bare `/`. Caddy
 serves `build/` at `https://rustcraft.dev/account/`, the prefix taken off, with its `404.html`
-(`deploy/caddy/rustcraft.caddy`). That address is written in the launchers installed
-(`launcher/src/account.rs`); the old `account.rustcraft.dev` redirects there.
+(`ops/caddy/rustcraft.caddy`). That address is written in the launchers installed
+(`apps/launcher/src/account.rs`); the old `account.rustcraft.dev` redirects there.

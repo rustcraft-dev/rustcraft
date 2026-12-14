@@ -38,7 +38,7 @@ Storm dash, grapple), and the Brasier staging (spectator camera, slow-mo, ghosts
 | D2 | Parry for every melee weapon or the shield only? | Every melee weapon (C3). The shield guards more but its perfect parry reflects projectiles instead of staggering. |
 | D3 | Does posture replace the 5 s shield knock-down? | Yes (C4). |
 | D4 | Hitstop: image only, or frozen simulation? | Image only (B1). The simulation never freezes. |
-| D5 | Rewind cap | 200 ms, raised to 300 ms in lot 1: at 150 ms of ping a click is judged 250 to 300 ms after what its striker saw, and 200 ms refused a third of the blows seen on screen (`server/tests/fair_hits.rs`). |
+| D5 | Rewind cap | 200 ms, raised to 300 ms in lot 1: at 150 ms of ping a click is judged 250 to 300 ms after what its striker saw, and 200 ms refused a third of the blows seen on screen (`crates/server/tests/fair_hits.rs`). |
 | D6 | Against mobs too? | Yes for B (feel), C3 (guard and parry against mob attacks) and D3 (wall splat). Cadence chains and posture are for players first. |
 | D7 | World rule classic / crossing blades? | Yes: `WorldRules::combat`, **Crossing blades by default**, Classic for servers that want it. |
 | D8 | A new weapon, the dagger? | Yes, in lot 6. |
@@ -86,7 +86,7 @@ step per client input (`delta_ms`), so windows finer than a tick are fine.
   kill 170 plus a short 0.25 slow-down for the local player only). Never the simulation.
 - **B2 Impacts** per weapon and outcome: white sparks, gold for critical/riposte, blue for a
   blocked blow, cube shards on guard break; a small camera kick in the direction of the blow
-  received and a directional hit marker. Reuse the mob sparks (`client/src/mob/strikes.rs`) for
+  received and a directional hit marker. Reuse the mob sparks (`crates/client/src/mob/strikes.rs`) for
   players.
 - **B3 Layered sounds**: whoosh by weapon, impact by armour worn (none, leather, iron, diamond),
   guard clash, guard break crack, a clear chime for a perfect parry; spatial for the others too.
@@ -307,5 +307,5 @@ when it is merged).
 | 7 | For the audience | F1–F4 | both (F4 Duel sets `Crossed`) |
 
 Each lot: shared logic with unit tests in `shared` (pure functions where possible, as `melee.rs`
-does), server tests in `server/tests/` or `server/src/mob/combat.rs` tests, a `CHANGELOG.txt`
+does), server tests in `crates/server/tests/` or `crates/server/src/mob/combat.rs` tests, a `CHANGELOG.txt`
 entry, Codex/wiki text if a page covers combat, and FR/EN strings in `assets/lang/`.

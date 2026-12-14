@@ -97,7 +97,7 @@ emberforged suit (`Inventory::wears_emberforged_suit`): the suit carries a **bot
 - Where it can breathe, the bottle fills back quickly (a full bottle in about 10 s).
 - Taking a piece off keeps the bottle as it is, a piece back on gives it back.
 - The HUD shows the bottle as a gauge beside the air bar when a suit is worn and the bottle is
-  not full (as the jetpack's fuel gauge, `client/src/ui/hud/jetpack_fuel.rs`). Under a quarter
+  not full (as the jetpack's fuel gauge, `crates/client/src/ui/hud/jetpack_fuel.rs`). Under a quarter
   it turns warning, and a soft alarm sounds once.
 
 The recipes take iron, glass, leather or wool and copper: what the ground gives. The textures
@@ -283,7 +283,7 @@ Two tracks, run side by side.
   `space_living.ron`), on by default, its world rule `vacuum` on by default and turned off with
   the module (`shared::features::GATES`). Old worlds adopt it with the core
   (`ADOPTED_MODULES`), so their vault's void cannot be breathed either.
-- **Breathing** (`shared/src/players/air.rs`, `server::world::simulation::breathe_system`): a
+- **Breathing** (`crates/shared/src/players/air.rs`, `server::world::simulation::breathe_system`): a
   player whose eyes are above the height where the open air can be breathed
   (`ChunkMap::breathable_air_at`), out of a pressurised room, breathes nothing (`Breath::Vacuum`):
   it loses its air as under water and then suffocates (`DamageSource::Suffocation`,
@@ -294,7 +294,7 @@ Two tracks, run side by side.
   glass, wool and leather. Worn together, they draw on `Player::bottle` (`MAX_BOTTLE`, five
   minutes) in the vacuum; the bottle fills back wherever the air is breathed with the suit on.
   It is saved with the player and sent to its own client (`OwnVitals::bottle`).
-- **The gauge** (`client/src/ui/hud/bottle.rs`): the helmet's icon and a bar over the hotbar,
+- **The gauge** (`crates/client/src/ui/hud/bottle.rs`): the helmet's icon and a bar over the hotbar,
   shown while the suit draws on its bottle, in the danger colour under a quarter, where a soft
   two-note alarm sounds once (`Sound::BottleAlarm`); a HUD setting of its own.
 - **The bed** sets no respawn point where the air cannot be breathed, and says why.
@@ -449,7 +449,7 @@ on shared, server and client with `-D warnings`, `just prepush`, and the `play` 
   the wiki's menu; the "space" guide now points to it.
 - The changelog fragment `changelog.d/2026-12-11-space-living.md`.
 - The French flight display writes `0,4 g`.
-- Review pictures: `client/src/e2e/space_living.rs`, three ignored scenes (a suited player and
+- Review pictures: `crates/client/src/e2e/space_living.rs`, three ignored scenes (a suited player and
   the Sparrow in the Void, the Sparrow on the ground and under its parachutes, a room on the Pâle
   with its generator), with `places::enter_as` to enter a place in a given mode. Run them with
   `UI_SNAPSHOTS=1 cargo test --release -p client --lib -- --ignored e2e::space_living`.

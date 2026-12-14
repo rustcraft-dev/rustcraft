@@ -28,7 +28,7 @@ picture of each shot is saved beside the game as a negative.
 
 ## The pipeline
 
-Client (`client/src/photo/`):
+Client (`crates/client/src/photo/`):
 
 - `viewfinder.rs`: raising, the rings (lens, film), the overlay, hiding the HUD for the
   capture (the root UI nodes are hidden before visibility propagates, shown again next frame).
@@ -42,7 +42,7 @@ Client (`client/src/photo/`):
 - `prints.rs`: the prints the server sends, decoded once into a picture and a 32×32 icon; the
   held print; the hung prints (unlit quads over the frames, cropped to the wall's shape).
 
-Server (`server/src/photos/`):
+Server (`crates/server/src/photos/`):
 
 - `mod.rs`: a print is refused when the rule `photography` is off, the player holds no camera,
   has no paper outside Creative, fired less than 0.75 s ago, or sent a picture that is not a
@@ -53,10 +53,10 @@ Server (`server/src/photos/`):
   least), within 160 blocks and in sight, nearest first, eight at most.
 - `frames.rs`: the rectangle of free frames a print spans; `hung.ron` keeps the hung prints.
 
-Shared (`shared/src/world/photos.rs`): the ids, the films, the messages (`PhotoRequest`,
+Shared (`crates/shared/src/world/photos.rs`): the ids, the films, the messages (`PhotoRequest`,
 `PhotoNews`), the sizes, `focal_fov` (a 24×36 frame: `2·atan(12 / f)`), the frames' geometry.
 The feature `rustcraft:camera/photos` goes over the chunks' channel when it is heavier than 4 KiB
-(`shared/src/channels.rs`), so that a picture never holds up the world's messages.
+(`crates/shared/src/channels.rs`), so that a picture never holds up the world's messages.
 
 Content (`assets/content/rustcraft/photography.ron`): the block `photo_frame`, the items `camera`
 and `photo`, two recipes. The rule `photography` is a setting of the core module, so every
@@ -67,7 +67,7 @@ world, old ones too, has it, on by default.
 - `client`: films, frame, icon, prints' lines, the develop-and-encode path
   (`photo::capture::tests`), and one end-to-end test from raising the camera to the photo in
   hand (`e2e::photo`).
-- `server`: subjects, frames, saving the prints; `server/tests/photos.rs` for printing, the
+- `server`: subjects, frames, saving the prints; `crates/server/tests/photos.rs` for printing, the
   refusals, two shots at once, hanging and dropping a print.
 - `shared`: the messages, the JPEG header, the frames, the channel of a heavy print.
 

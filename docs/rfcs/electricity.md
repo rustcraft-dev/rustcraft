@@ -70,22 +70,22 @@ The owner left the how to the designer ("libre et créatif"); A was announced an
 
 | | Decision | Why |
 |---|---|---|
-| D1 | A system **separate from the signal**: own blocks (`electricity.ron`), own code (`shared/src/world/power/`, `server/src/world/power/`, `client/src/world/power/`), own module `rustcraft:electricity`. | The owner's answer. The signal is information (0–15, nothing consumed); electricity is energy. Existing machines keep working. |
+| D1 | A system **separate from the signal**: own blocks (`electricity.ron`), own code (`crates/shared/src/world/power/`, `crates/server/src/world/power/`, `crates/client/src/world/power/`), own module `rustcraft:electricity`. | The owner's answer. The signal is information (0–15, nothing consumed); electricity is energy. Existing machines keep working. |
 | D2 | Approach A, in `shared`, generic over a `&mut ChunkMap`. | The same code will run a vehicle's grid (its own `ChunkMap`) and a ship's. |
 | D3 | Players read **W** (power) and **J** (energy) with k/M prefixes; the engine counts integer **millijoules** (`u64`) per world tick (20 Hz). Content gives W and kJ. | Real units scale to space later; integers make the balance exact and saving lossless; mJ keep a 4 W panel at dawn above zero (200 mJ a tick). |
 | D4 | Everything electrical that touches connects, through all six faces: cable to cable, cable to device, device to device. An open breaker connects nothing. | No orientation to get wrong; solar arrays and battery walls connect by being built. |
 | D5 | Per-device state (stored energy, work done, drill depth, timers) in a new `Held<PowerCell>` store of `ChunkMap`, saved per chunk in `<world>/power/x_y_z.bin` like the furnaces. The generator's fuel and the induction furnace's items use the existing `Furnace` store, as the alembic does. | Funnels, the furnace dialog and the saving of items work unchanged; the network itself is never saved, it is rebuilt from the blocks. |
-| D6 | Visual state in `level` bits only at coarse stages with hysteresis (a cable live, a battery's bars, a breaker open); lit variants as separate block ids (`lit_combustion_generator`, `lit_induction_furnace`) like `LitFurnace`, for their light. | Each `level` change re-meshes a chunk and wakes the signal (`client/src/world/rendering/render.rs`). |
-| D7 | Rotors (wind turbine, water wheel) are drawn by the client as entities near the camera, turning at a speed the client computes itself from the same pure functions as the server (wind of the weather, time and place; water around the wheel). | No message and no block update to make a rotor turn. Model: `client/src/world/crystals.rs`. |
+| D6 | Visual state in `level` bits only at coarse stages with hysteresis (a cable live, a battery's bars, a breaker open); lit variants as separate block ids (`lit_combustion_generator`, `lit_induction_furnace`) like `LitFurnace`, for their light. | Each `level` change re-meshes a chunk and wakes the signal (`crates/client/src/world/rendering/render.rs`). |
+| D7 | Rotors (wind turbine, water wheel) are drawn by the client as entities near the camera, turning at a speed the client computes itself from the same pure functions as the server (wind of the weather, time and place; water around the wheel). | No message and no block update to make a rotor turn. Model: `crates/client/src/world/crystals.rs`. |
 | D8 | Overhead lines are world state like ziplines (`ChunkMap::power_lines`, saved in `world.ron`, sent whole on change and on join). | The zipline pattern exists, is tested, and draws a sagging cable. |
-| D9 | Lightning rods take the strikes drawn near them (`server/src/world/weather.rs`, after `draw_strike`). | Strikes today land 16–160 blocks from a random player and do nothing; a rod makes them a resource and a spectacle. |
-| D10 | New messages go through the `Feature` envelope (`FeatureCodec`, feature `power`), one file in `crates/protocol/changes/`. | The rule for new built-in features (`shared/src/features.rs`). |
+| D9 | Lightning rods take the strikes drawn near them (`crates/server/src/world/weather.rs`, after `draw_strike`). | Strikes today land 16–160 blocks from a random player and do nothing; a rod makes them a resource and a spectacle. |
+| D10 | New messages go through the `Feature` envelope (`FeatureCodec`, feature `power`), one file in `crates/protocol/changes/`. | The rule for new built-in features (`crates/shared/src/features.rs`). |
 | D11 | The signal stops a producer or a machine that receives it, as it stops a funnel; a gauge reads a battery as it reads a chest. | One mental model for automation, already learnt by players. |
 | D12 | Existing worlds: a manifest migration turns `rustcraft:electricity` on in every world that has `rustcraft:engineering` on (owner's point, default taken until answered). | The owner tries a change in an existing save with `just play`; electricity adds blocks and recipes and changes nothing already built. The drill digs no more than TNT may. |
 
 ## The model
 
-### Data (`shared/src/world/power/`)
+### Data (`crates/shared/src/world/power/`)
 
 - `kinds.rs`: `PowerKind` (Cable, Pole, Breaker, Generator, Solar, Wind, WaterWheel, Rod,
   Battery, Induction, Drill, Tesla) and its `Role` (Conductor, Producer, Storage, Consumer).
@@ -97,7 +97,7 @@ The owner left the how to the designer ("libre et créatif"); A was announced an
   for a block without it.
 - `cell.rs`: `PowerCell { energy: u64, work: u64, depth: u16, timer: u16 }` (mJ held; mJ spent
   on the current job; the drill's layer; a countdown), the `Held<PowerCell>` store and its
-  `Stored` impl (`server/src/world/container_files.rs`), created on placement, removed with the
+  `Stored` impl (`crates/server/src/world/container_files.rs`), created on placement, removed with the
   block (the three sites `set_block`, `remove_block`, `remove_chunk`).
 - `net.rs`: `PowerSim`, the networks (`Net { nodes, producers, storages, consumers, chunks }`),
   the node index (`HashMap<IVec3, NetId>`), the dirty seeds, the rebuild and the balance. Pure
@@ -105,7 +105,7 @@ The owner left the how to the designer ("libre et créatif"); A was announced an
 - `world.rs`: the conditions of the world a producer reads (`sun_factor`, `wind_factor`,
   `water_score`, `sees_sky` with a cache), pure functions shared with the client (D7).
 - `lines.rs`: `PowerLine { a: IVec3, b: IVec3 }`, the rules of stringing (reach, sight, at most
-  four per pole), as `shared/src/world/zipline.rs`.
+  four per pole), as `crates/shared/src/world/zipline.rs`.
 
 ### Networks
 
@@ -120,7 +120,7 @@ A network is a connected set of nodes.
   chunks for the power sim rather than a reordering), a line strung or
   cut, or a breaker that opened or closed marks seeds: the position and its six neighbours. The
   networks holding a seed are dissolved and their nodes flooded again into new networks.
-- There is no unload hook (`server/src/world/unload.rs`): once a second the sim checks the
+- There is no unload hook (`crates/server/src/world/unload.rs`): once a second the sim checks the
   chunks each network spans (`Net::chunks`) and rebuilds a network one of whose chunks is gone.
 - Budget: a rebuild visits at most `MAX_REBUILD_NODES` (65 536) nodes a tick; seeds left wait
   for the next tick (their networks count as dead meanwhile). A network larger than
@@ -184,7 +184,7 @@ starting point of `generate_power_blocks.py`) are the reference.
 
 - **Power cable** (`power_cable`): a 4/16 thick insulated cable that reaches out to the
   electrical blocks around it on six faces, as the copper wire to its links
-  (`client/src/world/rendering/voxel.rs`, `arms`). No collision, a thin outline. A `LIVE` bit
+  (`crates/client/src/world/rendering/voxel.rs`, `arms`). No collision, a thin outline. A `LIVE` bit
   while its network moved energy in the last seconds (on at once when energy moves, off after 2 s
   without flow but never sooner than 5 s after it last went on or off): a cyan line pulses along
   it (an animated texture, glowing).
@@ -246,10 +246,10 @@ starting point of `generate_power_blocks.py`) are the reference.
 Recipes use existing materials: copper ingots and the signal's copper wire, iron, glass,
 crystal shards, planks, wool, the furnace, an iron pickaxe and a diamond for the drill.
 
-## Server (`server/src/world/power/`)
+## Server (`crates/server/src/world/power/`)
 
-- `PowerModule` and a `FeatureSet::Power` (`server/src/network/dispatcher.rs`,
-  `server/src/modules/mod.rs`), the system in the BlockChanges chain after `logistics_system`
+- `PowerModule` and a `FeatureSet::Power` (`crates/server/src/network/dispatcher.rs`,
+  `crates/server/src/modules/mod.rs`), the system in the BlockChanges chain after `logistics_system`
   (so funnels feed generators first) and before `tnt_system`: rebuild, balance, effects.
 - Effects applied by the system: furnace outputs (induction), blocks dug and their drops into
   containers (`BrokenBlock` and `drop_block_items`, as the harvester), pipe laid, zaps
@@ -260,7 +260,7 @@ crystal shards, planks, wool, the furnace, an iron pickaxe and a diamond for the
   the strike; the sim gets `strike(rod)`.
 - Probe handler: `PowerProbe { at }` from a player within reach answers `PowerReading` from the
   sim's averages.
-- Lines: stringing and cutting simulated in `shared/src/players/blocks.rs` (both sides, as
+- Lines: stringing and cutting simulated in `crates/shared/src/players/blocks.rs` (both sides, as
   ziplines), the server saves them in `WorldMeta` (a `#[serde(default)]` field, `world.ron`) and
   sends `PowerLines` to every client on change and at join.
 
@@ -276,7 +276,7 @@ crystal shards, planks, wool, the furnace, an iron pickaxe and a diamond for the
 All in the `Feature` envelope (feature `power`, version 1). One file
 `crates/protocol/changes/electricity.md`.
 
-## Client (`client/src/world/power/`)
+## Client (`crates/client/src/world/power/`)
 
 - Looks: `of_power` in `voxel.rs` (cable arms, pole, breaker states, battery bars), `BlockLooks`
   states in `meshing.rs`, textures from `tools/assetgen/generate_power_blocks.py` (manifest
@@ -309,7 +309,7 @@ millijoule) over random networks; equal satisfaction; renewables before fuel; ba
 proportion to what each can take or give; a breaker splits; flood respects the budget and
 resumes.
 
-Server (`server/tests/it.rs`, a `power.rs` file): a generator with coal charges a battery; a
+Server (`crates/server/tests/it.rs`, a `power.rs` file): a generator with coal charges a battery; a
 starved furnace smelts slower than a fed one; the signal stops a generator; a gauge reads a
 battery; a drill digs into a chest and stops at a liquid; a Tesla coil hurts a zombie and not a
 player; a rod takes a strike and charges its battery; a line joins two networks and its pole's

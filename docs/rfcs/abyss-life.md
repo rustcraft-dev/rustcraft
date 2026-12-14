@@ -66,7 +66,7 @@ Generic; documented in `docs/reference/content-format.md`.
 ### Climbable blocks (content, `shared`)
 
 A block may declare `climb: true`: it is climbed as a ladder (the rule of
-`shared/src/players/movement.rs::climb`: slow fall, climb by jumping or walking against it,
+`crates/shared/src/players/movement.rs::climb`: slow fall, climb by jumping or walking against it,
 hold on by sneaking, fall distance reset). The ladder's own entry gets `climb: true`, and the
 code stops naming `BlockId::Ladder` there. Default false.
 
@@ -216,7 +216,7 @@ its kind with the fewest. One that died is replaced the next dawn.
 ## Proof
 
 Native tests for the shape and the behaviours; tests of the pack in the server's harness
-(`server/tests/abyss_pack.rs`) for the generated blocks and the populations; the views of the
+(`crates/server/tests/abyss_pack.rs`) for the generated blocks and the populations; the views of the
 vision taken in the game with `e2e::places` (le Doigt by day with its wyverns, a staircase from
 the lip, the shaft at night with the parasols).
 

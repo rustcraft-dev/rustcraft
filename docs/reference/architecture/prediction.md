@@ -3,7 +3,7 @@
 Part of the [architecture reference](README.md); the map of the repository is
 [ARCHITECTURE.md](../../../ARCHITECTURE.md).
 
-The player simulation in `shared/src/players` runs on both sides, and both must get the same
+The player simulation in `crates/shared/src/players` runs on both sides, and both must get the same
 result from the same input.
 
 1. Each rendered frame, the client gathers the inputs of the frame in a `PlayerFrameInput`,
@@ -18,7 +18,7 @@ result from the same input.
    it changes (`OwnInventory`).
 4. The client compares that state with what it predicted for that input. If they differ, it
    takes the server's state and replays the inputs the server has not processed yet
-   (`client/src/player/update.rs`).
+   (`crates/client/src/player/update.rs`).
 
 What this asks of code added to the simulation (`simulate_player_movement` and what it calls):
 
@@ -26,13 +26,13 @@ What this asks of code added to the simulation (`simulate_player_movement` and w
   `cos`, `atan2` or any other function whose last bits may differ between machines, or the
   client is rolled back for nothing. A drag is linear (`swim`), an angle comes from the look
   vector's components (the elytra's glide), and a curve is tabulated or polynomial.
-- **Everything it carries over is in `MovementState`** (`shared/src/players/data.rs`), which
+- **Everything it carries over is in `MovementState`** (`crates/shared/src/players/data.rs`), which
   the server sends with each acknowledgement. A new field there is part of the protocol
   (`PROTOCOL_ID`), and the client resumes its prediction from it.
 - **A decision of the server that the simulation must know** (a world rule, a mod's ban, the
   game mode) is copied by the server into the `Player` and carried in `MovementState`, never
   read from the server's resources by the simulation: `WorldRules::gliding` becomes
-  `Player::gliding_forbidden` in `server/src/world/simulation.rs`, and the client predicts it
+  `Player::gliding_forbidden` in `crates/server/src/world/simulation.rs`, and the client predicts it
   from the last acknowledgement.
 - **A press, not a held key**, starts a one-shot move (a jump that opens the elytra): the inputs
   carry the keys held, so the client sends an action of its own on the frame the key goes down
@@ -45,25 +45,25 @@ Blocks follow the same idea: the client applies its own clicks at once, and the 
 its cell (`PlayerFrameInput::predicted_block`), and the server restates that cell once it
 simulated the input, whatever it did there, so that a refused edit is corrected. The updates
 carry the last input of the player the server simulated (`BlockUpdates::ack_input_seq`): the
-client's `BlockPredictionLedger` (`client/src/world/prediction.rs`) holds an update of a cell
+client's `BlockPredictionLedger` (`crates/client/src/world/prediction.rs`) holds an update of a cell
 it predicted an edit in until the updates acknowledge that edit, then applies the server's
 word, so that no block of its own flickers back and no ghost block outlives a round trip. A
 settled cell that touches the player replays its movement. Until the server acknowledges an
 input, the client also replays on each inventory of the server what that input's prediction
-used up (`shared/src/players/consumption.rs`), and its wait between two placements follows the
+used up (`crates/shared/src/players/consumption.rs`), and its wait between two placements follows the
 server's (`OwnMotion::place_wait_ms`). The cracks of the blocks being mined are not part of the
-blocks but an overlay of the chunks (`shared/src/world/mining.rs`), sent on their own
-(`BlockCracks`, tagged with the miner) and mended by the server (`server/src/world/cracks.rs`):
+blocks but an overlay of the chunks (`crates/shared/src/world/mining.rs`), sent on their own
+(`BlockCracks`, tagged with the miner) and mended by the server (`crates/server/src/world/cracks.rs`):
 a hit changes no block, and a client draws its own player's cracks as it predicts them. The
 flow of the liquids is not predicted: the client only receives the cells it changes. The
-lag compensation of the blows, the arrows and the fireballs is in `server/src/mob/rewind.rs`
+lag compensation of the blows, the arrows and the fireballs is in `crates/server/src/mob/rewind.rs`
 (`WorldHistory`); the whole netcode is summed up in `docs/rfcs/netcode-v2.md`
 ("Final architecture").
 
 The portals are placed with the portal gun (`ItemId::PortalGun`): held in the selected slot,
 it shoots its owner's blue portal on a left click and the orange one on a right click, once
 per press (`Player::portal_triggers_held`), up to `PORTAL_GUN_REACH` (32) blocks, and then
-neither mines nor places blocks (`shared/src/players/blocks.rs`); a right click on a
+neither mines nor places blocks (`crates/shared/src/players/blocks.rs`); a right click on a
 container shoots too, where it would open it. It aims as any item but the empty bucket (`aim`),
 through water sources, and further: its ray goes 36 blocks (`raycast_far`), every other item's
 20, and only a block that collides stops it, so that it shoots through the vines, the flora and
@@ -73,12 +73,12 @@ goes most along (`opening_up`), on the placement of the six holding the aimed ce
 point hit that fits: its wall cells solid full blocks (a furnace or a chest is one), its
 front free of anything that collides (water, a vine or a fern does not; a cocoa pod, a furnace
 or a chest does), no portal of another colour or player on those cells but on their opposite face, a
-pair through a wall one block thick (`fit_portal`, `shared/src/world/portal.rs`). Placing a colour again moves it. The client predicts a shot like
+pair through a wall one block thick (`fit_portal`, `crates/shared/src/world/portal.rs`). Placing a colour again moves it. The client predicts a shot like
 a block, and the server's `PortalUpdates`, every portal of the world, replace its portals: the
 server sends them to everyone in the tick they changed, and to a player when it joins. A
 refused shot makes the server send them again, which corrects a wrong prediction. A player's
 portals go when it leaves, and a portal goes when, after the block changes of a tick, its wall
-or front no longer fits (`server/src/world/portals.rs`). Portals are not saved.
+or front no longer fits (`crates/server/src/world/portals.rs`). Portals are not saved.
 Every shot, placed or refused, is a `PortalShot`: from the origin of the aim ray to where it
 meets the aimed face (or `PORTAL_GUN_REACH` along it when nothing is aimed at), its colour and
 whether it placed the portal; the aim stops at the wall behind a portal, so a shot never goes
@@ -91,7 +91,7 @@ and it starts within `SHOT_START_TOLERANCE` (2 blocks) of the shooter's eyes bef
 longer than `MAX_FLIGHT_TIME`.
 
 Players go through the open portals in the movement simulation, which both sides run, so the
-server decides and the client predicts (`shared/src/players/movement.rs`). When the centre of a
+server decides and the client predicts (`crates/shared/src/players/movement.rs`). When the centre of a
 player goes, over one input, from in front of an open portal to behind it, through the opening
 (`Portals::crossed`), its position, velocity and camera go through `Portals::through`. The
 centre comes out within the twin's opening shrunk by the box's half extents, so that a box
@@ -118,7 +118,7 @@ block and go no deeper into those it is in, so that it walks back out.
 Mobs and dropped items go through the portals by the same rule, on the server, which simulates
 them: `Portals` holds it for any entity, with its own box (`passable_cells`, `goes_into`, the
 move into a portal made whatever lies behind its wall, and `pass`, the transform and the exit
-point), and players, items (`step_dropped_item`) and mobs (`server/src/mob/behavior.rs`) call
+point), and players, items (`step_dropped_item`) and mobs (`crates/server/src/mob/behavior.rs`) call
 it. An item's half-width is half its size, a mob's half the larger of its width and depth. An
 entity that passes comes out with its velocity turned; a mob's body faces where it faced,
 turned upright as a camera's look, and the spot it walks to goes through too, so it walks on
@@ -144,11 +144,11 @@ easing it across the gap. Items are sent by the chunks a client has, those aroun
 included, and mobs within their view or in those chunks (`MobView`): what walks or falls to a far
 twin stays known to a client that sees it there.
 
-The contents of a chest live in the `ChunkMap`, at its position (`shared/src/world/container.rs`):
+The contents of a chest live in the `ChunkMap`, at its position (`crates/shared/src/world/container.rs`):
 the server holds those of every chest, a client only those of the chest its player has open,
 which the server sends with each `PlayerUpdate`. While a chest is open, its 27 stacks are lent
 to the inventory as slots 45 to 71 for the length of one `InventoryAction`, so that a click on
-them is a click on any slot (`shared/src/players/inventory.rs`). The item browser's actions are
+them is a click on any slot (`crates/shared/src/players/inventory.rs`). The item browser's actions are
 inventory actions too: `TakeFromCatalog` and `DestroyFloating`, which `apply_inventory_action`
 refuses unless its `creative` argument says the player is in Creative
 (`simulate_inventory_actions` reads it from `Player::game_mode`, which the client's player follows
@@ -184,25 +184,25 @@ where they are.
 
 The recipes, the smelting, the fuels and the families of items are content: written in
 `assets/content/rustcraft/` (`crafting.ron`, `palette.ron`, `palette_dyes.ron`, `recipes.ron`, tried
-in the order of the files), read into `Content::crafting` (`shared/src/content/recipes.rs`)
+in the order of the files), read into `Content::crafting` (`crates/shared/src/content/recipes.rs`)
 and reloaded with the rest of the content, so a recipe edited there applies after `/reload`.
 The palette of the builder (the woods, the rocks, the colours) is written as families, once for
-each member of a list (`shared/src/content/families.rs`): a new wood is a word in the list of
+each member of a list (`crates/shared/src/content/families.rs`): a new wood is a word in the list of
 the woods, and its textures (nothing else: the recipe of its planks is the family's, and a recipe a
 file writes out the same, as the five older woods in `crafting.ron`, keeps its place); a block the
 families make otherwise is written out, as the oak door `door`, whose aliases (`oak_door`) the
 family meets.
-A recipe cell is an `Ingredient` (`shared/src/world/crafting.rs`): an item, or a family,
+A recipe cell is an `Ingredient` (`crates/shared/src/world/crafting.rs`): an item, or a family,
 `ItemTag` (`#planks` in the files), whose members any one of fills it (`ItemTag::Planks`: every
 planks item), so that a recipe of planks is written once and its species mix in the grid. Every fill of the grid has a
-single entry point, `plan_grid_fill` (`shared/src/players/inventory.rs`): on a copy of the
+single entry point, `plan_grid_fill` (`crates/shared/src/players/inventory.rs`): on a copy of the
 inventory, it puts the grid back and plans the rounds and the item of each cell, a single
 species of a family whenever one is enough, and which cells one round leaves without their
 ingredient. `FillCraftingGrid` applies it, and the client's Ctrl+click on the item browser and
 the ghost of a recipe over the grid (`ui/hud/inventory/ghost.rs`) call it too, so that they
 agree with the server.
 
-A furnace (`shared/src/world/furnace.rs`) holds an input, a fuel and an output stack, and how
+A furnace (`crates/shared/src/world/furnace.rs`) holds an input, a fuel and an output stack, and how
 long its fuel still burns and its input has cooked; `Furnace::tick` applies Minecraft's rules
 to it, from the content's tables `smelting_result` and `fuel_ticks`, which the dialog and the item
 browser read too. The `ChunkMap` keeps the chests' contents and the furnaces in one generic
@@ -216,7 +216,7 @@ swaps with `Furnace` as it lights and goes out, so that the clients learn it fro
 updates and light it from `light_emission`.
 
 A bucket is predicted like a placed block (`fill_bucket` and `pour_liquid` in
-`shared/src/players/blocks.rs`). An empty bucket aims with `raycast_to_source`, which also
+`crates/shared/src/players/blocks.rs`). An empty bucket aims with `raycast_to_source`, which also
 stops at the sources of water and lava, every other item through them (`aim`, which the client
 outlines the aimed block with). Filled, it takes the source away; a water or lava bucket pours a
 source against the aimed face, which the flow of the server then spreads. A full bucket filled
@@ -224,11 +224,11 @@ from a stack with no room left in the inventory is returned to the server in
 `ActionsOutcome::dropped`, and dropped ahead of its player. A lava bucket burnt in a furnace
 leaves its bucket in the fuel slot (`fuel_remains`).
 
-A tool (`ItemId::tool`, `shared/src/world/items.rs`) stacks to one, and its stack carries its
+A tool (`ItemId::tool`, `crates/shared/src/world/items.rs`) stacks to one, and its stack carries its
 wear in its `ItemType::Tool`, so that the wear follows it into the cursor, a chest or the
 ground. Held in the selected hotbar slot, a tool made for the aimed block
 (`BlockId::is_mined_faster_by`) counts each mining hit as its speed, and each block it breaks
-wears it, until it breaks itself (`shared/src/players/blocks.rs`). The tier of a tool
+wears it, until it breaks itself (`crates/shared/src/players/blocks.rs`). The tier of a tool
 (`ToolTier`: wood, stone, iron, diamond, gold) gives its speed, its durability and its mining
 level. A block that needs a tool (`BlockId::get_required_tool`: a kind and a mining level),
 like iron ore and a stone pickaxe, still breaks without it or with a lower tier, but its
@@ -237,7 +237,7 @@ items. The client predicts
 the wear like any change of the inventory.
 
 The stance of a player is part of the `MovementState` both sides carry over
-(`shared/src/players/movement.rs`): sprinting starts with `NetworkAction::Sprint` while moving
+(`crates/shared/src/players/movement.rs`): sprinting starts with `NetworkAction::Sprint` while moving
 forward and lasts until the player stops going forward or sneaks, sneaking is the sneak key on
 foot, and a sprint in a liquid is a swim, which goes where the camera looks. A sneaking player on
 the ground refuses a step after which nothing would be under its box. The vertical move is cut
@@ -246,7 +246,7 @@ top when it falls, which lands it, right under when it rises, which does not. Th
 since the player last stood, swam or flew are carried over too, and `simulate_player_movement`
 returns them when it lands.
 
-The game mode (`shared/src/players/game_mode.rs`), the health and the cause of a death are the
+The game mode (`crates/shared/src/players/game_mode.rs`), the health and the cause of a death are the
 server's: they are saved with the player, sent in every `PlayerUpdate`, and the client takes
 them as they come, before it checks its prediction. The simulation reads the mode, which keeps
 a survival player from flying, but changes neither: the server hurts a player that landed

@@ -166,7 +166,7 @@ engine moves (`accessory` in the content registry).
   (`Inventory::take_dropped_at_death`), saved and sent with the inventory. A move asks
   `Player::may(AccessoryMove)`: granted by a worn accessory in an open slot of its kind
   (`Inventory::grants`) and not forbidden (`ForbiddenMoves::forbids`). The column of the inventory
-  is `client/src/ui/hud/inventory/accessories.rs`; the others see the passives on the model
+  is `crates/client/src/ui/hud/inventory/accessories.rs`; the others see the passives on the model
   (`PlayerUpdateEvent::passives`).
 - **A3.** The wings on the back (`Inventory::wings`); a save's wings in the chest slot move there at
   load (`wings_to_the_back`); no wear, no repair.
@@ -175,7 +175,7 @@ engine moves (`accessory` in the content registry).
   with jump held; nothing wears; the HUD's slot right of the hotbar shows the active accessory and
   a rune's rest. An accessory used in the hand goes to its free slot.
 - **A5.** The buckles (`Inventory::buckles`, `use_buckle`), the move tooltips, the new-move toast
-  (`client/src/ui/hud/accessory_feedback.rs`) and the Codex's Accessories guide.
+  (`crates/client/src/ui/hud/accessory_feedback.rs`) and the Codex's Accessories guide.
 - **A6.** A game's loadout is an `AccessoryLoan` on the inventory (`Inventory::loan`, sent with it):
   `lock_accessories(loadout)` sets the player's own aside, wears the loadout (`loadout_slots`) and
   opens the passive slots it fills whatever the buckles; `unlock_accessories` gives the own back. The
@@ -183,10 +183,10 @@ engine moves (`accessory` in the content registry).
   drag, shift-click, keys, drop, swap), a shift-click or a use in hand finds no slot
   (`accessory_slot_takes`, `Refusal::AccessoriesLocked`), and death keeps them as always; the
   client shows a padlock in each slot's corner and says why in its tooltip. A save holds the
-  player's own (`server/src/world/save.rs`), so the loan lasts while the player is connected. The
+  player's own (`crates/server/src/world/save.rs`), so the loan lasts while the player is connected. The
   mod API: `players::accessories`, `set-accessory`, `lock-accessories`, `unlock-accessories`;
   `clear-inventory` never touches the accessory slots, and `count-item` / `take-item` see them.
   The kit lends `Settings::loadout` at each arrival and start (table in `docs/MINIGAMES.md`); The
   Skyway lends the body with each checkpoint's kit, the École the body on entry and each station's
   gear, the ice axes in place of the knee pads (four passive slots). A pack's items may be
-  accessories (the probe pack's `probe_crampons`, `server/tests/mods_hooks.rs`).
+  accessories (the probe pack's `probe_crampons`, `crates/server/tests/mods_hooks.rs`).

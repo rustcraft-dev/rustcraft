@@ -203,11 +203,11 @@ Lots 2 and 3 only need lot 1, and touch different crates; lot 4 needs both.
 
 Built on `feat/space-rise`, 2026-12-10.
 
-**Mod API** (`crates/modapi/wit/modapi.wit`, world `worldgen`, additions to 0.3.0 listed in
+**Mod API** (`sdk/modapi/wit/modapi.wit`, world `worldgen`, additions to 0.3.0 listed in
 `docs/MODS.md`): `record vault { fade-bottom: s32, void-bottom: s32 }`, `record body { centre:
 block-pos, half: f32, strength: f32, look: block-id }`, `export vault: func() -> option<vault>`
 and `export bodies: func() -> list<body>`, asked once at load after `zones`. SDK
-(`crates/modapi`): `Worldgen::vault(&self) -> Option<Vault>` and `Worldgen::bodies(&self) ->
+(`sdk/modapi`): `Worldgen::vault(&self) -> Option<Vault>` and `Worldgen::bodies(&self) ->
 Vec<Body>`, both empty by default, their glue in `worldgen.rs` and `worldgen!`; `Vault` and
 `Body` re-exported at the crate's root and in the prelude. A pack declares them so:
 
@@ -221,7 +221,7 @@ fn bodies(&self) -> Vec<Body> {
 }
 ```
 
-**Server** (`server/src/mods/worldgen.rs`): `WorldgenPack::{vault, bodies}`, asked in `compile`
+**Server** (`crates/server/src/mods/worldgen.rs`): `WorldgenPack::{vault, bodies}`, asked in `compile`
 after the zones (`ask_vault`, `ask_bodies`) and converted by `vault_of` and `declared_of`, which
 refuse a void not above its fade, a half size not over 0 or over `MOST_BODY_HALF` (1024), a
 strength out of `0..=1` (NaN included), a centre farther than `MOST_BODY_CENTRE` (2²⁴) along an
@@ -233,7 +233,7 @@ them beside the sky wells (`Mods::vault()`, `Mods::declared_bodies()`), and
 the bodies (beside the islets it has, replacing the declared ones it had); `load_generator` and
 the worldgen reload both call it.
 
-**Shared.** `shared::world::Vault { fade_bottom, void_bottom }` (`shared/src/world/vault.rs`):
+**Shared.** `shared::world::Vault { fade_bottom, void_bottom }` (`crates/shared/src/world/vault.rs`):
 `Vault::new(fade, void) -> Option<Vault>` (none unless `void > fade`) and `weight_at(y) -> f32`
 (1 up to `fade_bottom`, 0 from `void_bottom`, linear between with the span taken in integers,
 never rising). `ChunkMap::vault()`, `set_vault(Option<Vault>)` and `world_pull(y) -> Pull` (down,
@@ -250,8 +250,8 @@ so players (`movement::weight_at`, the boots' `keep_hold`), dropped items and ev
 `chunk_boxes_near` see them.
 
 **Login and client.** `AuthRegisterResponse::vault: Option<Vault>` and `bodies:
-Vec<DeclaredBody>` (`shared/src/messages/auth.rs`); the client sets them in
-`client/src/network/setup.rs`: `set_bodies(generation.bodies(seed, noises).with_declared(
+Vec<DeclaredBody>` (`crates/shared/src/messages/auth.rs`); the client sets them in
+`crates/client/src/network/setup.rs`: `set_bodies(generation.bodies(seed, noises).with_declared(
 message.bodies))` and `set_vault(message.vault)`. Later lots read them on the client from
 `ChunkMap::vault()` and `ChunkMap::bodies().declared()`. Protocol:
 `crates/protocol/changes/vault-and-declared-bodies.md`.
@@ -293,7 +293,7 @@ reached no farther up or down than an islet's); `spawning::tests` (no hostile wh
 lightens the world); `mods::worldgen::tests` (a nonsense vault or body is left);
 `simulation::tests` (the probe's vault and body reach the server's map); `mods_worldgen` (the
 first vault of two packs is kept and the bodies of both); `mods_hooks` (the join answer carries
-the vault and the bodies). The probe's worldgen (`server/tests/fixtures/packs/probe`,
+the vault and the bodies). The probe's worldgen (`crates/server/tests/fixtures/packs/probe`,
 `probe_core::Diagonal`) declares a vault (`VAULT`, another in its second build) and one body of
 stone.
 
@@ -380,7 +380,7 @@ fade and the regions start over it; a chunk of the band with no asteroid around 
 with an asteroid is not; the Pâle's heart is solid and the top of its top face regolith (or ice or
 a crystal in a crater); the body's cells are the generated cells but in the craters (bowls cut
 in, rims raised, within `RIM_ABOVE`), around the faces, edges and corners; every crystal faces a
-block that holds it. Server (`server/tests/space_pack.rs`): a world with the pack has its vault
+block that holds it. Server (`crates/server/tests/space_pack.rs`): a world with the pack has its vault
 and the Pâle in its map, whose field pulls onto its top, and the chunks at its top hold blocks,
 regolith among them; along an edge, the blocks are exactly the engine's `Body::holds_cell`.
 `experiences::tests` reads the packs on in `full` from the manifests (`default_enabled`).
@@ -399,7 +399,7 @@ lot 3's light of the Void, from every side, is what lights them.
 ## As built — lot 3 (The look of the Voûte)
 
 Built on `feat/space-rise`, 2026-12-11. All of it is in the client, most under
-`client/src/world/vault_look/`; nothing in `shared/`.
+`crates/client/src/world/vault_look/`; nothing in `crates/shared/`.
 
 **One number.** `VaultRise` (a resource; `vault_look::rise_at(vault, y) = 1 - weight_at(y)`):
 how far up the vault the camera of the world is (the player's, not a portal camera's), 0 up to
@@ -500,7 +500,7 @@ still shows the dark skirt below the horizon, as before this lot.
 
 Built on `feat/space-rise`, 2026-12-11.
 
-**The far impostor** (`client/src/world/vault_look/far_bodies.rs`, `far_bodies.wgsl`). Each
+**The far impostor** (`crates/client/src/world/vault_look/far_bodies.rs`, `far_bodies.wgsl`). Each
 body of `ChunkMap::bodies().declared()` has one entity `FarBody` (spawned when the list changes,
 despawned with it; none without a declared body), its mesh built once at the body's middle: a
 cube of `CELLS` (48) × 48 squares a face pushed onto the superellipsoid of `Body` (exponent 4),
@@ -548,7 +548,7 @@ place; the horizon skirt and the globe's fade read `VaultSky::dip` in place of `
 blue glow of the air now sits on the globe's limb, a thin rim, and black space above it.
 
 **Existing worlds** (`WorldManifest::adopt_new_packs`, called by the server as it loads a world,
-`server/src/init.rs`). A pack its world's experience has on (one of `builtin_experiences`, not
+`crates/server/src/init.rs`). A pack its world's experience has on (one of `builtin_experiences`, not
 the custom one), installed in the data folder, and that the manifest does not list at all, on
 or off, is turned on and listed, in the order the packs load. Listed, it has been seen: a pack a
 player turned off (`PackEntry::enabled = false`, as the packs editor keeps it) stays off, and a

@@ -2,14 +2,14 @@
 
 What the game, its launcher and the servers of the hub tell the hub when the player agreed: every
 crash with what explains it, every stay in a world with its measures. The hub's side (routes,
-limits, retention, admin pages): `hub/README.md`, "Performance telemetry" and "Crash reports".
+limits, retention, admin pages): `apps/hub/README.md`, "Performance telemetry" and "Crash reports".
 
 ## Who agreed
 
 `rc_telemetry::consent`. The choice of a game (Video → "Performance and crash data") is *My
 account*, *On* or *Off*. *My account*, the default, follows the switch of the account page of the
 website (`PUT /v1/account/telemetry`), which the game reads at its start, at a login and every 5
-minutes (`GET /v1/me`, `client/src/perf_report/telemetry/consent.rs`). The choice and the last
+minutes (`GET /v1/me`, `crates/client/src/perf_report/telemetry/consent.rs`). The choice and the last
 answer are in `telemetry.json` of the game folder, so a crash of the start is sent too. A player
 who had turned the performance data on before that file existed stays *On*. Logged out, *My
 account* sends nothing.
@@ -52,16 +52,16 @@ gives the game a tenth of what is left on the card, to see it.
 
 The others:
 
-- **The launcher** (`launcher/src/crash_report.rs`) names the run it starts (`RUSTCRAFT_RUN`) and,
+- **The launcher** (`apps/launcher/src/crash_report.rs`) names the run it starts (`RUSTCRAFT_RUN`) and,
   when it fails, sends its exit code and its output; the hub joins the two. It is all there is for
   a game that could not start.
 - **Android** has no watcher: the next start of the app sends the run (`run::sweep`).
-- **A browser page** sends its panics itself (`sendCrash` of `web/play/index.html`).
-- **A server of the hub** sends each panic from its hook (`server/src/perf/telemetry.rs`).
+- **A browser page** sends its panics itself (`sendCrash` of `apps/web/play/index.html`).
+- **A server of the hub** sends each panic from its hook (`crates/server/src/perf/telemetry.rs`).
 
 ## A stay in a world
 
-`client/src/perf_report/telemetry/`. The first batch goes after 10 s, then one a minute; the whole
+`crates/client/src/perf_report/telemetry/`. The first batch goes after 10 s, then one a minute; the whole
 report goes when a moment struggles and at the end of every stay. A browser page measures nothing.
 
 ## What is left out

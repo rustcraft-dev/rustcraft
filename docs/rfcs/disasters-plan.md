@@ -6,10 +6,10 @@
 
 **Goal:** the three disasters of `docs/rfcs/disasters.md`, playable with `/disaster`.
 
-**Architecture:** pure shared model (`shared/src/world/disasters/`: spec, phases, tornado wind,
+**Architecture:** pure shared model (`crates/shared/src/world/disasters/`: spec, phases, tornado wind,
 cone, shallow water, debris flight, messages) read by both sides; a server director
-(`server/src/world/disasters/`) that steps each disaster at world ticks before the liquids and
-edits the world through a budgeted edit stream; a client (`client/src/world/disasters/`) that
+(`crates/server/src/world/disasters/`) that steps each disaster at world ticks before the liquids and
+edits the world through a budgeted edit stream; a client (`crates/client/src/world/disasters/`) that
 mirrors the active disasters from `rustcraft:disasters` feature messages and draws them
 (volumes pass, flying blocks, local sky, rumble, boss bar, sounds).
 

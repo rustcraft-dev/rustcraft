@@ -18,4 +18,4 @@
 - [ ] A change players or operators can see has its file in `changelog.d/`
 - [ ] A change of the network protocol increments `PROTOCOL_ID` (`crates/protocol/src/lib.rs`)
 - [ ] New texts have their key in every file of `assets/lang/`
-- [ ] The docs that describe what changed are up to date (`README.md`, `docs/`, `hub/README.md`)
+- [ ] The docs that describe what changed are up to date (`README.md`, `docs/`, `apps/hub/README.md`)

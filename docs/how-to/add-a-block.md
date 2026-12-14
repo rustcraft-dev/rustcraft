@@ -61,7 +61,7 @@ error leaves the game with the content it had and tells the operators why.
 
 `name: (en: .., fr: ..)` names it in both languages of the game. What the Codex and the wiki say
 of it is the key `codex.item.<Name>` (PascalCase: `codex.item.Amber`) of `assets/lang/en.ron` and
-`fr.ron`; `bun run data` in `web/wiki/` carries it to the wiki.
+`fr.ron`; `bun run data` in `apps/web/wiki/` carries it to the wiki.
 
 A change players can see adds a fragment to `changelog.d/` ([CONTRIBUTING.md](../../CONTRIBUTING.md#changelog-and-protocol)).
 

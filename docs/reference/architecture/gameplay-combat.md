@@ -48,7 +48,7 @@ left hand of the model and, in first person, in the lower left of the screen.
 ## Combat
 
 A left click on a mob within reach (3 blocks, 5 with the spear) is a blow
-(`server/src/mob/combat.rs`, `interact`): `MobKind::blow_damage(held)` (the weapon's
+(`crates/server/src/mob/combat.rs`, `interact`): `MobKind::blow_damage(held)` (the weapon's
 `attack_damage`, 1 by hand, half again with an axe on a Stumpling), 10 ticks of invulnerability
 (`ServerMob.hurt_ticks`), a knock back of 6 blocks/s away from the player, and the wear of the
 weapon (1 for a sword, 2 for another tool). A hit animal flees for 5 s; a hit hostile takes the
@@ -56,7 +56,7 @@ player as its prey (`hostile::provoke`). A killed mob is removed and drops its l
 (`combat::loot`) as dropped items. The client tints a hurt mob red and plays its hurt sound when
 `ServerMob::damage` rises in the state of a mob (`MobStates`).
 
-The blows have a rhythm (`shared/src/players/melee.rs`). Each `WeaponClass` recharges in its own
+The blows have a rhythm (`crates/shared/src/players/melee.rs`). Each `WeaponClass` recharges in its own
 time (hand 0.4 s, sword 0.5 s, pickaxe, shovel or hoe 0.65 s, spear 0.75 s, axe 1 s); a
 `Recharge` counts it from the inputs alone: every press of the left button is a swing, whatever
 it meets, and so is a full recharge while it stays down; changing the item held starts it again.
@@ -88,7 +88,7 @@ it does a hurt mob (`player/hurt.rs`).
 
 ## Shields, crossbows, throwing axes
 
-The shield (`shared/src/players/shield.rs`) is raised by holding the right button, from the
+The shield (`crates/shared/src/players/shield.rs`) is raised by holding the right button, from the
 selected slot or, as in the other hand, from anywhere in the hotbar while the hand holds a melee
 weapon or nothing (`shield_slot`). `raise_shield` runs with `draw_bow` in the movement: the raise
 (`Player::shield_ms`, up after 250 ms) and the time a knocked-down shield stays down
@@ -110,7 +110,7 @@ three fly as `MobKind::Arrow`; `BowShot::ammo` says what is picked up again.
 
 ## Status effects
 
-`shared/src/players/effects.rs` is the generic system the potions use: an `EffectKind`
+`crates/shared/src/players/effects.rs` is the generic system the potions use: an `EffectKind`
 (poison, burn, slowness, weakness, regeneration, and those of the potions below), a level and the
 ticks left (`Effect`), one at most
 of each kind in `Player::effects` (`StatusEffects::give`: the higher level wins, at the same level
@@ -136,7 +136,7 @@ strength adds 3 points per level to a blow (`StatusEffects::weakened`, which wea
 
 ## Alchemy
 
-`shared/src/world/alchemy.rs` holds the rules. The alembic (`BlockId::Alembic`) holds a `Furnace`
+`crates/shared/src/world/alchemy.rs` holds the rules. The alembic (`BlockId::Alembic`) holds a `Furnace`
 as a furnace does (`BlockId::holds_furnace`): placed, broken, saved in the furnace files, opened by
 `InventoryAction::OpenFurnace` into the same three slots. `Furnace::tick_as(Station::Alembic)`
 ticks it by the furnace's rules of fuel, but every `DISTILL_TICKS` (15 s) turns the vial in its
@@ -167,19 +167,19 @@ The numbers of every kind of mob are content: `assets/content/rustcraft/mobs.ron
 of `MobKind` its health, size, walking speed, hunt and strike, experience, whether it is
 tameable and what it eats, its drops, and its model, the clips of the model, the lift of its box
 above the model and the folder of its sounds; they are read into `Content::mobs`
-(`shared/src/content/mobs.rs`), which the getters of `MobKind` read, and reloaded with the rest
+(`crates/shared/src/content/mobs.rs`), which the getters of `MobKind` read, and reloaded with the rest
 of the content: after `/reload` the mobs hunt, strike, walk and drop by the new numbers, and a
 mob keeps the damage it took against its new health. Every 20 ticks `fit_boxes_system`
-(`server/src/mob/mod.rs`) gives each mob but the projectiles the box of its kind
+(`crates/server/src/mob/mod.rs`) gives each mob but the projectiles the box of its kind
 (`ServerMob::fit_kind_box`: `MobKind::size`, halved for a young one), on its feet, once that box
 is free of blocks in loaded chunks; until then it keeps its own. So a size edited in the files,
 or a mob saved with the box of an older tuning, comes to agree with what the client draws and
 rides by. What a kind is and does (`is_hostile`, `is_villager`,
-`inflicted_effect`, the AI of `server/src/mob/`) and the spawn rules stay Rust: a new kind of
+`inflicted_effect`, the AI of `crates/server/src/mob/`) and the spawn rules stay Rust: a new kind of
 the engine is still an enum variant. A pack defines kinds of its own in its files
 (`MobKind::Pack`, [Mods](content-and-mods.md#mods)), which do what its mod tells them.
 
-The rules are shared (`shared/src/world/hostiles.rs`): `MobKind::hunt` (sight, forget distance,
+The rules are shared (`crates/shared/src/world/hostiles.rs`): `MobKind::hunt` (sight, forget distance,
 speed) and `strike` (damage, reach, cooldown, knock back), `is_prey` (a living survival player),
 `line_of_sight`, `is_dark`, `spawn_kind` and `pack_size`. `hostile_spawning_system`
 (`mob/spawning.rs`) removes every hostile and ember of a peaceful world (`/difficulty`, saved in
@@ -228,18 +228,18 @@ chunks of a village, as a player comes near (`mob/birth.rs`), one per house (`Pi
 villages of a world already generated get none. They are
 saved with the mobs, with what they remember (`ServerMob::villager`: their home and what they
 sold), never despawn, are never hurt, and the hostiles ignore them. By day they walk about their
-home, at night they go into it, along routes of cells (`server/src/mob/villager.rs`,
+home, at night they go into it, along routes of cells (`crates/server/src/mob/villager.rs`,
 `find_route`, A* over a bounded number of cells); no door stops them (`collides_at`). One from a
 spawn egg lives where it first stood. Each trade has a voice of its own, heard now and then and as a trade opens.
 
-The offers are a table both sides know (`shared/src/world/trade.rs`), against `Coin`s, which
+The offers are a table both sides know (`crates/shared/src/world/trade.rs`), against `Coin`s, which
 players earn by selling; the stock of each offer is renewed at sunrise (`market_day`). A press
 of the right button on a villager opens a trade (`combat::interact` into `Trades`). `trade_system`
 checks and makes the trades asked (`Trade`), sends `TradeUpdate` with what is left when it
 changes, holds the villagers trading, and ends the trade of a player farther than
 `TRADE_DISTANCE`, dead or gone. The client predicts no trade: the inventory of the next
 `PlayerUpdate` shows it. It draws the offers in the inventory panel
-(`client/src/ui/hud/inventory/trade.rs`), and sends `EndTrade` when the panel closes. The
+(`crates/client/src/ui/hud/inventory/trade.rs`), and sends `EndTrade` when the panel closes. The
 directions a cartographer sells are searched on the generation pool
 (`Locator::start_directions`) and come in the chat, with the rumour of the nearest great
 structure within 2048 blocks; a world without dungeons sells none.

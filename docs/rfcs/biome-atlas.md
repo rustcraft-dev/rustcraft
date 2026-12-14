@@ -38,7 +38,7 @@ sound, a signature animal, a reason to go there, and caves of its own.
    While the waves land, the Atlas set changes: a world created on an intermediate Atlas may show
    seams later. That is accepted during development.
 2. **The Atlas biomes are data**, in `assets/content/rustcraft/biomes.ron`, read with the rest of
-   the content (`shared/src/content`), checked by `just check-content`, named by keys, blocks and
+   the content (`crates/shared/src/content`), checked by `just check-content`, named by keys, blocks and
    mobs by their content names. A pack may add a `biomes.ron` of its own, or change a biome of the
    base game, which is how mods get biomes.
 3. **60 plausible biomes, 6 rare ones** (geysers, cherry grove, salt flat, petrified forest,
@@ -70,20 +70,20 @@ sound, a signature animal, a reason to go there, and caves of its own.
   today's biomes (AGENTS.md, Writing tests).
 - **Measured.** Each wave ends with a review map of seed 42 (`tools/dev/worldgen_preview.py`, the
   shares of each biome) and, for the waves that touch the column, the server bench
-  (`server/src/world/bench.rs`).
+  (`crates/server/src/world/bench.rs`).
 
 ## The engine sockets
 
 | Socket | What changes | Where today | Wave |
 |---|---|---|---|
-| Biome sets | Classic (Rust, frozen) and Atlas (`biomes.ron`, packs) | `shared/src/world/biome/vanilla.rs`, `server/src/init.rs` | 0 |
-| Trees as data | `Tree::Shape(key)` beside the Classic shapes; `TreeShape` (trunk, branches, crown, wood) in the data; one generator | `server/src/world/generation.rs` (`tree_blocks`…) | 0 |
+| Biome sets | Classic (Rust, frozen) and Atlas (`biomes.ron`, packs) | `crates/shared/src/world/biome/vanilla.rs`, `crates/server/src/init.rs` | 0 |
+| Trees as data | `Tree::Shape(key)` beside the Classic shapes; `TreeShape` (trunk, branches, crown, wood) in the data; one generator | `crates/server/src/world/generation.rs` (`tree_blocks`…) | 0 |
 | Ground strata | `Ground` gains patches (noise-picked alternates), strata, a slope cover, bands by height | `ground_blocks`, `terrain_block` | 0 |
-| Look v2 | `BiomeLook` gains water colour, fog, sky tint, particles, ambience; the client blends them per column like the colour maps | `client/src/world/rendering/climate.rs` | 0 (pipe), 1 (values) |
+| Look v2 | `BiomeLook` gains water colour, fog, sky tint, particles, ambience; the client blends them per column like the colour maps | `crates/client/src/world/rendering/climate.rs` | 0 (pipe), 1 (values) |
 | Altitude by climate | each family its own `altitude_variants`; the snow line follows the temperature | `land_biome()`, `SNOW_LINE` | 2 |
-| Relief | a relief profile per biome (amplitude, terraces, plateau, dunes, spires, cliffs) blended by climate weights on the `CLIMATE_CELL` grid | `shared/src/world/terrain.rs` | 2 |
+| Relief | a relief profile per biome (amplitude, terraces, plateau, dunes, spires, cliffs) blended by climate weights on the `CLIMATE_CELL` grid | `crates/shared/src/world/terrain.rs` | 2 |
 | Seas and coasts | the seas read the temperature; border rules between land and sea (beach, cliffs, mangrove, fjord) | `sea()`, `LAND_AXES` | 3 |
-| Underground biomes | cave biomes in the registry on the `depth` axis, chosen with the biome above | `server/src/world/generation/caverns.rs` | 4 |
+| Underground biomes | cave biomes in the registry on the `depth` axis, chosen with the biome above | `crates/server/src/world/generation/caverns.rs` | 4 |
 | Rare biomes | priority and weirdness | `Biomes::pick` | 5 |
 | Fauna and villages | herds, signature animals, `VillageStyle` from 4 to 9 | `herds`, `generation/village` | 5 |
 | Pack biomes | a pack's `biomes.ron` adds or changes biomes | content loader | 0 (loader), 5 (docs, example) |

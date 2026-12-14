@@ -25,9 +25,9 @@ effort figure below is an estimate from reading the code, not a measurement.
    frozen list of today's 280 names.
 6. **Server is authoritative**: it watches the files (`notify`), validates, swaps, and sends
    the whole content snapshot at join and on each reload — the same pattern `biomes:
-   Vec<BiomeDef>` already uses in `AuthRegisterResponse` (`shared/src/messages/auth.rs:57-58`).
+   Vec<BiomeDef>` already uses in `AuthRegisterResponse` (`crates/shared/src/messages/auth.rs:57-58`).
    The client rebuilds the texture array and `BlockLooks`, then calls the existing
-   `respawn_every_group` (`client/src/world/rendering/render.rs:915`).
+   `respawn_every_group` (`crates/client/src/world/rendering/render.rs:915`).
 7. **Behaviour stays Rust**, attached by a `behaviour` enum and tags in the data. `MobKind`
    stays an enum; only mob stats, models, clips and drops move to data.
 
@@ -41,40 +41,40 @@ A brand-new block with no Rust change needs lots 0-5 (about 13 days).
 
 ### 1.1 Current state
 
-- `BlockId` is a fieldless enum of 280 variants (`shared/src/world/blocks.rs:25`), `ALL` at
+- `BlockId` is a fieldless enum of 280 variants (`crates/shared/src/world/blocks.rs:25`), `ALL` at
   `:547`. Every property is a `match` in `impl BlockId` (`:545-1570`): `get_hitbox` `:910`,
   `get_ray_hitbox` `:976`, `get_break_time` `:1051`, `is_mined_faster_by` `:1170`,
   `get_required_tool` `:1270`, `get_drop_table` `:1336`, `is_usable` `:1454`,
   `get_visibility` `:1479`, `light_opacity` `:1549`, `light_emission` `:1559`.
-- Most of them first call `self.palette()` (`shared/src/world/palette.rs:443`, a ~190-line
+- Most of them first call `self.palette()` (`crates/shared/src/world/palette.rs:443`, a ~190-line
   match returning `Palette { form, base, item }`), then fall back to the plain match. So a
   property read today is one or two jump tables plus, for palette blocks, a recursive call on
   `base`.
 - The hot loops already amortise by *kind*, not by cell, because chunks are paletted
-  (`shared/src/world/chunk.rs:45`, at most 256 kinds):
+  (`crates/shared/src/world/chunk.rs:45`, at most 256 kinds):
   - Lighting: `chunk.map_cells(opacity)` / `map_cells(emission)`
-    (`client/src/world/rendering/lighting.rs:333-336`, `:540`) — the closure runs once per
+    (`crates/client/src/world/rendering/lighting.rs:333-336`, `:540`) — the closure runs once per
     kind (`chunk.rs:189-197`).
   - Meshing: `chunk.map_cells(|block| block.map(kind))`
-    (`client/src/world/rendering/meshing.rs:291`), `kind` = `(id, get_visibility())` (`:270-273`).
+    (`crates/client/src/world/rendering/meshing.rs:291`), `kind` = `(id, get_visibility())` (`:270-273`).
     Per visible block it reads `looks.get(block.id)`, already a dense `Vec` indexed by
     `id as usize` (`meshing.rs:381-401`).
-  - Server simulation scan: `chunk.may_hold(...)` (`server/src/world/simulation.rs:102`).
+  - Server simulation scan: `chunk.may_hold(...)` (`crates/server/src/world/simulation.rs:102`).
 - Per-cell reads exist only in low-volume paths: collisions
-  (`shared/src/world/chunk_map.rs:314`, `:334`, `:353`, `:371` — a dozen cells per entity per
-  tick), raycast (`shared/src/world/raycast.rs`, 3 call sites), mob path/behaviour
-  (`server/src/mob/*.rs`, ~15 call sites), worldgen (`server/src/world/generation.rs`, 2
+  (`crates/shared/src/world/chunk_map.rs:314`, `:334`, `:353`, `:371` — a dozen cells per entity per
+  tick), raycast (`crates/shared/src/world/raycast.rs`, 3 call sites), mob path/behaviour
+  (`crates/server/src/mob/*.rs`, ~15 call sites), worldgen (`crates/server/src/world/generation.rs`, 2
   property reads; it mostly *writes* named blocks).
 
 Outside `blocks.rs`/`palette.rs` there are ~70 property call sites in ~35 files. None takes a
 registry parameter, and several run on worker threads (mesh tasks, generation pool
-`server/src/world/pool.rs`). Threading a `&Registry` through all of them would be the single
+`crates/server/src/world/pool.rs`). Threading a `&Registry` through all of them would be the single
 largest cost of the project, for no gain.
 
 ### 1.2 The table
 
 ```rust
-// shared/src/content/mod.rs
+// crates/shared/src/content/mod.rs
 pub struct Content {
     pub generation: u32,
     pub blocks: Vec<BlockProps>,          // index = BlockId number
@@ -120,8 +120,8 @@ impl BlockId {
 - **Expected cost**: against a jump-table match, the table read is the same order (one
   bounds-checked load); for palette blocks it removes the `palette()` double dispatch. I expect
   no measurable change in meshing or lighting because those call per kind. This must be
-  confirmed with the existing benches (`client/src/world/rendering/bench.rs`,
-  `server/src/world/bench.rs`) in lot 1 — it is an expectation, not a result.
+  confirmed with the existing benches (`crates/client/src/world/rendering/bench.rs`,
+  `crates/server/src/world/bench.rs`) in lot 1 — it is an expectation, not a result.
 - A function that reads several properties in a loop should take `let c = content();` once so
   that one reload cannot be observed half-way through a mesh.
 - `BlockLooks::get` (`meshing.rs:400`) must become bounds-safe (unknown number → the Debug
@@ -147,7 +147,7 @@ This is the PoC's macro (`origin/poc/mod-blocks-and-recipes:shared/src/world/blo
   existing `match id { BlockId::Water | BlockId::Lava => .. }` compiles. What is lost is
   exhaustiveness checking; nearly every property match already ends in `_ =>`. The compiler
   will flag the few exhaustive ones (missing wildcard), which is the worklist.
-- `id as usize` stops compiling: `client/src/i18n.rs:191`, `meshing.rs:401`, `:545` →
+- `id as usize` stops compiling: `crates/client/src/i18n.rs:191`, `meshing.rs:401`, `:545` →
   `id.index()`.
 - Load **fails** if a name of `ENGINE_NAMES` has no definition in the files: the engine can
   never hold a dangling const. This is the safety that replaces the enum.
@@ -169,20 +169,20 @@ This is the PoC's macro (`origin/poc/mod-blocks-and-recipes:shared/src/world/blo
 | usable, replaceable, tall, glass, container, soil list, sapling | `blocks.rs:841-888`, `:1454`, `:1475` |
 | shape + base + item of palette blocks | `palette.rs:443` (`Palette`, `:53`) |
 | pairs: open/shut, door top, hardened powder | `palette.rs:630-720` |
-| face textures, tint, sway | `client/src/world/rendering/voxel.rs:195-355` |
-| break/step sounds, minimap colour | `client/src/audio/sounds.rs:38`, `client/src/ui/hud/minimap/colors.rs` |
+| face textures, tint, sway | `crates/client/src/world/rendering/voxel.rs:195-355` |
+| break/step sounds, minimap colour | `crates/client/src/audio/sounds.rs:38`, `crates/client/src/ui/hud/minimap/colors.rs` |
 | item stack size, damage, food, tool, durability, category, block placed | `items.rs:798-1370` |
 | recipes, smelting, fuel | `crafting.rs:84-420`, `furnace.rs:40-130` |
-| mob health, size, hunt, strike, food, model, clips | `mobs.rs:133-300`, `hostiles.rs:96-205`, `client/src/mob/models.rs:53-130` |
+| mob health, size, hunt, strike, food, model, clips | `mobs.rs:133-300`, `hostiles.rs:96-205`, `crates/client/src/mob/models.rs:53-130` |
 
 | Behaviour (stays Rust, selected by data) | Where |
 |---|---|
-| liquids | `shared/src/world/liquid.rs`, `server/src/world/flow.rs` |
-| fire spread, burning | `shared/src/world/fire.rs` |
-| growth stepping (the *stages* are data links) | `shared/src/world/growth.rs` |
+| liquids | `crates/shared/src/world/liquid.rs`, `crates/server/src/world/flow.rs` |
+| fire spread, burning | `crates/shared/src/world/fire.rs` |
+| growth stepping (the *stages* are data links) | `crates/shared/src/world/growth.rs` |
 | furnace tick, containers, signs, bedroll, anvil, engraving | `furnace.rs`, `container.rs`, `anvil.rs`, … |
 | door halves, toggling, fence/wall/pane connection | `palette.rs:630-700`, `blocks.rs:890` |
-| portals, mob AI, worldgen algorithms | `portal.rs`, `server/src/mob/`, `server/src/world/generation/` |
+| portals, mob AI, worldgen algorithms | `portal.rs`, `crates/server/src/mob/`, `crates/server/src/world/generation/` |
 
 The attachment is a closed Rust enum named in the data, plus open tags:
 
@@ -308,28 +308,28 @@ stats, model table and clip table no longer need match arms in three crates.
 
 - `world.ron` (or a sibling `ids.ron`) gains `block_names: Vec<String>` and `item_names:
   Vec<String>`: position = saved number.
-- Chunk files keep their encoding (bincode + lz4, `shared/src/codec.rs`, regions in
-  `server/src/world/chunk_files.rs`). After decoding, `chunk.remap(&saved_to_runtime)`
+- Chunk files keep their encoding (bincode + lz4, `crates/shared/src/codec.rs`, regions in
+  `crates/server/src/world/chunk_files.rs`). After decoding, `chunk.remap(&saved_to_runtime)`
   rewrites only the chunk's palette entries (`chunk.rs:45`, ≤256) — O(kinds), skipped when the
   table is the identity. Before encoding, the inverse. Unknown runtime ids met while saving
   are appended to the world's list.
-- Container and furnace files (`server/src/world/container_files.rs:107-114`, bincode) get the
+- Container and furnace files (`crates/server/src/world/container_files.rs:107-114`, bincode) get the
   same remap for `ItemId`. Player files and `world.ron` are RON: `BlockId`/`ItemId` serialise
   as their name when `is_human_readable()` (as the PoC does), so they need no table.
 - **Migration**: a world with no list is read with `LEGACY_BLOCK_NAMES` / `LEGACY_ITEM_NAMES`,
   the frozen 280 / 361 names in today's enum order (generated once from `BlockId::ALL`
   `blocks.rs:547` and `ItemId::ALL`, and pinned by the existing `block_encoding_is_pinned`
   test, `blocks.rs:1765`, which becomes "the legacy list never changes"). No chunk is
-  rewritten. `FORMAT_VERSION` goes 5 → 6 (`server/src/world/format.rs:33`) because an older
+  rewritten. `FORMAT_VERSION` goes 5 → 6 (`crates/server/src/world/format.rs:33`) because an older
   build would misread a world with data blocks; the reader accepts `2..=6`
   (`load_from_file.rs:156`).
 
 ### 3.3 Network
 
-- `AuthRegisterResponse` (`shared/src/messages/auth.rs:42`) gains `content: ContentSnapshot`:
+- `AuthRegisterResponse` (`crates/shared/src/messages/auth.rs:42`) gains `content: ContentSnapshot`:
   the names in runtime order plus every definition. Size estimate: a few hundred definitions
   of ~100-200 bytes, well under the 64 MiB decode bound (`codec.rs:31`) and small after lz4;
-  to be checked against the auth channel's limits (`shared/src/channels.rs`).
+  to be checked against the auth channel's limits (`crates/shared/src/channels.rs`).
 - The client **adopts the server's numbering** for everything above its engine list, and
   **verifies** that the first E names equal its own `ENGINE_NAMES`. A mismatch is refused with
   the first differing name in the message. No remap on the wire.
@@ -356,7 +356,7 @@ stats, model table and clip table no longer need match arms in three crates.
 ### 4.1 Server
 
 1. A `notify` watcher thread (debounced ~200 ms) on `assets/content/` sends "changed" over a
-   channel. The server is `MinimalPlugins` with no asset server (`server/src/init.rs:190`),
+   channel. The server is `MinimalPlugins` with no asset server (`crates/server/src/init.rs:190`),
    so `notify` directly is simpler than adding `AssetPlugin`. A `/reload` chat command does
    the same by hand.
 2. A system reads all files, expands families, resolves names against the **current** runtime
@@ -367,9 +367,9 @@ stats, model table and clip table no longer need match arms in three crates.
    message to the players. On success: `install(new)`, generation + 1, then
    `ServerToClientMessage::Content(ContentSnapshot)` on a reliable channel.
 4. Server state to refresh: scheduled ticks and growth entries whose block lost its behaviour
-   (`shared/src/world/ticks.rs`, `growth.rs`); `Furnace` instances if smelting changed (they
+   (`crates/shared/src/world/ticks.rs`, `growth.rs`); `Furnace` instances if smelting changed (they
    re-evaluate on their next tick, `furnace.rs:160`); the Luau layer's name lookup
-   (`server/src/mods.rs:185-190` resolves through `ItemId::from_name`, so it follows
+   (`crates/server/src/mods.rs:185-190` resolves through `ItemId::from_name`, so it follows
    automatically). Recipes stop being a `OnceLock` (`crafting.rs:415-418`) and live in
    `Content`.
 
@@ -387,10 +387,10 @@ On `Content` (and at join):
 3. `respawn_every_group` (`render.rs:915`, today bound to the `ReloadChunks` debug key,
    `:908`) remeshes everything; lighting is recomputed by the mesh jobs, so a changed
    `light`/`look` shows.
-4. Caches to make reloadable: `item_names()` `OnceLock` (`client/src/i18n.rs:91-104`); the
-   item browser catalog (`client/src/ui/hud/item_browser/catalog.rs`); block item meshes
+4. Caches to make reloadable: `item_names()` `OnceLock` (`crates/client/src/i18n.rs:91-104`); the
+   item browser catalog (`crates/client/src/ui/hud/item_browser/catalog.rs`); block item meshes
    (`meshing.rs:230`); held-item and dropped-item visuals; minimap colours
-   (`client/src/ui/hud/minimap/colors.rs`); per-block sounds (`client/src/audio/sounds.rs:38`).
+   (`crates/client/src/ui/hud/minimap/colors.rs`); per-block sounds (`crates/client/src/audio/sounds.rs:38`).
    A `ContentGeneration(u32)` resource, changed on install, is what these systems watch
    (`resource_changed`).
 5. **Textures** are client files, not registry data: enable Bevy's `file_watcher` feature (it
@@ -403,7 +403,7 @@ A property-only reload (hardness, drops, recipe) needs no remesh: skip steps 2-3
 
 ### 4.3 Solo mode
 
-The solo server is a thread of the client process (`client/src/network/setup.rs:221`,
+The solo server is a thread of the client process (`crates/client/src/network/setup.rs:221`,
 `LocalServerHandle`; joined in `cleanup.rs:258`). With a process-global snapshot the two
 sides share it. Consequences, all acceptable but they must be written down:
 
@@ -417,7 +417,7 @@ sides share it. Consequences, all acceptable but they must be written down:
   session must key on the generation.
 - A client that leaves a solo world and joins a remote server installs the remote snapshot
   over the local one: correct, since the local server has stopped (`join_local_server`).
-- Tests run many "servers" and "clients" in one process (`client/src/e2e/`). They must all
+- Tests run many "servers" and "clients" in one process (`crates/client/src/e2e/`). They must all
   use the default content, and tests of reloading must work on `Content` values
   (`Content::load(dir) -> Result<Content>`, pure) instead of installing globally. One
   dedicated e2e test, serialised, covers the real install path.
@@ -444,7 +444,7 @@ session on this repo, including tests; they are judgment calls, not measurements
 | 2 | **Override files + live reload.** `assets/content/rustcraft/*.ron` may override pure-data fields of existing blocks/items by name. Server watcher, validation, `Content` message at join and on change, client install + selective remesh, `/reload`. | 2-2.5 | `PROTOCOL_ID` +1 (last content-driven bump) | **Edit hardness / light / drops / tools in a file, see it without restart** |
 | 3 | **Files become the source for block and item data.** A one-shot dump writes the full files from `builtin()`; a test asserts files == builtin; then delete the match arms (`blocks.rs` ~1000 lines, `items.rs` ~600). `Behaviour` enum and flags introduced here. Face textures / tint / sway from `voxel.rs:195-355` move to `look`. | 3 | none | Agents edit data, not matches, for existing-shaped content |
 | 4 | **`BlockId(u16)`** with `engine_blocks!` consts; `index()`; name serde in RON; world name list + chunk palette remap; legacy list; join name check. Data-only blocks become possible (placed by commands, worldgen, Luau). | 3 | `FORMAT_VERSION` 6; `PROTOCOL_ID` +1 | New block with no Rust (no item yet) |
-| 5 | **`ItemId(u16)`**, same treatment; implicit item per block; container / furnace file remap; item browser and i18n by table; remove the `"… / 361"` literals (`client/src/ui/hud/item_browser/display.rs:875-995`, `client/src/e2e/item_browser.rs:168-422`). | 3 | `PROTOCOL_ID` +1 | **New placeable, craftable-later block from a file, live** |
+| 5 | **`ItemId(u16)`**, same treatment; implicit item per block; container / furnace file remap; item browser and i18n by table; remove the `"… / 361"` literals (`crates/client/src/ui/hud/item_browser/display.rs:875-995`, `crates/client/src/e2e/item_browser.rs:168-422`). | 3 | `PROTOCOL_ID` +1 | **New placeable, craftable-later block from a file, live** |
 | 6 | **Recipes, smelting, fuel in data**, reloadable; tags. Replaces `RECIPES`, the `OnceLock` and the furnace matches. | 2 | none | Recipes edited live |
 | 7 | **Families**: template expansion; convert `palette.rs` (1326 lines) and `palette_recipes`; shrink the engine lists to the names Rust really uses (113 blocks / 134 items today). | 2 | none | A new wood / rock / colour = one word + textures |
 | 8 | **Mob data**: stats, hunt, strike, drops, model, clips, sounds in `mobs.ron`; `MobKind` stays. | 2 | none | Mob tuning live; fewer files per new mob |
@@ -480,8 +480,8 @@ Compared with going straight to `BlockId(u16)` as the PoC did:
 | **Hot-path regression** | Every property read gains an atomic load | Hot loops are per kind (1.1); hoist `content()`; run both bench suites in lot 1 before merging. Unverified until then. |
 | **Global state in tests** | One process hosts many test worlds; a test installing content would poison others | Tests never install; reload logic is pure on `Content` values; one serialised e2e for the install path |
 | **Loss of exhaustive matches** | After lot 4 a new block is silently handled by `_ =>` | By then defaults live in data, where "unspecified" is explicit and validated; behaviour tests go through `Behaviour`, which *is* an exhaustive enum |
-| **Worldgen determinism** | Generation reads properties (`generation.rs`, 2 sites) and writes ids; data-block numbers depend on load order | Sorted-name numbering; never hash or order by number in generation; `worldgen_dump` (`server/examples/worldgen_dump.rs`) compares names, not numbers. Editing a property legitimately changes chunks generated afterwards. |
-| **Goldens / pinned tests** | 38 UI goldens (`client/tests/golden/`), item-count literals, 58 uses of `::ALL`, encoding pin tests | Lots 1-3 change no value, so goldens must stay byte-identical — that is the acceptance test. `ALL` becomes `BlockId::all()` (iterator over the table) in lots 4/5. |
+| **Worldgen determinism** | Generation reads properties (`generation.rs`, 2 sites) and writes ids; data-block numbers depend on load order | Sorted-name numbering; never hash or order by number in generation; `worldgen_dump` (`crates/server/examples/worldgen_dump.rs`) compares names, not numbers. Editing a property legitimately changes chunks generated afterwards. |
+| **Goldens / pinned tests** | 38 UI goldens (`crates/client/tests/golden/`), item-count literals, 58 uses of `::ALL`, encoding pin tests | Lots 1-3 change no value, so goldens must stay byte-identical — that is the acceptance test. `ALL` becomes `BlockId::all()` (iterator over the table) in lots 4/5. |
 | **The ~7000 references** | 2973 `BlockId::X`, 3885 `ItemId::X` | Spelling preserved by assoc consts; only `as usize` (3 sites) and exhaustive matches need edits. About 3500 of the references sit in the five definitional files (`blocks.rs`, `palette.rs`, `items.rs`, `crafting.rs`, `furnace.rs`) that lots 3, 6 and 7 largely delete. |
 | **Half-applied reload** | A file saved mid-edit, or a reference to a block deleted in the same edit | Debounce; validate the whole set; all-or-nothing install; keep last good snapshot |
 | **Remote clients lack textures** of server-only data blocks | Textures are client files | Out of scope: such a block draws as Debug. Solo and same-checkout play (the development loop) are unaffected. Asset download is a later feature. |
@@ -494,7 +494,7 @@ Compared with going straight to `BlockId(u16)` as the PoC did:
 | Feature | Today | After |
 |---|---|---|
 | **Jungle wood** (`b47456a9`: logs, planks, leaves, recipes) | 29 files; Rust in 12: `blocks.rs`, `items.rs`, `crafting.rs`, `voxel.rs`, `sounds.rs`, item browser (3), `commands.rs`, `constants.rs`, `worldgen_dump.rs`, e2e; + `PROTOCOL_ID`, counts in tests, 2 lang files | `assets/content/rustcraft/jungle.ron` + PNGs. No Rust, no protocol bump, no count to fix, no rebuild. Rebase conflicts: none (new file). |
-| **Palette** (`0f283217`) | 208 files, +3714 lines, 2804 in `shared/src`; 30 non-image files | `palette.ron` with three families (order of 150 lines) + the 177 PNGs + `generate_palette.py`. The signs-on-screen part of that commit stays Rust. |
+| **Palette** (`0f283217`) | 208 files, +3714 lines, 2804 in `crates/shared/src`; 30 non-image files | `palette.ron` with three families (order of 150 lines) + the 177 PNGs + `generate_palette.py`. The signs-on-screen part of that commit stays Rust. |
 | **Horses + boats** (`1932a822`, 50 files) | enum variant + matches in `mobs.rs`, `hostiles.rs`, `models.rs`, `sounds.rs`, i18n | Riding/rowing logic stays Rust; stats, models, clips, sounds, drops go in `mobs.ron`. Rough guess: a third fewer files. |
 | **Tuning** (hardness, light, drop rates, recipe) | edit Rust, rebuild 3 crates, restart, walk back | save the file; visible in the running game |
 | **Rebase of a content branch** (38 min measured for jungle) | renumber append-only ids, `PROTOCOL_ID`, counts | nothing to renumber; names do not collide |

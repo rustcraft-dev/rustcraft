@@ -39,13 +39,13 @@ by hand stay `--auth offline` by default (today's behaviour).
 ```
 Cargo.toml                 game workspace: shared, client, server, crates/protocol; exclude = ["hub"]
 crates/protocol/           rustcraft-protocol: no Bevy
-hub/                       separate cargo workspace and Cargo.lock
+apps/hub/                       separate cargo workspace and Cargo.lock
   Cargo.toml               [workspace] members = [".", "agent-protocol", "probe", "realm-agent"]
   migrations/              sqlx migrations, applied at start
   src/                     binary rustcraft-hub (subcommands `serve`, `admin …`)
   realm-agent/             binary rustcraft-realm-agent
   probe/                   binary rustcraft-probe, run on the machine by systemd (read only)
-  deploy/                  the machine's scripts and systemd units (updater, backups, probe, firewall)
+  ops/                  the machine's scripts and systemd units (updater, backups, probe, firewall)
   Dockerfile               targets `hub`, `realm-agent` and `probe` (the binary alone, for
                            `--output`), build context = repository root
   compose.yaml, realm-agent.example.toml, README.md
@@ -53,12 +53,12 @@ hub/                       separate cargo workspace and Cargo.lock
 
 - The hub uses **the repository's pinned nightly toolchain** (`rust-toolchain.toml` at the
   root): the root `.cargo/config.toml` uses nightly-only options and cargo applies it to
-  `hub/` too. It is still a separate project: its own workspace, lockfile and CI job.
+  `apps/hub/` too. It is still a separate project: its own workspace, lockfile and CI job.
 - `rustcraft-protocol` holds what the game and the hub share, with no Bevy dependency:
   - `identity`: `Certificate`, `SignedCertificate`, signing and verification, the join
     signature, key encodings.
   - `api`: the JSON request and response types of the hub API, and the error codes.
-  - `status`: the status packet codec, **moved from `shared/src/status.rs`** (re-exported by
+  - `status`: the status packet codec, **moved from `crates/shared/src/status.rs`** (re-exported by
     `shared` so the game's code does not change).
   - `DEFAULT_HUB = "https://hub.rustcraft.dev"`.
 
@@ -190,14 +190,14 @@ JSON over HTTPS. Errors: `{"error": "<code>", "message": "<English sentence>"}` 
 | `POST /v1/network/warnings/delivered` | a server of the network (realm token) | `{ids}`: the warnings of its config (`warnings`, those of its players connected) it showed to their players |
 
 A **moderator** logs in to the web admin, reads the Pulse, the official server and the players,
-and sanctions players; everything else under `/v1/admin` answers it 403 (see `hub/README.md`).
+and sanctions players; everything else under `/v1/admin` answers it 403 (see `apps/hub/README.md`).
 A `/report` of a server of the network carries the last 20 lines of its chat (`ReportRequest.chat`,
 optional, cut by `chat_extract`), which the moderators read around the report.
 
 Admin is the CLI, `rustcraft-hub admin grant <user> <host [--realms N]|admin|moderator>`, `revoke <user> host`,
 `suspend <user> --reason`, `unsuspend <user>`, `reset-password <user>` (prints a temporary
 password), `realms`, `users`, and the web admin under `/admin/` with its API under `/v1/admin`
-(see `hub/README.md`).
+(see `apps/hub/README.md`).
 
 ## Game changes
 

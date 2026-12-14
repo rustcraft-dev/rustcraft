@@ -25,7 +25,7 @@ them at once.
   - Its ghosts and records are its own: the courses are named `skyway-00`, … . A Skyway time
     is never compared with a Maze time.
   - The race bookkeeping is shared with The Maze rather than copied, where that can be done
-    without changing The Maze. The Maze's tests (`server/tests/course_pack.rs`, the native tests
+    without changing The Maze. The Maze's tests (`crates/server/tests/course_pack.rs`, the native tests
     of `games/course/mod`) stay green.
 - **Four sections, one move each.** Each section has a normal line, in its colour, and an expert
   line, in purple (`purple_concrete`), as in The Maze.
@@ -286,7 +286,7 @@ The lots run one at a time on `feat/skyway`, and the branch is rebased onto main
 ### Lot 3
 
 - **The reference runs.** `games/skyway/runs/<module>.ron` holds two scripted runs per
-  module, `normal` and `expert`: 24 runs. `server/tests/skyway_runs.rs` replays them.
+  module, `normal` and `expert`: 24 runs. `crates/server/tests/skyway_runs.rs` replays them.
   - A run is a list of steps, `(ticks: N, keys: "W R", look: (yaw, pitch), slot: S, on: "block")`.
     Each step holds its keys for N inputs of 16 ms: `W`/`S`/`A`/`D` move, `R` sprints, `J` jumps
     (its press opens the wings in the air, or flaps), `C` sneaks (a slide out of a sprint), `U`
@@ -475,7 +475,7 @@ The lots run one at a time on `feat/skyway`, and the branch is rebased onto main
     - the gear taken back on the plaza;
     - the gate queuing `skyway`.
 - **Docs.**
-  - The Codex guide `assets/codex/guides/skyway.{en,fr}.md`, listed in `shared/src/codex/guides.rs`
+  - The Codex guide `assets/codex/guides/skyway.{en,fr}.md`, listed in `crates/shared/src/codex/guides.rs`
     and in the wiki's nav (`/guides/skyway`, rendered from the export like every guide; the wiki
     has no page per mini-game).
   - The Skyway's section in `docs/MINIGAMES.md`: the pack, the modules and the runs, the month,
@@ -608,11 +608,11 @@ air), or a `ZipHook` leaving from it.
 ### Tests and pictures
 
 - The native tests of `common` check every module's feats against the physics and its map
-  against its file; `server/tests/skyway_runs.rs` replays the 13 stages' runs and their needs;
-  `server/tests/skyway_pack.rs`'s
+  against its file; `crates/server/tests/skyway_runs.rs` replays the 13 stages' runs and their needs;
+  `crates/server/tests/skyway_pack.rs`'s
   `the_advanced_route_chosen_in_the_waiting_room_lends_each_stage_its_own_gear` plays a round
   on it in a real server (each stage's loadout, the finish, the ghost to the hub).
-- `client/src/e2e/minigame_shots.rs`'s `snapshot_the_skyway_advanced` (ignored, `UI_SNAPSHOTS=1`)
+- `crates/client/src/e2e/minigame_shots.rs`'s `snapshot_the_skyway_advanced` (ignored, `UI_SNAPSHOTS=1`)
   takes the waiting room with the route chosen and each stage from above.
 
 ### Open points

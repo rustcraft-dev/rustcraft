@@ -46,12 +46,12 @@ content, a stable public API, pack-local assets, other guest languages.
 
 ```
 assets/content/abyss/                    server process (FixedUpdate, 20 Hz)
-  abyss.ron  ----------------------->  Content (shared/src/content/)  --Content msg-->  clients
+  abyss.ron  ----------------------->  Content (crates/shared/src/content/)  --Content msg-->  clients
   mod/ (cargo workspace)
-    gameplay/  --cargo-->  gameplay.wasm  -->  Mods (server/src/mods/): 1 Store per pack,
+    gameplay/  --cargo-->  gameplay.wasm  -->  Mods (crates/server/src/mods/): 1 Store per pack,
     worldgen/  --cargo-->  worldgen.wasm  -->  WorldgenMods: 1 instance per pack per
     common/                                    generation thread (thread-local)
-crates/modapi/
+sdk/modapi/
   wit/modapi.wit        the contract: host `bindgen!` and guest `wit-bindgen` both read it
   src/                  the guest SDK (`rustcraft-modapi`)
 ```
@@ -72,7 +72,7 @@ crates/modapi/
 
 ## 4. The contract (WIT)
 
-One file, `crates/modapi/wit/modapi.wit`. Sketch (the plan grows it task by task; names here
+One file, `sdk/modapi/wit/modapi.wit`. Sketch (the plan grows it task by task; names here
 are binding):
 
 ```wit
@@ -203,7 +203,7 @@ Rules of the contract:
   (`rustcraft:modapi/world@0.2.0`), so a mod built for another version fails to link, and the
   host tells it as "built for another version of the mod API: run just build-mods <pack>".
 
-### The guest SDK (`crates/modapi`, package `rustcraft-modapi`)
+### The guest SDK (`sdk/modapi`, package `rustcraft-modapi`)
 
 Wraps `wit-bindgen` 0.63 so that a mod never sees the generated code:
 
@@ -233,23 +233,23 @@ rustcraft_modapi::gameplay!(Abyss);
 
 | What | Where | How |
 |---|---|---|
-| Runtime | new `server/src/mods/` (`mod.rs` the `Mods` resource and its systems, `runtime.rs` engine, ticker, limits, `host.rs` the imports, `reload.rs`, `worldgen.rs`, `testing.rs`) | replaces `server/src/mods.rs` (Luau) |
-| Start | `server/src/init.rs` (where `Mods::new` is today), after `ContentFiles::start` | loads every pack's components; a mod that fails to load is told, the server starts |
-| Packs in the content | `shared/src/content/mod.rs`, `files.rs` | `Content::load_packs`: the files of `content/rustcraft/` first, then those of each other folder of `content/`, in the order of their names; names stay global (a pack prefixes its own: `abyss_seal`) |
-| `on_use` | `shared/src/content/look.rs` (`Behaviour::Scripted`), `shared/src/players/blocks.rs` (`use_block`, `BlockInteractions::used`), `server/src/world/simulation.rs` (queues), `mods::use_system` | section 6 |
-| Random ticks | `server/src/world/ticks.rs` (`block_ticks_system`) | the cells drawn whose block a pack registered are collected; `mods::tick_system` hands each pack its list in one call. The engine's own rule still runs |
+| Runtime | new `crates/server/src/mods/` (`mod.rs` the `Mods` resource and its systems, `runtime.rs` engine, ticker, limits, `host.rs` the imports, `reload.rs`, `worldgen.rs`, `testing.rs`) | replaces `crates/server/src/mods.rs` (Luau) |
+| Start | `crates/server/src/init.rs` (where `Mods::new` is today), after `ContentFiles::start` | loads every pack's components; a mod that fails to load is told, the server starts |
+| Packs in the content | `crates/shared/src/content/mod.rs`, `files.rs` | `Content::load_packs`: the files of `content/rustcraft/` first, then those of each other folder of `content/`, in the order of their names; names stay global (a pack prefixes its own: `abyss_seal`) |
+| `on_use` | `crates/shared/src/content/look.rs` (`Behaviour::Scripted`), `crates/shared/src/players/blocks.rs` (`use_block`, `BlockInteractions::used`), `crates/server/src/world/simulation.rs` (queues), `mods::use_system` | section 6 |
+| Random ticks | `crates/server/src/world/ticks.rs` (`block_ticks_system`) | the cells drawn whose block a pack registered are collected; `mods::tick_system` hands each pack its list in one call. The engine's own rule still runs |
 | Timers | `mods::tick_system` | `tick(now)` when `now % every == 0` |
-| Commands | `server/src/network/handlers.rs` (where `mods.run_command` is called), `commands.rs` | a line the game does not parse goes to the pack that registered its first word; operators only, as today |
-| `/locate <place>` | `server/src/network/commands.rs` (`["locate", place]`), `handlers.rs` | a place a pack registered calls its `locate`; the answer is worded as the game's |
-| Mob kinds | `shared/src/world/mobs.rs`, `shared/src/content/mobs.rs`, `server/src/world/format.rs`, `client/src/mob/`, `client/src/audio/sounds.rs`, `client/src/i18n.rs` | section 8 |
-| `think` | new `server/src/mob/scripted.rs`, `server/src/mob/behavior.rs` (`step_mob`, `act`), `mods::think_system` | section 8 |
-| Worldgen | `server/src/world/generation.rs` (`WorldGenerator::generate_chunk`), `mods/worldgen.rs` | section 7 |
-| Reload | `server/src/content.rs` (the watcher also tells `.wasm` changes; `/reload`), `mods/reload.rs` | section 10 |
-| State on disk | `server/src/world/save.rs`, `load_from_file.rs` | `<world>/mods/<pack>.state` |
-| Client channels | `shared/src/messages/mod.rs`, `client/src/network/world.rs`, `client/src/audio/`, new `client/src/ui/hud/title.rs` | section 9 |
-| Check | `server/src/main.rs` (`--check-content`) | also loads each pack's components and runs their `init` |
+| Commands | `crates/server/src/network/handlers.rs` (where `mods.run_command` is called), `commands.rs` | a line the game does not parse goes to the pack that registered its first word; operators only, as today |
+| `/locate <place>` | `crates/server/src/network/commands.rs` (`["locate", place]`), `handlers.rs` | a place a pack registered calls its `locate`; the answer is worded as the game's |
+| Mob kinds | `crates/shared/src/world/mobs.rs`, `crates/shared/src/content/mobs.rs`, `crates/server/src/world/format.rs`, `crates/client/src/mob/`, `crates/client/src/audio/sounds.rs`, `crates/client/src/i18n.rs` | section 8 |
+| `think` | new `crates/server/src/mob/scripted.rs`, `crates/server/src/mob/behavior.rs` (`step_mob`, `act`), `mods::think_system` | section 8 |
+| Worldgen | `crates/server/src/world/generation.rs` (`WorldGenerator::generate_chunk`), `mods/worldgen.rs` | section 7 |
+| Reload | `crates/server/src/content.rs` (the watcher also tells `.wasm` changes; `/reload`), `mods/reload.rs` | section 10 |
+| State on disk | `crates/server/src/world/save.rs`, `load_from_file.rs` | `<world>/mods/<pack>.state` |
+| Client channels | `crates/shared/src/messages/mod.rs`, `crates/client/src/network/world.rs`, `crates/client/src/audio/`, new `crates/client/src/ui/hud/title.rs` | section 9 |
+| Check | `crates/server/src/main.rs` (`--check-content`) | also loads each pack's components and runs their `init` |
 
-### Scheduling (server `FixedUpdate`, `server/src/network/dispatcher.rs`)
+### Scheduling (server `FixedUpdate`, `crates/server/src/network/dispatcher.rs`)
 
 | System | Where in the tick | Calls |
 |---|---|---|
@@ -287,14 +287,14 @@ client. Neither is built now.
 
 ## 7. Worldgen
 
-- `WorldGenerator` (`server/src/world/generation.rs`) holds `Option<Arc<WorldgenMods>>`:
+- `WorldGenerator` (`crates/server/src/world/generation.rs`) holds `Option<Arc<WorldgenMods>>`:
   for each pack with a `worldgen.wasm`, its `InstancePre`, a process-unique id, its regions
   (asked once from a probe instance when it is loaded) and a `disabled` flag.
 - `generate_chunk` first makes the chunk as today, then, for each pack whose regions meet the
   chunk (or that has none), in the order of the pack names: copies the chunk to a
   `Vec<u16>` of 4096 numbers, calls `generate`, and writes back the cells whose number
   changed. Two copies of 8 KiB per call; the Abyss touches about 30 chunks of a world.
-- **Threads**: chunks are made on the `generation_pool` (`server/src/world/pool.rs`, up to 16
+- **Threads**: chunks are made on the `generation_pool` (`crates/server/src/world/pool.rs`, up to 16
   threads, shared by every server of the process) and, for the first chunks of a join, on the
   server's thread. Each thread keeps `thread_local! { HashMap<pack, (id, Store, Worldgen)> }`
   and makes its instance on first use (31 µs measured). An entry whose id is not the pack's
@@ -359,7 +359,7 @@ mob's id, and so in `save-state`.
 
 ## 9. Client channels and protocol
 
-Appended to `ServerToClientMessage` (`shared/src/messages/mod.rs`):
+Appended to `ServerToClientMessage` (`crates/shared/src/messages/mod.rs`):
 
 ```rust
 /// A sound of the assets, by name (`abyss/seal_open` is `sounds/abyss/seal_open.ogg`), heard from `at`.
@@ -372,7 +372,7 @@ ModCommands(Vec<String>),
 
 - Sound: sent to the players within 48 blocks. The client takes names of `[a-z0-9_/]` only,
   loads the file on first use and keeps its handle; an unknown name is logged once.
-- Title: `client/src/ui/hud/title.rs`, generalising the banner of `hud/depths.rs` (same
+- Title: `crates/client/src/ui/hud/title.rs`, generalising the banner of `hud/depths.rs` (same
   fade). A text that is a key of the language files is translated; any other is shown as is.
 - Assets are not sent: sounds, textures and models are in the client's `data/`, as today.
 
@@ -384,7 +384,7 @@ ModCommands(Vec<String>),
 
 **Dev loop.** `just mod-dev abyss` builds the pack's mods at each save of their sources
 (profile `mod-dev`: 0.2 s measured) and replaces the `.wasm` atomically. The server's content
-watcher (`server/src/content.rs`, on `content/`, 200 ms settle) now also sees `.wasm` files,
+watcher (`crates/server/src/content.rs`, on `content/`, 200 ms settle) now also sees `.wasm` files,
 and `/reload` reads content and mods at once.
 
 **A reload of a gameplay mod**, at a tick boundary, in `reload_mods_system`:
@@ -413,7 +413,7 @@ world and is given to `load-state` when the server starts. A state above 1 MiB i
 The limits are fields of `ModLimits`, so that tests can tighten or loosen them. No time limit
 cuts a call or disables a mod (D12).
 
-**Errors**, worded like the content's (`server/src/content.rs`), to the log and to the chat
+**Errors**, worded like the content's (`crates/server/src/content.rs`), to the log and to the chat
 of the operators only:
 
 - `Mod abyss not loaded: <reason>` (start; kept for the first operator who joins, as
@@ -440,7 +440,7 @@ A trap leaves what the call had already changed in the world: there is no rollba
 Layout:
 
 ```
-crates/modapi/                  WIT + SDK; not a member of the root workspace
+sdk/modapi/                  WIT + SDK; not a member of the root workspace
 assets/content/abyss/
   abyss.ron
   gameplay.wasm, worldgen.wasm  built, ignored by git
@@ -450,13 +450,13 @@ assets/content/abyss/
 
 - `rust-toolchain.toml` gains `targets = ["wasm32-wasip2"]`: rustup installs it with the
   toolchain on a developer's machine, in CI, in the Docker builder and on the Windows runner.
-- The root `Cargo.toml` excludes `crates/modapi`, `assets/content` and `server/tests/fixtures`; the repo's
+- The root `Cargo.toml` excludes `sdk/modapi`, `assets/content` and `crates/server/tests/fixtures`; the repo's
   `.cargo/config.toml` still applies to the guests, and its `[profile.dev] codegen-backend =
   "cranelift"` cannot build wasm, so guests are never built in `dev`: `release` (opt `s`,
   LTO, `panic = "abort"`, stripped) and `mod-dev` (inherits `release`; opt 1, no LTO,
   incremental).
 - `tools/dev/build-mods.sh [--dev] [pack]` (POSIX sh): for each `mod/Cargo.toml` under
-  `assets/content/*/` and `server/tests/fixtures/packs/*/`, `cargo build --target
+  `assets/content/*/` and `crates/server/tests/fixtures/packs/*/`, `cargo build --target
   wasm32-wasip2` with `CARGO_TARGET_DIR=target/mods`, then copies each `cdylib` to
   `<pack>/<crate>.wasm` through a temporary name. `just build-mods` runs it.
 - **Who builds**: `just check` and `just test` (before the tests: the server's tests load
@@ -466,7 +466,7 @@ assets/content/abyss/
   (in the builder; the final image copies `content/` with its `.wasm`), `just play` /
   `debug` / `brp` (as a dependency, about 1 s when nothing changed).
 - `just check` also runs `cargo fmt --check` and `cargo clippy --target wasm32-wasip2 -- -D
-  warnings` on `crates/modapi` and on every pack's `mod/`.
+  warnings` on `sdk/modapi` and on every pack's `mod/`.
 - Players never build: a release has the `.wasm`. A `.wasm` is portable; nothing
   precompiled (`.cwasm`) is shipped or accepted.
 - Cost for the game: wasmtime with Cranelift adds about 12 MB to the server and to the
@@ -504,14 +504,14 @@ Small on purpose; every part of the API is used once.
 
 - **SDK and guests**: `cargo clippy` for wasm; `assets/content/abyss/mod/common` (the site and
   the strata, pure) has native unit tests, run by `just check`.
-- **Host, unit** (`server/src/mods/`): limits, tables, clamping, the bulk queries against a
+- **Host, unit** (`crates/server/src/mods/`): limits, tables, clamping, the bulk queries against a
   hand-made `ChunkMap`.
-- **Host, integration** (`server/tests/mods_*.rs`, each alone in its process) with a probe
-  pack, `server/tests/fixtures/packs/probe/`, whose commands loop forever, panic, allocate,
+- **Host, integration** (`crates/server/tests/mods_*.rs`, each alone in its process) with a probe
+  pack, `crates/server/tests/fixtures/packs/probe/`, whose commands loop forever, panic, allocate,
   count calls: command round trip, trap and overrun disable the pack and the server answers
   the next message, memory limit, reload keeps the counter, a broken `.wasm` keeps the old
   one, a wrong API version is told, state survives a restart.
-- **Abyss, integration** (`server/tests/abyss_pack.rs`): loads the built components; the
+- **Abyss, integration** (`crates/server/tests/abyss_pack.rs`): loads the built components; the
   shaft is where `/locate abyss` says and the same on two generations of a seed; the mouth
   opens with one key and not with none; a torch in the Drizzle goes out; a moth reaches a
   lamp and dims it, and keeps its target across a reload.

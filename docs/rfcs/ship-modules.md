@@ -11,7 +11,7 @@ through all of them.
 ## What a module is
 
 - A **core** block, which holds what it does and the way it goes, and `ModuleFrame` blocks in the
-  other cells it takes (`shared/src/vehicles/modules.rs`). The frames are solid, weigh and carry
+  other cells it takes (`crates/shared/src/vehicles/modules.rs`). The frames are solid, weigh and carry
   power, so collisions, masses, networks, splitting and saves need nothing new.
 - It exists aboard a vehicle only. In the world its block is a crate of one cube.
 - `settle` keeps modules whole each time a vehicle's blocks change: a core gets its frames, or is
@@ -43,7 +43,7 @@ its battery during a climb and on its solar wings the rest of the time.
 ## All six ways
 
 - `PartKind::Ring` (the maneuvering ring, 5×5×1, and its slim one, 3×3×1) is six jets that push from
-  the centre of mass (`server/src/vehicles/forces.rs`): they never turn the ship. Fed, a ring gives
+  the centre of mass (`crates/server/src/vehicles/forces.rs`): they never turn the ship. Fed, a ring gives
   all its thrust; its ship without power, a quarter, so that a dead battery strands nobody.
 - `Vehicle::abilities` says which of the six ways a vehicle pushes. With all six and something that
   holds its attitude, it is flown as in space wherever it is (`flight::flown_free`).
@@ -51,7 +51,7 @@ its battery during a climb and on its solar wings the rest of the time.
   jets can stop, and stands the ship up.
 - Every plan of the game goes all six ways (`every_plan_that_flies_goes_all_six_ways_and_stops`).
   The gantry shows the six of the plan chosen and adds the ring one lacks (`gantry::ring_for`).
-  Each mouth that pushes blows a beam (`client/src/vehicles/ring_jets.rs`), away from where the
+  Each mouth that pushes blows a beam (`crates/client/src/vehicles/ring_jets.rs`), away from where the
   ship goes.
 
 ## Seeing the networks
@@ -64,7 +64,7 @@ blocks (`PowerMsg::Ship`), and nothing is sent while the view is off.
 
 ## Drawing
 
-- `client/src/vehicles/modules.rs` places a model per module; its nodes are named after what they
+- `crates/client/src/vehicles/modules.rs` places a model per module; its nodes are named after what they
   do (`bell` gimbals, `heat` glows and cools, `live` glows while there is power, `fold` folds).
 - `plumes.rs` and `plume.wgsl` march each plume through a box: shock cells in the air, a wide pale
   fan in the Void, spread over the ground it meets. With it: a light on the chunks and one on the
@@ -95,11 +95,11 @@ A hollow module is a ring around a room: corridor, junction, airlock, dome, habi
 Its core is under its opening, in the middle of its floor. A module placed in the world with room
 for all its cells founds an anchored vehicle, so a station needs no Vehicle Core.
 
-- **Air** (`server/src/vehicles/air.rs`): the sealed rooms of a grid are found again when it changes
+- **Air** (`crates/server/src/vehicles/air.rs`): the sealed rooms of a grid are found again when it changes
   and once a second. The habitats and the air regenerators aboard fill them on power. The curtains
   of an airlock and of a docking port are `AirCurtain` blocks, which hold the air and let players
   through while they are `LIVE`.
-- **Docking** (`server/src/vehicles/dock.rs`): an idle ship whose port comes within 2.2 blocks of
+- **Docking** (`crates/server/src/vehicles/dock.rs`): an idle ship whose port comes within 2.2 blocks of
   that of an anchored vehicle, facing it and slower than 4 blocks/s, is drawn into line and held. Its
   batteries take 40 kW of the station's and its tanks 5 ergol a tick. Any throttle lets go.
 
@@ -129,21 +129,21 @@ for all its cells founds an anchored vehicle, so a station needs no Vehicle Core
 - `server::vehicles::links` moves 400 kW, 200 ergol/s and 20 items/s at most, each world tick. Energy
   and ergol go as their `Flow` says: `Auto` fills the ship at a base, evens out two ships. Nothing is
   made nor lost (`an_accumulator_fills_the_batteries_of_a_ship_in_a_minute_and_takes_back`).
-- The screen (`client/src/ui/menus/link.rs`) shows both sides, the near one the player's ship. Who may
+- The screen (`crates/client/src/ui/menus/link.rs`) shows both sides, the near one the player's ship. Who may
   use it stands within 8 blocks or flies one of the two. The world knows no owner of a block: a
   connector is as open as a chest.
 - The light of a connector is white alone, amber with another in reach, green once locked.
 
 ## Cockpit
 
-- `client/src/vehicles/cockpit.rs`: for who flies in first person from a `CockpitNose`, three panes
+- `crates/client/src/vehicles/cockpit.rs`: for who flies in first person from a `CockpitNose`, three panes
   stand where the model has its dashboard (`before_the_pilot` in
   `tools/assetgen/generate_ship_modules.py`; keep the constants of both the same). One camera of the
   interface draws them all in one picture. Other views and other helms keep the panel of the
   instruments.
 - Left, the six thrusts; middle, the course, or the docking sight; right, battery, ergol, hold,
   weight, dampeners, heat. The foot of the middle one says the key of use now (`screens::KeyHelp`).
-- The sight (`client/src/ui/hud/flight/sight.rs`) tells, within `links::SIGHT` of a connector or of a
+- The sight (`crates/client/src/ui/hud/flight/sight.rs`) tells, within `links::SIGHT` of a connector or of a
   port, which keys bring the two mouths together and how far is left (`links::approach`). Followed
   key by key, it brings the ship in reach.
 - Who takes a helm looks over the nose. The hotbar and the hand hide while one flies a ship with jets.
@@ -154,17 +154,17 @@ for all its cells founds an anchored vehicle, so a station needs no Vehicle Core
 - A crash breaks a module down (`modules::FAULT`) before it takes it off (`vehicles.md`, Damage).
   Broken down, it does nothing and carries no power, so a hull hit in its middle is cut in
   two networks. An iron ingot repairs it.
-- The big engines warm the ship (`server/src/vehicles/heat.rs`), the hull and the radiators cool
+- The big engines warm the ship (`crates/server/src/vehicles/heat.rs`), the hull and the radiators cool
   it. At its limit, its engines are held to 0.3 until it is back at 0.7.
 
 ## Yard
 
 - The module in hand shows where it would go, green or red (`building::preview`,
-  `client/src/vehicles/ghost.rs`). `modules::aligned` puts it on the axis of the module aimed at;
+  `crates/client/src/vehicles/ghost.rs`). `modules::aligned` puts it on the axis of the module aimed at;
   sneaking leaves it where the click is.
 - The mirror (`GameAction::Mirror`, `NetworkAction::Mirror`) adds its twin across the plane of the
   helm.
-- The gantry (`server/src/vehicles/gantry.rs`, `client/src/ui/menus/gantry.rs`) builds a plan, a
+- The gantry (`crates/server/src/vehicles/gantry.rs`, `crates/client/src/ui/menus/gantry.rs`) builds a plan, a
   prefab with modules or a saved blueprint, a part every 5 ticks, from its builder's inventory
   within 64 blocks or the chests beside it. It goes on with a ship unfinished or damaged.
 

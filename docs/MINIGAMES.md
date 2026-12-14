@@ -8,7 +8,7 @@ A game of the official network (`floor`, `course`, `arena`, `replica`, `wall`, `
 `bedwars`, `skyway`, `skyblock`, `orb`, `bombercraft`, `chambers`, `overload`, `weightless`, `vertigo`, `pit`, `redline`) is a network pack: a
 folder of `games/<game>/` whose `mod/` builds a `gameplay.wasm` (and a `worldgen.wasm` for
 its map), which a server loads with `--network-pack <game>` (`docs/MODS.md`). Its gameplay is written with
-the kit of the mini-games, `crates/minigame-kit/` (`rustcraft-minigame-kit`): the game says what
+the kit of the mini-games, `sdk/minigame-kit/` (`rustcraft-minigame-kit`): the game says what
 happens in its round, and the kit runs the rest, from the waiting room to the way back to the
 lobby.
 
@@ -128,7 +128,7 @@ back from a button, `keep_the_chat_open_on_focus_lost`; a screen going away rele
 focus, `widgets::focus::release_focus`). It closes on Escape, on Enter, or on a click on the world.
 It opens (T, or `/`) over the screens that leave the game going (`ChatOpensOver`: the results, the
 Game Night, a shop, the Workshop, the profile), to answer the others while they show. The keys are
-those of the client (`client/src/input/data.rs`, `GameAction`; the row of the digits is
+those of the client (`crates/client/src/input/data.rs`, `GameAction`; the row of the digits is
 `hud::hotbar::SCREEN_KEYS`), not of the mods: a mod that shows a shop or options gets them with
 nothing to declare.
 
@@ -194,7 +194,7 @@ second after it, with the one who died and its killer first, when it came at mos
 end (`MOMENT_FRESH_TICKS`), else the last seconds with the winners first.
 
 The kit names the window, in ticks, to every client (`Host::set_replay`,
-`ServerToClientMessage::Replay`). Each client keeps a tape of its last minute (`client/src/replay`):
+`ServerToClientMessage::Replay`). Each client keeps a tape of its last minute (`crates/client/src/replay`):
 for each of its frames, the messages it applied, what changed in its map (the blocks, the cracks,
 the chunks it unloaded), where its own player and its eye were, and how each player stood. It plays
 the frames of the window again, at half speed (`REPLAY_SPEED`), from the scene as it was then,
@@ -205,7 +205,7 @@ the blocks and the cracks in them, the movers, the weather. Each pass starts on 
 black, under which what happened up to two seconds before plays first, so that its first picture has
 the smoke and the shake of it. A new message must say what it is to a replay
 (`tape::role`, which has no default). A panel shows each player's hearts at the moment shown, and
-the camera places itself (`client/src/replay/director.rs`): it goes round the action with no cut,
+the camera places itself (`crates/client/src/replay/director.rs`): it goes round the action with no cut,
 never in a block, where the players of it are best seen, from another angle in each pass (from afar,
 near, then from the other side). The key of `ToggleViewMode` turns the view: that camera, behind a
 player, then through its eyes, its hand and what it holds before it; the key of `SpectateNext`
@@ -223,7 +223,7 @@ from the Replays screen of the main menu.
 
 The games of a run or of a score keep it 0: the Maze and the Chambers (their ghosts of a best run
 stay ghosts), The Descent, Overload, The Pit, La Ligne Rouge, Vertigo, The Skyway and Skyblock.
-`client/src/e2e/replay_pass.rs` is its proof: a duel of The Pass, in both variants, of which every
+`crates/client/src/e2e/replay_pass.rs` is its proof: a duel of The Pass, in both variants, of which every
 frame of the window of a goal, scored by one player then by the other, is compared with the same frame
 of the replay, in each of its passes, from the camera that places itself and through the eyes of each player, then in the
 replay saved and watched from the menu: the places, the looks, the limbs of the models (a roll, a
@@ -236,19 +236,19 @@ keys of `assets/lang/*.ron`, as the labels, stats, goal and rules (`rule(icon, k
 
 **The end of the server.** A mod cannot stop its server: once everyone is back in the lobby the
 instance is empty, in phase `ending`, and the hub stops it after its idle timeout
-(`hub/src/realms/monitor.rs`, 10 minutes), as a hosted world. The hub sends no one to it
+(`apps/hub/src/realms/monitor.rs`, 10 minutes), as a hosted world. The hub sends no one to it
 meanwhile, but it holds a place of `--network-max-running` until then.
 
 ## A game
 
 The worked example is Collapse (once Breaking Ground), `games/floor/`: its `common` holds
 the map, the spawns and the rules of play (tested natively), its `worldgen` lays the map in a void
-world, its `gameplay` is the `Game`, and `server/tests/floor_pack.rs` plays whole games of it with
+world, its `gameplay` is the `Game`, and `crates/server/tests/floor_pack.rs` plays whole games of it with
 a hub of the tests. Its first core was one round of crumbling floors; the game
 itself (below, "Collapse") plays three rounds, each with a hazard and a modifier.
 
 A game where a death only ends a round is The Cage, `games/arena/`
-(`server/tests/arena_pack.rs`): its `on_death` puts the player out of the round and brings it back
+(`crates/server/tests/arena_pack.rs`): its `on_death` puts the player out of the round and brings it back
 at once where it respawns (`Host::respawn`, `players::respawn`), and its `on_respawn` sends it to
 the gallery with nothing in hand, to watch the end of the round. The shield's chestplate is worn
 (`Host::equip`, `players::equip`); a host that cannot respawn or equip (the default methods of
@@ -349,7 +349,7 @@ and on the hub `save_ghost(ghost, course, account, time_ms)` and `load_ghost(cou
 `gap_markup` colours it for the side panel or the action bar (red, green, white level), and
 `gap_at(host, ghost, at, player_ms)` is the gap of a player at `at` to the ghost's time there.
 
-**A boss in an arena.** `boss` (`crates/minigame-kit/src/boss.rs`) puts a fight against a boss
+**A boss in an arena.** `boss` (`sdk/minigame-kit/src/boss.rs`) puts a fight against a boss
 on the saved maps and the boss bar of the mod API (`docs/MODS.md`, "Saved maps"), through the
 `Host` methods `place_map`, `reset_map`, `map_mark`, `map_bounds`, `map_pending`,
 `set_boss_bar`, `spawn_mob`, `remove_mob` and `mob_health`, which do nothing (or fail, or
@@ -396,8 +396,8 @@ fn reset(&mut self, ctx: &mut Ctx) {
 }
 ```
 
-The pack of the tests `server/tests/fixtures/packs/bossroom/` is this game whole, in a room
-saved with `/savemap` (`server/tests/bossroom_pack.rs`).
+The pack of the tests `crates/server/tests/fixtures/packs/bossroom/` is this game whole, in a room
+saved with `/savemap` (`crates/server/tests/bossroom_pack.rs`).
 
 Two rankings are ready: `survival_standings()` (those not out share the first place and win,
 then the last out first; the score is the seconds survived) and `team_standings(&scores)` (the
@@ -417,7 +417,7 @@ least two and one per team) or a full round (`max`, "Fill the game"), the player
 a player alone in a waiting room finds a full round, and a player who comes takes a bot's place. Only a game that
 moves its bots offers it (`Game::has_bots`).
 
-**What a bot is.** A player of the server that no one plays (`server/src/bots.rs`, the
+**What a bot is.** A player of the server that no one plays (`crates/server/src/bots.rs`, the
 interface `bots` of the mod API, `docs/MODS.md`): a `Player` of the world with a name (`Bot Ada`),
 a skin of the game, health, an inventory, a team and a game mode, under the rules of every player,
 so that the game's code treats it as any participant: `teleport`, `give_item`, `equip`,
@@ -545,9 +545,9 @@ and its result line (`course.results.*`, "time, gold medal"). A gate that shuts 
 behind it (`Ctx::eliminate`): they watch from the box at the spawn. The round ends when every player not out
 finished, or after `TIME_LIMIT_SECS` (5 minutes). Its standings give each finisher its time
 (`time_ms`), `won` to the best time, and `score` the checkpoints reached; a player who did not
-finish has no `time_ms`. The hub's catalogue (`hub/network.example.toml`) rewards them:
+finish has no `time_ms`. The hub's catalogue (`apps/hub/network.example.toml`) rewards them:
 `participation` 2, `finish` 5 (a `time_ms` given), `best_time` 10 (the shortest `time_ms` of the
-round). `server/tests/course_pack.rs` plays a round on the month's layout, read from the start
+round). `crates/server/tests/course_pack.rs` plays a round on the month's layout, read from the start
 the round gives the players: a player teleported from checkpoint to checkpoint, its falls, the time limit, its
 ghost, the results sent once and the way back to the lobby; and a race of three whose last is
 shut out at the first gate.
@@ -601,7 +601,7 @@ perfect copy, the five models), a bar of the time left to look or to build (red 
 each player's total, the best first (`replica.hud.objective`), and its points in the results
 (`replica.results.points`). `Game::reset` clears the copies and the models of every plot
 (`world::fill`), so that a game played again starts on empty pads.
-`server/tests/replica_pack.rs` plays a game of two: a perfect copy, half a copy, a block on the
+`crates/server/tests/replica_pack.rs` plays a game of two: a perfect copy, half a copy, a block on the
 other's pad and a broken model, the hurry, the scores, the next round and the results; a game
 alone, started by `/start`; a game alone played again, on its plots cleared; and a player fallen
 into a hollow model and into a ring of wool, each time taken back onto her plot after 2 s, while
@@ -646,10 +646,10 @@ won (`wall.results.walls`, `rounds`) or the time survived. Its own countdown of 
 (`READY_SECS`) follows the kit's intro. `Game::reset` takes the walls and the lane away and lays
 the platform again at its widest, as the worldgen did. The push off
 the platform that ended a round plays again after each (`Ctx::replay`), the walls drawn as they
-swept it. `server/tests/wall_pack.rs` plays a duel
+swept it. `crates/server/tests/wall_pack.rs` plays a duel
 (one in the doorway goes through, the other is pushed off and loses the round, two rounds and the
 results), a game alone, and a game alone played again on the platform laid again;
-`server/tests/movers.rs` a push predicted over a delayed link and a stalled client, and two walls
+`crates/server/tests/movers.rs` a push predicted over a delayed link and a stalled client, and two walls
 closing on a player squeezing it.
 
 ## Collapse
@@ -683,7 +683,7 @@ player left alone, the others gone, wins the game at once. The kit does not pass
 `use_item` on: the gameplay is a `Collapse` around the `MiniGame<Floor>`, which takes the rocket
 shovel's clicks and forwards every other hook. Its 12 native tests check the map, the duel's
 floors, the walls' gaps and pushes, the embers' falls, the modifiers and the scoring;
-`server/tests/floor_pack.rs` plays a game of three (falls and a death, three rounds, the
+`crates/server/tests/floor_pack.rs` plays a game of three (falls and a death, three rounds, the
 results and the way back to the lobby), the vote of two that skips the countdown, and a duel of
 three rounds: the modifier of each, the top floor's collapse, the points of the time up and the
 replay of the last fall over the floor as it was; a game played again on the floors laid again;
@@ -765,7 +765,7 @@ firm ground when no way holds.
 
 Its native tests check the map and its symmetry, the goals and the falls, the corridor and its
 zones in each variant, the road of Footprints, the starts and the pens, the scoring (two sides in one tick included), the
-blast, the measures of a point and the side panel; `server/tests/pass_pack.rs` plays a duel (an
+blast, the measures of a point and the side panel; `crates/server/tests/pass_pack.rs` plays a duel (an
 own goal and a fall that only pen, a goal that pens both and plays again to each until both saw
 enough of it, the bridge cleared and the next point from the bases, five goals, the results and the way back to the
 lobby), a duel ended by the clock (a kill and its pen, a deadly fall and its pen, the time limit
@@ -829,7 +829,7 @@ mode in the report, or a game `duel` of its own in the catalogue) and a rating t
 account. With another count of players or the rules `cage`, the option changes nothing. Its 9
 native tests check the map and its
 symmetry, the pedestals, the starts, the knock back, the capture, the outcomes and the side panel;
-`server/tests/arena_pack.rs` plays a duel (the map, the choice of a kit and a player held in its
+`crates/server/tests/arena_pack.rs` plays a duel (the map, the choice of a kit and a player held in its
 base, hits that throw farther each time, a blow too weak to count, the frost's cone, the centre
 held 8 s and contested, falls, four rounds and the results, the way back to the lobby) and a melee
 of three (the bases of their parity, the ring, the ember's dash, a kill and a fall, three rounds),
@@ -874,7 +874,7 @@ the catalogue's `score` reward turns into shards (1 each, at most 60). Nothing b
 (no fight between players, hunger nor fall damage; no drops, no natural spawning). Its 9 native
 tests check the saved maps against `common`, the rooms under the camp, every pickup, pad and the
 threshold reached from the entry, the cairn closed by the brazier, the ember, the loot, the
-revives and the danger by size; `server/tests/descent_pack.rs` plays a run of two (the maps laid
+revives and the danger by size; `crates/server/tests/descent_pack.rs` plays a run of two (the maps laid
 as saved, the entry, two relics and a heart taken, a fall to the cairn and a revive at the
 brazier for half the loot, the Hollow King and its escort at the threshold, the rope refused
 while it stands, beaten, the climb, the results and their stats, played again), a run alone
@@ -1172,7 +1172,7 @@ wordings of the deaths in both languages, the share of the forge, the tracker's 
 labels and the sequences of sounds, and (`items`) the orders of the defenders, the bugs and the
 dragons, never at a teammate, what a dragon breaks, the dragons of a sudden death, the compact
 tower, the new wares and the cards of the quick buy;
-`server/tests/bedwars_pack.rs` plays on The Forge a duel (the map as
+`crates/server/tests/bedwars_pack.rs` plays on The Forge a duel (the map as
 saved, the kit, the bases taken away, the forge's iron, purchases and their refusals, a bridge,
 the spawn kept free, the map put back, one's own bed refused, a death and its iron to the
 killer, the bed broken, the final kill, the results and stats, played again), a game of two
@@ -1220,7 +1220,7 @@ fall damage, adventure, a death eliminates no one, gates for a race of three or 
 | `modules::build(section, variant)`, `TITLES`, `VARIANTS` | the twelve modules, three per section: La Piste (slides, long jumps, mantles, rolls), La Cheminée (chimneys climbed by kicks, ice), Les Îles crochets (swings from anchors, bounce mushrooms, a zipline), Le Grand Vol (a glide over braziers and ember rings). Each is 13 blocks wide, its **normal** line on rows 5 to 7 in the section's colour, its **expert** line on rows 9 to 11 in `purple_concrete`, both from its `start` mark to its `checkpoint` mark; `Module::feats` lists each move of each line with its cells |
 | `Course::new(variants)`, `Course::of_layout(n)`, `layout()` | a course: the four modules lined up east of the gold start, each `start` against the pad before it; `layout = piste + 3·cheminee + 9·iles + 27·vol` (0 to 80) names it, its records and ghosts (`skyway-00` to `skyway-80`) |
 | `Course::rests(k)`, `Build::rest`, `REST` | the rests of the section `k`, one or more on its normal line: three by three blocks of its floor in `light_blue_concrete` with a mark `rest_<n>` over them, where a fall past them takes back to (`Track::rest_at`). A rest counts for no rank, gate, score or gear, and adds no block: the runs, the medals, the records and the ghosts are the same with or without it. `skyway_runs.rs` checks that a runner put back on each one, standing, can run on to the checkpoint |
-| `kit(checkpoint)`, `Gear`, `given_at`, `body(checkpoint)`, `loadout(checkpoint)` | the gear of each checkpoint: nothing at the start, the ice axes (a passive slot) from the first, the chain grapple (the active slot) from the second, the wings (the back) from the third; lent with the accessories of the body (grip gloves, slide greaves, crampon soles, and the knee pads until the axes take their slot) as one loadout, the accessory slots locked (`players::lock_accessories`); a fall gives it again. `server/tests/skyway_runs.rs` lends its runner the same |
+| `kit(checkpoint)`, `Gear`, `given_at`, `body(checkpoint)`, `loadout(checkpoint)` | the gear of each checkpoint: nothing at the start, the ice axes (a passive slot) from the first, the chain grapple (the active slot) from the second, the wings (the back) from the third; lent with the accessories of the body (grip gloves, slide greaves, crampon soles, and the knee pads until the axes take their slot) as one loadout, the accessory slots locked (`players::lock_accessories`); a fall gives it again. `crates/server/tests/skyway_runs.rs` lends its runner the same |
 | `layout_of_month(month)`, `month_of`, `round_layout` | the course of the month, the same on every server (December 2026 `skyway-53`, January 2027 `skyway-12`), and the course of a round: the month's unless an operator forced one |
 | `medals(variants)`, `runs::RUNS`, `reference_ms` | the medals of a course from its reference runs (below) |
 | `Route`, `Course::advanced()`, `Course::of(route, layout)` | the route a waiting room chose (the option `route`, `classic` or `advanced`) and its course |
@@ -1230,7 +1230,7 @@ fall damage, adventure, a death eliminates no one, gates for a race of three or 
 `maps/<section>-<variant>.ron`; the native tests check every move of `feats` against the physics
 (`common::physics`, a copy of the game's numbers) and the map against its file. Each module has
 two reference runs, `runs/<module>.ron`: steps of `(ticks, keys, look, slot, on)` (keys `W A S D`,
-`R` sprint, `J` jump, `C` sneak, `U` use), which `server/tests/skyway_runs.rs` replays through
+`R` sprint, `J` jump, `C` sneak, `U` use), which `crates/server/tests/skyway_runs.rs` replays through
 `simulate_player_actions` in an empty world, from the `start` mark to the checkpoint's zone; an
 expert run touches `purple_concrete` at two steps at least, and is faster than the normal run.
 To add or change a module:
@@ -1244,7 +1244,7 @@ To add or change a module:
 3. `UPDATE_RUNS=1 cargo test -p server --test it skyway_runs::` writes `common/src/runs.rs`, each
    module's times and the fingerprint of its map; `each_module_keeps_the_map_its_runs_were_recorded_on`
    fails until a changed module has new runs. Then `just build-mods skyway` and
-   `server/tests/skyway_pack.rs`, whose courses name a few cells of their modules.
+   `crates/server/tests/skyway_pack.rs`, whose courses name a few cells of their modules.
 
 **The month and `/skyway`.** The course is the month's (`layout_of_month`, a splitmix64 of the
 month): the gameplay lays it at setup, and again as the intro of a round of a new month begins
@@ -1277,10 +1277,10 @@ stage cannot be run without the gear it is about. Its maps are written and its r
 the classic modules', and its medals come from its runs the same way (`advanced_medals`, the
 transitions of thirteen sections): 3:42, 4:40, 5:13 and 7:27.5.
 
-**The hub's catalogue.** The game is `skyway` in `hub/network.example.toml` (1 to 16 players,
+**The hub's catalogue.** The game is `skyway` in `apps/hub/network.example.toml` (1 to 16 players,
 `participation` 2, `finish` 5, `best_time` 10). The live hub reads that file only for its first
 version of the catalogue; for a hub deployed before The Skyway, the migration
-`hub/migrations/0031_skyway.sql` publishes the version in use again with the game after the
+`apps/hub/migrations/0031_skyway.sql` publishes the version in use again with the game after the
 others (and adds it to the draft), as `0030_bedwars.sql` did for Bed Wars. Nothing is left for
 an admin to do; one who took it out in the web admin keeps it out, since the migration runs once.
 
@@ -1290,7 +1290,7 @@ list moves the featured weeks of the seasons after it.
 
 **The lobby.** It has its islet on the ring, east of the Heart (the one of Trapline, a game
 removed), and the École de l'Élan stands on a terrace of The Maze's islet (see "The hub: Le
-Brasier"). `server/tests/skyway_pack.rs` plays rounds on two courses
+Brasier"). `crates/server/tests/skyway_pack.rs` plays rounds on two courses
 (the kit per checkpoint, the falls, the zipline, the ghosts, `/skyway`) and one on the advanced
 route (each stage's gear, its ghost), `skyway_runs.rs` replays the runs of both routes, and the
 native tests of `common` check the modules, the 81 courses and their medals.
@@ -1345,7 +1345,7 @@ and the others lose.
 **Tests.** The native tests of `common` (`tools/dev/check.sh`) fly every leap of every circuit
 against its move, check every wall and chimney, cross every chain with its kills and never
 without, strike every target with the flight that should, and check the lanes, the gates, the
-checkpoints, the medals and the bookkeeping of a lane. `server/tests/redline_pack.rs` plays a run
+checkpoints, the medals and the bookkeeping of a lane. `crates/server/tests/redline_pack.rs` plays a run
 alone (the checkpoint shut while targets stand, a blow and a run-into, the moves given back, the
 gate opening, a fall standing the section's targets again, the finish only with every target down,
 the ghost, the results and the victory), a run alone the clock ends short of the finish (a
@@ -1353,7 +1353,7 @@ defeat, not a draw), and a race of three (a lane each, kills that count for thei
 only, the first gate shutting the last one out).
 
 **The hub.** The game is in the hub's catalogue (1 to 8 players, `participation` 2, `finish` 5,
-`best_time` 10, added by `hub/migrations/0042_outer_ring_games.sql`) and has its islet on the
+`best_time` 10, added by `apps/hub/migrations/0042_outer_ring_games.sql`) and has its islet on the
 outer ring of Le Brasier; the bench opens it too (`just bench redline`, and the *Mini-game bench*
 of the main menu, from `games/*/mod/`).
 
@@ -1540,25 +1540,25 @@ cells, the zones (never touching, at most 32 boxes), the generator (cobblestone,
 the forge's rows, the draw, the points, the dealing of the players, the shop and its ids, the side
 panel, the winds, the challenges' tiers and milestones, the timeline for each length and its
 orders never overlapping, the orders drawn per stage, the stars and the travelling merchant's ids,
-and the bots' cells. `server/tests/skyblock_pack.rs` plays two islands (the map as saved, the kit,
+and the bots' cells. `crates/server/tests/skyblock_pack.rs` plays two islands (the map as saved, the kit,
 the islands taken away, the generator and its basin kept, the forge's ores, sales, purchases and
 refusals, an animal, Expansion, the level, a fall, a death, the results and stats, played again),
 a pair sharing an island and its upgrades (the Fertile winds and a tree grown), and a round of
 challenges and orders (a delivery done once, a tier locked then opened, milestones reaching
 themselves, the first order taken first and second and closed, the Starfall's stars, the
 travelling merchant and its half-price Forge, the Fertile winds for everyone, the results with
-their points and stats); `server/tests/bots_pack.rs` plays a short round alone with a bot, which
+their points and stats); `crates/server/tests/bots_pack.rs` plays a short round alone with a bot, which
 mines, widens its island and wins.
 
 **The network.** The hub's catalogue holds `skyblock` (1 to 8 players, `participation` 2, `win`
-10; migration `hub/migrations/0036_skyblock.sql`), its three trophies and its daily challenge; the
+10; migration `apps/hub/migrations/0036_skyblock.sql`), its three trophies and its daily challenge; the
 lobby has its islet, the tenth of the ring (see "The hub: Le Brasier").
 
 ## The Orb
 
 The Orb (`games/orb/`, L'Orbe in French, 2 to 8 players) is spell football, made to show
 every spell of the wizards (`docs/rfcs/orb.md`): Braise (west goal) and Givre (east goal) push
-the orb of ether, a mob of the engine (`MobKind::EtherOrb`, `server/src/mob/orb.rs`) that only
+the orb of ether, a mob of the engine (`MobKind::EtherOrb`, `crates/server/src/mob/orb.rs`) that only
 spells, blows, blasts and bodies move, into the other side's goal.
 
 | Item of `common` | What it is |
@@ -1588,7 +1588,7 @@ card's goal and three rules (`orb.intro.*`), the bar of the time (red in the las
 golden goal) and the goals of each side, and in the results the goals of the player's side.
 The stats for the hub: `goals`, `assists`, `knockouts`. Its native tests check the stadium and
 its symmetry, the restore against the worldgen's cells and the fill quotas, the goals and the
-outs, the scorer and the assist, the clock and the golden goal; `server/tests/orb_pack.rs` plays
+outs, the scorer and the assist, the clock and the golden goal; `crates/server/tests/orb_pack.rs` plays
 a duel (the stadium, the rules, the kick-off and its arms, a goal that lays the pitch again, an
 out, an own goal, a knock-out and its comeback, five goals, the results, the stats and the way
 back to the lobby) and two against one (the sceptre, an assisted goal, a match ended by the
@@ -1634,13 +1634,13 @@ of its own in the arcade (`Game::verdict`): a victory standing at the clock, a d
 it, never a draw. The stats for the hub: `kills`, `crates`, `power_ups`, and `waves` in the arcade.
 Its native tests check the grid, the starts and their shelters, the cross, the chains, the power-ups
 and the kit's caps, the sudden death, the waves and the standings;
-`server/tests/bombercraft_pack.rs` plays a versus of three (a cross that kills, blown up, a
+`crates/server/tests/bombercraft_pack.rs` plays a versus of three (a cross that kills, blown up, a
 neighbour out of the arm unhurt, a chain, the bombs given back, a sapper on its own bomb, the
 results, everyone brought back under them), an arcade alone (the waves, their kills, a power-up
 picked up, the clock), a sudden death that crushes a sapper, a bomb laid where its sapper aims, and
 the game on the bench's server, where a client's right click drops a bomb that blows and loses the
 arcade, a defeat. No bots yet. The hub's catalogue holds it (1 to 8 players, `participation` 2,
-`win` 10, `hub/migrations/0042_outer_ring_games.sql`), its islet is on the outer ring of the
+`win` 10, `apps/hub/migrations/0042_outer_ring_games.sql`), its islet is on the outer ring of the
 lobby, and the bench opens it.
 
 ## The Chambers
@@ -1691,12 +1691,12 @@ physics (gravity, jump, air control, terminal velocity, ground friction) from ev
 the portal's exit, keys held or not, and check that it lands on its floor; that no gap a move
 crosses can be jumped instead; that each panel is seen from where it is shot and that a portal
 opens on the panels only; the falls, the doors, the lanes, the medals, and that the expert line
-is the faster. `server/tests/chambers_pack.rs` shoots and flies through every chamber in the
+is the faster. `crates/server/tests/chambers_pack.rs` shoots and flies through every chamber in the
 server, both lines of the finale; plays a round alone (the rules, the gun, the portals cleared
 at an airlock, at a fall and when stuck, the count in the results' stats, the ghost kept); and a
 race of three in three lanes whose last is shut out at the first gate. No bots (aiming a portal
 is no order of the bots). The hub's catalogue holds it (1 to 8 players, `participation` 2,
-`finish` 5, `best_time` 10, `hub/migrations/0042_outer_ring_games.sql`), its islet is on the
+`finish` 5, `best_time` 10, `apps/hub/migrations/0042_outer_ring_games.sql`), its islet is on the
 outer ring of the lobby, and the bench opens it (`just bench chambers`).
 
 ## Overload
@@ -1738,12 +1738,12 @@ Its options: Match (a series), Pace and Gear. `Game::reset` takes the crystals a
 a bot would need to fly from crystal to crystal with the rockets and the wings.
 
 The hub's catalogue holds it (1 to 8 players, `participation` 2, `win` 10,
-`hub/migrations/0042_outer_ring_games.sql`) and its islet is on the outer ring of the lobby; the
+`apps/hub/migrations/0042_outer_ring_games.sql`) and its islet is on the outer ring of the lobby; the
 bench (`just bench overload`) plays it too. The Hall of Records shows its best score. Its native
 tests check the arena (its region, the starts, the thermals open to the sky, the bridges and
 arches walkable, the chimneys), the spots of both kinds, the grabs, the respawns, the clock, the
 levels, the beeps, the points and the chain, the standings and the medals;
-`server/tests/overload_pack.rs` checks the arena and the rules, plays a run alone (the loadout,
+`crates/server/tests/overload_pack.rs` checks the arena and the rules, plays a run alone (the loadout,
 a crystal that gives its time and the moves of the air back, the overload that blows, the
 results, Play again) and a round of three (the gear chosen, a fall, the last one in the air
 wins).
@@ -1784,14 +1784,14 @@ check that the room is closed, its walls whole and lit, its symmetry, the cover 
 walls, the zone over the room and not the gallery, the spawns on opposite walls within the
 boots' reach, each with a clear view across, the score, the throw and the bots' aim (most shots
 wide of a still foe across the room, more hits nearer, a foe that moved missed);
-`server/tests/weightless_pack.rs` checks that a joined player is weightless on its wall with the
+`crates/server/tests/weightless_pack.rs` checks that a joined player is weightless on its wall with the
 kit, that the boots hold and a jump lets go, that a hit freezes and thaws, and plays a match to
 its results. Its islet is on the outer ring of the lobby, and the bench opens it.
 
 ## Vertigo
 
 Vertigo (`games/vertigo/`, Vertige in French, 1 to 8 players) is a shard hunt in a cube
-whose six faces are floors, held by gravity crystals (`shared/src/world/crystals.rs`): the
+whose six faces are floors, held by gravity crystals (`crates/shared/src/world/crystals.rs`): the
 players run on the floor, the walls, the ceiling and round the Prism hung in the middle, fling
 themselves across the void with a leap feather, and chain the shards of light that come out on
 the faces.
@@ -1854,7 +1854,7 @@ field's shape as the engine's), each of the ways above and that standing anywher
 keeps its gravity, the spots, the starts, the combo, the shards' worth, the medals, the end of
 the round, the surges, the flow of the next shard, the catch along a body's way and not across a
 teleport, the fling and its aim (from the floor and from a wall, a flight that passes each shard
-looked at, where the plain fling falls short of some), the halo and the side panel. `server/tests/vertigo_pack.rs`
+looked at, where the plain fling falls short of some), the halo and the side panel. `crates/server/tests/vertigo_pack.rs`
 lays the cube with the pack's worldgen, checks its crystals with the engine's
 (`Crystal::of_block`, `select_gravity`), walks a body with the engine's own movement
 (`simulate_player_movement`) along every way above, flings a player with its feather through the
@@ -1865,7 +1865,7 @@ alone (one target at a time, each on another gravity than the last, the medal an
 the results, the stats, the record kept and told on the next round after `/again`, and that
 round without a medal a defeat) and one of two (a quick chain beats a slow hunt, a body thrown out comes back, an
 ember shard with the surges). No bots yet, and no guide of the Codex yet. The hub's catalogue
-holds it (1 to 8 players, `participation` 2, `win` 10, `hub/migrations/0042_outer_ring_games.sql`),
+holds it (1 to 8 players, `participation` 2, `win` 10, `apps/hub/migrations/0042_outer_ring_games.sql`),
 its islet is on the outer ring of the lobby, and the bench opens it (`just bench vertigo`).
 
 ## The Pit
@@ -1916,7 +1916,7 @@ crushes and the moves given back are the server's, which the client takes from i
 `crushed`. Its 15 native tests check over 300 seeds that every stratum is passable, the shaft
 open from the lid to its bottom, the gaps within bounds, the kinds' order and the magma's share,
 the targets on ledges and the rings framed, the slam, the combo, the ceiling, the rankings, the
-medals and the side panel; `server/tests/pit_pack.rs` plays a dive alone (the gallery, the lid
+medals and the side panel; `crates/server/tests/pit_pack.rs` plays a dive alone (the gallery, the lid
 shut then opened at the go, a slam shattering the glass about it and giving the gusts back, the
 glass stood on cracking, the bottom ending the run in a victory, Play again shutting the lid and
 taking the combo away), a dive alone caught by the ceiling (a defeat, its title taken away before
@@ -1944,7 +1944,7 @@ frames stand:
 | `SPAWN` (`[0.5, 65.0, 12.5]`), `SPAWN_YAW` | the feet of the arrivals, on the gold block of the plaza south of the crystal, facing it (north) and the islet of Replica beyond |
 | `MORNING` (15700) | the time of day the lobby holds (`world::set_time_of_day` at its first tick, the day cycle off): a golden late morning |
 | `VEIL_TOP`, `VEIL_BOTTOM`, `FALL_Y` | the sea of clouds under the islands (the worldgen's `veil`), and the height under which a player fell: back to `SPAWN` |
-| `ISLETS`, `Islet`, `INNER`, `RING`, `OUTER_RING` | the islets: first the `INNER` ten of the inner ring (`RING`, 88 blocks out) by their slot, every `SLOT_DEGREES` (36) from the north through the west: `replica`, `floor` (Collapse), `course` (The Maze), `wall`, `pass`, `arena` (The Cage), `skyway` (The Skyway), `descent`, `bedwars`, `skyblock`; then the eight of the outer ring (`OUTER_RING`, 140 blocks out), each in the gap (`Islet::gap`) after a slot: `orb`, `chambers`, `vertigo`, `pit`, `overload`, `redline`, `bombercraft`, `weightless`; the angles, the motes and the lanterns of the halo follow from them; each with its colour (`colour`, `rgb`: no two islets a pad links share one, nor the Heart's white), the style of its portal's film (`film`), the kind of its host and its height. Its game id is the hub catalogue's, whose every game has its islet (a native test reads `hub/network.example.toml`) |
+| `ISLETS`, `Islet`, `INNER`, `RING`, `OUTER_RING` | the islets: first the `INNER` ten of the inner ring (`RING`, 88 blocks out) by their slot, every `SLOT_DEGREES` (36) from the north through the west: `replica`, `floor` (Collapse), `course` (The Maze), `wall`, `pass`, `arena` (The Cage), `skyway` (The Skyway), `descent`, `bedwars`, `skyblock`; then the eight of the outer ring (`OUTER_RING`, 140 blocks out), each in the gap (`Islet::gap`) after a slot: `orb`, `chambers`, `vertigo`, `pit`, `overload`, `redline`, `bombercraft`, `weightless`; the angles, the motes and the lanterns of the halo follow from them; each with its colour (`colour`, `rgb`: no two islets a pad links share one, nor the Heart's white), the style of its portal's film (`film`), the kind of its host and its height. Its game id is the hub catalogue's, whose every game has its islet (a native test reads `apps/hub/network.example.toml`) |
 | `Islet::sill`, `zone_holds`, `portal_at(feet)`, `portal(game)` | the frame of each portal on the Heart's side of its islet (`FRAME_ALONG`): a round arch of white stone three blocks deep, its keystone of gold, round an opening of 7 by 9 trimmed in the mode's colour with a sunburst of gold and colour over it, a beacon of the mode's colour on each side and a glowing gem floating over the arch; its zone is the opening and the row just past it |
 | `Islet::film_box`, `title_at`, `host_feet` | the box of the opening the portal's film fills, where the islet's title floats (36 blocks over its signature, readable from the spawn and over the Heart's horizon), and where its host stands, on gold between two lanterns of its colour, beside the plaza before the frame, clear of the pads |
 | `pads()`, `Pad`, `pad_at(feet)`, `Pad::launch`, `launch_velocity` | the jump pads: a gold block in a ring of the colour of where it sends, glowing corners; one on the Heart toward each islet of the inner ring (27 blocks from the centre, at the end of its path) and one back on each, one on each of them toward each neighbour; between the rings, one at the tip of a jetty of the inner islet (a paved tongue past its edge, turned clear of its waterfall) and one back on the outer islet, which lands at the jetty's root; each throws its player (`players::launch`), from its centre, to its landing on the other island, rising higher for the longer flights |
@@ -2099,21 +2099,21 @@ The Maze and the stair of The Descent, the jumps of La Voie du Vertige, the wate
 Heart and of each islet, the Star over the crystal, the motes and their crests, every block
 of the content, the region, and the plans of the habitants: their spots, pads and portals
 reached from the spawn, every ember of the Voie taken by their run, the parkour climbed and left,
-the jump over the void, who answers a line); the pack in a real server by `server/tests/session.rs`
+the jump over the void, who answers a line); the pack in a real server by `crates/server/tests/session.rs`
 (`the_lobby_pack_...`, `each_host_of_the_lobby_...`, `the_skyway_portal_...`,
 `the_lobby_sends_...`, `a_lobby_whose_hub_...`, after `just build-mods lobby`: an ember, a pad, a
 portal, the card of each host, the Skyway's portal and the signs of the École, its gear handed
 and taken back, no habitant until the hub allows them, one sent away when the hub excludes it,
-all when it turns them off); its pictures by `client/src/e2e/hub.rs` (ignored: `UI_SNAPSHOTS=1
+all when it turns them off); its pictures by `crates/client/src/e2e/hub.rs` (ignored: `UI_SNAPSHOTS=1
 cargo test -p client e2e::hub -- --ignored`: the panorama from the spawn and up at the monument,
 the whole map from above, each islet, a portal, a pad's flight, the Hall; it prints the frame
 time from the spawn and from a portal with the 45 films shown and hidden).
 
 ## Groups
 
-Friends play together in a group (a party), which the hub keeps (`hub/src/network/parties.rs`),
+Friends play together in a group (a party), which the hub keeps (`apps/hub/src/network/parties.rs`),
 so that it outlives the moves of its members from a server of the network to another. Neither
-the kit nor the packs see it: the server runs it (`server/src/network/party.rs`).
+the kit nor the packs see it: the server runs it (`crates/server/src/network/party.rs`).
 
 | Command, for every player of the network | What it does |
 |---|---|
@@ -2152,7 +2152,7 @@ lobby where the most members of its group are (`POST /v1/network/lobby`).
 
 A Game Night (La Soirée) is the tournament of a group, which its leader starts with one command,
 `/night` (or `/soiree`), in a lobby; then it runs alone. The hub keeps it with the group
-(`hub/src/network/nights.rs`, table `network_nights`), and moves it on each time a server of the
+(`apps/hub/src/network/nights.rs`, table `network_nights`), and moves it on each time a server of the
 network tells who is connected (every 2 s, the poll of the groups): neither the kit nor the packs
 see it.
 
@@ -2183,7 +2183,7 @@ crowns the first of the standings.
 **What the players see.** The presence answers each member with the night as it sees it
 (`PartyPlayer::night`), and its server sends it to the client (`ServerToClientMessage::GameNight`)
 when it changed, each second while the standings show. The client shows the standings
-(`client/src/ui/menus/game_night.rs`) in the style of the round's results, which they take the
+(`crates/client/src/ui/menus/game_night.rs`) in the style of the round's results, which they take the
 place of: the members by points in their colours (the kit's `COLOURS`, the leader Braise), the
 points of the last game, the vote's three buttons with their votes and what the next game is
 worth, or the finale and its two players, or the podium, then the countdown and Ready. In a
@@ -2198,8 +2198,8 @@ on with no points yet; leadership passes as in a group. `/night stop` ends it (t
 ## Progression
 
 The players of the network progress, and nothing is bought: the hub counts it all from the
-results of the rounds (`hub/src/network/progression.rs`, `hub/README.md`), the server hands it to
-its clients (`server/src/network/progression.rs`), and the packs only report what they saw.
+results of the rounds (`apps/hub/src/network/progression.rs`, `apps/hub/README.md`), the server hands it to
+its clients (`crates/server/src/network/progression.rs`), and the packs only report what they saw.
 
 **The Braise level.** Each round gives experience: 20 for taking part, up to 20 for the placement
 (all of it for the first, none for the last, among 2 players or more), 10 for a finish, 30 for a
@@ -2230,7 +2230,7 @@ before the round to the one after, with a flourish and a sound at each level pas
 experience came from, and a toast for each trophy unlocked and challenge done; the shards count
 up beside them. The profile (key J, or `/profile`, on the network only) shows the level, the
 shards, the rounds and wins, the crown, the challenges, the track of the season, the trophies by
-game and the records by game (`client/src/ui/menus/profile.rs`).
+game and the records by game (`crates/client/src/ui/menus/profile.rs`).
 
 The Carnet des rivalités is in "The Hall of Records".
 
@@ -2257,11 +2257,11 @@ Season 1's track adds six earned at its tiers ("Seasons"): Stoker, Cinder Feathe
 Twin Flames, Aurora and First Flame.
 
 A player wears one of each kind at most. The hub keeps what each account bought and wears
-(`hub/src/network/workshop.rs`); those earned are owned as soon as their level or trophy is,
+(`apps/hub/src/network/workshop.rs`); those earned are owned as soon as their level or trophy is,
 never stored. The **Style level** is 1 and one more for each cosmetic owned
 (`cosmetics::style_level`): the profile shows it, with the title worn.
 
-`/workshop` (for every player of the network) opens the screen (`client/src/ui/menus/workshop.rs`):
+`/workshop` (for every player of the network) opens the screen (`crates/client/src/ui/menus/workshop.rs`):
 the shards and the Style at the top, a tab by kind, a card by cosmetic with its price, what earns
 it, or that it is owned or worn. The cosmetic chosen is tried on the mannequin, a model in the
 player's skin turning in its picture, its trail streaming off it, its aura rising, its feathers on
@@ -2273,7 +2273,7 @@ the counter of the Workshop opens it on a right click (`network::open_screen`).
 What each player wears comes to the servers with the presence of the groups, every 2 s
 (`looks`), and at once to the player who changed it; each server sends its clients what its
 players wear (`ServerToClientMessage::PlayerLooks`) when it changed. The clients draw it
-(`client/src/player/cosmetics.rs`): the motes are small glowing cubes, the trail one every 0.3
+(`crates/client/src/player/cosmetics.rs`): the motes are small glowing cubes, the trail one every 0.3
 block walked, the aura one every 0.1 s, a burst of 40 when the results of a round name its
 wearer first; the server names the shooter of each arrow (`ServerMob::owner`), whose feathers
 the arrow wears; the title is a second line of the name plate.
@@ -2284,7 +2284,7 @@ The Hall of Records (Le Hall des Records), west of the Heart, shows who holds th
 records of the network. The record of a game is its shortest time, or else its best score, or
 else its most wins, read from the bests of every account (`network_stats`); the hub answers them
 with the players crowned by a Game Night, the last crowned first, three at most
-(`GET /v1/network/hall`, `hub/src/network/hall.rs`).
+(`GET /v1/network/hall`, `apps/hub/src/network/hall.rs`).
 
 The lobby lays a plinth for each game, those of the inner ring in two rows of five facing the
 aisle and those of the outer ring in two rows of four behind them, between them and a block
@@ -2294,7 +2294,7 @@ after, and sends its clients the statues (`ServerToClientMessage::Figures`): eac
 still on its plinth in the skin of the game it wore in its last round (kept by the hub with its
 results; an imported skin is too large, and its statue wears the default), a crown of gold on the
 head of the crowned. The statue looked at, within 9 blocks, says its holder's name and record
-over it (`client/src/player/figures.rs`). A plinth whose game has no record yet stays bare.
+over it (`crates/client/src/player/figures.rs`). A plinth whose game has no record yet stays bare.
 
 The Archivist (a librarian) at the entrance of the Hall opens the profile on its **Carnet des
 rivalités** (`network::open_screen(p, "rivals")`), the fourth tab of the profile, which `/profile`
@@ -2348,7 +2348,7 @@ best there.
 ## Seasons
 
 A season of the network lasts six weeks of UTC, from the Monday the hub is told: the network's
-configuration (kept by the hub in versions, first read from `hub/network.example.toml` or its
+configuration (kept by the hub in versions, first read from `apps/hub/network.example.toml` or its
 `network.toml`, then planned on the web admin's Official server page) lists them in `[[seasons]]`, each
 with its `number` and its `start`, a Monday written `"2026-12-07"`; one begins once the one
 before is over. **Season 1** runs from Monday 7 December 2026 to Sunday 17 January 2027: the
@@ -2373,7 +2373,7 @@ good:
 | 25 | the trail Aurora (Aurore), frost and violet |
 | 30 | the title First Flame (Première Flamme) |
 
-The hub counts it (`hub/src/network/seasons.rs`): the experience of each account in each season
+The hub counts it (`apps/hub/src/network/seasons.rs`): the experience of each account in each season
 (`network_seasons`), added where `credit_round` adds the level's, which the round's progress
 tells (`RoundProgress::season`); the profile tells the season as it stands (`SeasonStanding`:
 the one running, else the last one over, else the next one). The week of the season running goes
@@ -2384,7 +2384,7 @@ Game Night's own experience (`credit_night`) does not climb the track; its round
 **What the players see.** The profile (key J) has a tab Season: the season and its week with
 the days left (or the days before it begins), the mode on the poster, the tier and its bar, then
 the track, a pip by tier lit once reached, every fifth gold, and the cards of its six cosmetics
-(`client/src/ui/menus/profile.rs`). The results of a round show the doubled experience as a line
+(`crates/client/src/ui/menus/profile.rs`). The results of a round show the doubled experience as a line
 of where it came from, then the tier of the season and its bar, filling with the level's, and a
 toast for each cosmetic of the track reached (`round_results.rs`); the shards of the tiers count
 up with the round's. The lobby says which mode is on the poster: a line in the chat of every
@@ -2401,7 +2401,7 @@ A new season is an entry of `[[seasons]]`, and its six cosmetics in
 protocol's unit tests (the tiers), the hub's (the weeks, the turn of the featured mode, the
 catalogue) and its `network` tests (`a_season_...`: the doubled experience, the shards of the
 tiers, the cosmetics, the config, a season over, none), the client's goldens (`profile_season`,
-`round_results_season`) and `server/tests/session.rs` (`..._season_...`: the mods read the week,
+`round_results_season`) and `crates/server/tests/session.rs` (`..._season_...`: the mods read the week,
 the lobby tells the featured mode).
 
 ## The bench
@@ -2411,7 +2411,7 @@ A game is tried on this computer, without the hub or the official server, on the
 Developer mode, when the data folder holds the sources of a game, `<game>/mod/`, as a checkout does), or
 `just bench <game>` (the client's `--bench <game>`). The game runs in the solo server, on an
 ephemeral void world of its own, with the network pack `<game>` and a hub of its own on this
-computer (`server/src/bench.rs`): the profiles, the queue, the results, the shards and the
+computer (`crates/server/src/bench.rs`): the profiles, the queue, the results, the shards and the
 ghosts answer as the hub's would, without accounts (a player is the account of its name), the
 ghosts kept in `bench/ghosts/` of the game folder. `network.bench()` is true there, and the kit
 then lets a single player start any round, a game of teams included.
@@ -2468,11 +2468,11 @@ goes on with the round where it was. The game's value is its state: it must be `
 ## Tests
 
 The kit is tested natively, against a fake `Host`: `just check` runs
-`cargo test --manifest-path crates/minigame-kit/Cargo.toml --target x86_64-unknown-linux-gnu --release`
+`cargo test --manifest-path sdk/minigame-kit/Cargo.toml --target x86_64-unknown-linux-gnu --release`
 (in `target/mods/minigame-kit`), as `src/tests.rs` does with each transition of a round. A game
 can do the same: put its `Game` in a `MiniGame::new(game)`, and call `player_joined`, `tick`,
 `player_died`... with a host of its own that records what it is asked. Only `ctx.host` is faked
 there: a hook that calls an import of the SDK itself (`world::set_block`, `rules::set`) cannot
 run natively, which is why Collapse keeps its rules of play in `common` and is played
-whole in the server instead. In the server, a network pack is tested in `server/tests/` with the
+whole in the server instead. In the server, a network pack is tested in `crates/server/tests/` with the
 built `.wasm` (`just build-mods <game>`), as `floor_pack.rs` does.

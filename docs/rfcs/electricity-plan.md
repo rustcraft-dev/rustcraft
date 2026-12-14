@@ -11,11 +11,11 @@
 batteries, cables, overhead lines and machines in one network model, playable in survival and
 multiplayer.
 
-**Architecture:** a pure shared model (`shared/src/world/power/`: kinds, specs, cells, the
+**Architecture:** a pure shared model (`crates/shared/src/world/power/`: kinds, specs, cells, the
 networks and their balance, the devices, the world conditions, the lines, the messages) that runs
-on any `&mut ChunkMap`; a server module (`server/src/world/power/`) that feeds it what changed in
+on any `&mut ChunkMap`; a server module (`crates/server/src/world/power/`) that feeds it what changed in
 the tick, runs it once per world tick between the funnels and the TNT, and applies what needs the
-server (drops, mobs, messages, saving); a client (`client/src/world/power/`) that draws the
+server (drops, mobs, messages, saving); a client (`crates/client/src/world/power/`) that draws the
 blocks, rotors, lines and arcs, and the multimeter's card.
 
 **Tech stack:** Rust, Bevy (ECS, `FixedUpdate` server ticks), bincode + lz4 per-chunk files,
@@ -121,7 +121,7 @@ Where the RFC leaves a choice, this plan makes it. The owner of the design shoul
     convention: no generator read hand-made tiles before. `generate_power_blocks.py` writes every
     game texture from them. It derives the unlit variants from the `*_emit.png` masks and draws
     what the concept lacks.
-26. **The file split of `shared/src/world/power/`.** The RFC's `net.rs` is split into `net.rs`
+26. **The file split of `crates/shared/src/world/power/`.** The RFC's `net.rs` is split into `net.rs`
     (networks), `balance.rs` (the pure split) and `devices.rs`, plus `drill.rs`, `status.rs`,
     `units.rs` and `msg.rs`.
 27. **D12** is `WorldManifest::adopt_new_modules`. A manifest that lists no
@@ -155,7 +155,7 @@ Where the RFC leaves a choice, this plan makes it. The owner of the design shoul
   an agent; the configured git identity.
 - Each lot ends with: its targeted tests, `cargo clippy -p` on the crates edited, `cargo fmt`,
   `cargo build --profile play --package rustcraft-game --bin client`, and `just build-mods` when
-  `crates/modapi` changed (lot 8 only). The report names the checks run, says the full suite did
+  `sdk/modapi` changed (lot 8 only). The report names the checks run, says the full suite did
   not run, and gives the worktree path
   (`/home/user/Code/rustcraft/main-worktrees/electricity`) for `just play`.
 
@@ -273,17 +273,17 @@ cables; the signal bridge. Playable: burn coal, charge a battery, smelt.
 ### Task 1.2: Ids, content, names and the module
 
 **Files:**
-- Modify: `shared/src/world/blocks.rs` (end of `engine_blocks!`, after `VehicleGyroscope`)
-- Modify: `shared/src/world/items.rs` (end of `engine_items!`, after `VehicleCore`)
-- Create: `shared/src/world/power/mod.rs`, `shared/src/world/power/kinds.rs`
-- Modify: `shared/src/world/mod.rs` (`pub mod power;`)
+- Modify: `crates/shared/src/world/blocks.rs` (end of `engine_blocks!`, after `VehicleGyroscope`)
+- Modify: `crates/shared/src/world/items.rs` (end of `engine_items!`, after `VehicleCore`)
+- Create: `crates/shared/src/world/power/mod.rs`, `crates/shared/src/world/power/kinds.rs`
+- Modify: `crates/shared/src/world/mod.rs` (`pub mod power;`)
 - Create: `assets/content/rustcraft/electricity.ron`
 - Modify: `assets/content/rustcraft/pack.toml` (a `[[modules]]` at the end)
-- Modify: `shared/src/features.rs` (`ids::ELECTRICITY`, `OFFICIAL_MODULES: [&str; 15]`,
+- Modify: `crates/shared/src/features.rs` (`ids::ELECTRICITY`, `OFFICIAL_MODULES: [&str; 15]`,
   `WorldManifest::adopt_new_modules`)
 - Modify: `assets/experiences/full.ron`, `assets/experiences/survival.ron`
-- Modify: `server/src/world/load_from_file.rs` (`open_world`, after the great-structures
-  backfill), `client/src/ui/menus/worlds.rs` (`world_manifest`)
+- Modify: `crates/server/src/world/load_from_file.rs` (`open_world`, after the great-structures
+  backfill), `crates/client/src/ui/menus/worlds.rs` (`world_manifest`)
 - Modify: `assets/lang/en.ron`, `assets/lang/fr.ron`
 - Create: `crates/protocol/changes/electricity.md`
 
@@ -326,7 +326,7 @@ cables; the signal bridge. Playable: burn coal, charge a battery, smelt.
   fn only_the_kinds_with_state_hold_a_cell() { /* holds_power_cell == power().is_some_and(holds_cell) for every engine block */ }
   ```
 
-  In `shared/src/features.rs`:
+  In `crates/shared/src/features.rs`:
   ```rust
   #[test]
   fn a_world_saved_before_electricity_gets_it_with_engineering() {
@@ -440,12 +440,12 @@ cables; the signal bridge. Playable: burn coal, charge a battery, smelt.
 ### Task 1.3: The `power:` field and the specs
 
 **Files:**
-- Modify: `shared/src/content/files.rs`. Add a field `power: Option<PowerDef>` to `BlockDef`
+- Modify: `crates/shared/src/content/files.rs`. Add a field `power: Option<PowerDef>` to `BlockDef`
   with `#[serde(default, deserialize_with = "present")]`. Also update `BlockDef::build`,
   `impl Texts for BlockDef` (`power: _`), and `or_like` (`power: power.or(base.power)`), as
   `density` is.
-- Modify: `shared/src/content/blocks.rs` (add `pub power: Option<PowerProps>` to `BlockProps`)
-- Create: `shared/src/world/power/specs.rs`
+- Modify: `crates/shared/src/content/blocks.rs` (add `pub power: Option<PowerProps>` to `BlockProps`)
+- Create: `crates/shared/src/world/power/specs.rs`
 - Modify: `docs/reference/content-format.md` (a `power` row in the Blocks table)
 
 **Interfaces:**
@@ -495,11 +495,11 @@ cables; the signal bridge. Playable: burn coal, charge a battery, smelt.
 ### Task 1.4: Client looks
 
 **Files:**
-- Modify: `client/src/world/rendering/voxel.rs`
+- Modify: `crates/client/src/world/rendering/voxel.rs`
   - `create_from_block`: a branch after `of_signal`.
   - New `fn of_power(block: &BlockData, kind: PowerKind) -> Option<VoxelShape>`.
   - `arm_side`: the cable's six sides.
-- Modify: `client/src/world/rendering/meshing.rs`
+- Modify: `crates/client/src/world/rendering/meshing.rs`
   - `BlockLooks::new`: the states of the power blocks.
   - `BlockLooks::of`: add `|| block.id.power().is_some()`.
   - The arm test: `cable_reaches` for `BlockId::PowerCable`.
@@ -545,27 +545,27 @@ cables; the signal bridge. Playable: burn coal, charge a battery, smelt.
 ### Task 1.5: Power cells and their saving
 
 **Files:**
-- Create: `shared/src/world/power/cell.rs`
-- Modify: `shared/src/world/chunk_map.rs`
+- Create: `crates/shared/src/world/power/cell.rs`
+- Modify: `crates/shared/src/world/chunk_map.rs`
   - field `power_cells: Held<PowerCell>`
   - dropped in `set_block` (when `!block.id.holds_power_cell()`), `remove_block` and
     `remove_chunk`
   - accessors
   - field `power_loaded: Option<Vec<IVec3>>`, pushed by `insert_chunk`, and its three methods
-- Modify: `shared/src/players/blocks.rs` (where a placed furnace gets its `Furnace`: also
+- Modify: `crates/shared/src/players/blocks.rs` (where a placed furnace gets its `Furnace`: also
   `if block_id.holds_power_cell() { world_map.insert_power_cell(position, PowerCell::default()) }`)
-- Modify: `server/src/world/container_files.rs`
+- Modify: `crates/server/src/world/container_files.rs`
   - `POWER_DIR = "power"`
   - `impl Stored for PowerCell`
   - a field `power: ChunkContainers<PowerCell>` in `ChunkContents`
   - `insert_with_contents` and `read_chunk_contents`
 - Modify:
-  - `server/src/world/save.rs` (`queue_save`: `power: by_local_pos(chunks.power_cells_of_chunk(pos))`)
-  - `server/src/world/writer.rs` (`write_region_files`: `write_held` and `without_containers`
+  - `crates/server/src/world/save.rs` (`queue_save`: `power: by_local_pos(chunks.power_cells_of_chunk(pos))`)
+  - `crates/server/src/world/writer.rs` (`write_region_files`: `write_held` and `without_containers`
     for `POWER_DIR`; `remove_interrupted_writes` of `POWER_DIR`)
-  - `server/src/world/broadcast_world.rs` (`take_changed_power_cells()` among the changed
+  - `crates/server/src/world/broadcast_world.rs` (`take_changed_power_cells()` among the changed
     contents)
-  - `server/src/world/block_numbers.rs` (`map_contents` carries `power` unchanged)
+  - `crates/server/src/world/block_numbers.rs` (`map_contents` carries `power` unchanged)
   - the test literals of `ChunkContents` in `container_files.rs`, `block_numbers.rs` and
     `writer.rs`
 
@@ -605,7 +605,7 @@ cables; the signal bridge. Playable: burn coal, charge a battery, smelt.
 ### Task 1.6: The balance
 
 **Files:**
-- Create: `shared/src/world/power/balance.rs`
+- Create: `crates/shared/src/world/power/balance.rs`
 
 **Interfaces:**
 - Produces:
@@ -654,7 +654,7 @@ cables; the signal bridge. Playable: burn coal, charge a battery, smelt.
 ### Task 1.7: Networks
 
 **Files:**
-- Create: `shared/src/world/power/net.rs`, `shared/src/world/power/status.rs`
+- Create: `crates/shared/src/world/power/net.rs`, `crates/shared/src/world/power/status.rs`
 
 **Interfaces:**
 - Consumes: `conducts`, `PowerKind::role` (Task 1.2); `ChunkMap::chunk`, `Chunk::may_hold`,
@@ -716,15 +716,15 @@ cables; the signal bridge. Playable: burn coal, charge a battery, smelt.
 ### Task 1.8: Generator, battery, induction furnace and the step
 
 **Files:**
-- Create: `shared/src/world/power/devices.rs`
-- Modify: `shared/src/world/power/net.rs` (`PowerSim::step`)
-- Modify: `shared/src/world/blocks.rs` (`holds_furnace`: also the generator and the induction
+- Create: `crates/shared/src/world/power/devices.rs`
+- Modify: `crates/shared/src/world/power/net.rs` (`PowerSim::step`)
+- Modify: `crates/shared/src/world/blocks.rs` (`holds_furnace`: also the generator and the induction
   furnace, lit or out)
-- Modify: `shared/src/world/furnace.rs`
+- Modify: `crates/shared/src/world/furnace.rs`
   - `Station::Induction`, whose `work_ticks()` is `INDUCTION_COOK_TICKS` and which smelts as
     `Station::Furnace` does
   - `pub fn light_fuel(&mut self) -> bool`: the private `burn_fuel`, saying whether it lit
-- Modify: `shared/src/world/signal.rs`
+- Modify: `crates/shared/src/world/signal.rs`
   - `fullness`: a battery's from `power::battery_fullness`
   - `is_pushable`: `holds_furnace() || holds_power_cell()` in place of `is_furnace()` (call 12)
 
@@ -798,23 +798,23 @@ cables; the signal bridge. Playable: burn coal, charge a battery, smelt.
 ### Task 1.9: The server: module, system, signal bridge, funnels
 
 **Files:**
-- Create: `server/src/world/power/mod.rs`
-- Modify: `server/src/world/mod.rs` (`pub mod power;`); `server/src/lib.rs` (`pub use
+- Create: `crates/server/src/world/power/mod.rs`
+- Modify: `crates/server/src/world/mod.rs` (`pub mod power;`); `crates/server/src/lib.rs` (`pub use
   world::power;`, beside `pub use world::disasters;`)
-- Modify: `server/src/network/dispatcher.rs`
+- Modify: `crates/server/src/network/dispatcher.rs`
   - `FeatureSet::Power`
   - `.init_resource::<world::power::Power>()` beside `Signal`
   - `world::power::power_system.in_set(FeatureSet::Power)` in the BlockChanges chain between
     `logistics_system` and `tnt_system`
   - `FEATURE_MODULES: [(FeatureSet, &str); 15]` with `(FeatureSet::Power, ids::ELECTRICITY)`
-- Modify: `server/src/modules/mod.rs` (`official_modules()` adds `Arc::new(crate::world::power::PowerModule)`)
-- Modify: `server/src/world/furnaces.rs` (`tick_furnaces` skips any block with `power()`)
-- Modify: `shared/src/world/logistics.rs` (`insert` and `extract_one`: the generator and
+- Modify: `crates/server/src/modules/mod.rs` (`official_modules()` adds `Arc::new(crate::world::power::PowerModule)`)
+- Modify: `crates/server/src/world/furnaces.rs` (`tick_furnaces` skips any block with `power()`)
+- Modify: `crates/shared/src/world/logistics.rs` (`insert` and `extract_one`: the generator and
   induction furnace rules of call 11)
-- Create: `server/tests/power.rs`; modify `server/tests/it.rs` (`#[path = "power.rs"] mod power;`)
+- Create: `crates/server/tests/power.rs`; modify `crates/server/tests/it.rs` (`#[path = "power.rs"] mod power;`)
 
 **Interfaces:**
-- Consumes: `PowerSim` (1.7, 1.8), `Signal` (`server/src/world/signal.rs`), `ServerWeather`,
+- Consumes: `PowerSim` (1.7, 1.8), `Signal` (`crates/server/src/world/signal.rs`), `ServerWeather`,
   `ServerTime`, `ServerWorldMap::day_tick`, `signal::daylight`.
 - Produces:
   - `#[derive(Resource, Default)] pub struct Power { pub sim: PowerSim, pub probes: Vec<(u64 /* client id */,
@@ -830,8 +830,8 @@ cables; the signal bridge. Playable: burn coal, charge a battery, smelt.
     Res<ServerTime>, weather: Res<ServerWeather>, signal: Option<ResMut<Signal>>)`. Later lots
     add parameters.
 
-- [ ] **Step 1: Write the failing tests** in `server/tests/power.rs`. Build on `tick_app` over a
-  stone floor, as `server/tests/world_rules.rs` does, with helpers `put(app, pos, id)`,
+- [ ] **Step 1: Write the failing tests** in `crates/server/tests/power.rs`. Build on `tick_app` over a
+  stone floor, as `crates/server/tests/world_rules.rs` does, with helpers `put(app, pos, id)`,
   `cell(app, pos)` and `furnace(app, pos)`.
   - `a_generator_burning_coal_charges_a_battery_through_cables`
   - `a_starved_induction_furnace_smelts_slower_than_a_fed_one`: after N ticks, `smelted(one
@@ -866,16 +866,16 @@ cables; the signal bridge. Playable: burn coal, charge a battery, smelt.
 ### Task 1.10: The dialog of the generator and the induction furnace
 
 **Files:**
-- Modify: `shared/src/players/inventory.rs`
+- Modify: `crates/shared/src/players/inventory.rs`
   - `furnace_in_reach`: the four blocks
   - `OpenContents::{Generator, Induction}(&mut Furnace)` from `of_furnace`
   - `Lent::{Generator, Induction}`: their quick-move ranges, `is_lent`, and `takes`
-- Modify: `shared/src/players/data.rs` (`Inventory`: what is lent, beside `alembic_lent`)
-- Modify: `shared/src/players/blocks.rs` (a placed block that `holds_furnace()` gets its
+- Modify: `crates/shared/src/players/data.rs` (`Inventory`: what is lent, beside `alembic_lent`)
+- Modify: `crates/shared/src/players/blocks.rs` (a placed block that `holds_furnace()` gets its
   `Furnace`, in place of the `Furnace || Alembic` test)
-- Modify: `client/src/player/interactions.rs` (`opened`: the four blocks open
+- Modify: `crates/client/src/player/interactions.rs` (`opened`: the four blocks open
   `InventoryAction::OpenFurnace`)
-- Modify: `client/src/ui/hud/inventory/furnace.rs`
+- Modify: `crates/client/src/ui/hud/inventory/furnace.rs`
   - the title: `power.generator.title`, `power.induction.title`
   - the generator hides the input, the arrow and the output
   - the induction furnace hides the fuel slot and draws a bolt gauge from `burn_left /
@@ -886,13 +886,13 @@ cables; the signal bridge. Playable: burn coal, charge a battery, smelt.
 - Consumes: `holds_furnace` (1.8), call 9's use of the `Furnace` fields.
 - Produces: `pub fn bolt_rows(furnace: &Furnace) -> u32` in `furnace.rs`, as `flame_rows`.
 
-- [ ] **Step 1: Write the failing tests.** In `shared/src/players/inventory.rs`:
+- [ ] **Step 1: Write the failing tests.** In `crates/shared/src/players/inventory.rs`:
   - `a_generator_takes_only_fuel_and_an_induction_furnace_no_fuel` (review focus 4): a
     quick-move of coal into an open generator goes to `FURNACE_FUEL_SLOT`, and sand stays put;
     with an induction furnace, sand goes to the input and coal stays put.
   - `a_generator_and_an_induction_furnace_open_within_reach`
 
-  In `client/src/player/interactions.rs`, extend
+  In `crates/client/src/player/interactions.rs`, extend
   `a_right_click_opens_a_container_but_with_the_portal_gun_held` with the four blocks.
 
   In `furnace.rs`: `a_bolt_is_full_at_full_power_and_empty_without`.
@@ -923,9 +923,9 @@ cables; the signal bridge. Playable: burn coal, charge a battery, smelt.
 ### Task 2.1: Readings and units
 
 **Files:**
-- Create: `shared/src/world/power/units.rs`
-- Modify: `shared/src/world/power/net.rs` (the averages of the last second per net and device)
-- Create: `shared/src/world/power/msg.rs` (the reading types only; the messages come in 2.2)
+- Create: `crates/shared/src/world/power/units.rs`
+- Modify: `crates/shared/src/world/power/net.rs` (the averages of the last second per net and device)
+- Create: `crates/shared/src/world/power/msg.rs` (the reading types only; the messages come in 2.2)
 
 **Interfaces:**
 - Produces:
@@ -959,8 +959,8 @@ cables; the signal bridge. Playable: burn coal, charge a battery, smelt.
 ### Task 2.2: Messages and the probe
 
 **Files:**
-- Modify: `shared/src/world/power/msg.rs`
-- Modify: `server/src/world/power/mod.rs`
+- Modify: `crates/shared/src/world/power/msg.rs`
+- Modify: `crates/server/src/world/power/mod.rs`
   - `PowerModule::handle_feature_message` pushes `(client_id, at)` to `Power::probes`
   - `power_system` answers them at its end; it adds `mut server: ResMut<RenetServer>`
 - Modify: `crates/protocol/changes/electricity.md` (the paragraph gains the messages)
@@ -975,7 +975,7 @@ cables; the signal bridge. Playable: burn coal, charge a battery, smelt.
   - `impl FeatureCodec for PowerMsg { const FEATURE: &'static str = POWER_FEATURE; }`.
 - [ ] **Step 1: Write the failing tests.**
   - `msg.rs`: `every_power_message_reads_back_as_written`.
-  - `server/tests/power.rs`: `a_probe_within_reach_is_answered_and_one_out_of_reach_is_not`.
+  - `crates/server/tests/power.rs`: `a_probe_within_reach_is_answered_and_one_out_of_reach_is_not`.
     Route a `PowerMsg::Probe` through `FeatureMessageRouter`, or push to `Power::probes`
     directly. Connect with `server::testing::connect_local`. Carry the packets and decode the
     `ServerToClientMessage::Feature` with `PowerMsg::decode`.
@@ -991,13 +991,13 @@ cables; the signal bridge. Playable: burn coal, charge a battery, smelt.
 ### Task 2.3: The multimeter's card
 
 **Files:**
-- Create: `client/src/world/power/mod.rs` (`pub fn power_plugin(app: &mut App)`: receives
+- Create: `crates/client/src/world/power/mod.rs` (`pub fn power_plugin(app: &mut App)`: receives
   `IncomingFeatureMessage` of `POWER_FEATURE`; gated by `feature_enabled(ids::ELECTRICITY)`, in
   state `GameState::Game`)
-- Create: `client/src/world/power/meter.rs`
-- Modify: `client/src/world/mod.rs` (`pub mod power;`, `power::power_plugin` in the second
+- Create: `crates/client/src/world/power/meter.rs`
+- Modify: `crates/client/src/world/mod.rs` (`pub mod power;`, `power::power_plugin` in the second
   plugin tuple)
-- Modify: `client/src/ui/hud/debug/setup.rs` (`Fonts`, `card`, `labelled`, `bar`, `bevel`,
+- Modify: `crates/client/src/ui/hud/debug/setup.rs` (`Fonts`, `card`, `labelled`, `bar`, `bevel`,
   `row` become `pub(crate)`)
 - Modify: `assets/lang/{en,fr}.ron`:
   - `power.status.<snake>` for every `PowerStatus`
@@ -1059,7 +1059,7 @@ cables; the signal bridge. Playable: burn coal, charge a battery, smelt.
 ### Task 3.1: World conditions
 
 **Files:**
-- Create: `shared/src/world/power/world.rs`
+- Create: `crates/shared/src/world/power/world.rs`
 
 **Interfaces:**
 - Produces:
@@ -1095,9 +1095,9 @@ cables; the signal bridge. Playable: burn coal, charge a battery, smelt.
 ### Task 3.2: Solar panels, wind turbines, water wheels in the sim
 
 **Files:**
-- Modify: `shared/src/world/power/devices.rs`, `net.rs` (a sky cache and a rotor cache per
+- Modify: `crates/shared/src/world/power/devices.rs`, `net.rs` (a sky cache and a rotor cache per
   device in `DeviceState`)
-- Modify: `server/tests/power.rs`
+- Modify: `crates/server/tests/power.rs`
 
 **Interfaces:**
 - Consumes: Task 3.1; `PowerContext::{daylight, weather, tick}`.
@@ -1119,7 +1119,7 @@ cables; the signal bridge. Playable: burn coal, charge a battery, smelt.
 ### Task 3.3: Lightning rods
 
 **Files:**
-- Modify: `shared/src/world/power/net.rs`
+- Modify: `crates/shared/src/world/power/net.rs`
   - a rod index
   - `pub fn nearest_rod(&self, world: &ChunkMap, at: IVec3, reach: f32) -> Option<IVec3>`
   - `pub fn strike(&mut self, world: &mut ChunkMap, rod: IVec3) -> u64` (the mJ stored): it
@@ -1127,14 +1127,14 @@ cables; the signal bridge. Playable: burn coal, charge a battery, smelt.
     their capacity; the rest is lost. The rod turns `HotLightningRod` with `timer =
     HOT_ROD_TICKS` (100).
   - the cooling in `step`
-- Create: `server/src/world/power/strikes.rs` (`pub fn rod_takes_strike(map: &mut
+- Create: `crates/server/src/world/power/strikes.rs` (`pub fn rod_takes_strike(map: &mut
   ServerWorldMap, power: &mut Power, at: IVec3) -> Option<IVec3>`, `pub const ROD_REACH: f32 = 64.0`)
-- Modify: `server/src/world/weather.rs`. `weather_system` gains `power:
+- Modify: `crates/server/src/world/weather.rs`. `weather_system` gains `power:
   Option<ResMut<crate::world::power::Power>>`. In the branch of `draw_strike`, once past the
   veil test, `let at = power.as_deref_mut().and_then(|p| rod_takes_strike(&mut world_map, p,
   at)).unwrap_or(at);`. Then send `ModSound { name: "power/strike", .. }` there (lot 6 makes
   the sound).
-- [ ] **Step 1: Write the failing tests** (`server/tests/power.rs`):
+- [ ] **Step 1: Write the failing tests** (`crates/server/tests/power.rs`):
   - `a_rod_takes_a_strike_near_it_and_charges_its_battery`
   - `a_rod_under_a_roof_takes_no_strike`
   - `a_strike_charges_past_the_battery_rate_but_never_past_its_capacity`
@@ -1147,7 +1147,7 @@ cables; the signal bridge. Playable: burn coal, charge a battery, smelt.
 ### Task 3.4: Rotors on the client
 
 **Files:**
-- Create: `client/src/world/power/rotors.rs` (registered in `power_plugin`)
+- Create: `crates/client/src/world/power/rotors.rs` (registered in `power_plugin`)
 
 **Interfaces:**
 - Consumes: `wind_factor`, `water_score`, `rotor_blocked` (3.1); `ClientWeather::kind`,
@@ -1155,7 +1155,7 @@ cables; the signal bridge. Playable: burn coal, charge a battery, smelt.
 - Produces:
   - `pub const ROTOR_DISTANCE: f32 = 96.0; pub const MAX_ROTORS: usize = 64;`
   - systems `find_rotors` (every 1 s or on `BlockChanged`; chunks skipped by `Chunk::may_hold`),
-    `sync_rotors` and `turn_rotors`, modelled on `client/src/world/crystals.rs`.
+    `sync_rotors` and `turn_rotors`, modelled on `crates/client/src/world/crystals.rs`.
 - [ ] **Step 1: Write the failing test:**
   `a_rotor_turns_faster_in_a_storm_and_not_at_all_when_blocked`, on a pure `fn rotor_speed(...)
   -> f32`.
@@ -1182,7 +1182,7 @@ cables; the signal bridge. Playable: burn coal, charge a battery, smelt.
 ### Task 4.1: The drill
 
 **Files:**
-- Create: `shared/src/world/power/drill.rs`
+- Create: `crates/shared/src/world/power/drill.rs`
   - `pub fn next_cell(world: &ChunkMap, drill: IVec3, shields: &[(IVec3, IVec3)]) ->
     Result<IVec3, PowerStatus>`
   - `pub fn cost(props: PowerProps, block: &BlockData) -> u64`
@@ -1190,11 +1190,11 @@ cables; the signal bridge. Playable: burn coal, charge a battery, smelt.
   - `pub fn layer(world: &ChunkMap, drill: IVec3) -> i32` (the first layer under the drill
     whose centre is not `DrillPipe`)
 - Modify:
-  - `shared/src/world/power/devices.rs`
+  - `crates/shared/src/world/power/devices.rs`
   - `net.rs` (`PowerEffects::dug: Vec<Dug>` with `pub struct Dug { pub drill: IVec3, pub at:
     IVec3, pub block: BlockData }`; `PowerEffects::drills_gone: Vec<IVec3>`, reported by
     `notify` where a drill was indexed and is no more; `PowerContext::shields`)
-- Create: `server/src/world/power/drill.rs`
+- Create: `crates/server/src/world/power/drill.rs`
   - `pub fn deliver(map: &mut ServerWorldMap, dug: &Dug, rng)`: drops from
     `block.id.get_drops(1)`, put with `logistics::insert` into the container above, then N, E,
     S and W, the rest spawned on top
@@ -1222,16 +1222,16 @@ Its `work` pays `cost` per cell. The centre cell is dug last, then turns `DrillP
 ### Task 4.2: The Tesla coil
 
 **Files:**
-- Modify: `shared/src/world/power/devices.rs` (a coil wants `min(rate, capacity - energy)`; full
+- Modify: `crates/shared/src/world/power/devices.rs` (a coil wants `min(rate, capacity - energy)`; full
   and `timer == 0` → `PowerEffects::tesla_ready: Vec<IVec3>`)
-- Create: `shared/src/world/power/lines.rs`, with only `pub fn clear_path(world: &ChunkMap, from:
+- Create: `crates/shared/src/world/power/lines.rs`, with only `pub fn clear_path(world: &ChunkMap, from:
   Vec3, to: Vec3, except: impl Fn(IVec3) -> bool) -> bool` for now. It steps as
   `zipline::in_sight` does. Lot 5 adds the lines.
-- Create: `server/src/world/power/tesla.rs`
+- Create: `crates/server/src/world/power/tesla.rs`
   - `pub const TESLA_RANGE: f32 = 8.0; pub const TESLA_DAMAGE: u32 = 6; pub const
     TESLA_PERIOD_TICKS: u16 = 20; pub const ARC_REACH: f32 = 64.0;`
   - `pub fn zap(map: &mut ServerWorldMap, server: &mut RenetServer, coil: IVec3, rng) -> bool`
-- Modify: `server/src/spells/mod.rs` (`pub(crate) use bodies::hurt_mob;`)
+- Modify: `crates/server/src/spells/mod.rs` (`pub(crate) use bodies::hurt_mob;`)
 
 **Interfaces:** `zap` picks the target of call 16 and calls `hurt_mob(map, id, NO_SHOOTER,
 TESLA_DAMAGE, push, rng)` with a small push away from the coil. On a strike it empties the
@@ -1250,7 +1250,7 @@ centre }` to the players within `ARC_REACH`. Without a target it changes nothing
 ### Task 4.3: Arcs on the client
 
 **Files:**
-- Create: `client/src/world/power/arcs.rs`. A jagged violet-white bolt (`#E8D8FF` core,
+- Create: `crates/client/src/world/power/arcs.rs`. A jagged violet-white bolt (`#E8D8FF` core,
   `#9A7BFF` halo) for 0.25 s per `PowerMsg::Arc`. It draws through the lightning pass, with
   `lightning::bolt`'s private `channel` made `pub(crate)` and added to `bolt_vertices`, or as a
   gizmo-free mesh of its own if the pass resists.
@@ -1272,19 +1272,19 @@ centre }` to the players within `ARC_REACH`. Without a target it changes nothing
 ### Task 5.1: Lines, and stringing them
 
 **Files:**
-- Modify: `shared/src/world/power/lines.rs`
+- Modify: `crates/shared/src/world/power/lines.rs`
   - `PowerLine` moved here from `msg.rs`, with `new`/`ends`/`length` as `Zipline`
   - `pub struct PowerLines`
   - `pub enum LineRefusal`
   - `pub fn may_link(world: &ChunkMap, from: IVec3, to: IVec3) -> Result<PowerLine, LineRefusal>`
   - `pub const LINE_REACH: f32 = 32.0; pub const MAX_LINES_PER_POLE: usize = 4;`
-- Modify: `shared/src/world/chunk_map.rs` (field `power_lines: PowerLines`, `power_lines()`,
+- Modify: `crates/shared/src/world/chunk_map.rs` (field `power_lines: PowerLines`, `power_lines()`,
   `power_lines_mut()`)
-- Modify: `shared/src/players/blocks.rs`
+- Modify: `crates/shared/src/players/blocks.rs`
   - `Some(ItemId::WireSpool)` beside `Some(ItemId::ZiplineCable)` → `string_line(...)`, using
     `Player::cable_from` (call 13); the server `touch()`es the lines on a refusal
   - `Refusal::{NotAPole, Line(LineRefusal)}`
-- Modify: `shared/src/players/data.rs` (the doc of `cable_from` names both uses)
+- Modify: `crates/shared/src/players/data.rs` (the doc of `cable_from` names both uses)
 
 **Interfaces:**
 - `PowerLines` has the API of `Ziplines`: `iter`, `insert`, `remove`, `remove_pole`,
@@ -1306,21 +1306,21 @@ centre }` to the players within `ARC_REACH`. Without a target it changes nothing
 ### Task 5.2: Lines in the networks, saved and sent
 
 **Files:**
-- Modify: `shared/src/world/power/net.rs` (a flood from a pole also links the other end of each
+- Modify: `crates/shared/src/world/power/net.rs` (a flood from a pole also links the other end of each
   line whose block is a loaded pole; when `power_lines().version()` changed, the ends of the
   lines added or removed are seeded)
-- Modify: `shared/src/world/meta.rs` (`#[serde(default)] pub power_lines: Vec<PowerLine>` in
-  `WorldMeta`), `server/src/world/format.rs` (`WorldData::power_lines`),
-  `server/src/world/save.rs`, `server/src/init.rs` (`chunks.power_lines_mut().replace(..)` beside
+- Modify: `crates/shared/src/world/meta.rs` (`#[serde(default)] pub power_lines: Vec<PowerLine>` in
+  `WorldMeta`), `crates/server/src/world/format.rs` (`WorldData::power_lines`),
+  `crates/server/src/world/save.rs`, `crates/server/src/init.rs` (`chunks.power_lines_mut().replace(..)` beside
   the ziplines)
-- Create: `server/src/world/power/lines.rs`
+- Create: `crates/server/src/world/power/lines.rs`
   - `pub fn cut_power_lines_system(world_map: ResMut<ServerWorldMap>)`: a pole broken drops
     one spool per line, as `cut_ziplines_system` does
   - `pub fn broadcast_power_lines_system(server, world_map)`
   - `pub fn all_power_lines(chunks: &ChunkMap) -> FeatureMessage`
-- Modify: `server/src/network/dispatcher.rs` (the cut in `AfterBlockChanges`, the broadcast in
+- Modify: `crates/server/src/network/dispatcher.rs` (the cut in `AfterBlockChanges`, the broadcast in
   the Broadcast list beside `broadcast_ziplines_system`, both `in_set(FeatureSet::Power)`),
-  `server/src/network/handlers.rs` (`auth_register_request`: all the lines at join, beside
+  `crates/server/src/network/handlers.rs` (`auth_register_request`: all the lines at join, beside
   `all_ziplines`)
 - [ ] **Step 1: Write the failing tests:**
   - Server it:
@@ -1337,9 +1337,9 @@ centre }` to the players within `ARC_REACH`. Without a target it changes nothing
 ### Task 5.3: Lines on the client
 
 **Files:**
-- Create: `client/src/world/power/lines.rs`: `PowerMsg::Lines` →
+- Create: `crates/client/src/world/power/lines.rs`: `PowerMsg::Lines` →
   `world.blocks.power_lines_mut().replace(..)`; black sagging wire drawn as
-  `client/src/player/zipline.rs` draws cables (`pieces` made `pub(crate)`; a pool of pieces of
+  `crates/client/src/player/zipline.rs` draws cables (`pieces` made `pub(crate)`; a pool of pieces of
   its own, thinner, black).
 - [ ] **Step 1: Write the failing test:** `the_lines_told_replace_the_lines_known` (the receiver
   as a pure function on a `ChunkMap`).
@@ -1351,11 +1351,11 @@ centre }` to the players within `ARC_REACH`. Without a target it changes nothing
 ### Task 5.4: The breaker
 
 **Files:**
-- Modify: `shared/src/world/power/kinds.rs` (`pub fn use_power_block(block: &BlockData) ->
+- Modify: `crates/shared/src/world/power/kinds.rs` (`pub fn use_power_block(block: &BlockData) ->
   Option<BlockData>`: a breaker toggles `MANUAL_OPEN`)
-- Modify: `shared/src/players/blocks.rs` (`use_block`: after `use_signal_block`, `if let
+- Modify: `crates/shared/src/players/blocks.rs` (`use_block`: after `use_signal_block`, `if let
   Some(used) = power::use_power_block(&block) { world_map.set_block(pos, used); return true; }`)
-- Modify: `shared/src/world/power/devices.rs` (each tick a breaker sets or clears `SIGNAL_OPEN`
+- Modify: `crates/shared/src/world/power/devices.rs` (each tick a breaker sets or clears `SIGNAL_OPEN`
   from `signal::power_at > 0`; the change is a topology change and seeds a rebuild; status
   `Open`)
 - [ ] **Step 1: Write the failing tests:**
@@ -1389,12 +1389,12 @@ centre }` to the players within `ARC_REACH`. Without a target it changes nothing
   `power/zap`, `power/clack` and `power/strike`.
 - Modify: `tools/assetgen/assetgen/manifest.toml` (`"assets/sounds/power/*.ogg"` in
   `[targets.feature_sounds]`)
-- Create: `client/src/world/power/sound.rs`
+- Create: `crates/client/src/world/power/sound.rs`
   - hum: loudest within 16 blocks, from the nearest lit generators and induction furnaces,
     modelled on `crystals::hum`
   - swish: from the nearest turbine by its rotor speed
   - zap: on each arc
-- Modify: `client/src/audio/blocks.rs` (a breaker's open bit flipping plays `power/clack`, as
+- Modify: `crates/client/src/audio/blocks.rs` (a breaker's open bit flipping plays `power/clack`, as
   `signal_sound`)
 - [ ] **Step 1:** Run `just assetgen run feature_sounds -- --only power`, then `just assetgen
   check`. Listen by reading the waveforms' stats if no ears are at hand; keep them quiet.
@@ -1405,13 +1405,13 @@ centre }` to the players within `ARC_REACH`. Without a target it changes nothing
 ### Task 6.2: Particles and glow
 
 **Files:**
-- Create: `client/src/world/power/effects.rs`
+- Create: `crates/client/src/world/power/effects.rs`
   - smoke over lit generators within 32 blocks (as `vehicles/effects.rs` `throw_particles`)
   - dust and sparks at the lowest pipe of a drill with `WORKING`
   - sparks at a `HotLightningRod`
-- Modify: `client/src/portal/mod.rs` (`particles::simulate_particles` no longer gated by
+- Modify: `crates/client/src/portal/mod.rs` (`particles::simulate_particles` no longer gated by
   `feature_enabled(ids::PORTALS)`; call 22)
-- Modify: `client/src/world/rendering/materials.rs` (`glows`: `PowerCableLive`,
+- Modify: `crates/client/src/world/rendering/materials.rs` (`glows`: `PowerCableLive`,
   `CombustionGeneratorFrontLit`, `InductionFurnaceFrontLit`, `HotLightningRod`)
 - [ ] **Step 1:** Write the test `particles_move_and_go_with_portals_off` (an app with
   `ActiveFeatures` lacking portals: a spawned particle despawns after its lifetime), then run
@@ -1427,8 +1427,8 @@ centre }` to the players within `ARC_REACH`. Without a target it changes nothing
 - Modify: `docs/reference/architecture/gameplay-world.md` (a section "Electricity" after "The
   logistics": the model, the files, the tick order, the saving)
 - Modify: `docs/FEATURES.md`: a row `` `electricity` (power networks) | 2 | shared:
-  `shared/src/world/power/` / server: `server/src/world/power/` / client:
-  `client/src/world/power/` | `electricity.ron` | none | module ``
+  `crates/shared/src/world/power/` / server: `crates/server/src/world/power/` / client:
+  `crates/client/src/world/power/` | `electricity.ron` | none | module ``
 - Create: `changelog.d/<date>-electricity.md` (`kind: feature`, `area: electricity`,
   `protocol: true`, a paragraph for the players)
 - [ ] **Step 1:** Run `cargo test -p codex`, `cargo test -p client --lib -- codex i18n`, and
@@ -1438,11 +1438,11 @@ centre }` to the players within `ARC_REACH`. Without a target it changes nothing
 ### Task 6.4: End-to-end smoke test
 
 **Files:**
-- Create: `client/src/e2e/power.rs`; modify `client/src/e2e/mod.rs` (`mod power;`)
+- Create: `crates/client/src/e2e/power.rs`; modify `crates/client/src/e2e/mod.rs` (`mod power;`)
 
 - [ ] **Step 1: Write the test**
   `a_multimeter_aimed_at_a_battery_shows_its_card`. Model it on
-  `client/src/e2e/zipline.rs`:
+  `crates/client/src/e2e/zipline.rs`:
   - `GameFolder::new().with_peaceful_world(..).with_items(.., &[(0, ItemId::Multimeter, 1)])
     .with_probe()`
   - `h.command("/probe fill ...")` clears a box and stands a battery in it, as the zipline
@@ -1479,9 +1479,9 @@ centre }` to the players within `ARC_REACH`. Without a target it changes nothing
 
 ## Lot 8 — (If time) The mods' API: outline
 
-- A WIT `power` interface in `crates/modapi`: the network at a position (a `NetReading`), and
+- A WIT `power` interface in `sdk/modapi`: the network at a position (a `NetReading`), and
   `draw`/`feed` of energy for a mod's own block declared with a `power:` field (a content block
   with no `PowerKind`, which the sim treats as a consumer or producer by its declared role).
-- Host side in `crates/rc_modhost` and `server/src/mods/host.rs`; `just docs` for
+- Host side in `crates/rc_modhost` and `crates/server/src/mods/host.rs`; `just docs` for
   `docs/reference/modapi.md`.
-- Tests in `server/tests/mods_*.rs` with the probe pack; `just build-mods` (modapi changed).
+- Tests in `crates/server/tests/mods_*.rs` with the probe pack; `just build-mods` (modapi changed).

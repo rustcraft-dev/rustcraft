@@ -152,7 +152,7 @@ herd returns, in a column a pack lowered.
 
 ### Liquids (pack only)
 
-A generated chunk schedules no flow (`server/src/world/flow.rs`): a lake a pack cuts open
+A generated chunk schedules no flow (`crates/server/src/world/flow.rs`): a lake a pack cuts open
 stands still until a block beside it changes, then pours. The pack therefore leaves no liquid
 within `LIQUID_MARGIN` = 4 blocks of its air: in the Rim, the cells of that ring that the engine
 filled with water or lava become limestone (`Cell::Dam`), as do those within 4 blocks under the
@@ -183,11 +183,11 @@ the generator exists, where today `init` reads the ground of seed 0.
 
 The pack on `main` is a 12-block test shaft whose gameplay (seals, glass moths, the Drizzle) is
 the worked example of `docs/MODS.md` and of nine integration tests. It moves whole to
-`server/tests/fixtures/packs/shaft/` and keeps both roles; its content names keep their
+`crates/server/tests/fixtures/packs/shaft/` and keeps both roles; its content names keep their
 `abyss_` prefix, and it is no longer part of the game. The new pack's gameplay is small:
 `/locate abyss`, and the titles "The Rim" and "The Hanging Woods", shown once to each player.
 A world saved with the old pack keeps its shaft, whose blocks become placeholders
-(`server/tests/removed_pack.rs`).
+(`crates/server/tests/removed_pack.rs`).
 
 ## Left to the builder
 

@@ -69,7 +69,7 @@ rustcraft-hub admin realms                           # id, name, owner, state, s
 
 ## Web admin
 
-The web admin, `https://hub.rustcraft.dev/admin/` (served by the hub, behind Caddy, `deploy/caddy/`), does what the admin commands do. Its sidebar
+The web admin, `https://hub.rustcraft.dev/admin/` (served by the hub, behind Caddy, `ops/caddy/`), does what the admin commands do. Its sidebar
 groups its pages in four: **Overview** → Map (`/`); **Where players are** → Official server
 (`/official`), Habitants (`/habitants`), Realms (`/realms`), Friend invites (`/invites`); **People** → Players (`/players`,
 each player's file at `/players/<id>`), Moderation (`/moderation`: the inbox of reports and the
@@ -81,12 +81,12 @@ jade for the official server, amethyst for realms, blue for the hub, pink for pe
 a badge: the players on the official server and in realms, the open reports, and on Releases the
 CI of `main` failing, the hub behind `main` or an update that failed. Its foot says whether the
 page is live, the build of the hub and who is signed in. The pages are listed in
-`web/admin/src/lib/nav.ts`, the components they share are in `web/admin/src/lib/ui/` and the calls
-of the API in `web/admin/src/lib/api/`, one module per zone. Dark only, in the Brasier palette,
+`apps/web/admin/src/lib/nav.ts`, the components they share are in `apps/web/admin/src/lib/ui/` and the calls
+of the API in `apps/web/admin/src/lib/api/`, one module per zone. Dark only, in the Brasier palette,
 square, in RustCraft Regular served from the admin's own files. `Ctrl K` (`Cmd K`), or
 the search field, opens a palette of commands: the pages, the players by name (`mute <name>`
 opens their file on the mute dialog, `open <name>` their file), and what the page shown adds
-(`web/admin/src/lib/palette.svelte.ts`, `useCommands`); a command that changes something asks
+(`apps/web/admin/src/lib/palette.svelte.ts`, `useCommands`); a command that changes something asks
 first, as its button does.
 The Log (`GET /v1/admin/audit`, `?account=`, `?action=`, `?actor=`, `?area=`, `?before=`)
 holds every action written in `audit_log`, the newest first, by pages of ids (`next_before`),
@@ -114,8 +114,8 @@ commands still can.
   accounts, the hosted worlds, the overview, stopping an instance; the admin's pages hide
   it. A moderator's actions are written as `moderator:<username>`.
 
-- Its source is `web/admin/`, a SvelteKit app built to static files (`bun install && bun run
-  build` writes `web/admin/build/`). The image builds it in its `admin-ui` stage and puts it in
+- Its source is `apps/web/admin/`, a SvelteKit app built to static files (`bun install && bun run
+  build` writes `apps/web/admin/build/`). The image builds it in its `admin-ui` stage and puts it in
   `/usr/share/rustcraft-hub/admin`, which compose gives as `HUB_ADMIN_DIR`. Without
   `--admin-dir`, the hub serves no `/admin`.
 - The hub reads `index.html` at startup, for the hashes of its policy: restart it after replacing
@@ -243,12 +243,12 @@ commands still can.
 - The pages update by themselves: `GET /v1/admin/stream` is a stream of Server-Sent Events, on the
   session cookie, that only names what changed (`event: pulse`, `network`, `realms`, `reports`,
   `accounts`, `update`, `config`, `invites` or `habitants`, `data: {}`), and the page reads it again
-  (`web/admin/src/lib/live.svelte.ts`, `onTopics`). A comment `: keepalive` goes every 25 s, and
+  (`apps/web/admin/src/lib/live.svelte.ts`, `onTopics`). A comment `: keepalive` goes every 25 s, and
   a stream ends after 15 minutes, which the browser opens again through the session check. In the
   hub, `AppState::notify(Topic)` tells the streams (`src/live.rs`); what changes outside its
   routes (the worlds' states and players, the feed, the reports) is seen by the realm monitor at
   each of its checks.
-- Locally: `bun run build` in `web/admin`, then `serve --admin-dir web/admin/build --public-url
+- Locally: `bun run build` in `apps/web/admin`, then `serve --admin-dir apps/web/admin/build --public-url
   http://localhost:<port>` and open `http://localhost:<port>/admin/` (a browser keeps the
   `Secure` cookie of `localhost`).
 
@@ -281,7 +281,7 @@ commands still can.
   one, never the admin's own (403: log out instead; 404 for no session of the web admin),
   audited `admin_session_ended` on its account. Giving and taking back a role and the quota are
   the routes of the accounts, as before; an admin cannot take their own `admin`. The page's
-  table of what each role opens is read from the sidebar's pages (`web/admin/src/lib/nav.ts`).
+  table of what each role opens is read from the sidebar's pages (`apps/web/admin/src/lib/nav.ts`).
 
 ## Hosted worlds
 
@@ -306,7 +306,7 @@ commands still can.
   unknown one all get 401. A stop ends the token.
 - The world's server tells who is connected to it, `PUT /v1/realms/{id}/players` with
   `{"accounts": [...]}` (256 at most) and its realm token, every 30 s and when its players
-  change (`server/src/network/realm_players.rs`); accounts the hub does not know are left out,
+  change (`crates/server/src/network/realm_players.rs`); accounts the hub does not know are left out,
   a list older than 90 s is not believed, and a stop forgets it. The presence lists them in the
   mode `realm` (`crate::presence`), and their stretches follow. A realm of the official network
   gets 403: its players come with its groups (`PUT /v1/network/parties`).
@@ -636,7 +636,7 @@ their realm token (`Authorization: Realm <token>`, which names the realm; a host
   when the leader leaves; 8 members at most; a group of one ends. Tables `network_parties`,
   `network_party_members`, `network_party_invites`, `network_presence`,
   `network_party_notices` and `network_party_moves` (migration `0007_parties.sql`).
-  The Game Night of a group (`hub/src/network/nights.rs`, `docs/MINIGAMES.md`) goes through the
+  The Game Night of a group (`apps/hub/src/network/nights.rs`, `docs/MINIGAMES.md`) goes through the
   same command: `night` (the leader, from a lobby, with two members online at least), `night_vote`
   (`"choice"`, from 1), `night_ready` (`/start` in its standings) and `night_stop` (the leader).
   The presence moves each night on and answers each member's `"night"` (`{"stage", "game",
@@ -869,8 +869,8 @@ network packs (`lobby`, `floor`, `course`, `arena`, `replica`, `wall`, `pass`, `
 `tools/dev/build-mods.sh`, in `/usr/local/share/rustcraft/network/`, where `--network-pack` finds
 them. `compose.yaml` sets the budgets, `HUB_NETWORK_MAX_RUNNING` (13: a lobby and one of each of the 12 games) and
 `HUB_NETWORK_LOBBY_PLAYERS` (40), and gives the hub the catalogue of the games as
-`HUB_NETWORK_CONFIG`: `network.example.toml` as it is versioned, or another file of `hub/` that
-`HUB_NETWORK_FILE` names in `hub/.env`.
+`HUB_NETWORK_CONFIG`: `network.example.toml` as it is versioned, or another file of `apps/hub/` that
+`HUB_NETWORK_FILE` names in `apps/hub/.env`.
 
 The limits of the network's realms are those of `[profiles.lobby]` and `[profiles.game]` of
 `realm-agent.toml`, 512 MB and a core each (measured: 165 MB idle, 175 MB with 16 players in a
@@ -901,7 +901,7 @@ profiles (it knows no `[profiles]`), so they are added after the update.
    40), then the agent restarted to read them (the worlds that run are not touched):
 
    ```sh
-   cd /srv/rustcraft-hub/hub
+   cd /srv/rustcraft-hub/apps/hub
    grep -q '^\[profiles\.' realm-agent.toml || printf '%s\n' '' \
        '# The realms of the official network (README.md, "Official network")' \
        '[profiles.lobby]' 'memory = "512m"' 'cpus = 1.0' 'max_render_distance = 8' \
@@ -917,7 +917,7 @@ profiles (it knows no `[profiles]`), so they are added after the update.
    they are changed on the web admin's Official server page),
 
    ```sh
-   cd /srv/rustcraft-hub/hub
+   cd /srv/rustcraft-hub/apps/hub
    cp network.example.toml network.toml          # git-ignored; edit it
    echo 'HUB_NETWORK_FILE=network.toml' >> .env  # read by Compose, git-ignored
    docker compose up -d hub
@@ -954,11 +954,11 @@ profiles (it knows no `[profiles]`), so they are added after the update.
    `rustcraft-realm-<uuid>` of 512 MB, whose status port answers as a hosted world's does:
 
    ```sh
-   cd /srv/rustcraft-hub/hub
+   cd /srv/rustcraft-hub/apps/hub
    docker ps --format '{{.Names}}\t{{.Status}}\t{{.Ports}}'
    docker stats --no-stream $(docker ps -q --filter name=rustcraft-realm-)
    nsenter -n -t "$(docker inspect -f '{{.State.Pid}}' "$(docker compose ps -q hub)")" \
-       ../deploy/systemd/probe-status.sh 172.30.80.1 <the lobby's port + 1>
+       ../../ops/systemd/probe-status.sh 172.30.80.1 <the lobby's port + 1>
    ```
 
 5. In the game: **Official server** on the main menu, with an account of this hub logged in (the
@@ -1003,7 +1003,7 @@ the game asks which copy to keep; it never replaces one in silence.
 
 ### The account pages of the site
 
-`https://rustcraft.dev/account/` (`web/account`) logs a player in with the game's username and password, or makes an
+`https://rustcraft.dev/account/` (`apps/web/account`) logs a player in with the game's username and password, or makes an
 account (`POST /v1/account/signup`: the game's sign-up, with its rules on the name and the
 password, its limits per address and on the whole hub, and the recovery code shown once), and
 shows their account: name, skin, date of sign-up, roles, the official server's record, friends, and their
@@ -1046,8 +1046,8 @@ the hub does both for it. The code is in `src/web.rs` (the origins and CORS) and
   `https://rustcraft.dev` by default), as a browser sends them in `Origin`: `scheme://host[:port]`,
   or `scheme://host:*` for any port of a host, such as `http://127.0.0.1:*` for a local test
   (never by default).
-- **CORS.** Those pages may call the game's routes, those of `client/src/account/hub.rs` and of
-  the telemetry (`client/src/perf_report/telemetry/send.rs`), along with the servers' routes of the
+- **CORS.** Those pages may call the game's routes, those of `crates/client/src/account/hub.rs` and of
+  the telemetry (`crates/client/src/perf_report/telemetry/send.rs`), along with the servers' routes of the
   same modules, which take a realm token: `/.well-known/rustcraft-hub`, `/healthz`,
   `/v1/accounts`, `/v1/sessions…`, `/v1/recovery`, `/v1/me…`, `/v1/certificates`, `/v1/revoked`,
   `/v1/profiles`, `/v1/realms…`, `/v1/network…`, `/v1/update`, `/v1/hosting…`, `/v1/friends…` and
@@ -1311,7 +1311,7 @@ tab of Performance), `/runs/{id}` (JSON) and `/runs/{id}/text` (the whole report
 
 The web admin's **Performance** pages read it (admins only, `GET /v1/admin/telemetry/...`,
 `src/telemetry/admin.rs`; `?days=` 1 to 90, 14 by default; the charts are uPlot,
-`web/admin/src/lib/components/TimeChart.svelte`):
+`apps/web/admin/src/lib/components/TimeChart.svelte`):
 
 - Overview (`overview`): the totals of the period, each day, and each commit against the one
   played before it on the same GPUs and kinds of world (`src/telemetry/stats.rs`): a commit is
@@ -1382,7 +1382,7 @@ To look at the pages without players, `scripts/seed-telemetry.sh` fills a databa
 Postgres with a week of made-up telemetry (six players, five GPUs, two commits, a cluster of
 `portal_image` hitches on the newer one, `collect_ready` slow ticks on the lobby; with
 a report's `.json` as its argument its full reports are that report) and prints how to serve it
-(copy `tools/perf-viewer/` to `web/admin/build/perf-viewer/` to open them locally).
+(copy `tools/perf-viewer/` to `apps/web/admin/build/perf-viewer/` to open them locally).
 
 The nightly backup leaves out the data of the telemetry's tables but `telemetry_installations`
 and `telemetry_daily` ("Backups"): a restored hub starts its telemetry empty, the installations'
@@ -1403,7 +1403,7 @@ cargo run -- serve --public-url http://127.0.0.1:8080 \
 curl http://127.0.0.1:8080/.well-known/rustcraft-hub
 ```
 
-`*.key`, `ip-secret` and `secrets/` in `hub/` are git-ignored: keep secrets there and nowhere else.
+`*.key`, `ip-secret` and `secrets/` in `apps/hub/` are git-ignored: keep secrets there and nowhere else.
 
 Migrations (`migrations/`) are applied at start. Every option has an environment variable:
 
@@ -1427,7 +1427,7 @@ Migrations (`migrations/`) are applied at start. Every option has an environment
 | `--network-lobby-players` | `HUB_NETWORK_LOBBY_PLAYERS` | `40` (the players of a lobby: the agent's `[profiles.lobby]` `max_players`) |
 | `--network-config` | `HUB_NETWORK_CONFIG` | the first version of the network's configuration, when the database has none; `network.example.toml`, built in, when not given |
 | `--agent-socket` | `HUB_AGENT_SOCKET` | `/run/realm-agent/agent.sock` |
-| `--admin-dir` | `HUB_ADMIN_DIR` | (none: no web admin; the built `web/admin`, served under `/admin/`) |
+| `--admin-dir` | `HUB_ADMIN_DIR` | (none: no web admin; the built `apps/web/admin`, served under `/admin/`) |
 | `--admin-url` | `HUB_ADMIN_URL` | `<public URL>/admin/` (where the web admin is opened: the account page's Admin button logs the staff in there) |
 | `--update-dir` | `HUB_UPDATE_DIR` | (none: the hub does not update itself; the folder shared with its updater) |
 | `--probe-socket` | `HUB_PROBE_SOCKET` | (none: no probe; the socket of the machine's probe, "The machine's probe") |
@@ -1447,10 +1447,10 @@ Migrations (`migrations/`) are applied at start. Every option has an environment
 
 ## Deploy
 
-The hub runs with Docker Compose (`hub/compose.yaml`): a `postgres:17` service on an internal
+The hub runs with Docker Compose (`apps/hub/compose.yaml`): a `postgres:17` service on an internal
 network with a named volume, the hub, published on `127.0.0.1:8080` only, for Caddy, and the
 realm agent. All restart unless stopped; the hub waits for the database to be healthy. The
-images are built from the repository root (`hub/Dockerfile`, targets `hub` and `realm-agent`,
+images are built from the repository root (`apps/hub/Dockerfile`, targets `hub` and `realm-agent`,
 distroless images).
 
 The realm agent has no network (`network_mode: none`), a read-only root filesystem and no
@@ -1485,7 +1485,7 @@ the one Caddy sees. (Caddy sets `X-Forwarded-For` itself, discarding any the cli
 is trusted on the way; the hub believes the last address of it.) For the same reason
 the web admin, at `hub.rustcraft.dev/admin/`, whose logins the hub limits per address too, is
 behind no proxy. The whole
-zone is described in `deploy/cloudflare/README.md`.
+zone is described in `ops/cloudflare/README.md`.
 
 ### 2. Get the code
 
@@ -1574,7 +1574,7 @@ already those of the hub's
 `HUB_REALM_HOST` (`play.rustcraft.dev`), `--realm-base-port` and `--realm-slots`.
 
 ```sh
-cd /srv/rustcraft-hub/hub
+cd /srv/rustcraft-hub/apps/hub
 cp realm-agent.example.toml realm-agent.toml
 sed -i -e 's|^image = .*|image = "rustcraft-server:hub"|' \
        -e 's|^cpus = .*|cpus = 1.0|' \
@@ -1587,7 +1587,7 @@ grep -E '^(image|public_host|memory|cpus|network|base_port|slots) ' realm-agent.
 `secrets.example/README.txt` lists them. Build the hub image first, which makes the signing key:
 
 ```sh
-cd /srv/rustcraft-hub/hub
+cd /srv/rustcraft-hub/apps/hub
 docker compose build hub
 umask 077
 mkdir secrets && chmod 700 secrets && cd secrets
@@ -1608,7 +1608,7 @@ announced again to every game server.
 ### 7. Start it
 
 ```sh
-cd /srv/rustcraft-hub/hub
+cd /srv/rustcraft-hub/apps/hub
 docker compose up -d --build
 docker compose ps
 docker compose logs realm-agent hub | tail
@@ -1670,7 +1670,7 @@ both are short.
 
 Caddy gets the certificate of `hub.rustcraft.dev` by itself once the DNS record is there.
 The block of `rustcraft.dev`, the site with the browser game at `/play/`, is in
-`web/play/README.md`, "Deploy".
+`apps/web/play/README.md`, "Deploy".
 `Strict-Transport-Security` makes browsers that have seen the hub never reach it over plain
 HTTP again, where a network could serve them a fake web admin login.
 
@@ -1680,7 +1680,7 @@ UFW does not see the ports Docker publishes: Docker's NAT rules take the packets
 a published port is open to the internet whatever UFW says. Only the worlds' ports must be
 (UDP 25000 to 25039: slot `n` has the game on `25000 + 2n` and its status on the next one),
 and the hub's relay (UDP 24000, "Friends' worlds").
-`deploy/systemd/rustcraft-docker-firewall.sh` puts the rest of the policy in Docker's `DOCKER-USER`
+`ops/systemd/rustcraft-docker-firewall.sh` puts the rest of the policy in Docker's `DOCKER-USER`
 chain: for what comes in on the WAN interface, it lets through the replies
 of connections (`ESTABLISHED,RELATED`, so the containers' own traffic out and back works),
 the UDP packets that were addressed to a port from 25000 to 25039 or to 24000 (`RELAY_PORTS`
@@ -1694,10 +1694,10 @@ ever made; the worlds' network has none, and IPv6 packets to the worlds' ports r
 userland proxy through the host's `INPUT` chain, where UFW refuses them.
 
 ```sh
-cd /srv/rustcraft-hub/hub
+cd /srv/rustcraft-hub/apps/hub
 ip -br link show eth0            # the WAN interface; if it is not eth0, `systemctl edit` the unit
-install -m 755 ../deploy/systemd/rustcraft-docker-firewall.sh /usr/local/sbin/
-install -m 644 ../deploy/systemd/rustcraft-docker-firewall.service /etc/systemd/system/
+install -m 755 ../../ops/systemd/rustcraft-docker-firewall.sh /usr/local/sbin/
+install -m 644 ../../ops/systemd/rustcraft-docker-firewall.service /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now rustcraft-docker-firewall.service
 iptables -S DOCKER-USER; iptables -S RUSTCRAFT-WAN
@@ -1717,7 +1717,7 @@ name button of the main menu, with `--hub` left to its default), keep its recove
 give it its roles. Administration runs in a one-off container with the same secrets:
 
 ```sh
-cd /srv/rustcraft-hub/hub
+cd /srv/rustcraft-hub/apps/hub
 docker compose run --rm --entrypoint rustcraft-hub hub admin users
 docker compose run --rm --entrypoint rustcraft-hub hub admin grant <username> admin
 docker compose run --rm --entrypoint rustcraft-hub hub admin grant <username> host --realms 2
@@ -1743,12 +1743,12 @@ is in slot 0, so on 25000 and 25001, if it is the first:
 
 ```sh
 docker ps --format '{{.Names}}\t{{.Status}}\t{{.Ports}}'   # rustcraft-realm-<uuid>, 25000-25001/udp
-cd /srv/rustcraft-hub/hub
+cd /srv/rustcraft-hub/apps/hub
 nsenter -n -t "$(docker inspect -f '{{.State.Pid}}' "$(docker compose ps -q hub)")" \
-    ../deploy/systemd/probe-status.sh 172.30.80.1 25001     # 0 of 10 players
+    ../../ops/systemd/probe-status.sh 172.30.80.1 25001     # 0 of 10 players
 ```
 
-and from your computer (copy `deploy/systemd/probe-status.sh` there), the way the players reach it:
+and from your computer (copy `ops/systemd/probe-status.sh` there), the way the players reach it:
 
 ```sh
 probe-status.sh play.rustcraft.dev 25001
@@ -1764,7 +1764,7 @@ docker network inspect rustcraft-realms --format '{{.Options}}'   # map[com.dock
 ### 12. Backups
 
 A dump of the database each night, the last 7 kept (it holds password hashes: the folder is
-private), and the signing key, copied once as step 6 says. `deploy/systemd/rustcraft-backup.sh` writes
+private), and the signing key, copied once as step 6 says. `ops/systemd/rustcraft-backup.sh` writes
 `hub-YYYY-MM-DD.dump` (`pg_dump -Fc`, compressed) in `/var/backups/rustcraft-hub`, aside then
 renamed, and removes the older ones; `rustcraft-backup.timer` starts it at 03:17 (a night missed
 while the machine was off runs at its next boot). The updater's `hub-before-update.dump` beside
@@ -1775,10 +1775,10 @@ large, and is worth less than their size; the snapshots' volume, `telemetry-snap
 copied either.
 
 ```sh
-cd /srv/rustcraft-hub/hub
+cd /srv/rustcraft-hub/apps/hub
 install -d -m 700 /var/backups/rustcraft-hub
-install -m 755 ../deploy/systemd/rustcraft-backup.sh /usr/local/sbin/
-install -m 644 ../deploy/systemd/rustcraft-backup.service ../deploy/systemd/rustcraft-backup.timer /etc/systemd/system/
+install -m 755 ../../ops/systemd/rustcraft-backup.sh /usr/local/sbin/
+install -m 644 ../../ops/systemd/rustcraft-backup.service ../../ops/systemd/rustcraft-backup.timer /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now rustcraft-backup.timer
 systemctl start rustcraft-backup.service        # one now, to check
@@ -1793,7 +1793,7 @@ past the 7 newest). `/etc/default/rustcraft-backup` may set `KEEP`, `REPO` or `B
 To restore one, with the hub stopped (the accounts and changes made since the dump are lost):
 
 ```sh
-cd /srv/rustcraft-hub/hub
+cd /srv/rustcraft-hub/apps/hub
 docker compose stop hub
 docker compose exec -T db pg_restore -U hub -d hub --clean --if-exists < /var/backups/rustcraft-hub/hub-2026-11-25.dump
 docker compose start hub
@@ -1818,7 +1818,7 @@ An admin whose game is newer than the hub is offered **Update the Hub** on the c
 hosted world runs another version. The game asks the hub (`POST /v1/update`, `admin` role), and
 the hub, which sees neither Docker nor the checkout, leaves a request file in
 `/var/lib/rustcraft-update/request/`. systemd sees it (`rustcraft-update.path`) and runs
-`deploy/systemd/rustcraft-update.sh` as root:
+`ops/systemd/rustcraft-update.sh` as root:
 
 1. `fetching`: `git fetch` and a fast-forward of `/srv/rustcraft-hub` to `origin/main`. When the
    images are already those of that commit, it ends there.
@@ -1839,7 +1839,7 @@ Caddy holds the requests that come while the hub is down (step 8). A rollback cl
 whole run (`rolling_back`, `checking`).
 
 An update that changes none of the files the hub and the agent are built from or run with
-(`HUB_PATHS` in the script: `hub/` but for its tests, scripts, probe, examples and `deploy/`,
+(`HUB_PATHS` in the script: `apps/hub/` but for its tests, scripts, probe, examples and `ops/`,
 `crates/protocol`, `crates/habitants`, `tools/perf-viewer`, the root manifest, `.cargo/` and
 `rust-toolchain.toml`), since the commit of the hub's image (its label
 `dev.rustcraft.hub-commit`, or `built` for an image without one), closes nothing: step 2 builds
@@ -1878,13 +1878,13 @@ echo 'vm.swappiness = 10' > /etc/sysctl.d/60-rustcraft-swap.conf && sysctl --sys
 Then the updater, its folder (the hub, uid 65532, writes only to `request/`) and its units:
 
 ```sh
-cd /srv/rustcraft-hub/hub
+cd /srv/rustcraft-hub/apps/hub
 install -d -m 755 /var/lib/rustcraft-update
 install -d -m 700 -o 65532 -g 65532 /var/lib/rustcraft-update/request
 echo '{"state":"idle","log":[]}' > /var/lib/rustcraft-update/status.json
 git -C /srv/rustcraft-hub rev-parse HEAD > /var/lib/rustcraft-update/built   # the running images' commit
-install -m 755 ../deploy/systemd/rustcraft-update.sh /usr/local/sbin/
-install -m 644 ../deploy/systemd/rustcraft-update.path ../deploy/systemd/rustcraft-update.service /etc/systemd/system/
+install -m 755 ../../ops/systemd/rustcraft-update.sh /usr/local/sbin/
+install -m 644 ../../ops/systemd/rustcraft-update.path ../../ops/systemd/rustcraft-update.service /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now rustcraft-update.path
 docker compose up -d hub          # mounts the folder, with HUB_UPDATE_DIR
@@ -1910,7 +1910,7 @@ Without the `built` file, the next update builds even when the commit has not ch
 ### 13b. Automatic updates
 
 The machine can deploy `main` on its own, with the updater of step 13: `rustcraft-autoupdate.timer`
-runs `deploy/systemd/rustcraft-autoupdate.sh` every 5 minutes, which leaves the same request as Update the
+runs `ops/systemd/rustcraft-autoupdate.sh` every 5 minutes, which leaves the same request as Update the
 Hub, naming the commit to deploy (`{"id":…,"commit":…}`); the updater fast-forwards the checkout to
 that commit, which must be one of `main`'s, and goes on as for any update. The Releases page lists
 these updates, asked by no one. Nothing is opened to GitHub, and GitHub holds no key of the
@@ -1920,12 +1920,12 @@ a run at most, only when there is something to deploy).
 It asks for an update when all of these hold, and says why not otherwise:
 
 - `main` changes, since the commit of the running images (`built`), something the machine runs:
-  the server, `shared`, `crates/protocol`, `crates/modapi`, `crates/minigame-kit`,
+  the server, `shared`, `crates/protocol`, `sdk/modapi`, `sdk/minigame-kit`,
   `crates/habitants`, the packs
   (`assets/content`, `games`), `tools/dev/build-mods.sh`, the `Dockerfile`s and
-  `.dockerignore`, the workspace's manifests and lock, `.cargo/`, `rust-toolchain.toml`, `hub/`
-  and `tools/perf-viewer/`; not their tests, nor the Markdown, `hub/probe`, `hub/scripts`, the
-  examples of configuration, nor the units of `deploy/` installed by hand. A push of the client,
+  `.dockerignore`, the workspace's manifests and lock, `.cargo/`, `rust-toolchain.toml`, `apps/hub/`
+  and `tools/perf-viewer/`; not their tests, nor the Markdown, `apps/hub/probe`, `apps/hub/scripts`, the
+  examples of configuration, nor the units of `ops/` installed by hand. A push of the client,
   the docs, the wiki or the goldens alone deploys nothing. `VPS_PATHS` in the script lists them;
   `rustcraft-autoupdate.sh --paths A B` prints the files of `A..B` that would deploy;
 - the commit is that of the newest run of the CI on `main` that ended, and the CI passed on what
@@ -1949,9 +1949,9 @@ of an update stays `update.log`.
 Install it (step 13 done, the updater of this version installed first, which knows `"commit"`):
 
 ```sh
-cd /srv/rustcraft-hub/hub
-install -m 755 ../deploy/systemd/rustcraft-update.sh ../deploy/systemd/rustcraft-autoupdate.sh /usr/local/sbin/
-install -m 644 ../deploy/systemd/rustcraft-autoupdate.service ../deploy/systemd/rustcraft-autoupdate.timer /etc/systemd/system/
+cd /srv/rustcraft-hub/apps/hub
+install -m 755 ../../ops/systemd/rustcraft-update.sh ../../ops/systemd/rustcraft-autoupdate.sh /usr/local/sbin/
+install -m 644 ../../ops/systemd/rustcraft-autoupdate.service ../../ops/systemd/rustcraft-autoupdate.timer /etc/systemd/system/
 systemctl daemon-reload
 rustcraft-autoupdate.sh --dry-run        # what it would do, writing nothing
 systemctl enable --now rustcraft-autoupdate.timer
@@ -1966,7 +1966,7 @@ update from the game or the web admin works either way. To deploy again a commit
 
 ### 14. The machine's probe
 
-`rustcraft-probe` (`hub/probe`) tells the web admin's Machine page how the machine is, and reads
+`rustcraft-probe` (`apps/hub/probe`) tells the web admin's Machine page how the machine is, and reads
 only: the containers of the project (`rustcraft-hub-*`, `rustcraft-realm-*`: state, since when,
 image, memory) and the last lines of their logs, the disk of Docker's data, memory, load and
 uptime, the HTTP state of `rustcraft.dev`, `rustcraft.dev/wiki/` and the hub's `/healthz` (asked
@@ -1974,7 +1974,7 @@ every minute), the dumps of step 12 and the sizes of the volumes. It runs no com
 stops or changes nothing: it reads Docker's API with GETs, `/proc` and the backups folder, and
 refuses any container name outside the project.
 
-It runs on the machine under systemd (`deploy/systemd/rustcraft-probe.service`), as root for Docker's
+It runs on the machine under systemd (`ops/systemd/rustcraft-probe.service`), as root for Docker's
 socket and the private backups folder, but with no capability, a read-only system and the rest
 of systemd's sandbox. Its folder `/run/rustcraft-probe` (root, group 65532, the hub's, 0750) and
 its socket `probe.sock` (0660) are kept across its restarts; `compose.yaml` mounts the folder in
@@ -1985,11 +1985,11 @@ Its binary comes from the Dockerfile (no Rust on the machine), then the unit:
 
 ```sh
 cd /srv/rustcraft-hub
-docker build --file hub/Dockerfile --target probe --output type=local,dest=/tmp/probe .
+docker build --file apps/hub/Dockerfile --target probe --output type=local,dest=/tmp/probe .
 install -m 755 /tmp/probe/rustcraft-probe /usr/local/bin/ && rm -r /tmp/probe
 # the unit runs in the group of the hub's container (65532), which systemd must find by name
 getent group 65532 || groupadd --system --gid 65532 rustcraft-probe
-install -m 644 deploy/systemd/rustcraft-probe.service /etc/systemd/system/
+install -m 644 ops/systemd/rustcraft-probe.service /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now rustcraft-probe.service
 ls -l /run/rustcraft-probe/                     # srw-rw---- root 65532 probe.sock
@@ -2002,13 +2002,13 @@ before the probe, Docker makes `/run/rustcraft-probe` empty and the probe takes 
 folder; a probe started after a reboot is seen by the hub as soon as its socket is there.
 `/etc/default/rustcraft-probe` may set `PROBE_SITES` (comma-separated), `PROBE_BACKUPS` or
 `PROBE_DISK` (`rustcraft-probe --help`). The updater does not update the probe: build and
-install it again after a change of `hub/probe`.
+install it again after a change of `apps/hub/probe`.
 
 ### Update and roll back by hand
 
 ```sh
 cd /srv/rustcraft-hub
-docker compose -f hub/compose.yaml exec -T db pg_dump -U hub -Fc hub > ~/hub-before-update.dump
+docker compose -f apps/hub/compose.yaml exec -T db pg_dump -U hub -Fc hub > ~/hub-before-update.dump
 git rev-parse HEAD > ~/hub-before-update.sha
 git pull --ff-only origin feat/hub            # or, from the local checkout: git push root@<machine>:/srv/rustcraft-hub feat/hub
 cd hub && docker compose run --rm --entrypoint rustcraft-hub hub admin realms   # which worlds run

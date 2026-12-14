@@ -108,13 +108,13 @@ game's models by Blender, as found in the wild (without saddle, armour or chest)
 `static/creatures` with the textures. Render them again when a model changes:
 
 ```sh
-blender -b -P web/wiki/scripts/render_creatures.py -- assets/models/animated assets/graphics/creatures [Kind…]
+blender -b -P apps/web/wiki/scripts/render_creatures.py -- assets/models/animated assets/graphics/creatures [Kind…]
 ```
 
 ## Publishing
 
 `https://rustcraft.dev/wiki/` is served by Caddy on the VPS from `/srv/rustcraft-wiki`, behind
-Cloudflare (its block in `deploy/caddy/rustcraft.caddy`, under `rustcraft.dev`). To publish, build
+Cloudflare (its block in `ops/caddy/rustcraft.caddy`, under `rustcraft.dev`). To publish, build
 here and copy the folder:
 
 ```sh

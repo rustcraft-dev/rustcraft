@@ -70,7 +70,7 @@ It keeps the home of the Pâle of before: what was built on it stays.
 The orbits of Rouille and Givre lean a little on the Earth's, and their years follow from their
 distances (the third law of Kepler).
 
-**Their look.** The Earth and the planets are drawn by one path (`client/src/world/vault_look/solar`):
+**Their look.** The Earth and the planets are drawn by one path (`crates/client/src/world/vault_look/solar`):
 a ball whose colours and relief are painted once on a worker into cube maps, lit by the sun. The
 Earth's are the land itself, wrapped, from the height where its curve shows; a planet's come from
 the blocks and the kind of relief its pack tells, painted again from its chunks once a player has
@@ -155,7 +155,7 @@ reach. Mobs and dropped items still do not cross.
   distances by their logarithm. It goes from one to the next by itself, and by the zoom keys.
 - **The map of the Journal** (`system_map.rs`) has a view of the system from over its plane, with
   the bodies on the day a slider says and the way to the one chosen, and a ball that a drag turns.
-- **Routes** (`shared/src/world/solar/route.rs`): a flight in a straight line to where the body will
+- **Routes** (`crates/shared/src/world/solar/route.rs`): a flight in a straight line to where the body will
   be, at the speeds of section 5; the next good departure is the first one out of the heat about as
   short as the shortest of the 16 days ahead. Dampeners matched to a locked body make up for its
   motion, so its pilot heads for the body itself; only the heat of the sun is worth a mark aside

@@ -1,6 +1,6 @@
 # The habitants
 
-A habitant is an AI player of the official network: a bot of the server (`server/src/bots.rs`)
+A habitant is an AI player of the official network: a bot of the server (`crates/server/src/bots.rs`)
 given a persona, a presence, a mood and a voice, so that it fills the games and the lobby when
 few people are online and is told apart from a person no more than an average player is. It
 plays through the same inputs, physics and rules as a person; what this page covers is the rest:
@@ -10,7 +10,7 @@ The crate `crates/habitants/` (`rustcraft-habitants`) holds the data and the dec
 rest. It calls nothing of the game: the kit of the mini-games, the lobby's mod (both built for
 `wasm32-wasip2`) and the hub (native) ask it who a habitant is and what it would do or say, and
 act on the answer (the kit already does: "In the mini-games" below). It depends on `serde` only, and is a workspace of its own, outside the root
-one, as `crates/minigame-kit`.
+one, as `sdk/minigame-kit`.
 
 ## The layers
 
@@ -22,7 +22,7 @@ one, as `crates/minigame-kit`.
 | Level | The skill a habitant plays at against the people of its game, corrected between rounds | `mood` |
 | Speech | When to speak, what, typed how, in how long; what a person's line is; the output filter | `speech` |
 | Intention, tactics | What to do now in a game | the kit and the packs (`bot_ai`, `bots.rs`) |
-| Motor | Reaction times, aim, misses, idle gestures | the server (`server/src/bots.rs`) |
+| Motor | Reaction times, aim, misses, idle gestures | the server (`crates/server/src/bots.rs`) |
 
 Each layer talks only to its neighbour: the tactics of a game ask "strike this player", the motor
 layer makes the hand late and a little off, and this crate tells both how good, how careful and
@@ -198,7 +198,7 @@ ranking", stand:
 
 - in the game, in the Codex's guide Multiplayer, section The official server (`assets/codex/
   guides/multiplayer.en.md` and `.fr.md`, the paragraph "AI players" / "Les joueurs IA");
-- on the website, in the footer of the home page (`web/site/src/routes/+page.svelte`), seen
+- on the website, in the footer of the home page (`apps/web/site/src/routes/+page.svelte`), seen
   whether the status of the official server loads or not.
 
 A change of these words is made in all three places. A habitant asked seriously says what it is
@@ -206,7 +206,7 @@ A change of these words is made in all three places. A habitant asked seriously 
 
 ## The hub
 
-The hub (`hub/src/habitants.rs`, `hub/README.md`, "Habitants") keeps the habitants apart from the
+The hub (`apps/hub/src/habitants.rs`, `apps/hub/README.md`, "Habitants") keeps the habitants apart from the
 accounts and from its figures, and coordinates the servers:
 
 - **Names.** A sign-up with a habitant's name is refused as one with a name taken.
@@ -252,7 +252,7 @@ accounts and from its figures, and coordinates the servers:
 
 ## In the mini-games
 
-The kit of the mini-games (`crates/minigame-kit`, `kit/habitants.rs` and `kit/speech.rs`) makes
+The kit of the mini-games (`sdk/minigame-kit`, `kit/habitants.rs` and `kit/speech.rs`) makes
 habitants of the bots that fill a round wherever `Host::habitants` says so: on the official
 network (`network::instance` is some), its bench aside. Elsewhere, on a server of one's own or
 off the network, the bots stay the kit's `Bot Ada`. The option Bots shows everywhere

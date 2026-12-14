@@ -29,7 +29,7 @@ Each player asks for its render distance; the server sends the chunks within it,
 
 ## Running a server with Docker
 
-The image `ghcr.io/rustcraft-dev/rustcraft/rustcraft-server` (built from `deploy/docker/Dockerfile`; `:latest`,
+The image `ghcr.io/rustcraft-dev/rustcraft/rustcraft-server` (built from `ops/docker/Dockerfile`; `:latest`,
 `:0.27` for the last release of a version and `:v0.27` for one release, `:nightly` for the [nightly](./install.md#the-nightly), `:dev-<commit>` for the commits of `main` that change the server) runs the dedicated server as the user
 `rustcraft` (uid 10001). Everything it writes goes to the volume `/data`, so the container can
 run with a read-only root filesystem:
@@ -119,4 +119,4 @@ may have given to another account since; they ask the hub only when no entry has
 ## Running a hub
 
 The hub, which keeps the accounts and runs the realms and the official server, is a program of its
-own: [`hub/README.md`](../../hub/README.md) says how to install one.
+own: [`apps/hub/README.md`](../../apps/hub/README.md) says how to install one.

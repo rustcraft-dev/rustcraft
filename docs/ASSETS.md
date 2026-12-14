@@ -238,7 +238,7 @@ custom_textures/blocks/Left, custom_textures/blocks/Right, custom_textures/block
 
 | File | Source | State |
 |---|---|---|
-| `fonts/RustCraftRegular-Bmg3.otf` (and `launcher/assets/fonts/RustCraftRegular.otf`, `web/ui/assets/fonts/rustcraft-regular.woff2`) | "Minecraft Font" by JDGraphics, [FontSpace](https://www.fontspace.com/minecraft-font-f28180) | FontSpace says "Public Domain"; the file itself says "Copyright 2017 by Jacob Debono" and "Free for Commercial Use". **The two differ: uncertain.** |
+| `fonts/RustCraftRegular-Bmg3.otf` (and `apps/launcher/assets/fonts/RustCraftRegular.otf`, `apps/web/ui/assets/fonts/rustcraft-regular.woff2`) | "Minecraft Font" by JDGraphics, [FontSpace](https://www.fontspace.com/minecraft-font-f28180) | FontSpace says "Public Domain"; the file itself says "Copyright 2017 by Jacob Debono" and "Free for Commercial Use". **The two differ: uncertain.** |
 | `fonts/FiraMono-Medium.ttf` | Fira Mono 3.206, by Carrois and Edenspiekermann for Mozilla | Verified in the file: SIL Open Font License 1.1 or later. **`LICENSE.txt` is wrong here: it says that the fonts are in the public domain.** The text of the license is not shipped. |
 
 ## Sounds, music and models
@@ -380,7 +380,7 @@ each wood), blocks/FlowerPot (our terracotta and dirt), blocks/ItemFrame (our oa
 leather), and the canvases, original pictures drawn pixel by pixel: blocks/DawnPainting,
 MeadowPainting, HarbourPainting, StillLifePainting, ValleyPainting, ValleyPaintingRight,
 SeascapePainting, SeascapePaintingRight, ForestPainting, ForestPaintingRight, items/WidePainting.
-The patterns of the banners are drawn by the game (`client/src/world/decor.rs`), not from files.
+The patterns of the banners are drawn by the game (`crates/client/src/world/decor.rs`), not from files.
 
 ## Added after the audit, from Nova_Wostra's pack (5)
 
@@ -410,7 +410,7 @@ pearl in flight, models/animated/ThrownPearl.glb, by `tools/assetgen/generate_th
 
 ## Added after the audit, the shaft pack (13)
 
-The first Abyss, now the test pack `server/tests/fixtures/packs/shaft/`; its files stay in
+The first Abyss, now the test pack `crates/server/tests/fixtures/packs/shaft/`; its files stay in
 `assets/`. Copied, renamed, from the branch `feat/ombilic` of this repository (`git show
 feat/ombilic:...`), whose `docs/ASSETS.md` and `docs/ressources.txt` say where they come from.
 Not compared here with the packs nor with Minecraft. Licences **unconfirmed** unless said otherwise.
