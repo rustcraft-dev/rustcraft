@@ -1,7 +1,8 @@
 # What is in the game
 
-What a player finds in Rustcraft, in a few lines each. The wiki (rustcraft.dev/wiki) and the
-Codex of the game (F1) tell each one in full.
+What a player finds in Rustcraft, in a few lines each. Every part has its page on the wiki
+([rustcraft.dev/wiki](https://rustcraft.dev/wiki)) and in the Codex of the game (F1), with the
+numbers read from the game itself.
 
 | Structures | Space |
 | :---: | :---: |
@@ -11,32 +12,83 @@ Codex of the game (F1) tell each one in full.
 | :---: | :---: |
 | ![Five players and a wolf around a campfire on a dock](../screenshots/multiplayer.webp) | ![Survival inventory, equipment and item browser over the world](../screenshots/ui.webp) |
 
-- Procedurally generated worlds with biomes (Plains, Forest, Mountains, Desert, Savanna, Jungle, Ice Plain, Ice Spikes, Flower plains, Flower forest, Grove, rivers and oceans), trees, cactus, tall grass, ferns and flowers, in four world types: default, large biomes, archipelago and single biome.
-- Villages whose villagers trade, dungeons with loot and guards, and, at the bottom of the world, the Ember Mother, a boss that a depths compass points to. Below ground, hostile mobs get harder and more rewarding with depth.
-- Multiplayer, on a dedicated server with operators, bans and a whitelist.
-- Day/night cycle
-- Block breaking and placing mechanics.
-- Inventory system with a functional hotbar.
-- An item browser beside the open inventory: every item of the game, searched by name or by `#category` and filtered by category chips; a drawer at the right edge in a small window. It is also the recipe book: the recipes and the uses of any item, the furnace's included, the ingredients you lack in red, in Survival what you can craft now, and a button that fills the crafting grid with a recipe, or lays a faint ghost of it over the grid, the lacking cells in red, when ingredients are missing. Ctrl+click on an item fills the grid with its first recipe made now, without opening it. In Creative it hands out stacks of any item, and destroys the stack you hold. A over any item slot bookmarks its item: the bookmarks show above the list, kept for each world and each server, and a Recent row under them holds the last items crafted in the session.
-- World saving and loading.
-- Survival and creative game modes: in survival, players have 10 hearts and cannot fly. They get hurt by falls of more than 3 blocks, run out of air under water, burn in fire and lava, starve, and get attacked by the hostile mobs; the death screen tells what killed them. A dead player drops its whole inventory where it died, for 5 minutes, and respawns at its bedroll or the spawn of the world. New players start in survival.
-- Hunger: 10 drumsticks that efforts empty and food fills: meats raw and roasted, bread, berries, carrots, potatoes. Health only comes back well fed, a hungry player cannot sprint, and an empty bar starves.
-- Fire, lit with a flint and steel, which spreads through what burns and goes out in the rain; and lava, which flows, sets things on fire, fills the bottom of the caves and hardens into obsidian or cobblestone where water meets it.
-- Seven hostile mobs, which spawn in the dark: Gnawers, Brambles, Rollers, Stumplings, Drowners, Cinderlings, which throw embers, and Gust Owls, which dive at the players of the peaks. Blows knock them back; each drops its loot. `/difficulty peaceful` keeps them away.
-- A furnace that smelts with an input, a fuel and an output slot, also while nobody watches it, as long as its chunk is loaded: iron and gold ore into ingots, diamond ore into diamonds, sand into glass, cobblestone into stone and logs into charcoal. Coal and charcoal burn for 8 items, wood for 1.5, wooden tools and sticks for less. Lit, it glows; it keeps what it holds in the save and drops it when broken.
-- Tool tiers: wooden, stone, iron, golden and diamond pickaxes, axes, shovels, hoes and swords, each tier faster and longer-lasting (gold is the fastest and wears out the soonest). Ores need a pickaxe of their level, or they break without dropping anything: a wooden one for coal, a stone one for iron, an iron one for gold and diamonds, found deep underground. Nine ingots or diamonds make a block of iron, gold or diamond, and a block gives them back.
-- Bow and arrows, a spear, and armour of leather, bronze, iron and diamond.
-- Experience, spent on enchantments at an engraving table: efficiency, durability, sharpness, protection and bow power.
-- Ten kinds of animals, each with its voice, which breed; wolves and cats are tamed and follow their owner.
-- Skins to choose from or to import, worn by a body the other players see; sounds and original music.
-- A world map and a minimap.
-- A bucket, of three iron ingots, takes a water source and pours it elsewhere, where it flows.
-- Weather: clear spells, rain and thunderstorms follow each other on their own, the same for every player and kept in the save. Rain rolls in under thicker, darker clouds and a grey sky that dims the light and closes the fog in; drops slanted by the wind splash on the ground and ring the water, but not under a roof or the leaves; snow falls in the cold, nothing in the deserts. In the High and Ultra shaders the ground open to the rain darkens, glistens and gathers puddles that mirror the sky, and dries after. Thunderstorms strike lightning that lights the world and the clouds, its thunder heard after the flash. The rain hisses in the open and drums on a roof, at its own Weather volume in Settings > Audio.
-- Sprinting, sneaking and swimming.
-- Portals: with the portal gun (`/give portal_gun 1`), a left click shoots your blue portal at a wall, a floor or a ceiling and a right click your orange one: a glowing bolt flies there, every player sees it, and the portal opens where it lands. Through each, you see what lies in front of the other, yourself included, and two facing portals show each other three times over; walk or fall in and you come out of the other, keeping your speed.
-- Mods: the behaviour of new content is Rust compiled to WebAssembly, which the server loads and swaps while it runs, keeping its state (see [Write your first mod](../tutorials/first-mod.md)). The Abyss, the game's pack, opens a shaft 400 blocks across somewhere in each world (`/locate abyss`), lit by the sky down to a lake at y -256: the Rim, tiers of turf and limestone with ramps and waterfalls, and under it the Hanging Woods, forests hung under giant ledges, root bridges, and galleries glowing with amber.
-- Credits, opened from the About tab of the settings. [docs/ASSETS.md](../ASSETS.md) says where the textures, sounds and fonts come from.
-- In-game chat, with commands completed as they are typed (Tab, ↑↓): `/time set <day|night>`, `/give <item> <count>` (e.g. `/give oak_log 64`), `/gamemode <creative|survival>`, `/weather <clear|rain|thunder>`, `/difficulty <peaceful|easy|normal|hard>`, `/locate <biome|village|ruin|crypt|sanctuary>` and `/tp <x> <y> <z>` (`~` for where you are, `~10` for an offset), and the commands of the mods (`/locate abyss`); on a server they are its operators' (see [Operators, bans and the whitelist](./run-a-server.md#operators-bans-and-the-whitelist)), and `/list` names the players online. In Singleplayer you are always an operator.
-- Customizable keybindings, a mouse sensitivity, a field of view, fullscreen, and a render distance set in Settings > Video or with O and P.
+## The world
 
-The keys are in [Controls](./controls.md), playing with others in [Multiplayer](./multiplayer.md).
+- A round planet, generated from a seed: plains, forests of oak, birch, dark oak and autumn
+  colours, taigas, prairies and moors, jungles, savannas, deserts, mountains, snowy lands and ice
+  spikes, rivers and oceans ([Biomes](https://rustcraft.dev/wiki/biomes)). Four world types:
+  default, large biomes, archipelago and a single biome.
+- Below the surface, caves of rough rock with crystals, glowing mushrooms, limestone halls and
+  glow-worm grottoes, in tiers that get harder and richer with depth, and at the bottom the lair of the Ember Mother
+  ([The depths](https://rustcraft.dev/wiki/guides/depths)).
+- Villages whose villagers trade and post orders, dungeons, ruins, crypts, sanctuaries, buried
+  temples, fallen fortresses and sunken cities, each kept by its guardian
+  ([Structures](https://rustcraft.dev/wiki/guides/structures)).
+- The Abyss, a shaft 400 blocks across going down to a lake far below, with creatures and
+  blocks of its own, and wyverns to tame and fly.
+- Day and night, a sun and a moon, rain, snow and storms the same for every player, and natural
+  disasters: tornadoes, eruptions and tsunamis
+  ([Weather](https://rustcraft.dev/wiki/guides/weather),
+  [Disasters](https://rustcraft.dev/wiki/guides/disasters)).
+- Space above the world: the Voûte, the Void, the moon and a solar system to fly to
+  ([Space](https://rustcraft.dev/wiki/guides/space)).
+
+## Surviving
+
+- Survival, Creative, Adventure and Spectator, and four difficulties
+  ([Game modes](https://rustcraft.dev/wiki/guides/game-modes)).
+- Health, hunger, air, falls, fire and lava; food to cook and farm; status effects from food,
+  potions and creatures ([Health and hunger](https://rustcraft.dev/wiki/guides/health)).
+- Combat with swords, axes, spears, bows and crossbows, shields that block, dodges, and armour
+  ([Combat](https://rustcraft.dev/wiki/guides/combat)).
+- Animals to tame, breed and ride (horses, donkeys, wolves, cats and more), hostile creatures that
+  come out in the dark and grow tougher deeper down, villagers, guardians, three giants and a boss
+  ([Creatures](https://rustcraft.dev/wiki/creatures)).
+- Farming and fishing.
+
+## Making things
+
+- Crafting at the table and in the inventory, smelting in the furnace, alchemy at the alembic,
+  enchanting at the engraving table and repairs at the anvil
+  ([Crafting](https://rustcraft.dev/wiki/crafting)).
+- An item browser beside the open inventory: every item, its recipes and its uses, the ingredients
+  you lack, and a button that fills the crafting grid.
+- Tools in tiers, from wood to diamond and beyond, and ores that need the right pickaxe
+  ([Tools](https://rustcraft.dev/wiki/tools), [Ores](https://rustcraft.dev/wiki/guides/ores)).
+- Moves you wear: grapples, ice axes, wings, gloves, greaves and runes
+  ([Accessories](https://rustcraft.dev/wiki/guides/accessories)); spells cast with a staff
+  ([Spells](https://rustcraft.dev/wiki/guides/spells)).
+- Electricity: generators, cables, batteries and machines
+  ([Electricity](https://rustcraft.dev/wiki/guides/electricity)).
+- Vehicles built block by block (boats, cars, planes, airships and ships), rails and trains, and
+  rockets to reach orbit ([Vehicles](https://rustcraft.dev/wiki/guides/vehicles)).
+- The Architect mode, to shape the world in large strokes in Creative, and building commands
+  (`/fill`, `/copy`, `/paste`, `/blueprint`...) ([Commands](https://rustcraft.dev/wiki/guides/commands)).
+
+## Claude
+
+In a world of your own, `/claude` talks to Claude, an AI that builds with you through agents,
+can play beside you as a player, or take your controls when you ask
+([Claude](./claude.md)).
+
+## Playing with others
+
+- Invite friends to a world of Singleplayer with a code, join servers by their address, keep a
+  realm running for your friends, or play on the official server
+  ([Multiplayer](https://rustcraft.dev/wiki/guides/multiplayer)).
+- The official server: a lobby, Le Brasier, and the mini-games played from it, with parties, Game
+  Night, a profile, challenges and records ([Mini-games](https://rustcraft.dev/wiki/games)).
+- A Rustcraft account, friends with their status, and solo worlds kept in the cloud
+  ([Accounts](./accounts.md)).
+- A dedicated server with operators, bans and a whitelist ([Run a server](./run-a-server.md)).
+
+## Around the game
+
+- The Rustcraft Launcher installs and updates the game on Windows, Linux and macOS; the game also
+  runs on Android, on iPhone and iPad, and in a browser ([Install the game](./install.md)).
+- Keys you can change, the touch controls, skins to choose or import, a world map and a minimap,
+  sounds and music ([Controls](https://rustcraft.dev/wiki/guides/controls)).
+- Mods: new content in data files and behaviour in Rust compiled to WebAssembly, which the server
+  loads while it runs ([Write your first mod](../tutorials/first-mod.md)).
+- Replays of the rounds of the mini-games, photographs, and the Codex, the in-game guide that this wiki shares its guides
+  with.

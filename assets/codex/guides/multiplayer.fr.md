@@ -13,9 +13,9 @@ Toutes sauf la première passent par **Multijoueur** dans le menu principal, qui
 
 ## Ton nom et ton apparence
 
-Le jeu te demande ton nom au premier lancement. Le bouton portant ton nom, dans le menu principal, permet de le changer. Un nom compte de 1 à 32 caractères. Les autres joueurs le voient, et chaque monde garde ton inventaire et ta position sous ce nom : un nouveau nom repart de zéro.
+Sans compte, tu joues sous le nom de Player, et tes mondes solo gardent ton inventaire et ta position, que tu sois connecté ou non. Connecté, les autres joueurs voient le nom de ton compte. Le bouton portant ton nom, dans le menu principal, ouvre ton compte.
 
-Le bouton **Apparence** du menu principal choisit l’une des 12 apparences fournies avec le jeu. Pour porter la tienne, dépose un PNG de 64x64 sur la fenêtre pendant que l’écran Apparence est ouvert. Les autres joueurs voient ton apparence, importée comprise.
+Le bouton **Apparence**, sous le modèle du menu principal, choisit l’une des apparences fournies avec le jeu ; la changer demande un compte. Pour porter la tienne, dépose un PNG de 64x64 sur la fenêtre pendant que l’écran Apparence est ouvert. Les autres joueurs voient ton apparence, importée comprise.
 
 ## Rejoindre un serveur
 
@@ -35,18 +35,18 @@ Les serveurs ne sont joignables qu’en IPv4.
 | « … » a une autre version | Rejoins avec la même version de Rustcraft que le serveur. |
 | « … » est plein | Le serveur n’a plus de place pour un joueur de plus. Réessaie plus tard. |
 | « … » t’a refusé | Le plus souvent, un joueur portant ton nom est déjà sur le serveur. Change de nom et réessaie. |
-| Ton nom n’est pas accepté | Un nom compte de 1 à 32 caractères, sans caractère de contrôle. |
+| Ton nom n’est pas accepté | Le serveur a refusé le nom sous lequel tu joues. |
 | Connexion à « … » perdue, « … » arrêté | Le serveur a cessé de répondre, ou s’est éteint. |
 | Déconnecté de « … » | Le serveur t’a renvoyé, et dit pourquoi : tu as été expulsé ou banni, ou tu n’es pas sur sa liste blanche. |
 
 ## Comptes
 
-Tu n’as pas besoin de compte pour jouer seul ou sur un serveur qui accepte tout le monde. Un compte Rustcraft réserve ton nom sur les serveurs qui demandent des comptes, et il est nécessaire pour inviter des amis, pour les realms et pour le serveur officiel. Ouvre-le depuis le bouton de nom du menu principal :
+Tu n’as pas besoin de compte pour jouer seul ou sur un serveur qui accepte tout le monde. Le jeu n’en demande un que lorsque quelque chose l’exige : rejoindre le serveur officiel ou un serveur, ouvrir les amis, ou changer d’apparence. La fenêtre du compte te connecte ou crée le compte, puis reprend ce que tu demandais. Tu peux aussi l’ouvrir depuis le bouton de ton nom, dans le menu principal :
 
-- **Créer un compte** : un nom d’utilisateur de 3 à 20 caractères et un mot de passe d’au moins 10. Le jeu affiche alors un **code de récupération, une seule fois**. Note-le : c’est le seul moyen de retrouver le compte si tu oublies ton mot de passe.
-- **Se connecter** : une session dure 90 jours après sa dernière utilisation.
-- **Récupérer un compte** : ton nom d’utilisateur, le code de récupération et un nouveau mot de passe.
-- **Jouer hors ligne en tant que…** change le nom sous lequel tu joues, sans compte.
+- **Créer un compte** : un nom d’utilisateur de 3 à 20 lettres, chiffres ou _, et un mot de passe d’au moins 10 caractères. Le jeu affiche alors un **code de récupération, une seule fois**. Note-le : c’est le seul moyen de retrouver le compte si tu oublies ton mot de passe.
+- **Se connecter** : une session dure 90 jours après sa dernière utilisation. Le launcher et rustcraft.dev se connectent au même compte.
+- **Mot de passe oublié ?** : ton nom d’utilisateur, le code de récupération et un nouveau mot de passe.
+- **Se déconnecter**, depuis la même fenêtre.
 
 Sur un serveur qui accepte tout le monde, tu es un joueur différent connecté et déconnecté, chacun avec son propre inventaire et sa propre position.
 

@@ -38,6 +38,20 @@ It updates itself. Its own files are in `~/.local/share/rustcraft-launcher`
 The app is not in the App Store: [Play on an iPhone or an iPad](./iphone.md) says how to install it
 with your own Apple ID from a computer, or to play in Safari.
 
+## Android
+
+The Android app runs on Android 10 or later, with Vulkan: solo worlds, the Abyss and its mods, and
+the servers of the official network. It is not on a store yet: build it from the sources with
+`just android`, which installs it on the phone `adb` sees
+([android/README.md](https://github.com/rustcraft-dev/rustcraft/blob/main/android/README.md)). The
+touch controls are in [Controls](https://rustcraft.dev/wiki/guides/controls#on-a-touchscreen).
+
+## In a browser
+
+[play.rustcraft.dev](https://play.rustcraft.dev) plays in a browser with WebGPU: the official
+server and the servers you join, with your account; no solo world. On an iPhone, see
+[Play on an iPhone or an iPad](./iphone.md#in-safari).
+
 ## By hand
 
 You can download the game for **Windows**, **Linux** and **macOS** (Apple silicon, M1 and later) from the [Releases page](https://github.com/rustcraft-dev/rustcraft/releases) of the GitHub repository.

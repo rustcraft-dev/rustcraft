@@ -179,6 +179,56 @@ The item browser beside the inventory has its own keys, over an item: R shows it
 uses, A bookmarks it, and Ctrl + click fills the crafting grid with its recipe. On a narrow
 window the browser is a drawer that B opens and closes.
 
+## The item browser
+
+| Key | What it does |
+|---|---|
+| / or Ctrl + F, inventory open | Search the items. Down goes to the first result, Enter acts on it (Shift + Enter: as a Shift + click), Esc clears or leaves the search. |
+| R, U over any item slot | Its recipes, its uses. In the browser in Survival, left click shows the recipes, right click the uses. Esc goes back. |
+| A over any item slot | Bookmark the item, or remove it. |
+| + Fill grid | Fill the crafting grid with the recipe shown (Shift: as many times as possible), or lay the ghost of a recipe you lack ingredients for. |
+| B | Open or close the drawer of the browser, in a small window. |
+
+In Creative, a left click on an item takes a stack, a right click one more, Shift + click puts a stack into the inventory, and a left click on the list or the trash destroys the stack you hold.
+
+## Without the mouse in the inventory
+
+The arrows move between the slots, Enter takes or places a stack, Space takes half or places one, and Shift + Enter moves the stack between the backpack and the hotbar.
+
+## Chat, journal and map
+
+| Key | What it does |
+|---|---|
+| T | Open the chat. / opens it with the slash typed. |
+| Enter, Esc | Send, close. |
+| Up, Down in the chat | Recall the messages you sent. |
+| Page Up, Page Down, wheel | Scroll the chat. |
+| F1 | Open or close the Journal: your progress, the Codex, the map and the world's rules. |
+| M | Open or close the world map, a tab of the Journal. = and -, or the wheel, zoom; drag to move it; Space centres it on you. |
+
+The minimap is shown or hidden in Settings → Interface.
+
+## On a touchscreen
+
+The touch controls show at the first touch, and leave at the first key or mouse button. Settings → Controls then holds their settings in place of the keys.
+
+| Action | Fingers |
+|---|---|
+| Walk | The left thumb, anywhere on the left: the further it is pushed, the faster. |
+| Sprint | Push past the ring; pull back to walk. |
+| Climb a block | Walk into it (Settings → Controls → Climb blocks), or Jump. |
+| Look | Drag on the right, or from Break, Use and Jump while they are held. |
+| Break, strike | Hold Break (Strike with a weapon), or hold a finger still on the world. |
+| Use, place, talk | Use (it says what it does), or a tap on the world. |
+| Select a slot | Tap it. |
+| Drop one item, the stack | Tap, or hold, Drop, in More. |
+| Zoom | Spread two fingers on the right, or Zoom in More. |
+| Open the map | Tap the minimap. |
+| Move a stack to the chest, the bag or the hotbar | Move, then tap the stack. |
+| Half a stack | Hold a finger on it. |
+
+Aim is the Crosshair by default: every press acts on what is in the middle of the screen. With Finger, a press breaks or places at the block under the finger, with a tool, a block or an empty hand; a weapon keeps the crosshair, and so does everyone in the games against other players.
+
 ## Changing a key
 
 Open **Settings** from the main menu or from the game menu (Esc), and go to the **Controls**

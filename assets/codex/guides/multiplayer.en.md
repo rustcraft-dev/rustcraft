@@ -13,9 +13,9 @@ All but the first are reached from **Multiplayer** on the main menu, which has t
 
 ## Your name and skin
 
-The game asks for your name on the first launch. The button with your name on the main menu changes it. A name has 1 to 32 characters. Other players see it, and every world keeps your inventory and position under it: a new name starts afresh.
+Without an account you play as Player, and your solo worlds keep your inventory and position whether you are logged in or not. Logged in, other players see your account's name. The button with your name on the main menu opens your account.
 
-The **Skin** button of the main menu chooses one of the 12 skins that come with the game. To wear your own, drop a 64x64 PNG on the window while the Skin screen is open. The other players see your skin, an imported one included.
+The **Skin** button under the model on the main menu chooses one of the skins that come with the game; changing it asks for an account. To wear your own, drop a 64x64 PNG on the window while the Skin screen is open. The other players see your skin, an imported one included.
 
 ## Joining a server
 
@@ -34,19 +34,19 @@ Servers are reached over IPv4 only.
 | Cannot reach "…" | The server did not answer within 10 seconds. Check that it is running and that both its UDP ports are open. |
 | "…" runs another version | Join with the same version of Rustcraft as the server. |
 | "…" is full | The server has no room for another player. Try again later. |
-| "…" refused you | Most often, a player with your name is already on the server. Change your name and try again. |
-| Your name is not accepted | A name has 1 to 32 characters and no control characters. |
+| "…" refused you | Most often, a player with your name is already on the server: log in to your account, or try again later. |
+| Your name is not accepted | The server refused the name you play under. |
 | Connection to "…" lost, "…" stopped | The server stopped answering, or shut down. |
 | Disconnected from "…" | The server dismissed you, and says why: you were kicked or banned, or you are not on its whitelist. |
 
 ## Accounts
 
-You do not need an account to play alone or on a server that takes anyone. A Rustcraft account reserves your name on the servers that ask for accounts, and is needed to invite friends, for realms and for the official server. Open it from the name button of the main menu:
+You do not need an account to play alone or on a server that takes anyone. The game asks for one only when something needs it: joining the official server or a server, opening the friends, or changing your skin. The account window then logs you in or creates the account, and carries on with what you asked. You can also open it from the button of your name on the main menu:
 
-- **Create account**: a username of 3 to 20 characters and a password of at least 10. The game then shows a **recovery code, once**. Write it down: it is the only way back into the account if you forget the password.
-- **Log in**: a session lasts 90 days after its last use.
-- **Recover account**: your username, the recovery code and a new password.
-- **Play offline as...** changes the name you play under without an account.
+- **Create account**: a username of 3 to 20 letters, digits or _, and a password of at least 10 characters. The game then shows a **recovery code, once**. Write it down: it is the only way back into the account if you forget the password.
+- **Log in**: a session lasts 90 days after its last use. The launcher and rustcraft.dev log in to the same account.
+- **Forgot password?**: your username, the recovery code and a new password.
+- **Log out**, from the same window.
 
 On a server that takes anyone, you are a different player logged in and logged out, each with its own inventory and position.
 

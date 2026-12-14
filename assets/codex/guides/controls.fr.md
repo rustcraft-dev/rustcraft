@@ -110,6 +110,56 @@ Les **raccourcis d’inventaire**, activés par défaut, ajoutent deux gestes :
 
 Le navigateur d’objets à côté de l’inventaire a ses propres touches, sur un objet : R montre ses recettes, U ses usages, A le met en favori, et Ctrl + clic remplit la grille de fabrication avec sa recette. Sur une fenêtre étroite, le navigateur devient un tiroir que B ouvre et ferme.
 
+## Le navigateur d’objets
+
+| Touche | Ce qu’elle fait |
+|---|---|
+| / ou Ctrl + F, inventaire ouvert | Chercher les objets. Bas va au premier résultat, Entrée agit dessus (Maj + Entrée : comme un Maj + clic), Échap vide ou quitte la recherche. |
+| R, U sur n’importe quelle case | Ses recettes, ses usages. Dans le navigateur en Survie, le clic gauche montre les recettes, le clic droit les usages. Échap revient en arrière. |
+| A sur n’importe quelle case | Mettre l’objet en favori, ou l’en retirer. |
+| + Remplir la grille | Remplir la grille d’artisanat avec la recette affichée (Maj : autant de fois que possible), ou poser le fantôme d’une recette dont il te manque des ingrédients. |
+| B | Ouvrir ou fermer le tiroir du navigateur, dans une petite fenêtre. |
+
+En Créatif, un clic gauche sur un objet prend une pile, un clic droit un de plus, Maj + clic met une pile dans l’inventaire, et un clic gauche sur la liste ou la corbeille détruit la pile que tu tiens.
+
+## Sans la souris dans l’inventaire
+
+Les flèches passent d’une case à l’autre, Entrée prend ou pose une pile, Espace en prend la moitié ou en pose un, et Maj + Entrée déplace la pile entre le sac et la barre d’action.
+
+## Chat, journal et carte
+
+| Touche | Ce qu’elle fait |
+|---|---|
+| T | Ouvrir le chat. / l’ouvre avec la barre oblique déjà tapée. |
+| Entrée, Échap | Envoyer, fermer. |
+| Haut, Bas dans le chat | Rappeler les messages envoyés. |
+| Page préc., Page suiv., molette | Faire défiler le chat. |
+| F1 | Ouvrir ou fermer le Journal : ta progression, le Codex, la carte et les règles du monde. |
+| M | Ouvrir ou fermer la carte du monde, un onglet du Journal. = et -, ou la molette, zooment ; fais-la glisser pour la déplacer ; Espace la centre sur toi. |
+
+La minicarte s’affiche ou se cache dans Paramètres → Interface.
+
+## Sur un écran tactile
+
+Les commandes tactiles apparaissent au premier toucher, et s’en vont à la première touche ou au premier bouton de souris. Paramètres → Commandes montre alors leurs réglages à la place des touches.
+
+| Action | Doigts |
+|---|---|
+| Marcher | Le pouce gauche, n’importe où à gauche : plus il est poussé, plus tu vas vite. |
+| Courir | Pousse au-delà de l’anneau ; reviens en arrière pour marcher. |
+| Monter sur un bloc | Marche vers lui (Paramètres → Commandes → Monter les blocs), ou Sauter. |
+| Regarder | Glisse à droite, ou depuis Casser, Utiliser et Sauter tant qu’ils sont tenus. |
+| Casser, frapper | Tiens Casser (Frapper avec une arme), ou garde un doigt immobile sur le monde. |
+| Utiliser, poser, parler | Utiliser (il dit ce qu’il fait), ou un appui sur le monde. |
+| Choisir une case | Touche-la. |
+| Jeter un objet, la pile | Touche, ou tiens, Jeter, dans Plus. |
+| Zoomer | Écarte deux doigts à droite, ou Zoom dans Plus. |
+| Ouvrir la carte | Touche la minicarte. |
+| Envoyer une pile au coffre, au sac ou à la barre | Transférer, puis touche la pile. |
+| La moitié d’une pile | Garde un doigt dessus. |
+
+La visée est le Viseur par défaut : chaque appui agit sur ce qui est au milieu de l’écran. Avec Doigt, un appui casse ou pose au bloc sous le doigt, avec un outil, un bloc ou la main vide ; une arme garde le viseur, comme tout le monde dans les jeux contre d’autres joueurs.
+
 ## Changer une touche
 
 Ouvre les **Paramètres** depuis le menu principal ou depuis le menu du jeu (Échap), puis va à l’onglet **Commandes**. Les actions sont classées en quatre groupes, Déplacement, Interface, Vue et Débogage, chacune avec une touche **Principale** et une touche **Secondaire**.

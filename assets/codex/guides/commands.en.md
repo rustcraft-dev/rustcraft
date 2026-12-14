@@ -5,7 +5,7 @@ Commands are typed in the chat: press **T**, or **/** to open the chat with the 
 ## Who can use them
 
 - **In singleplayer** you can run every command.
-- **On a server**, only */list* and */report* are open to everyone. Every other command, those added by mods included, is for **operators**; others get "You must be an operator to use /…". See [[guide:multiplayer|multiplayer]] to become one.
+- **On a server**, */list*, */report*, */orders* and the commands of the official server (*/party*, */night*, */profile*, */workshop*) are open to everyone. Every other command, those added by mods included, is for **operators**; others get "You must be an operator to use /…". See [[guide:multiplayer|multiplayer]] to become one.
 - The answer to a command goes only to whoever typed it.
 
 ## All commands
@@ -35,6 +35,14 @@ Commands are typed in the chat: press **T**, or **/** to open the chat with the 
 - */ban <player> [reason]*, */pardon <player>*: bans a player, or lifts the ban.
 - */track lay <layout>*, */track lift [all]*, */track list*: lays a railway track, takes it up or lists the tracks; */train spawn <car>*, */train remove*, */train list*: puts a car on the nearest track, takes it away or lists the trains. See [[guide:trains|the trains]].
 - */whitelist <on|off|list>*, */whitelist <add|remove> <player>*: manages the whitelist.
+- */transfer <player> <host:port>*: sends a player to another server.
+- */vehicle <spawn|save|anchor|remove|list> [name]*: launches a vehicle from a blueprint in front of you, saves the nearest one as a blueprint, anchors or frees it, removes it, or lists them. See [[guide:vehicles|the vehicles]].
+- */disaster <tornado|eruption|tsunami> [power] [distance] [seconds]*, */disaster stop*, */disaster list*: calls a disaster, stops it, or tells what rages. See [[guide:disasters|the disasters]].
+- */orders*, */orders take <number>*, */orders drop <number>*: the orders of the village board nearest to you. Open to everyone. See [[guide:trading|trading]].
+- */reload*: reads the content files again: blocks, items, recipes, creatures.
+- */packs*: the packs of the game, which of them the world has on, their versions and the state of their mods; */modules*: the official modules the world has on and off, and its experience.
+- */savemap <name> <x1> <y1> <z1> <x2> <y2> <z2>*: writes the box between the two corners as a saved map, in *saved_maps/* of the game folder, for a pack to ship.
+- */party*, */night* (or */soiree*), */profile*, */workshop*: on the official server (see below).
 
 Words in *<angle brackets>* are required; *[reason]* may be left out. *a|b* means one of the words.
 
@@ -178,6 +186,15 @@ A block is named as in */give*, with its facing after an *@* if it has one: *oak
 - */lightning ~10 ~*: strikes the highest block of a column.
 - */sound mob/sheep/cry1*: plays a sound for the players around you, with a volume from 0 to 4 if you like.
 - */title The gates open | at midnight*: shows a title on every screen, and after the *|* a line under it.
+
+## On the official server
+
+These are open to everyone, and only work on the official server.
+
+- */party invite Alex*: invites Alex to your group; Alex answers */party accept*. Whoever invited leads: when the leader takes a portal, the whole group goes to the same game. */party list* shows the group, */party leave* leaves it, and the leader can */party kick* a member.
+- */night* (or */soiree*): starts a Game Night for your group: five games, a vote for the next one after each with */night vote <number>*, then a final between the first two. */night stop* ends it.
+- */profile*: opens your profile: your level, your shards, the challenges and your records.
+- */workshop*: opens the Workshop of cosmetics; */workshop buy <cosmetic>*, */workshop equip <cosmetic>* and */workshop unequip <kind>* do the same from the chat.
 
 ## /list
 
