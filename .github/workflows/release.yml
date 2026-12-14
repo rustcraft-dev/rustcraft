@@ -170,3 +170,59 @@ jobs:
         gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
           --title "$GITHUB_REF_NAME" --notes-file notes.md \
           dist/* LICENSE.txt docs/ASSETS.md CHANGELOG.md
+
+  # The release, published to the Forge's stable channel (docs/reference/forge.md) as soon as the
+  # tag is built, beside the GitHub draft. continue-on-error for its first releases: remove it
+  # once the Forge has published one
+  forge:
+    needs: [check-version, archives, ios]
+    if: >-
+      !cancelled() && needs.archives.result == 'success' && vars.FORGE_URL != ''
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    permissions:
+      contents: read
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    - name: Set up cargo xtask
+      uses: ./.github/actions/setup-xtask
+
+    - name: Download the archives
+      uses: actions/download-artifact@v8
+      with:
+        pattern: archive-*
+        path: dist
+        merge-multiple: true
+
+    # The notes of the version alone, without the lines for GitHub
+    - name: Publish to the Forge
+      env:
+        VERSION: ${{ needs.check-version.outputs.version }}
+        LAUNCHER_VERSION: ${{ needs.archives.outputs.launcher_version }}
+        LAUNCHER_SIGNING_KEY: ${{ secrets.LAUNCHER_SIGNING_KEY }}
+        FORGE_SSH_KEY: ${{ secrets.FORGE_SSH_KEY }}
+        FORGE_KNOWN_HOSTS: ${{ secrets.FORGE_KNOWN_HOSTS }}
+        FORGE_SSH_HOST: ${{ vars.FORGE_SSH_HOST }}
+        FORGE_URL: ${{ vars.FORGE_URL }}
+      run: |
+        ssh_key="$RUNNER_TEMP/forge-ssh-key" known="$RUNNER_TEMP/forge-known-hosts"
+        trap 'rm -f "$ssh_key" "$known"' EXIT
+        (umask 077 && printf '%s\n' "$FORGE_SSH_KEY" > "$ssh_key" && printf '%s\n' "$FORGE_KNOWN_HOSTS" > "$known")
+        unset FORGE_SSH_KEY
+        cargo xtask notes "$GITHUB_REF_NAME" > notes.md
+        # the protocol and the world format are read from git at the tag
+        cargo xtask ship stage --dist dist --out forge --version "$VERSION" --channel stable \
+          --commit "$GITHUB_SHA" --notes notes.md --launcher-version "$LAUNCHER_VERSION"
+        cargo xtask ship channel --out forge --channel stable --forge-url "$FORGE_URL" --new
+        cargo xtask ship sign --out forge --key-env LAUNCHER_SIGNING_KEY --check-embedded
+        unset LAUNCHER_SIGNING_KEY
+        cargo xtask ship verify --out forge
+        cargo xtask ship upload --out forge --host "$FORGE_SSH_HOST" --ssh-key "$ssh_key" \
+          --known-hosts "$known"

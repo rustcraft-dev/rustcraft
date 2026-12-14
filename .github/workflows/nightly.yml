@@ -236,6 +236,71 @@ jobs:
           --protocol-id "$PROTOCOL_ID" --protocol-hash "$PROTOCOL_HASH" \
           --world-format "$WORLD_FORMAT" --launcher-version "$LAUNCHER_VERSION" "${signing[@]}"
 
+  # The same nightly, published to the Forge (docs/reference/forge.md), beside GitHub for now.
+  # continue-on-error for its first nights: remove it once the Forge has published a few
+  forge:
+    needs: [plan, archives]
+    if: github.ref == 'refs/heads/main' && vars.FORGE_URL != ''
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    permissions:
+      contents: read
+
+    steps:
+    # The commit built: the release takes its time, and its launcher's key is checked
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        ref: ${{ needs.plan.outputs.commit }}
+        persist-credentials: false
+
+    - name: Set up cargo xtask
+      uses: ./.github/actions/setup-xtask
+
+    - name: Download the archives
+      uses: actions/download-artifact@v8
+      with:
+        pattern: archive-*
+        path: dist
+        merge-multiple: true
+
+    - name: Download the notes
+      uses: actions/download-artifact@v8
+      with:
+        name: notes
+
+    # The keys are written to files of the runner for this step only, removed whatever happens
+    - name: Publish to the Forge
+      env:
+        COMMIT: ${{ needs.plan.outputs.commit }}
+        VERSION: ${{ needs.plan.outputs.version }}
+        PROTOCOL_ID: ${{ needs.plan.outputs.protocol_id }}
+        PROTOCOL_HASH: ${{ needs.plan.outputs.protocol_hash }}
+        WORLD_FORMAT: ${{ needs.plan.outputs.world_format }}
+        LAUNCHER_VERSION: ${{ needs.archives.outputs.launcher_version }}
+        LAUNCHER_SIGNING_KEY: ${{ secrets.LAUNCHER_SIGNING_KEY }}
+        FORGE_SSH_KEY: ${{ secrets.FORGE_SSH_KEY }}
+        FORGE_KNOWN_HOSTS: ${{ secrets.FORGE_KNOWN_HOSTS }}
+        FORGE_SSH_HOST: ${{ vars.FORGE_SSH_HOST }}
+        FORGE_URL: ${{ vars.FORGE_URL }}
+      run: |
+        ssh_key="$RUNNER_TEMP/forge-ssh-key" known="$RUNNER_TEMP/forge-known-hosts"
+        trap 'rm -f "$ssh_key" "$known"' EXIT
+        (umask 077 && printf '%s\n' "$FORGE_SSH_KEY" > "$ssh_key" && printf '%s\n' "$FORGE_KNOWN_HOSTS" > "$known")
+        unset FORGE_SSH_KEY
+        cargo xtask ship stage --dist dist --out forge --version "$VERSION" --channel nightly \
+          --commit "$COMMIT" --notes notes.md --protocol-id "$PROTOCOL_ID" \
+          --protocol-hash "$PROTOCOL_HASH" --world-format "$WORLD_FORMAT" \
+          --launcher-version "$LAUNCHER_VERSION"
+        cargo xtask ship channel --out forge --channel nightly --forge-url "$FORGE_URL" --new
+        cargo xtask ship sign --out forge --key-env LAUNCHER_SIGNING_KEY --check-embedded
+        unset LAUNCHER_SIGNING_KEY
+        cargo xtask ship verify --out forge
+        cargo xtask ship upload --out forge --host "$FORGE_SSH_HOST" --ssh-key "$ssh_key" \
+          --known-hosts "$known"
+
   # The launcher's index.json, in the group of launcher-index.yml: each run writes it whole from
   # what GitHub holds, so a run that waits for another only needs to come after it
   index:
