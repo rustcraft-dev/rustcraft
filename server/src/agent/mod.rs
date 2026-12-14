@@ -219,7 +219,9 @@ fn new_token() -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// The configuration of an MCP client for the bridge at `url`, bearing `token`.
+/// The configuration of an MCP client for the bridge at `url`, bearing `token`, which waits for
+/// a tool as long as the bridge may take to answer it (`claude::TOOL_TIMEOUT`, which Claude Code
+/// reads in `timeout`).
 fn mcp_config(url: &str, token: &str) -> Value {
     json!({
         "mcpServers": {
@@ -227,6 +229,7 @@ fn mcp_config(url: &str, token: &str) -> Value {
                 "type": "http",
                 "url": url,
                 "headers": { "Authorization": format!("Bearer {token}") },
+                "timeout": claude::TOOL_TIMEOUT.as_millis() as u64,
             },
         },
     })

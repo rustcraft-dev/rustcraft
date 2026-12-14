@@ -17,6 +17,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::sync::Mutex;
 use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 use serde_json::{json, Value};
 use shared::messages::{LangText, CHAT_MAX_MESSAGE_LENGTH};
@@ -25,6 +26,15 @@ use super::mcp::SERVER_NAME;
 
 /// The name Claude's lines are written under.
 pub const NAME: &str = "Claude";
+
+/// How long Claude Code waits for the answer of a tool of the bridge before it gives up on it:
+/// past the longest the bridge itself waits (`http::ANSWER_TIMEOUT`), so that it is the bridge
+/// that tells a call too long. Unless told, Claude Code gives up on a call of an HTTP server
+/// after 60 s, which a script, a wait or a proposal outlast.
+pub const TOOL_TIMEOUT: Duration = Duration::from_secs(super::http::ANSWER_TIMEOUT.as_secs() + 30);
+/// The variable of the environment that tells Claude Code how long it waits for a tool, in
+/// milliseconds.
+pub const TOOL_TIMEOUT_VAR: &str = "MCP_TOOL_TIMEOUT";
 
 /// What a conversation tells, from its output.
 #[derive(Debug, PartialEq)]
@@ -365,6 +375,7 @@ impl Run {
         std::fs::create_dir_all(dir)?;
         let mut child = Command::new(program)
             .args(arguments)
+            .env(TOOL_TIMEOUT_VAR, TOOL_TIMEOUT.as_millis().to_string())
             .current_dir(dir)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

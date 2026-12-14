@@ -26,8 +26,9 @@ const MAX_HEAD_BYTES: usize = 16 * 1024;
 const MAX_BODY_BYTES: usize = 64 * 1024 * 1024;
 /// How long a connection may stay silent before it is closed.
 const IDLE: Duration = Duration::from_secs(120);
-/// How long a request waits for the server's answer: a large build takes seconds.
-const ANSWER_TIMEOUT: Duration = Duration::from_secs(300);
+/// How long a request waits for the server's answer: a large build takes seconds, a script or a
+/// proposal minutes (`script::MAX_SECONDS`, `propose::PROPOSAL_WAIT`).
+pub const ANSWER_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// The path of the MCP endpoint; that of a thread of `/claude` has its id after it, `/mcp/2`.
 pub const MCP_PATH: &str = "/mcp";

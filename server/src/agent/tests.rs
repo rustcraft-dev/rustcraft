@@ -3372,3 +3372,67 @@ mod skills {
         );
     }
 }
+
+/// How long Claude Code waits for the tools of the bridge.
+#[cfg(unix)]
+mod tool_timeout {
+    use std::path::{Path, PathBuf};
+    use std::time::Duration;
+
+    use serde_json::Value;
+
+    use super::at_work::Desk;
+    use super::memory::read;
+
+    /// A stand-in for `claude` that writes how long it was told to wait for a tool
+    /// (`timeout.log`) and the configuration of its MCP servers (`config.log`), then reads its
+    /// messages.
+    fn telling_claude(dir: &Path) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let script = dir.join("claude");
+        let text = r#"#!/bin/sh
+dir=$(dirname "$0")
+while [ $# -gt 0 ]; do
+  [ "$1" = --mcp-config ] && cp "$2" "$dir/config.partial" && mv "$dir/config.partial" "$dir/config.log"
+  shift
+done
+printf '%s' "$MCP_TOOL_TIMEOUT" > "$dir/timeout.partial" && mv "$dir/timeout.partial" "$dir/timeout.log"
+while IFS= read -r line; do :; done
+"#;
+        std::fs::write(&script, text).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        script
+    }
+
+    /// The bug caught: Claude Code gave up on a `run_script` after 60 s, its own default for a
+    /// tool of an HTTP server, while the script had minutes to run. The process is told to wait
+    /// past the longest a tool of the bridge may take, and so is the configuration of the
+    /// bridge, which an agent the player runs reads too.
+    #[test]
+    fn claude_code_waits_for_a_tool_as_long_as_the_bridge_may_take_to_answer_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let program = telling_claude(dir.path());
+        let mut desk = Desk::open(dir, program, "run a long script");
+        desk.until(|desk| {
+            !read(desk.folder(), "timeout.log").is_empty()
+                && !read(desk.folder(), "config.log").is_empty()
+        });
+        let longest = [
+            Duration::from_secs(super::super::script::MAX_SECONDS),
+            super::super::propose::PROPOSAL_WAIT,
+            Duration::from_secs_f32(super::super::LONGEST_WAIT),
+            super::super::http::ANSWER_TIMEOUT,
+        ]
+        .into_iter()
+        .max()
+        .unwrap();
+        let told: u64 = read(desk.folder(), "timeout.log").trim().parse().unwrap();
+        assert!(Duration::from_millis(told) > longest, "{told} ms");
+        let config: Value = serde_json::from_str(&read(desk.folder(), "config.log")).unwrap();
+        let servers = config["mcpServers"].as_object().unwrap();
+        for (name, server) in servers {
+            let timeout = server["timeout"].as_u64().unwrap_or_default();
+            assert!(Duration::from_millis(timeout) > longest, "{name}: {server}");
+        }
+    }
+}
