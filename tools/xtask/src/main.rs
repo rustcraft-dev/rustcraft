@@ -9,6 +9,7 @@ mod layers;
 mod notes;
 mod protocol;
 mod release;
+mod ship;
 mod size;
 mod version;
 mod wit;
@@ -79,6 +80,31 @@ Tasks:
   size
       Lists the source files over 1500 lines, the longest first. Blocks nothing.
 
+  ship <stage | channel | sign | verify | upload> [options] [--dry-run]
+      Publishes a release to the Forge (docs/reference/forge.md), from a staging folder
+      (--out, `forge` by default) that mirrors the Forge's `v1/`. --dry-run writes and sends
+      nothing, and says what it would.
+      stage --dist DIR --version V --channel stable|nightly [--commit C] [--notes FILE]
+            [--built-at TIME] [--protocol-id N --protocol-hash 0xHEX] [--world-format N]
+            [--launcher-version 0.N]
+          Unpacks the archives of DIR (as archives.yml builds them) into blobs named by
+          their SHA-256 and writes v1/releases/V.json. What is not given is read from git
+          at the commit (HEAD by default); the time is the commit's.
+      channel --channel C (--forge-url URL | --from FILE | --new) [--withdraw V]...
+            [--public-key HEX]
+          Writes v1/channels/C.json again: the releases of the Forge's channel of now (its
+          signature checked), the ones staged, without the withdrawn and the nightlies more
+          than 14 days older than the newest.
+      sign (--key PEM | --key-env VAR) [--check-embedded]
+          Signs the launcher's binaries of the staged releases, then every staged manifest
+          (`.sig` beside it). The key is LAUNCHER_SIGNING_KEY's without one. --check-embedded
+          refuses a key the launcher does not embed.
+      verify [--public-key HEX]
+          Checks every signature of the staging folder, with the launcher's key by default.
+      upload --host HOST [--user forge] [--ssh-key FILE] [--known-hosts FILE] [--prefix P]
+          Sends by rsync the blobs, then the releases, then the channels, under P (`test/`
+          for a try) or the Forge's root.
+
   help
       This text.
 ";
@@ -95,7 +121,7 @@ fn main() -> ExitCode {
 }
 
 /// The root of the repository: two folders above this crate.
-fn repository() -> PathBuf {
+pub(crate) fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
         .nth(2)
@@ -175,6 +201,7 @@ fn run(root: &Path, args: &[String]) -> Result<(), String> {
             }
             size::report(root).map(|report| print!("{report}"))
         }
+        "ship" => ship::run(root, rest),
         "help" | "--help" | "-h" => {
             print!("{HELP}");
             Ok(())

@@ -1,0 +1,154 @@
+//! `ship channel`: a channel written again from the releases it keeps: those of its manifest of
+//! now, read from the Forge, and those staged, without the ones withdrawn or out of retention.
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+use super::{
+    manifest::{check_channel, check_version, signed_message, Channel, Release, ROOT},
+    sha256,
+    sign::{verify, Temporary},
+};
+
+#[derive(Debug, Default)]
+pub struct Options {
+    pub out: PathBuf,
+    pub channel: String,
+    /// The public address of the Forge, whose channel of now is read.
+    pub forge_url: Option<String>,
+    /// A channel of now read from a file instead (and its `.sig` beside it, when there is one).
+    pub from: Option<PathBuf>,
+    /// No channel yet: the first one is written.
+    pub new: bool,
+    /// The key the channel of now must be signed with, hex.
+    pub public_key: String,
+    pub withdraw: Vec<String>,
+    pub dry_run: bool,
+}
+
+/// `url` into `path`: whether it was there (a 404 is not an error).
+fn download(url: &str, path: &Path) -> Result<bool, String> {
+    let out = Command::new("curl")
+        .args(["-sS", "--retry", "3", "-o"])
+        .arg(path)
+        .args(["-w", "%{http_code}", url])
+        .output()
+        .map_err(|err| format!("curl: {err}"))?;
+    let code = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    match (out.status.success(), code.as_str()) {
+        (true, "200") => Ok(true),
+        (true, "404") => Ok(false),
+        _ => Err(format!(
+            "{url}: HTTP {code} {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        )),
+    }
+}
+
+/// The text of a manifest, once its signature (`signature_text`, hex) is checked.
+pub fn checked(
+    path: &str,
+    text: &str,
+    signature_text: Option<&str>,
+    public: &str,
+) -> Result<(), String> {
+    let signature = signature_text.ok_or_else(|| format!("{path} is not signed"))?;
+    let message = signed_message(path, &sha256::of_bytes(text.as_bytes()));
+    if verify(public, &message, signature.trim())? {
+        Ok(())
+    } else {
+        Err(format!("{path}: its signature is not the Forge's"))
+    }
+}
+
+/// The channel of now, its signature checked.
+fn current(options: &Options) -> Result<Channel, String> {
+    let path = Channel::path(&options.channel);
+    let (text, signature) = if let Some(from) = &options.from {
+        let text = fs::read_to_string(from).map_err(|err| format!("{}: {err}", from.display()))?;
+        let signature = fs::read_to_string(from.with_extension("json.sig")).ok();
+        (text, signature)
+    } else if let Some(url) = &options.forge_url {
+        let folder = Temporary::new()?;
+        let file = folder.0.join("channel.json");
+        let url = format!("{}/{ROOT}/{path}", url.trim_end_matches('/'));
+        if !download(&url, &file)? {
+            if options.new {
+                return Ok(Channel {
+                    channel: options.channel.clone(),
+                    ..Channel::default()
+                });
+            }
+            return Err(format!(
+                "{url} is not there: --new to write the first channel"
+            ));
+        }
+        let signature_file = folder.0.join("channel.json.sig");
+        let signature = download(&format!("{url}.sig"), &signature_file)?
+            .then(|| fs::read_to_string(&signature_file).unwrap_or_default());
+        let text = fs::read_to_string(&file).map_err(|err| err.to_string())?;
+        (text, signature)
+    } else if options.new {
+        return Ok(Channel {
+            channel: options.channel.clone(),
+            ..Channel::default()
+        });
+    } else {
+        return Err("--forge-url, --from or --new: where is the channel of now?".into());
+    };
+    checked(&path, &text, signature.as_deref(), &options.public_key)?;
+    let channel = Channel::parse(&text)?;
+    if channel.channel != options.channel {
+        return Err(format!("{path} says it is the channel {}", channel.channel));
+    }
+    Ok(channel)
+}
+
+/// The releases staged under `out` for `channel`.
+pub fn staged(out: &Path, channel: &str) -> Result<Vec<Release>, String> {
+    let folder = out.join(ROOT).join("releases");
+    let mut releases = Vec::new();
+    let Ok(entries) = fs::read_dir(&folder) else {
+        return Ok(releases);
+    };
+    for entry in entries {
+        let path = entry.map_err(|err| err.to_string())?.path();
+        if path.extension().is_some_and(|e| e == "json") {
+            let text =
+                fs::read_to_string(&path).map_err(|err| format!("{}: {err}", path.display()))?;
+            let release =
+                Release::parse(&text).map_err(|err| format!("{}: {err}", path.display()))?;
+            if release.channel == channel {
+                releases.push(release);
+            }
+        }
+    }
+    releases.sort_by(|a, b| a.version.cmp(&b.version));
+    Ok(releases)
+}
+
+pub fn channel(options: &Options) -> Result<Channel, String> {
+    check_channel(&options.channel)?;
+    for version in &options.withdraw {
+        check_version(version)?;
+    }
+    let now = current(options)?;
+    let added: Vec<_> = staged(&options.out, &options.channel)?
+        .iter()
+        .map(Release::entry)
+        .collect();
+    let next = now.next(&added, &options.withdraw)?;
+    if !options.dry_run {
+        let path = options.out.join(ROOT).join(Channel::path(&options.channel));
+        fs::create_dir_all(path.parent().expect("a folder")).map_err(|err| err.to_string())?;
+        let text = next.to_json();
+        if fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
+            fs::write(&path, text).map_err(|err| format!("{}: {err}", path.display()))?;
+            let _ = fs::remove_file(path.with_extension("json.sig"));
+        }
+    }
+    Ok(next)
+}

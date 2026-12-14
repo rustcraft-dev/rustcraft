@@ -1,0 +1,445 @@
+use std::{fs, path::Path, process::Command};
+
+use super::{
+    channel,
+    manifest::{days_from_civil, utc_time, Channel, Entry, Release, NIGHTLY_KEEP_DAYS},
+    sign::Key,
+    stage, upload,
+};
+use crate::testing::Scratch;
+
+const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+
+fn run(command: &mut Command) {
+    let out = command.output().expect("the tool runs");
+    assert!(
+        out.status.success(),
+        "{command:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// A key of its own, thrown away with the folder.
+fn throwaway_key(scratch: &Scratch) -> Key {
+    let path = scratch.root().join("key.pem");
+    run(Command::new("openssl")
+        .args(["genpkey", "-algorithm", "ed25519", "-out"])
+        .arg(&path));
+    Key::from_file(&path).unwrap()
+}
+
+/// Archives of three systems that share their data and differ by their binary, and a launcher.
+fn dist(scratch: &Scratch, binary: &str) -> std::path::PathBuf {
+    let dist = scratch.root().join("dist");
+    fs::create_dir_all(&dist).unwrap();
+    for (key, ending) in stage::ARCHIVES {
+        let tree = scratch.root().join("tree").join(key);
+        fs::create_dir_all(tree.join("bin")).unwrap();
+        fs::create_dir_all(tree.join("data/content")).unwrap();
+        fs::write(
+            tree.join("data/content/blocks.ron"),
+            "the same on every system",
+        )
+        .unwrap();
+        fs::write(tree.join("bin/rustcraft"), format!("{binary} for {key}")).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(
+                tree.join("bin/rustcraft"),
+                fs::Permissions::from_mode(0o755),
+            )
+            .unwrap();
+        }
+        let archive = dist.join(format!("rustcraft-nightly-{ending}"));
+        if ending.ends_with(".zip") {
+            run(Command::new("zip")
+                .arg("-qr")
+                .arg(&archive)
+                .arg(".")
+                .current_dir(&tree));
+        } else {
+            run(Command::new("tar")
+                .arg("-czf")
+                .arg(&archive)
+                .arg("-C")
+                .arg(&tree)
+                .arg("."));
+        }
+    }
+    for (_, name) in stage::LAUNCHERS {
+        fs::write(dist.join(name), format!("launcher {name}")).unwrap();
+    }
+    dist
+}
+
+fn options(dist: &Path, out: &Path, version: &str) -> stage::Options {
+    stage::Options {
+        dist: dist.to_path_buf(),
+        out: out.to_path_buf(),
+        version: version.into(),
+        channel: "nightly".into(),
+        commit: Some(COMMIT.into()),
+        built_at: Some("2026-12-14T03:00:00Z".into()),
+        notes: None,
+        protocol: Some(super::manifest::Protocol {
+            id: 191,
+            hash: 0x1234,
+        }),
+        world_format: Some(3),
+        launcher_version: Some("0.5".into()),
+        dry_run: false,
+    }
+}
+
+fn entry(version: &str, built_at: &str) -> Entry {
+    Entry {
+        version: version.into(),
+        built_at: built_at.into(),
+        commit: COMMIT.into(),
+        protocol: None,
+        world_format: None,
+    }
+}
+
+#[test]
+fn a_release_staged_twice_is_the_same_and_sends_no_blob_again() {
+    let scratch = Scratch::new();
+    let dist = dist(&scratch, "build 1");
+    let out = scratch.root().join("forge");
+    let root = crate::repository();
+    let (first, summary) =
+        stage::stage(&root, options(&dist, &out, "0.29.0-nightly.20261214")).unwrap();
+    assert_eq!(
+        summary.new_blobs, summary.blobs,
+        "the first stage writes every blob"
+    );
+    assert!(
+        summary.shared_bytes > 0,
+        "the data the systems share is counted"
+    );
+    // the data of every system is one blob
+    let shared: Vec<&str> = first
+        .platforms
+        .values()
+        .flat_map(|p| p.files.iter().flatten())
+        .filter(|f| f.path == "data/content/blocks.ron")
+        .map(|f| f.sha256.as_str())
+        .collect();
+    assert_eq!(shared.len(), stage::ARCHIVES.len());
+    assert!(shared.windows(2).all(|pair| pair[0] == pair[1]));
+    let binaries = first
+        .platforms
+        .values()
+        .flat_map(|p| p.files.iter().flatten());
+    assert!(binaries
+        .filter(|f| f.path == "bin/rustcraft")
+        .all(|f| f.executable));
+    for sha256 in first.cited() {
+        assert!(
+            out.join("v1/blobs").join(sha256).is_file(),
+            "{sha256} is staged"
+        );
+    }
+
+    let manifest = out.join("v1/releases/0.29.0-nightly.20261214.json");
+    let written = fs::read_to_string(&manifest).unwrap();
+    let (again, summary) =
+        stage::stage(&root, options(&dist, &out, "0.29.0-nightly.20261214")).unwrap();
+    assert_eq!(again, first);
+    assert_eq!(
+        summary.new_blobs, 0,
+        "a release staged again writes no blob"
+    );
+    assert_eq!(fs::read_to_string(&manifest).unwrap(), written);
+
+    // the next night changes the binaries only: the data is not written again
+    let night_2 = Scratch::new();
+    let dist = self::dist(&night_2, "build 2");
+    let (_, summary) =
+        stage::stage(&root, options(&dist, &out, "0.29.0-nightly.20261215")).unwrap();
+    assert!(summary.new_blobs < summary.blobs);
+    assert!(summary.new_blobs > 0);
+}
+
+#[test]
+fn a_dry_stage_writes_nothing() {
+    let scratch = Scratch::new();
+    let dist = dist(&scratch, "build");
+    let out = scratch.root().join("forge");
+    let mut dry = options(&dist, &out, "0.29.0-nightly.20261214");
+    dry.dry_run = true;
+    let (_, summary) = stage::stage(&crate::repository(), dry).unwrap();
+    assert!(summary.new_blobs > 0);
+    assert!(!out.join("v1").exists());
+}
+
+#[test]
+fn a_stage_without_an_archive_of_every_system_is_refused() {
+    let scratch = Scratch::new();
+    let dist = dist(&scratch, "build");
+    let (_, ending) = stage::ARCHIVES[0];
+    fs::remove_file(dist.join(format!("rustcraft-nightly-{ending}"))).unwrap();
+    let out = scratch.root().join("forge");
+    let staged = stage::stage(
+        &crate::repository(),
+        options(&dist, &out, "0.29.0-nightly.20261214"),
+    );
+    assert!(staged.is_err());
+}
+
+#[test]
+fn a_manifest_reads_back_as_it_was_written() {
+    let scratch = Scratch::new();
+    let dist = dist(&scratch, "build");
+    let out = scratch.root().join("forge");
+    let mut options = options(&dist, &out, "0.29.0-nightly.20261214");
+    let notes = scratch.root().join("notes.md");
+    fs::write(&notes, "- \"quoted\" and \\ and é\n\ttab").unwrap();
+    options.notes = Some(notes);
+    let (release, _) = stage::stage(&crate::repository(), options).unwrap();
+    let text = release.to_json();
+    assert_eq!(Release::parse(&text).unwrap(), release);
+    let channel = Channel {
+        channel: "nightly".into(),
+        releases: vec![release.entry()],
+        withdrawn: vec!["0.29.0-nightly.20261213".into()],
+    };
+    assert_eq!(Channel::parse(&channel.to_json()).unwrap(), channel);
+    // a release is not read as a channel
+    assert!(Channel::parse(&text).is_err());
+}
+
+#[test]
+fn a_manifest_of_a_newer_schema_is_refused() {
+    let text = "{\"schema\": 2, \"kind\": \"channel\", \"channel\": \"nightly\", \"releases\": []}";
+    assert!(Channel::parse(text).is_err());
+}
+
+#[test]
+fn the_upload_sends_the_blobs_then_the_releases_then_the_channels() {
+    let options = upload::Options {
+        out: "/stage".into(),
+        host: "forge.example".into(),
+        user: "forge".into(),
+        prefix: "test/".into(),
+        ..Default::default()
+    };
+    let commands = upload::commands(&options);
+    let folders: Vec<&str> = commands
+        .iter()
+        .map(|command| {
+            let include = command
+                .iter()
+                .rev()
+                .find(|arg| arg.starts_with("--include="))
+                .unwrap();
+            include
+                .trim_start_matches("--include=/v1/")
+                .trim_end_matches("/*")
+        })
+        .collect();
+    assert_eq!(folders, ["blobs", "releases", "channels"]);
+    for command in &commands[..2] {
+        assert!(
+            command.contains(&"--ignore-existing".to_string()),
+            "blobs and releases never change"
+        );
+    }
+    for command in &commands {
+        assert_eq!(command.last().unwrap(), "forge@forge.example:test/");
+        assert!(
+            !command.iter().any(|arg| arg.starts_with("--delete")),
+            "an upload deletes nothing"
+        );
+        // the parts of files are left out before anything is taken in
+        let exclude = command
+            .iter()
+            .position(|arg| arg == "--exclude=.*")
+            .unwrap();
+        let include = command
+            .iter()
+            .position(|arg| arg.starts_with("--include"))
+            .unwrap();
+        assert!(exclude < include);
+    }
+    let dry = upload::commands(&upload::Options {
+        dry_run: true,
+        ..options
+    });
+    assert!(dry
+        .iter()
+        .all(|command| command.contains(&"--dry-run".to_string())));
+}
+
+#[test]
+fn nothing_unsigned_or_citing_a_missing_blob_is_uploaded() {
+    let scratch = Scratch::new();
+    let dist = dist(&scratch, "build");
+    let out = scratch.root().join("forge");
+    let (release, _) = stage::stage(
+        &crate::repository(),
+        options(&dist, &out, "0.29.0-nightly.20261214"),
+    )
+    .unwrap();
+    assert!(
+        upload::check(&out).is_err(),
+        "an unsigned release is refused"
+    );
+    let key = throwaway_key(&scratch);
+    super::sign_all(&out, &key, false).unwrap();
+    upload::check(&out).unwrap();
+    fs::remove_file(
+        out.join("v1/blobs")
+            .join(&release.platforms["linux-x86_64"].archive.sha256),
+    )
+    .unwrap();
+    assert!(
+        upload::check(&out).is_err(),
+        "a release whose blob is missing is refused"
+    );
+}
+
+#[test]
+fn a_nightly_leaves_its_channel_after_the_retention_and_a_stable_never() {
+    let newest_day = days_from_civil(2026, 12, 30);
+    let time = |days_before: i64| utc_time((newest_day - days_before) * 86_400 + 3 * 3600);
+    let nightly = Channel {
+        channel: "nightly".into(),
+        releases: vec![
+            entry("0.29.0-nightly.old", &time(NIGHTLY_KEEP_DAYS + 1)),
+            entry("0.29.0-nightly.kept", &time(NIGHTLY_KEEP_DAYS)),
+        ],
+        withdrawn: vec![],
+    };
+    let next = nightly
+        .next(&[entry("0.29.0-nightly.new", &time(0))], &[])
+        .unwrap();
+    let versions: Vec<&str> = next.releases.iter().map(|e| e.version.as_str()).collect();
+    assert_eq!(versions, ["0.29.0-nightly.new", "0.29.0-nightly.kept"]);
+
+    let stable = Channel {
+        channel: "stable".into(),
+        releases: vec![entry("0.1.0", &time(3000))],
+        withdrawn: vec![],
+    };
+    let next = stable.next(&[entry("0.29.0", &time(0))], &[]).unwrap();
+    assert_eq!(next.releases.len(), 2, "a stable release stays for good");
+    assert_eq!(next.releases[0].version, "0.29.0", "newest first");
+}
+
+#[test]
+fn a_withdrawn_nightly_is_never_put_back() {
+    let day = |d: u32| format!("2026-12-{d:02}T03:00:00Z");
+    let channel = Channel {
+        channel: "nightly".into(),
+        releases: vec![
+            entry("0.29.0-nightly.20261213", &day(13)),
+            entry("0.29.0-nightly.20261214", &day(14)),
+        ],
+        withdrawn: vec![],
+    };
+    let broken = "0.29.0-nightly.20261214".to_string();
+    let next = channel.next(&[], std::slice::from_ref(&broken)).unwrap();
+    assert!(next.releases.iter().all(|e| e.version != broken));
+    assert!(next.withdrawn.contains(&broken));
+    // the same release staged again, the next run keeps it out
+    let again = next.next(&[entry(&broken, &day(14))], &[]).unwrap();
+    assert!(again.releases.iter().all(|e| e.version != broken));
+    // and forgets it once its day is out of the window
+    let late = again
+        .next(&[entry("0.29.0-nightly.20261231", &day(31))], &[])
+        .unwrap();
+    assert!(late.withdrawn.is_empty());
+}
+
+#[test]
+fn the_signatures_hold_and_a_changed_manifest_is_refused() {
+    let scratch = Scratch::new();
+    let dist = dist(&scratch, "build");
+    let out = scratch.root().join("forge");
+    stage::stage(
+        &crate::repository(),
+        options(&dist, &out, "0.29.0-nightly.20261214"),
+    )
+    .unwrap();
+    let key = throwaway_key(&scratch);
+    let public = key.public_hex().unwrap();
+    channel::channel(&channel::Options {
+        out: out.clone(),
+        channel: "nightly".into(),
+        new: true,
+        public_key: public.clone(),
+        ..Default::default()
+    })
+    .unwrap();
+    assert_eq!(super::sign_all(&out, &key, false).unwrap(), 2);
+    assert!(
+        super::verify_all(&out, &public).unwrap() > 2,
+        "the launchers are signed too"
+    );
+
+    // another key
+    let other = Scratch::new();
+    let other_key = throwaway_key(&other);
+    assert!(super::verify_all(&out, &other_key.public_hex().unwrap()).is_err());
+
+    // a channel changed after it was signed
+    let path = out.join("v1/channels/nightly.json");
+    let text = fs::read_to_string(&path).unwrap();
+    fs::write(
+        &path,
+        text.replace("\"withdrawn\": []", "\"withdrawn\": [\"x\"]"),
+    )
+    .unwrap();
+    assert!(super::verify_all(&out, &public).is_err());
+    fs::write(&path, &text).unwrap();
+    super::verify_all(&out, &public).unwrap();
+
+    // a channel of now read back with its signature, refused under another key
+    let from = channel::Options {
+        out: out.clone(),
+        channel: "nightly".into(),
+        from: Some(path.clone()),
+        public_key: public.clone(),
+        dry_run: true,
+        ..Default::default()
+    };
+    channel::channel(&from).unwrap();
+    let refused = channel::Options {
+        public_key: other_key.public_hex().unwrap(),
+        ..from
+    };
+    assert!(channel::channel(&refused).is_err());
+}
+
+#[test]
+fn a_manifest_signature_never_passes_for_a_launcher_signature() {
+    let scratch = Scratch::new();
+    let key = throwaway_key(&scratch);
+    let public = key.public_hex().unwrap();
+    let sha = "ab".repeat(32);
+    let manifest = super::manifest::signed_message("releases/0.5.json", &sha);
+    let signature = key.sign(&manifest).unwrap();
+    assert!(super::sign::verify(&public, &manifest, &signature).unwrap());
+    for platform in ["linux-x86_64", "releases/0.5.json"] {
+        let launcher = super::manifest::launcher_message("0.5", platform, &sha);
+        assert_ne!(launcher, manifest);
+        assert!(!super::sign::verify(&public, &launcher, &signature).unwrap());
+    }
+    // the path is signed: a release cannot be offered as a channel
+    let as_channel = super::manifest::signed_message("channels/nightly.json", &sha);
+    assert!(!super::sign::verify(&public, &as_channel, &signature).unwrap());
+}
+
+#[test]
+fn a_time_is_written_back_to_its_day() {
+    for (y, m, d) in [(1970, 1, 1), (2000, 2, 29), (2026, 12, 14), (2100, 3, 1)] {
+        let time = utc_time(days_from_civil(y, m, d) * 86_400 + 3723);
+        assert_eq!(time, format!("{y:04}-{m:02}-{d:02}T01:02:03Z"));
+        assert_eq!(
+            super::manifest::day_of(&time).unwrap(),
+            days_from_civil(y, m, d)
+        );
+    }
+}
