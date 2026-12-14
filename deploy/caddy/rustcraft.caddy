@@ -1,5 +1,5 @@
-# The sites of rustcraft.dev, one block per name (deploy/caddy/README.md): rustcraft.dev, play.
-# and hub., and the old names that only redirect.
+# The sites of rustcraft.dev, one block per name (deploy/caddy/README.md): rustcraft.dev, play.,
+# hub. and dl., and the old names that only redirect.
 # The machine's /etc/caddy/Caddyfile imports this file from the site's checkout:
 #     import /srv/rustcraft/deploy/caddy/rustcraft.caddy
 # After a change: cd /srv/rustcraft && git pull --ff-only && caddy validate --config
@@ -167,6 +167,22 @@ dev.rustcraft.dev {
 	redir /code/* https://rustcraft.dev/code/ permanent
 	redir /codebase.json https://rustcraft.dev/codebase.json permanent
 	redir https://rustcraft.dev/wiki{uri} permanent
+}
+
+# dl.rustcraft.dev: the Forge, where the CI puts the builds the launcher, the site and the machine
+# install (deploy/caddy/README.md). Static files of /srv/rustcraft-forge, sent there with rsync by
+# the user forge (rrsync, /etc/rustcraft-forge/authorized_keys). Behind Cloudflare's proxy, which
+# keeps the blobs, named by their SHA-256 and so never changed, for a year
+# (deploy/cloudflare/README.md); the manifests that name them change with each build.
+dl.rustcraft.dev {
+	header Strict-Transport-Security "max-age=31536000"
+	header Access-Control-Allow-Origin *
+	root * /srv/rustcraft-forge
+	@blobs path /v1/blobs/*
+	header @blobs Cache-Control "public, max-age=31536000, immutable"
+	@manifests not path /v1/blobs/*
+	header @manifests Cache-Control "public, max-age=60, must-revalidate"
+	file_server
 }
 
 # The web admin is back at hub.rustcraft.dev/admin/

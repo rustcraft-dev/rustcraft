@@ -13,6 +13,7 @@ update along with any change made there.
 | `account`, `status`, `dev`, `admin` | CNAME | `rustcraft.dev` | proxied |
 | `hub` | CNAME | `rustcraft.dev` | DNS only |
 | `play` | A, AAAA | the machine's addresses | DNS only |
+| `dl` | CNAME | `rustcraft.dev` | proxied |
 | `www` | AAAA | `100::` | proxied, redirected (below) |
 | `rustcraft.dev` | MX | `0 .` | |
 | `rustcraft.dev` | TXT | `v=spf1 -all` | |
@@ -23,6 +24,9 @@ update along with any change made there.
 - `play` cannot be proxied: the game servers speak UDP. `hub` is not, nor the web admin it
   serves at `hub.rustcraft.dev/admin/`: the hub limits sign-ups and logins per client address,
   which a proxy would replace with its own (`hub/README.md`, step 1).
+- `dl` is the Forge (`deploy/caddy/README.md`): proxied so that Cloudflare, not the machine,
+  sends the downloads of the launchers and the players again and again; the cache rule below
+  keeps them.
 - `wiki`, `account`, `status`, `dev` and `admin` are old names kept for their redirects only
   (since 2026-12-13): Caddy sends them, path kept, to `rustcraft.dev/wiki/` (`wiki` and
   `dev`), `rustcraft.dev/account/`, `rustcraft.dev/status/` and `hub.rustcraft.dev` (`deploy/caddy/rustcraft.caddy`). Nothing is logged in on
@@ -50,5 +54,9 @@ update along with any change made there.
 ## Rules
 
 - Single Redirect: `www.rustcraft.dev` to `https://rustcraft.dev`, 301, path and query kept.
-- No other rule: no cache, config, transform or firewall rule. Caddy holds the redirects of the
+- Cache Rule "Forge blobs": on `dl.rustcraft.dev` under `/v1/blobs/`, eligible for cache
+  whatever the extension, kept a year at the edge (the files are named by their SHA-256 and never
+  change), the query string left out of the key. The manifests follow Caddy's `Cache-Control` (a
+  minute). Purge after a manifest is rewritten: Cache Purge by URL, `https://dl.rustcraft.dev/v1/<channel>.json`.
+- No other rule: no config, transform or firewall rule. Caddy holds the redirects of the
   sites (`deploy/caddy/rustcraft.caddy`).

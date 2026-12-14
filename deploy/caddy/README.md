@@ -1,7 +1,7 @@
 # Caddy
 
 `rustcraft.caddy` is the configuration of the sites of rustcraft.dev on the official machine,
-one block per name. Three names serve something:
+one block per name. Four names serve something:
 
 | Address | What | Served from |
 |---|---|---|
@@ -11,6 +11,7 @@ one block per name. Three names serve something:
 | rustcraft.dev/status/ | the state of the network (`web/status`) | `/srv/rustcraft/web/status/build` |
 | play.rustcraft.dev | the browser game (`web/play`) | `/srv/rustcraft-play/current` |
 | hub.rustcraft.dev | the hub's API, and its web admin at `/admin/` | the hub |
+| dl.rustcraft.dev | the Forge: the builds of the game, the launcher and the sites, and their manifests | `/srv/rustcraft-forge` (sent by rsync) |
 
 The wiki, the account and the status are SvelteKit apps of their own, built with their prefix
 (`paths.base`): Caddy takes the prefix off before reading their folder (`handle_path`, one block
@@ -23,6 +24,13 @@ The old names only redirect, for good (301), the path kept: account.rustcraft.de
 `rustcraft.dev/wiki/`, dev.rustcraft.dev to the same path under `rustcraft.dev/wiki/` (but `/code`
 and `/codebase.json` to rustcraft.dev), and
 admin.rustcraft.dev to hub.rustcraft.dev (`/` to `/admin/`).
+
+The Forge's files are sent by the CI as the user `forge`, whose one key
+(`/etc/rustcraft-forge/authorized_keys`, set by `/etc/ssh/sshd_config.d/rustcraft-forge.conf`)
+runs `rrsync /srv/rustcraft-forge` and nothing else: no shell, no forwarding, no path outside
+the folder. The CI holds that key as the secret `FORGE_SSH_KEY`, and the machine's host key as
+`FORGE_KNOWN_HOSTS`. Blobs (`/v1/blobs/<sha256>`) never change and are cached for a year; every
+other file, the manifests among them, for a minute.
 
 play.rustcraft.dev and hub.rustcraft.dev resolve straight to the machine (no proxy): the game
 servers listen on UDP at play.rustcraft.dev, and the hub limits requests, the admin's logins
