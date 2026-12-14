@@ -356,7 +356,12 @@ mod tests {
     #[test]
     #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
     fn a_name_on_two_lines_pushes_the_rules_down_and_the_card_grows_round_them() {
-        let mut ui = crate::ui::golden::UiGolden::with_size(1280, 720);
+        // A window wide enough that the card's 44 % lies far beyond its bound: a name that wraps
+        // only at the bounded width (the bug of The Room Without Up on 2026-12-10) is then any
+        // name between the two widths, whatever the font.
+        let (width, height) = (1920, 1080);
+        assert!(width as f32 * CARD_WIDTH / 100.0 > CARD_MAX_WIDTH * 1.4);
+        let mut ui = crate::ui::golden::UiGolden::with_size(width, height);
         // a first card, which loads the font, then the next beats', drawn anew with it loaded
         // as in a game
         ui.world_mut()
@@ -364,17 +369,38 @@ mod tests {
         ui.run_system(spawn_round_intro);
         ui.run_system(draw_round_intro);
         ui.wait_for_fonts();
-        // a name that wraps only once the card is bounded (as wide as 44 % of 1280 px it fits
-        // on one line: the recette's of 2026-12-10), and a name far too long for one line
-        for name in [
-            "The Room Without Up",
-            "A name long enough to need a second line on the card",
-        ] {
+        // Draws `name` and returns the index of its last line.
+        let draw = |ui: &mut crate::ui::golden::UiGolden, name: &str| {
             let mut intro = card(Some(2));
             intro.title = name.to_string();
             ui.world_mut().insert_resource(RoundIntro(Some(intro)));
             ui.run_system(draw_round_intro);
             ui.frames(3);
+            let world = ui.world_mut();
+            let card = world
+                .query_filtered::<Entity, With<RoundIntroCard>>()
+                .single(world)
+                .unwrap();
+            let title = world.get::<Children>(card).unwrap()[0];
+            world
+                .get::<bevy::text::TextLayoutInfo>(title)
+                .unwrap()
+                .glyphs
+                .iter()
+                .map(|glyph| glyph.line_index)
+                .max()
+        };
+        // The shortest name, a word at a time, that wraps in the bounded card: one line at the
+        // unbounded width, since a short word is far narrower than the gap between the two widths.
+        let mut just_wrapping = String::from("The Room");
+        while draw(&mut ui, &just_wrapping) < Some(1) {
+            assert!(just_wrapping.len() < 400, "no name wraps: {just_wrapping}");
+            just_wrapping.push_str(" Up");
+        }
+        let far_too_long = format!("{just_wrapping} {just_wrapping} {just_wrapping}");
+        for name in [just_wrapping.as_str(), far_too_long.as_str()] {
+            let lines = draw(&mut ui, name);
+            assert!(lines >= Some(1), "{name}: wraps, {lines:?}");
             let world = ui.world_mut();
             let root = world
                 .query_filtered::<Entity, With<RoundIntroRoot>>()
@@ -385,15 +411,6 @@ mod tests {
                 .single(world)
                 .unwrap();
             let countdown = *world.get::<Children>(root).unwrap().last().unwrap();
-            let title = world.get::<Children>(card).unwrap()[0];
-            let lines = world
-                .get::<bevy::text::TextLayoutInfo>(title)
-                .unwrap()
-                .glyphs
-                .iter()
-                .map(|glyph| glyph.line_index)
-                .max();
-            assert!(lines >= Some(1), "{name}: wraps, {lines:?}");
             // every part of the card lies inside it, its countdown under it
             let frame = rect_of(world, card);
             let mut parts: Vec<Entity> = world.get::<Children>(card).unwrap().to_vec();
