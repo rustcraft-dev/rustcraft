@@ -179,6 +179,11 @@ brp seconds="240" *args="": create-game-folders (build-mods "--play")
         --game-folder-path {{root}}/.run/client-1 \
         --assets-folder-path {{root}}/assets --player-name PlayerOne {{args}}
 
+# The traces of the threads of /claude (server/src/agent/trace.rs), summed up in Markdown: the
+# last session of .run/client-1, or FILE (a .jsonl of <game folder>/agent/traces/).
+claude-traces *args:
+    python3 tools/dev/claude_traces.py {{args}}
+
 # The arena of the bodies of Claude (server/src/agent/brain/arena.rs): whole games a body plays
 # by itself on a generated world of a fixed seed, a diamond from nothing, three nights alive, a
 # first pickaxe. Long; one line `ARENA <challenge>: ...` each (reached, ticks, deaths, food,

@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 use shared::claude::{
     Activity, ActivityKind, ClaudeNews, PlanStep, StepState, ThreadHead, ThreadId, ThreadLine,
-    ThreadState, MAIN_THREAD,
+    ThreadState, ThreadTrace, MAIN_THREAD,
 };
 use web_time::{Duration, Instant};
 
@@ -75,6 +75,8 @@ pub struct Thread {
     progress: Option<(([i32; 3], [i32; 3]), f32)>,
     /// Where it worked last: the middle of the box it worked on, else the point.
     site: Option<Vec3>,
+    /// What its work has cost so far, as the server told it.
+    trace: Option<ThreadTrace>,
 }
 
 impl Thread {
@@ -88,6 +90,7 @@ impl Thread {
             ended: None,
             progress: None,
             site: None,
+            trace: None,
         }
     }
 
@@ -218,6 +221,42 @@ impl Thread {
             .unwrap_or_else(|| tr("claude.state.failed").to_string())
     }
 
+    /// What its work has cost, in words: the tokens and the money, the calls of tools and the
+    /// refused, the tool that took the most time. Empty before the server told any.
+    pub fn trace_text(&self) -> String {
+        let Some(trace) = &self.trace else {
+            return String::new();
+        };
+        let (calls, refused) = trace.calls();
+        let mut parts = vec![trf(
+            "claude.trace.tokens",
+            &[
+                ("tokens", &count_text(trace.tokens())),
+                ("cost", &format!("{:.3}", trace.cost_usd)),
+            ],
+        )];
+        if calls > 0 {
+            parts.push(trf(
+                "claude.trace.calls",
+                &[("calls", &calls), ("refused", &refused)],
+            ));
+        }
+        if let Some(tool) = trace.tools.first().filter(|tool| tool.ms > 0) {
+            let time = format!("{:.1}", tool.ms as f32 / 1000.0);
+            parts.push(trf(
+                "claude.trace.slowest",
+                &[
+                    ("tool", &super::tools::label(&tool.tool)),
+                    ("seconds", &time),
+                ],
+            ));
+        }
+        if trace.failures > 0 {
+            parts.push(trf("claude.trace.failures", &[("count", &trace.failures)]));
+        }
+        parts.join(" · ")
+    }
+
     /// Its state in words, with the time its work took.
     pub fn status(&self, now: Instant) -> String {
         let key = match self.head.state {
@@ -277,6 +316,15 @@ pub fn time_text(time: Duration) -> String {
     }
 }
 
+/// A count of tokens, short: `850`, `12.4k`, `1.2M`.
+pub fn count_text(count: u64) -> String {
+    match count {
+        0..1_000 => count.to_string(),
+        1_000..1_000_000 => format!("{:.1}k", count as f64 / 1e3),
+        _ => format!("{:.1}M", count as f64 / 1e6),
+    }
+}
+
 /// `text` on one line, cut at `chars` characters.
 pub fn short(text: &str, chars: usize) -> String {
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -328,6 +376,11 @@ impl ClaudeThreads {
                 }
             }
             ClaudeNews::Plan { steps } => self.replan(steps, now),
+            ClaudeNews::Trace { thread, trace } => {
+                if let Some(thread) = self.threads.iter_mut().find(|t| t.head.id == thread) {
+                    thread.trace = Some(trace);
+                }
+            }
             // drawn by `super::picture`
             ClaudeNews::Look { .. } => {}
             // played by `super::pilot`

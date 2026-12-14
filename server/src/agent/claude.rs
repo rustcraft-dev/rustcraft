@@ -39,12 +39,46 @@ pub enum Event {
     Called { tool: String, input: Value },
     /// The answer of the tool called last: whether it did it, and its text.
     Answered { ok: bool, text: String },
-    /// It ended its answer, after `ms` milliseconds and `turns` turns, with these last words.
-    Ended { ms: u64, turns: u32, words: String },
+    /// It ended its answer, after `ms` milliseconds and `turns` turns, with these last words,
+    /// having used `usage`.
+    Ended {
+        ms: u64,
+        turns: u32,
+        words: String,
+        usage: Usage,
+    },
     /// It failed without a word: its errors tell why, once its process ended.
     Failing,
     /// Why it could not answer.
     Failed(Failure),
+}
+
+/// The tokens an answer used and what it cost, as the `result` of Claude Code tells them.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Usage {
+    /// The tokens read anew, read from the cache and written to it.
+    pub input: u64,
+    pub cache_read: u64,
+    pub cache_write: u64,
+    /// The tokens written.
+    pub output: u64,
+    /// In US dollars.
+    pub cost_usd: f64,
+}
+
+impl Usage {
+    /// What the `result` line `result` tells: nothing it does not say.
+    pub fn of(result: &Value) -> Self {
+        let usage = &result["usage"];
+        let tokens = |field: &str| usage[field].as_u64().unwrap_or_default();
+        Self {
+            input: tokens("input_tokens"),
+            cache_read: tokens("cache_read_input_tokens"),
+            cache_write: tokens("cache_creation_input_tokens"),
+            output: tokens("output_tokens"),
+            cost_usd: result["total_cost_usd"].as_f64().unwrap_or_default(),
+        }
+    }
 }
 
 /// Why Claude Code could not answer.
@@ -304,7 +338,7 @@ fn arguments(
 
 /// The `claude` of the computer: on the PATH, else where its installer puts it, which a game
 /// started from the desktop may not have on its PATH.
-fn find_claude() -> PathBuf {
+pub(crate) fn find_claude() -> PathBuf {
     let name = if cfg!(windows) {
         "claude.exe"
     } else {
@@ -507,6 +541,7 @@ impl Reading {
                         ms: message["duration_ms"].as_u64().unwrap_or_default(),
                         turns: message["num_turns"].as_u64().unwrap_or_default() as u32,
                         words: message["result"].as_str().unwrap_or_default().into(),
+                        usage: Usage::of(&message),
                     }];
                 }
                 match message["result"].as_str() {

@@ -1,0 +1,1 @@
+`ClaudeNews` gains `Trace { thread, trace }`: what the work of a thread of `/claude` has cost so far (`ThreadTrace`: its answers, turns and time, the tokens read, read from the cache, written to it and written, the cost in US dollars as Claude Code priced it, its failures, and for each tool its calls, refusals, total and longest time), told as it changes.

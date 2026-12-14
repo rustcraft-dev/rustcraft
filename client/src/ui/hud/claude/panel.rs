@@ -100,6 +100,11 @@ struct AtWork;
 #[derive(Component)]
 struct StatusLine(ThreadId);
 
+/// The line of a thread that says what its work has cost, under its status: the tokens, the
+/// money, the calls of tools, the slowest (`Thread::trace_text`).
+#[derive(Component)]
+struct TraceLine(ThreadId);
+
 /// What tells the player what the list is for, until Claude has an agent.
 #[derive(Component)]
 struct NoAgents;
@@ -655,6 +660,11 @@ fn spawn_thread(
         line("", font, theme::font_s(), theme::muted()),
         ChildOf(column),
     ));
+    commands.spawn((
+        TraceLine(id),
+        line("", font, theme::font_s(), theme::muted()),
+        ChildOf(column),
+    ));
     let scroll = spawn_scroll_list(commands, WheelStep::Px(3.0 * theme::font_m()));
     commands.entity(scroll.frame).insert(ChildOf(panel));
     commands.entity(scroll.list).insert(Transcript::new(id));
@@ -720,6 +730,7 @@ fn update_texts(
     cards: Query<(&ThreadCard, &CardParts)>,
     at_work: Query<Entity, With<AtWork>>,
     statuses: Query<(Entity, &StatusLine)>,
+    traces: Query<(Entity, &TraceLine)>,
     mut hints: Query<&mut Node, (With<NoAgents>, Without<ProgressBar>)>,
     mut texts: Words,
     mut dots: Query<&mut BackgroundColor>,
@@ -742,6 +753,11 @@ fn update_texts(
     for (entity, status) in &statuses {
         if let Some(thread) = threads.get(status.0) {
             texts.set(entity, &thread.status(now));
+        }
+    }
+    for (entity, trace) in &traces {
+        if let Some(thread) = threads.get(trace.0) {
+            texts.set(entity, &thread.trace_text());
         }
     }
     let count = threads.agents_at_work();

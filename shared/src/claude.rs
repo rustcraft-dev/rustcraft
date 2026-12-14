@@ -66,6 +66,62 @@ pub enum ClaudeNews {
     /// The blocks a body of Claude still lays for its build (`body_build`), told when it starts
     /// one; none once it ended. The game draws them as ghosts, and hides each one laid.
     Ghost(Vec<GhostCell>),
+    /// What the work of a thread has cost so far (`ThreadTrace`), told as it changes: at the end
+    /// of each answer, and at each answer of a tool.
+    Trace {
+        thread: ThreadId,
+        trace: ThreadTrace,
+    },
+}
+
+/// The most tools a trace tells, the longest in time first.
+pub const TRACE_TOOLS: usize = 16;
+
+/// What the work of a thread has cost since it started: the tokens and the money of its
+/// answers, as Claude Code counted them, and the time spent in each tool of the bridge.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+pub struct ThreadTrace {
+    /// The answers it ended, and their turns.
+    pub answers: u32,
+    pub turns: u32,
+    /// The time its answers took, as Claude Code measured them, in milliseconds.
+    pub ms: u64,
+    /// The tokens it read anew, read from the cache, wrote to the cache, and wrote.
+    pub input_tokens: u64,
+    pub cache_read_tokens: u64,
+    pub cache_write_tokens: u64,
+    pub output_tokens: u64,
+    /// What its answers cost, in US dollars, as Claude Code priced them.
+    pub cost_usd: f64,
+    /// The times it could not answer.
+    pub failures: u32,
+    /// The tools it called, `TRACE_TOOLS` at most, the longest in time first.
+    pub tools: Vec<ToolTrace>,
+}
+
+impl ThreadTrace {
+    /// The tokens of every kind.
+    pub fn tokens(&self) -> u64 {
+        self.input_tokens + self.cache_read_tokens + self.cache_write_tokens + self.output_tokens
+    }
+
+    /// The calls of tools, and how many were refused.
+    pub fn calls(&self) -> (u32, u32) {
+        let calls = self.tools.iter().map(|tool| tool.calls).sum();
+        (calls, self.tools.iter().map(|tool| tool.refused).sum())
+    }
+}
+
+/// The calls of one tool of a thread.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+pub struct ToolTrace {
+    pub tool: String,
+    pub calls: u32,
+    /// The calls answered with an error.
+    pub refused: u32,
+    /// The time from the calls to their answers, in milliseconds: all of them, and the longest.
+    pub ms: u64,
+    pub longest_ms: u64,
 }
 
 /// The most steps of a quest told, done or left.

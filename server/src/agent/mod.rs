@@ -51,6 +51,7 @@ pub mod terraform;
 #[cfg(test)]
 mod tests;
 pub mod threads;
+pub mod trace;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

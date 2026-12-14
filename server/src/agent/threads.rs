@@ -21,6 +21,7 @@ use super::activity::Place;
 use super::claude::{answer_detail, call_detail, Event, Failure, Launch, Talk, NAME};
 use super::memory::{self, Section, Store};
 use super::roles::{Role, Settings};
+use super::trace::{self, Trace, TraceLog};
 use super::{guide, http};
 
 /// The most agents at work at once.
@@ -110,6 +111,15 @@ pub struct Threads {
     pub program: Option<PathBuf>,
     /// The agents that ended, stopped or not, whose line the journal of the memory is to get.
     journal: Vec<ThreadId>,
+    /// The file of the traces of the threads, from the first thread to `stop_all`.
+    log: Option<TraceLog>,
+}
+
+/// The world closes: the file of the traces gets its summaries.
+impl Drop for Threads {
+    fn drop(&mut self) {
+        self.close_log();
+    }
 }
 
 struct Thread {
@@ -141,6 +151,8 @@ struct Thread {
     /// For an inspector: whether it sent corrections in the answer under way, its verdict
     /// waiting for them.
     corrected: bool,
+    /// What it has cost so far.
+    trace: Trace,
 }
 
 /// What the edits of a thread laid in the world.
@@ -323,7 +335,9 @@ impl Threads {
             recheck: false,
             inspects: None,
             corrected: false,
+            trace: Trace::default(),
         });
+        self.log.get_or_insert_with(|| TraceLog::new(desk.dir));
         id
     }
 
@@ -533,6 +547,10 @@ impl Threads {
             return false;
         }
         let unread = thread.talk.stop();
+        let line = thread.trace.stopped();
+        if let Some(log) = self.log.as_mut() {
+            log.write((id, thread.role, &thread.head.title), line);
+        }
         if thread.is_agent() {
             if by_player {
                 let title = &thread.head.title;
@@ -552,13 +570,38 @@ impl Threads {
         true
     }
 
-    /// Stops every thread, and the process of Claude that waits for a message.
+    /// Stops every thread, and the process of Claude that waits for a message; writes the
+    /// summary of each in the file of the traces, which the next thread starts anew.
     pub fn stop_all(&mut self) {
         for id in 0..self.threads.len() {
             if !self.stop(id as ThreadId, true) {
                 self.threads[id].talk.stop();
             }
         }
+        self.close_log();
+    }
+
+    /// Writes the summary of each thread in the file of the traces, and closes it.
+    fn close_log(&mut self) {
+        if let Some(mut log) = self.log.take() {
+            for thread in &self.threads {
+                let line = trace::summary(&thread.trace.view());
+                log.write((thread.head.id, thread.role, &thread.head.title), line);
+            }
+        }
+    }
+
+    /// What each thread has cost so far: its id, its part, its title and its trace.
+    pub fn traces(&self) -> Vec<(ThreadId, Role, String, shared::claude::ThreadTrace)> {
+        let threads = self.threads.iter();
+        threads
+            .map(|t| (t.head.id, t.role, t.head.title.clone(), t.trace.view()))
+            .collect()
+    }
+
+    /// The file the traces of this session are written to, once a thread started.
+    pub fn trace_file(&self) -> Option<&Path> {
+        self.log.as_ref().map(TraceLog::path)
     }
 
     /// Takes what the threads did since the last call, and tells Claude the reports of the
@@ -572,6 +615,21 @@ impl Threads {
             let was_busy = thread.talk.is_busy();
             let events = thread.talk.events();
             let ended = was_busy && !thread.talk.is_busy();
+            let now = Instant::now();
+            let mut traced = false;
+            for event in &events {
+                if let Some(line) = thread.trace.take(event, now) {
+                    traced = true;
+                    if let Some(log) = self.log.as_mut() {
+                        log.write((id, role, &thread.head.title), line);
+                    }
+                }
+            }
+            if traced {
+                let trace = thread.trace.view();
+                self.news.push(ClaudeNews::Trace { thread: id, trace });
+            }
+            let thread = &mut self.threads[index];
             let mut failure = None;
             let mut words = String::new();
             for event in &events {

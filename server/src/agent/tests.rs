@@ -523,7 +523,8 @@ mod claude {
                 Event::Ended {
                     ms: 4200,
                     turns: 3,
-                    words: "Done: a house.".into()
+                    words: "Done: a house.".into(),
+                    usage: Default::default(),
                 },
             ]
         );
@@ -3053,5 +3054,72 @@ mod bodies {
             .bodies
             .claude()
             .is_none());
+    }
+}
+
+/// The traces of the threads: told to the game and written to the file of the session.
+#[cfg(unix)]
+mod traces {
+    use std::path::{Path, PathBuf};
+
+    use serde_json::Value;
+    use shared::claude::{ClaudeNews, MAIN_THREAD};
+
+    use super::super::AgentBridge;
+    use super::at_work::Desk;
+
+    /// A stand-in for `claude` that calls `here`, is answered with a refusal, and ends its
+    /// answer with the tokens and the cost Claude Code tells.
+    fn costly_claude(dir: &Path) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let script = dir.join("claude");
+        let text = r#"#!/bin/sh
+while IFS= read -r line; do
+  echo '{"type":"system","subtype":"init","session_id":"s-1"}'
+  printf '%s\n' "$line" | sed 's/^{/{"isReplay":true,/'
+  echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__rustcraft__here","input":{}}]}}'
+  echo '{"type":"user","message":{"content":[{"type":"tool_result","content":"too far","is_error":true}]}}'
+  echo '{"type":"result","is_error":false,"duration_ms":2000,"num_turns":2,"result":"done","total_cost_usd":0.05,"usage":{"input_tokens":7,"cache_read_input_tokens":900,"cache_creation_input_tokens":100,"output_tokens":40}}'
+done
+"#;
+        std::fs::write(&script, text).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        script
+    }
+
+    /// The bug caught: the cost of a thread was lost: neither the game nor a file was told its
+    /// tokens, its money, its tools and their refusals.
+    #[test]
+    fn the_cost_of_a_thread_is_told_to_the_game_and_written_to_the_file_of_the_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let program = costly_claude(dir.path());
+        let mut desk = Desk::open(dir, program, "build");
+        let mut traces = Vec::new();
+        desk.until(|desk| {
+            traces.extend(desk.news().into_iter().filter_map(|news| match news {
+                ClaudeNews::Trace { thread, trace } if thread == MAIN_THREAD => Some(trace),
+                _ => None,
+            }));
+            traces.iter().any(|trace| trace.answers > 0)
+        });
+        let trace = traces.last().unwrap();
+        assert!(trace.tokens() > 0 && trace.cost_usd > 0.0, "{trace:?}");
+        assert_eq!(trace.calls(), (1, 1));
+
+        let bridge = desk.app.world().resource::<AgentBridge>();
+        let file = bridge.threads.trace_file().expect("a file").to_path_buf();
+        let lines = |file: &Path| -> Vec<Value> {
+            let text = std::fs::read_to_string(file).unwrap_or_default();
+            text.lines().map(|l| serde_json::from_str(l).unwrap()).collect()
+        };
+        let events: Vec<Value> = lines(&file).iter().map(|l| l["event"].clone()).collect();
+        for event in ["call", "answer", "end"] {
+            assert!(events.contains(&Value::from(event)), "{event}: {events:?}");
+        }
+        // the threads stop with the world: the summary of each closes the file
+        let _folder = desk.close();
+        let last = lines(&file).pop().unwrap();
+        assert_eq!(last["event"], "summary");
+        assert!(last["output_tokens"].as_u64() > Some(0));
     }
 }
