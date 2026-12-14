@@ -91,9 +91,9 @@ pub const SAVE_TIMEOUT: Duration = Duration::from_secs(10);
 const JUST_NOW: Duration = Duration::from_secs(5);
 
 /// The width of the panel of the pause menu.
-const PANEL_WIDTH: f32 = 320.0;
+const PANEL_WIDTH: f32 = 420.0;
 /// The side of the dot of the state of the save.
-const SAVE_DOT: f32 = 10.0;
+const SAVE_DOT: f32 = 7.0;
 
 /// The root of the pause menu, spawned when it opens and despawned when it closes.
 #[derive(Component)]
@@ -116,7 +116,7 @@ pub enum PauseButton {
     /// the map and the rules of the world.
     Journal,
     Settings,
-    /// The small button beside the state of the save of a world.
+    /// The button beside Save and quit, at the foot of the menu of a world.
     SaveNow,
     SaveAndQuit,
     Disconnect,
@@ -229,7 +229,7 @@ impl SaveState {
         }
     }
 
-    /// The colour of the dot and of the line.
+    /// The colour of the dot of the pill of the save.
     fn color(self) -> Color {
         match self {
             SaveState::Saving => theme::accent(),
@@ -242,7 +242,7 @@ impl SaveState {
 
 /// The buttons of the panel of the pause menu, top to bottom: a world's, or a server's
 /// (Decision 2). A server is not the player's to save, and ignores a client's save request; the
-/// small "Save now" of a world sits apart, beside the state of its save.
+/// "Save now" of a world stands beside its way out, at the foot of the panel.
 pub fn pause_buttons(origin: Option<&SessionOrigin>) -> &'static [PauseButton] {
     match origin {
         Some(SessionOrigin::Server { .. }) => &[
@@ -559,9 +559,13 @@ fn show_friend_link_line(
     }
 }
 
-/// The dot before the state of the save.
+/// The dot of the pill of the state of the save, in the colour of the state.
 #[derive(Component)]
 struct SaveStateDot;
+
+/// The pill of the state of the save: hidden while there is no state to say.
+#[derive(Component)]
+struct SaveStatePill;
 
 /// Spawns the pause menu of the session of `context`, the focus on Back to game: the panel, the
 /// key hints, the Friends and Claude buttons. In the waiting room of a mini-game, Ready and Back to
@@ -640,15 +644,52 @@ pub(crate) fn spawn_pause_menu(commands: &mut Commands, context: &PauseContext) 
         TextLayout::new(Justify::Center, LineBreak::WordOrCharacter),
         ChildOf(header),
     ));
+    // the mode and the day, and the state of the save, in pills under the name, as in the mockup
+    // of Braise
+    let saves = offers_saving(origin, bench);
     let subtitle = context.subtitle();
-    if !subtitle.is_empty() {
-        commands.spawn((
-            Text::new(subtitle),
-            small.clone(),
-            TextColor(theme::muted()),
-            TextLayout::justify(Justify::Center),
-            ChildOf(header),
-        ));
+    if !subtitle.is_empty() || saves {
+        let pills = commands
+            .spawn((
+                Node {
+                    flex_wrap: FlexWrap::Wrap,
+                    justify_content: JustifyContent::Center,
+                    column_gap: px(6.0),
+                    row_gap: px(theme::space_xs()),
+                    margin: UiRect::top(px(theme::space_xs())),
+                    ..default()
+                },
+                ChildOf(header),
+            ))
+            .id();
+        if !subtitle.is_empty() {
+            // a world is played in its mode: green, as the states of Braise; a server, plain
+            let (ground, ink, dot) = if origin.is_some_and(SessionOrigin::is_world) {
+                (theme::state_ok_ground(), theme::ok_hover(), theme::ok())
+            } else {
+                (theme::raise(), theme::text_2(), theme::faint())
+            };
+            let (pill, _) = spawn_pill(commands, pills, ground, dot);
+            commands.spawn((
+                Text::new(subtitle),
+                pill_font(),
+                TextColor(ink),
+                ChildOf(pill),
+            ));
+        }
+        if saves {
+            // its dot and its text are written by `show_save_state`
+            let (pill, dot) = spawn_pill(commands, pills, theme::raise(), Color::NONE);
+            commands.entity(dot).insert(SaveStateDot);
+            commands.entity(pill).insert(SaveStatePill);
+            commands.spawn((
+                SaveStateLine,
+                Text::default(),
+                pill_font(),
+                TextColor(theme::text_2()),
+                ChildOf(pill),
+            ));
+        }
     }
     // in a world with friends: how the game reaches them (`show_friend_link_line`)
     let link = context.link.as_deref().and_then(|link| link.line());
@@ -692,6 +733,10 @@ pub(crate) fn spawn_pause_menu(commands: &mut Commands, context: &PauseContext) 
         std::iter::once(action).chain(waiting)
     });
     for action in buttons {
+        // a world's way out stands beside Save now, at the foot of the panel
+        if saves && action == PauseButton::SaveAndQuit {
+            continue;
+        }
         let label = match room {
             Some(room) if action == PauseButton::Ready => ready_label(room.ready),
             _ => action.label(),
@@ -718,8 +763,8 @@ pub(crate) fn spawn_pause_menu(commands: &mut Commands, context: &PauseContext) 
                 .and_modify(|mut node| node.margin = UiRect::top(px(theme::space_l())));
         }
     }
-    if offers_saving(origin, bench) {
-        spawn_save_row(commands, panel, &font, small);
+    if saves {
+        spawn_save_row(commands, column, &font);
     }
     // Claude plays in the worlds of this computer only
     let claude = !bench && origin.is_none_or(SessionOrigin::is_world);
@@ -750,93 +795,75 @@ pub(crate) fn spawn_pause_menu(commands: &mut Commands, context: &PauseContext) 
     keep_focus_inside(commands, root, first);
 }
 
-/// Spawns, at the foot of `panel` under a line, the state of the save of the world
-/// (`show_save_state` writes it) and the small "Save now" at its right.
-fn spawn_save_row(commands: &mut Commands, panel: Entity, font: &Handle<Font>, small: TextFont) {
-    let section = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: px(theme::space_m()),
-                ..default()
-            },
-            ChildOf(panel),
-        ))
-        .id();
-    commands.spawn((
-        Node {
-            height: px(theme::bevel_width()),
-            ..default()
-        },
-        BackgroundColor(theme::bevel_lo()),
-        ChildOf(section),
-    ));
-    let row = commands
+/// A pill of Braise in `parent`, on `ground`, with its square dot of `dot`; its text goes after
+/// the dot. The dot is the `SaveStateDot` of the pill of the save.
+fn spawn_pill(
+    commands: &mut Commands,
+    parent: Entity,
+    ground: Color,
+    dot: Color,
+) -> (Entity, Entity) {
+    let pill = commands
         .spawn((
             Node {
                 align_items: AlignItems::Center,
-                column_gap: px(theme::space_s()),
+                column_gap: px(6.0),
+                padding: UiRect::axes(px(theme::space_s()), px(2.0)),
                 ..default()
             },
-            ChildOf(section),
+            BackgroundColor(ground),
+            ChildOf(parent),
         ))
         .id();
-    commands.spawn((
-        SaveStateDot,
-        Node {
-            width: px(SAVE_DOT),
-            height: px(SAVE_DOT),
-            flex_shrink: 0.0,
-            ..default()
-        },
-        BackgroundColor(Color::NONE),
-        ChildOf(row),
-    ));
-    // the line takes the room the button leaves, and wraps in it
-    commands.spawn((
-        Node {
-            flex_grow: 1.0,
-            flex_basis: px(0),
-            min_width: px(0),
-            ..default()
-        },
-        ChildOf(row),
-        children![(
-            SaveStateLine,
-            Text::default(),
-            small,
-            TextColor(theme::muted()),
-        )],
-    ));
-    commands
+    let dot = commands
         .spawn((
-            button(
-                PauseButton::SaveNow.label(),
-                ButtonVariant::Default,
-                font.clone(),
-            ),
-            PauseButton::SaveNow,
-            observe(act_on_pause_button),
-            ChildOf(row),
+            Node {
+                width: px(SAVE_DOT),
+                height: px(SAVE_DOT),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            BackgroundColor(dot),
+            ChildOf(pill),
         ))
-        // small: less room around a smaller label
-        .queue(|mut button: EntityWorldMut| {
-            if let Some(mut node) = button.get_mut::<Node>() {
-                node.padding = UiRect::axes(px(theme::space_m()), px(theme::space_xs()));
-                node.flex_shrink = 0.0;
-            }
-            let children: Vec<Entity> = button
-                .get::<Children>()
-                .map(|children| children.to_vec())
-                .unwrap_or_default();
-            button.world_scope(|world| {
-                for child in children {
-                    if let Some(mut font) = world.get_mut::<TextFont>(child) {
-                        font.font_size = px(theme::font_s()).into();
-                    }
-                }
+        .id();
+    (pill, dot)
+}
+
+/// The text of a pill: Rubik of weight 500, smaller than the lines.
+fn pill_font() -> TextFont {
+    crate::ui::fonts::label_font(theme::font_button_s())
+}
+
+/// Spawns, at the foot of the buttons in `column`, "Save now" and "Save and quit" side by side,
+/// the way out the wider, as in the mockup of Braise.
+fn spawn_save_row(commands: &mut Commands, column: Entity, font: &Handle<Font>) {
+    let row = commands
+        .spawn((
+            Node {
+                column_gap: px(theme::space_s()),
+                margin: UiRect::top(px(theme::space_s())),
+                ..default()
+            },
+            ChildOf(column),
+        ))
+        .id();
+    for (action, grow) in [(PauseButton::SaveNow, 1.0), (PauseButton::SaveAndQuit, 2.0)] {
+        commands
+            .spawn((
+                button(action.label(), ButtonVariant::Default, font.clone()),
+                action,
+                observe(act_on_pause_button),
+                ChildOf(row),
+            ))
+            .entry::<Node>()
+            .and_modify(move |mut node| {
+                // the room their labels need, the rest shared out a third and two thirds: the
+                // labels of the longest language hold on one line each
+                node.flex_grow = grow;
+                node.padding = UiRect::axes(px(theme::space_s()), px(theme::space_s()));
             });
-        });
+    }
 }
 
 /// Gives the focus back to the pause menu when nothing has it and no screen is open over it: a
@@ -865,7 +892,8 @@ fn show_save_state(
     watch: Option<Res<AutosaveWatch>>,
     save_now: Option<Res<SaveNow>>,
     leaving: Option<Res<Leaving>>,
-    mut lines: Query<(&mut Text, &mut TextColor), With<SaveStateLine>>,
+    mut lines: Query<&mut Text, With<SaveStateLine>>,
+    mut pills: Query<&mut Node, With<SaveStatePill>>,
     mut dots: Query<&mut BackgroundColor, With<SaveStateDot>>,
 ) {
     let state = watch.map(|watch| {
@@ -878,12 +906,20 @@ fn show_save_state(
     let (text, color) = state.map_or((String::new(), Color::NONE), |state| {
         (state.text(), state.color())
     });
-    for (mut line, mut line_color) in &mut lines {
+    for mut pill in &mut pills {
+        let display = if text.is_empty() {
+            Display::None
+        } else {
+            Display::Flex
+        };
+        if pill.display != display {
+            pill.display = display;
+        }
+    }
+    // the text of the pill stays plain: its dot says the state
+    for mut line in &mut lines {
         if line.0 != text {
             line.0.clone_from(&text);
-        }
-        if state.is_some() {
-            line_color.set_if_neq(TextColor(color));
         }
     }
     for mut dot in &mut dots {

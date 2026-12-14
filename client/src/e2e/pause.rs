@@ -111,14 +111,8 @@ fn the_pause_menu_opens_on_back_to_game_and_escape_returns_to_the_game() {
         h.focus_label().as_deref(),
         Some(crate::i18n::tr("pause.back"))
     );
-    // the way out of the world apart at the foot of the buttons, the save beneath it
-    let labels = [
-        "pause.back",
-        "journal.title",
-        "settings.title",
-        "pause.save_quit",
-        "pause.save_now",
-    ];
+    // the way out of the world and the save at the foot of the buttons, the save first
+    let labels = ["pause.back", "journal.title", "settings.title"];
     let heights: Vec<f32> = labels
         .iter()
         .map(|label| h.center_of(&button(label).within(pause_menu())).y)
@@ -127,6 +121,16 @@ fn the_pause_menu_opens_on_back_to_game_and_escape_returns_to_the_game() {
         heights.windows(2).all(|pair| pair[0] < pair[1]),
         "{heights:?}"
     );
+    let foot = |h: &mut Harness, label| h.center_of(&button(label).within(pause_menu()));
+    let (save, quit) = (
+        foot(&mut h, "pause.save_now"),
+        foot(&mut h, "pause.save_quit"),
+    );
+    assert!(
+        save.y > heights[2] && quit.y > heights[2],
+        "{save:?} {quit:?}"
+    );
+    assert!(save.x < quit.x || save.y < quit.y, "{save:?} {quit:?}");
     assert!(h.is_visible(&L::lang("keycap.Esc").within(L::marker::<HintBar>())));
     // the friends in their corner; no developer pill out of the developer mode
     assert!(h.is_visible(&L::marker::<FriendsButton>().within(pause_menu())));
