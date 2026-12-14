@@ -15,6 +15,17 @@
 	import { Button, ModeDot } from '#lib/ui/index.ts';
 	import { invitesApi } from '#lib/api/invites.ts';
 	import Palette from './Palette.svelte';
+	import { skinOf } from '$ui/face.ts';
+
+	/** The skins' pictures, the account site's copies, built in: the policy allows no other host. */
+	const SKIN_PICTURES = import.meta.glob<string>('../../../../account/static/skins/*.png', {
+		eager: true,
+		query: '?url',
+		import: 'default'
+	});
+	function skinPicture(chosen: string | null | undefined): string | undefined {
+		return SKIN_PICTURES[`../../../../account/static/skins/${skinOf(chosen)}.png`];
+	}
 
 	let { onlogout }: { onlogout: () => void } = $props();
 
@@ -131,7 +142,10 @@
 	<!-- Who is signed in, at the top of the bar as in the launcher: it leads to their account -->
 	{#if session.me}
 		<a class="brand acct" href={ACCOUNT} title="Your account on rustcraft.dev">
-			<span class="face" aria-hidden="true">{session.me.username.slice(0, 1).toUpperCase()}</span>
+			<span class="face" aria-hidden="true"
+				><span class="head" style:background-image="url({skinPicture(session.me.skin)})"
+				></span></span
+			>
 			<span class="acct-text">
 				<span class="acct-name">{session.me.username}</span>
 				<span class="where">{session.me.role}, hub admin</span>
@@ -247,8 +261,14 @@
 		flex: none;
 		border: 2px solid var(--line);
 		background: var(--surface-2);
-		color: var(--accent-hi);
-		font: 600 14px var(--display);
+	}
+	/* The front of the head, from the skin's 64x64 layout (8 pixels at 8, 8): 3.5 times over, as
+	   in the header of the sites (web/ui/SiteHeader.svelte) */
+	.head {
+		width: 28px;
+		height: 28px;
+		background: no-repeat -28px -28px / 224px auto;
+		image-rendering: pixelated;
 	}
 	.acct-text {
 		display: flex;

@@ -7,6 +7,8 @@ export interface Me {
 	username: string;
 	/** A moderator reads the Map and the official server, and deals with the players. */
 	role: 'admin' | 'moderator';
+	/** The skin of their profile on the network, for their head; `null` for none chosen. */
+	skin?: string | null;
 }
 
 export const sessionApi = {

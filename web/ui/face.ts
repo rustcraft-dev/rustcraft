@@ -25,6 +25,11 @@ export const SKINS = [
 	'Fisher'
 ];
 
+/** The skin of `chosen`, a name the hub gives: the first one when it is none of the game's. */
+export function skinOf(chosen: string | null | undefined): string {
+	return chosen && SKINS.includes(chosen) ? chosen : SKINS[0];
+}
+
 export interface Face {
 	name: string;
 	/** The address of the skin's picture, 64 by 64. */
@@ -76,7 +81,7 @@ export async function fetchFace(): Promise<Face | null> {
 		}
 		if (!response.ok) return null;
 		const me: { username: string; skin: string | null } = await response.json();
-		const skin = me.skin && SKINS.includes(me.skin) ? me.skin : SKINS[0];
+		const skin = skinOf(me.skin);
 		const face = { name: me.username, skin: `${ACCOUNT}/skins/${skin}.png` };
 		keep(face);
 		return face;

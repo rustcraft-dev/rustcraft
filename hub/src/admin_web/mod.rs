@@ -417,14 +417,27 @@ struct MeResponse {
     username: String,
     /// `admin`, or `moderator`, whose pages are fewer.
     role: &'static str,
+    /// The skin of their profile on the network, for their head in the sidebar: `null` for one
+    /// that chose none.
+    skin: Option<String>,
 }
 
-async fn me(session: StaffSession) -> Json<MeResponse> {
-    Json(MeResponse {
+async fn me(
+    State(state): State<AppState>,
+    session: StaffSession,
+) -> Result<Json<MeResponse>, AppError> {
+    let skin: Option<String> =
+        sqlx::query_scalar("SELECT skin FROM network_profiles WHERE account_id = $1")
+            .bind(session.account_id)
+            .fetch_optional(&state.db)
+            .await?
+            .flatten();
+    Ok(Json(MeResponse {
         id: session.account_id,
         role: session.role(),
         username: session.username,
-    })
+        skin,
+    }))
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
