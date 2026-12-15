@@ -14,7 +14,9 @@
 # default) or `x86_64` (the emulator); without --abi, that of the device adb sees, if any. The
 # library is built in the `play` profile, `release` with --release, which also makes a release
 # APK (signed with the key of `RUSTCRAFT_ANDROID_KEYSTORE`, else the debug key) in place of a
-# debuggable one. --profile names another Cargo profile.
+# debuggable one. --profile names another Cargo profile. RUSTCRAFT_VERSION (the version the game
+# says, as `cargo xtask version` prints it), RUSTCRAFT_COMMIT, RUSTCRAFT_BRANCH and RUSTCRAFT_DIRTY
+# name the build, else the crates' version and git (the CI's .github/workflows/android.yml).
 # run: build, install on the device adb sees, start, then follow the game's log. GAME ARGS are the
 # client's command-line options (`--bench abyss`), which a debuggable APK takes at its start
 # (`MainActivity.writeLaunchArguments`).
@@ -192,7 +194,7 @@ build() {
     python3 tools/dev/web-pack.py --with-mods assets "$assets" >/dev/null
 
     local version
-    version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+    version=${RUSTCRAFT_VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)}
     local task=assembleDebug
     [ "$release" = 1 ] && task=assembleRelease
     # packaged anew each time: Gradle's incremental packaging leaves the old library's bytes in

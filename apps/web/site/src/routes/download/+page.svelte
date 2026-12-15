@@ -51,7 +51,7 @@
 <PageHead
 	kicker="Download"
 	title="Get Rustcraft"
-	description="The launcher for Windows, Linux and macOS installs the game and keeps it up to date. The browser needs nothing installed, and iPhones and iPads have an app you sign yourself."
+	description="The launcher for Windows, Linux and macOS installs the game and keeps it up to date. The browser needs nothing installed, Android has an APK, and iPhones and iPads have an app you sign yourself."
 	image="/game/shots/village.jpg"
 >
 	{#if data.release}
@@ -175,14 +175,24 @@
 						<div class="text">
 							<h2>Android</h2>
 							<p>
-								The game runs on phones and tablets: solo worlds, the Abyss and the official network.
-								No APK is published yet: build it from the sources with
-								<code>just android-build --release</code>.
+								The whole game on phones and tablets: solo worlds, the Abyss and the official network,
+								with touch controls. It is not on the Play Store: download the APK and install it.
 							</p>
-							<p class="small">Android 10 or later, with Vulkan.</p>
+							<ol class="steps">
+								<li>On the phone, download the APK.</li>
+								<li>
+									Open it. Android asks to allow the browser to install apps: allow it, then install.
+								</li>
+								<li>
+									A newer APK installs over the old one, and your worlds stay.
+								</li>
+							</ol>
+							<p class="small">Android 10 or later, with Vulkan. New, and little tested yet.</p>
 						</div>
 						<div class="act">
-							<a class="btn big" href="{REPO}/blob/main/apps/android/README.md">How to build it</a>
+							<a class="btn big" class:primary={i === 0} href={data.apk.href}>Download the APK</a>
+							{#if data.apk.nightly}<span class="alt">the nightly build</span>{/if}
+							<a class="alt" href="{REPO}/blob/main/apps/android/README.md">build it yourself</a>
 						</div>
 					{/if}
 				</li>
@@ -221,6 +231,9 @@
 				>
 				<a class="btn" href="{REPO}/releases/download/nightly/rustcraft-nightly-ios-aarch64.ipa"
 					>iPhone</a
+				>
+				<a class="btn" href="{REPO}/releases/download/nightly/rustcraft-nightly-android-aarch64.apk"
+					>Android</a
 				>
 			</div>
 		</div>

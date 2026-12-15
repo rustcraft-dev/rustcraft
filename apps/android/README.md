@@ -35,6 +35,18 @@ A release APK is signed with the key `RUSTCRAFT_ANDROID_KEYSTORE` names
 (`RUSTCRAFT_ANDROID_KEYSTORE_PASSWORD`, `RUSTCRAFT_ANDROID_KEY_ALIAS`,
 `RUSTCRAFT_ANDROID_KEY_PASSWORD`), else with the debug key of the machine.
 
+## The published APK
+
+The CI builds it (`.github/workflows/android.yml`): after each nightly, as
+`rustcraft-nightly-android-aarch64.apk` in the pre-release `nightly`, and for each stable release
+(`release.yml`), as `rustcraft-<tag>-android-aarch64.apk` beside the archives; the download page
+of the site links the latest. It is signed with the project's release key, kept in the
+repository's secrets (`RUSTCRAFT_ANDROID_KEYSTORE_B64`, the PKCS12 keystore in base64, and
+`RUSTCRAFT_ANDROID_KEYSTORE_PASSWORD`, `RUSTCRAFT_ANDROID_KEY_ALIAS`,
+`RUSTCRAFT_ANDROID_KEY_PASSWORD`). Android installs an update only over an app signed with the same
+key: the key never changes, and a build without it fails rather than sign with another one. The
+`versionCode` is the number of commits, which grows from one APK to the next.
+
 ## How the game runs there
 
 - **The activity** (`app/src/main/java/dev/rustcraft/game/MainActivity.java`): GameActivity

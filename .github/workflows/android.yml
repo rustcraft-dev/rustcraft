@@ -1,0 +1,281 @@
+name: Android
+
+# The game for Android phones and tablets (apps/android/README.md): a release APK, signed with the
+# key of the repository's secrets, built on an Ubuntu runner by tools/dev/android.sh. The
+# runner's image has the SDK (platform 36, build-tools 37), the NDK 30 and Gradle 9.
+#
+# The key is the same for every APK, the nightly's and the releases': Android installs a new
+# version over the old one only when both are signed by one key, and the player keeps their
+# worlds. A build without it fails instead of signing with a key of its own. Its secrets:
+# RUSTCRAFT_ANDROID_KEYSTORE_B64 (the PKCS12 keystore in base64), RUSTCRAFT_ANDROID_KEYSTORE_PASSWORD,
+# RUSTCRAFT_ANDROID_KEY_ALIAS and RUSTCRAFT_ANDROID_KEY_PASSWORD.
+#
+# After each published nightly (a run of nightly.yml on main that succeeded), the commit of the
+# nightly is built and its APK added to the pre-release `nightly` as
+# `rustcraft-nightly-android-aarch64.apk`, labelled with its commit; a commit whose APK is there
+# already is not built again. Apart from nightly.yml so that a failure here never holds back the
+# nightly of the other systems; a nightly that replaces the release drops the APK, and the run
+# that follows adds the new one.
+#
+# Called by release.yml with the tag's commit: the APK of a stable release,
+# `rustcraft-<tag>-android-aarch64.apk`, as the artifact `archive-android` beside the archives,
+# which draft-release checksums, attests and drafts with them. A failure there leaves the release
+# without it, and holds back nothing else.
+#
+# By hand (Actions > Android > Run workflow): the branch chosen, as an artifact of the run, and on
+# main also in the nightly when `publish` is ticked. `profile` play builds faster than release.
+on:
+  workflow_run:
+    workflows: [Nightly]
+    types: [completed]
+    branches: [main]
+  workflow_call:
+    inputs:
+      commit:
+        description: The commit to build
+        required: true
+        type: string
+      version:
+        description: The version the game says, as `cargo xtask version` prints it
+        required: true
+        type: string
+      name:
+        description: What the APK is named after, the tag of the release
+        required: true
+        type: string
+    secrets:
+      RUSTCRAFT_ANDROID_KEYSTORE_B64:
+        required: true
+      RUSTCRAFT_ANDROID_KEYSTORE_PASSWORD:
+        required: true
+      RUSTCRAFT_ANDROID_KEY_ALIAS:
+        required: true
+      RUSTCRAFT_ANDROID_KEY_PASSWORD:
+        required: true
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: The Cargo profile of the library
+        type: choice
+        options: [release, play]
+        default: release
+      publish:
+        description: On main, add the APK to the pre-release `nightly`
+        type: boolean
+        default: true
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  ASSET: rustcraft-${{ inputs.name || 'nightly' }}-android-aarch64.apk
+  # what release.yml downloads with the archives (`archive-*`); `android` otherwise
+  ARTIFACT: ${{ inputs.name && 'archive-android' || 'android' }}
+
+jobs:
+  # What to build: the nightly's commit after a nightly, the release's when called, the
+  # branch's head by hand
+  plan:
+    if: >-
+      github.event_name == 'workflow_dispatch' || inputs.commit ||
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    outputs:
+      commit: ${{ steps.plan.outputs.commit }}
+      version: ${{ steps.plan.outputs.version }}
+      publish: ${{ steps.plan.outputs.publish }}
+
+    steps:
+    - name: Choose the commit
+      id: plan
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        EVENT: ${{ github.event_name }}
+        PUBLISH: ${{ inputs.publish }}
+        CALLED_COMMIT: ${{ inputs.commit }}
+        CALLED_VERSION: ${{ inputs.version }}
+      run: |
+        # called by release.yml: its commit and version, published by its draft
+        if [ -n "$CALLED_COMMIT" ]; then
+          {
+            echo "commit=$CALLED_COMMIT"
+            echo "version=$CALLED_VERSION"
+            echo "publish=false"
+          } >> "$GITHUB_OUTPUT"
+          echo "Android: ${CALLED_COMMIT:0:7} $CALLED_VERSION, for the release $ASSET" >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+        published=$(gh api "repos/{owner}/{repo}/git/matching-refs/tags/nightly" \
+          --jq '.[] | select(.ref == "refs/tags/nightly") | .object.sha' || true)
+        # "Nightly 0.28.0-nightly.20261214": the version the nightly's archives say
+        title=$(gh api "repos/{owner}/{repo}/releases/tags/nightly" --jq .name 2>/dev/null || true)
+        if [ "$EVENT" = workflow_run ]; then
+          if [ -z "$published" ]; then
+            echo "::notice::No nightly is published"
+            exit 0
+          fi
+          label=$(gh api "repos/{owner}/{repo}/releases/tags/nightly" \
+            --jq ".assets[] | select(.name == \"$ASSET\") | .label" 2>/dev/null || true)
+          if [ "$label" = "${published:0:7}" ]; then
+            echo "::notice::The nightly ${published:0:7} has its APK already"
+            exit 0
+          fi
+          # a nightly from before this workflow builds with a script that knows no signing key
+          # from the CI
+          if ! gh api "repos/{owner}/{repo}/contents/.github/workflows/android.yml?ref=$published" --silent 2>/dev/null; then
+            echo "::notice::The nightly ${published:0:7} predates the Android build"
+            exit 0
+          fi
+          commit=$published
+          publish=true
+        else
+          commit=$GITHUB_SHA
+          publish=false
+          if [ "$GITHUB_REF" = refs/heads/main ] && [ "$PUBLISH" = true ]; then
+            publish=true
+          fi
+        fi
+        version=
+        if [ "$commit" = "$published" ] && [[ "$title" =~ ^Nightly\ (.+)$ ]]; then
+          version=${BASH_REMATCH[1]}
+        fi
+        {
+          echo "commit=$commit"
+          echo "version=$version"
+          echo "publish=$publish"
+        } >> "$GITHUB_OUTPUT"
+        echo "Android: ${commit:0:7} ${version:-(version of the crates)}, published: $publish" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.commit
+    runs-on: ubuntu-latest
+    # 4 cores: Bevy for arm64 in release from nothing takes about 2 h
+    timeout-minutes: 300
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        ref: ${{ needs.plan.outputs.commit }}
+        persist-credentials: false
+        # the number of commits is the app's versionCode, which must grow from one APK to the next
+        fetch-depth: 0
+        filter: blob:none
+
+    # Restored from the newest run, saved by every run, even a failed one: a build that stops
+    # on an error starts again from where it was once it is fixed
+    - name: Restore the Rust build
+      id: cache
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          target
+        key: android-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          android-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-
+          android-
+
+    # rustup is on the runner: the toolchain of rust-toolchain.toml with the target of the mods;
+    # android.sh adds the phones' target
+    - name: Set up the Rust build
+      run: rustup toolchain install
+
+    # Written to the runner's temporary folder, which no artifact or cache takes, and removed
+    # by the step after the build
+    - name: Write the signing key
+      env:
+        KEYSTORE_B64: ${{ secrets.RUSTCRAFT_ANDROID_KEYSTORE_B64 }}
+      run: |
+        if [ -z "$KEYSTORE_B64" ]; then
+          echo "::error::No RUSTCRAFT_ANDROID_KEYSTORE_B64: an APK signed with another key would not install over the others"
+          exit 1
+        fi
+        (umask 077 && printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks")
+
+    - name: Build the app
+      env:
+        RUSTCRAFT_VERSION: ${{ needs.plan.outputs.version }}
+        RUSTCRAFT_COMMIT_FULL: ${{ needs.plan.outputs.commit }}
+        PROFILE: ${{ inputs.profile || 'release' }}
+        RUSTCRAFT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.RUSTCRAFT_ANDROID_KEYSTORE_PASSWORD }}
+        RUSTCRAFT_ANDROID_KEY_ALIAS: ${{ secrets.RUSTCRAFT_ANDROID_KEY_ALIAS }}
+        RUSTCRAFT_ANDROID_KEY_PASSWORD: ${{ secrets.RUSTCRAFT_ANDROID_KEY_PASSWORD }}
+      run: |
+        export RUSTCRAFT_ANDROID_KEYSTORE=$RUNNER_TEMP/release.jks
+        export RUSTCRAFT_COMMIT=${RUSTCRAFT_COMMIT_FULL:0:7}
+        export RUSTCRAFT_BRANCH=${GITHUB_REF_NAME}
+        export RUSTCRAFT_DIRTY=0
+        # the NDK the app is made with (apps/android/README.md), not the image's default
+        export ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME
+        [ -n "$RUSTCRAFT_VERSION" ] || unset RUSTCRAFT_VERSION
+        tools/dev/android.sh build --release --profile "$PROFILE" --abi arm64-v8a
+        mv apps/android/app/build/outputs/apk/release/app-release.apk "$ASSET"
+        # signed with the key of the secrets, whose certificate is checked here
+        "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$ASSET" | grep -E 'certificate (DN|SHA-256)' >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Remove the signing key
+      if: always()
+      run: rm -f "$RUNNER_TEMP/release.jks"
+
+    - name: Save the Rust build
+      if: always() && steps.cache.outcome == 'success'
+      continue-on-error: true
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          target
+        key: android-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+    - name: Keep the app
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ env.ARTIFACT }}
+        path: ${{ env.ASSET }}
+        retention-days: 14
+        compression-level: 0
+        if-no-files-found: error
+
+  # Apart from the build, so that the write access to the repository is never in reach of its
+  # scripts
+  publish:
+    needs: [plan, build]
+    if: needs.plan.outputs.publish == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    permissions:
+      contents: write
+
+    steps:
+    - name: Download the app
+      uses: actions/download-artifact@v8
+      with:
+        name: android
+
+    # The label says the commit it was built from, which the plan of the next run compares
+    - name: Add it to the nightly
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        COMMIT: ${{ needs.plan.outputs.commit }}
+      run: |
+        if ! gh release view nightly >/dev/null 2>&1; then
+          echo "::warning::No nightly to add the APK to: it stays an artifact of this run"
+          exit 0
+        fi
+        gh release upload nightly "$ASSET#${COMMIT:0:7}" --clobber
+        echo "Added $ASSET (${COMMIT:0:7}) to the nightly" >> "$GITHUB_STEP_SUMMARY"

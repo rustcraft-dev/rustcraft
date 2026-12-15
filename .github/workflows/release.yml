@@ -74,6 +74,25 @@ jobs:
       version: ${{ needs.check-version.outputs.version }}
       name: ${{ github.ref_name }}
 
+  # The APK for Android, `rustcraft-<tag>-android-aarch64.apk` (apps/android/README.md), as the
+  # artifact `archive-android`, signed with the key of the secrets. Not required either: a failed
+  # build drafts the release without it. The write access only lets android.yml declare its job
+  # `publish`, which never runs for a tag; its build reads only.
+  android:
+    needs: check-version
+    permissions:
+      contents: write
+    uses: ./.github/workflows/android.yml
+    with:
+      commit: ${{ github.sha }}
+      version: ${{ needs.check-version.outputs.version }}
+      name: ${{ github.ref_name }}
+    secrets:
+      RUSTCRAFT_ANDROID_KEYSTORE_B64: ${{ secrets.RUSTCRAFT_ANDROID_KEYSTORE_B64 }}
+      RUSTCRAFT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.RUSTCRAFT_ANDROID_KEYSTORE_PASSWORD }}
+      RUSTCRAFT_ANDROID_KEY_ALIAS: ${{ secrets.RUSTCRAFT_ANDROID_KEY_ALIAS }}
+      RUSTCRAFT_ANDROID_KEY_PASSWORD: ${{ secrets.RUSTCRAFT_ANDROID_KEY_PASSWORD }}
+
   server-image:
     needs: check-version
     permissions:
@@ -115,8 +134,8 @@ jobs:
         create-storage-record: false
 
   draft-release:
-    needs: [archives, attest-image, ios]
-    # the .ipa is not required (job `ios`)
+    needs: [archives, attest-image, ios, android]
+    # the .ipa and the APK are not required (jobs `ios` and `android`)
     if: >-
       !cancelled() && needs.archives.result == 'success' &&
       needs.attest-image.result == 'success'
@@ -134,8 +153,8 @@ jobs:
       with:
         persist-credentials: false
 
-    # The archives and the launcher's binaries (archives.yml), and the .ipa (ios.yml) when it
-    # was built, all `rustcraft-*`: checksummed,
+    # The archives and the launcher's binaries (archives.yml), and the .ipa (ios.yml) and the
+    # APK (android.yml) when they were built, all `rustcraft-*`: checksummed,
     # attested and drafted alike
     - name: Download the archives
       uses: actions/download-artifact@v8
@@ -152,9 +171,13 @@ jobs:
     - name: Compute the checksums
       env:
         IOS: ${{ needs.ios.result }}
+        ANDROID: ${{ needs.android.result }}
       run: |
         if [ "$IOS" != success ]; then
           echo "::warning::The iOS build did not pass ($IOS): the release has no .ipa"
+        fi
+        if [ "$ANDROID" != success ]; then
+          echo "::warning::The Android build did not pass ($ANDROID): the release has no APK"
         fi
         cd dist && sha256sum rustcraft-* > SHA256SUMS.txt
 
@@ -175,7 +198,7 @@ jobs:
   # tag is built, beside the GitHub draft. continue-on-error for its first releases: remove it
   # once the Forge has published one
   forge:
-    needs: [check-version, archives, ios]
+    needs: [check-version, archives, ios, android]
     if: >-
       !cancelled() && needs.archives.result == 'success' && vars.FORGE_URL != ''
     continue-on-error: true

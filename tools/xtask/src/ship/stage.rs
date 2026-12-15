@@ -29,7 +29,10 @@ pub const ARCHIVES: [(&str, &str); 3] = [
     ("macos-aarch64", "macos-aarch64.tar.gz"),
 ];
 /// Archives kept whole only when they were built: not installed file by file.
-pub const WHOLE_ARCHIVES: [(&str, &str); 1] = [("ios-aarch64", "ios-aarch64.ipa")];
+pub const WHOLE_ARCHIVES: [(&str, &str); 2] = [
+    ("ios-aarch64", "ios-aarch64.ipa"),
+    ("android-aarch64", "android-aarch64.apk"),
+];
 pub const LAUNCHER: &str = "rustcraft-launcher";
 /// The launcher's files it updates itself from, by the key its signature names (as
 /// nightly_release.py LAUNCHERS).

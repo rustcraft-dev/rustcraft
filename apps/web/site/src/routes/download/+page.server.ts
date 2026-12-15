@@ -1,37 +1,43 @@
 import { REPO, RELEASES } from '@rustcraft/ui/links.ts';
 import { latest, longDate } from '#lib/server/release.ts';
 
-const NIGHTLY_IPA = `${RELEASES}/download/nightly/rustcraft-nightly-ios-aarch64.ipa`;
+/** What follows `rustcraft-<tag>-` in the name of the apps a release may lack. */
+const IPA = 'ios-aarch64.ipa';
+const APK = 'android-aarch64.apk';
 
 /**
- * The address of the .ipa of the stable release `v<version>` when the release has one (the iOS
- * build of release.yml may fail without holding it back), read from its assets when the site is
- * built; null when it has none, is not published, or GitHub does not answer.
+ * The names of the assets of the stable release `v<version>`, read when the site is built; empty
+ * when it is not published or GitHub does not answer. The iOS and Android builds of release.yml
+ * may fail without holding it back, so a release may lack the .ipa or the APK.
  */
-async function stableIpa(fetch: typeof globalThis.fetch, version: string): Promise<string | null> {
-	const tag = `v${version}`;
-	const name = `rustcraft-${tag}-ios-aarch64.ipa`;
+async function stableAssets(fetch: typeof globalThis.fetch, version: string): Promise<string[]> {
 	const api = REPO.replace('https://github.com/', 'https://api.github.com/repos/');
 	try {
-		const res = await fetch(`${api}/releases/tags/${tag}`, {
+		const res = await fetch(`${api}/releases/tags/v${version}`, {
 			headers: { accept: 'application/vnd.github+json' },
 			signal: AbortSignal.timeout(10_000)
 		});
-		if (!res.ok) return null;
+		if (!res.ok) return [];
 		const release = (await res.json()) as { assets?: { name: string }[] };
-		return release.assets?.some((asset) => asset.name === name)
-			? `${RELEASES}/download/${tag}/${name}`
-			: null;
+		return release.assets?.map((asset) => asset.name) ?? [];
 	} catch {
-		return null;
+		return [];
 	}
 }
 
+/** The app of the latest stable release when it has one, else the nightly's. */
+function app(assets: string[], version: string | undefined, ending: string) {
+	const name = `rustcraft-v${version}-${ending}`;
+	return version && assets.includes(name)
+		? { href: `${RELEASES}/download/v${version}/${name}`, nightly: false }
+		: { href: `${RELEASES}/download/nightly/rustcraft-nightly-${ending}`, nightly: true };
+}
+
 export async function load({ fetch }) {
-	const stable = latest ? await stableIpa(fetch, latest.version) : null;
+	const assets = latest ? await stableAssets(fetch, latest.version) : [];
 	return {
 		release: latest ? { version: latest.version, when: longDate(latest.date) } : null,
-		// The .ipa of the latest stable release, or the nightly's when that release has none
-		ipa: stable ? { href: stable, nightly: false } : { href: NIGHTLY_IPA, nightly: true }
+		ipa: app(assets, latest?.version, IPA),
+		apk: app(assets, latest?.version, APK)
 	};
 }

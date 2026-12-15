@@ -41,10 +41,12 @@ with your own Apple ID from a computer, or to play in Safari.
 ## Android
 
 The Android app runs on Android 10 or later, with Vulkan: solo worlds, the Abyss and its mods, and
-the servers of the official network. It is not on a store yet: build it from the sources with
-`just android`, which installs it on the phone `adb` sees
-([android/README.md](https://github.com/rustcraft-dev/rustcraft/blob/main/android/README.md)). The
-touch controls are in [Controls](https://rustcraft.dev/wiki/guides/controls#on-a-touchscreen).
+the servers of the official network. It is not on a store: download the APK from
+[the download page](https://rustcraft.dev/download/) on the phone (the latest release's, else the
+nightly's), open it and allow the browser to install apps. Every APK is signed with the same key,
+so a newer one installs over the old one and keeps your worlds; one you built yourself (`just
+android`, [apps/android/README.md](https://github.com/rustcraft-dev/rustcraft/blob/main/apps/android/README.md))
+has another key, and must be uninstalled once before the downloaded one goes in. The touch controls are in [Controls](https://rustcraft.dev/wiki/guides/controls#on-a-touchscreen).
 
 ## In a browser
 
