@@ -474,7 +474,10 @@ mod tests {
             keys.push(extra.to_string());
         }
         for lang in ["en", "fr"] {
-            let path = format!("{}/../../../../assets/lang/{lang}.ron", env!("CARGO_MANIFEST_DIR"));
+            let path = format!(
+                "{}/../../../../assets/lang/{lang}.ron",
+                env!("CARGO_MANIFEST_DIR")
+            );
             let text = std::fs::read_to_string(&path).expect("the language file");
             for key in &keys {
                 assert!(text.contains(&format!("\"{key}\":")), "{lang}: {key}");

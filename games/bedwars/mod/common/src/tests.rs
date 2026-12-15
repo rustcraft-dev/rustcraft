@@ -50,7 +50,10 @@ fn quoted(text: &str) -> Vec<(&str, &str)> {
 /// followed by `: (`), those of its families written out for each word of their lists (`{c}`
 /// for each colour), but those they leave out. Enough to catch a misspelt block.
 fn blocks_of_the_game() -> HashSet<String> {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../assets/content/rustcraft");
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../../assets/content/rustcraft"
+    );
     let mut names = HashSet::new();
     for entry in std::fs::read_dir(dir).expect("assets/content/rustcraft") {
         let text = std::fs::read_to_string(entry.unwrap().path()).unwrap();
