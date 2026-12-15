@@ -116,7 +116,7 @@ Nothing to do by hand. `nightly.yml` starts at the end of each run of the CI on 
 03:17 UTC for a day without a push (GitHub starts a schedule hours late, or never: it is only the
 fallback). Once a day (UTC), the first start that finds no nightly of that day:
 
-1. takes the newest commit of `main` whose CI (`ci.yml`) is green, and stops there when it is the
+1. takes the newest commit of `main` whose CI (`check.yml`) is green, and stops there when it is the
    nightly already. `main` itself may be ahead: a commit still being tested, or red, waits;
 2. names the version and writes the notes once (`cargo xtask version --nightly`, `cargo xtask
    notes`: the newest fragments of `changelog.d/`), for every job after it;
