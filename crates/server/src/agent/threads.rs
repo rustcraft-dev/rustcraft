@@ -18,6 +18,7 @@ use shared::claude::{
 };
 
 use super::activity::Place;
+use super::builds::{self, Record, Zone};
 use super::claude::{answer_detail, call_detail, Event, Failure, Launch, Talk, NAME};
 use super::mcp::Kit;
 use super::memory::{self, Interrupted, Section, Store};
@@ -71,6 +72,11 @@ pub struct Anchor {
 const ASKED_FIELDS: [&str; 6] = ["feet", "block", "eyes", "look", "facing", "target"];
 
 impl Anchor {
+    /// The block the player stood on.
+    pub fn block(&self) -> IVec3 {
+        self.pose.position.floor().as_ivec3()
+    }
+
     /// Where the player stood, looked and aimed then, for the answer of `here`.
     pub fn asked(&self) -> Value {
         let fields = ASKED_FIELDS
@@ -117,6 +123,8 @@ pub struct Threads {
     verdicts: Vec<(ThreadId, bool)>,
     /// What Claude remembers of the world, which the agents interrupted as it closes are kept in.
     memory: Option<Store>,
+    /// When the player last wrote to Claude in this session, Unix time (ms).
+    last_asked_ms: Option<u64>,
 }
 
 /// The world closes: the agents at work are interrupted, and the file of the traces gets its
@@ -159,6 +167,12 @@ struct Thread {
     corrected: bool,
     /// What it has cost so far.
     trace: Trace,
+    /// For an agent: the cells its edits changed since it last ended, to be undone by name.
+    record: Record,
+    /// For an agent: the place it builds in, which no other agent builds in while it works.
+    zone: Option<Zone>,
+    /// For an agent: the id of its build in the memory, once it ended once having built.
+    build_id: Option<String>,
 }
 
 /// What the edits of a thread laid in the world.
@@ -353,6 +367,9 @@ impl Threads {
             inspects: None,
             corrected: false,
             trace: Trace::default(),
+            record: Record::default(),
+            zone: None,
+            build_id: None,
         });
         self.log.get_or_insert_with(|| TraceLog::new(desk.dir));
         if self.memory.is_none() {
@@ -424,17 +441,32 @@ impl Threads {
             }
             let session = desk.memory.and_then(Store::session);
             if session.is_some() || !remembered.is_empty() {
-                self.notes.push(
-                    "[The world was opened again since you last talked: if it helps the player, \
-                     recall in one sentence where things stand, from your memory]"
-                        .to_string(),
-                );
+                // what happened since the last talk, told by the game, without a call of the
+                // model
+                let last = desk.memory.and_then(Store::last_talk);
+                self.notes
+                    .push(return_note(&remembered, last, now_ms(), true));
             }
             let kit = match settings.direct_cells {
                 0 => Kit::Director,
                 _ => Kit::Claude,
             };
             self.add((NAME.to_string(), kit), system, session, desk);
+        }
+        // back after a long time away in the same session: told what happened meanwhile, once
+        let now = now_ms();
+        if let Some(last) = self.last_asked_ms {
+            if now.saturating_sub(last) >= RETURN_AFTER_MS {
+                let remembered = desk.memory.map(Store::load).unwrap_or_default();
+                self.notes
+                    .push(return_note(&remembered, Some(last), now, false));
+            }
+        }
+        self.last_asked_ms = Some(now);
+        if let Some(store) = desk.memory {
+            if let Err(err) = store.talked(now) {
+                bevy::log::warn!("The time of the talk is not kept: {err}");
+            }
         }
         self.tell(MAIN_THREAD, ThreadLine::Asked(message.to_string()));
         let claude = &mut self.threads[MAIN_THREAD as usize];
@@ -485,6 +517,9 @@ impl Threads {
                 if thread.head.state == ThreadState::Working {
                     view["seconds"] = json!(thread.since.elapsed().as_secs());
                     view["doing"] = json!(thread.doing);
+                    if let Some((min, max)) = thread.zone {
+                        view["zone"] = json!([min.to_array(), max.to_array()]);
+                    }
                 }
                 view
             })
@@ -520,8 +555,7 @@ impl Threads {
     pub fn start_agent(
         &mut self,
         (title, task): (&str, &str),
-        body: bool,
-        resume: bool,
+        (body, resume, zone): (bool, bool, Option<Zone>),
         desk: &Desk,
     ) -> Result<ThreadId, String> {
         let (title, task) = (cut(title, TITLE_CHARS), task.trim());
@@ -555,6 +589,7 @@ impl Threads {
             None => task.to_string(),
         };
         self.threads[id as usize].task = whole.clone();
+        self.threads[id as usize].zone = zone.map(|(a, b)| (a.min(b), a.max(b)));
         let task = match (&resumed, session) {
             // its conversation has its task already
             (Some(agent), Some(_)) => format!(
@@ -571,7 +606,8 @@ impl Threads {
         let mut game = json!({ "here": here.unwrap_or_default() });
         // the places the player named and their tastes
         let remembered = desk.memory.map(Store::load).unwrap_or_default();
-        if let Some(memory) = remembered.for_agents() {
+        let near = zone.map(|(a, _)| a).or(anchor.as_ref().map(Anchor::block));
+        if let Some(memory) = remembered.for_agents(near.map(|at| at.to_array())) {
             game["memory"] = memory;
         }
         let text = format!("{task}\n[Game: {game}]");
@@ -678,7 +714,7 @@ impl Threads {
             .map(|thread| thread.head.id)
             .collect();
         let mut interrupted = Vec::new();
-        for id in working {
+        for &id in &working {
             self.stop(id, false);
             let thread = &self.threads[id as usize];
             interrupted.push(Interrupted {
@@ -690,8 +726,11 @@ impl Threads {
                 at: at.clone(),
             });
         }
-        // their lines of the journal tell they were interrupted
-        self.journal.clear();
+        // their lines of the journal tell they were interrupted; their builds are kept
+        let ended = std::mem::take(&mut self.journal);
+        if let Some(store) = self.memory.clone() {
+            self.keep_builds(&store, &ended);
+        }
         if let Some(store) = &self.memory {
             if let Err(err) = store.interrupt(interrupted) {
                 bevy::log::warn!("The interrupted agents are not kept: {err}");
@@ -900,7 +939,8 @@ impl Threads {
         self.threads[id as usize].inspector = Some(inspector);
         let mut game = json!({ "here": anchor.as_ref().map(|anchor| anchor.here.clone()) });
         let remembered = desk.memory.map(Store::load).unwrap_or_default();
-        if let Some(memory) = remembered.for_agents() {
+        let near = built.area.map(|(min, _)| min.to_array());
+        if let Some(memory) = remembered.for_agents(near) {
             game["memory"] = memory;
         }
         let thread = &mut self.threads[inspector as usize];
@@ -966,6 +1006,7 @@ impl Threads {
         let Some(store) = desk.memory else {
             return;
         };
+        self.keep_builds(store, &ended);
         let lines: Vec<String> = ended
             .into_iter()
             .filter_map(|id| self.get(id))
@@ -998,6 +1039,84 @@ impl Threads {
         }
     }
 
+    /// Keeps in the memory, by its title, what each agent of `ended` built since it last ended,
+    /// with its cells to undo it by name (`super::builds`): one build for an agent however many
+    /// times it goes back to work.
+    fn keep_builds(&mut self, store: &Store, ended: &[ThreadId]) {
+        let stamp = memory::stamp(shared::utils::unix_time_ms());
+        for &id in ended {
+            let Some(thread) = self.threads.get_mut(id as usize) else {
+                continue;
+            };
+            let record = std::mem::take(&mut thread.record);
+            if record.is_empty() {
+                continue;
+            }
+            let title = thread.head.title.clone();
+            let known = thread.build_id.clone();
+            let kept = store.change(|memory| {
+                let id = known.unwrap_or_else(|| builds::next_id(&store.dir, memory));
+                let mut whole = known_record(&store.dir, memory, &id);
+                whole.merge(record);
+                let Some(area) = whole.area() else {
+                    return Ok(id);
+                };
+                let stamp = stamp.clone();
+                let entry =
+                    builds::entry(area, whole.blocks(), stamp, id.clone(), whole.can_undo());
+                for gone in memory.add_build(&title, entry) {
+                    let _ = builds::remove(&store.dir, &gone);
+                }
+                builds::save(&store.dir, &id, &whole).map(|()| id)
+            });
+            match kept {
+                Ok(Ok(build)) => self.threads[id as usize].build_id = Some(build),
+                Ok(Err(err)) | Err(err) => bevy::log::warn!("The build {title} is not kept: {err}"),
+            }
+        }
+    }
+
+    /// Notes that the edits of the thread `id` changed the cells of `record`.
+    pub fn record(&mut self, id: ThreadId, record: Record) {
+        if let Some(thread) = self.threads.get_mut(id as usize) {
+            if thread.is_agent() {
+                thread.record.merge(record);
+            }
+        }
+    }
+
+    /// Takes `area` into the zone of the agent `id`, unless it lies in the zone of another agent
+    /// at work: then why it may not build there. Claude and the player build anywhere.
+    pub fn claim(&mut self, id: ThreadId, area: Zone) -> Result<(), String> {
+        if !self.get(id).is_some_and(Thread::is_agent) {
+            return Ok(());
+        }
+        let taken = self.threads.iter().find(|thread| {
+            thread.head.id != id
+                && thread.is_agent()
+                && thread.talk.is_busy()
+                && thread.zone.is_some_and(|zone| builds::overlaps(zone, area))
+        });
+        if let Some(other) = taken {
+            let (min, max) = other.zone.unwrap_or(area);
+            return Err(format!(
+                "agent {} \"{}\" builds in [{} {} {}] → [{} {} {}]: build elsewhere, or tell \
+                 Claude in your report",
+                other.head.id, other.head.title, min.x, min.y, min.z, max.x, max.y, max.z
+            ));
+        }
+        let thread = &mut self.threads[id as usize];
+        thread.zone = Some(builds::grown(thread.zone, area));
+        Ok(())
+    }
+
+    /// Whether the build of id `build` is that of an agent at work.
+    pub fn builds_now(&self, build: &str) -> bool {
+        self.threads
+            .iter()
+            .any(|thread| thread.talk.is_busy() && thread.build_id.as_deref() == Some(build))
+    }
+
     /// Remembers what Claude asks to (`remember`), or forgets it: a place without coordinates
     /// is where the player stood as they wrote their last message.
     pub fn remember(
@@ -1027,7 +1146,45 @@ impl Threads {
         let done = store
             .change(|memory| memory.remember(section, key, text, at))
             .map_err(|err| format!("the memory could not be written: {err}"))??;
+        // the files of the builds forgotten go with them
+        builds::prune(&store.dir, &store.load());
         Ok(json!({ "done": done, "places": store.load().places_view() }))
+    }
+}
+
+/// How long the player may not write to Claude before their next message tells it what
+/// happened meanwhile.
+pub const RETURN_AFTER_MS: u64 = 20 * 60 * 1000;
+
+fn now_ms() -> u64 {
+    shared::utils::unix_time_ms()
+}
+
+/// The record of the build `id` of `memory` kept on the disk, empty when it has none.
+fn known_record(dir: &Path, memory: &memory::Memory, id: &str) -> Record {
+    let known = memory.builds.iter().find(|(_, build)| build.id == id);
+    match known {
+        Some((_, build)) if build.undo => builds::load(dir, id).unwrap_or_default(),
+        Some((_, build)) => Record::without_cells(
+            (IVec3::from(build.min), IVec3::from(build.max)),
+            build.blocks,
+        ),
+        None => Record::default(),
+    }
+}
+
+/// The note that tells Claude what happened since the player last wrote at `last` (Unix ms),
+/// at `now`; `reopened` when the world opened again since.
+fn return_note(remembered: &memory::Memory, last: Option<u64>, now: u64, reopened: bool) -> String {
+    let stamp = last.map(memory::stamp);
+    let note = builds::return_note(
+        remembered,
+        stamp.as_deref(),
+        last.map(|last| now.saturating_sub(last)),
+    );
+    match reopened {
+        true => note.replacen("[The player is back", "[The world was opened again", 1),
+        false => note,
     }
 }
 

@@ -62,14 +62,21 @@ pub enum Section {
     Tastes,
     /// The work under way or planned.
     Ongoing,
+    /// What the agents built, by name: written by the game as each ends, renamed or forgotten
+    /// by Claude (`super::builds`).
+    Builds,
 }
 
-const HEADINGS: [(&str, Option<Section>); 4] = [
+const HEADINGS: [(&str, Option<Section>); 5] = [
     ("Places", Some(Section::Places)),
     ("Tastes", Some(Section::Tastes)),
     ("Ongoing", Some(Section::Ongoing)),
+    ("Builds", Some(Section::Builds)),
     ("Journal", None),
 ];
+
+/// How far from where an agent works the builds it is told of lie, in blocks.
+pub const NEAR_BUILDS: i32 = 64;
 
 /// A place the player named.
 #[derive(Debug, Clone, PartialEq)]
@@ -78,12 +85,76 @@ pub struct Place {
     pub note: String,
 }
 
+/// A work an agent built, named: its box, the blocks it changed, when it ended, and the id of
+/// its file of cells (`super::builds`), for it to be undone by its name.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Build {
+    pub min: [i32; 3],
+    pub max: [i32; 3],
+    pub blocks: u64,
+    /// When it ended, as the journal writes it (`stamp`).
+    pub stamp: String,
+    /// Its id, `b7`: what names its file, whatever its name becomes.
+    pub id: String,
+    /// Whether it can be undone by its name: false when it changed too many cells to be kept.
+    pub undo: bool,
+}
+
+impl Build {
+    /// Whether its box lies within `reach` blocks of `at`.
+    pub fn is_near(&self, at: [i32; 3], reach: i32) -> bool {
+        (0..3).all(|axis| at[axis] >= self.min[axis] - reach && at[axis] <= self.max[axis] + reach)
+    }
+
+    /// The line of the file after its name: `-120 64 30 → -108 72 41 · 1532 blocks · <stamp> · b7`.
+    fn text(&self) -> String {
+        let ([a, b, c], [x, y, z]) = (self.min, self.max);
+        let mut text = format!(
+            "{a} {b} {c} → {x} {y} {z} · {} blocks · {} · {}",
+            self.blocks, self.stamp, self.id
+        );
+        if !self.undo {
+            text.push_str(" · no undo");
+        }
+        text
+    }
+
+    /// Reads back `text`, as `text` wrote it.
+    fn parse(text: &str) -> Option<Self> {
+        let parts: Vec<&str> = text.split(" · ").map(str::trim).collect();
+        let (corners, blocks, stamp, id) =
+            (parts.first()?, parts.get(1)?, parts.get(2)?, parts.get(3)?);
+        let (min, max) = corners.split_once('→')?;
+        let (min, rest) = coordinates(min)?;
+        let (max, after) = coordinates(max)?;
+        if !rest.is_empty() || !after.is_empty() {
+            return None;
+        }
+        let blocks = blocks.strip_suffix("blocks")?.trim().parse().ok()?;
+        if id.is_empty() || id.contains(char::is_whitespace) {
+            return None;
+        }
+        Some(Self {
+            min,
+            max,
+            blocks,
+            stamp: stamp.to_string(),
+            id: id.to_string(),
+            undo: parts.get(4) != Some(&"no undo"),
+        })
+    }
+}
+
 /// What Claude remembers of a world.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Memory {
     pub places: Vec<(String, Place)>,
     pub tastes: Vec<(String, String)>,
     pub ongoing: Vec<(String, String)>,
+    pub builds: Vec<(String, Build)>,
+    /// The lines under `Builds` the game cannot read as a build (the player wrote them): kept
+    /// as they are.
+    pub build_notes: Vec<String>,
     pub journal: VecDeque<String>,
 }
 
@@ -154,6 +225,7 @@ impl Memory {
         self.places.is_empty()
             && self.tastes.is_empty()
             && self.ongoing.is_empty()
+            && self.builds.is_empty()
             && self.journal.is_empty()
     }
 
@@ -181,6 +253,9 @@ impl Memory {
                 continue;
             };
             let Some((key, text)) = entry.split_once(':') else {
+                if section == Section::Builds {
+                    memory.build_notes.push(one_line(entry, TEXT_CHARS));
+                }
                 continue;
             };
             let key = key_of(key);
@@ -197,11 +272,17 @@ impl Memory {
                 }
                 Section::Tastes => memory.tastes.push((key, one_line(text, TEXT_CHARS))),
                 Section::Ongoing => memory.ongoing.push((key, one_line(text, TEXT_CHARS))),
+                Section::Builds => match Build::parse(text) {
+                    Some(build) => memory.builds.push((key, build)),
+                    None => memory.build_notes.push(one_line(entry, TEXT_CHARS)),
+                },
             }
         }
         bound(&mut memory.places, MOST_ENTRIES);
         bound(&mut memory.tastes, MOST_ENTRIES);
         bound(&mut memory.ongoing, MOST_ENTRIES);
+        bound(&mut memory.builds, MOST_ENTRIES);
+        bound(&mut memory.build_notes, MOST_ENTRIES);
         while memory.journal.len() > JOURNAL_LINES {
             memory.journal.pop_front();
         }
@@ -213,7 +294,8 @@ impl Memory {
         let mut text = format!(
             "# What Claude remembers of \"{world}\"\n\n\
              Edit it freely: keep the headings, one line \"- name: text\" per entry (a place: \
-             \"- name: x y z note\"). The journal writes itself.\n"
+             \"- name: x y z note\"). The builds and the journal write themselves; rename a \
+             build freely, its id (\"b7\") at the end of its line names its undo.\n"
         );
         self.render_sections(&mut text, self.journal.len());
         text
@@ -235,6 +317,13 @@ impl Memory {
             for (key, value) in entries {
                 text.push_str(&format!("- {key}: {value}\n"));
             }
+        }
+        text.push_str("\n## Builds\n");
+        for (key, build) in &self.builds {
+            text.push_str(&format!("- {key}: {}\n", build.text()));
+        }
+        for note in &self.build_notes {
+            text.push_str(&format!("- {note}\n"));
         }
         text.push_str("\n## Journal\n");
         let skip = self.journal.len().saturating_sub(journal);
@@ -260,9 +349,19 @@ impl Memory {
         }
     }
 
-    /// What an agent is given: the places and the tastes, if there are some.
-    pub fn for_agents(&self) -> Option<Value> {
-        if self.places.is_empty() && self.tastes.is_empty() {
+    /// What an agent is given: the places, the tastes, and the builds within `NEAR_BUILDS` of
+    /// where it works (`near`), if there are some.
+    pub fn for_agents(&self, near: Option<[i32; 3]>) -> Option<Value> {
+        let builds: Vec<Value> = match near {
+            Some(at) => self
+                .builds
+                .iter()
+                .filter(|(_, build)| build.is_near(at, NEAR_BUILDS))
+                .map(|(key, build)| json!({ "name": key, "min": build.min, "max": build.max }))
+                .collect(),
+            None => Vec::new(),
+        };
+        if self.places.is_empty() && self.tastes.is_empty() && builds.is_empty() {
             return None;
         }
         let tastes: Vec<String> = self
@@ -270,7 +369,36 @@ impl Memory {
             .iter()
             .map(|(key, text)| format!("{key}: {text}"))
             .collect();
-        Some(json!({ "places": self.places_view(), "tastes": tastes }))
+        let mut view = json!({ "places": self.places_view(), "tastes": tastes });
+        if !builds.is_empty() {
+            view["builds"] = Value::Array(builds);
+        }
+        Some(view)
+    }
+
+    /// The build named `name`, whatever its case.
+    pub fn build(&self, name: &str) -> Option<&Build> {
+        let name = key_of(name);
+        let found = self.builds.iter().find(|(key, _)| same(key, &name));
+        found.map(|(_, build)| build)
+    }
+
+    /// Writes `build` as `name`, in place of the build of the same id (which keeps the name the
+    /// player gave it) or of the same name; a name taken by another build gets its id after it.
+    /// The ids of the builds that went past `MOST_ENTRIES`, whose files are to go.
+    pub fn add_build(&mut self, name: &str, build: Build) -> Vec<String> {
+        if let Some(entry) = self.builds.iter_mut().find(|(_, old)| old.id == build.id) {
+            entry.1 = build;
+            return Vec::new();
+        }
+        let mut key = key_of(name);
+        if self.builds.iter().any(|(old, _)| same(old, &key)) {
+            key = key_of(&format!("{key} {}", build.id));
+        }
+        self.builds.push((key, build));
+        let past = self.builds.len().saturating_sub(MOST_ENTRIES);
+        let gone = self.builds.drain(..past);
+        gone.map(|(_, build)| build.id).collect()
     }
 
     /// The places, for the tools: `name`, `at` and `note`.
@@ -322,6 +450,32 @@ impl Memory {
             }
             Section::Tastes => set(&mut self.tastes, key, text),
             Section::Ongoing => set(&mut self.ongoing, key, text),
+            // the game writes the builds: Claude renames them (`text` the new name) or forgets
+            // them
+            Section::Builds => {
+                let found = self.builds.iter().position(|(name, _)| same(name, &key));
+                let Some(index) = found else {
+                    return Err(format!("no build is remembered as \"{key}\""));
+                };
+                match text {
+                    None => {
+                        self.builds.remove(index);
+                        Ok("forgotten")
+                    }
+                    Some(name) => {
+                        let name = key_of(&name);
+                        let taken = self.builds.iter().enumerate();
+                        if taken
+                            .into_iter()
+                            .any(|(at, (old, _))| at != index && same(old, &name))
+                        {
+                            return Err(format!("another build is named \"{name}\""));
+                        }
+                        self.builds[index].0 = name;
+                        Ok("renamed")
+                    }
+                }
+            }
         }
     }
 
@@ -381,10 +535,35 @@ impl Store {
         (!session.is_empty()).then(|| session.to_string())
     }
 
+    /// The file of the conversation as it reads: an object, empty when there is none.
+    fn session_fields(&self) -> serde_json::Map<String, Value> {
+        let text = std::fs::read_to_string(self.dir.join(SESSION_FILE)).unwrap_or_default();
+        match serde_json::from_str(&text) {
+            Ok(Value::Object(fields)) => fields,
+            _ => serde_json::Map::new(),
+        }
+    }
+
+    fn write_session_field(&self, field: &str, value: Value) -> std::io::Result<()> {
+        let mut fields = self.session_fields();
+        fields.insert(field.to_string(), value);
+        let text = Value::Object(fields).to_string();
+        super::write_private(&self.dir.join(SESSION_FILE), &text)
+    }
+
     /// Keeps the conversation `session` of Claude, for the next time the world opens.
     pub fn keep_session(&self, session: &str) -> std::io::Result<()> {
-        let text = json!({ "session": session }).to_string();
-        super::write_private(&self.dir.join(SESSION_FILE), &text)
+        self.write_session_field("session", json!(session))
+    }
+
+    /// When the player last wrote to Claude, in Unix time (ms), if it is known.
+    pub fn last_talk(&self) -> Option<u64> {
+        self.session_fields().get("last_talk_ms")?.as_u64()
+    }
+
+    /// Keeps that the player wrote to Claude at `ms`, Unix time.
+    pub fn talked(&self, ms: u64) -> std::io::Result<()> {
+        self.write_session_field("last_talk_ms", json!(ms))
     }
 
     /// The agents the closing of the world interrupted, not taken up again, the oldest first.
@@ -444,6 +623,9 @@ impl Store {
     }
 }
 
+/// The characters of a time as `stamp` writes it, which start each line of the journal.
+pub const STAMP_CHARS: usize = "2026-12-12 14:03 UTC".len();
+
 /// The date and time of the Unix time `ms` (UTC), as the journal writes it: `2026-12-12 14:03`.
 pub fn stamp(ms: u64) -> String {
     let minutes = ms / 60_000;
@@ -496,7 +678,105 @@ mod tests {
             .remember(Section::Ongoing, "village", Some("two houses left"), None)
             .unwrap();
         memory.log("2026-12-12 14:03 UTC · House · done · 1 2 3 → 4 5 6 · 300 blocks");
+        let build = Build {
+            min: [1, 2, 3],
+            max: [4, 5, 6],
+            blocks: 300,
+            stamp: stamp(0),
+            id: "b1".into(),
+            undo: true,
+        };
+        memory.add_build("House", build);
         memory
+    }
+
+    fn a_build(id: &str) -> Build {
+        Build {
+            min: [-120, 64, 30],
+            max: [-108, 72, 41],
+            blocks: 1532,
+            stamp: stamp(1_000),
+            id: id.into(),
+            undo: true,
+        }
+    }
+
+    /// The bugs caught: a build written and read back lost its box or its id; a build the
+    /// player renamed in the file lost its undo; a line of theirs the game cannot read was lost.
+    #[test]
+    fn a_build_is_written_read_back_and_renamed_by_the_player() {
+        let mut memory = remembered();
+        let mut large = a_build("b7");
+        large.undo = false;
+        memory.add_build("Lake house", large.clone());
+        let text = memory.render("w");
+        assert_eq!(Memory::parse(&text), memory);
+
+        let text = text.replace("- Lake house:", "- Maison du lac:");
+        let text = text.replace(
+            "## Builds\n",
+            "## Builds\n- the shed by the well, I think\n",
+        );
+        let read = Memory::parse(&text);
+        assert_eq!(read.build("maison du lac"), Some(&large));
+        assert!(read.build("Lake house").is_none());
+        assert!(Memory::parse(&read.render("w"))
+            .render("w")
+            .contains("the shed by the well"));
+
+        // Claude renames and forgets, but never makes one
+        let mut memory = read;
+        let renamed = memory.remember(Section::Builds, "maison du lac", Some("Villa"), None);
+        assert_eq!(renamed, Ok("renamed"));
+        assert_eq!(
+            memory.build("villa").map(|build| &build.id),
+            Some(&large.id)
+        );
+        assert!(memory
+            .remember(Section::Builds, "new", Some("x"), None)
+            .is_err());
+        let forgotten = memory.remember(Section::Builds, "villa", None, None);
+        assert_eq!(forgotten, Ok("forgotten"));
+        assert!(memory.build("villa").is_none());
+    }
+
+    /// The bug caught: the section of the builds grew without end, and the files of the builds
+    /// that went with it.
+    #[test]
+    fn a_section_of_builds_is_bounded_like_the_others() {
+        let mut memory = Memory::default();
+        let mut gone = Vec::new();
+        for n in 0..MOST_ENTRIES + 3 {
+            gone.extend(memory.add_build("Tower", a_build(&format!("b{n}"))));
+        }
+        assert!(memory.builds.len() <= MOST_ENTRIES);
+        assert!(gone.contains(&"b0".to_string()), "{gone:?}");
+        assert!(gone
+            .iter()
+            .all(|id| memory.builds.iter().all(|(_, b)| &b.id != id)));
+        // a build ended again keeps its place and its name
+        let names: Vec<String> = memory.builds.iter().map(|(key, _)| key.clone()).collect();
+        let last = memory.builds.last().unwrap().1.clone();
+        memory.add_build("Other", Build { blocks: 1, ..last });
+        let again: Vec<String> = memory.builds.iter().map(|(key, _)| key.clone()).collect();
+        assert_eq!(names, again);
+        // names stay unique
+        let mut unique = again.clone();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(unique.len(), again.len());
+    }
+
+    /// The bug caught: an agent was told of every build of the world, or not of the one beside it.
+    #[test]
+    fn an_agent_is_told_the_builds_near_its_work_only() {
+        let mut memory = Memory::default();
+        memory.add_build("Lake house", a_build("b1"));
+        let beside = [-100, 64, 30];
+        let far = [-100 + NEAR_BUILDS * 4, 64, 30];
+        let told = memory.for_agents(Some(beside)).unwrap();
+        assert!(told.to_string().contains("Lake house"));
+        assert!(memory.for_agents(Some(far)).is_none());
     }
 
     /// The bug caught: something remembered was lost or changed by writing the file and reading

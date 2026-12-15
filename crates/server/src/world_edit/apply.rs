@@ -38,6 +38,15 @@ impl ChunkRecord {
     pub fn is_empty(&self) -> bool {
         self.cells.is_empty()
     }
+
+    /// Each cell it changed, in the world, with its block before (none for air), in the order
+    /// they changed.
+    pub fn cells(&self) -> impl Iterator<Item = (IVec3, Option<BlockData>)> + '_ {
+        let corner = self.chunk * CHUNK_SIZE;
+        self.cells
+            .iter()
+            .map(move |(index, before)| (corner + local_of(*index), *before))
+    }
 }
 
 /// The index of `local`, a cell of a chunk, in a record.

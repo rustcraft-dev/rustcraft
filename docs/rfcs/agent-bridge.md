@@ -128,6 +128,28 @@ What Claude remembers of a world stays in the folder of the world (`agent::memor
   a conversation, tells Claude so, for it to recall where things stand if that helps; it never
   speaks unasked.
 
+#### Builds and zones
+
+- Each agent that changed blocks is kept under `## Builds` as it ends, stops or is interrupted,
+  named by its title (`- name: x y z → x y z · N blocks · <time> · b7`): one entry per agent,
+  however many times it goes back to work. The player renames an entry freely; its id (`b7`)
+  names `claude/builds/<id>.bin` (`agent::builds`): each cell its edits changed, its block before
+  and after, compressed. Past `BUILD_CELLS` cells a build is kept without it (`· no undo`); the
+  files of the builds forgotten or gone past the 40 entries are removed.
+- `undo_build { name }` (Claude only) puts back the block before wherever the block after is
+  still there, as one edit of the player (their `undo` takes it back), and answers `restored`
+  and `kept_changed`, the cells changed since. It is not refused while another agent works, only
+  while that build's own agent does. Only blocks come back: not a chest's things, nor mobs.
+- Each agent at work has a zone: the `zone` of `start_agent`, or the box of its first edit with
+  4 blocks around, which grows with its edits. An edit of an agent inside another working
+  agent's zone is refused, naming it; Claude and the player are never held back. The `[Game]`
+  line gives Claude the zone of each agent at work. The commands of an agent (`/fill`) are not
+  held back by the zones yet. An agent is told the builds within 64 blocks of its work.
+- `session.json` keeps when the player last wrote (`last_talk_ms`). The first message after the
+  world opened again, and the next one after 20 minutes without a word to Claude, gets a note
+  written by the game: how long ago, the builds and the lines of the journal since, the work
+  under way. No call of the model is made for it.
+
 ### The threads
 
 A thread is a conversation with Claude Code and its process (`agent::threads`, `agent::claude`):

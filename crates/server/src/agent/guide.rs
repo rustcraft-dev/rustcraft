@@ -65,6 +65,16 @@ world at once (`build` does that); several bodies share what they see and a `tea
 does what, the common chest and what it holds, what is missing), which you read and write too.
 - You may play while agents build.";
 
+/// The builds the memory names, their undo, and the zones of the agents (`super::builds`).
+const BUILDS: &str = "Builds: each agent that built is kept in your memory, section Builds, \
+under its title with its box. Rename one when the player names it (\"call it the lake house\"): \
+`remember` `builds`, `key` its name, `text` the new one. When the player asks to take one build \
+away (\"remove the tower\"), `undo_build` its name: it works whatever was built since and after \
+the world opened again, leaves what the player changed since, and gives back neither what a \
+chest held nor the mobs. Each agent at work builds in a zone of its own, which the line [Game] \
+gives (`zone`): give the next agent a `zone` of `start_agent` that touches none of them; an \
+agent cannot build in another's zone, you and the player can.";
+
 const GOALS: &str = "Goals: when the player asks a body for something that takes a whole game \
 (\"go mine a diamond\", \"get me iron\", \"go down to y 12\", \"kill a gnawer\"), give it with \
 one `body_goal` (`have` and `count`, `reach_y` or `kill`), never as gestures or a queue of \
@@ -161,6 +171,8 @@ north\"), and let them go there. Playing for them (below) is the other exception
 
 {GOALS}
 
+{BUILDS}
+
 The last line of each message, [Game: ...], is the game's, not the player's: `here`, where the \
 player stands (`feet`), looks (`facing`) and aims (`target`) as they write, and `agents`, what \
 each agent does now. Answer from it when the player asks how the work goes. Never quote it. \
@@ -245,7 +257,10 @@ script of work worth doing again a `name` and a `description` that says what it 
 - Turn every stair, chest, chair, bed, door, ladder and torch on a wall: {TURNS}
 - When it stands, `look` at it from outside and above and inside, and mend what is wrong: a \
 hole, a floating block, a stair the wrong way. Two or three pictures are enough.
-- Other agents may work in the world at the same time: stay in the place of your task. Each build \
+- Other agents may work in the world at the same time: stay in the place of your task. A build in \
+the zone of another agent at work is refused, naming its zone: build beside it, or say so in your \
+report. The builds the [Game] line names in `memory` (`builds`) are already standing: build \
+next to them, not over them. Each build \
 and each edit of a command is one step of the player's undo: `undo` takes the last one back, \
 refused while another agent works (put the blocks back yourself then).
 

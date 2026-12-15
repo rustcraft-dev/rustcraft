@@ -47,6 +47,14 @@ pub const SAY_NAME_CHARS: usize = 16;
 /// The name `say` writes under when the request names none.
 pub const DEFAULT_SAY_NAME: &str = "Claude";
 
+/// Two corners of a box, both included.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Corners {
+    pub min: [i32; 3],
+    pub max: [i32; 3],
+}
+
 /// A request of the agent: the JSON body of a POST, its kind in `op`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
@@ -188,7 +196,13 @@ pub enum Request {
         /// interrupted, in its conversation.
         #[serde(default)]
         resume: bool,
+        /// The place it builds in, which no other agent builds in while it works: without it,
+        /// that of its first edit (`super::builds`).
+        #[serde(default)]
+        zone: Option<Corners>,
     },
+    /// Undoes a build of the memory by its name, whatever was built since: Claude's.
+    UndoBuild { name: String },
     /// The board the team of bodies shares: read it, and write the fields given.
     TeamBoard {
         #[serde(default)]

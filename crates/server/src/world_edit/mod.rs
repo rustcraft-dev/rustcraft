@@ -399,6 +399,10 @@ pub struct WorldEdits {
     /// The layers of the agent's rising builds laid, by ticket, for the agent bridge to take:
     /// the box of the layer and that of the whole build.
     pub agent_layers: Vec<(u32, EditBox, EditBox)>,
+    /// What the agent's edits changed, by ticket, for the agent bridge to take: the cells of
+    /// each edit that ended (not its undos and redos), with their blocks before
+    /// (`crate::agent::builds`).
+    pub agent_records: Vec<(u32, Vec<ChunkRecord>)>,
 }
 
 /// A blueprint coming in parts (`EditOrder::LoadBlueprint`): its name, the parts it comes in,
@@ -992,6 +996,10 @@ impl WorldEdits {
 
     /// Keeps what `job` changed in its author's history, and tells it.
     fn finish(&mut self, job: Job, outcome: &mut TickOutcome) {
+        let undoes = matches!(job.kind, EditKind::Undo | EditKind::Redo);
+        if let (Origin::Agent(ticket), false) = (job.origin, undoes || job.record.is_empty()) {
+            self.agent_records.push((ticket, job.record.clone()));
+        }
         let history = self.histories.entry(job.author).or_default();
         match job.kind {
             EditKind::Undo => history.redo.push(job.record),

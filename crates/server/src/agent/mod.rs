@@ -30,6 +30,7 @@ pub mod api;
 pub mod bench;
 pub mod body;
 pub mod brain;
+pub mod builds;
 pub mod claude;
 pub mod errands;
 pub mod furnish;
@@ -189,6 +190,9 @@ pub struct AgentBridge {
     proposals_told: Vec<(Option<ThreadId>, String)>,
     /// The boxes looked at from three sides (`look_box`), and their pictures of before.
     box_looks: views::BoxLooks,
+    /// The builds being undone by name (`undo_build`), by the tickets of their edits: the id of
+    /// each, which the memory forgets once its edit is done.
+    undoing: HashMap<u32, String>,
 }
 
 /// A picture asked of the game of the player: the call it answers, since when, and what it shows,
@@ -461,6 +465,7 @@ impl AgentBridge {
         self.waits.clear();
         self.proposals.clear();
         self.box_looks.clear();
+        self.undoing.clear();
     }
 
     /// Stops the thread `id` where it is, and what it does with the hands of its player;
@@ -1306,6 +1311,15 @@ pub fn agent_requests_system(
                     _ => error("only Claude, in the conversation of /claude, writes the plan"),
                 });
             }
+            Request::UndoBuild { name } => {
+                if thread != Some(MAIN_THREAD) {
+                    reply.send(error(
+                        "only Claude, in the conversation of /claude, undoes builds",
+                    ));
+                    continue;
+                }
+                undo_build(bridge, &mut world_map, host, reply, &name);
+            }
             Request::Undo | Request::Redo => {
                 if let Some(why) = bridge.undo_refusal(thread) {
                     reply.send(error(why));
@@ -1727,6 +1741,13 @@ fn order_edit(
         reply.send(ok(answer));
         return;
     }
+    // two agents at work never build in the same place
+    if let (Some(id), Some(area)) = (thread, edit.area()) {
+        if let Err(why) = bridge.threads.claim(id, (area.min, area.max)) {
+            reply.send(error(why));
+            return;
+        }
+    }
     let ticket = bridge.ticket();
     bridge.edits.insert(ticket, (reply, told));
     let edit = match thread {
@@ -1740,6 +1761,69 @@ fn order_edit(
     world_map
         .world_edit
         .order_cells(host, edit, Origin::Agent(ticket));
+}
+
+/// Undoes the build `name` of the memory (`builds`): one edit of the player, which puts back
+/// what was there where the build is still there, answered to `reply` once done, and the build
+/// forgotten then.
+fn undo_build(
+    bridge: &mut AgentBridge,
+    world_map: &mut ServerWorldMap,
+    host: PlayerId,
+    reply: Reply,
+    name: &str,
+) {
+    let Some(store) = bridge.link.as_ref().and_then(|link| link.memory.clone()) else {
+        reply.send(error("this world keeps no memory"));
+        return;
+    };
+    let memory = store.load();
+    let Some(build) = memory.build(name) else {
+        let names: Vec<&str> = memory.builds.iter().map(|(key, _)| key.as_str()).collect();
+        reply.send(error(format!(
+            "no build is named \"{name}\"; the builds: {}",
+            names.join(", ")
+        )));
+        return;
+    };
+    if bridge.threads.builds_now(&build.id) || bridge.undoing.values().any(|id| *id == build.id) {
+        reply.send(error(
+            "its agent still works on it, or it is being undone: wait for it to end",
+        ));
+        return;
+    }
+    if !build.undo {
+        reply.send(error(
+            "this build changed too many blocks to be kept for its undo: take it back with \
+             /fill, or an agent",
+        ));
+        return;
+    }
+    let Some(record) = builds::load(&store.dir, &build.id) else {
+        reply.send(error(
+            "the file of this build is gone: it can no longer be undone",
+        ));
+        return;
+    };
+    let (edit, restored, kept) = record.undo_edit(&world_map.chunks);
+    let told = json!({ "build": name, "restored": restored, "kept_changed": kept });
+    if edit.is_empty() {
+        forget_build(&store, &build.id);
+    } else {
+        bridge
+            .undoing
+            .insert(bridge.next_ticket.wrapping_add(1), build.id.clone());
+    }
+    // at once, as an undo of the player, and of no thread: no zone holds it back
+    order_edit(bridge, world_map, (host, None), reply, (edit, told));
+}
+
+/// Forgets the build `id` of the memory `store`, and its file.
+fn forget_build(store: &memory::Store, id: &str) {
+    let forgotten = store.change(|memory| memory.builds.retain(|(_, build)| build.id != id));
+    if let Err(err) = forgotten.and_then(|()| builds::remove(&store.dir, id)) {
+        warn!("The build {id} is not forgotten: {err}");
+    }
 }
 
 /// Carries out the player's choice of the proposal shown: the variant accepted built as one
@@ -1814,6 +1898,7 @@ fn direct(bridge: &mut AgentBridge, request: Request, player: &str, world: &str)
             role,
             at,
             resume,
+            zone,
         } => match bridge.link.as_ref() {
             Some(_) if body && bridge.bodies.agent_bodies().count() >= threads::MAX_AGENTS => {
                 Err(format!(
@@ -1826,10 +1911,10 @@ fn direct(bridge: &mut AgentBridge, request: Request, player: &str, world: &str)
                     true => format!("{task}\n{}", guide::agent_body(role)),
                     false => task,
                 };
+                let zone = zone.map(|zone| (IVec3::from(zone.min), IVec3::from(zone.max)));
                 let started = bridge.threads.start_agent(
                     (&title, &task),
-                    body,
-                    resume,
+                    (body, resume, zone),
                     &link.desk(player, world),
                 );
                 started.and_then(|agent| {
@@ -2024,6 +2109,25 @@ pub fn agent_replies_system(
     bridge_ref
         .goals
         .restore(&mut bridge_ref.bodies, &mut world_map, host);
+    // what the edits of the agents changed, for each to be undone by its name
+    for (ticket, records) in std::mem::take(&mut world_map.world_edit.agent_records) {
+        let building = bridge.building.get(&ticket).map(|(id, _)| *id);
+        let errand = bridge.errands.thread_of(ticket);
+        let Some(id) = building.or(errand) else {
+            continue;
+        };
+        let mut record = builds::Record::default();
+        for chunk in &records {
+            for (at, before) in chunk.cells() {
+                record.add(at, before, world_map.chunks.get_block(at).copied());
+            }
+        }
+        // a command's edit counts in what the agent built too
+        if building.is_none() {
+            bridge.threads.built(id, record.area(), record.blocks());
+        }
+        bridge.threads.record(id, record);
+    }
     for (ticket, layer, area) in std::mem::take(&mut world_map.world_edit.agent_layers) {
         if let Some(&(id, _)) = bridge.building.get(&ticket) {
             let place = activity::Place {
@@ -2035,6 +2139,12 @@ pub fn agent_replies_system(
         }
     }
     for (ticket, news) in std::mem::take(&mut world_map.world_edit.agent_news) {
+        if let Some(build) = bridge.undoing.remove(&ticket) {
+            let store = bridge.link.as_ref().and_then(|link| link.memory.as_ref());
+            if let (Some(store), EditNews::Done { .. }) = (store, &news) {
+                forget_build(store, &build);
+            }
+        }
         if let Some((id, area)) = bridge.building.remove(&ticket) {
             if let EditNews::Done { changed, .. } = &news {
                 bridge.threads.built(id, area, *changed);

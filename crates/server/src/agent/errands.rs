@@ -148,6 +148,11 @@ impl Errands {
         }
     }
 
+    /// The thread whose request is that of `ticket`, if it is one.
+    pub fn thread_of(&self, ticket: u32) -> Option<ThreadId> {
+        self.errands.get(&ticket)?.thread
+    }
+
     /// Gives up the lines the thread `id` still had to run: it was stopped.
     pub fn forget(&mut self, id: ThreadId) {
         self.errands.retain(|_, errand| errand.thread != Some(id));

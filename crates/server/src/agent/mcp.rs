@@ -268,6 +268,7 @@ pub fn tools_of(thread: Option<ThreadId>, kit: Kit) -> Vec<Value> {
         tools.retain(|tool| !handed(&tool["name"]));
         tools.extend(agent_tools());
         tools.push(remember_tool());
+        tools.push(undo_build_tool());
         tools.push(super::plan::tool());
     } else {
         // those who work in the world write scripts of their work
@@ -322,17 +323,37 @@ fn remember_tool() -> Value {
             coordinates, where the player stood as they wrote by default, `text` a short note), \
             `tastes` (what they like: a style, a material) or `ongoing` (the work under way or \
             planned). `key`: the name of the entry, which a new `text` replaces. The places \
-            come back in `here` and go to the agents with their tasks.",
+            come back in `here` and go to the agents with their tasks. `builds` are written by \
+            the game as each agent ends, named by its title: rename one (`key` its name, `text` \
+            the new name) or `forget` it, never add one.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "section": { "enum": ["places", "tastes", "ongoing"] },
+                "section": { "enum": ["places", "tastes", "ongoing", "builds"] },
                 "key": { "type": "string" },
                 "text": { "type": "string" },
                 "at": corner(),
                 "forget": { "type": "boolean" },
             },
             "required": ["section", "key"],
+            "additionalProperties": false,
+        },
+    })
+}
+
+/// Undoes a build of the memory by its name (`super::builds`).
+fn undo_build_tool() -> Value {
+    json!({
+        "name": "undo_build",
+        "description": "Undoes one build of your memory (section Builds) by its name, however \
+            long ago and whatever was built since: each of its blocks still there is taken back \
+            to what was there before; a block changed since by the player or an agent stays. \
+            Only the blocks come back, not what was in a chest nor the mobs summoned. It is one \
+            step of the player's undo, which `undo` takes back. Refused while its agent works.",
+        "inputSchema": {
+            "type": "object",
+            "properties": { "name": { "type": "string" } },
+            "required": ["name"],
             "additionalProperties": false,
         },
     })
@@ -368,6 +389,14 @@ fn agent_tools() -> Vec<Value> {
                         "maxItems": 3,
                         "description": "Where its work is: its body appears near there (in \
                             survival, only near you; beside you without).",
+                    },
+                    "zone": {
+                        "type": "object",
+                        "properties": { "min": corner(), "max": corner() },
+                        "required": ["min", "max"],
+                        "additionalProperties": false,
+                        "description": "The box it builds in: no other agent builds there while \
+                            it works. Without it, the box of its first edit.",
                     },
                     "resume": {
                         "type": "boolean",

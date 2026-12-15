@@ -1872,6 +1872,132 @@ done
     }
 }
 
+/// The builds of the agents, named in the memory, undone by name, and the zones they build in.
+#[cfg(unix)]
+mod builds {
+    use bevy::math::IVec3;
+    use serde_json::{json, Value};
+    use shared::claude::{ThreadId, MAIN_THREAD};
+    use shared::world::{BlockData, BlockDirection, BlockId};
+
+    use super::super::builds::file_of;
+    use super::super::memory::{Store, MEMORY_DIR};
+    use super::super::AgentBridge;
+    use super::at_work::{feet_block, Desk};
+    use super::memory::open;
+    use crate::ServerWorldMap;
+
+    fn store(desk: &Desk) -> Store {
+        let world = desk.folder().join("game").join("saves").join("bridge");
+        Store::new(world.join(MEMORY_DIR), "bridge")
+    }
+
+    fn build(desk: &mut Desk, thread: ThreadId, cells: &[IVec3]) -> Value {
+        let cells: Vec<i32> = cells.iter().flat_map(|at| [at.x, at.y, at.z, 0]).collect();
+        let request = json!({ "op": "build", "palette": ["glass"], "cells": cells });
+        desk.call(thread, request)
+    }
+
+    fn set(desk: &mut Desk, at: IVec3, block: Option<BlockId>) {
+        let mut world_map = desk.app.world_mut().resource_mut::<ServerWorldMap>();
+        match block {
+            Some(id) => world_map
+                .chunks
+                .set_block(at, BlockData::new(id, BlockDirection::Front)),
+            None => {
+                world_map.chunks.remove_block(at);
+            }
+        }
+    }
+
+    fn working(desk: &Desk, id: ThreadId) -> bool {
+        desk.app
+            .world()
+            .resource::<AgentBridge>()
+            .threads
+            .is_working(id)
+    }
+
+    /// The bugs caught: a build could not be taken back once the player built something else
+    /// since, nor after the world closed; undoing it put air over what the player changed since.
+    #[test]
+    fn a_build_undone_by_name_comes_back_after_the_world_opened_again() {
+        let mut desk = open(tempfile::tempdir().unwrap(), "a glass wall");
+        let agent = desk.start_agent();
+        let base = feet_block(desk.player()) + IVec3::new(3, 0, 0);
+        let wall: Vec<IVec3> = (0..3).map(|y| base + IVec3::Y * y).collect();
+        let built = build(&mut desk, agent, &wall);
+        assert_eq!(built["ok"], true, "{built}");
+        desk.tell(agent, "finish");
+        let store = store(&desk);
+        desk.until(|_| !store.load().builds.is_empty());
+        let memory = store.load();
+        let (name, kept) = memory.builds.last().unwrap().clone();
+        assert!(file_of(&store.dir, &kept.id).exists());
+        let dir = desk.close();
+
+        // the world as it was saved, with a cell the player changed since
+        let mut desk = open(dir, "take the wall away");
+        let glass = BlockId::from_name("glass").unwrap();
+        for at in &wall {
+            set(&mut desk, *at, Some(glass));
+        }
+        let changed = wall[1];
+        set(&mut desk, changed, Some(BlockId::Stone));
+        let undone = desk.done(MAIN_THREAD, json!({ "op": "undo_build", "name": name }));
+        assert_eq!(undone["kept_changed"], 1, "{undone}");
+        assert_eq!(desk.block(wall[0]), None);
+        assert_eq!(desk.block(wall[2]), None);
+        assert_eq!(desk.block(changed), Some(BlockId::Stone));
+        // forgotten once undone
+        desk.until(|_| store.load().build(&name).is_none());
+        assert!(!file_of(&store.dir, &kept.id).exists());
+        let again = desk.call(MAIN_THREAD, json!({ "op": "undo_build", "name": name }));
+        assert_eq!(again["ok"], false, "{again}");
+    }
+
+    /// The bug caught: two agents built over each other; Claude, who directs, was held back.
+    #[test]
+    fn an_agent_cannot_build_in_the_zone_of_another_at_work_but_claude_can() {
+        let mut desk = open(tempfile::tempdir().unwrap(), "two towers");
+        let (first, second) = (desk.start_agent(), desk.start_agent());
+        let at = feet_block(desk.player()) + IVec3::new(4, 0, 0);
+        assert_eq!(build(&mut desk, first, &[at])["ok"], true);
+        let refused = build(&mut desk, second, &[at + IVec3::X]);
+        assert_eq!(refused["ok"], false, "{refused}");
+        assert!(desk.block(at + IVec3::X).is_none());
+        let far = at + IVec3::new(0, 0, 20);
+        assert_eq!(build(&mut desk, second, &[far])["ok"], true);
+        let claude = build(&mut desk, MAIN_THREAD, &[at + IVec3::X]);
+        assert_eq!(claude["ok"], true, "{claude}");
+
+        // a zone given as the agent starts holds the others off before its first edit
+        let zone = json!({ "min": [-20, 1, -20], "max": [-16, 6, -16] });
+        let started = desk.done(
+            MAIN_THREAD,
+            json!({ "op": "start_agent", "title": "Shed", "task": "a shed", "zone": zone }),
+        );
+        let third: ThreadId = serde_json::from_value(started["agent"].clone()).unwrap();
+        let inside = IVec3::new(-18, 2, -18);
+        assert_eq!(build(&mut desk, first, &[inside])["ok"], false);
+        assert_eq!(build(&mut desk, third, &[inside])["ok"], true);
+    }
+
+    /// The bug caught: the place of an agent stayed held once it ended.
+    #[test]
+    fn a_zone_is_freed_once_its_agent_ends() {
+        let mut desk = open(tempfile::tempdir().unwrap(), "a tower, then a porch");
+        let first = desk.start_agent();
+        let at = feet_block(desk.player()) + IVec3::new(4, 0, 0);
+        assert_eq!(build(&mut desk, first, &[at])["ok"], true);
+        desk.tell(first, "finish");
+        desk.until(|desk| !working(desk, first));
+        let second = desk.start_agent();
+        let beside = build(&mut desk, second, &[at + IVec3::X]);
+        assert_eq!(beside["ok"], true, "{beside}");
+    }
+}
+
 /// The inspector that looks at what an agent built, and has it corrected.
 #[cfg(unix)]
 mod inspection {
