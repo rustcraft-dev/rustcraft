@@ -535,6 +535,10 @@ pub struct PlayerFrameInput {
     /// What the pilot of a ship flown as in space asks of it beside its keys; none in the air
     /// and out of a helm (`vehicles::flight::in_space`).
     pub flight: Option<crate::vehicles::flight::Flight>,
+    /// What the scope of the portal gun aims at, while it is open (`world::portal_far::ScopeAim`):
+    /// the server sends the chunks around where it looks, and a far shot of this input lands on
+    /// the face picked in it, if near enough.
+    pub scope: Option<crate::world::portal_far::ScopeAim>,
     /// Client only: the state it predicted after this input.
     #[serde(skip)]
     pub predicted: MovementState,

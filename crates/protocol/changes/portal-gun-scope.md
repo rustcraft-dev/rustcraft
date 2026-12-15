@@ -1,0 +1,1 @@
+`PlayerFrameInput::scope: Option<ScopeAim>` is added at the end of the input: while the scope of the portal gun is open, where its viewfinder looks (`at`, around which the server sends the chunks) and the face picked in it (`ScopePick { cell, face, hit, direction }`), which a far shot of that input lands on when within 24 blocks of the end of the server's trace.

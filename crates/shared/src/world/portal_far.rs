@@ -171,6 +171,68 @@ pub fn flight_ticks(length: f32) -> u32 {
     (seconds * TICKS_PER_SECOND as f32).ceil() as u32
 }
 
+/// How far from the end of the server's own trace the face picked in the scope may lie, in
+/// blocks, for the shot to land on it (`ScopePick`).
+pub const PICK_REACH: f32 = 24.0;
+
+/// What the scope of the portal gun tells the server with each input while it is open
+/// (`docs/rfcs/portal-far.md`, section 6): where its viewfinder looks, around which the server
+/// sends the chunks, and the face aimed at in it, which a far shot of that input lands on.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct ScopeAim {
+    /// The point of the map the viewfinder looks at: the end of a far trace.
+    pub at: Vec3,
+    pub pick: Option<ScopePick>,
+}
+
+/// The face of a block aimed at in the viewfinder of the scope, among the chunks around it.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct ScopePick {
+    pub cell: IVec3,
+    pub face: FaceDirection,
+    /// Where the aim meets the face.
+    pub hit: Vec3,
+    /// The way of the aim there, in the map.
+    pub direction: Vec3,
+}
+
+impl ScopePick {
+    /// The end a far shot traced to `end` takes from this pick: its face, the point put on it,
+    /// if it is within `PICK_REACH` of `end`. None for a pick that is not numbers or is farther.
+    pub fn end_near(&self, end: &FarEnd) -> Option<FarEnd> {
+        let direction = self.direction.try_normalize()?;
+        if !self.hit.is_finite() {
+            return None;
+        }
+        let low = self.cell.as_vec3();
+        let mut hit = self.hit.clamp(low, low + Vec3::ONE);
+        let normal = self.face.to_ivec3();
+        let axis = normal.abs().max_position();
+        hit[axis] = low[axis] + normal[axis].max(0) as f32;
+        (hit.distance(end.at()) <= PICK_REACH).then_some(FarEnd::Face {
+            cell: self.cell,
+            face: self.face,
+            hit,
+            direction,
+        })
+    }
+}
+
+impl FarTrace {
+    /// This trace, ending on the face `pick` if it is near enough its end
+    /// (`ScopePick::end_near`), else as it was traced.
+    pub fn picked(mut self, pick: Option<&ScopePick>) -> Self {
+        let near = match (&self.end, pick) {
+            (Ok(end), Some(pick)) => pick.end_near(end),
+            _ => None,
+        };
+        if let Some(near) = near {
+            self.end = Ok(near);
+        }
+        self
+    }
+}
+
 /// What a trace reads of the world.
 pub struct Sight<'a> {
     pub world: &'a ChunkMap,

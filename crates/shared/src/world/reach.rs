@@ -19,6 +19,10 @@ use crate::CHUNK_SIZE;
 /// portal, in chunks, while they are not near it (`PORTAL_APPROACH_RADIUS`).
 pub const PORTAL_VIEW_RADIUS: i32 = 4;
 
+/// How far around the point the scope of the portal gun looks at the chunks are sent to its
+/// player, in chunks (`ChunkReach::aiming`): as around the twin of a portal not approached.
+pub const SCOPE_RADIUS: i32 = PORTAL_VIEW_RADIUS;
+
 /// How near its player an open portal is approached at least, in chunks along x, y and z between
 /// the player's chunk and the portal's (`Portal::chunk`): the twin's chunks are then sent out to
 /// the player's own render distance (`MAX_APPROACHED_EXTRA_CHUNKS` at most), so that the view
@@ -93,7 +97,8 @@ fn boxes_overlap(a: IVec3, ha: (i32, i32), b: IVec3, hb: (i32, i32)) -> usize {
 pub struct TwinArea {
     /// The chunk of the twin (`Portal::chunk`): the one in front of its opening.
     pub twin: IVec3,
-    /// The way the twin faces, a unit axis: what its portal shows lies that way.
+    /// The way the twin faces, a unit axis: what its portal shows lies that way. Zero around
+    /// where the scope of the portal gun looks (`ChunkReach::aiming`), which sees all around.
     pub facing: IVec3,
     /// The player's render distance when its portal is approached, else `PORTAL_VIEW_RADIUS`.
     pub radius: i32,
@@ -240,6 +245,8 @@ pub struct ChunkReach {
     land: Option<Unfolded>,
     /// The round worlds, for the land around the twins of the portals.
     globes: Globes,
+    /// The chunk the scope of the player's portal gun looks at, if it is open (`aiming`).
+    aim: Option<IVec3>,
 }
 
 /// How far across the land is unfolded around a player at least (`ChunkReach::land`), whatever
@@ -299,6 +306,7 @@ impl ChunkReach {
             bodies: Arc::from([]),
             land,
             globes: globes.clone(),
+            aim: None,
         }
     }
 
@@ -312,6 +320,14 @@ impl ChunkReach {
             world.portals(),
         )
         .approaching(approach_radius(player))
+    }
+
+    /// This reach, with the chunks within `SCOPE_RADIUS` of the chunk `aim`, where the scope of
+    /// the player's portal gun looks (`docs/rfcs/portal-far.md`, section 6): sent, kept and
+    /// unloaded as the area around a twin is, nearest first, and gone once it closes (`None`).
+    pub fn aiming(mut self, aim: Option<IVec3>) -> Self {
+        self.aim = aim;
+        self
     }
 
     /// This reach, for a player travelling along `heading` (`heading_of`).
@@ -542,6 +558,18 @@ impl ChunkReach {
                     twin: view.twin,
                     facing: view.facing,
                     radius,
+                    land: None,
+                }),
+            }
+        }
+        // where the scope looks, all around: what it sees is not on one side of a twin
+        if let Some(aim) = self.aim {
+            match areas.iter_mut().find(|area| area.twin == aim) {
+                Some(area) => area.radius = area.radius.max(SCOPE_RADIUS),
+                None => areas.push(TwinArea {
+                    twin: aim,
+                    facing: IVec3::ZERO,
+                    radius: SCOPE_RADIUS,
                     land: None,
                 }),
             }
@@ -881,6 +909,33 @@ mod tests {
         assert!(around
             .iter()
             .all(|chunk| within_render_distance(*chunk, FAR, PORTAL_VIEW_RADIUS)));
+    }
+
+    #[test]
+    fn the_chunks_around_where_the_scope_looks_are_sent_and_kept_until_it_closes() {
+        let open = ChunkReach::new(IVec3::ZERO, DISTANCE, &Portals::default()).aiming(Some(FAR));
+        let around = open.portal_chunks();
+        assert_eq!(around.first(), Some(&FAR), "where it looks first");
+        assert!(around
+            .iter()
+            .all(|chunk| within_render_distance(*chunk, FAR, SCOPE_RADIUS)));
+        // all around the point, not on one side of it
+        for side in [
+            IVec3::X,
+            IVec3::NEG_X,
+            IVec3::Y,
+            IVec3::NEG_Y,
+            IVec3::Z,
+            IVec3::NEG_Z,
+        ] {
+            assert!(around.contains(&(FAR + side)), "{side}");
+            assert!(open.keeps(FAR + side, 0));
+        }
+        // the scope closed, nothing of it is sent or kept
+        let closed = open.clone().aiming(None);
+        assert_ne!(closed, open, "the server walks the chunks again");
+        assert!(closed.portal_chunks().is_empty());
+        assert!(!closed.keeps(FAR, crate::UNLOAD_MARGIN));
     }
 
     #[test]

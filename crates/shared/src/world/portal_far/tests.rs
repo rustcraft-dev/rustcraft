@@ -283,3 +283,85 @@ fn a_portal_with_no_room_on_the_face_hit_snaps_to_the_nearest_floor() {
     );
     assert_eq!(none, None);
 }
+
+/// A far shot down onto the floor, as traced past the loaded chunks, ending at `at`.
+fn ground_end(at: Vec3) -> FarTrace {
+    FarTrace {
+        legs: Vec::new(),
+        length: 3000.0,
+        end: Ok(FarEnd::Ground {
+            at,
+            direction: Vec3::NEG_Y,
+            approach: vec![at],
+        }),
+    }
+}
+
+fn pick(cell: IVec3) -> ScopePick {
+    ScopePick {
+        cell,
+        face: FaceDirection::PlusY,
+        hit: cell.as_vec3() + Vec3::new(0.5, 1.0, 0.5),
+        direction: Vec3::new(0.0, -1.0, 0.1),
+    }
+}
+
+#[test]
+fn a_face_picked_in_the_scope_near_the_end_of_the_trace_is_where_the_shot_lands() {
+    let at = Vec3::new(3000.5, 70.0, 0.5);
+    let near = IVec3::new(3010, 64, 4);
+    let picked = ground_end(at).picked(Some(&pick(near)));
+    let Ok(FarEnd::Face {
+        cell,
+        face,
+        hit,
+        direction,
+    }) = picked.end
+    else {
+        panic!("not on the face picked: {:?}", picked.end);
+    };
+    assert_eq!((cell, face), (near, FaceDirection::PlusY));
+    // on the face, its way a unit
+    assert_eq!(hit.y, (near.y + 1) as f32);
+    assert!((direction.length() - 1.0).abs() < 1e-5);
+}
+
+#[test]
+fn a_face_picked_far_from_the_end_of_the_trace_or_not_numbers_is_ignored() {
+    let at = Vec3::new(3000.5, 70.0, 0.5);
+    let traced = ground_end(at);
+    let far = IVec3::new(3000, 64, 0) + IVec3::X * (PICK_REACH as i32 + 8);
+    assert_eq!(traced.clone().picked(Some(&pick(far))), traced);
+    let mut broken = pick(IVec3::new(3000, 64, 0));
+    broken.direction = Vec3::NAN;
+    assert_eq!(traced.clone().picked(Some(&broken)), traced);
+    broken = pick(IVec3::new(3000, 64, 0));
+    broken.hit = Vec3::INFINITY;
+    assert_eq!(traced.clone().picked(Some(&broken)), traced);
+    // a trace with no end takes none
+    let refused = FarTrace {
+        end: Err(FarRefusal::Sun),
+        ..traced
+    };
+    assert_eq!(
+        refused.clone().picked(Some(&pick(IVec3::new(3000, 64, 0)))),
+        refused
+    );
+}
+
+#[test]
+fn a_picked_point_off_its_face_is_put_on_it() {
+    let cell = IVec3::new(3000, 64, 0);
+    let mut off = pick(cell);
+    off.hit = Vec3::new(3009.0, 90.0, -7.0);
+    let picked = ground_end(Vec3::new(3000.5, 70.0, 0.5)).picked(Some(&off));
+    let Ok(FarEnd::Face { hit, .. }) = picked.end else {
+        panic!("{:?}", picked.end);
+    };
+    let low = cell.as_vec3();
+    assert!(
+        hit.cmpge(low).all() && hit.cmple(low + Vec3::ONE).all(),
+        "{hit}"
+    );
+    assert_eq!(hit.y, low.y + 1.0);
+}
