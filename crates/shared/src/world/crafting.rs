@@ -963,8 +963,11 @@ mod tests {
         assert!(all.len() - of_packs() >= outs);
         let furnace = all.iter().find(|r| r.output.item_id == ItemId::Furnace);
         assert_eq!(furnace.map(|r| (r.width, r.height)), Some((3, 3)));
-        assert_eq!((all[3].width, all[3].height), (1, 2));
-        assert_eq!(all[3].output, made(ItemId::Stick, 4).unwrap());
+        // its place in the list follows the files: found by what it makes
+        let sticks = all
+            .iter()
+            .find(|r| r.output == made(ItemId::Stick, 4).unwrap());
+        assert_eq!(sticks.map(|r| (r.width, r.height)), Some((1, 2)));
     }
 
     #[test]
