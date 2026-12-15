@@ -20,7 +20,6 @@ use bevy::prelude::*;
 use shared::messages::NetworkAction;
 use shared::players::blocks::{
     aim, held_item, pointed, simulate_player_block_interactions, turned_to, CallerType,
-    PORTAL_GUN_REACH,
 };
 use shared::players::consumption::consumed_since;
 use shared::players::inventory::{
@@ -69,13 +68,21 @@ pub fn outline_aimed_block(
     // where the finger that presses the block points, or the crosshair
     let pointed = fingers.and_then(|fingers| fingers.pointed());
     let camera_transform = &turned_to(&view_mode.look(camera_transform), pointed);
-    let Some(target) = aim(
+    let gun = holding == Some(ItemId::PortalGun);
+    let near = aim(
         &world_map.blocks,
         camera_transform,
         &player_transform.translation,
         *view_mode,
         holding,
-    ) else {
+    );
+    // past the near shot, the gun aims as its far shot goes, as far as the chunks loaded
+    let far = || {
+        let (origin, direction) =
+            shared::world::aim_ray(camera_transform, &player_transform.translation, *view_mode);
+        shared::world::portal_far::aimed(&world_map.blocks, origin, direction, FAR_OUTLINE)
+    };
+    let Some(target) = near.or_else(|| gun.then(far).flatten()) else {
         return;
     };
     if is_outlined(
@@ -573,11 +580,15 @@ fn opened(
 /// How far from the player an aimed block is outlined, but with the portal gun: as far as the
 /// rays of every item but the gun go.
 const OUTLINE_DISTANCE: f32 = 20.0;
+/// How far the portal gun's aim is outlined, in blocks: past the chunks loaded, whose blocks
+/// alone the client knows.
+const FAR_OUTLINE: f32 = 4096.0;
 
 /// Whether the block at `position`, aimed at on its face `face` by the player whose centre is
-/// `player`, is outlined: within `OUTLINE_DISTANCE` of it, or the reach of the portal gun while
-/// it is held, and not on the face of an open portal, where the view through it is seen.
-/// Distances go from the centre of the player to that of the block, as the reaches do.
+/// `player`, is outlined: within `OUTLINE_DISTANCE` of it, or at any distance while the portal
+/// gun, whose far shot has no reach, is held, and not on the face of an open portal, where the
+/// view through it is seen. Distances go from the centre of the player to that of the block, as
+/// the reaches do.
 fn is_outlined(
     position: IVec3,
     face: FaceDirection,
@@ -585,12 +596,8 @@ fn is_outlined(
     held: Option<ItemId>,
     portals: &Portals,
 ) -> bool {
-    let distance = if held == Some(ItemId::PortalGun) {
-        PORTAL_GUN_REACH
-    } else {
-        OUTLINE_DISTANCE
-    };
-    (position.as_vec3() + 0.5).distance(player) <= distance && !portals.opens(position, face)
+    let near = || (position.as_vec3() + 0.5).distance(player) <= OUTLINE_DISTANCE;
+    (held == Some(ItemId::PortalGun) || near()) && !portals.opens(position, face)
 }
 
 /// What one inventory action of the local player did, as predicted when the player made it.
@@ -627,6 +634,7 @@ pub fn predict_inventory_system(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shared::players::blocks::PORTAL_GUN_REACH;
     use shared::players::inventory::{InventoryActionOutcome, InventoryRefusal};
     use shared::world::{ItemId, ItemStack, Portal, PortalColor};
 
@@ -735,7 +743,7 @@ mod tests {
     }
 
     #[test]
-    fn the_aimed_block_is_outlined_within_20_blocks_or_the_reach_of_a_held_gun() {
+    fn the_aimed_block_is_outlined_within_20_blocks_or_anywhere_with_a_held_gun() {
         let player = Vec3::new(0.5, 0.5, 0.5);
         let none = Portals::default();
         let outlined = |distance: i32, held| {
@@ -752,10 +760,11 @@ mod tests {
             assert!(!outlined(21, held), "{held:?}");
             assert!(!outlined(31, held), "{held:?}");
         }
+        // the far shot has no reach
         let gun = Some(ItemId::PortalGun);
         let reach = PORTAL_GUN_REACH as i32;
         assert!(outlined(reach - 1, gun));
-        assert!(!outlined(reach + 1, gun));
+        assert!(outlined(reach * 10, gun));
     }
 
     #[test]
