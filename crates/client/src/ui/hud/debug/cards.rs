@@ -195,8 +195,19 @@ pub fn adaptive_words(ceiling: &VideoCeiling, adaptive: &AdaptiveQuality) -> Str
         .map_or(String::new(), |held| format!(" (screen {held:.0})"));
     let level = adaptive.level();
     let mut line = format!("Target {fps}{held}: step {level}/{}", adaptive.depth());
-    if let Some(drawn) = adaptive.quality().filter(|_| level > 0) {
-        line.push_str(&format!(" ({})", lowered_words(ceiling, drawn)));
+    let distance = adaptive.controller.distance_steps();
+    if distance > 0 {
+        line.push_str(&format!(" + distance {distance}"));
+    }
+    if let Some(drawn) = adaptive.quality().filter(|_| adaptive.lowered()) {
+        line.push_str(&format!(" ({})", lowered_words(ceiling, &drawn)));
+    }
+    // What held the frames back at the last step down, and the GPU's time now
+    if let Some(limit) = adaptive.controller.limit() {
+        line.push_str(&format!(", limit {limit:?}"));
+    }
+    if let Some(gpu) = adaptive.controller.smoothed_gpu_ms() {
+        line.push_str(&format!(", GPU {gpu:.1} ms"));
     }
     if adaptive.controller.on_probation() {
         line.push_str(", trying a step up");

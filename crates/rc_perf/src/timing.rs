@@ -13,8 +13,12 @@
 //!   `filtering_system`) in the `Render` schedule, queued ahead of the graph's, and a stamp at
 //!   the start of the graph left it out. It needs the adapter's `TIMESTAMP_QUERY`; without it
 //!   `gpu_timing` is false and nothing is measured.
+//!
+//! The GPU ring also runs, alone, while something asks for the GPU time (`want_gpu_time`): the
+//! target frame rate, which reads the last frame's (`last_gpu_ms`) to tell a full graphics card
+//! from a slow processor.
 
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use web_time::Instant;
 
@@ -48,6 +52,11 @@ pub static GPU_FRAMES: Mutex<Vec<f64>> = Mutex::new(Vec::new());
 /// The ring's progress, for the probe: frames begun, slots still mapping, ends, maps done.
 pub static RING_COUNTS: [AtomicUsize; 4] = [const { AtomicUsize::new(0) }; 4];
 static GPU_TIMING: AtomicBool = AtomicBool::new(false);
+/// Whether the GPU ring runs while the report is off (`want_gpu_time`).
+static GPU_WANTED: AtomicBool = AtomicBool::new(false);
+/// The GPU frames read so far (the high half) and the time of the last (ms, as `f32` bits, the
+/// low half).
+static LAST_GPU: AtomicU64 = AtomicU64::new(0);
 
 /// Beyond this many times not drained, the oldest go.
 const MAX_KEPT: usize = 4_096;
@@ -57,8 +66,26 @@ pub fn gpu_timing() -> bool {
     GPU_TIMING.load(Ordering::Relaxed)
 }
 
+/// Has the GPU's time measured, `on`, while the report is off: two time stamps a frame, read back
+/// a few frames later without waiting.
+pub fn want_gpu_time(on: bool) {
+    GPU_WANTED.store(on, Ordering::Relaxed);
+}
+
+/// The GPU frames read so far and the GPU time of the last (ms), once one was: a count that
+/// moves says a new frame was read. `None` without timestamp queries, or while nothing asks.
+pub fn last_gpu_ms() -> Option<(u32, f32)> {
+    let last = LAST_GPU.load(Ordering::Relaxed);
+    let count = (last >> 32) as u32;
+    (count > 0).then(|| (count, f32::from_bits(last as u32)))
+}
+
 fn measuring() -> bool {
     rc_core::perf::enabled()
+}
+
+fn timing_gpu() -> bool {
+    measuring() || GPU_WANTED.load(Ordering::Relaxed)
 }
 
 /// The schedules that stamp the steps of a frame: `FrameStart` before `First`, one mark before
@@ -303,14 +330,16 @@ fn gpu_ring(app: &mut App) {
             // Once the bind groups are made, before the first system that queues work for the
             // GPU: the stamp goes in the queue of command buffers ahead of its
             ring_begin
-                .run_if(measuring)
+                .run_if(timing_gpu)
                 .after(RenderSystems::PrepareBindGroups)
                 .before(bevy::pbr::generate::downsampling_system)
                 .before(RenderSystems::Render),
         )
         .add_systems(
             RenderGraph,
-            ring_end.run_if(measuring).after(RenderGraphSystems::Submit),
+            ring_end
+                .run_if(timing_gpu)
+                .after(RenderGraphSystems::Submit),
         );
 }
 
@@ -349,15 +378,24 @@ fn ring_begin(
             let range = slot.readback.slice(..).get_mapped_range();
             let a = u64::from_le_bytes(range[0..8].try_into().unwrap());
             let b = u64::from_le_bytes(range[8..16].try_into().unwrap());
-            let mut frames = GPU_FRAMES.lock().unwrap();
-            if frames.len() >= MAX_KEPT {
-                frames.clear();
-            }
             let ms = b.saturating_sub(a) as f64 * period / 1e6;
-            frames.push(ms);
-            drop(frames);
-            if slot.render_id != 0 {
-                render_trace::finish_gpu(slot.render_id, ms as f32);
+            let count = ((LAST_GPU.load(Ordering::Relaxed) >> 32) as u32)
+                .wrapping_add(1)
+                .max(1);
+            LAST_GPU.store(
+                u64::from(count) << 32 | u64::from((ms as f32).to_bits()),
+                Ordering::Relaxed,
+            );
+            if measuring() {
+                let mut frames = GPU_FRAMES.lock().unwrap();
+                if frames.len() >= MAX_KEPT {
+                    frames.clear();
+                }
+                frames.push(ms);
+                drop(frames);
+                if slot.render_id != 0 {
+                    render_trace::finish_gpu(slot.render_id, ms as f32);
+                }
             }
         }
         slot.readback.unmap();

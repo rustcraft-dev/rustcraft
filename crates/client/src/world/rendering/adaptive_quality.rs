@@ -27,6 +27,19 @@
 //! sync at a rate the target reaches, the frames never show their room: then a step up is tried
 //! after a long steady while, and taken back at once if the frames slow down in the seconds after,
 //! each failure doubling the wait of the next try.
+//!
+//! Where the platform measures the GPU's time of a frame (timestamp queries: not in a page, nor on
+//! some phones), the controller is given it too (`Controller::gpu_frame`), and lowers only what
+//! slows the frames. When a step down is due while the GPU is clearly under the target
+//! (`GPU_LIMIT_RATIO`), the graphics card is not what holds the frames back: the picture is kept,
+//! and only the render distance is lowered (`Controller::distance_steps`), which spares the
+//! processor too. And what was lowered of the picture comes back once the GPU has had room
+//! (`GPU_ROOM_RATIO`) for the rung's time, or `PROBE_AFTER_SECS`, however slow the frames: a step
+//! taken while the GPU was the limit, or one that brought nothing. Such a step up is taken back
+//! only when the GPU is the limit again, which doubles the wait of the next, as above. A step of
+//! the render distance taken while the GPU had room must make the frames faster, or it is taken
+//! back and none is tried for a while (`NO_GAIN_HOLD_SECS`). Without the GPU's time, the
+//! controller reads only the frames, as before.
 
 use std::collections::VecDeque;
 
@@ -36,8 +49,12 @@ use bevy::window::{Monitor, OnMonitor, PrimaryMonitor, PrimaryWindow};
 use serde::{Deserialize, Serialize};
 use shared::{GameFolderPaths, MIN_RENDER_DISTANCE};
 
+use crate::i18n::trf;
+use crate::perf_report::timing;
 use crate::state::GameState;
+use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::UIMode;
+use crate::ui::widgets::toast::{show_toast, ToastKind};
 use crate::world::clouds::mesh::CloudStyle;
 
 use super::graphics::{
@@ -321,6 +338,35 @@ pub struct LadderContext {
 pub struct Step {
     pub rung: Option<Rung>,
     pub quality: VideoQuality,
+    /// The steps of the render distance that can still be taken from this one, alone.
+    pub distance_room: usize,
+}
+
+/// `quality` with the render distance `steps` notches shorter, as far as it goes down.
+pub fn lower_distance(
+    quality: &VideoQuality,
+    steps: usize,
+    context: LadderContext,
+) -> VideoQuality {
+    let mut lower = *quality;
+    for _ in 0..steps {
+        match Rung::RenderDistance.lower(&lower, &lower, context) {
+            Some(next) => lower = next,
+            None => break,
+        }
+    }
+    lower
+}
+
+/// How many steps of the render distance can be taken from `quality`.
+fn distance_room(quality: &VideoQuality, context: LadderContext) -> usize {
+    let mut lower = *quality;
+    let mut room = 0;
+    while let Some(next) = Rung::RenderDistance.lower(&lower, &lower, context) {
+        lower = next;
+        room += 1;
+    }
+    room
 }
 
 /// Every step from `ceiling` down, or from what the GPU can draw of it: at each, the first rung
@@ -333,6 +379,7 @@ pub fn ladder(ceiling: &VideoQuality, context: LadderContext) -> Vec<Step> {
     let mut steps = vec![Step {
         rung: None,
         quality: first,
+        distance_room: distance_room(&first, context),
     }];
     // Each rung lowers a finite way, and only the shaders' steps raise the render scale: a bound
     // only against a mistake
@@ -342,6 +389,7 @@ pub fn ladder(ceiling: &VideoQuality, context: LadderContext) -> Vec<Step> {
             rung.lower(&last, ceiling, context).map(|quality| Step {
                 rung: Some(rung),
                 quality,
+                distance_room: distance_room(&quality, context),
             })
         }) else {
             break;
@@ -384,6 +432,23 @@ pub const WARMUP_SECS: f32 = 5.0;
 pub const RESUME_SECS: f32 = 1.0;
 /// The seconds not measured after the player changed a setting the controller lowers.
 pub const CHANGE_SECS: f32 = 2.0;
+/// The GPU's time of a frame at this share of the target or more: the graphics card is the
+/// limit, or near it, and a step down may lower the picture.
+pub const GPU_LIMIT_RATIO: f32 = 0.8;
+/// Under this share of the target for a rung's `restore_after`, the GPU has room: a step of the
+/// picture comes back. Under `GPU_LIMIT_RATIO`, so that a step up and a step down do not follow
+/// each other.
+pub const GPU_ROOM_RATIO: f32 = 0.6;
+/// The GPU frames needed before their mean is read.
+pub const MIN_GPU_FRAMES: usize = 10;
+/// The seconds without a GPU frame after which its time is no longer known.
+pub const GPU_STALE_SECS: f32 = 1.0;
+/// A step of the render distance taken while the GPU was not the limit gains at least this share
+/// of the frame time by the next step due, or it is taken back...
+pub const MIN_DISTANCE_GAIN: f32 = 0.03;
+/// ...and no other is taken for this many seconds, doubled by each such step, up to
+/// `MAX_BACKOFF` times.
+pub const NO_GAIN_HOLD_SECS: f32 = 30.0;
 
 /// The frame time the controller holds the frames to.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -420,6 +485,48 @@ pub enum Move {
     Up,
 }
 
+/// What held the frames back at a step down.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Limit {
+    /// The graphics card: its time of a frame was near the target or over.
+    Gpu,
+    /// Not the graphics card, clearly under the target: the processor (the game's thread or the
+    /// render thread).
+    Cpu,
+    /// The GPU's time is not measured here: only the frames were read.
+    Unknown,
+}
+
+impl Limit {
+    /// The key of the words that say, under the target frame rate, that the game draws lower and
+    /// why.
+    pub fn lowered_key(self) -> &'static str {
+        match self {
+            Limit::Gpu => "video.target_fps.lowered.gpu",
+            Limit::Cpu => "video.target_fps.lowered.cpu",
+            Limit::Unknown => "video.target_fps.lowered",
+        }
+    }
+
+    /// The key of the toast shown the first time the game draws lower for this reason.
+    pub fn toast_key(self) -> &'static str {
+        match self {
+            Limit::Gpu => "video.target_fps.toast.gpu",
+            Limit::Cpu => "video.target_fps.toast.cpu",
+            Limit::Unknown => "video.target_fps.toast",
+        }
+    }
+}
+
+/// A step up on trial, and how to take it back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Trial {
+    /// The rung raised.
+    rung: Rung,
+    /// Whether it was a step of the ladder (else one of `Controller::distance_steps`).
+    ladder: bool,
+}
+
 /// Where the controller stands on the ladder, and what it measured of the last frames.
 #[derive(Clone, Debug)]
 pub struct Controller {
@@ -439,8 +546,30 @@ pub struct Controller {
     steady_for: f32,
     /// The seconds left of the probation of the last step up.
     probation: f32,
+    /// The step up on probation.
+    trial: Option<Trial>,
     /// What the wait before a step up is multiplied by, doubled by each step up taken back.
     backoff: f32,
+    /// The steps of the render distance taken under the step of the ladder, while the GPU was not
+    /// the limit.
+    distance_steps: usize,
+    /// The GPU's times of the last frames, in milliseconds, as many as `frames`.
+    gpu: VecDeque<f32>,
+    /// The seconds since the last GPU frame.
+    gpu_age: f32,
+    /// How long the GPU has been under `GPU_ROOM_RATIO` of the target.
+    gpu_room_for: f32,
+    /// What held the frames back at the last step down.
+    limit: Option<Limit>,
+    /// The last move and the rung it moved.
+    last_move: Option<(Move, Rung)>,
+    /// The frame time before the last step of `distance_steps` down, in milliseconds, until the
+    /// next move: what it must have gained.
+    before_distance_step: Option<f32>,
+    /// The seconds left before another step of `distance_steps` down, after one that gained
+    /// nothing, and the wait after the next such.
+    distance_hold: f32,
+    next_distance_hold: f32,
 }
 
 impl Default for Controller {
@@ -455,7 +584,17 @@ impl Default for Controller {
             fast_for: 0.0,
             steady_for: 0.0,
             probation: 0.0,
+            trial: None,
             backoff: 1.0,
+            distance_steps: 0,
+            gpu: VecDeque::new(),
+            gpu_age: 0.0,
+            gpu_room_for: 0.0,
+            limit: None,
+            last_move: None,
+            before_distance_step: None,
+            distance_hold: 0.0,
+            next_distance_hold: NO_GAIN_HOLD_SECS,
         }
     }
 }
@@ -476,6 +615,49 @@ impl Controller {
         self.backoff
     }
 
+    /// The steps of the render distance taken under the step of the ladder, while the GPU was not
+    /// the limit.
+    pub fn distance_steps(&self) -> usize {
+        self.distance_steps
+    }
+
+    /// Whether anything is drawn lower than the ceiling.
+    pub fn lowered(&self) -> bool {
+        self.level > 0 || self.distance_steps > 0
+    }
+
+    /// What held the frames back at the last step down.
+    pub fn limit(&self) -> Option<Limit> {
+        self.limit
+    }
+
+    /// The last move and the rung it moved.
+    pub fn last_move(&self) -> Option<(Move, Rung)> {
+        self.last_move
+    }
+
+    /// Counts the GPU's time of a frame, `ms` milliseconds, as it is read back (a few frames
+    /// late). Not while the frames are not measured: it may be the time of a step left.
+    pub fn gpu_frame(&mut self, ms: f32) {
+        if self.settle > 0.0 || !ms.is_finite() || ms < 0.0 {
+            return;
+        }
+        self.gpu.push_back(ms);
+        self.gpu_age = 0.0;
+        while self.gpu.len() > self.frames.len().max(MIN_GPU_FRAMES) {
+            self.gpu.pop_front();
+        }
+    }
+
+    /// The mean GPU time of the frames measured, in milliseconds, the hitches left out, once
+    /// `MIN_GPU_FRAMES` were: `None` where it is not measured.
+    pub fn smoothed_gpu_ms(&self) -> Option<f32> {
+        if self.gpu.len() < MIN_GPU_FRAMES {
+            return None;
+        }
+        mean_without_hitches(self.gpu.iter().copied())
+    }
+
     /// Back to the ceiling, the frames not measured for `grace` seconds.
     pub fn reset(&mut self, grace: f32) {
         *self = Self {
@@ -488,12 +670,15 @@ impl Controller {
     pub fn hold(&mut self, grace: f32) {
         self.forget_frames();
         self.probation = 0.0;
+        self.trial = None;
         self.settle = self.settle.max(grace);
     }
 
-    /// Keeps the level within a ladder of `steps` steps.
-    pub fn clamp(&mut self, steps: usize) {
-        self.level = self.level.min(steps.saturating_sub(1));
+    /// Keeps the level and the steps of the render distance within `ladder`.
+    pub fn clamp(&mut self, ladder: &[Step]) {
+        self.level = self.level.min(ladder.len().saturating_sub(1));
+        let room = ladder.get(self.level).map_or(0, |step| step.distance_room);
+        self.distance_steps = self.distance_steps.min(room);
     }
 
     fn forget_frames(&mut self) {
@@ -503,6 +688,9 @@ impl Controller {
         self.severe_for = 0.0;
         self.fast_for = 0.0;
         self.steady_for = 0.0;
+        self.gpu.clear();
+        self.gpu_age = 0.0;
+        self.gpu_room_for = 0.0;
     }
 
     /// The mean time of the frames measured, in milliseconds, the hitches left out, once
@@ -511,21 +699,14 @@ impl Controller {
         if self.window < MIN_WINDOW_SECS || self.frames.is_empty() {
             return None;
         }
-        let mut sorted: Vec<f32> = self.frames.iter().copied().collect();
-        sorted.sort_by(f32::total_cmp);
-        let limit = sorted[sorted.len() / 2] * OUTLIER_RATIO;
-        let (sum, count) = sorted
-            .iter()
-            .filter(|&&frame| frame <= limit)
-            .fold((0.0, 0), |(sum, count), frame| (sum + frame, count + 1));
-        (count > 0).then(|| sum / count as f32 * 1000.0)
+        mean_without_hitches(self.frames.iter().copied()).map(|seconds| seconds * 1000.0)
     }
 
     /// Counts a frame of `dt` seconds against `budget`, on `ladder`, and moves a step when the
     /// frames say so.
     pub fn tick(&mut self, dt: f32, budget: Budget, ladder: &[Step]) -> Option<Move> {
-        self.clamp(ladder.len());
-        if !dt.is_finite() || dt <= 0.0 {
+        self.clamp(ladder);
+        if ladder.is_empty() || !dt.is_finite() || dt <= 0.0 {
             return None;
         }
         if self.settle > 0.0 {
@@ -537,7 +718,12 @@ impl Controller {
         while self.frames.len() > 1 && self.window - self.frames[0] >= WINDOW_SECS {
             self.window -= self.frames.pop_front().unwrap_or_default();
         }
+        self.gpu_age += dt;
+        if self.gpu_age > GPU_STALE_SECS {
+            self.gpu.clear();
+        }
         let ms = self.smoothed_ms()?;
+        let gpu = self.smoothed_gpu_ms();
         let counted = dt.min(MAX_COUNTED_FRAME);
         let grow = |time: &mut f32, condition: bool| {
             *time = if condition { *time + counted } else { 0.0 };
@@ -546,49 +732,150 @@ impl Controller {
         grow(&mut self.severe_for, ms > budget.target_ms * SEVERE_RATIO);
         grow(&mut self.fast_for, ms < budget.target_ms * UP_RATIO);
         grow(&mut self.steady_for, ms <= budget.target_ms * DOWN_RATIO);
+        grow(
+            &mut self.gpu_room_for,
+            gpu.is_some_and(|gpu| gpu < budget.target_ms * GPU_ROOM_RATIO),
+        );
+        // The graphics card is the limit, or it cannot be told
+        let gpu_bound = gpu.is_none_or(|gpu| gpu >= budget.target_ms * GPU_LIMIT_RATIO);
+        let limit = match gpu {
+            None => Limit::Unknown,
+            Some(_) if gpu_bound => Limit::Gpu,
+            Some(_) => Limit::Cpu,
+        };
+        self.distance_hold = (self.distance_hold - counted).max(0.0);
+        if self.slow_for == 0.0 {
+            // The last step of the render distance made the frames hold: it gained
+            self.before_distance_step = None;
+        }
         let probation = self.probation > 0.0;
         if probation {
             self.probation -= counted;
             if self.probation <= 0.0 {
                 // The step up held
                 self.backoff = (self.backoff / 2.0).max(1.0);
+                self.trial = None;
             }
         }
 
+        // A step up of the picture is taken back only when the GPU is the limit again: frames
+        // slowed by the processor are not its doing
+        let trial = self.trial.filter(|_| probation);
+        let failed = trial.filter(|trial| {
+            self.slow_for >= PROBATION_FAIL_SECS
+                && (trial.rung == Rung::RenderDistance || gpu_bound)
+        });
+        if let Some(trial) = failed {
+            self.backoff = (self.backoff * 2.0).min(MAX_BACKOFF);
+            if trial.ladder {
+                self.level += 1;
+            } else {
+                self.distance_steps += 1;
+            }
+            return Some(self.step(Move::Down, trial.rung, limit));
+        }
         let bottom = ladder.len().saturating_sub(1);
-        let failed = probation && self.slow_for >= PROBATION_FAIL_SECS;
-        if self.level < bottom
-            && (failed || self.slow_for >= SLOW_SECS || self.severe_for >= SEVERE_SECS)
-        {
-            if failed {
-                self.backoff = (self.backoff * 2.0).min(MAX_BACKOFF);
+        if self.slow_for >= SLOW_SECS || self.severe_for >= SEVERE_SECS {
+            if gpu_bound && self.level < bottom {
+                // When frame time is more than double the target, cross two consecutive
+                // render-scale notches in one step so starting far below target converges
+                // promptly.
+                let jump_scale = ms > budget.target_ms * 2.0
+                    && self.level + 2 <= bottom
+                    && ladder[self.level + 1].rung == Some(Rung::RenderScale)
+                    && ladder[self.level + 2].rung == Some(Rung::RenderScale);
+                self.level += if jump_scale { 2 } else { 1 };
+                let rung = ladder[self.level].rung.unwrap_or(Rung::RenderScale);
+                return Some(self.step(Move::Down, rung, limit));
             }
-            // When frame time is more than double the target, cross two consecutive render-scale
-            // notches in one step so starting far below target converges promptly.
-            let jump_scale = !failed
-                && ms > budget.target_ms * 2.0
-                && self.level + 2 <= bottom
-                && ladder[self.level + 1].rung == Some(Rung::RenderScale)
-                && ladder[self.level + 2].rung == Some(Rung::RenderScale);
-            self.level += if jump_scale { 2 } else { 1 };
-            self.moved(ladder[self.level].rung);
-            self.probation = 0.0;
-            return Some(Move::Down);
+            // The GPU has time to spare: only the render distance, which spares the processor,
+            // as long as its steps make the frames faster
+            if !gpu_bound {
+                if let Some(before) = self.before_distance_step.take() {
+                    if ms > before * (1.0 - MIN_DISTANCE_GAIN) {
+                        self.distance_steps = self.distance_steps.saturating_sub(1);
+                        self.distance_hold = self.next_distance_hold;
+                        self.next_distance_hold =
+                            (self.next_distance_hold * 2.0).min(NO_GAIN_HOLD_SECS * MAX_BACKOFF);
+                        return Some(self.step(Move::Up, Rung::RenderDistance, limit));
+                    }
+                }
+                if self.distance_hold <= 0.0
+                    && self.distance_steps < ladder[self.level].distance_room
+                {
+                    self.distance_steps += 1;
+                    let moved = self.step(Move::Down, Rung::RenderDistance, limit);
+                    self.before_distance_step = Some(ms);
+                    return Some(moved);
+                }
+            }
         }
 
-        if self.level > 0 && !probation {
-            let rung = ladder[self.level].rung;
+        if probation {
+            return None;
+        }
+        // The frames have room: the render distance first, then the ladder
+        let room = |rung: Option<Rung>| {
             let timing = rung.map_or(RungTiming::default_up(), Rung::timing);
             let wait = timing.restore_after * self.backoff;
             let probe_wait = timing.restore_after.max(PROBE_AFTER_SECS) * self.backoff;
-            if self.fast_for >= wait || (budget.probe && self.steady_for >= probe_wait) {
+            self.fast_for >= wait || (budget.probe && self.steady_for >= probe_wait)
+        };
+        if self.distance_steps > 0 && room(Some(Rung::RenderDistance)) {
+            self.distance_steps -= 1;
+            return Some(self.trial(Rung::RenderDistance, false));
+        }
+        if self.distance_steps == 0 && self.level > 0 {
+            let rung = ladder[self.level].rung;
+            if room(rung) {
                 self.level -= 1;
-                self.moved(rung);
-                self.probation = PROBATION_SECS;
-                return Some(Move::Up);
+                let rung = rung.unwrap_or(Rung::RenderScale);
+                return Some(self.trial(rung, true));
+            }
+        }
+        // The GPU has room: the picture comes back, however slow the frames, after a steady
+        // while as when the frames cannot show their room. The steps of the render distance
+        // above are kept, as steps of their own
+        let kept = ladder[1..=self.level]
+            .iter()
+            .rev()
+            .take_while(|step| step.rung == Some(Rung::RenderDistance))
+            .count();
+        let top = self.level - kept;
+        if top > 0 {
+            if let Some(rung) = ladder[top].rung {
+                let wait = rung.timing().restore_after.max(PROBE_AFTER_SECS) * self.backoff;
+                if self.gpu_room_for >= wait {
+                    self.level = top - 1;
+                    self.distance_steps += kept;
+                    return Some(self.trial(rung, true));
+                }
             }
         }
         None
+    }
+
+    /// A step of `rung` taken by `moved`, `limit` holding the frames back.
+    fn step(&mut self, moved: Move, rung: Rung, limit: Limit) -> Move {
+        self.moved(Some(rung));
+        self.probation = 0.0;
+        self.trial = None;
+        self.before_distance_step = None;
+        self.last_move = Some((moved, rung));
+        if moved == Move::Down {
+            self.limit = Some(limit);
+        }
+        moved
+    }
+
+    /// A step up of `rung`, on trial: of the ladder, or of `distance_steps`.
+    fn trial(&mut self, rung: Rung, ladder: bool) -> Move {
+        self.moved(Some(rung));
+        self.probation = PROBATION_SECS;
+        self.before_distance_step = None;
+        self.trial = Some(Trial { rung, ladder });
+        self.last_move = Some((Move::Up, rung));
+        Move::Up
     }
 
     /// After a step of `rung`: the frames are measured again once it settled.
@@ -596,6 +883,21 @@ impl Controller {
         self.forget_frames();
         self.settle = rung.map_or(0.0, |rung| rung.timing().settle);
     }
+}
+
+/// The mean of `times`, those longer than `OUTLIER_RATIO` times the median left out.
+fn mean_without_hitches(times: impl Iterator<Item = f32>) -> Option<f32> {
+    let mut sorted: Vec<f32> = times.collect();
+    if sorted.is_empty() {
+        return None;
+    }
+    sorted.sort_by(f32::total_cmp);
+    let limit = sorted[sorted.len() / 2] * OUTLIER_RATIO;
+    let (sum, count) = sorted
+        .iter()
+        .filter(|&&time| time <= limit)
+        .fold((0.0, 0), |(sum, count), time| (sum + time, count + 1));
+    (count > 0).then(|| sum / count as f32)
 }
 
 impl RungTiming {
@@ -617,8 +919,6 @@ pub struct AdaptiveQuality {
     made_of: Option<(VideoQuality, LadderContext)>,
     /// The budget of the last frame measured, for the debug overlay.
     pub budget: Option<Budget>,
-    /// The last move, and the rung it moved.
-    pub last_move: Option<(Move, Rung)>,
 }
 
 impl AdaptiveQuality {
@@ -632,11 +932,20 @@ impl AdaptiveQuality {
         self.ladder.len().saturating_sub(1)
     }
 
+    /// Whether anything is drawn lower than the ceiling.
+    pub fn lowered(&self) -> bool {
+        self.controller.lowered()
+    }
+
     /// What is drawn at the step the controller stands on, once a ladder was made.
-    pub fn quality(&self) -> Option<&VideoQuality> {
-        self.ladder
-            .get(self.controller.level())
-            .map(|step| &step.quality)
+    pub fn quality(&self) -> Option<VideoQuality> {
+        let step = self.ladder.get(self.controller.level())?;
+        let context = self.made_of.map(|(_, context)| context).unwrap_or_default();
+        Some(lower_distance(
+            &step.quality,
+            self.controller.distance_steps(),
+            context,
+        ))
     }
 
     /// Whether the ladder must be made again for `ceiling` in `context`.
@@ -653,31 +962,20 @@ impl AdaptiveQuality {
         if let Some((before, _)) = &self.made_of {
             if !before.same_adapted(ceiling) {
                 self.controller.reset(CHANGE_SECS);
-                self.last_move = None;
             }
         }
         if ceiling.graphics.target_fps == TargetFps::Off {
             self.controller.reset(0.0);
-            self.last_move = None;
         }
         self.ladder = ladder(ceiling, context);
         self.made_of = Some((*ceiling, context));
-        self.controller.clamp(self.ladder.len());
+        self.controller.clamp(&self.ladder);
     }
 
     /// Counts a frame of `dt` seconds against `budget`.
     pub fn tick(&mut self, dt: f32, budget: Budget) -> Option<Move> {
         self.budget = Some(budget);
-        let moved = self.controller.tick(dt, budget, &self.ladder)?;
-        // Down, the rung of the step reached; up, the rung of the step left
-        let rung = match moved {
-            Move::Down => self.ladder[self.level()].rung,
-            Move::Up => self.ladder[self.level() + 1].rung,
-        };
-        if let Some(rung) = rung {
-            self.last_move = Some((moved, rung));
-        }
-        Some(moved)
+        self.controller.tick(dt, budget, &self.ladder)
     }
 }
 
@@ -688,7 +986,9 @@ pub fn adaptive_quality_plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                adapt_quality_system.run_if(in_state(GameState::Game)),
+                (adapt_quality_system, tell_the_player_system)
+                    .chain()
+                    .run_if(in_state(GameState::Game)),
                 apply_video_quality_system,
             )
                 .chain()
@@ -697,17 +997,14 @@ pub fn adaptive_quality_plugin(app: &mut App) {
         // The first chunks load and mesh: not measured
         .add_systems(
             OnEnter(GameState::Game),
-            |mut adaptive: ResMut<AdaptiveQuality>| {
-                adaptive.controller.reset(WARMUP_SECS);
-                adaptive.last_move = None;
-            },
+            |mut adaptive: ResMut<AdaptiveQuality>| adaptive.controller.reset(WARMUP_SECS),
         )
         // The menus and the next world start from the ceiling
         .add_systems(
             OnExit(GameState::Game),
             |mut adaptive: ResMut<AdaptiveQuality>| {
                 adaptive.controller.reset(0.0);
-                adaptive.last_move = None;
+                timing::want_gpu_time(false);
             },
         );
 }
@@ -764,8 +1061,11 @@ pub fn adapt_quality_system(
         Option<Res<ServerRenderDistanceLimit>>,
     ),
     mut adaptive: ResMut<AdaptiveQuality>,
+    mut gpu_frames_read: Local<u32>,
 ) {
-    let Some(fps) = ceiling.graphics.target_fps.fps() else {
+    let fps = ceiling.graphics.target_fps.fps();
+    timing::want_gpu_time(fps.is_some());
+    let Some(fps) = fps else {
         return;
     };
     adaptive.refresh(
@@ -781,12 +1081,53 @@ pub fn adapt_quality_system(
     }
     let refresh = refresh_ms(window.and_then(|(_, on)| on), &monitors);
     let budget = Budget::new(fps, ceiling.graphics.vsync == VerticalSync::On, refresh);
-    if let Some(moved) = adaptive.tick(time.delta_secs(), budget) {
-        let level = adaptive.level();
-        let depth = adaptive.depth();
-        let rung = adaptive.last_move.map_or("", |(_, rung)| rung.name());
-        info!("Target {fps} FPS: a step {moved:?} ({rung}), now {level} of {depth} under the settings");
+    // The GPU's time of the last frame read back, if a new one was
+    if let Some((read, ms)) = timing::last_gpu_ms() {
+        if read != *gpu_frames_read {
+            *gpu_frames_read = read;
+            adaptive.controller.gpu_frame(ms);
+        }
     }
+    if let Some(moved) = adaptive.tick(time.delta_secs(), budget) {
+        let controller = &adaptive.controller;
+        let level = controller.level();
+        let distance = controller.distance_steps();
+        let depth = adaptive.depth();
+        let rung = controller.last_move().map_or("", |(_, rung)| rung.name());
+        let limit = controller.limit();
+        let gpu = controller
+            .smoothed_gpu_ms()
+            .map_or("unknown".to_string(), |ms| format!("{ms:.1} ms"));
+        info!(
+            "Target {fps} FPS: a step {moved:?} ({rung}), now {level} of {depth} under the \
+             settings and {distance} of the render distance; limit {limit:?}, GPU {gpu}"
+        );
+    }
+}
+
+/// Tells the player, the first time in a run for each reason, that the game draws lower than the
+/// settings to hold the target frame rate, and why: a full graphics card, or a slow processor
+/// while the graphics card has room, where only the render distance is lowered.
+fn tell_the_player_system(
+    ceiling: Res<VideoCeiling>,
+    adaptive: Res<AdaptiveQuality>,
+    assets: Option<Res<AssetServer>>,
+    mut told: Local<Vec<Limit>>,
+    mut commands: Commands,
+) {
+    let (Some(fps), Some(limit)) = (
+        ceiling.graphics.target_fps.fps(),
+        adaptive.controller.limit(),
+    ) else {
+        return;
+    };
+    if !adaptive.lowered() || told.contains(&limit) {
+        return;
+    }
+    told.push(limit);
+    let font = assets.map_or_else(Handle::default, |assets| assets.load(FONT_PATH));
+    let text = trf(limit.toast_key(), &[("fps", &fps)]);
+    show_toast(&mut commands, &text, ToastKind::Info, font);
 }
 
 /// Draws the ceiling lowered by the steps of the controller: writes into `GraphicsSettings`,
@@ -812,7 +1153,7 @@ pub fn apply_video_quality_system(
     if adaptive.stale(&ceiling, context) {
         adaptive.refresh(&ceiling, context);
     }
-    let mut now = adaptive.quality().copied().unwrap_or(ceiling.0);
+    let mut now = adaptive.quality().unwrap_or(ceiling.0);
     if let Some(cap) = guard.and_then(|guard| guard.cap) {
         now.render_distance.distance = now.render_distance.distance.min(cap);
     }
@@ -1201,6 +1542,207 @@ mod tests {
         assert!((controller.level() as isize - held as isize).abs() <= 1);
     }
 
+    /// Runs `controller` for `seconds` of frames of `frame_ms`, the GPU's time of each `gpu_ms`
+    /// (`None` where it is not measured), and returns its moves and the rung each moved. `each`
+    /// sees the controller after every frame.
+    fn run_measured(
+        controller: &mut Controller,
+        steps: &[Step],
+        seconds: f32,
+        frame_ms: impl Fn(&Controller) -> f32,
+        gpu_ms: impl Fn(&Controller) -> Option<f32>,
+        mut each: impl FnMut(&Controller),
+    ) -> Vec<(Move, Rung)> {
+        let mut moves = Vec::new();
+        let mut elapsed = 0.0;
+        while elapsed < seconds {
+            let dt = frame_ms(controller) / 1000.0;
+            elapsed += dt;
+            if let Some(gpu) = gpu_ms(controller) {
+                controller.gpu_frame(gpu);
+            }
+            if let Some(moved) = controller.tick(dt, AT_60, steps) {
+                moves.push((moved, controller.last_move().unwrap().1));
+            }
+            each(controller);
+        }
+        moves
+    }
+
+    /// Frames slower than the target, from the processor: the GPU's time far under it.
+    const CPU_BOUND_MS: f32 = 1000.0 / 60.0 * (DOWN_RATIO + SEVERE_RATIO) / 2.0;
+    const IDLE_GPU_MS: f32 = 1000.0 / 60.0 * GPU_ROOM_RATIO / 2.0;
+
+    #[test]
+    fn a_slow_processor_never_lowers_the_picture_while_the_gpu_has_room() {
+        let steps = ladder(&high(), NO_CONTEXT);
+        // The GPU not measured: the picture is lowered, as it always was
+        let mut blind = Controller::default();
+        let moves = run_measured(&mut blind, &steps, 30.0, |_| CPU_BOUND_MS, |_| None, |_| ());
+        assert!(
+            moves.iter().any(|&(_, rung)| rung != Rung::RenderDistance),
+            "{moves:?}"
+        );
+        assert_eq!(blind.limit(), Some(Limit::Unknown));
+
+        // Measured and idle: only the render distance moves, and never the picture
+        let mut controller = Controller::default();
+        let moves = run_measured(
+            &mut controller,
+            &steps,
+            600.0,
+            |_| CPU_BOUND_MS,
+            |_| Some(IDLE_GPU_MS),
+            |controller| assert_eq!(controller.level(), 0),
+        );
+        assert!(!moves.is_empty());
+        assert!(
+            moves.iter().all(|&(_, rung)| rung == Rung::RenderDistance),
+            "{moves:?}"
+        );
+        assert_eq!(controller.limit(), Some(Limit::Cpu));
+    }
+
+    #[test]
+    fn a_shorter_render_distance_is_kept_only_while_it_makes_the_frames_faster() {
+        let steps = ladder(&high(), NO_CONTEXT);
+        let target = AT_60.target_ms;
+        // Each step of the distance spares a tenth of the target: it goes down until they hold
+        let helps = |controller: &Controller| {
+            CPU_BOUND_MS + target * 0.2 - target * 0.1 * controller.distance_steps() as f32
+        };
+        let mut controller = Controller::default();
+        run_measured(
+            &mut controller,
+            &steps,
+            300.0,
+            helps,
+            |_| Some(IDLE_GPU_MS),
+            |_| (),
+        );
+        assert!(controller.distance_steps() > 1);
+        assert!(helps(&controller) <= target * DOWN_RATIO);
+        assert_eq!(controller.level(), 0);
+
+        // Steps that spare nothing are taken back, and tried ever more rarely
+        let mut controller = Controller::default();
+        let mut most = 0;
+        let moves = run_measured(
+            &mut controller,
+            &steps,
+            1800.0,
+            |_| CPU_BOUND_MS,
+            |_| Some(IDLE_GPU_MS),
+            |controller| most = most.max(controller.distance_steps()),
+        );
+        assert_eq!(most, 1, "one step at most, taken back");
+        let tries = moves
+            .iter()
+            .filter(|&&(moved, _)| moved == Move::Down)
+            .count();
+        let steady_tries = (1800.0 / NO_GAIN_HOLD_SECS) as usize;
+        assert!(tries < steady_tries / 2, "{tries} tries in 30 minutes");
+    }
+
+    #[test]
+    fn a_full_gpu_lowers_the_picture_as_when_it_is_not_measured() {
+        let steps = ladder(&high(), NO_CONTEXT);
+        // The GPU's time is the frame's: the GPU is the limit
+        let gpu = gpu(steps.len(), 8.0, 40.0);
+        let frame = |controller: &Controller| gpu(controller.level());
+        let mut measured = Controller::default();
+        let with_gpu = run_measured(
+            &mut measured,
+            &steps,
+            300.0,
+            frame,
+            |controller| Some(frame(controller)),
+            |_| (),
+        );
+        let mut blind = Controller::default();
+        let without = run_measured(&mut blind, &steps, 300.0, frame, |_| None, |_| ());
+        assert!(measured.level() > 0);
+        assert!(with_gpu
+            .iter()
+            .any(|&(moved, rung)| moved == Move::Down && rung != Rung::RenderDistance));
+        assert_eq!(with_gpu, without);
+        assert_eq!(measured.level(), blind.level());
+        assert_eq!(measured.distance_steps(), 0);
+        assert_eq!(measured.limit(), Some(Limit::Gpu));
+    }
+
+    #[test]
+    fn the_picture_comes_back_once_the_gpu_has_room_however_slow_the_frames() {
+        let ceiling = high();
+        let steps = ladder(&ceiling, NO_CONTEXT);
+        // At the bottom, lowered while the GPU was the limit; now the processor holds the frames
+        let mut controller = Controller {
+            level: steps.len() - 1,
+            ..Controller::default()
+        };
+        let distance = |controller: &Controller| {
+            lower_distance(
+                &steps[controller.level()].quality,
+                controller.distance_steps(),
+                NO_CONTEXT,
+            )
+            .render_distance
+        };
+        let bottom = distance(&controller);
+        let moves = run_measured(
+            &mut controller,
+            &steps,
+            1200.0,
+            |_| CPU_BOUND_MS,
+            |_| Some(IDLE_GPU_MS),
+            // The render distance stays: it spares the processor
+            |controller| assert_eq!(distance(controller), bottom),
+        );
+        assert!(
+            moves.iter().all(|&(moved, _)| moved == Move::Up),
+            "{moves:?}"
+        );
+        assert_eq!(controller.level(), 0);
+        assert_eq!(
+            lower_distance(&steps[0].quality, controller.distance_steps(), NO_CONTEXT).graphics,
+            ceiling.graphics
+        );
+    }
+
+    #[test]
+    fn a_step_of_the_picture_that_fills_the_gpu_is_taken_back_and_tried_ever_more_rarely() {
+        let steps = ladder(&high(), NO_CONTEXT);
+        let target = AT_60.target_ms;
+        // Under `held` the GPU has room; one step up and it is the limit. The processor holds
+        // the frames all along
+        let held = steps.len() / 2;
+        let gpu_ms = move |controller: &Controller| {
+            Some(if controller.level() >= held {
+                target * GPU_ROOM_RATIO * 0.9
+            } else {
+                target * (GPU_LIMIT_RATIO + 1.0) / 2.0
+            })
+        };
+        let mut controller = Controller {
+            level: held,
+            ..Controller::default()
+        };
+        let moves = run_measured(
+            &mut controller,
+            &steps,
+            1800.0,
+            |_| CPU_BOUND_MS,
+            gpu_ms,
+            |controller| assert!(controller.level() + 1 >= held, "{}", controller.level()),
+        );
+        let tries = moves
+            .iter()
+            .filter(|&&(moved, rung)| moved == Move::Up && rung != Rung::RenderDistance)
+            .count();
+        assert!((1..=12).contains(&tries), "{tries} tries in 30 minutes");
+        assert_eq!(controller.backoff(), MAX_BACKOFF);
+    }
+
     #[test]
     fn with_the_vertical_sync_a_step_up_is_tried_and_taken_back_ever_more_rarely() {
         let steps = ladder(&high(), NO_CONTEXT);
@@ -1309,6 +1851,22 @@ mod tests {
             assert_eq!(drawn(&app), steps[level].quality, "{level}");
             assert_eq!(app.world().resource::<VideoCeiling>().0, ceiling);
         }
+    }
+
+    #[test]
+    fn steps_of_the_render_distance_alone_keep_the_picture() {
+        let ceiling = high();
+        let mut app = app(ceiling);
+        app.world_mut()
+            .resource_mut::<AdaptiveQuality>()
+            .controller
+            .distance_steps = 2;
+        app.update();
+        let drawn = drawn(&app);
+        assert_eq!(drawn.graphics, ceiling.graphics);
+        assert_eq!(drawn.clouds, ceiling.clouds);
+        assert!(drawn.render_distance.distance < ceiling.render_distance.distance);
+        assert_eq!(app.world().resource::<VideoCeiling>().0, ceiling);
     }
 
     #[test]

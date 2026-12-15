@@ -30,6 +30,7 @@ use crate::ui::widgets::segmented::{
 };
 use crate::ui::widgets::slider::{spawn_slider, SliderField, SliderScale, LABEL_WIDTH};
 use crate::web::IS_WEB;
+use crate::world::adaptive_quality::Limit;
 use crate::world::clouds::mesh::CloudStyle;
 use crate::world::shaders::cannot_draw_the_sky;
 use crate::world::video_memory::Guard;
@@ -1003,13 +1004,13 @@ pub(super) fn show_render_distance_note(
 }
 
 /// What the note under the target frame rate says: what it does, and, while it draws lower than
-/// the settings `lowered` to hold `target`, that it does.
-fn target_fps_note(target: TargetFps, lowered: bool) -> String {
-    match target.fps() {
-        Some(fps) if lowered => format!(
+/// the settings to hold `target`, that it does and what held the frames back (`lowered`).
+fn target_fps_note(target: TargetFps, lowered: Option<Limit>) -> String {
+    match (target.fps(), lowered) {
+        (Some(fps), Some(limit)) => format!(
             "{} {}",
             tr("video.target_fps.note"),
-            trf("video.target_fps.lowered", &[("fps", &fps)])
+            trf(limit.lowered_key(), &[("fps", &fps)])
         ),
         _ => tr("video.target_fps.note").to_string(),
     }
@@ -1041,7 +1042,9 @@ pub(super) fn show_target_fps_note(
     adaptive: Option<Res<AdaptiveQuality>>,
     mut notes: Query<&mut Text, With<TargetFpsNote>>,
 ) {
-    let lowered = adaptive.is_some_and(|adaptive| adaptive.level() > 0);
+    let lowered = adaptive
+        .filter(|adaptive| adaptive.lowered())
+        .map(|adaptive| adaptive.controller.limit().unwrap_or(Limit::Unknown));
     let note = target_fps_note(ceiling.graphics.target_fps, lowered);
     for mut text in &mut notes {
         if text.0 != note {
@@ -1117,14 +1120,19 @@ mod tests {
             TargetFps::ALL.map(target_fps_label),
             ["Off", "30", "45", "60", "90", "120"]
         );
-        let plain = target_fps_note(TargetFps::Fps60, false);
+        let plain = target_fps_note(TargetFps::Fps60, None);
         assert_eq!(plain, tr("video.target_fps.note"));
-        assert_eq!(target_fps_note(TargetFps::Off, true), plain);
-        let lowered = target_fps_note(TargetFps::Fps60, true);
-        assert!(
-            lowered.starts_with(&plain) && lowered.contains("60"),
-            "{lowered}"
-        );
+        assert_eq!(target_fps_note(TargetFps::Off, Some(Limit::Gpu)), plain);
+        // Each reason says it lowers, and the reasons say different things
+        let notes = [Limit::Gpu, Limit::Cpu, Limit::Unknown]
+            .map(|limit| target_fps_note(TargetFps::Fps60, Some(limit)));
+        for lowered in &notes {
+            assert!(
+                lowered.starts_with(&plain) && lowered.contains("60"),
+                "{lowered}"
+            );
+        }
+        assert!(notes[0] != notes[1] && notes[1] != notes[2] && notes[0] != notes[2]);
     }
 
     #[test]
