@@ -66,6 +66,8 @@ pub enum Goal {
     ReachY(i32),
     /// Kill a mob of this kind.
     Kill(MobKind),
+    /// Hold `count` of `item`, grown in a field (`Source::Farm`) rather than found.
+    Farm { item: ItemId, count: u32 },
 }
 
 impl fmt::Display for Goal {
@@ -74,6 +76,7 @@ impl fmt::Display for Goal {
             Goal::Have { item, count } => write!(f, "have {count} {}", item.name()),
             Goal::ReachY(y) => write!(f, "reach y {y}"),
             Goal::Kill(mob) => write!(f, "kill a {}", mob.name()),
+            Goal::Farm { item, count } => write!(f, "farm {count} {}", item.name()),
         }
     }
 }
@@ -119,6 +122,15 @@ pub enum PlanStep {
     Kill { mob: MobKind },
     /// Take `count` of `item` from the creative inventory.
     Take { item: ItemId, count: u32 },
+    /// Till a field of `cells` cells, plant `seed` there, wait for it to ripen into `ripe` and
+    /// reap it (planting again) until `count` more of `item` are held.
+    Farm {
+        ripe: BlockId,
+        seed: ItemId,
+        item: ItemId,
+        count: u32,
+        cells: u32,
+    },
 }
 
 impl PlanStep {
@@ -157,6 +169,17 @@ impl PlanStep {
             PlanStep::Reach { y } => format!("reach y {y}"),
             PlanStep::Kill { mob } => format!("kill a {}", mob.name()),
             PlanStep::Take { item, count } => format!("take {count} {}", item.name()),
+            PlanStep::Farm {
+                ripe,
+                item,
+                count,
+                cells,
+                ..
+            } => format!(
+                "farm {count} {} from a field of {cells} {}",
+                item.name(),
+                ripe.name().unwrap_or("?")
+            ),
         }
     }
 
@@ -165,7 +188,8 @@ impl PlanStep {
         match self {
             PlanStep::Gather { item, count, .. }
             | PlanStep::Hunt { item, count, .. }
-            | PlanStep::Take { item, count } => Some((*item, *count)),
+            | PlanStep::Take { item, count }
+            | PlanStep::Farm { item, count, .. } => Some((*item, *count)),
             PlanStep::Craft { recipe, times, .. } => recipe_view(*recipe)
                 .map(|recipe| (recipe.output.item_id, recipe.output.nb * *times)),
             PlanStep::Smelt { output, count, .. } => Some((*output, *count)),
@@ -313,6 +337,7 @@ pub fn plan(goal: Goal, state: &PlanState) -> Result<Plan, PlanError> {
         state: state.clone(),
         steps: Vec::new(),
         making: Vec::new(),
+        no_farm: false,
     };
     match goal {
         Goal::Have { item, count } if state.game_mode == GameMode::Creative => {
@@ -325,6 +350,29 @@ pub fn plan(goal: Goal, state: &PlanState) -> Result<Plan, PlanError> {
             }
         }
         Goal::Have { item, count } => planner.obtain(item, count)?,
+        Goal::Farm { item, count } => {
+            let lacking = count.saturating_sub(state.count(item));
+            let field = estimates
+                .sources
+                .get(&item)
+                .into_iter()
+                .flatten()
+                .copied()
+                .filter(|source| matches!(source, Source::Farm { .. }))
+                .min_by(|a, b| {
+                    estimates
+                        .source_cost(*a)
+                        .total_cmp(&estimates.source_cost(*b))
+                })
+                .ok_or(PlanError::Unsupported(format!(
+                    "{} grows in no field",
+                    item.name()
+                )))?;
+            if lacking > 0 {
+                planner.making.push(item);
+                planner.expand(item, lacking, field)?;
+            }
+        }
         Goal::ReachY(y) => planner.steps.push(PlanStep::Reach { y }),
         Goal::Kill(mob) => {
             // a hostile is met with a sword if one can be had
@@ -391,7 +439,62 @@ enum Source {
     Smelt(ItemId),
     /// Kill `mob`, which drops `per_kill` of the item on average.
     Hunt { mob: MobKind, per_kill: f32 },
+    /// Grow `seed` in a field until it ripens into `ripe`, which drops `per_harvest` of the
+    /// item when reaped.
+    Farm {
+        ripe: BlockId,
+        seed: ItemId,
+        per_harvest: f32,
+    },
 }
+
+/// A crop a body grows: the item planted, the sprout it plants, and the ripe stage reaped, with
+/// the stages between them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Crop {
+    pub seed: ItemId,
+    pub sprout: BlockId,
+    pub ripe: BlockId,
+    pub stages: u32,
+}
+
+/// The crops of the content: every item that plants a block growing, stage after stage
+/// (`growth::next_stage`), into one that is reaped back to it (`growth::reaped`).
+pub fn crops() -> Vec<Crop> {
+    use shared::world::growth::{next_stage, reaped};
+    ItemId::all()
+        .filter_map(|seed| {
+            let shared::world::ItemType::Block(sprout) = seed.get_default_type() else {
+                return None;
+            };
+            let mut ripe = sprout;
+            let mut stages = 0;
+            while let Some(next) = next_stage(ripe) {
+                ripe = next;
+                stages += 1;
+                if stages > 16 {
+                    return None;
+                }
+            }
+            (stages > 0 && reaped(ripe) == Some(sprout)).then_some(Crop {
+                seed,
+                sprout,
+                ripe,
+                stages,
+            })
+        })
+        .collect()
+}
+
+/// The tool that tills the ground for a field.
+pub const HOE: RequiredTool = RequiredTool {
+    kind: ToolKind::Hoe,
+    level: 0,
+};
+/// The most cells of a field a body tills for one step.
+pub const FIELD: u32 = 9;
+/// What waiting for a field to ripen costs, against breaking a block: the minutes it takes.
+const FARM_COST: f32 = 60.0;
 
 /// The blocks a world makes by itself, and the heights of those found only at some: the grounds
 /// of the biomes, their trees and plants, the rock and the ores.
@@ -425,6 +528,9 @@ fn natural_blocks() -> HashMap<BlockId, Option<(i32, i32)>> {
         for plant in &biome.flora.plants {
             surface(plant.block);
         }
+        if biome.flora.tall_grass.heart > 0.0 || biome.flora.tall_grass.edge > 0.0 {
+            surface(BlockId::TallGrass);
+        }
     }
     for ore in &ORES {
         blocks.insert(ore.block, Some((ore.lowest, ore.highest)));
@@ -444,6 +550,9 @@ fn surface_blocks() -> BTreeSet<BlockId> {
         blocks.insert(biome.ground.surface);
         blocks.extend(biome.ground.patches.iter().map(|patch| patch.surface));
         blocks.extend(biome.flora.plants.iter().map(|plant| plant.block));
+        if biome.flora.tall_grass.heart > 0.0 || biome.flora.tall_grass.edge > 0.0 {
+            blocks.insert(BlockId::TallGrass);
+        }
     }
     blocks
 }
@@ -507,6 +616,25 @@ impl Estimates {
                     .entry(item)
                     .or_default()
                     .push(Source::Gather { block, per_break });
+            }
+        }
+        // the crops, grown in a field
+        for crop in crops() {
+            let table = crop.ripe.get_drop_table();
+            let total: u32 = table.iter().map(|(chance, ..)| chance).sum();
+            if total == 0 {
+                continue;
+            }
+            let mut per_item: BTreeMap<ItemId, f32> = BTreeMap::new();
+            for (chance, item, nb) in &table {
+                *per_item.entry(*item).or_insert(0.0) += (*chance * *nb) as f32 / total as f32;
+            }
+            for (item, per_harvest) in per_item {
+                sources.entry(item).or_default().push(Source::Farm {
+                    ripe: crop.ripe,
+                    seed: crop.seed,
+                    per_harvest,
+                });
             }
         }
         // the animals of the herds
@@ -623,6 +751,20 @@ impl Estimates {
                     + self.cost(ItemId::Furnace) * STATION_SHARE
             }
             Source::Hunt { per_kill, .. } => HUNT_COST / per_kill.max(f32::EPSILON),
+            Source::Farm {
+                seed, per_harvest, ..
+            } => {
+                let hoe = self
+                    .cheapest_tool(HOE)
+                    .map_or(f32::INFINITY, |(_, tool)| tool * TOOL_SHARE);
+                // a seed planted once gives a harvest after harvest
+                let seed = if self.cost(seed).is_finite() {
+                    self.cost(seed) * STATION_SHARE
+                } else {
+                    f32::INFINITY
+                };
+                (FARM_COST + hoe + seed) / per_harvest.max(f32::EPSILON)
+            }
         }
     }
 
@@ -692,7 +834,7 @@ impl Estimates {
                 })
             }),
             Some(Source::Smelt(input)) => self.is_deep(*input, seen),
-            Some(Source::Hunt { .. }) | None => false,
+            Some(Source::Hunt { .. } | Source::Farm { .. }) | None => false,
         }
     }
 
@@ -717,6 +859,8 @@ struct Planner<'a> {
     steps: Vec<PlanStep>,
     /// The items being made, from the goal down: one met again is a cycle.
     making: Vec<ItemId>,
+    /// Whether the items are had otherwise than from a field: the seeds of a field.
+    no_farm: bool,
 }
 
 impl Planner<'_> {
@@ -730,7 +874,10 @@ impl Planner<'_> {
         if self.making.contains(&item) || self.making.len() >= DEEPEST {
             return Err(PlanError::Cycle(item));
         }
-        let sources = self.estimates.ranked(item);
+        let mut sources = self.estimates.ranked(item);
+        if self.no_farm {
+            sources.retain(|source| !matches!(source, Source::Farm { .. }));
+        }
         if sources.is_empty() {
             return Err(PlanError::NoSource(item));
         }
@@ -773,6 +920,36 @@ impl Planner<'_> {
                     count,
                     breaks,
                     tool: block.get_required_tool(),
+                });
+                self.state.add(item, count);
+            }
+            Source::Farm {
+                ripe,
+                seed,
+                per_harvest,
+            } => {
+                self.ensure_tool(HOE)?;
+                self.go_up_if_underground();
+                let cells = (count as f32 / per_harvest.max(f32::EPSILON))
+                    .ceil()
+                    .clamp(1.0, FIELD as f32) as u32;
+                // the seeds come from elsewhere than a field; a crop that is its own seed (rye)
+                // is had once first, from where it grows wild
+                let own = (seed == item).then(|| self.making.pop()).flatten();
+                let was = std::mem::replace(&mut self.no_farm, true);
+                let got = self.obtain(seed, cells);
+                self.no_farm = was;
+                self.making.extend(own);
+                got?;
+                self.state.take(seed, cells);
+                // the seeds planted come back with the harvest
+                let count = if seed == item { count + cells } else { count };
+                self.steps.push(PlanStep::Farm {
+                    ripe,
+                    seed,
+                    item,
+                    count,
+                    cells,
                 });
                 self.state.add(item, count);
             }
@@ -1061,9 +1238,48 @@ mod tests {
                 }
                 PlanStep::Reach { y } => state.y = *y,
                 PlanStep::Kill { .. } => {}
+                PlanStep::Farm {
+                    seed,
+                    item,
+                    count,
+                    cells,
+                    ..
+                } => {
+                    assert!(state.has_tool(HOE), "step {index}: no hoe to till");
+                    assert!(
+                        state.count(*seed) >= *cells,
+                        "step {index}: {cells} cells and fewer seeds"
+                    );
+                    state.take(*seed, *cells);
+                    state.add(*item, *count);
+                }
             }
         }
         state
+    }
+
+    /// The bug caught: a crop of the content no plan could grow (its seeds or the hoe never
+    /// planned, a crop that is its own seed taken for a cycle). For every crop, a field of it
+    /// is planned from an empty inventory, its steps each using only what the steps before gave.
+    #[test]
+    fn every_crop_of_the_content_is_farmed_from_nothing() {
+        let crops = crops();
+        assert!(!crops.is_empty(), "the content has crops");
+        for crop in crops {
+            let (_, item, _) = crop.ripe.get_drop_table()[0];
+            let goal = Goal::Farm { item, count: 4 };
+            let state = empty();
+            let plan = plan(goal, &state).unwrap_or_else(|why| panic!("{goal}: {why}"));
+            assert!(
+                plan.steps
+                    .iter()
+                    .any(|step| matches!(step, PlanStep::Farm { .. })),
+                "{goal}: no field in {:?}",
+                plan.steps
+            );
+            let after = play(&state, &plan);
+            assert!(after.count(item) >= 4, "{goal}: not enough grown");
+        }
     }
 
     fn empty() -> PlanState {

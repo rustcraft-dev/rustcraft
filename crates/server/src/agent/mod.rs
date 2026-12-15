@@ -1810,6 +1810,7 @@ fn body_request(
         count,
         reach_y,
         kill,
+        farm,
         doctrine,
         wake_me,
     } = request
@@ -1819,6 +1820,7 @@ fn body_request(
             count,
             reach_y,
             kill,
+            farm,
             doctrine,
             wake_me,
         };
@@ -2388,7 +2390,11 @@ pub fn agent_replies_system(
     mut world_map: ResMut<ServerWorldMap>,
     time: Option<Res<ServerTime>>,
     paths: Option<Res<GameFolderPaths>>,
+    generator: Option<Res<crate::world::simulation::LoadedGenerator>>,
 ) {
+    if bridge.bodies.horizon.is_none() {
+        bridge.bodies.horizon = generator.map(|generator| generator.0.terrain().clone());
+    }
     // a call of `propose` waits for the player's choice only so long
     bridge.proposals.expire(Instant::now());
     bridge.box_looks.poll();

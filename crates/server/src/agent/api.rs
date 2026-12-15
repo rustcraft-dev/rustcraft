@@ -409,6 +409,8 @@ pub enum Request {
         #[serde(default)]
         kill: Option<String>,
         #[serde(default)]
+        farm: Option<bool>,
+        #[serde(default)]
         doctrine: Option<super::brain::goal::GoalDoctrine>,
         #[serde(default)]
         wake_me: Option<super::brain::goal::WakeMe>,

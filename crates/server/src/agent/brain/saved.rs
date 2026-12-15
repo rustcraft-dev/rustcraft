@@ -30,6 +30,8 @@ pub enum SavedTask {
         reach_y: Option<i32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         kill: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        farm: Option<bool>,
     },
     /// A build (`body_build`): the blocks it still lays, in order.
     Build { cells: Vec<SavedCell> },
@@ -51,18 +53,28 @@ impl SavedTask {
                 count: Some(count),
                 reach_y: None,
                 kill: None,
+                farm: None,
+            },
+            Goal::Farm { item, count } => Self::Goal {
+                have: Some(item.name()),
+                count: Some(count),
+                reach_y: None,
+                kill: None,
+                farm: Some(true),
             },
             Goal::ReachY(y) => Self::Goal {
                 have: None,
                 count: None,
                 reach_y: Some(y),
                 kill: None,
+                farm: None,
             },
             Goal::Kill(mob) => Self::Goal {
                 have: None,
                 count: None,
                 reach_y: None,
                 kill: Some(mob.name().to_string()),
+                farm: None,
             },
         }
     }
@@ -75,11 +87,13 @@ impl SavedTask {
                 count,
                 reach_y,
                 kill,
+                farm,
             } => Some(GoalOrder {
                 have: have.clone(),
                 count: *count,
                 reach_y: *reach_y,
                 kill: kill.clone(),
+                farm: *farm,
                 ..Default::default()
             }),
             Self::Build { .. } => None,

@@ -127,7 +127,8 @@ pub struct BotOrders {
     /// lay it so against, looking so, is aimed at, and it clicks only then; none lays it as
     /// it comes.
     pub place_turned: Option<shared::world::BlockData>,
-    /// Whether it jumps each time it stands on the ground.
+    /// Whether it jumps each time it stands on the ground; in a liquid it holds the key, and
+    /// swims up (its head out of the water, it swims along the surface).
     pub jump: bool,
     /// Whether it sneaks.
     pub sneak: bool,
@@ -944,7 +945,11 @@ pub(crate) fn input_of(
     let mut right = false;
     let look_point = if let Some(cell) = orders.mine {
         let at = centre(cell);
-        left = is_solid(chunks, cell) && eyes.distance(at) <= BLOCK_REACH;
+        // a block with no box (a crop, tall grass) is broken too, never a liquid
+        let breakable = chunks.get_block(cell).is_some_and(|block| {
+            block.id.get_visibility() != shared::world::BlockTransparency::Liquid
+        });
+        left = breakable && eyes.distance(at) <= BLOCK_REACH;
         Some(at)
     } else if let Some(cell) = orders.place {
         let aim = place_aim(chunks, cell, eyes, orders.place_turned.as_ref());
@@ -1054,7 +1059,10 @@ pub(crate) fn input_of(
         // the keys let go
         bot.hand.keys(&style, 0.0, 0.0, false);
     }
-    if (jump || fidget.jump) && player.on_ground {
+    // in a liquid the key is held, not pressed on landing: a swimmer rises with it
+    let in_liquid =
+        shared::players::collision::is_player_in_liquid(&player.position, player, chunks);
+    if (jump || fidget.jump) && (player.on_ground || (jump && in_liquid)) {
         inputs.insert(NetworkAction::JumpOrFlyUp);
     }
     if sneak {

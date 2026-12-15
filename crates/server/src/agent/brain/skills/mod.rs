@@ -9,12 +9,15 @@
 //! never opens a cell onto lava or water, and sees only the blocks open to the air (no sight
 //! through walls).
 
+pub mod breed;
 pub mod cave;
 pub mod craft;
+pub mod farm;
 pub mod gather;
 pub mod home;
 pub mod hunt;
 pub mod stairs;
+pub mod trade;
 
 #[cfg(test)]
 pub(crate) mod tests;

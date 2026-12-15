@@ -16,6 +16,10 @@
 //!    up where it was.
 //! 5. Eat: hungry and nothing to do, or very hungry.
 //!
+//! In the water a body fights nothing: a grab there drags it under (the Drowner's). It swims
+//! away at the surface from what hunts it, on toward where its task went when it can, and on
+//! land it never runs after a hostile that keeps to the water.
+//!
 //! What a hostile does is read from the content (`MobKind::hunt`, `MobKind::strike`) and from
 //! what it does (whom it hunts, how near it comes), never from a list of kinds. The sight is
 //! honest in survival: a hostile behind a wall is not seen. A body never strikes a player, a
@@ -191,6 +195,9 @@ pub struct Instincts {
     /// Whether it went up its pillar before a pack: healed, it still waits for the pack to go
     /// (coming down into it, it would be worn down again and again).
     from_pack: bool,
+    /// Where the task last walked to: a body fleeing in the water swims on that way when it
+    /// can, rather than back where it came from.
+    pub way: Option<Vec3>,
 }
 
 /// A hostile a body sees.
@@ -239,6 +246,7 @@ impl Instincts {
                 return Played {
                     orders: BotOrders::default(),
                     actions,
+                    trades: Vec::new(),
                 };
             }
         }
@@ -248,6 +256,7 @@ impl Instincts {
             return Played {
                 orders,
                 actions: Vec::new(),
+                trades: Vec::new(),
             };
         }
         if self.on_pillar(player) {
@@ -272,6 +281,7 @@ impl Instincts {
                 ..Default::default()
             },
             actions: Vec::new(),
+            trades: Vec::new(),
         }
     }
 
@@ -287,6 +297,7 @@ impl Instincts {
                 ..Default::default()
             },
             actions: Vec::new(),
+            trades: Vec::new(),
         }
     }
 
@@ -316,10 +327,17 @@ impl Instincts {
             self.eating = None;
             return Reaction::Nothing;
         }
+        let chunks = &ctx.world_map.chunks;
+        let wet = swims(chunks, player);
         let foes = seen_foes(ctx, player, doctrine);
-        let threats: Vec<&Foe> = foes
+        // on land, what keeps to the water is no fight: it is stepped away from, never chased
+        let (threats, from_water): (Vec<&Foe>, Vec<&Foe>) = foes
             .iter()
             .filter(|foe| foe.hunting && is_threat(foe, doctrine))
+            .partition(|foe| wet || !in_water(chunks, foe.mob.position));
+        let foes: Vec<&Foe> = foes
+            .iter()
+            .filter(|foe| wet || !in_water(chunks, foe.mob.position))
             .collect();
 
         // a fight that ended
@@ -342,12 +360,27 @@ impl Instincts {
         // 1. survive
         let danger = foes
             .iter()
+            .copied()
             .filter(|foe| foe.distance <= DANGER)
             .min_by(|a, b| a.distance.total_cmp(&b.distance));
         let pack = threats.len() >= PACK;
         let pack_retreat = (doctrine.retreat + RECOVERY).min(MAX_HEALTH - 1);
         let low = player.health <= doctrine.retreat || (pack && player.health <= pack_retreat);
+        // in the water: no pillar, no fight; away at the surface
+        if wet && doctrine.posture != Posture::Ignore {
+            if let Some(foe) = threats
+                .iter()
+                .copied()
+                .min_by(|a, b| a.distance.total_cmp(&b.distance))
+            {
+                self.eating = None;
+                return Reaction::Act(swim_away(player, foe.mob.position, self.way));
+            }
+        }
         if let (true, Some(foe)) = (low, danger) {
+            if wet {
+                return Reaction::Act(swim_away(player, foe.mob.position, self.way));
+            }
             self.from_pack |= pack;
             // a meal begun up the pillar goes on there
             if !self.on_pillar(player) {
@@ -375,6 +408,10 @@ impl Instincts {
             self.up_to_heal = false;
             self.descending = false;
             self.from_pack = false;
+        }
+        // a grab from the water within its reach: a step back from the edge
+        if let Some(foe) = from_water.iter().find(|foe| within_its_reach(foe, player)) {
+            return Reaction::Act(flee(player, foe.mob.position));
         }
         if !threats.is_empty() && doctrine.posture == Posture::Flee {
             let nearest = nearest(&threats);
@@ -412,11 +449,16 @@ impl Instincts {
             }
         }
         if doctrine.posture == Posture::Defend {
-            if let Some(foe) = foes.iter().min_by(|a, b| a.distance.total_cmp(&b.distance)) {
+            if let Some(foe) = foes
+                .iter()
+                .copied()
+                .min_by(|a, b| a.distance.total_cmp(&b.distance))
+            {
                 if let Some(actions) = weapon_to_hotbar(player, doctrine) {
                     return Reaction::Act(Played {
                         orders: BotOrders::default(),
                         actions,
+                        trades: Vec::new(),
                     });
                 }
                 return Reaction::Glance(foe.mob.position);
@@ -517,6 +559,7 @@ impl Instincts {
                     ..Default::default()
                 },
                 actions: Vec::new(),
+                trades: Vec::new(),
             });
         }
         let slot = food_slot(player)?;
@@ -527,6 +570,7 @@ impl Instincts {
                     slot,
                     hotbar: FOOD_SLOT,
                 }],
+                trades: Vec::new(),
             });
         }
         self.eating = Some((EAT_TICKS, player.food));
@@ -537,6 +581,7 @@ impl Instincts {
                 ..Default::default()
             },
             actions: Vec::new(),
+            trades: Vec::new(),
         })
     }
 }
@@ -749,6 +794,48 @@ fn block_slot(player: &Player) -> Option<u32> {
     })
 }
 
+/// Whether the body of `player` is in a liquid: it swims.
+pub(crate) fn swims(chunks: &ChunkMap, player: &Player) -> bool {
+    shared::players::collision::is_player_in_liquid(&player.position, player, chunks)
+}
+
+/// Whether the cell of `at` holds a liquid.
+fn in_water(chunks: &ChunkMap, at: Vec3) -> bool {
+    super::skills::is_liquid(chunks, at.floor().as_ivec3())
+}
+
+/// Whether `foe` is near enough to `player` to strike it, give or take a step.
+fn within_its_reach(foe: &Foe, player: &Player) -> bool {
+    let reach = foe.mob.kind.strike().map_or(0.0, |strike| strike.reach);
+    foe.mob.position.distance(player.position) <= reach + 1.5
+}
+
+/// The orders of a body that swims away from `from` (its pilot swims at the surface, faster
+/// than what hunts it there): on along `way`, where its task went, when that does not lead
+/// toward `from`; across it otherwise, on the side of `way`.
+fn swim_away(player: &Player, from: Vec3, way: Option<Vec3>) -> Played {
+    let away = (player.position - from).with_y(0.0).normalize_or(Vec3::X);
+    let heading = match way.map(|way| (way - player.position).with_y(0.0).normalize_or_zero()) {
+        Some(on) if on != Vec3::ZERO && on.dot(away) >= -0.2 => (on + away).normalize_or(away),
+        Some(on) if on != Vec3::ZERO => {
+            let side = Vec3::new(-away.z, 0.0, away.x);
+            let side = if side.dot(on) >= 0.0 { side } else { -side };
+            (side * 2.0 + away).normalize_or(away)
+        }
+        _ => away,
+    };
+    Played {
+        orders: BotOrders {
+            goal: Some(feet_of(player) + heading * 10.0),
+            sprint: true,
+            jump: true,
+            ..Default::default()
+        },
+        actions: Vec::new(),
+        trades: Vec::new(),
+    }
+}
+
 /// The orders of a body that runs from `from`.
 fn flee(player: &Player, from: Vec3) -> Played {
     let away = (player.position - from).with_y(0.0).normalize_or(Vec3::X);
@@ -759,6 +846,7 @@ fn flee(player: &Player, from: Vec3) -> Played {
             ..Default::default()
         },
         actions: Vec::new(),
+        trades: Vec::new(),
     }
 }
 

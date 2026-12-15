@@ -541,6 +541,8 @@ pub struct Bodies {
     queues_saved: SavedQueues,
     /// The saved tasks of the bodies that came back, to take up again (`Goals::restore`).
     restores: Vec<(Body, Vec<SavedTask>)>,
+    /// The lie of the land of the world, for the bodies to see the land far off.
+    pub(crate) horizon: Option<std::sync::Arc<shared::world::TerrainNoises>>,
 }
 
 impl Default for Bodies {
@@ -564,6 +566,7 @@ impl Default for Bodies {
             queues: SavedQueues::default(),
             queues_saved: SavedQueues::default(),
             restores: Vec::new(),
+            horizon: None,
         }
     }
 }
@@ -1430,12 +1433,27 @@ impl Bodies {
             id,
             memory: &self.memory,
             now: self.now,
+            horizon: self.horizon.as_deref(),
         };
         let played = self.minds.entry(body).or_default().brain.play(&ctx);
         if !played.actions.is_empty() {
             world_map.bots.queue_actions(id, played.actions);
         }
+        take_offers(world_map, id, &played.trades);
         world_map.bots.drive(id, played.orders);
+    }
+}
+
+/// Takes the offers of villagers a body asked for, as its screen of a trade would: the trade
+/// opened with the villager, the offer asked (`mob::villager`, which checks the reach, the stock
+/// and the payment at its tick).
+pub(crate) fn take_offers(world_map: &mut ServerWorldMap, id: PlayerId, offers: &[(MobId, u8)]) {
+    for &(mob, offer) in offers {
+        if world_map.trades.open.get(&id) != Some(&mob) {
+            world_map.trades.end(id);
+            world_map.trades.open.insert(id, mob);
+        }
+        world_map.trades.ask(id, mob, offer);
     }
 }
 

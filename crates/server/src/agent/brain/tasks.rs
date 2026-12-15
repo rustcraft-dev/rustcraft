@@ -47,6 +47,8 @@ pub struct Played {
     pub orders: BotOrders,
     /// The inventory actions to queue with the pilot.
     pub actions: Vec<InventoryAction>,
+    /// The offers of villagers taken this tick (`Step::Trade`).
+    pub trades: Vec<(shared::world::MobId, u8)>,
 }
 
 /// The brain of one body.
@@ -91,6 +93,7 @@ impl Brain {
 
     /// Drops every skill of the queue: the body stands still.
     pub fn clear(&mut self) {
+        self.forget_way();
         self.queue.clear();
         self.ticks = 0;
         self.stuck = 0;
@@ -199,7 +202,7 @@ impl Brain {
         for event in events {
             self.emit(event);
         }
-        match reaction {
+        let mut played = match reaction {
             Reaction::Act(mut played) => {
                 played.orders.slot = played.orders.slot.or(self.slot);
                 if let Some(slot) = played.orders.slot {
@@ -220,10 +223,17 @@ impl Brain {
                 if !busy {
                     orders.look_at = Some(at);
                 }
+                self.instincts.way = played.orders.goal.or(self.instincts.way);
                 played
             }
-            Reaction::Nothing => self.play_queue(ctx),
-        }
+            Reaction::Nothing => {
+                let played = self.play_queue(ctx);
+                self.instincts.way = played.orders.goal.or(self.instincts.way);
+                played
+            }
+        };
+        swim(ctx, &mut played.orders);
+        played
     }
 
     /// One tick of the queue: the first skill plays; one done gives the turn to the next, one
@@ -231,7 +241,7 @@ impl Brain {
     fn play_queue(&mut self, ctx: &SkillCtx) -> Played {
         let mut played = Played {
             orders: self.rest(),
-            actions: Vec::new(),
+            ..Default::default()
         };
         for _ in 0..MOST_SKILLS_A_TICK {
             let Some(skill) = self.queue.front_mut() else {
@@ -249,6 +259,10 @@ impl Brain {
                 }
                 Step::Actions(actions) => {
                     played.actions.extend(actions);
+                    break;
+                }
+                Step::Trade { mob, offer } => {
+                    played.trades.push((mob, offer));
                     break;
                 }
                 Step::Done => {
@@ -309,6 +323,11 @@ impl Brain {
         }
     }
 
+    /// Forgets where the task walked to: a new task goes its own way.
+    fn forget_way(&mut self) {
+        self.instincts.way = None;
+    }
+
     /// What `body_state` tells of the queue: the skill under way, or how the last one ended.
     pub fn view(&self) -> Value {
         let seconds = |ticks: u32| ticks as f32 / TICKS_PER_SECOND as f32;
@@ -339,5 +358,28 @@ impl Brain {
             }
             None => Value::Null,
         }
+    }
+}
+
+/// A body in the water swims at the surface, its head out: its pilot holds the key to swim up
+/// (never down, but when it sneaks to dive), and sprints along its way when it only walks, so
+/// that it swims rather than wades (a swimmer outpaces what hunts it there; one that wades on
+/// the bottom runs out of air).
+fn swim(ctx: &SkillCtx, orders: &mut BotOrders) {
+    let Some(player) = ctx.player() else {
+        return;
+    };
+    if orders.sneak || !super::instincts::swims(&ctx.world_map.chunks, player) {
+        return;
+    }
+    orders.jump = true;
+    let looks = orders.mine.is_some()
+        || orders.place.is_some()
+        || orders.look_at.is_some()
+        || orders.strike
+        || orders.attack.is_some()
+        || orders.use_item;
+    if orders.goal.is_some() && !looks {
+        orders.sprint = true;
     }
 }

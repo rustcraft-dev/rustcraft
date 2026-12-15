@@ -19,6 +19,9 @@ pub struct SkillCtx<'a> {
     pub memory: &'a WorldMemory,
     /// The tick of the world.
     pub now: u64,
+    /// The lie of the land the world is generated from, to see the land far off
+    /// (`super::horizon`): none in a world made by hand.
+    pub horizon: Option<&'a shared::world::TerrainNoises>,
 }
 
 impl SkillCtx<'_> {
@@ -35,6 +38,12 @@ pub enum Step {
     Orders(BotOrders),
     /// Inventory actions to send (crafting, moving stacks), then go on.
     Actions(Vec<InventoryAction>),
+    /// An offer of the villager `mob` taken, as the screen of a trade takes it (the body
+    /// stands within the reach of a trade); then go on.
+    Trade {
+        mob: shared::world::MobId,
+        offer: u8,
+    },
     /// The task is done.
     Done,
     /// The task cannot be done, and why.

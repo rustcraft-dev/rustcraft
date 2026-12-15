@@ -243,6 +243,10 @@ impl Pursue {
             Goal::Have {
                 item,
                 count: wanted,
+            }
+            | Goal::Farm {
+                item,
+                count: wanted,
             } => count(player, item) >= wanted,
             Goal::ReachY(y) => feet_cell(player).y == y,
             Goal::Kill(_) => self.killed,
@@ -617,6 +621,15 @@ fn skill_for(step: &PlanStep, ctx: &SkillCtx) -> Result<Box<dyn Skill>, String> 
             None => return Err(format!("no {} in sight", mob.name())),
         },
         PlanStep::Take { item, count } => Box::new(Take::new(*item, *count)),
+        PlanStep::Farm {
+            ripe,
+            seed,
+            item,
+            count,
+            cells,
+        } => Box::new(super::skills::farm::Farm::new(
+            *ripe, *seed, *item, *count, *cells,
+        )),
     })
 }
 
@@ -809,6 +822,8 @@ pub struct GoalOrder {
     pub count: Option<u32>,
     pub reach_y: Option<i32>,
     pub kill: Option<String>,
+    /// Whether the item of `have` is grown in a field, rather than found.
+    pub farm: Option<bool>,
     pub doctrine: Option<GoalDoctrine>,
     pub wake_me: Option<WakeMe>,
 }
@@ -823,7 +838,10 @@ impl GoalOrder {
                 if !(1..=MOST_WANTED).contains(&count) {
                     return Err(format!("`count` is 1 to {MOST_WANTED}"));
                 }
-                Ok(Goal::Have { item, count })
+                Ok(match self.farm {
+                    Some(true) => Goal::Farm { item, count },
+                    _ => Goal::Have { item, count },
+                })
             }
             (None, Some(y), None) => Ok(Goal::ReachY(y)),
             (None, None, Some(mob)) => Ok(Goal::Kill(crate::network::names::mob(mob)?)),
@@ -1117,6 +1135,7 @@ pub fn tools(agent: bool) -> Vec<Value> {
                     "body": body,
                     "have": { "type": "string", "description": "An item to hold, by name." },
                     "count": { "type": "integer", "minimum": 1, "description": "How many to hold (1 by default)." },
+                    "farm": { "type": "boolean", "description": "With `have`: grow it in a field the body tills, plants, waits for and reaps (rye, carrots, potatoes), rather than find it." },
                     "reach_y": { "type": "integer", "description": "A height to stand at." },
                     "kill": { "type": "string", "description": "A kind of mob to kill." },
                     "doctrine": {

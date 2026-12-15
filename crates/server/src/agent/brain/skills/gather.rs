@@ -3,7 +3,9 @@
 //! and sand are dug, stone and ore mined, each with the tool its block asks. A block is found
 //! among those the body sees (open to the air, `SIGHT` around) and those the memory knows; with
 //! none in sight the body walks about to look, then, for a block of the depths, mines in
-//! branches.
+//! branches. A tree none of which is in sight is looked for on the horizon first: the body goes
+//! for the wooded land the cheapest to reach (`horizon::nearest`), the near coast before the far
+//! forest.
 
 use std::collections::HashSet;
 
@@ -17,6 +19,7 @@ use super::{
     place_orders, seen_blocks, slot_of, support_cells, tool_for, ActionGate, Hold, Ticks, ACROSS,
     SIGHT,
 };
+use crate::agent::brain::horizon;
 use crate::agent::brain::memory::MemoryKind;
 use crate::agent::brain::skill::{Skill, SkillCtx, Step};
 
@@ -29,6 +32,10 @@ const SEARCH_TICKS: u32 = 20 * 15;
 const SEARCH_STEP: i32 = 16;
 /// How far from the body the ores it remembers are gathered, in blocks.
 pub const REMEMBERED_REACH: f32 = SIGHT as f32 * 2.0;
+
+/// The speed a body is counted to go at toward land far off, in blocks a second: slower than
+/// a walk, for the water and the detours.
+const FAR_SPEED: f32 = 1.5;
 
 /// How many times it walks to look before it gives up.
 const SEARCHES: usize = 4;
@@ -52,7 +59,9 @@ pub struct Gather {
     refused: HashSet<IVec3>,
     /// The walks made to look for a block, and the ticks of the one under way.
     searches: usize,
-    searching: Option<(IVec3, Ticks)>,
+    searching: Option<(IVec3, Ticks, u32)>,
+    /// Whether it looked for its tree on the horizon: once, before it walks about.
+    looked_far: bool,
     /// Mining in branches, for a block of the depths none of which is in sight.
     mining: Option<BranchMine>,
     /// The foot of the trunk felled, where a sapling goes back, and the ticks spent planting.
@@ -76,6 +85,7 @@ impl Gather {
             refused: HashSet::new(),
             searches: 0,
             searching: None,
+            looked_far: false,
             mining: None,
             trunk_foot: None,
             planting: Ticks::default(),
@@ -230,23 +240,38 @@ impl Skill for Gather {
         if self.cell.is_none() {
             self.cell = self.find(ctx, from);
             self.working.reset();
+            if self.cell.is_some() {
+                self.searching = None;
+            }
         }
         let Some(cell) = self.cell else {
             // none in sight: walk about to look, then mine for it in the depths
-            if let Some((to, ticks)) = &mut self.searching {
+            if let Some((to, ticks, most)) = &mut self.searching {
                 let at = feet_cell(player);
                 let arrived = at.x == to.x && at.z == to.z;
-                if ticks.tick() <= SEARCH_TICKS && !arrived {
+                if ticks.tick() <= *most && !arrived {
                     return Step::Orders(go_orders(centre(*to) - Vec3::Y * 0.5, slot));
                 }
                 self.searching = None;
+            }
+            // a tree: the wooded land it sees the cheapest to reach, before walking about
+            if !self.looked_far && horizon::of_tree(self.block) {
+                self.looked_far = true;
+                let land =
+                    horizon::nearest(chunks, ctx.horizon, from, SIGHT, |column| column.wooded);
+                if let Some(to) = land {
+                    let blocks = (to - from).with_y(0).as_vec3().length();
+                    let most = (blocks / FAR_SPEED * 20.0) as u32 + SEARCH_TICKS;
+                    self.searching = Some((to, Ticks::default(), most));
+                    return idle();
+                }
             }
             // an ore is buried: walking about shows none, a branch through the rock does
             let walks = if self.is_ore() { 0 } else { SEARCHES };
             if self.searches < walks && !(self.is_deep() && self.searches > 0) {
                 let to = from + ACROSS[self.searches % ACROSS.len()] * SEARCH_STEP;
                 self.searches += 1;
-                self.searching = Some((to, Ticks::default()));
+                self.searching = Some((to, Ticks::default(), SEARCH_TICKS));
                 return idle();
             }
             if self.is_deep() {

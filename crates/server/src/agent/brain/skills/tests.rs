@@ -95,11 +95,15 @@ pub(crate) fn play(
         watch(map(app));
         let step = {
             let world_map = map(app);
+            let generator = app
+                .world()
+                .get_resource::<crate::world::simulation::LoadedGenerator>();
             let ctx = SkillCtx {
                 world_map,
                 id,
                 memory: &memory,
                 now,
+                horizon: generator.map(|generator| generator.0.terrain().as_ref()),
             };
             skill.tick(&ctx)
         };
@@ -112,9 +116,59 @@ pub(crate) fn play(
                 Step::Actions(actions) => {
                     world_map.bots.queue_actions(id, actions);
                 }
+                Step::Trade { mob, offer } => {
+                    crate::agent::body::take_offers(&mut world_map, id, &[(mob, offer)]);
+                }
                 Step::Done => return End::Done,
                 Step::Failed(why) => return End::Failed(why),
             }
+        }
+        app.world_mut().resource_mut::<ServerTime>().0 += 1;
+        app.update();
+    }
+    End::TimedOut
+}
+
+/// Plays `brain` on the bot `id` as the bridge does, instincts first, one world tick at a time,
+/// calling `watch` before each tick, until its queue ran dry or `most` ticks went by.
+pub(crate) fn play_brain(
+    app: &mut App,
+    id: PlayerId,
+    brain: &mut crate::agent::brain::Brain,
+    most: u32,
+    mut watch: impl FnMut(&ServerWorldMap),
+) -> End {
+    use crate::agent::brain::tasks::Outcome;
+    let memory = WorldMemory::default();
+    for now in 0..u64::from(most) {
+        watch(map(app));
+        let played = {
+            let world_map = map(app);
+            let generator = app
+                .world()
+                .get_resource::<crate::world::simulation::LoadedGenerator>();
+            let ctx = SkillCtx {
+                world_map,
+                id,
+                memory: &memory,
+                now,
+                horizon: generator.map(|generator| generator.0.terrain().as_ref()),
+            };
+            brain.play(&ctx)
+        };
+        if !brain.is_busy() {
+            return match brain.last().map(|ended| &ended.outcome) {
+                Some(Outcome::Failed(why)) => End::Failed(why.clone()),
+                _ => End::Done,
+            };
+        }
+        {
+            let mut world_map = app.world_mut().resource_mut::<ServerWorldMap>();
+            if !played.actions.is_empty() {
+                world_map.bots.queue_actions(id, played.actions);
+            }
+            crate::agent::body::take_offers(&mut world_map, id, &played.trades);
+            world_map.bots.drive(id, played.orders);
         }
         app.world_mut().resource_mut::<ServerTime>().0 += 1;
         app.update();
@@ -548,4 +602,229 @@ fn the_weapon_is_the_item_that_deals_the_most_in_a_second() {
         quicker.name(),
         damage_per_second(quicker)
     );
+}
+
+/// The bug caught: a body on an islet with no tree in sight walked about into the sea, waded on
+/// its bottom out of air, fought the Drowner that hunts there with its bare hands, and died. With
+/// a Drowner in the strait, it swims at the surface to the wooded coast across, away from the
+/// Drowner, and fells a tree there, alive.
+#[test]
+fn a_body_on_an_islet_swims_to_the_wooded_coast_and_lives_through_the_drowner() {
+    use shared::world::{MobKind, MobTarget, ServerMob};
+    let (log, leaves, item) = a_tree();
+    let mut chunks =
+        ChunkMap::with_loaded_region(IVec3::new(-48, -32, -176), IVec3::new(47, 31, 31));
+    chunks.fill_box(
+        IVec3::new(-40, -24, -168),
+        IVec3::new(40, -9, 24),
+        BlockId::Stone,
+    );
+    chunks.fill_box(
+        IVec3::new(-40, -8, -168),
+        IVec3::new(40, 0, 24),
+        BlockId::Water,
+    );
+    // the islet, and the coast past a strait too wide to wade across on one breath, its tree
+    // out of sight from the islet
+    chunks.fill_box(IVec3::new(-2, -8, -2), IVec3::new(2, 0, 2), BlockId::Sand);
+    chunks.fill_box(
+        IVec3::new(-40, -8, -168),
+        IVec3::new(40, 0, -140),
+        BlockId::Stone,
+    );
+    let trunk = IVec3::new(0, 1, -144);
+    chunks.fill_box(trunk, trunk + IVec3::Y * 3, log);
+    chunks.fill_box(
+        trunk + IVec3::new(-1, 4, -1),
+        trunk + IVec3::new(1, 4, 1),
+        leaves,
+    );
+    chunks.take_changed_blocks();
+    let mut world_map = ServerWorldMap {
+        name: "islet".into(),
+        chunks,
+        game_mode: GameMode::Survival,
+        difficulty: Difficulty::Normal,
+        ..Default::default()
+    };
+    let id = bots::spawn(&mut world_map, "Claude", Vec3::new(0.5, 1.0, 0.5)).expect("a bot");
+    world_map.bots.set_style(id, BotStyle::exact());
+    let mut drowner = ServerMob::new(MobKind::Drowner, Vec3::new(0.5, -6.0, -40.5));
+    drowner.target = MobTarget::Player(id);
+    world_map.mobs.insert(1, drowner);
+    let mut app = tick_app(world_map, NOON);
+    // no other hostile comes
+    app.insert_resource(shared::world::WorldRules {
+        mob_spawning: false,
+        ..Default::default()
+    });
+    let mut brain = crate::agent::brain::Brain::default();
+    brain.push_back(Box::new(Gather::new(log, item, 2)));
+    let mut died = false;
+    let end = play_brain(&mut app, id, &mut brain, 20 * 240, |world_map| {
+        died |= world_map.players[&id].is_dead();
+    });
+    let player = &map(&app).players[&id];
+    assert!(!died, "the body died (health {})", player.health);
+    assert_eq!(end, End::Done, "at {}", feet_cell(player));
+    assert!(count(player, item) >= 2);
+}
+
+/// The bug caught: a field tilled and left bare, a ripe crop left standing, or a cell reaped and
+/// not planted again. A body with a hoe and a few seeds tills a field on the grass by water,
+/// plants it, reaps it once ripe (ripened here by hand, not by the luck of the random ticks)
+/// until it holds what it wanted, and leaves its field planted again.
+#[test]
+fn tilled_soil_gets_planted_and_a_ripe_crop_is_reaped() {
+    use super::farm::Farm;
+    use crate::agent::brain::planner::crops;
+    let crop = crops().into_iter().next().expect("the content has a crop");
+    let hoe = ItemId::all()
+        .filter(|item| {
+            item.tool()
+                .is_some_and(|tool| tool.kind == shared::world::ToolKind::Hoe)
+        })
+        .min_by_key(|item| item.tool().map(|tool| tool.tier.mining_level()))
+        .expect("a hoe");
+    let (_, item, _) = crop.ripe.get_drop_table()[0];
+    let (mut app, id) = world(|chunks| {
+        chunks.fill_box(IVec3::new(-5, 0, -5), IVec3::new(5, 0, 5), BlockId::Grass);
+        chunks.fill_box(IVec3::new(3, 0, 0), IVec3::new(3, 0, 0), BlockId::Water);
+    });
+    give(&mut app, id, hoe, 1);
+    give(&mut app, id, crop.seed, 2);
+    let held = count(&map(&app).players[&id], item);
+    let wanted = 4;
+    let mut farm = Farm::new(crop.ripe, crop.seed, item, wanted, 2);
+    let mut end = End::TimedOut;
+    for _ in 0..20 * 120 {
+        end = play(&mut app, id, &mut farm, 1, |_| {});
+        if end != End::TimedOut {
+            break;
+        }
+        // what was planted ripens at once
+        let mut world_map = app.world_mut().resource_mut::<ServerWorldMap>();
+        let planted: Vec<IVec3> = (-6..=6)
+            .flat_map(|x| (-6..=6).map(move |z| IVec3::new(x, 1, z)))
+            .filter(|cell| {
+                block_at(&world_map.chunks, *cell)
+                    .is_some_and(|block| shared::world::growth::next_stage(block).is_some())
+            })
+            .collect();
+        for cell in planted {
+            world_map.chunks.fill_box(cell, cell, crop.ripe);
+        }
+    }
+    assert_eq!(end, End::Done, "{}", farm.progress());
+    let world_map = map(&app);
+    assert!(count(&world_map.players[&id], item) >= held + wanted);
+    let replanted = (-6..=6)
+        .flat_map(|x| (-6..=6).map(move |z| IVec3::new(x, 0, z)))
+        .any(|cell| {
+            block_at(&world_map.chunks, cell) == Some(BlockId::TilledSoil)
+                && block_at(&world_map.chunks, cell + IVec3::Y)
+                    .is_some_and(|block| block == crop.sprout || block == crop.ripe)
+        });
+    assert!(replanted, "the field was left bare");
+}
+
+/// The bug caught: a body that struck the animals it was to breed, fed only one of a pair, or
+/// fed one again and again. With two adults of a kind that breeds beside it and their food in
+/// hand, a body feeds both and a young one is born.
+#[test]
+fn two_fed_adults_give_a_young_one() {
+    use super::breed::Breed;
+    use shared::world::{MobKind, ServerMob};
+    // a kind that breeds with its own, and a food it eats, from the data
+    let (kind, food) = MobKind::ALL
+        .into_iter()
+        .filter(|kind| {
+            !kind.is_hostile()
+                && !kind.is_tameable()
+                && kind.hunt().is_none()
+                && kind.shy().is_none()
+                && content()
+                    .biomes
+                    .iter()
+                    .any(|biome| biome.herds.iter().any(|herd| herd.kind == *kind))
+                && crate::mob::breeding::young_kind(*kind, *kind) == Some(*kind)
+        })
+        .find_map(|kind| {
+            ItemId::all()
+                .find(|item| kind.eats(*item))
+                .map(|food| (kind, food))
+        })
+        .expect("an animal that breeds and its food");
+    let (mut app, id) = world(|_| {});
+    give(&mut app, id, food, 8);
+    {
+        let mut world_map = app.world_mut().resource_mut::<ServerWorldMap>();
+        for (n, x) in [3.5_f32, 4.5].into_iter().enumerate() {
+            let mut mob = ServerMob::new(kind, Vec3::new(x, 1.0, 2.5));
+            mob.position.y += mob.height / 2.0;
+            world_map.mobs.insert(n as u128 + 1, mob);
+        }
+    }
+    let mut breed = Breed::new(kind, food, 1);
+    let end = play(&mut app, id, &mut breed, 20 * 120, |_| {});
+    assert_eq!(end, End::Done, "{}", breed.progress());
+    let world_map = map(&app);
+    assert!(world_map
+        .mobs
+        .values()
+        .any(|mob| mob.kind == kind && mob.is_young()));
+    assert!(
+        world_map
+            .mobs
+            .values()
+            .filter(|mob| mob.kind == kind)
+            .all(|mob| mob.damage == 0),
+        "an animal was struck"
+    );
+}
+
+/// The bug caught: a body that could not trade (the offers of a villager are taken on the screen
+/// of a client, which a body has none of), or one paid without its goods. A body holding what an
+/// offer of a villager beside it costs takes it: it holds the goods, and paid their cost.
+#[test]
+fn a_trade_asked_by_a_body_gives_the_goods_and_takes_the_cost() {
+    use super::trade::Trade;
+    use shared::world::trade::{offers, Goods};
+    use shared::world::{MobKind, ServerMob};
+    // an offer of the first level that gives an item, from the data
+    let (kind, index, offer) = MobKind::ALL
+        .into_iter()
+        .filter(|kind| kind.is_villager())
+        .find_map(|kind| {
+            offers(kind)
+                .iter()
+                .enumerate()
+                .find(|(_, offer)| {
+                    offer.level <= shared::world::Villager::default().level()
+                        && matches!(offer.goods, Goods::Items(..))
+                })
+                .map(|(index, offer)| (kind, index as u8, *offer))
+        })
+        .expect("a villager sells an item from the first level");
+    let Goods::Items(goods, _) = offer.goods else {
+        unreachable!()
+    };
+    let (cost, price) = offer.cost;
+    let (mut app, id) = world(|_| {});
+    give(&mut app, id, cost, price);
+    {
+        let mut world_map = app.world_mut().resource_mut::<ServerWorldMap>();
+        let mut villager = ServerMob::new(kind, Vec3::new(2.5, 1.0, 0.5));
+        villager.position.y += villager.height / 2.0;
+        world_map.mobs.insert(1, villager);
+    }
+    let before = count(&map(&app).players[&id], goods);
+    let mut trade = Trade::new(kind, index, 1);
+    let end = play(&mut app, id, &mut trade, 20 * 30, |_| {});
+    assert_eq!(end, End::Done, "{}", trade.progress());
+    let player = &map(&app).players[&id];
+    assert!(count(player, goods) > before, "the goods are held");
+    if goods != cost {
+        assert!(count(player, cost) < price, "the cost was paid");
+    }
 }

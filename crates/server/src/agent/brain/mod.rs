@@ -18,6 +18,7 @@ mod arena;
 pub mod build;
 pub mod events;
 pub mod goal;
+pub mod horizon;
 pub mod instincts;
 pub mod memory;
 pub mod needs;
