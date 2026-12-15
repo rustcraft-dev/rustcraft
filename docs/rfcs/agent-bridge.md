@@ -221,6 +221,33 @@ they want. So nothing the threads do moves them:
 An outside agent (`/agent on`) keeps `/tp`: its player talks to it elsewhere, where the game
 hears nothing.
 
+### Friends
+
+On a solo world opened to friends, a friend of the host may talk to the host's Claude, within a
+right the host gives them (`FriendRight`: none, read, propose, build) and a quota of messages an
+hour and dollars a day (`FriendQuota`), kept in `<world>/claude/friends.json` from one opening to
+the next (`agent::friends`). A dedicated server never answers `/claude`, whoever types it.
+
+- Only the host gives a right, from the drawer of the threads (`ClaudeOrder::Friend`, refused
+  from anyone else; `ClaudeOrder::ShowFriends` answered by `ClaudeNews::Friends`, to the host
+  alone), never Claude.
+- A solo world knows its players by name (`ServerAuth::Offline`): a right goes with a name, and
+  a player who joins under the name of an absent friend takes their right.
+- The message of a friend goes to Claude (`MAIN_THREAD` only) as `[Friend <name>, right <right>]
+  ...`, its `[Game]` line naming the asker and placed from where they stand; it is a
+  `ThreadLine::FriendAsked` in the host's transcript. Claude then works for that friend
+  (`Turn::Friend`) until the host or another friend writes; an agent started meanwhile works for
+  them for good, its inspector too. Their words never count as the host's for `teleport`.
+- Each call of a thread that works for a friend is checked by the server against their right at
+  that moment (`friends::may`), whatever Claude was told: `read` reads and plans, `propose` also
+  proposes (the host alone chooses), `build` also builds, furnishes, reshapes the land, runs
+  scripts, starts agents without a body and directs those started for that friend, and runs
+  `/fill`, `/setblock`, `/replace` and `/stack`. No right lets a friend's thread teleport, act
+  with the host's hands, play a body, undo, take up an interrupted agent, keep memory, routines
+  or inventions, or run any other command.
+- What their work costs (the traces of their threads) counts in their quota; a friend past it is
+  told so, and the host once.
+
 ### The work is placed from where the player asked
 
 The player writes a message and walks on: what they asked for is built from where they stood and

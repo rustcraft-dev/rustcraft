@@ -77,8 +77,8 @@ use bevy_renet::RenetServer;
 use rand::Rng;
 use serde_json::{json, Value};
 use shared::claude::{
-    ActivityKind, ClaudeNews, ClaudeOrder, Selection, ThreadId, MAIN_THREAD, MESSAGE_CHARS,
-    PICTURE_BYTES, PROPOSAL_VARIANTS,
+    ActivityKind, ClaudeNews, ClaudeOrder, FriendRight, Selection, ThreadId, MAIN_THREAD,
+    MESSAGE_CHARS, PICTURE_BYTES, PROPOSAL_VARIANTS,
 };
 use shared::features::FeatureCodec;
 use shared::messages::{
@@ -881,6 +881,11 @@ fn friend_message(
         key: key.to_string(),
         args: vec![host_name.clone()],
     };
+    // alone, `/claude` tells a friend who may use it how
+    if message.is_empty() && bridge.friends.right_of(&name) != FriendRight::None {
+        tell_lang(server, author, with_host("claude.friend_usage"));
+        return;
+    }
     let right = match bridge.friends.admit(&name, shared::utils::unix_time_ms()) {
         Ok(right) => right,
         Err(friends::Refusal::NoRight) => {
@@ -900,10 +905,6 @@ fn friend_message(
             return;
         }
     };
-    if message.is_empty() {
-        tell_lang(server, author, with_host("claude.friend_usage"));
-        return;
-    }
     if !open_link(
         bridge,
         server,
