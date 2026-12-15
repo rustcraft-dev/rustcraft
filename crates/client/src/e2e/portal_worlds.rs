@@ -23,6 +23,7 @@ use crate::constants::VIDEO_SETTINGS_PATH;
 use crate::network::TEST_PACKS_FOLDER;
 use crate::portal::elsewhere::{sky_layer, Elsewhere, OtherViews};
 use crate::portal::PortalCamera;
+use crate::state::GameState;
 use crate::ui::hud::hotbar::Hotbar;
 use crate::world::celestial::WorldSky;
 use crate::world::solar::SolarSight;
@@ -253,4 +254,134 @@ fn a_portal_into_another_world_shows_the_sky_of_that_world() {
     settle(&mut h);
     h.frames(30);
     h.snapshot("from_the_earth_the_planet_down");
+}
+
+/// A command of the probe's mod that lays a stone platform 2 blocks under the block of its
+/// author, from 3 blocks west to 3 east and from 10 blocks north to 4 south: a flat floor to walk
+/// on to the wall `shoot_a_portal` builds, whatever the ground under it.
+const PLATFORM: &str = "/probe fill -3 -2 -10 3 -2 4 stone";
+
+/// Lays `PLATFORM` 10 blocks over the ground under `x`, `z` of the world the player is in, and
+/// lands the player on it, flight off, from where it shoots the portal of `color`.
+fn shoot_from_a_platform(h: &mut Harness, x: f32, high: f32, z: f32, color: PortalColor) {
+    stand_over_the_ground(h, x, high, z);
+    let over = local_player(h.world()).position + Vec3::Y * 10.0;
+    h.command(&format!("/tp {} {} {}", over.x, over.y, over.z));
+    h.wait_until("over the ground", SERVER, |w| {
+        local_player(w).position.distance(over) < 2.
+    });
+    settle(h);
+    let floor = local_player(h.world()).position.floor().as_ivec3() - IVec3::Y * 2;
+    h.command(PLATFORM);
+    h.wait_until("the platform", SERVER, |w| {
+        w.resource::<ClientWorldMap>()
+            .blocks
+            .get_block(floor)
+            .is_some()
+    });
+    // F, as in `portals::walking_through_a_portal_is_seamless`, when the player flies still
+    if local_player(h.world()).is_flying {
+        h.press(KeyCode::KeyF);
+    }
+    h.wait_until("the player on the platform", SERVER, |w| {
+        let player = local_player(w);
+        !player.is_flying && player.on_ground
+    });
+    shoot_a_portal(h, color);
+}
+
+/// The bugs caught: a player walking from a planet to the Earth through a portal stopped at it,
+/// jumped back by a correction of the server, held on a loading screen while the Earth's chunks
+/// come, or left with the state of the planet's frame, its view of it, and not walking on.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn walking_from_a_planet_through_a_portal_goes_on_over_the_earth() {
+    let mut h = space_world_with_the_gun("PortalWalk");
+    let sheets = {
+        let map = h.world().resource::<ClientWorldMap>();
+        let solar = map.blocks.solar().expect("the pack tells its system");
+        let planet = solar.planets.iter().find(|planet| planet.sheets.is_some());
+        planet.expect("a planet of sheets").sheets.unwrap()
+    };
+
+    // The orange portal on the Earth, the blue one on the planet, on the top of its ball
+    let earth = local_player(h.world()).position;
+    shoot_from_a_platform(&mut h, earth.x, earth.y, earth.z, PortalColor::Orange);
+    let (x, z) = (sheets.middle.x as f32 + 0.5, sheets.middle.y as f32 + 0.5);
+    shoot_from_a_platform(&mut h, x, (sheets.top - 40) as f32, z, PortalColor::Blue);
+    assert!(matches!(frame(h.world()), Some(Frame::Planet(_))));
+    let (blue, orange, through) = {
+        let portals = h.world().resource::<ClientWorldMap>().blocks.portals();
+        let blue = own_portal(h.world(), PortalColor::Blue).unwrap();
+        let orange = *portals.twin(&blue).unwrap();
+        (blue, orange, portals.through(&blue).unwrap())
+    };
+
+    // Toward the middle of the blue portal, level, walking on until 4 blocks past the orange one
+    let target = Vec3::from(blue.frame().translation);
+    let out = Vec3::from(orange.frame().translation);
+    let past = |at: Vec3| orange.signed_distance(at) > 4.0 && at.distance(out) < 16.0;
+    let player = local_player(h.world()).position;
+    {
+        let w = h.world_mut();
+        let mut controller = w.query::<&mut CameraController>().single_mut(w).unwrap();
+        controller.angle_x = (-(target.x - player.x)).atan2(-(target.z - player.z));
+        controller.angle_y = 0.0;
+    }
+    h.frames(10);
+    let mut trace = vec![local_player(h.world()).position];
+    h.key_down(KeyCode::KeyW);
+    for _ in 0..600 {
+        h.frames(1);
+        let w = h.world();
+        assert_eq!(
+            *w.resource::<State<GameState>>().get(),
+            GameState::Game,
+            "held on a loading screen"
+        );
+        trace.push(local_player(w).position);
+        if past(*trace.last().unwrap()) {
+            break;
+        }
+    }
+    h.key_up(KeyCode::KeyW);
+    let end = *trace.last().unwrap();
+    assert!(
+        past(end),
+        "stopped at {end}, {} in front of the blue portal",
+        blue.signed_distance(end)
+    );
+
+    // On the Earth, walking on its floor, the camera there too
+    let crossing = trace
+        .windows(2)
+        .position(|pair| pair[0].distance(pair[1]) > 4.0)
+        .expect("went through");
+    let player = local_player(h.world());
+    let map = h.world().resource::<ClientWorldMap>();
+    let solar = map.blocks.solar().unwrap();
+    assert_eq!(solar.frame_of(player.position), Frame::Earth);
+    assert!(player.on_ground);
+    // No jump back by a correction of the server: on the planet up to the crossing, on the Earth
+    // from it on, and the crossing itself no longer than a slow frame's sprint through the portal
+    // (`MAX_FRAME_STEPS`)
+    let (before, after) = trace.split_at(crossing + 1);
+    assert!(before
+        .iter()
+        .all(|at| matches!(solar.frame_of(*at), Frame::Planet(_))));
+    assert!(after.iter().all(|at| solar.frame_of(*at) == Frame::Earth));
+    let frame_secs =
+        crate::player::sim_clock::MAX_FRAME_STEPS as f32 * shared::REALTIME_TICK_SECS as f32;
+    let sprint =
+        shared::players::constants::SPEED * shared::players::constants::SPRINT_SPEED_MULTIPLIER;
+    let (from, to) = (
+        through.transform_point3(trace[crossing]),
+        trace[crossing + 1],
+    );
+    assert!(
+        from.distance(to) < sprint * frame_secs + 0.1,
+        "a jump from {from} to {to}"
+    );
+    h.frames(2);
+    assert_eq!(frame(h.world()), Some(Frame::Earth));
 }
