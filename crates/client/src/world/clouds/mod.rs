@@ -46,6 +46,12 @@ pub const ALTITUDE: i32 = 192;
 /// The pattern repeats every `PERIOD` cells along X and along Z.
 pub const PERIOD: i32 = 256;
 
+/// The words of a bit each for the cells of one period of the pattern (`field::clear_cells`).
+pub const CLOUD_WORDS: usize = (PERIOD * PERIOD / 32) as usize;
+
+/// How much of the light of the sky the shadow of a cloud of a clear sky takes away.
+const SHADOW: f32 = 0.45;
+
 /// How fast the clouds drift towards +X, in blocks per second.
 pub const SPEED: f32 = 0.5;
 
@@ -102,6 +108,29 @@ pub struct Clouds {
     building: Option<(CloudWindow, Work<Option<Mesh>>)>,
 }
 
+/// What the shaders need to cast the shadows of the clouds of a clear sky on the ground
+/// (`cloud_shade` in `sky.wgsl`), through `WeatherShading`.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct CloudShadows {
+    /// From the world to the pattern of the clouds, in blocks: cell `c` spans `c * CELL` to
+    /// `(c + 1) * CELL` along X and Z, and the clouds stand on `ALTITUDE`.
+    pub pattern_from_world: Mat4,
+    /// How much light the shadows take away, 0 while no cloud is drawn.
+    pub strength: f32,
+    /// How far from the camera the clouds are drawn, in blocks.
+    pub reach: f32,
+}
+
+impl Default for CloudShadows {
+    fn default() -> Self {
+        Self {
+            pattern_from_world: Mat4::IDENTITY,
+            strength: 0.,
+            reach: 0.,
+        }
+    }
+}
+
 /// The style, the centre cells and the radius, in cells, of a window of the clouds, and whether
 /// it holds the cells of every weather (`cloud_mesh_around`).
 type CloudWindow = (CloudStyle, Vec<IVec2>, i32, bool);
@@ -109,6 +138,7 @@ type CloudWindow = (CloudStyle, Vec<IVec2>, i32, bool);
 /// The clouds, drawn while in game.
 pub fn clouds_plugin(app: &mut App) {
     app.add_plugins((cloud_material_plugin, veil_sea_plugin))
+        .init_resource::<CloudShadows>()
         .add_systems(OnEnter(GameState::Game), spawn_clouds)
         .add_systems(
             Update,
@@ -321,7 +351,7 @@ fn rebuild_clouds_system(
 /// Gives the materials of the clouds the tint of the hour and the weather, the fade of the
 /// reach, which closes in with the fog in rain, and the threshold of the weather. Up the vault,
 /// they fade out under the camera (`vault_look::cloud_presence`): seen from high above, the
-/// edge of the disc they are drawn in would show.
+/// edge of the disc they are drawn in would show. Their shadows follow them.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn cloud_uniforms_system(
     time: Res<ClientTime>,
@@ -332,7 +362,9 @@ pub(crate) fn cloud_uniforms_system(
     render_distance: Res<RenderDistance>,
     server_limit: Option<Res<ServerRenderDistanceLimit>>,
     clouds: Query<&MeshMaterial3d<CloudMaterial>>,
+    shown: Query<(&Transform, &Visibility), With<Clouds>>,
     mut materials: ResMut<Assets<CloudMaterial>>,
+    mut shadows: ResMut<CloudShadows>,
 ) {
     let tick = sky_tick(time.0, under_veil.as_deref());
     let overcast = Overcast::current(weather.as_deref());
@@ -344,10 +376,19 @@ pub(crate) fn cloud_uniforms_system(
     // With the physical sky, the clouds are as bright as the sky around them
     let tint = cloud_tint(tick).to_linear().to_vec4();
     let brightness = cloud_brightness(graphics.as_deref());
+    let presence = cloud_presence(rise.map_or(0., |rise| rise.0));
+    let cast = match shown.iter().next() {
+        Some((transform, visibility)) if *visibility != Visibility::Hidden => CloudShadows {
+            pattern_from_world: transform.to_matrix().inverse(),
+            strength: SHADOW * presence,
+            reach,
+        },
+        _ => CloudShadows::default(),
+    };
+    shadows.set_if_neq(cast);
     let params = CloudParams {
         tint: (tint.truncate() * brightness).extend(tint.w),
-        opacity: OPACITY.lerp(RAIN_OPACITY, overcast.level)
-            * cloud_presence(rise.map_or(0., |rise| rise.0)),
+        opacity: OPACITY.lerp(RAIN_OPACITY, overcast.level) * presence,
         fade_start: FADE_START * reach,
         fade_end: reach,
         threshold: threshold(overcast),
@@ -485,6 +526,7 @@ mod tests {
             .insert_resource(ClientTime(0))
             .insert_resource(RenderDistance { distance: 4 })
             .init_resource::<CloudStyle>()
+            .init_resource::<CloudShadows>()
             .add_systems(OnEnter(GameState::Game), spawn_clouds)
             .add_systems(
                 Update,
@@ -599,7 +641,7 @@ mod tests {
         app.insert_resource(weather.clone());
         update(&mut app);
         let overcast = quads_of_the_mesh(&mut app);
-        assert!(overcast > 3 * clear, "{overcast} {clear}");
+        assert!(overcast > 2 * clear, "{overcast} {clear}");
         app.insert_resource(ClientWeather::settled(WeatherKind::Thunder));
         update(&mut app);
         assert_eq!(quads_of_the_mesh(&mut app), overcast);
@@ -662,6 +704,27 @@ mod tests {
         assert!((5.0..=5. + tick).contains(&x), "{x}");
         // the camera is now over the cell west of the one it was over
         assert_ne!(mesh(&mut app), first);
+    }
+
+    #[test]
+    fn the_clouds_cast_their_shadows_where_they_are_and_none_while_off() {
+        let mut app = app();
+        app.insert_resource(ClientTime(10 * TICKS_PER_SECOND));
+        update(&mut app);
+        let clouds = clouds(&mut app).unwrap();
+        let pattern_to_world = app.world().get::<Transform>(clouds).unwrap().to_matrix();
+        let shadows = *app.world().resource::<CloudShadows>();
+        assert!(shadows.strength > 0. && shadows.reach > 0.);
+        let cell = Vec3::new(3. * CELL as f32, ALTITUDE as f32, -7. * CELL as f32);
+        let back = shadows
+            .pattern_from_world
+            .transform_point3(pattern_to_world.transform_point3(cell));
+        assert!(back.distance(cell) < 1e-3, "{back} {cell}");
+
+        *app.world_mut().resource_mut::<CloudStyle>() = CloudStyle::Off;
+        update(&mut app);
+        update(&mut app);
+        assert_eq!(app.world().resource::<CloudShadows>().strength, 0.);
     }
 
     /// The entities drawing the clouds and their materials, the depth first.

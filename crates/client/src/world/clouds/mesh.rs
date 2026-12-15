@@ -6,9 +6,34 @@ use bevy::{
 use serde::{Deserialize, Serialize};
 
 use super::{
-    field::{banded_density, clear_density, NEVER},
+    field::{banded_density, clear_density, density, CLEAR_THRESHOLD, NEVER},
     ALTITUDE, CELL, SHADE_BOTTOM, SHADE_EAST_WEST, SHADE_NORTH_SOUTH, SHADE_TOP, THICKNESS,
 };
+
+/// How much denser than the clear threshold a cell must be to rise by one more `THICKNESS`.
+const RELIEF_STEP: f32 = 0.055;
+
+/// The most `THICKNESS`es a cloud rises to.
+const RELIEF_STEPS: f32 = 9.;
+
+/// How tall the cloud of `cell` is, in blocks, from the bottom of the layer: the clouds of a
+/// clear sky rise with their density, in steps of `THICKNESS`; the others, which only rain and
+/// storms fill, are one `THICKNESS` thick.
+pub fn relief(cell: IVec2) -> f32 {
+    let over = density(cell) - CLEAR_THRESHOLD;
+    let steps = if over > 0. {
+        (1. + (over / RELIEF_STEP).floor()).min(RELIEF_STEPS)
+    } else {
+        1.
+    };
+    THICKNESS as f32 * steps
+}
+
+/// The height of every cloud, `THICKNESS`: the flat layer.
+#[cfg(test)]
+pub fn flat(_: IVec2) -> f32 {
+    THICKNESS as f32
+}
 
 /// How the clouds are drawn, a video setting saved in `video.ron`.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
@@ -96,10 +121,11 @@ pub fn quads(
     radius: i32,
     density: impl Fn(IVec2) -> f32,
 ) -> Vec<Quad> {
-    quads_around(style, &[centre], radius, density)
+    quads_around(style, &[centre], radius, density, flat)
 }
 
-/// `quads`, of the cells within `radius` cells of any of `centres` (disks, which may overlap).
+/// `quads`, of the cells within `radius` cells of any of `centres` (disks, which may overlap),
+/// with the cloud of each cell `height(cell)` blocks tall (Fancy only: the Fast layer is flat).
 /// Each disk is read and meshed on its own window, so that two disks far apart cost twice one,
 /// not the rectangle between them; a face is made by the window of the first disk holding
 /// either of its cells, so that the faces of the cells two disks share are made once.
@@ -108,13 +134,14 @@ pub fn quads_around(
     centres: &[IVec2],
     radius: i32,
     density: impl Fn(IVec2) -> f32,
+    height: impl Fn(IVec2) -> f32,
 ) -> Vec<Quad> {
     let mut quads = Vec::new();
     if style == CloudStyle::Off {
         return quads;
     }
     for index in 0..centres.len() {
-        window_quads(style, centres, index, radius, &density, &mut quads);
+        window_quads(style, centres, index, radius, &density, &height, &mut quads);
     }
     quads
 }
@@ -126,6 +153,7 @@ fn window_quads(
     index: usize,
     radius: i32,
     density: &impl Fn(IVec2) -> f32,
+    height: &impl Fn(IVec2) -> f32,
     quads: &mut Vec<Quad>,
 ) {
     let centre = centres[index];
@@ -141,12 +169,21 @@ fn window_quads(
     // holds
     let side = 2 * radius + 3;
     let corner = centre - IVec2::splat(radius + 1);
-    let cells: Vec<(f32, Option<usize>)> = (0..side * side)
+    let fancy = style == CloudStyle::Fancy;
+    let cells: Vec<(f32, Option<usize>, f32)> = (0..side * side)
         .map(|i| {
             let cell = corner + IVec2::new(i % side, i / side);
             match owner(cell) {
-                Some(owner) => (density(cell), Some(owner)),
-                None => (NEVER, None),
+                Some(owner) => (
+                    density(cell),
+                    Some(owner),
+                    if fancy {
+                        height(cell)
+                    } else {
+                        THICKNESS as f32
+                    },
+                ),
+                None => (NEVER, None, THICKNESS as f32),
             }
         })
         .collect();
@@ -156,6 +193,7 @@ fn window_quads(
     };
     let density = |at: IVec2| cell(at).0;
     let mine = |at: IVec2| cell(at).1 == Some(index);
+    let height = |at: IVec2| cell(at).2;
     // A face between two cells is made by the first disk holding either
     let makes = |a: IVec2, b: IVec2| {
         let first = match (cell(a).1, cell(b).1) {
@@ -165,19 +203,21 @@ fn window_quads(
         first == Some(index)
     };
     let bottom = ALTITUDE as f32;
-    let top = (ALTITUDE + THICKNESS) as f32;
     let block = |cells: i32| (cells * CELL) as f32;
     let (west, east) = (centre.x - radius, centre.x + radius);
 
     for z in centre.y - radius..=centre.y + radius {
         let (north, south) = (block(z), block(z + 1));
-        // the tops and bottoms, along runs of cells of the same density
+        // the tops and bottoms, along runs of cells of the same density and height
         let mut x = west;
         while x <= east {
-            let at = IVec2::new(x, z);
-            let (high, made) = (density(at), mine(at));
+            let run = |x| {
+                let at = IVec2::new(x, z);
+                (density(at), mine(at), height(at))
+            };
+            let (high, made, tall) = run(x);
             let start = x;
-            while x <= east && (density(IVec2::new(x, z)), mine(IVec2::new(x, z))) == (high, made) {
+            while x <= east && run(x) == (high, made, tall) {
                 x += 1;
             }
             if high == NEVER || !made {
@@ -195,7 +235,7 @@ fn window_quads(
                 let middle = ALTITUDE as f32 + THICKNESS as f32 / 2.;
                 quads.push(horizontal(middle, IVec3::Y));
             } else {
-                quads.push(horizontal(top, IVec3::Y));
+                quads.push(horizontal(bottom + tall, IVec3::Y));
                 quads.push(horizontal(bottom, IVec3::NEG_Y));
             }
         }
@@ -205,18 +245,23 @@ fn window_quads(
         // the sides between a cell and the next one along +X
         for x in west - 1..=east {
             let (a_at, b_at) = (IVec2::new(x, z), IVec2::new(x + 1, z));
-            let (a, b) = (density(a_at), density(b_at));
-            if a == b || !makes(a_at, b_at) {
+            if !makes(a_at, b_at) {
                 continue;
             }
             let at = block(x + 1);
-            quads.push(Quad {
-                min: Vec3::new(at, bottom, north),
-                max: Vec3::new(at, top, south),
-                normal: if a > b { IVec3::X } else { IVec3::NEG_X },
-                high: a.max(b),
-                low: a.min(b),
-            });
+            let side =
+                |low: f32, high: f32| (Vec3::new(at, low, north), Vec3::new(at, high, south));
+            let (a, b) = ((density(a_at), height(a_at)), (density(b_at), height(b_at)));
+            for (min, max, normal, high, low) in sides(a, b, bottom, IVec3::X) {
+                let (min, max) = side(min, max);
+                quads.push(Quad {
+                    min,
+                    max,
+                    normal,
+                    high,
+                    low,
+                });
+            }
         }
     }
     if style == CloudStyle::Fancy {
@@ -225,7 +270,11 @@ fn window_quads(
             let at = block(z + 1);
             let pair = |x| {
                 let (a, b) = (IVec2::new(x, z), IVec2::new(x, z + 1));
-                (density(a), density(b), makes(a, b))
+                (
+                    (density(a), height(a)),
+                    (density(b), height(b)),
+                    makes(a, b),
+                )
             };
             let mut x = west;
             while x <= east {
@@ -234,19 +283,60 @@ fn window_quads(
                 while x <= east && pair(x) == (a, b, made) {
                     x += 1;
                 }
-                if a == b || !made {
+                if !made {
                     continue;
                 }
-                quads.push(Quad {
-                    min: Vec3::new(block(start), bottom, at),
-                    max: Vec3::new(block(x), top, at),
-                    normal: if a > b { IVec3::Z } else { IVec3::NEG_Z },
-                    high: a.max(b),
-                    low: a.min(b),
-                });
+                for (min, max, normal, high, low) in sides(a, b, bottom, IVec3::Z) {
+                    quads.push(Quad {
+                        min: Vec3::new(block(start), min, at),
+                        max: Vec3::new(block(x), max, at),
+                        normal,
+                        high,
+                        low,
+                    });
+                }
             }
         }
     }
+}
+
+/// The sides between the cell `a` and the next one `b` along `axis`, each given by its density
+/// and height, standing on `bottom`: `(min y, max y, normal, high, low)`. Up to the lower of the
+/// two clouds, the side shows when one cell is full and the other is not; above it, the side
+/// belongs to the taller cloud and shows whenever it is full. The two are one face when they
+/// show alike.
+fn sides(
+    (a, a_tall): (f32, f32),
+    (b, b_tall): (f32, f32),
+    bottom: f32,
+    axis: IVec3,
+) -> impl Iterator<Item = (f32, f32, IVec3, f32, f32)> {
+    let toward = |from_a: bool| if from_a { axis } else { -axis };
+    let shared = bottom + a_tall.min(b_tall);
+    let mut lower = (a != b).then(|| (bottom, shared, toward(a > b), a.max(b), a.min(b)));
+    let mut upper = (a_tall != b_tall)
+        .then(|| {
+            let (owner, from_a) = if a_tall > b_tall {
+                (a, true)
+            } else {
+                (b, false)
+            };
+            (
+                shared,
+                bottom + a_tall.max(b_tall),
+                toward(from_a),
+                owner,
+                NEVER,
+            )
+        })
+        .filter(|upper| upper.3 != NEVER);
+    if let (Some(low), Some(up)) = (lower, upper) {
+        if (low.2, low.3, low.4) == (up.2, up.3, up.4) {
+            lower = Some((low.0, up.1, low.2, low.3, low.4));
+            upper = None;
+        }
+    }
+    lower.into_iter().chain(upper)
 }
 
 /// The mesh of the clouds within `radius` cells of `centre`, in blocks of the pattern: cell `c`
@@ -267,9 +357,9 @@ pub fn cloud_mesh_around(
     banded: bool,
 ) -> Option<Mesh> {
     let quads = if banded {
-        quads_around(style, centres, radius, banded_density)
+        quads_around(style, centres, radius, banded_density, relief)
     } else {
-        quads_around(style, centres, radius, clear_density)
+        quads_around(style, centres, radius, clear_density, relief)
     };
     if quads.is_empty() {
         return None;
@@ -544,8 +634,8 @@ mod tests {
 
     #[test]
     fn under_a_clear_sky_the_mesh_is_that_of_the_clouds_of_a_clear_sky_only() {
-        // the window of a render distance of 16 chunks, and of the farthest reach: 1,778 and
-        // 6,366 quads under a clear sky, 14,026 and 53,378 overcast
+        // the window of a render distance of 16 chunks, and of the farthest reach: under a clear
+        // sky, the clouds in relief merge little, yet the mesh stays well under the overcast one
         for radius in [44, 87] {
             let centre = IVec2::new(13, -40);
             let count = |banded| {
@@ -553,12 +643,61 @@ mod tests {
                 mesh.count_vertices() / 4
             };
             let (clear, overcast) = (count(false), count(true));
-            assert!(clear * 6 < overcast, "{clear} of {overcast}");
+            assert!(clear * 2 < overcast, "{clear} of {overcast}");
             let clear_cells = |c| if is_full(c) { ALWAYS } else { NEVER };
             assert_eq!(
                 clear,
-                quads(CloudStyle::Fancy, centre, radius, clear_cells).len()
+                quads_around(CloudStyle::Fancy, &[centre], radius, clear_cells, relief).len()
             );
+        }
+    }
+
+    #[test]
+    fn at_any_threshold_the_clouds_in_relief_are_closed_with_their_tops_at_their_height() {
+        let (centre, radius) = (IVec2::new(-23, 51), 12);
+        let quads = quads_around(CloudStyle::Fancy, &[centre], radius, banded_density, relief);
+        let bottom = ALTITUDE as f32;
+        assert!(
+            quads.iter().any(|q| q.max.y > bottom + THICKNESS as f32),
+            "some clouds rise above one thickness"
+        );
+        for threshold in [CLEAR_THRESHOLD, RAIN_THRESHOLD, STORM_THRESHOLD] {
+            let shown: Vec<Quad> = quads
+                .iter()
+                .filter(|q| q.shows_at(threshold))
+                .copied()
+                .collect();
+            let full = |cell: IVec2| {
+                (cell - centre).length_squared() <= radius * radius && density(cell) > threshold
+            };
+            let tall = |cell: IVec2| if full(cell) { relief(cell) } else { 0. };
+            // each full cell has its top at its height
+            for top in shown.iter().filter(|q| q.normal == IVec3::Y) {
+                let first = (top.min.xz() / CELL as f32).floor().as_ivec2();
+                assert!(full(first), "{threshold} {first}");
+                assert_eq!(top.min.y, bottom + relief(first), "{threshold} {first}");
+            }
+            // between two cells, the sides cover the difference of their heights, looking out
+            // of the taller one
+            let cells = || {
+                (-radius - 1..=radius).flat_map(move |z| {
+                    (-radius - 1..=radius).map(move |x| centre + IVec2::new(x, z))
+                })
+            };
+            for (step, normal) in [(IVec2::X, IVec3::X), (IVec2::Y, IVec3::Z)] {
+                let height = |q: &Quad| q.max.y - q.min.y;
+                let along = |normal| {
+                    shown
+                        .iter()
+                        .filter(|q| q.normal == normal)
+                        .map(|q| height(q) * area(&[*q], normal))
+                        .sum::<f32>()
+                };
+                let out: f32 = cells().map(|c| (tall(c) - tall(c + step)).max(0.)).sum();
+                let back: f32 = cells().map(|c| (tall(c + step) - tall(c)).max(0.)).sum();
+                assert_eq!(along(normal), out, "{threshold} {normal}");
+                assert_eq!(along(-normal), back, "{threshold} {normal}");
+            }
         }
     }
 
@@ -586,7 +725,7 @@ mod tests {
     #[test]
     fn the_clouds_around_two_centres_far_apart_are_those_around_each() {
         let (a, b) = (IVec2::ZERO, IVec2::new(40, 25));
-        let both = quads_around(CloudStyle::Fancy, &[a, b], 12, banded_density);
+        let both = quads_around(CloudStyle::Fancy, &[a, b], 12, banded_density, flat);
         let each = quads(CloudStyle::Fancy, a, 12, banded_density).len()
             + quads(CloudStyle::Fancy, b, 12, banded_density).len();
         assert_eq!(both.len(), each);
@@ -596,10 +735,11 @@ mod tests {
             &[a, IVec2::new(5, 0)],
             12,
             banded_density,
+            flat,
         );
         assert!(near.len() < quads(CloudStyle::Fancy, a, 12, banded_density).len() * 2);
         assert!(near.len() > quads(CloudStyle::Fancy, a, 12, banded_density).len());
-        assert!(quads_around(CloudStyle::Fancy, &[], 12, banded_density).is_empty());
+        assert!(quads_around(CloudStyle::Fancy, &[], 12, banded_density, flat).is_empty());
     }
 
     #[test]
@@ -614,7 +754,7 @@ mod tests {
         let one = read.replace(0);
         // 100 000 cells apart: as many cells read as twice one disk, not the rectangle between
         let far = IVec2::new(100_000, 70_000);
-        let both = quads_around(CloudStyle::Fancy, &[IVec2::ZERO, far], 20, counted);
+        let both = quads_around(CloudStyle::Fancy, &[IVec2::ZERO, far], 20, counted, flat);
         assert!(read.get() <= 2 * one, "{} > 2 × {one}", read.get());
         let each = quads(CloudStyle::Fancy, IVec2::ZERO, 20, banded_density).len()
             + quads(CloudStyle::Fancy, far, 20, banded_density).len();
@@ -630,7 +770,7 @@ mod tests {
                 .iter()
                 .any(|centre| (cell - *centre).length_squared() <= radius * radius)
         };
-        let quads = quads_around(CloudStyle::Fancy, &centres, radius, |_| ALWAYS);
+        let quads = quads_around(CloudStyle::Fancy, &centres, radius, |_| ALWAYS, flat);
         let block = CELL as f32;
         // The tops cover each cell of the union once
         let tops: f32 = quads

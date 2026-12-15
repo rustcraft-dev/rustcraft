@@ -19,6 +19,58 @@
 // `WeatherShading` in `overcast.rs`
 @group(#{MATERIAL_BIND_GROUP}) @binding(107) var<storage, read> weather: Weather;
 
+// The direction toward the sun of the world around the camera: that of the planet of a solar
+// system while it lights the sky, else the sun of the world's day.
+fn toward_the_sun() -> vec3<f32> {
+    if weather.to_sun.w > 0.0 {
+        return weather.to_sun.xyz;
+    }
+    let height = clamp(weather.sun.z, -1.0, 1.0);
+    return vec3(weather.sun.xy * sqrt(1.0 - height * height), height).xzy;
+}
+
+// The pattern of the clouds: the side of a cell, its period in cells, and the height of the
+// bottom of the clouds, in blocks (`clouds/mod.rs`)
+const CLOUD_CELL: f32 = 12.0;
+const CLOUD_PERIOD: i32 = 256;
+const CLOUD_BOTTOM: f32 = 192.0;
+
+// Whether the cell `cell` of the pattern holds a cloud under a clear sky, 0 or 1.
+fn cloud_cell(cell: vec2<i32>) -> f32 {
+    let x = ((cell.x % CLOUD_PERIOD) + CLOUD_PERIOD) % CLOUD_PERIOD;
+    let z = ((cell.y % CLOUD_PERIOD) + CLOUD_PERIOD) % CLOUD_PERIOD;
+    let index = u32(z * CLOUD_PERIOD + x);
+    return f32((weather.cloud_cells[index >> 5u] >> (index & 31u)) & 1u);
+}
+
+// How much the clouds of a clear sky shade `p`, a point of the world, from a light toward
+// `to_light`: from 0 to 1, soft at the edges of the cells, none past the clouds drawn, under
+// the overcast (which hides the sun from all), or where `p` is above their bottom.
+fn cloud_shade(p: vec3<f32>, to_light: vec3<f32>) -> f32 {
+    let strength = weather.cloud_shadows.x * (1.0 - weather.overcast);
+    if strength <= 0.0 || to_light.y < 0.05 {
+        return 0.0;
+    }
+    let at = (weather.clouds_from_world * vec4(p, 1.0)).xyz;
+    let up = (weather.clouds_from_world * vec4(to_light, 0.0)).xyz;
+    if at.y >= CLOUD_BOTTOM || up.y < 0.05 {
+        return 0.0;
+    }
+    // where the way to the light meets the middle of the thinnest clouds
+    let meet = at + up * ((CLOUD_BOTTOM + 2.0 - at.y) / up.y);
+    let off = length(meet.xz - (weather.clouds_from_world * vec4(view.world_position, 1.0)).xz);
+    let reach = weather.cloud_shadows.y;
+    let near = 1.0 - smoothstep(0.6 * reach, reach, off);
+    // between the middles of the four cells around, the edges a few blocks soft
+    let cells = meet.xz / CLOUD_CELL - 0.5;
+    let corner = vec2<i32>(floor(cells));
+    let t = smoothstep(vec2(0.25), vec2(0.75), fract(cells));
+    let top = mix(cloud_cell(corner), cloud_cell(corner + vec2(1, 0)), t.x);
+    let bottom = mix(cloud_cell(corner + vec2(0, 1)), cloud_cell(corner + vec2(1, 1)), t.x);
+    let light = smoothstep(0.05, 0.25, up.y);
+    return mix(top, bottom, t.y) * strength * near * light;
+}
+
 // `v` turned by the quaternion `q`.
 fn quat_rotate(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
     let t = 2.0 * cross(q.xyz, v);

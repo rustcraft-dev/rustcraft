@@ -26,7 +26,7 @@ use crate::shader_assets::{embed_shader, embedded_shader};
 use crate::state::{GameSet, GameState};
 use crate::world::biome_look::{AirLook, BiomeAir};
 use crate::world::celestial::{sky_rotation, smoothstep, sun_height};
-use crate::world::clouds::SPEED;
+use crate::world::clouds::{field::clear_cells, CloudShadows, CLOUD_WORDS, SPEED};
 use crate::world::lightning::Lightning;
 use crate::world::shaders::ShaderFeatures;
 use crate::world::time::ClientTime;
@@ -234,13 +234,14 @@ impl WindDrift {
 
 /// What the shaders of the sky know of the weather: `Weather` in `sky.wgsl`, bound at 107 in
 /// every material that shows the sky.
-#[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq)]
+#[derive(ShaderType, Clone, Copy, Debug, PartialEq)]
 pub struct WeatherShading {
     /// The overcast sky at the horizon and at the zenith (`Overcast::colors`), in linear RGB.
     pub horizon: Vec4,
     pub zenith: Vec4,
     /// The glow of a low sun at the horizon toward it (`Overcast::glow`), and in `xy` the
-    /// direction of the sun on the ground plane, its x and z.
+    /// direction of the sun on the ground plane, its x and z, and in `z` its height, the sine
+    /// of its elevation.
     pub glow: Vec4,
     pub sun: Vec4,
     /// The wind (`Overcast::wind`) in `xy`, and in `z` how gusty it is, the storm level.
@@ -276,6 +277,42 @@ pub struct WeatherShading {
     pub dust_up: Vec4,
     pub planet: Vec4,
     pub to_sun: Vec4,
+    /// From the world to the pattern of the clouds (`CloudShadows`), and in `x` how dark their
+    /// shadows are, in `y` how far from the camera they are drawn.
+    pub clouds_from_world: Mat4,
+    pub cloud_shadows: Vec4,
+    /// The cells of one period of the pattern that hold a cloud under a clear sky, a bit each
+    /// (`field::clear_cells`).
+    pub cloud_cells: [u32; CLOUD_WORDS],
+}
+
+impl Default for WeatherShading {
+    fn default() -> Self {
+        Self {
+            horizon: Vec4::ZERO,
+            zenith: Vec4::ZERO,
+            glow: Vec4::ZERO,
+            sun: Vec4::ZERO,
+            wind: Vec4::ZERO,
+            drift: Vec4::ZERO,
+            strike: Vec4::ZERO,
+            flash_dir: Vec4::ZERO,
+            sky_tint: Vec4::ZERO,
+            haze_tint: Vec4::ZERO,
+            overcast: 0.,
+            rain: 0.,
+            storm: 0.,
+            flash: 0.,
+            wetness: 0.,
+            dust: Vec4::ZERO,
+            dust_up: Vec4::ZERO,
+            planet: Vec4::ZERO,
+            to_sun: Vec4::ZERO,
+            clouds_from_world: Mat4::IDENTITY,
+            cloud_shadows: Vec4::ZERO,
+            cloud_cells: [0; CLOUD_WORDS],
+        }
+    }
 }
 
 impl WeatherShading {
@@ -290,7 +327,7 @@ impl WeatherShading {
             horizon: horizon.extend(1.),
             zenith: zenith.extend(1.),
             glow: overcast.glow(height, physical_sky).extend(1.),
-            sun: azimuth.extend(0.).extend(0.),
+            sun: azimuth.extend(sun.y).extend(0.),
             wind: overcast.wind().extend(overcast.storm).extend(0.),
             drift: Vec4::ZERO,
             strike: Vec4::ZERO,
@@ -306,6 +343,9 @@ impl WeatherShading {
             dust_up: Vec4::Y,
             planet: Vec4::ZERO,
             to_sun: Vec4::ZERO,
+            clouds_from_world: Mat4::IDENTITY,
+            cloud_shadows: Vec4::ZERO,
+            cloud_cells: *clear_cells(),
         }
     }
 }
@@ -320,6 +360,15 @@ impl WeatherShading {
         Self {
             sky_tint: (air.sky_factor() - Vec3::ONE).extend(1.),
             haze_tint: (air.haze_factor() - Vec3::ONE).extend(1.),
+            ..self
+        }
+    }
+
+    /// What the shaders are told, with the shadows of the clouds `shadows` cast.
+    pub fn with_cloud_shadows(self, shadows: &CloudShadows) -> Self {
+        Self {
+            clouds_from_world: shadows.pattern_from_world,
+            cloud_shadows: Vec4::new(shadows.strength, shadows.reach, 0., 0.),
             ..self
         }
     }
@@ -377,7 +426,9 @@ pub fn overcast_plugin(app: &mut App) {
     .add_systems(
         Update,
         (
-            weather_shading_system.after(GameSet::Camera),
+            weather_shading_system
+                .after(GameSet::Camera)
+                .after(crate::world::clouds::cloud_uniforms_system),
             follow_camera_with_dome,
             follow_camera_with_tint_dome,
         )
@@ -398,7 +449,7 @@ pub fn weather_shading_system(
     cameras: Query<&GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>,
     graphics: Res<GraphicsSettings>,
     materials: Res<MaterialResource>,
-    air: Option<Res<BiomeAir>>,
+    (air, cloud_shadows): (Option<Res<BiomeAir>>, Option<Res<CloudShadows>>),
     mut buffers: ResMut<Assets<ShaderBuffer>>,
     mut written: Local<Option<WeatherShading>>,
 ) {
@@ -431,6 +482,10 @@ pub fn weather_shading_system(
     };
     let shading = match air {
         Some(air) => shading.with_biome_air(&air.shown),
+        None => shading,
+    };
+    let shading = match cloud_shadows {
+        Some(shadows) => shading.with_cloud_shadows(&shadows),
         None => shading,
     };
     if *written == Some(shading) {

@@ -153,9 +153,13 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let color = mix(vec3(1.0, 0.42, 0.1), vec3(1.0, 0.82, 0.55), 0.35 + 0.5 * dazzling);
         // the glow of the air itself is the sky's
         let much = mix(0.5, 1.0, sun.open) * (1.0 - dust.a) * mix(0.4, 1.0, dazzling);
-        return vec4(color * sun.tint.rgb * sun.tint.w * glow * seen * much, 0.0);
+        let wide = dazzling * (1.5 * exp(-high * 5.5) + 0.22 * exp(-high * 1.6) * rays) * end;
+        return vec4((color * glow * much + vec3(1.0, 0.72, 0.4) * wide * 0.55) * sun.tint.rgb * sun.tint.w * seen, 0.0);
     }
     var color: vec3<f32>;
+    if sun.kind == ARCHES && dazzling > 0.5 {
+        discard;
+    }
     if sun.kind == ARCHES {
         let high = clamp((length(in.own) - 1.0) * 3.0, 0.0, 1.0);
         let flicker = noise(in.own * 30.0 + vec3(0.0, globals.time * 1.5, 0.0));
@@ -173,11 +177,22 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // its colours told from near, and dazzling from afar
     color = mix(color * min(sun.tint.w, 2.2), vec3(1.0, 0.9, 0.68) * 3.2 * sun.tint.w,
         dazzling * 0.85);
+    if sun.kind == BALL {
+        // from afar its rim melts into its glow
+        let away = max(dot(normalize(in.world_position - sun.ball.xyz), -dir), 0.0);
+        let core = smoothstep(0.0, 0.95, away);
+        let soft = mix(vec3(1.0, 0.62, 0.26) * 0.9, vec3(1.0, 0.93, 0.78) * 4.5, core * core);
+        color = mix(color, soft * sun.tint.w, dazzling);
+    }
     color *= sun.tint.rgb;
     var behind = sun.haze.rgb;
     if has_sky() {
         behind = sky_radiance(dir, 0.0);
     }
     color = mix(behind, color, seen);
+    if sun.kind == BALL && dazzling > 0.5 {
+        let away = max(dot(normalize(in.world_position - sun.ball.xyz), -dir), 0.0);
+        color = mix(behind + vec3(0.85, 0.6, 0.33) * sun.tint.w, color, smoothstep(0.25, 0.85, away));
+    }
     return vec4(mix(color, dust.rgb, dust.a * 0.8), 1.0);
 }

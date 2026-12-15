@@ -9,7 +9,7 @@ struct Weather {
     horizon: vec4<f32>,
     zenith: vec4<f32>,
     // The glow of a low sun at the horizon toward it, and in `xy` the direction of the sun on
-    // the ground plane
+    // the ground plane, in `z` its height, the sine of its elevation
     glow: vec4<f32>,
     sun: vec4<f32>,
     // The wind along the ground plane in `xy`, in blocks per second, and in `z` how gusty it is
@@ -44,7 +44,15 @@ struct Weather {
     // while it is the light of the sky
     planet: vec4<f32>,
     to_sun: vec4<f32>,
+    // From the world to the pattern of the clouds, in blocks (`CloudShadows`); in `x` how dark
+    // their shadows are, 0 without clouds, in `y` how far from the camera they are drawn
+    clouds_from_world: mat4x4<f32>,
+    cloud_shadows: vec4<f32>,
+    // A bit for each cell of one period of the pattern, set where the cell holds a cloud under
+    // a clear sky: cell (x, z) is bit `x % 32` of word `(z * PERIOD + x) / 32`
+    cloud_cells: array<u32, 2048>,
 }
 
 // The colour of the light of a flash of lightning: a cold white.
 const FLASH_COLOR: vec3<f32> = vec3(0.86, 0.88, 1.0);
+

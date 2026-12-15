@@ -12,7 +12,7 @@
     mesh_view_bindings::view,
     view_transformations::position_world_to_clip,
 }
-#import rustcraft::sky::{overcast_sky, weather}
+#import rustcraft::sky::{overcast_sky, sky_radiance, toward_the_sun, weather}
 #import rustcraft::weather::FLASH_COLOR
 
 // Keep in sync with `CloudParams`
@@ -33,8 +33,22 @@ const FLASH_GLOW: f32 = 1.1;
 const FLASH_REACH: f32 = 56.0;
 const FLASH_ALL_OVER: f32 = 0.06;
 
-// The side of a cell, `CELL` in `clouds/mod.rs`
+// The side of a cell and the bottom of the clouds, `CELL` and `ALTITUDE` in `clouds/mod.rs`
 const CELL: i32 = 12;
+const ALTITUDE: f32 = 192.0;
+
+// How high above their bottom the clouds of a clear sky are the whitest, in blocks: the tallest
+// rise 36 blocks (`relief` in `mesh.rs`)
+const WHITEST: f32 = 30.0;
+
+// Under a clear sky, the colour of the clouds as a part of their tint: their hollows in the
+// shade, the blue of the sky in them; their tops in the sun
+const HOLLOW: vec3<f32> = vec3(0.30, 0.42, 0.62);
+const SUNLIT: vec3<f32> = vec3(1.5, 1.46, 1.38);
+
+// The clouds far off melt into the air between, from `AIR_FROM` blocks on, over about `AIR_REACH`
+const AIR_FROM: f32 = 250.0;
+const AIR_REACH: f32 = 1700.0;
 
 struct Vertex {
     @builtin(instance_index) instance_index: u32,
@@ -99,6 +113,27 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let haze = smoothstep(0.35 * params.fade_end, params.fade_end, distance) * level;
     let sky = overcast_sky(normalize(in.world_position - view.world_position.xyz));
     var lit = mix(color, sky, haze);
+    // Under a clear sky, the relief in the light of the sun: white tops, blue hollows, the
+    // faces toward the sun brighter
+    let clear = 1.0 - level;
+    let to_eye = view.world_position.xyz - in.world_position;
+    let flat_normal = normalize(cross(dpdy(in.world_position), dpdx(in.world_position)));
+    let facing = select(-flat_normal, flat_normal, dot(flat_normal, to_eye) > 0.0);
+    let high = clamp((in.local_position.y - ALTITUDE) / WHITEST, 0.0, 1.0);
+    let sun = toward_the_sun();
+    let sunward = 0.5 * max(dot(facing, sun), 0.0) * smoothstep(-0.1, 0.1, sun.y);
+    let white = params.tint.rgb;
+    let relief = mix(
+        white * HOLLOW,
+        white * SUNLIT,
+        clamp(0.62 * high + 0.7 * sunward - 0.08 + 0.12 * (cell - 0.5), 0.0, 1.0),
+    );
+    lit = mix(lit, relief, clear);
+    // and far off, in the blue of the air between, which never darkens them
+    let across = in.world_position.xz - view.world_position.xz;
+    let air = sky_radiance(normalize(vec3(across.x, 0.02 * distance, across.y)), 0.2);
+    let far = 1.0 - exp(-max(distance - AIR_FROM, 0.0) / AIR_REACH);
+    lit = mix(lit, max(air * 1.15, lit), 0.6 * far * clear);
     if weather.flash > 0.0 || weather.strike.w > 0.0 {
         // Lit from within around the strike, some cells more than others, the bottoms the most
         let off = length(in.world_position.xz - weather.strike.xz) / FLASH_REACH;
@@ -106,5 +141,6 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let glow = (near + weather.flash * FLASH_ALL_OVER) * (0.85 + 0.3 * cell) / max(in.shade, 0.7);
         lit += FLASH_COLOR * glow;
     }
-    return vec4(lit, alpha);
+    // the thin edges of a clear sky's clouds let more of the sky through than their tall tops
+    return vec4(lit, min(alpha * mix(1.0, mix(0.72, 1.2, high), clear), 1.0));
 }

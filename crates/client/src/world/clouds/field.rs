@@ -2,7 +2,7 @@ use bevy::math::{IVec2, Vec2};
 use bevy::prelude::FloatExt;
 use shared::{world::splitmix64, TICKS_PER_SECOND};
 
-use super::{CELL, PERIOD, SEED, SPEED};
+use super::{CELL, CLOUD_WORDS, PERIOD, SEED, SPEED};
 use crate::world::overcast::Overcast;
 
 /// The wavelengths of the octaves of the noise, in cells, each with half the weight of the
@@ -46,6 +46,24 @@ pub fn banded_density(cell: IVec2) -> f32 {
         density if density <= STORM_THRESHOLD => NEVER,
         density => density,
     }
+}
+
+/// The cells of one period of the pattern full under a clear sky, a bit each: cell `(x, z)` is
+/// bit `x % 32` of word `(z * PERIOD + x) / 32`. The shadows of the clouds read them.
+pub fn clear_cells() -> &'static [u32; CLOUD_WORDS] {
+    static CELLS: std::sync::OnceLock<[u32; CLOUD_WORDS]> = std::sync::OnceLock::new();
+    CELLS.get_or_init(|| {
+        let mut words = [0; CLOUD_WORDS];
+        for z in 0..PERIOD {
+            for x in 0..PERIOD {
+                if density(IVec2::new(x, z)) > CLEAR_THRESHOLD {
+                    let index = (z * PERIOD + x) as usize;
+                    words[index / 32] |= 1 << (index % 32);
+                }
+            }
+        }
+        words
+    })
 }
 
 /// The density of `cell` as the mesh of a clear sky holds it: `ALWAYS` for a cell full under a
@@ -102,6 +120,16 @@ mod tests {
 
     fn period() -> impl Iterator<Item = IVec2> {
         (0..PERIOD).flat_map(|z| (0..PERIOD).map(move |x| IVec2::new(x, z)))
+    }
+
+    #[test]
+    fn the_bits_of_the_cells_of_a_clear_sky_are_those_of_the_full_cells() {
+        let cells = clear_cells();
+        for cell in period() {
+            let index = (cell.y * PERIOD + cell.x) as usize;
+            let bit = cells[index / 32] >> (index % 32) & 1 == 1;
+            assert_eq!(bit, is_full(cell), "{cell}");
+        }
     }
 
     #[test]

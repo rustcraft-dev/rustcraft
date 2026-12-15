@@ -51,7 +51,7 @@
 #endif
 #import rustcraft::sky::{
     sky_radiance, has_sky, horizon_direction, overcast_sky, through_the_dust, weather,
-    biome_sky_tint,
+    biome_sky_tint, cloud_shade,
 }
 #import rustcraft::weather::FLASH_COLOR
 #ifdef DEPTH_PREPASS
@@ -1676,8 +1676,16 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
     let lit_by_the_dark = pbr_input.material.base_color.rgb * level_brightness(0.0)
         * shading.dark_light.rgb * CAVE_LIGHT * BASE_EXPOSURE * shade
         * (1.0 - hue.a * DARK_HUE + hue.rgb * (DARK_HUE + DARK_LIFT));
+    // The clouds of a clear sky cast their shadows, which drift with them
+    var under_clouds = 1.0;
+    if lights.n_directional_lights > 0u {
+        under_clouds = 1.0 - cloud_shade(
+            flat_position(in),
+            lights.directional_lights[0].direction_to_light,
+        );
+    }
     out.color = vec4(
-        max(max(out.color.rgb * sky, lit_by_blocks), lit_by_the_dark) * occlusion,
+        max(max(out.color.rgb * sky * under_clouds, lit_by_blocks), lit_by_the_dark) * occlusion,
         out.color.a,
     );
     // Night vision: nothing is darker than under a light of the blocks a little dimmer than
