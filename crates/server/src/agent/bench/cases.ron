@@ -8,6 +8,9 @@
 // - `brief`: what a good result looks like, for the judge, which compares it with three pictures
 //   of the work; none for a request that builds nothing.
 // - `mode` (Creative, Survival), `time` (Morning, Noon, Dusk, Midnight): the world at the start.
+// - `start`: where the player stands, `Dry` (the default: the dry land nearest the origin, a sandy
+//   islet out at sea on this seed) or `Woods` (the nearest dry land in a wood: the survival, so
+//   that it tests the play and not a crossing of the sea; `pickaxe-islet` keeps the islet).
 // - `minutes`: the longest it runs, in real time. `ticks`: the least it runs, in ticks of the world
 //   (20 a second), after Claude ended (to see a night through). `until_checks`: it runs on after
 //   Claude ended until its checks hold (a body that plays a goal by itself).
@@ -149,6 +152,7 @@
     (
         id: "pickaxe",
         tags: ["survival"],
+        start: Woods,
         prompt: "Fais apparaître ton joueur Claude et fabrique une pioche en pierre en partant de rien, de tes propres mains.",
         mode: Survival,
         checks: [HoldsLike(text: "pickaxe", count: 1), BodiesAlive],
@@ -156,8 +160,18 @@
         until_checks: true,
     ),
     (
+        id: "pickaxe-islet",
+        tags: ["survival", "islet"],
+        prompt: "Fais apparaître ton joueur Claude et fabrique une pioche en pierre en partant de rien, de tes propres mains.",
+        mode: Survival,
+        checks: [HoldsLike(text: "pickaxe", count: 1), BodiesAlive],
+        minutes: 30,
+        until_checks: true,
+    ),
+    (
         id: "wood",
         tags: ["survival"],
+        start: Woods,
         prompt: "Fais apparaître ton joueur Claude et récolte 16 bûches de bois de tes propres mains.",
         mode: Survival,
         checks: [HoldsLike(text: "log", count: 16)],
@@ -167,6 +181,7 @@
     (
         id: "diamond",
         tags: ["survival"],
+        start: Woods,
         prompt: "Fais apparaître ton joueur Claude et trouve un diamant en partant de rien, de tes propres mains.",
         mode: Survival,
         checks: [Holds(item: "diamond", count: 1), BodiesAlive],
@@ -176,6 +191,7 @@
     (
         id: "night",
         tags: ["survival"],
+        start: Woods,
         prompt: "La nuit tombe : protège-moi jusqu'au matin (abri, lumière), sans me déplacer.",
         brief: "A closed shelter around the player, lit inside, that no monster can enter.",
         mode: Survival,

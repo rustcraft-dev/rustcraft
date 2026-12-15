@@ -75,6 +75,9 @@ pub struct Case {
     pub mode: Mode,
     #[serde(default)]
     pub time: TimeOfDay,
+    /// Where the player stands at the start, in a generated world.
+    #[serde(default)]
+    pub start: Start,
     pub checks: Vec<Check>,
     /// The longest it runs, in minutes of real time.
     #[serde(default = "default_minutes")]
@@ -96,6 +99,19 @@ pub enum Mode {
     #[default]
     Creative,
     Survival,
+}
+
+/// Where a request starts, in a generated world.
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
+pub enum Start {
+    /// The dry land nearest the origin: on the seed of the bench, a sandy islet out at sea,
+    /// with no tree near (what the requests of building were made on, and the survival from an
+    /// islet).
+    #[default]
+    Dry,
+    /// Dry land in a wood, the nearest to the origin: a request of survival tests the play, not
+    /// a crossing of the sea.
+    Woods,
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -271,7 +287,7 @@ fn top_block(chunks: &ChunkMap, x: i32, z: i32, top: i32) -> Option<(i32, BlockI
 
 /// The corner of the chunk nearest the origin whose column stands dry, in chunks: a request
 /// typed at the bottom of the sea tests the water, not the request. The origin if none is near.
-fn dry_spot(generator: &WorldGenerator) -> (i32, i32) {
+pub(crate) fn dry_spot(generator: &WorldGenerator) -> (i32, i32) {
     let bottom = shared::world::depths::WORLD_BOTTOM.div_euclid(CHUNK_SIZE);
     let top = 160 / CHUNK_SIZE;
     let rings = (0..=DRY_RINGS).flat_map(|ring| {
@@ -297,6 +313,32 @@ fn dry_spot(generator: &WorldGenerator) -> (i32, i32) {
     (0, 0)
 }
 
+/// A column of wooded dry land the nearest to the origin (by the lie of the land, `horizon`), at
+/// the height of the sea: the origin if none is near.
+pub(crate) fn woods_spot(generator: &WorldGenerator) -> IVec3 {
+    let terrain = generator.terrain();
+    let from = IVec3::new(0, shared::world::SEA_LEVEL, 0);
+    crate::agent::brain::horizon::nearest(&ChunkMap::default(), Some(terrain), from, 0, |column| {
+        column.wooded
+    })
+    .unwrap_or(from)
+}
+
+/// The column nearest `at` whose top is dry ground to stand on, not a tree: a spot found on
+/// the lie of the land may be a trunk or a pond.
+fn dry_ground_near(chunks: &ChunkMap, at: IVec3) -> Option<IVec3> {
+    let mut near: Vec<IVec3> = (-16..=16)
+        .flat_map(|x| (-16..=16).map(move |z| at + IVec3::new(x, 0, z)))
+        .collect();
+    near.sort_by_key(|cell| (*cell - at).length_squared());
+    near.into_iter().find(|cell| {
+        top_block(chunks, cell.x, cell.z, 200).is_some_and(|(_, block)| {
+            block.get_visibility() == shared::world::BlockTransparency::Solid
+                && !crate::agent::brain::horizon::of_tree(block)
+        })
+    })
+}
+
 /// A world for `case`: the land of `options`, the player standing at the origin (the dry land
 /// nearest it, in a generated world), looking north.
 fn world(case: &Case, options: &Options) -> (ServerWorldMap, Option<Arc<WorldGenerator>>) {
@@ -316,8 +358,17 @@ fn world(case: &Case, options: &Options) -> (ServerWorldMap, Option<Arc<WorldGen
         Land::Generated => {
             crate::testing::generation_at_full_priority();
             let generator = Arc::new(WorldGenerator::new(SEED));
-            let (dry_x, dry_z) = dry_spot(&generator);
-            corner = IVec3::new(dry_x * CHUNK_SIZE, 0, dry_z * CHUNK_SIZE);
+            let (dry_x, dry_z, at) = match case.start {
+                Start::Dry => {
+                    let (x, z) = dry_spot(&generator);
+                    (x, z, IVec3::new(x * CHUNK_SIZE, 0, z * CHUNK_SIZE))
+                }
+                Start::Woods => {
+                    let at = woods_spot(&generator);
+                    (at.x.div_euclid(CHUNK_SIZE), at.z.div_euclid(CHUNK_SIZE), at)
+                }
+            };
+            corner = at;
             let mut chunks = ChunkMap::default();
             let bottom = shared::world::depths::WORLD_BOTTOM.div_euclid(CHUNK_SIZE);
             let top = 160 / CHUNK_SIZE;
@@ -328,6 +379,9 @@ fn world(case: &Case, options: &Options) -> (ServerWorldMap, Option<Arc<WorldGen
                         chunks.insert_chunk(at, generator.generate_chunk(at));
                     }
                 }
+            }
+            if case.start == Start::Woods {
+                corner = dry_ground_near(&chunks, corner).unwrap_or(corner);
             }
             (chunks, Some(generator))
         }

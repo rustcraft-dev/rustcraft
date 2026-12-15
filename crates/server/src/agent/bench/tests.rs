@@ -117,6 +117,7 @@ fn a_request_of_the_bench_is_checked_on_the_world_judged_and_reported() {
         brief: Some("a box of planks".into()),
         mode: Mode::Creative,
         time: TimeOfDay::Noon,
+        start: Start::Dry,
         checks: vec![
             Check::Laid {
                 block: "planks".into(),
@@ -206,6 +207,7 @@ fn each_part_of_the_bench_gets_the_model_named_for_it_and_the_others_the_common_
         brief: None,
         mode: Mode::Creative,
         time: TimeOfDay::Noon,
+        start: Start::Dry,
         checks: vec![Check::Answered],
         minutes: 1.0,
         ticks: 0,
@@ -216,4 +218,53 @@ fn each_part_of_the_bench_gets_the_model_named_for_it_and_the_others_the_common_
     let settings = Settings::load(&settings);
     assert_eq!(settings.models, models);
     assert_eq!((settings.inspect_from, settings.direct_cells), (7, 0));
+}
+
+/// The bug caught: the requests of survival started on a sandy islet out at sea, with no tree
+/// within a hundred blocks, so that they measured a crossing of the sea and the Drowners rather
+/// than the play. A request that starts in the woods stands on dry ground, a tree in sight, in
+/// the world of the seed of the bench.
+#[test]
+fn a_request_started_in_the_woods_stands_on_dry_ground_with_a_tree_in_sight() {
+    let case = Case {
+        start: Start::Woods,
+        mode: Mode::Survival,
+        ..cases()
+            .expect("cases.ron reads")
+            .into_iter()
+            .next()
+            .expect("a case")
+    };
+    let options = Options {
+        program: None,
+        models: Models::default(),
+        judge_model: None,
+        judge: false,
+        inspection: false,
+        inspect_from: None,
+        direct_cells: None,
+        speed: 0.0,
+        land: Land::Generated,
+        out: PathBuf::new(),
+        assets: PathBuf::new(),
+    };
+    let (world_map, _) = world(&case, &options);
+    let player = &world_map.players[&HOST];
+    let feet = (player.position - bevy::math::Vec3::Y * PLAYER_HEIGHT / 2.0)
+        .floor()
+        .as_ivec3();
+    let ground = world_map
+        .chunks
+        .get_block(feet - IVec3::Y)
+        .map(|block| block.id);
+    assert!(
+        ground
+            .is_some_and(|block| block.get_visibility() == shared::world::BlockTransparency::Solid),
+        "stands on {ground:?} at {feet}"
+    );
+    let sight = crate::agent::brain::skills::SIGHT;
+    let tree = crate::agent::brain::skills::seen_blocks(&world_map.chunks, feet, sight, |block| {
+        crate::agent::brain::horizon::of_tree(block)
+    });
+    assert!(!tree.is_empty(), "no tree in sight of {feet}");
 }
