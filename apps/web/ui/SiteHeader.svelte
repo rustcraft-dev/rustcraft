@@ -1,7 +1,8 @@
 <!--
 	The header of every site of rustcraft.dev: the launcher's header laid flat. The mark and the
-	title, the tabs underlined in orange, then the state of the network, the account and the one
-	orange button, Download. `origin` is '' on the site (rustcraft.dev) and SITE on every other one
+	title, the tabs underlined in orange, then the state of the network, the Discord and the code on
+	GitHub (they leave the site, so they are no tabs), the one orange button, Download, and the
+	account at the end. `origin` is '' on the site (rustcraft.dev) and SITE on every other one
 	(the wiki, the account, the status...), so that its links lead to the site's pages; the links
 	to the other sites are full addresses. `extra` takes what a site adds (a search).
 -->
@@ -13,7 +14,7 @@
 	import StatusPill from './StatusPill.svelte';
 	import { onMount } from 'svelte';
 	import { FACE_CHANGED, fetchFace, type Face } from './face.ts';
-	import { ACCOUNT, NAV, STATUS, linkHref, sitePath, type NavKey } from './links.ts';
+	import { ACCOUNT, DISCORD, NAV, REPO, STATUS, linkHref, sitePath, type NavKey } from './links.ts';
 
 	let {
 		current = '',
@@ -64,6 +65,18 @@
 
 		<div class="end">
 			<StatusPill href="{STATUS}/" />
+			<a class="social discord" href={DISCORD} title="The Discord of Rustcraft"
+				><Icon name="discord" size={18} /><span>Discord</span></a
+			>
+			<a class="social github" href={REPO} title="The code on GitHub" aria-label="The code on GitHub"
+				><Icon name="github" size={18} /></a
+			>
+			<span class="sep" aria-hidden="true"></span>
+			<a
+				class="btn primary download"
+				href={sitePath(origin, '/download/')}
+				aria-current={current === 'download' ? 'page' : undefined}>Download</a
+			>
 			<a
 				class="face"
 				href="{ACCOUNT}/"
@@ -73,11 +86,6 @@
 				>{#if face}<span class="head" style:background-image="url({face.skin})"></span>{:else}<Icon
 						name="user"
 					/>{/if}</a
-			>
-			<a
-				class="btn primary download"
-				href={sitePath(origin, '/download/')}
-				aria-current={current === 'download' ? 'page' : undefined}>Download</a
 			>
 			<button
 				class="toggle"
@@ -180,6 +188,34 @@
 		border-color: var(--accent);
 		color: var(--fg-strong);
 	}
+	/* The Discord, named, and the code on GitHub, an icon: framed as the account */
+	.social {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 32px;
+		padding: 0 10px;
+		border: 2px solid var(--line);
+		background: var(--surface-2);
+		color: var(--fg-2);
+		font: 14px var(--font-display);
+		text-decoration: none;
+		white-space: nowrap;
+	}
+	.social.github {
+		width: 32px;
+		padding: 0;
+		justify-content: center;
+	}
+	.social:hover {
+		border-color: var(--line-hover);
+		color: var(--fg-strong);
+	}
+	.sep {
+		width: 2px;
+		height: 22px;
+		background: var(--line-soft);
+	}
 	.download[aria-current='page'] {
 		transform: none;
 	}
@@ -193,7 +229,7 @@
 		cursor: pointer;
 	}
 	/*
-		The five tabs and the end of the header fit on one line down to about 1000 px; below, the
+		The four tabs and the end of the header fit on one line down to about 1000 px; below, the
 		tabs fold into a menu. A site with a search beside them folds them below 1200 px.
 	*/
 	@media (max-width: 1000px) {
@@ -258,7 +294,16 @@
 	}
 	@media (max-width: 600px) {
 		.logo,
+		.sep,
 		.end :global(.slot-pill) {
+			display: none;
+		}
+		.social.discord {
+			width: 32px;
+			padding: 0;
+			justify-content: center;
+		}
+		.social.discord span {
 			display: none;
 		}
 		.download {

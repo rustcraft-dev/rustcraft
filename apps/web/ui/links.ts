@@ -36,8 +36,7 @@ export const NAV = [
 	{ key: 'game', title: 'The game', path: '/game/' },
 	{ key: 'wiki', title: 'Wiki', href: WIKI },
 	{ key: 'changelog', title: 'Release notes', path: '/changelog/' },
-	{ key: 'code', title: 'Code', path: '/code/' },
-	{ key: 'community', title: 'Community', path: '/community/' }
+	{ key: 'code', title: 'Code', path: '/code/' }
 ] as const;
 
 export type NavKey = (typeof NAV)[number]['key'] | 'download' | 'play' | 'account' | 'status' | 'dev' | '';
@@ -85,8 +84,7 @@ export const FOOTER: readonly { title: string; links: readonly Link[] }[] = [
 		title: 'Project',
 		links: [
 			{ title: 'Discord', href: DISCORD },
-			{ title: 'Press kit', path: '/media/' },
-			{ title: 'Community', path: '/community/' }
+			{ title: 'Press kit', path: '/media/' }
 		]
 	}
 ];
