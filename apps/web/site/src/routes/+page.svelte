@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { DISCORD, PLAY, REPO, SITE, STATUS, WIKI } from '@rustcraft/ui/links.ts';
+	import { DISCORD, REPO, SITE, STATUS, WIKI } from '@rustcraft/ui/links.ts';
 	import { fetchStatus, type Status } from '@rustcraft/ui/status.ts';
 	import { big, fetchCodebase, num, type Codebase } from '#lib/codebase.ts';
 	import type { PageProps } from './$types';
@@ -102,7 +102,6 @@
 			</p>
 			<div class="actions">
 				<a class="btn primary big" href="/download/">DOWNLOAD<small>Windows, Linux, macOS</small></a>
-				<a class="btn browser" href="{PLAY}/">Play in the browser</a>
 			</div>
 			<p class="faint">Also on Android. Free, and open source.</p>
 		</div>
@@ -205,11 +204,6 @@
 		flex-wrap: wrap;
 		gap: 12px;
 		align-items: center;
-	}
-	.browser {
-		min-height: 58px;
-		padding: 0 22px;
-		font-size: 16px;
 	}
 	.faint {
 		margin: 0;
