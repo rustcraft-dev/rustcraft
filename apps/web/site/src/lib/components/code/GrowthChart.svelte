@@ -1,5 +1,5 @@
 <!--
-	The lines of the repository at the end of each day it is given (the page gives it from two months
+	The lines of the repository at the end of each day it is given (the page gives it from a month
 	before the restart of the work), on a linear or a log scale, with the restart shaded and the day
 	under the pointer.
 -->
