@@ -10,7 +10,7 @@
 //!   "direct_cells": 256,
 //!   "initiative": true,
 //!   "routines": true,
-//!   "watch_minutes": 10
+//!   "watch_minutes": 30
 //! }
 //! ```
 //!
@@ -75,7 +75,7 @@ pub struct Settings {
 
 /// The minutes between two messages of the watch to Claude, by default: a wake costs a turn of
 /// Claude, the cache of its conversation often gone by then.
-pub const WATCH_MINUTES: u64 = 10;
+pub const WATCH_MINUTES: u64 = 30;
 
 /// The fewest blocks an agent changes for an inspector to look at its work, by default: a small
 /// house or a tower; a path, a bench or a few torches are not inspected.

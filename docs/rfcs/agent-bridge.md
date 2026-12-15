@@ -174,7 +174,7 @@ and goals still reach Claude at once).
   Claude if it was not, opening the bridge: the player asked for that cost.
 - `watch { on, off }` turns watches off and on. The routines and the watches off are kept in
   `saves/<world>/claude/routines.json`, each routine also as a line of `## Ongoing`.
-- `claude.json`: `initiative` (true), `routines` (true) and `watch_minutes` (10). The benches
+- `claude.json`: `initiative` (true), `routines` (true) and `watch_minutes` (30). The benches
   turn the first two off.
 
 ### The threads
