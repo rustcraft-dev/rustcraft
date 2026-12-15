@@ -17,9 +17,9 @@ use shared::{CHUNK_SIZE, DAY_DURATION_IN_TICKS};
 
 use super::goal::{lock, Pursue, SharedBoard};
 use super::planner::Goal;
-use super::skill::Skill;
 use super::skills::is_solid;
-use super::skills::tests::{play, End};
+use super::skills::tests::{play_brain, End};
+use super::Brain;
 use crate::bots::{self, BotStyle};
 use crate::testing::tick_app;
 use crate::world::data::ServerWorldMap;
@@ -67,26 +67,47 @@ impl Summary {
     }
 }
 
-/// A world generated from `SEED` around the origin, in survival at `difficulty`, at the tick
-/// `time`; a bot played exactly standing on its ground at the origin.
-fn arena(difficulty: Difficulty, time: u64) -> (App, PlayerId) {
+/// Where a challenge starts.
+#[derive(Clone, Copy)]
+enum Start {
+    /// At the origin of the world of `SEED`.
+    Origin,
+    /// On the sandy islet out at sea the bench of /claude starts from (`bench::dry_spot` on the
+    /// seed of the bench), no tree within a hundred blocks.
+    Islet,
+}
+
+/// A world generated around `start`, in survival at `difficulty`, at the tick `time`; a bot
+/// played exactly standing on its ground there.
+fn arena_at(start: Start, difficulty: Difficulty, time: u64) -> (App, PlayerId) {
     crate::testing::generation_at_full_priority();
-    let generator = Arc::new(WorldGenerator::new(SEED));
+    let (seed, (cx, cz)) = match start {
+        Start::Origin => (SEED, (0, 0)),
+        Start::Islet => {
+            let seed = crate::agent::bench::SEED;
+            (
+                seed,
+                crate::agent::bench::dry_spot(&WorldGenerator::new(seed)),
+            )
+        }
+    };
+    let generator = Arc::new(WorldGenerator::new(seed));
     let mut chunks = ChunkMap::default();
     let bottom = shared::world::depths::WORLD_BOTTOM.div_euclid(CHUNK_SIZE);
     let top = 160 / CHUNK_SIZE;
-    for x in -READY_CHUNKS..READY_CHUNKS {
-        for z in -READY_CHUNKS..READY_CHUNKS {
+    for x in cx - READY_CHUNKS..cx + READY_CHUNKS {
+        for z in cz - READY_CHUNKS..cz + READY_CHUNKS {
             for y in bottom..=top {
                 let at = IVec3::new(x, y, z);
                 chunks.insert_chunk(at, generator.generate_chunk(at));
             }
         }
     }
+    let (x0, z0) = (cx * CHUNK_SIZE, cz * CHUNK_SIZE);
     let ground = (bottom * CHUNK_SIZE..(top + 1) * CHUNK_SIZE)
         .rev()
-        .find(|y| is_solid(&chunks, IVec3::new(0, *y, 0)))
-        .expect("ground at the origin");
+        .find(|y| is_solid(&chunks, IVec3::new(x0, *y, z0)))
+        .expect("ground at the start");
     let mut world_map = ServerWorldMap {
         name: "arena".into(),
         chunks,
@@ -94,12 +115,12 @@ fn arena(difficulty: Difficulty, time: u64) -> (App, PlayerId) {
         difficulty,
         ..Default::default()
     };
-    let feet = Vec3::new(0.5, ground as f32 + 1.0, 0.5);
+    let feet = Vec3::new(x0 as f32 + 0.5, ground as f32 + 1.0, z0 as f32 + 0.5);
     world_map.spawn = feet + Vec3::Y * shared::players::PLAYER_HEIGHT / 2.0;
     let id = bots::spawn(&mut world_map, "Claude", feet).expect("a bot");
     world_map.bots.set_style(id, BotStyle::exact());
     let mut app = tick_app(world_map, time);
-    app.insert_resource(WorldSeed(SEED))
+    app.insert_resource(WorldSeed(seed))
         .insert_resource(LoadedGenerator(generator));
     (app, id)
 }
@@ -111,13 +132,27 @@ fn challenge(
     (difficulty, time): (Difficulty, u64),
     most: u64,
 ) -> (Summary, End) {
-    let (mut app, id) = arena(difficulty, time);
+    challenge_at(name, Start::Origin, goal, (difficulty, time), most)
+}
+
+/// Plays `goal` from `start`, as `challenge`: through the brain of the body, its instincts
+/// first (it fights, flees, swims and eats as a body of Claude does).
+fn challenge_at(
+    name: &'static str,
+    start: Start,
+    goal: Goal,
+    (difficulty, time): (Difficulty, u64),
+    most: u64,
+) -> (Summary, End) {
+    let (mut app, id) = arena_at(start, difficulty, time);
     let board = SharedBoard::default();
-    let mut pursue = Pursue::new(goal, board.clone());
+    let pursue = Pursue::new(goal, board.clone());
+    let mut brain = Brain::default();
+    brain.push_back(Box::new(pursue));
     let mut deaths = 0;
     let mut was_dead = false;
     let mut tick = time;
-    let end = play(&mut app, id, &mut pursue, most as u32, |world_map| {
+    let end = play_brain(&mut app, id, &mut brain, most as u32, |world_map| {
         // the goal sees the night come, as the bridge tells it
         lock(&board).day_tick = Some(world_map.day_tick(tick));
         tick += 1;
@@ -152,7 +187,10 @@ fn challenge(
         health: player.health,
         done: board.done.len(),
         steps: board.done.len() + board.steps.len(),
-        last: pursue.progress(),
+        last: brain
+            .current_progress()
+            .or_else(|| brain.last().map(|ended| ended.told.clone()))
+            .unwrap_or_default(),
     };
     summary.print();
     (summary, end)
@@ -216,4 +254,51 @@ fn arena_a_first_pickaxe() {
         DAY_DURATION_IN_TICKS,
     );
     assert!(summary.reached, "no pickaxe");
+}
+
+/// A pickaxe from nothing, from the sandy islet out at sea of the bench of /claude: the body has
+/// to cross the sea to the nearest wooded coast, living through its Drowners, and come back to
+/// the stone.
+#[test]
+#[ignore = "arena: run by `just arena`"]
+fn arena_a_first_pickaxe_from_an_islet() {
+    let pickaxe = shared::world::ItemId::all()
+        .filter(|item| item.tool().is_some())
+        .filter(|item| {
+            BlockId::Stone
+                .get_required_tool()
+                .is_none_or(|required| super::planner::tool_reaches(*item, required))
+        })
+        .min_by_key(|item| item.tool().map(|tool| tool.tier.mining_level()))
+        .expect("a tool harvests stone");
+    let (summary, _) = challenge_at(
+        "pickaxe-islet",
+        Start::Islet,
+        Goal::Have {
+            item: pickaxe,
+            count: 1,
+        },
+        (Difficulty::Normal, NOON),
+        DAY_DURATION_IN_TICKS,
+    );
+    assert!(summary.reached, "no pickaxe");
+}
+
+/// A field from nothing: a hoe, seeds, a field tilled and planted, its crop waited for and
+/// reaped, within two days.
+#[test]
+#[ignore = "arena: two days, run by `just arena`"]
+fn arena_a_field_from_nothing() {
+    let crop = super::planner::crops()
+        .into_iter()
+        .next()
+        .expect("the content has a crop");
+    let (_, item, _) = crop.ripe.get_drop_table()[0];
+    let (summary, _) = challenge(
+        "field",
+        Goal::Farm { item, count: 8 },
+        (Difficulty::Normal, NOON),
+        DAY_DURATION_IN_TICKS * 2,
+    );
+    assert!(summary.reached, "no harvest");
 }
