@@ -496,6 +496,8 @@ fn the_chat_is_used_without_a_keyboard_and_stays_in_sight_over_it() {
     let field = L::marker::<ChatInput>();
     h.tap(&L::role_lang(Role::Button, "touch.chat"));
     h.wait_for(&field, SCREEN);
+    // laid out open: a quick reply is tapped where it stands, not where it was laid out hidden
+    h.frames(3);
     h.snapshot("touch-chat");
     h.tap(&L::role_lang(Role::Button, "chat.quick.hello"));
     h.wait_until("the chat closed", SCREEN, |w| {
