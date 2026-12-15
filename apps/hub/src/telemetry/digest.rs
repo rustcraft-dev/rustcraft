@@ -637,7 +637,7 @@ fn game_code(by: &str, name: Option<&str>) -> String {
     }
 }
 
-/// The file of a system from its Rust path: `crate::a::b::f` is in `crate/src/a/b.rs` (or
+/// The file of a system from its Rust path: `crate::a::b::f` is in `crates/crate/src/a/b.rs` (or
 /// `a/b/mod.rs`) for the game's crates; a Bevy crate's is Bevy's own.
 fn system_file(name: &str) -> String {
     let mut plain = String::new();
@@ -658,11 +658,7 @@ fn system_file(name: &str) -> String {
         [krate, modules @ .., function]
             if ["client", "server", "shared"].contains(krate) || krate.starts_with("rc_") =>
         {
-            let krate = if krate.starts_with("rc_") {
-                format!("crates/{krate}")
-            } else {
-                krate.to_string()
-            };
+            let krate = format!("crates/{krate}");
             if modules.is_empty() {
                 return format!("{krate}/src/lib.rs or main.rs (the system {function})");
             }
