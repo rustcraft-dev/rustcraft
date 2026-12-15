@@ -29,7 +29,7 @@ The fonts are served from `assets/fonts/`, declared by `tokens.css`: no site bri
   `current` (a `NavKey`; the site's own reads it from the path with `navKeyOf`).
 - `PageHead.svelte`: the head of a page (its `<title>`, description and title band, over a
   picture of the game if given).
-- `StatusPill.svelte`, `status.ts`: the state of the official server, read from the hub.
+- `status.ts`: the state of the official server, read from the hub.
 - `ErrorPage.svelte`: the page of an address a site does not have, the same on every site.
 - `assets/`: the mark (the favicon), the game's title, `title.png` (draw it with `.pixel`), and
   the fonts.

@@ -1,8 +1,8 @@
 <!--
 	The header of every site of rustcraft.dev: the launcher's header laid flat. The mark and the
-	title, the tabs underlined in orange, then the state of the network, the Discord and the code on
-	GitHub (they leave the site, so they are no tabs), the one orange button, Download, and the
-	account at the end. `origin` is '' on the site (rustcraft.dev) and SITE on every other one
+	title, the tabs underlined in orange, then the Discord and the code on GitHub (they leave the
+	site, so they are no tabs), the one orange button, Download, and the account at the end. The
+	state of the network has a page of its own (/status/), linked from the footer. `origin` is '' on the site (rustcraft.dev) and SITE on every other one
 	(the wiki, the account, the status...), so that its links lead to the site's pages; the links
 	to the other sites are full addresses. `extra` takes what a site adds (a search).
 -->
@@ -11,10 +11,9 @@
 	import mark from './assets/mark.svg';
 	import title from './assets/title.png';
 	import Icon from './Icon.svelte';
-	import StatusPill from './StatusPill.svelte';
 	import { onMount } from 'svelte';
 	import { FACE_CHANGED, fetchFace, type Face } from './face.ts';
-	import { ACCOUNT, DISCORD, NAV, REPO, STATUS, linkHref, sitePath, type NavKey } from './links.ts';
+	import { ACCOUNT, DISCORD, NAV, REPO, linkHref, sitePath, type NavKey } from './links.ts';
 
 	let {
 		current = '',
@@ -64,7 +63,6 @@
 		{#if extra}<div class="extra">{@render extra()}</div>{/if}
 
 		<div class="end">
-			<StatusPill href="{STATUS}/" />
 			<a class="social discord" href={DISCORD} title="The Discord of Rustcraft"
 				><Icon name="discord" size={18} /><span>Discord</span></a
 			>
@@ -294,8 +292,7 @@
 	}
 	@media (max-width: 600px) {
 		.logo,
-		.sep,
-		.end :global(.slot-pill) {
+		.sep {
 			display: none;
 		}
 		.social.discord {
