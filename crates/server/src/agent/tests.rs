@@ -4382,7 +4382,7 @@ mod gestures {
         let text = r#"#!/bin/sh
 echo '{"type":"system","subtype":"init","session_id":"s-1"}'
 while IFS= read -r line; do
-  echo '{"type":"assistant","message":{"content":[{"type":"text","text":"A tower, behind you.\n» Add a garden · Light it up"}]}}'
+  printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"A tower, behind you.\n» Add a garden · Light it up"}]}}'
   echo '{"type":"result","is_error":false,"duration_ms":1,"num_turns":1,"result":"done"}'
 done
 "#;
