@@ -14,7 +14,6 @@
 	import LiveFeed from '#lib/components/LiveFeed.svelte';
 	import { fullTime, sinceNow, when } from '#lib/format.ts';
 	import { onTopics } from '#lib/live.svelte.ts';
-	import { useCommands } from '#lib/palette.svelte.ts';
 	import { requests, useRequests, type ActionAsk } from '#lib/requests.svelte.ts';
 
 	let data = $state<ForgePage | null>(null);
@@ -88,12 +87,6 @@
 		!nightly ? 'No nightly is published to promote.' : requests.blocked('forge.promote')
 	);
 
-	useCommands('forge', () => [
-		...(nightly
-			? [{ id: 'forge:promote', label: `Promote ${nightly.version} to stable`, group: 'Forge', keywords: ['promote', 'stable', 'release'], run: () => requests.run(promote(nightly.version)) }]
-			: []),
-		{ id: 'forge:gc-preview', label: 'Preview forge-gc', group: 'Forge', keywords: ['gc', 'dry run', 'clean'], run: () => requests.run(GC_PREVIEW) }
-	]);
 
 	// The table of releases
 	let filter = $state<'all' | 'stable' | 'nightly'>('all');

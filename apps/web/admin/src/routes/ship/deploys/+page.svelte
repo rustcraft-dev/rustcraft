@@ -111,14 +111,6 @@
 
 	useCommands('releases', () => [
 		{
-			id: 'releases:deploy',
-			label: 'Deploy main',
-			group: 'Deploys',
-			keywords: ['update', 'hub', 'release', 'deploy'],
-			hint: chain?.hub.behind ? `${plural(chain.hub.behind, 'commit')} behind` : undefined,
-			run: deploy
-		},
-		{
 			id: 'releases:rollback',
 			label: 'Roll back the hub',
 			group: 'Deploys',

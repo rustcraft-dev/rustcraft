@@ -22,6 +22,7 @@
 	import { isAdmin, session } from '#lib/session.svelte.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { useCommands } from '#lib/palette.svelte.ts';
+	import { globalCommands } from '#lib/global-actions.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -43,6 +44,8 @@
 		),
 		{ id: 'session:logout', label: 'Log out', group: 'Session', run: logout }
 	]);
+	// the actions of Ship and Machine, from any page: an admin's only
+	useCommands('actions', () => (isAdmin() ? globalCommands() : []));
 
 	// The live stream, while an admin is logged in.
 	$effect(() => {

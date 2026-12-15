@@ -24,7 +24,6 @@
 	import { fullTime, plural, sinceNow, when } from '#lib/format.ts';
 	import { adminHref, isExternal } from '#lib/links.ts';
 	import { onTopics } from '#lib/live.svelte.ts';
-	import { useCommands } from '#lib/palette.svelte.ts';
 	import { requests, useRequests, type ActionAsk } from '#lib/requests.svelte.ts';
 
 	let data = $state<ShipPage | null>(null);
@@ -332,9 +331,6 @@
 		}
 	}
 
-	useCommands('pipeline', () => [
-		...(checkAsk ? [{ id: 'pipeline:check', label: 'Run Check', group: 'Pipeline', keywords: ['rerun', 'ci'], run: () => requests.run(checkAsk) }] : [])
-	]);
 
 	// Check by part
 	const parts = $derived(data?.check?.parts ?? []);
