@@ -57,9 +57,12 @@ pub const NUDGE_FADE_SECS: f32 = 0.25;
 /// The actions of a frame that happen on a press, played once.
 const PRESSES: [NetworkAction; 2] = [NetworkAction::Glide, NetworkAction::ToggleFlyMode];
 
-/// The keys that do not take the hand back: those that open Claude's drawer and the chat.
-const FREE_ACTIONS: [GameAction; 3] = [
+/// The keys that do not take the hand back: those that open Claude's drawer and the chat, and
+/// that of the voice in a build that has it.
+const FREE_ACTIONS: [GameAction; 3 + cfg!(feature = "voice") as usize] = [
     GameAction::TalkToClaude,
+    #[cfg(feature = "voice")]
+    GameAction::TalkToClaudeByVoice,
     GameAction::OpenThreads,
     GameAction::OpenChat,
 ];

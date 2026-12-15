@@ -64,6 +64,14 @@ pub struct ClaudePanel {
     hints: Entity,
 }
 
+impl ClaudePanel {
+    /// The node that holds what the drawer shows, its field at the foot.
+    #[cfg_attr(not(feature = "voice"), allow(dead_code))]
+    pub(super) fn content(&self) -> Entity {
+        self.panel
+    }
+}
+
 /// The list of the cards, with the threads they show in their order.
 #[derive(Component, Default)]
 pub struct ThreadsList(Vec<ThreadId>);

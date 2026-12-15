@@ -62,6 +62,10 @@ pub enum GameAction {
     /// Opens a field at the foot of the screen that writes to Claude, the game going on behind
     /// (`ui::hud::claude::ask`).
     TalkToClaude,
+    /// Held, records the player's voice; released, writes it in the field of Claude, to be read
+    /// over and sent (`ui::hud::claude::voice`). Listed and bound only in a build with the
+    /// feature `voice`.
+    TalkToClaudeByVoice,
     /// Goes back to the lobby from the waiting room or the results of a mini-game (`/lobby`).
     BackToLobby,
     /// The first to the fifth option of the rules of the waiting room of a mini-game take their
@@ -211,7 +215,7 @@ impl ActionCategory {
 
 impl GameAction {
     /// Every action but Escape, which always pauses and cannot be rebound, in display order.
-    pub const LISTED: [GameAction; 56] = [
+    pub const LISTED: [GameAction; 56 + cfg!(feature = "voice") as usize] = [
         GameAction::MoveForward,
         GameAction::MoveBackward,
         GameAction::MoveLeft,
@@ -255,6 +259,8 @@ impl GameAction {
         GameAction::OpenFriends,
         GameAction::OpenThreads,
         GameAction::TalkToClaude,
+        #[cfg(feature = "voice")]
+        GameAction::TalkToClaudeByVoice,
         GameAction::MinimapZoomIn,
         GameAction::MinimapZoomOut,
         GameAction::ArchitectMode,
@@ -315,6 +321,7 @@ impl GameAction {
             GameAction::OpenFriends => tr("action.friends"),
             GameAction::OpenThreads => tr("action.claude_threads"),
             GameAction::TalkToClaude => tr("action.talk_to_claude"),
+            GameAction::TalkToClaudeByVoice => tr("action.talk_to_claude_by_voice"),
             GameAction::UseAccessory => tr("action.use_accessory"),
             GameAction::SlideOrRoll => tr("action.slide_or_roll"),
             GameAction::SpellWheel => tr("action.spell_wheel"),
@@ -382,7 +389,8 @@ impl GameAction {
             | GameAction::OpenProfile
             | GameAction::OpenFriends
             | GameAction::OpenThreads
-            | GameAction::TalkToClaude => ActionCategory::Context,
+            | GameAction::TalkToClaude
+            | GameAction::TalkToClaudeByVoice => ActionCategory::Context,
             GameAction::ToggleViewMode
             | GameAction::Zoom
             | GameAction::RenderDistanceMinus
@@ -454,6 +462,7 @@ impl GameAction {
             | GameAction::OpenFriends
             | GameAction::OpenThreads
             | GameAction::TalkToClaude
+            | GameAction::TalkToClaudeByVoice
             | GameAction::UseAccessory
             | GameAction::ToggleDampeners
             | GameAction::LeaveHelm

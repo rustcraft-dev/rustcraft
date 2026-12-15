@@ -27,6 +27,7 @@ default = ["dev"]
 dev = ["client/dev"]
 hot = ["client/hot"]
 brp = ["client/brp"]
+voice = ["client/voice"]
 
 [lints]
 workspace = true

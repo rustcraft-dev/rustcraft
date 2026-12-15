@@ -2478,6 +2478,7 @@ dependencies = [
  "chrono",
  "clap",
  "codex",
+ "cpal",
  "ed25519-dalek",
  "egui",
  "flate2",

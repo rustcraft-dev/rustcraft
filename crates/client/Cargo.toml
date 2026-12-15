@@ -64,6 +64,9 @@ ureq = { workspace = true, features = ["rustls", "json"] }
 serde_json.workspace = true
 # The archives of the worlds in the cloud (`cloud::archive`): gzip, and their SHA-256.
 flate2.workspace = true
+# The microphone of the voice (feature `voice`): the version and the features rodio already
+# builds for Bevy's audio, so turning it on builds nothing more of it
+cpal = { version = "0.17.3", optional = true }
 hex.workspace = true
 sha2 = "0.10"
 # std::time on the desktop, the clock of the page in a browser (where std's `Instant::now` panics)
@@ -100,6 +103,10 @@ hot = ["bevy/hotpatching"]
 # The Bevy Remote Protocol, through which agents drive the game and take screenshots of it (`just
 # brp`, `crates/client/src/brp.rs`). Off by default: normal builds are unchanged.
 brp = ["bevy/bevy_remote"]
+# Talking to Claude by voice (`ui/hud/claude/voice.rs`): the microphone, read by cpal, and the
+# program of whisper.cpp the player installed, which writes what was said. Off by default: normal
+# builds are unchanged (docs/how-to/talk-to-claude-by-voice.md).
+voice = ["dep:cpal"]
 
 # The game in a browser page (`crates/web`, `apps/web/play/README.md`): WebGPU (the chunks read storage
 # buffers in their vertex shader, which WebGL2 lacks), and the randomness of the page for the

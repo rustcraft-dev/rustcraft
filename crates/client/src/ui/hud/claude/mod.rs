@@ -44,7 +44,11 @@ pub mod scene;
 pub mod threads;
 pub mod tools;
 pub mod transcript;
+#[cfg(feature = "voice")]
+pub mod voice;
 pub mod wand;
+#[cfg(any(feature = "voice", test))]
+pub mod whisper;
 
 use picture::{Look, Pictures};
 use threads::ClaudeThreads;
@@ -75,6 +79,8 @@ pub fn claude_threads_plugin(app: &mut App) {
     scene::plugin(app);
     transcript::plugin(app);
     wand::plugin(app);
+    #[cfg(feature = "voice")]
+    voice::plugin(app);
 }
 
 /// Takes what the server tells of the threads.

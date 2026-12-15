@@ -128,6 +128,10 @@ pub fn default_bindings() -> KeyMap {
     // The letters and the function keys are taken: under the right hand, as the chat is under the
     // left
     map.insert(GameAction::TalkToClaude, vec![KeyCode::Period]);
+    // Held to talk to Claude, under the right thumb: a key that writes nothing in the field of
+    // Claude, where the words go
+    #[cfg(feature = "voice")]
+    map.insert(GameAction::TalkToClaudeByVoice, vec![KeyCode::AltRight]);
     // Free of every other action: the world edit of the operators, in Creative
     map.insert(GameAction::ArchitectMode, vec![KeyCode::Tab]);
     KeyMap { map }
@@ -481,6 +485,16 @@ mod tests {
             ),
         ]);
         assert_eq!(conflicts(&map), expected);
+    }
+
+    /// The bug: a build that cannot hear lists or binds the key of the voice, which would do
+    /// nothing, or one that can leaves it without a key.
+    #[test]
+    fn the_voice_has_a_key_only_in_a_build_that_can_hear() {
+        let voice = GameAction::TalkToClaudeByVoice;
+        let can_hear = cfg!(feature = "voice");
+        assert_eq!(default_bindings().map.contains_key(&voice), can_hear);
+        assert_eq!(GameAction::LISTED.contains(&voice), can_hear);
     }
 
     #[test]
