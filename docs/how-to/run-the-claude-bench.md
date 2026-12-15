@@ -27,19 +27,31 @@ just claude-bench smoke                    # the short set (5 requests)
 just claude-bench house,tower sonnet       # two requests, every part on Sonnet
 just claude-bench build haiku haiku        # the tag build, Haiku for the parts and the judge
 CLAUDE_BENCH_SPEED=4 just claude-bench night   # the world 4 times faster than real time
+CLAUDE_BENCH_MODELS="claude=opus,agents=sonnet,inspector=haiku" just claude-bench smoke
+CLAUDE_BENCH_MODELS="agents=haiku" just claude-bench smoke sonnet   # Haiku agents, the rest on Sonnet
 ```
 
 The arguments: the requests (ids or tags, by commas; all if empty), the model of every part
-(`claude --model`; empty for the settings' defaults), the model of the judge. The environment:
-`CLAUDE_BENCH_SPEED` (ticks of the world per real tick: 1 by default, 0 as fast as it can),
-`CLAUDE_BENCH_NO_JUDGE`, `CLAUDE_BENCH_NO_INSPECTION` (the inspector is on by default, as in the
-game), `CLAUDE_BENCH_OUT` (the folder of the report), `CLAUDE_BENCH_PROGRAM` (a stand-in for
-`claude`).
+(`claude --model`; empty for the default of the CLI), the model of the judge. The environment:
+
+- `CLAUDE_BENCH_MODELS`: the model of a part, over that of every part: `claude=<model>`,
+  `agents=<model>`, `inspector=<model>`, by commas; a part it does not name keeps the model of
+  every part. A name that is no part stops the bench before it runs.
+- `CLAUDE_BENCH_SPEED` (ticks of the world per real tick: 1 by default, 0 as fast as it can).
+- `CLAUDE_BENCH_NO_JUDGE`, `CLAUDE_BENCH_NO_INSPECTION` (the inspector is on by default, as in the
+  game).
+- `CLAUDE_BENCH_INSPECT_FROM` (the fewest blocks of a work inspected) and
+  `CLAUDE_BENCH_DIRECT_CELLS` (the largest build Claude lays itself, 0 to hand every build to an
+  agent): the `inspect_from` and `direct_cells` of `claude.json`, the game's defaults if unset.
+- `CLAUDE_BENCH_OUT` (the folder of the report), `CLAUDE_BENCH_PROGRAM` (a stand-in for
+  `claude`).
 
 It writes `target/claude-bench/<date>/`:
 
-- `report.md`: a line per request (reached, score, judge, time, tokens, cost, calls), then each
-  request's checks, verdict, what Claude said, and its pictures;
+- `report.md`: the models of the parts, the totals (the threads' tokens and cost, the judge's,
+  and the cost in all), a line per request (reached, score, judge, time, tokens, cost, calls),
+  then each request's checks, verdict (with what the judge cost), what Claude said, and its
+  pictures. The cost of a request is that of its threads; the judge's is counted apart;
 - `report.json`: the same, for a script that compares two runs;
 - `<request>/`: `top.jpg`, `south-east.jpg`, `north-west.jpg`, `trace.jsonl` (every call, answer and
   end of each thread), `outcome.json`.

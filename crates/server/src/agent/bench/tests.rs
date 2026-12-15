@@ -99,10 +99,12 @@ fn a_request_of_the_bench_is_checked_on_the_world_judged_and_reported() {
     let dir = tempfile::tempdir().unwrap();
     let options = Options {
         program: Some(building_claude(dir.path())),
-        model: None,
+        models: Models::default(),
         judge_model: None,
         judge: true,
         inspection: false,
+        inspect_from: None,
+        direct_cells: None,
         speed: 0.0,
         land: Land::Flat,
         out: dir.path().join("out"),
@@ -156,4 +158,62 @@ fn a_request_of_the_bench_is_checked_on_the_world_judged_and_reported() {
     let report: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(out.join("report.json")).unwrap()).unwrap();
     assert_eq!(report["cases"][0]["id"], "box");
+    // the judge costs too, beside the threads, and the total holds both
+    let totals = &report["totals"];
+    let (threads, judge) = (
+        totals["cost_usd"].as_f64().unwrap(),
+        totals["judge_cost_usd"].as_f64().unwrap(),
+    );
+    assert!(threads > 0.0 && judge > 0.0, "{totals}");
+    assert_eq!(judge, verdict.cost_usd);
+    let total = totals["total_cost_usd"].as_f64().unwrap();
+    assert!((total - (threads + judge)).abs() < 1e-9, "{totals}");
+}
+
+/// The bugs caught: the model given to a part went to another, a part the bench does not know
+/// was taken silently, or the model of every part was lost for those not named.
+#[test]
+fn each_part_of_the_bench_gets_the_model_named_for_it_and_the_others_the_common_one() {
+    let models = models_of(Some("sonnet".into()), Some("claude=opus,inspector=haiku")).unwrap();
+    assert_eq!(models.claude.as_deref(), Some("opus"));
+    assert_eq!(models.agents.as_deref(), Some("sonnet"));
+    assert_eq!(models.inspector.as_deref(), Some("haiku"));
+    let none = models_of(None, Some("agents=haiku")).unwrap();
+    assert_eq!((none.claude, none.inspector), (None, None));
+    assert_eq!(models_of(None, None).unwrap(), Models::default());
+    for wrong in ["judge=haiku", "agents", "agents="] {
+        assert!(models_of(None, Some(wrong)).is_err(), "{wrong}");
+    }
+    // and the settings of the world of a request carry them
+    let dir = tempfile::tempdir().unwrap();
+    let options = Options {
+        program: Some(building_claude(dir.path())),
+        models: models.clone(),
+        judge_model: None,
+        judge: false,
+        inspection: false,
+        inspect_from: Some(7),
+        direct_cells: Some(0),
+        speed: 0.0,
+        land: Land::Flat,
+        out: dir.path().join("out"),
+        assets: Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets"),
+    };
+    let case = Case {
+        id: "ask".into(),
+        tags: Vec::new(),
+        prompt: "what time is it".into(),
+        brief: None,
+        mode: Mode::Creative,
+        time: TimeOfDay::Noon,
+        checks: vec![Check::Answered],
+        minutes: 1.0,
+        ticks: 0,
+        until_checks: false,
+    };
+    run(&[case], &options);
+    let settings = options.out.join("ask/game").join(crate::agent::AGENT_DIR);
+    let settings = Settings::load(&settings);
+    assert_eq!(settings.models, models);
+    assert_eq!((settings.inspect_from, settings.direct_cells), (7, 0));
 }

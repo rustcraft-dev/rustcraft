@@ -166,14 +166,18 @@ pub enum Land {
 pub struct Options {
     /// The program run instead of the `claude` of the computer: a stand-in, in the tests.
     pub program: Option<PathBuf>,
-    /// The model of every part (`claude --model`), none for those of the settings' defaults.
-    pub model: Option<String>,
+    /// The model of each part (`claude --model`), none for the default of the CLI.
+    pub models: Models,
     /// The model of the judge; none for the default of the CLI.
     pub judge_model: Option<String>,
     /// Whether the judge looks at the work.
     pub judge: bool,
     /// Whether an inspector looks at the work of each agent.
     pub inspection: bool,
+    /// The fewest blocks of a work inspected, and the largest build of Claude itself; none for
+    /// the defaults of the game (`Settings`).
+    pub inspect_from: Option<u64>,
+    pub direct_cells: Option<u64>,
     /// How many ticks of the world go by in a second: 1 for real time, 0 as fast as it can.
     pub speed: f32,
     pub land: Land,
@@ -498,15 +502,13 @@ fn run_case(case: &Case, options: &Options, palette: &Palette) -> Outcome {
         game_folder_path: game_folder.clone(),
         assets_folder_path: options.assets.clone(),
     };
-    // the models of the parts, and the inspection
+    // the models of the parts, the inspection and the direct mode
+    let defaults = Settings::default();
     let settings = Settings {
-        models: Models {
-            claude: options.model.clone(),
-            agents: options.model.clone(),
-            inspector: options.model.clone(),
-        },
+        models: options.models.clone(),
         inspection: options.inspection,
-        ..Settings::default()
+        inspect_from: options.inspect_from.unwrap_or(defaults.inspect_from),
+        direct_cells: options.direct_cells.unwrap_or(defaults.direct_cells),
     };
     let agent_dir = game_folder.join(super::AGENT_DIR);
     let written = std::fs::create_dir_all(&agent_dir).and_then(|()| {
@@ -763,9 +765,11 @@ fn check(case: &Case, game: &Game, before: &Before, deaths: &HashMap<u64, u32>) 
 fn write_report(outcomes: &[Outcome], options: &Options) {
     let report = json!({
         "seed": SEED,
-        "model": options.model,
+        "models": options.models,
         "judge_model": options.judge_model,
         "inspection": options.inspection,
+        "inspect_from": options.inspect_from,
+        "direct_cells": options.direct_cells,
         "speed": options.speed,
         "cases": outcomes,
         "totals": totals(outcomes),
@@ -779,13 +783,21 @@ fn write_report(outcomes: &[Outcome], options: &Options) {
 
 fn totals(outcomes: &[Outcome]) -> Value {
     let count = outcomes.len().max(1) as f32;
+    let judged = outcomes.iter().filter_map(|o| o.judge.as_ref());
+    let (judge_tokens, judge_cost) = judged.fold((0, 0.0), |(tokens, cost), verdict| {
+        (tokens + verdict.tokens, cost + verdict.cost_usd)
+    });
+    let cost: f64 = outcomes.iter().map(|o| o.cost_usd).sum();
     json!({
         "cases": outcomes.len(),
         "reached": outcomes.iter().filter(|o| o.reached).count(),
         "score": outcomes.iter().map(|o| o.score).sum::<f32>() / count,
         "seconds": outcomes.iter().map(|o| o.seconds).sum::<f32>(),
         "tokens": outcomes.iter().map(|o| o.tokens).sum::<u64>(),
-        "cost_usd": outcomes.iter().map(|o| o.cost_usd).sum::<f64>(),
+        "cost_usd": cost,
+        "judge_tokens": judge_tokens,
+        "judge_cost_usd": judge_cost,
+        "total_cost_usd": cost + judge_cost,
     })
 }
 
@@ -793,11 +805,12 @@ fn totals(outcomes: &[Outcome]) -> Value {
 pub fn markdown(outcomes: &[Outcome], options: &Options) -> String {
     let totals = totals(outcomes);
     let mut out = format!(
-        "# Bench of /claude\n\nSeed {SEED}, model {}, judge {}, inspection {}, speed {}.\n\n\
-         {} of {} reached, mean score {:.0}, {:.0} s, {} tokens, ${:.3}.\n\n\
+        "# Bench of /claude\n\nSeed {SEED}, models {}, judge {}, inspection {}, speed {}.\n\n\
+         {} of {} reached, mean score {:.0}, {:.0} s, {} tokens, ${:.3}; the judge {} tokens, \
+         ${:.3}; ${:.3} in all.\n\n\
          | request | reached | score | judge | time | ticks | tokens | cost | calls (refused) | threads |\n\
          |---|---|---|---|---|---|---|---|---|---|\n",
-        options.model.as_deref().unwrap_or("default"),
+        models_named(&options.models),
         if options.judge {
             options.judge_model.as_deref().unwrap_or("default")
         } else {
@@ -811,6 +824,9 @@ pub fn markdown(outcomes: &[Outcome], options: &Options) -> String {
         totals["seconds"].as_f64().unwrap_or_default(),
         totals["tokens"],
         totals["cost_usd"].as_f64().unwrap_or_default(),
+        totals["judge_tokens"],
+        totals["judge_cost_usd"].as_f64().unwrap_or_default(),
+        totals["total_cost_usd"].as_f64().unwrap_or_default(),
     );
     for o in outcomes {
         out.push_str(&format!(
@@ -845,8 +861,8 @@ pub fn markdown(outcomes: &[Outcome], options: &Options) -> String {
         }
         if let Some(verdict) = &o.judge {
             out.push_str(&format!(
-                "- judge: {:.1}/10, {}\n",
-                verdict.score, verdict.reason
+                "- judge: {:.1}/10, {} ({} tokens, ${:.3})\n",
+                verdict.score, verdict.reason, verdict.tokens, verdict.cost_usd
             ));
         }
         if let Some(error) = &o.error {
@@ -865,10 +881,55 @@ pub fn markdown(outcomes: &[Outcome], options: &Options) -> String {
     out
 }
 
+/// The models of the parts, for the report: `claude opus, agents sonnet, inspector default`.
+fn models_named(models: &Models) -> String {
+    let name = |model: &Option<String>| model.clone().unwrap_or_else(|| "default".to_string());
+    format!(
+        "claude {}, agents {}, inspector {}",
+        name(&models.claude),
+        name(&models.agents),
+        name(&models.inspector)
+    )
+}
+
+/// The models of the parts: `every` for each (`CLAUDE_BENCH_MODEL`), but those `parts` names,
+/// as `claude=opus,agents=sonnet,inspector=haiku` (`CLAUDE_BENCH_MODELS`). An error names a part
+/// that is none, or a part given no model.
+pub fn models_of(every: Option<String>, parts: Option<&str>) -> Result<Models, String> {
+    let mut models = Models {
+        claude: every.clone(),
+        agents: every.clone(),
+        inspector: every,
+    };
+    for part in parts.unwrap_or_default().split([',', ' ']) {
+        if part.is_empty() {
+            continue;
+        }
+        let (name, model) = part
+            .split_once('=')
+            .filter(|(_, model)| !model.is_empty())
+            .ok_or_else(|| format!("{part:?}: write a part and its model, `agents=sonnet`"))?;
+        let slot = match name {
+            "claude" => &mut models.claude,
+            "agents" | "agent" => &mut models.agents,
+            "inspector" => &mut models.inspector,
+            _ => {
+                return Err(format!(
+                    "{name:?}: the parts are claude, agents and inspector"
+                ))
+            }
+        };
+        *slot = Some(model.to_string());
+    }
+    Ok(models)
+}
+
 /// What the environment asks of a run of `just claude-bench`: `CLAUDE_BENCH_CASES` (ids or tags,
-/// by commas), `CLAUDE_BENCH_MODEL`, `CLAUDE_BENCH_JUDGE_MODEL`, `CLAUDE_BENCH_NO_JUDGE`,
-/// `CLAUDE_BENCH_NO_INSPECTION`, `CLAUDE_BENCH_SPEED`, `CLAUDE_BENCH_OUT`,
-/// `CLAUDE_BENCH_PROGRAM` (a stand-in for `claude`).
+/// by commas), `CLAUDE_BENCH_MODEL` (every part's), `CLAUDE_BENCH_MODELS` (a part's,
+/// `claude=opus,agents=sonnet,inspector=haiku`), `CLAUDE_BENCH_JUDGE_MODEL`,
+/// `CLAUDE_BENCH_NO_JUDGE`, `CLAUDE_BENCH_NO_INSPECTION`, `CLAUDE_BENCH_INSPECT_FROM`,
+/// `CLAUDE_BENCH_DIRECT_CELLS`, `CLAUDE_BENCH_SPEED`, `CLAUDE_BENCH_OUT`, `CLAUDE_BENCH_PROGRAM`
+/// (a stand-in for `claude`).
 pub fn options_from_env() -> (Vec<String>, Options) {
     let var = |name: &str| {
         std::env::var(name)
@@ -893,10 +954,16 @@ pub fn options_from_env() -> (Vec<String>, Options) {
         .collect();
     let options = Options {
         program: var("CLAUDE_BENCH_PROGRAM").map(PathBuf::from),
-        model: var("CLAUDE_BENCH_MODEL"),
+        models: models_of(
+            var("CLAUDE_BENCH_MODEL"),
+            var("CLAUDE_BENCH_MODELS").as_deref(),
+        )
+        .unwrap_or_else(|why| panic!("CLAUDE_BENCH_MODELS: {why}")),
         judge_model: var("CLAUDE_BENCH_JUDGE_MODEL"),
         judge: var("CLAUDE_BENCH_NO_JUDGE").is_none(),
         inspection: var("CLAUDE_BENCH_NO_INSPECTION").is_none(),
+        inspect_from: var("CLAUDE_BENCH_INSPECT_FROM").and_then(|blocks| blocks.parse().ok()),
+        direct_cells: var("CLAUDE_BENCH_DIRECT_CELLS").and_then(|cells| cells.parse().ok()),
         speed: var("CLAUDE_BENCH_SPEED")
             .and_then(|speed| speed.parse().ok())
             .unwrap_or(1.0),
