@@ -182,6 +182,8 @@ impl Portal {
 pub struct Portals {
     portals: HashMap<(PlayerId, PortalColor), Portal>,
     changed: bool,
+    /// How many times they changed: what is worked out of them is kept while it stays.
+    generation: u64,
 }
 
 impl Portals {
@@ -190,12 +192,14 @@ impl Portals {
     pub fn insert(&mut self, portal: Portal) {
         self.portals.insert((portal.owner, portal.color), portal);
         self.changed = true;
+        self.generation += 1;
     }
 
     /// Removes the portal of `owner` of colour `color`, and returns it.
     pub fn remove(&mut self, owner: PlayerId, color: PortalColor) -> Option<Portal> {
         let removed = self.portals.remove(&(owner, color));
         self.changed |= removed.is_some();
+        self.generation += u64::from(removed.is_some());
         removed
     }
 
@@ -206,12 +210,18 @@ impl Portals {
             .map(|portal| ((portal.owner, portal.color), portal))
             .collect();
         self.changed = true;
+        self.generation += 1;
     }
 
     /// Records a change without changing anything, so that the portals are sent again. The
     /// server uses it when it refuses a shot that a client may have predicted.
     pub fn touch(&mut self) {
         self.changed = true;
+    }
+
+    /// How many times the portals changed: the same while they stay as they are.
+    pub fn generation(&self) -> u64 {
+        self.generation
     }
 
     /// Whether the portals changed since the previous call.

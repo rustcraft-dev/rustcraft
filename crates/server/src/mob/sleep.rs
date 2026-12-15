@@ -158,7 +158,7 @@ struct AwakeArea {
 
 impl AwakeArea {
     /// The area of the players of `world_map`; none without a player.
-    fn of(world_map: &ServerWorldMap) -> Option<Self> {
+    fn of(world_map: &ServerWorldMap, kept_portals: Vec<TwinArea>) -> Option<Self> {
         if world_map.players.is_empty() {
             return None;
         }
@@ -191,11 +191,7 @@ impl AwakeArea {
             }
         }
         // and around the portals of the players, with no one near
-        area.twins
-            .extend(crate::world::portals::kept_around_portals(
-                &world_map.chunks,
-                |id| world_map.players.contains_key(&id),
-            ));
+        area.twins.extend(kept_portals);
         Some(area)
     }
 
@@ -245,7 +241,8 @@ pub fn wake_system(mut world_map: ResMut<ServerWorldMap>, time: Res<ServerTime>)
 /// those awake and those changed since (`AwakeMobs::note_changed`): a sleeping mob does not
 /// move. One moved without being marked changed would wake on the next slow tick.
 pub(crate) fn wake(world_map: &mut ServerWorldMap, slow_tick: bool) {
-    let Some(area) = AwakeArea::of(world_map) else {
+    let kept_portals = world_map.kept_portals();
+    let Some(area) = AwakeArea::of(world_map, kept_portals) else {
         world_map.awake_mobs = AwakeMobs::default();
         return;
     };

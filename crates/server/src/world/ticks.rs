@@ -69,6 +69,7 @@ pub fn block_ticks_system(
     let context = TickContext {
         raining: weather.kind != WeatherKind::Clear,
     };
+    let kept = world_map.kept_portals();
     let ServerWorldMap {
         chunks,
         players,
@@ -78,7 +79,7 @@ pub fn block_ticks_system(
         ..
     } = &mut *world_map;
     let radius = |id| render_distances.get(id).min(SIMULATION_DISTANCE);
-    let areas = areas_by_portals(chunks, players, |id| render_distances.get(id), radius);
+    let areas = areas_by_portals(chunks, players, kept, |id| render_distances.get(id), radius);
     let scripted = |id| mods.as_ref().is_some_and(|mods| mods.ticks_block(id));
     let fallen = ticks.tick(
         chunks,
@@ -105,15 +106,16 @@ pub fn block_ticks_system(
 
 /// The areas simulated by the portals (`docs/rfcs/portal-far.md`, section 4): around the twin of
 /// each portal a player approaches, where it may be in a moment, as far as around it (`radius`),
-/// and those kept around the portals of the players (`portals::kept_around_portals`).
+/// and those kept around the portals of the players, `kept` (`ServerWorldMap::kept_portals`).
 /// `render_distance` is each player's, which tells the portals it approaches.
 pub fn areas_by_portals(
     chunks: &ChunkMap,
     players: &HashMap<PlayerId, Player>,
+    kept: Vec<TwinArea>,
     render_distance: impl Fn(PlayerId) -> i32,
     radius: impl Fn(PlayerId) -> i32,
 ) -> Vec<TwinArea> {
-    let mut areas = super::portals::kept_around_portals(chunks, |id| players.contains_key(&id));
+    let mut areas = kept;
     if chunks.portals().is_empty() {
         return areas;
     }
@@ -454,7 +456,9 @@ mod tests {
         render_distance: i32,
     ) -> HashSet<IVec3> {
         let radius = |_| render_distance.min(SIMULATION_DISTANCE);
-        let areas = areas_by_portals(world, players, |_| render_distance, radius);
+        let kept =
+            crate::world::portals::kept_around_portals(world, |id| players.contains_key(&id));
+        let areas = areas_by_portals(world, players, kept, |_| render_distance, radius);
         random_tick_cells(
             world,
             players,

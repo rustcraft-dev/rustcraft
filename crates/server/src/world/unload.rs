@@ -49,6 +49,7 @@ pub fn unload_far_chunks_system(
 /// those kept around the portals of the players (`portals::kept_around_portals`), but those not
 /// saved yet, and says how many.
 pub(super) fn unload_far_chunks(world_map: &mut ServerWorldMap) -> usize {
+    let portal_reaches = world_map.portal_reaches();
     let reaches: Vec<ChunkReach> = world_map
         .players
         .values()
@@ -63,7 +64,7 @@ pub(super) fn unload_far_chunks(world_map: &mut ServerWorldMap) -> usize {
         })
         .chain(world_map.spawn_reach())
         .chain(world_map.far_shot_reaches())
-        .chain(world_map.portal_reaches())
+        .chain(portal_reaches)
         .collect();
     let kept: Vec<_> = reaches
         .iter()

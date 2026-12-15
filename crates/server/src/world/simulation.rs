@@ -670,8 +670,12 @@ pub fn handle_player_inputs_system(
     let mut rng = rand::thread_rng();
     let world_map = world_map.as_mut();
     let spawn_reach = world_map.spawn_reach();
-    let far_reaches = world_map.far_shot_reaches();
-    let portal_reaches = world_map.portal_reaches();
+    // built at the world ticks alone, which ask for chunks
+    let (far_reaches, portal_reaches) = if world_tick {
+        (world_map.far_shot_reaches(), world_map.portal_reaches())
+    } else {
+        Default::default()
+    };
     let players = &mut world_map.players;
     let chunks = &mut world_map.chunks;
     let dropped_items = &mut world_map.dropped_items;

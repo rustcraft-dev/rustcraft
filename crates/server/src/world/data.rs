@@ -23,7 +23,7 @@ use shared::{
     },
     world::{
         hostiles::Difficulty, BlockId, ChunkMap, ChunkReach, DroppedItemId, ItemId, MobId,
-        ServerMob,
+        ServerMob, TwinArea,
     },
     GameFolderPaths, MIN_RENDER_DISTANCE,
 };
@@ -116,6 +116,9 @@ pub struct ServerWorldMap {
     pub portal_shots: Vec<(PlayerId, PortalShot)>,
     /// The far shots of the portal gun flying (`portal_far`).
     pub far_shots: super::portal_far::FarShots,
+    /// The areas kept around the portals of the players (`kept_portals`), with the real-time
+    /// tick, the generation of the portals and the number of players they were worked out for.
+    pub kept_portals: Option<((u64, u64, usize), Vec<TwinArea>)>,
     /// How hard the world is: whether hostile mobs live in it. Saved in `world.ron`.
     pub difficulty: Difficulty,
     /// The game mode a new player starts in, chosen with the world. Saved in `world.ron`.
@@ -234,11 +237,34 @@ impl ServerWorldMap {
         })
     }
 
+    /// The areas around the open portals of the players in the world, which are made, kept and
+    /// simulated with no one near (`portals::kept_around_portals`): worked out once per tick
+    /// for the loading, the unloading, the block ticks and the mobs, again when the portals or
+    /// the players change.
+    pub fn kept_portals(&mut self) -> Vec<TwinArea> {
+        let key = (
+            self.realtime,
+            self.chunks.portals().generation(),
+            self.players.len(),
+        );
+        match &self.kept_portals {
+            Some((at, kept)) if *at == key => kept.clone(),
+            _ => {
+                let players = &self.players;
+                let kept = super::portals::kept_around_portals(&self.chunks, |id| {
+                    players.contains_key(&id)
+                });
+                self.kept_portals = Some((key, kept.clone()));
+                kept
+            }
+        }
+    }
+
     /// The chunks around the open portals of the players in the world, which are made and kept
-    /// with no one near (`portals::kept_around_portals`).
-    pub fn portal_reaches(&self) -> Vec<ChunkReach> {
+    /// with no one near (`kept_portals`).
+    pub fn portal_reaches(&mut self) -> Vec<ChunkReach> {
         let none = shared::world::Portals::default();
-        super::portals::kept_around_portals(&self.chunks, |id| self.players.contains_key(&id))
+        self.kept_portals()
             .into_iter()
             .map(|area| ChunkReach::on(self.chunks.globes(), area.twin, area.radius, &none))
             .collect()
