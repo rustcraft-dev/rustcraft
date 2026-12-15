@@ -2000,6 +2000,63 @@ mod tests {
         assert!(hard.at.x < 0.0, "where it hit the wall");
     }
 
+    /// The bug caught: a vehicle taken through a portal, which only players, mobs and items go
+    /// through (`docs/rfcs/portal-far.md`, D5): a vehicle is many blocks and players aboard, and
+    /// its twin may be in another world.
+    #[test]
+    fn a_vehicle_driven_into_a_portal_is_stopped_by_its_wall() {
+        use shared::world::{FaceDirection, Portal, PortalColor};
+        let mut chunks = ground();
+        // a wall facing east at x = -12 with the blue portal, its twin on a wall facing west
+        chunks.fill_box(
+            IVec3::new(-12, 0, -4),
+            IVec3::new(-12, 4, 4),
+            BlockId::Stone,
+        );
+        chunks.fill_box(IVec3::new(20, 0, -4), IVec3::new(20, 4, 4), BlockId::Stone);
+        chunks.take_changed_blocks();
+        for (color, anchor, face) in [
+            (
+                PortalColor::Blue,
+                IVec3::new(-12, 0, 0),
+                FaceDirection::PlusX,
+            ),
+            (
+                PortalColor::Orange,
+                IVec3::new(20, 0, -1),
+                FaceDirection::MinusX,
+            ),
+        ] {
+            chunks.portals_mut().insert(Portal {
+                owner: 7,
+                color,
+                anchor,
+                face,
+                up: FaceDirection::PlusY,
+            });
+        }
+        let blue = *chunks.portals().get(7, PortalColor::Blue).unwrap();
+        // a block small enough for the opening, fast at it
+        let mut physics = VehiclePhysics::default();
+        let id = launch(
+            &mut chunks,
+            slab(BlockId::OakPlanks, IVec3::ONE),
+            Vec3::from(blue.frame().translation) + Vec3::new(3.0, 0.0, 0.0),
+        );
+        chunks.vehicles_mut().get_mut(id).unwrap().velocity = Vec3::new(-12.0, 0.0, 0.0);
+        let mut nearest = f32::MAX;
+        for tick in 0..60 {
+            step(&mut physics, &mut chunks, tick);
+            let (low, _) = chunks.vehicles().get(id).unwrap().world_box().unwrap();
+            nearest = nearest.min(low.x);
+        }
+        let wall = blue.frame().translation.x;
+        assert!(nearest < wall + 0.5, "never reached the wall: {nearest}");
+        let (low, high) = chunks.vehicles().get(id).unwrap().world_box().unwrap();
+        assert!(low.x >= wall - 0.01, "into the wall: {low}");
+        assert!(high.x < 10.0, "out of the twin: {high}");
+    }
+
     /// The Sparrow at `at`, its ergol full, and `ballast` layers of stone on its cockpit.
     fn sparrow(chunks: &mut ChunkMap, at: Vec3, ballast: i32) -> VehicleId {
         // whole, its modules too
