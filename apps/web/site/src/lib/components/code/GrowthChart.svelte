@@ -1,7 +1,6 @@
 <!--
-	The lines of the repository at the end of each day it is given (the page gives it from a month
-	before the restart of the work), on a linear or a log scale, with the restart shaded and the day
-	under the pointer.
+	The lines of the repository at the end of each day it is given (the page gives it from 1 October
+	2026), on a linear or a log scale, with the day under the pointer.
 -->
 <script lang="ts">
 	import { en, short, type Day } from '#lib/codebase.ts';
@@ -9,13 +8,10 @@
 	let {
 		daily,
 		log = false,
-		restart = null,
 		commitsBefore = 0
 	}: {
 		daily: Day[];
 		log?: boolean;
-		/** The day the work started again, shaded to the end. */
-		restart?: string | null;
 		/** The commits made before the first day given, so that the count under the pointer is the total so far. */
 		commitsBefore?: number;
 	} = $props();
@@ -84,7 +80,7 @@
 	const last = $derived(daily[daily.length - 1]);
 	const label = $derived(
 		last
-			? `The lines of the repository from ${dname(daily[0].date)} (${en(daily[0].lines)}) to ${dname(last.date)} (${en(last.lines)})${restart ? `; the work started again on ${dname(restart)}` : ''}.`
+			? `The lines of the repository from ${dname(daily[0].date)} (${en(daily[0].lines)}) to ${dname(last.date)} (${en(last.lines)}).`
 			: 'The lines of the repository over time.'
 	);
 
@@ -126,13 +122,6 @@
 			{#each years as y (y.t)}
 				<text x={X(y.t)} y={height - 6} text-anchor="middle" class="axis">{y.text}</text>
 			{/each}
-			{#if restart}
-				{@const xr = X(time(restart))}
-				<rect x={xr} y={pad.t} width={Math.max(0, X(t1) - xr)} height={height - pad.t - pad.b} class="restart" />
-				{#if width > 560}
-					<text x={xr - 8} y={pad.t + 18} text-anchor="end" class="mark">work restarts →</text>
-				{/if}
-			{/if}
 			<path d="{line}L{X(t1)},{height - pad.b}L{pad.l},{height - pad.b}Z" fill="url(#growth-fill)" />
 			<path d={line} class="curve" />
 			{#if last}
@@ -172,14 +161,6 @@
 	.axis {
 		fill: var(--faint);
 		font-size: 12px;
-	}
-	.restart {
-		fill: var(--accent);
-		opacity: 0.07;
-	}
-	.mark {
-		fill: var(--warn);
-		font-size: 13px;
 	}
 	.curve {
 		fill: none;

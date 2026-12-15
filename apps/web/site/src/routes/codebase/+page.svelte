@@ -72,13 +72,8 @@
 	const times = $derived(data && base ? Math.round(data.totals.lines / base.lines) : null);
 	const restart = $derived(daily.find((d) => d.date >= BASE_DAY && d.commits > 0)?.date ?? null);
 	const million = $derived(restart ? (daily.find((d) => d.date >= restart && d.lines >= 1e6)?.date ?? null) : null);
-	// The curve starts a month before the restart: where the work started from, then its pace
-	const LEAD_DAYS = 30;
-	const recent = $derived.by(() => {
-		if (!restart) return daily;
-		const from = new Date(Date.parse(`${restart}T12:00:00Z`) - LEAD_DAYS * 86_400_000).toISOString().slice(0, 10);
-		return daily.filter((d) => d.date >= from);
-	});
+	// The curve starts on the base day: where the work started from, then its pace
+	const recent = $derived(daily.filter((d) => d.date >= BASE_DAY));
 	const commitsBefore = $derived(daily.slice(0, daily.length - recent.length).reduce((n, d) => n + d.commits, 0));
 	const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
 
@@ -102,6 +97,15 @@
 		}
 		return n;
 	});
+	// The day the code (comments and blanks left out) grew the most, and by how much
+	const bestCode = $derived.by(() => {
+		let best: { date: string; gained: number } | null = null;
+		for (let i = 1; i < daily.length; i++) {
+			const gained = daily[i].code - daily[i - 1].code;
+			if (!best || gained > best.gained) best = { date: daily[i].date, gained };
+		}
+		return best;
+	});
 	const bestDay = $derived(daily.length ? daily.reduce((a, b) => (b.commits > a.commits ? b : a)) : null);
 	const bestAdded = $derived(daily.length ? daily.reduce((a, b) => (b.added > a.added ? b : a)) : null);
 	const pulse = $derived.by(() => {
@@ -111,7 +115,8 @@
 		if (week) out.push([`1 every ${Math.max(1, Math.round((7 * 24 * 60) / week))} min`, 'a commit, day and night, this week']);
 		out.push([`${pace >= 0 ? '+' : '−'}${short(Math.abs(pace))} a day`, 'net lines over the last 30 days']);
 		if (streak > 1) out.push([`${streak} days`, 'in a row with at least one commit']);
-		if (bestDay) out.push([`${en(bestDay.commits)} commits`, `the record for one day, ${dname(bestDay.date)}`]);
+		if (bestCode && bestCode.gained > 0)
+			out.push([`+${en(bestCode.gained)} lines of code`, `the record for one day, ${dname(bestCode.date)}`]);
 		return out;
 	});
 
@@ -250,7 +255,7 @@
 					{en(data.totals.commits)} commits.
 				</p>
 			{/if}
-			<GrowthChart daily={recent} {log} {restart} {commitsBefore} />
+			<GrowthChart daily={recent} {log} {commitsBefore} />
 		</div>
 		<div class="wrap counters">
 			<div><b>{en(data.totals.lines)}</b><span>lines</span></div>
