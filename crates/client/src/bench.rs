@@ -41,9 +41,12 @@ pub const BENCH_LOBBY: &str = "lobby";
 /// The start of the id of a world of the bench, before the name of a pack of the content
 /// (`world:abyss`), as the server knows it (`server::bench::BENCH_WORLD_PREFIX`).
 pub const BENCH_WORLD_PREFIX: &str = "world:";
-/// The world of the vehicles on the bench: every vehicle of the game on a showground, which runs
-/// no mod (`server::bench::BENCH_VEHICLES`).
+/// The world of the vehicles on the bench: every vehicle of the game on a showground at the
+/// spawn of a new world (`server::bench::BENCH_VEHICLES`).
 pub const BENCH_VEHICLES: &str = "vehicles";
+/// The pack whose mods the world of the vehicles is built with: the Space, whose worldgen puts
+/// the Moon and the planets in the sky for the ships to reach.
+pub const VEHICLES_PACK: &str = "space";
 /// The pack of the content's base game, which is no world of the bench.
 const BASE_PACK: &str = "rustcraft";
 /// The file `just mod-dev` writes beside a pack's mods after each build (`tools/dev/mod-dev.sh`):
@@ -111,15 +114,24 @@ pub fn world_pack(id: &str) -> Option<&str> {
 }
 
 /// The pack of the bench entry `id`, as its mods and its builds name it: the pack of a world,
-/// or the game.
+/// the Space for the vehicles', or the game.
 pub fn pack_name(id: &str) -> &str {
-    world_pack(id).unwrap_or(id)
+    match world_pack(id) {
+        Some(pack) => pack,
+        None if id == BENCH_VEHICLES => VEHICLES_PACK,
+        None => id,
+    }
+}
+
+/// The pack of the content whose mods the bench entry `id` runs, none for a game of the network.
+fn content_pack(id: &str) -> Option<&str> {
+    world_pack(id).or((id == BENCH_VEHICLES).then_some(VEHICLES_PACK))
 }
 
 /// The folder of the pack of the bench entry `id` in the data folder `assets`: that of its
 /// mods' `.wasm` and of their build status.
 pub fn pack_folder(assets: &Path, id: &str) -> PathBuf {
-    match world_pack(id) {
+    match content_pack(id) {
         Some(pack) => assets.join("content").join(pack),
         None => network_folder(assets).join(id),
     }
@@ -143,7 +155,7 @@ pub fn bench_id(assets: &Path, name: &str) -> String {
 /// `gameplay.wasm`, a world's `gameplay.wasm` or `worldgen.wasm`), none when none is built.
 pub fn built_at(assets: &Path, id: &str) -> Option<SystemTime> {
     let folder = pack_folder(assets, id);
-    let files: &[&str] = if world_pack(id).is_some() {
+    let files: &[&str] = if content_pack(id).is_some() {
         &["gameplay.wasm", "worldgen.wasm"]
     } else {
         &["gameplay.wasm"]
@@ -197,17 +209,13 @@ fn bench_entry(assets: &Path, id: &str) -> Option<BenchGame> {
     })
 }
 
-/// The test worlds of the bench, which need nothing of the data folder: the vehicles'.
-pub fn bench_test_worlds() -> Vec<BenchGame> {
+/// The test worlds of the bench of the data folder `assets`, offered whatever packs it has: the
+/// vehicles'.
+pub fn bench_test_worlds(assets: &Path) -> Vec<BenchGame> {
     vec![BenchGame {
         id: BENCH_VEHICLES.to_string(),
-        built: None,
+        built: built_at(assets, BENCH_VEHICLES),
     }]
-}
-
-/// Whether the bench entry `id` runs mods, built before it opens: all but the test worlds.
-pub fn needs_mods(id: &str) -> bool {
-    id != BENCH_VEHICLES
 }
 
 /// Whether the bench is offered: the data folder is a checkout's, with the sources of a game or

@@ -18,8 +18,8 @@ use shared::GameFolderPaths;
 use super::background::menu_background;
 use super::{text, MenuState};
 use crate::bench::{
-    bench_games, bench_test_worlds, bench_worlds, built_at, game_name, needs_mods, pack_name,
-    start_bench, BenchGame, BenchSession,
+    bench_games, bench_test_worlds, bench_worlds, built_at, game_name, pack_name, start_bench,
+    BenchGame, BenchSession,
 };
 use crate::i18n::{tr, trf};
 use crate::network::session::SessionEnd;
@@ -46,13 +46,9 @@ pub struct BenchBuild {
     build: Option<JoinHandle<bool>>,
 }
 
-/// The label of the button of `game`: its name, and when its mod was built, or that it is not;
-/// its name alone when it runs no mod.
+/// The label of the button of `game`: its name, and when its mod was built, or that it is not.
 pub fn game_label(game: &BenchGame, now: SystemTime) -> String {
     let name = game_name(&game.id);
-    if !needs_mods(&game.id) {
-        return name;
-    }
     match game.built {
         Some(built) => {
             let minutes = now.duration_since(built).unwrap_or_default().as_secs() / 60;
@@ -80,7 +76,7 @@ pub fn categories(assets: &Path) -> Vec<(&'static str, Vec<BenchGame>)> {
     [
         ("bench.network", bench_games(assets)),
         ("bench.worlds", bench_worlds(assets)),
-        ("bench.test_worlds", bench_test_worlds()),
+        ("bench.test_worlds", bench_test_worlds(assets)),
     ]
     .into_iter()
     .filter(|(_, entries)| !entries.is_empty())
@@ -196,8 +192,8 @@ fn bench_setup(paths: Res<GameFolderPaths>, assets: Res<AssetServer>, mut comman
     ));
 }
 
-/// Opens the game of the button activated, once its mod is built: at once when it is or when it
-/// runs none, else after a build started now. Nothing while a build runs.
+/// Opens the game of the button activated, once its mod is built: at once when it is, else
+/// after a build started now. Nothing while a build runs.
 #[allow(clippy::too_many_arguments)]
 fn open_game(
     activate: On<Activate>,
@@ -216,7 +212,7 @@ fn open_game(
     if building.is_some() {
         return;
     }
-    if !needs_mods(game) || built_at(&paths.assets_folder_path, game).is_some() {
+    if built_at(&paths.assets_folder_path, game).is_some() {
         start_bench(game, &mut selected, &mut commands, &mut state, &mut menu);
         return;
     }
@@ -377,17 +373,24 @@ mod tests {
         assert!(entries("bench.worlds").is_some());
     }
 
-    /// The bug caught: the world of the vehicles, which runs no mod, offered to be built, or
-    /// shown as not built.
+    /// The bug caught: the world of the vehicles opened without the Space's mods, so without
+    /// the Moon and the planets its ships are there to reach, or built as a pack of its own.
     #[test]
-    fn the_world_of_the_vehicles_opens_without_a_build() {
-        let vehicles = &bench_test_worlds()[0];
-        assert!(!needs_mods(&vehicles.id));
-        assert_eq!(
-            game_label(vehicles, SystemTime::now()),
-            game_name(&vehicles.id)
+    fn the_world_of_the_vehicles_is_built_with_the_space() {
+        let assets = tempfile::tempdir().unwrap();
+        let vehicles = crate::bench::BENCH_VEHICLES;
+        assert_eq!(pack_name(vehicles), crate::bench::VEHICLES_PACK);
+        assert_eq!(bench_test_worlds(assets.path())[0].built, None);
+        let space = format!(
+            "{}{}",
+            crate::bench::BENCH_WORLD_PREFIX,
+            pack_name(vehicles)
         );
-        assert!(needs_mods("world:abyss") && needs_mods("lobby"));
+        let folder = crate::bench::pack_folder(assets.path(), vehicles);
+        assert_eq!(folder, crate::bench::pack_folder(assets.path(), &space));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("worldgen.wasm"), "").unwrap();
+        assert!(bench_test_worlds(assets.path())[0].built.is_some());
     }
 
     #[test]

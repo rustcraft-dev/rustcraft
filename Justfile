@@ -253,11 +253,13 @@ mod-dev PACK:
 # "The bench"). With N above 1, a dedicated bench server on port 8000 and N clients that join it
 # (.run/client-1 to N), killed together on Ctrl+C. GAME may be a pack of the content
 # (`just bench abyss`): a new world of it, in Creative at the edge of its shaft (N is then 1);
-# or `vehicles`, every vehicle of the game on a flat field, which runs no mod (N is then 1).
+# or `vehicles`, every vehicle of the game at the spawn of a new world, with the Space (N is then 1).
 bench GAME N="1": create-game-folders
     #!/usr/bin/env bash
     set -euo pipefail
-    if [ "{{GAME}}" != vehicles ]; then
+    if [ "{{GAME}}" = vehicles ]; then
+        tools/dev/build-mods.sh --dev space
+    else
         tools/dev/build-mods.sh --dev {{GAME}}
     fi
     if [ "{{N}}" = 1 ]; then

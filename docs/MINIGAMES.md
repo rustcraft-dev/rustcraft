@@ -2464,8 +2464,10 @@ command that summons it (`/vehicle spawn biplane`, `/train spawn coach`). The la
 row, their noses to the north, before a field long enough for the aircraft to take off; the boats
 float in a basin east of the row; the train stands on a loop of track south of it. Each one is
 full of fuel, ergol and power, and held where it stands as by a landing gear: the first throttle
-of its pilot frees it. It runs no mod, so it opens at once: `just bench vehicles` (the client's
-`--bench vehicles`). A prefab added to `assets/vehicles/` comes on the plateau by itself, with its sign.
+of its pilot frees it. It runs the mods of the content's packs as a world of the game does, among
+them the Space's, which put the Moon and the planets in its sky: the bench builds the Space first
+when it is not built. `just bench vehicles` (the client's `--bench vehicles`). A prefab added to
+`assets/vehicles/` comes on the plateau by itself, with its sign.
 
 ## State
 

@@ -10,12 +10,13 @@ use super::harness::{Harness, SCREEN, SERVER};
 use super::helpers::main_menu_with;
 use super::locator::Locator as L;
 use super::seed::GameFolder;
+use crate::bench::{BENCH_VEHICLES, VEHICLES_PACK};
 use crate::camera::CameraController;
 use crate::constants::{INTERFACE_SETTINGS_PATH, VIDEO_SETTINGS_PATH};
 use crate::i18n::tr;
 use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
-use crate::ui::menus::bench::BENCH_TITLE;
+use crate::ui::menus::bench::{BenchGameButton, BENCH_TITLE};
 use crate::ui::menus::home::BENCH_LABEL;
 use crate::world::ClientWorldMap;
 use shared::players::game_mode::GameMode;
@@ -85,15 +86,27 @@ fn the_abyss_opens_from_the_bench_in_creative_looking_into_the_shaft() {
     h.snapshot("abyss_rim");
 }
 
-/// The world of the vehicles opens from the bench without a mod to build, its player in Creative
-/// before the vehicles, which the client is sent.
+/// The world of the vehicles opens from the bench, its player in Creative before the vehicles,
+/// which the client is sent. The Space's mods are those of the data folder, built by `just
+/// build-mods`.
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_vehicles_open_from_the_bench_in_creative_before_them() {
+    let space = shared::paths::source_assets()
+        .join("content")
+        .join(VEHICLES_PACK);
+    server::mods::testing::assert_built(&space);
     // far enough for the whole row in the snapshot
     let folder = GameFolder::new().with_file(VIDEO_SETTINGS_PATH, "(render_distance: 8)");
     let mut h = bench_menu_in(folder);
-    h.click(&L::role(Role::Button, tr("bench.vehicles")));
+    let world = h.world_mut();
+    let mut buttons = world.query::<(Entity, &BenchGameButton)>();
+    let vehicles = buttons
+        .iter(world)
+        .find(|(_, button)| button.0 == BENCH_VEHICLES)
+        .map(|(entity, _)| entity)
+        .expect("the button of the vehicles");
+    h.click_entity(vehicles, MouseButton::Left);
     h.wait_for_game_state(GameState::Game, SERVER);
     // turned to the vehicles at its first input
     let pitch = server::vehicles::showground::LOOK_PITCH;
@@ -108,6 +121,12 @@ fn the_vehicles_open_from_the_bench_in_creative_before_them() {
     h.wait_until("the vehicles", SERVER, |w| {
         w.get_resource::<ClientWorldMap>()
             .is_some_and(|world| !world.blocks.vehicles().is_empty())
+    });
+    // the Space's mods ran: the Moon and the planets for the ships to reach
+    h.wait_until("the planets", SERVER, |w| {
+        w.get_resource::<ClientWorldMap>()
+            .and_then(|world| world.blocks.solar().map(|solar| !solar.planets.is_empty()))
+            .unwrap_or(false)
     });
     h.wait_until("the game mode", SERVER, |w| {
         let mut players = w.try_query_filtered::<&Player, With<CurrentPlayerMarker>>();
