@@ -526,18 +526,20 @@ pub struct Player {
     /// others are given with it. Not saved: it is the client's choice, sent at each join.
     #[serde(skip)]
     pub skin: PlayerSkin,
-    /// The mount the player rides (`riding`). Part of the `MovementState`; not saved: a player
-    /// who joins stands.
-    #[serde(skip)]
+    /// The mount the player rides (`riding`). Part of the `MovementState`; saved, so that a
+    /// player who left on its mount comes back on it, if it is still there
+    /// (`server::mob::riding::come_back_riding`).
+    #[serde(default)]
     pub riding: Option<Riding>,
     /// The chair the player sits on (`sitting`). Part of the `MovementState`; saved, but read
     /// back only aboard a vehicle (`vehicles::aboard::come_back_aboard`): a player who joins on a
     /// chair of the world stands.
     #[serde(default)]
     pub sitting: Option<super::sitting::Seat>,
-    /// The bed the player lies in (`sleeping`). Part of the `MovementState`; not saved: a player
-    /// who joins is up.
-    #[serde(skip)]
+    /// The bed the player lies in (`sleeping`). Part of the `MovementState`; saved, but read back
+    /// only aboard a vehicle, to get up beside its bed (`vehicles::aboard::come_back_aboard`): a
+    /// player who joins is up.
+    #[serde(default)]
     pub sleeping: Option<super::sleeping::Rest>,
     /// Where the player stands aboard a vehicle, in its grid (`vehicles::aboard`): `position`
     /// and `velocity` stay in the world, found from it. Part of the `MovementState`; saved, so

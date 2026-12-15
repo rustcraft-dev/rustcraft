@@ -430,10 +430,13 @@ pub fn load_player_data(
             player.spellbook = saved.spellbook;
             player.inventory = saved.inventory;
             player.mod_data = saved.mod_data;
-            // Aboard a vehicle, on its deck or in its seat: `aboard::come_back_aboard` puts it
-            // where the vehicle is now. A chair of the world is left, as ever.
+            // Aboard a vehicle, on its deck, in its seat or in its bed: `aboard::come_back_aboard`
+            // puts it where the vehicle is now, up. A chair or a bed of the world is left, as ever.
             player.deck = saved.deck;
             player.sitting = saved.deck.and(saved.sitting);
+            player.sleeping = saved.deck.and(saved.sleeping);
+            // On its mount: `riding::come_back_riding` seats it where the mount is now
+            player.riding = saved.riding;
             // A block is used only while the player is there
             player.inventory.close_blocks();
             // The wings were worn in the chest slot before they went on the back
@@ -536,7 +539,7 @@ mod tests {
     /// as neither its deck nor its seat was saved.
     #[test]
     fn a_player_saved_aboard_is_read_back_on_its_deck_and_in_its_seat() {
-        use shared::players::sitting::Seat;
+        use shared::players::{sitting::Seat, sleeping::Rest};
         use shared::vehicles::{aboard::Deck, VehicleId};
 
         let tmp = tempfile::tempdir().unwrap();
@@ -551,20 +554,47 @@ mod tests {
             at: bevy::math::IVec3::new(2, 1, 4),
             heading: 0.5,
         };
+        let rest = Rest {
+            foot: bevy::math::IVec3::new(5, 1, 4),
+            head: bevy::math::IVec3::new(5, 1, 5),
+            direction: shared::world::BlockDirection::Front,
+            slept_ms: 900,
+        };
         saved.deck = Some(deck);
         saved.sitting = Some(seat);
+        saved.sleeping = Some(rest);
         save_player_data(&saved, &player_file(&tmp, 7)).unwrap();
         let loaded =
             load_player_data(WORLD, &7, "pilot", None, SPAWN, GameMode::Survival, &paths).unwrap();
         assert_eq!(loaded.deck, Some(deck));
         assert_eq!(loaded.sitting, Some(seat));
+        assert_eq!(loaded.sleeping, Some(rest));
 
-        // on a chair of the world, it stands as before
+        // on a chair or in a bed of the world, it stands as before
         saved.deck = None;
         save_player_data(&saved, &player_file(&tmp, 7)).unwrap();
         let loaded =
             load_player_data(WORLD, &7, "pilot", None, SPAWN, GameMode::Survival, &paths).unwrap();
         assert_eq!(loaded.sitting, None);
+        assert_eq!(loaded.sleeping, None);
+    }
+
+    /// The bug caught: a player who left on its horse came back on foot.
+    #[test]
+    fn a_rider_saved_on_its_mount_is_read_back_on_it() {
+        use shared::players::riding::Riding;
+        use shared::world::{HorseTraits, MobKind};
+
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = paths(&tmp);
+        let mut saved = Player::new(7, "rider".into(), Vec3::ZERO, Transform::default());
+        let traits = HorseTraits::of_kind(MobKind::Horse, &mut rand::thread_rng());
+        let riding = Riding::horse(42, &traits, 1.0);
+        saved.riding = Some(riding);
+        save_player_data(&saved, &player_file(&tmp, 7)).unwrap();
+        let loaded =
+            load_player_data(WORLD, &7, "rider", None, SPAWN, GameMode::Survival, &paths).unwrap();
+        assert_eq!(loaded.riding, Some(riding));
     }
 
     #[test]

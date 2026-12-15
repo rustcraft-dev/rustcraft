@@ -32,7 +32,9 @@ const PILLOW_EYES: f32 = 0.2;
 const CONTACT_GAP: f32 = 1e-3;
 
 /// The bed a player lies in. Part of the `MovementState`, which the server sends: the others see
-/// the player lying, and its client how long it has slept. Not saved: a player who joins is up.
+/// the player lying, and its client how long it has slept. Saved, but a player who joins is up:
+/// beside its bed aboard a vehicle (`vehicles::aboard::come_back_aboard`), and where it lay in
+/// the world.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct Rest {
     /// The cell of the foot of the bed, which a click on either half makes the player's home.

@@ -3,6 +3,7 @@
 //! mount, which the server puts where the rider's simulation says; the passenger of a boat or
 //! of a flying mount is carried along with it.
 
+use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use rand::Rng;
 use shared::{
@@ -84,6 +85,34 @@ pub fn mount(
     player.is_sneaking = false;
     player.is_sprinting = false;
     player.is_flying = false;
+}
+
+/// Puts `player`, read from its file on its mount, back on it in `mobs`: where the mount is now,
+/// facing its way. A player whose mount is gone, or whose seat another took meanwhile, stands
+/// where it left.
+pub fn come_back_riding(player: &mut shared::players::Player, mobs: &HashMap<MobId, ServerMob>) {
+    let Some(riding) = player.riding else {
+        return;
+    };
+    let seat = riding.seat as usize;
+    // its seat may still be marked its own, the server not having freed it yet
+    let free = |rider: &Option<shared::messages::PlayerId>| rider.is_none_or(|id| id == player.id);
+    let mob = mobs
+        .get(&riding.mob)
+        .filter(|mob| mob.kind == riding.kind && mob.riders.get(seat).is_some_and(free));
+    let Some(mob) = mob else {
+        player.riding = None;
+        return;
+    };
+    let riding = Riding {
+        heading: heading_of(mob),
+        ..riding
+    };
+    player.riding = Some(riding);
+    player.position = mob.position + riding.seat_offset();
+    player.velocity = Vec3::ZERO;
+    player.fall_distance = 0.0;
+    player.on_ground = mob.on_ground;
 }
 
 /// What a ridden mob looks like it does, going at `speed` blocks/s: a horse walks, or runs when
@@ -258,6 +287,63 @@ mod tests {
         mob.rotation = Quat::from_rotation_y(1.0);
         assert!((heading_of(&mob) - 1.0).abs() < 1e-5);
         assert!((mob.rotation * Vec3::Z - forward(1.0)).length() < 1e-5);
+    }
+
+    /// The bug caught: a player who left on its horse came back on foot where it had left, and
+    /// one who left in a boat that drifted on came back beside nothing.
+    #[test]
+    fn a_rider_who_comes_back_is_on_its_mount_where_it_went() {
+        let mut map = ServerWorldMap::default();
+        let mut boat = ServerMob::new(MobKind::Boat, Vec3::new(0.5, 1.0, 0.5));
+        let mut player = shared::players::Player::new(1, "Ann".into(), Vec3::ZERO, default());
+        mount(&mut player, 5, &mut boat, &mut rand::thread_rng());
+        let riding = player.riding.expect("on its boat");
+        // While Ann was away, the boat drifted and turned
+        boat.position += Vec3::new(20.0, 0.0, -7.0);
+        boat.rotation = Quat::from_rotation_y(2.0);
+        map.mobs.insert(5, boat);
+
+        let mut back = shared::players::Player::new(1, "Ann".into(), player.position, default());
+        back.riding = Some(riding);
+        come_back_riding(&mut back, &map.mobs);
+        let boat = &map.mobs[&5];
+        let riding = back.riding.expect("back on its boat");
+        assert!((riding.heading - heading_of(boat)).abs() < 1e-5);
+        assert!(back.position.distance(boat.position + riding.seat_offset()) < 1e-5);
+
+        // and the server keeps it there, its boat where it drifted
+        map.players.insert(1, back);
+        let mut app = App::new();
+        app.insert_resource(map).add_systems(Update, riding_system);
+        app.update();
+        let map = app.world().resource::<ServerWorldMap>();
+        assert!(map.players[&1].riding.is_some());
+        assert_eq!(map.mobs[&5].riders, [Some(1), None]);
+    }
+
+    /// The bug caught: a player who comes back on a mount that is gone, or whose seat another
+    /// took meanwhile, sits on nothing or beside another.
+    #[test]
+    fn a_rider_whose_mount_is_gone_or_taken_comes_back_on_foot() {
+        let mut mobs = HashMap::default();
+        let mut boat = ServerMob::new(MobKind::Boat, Vec3::new(0.5, 1.0, 0.5));
+        let left = Vec3::new(3.0, 2.0, 3.0);
+        let mut player = shared::players::Player::new(1, "Ann".into(), left, default());
+        mount(&mut player, 5, &mut boat, &mut rand::thread_rng());
+        let riding = player.riding;
+        let back = |mobs: &HashMap<MobId, ServerMob>| {
+            let mut back = shared::players::Player::new(1, "Ann".into(), left, default());
+            back.riding = riding;
+            come_back_riding(&mut back, mobs);
+            back
+        };
+        let gone = back(&mobs);
+        assert_eq!((gone.riding, gone.position), (None, left));
+        // Bob sits where Ann sat
+        boat.riders[0] = Some(2);
+        mobs.insert(5, boat);
+        let taken = back(&mobs);
+        assert_eq!((taken.riding, taken.position), (None, left));
     }
 
     #[test]

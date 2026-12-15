@@ -80,7 +80,8 @@ pub const WINGBEAT_MS: u32 = 400;
 pub const FLIGHT_WALK: f32 = 4.0;
 
 /// What a rider knows of its mount. Part of the `MovementState`, which the server sends: the
-/// client predicts the ride as it predicts a walk, and the others see the rider seated.
+/// client predicts the ride as it predicts a walk, and the others see the rider seated. Saved
+/// with the player, who comes back on its mount.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct Riding {
     pub mob: MobId,

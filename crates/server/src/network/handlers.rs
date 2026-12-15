@@ -410,6 +410,7 @@ pub(super) fn auth_register_request(
         ) {
             Ok(mut player) => {
                 shared::vehicles::aboard::come_back_aboard(&mut player, &world_map.chunks);
+                crate::mob::riding::come_back_riding(&mut player, &world_map.mobs);
                 world_map.players.insert(client_id, player)
             }
             Err(err) => {

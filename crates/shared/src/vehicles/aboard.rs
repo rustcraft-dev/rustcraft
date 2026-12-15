@@ -449,10 +449,10 @@ pub fn carry(player: &mut Player, world: &ChunkMap) {
     }
 }
 
-/// Puts `player`, read from its file with the deck it stood on and the seat it sat on, back
-/// aboard its vehicle of `world`: where the vehicle is now, on the same Earth, seated again if
-/// its seat is still a block of it. A player whose vehicle is gone, or who was not aboard, is in
-/// the world where it left, standing.
+/// Puts `player`, read from its file with the deck it stood on, the seat it sat on and the bed
+/// it lay in, back aboard its vehicle of `world`: where the vehicle is now, on the same Earth,
+/// seated again if its seat is still a block of it, up beside its bed. A player whose vehicle is
+/// gone, or who was not aboard, is in the world where it left, standing.
 pub fn come_back_aboard(player: &mut Player, world: &ChunkMap) {
     let vehicle = player
         .deck
@@ -460,6 +460,7 @@ pub fn come_back_aboard(player: &mut Player, world: &ChunkMap) {
     let Some(vehicle) = vehicle else {
         player.deck = None;
         player.sitting = None;
+        player.sleeping = None;
         return;
     };
     if player
@@ -469,7 +470,11 @@ pub fn come_back_aboard(player: &mut Player, world: &ChunkMap) {
         player.sitting = None;
     }
     player.sky_anchor = vehicle.sky_anchor;
-    carry(player, world);
+    if player.sleeping.is_some() {
+        get_up(player, world);
+    } else {
+        carry(player, world);
+    }
 }
 
 /// The world position and velocity of a player at `deck` in the grid of `frame`.
@@ -1109,6 +1114,51 @@ mod tests {
         let action = input(&world, &back, &[]);
         simulate_player_movement(&mut back, &world, &action);
         assert_eq!(back.deck.map(|deck| deck.vehicle), Some(BOAT));
+    }
+
+    /// The bug caught: a player who left asleep in a bed aboard came back standing on the bed,
+    /// not up beside it as one who gets up.
+    #[test]
+    fn a_sleeper_who_comes_back_aboard_is_up_beside_its_bed() {
+        use crate::world::decor::{bed_head_step, BED_HEAD};
+        let mut world = world_with_deck(deck_pose(), Vec3::ZERO);
+        let foot = IVec3::new(4, 1, 4);
+        let bed = BlockData::new(BlockId::Bedroll, BlockDirection::Front);
+        let vehicle = world.vehicles_mut().get_mut(BOAT).unwrap();
+        vehicle.set_block(foot, Some(bed)).unwrap();
+        let head = BlockData {
+            level: BED_HEAD,
+            ..bed
+        };
+        let head_cell = foot + bed_head_step(BlockDirection::Front);
+        vehicle.set_block(head_cell, Some(head)).unwrap();
+        let mut player = player_at(Vec3::ZERO);
+        assert!(lie_down(&mut player, &world, BOAT, foot));
+        // While it was away, the ship sailed on
+        let vehicle = world.vehicles_mut().get_mut(BOAT).unwrap();
+        vehicle.pose.translation += Vec3::new(30.0, 0.0, 12.0);
+
+        let mut back = player_at(player.position);
+        (back.deck, back.sleeping) = (player.deck, player.sleeping);
+        come_back_aboard(&mut back, &world);
+        assert_eq!(back.sleeping, None, "up");
+        let deck = back.deck.expect("still aboard");
+        let vehicle = world.vehicles().get(BOAT).unwrap();
+        let half = Vec3::new(back.width, back.height, back.width) / 2.0;
+        assert!(
+            !vehicle
+                .grid
+                .check_collision_box(&Aabb3d::new(deck.position, half)),
+            "not stuck, at {deck:?}"
+        );
+        let feet = (deck.position - Vec3::Y * half.y).floor().as_ivec3();
+        assert!(
+            feet.xz() != foot.xz() && feet.xz() != head_cell.xz(),
+            "beside its bed, not on it: feet in {feet}"
+        );
+        assert!(back
+            .position
+            .abs_diff_eq(vehicle.pose.to_world(deck.position), 1e-3));
     }
 
     /// The bug caught: a player whose vehicle was taken away while it was gone came back aboard
