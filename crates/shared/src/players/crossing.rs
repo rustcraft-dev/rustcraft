@@ -93,17 +93,17 @@ pub(super) fn cross_edges(player: &mut Player, world: &ChunkMap) -> Option<Cross
     Some(crossing)
 }
 
-/// Gives `player`, come out of a portal on the Earth from a planet (`docs/rfcs/portal-far.md`,
-/// section 4), the Earth of the land it stands over (`Player::sky_anchor`), as if it had walked
-/// there: it did not come down from the open space, whose crossing the anchor is kept for. Its
-/// sky is then the one the portal showed of that land, at any height. `from` is where it was
-/// before its move.
+/// Gives `player`, come out of a portal on the Earth from another frame, a planet or the open
+/// space (a station) (`docs/rfcs/portal-far.md`, section 4), the Earth of the land it stands
+/// over (`Player::sky_anchor`), as if it had walked there: it did not come down from the open
+/// space, whose crossing the anchor is kept for. Its sky is then the one the portal showed of
+/// that land, at any height. `from` is where it was before its move.
 pub(super) fn come_through_portal(player: &mut Player, world: &ChunkMap, from: Vec3) {
     let Some(solar) = world.solar() else {
         return;
     };
     let at = player.position;
-    if solar.frame_of(at) == Frame::Earth && matches!(solar.frame_of(from), Frame::Planet(_)) {
+    if solar.frame_of(at) == Frame::Earth && solar.frame_of(from) != Frame::Earth {
         player.sky_anchor = Solar::anchor_of(at.x, at.z);
     }
 }
@@ -440,5 +440,23 @@ mod through_portals {
         assert_eq!(solar.frame_of(player.position), Frame::Earth);
         assert!(player.position.y > solar.sky as f32, "{}", player.position);
         assert_eq!(player.sky_anchor, tower);
+    }
+
+    /// The bug caught: a player come out of a portal on the Earth from a station in the open
+    /// space keeping the Earth it last left from, whose sky it drew over land thousands of
+    /// blocks away.
+    #[test]
+    fn out_of_a_portal_from_the_open_space_onto_the_earth_the_sky_is_that_of_the_land_under() {
+        let (world, floors) = ChunkMap::earth_and_moon(false);
+        let solar = world.solar().expect("a solar system").clone();
+        let station = Vec3::new(0.5, solar.floor as f32 + 20.0, 0.5);
+        assert_eq!(solar.frame_of(station), Frame::Space);
+        let mut player = standing(floors.moon);
+        player.sky_anchor = IVec2::ZERO;
+        let (x, high) = (3000.5, solar.sky as f32 + 100.0);
+        player.position = Vec3::new(x, high, 0.5);
+        assert_eq!(solar.frame_of(player.position), Frame::Earth);
+        come_through_portal(&mut player, &world, station);
+        assert_eq!(player.sky_anchor, Solar::anchor_of(x, 0.5));
     }
 }
