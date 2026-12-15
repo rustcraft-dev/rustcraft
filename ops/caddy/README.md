@@ -54,7 +54,8 @@ cd /srv/rustcraft && git pull --ff-only
 caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
 ```
 
-The static sites are built in their checkout on the machine (`bun install && bun run build` in
-`apps/web/site`, `apps/web/account` and `apps/web/status`); the wiki is built elsewhere and copied
-(`apps/web/wiki/README.md`). The browsers' origins the hub accepts are `HUB_WEB_ORIGINS` and
+The static sites are built in their checkout on the machine, in the workspace of the sites
+(`apps/web/README.md`): `cd /srv/rustcraft/apps/web && bun install --frozen-lockfile && bun run
+build:site && bun run build:account && bun run build:status` (or `bun run build`, which builds the
+wiki and the admin too); the wiki is built elsewhere and copied (`apps/web/wiki/README.md`). The browsers' origins the hub accepts are `HUB_WEB_ORIGINS` and
 `HUB_STATUS_ORIGINS` in `apps/hub/compose.yaml`.

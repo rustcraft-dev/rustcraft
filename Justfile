@@ -299,6 +299,12 @@ web *args:
 web-check:
     tools/dev/web-build.sh --check
 
+# The sites of rustcraft.dev (apps/web/README.md), in their one bun workspace: installs it, then
+# runs a script of apps/web/package.json, `build` (every app) by default: `just sites check`,
+# `just sites dev:wiki`, `just sites build:admin`. Not the browser game: that is `just web`.
+sites script="build" *args="":
+    cd apps/web && bun install --frozen-lockfile && bun run {{script}} {{args}}
+
 # The game on Android (apps/android/README.md): builds the APK, installs it on the phone or the
 # emulator adb sees, starts it and follows its log. The client's options after `--`:
 # `just android -- --bench abyss`; `--abi x86_64` for the emulator, `--release` for a release APK.

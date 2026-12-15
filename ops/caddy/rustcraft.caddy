@@ -5,10 +5,10 @@
 # After a change: cd /srv/rustcraft && git pull --ff-only && caddy validate --config
 # /etc/caddy/Caddyfile && systemctl reload caddy
 
-# rustcraft.dev: the showcase, built in place from apps/web/site
-# (cd /srv/rustcraft/apps/web/site && bun install && bun run build), and under it the wiki, the account
-# and the state of the network. The account and the state are built in place from apps/web/account and
-# apps/web/status the same way; the wiki is built locally from apps/web/wiki and copied with
+# rustcraft.dev: the showcase, built in place from apps/web/site in the workspace of the sites
+# (cd /srv/rustcraft/apps/web && bun install --frozen-lockfile && bun run build:site), and under it
+# the wiki, the account and the state of the network. The account and the state are built in place
+# the same way (bun run build:account, build:status); the wiki is built locally from apps/web/wiki and copied with
 # rsync -az --delete apps/web/wiki/build/ root@vps:/srv/rustcraft-wiki/
 rustcraft.dev {
 	header Strict-Transport-Security "max-age=31536000"

@@ -27,7 +27,9 @@ files above the root of the repository reads it before anything else, if it exis
   game with `cargo run -p rustcraft-game`.
 - Workspaces of their own, outside the root one: `apps/hub/`, `apps/launcher/` (the Rustcraft Launcher,
   egui; `apps/launcher/README.md`), `sdk/modapi`, `sdk/minigame-kit`
-  and the mods of the packs (`assets/content/*/mod`, `games/*/mod`).
+  and the mods of the packs (`assets/content/*/mod`, `games/*/mod`). The sites (`apps/web/`: the
+  site, the wiki, the account, the status, the hub's admin) are one bun workspace, installed and
+  built from `apps/web/` (`apps/web/README.md`; `just sites [build|check|dev:<app>]`).
 - Assets are in `assets/`, the packs of the official network in `games/` (a release puts them
   in `data/` and `data/network/` beside `bin/`), the generators of the assets in
   `tools/assetgen/` (a uv project: `just assetgen list`, `run <target>`, `check`; what each one

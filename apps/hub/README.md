@@ -114,8 +114,9 @@ commands still can.
   accounts, the hosted worlds, the overview, stopping an instance; the admin's pages hide
   it. A moderator's actions are written as `moderator:<username>`.
 
-- Its source is `apps/web/admin/`, a SvelteKit app built to static files (`bun install && bun run
-  build` writes `apps/web/admin/build/`). The image builds it in its `admin-ui` stage and puts it in
+- Its source is `apps/web/admin/`, a SvelteKit app of the workspace of the sites
+  (`apps/web/README.md`), built to static files (`bun install && bun run build:admin` in
+  `apps/web` writes `apps/web/admin/build/`). The image builds it in its `admin-ui` stage and puts it in
   `/usr/share/rustcraft-hub/admin`, which compose gives as `HUB_ADMIN_DIR`. Without
   `--admin-dir`, the hub serves no `/admin`.
 - The hub reads `index.html` at startup, for the hashes of its policy: restart it after replacing
@@ -248,7 +249,7 @@ commands still can.
   hub, `AppState::notify(Topic)` tells the streams (`src/live.rs`); what changes outside its
   routes (the worlds' states and players, the feed, the reports) is seen by the realm monitor at
   each of its checks.
-- Locally: `bun run build` in `apps/web/admin`, then `serve --admin-dir apps/web/admin/build --public-url
+- Locally: `bun run build:admin` in `apps/web` (or `just sites build:admin`), then `serve --admin-dir apps/web/admin/build --public-url
   http://localhost:<port>` and open `http://localhost:<port>/admin/` (a browser keeps the
   `Secure` cookie of `localhost`).
 
