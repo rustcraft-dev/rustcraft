@@ -30,6 +30,7 @@ pub mod builders;
 pub mod button;
 pub mod chips;
 pub mod crew;
+pub mod friends;
 pub mod gallery;
 pub mod marks;
 pub mod notices;
@@ -63,6 +64,7 @@ pub fn claude_threads_plugin(app: &mut App) {
     badges::plugin(app);
     button::plugin(app);
     chips::plugin(app);
+    friends::plugin(app);
     gallery::plugin(app);
     notices::plugin(app);
     panel::plugin(app);

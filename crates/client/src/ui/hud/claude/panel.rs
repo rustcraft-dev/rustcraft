@@ -508,6 +508,7 @@ fn spawn_list(
     font: &Handle<Font>,
 ) -> (Entity, Entity) {
     super::plan::spawn_plan(commands, panel, font);
+    super::friends::spawn_friends(commands, panel);
     let scroll = spawn_scroll_list(commands, WheelStep::Px(CARDS_STEP));
     commands.entity(scroll.frame).insert(ChildOf(panel));
     let order = threads.ordered();

@@ -774,3 +774,43 @@ fn the_suggestions_of_claude_show_as_buttons_and_go_once_one_is_sent() {
     h.wait_until("the suggestions gone", SCREEN, |w| how_many::<Chip>(w) == 0);
     assert!(h.world().resource::<ClaudeThreads>().chips.is_empty());
 }
+
+/// The friends of the host in the drawer of the threads (`ui::hud::claude::friends`): a row per
+/// friend the server tells, whose button gives the next right, which the server keeps and tells
+/// back. Saved with `UI_SNAPSHOTS=1` as `claude_friends`.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn the_host_gives_a_friend_a_right_from_the_drawer_of_the_threads() {
+    use crate::ui::hud::claude::friends::RightButton;
+    use crate::ui::hud::claude::threads::ClaudeThreads;
+    use shared::claude::{FriendAccess, FriendRight};
+    let mut h = enter_world(GameFolder::new().with_world("Friends"), "Friends");
+    tell(&mut h, [ClaudeNews::Show]);
+    wait_for_view(&mut h, View::List);
+    let bob = FriendAccess {
+        name: "Bob".into(),
+        here: true,
+        ..Default::default()
+    };
+    // the server answers the drawer that opens with its own list, none here: told again until
+    // the row stays
+    let mut button = None;
+    for _ in 0..60 {
+        tell(&mut h, [ClaudeNews::Friends(vec![bob.clone()])]);
+        h.frames(4);
+        button = h.find(&L::marker::<RightButton>()).first().copied();
+        if button.is_some() {
+            break;
+        }
+    }
+    let button = button.expect("the row of the friend");
+    h.assert_layout_sane();
+    h.snapshot("claude_friends");
+    h.click_entity(button, MouseButton::Left);
+    h.wait_until("the right kept by the server", SERVER, |w| {
+        let friends = &w.resource::<ClaudeThreads>().friends;
+        friends
+            .iter()
+            .any(|friend| friend.name == bob.name && friend.right == FriendRight::Read)
+    });
+}

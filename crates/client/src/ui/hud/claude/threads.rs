@@ -37,6 +37,9 @@ pub struct ClaudeThreads {
     pub chips: Vec<String>,
     /// The box of the wand the next message to Claude carries ("Build here…", `super::wand`).
     pub selection: Option<shared::claude::Selection>,
+    /// The friends of the host and their rights, as the server told the host last
+    /// (`super::friends`).
+    pub friends: Vec<shared::claude::FriendAccess>,
 }
 
 /// A step of Claude's plan, with when it began and ended as far as the game saw.
@@ -61,6 +64,7 @@ impl Default for ClaudeThreads {
             chips: Vec::new(),
             selection: None,
             plan: Vec::new(),
+            friends: Vec::new(),
         }
     }
 }
@@ -397,7 +401,8 @@ impl ClaudeThreads {
             | ClaudeNews::Proposal(_) => {}
             // taken by `super::receive_news`
             ClaudeNews::Chips { thread, chips } if thread == MAIN_THREAD => self.chips = chips,
-            ClaudeNews::Textures(_) | ClaudeNews::Chips { .. } | ClaudeNews::Friends(_) => {}
+            ClaudeNews::Friends(friends) => self.friends = friends,
+            ClaudeNews::Textures(_) | ClaudeNews::Chips { .. } => {}
         }
         self.time_steps(now);
     }
