@@ -106,13 +106,16 @@ impl Desk<'_> {
 }
 
 /// Why Claude answers: the player wrote to it, or it was woken by the watch, which only lets it
-/// tell, or by a routine the player asked for, which lets it act (`super::watch`).
+/// tell, or by a routine the player asked for, which lets it act (`super::watch`), or a friend of
+/// the host wrote to it, whose right bounds what it does (`super::friends`) until the host or
+/// another friend writes.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum Turn {
     #[default]
     Player,
     Watch,
     Routine(String),
+    Friend(String),
 }
 
 /// The threads of the world, in the order of their ids.
@@ -137,6 +140,8 @@ pub struct Threads {
     last_asked_ms: Option<u64>,
     /// Why Claude answers now.
     turn: Turn,
+    /// What the work for friends cost since the last `take_spent`: their names, and dollars.
+    spent: Vec<(String, f64)>,
 }
 
 /// The world closes: the agents at work are interrupted, and the file of the traces gets its
@@ -185,6 +190,8 @@ struct Thread {
     zone: Option<Zone>,
     /// For an agent: the id of its build in the memory, once it ended once having built.
     build_id: Option<String>,
+    /// For an agent: the friend of the host it was started for, whose right bounds it.
+    for_friend: Option<String>,
 }
 
 /// What the edits of a thread laid in the world.
@@ -382,6 +389,7 @@ impl Threads {
             record: Record::default(),
             zone: None,
             build_id: None,
+            for_friend: None,
         });
         self.log.get_or_insert_with(|| TraceLog::new(desk.dir));
         if self.memory.is_none() {
@@ -420,7 +428,41 @@ impl Threads {
     ) -> Result<(), Failure> {
         self.open_claude(desk);
         self.turn = Turn::Player;
-        self.ask_opened(message, anchor, desk)
+        self.ask_opened(message, None, anchor, desk)
+    }
+
+    /// Hands Claude the message `message` of the friend `name` of the host, whose right is
+    /// `right`, from where `anchor` tells: Claude works for them until the host or another friend
+    /// writes, and the server bounds what it does by their right.
+    pub fn ask_as_friend(
+        &mut self,
+        (name, right): (&str, shared::claude::FriendRight),
+        message: &str,
+        anchor: Option<Anchor>,
+        desk: &Desk,
+    ) -> Result<(), Failure> {
+        self.open_claude(desk);
+        self.turn = Turn::Friend(name.to_string());
+        self.ask_opened(message, Some((name, right)), anchor, desk)
+    }
+
+    /// The friend of the host the thread `id` works for, if it does: Claude while a friend's
+    /// message is its turn, an agent started then, and the inspector of such an agent.
+    pub fn for_friend(&self, id: ThreadId) -> Option<&str> {
+        let thread = self.get(id)?;
+        match thread.role {
+            Role::Claude => match &self.turn {
+                Turn::Friend(name) => Some(name.as_str()),
+                _ => None,
+            },
+            Role::Agent => thread.for_friend.as_deref(),
+            Role::Inspector => self.get(thread.inspects?)?.for_friend.as_deref(),
+        }
+    }
+
+    /// What the work for friends cost since the last call: their names, and dollars.
+    pub fn take_spent(&mut self) -> Vec<(String, f64)> {
+        std::mem::take(&mut self.spent)
     }
 
     /// Whether Claude was started in this session.
@@ -502,6 +544,7 @@ impl Threads {
     fn ask_opened(
         &mut self,
         message: &str,
+        friend: Option<(&str, shared::claude::FriendRight)>,
         anchor: Option<Anchor>,
         desk: &Desk,
     ) -> Result<(), Failure> {
@@ -520,14 +563,24 @@ impl Threads {
                 bevy::log::warn!("The time of the talk is not kept: {err}");
             }
         }
-        self.tell(MAIN_THREAD, ThreadLine::Asked(message.to_string()));
+        let line = match friend {
+            Some((by, _)) => ThreadLine::FriendAsked {
+                by: by.to_string(),
+                text: message.to_string(),
+            },
+            None => ThreadLine::Asked(message.to_string()),
+        };
+        self.tell(MAIN_THREAD, line);
         // the suggestions of the answer before are gone
         self.news.push(ClaudeNews::Chips {
             thread: MAIN_THREAD,
             chips: Vec::new(),
         });
         let claude = &mut self.threads[MAIN_THREAD as usize];
-        claude.keep_asked(message);
+        // the words of the host only: a friend's never let Claude move them (`was_asked`)
+        if friend.is_none() {
+            claude.keep_asked(message);
+        }
         // what Claude builds itself is counted from each message of the player
         claude.built = Built::default();
         let mut text = String::new();
@@ -536,7 +589,13 @@ impl Threads {
             text.push('\n');
         }
         let here = anchor.as_ref().map(|anchor| anchor.here.clone());
-        let game = json!({ "here": here.unwrap_or_default(), "agents": self.agents() });
+        let mut game = json!({ "here": here.unwrap_or_default(), "agents": self.agents() });
+        if let Some((by, right)) = friend {
+            let right = super::friends::right_word(right);
+            game["asker"] = json!(by);
+            game["right"] = json!(right);
+            text.push_str(&format!("[Friend {by}, right {right}] "));
+        }
         text.push_str(&format!("{message}\n[Game: {game}]"));
         self.threads[MAIN_THREAD as usize].anchor = anchor;
         self.send(MAIN_THREAD, text, desk)
@@ -650,6 +709,10 @@ impl Threads {
             None => task.to_string(),
         };
         self.threads[id as usize].task = whole.clone();
+        // started for the friend whose message Claude answers: bound by their right
+        if let Turn::Friend(name) = &self.turn {
+            self.threads[id as usize].for_friend = Some(name.clone());
+        }
         self.threads[id as usize].zone = zone.map(|(a, b)| (a.min(b), a.max(b)));
         let task = match (&resumed, session) {
             // its conversation has its task already
@@ -829,8 +892,10 @@ impl Threads {
         let mut claude = Vec::new();
         let mut reports = Vec::new();
         for index in 0..self.threads.len() {
+            let id = self.threads[index].head.id;
+            let friend = self.for_friend(id).map(str::to_string);
             let thread = &mut self.threads[index];
-            let (id, role) = (thread.head.id, thread.role);
+            let role = thread.role;
             let was_busy = thread.talk.is_busy();
             let mut events = thread.talk.events();
             // the suggestions Claude ends an answer with go to the game as buttons
@@ -852,6 +917,7 @@ impl Threads {
             }
             let ended = was_busy && !thread.talk.is_busy();
             let now = Instant::now();
+            let cost_before = thread.trace.view().cost_usd;
             let mut traced = false;
             for event in &events {
                 if let Some(line) = thread.trace.take(event, now) {
@@ -863,6 +929,12 @@ impl Threads {
             }
             if traced {
                 let trace = thread.trace.view();
+                if let Some(friend) = friend {
+                    let spent = trace.cost_usd - cost_before;
+                    if spent > 0.0 {
+                        self.spent.push((friend, spent));
+                    }
+                }
                 self.news.push(ClaudeNews::Trace { thread: id, trace });
             }
             self.news.extend(suggested);

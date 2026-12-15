@@ -33,6 +33,7 @@ pub mod brain;
 pub mod builds;
 pub mod claude;
 pub mod errands;
+pub mod friends;
 pub mod furnish;
 pub mod guide;
 pub mod hands;
@@ -197,6 +198,10 @@ pub struct AgentBridge {
     undoing: HashMap<u32, String>,
     /// What the server watches by itself, and the routines the player asked for (`watch`).
     pub(crate) watcher: watch::Watcher,
+    /// The friends of the host of a world opened to friends, and what each may have Claude do.
+    pub(crate) friends: friends::Friends,
+    /// The friends in the world as the host was last told of them.
+    friends_told: Option<Vec<String>>,
 }
 
 /// A picture asked of the game of the player: the call it answers, since when, and what it shows,
@@ -598,6 +603,9 @@ pub fn claude_system(
     sky: Sky,
 ) {
     let bridge = &mut *bridge;
+    let world_dir = crate::world::data::world_dir(&paths, &config.world_name).ok();
+    let memory_dir = world_dir.as_deref().map(memory::dir_of);
+    bridge.friends.attach(memory_dir.as_deref());
     // the messages, with the box the player drew with the wand, if any
     let mut messages: Vec<(PlayerId, ThreadId, String, Option<Selection>)> =
         std::mem::take(&mut world_map.claude_messages)
@@ -641,8 +649,28 @@ pub fn claude_system(
                 messages.push((author, MAIN_THREAD, message, selection));
             }
             ClaudeOrder::Ask { .. } => {}
-            // the rights of the friends of the host: not yet
+            // the rights of the friends: the host's alone, never Claude's
+            ClaudeOrder::Friend { name, right, quota } if is_host(&config, author) => {
+                bridge.friends.set(&name, right, quota);
+                show_friends(bridge, &mut server, &lobby, &config, author);
+            }
+            ClaudeOrder::ShowFriends if is_host(&config, author) => {
+                show_friends(bridge, &mut server, &lobby, &config, author);
+            }
             ClaudeOrder::Friend { .. } | ClaudeOrder::ShowFriends => {}
+        }
+    }
+    // the host is told of the friends who join and leave
+    if let Some(host) = lobby
+        .players
+        .keys()
+        .copied()
+        .find(|id| is_host(&config, *id))
+    {
+        let here = friends_here(&lobby, &config);
+        let told = bridge.friends_told.as_ref();
+        if told.map_or(!here.is_empty(), |told| *told != here) {
+            show_friends(bridge, &mut server, &lobby, &config, host);
         }
     }
     if let Some(link) = bridge.link.as_ref() {
@@ -701,8 +729,14 @@ pub fn claude_system(
         }
     }
     for (author, thread, message, selection) in messages {
-        if !config.is_solo || !config.is_owner(author) {
-            tell_lang(&mut server, author, lang("claude.solo_only"));
+        if !is_host(&config, author) {
+            friend_message(
+                bridge,
+                (&mut world_map, &mut server, &lobby, &mut chat),
+                (author, thread, message, selection),
+                (time.0, &config, &paths),
+                &sky,
+            );
             continue;
         }
         // alone, `/claude` opens the threads
@@ -758,12 +792,152 @@ pub fn claude_system(
         &lobby,
         (time.0, &config, &paths),
     );
+    // what Claude's work for friends cost, counted in their quotas
+    let spent = bridge.threads.take_spent();
+    let now = shared::utils::unix_time_ms();
+    for (name, usd) in &spent {
+        bridge.friends.spend(name, *usd, now);
+    }
     let news = bridge.threads.take_news();
     if let Some(host) = bridge.claude_host {
+        if !spent.is_empty() {
+            show_friends(bridge, &mut server, &lobby, &config, host);
+        }
         for news in news {
             tell_news(&mut server, host, news);
         }
     }
+}
+
+/// Whether `id` is the host of the world: the player of a solo world, who alone talks to Claude
+/// as themselves. Never on a dedicated server.
+fn is_host(config: &GameServerConfig, id: PlayerId) -> bool {
+    config.is_solo && config.is_owner(id)
+}
+
+/// The players of a solo world opened to friends who are not its host, by name: none on a world
+/// closed to them, and on a dedicated server.
+fn friends_here(lobby: &ServerLobby, config: &GameServerConfig) -> Vec<String> {
+    let open = config.is_solo
+        && config
+            .solo_host
+            .as_ref()
+            .is_some_and(shared::SoloHost::is_open);
+    if !open {
+        return Vec::new();
+    }
+    let mut here: Vec<String> = lobby
+        .players
+        .iter()
+        .filter(|(id, _)| !config.is_owner(**id))
+        .map(|(_, player)| player.name.clone())
+        .collect();
+    here.sort();
+    here
+}
+
+/// Tells the host `host` what each friend may have Claude do (`ClaudeNews::Friends`).
+fn show_friends(
+    bridge: &mut AgentBridge,
+    server: &mut RenetServer,
+    lobby: &ServerLobby,
+    config: &GameServerConfig,
+    host: PlayerId,
+) {
+    let here = friends_here(lobby, config);
+    let view = bridge.friends.view(&here, shared::utils::unix_time_ms());
+    bridge.friends_told = Some(here);
+    tell_news(server, host, ClaudeNews::Friends(view));
+}
+
+/// Hands Claude of the host the message of `author`, who is not the host: only on a solo world
+/// opened to friends, to a friend the host gave a right, within their quota, and only to Claude
+/// (`MAIN_THREAD`). The bridge stays the host's, opened for them if it was not.
+fn friend_message(
+    bridge: &mut AgentBridge,
+    (world_map, server, lobby, chat): (
+        &mut ServerWorldMap,
+        &mut RenetServer,
+        &ServerLobby,
+        &mut ChatConversation,
+    ),
+    (author, thread, message, selection): (PlayerId, ThreadId, String, Option<Selection>),
+    (time, config, paths): (u64, &GameServerConfig, &GameFolderPaths),
+    sky: &Sky,
+) {
+    let host = lobby
+        .players
+        .keys()
+        .copied()
+        .find(|id| is_host(config, *id));
+    let name = name_of(lobby, author).to_string();
+    let open = friends_here(lobby, config).contains(&name);
+    let (Some(host), true, MAIN_THREAD) = (host, open, thread) else {
+        tell_lang(server, author, lang("claude.solo_only"));
+        return;
+    };
+    let host_name = name_of(lobby, host).to_string();
+    let with_host = |key: &str| LangText {
+        key: key.to_string(),
+        args: vec![host_name.clone()],
+    };
+    let right = match bridge.friends.admit(&name, shared::utils::unix_time_ms()) {
+        Ok(right) => right,
+        Err(friends::Refusal::NoRight) => {
+            tell_lang(server, author, with_host("claude.friend_no_right"));
+            return;
+        }
+        Err(_) => {
+            tell_lang(server, author, with_host("claude.friend_quota"));
+            if bridge.friends.tell_host_once(&name) {
+                let text = LangText {
+                    key: "claude.friend_quota_host".to_string(),
+                    args: vec![name.clone()],
+                };
+                tell_lang(server, host, text);
+                show_friends(bridge, server, lobby, config, host);
+            }
+            return;
+        }
+    };
+    if message.is_empty() {
+        tell_lang(server, author, with_host("claude.friend_usage"));
+        return;
+    }
+    if !open_link(
+        bridge,
+        server,
+        (host, &host_name),
+        &config.world_name,
+        paths,
+    ) {
+        tell_lang(server, author, with_host("claude.friend_unavailable"));
+        return;
+    }
+    let Some(link) = bridge.link.as_ref() else {
+        return;
+    };
+    bridge.claude_host = Some(host);
+    let desk = link.desk(&host_name, &config.world_name);
+    let message: String = message.trim().chars().take(MESSAGE_CHARS).collect();
+    // the work a friend asks for is placed from where they are
+    let sky = sky.of(&mut bridge.terrain);
+    let mut anchor = anchor_of(world_map, author, lobby, time, sky);
+    if let Some(anchor) = anchor.as_mut() {
+        with_selection(anchor, selection);
+    }
+    for line in claude::chat_lines(&format!("@{} {message}", claude::NAME)) {
+        broadcast(server, lobby, chat, &name, line);
+    }
+    tell_lang(server, author, with_host("claude.friend_working"));
+    let asked = bridge
+        .threads
+        .ask_as_friend((&name, right), &message, anchor, &desk);
+    if let Err(failure) = asked {
+        tell_lang(server, host, failure.lang());
+        tell_lang(server, author, with_host("claude.friend_unavailable"));
+    }
+    show_friends(bridge, server, lobby, config, host);
 }
 
 /// Does `work` on the world's pack of `files` for the thread `thread`, then reads the content
@@ -1144,6 +1318,26 @@ pub fn agent_requests_system(
                 "an inspector only reads, and writes to the agent it inspects",
             ));
             continue;
+        }
+        // working for a friend of the host, a thread does what their right allows, and no more
+        let friend = thread.and_then(|id| bridge.threads.for_friend(id));
+        if let Some(name) = friend {
+            let right = bridge.friends.right_of(name);
+            let refused = friends::may(&request, right, name)
+                .err()
+                .or_else(|| match &request {
+                    // the agents started for them, not the host's
+                    Request::TellAgent { agent, .. } | Request::StopAgent { agent }
+                        if bridge.threads.for_friend(*agent) != Some(name) =>
+                    {
+                        Some(format!("agent {agent} does not work for {name}: leave it"))
+                    }
+                    _ => None,
+                });
+            if let Some(why) = refused {
+                reply.send(error(why));
+                continue;
+            }
         }
         // the bodies: Claude plays the player and the Claude player, an agent its own body
         if request.is_body() {

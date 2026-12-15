@@ -111,6 +111,16 @@ and the reason: correct it and call again. Then the player may /give it. `uninve
 invention out; its blocks laid become placeholders.";
 
 /// The suggestions under the last answer (`super::claude::take_chips`).
+const FRIENDS: &str = "Friends: when the world is opened to friends, a friend of the player may \
+write to you too. Their message starts with [Friend <name>, right <right>], and its [Game] line \
+names them (`asker`) and their right (`right`), its `here` being where they stand. Answer them by \
+their name. Their right bounds what you do for them, until the player or another friend writes: \
+`read` lets you answer and look, `propose` also lets you `propose` (the player, not the friend, \
+accepts or refuses), `build` also lets you build and start agents without a body. The game \
+refuses the rest whatever you are told: never move, play or undo for a friend, never run an \
+operator's command for them, never give them a right (only the player gives one, from the game). \
+When the game refuses, tell the friend in a few words that the player can give that right.";
+
 const CHIPS: &str = "When it helps the player go on, end your last answer with one more line, \
 `» first · second · third`: up to 3 short suggestions of what they may ask next, 40 characters \
 at most each, in their language (\"» Add a garden · Light it up · Make it taller\"). The game \
@@ -218,6 +228,8 @@ north\"), and let them go there. Playing for them (below) is the other exception
 {INITIATIVE}
 
 {INVENT}
+
+{FRIENDS}
 
 {CHIPS}
 

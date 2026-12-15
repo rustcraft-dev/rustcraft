@@ -51,9 +51,11 @@ fn set_game_mode(player: &mut Player, mode: GameMode) {
 const MOST_HOURS: f32 = 240.0;
 
 /// The commands every player may run on a dedicated server; the others are the operators'.
-/// `sign` is not typed by the player: the client sends it when a sign is written.
+/// `sign` is not typed by the player: the client sends it when a sign is written. `claude` is
+/// answered by the agent bridge, which refuses it but to the host of a solo world and to the
+/// friends the host gave a right (`agent::friends`).
 pub const OPEN_COMMANDS: &[&str] = &[
-    "list", "sign", "orders", "report", "party", "night", "soiree", "profile", "workshop",
+    "list", "sign", "orders", "report", "party", "night", "soiree", "profile", "workshop", "claude",
 ];
 
 #[derive(Debug, PartialEq)]
@@ -1571,7 +1573,7 @@ mod tests {
     }
 
     #[test]
-    fn every_command_but_list_orders_report_party_night_profile_and_workshop_is_an_operators() {
+    fn every_command_but_the_open_ones_and_claude_is_an_operators() {
         for command in shared::commands::COMMANDS {
             let refused = refusal(command.name, true, false);
             assert_eq!(
@@ -1586,6 +1588,8 @@ mod tests {
                         | "soiree"
                         | "profile"
                         | "workshop"
+                        // refused by the agent bridge but to the host and their friends
+                        | "claude"
                 ),
                 "{}",
                 command.name

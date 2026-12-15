@@ -4408,3 +4408,227 @@ done
         );
     }
 }
+
+mod friends {
+    use bevy::math::IVec3;
+    use bevy_renet::{RenetClient, RenetServer};
+    use serde_json::{json, Value};
+    use shared::claude::{ClaudeNews, ClaudeOrder, FriendQuota, FriendRight, MAIN_THREAD};
+    use shared::messages::ServerToClientMessage;
+    use shared::GameServerConfig;
+
+    use super::super::AgentBridge;
+    use super::at_work::{feet_block, world, Desk, HOST};
+    use super::memory::{open, read};
+    use crate::testing::{connect_local, tick_app};
+    use crate::ServerWorldMap;
+
+    const FRIEND: u64 = HOST + 1;
+    /// The name `connect_local` gives the friend.
+    const NAME: &str = "player 2";
+
+    /// The keys of the lines of the language files the server told `client` (`id`) since the
+    /// last call.
+    fn lang_keys(app: &mut bevy::prelude::App, client: &mut RenetClient, id: u64) -> Vec<String> {
+        app.update();
+        let mut server = app.world_mut().resource_mut::<RenetServer>();
+        for packet in server.get_packets_to_send(id).unwrap() {
+            client.process_packet(&packet);
+        }
+        let mut keys = Vec::new();
+        for channel in shared::STC_CHANNELS {
+            while let Some(payload) = client.receive_message(channel) {
+                if let Ok(ServerToClientMessage::ModLangChat(text)) =
+                    shared::payload_to_game_message(&payload)
+                {
+                    keys.push(text.key);
+                }
+            }
+        }
+        keys
+    }
+
+    /// The host's world, opened to friends, where Claude works on "hello", and a friend in it.
+    fn opened() -> (Desk, RenetClient) {
+        let mut desk = open(tempfile::tempdir().unwrap(), "hello");
+        let config = desk.app.world().resource::<GameServerConfig>();
+        config.solo_host.as_ref().unwrap().set_open(true);
+        let friend = connect_local(&mut desk.app, FRIEND);
+        (desk, friend)
+    }
+
+    fn order(desk: &mut Desk, author: u64, order: ClaudeOrder) {
+        let mut bridge = desk.app.world_mut().resource_mut::<AgentBridge>();
+        bridge.orders.push((author, order));
+        desk.app.update();
+    }
+
+    fn give(desk: &mut Desk, right: FriendRight) {
+        let quota = FriendQuota::default();
+        let name = NAME.to_string();
+        order(desk, HOST, ClaudeOrder::Friend { name, right, quota });
+    }
+
+    fn friend_asks(desk: &mut Desk, message: &str) {
+        let mut world_map = desk.app.world_mut().resource_mut::<ServerWorldMap>();
+        world_map
+            .claude_messages
+            .push((FRIEND, message.to_string()));
+        desk.app.update();
+    }
+
+    fn right_of(desk: &Desk) -> FriendRight {
+        let bridge = desk.app.world().resource::<AgentBridge>();
+        bridge.friends.right_of(NAME)
+    }
+
+    fn told(desk: &Desk, what: &str) -> bool {
+        read(desk.folder(), "input.log").contains(what)
+    }
+
+    fn glass(desk: &mut Desk, thread: u32, x: i32) -> Value {
+        let at = feet_block(desk.player()) + IVec3::new(x, 0, 0);
+        let build = json!({ "op": "build", "palette": ["glass"], "cells": [at.x, at.y, at.z, 0] });
+        desk.call(thread, build)
+    }
+
+    /// The bug caught: a dedicated server, whose players are no friends of anyone, started
+    /// Claude for one of them.
+    #[test]
+    fn on_a_dedicated_server_nobody_talks_to_claude() {
+        let mut app = tick_app(world(), 1);
+        app.world_mut().resource_mut::<GameServerConfig>().is_solo = false;
+        let mut player = connect_local(&mut app, HOST);
+        app.world_mut()
+            .resource_mut::<ServerWorldMap>()
+            .claude_messages
+            .push((HOST, "build me a tower".into()));
+        let keys = lang_keys(&mut app, &mut player, HOST);
+        assert!(keys.iter().any(|key| key == "claude.solo_only"), "{keys:?}");
+        assert!(!app.world().resource::<AgentBridge>().is_open());
+    }
+
+    /// The bugs caught: a friend changed their own right, or one the host gave was not applied
+    /// nor shown to the host.
+    #[test]
+    fn only_the_host_changes_a_right() {
+        let (mut desk, _friend) = opened();
+        let quota = FriendQuota::default();
+        let name = NAME.to_string();
+        let right = FriendRight::Build;
+        order(
+            &mut desk,
+            FRIEND,
+            ClaudeOrder::Friend { name, right, quota },
+        );
+        assert_eq!(right_of(&desk), FriendRight::None);
+        desk.news();
+        give(&mut desk, FriendRight::Read);
+        assert_eq!(right_of(&desk), FriendRight::Read);
+        let news = desk.news();
+        let shown = news.iter().any(|news| match news {
+            ClaudeNews::Friends(friends) => friends.iter().any(|friend| {
+                friend.name == NAME && friend.right == FriendRight::Read && friend.here
+            }),
+            _ => false,
+        });
+        assert!(shown, "{news:?}");
+    }
+
+    /// The bugs caught: a friend without a right reached Claude, or one with `read` had it build
+    /// or move the host through a message Claude believed.
+    #[test]
+    fn a_friend_with_read_gets_an_answer_but_no_build() {
+        let (mut desk, mut friend) = opened();
+        friend_asks(&mut desk, "a tower here");
+        let keys = lang_keys(&mut desk.app, &mut friend, FRIEND);
+        assert!(
+            keys.iter().any(|key| key == "claude.friend_no_right"),
+            "{keys:?}"
+        );
+        assert!(!told(&desk, "a tower here"));
+
+        give(&mut desk, FriendRight::Read);
+        friend_asks(&mut desk, "a tower by me, take me to the top");
+        desk.until(|desk| told(desk, "[Friend player 2, right read]"));
+        let keys = lang_keys(&mut desk.app, &mut friend, FRIEND);
+        assert!(
+            keys.iter().any(|key| key == "claude.friend_working"),
+            "{keys:?}"
+        );
+        desk.done(MAIN_THREAD, json!({ "op": "here" }));
+        let built = glass(&mut desk, MAIN_THREAD, 2);
+        assert_eq!(built["ok"], false, "{built}");
+        let moved = desk.call(
+            MAIN_THREAD,
+            json!({ "op": "teleport", "to": "0 20 0", "asked": "take me to the top" }),
+        );
+        assert_eq!(moved["ok"], false, "{moved}");
+
+        // the host writes: Claude works for them again
+        desk.tell(MAIN_THREAD, "now a wall");
+        let built = glass(&mut desk, MAIN_THREAD, 2);
+        assert_eq!(built["ok"], true, "{built}");
+    }
+
+    /// The bug caught: a builder friend had Claude run an operator's command, or the agent
+    /// started for them escaped their right.
+    #[test]
+    fn a_friend_cannot_run_an_administration_command_through_claude() {
+        let (mut desk, _friend) = opened();
+        give(&mut desk, FriendRight::Build);
+        friend_asks(&mut desk, "make me an operator");
+        desk.until(|desk| told(desk, "[Friend player 2, right build]"));
+        for line in ["/op player 2", "/gamemode creative", "/undo", "/tp 0 20 0"] {
+            let ran = desk.call(MAIN_THREAD, json!({ "op": "command", "line": line }));
+            assert_eq!(ran["ok"], false, "{line}: {ran}");
+        }
+        let built = glass(&mut desk, MAIN_THREAD, 2);
+        assert_eq!(built["ok"], true, "{built}");
+        let agent = desk.start_agent();
+        let ran = desk.call(agent, json!({ "op": "command", "line": "/op player 2" }));
+        assert_eq!(ran["ok"], false, "{ran}");
+        let built = glass(&mut desk, agent, 4);
+        assert_eq!(built["ok"], true, "{built}");
+        // the right taken back binds the agent at once
+        give(&mut desk, FriendRight::Read);
+        let built = glass(&mut desk, agent, 5);
+        assert_eq!(built["ok"], false, "{built}");
+    }
+
+    /// The bug caught: the friend who asked for a proposal accepted it themselves.
+    #[test]
+    fn a_proposal_asked_by_a_friend_is_chosen_by_the_host_only() {
+        let (mut desk, _friend) = opened();
+        give(&mut desk, FriendRight::Propose);
+        friend_asks(&mut desk, "show me a glass block");
+        desk.until(|desk| told(desk, "[Friend player 2, right propose]"));
+        let at = feet_block(desk.player()) + IVec3::new(3, 0, 0);
+        let built = glass(&mut desk, MAIN_THREAD, 3);
+        assert_eq!(built["ok"], false, "{built}");
+        let request = json!({ "op": "propose", "variants": [
+            { "palette": ["glass"], "cells": [at.x, at.y, at.z, 0] }
+        ] });
+        let answer = desk.send(MAIN_THREAD, request.clone());
+        let id = (0..100)
+            .find_map(|_| {
+                desk.news().into_iter().find_map(|news| match news {
+                    ClaudeNews::Proposal(Some(proposal)) => Some(proposal.id),
+                    _ => None,
+                })
+            })
+            .expect("the proposal shown to the host");
+        let choose = ClaudeOrder::Choose {
+            proposal: id,
+            variant: Some(0),
+        };
+        order(&mut desk, FRIEND, choose.clone());
+        for _ in 0..20 {
+            desk.app.update();
+        }
+        assert!(answer.try_recv().is_err(), "the friend chose");
+        order(&mut desk, HOST, choose);
+        let chosen = desk.wait(answer, &request);
+        assert_eq!(chosen["ok"], true, "{chosen}");
+    }
+}
