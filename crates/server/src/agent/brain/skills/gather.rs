@@ -15,9 +15,9 @@ use shared::world::{ores::ORES, BlockId, ItemId, ItemType};
 
 use super::stairs::BranchMine;
 use super::{
-    block_at, break_orders, centre, count, feet_cell, go_orders, hold, idle, opens_onto_danger,
-    place_orders, seen_blocks, slot_of, support_cells, tool_for, ActionGate, Hold, Ticks, ACROSS,
-    SIGHT,
+    block_at, break_orders, centre, count, feet_cell, go_orders, hold, idle, is_solid,
+    opens_onto_danger, place_orders, seen_blocks, slot_of, support_cells, tool_for, ActionGate,
+    Hold, Ticks, ACROSS, SIGHT,
 };
 use crate::agent::brain::horizon;
 use crate::agent::brain::memory::MemoryKind;
@@ -41,6 +41,8 @@ const FAR_SPEED: f32 = 1.5;
 const SEARCHES: usize = 4;
 /// How long a body tries to plant a sapling, in ticks.
 const PLANT_TICKS: u32 = 20 * 5;
+/// How deep under the feet a body looks for the stone it mines in branches through, in blocks.
+const MINING_DEPTH: i32 = 16;
 
 /// Breaks blocks of `block` until `count` more of `item` are held.
 pub struct Gather {
@@ -113,6 +115,20 @@ impl Gather {
         ORES.iter().any(|ore| ore.block == self.block)
     }
 
+    /// The height to mine in branches at for the block: the feet's, but for stone under the
+    /// ground the body stands on (sand, dirt), the height of its top, where the corridor goes
+    /// through it.
+    fn mining_height(&self, chunks: &shared::world::ChunkMap, from: IVec3) -> i32 {
+        if self.block != BlockId::Stone {
+            return from.y;
+        }
+        (1..=MINING_DEPTH)
+            .map(|down| from - IVec3::Y * down)
+            .take_while(|cell| is_solid(chunks, *cell))
+            .find(|cell| block_at(chunks, *cell) == Some(BlockId::Stone))
+            .map_or(from.y, |stone| stone.y)
+    }
+
     /// The nearest block of its kind the body sees or remembers, not given up.
     fn find(&self, ctx: &SkillCtx, from: IVec3) -> Option<IVec3> {
         let chunks = &ctx.world_map.chunks;
@@ -126,9 +142,18 @@ impl Gather {
             .filter(|cell| block_at(chunks, *cell) == Some(self.block));
         let seen = seen_blocks(chunks, from, SIGHT, |block| block == self.block);
         let underfoot = ctx.player().map(support_cells).unwrap_or_default();
+        // a block open to the water only (the sea floor, its banks) is out of reach of a body
+        // afloat: one face at least onto the air
+        let drowned = |cell: &IVec3| {
+            !super::FACES
+                .iter()
+                .any(|face| block_at(chunks, *cell + *face).is_none())
+        };
         let mut found: Vec<IVec3> = remembered
             .chain(seen)
-            .filter(|cell| !underfoot.contains(cell) && !self.refused.contains(cell))
+            .filter(|cell| {
+                !underfoot.contains(cell) && !self.refused.contains(cell) && !drowned(cell)
+            })
             .collect();
         found.sort_by_key(|cell| (*cell - from).length_squared());
         found.into_iter().next()
@@ -235,6 +260,14 @@ impl Skill for Gather {
                 self.refused.insert(cell);
                 self.cell = None;
                 self.working.reset();
+                // a block of the depths seen down below, no way walked to it: dug down to
+                if self.is_deep() && cell.y < from.y - 2 {
+                    let side = self.searches % ACROSS.len();
+                    self.searches += 1;
+                    let wanted = Some((self.item, target));
+                    self.mining = Some(BranchMine::new(cell.y, ACROSS[side], wanted));
+                    return idle();
+                }
             }
         }
         if self.cell.is_none() {
@@ -278,7 +311,8 @@ impl Skill for Gather {
                 let wanted = Some((self.item, target));
                 let side = self.searches % ACROSS.len();
                 self.searches += 1;
-                self.mining = Some(BranchMine::new(from.y, ACROSS[side], wanted));
+                let y = self.mining_height(chunks, from);
+                self.mining = Some(BranchMine::new(y, ACROSS[side], wanted));
                 return idle();
             }
             return Step::Failed(format!(
@@ -309,7 +343,15 @@ impl Skill for Gather {
                 let got = (self.held + self.count)
                     .saturating_sub(target)
                     .min(self.count);
-                format!("gathering {name} {got}/{}", self.count)
+                let doing = match (&self.mining, &self.searching, self.cell) {
+                    (Some(mining), _, _) => format!(", {}", mining.progress()),
+                    (None, Some((to, _, _)), _) => {
+                        format!(", looking about toward {} {} {}", to.x, to.y, to.z)
+                    }
+                    (None, None, Some(cell)) => format!(", at {} {} {}", cell.x, cell.y, cell.z),
+                    (None, None, None) => String::new(),
+                };
+                format!("gathering {name} {got}/{}{doing}", self.count)
             }
             None => format!("gather {} {name}", self.count),
         }
