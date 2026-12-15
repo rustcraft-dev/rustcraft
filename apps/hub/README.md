@@ -70,15 +70,20 @@ rustcraft-hub admin realms                           # id, name, owner, state, s
 ## Web admin
 
 The web admin, `https://hub.rustcraft.dev/admin/` (served by the hub, behind Caddy, `ops/caddy/`), does what the admin commands do. Its sidebar
-groups its pages in four: **Overview** → Map (`/`); **Where players are** → Official server
-(`/official`), Habitants (`/habitants`), Realms (`/realms`), Friend invites (`/invites`); **People** → Players (`/players`,
-each player's file at `/players/<id>`), Moderation (`/moderation`: the inbox of reports and the
-mutes), Staff and rights (`/staff`); **The hub** → Machine (`/machine`), Releases (`/releases`),
-Performance (`/performance`, "Performance telemetry"), Log (`/log`). A moderator sees the Map,
-the Official server, the Habitants, Players and Moderation only. The addresses before this rework (`/network`, `/worlds`, `/accounts`, `/accounts/<id>`, `/audit`)
-lead to the new ones. Each entry of the sidebar has the dot of its mode (gold for friend invites,
+groups its pages in six (`apps/web/admin/src/lib/nav.ts`): **Now** → Overview, the Map (`/`);
+**Ship** → Pipeline (`/ship`), Forge (`/ship/forge`), Deploys (`/ship/deploys`); **Machine** →
+Services (`/machine`), Containers (`/machine/containers`), Logs (`/machine/logs`); **World** →
+Official server (`/official`), Realms (`/realms`), Habitants (`/habitants`), Friend invites
+(`/invites`); **People** → Players (`/players`, each player's file at `/players/<id>`),
+Moderation (`/moderation`: the inbox of reports and the mutes), Staff and rights (`/staff`);
+**Insight** → Performance (`/insight/performance`, "Performance telemetry"), Crashes
+(`/insight/performance/crashes`), Audit (`/insight/audit`). A moderator sees neither Ship nor
+Machine: the Map, the Official server, the Habitants, Players, Moderation and Audit only, and a
+page of an admin's whose address they type says it is an admin's. The addresses before these
+reworks (`/network`, `/worlds`, `/accounts`, `/accounts/<id>`, `/audit`, `/log`, `/releases`,
+`/performance/...`) lead to the new ones. Each entry of the sidebar has the dot of its mode (gold for friend invites,
 jade for the official server, amethyst for realms, blue for the hub, pink for performance) and, when the API gives it,
-a badge: the players on the official server and in realms, the open reports, and on Releases the
+a badge: the players on the official server and in realms, the open reports, and on Deploys the
 CI of `main` failing, the hub behind `main` or an update that failed. Its foot says whether the
 page is live, the build of the hub and who is signed in. The pages are listed in
 `apps/web/admin/src/lib/nav.ts`, the components they share are in `apps/web/admin/src/lib/ui/` and the calls
@@ -149,12 +154,13 @@ commands still can.
   `relay` (on or off, its address, the invitations open of its sessions, their friends, the rate).
   A moderator's Map has no Friend invites tile, no invitations in the counts nor in who is where,
   and a day of the feed and the lobby only. The alerts of the releases (the CI red on `main`, the
-  hub behind `main`, an update that failed) lead to the Releases page, those of the machine (the
+  hub behind `main`, an update that failed) lead to Ship › Deploys, those of the machine (the
   disk of Docker's data over 85 %, the last daily backup older than 36 hours or none, both only
-  with the probe) to the Machine page.
-- The Machine page (`GET /v1/admin/machine`, admins only) shows the machine's resources, not
-  its releases: a read-only band of the build it runs (from `GET /v1/admin/releases`, with a link
-  to Releases, where Deploy and Roll back are); from the machine's probe ("The machine's probe"
+  with the probe) to Machine › Services.
+- Machine › Services (`/machine`: `GET /v1/admin/machine`, admins only, beside
+  `/v1/admin/machine/services`, "The web admin's actions" in "Deploy") shows the machine's
+  resources, not its releases: a read-only band of the build it runs (from `GET
+  /v1/admin/releases`, with a link to Ship › Deploys, where Deploy and Roll back are); from the machine's probe ("The machine's probe"
   in "Deploy"), the processor's load, the memory, the disk; what the machine sent since midnight
   UTC (`traffic`: the sum of `metrics_minute.net_sent`, and of `relay_bytes` for the friend
   invites; null before the probe tells its network bytes); the memory by what uses it (the
@@ -165,7 +171,7 @@ commands still can.
   /v1/admin/machine/logs/<container>?tail=&level=&q=`: 200 lines by default, 2000 at most, a
   level or a text); the latest rows of the Log; the CI of `main`; the backups and the sites.
   Without the probe, the page says so and shows the rest. The palette opens the logs of a
-  container. `POST /v1/admin/machine/update` and `/rollback` stay, as those of Releases, for the
+  container. `POST /v1/admin/machine/update` and `/rollback` stay, as those of Deploys, for the
   pages of an older admin. The slots of the Official
   server link to the logs of their containers.
 - The Players page (`/players`, `src/admin_web/players.rs`, admins and moderators). `GET
@@ -207,7 +213,7 @@ commands still can.
   `realm_archived`), and its logs. An archive is not deleted by the hub: the agent's daily purge
   removes it after its `archive_days` (30 by default), which the hub does not know, so the page
   says so rather than a date.
-- The Releases page (`GET /v1/admin/releases`, admins only) goes from the code on `main` to what
+- Ship › Deploys (`/ship/deploys`: `GET /v1/admin/releases`, admins only) goes from the code on `main` to what
   the players run. `chain`: `main` on GitHub (its commit, title and date), its CI (the state of
   the workflows of that commit, how many fail or run), the hub (its commit and `PROTOCOL_ID`,
   since when it runs, how far behind `main`, when its deployment ended and who asked), and the
@@ -251,7 +257,15 @@ commands still can.
   each of its checks.
 - Locally: `bun run build:admin` in `apps/web` (or `just sites build:admin`), then `serve --admin-dir apps/web/admin/build --public-url
   http://localhost:<port>` and open `http://localhost:<port>/admin/` (a browser keeps the
-  `Secure` cookie of `localhost`).
+  `Secure` cookie of `localhost`). To work on the pages against a hub rather than the
+  fixtures of `vite dev` (`apps/web/admin/src/lib/api/fixtures.ts`), give the dev server that
+  hub: `VITE_ADMIN_HUB=http://127.0.0.1:<port> bun run dev:admin` in `apps/web` sends `/v1` to
+  it, under its own origin, and the pages read only what it answers.
+- What the pages read of Ship and Machine is held to what the hub writes: a test of the hub
+  (`admin_web::actions::samples`) writes a sample of each answer to
+  `apps/web/admin/src/lib/api/hub-samples.ts`, which `bun run check:admin` types against the
+  admin's types. A field changed on one side fails one of them: run `UPDATE_HUB_SAMPLES=1 cargo
+  test samples` in `apps/hub`, then `bun run check:admin`.
 
 - **Who is where** (`GET /v1/admin/presence`, admins and moderators, `src/presence.rs`): every
   player online with their mode (`official`, `realm`, `invite_host`, `invite_guest`), a place in
@@ -1124,7 +1138,7 @@ why it ended) and each refusal at `debug`, a full gateway and a server it cannot
 `warn`. It counts in memory the connections opened and the bytes each way since the hub started
 (`Gateway::totals`). Each minute, `metrics_minute` keeps its connections open (`gateway_open`)
 and the bytes of the minute both ways (`gateway_bytes`; migration `0040_gateway_metrics.sql`),
-and the Machine page tells under "Sent today" what the gateway carried.
+and Machine › Services tells under "Sent today" what the gateway carried.
 
 In production it needs nothing but `HUB_WEB_ORIGINS` in `compose.yaml`: Caddy passes the
 WebSocket upgrade of `hub.rustcraft.dev` on to the hub with its `X-Forwarded-For`, and the
@@ -1366,7 +1380,7 @@ same `Reader` as the Performance pages; `src/telemetry/bridges.rs`):
   `changes`) and, when worse, the cause of most of its hitches (`cause`: the culprit, on how many
   of its GPUs). A worse build is a warning of the Map's "Needs attention", and the build in
   service marked worse puts an alert on Performance in the sidebar. `snapshot_budget` is the cap
-  of the volume of the full reports, which the Machine page puts beside its size when the probe
+  of the volume of the full reports, which Machine › Services puts beside its size when the probe
   measures `telemetry-snapshots`.
 - `GET /v1/admin/telemetry/ticks`: each world that runs (a realm, a lobby, a game) whose server
   sends its telemetry, with the tick p95 of the latest session of its server over its last 10
@@ -1769,7 +1783,7 @@ private), and the signing key, copied once as step 6 says. `ops/systemd/rustcraf
 `hub-YYYY-MM-DD.dump` (`pg_dump -Fc`, compressed) in `/var/backups/rustcraft-hub`, aside then
 renamed, and removes the older ones; `rustcraft-backup.timer` starts it at 03:17 (a night missed
 while the machine was off runs at its next boot). The updater's `hub-before-update.dump` beside
-them is not counted. The machine's probe lists them on the Machine page, and the Map warns
+them is not counted. The machine's probe lists them on Machine › Services, and the Map warns
 when the last is more than 36 hours old. The data of the performance telemetry is left out
 (`--exclude-table-data`), but the installations and the daily rollup: it would make the dumps
 large, and is worth less than their size; the snapshots' volume, `telemetry-snapshots`, is not
@@ -1857,7 +1871,7 @@ Any failure goes back: before step 4 only the checkout changed, and it is reset;
 `:previous` images take their names again, the dump is restored if the update brought
 migrations, and the hub restarts on them. The game follows the steps in
 `/var/lib/rustcraft-update/status.json` (`GET /v1/update`, which Caddy serves from the file, step
-8), with the last 30 lines of the log. The status also tells, for the web admin's Releases page,
+8), with the last 30 lines of the log. The status also tells, for the web admin's Ship › Deploys,
 the kind of request (`kind`: `update` or `rollback`), the `PROTOCOL_ID` of the checkout before
 and after the fetch (`from_protocol`, `to_protocol`), whether a failed update had switched to the
 new images and put the old ones back (`reverted`), and when each step started and ended
@@ -1895,7 +1909,7 @@ curl -fsS https://hub.rustcraft.dev/v1/update
 `/etc/default/rustcraft-update` may set `JOBS`, `BRANCH`, `REPO` (the script's header lists
 them).
 
-The web admin's Releases page asks for the same update (**Deploy main**), and for a **rollback**:
+The web admin's Ship › Deploys asks for the same update (**Deploy main**), and for a **rollback**:
 the hub leaves `request/rollback`, which `rustcraft-update.path` watches too, and the updater
 trades the `:previous` images for the current ones (`rolling_back`), restarts the hub and the
 agent on them, and checks the hub answers (`checking`); a failure trades them back. The
@@ -1913,7 +1927,7 @@ Without the `built` file, the next update builds even when the commit has not ch
 The machine can deploy `main` on its own, with the updater of step 13: `rustcraft-autoupdate.timer`
 runs `ops/systemd/rustcraft-autoupdate.sh` every 5 minutes, which leaves the same request as Update the
 Hub, naming the commit to deploy (`{"id":…,"commit":…}`); the updater fast-forwards the checkout to
-that commit, which must be one of `main`'s, and goes on as for any update. The Releases page lists
+that commit, which must be one of `main`'s, and goes on as for any update. Ship › Deploys lists
 these updates, asked by no one. Nothing is opened to GitHub, and GitHub holds no key of the
 machine: the machine asks (`git fetch`, and GitHub's public API for the CI's results, 4 requests
 a run at most, only when there is something to deploy).
@@ -1970,7 +1984,7 @@ update from the game or the web admin works either way. To deploy again a commit
 
 ### 14. The machine's probe
 
-`rustcraft-probe` (`apps/hub/probe`) tells the web admin's Machine page how the machine is, and reads
+`rustcraft-probe` (`apps/hub/probe`) tells the web admin's Machine › Services how the machine is, and reads
 only: the containers of the project (`rustcraft-hub-*`, `rustcraft-realm-*`: state, since when,
 image, memory) and the last lines of their logs, the disk of Docker's data, memory, load and
 uptime, the HTTP state of `rustcraft.dev`, `rustcraft.dev/wiki/` and the hub's `/healthz` (asked
@@ -2001,7 +2015,7 @@ curl -s --unix-socket /run/rustcraft-probe/probe.sock http://probe/v1/overview |
 cd hub && docker compose up -d hub              # mounts the folder, with HUB_PROBE_SOCKET
 ```
 
-Without it the Machine page says "Probe not installed" and the rest works. Should the hub start
+Without it Machine › Services says "Probe not installed" and the rest works. Should the hub start
 before the probe, Docker makes `/run/rustcraft-probe` empty and the probe takes it as its own
 folder; a probe started after a reboot is seen by the hub as soon as its socket is there.
 `/etc/default/rustcraft-probe` may set `PROBE_SITES` (comma-separated), `PROBE_BACKUPS` or
@@ -2061,7 +2075,8 @@ The GitHub token is optional: a fine-grained token on `rustcraft-dev/rustcraft` 
 permission Actions: Read and write (and Metadata: Read, which GitHub adds), in
 `apps/hub/secrets/github-token`, which `compose.yaml` mounts read only as
 `/run/secrets/github_token` (`HUB_GITHUB_TOKEN_FILE`). Without it the actions of GitHub answer
-503 and the page greys their buttons; GitHub is read without a token, its answers kept 5 minutes
+503, and `github_actions` of `GET /v1/admin/machine/services` is false, so that the pages grey
+their buttons before any is tried; GitHub is read without a token, its answers kept 5 minutes
 instead of 30 seconds. A missing file is mounted as an empty folder by Docker: remove it before
 writing the token.
 

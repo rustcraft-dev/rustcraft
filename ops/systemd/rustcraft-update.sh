@@ -44,7 +44,7 @@
 #                                       (exit 1 if none: it would leave the hub and the worlds
 #                                       running); rustcraft-autoupdate.sh asks it
 #
-# A rollback (`request/rollback`, asked from the web admin's Machine page) puts back the images
+# A rollback (`request/rollback`, asked from the web admin's Ship › Deploys) puts back the images
 # the last update kept, with the same status.json:
 #   rolling_back  the `:previous` images and the current ones trade places, and Compose restarts
 #                 the hub and the agent on them

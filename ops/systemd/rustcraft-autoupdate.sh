@@ -4,7 +4,8 @@
 # commit that changes what this machine runs and that the CI passed on. It never builds nor
 # restarts anything itself: it leaves `request/update` in the update folder, with the commit to
 # deploy, and `rustcraft-update.path` starts the updater, which writes `status.json` as for any
-# update (the web admin's Releases page lists it, asked by no one).
+# update (the web admin's Ship › Deploys lists it, asked by no one; Ship › Pipeline shows its last
+# verdict, and Machine › Services pauses it).
 #
 # Each run, in order (the first that stops it ends the run):
 #   - the end of the update it asked last is written to the log (done or failed, its duration);
