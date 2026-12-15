@@ -1655,10 +1655,17 @@ fn the_view_through_a_portal_reaches_a_far_place() {
     );
     assert!(blue.signed_distance(eyes + direction * 10.0) < 0.0);
     // Beside the crosshair, on the disk of the sun, which is drawn so bright that it shows white:
-    // on the side of it the disk covers most, as the sun moves on while the picture is read back
-    let color = [(1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)]
-        .map(|(x, y)| mean_color(&shot, at + Vec2::new(x, y) * 6.0))
-        .into_iter()
+    // where the disk shows whitest round it, as the sun moves on while the picture is read back.
+    // Off the arms of the crosshair, which are white too
+    let off_the_arms = (-10..=10).filter(|offset: &i32| offset.abs() >= 5);
+    let color = off_the_arms
+        .clone()
+        .flat_map(|x| {
+            off_the_arms
+                .clone()
+                .map(move |y| Vec2::new(x as f32, y as f32))
+        })
+        .map(|offset| mean_color(&shot, at + offset))
         .max_by(|a, b| a.min_element().total_cmp(&b.min_element()))
         .unwrap();
     let sky = h.sky();
