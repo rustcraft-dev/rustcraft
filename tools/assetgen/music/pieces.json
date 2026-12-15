@@ -1,0 +1,402 @@
+[
+ {
+  "name": "title",
+  "prompt": "Instrumental main theme for an open-world voxel adventure game. Felt piano states a simple, memorable, singable melody, then warm strings and a soft horn take it up, gentle celesta, wide natural reverb. Hopeful and nostalgic, slowly blooming, then back to solo piano. No vocals, no drums",
+  "bpm": 72,
+  "seconds": 150,
+  "seed": 1007,
+  "theme": true
+ },
+ {
+  "name": "credits",
+  "prompt": "Instrumental end credits music for an adventure game. Full warm orchestra, soaring strings, horns, woodwinds, harp and soft timpani carry a nostalgic main melody, triumphant in the middle, then everything thins out to a lone felt piano and a last held string chord. Emotional, grateful, spacious mix. No vocals",
+  "bpm": 76,
+  "seconds": 220,
+  "seed": 1053,
+  "theme": true
+ },
+ {
+  "name": "day_plains",
+  "prompt": "Instrumental calm ambient music for exploring green plains in a voxel sandbox game. Sparse felt piano with long pauses, warm string pad, distant celesta, long natural reverb, major key with lydian touches, quiet and nostalgic. No drums, no beat, no vocals",
+  "bpm": 70,
+  "seconds": 150,
+  "seed": 1102,
+  "theme": false
+ },
+ {
+  "name": "day_building",
+  "prompt": "Instrumental gentle acoustic music for building and gathering in a peaceful sandbox game. Fingerpicked nylon guitar, soft kalimba, breathy wooden flute answering, light warm synth pad, sunny, unhurried, intimate close sound. No drums, no beat, no vocals",
+  "bpm": 82,
+  "seconds": 150,
+  "seed": 1151,
+  "theme": false
+ },
+ {
+  "name": "night_stars",
+  "prompt": "Instrumental quiet night ambient music under a starry sky. Low felt piano, glass bells, slow dark analog pad, a faint solo cello far away, minor key, lonely but peaceful, very sparse, huge reverb. No drums, no beat, no vocals",
+  "bpm": 58,
+  "seconds": 160,
+  "seed": 1203,
+  "theme": false
+ },
+ {
+  "name": "night_prowlers",
+  "prompt": "Instrumental uneasy nocturnal ambient music, something moves beyond the torchlight. Held low strings, violin harmonics, bowed vibraphone, a soft deep pulse far away, unresolved minor chords, restrained tension, dark and spacious. No drums, no beat, no vocals",
+  "bpm": 54,
+  "seconds": 150,
+  "seed": 1252,
+  "theme": false
+ },
+ {
+  "name": "forests",
+  "prompt": "Instrumental woodland ambient music, walking under old tall trees. Clarinet and bassoon trade soft phrases over plucked harp, muted strings, small wooden percussion touches, mossy, gentle, slightly mysterious, warm natural room. No drum kit, no vocals",
+  "bpm": 66,
+  "seconds": 150,
+  "seed": 1301,
+  "theme": false
+ },
+ {
+  "name": "cold",
+  "prompt": "Instrumental frozen landscape ambient music. Celesta and glass harmonica, icy string harmonics without vibrato, slow airy pad like wind over snow, very sparse piano high notes, crystalline, still, beautiful and cold. No drums, no beat, no vocals",
+  "bpm": 56,
+  "seconds": 150,
+  "seed": 1353,
+  "theme": false
+ },
+ {
+  "name": "desert",
+  "prompt": "Instrumental desert travel music, heat haze over dunes and savanna. Solo oud and breathy ney flute, low drone, very light frame drum and shaker, long pauses, modal melody, vast and dry, warm evening light. No vocals",
+  "bpm": 74,
+  "seconds": 150,
+  "seed": 1401,
+  "theme": false
+ },
+ {
+  "name": "jungle",
+  "prompt": "Instrumental lush jungle exploration music. Interlocking marimba and balafon patterns, low bamboo flutes, soft log drums, warm humid pad, curious and playful, layers slowly added and removed. No vocals, no drum kit",
+  "bpm": 88,
+  "seconds": 150,
+  "seed": 1452,
+  "theme": false
+ },
+ {
+  "name": "sea",
+  "prompt": "Instrumental open sea ambient music, drifting on a small boat. Rolling harp arpeggios like waves in 6/8, warm round synth pad, distant soft accordion and solo violin, deep slow bass swells, peaceful and wide. No drums, no vocals",
+  "bpm": 62,
+  "seconds": 160,
+  "seed": 1501,
+  "theme": false
+ },
+ {
+  "name": "heights",
+  "prompt": "Instrumental high mountain music, standing on a windy summit. Solo french horn calls over wide open string chords, low whistle melody, soft harp, majestic but calm, immense space, slow swells. No drums, no vocals",
+  "bpm": 68,
+  "seconds": 150,
+  "seed": 1552,
+  "theme": false
+ },
+ {
+  "name": "rain",
+  "prompt": "Instrumental rainy day music, sheltered inside a small wooden house. Muffled upright piano, soft vibraphone, warm double bass, brushed texture without a beat, melancholic and cosy, close and intimate sound. No drums, no vocals, no rain sound effects",
+  "bpm": 60,
+  "seconds": 150,
+  "seed": 1603,
+  "theme": false
+ },
+ {
+  "name": "village",
+  "prompt": "Instrumental friendly village music, a small market square in the morning. Lute and hurdy-gurdy, recorder melody, light tambourine and hand drum, simple folk dance in a major key, warm, humble, good-natured. No vocals",
+  "bpm": 96,
+  "seconds": 140,
+  "seed": 1653,
+  "theme": false
+ },
+ {
+  "name": "caves",
+  "prompt": "Instrumental dark cave ambient music. Low drone, resonant metallic drips like distant bells, bowed cymbal, breathy air textures, a few lost piano notes, enormous stone reverb, mysterious and patient. No drums, no beat, no melody in the foreground, no vocals",
+  "bpm": 50,
+  "seconds": 170,
+  "seed": 1702,
+  "theme": false
+ },
+ {
+  "name": "depths",
+  "prompt": "Instrumental deep underground ambient music near molten rock. Very low bowed double basses, warm distorted drone like glowing embers, slow rumbling swells, muted gongs, heavy, hot and oppressive, rising pressure without release. No drums, no beat, no vocals",
+  "bpm": 48,
+  "seconds": 160,
+  "seed": 1752,
+  "theme": false
+ },
+ {
+  "name": "dungeons",
+  "prompt": "Instrumental ancient dungeon music, creeping through a ruined crypt with traps. Detuned harpsichord, plucked low strings, hollow synthetic choir pad, small metal percussion, suspicious pauses, minor key, gothic and cautious. No drum kit, no vocals",
+  "bpm": 64,
+  "seconds": 150,
+  "seed": 1800,
+  "theme": false
+ },
+ {
+  "name": "guardians",
+  "prompt": "Instrumental boss fight music against an ancient guardian. Driving low cello ostinato, taiko drums, short dark brass stabs, tense violins, harmonic minor, relentless, steady energy from start to finish, cinematic and punchy. No vocals",
+  "bpm": 120,
+  "seconds": 150,
+  "seed": 1853,
+  "theme": false
+ },
+ {
+  "name": "great_guardians",
+  "prompt": "Instrumental epic boss fight music in a vast hall. Pipe organ chords, massive taiko and metal percussion, galloping low strings, heroic horns fighting dark trombones, minor key, constant intensity, huge space. No vocals",
+  "bpm": 128,
+  "seconds": 150,
+  "seed": 1903,
+  "theme": false
+ },
+ {
+  "name": "ember_mother1",
+  "prompt": "Instrumental final boss music, first phase, a giant creature of embers circles her prey. Deep pulsing bass, anvil strikes, glowing distorted synth drone, rising string tremolos, low brass menace, harmonic minor, tension that keeps climbing without exploding. No vocals",
+  "bpm": 112,
+  "seconds": 160,
+  "seed": 1952,
+  "theme": false
+ },
+ {
+  "name": "ember_mother2",
+  "prompt": "Instrumental final boss music, second phase, everything burns. Full orchestra with thunderous drums and anvils, fast string runs, roaring brass, distorted bass, and a heroic main melody fighting through on horns and violins, desperate and triumphant, maximum intensity. No vocals",
+  "bpm": 138,
+  "seconds": 170,
+  "seed": 2002,
+  "theme": true
+ },
+ {
+  "name": "giants",
+  "prompt": "Instrumental music for fighting a creature as tall as a mountain. Very slow colossal drum hits like footsteps, huge low brass, deep synthetic choir pad, grinding double basses, awe more than panic, overwhelming scale, long decays. No vocals",
+  "bpm": 72,
+  "seconds": 160,
+  "seed": 2053,
+  "theme": false
+ },
+ {
+  "name": "disaster",
+  "prompt": "Instrumental natural disaster escape music, run from a tornado and a tidal wave. Frantic string ostinato, alarm-like rising brass glissandi, pounding low drums, rumbling sub bass, breathless and urgent, builds and builds. No vocals",
+  "bpm": 132,
+  "seconds": 150,
+  "seed": 2100,
+  "theme": false
+ },
+ {
+  "name": "abyss_rim",
+  "prompt": "Instrumental music for standing at the edge of an immense bottomless chasm. One long held string note, airy synthetic choir pad, distant piano falling in slow descending phrases, soft low horn, sacred, dizzying, wonder mixed with fear, gigantic reverb. No drums, no vocals",
+  "bpm": 60,
+  "seconds": 170,
+  "seed": 2153,
+  "theme": false
+ },
+ {
+  "name": "green_deep",
+  "prompt": "Instrumental music for a majestic hidden vertical garden deep underground, waterfalls and giant roots. Flowing harp, alto flute melody, cascading celesta, lush warm strings, soft shimmering pad, enchanted, humid, serene and grand. No drums, no vocals",
+  "bpm": 66,
+  "seconds": 180,
+  "seed": 2202,
+  "theme": false
+ },
+ {
+  "name": "drowned_caves",
+  "prompt": "Instrumental underwater cavern ambient music, swimming through drowned halls lit by crystals. Submerged vibraphone, muffled electric piano, glassy shimmering tones, slow deep bass swells, filtered pads, weightless and hypnotic. No drums, no beat, no vocals",
+  "bpm": 52,
+  "seconds": 160,
+  "seed": 2250,
+  "theme": false
+ },
+ {
+  "name": "inverted_forest",
+  "prompt": "Instrumental music for a dark majestic forest hanging upside down above a glowing lake. Reversed strings and reversed piano swells, solo cello carrying a familiar melody turned minor, low woodwinds, deep green darkness, strange, beautiful and dangerous. No drums, no vocals",
+  "bpm": 58,
+  "seconds": 180,
+  "seed": 2303,
+  "theme": true
+ },
+ {
+  "name": "liftoff",
+  "prompt": "Instrumental rocket launch music. Pulsing analog synth arpeggio and low strings build steadily, timpani and brass swell, rising key, growing excitement, then at the end everything drops away into a calm weightless high pad. No vocals",
+  "bpm": 100,
+  "seconds": 120,
+  "seed": 2353,
+  "theme": false
+ },
+ {
+  "name": "orbit",
+  "prompt": "Instrumental deep space ambient music, floating above the planet. Slow warm analog synthesizers, a very stretched distant melody on soft electric piano, sparkling high tones, long evolving pads, immense, silent, humble and beautiful. No drums, no beat, no vocals",
+  "bpm": 50,
+  "seconds": 200,
+  "seed": 2403,
+  "theme": true
+ },
+ {
+  "name": "pale",
+  "prompt": "Instrumental moon surface ambient music, slow low-gravity steps on grey dust. Soft theremin, prepared piano single notes, thin cold pad, faint radio-like textures, long silences, lonely and curious. No drums, no beat, no vocals",
+  "bpm": 54,
+  "seconds": 160,
+  "seed": 2452,
+  "theme": false
+ },
+ {
+  "name": "rust",
+  "prompt": "Instrumental red desert planet music, rusted canyons under a thin sky. Reverberant slide guitar, bowed metal sheets, sparse rusty metallic percussion, low analog bass drone, dry, western and alien at once. No vocals",
+  "bpm": 70,
+  "seconds": 160,
+  "seed": 2501,
+  "theme": false
+ },
+ {
+  "name": "frost",
+  "prompt": "Instrumental ice planet ambient music, blue crevasses and giant crystals far from the sun. FM synthesizer bells, frozen synthetic choir pad, deep sub bass far below, cracking glassy textures, alien, solemn and glittering. No drums, no beat, no vocals",
+  "bpm": 52,
+  "seconds": 160,
+  "seed": 2551,
+  "theme": false
+ },
+ {
+  "name": "hall1",
+  "prompt": "Instrumental welcoming hub music, a floating-island plaza in golden morning light. Plucked harp, marimba, acoustic guitar, light hand percussion, a cheerful flute melody, airy strings, friendly and bright, steady relaxed groove. No vocals",
+  "bpm": 92,
+  "seconds": 170,
+  "seed": 2600,
+  "theme": true
+ },
+ {
+  "name": "hall2",
+  "prompt": "Instrumental relaxed lounge music for a game lobby on sunny floating islands. Warm electric piano, round upright bass, brushed drums, soft vibraphone, light plucked strings, laid-back, smiling, easy to leave running. No vocals",
+  "bpm": 84,
+  "seconds": 170,
+  "seed": 2653,
+  "theme": false
+ },
+ {
+  "name": "waiting_room",
+  "prompt": "Instrumental waiting room music before a game show round. Playful pizzicato strings, finger snaps, bouncy bass clarinet, ticking woodblock, light mischievous anticipation, never fully starting. No vocals",
+  "bpm": 104,
+  "seconds": 120,
+  "seed": 2703,
+  "theme": false
+ },
+ {
+  "name": "arena",
+  "prompt": "Instrumental arena combat music for short fast duels. Dry punchy percussion, gritty distorted bass riff, aggressive staccato strings, short brass hits, confident and competitive, constant high energy. No vocals",
+  "bpm": 140,
+  "seconds": 150,
+  "seed": 2750,
+  "theme": false
+ },
+ {
+  "name": "siege",
+  "prompt": "Instrumental strategic team battle music, two bases over the void. Marching snare and low drums, steady string ostinato, noble horn phrases, plucked bass, alternating calm planning passages and advancing attack passages, adventurous. No vocals",
+  "bpm": 116,
+  "seconds": 200,
+  "seed": 2801,
+  "theme": false
+ },
+ {
+  "name": "race",
+  "prompt": "Instrumental melodic drum and bass for a high-speed parkour race. Crisp breakbeat, bright plucked synth arpeggios, warm rolling bass, uplifting chords, sense of flow and speed, clean modern mix. No vocals",
+  "bpm": 172,
+  "seconds": 170,
+  "seed": 2850,
+  "theme": false
+ },
+ {
+  "name": "panic",
+  "prompt": "Instrumental frantic comedic music, the floor is falling apart. Racing xylophone, galumphing tuba, fast pizzicato, slide whistle touches, busy snare, cartoonish chaos, breathless and funny. No vocals",
+  "bpm": 150,
+  "seconds": 140,
+  "seed": 2903,
+  "theme": false
+ },
+ {
+  "name": "arcade",
+  "prompt": "Instrumental high-energy arcade synthwave, chain the combo before the timer runs out. Pumping sidechained bass, sharp sawtooth leads, electronic drums, sparkling arpeggios, tension rising in steps, addictive. No vocals",
+  "bpm": 145,
+  "seconds": 150,
+  "seed": 2952,
+  "theme": false
+ },
+ {
+  "name": "weightless",
+  "prompt": "Instrumental zero-gravity action music, a room with no up or down. Floating broken-beat electronics, echoing synth plucks panning around, elastic bass, shimmering reversed pads, agile, disorienting and cool. No vocals",
+  "bpm": 126,
+  "seconds": 150,
+  "seed": 3002,
+  "theme": false
+ },
+ {
+  "name": "puzzle",
+  "prompt": "Instrumental puzzle-solving music in a clean test chamber. Minimalist interlocking marimba and soft synth patterns, ticking percussion, subtle bass, curious and focused, evolving slowly, not distracting. No vocals",
+  "bpm": 108,
+  "seconds": 160,
+  "seed": 3051,
+  "theme": false
+ },
+ {
+  "name": "island",
+  "prompt": "Instrumental cosy farming music on a tiny island in the sky. Ukulele, soft whistle-like synth lead, glockenspiel, light shaker and wooden percussion, cheerful and industrious, small and charming. No vocals",
+  "bpm": 98,
+  "seconds": 180,
+  "seed": 3100,
+  "theme": false
+ },
+ {
+  "name": "match",
+  "prompt": "Instrumental stadium sports music for a magical football match. Samba percussion, bold brass section riffs, funky bass, hand claps, energetic and festive, big crowd-pleasing hooks. No vocals, no crowd noise",
+  "bpm": 128,
+  "seconds": 150,
+  "seed": 3151,
+  "theme": false
+ },
+ {
+  "name": "descent",
+  "prompt": "Instrumental cooperative dungeon run music, a small team carries a dying ember into the dark. Heartbeat-like low drum, tense low strings, warm flickering bells, determined cello melody, suspense with a thread of hope. No vocals",
+  "bpm": 90,
+  "seconds": 180,
+  "seed": 3200,
+  "theme": false
+ },
+ {
+  "name": "last_minute",
+  "prompt": "Instrumental final minute countdown music. Urgent ticking percussion, racing string ostinato, rising synth, drums doubling in intensity, key change upward halfway, ends abruptly on a single hard hit. No vocals",
+  "bpm": 160,
+  "seconds": 60,
+  "seed": 3251,
+  "theme": false
+ },
+ {
+  "name": "victory",
+  "prompt": "Instrumental short victory fanfare. Bright brass, timpani roll, glockenspiel, joyful strings, final major chord ringing out. No vocals",
+  "bpm": 120,
+  "seconds": 12,
+  "seed": 3304,
+  "theme": true
+ },
+ {
+  "name": "defeat",
+  "prompt": "Instrumental short gentle defeat jingle. Descending bassoon and felt piano, soft pizzicato, slightly comic and kind, ends on a quiet unresolved chord. No vocals",
+  "bpm": 80,
+  "seconds": 10,
+  "seed": 3352,
+  "theme": false
+ },
+ {
+  "name": "boss_down",
+  "prompt": "Instrumental short triumphant moment after a giant boss falls. One huge orchestral major chord with gong and horns, then warm strings slowly fading while soft bells glimmer. No vocals",
+  "bpm": 70,
+  "seconds": 18,
+  "seed": 3404,
+  "theme": false
+ },
+ {
+  "name": "discovery",
+  "prompt": "Instrumental short discovery moment, a breathtaking new place revealed. Rising harp glissando, shimmering celesta, swelling strings and a single noble horn phrase, wonder, long reverb tail. No vocals",
+  "bpm": 72,
+  "seconds": 14,
+  "seed": 3453,
+  "theme": false
+ }
+]

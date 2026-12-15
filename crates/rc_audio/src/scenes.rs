@@ -268,9 +268,9 @@ fn blast_in_the_storm() -> Vec<Cue> {
 }
 
 /// A close fight: three creatures at the player's reach, critical blows and sweeps, the player
-/// hurt, under the music of the boss.
+/// hurt, under the music of the guardians.
 fn close_fight() -> Vec<Cue> {
-    let mut cues = vec![Cue::new("../music/boss.ogg", 0.0, None)
+    let mut cues = vec![Cue::new("../music/guardians.ogg", 0.0, None)
         .looped(30.0)
         .bus(Bus::Music, Channel::Music)];
     let creature = |file, t, x, z| {
@@ -304,7 +304,7 @@ fn close_fight() -> Vec<Cue> {
 fn mining_in_the_rain() -> Vec<Cue> {
     let mut cues = vec![
         rain(),
-        Cue::new("../music/day1.ogg", 0.0, None)
+        Cue::new("../music/day_plains.ogg", 0.0, None)
             .looped(40.0)
             .bus(Bus::Music, Channel::Music),
     ];

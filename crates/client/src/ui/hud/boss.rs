@@ -8,7 +8,7 @@ use crate::i18n::{tr, tr_lang};
 use bevy::prelude::*;
 use shared::messages::{BossBar, BossBarColour, ModBossBarView};
 
-use crate::audio::music::{MusicMood, MusicMoodOverride};
+use crate::audio::music::{Fight, MusicMood, MusicMoodOverride};
 use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::round_hud::{RoundHud, RoundHudRoot};
@@ -84,16 +84,44 @@ fn colours(colour: BossBarColour) -> (Color, Color, Color) {
     }
 }
 
-/// The music of the bosses plays while the bar of a boss near shows, or a mod's that asks for
-/// it.
+/// The music of a fight plays while the bar of a boss near shows, by the boss (the Ember
+/// Mother's own, then her fury's under half her health), or a disaster's bar, or a mod's that
+/// asks for it.
 pub fn boss_music(
     near: Res<NearBoss>,
     modded: Res<ModBossBar>,
     mut mood: ResMut<MusicMoodOverride>,
 ) {
     if near.is_changed() || modded.is_changed() {
-        let fight = near.0.is_some() || modded.0.as_ref().is_some_and(|bar| bar.music);
-        mood.0 = fight.then_some(MusicMood::Boss);
+        let modded = modded.0.as_ref();
+        let fight = near.0.map(|bar| fight_of(&bar)).or_else(|| {
+            modded.and_then(|bar| {
+                if bar.title.key.starts_with(DISASTER_BAR) {
+                    Some(Fight::Disaster)
+                } else {
+                    bar.music.then_some(Fight::Guardians)
+                }
+            })
+        });
+        let wanted = fight.map(MusicMood::Fight);
+        if mood.0 != wanted {
+            mood.0 = wanted;
+        }
+    }
+}
+
+/// The start of the title of a disaster's bar (`world::disasters`).
+const DISASTER_BAR: &str = "disaster.bar.";
+
+/// The music of the fight with the boss of `bar`.
+fn fight_of(bar: &BossBar) -> Fight {
+    use shared::world::mobs::MobKind;
+    match bar.kind {
+        MobKind::EmberMother if bar.health * 2 < bar.max_health => Fight::EmberMotherFury,
+        MobKind::EmberMother => Fight::EmberMother,
+        MobKind::Dunecaller | MobKind::IronCastellan | MobKind::Tidecaller => Fight::GreatGuardians,
+        kind if kind.is_giant() => Fight::Giants,
+        _ => Fight::Guardians,
     }
 }
 

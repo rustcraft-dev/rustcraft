@@ -243,14 +243,20 @@ custom_textures/blocks/Left, custom_textures/blocks/Right, custom_textures/block
 
 ## Sounds, music and models
 
-- The 265 files of `assets/sounds/` and the 8 of `assets/music/`: synthesised by `tools/assetgen/generate_sounds.py`
+- The 265 files of `assets/sounds/`: synthesised by `tools/assetgen/generate_sounds.py`
   (the voices of the donkey and the mule among them),
   `tools/assetgen/generate_feature_sounds.py` (the 84 of the armour, the bow, the experience, the engraving
   table, the anvil, the trade, the villagers, the breeding, the progress, the melee, the mounts, the
   shield, the crossbow, the fishing, the companions, the furniture, the alchemy and the food chewed, and the voices of
-  the fish and the creatures of the deep caves) and `tools/assetgen/generate_music.py`, as commits `86973646`, `52050487`, `2396d533`, `75bd05c9` and others
+  the fish and the creatures of the deep caves), as commits `86973646`, `52050487`, `2396d533`, `75bd05c9` and others
   and `docs/ressources.txt` say. Not run again to compare their output. The 4 of the shaft pack
   are told below.
+- The 50 files of `assets/music/`: made on 2026-12-15 with ACE Music V1 Flash v0.2.0, run locally, by
+  `tools/assetgen/generate_music.py` from the prompts, tempos, lengths and seeds of
+  `tools/assetgen/music/pieces.json` (the pieces of the theme follow `music/theme.abc`, the score the
+  title's take wrote). The model's license, the ACE Music v1 Flash Community License, claims no
+  right on what it makes; the files are under the repository's license. The 8 synthesised pieces
+  they replace came from an earlier version of `generate_music.py` (in the git history).
 - Every generated sound and piece of music is mastered on its way out by `tools/assetgen/sound_master.py`
   (the loudness of its family, a true peak under -6 dBTP, -3 for the music, and a softened
   2-5 kHz band); the few that no generator here makes (the glass moth's, the seal's, the TNT's)

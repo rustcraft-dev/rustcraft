@@ -397,12 +397,17 @@ that goes down was taken), a click on a disabled offer or enchantment (refused),
 `Mob::tamed`, `Mob::born` (first seen in its first two seconds), a mob's feet going into water
 after a second out of it, and the resources of the HUD (`JustEarned`, `NearBoss`,
 a `Credits` spawned: the victory in a game). Each is rate-limited; the stings play on the Music
-volume, the screens' on the Interface one, the first-step hints none. The music (`audio/music.rs`) is made by
-`tools/assetgen/generate_music.py` into `assets/music/`: a `MusicScheduler` plays one piece at a time,
-with minutes of silence between them, chosen for the mood of the moment it starts in (the title
-in the menus, the day, the night, the underground below y 50). It fades a piece out early only
-when the kind of moment changes: leaving the menus, or a boss fight, which later code asks for
-with `MusicMoodOverride(Some(MusicMood::Boss))`. It plays on the Music volume. The sheep
+volume, the screens' on the Interface one, the first-step hints none. The music (`audio/music/`) is made by
+`tools/assetgen/generate_music.py` (ACE Music V1 Flash) into `assets/music/`: a `MusicScheduler` plays one piece at a time,
+chosen for the mood of the moment it starts in (`music/mood.rs`): the title in the menus, the credits;
+in the world the place and the time, which `music/sense.rs` gathers twice a second into `MusicSenses`
+(the Brasier's Hall, waiting room and game from the side panel and the round's views, space from
+`SolarSight`, the Abyss's layers from the sky wells and the height, the depth tier, the biome, the
+rain, the villagers, the dungeons found nearby, the night), minutes of silence between the pieces;
+the fights `ui::hud::boss` imposes with `MusicMoodOverride(Some(MusicMood::Fight(..)))`. It fades a
+piece out early when the kind of moment changes (leaving the menus, a fight, a round), or, but in
+the world and the menus, its mood. Short pieces (`MusicCue`: a round's verdict, a boss down, a
+place found) cut in over the rest, once. It plays on the Music volume. The sheep
 model, `assets/models/animated/Sheep.glb`, is built in Blender by `tools/assetgen/generate_sheep.py`, and
 those of the other animals by `tools/assetgen/generate_animals.py`. `GameState`
 goes from `Menu` to `PreGameLoading` (connection and textures) to `Game`.

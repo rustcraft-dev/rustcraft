@@ -1054,6 +1054,8 @@ outputs = [
 
 [targets.music]
 kind = "music"
+uses = "acemusic (ACE Music V1 Flash) with its service started, on a GPU of 16 GB"
+note = "the same seed gives close, not identical, music from one computer or version of the model to another: it makes other takes of the same pieces"
 outputs = [
     "assets/music/*.ogg",
 ]
