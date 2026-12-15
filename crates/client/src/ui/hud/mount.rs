@@ -231,6 +231,7 @@ fn space_keys(key_map: Option<&KeyMap>) -> String {
             ("lock", &key(GameAction::LockTarget)),
             ("look", &key(GameAction::FreeLook)),
             ("dampeners", &key(GameAction::ToggleDampeners)),
+            ("details", &key(GameAction::FlightDetails)),
         ],
     )
 }

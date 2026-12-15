@@ -1,5 +1,6 @@
-//! How the player looks around: the mouse sensitivity, the field of view and whether the game
-//! fills the screen, saved in `view.ron` in the game folder.
+//! How the player looks around: the mouse sensitivity, the fields of view (on foot, and at the
+//! helm of a vehicle) and whether the game fills the screen, saved in `view.ron` in the game
+//! folder.
 
 use bevy::{
     prelude::*,
@@ -18,6 +19,10 @@ use crate::ui::menus::settings::controls::KeyCapture;
 pub const FOV_DEGREES: f32 = 80.0;
 pub const MIN_FOV_DEGREES: f32 = 30.0;
 pub const MAX_FOV_DEGREES: f32 = 110.0;
+/// The field of view at the helm of a vehicle before the player sets one, in degrees: narrower
+/// than a wide one on foot, so that the ship seen from behind is not lost in the frame and the
+/// bodies of the sky are not stretched at its edges.
+pub const SHIP_FOV_DEGREES: f32 = 78.0;
 
 /// The least and the most mouse sensitivity, where 1 is the one before the player sets one.
 pub const MIN_SENSITIVITY: f32 = 0.1;
@@ -38,6 +43,9 @@ pub struct ViewSettings {
     pub mouse_sensitivity: f32,
     /// The vertical field of view, in degrees: the sprint widens it, and the zoom narrows it.
     pub fov: f32,
+    /// The vertical field of view at the helm of a vehicle, from its seat or from behind it, in
+    /// degrees, within the same bounds.
+    pub ship_fov: f32,
     pub fullscreen: bool,
     /// How long the view takes to turn when the gravity of the player changes, in milliseconds
     /// (`camera::gravity_turn`); the body turns at once.
@@ -52,6 +60,7 @@ impl Default for ViewSettings {
         Self {
             mouse_sensitivity: 1.0,
             fov: FOV_DEGREES,
+            ship_fov: SHIP_FOV_DEGREES,
             fullscreen: false,
             gravity_turn_ms: GRAVITY_TURN_MS,
             reduce_motion: false,
@@ -79,6 +88,11 @@ impl ViewSettings {
         self.fov = bounded(fov, MIN_FOV_DEGREES, MAX_FOV_DEGREES, FOV_DEGREES);
     }
 
+    /// Sets the field of view at the helm in degrees, kept within its bounds.
+    pub fn set_ship_fov(&mut self, fov: f32) {
+        self.ship_fov = bounded(fov, MIN_FOV_DEGREES, MAX_FOV_DEGREES, SHIP_FOV_DEGREES);
+    }
+
     /// Sets how long the view takes to turn to a new gravity, kept within its bounds.
     pub fn set_gravity_turn_ms(&mut self, ms: f32) {
         self.gravity_turn_ms = bounded(ms, 0.0, MAX_GRAVITY_TURN_MS, GRAVITY_TURN_MS);
@@ -97,6 +111,15 @@ impl ViewSettings {
     /// The field of view, in radians.
     pub fn fov_radians(&self) -> f32 {
         self.fov.to_radians()
+    }
+
+    /// The field of view of a player at the helm of a vehicle, `piloting`, or not, in radians.
+    pub fn view_fov_radians(&self, piloting: bool) -> f32 {
+        if piloting {
+            self.ship_fov.to_radians()
+        } else {
+            self.fov_radians()
+        }
     }
 
     fn window_mode(&self) -> WindowMode {
@@ -118,6 +141,7 @@ pub fn load_view_settings(paths: &GameFolderPaths) -> ViewSettings {
         .unwrap_or_default();
     settings.set_mouse_sensitivity(settings.mouse_sensitivity);
     settings.set_fov(settings.fov);
+    settings.set_ship_fov(settings.ship_fov);
     settings.set_gravity_turn_ms(settings.gravity_turn_ms);
     // a page starts out of fullscreen: the browser grants it after a key or a click only
     settings.fullscreen &= !crate::web::IS_WEB;
@@ -208,6 +232,7 @@ mod tests {
         let settings = ViewSettings {
             mouse_sensitivity: 0.55,
             fov: 90.0,
+            ship_fov: 70.0,
             fullscreen: true,
             gravity_turn_ms: 150.0,
             reduce_motion: true,
@@ -240,6 +265,15 @@ mod tests {
         ] {
             fs::write(paths.game_folder_path.join(VIEW_SETTINGS_PATH), content).unwrap();
             assert_eq!(load_view_settings(&paths).gravity_turn_ms, ms, "{content}");
+        }
+        // a file saved before the field of view at the helm has the default one
+        for (content, ship_fov) in [
+            ("(fov: 110.0)", SHIP_FOV_DEGREES),
+            ("(ship_fov: 500.0)", MAX_FOV_DEGREES),
+            ("(ship_fov: NaN)", SHIP_FOV_DEGREES),
+        ] {
+            fs::write(paths.game_folder_path.join(VIEW_SETTINGS_PATH), content).unwrap();
+            assert_eq!(load_view_settings(&paths).ship_fov, ship_fov, "{content}");
         }
         fs::remove_dir_all(&paths.game_folder_path).unwrap();
     }

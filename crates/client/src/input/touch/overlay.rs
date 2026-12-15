@@ -1057,6 +1057,7 @@ mod tests {
             }
             A::ToggleFullscreen => Path::Keyboard("the game fills a phone"),
             A::ArchitectMode => Path::Keyboard("the mode works by its letters"),
+            A::FlightDetails => Path::Keyboard("the ribbon tells a pilot on a phone its flight"),
             A::ToggleFps
             | A::ToggleChunkDebugMode
             | A::ToggleBlockWireframeDebugMode

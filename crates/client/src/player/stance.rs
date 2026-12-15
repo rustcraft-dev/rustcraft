@@ -162,14 +162,16 @@ pub fn turn_bodies_to_their_gravity(
 }
 
 /// Widens the field of view of the camera while the local player sprints, glides or swings,
-/// and narrows it while they zoom, from the one the player set (`ViewSettings::fov`).
+/// and narrows it while they zoom, from the one the player set (`ViewSettings::fov`), or the one
+/// of the helm while they pilot a vehicle (`ViewSettings::ship_fov`).
 pub fn fov_system(
     time: Res<Time>,
-    (zoom, settings, wobble, spell): (
+    (zoom, settings, wobble, spell, world): (
         Res<Zoom>,
         Res<ViewSettings>,
         Option<Res<crate::scenery::veil::FovWobble>>,
         Option<Res<crate::spells::SpellFov>>,
+        Option<Res<crate::world::ClientWorldMap>>,
     ),
     player: Query<&Player, With<CurrentPlayerMarker>>,
     mut projections: Query<&mut Projection, With<CameraController>>,
@@ -192,10 +194,12 @@ pub fn fov_system(
     let wobble = wobble.map_or(1.0, |wobble| wobble.0);
     // and a spell cast kicks it (`crate::spells::kick_fov`)
     let spell = spell.map_or(1.0, |spell| spell.0);
+    let piloting = world
+        .is_some_and(|world| shared::vehicles::aboard::helm_of(player, &world.blocks).is_some());
     // A photo camera at the eye sees through its lens, whatever the body does
     let target = match zoom.lens {
         Some(lens) => lens,
-        None => settings.fov_radians() * scale * zoom.scale() * wobble * spell,
+        None => settings.view_fov_radians(piloting) * scale * zoom.scale() * wobble * spell,
     };
     let t = easing(time.delta_secs());
     for mut projection in &mut projections {

@@ -100,6 +100,7 @@ pub fn hud_plugin(app: &mut App) {
         .insert_resource(UIMode::Closed)
         .insert_resource(DebugOptions::default())
         .init_resource::<DebugMode>()
+        .init_resource::<flight::ribbon::FlightDetails>()
         .init_resource::<FrameTimes>()
         .init_resource::<FrameRate>()
         .init_resource::<CellGestures>()
@@ -189,6 +190,7 @@ pub fn hud_plugin(app: &mut App) {
             (
                 mount::spawn_mount_line,
                 flight::spawn_flight_panel,
+                flight::ribbon::spawn_flight_ribbon,
                 flight::marks::spawn_flight_marks,
                 flight::alarm::spawn_ground_alarm,
             ),
@@ -228,7 +230,9 @@ pub fn hud_plugin(app: &mut App) {
             Update,
             (
                 mount::update_mount_line,
+                flight::ribbon::toggle_flight_details.before(flight::update_flight_panel),
                 flight::update_flight_panel,
+                flight::ribbon::update_flight_ribbon.after(flight::update_flight_panel),
                 flight::schematic::update_schematic,
                 flight::sight::update_sight,
                 flight::screens::update_key_help,

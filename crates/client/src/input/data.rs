@@ -101,6 +101,9 @@ pub enum GameAction {
     /// Shows the networks of the ship the player is aboard, or of the nearest
     /// (`crate::vehicles::power_view`).
     PowerView,
+    /// At the helm of a ship with jets: shows or hides the detailed panel of its instruments
+    /// beside the ribbon of the flight (`ui::hud::flight`).
+    FlightDetails,
     /// The stages of the rocket flown: lights its solid boosters, then drops its next part
     /// (`shared::vehicles::stages`).
     Stage,
@@ -208,7 +211,7 @@ impl ActionCategory {
 
 impl GameAction {
     /// Every action but Escape, which always pauses and cannot be rebound, in display order.
-    pub const LISTED: [GameAction; 55] = [
+    pub const LISTED: [GameAction; 56] = [
         GameAction::MoveForward,
         GameAction::MoveBackward,
         GameAction::MoveLeft,
@@ -228,6 +231,7 @@ impl GameAction {
         GameAction::FreeLook,
         GameAction::LeaveHelm,
         GameAction::PowerView,
+        GameAction::FlightDetails,
         GameAction::Stage,
         GameAction::Couple,
         GameAction::Mirror,
@@ -321,6 +325,7 @@ impl GameAction {
             GameAction::FreeLook => tr("action.free_look"),
             GameAction::LeaveHelm => tr("action.leave_helm"),
             GameAction::PowerView => tr("action.power_view"),
+            GameAction::FlightDetails => tr("action.flight_details"),
             GameAction::Stage => tr("action.stage"),
             GameAction::Couple => tr("action.couple"),
             GameAction::Mirror => tr("action.mirror"),
@@ -360,6 +365,7 @@ impl GameAction {
             | GameAction::OpenMap
             | GameAction::OpenCodex
             | GameAction::PowerView
+            | GameAction::FlightDetails
             | GameAction::Mirror
             | GameAction::MinimapZoomIn
             | GameAction::MinimapZoomOut
@@ -402,6 +408,7 @@ impl GameAction {
             | GameAction::LockTarget
             | GameAction::FreeLook
             | GameAction::PowerView
+            | GameAction::FlightDetails
             | GameAction::Stage
             | GameAction::Couple
             | GameAction::Mirror => Some(ids::SPACE_SHIPS),

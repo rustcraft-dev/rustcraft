@@ -85,6 +85,8 @@ pub fn default_bindings() -> KeyMap {
     map.insert(GameAction::LeaveHelm, vec![KeyCode::KeyF]);
     // Beside Period, the last of the free keys
     map.insert(GameAction::PowerView, vec![KeyCode::Comma]);
+    // The one function key left free: the detailed instruments of the helm
+    map.insert(GameAction::FlightDetails, vec![KeyCode::F9]);
     // The keys of a spectator, who neither flies nor builds (`SHARED_KEYS`)
     map.insert(GameAction::Stage, vec![KeyCode::KeyB]);
     map.insert(GameAction::Mirror, vec![KeyCode::KeyN]);

@@ -66,6 +66,10 @@ pub(crate) fn unobstructed_distance(
 const OVER_THE_TRAIN: f32 = 6.0;
 /// How far over the ship its chase camera in space is, as a share of its distance.
 const CHASE_OVER: f32 = 0.2;
+/// How far the chase camera in space is raised round the ship, looking down on it, in radians:
+/// the world under the ship fills the foot of the view, not a thin arc. The mouse still turns
+/// the ship, the view goes with it.
+const CHASE_TILT: f32 = 0.14;
 
 /// How far the camera of a glider rolls, in radians, for a turn of a radian a second, and at
 /// most; and how fast it follows the turn, as an exponential rate. The roll is drawn only: about
@@ -151,8 +155,8 @@ pub fn camera_control_system(
     for (mut camera_transform, mut controller) in camera_query.iter_mut() {
         // aboard a ship in space, the view is the one of its deck or of its pilot
         if let Some(ride) = pilot.bypass_change_detection().ride_mut() {
-            let sensitivity =
-                settings.radians_per_pixel() * zoom.look_scale(settings.fov_radians());
+            let sensitivity = settings.radians_per_pixel()
+                * zoom.look_scale(settings.view_fov_radians(ride.steers));
             ride.mouse(-delta.x * sensitivity, delta.y * sensitivity);
             let view = ride.view();
             let ship = world_map.blocks.vehicles().get(ride.ship);
@@ -177,7 +181,7 @@ pub fn camera_control_system(
                             view * Quat::from_rotation_y(std::f32::consts::PI)
                         }
                         _ => view,
-                    };
+                    } * Quat::from_rotation_x(-CHASE_TILT);
                     let behind = view * Vec3::Z;
                     let distance = unobstructed_distance(
                         &world_map.blocks,
@@ -218,7 +222,9 @@ pub fn camera_control_system(
             turn.begin();
         }
         let frame = controller.gravity;
-        let sensitivity = settings.radians_per_pixel() * zoom.look_scale(settings.fov_radians());
+        let piloting = aboard::helm_of(player, &world_map.blocks).is_some();
+        let sensitivity =
+            settings.radians_per_pixel() * zoom.look_scale(settings.view_fov_radians(piloting));
         // A glider leans into its turns: the camera rolls with the speed of the turn
         let seconds = time.delta_secs();
         let turn = if seconds > 0.0 {

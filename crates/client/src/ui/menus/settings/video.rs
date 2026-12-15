@@ -286,6 +286,17 @@ pub fn spawn_video_tab(
         .observe(set_fov)
         .observe(save_view_on_release);
     let field = SliderField {
+        label: tr("video.ship_fov"),
+        value: view.ship_fov,
+        scale: FOV_SCALE,
+    };
+    let parts = spawn_slider(commands, &field, font.clone());
+    commands.entity(parts.root).insert(ChildOf(column));
+    commands
+        .entity(parts.slider)
+        .observe(set_ship_fov)
+        .observe(save_view_on_release);
+    let field = SliderField {
         label: tr("video.gravity_turn"),
         value: view.gravity_turn_ms,
         scale: GRAVITY_TURN_SCALE,
@@ -669,6 +680,19 @@ fn set_fov(
     paths: Res<GameFolderPaths>,
 ) {
     settings.set_fov(change.value.round());
+    if change.is_final {
+        write_view_settings(&settings, &paths);
+    }
+}
+
+/// Applies the field of view at the helm of a vehicle, and saves it once the player is done with
+/// it.
+fn set_ship_fov(
+    change: On<ValueChange<f32>>,
+    mut settings: ResMut<ViewSettings>,
+    paths: Res<GameFolderPaths>,
+) {
+    settings.set_ship_fov(change.value.round());
     if change.is_final {
         write_view_settings(&settings, &paths);
     }

@@ -1,12 +1,15 @@
 //! The instruments of a ship with thrusters, for the player at its helm
-//! (`docs/rfcs/solar-system.md`): a panel at the bottom right with the ship and how hard its jets
-//! push each way now (`schematic`), its speed beside the body its dampeners match, how fast it
-//! nears it, its height, its weight, its ergol, its batteries and its
-//! dampeners; and in space the marks over the
-//! world (`marks`), and the warning of the ground (`alarm`). They take the place of the line of the other vehicles (`mount`).
+//! (`docs/rfcs/solar-system.md`): a ribbon at the foot of the view with its speed, the state of
+//! its flight, its batteries and its altitude, and a tape of the altitude at the right edge
+//! (`ribbon`); on a key of their own, the details in a panel at the bottom right with the ship
+//! and how hard its jets push each way now (`schematic`), its speed beside the body its
+//! dampeners match, how fast it nears it, its height, its weight, its ergol, its batteries and
+//! its dampeners; and in space the marks over the world (`marks`), and the warning of the ground
+//! (`alarm`). They take the place of the line of the other vehicles (`mount`).
 
 pub mod alarm;
 pub mod marks;
+pub mod ribbon;
 pub mod schematic;
 pub mod screens;
 pub mod sight;
@@ -17,7 +20,7 @@ use shared::players::Player;
 use shared::vehicles::aboard::helm_of;
 use shared::vehicles::flight::Lock;
 use shared::vehicles::parts::PartKind;
-use shared::vehicles::{ergol, fuel, gravity_at, stages, standard_gravity, Vehicle};
+use shared::vehicles::{ergol, fuel, gravity_at, stages, standard_gravity, Vehicle, VehicleId};
 use shared::world::solar::Frame;
 use shared::world::ChunkMap;
 
@@ -51,7 +54,7 @@ const SLOW: f32 = 0.05;
 const WARM: f32 = 0.15;
 const HOT: f32 = 0.8;
 
-/// The panel of the instruments.
+/// The panel of the detailed instruments, shown on its key (`ribbon::FlightDetails`).
 #[derive(Component)]
 pub struct FlightPanel;
 
@@ -178,14 +181,55 @@ impl Motion {
     }
 }
 
-/// A speed as the instruments write it: to a tenth when slow, as one docks.
-pub fn speed_text(speed: f32) -> String {
-    let speed = if speed < 9.95 {
+/// What the instruments measure a ship against, and how it goes beside it.
+pub(super) struct Measure {
+    /// The body the ship is measured against, and whether the pilot locked it.
+    pub body: Lock,
+    pub locked: bool,
+    pub motion: Motion,
+}
+
+impl Measure {
+    /// That of the ship `id`, `vehicle`, flown by `pilot`: beside the body it locked, else beside
+    /// that of the frame it is in, else over the ground.
+    pub fn of(
+        world: &ChunkMap,
+        sight: &SolarSight,
+        pilot: &Pilot,
+        id: VehicleId,
+        vehicle: &Vehicle,
+    ) -> Self {
+        let lock = pilot.lock.filter(|_| pilot.steering().is_some());
+        let frame = sight.0.as_ref().map_or(Frame::Earth, |sight| sight.frame);
+        let body = lock.unwrap_or(body_of(frame));
+        let at = vehicle.centre_of_mass();
+        let motion = targets(world, sight, at, id)
+            .iter()
+            .find(|target| target.lock == body)
+            .map_or_else(
+                || Motion::over_the_ground(world, vehicle),
+                |target| Motion::beside(target, at, vehicle.velocity),
+            );
+        Self {
+            body,
+            locked: lock.is_some(),
+            motion,
+        }
+    }
+}
+
+/// A speed as a number, to a tenth when slow, as one docks.
+pub fn speed_number(speed: f32) -> String {
+    if speed < 9.95 {
         decimal(speed)
     } else {
         format!("{speed:.0}")
-    };
-    trf("hud.vehicle.speed", &[("speed", &speed)])
+    }
+}
+
+/// A speed as the instruments write it, with its unit.
+pub fn speed_text(speed: f32) -> String {
+    trf("hud.vehicle.speed", &[("speed", &speed_number(speed))])
 }
 
 /// A distance in blocks, as the instruments write it.
@@ -262,6 +306,10 @@ impl Reading<'_> {
             },
             Line::Speed => plain("hud.flight.speed", speed_text(motion.speed)),
             Line::Approach => {
+                // a ship that neither climbs nor goes down has nothing to say of it
+                if !self.locked && motion.closing.abs() < SLOW {
+                    return None;
+                }
                 let label = match (self.locked, motion.closing >= -SLOW) {
                     (true, true) => "hud.flight.closing",
                     (true, false) => "hud.flight.leaving",
@@ -495,13 +543,14 @@ fn place(node: &mut Mut<Node>, wide: f32, hotbar: f32, touch: Option<f32>) {
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_flight_panel(
     player: Query<&Player, With<CurrentPlayerMarker>>,
-    (world, sight, pilot, boosters, key_map, cockpit): (
+    (world, sight, pilot, boosters, key_map, cockpit, details): (
         Res<ClientWorldMap>,
         Res<SolarSight>,
         Res<Pilot>,
         Res<BoosterClock>,
         Option<Res<KeyMap>>,
         Option<Res<Cockpit>>,
+        Res<ribbon::FlightDetails>,
     ),
     (windows, ui_scale, active): (Query<&Window>, Res<UiScale>, Res<ActiveInput>),
     inventory: Query<&Visibility, (With<InventoryRoot>, Without<FlightPanel>)>,
@@ -535,7 +584,7 @@ pub fn update_flight_panel(
     };
     // the screens of a cockpit tell the same, before the eyes
     let on_screens = cockpit.is_some_and(|cockpit| cockpit.has_screens());
-    visibility.set_if_neq(if on_screens {
+    visibility.set_if_neq(if on_screens || !details.0 {
         Visibility::Hidden
     } else {
         Visibility::Inherited
@@ -548,23 +597,13 @@ pub fn update_flight_panel(
     }
 
     let steering = pilot.steering();
-    let lock = pilot.lock.filter(|_| steering.is_some());
-    let frame = sight.0.as_ref().map_or(Frame::Earth, |sight| sight.frame);
-    let body = lock.unwrap_or(body_of(frame));
-    let at = vehicle.centre_of_mass();
-    let motion = targets(blocks, &sight, at, id)
-        .iter()
-        .find(|target| target.lock == body)
-        .map_or_else(
-            || Motion::over_the_ground(blocks, vehicle),
-            |target| Motion::beside(target, at, vehicle.velocity),
-        );
+    let measure = Measure::of(blocks, &sight, &pilot, id, vehicle);
     let reading = Reading {
         world: blocks,
         vehicle,
-        body,
-        locked: lock.is_some(),
-        motion,
+        body: measure.body,
+        locked: measure.locked,
+        motion: measure.motion,
         burns: !player.game_mode.is_creative(),
         space: steering.map(|ride| (pilot.dampeners, ride.free)),
         boosters: boosters.left(id),

@@ -17,9 +17,11 @@ use super::places::{enter_as_with, settle_frames};
 use super::space_living::{
     cockpit, launch_sparrow, local_player, packs, quiet_chat, until_within, IN_FRENCH, SEED,
 };
-use crate::camera::CameraController;
+use crate::camera::{CameraController, ViewSettings};
 use crate::input::data::GameAction;
 use crate::state::KeyMap;
+use crate::ui::hud::corner::TopRightColumn;
+use crate::ui::hud::flight::ribbon::{AltitudeTape, FlightRibbon};
 use crate::ui::hud::flight::FlightPanel;
 use crate::vehicles::pilot::{targets, Pilot};
 use crate::world::solar::SolarSight;
@@ -30,6 +32,11 @@ const BESIDE_THE_EARTH: Vec3 = Vec3::new(2600.0, 11400.0, 1800.0);
 
 /// A survival player at the helm of a Sparrow in space, in a game of these `files`.
 fn pilot_in_space(name: &str, files: &[(&str, &str)]) -> (Harness, VehicleId) {
+    pilot_at(name, files, BESIDE_THE_EARTH)
+}
+
+/// A survival player at the helm of a Sparrow launched at `at`, in a game of these `files`.
+fn pilot_at(name: &str, files: &[(&str, &str)], at: Vec3) -> (Harness, VehicleId) {
     let mut h = enter_as_with(
         name,
         SEED,
@@ -39,7 +46,7 @@ fn pilot_in_space(name: &str, files: &[(&str, &str)]) -> (Harness, VehicleId) {
         None,
         files,
         |player| {
-            player.position = BESIDE_THE_EARTH;
+            player.position = at;
             player.game_mode = GameMode::Creative;
             player.is_flying = true;
         },
@@ -97,6 +104,78 @@ fn aim_at(h: &mut Harness, ship: VehicleId, lock: Lock) -> bool {
     false
 }
 
+/// The rectangle the element marked `M` and what it holds take on the screen, in physical pixels:
+/// the labels of the marks of the tape stand out of it.
+fn drawn_rect<M: Component>(h: &mut Harness) -> Rect {
+    let w = h.world_mut();
+    let root = w
+        .query_filtered::<Entity, With<M>>()
+        .single(w)
+        .expect("the element");
+    let mut rect = Rect::default();
+    let mut todo = vec![root];
+    while let Some(entity) = todo.pop() {
+        let shown = w
+            .get::<InheritedVisibility>(entity)
+            .is_some_and(|visibility| visibility.get());
+        if let (true, Some(node), Some(at)) = (
+            shown,
+            w.get::<ComputedNode>(entity),
+            w.get::<bevy::ui::UiGlobalTransform>(entity),
+        ) {
+            if node.size().min_element() > 0.0 {
+                let own = Rect::from_center_size(at.translation, node.size());
+                rect = if rect.is_empty() {
+                    own
+                } else {
+                    rect.union(own)
+                };
+            }
+        }
+        if let Some(children) = w.get::<Children>(entity) {
+            todo.extend(children.iter());
+        }
+    }
+    rect
+}
+
+/// Checks that the instruments shown and the column of the minimap do not cover one another.
+#[track_caller]
+fn assert_instruments_apart(h: &mut Harness, panel: bool) {
+    let mut shown = vec![
+        ("ribbon", drawn_rect::<FlightRibbon>(h)),
+        ("tape", drawn_rect::<AltitudeTape>(h)),
+        ("minimap column", drawn_rect::<TopRightColumn>(h)),
+    ];
+    if panel {
+        shown.push(("panel", drawn_rect::<FlightPanel>(h)));
+    }
+    for (i, (a, one)) in shown.iter().enumerate() {
+        for (b, other) in &shown[i + 1..] {
+            let common = one.intersect(*other);
+            assert!(
+                common.width() <= 1.0 || common.height() <= 1.0,
+                "the {a} at {one:?} covers the {b} at {other:?}"
+            );
+        }
+    }
+}
+
+/// Whether the camera sees with the field of view of the settings at the helm, `piloting`, or
+/// with the one on foot.
+fn sees_with_the_fov_of(w: &World, piloting: bool) -> bool {
+    let settings = w.resource::<ViewSettings>();
+    let mut projections = w
+        .try_query_filtered::<&Projection, With<CameraController>>()
+        .unwrap();
+    projections.iter(w).any(|projection| match projection {
+        Projection::Perspective(lens) => {
+            (lens.fov - settings.view_fov_radians(piloting)).abs() < 1e-3
+        }
+        _ => false,
+    })
+}
+
 fn velocity(w: &World, id: VehicleId) -> Vec3 {
     let world = w.resource::<ClientWorldMap>();
     world.blocks.vehicles().get(id).expect("the ship").velocity
@@ -108,28 +187,55 @@ fn throttle(w: &World, id: VehicleId, way: Way) -> f32 {
     vehicle.throttles[way.index()]
 }
 
-/// The bugs caught: a helm in space whose instruments do not show, or cover the hotbar or leave
-/// the window at one of its sizes; keys that push nothing, and dampeners that stop nothing; a pilot
-/// thrown out of its seat as it goes down, or who cannot leave it.
+/// The bugs caught: a helm in space whose instruments (the ribbon, the tape of the altitude, and
+/// the detailed panel on its key) do not show, or cover one another or the minimap, or leave the
+/// window at one of its sizes; a panel that cannot be shown or hidden; keys that push nothing, and
+/// dampeners that stop nothing; a pilot thrown out of its seat as it goes down, or who cannot
+/// leave it; a helm that does not see with its own field of view, or one that stays after it.
 #[test]
 fn a_pilot_in_space_flies_by_its_instruments() {
     let (mut h, id) = pilot_in_space("SpaceFlight", &[]);
+    {
+        let mut settings = h.world_mut().resource_mut::<ViewSettings>();
+        let (on_foot, at_the_helm) = (settings.fov, settings.ship_fov);
+        // apart, whatever the defaults are
+        settings.set_ship_fov(if on_foot > at_the_helm {
+            on_foot - 20.0
+        } else {
+            on_foot + 20.0
+        });
+    }
+    h.wait_until("the field of view of the helm", SERVER, |w| {
+        sees_with_the_fov_of(w, true)
+    });
     h.key_down(KeyCode::KeyW);
     h.wait_until("the ship pushed ahead", SERVER, |w| {
         velocity(w, id).length() > 5.0 && throttle(w, id, Way::Ahead) > 0.0
     });
     h.press(KeyCode::KeyG);
-    for (width, height) in [(800, 600), (1280, 720), (1920, 1080)] {
-        h.resize(width, height);
-        h.frames(10);
-        assert!(h.is_visible(&L::marker::<FlightPanel>()));
-        h.assert_layout_sane();
+    let key = |h: &Harness, action| h.world().resource::<KeyMap>().map[&action][0];
+    let details = key(&h, GameAction::FlightDetails);
+    for panel in [false, true] {
+        for (width, height) in [(800, 600), (1280, 720), (1920, 1080)] {
+            h.resize(width, height);
+            h.frames(10);
+            assert!(h.is_visible(&L::marker::<FlightRibbon>()));
+            assert!(h.is_visible(&L::marker::<AltitudeTape>()));
+            assert_eq!(h.is_visible(&L::marker::<FlightPanel>()), panel);
+            h.assert_layout_sane();
+            assert_instruments_apart(&mut h, panel);
+        }
+        h.press(details);
+        h.frames(2);
     }
+    assert!(
+        !h.is_visible(&L::marker::<FlightPanel>()),
+        "its key hides it"
+    );
     h.key_up(KeyCode::KeyW);
     h.wait_until("the dampeners braking", SERVER, |w| {
         throttle(w, id, Way::Back) > 0.0
     });
-    let key = |h: &Harness, action| h.world().resource::<KeyMap>().map[&action][0];
     let (down, leave) = (key(&h, GameAction::FlyDown), key(&h, GameAction::LeaveHelm));
     h.key_down(down);
     h.wait_until("the ship pushed down", SERVER, |w| {
@@ -140,6 +246,9 @@ fn a_pilot_in_space_flies_by_its_instruments() {
     assert!(steers(h.world()), "going down leaves the pilot in its seat");
     h.press(leave);
     h.wait_until("the pilot out of its seat", SERVER, |w| !steers(w));
+    h.wait_until("the field of view on foot", SERVER, |w| {
+        sees_with_the_fov_of(w, false)
+    });
 }
 
 /// Not a check: the instruments and the marks of a flight in space, in French.
@@ -152,6 +261,11 @@ fn the_instruments_of_a_flight_in_space() {
         h.snapshot(name);
     };
     shot(&mut h, "flight_at_rest");
+    let details = h.world().resource::<KeyMap>().map[&GameAction::FlightDetails][0];
+    h.press(details);
+    h.frames(3);
+    shot(&mut h, "flight_details");
+    h.press(details);
     eprintln!("the Earth ahead: {}", aim_at(&mut h, id, Lock::Earth));
     h.key_down(KeyCode::KeyW);
     settle_frames(&mut h, 1.0);
@@ -184,4 +298,17 @@ fn the_instruments_of_a_flight_in_space() {
     h.resize(800, 600);
     h.frames(10);
     shot(&mut h, "flight_small_window");
+}
+
+/// Not a check: the ribbon, the tape and the chase camera of a ship over the Earth, in French.
+#[test]
+#[ignore = "review pictures: UI_SNAPSHOTS=1 cargo test --release -p client --lib e2e::space_flight -- --ignored"]
+fn the_instruments_of_a_flight_over_the_earth() {
+    let (mut h, _) = pilot_at("OverTheEarth", &IN_FRENCH, Vec3::new(40.0, 240.0, 40.0));
+    quiet_chat(&mut h);
+    h.snapshot("over_the_earth_seat");
+    *h.world_mut().resource_mut::<ViewMode>() = ViewMode::ThirdPerson;
+    h.frames(20);
+    quiet_chat(&mut h);
+    h.snapshot("over_the_earth_third_person");
 }
