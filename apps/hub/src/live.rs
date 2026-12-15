@@ -149,6 +149,15 @@ fn events(receiver: broadcast::Receiver<Topic>) -> impl Stream<Item = Result<Eve
     .flat_map(|topics| stream::iter(topics.into_iter().map(event)))
 }
 
+/// A comment first, so that the headers and a first byte leave at once: a proxy that holds a
+/// response until its body starts (Vite's, in development) would hold the stream until the
+/// first keepalive, and the page would say it is reconnecting meanwhile.
+fn opened(
+    events: impl Stream<Item = Result<Event, Infallible>>,
+) -> impl Stream<Item = Result<Event, Infallible>> {
+    stream::once(async { Ok(Event::default().comment("open")) }).chain(events)
+}
+
 /// `GET /v1/admin/stream`
 pub async fn stream(
     State(state): State<AppState>,
@@ -157,7 +166,7 @@ pub async fn stream(
     let events = events(state.live.subscribe())
         .take_until(tokio::time::sleep(STREAM_LIFETIME))
         .take_until(state.live.closed());
-    Sse::new(events).keep_alive(KeepAlive::new().interval(KEEPALIVE).text("keepalive"))
+    Sse::new(opened(events)).keep_alive(KeepAlive::new().interval(KEEPALIVE).text("keepalive"))
 }
 
 /// What [`Watch`] saw last.
@@ -276,6 +285,16 @@ mod tests {
         let events: Vec<_> = events(receiver).collect().await;
         // the 64 kept, after every topic once for those lost
         assert_eq!(events.len(), Topic::ALL.len() + 64);
+    }
+
+    #[tokio::test]
+    async fn a_stream_says_something_before_any_topic() {
+        let live = Live::default();
+        let mut stream = std::pin::pin!(opened(events(live.subscribe())));
+        // nothing was notified: the first item is the opening comment, ready at once
+        assert!(futures_util::FutureExt::now_or_never(stream.next())
+            .flatten()
+            .is_some());
     }
 
     #[tokio::test]
