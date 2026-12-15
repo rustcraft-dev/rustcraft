@@ -1,7 +1,19 @@
 {
 	"_about": "Other open-source projects, counted by tools/dev/codebase_stats.py (tree_stats of HEAD, the same LANGUAGES) on a shallow clone of each default branch. Measured by hand; Rustcraft's own count is read live from /codebase.json.",
-	"measured": "2026-12-14",
+	"measured": "2026-12-15",
 	"projects": [
+		{
+			"name": "Chromium",
+			"lines": 57469838,
+			"files": 345369,
+			"language": "C++"
+		},
+		{
+			"name": "Firefox",
+			"lines": 51792632,
+			"files": 381269,
+			"language": "JavaScript"
+		},
 		{
 			"name": "Linux",
 			"lines": 36695271,
@@ -9,16 +21,28 @@
 			"language": "C"
 		},
 		{
-			"name": "Servo",
-			"lines": 11075432,
-			"files": 153706,
-			"language": "JavaScript"
+			"name": "LibreOffice",
+			"lines": 7842351,
+			"files": 26924,
+			"language": "C++"
+		},
+		{
+			"name": "Kubernetes",
+			"lines": 6722368,
+			"files": 27442,
+			"language": "Go"
 		},
 		{
 			"name": "VS Code",
 			"lines": 6561501,
 			"files": 20515,
 			"language": "TypeScript"
+		},
+		{
+			"name": "PyTorch",
+			"lines": 5039797,
+			"files": 12155,
+			"language": "Python"
 		},
 		{
 			"name": "Godot",
@@ -39,28 +63,55 @@
 			"language": "Rust"
 		},
 		{
-			"name": "Next.js",
-			"lines": 2701205,
-			"files": 33378,
-			"language": "TypeScript"
+			"name": "Cataclysm: Dark Days Ahead",
+			"lines": 3100915,
+			"files": 8935,
+			"language": "JSON",
+			"game": true
 		},
 		{
-			"name": "Zed",
-			"lines": 1751872,
-			"files": 2934,
-			"language": "Rust"
+			"name": "CPython",
+			"lines": 2865268,
+			"files": 4804,
+			"language": "Python"
 		},
 		{
-			"name": "Deno",
-			"lines": 1333154,
-			"files": 8749,
-			"language": "Rust"
+			"name": "0 A.D.",
+			"lines": 2238183,
+			"files": 9891,
+			"language": "C",
+			"game": true
+		},
+		{
+			"name": "PostgreSQL",
+			"lines": 2136493,
+			"files": 4152,
+			"language": "C"
+		},
+		{
+			"name": "FFmpeg",
+			"lines": 2050631,
+			"files": 5299,
+			"language": "C"
 		},
 		{
 			"name": "Neovim",
 			"lines": 1308070,
 			"files": 3567,
 			"language": "Vim script"
+		},
+		{
+			"name": "VLC",
+			"lines": 1157792,
+			"files": 3832,
+			"language": "C"
+		},
+		{
+			"name": "Doom 3",
+			"lines": 870912,
+			"files": 1454,
+			"language": "C++",
+			"game": true
 		},
 		{
 			"name": "Git",
@@ -81,52 +132,59 @@
 			"language": "C"
 		},
 		{
-			"name": "Veloren",
-			"lines": 550093,
-			"files": 4093,
-			"language": "Rust"
+			"name": "OBS Studio",
+			"lines": 528232,
+			"files": 2106,
+			"language": "C"
+		},
+		{
+			"name": "OpenTTD",
+			"lines": 509294,
+			"files": 1589,
+			"language": "C++",
+			"game": true
+		},
+		{
+			"name": "Command & Conquer: Red Alert",
+			"lines": 508069,
+			"files": 1275,
+			"language": "C++",
+			"game": true
+		},
+		{
+			"name": "Quake III Arena",
+			"lines": 488698,
+			"files": 904,
+			"language": "C",
+			"game": true
+		},
+		{
+			"name": "Battle for Wesnoth",
+			"lines": 480629,
+			"files": 1918,
+			"language": "C++",
+			"game": true
 		},
 		{
 			"name": "Luanti (Minetest)",
 			"lines": 432944,
 			"files": 1502,
-			"language": "C++"
+			"language": "C++",
+			"game": true
 		},
 		{
-			"name": "Tokio",
-			"lines": 203911,
-			"files": 875,
-			"language": "Rust"
+			"name": "Mindustry",
+			"lines": 189029,
+			"files": 1138,
+			"language": "Java",
+			"game": true
 		},
 		{
-			"name": "egui",
-			"lines": 166260,
-			"files": 636,
-			"language": "Rust"
-		},
-		{
-			"name": "Helix",
-			"lines": 151180,
-			"files": 627,
-			"language": "Rust"
-		},
-		{
-			"name": "ripgrep",
-			"lines": 65472,
-			"files": 152,
-			"language": "Rust"
-		},
-		{
-			"name": "Alacritty",
-			"lines": 38080,
-			"files": 250,
-			"language": "Rust"
-		},
-		{
-			"name": "Minetest Game",
-			"lines": 22096,
-			"files": 108,
-			"language": "Lua"
+			"name": "Doom",
+			"lines": 56800,
+			"files": 134,
+			"language": "C",
+			"game": true
 		}
 	]
 }

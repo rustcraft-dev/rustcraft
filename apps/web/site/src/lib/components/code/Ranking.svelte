@@ -13,6 +13,8 @@
 		name: string;
 		lines: number;
 		language: string;
+		/** A video game, not a tool. */
+		game?: boolean;
 		us?: boolean;
 	}
 
@@ -43,8 +45,8 @@
 <div class="head">
 	<h2>Number {at + 1} of {all.length}{passed > 0 ? ', and climbing' : ''}</h2>
 	<p class="sub">
-		Known open-source projects, counted with the same script as Rustcraft: the same languages, the
-		same rules, on their main branch.
+		Well-known open-source projects and games whose code is public, counted with the same script as
+		Rustcraft: the same languages, the same rules, on their main branch.
 	</p>
 </div>
 
@@ -80,7 +82,7 @@
 		<li class:us={r.us} class:nx={i === at - 1} class:past={i > at}>
 			<span class="p">#{i + 1}</span>
 			<span class="n"
-				>{r.name}<span>{r.language}{#if tag(r, i)}{' · '}{tag(r, i)}{/if}</span></span
+				>{r.name}<span>{r.game ? 'Game · ' : ''}{r.language}{#if tag(r, i)}{' · '}{tag(r, i)}{/if}</span></span
 			>
 			<span class="t" aria-hidden="true"><i style:width="{width(r.lines)}%"></i></span>
 			<span class="v" title="{en(r.lines)} lines">{short(r.lines)}</span>

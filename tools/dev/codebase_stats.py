@@ -118,7 +118,8 @@ def language_of(path: str) -> tuple[str, str] | None:
     p = PurePosixPath(path)
     if p.name in LOCK_FILES:
         return None
-    return LANGUAGES.get(p.name) or LANGUAGES.get(p.suffix)
+    # `.CPP` as `.cpp`: older code bases (Red Alert) write their extensions in capitals
+    return LANGUAGES.get(p.name) or LANGUAGES.get(p.suffix) or LANGUAGES.get(p.suffix.lower())
 
 
 # The folders whose every folder is an area of its own (the repository is laid out by role,
