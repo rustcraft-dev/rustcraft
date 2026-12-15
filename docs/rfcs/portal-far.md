@@ -65,6 +65,20 @@ and the end: a target cell and face (or a column to snap on), or a refusal (`Sun
 - Every player sees the bolt on the segments of the path that lie in its own frame. At arrival,
   the portal opens (portal updates) or the bolt dies with its reason, told to the shooter.
 - A new shot of the same colour replaces a pending one.
+- As built: a far shot of a colour is traced no sooner than a second after the last one of that
+  colour (`rules::SHOT_INTERVAL_TICKS`; one sooner is refused `TooSoon`, takes no charge, and
+  ends as a near shot), so that a player clicking fast traces and makes chunks a few times a
+  second at most. A near shot of a colour, or the player's portals closed (leaving, a mod's
+  `clear-portals`), cancel the far shot of that colour flying; its charge is not given back. A
+  shot refused at landing gives its charge back only when its chunks did not come in time
+  (`Unloaded`): no room, a protected place and the sun are the shooter's aim.
+- The chunks the shots flying and the scopes need are asked for at each world tick on their own,
+  kept, but not part of the players' reaches, which each shot would change: the server would
+  list again the chunks of every player (80 ms of a tick at a render distance of 64).
+- Past the loaded chunks, the ground is sampled with steps as long as half the height over it,
+  and at least 1/64 of the way gone, then halved down to a quarter of a block once under it: a
+  ray grazing a plain reads some 350 columns of the generation for 8 000 blocks (6 ms in a
+  release build), not 4 096 (62 ms); 1 024 at the most.
 
 ## 4. Through a portal from one world to another (D5, D7)
 
@@ -106,6 +120,14 @@ camera over the point the far trace ends on, looking down the ray, with the chun
 streamed by the server (as around an approached twin), at most one per player, moved after the
 aim rests 0.3 s. Aiming in the viewfinder picks a cell and face of those chunks; the shot then
 carries it, and the server takes it if it lies within 24 blocks of its own trace's end.
+
+As built: the server takes a place the scope looks at only from a player holding the gun, with the
+portals module on and far shots allowed by the world's reach, and, when it moves to another chunk
+(at most four times a second), only within 4 chunks of the end of its own trace along the aim. A
+face picked is taken only if it is the first face seen from where the scope's camera stands on
+the way of the server's trace (`ScopePick::in_sight`), and a portal snapped near the face hit only
+on a place the air in front of that face reaches: never inside a room shut all round, nor under a
+roof.
 
 ## 7. Rules (D4, D6)
 
