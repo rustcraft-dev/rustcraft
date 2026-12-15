@@ -96,7 +96,7 @@ const STORM_SHADE: Vec3 = Vec3::new(0.7, 0.74, 0.82);
 /// The clouds of the sky: one mesh of the cells within reach of the camera, slid along +X by
 /// the drift.
 #[derive(Component, Default)]
-#[require(crate::world::chart::Unbent)]
+#[require(crate::world::chart::Unbent, crate::world::celestial::WorldSky)]
 pub struct Clouds {
     /// The style, the centre cells and the radius, in cells, of the window the mesh holds, and
     /// whether it holds the cells of every weather (`cloud_mesh_around`).

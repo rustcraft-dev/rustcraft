@@ -11,7 +11,7 @@ use crate::world::lightning::{flash_ambient, Lightning};
 use crate::world::overcast::Overcast;
 use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::under_veil::{sky_tick, UnderVeil};
-use crate::world::vault_look::solar::sky::SolarSky;
+use crate::world::vault_look::solar::sky::{Sky, SolarSky};
 use crate::world::weather::ClientWeather;
 use crate::world::{ChunkShading, GlobalMaterial, MaterialResource, WorldRenderRequestUpdateEvent};
 
@@ -323,6 +323,23 @@ fn daylight_under(height: f32) -> f32 {
     ((height + 0.1) / 0.35).clamp(0., 1.)
 }
 
+/// The ambient light without the physical sky, the sun at `height` (as the sine of its height),
+/// under `overcast`, a flash of lightning as bright as `flash`, `under` a veil as much, in the sky
+/// `solar` of a solar system.
+pub fn plain_ambient(
+    height: f32,
+    overcast: Overcast,
+    flash: f32,
+    under: f32,
+    solar: Option<&Sky>,
+) -> f32 {
+    let brightness = NIGHT_AMBIENT
+        + (DAY_AMBIENT - NIGHT_AMBIENT) * daylight_under(height) * overcast.storm_light()
+        + overcast.sky_light(height, false, BASE_EV100)
+        + flash_ambient(flash, BASE_EV100);
+    brightness * (1. + UNDER_VEIL_AMBIENT * under) * solar.map_or(1., |sky| sky.ambient())
+}
+
 /// Dims the ambient light at night: the faces lit by the sky only are dark, if readable. Under
 /// the clouds of the rain, it brightens as the sun dims, and a flash of lightning lights it up.
 /// Under a veil, it is the light of noon, brighter (`UNDER_VEIL_AMBIENT`).
@@ -339,13 +356,8 @@ pub fn daylight_ambient_system(
     let height = solar.map_or(sun_height(tick), |sky| sky.height);
     let overcast = Overcast::current(weather.as_deref());
     let flash = lightning.map_or(0., |lightning| lightning.flash());
-    let brightness = NIGHT_AMBIENT
-        + (DAY_AMBIENT - NIGHT_AMBIENT) * daylight_under(height) * overcast.storm_light()
-        + overcast.sky_light(height, false, BASE_EV100)
-        + flash_ambient(flash, BASE_EV100);
     let under = under_veil.map_or(0., |under| under.0);
-    let brightness =
-        brightness * (1. + UNDER_VEIL_AMBIENT * under) * solar.map_or(1., |sky| sky.ambient());
+    let brightness = plain_ambient(height, overcast, flash, under, solar.as_ref());
     if (ambient.brightness - brightness).abs() > 0.5 {
         ambient.brightness = brightness;
     }

@@ -23,3 +23,12 @@ pub const TURNED_AWAY_LAYER: usize = 5;
 /// never show its own spark and builders, nor do the portals. Far above the layers of the portals
 /// (from 6, three a portal).
 pub const CLAUDE_LAYER: usize = 60;
+/// A layer of the light of the sky of the player's camera (`celestial::SkyLight`) that no mesh is
+/// on, for the views to tell it from the lights of the skies of other worlds
+/// (`portal::elsewhere`), which shadow the same meshes.
+pub const SKY_LIGHT_LAYER: usize = 61;
+/// The layer of the sky and of the light of the view into another world of slot 0
+/// (`portal::elsewhere::sky_layer`), then of slot 1.
+pub const FIRST_OTHER_SKY_LAYER: usize = 62;
+/// The layers of the world the lights of the skies shadow (`celestial::SkyLight`).
+pub const LIT_LAYERS: [usize; 4] = [0, BODY_LAYER, PORTAL_CHUNKS_LAYER, TURNED_AWAY_LAYER];

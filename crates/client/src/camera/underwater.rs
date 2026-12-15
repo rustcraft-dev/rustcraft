@@ -9,7 +9,7 @@ use crate::world::overcast::Overcast;
 use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::under_veil::{sky_tick, UnderVeil};
 use crate::world::vault_look::globe::GlobeReach;
-use crate::world::vault_look::solar::sky::SolarSky;
+use crate::world::vault_look::solar::sky::{Sky, SolarSky};
 use crate::world::vault_look::{vault_sky, VaultRise};
 use crate::world::weather::ClientWeather;
 use crate::world::{
@@ -86,6 +86,31 @@ pub fn flashed_sky_color(sky: Color, flash: f32) -> Color {
 }
 
 /// Whether an eye at `eye` is under the surface of a liquid, as the server reads it for the air.
+/// The colour of the sky out of the water at the world clock `tick`, under `overcast`, lit by a
+/// flash of lightning as bright as `flash`, `rise` up the vault (`VaultRise`), tinted by the air of
+/// the biomes around (`air`) and by the dust of a planet (`solar`).
+pub fn open_sky_color(
+    tick: u64,
+    overcast: Overcast,
+    flash: f32,
+    rise: f32,
+    air: Option<&AirLook>,
+    solar: Option<&Sky>,
+) -> Color {
+    let sky = flashed_sky_color(weather_sky_color(tick, overcast), flash);
+    // black up the vault, as the physical sky
+    let sky = vault_sky(sky, rise);
+    // tinted by the biomes around, as the physical sky (`sky.wgsl`)
+    let sky = air.map_or(sky, |air| air.tinted_sky(sky));
+    match solar {
+        Some(solar) if solar.dust > 0. => {
+            let dust = solar.dust_light(false);
+            sky.mix(&Color::linear_rgb(dust.x, dust.y, dust.z), solar.dusty())
+        }
+        _ => sky,
+    }
+}
+
 pub use shared::world::liquid::eye_in_liquid as eye_under_water;
 
 /// Where the haze of a zone starts and where it hides everything, in blocks.
@@ -185,24 +210,14 @@ pub fn underwater_fog_system(
                     }
                 };
                 let flash = lightning.as_ref().map_or(0., |lightning| lightning.flash());
-                let sky = flashed_sky_color(
-                    weather_sky_color(
-                        sky_tick(local_clock(time.0, local.as_deref()), under_veil.as_deref()),
-                        overcast,
-                    ),
+                let sky = open_sky_color(
+                    sky_tick(local_clock(time.0, local.as_deref()), under_veil.as_deref()),
+                    overcast,
                     flash,
+                    rise.as_deref().map_or(0., |rise| rise.0),
+                    air.as_ref(),
+                    solar.as_ref(),
                 );
-                // black up the vault, as the physical sky
-                let sky = vault_sky(sky, rise.as_deref().map_or(0., |rise| rise.0));
-                // tinted by the biomes around, as the physical sky (`sky.wgsl`)
-                let sky = air.map_or(sky, |air| air.tinted_sky(sky));
-                let sky = match solar {
-                    Some(solar) if solar.dust > 0. => {
-                        let dust = solar.dust_light(false);
-                        sky.mix(&Color::linear_rgb(dust.x, dust.y, dust.z), solar.dusty())
-                    }
-                    _ => sky,
-                };
                 let fog = sky_fog_color(sky, curve.as_deref());
                 match zone_fog {
                     // a haze from near the camera, thicker than the sky's

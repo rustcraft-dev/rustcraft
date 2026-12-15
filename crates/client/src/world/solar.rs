@@ -83,6 +83,22 @@ fn zoom_of(solar: &Solar, frame: Frame, eye: Vec3) -> f32 {
 }
 
 impl Sight {
+    /// Where a camera at `eye` is in space at the time of `clock`, the sky of the Earth over the
+    /// land anchored at `anchor` (`Solar::view`).
+    pub fn new(solar: Arc<Solar>, eye: Vec3, clock: &SolarClock, anchor: IVec2) -> Self {
+        let frame = solar.frame_of(eye);
+        Self {
+            eye,
+            frame,
+            view: solar.view(eye, clock.time, anchor),
+            time: clock.time,
+            running: clock.running,
+            anchor,
+            zoom: zoom_of(&solar, frame, eye),
+            solar,
+        }
+    }
+
     /// Where the middle of `planet` is, in the map as the camera sees it: at its home from its
     /// own frame.
     pub fn planet(&self, planet: &Planet) -> Vec3 {
@@ -189,16 +205,7 @@ pub fn sight_system(
             Some(before) if frame == Frame::Earth => before.anchor,
             _ => player.single().map_or(IVec2::ZERO, |p| p.sky_anchor),
         };
-        Sight {
-            solar: solar.clone(),
-            eye,
-            frame,
-            view: solar.view(eye, clock.time, anchor),
-            time: clock.time,
-            running: clock.running,
-            anchor,
-            zoom: zoom_of(solar, frame, eye),
-        }
+        Sight::new(solar.clone(), eye, &clock, anchor)
     });
     if here.is_some() || sight.0.is_some() {
         sight.0 = here;

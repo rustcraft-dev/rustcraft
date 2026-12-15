@@ -346,7 +346,7 @@ pub fn globe_mesh(surfaces: &TerrainSurfaces, shape: GlobeShape) -> Mesh {
 
 /// The globe being shown: the shape of its mesh, and the mesh being built.
 #[derive(Component, Default)]
-#[require(crate::world::chart::Unbent)]
+#[require(crate::world::chart::Unbent, crate::world::celestial::WorldSky)]
 pub(super) struct Globe {
     shape: Option<GlobeShape>,
     building: Option<(GlobeShape, Work<Mesh>)>,

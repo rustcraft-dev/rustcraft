@@ -50,7 +50,7 @@ use crate::world::{
 };
 
 /// How many squares a face of the mesh of a ball has along each side.
-const CELLS: usize = 96;
+pub(crate) const CELLS: usize = 96;
 /// How thick the air of a round Earth is from the ground, which tints its land toward the horizon.
 const GROUND_AIR: f32 = 0.5;
 /// How far a planet's ball sinks under the chunks shown, in blocks: under its canyons and its
@@ -223,7 +223,11 @@ impl Material for HaloMaterial {
 /// Draws the land around the player (`near`) with the material of the Earth: its `MeshTag` tells
 /// `ball.wgsl` so.
 #[derive(Component, Clone, Copy, Debug)]
-#[require(crate::world::chart::Unbent, MeshTag(DETAIL_TAG))]
+#[require(
+    crate::world::chart::Unbent,
+    MeshTag(DETAIL_TAG),
+    crate::world::celestial::WorldSky
+)]
 pub struct NearGround;
 
 /// `DETAIL` in `ball.wgsl`.
@@ -231,7 +235,7 @@ const DETAIL_TAG: u32 = 1;
 
 /// Which ball an entity draws.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-#[require(crate::world::chart::Unbent)]
+#[require(crate::world::chart::Unbent, crate::world::celestial::WorldSky)]
 pub enum SolarBall {
     Earth,
     /// The planet of that rank.
@@ -240,7 +244,7 @@ pub enum SolarBall {
 
 /// The air of a ball, drawn around it.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-#[require(crate::world::chart::Unbent)]
+#[require(crate::world::chart::Unbent, crate::world::celestial::WorldSky)]
 pub struct Halo(pub SolarBall);
 
 /// A cube of `cells` × `cells` squares a face pushed onto the ball of radius 1, facing out.
@@ -343,6 +347,11 @@ pub struct BallBakes {
 }
 
 impl BallBakes {
+    /// The maps of the planet of rank `rank`, once baked.
+    pub fn planet(&self, rank: usize) -> Option<&Maps> {
+        self.planets.get(rank)?.as_ref()
+    }
+
     /// What to bake next, the Earth if it may be seen (`earth`).
     fn next(&self, earth: bool) -> Option<Bake> {
         let planet = self.planets.iter().position(Option::is_none);

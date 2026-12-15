@@ -1,5 +1,5 @@
 use crate::player::CurrentPlayerMarker;
-use crate::portal::{BODY_LAYER, PORTAL_CHUNKS_LAYER, TURNED_AWAY_LAYER};
+use crate::render_layers::{LIT_LAYERS, SKY_LIGHT_LAYER};
 use crate::shader_assets::{embed_shader, embedded_shader};
 use crate::state::GameState;
 use crate::world::overcast::Overcast;
@@ -31,7 +31,18 @@ pub struct CelestialRoot;
 
 /// The quad of the sun or of the moon, or the sphere of the stars.
 #[derive(Component)]
+#[require(WorldSky)]
 pub struct CelestialBody;
+
+/// A mesh of the sky of the player's camera, from where it is: of the sky of its world, which a
+/// view through a portal into another world does not draw (`portal::elsewhere`).
+#[derive(Component, Default)]
+pub struct WorldSky;
+
+/// A mesh of the sky of a view into another world, drawn for it alone (`portal::elsewhere`): not
+/// the sky of the player's camera.
+#[derive(Component, Default)]
+pub struct OtherSky;
 
 /// The sun, drawn in the sky.
 #[derive(Component)]
@@ -64,10 +75,10 @@ const PATH_TILT_DEGREES: f32 = 30.;
 /// they are behind everything whatever this is; far, they are sorted behind the clouds. They
 /// stand for directions, and seen from a portal camera thousands of blocks away they must be in
 /// the same one: from 10 000 blocks away, they are off by 0.6°.
-const CELESTIAL_DISTANCE: f32 = 1_000_000.;
+pub(crate) const CELESTIAL_DISTANCE: f32 = 1_000_000.;
 /// The angular size of the square of the sun and of the moon, in radians: ten times as large
 /// as the real ones, as games draw them.
-const SUN_RADIUS: f32 = 0.045;
+pub(crate) const SUN_RADIUS: f32 = 0.045;
 const MOON_RADIUS: f32 = 0.035;
 /// How much brighter the sun, the moon and the stars are drawn with the physical sky, whose
 /// tonemapping dims what is as bright as white.
@@ -247,7 +258,9 @@ pub fn setup_main_lighting(
             // of these cast in which view is the meshing's (`render::shadow_role`): none of
             // them in the player's own. The faces the player's camera sees from behind cast
             // theirs as any (`render::SolidView`)
-            RenderLayers::from_layers(&[0, BODY_LAYER, PORTAL_CHUNKS_LAYER, TURNED_AWAY_LAYER]),
+            // and the views tell it from the lights of the skies of other worlds by a layer of its
+            // own (`portal::elsewhere`)
+            RenderLayers::from_layers(&LIT_LAYERS).with(SKY_LIGHT_LAYER),
             Transform::IDENTITY,
         ))
         .id();
@@ -360,17 +373,18 @@ pub fn update_celestial_materials(
     weather: Option<Res<ClientWeather>>,
     graphics: Res<GraphicsSettings>,
     (rise, solar): (Option<Res<VaultRise>>, Option<Res<SolarSky>>),
-    mut bodies: Query<(
-        &MeshMaterial3d<CelestialMaterial>,
-        Has<Stars>,
-        Option<&mut Visibility>,
-    )>,
+    mut bodies: Query<
+        (
+            &MeshMaterial3d<CelestialMaterial>,
+            Has<Stars>,
+            Option<&mut Visibility>,
+        ),
+        Without<OtherSky>,
+    >,
     mut materials: ResMut<Assets<CelestialMaterial>>,
 ) {
     let tick = sky_tick(local_clock(time.0, local.as_deref()), under_veil.as_deref());
     let solar = solar.and_then(|solar| solar.0);
-    let height = solar.map_or(sun_height(tick), |sky| sky.height);
-    let open = solar.map_or(0., |sky| sky.open);
     let physical_sky = graphics.shaders != ShaderQuality::Off;
     let visibility = Overcast::current(weather.as_deref()).celestial_visibility();
     let rise = rise.map_or(0., |rise| rise.0);
@@ -378,49 +392,17 @@ pub fn update_celestial_materials(
         let Some(material) = materials.get(handle) else {
             continue;
         };
-        let mut params = material.params;
-        // The tonemapping of the physical sky dims what is as bright as white
-        params.intensity = if physical_sky {
-            PHYSICAL_SKY_INTENSITY
-        } else {
-            1.
-        };
-        params.visibility = visibility;
-        params.horizon = horizon_dip(rise);
-        if stars {
-            // by day too up the vault
-            params.visibility *= star_visibility(1. - smoothstep(-0.25, 0.05, height), rise);
-            // and none through the dust of a planet by day
-            params.visibility *= solar.map_or(1., |sky| 1. - sky.dusty());
-            params.glow = if solar.is_some() { 1. } else { 0. };
-            // Unseen by day, the sphere of the stars is not drawn at all: it spans the screen
-            let wanted = if params.visibility > 0. {
-                Visibility::Inherited
-            } else {
-                Visibility::Hidden
-            };
-            if let Some(mut shown) = shown {
-                shown.set_if_neq(wanted);
-            }
-        } else if params.kind == CelestialKind::Sun as u32 {
-            params.color = match &solar {
-                Some(sky) => air_tint(sky),
-                None => sun_color(height),
-            }
-            .extend(1.);
-            // one that is a body is drawn as such (`vault_look::solar::sun`)
-            if solar.is_some_and(|sky| sky.ball.w > 0.) {
-                params.visibility = 0.;
-            }
-            params.phase = open;
-            params.glow = if physical_sky { 0.3 } else { 1. };
-        } else {
-            if solar.is_some() {
-                params.visibility = 0.;
-            }
-            params.color = Vec4::new(0.86, 0.9, 1.0, 1.0);
-            params.phase = moon_phase(tick);
-            params.glow = if physical_sky { 0.5 } else { 1. };
+        let (params, wanted) = celestial_params(
+            material.params,
+            stars,
+            tick,
+            solar.as_ref(),
+            physical_sky,
+            visibility,
+            rise,
+        );
+        if let (Some(mut shown), Some(wanted)) = (shown, wanted) {
+            shown.set_if_neq(wanted);
         }
         if params != material.params {
             if let Some(mut material) = materials.get_mut(handle) {
@@ -428,6 +410,65 @@ pub fn update_celestial_materials(
             }
         }
     }
+}
+
+/// How the sun, the moon or the stars (`stars`) of `params` are drawn at the world clock `tick`, in
+/// the sky `solar` of a solar system, with the physical sky or not, as visible as `visibility`
+/// through the clouds, `rise` up the vault (`VaultRise`); and, for the stars, whether they are
+/// drawn at all.
+pub fn celestial_params(
+    mut params: CelestialParams,
+    stars: bool,
+    tick: u64,
+    solar: Option<&Sky>,
+    physical_sky: bool,
+    visibility: f32,
+    rise: f32,
+) -> (CelestialParams, Option<Visibility>) {
+    let height = solar.map_or(sun_height(tick), |sky| sky.height);
+    let open = solar.map_or(0., |sky| sky.open);
+    let mut shown = None;
+    // The tonemapping of the physical sky dims what is as bright as white
+    params.intensity = if physical_sky {
+        PHYSICAL_SKY_INTENSITY
+    } else {
+        1.
+    };
+    params.visibility = visibility;
+    params.horizon = horizon_dip(rise);
+    if stars {
+        // by day too up the vault
+        params.visibility *= star_visibility(1. - smoothstep(-0.25, 0.05, height), rise);
+        // and none through the dust of a planet by day
+        params.visibility *= solar.map_or(1., |sky| 1. - sky.dusty());
+        params.glow = if solar.is_some() { 1. } else { 0. };
+        // Unseen by day, the sphere of the stars is not drawn at all: it spans the screen
+        shown = Some(if params.visibility > 0. {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    } else if params.kind == CelestialKind::Sun as u32 {
+        params.color = match solar {
+            Some(sky) => air_tint(sky),
+            None => sun_color(height),
+        }
+        .extend(1.);
+        // one that is a body is drawn as such (`vault_look::solar::sun`)
+        if solar.is_some_and(|sky| sky.ball.w > 0.) {
+            params.visibility = 0.;
+        }
+        params.phase = open;
+        params.glow = if physical_sky { 0.3 } else { 1. };
+    } else {
+        if solar.is_some() {
+            params.visibility = 0.;
+        }
+        params.color = Vec4::new(0.86, 0.9, 1.0, 1.0);
+        params.phase = moon_phase(tick);
+        params.glow = if physical_sky { 0.5 } else { 1. };
+    }
+    (params, shown)
 }
 
 /// The ticks of the world clock the light of the sky holds its direction: the sky turns at
@@ -496,6 +537,18 @@ pub fn celestial_light_system(
             let Ok((mut transform, mut light)) = lights.get_mut(*child) else {
                 continue;
             };
+            if let Some(sky) = &solar {
+                let day = held.unwrap_or(root.rotation);
+                let (rotation, illuminance, color) =
+                    solar_light(sky, *held_ways, day, through_clouds);
+                transform.rotation = root.rotation.inverse() * rotation;
+                light.illuminance = illuminance;
+                light.color = color;
+                if light.shadow_maps_enabled != shadows {
+                    light.shadow_maps_enabled = shadows;
+                }
+                continue;
+            }
             // The sun is where the light it gives comes from, `Vec3::Z` of the anchor
             let sun_height = solar.map_or((root.rotation * Vec3::Z).y, |sky| sky.height);
             // turned back from the sky's turn of now to that of its step
@@ -527,9 +580,39 @@ pub fn celestial_light_system(
     }
 }
 
+/// The light of the sky `sky` of a solar system, as the turn of a light shining along its -Z, its
+/// brightness and its colour: from the sun while it is up, toward `held[0]`, or, the sun not
+/// being a body, as the sky of the day turned by `day` (`light_rotation`), each held by steps; else
+/// from the light of the night, toward `held[1]`. Fading out as either nears the horizon (a light
+/// from under the ground would light the faces turned down through it), dimmed `through_clouds`.
+pub fn solar_light(
+    sky: &Sky,
+    held: [Vec3; 2],
+    day: Quat,
+    through_clouds: f32,
+) -> (Quat, f32, Color) {
+    let [sun, night] = held;
+    let (rotation, illuminance, color) = if sky.height >= 0. {
+        let rotation = if sky.ball.w > 0. {
+            Quat::from_rotation_arc(Vec3::Z, sun)
+        } else {
+            day
+        };
+        (rotation, SUN_ILLUMINANCE * sky.power.sqrt(), Color::WHITE)
+    } else {
+        let rotation = Quat::from_rotation_arc(Vec3::Z, night);
+        let light = MOON_ILLUMINANCE * sky.night_light;
+        (rotation, light, MOON_LIGHT_COLOR)
+    };
+    let fade = (sky.height.abs() / HORIZON_FADE).clamp(0., 1.);
+    let faded = illuminance * fade * fade * (3. - 2. * fade) * through_clouds;
+    (rotation, faded, color)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::render_layers::{BODY_LAYER, PORTAL_CHUNKS_LAYER, TURNED_AWAY_LAYER};
     use crate::world::weather::ClientWeather;
     use bevy::ecs::system::RunSystemOnce;
     use shared::gravity::Gravity;

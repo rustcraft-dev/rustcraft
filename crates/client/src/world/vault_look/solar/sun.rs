@@ -52,14 +52,14 @@ pub struct SunParams {
     horizon: f32,
     open: f32,
     farther: f32,
-    kind: u32,
+    pub(crate) kind: u32,
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 #[bind_group_data(SunPart)]
 pub struct SunMaterial {
     #[uniform(100)]
-    params: SunParams,
+    pub(crate) params: SunParams,
     #[storage(107, read_only)]
     weather: Handle<ShaderBuffer>,
     part: SunPart,
@@ -73,7 +73,7 @@ impl From<&SunMaterial> for SunPart {
 
 /// What of the sun an entity draws, its number the `kind` of `sun.wgsl`.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[require(crate::world::chart::Unbent)]
+#[require(crate::world::chart::Unbent, crate::world::celestial::WorldSky)]
 pub struct SunPart(u32);
 
 const BALL: SunPart = SunPart(0);
@@ -191,7 +191,14 @@ fn arches_mesh() -> Mesh {
 }
 
 /// How the sun of `sky` is drawn, `time` seconds into the stay in the world.
-fn params(sky: &Sky, physical: bool, hidden: f32, behind: Vec3, rise: f32, time: f32) -> SunParams {
+pub(crate) fn params(
+    sky: &Sky,
+    physical: bool,
+    hidden: f32,
+    behind: Vec3,
+    rise: f32,
+    time: f32,
+) -> SunParams {
     let spin = Quat::from_rotation_y(-time * SPIN * 2. * PI);
     let bright = if physical { BRIGHT } else { PLAIN_BRIGHT };
     SunParams {
@@ -204,6 +211,28 @@ fn params(sky: &Sky, physical: bool, hidden: f32, behind: Vec3, rise: f32, time:
         farther: FARTHER.lerp(1., smoothstep(0., 1., sky.open)),
         kind: 0,
     }
+}
+
+/// The parts of a sun drawn as `now` says: its ball, its glow and its arches, each with its mesh
+/// and its material.
+pub(crate) fn parts_of(
+    now: SunParams,
+    weather: &Handle<ShaderBuffer>,
+    meshes: &mut Assets<Mesh>,
+) -> [(SunPart, Handle<Mesh>, SunMaterial); 3] {
+    let ball = meshes.add(ball_mesh());
+    let arches = meshes.add(arches_mesh());
+    [(BALL, ball.clone()), (GLOW, ball), (ARCH, arches)].map(|(part, mesh)| {
+        let material = SunMaterial {
+            params: SunParams {
+                kind: part.0,
+                ..now
+            },
+            weather: weather.clone(),
+            part,
+        };
+        (part, mesh, material)
+    })
 }
 
 type SunQuery<'w, 's> = Query<
@@ -251,17 +280,7 @@ pub fn sun_system(
     );
     let at = Transform::from_translation(now.ball.truncate());
     if parts.is_empty() {
-        let ball = meshes.add(ball_mesh());
-        let arches = meshes.add(arches_mesh());
-        for (part, mesh) in [(BALL, ball.clone()), (GLOW, ball), (ARCH, arches)] {
-            let material = SunMaterial {
-                params: SunParams {
-                    kind: part.0,
-                    ..now
-                },
-                weather: resources.weather.clone(),
-                part,
-            };
+        for (part, mesh, material) in parts_of(now, &resources.weather, &mut meshes) {
             commands.spawn((
                 part,
                 Mesh3d(mesh),
