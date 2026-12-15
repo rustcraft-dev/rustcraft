@@ -644,7 +644,7 @@
 							<div>
 								<LinkButton
 									size="sm"
-									href="{resolve('/performance/sessions')}?player={encodeURIComponent(game.username)}"
+									href="{resolve('/insight/performance/sessions')}?player={encodeURIComponent(game.username)}"
 									>Their sessions</LinkButton
 								>
 							</div>
@@ -710,7 +710,7 @@
 						{/if}
 						{#snippet footer()}
 							The latest 100 events.
-							{#if admin}<a href="{resolve('/log')}?account={encodeURIComponent(account?.username ?? '')}"
+							{#if admin}<a href="{resolve('/insight/audit')}?account={encodeURIComponent(account?.username ?? '')}"
 									>Everything about {account?.username} in the log</a
 								>{/if}
 						{/snippet}

@@ -318,7 +318,7 @@
 					</div>
 				</div>
 			{/each}
-			<a class="band-link" href={resolve('/releases')}>Deploy and roll back on Releases</a>
+			<a class="band-link" href={resolve('/ship/deploys')}>Deploy and roll back on Releases</a>
 		</section>
 	{/if}
 
@@ -487,7 +487,7 @@
 							{/each}
 						</ul>
 					{/if}
-					{#snippet footer()}<a href={resolve('/log')}>Every action, with filters</a>{/snippet}
+					{#snippet footer()}<a href={resolve('/insight/audit')}>Every action, with filters</a>{/snippet}
 				</Panel>
 			</div>
 
@@ -512,7 +512,7 @@
 								{plural(ci.total, 'workflow')} on {short(ci.sha)}{ci.running > 0 ? `, ${ci.running} still running` : ', all passed'}.
 							{/if}
 						</p>
-						{#snippet footer()}<a href={resolve('/releases')}>Releases and CI runs</a>{/snippet}
+						{#snippet footer()}<a href={resolve('/ship/deploys')}>Releases and CI runs</a>{/snippet}
 					</Panel>
 				{/if}
 

@@ -15,12 +15,12 @@
 	let { children }: { children: Snippet } = $props();
 
 	const TABS = [
-		{ id: 'overview', label: 'Overview', href: '/performance', exact: true },
-		{ id: 'crashes', label: 'Crashes', href: '/performance/crashes', exact: true },
-		{ id: 'sessions', label: 'Sessions', href: '/performance/sessions', exact: true },
-		{ id: 'hitches', label: 'Hitches', href: '/performance/culprits', exact: true },
-		{ id: 'machines', label: 'Machines', href: '/performance/machines', exact: true },
-		{ id: 'servers', label: 'Servers', href: '/performance/servers', exact: true }
+		{ id: 'overview', label: 'Overview', href: '/insight/performance', exact: true },
+		{ id: 'crashes', label: 'Crashes', href: '/insight/performance/crashes', exact: true },
+		{ id: 'sessions', label: 'Sessions', href: '/insight/performance/sessions', exact: true },
+		{ id: 'hitches', label: 'Hitches', href: '/insight/performance/culprits', exact: true },
+		{ id: 'machines', label: 'Machines', href: '/insight/performance/machines', exact: true },
+		{ id: 'servers', label: 'Servers', href: '/insight/performance/servers', exact: true }
 	] as const;
 	const tabs: TabItem[] = TABS.map(({ id, label }) => ({ id, label }));
 
@@ -44,7 +44,7 @@
 {#if current}
 	<div class="page">
 		<PageHeader
-			eyebrow="The hub"
+			eyebrow="Insight"
 			mode="perf"
 			title="Performance"
 			subtitle="How the game runs on the machines of the players who send their measures."

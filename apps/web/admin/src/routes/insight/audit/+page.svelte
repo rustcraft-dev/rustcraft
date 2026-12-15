@@ -107,13 +107,13 @@
 </script>
 
 <svelte:head>
-	<title>Log · Rustcraft hub admin</title>
+	<title>Audit · Rustcraft hub admin</title>
 </svelte:head>
 
 <div class="page">
 	<PageHeader
-		title="Log"
-		mode="hub"
+		eyebrow="Insight"
+		title="Audit"
 		subtitle={isAdmin()
 			? 'Everything anyone did through this admin, the command line or the game’s Update screen. Nothing here can be edited.'
 			: 'What you did as a moderator. Nothing here can be edited.'}

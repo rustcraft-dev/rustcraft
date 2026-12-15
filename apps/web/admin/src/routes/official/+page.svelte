@@ -450,7 +450,7 @@
 														{@const tick = ticks.get(instance.id)!}
 														<a
 															class="tick"
-															href={resolve('/performance/servers/[id]', { id: tick.server_id })}
+															href={resolve('/insight/performance/servers/[id]', { id: tick.server_id })}
 															title="The 95th percentile of its ticks over its last minutes; a tick has 50 ms"
 															><Pill tone={tick.tick_p95 < TICK_BUDGET_MS ? 'ok' : 'warn'}
 																>tick p95 {Math.round(tick.tick_p95)} ms</Pill
@@ -465,7 +465,7 @@
 													</div>
 													{#if isAdmin()}
 														<div class="slot-actions">
-															<LinkButton size="sm" href="{resolve('/machine')}?logs={realmContainer(instance.id)}#logs"
+															<LinkButton size="sm" href="{resolve('/machine/logs')}?logs={realmContainer(instance.id)}"
 																>Logs</LinkButton
 															>
 															<Button size="sm" variant="danger" onclick={() => stop(instance)}>Stop</Button>

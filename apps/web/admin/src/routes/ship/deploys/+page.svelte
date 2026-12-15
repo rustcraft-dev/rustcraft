@@ -118,7 +118,7 @@
 		{
 			id: 'releases:deploy',
 			label: 'Deploy main',
-			group: 'Releases',
+			group: 'Deploys',
 			keywords: ['update', 'hub', 'release', 'deploy'],
 			hint: chain?.hub.behind ? `${plural(chain.hub.behind, 'commit')} behind` : undefined,
 			run: deploy
@@ -126,7 +126,7 @@
 		{
 			id: 'releases:rollback',
 			label: 'Roll back the hub',
-			group: 'Releases',
+			group: 'Deploys',
 			keywords: ['rollback', 'previous', 'undo'],
 			hint: controls?.previous ? `to ${short(controls.previous)}` : undefined,
 			run: rollback
@@ -313,7 +313,7 @@
 			>{verdict.hours.toFixed(1)} h, too early</span
 		>
 	{:else if verdict.state === 'worse'}
-		<a class="perf-link" href={resolve('/performance')} title="Against {verdict.against ?? 'the commit before'}"
+		<a class="perf-link" href={resolve('/insight/performance')} title="Against {verdict.against ?? 'the commit before'}"
 			><Pill tone="warn">{worstChange(verdict.changes) ?? 'worse'}</Pill></a
 		>
 	{:else}
@@ -322,14 +322,15 @@
 {/snippet}
 
 <svelte:head>
-	<title>Releases · Rustcraft hub admin</title>
+	<title>Deploys · Rustcraft hub admin</title>
 </svelte:head>
 
 <div class="page">
 	<PageHeader
-		title="Releases"
-		mode="hub"
-		subtitle="From the code on main to what players run: where each step stands."
+		eyebrow="Ship"
+		title="Deploys"
+		mode="ship"
+		subtitle="The deployments of the hub on the VPS: deploy main, roll back, and how each one went."
 	>
 		{#snippet actions()}
 			<Button onclick={load} disabled={loading}>Refresh</Button>

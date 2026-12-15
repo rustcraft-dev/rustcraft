@@ -104,7 +104,7 @@
 		<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
 			><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg
 		>
-		<span class="trigger-label">Search or jump to…</span>
+		<span class="trigger-label">Search or act…</span>
 		<kbd><DialogShortcut /></kbd>
 	</DialogTrigger>
 	<DialogBackdrop />
@@ -112,8 +112,8 @@
 		<DialogTitle class="visually-hidden">Command palette</DialogTitle>
 		<Command {onAction} onQueryChange={(next: string) => (query = next)} loop>
 			<CommandInput
-				aria-label="Search commands and accounts"
-				placeholder="Type a command or a player's name…"
+				aria-label="Search pages, actions and accounts"
+				placeholder="A page, an action (deploy, promote…) or a player's name…"
 			/>
 			<CommandEmpty>
 				{searching ? 'Searching the accounts…' : 'Nothing matches.'}

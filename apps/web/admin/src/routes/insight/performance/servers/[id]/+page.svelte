@@ -62,7 +62,7 @@
 			subtitle="{fullTime(server.started_at)} · {span(length)} · build {server.build_commit} · {server.cpu}"
 		>
 			{#snippet actions()}
-				<LinkButton href={resolve('/performance/servers')}>All servers</LinkButton>
+				<LinkButton href={resolve('/insight/performance/servers')}>All servers</LinkButton>
 				{#if server!.realm_kind === 'hosted'}
 					<LinkButton href="{resolve('/realms')}?realm={server!.realm_id}">Its realm</LinkButton>
 				{/if}

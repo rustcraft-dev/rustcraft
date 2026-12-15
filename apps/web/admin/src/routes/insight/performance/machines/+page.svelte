@@ -84,7 +84,7 @@
 							<th scope="row">
 								<a
 									class="gpu"
-									href={resolve('/performance/sessions') +
+									href={resolve('/insight/performance/sessions') +
 										`?gpu=${encodeURIComponent(machine.gpu)}&days=${days}`}>{machine.gpu}</a
 								>
 								{#if machine.behind}<Pill tone="danger">behind</Pill>{/if}

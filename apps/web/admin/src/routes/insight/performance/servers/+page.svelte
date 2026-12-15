@@ -35,7 +35,7 @@
 	});
 
 	function open(id: string) {
-		goto(resolve('/performance/servers/[id]', { id }));
+		goto(resolve('/insight/performance/servers/[id]', { id }));
 	}
 </script>
 
@@ -72,7 +72,7 @@
 						<tr class="clickable" onclick={() => open(server.id)}>
 							<td class="nowrap">
 								<a
-									href={resolve('/performance/servers/[id]', { id: server.id })}
+									href={resolve('/insight/performance/servers/[id]', { id: server.id })}
 									onclick={(e) => e.stopPropagation()}><Time at={server.started_at} /></a
 								>
 								{#if !server.ended}<Pill tone="info">open</Pill>{/if}

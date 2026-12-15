@@ -88,18 +88,30 @@
 		'/realms': resolve('/realms'),
 		'/invites': resolve('/invites'),
 		'/machine': resolve('/machine'),
-		'/releases': resolve('/releases'),
-		'/audit': resolve('/log'),
-		'/log': resolve('/log'),
-		'/performance': resolve('/performance')
+		'/releases': resolve('/ship/deploys'),
+		'/ship': resolve('/ship'),
+		'/ship/forge': resolve('/ship/forge'),
+		'/ship/deploys': resolve('/ship/deploys'),
+		'/machine/containers': resolve('/machine/containers'),
+		'/machine/logs': resolve('/machine/logs'),
+		'/audit': resolve('/insight/audit'),
+		'/log': resolve('/insight/audit'),
+		'/performance': resolve('/insight/performance'),
+		'/insight/performance': resolve('/insight/performance'),
+		'/insight/audit': resolve('/insight/audit')
 	};
+	/** The pages the hub may link to that a moderator cannot open. */
+	const ADMIN_ONLY = ['/realms', '/invites', '/releases', '/ship', '/machine', '/performance', '/insight/performance'];
+	function adminOnly(href: string): boolean {
+		return ADMIN_ONLY.some((path) => href === path || href.startsWith(`${path}/`));
+	}
 	/** Where each kind of attention is, as its label says. */
 	const where: Record<string, string> = {
-		ci_failed: 'Releases',
-		update_failed: 'Releases',
-		hub_behind: 'Releases',
-		disk_full: 'Machine',
-		backup_old: 'Machine',
+		ci_failed: 'Pipeline',
+		update_failed: 'Deploys',
+		hub_behind: 'Deploys',
+		disk_full: 'Services',
+		backup_old: 'Services',
 		reports: 'Moderation',
 		worlds_failed: 'Realms',
 		worlds_full: 'Realms',
@@ -126,7 +138,7 @@
 					: build.running
 						? null
 						: 'It is not the build the hub runs.',
-				href: '/performance',
+				href: '/insight/performance',
 				action: 'See the performance'
 			});
 		}
@@ -542,7 +554,7 @@
 						{#each dayLines as line, index (index)}
 							<li>
 								<time class="day-at" datetime={new Date(line.at * 1000).toISOString()} title={fullTime(line.at)}>{at(line.at)}</time>
-								{#if line.href && (isAdmin() || !['/realms', '/invites', '/releases', '/machine'].includes(line.href))}
+								{#if line.href && (isAdmin() || !adminOnly(line.href))}
 									<a class="day-text" href={internal(line.href)}>{line.text}</a>
 								{:else}
 									<span class="day-text">{line.text}</span>
@@ -551,7 +563,7 @@
 						{/each}
 					</ul>
 				{/if}
-				<a class="small" href={resolve('/log')}>{isAdmin() ? 'Full log' : 'Your actions in the log'}</a>
+				<a class="small" href={resolve('/insight/audit')}>{isAdmin() ? 'Full log' : 'Your actions in the log'}</a>
 			</section>
 		</div>
 	{:else if !error}

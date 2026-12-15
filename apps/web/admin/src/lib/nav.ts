@@ -1,12 +1,22 @@
-// The pages of the admin, as the sidebar and the palette list them, in their four groups.
-// A page of a later lot is added here: one entry, in its group. A moderator sees only the pages
-// without `adminOnly` (the hub refuses them the rest with 403; see the table of Staff and rights).
+// The pages of the admin, as the sidebar and the palette list them, in their six groups: Now,
+// Ship (from a commit on main to what players run), Machine (the VPS), World, People, Insight.
+// A new page is added here: one entry, in its group. A moderator sees only the pages without
+// `adminOnly` (the hub refuses them the rest with 403; see the table of Staff and rights).
+// The pages that moved when the groups came in redirect from their old addresses (moved.ts).
 
 import { resolve } from '$app/paths';
 import type { Mode } from './ui/modes.ts';
 
-/** The numbers the sidebar can show next to a page (see `NavCounts` in Sidebar.svelte). */
-export type NavBadge = 'official' | 'realms' | 'invites' | 'moderation' | 'releases' | 'performance';
+/** The numbers the sidebar can show next to a page (see `badge` in Sidebar.svelte). */
+export type NavBadge =
+	| 'official'
+	| 'realms'
+	| 'invites'
+	| 'moderation'
+	| 'pipeline'
+	| 'deploys'
+	| 'services'
+	| 'performance';
 
 export interface NavPage {
 	id: string;
@@ -25,27 +35,100 @@ export interface NavPage {
 
 export interface NavGroup {
 	label: string;
+	/** Every page of the group is an admin's: a moderator does not see the group. */
+	adminOnly?: boolean;
 	pages: NavPage[];
 }
 
 const exactly = (id: string) => (routeId: string) => routeId === id;
+const under = (id: string) => (routeId: string) =>
+	routeId === id || routeId.startsWith(`${id}/`);
 
 export const NAV: NavGroup[] = [
 	{
-		label: 'Overview',
+		label: 'Now',
 		pages: [
 			{
-				id: 'map',
-				label: 'Map',
+				id: 'overview',
+				label: 'Overview',
 				href: resolve('/'),
 				mode: 'plain',
 				match: exactly('/'),
-				keywords: ['home', 'pulse', 'overview', 'attention', 'today']
+				keywords: ['home', 'pulse', 'map', 'attention', 'today']
 			}
 		]
 	},
 	{
-		label: 'Where players are',
+		label: 'Ship',
+		adminOnly: true,
+		pages: [
+			{
+				id: 'pipeline',
+				label: 'Pipeline',
+				href: resolve('/ship'),
+				mode: 'ship',
+				match: exactly('/ship'),
+				keywords: ['main', 'check', 'ci', 'nightly', 'commits', 'chain', 'needs you'],
+				adminOnly: true,
+				badge: 'pipeline'
+			},
+			{
+				id: 'forge',
+				label: 'Forge',
+				href: resolve('/ship/forge'),
+				mode: 'ship',
+				match: exactly('/ship/forge'),
+				keywords: ['channels', 'stable', 'nightly', 'promote', 'withdraw', 'launcher', 'dl'],
+				adminOnly: true
+			},
+			{
+				id: 'deploys',
+				label: 'Deploys',
+				href: resolve('/ship/deploys'),
+				mode: 'ship',
+				match: exactly('/ship/deploys'),
+				keywords: ['releases', 'deploy', 'update', 'roll back', 'versions', 'hub'],
+				adminOnly: true,
+				badge: 'deploys'
+			}
+		]
+	},
+	{
+		label: 'Machine',
+		adminOnly: true,
+		pages: [
+			{
+				id: 'services',
+				label: 'Services',
+				href: resolve('/machine'),
+				mode: 'machine',
+				match: exactly('/machine'),
+				keywords: ['vps', 'timers', 'autoupdate', 'backups', 'sites', 'memory', 'disk'],
+				adminOnly: true,
+				badge: 'services'
+			},
+			{
+				id: 'containers',
+				label: 'Containers',
+				href: resolve('/machine/containers'),
+				mode: 'machine',
+				match: exactly('/machine/containers'),
+				keywords: ['docker', 'restart', 'hub', 'database', 'realm agent'],
+				adminOnly: true
+			},
+			{
+				id: 'logs',
+				label: 'Logs',
+				href: resolve('/machine/logs'),
+				mode: 'machine',
+				match: exactly('/machine/logs'),
+				keywords: ['journal', 'container', 'errors'],
+				adminOnly: true
+			}
+		]
+	},
+	{
+		label: 'World',
 		pages: [
 			{
 				id: 'official',
@@ -57,14 +140,6 @@ export const NAV: NavGroup[] = [
 				badge: 'official'
 			},
 			{
-				id: 'habitants',
-				label: 'Habitants',
-				href: resolve('/habitants'),
-				mode: 'official',
-				match: exactly('/habitants'),
-				keywords: ['bots', 'ai', 'personas', 'population']
-			},
-			{
 				id: 'realms',
 				label: 'Realms',
 				href: resolve('/realms'),
@@ -73,6 +148,14 @@ export const NAV: NavGroup[] = [
 				keywords: ['worlds', 'hosted'],
 				adminOnly: true,
 				badge: 'realms'
+			},
+			{
+				id: 'habitants',
+				label: 'Habitants',
+				href: resolve('/habitants'),
+				mode: 'official',
+				match: exactly('/habitants'),
+				keywords: ['bots', 'ai', 'personas', 'population']
 			},
 			{
 				id: 'invites',
@@ -94,7 +177,7 @@ export const NAV: NavGroup[] = [
 				label: 'Players',
 				href: resolve('/players'),
 				mode: 'plain',
-				match: (routeId) => routeId.startsWith('/players'),
+				match: under('/players'),
 				keywords: ['accounts', 'users', 'roles', 'file']
 			},
 			{
@@ -118,54 +201,48 @@ export const NAV: NavGroup[] = [
 		]
 	},
 	{
-		label: 'The hub',
+		label: 'Insight',
 		pages: [
-			{
-				id: 'machine',
-				label: 'Machine',
-				href: resolve('/machine'),
-				mode: 'hub',
-				match: exactly('/machine'),
-				keywords: ['vps', 'memory', 'disk', 'containers', 'logs', 'backups'],
-				adminOnly: true
-			},
-			{
-				id: 'releases',
-				label: 'Releases',
-				href: resolve('/releases'),
-				mode: 'hub',
-				match: exactly('/releases'),
-				keywords: ['deploy', 'update', 'roll back', 'ci', 'versions'],
-				adminOnly: true,
-				badge: 'releases'
-			},
 			{
 				id: 'performance',
 				label: 'Performance',
-				href: resolve('/performance'),
+				href: resolve('/insight/performance'),
 				mode: 'perf',
-				match: (routeId) => routeId.startsWith('/performance'),
-				keywords: ['telemetry', 'crash', 'panic', 'fps', 'hitches', 'lag', 'gpu', 'ticks', 'frames'],
+				// every tab but Crashes, which has its own row
+				match: (routeId) =>
+					under('/insight/performance')(routeId) && routeId !== '/insight/performance/crashes',
+				keywords: ['telemetry', 'fps', 'hitches', 'lag', 'gpu', 'ticks', 'frames', 'sessions'],
 				adminOnly: true,
 				badge: 'performance'
 			},
 			{
-				id: 'log',
-				label: 'Log',
-				href: resolve('/log'),
-				mode: 'hub',
-				match: exactly('/log'),
+				id: 'crashes',
+				label: 'Crashes',
+				href: resolve('/insight/performance/crashes'),
+				mode: 'perf',
+				match: exactly('/insight/performance/crashes'),
+				keywords: ['crash', 'panic', 'stack'],
+				adminOnly: true
+			},
+			{
+				id: 'audit',
+				label: 'Audit',
+				href: resolve('/insight/audit'),
+				mode: 'plain',
+				match: exactly('/insight/audit'),
 				// a moderator reads their own actions (the hub gives them only those)
-				keywords: ['audit', 'history']
+				keywords: ['log', 'history', 'actions']
 			}
 		]
 	}
 ];
 
-/** The groups as `admin` sees them: a moderator's have fewer pages. */
+/** The groups as `admin` sees them: a moderator's have fewer pages, and no Ship or Machine. */
 export function navFor(admin: boolean): NavGroup[] {
-	return NAV.map((group) => ({
-		...group,
-		pages: group.pages.filter((page) => admin || !page.adminOnly)
-	})).filter((group) => group.pages.length > 0);
+	return NAV.filter((group) => admin || !group.adminOnly)
+		.map((group) => ({
+			...group,
+			pages: group.pages.filter((page) => admin || !page.adminOnly)
+		}))
+		.filter((group) => group.pages.length > 0);
 }

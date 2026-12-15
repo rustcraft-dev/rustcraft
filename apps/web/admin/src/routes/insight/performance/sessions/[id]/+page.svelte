@@ -229,7 +229,7 @@
 				: ''} {session.build_profile}"
 		>
 			{#snippet actions()}
-				<LinkButton href={resolve('/performance/sessions')}>All sessions</LinkButton>
+				<LinkButton href={resolve('/insight/performance/sessions')}>All sessions</LinkButton>
 				{#if session!.snapshots[0]}
 					<LinkButton href={viewerHref(session!.snapshots[0].id)} external>Open the full report</LinkButton>
 				{/if}
@@ -382,7 +382,7 @@
 					{/each}
 					{#each session.servers as server (server.id)}
 						<li>
-							<a href={resolve('/performance/servers/[id]', { id: server.id })}
+							<a href={resolve('/insight/performance/servers/[id]', { id: server.id })}
 								>The run of {header.realm_name ?? 'its realm'}'s server</a
 							>
 							<span class="muted"

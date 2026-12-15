@@ -94,7 +94,7 @@
 							<td class="nowrap">
 								<LinkButton href={crashHref(crash.run)} external>Report</LinkButton>
 								{#if crash.session && !crash.realm}
-									<a href={resolve('/performance/sessions/[id]', { id: crash.session })}>Session</a>
+									<a href={resolve('/insight/performance/sessions/[id]', { id: crash.session })}>Session</a>
 								{/if}
 							</td>
 						</tr>

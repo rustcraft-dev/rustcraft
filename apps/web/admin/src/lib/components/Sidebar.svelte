@@ -1,4 +1,4 @@
-<!-- The sidebar: the brand, the search (Ctrl K), the pages in their four groups with their dots
+<!-- The sidebar: the brand, the search (Ctrl K), the pages in their six groups with their dots
      and badges, and at the foot whether the page is live, the hub's build and who is signed in.
      The pages are in src/lib/nav.ts; the badges' numbers are read here, from what the API
      already gives (the pulse, the inbox of reports, the presence, the invites), and stay empty
@@ -114,7 +114,7 @@
 				return shown(realmPlayers);
 			case 'moderation':
 				return shown(openReports, true);
-			case 'releases': {
+			case 'deploys': {
 				const hub = pulse?.hub;
 				if (!hub) return null;
 				const problems =
@@ -132,6 +132,18 @@
 				return null;
 		}
 	}
+
+	/** What a badge's number means, for a screen reader. */
+	const BADGE_SAYS: Record<NavBadge, string> = {
+		official: ' players',
+		realms: ' players',
+		invites: ' players',
+		moderation: ' open reports',
+		pipeline: ' things that need you',
+		deploys: ' to look at',
+		services: ' failed timers',
+		performance: ': the build in service is worse'
+	};
 
 	function short(sha: string): string {
 		return /^[0-9a-f]{7,}$/i.test(sha) ? sha.slice(0, 7) : sha;
@@ -175,15 +187,7 @@
 								<span class="label">{item.label}</span>
 								{#if count}
 									<span class="badge-count" data-alert={count.alert}
-										>{count.text}<span class="visually-hidden"
-											>{item.badge === 'moderation'
-												? ' open reports'
-												: item.badge === 'releases'
-													? ' to look at'
-													: item.badge === 'performance'
-														? ': the build in service is worse'
-														: ' players'}</span
-										></span
+										>{count.text}<span class="visually-hidden">{BADGE_SAYS[item.badge ?? 'official']}</span></span
 									>
 								{/if}
 							</a>

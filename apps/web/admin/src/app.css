@@ -125,6 +125,11 @@
 	--mode-perf: #ff8fb1;
 	--mode-perf-bg: #3a1626;
 	--mode-plain: #6b5e53;
+	/* Ship (from a commit to what players run) and Machine (the VPS): the accent and the link's cyan */
+	--mode-ship: var(--accent);
+	--mode-ship-bg: var(--warn-bg);
+	--mode-machine: var(--link);
+	--mode-machine-bg: var(--focus-bg);
 
 	/* States beyond those of Braise */
 	--warn-line: #8a3d12;
