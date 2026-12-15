@@ -7,6 +7,423 @@ What changed for players and operators in the last 5 versions of Rustcraft. Ever
 version has its page in [`docs/releases/`](docs/releases/README.md). What the next version will bring is in
 [`changelog.d/`](changelog.d/): `just xtask changelog` prints it.
 
+## Rustcraft 0.29
+
+Released on 2026-12-15. Network protocol 213: it changed, a game and a server of an earlier version do not join this one.
+
+The Earth is round under a real Sun, with rockets built of parts, ships that dock and trains that run; the game plays on iPhone, iPad and Android; Claude plays survival and builds on its own; and the launcher installs from Rustcraft's own download server.
+
+### New
+
+#### Account
+
+- The account page at `rustcraft.dev/account/` is laid out like the game's screens: the profile with the official server's record, the friends as the game's friends panel shows them (who is online and where, requests received and sent, blocked players, adding a friend by username) with the friend settings, and the worlds in the cloud.
+
+#### Admin
+
+- The hub's admin is grouped in six: Now, Ship, Machine, World, People and Insight. Ship › Pipeline
+  follows a commit from `main` to what players run, in six steps with one action each; Ship › Forge
+  shows the channels and releases the launcher installs, with Promote and Withdraw; Ship › Deploys is
+  the former Releases page. Machine › Services holds the timers, the sites and the switches of the
+  VPS, beside Containers and Logs. Every action shows its state live, a destructive one asks for its
+  word, and the palette (Ctrl K) runs them from any page. The old addresses still lead to their pages.
+- The web admin's API gives the chain from a commit of `main` to what players run (Check by part, the nightly, the Forge, the official server and its auto-update, the players) and the Forge's channels and releases, their signatures checked. An admin can pause the auto-update, run or pause a timer of the machine, rebuild the sites, run the Forge's collector, purge Cloudflare's cache, restart the realm agent, rerun a Check, start a nightly, and promote or withdraw a release of the Forge: each action is one of a closed list, confirmed by a word when it destroys, audited, and followed live.
+- The sidebar of the admin shows the head of your skin instead of your initial.
+
+#### Android
+
+- The Android app can be downloaded: the download page offers the APK, with the steps to install it, and the nightly and each stable release carry it beside the archives. Every APK is signed with the same key, so a newer one installs over the old one and keeps your worlds. An APK you built yourself is signed with another key: uninstall it once before installing the downloaded one.
+
+#### Audio
+
+- The game has a soundtrack: 46 pieces and 4 short ones, about two hours of music, in place of
+  the 8 synthesised pieces. The title's theme comes back in the Hall, in orbit, in the Inverted
+  Forest, against the Ember Mother in her fury, in the victory and in the credits.
+
+  - In the world, the music follows the place: the plains, the forests, the cold, the desert, the
+    jungle, the sea and the heights each have their piece by day, the night its two, and the rain,
+    the villages, the caves, the depths and the dungeons theirs, as do the four layers of the
+    Abyss, the lift-off of a rocket, the orbit and each planet. The pieces still come minutes
+    apart.
+  - In the Brasier, the Hall, the waiting room and every game have their music, which plays on
+    without the long silences, and the last minute of a round its own.
+  - Each kind of boss has its fight music, the Ember Mother two (the second under half her
+    health), and the tornadoes, eruptions and tsunamis theirs.
+  - A short piece marks a round won or lost, a boss down, and the first arrival in the Abyss or on
+    a planet.
+
+#### Claude
+
+- On a world opened to friends, the host gives each friend a right over Claude in the drawer of the threads: read (Claude answers them and looks), propose (Claude shows them holograms, which the host accepts) or build. Each friend has a quota of messages per hour and of dollars per day, and the rights stay with the world. Friends type `/claude` and read the answers in the chat; Claude stays the host's, and the game refuses what a right does not allow.
+- Claude's wand (`/give claude_wand 1`, or a crystal shard over a stick): in your own world, two clicks draw a box, and a right click offers Claude's actions on it — describe, build here, clear, copy the style, variants, undo the build. Claude is told the box with your message, so "this" and "here" mean it.
+- A game built with the `voice` feature (`cargo build -p rustcraft-game --features voice`) lets you talk
+  to Claude: hold Right Alt, speak, release, and what you said is written in Claude's field for you to
+  read over and send. The words are written on your computer by whisper.cpp (`whisper-cli`), which
+  you install, with a model you put in `<game folder>/agent/whisper/`. Normal builds are unchanged.
+  See `docs/how-to/talk-to-claude-by-voice.md`.
+- Claude costs less. A small request (a torch, a sign, a door, a bench, a small pond) is built by Claude itself, at once, instead of by an agent; only works of 500 blocks or more get an inspector; and an agent that plays no body is no longer given the tools of the bodies. In `<game folder>/agent/claude.json`, `direct_cells` sets the largest build Claude lays itself (256 blocks; 0 hands every build to an agent) and `inspect_from` the fewest blocks an inspected work changes.
+- Claude remembers what its agents built by name, with where it stands, in the world's memory (`claude/memory.md`, section Builds, which you can rename freely). Ask it to take one build away ("remove the tower") and it undoes that build alone, even after other builds and after the world was closed; blocks you changed since stay, and your own undo takes it back. Two agents no longer build in the same place. When you come back to the world, or after twenty minutes away, Claude is told what was built since you last talked.
+- Claude invents blocks, items and recipes for your world, with their 16×16 pictures: ask for one the game does not have ("a lamp of moon rock"), and Claude writes it in the world's own pack, `<world>/claude/pack/`, checks it with the game's content and loads it at once; `/give` it to try it, and `/reload` reads the pack again. An invention never replaces a block of the game, and its recipes only make invented items. Friends who join the world see the new pictures too.
+- Once you have talked to Claude in a session, the game tells you when night is about to fall or you are badly hurt, at most once every five minutes, and Claude itself may tell you when a hostile mob is near your base, a rare ore lies bare beside you or a friend came in, at most once every thirty minutes (`watch_minutes`). It says nothing when nothing is worth it, and never acts in the world by itself. Ask it for a routine ("each evening, light the torches around the base") and it does that when the time comes, even in a later session: a routine starts Claude by itself if needed, which costs a little. Tell Claude to stop warning you about something, or turn it all off with `initiative` (and the routines with `routines`) in `<game folder>/agent/claude.json`.
+- Claude may end an answer with up to three suggestions of what to ask next, shown as buttons over the field that writes to Claude: a click sends one.
+- Claude's players farm: a goal with `farm` has a player make a hoe, find seeds, till a field by water, plant it, wait for it to ripen, reap it and plant it again, until it holds the rye, carrots or potatoes it was asked for.
+- Claude sees a build from three sides at once, its front, its side and its plan from above, without perspective, beside the pictures of before; it reads the lie of the land on a height map. The inspector that checks the agents' builds judges on those three views.
+- Each thread of `/claude` shows what it cost: its tokens and its money, its calls of tools, the slowest of them and its failures. Every session also writes its traces to `<game folder>/agent/traces/`, one file per session, which `just claude-traces` sums up.
+- The agents of `/claude` keep a library of skills: a script that did its work, and whose work the inspector passed, is kept with its name and description, first for its world, then for every world once checked again. Before writing a script, an agent searches the library and runs the one that fits with its own parameters. The skills are JSON files in `saves/<world>/claude/skills/` and `<game folder>/agent/skills/`, which you may read, edit or remove.
+- The agents of `/claude` write short scripts for repetitive work: a street of houses each its own, rows of trees, a wall around a zone are one script that the server runs, not dozens of calls. Everything a script built is one step of `/undo`, and stopping the agent stops its script.
+- Claude can propose a build instead of making it: up to three variants appear side by side as holograms, a renovation with what it adds in green and what it takes away in red. Choose one with `1`–`3`, accept it with `Enter` (it is built in one step you can undo) or refuse it with `Esc`.
+- The bodies Claude plays get further on their own. Looking for an ore none of which is in sight, a body digs down under the surface and mines in branches instead of walking the ground; deep in a mine it still lays its crafting table, digging a niche for it when there is no room; it fights with the weapon that deals the most damage in a second, not the one with the hardest blow; before a pack it cannot beat it climbs a pillar while it still has health and waits there until the pack is gone. A goal or a build under way when you leave the world is taken up again when the body comes back.
+- Claude can play a whole survival game for you. Ask it "go mine a diamond" with empty hands: the body it plays (yours, whose hand it took, or the Claude player) plans every step from the game's recipes and blocks, then fells trees, crafts a table and tools, mines stone, builds a furnace, smelts iron, digs a staircase down to the diamonds, and eats, fights, flees and shelters for the night on its own, planning again when a step fails or the world changes. Claude only hears of it when the goal is reached, impossible, or needs your choice. A quest card under the badges shows the goal, the steps done and left, the step under way, and the health, food, tool wear and torches of the body; a build it lays shows as orange ghost blocks that vanish as they are laid.
+
+#### Game
+
+- The download page offers the app for iPhone and iPad: the `.ipa` to sign with your own Apple ID, the steps, and the full guide. Each stable release now carries the `.ipa` beside the archives.
+- The game has an archive for macOS on Apple silicon, `rustcraft-<version>-macos-aarch64.tar.gz`, in
+  the releases and the nightly. It is new and not notarized: `docs/play/install.md` says how to open
+  it.
+
+#### Graphics
+
+- High in the sky, ships and whatever flies are lit from below by the ground under the sun, and
+  their edges glow when seen against it.
+- Seen from high up, the sea of the round Earth has waves that mirror the sky and glitter in the
+  sun, the land far off fades into the blue of the air, and the sand of the coasts no longer burns
+  orange. The blue rim of the air round the Earth shows from lower up, and rocket plumes glow
+  hotter and stand out against a bright sky.
+- The clouds of a clear sky stand in relief: the thickest rise up to nine times higher, with white
+  tops in the sun and blue hollows, and fade into the blue of the air far off. They cast their
+  shadows on the ground, which drift with them. From high up, the sun has a wide golden glow.
+- On the round Earth, the blocks no longer stop at a hard line before a blurry ground. They dissolve
+  into it square by square, and the land past them shows its real colours: the grass of each biome,
+  its woods, its beaches, its rock and its snow. The ground also stays in real blocks as you climb,
+  up to about 400 blocks over the sea at a render distance of 8 or more, where it used to vanish a
+  layer at a time from about 130.
+- A first start sees with a field of view of 80 degrees instead of 60. A field of view you had already
+  chosen stays as it was.
+- Settings, Video has one switch, Performance data, in place of Performance report and Send
+  performance data. On, the game measures how it runs, writes the report in `perf-reports/` when you
+  leave a world or quit, and sends the measures to the hub each minute; off, nothing is measured. It
+  starts off; if you had both old switches on, it is on. The `F9` key that marked a lag and the
+  pause menu's button that wrote a report are gone: the report is written by itself.
+- The launcher, the website and the wiki show new pictures of the game: a bay under a snowy peak, an
+  autumn village, the Abyss at the end of the day, a spaceship in orbit over the planet, and friends
+  around a campfire.
+- Crystals, lava and glowing plants light the rock around them in their own colour, their bright
+  parts shine, and dust floats in their light. Lava is molten rock at last: plates of dark crust
+  drift over it, its cracks glow and its falls run down.
+
+#### Hub
+
+- The realm agent keeps the logs of the worlds and rounds that stopped for 14 days, a file per run in
+  the volume `realm-logs` (`logs_dir` and `log_days` in `realm-agent.toml`).
+- Every crash of the game can reach the hub, whatever ends it: a panic, a crash of the graphics driver, a freeze, a game that does not start. Turn telemetry on once on your account page, on the website: all your games logged in to that account then send their crashes and their performance. Each game can still refuse in Settings, Video, "Performance and crash data".
+
+#### Ios
+
+- Rustcraft runs on iPhone and iPad. Each nightly comes with `rustcraft-nightly-ios-aarch64.ipa`, the whole game with solo worlds and the touch controls, which you sign with your own Apple ID from a computer (Linux included) and install over USB: the steps are in [Play on an iPhone or an iPad](https://github.com/rustcraft-dev/rustcraft/blob/main/docs/play/iphone.md). The mods of solo worlds run slower there: iOS lets them be interpreted only.
+
+#### Launcher
+
+- The launcher's side bar shows the face of the skin you wear at the top, with your friend
+  requests under your name. The game's tabs stay at the top of every page, so the Rustcraft entry
+  of the side bar is gone. Your friends are listed in the launcher's style: the title opens them on
+  your account page, and a click on a friend opens a menu to join them (when the game can), show
+  them in your friends or copy their name. The bar under the Play tab no longer repeats your
+  account: the installation and the Play button stand together in its middle.
+- In the launcher's Installations, "Latest stable" and "Latest nightly" are shortcuts to the newest version of their channel, listed apart at the top. Playing one adds an installation of that version to "My installations" (named `v0.28`, or `nightly 13/12`, renamable), on the same worlds: when a new version comes out, the shortcut moves to it and the installation of the old one stays as it was. A card whose version is not downloaded offers "Install" instead of Play and its folder. Nightlies not played for two weeks can be removed with one button; their worlds stay. Your installations and worlds carry over.
+- The launcher runs on macOS (Apple silicon, macOS 11 or later). Download
+  `rustcraft-launcher-macos-aarch64.dmg` from the download page of the site and drag the launcher
+  into Applications: it then installs the macOS builds of the game, keeps its files and your worlds in
+  `~/Library/Application Support`, and updates itself like on Linux and Windows. It is not
+  notarized: the first time, open it with Open Anyway in System Settings, Privacy & Security. Opened
+  straight from the disk image or from Downloads, it asks to be moved into Applications first.
+- The launcher's windows open with their main button ready: `Enter` presses it, `Escape` closes the window. The crash window colours the log by level, and "Copy the report" says it was copied. Messages slide in, show the time they have left, and close with a click.
+- The Rustcraft Launcher updates itself: at start it downloads a newer launcher, checks its signature, and opens it in its place, or goes back to the one before if it does not start. A launcher found while it runs is ready at the next start, or with "Restart to update". Its version is now `v0.N`. Turn it off in Settings, "Update the launcher automatically".
+- The launcher's Play tab comes alive: the pictures of the game follow one another every few seconds (pick one with the dashes under them; they stop while a game runs), the big button says "Launching…" then for how long the game has run, and the installation list under it shows the last game and the size of each, walks with the arrows and plays with `Enter`. `Enter` plays from the Play tab, `Escape` goes back to it. The player at the right and in the side bar shows a coloured initial, opens the account page, and counts the friend requests to answer; friends offline are folded under those online, and "Join" shows under the pointer.
+- The launcher's patch notes are a list of every version, newest first: its first three points,
+  how many new things and fixes it brings, whether it is installed (with a button to install or
+  play it), Stable and Nightly filters, and a search in the text of the notes. A version's page has
+  its contents at the left, which follow your reading, and the list keeps its place when you come
+  back. What's new shows the stable versions only, the newest in large, and the side bar marks it
+  while a stable version is unseen. The settings say what the launcher keeps on the disk (each
+  version with its size and the installations that use it, the cache, the backups of worlds),
+  remove the unused versions after asking (never a world), check for updates on demand, choose to
+  stay open, minimize or close when a game starts and come back when it ends, open the launcher's,
+  logs' and backups' folders, and copy diagnostic info for a bug report. The sign-in shows its
+  wheel while it waits and an eye to show the password. `Ctrl+1`, `2` and `3` open the tabs,
+  `Escape` goes back, `Tab` shows where the keyboard is, dates read "2 h ago" with the full date
+  under the pointer, grey shapes stand in while a list loads, and the window opens at the size and
+  place it had.
+- The launcher has an installer for Windows and an AppImage for Linux. The installer needs no
+  administrator rights: it installs the launcher for your account, adds it to the Start menu and,
+  if you keep the box ticked, to the desktop, and its uninstaller keeps your worlds and settings.
+  The AppImage updates itself like the bare launcher, replacing the AppImage file, and its menu
+  entry follows it when it moves. Both are on the download page; the bare launchers stay
+  available and keep updating.
+- In the launcher's Installations, a click on a card opens it, a double click plays it and a right click shows its menu; each card tells the size of its folder, its worlds, whose folder it is and whether its version is downloaded. Drag the cards to put them in your own order ("Custom", kept between starts). A bar at the bottom shows what versions, worlds and backups take, and "Make room" removes the versions no installation uses, never the worlds.
+- The launcher feels more alive under the pointer: buttons light up, rise a pixel and sink when
+  clicked, PLAY glows, boxes and choices tick with a small bounce, the tab underline slides, pages
+  and windows fade in, and the pointer turns into a hand over everything you can click. Tooltips
+  match the launcher, and a name cut with "…" shows in full on hover. Settings → "Reduced
+  animations" turns the transitions off.
+- Editing an installation in the launcher shows its card as it will look, its game folder with a button to open it and the worlds inside, and a bar of unsaved changes: `Enter` saves, `Escape` cancels. Delete asks in place and says what stays on the disk.
+- Clicking your account at the top of the launcher's side bar opens your account page, as on
+  `rustcraft.dev/account/`: your skin, your record on the official server, your friends (add one by
+  name, answer requests, remove or block a player, unblock one), the friend settings, and your
+  worlds in the cloud, to download or delete. Log out is on that page.
+
+#### Minigames
+
+- **The camera of the replays places itself.** It moves around the action without a cut, where the
+  players are best seen and never inside a block, and shows each of the three passes from another
+  angle: from afar, close, then from the other side. Move, or drag over the scene, and the camera is
+  yours: fly it anywhere, even through the blocks, while the replay goes on, and press F5 to give it
+  back. The views from behind a player and through their eyes are still there, on F5.
+- **Replays show the round exactly as you saw it.** Every goal of The Pass and of The Orb, and every
+  round of The Cage, Collapse, The Wall, Replica and The Room Without Up, now plays again before the
+  game goes on, not only the last moment of the game. The replay is made of the very pictures your
+  game drew: blocks placed, cracked and broken, fireballs and arrows, what each hand holds, rolls and
+  dodges, blows and wounds, with the hearts of each player at every instant. Watch it from behind a
+  player or through their own eyes. It plays three times, and the game skips it only once every player
+  has asked to; you can save it and watch it again from the main menu.
+
+#### Movement
+
+- At the helm of a ship, or of any vehicle, Shift goes down as Space goes up, and no longer throws you out of the seat. F leaves the helm ("Leave the helm" in the controls), and the line over the hotbar says so whenever the ship has landed. Ctrl does nothing there any more, and the Drop key no longer throws what you hold overboard while you fly a ship. On a train, Shift blows the whistle.
+
+#### Pass
+
+- The Pass has a third variant, Footprints, chosen in the waiting room (Variant, key `U`). A road of
+  snow three lanes wide already joins the bases: each block cracks under your feet, falls a second
+  later and comes back 4 seconds after. Only the gold at the middle holds. You have the sword and 12
+  blocks of wool, which fall the same way, and no bow. The bots play it too.
+
+#### Space
+
+- You see what pushes a ship. Each mouth of a maneuvering ring that works now blows a long blue jet, away from where the ship goes: slide left and the jets burst out on the right. The Kestrel also carries four ion thrusters on its flanks, two ahead and two astern.
+- Rockets fly in stages, and stations have rooms. Hang solid boosters and stack stages on decouplers: one key (B, at the helm) lights, then drops them. A nuclear engine burns little ergol and heats its ship, which radiators cool. Corridors, junctions, habitats, airlocks, glass domes and docking ports build a station that keeps its own air, under big solar arrays; a ship that docks fills its batteries and its tanks. A module shows where it goes before you place it, and the builder's mirror (N) places its twin. The ship gantry builds a whole ship from a plan, out of your inventory and its chests. Hard landings break modules down before they tear them off: repair them with an iron ingot. Try `/vehicle spawn condor`, `haven` and `swift`.
+- A ship that hits the ground at full speed now breaks up. The harder the hit, the worse it gets: modules break down first, then come off whole, then burst into plates, and a tank that still holds ergol blows up and digs a crater. What is left lies where it fell: take the modules back, and melt four hull plates into an iron ingot. A gentle landing breaks nothing, landing legs take part of the shock, and a rough one is repaired with iron ingots. Those aboard are hurt by a hard crash, and do not survive the hardest. An alarm in the cockpit says when to brake, and when it is too late. Boats, planes, cars and two vehicles that run into each other follow the same rules.
+- The Sun is a real place. The Earth and the planets go around a ball of fire 3 600 blocks across,
+  which you can fly to: its heat warms the hull, then eats it block by block, and nothing comes back
+  from its ground. Each world gets the light of its distance, planets cast shadows, and the moon can
+  hide the Sun for a moment. Solar panels give more near the Sun, less far from it and nothing in the
+  shade. Ships go up to 360 blocks a second far from any body.
+
+  The maps follow you up there. The minimap turns into a globe over small worlds and into a radar in
+  the open space, and warns you of the heat. The map has a System view, with the days to come on a
+  slider, the way to the body you click and the next good departure, and a globe you turn by hand.
+  You can lock a body from it. The map also keeps the land you saw, from one session to the next.
+
+  In the worlds with the pack Space, Rouille and Givre are on new orbits, and what was built in the
+  open space farther than 6 400 blocks from the Earth is out of reach.
+- Rockets are built of real parts. Twelve ship modules span several blocks: a heavy rocket engine five blocks wide and seven tall, a rocket engine, an ion drive, tank sections, a service section with the ship's battery, a capsule, a cockpit, a nose cone, swept wings, landing legs that fold and solar wings. The engines have a bell that turns, metal that glows, a long fire with its shocks, smoke that rolls over the ground and a light that reaches the land around. Their pumps run on the ship's power: no power, no thrust. Press comma to see the networks of a ship through its hull, with what it makes, uses and stores. The nozzles, thrusters, ergol tanks and landing gear of one block have new models too. The Sparrow is rebuilt with the modules, as a small lander. Try `/vehicle spawn albatross` and `/vehicle spawn kestrel`.
+- Ships go every way, and stop. The maneuvering ring and its slim one push a ship ahead, back, aside, up and down, in the air as in space: let go of everything and it holds still, hold Sprint near the ground and it comes down softly, upright. Batteries empty, a ring still pushes at a quarter. Every vehicle the game builds carries one now, the airship and the biplane too. The ship gantry shows how hard a plan pushes each of the six ways, the missing ones in red, and adds the ring it lacks in one click.
+- Connectors join a ship to a base, or to another ship. Come near, mouths face to face: they draw together, and H locks them. Both holds then show side by side: send a stack, a kind of item or everything, while power and ergol flow by themselves. At your base, pipes run from the connector to your chests and to the new accumulator, which fills a ship in a minute. The Pelican, a freighter with a hold and a belly connector, is built by the gantry or launched with /vehicle spawn pelican.
+- A new cockpit for ships: a wide canopy on thin pillars, and three live screens on the dashboard. They show how hard the ship pushes each way, its speed and course, its battery, its ergol and its hold. Near a connector or a docking port, the middle screen becomes a docking sight that tells which keys to press and how far is left, so you can dock without leaving your seat. The hotbar hides while you fly.
+- Ships carry cargo. Chests open aboard, even in flight, and the new cargo hold takes 108 stacks in its two bays. What you stow weighs a little, stays aboard when the world is saved, and comes out when the hold breaks.
+- The Pâle is walked all around with the same down everywhere, its horizon a stone's throw away: no
+  more of the ground tipping over at its corners. The first time a world is opened, what was built on
+  the old moon is moved to the new ground with its chests, its ships and who was there; what was only
+  dug in its rock is gone. A world opened by this version no longer opens in an older one.
+
+#### Touch
+
+- The touch controls are made for two thumbs. Strike, Use and Jump sit under the right thumb, each says what it does with what you hold (Break, Place, Guard, Eat, Trade…), and a thumb that slides from one of them aims. The view no longer drifts when a tap lands, two fingers zoom, a ring shows how far a bow is drawn or a block is broken, and the phone vibrates lightly. Drop throws one item, a long press the whole stack.
+- The screens are made for the fingers: in the inventory, Move sends a stack to the chest with one tap; the chat has Send, Close and quick replies; the phone keyboard opens only when you touch a text field, which stays in sight above it; a tap on the minimap opens the map. Settings > Controls shows the touch controls while you play with them: aim, look speed, size and opacity of the buttons, left-handed, vibration. On Android, the game fills the screen around the camera hole.
+- The joystick walks as fast as you push it, in every direction, and lets go of the sprint when you pull it back. You walk up a block without jumping (Settings > Controls), except in the jump games. A new setting aims at the blocks with the finger: you break and place where you touch. Weapons keep the crosshair, and so does everyone in the games against other players. Worlds have a rule for each: `/gamerule auto_stepping` and `/gamerule finger_aiming`.
+
+#### Ui
+
+- Piloting a ship looks better. The helm has its own field of view (Video → "Ship field of view",
+  78° at first), so a wide field of view on foot no longer shrinks the ship and stretches the sky;
+  the chase camera sits a little higher and looks down on the ship. The flight instruments are now
+  a ribbon at the foot of the screen (speed, the state of the flight and the weight, the battery,
+  the altitude) and a slim altitude tape at the right edge marking the ground, the clouds and the
+  edge of space. The detailed panel (engines, reference, climb, dampeners...) shows and hides with
+  `F9` (Controls → "Flight instruments (ship)").
+- The answer of `/locate` ends with a link, "Teleport there": open the chat and click it to go to the place at once, on ground to stand on. `/locate` of a biome of the caves now gives the coordinates of a gallery rather than a point in the rock.
+- Every text is in the game's pixel font, RustCraft Regular: in the game (the chat, the menus, the tooltips, the titles and the buttons), in the launcher, and on rustcraft.dev, the wiki, the account page, the network status and the admin.
+- The launcher and game are available in Brazilian Portuguese. Choose Português (Brasil) in the language settings or use your system language.
+- The official server carries an Official pill at the top of Multiplayer, and a server that cannot be joined says why in a pill. The closed hotbar sits in a frame of its own, the slots have a plain line all round, Delete and Remove are outlined in red, your name on the home screen is framed, and the pause menu centres the name of the world.
+- The pause menu shows the game mode and the state of the save in pills under the name of the world, and puts Save now beside Save and quit at its foot.
+- The detail pane of Multiplayer shows the state of a server in a pill, with the count of the players beside it. In Singleplayer, Rename, Configure and Delete stand side by side under Play, in a wider pane.
+- The game and the launcher share one look, Braise: dark brown grounds, orange for the one action that matters on a screen, cyan for the keyboard and gamepad focus, green only for states. Buttons are bevelled and rise under the cursor. The submenus have a flat ground instead of the dirt, the home screen a panorama darkened in brown, and the keys at the bottom of each screen sit in a bar. Replays moved to the corner of the home screen, beside Friends. The French texts say « tu » everywhere. In the launcher, What's new joins the Release notes tab, which shows a mark while a stable version is unread; the side bar gets a link to the wiki; the picture of Play tells how many players and games the official network has, and the big button shows the version it plays.
+- The labels of the buttons, tabs and segments are smaller, as in the rest of Braise: the wide buttons of the home screen stay a little larger, and Play and Join stand out above the buttons under them.
+- A first start shows the frame rate in the top-right corner. `F8` or Settings, Interface, FPS
+  counter still hide it.
+- `F11` fills the screen or leaves it, in game as in the menus, and the Video tab keeps the choice for
+  the next start. The key can be changed in Settings, Controls.
+- The chat completes every argument of every command. `/vehicle spawn` lists the vehicles you can launch, yours among them, and `/blueprint`, `/savemap`, `/sound`, `/deop`, `/pardon` and `/whitelist remove` list what the server holds. What follows a word is now what that word takes: `/gamerule combat` offers its two styles, `/vehicle list` asks for nothing more, `/track lay` goes stretch by stretch, and `/option` offers the choices of each rule of a mini-game. Numbers have suggestions too, in order.
+- The game wears the colours of its launcher: the RUSTCRAFT title is cut in a warm cream stone over a depth of rust, and the icon of the game, of the launcher and of the websites is a brazier block, a frame of riveted iron with embers glowing on top and through its sides.
+
+#### Web
+
+- The wiki has a new home page: a search box, the counts of what is in the game, and the main
+  paths. Every mini-game of the official server has its page (Bombercraft, the Chambers,
+  Overload, the Pit, the Red Line, Vertigo and the others), the creatures of the Abyss and of Bed
+  Wars are listed, and the search finds items, blocks, creatures, biomes, mini-games, commands and
+  the sections of the guides. The pages on accounts, saves and commands follow 0.28.
+- The browser game plays better on phones: added to the home screen (Share, then Add to Home Screen on an iPhone), play.rustcraft.dev opens full screen in landscape with the game's icon, keeps clear of the notch, and no longer zooms or scrolls under the fingers. Safari on iOS 26 and later runs it.
+- Signed in, the header of rustcraft.dev, the wiki and the status shows your skin's head instead of an empty frame. The Code page shows whether the checks of main pass, and leads to them. The admin's tabs are underlined in orange and its search field is sunk like the launcher's.
+- rustcraft.dev, the wiki, your account page, the network status and the browser game take the look of the launcher: warm browns, square bevelled buttons, the game's pixel font, one orange button per screen and cyan for the focus. The header carries the same tabs everywhere (The game, Wiki, Release notes, Code, Community), the state of the network and Download. The home page shows the latest version and the network right now; the wiki has its contents in a side bar with the search on top; your account page has a side bar of its own, like the launcher's. The media kit becomes the press kit, in Community.
+- The Code page of rustcraft.dev is rebuilt: the growth of the repository since its first commit, on a linear or a log scale, how fast it moves over the last day, week and month, its rank among well-known open-source projects and games with the next one to pass, a map of its folders and their growth week by week, and what it holds: tests, functions, packages, mini-games, textures, sounds and more.
+
+#### Website
+
+- Rustcraft lives at three addresses: `rustcraft.dev`, with the wiki at `rustcraft.dev/wiki/`
+  (which now also holds the documentation for modders, server hosts and contributors), your account
+  at `rustcraft.dev/account/` and the server status at `rustcraft.dev/status/`; the game in a
+  browser at `play.rustcraft.dev`; and `hub.rustcraft.dev`, with the web admin at
+  `hub.rustcraft.dev/admin/`. The old addresses (`wiki.`, `account.`, `status.`, `dev.` and
+  `admin.rustcraft.dev`, and `rustcraft.dev/play/`) lead to the new ones, and the wiki shows the
+  player guide under `/guides/` with the other guides.
+- rustcraft.dev has a simpler header: Game, Wiki, Changelog, Code and Community. Game is one page
+  for the whole of Rustcraft: what it is, the world from the surface down to the Abyss and up into
+  space, its creatures, then the ways to play together, the official server and its games, each
+  with its own page. News and the devlog give way to the Changelog. The header no longer has a
+  "Play in browser" link: the browser game stays one click away from the home page, the Game page
+  and the footer. The old addresses (`/world/`, `/network/`, `/news/`, `/devlog/`) lead to the new
+  pages.
+- `rustcraft.dev/code/` shows the codebase in numbers, live: lines by language and by folder,
+  commits, and their history day by day (`dev.rustcraft.dev/code/` leads there).
+  Beside it, `rustcraft.dev/repo/` shows the state of the repository on GitHub: the checks of
+  `main`, its latest commits, the open issues and pull requests, and the releases.
+
+#### World
+
+- Trains run. The track layer lays railway tracks that curve: right click sets the start, and each next one runs the track on to where you aim, the land dug, filled or bridged under it. Put a locomotive, coaches, a sleeping car and freight cars on it, or build your own block by block on bogies; cars that touch couple. Feed the boiler coal, sit at the helm and drive: the throttle has notches, switches are thrown from the cab, and a curve taken too fast throws the train off its rails, which the rule `derailing` prevents. Everybody walks from coach to coach while it runs. Operators have `/train spawn` and `/track lay`. The Codex has a guide to it all.
+- Furnaces, alembics, stills and beds work aboard the vehicles: cook on a boat, and sleep through the night in a train or a ship on its way. You do not come back to a bed aboard after a death.
+- Operators can lay railway tracks that curve and climb over the land, with `/track`: `/track lay 200 left 60 180 200 left 60 180` makes a loop. They are saved with the world and every player sees them. No train runs on them yet.
+- The caves are made anew. Their walls are rough rock in beds rather than smooth steps, and what
+  grows there has volume: spires and pillars of rock, sheaves of crystal in violet, azure and rose,
+  giant glowing mushrooms called Lumecaps, lantern vines, pools and shores baked by the lava. Two new
+  biomes lie over height 0, the limestone halls and the glow-worm grottoes (`/locate limestone_halls`,
+  `/locate glowworm_grottoes`), and the caves between the biomes have their own spires, roots and
+  patches of rock. Only the land that nobody explored yet gets the new caves.
+- New worlds have a round Earth. Walk, sail or fly straight ahead for 32 768 blocks and you are back
+  where you started, over land that goes on without a seam: down is always down, and only the
+  horizon bends. Eight great rocks, the Bounds, stand in the seas where nobody can cross. Worlds
+  made before stay flat, as they were.
+- The land of a new world covers a whole planet: plains, ranges, rivers, seas and caves go on all
+  the way round, with no edge to be seen. At eight places of the globe, far out in the deep sea,
+  stand the Bounds: pillars of basalt and obsidian that rise to a crown 360 blocks high. `/locate`
+  points the short way round. Worlds that exist keep their land as it was.
+
+### Fixes
+
+#### Admin
+
+- The Admin button of the account page opens the web admin logged in, instead of asking for the password again.
+
+#### Android
+
+- The game starts on the Pixel 10: it closed at once, as its graphics chip cannot draw the sky of the shaders. The world is drawn without the shaders there, and the Video settings say so.
+- The Android app starts again: it closed at once on every phone.
+
+#### Claude
+
+- Claude's players no longer drown on their way. In the water they swim at the surface instead of wading along the bottom, swim away from the Drowners instead of fighting them bare-handed, and never chase a Drowner back into the water; with no tree in sight they head for the wooded land the quickest to reach, the near coast before the far forest.
+- Undoing an edit of a `/claude` script while it runs no longer makes the undo of the script take back an edit you made before it.
+- The cost of `/claude` under the title of each thread, in the traces and in the bench is its real cost: each answer counts its own, where it counted again the cost of every answer before it in the same Claude Code (a session showed $1.99 for $0.44). `just claude-traces` recomputes the real cost of the traces written before.
+- With the window of the game hidden, `look` and `look_box` of `/claude` no longer wait and fail: past 10 seconds without a picture from the game, the world answers with a coarse sketch of its own, and tells Claude it is one.
+- A script, a wait or a proposal of `/claude` that lasts more than a minute is no longer cut off with "The operation timed out.": Claude Code now waits as long as the world may take to answer.
+- An agent of `/claude` at work when you leave the world is no longer lost: its task, where it was and what it cost are written in the world's memory (`claude/memory.md` tells it in the journal), Claude tells you when you come back and can take it up again where it stopped. The cost of an answer stopped midway, by you or by leaving, now counts too, estimated from its tokens.
+
+#### Electricity
+
+- Batteries near one another that face north each show their own charge, instead of all showing the bars of one of them; the same goes for breakers, open or closed, and for the ship plugs and shore sockets.
+
+#### Game
+
+- The game no longer closes at launch on macOS.
+
+#### Graphics
+
+- The target frame rate no longer makes the game flat and blurry for nothing. Where the graphics card
+  tells how long it takes to draw a frame (on Windows, Linux and most computers), the game now sees
+  whether the card or the processor holds the frames back: when the card has time to spare, it keeps
+  the picture as you chose it and lowers only the render distance, and only while that makes the
+  game faster. What was lowered of the picture comes back once the card has room again. A message
+  says the first time the game draws less to hold the target, and why; the note under Target frame
+  rate in the video settings says it too while it lasts.
+- High above the Earth, no black band hides the horizon any more, and the clouds show again when
+  they are turned off then back on in the video settings.
+- A graphics card that runs out of memory no longer closes the game without a word. When other
+  programs (a web browser, a 3D program, an AI model) leave little of it, the game says so in the
+  menus, and in a world it lowers the render distance before the card is full, then raises it again
+  once there is room. If the game has to close all the same, a window says why and what to do. F3
+  shows the memory the game uses on the card and what is left. On Windows and Linux, with a graphics
+  card that has its own memory.
+- With a render scale below 100 %, the picture no longer tilts and slides off the window on black
+  when you are far from the middle of a round world. The figure of the Workshop stays in its frame
+  there too.
+- The browser game shows the world again on computers whose graphics card gives a page only 16 textures per shader, such as Intel's on Linux: joining a server left a black page with the sound playing.
+
+#### Launcher
+
+- The report of a crash always shows the error that ended the game, even when the log goes on long
+  after it.
+- The launcher shows versions as the game does: `v0.28` for a release without a patch, `v0.27.1`
+  with one, and `v0.29-nightly.20261212` for a nightly, on the Play tab, the installations, the
+  patch notes, the downloads and its messages.
+
+#### Network
+
+- A change of your public address during a game (a new lease from your provider, another network)
+  no longer cuts you off: the server follows you to the new address and the game goes on.
+
+#### Pass
+
+- When a cut drops both sides of The Pass within 2 seconds of each other, the goals decide the game:
+  the last one dropped no longer wins by forfeit.
+
+#### Touch
+
+- With the touch controls, a tap on a villager, a horse or a boat talks to it or climbs on it instead of striking it, the joystick no longer sinks a ship when pushed too far, a weapon can guard, a shield in the other hand no longer stops an axe from felling a tree, and a tap while watching a game goes to the next player.
+
+#### Ui
+
+- On an AZERTY keyboard, `/` opens the chat again instead of Claude's drawer, which shares its key.
+
+#### Vehicles
+
+- Quitting the game aboard a ship, a boat or any other vehicle no longer leaves you behind: when you
+  come back, you are on its deck where you stood, or in the seat you sat in, at the helm if you were
+  flying it, wherever the vehicle went meanwhile.
+
+#### World
+
+- A player who falls or moves into a vehicle at rest is no longer thrown a hundred blocks away.
+- Gravity no longer turns over on Rouille and Givre. Their ground is now flat under your feet everywhere, as on the Pâle: walk straight on and you go around the planet and come back to where you left, with the same down all the way. Both are a little larger. What was built on the two planets in a world made before is not carried over, and a player or a ship left there is adrift in space: start a new world to enjoy them.
+
+### Balance
+
+#### Audio
+
+- The music is quieter: its slider now starts at 50%, which plays as loud as 15% did before. A volume
+  you had already set keeps sounding the same.
+
+#### World
+
+- The sky islets, the rounded rocks that floated above the clouds, are gone: the sky is clear to fly in. A world made before loses its own the first time it is opened, except those somebody built on, which stay as plain blocks without their pull. Meteoric iron is now found in space only: inside the Pâle, in the heart of Givre and in some rocks of the Éboulis.
+
+### Mods
+
+#### Mods
+
+- The warnings that a mod is slow go to the server's log only, no longer to the operators' chat.
+- A `planet` of a worldgen mod can have `sheets`: six flat squares of the map that make its ground,
+  walked around with the world's down everywhere. `terrain.place-on-ball` says where a column of them
+  is on the ball, so that a noise has no seam, and `was` carries what was built on the ball it was
+  before. Every `planet` gives both fields, `None` for a ball as before: a worldgen mod must be built
+  again.
+
+### Performance
+
+#### Launcher
+
+- The launcher installs and updates the game from Rustcraft's own download server, file by file: an update downloads only the files that changed since the versions you have, compressed, and the size shown under Install or Update is what it will really download. Versions you keep share their identical files on the disk. When that server cannot be reached, the launcher downloads the whole archive from GitHub as before.
+
 ## Rustcraft 0.28
 
 Released on 2026-12-12. Network protocol 191: it changed, a game and a server of an earlier version do not join this one.
@@ -807,84 +1224,6 @@ Season 1 of the official network starts on Monday 7 December, with The Descent a
 - Staging of the rounds of the official network: while the intro card shows, the camera flies half a turn about the arena (along the corridor in Trapline, from checkpoint to checkpoint in The Maze when its layout is near), and at the end it turns about the winner for 3 seconds, their name under them, before the results; the screen in black bands meanwhile, the jump key skips a shot. English and French texts. Mod API: client::set_camera_shot; the mini-game kit plays them from Settings::stage and Game::intro_shot.
 - Replay of the decisive moment: in The Cage and Firebrand the last blow (or the last 3 seconds) plays again at half speed before the turn about the winner, the camera turning about the ghosts of the players, their bodies hidden; a goal of The Pass replays in slow motion too, from the scorer (its players wait 7 seconds in their pens). Mod API: ghosts::record_last and ghosts::play_at_speed; the mini-game kit's Settings::replay_secs.
 
-## Rustcraft 0.25
-
-Released on 2026-12-03.
-
-Ten games on the official network, a waiting room and a ceremony for each round, groups and Game Night, progression with nothing to buy, and Le Brasier, the new lobby.
-
-### Changes
-
-- Mods: the behaviour of new content is Rust compiled to WebAssembly, run by the server (solo included) within a budget of time and memory, and swapped while it runs, keeping its state, when its .wasm is built again or on /reload. A mod hooks the right click on its blocks, the random ticks of any block, timers, commands and /locate, drives the creatures its pack defines, adds to the chunks of new worlds, and shows titles and plays sounds to the players. A mod that fails is disabled and the operators are told why; the game goes on. docs/MODS.md says how to write one; just build-mods builds them, just mod-dev at each save.
-- The Abyss, the game's pack: somewhere in each new world, 800 to 1100 blocks from the origin and away from water and the lair, the land opens on a shaft 400 blocks across, found with /locate abyss. Its first layer, the Rim, is a precipice: from an irregular lip of grass over a sheer wall of coloured beds of stone, fluted, mossy and hung with lianas, a single drop of about 120 blocks to the Veil, a sea of clouds from y -40 down to -90 that turns all white from inside. Out of it rise eleven leaning needles crowned with trees, some with a pool, the tallest, le Doigt, 26 blocks over the lip; three rivers wind to the lip and fall into the clouds as curtains of water, heard as a waterfall as you come near; flocks of birds wheel over the void. Those who went down before left their traces: the Bornes, nine menhirs of basalt around the lip, each with a glowing glyph; the Vire, a path cut in the wall that winds down to the Veil past posts and lanterns; and the broken Arch, a bridge from the wall to le Doigt, broken in the middle and hung with chains. Under the Veil the Hanging Woods, lit by the sky to the bottom, hang foliage, lianas and roots under four levels of giant ledges, joined by root bridges, with galleries that wind through the rock to chambers lit by living amber; at y -256 a lake on rootstone. Titles name the Rim and the Hanging Woods the first time a player enters them. A world saved with the first, sealed Abyss keeps its shaft, whose blocks become placeholders. A world begun with the earlier Abyss of tiers and ramps keeps the chunks already made, and the new ones follow the precipice; for some seeds the shaft also moves: the old one stays half-made and no longer lit from the sky, /locate abyss points to the new one, and where the new one overlaps land already explored, it stops at the chunks already made.
-- Protocol 65, save format 8: the creatures of the packs are sent and saved under their names, and a world keeps the state of each mod in mods/\<pack>.state.
-- Mod API 0.2.0 (mods must be rebuilt): a worldgen tells where it lowered the ground (surface), and the sky lights such a shaft down to its bottom even where its upper chunks are far; no animal is born in it. Mods read the lair of the Ember Mother (terrain::reserved) to keep away from it, and a gameplay mod reads the ground of the world from its init. A world whose packs dig under the bottom of the world has its floor lower: players and items fall out of it under the lowest of the pack's regions. Protocol 66: the answer to a join carries the sky wells.
-- Mod API 0.3.0, also: a worldgen may lay a veil in its well (veil: a top, a bottom and a number of birds, at most 256), which the players see as a sea of clouds over the columns the pack lowered under it, and as a white fog from inside. Protocol 84: the sky wells carry their veil.
-- A block of content may be heard: its ambience names a looping sound (data/sounds/\<sound>.ogg), played from the nearest chunks that hold such blocks, louder the nearer and the more of them (docs/CONTENT.md).
-- Alchemy: an alembic (glass, copper ingots and cobblestone) distils potions, burning a fuel as a furnace does. Fill a glass vial (three glass) at a source of water, distil it with a mushroom into the neutral base, then the base with an ingredient into a potion, 15 seconds each: an apple for healing, a raw glowfin for night vision (the world lights up around you), kelp for water breathing (your air no longer runs out), magma for fire resistance (fire, lava and magma no longer hurt), a feather for swiftness, a Gnawer fang (Gnawers now drop them) for strength, berries for regeneration. Moss makes a potion last twice as long, a crystal shard makes it a level stronger for half the time, once each.
-- Splash potions of poison (a cave vine), slowness (clay) and weakness (heather) are thrown like a throwing axe and burst where they land, on everyone within four blocks, less at the edge; the poison also hurts the creatures around. Each potion has a colour of its own, a drunk potion gives its vial back, the recipe view lists the distillations, and a bucket of milk still takes every effect away.
-- Machines run by a signal carried by copper wire (six from a copper ingot), laid on the ground: it carries a power from 0 to 15 that loses one at each block, climbs a block up or down, joins what lies beside it and glows brighter the more it carries. Sources: a lever, buttons of wood (longer) and of stone that spring back, a pressure plate pressed by players, mobs and items, and a daylight sensor that gives the light of the day, or, right-clicked, the dark of the night.
-- Components: a relay that gives full power again after a delay of 1 to 4 ticks (right click), forward only; an inverter; a signal gauge that compares the power behind it with that at its sides, or subtracts it (right click), and reads how full a chest behind it is. A signal lamp lights while powered. Doors, trapdoors and fence gates open and shut on a signal.
-- Rams push up to twelve blocks, in any of six directions, and carry players and mobs up as lifts; a grappling ram (a ram and rope) also pulls one back. Neither moves bedrock, obsidian, chests, furnaces or ejectors. The ejector throws out an item of its nine slots at each signal: it shoots arrows, pours water and lava buckets and fills empty ones.
-- The server simulates the signal tick by tick, with a ceiling of updates per tick so that no machine can freeze it; the state of the machines is saved with the world.
-- Rails (sixteen from six iron ingots and a stick) laid on whole blocks join the rails beside them by themselves: straight, turning a corner, or climbing to a rail a block higher. Powered rails (gold, a stick and copper wire, never curved) speed a minecart up while they receive the signal, passed on along a line of up to eight of them, and brake it to a stop without; powered, one starts a minecart standing against a block.
-- Minecarts (five iron ingots), put on a rail: they keep their speed from rail to rail, gather speed down a slope, slow down by themselves, run off the end of the rails and slide to a stop, and are pushed by the players who walk into them. Sit in one with a right click: the forward key pushes it the way you look, the sneak key gets you off. A minecart with a chest (a chest on a minecart) is opened by anyone with a right click and drops what it holds when broken; a minecart with a furnace takes a fuel with a right click and pushes itself away from you, and the minecarts ahead with it, twice as long as the fuel burns in a furnace. Minecarts roll in the loaded chunks and are saved with the world, their speed, chest and fuel included.
-- Protocol 71: the minecarts are mobs, and a rider tells the server whether it pushes its minecart.
-- Furniture to make a house your own: bedrolls of the sixteen colours (from wool of a colour and rope; the bedroll of older worlds is the red one, made from red wool), a table and chairs of each wood (a right click on a chair sits you down on it, sneaking stands you up), bookshelves (planks around three books of paper and leather), carpets of the sixteen colours (two wool, three carpets), and lanterns of the sixteen colours (a lantern and a dye), standing or hung under a block.
-- Flower pots (three fired bricks) hold a flower, a fern, a mushroom, a cactus or a sapling: a right click plants it, another takes it back. Item frames (sticks around wool) show any item put in them, turned by an eighth at each right click; broken, they drop it.
-- Original paintings of one block (sticks around paper) and of two blocks (two paintings): hung on a wall, a right click shows the next canvas of its size.
-- Banners of the sixteen colours (six wool and a stick), hung on a wall. Dyes of one colour laid around a banner at the crafting grid dye a pattern on it: a stripe at the top, the bottom, across or down the middle, a diagonal either way, a cross, a saltire, a border or a disc, up to six one over the other. A banner broken keeps its patterns.
-- The seas come alive in the chunks generated from now on: seagrass and tall kelp that sways on the sea floor, reefs of three colours (azure, rose and amber) in patches of the shallows, and shoals of Glintfins and Shoalbacks that swim about and dart away from you; caught, they give raw roach, perch or now and then a glowfin.
-- Wrecks of ships lie on the sea floor, broken and rotten. The chest in their stern holds some loot and a treasure map: held, it marks with a red cross on your maps where a chest is buried nearby, under two blocks of ground.
-- Three biomes in the deep caves of new worlds, under height 0: damp caves of moss, clay, hanging vines and pools, where the slow Mossback grazes; crystal caverns lined with geode stone and glowing crystal, guarded by Shardlings; and galleries of basalt floored with magma and lava pools, the hunting ground of the Slagcrawler, whose bite sets you burning. Magma burns who stands on it without sneaking.
-- New blocks to build with: the reefs, moss, basalt and polished basalt (four basalt), magma, geode stone, the glowing crystal (four crystal shards), and kelp, which also makes paper.
-- Villages that live: eight professions, the farmer, the smith and the cartographer joined by the fisher, the shepherd, the librarian, the healer and the mason, each tied to a workstation (compost bin, smithing bench, chart table, fish smoker, weaving loom, reading desk, remedy table, stone saw) that the houses of new villages are built with. Villagers gain experience as they trade and rise from Novice to Master, each level unlocking new offers; the trade screen shows the level and the locked offers. Two villagers have a child when a bed of their village is free, who takes the profession of a workstation lacking a villager: a village grows with the beds and the workstations you build in it. An order board by the well of every new village posts three orders a day (deliver goods, beat creatures, explore a place) for coins and reputation; /orders lists, takes and drops them, a right click on the board hands them in, and a better reputation brings bigger orders. Levels, reputation and orders are saved. Protocol 72.
-- A bestiary twice as large: six new hostiles, each with its own danger. In the deserts and on the beaches at night, the Dunelurker lies buried in the sand, silent, only its spines showing, and springs at who walks within three blocks; its sting poisons. In the jungles, the Snatchling runs at you for your food, snatches three of your first stack and flees faster than you walk: beat it to get it back. On the snows, the Rimeback keeps its distance and throws frost shards that slow you (a shield stops them). In the open sea, Brinefangs hunt in packs of two or three, each calling the others to its prey; their bite weakens. Below height 0 on gloomrock, the Gloomborer bores through natural rock to reach you when no way leads to you (masonry, planks and ores stop it), and the blind Hushstalker hears you through the rock unless you sneak, and strikes hard. Each has its model, its voice, its loot, its spawn egg and its page in the bestiary of the Codex. Protocol 73.
-- Enchanting grows to fifteen enchantments. New at the engraving table: Lure (a fishing rod: the fish bite 4 s sooner per level) and Angler's Luck (4 % more treasures per level), Respiration (a helmet: the air lasts twice, three times, four times as long), Cushioning (boots: a quarter less fall damage per level), Knockback (a sword, a spear or the mace: a blow throws the creature further) and Thorns (armour: a creature that strikes you is hurt back for each level, but never killed by them). Four rare ones are taught only by scrolls found in the crypts and the sanctuaries of the dungeons, each level spending a scroll: Life Steal (a sword or a spear gives back 15 % of each blow per level as health), Reaping (a hoe breaking a ripe crop reaps the ripe crops one or two blocks around it), Flame (a bow's arrows burn: 2 more damage to creatures, players set burning) and Plunder (a slain creature has a chance in three per level to drop its loot once more). The engraving table alone reaches level I: bookshelves around it, two blocks away on its level or the one above with nothing solid between, raise it to level II from 5 and III from 12, and a library of 20 makes each level a level cheaper. Protocol 74.
-- A tier beyond diamond: the Ember Mother now also leaves ten to twelve Mother's Embers when she falls, once per world. At an anvil, a diamond tool or piece of diamond armour with an ember beside it is tempered into its emberforged self for 5 levels, keeping its wear, its enchantments and its name: it mines, strikes and guards as diamond, lasts twice as long, is repaired with diamonds, and never burns. A whole suit of emberforged armour wards off half of what fire and lava leave. The emberforged gear glows ember red, in hand and worn. Items dropped in lava or fire now burn, but for the Mother's Ember, the Ember Heart and the emberforged gear, which float up out of the lava. New achievement: Tempered in Her Fire. Protocol 76.
-- Three great structures, rare and large, worth an expedition (about one 256-block area in 30 to 50 holds each, an area that holds one has no other dungeon): a temple buried in the desert sands, a fortress fallen on the mountains, three floors high, and a city sunk on the sea floor round a dome of glass that keeps its air, entered from below through a flooded passage. Each has its guards, a guardian, chests, and a vault of wardstone, which nothing breaks, whose chests are the richest of the world (the scrolls of the rare enchantments, diamonds, at times an ember like the Mother's), behind a vault door that only the signal of its puzzle opens. In the temple, four levers under four glyphs: the one under the sun opens it, the others shoot arrows; its corridor has pressure plates that fire ejectors and a pit of cactus. In the fortress, an item thrown into the niche beside the door weighs on its plate. In the city, four levers under four colours: the colour of the star of the plaza opens it, the others pour water. A lever inside each vault opens it from within. /locate temple, fortress and sunken_city find them (up to 4096 blocks), and the cartographer tells of the nearest one with his directions. A world saved before them has them only where it had generated nothing yet.
-- Their guardians: the Dunecaller, a masked priest of the sands, raises Dunelurkers beside it and leaves the Sunreaver, the hardest-hitting axe; the Iron Castellan, a knight of slate and iron, parries from behind its shield, bashes away and weakens who stands near and leaves the Castellan's Signet (carried, strength); the Tidecaller, a figure of coral, drags its preys to it with its undertow and leaves the Tide Pearl (carried, your air never runs out). Protocol 79.
-- A guardian in every dungeon: a fight between the common hostiles and the Ember Mother, its health in a bar at the top of the screen. In the hall of each ruin stands the Thornwarden, a hulk of stone grown over with brambles, whose thorns burst from the ground and slow and poison all who stand near. In the nave of each crypt, the Hollow King, a crowned husk whose touch weakens, steps out of the shadows behind who runs from it. In the hall of each sanctuary, the Obsidian Sentinel makes the ground erupt around it, throwing and burning who is close, and hurls embers from afar. Each keeps to its hall and heals there when you flee. Beaten, it never comes back to its dungeon, and leaves an item found nowhere else: the Thornblade, a sword whose every blow gives you a point of health back; the Gravedigger's Mattock, a pickaxe faster than diamond; the Ember Charm, which keeps you from burning while you carry it. Each has its model, its voice and its page in the Codex, and the structures guide tells of them. Protocol 77.
-- Logistics, for a base that works while you explore. The funnel (iron and a barrel) takes in the items lying on it and, one at a time, those of the chest, barrel, ejector, funnel or furnace output above it, and passes them on into the container it points to: down, or into the block it was placed against; a furnace below it gets what it smelts, one beside it its fuel. The conveyor (leather, iron and copper wire) carries the items, the creatures and the players on it. The harvester (cobblestone, an iron hoe and copper wire) reaps the ripe rye, carrots, potatoes and berries of the three cells in front of it at each signal, plants them again and puts the harvest in the container behind it. The signal stops a funnel or a conveyor. The ejector now plants the seeds and saplings it holds on the soil in front of it, and feeds an animal in front of it its food, which then wants a mate. The server moves at most 512 items a tick, and what the funnels hold is saved with the world.
-- Two chests side by side open as one large chest of 54 slots, drawn as one chest two blocks wide (a chest placed beside a chest alone that faces the same way, on its left or its right, joins it; a third beside them stays alone), and a Sort button at the top of the inventory gathers and lines up the stacks of the open chest, or of the backpack. Protocol 78.
-- The lid of a chest swings open when a player opens it, and shut when the last player who had it open closes it, walks away or leaves, as every player around sees; a large chest opens as one lid. Protocol 114.
-- /tp \<x> \<y> \<z> takes its author there, feet at y; ~ is where the player is, ~10 an offset. An operator's command.
-- A server can send a player to another server: /transfer \<player> \<host:port>, an operator's command, or any part of the server that fills PendingTransfers. The game follows it only in a session of the official network and only to the host the hub announced, showing "Changing servers..."; anywhere else the transfer is ignored. A transfer that fails brings the player back to the lobby once, then shows the error. Protocol 80.
-- The official server is listed first on the Multiplayer screen, like a saved server (a list saved before it is given it once; removed, it stays removed). Join enters the official network with the hub account (the Account dialog opens for a player not logged in): the game asks the hub where the lobby is, again while it starts, waits for it as for a hosted world ("Joining the official server..."), then joins it. A hub that is full, updating or cannot be reached is said on the error card, whose way back leads to the server list. The Account dialog shows the account's coins and wins on the official network.
-- Servers of the official network: --network-pack \<name> runs the mods of data/network/\<name>/ (built by just build-mods) beside those of the content's packs, and nowhere else; --ephemeral writes nothing, neither the world nor its players, who join with nothing; --world-type void makes a world with no terrain, only what the worldgen mods add. The rules of a world (pvp, hunger, mob_spawning, natural_regen, fall_damage, item_drops, daylight_cycle, weather), all on by default, are set by /gamerule \<rule> [true|false] and soon by the mods. A third game mode, adventure: survival that neither breaks nor places blocks. Protocol 81.
-- Moderation of the official network: an admin mutes an account on the web admin's new Network page, and the servers of the network refuse its chat within a minute ("You are muted on the official server"). /report \<player> \<reason>, open to every player on the official server, sends a report to the hub, which the admins read, resolve or act on from the same page, which also lists the lobbies and games running (kind, phase, players) and stops one. Every server takes 5 chat messages in 10 seconds from a player at most. The web admin's Worlds page and overview count the hosted worlds apart from the network's instances.
-- Mod API 0.3.0 (mods must be rebuilt): a mod hears the players join, leave, die (with the player who killed, by an arrow for now) and respawn, and the blocks they break and place; it reads a player's hub account and health, teleports, heals or kills, feeds, empties the inventory of, sets the game mode and the respawn point of a player; it reads and sets the rules of the world (as /gamerule); and a command of a mod can be open to every player, not the operators only.
-- A mod shows a side panel on the right of a player's screen (a title over up to 15 lines of 40 characters, sent only when it changes) and a line over the hotbar for a few seconds (client::set_sidebar, client::action_bar), for the scores and timers of the official network's games. Protocol 82.
-- The servers of the official network take only the players the hub sends: each start of a lobby or a game gets a netcode private key in its config, and the hub hands a short connect token, for one account and one server, with the lobby it gives (GET /v1/network) and with the places of the queue, which the server passes on with the transfer. A client without a token, or with another account's, is refused, and the packets of a connection are encrypted and authenticated. /transfer is refused on such a server; going back to the lobby after a failed transfer asks the hub again. Hosted worlds, dedicated servers and solo worlds are unchanged. Protocol 83.
-- The mods of the official network reach its hub (network::queue, to_lobby, set_phase, report, profile, games, without waiting in the tick): a lobby sends a player to a game, a game back to the lobby, and the server itself takes the place the hub gives, asking again while the game starts, and sends the player there with its token; a game tells the hub its phase and its results, once per round, and the mod hears the coins credited, the players' profiles and the catalogue of the games. Elsewhere these calls answer "unavailable". Mod API 0.3.0 still; the mods must be rebuilt.
-- The kit of the official network's mini-games (crates/minigame-kit, docs/MINIGAMES.md): a game says how its round starts, ticks, takes deaths, ends and ranks its players, and the kit runs the rest: a waiting room with a countdown once there are enough players, stopped when too few are left and shortened once full; teams; spectators for those out and those who come late; the side panel of each phase; the podium, the results sent to the hub once and the coins told to each player; then everyone back to the lobby. Its state is kept across a reload of the mod.
-- Combat between players: a left click on another player within reach is a blow the server judges, as on a creature (the weapon's damage and recharge, criticals, armour, a raised shield, the throw back, the wear), with half a second of invulnerability after each hit; the struck player flashes red, and the death screen names who slew you. Only while the rule pvp is on, and never between players a mod put in the same team (players::set_team, players::team, Mod API 0.3.0 still): the arrows of the players follow the same rule. A mod hears who killed a player by a blow. Protocol 85.
-- Breaking Ground (floor), the first game of the official network, 2 to 12 players: three floors of snow over the void, watched from a glass box above them. Each player starts on the top floor with a diamond shovel, in survival with no hunger, no blows, no fall damage and nothing dropped; after five seconds the snow crumbles a second after a player stood on it. Whoever falls below the last floor is out and watches from the box; the last one standing wins, the others ranked by the order they fell, and the side panel lists the players still in the game.
-- Parkour (course), a game of the official network for 1 to 16 players: a course of 33 jumps over the void, from a gold start to a gold finish through three light blue checkpoints, its four sections harder and harder (green, yellow, orange, red: wider gaps, single blocks, steps up and aside), every jump within the reach of a sprinting player. In adventure, with no blows, hunger, mob, drops nor fall damage; a fall takes the player back to the last checkpoint it reached, nobody is out. Its time runs over the hotbar, the live ranking (checkpoint, then time) in the side panel; a finisher stays free on the finish. The round ends once everyone finished, or after 5 minutes; the hub gets each finisher's time, the best one winning (2 coins to play, 5 to finish, 10 for the best time).
-- The lobby of the official network (data/network/lobby/): a floating island over the void, where every player arrives in adventure at the spawn, with no fight, hunger, mob, fall damage, drops nor weather, its coins, wins and rounds and the players of each game in the side panel. A portal per game (Breaking Ground north, Parkour east, Arena west), a frame of the game's colour at the end of a path of it: walking through it, or /play \<floor|course|arena>, asks the hub a place, once at a time, and tells how it went (sent, starting, full, failed). A fall off the island brings the player back to the spawn.
-- The Arena (arena), a game of the official network, 4 to 16 players in two teams, Red and Blue: a closed hall of stone over the void, the same seen from either end, with a base of each team's colour at its ends and pillars to take cover behind. Each player appears in its base with an iron sword, a bow, 32 arrows and a suit of iron armour (shift-click to wear it), in adventure: no block broken or placed, no hunger, nothing dropped, and the players of a team do not hurt each other. A death is not the end: it scores an elimination for the killer's team, the player waits five seconds in its team's glass room over the hall, then goes back to its base armed again. The first team to 20 eliminations wins, or the best score after five minutes (equal scores are a draw, which no one wins); a team whose players all left loses. The side panel shows the time left, both scores, the best players and your own eliminations and deaths; the action bar the time left, or the wait before going back.
-- Replica (replica, Réplique in French), a game of the official network for 1 to 8 players, as good at two as at eight: five rounds of copying a model of coloured wool, block for block, on your own grey pad. Each round shows the model for five seconds, then gives you its wool and one more of each colour, in survival, for 15 seconds and a second and a half per block; a perfect copy ends your round at once with two points per second left, any other scores its accuracy (the right blocks over those of the model and those too many), and once a copy is perfect the others have 15 seconds at most. Twenty models, four to each round so that a game never shows the same one twice, harder at each round, from a Flower of seven blocks to a Castle of thirty-nine, their names translated in the titles; the side panel shows the time and everyone's accuracy and score live, the action bar what each block did. A block put off your pad comes back to your hand, a block broken elsewhere comes back in place. Alone, /start starts it at once, as practice that wins nothing. The lobby's portal to it stands south, in yellow; /play replica. The game shows the side panel's title and the waiting room's in the player's language when it is a key of the language files.
-- The Wall (wall, Le Mur in French), a game of the official network for 1 to 8 players: walls of orange and blue blocks sweep a platform over the void, one wave after another, faster and faster, from 3.3 to 6.7 blocks a second; find the hole in each. A wall that catches you pushes you ahead of it, and off the end of the platform. The holes get harder: a wide doorway, a narrow one, a low gap under which you get down into a trench dug for it, a high gap over a yellow step laid for it, small holes one block wide, a hole that slides; and every fourth wave a named trap, about every 30 to 60 seconds: the Portcullis (its doorway closes to the half under the blue lintel as it comes), the Double Blade (two walls in quick succession) and the Bellows (two walls from both ends at once, which crush whoever is caught between them). Two players stand side by side on a platform nine blocks wide and play three rounds, each won by the one left on it (two win the game, the time survived breaks a tie); more play three rounds on a wider platform, ranked by their time on it; alone, one endless round counts the walls passed, as practice. The action bar warns of each wall and names its trap, titles count down each round and tell who won it, sounds mark each wall, push and fall, and the side panel shows the round, the wall, its speed and everyone's wins and time. Those out watch from a glass gallery. The lobby's portal to it stands south beside Replica's, in orange; /play wall.
-- Breaking Ground becomes Collapse (floor, Effondrement in French), 2 to 12 players: three rounds on the three floors of snow, which still crumble under your feet, each round with a second hazard drawn in turn: patches of the floor that turn yellow, orange, red and fall, walls of orange and blue that sweep a floor and push ahead whoever misses their gap, or a rain of embers that burns, throws and digs a hole where the red mark showed. Each round also has a modifier, announced as it starts: low gravity (you jump higher) or rocket shovels (a right click launches you up and toward the block you aim at, every three seconds); never the same twice in a row. The top floor collapses a third of the way through a round and the next one at two thirds, red five seconds before. Two players play a duel of rounds of 90 seconds, more a free-for-all of 120: every second up is a point and the last one up wins 30 more, so a close second still counts. Titles open and close each round, the side panel shows the round, its time left, the hazard, the modifier and everyone's points and floor in colour, and each player hears its own falls, burns and wins. Its card names the goal and the rules as a round opens, the bar at the top shows the time left and everyone's points, and the results the points of the game. The lobby's portal to it now stands north beside Firebrand's; /play floor.
-- Firebrand (firebrand, Brûlot in French), a game of the official network for 2 to 4 players: a duel of bows on a field split by a line of void that nobody can cross. Each round you get a bow and no arrow; two arrows wait on the gold pad at the centre, a single hit puts you out, and an arrow that misses can be picked up where it stuck, or comes back to the pad after four seconds when it is lost. After fifteen seconds the border closes in a ring every eight seconds, red three seconds before, and the action bar warns of it. Two players are Braise (orange) against Givre (cyan) in a best of five, first to three rounds; four play two against two on the same halves; three play each for themselves on three sectors. Titles count the rounds and tell who won them, the side panel shows the score, the round, the arrows on the pad and in hand and the border, the shooter hears its hit, and those out watch from a glass gallery. Its card names the goal and the rules as a round opens, the bar at the top shows the time and the rounds won by Braise and Givre, red while the border closes in, and the results the rounds won. The lobby's portal to it stands north, in magenta; /play firebrand. The hub's catalogue lists it, and the network runs a lobby and one of each of the six games at once by default (HUB_NETWORK_MAX_RUNNING 7).
-- The hub runs a lobby and one instance of each of the five games of the network at once by default (HUB_NETWORK_MAX_RUNNING 6, was 4).
-- The waiting room of the official network's games: /start says a player is ready (again takes it back), and once every player waiting is ready the round starts 3 seconds later, even with fewer than the game's minimum, as long as there is one per team, and two for a game of two or more: two friends play the Arena one against one. A panel on the right of the screen, in place of the side panel, shows the game, the players with a mark for those ready, how many are, and the countdown, with Ready (also a key, G by default, in Controls) and Back to lobby buttons, which the pause menu has too (client::set_waiting_room). Protocol 87; the mods must be rebuilt.
-- The second batch of the mod API, for the next mini-games (Mod API 0.3.0 still; the mods must be rebuilt): a mod launches a player (players::launch, at most 50 blocks a second), gives and clears status effects (players::add_effect, clear_effects), with a new one, jump boost (half a block higher a jump per level, and as much further a fall unhurt); hands out items of its own whose right clicks it gets in place of what they do (registry::on_use_item, use_item, the aimed block with it), with a cooldown shown on the recharge gauge under the reticle (players::set_cooldown); plays a sound to one player alone (client::play_sound_for, with a pitch); keeps a player's building inside boxes (players::set_build_zones: the server refuses a block broken or placed outside, and the client predicts the same, with no flicker); fills and copies boxes of blocks (world::fill, world::copy, 32 768 cells a box), reads the item of a block (content::item_of); teleports a player facing a way (players::teleport_facing); fills and selects the slots of the hotbar (players::set_slot, select_slot). The side panel and the action bar take colour tags ({ember}Braise{/} 3 - 2 {frost}Givre: ember, gold, frost, green, red, grey, white), and titles, the action bar and chat lines may be keys of the language files with {0} parameters, translated by each client (client::show_title_lang, action_bar_lang, players::tell_lang). Protocol 92.
-- The ceremony of a round of the official network's games, for every game of the kit: a card opens it for 5 seconds with the game's name, its goal and its rules beside the icons of their items, then 3, 2, 1, struck like a hammer, higher each time, and GO!; a bar at the top of the screen shows the clock, red as it runs out, the scores of the players or of the teams each in its colour, yours lit, and the objective; then the results, the cursor free, give the verdict, the standings with each one's score (survival, time, checkpoints, kills), the shards credited (the network's coins, now called shards everywhere a player sees them), and Play again or Back to lobby (keyboard and mouse, also /again). Those who choose Play again stay in the instance, which waits again with them ready, the map put back (Breaking Ground's snow), and takes players from the queue; the others go back to the lobby. The hub counts the results of each round. English and French texts for Breaking Ground, Parkour, the Arena, Replica (its plots cleared to play again) and The Wall (its platform laid again) (client::set_round_intro, set_round_hud, set_round_results). Protocol 93; the mods must be rebuilt.
-- Groups on the official network, so that friends play together with one action: /party invite \<name> (the invite lasts a minute; the invited player sees it in the chat and over the hotbar), /party accept, /party leave, /party kick \<name> and /party list. The inviter leads; when the leader leaves, the oldest member leads; 8 players at most. When the leader takes a portal or /play, the whole group goes to the same instance at once, never split, a new one starting when none has room for everyone; members in a round stay and are told, and the leader is told who did not follow. A member who takes a portal alone is told to ask the leader or leave the group. The group lives in the hub: it outlives the moves from the lobby to the games and back, Play again keeps it together, a member back from a game joins the lobby of the group, and it ends once one player is left or a member has been away for 5 minutes. In the lobby, a panel at the top left shows the members, the leader and where each is (lobby, game, offline), and the invites waiting. Protocol 94.
-- Game Night (La Soirée), the tournament of a group in one command: the leader types /night (or /soiree) in the lobby, and the group plays 5 games in a row, drawn among those that take as many players as it has (all duels at two), then a finale between the first two. No one else does anything: the hub takes the group from one game to the next. Each game's placements become points (100 for the first, 50 for the last, those between spread evenly), worth more and more: ×1 for the first two games, ×1.5 for the next two, ×2 for the fifth. Between two games, after a few seconds of the game's own results, the standings show for about 30 s in each player's colours (Braise and Givre at two) with the vote for the next game among three, the click of a button or /night vote \<n>; a tie is drawn; once everyone voted it goes on in 5 s, or at once when everyone clicks Ready (/start). The finale is Firebrand, or the best duel there is until Firebrand is out; its winner wins the night, shown on a podium, and wears the Game Night crown for a week, a glyph before its name in the chat and in the group's panel. Play again is off inside a night; a member who drops leaves the night to the others; the leader may end it with /night stop. Shards are credited for each game as usual. Protocol 96.
-- Ghosts of the races: a game of the official network records the way of its players and plays it again to chosen players as a translucent player of the runner's skin, tinted with its colour, with no collision and no shadow, "Ghost: Alice" over it, in step with the race clock (about 6 bytes a tick, 22 KB for a 3-minute run). The hub keeps the best run of each player on each course of a game with its ghost, and gives a player's best or the course record back to any instance of the game, so a race against a friend's ghost works while the friend is away. In Parkour, each finished run is recorded, the best kept, and at the next start each player races the best ghost of another player (its own when alone), reading its gap at each checkpoint (+1.2 s). Mod API (0.3.0 still; the mods must be rebuilt): the interface ghosts (record_start, record_stop, info, time_near, play, stop, forget), network::save_ghost and load_ghost with their answers ghost_saved and ghost_loaded; the mini-game kit has them as Host methods and words the gap (ghost::gap). Protocol 97.
-- The Front (front, Le Front in French), a game of the official network for 2 to 8 players: Braise against Givre on a square of ground over the void, each side starting with its half. Right click throws your ball (an ember ball for Braise, a frost ball for Givre) in an arc where you look: it paints the ground where it lands, melting the frost into ember or putting the ember out into frost. Your own colour speeds you up, the other's slows you down; a ball that hits a player of the other side knocks them back, nothing more, so you can lose every fight and still win the map. The side with more ground when the 3 minutes are up wins: two players play the best of three rounds, three to eight two teams in one round (an outnumbered side throws faster). A side 10 points behind hears its front is in peril, and the ground taken in the last 30 seconds counts double (yellow and white). Its portal stands east in the lobby, beside Parkour's (/play front); the hub runs one more instance (HUB_NETWORK_MAX_RUNNING 8). A mod reads the way a player looks (players::look; the mods must be rebuilt).
-- The Maze (Le Dédale in French) replaces Parkour, on the same pack (course) and portal: 12 layouts, one a month (January's, February's...), each with four sections where you pick your line: the normal one, wide platforms of the section's colour winding far aside, or the expert one, single purple blocks with longer gaps straight ahead, harder but faster. Every jump of both lines is checked within a sprinting jump's reach. Medals at the finish, in a title, the chat and the results: bronze, silver (the normal lines' pace), gold and ember (the maker's time, the expert lines all the way); the side panel shows their times. Your ghost and your friends' are kept per layout (a run of one month is no ghost on another): at two you race each other's best and read the gap at each checkpoint. A race of three or more has gates: once the first ones passed a checkpoint (one at least out at the first, two left for the end), those still behind are out and watch from the box.
-- Progression on the official network, with nothing to buy: every round gives experience (taking part, the placement, a finish, a win) towards a Braise level, on a gentle curve, which shows before each name (♦7) over the players and in the group's panel. The results of a round show the level and its bar filling up, where the experience came from, a flourish and a sound at each level passed, and the shards counting up. Trophies, bronze, silver and gold for each game, for the Game Night and for the network (a first round, six different games, levels 10 and 25, a duo challenge, 100 rounds), unlock from the rounds and are told in a toast. Three challenges a day for each player (play, win, a game of the day, a feat in one game) and one of the week for two members of a group give experience and shards. The profile (key J in the lobby, or /profile) shows the level, the shards, the rounds and wins, the Game Night crown, the challenges, the trophies by game and the records by game. English and French texts. Mod API (0.3.0 still; the network's packs must be rebuilt): network::report_stats reports the stats of a round with its results, which the mini-game kit takes from Game::stats. Protocol 100, hub migration 0012.
-- Le Brasier, the new lobby of the official network: an archipelago of basalt islands floating over a sea of clouds, held at the blue hour. You arrive on the gold block of the Grand Foyer, facing its giant forge, whose flame grows through five stages with the rounds played on the network this week; beside it the host of Game Night starts one for your group with a right click, and a board waits for the daily challenges. Les Quais, lantern-lit piers, lead to a ring of twelve islets, one per mode: each open one has its portal (walk through it, or /play, alone or with your group as before), a beacon of its colour and a host whose right click shows the mode's card, its goal and what it is at two and at six, with your best in the chat. A jump pad on each islet throws you to the next. Around the Foyer stand the Hall of Records, the Workshop, the Fisher's Pontoon and the Trial Forge, coming soon, and along its cliffs hides La Voie du Vertige, a parkour with twelve embers to find, counted in the side panel while the lobby runs. Braise on one side, basalt and embers; Givre on the other, snow and ice. English and French.
-- Mod API 0.3.0, also (mods must be rebuilt): a mod takes the right clicks on the mobs of a kind (registry.on-use-mob, use-mob), in place of what the click does; sets the time of day (world.set-time-of-day); starts a Game Night for a player's group (network.start-night); and reads the rounds of each game of the last 7 days in the catalogue (rounds-week).
-- The Pass (pass, La Passe in French), the flagship duel of the official network, 2 to 8 players: Braise and Givre each hold a base across a corridor of void, with a goal at the back of each, a hole ringed with gold. Build a bridge of your wool to the other base and drop into its goal to score; your own goal counts nothing. Each goal shows a big title (GOAL! Ann scores · Braise 3 - 2 Givre) with a sound, puts everyone in the glass pen over their base for 4 seconds while the last 3 seconds of the point play again as ghosts in each side's colour, then clears the bridges and starts the next point from the bases, with a fresh stack of wool, a sword, a bow and 3 arrows. Blocks only go in the corridor (the bases and the gold keystone in the middle are protected); a fall into the void or a death waits 2 seconds in your pen. The first side to 5 goals wins, or the side with more after 10 minutes. Two players play 1v1, three to eight two teams. Its islet opens in the lobby, on the side of Givre beside Arena's, with its host (/play pass); the hub runs one more instance (HUB_NETWORK_MAX_RUNNING 9). Its trophies: Bridge Builder (a win), Hat Trick (3 goals in a round), Master of the Pass (10 wins); and a challenge of the day, to score goals.
-- The Cage (arena, La Cage in French) replaces the Arena, 2 to 8 players: a square floor over the void ringed by a low rim, a base at each end with five pedestals, and a gold centre. Before each round everyone chooses a kit by standing on its pedestal for 6 seconds: blade (an iron sword and swift feet), bow (a bow, 16 arrows, a wooden sword), frost (right click the snowball to slow those in front), ember (right click the ember to dash ahead, burning those near) or shield (a shield and a chestplate, and blows that count twice). Every hit you take knocks you back farther than the last (your % shows in the bar at the top): a few stay within the rim, many fly over it. A fall off the cage or a death puts you out of the round, to the gallery; the last side standing wins the round, or the side that holds the centre alone for 8 seconds (its bar in the action bar). Two players play a duel, the best of 7 rounds; an even count from four two teams, an odd count each for themselves, first to 3 rounds.
-- Saved maps and boss bars, for the bosses of the official network's games. An operator saves a box of the world with /savemap \<name> \<x1> \<y1> \<z1> \<x2> \<y2> \<z2> (~ for where you stand), written as a small text file (saved_maps/\<name>.ron: a palette, runs of cells, and marks such as where the players come in and the boss stands) that a pack keeps in its maps folder; the pack lays it in the world, turned a quarter at a time, the chunks not yet loaded getting it as they load, and puts it back as saved before a round, rewriting only what changed. A mod shows the bar of a boss at the top of the screen to all the players or to one, under the bar of the round: its title in each player's language, its gauge, in the Braise's ember, the Givre's frost or white, and the music of the bosses if it asks. Mod API (0.3.0 still; the mods must be rebuilt): the interface maps (info, place, reset, bounds, mark, pending, forget), client::set_boss_bar, mobs::health and mobs::position; the mini-game kit has Arena (lay a saved map, put it back, its marks) and BossFight (a boss followed by its bar until it is beaten). Protocol 102.
-- Rail Rush (rail, Rail Rush in French too), a game of the official network for 1 to 8 players: minecart races over three circuits of rails in the sky, the Dawn Line, the Gorge and the Ember Run. You board a minecart held at the gold start; at GO hold forward, and the powered rails speed you up. Each circuit has two forks, a lime signal beside each: look toward the signal as you come and the switch turns your way onto its shortcut, shorter but over a gap that opens and closes on a cycle; the signal turns yellow before the gap goes and red while it is gone, and taking it then drops you into the void, back to the last station on a new minecart. Alone, you ride the three circuits against your own best ghost, kept by the hub. Two players duel: one rides, then the other against the first one's ghost, the faster takes the circuit, two circuits win. Three to eight ride a grand prix, everyone on their own lane at once, with points by place (10, 8, 6, 5...). Its portal stands on its islet of Le Brasier (/play rail); the hub runs one more instance (HUB_NETWORK_MAX_RUNNING 9). Mod API 0.3.0, also (mods must be rebuilt): world.set-rail lays a rail of a given shape, and mobs.ride seats a player on a minecart, a boat or its steed.
-- Trapline (trapline, Traquenard in French), a game of the official network for 2 to 8 players: runners cross a corridor of eight traps over the void while a trapper fires them from a gallery above, behind glass, by pressing the stone button in front of each trap. A pit opens its floor, a gust throws you off the corridor, a gate closes the way and pushes you back, flames burn whoever stands on them (jump!). Each trap shows it is coming for half a second, then recharges for a few seconds after it fires: its lights, on a post across the corridor and over its button, turn red, yellow in the last second, and green once ready, so the runners learn to read the trapper. A caught runner starts again from the last checkpoint. Two players duel over four rounds, the roles swapping each round, and the lower total time wins; three to eight hunt, one trapper against the others, and the first to cross traps the next round (points for the finishers by place, and for the trapper's catches). Its portal stands on its islet of Le Brasier (/play trapline); the hub runs one more instance (HUB_NETWORK_MAX_RUNNING 10).
-
 ## Older versions
 
-24 older versions, back to 0.1: [`docs/releases/`](docs/releases/README.md).
+25 older versions, back to 0.1: [`docs/releases/`](docs/releases/README.md).
