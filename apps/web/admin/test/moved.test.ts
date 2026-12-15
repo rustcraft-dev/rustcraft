@@ -1,0 +1,21 @@
+// The old addresses of the admin's pages still open them (src/lib/moved.ts).
+import { expect, test } from 'bun:test';
+import { MOVED, movedTo } from '../src/lib/moved.ts';
+
+test('an old address keeps its path and its query when it redirects', () => {
+	for (const [from, to] of MOVED) {
+		expect(movedTo(from)).toBe(to);
+		expect(movedTo(`${from}/a/b?days=7`)).toBe(`${to}/a/b?days=7`);
+	}
+});
+
+test('a page that did not move is not redirected', () => {
+	for (const [, to] of MOVED) expect(movedTo(to)).toBeNull();
+	expect(movedTo('/players/4')).toBeNull();
+	// a name that only starts like an old one
+	expect(movedTo('/logs')).toBeNull();
+});
+
+test('no old address redirects to another old address', () => {
+	for (const [, to] of MOVED) expect(MOVED.some(([from]) => to === from || to.startsWith(`${from}/`))).toBe(false);
+});

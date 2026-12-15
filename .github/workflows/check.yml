@@ -568,6 +568,9 @@ jobs:
     - name: Type-check the web admin
       run: bun run check:admin
 
+    - name: Test the web admin
+      run: bun run test:admin
+
     - name: Build the web admin
       run: bun run build:admin
 

@@ -16,6 +16,7 @@
 		"check:account": "cd account && bun run check",
 		"check:admin": "cd admin && bun run check",
 		"check:status": "cd status && bun run check",
+		"test:admin": "cd admin && bun run test",
 		"dev:site": "cd site && bun run dev",
 		"dev:wiki": "cd wiki && bun run dev",
 		"dev:account": "cd account && bun run dev",
