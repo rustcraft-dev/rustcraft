@@ -130,6 +130,10 @@ pub struct Forge {
     releases: Mutex<HashMap<String, Kept>>,
 }
 
+/// The Forge did not answer.
+#[derive(Debug)]
+struct Silent;
+
 impl Forge {
     pub fn new(url: Option<String>) -> Self {
         let client = reqwest::Client::builder()
@@ -155,36 +159,45 @@ impl Forge {
     }
 
     /// `path` under `v1/`: its bytes, and whether its `.sig` holds; none when the Forge does not
-    /// hold it or did not answer.
-    async fn manifest(&self, path: &str) -> Option<(Vec<u8>, bool)> {
-        let url = format!("{}/v1/{path}", self.url.as_ref()?);
-        let bytes = self.download(&url).await?;
-        let signed = match self.download(&format!("{url}.sig")).await {
-            Some(signature) => verify(&self.key, path, &bytes, &signature),
-            None => false,
+    /// hold it, and an error when it did not answer.
+    async fn manifest(&self, path: &str) -> Result<Option<(Vec<u8>, bool)>, Silent> {
+        let Some(base) = self.url.as_ref() else {
+            return Err(Silent);
         };
-        Some((bytes, signed))
+        let url = format!("{base}/v1/{path}");
+        let Some(bytes) = self.download(&url).await? else {
+            return Ok(None);
+        };
+        let signed = match self.download(&format!("{url}.sig")).await {
+            Ok(Some(signature)) => verify(&self.key, path, &bytes, &signature),
+            _ => false,
+        };
+        Ok(Some((bytes, signed)))
     }
 
-    async fn download(&self, url: &str) -> Option<Vec<u8>> {
+    /// The bytes at `url`; none when the Forge answered without them (a 404: an empty Forge
+    /// answers so), an error when it did not answer at all.
+    async fn download(&self, url: &str) -> Result<Option<Vec<u8>>, Silent> {
         let response = self
             .client
             .get(url)
             .send()
             .await
             .inspect_err(|error| tracing::debug!(%error, url, "the Forge did not answer"))
-            .ok()?;
+            .map_err(|_| Silent)?;
         if !response.status().is_success() {
-            return None;
+            return Ok(None);
         }
         if response
             .content_length()
             .is_some_and(|length| length > MAX_MANIFEST as u64)
         {
-            return None;
+            return Ok(None);
         }
-        let bytes = response.bytes().await.ok()?;
-        (bytes.len() <= MAX_MANIFEST).then(|| bytes.to_vec())
+        let Ok(bytes) = response.bytes().await else {
+            return Err(Silent);
+        };
+        Ok((bytes.len() <= MAX_MANIFEST).then(|| bytes.to_vec()))
     }
 
     /// The release `version`, read once and kept: a release never changes. One whose signature
@@ -193,7 +206,11 @@ impl Forge {
         if let Some(kept) = self.releases.lock().await.get(version) {
             return Some(kept.clone());
         }
-        let (bytes, signed) = self.manifest(&format!("releases/{version}.json")).await?;
+        let (bytes, signed) = self
+            .manifest(&format!("releases/{version}.json"))
+            .await
+            .ok()
+            .flatten()?;
         let release: ReleaseJson = serde_json::from_slice(&bytes).ok()?;
         let kept = release.kept()?;
         if signed {
@@ -216,11 +233,14 @@ impl Forge {
         }
         let mut releases: Vec<ReleaseView> = Vec::new();
         for name in CHANNELS {
-            let Some((bytes, signed)) = self.manifest(&format!("channels/{name}.json")).await
-            else {
+            let Ok(read) = self.manifest(&format!("channels/{name}.json")).await else {
                 continue;
             };
+            // it answered, if only that it holds no such channel yet
             view.reachable = true;
+            let Some((bytes, signed)) = read else {
+                continue;
+            };
             let Ok(channel) = serde_json::from_slice::<ChannelJson>(&bytes) else {
                 continue;
             };
@@ -542,5 +562,19 @@ mod tests {
         let view = Forge::new(None).look(0).await;
         assert!(!view.reachable);
         assert!(view.channels.is_empty());
+    }
+
+    #[tokio::test]
+    async fn an_empty_forge_is_reachable_and_a_silent_one_is_not() {
+        // a server that holds nothing: every path is a 404, as the Forge before its first release
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let empty = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, axum::Router::new()).await });
+        let view = Forge::new(Some(empty)).look(0).await;
+        assert!(view.reachable);
+        assert!(view.channels.is_empty());
+        // nothing listens on the discard port
+        let view = Forge::new(Some("http://127.0.0.1:9".into())).look(0).await;
+        assert!(!view.reachable);
     }
 }
