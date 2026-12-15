@@ -250,6 +250,10 @@ pub struct ServerOptions {
     /// mod (`/locate <place>`), looking into it: the bench's world of a content pack
     /// (`bench::spawn_at_rim`).
     pub spawn_at_rim: Option<String>,
+    /// The world is the showground of the vehicles of the bench (`vehicles::showground`): its
+    /// ground, its vehicles and its train are put in it as it starts, and a new player spawns
+    /// before them.
+    pub vehicle_showground: bool,
     /// A solo server started before its player chose to play (`shared::ServerPark`): once
     /// loaded, it waits to be claimed before writing anything or ticking, and stops if it is
     /// discarded instead.
@@ -590,6 +594,7 @@ fn run_with(
     mods.mark_events(&mut app.world_mut().resource_mut::<ServerWorldMap>().mod_events);
     app.insert_resource(mods);
     let spawn_at_rim = options.spawn_at_rim.clone();
+    let vehicle_showground = options.vehicle_showground;
     app.insert_resource(options);
 
     // Before the first player joins, who is sent the sky wells of the worldgen mods
@@ -616,6 +621,12 @@ fn run_with(
     app.insert_resource(LoadedGenerator(generator));
     if let Some(place) = spawn_at_rim {
         crate::bench::spawn_at_rim(&mut app, &place);
+    }
+    if vehicle_showground {
+        let (yaw, pitch) = crate::vehicles::showground::build(
+            &mut app.world_mut().resource_mut::<ServerWorldMap>(),
+        );
+        crate::bench::turn_new_players(&mut app, yaw, pitch);
     }
 
     // Prepared in the menus: nothing is written before the player chose to play this world

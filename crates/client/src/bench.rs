@@ -8,7 +8,8 @@
 //!
 //! The bench plays the worlds of the content's packs too (the Abyss): each opened is a new world
 //! of a random seed with the pack's mods last built, its player in Creative at the rim of the
-//! pack's place (`server::bench`, `world:<pack>`).
+//! pack's place (`server::bench`, `world:<pack>`). And a world of its own, needing no mod: every
+//! vehicle of the game on a flat field ([`BENCH_VEHICLES`]).
 
 use std::path::{Path, PathBuf};
 // the times of files, which are std's type on every target (web_time's on the desktop)
@@ -40,6 +41,9 @@ pub const BENCH_LOBBY: &str = "lobby";
 /// The start of the id of a world of the bench, before the name of a pack of the content
 /// (`world:abyss`), as the server knows it (`server::bench::BENCH_WORLD_PREFIX`).
 pub const BENCH_WORLD_PREFIX: &str = "world:";
+/// The world of the vehicles on the bench: every vehicle of the game on a showground, which runs
+/// no mod (`server::bench::BENCH_VEHICLES`).
+pub const BENCH_VEHICLES: &str = "vehicles";
 /// The pack of the content's base game, which is no world of the bench.
 const BASE_PACK: &str = "rustcraft";
 /// The file `just mod-dev` writes beside a pack's mods after each build (`tools/dev/mod-dev.sh`):
@@ -193,6 +197,19 @@ fn bench_entry(assets: &Path, id: &str) -> Option<BenchGame> {
     })
 }
 
+/// The test worlds of the bench, which need nothing of the data folder: the vehicles'.
+pub fn bench_test_worlds() -> Vec<BenchGame> {
+    vec![BenchGame {
+        id: BENCH_VEHICLES.to_string(),
+        built: None,
+    }]
+}
+
+/// Whether the bench entry `id` runs mods, built before it opens: all but the test worlds.
+pub fn needs_mods(id: &str) -> bool {
+    id != BENCH_VEHICLES
+}
+
 /// Whether the bench is offered: the data folder is a checkout's, with the sources of a game or
 /// of a pack of the content. A release folder has none.
 pub fn bench_available(assets: &Path) -> bool {
@@ -200,10 +217,11 @@ pub fn bench_available(assets: &Path) -> bool {
 }
 
 /// The name of the game `id` in the language of the game (`<id>.name`, `bench.world.<pack>` for
-/// a world), else its id.
+/// a world, `bench.vehicles` for the vehicles'), else its id.
 pub fn game_name(id: &str) -> String {
     let key = match world_pack(id) {
         Some(pack) => format!("bench.world.{pack}"),
+        None if id == BENCH_VEHICLES => "bench.vehicles".to_string(),
         None => format!("{id}.name"),
     };
     let name = tr(&key);

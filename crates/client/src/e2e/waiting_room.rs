@@ -101,6 +101,7 @@ fn spawn(name: &str, pack: PathBuf, ops: &[&str], clock: server::ServerClock) ->
         clock,
         bench: false,
         spawn_at_rim: None,
+        vehicle_showground: false,
         park: None,
         habitants: false,
     };

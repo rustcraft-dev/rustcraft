@@ -23,6 +23,7 @@ pub mod physics;
 pub mod ram;
 pub mod save;
 pub mod ships;
+pub mod showground;
 
 pub use broadcast::{broadcast_vehicles_system, VehicleViews};
 pub use physics::{vehicle_physics_system, VehiclePhysics};

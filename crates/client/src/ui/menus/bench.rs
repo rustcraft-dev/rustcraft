@@ -1,7 +1,7 @@
 //! The Bench screen (`crate::bench`): in a category each, the games of the official network this
-//! computer can play and the worlds of the packs of the content, each a button that opens it. A
-//! game or a world whose mods are not built is built first (`tools/dev/build-mods.sh --dev`), in a
-//! thread, then opened.
+//! computer can play, the worlds of the packs of the content and the test worlds, each a button
+//! that opens it. A game or a world whose mods are not built is built first
+//! (`tools/dev/build-mods.sh --dev`), in a thread, then opened.
 
 use std::path::Path;
 use std::thread::JoinHandle;
@@ -18,7 +18,8 @@ use shared::GameFolderPaths;
 use super::background::menu_background;
 use super::{text, MenuState};
 use crate::bench::{
-    bench_games, bench_worlds, built_at, game_name, pack_name, start_bench, BenchGame, BenchSession,
+    bench_games, bench_test_worlds, bench_worlds, built_at, game_name, needs_mods, pack_name,
+    start_bench, BenchGame, BenchSession,
 };
 use crate::i18n::{tr, trf};
 use crate::network::session::SessionEnd;
@@ -45,9 +46,13 @@ pub struct BenchBuild {
     build: Option<JoinHandle<bool>>,
 }
 
-/// The label of the button of `game`: its name, and when its mod was built, or that it is not.
+/// The label of the button of `game`: its name, and when its mod was built, or that it is not;
+/// its name alone when it runs no mod.
 pub fn game_label(game: &BenchGame, now: SystemTime) -> String {
     let name = game_name(&game.id);
+    if !needs_mods(&game.id) {
+        return name;
+    }
     match game.built {
         Some(built) => {
             let minutes = now.duration_since(built).unwrap_or_default().as_secs() / 60;
@@ -70,11 +75,12 @@ pub fn bench_menu_plugin(app: &mut App) {
 }
 
 /// The categories of the screen, each its title and its entries: the games of the network (the
-/// lobby first), then the worlds of the packs. A category with none is left out.
+/// lobby first), the worlds of the packs, then the test worlds. A category with none is left out.
 pub fn categories(assets: &Path) -> Vec<(&'static str, Vec<BenchGame>)> {
     [
         ("bench.network", bench_games(assets)),
         ("bench.worlds", bench_worlds(assets)),
+        ("bench.test_worlds", bench_test_worlds()),
     ]
     .into_iter()
     .filter(|(_, entries)| !entries.is_empty())
@@ -190,8 +196,8 @@ fn bench_setup(paths: Res<GameFolderPaths>, assets: Res<AssetServer>, mut comman
     ));
 }
 
-/// Opens the game of the button activated, once its mod is built: at once when it is, else
-/// after a build started now. Nothing while a build runs.
+/// Opens the game of the button activated, once its mod is built: at once when it is or when it
+/// runs none, else after a build started now. Nothing while a build runs.
 #[allow(clippy::too_many_arguments)]
 fn open_game(
     activate: On<Activate>,
@@ -210,7 +216,7 @@ fn open_game(
     if building.is_some() {
         return;
     }
-    if built_at(&paths.assets_folder_path, game).is_some() {
+    if !needs_mods(game) || built_at(&paths.assets_folder_path, game).is_some() {
         start_bench(game, &mut selected, &mut commands, &mut state, &mut menu);
         return;
     }
@@ -340,7 +346,19 @@ mod tests {
     #[test]
     fn the_games_and_the_worlds_have_a_category_each() {
         let assets = tempfile::tempdir().unwrap();
-        assert!(categories(assets.path()).is_empty());
+        let entries = |title: &str| -> Option<Vec<String>> {
+            let (_, entries) = categories(assets.path())
+                .into_iter()
+                .find(|(shown, _)| *shown == title)?;
+            Some(entries.into_iter().map(|entry| entry.id).collect())
+        };
+        // the test worlds need nothing of the data folder
+        assert_eq!(entries("bench.network"), None);
+        assert_eq!(entries("bench.worlds"), None);
+        assert_eq!(
+            entries("bench.test_worlds"),
+            Some(vec![crate::bench::BENCH_VEHICLES.to_string()])
+        );
         for file in [
             "content/abyss/mod/Cargo.toml",
             "network/lobby/mod/Cargo.toml",
@@ -349,20 +367,27 @@ mod tests {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, "").unwrap();
         }
-        let titles: Vec<(&str, Vec<String>)> = categories(assets.path())
-            .into_iter()
-            .map(|(title, entries)| (title, entries.into_iter().map(|e| e.id).collect()))
-            .collect();
+        assert_eq!(entries("bench.network"), Some(vec!["lobby".to_string()]));
         assert_eq!(
-            titles,
-            [
-                ("bench.network", vec!["lobby".to_string()]),
-                ("bench.worlds", vec!["world:abyss".to_string()]),
-            ]
+            entries("bench.worlds"),
+            Some(vec!["world:abyss".to_string()])
         );
         std::fs::remove_dir_all(assets.path().join("network")).unwrap();
-        let titles: Vec<&str> = categories(assets.path()).iter().map(|c| c.0).collect();
-        assert_eq!(titles, ["bench.worlds"]);
+        assert_eq!(entries("bench.network"), None);
+        assert!(entries("bench.worlds").is_some());
+    }
+
+    /// The bug caught: the world of the vehicles, which runs no mod, offered to be built, or
+    /// shown as not built.
+    #[test]
+    fn the_world_of_the_vehicles_opens_without_a_build() {
+        let vehicles = &bench_test_worlds()[0];
+        assert!(!needs_mods(&vehicles.id));
+        assert_eq!(
+            game_label(vehicles, SystemTime::now()),
+            game_name(&vehicles.id)
+        );
+        assert!(needs_mods("world:abyss") && needs_mods("lobby"));
     }
 
     #[test]

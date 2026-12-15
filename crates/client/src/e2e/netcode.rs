@@ -106,6 +106,7 @@ fn spawn_server(clock: server::ServerClock) -> SocketAddr {
         clock,
         bench: false,
         spawn_at_rim: None,
+        vehicle_showground: false,
         park: None,
         habitants: false,
     };

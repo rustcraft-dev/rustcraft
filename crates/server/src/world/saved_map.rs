@@ -184,21 +184,31 @@ impl SavedMap {
     /// `MAP_CELLS` cells. A block is kept without its breaking, a chest without what it holds.
     pub fn capture(chunks: &ChunkMap, a: IVec3, b: IVec3) -> Result<Self, String> {
         let (min, max) = (a.min(b), a.max(b));
-        let size = max - min + IVec3::ONE;
+        Self::from_fn(max - min + IVec3::ONE, |local| {
+            let pos = min + local;
+            if !chunks.is_chunk_loaded(global_block_to_chunk_pos(&pos)) {
+                return Err(format!("the block {pos} is not loaded"));
+            }
+            Ok(chunks.get_block(pos).map(|block| kept(*block)))
+        })
+    }
+
+    /// The map of a box of `size` whose cell at `local` from its lowest corner is `cell(local)`
+    /// (none for air), or why it cannot be: the first error of `cell`, or a box of more than
+    /// `MAP_CELLS` cells.
+    pub fn from_fn(
+        size: IVec3,
+        mut cell: impl FnMut(IVec3) -> Result<Option<BlockData>, String>,
+    ) -> Result<Self, String> {
         volume(size).ok_or_else(|| format!("the box holds more than {MAP_CELLS} cells"))?;
         let mut palette: Vec<BlockData> = Vec::new();
         let mut cells = Vec::new();
         for y in 0..size.y {
             for z in 0..size.z {
                 for x in 0..size.x {
-                    let pos = min + IVec3::new(x, y, z);
-                    if !chunks.is_chunk_loaded(global_block_to_chunk_pos(&pos)) {
-                        return Err(format!("the block {pos} is not loaded"));
-                    }
-                    let cell = match chunks.get_block(pos) {
+                    let number = match cell(IVec3::new(x, y, z))? {
                         None => 0,
                         Some(block) => {
-                            let block = kept(*block);
                             let at = match palette.iter().position(|known| *known == block) {
                                 Some(at) => at,
                                 None => {
@@ -209,7 +219,7 @@ impl SavedMap {
                             at as u16 + 1
                         }
                     };
-                    cells.push(cell);
+                    cells.push(number);
                 }
             }
         }

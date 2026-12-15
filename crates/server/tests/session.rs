@@ -4905,6 +4905,7 @@ impl TestServer {
             clock: Default::default(),
             bench: false,
             spawn_at_rim: None,
+            vehicle_showground: false,
             park: None,
             habitants: false,
         };

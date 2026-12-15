@@ -573,10 +573,40 @@ pub fn run(
     paths: GameFolderPaths,
     game: &str,
 ) -> Result<(), String> {
+    if game == BENCH_VEHICLES {
+        return run_vehicles_world(socket, config, paths);
+    }
     match game.strip_prefix(BENCH_WORLD_PREFIX) {
         Some(pack) => run_pack_world(socket, config, paths, pack),
         None => run_with_status(socket, None, config, paths, game),
     }
+}
+
+/// The id of the world of the vehicles on the bench: every vehicle of the game on a showground
+/// (`vehicles::showground`). The client knows it too (`client::bench::BENCH_VEHICLES`).
+pub const BENCH_VEHICLES: &str = "vehicles";
+
+/// Runs a new world of the bench with every vehicle of the game on `socket` until it stops: a
+/// showground in the Void (`vehicles::showground`), never saved, its players in Creative,
+/// without the mods of the content's packs, which have nothing to do there.
+fn run_vehicles_world(
+    socket: UdpSocket,
+    mut config: GameServerConfig,
+    paths: GameFolderPaths,
+) -> Result<(), String> {
+    info!("The bench opens a new world of the vehicles");
+    config.world_name = BENCH_WORLD.to_string();
+    config.new_world = NewWorldSettings {
+        game_mode: Some(GameMode::Creative),
+        ..bench_world()
+    };
+    config.mods = ModSource::Off;
+    let options = ServerOptions {
+        ephemeral: true,
+        vehicle_showground: true,
+        ..ServerOptions::default()
+    };
+    init_with_options(socket, None, config, paths, None, options)
 }
 
 /// The start of the id of a world of the bench, before the name of a pack of the content
@@ -748,7 +778,12 @@ pub fn spawn_at_rim(app: &mut App, place: &str) {
     info!("The players spawn at the rim of {place}, at {stand}, its centre at {centre}");
     let (yaw, pitch) = look_to(stand.xz(), centre);
     world.resource_mut::<ServerWorldMap>().spawn = standing_on(stand.x, stand.y, stand.z);
-    world.insert_resource(RimLook {
+    turn_new_players(app, yaw, pitch);
+}
+
+/// Has each player of the world of `app` turned to `yaw` and `pitch` once it plays.
+pub fn turn_new_players(app: &mut App, yaw: f32, pitch: f32) {
+    app.world_mut().insert_resource(RimLook {
         yaw,
         pitch,
         turned: Default::default(),

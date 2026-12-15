@@ -60,6 +60,7 @@ fn start_server_of(world_name: &str, seed: u32) -> (tempfile::TempDir, SocketAdd
         clock: Default::default(),
         bench: false,
         spawn_at_rim: None,
+        vehicle_showground: false,
         park: None,
         habitants: false,
     };

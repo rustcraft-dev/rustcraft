@@ -151,14 +151,7 @@ pub fn run(
                 return format!("Another vehicle is in the way of the {name}: turn away from it");
             }
             vehicle.sky_anchor = sky_anchor;
-            // a station, which no one steers, stays where it is put
-            vehicle.anchored = !shared::vehicles::parts::parts_of(vehicle.blocks())
-                .iter()
-                .any(|part| part.kind == PartKind::Helm);
-            // a prefab is launched ready to go, its fuel, its ergol and its batteries full
-            vehicle.fuel = shared::vehicles::fuel::MAX_FUEL;
-            vehicle.set_ergol(shared::vehicles::ergol::capacity(&vehicle));
-            charge_batteries(&mut vehicle);
+            make_ready(&mut vehicle);
             let count = vehicle.len();
             world_map.chunks.vehicles_mut().insert(id, vehicle);
             format!("Launched the {name} ({count} blocks)")
@@ -277,6 +270,17 @@ fn nearest(chunks: &ChunkMap, at: Vec3) -> Option<(VehicleId, &Vehicle)> {
         .filter(|(distance, ..)| *distance <= NEAREST_REACH)
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, id, vehicle)| (id, vehicle))
+}
+
+/// Makes a vehicle launched from a blueprint ready to go: its fuel, its ergol and its batteries
+/// full, and a station, which no one steers, anchored where it is put.
+pub(crate) fn make_ready(vehicle: &mut Vehicle) {
+    vehicle.anchored = !shared::vehicles::parts::parts_of(vehicle.blocks())
+        .iter()
+        .any(|part| part.kind == PartKind::Helm);
+    vehicle.fuel = shared::vehicles::fuel::MAX_FUEL;
+    vehicle.set_ergol(shared::vehicles::ergol::capacity(vehicle));
+    charge_batteries(vehicle);
 }
 
 /// Fills the batteries of `vehicle`.

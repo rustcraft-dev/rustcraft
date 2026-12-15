@@ -117,7 +117,7 @@ struct Args {
     #[arg(
         long,
         value_name = "GAME",
-        help = "Opens a game of the official network on the bench, without the hub: the network pack GAME (games/GAME, data/network/GAME in a release), whose mod is swapped in at each build (docs/MINIGAMES.md, \"The bench\"); or, for a pack of the content (abyss), a new world of it, in Creative at the rim of its place"
+        help = "Opens a game of the official network on the bench, without the hub: the network pack GAME (games/GAME, data/network/GAME in a release), whose mod is swapped in at each build (docs/MINIGAMES.md, \"The bench\"); or, for a pack of the content (abyss), a new world of it, in Creative at the rim of its place; or, for vehicles, every vehicle of the game on a flat field"
     )]
     bench: Option<String>,
 

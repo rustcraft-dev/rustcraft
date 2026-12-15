@@ -119,29 +119,7 @@ pub fn run(world_map: &mut ServerWorldMap, author: u64, command: TrackCommand) -
     let globes = world_map.chunks.globes().clone();
     let tracks = world_map.chunks.tracks_mut();
     match command {
-        TrackCommand::Lay { bare, stretches } => {
-            // all of them, or none
-            let mut laid = tracks.clone();
-            let start = start(&mut laid, &globes, feet, look);
-            match lay(&mut laid, &globes, start, &stretches) {
-                Ok(answer) => {
-                    if !bare {
-                        let before: HashSet<Section> = tracks.sections().copied().collect();
-                        let new: Vec<Section> = laid
-                            .sections()
-                            .filter(|s| !before.contains(s))
-                            .copied()
-                            .collect();
-                        for section in new {
-                            laid.set_built(section, false);
-                        }
-                    }
-                    *tracks = laid;
-                    answer
-                }
-                Err(err) => err,
-            }
-        }
+        TrackCommand::Lay { bare, stretches } => lay_from(world_map, feet, look, bare, &stretches),
         TrackCommand::Lift => {
             let nearest = tracks
                 .sections()
@@ -226,6 +204,40 @@ fn start(tracks: &mut Tracks, globes: &Globes, feet: Vec3, look: Vec3) -> TrackE
         along: Quat::from_rotation_y(turn) * Vec3::NEG_Z,
     };
     tracks.end_at(point, globes)
+}
+
+/// Lays `stretches` from `feet`, the way of `look`, with their bed unless `bare`, as `/track lay`
+/// does for a player standing there: what was laid, or why nothing was.
+pub fn lay_from(
+    world_map: &mut ServerWorldMap,
+    feet: Vec3,
+    look: Vec3,
+    bare: bool,
+    stretches: &[Stretch],
+) -> String {
+    let globes = world_map.chunks.globes().clone();
+    let tracks = world_map.chunks.tracks_mut();
+    // all of them, or none
+    let mut laid = tracks.clone();
+    let start = start(&mut laid, &globes, feet, look);
+    match lay(&mut laid, &globes, start, stretches) {
+        Ok(answer) => {
+            if !bare {
+                let before: HashSet<Section> = tracks.sections().copied().collect();
+                let new: Vec<Section> = laid
+                    .sections()
+                    .filter(|s| !before.contains(s))
+                    .copied()
+                    .collect();
+                for section in new {
+                    laid.set_built(section, false);
+                }
+            }
+            *tracks = laid;
+            answer
+        }
+        Err(err) => err,
+    }
 }
 
 /// Lays `stretches` from `end` on: what was laid, or why it cannot be.
