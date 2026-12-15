@@ -10,6 +10,7 @@
 	import { bytes } from '#lib/api/machine.ts';
 	import { forgeApi, type ForgeChannel, type ForgePage, type ForgeRelease } from '#lib/api/forge.ts';
 	import { shipApi, type ShipPlayers } from '#lib/api/ship.ts';
+	import { releaseKey } from '#lib/forge.ts';
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import LiveFeed from '#lib/components/LiveFeed.svelte';
 	import { fullTime, sinceNow, when } from '#lib/format.ts';
@@ -225,7 +226,7 @@
 						</tr>
 					</thead>
 					<tbody>
-						{#each rows as release (release.version)}
+						{#each rows as release (releaseKey(release))}
 							{@const action = rowAction(release)}
 							<tr>
 								<th scope="row" class="strong">{release.version}</th>
