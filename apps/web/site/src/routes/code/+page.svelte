@@ -72,6 +72,13 @@
 	const times = $derived(data && base ? Math.round(data.totals.lines / base.lines) : null);
 	const restart = $derived(daily.find((d) => d.date >= BASE_DAY && d.commits > 0)?.date ?? null);
 	const million = $derived(restart ? (daily.find((d) => d.date >= restart && d.lines >= 1e6)?.date ?? null) : null);
+	// The curve starts two months before the restart: where the work started from, then its pace
+	const LEAD_DAYS = 61;
+	const recent = $derived.by(() => {
+		if (!restart) return daily;
+		const from = new Date(Date.parse(`${restart}T12:00:00Z`) - LEAD_DAYS * 86_400_000).toISOString().slice(0, 10);
+		return daily.filter((d) => d.date >= from);
+	});
 	const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
 
 	// How fast it moves
@@ -237,12 +244,12 @@
 			</h2>
 			{#if base && restart}
 				<p class="lede">
-					For two years Rustcraft was a {en(base.lines)}-line prototype. Work started again on {dname(restart)}{#if million},
+					Work started again on {dname(restart)}, from a {en(base.lines)}-line prototype{#if million},
 						and {daysBetween(restart, million)} days later it crossed a million lines{/if}. Today: {en(data.totals.files)} files and
 					{en(data.totals.commits)} commits.
 				</p>
 			{/if}
-			<GrowthChart {daily} {log} {restart} quietLines={base?.lines ?? 0} />
+			<GrowthChart daily={recent} {log} {restart} />
 		</div>
 		<div class="wrap counters">
 			<div><b>{en(data.totals.lines)}</b><span>lines</span></div>

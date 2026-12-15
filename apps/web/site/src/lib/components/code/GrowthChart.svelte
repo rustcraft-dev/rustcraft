@@ -1,6 +1,7 @@
 <!--
-	The lines of the repository at the end of each day since the first commit, on a linear or a
-	log scale, with the restart of the work shaded and the day under the pointer.
+	The lines of the repository at the end of each day it is given (the page gives it from two months
+	before the restart of the work), on a linear or a log scale, with the restart shaded and the day
+	under the pointer.
 -->
 <script lang="ts">
 	import { en, short, type Day } from '#lib/codebase.ts';
@@ -8,15 +9,12 @@
 	let {
 		daily,
 		log = false,
-		restart = null,
-		quietLines = 0
+		restart = null
 	}: {
 		daily: Day[];
 		log?: boolean;
 		/** The day the work started again, shaded to the end. */
 		restart?: string | null;
-		/** The size of the code before it, written on the flat part. */
-		quietLines?: number;
 	} = $props();
 
 	const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -62,19 +60,19 @@
 		for (let v = 0; v < top; v += nice) out.push(v);
 		return out;
 	});
-	// A label on each January, and on the month of the restart
+	// A label on the first of each month (each January over more than a year of days)
 	const years = $derived.by(() => {
 		if (!daily.length) return [] as { t: number; text: string }[];
 		const out: { t: number; text: string }[] = [];
-		const first = new Date(t0).getUTCFullYear();
-		for (let y = first + 1; y <= new Date(t1).getUTCFullYear(); y++) {
-			out.push({ t: Date.UTC(y, 0, 1), text: String(y) });
-		}
-		if (restart) {
-			const r = new Date(time(restart));
-			const m = Date.UTC(r.getUTCFullYear(), r.getUTCMonth(), 1);
-			if (out.every((o) => Math.abs(o.t - m) > 60 * 86_400_000)) {
-				out.push({ t: m, text: `${MON[r.getUTCMonth()]} ${r.getUTCFullYear()}` });
+		const a = new Date(t0);
+		const months = t1 - t0 < 400 * 86_400_000;
+		for (let y = a.getUTCFullYear(), m = a.getUTCMonth() + 1; Date.UTC(y, m, 1) <= t1; m++) {
+			if (m === 12) {
+				y++;
+				m = 0;
+			}
+			if (months || m === 0) {
+				out.push({ t: Date.UTC(y, m, 1), text: months && m ? MON[m] : String(y) });
 			}
 		}
 		return out;
@@ -82,7 +80,7 @@
 	const last = $derived(daily[daily.length - 1]);
 	const label = $derived(
 		last
-			? `The lines of the repository from ${dname(daily[0].date)} (${en(daily[0].lines)}) to ${dname(last.date)} (${en(last.lines)})${restart ? `; flat until ${dname(restart)}, then steep` : ''}.`
+			? `The lines of the repository from ${dname(daily[0].date)} (${en(daily[0].lines)}) to ${dname(last.date)} (${en(last.lines)})${restart ? `; the work started again on ${dname(restart)}` : ''}.`
 			: 'The lines of the repository over time.'
 	);
 
@@ -124,11 +122,6 @@
 				<rect x={xr} y={pad.t} width={Math.max(0, X(t1) - xr)} height={height - pad.t - pad.b} class="restart" />
 				{#if width > 560}
 					<text x={xr - 8} y={pad.t + 18} text-anchor="end" class="mark">work restarts →</text>
-				{/if}
-				{#if quietLines && width > 420}
-					<text x={pad.l + (xr - pad.l) * 0.35} y={Y(quietLines) - 14} class="note"
-						>{short(quietLines)} lines, two quiet years</text
-					>
 				{/if}
 			{/if}
 			<path d="{line}L{X(t1)},{height - pad.b}L{pad.l},{height - pad.b}Z" fill="url(#growth-fill)" />
@@ -177,10 +170,6 @@
 	}
 	.mark {
 		fill: var(--warn);
-		font-size: 13px;
-	}
-	.note {
-		fill: var(--fg-2);
 		font-size: 13px;
 	}
 	.curve {
