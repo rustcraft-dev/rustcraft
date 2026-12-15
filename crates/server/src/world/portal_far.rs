@@ -2,14 +2,22 @@
 //! once as they are fired (`shared::world::portal_far::trace`), they fly for a while, the
 //! chunks of their end are made meanwhile, and they land: their portal opens there, or near
 //! (`portal_far::snap`), or they are refused, and their shooter is told.
+//!
+//! While a player's scope is open (section 6), the chunks around where it looks are made, kept
+//! and sent to it (`FarShots::aim`, `ChunkReach::aiming`), and a far shot lands on the face picked
+//! in it when that is near the end of the server's own trace (`FarTrace::picked`).
 
 use bevy::prelude::*;
 use shared::messages::PlayerId;
 use shared::players::blocks::PortalShot;
 use shared::players::Player;
-use shared::world::portal_far::{self, FarEnd, FarLeg, FarRefusal, FarTrace, Sight};
-use shared::world::{ChunkMap, ChunkReach, PortalColor, Portals, TerrainNoises};
+use shared::world::portal_far::{self, FarEnd, FarLeg, FarRefusal, FarTrace, ScopePick, Sight};
+use shared::world::{
+    world_position_to_chunk_position, ChunkMap, ChunkReach, PortalColor, Portals, TerrainNoises,
+    SCOPE_RADIUS,
+};
 use shared::WORLD_TICK_RATIO;
+use std::collections::HashMap;
 
 use crate::init::RealtimeTick;
 use crate::world::data::ServerWorldMap;
@@ -41,10 +49,24 @@ pub struct Outcome {
     pub refused: Option<FarRefusal>,
 }
 
+/// The least time between two moves of where a player's scope looks to another chunk, in
+/// real-time ticks: each one walks the chunks of its client again, and makes those around.
+pub const AIM_INTERVAL_TICKS: u64 = 15;
+
+/// Where the scope of a player looks.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Aim {
+    chunk: IVec3,
+    /// The real-time tick it came to that chunk at.
+    since: u64,
+}
+
 /// The far shots flying, and those fired and ended since they were last sent.
 #[derive(Debug, Default)]
 pub struct FarShots {
     pending: Vec<Pending>,
+    /// Where the scope of each player that has it open looks: one place a player.
+    aims: HashMap<PlayerId, Aim>,
     pub fired: Vec<Fired>,
     pub outcomes: Vec<Outcome>,
 }
@@ -127,14 +149,50 @@ impl FarShots {
     }
 
     /// The chunks around the ends of the shots flying, which are made and kept until they land
-    /// (`portal_far::END_REACH`).
+    /// (`portal_far::END_REACH`), and around where the scopes open look (`SCOPE_RADIUS`), while
+    /// they do.
     pub fn reaches(&self, chunks: &ChunkMap) -> Vec<ChunkReach> {
         let none = Portals::default();
-        self.pending
+        let ends = self
+            .pending
             .iter()
             .filter_map(|pending| pending.end.as_ref().ok())
-            .map(|end| ChunkReach::on(chunks.globes(), end.chunk(), portal_far::END_REACH, &none))
+            .map(|end| (end.chunk(), portal_far::END_REACH));
+        let aims = self.aims.values().map(|aim| (aim.chunk, SCOPE_RADIUS));
+        ends.chain(aims)
+            .map(|(chunk, radius)| ChunkReach::on(chunks.globes(), chunk, radius, &none))
             .collect()
+    }
+
+    /// Notes where the scope of `player` looks at the real-time tick `now`, from one of its
+    /// inputs: `None` once it closed. It goes to another chunk no sooner than
+    /// `AIM_INTERVAL_TICKS` after it came to the last one; a point that is no number is ignored.
+    pub fn aim(&mut self, player: PlayerId, at: Option<Vec3>, now: u64) {
+        let Some(at) = at else {
+            self.aims.remove(&player);
+            return;
+        };
+        if !at.is_finite() {
+            return;
+        }
+        let chunk = world_position_to_chunk_position(at);
+        match self.aims.get(&player) {
+            Some(aim) if aim.chunk == chunk => {}
+            Some(aim) if now < aim.since + AIM_INTERVAL_TICKS => {}
+            _ => {
+                self.aims.insert(player, Aim { chunk, since: now });
+            }
+        }
+    }
+
+    /// The chunk the scope of `player` looks at, if it is open (`ChunkReach::aiming`).
+    pub fn aim_of(&self, player: PlayerId) -> Option<IVec3> {
+        self.aims.get(&player).map(|aim| aim.chunk)
+    }
+
+    /// Forgets the scopes of the players not `present` any more.
+    pub fn forget_aims(&mut self, present: impl Fn(PlayerId) -> bool) {
+        self.aims.retain(|player, _| present(*player));
     }
 
     /// Whether a shot of `shooter` flies.
@@ -147,14 +205,15 @@ impl FarShots {
 }
 
 /// Fires the far shot `shot` of `shooter` (`PortalShot::far`), traced in `chunks` at the time
-/// of the planets `time`, over the ground `terrain` makes, at the real-time tick `now`: says
-/// whether it flies, which one that meets nothing does not.
+/// of the planets `time`, over the ground `terrain` makes, at the real-time tick `now`, to land on
+/// the face `pick` its scope picked if that is near the end of the trace: says whether it flies,
+/// which one that meets nothing does not.
 pub fn fire_shot(
     shots: &mut FarShots,
     chunks: &ChunkMap,
     terrain: Option<&TerrainNoises>,
     shooter: &Player,
-    shot: &PortalShot,
+    (shot, pick): (&PortalShot, Option<&ScopePick>),
     (time, now): (f64, u64),
 ) -> bool {
     shared::perf_scope!("server.portal_far.trace");
@@ -170,7 +229,7 @@ pub fn fire_shot(
             .map(|surface| surface as &dyn Fn(i32, i32) -> i32),
     };
     let direction = (shot.to - shot.from).normalize_or_zero();
-    let trace = portal_far::trace(&sight, shot.from, direction);
+    let trace = portal_far::trace(&sight, shot.from, direction).picked(pick);
     shots.fire(shooter.id, shot.color, trace, now)
 }
 
@@ -202,10 +261,13 @@ pub fn land_far_shots_system(
 ) {
     let now = realtime.map_or(0, |tick| tick.0);
     let world_map = world_map.as_mut();
+    let players = &world_map.players;
+    world_map
+        .far_shots
+        .forget_aims(|id| players.contains_key(&id));
     if world_map.far_shots.pending.is_empty() {
         return;
     }
-    let players = &world_map.players;
     world_map
         .far_shots
         .land(&mut world_map.chunks, now, |id| players.contains_key(&id));
@@ -330,6 +392,93 @@ mod tests {
             [Some(FarRefusal::Unloaded)]
         );
         assert!(chunks.portals().is_empty());
+        assert!(shots.reaches(&chunks).is_empty());
+    }
+
+    /// A far shot fired by `fire_shot` from `EYE` straight down, with `pick`, landed.
+    fn fired_with_pick(pick: Option<ScopePick>) -> Option<shared::world::Portal> {
+        let mut chunks = floor(true);
+        let mut shots = FarShots::default();
+        let shooter = Player::new(SHOOTER, "shooter".into(), EYE, default());
+        let shot = PortalShot {
+            from: EYE,
+            to: EYE + Vec3::new(0.01, -1.0, 0.005) * 128.0,
+            color: PortalColor::Blue,
+            placed: false,
+            far: true,
+        };
+        let flies = fire_shot(
+            &mut shots,
+            &chunks,
+            None,
+            &shooter,
+            (&shot, pick.as_ref()),
+            (0.0, 0),
+        );
+        assert!(flies);
+        shots.land(&mut chunks, 60 * WORLD_TICK_RATIO, |_| true);
+        chunks.portals().get(SHOOTER, PortalColor::Blue).copied()
+    }
+
+    /// The top of the floor at the cell `(x, 10, z)`, picked in the scope.
+    fn floor_pick(x: i32, z: i32) -> ScopePick {
+        let cell = IVec3::new(x, 10, z);
+        ScopePick {
+            cell,
+            face: FaceDirection::PlusY,
+            hit: cell.as_vec3() + Vec3::new(0.5, 1.0, 0.5),
+            direction: Vec3::NEG_Y,
+        }
+    }
+
+    #[test]
+    fn a_far_shot_lands_on_the_face_its_scope_picked_near_its_end() {
+        let traced = fired_with_pick(None).expect("a portal under the shot");
+        let near = |portal: &shared::world::Portal, cell: IVec3| {
+            portal
+                .cells()
+                .any(|at| (at - cell).abs().max_element() <= 1)
+        };
+        // some blocks aside, within the reach of a pick
+        let aside = IVec3::new(-6, 10, -8);
+        assert!(!near(&traced, aside), "{traced:?}");
+        let picked = fired_with_pick(Some(floor_pick(aside.x, aside.z))).expect("a portal");
+        assert!(near(&picked, aside), "{picked:?}");
+    }
+
+    #[test]
+    fn a_face_picked_far_from_the_end_of_the_shot_is_ignored() {
+        let traced = fired_with_pick(None);
+        let far = portal_far::PICK_REACH as i32 + 8;
+        assert_eq!(fired_with_pick(Some(floor_pick(far, far))), traced);
+    }
+
+    #[test]
+    fn a_scope_looks_at_one_place_moves_no_faster_than_its_interval_and_goes_when_closed() {
+        let chunks = ChunkMap::default();
+        let mut shots = FarShots::default();
+        let here = Vec3::new(3000.5, 64.0, 0.5);
+        let there = here + Vec3::X * 100.0;
+        assert!(shots.reaches(&chunks).is_empty());
+        shots.aim(SHOOTER, Some(here), 0);
+        let chunk = shots.aim_of(SHOOTER).unwrap();
+        assert_eq!(chunk, shared::world::world_position_to_chunk_position(here));
+        assert_eq!(shots.reaches(&chunks).len(), 1, "one place a player");
+        // too soon, it stays; then it moves
+        shots.aim(SHOOTER, Some(there), AIM_INTERVAL_TICKS - 1);
+        assert_eq!(shots.aim_of(SHOOTER), Some(chunk));
+        shots.aim(SHOOTER, Some(there), AIM_INTERVAL_TICKS);
+        assert_ne!(shots.aim_of(SHOOTER), Some(chunk));
+        assert_eq!(shots.reaches(&chunks).len(), 1);
+        // a point that is no number changes nothing
+        shots.aim(SHOOTER, Some(Vec3::NAN), 10 * AIM_INTERVAL_TICKS);
+        assert!(shots.aim_of(SHOOTER).is_some());
+        // closed, or its player gone, nothing is kept there
+        shots.aim(SHOOTER, None, 10 * AIM_INTERVAL_TICKS);
+        assert_eq!(shots.aim_of(SHOOTER), None);
+        assert!(shots.reaches(&chunks).is_empty());
+        shots.aim(SHOOTER, Some(here), 0);
+        shots.forget_aims(|_| false);
         assert!(shots.reaches(&chunks).is_empty());
     }
 

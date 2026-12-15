@@ -1086,19 +1086,24 @@ pub fn handle_player_inputs_system(
             }
             born.push(hatch(chunks, mob));
         }
+        // where its scope looks, whose chunks it is sent, while it is open
+        let scope = input.scope.as_ref();
+        far_shots.aim(player.id, scope.map(|scope| scope.at), now);
+        let pick = scope.and_then(|scope| scope.pick.as_ref());
         for shot in outcome
             .shots
             .iter()
             .filter(|shot| is_believable(shot, eyes))
         {
-            // a shot the near gun did not place goes on far, if it meets anything
+            // a shot the near gun did not place goes on far, if it meets anything, onto the face
+            // its scope picked
             if shot.far
                 && super::portal_far::fire_shot(
                     far_shots,
                     chunks,
                     Some(&terrain),
                     player,
-                    shot,
+                    (shot, pick),
                     (clock.0, now),
                 )
             {
