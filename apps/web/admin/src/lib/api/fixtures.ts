@@ -215,7 +215,8 @@ function services(v: Variant): ServicesPage {
 			{ id: 'play', url: 'https://play.rustcraft.dev', built_at: t - 4 * HOUR, commit: SHA.vps, status: 502 }
 		],
 		actions: actions.slice(0, 20),
-		snapshot_at: t - MIN
+		snapshot_at: t - MIN,
+		github_actions: v !== 'nogithub'
 	};
 }
 

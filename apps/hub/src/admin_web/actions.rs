@@ -76,6 +76,9 @@ struct ServicesPage {
     /// The snapshot is older than a few minutes: its timer stopped.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     stale: bool,
+    /// Whether the hub has a token for the actions GitHub runs; without it they answer 503,
+    /// and the pages grey their buttons before any is tried.
+    github_actions: bool,
 }
 
 /// The sites of the project, as the Services page lists them.
@@ -182,5 +185,6 @@ async fn services_page(
         actions: actions::recent(&state.db).await?,
         snapshot_at,
         stale: snapshot_at.is_some_and(|at| now.saturating_sub(at) > services::STALE_AFTER),
+        github_actions: state.github.has_token(),
     }))
 }

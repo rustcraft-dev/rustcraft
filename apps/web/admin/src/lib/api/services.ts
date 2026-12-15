@@ -49,6 +49,8 @@ export interface ServicesPage {
 	snapshot_at: number | null;
 	/** The snapshot is old: the timer that writes it stopped. */
 	stale?: boolean;
+	/** Whether the hub has a token for the actions GitHub runs: without it they answer 503. */
+	github_actions: boolean;
 }
 
 export const servicesApi = {

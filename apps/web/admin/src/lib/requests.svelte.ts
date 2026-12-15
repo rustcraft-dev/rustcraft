@@ -8,7 +8,7 @@ import { onMount } from 'svelte';
 import { toast } from '@ui-sdk/svelte/toast';
 import { ApiError, messageOf } from './api/client.ts';
 import { requestsApi, type Action, type ActionKind } from './api/requests.ts';
-import { servicesApi } from './api/services.ts';
+import { servicesApi, type ServicesPage } from './api/services.ts';
 import { blockedBy, confirmWord } from './actions.ts';
 import { ask } from './confirm.ts';
 import { onTopics } from './live.svelte.ts';
@@ -25,15 +25,25 @@ export interface ActionAsk {
 	confirmLabel: string;
 }
 
+/** Why the actions of GitHub are closed, as the hub's 503 says it. */
+const NO_GITHUB = 'The hub has no GitHub token: the actions GitHub runs are closed.';
+
 class Requests {
 	/** The last actions, the latest first. */
 	actions = $state<Action[]>([]);
 	/** The hub's message when it answered 503 to an action of GitHub: it has no token. */
 	github = $state<string | null>(null);
 
+	/** What GET /machine/services tells of the actions: the last ones, and whether the hub may
+	 * send those of GitHub, so that their buttons are greyed before any is tried. */
+	take(page: Pick<ServicesPage, 'actions' | 'github_actions'>) {
+		this.actions = page.actions;
+		this.github = page.github_actions ? null : NO_GITHUB;
+	}
+
 	async refresh() {
 		try {
-			this.actions = (await servicesApi.services()).actions;
+			this.take(await servicesApi.services());
 		} catch {
 			// the buttons keep what they knew; the page shown says what failed
 		}

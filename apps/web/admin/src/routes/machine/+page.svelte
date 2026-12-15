@@ -42,7 +42,7 @@
 		}
 		if (own.status === 'fulfilled') {
 			services = own.value;
-			requests.actions = own.value.actions;
+			requests.take(own.value);
 			servicesError = null;
 		} else {
 			servicesError = messageOf(own.reason);
