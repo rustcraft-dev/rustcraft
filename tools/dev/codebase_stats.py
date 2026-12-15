@@ -6,7 +6,7 @@ repository (its tree and its history), never the working tree, so that it gives 
 on a bare mirror as on a checkout. Standard library only.
 
     tools/dev/codebase_stats.py                         a summary of HEAD, for a person
-    tools/dev/codebase_stats.py --json out.json         the JSON that rustcraft.dev/code/ reads
+    tools/dev/codebase_stats.py --json out.json         the JSON that rustcraft.dev/codebase/ reads
     tools/dev/codebase_stats.py --repo R --rev origin/main --cache DIR --json OUT
 
 On the official machine, `ops/systemd/rustcraft-codebase.sh` runs it every 2 minutes on a
@@ -18,7 +18,7 @@ files over `MAX_BYTES` left out, at the commit read. The history counts the same
 reached the branch, not when it was first written. The growth by folder compares the tree at the
 end of each week with the one at the end of the week before.
 
-The same rules count the other projects of the ranking on /code/
+The same rules count the other projects of the ranking on /codebase/
 (web/site/src/lib/codebase-ranking.json): keep `LANGUAGES` for every language they use.
 """
 
@@ -70,7 +70,7 @@ LANGUAGES: dict[str, tuple[str, str]] = {
     ".yaml": ("YAML", "data"),
     ".md": ("Markdown", "docs"),
     # Languages Rustcraft has little or none of, so that other repositories counted by this
-    # script for the ranking of /code/ are counted by the same rules
+    # script for the ranking of /codebase/ are counted by the same rules
     ".c": ("C", "code"),
     ".h": ("C", "code"),
     ".cc": ("C++", "code"),

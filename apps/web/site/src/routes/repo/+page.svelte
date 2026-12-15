@@ -85,7 +85,7 @@
 	description="The state of rustcraft-dev/rustcraft on GitHub: the checks of main, its latest commits, the open issues and pull requests, the releases."
 >
 	<a class="btn sm" href={REPO}>The code on GitHub ↗</a>
-	<a class="btn sm" href="/code/#contribute">Contribute</a>
+	<a class="btn sm" href="/codebase/#contribute">Contribute</a>
 </CodeTabs>
 
 <div class="band">

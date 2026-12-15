@@ -1,5 +1,5 @@
 <!--
-	How main's checks stand, as a pill at the end of the title of `/code/`: green when every workflow
+	How main's checks stand, as a pill at the end of the title of `/codebase/`: green when every workflow
 	passed its last run, orange while one runs, red when one failed. Leads to `/repo/`, which lists
 	them. Nothing while GitHub has not answered.
 -->

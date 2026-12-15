@@ -1,5 +1,5 @@
 <!--
-	The head of the two pages about the code: its title and line, then the tabs Code (`/code/`, the
+	The head of the two pages about the code: its title and line, then the tabs Codebase (`/codebase/`, the
 	codebase in numbers) and Repository (`/repo/`, the state of the repository on GitHub), with the
 	page's buttons at the end of their row.
 -->
@@ -22,7 +22,7 @@
 	} = $props();
 
 	const TABS = [
-		{ key: 'code', title: 'Code', href: '/code/' },
+		{ key: 'code', title: 'Codebase', href: '/codebase/' },
 		{ key: 'repo', title: 'Repository', href: '/repo/' }
 	] as const;
 	const full = $derived(`${title} – Rustcraft`);

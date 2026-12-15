@@ -33,13 +33,13 @@ subdomains (account., status., dev. and admin.rustcraft.dev) are redirected by C
 The pages of the header: `/game/` (the whole game on one page: what it is, then the world read
 from the wiki's export of the game, then playing together, the official server with its live
 status and its games, each with a page at `/game/<game>/`), the wiki, `/changelog/` (the notes of
-every version, and its Atom feed at `/changelog.xml`), `/code/` (with `/repo/`) and
+every version, and its Atom feed at `/changelog.xml`), `/codebase/` (with `/repo/`; `/code/` leads there) and
 `/community/`. The old addresses `/world/`, `/solo/`, `/network/`, `/multiplayer/` (and their
 pages of games), `/news/` and `/devlog/` are redirected by Caddy (`deploy/caddy/rustcraft.caddy`).
 
 ## The code pages
 
-`/code/` shows the state of the codebase: the growth of its lines since the first commit, commits
+`/codebase/` shows the state of the codebase: the growth of its lines since the first commit, commits
 and lines added and removed over the last day, week and month, its rank among known open-source
 projects, a map of its folders and their growth week by week, its languages, what the tree holds
 (tests, functions, packages, games, textures...), the types of the commits, records, the latest

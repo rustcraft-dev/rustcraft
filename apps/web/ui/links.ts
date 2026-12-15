@@ -36,7 +36,7 @@ export const NAV = [
 	{ key: 'game', title: 'The game', path: '/game/' },
 	{ key: 'wiki', title: 'Wiki', href: WIKI },
 	{ key: 'changelog', title: 'Release notes', path: '/changelog/' },
-	{ key: 'code', title: 'Code', path: '/code/' }
+	{ key: 'code', title: 'Codebase', path: '/codebase/' }
 ] as const;
 
 export type NavKey = (typeof NAV)[number]['key'] | 'download' | 'play' | 'account' | 'status' | 'dev' | '';
@@ -45,7 +45,7 @@ export type NavKey = (typeof NAV)[number]['key'] | 'download' | 'play' | 'accoun
 export function navKeyOf(pathname: string): NavKey {
 	const folder = pathname.split('/')[1] ?? '';
 	// The state of the repository is under the entry of the code.
-	if (folder === 'repo') return 'code';
+	if (folder === 'repo' || folder === 'codebase') return 'code';
 	const keys: readonly string[] = [...NAV.map((link) => link.key), 'download'];
 	return keys.includes(folder) ? (folder as NavKey) : '';
 }
@@ -75,7 +75,7 @@ export const FOOTER: readonly { title: string; links: readonly Link[] }[] = [
 		links: [
 			{ title: 'Make a mod', href: `${WIKI}/mods/` },
 			{ title: 'Host a server', href: `${WIKI}/server/` },
-			{ title: 'The code', path: '/code/' },
+			{ title: 'Codebase', path: '/codebase/' },
 			{ title: 'The repository', path: '/repo/' },
 			{ title: 'GitHub', href: REPO }
 		]

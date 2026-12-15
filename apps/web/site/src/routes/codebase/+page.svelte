@@ -213,12 +213,12 @@
 </script>
 
 <svelte:head>
-	<link rel="canonical" href="{SITE}/code/" />
+	<link rel="canonical" href="{SITE}/codebase/" />
 </svelte:head>
 
 <CodeTabs
 	current="code"
-	title="Code"
+	title="Codebase"
 	description="The repository in numbers, as it is on main, read again every two minutes."
 >
 	{#snippet state()}<CiPill />{/snippet}

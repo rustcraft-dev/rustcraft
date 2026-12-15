@@ -149,9 +149,9 @@
 			<a class="card" href={REPO}
 				><div class="ct"><b>GitHub</b><p>The code, the issues, the releases.</p></div></a
 			>
-			<a class="card" href="/code/"
+			<a class="card" href="/codebase/"
 				><div class="ct">
-					<b>The code</b>
+					<b>The codebase</b>
 					<p>
 						{#if codebase}
 							{big(codebase.totals.lines)} lines, {num(codebase.windows['30d'].commits)} commits this month.

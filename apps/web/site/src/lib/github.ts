@@ -247,7 +247,7 @@ export function checksOf(list: Workflow[]): Checks | null {
 }
 
 /**
- * How main's checks stand, for the pill of `/code/`: from the state `/repo/` keeps when it is
+ * How main's checks stand, for the pill of `/codebase/`: from the state `/repo/` keeps when it is
  * recent, else from the one request of the runs (kept 5 minutes too). `null` when GitHub could not
  * be read.
  */
