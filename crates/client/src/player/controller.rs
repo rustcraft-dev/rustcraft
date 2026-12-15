@@ -352,6 +352,10 @@ pub fn player_movement_system(
             casts.write(crate::spells::LocalCast(casting));
         }
         if let Some(look) = outcome.turned {
+            // The view still easing to a gravity turns with the camera through the portal
+            if let Some(turn) = gravity_turn.as_deref_mut() {
+                turn.through(player.camera_transform.rotation * input.camera.rotation.inverse());
+            }
             // `camera_control_system` places the camera from its yaw and pitch later in the
             // frame
             for (mut camera, _) in &mut cameras {

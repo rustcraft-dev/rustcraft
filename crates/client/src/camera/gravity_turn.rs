@@ -151,6 +151,17 @@ impl GravityTurn {
         }
     }
 
+    /// The camera went through a portal, turned by `turn` (`MovementOutcome::turned`): the ease
+    /// under way turns with it, so that the view drawn goes on from where it was seen through the
+    /// portal, as after a crossing between the frames of the solar system, which a portal may
+    /// follow before the view is upright again (`docs/rfcs/portal-far.md`, section 4).
+    pub fn through(&mut self, turn: Quat) {
+        if let Some(ease) = &mut self.ease {
+            ease.rotation = (turn * ease.rotation * turn.inverse()).normalize();
+            ease.offset = turn * ease.offset;
+        }
+    }
+
     /// Carries the view of a player on its feet with `crossing`, where its gravity is
     /// `gravity`: what is not upright there is eased away.
     pub fn cross(
@@ -705,5 +716,33 @@ mod tests {
                 assert!((known * Vec3::NEG_Z).distance(ahead) < 1e-2, "{look:?}");
             }
         }
+    }
+
+    /// The bug caught: a view still easing upright after a crossing into a planet's frame, the
+    /// player walking into a portal, set upright about the axes it had before the portal, which
+    /// tips the view over beyond it.
+    #[test]
+    fn an_ease_under_way_turns_with_the_camera_through_a_portal() {
+        let tilt = Quat::from_rotation_z(0.6);
+        let mut turn = GravityTurn {
+            ease: Some(Ease {
+                rotation: tilt,
+                offset: Vec3::new(0.0, 0.2, 0.0),
+                least: 4.0,
+                elapsed: 0.0,
+                left: 1.0,
+            }),
+            ..default()
+        };
+        let before = Quat::from_rotation_y(0.3);
+        let seen = tilt * before;
+        // through a portal a quarter turn to the left
+        let through = Quat::from_rotation_y(FRAC_PI_2);
+        let after = through * before;
+        turn.through(through);
+        let ease = turn.ease.as_ref().unwrap();
+        assert!((ease.rotation * after).angle_between(through * seen) < 1e-3);
+        // the eased view is still to be set upright by as much
+        assert!((ease.rotation.angle_between(Quat::IDENTITY) - 0.6).abs() < 1e-3);
     }
 }
