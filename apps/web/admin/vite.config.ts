@@ -1,5 +1,9 @@
 import { app } from '@rustcraft/web-config/vite.js';
 
+// (read from the environment of the dev server; the app's types know nothing of Node's)
+const hub = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env
+	.VITE_ADMIN_HUB;
+
 // The shared configuration of the apps of apps/web (apps/web/README.md)
 export default app({
 	// One page for every route: the hub serves index.html for any path under /admin/ that has no
@@ -30,5 +34,19 @@ export default app({
 	build: {
 		// Fonts and images stay files: the policy has no data: for fonts.
 		assetsInlineLimit: 0
-	}
+	},
+	// `VITE_ADMIN_HUB=http://127.0.0.1:8080 bun run dev:admin`: the dev server sends the API to
+	// that hub, and the pages read it instead of the fixtures (client.ts). The hub refuses a
+	// request of another origin than its own, which the proxy names. The shared `server` is
+	// replaced, so its `fs` is said again.
+	...(hub
+		? {
+				server: {
+					fs: { allow: ['..'] },
+					proxy: {
+						'/v1': { target: hub, changeOrigin: true, headers: { origin: new URL(hub).origin } }
+					}
+				}
+			}
+		: {})
 });

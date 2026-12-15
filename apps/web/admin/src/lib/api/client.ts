@@ -64,8 +64,8 @@ export async function request<T>(
 
 	// In `vite dev` there is no hub behind the page: a request it fails answers with the data of
 	// fixtures.ts, written after the contract of the rework. Never in a build (the import goes
-	// with the dead branch).
-	if (import.meta.env.DEV) {
+	// with the dead branch), nor with VITE_ADMIN_HUB, a hub the dev server sends the API to.
+	if (import.meta.env.DEV && !import.meta.env.VITE_ADMIN_HUB) {
 		const { devAnswer } = await import('./fixtures.ts');
 		try {
 			return await send<T>(url, method, headers, body);
