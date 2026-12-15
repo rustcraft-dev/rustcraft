@@ -1285,6 +1285,22 @@ mod at_work {
             news
         }
 
+        /// Updates the server until `done` holds of all the news told so far, which it returns.
+        /// The same limits as `until`; `done` sees every news, none of them taken away by a
+        /// call of `news` beside it.
+        pub fn until_news(
+            &mut self,
+            mut done: impl FnMut(&[ClaudeNews]) -> bool,
+        ) -> Vec<ClaudeNews> {
+            let mut news = Vec::new();
+            let rest = self.until(|desk| {
+                news.extend(desk.news());
+                done(&news)
+            });
+            news.extend(rest);
+            news
+        }
+
         /// What the server told the game of its player of the threads since the last call.
         pub fn news(&mut self) -> Vec<ClaudeNews> {
             // what the last tick told, sent at the next
@@ -4391,12 +4407,7 @@ done
                 _ => None,
             })
         };
-        let mut news = Vec::new();
-        let more = desk.until(|desk| {
-            news.extend(desk.news());
-            chips_of(&news).is_some()
-        });
-        news.extend(more);
+        let news = desk.until_news(|news| chips_of(news).is_some());
         assert_eq!(chips_of(&news).unwrap().len(), 2);
         let said = news.iter().any(|news| {
             matches!(news, ClaudeNews::Line { line: shared::claude::ThreadLine::Said(text), .. }
