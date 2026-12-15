@@ -671,6 +671,7 @@ pub fn handle_player_inputs_system(
     let world_map = world_map.as_mut();
     let spawn_reach = world_map.spawn_reach();
     let far_reaches = world_map.far_shot_reaches();
+    let portal_reaches = world_map.portal_reaches();
     let players = &mut world_map.players;
     let chunks = &mut world_map.chunks;
     let dropped_items = &mut world_map.dropped_items;
@@ -713,6 +714,12 @@ pub fn handle_player_inputs_system(
         around.extend(spawn_reach.map(|reach| (PlayerId::MAX, reach)));
         // and those where the far shots of the portal gun land
         around.extend(far_reaches.into_iter().map(|reach| (PlayerId::MAX, reach)));
+        // and those around the portals of the players
+        around.extend(
+            portal_reaches
+                .into_iter()
+                .map(|reach| (PlayerId::MAX, reach)),
+        );
         around.sort_by_key(|(id, _)| *id);
         {
             let kept: Vec<_> = around

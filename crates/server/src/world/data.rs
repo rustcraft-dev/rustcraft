@@ -234,6 +234,16 @@ impl ServerWorldMap {
         })
     }
 
+    /// The chunks around the open portals of the players in the world, which are made and kept
+    /// with no one near (`portals::kept_around_portals`).
+    pub fn portal_reaches(&self) -> Vec<ChunkReach> {
+        let none = shared::world::Portals::default();
+        super::portals::kept_around_portals(&self.chunks, |id| self.players.contains_key(&id))
+            .into_iter()
+            .map(|area| ChunkReach::on(self.chunks.globes(), area.twin, area.radius, &none))
+            .collect()
+    }
+
     /// The chunks around the ends of the far shots flying, which are made and kept until they
     /// land (`portal_far::FarShots::reaches`).
     pub fn far_shot_reaches(&self) -> Vec<ChunkReach> {

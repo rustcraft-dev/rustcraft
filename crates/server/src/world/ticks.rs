@@ -20,8 +20,8 @@ use shared::{
         ticks::BlockChange,
         ticks::TickContext,
         ticks::RANDOM_TICKS_PER_SECTION,
-        world_position_to_chunk_position, BlockData, BlockId, ChunkMap, ToolKind, WeatherKind,
-        WorldRules,
+        world_position_to_chunk_position, BlockData, BlockId, ChunkMap, ChunkReach, ToolKind,
+        TwinArea, WeatherKind, WorldRules,
     },
     CHUNK_SIZE,
 };
@@ -78,11 +78,13 @@ pub fn block_ticks_system(
         ..
     } = &mut *world_map;
     let radius = |id| render_distances.get(id).min(SIMULATION_DISTANCE);
+    let areas = areas_by_portals(chunks, players, |id| render_distances.get(id), radius);
     let scripted = |id| mods.as_ref().is_some_and(|mods| mods.ticks_block(id));
     let fallen = ticks.tick(
         chunks,
         players,
         radius,
+        &areas,
         breathes,
         (&context, (scripted, mod_ticks)),
         &mut rand::thread_rng(),
@@ -101,19 +103,61 @@ pub fn block_ticks_system(
     }
 }
 
+/// The areas simulated by the portals (`docs/rfcs/portal-far.md`, section 4): around the twin of
+/// each portal a player approaches, where it may be in a moment, as far as around it (`radius`),
+/// and those kept around the portals of the players (`portals::kept_around_portals`).
+/// `render_distance` is each player's, which tells the portals it approaches.
+pub fn areas_by_portals(
+    chunks: &ChunkMap,
+    players: &HashMap<PlayerId, Player>,
+    render_distance: impl Fn(PlayerId) -> i32,
+    radius: impl Fn(PlayerId) -> i32,
+) -> Vec<TwinArea> {
+    let mut areas = super::portals::kept_around_portals(chunks, |id| players.contains_key(&id));
+    if chunks.portals().is_empty() {
+        return areas;
+    }
+    for (&id, player) in players {
+        let reach = ChunkReach::of_player(player, render_distance(id), chunks);
+        let approached = reach.approached_twins();
+        if approached.is_empty() {
+            continue;
+        }
+        areas.extend(
+            reach
+                .areas()
+                .into_iter()
+                .filter(|area| approached.contains(&area.twin))
+                .map(|area| TwinArea {
+                    radius: area.radius.min(radius(id)),
+                    ..area
+                }),
+        );
+    }
+    areas
+}
+
 /// One random tick in this many on the leaves of an apple tree with air under them lets an
 /// apple fall.
 pub const APPLE_ODDS: u32 = 24;
 
 /// The chunks near the players, where the world is simulated: the loaded chunks within
-/// `radius` of a player (a cube, see `render_distance_offsets`), each once, but the chunks of
-/// air only.
+/// `radius` of a player (a cube, see `render_distance_offsets`), and those of `areas`, each
+/// once, but the chunks of air only.
 pub fn chunks_near_players(
     chunks: &ChunkMap,
     players: &HashMap<PlayerId, Player>,
     radius: impl Fn(PlayerId) -> i32,
+    areas: &[TwinArea],
 ) -> HashSet<IVec3> {
     let mut around = HashSet::new();
+    for area in areas {
+        around.extend(area.chunks().filter(|&chunk_pos| {
+            chunks
+                .chunk(chunk_pos)
+                .is_some_and(|chunk| chunk.uniform() != Some(None))
+        }));
+    }
     for (&id, player) in players {
         let centre = world_position_to_chunk_position(player.position);
         around.extend(
@@ -138,10 +182,11 @@ fn random_tick_cells(
     chunks: &ChunkMap,
     players: &HashMap<PlayerId, Player>,
     radius: impl Fn(PlayerId) -> i32,
+    areas: &[TwinArea],
     rng: &mut impl Rng,
 ) -> Vec<IVec3> {
     let mut cells = Vec::new();
-    for chunk_pos in chunks_near_players(chunks, players, radius) {
+    for chunk_pos in chunks_near_players(chunks, players, radius, areas) {
         for _ in 0..RANDOM_TICKS_PER_SECTION {
             cells.push(chunk_pos * CHUNK_SIZE + random_local(rng));
         }
@@ -211,7 +256,8 @@ fn is_fire(chunks: &ChunkMap, pos: IVec3) -> bool {
 }
 
 impl BlockTicks {
-    /// One tick: schedules the fires lit since the last one, gives the random ticks, then ticks
+    /// One tick: schedules the fires lit since the last one, gives the random ticks near the
+    /// players and in `areas` (`areas_by_portals`), then ticks
     /// up to `MAX_FIRE_UPDATES` of the fires whose time has come. A plant grows only where it
     /// `breathes` (`rooms`). The cells of the random ticks whose block is `scripted` go to
     /// `queued` with their block. Returns the leaves of the apple trees an apple falls from.
@@ -220,6 +266,7 @@ impl BlockTicks {
         chunks: &mut ChunkMap,
         players: &HashMap<PlayerId, Player>,
         radius: impl Fn(PlayerId) -> i32,
+        areas: &[TwinArea],
         breathes: impl Fn(&ChunkMap, IVec3) -> bool,
         (context, (scripted, queued)): (
             &TickContext,
@@ -243,7 +290,7 @@ impl BlockTicks {
         let acts = |block: Option<&BlockData>| {
             block.is_some_and(|block| acts_on_random_tick(block.id) || scripted(block.id))
         };
-        for chunk_pos in chunks_near_players(chunks, players, radius) {
+        for chunk_pos in chunks_near_players(chunks, players, radius, areas) {
             if !chunks
                 .chunk(chunk_pos)
                 .is_some_and(|chunk| chunk.may_hold(acts))
@@ -376,6 +423,108 @@ mod tests {
             .map(|block| block.level)
     }
 
+    /// A stone ground of chunks around the chunk `chunk`, `radius` chunks out along x and z, one
+    /// chunk deep under it.
+    fn ground_around(world: &mut ChunkMap, chunk: IVec3, radius: i32) {
+        let low = (chunk - IVec3::new(radius, 1, radius)) * CHUNK_SIZE;
+        let high = (chunk + IVec3::new(radius + 1, 1, radius + 1)) * CHUNK_SIZE - IVec3::ONE;
+        world.load_region(low, high);
+        world.fill_box(low, high.with_y(chunk.y * CHUNK_SIZE), BlockId::Stone);
+    }
+
+    /// The pair of portals of `owner`, the blue one opening into the chunk `blue`, the orange
+    /// one into `orange`.
+    fn pair(world: &mut ChunkMap, owner: PlayerId, blue: IVec3, orange: IVec3) {
+        use shared::world::{FaceDirection, Portal, PortalColor};
+        for (color, chunk) in [(PortalColor::Blue, blue), (PortalColor::Orange, orange)] {
+            world.portals_mut().insert(Portal {
+                owner,
+                color,
+                anchor: chunk * CHUNK_SIZE + IVec3::new(4, 1, 4),
+                face: FaceDirection::PlusZ,
+                up: FaceDirection::PlusY,
+            });
+        }
+    }
+
+    /// The chunks the random ticks of a tick fall in.
+    fn ticked_chunks(
+        world: &ChunkMap,
+        players: &HashMap<PlayerId, Player>,
+        render_distance: i32,
+    ) -> HashSet<IVec3> {
+        let radius = |_| render_distance.min(SIMULATION_DISTANCE);
+        let areas = areas_by_portals(world, players, |_| render_distance, radius);
+        random_tick_cells(
+            world,
+            players,
+            radius,
+            &areas,
+            &mut StdRng::seed_from_u64(3),
+        )
+        .iter()
+        .map(global_block_to_chunk_pos)
+        .collect()
+    }
+
+    /// The bug caught: the world beyond a portal a player is about to go through standing
+    /// still (crops, fires), as it does far from every player, until the player is there.
+    #[test]
+    fn random_ticks_fall_around_the_twin_of_a_portal_a_player_approaches() {
+        let mut world = floor();
+        let twin = IVec3::new(40, 0, 0);
+        let far = twin + IVec3::X * 3 * SIMULATION_DISTANCE;
+        ground_around(&mut world, twin, SIMULATION_DISTANCE + 1);
+        ground_around(&mut world, far, 1);
+        // the blue portal a chunk from the player, the orange one far away
+        pair(&mut world, 1, IVec3::X, twin);
+        let players = player_at(Vec3::new(8.0, 4.0, 8.0));
+        let ticked = ticked_chunks(&world, &players, 12);
+        assert!(ticked.contains(&twin));
+        assert!(ticked
+            .iter()
+            .filter(|chunk| (**chunk - twin).abs().max_element() <= SIMULATION_DISTANCE + 1)
+            .all(|chunk| chunk_distance(*chunk, twin) <= SIMULATION_DISTANCE));
+        // nor farther, where the player's own render distance would not reach either
+        assert!(!ticked.contains(&far));
+
+        // not approached, the twin's world sleeps (but what is kept around the portals)
+        let players = player_at(Vec3::new(8.0 - 6.0 * CHUNK_SIZE as f32, 4.0, 8.0));
+        let ticked = ticked_chunks(&world, &players, 12);
+        assert!(!ticked.contains(&(twin + IVec3::X * SIMULATION_DISTANCE)));
+    }
+
+    /// The bug caught: the place a player's portal opens onto unloaded or standing still once
+    /// nobody is near it, which whoever comes out of its twin finds as it was left.
+    #[test]
+    fn random_ticks_fall_around_the_portals_of_the_players_in_the_world_with_no_one_near() {
+        use crate::world::portals::KEPT_AROUND_PORTAL;
+        let mut world = floor();
+        let (blue, orange) = (IVec3::new(40, 0, 0), IVec3::new(80, 0, 0));
+        for chunk in [blue, orange] {
+            ground_around(&mut world, chunk, KEPT_AROUND_PORTAL + 1);
+        }
+        pair(&mut world, 1, blue, orange);
+        let players = player_at(Vec3::new(8.0, 4.0, 8.0));
+        let ticked = ticked_chunks(&world, &players, 2);
+        for portal in [blue, orange] {
+            assert!(ticked.contains(&portal));
+            assert!(ticked.contains(&(portal + IVec3::X * KEPT_AROUND_PORTAL)));
+            assert!(!ticked.contains(&(portal + IVec3::X * (KEPT_AROUND_PORTAL + 1))));
+        }
+        // those of a player who left keep nothing
+        let mut world = world;
+        pair(&mut world, 2, blue, orange);
+        world
+            .portals_mut()
+            .remove(1, shared::world::PortalColor::Blue);
+        world
+            .portals_mut()
+            .remove(1, shared::world::PortalColor::Orange);
+        let ticked = ticked_chunks(&world, &players, 2);
+        assert!(!ticked.contains(&blue) && !ticked.contains(&orange));
+    }
+
     #[test]
     fn random_ticks_fall_in_the_chunks_near_a_player_four_per_chunk_but_air() {
         let world = floor();
@@ -384,6 +533,7 @@ mod tests {
             &world,
             &players,
             |_| SIMULATION_DISTANCE,
+            &[],
             &mut StdRng::seed_from_u64(1),
         );
         let mut per_chunk: HashMap<IVec3, usize> = HashMap::new();
@@ -403,7 +553,7 @@ mod tests {
             assert_eq!(count, RANDOM_TICKS_PER_SECTION);
         }
         // A lower render distance narrows them
-        let near = random_tick_cells(&world, &players, |_| 1, &mut StdRng::seed_from_u64(1));
+        let near = random_tick_cells(&world, &players, |_| 1, &[], &mut StdRng::seed_from_u64(1));
         assert_eq!(near.len(), 3 * 3 * 2 * RANDOM_TICKS_PER_SECTION);
     }
 
@@ -419,6 +569,7 @@ mod tests {
             &mut world,
             &players,
             |_| SIMULATION_DISTANCE,
+            &[],
             |_: &ChunkMap, _| true,
             (&TickContext::default(), (|_| false, &mut queued)),
             &mut rng,
@@ -430,6 +581,7 @@ mod tests {
             &mut world,
             &players,
             |_| SIMULATION_DISTANCE,
+            &[],
             |_: &ChunkMap, _| true,
             (
                 &TickContext::default(),
@@ -455,6 +607,7 @@ mod tests {
                 &mut world,
                 &players,
                 |_| SIMULATION_DISTANCE,
+                &[],
                 |_: &ChunkMap, _| true,
                 (&TickContext::default(), (|_| false, &mut Vec::new())),
                 &mut rng,
@@ -473,6 +626,7 @@ mod tests {
                 world,
                 &players,
                 |_| SIMULATION_DISTANCE,
+                &[],
                 |_: &ChunkMap, _| true,
                 (&TickContext::default(), (|_| false, &mut Vec::new())),
                 rng,
@@ -551,6 +705,7 @@ mod tests {
                 world,
                 &players,
                 |_| SIMULATION_DISTANCE,
+                &[],
                 |_: &ChunkMap, _| true,
                 (&context, (|_| false, &mut Vec::new())),
                 &mut rng,
@@ -817,6 +972,7 @@ mod tests {
                 chunks,
                 players,
                 |_| SIMULATION_DISTANCE,
+                &[],
                 breathes,
                 (&TickContext::default(), (|_| false, &mut Vec::new())),
                 &mut rng,

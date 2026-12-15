@@ -1,5 +1,6 @@
 //! Far mobs sleep. A mob farther than `MOB_SIMULATION_DISTANCE` chunks from every player, along
-//! x and z, and outside the areas of the twins of the portals the players see, does nothing:
+//! x and z, outside the areas of the twins of the portals the players see, and outside those
+//! kept around the players' portals (`world::portals::kept_around_portals`), does nothing:
 //! no step, no path, no push, no mate, no thought of a mod. Which mobs are awake is worked out
 //! once per tick (`wake_system`, first of the mob systems), from the chunk columns around the
 //! players, so that the systems after it go through the awake ones only (`AwakeMobs`) instead
@@ -189,6 +190,12 @@ impl AwakeArea {
                 area.viewers.push((player.position.xz(), reach));
             }
         }
+        // and around the portals of the players, with no one near
+        area.twins
+            .extend(crate::world::portals::kept_around_portals(
+                &world_map.chunks,
+                |id| world_map.players.contains_key(&id),
+            ));
         Some(area)
     }
 
@@ -435,6 +442,34 @@ mod tests {
             });
         }
         assert_eq!(moved(map), [0]);
+    }
+
+    /// The bug caught: the animals by a player's portal frozen while no one is near, found
+    /// where they were left by whoever comes out of its twin.
+    #[test]
+    fn a_mob_by_a_portal_of_a_player_in_the_world_lives_with_no_one_near() {
+        use crate::world::portals::KEPT_AROUND_PORTAL;
+        let (blue, orange) = (30, 50);
+        let beyond = blue + KEPT_AROUND_PORTAL + 2;
+        let place = |map: &mut ServerWorldMap, owner| {
+            for (color, chunk) in [(PortalColor::Blue, blue), (PortalColor::Orange, orange)] {
+                map.chunks.portals_mut().insert(Portal {
+                    owner,
+                    color,
+                    anchor: IVec3::new(chunk * CHUNK_SIZE + 4, 4, 4),
+                    face: FaceDirection::PlusZ,
+                    up: FaceDirection::PlusY,
+                });
+            }
+        };
+        let mobs = || vec![sheep(blue + 1), sheep(beyond)];
+        let mut map = world(beyond + 1, &[0], mobs());
+        place(&mut map, 1);
+        assert_eq!(moved(map), [0]);
+        // those of a player who left keep nothing awake
+        let mut map = world(beyond + 1, &[0], mobs());
+        place(&mut map, 2);
+        assert_eq!(moved(map), Vec::<MobId>::new());
     }
 
     #[test]

@@ -7,11 +7,38 @@ use bevy::prelude::*;
 use bevy_renet::RenetServer;
 use shared::messages::{PlayerId, ServerToClientMessage};
 use shared::players::blocks::PortalShot;
-use shared::world::{ChunkMap, Portal};
+use shared::world::{ChunkMap, Portal, TwinArea, MAX_REACH_MARGIN};
 
 use crate::network::extensions::SendGameMessageExtension;
 use crate::world::data::ServerWorldMap;
 use crate::world::portal_far::{Fired, Outcome};
+
+/// How far around each open portal of a player in the world the server keeps its chunks loaded
+/// and simulated with no one near, in chunks (`docs/rfcs/portal-far.md`, section 4): who comes
+/// out of it finds the ground there at once, as it went on.
+pub const KEPT_AROUND_PORTAL: i32 = 2;
+
+/// The chunks within `KEPT_AROUND_PORTAL` of each open portal of `chunks` whose owner is in the
+/// world (`present`): one pair per player at most, so that portals cost as players do, and none
+/// is kept for who left.
+pub fn kept_around_portals(chunks: &ChunkMap, present: impl Fn(PlayerId) -> bool) -> Vec<TwinArea> {
+    let portals = chunks.portals();
+    portals
+        .iter()
+        .filter(|portal| present(portal.owner) && portals.twin(portal).is_some())
+        .map(|portal| {
+            let chunk = portal.chunk();
+            TwinArea {
+                twin: chunk,
+                facing: portal.normal().as_ivec3(),
+                radius: KEPT_AROUND_PORTAL,
+                land: chunks
+                    .globes()
+                    .around(chunk, KEPT_AROUND_PORTAL + MAX_REACH_MARGIN),
+            }
+        })
+        .collect()
+}
 
 /// Removes the portals that no longer fit (`Portal::fits`) because one of their wall or front
 /// cells changed since the change log was last drained. The others are not looked at: a

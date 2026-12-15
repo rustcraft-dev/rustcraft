@@ -45,8 +45,9 @@ pub fn unload_far_chunks_system(
 }
 
 /// Forgets the chunks of `world_map` beyond `KEPT_MARGIN` of the reach of every player
-/// (`ChunkReach::kept`, the chunks around the twins of the portals it sees included) but those
-/// not saved yet, and says how many.
+/// (`ChunkReach::kept`, the chunks around the twins of the portals it sees included), and beyond
+/// those kept around the portals of the players (`portals::kept_around_portals`), but those not
+/// saved yet, and says how many.
 pub(super) fn unload_far_chunks(world_map: &mut ServerWorldMap) -> usize {
     let reaches: Vec<ChunkReach> = world_map
         .players
@@ -62,6 +63,7 @@ pub(super) fn unload_far_chunks(world_map: &mut ServerWorldMap) -> usize {
         })
         .chain(world_map.spawn_reach())
         .chain(world_map.far_shot_reaches())
+        .chain(world_map.portal_reaches())
         .collect();
     let kept: Vec<_> = reaches
         .iter()
@@ -224,9 +226,12 @@ mod tests {
             map.chunks
                 .insert_chunk(IVec3::new(x, 0, 0), Default::default());
         }
+        // Those of a player not in the world, which are not kept for it
+        // (`kept_around_portals`): only the view of the twin keeps chunks
+        let owner = 9;
         for (color, chunk) in [(PortalColor::Blue, IVec3::X), (PortalColor::Orange, twin)] {
             map.chunks.portals_mut().insert(Portal {
-                owner: 1,
+                owner,
                 color,
                 anchor: chunk * CHUNK_SIZE + IVec3::new(4, 4, 4),
                 face: FaceDirection::PlusZ,
@@ -242,7 +247,47 @@ mod tests {
         assert_eq!(loaded(&map), kept);
 
         // Closed, the portal keeps nothing
+        map.chunks.portals_mut().remove(owner, PortalColor::Orange);
+        unload_far_chunks(&mut map);
+        assert_eq!(loaded(&map), (-KEPT..=KEPT).collect::<Vec<_>>());
+    }
+
+    /// The bug caught: the place a portal opens onto forgotten once no one is near it, so that
+    /// whoever comes out of its twin waits for it to be read again, its life stopped.
+    #[test]
+    fn the_server_keeps_the_chunks_around_the_portals_of_a_player_in_the_world() {
+        use crate::world::portals::KEPT_AROUND_PORTAL;
+        use shared::world::{FaceDirection, Portal, PortalColor};
+        let kept = KEPT_AROUND_PORTAL + KEPT_MARGIN;
+        // both portals far from the player, out of its reach
+        let (blue, orange) = (8 * KEPT, 16 * KEPT);
+        let mut map = world(KEPT);
+        for x in (blue - kept - 1..=blue + kept + 1).chain(orange - kept - 1..=orange + kept + 1) {
+            map.chunks
+                .insert_chunk(IVec3::new(x, 0, 0), Default::default());
+        }
+        let place = |map: &mut ServerWorldMap, owner| {
+            for (color, x) in [(PortalColor::Blue, blue), (PortalColor::Orange, orange)] {
+                map.chunks.portals_mut().insert(Portal {
+                    owner,
+                    color,
+                    anchor: IVec3::new(x * CHUNK_SIZE + 4, 4, 4),
+                    face: FaceDirection::PlusZ,
+                    up: FaceDirection::PlusY,
+                });
+            }
+        };
+        place(&mut map, 1);
+        unload_far_chunks(&mut map);
+        let mut expected: Vec<i32> = (-KEPT..=KEPT).collect();
+        expected.extend(blue - kept..=blue + kept);
+        expected.extend(orange - kept..=orange + kept);
+        assert_eq!(loaded(&map), expected);
+
+        // those of a player who left, nothing
+        map.chunks.portals_mut().remove(1, PortalColor::Blue);
         map.chunks.portals_mut().remove(1, PortalColor::Orange);
+        place(&mut map, 2);
         unload_far_chunks(&mut map);
         assert_eq!(loaded(&map), (-KEPT..=KEPT).collect::<Vec<_>>());
     }
