@@ -15,6 +15,7 @@ pub mod held;
 pub mod material;
 pub mod particles;
 pub mod projection;
+pub mod scope;
 pub mod shot;
 pub mod weather;
 
@@ -183,11 +184,21 @@ struct PortalsSeen(bool);
 pub fn portal_plugin(app: &mut App) {
     app.add_plugins(portal_material_plugin);
     portal_systems(app);
+    // the scope aims once the frame's input has its camera, before the steps take it
+    app.add_systems(
+        Update,
+        scope::aim_the_scope
+            .after(GameSet::Input)
+            .before(GameSet::Simulation)
+            .run_if(in_state(GameState::Game))
+            .run_if(feature_enabled(ids::PORTALS)),
+    );
 }
 
 /// The systems of `portal_plugin`, without the rendering of the material.
 fn portal_systems(app: &mut App) {
     elsewhere::elsewhere_plugin(app);
+    scope::scope_plugin(app);
     app.init_resource::<DrawnPortals>()
         .init_resource::<HeldAreas>()
         .init_resource::<approach::Approach>()
@@ -232,6 +243,7 @@ fn portal_systems(app: &mut App) {
                 resize_portal_images,
                 track_held_areas,
                 place_portal_cameras,
+                scope::place_the_viewfinder,
                 // in a world with a solar system
                 (
                     elsewhere::find_other_views,

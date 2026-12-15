@@ -504,6 +504,7 @@ pub(crate) mod tests {
         app.insert_resource(Approach {
             radius: 2,
             twins: vec![twin],
+            scope: None,
         });
         let player = app
             .world_mut()
