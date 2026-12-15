@@ -530,16 +530,19 @@ pub struct Player {
     /// who joins stands.
     #[serde(skip)]
     pub riding: Option<Riding>,
-    /// The chair the player sits on (`sitting`). Part of the `MovementState`; not saved.
-    #[serde(skip)]
+    /// The chair the player sits on (`sitting`). Part of the `MovementState`; saved, but read
+    /// back only aboard a vehicle (`vehicles::aboard::come_back_aboard`): a player who joins on a
+    /// chair of the world stands.
+    #[serde(default)]
     pub sitting: Option<super::sitting::Seat>,
     /// The bed the player lies in (`sleeping`). Part of the `MovementState`; not saved: a player
     /// who joins is up.
     #[serde(skip)]
     pub sleeping: Option<super::sleeping::Rest>,
     /// Where the player stands aboard a vehicle, in its grid (`vehicles::aboard`): `position`
-    /// and `velocity` stay in the world, found from it. Part of the `MovementState`; not saved.
-    #[serde(skip)]
+    /// and `velocity` stay in the world, found from it. Part of the `MovementState`; saved, so
+    /// that a player who left aboard comes back aboard (`vehicles::aboard::come_back_aboard`).
+    #[serde(default)]
     pub deck: Option<crate::vehicles::aboard::Deck>,
     /// The status effects on the player (`effects`). Only the server changes them; saved.
     #[serde(default)]

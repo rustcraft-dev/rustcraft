@@ -408,7 +408,10 @@ pub(super) fn auth_register_request(
             world_map.game_mode,
             game_folder_paths,
         ) {
-            Ok(player) => world_map.players.insert(client_id, player),
+            Ok(mut player) => {
+                shared::vehicles::aboard::come_back_aboard(&mut player, &world_map.chunks);
+                world_map.players.insert(client_id, player)
+            }
             Err(err) => {
                 error!("Refusing player {client_id}: {err}");
                 server.disconnect(client_id);

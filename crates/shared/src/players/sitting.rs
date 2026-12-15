@@ -28,7 +28,8 @@ const HIPS: f32 = 0.75;
 const SEAT_MODULE_REACH: i32 = 6;
 
 /// The chair a player sits on. Part of the `MovementState`, which the server sends: the others
-/// see the player seated. Not saved: a player who joins stands.
+/// see the player seated. Saved, but read back only aboard a vehicle: a player who joins on a
+/// chair of the world stands.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct Seat {
     /// The cell of the chair.

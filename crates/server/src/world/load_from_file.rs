@@ -430,6 +430,10 @@ pub fn load_player_data(
             player.spellbook = saved.spellbook;
             player.inventory = saved.inventory;
             player.mod_data = saved.mod_data;
+            // Aboard a vehicle, on its deck or in its seat: `aboard::come_back_aboard` puts it
+            // where the vehicle is now. A chair of the world is left, as ever.
+            player.deck = saved.deck;
+            player.sitting = saved.deck.and(saved.sitting);
             // A block is used only while the player is there
             player.inventory.close_blocks();
             // The wings were worn in the chest slot before they went on the back
@@ -526,6 +530,41 @@ mod tests {
         assert_eq!(loaded.camera_transform, saved.camera_transform);
         assert!(loaded.is_flying);
         assert_eq!(loaded.inventory, saved.inventory);
+    }
+
+    /// The bug caught: a player who left at the helm of a ship came back beside it, standing,
+    /// as neither its deck nor its seat was saved.
+    #[test]
+    fn a_player_saved_aboard_is_read_back_on_its_deck_and_in_its_seat() {
+        use shared::players::sitting::Seat;
+        use shared::vehicles::{aboard::Deck, VehicleId};
+
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = paths(&tmp);
+        let mut saved = Player::new(7, "pilot".into(), Vec3::ZERO, Transform::default());
+        let deck = Deck {
+            vehicle: VehicleId(3),
+            position: Vec3::new(2.5, 1.2, 4.5),
+            velocity: Vec3::ZERO,
+        };
+        let seat = Seat {
+            at: bevy::math::IVec3::new(2, 1, 4),
+            heading: 0.5,
+        };
+        saved.deck = Some(deck);
+        saved.sitting = Some(seat);
+        save_player_data(&saved, &player_file(&tmp, 7)).unwrap();
+        let loaded =
+            load_player_data(WORLD, &7, "pilot", None, SPAWN, GameMode::Survival, &paths).unwrap();
+        assert_eq!(loaded.deck, Some(deck));
+        assert_eq!(loaded.sitting, Some(seat));
+
+        // on a chair of the world, it stands as before
+        saved.deck = None;
+        save_player_data(&saved, &player_file(&tmp, 7)).unwrap();
+        let loaded =
+            load_player_data(WORLD, &7, "pilot", None, SPAWN, GameMode::Survival, &paths).unwrap();
+        assert_eq!(loaded.sitting, None);
     }
 
     #[test]

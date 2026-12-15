@@ -66,8 +66,8 @@ const ACROSS_MARGIN: f32 = 0.2;
 const ACROSS_SLIDE: f32 = 0.05;
 const ACROSS_SLIDE_STEPS: u32 = 8;
 
-/// Where a player aboard a vehicle is, in its grid. Part of the `MovementState`; not saved: a
-/// player who joins stands in the world, and boards again the deck under its feet.
+/// Where a player aboard a vehicle is, in its grid. Part of the `MovementState`; saved with the
+/// player, who comes back aboard (`come_back_aboard`).
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct Deck {
     pub vehicle: VehicleId,
@@ -447,6 +447,29 @@ pub fn carry(player: &mut Player, world: &ChunkMap) {
     if let Some(vehicle) = world.vehicles().get(deck.vehicle) {
         set_world_motion(player, &deck, &DeckFrame::of(deck.vehicle, vehicle));
     }
+}
+
+/// Puts `player`, read from its file with the deck it stood on and the seat it sat on, back
+/// aboard its vehicle of `world`: where the vehicle is now, on the same Earth, seated again if
+/// its seat is still a block of it. A player whose vehicle is gone, or who was not aboard, is in
+/// the world where it left, standing.
+pub fn come_back_aboard(player: &mut Player, world: &ChunkMap) {
+    let vehicle = player
+        .deck
+        .and_then(|deck| world.vehicles().get(deck.vehicle));
+    let Some(vehicle) = vehicle else {
+        player.deck = None;
+        player.sitting = None;
+        return;
+    };
+    if player
+        .sitting
+        .is_some_and(|seat| vehicle.block(seat.at).is_none())
+    {
+        player.sitting = None;
+    }
+    player.sky_anchor = vehicle.sky_anchor;
+    carry(player, world);
 }
 
 /// The world position and velocity of a player at `deck` in the grid of `frame`.
@@ -1056,5 +1079,57 @@ mod tests {
         action.deck_frame.as_mut().unwrap().pose.translation.x += FRAME_TOLERANCE * 2.0;
         let own = DeckFrame::of(BOAT, world.vehicles().get(BOAT).unwrap());
         assert_eq!(checked_frame(&player, &action, &world), Some(own));
+    }
+
+    /// The bug caught: a player who left aboard a ship that flew on came back where it left,
+    /// in the void, the ship gone on without it.
+    #[test]
+    fn a_player_who_comes_back_aboard_is_where_its_vehicle_went() {
+        let mut world = world_with_deck(deck_pose(), Vec3::ZERO);
+        let mut player = player_at(Vec3::new(0.5, 24.0, 0.5));
+        for _ in 0..120 {
+            let action = input(&world, &player, &[]);
+            simulate_player_movement(&mut player, &world, &action);
+        }
+        let deck = player.deck.expect("aboard");
+        // While it was away, the ship flew on to another Earth
+        let vehicle = world.vehicles_mut().get_mut(BOAT).unwrap();
+        vehicle.pose.translation += Vec3::new(40.0, 25.0, -30.0);
+        vehicle.sky_anchor = bevy::math::IVec2::new(2, -1);
+        let mut back = player_at(player.position);
+        back.deck = Some(deck);
+        come_back_aboard(&mut back, &world);
+        assert_eq!(back.deck, Some(deck), "still aboard");
+        let vehicle = world.vehicles().get(BOAT).unwrap();
+        assert!(back
+            .position
+            .abs_diff_eq(vehicle.pose.to_world(deck.position), 1e-3));
+        assert_eq!(back.sky_anchor, vehicle.sky_anchor);
+        // and it stays on its deck as it moves again
+        let action = input(&world, &back, &[]);
+        simulate_player_movement(&mut back, &world, &action);
+        assert_eq!(back.deck.map(|deck| deck.vehicle), Some(BOAT));
+    }
+
+    /// The bug caught: a player whose vehicle was taken away while it was gone came back aboard
+    /// nothing.
+    #[test]
+    fn a_player_whose_vehicle_is_gone_comes_back_standing_where_it_left() {
+        let world = world_with_deck(deck_pose(), Vec3::ZERO);
+        let left = Vec3::new(0.5, 22.0, 0.5);
+        let mut back = player_at(left);
+        back.deck = Some(Deck {
+            vehicle: VehicleId(BOAT.0 + 1),
+            position: Vec3::ONE,
+            velocity: Vec3::ZERO,
+        });
+        back.sitting = Some(crate::players::sitting::Seat {
+            at: IVec3::ONE,
+            heading: 0.0,
+        });
+        come_back_aboard(&mut back, &world);
+        assert_eq!(back.deck, None);
+        assert_eq!(back.sitting, None);
+        assert_eq!(back.position, left);
     }
 }
