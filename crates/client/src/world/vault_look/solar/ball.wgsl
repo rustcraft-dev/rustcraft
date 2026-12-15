@@ -5,12 +5,14 @@
 
 #import bevy_pbr::{
     mesh_functions::get_tag,
-    mesh_view_bindings::{fog, view},
+    mesh_view_bindings::{fog, globals, view},
     view_transformations::position_world_to_clip,
 }
 #import rustcraft::ball::{Ball, Painted, UNBENT, painted_at, painted_light, painted_on, to_map}
 #import rustcraft::chart::gone
-#import rustcraft::sky::{dust_toward, has_sky, horizon_direction, sky_radiance, through_the_dust}
+#import rustcraft::sky::{
+    cloud_shade, dust_toward, has_sky, horizon_direction, sky_radiance, through_the_dust,
+}
 
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> ball: Ball;
 @group(#{MATERIAL_BIND_GROUP}) @binding(101) var ground_map: texture_cube<f32>;
@@ -108,6 +110,62 @@ fn detail_painted(uv: vec2<f32>, footprint: f32) -> Painted {
     );
 }
 
+// The swell of the sea of the ball the camera is on: the widest of its waves, in blocks, each
+// next one `SWELL_NARROWER` as wide; how steep they are; how fast they go.
+const SWELL_WIDEST: f32 = 46.0;
+const SWELL_NARROWER: f32 = 0.43;
+const SWELL_STEEP: f32 = 0.055;
+const SWELL_SPEED: f32 = 0.35;
+// The most of the sky the sea reflects, seen from aside
+const SEA_MIRROR: f32 = 0.6;
+// How much of the light of the sun the shadow of a cloud takes away from the ground
+const CLOUD_SHADOW: f32 = 0.62;
+// The air between the eye and the ground far off: from `AIR_FROM` blocks on, over about
+// `AIR_REACH`, the most of it, and how much more there is of it seen aside
+const AIR_FROM: f32 = 250.0;
+const AIR_REACH: f32 = 2300.0;
+const AIR_MOST: f32 = 0.94;
+const AIR_ASIDE: f32 = 0.5;
+// How much paler the sand of the ball is than its peach of the blocks, which burns over a whole
+// coast seen from high up
+const CALM_SAND: f32 = 0.45;
+
+fn hash2(p: vec2<f32>) -> f32 {
+    var q = fract(vec3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+
+// Value noise in [0, 1].
+fn noise2(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    return mix(
+        mix(hash2(i), hash2(i + vec2(1.0, 0.0)), u.x),
+        mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), u.x),
+        u.y,
+    );
+}
+
+// The slope of the swell of the sea at `at`, in blocks, of the waves wider than `pixel`.
+fn swell(at: vec2<f32>, pixel: f32) -> vec2<f32> {
+    var slope = vec2(0.0);
+    var size = SWELL_WIDEST;
+    var tall = SWELL_STEEP;
+    var way = vec2(0.8, 0.6);
+    for (var i = 0; i < 4; i++) {
+        let q = at / size + way * globals.time * SWELL_SPEED;
+        let seen = 1.0 - smoothstep(0.25, 0.8, pixel / size);
+        let e = 0.15;
+        let n = noise2(q);
+        slope += seen * tall * vec2(noise2(q + vec2(e, 0.0)) - n, noise2(q + vec2(0.0, e)) - n) / e;
+        size *= SWELL_NARROWER;
+        way = vec2(-way.y, way.x + 0.2);
+    }
+    return slope;
+}
+
 struct Vertex {
     @builtin(instance_index) instance_index: u32,
     // The way from the middle, in the axes of its ground; or, of the land around the player, the
@@ -197,17 +255,58 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         painted = painted_on(ball, ground_map, height_map, cube_sampler, p, footprint);
     }
     var lit = ball;
+    let sea = painted.ground.a;
+    // The ball the camera is on, seen from near enough to tell its sea, its sand, the shadows of
+    // its clouds and its air apart
+    let near = has_sky() && ball.near > 0.0 && ball.soft < 1.0;
+    var shade = 0.0;
+    if near {
+        let warm = smoothstep(0.1, 0.35, painted.ground.r - painted.ground.b) * (1.0 - sea);
+        let grey = dot(painted.ground.rgb, vec3(0.21, 0.72, 0.07));
+        painted.ground = vec4(
+            mix(painted.ground.rgb, grey * vec3(1.04, 1.0, 0.8), CALM_SAND * warm),
+            // the sun on the sea is in its waves below, the less so the farther the ball is
+            sea * ball.soft,
+        );
+        shade = cloud_shade(in.world_position, ball.sun.xyz);
+        lit.sun.w *= 1.0 - CLOUD_SHADOW * shade;
+    }
     if ball.join.reach.y > 0.0 {
         if has_sky() {
             let water = mix(CLEAR_WATER, vec3(1.0), ball.soft);
             let ground = painted.ground;
-            painted.ground = vec4(ground.rgb * mix(vec3(1.0), water, ground.a), ground.a);
+            painted.ground = vec4(ground.rgb * mix(vec3(1.0), water, sea), ground.a);
         }
         lit.air.w *= mix(JOIN_AIR, 1.0, smoothstep(ball.join.reach.x, WHOLE_AIR, distance));
     }
     var color = painted_light(
         lit, painted, cloud_map, cube_sampler, up, -dir, UNBENT, footprint,
     );
+    if near {
+        let close = 1.0 - ball.soft;
+        if sea > 0.01 {
+            // the sea: the sky in it, the more so seen aside, and the sun in its waves
+            let pixel = length(dpdx(in.world_position)) + length(dpdy(in.world_position));
+            let slope = swell(in.world_position.xz, pixel);
+            let n = normalize(up + vec3(-slope.x, 0.0, -slope.y));
+            let cosine = max(dot(n, -dir), 0.0);
+            let fresnel = 0.02 + 0.98 * pow(1.0 - cosine, 5.0);
+            var back = reflect(dir, n);
+            back.y = max(back.y, 0.06);
+            let mirror = sea * min(fresnel, SEA_MIRROR) * close;
+            color = mix(color, sky_radiance(normalize(back), 0.15), mirror);
+            let h = max(dot(n, normalize(ball.sun.xyz - dir)), 0.0);
+            let sharp = pow(h, 900.0) * 1.1 + pow(h, 140.0) * 0.12 + pow(h, 24.0) * 0.03;
+            color += ball.sun.w * (1.0 - shade) * sea * close * sharp * vec3(1.0, 0.92, 0.76);
+        }
+        // the air before it: the blue of the sky laid over what is far, which lights it and
+        // never darkens it, high up where the sky goes black
+        let far = 1.0 - exp(-pow(max(distance - AIR_FROM, 0.0) / AIR_REACH, 1.15));
+        let aside = 1.0 - smoothstep(0.02, 0.42, dot(up, -dir));
+        let air = sky_radiance(normalize(vec3(dir.x, max(dir.y, 0.02), dir.z)), 0.2);
+        let amount = clamp((0.72 + AIR_ASIDE * aside) * far, 0.0, AIR_MOST) * close;
+        color = mix(color, max(air * 1.25 + vec3(0.02, 0.035, 0.05), color), amount);
+    }
     if ball.near > 0.0 {
         color = through_the_dust(color, distance);
 #ifdef DISTANCE_FOG

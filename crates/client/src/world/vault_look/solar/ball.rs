@@ -733,7 +733,7 @@ fn halo_params(ball: &BallParams, earth: bool, amount: f32) -> HaloParams {
 /// of the physical sky is drawn (`VaultSky::of`).
 fn earth_halo(sight: &Sight) -> f32 {
     match sight.frame {
-        Frame::Earth => smoothstep(0.3, 0.95, sight.solar.wrapping(sight.eye.y)),
+        Frame::Earth => smoothstep(0.15, 0.85, sight.solar.wrapping(sight.eye.y)),
         _ => 1.,
     }
 }

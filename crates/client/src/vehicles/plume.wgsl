@@ -100,18 +100,18 @@ fn flame(p: vec3<f32>) -> vec4<f32> {
         let hot = exp(-pow(r / (width * 0.42), 2.0)) * (1.0 - smoothstep(0.05, 0.75, t));
         // from a yellow heart to a red rim, redder as it goes
         let cool = clamp(r / width * 0.75 + t * 0.75 + (0.5 - n) * 0.5, 0.0, 1.0);
-        let fire = mix(vec3(7.5, 3.3, 0.7), vec3(4.4, 0.75, 0.05), cool);
+        let fire = mix(vec3(11.0, 5.2, 0.9), vec3(6.5, 1.25, 0.04), cool);
         let pale = mix(vec3(1.5, 2.1, 3.6), vec3(1.8, 0.9, 0.7), cool);
         light += body * tail * thin * mix(pale, fire, air) * (0.35 + 1.1 * n);
-        light += hot * thin * mix(vec3(3.5, 4.6, 7.0), vec3(9.5, 7.6, 4.8), air);
+        light += hot * thin * mix(vec3(3.5, 4.6, 7.0), vec3(13.0, 7.0, 1.5), air);
         // each diamond: a bright disc where the shocks meet, and the cones that go to it
         let disc = exp(-pow((phase - 0.5) * 5.5, 2.0) - pow(r / (radius * 0.4), 2.0));
         let cone = exp(-pow((r - radius * 0.85 * abs(2.0 * phase - 1.0)) / (radius * 0.13), 2.0));
-        light += shocks * throttle * (disc * vec3(12.0, 11.0, 10.0) + cone * vec3(2.4, 1.7, 1.1));
+        light += shocks * throttle * (disc * vec3(15.0, 11.0, 5.0) + cone * vec3(2.4, 1.1, 0.2));
         // the blue of the fire as it leaves the mouth
         light += body * exp(-p.y / (radius * 0.6)) * vec3(0.7, 1.4, 4.0);
         // it hides the bright sky behind it, or its red would go pink
-        veil = body * tail * thin * mix(0.6, 2.6, air);
+        veil = body * tail * thin * mix(0.6, 7.0, air) + hot * thin * 4.0 * air;
     }
     // where the ground stops it, it spreads all around
     let pressed = throttle * (1.0 - smoothstep(0.35, 1.0, reach / long)) * air;
