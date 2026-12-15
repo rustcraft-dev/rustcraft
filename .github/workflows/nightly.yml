@@ -294,9 +294,9 @@ jobs:
           --commit "$COMMIT" --notes notes.md --protocol-id "$PROTOCOL_ID" \
           --protocol-hash "$PROTOCOL_HASH" --world-format "$WORLD_FORMAT" \
           --launcher-version "$LAUNCHER_VERSION" --forge-url "$FORGE_URL"
-        # --new writes the first channel when the Forge has none: to remove after the first
-        # real publication, so that a wrong FORGE_URL never starts the channel again empty
-        cargo xtask ship channel --out forge --channel nightly --forge-url "$FORGE_URL" --new
+        # No --new: the channel exists since 0.29.0-nightly.20261215, and a wrong FORGE_URL must
+        # fail here rather than start the channel again empty
+        cargo xtask ship channel --out forge --channel nightly --forge-url "$FORGE_URL"
         cargo xtask ship sign --out forge --key-env LAUNCHER_SIGNING_KEY --check-embedded
         unset LAUNCHER_SIGNING_KEY
         cargo xtask ship verify --out forge
