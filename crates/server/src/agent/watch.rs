@@ -289,7 +289,7 @@ impl Watcher {
 
     /// Whether it is time to look at the world.
     pub fn looks_now(&self) -> bool {
-        self.now % WATCH_EVERY == 0
+        self.now.is_multiple_of(WATCH_EVERY)
     }
 
     /// The player wrote to Claude.
