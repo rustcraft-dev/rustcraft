@@ -30,7 +30,7 @@ use crate::world::solar::SolarSight;
 use crate::world::ClientWorldMap;
 
 /// A game in Creative, flying, the portal gun in hand, in a world with the pack of Space at noon.
-fn space_world_with_the_gun(name: &str) -> Harness {
+pub(super) fn space_world_with_the_gun(name: &str) -> Harness {
     let folder = GameFolder::new();
     copy_mods(
         &["space".to_string()],
@@ -62,7 +62,7 @@ fn space_world_with_the_gun(name: &str) -> Harness {
 }
 
 /// The frame of the player's camera.
-fn frame(w: &World) -> Option<Frame> {
+pub(super) fn frame(w: &World) -> Option<Frame> {
     w.resource::<SolarSight>()
         .0
         .as_ref()
@@ -80,7 +80,7 @@ fn ground_under(map: &ClientWorldMap, at: Vec3) -> Option<i32> {
 
 /// Takes the player down from `x`, `high`, `z` to a few blocks over the ground, once its chunks
 /// are there.
-fn stand_over_the_ground(h: &mut Harness, x: f32, high: f32, z: f32) {
+pub(super) fn stand_over_the_ground(h: &mut Harness, x: f32, high: f32, z: f32) {
     let mut y = high;
     let ground = loop {
         h.command(&format!("/tp {x} {y} {z}"));
