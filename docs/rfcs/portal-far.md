@@ -1,0 +1,115 @@
+# The portal gun without a limit
+
+Status: approved by the owner 2026-12-15 (study "Portal gun sans limite",
+https://claude.ai/artifact/Uz5V6846DDcPFCf6yfB9nv, every recommendation D1–D7 taken). Follows
+`solar-system.md` and `round-earth.md`; the portals themselves are
+`docs/superpowers/specs/2026-10-20-portals-design.md`.
+
+The portal gun reaches anything one sees: a mountain 3 000 blocks away, the Moon in the sky, the
+Earth seen from Rouille. A portal shot on the Earth from Rouille opens there, shows the Earth under
+its own sky, and one walks through.
+
+## 0. Decisions of the owner
+
+| | Decision |
+|---|---|
+| D1 | No limit, in one's own world and from one world to another. |
+| D2 | A far shot flies, 0.4 to 4 s by its length; its geometry is frozen when it is fired. |
+| D3 | A scope (hold the zoom key with the gun) shows the true blocks at the aimed point; without it, a far shot snaps to the ground. |
+| D4 | In survival, a far shot costs one charge, taken from the electricity network. |
+| D5 | Players, mobs and dropped items go through; vehicles do not. |
+| D6 | Refused into protected zones (spawn protection, another player's hearth, mini-games); each pack may cap the reach. |
+| D7 | The velocity through a portal is the portal's transform, as now: no orbital velocity added. |
+
+## 1. Two shots
+
+- **Near shot** (aimed block within `PORTAL_GUN_REACH` = 128 of the player's centre, in its own
+  frame, in loaded chunks): unchanged. Instant, predicted by the client, `shoot_portal`.
+- **Far shot**: everything else. Same click. The server traces it (`§2`), and it flies (`§3`).
+  The client does not predict the portal of a far shot; it predicts the bolt.
+
+## 2. The trace
+
+A far shot is traced once, on the server, at the tick it is fired, with the time of the planets
+(`PlanetClock`): a pure function in `shared` (`world/portal_far.rs` or the like), which the client
+runs too to draw the bolt and the aim. Like a traveller (`Solar::crossing`), the ray goes from
+frame to frame; in each frame it looks for a hit in the way that frame holds its ground:
+
+1. **In its own frame.** The voxel traversal of today in loaded chunks, skipping empty and absent
+   chunks at once. Beyond the loaded chunks, the ground is the *surface height* of the
+   generation (no chunk is generated to trace). On a round world the ray goes straight **in the
+   picture** (`world/chart.rs`, `Sheets::on_ball`/`off_ball`), not in the flat map: what is hit is
+   what is seen. Up to the ceiling of the frame.
+2. **At the edge of the frame.** `Solar::crossing` (or its parts) takes the ray's point and its
+   direction into the next frame, as it does for a ship, without the 16 blocks of margin.
+3. **In open space.** Spheres placed at the time of the shot (`Solar::place`): the planets, the
+   Moon, the Earth's ball (radius 1 600), the Sun (absorbs the shot: refused). The belt is the one
+   voxel case on the way. Done in `f64`. A ray that meets nothing in 100 000 blocks of space is
+   refused (nothing to hit).
+4. **On a ball.** The point hit, its relief included where it is known, is a column of its ground
+   (`Sheets::column_under`, or the shooter's sky anchor on a flat world); its height is the
+   surface height there.
+
+The result: the segments of the path, each in the map coordinates of its frame (for the bolt),
+and the end: a target cell and face (or a column to snap on), or a refusal (`Sun`, `Nothing`,
+`Protected`, `NoCharge`).
+
+## 3. The flight
+
+- Flight time `min(4, 0.4 + gap / 9000)` s, `gap` the length of the path, counted in ticks.
+- The server keeps the pending shot (shooter, colour, end, arrival tick), asks for the chunks
+  around the end at once (loaded or generated), and at arrival runs `fit_portal` there.
+- **Snap** (D3): the face hit if a portal fits on it; otherwise the best place within 8 blocks,
+  floors first, then walls, nearest first. None: refused (`NoRoom`).
+- Chunks not ready at arrival: the shot waits up to 2 s more, then is refused.
+- Every player sees the bolt on the segments of the path that lie in its own frame. At arrival,
+  the portal opens (portal updates) or the bolt dies with its reason, told to the shooter.
+- A new shot of the same colour replaces a pending one.
+
+## 4. Through a portal from one world to another (D5, D7)
+
+A portal is two places of the map; crossing is the transform between their frames
+(`Portals::through`), whatever the frames. What depends on the frame follows the position: the
+weight (`Pull`), the air, the music, the minimap, the sky anchor, the gravity turn. Players, mobs
+and dropped items cross; vehicles do not.
+
+The server keeps loaded and simulated the chunks around every portal whose twin is approached by
+a player (the whole render distance, as for the view today), and around each portal 2 chunks
+when no one is near, bounded per player.
+
+## 5. The view through a portal into another world
+
+The camera of a portal draws the twin's place as it is there:
+
+- its sky (`Solar::view` at the twin), its sun and the light of its sun (a light of its own on
+  the render layer of the portal camera; shadows near only), its weather (already per twin) and
+  its fog;
+- the bending of a round world around the twin (`chart.rs`: one chart per view, the portal
+  camera's chart computed at the twin, read by `chart.wgsl` per view).
+
+## 6. The scope (D3)
+
+Holding the zoom key with the gun, aiming beyond 128 blocks, opens a viewfinder: a portal-like
+camera over the point the far trace ends on, looking down the ray, with the chunks around it
+streamed by the server (as around an approached twin), at most one per player, moved after the
+aim rests 0.3 s. Aiming in the viewfinder picks a cell and face of those chunks; the shot then
+carries it, and the server takes it if it lies within 24 blocks of its own trace's end.
+
+## 7. Rules (D4, D6)
+
+- **Charge.** In survival, a far shot takes one charge of the gun; the gun is charged on the
+  electricity network (`power/`), like other powered things. A near shot is free. Creative: free.
+- **Protected.** Refused into spawn protection, another player's hearth, and the zones of a
+  mini-game; a pack can set the gun's reach (default: 128 in a pack that says nothing, so the
+  Chambers lanes keep their walls; unlimited in survival and creative worlds).
+
+## 8. Lots
+
+| Lot | What | Playable |
+|---|---|---|
+| L1 | Far shot in one's own world: trace (§2.1), flight (§3), snap | shoot 3 000 blocks away |
+| L2 | Far shot from one world to another (§2.2–2.4) | shoot the Earth from Rouille |
+| L3 | Crossing between worlds, zones kept (§4) | walk from Rouille to the Earth |
+| L4 | The view of the other world (§5) | see the Earth's night from Rouille's day |
+| L5 | The scope (§6) | aim to the block |
+| L6 | Rules, Codex, changelog (§7) | |
