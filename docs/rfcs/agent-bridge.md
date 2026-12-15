@@ -150,6 +150,29 @@ What Claude remembers of a world stays in the folder of the world (`agent::memor
   written by the game: how long ago, the builds and the lines of the journal since, the work
   under way. No call of the model is made for it.
 
+### Initiative and routines
+
+`agent::watch` watches the world of the solo player by itself, every 20 ticks: night about to
+fall, the player hurt (health at 12 or under, losing some), a hostile mob within 24 blocks of the
+place of the memory whose name says base or home, an ore rarer than most (fewer attempts per chunk
+than the median, `shared::world::ores::ORES`) bare within 6 blocks, another player coming in, and
+what befalls a body on its way (attacked, a fight, health low, its item lost: the ends of its tasks
+and goals still reach Claude at once).
+
+- A watch wakes Claude with `[Watch: ...]`, once per 5 minutes at most (`PROACTIVE_GAP`, counted
+  in ticks of the world), the events of the gap in one message; never within 30 s of a message of
+  the player, nor while Claude or an agent works. It only wakes a Claude the player started in the
+  session: a watch never starts one. Claude answers one sentence, or `—`, which the chat does not
+  show; while it answers a watch (`threads::Turn::Watch`) the bridge refuses every request but
+  those that read, `say`, `remember`, `routine` and `watch` (`Request::only_tells`).
+- A routine (`routine { name, when, do, asked }`, Claude's) is kept only when `asked` quotes the
+  player's last messages, as `teleport`. When its event comes it wakes Claude with `[Routine
+  "name": ...]`, once a minute at most (`ROUTINE_GAP`), and Claude may act. A routine starts
+  Claude if it was not, opening the bridge: the player asked for that cost.
+- `watch { on, off }` turns watches off and on. The routines and the watches off are kept in
+  `saves/<world>/claude/routines.json`, each routine also as a line of `## Ongoing`.
+- `claude.json`: `initiative` (true) and `routines` (true). The benches turn both off.
+
 ### The threads
 
 A thread is a conversation with Claude Code and its process (`agent::threads`, `agent::claude`):

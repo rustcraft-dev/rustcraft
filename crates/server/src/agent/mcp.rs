@@ -269,6 +269,7 @@ pub fn tools_of(thread: Option<ThreadId>, kit: Kit) -> Vec<Value> {
         tools.extend(agent_tools());
         tools.push(remember_tool());
         tools.push(undo_build_tool());
+        tools.extend(initiative_tools());
         tools.push(super::plan::tool());
     } else {
         // those who work in the world write scripts of their work
@@ -357,6 +358,58 @@ fn undo_build_tool() -> Value {
             "additionalProperties": false,
         },
     })
+}
+
+/// The kinds of the watch, as the tools name them.
+fn watch_kinds() -> Value {
+    let names: Vec<&str> = super::watch::Kind::ALL
+        .iter()
+        .map(|kind| kind.name())
+        .collect();
+    json!({ "enum": names })
+}
+
+/// The routines the player asks for, and the watches (`super::watch`).
+fn initiative_tools() -> Vec<Value> {
+    vec![
+        json!({
+            "name": "routine",
+            "description": "Keeps a routine the player asked for, which the game runs by itself: \
+                when `when` happens (night: night falls; hurt: the player is hurt; \
+                mob_near_base: a hostile near the place of your memory named base or home; \
+                rare_ore: a rare ore bare near the player; visitor: a player comes; body: one of \
+                your bodies is attacked or fights), you are woken with [Routine \"name\": ...] and \
+                do `do`. Only when the player asks for it (\"each evening, light the torches\"): \
+                `asked` quotes their words, refused when they did not write them. `forget` with \
+                its `name` takes it away.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "name": { "type": "string" },
+                    "when": watch_kinds(),
+                    "do": { "type": "string" },
+                    "asked": { "type": "string" },
+                    "forget": { "type": "boolean" },
+                },
+                "required": ["name"],
+                "additionalProperties": false,
+            },
+        }),
+        json!({
+            "name": "watch",
+            "description": "Turns off (`off`) or on again (`on`) what the game tells you by \
+                itself, as [Watch: ...], when the player asks (\"stop warning me about the \
+                night\"); with neither, tells the watches and the routines.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "on": { "type": "array", "items": watch_kinds() },
+                    "off": { "type": "array", "items": watch_kinds() },
+                },
+                "additionalProperties": false,
+            },
+        }),
+    ]
 }
 
 /// The tools that direct the agents.

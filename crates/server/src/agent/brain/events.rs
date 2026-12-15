@@ -61,4 +61,17 @@ impl BodyEvent {
     pub fn wakes(&self) -> bool {
         true
     }
+
+    /// Whether it answers what Claude asked of the body (a task, a goal, a choice), rather than
+    /// telling what happened to it on the way: the others go through the cap of the watch
+    /// (`super::super::watch`).
+    pub fn answers(&self) -> bool {
+        !matches!(
+            self,
+            Self::Attacked { .. }
+                | Self::LowHealth { .. }
+                | Self::Fought { .. }
+                | Self::ItemLost { .. }
+        )
+    }
 }

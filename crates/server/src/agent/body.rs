@@ -1202,7 +1202,7 @@ impl Bodies {
     /// What happened to the bodies since the last call, that no wait told: the lines to tell,
     /// by body ("claude: done: building 23/23"), with the agent that plays it (none for
     /// Claude's own).
-    pub fn take_events(&mut self) -> Vec<(Option<ThreadId>, String)> {
+    pub fn take_events(&mut self) -> Vec<(Option<ThreadId>, String, bool)> {
         let waiting: Vec<Body> = self.waits.iter().map(|(_, body, _)| *body).collect();
         let (kept, told): (Vec<_>, Vec<_>) = self
             .events
@@ -1221,7 +1221,7 @@ impl Bodies {
                     Body::Agent(thread) => agent_body_name(thread),
                     body => body.name(),
                 };
-                (agent, format!("{name}: {}", event.line()))
+                (agent, format!("{name}: {}", event.line()), event.answers())
             })
             .collect()
     }

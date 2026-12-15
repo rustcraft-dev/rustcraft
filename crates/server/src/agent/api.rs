@@ -203,6 +203,26 @@ pub enum Request {
     },
     /// Undoes a build of the memory by its name, whatever was built since: Claude's.
     UndoBuild { name: String },
+    /// Keeps a routine the player asked for (`super::watch`), or forgets it: Claude's.
+    Routine {
+        name: String,
+        #[serde(default)]
+        when: Option<super::watch::Kind>,
+        #[serde(default, rename = "do")]
+        act: Option<String>,
+        /// The player's words that ask for it.
+        #[serde(default)]
+        asked: Option<String>,
+        #[serde(default)]
+        forget: bool,
+    },
+    /// Turns watches on or off, and tells them with the routines: Claude's.
+    Watch {
+        #[serde(default)]
+        on: Vec<super::watch::Kind>,
+        #[serde(default)]
+        off: Vec<super::watch::Kind>,
+    },
     /// The board the team of bodies shares: read it, and write the fields given.
     TeamBoard {
         #[serde(default)]
@@ -484,6 +504,21 @@ impl Request {
                 | Self::BodyGoal { .. }
                 | Self::BodyPlan { .. }
         ) || self.body_order().is_some()
+    }
+
+    /// Whether Claude may ask it when woken by the watch: it reads, or tells the player, or
+    /// keeps something in its memory, its routines and its watches; nothing that acts.
+    pub fn only_tells(&self) -> bool {
+        self.only_reads()
+            || matches!(
+                self,
+                Self::Say { .. }
+                    | Self::Remember { .. }
+                    | Self::Routine { .. }
+                    | Self::Watch { .. }
+                    | Self::BodyState { .. }
+                    | Self::BodyMemory { .. }
+            )
     }
 
     /// Whether it only reads the world or the game, and changes nothing: what an inspector may

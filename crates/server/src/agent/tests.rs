@@ -1176,7 +1176,7 @@ mod at_work {
 
     /// A floor of stone, its top at y = 0, the air above it loaded, the host standing on it at
     /// the origin and looking along +x.
-    fn world() -> ServerWorldMap {
+    pub fn world() -> ServerWorldMap {
         let mut chunks =
             ChunkMap::with_loaded_region(IVec3::new(-32, -16, -32), IVec3::new(31, 31, 31));
         chunks.fill_box(
@@ -1995,6 +1995,139 @@ mod builds {
         let second = desk.start_agent();
         let beside = build(&mut desk, second, &[at + IVec3::X]);
         assert_eq!(beside["ok"], true, "{beside}");
+    }
+}
+
+/// What the game tells Claude by itself, and the routines the player asked for.
+#[cfg(unix)]
+mod initiative {
+    use std::path::Path;
+
+    use bevy::math::IVec3;
+    use serde_json::{json, Value};
+    use shared::claude::MAIN_THREAD;
+    use shared::{GameFolderPaths, GameServerConfig, SoloHost, DAY_DURATION_IN_TICKS};
+
+    use super::super::memory::{Store, MEMORY_DIR};
+    use super::super::watch::{self, NIGHT_NOTICE};
+    use super::super::AgentBridge;
+    use super::at_work::{feet_block, world, Desk, HOST};
+    use super::memory::{open, read, recording_claude};
+    use crate::init::ServerTime;
+    use crate::testing::{connect_local, tick_app};
+
+    /// Sets the time of the world a little before the night `night` falls.
+    fn dusk(app: &mut bevy::prelude::App, night: u64) {
+        app.world_mut().resource_mut::<ServerTime>().0 =
+            DAY_DURATION_IN_TICKS * night - NIGHT_NOTICE + 10;
+    }
+
+    fn memory_dir(folder: &Path) -> std::path::PathBuf {
+        folder
+            .join("game")
+            .join("saves")
+            .join("bridge")
+            .join(MEMORY_DIR)
+    }
+
+    fn told(desk: &Desk, what: &str) -> bool {
+        read(desk.folder(), "input.log").contains(what)
+    }
+
+    fn glass(desk: &mut Desk, x: i32) -> Value {
+        let at = feet_block(desk.player()) + IVec3::new(x, 0, 0);
+        let build = json!({ "op": "build", "palette": ["glass"], "cells": [at.x, at.y, at.z, 0] });
+        desk.call(MAIN_THREAD, build)
+    }
+
+    /// The bugs caught: the watch never woke Claude, or woke it and let it act on its own; a
+    /// routine was kept without the player's words, or did not run when its time came, or not
+    /// after the world opened again.
+    #[test]
+    fn claude_may_not_act_on_a_watch_but_may_on_a_routine_the_player_asked() {
+        let mut desk = open(tempfile::tempdir().unwrap(), "hello, finish");
+        dusk(&mut desk.app, 2);
+        desk.until(|desk| told(desk, "[Watch:"));
+        let refused = glass(&mut desk, 3);
+        assert_eq!(refused["ok"], false, "{refused}");
+        desk.done(MAIN_THREAD, json!({ "op": "here" }));
+
+        let asked = "each evening light a torch";
+        // the stand-in answers until a message says finish: Claude works on it meanwhile
+        desk.tell(MAIN_THREAD, &format!("{asked} by the door"));
+        let routine = |asked: &str| json!({ "op": "routine", "name": "Torch", "when": "night", "do": "a torch", "asked": asked });
+        let unasked = desk.call(MAIN_THREAD, routine("every night build a castle"));
+        assert_eq!(unasked["ok"], false, "{unasked}");
+        desk.done(MAIN_THREAD, routine(asked));
+        desk.tell(MAIN_THREAD, "finish");
+        dusk(&mut desk.app, 3);
+        desk.until(|desk| told(desk, "[Routine"));
+        let built = glass(&mut desk, 4);
+        assert_eq!(built["ok"], true, "{built}");
+
+        // the routine comes back with the world, and Claude sees it in its memory
+        let dir = desk.close();
+        let store = Store::new(memory_dir(dir.path()), "bridge");
+        assert!(store
+            .load()
+            .ongoing
+            .iter()
+            .any(|(key, _)| key.contains("Torch")));
+        let mut desk = open(dir, "hello again, finish");
+        desk.until(|desk| {
+            let bridge = desk.app.world().resource::<AgentBridge>();
+            !bridge.watcher.routines().is_empty()
+        });
+    }
+
+    /// The bug caught: the watch started Claude by itself, which costs, while the player never
+    /// talked to it; a routine the player asked for did not.
+    #[test]
+    fn a_watch_never_starts_claude_but_a_routine_the_player_asked_does() {
+        let dir = tempfile::tempdir().unwrap();
+        let program = recording_claude(dir.path());
+        let mut app = tick_app(world(), 1);
+        {
+            let mut config = app.world_mut().resource_mut::<GameServerConfig>();
+            config.is_solo = true;
+            config.solo_host = Some(SoloHost::new(HOST));
+        }
+        app.world_mut()
+            .resource_mut::<GameFolderPaths>()
+            .game_folder_path = dir.path().join("game");
+        let _host = connect_local(&mut app, HOST);
+        app.world_mut()
+            .resource_mut::<AgentBridge>()
+            .threads
+            .program = Some(program);
+        dusk(&mut app, 2);
+        for _ in 0..watch::WATCH_EVERY * 4 {
+            app.update();
+        }
+        let bridge = app.world().resource::<AgentBridge>();
+        assert!(!bridge.threads.has_claude() && !bridge.is_open());
+        assert!(read(dir.path(), "args.log").is_empty());
+
+        let kept = json!({ "routines": [{
+            "name": "Torch", "when": "night", "do": "a torch", "asked": "each evening a torch"
+        }] });
+        let file = memory_dir(dir.path()).join(watch::ROUTINES_FILE);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, kept.to_string()).unwrap();
+        // the world opens again with it
+        app.world_mut().resource_mut::<AgentBridge>().watcher = watch::Watcher::default();
+        dusk(&mut app, 3);
+        for _ in 0..watch::WATCH_EVERY * 400 {
+            app.update();
+            if read(dir.path(), "input.log").contains("[Routine") {
+                return;
+            }
+            std::thread::yield_now();
+        }
+        panic!(
+            "the routine never woke Claude: {}",
+            read(dir.path(), "args.log")
+        );
     }
 }
 

@@ -105,6 +105,16 @@ impl Desk<'_> {
     }
 }
 
+/// Why Claude answers: the player wrote to it, or it was woken by the watch, which only lets it
+/// tell, or by a routine the player asked for, which lets it act (`super::watch`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Turn {
+    #[default]
+    Player,
+    Watch,
+    Routine(String),
+}
+
 /// The threads of the world, in the order of their ids.
 #[derive(Default)]
 pub struct Threads {
@@ -125,6 +135,8 @@ pub struct Threads {
     memory: Option<Store>,
     /// When the player last wrote to Claude in this session, Unix time (ms).
     last_asked_ms: Option<u64>,
+    /// Why Claude answers now.
+    turn: Turn,
 }
 
 /// The world closes: the agents at work are interrupted, and the file of the traces gets its
@@ -406,6 +418,38 @@ impl Threads {
         anchor: Option<Anchor>,
         desk: &Desk,
     ) -> Result<(), Failure> {
+        self.open_claude(desk);
+        self.turn = Turn::Player;
+        self.ask_opened(message, anchor, desk)
+    }
+
+    /// Whether Claude was started in this session.
+    pub fn has_claude(&self) -> bool {
+        !self.threads.is_empty()
+    }
+
+    /// Why Claude answers now.
+    pub fn turn(&self) -> &Turn {
+        &self.turn
+    }
+
+    /// Wakes Claude with `text`, for `turn`: the watch or a routine (`super::watch`). Claude is
+    /// started if it was not, with what it remembers: only a routine does that.
+    pub fn wake(&mut self, text: &str, turn: Turn, desk: &Desk) -> Result<(), Failure> {
+        self.open_claude(desk);
+        self.turn = turn;
+        let mut message = String::new();
+        for note in self.notes.drain(..) {
+            message.push_str(&note);
+            message.push('\n');
+        }
+        message.push_str(text);
+        self.send(MAIN_THREAD, message, desk)
+    }
+
+    /// Starts Claude, if it was not, with what it remembers of the world and the conversation it
+    /// had in it.
+    fn open_claude(&mut self, desk: &Desk) {
         if self.threads.is_empty() {
             // what Claude remembers of the world, and the conversation it had in it
             let settings = Settings::load(desk.dir);
@@ -453,6 +497,14 @@ impl Threads {
             };
             self.add((NAME.to_string(), kit), system, session, desk);
         }
+    }
+
+    fn ask_opened(
+        &mut self,
+        message: &str,
+        anchor: Option<Anchor>,
+        desk: &Desk,
+    ) -> Result<(), Failure> {
         // back after a long time away in the same session: told what happened meanwhile, once
         let now = now_ms();
         if let Some(last) = self.last_asked_ms {
@@ -490,6 +542,10 @@ impl Threads {
     pub fn tell_claude(&mut self, text: &str, desk: &Desk) -> Result<(), Failure> {
         if self.threads.is_empty() {
             return Ok(());
+        }
+        // what answers the player's requests: Claude acts on it again, once a watch was answered
+        if !self.is_working(MAIN_THREAD) {
+            self.turn = Turn::Player;
         }
         self.send(MAIN_THREAD, text.to_string(), desk)
     }

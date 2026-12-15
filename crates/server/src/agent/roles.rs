@@ -7,7 +7,9 @@
 //!   "models": { "claude": null, "agents": "sonnet", "inspector": "haiku" },
 //!   "inspection": true,
 //!   "inspect_from": 500,
-//!   "direct_cells": 256
+//!   "direct_cells": 256,
+//!   "initiative": true,
+//!   "routines": true
 //! }
 //! ```
 //!
@@ -15,7 +17,10 @@
 //! name); `null` leaves the default of the CLI. `inspection` sends an inspector after each agent
 //! that changed at least `inspect_from` blocks. `direct_cells` is the largest build Claude lays
 //! itself, without an agent, for a small request (a torch, a bench, a door): 0 hands every build
-//! to an agent. A field left out keeps its default.
+//! to an agent. `initiative` lets the game tell Claude what happens (night, the player hurt, a mob
+//! near the base, a rare ore, a visitor), for it to tell the player in a sentence, once every 5
+//! minutes at most, never acting (`super::watch`); `routines` runs the routines the player asked
+//! Claude for. A field left out keeps its default.
 
 use std::path::{Path, PathBuf};
 
@@ -58,6 +63,10 @@ pub struct Settings {
     /// The most cells a build of Claude itself may lay (twice that from one message of the
     /// player); 0 for none, every build going to an agent.
     pub direct_cells: u64,
+    /// Whether the game tells Claude what happens in the world, for it to tell the player.
+    pub initiative: bool,
+    /// Whether the routines the player asked for run.
+    pub routines: bool,
 }
 
 /// The fewest blocks an agent changes for an inspector to look at its work, by default: a small
@@ -73,6 +82,8 @@ impl Default for Settings {
             inspection: true,
             inspect_from: INSPECT_FROM,
             direct_cells: DIRECT_CELLS,
+            initiative: true,
+            routines: true,
         }
     }
 }
@@ -143,6 +154,7 @@ mod tests {
             assert_eq!(settings.model(role), None);
         }
         assert!(settings.inspection);
+        assert!(settings.initiative && settings.routines, "on by default");
         std::fs::write(settings_file(dir.path()), "{ not json").unwrap();
         assert_eq!(Settings::load(dir.path()), Settings::default());
     }

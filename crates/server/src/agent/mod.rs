@@ -60,6 +60,7 @@ mod tests;
 pub mod threads;
 pub mod trace;
 pub mod views;
+pub mod watch;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -88,7 +89,7 @@ use shared::{GameFolderPaths, GameServerConfig, TICKS_PER_SECOND};
 use self::api::{error, ok, Request};
 use self::errands::Errands;
 use self::http::{Call, Listener, Reply};
-use self::threads::{Anchor, Desk, Pose, Threads};
+use self::threads::{Anchor, Desk, Pose, Threads, Turn};
 use crate::init::{ServerLobby, ServerTime};
 use crate::modules::ServerModule;
 use crate::network::broadcast_chat::record_chat_message;
@@ -193,6 +194,8 @@ pub struct AgentBridge {
     /// The builds being undone by name (`undo_build`), by the tickets of their edits: the id of
     /// each, which the memory forgets once its edit is done.
     undoing: HashMap<u32, String>,
+    /// What the server watches by itself, and the routines the player asked for (`watch`).
+    pub(crate) watcher: watch::Watcher,
 }
 
 /// A picture asked of the game of the player: the call it answers, since when, and what it shows,
@@ -639,6 +642,8 @@ pub fn claude_system(
         let desk = link.desk(name_of(&lobby, host), &config.world_name);
         for event in bridge.threads.poll(&desk) {
             match event {
+                // Claude says nothing to a watch not worth telling
+                claude::Event::Text(text) if is_silence(&text) => {}
                 claude::Event::Text(text) => {
                     for line in claude::chat_lines(&text) {
                         broadcast(&mut server, &lobby, &mut chat, claude::NAME, line);
@@ -669,13 +674,15 @@ pub fn claude_system(
         // what happened to the bodies, pushed to Claude as the reports of its agents are
         // (an agent hears of its own body, while it works; Claude of the others)
         let mut to_claude = Vec::new();
-        for (agent, line) in bridge.bodies.take_events() {
-            let line = format!("{BODY_NEWS}{line}]");
+        for (agent, line, answers) in bridge.bodies.take_events() {
             match agent.filter(|agent| bridge.threads.is_working(*agent)) {
                 Some(agent) => {
+                    let line = format!("{BODY_NEWS}{line}]");
                     let _ = bridge.threads.tell_thread(agent, &line, &desk);
                 }
-                None => to_claude.push(line),
+                // what befell a body on its way goes through the cap of the watch
+                None if !answers => bridge.watcher.note(watch::Kind::Body, line),
+                None => to_claude.push(format!("{BODY_NEWS}{line}]")),
             }
         }
         if !to_claude.is_empty() {
@@ -696,26 +703,14 @@ pub fn claude_system(
             continue;
         }
         let name = name_of(&lobby, author);
-        if !bridge.is_open() {
-            match Link::open(author, name, &config.world_name, &paths) {
-                Ok(link) => {
-                    info!(
-                        "Agent bridge open for Claude on port {}",
-                        link.listener.port()
-                    );
-                    // the models of the parts and the inspection, for the player to change
-                    if let Err(err) = roles::Settings::write_default(&link.dir) {
-                        warn!("{}: {err}", roles::SETTINGS_FILE);
-                    }
-                    bridge.link = Some(link);
-                    tell_lang(&mut server, author, lang("claude.opened"));
-                }
-                Err(err) => {
-                    let failure = claude::Failure::Other(err);
-                    tell_lang(&mut server, author, failure.lang());
-                    continue;
-                }
-            }
+        if !open_link(
+            bridge,
+            &mut server,
+            (author, name),
+            &config.world_name,
+            &paths,
+        ) {
+            continue;
         }
         let Some(link) = bridge.link.as_ref() else {
             continue;
@@ -740,15 +735,149 @@ pub fn claude_system(
         for line in claude::chat_lines(&format!("@{} {message}", claude::NAME)) {
             broadcast(&mut server, &lobby, &mut chat, name, line);
         }
+        bridge.watcher.player_wrote();
         if let Err(failure) = bridge.threads.ask(&message, anchor, &desk) {
             tell_lang(&mut server, author, failure.lang());
         }
     }
+    watch_step(
+        bridge,
+        &world_map,
+        &mut server,
+        &lobby,
+        (time.0, &config, &paths),
+    );
     let news = bridge.threads.take_news();
     if let Some(host) = bridge.claude_host {
         for news in news {
             tell_news(&mut server, host, news);
         }
+    }
+}
+
+/// Whether Claude says nothing: its answer to a watch not worth telling.
+fn is_silence(text: &str) -> bool {
+    matches!(text.trim(), "" | "—" | "–" | "-" | "--")
+}
+
+/// Opens the bridge for Claude, for the player `author` named `name`, unless it is open: whether
+/// it is open, a failure told to the player.
+fn open_link(
+    bridge: &mut AgentBridge,
+    server: &mut RenetServer,
+    (author, name): (PlayerId, &str),
+    world: &str,
+    paths: &GameFolderPaths,
+) -> bool {
+    if bridge.is_open() {
+        return true;
+    }
+    match Link::open(author, name, world, paths) {
+        Ok(link) => {
+            info!(
+                "Agent bridge open for Claude on port {}",
+                link.listener.port()
+            );
+            // the models of the parts and the inspection, for the player to change
+            if let Err(err) = roles::Settings::write_default(&link.dir) {
+                warn!("{}: {err}", roles::SETTINGS_FILE);
+            }
+            bridge.link = Some(link);
+            tell_lang(server, author, lang("claude.opened"));
+            true
+        }
+        Err(err) => {
+            let failure = claude::Failure::Other(err);
+            tell_lang(server, author, failure.lang());
+            false
+        }
+    }
+}
+
+/// Counts a tick for the watch (`watch`), and every `watch::WATCH_EVERY` looks at the world of
+/// the solo player and wakes Claude when something is worth it: a message of the watch only if
+/// the player started Claude in the session, a routine they asked for even if not (which opens
+/// the bridge).
+fn watch_step(
+    bridge: &mut AgentBridge,
+    world_map: &ServerWorldMap,
+    server: &mut RenetServer,
+    lobby: &ServerLobby,
+    (time, config, paths): (u64, &GameServerConfig, &GameFolderPaths),
+) {
+    bridge.watcher.tick();
+    if !config.is_solo || !bridge.watcher.looks_now() {
+        return;
+    }
+    let world_dir = crate::world::data::world_dir(paths, &config.world_name).ok();
+    let memory_dir = world_dir.as_deref().map(memory::dir_of);
+    bridge.watcher.attach(memory_dir.as_deref());
+    let host = bridge.host().or_else(|| {
+        lobby
+            .players
+            .keys()
+            .copied()
+            .find(|id| config.is_owner(*id))
+    });
+    let Some(host) = host else {
+        return;
+    };
+    let settings = roles::Settings::load(&paths.game_folder_path.join(AGENT_DIR));
+    let state = watch::State {
+        claude_started: bridge.threads.has_claude(),
+        busy: bridge.threads.any_working(),
+        initiative: settings.initiative,
+        routines: settings.routines,
+    };
+    let routines = state.routines && !bridge.watcher.routines().is_empty();
+    if !routines && !(state.initiative && state.claude_started) {
+        return;
+    }
+    let player = world_map.players.get(&host);
+    let position = player.map(|player| player.position);
+    let base = memory_dir
+        .as_ref()
+        .map(|dir| memory::Store::new(dir.clone(), &config.world_name).load())
+        .and_then(|memory| watch::base_of(&memory.places));
+    let ores = match position {
+        Some(position) => watch::ores_near(&world_map.chunks, position, &watch::rare_ores()),
+        None => Vec::new(),
+    };
+    let others = lobby
+        .players
+        .iter()
+        .filter(|(id, _)| **id != host)
+        .map(|(id, player)| (*id, player.name.clone()))
+        .collect();
+    let seen = watch::Seen {
+        day_tick: world_map.day_tick(time),
+        health: player.map(|player| player.health),
+        position,
+        base,
+        hostiles: watch::hostiles_of(world_map.mobs.iter()),
+        ores,
+        others,
+    };
+    bridge.watcher.look(&seen);
+    let Some(wake) = bridge.watcher.next(state) else {
+        return;
+    };
+    let name = name_of(lobby, host).to_string();
+    let (text, turn) = match wake {
+        watch::Wake::Watch(text) => (text, Turn::Watch),
+        watch::Wake::Routine(routine, text) => (text, Turn::Routine(routine)),
+    };
+    // a routine the player asked for may start Claude; a watch never does (`next`)
+    if !open_link(bridge, server, (host, &name), &config.world_name, paths) {
+        return;
+    }
+    bridge.claude_host = Some(host);
+    let Some(link) = bridge.link.as_ref() else {
+        return;
+    };
+    let desk = link.desk(&name, &config.world_name);
+    if let Err(failure) = bridge.threads.wake(&text, turn, &desk) {
+        tell_lang(server, host, failure.lang());
     }
 }
 
@@ -918,6 +1047,17 @@ pub fn agent_requests_system(
         // the last call of a thread stopped meanwhile
         if thread.is_some_and(|id| !bridge.threads.is_working(id)) {
             reply.send(error("this thread was stopped"));
+            continue;
+        }
+        // woken by the watch, Claude only tells: it acts for the player, or a routine they asked
+        if thread == Some(MAIN_THREAD)
+            && *bridge.threads.turn() == Turn::Watch
+            && !request.only_tells()
+        {
+            reply.send(error(
+                "a watch only lets you tell the player: act only when they ask, or for a \
+                 routine they asked for",
+            ));
             continue;
         }
         // an inspector reads, and writes to its agent
@@ -1309,6 +1449,68 @@ pub fn agent_requests_system(
                 reply.send(match thread {
                     Some(MAIN_THREAD) => bridge.threads.plan(&steps).map_or_else(error, ok),
                     _ => error("only Claude, in the conversation of /claude, writes the plan"),
+                });
+            }
+            Request::Routine {
+                name,
+                when,
+                act,
+                asked,
+                forget,
+            } => {
+                if thread != Some(MAIN_THREAD) {
+                    reply.send(error(
+                        "only Claude, in the conversation of /claude, keeps routines",
+                    ));
+                    continue;
+                }
+                let routine = match (forget, when, act, asked) {
+                    (true, ..) => None,
+                    (false, Some(when), Some(act), Some(asked)) => {
+                        if !bridge.threads.was_asked(MAIN_THREAD, &asked) {
+                            reply.send(error(
+                                "the player did not write that to you: a routine is kept only \
+                                 when they ask for it, with their words quoted in `asked`",
+                            ));
+                            continue;
+                        }
+                        Some(watch::Routine {
+                            name: name.clone(),
+                            when,
+                            act,
+                            asked,
+                        })
+                    }
+                    _ => {
+                        reply.send(error("a routine takes `when`, `do` and `asked`"));
+                        continue;
+                    }
+                };
+                let line = routine.as_ref().map(|routine| {
+                    format!("routine: when {}, {}", routine.when.name(), routine.act)
+                });
+                let kept = bridge.watcher.set_routine(&name, routine);
+                // Claude sees its routines in its memory as the world opens again
+                if let (Ok(_), Some(store)) =
+                    (&kept, bridge.link.as_ref().and_then(|l| l.memory.as_ref()))
+                {
+                    let key = format!("routine {name}");
+                    let written = store.change(|memory| {
+                        let _ =
+                            memory.remember(memory::Section::Ongoing, &key, line.as_deref(), None);
+                    });
+                    if let Err(err) = written {
+                        warn!("The routine {name} is not written in the memory: {err}");
+                    }
+                }
+                reply.send(kept.map_or_else(error, ok));
+            }
+            Request::Watch { on, off } => {
+                reply.send(match thread {
+                    Some(MAIN_THREAD) => {
+                        bridge.watcher.set_watches(&on, &off).map_or_else(error, ok)
+                    }
+                    _ => error("only Claude, in the conversation of /claude, sets its watches"),
                 });
             }
             Request::UndoBuild { name } => {

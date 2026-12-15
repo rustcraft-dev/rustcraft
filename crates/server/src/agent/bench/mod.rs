@@ -509,6 +509,9 @@ fn run_case(case: &Case, options: &Options, palette: &Palette) -> Outcome {
         inspection: options.inspection,
         inspect_from: options.inspect_from.unwrap_or(defaults.inspect_from),
         direct_cells: options.direct_cells.unwrap_or(defaults.direct_cells),
+        // a case measures what was asked: the watch would wake Claude on its own
+        initiative: false,
+        routines: false,
     };
     let agent_dir = game_folder.join(super::AGENT_DIR);
     let written = std::fs::create_dir_all(&agent_dir).and_then(|()| {
