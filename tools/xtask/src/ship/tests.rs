@@ -557,3 +557,34 @@ fn a_blob_the_forge_holds_is_neither_staged_nor_sent_again() {
     fs::remove_file(out.join(stage::REMOTE)).unwrap();
     assert!(upload::check(&out).is_err());
 }
+
+#[test]
+fn a_promoted_nightly_joins_the_stable_channel_and_a_stable_or_withdrawn_one_does_not() {
+    let stable = Channel {
+        channel: "stable".into(),
+        releases: vec![entry("0.28.0", "2026-12-12T21:40:00Z")],
+        withdrawn: vec!["0.29.0-nightly.20261213".into()],
+    };
+    let release = |version: &str, channel: &str| Release {
+        version: version.into(),
+        channel: channel.into(),
+        commit: COMMIT.into(),
+        built_at: "2026-12-15T05:05:00Z".into(),
+        protocol: None,
+        world_format: None,
+        notes: String::new(),
+        platforms: Default::default(),
+        launcher: None,
+    };
+    let next = channel::promoted(&stable, &release("0.29.0-nightly.20261215", "nightly")).unwrap();
+    assert_eq!(
+        next.releases[0].version, "0.29.0-nightly.20261215",
+        "the newest is offered first"
+    );
+    assert!(
+        next.releases.iter().any(|e| e.version == "0.28.0"),
+        "a stable stays"
+    );
+    assert!(channel::promoted(&stable, &release("0.29.0", "stable")).is_err());
+    assert!(channel::promoted(&stable, &release("0.29.0-nightly.20261213", "nightly")).is_err());
+}

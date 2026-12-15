@@ -1,6 +1,7 @@
 //! `cargo xtask ship`: a release published to the Forge, Rustcraft's own release server
 //! (docs/reference/forge.md). `stage` makes it from the archives built, `channel` lists it in its
-//! channel, `sign` signs the manifests, `upload` sends them, `verify` checks a staged Forge.
+//! channel, `sign` signs the manifests, `upload` sends them, `verify` checks a staged Forge;
+//! `promote` lists a nightly in the stable channel, `withdraw` takes a release out of its own.
 
 pub mod channel;
 pub mod manifest;
@@ -173,6 +174,31 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
             };
             args.done()?;
             let next = channel::channel(&options)?;
+            if dry_run {
+                print!("{}", next.to_json());
+            }
+            let shown: Vec<&str> = next.releases.iter().map(|e| e.version.as_str()).collect();
+            eprintln!("channel {}: {}", next.channel, shown.join(", "));
+            Ok(())
+        }
+        "promote" | "withdraw" => {
+            let version = args.required("version")?;
+            let options = channel::Options {
+                out,
+                forge_url: Some(args.required("forge-url")?),
+                public_key: match args.take("public-key") {
+                    Some(key) => key,
+                    None => sign::embedded_public_key(root)?,
+                },
+                dry_run,
+                ..Default::default()
+            };
+            args.done()?;
+            let next = if task == "promote" {
+                channel::promote(&options, &version)?
+            } else {
+                channel::withdraw(&options, &version)?
+            };
             if dry_run {
                 print!("{}", next.to_json());
             }

@@ -188,14 +188,116 @@ pub fn channel(options: &Options) -> Result<Channel, String> {
         .map(Release::entry)
         .collect();
     let next = now.next(&added, &options.withdraw)?;
-    if !options.dry_run {
-        let path = options.out.join(ROOT).join(Channel::path(&options.channel));
-        fs::create_dir_all(path.parent().expect("a folder")).map_err(|err| err.to_string())?;
-        let text = next.to_json();
-        if fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
-            fs::write(&path, text).map_err(|err| format!("{}: {err}", path.display()))?;
-            let _ = fs::remove_file(path.with_extension("json.sig"));
+    write(&options.out, &next, options.dry_run)?;
+    Ok(next)
+}
+
+/// Writes `channel` under `out`, its old signature removed when it changed.
+fn write(out: &Path, channel: &Channel, dry_run: bool) -> Result<(), String> {
+    if dry_run {
+        return Ok(());
+    }
+    let path = out.join(ROOT).join(Channel::path(&channel.channel));
+    fs::create_dir_all(path.parent().expect("a folder")).map_err(|err| err.to_string())?;
+    let text = channel.to_json();
+    if fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
+        fs::write(&path, text).map_err(|err| format!("{}: {err}", path.display()))?;
+        let _ = fs::remove_file(path.with_extension("json.sig"));
+    }
+    Ok(())
+}
+
+/// The stable channel `stable` with the nightly `release` in it: a promotion. Refused for a
+/// release that is not a nightly, and for one withdrawn from the stable channel (which `next`
+/// would keep out for good).
+pub fn promoted(stable: &Channel, release: &Release) -> Result<Channel, String> {
+    if release.channel != "nightly" {
+        return Err(format!(
+            "{} is a release of the channel {}, not a nightly",
+            release.version, release.channel
+        ));
+    }
+    if stable.withdrawn.contains(&release.version) {
+        return Err(format!(
+            "{} was withdrawn from the stable channel: it is not promoted again",
+            release.version
+        ));
+    }
+    stable.next(&[release.entry()], &[])
+}
+
+/// `ship promote`: the nightly `version`, as the Forge at `options.forge_url` holds it (its
+/// signature checked), listed in the stable channel, which is written under `options.out`.
+/// The release itself is not changed: a launcher reads it by its version.
+pub fn promote(options: &Options, version: &str) -> Result<Channel, String> {
+    check_version(version)?;
+    let url = options
+        .forge_url
+        .as_deref()
+        .ok_or("--forge-url: the Forge whose nightly is promoted")?;
+    let path = Release::path(version);
+    let text = fetch_signed(url, &path, &options.public_key)?
+        .ok_or_else(|| format!("{url}: no {path}"))?;
+    let release = Release::parse(&text).map_err(|err| format!("{path}: {err}"))?;
+    if release.version != version {
+        return Err(format!("{path} says it is {}", release.version));
+    }
+    // the first promotion starts the stable channel: the nightly was read from that Forge, so
+    // its address is right
+    let stable = current(&Options {
+        channel: "stable".into(),
+        new: true,
+        ..clone_options(options)
+    })?;
+    let next = promoted(&stable, &release)?;
+    write(&options.out, &next, options.dry_run)?;
+    Ok(next)
+}
+
+/// The channel of the Forge that lists `version` among its releases, if one does.
+pub fn channel_of(url: &str, public: &str, version: &str) -> Result<Option<String>, String> {
+    for channel in CHANNELS {
+        let Some(text) = fetch_signed(url, &Channel::path(channel), public)? else {
+            continue;
+        };
+        if Channel::parse(&text)?
+            .releases
+            .iter()
+            .any(|entry| entry.version == version)
+        {
+            return Ok(Some(channel.to_string()));
         }
     }
+    Ok(None)
+}
+
+/// `ship withdraw`: `version` taken out of the channel of the Forge that lists it, as `ship
+/// channel --withdraw` does; the channel is written under `options.out`.
+pub fn withdraw(options: &Options, version: &str) -> Result<Channel, String> {
+    check_version(version)?;
+    let url = options
+        .forge_url
+        .as_deref()
+        .ok_or("--forge-url: the Forge whose release is withdrawn")?;
+    let channel = channel_of(url, &options.public_key, version)?
+        .ok_or_else(|| format!("no channel of {url} lists {version}"))?;
+    let next = self::channel(&Options {
+        channel,
+        withdraw: vec![version.to_string()],
+        ..clone_options(options)
+    })?;
     Ok(next)
+}
+
+fn clone_options(options: &Options) -> Options {
+    Options {
+        out: options.out.clone(),
+        channel: options.channel.clone(),
+        forge_url: options.forge_url.clone(),
+        from: options.from.clone(),
+        new: options.new,
+        public_key: options.public_key.clone(),
+        withdraw: options.withdraw.clone(),
+        dry_run: options.dry_run,
+    }
 }

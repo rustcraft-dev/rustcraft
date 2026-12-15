@@ -237,3 +237,23 @@ cargo xtask ship upload --out forge --host "$FORGE_SSH_HOST" …
 The release goes to `withdrawn`, the one before it is the newest again, and later nights never
 list it again. Its files stay until the collector removes them. A withdrawn stable is done the
 same way on `--channel stable`.
+
+## Promoting a nightly, withdrawing a release
+
+The web admin's Forge page does both without a shell, through the workflow
+`.github/workflows/forge-channel.yml` (inputs `action`, `promote` or `withdraw`, and `version`),
+which the hub starts with its GitHub token (`apps/hub/README.md`, "The web admin's actions"); it
+may be run by hand from the Actions tab too. It holds the signing key, as the nightly does:
+
+```sh
+cargo xtask ship promote --out forge --version 0.30.0-nightly.20261215 --forge-url "$FORGE_URL"
+cargo xtask ship withdraw --out forge --version 0.30.0-nightly.20261215 --forge-url "$FORGE_URL"
+cargo xtask ship sign --out forge --key-env LAUNCHER_SIGNING_KEY --check-embedded
+cargo xtask ship upload --out forge --host "$FORGE_SSH_HOST" …
+```
+
+`promote` reads the nightly's release from the Forge (its signature checked) and writes the
+stable channel again with it first; the release is not changed, and stays `channel: nightly`
+in its manifest. A release withdrawn from the stable channel is not promoted again. `withdraw`
+finds the channel that lists the version and writes it again without it, as `ship channel
+--withdraw` does. Only channels are sent: no release nor blob is written or deleted.
