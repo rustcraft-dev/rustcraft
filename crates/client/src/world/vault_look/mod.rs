@@ -299,7 +299,7 @@ fn vault_rise_system(
 
 /// In a solar system, finds how the physical sky is drawn from where the camera was just put:
 /// over a crossing, the Earth is not where it was a frame before.
-fn solar_vault_sky(
+pub(crate) fn solar_vault_sky(
     sight: Option<Res<SolarSight>>,
     rise: Res<VaultRise>,
     mut sky: ResMut<VaultSky>,

@@ -299,15 +299,20 @@ fn rebuild_clouds_system(
         clouds.building = None;
         let mesh = built.map(|m| meshes.add(m));
         clouds.window = Some(window);
-        // the depth is drawn with the same mesh
+        // The depth is drawn with the same mesh. A drawing with nothing to draw is hidden rather
+        // than left without a mesh: Bevy forgets the material of an entity whose mesh is
+        // removed, and does not read it again when a mesh comes back, while the entity stays
+        // visible; the clouds would not show again after they were turned off.
         let depth = children.iter().filter(|_| *style == CloudStyle::Fancy);
         for drawing in children.iter().filter(|_| *style != CloudStyle::Fancy) {
-            commands.entity(drawing).remove::<Mesh3d>();
+            commands.entity(drawing).insert(Visibility::Hidden);
         }
         for drawing in depth.chain([entity]) {
             match &mesh {
-                Some(mesh) => commands.entity(drawing).insert(Mesh3d(mesh.clone())),
-                None => commands.entity(drawing).remove::<Mesh3d>(),
+                Some(mesh) => commands
+                    .entity(drawing)
+                    .insert((Mesh3d(mesh.clone()), Visibility::Inherited)),
+                None => commands.entity(drawing).insert(Visibility::Hidden),
             };
         }
     }
@@ -741,10 +746,41 @@ mod tests {
         assert_eq!(params.overcast.w, 0.);
     }
 
+    /// The mesh each drawing shows: none while it is hidden.
     fn meshes_of_the_drawings(app: &mut App) -> (Option<Mesh3d>, Option<Mesh3d>) {
         let [(depth, _), (colour, _)] = drawings(app).try_into().unwrap();
-        let mesh_of = |entity| app.world().get::<Mesh3d>(entity).cloned();
+        let mesh_of = |entity| {
+            let hidden = app.world().get::<Visibility>(entity) == Some(&Visibility::Hidden);
+            app.world()
+                .get::<Mesh3d>(entity)
+                .filter(|_| !hidden)
+                .cloned()
+        };
         (mesh_of(depth), mesh_of(colour))
+    }
+
+    /// The bug caught: a drawing whose mesh is taken away loses its material in Bevy, which
+    /// reads it again only when its material or its visibility changes; turned off and on, the
+    /// clouds stayed invisible.
+    #[test]
+    fn a_drawing_with_nothing_to_draw_is_hidden_and_keeps_its_mesh() {
+        let mut app = app();
+        for style in [CloudStyle::Fast, CloudStyle::Off] {
+            *app.world_mut().resource_mut::<CloudStyle>() = style;
+            update(&mut app);
+            for (drawing, _) in drawings(&mut app) {
+                let shown = app.world().get::<Visibility>(drawing) != Some(&Visibility::Hidden);
+                assert!(app.world().get::<Mesh3d>(drawing).is_some() || !shown);
+            }
+        }
+        *app.world_mut().resource_mut::<CloudStyle>() = CloudStyle::Fancy;
+        update(&mut app);
+        for (drawing, _) in drawings(&mut app) {
+            assert_ne!(
+                app.world().get::<Visibility>(drawing),
+                Some(&Visibility::Hidden)
+            );
+        }
     }
 
     #[test]

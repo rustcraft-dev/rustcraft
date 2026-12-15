@@ -357,7 +357,11 @@ pub fn shaders_plugin(app: &mut App) {
                 // From the first frame: a GPU that cannot draw the sky never sees it
                 settle_the_sky.after(apply_video_quality_system),
                 apply_light_features,
-                follow_camera_with_horizon.after(crate::state::GameSet::Camera),
+                // after the sky of the solar system is found for this frame: from the one of the
+                // frame before, the skirt stands too high up the vault, and paints black
+                follow_camera_with_horizon
+                    .after(crate::state::GameSet::Camera)
+                    .after(crate::world::vault_look::solar_vault_sky),
                 apply_water_features,
                 sky_fog.after(underwater_fog_system),
                 scale_sky_light

@@ -704,13 +704,17 @@ fn in_game_the_clouds_change_at_once() {
     // whether the colour and the depth of the clouds are drawn; their mesh is built on the
     // compute pool (`rebuild_clouds_system`), a few frames after a change, more on a loaded
     // machine, whose pool is busy with the chunks
+    // (a drawing with nothing to draw is hidden, and may keep its last mesh)
     let drawn = |w: &World| {
+        let shown = |entity: Entity| {
+            w.get::<Mesh3d>(entity).is_some()
+                && w.get::<Visibility>(entity) != Some(&Visibility::Hidden)
+        };
         let mut clouds = w
-            .try_query_filtered::<(Has<Mesh3d>, &Children), With<Clouds>>()
+            .try_query_filtered::<(Entity, &Children), With<Clouds>>()
             .unwrap();
         let (colour, children) = clouds.single(w).unwrap();
-        let depth = w.get::<Mesh3d>(children[0]).is_some();
-        (colour, depth)
+        (shown(colour), shown(children[0]))
     };
     h.wait_until("the clouds drawn", SERVER, |w| drawn(w) == (true, true));
 
