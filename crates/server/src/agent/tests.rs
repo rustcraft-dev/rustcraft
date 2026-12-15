@@ -4319,3 +4319,61 @@ mod invented {
         assert!(!pack.join("bad.ron").exists());
     }
 }
+
+mod gestures {
+    use std::path::{Path, PathBuf};
+
+    use shared::claude::{ClaudeNews, MAIN_THREAD};
+
+    use super::at_work::Desk;
+
+    /// A stand-in for `claude` in `dir` that answers each message with a sentence and a line of
+    /// suggestions.
+    fn suggesting_claude(dir: &Path) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let script = dir.join("claude");
+        let text = r#"#!/bin/sh
+echo '{"type":"system","subtype":"init","session_id":"s-1"}'
+while IFS= read -r line; do
+  echo '{"type":"assistant","message":{"content":[{"type":"text","text":"A tower, behind you.\n» Add a garden · Light it up"}]}}'
+  echo '{"type":"result","is_error":false,"duration_ms":1,"num_turns":1,"result":"done"}'
+done
+"#;
+        std::fs::write(&script, text).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        script
+    }
+
+    /// The bug caught: the line of suggestions showed in the chat and the transcript as text,
+    /// and never came to the game as buttons.
+    #[test]
+    fn the_suggestions_of_an_answer_come_as_chips_and_not_as_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let program = suggesting_claude(dir.path());
+        let mut desk = Desk::open(dir, program, "build a tower");
+        let chips_of = |news: &[ClaudeNews]| {
+            news.iter().find_map(|news| match news {
+                ClaudeNews::Chips {
+                    thread: MAIN_THREAD,
+                    chips,
+                } if !chips.is_empty() => Some(chips.clone()),
+                _ => None,
+            })
+        };
+        let mut news = Vec::new();
+        let more = desk.until(|desk| {
+            news.extend(desk.news());
+            chips_of(&news).is_some()
+        });
+        news.extend(more);
+        assert_eq!(chips_of(&news).unwrap().len(), 2);
+        let said = news.iter().any(|news| {
+            matches!(news, ClaudeNews::Line { line: shared::claude::ThreadLine::Said(text), .. }
+                if text.contains('»'))
+        });
+        assert!(
+            !said,
+            "the line of suggestions is no text of the transcript"
+        );
+    }
+}

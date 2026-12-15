@@ -521,6 +521,11 @@ impl Threads {
             }
         }
         self.tell(MAIN_THREAD, ThreadLine::Asked(message.to_string()));
+        // the suggestions of the answer before are gone
+        self.news.push(ClaudeNews::Chips {
+            thread: MAIN_THREAD,
+            chips: Vec::new(),
+        });
         let claude = &mut self.threads[MAIN_THREAD as usize];
         claude.keep_asked(message);
         // what Claude builds itself is counted from each message of the player
@@ -827,7 +832,24 @@ impl Threads {
             let thread = &mut self.threads[index];
             let (id, role) = (thread.head.id, thread.role);
             let was_busy = thread.talk.is_busy();
-            let events = thread.talk.events();
+            let mut events = thread.talk.events();
+            // the suggestions Claude ends an answer with go to the game as buttons
+            let mut suggested = Vec::new();
+            if id == MAIN_THREAD {
+                events = events
+                    .into_iter()
+                    .filter_map(|event| match event {
+                        Event::Text(text) => {
+                            let (text, chips) = super::claude::take_chips(&text);
+                            if !chips.is_empty() {
+                                suggested.push(ClaudeNews::Chips { thread: id, chips });
+                            }
+                            (!text.trim().is_empty()).then_some(Event::Text(text))
+                        }
+                        event => Some(event),
+                    })
+                    .collect();
+            }
             let ended = was_busy && !thread.talk.is_busy();
             let now = Instant::now();
             let mut traced = false;
@@ -843,6 +865,7 @@ impl Threads {
                 let trace = thread.trace.view();
                 self.news.push(ClaudeNews::Trace { thread: id, trace });
             }
+            self.news.extend(suggested);
             let thread = &mut self.threads[index];
             let mut failure = None;
             let mut words = String::new();

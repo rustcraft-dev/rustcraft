@@ -741,3 +741,36 @@ fn a_proposal_shows_its_variants_as_holograms_and_escape_refuses_it() {
         "Escape refused the proposal only"
     );
 }
+
+/// The suggestions under Claude's last answer (`ui::hud::claude::chips`): buttons over the field
+/// that writes to Claude, which a click sends and takes away. Saved with `UI_SNAPSHOTS=1` as
+/// `claude_chips`.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn the_suggestions_of_claude_show_as_buttons_and_go_once_one_is_sent() {
+    use crate::ui::hud::claude::chips::Chip;
+    use crate::ui::hud::claude::threads::ClaudeThreads;
+    let mut h = enter_world(GameFolder::new().with_world("Chips"), "Chips");
+    tell(
+        &mut h,
+        [
+            line(MAIN_THREAD, ThreadLine::Asked("a tower".into())),
+            line(MAIN_THREAD, ThreadLine::Said("A tower, behind you.".into())),
+            ClaudeNews::Chips {
+                thread: MAIN_THREAD,
+                chips: vec!["Add a garden".into(), "Light it up".into()],
+            },
+            ClaudeNews::Show,
+        ],
+    );
+    wait_for_view(&mut h, View::List);
+    h.wait_for(&L::marker::<Chip>(), SCREEN);
+    h.frames(4);
+    h.assert_layout_sane();
+    h.snapshot("claude_chips");
+    let chips = h.find(&L::marker::<Chip>());
+    assert_eq!(chips.len(), 2);
+    h.click_entity(chips[0], MouseButton::Left);
+    h.wait_until("the suggestions gone", SCREEN, |w| how_many::<Chip>(w) == 0);
+    assert!(h.world().resource::<ClaudeThreads>().chips.is_empty());
+}

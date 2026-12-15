@@ -107,6 +107,13 @@ only. The server checks it with the game's content and answers the error of the 
 and the reason: correct it and call again. Then the player may /give it. `uninvent` takes an \
 invention out; its blocks laid become placeholders.";
 
+/// The suggestions under the last answer (`super::claude::take_chips`).
+const CHIPS: &str = "When it helps the player go on, end your last answer with one more line, \
+`» first · second · third`: up to 3 short suggestions of what they may ask next, 40 characters \
+at most each, in their language (\"» Add a garden · Light it up · Make it taller\"). The game \
+shows them as buttons and takes the line out of the chat. None when nothing is worth \
+suggesting.";
+
 const GOALS: &str = "Goals: when the player asks a body for something that takes a whole game \
 (\"go mine a diamond\", \"get me iron\", \"go down to y 12\", \"kill a gnawer\"), give it with \
 one `body_goal` (`have` and `count`, `reach_y` or `kill`), never as gestures or a queue of \
@@ -208,6 +215,8 @@ north\"), and let them go there. Playing for them (below) is the other exception
 {INITIATIVE}
 
 {INVENT}
+
+{CHIPS}
 
 The last line of each message, [Game: ...], is the game's, not the player's: `here`, where the \
 player stands (`feet`), looks (`facing`) and aims (`target`) as they write, and `agents`, what \

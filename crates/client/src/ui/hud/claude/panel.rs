@@ -407,6 +407,9 @@ fn spawn_field(
     id: ThreadId,
     font: &Handle<Font>,
 ) -> Entity {
+    if id == MAIN_THREAD {
+        super::chips::spawn_chips_row(commands, panel);
+    }
     let foot = commands.spawn((row(theme::space_s()), ChildOf(panel))).id();
     let placeholder = tr(if id == MAIN_THREAD {
         "claude.panel.write_claude"
@@ -477,6 +480,9 @@ impl Writing<'_, '_> {
         }
         let thread = field.0;
         text_field::set_text(&mut text, "");
+        if thread == MAIN_THREAD {
+            self.threads.chips.clear();
+        }
         send_order(
             self.client.as_deref_mut(),
             &ClaudeOrder::Tell { thread, message },

@@ -869,6 +869,36 @@ pub fn answer_detail(text: &str) -> String {
     short(&answer.to_string())
 }
 
+/// What starts the line of suggestions an answer of Claude ends with (`guide::CHIPS`).
+pub const CHIPS_MARK: char = '»';
+
+/// `text` without the line of suggestions it ends with, `» first · second · third`, and those
+/// suggestions, `shared::claude::CHIPS` at most of `CHIP_CHARS` characters each; `text` whole
+/// and none when its last line is no such line. Only the last line counts: a line of the answer
+/// that starts with the mark is kept.
+pub fn take_chips(text: &str) -> (String, Vec<String>) {
+    use shared::claude::{CHIPS, CHIP_CHARS};
+    let trimmed = text.trim_end();
+    let (before, last) = trimmed.rsplit_once('\n').unwrap_or(("", trimmed));
+    let Some(listed) = last.trim().strip_prefix(CHIPS_MARK) else {
+        return (text.to_string(), Vec::new());
+    };
+    let chips: Vec<String> = listed
+        .split(['·', '|'])
+        .map(str::trim)
+        .filter(|chip| !chip.is_empty())
+        .map(|chip| {
+            chip.chars()
+                .take(CHIP_CHARS)
+                .collect::<String>()
+                .trim()
+                .to_string()
+        })
+        .take(CHIPS)
+        .collect();
+    (before.trim_end().to_string(), chips)
+}
+
 /// `text` as lines of the chat: a line for each of its lines, those too long for the chat cut
 /// between words.
 pub fn chat_lines(text: &str) -> Vec<String> {
@@ -906,4 +936,31 @@ fn pieces(word: &str) -> Vec<&str> {
     }
     pieces.push(rest);
     pieces
+}
+
+#[cfg(test)]
+mod chips_tests {
+    use super::*;
+
+    #[test]
+    fn the_line_of_chips_is_taken_out_of_the_answer_and_cut_to_three() {
+        let long = "x".repeat(shared::claude::CHIP_CHARS * 2);
+        let answer = format!("Done: a tower.\n» Add a garden · Light it · {long} · One too many\n");
+        let (text, chips) = take_chips(&answer);
+        assert_eq!(text, "Done: a tower.");
+        assert_eq!(chips.len(), shared::claude::CHIPS);
+        assert_eq!(chips[0], "Add a garden");
+        assert!(chips
+            .iter()
+            .all(|chip| chip.chars().count() <= shared::claude::CHIP_CHARS));
+    }
+
+    #[test]
+    fn an_answer_without_chips_is_left_whole() {
+        let answer = "A tower, behind you.\n» this line is not the last\nThat is all.";
+        assert_eq!(take_chips(answer), (answer.to_string(), Vec::new()));
+        let (text, chips) = take_chips("» Only chips · Here");
+        assert!(text.is_empty());
+        assert_eq!(chips.len(), 2);
+    }
 }

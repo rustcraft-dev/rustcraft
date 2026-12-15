@@ -33,6 +33,8 @@ pub struct ClaudeThreads {
     pub write: bool,
     /// Claude's plan, as it wrote it last.
     plan: Vec<PlanEntry>,
+    /// The suggestions under Claude's last answer (`super::chips`).
+    pub chips: Vec<String>,
 }
 
 /// A step of Claude's plan, with when it began and ended as far as the game saw.
@@ -54,6 +56,7 @@ impl Default for ClaudeThreads {
             show: None,
             opener: None,
             write: false,
+            chips: Vec::new(),
             plan: Vec::new(),
         }
     }
@@ -390,6 +393,7 @@ impl ClaudeThreads {
             | ClaudeNews::Ghost(_)
             | ClaudeNews::Proposal(_) => {}
             // taken by `super::receive_news`
+            ClaudeNews::Chips { thread, chips } if thread == MAIN_THREAD => self.chips = chips,
             ClaudeNews::Textures(_) | ClaudeNews::Chips { .. } | ClaudeNews::Friends(_) => {}
         }
         self.time_steps(now);
