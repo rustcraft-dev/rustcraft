@@ -5,6 +5,7 @@
 //! The server takes where the player stands and aims as it receives the message (its anchor,
 //! `server::agent::threads::Anchor`).
 
+use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 
 use super::panel::ClaudePanel;
@@ -25,8 +26,11 @@ pub(super) fn plugin(app: &mut App) {
     );
 }
 
-/// The key opens the drawer over the game, in a world of the player's own, ready to write.
+/// The key opens the drawer over the game, in a world of the player's own, ready to write. A press
+/// that gives `/` opens the chat instead (`chat::open_chat_on_slash`): AZERTY gives it on the key
+/// of `.`, with Shift.
 fn open_to_write(
+    mut typed: MessageReader<KeyboardInput>,
     keys: Res<ButtonInput<KeyCode>>,
     key_map: Res<KeyMap>,
     ui_mode: Option<Res<UIMode>>,
@@ -34,7 +38,13 @@ fn open_to_write(
     panels: Query<(), With<ClaudePanel>>,
     mut threads: ResMut<ClaudeThreads>,
 ) {
-    if !panels.is_empty() || !is_action_just_pressed(GameAction::TalkToClaude, &keys, &key_map) {
+    let slash = typed
+        .read()
+        .any(|key| key.state.is_pressed() && key.logical_key == Key::Character("/".into()));
+    if slash
+        || !panels.is_empty()
+        || !is_action_just_pressed(GameAction::TalkToClaude, &keys, &key_map)
+    {
         return;
     }
     // Claude plays in the worlds of this computer only, and over the game alone
