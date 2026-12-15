@@ -506,6 +506,7 @@ fn run_case(case: &Case, options: &Options, palette: &Palette) -> Outcome {
             inspector: options.model.clone(),
         },
         inspection: options.inspection,
+        ..Settings::default()
     };
     let agent_dir = game_folder.join(super::AGENT_DIR);
     let written = std::fs::create_dir_all(&agent_dir).and_then(|()| {

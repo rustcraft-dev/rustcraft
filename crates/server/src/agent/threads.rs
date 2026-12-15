@@ -875,7 +875,9 @@ impl Threads {
             );
             return self.send(inspector, text, desk).is_ok();
         }
-        if built.edits == 0 || !Settings::load(desk.dir).inspection {
+        // a small work is not worth an inspector: its agent looked at it already
+        let settings = Settings::load(desk.dir);
+        if built.edits == 0 || !settings.inspection || built.blocks < settings.inspect_from {
             return false;
         }
         let title = format!("Inspection: {}", agent.head.title);

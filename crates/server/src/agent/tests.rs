@@ -1863,6 +1863,7 @@ mod inspection {
     use shared::claude::{ClaudeNews, ThreadId, MAIN_THREAD};
 
     use super::super::mcp::{self, WORK};
+    use super::super::roles::{self, Settings};
     use super::super::threads::{Threads, MAX_CORRECTIONS};
     use super::super::AgentBridge;
     use super::at_work::{feet_block, Desk};
@@ -1882,8 +1883,20 @@ mod inspection {
         at
     }
 
-    /// Starts an agent that builds, and lets it end: it and its inspector.
+    /// Sets the settings of `/claude` of the desk to `settings`.
+    fn set(desk: &Desk, settings: &Settings) {
+        let file = roles::settings_file(&desk.folder().join("game").join(super::super::AGENT_DIR));
+        std::fs::write(file, serde_json::to_string(settings).unwrap()).unwrap();
+    }
+
+    /// Starts an agent that builds, and lets it end: it and its inspector, who looks at any
+    /// build however small.
     fn built_and_inspected(desk: &mut Desk) -> (ThreadId, ThreadId) {
+        let settings = Settings {
+            inspect_from: 1,
+            ..Settings::default()
+        };
+        set(desk, &settings);
         let builder = desk.start_agent();
         build(desk, builder, 3);
         desk.tell(builder, "finish");
@@ -1971,6 +1984,40 @@ mod inspection {
         assert_eq!(threads(&desk).inspector_of(builder), Some(inspector));
         assert_eq!(threads(&desk).inspector_of(other), None);
         assert!(!threads(&desk).is_inspector(MAIN_THREAD));
+    }
+
+    /// The bugs caught: a small build had an inspector (an agent and its tokens for a few
+    /// torches), or a large one went without.
+    #[test]
+    fn a_small_build_is_not_inspected_and_a_large_one_is() {
+        let mut desk = open(tempfile::tempdir().unwrap(), "a bench and a house");
+        let from = Settings::default().inspect_from;
+        let at = feet_block(desk.player());
+        let small = desk.start_agent();
+        let large = desk.start_agent();
+        for (agent, blocks) in [(small, from - 1), (large, from)] {
+            let mut bridge = desk.app.world_mut().resource_mut::<AgentBridge>();
+            bridge
+                .threads
+                .built(agent, Some((at, at + IVec3::ONE)), blocks);
+            desk.tell(agent, "finish");
+        }
+        desk.until(|desk| {
+            !threads(desk).is_working(small) && threads(desk).inspector_of(large).is_some()
+        });
+        assert_eq!(threads(&desk).inspector_of(small), None);
+        // the switch of the inspection still wins over the size
+        let off = Settings {
+            inspection: false,
+            ..Settings::default()
+        };
+        set(&desk, &off);
+        let unseen = desk.start_agent();
+        let mut bridge = desk.app.world_mut().resource_mut::<AgentBridge>();
+        bridge.threads.built(unseen, Some((at, at)), from * 2);
+        desk.tell(unseen, "finish");
+        desk.until(|desk| !threads(desk).is_working(unseen));
+        assert_eq!(threads(&desk).inspector_of(unseen), None);
     }
 
     /// The url of the MCP server in the configuration of the thread `id`.

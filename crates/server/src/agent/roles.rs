@@ -3,12 +3,16 @@
 //! the first time the bridge opens for Claude and read again as each thread starts.
 //!
 //! ```json
-//! { "models": { "claude": null, "agents": "sonnet", "inspector": "haiku" }, "inspection": true }
+//! {
+//!   "models": { "claude": null, "agents": "sonnet", "inspector": "haiku" },
+//!   "inspection": true,
+//!   "inspect_from": 500
+//! }
 //! ```
 //!
 //! A model is what `claude --model` takes (an alias such as `opus`, `sonnet`, `haiku`, or a full
 //! name); `null` leaves the default of the CLI. `inspection` sends an inspector after each agent
-//! that built.
+//! that changed at least `inspect_from` blocks. A field left out keeps its default.
 
 use std::path::{Path, PathBuf};
 
@@ -44,15 +48,22 @@ pub struct Models {
 #[serde(default)]
 pub struct Settings {
     pub models: Models,
-    /// Whether an inspector looks at the work of each agent that built.
+    /// Whether an inspector looks at the work of each agent that built...
     pub inspection: bool,
+    /// ...at least this many blocks.
+    pub inspect_from: u64,
 }
+
+/// The fewest blocks an agent changes for an inspector to look at its work, by default: a small
+/// house or a tower; a path, a bench or a few torches are not inspected.
+pub const INSPECT_FROM: u64 = 500;
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             models: Models::default(),
             inspection: true,
+            inspect_from: INSPECT_FROM,
         }
     }
 }
@@ -142,6 +153,8 @@ mod tests {
         assert_eq!(settings.model(Role::Inspector), None);
         // a file that names only some fields keeps the defaults of the others
         assert!(settings.inspection);
+        let defaults = Settings::default();
+        assert_eq!(settings.inspect_from, defaults.inspect_from);
         // and the default file is never written over the player's
         Settings::write_default(dir.path()).unwrap();
         assert_eq!(Settings::load(dir.path()), settings);
