@@ -26,8 +26,8 @@
 	},
 	"dependencies": {
 		"@rustcraft/ui": "workspace:*",
-		"@ui-sdk/core": "0.1.0-beta.17",
-		"@ui-sdk/svelte": "0.1.0-beta.17",
+		"@ui-sdk/core": "0.1.0-beta.25",
+		"@ui-sdk/svelte": "0.1.0-beta.25",
 		"uplot": "^1.6.32"
 	}
 }
