@@ -29,6 +29,7 @@ pub const SLUGS: &[&str] = &[
     "spells",
     "ice-axes",
     "accessories",
+    "portal-gun",
     "weightlessness",
     "space",
     "living-in-space",

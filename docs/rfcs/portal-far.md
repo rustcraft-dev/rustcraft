@@ -115,6 +115,26 @@ carries it, and the server takes it if it lies within 24 blocks of its own trace
   mini-game; a pack can set the gun's reach (default: 128 in a pack that says nothing, so the
   Chambers lanes keep their walls; unlimited in survival and creative worlds).
 
+As built (L6, `world/portal_far/rules.rs`):
+
+- The charges are on the gun's stack, `ItemType::Charged { charges }` (a gun never charged is
+  `Generic`, none), at most 8: saved with the inventory and the chests, shown as a cyan bar in its
+  slot and in its tooltip. No item was charged from the network before; the gun takes the
+  smallest way: shot into a battery within reach of a hand, it plugs in and takes a charge per
+  50 kJ the battery holds (a full battery, 400 kJ, fills it), and opens no portal. The server
+  alone charges it, as only it knows what the battery holds; the client predicts no portal there.
+- The server checks the rules before it traces a far shot (`fire_shot`): no far shot under the
+  reach; no charge, refused `NoCharge` and ended as a near shot; past the reach, ended as a near
+  shot; one that flies takes its charge. The client predicts its bolt by the same rules.
+- The reach is the world rule `portal_gun_reach` (0, the default: no limit; up to 128: no far
+  shot), set by `/gamerule`, the menus of a new world, or a mod (`rules.set-number`): no new API.
+  A server of the network's games (`--network-pack`) starts with 128, which its pack's mod may
+  change in its `init`.
+- Protected (`is_protected`, checked on the wall the portal opens on): within 16 blocks of the
+  spawn along x and z for a player who is not an operator (no spawn protection existed before;
+  the player of a solo world is one), and outside the build zones a mod gives its players. The
+  hearths of players no longer exist (the Hearths game was removed), so none is checked.
+
 ## 8. Lots
 
 | Lot | What | Playable |
