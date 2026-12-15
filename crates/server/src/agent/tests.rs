@@ -4222,3 +4222,100 @@ mod sketches {
         );
     }
 }
+
+mod invented {
+    use serde_json::json;
+    use shared::claude::{ClaudeNews, MAIN_THREAD};
+    use shared::content::content;
+
+    use super::at_work::Desk;
+    use crate::content::ContentFiles;
+
+    /// A grid of one colour, 16 rows of 16.
+    fn plain(kind: &str, name: &str) -> serde_json::Value {
+        let side = shared::claude::PACK_TEXTURE_SIDE as usize;
+        let row = "01".repeat(side / 2);
+        json!({ "kind": kind, "name": name, "palette": ["#305070", "#6090c0"], "pixels": vec![row; side] })
+    }
+
+    /// The bugs caught: an invention written but never read again, so that the player could not
+    /// /give it; its picture never sent to the game; one taken out still in the content.
+    #[test]
+    fn an_invented_block_can_be_given_after_the_reload_and_taken_out() {
+        let mut desk = Desk::new("invent a lamp");
+        let pack = desk.folder().join("world").join("claude").join("pack");
+        let base = shared::paths::source_assets().join("content/rustcraft");
+        desk.app
+            .insert_resource(ContentFiles::of_folders(base, Some(pack.clone())));
+        let name = "invented_bridge_lamp";
+        let ron = format!(
+            r#"(blocks: {{"{name}": (like: "stone", light: 12, faces: (all: "InventedBridgeLamp"))}})"#
+        );
+        let invent = json!({
+            "op": "invent", "name": "lamp", "ron": ron,
+            "textures": [plain("block", "InventedBridgeLamp")],
+        });
+        let answer = desk.call(MAIN_THREAD, invent);
+        assert_eq!(answer["ok"], true, "{answer}");
+        assert!(pack.join("lamp.ron").is_file());
+        // the content of the process is shared by the tests that run beside this one, which may
+        // install theirs over it: the files are read again until it holds the block
+        let mut news = Vec::new();
+        let more = desk.until(|desk| {
+            news.extend(desk.news());
+            let read = content().block_named(name).is_some();
+            if !read {
+                desk.app
+                    .world_mut()
+                    .resource_mut::<ContentFiles>()
+                    .ask_reload();
+            }
+            read
+        });
+        news.extend(more);
+        news.extend(desk.news());
+        let mut news = news.into_iter();
+        let sent = news.any(|news| match news {
+            ClaudeNews::Textures(textures) => textures
+                .iter()
+                .any(|texture| texture.name == "InventedBridgeLamp"),
+            _ => false,
+        });
+        assert!(sent, "the picture is sent to the game");
+        let give = json!({ "op": "command", "line": format!("/give {name} 1") });
+        let given = desk.call(MAIN_THREAD, give);
+        assert_eq!(given["ok"], true, "{given}");
+
+        let taken = desk.call(MAIN_THREAD, json!({ "op": "uninvent", "name": "lamp" }));
+        assert_eq!(taken["ok"], true, "{taken}");
+        desk.until(|desk| {
+            // its number is kept, as a placeholder
+            let gone = content()
+                .item_named(name)
+                .is_none_or(|id| *content().item(id) == shared::content::ItemProps::PLACEHOLDER);
+            if !gone {
+                desk.app
+                    .world_mut()
+                    .resource_mut::<ContentFiles>()
+                    .ask_reload();
+            }
+            gone
+        });
+    }
+
+    /// The bug caught: an invention the loader refuses left its file in the pack, for the next
+    /// reload to fail on.
+    #[test]
+    fn an_invention_that_fails_writes_nothing_in_the_world() {
+        let mut desk = Desk::new("invent");
+        let pack = desk.folder().join("world").join("claude").join("pack");
+        let base = shared::paths::source_assets().join("content/rustcraft");
+        desk.app
+            .insert_resource(ContentFiles::of_folders(base, Some(pack.clone())));
+        let bad = json!({ "op": "invent", "name": "bad", "ron": "(blocks: {\"x_y\": (like: \"nothing_here\")})" });
+        let answer = desk.call(MAIN_THREAD, bad);
+        assert_eq!(answer["ok"], false, "{answer}");
+        assert!(answer.to_string().contains("nothing_here"), "{answer}");
+        assert!(!pack.join("bad.ron").exists());
+    }
+}

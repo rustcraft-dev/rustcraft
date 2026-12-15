@@ -86,6 +86,7 @@ pub fn world_plugin(app: &mut App) {
         .insert_resource(AtlasHandles::<ItemId>::default())
         .init_resource::<content::AppliedContent>()
         .init_resource::<content::ContentGeneration>()
+        .init_resource::<ReceivedPackTextures>()
         // loaded from the game folder by `add_client`
         .init_resource::<RenderDistance>()
         .init_resource::<clouds::mesh::CloudStyle>()
@@ -153,6 +154,7 @@ pub fn world_plugin(app: &mut App) {
                     content::apply_received_content_system
                         .run_if(resource_exists::<content::ReceivedContent>),
                     load_new_textures_system.run_if(resource_changed::<content::ContentGeneration>),
+                    add_pack_textures_system,
                     rebuild_pending_textures_system.run_if(resource_exists::<TexturesToRebuild>),
                 )
                     .chain(),

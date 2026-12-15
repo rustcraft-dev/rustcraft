@@ -664,6 +664,78 @@ pub fn load_new_textures_system(
     }
 }
 
+/// The pictures of the world's own pack the server sent (`ClaudeNews::Textures`), the content
+/// Claude invented: added to the textures under their names once the game has its own.
+#[derive(Resource, Default)]
+pub struct ReceivedPackTextures(pub Vec<shared::claude::PackTexture>);
+
+/// Adds the pictures the server sent to the block textures and the item atlas, as if they were
+/// files of the texture pack, and has them built again: a picture of a name already known takes
+/// its place, an item without one of its own shows that of its block.
+pub fn add_pack_textures_system(
+    mut commands: Commands,
+    mut received: ResMut<ReceivedPackTextures>,
+    mut images: ResMut<Assets<Image>>,
+    mut blocks: ResMut<AtlasHandles<BlockId>>,
+    mut items: ResMut<AtlasHandles<ItemId>>,
+) {
+    use bevy::image::{CompressedImageFormats, ImageType};
+    use shared::claude::PackTextureKind;
+    if blocks.handles.is_empty() || received.0.is_empty() {
+        return;
+    }
+    let mut new = false;
+    for texture in std::mem::take(&mut received.0) {
+        let image = Image::from_buffer(
+            &texture.png,
+            ImageType::Extension("png"),
+            CompressedImageFormats::NONE,
+            true,
+            ImageSampler::Default,
+            RenderAssetUsages::default(),
+        );
+        let image = match image {
+            Ok(image) => image,
+            Err(err) => {
+                warn!("The picture {} of the world's pack: {err}", texture.name);
+                continue;
+            }
+        };
+        let handle = images.add(image);
+        let name = texture.name;
+        let place = |handles: &[(Handle<Image>, String)]| {
+            handles.iter().position(|(_, known)| *known == name)
+        };
+        match texture.kind {
+            PackTextureKind::Block => {
+                let old = match place(&blocks.handles) {
+                    Some(at) => Some(std::mem::replace(&mut blocks.handles[at].0, handle.clone())),
+                    None => {
+                        blocks.handles.push((handle.clone(), name.clone()));
+                        None
+                    }
+                };
+                match place(&items.handles) {
+                    // the item showed the block's picture before: it shows the new one
+                    Some(at) if Some(&items.handles[at].0) == old.as_ref() => {
+                        items.handles[at].0 = handle;
+                    }
+                    Some(_) => {}
+                    None => items.handles.push((handle, name.clone())),
+                }
+            }
+            PackTextureKind::Item => match place(&items.handles) {
+                Some(at) => items.handles[at].0 = handle,
+                None => items.handles.push((handle, name.clone())),
+            },
+        }
+        new = true;
+    }
+    if new {
+        commands.insert_resource(TexturesToRebuild);
+    }
+}
+
 /// Builds the block textures and the item atlas again once the images `load_new_textures_system`
 /// started loading are loaded, and meshes every chunk again.
 pub fn rebuild_pending_textures_system(
@@ -1543,6 +1615,66 @@ mod tests {
         );
         let map = world.resource::<ClientWorldMap>();
         assert!(map.render.values().all(|render| !render.has_solid()));
+    }
+
+    /// The bug caught: a picture of the world's pack the server sent never reached the
+    /// textures, or did before the game had its own and was lost.
+    #[test]
+    fn textures_sent_by_the_server_join_the_atlas() {
+        use shared::claude::{PackTexture, PackTextureKind};
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            AssetPlugin::default(),
+            ImagePlugin::default(),
+        ))
+        .init_resource::<AtlasHandles<BlockId>>()
+        .init_resource::<AtlasHandles<ItemId>>()
+        .init_resource::<ReceivedPackTextures>();
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::from_pixel(16, 16, image::Rgba(RED))
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        let sent = |kind, name: &str| PackTexture {
+            kind,
+            name: name.into(),
+            png: png.get_ref().clone(),
+        };
+        let world = app.world_mut();
+        world.resource_mut::<ReceivedPackTextures>().0 = vec![
+            sent(PackTextureKind::Block, "MoonRock"),
+            sent(PackTextureKind::Item, "MoonDust"),
+        ];
+        // before the game loaded its own: kept for later
+        world.run_system_once(add_pack_textures_system).unwrap();
+        assert!(!world.contains_resource::<TexturesToRebuild>());
+        let stone = world.resource_mut::<Assets<Image>>().add(Image::default());
+        let named = (stone, "Stone".to_string());
+        world
+            .resource_mut::<AtlasHandles<BlockId>>()
+            .handles
+            .push(named.clone());
+        world
+            .resource_mut::<AtlasHandles<ItemId>>()
+            .handles
+            .push(named);
+        world.run_system_once(add_pack_textures_system).unwrap();
+        let has = |handles: &[(Handle<Image>, String)], name: &str| {
+            handles.iter().any(|(handle, known)| {
+                known == name && world.resource::<Assets<Image>>().get(handle).is_some()
+            })
+        };
+        let blocks = &world.resource::<AtlasHandles<BlockId>>().handles;
+        let items = &world.resource::<AtlasHandles<ItemId>>().handles;
+        assert!(
+            has(blocks, "MoonRock") && has(items, "MoonRock"),
+            "a block, its item showing it"
+        );
+        assert!(
+            has(items, "MoonDust") && !has(blocks, "MoonDust"),
+            "an item alone"
+        );
+        assert!(world.contains_resource::<TexturesToRebuild>());
     }
 
     #[test]

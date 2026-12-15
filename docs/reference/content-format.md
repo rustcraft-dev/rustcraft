@@ -90,6 +90,18 @@ A folder without a manifest is still a pack, named after its folder. A pack made
 no `pack.toml`, and warns in its log. Write it again as `pack.toml`: the RON manifest will stop
 being read in a later version.
 
+## The pack of a world
+
+A world may have a pack of its own, `<world>/claude/pack/`: the content Claude invents in it
+(`invent`, `crates/server/src/agent/invent.rs`), one invention a `<name>.ron`, its pictures in
+`textures/blocks/` and `textures/items/`, and a `pack.toml` of id `world`. The server reads it
+after the packs of the game (`Content::load_selected_packs_and`), at start and on each `/reload`;
+its names are shared with the game's, and one of the game's defined again is an error of the
+world's file. Its pictures go to every player over the network (`ClaudeNews::Textures`), not from
+the texture pack. An invention is checked first in a folder of trial beside the pack
+(`claude/.trial/`): one that does not load writes nothing. Its recipes, smelting and fuel only
+make or burn items of the world's pack.
+
 ## Blocks
 
 ```ron

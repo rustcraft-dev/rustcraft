@@ -542,9 +542,12 @@ fn run_with(
     app.insert_resource(weather);
 
     // Before the first player joins, who is sent the content
-    if let Some(files) =
-        ContentFiles::start_with_packs(&game_folder_paths, content_source, enabled_packs.clone())
-    {
+    if let Some(files) = ContentFiles::start_with_packs(
+        &game_folder_paths,
+        content_source,
+        enabled_packs.clone(),
+        Some(crate::agent::invent::pack_of(&world_dir)),
+    ) {
         app.insert_resource(files);
     }
 

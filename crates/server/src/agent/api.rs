@@ -203,6 +203,16 @@ pub enum Request {
     },
     /// Undoes a build of the memory by its name, whatever was built since: Claude's.
     UndoBuild { name: String },
+    /// Invents blocks, items and recipes in the world's pack, with their pictures
+    /// (`super::invent`).
+    Invent {
+        name: String,
+        ron: String,
+        #[serde(default)]
+        textures: Vec<super::invent::Grid>,
+    },
+    /// Takes an invention out of the world's pack.
+    Uninvent { name: String },
     /// Keeps a routine the player asked for (`super::watch`), or forgets it: Claude's.
     Routine {
         name: String,

@@ -42,6 +42,13 @@ pub struct ContentFiles {
     /// The packs beside it whose content is read, by id or folder name: every pack when `None`
     /// (`Content::load_selected_packs`). A pack the world has off stays unread across `/reload`.
     enabled_packs: Option<Vec<String>>,
+    /// The world's own pack, the content Claude invents (`crate::agent::invent`), read after
+    /// the packs of the game when it exists.
+    world_pack: Option<PathBuf>,
+    /// The pictures of the world's pack, read again at each reload, and whether they changed
+    /// since they were last sent to the players (`pack_textures_system`).
+    pack_textures: Vec<shared::claude::PackTexture>,
+    textures_changed: bool,
     /// When the content files (`*.ron`) are read again.
     files: Due,
     /// When the mods of the packs (`*.wasm`) are loaded again.
@@ -58,7 +65,7 @@ impl ContentFiles {
     /// `None` for the content of the process (`ContentSource::Initial`), which reads no file.
     /// Without a folder of files, the server keeps the content of the process.
     pub fn start(paths: &GameFolderPaths, source: ContentSource) -> Option<Self> {
-        Self::start_with_packs(paths, source, None)
+        Self::start_with_packs(paths, source, None, None)
     }
 
     /// `start`, reading the content of the packs `enabled_packs` names only (by id or folder
@@ -67,6 +74,7 @@ impl ContentFiles {
         paths: &GameFolderPaths,
         source: ContentSource,
         enabled_packs: Option<Vec<String>>,
+        world_pack: Option<PathBuf>,
     ) -> Option<Self> {
         if source == ContentSource::Initial {
             return None;
@@ -79,7 +87,9 @@ impl ContentFiles {
             return None;
         };
         let mut untold = None;
-        match Content::load_selected_packs(&folder, enabled_packs.as_deref(), Some(content())) {
+        let extra: Vec<PathBuf> = world_pack.iter().cloned().collect();
+        let enabled = enabled_packs.as_deref();
+        match Content::load_selected_packs_and(&folder, enabled, &extra, Some(content())) {
             Ok((new, new_names, replaced)) => {
                 tell_new_names(&new_names);
                 tell_replaced(&replaced);
@@ -95,6 +105,8 @@ impl ContentFiles {
         let mut files = Self::new(folder);
         files.untold = untold;
         files.enabled_packs = enabled_packs;
+        files.world_pack = world_pack;
+        files.read_pack_textures();
         if source == ContentSource::WatchedFiles {
             files.watch();
         }
@@ -105,6 +117,9 @@ impl ContentFiles {
         Self {
             folder,
             enabled_packs: None,
+            world_pack: None,
+            pack_textures: Vec::new(),
+            textures_changed: false,
             files: Due::default(),
             mods: Due::default(),
             _watcher: None,
@@ -181,6 +196,38 @@ impl ContentFiles {
                 watched.display()
             ),
         }
+    }
+
+    /// Files of the content of `folder`, those of the base game, and of the world's pack
+    /// `world_pack`, unwatched: the tests' server.
+    #[cfg(test)]
+    pub fn of_folders(folder: PathBuf, world_pack: Option<PathBuf>) -> Self {
+        let mut files = Self::new(folder);
+        files.world_pack = world_pack;
+        files
+    }
+
+    /// The folder of the content files of the base game.
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    /// The world's own pack, if the world has a folder.
+    pub fn world_pack(&self) -> Option<&Path> {
+        self.world_pack.as_deref()
+    }
+
+    /// Reads the pictures of the world's pack again, to be sent to every player.
+    fn read_pack_textures(&mut self) {
+        let textures = self
+            .world_pack
+            .as_deref()
+            .map(crate::agent::invent::pack_textures)
+            .unwrap_or_default();
+        if textures != self.pack_textures || !textures.is_empty() {
+            self.textures_changed = true;
+        }
+        self.pack_textures = textures;
     }
 
     /// The packs whose content is read, by id or folder name; every pack when `None`.
@@ -315,8 +362,16 @@ pub fn reload_content_system(
         return;
     }
     let mut told = Vec::new();
-    match Content::load_selected_packs(&files.folder, files.enabled_packs(), Some(content())) {
+    let extra: Vec<PathBuf> = files.world_pack.iter().cloned().collect();
+    let loaded = Content::load_selected_packs_and(
+        &files.folder,
+        files.enabled_packs(),
+        &extra,
+        Some(content()),
+    );
+    match loaded {
         Ok((new, new_names, replaced)) => {
+            files.read_pack_textures();
             tell_new_names(&new_names);
             tell_replaced(&replaced);
             told = new_names.iter().map(ToString::to_string).collect();
@@ -344,6 +399,38 @@ pub fn reload_content_system(
     // the answer, then the blocks and the items it numbered anew, of which a name may be mistyped
     for content in told {
         send_to_players(&mut server, &lobby, server_chat(content));
+    }
+}
+
+/// Sends the pictures of the world's pack (`ClaudeNews::Textures`) to every player after a
+/// reload, and to each player who joins: the game adds them to its textures.
+pub fn pack_textures_system(
+    files: Option<ResMut<ContentFiles>>,
+    mut server: ResMut<RenetServer>,
+    lobby: Res<ServerLobby>,
+    mut told: Local<std::collections::HashSet<PlayerId>>,
+) {
+    use shared::claude::ClaudeNews;
+    use shared::features::FeatureCodec;
+    let Some(mut files) = files else {
+        return;
+    };
+    if std::mem::take(&mut files.textures_changed) {
+        told.clear();
+    }
+    told.retain(|id| lobby.players.contains_key(id));
+    if files.pack_textures.is_empty() {
+        told.extend(lobby.players.keys().copied());
+        return;
+    }
+    let news = ClaudeNews::Textures(files.pack_textures.clone());
+    for id in lobby.players.keys() {
+        if told.insert(*id) {
+            match news.encode() {
+                Ok(msg) => server.send_game_message(*id, ServerToClientMessage::Feature(msg)),
+                Err(err) => warn!("{err}"),
+            }
+        }
     }
 }
 
@@ -465,6 +552,7 @@ mod tests {
             &paths,
             ContentSource::Files,
             Some(vec!["zzz".to_string()]),
+            None,
         )
         .unwrap();
 

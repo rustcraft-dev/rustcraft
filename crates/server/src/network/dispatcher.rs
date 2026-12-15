@@ -274,6 +274,8 @@ pub fn register_systems(app: &mut App) {
             finish_lookups_system,
             // after `/reload`
             crate::content::reload_content_system,
+            // the pictures of the world's pack, after its content
+            crate::content::pack_textures_system,
             // after the content, whose new names the mods may use
             crate::mods::reload_mods_system.in_set(FeatureSet::Mods),
             // the inputs of the bots, with those of the clients

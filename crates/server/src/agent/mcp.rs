@@ -255,6 +255,7 @@ pub fn tools_of(thread: Option<ThreadId>, kit: Kit) -> Vec<Value> {
         Kit::Builder | Kit::Inspector => {}
     }
     tools.push(super::propose::tool(shape()));
+    tools.extend(invent_tools());
     if claude {
         // Claude hands the work over, but for a small build it lays itself
         let direct: &[&str] = match kit {
@@ -340,6 +341,56 @@ fn remember_tool() -> Value {
             "additionalProperties": false,
         },
     })
+}
+
+/// The content invented in the world's pack (`super::invent`).
+fn invent_tools() -> Vec<Value> {
+    vec![
+        json!({
+            "name": "invent",
+            "description": "Invents blocks, items, recipes, smelting and fuel in this world's own \
+                pack, with the 16×16 pictures they name, as a content file of the game writes them; \
+                checked with the game's content first, nothing written when it fails (the error \
+                names the file, the key and the reason), then read again at once. Never a name of \
+                the game; a recipe makes an invented item only. Inventing the same name again \
+                replaces it.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "name": { "type": "string", "description": "snake_case, the invention's file" },
+                    "ron": { "type": "string", "description": "( blocks: {..}, items: {..}, recipes: [..], smelting: [..], fuel: {..} )" },
+                    "textures": {
+                        "type": "array",
+                        "maxItems": 8,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "kind": { "enum": ["block", "item"] },
+                                "name": { "type": "string", "description": "PascalCase" },
+                                "palette": { "type": "array", "items": { "type": "string" }, "maxItems": 16 },
+                                "pixels": { "type": "array", "items": { "type": "string" }, "minItems": 16, "maxItems": 16 },
+                            },
+                            "required": ["kind", "name", "palette", "pixels"],
+                            "additionalProperties": false,
+                        },
+                    },
+                },
+                "required": ["name", "ron"],
+                "additionalProperties": false,
+            },
+        }),
+        json!({
+            "name": "uninvent",
+            "description": "Takes an invention out of this world's pack, its pictures with it; \
+                its blocks already laid become placeholders. Refused while another invention needs it.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "name": { "type": "string" } },
+                "required": ["name"],
+                "additionalProperties": false,
+            },
+        }),
+    ]
 }
 
 /// Undoes a build of the memory by its name (`super::builds`).

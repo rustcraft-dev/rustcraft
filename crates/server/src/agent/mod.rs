@@ -38,6 +38,7 @@ pub mod guide;
 pub mod hands;
 pub mod heightmap;
 mod http;
+pub mod invent;
 pub mod land;
 #[cfg(test)]
 mod land_tests;
@@ -761,6 +762,36 @@ pub fn claude_system(
     }
 }
 
+/// Does `work` on the world's pack of `files` for the thread `thread`, then reads the content
+/// again: refused to an agent the player runs, and on a server without files or world folder.
+fn invention<T>(
+    files: Option<&mut crate::content::ContentFiles>,
+    paths: &GameFolderPaths,
+    thread: Option<ThreadId>,
+    work: impl FnOnce(&invent::Place) -> Result<T, String>,
+) -> Result<T, String> {
+    if thread.is_none() {
+        return Err("only Claude and its agents, in /claude, invent".into());
+    }
+    let Some(files) = files else {
+        return Err("this world reads no content files: nothing can be invented".into());
+    };
+    let Some(pack) = files.world_pack().map(Path::to_path_buf) else {
+        return Err("this world has no folder for a pack of its own".into());
+    };
+    let textures = paths.assets_folder_path.join("graphics/base_textures");
+    let base = files.folder().to_path_buf();
+    let place = invent::Place {
+        base: &base,
+        enabled: files.enabled_packs(),
+        pack: &pack,
+        textures: &textures,
+    };
+    let done = work(&place)?;
+    files.ask_reload();
+    Ok(done)
+}
+
 /// Whether Claude says nothing: its answer to a watch not worth telling.
 fn is_silence(text: &str) -> bool {
     matches!(text.trim(), "" | "—" | "–" | "-" | "--")
@@ -1037,6 +1068,7 @@ pub fn agent_requests_system(
         ResMut<ChatConversation>,
     ),
     sky: Sky,
+    mut files: Option<ResMut<crate::content::ContentFiles>>,
 ) {
     let bridge = &mut *bridge;
     let Some(link) = bridge.link.as_ref() else {
@@ -1527,6 +1559,33 @@ pub fn agent_requests_system(
                     }
                     _ => error("only Claude, in the conversation of /claude, sets its watches"),
                 });
+            }
+            Request::Invent {
+                name,
+                ron,
+                textures,
+            } => {
+                let invented = invention(files.as_deref_mut(), &paths, thread, |place| {
+                    invent::invent(place, &name, &ron, &textures)
+                });
+                reply.send(match invented {
+                    Ok(invented) => ok(json!({
+                        "blocks": invented.blocks,
+                        "items": invented.items,
+                        "recipes": invented.recipes,
+                        "textures": invented.textures,
+                        "next": "read again at once: /give one to try it",
+                    })),
+                    Err(why) => error(why),
+                });
+            }
+            Request::Uninvent { name } => {
+                let taken = invention(files.as_deref_mut(), &paths, thread, |place| {
+                    invent::uninvent(place, &name)
+                });
+                reply.send(taken.map_or_else(error, |()| {
+                    ok(json!({ "note": "taken out: its blocks laid are placeholders now" }))
+                }));
             }
             Request::UndoBuild { name } => {
                 if thread != Some(MAIN_THREAD) {

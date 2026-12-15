@@ -79,7 +79,10 @@ fn receive_news(
     mut activities: MessageWriter<ClaudeActivity>,
     (mut pilot, origin): (ResMut<pilot::ClaudePilot>, Option<Res<SessionOrigin>>),
     (mut quest, mut ghost): (ResMut<quest::ClaudeQuest>, ResMut<quest::ClaudeGhost>),
-    mut proposal: ResMut<proposal::ClaudeProposal>,
+    (mut proposal, mut pack): (
+        ResMut<proposal::ClaudeProposal>,
+        ResMut<crate::world::ReceivedPackTextures>,
+    ),
 ) {
     // Claude holds the hand of the player in a world of its own only
     let own_world = origin.as_deref().is_none_or(SessionOrigin::is_world);
@@ -115,6 +118,8 @@ fn receive_news(
             Ok(ClaudeNews::Quest(told)) => quest.receive(told.map(|told| *told), Instant::now()),
             Ok(ClaudeNews::Ghost(cells)) => ghost.receive(cells),
             Ok(ClaudeNews::Proposal(told)) => proposal.receive(told.map(|told| *told)),
+            // the pictures of the content invented in the world, whoever's world it is
+            Ok(ClaudeNews::Textures(textures)) => pack.0.extend(textures),
             Ok(news) => threads.receive(news, Instant::now()),
             Err(err) => debug!("{err}"),
         }
