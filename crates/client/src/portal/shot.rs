@@ -6,6 +6,11 @@
 //!
 //! The local player's shots come from its prediction, the others' from the server
 //! (`ServerToClientMessage::PortalShot`), both as `ShotFired`.
+//!
+//! A far shot (`shared::world::portal_far`), which the near gun did not place, flies longer, along
+//! the path traced from frame to frame: the local player traces its own, the server tells the
+//! others' (`FarShotFired`). Each player sees it only on the pieces of the path in its own frame,
+//! and nothing waits for it: the portal it opens comes with the portals, once it arrives.
 
 use bevy::{
     asset::RenderAssetUsages,
@@ -16,13 +21,17 @@ use bevy::{
 use rand::{thread_rng, Rng};
 use shared::messages::PlayerId;
 use shared::players::blocks::PortalShot;
-use shared::world::{PortalColor, Portals};
+use shared::world::portal_far::{self, FarLeg, FarRefusal};
+use shared::world::solar::Frame;
+use shared::world::{Globes, PortalColor, Portals};
 use std::collections::HashMap;
 
 use super::particles::spawn_particle;
 use super::{portal_color, DrawnPortals};
 use crate::camera::CameraController;
 use crate::state::GameState;
+use crate::world::rendering::climate::WorldBiomes;
+use crate::world::solar::SolarSight;
 use crate::world::ClientWorldMap;
 
 /// How fast a bolt flies, in blocks per second.
@@ -36,6 +45,8 @@ pub const SHOOTER_OFFSET: f32 = 0.6;
 /// How long a point of the trail lasts behind the bolt, in seconds: the trail is as long as
 /// the bolt flies in that time, and shrinks into the hit point once it landed.
 const TRAIL_TIME: f32 = 0.06;
+/// The longest trail of a far bolt, in blocks: it flies thousands of blocks a second.
+const FAR_TRAIL: f32 = 128.0;
 /// How many sparks a bolt bursts into.
 const SPARKS: usize = 8;
 /// How much brighter than its portal a bolt is: brighter than white, which the bloom of the
@@ -67,6 +78,153 @@ impl ShotFired {
                 ..shot
             },
         }
+    }
+}
+
+/// A far shot of another player, as the server told it (`ServerToClientMessage::PortalFarShot`).
+#[derive(Message, Clone, Debug, PartialEq)]
+pub struct FarShotFired {
+    pub shooter: PlayerId,
+    pub color: PortalColor,
+    pub legs: Vec<FarLeg>,
+    /// How long its bolt flies, in seconds.
+    pub flight: f32,
+}
+
+/// The lang key of the words that tell the shooter why its far shot opened no portal.
+pub fn refusal_key(refused: FarRefusal) -> &'static str {
+    match refused {
+        FarRefusal::Sun => "portal.far.sun",
+        FarRefusal::Nothing => "portal.far.nothing",
+        FarRefusal::NoRoom => "portal.far.no_room",
+        FarRefusal::Unloaded => "portal.far.unloaded",
+        FarRefusal::Protected => "portal.far.protected",
+        FarRefusal::NoCharge => "portal.far.no_charge",
+    }
+}
+
+/// The path of a far bolt as a player sees it: the points of every leg, each piece of a round
+/// world unfolded from the one before (`Globes::nearest`), so that the bolt never jumps across a
+/// seam, and only the pieces of the player's own frame seen.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct FarPath {
+    points: Vec<Vec3>,
+    /// How far along the path each point is, in blocks.
+    along: Vec<f32>,
+    /// Whether the piece from each point to the next is seen.
+    seen: Vec<bool>,
+}
+
+impl FarPath {
+    /// The path through `legs` as seen from `eye`, in `frame`, among `globes`.
+    fn new(legs: &[FarLeg], frame: Frame, eye: Vec3, globes: &Globes) -> Self {
+        let mut path = Self::default();
+        let mut length = 0.0;
+        for leg in legs {
+            let own = leg.frame == frame;
+            let Some(&first) = leg.points.first() else {
+                continue;
+            };
+            let mut before = if own { eye } else { first };
+            for (i, &point) in leg.points.iter().enumerate() {
+                let point = globes.nearest(before, point);
+                if !path.points.is_empty() {
+                    // from one leg to the next, the same place in two frames
+                    if i > 0 {
+                        length += before.distance(point);
+                    }
+                    path.seen.push(own && i > 0);
+                }
+                path.along.push(length);
+                path.points.push(point);
+                before = point;
+            }
+        }
+        path
+    }
+
+    fn length(&self) -> f32 {
+        self.along.last().copied().unwrap_or(0.0)
+    }
+
+    /// The piece `along` blocks down the path is on: its index.
+    fn piece(&self, along: f32) -> usize {
+        self.along
+            .partition_point(|&at| at <= along)
+            .saturating_sub(1)
+            .min(self.seen.len().saturating_sub(1))
+    }
+
+    /// The point `along` blocks down the path, within the piece `piece`.
+    fn point(&self, piece: usize, along: f32) -> Vec3 {
+        let (Some(&a), Some(&b)) = (self.points.get(piece), self.points.get(piece + 1)) else {
+            return self.points.last().copied().unwrap_or(Vec3::ZERO);
+        };
+        let (start, end) = (self.along[piece], self.along[piece + 1]);
+        let t = if end > start {
+            ((along - start) / (end - start)).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        a.lerp(b, t)
+    }
+
+    /// Whether its end is seen: the bolt bursts there.
+    fn lands_seen(&self) -> bool {
+        self.seen.last().copied().unwrap_or(false)
+    }
+
+    /// Where the bolt bursts, and the way back along the path from there.
+    fn landing(&self) -> (Vec3, Vec3) {
+        let n = self.points.len();
+        let end = self.points.last().copied().unwrap_or(Vec3::ZERO);
+        let back = (n >= 2)
+            .then(|| (self.points[n - 2] - end).try_normalize())
+            .flatten()
+            .unwrap_or(Vec3::Y);
+        (end, back)
+    }
+}
+
+/// A far bolt: its path and how long it flies, in seconds.
+#[derive(Clone, Debug)]
+struct FarFlight {
+    path: FarPath,
+    flight: f32,
+}
+
+impl FarFlight {
+    /// How far down the path the bolt is, `age` seconds after it was fired.
+    fn along(&self, age: f32) -> f32 {
+        if self.flight <= 0.0 {
+            return self.path.length();
+        }
+        self.path.length() * (age / self.flight).clamp(0.0, 1.0)
+    }
+
+    /// Where the bolt is, whether it is seen there, and the way it flies, `age` seconds after
+    /// it was fired.
+    fn at(&self, age: f32) -> (Vec3, bool, Vec3) {
+        let along = self.along(age);
+        let piece = self.path.piece(along);
+        let way = match (self.path.points.get(piece), self.path.points.get(piece + 1)) {
+            (Some(&a), Some(&b)) => b - a,
+            _ => Vec3::Y,
+        };
+        let seen = self.path.seen.get(piece).copied().unwrap_or(false);
+        (self.path.point(piece, along), seen, way)
+    }
+
+    /// The tail and the head of its trail, `age` seconds after it was fired: no longer than
+    /// `FAR_TRAIL`, and within the piece the bolt is on.
+    fn trail(&self, age: f32) -> (Vec3, Vec3) {
+        let head = self.along(age);
+        let piece = self.path.piece(head);
+        let tail = self
+            .along(age - TRAIL_TIME)
+            .max(head - FAR_TRAIL)
+            .max(self.path.along.get(piece).copied().unwrap_or(0.0));
+        (self.path.point(piece, tail), self.path.point(piece, head))
     }
 }
 
@@ -103,17 +261,59 @@ pub struct Bolt {
     /// Whether it landed and burst.
     burst: bool,
     spark: (Handle<Mesh>, Handle<StandardMaterial>),
+    /// The path of a far shot, which it flies along instead of from `shot.from` to `shot.to`.
+    far: Option<FarFlight>,
 }
 
 impl Bolt {
     /// How long it flies, in seconds.
     pub fn flight(&self) -> f32 {
-        flight_time(&self.shot)
+        self.far
+            .as_ref()
+            .map_or_else(|| flight_time(&self.shot), |far| far.flight)
     }
 
     /// Where it is.
     pub fn position(&self) -> Vec3 {
-        bolt_at(&self.shot, self.age)
+        match &self.far {
+            Some(far) => far.at(self.age).0,
+            None => bolt_at(&self.shot, self.age),
+        }
+    }
+
+    /// Whether it is seen where it is: a far one, only in the frame of the player.
+    fn seen(&self) -> bool {
+        self.far.as_ref().is_none_or(|far| far.at(self.age).1)
+    }
+
+    /// The way it flies.
+    fn way(&self) -> Vec3 {
+        match &self.far {
+            Some(far) => far.at(self.age).2,
+            None => self.shot.to - self.shot.from,
+        }
+    }
+
+    /// The tail and the head of its trail.
+    fn trail(&self) -> (Vec3, Vec3) {
+        match &self.far {
+            Some(far) => far.trail(self.age),
+            None => trail_at(&self.shot, self.age),
+        }
+    }
+
+    /// Where it bursts, and the way back toward the shooter from there: none for a far one
+    /// landing out of the player's frame.
+    fn landing(&self) -> Option<(Vec3, Vec3)> {
+        match &self.far {
+            Some(far) => far.path.lands_seen().then(|| far.path.landing()),
+            None => Some((
+                self.shot.to,
+                (self.shot.from - self.shot.to)
+                    .try_normalize()
+                    .unwrap_or(Vec3::Y),
+            )),
+        }
     }
 
     /// The portal that waits for this bolt to land before it is drawn: that of its colour of its
@@ -236,21 +436,103 @@ fn along(direction: Vec3) -> Quat {
     Quat::from_rotation_arc(Vec3::Y, direction.try_normalize().unwrap_or(Vec3::Y))
 }
 
+/// The far shot of the local player, `shot`, traced as the server traces it, in `world` as
+/// `sight` sees it: none when it meets nothing, and its bolt flies as a near one that missed.
+fn own_far_flight(
+    world: &ClientWorldMap,
+    sight: Option<&SolarSight>,
+    biomes: Option<&WorldBiomes>,
+    shot: &PortalShot,
+) -> Option<(Vec<FarLeg>, f32)> {
+    shared::perf_scope!("client.portal_far.trace");
+    let sight = sight.and_then(|sight| sight.0.as_ref());
+    let terrain = biomes
+        .map(|biomes| &biomes.0)
+        .filter(|terrain| !terrain.is_void());
+    let surface = terrain.map(|terrain| move |x: i32, z: i32| terrain.column_shape(x, z).height);
+    let trace = portal_far::trace(
+        &portal_far::Sight {
+            world: &world.blocks,
+            time: sight.map_or(0.0, |sight| sight.time),
+            anchor: sight.map_or(IVec2::ZERO, |sight| sight.anchor),
+            surface: surface
+                .as_ref()
+                .map(|surface| surface as &dyn Fn(i32, i32) -> i32),
+        },
+        shot.from,
+        (shot.to - shot.from).normalize_or_zero(),
+    );
+    if trace.end == Err(FarRefusal::Nothing) {
+        return None;
+    }
+    let flight = trace.flight_ticks() as f32 / shared::TICKS_PER_SECOND as f32;
+    Some((trace.legs, flight))
+}
+
 /// Spawns a bolt and its trail for each shot fired, but those whose ends are not numbers,
 /// which would never land.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn spawn_bolts(
-    mut fired: MessageReader<ShotFired>,
+    (mut fired, mut far_fired): (MessageReader<ShotFired>, MessageReader<FarShotFired>),
     mut assets: Local<Option<(bool, BoltAssets)>>,
-    camera: Query<Has<Hdr>, With<CameraController>>,
+    camera: Query<(Has<Hdr>, &GlobalTransform), With<CameraController>>,
+    world: Res<ClientWorldMap>,
+    (sight, biomes): (Option<Res<SolarSight>>, Option<Res<WorldBiomes>>),
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut commands: Commands,
 ) {
+    let (hdr, eye) = camera
+        .single()
+        .map_or((false, None), |(hdr, at)| (hdr, Some(at.translation())));
+    // Where the player sees the far bolts from, and in which frame
+    let frame = sight
+        .as_deref()
+        .and_then(|sight| sight.0.as_ref())
+        .map_or(Frame::Earth, |sight| sight.frame);
+    let far_path = |legs: &[FarLeg]| {
+        let eye = eye.or(legs.first().and_then(|leg| leg.points.first().copied()));
+        FarPath::new(
+            legs,
+            frame,
+            eye.unwrap_or(Vec3::ZERO),
+            world.blocks.globes(),
+        )
+    };
+    let mut bolts: Vec<(PlayerId, PortalShot, Option<FarFlight>)> = Vec::new();
     for ShotFired { shooter, shot } in fired.read() {
+        let far = shot
+            .far
+            .then(|| own_far_flight(&world, sight.as_deref(), biomes.as_deref(), shot))
+            .flatten()
+            .map(|(legs, flight)| FarFlight {
+                path: far_path(&legs),
+                flight,
+            });
+        bolts.push((*shooter, *shot, far));
+    }
+    for fired in far_fired.read() {
+        let path = far_path(&fired.legs);
+        let (Some(&from), Some(&to)) = (path.points.first(), path.points.last()) else {
+            continue;
+        };
+        let shot = PortalShot {
+            from,
+            to,
+            color: fired.color,
+            placed: false,
+            far: true,
+        };
+        let far = FarFlight {
+            path,
+            flight: fired.flight,
+        };
+        bolts.push((fired.shooter, shot, Some(far)));
+    }
+    for (shooter, shot, far) in bolts {
         if !shot.from.is_finite() || !shot.to.is_finite() {
             continue;
         }
-        let hdr = camera.single().unwrap_or(false);
         if assets.as_ref().is_none_or(|(made_for, _)| *made_for != hdr) {
             *assets = Some((hdr, BoltAssets::new(&mut meshes, &mut materials, hdr)));
         }
@@ -269,12 +551,13 @@ pub(super) fn spawn_bolts(
             .id();
         commands.spawn((
             Bolt {
-                shooter: *shooter,
-                shot: *shot,
+                shooter,
+                shot,
                 age: 0.0,
                 trail,
                 burst: false,
                 spark: (assets.spark.clone(), look.spark.clone()),
+                far,
             },
             Mesh3d(assets.bolt.clone()),
             MeshMaterial3d(look.bolt.clone()),
@@ -295,27 +578,37 @@ pub(super) fn fly_bolts(
 ) {
     for (entity, mut bolt, mut transform, mut visibility) in &mut bolts {
         bolt.age += time.delta_secs();
-        let shot = bolt.shot;
         let flight = bolt.flight();
         // Even when a long frame takes it past the end of its trail at once
         if bolt.age >= flight && !bolt.burst {
             bolt.burst = true;
             *visibility = Visibility::Hidden;
-            burst(&mut commands, &shot, &bolt.spark);
+            if let Some((at, back)) = bolt.landing() {
+                burst(&mut commands, at, back, &bolt.spark);
+            }
         }
         if bolt.age >= flight + TRAIL_TIME {
             commands.entity(bolt.trail).despawn();
             commands.entity(entity).despawn();
             continue;
         }
+        let seen = bolt.seen();
         transform.translation = bolt.position();
-        let (tail, head) = trail_at(&shot, bolt.age);
+        transform.rotation = along(bolt.way());
+        if !bolt.burst {
+            *visibility = if seen {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            };
+        }
+        let (tail, head) = bolt.trail();
         if let Ok((mut trail, mut shown)) = trails.get_mut(bolt.trail) {
             let length = tail.distance(head);
             *trail = Transform::from_translation(tail)
-                .with_rotation(along(shot.to - shot.from))
+                .with_rotation(along(bolt.way()))
                 .with_scale(Vec3::new(1.0, length, 1.0));
-            *shown = if length > 0.0 {
+            *shown = if length > 0.0 && seen {
                 Visibility::Inherited
             } else {
                 Visibility::Hidden
@@ -324,14 +617,14 @@ pub(super) fn fly_bolts(
     }
 }
 
-/// The sparks of a bolt that landed, thrown out around the hit point, a little back toward the
-/// shooter.
+/// The sparks of a bolt that landed, thrown out around the hit point `at`, a little `back`
+/// toward the shooter.
 fn burst(
     commands: &mut Commands,
-    shot: &PortalShot,
+    at: Vec3,
+    back: Vec3,
     (mesh, material): &(Handle<Mesh>, Handle<StandardMaterial>),
 ) {
-    let back = (shot.from - shot.to).try_normalize().unwrap_or(Vec3::Y);
     let mut rng = thread_rng();
     for _ in 0..SPARKS {
         let aside = Vec3::new(
@@ -345,7 +638,7 @@ fn burst(
         commands.queue(spawn_particle(
             mesh.clone(),
             material.clone(),
-            shot.to + back * 0.05,
+            at + back * 0.05,
             rng.gen_range(0.2..0.4),
             rng.gen_range(0.06..0.12),
             direction * rng.gen_range(3.0..6.0),
@@ -399,6 +692,7 @@ mod tests {
             to,
             color: PortalColor::Blue,
             placed: true,
+            far: false,
         }
     }
 
@@ -444,6 +738,69 @@ mod tests {
         assert!((flight_time(&reach) - 0.36).abs() < 1e-6);
         let afar = shot(Vec3::splat(1.0e9), Vec3::ZERO);
         assert!((flight_time(&afar) - 0.4).abs() < 1e-6);
+    }
+
+    /// A far shot from the Earth, through space, onto a planet.
+    fn far_legs() -> Vec<FarLeg> {
+        let leg = |frame, points: &[Vec3]| FarLeg {
+            frame,
+            points: points.to_vec(),
+        };
+        vec![
+            leg(Frame::Earth, &[Vec3::ZERO, Vec3::new(0.0, 500.0, 0.0)]),
+            leg(
+                Frame::Space,
+                &[Vec3::new(10.0, 20.0, 30.0), Vec3::new(10.0, 20.0, 5030.0)],
+            ),
+            leg(
+                Frame::Planet(0),
+                &[Vec3::new(-40.0, 300.0, 7.0), Vec3::new(-40.0, 60.0, 7.0)],
+            ),
+        ]
+    }
+
+    fn far_flight(frame: Frame) -> FarFlight {
+        FarFlight {
+            path: FarPath::new(&far_legs(), frame, Vec3::ZERO, &Globes::default()),
+            flight: 2.0,
+        }
+    }
+
+    #[test]
+    fn a_far_bolt_is_seen_only_on_the_legs_of_the_frame_it_is_seen_from() {
+        let from_the_earth = far_flight(Frame::Earth);
+        assert!(from_the_earth.at(0.01).1, "leaving the Earth");
+        assert!(!from_the_earth.at(1.0).1, "in space");
+        assert!(!from_the_earth.at(1.99).1, "onto the planet");
+        assert!(!from_the_earth.path.lands_seen());
+
+        let on_the_planet = far_flight(Frame::Planet(0));
+        assert!(!on_the_planet.at(0.01).1);
+        assert!(on_the_planet.at(1.99).1);
+        assert!(on_the_planet.path.lands_seen());
+        // It bursts where it lands, back toward where it came from
+        let (at, back) = on_the_planet.path.landing();
+        assert_eq!(at, Vec3::new(-40.0, 60.0, 7.0));
+        assert!(back.y > 0.0);
+    }
+
+    #[test]
+    fn a_far_bolt_flies_its_whole_path_in_its_flight_with_a_trail_on_its_piece() {
+        let far = far_flight(Frame::Space);
+        assert_eq!(far.at(0.0).0, Vec3::ZERO);
+        assert_eq!(far.at(far.flight).0, Vec3::new(-40.0, 60.0, 7.0));
+        // From one leg to the next, the same place in two frames, no way is flown
+        let length = far.path.length();
+        let legs = 500.0 + 5000.0 + 240.0;
+        assert!((length - legs).abs() < 1e-3, "{length}");
+        // In space, along its piece, its trail behind it, no longer than a far trail
+        let (head, seen, way) = far.at(1.0);
+        assert!(seen);
+        assert!(way.z > 0.0);
+        let (tail, trail_head) = far.trail(1.0);
+        assert_eq!(trail_head, head);
+        assert!(tail.z < head.z && head.distance(tail) <= FAR_TRAIL + 1e-3);
+        assert_eq!((tail.x, tail.y), (head.x, head.y));
     }
 
     #[test]

@@ -2515,6 +2515,7 @@ fn the_shot_flies_to_the_wall_and_the_portal_opens_where_it_lands() {
         to,
         color: PortalColor::Orange,
         placed: false,
+        far: false,
     };
     for quality in [ShaderQuality::Off, ShaderQuality::Medium] {
         h.world_mut().resource_mut::<GraphicsSettings>().shaders = quality;

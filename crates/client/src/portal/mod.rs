@@ -210,6 +210,7 @@ fn portal_systems(app: &mut App) {
         .init_resource::<PortalsSeen>()
         .init_resource::<ShownPortals>()
         .add_message::<ShotFired>()
+        .add_message::<shot::FarShotFired>()
         // Not gated on the portals: mobs, spells, food and explosions throw particles in every
         // world, and nothing else moves them or makes them go
         .add_systems(
@@ -1474,6 +1475,7 @@ mod tests {
             to,
             color: portal.color,
             placed,
+            far: false,
         };
         app.world_mut().write_message(shot::ShotFired {
             shooter: OWNER,

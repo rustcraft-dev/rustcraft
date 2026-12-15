@@ -803,8 +803,29 @@ pub fn update_world_from_network(
                         to,
                         color,
                         placed,
+                        far: false,
                     },
                 });
+            }
+            ServerToClientMessage::PortalFarShot {
+                shooter,
+                color,
+                legs,
+                flight_ticks,
+            } => {
+                commands.write_message(crate::portal::shot::FarShotFired {
+                    shooter,
+                    color,
+                    legs,
+                    flight: flight_ticks as f32 / shared::TICKS_PER_SECOND as f32,
+                });
+            }
+            ServerToClientMessage::PortalFarOutcome { refused, .. } => {
+                // the portal itself comes with the portals; only a refusal is told
+                if let Some(refused) = refused {
+                    let text = crate::i18n::tr(crate::portal::shot::refusal_key(refused));
+                    commands.insert_resource(ModActionBar(Some(text.to_string())));
+                }
             }
             // The movers, which the prediction pushes the player by, are known at once
             ServerToClientMessage::Feature(msg)

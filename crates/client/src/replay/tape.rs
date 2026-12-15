@@ -235,6 +235,7 @@ pub fn role(message: &ServerToClientMessage) -> Role {
         | M::Blast { .. }
         | M::LightningStrike { .. }
         | M::PortalShot { .. }
+        | M::PortalFarShot { .. }
         | M::SpellCast(_)
         | M::SpellImpact(_)
         | M::ModSound { .. }
@@ -298,7 +299,9 @@ pub fn role(message: &ServerToClientMessage) -> Role {
         | M::OwnInventory(_)
         | M::OwnVitals(_)
         | M::Replay(_)
-        | M::PlanetClock(_) => Role::Screen,
+        | M::PlanetClock(_)
+        // told to the shooter alone
+        | M::PortalFarOutcome { .. } => Role::Screen,
     }
 }
 
@@ -1152,6 +1155,7 @@ pub fn retarget(message: &ServerToClientMessage, own: PlayerId) -> ServerToClien
         }
         M::PlayerSlain(slain) => slain.id = id(slain.id),
         M::PortalShot { shooter, .. } => *shooter = id(*shooter),
+        M::PortalFarShot { shooter, .. } => *shooter = id(*shooter),
         M::SpellCast(seen) => seen.caster = id(seen.caster),
         // the local player keeps its own beside its double's
         M::PlayerTeams(teams) => add_the_double(teams, own),
