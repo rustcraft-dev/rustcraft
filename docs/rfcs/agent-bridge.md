@@ -159,8 +159,11 @@ than the median, `shared::world::ores::ORES`) bare within 6 blocks, another play
 what befalls a body on its way (attacked, a fight, health low, its item lost: the ends of its tasks
 and goals still reach Claude at once).
 
-- A watch wakes Claude with `[Watch: ...]`, once per 5 minutes at most (`PROACTIVE_GAP`, counted
-  in ticks of the world), the events of the gap in one message; never within 30 s of a message of
+- The night falling and the player hurt are told by the server itself, a line of the chat in the
+  player's language (`claude.watch.night`, `claude.watch.hurt`), once per 5 minutes at most
+  (`PROACTIVE_GAP`, counted in ticks of the world): no model is woken for them.
+- The others need Claude's judgement: they wake it with `[Watch: ...]`, once per `watch_minutes`
+  of `claude.json` at most (10 by default), the events of the gap in one message; never within 30 s of a message of
   the player, nor while Claude or an agent works. It only wakes a Claude the player started in the
   session: a watch never starts one. Claude answers one sentence, or `—`, which the chat does not
   show; while it answers a watch (`threads::Turn::Watch`) the bridge refuses every request but
@@ -171,7 +174,8 @@ and goals still reach Claude at once).
   Claude if it was not, opening the bridge: the player asked for that cost.
 - `watch { on, off }` turns watches off and on. The routines and the watches off are kept in
   `saves/<world>/claude/routines.json`, each routine also as a line of `## Ongoing`.
-- `claude.json`: `initiative` (true) and `routines` (true). The benches turn both off.
+- `claude.json`: `initiative` (true), `routines` (true) and `watch_minutes` (10). The benches
+  turn the first two off.
 
 ### The threads
 

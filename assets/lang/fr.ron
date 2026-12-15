@@ -500,6 +500,8 @@
     "claude.thinking": "réfléchit...",
     "claude.time.minutes": "{minutes} min {seconds} s",
     "claude.time.seconds": "{seconds} s",
+    "claude.watch.hurt": "Veille : tu es blessé, il te reste {0}/20 de vie",
+    "claude.watch.night": "Veille : la nuit tombe dans {0} s",
     "claude.trace.tokens": "{tokens} jetons · {cost} $",
     "claude.trace.calls": "{calls} appels d’outils, {refused} refusés",
     "claude.trace.slowest": "le plus lent : {tool} {seconds} s",

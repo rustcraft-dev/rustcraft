@@ -2046,8 +2046,11 @@ mod initiative {
     #[test]
     fn claude_may_not_act_on_a_watch_but_may_on_a_routine_the_player_asked() {
         let mut desk = open(tempfile::tempdir().unwrap(), "hello, finish");
+        // the night is told by the game itself; a visitor wakes Claude
         dusk(&mut desk.app, 2);
+        let _visitor = connect_local(&mut desk.app, HOST + 1);
         desk.until(|desk| told(desk, "[Watch:"));
+        assert!(!told(&desk, "night falls"), "the night woke Claude");
         let refused = glass(&mut desk, 3);
         assert_eq!(refused["ok"], false, "{refused}");
         desk.done(MAIN_THREAD, json!({ "op": "here" }));

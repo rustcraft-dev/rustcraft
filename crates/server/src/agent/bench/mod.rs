@@ -512,6 +512,7 @@ fn run_case(case: &Case, options: &Options, palette: &Palette) -> Outcome {
         // a case measures what was asked: the watch would wake Claude on its own
         initiative: false,
         routines: false,
+        watch_minutes: defaults.watch_minutes,
     };
     let agent_dir = game_folder.join(super::AGENT_DIR);
     let written = std::fs::create_dir_all(&agent_dir).and_then(|()| {

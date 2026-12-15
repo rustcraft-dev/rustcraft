@@ -828,6 +828,7 @@ fn watch_step(
         busy: bridge.threads.any_working(),
         initiative: settings.initiative,
         routines: settings.routines,
+        gap: watch::minutes(settings.watch_minutes.max(1)),
     };
     let routines = state.routines && !bridge.watcher.routines().is_empty();
     if !routines && !(state.initiative && state.claude_started) {
@@ -859,6 +860,14 @@ fn watch_step(
         others,
     };
     bridge.watcher.look(&seen);
+    // the simple events, told by the server itself in the player's language: no model woken
+    for said in bridge.watcher.take_said(state) {
+        let text = LangText {
+            key: said.key.to_string(),
+            args: said.args,
+        };
+        tell_lang(server, host, text);
+    }
     let Some(wake) = bridge.watcher.next(state) else {
         return;
     };

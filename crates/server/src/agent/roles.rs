@@ -9,7 +9,8 @@
 //!   "inspect_from": 500,
 //!   "direct_cells": 256,
 //!   "initiative": true,
-//!   "routines": true
+//!   "routines": true,
+//!   "watch_minutes": 10
 //! }
 //! ```
 //!
@@ -19,7 +20,8 @@
 //! itself, without an agent, for a small request (a torch, a bench, a door): 0 hands every build
 //! to an agent. `initiative` lets the game tell Claude what happens (night, the player hurt, a mob
 //! near the base, a rare ore, a visitor), for it to tell the player in a sentence, once every 5
-//! minutes at most, never acting (`super::watch`); `routines` runs the routines the player asked
+//! minutes at most, never acting (`super::watch`): the night and the player hurt are told by the
+//! game itself, the rest wakes Claude, once every `watch_minutes` at most; `routines` runs the routines the player asked
 //! Claude for. A field left out keeps its default.
 
 use std::path::{Path, PathBuf};
@@ -67,7 +69,13 @@ pub struct Settings {
     pub initiative: bool,
     /// Whether the routines the player asked for run.
     pub routines: bool,
+    /// The fewest minutes of the world between two messages of the watch to Claude.
+    pub watch_minutes: u64,
 }
+
+/// The minutes between two messages of the watch to Claude, by default: a wake costs a turn of
+/// Claude, the cache of its conversation often gone by then.
+pub const WATCH_MINUTES: u64 = 10;
 
 /// The fewest blocks an agent changes for an inspector to look at its work, by default: a small
 /// house or a tower; a path, a bench or a few torches are not inspected.
@@ -84,6 +92,7 @@ impl Default for Settings {
             direct_cells: DIRECT_CELLS,
             initiative: true,
             routines: true,
+            watch_minutes: WATCH_MINUTES,
         }
     }
 }

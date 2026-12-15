@@ -500,6 +500,8 @@
     "claude.thinking": "thinking...",
     "claude.time.minutes": "{minutes} min {seconds} s",
     "claude.time.seconds": "{seconds} s",
+    "claude.watch.hurt": "Watch: you are hurt, {0}/20 health left",
+    "claude.watch.night": "Watch: night falls in {0} s",
     "claude.trace.tokens": "{tokens} tokens · ${cost}",
     "claude.trace.calls": "{calls} tool calls, {refused} refused",
     "claude.trace.slowest": "slowest: {tool} {seconds} s",

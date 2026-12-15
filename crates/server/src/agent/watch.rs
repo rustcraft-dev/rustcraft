@@ -1,14 +1,16 @@
 //! Claude's initiative: what the server watches in the world by itself (`Kind`), and the
 //! routines the player asked for (`Routine`, "each evening, light the torches around the base").
 //!
-//! A watch only tells: Claude is woken with `[Watch: ...]`, may write one sentence to the player
-//! or nothing (`—`), and may not act in the world in that turn (`super::threads::Turn`, the guard
-//! of `agent_requests_system`). A routine acts: Claude is woken with `[Routine "name": ...]` and
-//! does what the player asked.
+//! The simple events (night falling, the player hurt) are told by the server itself, a line of
+//! the chat in the player's language (`Said`), without waking a model. Claude is woken only for
+//! what needs its judgement (a hostile near the base, a visitor, a rare ore, what befell a body),
+//! with `[Watch: ...]`: it may write one sentence to the player or nothing (`—`), and may not act
+//! in the world in that turn (`super::threads::Turn`, the guard of `agent_requests_system`). A
+//! routine acts: Claude is woken with `[Routine "name": ...]` and does what the player asked.
 //!
 //! The server, not the model, bounds it, counting the ticks of the world (never the clock of the
-//! machine): one message of the watch every `PROACTIVE_GAP` at most, the events of the gap told
-//! together at the next; a routine once per `ROUTINE_GAP`; nothing while the player just wrote
+//! machine): one line of the server every `PROACTIVE_GAP` at most, one message to Claude every
+//! `watch_minutes` of the settings (`State::gap`), the events of a gap told together at the next; a routine once per `ROUTINE_GAP`; nothing while the player just wrote
 //! or a thread works on what they asked. A watch never starts Claude: it tells only a Claude the
 //! player talked to in the session. A routine may, since the player asked for it.
 //!
@@ -27,8 +29,13 @@ use shared::{DAY_DURATION_IN_TICKS, TICKS_PER_SECOND};
 
 /// The ticks of the world in a minute.
 const MINUTE: u64 = 60 * TICKS_PER_SECOND;
-/// The fewest ticks between two messages of the watch: 5 minutes.
+/// The fewest ticks between two lines the server tells of the watch: 5 minutes.
 pub const PROACTIVE_GAP: u64 = 5 * MINUTE;
+
+/// The ticks of `minutes` minutes of the world, for `State::gap`.
+pub const fn minutes(minutes: u64) -> u64 {
+    minutes * MINUTE
+}
 /// The fewest ticks between two runs of one routine.
 pub const ROUTINE_GAP: u64 = MINUTE;
 /// A routine that could not run (Claude busy) is given up past this many ticks.
@@ -73,6 +80,16 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// The key of the line the server tells itself of it, for a simple event that needs no
+    /// judgement: none for those Claude is woken for.
+    pub fn said(self) -> Option<&'static str> {
+        match self {
+            Kind::Night => Some("claude.watch.night"),
+            Kind::Hurt => Some("claude.watch.hurt"),
+            _ => None,
+        }
+    }
+
     pub const ALL: [Kind; 6] = [
         Kind::Night,
         Kind::Hurt,
@@ -141,6 +158,15 @@ pub struct State {
     /// `initiative` and `routines` of the settings (`super::roles::Settings`).
     pub initiative: bool,
     pub routines: bool,
+    /// The fewest ticks between two messages of the watch to Claude (`watch_minutes`).
+    pub gap: u64,
+}
+
+/// A line the server tells the player itself: a key of the language files and its arguments.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Said {
+    pub key: &'static str,
+    pub args: Vec<String>,
 }
 
 /// What wakes Claude.
@@ -160,8 +186,11 @@ pub struct Watcher {
     kept: Kept,
     /// The file it keeps them in, once the folder of the world is known.
     file: Option<PathBuf>,
-    /// When the watch last told Claude.
+    /// When the watch last told Claude, and the player.
     last_told: Option<u64>,
+    last_said: Option<u64>,
+    /// The lines of the simple events waiting for the next line of the server.
+    said: BTreeMap<Kind, (u64, Said)>,
     /// The events waiting for the next message, the last of each kind, with their tick.
     pending: BTreeMap<Kind, (u64, String)>,
     /// When each routine last ran, and when one last did.
@@ -366,7 +395,8 @@ impl Watcher {
                     text.push_str(&format!(", {far:.0} blocks from {name}"));
                 }
             }
-            events.push((Kind::Night, text));
+            let args = vec![(left / TICKS_PER_SECOND).to_string()];
+            self.note_simple(Kind::Night, text, args);
         }
         // hurt: health lost since the last look, and little left
         if let Some(health) = seen.health {
@@ -383,7 +413,7 @@ impl Watcher {
                 if let Some(near) = near {
                     text.push_str(&format!(", a {near} beside them"));
                 }
-                events.push((Kind::Hurt, text));
+                self.note_simple(Kind::Hurt, text, vec![health.to_string()]);
             }
             self.last_health = Some(health);
         }
@@ -446,8 +476,29 @@ impl Watcher {
         }
     }
 
-    /// Notes the event `kind`, told as `text`: for the routines it runs, and for the watch.
+    /// Notes the simple event `kind`, told as `text` to the routines it runs and as its line
+    /// with `args` to the player (`Kind::said`), never to Claude.
+    pub fn note_simple(&mut self, kind: Kind, text: String, args: Vec<String>) {
+        self.run_routines(kind, &text);
+        if let (Some(key), true) = (kind.said(), self.is_on(kind)) {
+            self.said.insert(kind, (self.now, Said { key, args }));
+        }
+    }
+
+    /// Notes the event `kind`, told as `text`: for the routines it runs, and for the watch, which
+    /// wakes Claude for it, or tells the player itself when it is a simple one.
     pub fn note(&mut self, kind: Kind, text: String) {
+        if kind.said().is_some() {
+            return self.note_simple(kind, text, Vec::new());
+        }
+        self.run_routines(kind, &text);
+        if self.is_on(kind) {
+            self.pending.insert(kind, (self.now, text));
+        }
+    }
+
+    /// The routines `kind` runs, `text` telling what happened.
+    fn run_routines(&mut self, kind: Kind, text: &str) {
         let now = self.now;
         for routine in &self.kept.routines {
             if routine.when != kind {
@@ -471,19 +522,41 @@ impl Watcher {
             self.routine_pending
                 .push((routine.name.clone(), now, message));
         }
-        if self.is_on(kind) {
-            self.pending.insert(kind, (now, text));
+    }
+
+    /// The lines the server tells the player itself now, of the simple events: all of them in
+    /// one go, `PROACTIVE_GAP` after the last, never while the player just wrote.
+    pub fn take_said(&mut self, state: State) -> Vec<Said> {
+        let now = self.now;
+        self.said
+            .retain(|_, (since, _)| now.saturating_sub(*since) <= PROACTIVE_GAP);
+        if !state.initiative || !state.claude_started {
+            self.said.clear();
         }
+        let quiet = self
+            .last_player
+            .is_some_and(|last| now.saturating_sub(last) < QUIET_AFTER_PLAYER);
+        let gap = self
+            .last_said
+            .is_none_or(|last| now.saturating_sub(last) >= PROACTIVE_GAP);
+        if quiet || !gap || self.said.is_empty() {
+            return Vec::new();
+        }
+        self.last_said = Some(now);
+        std::mem::take(&mut self.said)
+            .into_values()
+            .map(|(_, said)| said)
+            .collect()
     }
 
     /// What wakes Claude now, if something does: a routine whose time came first, then the
-    /// events of the watch, one message for all of them, `PROACTIVE_GAP` after the last.
+    /// events of the watch, one message for all of them, `State::gap` after the last.
     pub fn next(&mut self, state: State) -> Option<Wake> {
         let now = self.now;
         self.routine_pending
             .retain(|(_, since, _)| now.saturating_sub(*since) <= ROUTINE_EXPIRES);
         self.pending
-            .retain(|_, (since, _)| now.saturating_sub(*since) <= 2 * PROACTIVE_GAP);
+            .retain(|_, (since, _)| now.saturating_sub(*since) <= 2 * state.gap);
         if !state.routines {
             self.routine_pending.clear();
         }
@@ -508,7 +581,7 @@ impl Watcher {
         }
         let gap = self
             .last_told
-            .is_none_or(|last| now.saturating_sub(last) >= PROACTIVE_GAP);
+            .is_none_or(|last| now.saturating_sub(last) >= state.gap);
         if self.pending.is_empty() || !gap {
             return None;
         }
@@ -554,6 +627,7 @@ mod tests {
             busy: false,
             initiative: true,
             routines: true,
+            gap: minutes(super::super::roles::Settings::default().watch_minutes),
         }
     }
 
@@ -567,6 +641,17 @@ mod tests {
         wakes
     }
 
+    /// Counts `ticks` ticks, the server telling its lines at each: the lines, and the wakes.
+    fn run_both(watcher: &mut Watcher, ticks: u64, state: State) -> (Vec<Said>, Vec<Wake>) {
+        let (mut said, mut wakes) = (Vec::new(), Vec::new());
+        for _ in 0..ticks {
+            watcher.tick();
+            said.extend(watcher.take_said(state));
+            wakes.extend(watcher.next(state));
+        }
+        (said, wakes)
+    }
+
     fn hurt(watcher: &mut Watcher, health: u32) {
         let seen = Seen {
             health: Some(health),
@@ -578,29 +663,68 @@ mod tests {
     /// The bug caught: two things that happened close together each woke Claude, past the cap.
     #[test]
     fn two_events_inside_the_gap_make_one_message_and_the_second_waits() {
+        let gap = awake().gap;
         let mut watcher = Watcher::default();
         watcher.note(Kind::Visitor, "Alice came".into());
         let first = run(&mut watcher, 1, awake());
         assert_eq!(first.len(), 1);
         watcher.note(Kind::Visitor, "Bob came".into());
-        watcher.note(Kind::Hurt, "hurt".into());
-        let inside = run(&mut watcher, PROACTIVE_GAP - 2, awake());
+        watcher.note(Kind::RareOre, "ore".into());
+        let inside = run(&mut watcher, gap - 2, awake());
         assert!(inside.is_empty(), "{inside:?}");
         let after = run(&mut watcher, 2, awake());
         assert_eq!(after.len(), 1, "{after:?}");
         let Wake::Watch(text) = &after[0] else {
             panic!("{after:?}");
         };
-        assert!(text.contains("Bob") && text.contains("hurt"), "{text}");
+        assert!(text.contains("Bob") && text.contains("ore"), "{text}");
         // whatever happens, never more than one message per gap
         let mut watcher = Watcher::default();
         let mut told = 0;
-        for tick in 0..PROACTIVE_GAP * 3 {
+        for tick in 0..gap * 3 {
             watcher.note(Kind::Visitor, format!("player {tick}"));
             watcher.tick();
             told += watcher.next(awake()).iter().count();
         }
         assert!(told <= 3, "{told}");
+    }
+
+    /// The bug caught: Claude was woken, which costs, for what the server can say itself; or
+    /// the line of the server named a key the languages do not have.
+    #[test]
+    fn simple_events_are_said_by_the_server_and_never_wake_claude() {
+        let lang = |name: &str| {
+            let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/lang");
+            std::fs::read_to_string(dir.join(name)).unwrap()
+        };
+        let (en, fr) = (lang("en.ron"), lang("fr.ron"));
+        let mut watcher = Watcher::default();
+        hurt(&mut watcher, 20);
+        hurt(&mut watcher, 2);
+        watcher.look(&Seen {
+            day_tick: DAY_DURATION_IN_TICKS - NIGHT_NOTICE / 2,
+            ..Default::default()
+        });
+        let (said, wakes) = run_both(&mut watcher, awake().gap * 2, awake());
+        assert!(wakes.is_empty(), "{wakes:?}");
+        let keys: HashSet<&str> = said.iter().map(|said| said.key).collect();
+        assert_eq!(keys.len(), 2, "{said:?}");
+        for said in &said {
+            let key = format!("\"{}\"", said.key);
+            assert!(en.contains(&key) && fr.contains(&key), "{key}");
+            assert!(!said.args.is_empty());
+        }
+        // told together, then not again within the gap of the server's lines
+        let mut watcher = Watcher::default();
+        let mut lines = 0;
+        for health in (1..=20).rev().cycle().take(PROACTIVE_GAP as usize * 2) {
+            hurt(&mut watcher, health);
+            watcher.tick();
+            lines += watcher.take_said(awake()).len();
+        }
+        assert!(lines <= 2, "{lines}");
+        // the server speaks more often than Claude may be woken
+        assert!(PROACTIVE_GAP <= awake().gap);
     }
 
     /// The bug caught: the night was told at each look while it was falling.
@@ -614,16 +738,16 @@ mod tests {
                 ..Default::default()
             });
         }
-        let wakes = run(&mut watcher, 1, awake());
-        assert_eq!(wakes.len(), 1);
-        let again = run(&mut watcher, PROACTIVE_GAP * 2, awake());
+        let (said, _) = run_both(&mut watcher, 1, awake());
+        assert_eq!(said.len(), 1);
+        let (again, _) = run_both(&mut watcher, PROACTIVE_GAP * 2, awake());
         assert!(again.is_empty(), "{again:?}");
         // and the next dusk is told again
         watcher.look(&Seen {
             day_tick: dusk + DAY_DURATION_IN_TICKS,
             ..Default::default()
         });
-        assert_eq!(run(&mut watcher, 1, awake()).len(), 1);
+        assert_eq!(run_both(&mut watcher, 1, awake()).0.len(), 1);
     }
 
     /// The bug caught: a watch the player turned off was still told.
@@ -632,10 +756,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut watcher = Watcher::default();
         watcher.attach(Some(dir.path()));
-        watcher.set_watches(&[], &[Kind::Hurt]).unwrap();
+        watcher
+            .set_watches(&[], &[Kind::Hurt, Kind::Visitor])
+            .unwrap();
         hurt(&mut watcher, 20);
         hurt(&mut watcher, 2);
-        assert!(run(&mut watcher, PROACTIVE_GAP, awake()).is_empty());
+        watcher.note(Kind::Visitor, "Alice came".into());
+        let (said, wakes) = run_both(&mut watcher, awake().gap, awake());
+        assert!(said.is_empty() && wakes.is_empty(), "{said:?} {wakes:?}");
         // kept for the next time the world opens
         let mut again = Watcher::default();
         again.attach(Some(dir.path()));
@@ -675,17 +803,20 @@ mod tests {
 
         let mut cold = Watcher::default();
         cold.note(Kind::Visitor, "Alice came".into());
+        hurt(&mut cold, 20);
+        hurt(&mut cold, 2);
         let never = State {
             claude_started: false,
             ..awake()
         };
-        assert!(run(&mut cold, PROACTIVE_GAP * 2, never).is_empty());
+        let (said, wakes) = run_both(&mut cold, awake().gap * 2, never);
+        assert!(said.is_empty() && wakes.is_empty());
         let off = State {
             initiative: false,
             ..awake()
         };
         cold.note(Kind::Visitor, "Bob came".into());
-        assert!(run(&mut cold, PROACTIVE_GAP * 2, off).is_empty());
+        assert!(run(&mut cold, awake().gap * 2, off).is_empty());
     }
 
     /// The bug caught: a routine waited behind the cap of the watch, or ran at every look.
