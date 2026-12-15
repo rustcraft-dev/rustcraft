@@ -529,7 +529,11 @@ fn run_with(
     }
     let enabled_packs = enabled_packs(&mods_source, world_map.manifest.as_ref(), &features);
     // The rules the world was saved with, less the moves of the modules it has off
-    let rules = rules_of_world(world_map.manifest.as_ref(), &features);
+    let rules = rules_of_world(
+        world_map.manifest.as_ref(),
+        &features,
+        !options.network_packs.is_empty(),
+    );
     info!(
         "The world {world_name} is a {} world: modules {:?}, packs {:?}",
         features.experience, features.enabled_modules, features.enabled_packs
@@ -707,12 +711,19 @@ fn enabled_packs(
 
 /// The rules a world starts with: those its `manifest` saved (the defaults without one), less
 /// the moves of the modules `features` has off (`ActiveFeatures::apply_module_gates_to_rules`).
+/// On a server of the `network`'s games, the portal gun reaches as near as it always did, unless
+/// a mod of its pack sets the rule otherwise (`portal_far::rules::NETWORK_REACH`): their maps
+/// keep their walls.
 fn rules_of_world(
     manifest: Option<&shared::WorldManifest>,
     features: &shared::ActiveFeatures,
+    network: bool,
 ) -> shared::world::WorldRules {
     let mut rules = manifest.map(|manifest| manifest.rules).unwrap_or_default();
     features.apply_module_gates_to_rules(&mut rules);
+    if network {
+        rules.portal_gun_reach = shared::world::portal_far::rules::NETWORK_REACH;
+    }
     rules
 }
 
@@ -948,20 +959,20 @@ mod tests {
         use shared::world::{CombatStyle, WorldRules};
         let all = shared::ActiveFeatures::all_default();
         // a world made before the manifests: the default rules
-        assert_eq!(rules_of_world(None, &all), WorldRules::default());
+        assert_eq!(rules_of_world(None, &all, false), WorldRules::default());
 
         let mut saved = WorldRules::default();
         saved.set_by_name("pvp", "false").unwrap();
         // everything on: the rules as saved
         let manifest = all.to_manifest(saved);
         let features = shared::ActiveFeatures::from_manifest(&manifest);
-        assert_eq!(rules_of_world(Some(&manifest), &features), saved);
+        assert_eq!(rules_of_world(Some(&manifest), &features, false), saved);
 
         // the core alone: the rules saved, less the moves of every module
         let manifest = core_only().to_manifest(saved);
         let features = shared::ActiveFeatures::from_manifest(&manifest);
         assert!(!features.is_enabled(shared::features::ids::MAGIC));
-        let rules = rules_of_world(Some(&manifest), &features);
+        let rules = rules_of_world(Some(&manifest), &features, false);
         assert!(!rules.pvp, "the saved rule is kept");
         assert!(!rules.hunger);
         assert_eq!(rules.get("gliding"), Some(false));
@@ -972,7 +983,20 @@ mod tests {
         let text = ron::ser::to_string(&manifest).unwrap();
         let read: shared::WorldManifest = ron::de::from_str(&text).unwrap();
         let features = shared::ActiveFeatures::from_manifest(&read);
-        assert_eq!(rules_of_world(Some(&read), &features), rules);
+        assert_eq!(rules_of_world(Some(&read), &features, false), rules);
+    }
+
+    #[test]
+    fn the_portal_gun_has_no_limit_in_a_world_and_the_near_reach_in_a_game_of_the_network() {
+        use shared::world::portal_far::rules::far_reach;
+        let all = shared::ActiveFeatures::all_default();
+        let world = rules_of_world(None, &all, false);
+        assert_eq!(far_reach(&world), Some(f32::INFINITY));
+        let manifest = all.to_manifest(world);
+        let saved = rules_of_world(Some(&manifest), &all, false);
+        assert_eq!(far_reach(&saved), Some(f32::INFINITY));
+        // a game of the network shoots no far shot unless its pack says so
+        assert_eq!(far_reach(&rules_of_world(None, &all, true)), None);
     }
 
     #[test]

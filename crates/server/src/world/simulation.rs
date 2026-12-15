@@ -1102,9 +1102,10 @@ pub fn handle_player_inputs_system(
                     far_shots,
                     chunks,
                     Some(&terrain),
-                    player,
+                    (player, input.hotbar_slot),
                     (shot, pick),
                     (clock.0, now),
+                    &rules,
                 )
             {
                 continue;

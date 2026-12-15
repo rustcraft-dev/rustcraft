@@ -535,6 +535,27 @@ mod tests {
         assert_eq!(loaded.inventory, saved.inventory);
     }
 
+    /// The bug caught: the charges of a portal gun lost at a restart.
+    #[test]
+    fn a_charged_portal_gun_is_read_back_with_its_charges() {
+        use shared::world::portal_far::rules::charges;
+        use shared::world::ItemType;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = paths(&tmp);
+        let mut saved = Player::new(7, "gunner".into(), SPAWN, Transform::default());
+        let gun = ItemStack {
+            item_id: ItemId::PortalGun,
+            item_type: ItemType::Charged { charges: 3 },
+            nb: 1,
+        };
+        saved.inventory.inner.insert(2, gun);
+        save_player_data(&saved, &player_file(&tmp, 7)).unwrap();
+        let loaded =
+            load_player_data(WORLD, &7, "gunner", None, SPAWN, GameMode::Survival, &paths).unwrap();
+        assert_eq!(loaded.inventory.inner.get(&2).and_then(charges), Some(3));
+    }
+
     /// The bug caught: a player who left at the helm of a ship came back beside it, standing,
     /// as neither its deck nor its seat was saved.
     #[test]
