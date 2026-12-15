@@ -637,7 +637,14 @@ fn portal_atmosphere(player: &AtmosphereSettings) -> AtmosphereSettings {
 fn share_the_environment_map(
     shown: Res<SkyShown>,
     main: Query<&EnvironmentMapLight, (With<CameraController>, Without<PortalCamera>)>,
-    portal_cameras: Query<(Entity, Option<&EnvironmentMapLight>), With<PortalCamera>>,
+    // (those that see another world are lit by its sky: `crate::portal::elsewhere`)
+    portal_cameras: Query<
+        (Entity, Option<&EnvironmentMapLight>),
+        (
+            With<PortalCamera>,
+            Without<crate::portal::elsewhere::Elsewhere>,
+        ),
+    >,
     mut commands: Commands,
 ) {
     let shared = main.single().ok().filter(|_| shown.0);
@@ -1403,7 +1410,10 @@ fn scale_sky_light(
         (&mut Transform, &mut DirectionalLight),
         (With<SkyLight>, Without<CelestialRoot>),
     >,
-    mut cameras: Query<(&mut Exposure, Option<&mut EnvironmentMapLight>), With<Camera3d>>,
+    mut cameras: Query<
+        (&mut Exposure, Option<&mut EnvironmentMapLight>),
+        (With<Camera3d>, Without<crate::portal::elsewhere::Elsewhere>),
+    >,
     mut ambient: ResMut<GlobalAmbientLight>,
     (rise, solar): (Option<Res<VaultRise>>, Option<Res<SolarSky>>),
 ) {
@@ -1548,7 +1558,7 @@ impl Material for HorizonMaterial {
 }
 
 #[derive(Component)]
-#[require(crate::world::chart::Unbent)]
+#[require(crate::world::chart::Unbent, crate::world::celestial::WorldSky)]
 struct HorizonSkirt;
 
 /// A ring of radius 1 from y = -3 up to y = 0.15, closed at the bottom, seen from inside: every

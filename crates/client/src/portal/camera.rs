@@ -17,6 +17,7 @@ use shared::world::{
 use shared::CHUNK_SIZE;
 use std::f32::consts::FRAC_PI_2;
 
+use super::elsewhere::{with_sky_layer, Elsewhere};
 use super::held::HeldAreas;
 use super::material::PortalMaterial;
 use super::projection::portal_projection;
@@ -228,6 +229,7 @@ pub(super) fn place_portal_cameras(
             Option<&mut DistanceFog>,
             &mut RenderLayers,
             &mut FogReach,
+            Option<&Elsewhere>,
         ),
         (With<PortalCamera>, Without<CameraController>),
     >,
@@ -287,6 +289,7 @@ pub(super) fn place_portal_cameras(
                 fog,
                 _,
                 mut fog_reach,
+                _,
             )) = cameras.get_mut(*entity)
             else {
                 eyes.push(None);
@@ -363,7 +366,8 @@ pub(super) fn place_portal_cameras(
         // What each camera that draws sees of its own portal: the level below if it draws
         for (index, entity) in views.cameras.iter().enumerate() {
             let level = index + 1;
-            let (Some(eye), Ok((.., mut layers, _))) = (&eyes[level], cameras.get_mut(*entity))
+            let (Some(eye), Ok((.., mut layers, _, elsewhere))) =
+                (&eyes[level], cameras.get_mut(*entity))
             else {
                 continue;
             };
@@ -375,7 +379,9 @@ pub(super) fn place_portal_cameras(
             } else {
                 OwnView::Colour
             };
-            layers.set_if_neq(camera_layers(drawn.slot, own, slots.iter().copied()));
+            // and, seeing another world, its sky (`elsewhere`)
+            let own = camera_layers(drawn.slot, own, slots.iter().copied());
+            layers.set_if_neq(with_sky_layer(&own, elsewhere.copied()));
         }
     }
 }

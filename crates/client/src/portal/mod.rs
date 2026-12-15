@@ -10,6 +10,7 @@
 
 pub mod approach;
 pub mod camera;
+pub mod elsewhere;
 pub mod held;
 pub mod material;
 pub mod particles;
@@ -186,6 +187,7 @@ pub fn portal_plugin(app: &mut App) {
 
 /// The systems of `portal_plugin`, without the rendering of the material.
 fn portal_systems(app: &mut App) {
+    elsewhere::elsewhere_plugin(app);
     app.init_resource::<DrawnPortals>()
         .init_resource::<HeldAreas>()
         .init_resource::<approach::Approach>()
@@ -230,6 +232,14 @@ fn portal_systems(app: &mut App) {
                 resize_portal_images,
                 track_held_areas,
                 place_portal_cameras,
+                // in a world with a solar system
+                (
+                    elsewhere::find_other_views,
+                    elsewhere::dress_the_views_elsewhere,
+                    elsewhere::draw_the_other_skies,
+                )
+                    .chain()
+                    .run_if(resource_exists::<crate::world::solar::SolarSight>),
             )
                 .chain()
                 .before(GameSet::Meshing)

@@ -87,6 +87,18 @@ The camera of a portal draws the twin's place as it is there:
 - the bending of a round world around the twin (`chart.rs`: one chart per view, the portal
   camera's chart computed at the twin, read by `chart.wgsl` per view).
 
+As built (L4, `portal/elsewhere.rs`): up to two other frames are seen at once, each a view with
+its own `Sight` and `Sky`, from its camera of the first level. A ball other than the player's is
+seen only through its twin's cameras, so "one chart per view" is one chart per ball: a chunk's
+`MeshTag` carries the slot of its chart (0 the player's, 1–2 the views'), and the tables of the
+balls are layers of one texture, those of the views' balls only while there are some. The view's
+light is a directional light on the layers of the world plus a layer of its sky; for the time Bevy
+lists the lights of the views, each view is given its sky's layer alone, so that it gets that
+light alone. Bevy's physical atmosphere is one for all cameras: these views draw the plain sky
+(clear colour, fog, ambient light of their frame), and the player's sky meshes are taken out of
+what they see. Not drawn yet in them: the halos, the belt, the clouds and the near land of the
+balls, and the rain stays the player's world's.
+
 ## 6. The scope (D3)
 
 Holding the zoom key with the gun, aiming beyond 128 blocks, opens a viewfinder: a portal-like
