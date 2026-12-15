@@ -275,6 +275,7 @@ impl TestHub {
             status: Default::default(),
             // never GitHub: the tests run offline
             github: Arc::new(GitHub::offline()),
+            ship: Arc::new(rustcraft_hub::ship::Ship::new(None)),
             relay,
             // no probe: the machine says it is not installed
             probe: Default::default(),

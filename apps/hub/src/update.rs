@@ -48,6 +48,11 @@ impl Updates {
         Self { dir }
     }
 
+    /// The update folder: read only for the hub, but for `request/`.
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     /// The updater's status; `idle` when it has written none yet.
     pub fn status(&self) -> io::Result<UpdateStatus> {
         match std::fs::read(self.dir.join(STATUS_FILE)) {

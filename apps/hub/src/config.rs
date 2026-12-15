@@ -180,6 +180,16 @@ pub struct ServeArgs {
     /// or without a probe behind it, the page says the probe is not installed.
     #[arg(long, env = "HUB_PROBE_SOCKET")]
     pub probe_socket: Option<PathBuf>,
+    /// A file holding a GitHub token (fine-grained, `actions: write` on the repository alone),
+    /// for the web admin's actions that GitHub runs: rerun a Check, start a nightly, promote or
+    /// withdraw a release of the Forge. Without it, or with an empty file, those answer 503 and
+    /// GitHub is read without a token.
+    #[arg(long, env = "HUB_GITHUB_TOKEN_FILE")]
+    pub github_token_file: Option<PathBuf>,
+    /// The Forge, Rustcraft's release server, whose public manifests the web admin's Ship pages
+    /// read (`docs/reference/forge.md`). Read only: the hub never writes there.
+    #[arg(long, env = "HUB_FORGE_URL", default_value = crate::ship::forge::DEFAULT_URL)]
+    pub forge_url: String,
     /// The origins (comma-separated) whose pages may read `GET /v1/status`, such as the site's.
     #[arg(
         long,

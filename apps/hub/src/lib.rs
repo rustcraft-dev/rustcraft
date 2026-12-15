@@ -27,7 +27,9 @@ pub mod presence;
 pub mod ratelimit;
 pub mod realms;
 pub mod routes;
+pub mod services;
 pub mod sessions;
+pub mod ship;
 pub mod status;
 pub mod telemetry;
 pub mod update;
@@ -89,6 +91,8 @@ pub struct AppState {
     pub status: Arc<status::PublicStatus>,
     /// The repository on GitHub, for the Pulse.
     pub github: Arc<github::GitHub>,
+    /// What the web admin's Ship pages read: the chain from `main` to the players, the Forge.
+    pub ship: Arc<ship::Ship>,
     /// The relay of worlds opened from solo to friends (`/v1/hosting`).
     pub relay: Arc<hosting::Relay>,
     /// The probe of the machine, when `--probe-socket` is given.

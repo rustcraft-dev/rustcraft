@@ -1,8 +1,11 @@
 //! What the web admin's Pulse shows of the repository on GitHub: the last commit of `main`, the
 //! last run of its CI, and how far the commit the machine runs
 //! ([`crate::AppState::deployed_commit`]) is behind. Read
-//! from the public API without a token (60 requests an hour per address), at most every
-//! [`CACHE_FOR`]; a failure shows nothing and is tried again at the next read after that.
+//! from the public API, at most every [`CACHE_FOR`]; a failure shows nothing and is tried again
+//! at the next read after that. Without a token, the API answers 60 requests an hour per
+//! address; with one (`--github-token-file`, a fine-grained token with `actions: write` on the
+//! repository alone), 5000, and the admin's actions that GitHub runs ([`GitHub::send`]) are
+//! open: rerun a Check, start a nightly, promote or withdraw a release of the Forge.
 
 use std::time::{Duration, Instant};
 
@@ -15,6 +18,31 @@ pub const REPOSITORY: &str = "rustcraft-dev/rustcraft";
 pub const CACHE_FOR: Duration = Duration::from_secs(5 * 60);
 /// How long a request to GitHub may take.
 const TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Why an action GitHub runs was not started.
+#[derive(Debug, PartialEq, Eq)]
+pub enum SendError {
+    /// The hub has no token.
+    NoToken,
+    /// GitHub did not answer, or refused, with why.
+    Failed(String),
+}
+
+/// The token of a file (`--github-token-file`), when there is one: an absent, empty or
+/// unreadable file (a folder that Docker made for a missing bind mount) means none, and the
+/// actions that GitHub runs stay closed. Its content is never logged.
+pub fn read_token(path: &std::path::Path) -> Option<String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => {
+            let token = text.trim();
+            (!token.is_empty()).then(|| token.to_owned())
+        }
+        Err(error) => {
+            tracing::info!(path = %path.display(), kind = ?error.kind(), "no GitHub token");
+            None
+        }
+    }
+}
 
 /// The last commit of `main`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -76,6 +104,8 @@ pub struct RepoState {
 pub struct GitHub {
     /// The API's address, without a trailing `/`; none and nothing is read (tests).
     api: Option<String>,
+    /// The token the requests carry, when the hub was given one. Never logged.
+    token: Option<String>,
     client: reqwest::Client,
     cache: Mutex<Option<(Instant, String, RepoState)>>,
 }
@@ -95,9 +125,83 @@ impl GitHub {
             .expect("a client of default TLS builds");
         Self {
             api,
+            token: None,
             client,
             cache: Mutex::new(None),
         }
+    }
+
+    /// This client with `token` on its requests (none: the public API without a token).
+    pub fn with_token(mut self, token: Option<String>) -> Self {
+        self.token = token.filter(|token| !token.trim().is_empty());
+        self
+    }
+
+    /// Whether it has a token: else the actions that GitHub runs are refused.
+    pub fn has_token(&self) -> bool {
+        self.token.is_some()
+    }
+
+    /// Whether it asks GitHub at all (not in the tests).
+    pub fn online(&self) -> bool {
+        self.api.is_some()
+    }
+
+    fn request(&self, method: reqwest::Method, url: &str) -> reqwest::RequestBuilder {
+        let request = self
+            .client
+            .request(method, url)
+            .header("accept", "application/vnd.github+json")
+            .header("x-github-api-version", "2022-11-28");
+        match &self.token {
+            Some(token) => request.bearer_auth(token),
+            None => request,
+        }
+    }
+
+    /// GETs `path` of the repository's API (`actions/runs?…`, after `/repos/<repository>/`), as
+    /// JSON; none when GitHub did not answer, refused, or the hub is offline.
+    pub async fn fetch<T: for<'de> Deserialize<'de>>(&self, path: &str) -> Option<T> {
+        let api = self.api.as_ref()?;
+        self.get(format!("{api}/repos/{REPOSITORY}/{path}")).await
+    }
+
+    /// POSTs `body` to `path` of the repository's API, with the token: an action an admin asked
+    /// for. Refused without a token, which the hub never asks GitHub for.
+    pub async fn send(&self, path: &str, body: serde_json::Value) -> Result<(), SendError> {
+        let Some(api) = &self.api else {
+            return Err(SendError::NoToken);
+        };
+        if self.token.is_none() {
+            return Err(SendError::NoToken);
+        }
+        let url = format!("{api}/repos/{REPOSITORY}/{path}");
+        let response = self
+            .request(reqwest::Method::POST, &url)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|error| {
+                tracing::warn!(%error, path, "GitHub did not answer an action");
+                SendError::Failed("GitHub did not answer.".into())
+            })?;
+        let status = response.status();
+        if status.is_success() {
+            return Ok(());
+        }
+        // GitHub's message says why (a run still going cannot be rerun); never the token
+        let message = response
+            .json::<serde_json::Value>()
+            .await
+            .ok()
+            .and_then(|body| body["message"].as_str().map(str::to_owned))
+            .unwrap_or_default();
+        tracing::warn!(%status, path, message, "GitHub refused an action");
+        Err(SendError::Failed(if message.is_empty() {
+            format!("GitHub refused ({status}).")
+        } else {
+            format!("GitHub refused ({status}): {message}")
+        }))
     }
 
     /// One that never asks GitHub, and knows nothing.
@@ -125,9 +229,7 @@ impl GitHub {
 
     async fn get<T: for<'de> Deserialize<'de>>(&self, url: String) -> Option<T> {
         let response = self
-            .client
-            .get(&url)
-            .header("accept", "application/vnd.github+json")
+            .request(reqwest::Method::GET, &url)
             .send()
             .await
             .inspect_err(|error| tracing::debug!(%error, url, "GitHub did not answer"))
@@ -360,6 +462,39 @@ mod tests {
         assert!(!is_commit("unknown"));
         assert!(!is_commit("abc"));
         assert!(!is_commit("8c153a55;rm"));
+    }
+
+    #[test]
+    fn an_absent_empty_or_unreadable_token_file_is_no_token() {
+        let dir = std::env::temp_dir().join(format!("hub-token-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(read_token(&dir.join("missing")), None);
+        // a folder, as Docker makes one for a bind mount whose file is missing
+        assert_eq!(read_token(&dir), None);
+        std::fs::write(dir.join("empty"), " \n").unwrap();
+        assert_eq!(read_token(&dir.join("empty")), None);
+        std::fs::write(dir.join("token"), "github_pat_x\n").unwrap();
+        assert_eq!(
+            read_token(&dir.join("token")).as_deref(),
+            Some("github_pat_x")
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn without_a_token_no_action_is_sent() {
+        let github = GitHub::new(Some("http://127.0.0.1:9".into()));
+        assert!(!github.has_token());
+        assert_eq!(
+            github
+                .send(
+                    "actions/workflows/nightly.yml/dispatches",
+                    serde_json::json!({})
+                )
+                .await,
+            Err(SendError::NoToken)
+        );
+        assert!(!GitHub::default().with_token(Some("  ".into())).has_token());
     }
 
     #[tokio::test]

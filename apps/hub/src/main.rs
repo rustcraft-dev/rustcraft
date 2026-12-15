@@ -134,7 +134,14 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
         updates: args.update_dir.map(|dir| Arc::new(Updates::new(dir))),
         live: Default::default(),
         status: Arc::new(PublicStatus::new(args.status_origins)),
-        github: Arc::new(GitHub::default()),
+        github: Arc::new(
+            GitHub::default().with_token(
+                args.github_token_file
+                    .as_deref()
+                    .and_then(rustcraft_hub::github::read_token),
+            ),
+        ),
+        ship: Arc::new(rustcraft_hub::ship::Ship::new(Some(args.forge_url.clone()))),
         relay,
         probe: Arc::new(Probe::new(args.probe_socket)),
         telemetry: Arc::new(Telemetry::new(args.telemetry_dir)),

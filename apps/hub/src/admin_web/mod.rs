@@ -19,6 +19,7 @@ mod presence;
 mod pulse;
 mod realms;
 mod releases;
+mod ship;
 mod staff;
 pub mod ticket;
 mod today;
@@ -117,6 +118,7 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .merge(official::routes())
         .merge(players::routes())
         .merge(machine::routes())
+        .merge(ship::routes())
         .merge(presence::routes())
         .merge(invites::routes())
         .merge(staff::routes())
