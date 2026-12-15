@@ -48,12 +48,13 @@
 			.join('');
 	});
 	const ticks = $derived.by(() => {
+		// About a dozen lines: each 1, 2 and 5 of a power of ten on a log scale
 		if (log) {
 			const out = [];
-			for (let v = 1000; v < top; v *= 10) out.push(v);
+			for (let v = 1000; v < top; v *= 10) for (const m of [1, 2, 5]) if (v * m < top) out.push(v * m);
 			return out;
 		}
-		const raw = top / 4;
+		const raw = top / 12;
 		const step = 10 ** Math.floor(Math.log10(raw));
 		const nice = [1, 2, 2.5, 5, 10].map((m) => m * step).find((s) => s >= raw) ?? raw;
 		const out = [];
