@@ -6,8 +6,10 @@
 	import { Button, LinkButton, PageHeader, Panel, Table } from '#lib/ui/index.ts';
 	import { messageOf } from '#lib/api/index.ts';
 	import { bytes, machineApi, type MachinePage } from '#lib/api/machine.ts';
-	import { kindOf, stateTone, stateWord, upFor } from '#lib/containers.ts';
+	import { kindOf, restartTarget, stateTone, stateWord, upFor } from '#lib/containers.ts';
+	import ActionButton from '#lib/components/ActionButton.svelte';
 	import { onTopics } from '#lib/live.svelte.ts';
+	import { requests, useRequests } from '#lib/requests.svelte.ts';
 
 	let machine = $state<MachinePage | null>(null);
 	let error = $state<string | null>(null);
@@ -30,6 +32,7 @@
 	}
 	onMount(load);
 	onTopics(['update', 'realms'], load);
+	useRequests();
 
 	const probe = $derived(machine?.probe ?? null);
 	const overview = $derived(probe?.overview ?? null);
@@ -91,6 +94,7 @@
 						</thead>
 						<tbody>
 							{#each rows as { container, kind } (container.name)}
+								{@const target = restartTarget(container)}
 								<tr>
 									<th scope="row" class="mono-small">{container.name}</th>
 									<td>
@@ -102,9 +106,25 @@
 									<td class="num nowrap">{bytes(container.memory)}</td>
 									<td class="nowrap">{container.state === 'running' ? upFor(container) : '—'}</td>
 									<td class="actions">
-										<LinkButton size="sm" href={logsOf(container.name)} aria-label="Logs of {container.name}"
-											>Logs</LinkButton
-										>
+										<span class="buttons">
+											<LinkButton size="sm" href={logsOf(container.name)} aria-label="Logs of {container.name}"
+												>Logs</LinkButton
+											>
+											{#if target}
+												<ActionButton
+													variant="destructive"
+													blocked={requests.blocked('container.restart')}
+													onclick={() =>
+														requests.run({
+															kind: 'container.restart',
+															target,
+															title: `Restart ${target}?`,
+															description: `Docker restarts ${container.name}. The worlds keep running; none starts or stops until it is back, in a few seconds.`,
+															confirmLabel: 'Restart'
+														})}>Restart…<span class="visually-hidden"> {target}</span></ActionButton
+												>
+											{/if}
+										</span>
 									</td>
 								</tr>
 							{/each}
@@ -119,6 +139,10 @@
 </div>
 
 <style>
+	.buttons {
+		display: inline-flex;
+		gap: 8px;
+	}
 	.what {
 		display: inline-flex;
 		align-items: center;
