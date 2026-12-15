@@ -354,6 +354,16 @@ fn check_view(run: &RunJson, jobs: &[repo::JobJson]) -> CheckView {
 }
 
 /// The last line of the auto-update's log: `date\tevent\tcommit\tdetails`.
+/// The version in the title of the nightly's release on GitHub, `Nightly 0.29.0-nightly.20261215`
+/// (`nightly.yml`): its last word.
+fn nightly_version(title: &str) -> Option<String> {
+    title
+        .split_whitespace()
+        .last()
+        .filter(|word| forge::valid_version(word))
+        .map(str::to_owned)
+}
+
 pub fn last_autoupdate(log: &str) -> Option<LastAutoupdate> {
     let line = log.lines().rev().find(|line| !line.trim().is_empty())?;
     let mut fields = line.splitn(4, '\t');
@@ -529,7 +539,11 @@ pub async fn ship(state: &AppState) -> Result<ShipView, sqlx::Error> {
             run: nightly_run,
         }),
         (None, Some(release)) => Some(NightlyView {
-            version: release.name.clone().unwrap_or_else(|| "nightly".into()),
+            version: release
+                .name
+                .as_deref()
+                .and_then(nightly_version)
+                .unwrap_or_else(|| "nightly".into()),
             sha: release
                 .target_commitish
                 .clone()
@@ -774,6 +788,17 @@ mod tests {
         let paused = last_autoupdate("2026-12-15T08:00:00+00:00\tpaused\t-\tsince …").unwrap();
         assert_eq!(paused.sha, None);
         assert!(last_autoupdate("").is_none());
+    }
+
+    #[test]
+    fn the_nightly_of_github_is_named_by_its_version_not_its_title() {
+        let title = "Nightly 0.29.0-nightly.20261215";
+        let version = nightly_version(title).unwrap();
+        assert!(title.ends_with(&version));
+        assert!(!version.contains(' '));
+        assert!(forge::valid_version(&version));
+        assert_eq!(nightly_version(&version).as_deref(), Some(version.as_str()));
+        assert!(nightly_version("").is_none());
     }
 
     #[test]
