@@ -11,10 +11,13 @@ test('a destructive action asks for its word, its dry run does not', () => {
 	expect(confirmWord('nightly.start')).toBeNull();
 });
 
-test('an action is blocked while one of its kind is under way, not once it ended', () => {
+test('an action is blocked while one of its family is under way, not once it ended', () => {
 	const running = [{ kind: 'sites.rebuild', target: 'site', state: 'running' as const }];
 	expect(blockedBy('sites.rebuild', running, null)).not.toBeNull();
 	expect(blockedBy('timer.run', running, null)).toBeNull();
+	// the hub answers 409 for any action of the VPS of the same family
+	const timer = [{ kind: 'timer.run', target: 'backup', state: 'queued' as const }];
+	expect(blockedBy('timer.pause', timer, null)).not.toBeNull();
 	expect(blockedBy('sites.rebuild', [{ ...running[0], state: 'done' as const }], null)).toBeNull();
 	expect(blockedBy('sites.rebuild', [{ ...running[0], state: 'failed' as const }], null)).toBeNull();
 });
@@ -27,4 +30,10 @@ test('without the GitHub token only the actions of GitHub are blocked, with its 
 	const why = 'no token';
 	for (const kind of GITHUB_KINDS) expect(blockedBy(kind, [], why)).toBe(why);
 	expect(blockedBy('sites.rebuild', [], why)).toBeNull();
+});
+
+test('an action of GitHub under way blocks nothing: the hub counts only those of the VPS', () => {
+	const promoting = [{ kind: 'forge.promote', target: 'x', state: 'running' as const }];
+	expect(blockedBy('forge.gc', promoting, null)).toBeNull();
+	expect(blockedBy('forge.withdraw', promoting, null)).toBeNull();
 });

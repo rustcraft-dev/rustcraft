@@ -31,10 +31,11 @@ export function confirmWord(kind: ActionKind, target?: string): string | null {
 	}
 }
 
-/** The kinds that are one on the VPS, for the hub's 409: one at a time of each. */
+/** The family of a kind, as the hub's 409 counts them: one action of the VPS at a time per
+ * family, the start of the kind (`timer.run` and `timer.pause` are one; `forge.gc` is the only
+ * one of `forge.` the VPS runs). The actions of GitHub are not counted. */
 function family(kind: string): string {
-	// a pause and a resume of the auto-update are one switch
-	return kind.startsWith('autoupdate.') ? 'autoupdate' : kind;
+	return kind.split('.')[0];
 }
 
 export function inProgress(action: Pick<Action, 'state'>): boolean {
@@ -48,8 +49,13 @@ export function blockedBy(
 	actions: readonly Pick<Action, 'kind' | 'target' | 'state'>[],
 	github: string | null
 ): string | null {
-	if (github && GITHUB_KINDS.includes(kind)) return github;
-	const running = actions.find((action) => inProgress(action) && family(action.kind) === family(kind));
+	if (GITHUB_KINDS.includes(kind)) return github;
+	const running = actions.find(
+		(action) =>
+			inProgress(action) &&
+			!GITHUB_KINDS.includes(action.kind as ActionKind) &&
+			family(action.kind) === family(kind)
+	);
 	if (running)
 		return `${actionLabel(running.kind)}${running.target ? ` (${running.target})` : ''} is already ${running.state === 'queued' ? 'waiting to run' : 'running'}.`;
 	return null;
