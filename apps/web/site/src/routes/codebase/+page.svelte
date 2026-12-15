@@ -79,6 +79,7 @@
 		const from = new Date(Date.parse(`${restart}T12:00:00Z`) - LEAD_DAYS * 86_400_000).toISOString().slice(0, 10);
 		return daily.filter((d) => d.date >= from);
 	});
+	const commitsBefore = $derived(daily.slice(0, daily.length - recent.length).reduce((n, d) => n + d.commits, 0));
 	const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
 
 	// How fast it moves
@@ -249,7 +250,7 @@
 					{en(data.totals.commits)} commits.
 				</p>
 			{/if}
-			<GrowthChart daily={recent} {log} {restart} />
+			<GrowthChart daily={recent} {log} {restart} {commitsBefore} />
 		</div>
 		<div class="wrap counters">
 			<div><b>{en(data.totals.lines)}</b><span>lines</span></div>

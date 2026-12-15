@@ -9,12 +9,15 @@
 	let {
 		daily,
 		log = false,
-		restart = null
+		restart = null,
+		commitsBefore = 0
 	}: {
 		daily: Day[];
 		log?: boolean;
 		/** The day the work started again, shaded to the end. */
 		restart?: string | null;
+		/** The commits made before the first day given, so that the count under the pointer is the total so far. */
+		commitsBefore?: number;
 	} = $props();
 
 	const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -92,6 +95,11 @@
 		hover = Math.max(0, Math.min(daily.length - 1, Math.round((t - t0) / 86_400_000)));
 	}
 	const hd = $derived(hover === null ? null : daily[hover]);
+	// The commits up to the end of each day, all of them since the first
+	const commitsSoFar = $derived.by(() => {
+		let n = commitsBefore;
+		return daily.map((d) => (n += d.commits));
+	});
 </script>
 
 <div class="chart" bind:clientWidth={width}>
@@ -140,7 +148,7 @@
 				style:left="{Math.max(90, Math.min(width - 90, X(time(hd.date))))}px"
 				style:top="{Y(hd.lines)}px"
 			>
-				{dname(hd.date)} · {en(hd.lines)} lines · {hd.commits} commits
+				{dname(hd.date)} · {en(hd.lines)} lines · {en(commitsSoFar[hover ?? 0])} commits
 			</div>
 		{/if}
 	{/if}
