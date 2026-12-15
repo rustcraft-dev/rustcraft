@@ -32,7 +32,7 @@ use crate::world::biome_look::BiomeAir;
 use crate::world::celestial::sun_height;
 use crate::world::meshing::AmbientBlocks;
 use crate::world::precipitation::occlusion::{height_at, stops_under_leaves, OcclusionMap};
-use crate::world::time::ClientTime;
+use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::under_veil::{sky_tick, UnderVeil};
 use crate::world::weather::ClientWeather;
 use crate::world::ClientWorldMap;
@@ -359,10 +359,11 @@ fn play_biome_beds(
     mut named: ResMut<NamedSounds>,
     asset_server: Res<AssetServer>,
     air: Option<Res<BiomeAir>>,
-    (clock, under_veil, weather): (
+    (clock, under_veil, weather, local): (
         Option<Res<ClientTime>>,
         Option<Res<UnderVeil>>,
         Option<Res<ClientWeather>>,
+        Option<Res<LocalHour>>,
     ),
     cameras: Query<&GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>,
     mut beds: Query<(Entity, &mut BiomeBed, Option<&mut VoiceSink>)>,
@@ -371,7 +372,8 @@ fn play_biome_beds(
     if ambience.is_none() && beds.is_empty() {
         return;
     }
-    let tick = sky_tick(clock.map_or(0, |clock| clock.0), under_veil.as_deref());
+    let tick = clock.map_or(0, |clock| local_clock(clock.0, local.as_deref()));
+    let tick = sky_tick(tick, under_veil.as_deref());
     let night = sun_height(tick) < 0.;
     let ears = cameras.iter().next().map(GlobalTransform::translation);
     let wanted = ambience

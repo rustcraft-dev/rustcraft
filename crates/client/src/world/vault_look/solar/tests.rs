@@ -272,6 +272,46 @@ fn from_the_ground_the_sun_the_stars_and_the_nights_are_those_of_a_world_without
     }
 }
 
+/// The bug caught: on the round Earth, a sun seen up over a place whose rules count the night (the
+/// hostiles, the beds), or down while they count the day: the sky and the hours of the place out
+/// of step, or the same sky over every land.
+#[test]
+fn on_the_round_earth_the_sun_seen_from_the_ground_keeps_the_hours_of_the_place() {
+    use crate::world::celestial::world_sky_tick;
+    use crate::world::time::{local_clock, LocalHour};
+    use shared::world::hostiles::is_night;
+    use shared::world::local_time::hour_lag;
+    use shared::world::solar::round_test_system;
+    let flat = round_test_system();
+    let sunny = Solar {
+        sun: sunny_test_system().sun,
+        ..round_test_system()
+    };
+    let land = flat.land.unwrap();
+    let mut seen = 0;
+    for solar in [Arc::new(flat), Arc::new(sunny)] {
+        for face in 0..6 {
+            let centre = land.centre(face).as_vec2();
+            for aside in [Vec2::ZERO, Vec2::new(1500., -2500.)] {
+                let at = centre + aside;
+                let eye = Vec3::new(at.x, 70., at.y);
+                let hour = LocalHour(hour_lag(&land, eye));
+                for tick in (3 * DAY_DURATION_IN_TICKS..5 * DAY_DURATION_IN_TICKS).step_by(500) {
+                    let local = local_clock(tick, Some(&hour));
+                    let sight = sight(&solar, eye, tick as f64, IVec2::ZERO);
+                    let sky = sky_of(&sight, world_sky_tick(local, Some(&hour)));
+                    if sky.height.abs() < 0.05 {
+                        continue;
+                    }
+                    assert_eq!(is_night(local), sky.height < 0., "{eye} at {tick}");
+                    seen += 1;
+                }
+            }
+        }
+    }
+    assert!(seen > 500);
+}
+
 #[test]
 fn the_light_of_a_night_with_the_moon_up_comes_from_it() {
     let solar = system();

@@ -56,7 +56,7 @@ use crate::ui::widgets::friends_button::{spawn_friends_button, FriendsButton};
 use crate::ui::widgets::hints::{hint_bar_of, HintBar, HINT_BAR_HEIGHT};
 use crate::ui::widgets::text_field::{text_field_focused, TextFieldSystems};
 use crate::ui::widgets::toast::{show_toast, ToastKind};
-use crate::world::time::ClientTime;
+use crate::world::time::{local_clock, ClientTime, LocalHour};
 
 /// What the pause menu is called to a screen reader, and its title when the session has no
 /// name. Not "Paused": the server keeps ticking beneath it.
@@ -341,6 +341,7 @@ pub(crate) struct PauseContext<'w, 's> {
     room: Option<Res<'w, WaitingRoom>>,
     key_map: Option<Res<'w, KeyMap>>,
     time: Option<Res<'w, ClientTime>>,
+    local: Option<Res<'w, LocalHour>>,
     client: Option<Res<'w, RenetClient>>,
     link: Option<Res<'w, crate::network::friends::FriendLink>>,
     players: Query<'w, 's, &'static Player, With<CurrentPlayerMarker>>,
@@ -352,7 +353,11 @@ impl PauseContext<'_, '_> {
     fn subtitle(&self) -> String {
         let origin = self.origin.as_deref();
         let mode = self.players.single().ok().map(|player| player.game_mode);
-        let day = self.time.as_ref().map(|time| day_of(time.0));
+        let local = self.local.as_deref();
+        let day = self
+            .time
+            .as_ref()
+            .map(|time| day_of(local_clock(time.0, local)));
         let ping = self
             .client
             .as_ref()

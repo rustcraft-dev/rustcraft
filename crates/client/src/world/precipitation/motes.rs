@@ -21,7 +21,7 @@ use crate::world::biome_look::BiomeAir;
 use crate::world::celestial::{smoothstep, sun_height};
 use crate::world::chart::WorldChart;
 use crate::world::light_hues::LightHues;
-use crate::world::time::ClientTime;
+use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::under_veil::{sky_tick, UnderVeil};
 use crate::world::weather::ClientWeather;
 use crate::world::{BlockChanged, ChunkLoadEvent, ClientWorldMap, GraphicsSettings};
@@ -105,7 +105,7 @@ fn cave_light(blocks: &ChunkMap, eye: Vec3, hues: &LightHues) -> Option<(Vec3, f
 pub fn motes_system(
     time: Res<Time>,
     clock: Option<Res<ClientTime>>,
-    under_veil: Option<Res<UnderVeil>>,
+    (under_veil, local): (Option<Res<UnderVeil>>, Option<Res<LocalHour>>),
     air: Option<Res<BiomeAir>>,
     weather: Res<ClientWeather>,
     graphics: Res<GraphicsSettings>,
@@ -132,7 +132,8 @@ pub fn motes_system(
         .and_then(|air| air.target.particles)
         .filter(|_| graphics.effects)
         .map_or((AmbientParticles::None, 0.), |(kind, share)| {
-            let tick = sky_tick(clock.map_or(0, |clock| clock.0), under_veil.as_deref());
+            let tick = clock.map_or(0, |clock| local_clock(clock.0, local.as_deref()));
+            let tick = sky_tick(tick, under_veil.as_deref());
             let hour = at_hour(kind, sun_height(tick), weather.precipitation());
             (kind, share * hour * weather.open())
         });

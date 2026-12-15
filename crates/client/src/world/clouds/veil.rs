@@ -28,7 +28,7 @@ use crate::state::{GameSet, GameState};
 use crate::world::celestial::{sky_rotation, smoothstep, sun_height};
 use crate::world::overcast::Overcast;
 use crate::world::shaders::{cloud_brightness, Antialiasing, ShaderFeatures};
-use crate::world::time::ClientTime;
+use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::under_veil::{sky_tick, UnderVeil};
 use crate::world::weather::ClientWeather;
 use crate::world::{
@@ -809,7 +809,7 @@ pub(crate) fn sea_light(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn veil_uniforms_system(
     time: Res<ClientTime>,
-    under_veil: Option<Res<UnderVeil>>,
+    (under_veil, local): (Option<Res<UnderVeil>>, Option<Res<LocalHour>>),
     fixed: Option<Res<Time<Fixed>>>,
     weather: Option<Res<ClientWeather>>,
     graphics: Option<Res<GraphicsSettings>>,
@@ -841,7 +841,7 @@ pub(crate) fn veil_uniforms_system(
     let fraction = fixed.map_or(0., |fixed| fixed.overstep_fraction()) as f64;
     let seconds = (time.0 as f64 + fraction) / TICKS_PER_SECOND as f64;
     // the light of the hour, that of noon for a camera under the veil (`sky_tick`)
-    let tick = sky_tick(time.0, under_veil.as_deref());
+    let tick = sky_tick(local_clock(time.0, local.as_deref()), under_veil.as_deref());
     let (light, sun, sky_top, sky_under) = sea_light(tick, overcast, graphics.as_deref());
     let camera = cameras.iter().next();
     // Every chunk within the render distance of the player's chunk is shown, and no other

@@ -41,9 +41,10 @@ The server decides of every crossing. A vehicle crosses with all who are aboard,
 afoot alone. The view is carried too: the sky and the ship stay where they were in it. A pilot in
 space keeps that view; a player on its feet is then set upright slowly (`GravityTurn::cross`).
 
-**The sky from the Earth.** From the ground (under y 400) everybody sees the sky of the top of the
-ball: the same sun, the same moon. From there to the ceiling, the sky turns to the one over that
-land (`Solar::view`), so that nothing jumps at the crossing.
+**The sky from the Earth.** On a flat Earth, from the ground (under y 400) everybody sees the sky
+of the top of the ball: the same sun, the same moon. From there to the ceiling, the sky turns to
+the one over that land (`Solar::view`), so that nothing jumps at the crossing. On a round Earth,
+the sky over that land from the ground up, at its own hour (`docs/rfcs/round-earth.md`, section 3).
 
 **Time** is the world's clock. `/time set` and a night slept through move the planets; a world
 whose day stands still has them stand still. Where one stands, on a planet's home, does not move.

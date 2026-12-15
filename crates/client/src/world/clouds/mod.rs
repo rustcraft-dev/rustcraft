@@ -17,7 +17,7 @@ use crate::world::celestial::{smoothstep, sun_height};
 use crate::world::chart::WorldChart;
 use crate::world::overcast::Overcast;
 use crate::world::shaders::{cloud_brightness, ShaderFeatures};
-use crate::world::time::ClientTime;
+use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::under_veil::{sky_tick, UnderVeil};
 use crate::world::vault_look::{cloud_presence, VaultRise};
 use crate::world::weather::ClientWeather;
@@ -355,7 +355,7 @@ fn rebuild_clouds_system(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn cloud_uniforms_system(
     time: Res<ClientTime>,
-    under_veil: Option<Res<UnderVeil>>,
+    (under_veil, local): (Option<Res<UnderVeil>>, Option<Res<LocalHour>>),
     rise: Option<Res<VaultRise>>,
     weather: Option<Res<ClientWeather>>,
     graphics: Option<Res<GraphicsSettings>>,
@@ -366,7 +366,7 @@ pub(crate) fn cloud_uniforms_system(
     mut materials: ResMut<Assets<CloudMaterial>>,
     mut shadows: ResMut<CloudShadows>,
 ) {
-    let tick = sky_tick(time.0, under_veil.as_deref());
+    let tick = sky_tick(local_clock(time.0, local.as_deref()), under_veil.as_deref());
     let overcast = Overcast::current(weather.as_deref());
     let reach = current_reach(&render_distance, server_limit) * overcast.fog_end();
     let physical_sky = graphics

@@ -25,7 +25,7 @@ use shared::{
         Player,
     },
     vehicles::{aboard, VehicleId},
-    world::{decor::bed_foot, BlockId, WeatherKind},
+    world::{decor::bed_foot, local_time::local_tick, BlockId, WeatherKind},
     DAY_DURATION_IN_TICKS,
 };
 use std::collections::{HashMap, HashSet};
@@ -420,8 +420,8 @@ pub fn home_system(
     let storm = weather
         .as_ref()
         .is_some_and(|weather| weather.kind == WeatherKind::Thunder);
-    let night = is_night(world_map.day_tick(time.0));
-    let may_rest = night || storm;
+    // each sleeps by the night of where it lies, its own on the round Earth
+    let day = world_map.day_tick(time.0);
     let mut lay_down = Vec::new();
     for (id, pos) in std::mem::take(&mut world_map.home.slept) {
         let Some(player) = world_map.players.get(&id) else {
@@ -462,6 +462,7 @@ pub fn home_system(
             world_map.places.save(world_map.saved.as_deref());
             notice.push_str("Respawn point set. ");
         }
+        let may_rest = may_rest_at(world_map, day, storm, foot.as_vec3() + 0.5);
         match unrest(world_map, id, None, foot, may_rest) {
             Some(why) => notice.push_str(why.notice()),
             None => {
@@ -502,6 +503,7 @@ pub fn home_system(
             notices.push((id, NO_AIR_TO_SLEEP.to_string()));
             continue;
         }
+        let may_rest = may_rest_at(world_map, day, storm, over);
         if let Some(why) = unrest(world_map, id, Some(vehicle), rest.foot, may_rest) {
             notices.push((id, why.notice().to_string()));
             continue;
@@ -550,6 +552,7 @@ pub fn home_system(
         }
         let hurt = player.health < *health;
         *health = player.health;
+        let may_rest = storm || is_night(chunks.globes().local_tick(day, player.position));
         if hurt || !may_rest {
             aboard::get_up(player, chunks);
             return false;
@@ -576,15 +579,14 @@ pub fn home_system(
         // a night that stands still is not slept away
         && world_map.day_frozen_at.is_none()
     {
-        // The night is the first half of a day: to the next dawn, that of the next day when
-        // a storm is slept away by day
-        let into_day = time.0 % DAY_DURATION_IN_TICKS;
-        let skip = if into_day < DAY_DURATION_IN_TICKS / 2 {
-            0
-        } else {
-            DAY_DURATION_IN_TICKS
-        };
-        time.0 = time.0 - into_day + skip + DAY_DURATION_IN_TICKS / 2;
+        // To the latest of the dawns of the sleepers, each at its own hour: all of them wake
+        // by day
+        let globes = world_map.chunks.globes();
+        let dawns = world_map.home.sleepers.keys().filter_map(|id| {
+            let player = world_map.players.get(id)?;
+            Some(next_dawn(time.0, globes.hour_lag(player.position)))
+        });
+        time.0 = dawns.max().unwrap_or(time.0);
         // All get up beside their beds
         let ServerWorldMap {
             players,
@@ -643,6 +645,26 @@ fn night_passes(world_map: &ServerWorldMap, needed: usize) -> bool {
 
 fn is_night(tick: u64) -> bool {
     tick % DAY_DURATION_IN_TICKS < DAY_DURATION_IN_TICKS / 2
+}
+
+/// Whether one may lie down at the point `at` of the map, at the tick `day` of the time of day:
+/// in the night of that place, or in a storm.
+fn may_rest_at(world_map: &ServerWorldMap, day: u64, storm: bool, at: Vec3) -> bool {
+    storm || is_night(world_map.chunks.globes().local_tick(day, at))
+}
+
+/// The tick of the clock, from `now`, of the next dawn of a place whose hour is `lag` ticks
+/// behind the clock (`local_time`). The night is the first half of a day: the dawn of the next
+/// day when a storm is slept away by day.
+fn next_dawn(now: u64, lag: i64) -> u64 {
+    let local = local_tick(now, lag);
+    let into_day = local % DAY_DURATION_IN_TICKS;
+    let skip = if into_day < DAY_DURATION_IN_TICKS / 2 {
+        0
+    } else {
+        DAY_DURATION_IN_TICKS
+    };
+    now + (skip + DAY_DURATION_IN_TICKS / 2 - into_day)
 }
 
 #[cfg(test)]
@@ -957,6 +979,42 @@ mod tests {
         sleep(&mut world, 2, FOOT);
         doze(&mut world, SLEEP_MS);
         assert_eq!(time(&world), DAY_DURATION_IN_TICKS / 2);
+    }
+
+    /// The bug caught: on the round Earth, a bed where it is night refused because it is day
+    /// over the middle of the first sheet, or a night slept away waking its sleeper in its own
+    /// night.
+    #[test]
+    fn on_the_round_earth_one_sleeps_by_the_night_of_where_the_bed_is() {
+        use shared::world::globe::Sheets;
+        use shared::world::local_time::hour_lag;
+        let day = DAY_DURATION_IN_TICKS;
+        // a sheet whose hour is about a quarter of a day ahead of the clock's, under the bed
+        let mut land = Sheets::earth();
+        let lag_at = |land: &Sheets, face: usize| {
+            let centre = land.centre(face).as_vec2();
+            hour_lag(land, Vec3::new(centre.x, 1.0, centre.y))
+        };
+        let face = (0..6)
+            .find(|&face| lag_at(&land, face) < -(day as i64) / 8)
+            .expect("a sheet ahead of the first");
+        land.middle -= land.centre(face);
+        let lag = lag_at(&land, face);
+        // the afternoon over the middle of the first sheet, the night at the bed
+        let now = day + day * 7 / 8;
+        assert!(!is_night(now) && is_night(local_tick(now, lag)));
+        let mut world = bedroom(&[1], now);
+        world
+            .resource_mut::<ServerWorldMap>()
+            .chunks
+            .set_earth(Some(land));
+        sleep(&mut world, 1, FOOT);
+        assert!(asleep(&world, 1), "the night of the bed");
+        doze(&mut world, SLEEP_MS);
+        let woke = time(&world);
+        assert!(!asleep(&world, 1), "up in the morning");
+        assert!(woke > now && woke - now < day / 2, "{now} to {woke}");
+        assert!(!is_night(local_tick(woke, lag)), "by day where the bed is");
     }
 
     #[test]

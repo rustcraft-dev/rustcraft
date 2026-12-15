@@ -44,7 +44,7 @@ use crate::world::celestial::smoothstep;
 use crate::world::lighting::TerrainSurfaces;
 use crate::world::rendering::graphics::daylight;
 use crate::world::solar::{Sight, SolarSight};
-use crate::world::time::ClientTime;
+use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::{GraphicsSettings, MaterialResource};
 use crate::world::{WorldBiomes, WorldSkyWells};
 
@@ -366,7 +366,11 @@ pub(super) fn globe_system(
         Res<SolarSky>,
         Res<BallBakes>,
     ),
-    (time, frame): (Option<Res<ClientTime>>, Option<Res<Time>>),
+    (time, frame, local): (
+        Option<Res<ClientTime>>,
+        Option<Res<Time>>,
+        Option<Res<LocalHour>>,
+    ),
     (biomes, wells): (Option<Res<WorldBiomes>>, Option<Res<WorldSkyWells>>),
     mut surfaces: Local<Option<Arc<TerrainSurfaces>>>,
     (resources, graphics): (Option<Res<MaterialResource>>, Option<Res<GraphicsSettings>>),
@@ -496,7 +500,8 @@ pub(super) fn globe_system(
         fade_start: FADE_START * FARTHEST,
         fade_end: FARTHEST,
         dip: sky.dip,
-        daylight: time.map_or(1., |time| daylight(time.0)),
+        // that of where the camera is
+        daylight: time.map_or(1., |time| daylight(local_clock(time.0, local.as_deref()))),
     };
     let maps = bakes.earth.as_ref();
     if bakes.earth_is_fine() || bakes.earth_is_painted() && eye.y >= RAISED[0] {

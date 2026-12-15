@@ -454,7 +454,11 @@ mod tests {
         for &pos in changed {
             sim.notify(world, pos);
         }
-        let context = SignalContext { feet, daylight: 0 };
+        let context = SignalContext {
+            feet,
+            daylight: 0,
+            day: None,
+        };
         let mut all = shared::world::signal::SignalEffects::default();
         for _ in 0..ticks {
             all.ejected.extend(sim.step(world, &context).ejected);

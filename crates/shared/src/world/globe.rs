@@ -744,22 +744,6 @@ impl Sheets {
         let y = f64::from(self.sea) + high;
         Vec3::new(column.x as f32, y as f32, column.y as f32)
     }
-
-    /// The turn of the sky of the day over the column `(x, z)`, about the map's up: everybody on
-    /// the ground sees the sky of the middle of the first sheet, its east the local one. East
-    /// turns around two opposite corners of the cube, which nobody stands on, and is the map's +x
-    /// at the middle of the first sheet.
-    pub fn compass(&self, x: f64, z: f64) -> f64 {
-        let (turn, _) = self.lay(x, z);
-        let out = turn * DVec3::Y;
-        let axis = DVec3::ONE.normalize();
-        // at the top of the ball that way is 45° from +x: turned back by as much
-        let around = axis.cross(out);
-        let east = turn.inverse() * around;
-        let angle = |v: DVec3| (-v.z).atan2(v.x);
-        let first = angle(axis.cross(DVec3::Y));
-        angle(east) - first
-    }
 }
 
 /// The middle of the chunk `chunk`, in blocks.
@@ -832,6 +816,8 @@ impl Unfolded {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Globes {
     list: std::sync::Arc<[Sheets]>,
+    /// Whether the first of `list` is the Earth's.
+    round_earth: bool,
 }
 
 impl Globes {
@@ -842,7 +828,27 @@ impl Globes {
             .flat_map(|solar| solar.planets.iter().filter_map(|planet| planet.sheets));
         Self {
             list: earth.into_iter().chain(planets).collect(),
+            round_earth: earth.is_some(),
         }
+    }
+
+    /// The sheets of the Earth, where it is round.
+    pub fn earth(&self) -> Option<&Sheets> {
+        self.list.first().filter(|_| self.round_earth)
+    }
+
+    /// The ticks the time of day at the point `at` of the map is behind the world's clock
+    /// (`local_time`): 0 but on the round Earth.
+    pub fn hour_lag(&self, at: Vec3) -> i64 {
+        self.earth()
+            .filter(|earth| earth.holds(at))
+            .map_or(0, |earth| crate::world::local_time::hour_lag(earth, at))
+    }
+
+    /// The tick of the world's clock whose time of day is the one at the point `at` of the map,
+    /// the clock being at `tick` (`local_time`).
+    pub fn local_tick(&self, tick: u64, at: Vec3) -> u64 {
+        crate::world::local_time::local_tick(tick, self.hour_lag(at))
     }
 
     pub fn is_empty(&self) -> bool {
@@ -1055,6 +1061,7 @@ mod tests {
             // as seen from either side, the other is as near as on flat land
             let globes = Globes {
                 list: [SHEETS].into(),
+                round_earth: true,
             };
             assert_eq!(globes.nearest(p - step, there), past);
             assert_eq!(globes.distance(there, p - step), past.distance(p - step));
@@ -1110,6 +1117,7 @@ mod tests {
         use std::collections::HashSet;
         let globes = Globes {
             list: [SHEETS].into(),
+            round_earth: true,
         };
         // once around is 32 chunks: the widest reaches go further
         for (edge, out) in edges(&SHEETS) {
@@ -1227,18 +1235,15 @@ mod tests {
                 (at.x, at.y)
             };
             let (x, z) = within(0.5);
-            let here = sheets.compass(x, z);
+            let (here, _) = sheets.lay(x, z);
             let past = within(-0.5);
             let seam = sheets.seam(past.0 as f32, past.1 as f32).unwrap();
             let there = seam.point(Vec3::new(past.0 as f32, 0.0, past.1 as f32));
-            let there = sheets.compass(f64::from(there.x), f64::from(there.z));
-            // what is at `here` on this side is turned by the seam on the other
-            let turned = DQuat::from_rotation_y(there - here);
-            let seam = seam.rotation().as_dquat();
-            let gap = turned.angle_between(seam);
+            let (there, _) = sheets.lay(f64::from(there.x), f64::from(there.z));
+            // a way on this side lies on the ball as the way the seam turns it into does there
+            let gap = here.angle_between(there * seam.rotation().as_dquat());
             assert!(gap < 1e-2, "{edge} {out}: {gap}");
         }
-        assert!(sheets.compass(0.0, 0.0).abs() < 1e-9);
     }
 
     /// The land of `SHEETS`, loaded, with a floor and blocks strewn on it.

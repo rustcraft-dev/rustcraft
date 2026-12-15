@@ -394,7 +394,8 @@ fn the_ritual_of_the_shadow_step_takes_its_caster_home_and_that_of_the_storm_cal
 
     ritual(&mut map, Glyph::Storm, Ritual::StormCall);
     run(&mut map, 3000);
-    assert_eq!(map.spells.skies, [Ritual::StormCall]);
+    let skies: Vec<Ritual> = map.spells.skies.iter().map(|(ritual, _)| *ritual).collect();
+    assert_eq!(skies, [Ritual::StormCall]);
     assert!(map.spells.strikes.is_empty(), "no lightning of the spell");
 }
 

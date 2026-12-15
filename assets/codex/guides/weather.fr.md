@@ -16,6 +16,8 @@ Le cycle commence au coucher du soleil :
 
 Un nouveau monde démarre 75 secondes après le lever du soleil : ton premier jour te laisse donc un peu moins de 9 minutes avant la nuit. Voir [[guide:first-day|ton premier jour]].
 
+Sur un monde rond, chaque endroit a sa propre heure, comme sur la vraie Terre : quand il est midi là où tu es, il est minuit de l’autre côté de la planète, et le soleil se lève plus tôt à mesure que tu vas vers l’est. La nuit tombe à l’heure de chaque endroit, pour les hostiles, les lits, les villageois et les machines. Près des pôles, le soleil reste bas toute la journée. Depuis l’espace, tu vois la face de jour et la face de nuit de la planète.
+
 ## Quand sortent les hostiles
 
 Un hostile a besoin d’un endroit sombre pour apparaître :

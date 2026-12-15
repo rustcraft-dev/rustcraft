@@ -347,7 +347,8 @@ fn print_shot(
         }),
         |from, to| line_of_sight(chunks, from, to),
     );
-    let (day, hour) = day_and_hour(time);
+    // the hour of where it was taken
+    let (day, hour) = day_and_hour(chunks.globes().local_tick(time, eye));
     let meta = PhotoMeta {
         author: player.name.clone(),
         day,

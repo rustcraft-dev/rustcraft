@@ -664,6 +664,18 @@ pub struct Harvest {
 pub struct SignalContext {
     pub feet: Vec<Vec3>,
     pub daylight: u8,
+    /// The tick of the time of day, where the daylight is that of the hour of each place
+    /// (`local_time`): none for the `daylight` everywhere.
+    pub day: Option<u64>,
+}
+
+impl SignalContext {
+    /// The daylight over the cell `pos` of `world`.
+    pub fn daylight_at(&self, world: &ChunkMap, pos: IVec3) -> u8 {
+        self.day.map_or(self.daylight, |day| {
+            daylight(world.globes().local_tick(day, pos.as_vec3() + 0.5))
+        })
+    }
 }
 
 /// What a block of the signal does after its delay.
@@ -827,7 +839,7 @@ impl SignalSim {
         let mut budget = self.max_updates;
         self.press_plates(world, context);
         if self.tick.is_multiple_of(SENSOR_TICKS) {
-            self.watch_sky(world, context.daylight);
+            self.watch_sky(world, context);
         }
         while budget > 0 {
             let Some((&key, &(pos, action))) = self.events.first_key_value() else {
@@ -896,7 +908,7 @@ impl SignalSim {
     }
 
     /// Gives each sensor the power of the daylight it sees.
-    fn watch_sky(&mut self, world: &mut ChunkMap, daylight: u8) {
+    fn watch_sky(&mut self, world: &mut ChunkMap, context: &SignalContext) {
         let sensors: Vec<IVec3> = self.sensors.iter().map(|&p| IVec3::from_array(p)).collect();
         for pos in sensors {
             let Some(block) = world.get_block(pos).copied() else {
@@ -908,7 +920,7 @@ impl SignalSim {
                 self.sensors.remove(&pos.to_array());
                 continue;
             };
-            let power = sensor_power(world, pos, inverted, daylight);
+            let power = sensor_power(world, pos, inverted, context.daylight_at(world, pos));
             if power != block.level {
                 self.set(
                     world,
@@ -973,7 +985,7 @@ impl SignalSim {
             }
             SignalKind::LightSensor { inverted } => {
                 self.sensors.insert(pos.to_array());
-                let power = sensor_power(world, pos, inverted, context.daylight);
+                let power = sensor_power(world, pos, inverted, context.daylight_at(world, pos));
                 if power != block.level {
                     self.set(world, pos, with_level(power));
                 }

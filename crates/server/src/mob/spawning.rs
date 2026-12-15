@@ -95,12 +95,13 @@ fn spawning_tick(world_map: &mut ServerWorldMap, tick: u64, rng: &mut impl Rng) 
         });
         return;
     }
-    burrow_at_dawn(mobs, awake_mobs, changed_mobs, is_night(day));
+    burrow_at_dawn(mobs, awake_mobs, changed_mobs, |at| {
+        is_night(chunks.globes().local_tick(day, at))
+    });
     if !tick.is_multiple_of(SPAWN_INTERVAL_TICKS) {
         return;
     }
     despawn_far_hostiles(mobs, players, chunks.globes());
-    let night = is_night(day);
     let mut ids: Vec<PlayerId> = players.keys().copied().collect();
     // In a fixed order, so that a seeded `rng` gives the same world
     ids.sort_unstable();
@@ -111,7 +112,7 @@ fn spawning_tick(world_map: &mut ServerWorldMap, tick: u64, rng: &mut impl Rng) 
             .and_then(|player| DepthTier::of_player(chunks, player));
         let attempts = tier.map_or(1, |tier| tier_times(tier, rng));
         for _ in 0..attempts {
-            for mob in spawn_attempt(chunks, players, mobs, id, night, rng) {
+            for mob in spawn_attempt(chunks, players, mobs, id, day, rng) {
                 // Nothing but its mother's Cinderlings lives in the lair
                 if !boss.holds(mob.position) {
                     super::add_mob(mobs, changed_mobs, mob);
@@ -122,13 +123,14 @@ fn spawning_tick(world_map: &mut ServerWorldMap, tick: u64, rng: &mut impl Rng) 
 }
 
 /// Removes the Stumplings that burrowed all the way (`MobAction::Burrow` with no ticks left),
-/// and, by day, starts the others burrowing (`hostile::BURROW_TICKS`). Only the awake ones
-/// (`AwakeMobs`): a sleeping one is far from every player, where the hostiles are despawned.
+/// and, by day where they are (`night_at` false), starts the others burrowing
+/// (`hostile::BURROW_TICKS`). Only the awake ones (`AwakeMobs`): a sleeping one is far from every
+/// player, where the hostiles are despawned.
 fn burrow_at_dawn(
     mobs: &mut HashMap<MobId, ServerMob>,
     awake: &AwakeMobs,
     changed: &mut HashSet<MobId>,
-    night: bool,
+    night_at: impl Fn(Vec3) -> bool,
 ) {
     let burrowed: Vec<MobId> = awake
         .iter(mobs)
@@ -138,11 +140,11 @@ fn burrow_at_dawn(
     for id in burrowed {
         mobs.remove(&id);
     }
-    if night {
-        return;
-    }
     awake.for_each_mut(mobs, |id, mob| {
-        if mob.kind == MobKind::Stumpling && mob.action != MobAction::Burrow {
+        if mob.kind == MobKind::Stumpling
+            && mob.action != MobAction::Burrow
+            && !night_at(mob.position)
+        {
             mob.action = MobAction::Burrow;
             mob.action_ticks = BURROW_TICKS;
             mob.target = MobTarget::None;
@@ -266,9 +268,9 @@ fn spawn_in_water(
         .collect()
 }
 
-/// The hostiles of one attempt for the player `id`: a spot at a random angle and distance in
-/// `SPAWN_RING`, at a random height near its feet, scanned down for water (`spawn_in_water`)
-/// or a floor; if the spot is far
+/// The hostiles of one attempt for the player `id`, at the tick `day` of the time of day: a spot
+/// at a random angle and distance in `SPAWN_RING`, at a random height near its feet, at its own
+/// hour, scanned down for water (`spawn_in_water`) or a floor; if the spot is far
 /// enough from every player, dark, and its place has a kind (`spawn_kind`), a pack of that kind
 /// standing there, cut to the caps left, and to the members within `PLAYER_CAP_DISTANCE`.
 fn spawn_attempt(
@@ -276,7 +278,7 @@ fn spawn_attempt(
     players: &HashMap<PlayerId, Player>,
     mobs: &HashMap<MobId, ServerMob>,
     id: PlayerId,
-    night: bool,
+    day: u64,
     rng: &mut impl Rng,
 ) -> Vec<ServerMob> {
     let Some(player) = players.get(&id) else {
@@ -303,6 +305,7 @@ fn spawn_attempt(
         feet_y + rng.gen_range(-SPAWN_HEIGHT..=SPAWN_HEIGHT),
         (player.position.z + angle.sin() * distance).floor() as i32,
     );
+    let night = is_night(chunks.globes().local_tick(day, start.as_vec3()));
     let mut pack = if let Some(water) = find_water(chunks, start) {
         spawn_in_water(chunks, players, water, night, room, rng)
     } else if let Some((feet, floor)) = find_floor(chunks, start) {
@@ -692,7 +695,14 @@ mod tests {
         let mut rng = rng();
         let mut spawned = 0;
         for _ in 0..1000 {
-            let pack = spawn_attempt(&map.chunks, &map.players, &map.mobs, 1, true, &mut rng);
+            let pack = spawn_attempt(
+                &map.chunks,
+                &map.players,
+                &map.mobs,
+                1,
+                MIDNIGHT_IN_DAY,
+                &mut rng,
+            );
             for mob in pack {
                 let away = mob.position.distance(player);
                 assert!(away <= PLAYER_CAP_DISTANCE, "a hostile {away} away");
@@ -795,6 +805,37 @@ mod tests {
         let map = run_seeded(map, (1..=200).map(|i| i * SPAWN_INTERVAL_TICKS));
         assert!(count(&map, MobKind::Stumpling) > 0);
         assert_eq!(count(&map, MobKind::Stumpling), map.mobs.len());
+    }
+
+    /// The bug caught: on the round Earth, the hostiles of the night spawning at the hour of the
+    /// clock, not at that of where the player is.
+    #[test]
+    fn on_the_round_earth_the_night_of_the_place_brings_its_hostiles() {
+        use shared::world::globe::Sheets;
+        use shared::world::local_time::hour_lag;
+        let day = DAY_DURATION_IN_TICKS as i64;
+        // the sheet of the ball whose hour is about half a day off the clock's, under the player
+        let mut land = Sheets::earth();
+        let lag_at = |land: &Sheets, face: usize| {
+            let centre = land.centre(face).as_vec2();
+            hour_lag(land, Vec3::new(centre.x, 1.0, centre.y))
+        };
+        let face = (0..6)
+            .find(|&face| lag_at(&land, face).abs() > day * 3 / 8)
+            .expect("a sheet across the ball");
+        land.middle -= land.centre(face);
+        let mut chunks = flat(BlockId::Grass, false);
+        chunks.set_earth(Some(land));
+        let mut map = ServerWorldMap {
+            chunks,
+            ..Default::default()
+        };
+        map.players
+            .insert(1, player_at(1, Vec3::new(0.5, 1.9, 0.5)));
+        // the noon of the clock, the night there
+        let noon = DAY_DURATION_IN_TICKS + NOON_IN_DAY;
+        let map = run_seeded(map, (1..=100).map(|i| noon + i * SPAWN_INTERVAL_TICKS));
+        assert!(count(&map, MobKind::Stumpling) > 0);
     }
 
     #[test]

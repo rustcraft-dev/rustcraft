@@ -1,0 +1,1 @@
+On the round Earth each place has its own time of day: the sky from the ground is the one over that land, and the server reckons the night, the daylight of sensors and panels, the beds, the hostiles and the villagers at the hour of each place (`shared::world::local_time`). A client and a server must agree on where the sun is over each place.

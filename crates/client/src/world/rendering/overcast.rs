@@ -29,7 +29,7 @@ use crate::world::celestial::{sky_rotation, smoothstep, sun_height};
 use crate::world::clouds::{field::clear_cells, CloudShadows, CLOUD_WORDS, SPEED};
 use crate::world::lightning::Lightning;
 use crate::world::shaders::ShaderFeatures;
-use crate::world::time::ClientTime;
+use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::under_veil::{sky_tick, UnderVeil};
 use crate::world::vault_look::solar::sky::{Sky, SolarSky};
 use crate::world::weather::ClientWeather;
@@ -441,7 +441,7 @@ pub fn overcast_plugin(app: &mut App) {
 #[allow(clippy::too_many_arguments)]
 pub fn weather_shading_system(
     time: Res<ClientTime>,
-    under_veil: Option<Res<UnderVeil>>,
+    (under_veil, local): (Option<Res<UnderVeil>>, Option<Res<LocalHour>>),
     frame: Res<Time>,
     mut drift: ResMut<WindDrift>,
     weather: Option<Res<ClientWeather>>,
@@ -464,7 +464,7 @@ pub fn weather_shading_system(
         overcast,
         weather.as_deref().map_or(0., ClientWeather::precipitation),
         wetness,
-        sky_tick(time.0, under_veil.as_deref()),
+        sky_tick(local_clock(time.0, local.as_deref()), under_veil.as_deref()),
         features.sky,
     )
     .with_drift(drift.0);

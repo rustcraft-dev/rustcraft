@@ -49,7 +49,7 @@ pub fn progress_system(
         } = &mut *world_map;
         // What a player had when it joined is told first: the rest is news
         for player in players.values_mut().filter(|p| told.contains_key(&p.id)) {
-            player.watch_the_night(day);
+            player.watch_the_night(chunks.globes().local_tick(day, player.position));
             if player.is_dead() {
                 continue;
             }

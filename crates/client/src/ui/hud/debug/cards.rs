@@ -26,7 +26,7 @@ use crate::ui::theme;
 use crate::world::adaptive_quality::lowered_words;
 use crate::world::materials::MaterialResource;
 use crate::world::solar::SolarSight;
-use crate::world::time::ClientTime;
+use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::video_memory::VideoMemory;
 use crate::world::weather::ClientWeather;
 use crate::world::{AdaptiveQuality, ClientWorldMap, MeshBacklog, VideoCeiling, WorldBiomes};
@@ -298,7 +298,7 @@ pub fn weather_words(weather: &ClientWeather) -> (String, String) {
 /// The day and the time, the weather, and the chunks loaded and waiting for their mesh.
 #[allow(clippy::too_many_arguments)]
 pub fn write_world(
-    time: Res<ClientTime>,
+    (time, local): (Res<ClientTime>, Option<Res<LocalHour>>),
     weather: Res<ClientWeather>,
     world_map: Res<ClientWorldMap>,
     backlog: Option<Res<MeshBacklog>>,
@@ -306,7 +306,9 @@ pub fn write_world(
     mut marker: Query<&mut Node, (With<DayMarker>, Without<RainFill>)>,
     mut rain: Query<&mut Node, (With<RainFill>, Without<DayMarker>)>,
 ) {
-    let (day, hours, minutes) = clock(time.0);
+    // the time of day of where the camera is
+    let hour = local_clock(time.0, local.as_deref());
+    let (day, hours, minutes) = clock(hour);
     let (kind, levels) = weather_words(&weather);
     let chunks = world_map.blocks.chunk_count();
     write(&mut texts, |field| match field {
@@ -319,7 +321,7 @@ pub fn write_world(
         Field::Meshing => Some(backlog.as_ref().map_or(0, |b| b.0).to_string()),
         _ => None,
     });
-    let phase = (time.0 % DAY_DURATION_IN_TICKS) as f32 / DAY_DURATION_IN_TICKS as f32;
+    let phase = (hour % DAY_DURATION_IN_TICKS) as f32 / DAY_DURATION_IN_TICKS as f32;
     // A write marks the node changed, which lays the UI out again: only on a change
     let left = percent(phase * 100.0);
     for mut node in &mut marker {

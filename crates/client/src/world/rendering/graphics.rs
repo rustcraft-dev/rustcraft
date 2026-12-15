@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::world::celestial::sun_height;
 use crate::world::lightning::{flash_ambient, Lightning};
 use crate::world::overcast::Overcast;
-use crate::world::time::ClientTime;
+use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::under_veil::{sky_tick, UnderVeil};
 use crate::world::vault_look::solar::sky::SolarSky;
 use crate::world::weather::ClientWeather;
@@ -328,13 +328,13 @@ fn daylight_under(height: f32) -> f32 {
 /// Under a veil, it is the light of noon, brighter (`UNDER_VEIL_AMBIENT`).
 pub fn daylight_ambient_system(
     time: Res<ClientTime>,
-    under_veil: Option<Res<UnderVeil>>,
+    (under_veil, local): (Option<Res<UnderVeil>>, Option<Res<LocalHour>>),
     weather: Option<Res<ClientWeather>>,
     lightning: Option<Res<Lightning>>,
     solar: Option<Res<SolarSky>>,
     mut ambient: ResMut<GlobalAmbientLight>,
 ) {
-    let tick = sky_tick(time.0, under_veil.as_deref());
+    let tick = sky_tick(local_clock(time.0, local.as_deref()), under_veil.as_deref());
     let solar = solar.and_then(|solar| solar.0);
     let height = solar.map_or(sun_height(tick), |sky| sky.height);
     let overcast = Overcast::current(weather.as_deref());

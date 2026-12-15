@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
+use shared::world::local_time::local_tick;
 
 #[derive(Resource, Serialize, Deserialize, Debug, Clone)]
 pub struct ClientTime(pub u64);
@@ -8,6 +9,18 @@ pub struct ClientTime(pub u64);
 /// `ServerToClientMessage::DayFrozen`): the clock does not move then.
 #[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DayStill(pub bool);
+
+/// The ticks the time of day where the camera is lags behind the world clock, its own hour on
+/// the round Earth (`shared::world::local_time`): 0 elsewhere. What the clock tells of the day,
+/// the colours of the sky, the clouds, the sounds of the night, reads it (`local_clock`).
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LocalHour(pub i64);
+
+/// The tick of the world clock whose time of day is that where the camera is, the clock being at
+/// `tick`.
+pub fn local_clock(tick: u64, local: Option<&LocalHour>) -> u64 {
+    local.map_or(tick, |local| local_tick(tick, local.0))
+}
 
 pub fn time_update_system(mut time: ResMut<ClientTime>, still: Option<Res<DayStill>>) {
     if still.is_some_and(|still| still.0) {

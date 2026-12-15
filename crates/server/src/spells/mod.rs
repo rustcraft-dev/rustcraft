@@ -57,7 +57,8 @@ pub struct Spells {
     strikes: Vec<IVec3>,
     /// The rituals of the sky cast in the tick, which `broadcast_spells_system` makes happen:
     /// they change the weather and the time of the world.
-    skies: Vec<Ritual>,
+    /// The rituals of the sky, with where they were cast.
+    skies: Vec<(Ritual, Vec3)>,
 }
 
 impl Spells {
@@ -165,7 +166,7 @@ fn perform(map: &mut ServerWorldMap, casting: Casting, ritual: Ritual) {
                 caster: casting.caster,
             },
         ),
-        Ritual::StormCall | Ritual::Dawn => map.spells.skies.push(ritual),
+        Ritual::StormCall | Ritual::Dawn => map.spells.skies.push((ritual, casting.from)),
     }
 }
 
@@ -248,7 +249,7 @@ pub fn broadcast_spells_system(
         (skies.is_empty(), weather, time, lobby)
     {
         let mut rng = rand::thread_rng();
-        for ritual in skies {
+        for (ritual, at) in skies {
             let (kind, day) = match ritual {
                 Ritual::StormCall => (shared::world::WeatherKind::Thunder, false),
                 _ => (shared::world::WeatherKind::Clear, true),
@@ -260,9 +261,11 @@ pub fn broadcast_spells_system(
                 ServerToClientMessage::WeatherSet(kind),
             );
             if day {
-                time.0 = crate::network::commands::next_tick_at(
-                    time.0, // noon
+                // noon where it was cast
+                time.0 = crate::network::commands::next_local_tick_at(
+                    time.0,
                     12.0,
+                    map.chunks.globes().hour_lag(at),
                 );
                 if map.day_frozen_at.is_some() {
                     map.day_frozen_at = Some(time.0);

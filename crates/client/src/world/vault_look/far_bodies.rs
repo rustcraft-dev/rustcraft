@@ -29,7 +29,7 @@ use crate::state::GameState;
 use crate::ui::hud::minimap::colors::MinimapColors;
 use crate::world::celestial::sky_rotation;
 use crate::world::overcast::Overcast;
-use crate::world::time::ClientTime;
+use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::under_veil::{sky_tick, UnderVeil};
 use crate::world::weather::ClientWeather;
 use crate::world::{ClientWorldMap, MaterialResource};
@@ -270,10 +270,11 @@ pub fn far_body_mesh(declared: &DeclaredBody, colour: [u8; 3]) -> Mesh {
 fn far_bodies_system(
     world_map: Option<Res<ClientWorldMap>>,
     colours: Option<Res<MinimapColors>>,
-    (time, under_veil, weather): (
+    (time, under_veil, weather, local): (
         Option<Res<ClientTime>>,
         Option<Res<UnderVeil>>,
         Option<Res<ClientWeather>>,
+        Option<Res<LocalHour>>,
     ),
     (rise, clear): (Option<Res<VaultRise>>, Option<Res<ClearColor>>),
     resources: Option<Res<MaterialResource>>,
@@ -327,7 +328,8 @@ fn far_bodies_system(
     let Some(handle) = material.as_ref() else {
         return;
     };
-    let tick = time.map_or(0, |time| sky_tick(time.0, under_veil.as_deref()));
+    let tick = time.map_or(0, |time| local_clock(time.0, local.as_deref()));
+    let tick = sky_tick(tick, under_veil.as_deref());
     let rise = rise.map_or(0., |rise| rise.0);
     let behind = clear.map_or(Color::BLACK, |clear| clear.0).to_linear();
     let sun = sky_rotation(tick) * Vec3::Z;

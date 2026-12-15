@@ -3,7 +3,7 @@ use crate::portal::{BODY_LAYER, PORTAL_CHUNKS_LAYER, TURNED_AWAY_LAYER};
 use crate::shader_assets::{embed_shader, embedded_shader};
 use crate::state::GameState;
 use crate::world::overcast::Overcast;
-use crate::world::time::ClientTime;
+use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::under_veil::{sky_tick, UnderVeil};
 use crate::world::vault_look::solar::sky::{Sky, SolarSky};
 use crate::world::vault_look::{horizon_dip, star_visibility, VaultRise};
@@ -310,15 +310,16 @@ pub fn update_celestial_bodies(
     mut query: Query<&mut Transform, (With<CelestialRoot>, Without<CurrentPlayerMarker>)>,
     player: Query<&Transform, With<CurrentPlayerMarker>>,
     time: Res<ClientTime>,
-    under_veil: Option<Res<UnderVeil>>,
+    (under_veil, local): (Option<Res<UnderVeil>>, Option<Res<LocalHour>>),
     solar: Option<Res<SolarSky>>,
 ) {
     let solar = solar.and_then(|solar| solar.0);
     let at = player.single().ok().map(|player| player.translation);
+    let tick = sky_tick(local_clock(time.0, local.as_deref()), under_veil.as_deref());
     for mut tr in query.iter_mut() {
         tr.rotation = match solar {
             Some(sky) => sky.face,
-            None => sky_rotation(sky_tick(time.0, under_veil.as_deref())),
+            None => sky_rotation(tick),
         };
         if let Some(at) = at {
             tr.translation = at;
@@ -355,7 +356,7 @@ pub fn air_tint(sky: &Sky) -> Vec3 {
 /// drawn here.
 pub fn update_celestial_materials(
     time: Res<ClientTime>,
-    under_veil: Option<Res<UnderVeil>>,
+    (under_veil, local): (Option<Res<UnderVeil>>, Option<Res<LocalHour>>),
     weather: Option<Res<ClientWeather>>,
     graphics: Res<GraphicsSettings>,
     (rise, solar): (Option<Res<VaultRise>>, Option<Res<SolarSky>>),
@@ -366,7 +367,7 @@ pub fn update_celestial_materials(
     )>,
     mut materials: ResMut<Assets<CelestialMaterial>>,
 ) {
-    let tick = sky_tick(time.0, under_veil.as_deref());
+    let tick = sky_tick(local_clock(time.0, local.as_deref()), under_veil.as_deref());
     let solar = solar.and_then(|solar| solar.0);
     let height = solar.map_or(sun_height(tick), |sky| sky.height);
     let open = solar.map_or(0., |sky| sky.open);
@@ -441,6 +442,13 @@ pub fn light_rotation(tick: u64) -> Quat {
     sky_rotation(tick - tick % LIGHT_STEP_TICKS)
 }
 
+/// The tick of the world clock whose sky over the middle of the first sheet is the one seen where
+/// the camera is at its own tick `local` (`LocalHour`): what the sky of a solar system is turned
+/// from, as the ground of the Earth is.
+pub fn world_sky_tick(local: u64, hour: Option<&LocalHour>) -> u64 {
+    (local as i64 + hour.map_or(0, |hour| hour.0)).max(0) as u64
+}
+
 /// Lights the world from the sun while it is above the horizon, and from the moon otherwise,
 /// fading out as either nears the horizon: a light from under the ground would light the faces
 /// turned down through the ground. The clouds of the rain dim either. The shadows are drawn if
@@ -455,7 +463,11 @@ pub fn celestial_light_system(
     >,
     graphics: Option<Res<GraphicsSettings>>,
     weather: Option<Res<ClientWeather>>,
-    (time, under_veil): (Option<Res<ClientTime>>, Option<Res<UnderVeil>>),
+    (time, under_veil, local): (
+        Option<Res<ClientTime>>,
+        Option<Res<UnderVeil>>,
+        Option<Res<LocalHour>>,
+    ),
     solar: Option<Res<SolarSky>>,
     mut held_ways: Local<[Vec3; 2]>,
 ) {
@@ -471,11 +483,13 @@ pub fn celestial_light_system(
     let shadows = graphics.is_none_or(|graphics| graphics.shadows);
     let through_clouds = Overcast::current(weather.as_deref()).sun();
     let [held_sun, held_night] = *held_ways;
-    let held = time.map(|time| light_rotation(sky_tick(time.0, under_veil.as_deref())));
+    let local = local.as_deref();
+    let tick = time.map(|time| sky_tick(local_clock(time.0, local), under_veil.as_deref()));
     let held = match solar {
         Some(sky) if sky.ball.w > 0. => Some(Quat::from_rotation_arc(Vec3::Z, held_sun)),
-        Some(sky) => held.map(|held| sky.turn * held),
-        None => held,
+        // the sky of the clock over the middle of the first sheet, turned as the ground is
+        Some(sky) => tick.map(|tick| sky.turn * light_rotation(world_sky_tick(tick, local))),
+        None => tick.map(light_rotation),
     };
     for (root, children) in &roots {
         for child in children {

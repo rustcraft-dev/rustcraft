@@ -108,9 +108,11 @@ pub fn signal_system(
         );
         feet.extend(map.dropped_items.positions());
     }
+    let day = map.day_frozen_at.unwrap_or(time.0);
     let context = SignalContext {
         feet,
-        daylight: daylight(map.day_frozen_at.unwrap_or(time.0)),
+        daylight: daylight(day),
+        day: Some(day),
     };
     let effects = signal.sim.step(chunks, &context);
     apply_effects(map, effects);

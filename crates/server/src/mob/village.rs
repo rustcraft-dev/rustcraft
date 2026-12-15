@@ -32,17 +32,20 @@ const BED_TAKEN: i32 = 2;
 
 /// Looks at the villages every `GROWTH_INTERVAL` ticks: a child is born where it may.
 pub fn village_growth_system(mut world_map: ResMut<ServerWorldMap>, time: Res<ServerTime>) {
-    if !time.0.is_multiple_of(GROWTH_INTERVAL) || is_night(world_map.day_tick(time.0)) {
+    if !time.0.is_multiple_of(GROWTH_INTERVAL) {
         return;
     }
     let day = market_day(time.0);
+    let hour = world_map.day_tick(time.0);
     let ServerWorldMap {
         chunks,
         mobs,
         changed_mobs,
         ..
     } = world_map.as_mut();
-    if let Some(child) = birth(chunks, mobs, day, &mut rand::thread_rng()) {
+    // by day where the parents are
+    let by_day = |at: Vec3| !is_night(chunks.globes().local_tick(hour, at));
+    if let Some(child) = birth(chunks, mobs, day, by_day, &mut rand::thread_rng()) {
         super::add_mob(mobs, changed_mobs, child);
     }
 }
@@ -52,12 +55,13 @@ fn may_breed(villager: &Villager, day: u64) -> bool {
     villager.bred == 0 || day + 1 >= villager.bred + BREED_DAYS
 }
 
-/// The first child two villagers of `mobs` may have on `day`, their parents marked; none when no
-/// two may.
+/// The first child two villagers of `mobs` may have on `day`, where `by_day` says it is day,
+/// their parents marked; none when no two may.
 pub fn birth(
     chunks: &ChunkMap,
     mobs: &mut HashMap<MobId, ServerMob>,
     day: u64,
+    by_day: impl Fn(Vec3) -> bool,
     rng: &mut impl Rng,
 ) -> Option<ServerMob> {
     let villagers: Vec<(MobId, MobKind, IVec3, Vec3)> = mobs
@@ -65,7 +69,12 @@ pub fn birth(
         .filter_map(|(&id, mob)| {
             let villager = mob.villager.as_ref()?;
             let home = villager.home?;
-            may_breed(villager, day).then_some((id, mob.kind, home, mob.position))
+            (may_breed(villager, day) && by_day(mob.position)).then_some((
+                id,
+                mob.kind,
+                home,
+                mob.position,
+            ))
         })
         .collect();
     let homes: Vec<(MobKind, IVec3)> = mobs
@@ -218,28 +227,28 @@ mod tests {
         // Their beds, by their homes: no bed is free
         set(&mut chunks, IVec3::new(1, 1, 1), BlockId::Bedroll);
         set(&mut chunks, IVec3::new(4, 1, 1), BlockId::Bedroll);
-        assert!(birth(&chunks, &mut mobs, 5, &mut rng).is_none());
+        assert!(birth(&chunks, &mut mobs, 5, |_| true, &mut rng).is_none());
         // A free bed, and a free loom
         let bed = IVec3::new(10, 1, 6);
         set(&mut chunks, bed, BlockId::Bedroll);
         let loom = workstation(MobKind::Shepherd).unwrap();
         set(&mut chunks, IVec3::new(12, 1, 6), loom);
-        let child = birth(&chunks, &mut mobs, 5, &mut rng).expect("a child");
+        let child = birth(&chunks, &mut mobs, 5, |_| true, &mut rng).expect("a child");
         assert_eq!(child.kind, MobKind::Shepherd);
         let home = child.villager.as_ref().unwrap().home.unwrap();
         assert_eq!((home - bed).abs().element_sum(), 1);
         // The parents wait for their next child
-        assert!(birth(&chunks, &mut mobs, 5, &mut rng).is_none());
-        assert!(birth(&chunks, &mut mobs, 6, &mut rng).is_none());
+        assert!(birth(&chunks, &mut mobs, 5, |_| true, &mut rng).is_none());
+        assert!(birth(&chunks, &mut mobs, 6, |_| true, &mut rng).is_none());
         // The bed is the child's once it lives there
         mobs.insert(3, child);
         for mob in mobs.values_mut() {
             mob.villager.as_mut().unwrap().bred = 0;
         }
-        assert!(birth(&chunks, &mut mobs, 9, &mut rng).is_none());
+        assert!(birth(&chunks, &mut mobs, 9, |_| true, &mut rng).is_none());
         // Another bed, and the loom has its shepherd: the child takes a parent's profession
         set(&mut chunks, IVec3::new(-8, 1, -8), BlockId::Bedroll);
-        let child = birth(&chunks, &mut mobs, 9, &mut rng).expect("a second child");
+        let child = birth(&chunks, &mut mobs, 9, |_| true, &mut rng).expect("a second child");
         assert!(child.kind.is_villager() && child.kind != MobKind::Shepherd);
         // Saved with the mobs
         let parent = mobs[&1].villager.as_ref().unwrap();

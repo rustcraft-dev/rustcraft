@@ -16,6 +16,7 @@ use super::world::in_the_void;
 use super::{PowerContext, PowerKind, PowerSim};
 use crate::vehicles::modules::Module;
 use crate::vehicles::{power_share, sort_shares, Vehicle, VehicleId, VehiclePose, FOLDED_WINGS};
+use crate::world::local_time::local_tick;
 use crate::world::solar::{Frame, Solar};
 use crate::world::ticks::sees_sky;
 use crate::world::{global_block_to_chunk_pos, BlockId, ChunkMap};
@@ -99,12 +100,20 @@ pub(super) struct Sun {
     pub(super) space: Option<f32>,
     /// How much its top faces the sky, `max(0, up · Y)` of its grid's up: 1 in the world.
     pub(super) up: f32,
+    /// The power of the daylight over it, 0 to 15 (`signal::daylight`): that of its own hour on
+    /// the round Earth (`local_time`).
+    pub(super) daylight: u8,
 }
 
 impl Sun {
     /// The sun on the panel at `pos` of `world`, a vehicle's grid when `aboard`, at the tick `day`
-    /// of the time of day.
-    pub(super) fn on(world: &ChunkMap, pos: IVec3, aboard: Option<&Aboard>, day: u64) -> Self {
+    /// of the time of day, whose `daylight` is that at the clock's hour.
+    pub(super) fn on(
+        world: &ChunkMap,
+        pos: IVec3,
+        aboard: Option<&Aboard>,
+        (day, daylight): (u64, u8),
+    ) -> Self {
         let (world, at, up) = match aboard {
             None => (world, pos.as_vec3() + 0.5, 1.0),
             Some(aboard) => (
@@ -127,6 +136,10 @@ impl Sun {
             up: match frame {
                 Frame::Space | Frame::Sun => 1.0,
                 _ => up,
+            },
+            daylight: match world.globes().hour_lag(at) {
+                0 => daylight,
+                lag => crate::world::signal::daylight(local_tick(day, lag)),
             },
         }
     }

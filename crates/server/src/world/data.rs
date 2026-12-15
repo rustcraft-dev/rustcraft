@@ -237,6 +237,12 @@ impl ServerWorldMap {
     pub fn day_tick(&self, now: u64) -> u64 {
         self.day_frozen_at.unwrap_or(now)
     }
+
+    /// `day_tick` at the point `at` of the map: the time of day of that place, its own on the
+    /// round Earth (`shared::world::local_time`).
+    pub fn day_tick_at(&self, now: u64, at: Vec3) -> u64 {
+        self.chunks.globes().local_tick(self.day_tick(now), at)
+    }
 }
 
 /// What one client has received of the world.

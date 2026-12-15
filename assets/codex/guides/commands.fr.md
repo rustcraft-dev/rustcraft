@@ -58,7 +58,7 @@ Tous les objets figurent sur la [[page:items|page des objets]].
 
 ## /time
 
-*/time set day* (ou *noon*) saute au prochain midi, */time set night* (ou *midnight*) à la prochaine minuit, *dawn* et *dusk* à 6 et 18 heures ; un nombre est une heure du jour : */time set 7.5*. */time add 3* laisse passer trois heures. L’horloge ne recule jamais, et sur un serveur l’heure change pour tout le monde. Voir [[guide:weather|le jour, la nuit et la météo]].
+*/time set day* (ou *noon*) saute au prochain midi, */time set night* (ou *midnight*) à la prochaine minuit, *dawn* et *dusk* à 6 et 18 heures ; un nombre est une heure du jour : */time set 7.5*. */time add 3* laisse passer trois heures. L’heure est celle de l’endroit où tu es : sur un monde rond, chaque endroit a la sienne (voir [[guide:weather|le jour, la nuit et la météo]]). L’horloge ne recule jamais, et sur un serveur l’heure change pour tout le monde. Voir [[guide:weather|le jour, la nuit et la météo]].
 
 ## /weather
 

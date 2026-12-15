@@ -6,7 +6,7 @@ use crate::world::celestial::{smoothstep, sun_height, CelestialBody};
 use crate::world::chart::WorldChart;
 use crate::world::lightning::Lightning;
 use crate::world::overcast::Overcast;
-use crate::world::time::ClientTime;
+use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::under_veil::{sky_tick, UnderVeil};
 use crate::world::vault_look::globe::GlobeReach;
 use crate::world::vault_look::solar::sky::SolarSky;
@@ -108,7 +108,7 @@ const ZONE_FOG_END: f32 = 620.0;
 pub fn underwater_fog_system(
     world_map: Res<ClientWorldMap>,
     time: Res<ClientTime>,
-    under_veil: Option<Res<UnderVeil>>,
+    (under_veil, local): (Option<Res<UnderVeil>>, Option<Res<LocalHour>>),
     weather: Option<Res<ClientWeather>>,
     lightning: Option<Res<Lightning>>,
     curve: Option<Res<ToneCurve>>,
@@ -186,7 +186,10 @@ pub fn underwater_fog_system(
                 };
                 let flash = lightning.as_ref().map_or(0., |lightning| lightning.flash());
                 let sky = flashed_sky_color(
-                    weather_sky_color(sky_tick(time.0, under_veil.as_deref()), overcast),
+                    weather_sky_color(
+                        sky_tick(local_clock(time.0, local.as_deref()), under_veil.as_deref()),
+                        overcast,
+                    ),
                     flash,
                 );
                 // black up the vault, as the physical sky

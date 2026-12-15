@@ -1090,7 +1090,10 @@ fn watch_step(
         .map(|(id, player)| (*id, player.name.clone()))
         .collect();
     let seen = watch::Seen {
-        day_tick: world_map.day_tick(time),
+        // the hour of where the player is
+        day_tick: position.map_or(world_map.day_tick(time), |at| {
+            world_map.day_tick_at(time, at)
+        }),
         health: player.map(|player| player.health),
         position,
         base,
@@ -2532,7 +2535,7 @@ fn here_fields(
             let biome = terrain.column_shape(at.x, at.z).biome;
             generation.biomes.get(biome).key.clone()
         });
-    let hour = hour_at(world_map.day_tick(time));
+    let hour = hour_at(world_map.day_tick_at(time, player.position));
     if let Some(map) = view.as_object_mut() {
         map.insert("health".into(), json!(player.health));
         map.insert("food".into(), json!(player.food));
@@ -2607,7 +2610,13 @@ pub fn agent_replies_system(
         .bodies
         .retire_agents(&mut world_map, |thread| threads.is_working(thread));
     bridge.bodies.tick(&mut world_map, host);
-    let day_tick = world_map.day_tick(time.map_or(0, |time| time.0));
+    // the hour of where the player the bodies serve is
+    let now = time.map_or(0, |time| time.0);
+    let day_tick = host
+        .and_then(|host| world_map.players.get(&host))
+        .map_or(world_map.day_tick(now), |player| {
+            world_map.day_tick_at(now, player.position)
+        });
     let bridge_ref = &mut *bridge;
     bridge_ref.goals.tick(&mut bridge_ref.bodies, day_tick);
     bridge_ref

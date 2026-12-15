@@ -16,6 +16,8 @@ The cycle starts at sunset:
 
 A new world starts 75 seconds after sunrise, so your first day leaves you a little under 9 minutes before dark. See [[guide:first-day|your first day]].
 
+On a round world, each place has its own time of day, as on the real Earth: when it is noon where you stand, it is midnight on the other side of the planet, and the sun rises sooner the further east you go. Night falls by the hour of each place, for the hostiles, the beds, the villagers and the machines. Near the poles the sun stays low all day. From space you see the day side and the night side of the planet.
+
 ## When hostiles come out
 
 A hostile needs a dark spot to appear:

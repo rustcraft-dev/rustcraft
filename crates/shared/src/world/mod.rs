@@ -31,6 +31,7 @@ pub mod items;
 pub mod lair;
 pub mod lava;
 pub mod liquid;
+pub mod local_time;
 pub mod logistics;
 pub mod loot;
 pub mod meta;

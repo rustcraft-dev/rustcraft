@@ -238,7 +238,8 @@ pub fn sense_place(
     });
     new.dungeon = near_dungeon && sheltered();
     new.raining = weather.precipitation() > RAIN;
-    new.night = tick.is_some_and(|tick| is_night(tick.0));
+    // at the hour of where the camera is
+    new.night = tick.is_some_and(|tick| is_night(blocks.globes().local_tick(tick.0, eye)));
     new.villagers = mobs
         .iter()
         .any(|(mob, at)| mob.kind.is_villager() && at.translation().distance(eye) < VILLAGE_REACH);

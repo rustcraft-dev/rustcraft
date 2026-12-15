@@ -80,10 +80,18 @@ was over, and lands at the place it comes down on, the same for all: no sky anch
 round world. The moon's sheets (`Planet::sheets`) are left and come to the same way, at the true
 size of its ball.
 
-**The sky.** Under y 400 all see the sky of the day of the first sheet, turned as the land is
-(`Sheets::compass`): a sky that turned with each sheet would jump at the edges. East goes around
-the planet, about two opposite Bounds. Higher, the sky turns to the true one over that land.
-On the moon the sky is the true one everywhere: walk to see the Earth rise.
+**The sky and the hours.** From the ground up, each sees the true sky over its land
+(`Solar::view`), turned as the map's axes lie on the ball (`Sheets::lay`): over an edge the seam
+turns the player as much as the sky, so nothing jumps. Each place has its own time of day
+(`shared::world::local_time`): the world's clock tells the hour over the middle of the first
+sheet, and a place turned from it about the axis of the sky (`solar::sky_axis`) has the clock's
+hour turned back by as much. The Earth's axis does not lean on its orbit: every place has half a
+day of daylight, the sun low near the poles. What asks whether it is night asks it at a place
+(`Globes::local_tick`): the hostiles, the beds (a night slept away ends at the latest dawn of the
+sleepers), the villagers, the sensors, the panels, the fish, `/time set` (the hour of where its
+author stands), and the client's colours of the sky, clouds and sounds (`LocalHour`, that of the
+camera's land, or of the place of the ball under it from space). On the moon the sky is the true
+one everywhere: walk to see the Earth rise.
 
 ## 4. What is round
 

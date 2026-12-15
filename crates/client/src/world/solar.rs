@@ -4,8 +4,10 @@
 
 use std::sync::Arc;
 
+use bevy::math::DVec3;
 use bevy::prelude::*;
 use shared::players::Player;
+use shared::world::local_time::hour_lag_toward;
 use shared::world::solar::{Frame, Planet, Solar, View};
 use shared::TICKS_PER_SECOND;
 
@@ -14,7 +16,7 @@ use crate::player::interpolation::RemoteClock;
 use crate::player::CurrentPlayerMarker;
 use crate::portal::PortalCamera;
 use crate::state::GameState;
-use crate::world::time::{ClientTime, DayStill};
+use crate::world::time::{ClientTime, DayStill, LocalHour};
 use crate::world::ClientWorldMap;
 
 /// How far the clock may be from the world's, in ticks, before it jumps to it (`/time set`, a
@@ -203,12 +205,41 @@ pub fn sight_system(
     }
 }
 
+/// Finds the time of day where the camera is (`LocalHour`): that of the land under it on the
+/// round Earth, from its ground up and from the open space around it, where it is the hour of
+/// the place of the ball under the camera; the clock's elsewhere.
+pub fn local_hour_system(
+    sight: Res<SolarSight>,
+    map: Res<ClientWorldMap>,
+    camera: Query<&Transform, (With<Camera3d>, Without<PortalCamera>)>,
+    mut hour: ResMut<LocalHour>,
+) {
+    let globes = map.blocks.globes();
+    let lag = match &sight.0 {
+        Some(sight) => match sight.frame {
+            Frame::Earth => globes.hour_lag(sight.eye),
+            Frame::Space | Frame::Sun if globes.earth().is_some() => {
+                let solar = &sight.solar;
+                let from = solar.earth_turn(sight.time).inverse() * (sight.view.at - solar.centre);
+                hour_lag_toward(from.as_dvec3().try_normalize().unwrap_or(DVec3::Y))
+            }
+            Frame::Space | Frame::Sun | Frame::Planet(_) => 0,
+        },
+        None => camera
+            .iter()
+            .next()
+            .map_or(0, |camera| globes.hour_lag(camera.translation)),
+    };
+    hour.set_if_neq(LocalHour(lag));
+}
+
 pub fn solar_plugin(app: &mut App) {
     app.init_resource::<SolarClock>()
         .init_resource::<SolarSight>()
+        .init_resource::<LocalHour>()
         .add_systems(
             PreUpdate,
-            (run_the_clock, sight_system)
+            (run_the_clock, sight_system, local_hour_system)
                 .chain()
                 .run_if(in_state(GameState::Game).or_else(in_state(GameState::PreGameLoading))),
         )

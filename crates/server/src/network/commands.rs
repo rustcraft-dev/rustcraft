@@ -11,6 +11,7 @@ use shared::players::game_mode::GameMode;
 use shared::players::{Player, PLAYER_HEIGHT};
 use shared::world::globe::Globes;
 use shared::world::hostiles::Difficulty;
+use shared::world::local_time::local_tick;
 use shared::world::{ItemId, ItemStack, WeatherKind};
 use shared::ActiveFeatures;
 use shared::{DAY_DURATION_IN_TICKS, MAX_INVENTORY_SLOTS, MIDNIGHT_IN_DAY, TICKS_PER_SECOND};
@@ -628,7 +629,8 @@ pub fn run_command(
 ) -> String {
     match command {
         Command::SetTime { hour, name } => {
-            time.0 = next_tick_at(time.0, hour);
+            // at the hour of where the player is
+            time.0 = next_local_tick_at(time.0, hour, globes.hour_lag(player.position));
             format!("Time set to {name}")
         }
         Command::AddTime(hours) => {
@@ -855,6 +857,14 @@ pub fn next_tick_at(now: u64, hour: f32) -> u64 {
     } else {
         tick
     }
+}
+
+/// `next_tick_at` at a place whose time of day is `lag` ticks behind the clock
+/// (`shared::world::local_time`): the first tick of the clock from `now` on at which it is `hour`
+/// there.
+pub fn next_local_tick_at(now: u64, hour: f32, lag: i64) -> u64 {
+    let local = local_tick(now, lag);
+    now + (next_tick_at(local, hour) - local)
 }
 
 /// The hour of the day at `tick`, from midnight, as `next_tick_at` reads it.

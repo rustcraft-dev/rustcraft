@@ -11,9 +11,9 @@ use shared::world::solar::{hidden_share, Around, Frame, Planet};
 
 use super::super::earth_seen;
 use super::ball::DUST;
-use crate::world::celestial::{sky_rotation, smoothstep};
+use crate::world::celestial::{sky_rotation, smoothstep, world_sky_tick};
 use crate::world::solar::{Sight, SolarSight};
-use crate::world::time::ClientTime;
+use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::under_veil::{sky_tick, UnderVeil};
 
 /// The angle, seen from the ceiling of the Earth, its ball is under: the light fades by the
@@ -280,12 +280,14 @@ pub fn sky_of(sight: &Sight, tick: u64) -> Sky {
 pub fn solar_sky_system(
     sight: Option<Res<SolarSight>>,
     time: Option<Res<ClientTime>>,
-    under_veil: Option<Res<UnderVeil>>,
+    (under_veil, local): (Option<Res<UnderVeil>>, Option<Res<LocalHour>>),
     mut sky: ResMut<SolarSky>,
 ) {
     let now = sight.zip(time).and_then(|(sight, time)| {
-        let tick = sky_tick(time.0, under_veil.as_deref());
-        Some(sky_of(sight.0.as_ref()?, tick))
+        // the hour of where the camera is, held at noon under a veil, from the clock's sky
+        let local = local.as_deref();
+        let tick = sky_tick(local_clock(time.0, local), under_veil.as_deref());
+        Some(sky_of(sight.0.as_ref()?, world_sky_tick(tick, local)))
     });
     sky.set_if_neq(SolarSky(now));
 }

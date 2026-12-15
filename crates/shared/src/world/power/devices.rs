@@ -229,7 +229,7 @@ fn free_offer(
         Surroundings::Sky(false) => 0,
         Surroundings::Sky(true) => scaled(match sun.space {
             Some(light) => VOID_SUN_FACTOR * light * sun.up,
-            None => sun_factor(ctx.daylight, ctx.weather, true) * sun.up,
+            None => sun_factor(sun.daylight, ctx.weather, true) * sun.up,
         }),
         Surroundings::Rotor { blocked: true } => 0,
         Surroundings::Rotor { blocked: false } => scaled(wind_factor(pos, ctx.weather, ctx.day)),
@@ -240,17 +240,11 @@ fn free_offer(
 /// What a free producer that reads `around`, on which falls `sun`, and offered `offer` of which
 /// `used` was used is doing, or why it makes nothing. A panel turned away from the sky sees
 /// none.
-fn free_status(
-    around: Surroundings,
-    sun: Sun,
-    ctx: &PowerContext,
-    offer: u64,
-    used: u64,
-) -> PowerStatus {
+fn free_status(around: Surroundings, sun: Sun, offer: u64, used: u64) -> PowerStatus {
     match around {
         Surroundings::Sky(false) => PowerStatus::NoSky,
         Surroundings::Sky(true) if sun.up <= 0.0 => PowerStatus::NoSky,
-        Surroundings::Sky(true) if sun.space.map_or(ctx.daylight == 0, |light| light <= 0.0) => {
+        Surroundings::Sky(true) if sun.space.map_or(sun.daylight == 0, |light| light <= 0.0) => {
             PowerStatus::Night
         }
         Surroundings::Rotor { blocked: true } => PowerStatus::Blocked,
@@ -615,7 +609,7 @@ pub(super) fn step_net(
                 // a free producer stopped reads nothing around it
                 let around = (!stopped)
                     .then(|| surroundings(world, devices, pos, &block, kind, ctx.tick, aboard));
-                let sun = Sun::on(world, pos, aboard, ctx.day);
+                let sun = Sun::on(world, pos, aboard, (ctx.day, ctx.daylight));
                 let offer = around.map_or(0, |around| free_offer(&block, pos, around, sun, ctx));
                 free.push((pos, around, sun));
                 supply.free.push(offer);
@@ -847,7 +841,7 @@ pub(super) fn step_net(
     for (k, &(pos, around, sun)) in free.iter().enumerate() {
         let (offer, used) = (supply.free[k], flow.free_used[k]);
         let status = around.map_or(PowerStatus::StoppedBySignal, |around| {
-            free_status(around, sun, ctx, offer, used)
+            free_status(around, sun, offer, used)
         });
         // what it makes, whether used or lost
         record(devices, pos, status, mj(offer));

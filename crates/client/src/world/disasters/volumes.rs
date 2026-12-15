@@ -51,7 +51,7 @@ use crate::world::precipitation::render::{
     draw_precipitation, forget_views_no_longer_drawn, PrecipitationView, UnderWaterView,
 };
 use crate::world::shaders::{cloud_brightness, ShaderFeatures};
-use crate::world::time::ClientTime;
+use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::under_veil::{sky_tick, UnderVeil};
 use crate::world::weather::ClientWeather;
 use crate::world::{ClientWorldMap, GraphicsSettings, ShaderQuality};
@@ -391,7 +391,7 @@ fn volumes_draw_system(
     world_map: Res<ClientWorldMap>,
     time: Res<Time<Real>>,
     clock: Res<ClientTime>,
-    under_veil: Option<Res<UnderVeil>>,
+    (under_veil, local): (Option<Res<UnderVeil>>, Option<Res<LocalHour>>),
     weather: Option<Res<ClientWeather>>,
     graphics: Option<Res<GraphicsSettings>>,
     lightning: Option<Res<Lightning>>,
@@ -439,7 +439,10 @@ fn volumes_draw_system(
         return;
     }
     let overcast = Overcast::current(weather.as_deref());
-    let tick = sky_tick(clock.0, under_veil.as_deref());
+    let tick = sky_tick(
+        local_clock(clock.0, local.as_deref()),
+        under_veil.as_deref(),
+    );
     let (light, ..) = sea_light(tick, overcast, graphics.as_deref());
     // The colour of the clouds of the sky, as `clouds::cloud_params_system` makes it
     let physical_sky = graphics

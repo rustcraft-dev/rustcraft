@@ -179,7 +179,7 @@ fn wait(lure: u32, rng: &mut impl Rng) -> u32 {
 /// gone, dead, far or no longer holds a rod is drawn in for nothing.
 pub fn fishing_system(mut world_map: ResMut<ServerWorldMap>, tick: Res<ServerTime>) {
     let map = world_map.bypass_change_detection();
-    let night = is_night(map.day_tick(tick.0));
+    let day = map.day_tick(tick.0);
     // a system of the world rate
     let delta = shared::WORLD_TICK_SECS;
     let mut rng = rand::thread_rng();
@@ -214,7 +214,7 @@ pub fn fishing_system(mut world_map: ResMut<ServerWorldMap>, tick: Res<ServerTim
             }
             continue;
         }
-        bobber.night = night;
+        bobber.night = is_night(map.chunks.globes().local_tick(day, float.position));
         let before = (float.position, float.action);
         step(float, &mut bobber, &map.chunks, delta, &mut rng);
         float.bobber = Some(bobber);

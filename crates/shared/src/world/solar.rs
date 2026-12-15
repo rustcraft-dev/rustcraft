@@ -866,9 +866,10 @@ impl Solar {
         t * t * (3.0 - 2.0 * t)
     }
 
-    /// Where the point `at` of the map is in space at `time`, for a traveller of `anchor`. From
-    /// the ground, all see the sky from the top of the ball; climbing, it turns until it is the
-    /// one over that land.
+    /// Where the point `at` of the map is in space at `time`, for a traveller of `anchor`. On a
+    /// round Earth, the sky over that land, from the ground up. On a flat one, from the ground,
+    /// all see the sky from the top of the ball; climbing, it turns until it is the one over that
+    /// land.
     pub fn view(&self, at: Vec3, time: f64, anchor: IVec2) -> View {
         match self.frame_of(at) {
             Frame::Space => View {
@@ -894,13 +895,11 @@ impl Solar {
             Frame::Earth => {
                 let turned = self.earth_turn(time);
                 if let Some(land) = &self.land {
+                    // the sky over that land, from the ground up: its own hour (`local_time`)
                     let (from, turn) = on_ball(land, self.earth, at);
-                    // from the ground all see the sky of the day, turned as the land is
-                    let compass = land.compass(f64::from(at.x), f64::from(at.z)) as f32;
-                    let day = Quat::from_rotation_y(-compass);
                     return View {
                         at: self.centre + turned * from,
-                        turn: turned * day.slerp(turn, self.wrapping(at.y)),
+                        turn: turned * turn,
                     };
                 }
                 let turn = self.wrapped(Vec2::new(at.x, at.z), anchor, self.wrapping(at.y));
