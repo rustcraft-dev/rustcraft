@@ -17,9 +17,9 @@ use bevy::math::{IVec3, Vec3};
 use shared::world::{ores::ORES, BlockId, ItemId};
 
 use super::{
-    block_at, break_orders, centre, count, feet_cell, filler, hold, idle, in_reach, is_liquid,
-    is_solid, opens_onto_danger, place_orders, slot_of, support_cells, tool_for, ActionGate, Hold,
-    Ticks, ACROSS,
+    block_at, break_orders, centre, count, feet_cell, filler, go_orders, hold, idle, in_reach,
+    is_liquid, is_solid, opens_onto_danger, place_orders, slot_of, support_cells, tool_for,
+    ActionGate, Hold, Ticks, ACROSS,
 };
 use crate::agent::brain::needs::gives_light;
 use crate::agent::brain::skill::{Skill, SkillCtx, Step};
@@ -29,6 +29,8 @@ use crate::bots::BotOrders;
 const STEP_TICKS: u32 = 20 * 4;
 /// How long it works on one cell before it turns, in ticks.
 const CELL_TICKS: u32 = 20 * 20;
+/// How long a body in the water swims for dry ground before a staircase gives up, in ticks.
+const SHORE_TICKS: u32 = 20 * 90;
 /// The length of a corridor and of a branch, and the cells between two branches.
 const CORRIDOR: i32 = 24;
 const BRANCH: i32 = 5;
@@ -173,6 +175,8 @@ pub struct Staircase {
     at: Option<i32>,
     /// The orders of the step under way, kept while the body is in the air.
     moving: Option<BotOrders>,
+    /// The dry ground a body in the water swims to first, and the ticks it swam.
+    shore: Option<(IVec3, Ticks)>,
 }
 
 impl Staircase {
@@ -187,6 +191,7 @@ impl Staircase {
             shut: String::new(),
             at: None,
             moving: None,
+            shore: None,
         }
     }
 
@@ -220,6 +225,34 @@ impl Skill for Staircase {
         if !self.gate.ready(ctx) {
             return idle();
         }
+        // no step is dug from the water, where the body floats: out of it first, onto the
+        // nearest dry ground
+        let chunks = &ctx.world_map.chunks;
+        let afloat = !player.on_ground
+            && (crate::agent::brain::instincts::swims(chunks, player)
+                || over_water(chunks, player));
+        if afloat {
+            let from = feet_cell(player);
+            if self.shore.is_none() {
+                let land =
+                    crate::agent::brain::horizon::nearest(chunks, ctx.horizon, from, 0, |c| {
+                        !c.water
+                    });
+                let Some(land) = land else {
+                    return Step::Failed("no dry ground in sight of the water".to_string());
+                };
+                self.shore = Some((land, Ticks::default()));
+            }
+            let (land, swum) = self.shore.as_mut().expect("set above");
+            if swum.tick() > SHORE_TICKS {
+                return Step::Failed(format!(
+                    "the body could not swim out of the water to {} {} {}",
+                    land.x, land.y, land.z
+                ));
+            }
+            return Step::Orders(go_orders(centre(*land) - Vec3::Y * 0.5, None));
+        }
+        self.shore = None;
         // a body in the air keeps the way it went until it lands
         if !player.on_ground {
             return match &self.moving {
@@ -312,6 +345,16 @@ impl Skill for Staircase {
             None => format!("staircase to y {}", self.y),
         }
     }
+}
+
+/// Whether the first block under the feet of `player`, within a few cells, is a liquid: a body
+/// that bobs over the water as it swims.
+fn over_water(chunks: &shared::world::ChunkMap, player: &shared::players::Player) -> bool {
+    let feet = feet_cell(player);
+    (0..4)
+        .map(|down| feet - IVec3::Y * down)
+        .find(|cell| block_at(chunks, *cell).is_some())
+        .is_some_and(|cell| is_liquid(chunks, cell))
 }
 
 /// Mines in branches at the height of the feet: a corridor toward `side`, branches to each

@@ -57,6 +57,8 @@ pub struct Farm {
     waited: Ticks,
     gate: ActionGate,
     held: u32,
+    /// What the body did last on its field, for its progress.
+    doing: &'static str,
 }
 
 impl Farm {
@@ -75,6 +77,7 @@ impl Farm {
             waited: Ticks::default(),
             gate: ActionGate::default(),
             held: 0,
+            doing: "laying out",
         }
     }
 
@@ -214,6 +217,7 @@ impl Skill for Farm {
         }
         let Some((cell, work)) = work else {
             // the field grows: wait by it
+            self.doing = "waiting";
             if self.waited.tick() > MOST_WAIT {
                 return Step::Failed(format!(
                     "the field of {} did not ripen",
@@ -245,6 +249,11 @@ impl Skill for Farm {
             _ => self.working = Some((cell, Ticks::default())),
         }
         let crop = cell + IVec3::Y;
+        self.doing = match work {
+            Work::Till => "tilling",
+            Work::Plant => "planting",
+            Work::Reap => "reaping",
+        };
         match work {
             Work::Reap => {
                 if !in_reach(player, crop) {
@@ -300,7 +309,12 @@ impl Skill for Farm {
                 let got = (self.held + self.count)
                     .saturating_sub(target)
                     .min(self.count);
-                format!("farming {name} {got}/{}", self.count)
+                format!(
+                    "farming {name} {got}/{}, {} on a field of {}",
+                    self.count,
+                    self.doing,
+                    self.field.len()
+                )
             }
             None => format!("farm {} {name}", self.count),
         }

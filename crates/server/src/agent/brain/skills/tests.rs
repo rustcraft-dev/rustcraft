@@ -193,6 +193,32 @@ pub(crate) fn feet_of(app: &App, id: PlayerId) -> IVec3 {
     feet_cell(&map(app).players[&id])
 }
 
+/// The bug caught: a staircase begun in the water, where the brain keeps the body afloat, that
+/// waited there for ground underfoot and never dug (a shelter for the night on a beach). It
+/// swims to dry ground first, then digs down from there.
+#[test]
+fn a_staircase_begun_in_the_water_swims_ashore_and_digs() {
+    let (mut app, id) = world(|chunks| {
+        chunks.fill_box(
+            IVec3::new(-24, -5, -24),
+            IVec3::new(6, 0, 24),
+            BlockId::Water,
+        );
+    });
+    give(&mut app, id, stone_pickaxe(), 1);
+    let bottom = -4;
+    let mut brain = crate::agent::brain::Brain::default();
+    brain.push_back(Box::new(Staircase::new(bottom)));
+    let end = play_brain(&mut app, id, &mut brain, 20 * 240, |_| {});
+    assert_eq!(end, End::Done, "the staircase got down");
+    let feet = feet_of(&app, id);
+    assert_eq!(feet.y, bottom);
+    assert!(
+        feet.x > 6,
+        "dug from the dry ground past the water, not at {feet}"
+    );
+}
+
 /// The bug caught: a staircase that broke the block under the body (a fall into what is under
 /// it) or opened a cell onto lava. Down to a height past a pocket of lava on its first way, it
 /// never breaks the block it stands on, leaves the lava shut in, and gets there by another way;
