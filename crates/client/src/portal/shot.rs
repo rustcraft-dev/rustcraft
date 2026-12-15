@@ -21,14 +21,18 @@ use bevy::{
 use rand::{thread_rng, Rng};
 use shared::messages::PlayerId;
 use shared::players::blocks::PortalShot;
-use shared::world::portal_far::{self, FarLeg, FarRefusal};
+use shared::players::Player;
+use shared::world::portal_far::{self, rules as far_rules, FarLeg, FarRefusal};
 use shared::world::solar::Frame;
+use shared::world::WorldRules;
 use shared::world::{Globes, PortalColor, Portals};
 use std::collections::HashMap;
 
 use super::particles::spawn_particle;
 use super::{portal_color, DrawnPortals};
 use crate::camera::CameraController;
+use crate::network::buffered_client::CurrentFrameInputs;
+use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
 use crate::world::rendering::climate::WorldBiomes;
 use crate::world::solar::SolarSight;
@@ -437,12 +441,14 @@ fn along(direction: Vec3) -> Quat {
 }
 
 /// The far shot of the local player, `shot`, traced as the server traces it, in `world` as
-/// `sight` sees it: none when it meets nothing, and its bolt flies as a near one that missed.
+/// `sight` sees it: none when it meets nothing or ends past `reach` (`portal_far::rules`), and
+/// its bolt flies as a near one that missed.
 fn own_far_flight(
     world: &ClientWorldMap,
     sight: Option<&SolarSight>,
     biomes: Option<&WorldBiomes>,
     shot: &PortalShot,
+    reach: f32,
 ) -> Option<(Vec<FarLeg>, f32)> {
     shared::perf_scope!("client.portal_far.trace");
     let sight = sight.and_then(|sight| sight.0.as_ref());
@@ -462,7 +468,7 @@ fn own_far_flight(
         shot.from,
         (shot.to - shot.from).normalize_or_zero(),
     );
-    if trace.end == Err(FarRefusal::Nothing) {
+    if trace.end == Err(FarRefusal::Nothing) || trace.length > reach {
         return None;
     }
     let flight = trace.flight_ticks() as f32 / shared::TICKS_PER_SECOND as f32;
@@ -478,10 +484,22 @@ pub(super) fn spawn_bolts(
     camera: Query<(Has<Hdr>, &GlobalTransform), With<CameraController>>,
     world: Res<ClientWorldMap>,
     (sight, biomes): (Option<Res<SolarSight>>, Option<Res<WorldBiomes>>),
+    (local, inputs, rules): (
+        Query<&Player, With<CurrentPlayerMarker>>,
+        Option<Res<CurrentFrameInputs>>,
+        Option<Res<WorldRules>>,
+    ),
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut commands: Commands,
 ) {
+    // The local player's far shots fly as the server fires them: as far as the world lets the
+    // gun shoot, and with a charge (`portal_far::rules`); the others end as near shots
+    let reach = far_rules::far_reach(&rules.as_deref().copied().unwrap_or_default());
+    let charged = (local.single().ok())
+        .zip(inputs.as_deref())
+        .is_some_and(|(player, inputs)| far_rules::has_charge(player, inputs.0.hotbar_slot));
+    let reach = reach.filter(|_| charged);
     let (hdr, eye) = camera
         .single()
         .map_or((false, None), |(hdr, at)| (hdr, Some(at.translation())));
@@ -501,10 +519,11 @@ pub(super) fn spawn_bolts(
     };
     let mut bolts: Vec<(PlayerId, PortalShot, Option<FarFlight>)> = Vec::new();
     for ShotFired { shooter, shot } in fired.read() {
-        let far = shot
-            .far
-            .then(|| own_far_flight(&world, sight.as_deref(), biomes.as_deref(), shot))
-            .flatten()
+        let far = reach
+            .filter(|_| shot.far)
+            .and_then(|reach| {
+                own_far_flight(&world, sight.as_deref(), biomes.as_deref(), shot, reach)
+            })
             .map(|(legs, flight)| FarFlight {
                 path: far_path(&legs),
                 flight,

@@ -39,6 +39,7 @@ use shared::players::inventory::{
     INVENTORY_GRID_SIZE, SECOND_HALF_START,
 };
 use shared::players::{Inventory, Player};
+use shared::world::portal_far::rules as far_rules;
 use shared::world::{fuel_ticks, grid_slot, smelting_result, ItemStack, CRAFTING_GRID_SIZE};
 use shared::MAX_INVENTORY_SLOTS;
 
@@ -941,9 +942,10 @@ fn tooltip_of(
         Some(stack) if is_open && inventory.floating.is_none() => Tooltip {
             title: super::stack_name(&stack),
             about: item_summary(stack.item_id).unwrap_or_default().to_string(),
-            detail: match tool_wear(&stack) {
-                Some((wear, durability)) => durability_detail(wear, durability),
-                None => count_detail(stack.nb),
+            detail: match (tool_wear(&stack), far_rules::charges(&stack)) {
+                (Some((wear, durability)), _) => durability_detail(wear, durability),
+                (None, Some(charges)) => charges_detail(charges),
+                (None, None) => count_detail(stack.nb),
             },
             note: notes(&stack, inventory, keys),
             hint: hint.to_string(),
@@ -1096,6 +1098,14 @@ fn count_detail(nb: u32) -> String {
         1 => tr("inventory.one_item").to_string(),
         nb => trf("inventory.items", &[("nb", &nb)]),
     }
+}
+
+/// The charges of a portal gun, in words.
+fn charges_detail(charges: u32) -> String {
+    trf(
+        "inventory.charges",
+        &[("charges", &charges), ("max", &far_rules::MAX_CHARGES)],
+    )
 }
 
 /// What is left of a tool, in words.

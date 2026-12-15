@@ -14,6 +14,7 @@ use bevy::{
 
 use super::focus::FocusRing;
 use crate::ui::theme;
+use shared::world::portal_far::rules as far_rules;
 use shared::world::ItemStack;
 
 /// The side of a slot, in logical px.
@@ -156,8 +157,13 @@ pub fn tool_wear(stack: &ItemStack) -> Option<(u32, u32)> {
 }
 
 /// The share of its durability a worn tool has left, from 0 to 1, and the colour of its bar:
-/// `None` for an unworn tool or any other item, which show no bar, like in Minecraft.
+/// `None` for an unworn tool or any other item, which show no bar, like in Minecraft. A portal
+/// gun with charges shows them in the bar instead, in cyan (`portal_far::rules`).
 pub fn durability_bar(stack: &ItemStack) -> Option<(f32, Color)> {
+    if let Some(charges) = far_rules::charges(stack).filter(|&charges| charges > 0) {
+        let full = charges.min(far_rules::MAX_CHARGES) as f32 / far_rules::MAX_CHARGES as f32;
+        return Some((full, theme::focus()));
+    }
     let (wear, durability) = tool_wear(stack).filter(|&(wear, _)| wear > 0)?;
     let left = durability.saturating_sub(wear) as f32 / durability as f32;
     let color = if left > 0.5 {
