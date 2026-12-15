@@ -1,15 +1,20 @@
 //! The showground of the vehicles, a world of the bench (`crate::bench`, `BENCH_VEHICLES`): a
-//! flat field of grass in the Void with every prefab of `/vehicle` on it, ready to go, for the
-//! developers to look at them and try them. The land vehicles stand in a row, their noses to the
-//! north, before a long field to take off from; the boats float in a basin at the east end of the
-//! row; a train of every ready car stands on a loop of track to the south.
+//! flat plateau of grass at the spawn of a new world, its round Earth, its Moon and its planets
+//! around, with every prefab of `/vehicle` on it, ready to go, for the developers to look at them
+//! and try them, as far as space. The land vehicles stand in a row, their noses to the north,
+//! before a long field to take off from; the boats float in a basin at the east end of the row; a
+//! train of every ready car stands on a loop of track to the south. A sign before each one gives
+//! its name and the command that launches another.
 //!
-//! The ground is a set of saved maps placed in the world (`world::saved_map`): the world is
-//! never saved, and a map goes back into its chunks each time they load again.
+//! The plateau is a set of saved maps placed in the world (`world::saved_map`), which level the
+//! land: filled under its top, cleared over it. The world is never saved, and a map goes back
+//! into its chunks each time they load again.
 
 use std::sync::Arc;
 
 use bevy::math::{IVec2, IVec3, Vec3, Vec3Swizzles};
+use shared::messages::SIGN_LINES;
+use shared::players::PLAYER_HEIGHT;
 use shared::trains::READY_CARS;
 use shared::vehicles::blueprint::Blueprint;
 use shared::vehicles::{Vehicle, VehiclePose};
@@ -21,10 +26,12 @@ use crate::world::data::ServerWorldMap;
 use crate::world::saved_map::{Placement, SavedMap};
 use crate::world::tracks::{lay_from, Stretch};
 
-/// The height of the top of the ground: the grass, and the water of the basin.
-pub const GROUND: i32 = 64;
-/// How deep the ground is under its top, the floor of the basin at the bottom.
-const DEPTH: i32 = 4;
+/// How deep the land is filled under the top of the plateau, over a valley or the sea.
+const FILL: i32 = 24;
+/// How high the land is cleared over the top of the plateau: the hills and the trees.
+const CLEAR: i32 = 64;
+/// How deep the basin is under the top of the plateau, its floor below.
+const BASIN_DEPTH: i32 = 4;
 /// The prefabs that float: they are put in the basin, not in the row.
 const BOATS: &[&str] = &["raft", "motorboat"];
 /// The blocks between two vehicles side by side.
@@ -42,8 +49,10 @@ const TRACK_AWAY: i32 = 16;
 const TRACK_RADIUS: i32 = 32;
 /// How far down a new player looks, in radians: at the row, the tops of the rockets in view.
 pub const LOOK_PITCH: f32 = 0.05;
+/// How far before a vehicle its sign stands.
+const SIGN_AHEAD: f32 = 2.0;
 /// The side of the square tiles the ground is placed in: a saved map holds at most
-/// `MAP_CELLS` cells.
+/// `MAP_CELLS` cells, `FILL + CLEAR` high.
 const TILE: i32 = 128;
 /// The pack the placements of the ground are made for.
 const PACK: &str = "showground";
@@ -52,7 +61,9 @@ const PACK: &str = "showground";
 pub struct Layout {
     /// Each vehicle by its prefab, at its pose.
     pub vehicles: Vec<(&'static str, Vehicle)>,
-    /// The columns of the ground, lowest and highest corners, both included.
+    /// The height of the top of the plateau: the grass, and the water of the basin.
+    pub top: i32,
+    /// The columns of the plateau, lowest and highest corners, both included.
     pub ground: (IVec2, IVec2),
     /// The columns of the basin, lowest and highest corners, both included.
     pub basin: (IVec2, IVec2),
@@ -62,6 +73,8 @@ pub struct Layout {
     /// Where the loop of track starts, on the ground, going east, and how long its straights
     /// are.
     pub track: (Vec3, f32),
+    /// The signs, each where it stands and its lines.
+    pub signs: Vec<(IVec3, [String; SIGN_LINES])>,
 }
 
 /// The vehicle of the prefab `text`, unturned, at the origin, its fuel and power full, and held
@@ -93,9 +106,39 @@ fn footprint(vehicle: &Vehicle) -> Vec3 {
     hi - lo
 }
 
-/// Lays out the showground: the row of the land vehicles centred on x = 0 with their noses at
-/// z = 0, the basin of the boats east of it, the field around them, the loop of track south.
-pub fn layout() -> Layout {
+/// The lines of the sign of the vehicle `name`, which `/<command> spawn <name>` launches: its
+/// name, then the command.
+fn sign_lines(command: &str, name: &str) -> [String; SIGN_LINES] {
+    let mut title = name.replace('_', " ");
+    if let Some(first) = title.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
+    let mut lines = [const { String::new() }; SIGN_LINES];
+    lines[0] = title;
+    lines[2] = format!("/{command} spawn {name}");
+    lines
+}
+
+/// Where the sign of `vehicle` stands, on the plateau of top `top`: before the middle of its
+/// box, its north side, or at `north` when given, as for a boat, whose sign is on the shore.
+fn sign_before(vehicle: &Vehicle, top: i32, north: Option<i32>) -> IVec3 {
+    let (lo, hi) = vehicle.world_box().expect("a vehicle has blocks");
+    let z = north.unwrap_or((lo.z - SIGN_AHEAD).floor() as i32);
+    IVec3::new(((lo.x + hi.x) / 2.0).floor() as i32, top + 1, z)
+}
+
+/// The block a player standing at the spawn `spawn` stands on (`generation::standing_on`).
+fn ground_under(spawn: Vec3) -> IVec3 {
+    let feet = spawn - Vec3::Y * (PLAYER_HEIGHT / 2.0 + 1.0);
+    feet.floor().as_ivec3()
+}
+
+/// Lays out the showground on a plateau whose top is the block `origin`: the row of the land
+/// vehicles centred on it with their noses at its z, the basin of the boats east of it, the
+/// field around them, the loop of track south, and a sign before each vehicle but the train's
+/// cars, which stand where the track takes them.
+pub fn layout(origin: IVec3) -> Layout {
+    let top = origin.y;
     let (boats, land): (Vec<_>, Vec<_>) = PREFABS
         .iter()
         .map(|(name, text)| (*name, prefab(name, text)))
@@ -113,62 +156,79 @@ pub fn layout() -> Layout {
     };
     let mut vehicles = Vec::new();
     // the land vehicles on the grass
-    let mut x = -(row_width(&land) / 2.0).round();
+    let (north, ground_y) = (origin.z as f32, (top + 1) as f32);
+    let mut x = origin.x as f32 - (row_width(&land) / 2.0).round();
     let row_west = x as i32;
     for (name, mut vehicle) in land.clone() {
-        put(&mut vehicle, Vec3::new(x, (GROUND + 1) as f32, 0.0));
+        put(&mut vehicle, Vec3::new(x, ground_y, north));
         x += footprint(&vehicle).x + GAP;
         vehicles.push((name, vehicle));
     }
     let row_east = (x - GAP).ceil() as i32;
-    let row_back = deepest(&land);
+    let row_back = origin.z + deepest(&land);
     // the boats on the water, a block over it
     let basin_west = row_east + MARGIN / 2;
     let mut x = (basin_west + BASIN_ROOM) as f32;
     for (name, mut vehicle) in boats.clone() {
-        put(&mut vehicle, Vec3::new(x, (GROUND + 1) as f32, 0.0));
+        put(&mut vehicle, Vec3::new(x, ground_y, north));
         x += footprint(&vehicle).x + GAP;
         vehicles.push((name, vehicle));
     }
     let basin = (
-        IVec2::new(basin_west, -BASIN_ROOM),
+        IVec2::new(basin_west, origin.z - BASIN_ROOM),
         IVec2::new(
             (x - GAP).ceil() as i32 + BASIN_ROOM,
-            deepest(&boats) + BASIN_ROOM,
+            origin.z + deepest(&boats) + BASIN_ROOM,
         ),
     );
     let track_north = row_back.max(basin.1.y) + TRACK_AWAY;
     let track = (
-        Vec3::new(row_west as f32, (GROUND + 1) as f32, track_north as f32),
+        Vec3::new(row_west as f32, ground_y, track_north as f32),
         (row_east - row_west) as f32,
     );
     let south = track_north + 2 * TRACK_RADIUS;
     let ground = (
-        IVec2::new(row_west - MARGIN, -RUNWAY),
+        IVec2::new(row_west - MARGIN, origin.z - RUNWAY),
         IVec2::new(basin.1.x + MARGIN, south + MARGIN),
     );
+    let shore = basin.0.y - SIGN_AHEAD as i32;
+    let signs = vehicles
+        .iter()
+        .map(|(name, vehicle)| {
+            let north = BOATS.contains(name).then_some(shore);
+            (
+                sign_before(vehicle, top, north),
+                sign_lines("vehicle", name),
+            )
+        })
+        .collect();
     Layout {
         vehicles,
+        top,
         ground,
         basin,
-        stand: IVec3::new(0, GROUND, -VIEW),
-        looks_at: IVec2::new(0, 0),
+        stand: IVec3::new(origin.x, top, origin.z - VIEW),
+        looks_at: origin.xz(),
         track,
+        signs,
     }
 }
 
 impl Layout {
-    /// The block of the ground at `at`: the floor of the basin under its water, grass over dirt
-    /// over stone elsewhere. None out of the ground's columns, above it or under it.
+    /// The block of the plateau at `at`, in its columns from `FILL` under its top to `CLEAR`
+    /// over it: a sign where one stands, air over the top, the basin's water over its floor,
+    /// grass over dirt over stone elsewhere.
     pub fn block(&self, at: IVec3) -> Option<BlockData> {
+        if self.signs.iter().any(|(sign, _)| *sign == at) {
+            // its text toward the north, where the players come from
+            return Some(BlockData::new(BlockId::Sign, BlockDirection::Front));
+        }
         let column = IVec2::new(at.x, at.z);
         let within = |(lo, hi): (IVec2, IVec2)| column.cmpge(lo).all() && column.cmple(hi).all();
-        if !within(self.ground) || at.y > GROUND || at.y < GROUND - DEPTH {
-            return None;
-        }
-        let id = match GROUND - at.y {
-            DEPTH => BlockId::Stone,
-            _ if within(self.basin) => BlockId::Water,
+        let id = match self.top - at.y {
+            ..0 => return None,
+            BASIN_DEPTH if within(self.basin) => BlockId::Stone,
+            ..BASIN_DEPTH if within(self.basin) => BlockId::Water,
             0 => BlockId::Grass,
             1 | 2 => BlockId::Dirt,
             _ => BlockId::Stone,
@@ -176,14 +236,18 @@ impl Layout {
         Some(BlockData::new(id, BlockDirection::Front))
     }
 
-    /// The tiles of the ground, each a saved map and where it stands.
+    /// The tiles of the plateau, each a saved map and where it stands.
     pub fn tiles(&self) -> Vec<(SavedMap, Placement)> {
         let (lo, hi) = self.ground;
         let mut tiles = Vec::new();
         for x in (lo.x..=hi.x).step_by(TILE as usize) {
             for z in (lo.y..=hi.y).step_by(TILE as usize) {
-                let size = IVec3::new(TILE.min(hi.x - x + 1), DEPTH + 1, TILE.min(hi.y - z + 1));
-                let origin = IVec3::new(x, GROUND - DEPTH, z);
+                let size = IVec3::new(
+                    TILE.min(hi.x - x + 1),
+                    FILL + 1 + CLEAR,
+                    TILE.min(hi.y - z + 1),
+                );
+                let origin = IVec3::new(x, self.top - FILL, z);
                 let map = SavedMap::from_fn(size, |local| Ok(self.block(origin + local)))
                     .expect("a tile holds fewer cells than a saved map");
                 tiles.push((map, Placement::new(origin, 0, size)));
@@ -193,17 +257,11 @@ impl Layout {
     }
 }
 
-/// Makes the world of `world_map` the showground: its ground placed, its vehicles and its train
-/// put, its spawn before the row. The look a new player is turned to: yaw and pitch.
+/// Makes the world of `world_map` the showground, its plateau at the spawn of the world: its
+/// vehicles and its train put, its signs written, its ground placed, its spawn before the row.
+/// The look a new player is turned to: yaw and pitch.
 pub fn build(world_map: &mut ServerWorldMap) -> (f32, f32) {
-    let layout = layout();
-    for (map, placement) in layout.tiles() {
-        let world = &mut *world_map;
-        world
-            .placed_maps
-            .place(PACK, Arc::new(map), placement, &mut world.chunks)
-            .expect("fewer tiles than placements of a pack");
-    }
+    let mut layout = layout(ground_under(world_map.spawn));
     for (_, vehicle) in &layout.vehicles {
         let id = new_id(&world_map.chunks);
         world_map.chunks.vehicles_mut().insert(id, vehicle.clone());
@@ -227,9 +285,24 @@ pub fn build(world_map: &mut ServerWorldMap) -> (f32, f32) {
             continue;
         };
         let (chunks, trains) = (&mut world_map.chunks, &mut world_map.trains);
-        if trains.found(chunks, blocks, ahead, Vec3::X).is_none() {
-            bevy::log::warn!("The {car} found no room on the track of the showground");
+        match trains.found(chunks, blocks, ahead, Vec3::X) {
+            Some(id) => {
+                let vehicle = chunks.vehicles().get(id).expect("just put");
+                let at = sign_before(vehicle, layout.top, None);
+                layout.signs.push((at, sign_lines("train", car)));
+            }
+            None => bevy::log::warn!("The {car} found no room on the track of the showground"),
         }
+    }
+    for (at, lines) in &layout.signs {
+        crate::world::home::set_sign(world_map, *at, lines);
+    }
+    for (map, placement) in layout.tiles() {
+        let world = &mut *world_map;
+        world
+            .placed_maps
+            .place(PACK, Arc::new(map), placement, &mut world.chunks)
+            .expect("fewer tiles than placements of a pack");
     }
     let stand = layout.stand;
     world_map.spawn = crate::world::generation::standing_on(stand.x, stand.y, stand.z);
@@ -241,8 +314,27 @@ pub fn build(world_map: &mut ServerWorldMap) -> (f32, f32) {
 mod tests {
     use super::*;
     use crate::vehicles::physics::{step, VehiclePhysics};
+    use crate::world::generation::standing_on;
     use shared::vehicles::VehicleId;
     use shared::world::ChunkMap;
+
+    /// The top of the plateau of the tests: the spawn of a world, off the origin.
+    const ORIGIN: IVec3 = IVec3::new(37, 70, -12);
+
+    /// A world whose spawn is over `ORIGIN`, the chunks of its plateau loaded and empty from
+    /// `below` under its top to `above` over it.
+    fn world(below: i32, above: i32) -> ServerWorldMap {
+        let (lo, hi) = layout(ORIGIN).ground;
+        ServerWorldMap {
+            chunks: ChunkMap::with_loaded_region(
+                IVec3::new(lo.x, ORIGIN.y - below, lo.y),
+                IVec3::new(hi.x, ORIGIN.y + above, hi.y),
+            ),
+            spawn: standing_on(ORIGIN.x, ORIGIN.y, ORIGIN.z),
+            ephemeral: true,
+            ..Default::default()
+        }
+    }
 
     /// The ids of the vehicles of `world_map`.
     fn ids(world_map: &ServerWorldMap) -> Vec<VehicleId> {
@@ -254,11 +346,22 @@ mod tests {
             .collect()
     }
 
+    /// The bug caught: the plateau beside the spawn, or below or over its ground.
+    #[test]
+    fn the_plateau_is_at_the_spawn_of_the_world() {
+        let spawn = standing_on(ORIGIN.x, ORIGIN.y, ORIGIN.z);
+        assert_eq!(ground_under(spawn), ORIGIN);
+        let layout = layout(ORIGIN);
+        let (lo, hi) = layout.ground;
+        assert!(ORIGIN.xz().cmpge(lo).all() && ORIGIN.xz().cmple(hi).all());
+        assert_eq!(layout.top, ORIGIN.y);
+    }
+
     /// The bug caught: a prefab left out of the showground, or two put into each other (thrown
     /// apart and torn as the world starts).
     #[test]
     fn every_prefab_is_on_the_showground_apart_from_the_others() {
-        let layout = layout();
+        let layout = layout(ORIGIN);
         for (name, _) in PREFABS {
             assert!(
                 layout.vehicles.iter().any(|(shown, _)| shown == name),
@@ -278,15 +381,15 @@ mod tests {
         }
     }
 
-    /// The bug caught: a vehicle out of the ground, or a boat out of the water, falling into the
-    /// Void or stranded.
+    /// The bug caught: a vehicle off the plateau, or a boat out of the water, falling or
+    /// stranded.
     #[test]
     fn the_land_vehicles_stand_on_the_grass_and_the_boats_over_the_water() {
-        let layout = layout();
+        let layout = layout(ORIGIN);
         for (name, vehicle) in &layout.vehicles {
             let (lo, hi) = vehicle.world_box().unwrap();
             let under = (lo + hi) / 2.0;
-            let below = IVec3::new(under.x.floor() as i32, GROUND, under.z.floor() as i32);
+            let below = IVec3::new(under.x.floor() as i32, layout.top, under.z.floor() as i32);
             let block = layout.block(below).map(|block| block.id);
             let wanted = if BOATS.contains(name) {
                 BlockId::Water
@@ -295,7 +398,7 @@ mod tests {
             };
             assert_eq!(block, Some(wanted), "{name}");
             assert!(
-                (lo.y - (GROUND + 1) as f32).abs() < 1e-3,
+                (lo.y - (layout.top + 1) as f32).abs() < 1e-3,
                 "{name} is not on the ground: {lo}"
             );
         }
@@ -306,21 +409,62 @@ mod tests {
         );
     }
 
+    /// The bug caught: a hill or a tree left standing in the plateau, among the vehicles, or a
+    /// hollow under it.
+    #[test]
+    fn the_plateau_levels_the_land_under_the_showground() {
+        let mut world_map = world(16, 32);
+        let hill = ORIGIN + IVec3::new(0, 0, -8);
+        let stone = BlockData::new(BlockId::Stone, BlockDirection::Front);
+        for y in 1..=20 {
+            world_map.chunks.set_block(hill + IVec3::Y * y, stone);
+        }
+        build(&mut world_map);
+        world_map.placed_maps.lay_loaded(&mut world_map.chunks);
+        let id_at = |at: IVec3| world_map.chunks.get_block(at).map(|block| block.id);
+        for y in 1..=20 {
+            assert_eq!(id_at(hill + IVec3::Y * y), None, "{y} over the top");
+        }
+        assert_eq!(id_at(hill), Some(BlockId::Grass));
+        assert_eq!(id_at(hill - IVec3::Y * 10), Some(BlockId::Stone));
+    }
+
+    /// The bug caught: a vehicle without its sign, or a sign whose command launches nothing.
+    #[test]
+    fn every_vehicle_has_a_sign_before_it_with_the_command_that_launches_it() {
+        let mut world_map = world(16, 32);
+        build(&mut world_map);
+        world_map.placed_maps.lay_loaded(&mut world_map.chunks);
+        let signs = &world_map.places.signs;
+        let names = PREFABS.iter().map(|(name, _)| ("vehicle", *name));
+        let cars = READY_CARS.iter().map(|(car, _)| ("train", *car));
+        for (command, name) in names.chain(cars) {
+            let wanted = format!("/{command} spawn {name}");
+            let (at, text) = signs
+                .iter()
+                .find(|(_, text)| text.lines().any(|line| line == wanted))
+                .unwrap_or_else(|| panic!("no sign says {wanted}"));
+            assert_eq!(
+                world_map.chunks.get_block(*at).map(|block| block.id),
+                Some(BlockId::Sign),
+                "{text}"
+            );
+            let words: Vec<&str> = wanted.split(' ').skip(1).collect();
+            let parsed = match command {
+                "vehicle" => crate::vehicles::command::parse(&words).map(|p| p.is_ok()),
+                _ => crate::trains::command::parse(&words).map(|p| p.is_ok()),
+            };
+            assert_eq!(parsed, Some(true), "{wanted}");
+        }
+    }
+
     /// The bug caught: the showground's vehicles roll, slide, sink or fly away by themselves
     /// once the world runs, no one at their controls; or stay held once a pilot opens the
     /// throttle.
     #[test]
     fn the_vehicles_of_the_showground_stay_where_they_are_put() {
-        let layout = layout();
-        let (lo, hi) = layout.ground;
-        let mut world_map = ServerWorldMap {
-            chunks: ChunkMap::with_loaded_region(
-                IVec3::new(lo.x, GROUND - 16, lo.y),
-                IVec3::new(hi.x, GROUND + 112, hi.y),
-            ),
-            ephemeral: true,
-            ..Default::default()
-        };
+        let layout = layout(ORIGIN);
+        let mut world_map = world(16, 112);
         build(&mut world_map);
         world_map.placed_maps.lay_loaded(&mut world_map.chunks);
         // as the broadcast of a tick does: the physics looks at the blocks changed since
@@ -377,16 +521,7 @@ mod tests {
     /// The bug caught: the train of the showground missing a car, in pieces, or off its track.
     #[test]
     fn the_train_of_the_showground_holds_every_ready_car() {
-        let layout = layout();
-        let (lo, hi) = layout.ground;
-        let mut world_map = ServerWorldMap {
-            chunks: ChunkMap::with_loaded_region(
-                IVec3::new(lo.x, GROUND - 16, lo.y),
-                IVec3::new(hi.x, GROUND + 32, hi.y),
-            ),
-            ephemeral: true,
-            ..Default::default()
-        };
+        let mut world_map = world(16, 32);
         build(&mut world_map);
         assert_eq!(world_map.trains.trains.len(), 1);
         let held = ids(&world_map)

@@ -331,7 +331,7 @@
     "bench.building": "Compilando {game}…",
     "bench.built": "{game} · compilado há {minutes} min",
     "bench.cannot_build": "{game} não está compilado, e esta pasta não tem script de compilação.",
-    "bench.intro": "Os jogos da rede oficial, jogados aqui em um mundo só deles. Salve as fontes de um mod enquanto just mod-dev roda: o jogo carrega a nova compilação na hora. Um pacote de conteúdo abre em um mundo novo a cada vez, com a última compilação dos seus mods, no modo Criativo, na beira do seu poço. Veículos abre um campo plano com todos os veículos do jogo, prontos para partir.",
+    "bench.intro": "Os jogos da rede oficial, jogados aqui em um mundo só deles. Salve as fontes de um mod enquanto just mod-dev roda: o jogo carrega a nova compilação na hora. Um pacote de conteúdo abre em um mundo novo a cada vez, com a última compilação dos seus mods, no modo Criativo, na beira do seu poço. Veículos abre um mundo novo, com sua Lua e seus planetas, onde todos os veículos do jogo esperam no ponto de nascimento, prontos para partir, uma placa com o nome diante de cada um.",
     "bench.leave": "Sair da bancada",
     "bench.network": "Rede oficial",
     "bench.none": "Nenhum jogo da rede oficial ou pacote de conteúdo nesta pasta.",

@@ -587,8 +587,10 @@ pub fn run(
 pub const BENCH_VEHICLES: &str = "vehicles";
 
 /// Runs a new world of the bench with every vehicle of the game on `socket` until it stops: a
-/// showground in the Void (`vehicles::showground`), never saved, its players in Creative,
-/// without the mods of the content's packs, which have nothing to do there.
+/// new world as by default, its round Earth, its Moon and its planets, of the seed of `config`
+/// if it has one, never saved, its players in Creative, a showground at its spawn
+/// (`vehicles::showground`); without the mods of the content's packs, which have nothing to do
+/// there and would slow its opening.
 fn run_vehicles_world(
     socket: UdpSocket,
     mut config: GameServerConfig,
@@ -596,10 +598,7 @@ fn run_vehicles_world(
 ) -> Result<(), String> {
     info!("The bench opens a new world of the vehicles");
     config.world_name = BENCH_WORLD.to_string();
-    config.new_world = NewWorldSettings {
-        game_mode: Some(GameMode::Creative),
-        ..bench_world()
-    };
+    config.new_world = bench_pack_world(config.new_world.seed);
     config.mods = ModSource::Off;
     let options = ServerOptions {
         ephemeral: true,

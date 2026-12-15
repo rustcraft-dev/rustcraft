@@ -2456,13 +2456,16 @@ that no game of the network is named after). A pack whose mods are not built is 
 opened, as a game is.
 
 A third category, the test worlds, has **Vehicles**: a new world, never saved, of every prefab of
-`/vehicle` and a train of every ready car, on a flat field of grass in the Void
-(`server::vehicles::showground`), its player in Creative before them. The land vehicles stand in a
+`/vehicle` and a train of every ready car, on a plateau of grass at the spawn of a world made as
+a player makes one (its round Earth, its Moon and its planets, so the ships can leave), the land
+under it filled and the hills and trees over it cleared (`server::vehicles::showground`), its
+player in Creative before them. A sign before each vehicle, and each car, gives its name and the
+command that summons it (`/vehicle spawn biplane`, `/train spawn coach`). The land vehicles stand in a
 row, their noses to the north, before a field long enough for the aircraft to take off; the boats
 float in a basin east of the row; the train stands on a loop of track south of it. Each one is
 full of fuel, ergol and power, and held where it stands as by a landing gear: the first throttle
 of its pilot frees it. It runs no mod, so it opens at once: `just bench vehicles` (the client's
-`--bench vehicles`). A prefab added to `assets/vehicles/` comes on the field by itself.
+`--bench vehicles`). A prefab added to `assets/vehicles/` comes on the plateau by itself, with its sign.
 
 ## State
 

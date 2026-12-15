@@ -251,8 +251,8 @@ pub struct ServerOptions {
     /// (`bench::spawn_at_rim`).
     pub spawn_at_rim: Option<String>,
     /// The world is the showground of the vehicles of the bench (`vehicles::showground`): its
-    /// ground, its vehicles and its train are put in it as it starts, and a new player spawns
-    /// before them.
+    /// plateau, its vehicles, their signs and its train are put at its spawn as it starts, and a
+    /// new player spawns before them.
     pub vehicle_showground: bool,
     /// A solo server started before its player chose to play (`shared::ServerPark`): once
     /// loaded, it waits to be claimed before writing anything or ticking, and stops if it is

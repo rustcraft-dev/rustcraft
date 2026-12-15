@@ -331,7 +331,7 @@
     "bench.building": "Compilation de {game}…",
     "bench.built": "{game} · compilé il y a {minutes} min",
     "bench.cannot_build": "{game} n'est pas compilé, et ce dossier n'a pas de script de compilation.",
-    "bench.intro": "Les jeux du réseau officiel, joués ici sur un monde à eux. Enregistre les sources d'un mod pendant que just mod-dev tourne : le jeu prend la nouvelle version aussitôt. Un pack de contenu s'ouvre à chaque fois sur un nouveau monde, avec ses derniers mods compilés, en Créatif au bord de son gouffre. Véhicules ouvre un terrain plat avec tous les véhicules du jeu, prêts à partir.",
+    "bench.intro": "Les jeux du réseau officiel, joués ici sur un monde à eux. Enregistre les sources d'un mod pendant que just mod-dev tourne : le jeu prend la nouvelle version aussitôt. Un pack de contenu s'ouvre à chaque fois sur un nouveau monde, avec ses derniers mods compilés, en Créatif au bord de son gouffre. Véhicules ouvre un nouveau monde, avec sa Lune et ses planètes, où tous les véhicules du jeu attendent au point d'apparition, prêts à partir, un panneau à leur nom devant eux.",
     "bench.leave": "Quitter le banc",
     "bench.network": "Réseau officiel",
     "bench.none": "Aucun jeu du réseau officiel ni pack de contenu dans ce dossier.",
