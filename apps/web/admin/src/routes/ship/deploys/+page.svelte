@@ -18,6 +18,7 @@
 	} from '#lib/api/releases.ts';
 	import type { WorkflowRun } from '#lib/api/machine.ts';
 	import { ask } from '#lib/confirm.ts';
+	import { askDeploy } from '#lib/deploy.ts';
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import Time from '#lib/components/Time.svelte';
 	import { fullTime, plural, sinceNow } from '#lib/format.ts';
@@ -81,13 +82,7 @@
 			toast.error('Not now', { description: deployBlocked });
 			return;
 		}
-		const behind = chain?.hub.behind;
-		const ok = await ask({
-			title: 'Deploy main?',
-			description: `The machine fetches main${behind ? ` (${plural(behind, 'commit')} ahead)` : ''}, builds the images while the server stays open, then stops every world (they save, players are disconnected), restarts the hub and checks it answers. It takes about ten minutes, of which the server is closed a few seconds; when main changes only the game's server, nothing stops and the next worlds start on the new version. If the new hub does not answer, it goes back by itself.${upToDate ? ' The hub already runs main: nothing will be rebuilt.' : ''}`,
-			confirmLabel: 'Deploy main',
-			run: () => releasesApi.deploy()
-		});
+		const ok = await askDeploy({ behind: chain?.hub.behind, upToDate });
 		if (ok) {
 			toast.success('Deploying main.', { description: 'The steps show here as they go.' });
 			await load();
