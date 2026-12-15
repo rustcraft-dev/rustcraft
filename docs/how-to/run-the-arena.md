@@ -10,6 +10,8 @@ it: its instincts first (it fights, flees, swims and eats by itself):
 - `arena_a_first_pickaxe_from_an_islet`: the same from the sandy islet out at sea the bench of
   /claude starts from (seed 20261214), no tree within a hundred blocks: the sea crossed, its
   Drowners lived through;
+- `arena_a_stone_pickaxe_from_an_islet`: from the same islet, the pickaxe of the tier over the
+  first (stone to mine, a table, sticks), within a day;
 - `arena_a_field_from_nothing`: a crop farmed from nothing (a hoe, seeds, a field tilled,
   planted, waited for and reaped), within two days;
 - `arena_a_diamond_from_nothing`: a diamond, within four days;

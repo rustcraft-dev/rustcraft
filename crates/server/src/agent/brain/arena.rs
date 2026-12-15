@@ -47,12 +47,15 @@ struct Summary {
     done: usize,
     steps: usize,
     last: String,
+    /// Where the body started, and where it ended.
+    from: IVec3,
+    to: IVec3,
 }
 
 impl Summary {
     fn print(&self) {
         println!(
-            "ARENA {}: {} in {} ticks ({:.1} days), {} deaths, food {}, health {}, steps {}/{}, last: {}",
+            "ARENA {}: {} in {} ticks ({:.1} days), {} deaths, food {}, health {}, steps {}/{}, from {} {} {} to {} {} {} ({:.0} blocks across), last: {}",
             self.name,
             if self.reached { "reached" } else { "not reached" },
             self.ticks,
@@ -62,6 +65,13 @@ impl Summary {
             self.health,
             self.done,
             self.steps,
+            self.from.x,
+            self.from.y,
+            self.from.z,
+            self.to.x,
+            self.to.y,
+            self.to.z,
+            (self.to - self.from).with_y(0).as_vec3().length(),
             self.last,
         );
     }
@@ -145,6 +155,7 @@ fn challenge_at(
     most: u64,
 ) -> (Summary, End) {
     let (mut app, id) = arena_at(start, difficulty, time);
+    let from = super::skills::feet_cell(&app.world().resource::<ServerWorldMap>().players[&id]);
     let board = SharedBoard::default();
     let pursue = Pursue::new(goal, board.clone());
     let mut brain = Brain::default();
@@ -175,6 +186,11 @@ fn challenge_at(
         }
         was_dead = dead;
     });
+    // read before the board is locked: the progress of the goal locks it too
+    let last = brain
+        .current_progress()
+        .or_else(|| brain.last().map(|ended| ended.told.clone()))
+        .unwrap_or_default();
     let world_map = app.world().resource::<ServerWorldMap>();
     let player = &world_map.players[&id];
     let board = lock(&board);
@@ -187,10 +203,9 @@ fn challenge_at(
         health: player.health,
         done: board.done.len(),
         steps: board.done.len() + board.steps.len(),
-        last: brain
-            .current_progress()
-            .or_else(|| brain.last().map(|ended| ended.told.clone()))
-            .unwrap_or_default(),
+        from,
+        to: super::skills::feet_cell(player),
+        last,
     };
     summary.print();
     (summary, end)
@@ -301,4 +316,35 @@ fn arena_a_field_from_nothing() {
         DAY_DURATION_IN_TICKS * 2,
     );
     assert!(summary.reached, "no harvest");
+}
+
+/// The request of the bench of /claude: a pickaxe made of stone, the tier over the first, from
+/// the islet out at sea.
+#[test]
+#[ignore = "arena: run by `just arena`"]
+fn arena_a_stone_pickaxe_from_an_islet() {
+    let tier = |item: &shared::world::ItemId| item.tool().map(|tool| tool.tier.mining_level());
+    let pickaxes: Vec<shared::world::ItemId> = shared::world::ItemId::all()
+        .filter(|item| {
+            item.tool()
+                .is_some_and(|tool| tool.kind == shared::world::ToolKind::Pickaxe)
+        })
+        .collect();
+    let first = pickaxes.iter().filter_map(tier).min().expect("a pickaxe");
+    let pickaxe = *pickaxes
+        .iter()
+        .filter(|item| tier(item) > Some(first))
+        .min_by_key(|item| tier(item))
+        .expect("a pickaxe over the first");
+    let (summary, _) = challenge_at(
+        "stone-pickaxe-islet",
+        Start::Islet,
+        Goal::Have {
+            item: pickaxe,
+            count: 1,
+        },
+        (Difficulty::Normal, NOON),
+        DAY_DURATION_IN_TICKS,
+    );
+    assert!(summary.reached, "no pickaxe");
 }
