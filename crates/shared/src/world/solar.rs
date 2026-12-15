@@ -285,7 +285,7 @@ impl Planet {
     }
 
     /// The height over which one leaves its sheets for space.
-    fn ceiling(&self, sheets: &Sheets) -> f32 {
+    pub(crate) fn ceiling(&self, sheets: &Sheets) -> f32 {
         sheets.top as f32 - SHEETS_SLACK - HYSTERESIS
     }
 
@@ -375,8 +375,9 @@ impl Belt {
     }
 }
 
-/// Which frame a point of the map lies in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// Which frame a point of the map lies in. Sent with the path of a far shot of the portal gun
+/// (`portal_far::FarLeg`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Frame {
     Earth,
     Space,
@@ -922,19 +923,19 @@ impl Solar {
 
     /// The height of the map under which one leaves the open space of the Earth for that of the
     /// sun.
-    fn lowest(&self) -> f32 {
+    pub(crate) fn lowest(&self) -> f32 {
         self.floor as f32 + 0.5 * FLOOR_MARGIN
     }
 
     /// Whether `place` is in the open space of the Earth of a system with a sun, `margin` from its
     /// edge.
-    fn in_bubble(&self, sun: &Sun, place: Vec3, margin: f32) -> bool {
+    pub(crate) fn in_bubble(&self, sun: &Sun, place: Vec3, margin: f32) -> bool {
         place.distance(self.centre) < sun.bubble - margin && place.y > self.lowest() + margin
     }
 
     /// The distance from the middle of the Earth at which its frame ends: a round one's, the
     /// farthest, over the middle of a sheet.
-    fn shell(&self) -> f32 {
+    pub(crate) fn shell(&self) -> f32 {
         if let Some(land) = &self.land {
             return widest(land, self.earth, self.ceiling as f32);
         }
@@ -1084,7 +1085,7 @@ impl Solar {
 
     /// The point of the world at `out` from the middle of the Earth, in the axes of its ground,
     /// and how its axes lie there; none over its ceiling.
-    fn over_the_earth(&self, out: Vec3, anchor: IVec2) -> Option<(Vec3, Quat)> {
+    pub(crate) fn over_the_earth(&self, out: Vec3, anchor: IVec2) -> Option<(Vec3, Quat)> {
         if let Some(land) = &self.land {
             let to = off_ball(land, self.earth, out);
             let turn = on_ball(land, self.earth, to).1;
@@ -1176,7 +1177,7 @@ impl Solar {
     }
 
     /// The point of the map of `frame` that is at `place` in space, and how its axes lie there.
-    fn back_to(&self, frame: Frame, place: Vec3, time: f64) -> (Vec3, Quat) {
+    pub(crate) fn back_to(&self, frame: Frame, place: Vec3, time: f64) -> (Vec3, Quat) {
         let of_sheets = |sheets: &Sheets, radius: f32, turned: Quat, out: Vec3| {
             let at = off_ball(sheets, radius, turned.inverse() * out);
             (at, turned * on_ball(sheets, radius, at).1)

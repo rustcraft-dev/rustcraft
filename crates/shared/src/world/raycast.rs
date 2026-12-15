@@ -309,6 +309,28 @@ fn entry_face(axis: usize, step: i32) -> Option<FaceDirection> {
     })
 }
 
+/// Whether a ray from `origin` along `direction`, which entered `voxel` through `entered_by`, hits
+/// `block` there as the portal gun's does (`raycast_far`): what a player cannot walk through.
+/// For the far shot (`portal_far`), which walks the voxels itself.
+pub(crate) fn colliding_hit(
+    block: BlockData,
+    voxel: IVec3,
+    entered_by: FaceDirection,
+    origin: Vec3,
+    direction: Vec3,
+) -> Option<RaycastResponse> {
+    let inv_dir = 1. / direction;
+    hit_block(
+        block,
+        voxel,
+        entered_by,
+        Stop::Colliding,
+        origin,
+        direction,
+        inv_dir,
+    )
+}
+
 /// Whether the ray, which entered `voxel` through `entered_by`, hits the interaction box of
 /// the `block` it holds, as `stop` says: a whole block for the source of a liquid, nothing for
 /// a block that does not collide.

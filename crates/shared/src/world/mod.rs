@@ -44,6 +44,7 @@ pub mod palette;
 pub mod pearl;
 pub mod photos;
 pub mod portal;
+pub mod portal_far;
 pub mod power;
 pub mod rails;
 pub mod raycast;
