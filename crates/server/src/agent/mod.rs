@@ -1444,8 +1444,8 @@ fn start_script(
         _ => return Err("give the `source` of a script, or the name of a `skill`".into()),
     };
     script::check(&source)?;
-    let inspector = thread.is_some_and(|id| bridge.threads.is_inspector(id));
-    let tools = mcp::tools_of(thread, inspector)
+    let kit = thread.and_then(|id| bridge.threads.kit_of(id));
+    let tools = mcp::tools_of(thread, kit.unwrap_or(mcp::Kit::Builder))
         .iter()
         .filter_map(|tool| tool["name"].as_str().map(str::to_string))
         .collect();
@@ -1808,10 +1808,12 @@ fn direct(bridge: &mut AgentBridge, request: Request, player: &str, world: &str)
                     true => format!("{task}\n{}", guide::agent_body(role)),
                     false => task,
                 };
-                let started =
-                    bridge
-                        .threads
-                        .start_agent(&title, &task, resume, &link.desk(player, world));
+                let started = bridge.threads.start_agent(
+                    (&title, &task),
+                    body,
+                    resume,
+                    &link.desk(player, world),
+                );
                 started.and_then(|agent| {
                     let mut answer = json!({ "agent": agent });
                     if body {

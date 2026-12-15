@@ -1,9 +1,11 @@
 //! The bridge as an MCP server (the Model Context Protocol, over its Streamable HTTP transport):
 //! the JSON-RPC messages POSTed to `/mcp` with the token give an MCP client, such as the Claude
 //! Code that `/claude` runs (`super::claude`), the requests of the bridge as tools. A thread of
-//! `/claude` POSTs to a path of its own, `/mcp/<id>`: Claude has the tools that direct its agents
-//! there, and not those that do their work. Each request is answered in the body of its POST; the
-//! bridge sends nothing of its own (no `GET` stream, no session id), which the transport allows.
+//! `/claude` POSTs to a path of its own, `/mcp/<id>`, with the kit of its part after it (`Kit`):
+//! Claude has the tools that direct its agents there, and not those that do their work; an agent
+//! without a body none of the `body_` tools; an inspector those that look. Each request is
+//! answered in the body of its POST; the bridge sends nothing of its own (no `GET` stream, no
+//! session id), which the transport allows.
 
 use serde_json::{json, Map, Value};
 use shared::claude::{ThreadId, MAIN_THREAD};
@@ -38,13 +40,14 @@ pub enum Rpc {
     Call { id: Value, request: Request },
 }
 
-/// Reads the JSON-RPC message of `body`, from the thread `thread` of `/claude`, if any.
+/// Reads the JSON-RPC message of `body`, from the thread `thread` of `/claude`, if any, which has
+/// the tools of its part (`Kit::of_thread`).
 pub fn read(body: &[u8], thread: Option<ThreadId>) -> Rpc {
-    read_as(body, thread, false)
+    read_as(body, thread, thread.map_or(Kit::Body, Kit::of_thread))
 }
 
-/// `read`, from an inspector when `inspector`: it has `inspector_tools` only.
-pub fn read_as(body: &[u8], thread: Option<ThreadId>, inspector: bool) -> Rpc {
+/// `read`, from a thread served the tools of `kit` (`tools_of`).
+pub fn read_as(body: &[u8], thread: Option<ThreadId>, kit: Kit) -> Rpc {
     let message: Value = match serde_json::from_slice(body) {
         Ok(message) => message,
         Err(err) => return Rpc::Answer(rpc_error(Value::Null, -32700, format!("not JSON: {err}"))),
@@ -71,10 +74,10 @@ pub fn read_as(body: &[u8], thread: Option<ThreadId>, inspector: bool) -> Rpc {
         }
         "ping" => Rpc::Answer(result(id, json!({}))),
         "tools/list" => {
-            let tools = tools_of(thread, inspector);
+            let tools = tools_of(thread, kit);
             Rpc::Answer(result(id, json!({ "tools": tools })))
         }
-        "tools/call" => call(id, params, tools_of(thread, inspector)),
+        "tools/call" => call(id, params, tools_of(thread, kit)),
         method => Rpc::Answer(rpc_error(id, -32601, format!("no method {method}"))),
     }
 }
@@ -152,57 +155,113 @@ fn no_arguments() -> Value {
 /// Claude hands them.
 pub const WORK: [&str; 6] = ["build", "terraform", "path", "scatter", "furnish", "act"];
 
-/// The tools of the thread `thread` of `/claude`: those that act in the world, but for Claude,
-/// who directs, the tools of the agents instead of their work. Without a thread, for an agent
-/// the player runs, those that act in the world.
+/// The tools an inspector reads with: the pictures of the box, and the blocks of a spot. It is
+/// given the box and the place in its message, so needs no `here` nor `search`.
+const INSPECTOR_READS: [&str; 5] = ["look_box", "look", "blocks", "terrain", "find"];
+
+/// The tools a thread of `/claude` is served, which its part needs: the path of its endpoint
+/// tells it (`suffix`), and the bridge refuses a call of any other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kit {
+    /// Claude: it directs the agents, and leaves them the work.
+    Claude,
+    /// An agent without a body: the tools of the work, none of the bodies.
+    Builder,
+    /// An agent with a Claude player of its own: the work, and the `body_` tools.
+    Body,
+    /// An inspector: it looks, and writes to the agent it inspects.
+    Inspector,
+}
+
+impl Kit {
+    /// The kit the path of a thread names when nothing follows its id: Claude for Claude, the
+    /// whole kit of an agent for the others.
+    pub fn of_thread(thread: ThreadId) -> Self {
+        match thread {
+            MAIN_THREAD => Self::Claude,
+            _ => Self::Body,
+        }
+    }
+
+    /// What follows the id of a thread in the path of its endpoint, `/mcp/3/build`.
+    pub fn suffix(self) -> &'static str {
+        match self {
+            Self::Claude | Self::Body => "",
+            Self::Builder => "/build",
+            Self::Inspector => "/inspect",
+        }
+    }
+
+    /// The kit of the thread `thread` whose path has `suffix` after its id: none for a path the
+    /// bridge never writes.
+    pub fn of_path(thread: ThreadId, suffix: &str) -> Option<Self> {
+        let kits = [Self::Claude, Self::Builder, Self::Body, Self::Inspector];
+        let claude = |kit: &Self| *kit == Self::Claude;
+        kits.into_iter()
+            .filter(|kit| claude(kit) == (thread == MAIN_THREAD))
+            .find(|kit| kit.suffix() == suffix)
+    }
+}
+
+/// The tools of the thread `thread` of `/claude`, as its part's kit would have them
+/// (`Kit::of_thread`); without a thread, for an agent the player runs, those that act in the
+/// world.
 pub fn tools(thread: Option<ThreadId>) -> Vec<Value> {
+    tools_of(thread, thread.map_or(Kit::Body, Kit::of_thread))
+}
+
+/// The tools of the thread `thread`, served the kit `kit`: those that act in the world, but for
+/// Claude, who directs, the tools of the agents instead of their work. Without a thread, for an agent the player runs, those that act in the world,
+/// whatever `kit`.
+pub fn tools_of(thread: Option<ThreadId>, kit: Kit) -> Vec<Value> {
     let mut tools = world_tools();
-    if thread.is_some() {
-        tools.push(teleport_tool());
-    }
-    // the bodies are played by Claude, who talks with the player, and by the agents it gives
-    // a body of their own
-    match thread {
-        Some(MAIN_THREAD) => {
-            tools.extend(super::body::tools());
-            tools.extend(super::brain::goal::tools(false));
-        }
-        Some(_) => {
-            tools.extend(super::body::agent_tools());
-            tools.extend(super::brain::goal::tools(true));
-        }
-        None => {}
-    }
-    if thread.is_some() {
-        tools.push(super::body::team_board_tool());
-        tools.push(super::propose::tool(shape()));
-    }
-    // those who work in the world write scripts of their work; Claude hands it to them
-    if thread != Some(MAIN_THREAD) {
+    if thread.is_none() {
         tools.extend(super::script::tools());
         tools.extend(super::skills::tools());
+        return tools;
     }
-    if thread == Some(MAIN_THREAD) {
+    if kit == Kit::Inspector {
+        return inspector_tools();
+    }
+    tools.push(teleport_tool());
+    let claude = kit == Kit::Claude;
+    // the bodies are played by Claude, who talks with the player, and by the agents it gives
+    // a body of their own
+    match kit {
+        Kit::Claude => {
+            tools.extend(super::body::tools());
+            tools.extend(super::brain::goal::tools(false));
+            tools.push(super::body::team_board_tool());
+        }
+        Kit::Body => {
+            tools.extend(super::body::agent_tools());
+            tools.extend(super::brain::goal::tools(true));
+            tools.push(super::body::team_board_tool());
+        }
+        Kit::Builder | Kit::Inspector => {}
+    }
+    tools.push(super::propose::tool(shape()));
+    if claude {
+        // Claude hands the work over
         tools.retain(|tool| !WORK.iter().any(|work| tool["name"] == *work));
         tools.extend(agent_tools());
         tools.push(remember_tool());
         tools.push(super::plan::tool());
+    } else {
+        // those who work in the world write scripts of their work
+        tools.extend(super::script::tools());
+        tools.extend(super::skills::tools());
     }
     tools
 }
 
-/// The tools of the thread `thread`, an inspector when `inspector`.
-pub fn tools_of(thread: Option<ThreadId>, inspector: bool) -> Vec<Value> {
-    match (thread, inspector) {
-        (Some(_), true) => inspector_tools(),
-        _ => tools(thread),
-    }
-}
-
-/// The tools of an inspector: those that read, and `tell_agent` to the agent it inspects. None
-/// changes the world.
+/// The tools of an inspector: those it reads with (`INSPECTOR_READS`), and `tell_agent` to the
+/// agent it inspects. None changes the world.
 pub fn inspector_tools() -> Vec<Value> {
-    let mut tools = reading_tools();
+    let mut tools: Vec<Value> = reading_tools()
+        .into_iter()
+        .filter(|tool| INSPECTOR_READS.iter().any(|name| tool["name"] == *name))
+        .collect();
     tools.extend(
         agent_tools()
             .into_iter()

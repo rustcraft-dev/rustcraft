@@ -378,6 +378,13 @@ fn the_call_of_a_tool_is_the_request_of_the_same_name() {
     );
 }
 
+/// The names of the tools the thread `thread` is served with the kit `kit`.
+fn tool_names(thread: Option<u32>, kit: super::mcp::Kit) -> Vec<String> {
+    let tools = super::mcp::tools_of(thread, kit);
+    let names = tools.iter().filter_map(|tool| tool["name"].as_str());
+    names.map(str::to_string).collect()
+}
+
 #[test]
 fn claude_directs_its_agents_and_leaves_them_the_work() {
     use super::mcp::{read, tools, Rpc};
@@ -426,10 +433,69 @@ fn claude_directs_its_agents_and_leaves_them_the_work() {
     assert!(matches!(read(build, Some(MAIN_THREAD)), Rpc::Answer(_)));
 }
 
+/// The bugs caught: an agent without a body was served the tools of the bodies (thousands of
+/// tokens at each of its turns) or could call them; one with a body lost them.
+#[test]
+fn a_builder_without_a_body_has_no_body_tools_and_one_with_a_body_has_them() {
+    use super::mcp::{read_as, Kit, Rpc, WORK};
+    let builder = tool_names(Some(1), Kit::Builder);
+    let body = tool_names(Some(1), Kit::Body);
+    let of_bodies: Vec<String> = super::body::agent_tools()
+        .iter()
+        .chain(&super::brain::goal::tools(true))
+        .chain([&super::body::team_board_tool()])
+        .filter_map(|tool| tool["name"].as_str().map(str::to_string))
+        .collect();
+    assert!(!of_bodies.is_empty());
+    for name in &of_bodies {
+        assert!(!builder.contains(name), "{name} served to a builder");
+        assert!(body.contains(name), "{name} not served to a body");
+    }
+    for work in WORK {
+        assert!(builder.iter().any(|name| name == work), "{work}");
+    }
+    // the rest is the same: a builder is a body less its body
+    let rest: Vec<&String> = body
+        .iter()
+        .filter(|name| !of_bodies.contains(name))
+        .collect();
+    assert_eq!(rest, builder.iter().collect::<Vec<_>>());
+    // a builder is refused the tool itself; a body has it (and reads its arguments)
+    let state = br#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"body_state","arguments":{"body":"self"}}}"#;
+    let no_tool = |rpc: Rpc| matches!(rpc, Rpc::Answer(answer) if answer["error"]["code"].is_i64());
+    assert!(no_tool(read_as(state, Some(1), Kit::Builder)));
+    assert!(!no_tool(read_as(state, Some(1), Kit::Body)));
+}
+
+/// The bugs caught: a path written for a kit was read as another's, or a kit was given to a
+/// thread whose part it is not (an inspector's for Claude, Claude's for an agent).
+#[test]
+fn the_path_of_a_thread_names_its_kit_and_no_other() {
+    use super::mcp::Kit;
+    use shared::claude::MAIN_THREAD;
+    let kits = [Kit::Claude, Kit::Builder, Kit::Body, Kit::Inspector];
+    for kit in kits {
+        let claude = kit == Kit::Claude;
+        let thread = if claude { MAIN_THREAD } else { 3 };
+        assert_eq!(Kit::of_path(thread, kit.suffix()), Some(kit), "{kit:?}");
+        let other = if claude { 3 } else { MAIN_THREAD };
+        assert_ne!(Kit::of_path(other, kit.suffix()), Some(kit), "{kit:?}");
+    }
+    assert_eq!(Kit::of_path(3, "/nothing"), None);
+}
+
 #[test]
 fn the_call_of_a_tool_comes_with_the_thread_of_its_path() {
-    let here = br#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"here"}}"#;
-    for (path, thread) in [("/mcp", None), ("/mcp/0", Some(0)), ("/mcp/12", Some(12))] {
+    // a tool every kit has, the inspector's too
+    let here = br#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"blocks","arguments":{"min":[0,0,0],"max":[1,1,1]}}}"#;
+    let paths = [
+        ("/mcp", None),
+        ("/mcp/0", Some(0)),
+        ("/mcp/12", Some(12)),
+        ("/mcp/12/build", Some(12)),
+        ("/mcp/12/inspect", Some(12)),
+    ];
+    for (path, thread) in paths {
         let (calls, received) = mpsc::channel::<Call>();
         let server = std::thread::spawn(move || {
             let call = received.recv().unwrap();
@@ -444,7 +510,14 @@ fn the_call_of_a_tool_comes_with_the_thread_of_its_path() {
         assert_eq!(server.join().unwrap(), thread, "{path}");
     }
     let (calls, _received) = mpsc::channel::<Call>();
-    for path in ["/mcp/", "/mcp/x", "/mcpx", "/mcp/-1"] {
+    for path in [
+        "/mcp/",
+        "/mcp/x",
+        "/mcpx",
+        "/mcp/-1",
+        "/mcp/0/build",
+        "/mcp/3/x",
+    ] {
         let head = Head {
             path: path.into(),
             ..post_mcp()
@@ -1840,7 +1913,7 @@ mod inspection {
     /// send corrections without end.
     #[test]
     fn the_inspector_only_reads_and_corrects_its_agent_at_most_twice() {
-        let tools = mcp::tools_of(Some(2), true);
+        let tools = mcp::tools_of(Some(2), mcp::Kit::Inspector);
         let names: Vec<&str> = tools
             .iter()
             .filter_map(|tool| tool["name"].as_str())
@@ -1851,6 +1924,7 @@ mod inspection {
         {
             assert!(!names.contains(acting), "{acting} in {names:?}");
         }
+        assert!(!names.iter().any(|name| name.starts_with("body_")));
         assert!(names.contains(&"look") && names.contains(&"tell_agent"));
 
         let mut desk = open(tempfile::tempdir().unwrap(), "a tower and a wall");
@@ -1897,6 +1971,41 @@ mod inspection {
         assert_eq!(threads(&desk).inspector_of(builder), Some(inspector));
         assert_eq!(threads(&desk).inspector_of(other), None);
         assert!(!threads(&desk).is_inspector(MAIN_THREAD));
+    }
+
+    /// The url of the MCP server in the configuration of the thread `id`.
+    fn url_of(desk: &Desk, id: ThreadId) -> String {
+        let file = super::super::threads::mcp_config_of(
+            &desk.folder().join("game").join(super::super::AGENT_DIR),
+            id,
+        );
+        let config: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        config["mcpServers"][mcp::SERVER_NAME]["url"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    }
+
+    /// The bug caught: an agent started without a body was still served the tools of the
+    /// bodies, or one with a body lost them, or an inspector could act.
+    #[test]
+    fn an_agent_started_without_a_body_is_given_the_builders_path() {
+        let mut desk = open(tempfile::tempdir().unwrap(), "a wall, and gather wood");
+        let builder = desk.start_agent();
+        assert!(
+            url_of(&desk, builder).ends_with(&format!("/{builder}{}", mcp::Kit::Builder.suffix()))
+        );
+        let started = desk.done(
+            MAIN_THREAD,
+            json!({ "op": "start_agent", "title": "Wood", "task": "gather wood", "body": true }),
+        );
+        let body: ThreadId = serde_json::from_value(started["agent"].clone()).unwrap();
+        assert!(url_of(&desk, body).ends_with(&format!("/{body}{}", mcp::Kit::Body.suffix())));
+        assert_eq!(threads(&desk).kit_of(body), Some(mcp::Kit::Body));
+        let (_, inspector) = built_and_inspected(&mut desk);
+        assert!(url_of(&desk, inspector).ends_with(mcp::Kit::Inspector.suffix()));
+        assert_eq!(threads(&desk).kit_of(MAIN_THREAD), Some(mcp::Kit::Claude));
     }
 }
 

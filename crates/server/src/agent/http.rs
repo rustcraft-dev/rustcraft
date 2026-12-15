@@ -30,11 +30,9 @@ const IDLE: Duration = Duration::from_secs(120);
 /// proposal minutes (`script::MAX_SECONDS`, `propose::PROPOSAL_WAIT`).
 pub const ANSWER_TIMEOUT: Duration = Duration::from_secs(300);
 
-/// The path of the MCP endpoint; that of a thread of `/claude` has its id after it, `/mcp/2`.
+/// The path of the MCP endpoint; that of a thread of `/claude` has its id after it, `/mcp/2`,
+/// and the kit of its part after that, `/mcp/3/build` (`mcp::Kit::suffix`).
 pub const MCP_PATH: &str = "/mcp";
-/// What follows the id of a thread in the path of an inspector, `/mcp/3/inspect`: it has the
-/// tools that read, and none that act (`mcp::inspector_tools`).
-pub const INSPECTOR_PATH: &str = "/inspect";
 
 /// A request handed to the server's systems, with where to send the answer.
 pub struct Call {
@@ -208,10 +206,11 @@ pub fn answer(head: &Head, body: &[u8], token: &str, calls: &Sender<Call>) -> (u
     let rest = path
         .strip_prefix(MCP_PATH)
         .and_then(|rest| rest.strip_prefix('/'));
-    let inspector = rest.is_some_and(|rest| rest.ends_with(INSPECTOR_PATH));
-    let thread = rest
-        .map(|rest| rest.strip_suffix(INSPECTOR_PATH).unwrap_or(rest))
-        .and_then(|id| id.parse::<ThreadId>().ok());
+    let thread = rest.and_then(|rest| {
+        let (id, kit) = rest.find('/').map_or((rest, ""), |at| rest.split_at(at));
+        let id = id.parse::<ThreadId>().ok()?;
+        Some((id, mcp::Kit::of_path(id, kit)?))
+    });
     let is_mcp = path == MCP_PATH || thread.is_some();
     if !is_mcp && path != "/" {
         return (404, error("the bridge answers on / and /mcp only"));
@@ -227,7 +226,8 @@ pub fn answer(head: &Head, body: &[u8], token: &str, calls: &Sender<Call>) -> (u
         return (401, error("wrong token: read it in agent/session.json"));
     }
     if is_mcp {
-        return match mcp::read_as(body, thread, inspector) {
+        let (thread, kit) = (thread.map(|(id, _)| id), thread.map(|(_, kit)| kit));
+        return match mcp::read_as(body, thread, kit.unwrap_or(mcp::Kit::Body)) {
             Rpc::Nothing => (202, Value::Null),
             Rpc::Answer(value) => (200, value),
             Rpc::Call { id, request } => {

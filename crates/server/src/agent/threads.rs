@@ -19,6 +19,7 @@ use shared::claude::{
 
 use super::activity::Place;
 use super::claude::{answer_detail, call_detail, Event, Failure, Launch, Talk, NAME};
+use super::mcp::Kit;
 use super::memory::{self, Interrupted, Section, Store};
 use super::roles::{Role, Settings};
 use super::trace::{self, Trace, TraceLog};
@@ -89,12 +90,10 @@ pub fn mcp_config_of(dir: &Path, id: ThreadId) -> PathBuf {
 }
 
 impl Desk<'_> {
-    fn write_mcp_config(&self, id: ThreadId, role: Role) -> std::io::Result<()> {
-        let part = match role {
-            Role::Inspector => http::INSPECTOR_PATH,
-            Role::Claude | Role::Agent => "",
-        };
-        let url = format!("{}{}/{id}{part}", self.url, http::MCP_PATH);
+    /// Writes the MCP configuration of the thread `id`: the bridge, at the path of the kit
+    /// `kit`, which serves it the tools of its part only.
+    fn write_mcp_config(&self, id: ThreadId, kit: Kit) -> std::io::Result<()> {
+        let url = format!("{}{}/{id}{}", self.url, http::MCP_PATH, kit.suffix());
         let config = super::mcp_config(&url, self.token).to_string();
         super::write_private(&mcp_config_of(self.dir, id), &config)
     }
@@ -142,8 +141,9 @@ struct Thread {
     anchor: Option<Anchor>,
     /// What its edits laid in the world.
     built: Built,
-    /// The part it plays.
+    /// The part it plays, and the tools it is served for it.
     role: Role,
+    kit: Kit,
     /// The task it was given, for an agent.
     task: String,
     /// For an agent: the inspector of its work, once one started.
@@ -182,6 +182,15 @@ impl Built {
                 None => (a, b),
             });
         }
+    }
+}
+
+/// The part a thread served `kit` plays.
+fn role_of(kit: Kit) -> Role {
+    match kit {
+        Kit::Claude => Role::Claude,
+        Kit::Builder | Kit::Body => Role::Agent,
+        Kit::Inspector => Role::Inspector,
     }
 }
 
@@ -305,12 +314,13 @@ impl Threads {
 
     fn add(
         &mut self,
-        (title, role): (String, Role),
+        (title, kit): (String, Kit),
         system: String,
         session: Option<String>,
         desk: &Desk,
     ) -> ThreadId {
         let id = self.threads.len() as ThreadId;
+        let role = role_of(kit);
         let head = ThreadHead {
             id,
             title,
@@ -335,6 +345,7 @@ impl Threads {
             anchor: None,
             built: Built::default(),
             role,
+            kit,
             task: String::new(),
             inspector: None,
             corrections: 0,
@@ -357,7 +368,7 @@ impl Threads {
             return Ok(());
         };
         let sent = desk
-            .write_mcp_config(id, thread.role)
+            .write_mcp_config(id, thread.kit)
             .map_err(Failure::from)
             .and_then(|()| thread.talk.say(message));
         match &sent {
@@ -418,7 +429,7 @@ impl Threads {
                         .to_string(),
                 );
             }
-            self.add((NAME.to_string(), Role::Claude), system, session, desk);
+            self.add((NAME.to_string(), Kit::Claude), system, session, desk);
         }
         self.tell(MAIN_THREAD, ThreadLine::Asked(message.to_string()));
         self.threads[MAIN_THREAD as usize].keep_asked(message);
@@ -494,13 +505,14 @@ impl Threads {
         })
     }
 
-    /// Starts an agent on `task`, named `title`: its id. With `resume`, it is the agent of that
-    /// title that the closing of the world interrupted, which goes on in its conversation, told
-    /// `task` if any.
+    /// Starts an agent on `task`, named `title`: its id. With `body`, it plays a body of its own
+    /// and is served the `body_` tools; without, the tools of the work only. With `resume`, it
+    /// is the agent of that title that the closing of the world interrupted, which goes on in
+    /// its conversation, told `task` if any.
     pub fn start_agent(
         &mut self,
-        title: &str,
-        task: &str,
+        (title, task): (&str, &str),
+        body: bool,
         resume: bool,
         desk: &Desk,
     ) -> Result<ThreadId, String> {
@@ -523,7 +535,11 @@ impl Threads {
         let anchor = self.anchor(MAIN_THREAD).cloned();
         let system = guide::agent(desk.player, desk.world);
         let session = resumed.as_ref().and_then(|agent| agent.session.clone());
-        let id = self.add((title, Role::Agent), system, session.clone(), desk);
+        let kit = match body {
+            true => Kit::Body,
+            false => Kit::Builder,
+        };
+        let id = self.add((title, kit), system, session.clone(), desk);
         // what it was asked: its task, and what is asked anew
         let whole = match &resumed {
             Some(agent) if !task.is_empty() => format!("{}\n{task}", agent.task),
@@ -823,6 +839,11 @@ impl Threads {
             .is_some_and(|thread| thread.role == Role::Inspector)
     }
 
+    /// The tools the thread `id` is served, if there is one.
+    pub fn kit_of(&self, id: ThreadId) -> Option<Kit> {
+        Some(self.get(id)?.kit)
+    }
+
     /// The inspector of the work of the agent `id`, once one started.
     pub fn inspector_of(&self, id: ThreadId) -> Option<ThreadId> {
         self.get(id)?.inspector
@@ -865,7 +886,7 @@ impl Threads {
         );
         let anchor = agent.anchor.clone();
         let system = guide::inspector(desk.player, desk.world);
-        let inspector = self.add((title, Role::Inspector), system, None, desk);
+        let inspector = self.add((title, Kit::Inspector), system, None, desk);
         self.threads[id as usize].inspector = Some(inspector);
         let mut game = json!({ "here": anchor.as_ref().map(|anchor| anchor.here.clone()) });
         let remembered = desk.memory.map(Store::load).unwrap_or_default();
