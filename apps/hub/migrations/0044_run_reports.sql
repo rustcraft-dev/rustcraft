@@ -1,4 +1,4 @@
--- Telemetry of the runs (apps/hub/README.md, "Crash reports"): how each run of a game, and of a server
+-- Telemetry of the runs (hub/README.md, "Crash reports"): how each run of a game, and of a server
 -- of the hub, ended, with what tells why when it crashed. The crashes are kept 90 days, the runs
 -- that ended well 14 (`telemetry::retention`). The nightly backup leaves the data out.
 

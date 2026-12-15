@@ -1,4 +1,4 @@
--- The worlds an account keeps on the hub (`apps/hub/src/cloud`): one row per world, its archive in
+-- The worlds an account keeps on the hub (`hub/src/cloud`): one row per world, its archive in
 -- `--cloud-dir`, with the archive it replaced last kept as a backup. `revision` counts the
 -- uploads of the world: a game sends the one it last synced, and the hub refuses an upload made
 -- over another one (a conflict) instead of replacing it.
@@ -19,7 +19,7 @@ CREATE TABLE cloud_worlds (
     PRIMARY KEY (account_id, world_id)
 );
 
--- `account_web`: the cookie of the account pages of the site (`apps/hub/src/cloud/web.rs`).
+-- `account_web`: the cookie of the account pages of the site (`hub/src/cloud/web.rs`).
 ALTER TABLE sessions DROP CONSTRAINT sessions_kind_check;
 ALTER TABLE sessions ADD CONSTRAINT sessions_kind_check
     CHECK (kind IN ('game', 'admin_web', 'account_web'));

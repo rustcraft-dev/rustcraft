@@ -18,6 +18,10 @@
 # Refused as well, whatever the diff: a test named one by one in .config/nextest.toml (the smoke
 # profile's `test(=e2e::...)`) that is no `fn` of its module under crates/client/src/e2e/ any more.
 #
+# Refused as well: a migration of the hub (apps/hub/migrations/) that the diff deletes, or changes
+# into bytes it never had (restoring a past version passes). sqlx keeps the checksum of each
+# migration it applied and the hub refuses to start when one differs: a change goes in a new file.
+#
 # The rules on .rs files skip the comment lines (`//`, `///`, `//!`). A line that carries
 # `// hygiene: <reason>` passes. Exit status: 0 passes, 1 refused, 2 usage error.
 # tools/dev/test-hygiene-selftest.sh tests the rules.
@@ -143,6 +147,27 @@ dangling=$(
             fi
         done
 )
+# Each migration the diff changes must get back the bytes of one of its past versions (a
+# restoration); a deletion is refused.
+changed_migrations=$(
+    git diff --name-status -M "$base" -- apps/hub/migrations 2>/dev/null |
+        awk -F'\t' '$1 !~ /^A/ && $1 != "R100" { print $NF }' |
+        while IFS= read -r f; do
+            [ -f "$f" ] || { echo "$f"; continue; }
+            sum=$(git hash-object "$f")
+            # The blobs of the file in every commit that touched it, through its renames.
+            git log --follow --format='c %H' --name-only -- "$f" |
+                awk '$1 == "c" { c = $2; next } NF { print c ":" $0 }' |
+                while IFS= read -r spec; do git rev-parse --quiet --verify "$spec" 2>/dev/null; done |
+                grep -x "$sum" >/dev/null || echo "$f"
+        done
+)
+if [ -n "$changed_migrations" ]; then
+    printf '%s: an applied migration of the hub changed\n' $changed_migrations >&2
+    echo "test-hygiene: refused. Restore these migrations byte for byte; put a change in a new migration." >&2
+    exit 1
+fi
+
 if [ -n "$dangling" ]; then
     printf '%s\n' "$dangling" >&2
     echo "test-hygiene: refused. Follow the rename of these tests in .config/nextest.toml." >&2
