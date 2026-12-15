@@ -10,6 +10,12 @@
 //! thing of the world is put in the chart just before Bevy reads the transforms, and given back
 //! right after, so that nothing but the picture knows of it.
 //!
+//! A view through a portal into another round world, whose camera stands on another ball, draws
+//! that ball through a chart of its own, found where the camera stands (`WorldChart::twins`,
+//! `portal::elsewhere`): each chunk and body is drawn through the chart of the ball it lies on, the
+//! chunks by the slot of that chart in the shader (`tag_of`). A ball is seen by the cameras that
+//! stand on it alone, so that one chart per ball is one chart per view.
+//!
 //! A world that is not round has no chart: nothing here runs but the test of that.
 
 use std::sync::Arc;
@@ -40,6 +46,13 @@ const WIDE_STEP: i32 = 32;
 const FINE_STEP: i32 = 8;
 /// The sheets narrower than this have the fine one.
 const FINE_UNDER: i32 = 2048;
+
+/// How many charts of views into other worlds there may be beside that of the player's camera
+/// (`WorldChart::twins`).
+pub const TWIN_CHARTS: usize = 2;
+/// The charts the shader holds: the player's camera's, slot 0, then those of the views into other
+/// worlds.
+pub const CHART_SLOTS: usize = 1 + TWIN_CHARTS;
 
 /// What stands where its `Transform` says in the picture, on the ball or not: the sky, the
 /// cameras, the chunks, which have a way of their own (`OnBall`), and what is not in the world (the
@@ -117,23 +130,51 @@ impl Ball {
             scale: mean.w,
         }
     }
+}
 
-    /// The table as the shader reads it: a texel a node, a layer a face.
-    fn image(&self) -> Image {
-        let side = (self.cells + 1) as u32;
-        let data = self.nodes.iter().flat_map(|node| node.to_array());
-        Image::new(
-            Extent3d {
-                width: side,
-                height: side,
-                depth_or_array_layers: 6,
-            },
-            TextureDimension::D2,
-            data.flat_map(f32::to_le_bytes).collect(),
-            TextureFormat::Rgba32Float,
-            RenderAssetUsages::RENDER_WORLD,
-        )
+/// The tables of the balls of the charts, as the shader reads them: a texel a node, a layer a face,
+/// six layers a slot of chart (`CHART_SLOTS`), each as wide as the widest of them. A slot without
+/// a chart, before the last one with a chart, has its layers empty.
+fn tables(balls: &[Option<Arc<Ball>>]) -> Image {
+    let used = balls
+        .iter()
+        .rposition(Option::is_some)
+        .map_or(1, |last| last + 1);
+    let side = balls
+        .iter()
+        .flatten()
+        .map(|ball| ball.cells + 1)
+        .max()
+        .unwrap_or(1) as usize;
+    let mut data = vec![0u8; side * side * 6 * used * 16];
+    for (slot, ball) in balls.iter().enumerate().take(used) {
+        let Some(ball) = ball else {
+            continue;
+        };
+        let width = (ball.cells + 1) as usize;
+        for (index, node) in ball.nodes.iter().enumerate() {
+            let (layer, row, column) = (
+                index / (width * width),
+                index / width % width,
+                index % width,
+            );
+            let at = (((slot * 6 + layer) * side + row) * side + column) * 16;
+            for (i, value) in node.to_array().into_iter().enumerate() {
+                data[at + i * 4..at + i * 4 + 4].copy_from_slice(&value.to_le_bytes());
+            }
+        }
     }
+    Image::new(
+        Extent3d {
+            width: side as u32,
+            height: side as u32,
+            depth_or_array_layers: (6 * used) as u32,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba32Float,
+        RenderAssetUsages::RENDER_WORLD,
+    )
 }
 
 /// The chart of a camera over a round world.
@@ -260,10 +301,12 @@ impl Chart {
 }
 
 /// The chart of the camera of the world, if it is over a round one: how everything of the map is
-/// drawn. As of the frame before until the transforms are read (`bend_the_bodies`).
+/// drawn. As of the frame before until the transforms are read (`bend_the_bodies`). And those of
+/// the views through portals into other round worlds (`twins`), each over a ball of its own.
 #[derive(Resource, Default)]
 pub struct WorldChart {
     chart: Option<Chart>,
+    twins: [Option<Chart>; TWIN_CHARTS],
     balls: Vec<Arc<Ball>>,
     /// The way from the sheet of each face to the land the maps of the ground are painted on
     /// (`on_the_maps`).
@@ -304,6 +347,54 @@ impl WorldChart {
         chart.map_or(Seam::IDENTITY, |chart| self.maps[chart.face])
     }
 
+    /// The chart of the view into another world of slot `slot` (`CHART_SLOTS`, from 1).
+    pub fn twin(&self, slot: usize) -> Option<&Chart> {
+        self.twins.get(slot.checked_sub(1)?)?.as_ref()
+    }
+
+    /// Every chart, by its slot: the player's camera's in 0, then those of the views into other
+    /// worlds.
+    pub fn charts(&self) -> impl Iterator<Item = (usize, &Chart)> {
+        std::iter::once(&self.chart)
+            .chain(&self.twins)
+            .enumerate()
+            .filter_map(|(slot, chart)| Some((slot, chart.as_ref()?)))
+    }
+
+    /// The chart that draws what stands at `at`, and its slot: that of the ball it is on.
+    pub fn holding(&self, at: Vec3) -> Option<(usize, &Chart)> {
+        self.charts().find(|(_, chart)| chart.sheets().holds(at))
+    }
+
+    /// The table of the ball of `sheets`, made once.
+    fn ball_of(&mut self, globes: &Globes, sheets: Sheets) -> Arc<Ball> {
+        match self.balls.iter().find(|ball| ball.sheets == sheets) {
+            Some(ball) => ball.clone(),
+            None => {
+                // (of a world left, they would pile up)
+                self.balls
+                    .retain(|ball| globes.iter().any(|of| *of == ball.sheets));
+                self.balls.push(Arc::new(Ball::new(sheets)));
+                self.balls[self.balls.len() - 1].clone()
+            }
+        }
+    }
+
+    /// Looks from the cameras of the views into other worlds at `eyes`, over the round worlds
+    /// `globes`: each over a ball the camera of the world is not over gets a chart of its own.
+    pub fn look_from_twins(&mut self, globes: &Globes, eyes: [Option<Vec3>; TWIN_CHARTS]) {
+        for (slot, eye) in eyes.into_iter().enumerate() {
+            let here = eye.and_then(|eye| Some((eye, *globes.at(eye)?)));
+            let own = self.chart.as_ref().map(|chart| *chart.sheets());
+            self.twins[slot] = match here {
+                Some((eye, sheets)) if own != Some(sheets) => {
+                    Some(Chart::new(self.ball_of(globes, sheets), eye))
+                }
+                _ => None,
+            };
+        }
+    }
+
     /// Looks from `eye` over the round worlds `globes`.
     fn look(&mut self, globes: &Globes, eye: Option<Vec3>) {
         let here = eye.and_then(|eye| Some((eye, *globes.at(eye)?)));
@@ -314,19 +405,17 @@ impl WorldChart {
             }
             if globes.is_empty() {
                 self.balls.clear();
+                self.twins = default();
             }
             return;
         };
-        let ball = match self.balls.iter().find(|ball| ball.sheets == sheets) {
-            Some(ball) => ball.clone(),
-            None => {
-                // (of a world left, they would pile up)
-                self.balls
-                    .retain(|ball| globes.iter().any(|of| *of == ball.sheets));
-                self.balls.push(Arc::new(Ball::new(sheets)));
-                self.balls[self.balls.len() - 1].clone()
+        // a view into the world the camera comes to is no longer into another one
+        for twin in &mut self.twins {
+            if twin.as_ref().is_some_and(|twin| *twin.sheets() == sheets) {
+                *twin = None;
             }
-        };
+        }
+        let ball = self.ball_of(globes, sheets);
         let chart = Chart::new(ball, eye);
         let before = self
             .chart
@@ -440,6 +529,26 @@ pub fn way(seam: &Seam) -> Vec4 {
 }
 
 impl ChartShading {
+    /// That of the chart `chart` of the slot `slot` of `now`: the player's camera's, which the
+    /// chunks of the ball of the player dissolve by (`join`) and the maps of the ground are around,
+    /// or another, which neither concern.
+    fn of_slot(
+        now: &WorldChart,
+        slot: usize,
+        chart: &Chart,
+        before: Option<ChartAt>,
+        join: Join,
+    ) -> Self {
+        if slot == 0 {
+            return Self::of(now, chart, before, join);
+        }
+        Self {
+            home: way(&Seam::IDENTITY),
+            join: Join::default(),
+            ..Self::of(now, chart, before, Join::default())
+        }
+    }
+
     fn of(now: &WorldChart, chart: &Chart, before: Option<ChartAt>, join: Join) -> Self {
         let sheets = chart.sheets();
         let at = chart_at(chart);
@@ -467,20 +576,30 @@ impl ChartShading {
     }
 }
 
+/// The charts of the slots, as the shader reads them (`charts` in `chart.wgsl`).
+type Shadings = [ChartShading; CHART_SLOTS];
+
 pub fn new_chart_buffer() -> ShaderBuffer {
-    ShaderBuffer::from(ChartShading::default())
+    ShaderBuffer::from(Shadings::default())
 }
 
 /// What tells the shader of the chunks where on the sheets the mesh of a chunk entity lies, from
 /// the block `origin` (`on_sheet` in `chart.wgsl`): its face, then the place of its origin from
-/// the corner of the sheet, in 32 blocks; 0 for what is drawn where its transform says. The
-/// origin of a group of liquids may lie a little before the corner.
-fn tag_of(sheets: &Sheets, origin: IVec3, middle: Vec3) -> MeshTag {
+/// the corner of the sheet, in 32 blocks, its height in 32 blocks from y -8 192, and the slot of
+/// the chart it is drawn through (`CHART_SLOTS`); 0 for what is drawn where its transform says.
+/// The origin of a group of liquids may lie a little before the corner.
+fn tag_of(sheets: &Sheets, origin: IVec3, middle: Vec3, slot: usize) -> MeshTag {
     let face = sheets.face_of(middle.x, middle.z);
     let corner = sheets.centre(face) - sheets.half();
     let at = (origin.xz() - corner) / 32 + 2;
-    let up = origin.y / 32 + 1024;
-    MeshTag(face as u32 | (at.x as u32) << 3 | (at.y as u32) << 12 | (up as u32) << 21)
+    let up = origin.y / 32 + 256;
+    MeshTag(
+        face as u32
+            | (at.x as u32) << 3
+            | (at.y as u32) << 12
+            | (up as u32 & 511) << 21
+            | (slot as u32) << 30,
+    )
 }
 
 /// Whether a chunk entity is drawn with `GlobalMaterial::Blocks` in place of `OpaqueBlocks`, as it
@@ -495,6 +614,8 @@ pub struct Cut(bool);
 pub struct OnBall {
     /// The block its vertices are placed from.
     pub origin: IVec3,
+    /// The slot of the chart it is drawn through (`WorldChart::charts`).
+    pub slot: usize,
     /// The box that holds them, from there.
     bounds: Aabb,
     /// Where the camera was when it was placed.
@@ -508,7 +629,13 @@ const ON_BALL_STALE: f32 = 1.0 / 350.0;
 impl Chart {
     /// How the chunk entity whose vertices lie in `bounds` from the block `origin` is drawn: its
     /// place in the picture and the box to cull it by; none out of the world of the chart.
-    pub fn chunk(&self, origin: IVec3, bounds: Aabb) -> Option<(Transform, Aabb, MeshTag, OnBall)> {
+    /// The chart is that of the slot `slot`.
+    pub fn chunk(
+        &self,
+        origin: IVec3,
+        bounds: Aabb,
+        slot: usize,
+    ) -> Option<(Transform, Aabb, MeshTag, OnBall)> {
         let middle = origin.as_vec3() + Vec3::from(bounds.center);
         let (placed, slack) = self.placed(middle, bounds.half_extents.length())?;
         let transform = placed * Transform::from_translation(-Vec3::from(bounds.center));
@@ -518,9 +645,10 @@ impl Chart {
                 center: bounds.center,
                 half_extents: bounds.half_extents + Vec3A::splat(slack),
             },
-            tag_of(self.sheets(), origin, middle),
+            tag_of(self.sheets(), origin, middle, slot),
             OnBall {
                 origin,
+                slot,
                 bounds,
                 from: self.centre,
             },
@@ -536,7 +664,9 @@ impl Chart {
     }
 }
 
-/// Finds the chart of the camera where it draws from, and tells the shader of it.
+/// Finds the chart of the camera where it draws from, and tells the shader of it and of the
+/// charts of the views into other worlds (`WorldChart::look_from_twins`).
+#[allow(clippy::too_many_arguments)]
 fn look_at_the_ball(
     mut world_chart: ResMut<WorldChart>,
     map: Res<ClientWorldMap>,
@@ -545,10 +675,11 @@ fn look_at_the_ball(
     mut chunk_materials: ResMut<Assets<ChunkMaterial>>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
     mut images: ResMut<Assets<Image>>,
-    mut told: Local<Option<ChartShading>>,
-    mut table: Local<Option<(Arc<Ball>, Handle<Image>)>>,
+    mut told: Local<Option<Shadings>>,
+    mut table: Local<Option<(Vec<Option<Arc<Ball>>>, Handle<Image>)>>,
 ) {
-    if map.blocks.globes().is_empty() && world_chart.chart.is_none() && table.is_none() {
+    let charted = world_chart.charts().next().is_some();
+    if map.blocks.globes().is_empty() && !charted && table.is_none() {
         return;
     }
     let eye = cameras
@@ -556,17 +687,26 @@ fn look_at_the_ball(
         .max_by_key(|(_, controlled)| *controlled)
         .map(|(camera, _)| camera.translation);
     world_chart.look(map.blocks.globes(), eye);
-    let ball = world_chart.get().map(|chart| chart.ball.clone());
-    let shown = table.as_ref().map(|(ball, _)| ball);
-    let same = match (&ball, shown) {
-        (Some(ball), Some(shown)) => Arc::ptr_eq(ball, shown),
-        (ball, shown) => ball.is_none() && shown.is_none(),
+    let mut balls = vec![None; CHART_SLOTS];
+    for (slot, chart) in world_chart.charts() {
+        balls[slot] = Some(chart.ball.clone());
+    }
+    let any = balls.iter().any(Option::is_some);
+    let shown = table.as_ref().map(|(balls, _)| balls);
+    let same = match shown {
+        Some(shown) => {
+            any && shown.iter().zip(&balls).all(|pair| match pair {
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                (a, b) => a.is_none() && b.is_none(),
+            })
+        }
+        None => !any,
     };
     if !same {
         *told = None;
-        *table = ball.map(|ball| {
-            let image = images.add(ball.image());
-            (ball, image)
+        *table = any.then(|| {
+            let image = images.add(tables(&balls));
+            (balls, image)
         });
     }
     // every chunk is drawn with other pipelines once the world is round, or no longer
@@ -581,11 +721,15 @@ fn look_at_the_ball(
             }
         }
     }
-    let Some(chart) = world_chart.get() else {
+    if !any {
         return;
-    };
+    }
     let join = near.map_or(Join::default(), |near| near.join());
-    let shading = ChartShading::of(&world_chart, chart, told.map(|told| told.now), join);
+    let mut shading = Shadings::default();
+    for (slot, chart) in world_chart.charts() {
+        let before = told.map(|told| told[slot].now);
+        shading[slot] = ChartShading::of_slot(&world_chart, slot, chart, before, join);
+    }
     if *told != Some(shading) {
         if let Some(mut buffer) = buffers.get_mut(&materials.chart) {
             buffer.set_data(shading);
@@ -612,18 +756,21 @@ fn put_new_chunks_on_the_ball(
     meshes: Res<Assets<Mesh>>,
     mut commands: Commands,
 ) {
-    let Some(chart) = world_chart.get() else {
+    if world_chart.charts().next().is_none() {
         return;
-    };
+    }
     for (entity, mut transform, mesh, aabb, on_ball) in &mut chunks {
         let origin = on_ball.map_or(transform.translation.as_ivec3(), |on_ball| on_ball.origin);
         let bounds = meshes
             .get(mesh)
             .and_then(|mesh| mesh.compute_aabb())
             .or(aabb.copied());
-        let Some((placed, aabb, tag, on_ball)) =
-            bounds.and_then(|bounds| chart.chunk(origin, bounds))
-        else {
+        let placed = bounds.and_then(|bounds| {
+            let middle = origin.as_vec3() + Vec3::from(bounds.center);
+            let (slot, chart) = world_chart.holding(middle)?;
+            chart.chunk(origin, bounds, slot)
+        });
+        let Some((placed, aabb, tag, on_ball)) = placed else {
             continue;
         };
         *transform = placed;
@@ -633,41 +780,47 @@ fn put_new_chunks_on_the_ball(
     }
 }
 
-/// Places again the chunks the camera went far enough from where it was when they were
-/// (`ON_BALL_STALE`), not all in the same frame, and puts those of a world left back on the flat
-/// map.
+/// Places again the chunks the camera of their chart went far enough from where it was when
+/// they were (`ON_BALL_STALE`), not all in the same frame, those whose ball is now drawn through
+/// another chart at once, and puts those of a world no chart is over back on the flat map.
 fn place_the_chunks(
     world_chart: Res<WorldChart>,
     mut chunks: Query<(Entity, &mut Transform, &mut OnBall)>,
     mut commands: Commands,
-    mut last: Local<Option<Vec3>>,
+    mut last: Local<[Option<Vec3>; CHART_SLOTS]>,
 ) {
-    let chart = world_chart.get();
-    let eye = chart.map(|chart| chart.centre);
-    if std::mem::replace(&mut *last, eye) == eye {
+    let mut eyes = [None; CHART_SLOTS];
+    for (slot, chart) in world_chart.charts() {
+        eyes[slot] = Some(chart.centre);
+    }
+    if std::mem::replace(&mut *last, eyes) == eyes {
         return;
     }
     shared::perf_scope!("client.chart.chunks");
-    let Some(chart) = chart else {
-        for (entity, mut transform, chunk) in &mut chunks {
+    for (entity, mut transform, mut chunk) in &mut chunks {
+        let middle = chunk.origin.as_vec3() + Vec3::from(chunk.bounds.center);
+        let Some((slot, chart)) = world_chart.holding(middle) else {
             *transform = Transform::from_translation(chunk.origin.as_vec3());
             commands
                 .entity(entity)
                 .try_remove::<(MeshTag, OnBall)>()
                 .try_insert(chunk.bounds);
-        }
-        return;
-    };
-    let stale = chart.sheets().radius() as f32 * ON_BALL_STALE;
-    for (entity, mut transform, mut chunk) in &mut chunks {
-        let spread = 0.5 + 0.5 * (entity.index_u32() % 64) as f32 / 64.0;
-        if chunk.from.distance(chart.centre) < stale * spread {
             continue;
+        };
+        if slot == chunk.slot {
+            let stale = chart.sheets().radius() as f32 * ON_BALL_STALE;
+            let spread = 0.5 + 0.5 * (entity.index_u32() % 64) as f32 / 64.0;
+            if chunk.from.distance(chart.centre) < stale * spread {
+                continue;
+            }
         }
-        if let Some((placed, ..)) = chart.chunk(chunk.origin, chunk.bounds) {
+        if let Some((placed, aabb, tag, on_ball)) = chart.chunk(chunk.origin, chunk.bounds, slot) {
             *transform = placed;
+            if slot != chunk.slot {
+                commands.entity(entity).try_insert((aabb, tag));
+            }
+            *chunk = on_ball;
         }
-        chunk.from = chart.centre;
     }
 }
 
@@ -705,7 +858,8 @@ fn cut_the_chunks_that_dissolve(
         *last = (eye, join);
     }
     for (chunk, transform, mut material, mut was) in &mut chunks {
-        if !again && !chunk.is_added() {
+        // (the chunks of other worlds, seen through portals, never dissolve)
+        if (!again && !chunk.is_added()) || chunk.slot != 0 {
             continue;
         }
         let middle = transform.transform_point(chunk.bounds.center.into());
@@ -740,7 +894,7 @@ fn bend_the_bodies(
     mut bent: ResMut<Bent>,
     mut bodies: Query<(Entity, &mut Transform, Has<Camera>), Bendable>,
 ) {
-    let Some(chart) = world_chart.get() else {
+    if world_chart.charts().next().is_none() {
         // once, for them to be read again where they are
         for (entity, _) in bent.0.drain() {
             if let Ok((_, mut transform, _)) = bodies.get_mut(entity) {
@@ -748,12 +902,15 @@ fn bend_the_bodies(
             }
         }
         return;
-    };
+    }
     shared::perf_scope!("client.chart.bodies");
     let before = std::mem::take(&mut bent.0);
     for (entity, mut transform, is_camera) in &mut bodies {
         let known = *transform;
-        let mut drawn = chart.transform(&known);
+        // through the chart of the ball it stands on: no other camera sees it
+        let mut drawn = world_chart
+            .holding(known.translation)
+            .map_or(known, |(_, chart)| chart.transform(&known));
         if is_camera {
             drawn.scale = known.scale;
         }
@@ -938,7 +1095,7 @@ mod tests {
                 IVec3::new(128, 32, -160),
             ] {
                 let bounds = Aabb::from_min_max(Vec3::ZERO, Vec3::splat(32.0));
-                let (place, grown, ..) = chart.chunk(origin, bounds).unwrap();
+                let (place, grown, ..) = chart.chunk(origin, bounds, 0).unwrap();
                 let into = place.to_matrix().inverse();
                 for corner in (0..8).map(|i| IVec3::new(i & 1, i >> 1 & 1, i >> 2) * 32) {
                     let drawn = chart.point((origin + corner).as_vec3());
@@ -948,6 +1105,121 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A small ball beside `SMALL` in the map, as a planet's sheets are beside the Earth's.
+    const OTHER: Sheets = Sheets {
+        side: 384,
+        pitch: 640,
+        middle: IVec2::new(-4096, 2048),
+        sea: 2688,
+        bottom: 2560,
+        top: 2912,
+        corner: 8.0,
+    };
+
+    /// What `on_sheet` in `chart.wgsl` reads of a tag: the face, the origin from the corner of the
+    /// sheet, in 32 blocks, the height, in 32 blocks, and the slot.
+    fn read_tag(tag: MeshTag) -> (u32, IVec2, i32, u32) {
+        let tag = tag.0;
+        (
+            tag & 7,
+            IVec2::new(
+                ((tag >> 3) & 511) as i32 - 2,
+                ((tag >> 12) & 511) as i32 - 2,
+            ),
+            ((tag >> 21) & 511) as i32 - 256,
+            tag >> 30,
+        )
+    }
+
+    /// The bug caught: a field of the tag spilling into the next, or the slot of the chart lost,
+    /// drew the chunks of a ball through another's chart.
+    #[test]
+    fn the_tag_of_a_chunk_tells_its_place_and_the_slot_of_its_chart() {
+        for sheets in [Sheets::earth(), SMALL, OTHER] {
+            for face in 0..6 {
+                let corner = sheets.centre(face) - sheets.half();
+                // the far corner of the sheet, low and high
+                let far = corner + IVec2::splat(sheets.side - 32);
+                // (the Earth's has no bottom: the world's is its)
+                let bottom = sheets.bottom.max(shared::world::depths::WORLD_BOTTOM);
+                for (xz, y) in [(corner, bottom), (far, sheets.top - 32)] {
+                    let origin = IVec3::new(xz.x, y.div_euclid(32) * 32, xz.y);
+                    let middle = origin.as_vec3() + 16.0;
+                    for slot in 0..CHART_SLOTS {
+                        let (read_face, at, up, read_slot) =
+                            read_tag(tag_of(&sheets, origin, middle, slot));
+                        assert_eq!(read_face as usize, sheets.face_of(middle.x, middle.z));
+                        let own = sheets.centre(read_face as usize) - sheets.half();
+                        assert_eq!(own + at * 32, origin.xz(), "{sheets:?} {face}");
+                        assert_eq!(up * 32, origin.y);
+                        assert_eq!(read_slot as usize, slot);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_tables_of_the_charts_hold_each_ball_in_the_layers_of_its_slot() {
+        let small = Arc::new(Ball::new(SMALL));
+        let other = Arc::new(Ball::new(OTHER));
+        let node = |image: &Image, layer: usize, row: usize, column: usize| {
+            let side = image.width() as usize;
+            let at = ((layer * side + row) * side + column) * 16;
+            let data = image.data.as_ref().unwrap();
+            Vec4::from_array(std::array::from_fn(|i| {
+                f32::from_le_bytes(data[at + i * 4..at + i * 4 + 4].try_into().unwrap())
+            }))
+        };
+        // the player's ball alone: its six faces
+        let alone = tables(&[Some(small.clone()), None, None]);
+        assert_eq!(alone.texture_descriptor.size.depth_or_array_layers, 6);
+        // and a view into the other, in slot 2: twelve layers empty or not before its six
+        let both = tables(&[Some(small.clone()), None, Some(other.clone())]);
+        assert_eq!(both.texture_descriptor.size.depth_or_array_layers, 18);
+        for (slot, ball) in [(0, &small), (2, &other)] {
+            let width = (ball.cells + 1) as usize;
+            for (index, wanted) in ball.nodes.iter().enumerate().step_by(97) {
+                let (face, row, column) = (
+                    index / (width * width),
+                    index / width % width,
+                    index % width,
+                );
+                assert_eq!(node(&both, slot * 6 + face, row, column), *wanted);
+            }
+        }
+        assert_eq!(node(&both, 6, 0, 0), Vec4::ZERO);
+    }
+
+    #[test]
+    fn what_stands_on_the_ball_of_a_view_into_another_world_is_drawn_through_its_chart() {
+        // the player on the Earth, a planet of sheets in its system
+        let mut solar = shared::world::solar::test_system();
+        solar.planets[0].sheets = Some(OTHER);
+        let globes = Globes::of(Some(SMALL), Some(&solar));
+        let mut chart = WorldChart::default();
+        chart.look(&globes, Some(Vec3::new(20.0, 70.0, 10.0)));
+        let twin_eye = Vec3::new(-4096.0 + 30.0, 2700.0, 2048.0 - 12.0);
+        chart.look_from_twins(&globes, [None, Some(twin_eye)]);
+        let (slot, twin) = chart.holding(twin_eye).expect("the other ball is charted");
+        assert_eq!(slot, 2);
+        assert!(chart.twin(1).is_none());
+        // near its camera, as it is; farther, bent down around the other ball
+        assert!(twin.point(twin_eye + Vec3::X).distance(twin_eye + Vec3::X) < 0.05);
+        let far = twin_eye + Vec3::new(150.0, -20.0, 0.0);
+        assert!(twin.point(far).y < far.y - 10.0, "{}", twin.point(far));
+        // a chunk there is tagged with that slot
+        let bounds = Aabb::from_min_max(Vec3::ZERO, Vec3::splat(32.0));
+        let origin = IVec3::new(-4096, 2688, 2048);
+        let (.., tag, on_ball) = twin.chunk(origin, bounds, slot).unwrap();
+        assert_eq!((read_tag(tag).3, on_ball.slot), (2, 2));
+        // the player's own ball is the player's chart's
+        assert_eq!(chart.holding(Vec3::new(40.0, 66.0, 0.0)).unwrap().0, 0);
+        // a view onto the player's own ball has no chart of its own
+        chart.look_from_twins(&globes, [Some(Vec3::new(100.0, 70.0, 0.0)), None]);
+        assert!(chart.twins.iter().all(Option::is_none));
     }
 
     /// Draws the bodies of `app` as the camera at `eye` sees them over `ball`.

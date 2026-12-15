@@ -402,7 +402,7 @@ fn chunk_vertex(vertex: ChunkVertex) -> ChunkOutput {
     let moved = still + sway_offset(sway, vertex.uv, still);
     var turn = mat3x3(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0);
     if tag != 0u {
-        let drawn = chart::bent(chart::chart.now, on_sheet);
+        let drawn = chart::bent(chart::charts[on_sheet.slot].now, on_sheet);
         turn = drawn.turn;
         // (the wind sways a plant as much wherever it stands)
         world_position = vec4(drawn.position + moved - still, 1.0);
@@ -451,7 +451,7 @@ fn chunk_vertex(vertex: ChunkVertex) -> ChunkOutput {
     out.previous_world_position = vec4(out.previous_world_position.xyz + previous_sway, 1.0);
 #ifdef ROUND
     if tag != 0u {
-        let was = chart::bent(chart::chart.before, on_sheet).position;
+        let was = chart::bent(chart::charts[on_sheet.slot].before, on_sheet).position;
         let swayed = sway_offset_at(sway, vertex.uv, still, seconds() - globals.delta_time);
         out.previous_world_position = vec4(was + swayed, 1.0);
     }
@@ -469,7 +469,7 @@ fn chunk_vertex(vertex: ChunkVertex) -> ChunkOutput {
     if tag != 0u {
         out.world_normal = normalize(turn * vertex.normal);
         out.flat_position = still;
-        out.flat_normal = chart::unfolded_way(on_sheet.face, vertex.normal);
+        out.flat_normal = chart::unfolded_way(on_sheet, vertex.normal);
     }
 #endif
 #endif
