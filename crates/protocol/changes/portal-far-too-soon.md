@@ -1,0 +1,1 @@
+`FarRefusal::TooSoon` (a far shot of the portal gun fired too short a while after the last one of its colour, refused and taking no charge) is added at the end of the enum that `PortalFarOutcome` carries.

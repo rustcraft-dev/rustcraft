@@ -2891,11 +2891,11 @@ mod tests {
         let around: Vec<i32> = (FAR_TWIN.x - SCOPE_RADIUS..=FAR_TWIN.x + SCOPE_RADIUS).collect();
         // the scope opens, looking at a point of the chunk FAR_TWIN
         let at = (FAR_TWIN * CHUNK_SIZE).as_vec3() + Vec3::splat(3.5);
-        shots.aim(1, Some(at), 0);
+        shots.aim(1, Some(at), 0, |_| true);
         let (_, _, new_chunks) = world_messages_around(&chunks, &[], &reach(&shots), &mut sent);
         assert_eq!(far_xs(new_chunks.keys()), around);
         // it closes: they go
-        shots.aim(1, None, 1);
+        shots.aim(1, None, 1, |_| true);
         let (unloads, _, new_chunks) =
             world_messages_around(&chunks, &[], &reach(&shots), &mut sent);
         assert_eq!(far_xs(&unloads), around);

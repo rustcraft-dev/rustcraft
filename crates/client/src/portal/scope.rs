@@ -22,6 +22,7 @@ use bevy::window::PrimaryWindow;
 use shared::messages::PlayerId;
 use shared::players::blocks::PORTAL_GUN_REACH;
 use shared::players::{Player, ViewMode};
+pub use shared::world::portal_far::SCOPE_BACK;
 use shared::world::portal_far::{self, FarEnd, ScopeAim, ScopePick, PICK_REACH};
 use shared::world::{
     aim_ray, world_position_to_chunk_position, FaceDirectionExt, Globes, ItemId, PortalColor,
@@ -43,8 +44,6 @@ use crate::world::rendering::climate::WorldBiomes;
 use crate::world::solar::SolarSight;
 use crate::world::{ClientWorldMap, GraphicsSettings};
 
-/// How far back from where it looks the camera of the viewfinder stands, in blocks.
-pub const SCOPE_BACK: f32 = 40.0;
 /// The field of view of the viewfinder, in degrees: some 11 blocks across where it looks.
 const SCOPE_FOV_DEGREES: f32 = 16.0;
 /// How long the aim rests before the viewfinder moves to where it ends, in seconds.

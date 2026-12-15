@@ -647,6 +647,9 @@ pub fn handle_player_inputs_system(
     let world_tick = realtime.is_none_or(|tick| tick.is_world_tick());
     let rules = super::rules::rules_of(rules.as_deref());
     // without magic, no spell is queued: `spells_system`, which takes them, does not run
+    // without portals, no far shot flies nor scope looks: `land_far_shots_system` does not run
+    let portals = (features.as_deref())
+        .is_none_or(|features| features.is_enabled(shared::features::ids::PORTALS));
     let magic = features.is_none_or(|features| features.is_enabled(shared::features::ids::MAGIC));
     let storm = weather.is_some_and(|weather| weather.kind == shared::world::WeatherKind::Thunder);
     let generator = generator_of(
@@ -716,8 +719,6 @@ pub fn handle_player_inputs_system(
         // The chunks around the spawn of an ephemeral world, made as it starts and kept: last, as
         // if of the last player
         around.extend(spawn_reach.map(|reach| (PlayerId::MAX, reach)));
-        // and those where the far shots of the portal gun land
-        around.extend(far_reaches.into_iter().map(|reach| (PlayerId::MAX, reach)));
         // and those around the portals of the players
         around.extend(
             portal_reaches
@@ -725,10 +726,16 @@ pub fn handle_player_inputs_system(
                 .map(|reach| (PlayerId::MAX, reach)),
         );
         around.sort_by_key(|(id, _)| *id);
+        // The players and their portals gone, so are their far shots and scopes, whatever the
+        // modules of the world
+        far_shots.forget_absent(|id| players.contains_key(&id));
         {
-            let kept: Vec<_> = around
-                .iter()
-                .map(|(_, reach)| reach.kept(super::unload::KEPT_MARGIN))
+            // and those where the far shots of the portal gun land and the scopes look: kept, but
+            // out of `around`, which each shot and each move of a scope would change, listing
+            // again the chunks of every player (80 ms of a tick at a render distance of 64)
+            let kept: Vec<_> = (around.iter().map(|(_, reach)| reach))
+                .chain(&far_reaches)
+                .map(|reach| reach.kept(super::unload::KEPT_MARGIN))
                 .collect();
             loader.insert_wanted(chunks, dirty_chunks, unborn, |c| {
                 kept.iter().any(|kept| kept.contains(c))
@@ -769,6 +776,18 @@ pub fn handle_player_inputs_system(
                 active_chunks_of(&reaches, behind).collect()
             });
             *complete = loader.ask_beyond(active, loaded, saved, chunks, asked);
+        }
+        // the few chunks of the far shots and the scopes, asked for at once, past the limit of
+        // the loader, as those next to the players are (`make_near_chunks`)
+        if !far_reaches.is_empty() {
+            let mut missing: Vec<IVec3> = far_shots
+                .wanted_chunks(chunks.globes())
+                .into_iter()
+                .filter(|c| !chunks.is_chunk_loaded(*c) && !loader.in_flight.contains(c))
+                .collect();
+            missing.sort_unstable_by_key(|c| c.to_array());
+            missing.dedup();
+            loader.spawn(&missing, saved);
         }
     }
     drop(ask_scope);
@@ -1091,9 +1110,16 @@ pub fn handle_player_inputs_system(
             born.push(hatch(chunks, mob));
         }
         // where its scope looks, whose chunks it is sent, while it is open
-        let scope = input.scope.as_ref();
-        far_shots.aim(player.id, scope.map(|scope| scope.at), now);
-        let pick = scope.and_then(|scope| scope.pick.as_ref());
+        super::portal_far::aim_scope(
+            far_shots,
+            chunks,
+            Some(&terrain),
+            player,
+            (input, eyes),
+            (clock.0, now),
+            &rules,
+            portals,
+        );
         for shot in outcome
             .shots
             .iter()
@@ -1102,17 +1128,22 @@ pub fn handle_player_inputs_system(
             // a shot the near gun did not place goes on far, if it meets anything, onto the face
             // its scope picked
             if shot.far
+                && portals
                 && super::portal_far::fire_shot(
                     far_shots,
                     chunks,
                     Some(&terrain),
                     (player, input.hotbar_slot),
-                    (shot, pick),
+                    (shot, input.scope.as_ref()),
                     (clock.0, now),
                     &rules,
                 )
             {
                 continue;
+            }
+            // a near shot replaces the far one of its colour still flying
+            if !shot.far {
+                far_shots.cancel(player.id, Some(shot.color));
             }
             portal_shots.push((player.id, *shot));
         }
@@ -1611,6 +1642,77 @@ mod tests {
             .add_message::<PlayerInputsEvent>()
             .add_systems(Update, handle_player_inputs_system);
         app
+    }
+
+    /// A player in creative holding the portal gun on a stone floor, a stone wall across its
+    /// way north farther than the near shot reaches.
+    fn gunner_app() -> App {
+        let far = 2 * shared::players::blocks::PORTAL_GUN_REACH as i32;
+        let mut world_map = ServerWorldMap {
+            chunks: ChunkMap::with_loaded_region(
+                IVec3::new(-16, -16, -far - 16),
+                IVec3::new(15, 31, 15),
+            ),
+            ..Default::default()
+        };
+        let chunks = &mut world_map.chunks;
+        chunks.fill_box(IVec3::new(-8, 0, -8), IVec3::new(8, 0, 8), BlockId::Stone);
+        chunks.fill_box(
+            IVec3::new(-8, 0, -far),
+            IVec3::new(8, 12, -far),
+            BlockId::Stone,
+        );
+        let position = Vec3::new(0.5, 1.0 + PLAYER_HEIGHT / 2.0, 0.5);
+        let mut player = Player::new(1, "gunner".into(), position, Transform::default());
+        player.on_ground = true;
+        player.game_mode = GameMode::Creative;
+        let gun = shared::world::ItemStack {
+            item_id: shared::world::ItemId::PortalGun,
+            item_type: shared::world::ItemType::Generic,
+            nb: 1,
+        };
+        player.inventory.inner.insert(0, gun);
+        world_map.players.insert(1, player);
+        let mut app = App::new();
+        app.insert_resource(world_map)
+            .insert_resource(WorldSeed(1))
+            .add_message::<PlayerInputsEvent>()
+            .add_systems(Update, handle_player_inputs_system);
+        app
+    }
+
+    /// An input of the player of `gunner_app` at `time_ms`, looking along `look`, its left
+    /// button down if `click`.
+    fn aim_gun(app: &mut App, time_ms: u64, look: Vec3, click: bool) {
+        let eyes = Vec3::new(0.5, 1.0 + PLAYER_HEIGHT / 2.0 + EYE_HEIGHT, 0.5);
+        let input = PlayerFrameInput {
+            time_ms,
+            delta_ms: 50,
+            inputs: click
+                .then_some(NetworkAction::LeftClick)
+                .into_iter()
+                .collect(),
+            camera: Transform::from_translation(eyes).looking_to(look, Vec3::Y),
+            ..Default::default()
+        };
+        app.world_mut().write_message(PlayerInputsEvent {
+            client_id: 1,
+            input,
+        });
+        app.update();
+    }
+
+    #[test]
+    fn a_near_shot_cancels_the_far_shot_of_its_colour_still_flying() {
+        let mut app = gunner_app();
+        let flies = |app: &App| app.world().resource::<ServerWorldMap>().far_shots.flies(1);
+        // at the far wall: a far shot flies
+        aim_gun(&mut app, 50, Vec3::NEG_Z, true);
+        assert!(flies(&app), "a far shot flies");
+        aim_gun(&mut app, 100, Vec3::NEG_Z, false);
+        // at the floor at its feet before it lands: it is cancelled
+        aim_gun(&mut app, 150, Vec3::new(0.0, -1.0, -0.4), true);
+        assert!(!flies(&app), "the near shot replaced it");
     }
 
     /// A left click of the first player of `duel_app`, at the eyes of the second.

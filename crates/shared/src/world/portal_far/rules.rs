@@ -19,6 +19,10 @@ pub const MAX_CHARGES: u32 = 8;
 /// The energy of a charge, in mJ: a battery full (400 kJ) fills a gun, and a combustion
 /// generator at full power makes one in about half a minute.
 pub const CHARGE_MJ: u64 = 50 * MJ_PER_KJ;
+/// The least time between two far shots of one colour of a player, in world ticks: each one
+/// traces thousands of blocks and makes the chunks where it ends. One fired sooner is refused
+/// (`FarRefusal::TooSoon`) and takes no charge.
+pub const SHOT_INTERVAL_TICKS: u64 = crate::TICKS_PER_SECOND;
 /// The reach a server of the network's games starts with (`WorldRules::portal_gun_reach`): the
 /// near shot's, so that their maps keep their walls unless their pack says otherwise.
 pub const NETWORK_REACH: u32 = PORTAL_GUN_REACH as u32;
@@ -69,6 +73,37 @@ pub fn spend_charge(player: &mut Player, slot: u32) {
         stack.item_type = ItemType::Charged {
             charges: charges - 1,
         };
+    }
+}
+
+/// Gives back to `player` the charge a far shot fired with the gun in `slot` took, when the
+/// shot was refused for no fault of its own (`FarRefusal::Unloaded`): to that gun if it is still
+/// there, else to the first gun it carries with room for one; none in creative, nor to a gun
+/// full.
+pub fn refund_charge(player: &mut Player, slot: u32) {
+    if player.game_mode.is_creative() {
+        return;
+    }
+    let room = |stack: &ItemStack| charges(stack).is_some_and(|charges| charges < MAX_CHARGES);
+    let inventory = &mut player.inventory.inner;
+    let slot = match inventory.get(&slot) {
+        Some(stack) if room(stack) => slot,
+        _ => {
+            let mut slots: Vec<u32> = inventory
+                .iter()
+                .filter(|(_, stack)| room(stack))
+                .map(|(slot, _)| *slot)
+                .collect();
+            slots.sort_unstable();
+            let Some(&first) = slots.first() else {
+                return;
+            };
+            first
+        }
+    };
+    if let Some(stack) = inventory.get_mut(&slot) {
+        let held = charges(stack).unwrap_or(0);
+        stack.item_type = ItemType::Charged { charges: held + 1 };
     }
 }
 

@@ -45,10 +45,11 @@ pub fn cleanup_player_from_world(
         .mod_cooldowns
         .retain(|(player, _), _| player != player_id);
     world_map.duels.set_team(*player_id, None);
-    // The portals of a player go with it
+    // The portals of a player go with it, and its far shots flying and its scope
     for color in [PortalColor::Blue, PortalColor::Orange] {
         world_map.chunks.portals_mut().remove(*player_id, color);
     }
+    world_map.far_shots.forget(*player_id);
 }
 
 #[cfg(test)]

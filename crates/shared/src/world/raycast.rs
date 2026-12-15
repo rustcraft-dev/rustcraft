@@ -188,7 +188,7 @@ const AIM_DISTANCE: f32 = 20.0;
 /// Largest absolute coordinate accepted for a ray origin. It keeps every integer of the
 /// traversal (`voxel`, `voxel + 1`, and the few thousand steps of a ray) far from `i32`
 /// overflow, which a camera position sent by a client could otherwise trigger.
-const MAX_ORIGIN_COORDINATE: f32 = 1.0e9;
+pub const MAX_ORIGIN_COORDINATE: f32 = 1.0e9;
 
 /// Hard cap on the traversal steps, whatever the length of the direction vector.
 const MAX_RAY_STEPS_CAP: usize = 4096;

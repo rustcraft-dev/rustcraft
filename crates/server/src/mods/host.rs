@@ -1466,6 +1466,8 @@ impl players::Host for HostState {
     }
 
     fn clear_portals(&mut self, player: PlayerId) -> bool {
+        // and the far shots flying, which would open them again
+        self.world.far_shots.cancel(player, None);
         let portals = self.world.chunks.portals_mut();
         let blue = portals.remove(player, PortalColor::Blue).is_some();
         let orange = portals.remove(player, PortalColor::Orange).is_some();

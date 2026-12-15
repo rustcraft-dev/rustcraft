@@ -18,15 +18,17 @@
 //! (`FarEnd::Ground`), which the chunks loaded while the shot flies settle (`settle`), and the
 //! portal is put on the face hit or snapped near it (`snap`).
 
+use std::collections::{HashSet, VecDeque};
+
 use bevy::math::{DVec3, IVec2, IVec3, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::messages::PlayerId;
-use crate::world::raycast::{aabb_ray_hit, colliding_hit};
+use crate::world::raycast::{aabb_ray_hit, colliding_hit, MAX_ORIGIN_COORDINATE};
 use crate::world::solar::{Frame, Solar};
 use crate::world::{
     fit_portal, global_block_to_chunk_pos, BlockHitbox, Body, ChunkMap, FaceDirection,
-    FaceDirectionExt, Portal, PortalColor, Portals, RaycastResponse,
+    FaceDirectionExt, Globes, Portal, PortalColor, Portals, RaycastResponse,
 };
 use crate::{CHUNK_SIZE, TICKS_PER_SECOND};
 
@@ -88,6 +90,9 @@ pub enum FarRefusal {
     Protected,
     /// The gun had no charge for it (L6 of the RFC).
     NoCharge,
+    /// Its gun fired a far shot of its colour too short a while before
+    /// (`rules::SHOT_INTERVAL_TICKS`).
+    TooSoon,
 }
 
 /// A piece of the path of a far shot in one frame, in the coordinates of its map: those a
@@ -125,6 +130,13 @@ impl FarEnd {
         match self {
             FarEnd::Face { hit, .. } => *hit,
             FarEnd::Ground { at, .. } => *at,
+        }
+    }
+
+    /// The way of the shot where it lands, in the map.
+    pub fn direction(&self) -> Vec3 {
+        match self {
+            FarEnd::Face { direction, .. } | FarEnd::Ground { direction, .. } => *direction,
         }
     }
 
@@ -184,6 +196,9 @@ pub fn flight_ticks(length: f32) -> u32 {
 /// How far from the end of the server's own trace the face picked in the scope may lie, in
 /// blocks, for the shot to land on it (`ScopePick`).
 pub const PICK_REACH: f32 = 24.0;
+/// How far back from where it looks the camera of the scope's viewfinder stands, in blocks: the
+/// faces picked are seen from there (`ScopePick::in_sight`).
+pub const SCOPE_BACK: f32 = 40.0;
 
 /// What the scope of the portal gun tells the server with each input while it is open
 /// (`docs/rfcs/portal-far.md`, section 6): where its viewfinder looks, around which the server
@@ -208,10 +223,11 @@ pub struct ScopePick {
 
 impl ScopePick {
     /// The end a far shot traced to `end` takes from this pick: its face, the point put on it,
-    /// if it is within `PICK_REACH` of `end`. None for a pick that is not numbers or is farther.
-    pub fn end_near(&self, end: &FarEnd) -> Option<FarEnd> {
+    /// if it is within `PICK_REACH` of `end`, at its one place on the round worlds of `globes`.
+    /// None for a pick that is not numbers or is farther.
+    pub fn end_near(&self, end: &FarEnd, globes: &Globes) -> Option<FarEnd> {
         let direction = self.direction.try_normalize()?;
-        if !self.hit.is_finite() {
+        if !self.hit.is_finite() || !self.within_bounds() {
             return None;
         }
         let low = self.cell.as_vec3();
@@ -219,21 +235,56 @@ impl ScopePick {
         let normal = self.face.to_ivec3();
         let axis = normal.abs().max_position();
         hit[axis] = low[axis] + normal[axis].max(0) as f32;
-        (hit.distance(end.at()) <= PICK_REACH).then_some(FarEnd::Face {
-            cell: self.cell,
-            face: self.face,
+        let (cell, face, hit, direction) =
+            canonical(globes, (self.cell, self.face), hit, direction);
+        (globes.distance(end.at(), hit) <= PICK_REACH).then_some(FarEnd::Face {
+            cell,
+            face,
             hit,
             direction,
         })
     }
+
+    /// Whether its cell is within the bounds of the map (`MAX_ORIGIN_COORDINATE`).
+    fn within_bounds(&self) -> bool {
+        self.cell.abs().max_element() as f32 <= MAX_ORIGIN_COORDINATE
+    }
+
+    /// Whether this face is the first one seen from `camera`, the place of the scope's camera
+    /// on the way of the server's own trace (`SCOPE_BACK` before its end): it faces it, and
+    /// nothing but air lies between them. The viewfinder stands there or near: a pick it does
+    /// not see is one it could not, and would land a portal inside a room shut all round.
+    pub fn in_sight(&self, world: &ChunkMap, camera: Vec3) -> bool {
+        if !self.hit.is_finite() || !camera.is_finite() || !self.within_bounds() {
+            return false;
+        }
+        let low = self.cell.as_vec3();
+        let hit = self.hit.clamp(low, low + Vec3::ONE);
+        let off = hit - camera;
+        let (Some(way), long) = (off.try_normalize(), off.length()) else {
+            return false;
+        };
+        if long > SCOPE_BACK + PICK_REACH + 1.0 || self.face.to_ivec3().as_vec3().dot(way) >= 0.0 {
+            return false;
+        }
+        let solid = world
+            .get_block(self.cell)
+            .is_some_and(|block| !matches!(block.get_hitbox(), BlockHitbox::None));
+        // nothing on the way, up to a little before the face
+        solid && aimed(world, camera, way, (long - SIGHT_SLACK).max(0.0)).is_none()
+    }
 }
+
+/// How far before a face picked in the scope its sight is looked at, in blocks: the face is hit
+/// at its plane.
+const SIGHT_SLACK: f32 = 0.05;
 
 impl FarTrace {
     /// This trace, ending on the face `pick` if it is near enough its end
     /// (`ScopePick::end_near`), else as it was traced.
-    pub fn picked(mut self, pick: Option<&ScopePick>) -> Self {
+    pub fn picked(mut self, pick: Option<&ScopePick>, globes: &Globes) -> Self {
         let near = match (&self.end, pick) {
-            (Ok(end), Some(pick)) => pick.end_near(end),
+            (Ok(end), Some(pick)) => pick.end_near(end, globes),
             _ => None,
         };
         if let Some(near) = near {
@@ -332,7 +383,12 @@ pub fn settle(world: &ChunkMap, end: &FarEnd) -> Option<(IVec3, FaceDirection, V
         }) = tracer.chord(a, b, Ground::Open)
         {
             let way = (b - a).normalize_or_zero().as_vec3();
-            return Some((response.position, response.face, hit.as_vec3(), way));
+            return Some(canonical(
+                world.globes(),
+                (response.position, response.face),
+                hit.as_vec3(),
+                way,
+            ));
         }
     }
     // the column under it, from over the ground it may have flown through
@@ -354,7 +410,8 @@ pub fn settle(world: &ChunkMap, end: &FarEnd) -> Option<(IVec3, FaceDirection, V
 
 /// The portal of `owner` and `color` a far shot that lands on the face `face` of `cell` at `hit`
 /// along `direction` opens: there if it fits (`fit_portal`), or at the best place within
-/// `SNAP_REACH` blocks, on a floor first, then on a wall, the nearest first.
+/// `SNAP_REACH` blocks, on a floor first, then on a wall, the nearest first, among those whose
+/// front the air in front of the face hit reaches (no portal is snapped through a wall).
 #[allow(clippy::too_many_arguments)]
 pub fn snap(
     world: &ChunkMap,
@@ -390,6 +447,20 @@ pub fn snap(
         FaceDirection::MinusZ,
     ];
     let reach = SNAP_REACH;
+    // the open cells reached from the front of the face hit without going through a block: a
+    // portal snapped is seen from where the shot came, never behind a wall nor under a roof
+    let start = cell + face.to_ivec3();
+    let within = |at: IVec3| (at - cell).abs().max_element() <= reach + 1;
+    let mut reached: HashSet<IVec3> = HashSet::from([start]);
+    let mut queue = VecDeque::from([start]);
+    while let Some(at) = queue.pop_front() {
+        for step in IVec3::AXES.into_iter().flat_map(|axis| [axis, -axis]) {
+            let next = at + step;
+            if within(next) && open(next) && reached.insert(next) {
+                queue.push_back(next);
+            }
+        }
+    }
     let mut places: Vec<(bool, i32, IVec3, FaceDirection)> = Vec::new();
     for x in -reach..=reach {
         for y in -reach..=reach {
@@ -400,7 +471,7 @@ pub fn snap(
                     continue;
                 }
                 for face in faces {
-                    if open(near + face.to_ivec3()) {
+                    if reached.contains(&(near + face.to_ivec3())) {
                         let wall = face != FaceDirection::PlusY;
                         places.push((wall, offset.length_squared(), near, face));
                     }
@@ -413,6 +484,25 @@ pub fn snap(
         let centre = near.as_vec3() + 0.5 + face.to_ivec3().as_vec3() * 0.5;
         fit(near, face, centre)
     })
+}
+
+/// The face `face` of `cell` hit at `hit` along `direction`, at their one place on a round
+/// world: past the edge of a sheet, where the sheet it is on has them (`Globes::seam_of_cell`).
+fn canonical(
+    globes: &Globes,
+    (cell, face): (IVec3, FaceDirection),
+    hit: Vec3,
+    direction: Vec3,
+) -> (IVec3, FaceDirection, Vec3, Vec3) {
+    match globes.seam_of_cell(cell) {
+        Some(seam) => (
+            seam.cell(cell),
+            FaceDirection::toward(seam.step(face.to_ivec3())).unwrap_or(face),
+            seam.point(hit),
+            seam.way(direction),
+        ),
+        None => (cell, face, hit, direction),
+    }
 }
 
 /// How the ground of a frame is known where its chunks are not loaded.
@@ -641,21 +731,12 @@ impl<'a> Tracer<'a> {
         let globes = self.world.globes();
         match hit.stop {
             Stop::Block(response, at) => {
-                let (cell, face, at, direction) = match globes.seam_of_cell(response.position) {
-                    Some(seam) => (
-                        seam.cell(response.position),
-                        FaceDirection::toward(seam.step(response.face.to_ivec3()))
-                            .unwrap_or(response.face),
-                        seam.point(at.as_vec3()),
-                        seam.way(hit.way.as_vec3()),
-                    ),
-                    None => (
-                        response.position,
-                        response.face,
-                        at.as_vec3(),
-                        hit.way.as_vec3(),
-                    ),
-                };
+                let (cell, face, at, direction) = canonical(
+                    globes,
+                    (response.position, response.face),
+                    at.as_vec3(),
+                    hit.way.as_vec3(),
+                );
                 FarEnd::Face {
                     cell,
                     face,

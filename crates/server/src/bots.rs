@@ -648,6 +648,7 @@ pub fn remove(world_map: &mut ServerWorldMap, id: PlayerId) -> bool {
     for color in [PortalColor::Blue, PortalColor::Orange] {
         world_map.chunks.portals_mut().remove(id, color);
     }
+    world_map.far_shots.forget(id);
     // one never announced is never taken away
     if let Some(at) = world_map.bots.added.iter().position(|&added| added == id) {
         world_map.bots.added.remove(at);

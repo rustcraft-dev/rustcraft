@@ -310,7 +310,7 @@ fn pick(cell: IVec3) -> ScopePick {
 fn a_face_picked_in_the_scope_near_the_end_of_the_trace_is_where_the_shot_lands() {
     let at = Vec3::new(3000.5, 70.0, 0.5);
     let near = IVec3::new(3010, 64, 4);
-    let picked = ground_end(at).picked(Some(&pick(near)));
+    let picked = ground_end(at).picked(Some(&pick(near)), &Globes::default());
     let Ok(FarEnd::Face {
         cell,
         face,
@@ -331,20 +331,31 @@ fn a_face_picked_far_from_the_end_of_the_trace_or_not_numbers_is_ignored() {
     let at = Vec3::new(3000.5, 70.0, 0.5);
     let traced = ground_end(at);
     let far = IVec3::new(3000, 64, 0) + IVec3::X * (PICK_REACH as i32 + 8);
-    assert_eq!(traced.clone().picked(Some(&pick(far))), traced);
+    assert_eq!(
+        traced.clone().picked(Some(&pick(far)), &Globes::default()),
+        traced
+    );
     let mut broken = pick(IVec3::new(3000, 64, 0));
     broken.direction = Vec3::NAN;
-    assert_eq!(traced.clone().picked(Some(&broken)), traced);
+    assert_eq!(
+        traced.clone().picked(Some(&broken), &Globes::default()),
+        traced
+    );
     broken = pick(IVec3::new(3000, 64, 0));
     broken.hit = Vec3::INFINITY;
-    assert_eq!(traced.clone().picked(Some(&broken)), traced);
+    assert_eq!(
+        traced.clone().picked(Some(&broken), &Globes::default()),
+        traced
+    );
     // a trace with no end takes none
     let refused = FarTrace {
         end: Err(FarRefusal::Sun),
         ..traced
     };
     assert_eq!(
-        refused.clone().picked(Some(&pick(IVec3::new(3000, 64, 0)))),
+        refused
+            .clone()
+            .picked(Some(&pick(IVec3::new(3000, 64, 0))), &Globes::default()),
         refused
     );
 }
@@ -354,7 +365,7 @@ fn a_picked_point_off_its_face_is_put_on_it() {
     let cell = IVec3::new(3000, 64, 0);
     let mut off = pick(cell);
     off.hit = Vec3::new(3009.0, 90.0, -7.0);
-    let picked = ground_end(Vec3::new(3000.5, 70.0, 0.5)).picked(Some(&off));
+    let picked = ground_end(Vec3::new(3000.5, 70.0, 0.5)).picked(Some(&off), &Globes::default());
     let Ok(FarEnd::Face { hit, .. }) = picked.end else {
         panic!("{:?}", picked.end);
     };
@@ -364,4 +375,80 @@ fn a_picked_point_off_its_face_is_put_on_it() {
         "{hit}"
     );
     assert_eq!(hit.y, low.y + 1.0);
+}
+
+/// The floor of `floor`, with a room shut all round on it: stone walls from x and z -3 to 3, y
+/// 11 to 12, hollow inside, under a roof of glass at y = 13, on which no portal stands.
+fn shut_room() -> ChunkMap {
+    let mut world = floor();
+    for side in [-3, 3] {
+        world.fill_box(
+            IVec3::new(side, 11, -3),
+            IVec3::new(side, 12, 3),
+            BlockId::Stone,
+        );
+        world.fill_box(
+            IVec3::new(-3, 11, side),
+            IVec3::new(3, 12, side),
+            BlockId::Stone,
+        );
+    }
+    world.fill_box(IVec3::new(-3, 13, -3), IVec3::new(3, 13, 3), BlockId::Glass);
+    world
+}
+
+/// Whether `cell` is inside the room of `shut_room` or in its walls.
+fn in_the_room(cell: IVec3) -> bool {
+    cell.x.abs() <= 3 && cell.z.abs() <= 3 && (10..=13).contains(&cell.y)
+}
+
+#[test]
+fn a_portal_snapped_from_a_roof_lands_outside_never_on_the_floor_under_it() {
+    let world = shut_room();
+    // onto the glass roof, where no portal stands: the floor under it is the nearest
+    let roof = IVec3::new(0, 13, 0);
+    let portal = snap(
+        &world,
+        world.portals(),
+        1,
+        PortalColor::Blue,
+        roof,
+        FaceDirection::PlusY,
+        roof.as_vec3() + Vec3::new(0.5, 1.0, 0.5),
+        Vec3::NEG_Y,
+    )
+    .expect("a portal on the floor around the room");
+    assert!(
+        portal.cells().all(|cell| !in_the_room(cell)),
+        "{portal:?} under the roof"
+    );
+    assert_eq!(portal.face, FaceDirection::PlusY);
+}
+
+#[test]
+fn a_face_picked_under_a_roof_or_facing_away_is_not_in_sight_of_the_scope() {
+    let world = shut_room();
+    let camera = Vec3::new(0.5, 13.0 + SCOPE_BACK, 0.5);
+    let top = |cell: IVec3| ScopePick {
+        cell,
+        face: FaceDirection::PlusY,
+        hit: cell.as_vec3() + Vec3::new(0.5, 1.0, 0.5),
+        direction: Vec3::NEG_Y,
+    };
+    // the floor in the room, under the roof
+    assert!(!top(IVec3::new(0, 10, 0)).in_sight(&world, camera));
+    // the roof, and the floor beside the room, are seen
+    assert!(top(IVec3::new(0, 13, 0)).in_sight(&world, camera));
+    assert!(top(IVec3::new(6, 10, 0)).in_sight(&world, camera));
+    // the bottom of the roof faces away
+    let under = ScopePick {
+        face: FaceDirection::MinusY,
+        hit: Vec3::new(0.5, 13.0, 0.5),
+        ..top(IVec3::new(0, 13, 0))
+    };
+    assert!(!under.in_sight(&world, camera));
+    // nor is a face of the air, or one past the reach of the viewfinder
+    assert!(!top(IVec3::new(0, 20, 0)).in_sight(&world, camera));
+    let far = Vec3::new(0.5, 14.0 + 2.0 * (SCOPE_BACK + PICK_REACH), 0.5);
+    assert!(!top(IVec3::new(0, 13, 0)).in_sight(&world, far));
 }

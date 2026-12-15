@@ -104,6 +104,7 @@ pub fn refusal_key(refused: FarRefusal) -> &'static str {
         FarRefusal::Unloaded => "portal.far.unloaded",
         FarRefusal::Protected => "portal.far.protected",
         FarRefusal::NoCharge => "portal.far.no_charge",
+        FarRefusal::TooSoon => "portal.far.too_soon",
     }
 }
 
@@ -489,12 +490,14 @@ pub(super) fn spawn_bolts(
         Option<Res<CurrentFrameInputs>>,
         Option<Res<WorldRules>>,
     ),
+    (time, mut last_far): (Res<Time>, Local<HashMap<PortalColor, f64>>),
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut commands: Commands,
 ) {
     // The local player's far shots fly as the server fires them: as far as the world lets the
-    // gun shoot, and with a charge (`portal_far::rules`); the others end as near shots
+    // gun shoot, with a charge, and not too soon after the last one of their colour
+    // (`portal_far::rules`); the others end as near shots
     let reach = far_rules::far_reach(&rules.as_deref().copied().unwrap_or_default());
     let charged = (local.single().ok())
         .zip(inputs.as_deref())
@@ -518,9 +521,18 @@ pub(super) fn spawn_bolts(
         )
     };
     let mut bolts: Vec<(PlayerId, PortalShot, Option<FarFlight>)> = Vec::new();
+    let now = time.elapsed_secs_f64();
+    let interval = far_rules::SHOT_INTERVAL_TICKS as f64 / shared::TICKS_PER_SECOND as f64;
     for ShotFired { shooter, shot } in fired.read() {
         let far = reach
             .filter(|_| shot.far)
+            .filter(|_| {
+                let ready = (last_far.get(&shot.color)).is_none_or(|last| now - last >= interval);
+                if ready {
+                    last_far.insert(shot.color, now);
+                }
+                ready
+            })
             .and_then(|reach| {
                 own_far_flight(&world, sight.as_deref(), biomes.as_deref(), shot, reach)
             })
