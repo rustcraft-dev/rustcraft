@@ -238,7 +238,13 @@ fn spawn_line(
     }
     let row = commands.spawn((place(), ChildOf(list))).id();
     match line {
-        ThreadLine::Asked(message) => {
+        ThreadLine::Asked(_) | ThreadLine::FriendAsked { .. } => {
+            // a friend's message says whose it is
+            let message = match line {
+                ThreadLine::FriendAsked { by, text } => format!("{by} · {text}"),
+                ThreadLine::Asked(message) => message.clone(),
+                _ => unreachable!("asked above"),
+            };
             commands.entity(row).insert((
                 Node {
                     margin: UiRect::vertical(px(theme::space_xs())),
@@ -249,7 +255,7 @@ fn spawn_line(
                 BackgroundColor(theme::raise()),
                 BorderColor::all(theme::accent()),
             ));
-            let words = text(message.clone(), fonts.prose(message), size, theme::text());
+            let words = text(message.clone(), fonts.prose(&message), size, theme::text());
             spawn_words(commands, row, words);
         }
         ThreadLine::Said(said) => {

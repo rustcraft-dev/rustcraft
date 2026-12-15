@@ -1,0 +1,1 @@
+`ClaudeNews` gains `Textures`, a list of `PackTexture` (`kind`, a `PackTextureKind` `Block` or `Item`; `name`; `png`): the 16×16 pictures of the blocks and items of a world's own pack (`<world>/claude/pack/`, the content Claude invents), sent to every player after a reload and to each player who joins.

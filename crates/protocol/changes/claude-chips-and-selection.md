@@ -1,0 +1,1 @@
+`ClaudeNews` gains `Chips` (`thread`, a list of up to three suggestions shown under Claude's last answer); `ClaudeOrder` gains `Ask` (`message`, and an optional `selection`, the two corners of the box the player drew with Claude's wand).

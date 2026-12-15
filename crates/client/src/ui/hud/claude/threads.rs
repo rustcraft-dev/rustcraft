@@ -389,6 +389,8 @@ impl ClaudeThreads {
             | ClaudeNews::Quest(_)
             | ClaudeNews::Ghost(_)
             | ClaudeNews::Proposal(_) => {}
+            // taken by `super::receive_news`
+            ClaudeNews::Textures(_) | ClaudeNews::Chips { .. } | ClaudeNews::Friends(_) => {}
         }
         self.time_steps(now);
     }

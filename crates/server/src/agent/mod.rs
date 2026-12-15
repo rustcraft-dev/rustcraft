@@ -635,6 +635,12 @@ pub fn claude_system(
                 );
             }
             ClaudeOrder::Choose { .. } => {}
+            ClaudeOrder::Ask { message, .. } if !message.trim().is_empty() => {
+                messages.push((author, MAIN_THREAD, message));
+            }
+            ClaudeOrder::Ask { .. } => {}
+            // the rights of the friends of the host: not yet
+            ClaudeOrder::Friend { .. } | ClaudeOrder::ShowFriends => {}
         }
     }
     if let Some(link) = bridge.link.as_ref() {

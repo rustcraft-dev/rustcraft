@@ -452,6 +452,19 @@ pub fn check_packs(base: &Path, verbose: bool) -> Result<Vec<String>, ContentErr
     told_check(base, Content::load_packs(base, None)?, verbose)
 }
 
+/// `check_packs` over the packs of the game the world reads (`enabled_packs`, every pack when
+/// `None`) and then the packs in the folders `extra` (`Content::load_selected_packs_and`): how a
+/// world's own pack is checked before it is written.
+pub fn check_packs_and(
+    base: &Path,
+    enabled_packs: Option<&[String]>,
+    extra: &[PathBuf],
+    verbose: bool,
+) -> Result<Vec<String>, ContentError> {
+    let loaded = Content::load_selected_packs_and(base, enabled_packs, extra, None)?;
+    told_check(base, loaded, verbose)
+}
+
 /// The lines `check` tells of `loaded`, the content read from `folder`, of its new names `new`
 /// and of the members of a family `replaced` written out.
 fn told_check(

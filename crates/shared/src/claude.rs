@@ -79,6 +79,102 @@ pub enum ClaudeNews {
         thread: ThreadId,
         trace: ThreadTrace,
     },
+    /// The pictures of the blocks and the items of the world's own pack (the content Claude
+    /// invents, `<world>/claude/pack/`), sent to every player after a reload that changed one and
+    /// to each player who joins: the game adds them to its textures under their names, as if they
+    /// were files of its texture pack.
+    Textures(Vec<PackTexture>),
+    /// The suggestions Claude ends its last answer of `thread` with, at most `CHIPS` of at most
+    /// `CHIP_CHARS` characters each, shown as buttons under it; a click sends one as the player's
+    /// message. None clears those shown.
+    Chips {
+        thread: ThreadId,
+        chips: Vec<String>,
+    },
+    /// What each friend of the host of a world opened to friends may have Claude do, told whole
+    /// to the host alone: as they open their drawer of friends (`ClaudeOrder::ShowFriends`),
+    /// after each change of a right (`ClaudeOrder::Friend`), and as a friend joins or leaves.
+    Friends(Vec<FriendAccess>),
+}
+
+/// The most suggestions under an answer.
+pub const CHIPS: usize = 3;
+/// The longest suggestion, in characters.
+pub const CHIP_CHARS: usize = 40;
+
+/// The side of a picture of the world's own pack, in pixels: it is square.
+pub const PACK_TEXTURE_SIDE: u32 = 16;
+/// The most bytes of the PNG of a picture of the world's own pack.
+pub const PACK_TEXTURE_BYTES: usize = 16 * 1024;
+
+/// A picture of a block or an item of the world's own pack.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct PackTexture {
+    pub kind: PackTextureKind,
+    /// The name the content gives the texture (`faces: (all: "Name")`), that of its file
+    /// without `.png`: in PascalCase.
+    pub name: String,
+    /// The picture, a PNG of `PACK_TEXTURE_SIDE` pixels a side and at most `PACK_TEXTURE_BYTES`.
+    pub png: Vec<u8>,
+}
+
+/// Whether a picture of a pack is that of a block (`blocks/`) or an item (`items/`).
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PackTextureKind {
+    Block,
+    Item,
+}
+
+/// What a friend of the host may have Claude do on a world opened to friends, each right
+/// allowing what the one below it does and more: the order of the variants is that of the
+/// rights.
+#[derive(
+    Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default,
+)]
+pub enum FriendRight {
+    /// Claude does not answer them: they are told to ask the host.
+    #[default]
+    None,
+    /// Claude answers them and reads the world for them, but changes nothing.
+    Read,
+    /// `Read`, and Claude may propose an edit for them, which the host alone accepts.
+    Propose,
+    /// `Propose`, and Claude may build for them, and start agents that build.
+    Build,
+}
+
+/// How much a friend may have Claude work for them: the host has no quota.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
+pub struct FriendQuota {
+    /// The most messages to Claude in an hour.
+    pub messages_per_hour: u32,
+    /// The most Claude's work for them may cost in a day, in US dollars, as the traces price it.
+    pub usd_per_day: f64,
+}
+
+impl Default for FriendQuota {
+    fn default() -> Self {
+        Self {
+            messages_per_hour: 10,
+            usd_per_day: 1.0,
+        }
+    }
+}
+
+/// A friend of the host, as the host's drawer of friends shows them: their right, their quota,
+/// and what they used of it.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+pub struct FriendAccess {
+    /// Their name in the world: a solo world opened to friends knows its players by name.
+    pub name: String,
+    pub right: FriendRight,
+    pub quota: FriendQuota,
+    /// The messages they sent Claude in the last hour.
+    pub messages_this_hour: u32,
+    /// What Claude's work for them cost today, in US dollars.
+    pub usd_today: f64,
+    /// Whether they are in the world now.
+    pub here: bool,
 }
 
 /// The most tools a trace tells, the longest in time first.
@@ -272,7 +368,12 @@ pub enum ThreadLine {
     Stopped,
     /// In the thread of Claude: an agent ended, and Claude is told its report.
     AgentEnded { title: String, state: ThreadState },
+    /// The message of a friend of the host (`FriendRight`), with their name.
+    FriendAsked { by: String, text: String },
 }
+
+/// A box of the world, both corners included: the one the player drew with Claude's wand.
+pub type Selection = ([i32; 3], [i32; 3]);
 
 /// What the player orders from the threads.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -290,6 +391,21 @@ pub enum ClaudeOrder {
     /// The player's answer to the proposal `proposal` (`ClaudeNews::Proposal`): the index of the
     /// variant accepted, or none when refused.
     Choose { proposal: u32, variant: Option<u8> },
+    /// Writes to Claude (`MAIN_THREAD`) as `Tell` does, with the box the player drew with Claude's
+    /// wand, which "this" and "here" of the message name; none for a message without one.
+    Ask {
+        message: String,
+        selection: Option<Selection>,
+    },
+    /// The host gives the friend `name` a right and a quota (`ClaudeNews::Friends`): refused from
+    /// anyone but the host, and never asked by Claude.
+    Friend {
+        name: String,
+        right: FriendRight,
+        quota: FriendQuota,
+    },
+    /// The host opened their drawer of friends: the server answers with `ClaudeNews::Friends`.
+    ShowFriends,
 }
 
 /// The most variants of a proposal.

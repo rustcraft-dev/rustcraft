@@ -186,6 +186,20 @@ impl Content {
         enabled_packs: Option<&[String]>,
         previous: Option<&Content>,
     ) -> Result<(Content, Vec<NewName>, Vec<Replaced>), ContentError> {
+        Self::load_selected_packs_and(base, enabled_packs, &[], previous)
+    }
+
+    /// `load_selected_packs`, then the packs in the folders `extra`, in this order, wherever
+    /// they are: the pack of a world (`<world>/claude/pack/`, the content Claude invents), read
+    /// after those of the game. A folder of `extra` that does not exist is skipped. Their names
+    /// are shared with the game's: one that a pack of the game defines is an error of the file
+    /// of `extra` that defines it again.
+    pub fn load_selected_packs_and(
+        base: &Path,
+        enabled_packs: Option<&[String]>,
+        extra: &[PathBuf],
+        previous: Option<&Content>,
+    ) -> Result<(Content, Vec<NewName>, Vec<Replaced>), ContentError> {
         let manifest = folder_manifest(base)?;
         let mut paths = with_origins(ron_files(base)?, &manifest);
         let mut manifests = vec![manifest];
@@ -197,6 +211,14 @@ impl Content {
                 paths.extend(with_origins(ron_files(&folder)?, &manifest));
                 manifests.push(manifest);
             }
+        }
+        for folder in extra
+            .iter()
+            .filter(|folder| crate::web_files::is_dir(folder))
+        {
+            let manifest = folder_manifest(folder)?;
+            paths.extend(with_origins(ron_files(folder)?, &manifest));
+            manifests.push(manifest);
         }
         Self::load_files(base, paths, manifests, previous)
     }
@@ -2252,6 +2274,51 @@ pub(super) mod tests {
             std::fs::write(folder.join(file), text).unwrap();
         }
         (content, base)
+    }
+
+    #[test]
+    fn the_pack_of_a_world_is_read_after_the_packs_of_the_game_and_may_not_take_their_names() {
+        let (_content, base) = content_with_packs(&[]);
+        let world = tempfile::tempdir().unwrap();
+        let pack = world.path().join("pack");
+        std::fs::create_dir(&pack).unwrap();
+        std::fs::write(
+            pack.join("glow_rock.ron"),
+            r#"(blocks: {"glow_rock": (like: "stone")})"#,
+        )
+        .unwrap();
+        let (game, ..) = Content::load_packs(&base, None).unwrap();
+        let (content, ..) =
+            Content::load_selected_packs_and(&base, None, std::slice::from_ref(&pack), None)
+                .unwrap();
+        let rock = content
+            .block_named("glow_rock")
+            .expect("the block of the world");
+        assert_eq!(
+            content.block_origin(rock),
+            "pack",
+            "defined by the world's pack"
+        );
+        assert_eq!(game.block_named("glow_rock"), None);
+        // a folder that does not exist is no pack
+        let missing = world.path().join("none");
+        assert!(Content::load_selected_packs_and(&base, None, &[missing], None).is_ok());
+        // a name the game defines, block or item, is an error of the world's file
+        let block = &game.block_names[BlockId::ENGINE.len()];
+        let item = game
+            .item_names
+            .iter()
+            .find(|name| !game.block_names.contains(name))
+            .expect("an item that is no block");
+        for (kind, name) in [("blocks", block), ("items", item)] {
+            let taken = pack.join("taken.ron");
+            std::fs::write(&taken, format!(r#"({kind}: {{"{name}": ()}})"#)).unwrap();
+            let error =
+                Content::load_selected_packs_and(&base, None, std::slice::from_ref(&pack), None)
+                    .expect_err(name);
+            assert!(error.to_string().contains(name.as_str()), "{error}");
+            std::fs::remove_file(taken).unwrap();
+        }
     }
 
     #[test]
