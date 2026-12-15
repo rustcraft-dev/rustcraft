@@ -440,6 +440,8 @@ pub fn register_systems(app: &mut App) {
                 // After every block change of the tick
                 (
                     world::portals::remove_unfit_portals_system.in_set(FeatureSet::Portals),
+                    // the far shots arrived, onto the blocks of the tick
+                    world::portal_far::land_far_shots_system.in_set(FeatureSet::Portals),
                     world::ziplines::cut_ziplines_system.in_set(FeatureSet::Ziplines),
                     // the rooms the blocks changed of the tick cut, join or open, and their air,
                     // which the players breathe at the next tick

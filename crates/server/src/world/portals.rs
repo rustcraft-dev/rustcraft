@@ -11,6 +11,7 @@ use shared::world::{ChunkMap, Portal};
 
 use crate::network::extensions::SendGameMessageExtension;
 use crate::world::data::ServerWorldMap;
+use crate::world::portal_far::{Fired, Outcome};
 
 /// Removes the portals that no longer fit (`Portal::fits`) because one of their wall or front
 /// cells changed since the change log was last drained. The others are not looked at: a
@@ -86,6 +87,32 @@ fn shots_for(shots: &[(PlayerId, PortalShot)], client: PlayerId) -> Vec<ServerTo
         .collect()
 }
 
+/// The messages telling a client of the far shots fired in this tick by the other players, which
+/// it did not predict, and of how its own ended.
+fn far_shots_for(
+    fired: &[Fired],
+    outcomes: &[Outcome],
+    client: PlayerId,
+) -> Vec<ServerToClientMessage> {
+    let fired = fired
+        .iter()
+        .filter(|fired| fired.shooter != client)
+        .map(|fired| ServerToClientMessage::PortalFarShot {
+            shooter: fired.shooter,
+            color: fired.color,
+            legs: fired.legs.clone(),
+            flight_ticks: fired.flight_ticks,
+        });
+    let ended = outcomes
+        .iter()
+        .filter(|outcome| outcome.shooter == client)
+        .map(|outcome| ServerToClientMessage::PortalFarOutcome {
+            color: outcome.color,
+            refused: outcome.refused,
+        });
+    fired.chain(ended).collect()
+}
+
 /// Sends the shots of the portal gun of this tick to every player in the world but their
 /// shooters, then every portal to all of them when they changed in this tick: on the same
 /// ordered channel, a client learns of a shot no later than of the portal it placed.
@@ -94,10 +121,15 @@ pub fn broadcast_portals_system(
     mut world_map: ResMut<ServerWorldMap>,
 ) {
     let shots = std::mem::take(&mut world_map.portal_shots);
-    if !shots.is_empty() {
+    let far = std::mem::take(&mut world_map.far_shots.fired);
+    let outcomes = std::mem::take(&mut world_map.far_shots.outcomes);
+    if !shots.is_empty() || !far.is_empty() || !outcomes.is_empty() {
         for client in server.clients_id() {
             if world_map.players.contains_key(&client) {
-                for message in shots_for(&shots, client) {
+                let messages = shots_for(&shots, client)
+                    .into_iter()
+                    .chain(far_shots_for(&far, &outcomes, client));
+                for message in messages {
                     server.send_game_message(client, message);
                 }
             }
@@ -326,6 +358,7 @@ mod tests {
             to,
             color: PortalColor::Blue,
             placed: false,
+            far: false,
         };
         let ahead = Vec3::new(3.5, 70.8, -30.5);
         // From the eyes, the eyes lowered by sneaking, or the centre in third person

@@ -189,6 +189,8 @@ impl ChannelResolvableExt for ServerToClientMessage {
             | ServerToClientMessage::DroppedItems(_)
             | ServerToClientMessage::PortalUpdates(_)
             | ServerToClientMessage::PortalShot { .. }
+            | ServerToClientMessage::PortalFarShot { .. }
+            | ServerToClientMessage::PortalFarOutcome { .. }
             | ServerToClientMessage::Ziplines(_)
             | ServerToClientMessage::EtherColumns(_)
             | ServerToClientMessage::ChestLids(_)

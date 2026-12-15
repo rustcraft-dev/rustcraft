@@ -643,6 +643,7 @@ pub fn handle_player_inputs_system(
             ));
         }
     }
+    let now = realtime.as_deref().map_or(0, |tick| tick.0);
     let world_tick = realtime.is_none_or(|tick| tick.is_world_tick());
     let rules = super::rules::rules_of(rules.as_deref());
     // without magic, no spell is queued: `spells_system`, which takes them, does not run
@@ -664,9 +665,12 @@ pub fn handle_player_inputs_system(
         *loaded_around = LoadedAround::default();
     }
     let loader = loader.as_mut().unwrap();
+    // the ground the far shots of the portal gun meet past the loaded chunks
+    let terrain = loader.generator().terrain().clone();
     let mut rng = rand::thread_rng();
     let world_map = world_map.as_mut();
     let spawn_reach = world_map.spawn_reach();
+    let far_reaches = world_map.far_shot_reaches();
     let players = &mut world_map.players;
     let chunks = &mut world_map.chunks;
     let dropped_items = &mut world_map.dropped_items;
@@ -679,6 +683,7 @@ pub fn handle_player_inputs_system(
     let spawn = world_map.spawn;
     let floor = chunks.floor();
     let portal_shots = &mut world_map.portal_shots;
+    let far_shots = &mut world_map.far_shots;
     let unborn = &mut world_map.unborn;
     // The animals of the chunks the players came near, and those hatched from spawn eggs
     let mut born = Vec::new();
@@ -706,6 +711,8 @@ pub fn handle_player_inputs_system(
         // The chunks around the spawn of an ephemeral world, made as it starts and kept: last, as
         // if of the last player
         around.extend(spawn_reach.map(|reach| (PlayerId::MAX, reach)));
+        // and those where the far shots of the portal gun land
+        around.extend(far_reaches.into_iter().map(|reach| (PlayerId::MAX, reach)));
         around.sort_by_key(|(id, _)| *id);
         {
             let kept: Vec<_> = around
@@ -1072,13 +1079,26 @@ pub fn handle_player_inputs_system(
             }
             born.push(hatch(chunks, mob));
         }
-        portal_shots.extend(
-            outcome
-                .shots
-                .iter()
-                .filter(|shot| is_believable(shot, eyes))
-                .map(|shot| (player.id, *shot)),
-        );
+        for shot in outcome
+            .shots
+            .iter()
+            .filter(|shot| is_believable(shot, eyes))
+        {
+            // a shot the near gun did not place goes on far, if it meets anything
+            if shot.far
+                && super::portal_far::fire_shot(
+                    far_shots,
+                    chunks,
+                    Some(&terrain),
+                    player,
+                    shot,
+                    (clock.0, now),
+                )
+            {
+                continue;
+            }
+            portal_shots.push((player.id, *shot));
+        }
         if let Some(thrown) = outcome.pearl {
             born.push(crate::mob::pearl::pearl(player.id, eyes, thrown));
         }

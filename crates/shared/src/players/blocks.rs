@@ -185,6 +185,10 @@ pub struct PortalShot {
     pub color: PortalColor,
     /// Whether the shot put its portal there.
     pub placed: bool,
+    /// Whether the gun found no block to put it on within its reach, `PORTAL_GUN_REACH`, in the
+    /// loaded chunks: the shot then goes on as a far shot (`world::portal_far`), which the
+    /// server traces and flies, if it meets anything.
+    pub far: bool,
 }
 
 /// A right click on a `Scripted` block, which the server hands to the mod of its pack.
@@ -962,6 +966,7 @@ fn shoot_portal(
         to: origin + direction * PORTAL_GUN_REACH,
         color,
         placed: false,
+        far: false,
     };
     let Some(target) = aim(
         world_map,
@@ -970,6 +975,7 @@ fn shoot_portal(
         action.view_mode,
         held_item(player, action),
     ) else {
+        shot.far = true;
         return (shot, Some(Refusal::NoTarget));
     };
     // The point where the ray meets the plane of the aimed face, which a wall block fills
@@ -982,6 +988,7 @@ fn shoot_portal(
     // Measured as the reach of a block (`aimed_block`)
     let distance = (target.position.as_vec3() + HALF_BLOCK).distance(player.position);
     if distance > PORTAL_GUN_REACH {
+        shot.far = true;
         return (shot, Some(Refusal::TooFar { distance }));
     }
     let Some(portal) = fit_portal(
@@ -4655,6 +4662,8 @@ mod tests {
         assert_eq!(shots.len(), 1, "{shots:?}");
         assert!(!shots[0].placed);
         assert!(shots[0].to.distance(Vec3::new(7.9, 13.9, 1.0)) < 1e-4);
+        // a wall within reach with no room is no far shot
+        assert!(!shots[0].far);
 
         // At the sky: as far as the gun reaches along the aim
         let mut player = gunner(1.9, 11.9, 5.0);
@@ -4664,6 +4673,8 @@ mod tests {
         assert_eq!(shots.len(), 1, "{shots:?}");
         assert!(!shots[0].placed);
         assert!(shots[0].to.distance(eye + Vec3::Y * PORTAL_GUN_REACH) < 1e-4);
+        // which the far shot takes on
+        assert!(shots[0].far);
     }
 
     /// The gun's ray goes through what a player walks through, as the front of a portal lets

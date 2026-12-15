@@ -61,6 +61,7 @@ pub(super) fn unload_far_chunks(world_map: &mut ServerWorldMap) -> usize {
             .bodies(world_map.chunks.bodies())
         })
         .chain(world_map.spawn_reach())
+        .chain(world_map.far_shot_reaches())
         .collect();
     let kept: Vec<_> = reaches
         .iter()

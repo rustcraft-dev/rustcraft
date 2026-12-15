@@ -872,6 +872,7 @@ fn load_world(
         feed_waits: Default::default(),
         trades: Default::default(),
         portal_shots: Vec::new(),
+        far_shots: Default::default(),
         difficulty: world_data.difficulty,
         game_mode: world_data.game_mode,
         boss: crate::mob::boss::Boss::saved(world_data.boss_defeated),

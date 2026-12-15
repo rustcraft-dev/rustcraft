@@ -425,6 +425,22 @@ pub enum ServerToClientMessage {
         message: FullChatMessage,
         links: Vec<ChatLink>,
     },
+    /// A far shot of the portal gun by `shooter` (`world::portal_far`), sent to every player but
+    /// the shooter, who predicted its bolt, as it is fired: its path, leg by leg, each in the
+    /// map of its frame, and how many world ticks its bolt flies along it. The portal it opens
+    /// comes in the `PortalUpdates` of its arrival.
+    PortalFarShot {
+        shooter: PlayerId,
+        color: PortalColor,
+        legs: Vec<crate::world::portal_far::FarLeg>,
+        flight_ticks: u32,
+    },
+    /// How the far shot of `color` of the player of this client ended, at its arrival: its
+    /// portal opened (`refused` none), or why not.
+    PortalFarOutcome {
+        color: PortalColor,
+        refused: Option<crate::world::portal_far::FarRefusal>,
+    },
 }
 
 /// How far from a spell a player sees and hears it, in blocks.
@@ -1551,6 +1567,22 @@ mod tests {
                     height: 1.8,
                 }),
                 89,
+            ),
+            (
+                ServerToClientMessage::PortalFarShot {
+                    shooter: 0,
+                    color: PortalColor::Blue,
+                    legs: vec![],
+                    flight_ticks: 0,
+                },
+                94,
+            ),
+            (
+                ServerToClientMessage::PortalFarOutcome {
+                    color: PortalColor::Blue,
+                    refused: None,
+                },
+                95,
             ),
         ] {
             assert_eq!(variant_index(&message), expected, "{ENCODING_WARNING}");

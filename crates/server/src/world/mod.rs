@@ -35,6 +35,7 @@ pub mod orders;
 pub mod planets;
 pub mod player_states;
 pub(crate) mod pool;
+pub mod portal_far;
 pub mod portals;
 pub mod power;
 pub mod private_chests;

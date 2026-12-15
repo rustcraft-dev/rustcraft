@@ -1,0 +1,1 @@
+`ServerToClientMessage::PortalFarShot { shooter, color, legs, flight_ticks }` (a far shot of the portal gun: its path as `Vec<FarLeg>`, each leg a `Frame` and the points of its map) and `ServerToClientMessage::PortalFarOutcome { color, refused: Option<FarRefusal> }` (how the shooter's far shot ended) are added at the end of the enum; `solar::Frame` is serialized for them.

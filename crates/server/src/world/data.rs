@@ -114,6 +114,8 @@ pub struct ServerWorldMap {
     pub trades: Trades,
     /// The shots of the portal gun of this tick, by shooter, until they are sent.
     pub portal_shots: Vec<(PlayerId, PortalShot)>,
+    /// The far shots of the portal gun flying (`portal_far`).
+    pub far_shots: super::portal_far::FarShots,
     /// How hard the world is: whether hostile mobs live in it. Saved in `world.ron`.
     pub difficulty: Difficulty,
     /// The game mode a new player starts in, chosen with the world. Saved in `world.ron`.
@@ -230,6 +232,12 @@ impl ServerWorldMap {
                 self.chunks.portals(),
             )
         })
+    }
+
+    /// The chunks around the ends of the far shots flying, which are made and kept until they
+    /// land (`portal_far::FarShots::reaches`).
+    pub fn far_shot_reaches(&self) -> Vec<ChunkReach> {
+        self.far_shots.reaches(&self.chunks)
     }
 
     /// The tick whose time of day the world is at, the server's clock being at `now`: `now`,
