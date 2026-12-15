@@ -1195,5 +1195,7 @@ fn steps(way: DVec3) -> IVec3 {
     IVec3::new(step(way.x), step(way.y), step(way.z))
 }
 
+pub mod rules;
+
 #[cfg(test)]
 mod tests;

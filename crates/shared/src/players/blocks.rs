@@ -318,6 +318,16 @@ pub fn simulate_player_block_interactions(
     if held_item(player, action) == Some(ItemId::PortalGun) && player.game_mode.may_build() {
         let mut fired = Vec::new();
         for color in shots {
+            // shot into a battery within reach, the gun plugs in: it is charged for its far
+            // shots and shoots nothing (`portal_far::rules`), by the server, which knows what
+            // the battery holds
+            if let Some(battery) = aimed_battery(player, world_map, action) {
+                if let CallerType::Server = caller_type {
+                    let slot = action.hotbar_slot;
+                    crate::world::portal_far::rules::charge_from(player, slot, world_map, battery);
+                }
+                continue;
+            }
             let (shot, refusal) = shoot_portal(player, world_map, action, color);
             fired.push(shot);
             let Some(reason) = refusal else {
@@ -950,6 +960,26 @@ fn portal_shots(player: &mut Player, action: &PlayerFrameInput) -> Vec<PortalCol
         .collect();
     player.portal_triggers_held = held;
     shots
+}
+
+/// The battery the portal gun of the player aims at in `action`, within reach of a hand
+/// (`INTERACTION_DISTANCE`), which a shot plugs the gun in to.
+fn aimed_battery(
+    player: &Player,
+    world_map: &ChunkMap,
+    action: &PlayerFrameInput,
+) -> Option<IVec3> {
+    let target = aim(
+        world_map,
+        &action.camera,
+        &player.position,
+        action.view_mode,
+        held_item(player, action),
+    )?;
+    let distance = (target.position.as_vec3() + HALF_BLOCK).distance(player.position);
+    (distance <= INTERACTION_DISTANCE
+        && crate::world::portal_far::rules::is_battery(world_map, target.position))
+    .then_some(target.position)
 }
 
 /// Puts the portal of colour `color` of the player where its shot hits a block, on a wall, a
@@ -4484,6 +4514,40 @@ mod tests {
             anchor(&world, PortalColor::Blue),
             Some(IVec3::new(1, 10, 0))
         );
+    }
+
+    #[test]
+    fn a_shot_into_a_battery_at_hand_charges_the_gun_and_opens_no_portal() {
+        use crate::world::portal_far::rules::{charges, CHARGE_MJ};
+        let mut world = gun_range();
+        let battery = IVec3::new(1, 11, 0);
+        world.fill_box(battery, battery, BlockId::Battery);
+        let full = crate::world::power::PowerCell {
+            energy: CHARGE_MJ * 2,
+            ..Default::default()
+        };
+        world.insert_power_cell(battery, full);
+        let left = [NetworkAction::LeftClick];
+        let gun = |player: &Player| charges(&player.inventory.inner[&0]);
+
+        // the client, which does not know what the battery holds, shoots nothing
+        let mut player = gunner(1.5, 11.5, 2.0);
+        shoot(&mut player, &mut world, &left, CallerType::Client);
+        assert_eq!(anchor(&world, PortalColor::Blue), None);
+        assert_eq!(gun(&player), Some(0));
+        // the server charges the gun from it
+        shoot(&mut player, &mut world, &[], CallerType::Server);
+        shoot(&mut player, &mut world, &left, CallerType::Server);
+        assert_eq!(anchor(&world, PortalColor::Blue), None);
+        assert_eq!(gun(&player), Some(2));
+        assert_eq!(world.power_cell(battery).map(|cell| cell.energy), Some(0));
+
+        // out of reach of a hand, the shot is a shot
+        world.insert_power_cell(battery, full);
+        let mut player = gunner(1.5, 11.5, 12.0);
+        shoot(&mut player, &mut world, &left, CallerType::Server);
+        assert_eq!(gun(&player), Some(0));
+        assert_eq!(world.power_cell(battery), Some(&full));
     }
 
     #[test]

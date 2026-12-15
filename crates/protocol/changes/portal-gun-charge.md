@@ -1,0 +1,1 @@
+`ItemType::Charged { charges }` (a portal gun and the charges it holds for its far shots) is added at the end of the enum, and the rule `portal_gun_reach` (`WorldRules::portal_gun_reach`, how far the far shots of the portal gun reach) in the answer to a join.

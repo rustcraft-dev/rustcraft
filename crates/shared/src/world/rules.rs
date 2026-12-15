@@ -138,6 +138,12 @@ pub struct WorldRules {
     /// (`game_mode::fall_damage`): 100 by default, more where a game wants its towers feared.
     /// The crash of a glider into a wall is left as it is.
     pub fall_damage_percent: u32,
+    /// How far the far shots of the portal gun reach, in blocks along their path
+    /// (`portal_far::rules::far_reach`): 0, the default, for no limit; up to `PORTAL_GUN_REACH`
+    /// (128), no far shot at all, the gun shooting only as near as it always did. A server of
+    /// the network's games starts with 128 (`portal_far::rules::NETWORK_REACH`), which a mod of
+    /// its pack may raise.
+    pub portal_gun_reach: u32,
     /// How the players fight with their weapons (`CombatStyle`): crossing blades by default.
     /// The server sets it on each player before each input (`Player::combat`), which the client
     /// predicts with.
@@ -267,6 +273,7 @@ impl Default for WorldRules {
             rift_pearl_damage: super::pearl::PEARL_DAMAGE,
             rift_pearl_cooldown: super::pearl::PEARL_COOLDOWN_TICKS,
             fall_damage_percent: 100,
+            portal_gun_reach: 0,
             combat: CombatStyle::default(),
         }
     }
@@ -315,10 +322,11 @@ impl WorldRules {
     ];
 
     /// The names of the rules that hold a number, as the mods write them (`get_number`).
-    pub const NUMBER_NAMES: [&'static str; 3] = [
+    pub const NUMBER_NAMES: [&'static str; 4] = [
         "rift_pearl_damage",
         "rift_pearl_cooldown",
         "fall_damage_percent",
+        "portal_gun_reach",
     ];
 
     /// The names of the rules that hold one of a few words, as the mods write them
@@ -327,8 +335,8 @@ impl WorldRules {
 
     /// Every name `/gamerule` takes: the switches (`NAMES`), then the rules of a few words
     /// (`CHOICE_NAMES`), then those that hold a number (`NUMBER_NAMES`).
-    pub const COMMAND_NAMES: [&'static str; 41] = {
-        let mut names = [""; 41];
+    pub const COMMAND_NAMES: [&'static str; 42] = {
+        let mut names = [""; 42];
         let mut i = 0;
         while i < Self::NAMES.len() {
             names[i] = Self::NAMES[i];
@@ -490,6 +498,7 @@ impl WorldRules {
             "rift_pearl_damage" => &mut self.rift_pearl_damage,
             "rift_pearl_cooldown" => &mut self.rift_pearl_cooldown,
             "fall_damage_percent" => &mut self.fall_damage_percent,
+            "portal_gun_reach" => &mut self.portal_gun_reach,
             _ => return None,
         })
     }
@@ -702,10 +711,8 @@ mod tests {
     fn the_rules_that_hold_a_number_are_set_by_their_names() {
         let mut rules = WorldRules::default();
         for name in WorldRules::NUMBER_NAMES {
-            assert!(
-                rules.get_number(name).is_some_and(|value| value > 0),
-                "{name}"
-            );
+            // 0 may be a default: the portal gun's reach without a limit
+            assert!(rules.get_number(name).is_some(), "{name}");
             assert!(rules.set_number(name, 7));
             assert_eq!(rules.get_number(name), Some(7), "{name}");
             assert_eq!(rules.get(name), None, "{name} holds no switch");

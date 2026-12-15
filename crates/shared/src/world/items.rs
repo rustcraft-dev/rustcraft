@@ -1275,6 +1275,11 @@ pub enum ItemType {
     Photo {
         id: super::photos::PhotoId,
     },
+    /// A portal gun and the charges it holds for its far shots (`portal_far::rules`), taken from
+    /// a battery. A gun never charged is `Generic`, which holds none.
+    Charged {
+        charges: u32,
+    },
 }
 
 impl Default for ItemType {

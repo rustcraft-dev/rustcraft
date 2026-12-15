@@ -427,11 +427,17 @@ summary = { en = "The portal gun and its portals.", fr = "Le pistolet à portail
 files = []
 features = ["portals"]
 requires = []
-settings = []
 default_enabled = true
 locked = false
 extra_keybinds = 0
 extra_hud_gauges = 0
+
+[[modules.settings]]
+key = "portal_gun_reach"
+kind = { Range = { min = 0, max = 16384, step = 128, default = 0 } }
+rule = "portal_gun_reach"
+label = { en = "Portal gun reach", fr = "Portée du pistolet à portails" }
+help = { en = "How far its far shots reach, in blocks: 0 for no limit, 128 for near shots only.", fr = "Jusqu'où portent ses tirs lointains, en blocs : 0 sans limite, 128 pour les tirs proches seuls." }
 
 [[modules]]
 id = "rustcraft:gravity"

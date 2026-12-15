@@ -274,7 +274,8 @@ impl ItemType {
             | Self::Treasure { .. }
             | Self::Brewed { .. }
             | Self::Photo { .. }
-            | Self::Banner { .. } => None,
+            | Self::Banner { .. }
+            | Self::Charged { .. } => None,
         }
     }
 
