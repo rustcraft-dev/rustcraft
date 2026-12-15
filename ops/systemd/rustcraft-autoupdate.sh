@@ -73,6 +73,9 @@ VPS_PATHS=(
     # the hub, the realm agent and the web admin (apps/hub/Dockerfile, which copies the perf
     # viewer), Compose, the migrations, the catalogue of the network, and the updaters themselves
     hub apps/hub tools/perf-viewer web/admin apps/web/admin deploy/systemd ops/systemd
+    # what the admin builds with in the workspace of the sites (apps/web/README.md)
+    apps/web/package.json apps/web/bun.lock apps/web/bunfig.toml 'apps/web/*/package.json'
+    apps/web/config apps/web/ui apps/web/account/static/skins
     # what none of the images holds: the tests, the docs, the probe and the units installed by
     # hand (README.md), the hub's scripts of development, the perf viewer's local server
     ':(exclude)server/tests' ':(exclude)server/examples' ':(exclude)shared/tests'

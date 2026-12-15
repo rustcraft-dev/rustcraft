@@ -93,6 +93,9 @@ images=(rustcraft-server:hub rustcraft-hub:latest rustcraft-realm-agent:latest)
 HUB_PATHS=(
     rust-toolchain.toml Cargo.toml .cargo crates/protocol crates/habitants hub apps/hub
     tools/perf-viewer web/admin apps/web/admin
+    # what the admin builds with in the workspace of the sites (apps/web/README.md)
+    apps/web/package.json apps/web/bun.lock apps/web/bunfig.toml 'apps/web/*/package.json'
+    apps/web/config apps/web/ui apps/web/account/static/skins
     ':(exclude)hub/deploy' ':(exclude)hub/tests' ':(exclude)hub/scripts' ':(exclude)hub/probe'
     ':(exclude)hub/secrets.example' ':(exclude)hub/realm-agent.example.toml'
     ':(exclude)hub/.gitignore'

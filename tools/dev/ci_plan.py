@@ -118,6 +118,14 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     # the products built apart
     ("apps/hub/**", ("hub",)),
     ("apps/web/admin/**", ("hub",)),
+    # what the admin builds with besides its folder: the workspace of the sites, apps/web/ui,
+    # their shared configuration and the account's skins (apps/hub/Dockerfile)
+    ("apps/web/package.json", ("hub", "site")),
+    ("apps/web/bun.lock", ("hub", "site")),
+    ("apps/web/bunfig.toml", ("hub", "site")),
+    ("apps/web/ui/**", ("hub", "site")),
+    ("apps/web/config/**", ("hub", "site")),
+    ("apps/web/account/static/skins/**", ("hub", "site")),
     ("apps/web/play/**", ("web",)),
     ("apps/web/**", ("site",)),
     ("apps/launcher/**", ("launcher",)),

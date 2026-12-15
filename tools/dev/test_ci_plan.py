@@ -57,6 +57,13 @@ class Classification(unittest.TestCase):
         on = parts("apps/hub/src/main.rs")
         self.assertEqual(on, {"hub"})
 
+    def test_what_the_admin_builds_with_outside_its_folder_runs_the_hub(self):
+        # the hub's image builds the admin from the workspace of the sites (apps/hub/Dockerfile)
+        for path in ("apps/web/bun.lock", "apps/web/package.json", "apps/web/ui/links.ts",
+                     "apps/web/config/vite.js"):
+            self.assertIn("hub", parts(path), path)
+        self.assertNotIn("hub", parts("apps/web/wiki/src/app.html"))
+
     def test_a_change_of_the_protocol_runs_the_game_and_the_hub(self):
         self.assertTrue({"game", "hub"} <= parts("crates/protocol/changes/some-change.md"))
 
