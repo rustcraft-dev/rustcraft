@@ -100,6 +100,7 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("tools/dev/ci_plan.py", NONE),
     ("tools/dev/test_ci_plan.py", NONE),
     ("tools/dev/test-autoupdate.sh", NONE),
+    ("tools/dev/test-actions.sh", NONE),
     # tools of a person's desk, that no job runs
     ("tools/dev/claude_traces.py", NONE),
     ("tools/dev/codebase_stats.py", NONE),
@@ -130,6 +131,8 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("apps/web/**", ("site",)),
     ("apps/launcher/**", ("launcher",)),
     ("apps/android/**", ("mobile",)),
+    # the executor of the web admin's actions, whose lists a test of the hub reads
+    ("ops/systemd/rustcraft-actions.sh", ("hub",)),
     # what goes to a machine: built and checked by the workflows that publish (Docker Image)
     ("ops/**", NONE),
     (".dockerignore", NONE),

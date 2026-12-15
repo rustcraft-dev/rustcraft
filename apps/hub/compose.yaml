@@ -82,6 +82,11 @@ services:
       # read only, on a socket of the folder mounted below. Without it, the page says the probe
       # is not installed, and nothing else changes.
       HUB_PROBE_SOCKET: /run/rustcraft-probe/probe.sock
+      # The token of the web admin's actions that GitHub runs (README.md, "The web admin's
+      # actions"): a bind mount of secrets/github-token, not a secret of Compose, so that the hub
+      # starts without it. A missing file is mounted as an empty folder, which the hub reads as
+      # no token: those actions answer 503 and GitHub is read without a token.
+      HUB_GITHUB_TOKEN_FILE: /run/secrets/github_token
       # The relay of worlds opened from solo to friends (README.md, "Friends' worlds"): it
       # listens on HUB_RELAY_PORT (24000) and is announced at this address; without it, there is
       # no relay. The port published below and the firewall's RELAY_PORTS must match it.
@@ -113,6 +118,8 @@ services:
       - /var/lib/rustcraft-update/request:/run/rustcraft-update/request
       # the probe's folder (root:65532, 0750), which Docker makes empty when it is not there yet
       - /run/rustcraft-probe:/run/rustcraft-probe:ro
+      # the GitHub token, optional (above)
+      - ./secrets/github-token:/run/secrets/github_token:ro
       # the telemetry's snapshots; the image's folder gives the volume to the hub's user
       - telemetry-snapshots:/var/lib/rustcraft-hub/telemetry
       # the worlds of the cloud, likewise

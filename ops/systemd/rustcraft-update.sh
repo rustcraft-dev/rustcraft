@@ -409,11 +409,12 @@ finish() {
     untag_next
     docker image prune -f >> "$log" 2>&1 || true
     # the updater of the new code, for the next update (a new file: this one keeps running),
-    # and the automatic updates' script, where it is installed beside it. Their folder in the
+    # and the automatic updates' script and the executor of the web admin's actions, where they
+    # are installed beside it. Their folder in the
     # checkout is `ops/systemd`, then `deploy/systemd`, or `hub/deploy` in a tree from before
     # they moved there.
     local script new installed
-    for script in rustcraft-update.sh rustcraft-autoupdate.sh; do
+    for script in rustcraft-update.sh rustcraft-autoupdate.sh rustcraft-actions.sh; do
         new=$repo/ops/systemd/$script
         [[ -f $new ]] || new=$repo/deploy/systemd/$script
         [[ -f $new ]] || new=$repo/hub/deploy/$script

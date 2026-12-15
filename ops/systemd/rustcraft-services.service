@@ -1,0 +1,20 @@
+# Writes services.json in the update folder: the timers of the project, when each site was
+# built, the Forge on the disk (rustcraft-actions.sh --snapshot), which the web admin's
+# Services and Forge pages read. Started each minute by rustcraft-services.timer. Installed by
+# apps/hub/README.md, "The web admin's actions".
+[Unit]
+Description=Rustcraft: tell the web admin how the machine's services are
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/default/rustcraft-update
+ExecStart=/usr/local/sbin/rustcraft-actions.sh --snapshot
+TimeoutStartSec=2min
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/rustcraft-update
+NoNewPrivileges=yes

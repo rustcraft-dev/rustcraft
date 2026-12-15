@@ -7,6 +7,7 @@
 //! cannot add without a CORS preflight that the hub never answers. The one exception is
 //! `POST /v1/admin/handoff`, the account page's way in ([`ticket`]).
 
+mod actions;
 pub mod files;
 mod friends;
 mod habitants;
@@ -119,6 +120,7 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .merge(players::routes())
         .merge(machine::routes())
         .merge(ship::routes())
+        .merge(actions::routes())
         .merge(presence::routes())
         .merge(invites::routes())
         .merge(staff::routes())

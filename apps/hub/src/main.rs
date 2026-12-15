@@ -162,6 +162,7 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     presence::spawn(state.clone());
     telemetry::spawn(state.clone());
     live::spawn_update_watch(state.clone());
+    rustcraft_hub::actions::spawn_watch(state.clone());
     tracing::info!(listen = %args.listen, "the hub is up");
     let live = state.live.clone();
     let app = router(state).into_make_service_with_connect_info::<SocketAddr>();

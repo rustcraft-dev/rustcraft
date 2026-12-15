@@ -128,6 +128,8 @@ pub const ACTIONS: &[(&str, Area)] = &[
     // the hub
     ("hub_update_requested", Area::Machine),
     ("hub_rollback_requested", Area::Machine),
+    // the web admin's actions on the machine and on GitHub (`actions`)
+    ("admin_action_requested", Area::Machine),
     // the performance telemetry
     ("telemetry_token_created", Area::Performance),
     ("telemetry_token_revoked", Area::Performance),

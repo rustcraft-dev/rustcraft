@@ -1,0 +1,21 @@
+# The executor of the web admin's actions (see the script): each request names an entry of its
+# closed lists, and runs the fixed command of that entry, as root. Started by
+# rustcraft-actions.path; its settings are in /etc/default/rustcraft-update. Installed by
+# apps/hub/README.md, "The web admin's actions".
+[Unit]
+Description=Rustcraft: run the web admin's actions
+Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/apps/hub/README.md
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/default/rustcraft-update
+ExecStart=/usr/local/sbin/rustcraft-actions.sh
+# A rebuild of the three sites, or a run of the Forge's collector, takes minutes
+TimeoutStartSec=45min
+# It yields to the hub, the game servers and Caddy
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=yes
+ProtectHome=read-only

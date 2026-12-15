@@ -37,6 +37,14 @@ impl AppError {
         }
     }
 
+    /// The same error, with another HTTP status than its code's.
+    pub fn with_status(self, status: StatusCode) -> Self {
+        Self {
+            status: Some(status),
+            ..self
+        }
+    }
+
     /// The same error, telling the client to wait that many seconds.
     pub fn retry_after(self, seconds: u64) -> Self {
         Self {

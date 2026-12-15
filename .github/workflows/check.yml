@@ -176,6 +176,9 @@ jobs:
     - name: Test the automatic update of the server's machine
       run: tools/dev/test-autoupdate.sh
 
+    - name: Test the executor of the web admin's actions
+      run: tools/dev/test-actions.sh
+
     - name: Check the tests added
       env:
         PR_BASE: ${{ github.event.pull_request.base.sha }}

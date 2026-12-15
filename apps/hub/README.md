@@ -2008,6 +2008,75 @@ folder; a probe started after a reboot is seen by the hub as soon as its socket 
 `PROBE_DISK` (`rustcraft-probe --help`). The updater does not update the probe: build and
 install it again after a change of `apps/hub/probe`.
 
+### 15. The web admin's actions
+
+The web admin's Ship and Machine pages (`GET /v1/admin/ship`, `/v1/admin/forge`,
+`/v1/admin/machine/services`) read GitHub, the Forge's public manifests and the update folder,
+and take the actions of an admin (`POST /v1/admin/requests`, `src/actions.rs`), each one of a
+closed list, with a target of a closed list, audited (`admin_action_requested`) and told on the
+live feed (topic `actions`):
+
+- those of the machine (auto-update pause, a timer run, paused or resumed, a rebuild of the
+  sites, the Forge's collector, a purge of Cloudflare's cache, a restart of the realm agent): the
+  hub leaves `request/action-<id>.json` in the update folder, and the executor
+  `ops/systemd/rustcraft-actions.sh`, started as root by `rustcraft-actions.path`, checks the
+  kind and the target against its own lists again and runs the fixed command of that entry. It
+  writes `actions/<id>.json`, which the hub follows. No text of a request becomes a command;
+- those of GitHub (rerun the failed jobs of a Check, start a nightly, promote or withdraw a
+  release of the Forge through `.github/workflows/forge-channel.yml`): the hub calls GitHub's API
+  with its token, when it has one.
+
+`rustcraft-services.timer` writes `services.json` in the update folder each minute
+(`rustcraft-actions.sh --snapshot`): the timers of the project, when each site was built, what
+the Forge takes and what its collector did last, which the Services and Forge pages show. The
+probe is left as it is: read only, and with no access to systemd.
+
+```sh
+cd /srv/rustcraft-hub
+install -m 755 ops/systemd/rustcraft-actions.sh /usr/local/sbin/
+install -m 644 ops/systemd/rustcraft-actions.path ops/systemd/rustcraft-actions.service \
+    ops/systemd/rustcraft-services.service ops/systemd/rustcraft-services.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now rustcraft-actions.path rustcraft-services.timer
+systemctl start rustcraft-services.service && head -c 300 /var/lib/rustcraft-update/services.json
+```
+
+`/etc/default/rustcraft-update` (the updaters' file) may set, besides what they read:
+`WEB_REPO` (`/srv/rustcraft`, the checkout the sites are built from), `BUN` (the path of `bun`
+when root's `PATH` lacks it, as `/root/.bun/bin/bun`), `FORGE`, `WIKI_ROOT`, `PLAY_ROOT`, and
+for the purge of the cache `CLOUDFLARE_ZONE_ID` (the zone's id, on its overview page) and
+`CLOUDFLARE_TOKEN_FILE` (`/etc/rustcraft/cloudflare-token` by default). That token is one of
+its own, that may purge the cache of the zone only (Cloudflare: My Profile, API Tokens, a custom
+token with Zone, Cache Purge, Purge, on `rustcraft.dev`), in a file of root:
+
+```sh
+install -d -m 700 /etc/rustcraft
+(umask 077 && read -rsp 'Cloudflare token: ' token && printf '%s\n' "$token" > /etc/rustcraft/cloudflare-token)
+```
+
+It never goes to the hub, nor to a log: the executor reads it in Python and sends it in a
+header.
+
+The GitHub token is optional: a fine-grained token on `rustcraft-dev/rustcraft` alone, with the
+permission Actions: Read and write (and Metadata: Read, which GitHub adds), in
+`apps/hub/secrets/github-token`, which `compose.yaml` mounts read only as
+`/run/secrets/github_token` (`HUB_GITHUB_TOKEN_FILE`). Without it the actions of GitHub answer
+503 and the page greys their buttons; GitHub is read without a token, its answers kept 5 minutes
+instead of 30 seconds. A missing file is mounted as an empty folder by Docker: remove it before
+writing the token.
+
+```sh
+cd /srv/rustcraft-hub/apps/hub
+[ -d secrets/github-token ] && rmdir secrets/github-token
+(umask 077 && read -rsp 'GitHub token: ' token && printf '%s\n' "$token" > secrets/github-token)
+chown 65532 secrets/github-token     # the hub's user reads it
+docker compose up -d hub
+```
+
+The promotion and the withdrawal of a release run `cargo xtask ship promote` and `ship
+withdraw` in the CI (`forge-channel.yml`), which holds the signing key and the Forge's SSH key:
+the machine signs nothing.
+
 ### Update and roll back by hand
 
 ```sh

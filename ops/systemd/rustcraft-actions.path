@@ -1,0 +1,12 @@
+# Starts the executor of the web admin's actions (rustcraft-actions.sh) when the hub leaves a
+# request in request/ of the update folder. Installed by apps/hub/README.md, "The web admin's actions".
+[Unit]
+Description=Rustcraft: run the web admin's actions when an admin asks for one
+Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/apps/hub/README.md
+
+[Path]
+PathExistsGlob=/var/lib/rustcraft-update/request/action-*.json
+Unit=rustcraft-actions.service
+
+[Install]
+WantedBy=multi-user.target

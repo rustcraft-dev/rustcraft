@@ -2,6 +2,7 @@
 
 pub mod account_web;
 pub mod accounts;
+pub mod actions;
 pub mod admin;
 pub mod admin_web;
 pub mod audit;

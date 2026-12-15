@@ -42,10 +42,12 @@ pub enum Topic {
     Invites,
     /// The habitants: which run where, as the servers report them, or their settings.
     Habitants,
+    /// The actions of the web admin (`crate::actions`): one asked, or its state changed.
+    Actions,
 }
 
 impl Topic {
-    pub const ALL: [Topic; 9] = [
+    pub const ALL: [Topic; 10] = [
         Topic::Pulse,
         Topic::Network,
         Topic::Realms,
@@ -55,6 +57,7 @@ impl Topic {
         Topic::Config,
         Topic::Invites,
         Topic::Habitants,
+        Topic::Actions,
     ];
 
     /// Its name, the `event:` of the stream.
@@ -69,6 +72,7 @@ impl Topic {
             Topic::Config => "config",
             Topic::Invites => "invites",
             Topic::Habitants => "habitants",
+            Topic::Actions => "actions",
         }
     }
 }
