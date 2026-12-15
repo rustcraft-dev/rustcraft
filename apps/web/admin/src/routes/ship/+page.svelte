@@ -110,7 +110,8 @@
 			jobs.filter((job) => job.state === state).map((job) => job.name).join(', ') || 'none';
 		const checkRunning = check?.state === 'running';
 
-		const autoupdatePaused = vps?.autoupdate.paused ?? false;
+		const autoupdatePaused = vps?.autoupdate?.paused ?? false;
+		const last = vps?.autoupdate?.last ?? null;
 		const gamesTotal = players?.protocols.reduce((sum, protocol) => sum + protocol.games, 0) ?? 0;
 		const gamesCurrent = players?.protocols.find((protocol) => protocol.id === vps?.protocol)?.games ?? 0;
 		const olderProtocols = players?.protocols.filter((protocol) => protocol.id !== vps?.protocol) ?? [];
@@ -126,18 +127,18 @@
 				...(main
 					? {
 							value: short(main.sha),
-							state: `pushed ${when(main.pushed_at)}`,
+							state: main.pushed_at === null ? 'pushed' : `pushed ${when(main.pushed_at)}`,
 							tone: 'ok' as Tone,
 							stale: !!main.stale,
 							lines: [
 								{ k: 'Head', v: `${short(main.sha)} ${main.message}` },
-								{ k: 'Pushed by', v: `${main.author}, ${sinceNow(main.pushed_at)}` },
-								{ k: 'Ahead of the VPS', v: main.ahead_of_vps === 0 ? 'nothing: the VPS runs main' : plural(main.ahead_of_vps, 'commit') }
+								{ k: 'Pushed by', v: `${main.author ?? 'someone'}${main.pushed_at === null ? '' : `, ${sinceNow(main.pushed_at)}`}` },
+								{ k: 'Ahead of the VPS', v: main.ahead_of_vps === null ? 'not known: the VPS runs a commit GitHub does not compare' : main.ahead_of_vps === 0 ? 'nothing: the VPS runs main' : plural(main.ahead_of_vps, 'commit') }
 							]
 						}
 					: unknown('GitHub did not answer.')),
 				why: 'Main is the one source. Nothing to do here but see what is new.',
-				action: main && main.ahead_of_vps > 0 ? { type: 'link', href: main.compare_url, label: 'Compare with the VPS', external: true } : null,
+				action: main?.compare_url && (main.ahead_of_vps ?? 0) > 0 ? { type: 'link', href: main.compare_url, label: 'Compare with the VPS', external: true } : null,
 				how: main && vps ? `Opens the diff of ${short(vps.commit)}…${short(main.sha)} on GitHub.` : 'Opens the diff on GitHub.'
 			},
 			{
@@ -147,11 +148,11 @@
 				...(check
 					? {
 							value: `${passed} / ${jobs.length} jobs`,
-							state: checkRunning ? `running · ${duration(check.updated_at - check.started_at)}` : runWord(check.state),
+							state: checkRunning ? (check.started_at === null ? 'waiting' : `running · ${duration(Date.now() / 1000 - check.started_at)}`) : runWord(check.state),
 							tone: runTone(check.state),
 							stale: !!check.stale,
 							lines: [
-								{ k: 'Run', v: `#${check.run_id} on ${short(check.sha)}, started ${sinceNow(check.started_at)}` },
+								{ k: 'Run', v: `#${check.run_id} on ${short(check.sha)}${check.started_at === null ? ', not started' : `, started ${sinceNow(check.started_at)}`}` },
 								{ k: 'Green so far', v: named('success') },
 								{ k: checkRunning ? 'Still running' : 'Failed', v: named(checkRunning ? 'running' : 'failure') },
 								{ k: 'Verdicts', v: `ok: ${runWord(check.verdicts.ok)} · deploy-ok: ${runWord(check.verdicts.deploy_ok)}` }
@@ -176,12 +177,12 @@
 				...(nightly
 					? {
 							value: nightly.version,
-							state: nightly.run?.state === 'running' ? 'building a new one' : `built ${when(nightly.built_at)}`,
+							state: nightly.run?.state === 'running' ? 'building a new one' : nightly.built_at === null ? 'built' : `built ${when(nightly.built_at)}`,
 							tone: nightly.run ? runTone(nightly.run.state) : 'ok',
 							stale: !!nightly.stale,
 							lines: [
 								{ k: 'Commit', v: short(nightly.sha) },
-								{ k: 'Built', v: `${fullTime(nightly.built_at)}, ${sinceNow(nightly.built_at)}` },
+								{ k: 'Built', v: nightly.built_at === null ? 'not known' : `${fullTime(nightly.built_at)}, ${sinceNow(nightly.built_at)}` },
 								{ k: 'Run', v: nightly.run ? runWord(nightly.run.state) : 'none now' },
 								{ k: 'Next', v: 'after the next green Check on main' }
 							]
@@ -209,7 +210,7 @@
 							lines: [
 								{ k: 'Channels', v: `stable: ${stable?.version ?? 'none'} · nightly: ${night?.version ?? 'none'}` },
 								{ k: 'Releases', v: String(forge.releases) },
-								{ k: 'Blobs', v: `${forge.blobs} · ${bytes(forge.bytes)} on disk` }
+								{ k: 'Blobs', v: forge.blobs === null ? 'not known without the machine’s snapshot' : `${forge.blobs} · ${bytes(forge.bytes)} on disk` }
 							]
 						}
 					: unknown('The Forge did not answer.')),
@@ -232,9 +233,11 @@
 								{ k: 'Auto-update', v: autoupdatePaused ? 'paused' : 'on deploy-ok of Check' },
 								{
 									k: 'Last verdict',
-									v: vps.autoupdate.last
-										? `${vps.autoupdate.last.verdict} ${short(vps.autoupdate.last.sha)}${vps.autoupdate.last.reason ? `: ${vps.autoupdate.last.reason}` : ''}, ${sinceNow(vps.autoupdate.last.at)}`
-										: 'none yet'
+									v: last
+										? `${last.verdict}${last.sha ? ` ${short(last.sha)}` : ''}${last.reason ? `: ${last.reason}` : ''}, ${sinceNow(last.at)}`
+										: vps.autoupdate
+											? 'none yet'
+											: 'not known: the hub has no update folder'
 								}
 							]
 						}
@@ -536,7 +539,9 @@
 								<th scope="row" class="commit">
 									<span class="sha">{short(commit.sha)}</span>
 									{commit.message}
-									<span class="faint small" title={fullTime(commit.pushed_at)}>{when(commit.pushed_at)}</span>
+									{#if commit.pushed_at !== null}
+										<span class="faint small" title={fullTime(commit.pushed_at)}>{when(commit.pushed_at)}</span>
+									{/if}
 								</th>
 								{#each cells(commit) as cell (cell.label)}
 									<td class="cell nowrap" data-tone={cell.tone}>{cell.text}</td>

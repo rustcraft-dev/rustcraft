@@ -35,13 +35,13 @@ export type ActionState = 'queued' | 'running' | 'done' | 'failed';
 export interface Action {
 	id: string;
 	kind: ActionKind | (string & {});
-	target: string;
+	target: string | null;
 	state: ActionState;
 	by: string;
 	at: number;
 	finished_at: number | null;
 	/** The last line of its output. */
-	line: string;
+	line: string | null;
 }
 
 export const requestsApi = {

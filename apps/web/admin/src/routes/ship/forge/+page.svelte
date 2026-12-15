@@ -84,7 +84,7 @@
 	};
 
 	const promoteBlocked = $derived(
-		!nightly ? 'No nightly is published to promote.' : requests.blocked('forge.promote')
+		!nightly?.version ? 'No nightly is published to promote.' : requests.blocked('forge.promote')
 	);
 
 
@@ -107,7 +107,7 @@
 	}
 
 	function channelDetail(channel: ForgeChannel): string {
-		return `Published ${when(channel.published_at)} · kept ${channel.keeps}`;
+		return `${channel.published_at === null ? 'Nothing published' : `Published ${when(channel.published_at)}`} · kept ${channel.keeps}`;
 	}
 
 	// Storage
@@ -180,17 +180,20 @@
 								<ActionButton
 									variant="solid"
 									blocked={promoteBlocked}
-									onclick={() => nightly && requests.run(promote(nightly.version))}>Promote a nightly…</ActionButton
+									onclick={() => nightly?.version && requests.run(promote(nightly.version))}>Promote a nightly…</ActionButton
 								>
 							{:else}
 								<ActionButton blocked={requests.blocked('nightly.start')} onclick={() => requests.run(NIGHTLY)}>Start a nightly</ActionButton>
 							{/if}
-							<ActionButton
-								variant="destructive"
-								blocked={requests.blocked('forge.withdraw')}
-								onclick={() => requests.run(withdraw(channel.version, channel.name))}
-								>{channel.name === 'stable' ? `Withdraw ${channel.version}…` : 'Withdraw this nightly…'}</ActionButton
-							>
+							{#if channel.version}
+								{@const version = channel.version}
+								<ActionButton
+									variant="destructive"
+									blocked={requests.blocked('forge.withdraw')}
+									onclick={() => requests.run(withdraw(version, channel.name))}
+									>{channel.name === 'stable' ? `Withdraw ${version}…` : 'Withdraw this nightly…'}</ActionButton
+								>
+							{/if}
 						</div>
 					</div>
 				</section>

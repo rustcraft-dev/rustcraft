@@ -10,8 +10,9 @@ export type Platform = 'linux' | 'windows' | 'macos' | 'android' | 'ios' | (stri
 
 export interface ForgeChannel {
 	name: ChannelName;
-	version: string;
-	published_at: number;
+	/** Null in an empty channel. */
+	version: string | null;
+	published_at: number | null;
 	/** Whether the manifest's signature checks against the launcher's key. */
 	signed: boolean;
 	platforms: Platform[];
@@ -39,12 +40,13 @@ export interface ForgePage extends Stale {
 	reachable: boolean;
 	channels: ForgeChannel[];
 	releases: ForgeRelease[];
+	/** `bytes`, `blobs` and `disk_free` come from the machine's snapshot: null without it. */
 	storage: {
-		bytes: number;
-		blobs: number;
+		bytes: number | null;
+		blobs: number | null;
 		stable_bytes: number;
 		nightly_bytes: number;
-		disk_free: number;
+		disk_free: number | null;
 	} | null;
 	gc: { last_run_at: number | null; last_freed: number | null; next_at: number | null } | null;
 }

@@ -73,7 +73,7 @@ export function globalCommands(): PaletteCommand[] {
 		command('promote', 'Promote the nightly to stable', ['promote', 'stable', 'forge', 'release'], () =>
 			after(forgeApi.forge, ({ channels }) => {
 				const nightly = channels.find((channel) => channel.name === 'nightly');
-				if (!nightly) return 'No nightly is published to promote.';
+				if (!nightly?.version) return 'No nightly is published to promote.';
 				return {
 					kind: 'forge.promote',
 					target: nightly.version,

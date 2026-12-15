@@ -46,7 +46,7 @@
 					>
 					<span class="kind">{actionLabel(action.kind as ActionKind)}{action.target ? ` · ${action.target}` : ''}</span>
 					<span class="state" data-state={action.state}>{WORD[action.state] ?? action.state}</span>
-					<span class="line">{action.line}{action.by ? ` (${action.by})` : ''}</span>
+					<span class="line">{action.line ?? ''}{action.by ? ` (${action.by})` : ''}</span>
 				</li>
 			{/each}
 		</ol>

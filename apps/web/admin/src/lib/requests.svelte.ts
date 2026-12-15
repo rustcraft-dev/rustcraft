@@ -88,12 +88,12 @@ class Requests {
 					{
 						id: answer.id,
 						kind: action.kind,
-						target: action.target ?? '',
+						target: action.target ?? null,
 						state: 'queued',
 						by: session.me?.username ?? '',
 						at: Math.floor(Date.now() / 1000),
 						finished_at: null,
-						line: ''
+						line: null
 					},
 					...this.actions
 				];

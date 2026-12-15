@@ -460,14 +460,14 @@
 								<span
 									class="dot"
 									aria-hidden="true"
-									style:background={site.status >= 200 && site.status < 400 ? 'var(--ok-dot)' : 'var(--danger-dot)'}
+									style:background={site.status === null ? 'var(--off-dot)' : site.status >= 200 && site.status < 400 ? 'var(--ok-dot)' : 'var(--danger-dot)'}
 								></span>
 								<span class="name-what grow">
-									<span class="name">{SITE_NAME[site.id] ?? site.id}<span class="visually-hidden">, answered {site.status}</span></span>
+									<span class="name">{SITE_NAME[site.id] ?? site.id}<span class="visually-hidden">{site.status === null ? ', not checked' : `, answered ${site.status}`}</span></span>
 									<a class="what" href={site.url} target="_blank" rel="noopener noreferrer">{site.url.replace(/^https?:\/\//, '')}</a>
 								</span>
 								<span class="next" title={site.built_at ? fullTime(site.built_at) : undefined}
-									>{builtOf(site)}{site.status >= 400 ? ` · answers ${site.status}` : checked?.ms ? ` · ${checked.ms} ms` : ''}</span
+									>{builtOf(site)}{site.status !== null && site.status >= 400 ? ` · answers ${site.status}` : checked?.ms ? ` · ${checked.ms} ms` : ''}</span
 								>
 								{#if REBUILDS.includes(site.id)}
 									<ActionButton blocked={requests.blocked('sites.rebuild')} onclick={() => requests.run(rebuild(site.id))}

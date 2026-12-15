@@ -36,8 +36,8 @@ export interface BuiltSite {
 	url: string;
 	built_at: number | null;
 	commit: string | null;
-	/** The HTTP status it answered last. */
-	status: number;
+	/** The HTTP status it answered the probe's last check; null without the probe. */
+	status: number | null;
 }
 
 export interface ServicesPage {
@@ -45,6 +45,10 @@ export interface ServicesPage {
 	sites: BuiltSite[];
 	/** The last 20, the latest first. */
 	actions: Action[];
+	/** When the machine wrote what the timers and sites show; null before its first snapshot. */
+	snapshot_at: number | null;
+	/** The snapshot is old: the timer that writes it stopped. */
+	stale?: boolean;
 }
 
 export const servicesApi = {

@@ -214,7 +214,8 @@ function services(v: Variant): ServicesPage {
 			{ id: 'wiki', url: 'https://rustcraft.dev/wiki/', built_at: null, commit: null, status: 200 },
 			{ id: 'play', url: 'https://play.rustcraft.dev', built_at: t - 4 * HOUR, commit: SHA.vps, status: 502 }
 		],
-		actions: actions.slice(0, 20)
+		actions: actions.slice(0, 20),
+		snapshot_at: t - MIN
 	};
 }
 

@@ -21,17 +21,18 @@ export interface Stale {
 export interface ShipMain extends Stale {
 	sha: string;
 	message: string;
-	author: string;
-	pushed_at: number;
-	/** How many commits of main the VPS does not run. */
-	ahead_of_vps: number;
-	compare_url: string;
+	author: string | null;
+	pushed_at: number | null;
+	/** How many commits of main the VPS does not run; null when its commit is not one of main's
+	 * or GitHub did not say. */
+	ahead_of_vps: number | null;
+	compare_url: string | null;
 }
 
 export interface CheckJob {
 	name: string;
 	state: JobState;
-	url: string;
+	url: string | null;
 }
 
 export interface CheckPart {
@@ -46,17 +47,17 @@ export interface ShipCheck extends Stale {
 	sha: string;
 	url: string;
 	state: RunState;
-	started_at: number;
-	updated_at: number;
+	started_at: number | null;
+	updated_at: number | null;
 	verdicts: { ok: RunState; deploy_ok: RunState };
 	parts: CheckPart[];
 }
 
 export interface ShipNightly extends Stale {
 	version: string;
-	sha: string;
-	built_at: number;
-	url: string;
+	sha: string | null;
+	built_at: number | null;
+	url: string | null;
 	/** The nightly workflow running now, if one is. */
 	run: { state: RunState; url: string } | null;
 }
@@ -66,10 +67,12 @@ export type ChannelName = 'stable' | 'nightly' | (string & {});
 export interface ShipForge extends Stale {
 	url: string;
 	reachable: boolean;
-	channels: { name: ChannelName; version: string; published_at: number }[];
+	/** `version` is null in an empty channel. */
+	channels: { name: ChannelName; version: string | null; published_at: number | null }[];
 	releases: number;
-	blobs: number;
-	bytes: number;
+	/** From the machine's snapshot of its services; null without it. */
+	blobs: number | null;
+	bytes: number | null;
 }
 
 export type AutoupdateVerdict = 'deployed' | 'ci-red' | 'waiting' | (string & {});
@@ -78,10 +81,11 @@ export interface ShipVps extends Stale {
 	commit: string;
 	protocol: number;
 	up_since: number;
+	/** Null when the hub has no update folder. */
 	autoupdate: {
 		paused: boolean;
-		last: { at: number; verdict: AutoupdateVerdict; sha: string; reason: string } | null;
-	};
+		last: { at: number; verdict: AutoupdateVerdict; sha: string | null; reason: string } | null;
+	} | null;
 	/** A deployment or a rollback is under way. */
 	busy: boolean;
 }
@@ -98,7 +102,7 @@ export interface ShipPlayers extends Stale {
 export interface ShipCommit {
 	sha: string;
 	message: string;
-	pushed_at: number;
+	pushed_at: number | null;
 	check: JobState;
 	nightly: boolean;
 	forge: boolean;
@@ -114,7 +118,7 @@ export interface Need {
 	href: string;
 }
 
-export interface ShipPage {
+export interface ShipPage extends Stale {
 	main: ShipMain | null;
 	check: ShipCheck | null;
 	nightly: ShipNightly | null;
