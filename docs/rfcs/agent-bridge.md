@@ -19,8 +19,9 @@ it does shows at once, and each build is one step of the player's own undo.
 player's computer, which must be installed and signed in to a Claude account (run `claude` once
 in a terminal). The game never sees the account: it runs the program the player installed.
 
-Claude directs: it never does the work of the world itself. It hands each task to an **agent**, a
-conversation of its own with Claude Code, and ends its answer at once; so the player can always
+Claude directs: it does no work of the world itself but a small build (below, `direct_cells`). It
+hands each task to an **agent**, a conversation of its own with Claude Code, and ends its answer
+at once; so the player can always
 talk to it, ask how it goes or ask for something else, while up to four agents work side by side
 (`threads::MAX_AGENTS`). The server tells Claude when an agent ends, with its report, and Claude
 tells the player, or goes on with the next task.
@@ -56,24 +57,44 @@ Claude and read again as each thread starts, sets what the player may change wit
 the game again:
 
 ```json
-{ "models": { "claude": null, "agents": "sonnet", "inspector": "haiku" }, "inspection": true }
+{
+  "models": { "claude": null, "agents": "sonnet", "inspector": "haiku" },
+  "inspection": true,
+  "inspect_from": 500,
+  "direct_cells": 256
+}
 ```
 
 A model is what `claude --model` takes (`opus`, `sonnet`, `haiku` or a full name), passed as
 `--model`; `null`, a missing field or a value that is no name of a model (told in the log) leaves
-the default of the CLI. A file that cannot be read gives the defaults.
+the default of the CLI. A file that cannot be read gives the defaults; a field left out keeps its
+default.
+
+- `inspection` and `inspect_from`: an inspector looks at the work of an agent that changed at
+  least `inspect_from` blocks (below).
+- `direct_cells`: the largest `build` Claude lays itself, for a small request (a torch, a door, a
+  bench, a small pond), without starting an agent; twice that at most from one message of the
+  player, so that a large work cut in small builds goes to an agent too. The server refuses a
+  larger one, naming `start_agent`. 0 turns the direct mode off: Claude has no `build` nor
+  `furnish`, and its guide hands every build over.
+
+Each part is served the tools it needs, and the bridge refuses it the others: the path of its MCP
+server (`agent/threads/<thread>.json`) names its kit (`mcp::Kit`), `/mcp/<id>` for Claude and an
+agent with a body, `/mcp/<id>/lead` for Claude with the direct mode off, `/mcp/<id>/build` for an
+agent without a body (no `body_` tools nor `team_board`: some 4 000 tokens less at each of its
+turns), `/mcp/<id>/inspect` for an inspector.
 
 ### The inspector
 
 When an agent that edited the world (at least one `build`, `terraform`, `path` or `scatter`
-ended) is done, and `inspection` is on, an inspector starts (`Threads::inspect`): a thread titled
+ended, `inspect_from` blocks changed in all) is done, and `inspection` is on, an inspector starts (`Threads::inspect`): a thread titled
 "Inspection: <title>", given the task of the agent, its report and the box of its edits, with the
 agent's anchor and `[Game]` line. Its guide (`guide::inspector`) tells it to look at the work
 from 2 or 3 points, to compare it with the task, and to look for holes, floating blocks, stairs
 the wrong way, doors, light and proportions.
 
-- Its tools (`/mcp/<id>/inspect`, `mcp::inspector_tools`) are those that read, and `tell_agent`
-  to the agent it inspects only; the server refuses it anything else (`Request::only_reads`).
+- Its tools (`/mcp/<id>/inspect`, `mcp::inspector_tools`) are those it looks with (`look_box`,
+  `look`, `blocks`, `terrain`, `find`), and `tell_agent` to the agent it inspects only; the server refuses it anything else (`Request::only_reads`).
 - Its corrections resume the agent (`[The inspector of your work: ...]`); once the agent ends
   again, the same inspector is told to look again. Two rounds at most (`MAX_CORRECTIONS`): the
   third `tell_agent` is refused, and it ends with its verdict.

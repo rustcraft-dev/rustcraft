@@ -6,13 +6,16 @@
 //! {
 //!   "models": { "claude": null, "agents": "sonnet", "inspector": "haiku" },
 //!   "inspection": true,
-//!   "inspect_from": 500
+//!   "inspect_from": 500,
+//!   "direct_cells": 256
 //! }
 //! ```
 //!
 //! A model is what `claude --model` takes (an alias such as `opus`, `sonnet`, `haiku`, or a full
 //! name); `null` leaves the default of the CLI. `inspection` sends an inspector after each agent
-//! that changed at least `inspect_from` blocks. A field left out keeps its default.
+//! that changed at least `inspect_from` blocks. `direct_cells` is the largest build Claude lays
+//! itself, without an agent, for a small request (a torch, a bench, a door): 0 hands every build
+//! to an agent. A field left out keeps its default.
 
 use std::path::{Path, PathBuf};
 
@@ -52,11 +55,16 @@ pub struct Settings {
     pub inspection: bool,
     /// ...at least this many blocks.
     pub inspect_from: u64,
+    /// The most cells a build of Claude itself may lay (twice that from one message of the
+    /// player); 0 for none, every build going to an agent.
+    pub direct_cells: u64,
 }
 
 /// The fewest blocks an agent changes for an inspector to look at its work, by default: a small
 /// house or a tower; a path, a bench or a few torches are not inspected.
 pub const INSPECT_FROM: u64 = 500;
+/// The largest build of Claude itself, by default: a retouch, a door, a bench, a small pond.
+pub const DIRECT_CELLS: u64 = 256;
 
 impl Default for Settings {
     fn default() -> Self {
@@ -64,6 +72,7 @@ impl Default for Settings {
             models: Models::default(),
             inspection: true,
             inspect_from: INSPECT_FROM,
+            direct_cells: DIRECT_CELLS,
         }
     }
 }
@@ -155,6 +164,7 @@ mod tests {
         assert!(settings.inspection);
         let defaults = Settings::default();
         assert_eq!(settings.inspect_from, defaults.inspect_from);
+        assert_eq!(settings.direct_cells, defaults.direct_cells);
         // and the default file is never written over the player's
         Settings::write_default(dir.path()).unwrap();
         assert_eq!(Settings::load(dir.path()), settings);

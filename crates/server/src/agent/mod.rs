@@ -117,6 +117,9 @@ pub fn mcp_config_file(game_folder: &Path) -> PathBuf {
 
 /// The commands that move a player, or send it away: no thread of `/claude` runs them.
 const MOVES_PLAYERS: [&str; 2] = ["tp", "transfer"];
+/// What Claude is answered for a build larger than it may lay itself (`Settings::direct_cells`).
+const DIRECT_TOO_LARGE: &str = "too large to build yourself: hand it to an agent with \
+    `start_agent`, its task saying what and where";
 /// How long the game of the player has to draw a picture, past which the server sketches it
 /// (`sketch`): a shown window draws one in a few seconds, a hidden one never.
 const PICTURE_TIME: Duration = Duration::from_secs(10);
@@ -384,6 +387,18 @@ impl Link {
 }
 
 impl AgentBridge {
+    /// Whether Claude may lay `edit` itself: `direct_cells` cells at most, and twice that since
+    /// the player's last message, so that a large work cut in small builds goes to an agent too.
+    fn may_build_directly(&self, edit: &CellEdit) -> bool {
+        let Some(link) = self.link.as_ref() else {
+            return false;
+        };
+        let most = roles::Settings::load(&link.dir).direct_cells;
+        let cells = edit.len() as u64;
+        let since = self.threads.built_by(MAIN_THREAD).blocks;
+        cells <= most && since + cells <= 2 * most
+    }
+
     /// The library of skills: the world's, then the bridge's for every world.
     pub fn library(&self) -> skills::Library {
         let link = self.link.as_ref();
@@ -1130,6 +1145,9 @@ pub fn agent_requests_system(
                 cells,
                 shapes,
             } => match api::cell_edit(chunks, &palette, &cells, &shapes) {
+                Ok(edit) if thread == Some(MAIN_THREAD) && !bridge.may_build_directly(&edit) => {
+                    reply.send(error(DIRECT_TOO_LARGE))
+                }
                 Ok(edit) => order_edit(
                     bridge,
                     &mut world_map,

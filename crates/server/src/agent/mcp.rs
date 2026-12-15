@@ -2,8 +2,8 @@
 //! the JSON-RPC messages POSTed to `/mcp` with the token give an MCP client, such as the Claude
 //! Code that `/claude` runs (`super::claude`), the requests of the bridge as tools. A thread of
 //! `/claude` POSTs to a path of its own, `/mcp/<id>`, with the kit of its part after it (`Kit`):
-//! Claude has the tools that direct its agents there, and not those that do their work; an agent
-//! without a body none of the `body_` tools; an inspector those that look. Each request is
+//! Claude has the tools that direct its agents there, and of their work only a small build; an
+//! agent without a body none of the `body_` tools; an inspector those that look. Each request is
 //! answered in the body of its POST; the bridge sends nothing of its own (no `GET` stream, no
 //! session id), which the transport allows.
 
@@ -155,6 +155,10 @@ fn no_arguments() -> Value {
 /// Claude hands them.
 pub const WORK: [&str; 6] = ["build", "terraform", "path", "scatter", "furnish", "act"];
 
+/// The work Claude does itself when it is small (`Kit::Claude`): one build, or furnishing it.
+/// The server refuses a build of Claude larger than `Settings::direct_cells`.
+pub const DIRECT: [&str; 2] = ["build", "furnish"];
+
 /// The tools an inspector reads with: the pictures of the box, and the blocks of a spot. It is
 /// given the box and the place in its message, so needs no `here` nor `search`.
 const INSPECTOR_READS: [&str; 5] = ["look_box", "look", "blocks", "terrain", "find"];
@@ -163,8 +167,10 @@ const INSPECTOR_READS: [&str; 5] = ["look_box", "look", "blocks", "terrain", "fi
 /// tells it (`suffix`), and the bridge refuses a call of any other.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kit {
-    /// Claude: it directs the agents, and leaves them the work.
+    /// Claude: it directs the agents, and does small work itself (`DIRECT`).
     Claude,
+    /// Claude with the direct mode off (`Settings::direct_cells` 0): it only directs.
+    Director,
     /// An agent without a body: the tools of the work, none of the bodies.
     Builder,
     /// An agent with a Claude player of its own: the work, and the `body_` tools.
@@ -187,6 +193,7 @@ impl Kit {
     pub fn suffix(self) -> &'static str {
         match self {
             Self::Claude | Self::Body => "",
+            Self::Director => "/lead",
             Self::Builder => "/build",
             Self::Inspector => "/inspect",
         }
@@ -195,8 +202,14 @@ impl Kit {
     /// The kit of the thread `thread` whose path has `suffix` after its id: none for a path the
     /// bridge never writes.
     pub fn of_path(thread: ThreadId, suffix: &str) -> Option<Self> {
-        let kits = [Self::Claude, Self::Builder, Self::Body, Self::Inspector];
-        let claude = |kit: &Self| *kit == Self::Claude;
+        let kits = [
+            Self::Claude,
+            Self::Director,
+            Self::Builder,
+            Self::Body,
+            Self::Inspector,
+        ];
+        let claude = |kit: &Self| matches!(kit, Self::Claude | Self::Director);
         kits.into_iter()
             .filter(|kit| claude(kit) == (thread == MAIN_THREAD))
             .find(|kit| kit.suffix() == suffix)
@@ -211,7 +224,8 @@ pub fn tools(thread: Option<ThreadId>) -> Vec<Value> {
 }
 
 /// The tools of the thread `thread`, served the kit `kit`: those that act in the world, but for
-/// Claude, who directs, the tools of the agents instead of their work. Without a thread, for an agent the player runs, those that act in the world,
+/// Claude, who directs, the tools of the agents instead of their work, small work left aside
+/// (`DIRECT`). Without a thread, for an agent the player runs, those that act in the world,
 /// whatever `kit`.
 pub fn tools_of(thread: Option<ThreadId>, kit: Kit) -> Vec<Value> {
     let mut tools = world_tools();
@@ -224,11 +238,11 @@ pub fn tools_of(thread: Option<ThreadId>, kit: Kit) -> Vec<Value> {
         return inspector_tools();
     }
     tools.push(teleport_tool());
-    let claude = kit == Kit::Claude;
+    let claude = matches!(kit, Kit::Claude | Kit::Director);
     // the bodies are played by Claude, who talks with the player, and by the agents it gives
     // a body of their own
     match kit {
-        Kit::Claude => {
+        Kit::Claude | Kit::Director => {
             tools.extend(super::body::tools());
             tools.extend(super::brain::goal::tools(false));
             tools.push(super::body::team_board_tool());
@@ -242,8 +256,16 @@ pub fn tools_of(thread: Option<ThreadId>, kit: Kit) -> Vec<Value> {
     }
     tools.push(super::propose::tool(shape()));
     if claude {
-        // Claude hands the work over
-        tools.retain(|tool| !WORK.iter().any(|work| tool["name"] == *work));
+        // Claude hands the work over, but for a small build it lays itself
+        let direct: &[&str] = match kit {
+            Kit::Claude => &DIRECT,
+            _ => &[],
+        };
+        let handed = |name: &Value| {
+            WORK.iter()
+                .any(|work| name == *work && !direct.contains(work))
+        };
+        tools.retain(|tool| !handed(&tool["name"]));
         tools.extend(agent_tools());
         tools.push(remember_tool());
         tools.push(super::plan::tool());

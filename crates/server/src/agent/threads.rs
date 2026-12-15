@@ -188,7 +188,7 @@ impl Built {
 /// The part a thread served `kit` plays.
 fn role_of(kit: Kit) -> Role {
     match kit {
-        Kit::Claude => Role::Claude,
+        Kit::Claude | Kit::Director => Role::Claude,
         Kit::Builder | Kit::Body => Role::Agent,
         Kit::Inspector => Role::Inspector,
     }
@@ -391,7 +391,8 @@ impl Threads {
     ) -> Result<(), Failure> {
         if self.threads.is_empty() {
             // what Claude remembers of the world, and the conversation it had in it
-            let mut system = guide::claude(desk.player, desk.world);
+            let settings = Settings::load(desk.dir);
+            let mut system = guide::claude(desk.player, desk.world, settings.direct_cells);
             let remembered = desk.memory.map(Store::load).unwrap_or_default();
             if !remembered.is_empty() {
                 system.push_str(&format!(
@@ -429,10 +430,17 @@ impl Threads {
                         .to_string(),
                 );
             }
-            self.add((NAME.to_string(), Kit::Claude), system, session, desk);
+            let kit = match settings.direct_cells {
+                0 => Kit::Director,
+                _ => Kit::Claude,
+            };
+            self.add((NAME.to_string(), kit), system, session, desk);
         }
         self.tell(MAIN_THREAD, ThreadLine::Asked(message.to_string()));
-        self.threads[MAIN_THREAD as usize].keep_asked(message);
+        let claude = &mut self.threads[MAIN_THREAD as usize];
+        claude.keep_asked(message);
+        // what Claude builds itself is counted from each message of the player
+        claude.built = Built::default();
         let mut text = String::new();
         for note in self.notes.drain(..) {
             text.push_str(&note);

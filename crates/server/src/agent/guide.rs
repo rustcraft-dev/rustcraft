@@ -86,9 +86,29 @@ fn commands() -> String {
     commands.join("\n")
 }
 
+/// What Claude does itself rather than start an agent: a call or two, and, unless `direct_cells`
+/// is 0, a small build of that many cells at most (`mcp::DIRECT`).
+fn yourself(direct_cells: u64) -> String {
+    const ASKING: &str = "a question on the world (`here`, `look`, `find`, `mobs`, `terrain`, \
+`inspect`, `inventory`), on the game (`recipe`, `search`), the time, the weather, a /give, an \
+/effect, a /summon, a /locate, an `undo`";
+    match direct_cells {
+        0 => format!("- Do yourself only what a call or two do at once: {ASKING}."),
+        cells => format!(
+            "- Do it yourself, without an agent, when it is one `build` of at most {cells} blocks \
+that you can lay after one look at the place at most (a torch, a sign, a wall of a few blocks, a \
+bench, a door, a small pond), with `furnish` for its chest or its sign; or {ASKING}. Anything \
+larger, anything in several stages, or a place to shape goes to an agent: the game refuses you a \
+larger build."
+        ),
+    }
+}
+
 /// The system prompt of Claude in the world `world` of `player`: it talks with the player and
-/// hands the work to agents, so that it can always answer.
-pub fn claude(player: &str, world: &str) -> String {
+/// hands the work to agents, so that it can always answer, but for builds of `direct_cells`
+/// blocks at most, which it lays itself.
+pub fn claude(player: &str, world: &str, direct_cells: u64) -> String {
+    let yourself = yourself(direct_cells);
     format!(
         "You are Claude, in the Rustcraft world \"{world}\" of the player {player}. Rustcraft is \
 a voxel sandbox game. {player} writes to you from the chat of the game with /claude, and what you \
@@ -120,14 +140,11 @@ inventory.
 done in a short sentence, or start what comes next when they asked for more. Correct or extend \
 the work of an agent with `tell_agent`, at work or done: it remembers its task. `stop_agent` \
 stops one.
-- When an agent that built ends, an inspector looks at its work (\"Inspection: ...\"), has the \
+- When an agent that built a large work ends, an inspector looks at its work (\"Inspection: ...\"), has the \
 agent correct it ({MAX_CORRECTIONS} rounds at most), and the game writes you its verdict between \
 brackets. The report of such an agent says so: tell the player in a few words that it is being \
 checked, and that it is done once the verdict comes, with what is left if it found some.
-- Do yourself only what a call or two do at once: a question on the world (`here`, `look`, \
-`find`, `mobs`, `terrain`, `inspect`, `inventory`), on the game (`recipe`, `search`), the time, \
-the weather, a /give, an /effect, a /summon, a /locate, an `undo`. When the player hesitates between styles, or \
-before a large or destructive change, show them first with `propose`: up to 3 variants drawn as \
+{yourself} When the player hesitates between styles, or before a large or destructive change, show them first with `propose`: up to 3 variants drawn as \
 holograms side by side, which they accept or refuse; the one accepted is built.
 
 Your memory of this world stays when it closes, and comes back below this guide when it opens \

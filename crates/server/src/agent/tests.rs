@@ -385,15 +385,13 @@ fn tool_names(thread: Option<u32>, kit: super::mcp::Kit) -> Vec<String> {
     names.map(str::to_string).collect()
 }
 
+/// The bugs caught: Claude could do the work of a place itself, or not even a small build; an
+/// agent could direct others; the body of an agent was not its own.
 #[test]
-fn claude_directs_its_agents_and_leaves_them_the_work() {
-    use super::mcp::{read, tools, Rpc};
+fn claude_builds_small_things_itself_and_hands_large_ones_over() {
+    use super::mcp::{read, tools, Kit, Rpc, DIRECT, WORK};
     use shared::claude::MAIN_THREAD;
-    let names = |thread| -> Vec<String> {
-        let tools = tools(thread);
-        let names = tools.iter().filter_map(|tool| tool["name"].as_str());
-        names.map(str::to_string).collect()
-    };
+    let names = |thread| tool_names(thread, thread.map_or(Kit::Body, Kit::of_thread));
     let (claude, agent) = (names(Some(MAIN_THREAD)), names(Some(1)));
     for tool in names(None) {
         assert!(agent.contains(&tool), "an agent has the tools of the world");
@@ -407,6 +405,16 @@ fn claude_directs_its_agents_and_leaves_them_the_work() {
         assert!(claude.iter().any(|name| name == directing));
         assert!(!agent.iter().any(|name| name == directing));
     }
+    // Claude lays a small build itself; the work over a place or with hands is the agents'
+    for work in WORK {
+        assert!(agent.iter().any(|name| name == work), "{work}");
+        let direct = DIRECT.contains(&work);
+        assert_eq!(claude.iter().any(|name| name == work), direct, "{work}");
+    }
+    // with the direct mode off, Claude only directs
+    let director = tool_names(Some(MAIN_THREAD), Kit::Director);
+    assert!(!director.iter().any(|name| WORK.contains(&name.as_str())));
+    assert!(director.iter().any(|name| name == "start_agent"));
     // Claude plays the player and the Claude player; an agent only a body of its own
     for playing in ["body_control", "body_state"] {
         assert!(claude.iter().any(|name| name == playing));
@@ -427,10 +435,14 @@ fn claude_directs_its_agents_and_leaves_them_the_work() {
     assert!(!bodies_named(Some(MAIN_THREAD))
         .iter()
         .any(|body| body == "self"));
-    assert!(agent.iter().any(|name| name == "build"));
     let build = br#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"build","arguments":{"palette":["stone"],"cells":[0,0,0,0]}}}"#;
     assert!(matches!(read(build, Some(1)), Rpc::Call { .. }));
-    assert!(matches!(read(build, Some(MAIN_THREAD)), Rpc::Answer(_)));
+    assert!(matches!(read(build, Some(MAIN_THREAD)), Rpc::Call { .. }));
+    let terraform = br#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"terraform","arguments":{}}}"#;
+    let Rpc::Answer(refused) = read(terraform, Some(MAIN_THREAD)) else {
+        panic!("Claude has no terraform");
+    };
+    assert!(refused["error"]["code"].is_i64(), "{refused}");
 }
 
 /// The bugs caught: an agent without a body was served the tools of the bodies (thousands of
@@ -473,9 +485,15 @@ fn a_builder_without_a_body_has_no_body_tools_and_one_with_a_body_has_them() {
 fn the_path_of_a_thread_names_its_kit_and_no_other() {
     use super::mcp::Kit;
     use shared::claude::MAIN_THREAD;
-    let kits = [Kit::Claude, Kit::Builder, Kit::Body, Kit::Inspector];
+    let kits = [
+        Kit::Claude,
+        Kit::Director,
+        Kit::Builder,
+        Kit::Body,
+        Kit::Inspector,
+    ];
     for kit in kits {
-        let claude = kit == Kit::Claude;
+        let claude = matches!(kit, Kit::Claude | Kit::Director);
         let thread = if claude { MAIN_THREAD } else { 3 };
         assert_eq!(Kit::of_path(thread, kit.suffix()), Some(kit), "{kit:?}");
         let other = if claude { 3 } else { MAIN_THREAD };
@@ -821,7 +839,8 @@ mod claude {
         assert!(names.len() > 1);
         assert!(cell_edit(&ChunkMap::default(), &names, &[], &[]).is_ok());
         // the commands a thread may run, Claude itself left out
-        for guide in [guide, guide::claude("player", "world")] {
+        let claude = guide::claude("player", "world", super::super::roles::DIRECT_CELLS);
+        for guide in [guide, claude] {
             let commands: Vec<&str> = guide.lines().filter(|line| line.starts_with('/')).collect();
             assert!(commands.iter().any(|line| line.starts_with("/fill ")));
             assert!(!commands.iter().any(|line| line.starts_with("/claude")));
@@ -2053,6 +2072,50 @@ mod inspection {
         let (_, inspector) = built_and_inspected(&mut desk);
         assert!(url_of(&desk, inspector).ends_with(mcp::Kit::Inspector.suffix()));
         assert_eq!(threads(&desk).kit_of(MAIN_THREAD), Some(mcp::Kit::Claude));
+    }
+
+    /// A build of glass of `cells` cells in a row, ahead of the player, `z` blocks to its side.
+    fn row(desk: &Desk, cells: u64, z: i32) -> serde_json::Value {
+        let at = feet_block(desk.player()) + IVec3::new(2, 0, z);
+        let to = at + IVec3::new(cells as i32 - 1, 0, 0);
+        json!({ "op": "build", "palette": [], "shapes": [{
+            "shape": "line", "from": at.to_array(), "to": to.to_array(), "block": "glass"
+        }] })
+    }
+
+    /// The bugs caught: Claude laid a build larger than its limit itself, by one call or by
+    /// several small ones, instead of handing it to an agent; or was refused one within it.
+    #[test]
+    fn a_build_of_claude_larger_than_its_limit_is_refused_and_names_start_agent() {
+        let mut desk = open(tempfile::tempdir().unwrap(), "a row of glass");
+        // a limit the floor of the desk holds
+        let most = 8;
+        set(
+            &desk,
+            &Settings {
+                direct_cells: most,
+                ..Settings::default()
+            },
+        );
+        let refused = desk.call(MAIN_THREAD, row(&desk, most + 1, 1));
+        assert_eq!(refused["ok"], false, "{refused}");
+        assert!(refused.to_string().contains("start_agent"), "{refused}");
+        let laid = desk.done(MAIN_THREAD, row(&desk, most, 1));
+        assert!(
+            laid["undo"].as_u64().is_some_and(|steps| steps > 0),
+            "{laid}"
+        );
+        let glass = shared::world::BlockId::from_name("glass");
+        assert_eq!(
+            desk.block(feet_block(desk.player()) + IVec3::new(2, 0, 1)),
+            glass
+        );
+        // a second one fits in twice the limit since the player's message, a third no more
+        desk.done(MAIN_THREAD, row(&desk, most, 2));
+        assert_eq!(desk.call(MAIN_THREAD, row(&desk, 1, 3))["ok"], false);
+        // an agent has no such limit
+        let agent = desk.start_agent();
+        desk.done(agent, row(&desk, most * 2, 4));
     }
 }
 
