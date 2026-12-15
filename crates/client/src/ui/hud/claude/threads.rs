@@ -35,6 +35,8 @@ pub struct ClaudeThreads {
     plan: Vec<PlanEntry>,
     /// The suggestions under Claude's last answer (`super::chips`).
     pub chips: Vec<String>,
+    /// The box of the wand the next message to Claude carries ("Build here…", `super::wand`).
+    pub selection: Option<shared::claude::Selection>,
 }
 
 /// A step of Claude's plan, with when it began and ended as far as the game saw.
@@ -57,6 +59,7 @@ impl Default for ClaudeThreads {
             opener: None,
             write: false,
             chips: Vec::new(),
+            selection: None,
             plan: Vec::new(),
         }
     }

@@ -76,8 +76,8 @@ use bevy_renet::RenetServer;
 use rand::Rng;
 use serde_json::{json, Value};
 use shared::claude::{
-    ActivityKind, ClaudeNews, ClaudeOrder, ThreadId, MAIN_THREAD, MESSAGE_CHARS, PICTURE_BYTES,
-    PROPOSAL_VARIANTS,
+    ActivityKind, ClaudeNews, ClaudeOrder, Selection, ThreadId, MAIN_THREAD, MESSAGE_CHARS,
+    PICTURE_BYTES, PROPOSAL_VARIANTS,
 };
 use shared::features::FeatureCodec;
 use shared::messages::{
@@ -598,10 +598,11 @@ pub fn claude_system(
     sky: Sky,
 ) {
     let bridge = &mut *bridge;
-    let mut messages: Vec<(PlayerId, ThreadId, String)> =
+    // the messages, with the box the player drew with the wand, if any
+    let mut messages: Vec<(PlayerId, ThreadId, String, Option<Selection>)> =
         std::mem::take(&mut world_map.claude_messages)
             .into_iter()
-            .map(|(author, message)| (author, MAIN_THREAD, message))
+            .map(|(author, message)| (author, MAIN_THREAD, message, None))
             .collect();
     for (author, order) in std::mem::take(&mut bridge.orders) {
         match order {
@@ -610,7 +611,7 @@ pub fn claude_system(
             }
             ClaudeOrder::Stop(_) => {}
             ClaudeOrder::Tell { thread, message } if !message.trim().is_empty() => {
-                messages.push((author, thread, message));
+                messages.push((author, thread, message, None));
             }
             ClaudeOrder::Tell { .. } => {}
             ClaudeOrder::Picture { ticket, jpeg } if bridge.host() == Some(author) => {
@@ -636,8 +637,8 @@ pub fn claude_system(
                 );
             }
             ClaudeOrder::Choose { .. } => {}
-            ClaudeOrder::Ask { message, .. } if !message.trim().is_empty() => {
-                messages.push((author, MAIN_THREAD, message));
+            ClaudeOrder::Ask { message, selection } if !message.trim().is_empty() => {
+                messages.push((author, MAIN_THREAD, message, selection));
             }
             ClaudeOrder::Ask { .. } => {}
             // the rights of the friends of the host: not yet
@@ -699,7 +700,7 @@ pub fn claude_system(
             }
         }
     }
-    for (author, thread, message) in messages {
+    for (author, thread, message, selection) in messages {
         if !config.is_solo || !config.is_owner(author) {
             tell_lang(&mut server, author, lang("claude.solo_only"));
             continue;
@@ -727,7 +728,10 @@ pub fn claude_system(
         let message: String = message.trim().chars().take(MESSAGE_CHARS).collect();
         // where the player is as they write: the work they ask for is placed from there
         let sky = sky.of(&mut bridge.terrain);
-        let anchor = anchor_of(&world_map, author, &lobby, time.0, sky);
+        let mut anchor = anchor_of(&world_map, author, &lobby, time.0, sky);
+        if let Some(anchor) = anchor.as_mut() {
+            with_selection(anchor, selection);
+        }
         if thread != MAIN_THREAD {
             // one that could not go on says so in its thread
             let told = bridge
@@ -790,6 +794,29 @@ fn invention<T>(
     let done = work(&place)?;
     files.ask_reload();
     Ok(done)
+}
+
+/// The longest side of a box drawn with the wand that Claude is told of, in blocks.
+const SELECTION_SIDE: i32 = 512;
+
+/// Adds to `anchor` the box `selection` the player drew with Claude's wand, its corners in order,
+/// as `selection` of the line [Game] (`guide::ANCHOR`): none too large.
+fn with_selection(anchor: &mut Anchor, selection: Option<Selection>) {
+    let Some((a, b)) = selection else {
+        return;
+    };
+    let (a, b) = (IVec3::from(a), IVec3::from(b));
+    let (min, max) = (a.min(b), a.max(b));
+    if (max - min).max_element() >= SELECTION_SIDE {
+        return;
+    }
+    if let Some(here) = anchor.here.as_object_mut() {
+        let size = max - min + IVec3::ONE;
+        here.insert(
+            "selection".into(),
+            json!({ "min": min.to_array(), "max": max.to_array(), "size": size.to_array() }),
+        );
+    }
 }
 
 /// Whether Claude says nothing: its answer to a watch not worth telling.

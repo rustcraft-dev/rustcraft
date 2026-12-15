@@ -4323,9 +4323,40 @@ mod invented {
 mod gestures {
     use std::path::{Path, PathBuf};
 
-    use shared::claude::{ClaudeNews, MAIN_THREAD};
+    use shared::claude::{ClaudeNews, ClaudeOrder, MAIN_THREAD};
 
-    use super::at_work::Desk;
+    use super::super::AgentBridge;
+    use super::at_work::{Desk, HOST};
+    use super::memory::{open, read};
+
+    /// The bug caught: the box the player drew with the wand never reached Claude, which could
+    /// not tell what "this" is.
+    #[test]
+    fn a_selection_is_told_to_claude_with_the_message() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut desk = open(dir, "hello");
+        let (a, b) = ([4, 1, -2], [1, 3, 2]);
+        let ask = ClaudeOrder::Ask {
+            message: "describe this".into(),
+            selection: Some((a, b)),
+        };
+        desk.app
+            .world_mut()
+            .resource_mut::<AgentBridge>()
+            .orders
+            .push((HOST, ask));
+        let folder = desk.folder().to_path_buf();
+        desk.until(|_| read(&folder, "input.log").contains("describe this"));
+        let told = read(&folder, "input.log");
+        let line = told
+            .lines()
+            .find(|line| line.contains("describe this"))
+            .unwrap();
+        assert!(line.contains("selection"), "{line}");
+        // the corners, in order, whichever was drawn first
+        assert!(line.contains(r#"\"min\":[1,1,-2]"#), "{line}");
+        assert!(line.contains(r#"\"max\":[4,3,2]"#), "{line}");
+    }
 
     /// A stand-in for `claude` in `dir` that answers each message with a sentence and a line of
     /// suggestions.

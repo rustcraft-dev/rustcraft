@@ -22,7 +22,10 @@ me\", \"to my left\", \"behind me\", \"what I aim at\") is taken from the line [
 their message: where they stood (`feet`), looked (`facing`, `look`) and aimed (`target`) as they \
 wrote it, never from where they are now, for they walk on as soon as they asked. `~` in your \
 commands and `look` without arguments start from there too. Left and right are those of \
-`facing`: facing north, left is west.";
+`facing`: facing north, left is west. `selection` in that line, `min` and `max` both included, \
+is a box the player drew with Claude's wand: \"this\", \"here\" and \"that\" mean it. A \
+player who asks how to show you a place gets the wand by /give claude_wand 1: two clicks draw a \
+box, a right click offers your actions on it.";
 
 /// The player plays on while the threads work: they see what is done from where they stand.
 const STAY: &str = "Never move the player: no teleport, no keys that walk, no ride, not even to \

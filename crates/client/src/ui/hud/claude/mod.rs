@@ -43,6 +43,7 @@ pub mod scene;
 pub mod threads;
 pub mod tools;
 pub mod transcript;
+pub mod wand;
 
 use picture::{Look, Pictures};
 use threads::ClaudeThreads;
@@ -71,6 +72,7 @@ pub fn claude_threads_plugin(app: &mut App) {
     quest::plugin(app);
     scene::plugin(app);
     transcript::plugin(app);
+    wand::plugin(app);
 }
 
 /// Takes what the server tells of the threads.

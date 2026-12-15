@@ -483,10 +483,15 @@ impl Writing<'_, '_> {
         if thread == MAIN_THREAD {
             self.threads.chips.clear();
         }
-        send_order(
-            self.client.as_deref_mut(),
-            &ClaudeOrder::Tell { thread, message },
-        );
+        // a message to Claude carries the box of the wand it was opened for
+        let order = match self.threads.selection.take() {
+            Some(selection) if thread == MAIN_THREAD => ClaudeOrder::Ask {
+                message,
+                selection: Some(selection),
+            },
+            _ => ClaudeOrder::Tell { thread, message },
+        };
+        send_order(self.client.as_deref_mut(), &order);
         if self.panels.iter().any(|panel| panel.view == View::List) {
             self.threads.show = Some(View::Thread(thread));
         }
