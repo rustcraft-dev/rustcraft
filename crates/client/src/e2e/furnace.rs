@@ -12,10 +12,12 @@ use shared::world::{BlockId, Furnace, ItemId};
 use super::game::{enter_world, floating, hold_click, place_ahead, slot};
 use super::harness::{scaled, Harness, SCREEN, SERVER};
 use super::inventory::focused_cell;
+use super::item_browser::tab as recipes_tab;
 use super::locator::Locator as L;
 use super::seed::GameFolder;
 use crate::ui::hud::hotbar::Hotbar;
-use crate::ui::hud::item_browser::FILL_GRID;
+use crate::ui::hud::item_browser::recipes::{cards_of, BrowserCard};
+use crate::ui::hud::item_browser::{ItemView, RecipeTab, FILL_GRID};
 use crate::ui::hud::{GaugeFill, FURNACE_TITLE, HINT_TO_FURNACE};
 use crate::ui::widgets::tooltip::TooltipRoot;
 use crate::world::ClientWorldMap;
@@ -232,10 +234,21 @@ fn charcoal_smelts_iron_ore_into_an_ingot_whose_smelting_the_browser_shows() {
     for shown in [
         L::text("Furnace · 10 s"),
         L::role(Role::Group, "Recipe of Iron Ingot"),
-        L::role(Role::Button, "Recipes 2"),
+        recipes_tab(ItemId::IronIngot, RecipeTab::Recipes),
     ] {
         assert!(h.is_visible(&shown), "{shown:?}");
     }
-    assert_eq!(h.find(&L::role_lang(Role::Button, FILL_GRID)).len(), 1);
+    // a button fills the grid with each recipe made in a grid, none the smelting
+    let crafted = cards_of(ItemView {
+        item: ItemId::IronIngot,
+        tab: RecipeTab::Recipes,
+    })
+    .iter()
+    .filter(|card| matches!(card, BrowserCard::Crafting(_)))
+    .count();
+    assert_eq!(
+        h.find(&L::role_lang(Role::Button, FILL_GRID)).len(),
+        crafted
+    );
     h.snapshot("iron_ingot_recipes");
 }

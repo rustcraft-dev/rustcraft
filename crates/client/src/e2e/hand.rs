@@ -10,7 +10,7 @@ use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 use shared::players::Player;
-use shared::world::{Enchantment, ItemId, ItemStack};
+use shared::world::{BlockId, Enchantment, ItemId, ItemStack};
 
 use super::game::{enter_world, slot};
 use super::harness::{Harness, SERVER};
@@ -25,6 +25,7 @@ use crate::player::hand::{
 use crate::player::off_hand::{OffHandArm, OffHandHolder, OffHandViewModel};
 use crate::player::CurrentPlayerMarker;
 use crate::portal::{BODY_LAYER, VIEW_MODEL_LAYER};
+use crate::world::ClientWorldMap;
 
 fn player(w: &World) -> Player {
     let mut players = w
@@ -392,6 +393,39 @@ fn a_torch_in_the_hand_lights_the_ground_around_the_player_at_night() {
         slot(w, 0) == Some((ItemId::Torch, 1))
     });
     h.wait_until("the player on the ground", SERVER, |w| player(w).on_ground);
+    // on dirt under a roof, whatever the biome and the moon: the moon lights snow as brightly
+    // as a torch does
+    let feet = player(h.world()).position.floor().as_ivec3();
+    let (lo, hi) = (feet - IVec3::new(6, 1, 6), feet + IVec3::new(6, -1, 6));
+    h.command(&format!(
+        "/fill {} {} {} {} {} {} dirt",
+        lo.x, lo.y, lo.z, hi.x, hi.y, hi.z
+    ));
+    h.command(&format!(
+        "/fill {} {} {} {} {} {} air",
+        lo.x, feet.y, lo.z, hi.x, feet.y, hi.z
+    ));
+    h.command(&format!(
+        "/fill {} {} {} {} {} {} stone",
+        lo.x - 2,
+        feet.y + 4,
+        lo.z - 2,
+        hi.x + 2,
+        feet.y + 4,
+        hi.z + 2
+    ));
+    let roof = IVec3::new(feet.x, feet.y + 4, feet.z);
+    h.wait_until("the dirt and the roof", SERVER, |w| {
+        let blocks = &w.resource::<ClientWorldMap>().blocks;
+        blocks
+            .get_block(roof)
+            .is_some_and(|block| block.id == BlockId::Stone)
+            && [lo, hi].iter().all(|at| {
+                blocks
+                    .get_block(*at)
+                    .is_some_and(|block| block.id == BlockId::Dirt)
+            })
+    });
     h.set_time("night");
     // Looking down at the ground at its feet
     let w = h.world_mut();

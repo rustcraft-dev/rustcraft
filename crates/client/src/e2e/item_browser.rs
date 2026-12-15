@@ -88,7 +88,7 @@ fn bookmark_slot(item: ItemId) -> L {
 
 /// The chip of `tab` in the view of `item`, which counts its recipes, as many as the content
 /// gives it.
-fn tab(item: ItemId, tab: RecipeTab) -> L {
+pub(super) fn tab(item: ItemId, tab: RecipeTab) -> L {
     let count = cards_of(ItemView { item, tab }).len();
     L::role(Role::Button, &tab_label(tab, count))
 }
