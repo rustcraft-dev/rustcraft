@@ -56,6 +56,9 @@ const MOVE_SLACK: f32 = 1.5;
 /// How often the far trace is traced again while the aim does not move, in seconds: the planets
 /// move, and the chunks come.
 const RETRACE_SECS: f32 = 0.25;
+/// How often it is traced at most while the aim moves, in seconds: a trace grazing a plain reads
+/// hundreds of columns of the generation, some milliseconds.
+const MOVING_RETRACE_SECS: f32 = 0.1;
 /// The share of the height of the window the viewfinder takes.
 const INSET_SHARE: f32 = 0.42;
 /// The ring around the viewfinder and the bars of its reticle, in logical px.
@@ -217,12 +220,18 @@ pub fn aim_the_scope(
     });
     scope.rest = if still { scope.rest + dt } else { 0.0 };
     scope.ray = Some(ray);
-    // the far trace, again when the aim moved or a while after
+    // the far trace, again when the aim moved, at most every `MOVING_RETRACE_SECS`, or a while
+    // after
     scope.since_traced += dt;
     let moved = scope.traced.is_none_or(|(origin, way)| {
         origin.distance(ray.0) > 0.01 || way.angle_between(ray.1) > REST_TURN / 8.0
     });
-    if moved || scope.since_traced >= RETRACE_SECS {
+    let due = if moved {
+        MOVING_RETRACE_SECS
+    } else {
+        RETRACE_SECS
+    };
+    if scope.traced.is_none() || scope.since_traced >= due {
         shared::perf_scope!("client.portal_far.scope");
         let sight = sight.as_deref().and_then(|sight| sight.0.as_ref());
         let terrain = biomes

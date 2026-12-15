@@ -50,8 +50,18 @@ const STEP: f64 = 16.0;
 /// How far apart the points of a leg sent to the clients are, in blocks: a ball bends by a tenth
 /// of a block under such a chord.
 const LEG_SPACING: f32 = 64.0;
-/// The most surfaces of columns read for one trace: the generation of a column costs.
-const MOST_READS: usize = 4096;
+/// The most surfaces of columns read for one trace: the generation of a column costs, some 15 µs
+/// in a release build, so that 4096 reads, which a ray grazing a plain made before its steps grew
+/// (`GROUND_STEP_SHARE`), took 62 ms.
+const MOST_READS: usize = 1024;
+/// The least step over the ground past the loaded chunks, as a share of the way gone along the
+/// chord: at 3 000 blocks, 47 blocks. A ridge narrower than that may be missed, as the eye
+/// misses it from there.
+const GROUND_STEP_SHARE: f64 = 1.0 / 64.0;
+/// How near the ground the point where a ray meets it is found, in blocks along the ray, and
+/// the most halvings that takes.
+const GROUND_PRECISION: f64 = 0.25;
+const MOST_HALVINGS: usize = 16;
 /// The way before and after a ground met past the loaded chunks that is walked again through
 /// them at arrival, in blocks, and how far apart its points are.
 const APPROACH_BEFORE: f64 = 24.0;
@@ -1048,7 +1058,10 @@ impl<'a> Tracer<'a> {
             if clear <= 0.0 {
                 // back to where it went under, between the last sample and this one
                 let (mut over, mut under) = (before.unwrap_or(t), t);
-                for _ in 0..6 {
+                for _ in 0..MOST_HALVINGS {
+                    if under - over <= GROUND_PRECISION {
+                        break;
+                    }
                     let middle = (over + under) / 2.0;
                     match self.clearance(ground, a + way * middle) {
                         Some(clear) if clear > 0.0 => over = middle,
@@ -1061,7 +1074,9 @@ impl<'a> Tracer<'a> {
                 });
             }
             before = Some(t);
-            t += (clear * 0.5).max(1.0);
+            // the farther, the longer the steps: a far ground is seen coarsely, and a ray
+            // grazing a plain thousands of blocks long reads hundreds of columns, not thousands
+            t += (clear * 0.5).max(t * GROUND_STEP_SHARE).max(1.0);
         }
         None
     }
