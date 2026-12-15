@@ -257,3 +257,131 @@ mod tests {
         assert!(rider.position.y <= solar.ceiling as f32);
     }
 }
+
+/// Through a portal whose twin is in another frame of the solar system (`docs/rfcs/portal-far.md`,
+/// section 4): the passage is the transform between the two portals, and all that depends on the
+/// frame follows the new place.
+#[cfg(test)]
+mod through_portals {
+    use bevy::math::IVec2;
+    use bevy::transform::components::Transform;
+
+    use super::*;
+    use crate::messages::NetworkAction;
+    use crate::players::movement::{simulate_player_movement, MovementOutcome};
+    use crate::world::solar::{Frame, Solar};
+
+    /// A player standing on the floor whose top is at `top`, at x = 1, z = 0.5, looking north.
+    fn standing(top: i32) -> Player {
+        let at = bevy::math::Vec3::new(1.0, top as f32 + 0.9, 0.5);
+        let mut player = Player::new(
+            1,
+            "tester".into(),
+            at,
+            Transform::from_translation(at + Vec3::Y * 0.8).looking_to(Vec3::NEG_Z, Vec3::Y),
+        );
+        player.on_ground = true;
+        player
+    }
+
+    /// One input of 16 ms at the tick `tick`, the camera at the eyes.
+    fn step(
+        player: &mut Player,
+        world: &ChunkMap,
+        tick: u64,
+        keys: &[NetworkAction],
+    ) -> MovementOutcome {
+        player.camera_transform.translation = player.position + Vec3::Y * 0.8;
+        let input = PlayerFrameInput {
+            delta_ms: 16,
+            inputs: keys.iter().cloned().collect(),
+            camera: player.camera_transform,
+            sim_tick: Some(tick),
+            ..Default::default()
+        };
+        simulate_player_movement(player, world, &input)
+    }
+
+    /// The bug caught: a player walking from the moon to the Earth through a portal keeping
+    /// something of the moon (its weight, its sky, its frame), crossing frames again on the next
+    /// step, or thrown by the speed of the moon on its orbit.
+    #[test]
+    fn walking_from_the_moon_to_the_earth_through_a_portal_ends_on_the_earth_with_its_state() {
+        for round in [true, false] {
+            let (world, floors) = ChunkMap::earth_and_moon(round);
+            let solar = world.solar().expect("a solar system").clone();
+            let mut player = standing(floors.moon);
+            // its Earth, last left from far away
+            player.sky_anchor = IVec2::new(5, -3);
+            for tick in 0..20 {
+                step(&mut player, &world, tick, &[]);
+            }
+            assert_eq!(solar.frame_of(player.position), Frame::Planet(0));
+            let moon_weight = player.weight;
+            assert!(moon_weight < 1.0, "{moon_weight}");
+            let (mut passed, mut walking) = (None, 0.0f32);
+            for tick in 20..200 {
+                let outcome = step(&mut player, &world, tick, &[NetworkAction::MoveForward]);
+                assert!(outcome.crossed.is_none(), "crossed frames at {tick}");
+                if outcome.turned.is_some() {
+                    assert!(passed.is_none(), "through twice");
+                    passed = Some(tick);
+                    assert!(
+                        player.velocity.length() <= walking + 0.5,
+                        "{} after {walking}",
+                        player.velocity
+                    );
+                } else if passed.is_none() {
+                    walking = walking.max(player.velocity.length());
+                }
+            }
+            assert!(
+                passed.is_some(),
+                "never went through: {} round {round}",
+                player.position
+            );
+            // on the Earth, west of its portal, walking on its floor
+            assert_eq!(solar.frame_of(player.position), Frame::Earth);
+            assert!(player.position.x < 6.0, "{}", player.position);
+            assert!(player.on_ground);
+            assert!((player.position.y - (floors.earth as f32 + 0.9)).abs() < 0.01);
+            assert_eq!(player.gravity, crate::gravity::Gravity::Down);
+            assert!(player.weight > moon_weight, "{}", player.weight);
+            assert!(world.breathable_air_at(player.position));
+            if !round {
+                // the sky of the land it stands on
+                let at = player.position;
+                assert_eq!(player.sky_anchor, Solar::anchor_of(at.x, at.z));
+            }
+        }
+    }
+
+    /// The bug caught: a player coming out on the moon from the Earth taking the Earth's weight
+    /// along, or crossing frames on the next step.
+    #[test]
+    fn walking_from_the_earth_to_the_moon_through_a_portal_ends_on_the_moon() {
+        for round in [true, false] {
+            let (world, floors) = ChunkMap::earth_and_moon(round);
+            let solar = world.solar().expect("a solar system").clone();
+            let mut player = standing(floors.earth);
+            player.position = Vec3::new(7.0, floors.earth as f32 + 0.9, 1.0);
+            player.camera_transform = player.camera_transform.looking_to(Vec3::X, Vec3::Y);
+            let mut passed = false;
+            for tick in 0..200 {
+                let outcome = step(&mut player, &world, tick, &[NetworkAction::MoveForward]);
+                assert!(outcome.crossed.is_none(), "crossed frames at {tick}");
+                passed |= outcome.turned.is_some();
+            }
+            assert!(
+                passed,
+                "never went through: {} round {round}",
+                player.position
+            );
+            assert_eq!(solar.frame_of(player.position), Frame::Planet(0));
+            assert!(player.position.z > 0.0, "{}", player.position);
+            assert!(player.on_ground);
+            assert!(player.weight < 1.0, "{}", player.weight);
+            assert!(!world.breathable_air_at(player.position));
+        }
+    }
+}

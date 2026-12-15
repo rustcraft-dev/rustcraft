@@ -844,4 +844,32 @@ mod tests {
         assert!(!item(ItemId::Dirt, 10).can_merge(&item(ItemId::Dirt, 55)));
         assert!(!item(ItemId::Dirt, 1).can_merge(&item(ItemId::Stone, 1)));
     }
+
+    /// The bug caught: an item thrown through a portal into another world of the solar system
+    /// stopped at the portal, or falling there with the weight of the world it left.
+    #[test]
+    fn an_item_thrown_through_a_portal_from_the_moon_lands_on_the_earth() {
+        use crate::world::solar::Frame;
+        for round in [true, false] {
+            let (world, floors) = ChunkMap::earth_and_moon(round);
+            let solar = world.solar().expect("a solar system").clone();
+            let start = Vec3::new(1.0, floors.moon as f32 + 1.5, 0.5);
+            let mut item =
+                DroppedItem::new(stack(ItemId::Dirt, 1), start, Vec3::new(0.0, 2.0, -8.0));
+            assert_eq!(solar.frame_of(item.position), Frame::Planet(0));
+            for _ in 0..200 {
+                step_dropped_item(&mut item, &world, 0.05);
+            }
+            assert_eq!(item.passes, 1);
+            assert_eq!(solar.frame_of(item.position), Frame::Earth);
+            assert!(item.on_ground);
+            assert!(item.position.x < 10.0, "{}", item.position);
+            let bottom = item.position.y - DROPPED_ITEM_SIZE / 2.0;
+            assert!(
+                (bottom - floors.earth as f32).abs() < 0.01,
+                "{}",
+                item.position
+            );
+        }
+    }
 }

@@ -59,6 +59,7 @@ pub mod terrain;
 // Fixtures for the tests, compiled in every build: a feature turned on only by the
 // dev-dependencies would make a second variant of `shared` and `server` for the tests.
 mod test_helpers;
+pub use test_helpers::EarthAndMoonFloors;
 pub mod ticks;
 pub mod track;
 pub mod track_plan;
