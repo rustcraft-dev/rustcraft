@@ -246,3 +246,9 @@ export function navFor(admin: boolean): NavGroup[] {
 		}))
 		.filter((group) => group.pages.length > 0);
 }
+
+/** Whether the route (`page.route.id`) is a page for admins only: a moderator who types its
+ * address is told so, rather than shown its buttons, which the hub would refuse with 403. */
+export function adminOnlyRoute(routeId: string | null): boolean {
+	return routeId !== null && NAV.some((group) => group.pages.some((page) => page.adminOnly && page.match(routeId)));
+}

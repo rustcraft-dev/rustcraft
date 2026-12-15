@@ -18,7 +18,7 @@
 	import Sidebar from '#lib/components/Sidebar.svelte';
 	import TemporaryPassword from '#lib/components/TemporaryPassword.svelte';
 	import { temporary } from '#lib/temporary.svelte.ts';
-	import { navFor } from '#lib/nav.ts';
+	import { adminOnlyRoute, navFor } from '#lib/nav.ts';
 	import { isAdmin, session } from '#lib/session.svelte.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { useCommands } from '#lib/palette.svelte.ts';
@@ -119,6 +119,13 @@
 						<p>{failure.message}</p>
 						<div><Button data-variant="solid" onclick={() => attempt++}>Retry</Button></div>
 					{/if}
+				</div>
+			</div>
+		{:else if session.me && !isAdmin() && adminOnlyRoute(page.route.id)}
+			<div class="page">
+				<div class="card refused" role="alert">
+					<h1>Admins only</h1>
+					<p>This page is an admin's. A moderator's pages are in the sidebar.</p>
 				</div>
 			</div>
 		{:else if session.me}

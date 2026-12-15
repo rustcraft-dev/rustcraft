@@ -2,7 +2,7 @@
 import { expect, mock, test } from 'bun:test';
 
 mock.module('$app/paths', () => ({ resolve: (path: string) => `/admin${path}` }));
-const { NAV, navFor } = await import('../src/lib/nav.ts');
+const { NAV, adminOnlyRoute, navFor } = await import('../src/lib/nav.ts');
 
 const pages = (groups: typeof NAV) => groups.flatMap((group) => group.pages);
 
@@ -12,6 +12,14 @@ test('a moderator sees no page of Ship or Machine, nor any page for admins only'
 	expect(pages(shown).some((page) => page.adminOnly)).toBe(false);
 	for (const group of NAV.filter((group) => group.adminOnly))
 		expect(shown.some((shownGroup) => shownGroup.label === group.label)).toBe(false);
+});
+
+test('the address of a page for admins only is refused to a moderator, and only those', () => {
+	for (const page of pages(NAV)) {
+		const route = page.href.replace(/^\/admin/, '') || '/';
+		expect(adminOnlyRoute(route)).toBe(!!page.adminOnly);
+	}
+	expect(adminOnlyRoute(null)).toBe(false);
 });
 
 test('an admin sees every page', () => {
