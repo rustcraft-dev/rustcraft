@@ -1,0 +1,25 @@
+{
+	"name": "rustcraft-web",
+	"private": true,
+	"type": "module",
+	"workspaces": ["config", "ui", "site", "wiki", "account", "admin", "status"],
+	"scripts": {
+		"build": "bun run --sequential build:site build:wiki build:account build:admin build:status",
+		"build:site": "cd site && bun run build",
+		"build:wiki": "cd wiki && bun run build",
+		"build:account": "cd account && bun run build",
+		"build:admin": "cd admin && bun run build",
+		"build:status": "cd status && bun run build",
+		"check": "bun run --sequential check:site check:wiki check:account check:admin check:status",
+		"check:site": "cd site && bun run check",
+		"check:wiki": "cd wiki && bun run check",
+		"check:account": "cd account && bun run check",
+		"check:admin": "cd admin && bun run check",
+		"check:status": "cd status && bun run check",
+		"dev:site": "cd site && bun run dev",
+		"dev:wiki": "cd wiki && bun run dev",
+		"dev:account": "cd account && bun run dev",
+		"dev:admin": "cd admin && bun run dev",
+		"dev:status": "cd status && bun run dev"
+	}
+}

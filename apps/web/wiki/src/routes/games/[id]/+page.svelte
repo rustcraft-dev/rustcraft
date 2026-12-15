@@ -1,7 +1,7 @@
 <!-- A mini-game of the official server: its manifest at the side, its page written in
      docs/play/games/<id>.md. -->
 <script lang="ts">
-	import { REPO } from '$ui/links.ts';
+	import { REPO } from '@rustcraft/ui/links.ts';
 	import { inWiki } from '#lib/paths.ts';
 	import Page from '#lib/components/Page.svelte';
 	import Infobox from '#lib/components/Infobox.svelte';

@@ -1,9 +1,9 @@
 <script lang="ts">
-	import '$ui/tokens.css';
+	import '@rustcraft/ui/tokens.css';
 	import favicon from '#lib/assets/favicon.svg';
-	import SiteHeader from '$ui/SiteHeader.svelte';
-	import SiteFooter from '$ui/SiteFooter.svelte';
-	import { navKeyOf } from '$ui/links.ts';
+	import SiteHeader from '@rustcraft/ui/SiteHeader.svelte';
+	import SiteFooter from '@rustcraft/ui/SiteFooter.svelte';
+	import { navKeyOf } from '@rustcraft/ui/links.ts';
 	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
 

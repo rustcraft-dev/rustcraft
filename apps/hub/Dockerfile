@@ -6,14 +6,24 @@
 # The web admin (apps/web/admin), served by the hub under /admin/
 FROM oven/bun:1.4.4 AS admin-ui
 
-# laid out as in the repository: the admin reads apps/web/ui ($ui) and the account site's skins
-WORKDIR /web/admin
-COPY apps/web/admin/package.json apps/web/admin/bun.lock ./
+# The workspace of the sites (apps/web/README.md), laid out as in the repository: its manifests
+# first, so that the install's layer survives changes to the sources; then the admin, the
+# packages it imports (apps/web/ui, apps/web/config) and the account site's skins
+WORKDIR /web
+COPY apps/web/package.json apps/web/bun.lock apps/web/bunfig.toml ./
+COPY apps/web/config/package.json config/
+COPY apps/web/ui/package.json ui/
+COPY apps/web/site/package.json site/
+COPY apps/web/wiki/package.json wiki/
+COPY apps/web/account/package.json account/
+COPY apps/web/admin/package.json admin/
+COPY apps/web/status/package.json status/
 RUN bun install --frozen-lockfile
-COPY apps/web/ui /web/ui
-COPY apps/web/account/static/skins /web/account/static/skins
-COPY apps/web/admin ./
-RUN bun run build
+COPY apps/web/config config
+COPY apps/web/ui ui
+COPY apps/web/account/static/skins account/static/skins
+COPY apps/web/admin admin
+RUN bun run build:admin
 
 
 FROM debian:bookworm-slim AS builder

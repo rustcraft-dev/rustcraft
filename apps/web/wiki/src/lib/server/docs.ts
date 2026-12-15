@@ -9,7 +9,7 @@
 // A link between two of them leads to the other page, a link to any other file of the
 // repository to GitHub, an image is read from GitHub.
 import { Marked, type Tokens } from 'marked';
-import { REPO } from '$ui/links.ts';
+import { REPO } from '@rustcraft/ui/links.ts';
 import { SECTIONS, type NavGroup, type SectionKey } from '#lib/sections.ts';
 import { inWiki } from '#lib/paths.ts';
 import { anchorOf } from '#lib/anchor.ts';

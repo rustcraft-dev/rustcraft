@@ -11,7 +11,7 @@ hub's cookie (`credentials: 'include'`): the hub allows the origin of rustcraft.
 in `static/skins` are those of the game (`assets/graphics/skins`).
 
 ```sh
-bun install
+bun install        # the whole workspace of the sites (../README.md), from any of its folders
 bun run dev        # http://localhost:5173/account/, reloads on save
 bun run check      # type-check
 bun run build      # writes the site to build/

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { inWiki } from '#lib/paths.ts';
-	import { PLAY, SITE, WIKI } from '$ui/links.ts';
+	import { PLAY, SITE, WIKI } from '@rustcraft/ui/links.ts';
 	import Slot from '#lib/components/Slot.svelte';
 	import Search from '#lib/components/Search.svelte';
 	import type { PageProps } from './$types';

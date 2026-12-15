@@ -1,6 +1,6 @@
 <!-- A document of a section, written in the Markdown of the repository. -->
 <script lang="ts">
-	import { REPO } from '$ui/links.ts';
+	import { REPO } from '@rustcraft/ui/links.ts';
 	import Page from '#lib/components/Page.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
 	import type { PageProps } from './$types';

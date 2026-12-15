@@ -3,15 +3,113 @@
   "configVersion": 1,
   "workspaces": {
     "": {
+      "name": "rustcraft-web",
+    },
+    "account": {
       "name": "rustcraft-account",
+      "version": "0.0.1",
+      "dependencies": {
+        "@rustcraft/ui": "workspace:*",
+      },
       "devDependencies": {
+        "@rustcraft/web-config": "workspace:*",
         "@sveltejs/adapter-static": "^4.0.1",
-        "@sveltejs/kit": "^3.2.0",
-        "@sveltejs/vite-plugin-svelte": "^7.3.1",
-        "svelte": "^5.57.3",
-        "svelte-check": "^4.7.8",
+        "@sveltejs/kit": "^3.5.2",
+        "@sveltejs/vite-plugin-svelte": "^7.3.3",
+        "svelte": "^5.60.2",
+        "svelte-check": "^4.8.0",
         "typescript": "^6.0.3",
-        "vite": "^8.3.8",
+        "vite": "^8.4.2",
+      },
+    },
+    "admin": {
+      "name": "rustcraft-hub-admin",
+      "version": "0.0.1",
+      "dependencies": {
+        "@rustcraft/ui": "workspace:*",
+        "@ui-sdk/core": "0.1.0-beta.17",
+        "@ui-sdk/svelte": "0.1.0-beta.17",
+        "uplot": "^1.6.32",
+      },
+      "devDependencies": {
+        "@rustcraft/web-config": "workspace:*",
+        "@sveltejs/adapter-static": "^4.0.1",
+        "@sveltejs/kit": "^3.5.2",
+        "@sveltejs/vite-plugin-svelte": "^7.3.3",
+        "svelte": "^5.60.2",
+        "svelte-check": "^4.8.0",
+        "typescript": "^6.0.3",
+        "vite": "^8.4.2",
+      },
+    },
+    "config": {
+      "name": "@rustcraft/web-config",
+      "version": "0.0.1",
+      "peerDependencies": {
+        "@sveltejs/adapter-static": "^4.0.1",
+        "@sveltejs/kit": "^3.5.2",
+        "vite": "^8.4.2",
+      },
+    },
+    "site": {
+      "name": "website",
+      "version": "0.0.1",
+      "dependencies": {
+        "@rustcraft/ui": "workspace:*",
+        "marked": "15.0.12",
+      },
+      "devDependencies": {
+        "@rustcraft/web-config": "workspace:*",
+        "@sveltejs/adapter-static": "^4.0.1",
+        "@sveltejs/kit": "^3.5.2",
+        "@sveltejs/vite-plugin-svelte": "^7.3.3",
+        "svelte": "^5.60.2",
+        "svelte-check": "^4.8.0",
+        "typescript": "^6.0.3",
+        "vite": "^8.4.2",
+      },
+    },
+    "status": {
+      "name": "rustcraft-status",
+      "version": "0.0.1",
+      "dependencies": {
+        "@rustcraft/ui": "workspace:*",
+      },
+      "devDependencies": {
+        "@rustcraft/web-config": "workspace:*",
+        "@sveltejs/adapter-static": "^4.0.1",
+        "@sveltejs/kit": "^3.5.2",
+        "@sveltejs/vite-plugin-svelte": "^7.3.3",
+        "svelte": "^5.60.2",
+        "svelte-check": "^4.8.0",
+        "typescript": "^6.0.3",
+        "vite": "^8.4.2",
+      },
+    },
+    "ui": {
+      "name": "@rustcraft/ui",
+      "version": "0.0.1",
+      "peerDependencies": {
+        "@sveltejs/kit": "^3.5.2",
+        "svelte": "^5.60.2",
+      },
+    },
+    "wiki": {
+      "name": "rustcraft-wiki",
+      "version": "0.0.1",
+      "dependencies": {
+        "@rustcraft/ui": "workspace:*",
+        "marked": "15.0.12",
+      },
+      "devDependencies": {
+        "@rustcraft/web-config": "workspace:*",
+        "@sveltejs/adapter-static": "^4.0.1",
+        "@sveltejs/kit": "^3.5.2",
+        "@sveltejs/vite-plugin-svelte": "^7.3.3",
+        "svelte": "^5.60.2",
+        "svelte-check": "^4.8.0",
+        "typescript": "^6.0.3",
+        "vite": "^8.4.2",
       },
     },
   },
@@ -64,6 +162,10 @@
 
     "@rolldown/pluginutils": ["@rolldown/pluginutils@1.1.2", "", {}, "sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA=="],
 
+    "@rustcraft/ui": ["@rustcraft/ui@workspace:ui"],
+
+    "@rustcraft/web-config": ["@rustcraft/web-config@workspace:config"],
+
     "@standard-schema/spec": ["@standard-schema/spec@1.1.0", "", {}, "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="],
 
     "@sveltejs/acorn-typescript": ["@sveltejs/acorn-typescript@1.0.13", "", { "peerDependencies": { "acorn": "^8.9.0" } }, "sha512-wgKggnhZVL9Bfx1OaKKTrYY9BFRk6C8UAkQNUcIv1+llzYrIqy+RZm5HPKzn0NpEBvTVhTqB4kQyllZywsRBRQ=="],
@@ -77,6 +179,10 @@
     "@sveltejs/vite-plugin-svelte": ["@sveltejs/vite-plugin-svelte@7.3.3", "", { "dependencies": { "obug": "^3.0.0", "vitefu": "^1.1.2" }, "peerDependencies": { "svelte": "^5.46.4", "vite": "^8.0.0-beta.7 || ^8.0.0" } }, "sha512-DRlbdAR4JPByiz+9MIUCS101Mx5xLHRAdj85qc0QJurwjsaS+0wt+pyDPqi7iN957mo+LqVqgKeN/F9iv7vqeQ=="],
 
     "@types/estree": ["@types/estree@1.0.11", "", {}, "sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg=="],
+
+    "@ui-sdk/core": ["@ui-sdk/core@0.1.0-beta.17", "", {}, "sha512-wBWNqT0Qf1sE6fqD1XuBnSGBFcY6+cek1z7rKl/r4j2bsv2or9i7z44PLy0J9hmflm3IJ5MLW0P4ur2H9BCIvg=="],
+
+    "@ui-sdk/svelte": ["@ui-sdk/svelte@0.1.0-beta.17", "", { "peerDependencies": { "@ui-sdk/core": "^0.1.0-beta.17", "svelte": ">=5.33" } }, "sha512-iqtDoSGFt3jUa/38Y2cNVm6Tbi3gtpl1FPs4+QXK5e6dkDzI8UvY68xtEADD/D8xsrZReizD9yQOsWbVZ/VLNw=="],
 
     "acorn": ["acorn@8.19.2", "", { "bin": { "acorn": "bin/acorn" } }, "sha512-UlXz1bm+5jr58+6wbIbp2doUeFW8j+aQzLQjdP5o3jymYJ4GzQcYgqEKrMXG+4GSaQ3UB6pF6TmtxQwLmLq6gA=="],
 
@@ -130,7 +236,9 @@
 
     "locate-character": ["locate-character@3.0.0", "", {}, "sha512-SW13ws7BjaeJ6p7Q6CO2nchbYEc3X3J6WrmTTDto7yMPqVSZTUyY5Tjbid+Ab8gLnATtygYtiDIJGQRRn2ZOiA=="],
 
-    "magic-string": ["magic-string@1.4.5", "", { "dependencies": { "@jridgewell/sourcemap-codec": "^1.6.0" } }, "sha512-oLLC2+YvQUfAa+vxoufE/yc1icb87M9iXIRqAoR/2EhE/8cb3SF/+Gi0c2By1B+5Vz2e2vQtUvHiu1+63Znh+w=="],
+    "magic-string": ["magic-string@1.5.0", "", { "dependencies": { "@jridgewell/sourcemap-codec": "^1.6.0" } }, "sha512-BwC5l3uC6a3G0/UsDKnicfm5ZMaXbvHxwxqMuAlJ4mhdEMgkYA/+1MhKTXEbhFYfbXfiaBUHHnf0Ye0r7mTXaw=="],
+
+    "marked": ["marked@15.0.12", "", { "bin": { "marked": "bin/marked.js" } }, "sha512-8dD6FusOQSrpv9Z1rdNMdlSgQOIP880DHqnohobOmYLElGEqAL/JvxvuxZO16r4HtjTlfPRDC1hbvxC9dPN2nA=="],
 
     "mri": ["mri@1.2.0", "", {}, "sha512-tzzskb3bG8LvYGFF/mDTpq3jpI6Q9wc3LEmBaghu+DdCssd1FakN7Bc0hVNmEyGq1bq3RgfkCb3cmQLpNPOroA=="],
 
@@ -152,6 +260,14 @@
 
     "rolldown": ["rolldown@1.4.0", "", { "dependencies": { "@oxc-project/types": "=0.161.0", "@rolldown/pluginutils": "^1.0.0" }, "optionalDependencies": { "@rolldown/binding-android-arm-eabi": "1.4.0", "@rolldown/binding-android-arm64": "1.4.0", "@rolldown/binding-darwin-arm64": "1.4.0", "@rolldown/binding-darwin-x64": "1.4.0", "@rolldown/binding-freebsd-x64": "1.4.0", "@rolldown/binding-linux-arm-gnueabihf": "1.4.0", "@rolldown/binding-linux-arm64-gnu": "1.4.0", "@rolldown/binding-linux-arm64-musl": "1.4.0", "@rolldown/binding-linux-ppc64-gnu": "1.4.0", "@rolldown/binding-linux-s390x-gnu": "1.4.0", "@rolldown/binding-linux-x64-gnu": "1.4.0", "@rolldown/binding-linux-x64-musl": "1.4.0", "@rolldown/binding-openharmony-arm64": "1.4.0", "@rolldown/binding-wasm32-wasi": "1.4.0", "@rolldown/binding-win32-arm64-msvc": "1.4.0", "@rolldown/binding-win32-x64-msvc": "1.4.0" }, "bin": { "rolldown": "./bin/cli.mjs" } }, "sha512-Ta8smLdthVphb6Zmlyv4YisqDiIYDEbBq1YredOKKeZ2BiA20iQNdXH2Ox6k8y0g+sqH3JOu46rvnaU2MmO8nQ=="],
 
+    "rustcraft-account": ["rustcraft-account@workspace:account"],
+
+    "rustcraft-hub-admin": ["rustcraft-hub-admin@workspace:admin"],
+
+    "rustcraft-status": ["rustcraft-status@workspace:status"],
+
+    "rustcraft-wiki": ["rustcraft-wiki@workspace:wiki"],
+
     "sade": ["sade@1.8.1", "", { "dependencies": { "mri": "^1.1.0" } }, "sha512-xal3CZX1Xlo/k4ApwCFrHVACi9fBqJ7V+mwhBsuf/1IOKbBy098Fex+Wa/5QMubw09pSZ/u8EY8PWgevJsXp1A=="],
 
     "sirv": ["sirv@3.0.2", "", { "dependencies": { "@polka/url": "^1.0.0-next.24", "mrmime": "^2.0.0", "totalist": "^3.0.0" } }, "sha512-2wcC/oGxHis/BoHkkPwldgiPSYcpZK3JU28WoMVv55yHJgcZ8rlXvuG9iZggz+sU1d4bRgIGASwyWqjxu3FM0g=="],
@@ -168,9 +284,13 @@
 
     "typescript": ["typescript@6.0.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
 
+    "uplot": ["uplot@1.6.32", "", {}, "sha512-KIMVnG68zvu5XXUbC4LQEPnhwOxBuLyW1AHtpm6IKTXImkbLgkMy+jabjLgSLMasNuGGzQm/ep3tOkyTxpiQIw=="],
+
     "vite": ["vite@8.4.2", "", { "dependencies": { "lightningcss": "^1.33.0", "picomatch": "^4.0.7", "postcss": "^8.5.34", "rolldown": "~1.4.0", "tinyglobby": "^0.2.17" }, "optionalDependencies": { "fsevents": "~2.3.3", "napi-windows-process-start-time": "^0.1.0" }, "peerDependencies": { "@types/node": "^20.19.0 || >=22.12.0", "@vitejs/devtools": "^0.7.1 || ^0.8.0 || ^0.9.0", "esbuild": "^0.27.0 || ^0.28.0", "jiti": ">=1.21.0", "less": "^4.0.0", "sass": "^1.70.0", "sass-embedded": "^1.70.0", "stylus": ">=0.54.8", "sugarss": "^5.0.0", "terser": "^5.16.0", "tsx": "^4.8.1", "yaml": "^2.4.2" }, "optionalPeers": ["@types/node", "@vitejs/devtools", "esbuild", "jiti", "less", "sass", "sass-embedded", "stylus", "sugarss", "terser", "tsx", "yaml"], "bin": { "vite": "bin/vite.js" } }, "sha512-d4dCHvfwICKgIMhjM/z7jeDck0b8i/Wx+gXXKNPeJ/kWiwssd8b0euHVSV1AXPJfnT/WcTIaxsueWBemexUpzw=="],
 
     "vitefu": ["vitefu@1.1.4", "", { "peerDependencies": { "vite": "^3.0.0 || ^4.0.0 || ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0" }, "optionalPeers": ["vite"] }, "sha512-qbEIDswfXH3x3IYRMScl/bf1AVW0dn7Z8qkr7g7nohkusfuC7tcFa7t5EoTOz60AunosLM9sDrDjHxsX+Up+CQ=="],
+
+    "website": ["website@workspace:site"],
 
     "zimmerframe": ["zimmerframe@1.1.5", "", {}, "sha512-msJxIvYDYcoNL+PJsu+7qmpDWsYmAxTY+2TNYXXF0hzBzBk0BMecOqDOG/EckUoKCuKwObfbugIl8QpqHDXeFA=="],
 

@@ -2,8 +2,11 @@ target/
 **/target/
 .run/
 release/
-apps/web/site/
-apps/web/wiki/
+# The site and the wiki: only their manifests, for the install of the workspace of the sites
+apps/web/site/*
+!apps/web/site/package.json
+apps/web/wiki/*
+!apps/web/wiki/package.json
 apps/hub/target/
 
 .git
@@ -18,6 +21,6 @@ apps/hub/*.key
 apps/hub/ip-secret
 
 # The web admin is installed and built in its own stage of apps/hub/Dockerfile
-apps/web/admin/node_modules/
-apps/web/admin/build/
-apps/web/admin/.svelte-kit/
+apps/web/**/node_modules/
+apps/web/*/build/
+apps/web/*/.svelte-kit/

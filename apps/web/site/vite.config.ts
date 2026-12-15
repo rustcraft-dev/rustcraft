@@ -1,21 +1,4 @@
-import adapter from '@sveltejs/adapter-static';
-import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig } from 'vite';
+import { app } from '@rustcraft/web-config/vite.js';
 
-export default defineConfig({
-	plugins: [
-		sveltekit({
-			compilerOptions: {
-				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
-				runes: ({ filename }) =>
-					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
-			},
-			// The look shared with the wiki (apps/web/ui/README.md)
-			alias: { $ui: '../ui' },
-			adapter: adapter({ fallback: '404.html' })
-		})
-	],
-	// apps/web/ui lies outside this folder: its imports of svelte are this site's
-	resolve: { dedupe: ['svelte'] },
-	server: { fs: { allow: ['..'] } }
-});
+// The shared configuration of the apps of apps/web (apps/web/README.md)
+export default app();

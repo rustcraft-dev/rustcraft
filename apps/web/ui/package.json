@@ -1,0 +1,13 @@
+{
+	"name": "@rustcraft/ui",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./*": "./*"
+	},
+	"peerDependencies": {
+		"@sveltejs/kit": "^3.5.2",
+		"svelte": "^5.60.2"
+	}
+}

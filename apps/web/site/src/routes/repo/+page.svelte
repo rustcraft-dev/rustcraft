@@ -2,7 +2,7 @@
 	// The state of the repository on GitHub, read by the browser (#lib/github.ts): kept 5 minutes
 	// in the tab, read again every 10 minutes while the page is shown.
 	import { onMount } from 'svelte';
-	import { ISSUES, RELEASES, REPO, SITE } from '$ui/links.ts';
+	import { ISSUES, RELEASES, REPO, SITE } from '@rustcraft/ui/links.ts';
 	import CodeTabs from '#lib/components/CodeTabs.svelte';
 	import { ago } from '#lib/codebase.ts';
 	import { duration, fetchRepoState, seconds, type RepoState, type Run } from '#lib/github.ts';

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import ErrorPage from '$ui/ErrorPage.svelte';
+	import ErrorPage from '@rustcraft/ui/ErrorPage.svelte';
 </script>
 
 <ErrorPage />

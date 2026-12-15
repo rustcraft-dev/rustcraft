@@ -15,7 +15,7 @@
 	import { Button, ModeDot } from '#lib/ui/index.ts';
 	import { invitesApi } from '#lib/api/invites.ts';
 	import Palette from './Palette.svelte';
-	import { skinOf } from '$ui/face.ts';
+	import { skinOf } from '@rustcraft/ui/face.ts';
 
 	/** The skins' pictures, the account site's copies, built in: the policy allows no other host. */
 	const SKIN_PICTURES = import.meta.glob<string>('../../../../account/static/skins/*.png', {

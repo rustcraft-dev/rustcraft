@@ -5,7 +5,7 @@ work on the code ([below](#modding-hosting-contributing)), built with SvelteKit 
 [website](../site). Every page is prerendered: the build is a folder of static files that any web server can serve.
 
 ```sh
-bun install
+bun install        # the whole workspace of the sites (../README.md), from any of its folders
 bun run dev        # http://localhost:5173, reloads on save
 bun run check      # type-check
 bun run build      # writes the wiki to build/

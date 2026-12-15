@@ -12,6 +12,13 @@ on:
     paths:
       - 'apps/hub/**'
       - 'apps/web/admin/**'
+      # what the admin builds with besides its folder (apps/hub/Dockerfile)
+      - 'apps/web/package.json'
+      - 'apps/web/bun.lock'
+      - 'apps/web/bunfig.toml'
+      - 'apps/web/config/**'
+      - 'apps/web/ui/**'
+      - 'apps/web/account/static/skins/**'
       - 'crates/protocol/**'
       - 'crates/habitants/**'
       - 'rust-toolchain.toml'

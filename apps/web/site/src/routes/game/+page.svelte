@@ -4,8 +4,8 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { STATUS, WIKI } from '$ui/links.ts';
-	import { fetchStatus, count, type Status } from '$ui/status.ts';
+	import { STATUS, WIKI } from '@rustcraft/ui/links.ts';
+	import { fetchStatus, count, type Status } from '@rustcraft/ui/status.ts';
 	import { colourOf, guideOf } from '#lib/network.ts';
 	import type { PageProps } from './$types';
 

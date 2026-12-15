@@ -4,8 +4,8 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { STATUS } from '$ui/links.ts';
-	import { count, fetchStatus, type Status } from '$ui/status.ts';
+	import { STATUS } from '@rustcraft/ui/links.ts';
+	import { count, fetchStatus, type Status } from '@rustcraft/ui/status.ts';
 
 	let status = $state<Status | null>(null);
 

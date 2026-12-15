@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import PageHead from '$ui/PageHead.svelte';
-	import { LAUNCHER, PLAY, RELEASES, REPO, WIKI } from '$ui/links.ts';
+	import PageHead from '@rustcraft/ui/PageHead.svelte';
+	import { LAUNCHER, PLAY, RELEASES, REPO, WIKI } from '@rustcraft/ui/links.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

@@ -1,6 +1,6 @@
 // How the site draws the games of the official network: a colour each, and the guide of the
 // wiki that tells one, when there is one.
-import { WIKI } from '$ui/links.ts';
+import { WIKI } from '@rustcraft/ui/links.ts';
 
 const COLOURS: Record<string, string> = {
 	floor: '#e3593f',

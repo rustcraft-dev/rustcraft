@@ -1,5 +1,5 @@
 // The Atom feed of the versions: one entry per version, its summary and its notes.
-import { SITE } from '$ui/links.ts';
+import { SITE } from '@rustcraft/ui/links.ts';
 import { readReleases, type Release } from '#lib/server/releases.ts';
 import { atom, escapeXml } from '#lib/server/atom.ts';
 

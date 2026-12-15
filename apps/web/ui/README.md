@@ -6,10 +6,11 @@ bevelled buttons, one ember-orange action per screen, cyan for the focus and the
 Regular (the game's pixel font) for every text. The admin (apps/web/admin) takes the same values in its
 own `app.css`, and the page of the game in a browser (apps/web/play) a copy of them.
 
-It is a folder of sources, not a package: each site reaches it through the alias `$ui`
-(`alias: { $ui: '../ui' }` in its `vite.config.ts`, with `resolve.dedupe: ['svelte']` and
-`server.fs.allow: ['..']`, since the folder lies outside the site). The fonts are served from
-`assets/fonts/`, declared by `tokens.css`: no site brings its own.
+It is the package `@rustcraft/ui` of the workspace of the sites (`apps/web/README.md`), sources
+with no build of their own: each app lists it in its `dependencies` (`"@rustcraft/ui":
+"workspace:*"`) and imports its files by name (`import SiteHeader from
+'@rustcraft/ui/SiteHeader.svelte'`), compiled by the app's Vite with the same svelte as the app.
+The fonts are served from `assets/fonts/`, declared by `tokens.css`: no site brings its own.
 
 - `tokens.css`: the tokens, the fonts, and the classes `.band`, `.wrap`, `.lead`, `.btn`
   (`.primary`, `.danger`, `.sm`, `.big`), `.panel`, `.card` (`.im`, `.ct`), `.g3`, `.g4`, `.stat`,

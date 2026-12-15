@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { PLAY } from '$ui/links.ts';
-	import { fetchStatus, type Status } from '$ui/status.ts';
+	import { PLAY } from '@rustcraft/ui/links.ts';
+	import { fetchStatus, type Status } from '@rustcraft/ui/status.ts';
 	import Panorama from '#lib/components/Panorama.svelte';
 	import { colourOf, guideOf } from '#lib/network.ts';
 	import type { PageProps } from './$types';

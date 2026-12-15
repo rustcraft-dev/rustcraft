@@ -1,4 +1,4 @@
-import { REPO, RELEASES } from '$ui/links.ts';
+import { REPO, RELEASES } from '@rustcraft/ui/links.ts';
 import { latest, longDate } from '#lib/server/release.ts';
 
 const NIGHTLY_IPA = `${RELEASES}/download/nightly/rustcraft-nightly-ios-aarch64.ipa`;

@@ -52,12 +52,9 @@ updates:
         patterns:
           - '*'
 
-  # The three web apps (bun.lock)
+  # The workspace of the sites, every app of apps/web (its one bun.lock)
   - package-ecosystem: bun
-    directories:
-      - /apps/web/site
-      - /apps/web/wiki
-      - /apps/web/admin
+    directory: /apps/web
     schedule:
       interval: monthly
     ignore:

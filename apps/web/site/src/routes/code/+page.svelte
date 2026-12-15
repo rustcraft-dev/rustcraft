@@ -3,7 +3,7 @@
 	// while the page is shown: the file is written again every 2 minutes. A JSON written by an
 	// older script (no weeks, no inventory) still shows every section it has the numbers for.
 	import { onMount } from 'svelte';
-	import { DISCORD, REPO, SITE, WIKI } from '$ui/links.ts';
+	import { DISCORD, REPO, SITE, WIKI } from '@rustcraft/ui/links.ts';
 	import CiPill from '#lib/components/CiPill.svelte';
 	import CodeTabs from '#lib/components/CodeTabs.svelte';
 	import GrowthChart from '#lib/components/code/GrowthChart.svelte';

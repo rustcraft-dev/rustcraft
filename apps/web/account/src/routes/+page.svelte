@@ -17,7 +17,7 @@
 		type AccountPage,
 		type FriendsView
 	} from '#lib/account.ts';
-	import { SKINS } from '$ui/face.ts';
+	import { SKINS } from '@rustcraft/ui/face.ts';
 
 	/** How often the friends are read again while the page shows, as the game's panel does. */
 	const FRIENDS_EVERY_MS = 20_000;

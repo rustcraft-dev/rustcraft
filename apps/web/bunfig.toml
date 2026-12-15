@@ -1,0 +1,4 @@
+# The workspace of the sites (README.md). One node_modules here, which every app and
+# apps/web/ui share, so that they all import the same svelte.
+[install]
+linker = "hoisted"

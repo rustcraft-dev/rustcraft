@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { fromWiki, inWiki } from '#lib/paths.ts';
-	import '$ui/tokens.css';
-	import SiteHeader from '$ui/SiteHeader.svelte';
-	import SiteFooter from '$ui/SiteFooter.svelte';
-	import { REPO, SITE } from '$ui/links.ts';
+	import '@rustcraft/ui/tokens.css';
+	import SiteHeader from '@rustcraft/ui/SiteHeader.svelte';
+	import SiteFooter from '@rustcraft/ui/SiteFooter.svelte';
+	import { REPO, SITE } from '@rustcraft/ui/links.ts';
 	import favicon from '#lib/assets/favicon.svg';
 	import Search from '#lib/components/Search.svelte';
 	import { page } from '$app/state';

@@ -1,0 +1,15 @@
+{
+	"name": "@rustcraft/web-config",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./vite.js": "./vite.js",
+		"./tsconfig.json": "./tsconfig.json"
+	},
+	"peerDependencies": {
+		"@sveltejs/adapter-static": "^4.0.1",
+		"@sveltejs/kit": "^3.5.2",
+		"vite": "^8.4.2"
+	}
+}

@@ -6,7 +6,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { longDate } from '#lib/dates.ts';
-	import { REPO } from '$ui/links.ts';
+	import { REPO } from '@rustcraft/ui/links.ts';
 	import type { Release } from '#lib/server/releases.ts';
 	import type { PageProps } from './$types';
 

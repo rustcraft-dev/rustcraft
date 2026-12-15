@@ -1,8 +1,8 @@
 <script lang="ts">
-	import PageHead from '$ui/PageHead.svelte';
-	import title from '$ui/assets/title.png';
-	import mark from '$ui/assets/mark.svg';
-	import { DISCORD, REPO, SITE, WIKI } from '$ui/links.ts';
+	import PageHead from '@rustcraft/ui/PageHead.svelte';
+	import title from '@rustcraft/ui/assets/title.png';
+	import mark from '@rustcraft/ui/assets/mark.svg';
+	import { DISCORD, REPO, SITE, WIKI } from '@rustcraft/ui/links.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

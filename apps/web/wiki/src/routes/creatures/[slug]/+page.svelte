@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { inWiki } from '#lib/paths.ts';
-	import { REPO } from '$ui/links.ts';
+	import { REPO } from '@rustcraft/ui/links.ts';
 	import Page from '#lib/components/Page.svelte';
 	import Infobox from '#lib/components/Infobox.svelte';
 	import Slot from '#lib/components/Slot.svelte';

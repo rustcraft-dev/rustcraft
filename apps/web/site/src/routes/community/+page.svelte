@@ -3,9 +3,9 @@
 	wiki for mods and servers (their one home: this page only links), then the press kit.
 -->
 <script lang="ts">
-	import mark from '$ui/assets/mark.svg';
-	import title from '$ui/assets/title.png';
-	import { DISCORD, ISSUES, WIKI } from '$ui/links.ts';
+	import mark from '@rustcraft/ui/assets/mark.svg';
+	import title from '@rustcraft/ui/assets/title.png';
+	import { DISCORD, ISSUES, WIKI } from '@rustcraft/ui/links.ts';
 
 	const description =
 		'Rustcraft is made in the open: talk with the players and the developers on Discord, report a problem on GitHub, and find the guides for mods and servers in the wiki.';

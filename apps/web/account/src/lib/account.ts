@@ -2,7 +2,7 @@
 // hub's cookie: `credentials: 'include'`, and the header the hub asks of every change.
 
 export const HUB = 'https://hub.rustcraft.dev';
-import { faceChanged } from '$ui/face.ts';
+import { faceChanged } from '@rustcraft/ui/face.ts';
 
 const HEADER = { 'X-Rustcraft-Account': '1' };
 

@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import PageHead from '$ui/PageHead.svelte';
-	import { REPO, SITE } from '$ui/links.ts';
-	import { STATUS_URL, parseStatus, type Status } from '$ui/status.ts';
+	import PageHead from '@rustcraft/ui/PageHead.svelte';
+	import { REPO, SITE } from '@rustcraft/ui/links.ts';
+	import { STATUS_URL, parseStatus, type Status } from '@rustcraft/ui/status.ts';
 
 	// The hub caches its status for 30 s; reading it again each minute is plenty.
 	const REFRESH_MS = 60_000;

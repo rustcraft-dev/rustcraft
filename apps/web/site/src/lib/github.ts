@@ -5,7 +5,7 @@
 // sessionStorage, so that moving between the pages or reloading asks nothing more. The answers are
 // cut down to what the page draws before they are kept. A section whose request failed is `null`;
 // when GitHub refuses for the limit, `limitedUntil` says until when.
-import { REPO } from '$ui/links.ts';
+import { REPO } from '@rustcraft/ui/links.ts';
 
 const API = REPO.replace('https://github.com/', 'https://api.github.com/repos/');
 const TIMEOUT_MS = 10_000;

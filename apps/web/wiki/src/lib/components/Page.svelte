@@ -2,7 +2,7 @@
      the page's address from the root of the wiki, gives it its canonical link. -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { WIKI } from '$ui/links.ts';
+	import { WIKI } from '@rustcraft/ui/links.ts';
 
 	let {
 		title,

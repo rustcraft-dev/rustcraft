@@ -5,7 +5,7 @@ read by the browser each minute). A SvelteKit app with Bun, prerendered to stati
 look of the other sites (`apps/web/ui`).
 
 ```sh
-bun install
+bun install        # the whole workspace of the sites (../README.md), from any of its folders
 bun run dev        # http://localhost:5173/status/, reloads on save
 bun run check      # type-check
 bun run build      # writes the site to build/
