@@ -145,10 +145,13 @@ pub fn assign_views(
     slots
 }
 
-/// The anchor of the sky of a camera at `eye` (`Solar::view`): on the Earth's ground, that of the
-/// land under it, as the player's camera has; elsewhere the player's.
-fn anchor_at(solar: &Solar, eye: Vec3, player: IVec2) -> IVec2 {
-    if solar.frame_of(eye) == Frame::Earth && eye.y < solar.sky as f32 {
+/// The anchor of the sky of a camera at `eye` (`Solar::view`) seen from the frame `seen_from`:
+/// on the Earth's ground, that of the land under it, as the player's camera has, and so over it
+/// from a planet, as the player coming out of the portal has (`world::solar::sight_anchor`);
+/// elsewhere the player's.
+fn anchor_at(solar: &Solar, eye: Vec3, seen_from: Frame, player: IVec2) -> IVec2 {
+    let over_land = eye.y < solar.sky as f32 || matches!(seen_from, Frame::Planet(_));
+    if solar.frame_of(eye) == Frame::Earth && over_land {
         Solar::anchor_of(eye.x, eye.z)
     } else {
         player
@@ -212,7 +215,12 @@ pub(super) fn find_other_views(
             continue;
         };
         eyes[slot] = Some(eye);
-        let sight = Sight::new(solar.clone(), eye, &clock, anchor_at(solar, eye, anchor));
+        let sight = Sight::new(
+            solar.clone(),
+            eye,
+            &clock,
+            anchor_at(solar, eye, main.frame, anchor),
+        );
         let sky = sky_of(&sight, tick);
         let mut held = [sky.sun, sky.night];
         if let Some(before) = views.0[slot]

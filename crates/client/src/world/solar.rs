@@ -154,6 +154,25 @@ impl Sight {
     }
 }
 
+/// The anchor of the sky (`Solar::view`) of the player's camera at `eye`, `before` the frame and
+/// the anchor of the camera drawn the frame before, `player` the player's anchor. On the Earth's
+/// ground, that of the land under it; over it, that of the camera before, which keeps the land
+/// it climbed from, as the crossing to the open space then does (`Solar::crossing`). Come over
+/// it from a planet, which only a portal leads from, that of the land there, which the player
+/// takes coming out of the portal (`shared::players::crossing::come_through_portal`); from
+/// elsewhere, the player's.
+fn sight_anchor(solar: &Solar, eye: Vec3, before: Option<(Frame, IVec2)>, player: IVec2) -> IVec2 {
+    if solar.frame_of(eye) != Frame::Earth {
+        return player;
+    }
+    match before {
+        _ if eye.y < solar.sky as f32 => Solar::anchor_of(eye.x, eye.z),
+        Some((Frame::Earth, anchor)) => anchor,
+        Some((Frame::Planet(_), _)) => Solar::anchor_of(eye.x, eye.z),
+        _ => player,
+    }
+}
+
 /// The planets are where they are for the player as it is drawn: aboard, at the time its vehicle
 /// is drawn at, and on its own, at the tick its inputs are simulated at.
 fn run_the_clock(
@@ -193,19 +212,13 @@ pub fn sight_system(
     player: Query<&Player, With<CurrentPlayerMarker>>,
 ) {
     let here = map.blocks.solar().zip(camera.iter().next());
+    let player = player
+        .single()
+        .map_or(IVec2::ZERO, |player| player.sky_anchor);
+    let before = sight.0.as_ref().map(|sight| (sight.frame, sight.anchor));
     let here = here.map(|(solar, camera)| {
-        let eye = camera.translation;
-        let frame = solar.frame_of(eye);
-        let before = sight.0.as_ref().filter(|sight| sight.frame == frame);
-        let anchor = match before {
-            // who climbs sees the sky of the land left, which the crossing then keeps
-            _ if frame == Frame::Earth && eye.y < solar.sky as f32 => {
-                Solar::anchor_of(eye.x, eye.z)
-            }
-            Some(before) if frame == Frame::Earth => before.anchor,
-            _ => player.single().map_or(IVec2::ZERO, |p| p.sky_anchor),
-        };
-        Sight::new(solar.clone(), eye, &clock, anchor)
+        let anchor = sight_anchor(solar, camera.translation, before, player);
+        Sight::new(solar.clone(), camera.translation, &clock, anchor)
     });
     if here.is_some() || sight.0.is_some() {
         sight.0 = here;
@@ -276,5 +289,32 @@ mod tests {
         }
         clock.advance(24_100.0, false, 1.0);
         assert_eq!(clock.time, 24_100.0, "still with the day");
+    }
+
+    /// The bug caught: a player come out of a portal from a planet high over the flat Earth
+    /// drawing the sky of the land it last left the Earth from, not the one the portal showed,
+    /// while who comes down from the open space or climbs keeps its own.
+    #[test]
+    fn over_the_earth_the_sky_is_that_of_the_land_come_from() {
+        let mut solar = shared::world::solar::test_system();
+        solar.land = None;
+        let high = solar.sky as f32 + 100.0;
+        let eye = Vec3::new(3000.0, high, 0.0);
+        let (land, player) = (Solar::anchor_of(eye.x, eye.z), IVec2::new(-2, 4));
+        assert_ne!(land, player);
+        assert_eq!(solar.frame_of(eye), Frame::Earth);
+        let anchor = |before| sight_anchor(&solar, eye, before, player);
+        // out of a portal from the moon
+        assert_eq!(anchor(Some((Frame::Planet(0), IVec2::ZERO))), land);
+        // come down from the open space: the Earth the player left by it
+        assert_eq!(anchor(Some((Frame::Space, IVec2::ZERO))), player);
+        // climbing: the land it climbed from
+        assert_eq!(anchor(Some((Frame::Earth, IVec2::ONE))), IVec2::ONE);
+        // on the ground, the land under it
+        let low = eye.with_y(solar.sky as f32 - 10.0);
+        assert_eq!(
+            sight_anchor(&solar, low, Some((Frame::Earth, IVec2::ONE)), player),
+            land
+        );
     }
 }

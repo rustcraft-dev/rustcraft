@@ -440,7 +440,11 @@ pub fn finish_move(
     action: &PlayerFrameInput,
     start: MoveStart,
 ) -> MovementOutcome {
+    let from = player.position;
     let outcome = crate::vehicles::aboard::move_on_decks(player, world_map, action, move_player);
+    if outcome.turned.is_some() {
+        super::crossing::come_through_portal(player, world_map, from);
+    }
     let delta = action.delta_ms.min(MAX_FRAME_DELTA_MS) as f32 / 1000.0;
     MovementOutcome {
         spell: start.spell,

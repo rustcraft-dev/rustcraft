@@ -13,8 +13,8 @@ use crate::{
     gravity::Gravity,
     messages::PlayerFrameInput,
     world::{
-        solar::{Crossing, EDGE_PUSH},
-        ChunkMap,
+        solar::{Crossing, Frame, EDGE_PUSH},
+        ChunkMap, Solar,
     },
 };
 
@@ -93,6 +93,21 @@ pub(super) fn cross_edges(player: &mut Player, world: &ChunkMap) -> Option<Cross
     Some(crossing)
 }
 
+/// Gives `player`, come out of a portal on the Earth from a planet (`docs/rfcs/portal-far.md`,
+/// section 4), the Earth of the land it stands over (`Player::sky_anchor`), as if it had walked
+/// there: it did not come down from the open space, whose crossing the anchor is kept for. Its
+/// sky is then the one the portal showed of that land, at any height. `from` is where it was
+/// before its move.
+pub(super) fn come_through_portal(player: &mut Player, world: &ChunkMap, from: Vec3) {
+    let Some(solar) = world.solar() else {
+        return;
+    };
+    let at = player.position;
+    if solar.frame_of(at) == Frame::Earth && matches!(solar.frame_of(from), Frame::Planet(_)) {
+        player.sky_anchor = Solar::anchor_of(at.x, at.z);
+    }
+}
+
 /// Takes `player`, moved by `action`, to the frame it went into, if it left its own, and pushes
 /// it back from the edge of the open space. Returns the crossing.
 pub(super) fn cross_frames(
@@ -147,8 +162,8 @@ mod tests {
     use super::*;
     use crate::messages::NetworkAction;
     use crate::players::{game_mode::GameMode, movement::simulate_player_movement};
-    use crate::world::solar::{test_system, Frame, PlanetClock};
-    use crate::world::{Bodies, Solar, Vault};
+    use crate::world::solar::{test_system, PlanetClock};
+    use crate::world::{Bodies, Vault};
 
     fn space() -> (Solar, ChunkMap) {
         let solar = test_system();
@@ -263,13 +278,12 @@ mod tests {
 /// frame follows the new place.
 #[cfg(test)]
 mod through_portals {
-    use bevy::math::IVec2;
+    use bevy::math::{IVec2, IVec3};
     use bevy::transform::components::Transform;
 
     use super::*;
     use crate::messages::NetworkAction;
     use crate::players::movement::{simulate_player_movement, MovementOutcome};
-    use crate::world::solar::{Frame, Solar};
 
     /// A player standing on the floor whose top is at `top`, at x = 1, z = 0.5, looking north.
     fn standing(top: i32) -> Player {
@@ -383,5 +397,48 @@ mod through_portals {
             assert!(player.weight < 1.0, "{}", player.weight);
             assert!(!world.breathable_air_at(player.position));
         }
+    }
+
+    /// The bug caught: a player come out of a portal high over the flat Earth, over the heights
+    /// where the sky stays still for who climbs, drawing the sky of the land it last left the
+    /// Earth from, thousands of blocks away, which turns back at once as it goes down.
+    #[test]
+    fn out_of_a_portal_high_over_the_flat_earth_the_sky_is_that_of_the_land_under() {
+        use crate::world::{BlockId, FaceDirection, Portal, PortalColor};
+        let (mut world, floors) = ChunkMap::earth_and_moon(false);
+        let solar = world.solar().expect("a solar system").clone();
+        // The orange portal on a tower far from the land the player last left, over the sky
+        let (x, top) = (3000, solar.sky + 100);
+        world.load_region(
+            IVec3::new(x - 8, top - 40, -8),
+            IVec3::new(x + 16, top + 40, 8),
+        );
+        world.fill_box(
+            IVec3::new(x - 8, top - 1, -8),
+            IVec3::new(x + 10, top - 1, 8),
+            BlockId::Stone,
+        );
+        world.fill_box(
+            IVec3::new(x + 10, top, -4),
+            IVec3::new(x + 10, top + 4, 4),
+            BlockId::Stone,
+        );
+        world.portals_mut().insert(Portal {
+            owner: 7,
+            color: PortalColor::Orange,
+            anchor: IVec3::new(x + 10, top, 0),
+            face: FaceDirection::MinusX,
+            up: FaceDirection::PlusY,
+        });
+        let mut player = standing(floors.moon);
+        player.sky_anchor = IVec2::ZERO;
+        let tower = Solar::anchor_of(x as f32, 0.0);
+        assert_ne!(tower, player.sky_anchor);
+        for tick in 0..200 {
+            step(&mut player, &world, tick, &[NetworkAction::MoveForward]);
+        }
+        assert_eq!(solar.frame_of(player.position), Frame::Earth);
+        assert!(player.position.y > solar.sky as f32, "{}", player.position);
+        assert_eq!(player.sky_anchor, tower);
     }
 }
