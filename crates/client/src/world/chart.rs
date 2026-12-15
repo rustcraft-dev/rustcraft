@@ -593,6 +593,12 @@ fn tag_of(sheets: &Sheets, origin: IVec3, middle: Vec3, slot: usize) -> MeshTag 
     let corner = sheets.centre(face) - sheets.half();
     let at = (origin.xz() - corner) / 32 + 2;
     let up = origin.y / 32 + 256;
+    // 9 bits: y from -8 192 to 8 191, past which the height would wrap into another silently
+    debug_assert!(
+        (0..512).contains(&up),
+        "the height of a chunk at y {} out of its tag",
+        origin.y
+    );
     MeshTag(
         face as u32
             | (at.x as u32) << 3
