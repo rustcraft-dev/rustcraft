@@ -329,7 +329,8 @@ fn list(app: &mut App, ui: &mut Ui, builds: &[Build]) {
 /// points whole and how many of each kind it holds. A click opens its notes.
 fn row(app: &mut App, ui: &mut Ui, build: &Build, width: f32, first: bool) -> bool {
     let ctx = ui.ctx().clone();
-    let id = ui.make_persistent_id(("notes-row", &build.version));
+    // Keyed by channel too: a nightly promoted to stable is listed under both, with one version
+    let id = ui.make_persistent_id(("notes-row", build.channel, &build.version));
     // Its height of the last frame: the row answers the pointer under its buttons, which are
     // added after it and win
     let height: f32 = ctx.data(|d| d.get_temp(id)).unwrap_or(132.0);
