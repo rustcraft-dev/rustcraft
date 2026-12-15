@@ -695,6 +695,14 @@ fn water_tint(in: VertexOutput, color: vec3<f32>) -> vec3<f32> {
 // How bright night vision makes what it lights, as a share of the full light of the blocks
 const NIGHT_VISION_LIGHT: f32 = 0.75;
 
+// High in the sky, what flies is lit from below by the ground the sun lights, and its edges seen
+// against the sun glow: from `ALOFT_FROM` blocks up, fully from `ALOFT_FULL`. The light the ground
+// sends back, and that of the edges, as parts of the light of the sun.
+const ALOFT_FROM: f32 = 230.0;
+const ALOFT_FULL: f32 = 380.0;
+const GROUND_BOUNCE: vec3<f32> = vec3(0.16, 0.19, 0.2);
+const SUN_RIM: vec3<f32> = vec3(0.55, 0.48, 0.38);
+
 // How bright a light level looks, from 0 to 1, as Minecraft's lightmap: it falls slowly from the
 // full level, then fast, to never quite black, and `shading.brightness` brightens the whole of
 // it, the darkest level included (#195). `level_brightness` in `dropped_items/mesh.rs`.
@@ -1688,6 +1696,21 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
         max(max(out.color.rgb * sky * under_clouds, lit_by_blocks), lit_by_the_dark) * occlusion,
         out.color.a,
     );
+    let aloft = smoothstep(ALOFT_FROM, ALOFT_FULL, flat_position(in).y) * sky;
+    if aloft > 0.0 && lights.n_directional_lights > 0u
+        && (pbr_input.material.flags & STANDARD_MATERIAL_FLAGS_UNLIT_BIT) == 0u {
+        let sun = lights.directional_lights[0];
+        let L = sun.direction_to_light;
+        let below = max(-side_normal.y, 0.0) * max(L.y, 0.0);
+        let edge = pow(1.0 - max(dot(pbr_input.N, pbr_input.V), 0.0), 4.0);
+        let against = smoothstep(0.0, 0.8, dot(-pbr_input.V, L));
+        let bounced = GROUND_BOUNCE * below + SUN_RIM * edge * against;
+        out.color = vec4(
+            out.color.rgb + pbr_input.material.base_color.rgb * sun.color.rgb * view.exposure
+                * bounced * aloft * under_clouds * occlusion,
+            out.color.a,
+        );
+    }
     // Night vision: nothing is darker than under a light of the blocks a little dimmer than
     // their full light
     let seen = pbr_input.material.base_color.rgb * NIGHT_VISION_LIGHT * shading.night_vision
