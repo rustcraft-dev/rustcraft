@@ -1863,6 +1863,64 @@ mod tests {
         assert!(!map.chunks.check_collision_box(&hitbox(sheep)));
     }
 
+    /// The bug caught: a mob walking into a portal whose twin is in another world of the solar
+    /// system stopped at it, or left on the world it came from.
+    #[test]
+    fn a_sheep_walks_through_a_portal_from_the_moon_onto_the_earth() {
+        let (chunks, floors) = ChunkMap::earth_and_moon(false);
+        let solar = chunks.solar().expect("a solar system").clone();
+        let mut map = ServerWorldMap {
+            chunks,
+            ..Default::default()
+        };
+        let start = ServerMob {
+            on_ground: true,
+            ..ServerMob::new(
+                MobKind::Sheep,
+                ServerMob::standing_at(MobKind::Sheep, 1.0, floors.moon as f32, -1.0),
+            )
+        };
+        let target = start.position.with_z(-9.0);
+        map.mobs.insert(
+            0,
+            ServerMob {
+                action: MobAction::Walk,
+                target: MobTarget::Position(target),
+                action_ticks: WALK_TICKS,
+                ..start
+            },
+        );
+        step_through(&mut map);
+        assert_eq!(map.mobs[&0].passes, 1);
+
+        // On the Earth, out of the orange portal, it walks on to its target there and rests
+        for _ in 0..10 * TICKS_PER_SECOND {
+            step_mobs(
+                &mut map.mobs,
+                &AwakeMobs::default(),
+                &map.chunks,
+                &mut map.players,
+                &mut HashSet::new(),
+                Difficulty::Normal,
+                tick().as_secs_f32(),
+                &mut StdRng::seed_from_u64(2),
+                &mut Default::default(),
+            );
+            if map.mobs[&0].action != MobAction::Walk {
+                break;
+            }
+        }
+        let sheep = &map.mobs[&0];
+        assert_ne!(sheep.action, MobAction::Walk);
+        assert_eq!(sheep.passes, 1);
+        assert_eq!(
+            solar.frame_of(sheep.position),
+            shared::world::solar::Frame::Earth
+        );
+        assert!(sheep.position.x < 10.0, "{}", sheep.position);
+        assert!(!map.chunks.check_collision_box(&hitbox(sheep)));
+    }
+
     #[test]
     fn a_sheep_too_wide_for_where_it_meets_a_portal_is_stopped_by_its_wall() {
         // Nothing beside the opening on the west: only the portal's wall stops a box over its
