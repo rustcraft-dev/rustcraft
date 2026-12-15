@@ -62,6 +62,30 @@ export async function request<T>(
 	const headers: Record<string, string> = { 'X-Rustcraft-Admin': '1', Accept: 'application/json' };
 	if (body !== undefined) headers['Content-Type'] = 'application/json';
 
+	// In `vite dev` there is no hub behind the page: a request it fails answers with the data of
+	// fixtures.ts, written after the contract of the rework. Never in a build (the import goes
+	// with the dead branch).
+	if (import.meta.env.DEV) {
+		const { devAnswer } = await import('./fixtures.ts');
+		try {
+			return await send<T>(url, method, headers, body);
+		} catch (error) {
+			// a hub that answered (a refusal, a bad request) is believed; a dev server is not
+			const answered = error instanceof ApiError && error.status !== 0 && error.status !== 404 && error.status < 500;
+			const fake = answered ? undefined : devAnswer(method, path, body);
+			if (fake === undefined) throw error;
+			return (await fake) as T;
+		}
+	}
+	return send<T>(url, method, headers, body);
+}
+
+async function send<T>(
+	url: string,
+	method: string,
+	headers: Record<string, string>,
+	body: unknown
+): Promise<T> {
 	// Every request ends, answered or not: a pending action (a reset holds navigation) must not
 	// wait forever on a hub that hangs.
 	const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
@@ -80,7 +104,7 @@ export async function request<T>(
 	}
 
 	if (response.ok) {
-		if (response.status === 204 || response.status === 202) return undefined as T;
+		if (response.status === 204) return undefined as T;
 		let text: string;
 		try {
 			text = await response.text();

@@ -12,7 +12,9 @@ export type Topic =
 	| 'update'
 	| 'config'
 	| 'invites'
-	| 'habitants';
+	| 'habitants'
+	/** An action of Ship or Machine changed state (POST /v1/admin/requests). */
+	| 'actions';
 
 export const TOPICS: readonly Topic[] = [
 	'pulse',
@@ -23,7 +25,8 @@ export const TOPICS: readonly Topic[] = [
 	'update',
 	'config',
 	'invites',
-	'habitants'
+	'habitants',
+	'actions'
 ];
 
 const STREAM = '/v1/admin/stream';
@@ -90,6 +93,12 @@ class Live {
 		const listener: Listener = { topics: new Set(topics), run };
 		this.#listeners.add(listener);
 		return () => this.#listeners.delete(listener);
+	}
+
+	/** Tells the listeners of `topics`, as an event of the stream would: for the fixtures of
+	 * `vite dev`, which have no stream. */
+	notify(topics: readonly Topic[]) {
+		this.#emit(topics);
 	}
 
 	#emit(topics: readonly Topic[]) {
