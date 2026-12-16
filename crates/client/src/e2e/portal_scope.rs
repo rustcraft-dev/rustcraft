@@ -20,7 +20,7 @@ use crate::world::solar::SolarSight;
 use crate::world::ClientWorldMap;
 
 /// Turns the player's camera to look along `way`, a way of the map.
-fn look_along(h: &mut Harness, way: Vec3) {
+pub(super) fn look_along(h: &mut Harness, way: Vec3) {
     let w = h.world_mut();
     let mut controller = w.query::<&mut CameraController>().single_mut(w).unwrap();
     controller.angle_x = (-way.x).atan2(-way.z);
@@ -44,7 +44,7 @@ fn scoped(w: &World) -> Option<Vec3> {
 
 /// Holds the zoom key and waits for the viewfinder: its camera stands back from where it looks,
 /// looking at it, and the chunks there came. Returns where it looks.
-fn open_the_scope(h: &mut Harness) -> Vec3 {
+pub(super) fn open_the_scope(h: &mut Harness) -> Vec3 {
     let key = zoom_key(h.world());
     h.key_down(key);
     h.wait_until("the viewfinder over where the aim ends", SERVER, |w| {
@@ -67,7 +67,7 @@ fn open_the_scope(h: &mut Harness) -> Vec3 {
 }
 
 /// Lets go of the zoom key: the viewfinder closes.
-fn close_the_scope(h: &mut Harness) {
+pub(super) fn close_the_scope(h: &mut Harness) {
     let key = zoom_key(h.world());
     h.key_up(key);
     h.wait_until("the viewfinder closed", SERVER, |w| {

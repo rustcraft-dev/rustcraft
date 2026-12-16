@@ -107,7 +107,7 @@ pub(super) fn stand_over_the_ground(h: &mut Harness, x: f32, high: f32, z: f32) 
 
 /// Shoots the portal of `color` onto a wall the probe builds 8 blocks north, at the height of
 /// the eyes.
-fn shoot_a_portal(h: &mut Harness, color: PortalColor) {
+pub(super) fn shoot_a_portal(h: &mut Harness, color: PortalColor) {
     let wall = {
         let w = h.world_mut();
         let eyes = w
@@ -136,7 +136,7 @@ fn shoot_a_portal(h: &mut Harness, color: PortalColor) {
 
 /// Looks level at the portal of `color` and waits for its camera of the first level to see the
 /// other world: the frame it sees.
-fn look_through(h: &mut Harness, color: PortalColor) -> Frame {
+pub(super) fn look_through(h: &mut Harness, color: PortalColor) -> Frame {
     let portal = own_portal(h.world(), color).unwrap();
     let target = Vec3::from(portal.frame().translation);
     let player = local_player(h.world()).position;
@@ -259,7 +259,7 @@ fn a_portal_into_another_world_shows_the_sky_of_that_world() {
 /// A command of the probe's mod that lays a stone platform 2 blocks under the block of its
 /// author, from 3 blocks west to 3 east and from 10 blocks north to 4 south: a flat floor to walk
 /// on to the wall `shoot_a_portal` builds, whatever the ground under it.
-const PLATFORM: &str = "/probe fill -3 -2 -10 3 -2 4 stone";
+pub(super) const PLATFORM: &str = "/probe fill -3 -2 -10 3 -2 4 stone";
 
 /// Lays `PLATFORM` 10 blocks over the ground under `x`, `z` of the world the player is in, and
 /// lands the player on it, flight off, from where it shoots the portal of `color`.
