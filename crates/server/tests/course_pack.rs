@@ -1,10 +1,10 @@
 //! The Maze (`games/course/`), the network pack as a server of the official network runs
-//! it (`--network-pack course --ephemeral --world-type void`): its worldgen lays the layouts of
-//! jumps in a void world, and its gameplay plays the month's, a whole round with two players, from
+//! it (`--network-pack course --ephemeral --world-type void`): its worldgen lays the course of
+//! jumps in a void world, and its gameplay plays a whole round with two players, from
 //! the waiting to the way back to the lobby, with a hub of the tests: one runs the course
 //! checkpoint by checkpoint (teleported from zone to zone), falls and comes back to its last
 //! checkpoint, and finishes; the other stops at the first checkpoint, and the round ends at its
-//! time limit; the finisher's run goes to the hub as a ghost of the layout. A race of three has a
+//! time limit; the finisher's run goes to the hub as a ghost of the course. A race of three has a
 //! gate at the first checkpoint, where the last one is out. Its mods are built by
 //! `just build-mods course`.
 
@@ -128,11 +128,10 @@ fn wait_hub(
 /// (`common::WAITING_SPAWN`).
 const BOX: Vec3 = Vec3::new(0.5, 65.0, 0.5);
 
-/// How far apart along z the layouts are (`common::STRIP`), and how many there are.
-const STRIP: i32 = 40;
-const LAYOUTS: i32 = 12;
+/// The course of the ghosts of a run, as the hub keeps them (`common::GHOST_COURSE`).
+const GHOST_COURSE: &str = "maze1-00";
 
-/// The feet of a player standing on each checkpoint of the layout whose strip is centred on `z0`
+/// The feet of a player standing on each checkpoint of the course, whose row along z is `z0`
 /// (`common::Course`): the start, the three checkpoints and the finish, a block higher each.
 fn checkpoints(z0: i32) -> [Vec3; 5] {
     std::array::from_fn(|index| {
@@ -153,8 +152,8 @@ fn put(world_map: &mut ServerWorldMap, player: u64, feet: Vec3) {
 }
 
 /// A server of The Maze reporting to `hub`, with `players` come into the box at the spawn, its
-/// round started on the month's layout after the countdown of 20 s and the intro of 5, and the
-/// chunks of the box and of that layout: the centre of its strip along z, and the server's tick.
+/// round started on the course after the countdown of 20 s and the intro of 5, and the chunks
+/// of the box and of the course: the row of its checkpoints along z, and the server's tick.
 fn start(
     content: &Path,
     hub: &testing::FakeHub,
@@ -191,7 +190,7 @@ fn start(
     };
 
     // The players come, spawned over the origin as a void world puts them, and wait in the box
-    // there, whatever the layout: a client enters the game once the chunks around its spawn came
+    // there: a client enters the game once the chunks around its spawn came
     mods.events(&mut world_map);
     for &(id, name) in players {
         let player = Player::new(
@@ -215,8 +214,8 @@ fn start(
         assert_eq!(feet(&world_map, id), BOX, "in the box");
     }
 
-    // The countdown of 20 s and the intro of 5: the round starts on the month's layout, its
-    // start the players' spawn
+    // The countdown of 20 s and the intro of 5: the round starts on the course, its start the
+    // players' spawn
     let mut now = 0;
     for _ in 0..25 * 20 {
         now += 1;
@@ -227,11 +226,11 @@ fn start(
     let start = world_map.mod_spawns[&players[0].0];
     let z0 = (start.z - 0.5) as i32;
     assert!(
-        z0 % STRIP == 0 && (0..LAYOUTS * STRIP).contains(&z0) && start.x == 10.5,
-        "the start of a layout: {start}"
+        z0 == 0 && start.x == 10.5,
+        "the start of the course: {start}"
     );
 
-    // The chunks of the box, and of the layout from its start to its finish
+    // The chunks of the box, and of the course from its start to its finish
     let generator = WorldGenerator::with(SEED, &void(), Biomes::atlas());
     let bottom = generator.underground().bottom();
     let worldgen = mods
@@ -270,7 +269,6 @@ fn a_round_of_the_maze_from_the_start_to_the_finish() {
     let content = content();
     let hub = hub();
     let (mut mods, mut world_map, z0, now) = start(content.path(), &hub, &[(1, "ann"), (2, "bob")]);
-    let layout = z0 / STRIP;
     let points = checkpoints(z0);
 
     // The map: the glass box, and the course from the start to the finish, both lines of the
@@ -400,8 +398,7 @@ fn a_round_of_the_maze_from_the_start_to_the_finish() {
     assert!(mods.take_notices().is_empty(), "the pack still runs");
     // her run goes to the hub as a ghost, from the start to the finish; Bob's is still recorded
     let mut transfers = PendingTransfers::with_tokens();
-    // a ghost of this layout alone
-    let course = format!("maze1-{layout:02}");
+    let course = GHOST_COURSE;
     let saved = format!("PUT /v1/network/ghosts/{course}/{}", account(1));
     wait_hub(
         &mut mods,

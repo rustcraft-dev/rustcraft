@@ -2,13 +2,13 @@
 //! jumps over the void, from a gold start to a gold finish through three checkpoints. Between two
 //! checkpoints a section offers two lines: the normal one, wide platforms of the section's colour
 //! winding aside, and the expert one, single purple blocks farther apart, straight ahead, harder
-//! and faster. Each of the twelve layouts draws its own lines; the month picks the one played
-//! (`layout_at`). Also: the glass box the players wait in, at the spawn of the void world; where a
-//! player is on the course, when it fell, where it goes back to, the medals of a time, the gates
-//! of a race of three players or more, and how the players rank.
+//! and faster. The course is one layout, drawn from a fixed seed: the same lines every round.
+//! Also: the glass box the players wait in, at the spawn of the void world; where a player is on
+//! the course, when it fell, where it goes back to, the medals of a time, the gates of a race of
+//! three players or more, and how the players rank.
 //!
 //! A plain library with no import of the game, tested natively: its tests check that every jump
-//! of every layout can be made with the player's physics (`shared::players::constants`).
+//! of the course can be made with the player's physics (`shared::players::constants`).
 
 use rustcraft_minigame_kit::race::Track;
 pub use rustcraft_minigame_kit::race::{
@@ -16,10 +16,9 @@ pub use rustcraft_minigame_kit::race::{
     FINISH, SECTIONS,
 };
 
-/// The layouts, one a month: the worldgen lays them all, side by side along z.
-pub const LAYOUTS: usize = 12;
-/// How far apart along z the layouts are, from the centre of one to the next.
-pub const STRIP: i32 = 40;
+/// The course of the ghosts of a run, as the hub keeps them. The course is the draw of the first
+/// of the twelve layouts the months took turns on before (January's), and keeps its ghosts.
+pub const GHOST_COURSE: &str = "maze1-00";
 
 /// The height of the glass floor of the box the players wait in: the block a new player of a
 /// void world stands on (the server's `VOID_SPAWN_HEIGHT`).
@@ -29,10 +28,9 @@ pub const BOX_HALF: i32 = 4;
 /// The height of the walls of the box, over its floor.
 pub const BOX_WALL: i32 = 2;
 
-/// Where the players wait for the round, their feet: on the floor of the box, whatever the
-/// layout. A client enters the game once the chunks around where it spawned came, so the box is
-/// at the spawn of a void world, by the first layout's start; the round's start takes the players
-/// to the month's.
+/// Where the players wait for the round, their feet: on the floor of the box. A client enters
+/// the game once the chunks around where it spawned came, so the box is at the spawn of a void
+/// world, by the course's start.
 pub const WAITING_SPAWN: [f32; 3] = [0.5, BOX_Y as f32 + 1.0, 0.5];
 /// Where those who came late, and those out at a gate, watch from: the box too.
 pub const SPECTATOR_SPAWN: [f32; 3] = WAITING_SPAWN;
@@ -166,13 +164,11 @@ impl Platform {
     }
 }
 
-/// The map of one layout: the platforms of its course, the checkpoints and both lines of each
-/// section, and its medals.
+/// The map of the course: its platforms, the checkpoints and both lines of each section, and
+/// its medals.
 #[derive(Clone, Debug)]
 pub struct Course {
-    /// Its layout, `0..LAYOUTS`.
-    pub layout: usize,
-    /// The centre of its strip along z: the box and the checkpoints stand on it.
+    /// The row along z the box and the checkpoints stand on.
     pub z0: i32,
     /// The start, then for each section its normal line, its expert line and the checkpoint
     /// after them.
@@ -187,11 +183,11 @@ pub struct Course {
 
 impl Default for Course {
     fn default() -> Self {
-        Self::new(0)
+        Self::new()
     }
 }
 
-/// A random generator of the layouts (splitmix64): the same seed, the same course.
+/// A random generator of the lines (splitmix64): the same seed, the same course.
 struct Dice(u64);
 
 impl Dice {
@@ -464,10 +460,10 @@ fn lay_line(
 }
 
 impl Course {
-    /// Lays the course of `layout`: its checkpoints, then both lines of each section, drawn
-    /// from the layout's seed until each line leads to its checkpoint.
-    pub fn new(layout: usize) -> Self {
-        let z0 = layout as i32 * STRIP;
+    /// Lays the course: its checkpoints, then both lines of each section, drawn from the seed
+    /// until each line leads to its checkpoint.
+    pub fn new() -> Self {
+        let z0 = 0;
         let checkpoint = |index: usize| {
             let end = index == 0 || index == FINISH;
             Platform {
@@ -484,7 +480,7 @@ impl Course {
         let mut ideal_ms = [0; 2];
         for section in 0..SECTIONS {
             let (a, b) = (checkpoint(section), checkpoint(section + 1));
-            let side = if (layout + section).is_multiple_of(2) {
+            let side = if section.is_multiple_of(2) {
                 1
             } else {
                 -1
@@ -492,7 +488,7 @@ impl Course {
             for (index, line) in [Line::Normal, Line::Expert].into_iter().enumerate() {
                 let laid = (0..256)
                     .find_map(|attempt: u64| {
-                        let seed = (layout as u64) << 32 | (section as u64) << 16 | attempt << 1;
+                        let seed = (section as u64) << 16 | attempt << 1;
                         let mut dice = Dice(seed | index as u64);
                         lay_line(&a, &b, section, line, side, &mut dice)
                     })
@@ -518,7 +514,6 @@ impl Course {
             round(normal * 2.0),
         ]);
         Self {
-            layout,
             z0,
             platforms,
             checkpoints,
@@ -630,10 +625,9 @@ impl Course {
 
 /// The course as the race of the kit reads it.
 impl Track for Course {
-    /// The course of its layout, as the hub keeps its ghosts: a run of one layout is no ghost on
-    /// another.
+    /// The course, as the hub keeps its ghosts.
     fn ghost_course(&self) -> String {
-        format!("maze1-{:02}", self.layout)
+        GHOST_COURSE.to_string()
     }
 
     fn checkpoint_at(&self, at: [f32; 3]) -> Option<usize> {
@@ -657,9 +651,9 @@ impl Track for Course {
     }
 }
 
-/// The box and the layouts, side by side: what the worldgen lays.
+/// The box and the course: what the worldgen lays.
 pub struct Maze {
-    pub courses: Vec<Course>,
+    pub course: Course,
 }
 
 impl Default for Maze {
@@ -671,58 +665,29 @@ impl Default for Maze {
 impl Maze {
     pub fn new() -> Self {
         Self {
-            courses: (0..LAYOUTS).map(Course::new).collect(),
+            course: Course::new(),
         }
     }
 
-    /// The course whose strip holds the row `z`, if any.
-    fn course(&self, z: i32) -> Option<&Course> {
-        let index = (z + STRIP / 2).div_euclid(STRIP);
-        usize::try_from(index)
-            .ok()
-            .and_then(|index| self.courses.get(index))
-    }
-
-    /// The regions of the worldgen: the box, and a region a layout, so that only the chunks a
-    /// player comes near are made.
+    /// The regions of the worldgen: the box and the course, so that only the chunks a player
+    /// comes near are made.
     pub fn regions(&self) -> Vec<([i32; 3], [i32; 3])> {
         let walls = [
             [-BOX_HALF, BOX_Y, -BOX_HALF],
             [BOX_HALF, BOX_Y + BOX_WALL, BOX_HALF],
         ];
-        std::iter::once((walls[0], walls[1]))
-            .chain(self.courses.iter().map(Course::region))
-            .collect()
+        vec![(walls[0], walls[1]), self.course.region()]
     }
 
     /// What the map holds at `(x, y, z)`.
     pub fn cell(&self, x: i32, y: i32, z: i32) -> Cell {
-        box_cell(x, y, z).unwrap_or_else(|| {
-            self.course(z)
-                .map_or(Cell::Air, |course| course.cell(x, y, z))
-        })
+        box_cell(x, y, z).unwrap_or_else(|| self.course.cell(x, y, z))
     }
 
     /// The highest block of the column `(x, z)`, if the map puts one there.
     pub fn surface(&self, x: i32, z: i32) -> Option<i32> {
-        box_surface(x, z).or_else(|| self.course(z).and_then(|course| course.surface(x, z)))
+        box_surface(x, z).or_else(|| self.course.surface(x, z))
     }
-}
-
-/// The layout of the month of `unix_secs` (seconds since 1970, UTC): January's is 0.
-pub fn layout_at(unix_secs: u64) -> usize {
-    // the month of a day, after Howard Hinnant's `civil_from_days`
-    let days = (unix_secs / 86_400) as i64 + 719_468;
-    let of_era = days.rem_euclid(146_097);
-    let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
-    let day_of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let shifted = (5 * day_of_year + 2) / 153;
-    let month = if shifted < 10 {
-        shifted + 3
-    } else {
-        shifted - 9
-    };
-    (month - 1) as usize % LAYOUTS
 }
 
 /// How long a jump of a sprinting player is in the air, in seconds, to land `rise` blocks over
@@ -798,7 +763,7 @@ mod tests {
     use super::*;
 
     fn courses() -> Vec<Course> {
-        (0..LAYOUTS).map(Course::new).collect()
+        vec![Course::new()]
     }
 
     #[test]
@@ -825,12 +790,12 @@ mod tests {
     }
 
     #[test]
-    fn every_jump_of_every_layout_can_be_made() {
+    fn every_jump_of_the_course_can_be_made() {
         for course in courses() {
             for section in 0..SECTIONS {
                 for line in [Line::Normal, Line::Expert] {
                     let path = course.line(section, line);
-                    assert!(path.len() >= 4, "{} {section} {line:?}", course.layout);
+                    assert!(path.len() >= 4, "{section} {line:?}");
                     for pair in path.windows(2) {
                         let (from, to) = (&pair[0], &pair[1]);
                         assert!(can_jump(from, to), "{from:?} to {to:?}");
@@ -881,8 +846,7 @@ mod tests {
             assert!(
                 // its drops cost a little of what it saves: still the faster
                 normal as f32 >= expert as f32 * 1.05,
-                "{}: {normal} against {expert}",
-                course.layout
+                "{normal} against {expert}"
             );
             // the medals ask more and more, the maker's time a fair sprint
             let times = course.medals.0;
@@ -934,8 +898,7 @@ mod tests {
                     .collect();
                 assert!(
                     brakes.len() >= 2,
-                    "layout {} section {section}: {} brakes",
-                    course.layout,
+                    "section {section}: {} brakes",
                     brakes.len()
                 );
                 assert!(brakes
@@ -946,14 +909,13 @@ mod tests {
                     .iter()
                     .filter(|(from, to)| to.centre.1 != from.centre.1)
                     .count();
-                assert!(turns * 2 >= hops.len(), "{} {section}", course.layout);
+                assert!(turns * 2 >= hops.len(), "{section}");
                 // no two drops in a row: a long jump, with its run, between them
                 for pair in hops.windows(2) {
                     assert!(
                         !(sprint_overshoots(pair[0].0, pair[0].1)
                             && sprint_overshoots(pair[1].0, pair[1].1)),
-                        "{} {section}",
-                        course.layout
+                        "{section}"
                     );
                 }
             }
@@ -961,38 +923,10 @@ mod tests {
     }
 
     #[test]
-    fn the_layouts_differ_and_each_draw_is_the_same_again() {
-        let all = courses();
-        for (i, a) in all.iter().enumerate() {
-            assert_eq!(a.platforms, Course::new(i).platforms);
-            assert_eq!(a.z0, i as i32 * STRIP);
-            for b in &all[i + 1..] {
-                let shifted: Vec<(i32, i32, i32)> = b
-                    .platforms
-                    .iter()
-                    .map(|p| (p.centre.0, p.centre.1 - b.z0, p.y))
-                    .collect();
-                let own: Vec<(i32, i32, i32)> = a
-                    .platforms
-                    .iter()
-                    .map(|p| (p.centre.0, p.centre.1 - a.z0, p.y))
-                    .collect();
-                assert_ne!(own, shifted, "{} and {}", a.layout, b.layout);
-            }
-        }
-    }
-
-    #[test]
-    fn the_month_picks_the_layout() {
-        let day = 86_400;
-        assert_eq!(layout_at(0), 0, "1970-01-01");
-        assert_eq!(layout_at(31 * day - 1), 0, "1970-01-31");
-        assert_eq!(layout_at(31 * day), 1, "1970-02-01");
-        // 2026-12-02 and 2027-01-01
-        assert_eq!(layout_at(1_796_169_600), 11);
-        assert_eq!(layout_at(1_798_761_600), 0);
-        // 2028-02-29, a leap day
-        assert_eq!(layout_at(1_835_395_200), 1);
+    fn each_draw_of_the_course_is_the_same_again() {
+        // a reload lays the course again: the same platforms, or the ghosts and records of the
+        // hub would be of another course
+        assert_eq!(Course::new().platforms, Course::new().platforms);
     }
 
     #[test]
@@ -1060,7 +994,7 @@ mod tests {
         assert_eq!(maze.cell(x as i32, y as i32 - 1, z as i32), Cell::Glass);
         assert_eq!(maze.surface(0, 0), Some(BOX_Y));
         assert_eq!(maze.surface(BOX_HALF, 0), Some(BOX_Y + BOX_WALL));
-        for course in maze.courses {
+        for course in [maze.course] {
             let z0 = course.z0;
             assert_eq!(course.cell(10, START_Y, z0), Cell::Gold, "the start");
             assert_eq!(course.cell(10, START_Y - 1, z0), Cell::Air);
@@ -1082,12 +1016,10 @@ mod tests {
     }
 
     #[test]
-    fn the_layouts_fit_their_strips_and_regions() {
+    fn the_course_fits_its_region() {
         let maze = Maze::new();
-        for course in &maze.courses {
+        for course in [&maze.course] {
             let ([x0, y0, z0], [x1, y1, z1]) = course.region();
-            // its own strip, apart from the next ones
-            assert!(z0 > course.z0 - STRIP / 2 && z1 < course.z0 + STRIP / 2 - 1);
             for x in x0 - 3..=x1 + 3 {
                 for z in z0 - 3..=z1 + 3 {
                     for y in y0 - 3..=y1 + 3 {
@@ -1108,9 +1040,8 @@ mod tests {
                 course.region()
             );
         }
-        // the box fits its own region, and the layouts' are apart from it
+        // the box fits its own region, and the course's is apart from it
         let regions = maze.regions();
-        assert_eq!(regions.len(), LAYOUTS + 1);
         let ([x0, y0, z0], [x1, y1, z1]) = regions[0];
         for x in x0 - 2..=x1 + 2 {
             for z in z0 - 2..=z1 + 2 {
@@ -1124,7 +1055,7 @@ mod tests {
             }
         }
         assert!(regions[1..].iter().all(|(min, _)| min[0] > x1 + 1));
-        assert_eq!(maze.cell(20, START_Y, -STRIP), Cell::Air, "no layout there");
+        assert_eq!(maze.cell(20, START_Y, -40), Cell::Air, "no course there");
     }
 
     #[test]

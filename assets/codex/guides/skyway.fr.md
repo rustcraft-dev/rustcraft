@@ -24,16 +24,15 @@ La Haute Voie (*The Skyway*) est une course du réseau officiel pour 1 à 16 jou
 - Une chute te redonne l’équipement de ton point de passage, avec l’endurance d’escalade et les battements d’ailes au complet.
 - Les gestes sont ceux de tous les mondes : voir les [[guide:controls|commandes]] pour la glissade, le saut long, le rebond et la roulade, et les [[guide:ice-axes|piolets]] pour l’escalade.
 
-## Le parcours du mois
+## Le parcours classique
 
-- Chaque section a trois modules faits à la main. Le mois en choisit un de chaque : 81 parcours, le même sur tous les serveurs tout le mois, nommés *skyway-00* à *skyway-80*.
-- Décembre 2026 court *skyway-53*, janvier 2027 *skyway-12*.
-- Chaque parcours a ses records et ses fantômes. Un serveur qui passe à un nouveau mois pose le nouveau parcours à sa manche suivante, avant l’intro.
-- Un opérateur tape */skyway* pour voir le parcours et ses modules, */skyway <0-80>* pour en poser un autre entre deux manches, et */skyway month* pour revenir à celui du mois.
+- Chaque section a trois modules faits à la main : 81 parcours, nommés *skyway-00* à *skyway-80*. Le parcours classique est toujours le même, *skyway-53*, sur tous les serveurs.
+- Chaque parcours a ses records et ses fantômes.
+- Un opérateur tape */skyway* pour voir le parcours et ses modules, et */skyway <0-80>* pour en poser un autre entre deux manches, gardé jusqu’au redémarrage du serveur.
 
 ## Le parcours avancé
 
-Pendant que tu attends la manche, choisis l’option **Parcours** : *Classique*, le parcours du mois, ou *Avancé*, un parcours bien plus long qui ne change jamais. Il a treize étapes, douze points de passage et l’arrivée, et chaque étape te prête son propre équipement et demande ses mouvements ; le titre d’une étape te dit ce qu’elle prête et comment t’en servir. Une manche du parcours avancé dure 40 minutes au plus, et il a ses propres records, fantômes et médailles.
+Pendant que tu attends la manche, choisis l’option **Parcours** : *Classique*, le parcours classique, ou *Avancé*, un parcours bien plus long qui ne change jamais. Il a treize étapes, douze points de passage et l’arrivée, et chaque étape te prête son propre équipement et demande ses mouvements ; le titre d’une étape te dit ce qu’elle prête et comment t’en servir. Une manche du parcours avancé dure 40 minutes au plus, et il a ses propres records, fantômes et médailles.
 
 | Étape | Ton équipement | Ses mouvements |
 |---|---|---|

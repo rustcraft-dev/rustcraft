@@ -1,6 +1,6 @@
 //! The Skyway (`games/skyway/`), the network pack as a server of the official network runs
 //! it (`--network-pack skyway --ephemeral --world-type void`): its worldgen lays the waiting box
-//! and the start in a void world, its gameplay places the four modules of the month's course
+//! and the start in a void world, its gameplay places the four modules of its classic course
 //! (saved maps) and plays a round with two players and a hub of the tests. An operator's
 //! `/skyway <course>` lays another course while the players wait, so that the tests know theirs.
 //! One runs the course checkpoint by checkpoint (teleported from zone to zone, no move replayed),
@@ -8,8 +8,7 @@
 //! flaps and stamina whole, and finishes; the other stops at the start, and the round ends at its
 //! time limit; the finisher's run goes to the hub as a ghost of the Skyway's own course. A second
 //! round lays two courses in turn, the second with another module in every section, the first
-//! taken out of the world, and its zipline strung; the course forced stays the next round, until
-//! `/skyway month`. Its mods are built by `just build-mods skyway`.
+//! taken out of the world, and its zipline strung; the course laid stays the next round. Its mods are built by `just build-mods skyway`.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -201,7 +200,7 @@ struct Game {
 
 impl Game {
     /// A server of The Skyway reporting to `hub`, the chunks of the box and of the courses loaded
-    /// (the modules of the month's laid in them by the first call of the mod), with `players`
+    /// (the modules of the classic course laid in them by the first call of the mod), with `players`
     /// come into the box at the spawn and waiting, and `course` laid by an operator's `/skyway`.
     fn start(
         content: &Path,
@@ -843,7 +842,7 @@ fn another_course_lays_other_modules_with_their_zipline_and_the_same_kit() {
         thread::sleep(Duration::from_millis(10));
     }
 
-    // A course an operator forced stays round after round, the month's not laid in its place
+    // A course an operator laid stays round after round
     game.tick(20, 1);
     assert_eq!(game.command("again"), "");
     game.tick(20, 1);
@@ -852,22 +851,6 @@ fn another_course_lays_other_modules_with_their_zipline_and_the_same_kit() {
     assert!(game
         .command("skyway")
         .starts_with(&lang_line("skyway.command.course", &["skyway-80"])));
-    game.put(1, points[4]);
-    game.tick(20, 1);
-    assert_eq!(game.command("again"), "");
-    game.tick(20, 1);
-    // `/skyway month` lays the month's again, which the next rounds keep to
-    let month = game.command("skyway month");
-    assert!(
-        month.starts_with(&lang_line("skyway.command.course_now", &["skyway-"])),
-        "{month}"
-    );
-    game.begin();
-    game.tick(20, 1);
-    assert_eq!(
-        game.command("skyway"),
-        month.replace("skyway.command.course_now", "skyway.command.course")
-    );
 }
 
 #[test]

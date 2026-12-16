@@ -2,15 +2,12 @@
 //! (`docs/MINIGAMES.md`) as The Maze's, on a course of four modules, one a section, each asking
 //! for a move of the mobility overhaul (`common`, `docs/rfcs/skyway.md`).
 //!
-//! The modules are saved maps of the pack, three a section: the month's seed picks one of each
-//! (`common::layout_of_month`), placed when the server starts and put back before each round (the
-//! kit's `Arena`), and a new month's course is laid as the next round's intro begins, before its
-//! camera flies over it; the worldgen lays
-//! the waiting box and the start. The race itself (checkpoints, falls, gates, medals, ghosts,
+//! The modules are saved maps of the pack, three a section: the classic course takes one of each
+//! (`common::CLASSIC_LAYOUT`), placed when the server starts and put back before each round (the
+//! kit's `Arena`); the worldgen lays the waiting box and the start. The race itself (checkpoints, falls, gates, medals, ghosts,
 //! ranking, side panel) is the kit's `race`, shared with The Maze; its ghosts and records are the
 //! Skyway's own, one course each of the 81 (`skyway-00` to `skyway-80`). An operator's
-//! `/skyway <course>` lays another course between two rounds, kept until `/skyway month` lays the
-//! month's again or the server restarts.
+//! `/skyway <course>` lays another course between two rounds, kept until the server restarts.
 //!
 //! The waiting room chooses the route (the option `route`): that classic course, or the advanced
 //! route (`common::advanced`), always the same, thirteen stages laid for good in a lane of their
@@ -26,7 +23,7 @@
 //! movement state, so the flaps are recharged and the stamina full. Nobody keeps a piece before
 //! its checkpoint: one picked up, thrown by another runner, is taken back at once.
 
-use common::{Course, Route, LAYOUTS, TIME_LIMIT_SECS};
+use common::{Course, Route, CLASSIC_LAYOUT, LAYOUTS, TIME_LIMIT_SECS};
 use rustcraft_minigame_kit::race::{self, Moment, Race, Track};
 use rustcraft_minigame_kit::{
     options, rule, Arena, Ctx, Game, GameOption, Host, MiniGame, ModHost, Phase, ResultLine,
@@ -79,15 +76,7 @@ fn lang(key: &str) -> LangText {
 }
 
 /// The operators' command that lays another course between two rounds.
-const SKYWAY_USAGE: &str = "/skyway [<course 0-80>|month]";
-
-/// The course of this month, by the clock of the server.
-fn layout_now() -> usize {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
-    common::layout_of_month(common::month_of(secs))
-}
+const SKYWAY_USAGE: &str = "/skyway [<course 0-80>]";
 
 /// A course kept across a reload as its number, and built again from it.
 mod layout {
@@ -146,16 +135,13 @@ fn describe(course: &Course) -> String {
     format!("{}: {}", course.ghost_course(), titles.join(", "))
 }
 
-/// The state of the round: the classic course (kept as its number), whether an operator forced
-/// it, its modules laid and whether its zipline is strung; the route of the round, the advanced
+/// The state of the round: the classic course (kept as its number), its modules laid and whether its zipline is strung; the route of the round, the advanced
 /// route (built again after a reload), its modules and which of its ziplines are strung; the
 /// race.
 #[derive(Serialize, Deserialize)]
 struct Skyway {
     #[serde(with = "layout")]
     course: Course,
-    #[serde(default)]
-    forced: bool,
     race: Race,
     modules: Vec<Arena>,
     strung: bool,
@@ -277,7 +263,7 @@ impl Game for Skyway {
         for (rule, value) in RULES {
             rules::set(rule, value);
         }
-        let course = Course::of_layout(layout_now());
+        let course = Course::of_layout(CLASSIC_LAYOUT);
         let mut modules = arenas(&course);
         lay(&mut modules, &mut ModHost);
         let advanced = Course::advanced();
@@ -285,7 +271,6 @@ impl Game for Skyway {
         lay(&mut advanced_modules, &mut ModHost);
         Skyway {
             course,
-            forced: false,
             race: Race::new(TIME_LIMIT_SECS),
             modules,
             strung: false,
@@ -363,21 +348,16 @@ impl Game for Skyway {
         Some(CameraSubject::Path(keys))
     }
 
-    /// The round's course is laid before its intro, whose camera flies over it: the month's,
-    /// unless an operator forced another; or the advanced route, always laid.
+    /// The route of the round is chosen before its intro, whose camera flies over its course,
+    /// laid since the server started or since an operator laid another.
     fn on_intro(&mut self, ctx: &mut Ctx) {
         self.choose_route(ctx);
-        let layout = common::round_layout(self.course.layout(), self.forced, layout_now());
-        self.switch(ctx, layout);
     }
 
-    /// The round starts on the route the waiting room chose: the month's course (laid by
-    /// `on_intro`, or here for a round with no intro) unless an operator forced another, or the
+    /// The round starts on the route the waiting room chose: the classic course laid, or the
     /// advanced route.
     fn on_start(&mut self, ctx: &mut Ctx) {
         self.choose_route(ctx);
-        let layout = common::round_layout(self.course.layout(), self.forced, layout_now());
-        self.switch(ctx, layout);
         let track = track_of(self.route, &self.course, &self.advanced);
         self.race.start(ctx, track, "skyway.chat.welcome");
         for player in ctx.alive() {
@@ -453,7 +433,7 @@ impl Game for Skyway {
     }
 
     /// `/skyway`: the course laid; `/skyway <course>` lays another one while the players wait,
-    /// kept round after round, `/skyway month` the month's, which the next months' follow.
+    /// kept round after round until the server restarts.
     fn command(
         &mut self,
         ctx: &mut Ctx,
@@ -470,19 +450,14 @@ impl Game for Skyway {
                 &[&describe(&self.course)],
             ));
         };
-        let (layout, forced) = match wanted.as_str() {
-            "month" => (layout_now(), false),
-            number => number
-                .parse::<usize>()
-                .ok()
-                .filter(|&layout| layout < LAYOUTS)
-                .map(|layout| (layout, true))
-                .ok_or_else(|| client::lang_line("minigame.command.usage", &[SKYWAY_USAGE]))?,
-        };
+        let layout = wanted
+            .parse::<usize>()
+            .ok()
+            .filter(|&layout| layout < LAYOUTS)
+            .ok_or_else(|| client::lang_line("minigame.command.usage", &[SKYWAY_USAGE]))?;
         if !matches!(ctx.phase(), Phase::Waiting { .. }) {
             return Err(client::lang_line("skyway.command.between_rounds", &[]));
         }
-        self.forced = forced;
         self.switch(ctx, layout);
         Ok(client::lang_line(
             "skyway.command.course_now",

@@ -1,6 +1,6 @@
 # The Maze
 
-A parkour course, a new one each month. Reach the gold finish by the safe line or the expert one,
+A parkour course, the same every round. Reach the gold finish by the safe line or the expert one,
 and beat the times.
 
 ## How it plays

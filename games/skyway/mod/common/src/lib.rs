@@ -18,8 +18,9 @@
 //! cells: `start`, the cell just past the checkpoint before it, at the height of its feet, and
 //! `checkpoint`, the feet over the centre of its own. [`Course::new`] lays the chosen variant of
 //! each section one after the other from the start, each `start` against the checkpoint before.
-//! The month's seed picks the variants ([`variants_of_month`]): 81 courses, each with its records
-//! and ghosts ([`Course::layout`], `skyway-00` to `skyway-80`).
+//! The variants make 81 courses, each with its records and ghosts ([`Course::layout`],
+//! `skyway-00` to `skyway-80`); the players race one, always the same ([`CLASSIC_LAYOUT`]), and an
+//! operator may lay another between two rounds.
 //!
 //! The runner's kit grows at each checkpoint ([`kit`]): nothing at the start, the ice axes at the
 //! first, the chain grapple at the second, the Ember Wings at the third, kept to the finish. Each
@@ -74,8 +75,7 @@ pub const TIME_LIMIT_SECS: u64 = 10 * 60;
 pub const ADVANCED_TIME_LIMIT_SECS: u64 = 40 * 60;
 
 /// The two routes of the Skyway, which the players of the waiting room choose (the option
-/// [`Route::OPTION`]): the classic course of the month, four sections, or the advanced route,
-/// thirteen.
+/// [`Route::OPTION`]): the classic course, four sections, or the advanced route, thirteen.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Route {
     #[default]
@@ -154,6 +154,9 @@ pub use modules::{Feat, Jump, Line, Module, MID, VARIANTS, WIDTH};
 
 /// How many courses the modules make: one variant of each section.
 pub const LAYOUTS: usize = VARIANTS[0] * VARIANTS[1] * VARIANTS[2] * VARIANTS[3];
+/// The classic course the players race, among the [`LAYOUTS`]: the one of December 2026, when
+/// the months stopped taking turns on them, whose ghosts and records the hub keeps.
+pub const CLASSIC_LAYOUT: usize = 53;
 
 /// The key of the title of the section after the checkpoint `index` (`skyway.section.<name>`,
 /// "Section 2 · La Cheminée").
@@ -525,7 +528,8 @@ impl Placed {
 }
 
 /// A course: the start, then the module of each section, laid one after the other. The classic
-/// route's is the course of a month; the advanced route's is always the same.
+/// route's is one of the [`LAYOUTS`] ([`CLASSIC_LAYOUT`] unless an operator laid another); the
+/// advanced route's is always the same.
 #[derive(Clone, Debug)]
 pub struct Course {
     pub route: Route,
@@ -837,50 +841,6 @@ pub fn surface(x: i32, z: i32) -> Option<i32> {
     (BOX_Y..=BOX_Y + BOX_WALL)
         .rev()
         .find(|&y| cell(x, y, z).is_some())
-}
-
-/// The month of `unix_secs` (seconds since 1970, UTC), counted from January 1970: 0.
-pub fn month_of(unix_secs: u64) -> u64 {
-    // the month of a day, after Howard Hinnant's `civil_from_days`, as The Maze's `layout_at`
-    let days = (unix_secs / 86_400) as i64 + 719_468;
-    let era = days.div_euclid(146_097);
-    let of_era = days.rem_euclid(146_097);
-    let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
-    let day_of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let shifted = (5 * day_of_year + 2) / 153;
-    let (month, carry) = if shifted < 10 {
-        (shifted + 3, 0)
-    } else {
-        (shifted - 9, 1)
-    };
-    let year = year_of_era + era * 400 + carry;
-    ((year - 1970) * 12 + month - 1).max(0) as u64
-}
-
-/// The course of the month `month` ([`month_of`]): its seed, the month itself, mixed (splitmix64)
-/// into one of the [`LAYOUTS`].
-pub fn layout_of_month(month: u64) -> usize {
-    let mut z = month
-        .wrapping_add(0x5C1A_7A11)
-        .wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    ((z ^ (z >> 31)) % LAYOUTS as u64) as usize
-}
-
-/// The course a round starts on, `current` the one laid: the one an operator forced, else the
-/// month's, `month`.
-pub fn round_layout(current: usize, forced: bool, month: usize) -> usize {
-    if forced {
-        current
-    } else {
-        month
-    }
-}
-
-/// The variants of the course of the month `month`, one a section.
-pub fn variants_of_month(month: u64) -> [usize; SECTIONS] {
-    Course::of_layout(layout_of_month(month)).variants
 }
 
 pub mod physics;

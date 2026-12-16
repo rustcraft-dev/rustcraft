@@ -970,7 +970,7 @@ fn props_are_used(name: &str, module: &Module) {
 }
 
 #[test]
-fn every_course_of_the_months_leads_from_the_start_to_the_finish() {
+fn every_course_leads_from_the_start_to_the_finish() {
     assert_eq!(LAYOUTS, 81);
     let mut volumes = [0; SECTIONS];
     for (section, _, module) in all_modules() {
@@ -1049,42 +1049,9 @@ fn the_default_course_is_the_first() {
 }
 
 #[test]
-fn the_month_picks_the_course() {
-    let day = 86_400;
-    assert_eq!(month_of(0), 0, "1970-01-01");
-    assert_eq!(month_of(31 * day - 1), 0, "1970-01-31");
-    assert_eq!(month_of(31 * day), 1, "1970-02-01");
-    // 2026-12-02 and 2027-01-01, 2028-02-29
-    assert_eq!(month_of(1_796_169_600), 56 * 12 + 11);
-    assert_eq!(month_of(1_798_761_600), 57 * 12);
-    assert_eq!(month_of(1_835_395_200), 58 * 12 + 1);
-    // a month, a course, the same for every server; the months change it
-    let months: Vec<usize> = (0..24).map(|m| layout_of_month(684 + m)).collect();
-    assert_eq!(
-        months,
-        (0..24)
-            .map(|m| layout_of_month(684 + m))
-            .collect::<Vec<_>>()
-    );
-    let mut seen = months.clone();
-    seen.sort();
-    seen.dedup();
-    assert!(seen.len() >= 16, "{months:?}");
-    for pair in months.windows(2) {
-        assert!(pair[0] < LAYOUTS);
-        assert_ne!(pair[0], pair[1], "{months:?}");
-    }
-    assert_eq!(
-        variants_of_month(684),
-        Course::of_layout(layout_of_month(684)).variants
-    );
-}
-
-#[test]
-fn a_round_starts_on_the_months_course_unless_one_was_forced() {
-    assert_eq!(round_layout(7, false, 7), 7);
-    assert_eq!(round_layout(7, false, 42), 42, "a new month");
-    assert_eq!(round_layout(7, true, 42), 7, "forced");
+fn the_classic_course_is_one_of_the_courses() {
+    // past the courses, `of_layout` would take the last one
+    assert_eq!(Course::of_layout(CLASSIC_LAYOUT).layout(), CLASSIC_LAYOUT);
 }
 
 #[test]

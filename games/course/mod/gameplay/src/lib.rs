@@ -1,6 +1,5 @@
 //! The Maze's gameplay, as the pack's `gameplay.wasm`: a round of the kit of the mini-games
-//! (`docs/MINIGAMES.md`) on the layout of the month (`common::layout_at`), picked when the
-//! server starts. Every player starts on the gold start and jumps along the course, in adventure,
+//! (`docs/MINIGAMES.md`) on the course of `common`, the same every round. Every player starts on the gold start and jumps along the course, in adventure,
 //! each section by its normal line or its expert one; a player who falls goes back to the last
 //! checkpoint it reached. Its time runs in its action bar, the live ranking (checkpoint, then
 //! time) and the times of the medals in the side panel. A player who reaches the finish stays
@@ -30,30 +29,23 @@ use rustcraft_modapi::prelude::*;
 /// ground a client has around a player who waits there.
 const SHOT_REACH: f32 = 88.0;
 
-/// The layout of this month, by the clock of the server.
-fn layout_now() -> usize {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
-    common::layout_at(secs)
-}
-
-/// A course kept across a reload as its layout, and laid again from it.
+/// A course kept across a reload as the number of its layout, as when the months took turns on
+/// twelve, and laid again from `common` whatever the number.
 mod layout {
-    use common::{Course, LAYOUTS};
+    use common::Course;
     use serde::{Deserialize, Deserializer, Serializer};
 
-    pub fn serialize<S: Serializer>(course: &Course, to: S) -> Result<S::Ok, S::Error> {
-        to.serialize_u64(course.layout as u64)
+    pub fn serialize<S: Serializer>(_: &Course, to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_u64(0)
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Course, D::Error> {
-        let layout = u64::deserialize(from)?;
-        Ok(Course::new((layout as usize).min(LAYOUTS - 1)))
+        u64::deserialize(from)?;
+        Ok(Course::new())
     }
 }
 
-/// The state of the round: the layout, and the race on it (each player's progress, the ghosts
+/// The state of the round: the course, and the race on it (each player's progress, the ghosts
 /// and the gates). The course itself is laid again from `common` after a reload.
 #[derive(Serialize, Deserialize)]
 struct Maze {
@@ -107,15 +99,15 @@ impl Game for Maze {
             rules::set(rule, value);
         }
         Maze {
-            course: Course::new(layout_now()),
+            course: Course::new(),
             race: Race::new(TIME_LIMIT_SECS),
             bot_falls: Vec::new(),
         }
     }
 
     fn settings(&self) -> Settings {
-        // everyone waits in the box at the spawn, whatever the layout: the start of the round
-        // takes them to the month's
+        // everyone waits in the box at the spawn: the start of the round takes them to the
+        // course's
         let mut settings = Settings::new("course.name", 1, 8, vec3(common::WAITING_SPAWN));
         // No accessory: the slots locked empty, every player on the same feet
         settings.loadout = Some(Vec::new());
@@ -129,9 +121,8 @@ impl Game for Maze {
         settings
     }
 
-    /// From checkpoint to checkpoint of the month's layout, beside and above them, looking at
-    /// the next: those within `SHOT_REACH` of the box alone, whose ground the players have
-    /// (a layout farther off keeps the players' eyes).
+    /// From checkpoint to checkpoint of the course, beside and above them, looking at the next:
+    /// those within `SHOT_REACH` of the box alone, whose ground the players have.
     fn intro_shot(&self, _: &Ctx) -> Option<CameraSubject> {
         let [bx, _, bz] = common::WAITING_SPAWN;
         let tops: Vec<[f32; 3]> = (0..common::CHECKPOINTS)

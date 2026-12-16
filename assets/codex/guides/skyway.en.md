@@ -24,16 +24,15 @@ The Skyway (*La Haute Voie*) is a race of the official network for 1 to 16 playe
 - A fall gives the gear of your checkpoint again, the climbing stamina and the flaps of the wings full.
 - The moves are those of every world: see the [[guide:controls|controls]] for the slide, the long jump, the kick and the roll, the [[guide:ice-axes|ice axes]] for the climb.
 
-## The course of the month
+## The classic course
 
-- Each section has three modules made by hand. The month picks one of each: 81 courses, the same on every server for the whole month, named *skyway-00* to *skyway-80*.
-- December 2026 runs *skyway-53*, January 2027 *skyway-12*.
-- Each course has its own records and ghosts. A server running into a new month lays the new course at its next round, before the intro.
-- An operator types */skyway* to see the course and its modules, */skyway <0-80>* to lay another between two rounds, and */skyway month* to come back to the month's.
+- Each section has three modules made by hand: 81 courses, named *skyway-00* to *skyway-80*. The classic course is always the same, *skyway-53*, on every server.
+- Each course has its own records and ghosts.
+- An operator types */skyway* to see the course and its modules, and */skyway <0-80>* to lay another between two rounds, kept until the server restarts.
 
 ## The advanced route
 
-While you wait for the round, choose the **Route** option: *Classic*, the course of the month, or *Advanced*, a far longer route that never changes. It has thirteen stages, twelve checkpoints and the finish, and each stage lends you its own gear and asks for its moves; the title of a stage tells you what it lends and how to use it. A round of the advanced route lasts 40 minutes at most, and it has its own records, ghosts and medals.
+While you wait for the round, choose the **Route** option: *Classic*, the classic course, or *Advanced*, a far longer route that never changes. It has thirteen stages, twelve checkpoints and the finish, and each stage lends you its own gear and asks for its moves; the title of a stage tells you what it lends and how to use it. A round of the advanced route lasts 40 minutes at most, and it has its own records, ghosts and medals.
 
 | Stage | Your gear | Its moves |
 |---|---|---|

@@ -1,12 +1,11 @@
 //! The Maze's worldgen, as the pack's `worldgen.wasm`: lays the map of `common`, the glass box at
-//! the spawn and the twelve layouts side by side along z, in the chunks of a void world; the
-//! gameplay picks the month's.
+//! the spawn and the course, in the chunks of a void world.
 
 use common::{Cell, Maze};
 use rustcraft_modapi::prelude::*;
 
-/// The layouts, and the blocks they are made of.
-struct Layouts {
+/// The map, and the blocks it is made of.
+struct Map {
     maze: Maze,
     glass: BlockId,
     gold: BlockId,
@@ -18,10 +17,10 @@ struct Layouts {
     expert: BlockId,
 }
 
-impl Worldgen for Layouts {
+impl Worldgen for Map {
     fn init() -> (Self, Vec<Region>) {
         let maze = Maze::new();
-        // the box, and a region a layout: only the chunks a player comes near are made
+        // the box and the course, a region each: only the chunks a player comes near are made
         let regions = maze
             .regions()
             .into_iter()
@@ -38,7 +37,7 @@ impl Worldgen for Layouts {
                 },
             })
             .collect();
-        let layouts = Self {
+        let map = Self {
             maze,
             glass: block("glass"),
             gold: block("gold_block"),
@@ -51,7 +50,7 @@ impl Worldgen for Layouts {
             ],
             expert: block("purple_concrete"),
         };
-        (layouts, regions)
+        (map, regions)
     }
 
     fn generate(&mut self, chunk: BlockPos, cells: &mut Cells) -> bool {
@@ -81,4 +80,4 @@ impl Worldgen for Layouts {
     }
 }
 
-rustcraft_modapi::worldgen!(Layouts);
+rustcraft_modapi::worldgen!(Map);

@@ -464,7 +464,7 @@ fn maze_alone_with_a_bot() {
     );
     fill_and_start(&mut app, "min", 1);
     let bot = bots(&app)[0];
-    // the round begins on the start of the layout of the month, its strip along x at z0
+    // the round begins on the start of the course, its row along x at z0
     until(&mut app, 20 * 20, "Ann on the start", |app| {
         feet(app, ANN).x > 5.0
     });
