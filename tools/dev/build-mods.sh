@@ -33,6 +33,10 @@ if [ $# -gt 0 ]; then
     only=" $* "
 fi
 
+start_ts=$(date +%s)
+progress_dir=$(mktemp -d)
+trap 'rm -rf "$progress_dir"' EXIT
+
 # Builds the workspace `$1` of the pack folder `$2` in the target folder `$3`, and copies its
 # components beside the pack's files.
 build() {
@@ -41,6 +45,7 @@ build() {
     if ! grep -q "^\[profile\.$used\]" "$1"; then
         used=release
     fi
+    pack_name="${3##*/}"
     CARGO_TARGET_DIR="$3" tools/dev/cargo.sh build --manifest-path "$1" \
         --target wasm32-wasip2 --profile "$used" >"$3/build.log" 2>&1
     for wasm in "$3/wasm32-wasip2/$used"/*.wasm; do
@@ -53,6 +58,10 @@ build() {
             touch "$2/$name"
         fi
     done
+    touch "$progress_dir/$pack_name"
+    done_count=$(ls -1 "$progress_dir" | wc -l | tr -d ' ')
+    elapsed=$(($(date +%s) - start_ts))
+    printf 'build-mods: [%s/%s | %ss] %s (%s)\n' "$done_count" "$total" "$elapsed" "$pack_name" "$used"
 }
 
 # The packs with a mod, as `<manifest>:<pack folder>:<target folder>`, those named only, and the
@@ -89,6 +98,12 @@ if [ -n "$unknown" ]; then
     exit 1
 fi
 
+total=0
+for _ in $packs; do
+    total=$((total + 1))
+done
+echo "build-mods: building $total pack(s) (profile=$profile)..."
+
 jobs=
 for entry in $packs; do
     manifest="${entry%%:*}"
@@ -105,4 +120,8 @@ for job in $jobs; do
         failed=1
     fi
 done
+elapsed=$(($(date +%s) - start_ts))
+if [ -z "$failed" ]; then
+    echo "build-mods: all $total pack(s) ready in ${elapsed}s"
+fi
 [ -z "$failed" ]

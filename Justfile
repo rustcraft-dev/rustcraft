@@ -43,17 +43,22 @@ create-game-folders:
     mkdir -p .run/server .run/server/saves
 
 debug: create-game-folders (build-mods "--play")
-    tools/dev/cargo.sh build
+    @echo "[just debug] building workspace (profile=dev)..."
+    @t0=$(date +%s); tools/dev/cargo.sh build && echo "[just debug] done in $(($(date +%s) - t0))s"
 
 release: create-game-folders build-mods
-    tools/dev/cargo.sh build --release --no-default-features
+    @echo "[just release] building workspace (profile=release)..."
+    @t0=$(date +%s); tools/dev/cargo.sh build --release --no-default-features && echo "[just release] done in $(($(date +%s) - t0))s"
 
 # Runs the client at release speed with a fast rebuild (the `play` profile), the mods built
 # without their LTO (`mod-play`): an edit of a mod or of the SDK rebuilds in seconds. Built
 # through tools/dev/cargo.sh first, so that cargo-gc drops the stale `play` builds; `cargo run`
 # then only starts it. Extra arguments go to the client.
 play *args: create-game-folders (build-mods "--play")
-    tools/dev/cargo.sh build --profile play --package rustcraft-game --bin client {{features}}
+    @echo "[just play] [1/2] building client (profile=play)..."
+    @t0=$(date +%s); tools/dev/cargo.sh build --profile play --package rustcraft-game --bin client {{features}} && echo "[just play] [1/2] client built in $(($(date +%s) - t0))s"
+    @echo "[just play] [2/2] launching client (detailed logs enabled)..."
+    RUST_LOG="${RUST_LOG:-client=debug,server=debug,shared=debug,rc_audio=debug,rc_core=debug,rc_perf=debug,warn}" \
     cargo run --profile play --package rustcraft-game --bin client {{features}} -- \
         --game-folder-path {{root}}/.run/client-1 \
         --assets-folder-path {{root}}/assets {{args}}
@@ -62,6 +67,7 @@ play *args: create-game-folders (build-mods "--play")
 # to rebuild (1 to 3 min after an edit): iterate with `just play`. Extra arguments go to the client.
 # Runs the client as the players get it, for the best frame rate.
 play-release *args: create-game-folders build-mods
+    @echo "[just play-release] building & launching client (profile=release)..."
     cargo run --release --no-default-features --package rustcraft-game --bin client -- \
         --game-folder-path {{root}}/.run/client-1 \
         --assets-folder-path {{root}}/assets {{args}}
