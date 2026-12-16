@@ -166,9 +166,15 @@ impl GitHub {
         self.get(format!("{api}/repos/{REPOSITORY}/{path}")).await
     }
 
-    /// POSTs `body` to `path` of the repository's API, with the token: an action an admin asked
-    /// for. Refused without a token, which the hub never asks GitHub for.
-    pub async fn send(&self, path: &str, body: serde_json::Value) -> Result<(), SendError> {
+    /// Sends `body` to `path` of the repository's API by `method` (POST, or PUT to disable or
+    /// enable a workflow), with the token: an action an admin asked for. Refused without a token,
+    /// which the hub never asks GitHub for.
+    pub async fn send(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        body: serde_json::Value,
+    ) -> Result<(), SendError> {
         let Some(api) = &self.api else {
             return Err(SendError::NoToken);
         };
@@ -177,7 +183,7 @@ impl GitHub {
         }
         let url = format!("{api}/repos/{REPOSITORY}/{path}");
         let response = self
-            .request(reqwest::Method::POST, &url)
+            .request(method, &url)
             .json(&body)
             .send()
             .await
@@ -488,6 +494,7 @@ mod tests {
         assert_eq!(
             github
                 .send(
+                    reqwest::Method::POST,
                     "actions/workflows/nightly.yml/dispatches",
                     serde_json::json!({})
                 )

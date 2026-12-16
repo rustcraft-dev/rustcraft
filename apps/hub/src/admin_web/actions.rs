@@ -201,10 +201,11 @@ mod samples {
     use super::*;
     use crate::ship::{
         checks::State,
-        forge::{ChannelView, ReleaseView},
+        forge::{ChannelView, Download, ProtocolView, ReleaseView},
+        releases::{BuildRun, Fragment, Idle, RunJob},
         Autoupdate, ChannelSummary, CheckView, CommitView, ForgePage, ForgeSummary, Gc, JobView,
-        LastAutoupdate, LauncherCount, MainView, NeedsYou, NightlyView, PartView, PlayersView,
-        ProtocolCount, RunView, ShipView, Storage, Verdicts, VpsView,
+        LastAutoupdate, LauncherCount, MainView, NeedsYou, NextRelease, NightlyState, NightlyView,
+        PartView, PlayersView, ProtocolCount, RunView, Runs, ShipView, Storage, Verdicts, VpsView,
     };
 
     const SHA: &str = "73ef1c5437a3abebbb4f178d0473304cc717d59e";
@@ -313,6 +314,7 @@ mod samples {
 
     fn forge(full: bool) -> ForgePage {
         let some = |value: u64| full.then_some(value);
+        let text = |value: &str| full.then(|| value.to_owned());
         ForgePage {
             url: "https://dl.rustcraft.dev".into(),
             reachable: full,
@@ -336,6 +338,21 @@ mod samples {
                 state: if full { "expiring" } else { "withdrawn" }.into(),
                 expires_at: some(AT),
                 platforms: vec!["windows".into()],
+                protocol: full.then(|| ProtocolView {
+                    id: 218,
+                    hash: Some("0x1b9bec6e9ab5d655".into()),
+                }),
+                world_format: some(11),
+                launcher: text("0.8"),
+                notes: text("- A note."),
+                downloads: vec![Download {
+                    platform: "windows-x86_64".into(),
+                    name: "rustcraft-nightly-windows-x86_64.zip".into(),
+                    url: text(
+                        "https://dl.rustcraft.dev/v1/files/ab/rustcraft-nightly-windows-x86_64.zip",
+                    ),
+                    size: 840,
+                }],
             }],
             storage: Storage {
                 bytes: some(50_000),
@@ -349,6 +366,48 @@ mod samples {
                 last_freed: some(123),
                 next_at: some(AT),
             },
+            next: full.then(|| NextRelease {
+                main_version: Some("0.30.0".into()),
+                released: vec!["0.29".into()],
+                minor: "0.30".into(),
+                patch: Some("0.29.1".into()),
+                fragments: Some(vec![Fragment {
+                    file: "2026-12-16-a.md".into(),
+                    kind: "feature".into(),
+                    area: "ui".into(),
+                    protocol: true,
+                    text: "A change.".into(),
+                }]),
+            }),
+            runs: full.then(|| Runs {
+                release: Some(BuildRun {
+                    id: 1,
+                    workflow: "release",
+                    title: "Release v0.30 from 0.30.0-nightly.20261216".into(),
+                    state: Some(State::Running),
+                    sha: SHA.into(),
+                    url: "https://github.com/rustcraft-dev/rustcraft/actions/runs/1".into(),
+                    started_at: some(AT),
+                    updated_at: some(AT),
+                    jobs: vec![RunJob {
+                        name: "forge".into(),
+                        state: Some(State::Skipped),
+                        started_at: None,
+                        completed_at: None,
+                        url: None,
+                    }],
+                }),
+                nightly: None,
+            }),
+            nightly: full.then(|| NightlyState {
+                paused: Some(false),
+                idle: Some(Idle {
+                    at: some(AT),
+                    reason: None,
+                    url: "https://github.com/rustcraft-dev/rustcraft/actions/runs/2".into(),
+                }),
+            }),
+            protocols: full.then(|| vec![ProtocolCount { id: 218, games: 2 }]),
             stale: !full,
         }
     }
@@ -378,6 +437,7 @@ mod samples {
                 id: "0123456789abcdef".into(),
                 kind: "timer.run".into(),
                 target: text("backup"),
+                params: full.then(|| serde_json::json!({ "after_run": "1" })),
                 state: if full { "done" } else { "queued" }.into(),
                 by: "eztaah".into(),
                 at: AT as i64,

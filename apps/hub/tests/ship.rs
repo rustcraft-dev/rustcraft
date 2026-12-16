@@ -198,6 +198,10 @@ async fn the_pipeline_reads_the_autoupdate_and_the_forge_from_the_update_folder(
     assert_eq!(forge["storage"]["bytes"], 2048);
     assert_eq!(forge["gc"]["last_freed"], 7);
     assert_eq!(forge["releases"], json!([]));
+    // GitHub is not asked in the tests: what it would tell is null, not made up
+    for part in ["next", "runs", "nightly"] {
+        assert_eq!(forge[part], Value::Null, "{part}");
+    }
 }
 
 async fn ask(hub: &TestHub, cookie: &str, ask: Value) -> Response<Body> {
@@ -302,6 +306,9 @@ async fn an_action_off_the_lists_or_unconfirmed_is_refused_and_nothing_is_writte
         json!({"kind": "forge.gc", "target": "run"}),
         json!({"kind": "cache.purge", "target": "example.com/", "confirm": "purge"}),
         json!({"kind": "autoupdate.pause", "extra": 1}),
+        // only a release takes params, and only its own
+        json!({"kind": "autoupdate.pause", "params": {"summary": "x"}}),
+        json!({"kind": "timer.run", "target": "backup", "params": {"rm": "-rf"}}),
     ] {
         let response = ask(&hub, &admin, refused.clone()).await;
         assert!(
@@ -336,7 +343,10 @@ async fn without_a_github_token_or_an_update_folder_the_actions_say_so() {
     for github in [
         json!({"kind": "nightly.start"}),
         json!({"kind": "check.rerun", "target": "42"}),
-        json!({"kind": "forge.promote", "target": "0.30.0-nightly.20261215", "confirm": "promote"}),
+        json!({"kind": "nightly.pause"}),
+        json!({"kind": "release.start", "target": "0.30", "confirm": "v0.30",
+               "params": {"nightly": "0.30.0-nightly.20261216", "summary": "A summary."}}),
+        json!({"kind": "forge.restore", "target": "0.29.0", "confirm": "restore"}),
     ] {
         assert_eq!(
             ask(&hub, &admin, github.clone()).await.status(),
@@ -344,6 +354,18 @@ async fn without_a_github_token_or_an_update_folder_the_actions_say_so() {
             "{github}"
         );
     }
+    // an admin of before New release is told what replaced promote, whatever the token
+    let promote = ask(
+        &hub,
+        &admin,
+        json!({"kind": "forge.promote", "target": "0.30.0-nightly.20261215", "confirm": "promote"}),
+    )
+    .await;
+    assert_eq!(promote.status(), 400);
+    assert!(body(promote).await["message"]
+        .as_str()
+        .unwrap()
+        .contains("release.start"));
     assert_eq!(
         ask(&hub, &admin, json!({"kind": "autoupdate.pause"}))
             .await

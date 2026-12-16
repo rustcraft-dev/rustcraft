@@ -71,7 +71,8 @@ rustcraft-hub admin realms                           # id, name, owner, state, s
 
 The web admin, `https://hub.rustcraft.dev/admin/` (served by the hub, behind Caddy, `ops/caddy/`), does what the admin commands do. Its sidebar
 groups its pages in six (`apps/web/admin/src/lib/nav.ts`): **Now** → Overview, the Map (`/`);
-**Ship** → Pipeline (`/ship`), Forge (`/ship/forge`), Deploys (`/ship/deploys`); **Machine** →
+**Ship** → Pipeline (`/ship`), Releases (`/ship/releases`, each version at
+`/ship/releases/<version>`; `/ship/forge` leads there), Deploys (`/ship/deploys`); **Machine** →
 Services (`/machine`), Containers (`/machine/containers`), Logs (`/machine/logs`); **World** →
 Official server (`/official`), Realms (`/realms`), Habitants (`/habitants`), Friend invites
 (`/invites`); **People** → Players (`/players`, each player's file at `/players/<id>`),
@@ -2036,9 +2037,25 @@ live feed (topic `actions`):
   `ops/systemd/rustcraft-actions.sh`, started as root by `rustcraft-actions.path`, checks the
   kind and the target against its own lists again and runs the fixed command of that entry. It
   writes `actions/<id>.json`, which the hub follows. No text of a request becomes a command;
-- those of GitHub (rerun the failed jobs of a Check, start a nightly, promote or withdraw a
-  release of the Forge through `.github/workflows/forge-channel.yml`): the hub calls GitHub's API
-  with its token, when it has one.
+- those of GitHub, which the hub calls with its token, when it has one: rerun the failed jobs of
+  a Check; start, pause or resume the nightly (`nightly.start`, and `nightly.pause` /
+  `nightly.resume`, which disable and enable `nightly.yml`); make a stable release from a nightly
+  (`release.start`: the target is the version, `0.30` or `0.29.1`, and `params` holds
+  `{"nightly", "summary"}`, kept in `admin_actions.params`; `release.yml` is dispatched with
+  them), cancel or rerun the failed jobs of a build (`release.cancel`, `release.rerun`), withdraw
+  or restore a release of the Forge (`forge.withdraw`, `forge.restore`, through
+  `.github/workflows/forge-channel.yml`). `forge.promote` is gone, and refused with what replaced
+  it. The hub refuses a release whose number is released already or older than one, a patch
+  whose nightly speaks another protocol than the stable of its line (or one it cannot tell), and
+  a second release while one builds (409).
+
+Once a run of `release.yml` ends well, the hub asks the machine to rebuild the sites
+(`sites.rebuild all`, asked by `hub`, `params.after_run` the id of the run: once per run), so
+that the site's download page lists the new stable. `GET /v1/admin/forge` also gives what New
+release needs: the versions released (the tags `v*`), the version of main's `Cargo.toml`, the
+numbers proposed, the fragments of `changelog.d/` on main, the newest runs of `release.yml` and
+`nightly.yml` with their jobs, why the last nightly built nothing (the notice of its plan),
+whether `nightly.yml` is disabled, and the games seen by protocol in 30 days.
 
 `rustcraft-services.timer` writes `services.json` in the update folder each minute
 (`rustcraft-actions.sh --snapshot`): the timers of the project, when each site was built, what
@@ -2088,9 +2105,9 @@ chown 65532 secrets/github-token     # the hub's user reads it
 docker compose up -d hub
 ```
 
-The promotion and the withdrawal of a release run `cargo xtask ship promote` and `ship
-withdraw` in the CI (`forge-channel.yml`), which holds the signing key and the Forge's SSH key:
-the machine signs nothing.
+A release, a withdrawal and a restore run in the CI (`release.yml`, `forge-channel.yml` and
+`cargo xtask ship`), which holds the signing key and the Forge's SSH key: the machine signs
+nothing.
 
 ### Update and roll back by hand
 

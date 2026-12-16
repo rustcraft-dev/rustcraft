@@ -1,15 +1,17 @@
 //! The web admin's Ship pages: the chain from a commit of `main` to what players run
-//! (`GET /v1/admin/ship`) and the Forge (`GET /v1/admin/forge`). They read GitHub
-//! ([`repo`]), the Forge's public manifests ([`forge`]), the updater's folder (its status, the
+//! (`GET /v1/admin/ship`) and the releases of the Forge (`GET /v1/admin/forge`). They read GitHub
+//! ([`repo`], [`releases`]), the Forge's public manifests ([`forge`]), the updater's folder (its status, the
 //! auto-update's log and pause, the snapshot of its services), the machine's probe and the
 //! hub's own tables. Each block that
 //! cannot be read is `null` (or `stale`), and the page still shows the rest.
 
 pub mod checks;
 pub mod forge;
+pub mod releases;
 pub mod repo;
 
 use std::{
+    collections::HashMap,
     path::Path,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -20,6 +22,7 @@ use tokio::sync::Mutex;
 use self::{
     checks::{Place, State, PARTS},
     forge::{Forge, ForgeView, ReleaseView},
+    releases::{BuildRun, Fragment, Idle, ReleasesRead},
     repo::{RepoRead, RunJson},
 };
 use crate::{github::GitHub, AppState};
@@ -33,6 +36,10 @@ const FORGE_FOR: Duration = Duration::from_secs(30);
 /// The auto-update's log and pause, in the update folder (`ops/systemd/rustcraft-autoupdate.sh`).
 pub const AUTOUPDATE_LOG: &str = "autoupdate.log";
 pub const AUTOUPDATE_PAUSED: &str = "autoupdate.paused";
+/// How long a failed release stays in the Pipeline's Needs you.
+const RELEASE_FAILURE_SHOWN: Duration = Duration::from_secs(2 * 86_400);
+/// The games counted by protocol on the Releases page.
+const PROTOCOL_DAYS: i64 = 30;
 /// The share of the disk used past which the Pipeline asks for the admin.
 const DISK_FULL: f64 = 0.85;
 
@@ -55,6 +62,8 @@ pub struct Ship {
     pub forge: Forge,
     repo: Mutex<Option<(Instant, String, RepoRead)>>,
     forge_view: Mutex<Option<(Instant, ForgeView)>>,
+    /// What the Releases page read of GitHub, and the fragments read by the hash of their blob.
+    releases: Mutex<(Option<(Instant, ReleasesRead)>, HashMap<String, Fragment>)>,
 }
 
 impl Ship {
@@ -65,7 +74,42 @@ impl Ship {
             forge: Forge::new(forge_url),
             repo: Mutex::new(None),
             forge_view: Mutex::new(None),
+            releases: Mutex::new((None, HashMap::new())),
         }
+    }
+
+    /// What the Releases page reads of GitHub, kept as the repository is; the last answer while
+    /// GitHub does not answer.
+    pub async fn releases(&self, github: &GitHub) -> ReleasesRead {
+        if !github.online() {
+            return ReleasesRead::default();
+        }
+        let keep = if github.has_token() {
+            CACHE_WITH_TOKEN
+        } else {
+            CACHE_WITHOUT_TOKEN
+        };
+        let mut guard = self.releases.lock().await;
+        let (cache, fragments) = &mut *guard;
+        if let Some((at, read)) = cache.as_ref() {
+            if at.elapsed() < keep {
+                return read.clone();
+            }
+        }
+        let read = releases::read(github, fragments).await;
+        if read.release_runs.is_none() && read.released.is_none() {
+            if let Some((_, last)) = cache.as_ref() {
+                return last.clone();
+            }
+        }
+        *cache = Some((Instant::now(), read.clone()));
+        read
+    }
+
+    /// Forgets what was read of the runs and the Forge: an action just changed them.
+    pub async fn forget(&self) {
+        self.releases.lock().await.0 = None;
+        *self.forge_view.lock().await = None;
     }
 
     /// The repository, for a machine that runs `deployed`; whether it is older than its cache
@@ -354,16 +398,6 @@ fn check_view(run: &RunJson, jobs: &[repo::JobJson]) -> CheckView {
 }
 
 /// The last line of the auto-update's log: `date\tevent\tcommit\tdetails`.
-/// The version in the title of the nightly's release on GitHub, `Nightly 0.29.0-nightly.20261215`
-/// (`nightly.yml`): its last word.
-fn nightly_version(title: &str) -> Option<String> {
-    title
-        .split_whitespace()
-        .last()
-        .filter(|word| forge::valid_version(word))
-        .map(str::to_owned)
-}
-
 pub fn last_autoupdate(log: &str) -> Option<LastAutoupdate> {
     let line = log.lines().rev().find(|line| !line.trim().is_empty())?;
     let mut fields = line.splitn(4, '\t');
@@ -477,10 +511,11 @@ fn snapshot(state: &AppState) -> Option<crate::services::Snapshot> {
 /// `GET /v1/admin/ship`, as the admin page reads it.
 pub async fn ship(state: &AppState) -> Result<ShipView, sqlx::Error> {
     let deployed = state.deployed_commit();
-    let ((repo, stale), (forge_view, forge_stale), health) = tokio::join!(
+    let ((repo, stale), (forge_view, forge_stale), health, releases_read) = tokio::join!(
         state.ship.repo(&state.github, &deployed),
         state.ship.forge(),
         state.probe.health(),
+        state.ship.releases(&state.github),
     );
     let disk = snapshot(state)
         .map(|snapshot| snapshot.forge)
@@ -530,30 +565,14 @@ pub async fn ship(state: &AppState) -> Result<ShipView, sqlx::Error> {
         state: run_state(run),
         url: run.html_url.clone(),
     });
-    let nightly = match (nightly_entry, &repo.nightly_release) {
-        (Some(entry), release) => Some(NightlyView {
-            version: entry.version.clone(),
-            sha: Some(entry.sha.clone()),
-            built_at: Some(entry.published_at),
-            url: release.as_ref().map(|release| release.html_url.clone()),
-            run: nightly_run,
-        }),
-        (None, Some(release)) => Some(NightlyView {
-            version: release
-                .name
-                .as_deref()
-                .and_then(nightly_version)
-                .unwrap_or_else(|| "nightly".into()),
-            sha: release
-                .target_commitish
-                .clone()
-                .filter(|sha| crate::github::is_commit(sha)),
-            built_at: seconds(release.published_at.as_deref()),
-            url: Some(release.html_url.clone()),
-            run: nightly_run,
-        }),
-        (None, None) => None,
-    };
+    // the Forge only: the pre-release `nightly` of GitHub is an archive no longer written
+    let nightly = nightly_entry.map(|entry| NightlyView {
+        version: entry.version.clone(),
+        sha: Some(entry.sha.clone()),
+        built_at: Some(entry.published_at),
+        url: nightly_run.as_ref().map(|run| run.url.clone()),
+        run: nightly_run,
+    });
     let forge = ForgeSummary {
         url: forge_view.url.clone(),
         reachable: forge_view.reachable,
@@ -623,6 +642,8 @@ pub async fn ship(state: &AppState) -> Result<ShipView, sqlx::Error> {
         &forge_view,
         repo.dependabot,
         health.as_ref().and_then(|health| health.disk_used),
+        releases_read.release_run(),
+        now(),
     );
     Ok(ShipView {
         main,
@@ -644,8 +665,34 @@ fn needs_you(
     forge: &ForgeView,
     dependabot: Option<usize>,
     disk_used: Option<f64>,
+    release: Option<&BuildRun>,
+    now: u64,
 ) -> Vec<NeedsYou> {
     let mut asks = Vec::new();
+    if let Some(run) = release.filter(|run| {
+        run.state == Some(State::Failure)
+            && now.saturating_sub(run.updated_at.unwrap_or(0)) < RELEASE_FAILURE_SHOWN.as_secs()
+    }) {
+        let failed: Vec<&str> = run
+            .jobs
+            .iter()
+            .filter(|job| job.state == Some(State::Failure))
+            .map(|job| job.name.as_str())
+            .collect();
+        asks.push(NeedsYou {
+            kind: "release",
+            text: format!(
+                "{} failed{}.",
+                run.title,
+                if failed.is_empty() {
+                    String::new()
+                } else {
+                    format!(" in {}", failed.join(", "))
+                }
+            ),
+            href: "/ship/releases".into(),
+        });
+    }
     if let Some(check) = check {
         if check.verdicts.deploy_ok == Some(State::Failure) || check.state == Some(State::Failure) {
             let failed: Vec<&str> = check
@@ -687,7 +734,7 @@ fn needs_you(
         asks.push(NeedsYou {
             kind: "first_time",
             text: "The Forge has no channel yet: the next nightly is its first publication.".into(),
-            href: "/ship/forge".into(),
+            href: "/ship/releases".into(),
         });
     }
     if let Some(open) = dependabot.filter(|open| *open > 0) {
@@ -740,13 +787,89 @@ pub struct ForgePage {
     pub releases: Vec<ReleaseView>,
     pub storage: Storage,
     pub gc: Gc,
+    /// What a new release may be numbered and its notes; none when GitHub did not tell.
+    pub next: Option<NextRelease>,
+    /// The newest runs of release.yml and nightly.yml; none when GitHub did not tell.
+    pub runs: Option<Runs>,
+    pub nightly: Option<NightlyState>,
+    /// The games seen in [`PROTOCOL_DAYS`] days by the protocol they spoke.
+    pub protocols: Option<Vec<ProtocolCount>>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub stale: bool,
 }
 
+#[derive(Clone, Debug, Serialize)]
+pub struct NextRelease {
+    pub main_version: Option<String>,
+    pub released: Vec<String>,
+    pub minor: String,
+    pub patch: Option<String>,
+    pub fragments: Option<Vec<Fragment>>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Runs {
+    pub release: Option<BuildRun>,
+    pub nightly: Option<BuildRun>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct NightlyState {
+    pub paused: Option<bool>,
+    pub idle: Option<Idle>,
+}
+
+impl ForgePage {
+    /// The parts of what GitHub told, as the page shows them.
+    pub fn github_parts(
+        read: &ReleasesRead,
+    ) -> (Option<NextRelease>, Option<Runs>, Option<NightlyState>) {
+        let next = read.released.as_ref().map(|released| {
+            let (minor, patch) = releases::proposed(released, read.main_version.as_deref());
+            NextRelease {
+                main_version: read.main_version.clone(),
+                released: released.clone(),
+                minor,
+                patch,
+                fragments: read.fragments.clone(),
+            }
+        });
+        let runs = (read.release_runs.is_some() || read.nightly_read).then(|| Runs {
+            release: read.release_run().cloned(),
+            nightly: read.nightly_run.clone(),
+        });
+        let nightly = (read.paused.is_some() || read.nightly_read).then(|| NightlyState {
+            paused: read.paused,
+            idle: read.idle.clone(),
+        });
+        (next, runs, nightly)
+    }
+}
+
+/// The games seen by protocol in [`PROTOCOL_DAYS`] days, newest protocol first.
+async fn protocols(state: &AppState) -> Result<Vec<ProtocolCount>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT game_protocol AS id, count(*) AS games FROM sessions \
+         WHERE kind = 'game' AND game_protocol IS NOT NULL \
+           AND last_used_at >= now() - make_interval(days => $1::int) \
+         GROUP BY game_protocol ORDER BY game_protocol DESC",
+    )
+    .bind(PROTOCOL_DAYS as i32)
+    .fetch_all(&state.db)
+    .await
+}
+
 /// `GET /v1/admin/forge`.
 pub async fn forge_page(state: &AppState) -> ForgePage {
-    let (view, stale) = state.ship.forge().await;
+    let ((view, stale), read, protocols) = tokio::join!(
+        state.ship.forge(),
+        state.ship.releases(&state.github),
+        protocols(state),
+    );
+    let protocols = protocols
+        .inspect_err(|error| tracing::warn!(%error, "cannot count the games by protocol"))
+        .ok();
+    let (next, runs, nightly) = ForgePage::github_parts(&read);
     let disk = snapshot(state)
         .map(|snapshot| snapshot.forge)
         .unwrap_or_default();
@@ -767,6 +890,10 @@ pub async fn forge_page(state: &AppState) -> ForgePage {
         },
         channels: view.channels,
         releases: view.releases,
+        next,
+        runs,
+        nightly,
+        protocols,
         stale,
     }
 }
@@ -788,17 +915,6 @@ mod tests {
         let paused = last_autoupdate("2026-12-15T08:00:00+00:00\tpaused\t-\tsince …").unwrap();
         assert_eq!(paused.sha, None);
         assert!(last_autoupdate("").is_none());
-    }
-
-    #[test]
-    fn the_nightly_of_github_is_named_by_its_version_not_its_title() {
-        let title = "Nightly 0.29.0-nightly.20261215";
-        let version = nightly_version(title).unwrap();
-        assert!(title.ends_with(&version));
-        assert!(!version.contains(' '));
-        assert!(forge::valid_version(&version));
-        assert_eq!(nightly_version(&version).as_deref(), Some(version.as_str()));
-        assert!(nightly_version("").is_none());
     }
 
     #[test]
@@ -864,7 +980,15 @@ mod tests {
             .parts
             .iter()
             .all(|part| part.jobs.iter().all(|job| job.name != "deploy-ok")));
-        let asks = needs_you(Some(&view), None, &ForgeView::default(), None, None);
+        let asks = needs_you(
+            Some(&view),
+            None,
+            &ForgeView::default(),
+            None,
+            None,
+            None,
+            0,
+        );
         assert!(asks.iter().any(|ask| ask.kind == "blocked"));
     }
 }

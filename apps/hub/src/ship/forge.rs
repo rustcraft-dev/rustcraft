@@ -66,6 +66,44 @@ pub struct ReleaseView {
     pub state: String,
     pub expires_at: Option<u64>,
     pub platforms: Vec<String>,
+    /// From its manifest: none when the build did not tell.
+    pub protocol: Option<ProtocolView>,
+    pub world_format: Option<u64>,
+    /// The launcher built with it (`0.8`).
+    pub launcher: Option<String>,
+    /// Its notes, Markdown.
+    pub notes: Option<String>,
+    /// The archive of each platform.
+    pub downloads: Vec<Download>,
+}
+
+/// The protocol of a build: `PROTOCOL_ID`, and `PROTOCOL_HASH` in hex when known.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProtocolView {
+    pub id: u64,
+    #[serde(default)]
+    pub hash: Option<String>,
+}
+
+impl ProtocolView {
+    /// Whether two builds speak the same protocol: by their hash when both have one.
+    pub fn same(&self, other: &ProtocolView) -> bool {
+        match (&self.hash, &other.hash) {
+            (Some(a), Some(b)) => a.eq_ignore_ascii_case(b),
+            _ => self.id == other.id,
+        }
+    }
+}
+
+/// The archive of a platform, as a browser downloads it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Download {
+    /// The key of the platform: `linux-x86_64`.
+    pub platform: String,
+    pub name: String,
+    /// `<forge>/v1/files/<sha256>/<name>`; none for a file the Forge keeps only compressed.
+    pub url: Option<String>,
+    pub size: u64,
 }
 
 /// What the Forge holds, as read.
@@ -119,6 +157,12 @@ struct Kept {
     platforms: Vec<String>,
     /// The blobs it cites and their stored size.
     blobs: BTreeMap<String, u64>,
+    protocol: Option<ProtocolView>,
+    world_format: Option<u64>,
+    launcher: Option<String>,
+    notes: Option<String>,
+    /// `(platform, name, sha256, size, served whole)` of each archive.
+    archives: Vec<(String, String, String, u64, bool)>,
 }
 
 /// Reads the Forge.
@@ -292,6 +336,11 @@ impl Forge {
                         state: state.to_owned(),
                         expires_at,
                         platforms: kept.platforms.clone(),
+                        protocol: kept.protocol.clone(),
+                        world_format: kept.world_format,
+                        launcher: kept.launcher.clone(),
+                        notes: kept.notes.clone(),
+                        downloads: downloads(self.url(), &kept.archives),
                     },
                     kept.blobs,
                 ));
@@ -343,6 +392,29 @@ impl Forge {
         view.releases = releases;
         view
     }
+}
+
+/// The links of the archives of a release: only those a browser can take as they are stored.
+fn downloads(base: &str, archives: &[(String, String, String, u64, bool)]) -> Vec<Download> {
+    archives
+        .iter()
+        .map(|(platform, name, sha, size, whole)| Download {
+            platform: platform.clone(),
+            name: name.clone(),
+            url: (*whole && file_name(name) && sha.bytes().all(|b| b.is_ascii_hexdigit()))
+                .then(|| format!("{base}/v1/files/{sha}/{name}")),
+            size: *size,
+        })
+        .collect()
+}
+
+/// Whether `name` may end an address as it is: a file's name, without a path.
+fn file_name(name: &str) -> bool {
+    (1..=200).contains(&name.len())
+        && !name.starts_with('.')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'+'))
 }
 
 /// Whether `version` is one the Forge may name in a path (`check_version` of the xtask).
@@ -405,11 +477,28 @@ struct BlobJson {
     size: u64,
     #[serde(default)]
     stored_size: Option<u64>,
+    #[serde(default)]
+    name: Option<String>,
+    /// `identity` or `zstd`: how the blob is stored.
+    #[serde(default)]
+    encoding: Option<String>,
+    /// A copy is kept whole, for a browser (`v1/whole/<sha256>`).
+    #[serde(default)]
+    whole: bool,
 }
 
 impl BlobJson {
     fn stored(&self) -> u64 {
         self.stored_size.unwrap_or(self.size)
+    }
+
+    /// Whether a browser can download it as it is served: stored as it is, or kept whole too.
+    fn served_whole(&self) -> bool {
+        self.whole
+            || self
+                .encoding
+                .as_deref()
+                .is_none_or(|encoding| encoding == "identity")
     }
 }
 
@@ -422,6 +511,8 @@ struct PlatformJson {
 
 #[derive(Deserialize, Default)]
 struct LauncherJson {
+    #[serde(default)]
+    version: Option<String>,
     #[serde(default)]
     files: BTreeMap<String, BlobJson>,
     #[serde(default)]
@@ -436,6 +527,12 @@ struct ReleaseJson {
     platforms: BTreeMap<String, PlatformJson>,
     #[serde(default)]
     launcher: Option<LauncherJson>,
+    #[serde(default)]
+    protocol: Option<ProtocolView>,
+    #[serde(default)]
+    world_format: Option<u64>,
+    #[serde(default)]
+    notes: Option<String>,
 }
 
 impl ReleaseJson {
@@ -458,11 +555,33 @@ impl ReleaseJson {
                 .for_each(&mut add);
         }
         let platforms: BTreeSet<String> = self.platforms.keys().map(|key| system(key)).collect();
+        let archives = self
+            .platforms
+            .iter()
+            .map(|(key, platform)| {
+                let archive = &platform.archive;
+                (
+                    key.clone(),
+                    archive
+                        .name
+                        .clone()
+                        .unwrap_or_else(|| format!("rustcraft-{key}")),
+                    archive.sha256.clone(),
+                    archive.size,
+                    archive.served_whole(),
+                )
+            })
+            .collect();
         Some(Kept {
             commit: self.commit,
             built_at: seconds(&self.built_at)?,
             platforms: platforms.into_iter().collect(),
             blobs,
+            protocol: self.protocol,
+            world_format: self.world_format,
+            launcher: self.launcher.and_then(|launcher| launcher.version),
+            notes: self.notes,
+            archives,
         })
     }
 }
@@ -548,6 +667,57 @@ mod tests {
         assert_eq!(kept.blobs.len(), 4);
         assert_eq!(kept.blobs.values().sum::<u64>(), 8 + 2 + 9 + 3);
         assert_eq!(kept.platforms, ["linux", "windows"]);
+    }
+
+    #[test]
+    fn only_an_archive_a_browser_can_take_gets_a_link() {
+        let release: ReleaseJson = serde_json::from_value(serde_json::json!({
+            "commit": "abcdef1234567", "built_at": "2026-12-15T01:12:09Z",
+            "protocol": {"id": 218, "hash": "0x1b9bec6e9ab5d655"}, "world_format": 11,
+            "platforms": {
+                "linux-x86_64": {"archive": {"name": "rustcraft-linux.tar.gz", "sha256": "aa", "size": 10, "encoding": "identity"}},
+                "windows-x86_64": {"archive": {"name": "rustcraft-windows.zip", "sha256": "bb", "size": 10, "encoding": "zstd"}},
+                "macos-aarch64": {"archive": {"name": "rustcraft-macos.tar.gz", "sha256": "cc", "size": 10, "encoding": "zstd", "whole": true}},
+                "ios-aarch64": {"archive": {"name": "../evil", "sha256": "dd", "size": 10}}
+            },
+            "launcher": {"version": "0.8"}
+        }))
+        .unwrap();
+        let kept = release.kept().unwrap();
+        assert_eq!(kept.launcher.as_deref(), Some("0.8"));
+        assert!(kept.protocol.is_some());
+        let links = downloads("https://dl", &kept.archives);
+        let url = |key: &str| {
+            links
+                .iter()
+                .find(|link| link.platform == key)
+                .unwrap()
+                .url
+                .clone()
+        };
+        assert!(url("linux-x86_64")
+            .unwrap()
+            .ends_with("/v1/files/aa/rustcraft-linux.tar.gz"));
+        assert_eq!(url("windows-x86_64"), None);
+        assert!(url("macos-aarch64").is_some());
+        assert_eq!(url("ios-aarch64"), None);
+    }
+
+    #[test]
+    fn two_builds_speak_the_same_protocol_by_their_hash() {
+        let a = ProtocolView {
+            id: 1,
+            hash: Some("0xab".into()),
+        };
+        assert!(a.same(&ProtocolView {
+            id: 2,
+            hash: Some("0xAB".into())
+        }));
+        assert!(!a.same(&ProtocolView {
+            id: 1,
+            hash: Some("0xac".into())
+        }));
+        assert!(a.same(&ProtocolView { id: 1, hash: None }));
     }
 
     #[test]
