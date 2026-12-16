@@ -1,8 +1,7 @@
 //! The cosmetics of the Workshop of the official network on the players
 //! (`rustcraft_protocol::cosmetics`), as the server says each wears them
 //! (`ServerToClientMessage::PlayerLooks`): a trail of motes left behind a player who moves, an
-//! aura of motes rising around it, which flares when it wins a round, the feathers of the arrows
-//! it shoots in their colour, and its title under its name (`labels`). Every player sees them,
+//! aura of motes rising around it, which flares when it wins a round, and its title under its name (`labels`). Every player sees them,
 //! its own included.
 //!
 //! A mote is a small cube that glows in its colour, drifts, slows and shrinks to nothing. The
@@ -18,9 +17,7 @@ use rand::Rng;
 use rustcraft_protocol::cosmetics::{cosmetic_of, Cosmetic};
 use shared::messages::{LooksView, PlayerId};
 use shared::players::{Player, PLAYER_HEIGHT};
-use shared::world::MobKind;
 
-use crate::mob::Mob;
 use crate::state::GameState;
 use crate::ui::menus::round_results::RoundResults;
 
@@ -37,8 +34,6 @@ const AURA_PERIOD: f32 = 0.1;
 const AURA_RADIUS: f32 = 0.6;
 /// The motes of an aura that flares on a win.
 const FLARE_MOTES: usize = 40;
-/// How far an arrow flies between two motes of its feathers.
-const FEATHER_STEP: f32 = 0.5;
 
 /// A colour of the catalogue, `0xRRGGBB`.
 pub fn colour(rgb: u32) -> Color {
@@ -110,14 +105,6 @@ pub struct Motes<'w> {
 }
 
 impl Motes<'_> {
-    /// The cube of the motes, and the glowing material of `rgb`.
-    pub fn cube(&mut self, rgb: u32) -> (Handle<Mesh>, Handle<StandardMaterial>) {
-        (
-            self.assets.mesh(&mut self.meshes),
-            self.assets.material(rgb, &mut self.materials),
-        )
-    }
-
     /// Spawns `spec`, drawn on `layers` (the world's when none).
     pub fn spawn(
         &mut self,
@@ -345,76 +332,6 @@ pub fn draw_player_cosmetics(
     state
         .trail_from
         .retain(|id, _| looks.0.get(id).is_some_and(|look| look.trail.is_some()));
-}
-
-/// The feathers of an arrow, in the colour of its shooter's: a cross of two small vanes at its
-/// tail.
-#[derive(Component)]
-pub struct Fletching;
-
-/// Where an arrow was when it last left a mote of its feathers.
-#[derive(Component)]
-pub struct FeatherFrom(Vec3);
-
-/// The shooter's feathers, on the arrows shot by a player who wears some (the server names the
-/// shooter, `ServerMob::owner`): the vanes at the tail, and a faint trail of motes while it flies.
-pub fn draw_feathers(
-    looks: Res<PlayerLooks>,
-    players: Query<&Player>,
-    mut arrows: Query<(Entity, &Mob, &Transform, Option<&mut FeatherFrom>)>,
-    mut motes: Motes,
-    mut commands: Commands,
-) {
-    for (entity, mob, transform, from) in &mut arrows {
-        if mob.kind != MobKind::Arrow {
-            continue;
-        }
-        let Some(owner) = mob.owner.as_deref() else {
-            continue;
-        };
-        let feather = players
-            .iter()
-            .find(|player| player.name == owner)
-            .and_then(|player| looks.0.get(&player.id))
-            .and_then(|look| worn(look.feather.as_ref()));
-        let Some(feather) = feather else {
-            continue;
-        };
-        let at = transform.translation;
-        match from {
-            None => {
-                let (mesh, material) = motes.cube(feather.colours[0]);
-                commands.entity(entity).insert(FeatherFrom(at));
-                // the tail is at the back of the arrow, which points along +Z
-                for scale in [Vec3::new(0.02, 0.16, 0.22), Vec3::new(0.16, 0.02, 0.22)] {
-                    commands.spawn((
-                        Fletching,
-                        Mesh3d(mesh.clone()),
-                        MeshMaterial3d(material.clone()),
-                        Transform::from_xyz(0.0, 0.0, -0.3).with_scale(scale),
-                        NotShadowCaster,
-                        ChildOf(entity),
-                    ));
-                }
-            }
-            Some(mut from) if from.0.distance(at) >= FEATHER_STEP => {
-                from.0 = at;
-                motes.spawn(
-                    &mut commands,
-                    MoteSpec {
-                        rgb: feather.colours[1],
-                        at,
-                        velocity: Vec3::ZERO,
-                        gravity: 0.0,
-                        life: 0.5,
-                        size: 0.05,
-                    },
-                    None,
-                );
-            }
-            Some(_) => {}
-        }
-    }
 }
 
 /// Forgets what the players of an earlier session wore.

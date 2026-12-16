@@ -190,11 +190,7 @@ pub fn player_plugin(app: &mut App) {
         )
         .add_systems(
             Update,
-            (
-                cosmetics::draw_player_cosmetics,
-                cosmetics::draw_feathers,
-                cosmetics::move_motes,
-            )
+            (cosmetics::draw_player_cosmetics, cosmetics::move_motes)
                 .chain()
                 .after(GameSet::Reconciliation)
                 .run_if(in_state(GameState::Game)),

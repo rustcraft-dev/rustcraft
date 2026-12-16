@@ -96,7 +96,7 @@ export interface PlayerFile {
 		nights_won: number;
 		cosmetics: string[];
 		/** What it wears, by kind. */
-		looks: Partial<Record<'trail' | 'aura' | 'feather' | 'title', string>>;
+		looks: Partial<Record<'trail' | 'aura' | 'title', string>>;
 		/** Its group now, the leader first. */
 		party: { id: string; username: string; leader: boolean }[];
 	};

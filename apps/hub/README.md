@@ -697,9 +697,9 @@ with shards or earned by a level.
 
 - `POST /v1/network/workshop`, by a server of the network: `{"account", "action": {"action":
   "view"}}`, `{"action": "buy", "cosmetic"}`, `{"action": "equip", "cosmetic"}` or `{"action":
-  "unequip", "kind"}` (`trail`, `aura`, `feather`, `title`). It answers the Workshop as the
-  player sees it after: `{"coins", "owned": [ids], "looks": {"trail", "aura", "feather",
-  "title"}, "refused"}`, `refused` a key of the language files when the action could not be done
+  "unequip", "kind"}` (`trail`, `aura`, `title`). It answers the Workshop as the
+  player sees it after: `{"coins", "owned": [ids], "looks": {"trail", "aura", "title"},
+  "refused"}`, `refused` a key of the language files when the action could not be done
   (`workshop.refused.shards`, `owned`, `earned`, `locked`); 404 for an unknown account or
   cosmetic. A buy takes the shards only when there are enough, in the same transaction.
 - What was bought is kept in `network_cosmetics` (with its price), what is worn in

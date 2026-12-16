@@ -277,7 +277,7 @@ fn snapshot_a_pad_flight() {
     }
 }
 
-/// The Workshop of the hub: its screen and its mannequin trying a trail, an aura and feathers,
+/// The Workshop of the hub: its screen and its mannequin trying a trail and an aura,
 /// then the player wearing a trail, an aura and a title, seen from the front as it walks. The
 /// lobby runs off the network here: the Workshop and what the player wears are given to the
 /// client as the server would send them. Saved with `UI_SNAPSHOTS=1`, as `workshop_*`.
@@ -323,7 +323,6 @@ fn snapshot_the_workshop() {
     for (tab, card, name) in [
         (None, "Embers", "workshop_trail"),
         (Some("Auras"), "Hearth", "workshop_aura"),
-        (Some("Feathers"), "Gold Feathers", "workshop_feather"),
     ] {
         if let Some(tab) = tab {
             h.click(&L::text(tab));

@@ -1,0 +1,1 @@
+The feathers of the arrows are gone from the cosmetics of the official network: `CosmeticKind::Feather` and its three cosmetics are removed, and `Looks` and `LooksView` lose their `feather`. A hub of before that still sends one has it ignored.

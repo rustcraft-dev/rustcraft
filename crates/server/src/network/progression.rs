@@ -128,7 +128,6 @@ pub fn looks_view(looks: &Looks) -> LooksView {
     LooksView {
         trail: looks.trail.clone(),
         aura: looks.aura.clone(),
-        feather: looks.feather.clone(),
         title: looks.title.clone(),
     }
 }

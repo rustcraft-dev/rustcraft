@@ -1,5 +1,5 @@
 //! The Workshop of the official network (L'Atelier, `ServerToClientMessage::Workshop`): the
-//! cosmetics of `rustcraft_protocol::cosmetics` by kind, trails, auras, feathers and titles, with
+//! cosmetics of `rustcraft_protocol::cosmetics` by kind, trails, auras and titles, with
 //! what each costs or how it is earned, those the player owns and those it wears. A cosmetic
 //! chosen in the list is tried on the mannequin, a model in the player's skin that turns in its
 //! picture, before it is bought; its button buys it for its shards, wears it or takes it off.
@@ -120,15 +120,12 @@ struct TriedButton(WaitingRoomCommand);
 #[derive(Component)]
 struct CosmeticCard(&'static str);
 
-/// The model of the mannequin, which turns; the scene of its picture; and the arrow it shows
-/// when a feather is tried.
+/// The model of the mannequin, which turns, and the scene of its picture.
 #[derive(Component)]
 struct Mannequin;
 #[derive(Component)]
 #[require(crate::world::chart::Unbent)]
 struct MannequinScene;
-#[derive(Component)]
-struct MannequinArrow;
 
 /// A request to close the screen, on its root, applied in `PostUpdate`.
 #[derive(Component)]
@@ -203,7 +200,6 @@ fn looks_of(view: &WorkshopScreenView, kind: CosmeticKind) -> Option<&str> {
     match kind {
         CosmeticKind::Trail => view.looks.trail.as_deref(),
         CosmeticKind::Aura => view.looks.aura.as_deref(),
-        CosmeticKind::Feather => view.looks.feather.as_deref(),
         CosmeticKind::Title => view.looks.title.as_deref(),
     }
 }
@@ -746,64 +742,17 @@ fn turn_mannequin(time: Res<Time>, mut models: Query<&mut Transform, With<Manneq
     }
 }
 
-/// An arrow of a few cubes, its feathers in `rgb`, beside the mannequin.
-fn spawn_arrow(commands: &mut Commands, motes: &mut Motes, rgb: u32, layers: &RenderLayers) {
-    let parts = [
-        (0x8A5F34, Vec3::ZERO, Vec3::new(0.05, 0.05, 0.8)),
-        (
-            0x79828C,
-            Vec3::new(0.0, 0.0, 0.43),
-            Vec3::new(0.09, 0.09, 0.1),
-        ),
-        (rgb, Vec3::new(0.0, 0.0, -0.32), Vec3::new(0.02, 0.18, 0.2)),
-        (rgb, Vec3::new(0.0, 0.0, -0.32), Vec3::new(0.18, 0.02, 0.2)),
-    ];
-    let arrow = commands
-        .spawn((
-            MannequinScene,
-            MannequinArrow,
-            Transform::from_xyz(-0.75, 1.0, 0.0)
-                .with_rotation(Quat::from_rotation_x(-0.6) * Quat::from_rotation_y(0.4)),
-            Visibility::default(),
-            layers.clone(),
-            DespawnOnExit(GameState::Game),
-        ))
-        .id();
-    for (part_rgb, at, size) in parts {
-        let (mesh, material) = motes.cube(part_rgb);
-        commands.spawn((
-            Mesh3d(mesh),
-            MeshMaterial3d(material),
-            Transform::from_translation(at).with_scale(size),
-            layers.clone(),
-            ChildOf(arrow),
-        ));
-    }
-}
-
 /// Dresses the mannequin in the cosmetic tried: its trail streams from its feet as if it ran,
-/// its aura rises around it, its feathers are on an arrow beside it.
+/// and its aura rises around it.
 fn dress_mannequin(
     time: Res<Time>,
-    states: Query<&WorkshopState, Changed<WorkshopState>>,
     all_states: Query<&WorkshopState>,
-    arrows: Query<Entity, With<MannequinArrow>>,
     models: Query<&Transform, With<Mannequin>>,
     mut wait: Local<f32>,
     mut motes: Motes,
     mut commands: Commands,
 ) {
     let layers = RenderLayers::layer(MANNEQUIN_LAYER);
-    if let Ok(state) = states.single() {
-        for arrow in &arrows {
-            commands.entity(arrow).despawn();
-        }
-        if let Some(feather) = state.tried.and_then(cosmetic_of) {
-            if feather.kind == CosmeticKind::Feather {
-                spawn_arrow(&mut commands, &mut motes, feather.colours[0], &layers);
-            }
-        }
-    }
     let (Ok(state), Ok(model)) = (all_states.single(), models.single()) else {
         return;
     };

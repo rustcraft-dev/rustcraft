@@ -465,7 +465,6 @@ pub struct PrimedTntView {
 pub struct LooksView {
     pub trail: Option<String>,
     pub aura: Option<String>,
-    pub feather: Option<String>,
     pub title: Option<String>,
 }
 

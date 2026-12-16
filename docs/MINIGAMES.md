@@ -2225,7 +2225,6 @@ had (its price in shards, or the Braise level that earns it), and two colours.
 |---|---|---|
 | Trail | motes left behind a player who moves | Embers, Frost (150 shards), Ash (level 5), Gilded Steps (150) |
 | Aura | motes that wind round a player as they rise, and burst when it wins a round (first of the results) | Hearth, Rime (300), Crowned (400) |
-| Feather | the colour of the fletching of the arrows it shoots, with a faint trail while they fly | Ember, Frost (80), Gold (120) |
 | Title | a word under its name, in its colour | Duelist (60), Keeper of the Flame (150), Spark (level 2), Architect (150), Reveler (150), Legend (level 25) |
 
 A player wears one of each kind at most. The hub keeps what each account bought and wears
@@ -2235,8 +2234,7 @@ stored. A cosmetic the catalogue no longer has is neither owned nor worn, though
 `/workshop` (for every player of the network) opens the screen (`crates/client/src/ui/menus/workshop.rs`):
 the shards at the top, a tab by kind, a card by cosmetic with its price, what earns
 it, or that it is owned or worn. The cosmetic chosen is tried on the mannequin, a model in the
-player's skin turning in its picture, its trail streaming off it, its aura rising, its feathers on
-an arrow beside it; the button under it buys it (`/workshop buy <id>`), wears it (`equip <id>`) or
+player's skin turning in its picture, its trail streaming off it, its aura rising; the button under it buys it (`/workshop buy <id>`), wears it (`equip <id>`) or
 takes it off (`unequip <kind>`). The hub's answer shows the screen again, with the reason of a
 refusal (too few shards...), told in the chat too. In the lobby, the Artisan (a shepherd) behind
 the counter of the Workshop opens it on a right click (`network::open_screen`).
@@ -2246,8 +2244,8 @@ What each player wears comes to the servers with the presence of the groups, eve
 players wear (`ServerToClientMessage::PlayerLooks`) when it changed. The clients draw it
 (`crates/client/src/player/cosmetics.rs`): the motes are small glowing cubes, the trail one every 0.3
 block walked, the aura one every 0.1 s, a burst of 40 when the results of a round name its
-wearer first; the server names the shooter of each arrow (`ServerMob::owner`), whose feathers
-the arrow wears; the title is a second line of the name plate.
+wearer first; the title is a second line of the name plate. The feathers of the arrows, a
+kind of before, are gone: the rows of `network_equipped` of that kind stay, worn by nobody.
 
 ## The Hall of Records
 

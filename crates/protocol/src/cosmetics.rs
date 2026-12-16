@@ -1,6 +1,6 @@
 //! The cosmetics of the official network, which the Workshop (L'Atelier) of the hub sells for
 //! shards or hands to the players who earned them: trails behind a player who moves, auras around
-//! it, feathers on its arrows and titles under its name. They change nothing but the looks, and
+//! it and titles under its name. They change nothing but the looks, and
 //! none is drawn at random: each is bought at its price, or earned by a Braise level.
 //!
 //! The catalogue is here, so that the hub (which keeps what each account owns and wears,
@@ -19,21 +19,18 @@ pub enum CosmeticKind {
     Trail,
     /// A glow around a player, which flares when it wins a round.
     Aura,
-    /// The colour of the feathers of the arrows a player shoots.
-    Feather,
     /// A word shown under a player's name.
     Title,
 }
 
 impl CosmeticKind {
-    pub const ALL: [CosmeticKind; 4] = [Self::Trail, Self::Aura, Self::Feather, Self::Title];
+    pub const ALL: [CosmeticKind; 3] = [Self::Trail, Self::Aura, Self::Title];
 
-    /// Its name in the commands and the requests: `trail`, `aura`, `feather`, `title`.
+    /// Its name in the commands and the requests: `trail`, `aura`, `title`.
     pub const fn name(self) -> &'static str {
         match self {
             Self::Trail => "trail",
             Self::Aura => "aura",
-            Self::Feather => "feather",
             Self::Title => "title",
         }
     }
@@ -76,7 +73,7 @@ const fn cosmetic(
     }
 }
 
-use CosmeticKind::{Aura, Feather, Title, Trail};
+use CosmeticKind::{Aura, Title, Trail};
 use Unlock::{Level, Shards};
 
 /// The ember orange and gold of Braise, the frost cyan of Givre.
@@ -95,9 +92,6 @@ pub const COSMETICS: &[Cosmetic] = &[
     cosmetic("aura_hearth", Aura, Shards(300), [EMBER, GOLD]),
     cosmetic("aura_rime", Aura, Shards(300), [FROST, SNOW]),
     cosmetic("aura_crowned", Aura, Shards(400), [GOLD, 0xFFF1C9]),
-    cosmetic("feather_ember", Feather, Shards(80), [EMBER, GOLD]),
-    cosmetic("feather_frost", Feather, Shards(80), [FROST, SNOW]),
-    cosmetic("feather_gold", Feather, Shards(120), [GOLD, 0xFFF1C9]),
     cosmetic("title_spark", Title, Level(2), [GOLD, GOLD]),
     cosmetic("title_duelist", Title, Shards(60), [EMBER, EMBER]),
     cosmetic("title_architect", Title, Shards(150), [FROST, FROST]),
@@ -119,8 +113,6 @@ pub struct Looks {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aura: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub feather: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
 }
 
@@ -130,7 +122,6 @@ impl Looks {
         match kind {
             Trail => self.trail.as_deref(),
             Aura => self.aura.as_deref(),
-            Feather => self.feather.as_deref(),
             Title => self.title.as_deref(),
         }
     }
@@ -140,7 +131,6 @@ impl Looks {
         let slot = match kind {
             Trail => &mut self.trail,
             Aura => &mut self.aura,
-            Feather => &mut self.feather,
             Title => &mut self.title,
         };
         *slot = id;
@@ -199,6 +189,6 @@ mod tests {
         looks.set(Trail, None);
         assert_eq!(looks.get(Trail), None);
         assert!(!looks.is_empty());
-        assert_eq!(CosmeticKind::parse("feather"), Some(Feather));
+        assert_eq!(CosmeticKind::parse("title"), Some(Title));
     }
 }
