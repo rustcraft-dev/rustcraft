@@ -50,8 +50,7 @@ fn enabled() -> bool {
 pub struct Game {
     pub id: String,
     pub name: String,
-    /// Whether the queue takes players to it, and the Game Nights may choose it: its kill
-    /// switch. Its instances running when it is turned off end their
+    /// Whether the queue takes players to it: its kill switch. Its instances running when it is turned off end their
     /// rounds as usual.
     #[serde(default = "enabled")]
     pub enabled: bool,

@@ -1,10 +1,9 @@
 //! The panel of the group of the official network, in the column at the top left of the screen,
 //! under the effects (`ServerToClientMessage::Party`): its members, the leader first, each with
 //! a mark of where it is (in the lobby, in a game, offline), and a hint of who chooses the game;
-//! then the invites the player has not answered. The winner of a Game Night wears its crown
-//! before its name, each member its Braise level (`♦7`), and the leader is told how to start one
-//! (`/night`). The server sends it in a lobby only and takes
-//! it away in a game, so that it stays out of the way of a round.
+//! then the invites the player has not answered. Each member shows its Braise level (`♦7`). The
+//! server sends it in a lobby only and takes it away in a game, so that it stays out of the way
+//! of a round.
 
 use bevy::prelude::*;
 use shared::messages::{PartyPanelMember, PartyPanelPlace, PartyPanelView};
@@ -13,8 +12,7 @@ use crate::i18n::{tr, trf};
 use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::corner::TopLeftColumn;
-use crate::ui::hud::round_intro::{EMBER, GOLD};
-use crate::ui::menus::game_night::CROWN;
+use crate::ui::hud::round_intro::EMBER;
 use crate::ui::menus::profile::level_label;
 use crate::ui::theme;
 
@@ -147,20 +145,13 @@ pub fn draw_party_panel(
                 _ if member.you => theme::accent_hi(),
                 _ => theme::text(),
             };
-            // the winner of a Game Night wears its crown
-            let (name, name_colour) = if member.crown {
-                (format!("{CROWN} {}", member.name), GOLD)
-            } else {
-                (member.name.clone(), name_colour)
-            };
-            commands.spawn((text(&name, name_colour), ChildOf(row)));
+            commands.spawn((text(&member.name, name_colour), ChildOf(row)));
             commands.spawn((text(&member_detail(member), theme::muted()), ChildOf(row)));
         }
         let leader = party.members.iter().find(|member| member.leader);
         match leader {
             Some(leader) if leader.you => {
                 commands.spawn((text(tr("party.panel.lead"), theme::muted()), ChildOf(panel)));
-                commands.spawn((text(tr("party.panel.night"), GOLD), ChildOf(panel)));
             }
             Some(leader) => {
                 let hint = trf("party.panel.follow", &[("name", &leader.name)]);
@@ -192,12 +183,11 @@ mod tests {
             leader,
             you,
             place,
-            crown: name == "Alex",
             level: name.len() as u32 + 2,
         }
     }
 
-    /// A pair in the lobby, the player led by its friend (who won a Game Night), a third member
+    /// A pair in the lobby, the player led by its friend, a third member
     /// in a game, and an invite from someone else.
     fn group() -> PartyPanelView {
         PartyPanelView {
@@ -269,7 +259,7 @@ mod tests {
                 "Group",
                 "•",
                 "♦6",
-                "\u{265B} Alex",
+                "Alex",
                 "leader · in the lobby",
                 "•",
                 "♦7",
@@ -296,7 +286,6 @@ mod tests {
         app.update();
         let texts = shown(&mut app);
         assert!(texts.contains(&"Take a portal: the group follows".to_string()));
-        assert!(texts.contains(&"/night: a Game Night, 5 games and a finale".to_string()));
         let invited = PartyPanelView {
             members: vec![],
             invited_by: vec!["Eden".to_string()],

@@ -1,7 +1,6 @@
 //! The statues of the Hall of Records of the official network's lobby
-//! (`ServerToClientMessage::Figures`): the holder of the record of each game, and the player
-//! crowned by a Game Night, standing still on their plinths in the skin they wore in their last
-//! round, a crown of gold on the head of the crowned. Over each, its name and what it holds,
+//! (`ServerToClientMessage::Figures`): the holder of the record of each game, standing still on
+//! its plinth in the skin it wore in its last round. Over each, its name and what it holds,
 //! shown to a player near enough to read it.
 
 use bevy::camera::visibility::RenderLayers;
@@ -13,7 +12,6 @@ use super::ghost::GhostLabel;
 use super::model::{skin_material, spawn_player_model};
 use super::skin::skin_texture;
 use super::{body_transform, spawn_plate};
-use crate::i18n::tr;
 use crate::state::GameState;
 use crate::ui::menus::profile::{game_name, record_text};
 use crate::ui::theme;
@@ -61,16 +59,15 @@ impl NearLabel {
 /// How far the label of a statue reads, in blocks, and how near where the camera looks.
 const LABEL_REACH: f32 = 9.0;
 const LABEL_CONE: f32 = 0.3;
-/// The gold of the records and of the crown.
+/// The gold of the records.
 const GOLD: Color = Color::srgb(1.0, 0.76, 0.3);
 
-/// What a statue holds, as its label says it: `The Maze · 1:01.0`, `Crowned at Game Night`.
+/// What a statue holds, as its label says it: `The Maze · 1:01.0`.
 pub fn caption(holds: &FigureHolds) -> String {
     match holds {
         FigureHolds::Record { game, record } => {
             format!("{} · {}", game_name(game), record_text(*record))
         }
-        FigureHolds::Crown => tr("hall.crown").to_string(),
     }
 }
 
@@ -88,13 +85,6 @@ pub fn stand_figures(
     for statue in &statues {
         commands.entity(statue).despawn();
     }
-    let gold = materials.add(StandardMaterial {
-        base_color: GOLD,
-        emissive: LinearRgba::from(GOLD) * 0.4,
-        perceptual_roughness: 0.4,
-        metallic: 0.8,
-        ..default()
-    });
     for figure in &figures.0 {
         let texture = skin_texture(&figure.skin, &assets, &mut images);
         let material = materials.add(skin_material(texture));
@@ -120,35 +110,9 @@ pub fn stand_figures(
                             RenderLayers::layer(0),
                         );
                     });
-                if figure.holds == FigureHolds::Crown {
-                    spawn_crown(parent, &mut meshes, gold.clone());
-                }
             })
             .id();
         spawn_label(&mut commands, &assets, statue, figure);
-    }
-}
-
-/// A crown of gold over the head of a statue: a band, and a point at each corner.
-fn spawn_crown(
-    parent: &mut ChildSpawnerCommands,
-    meshes: &mut Assets<Mesh>,
-    gold: Handle<StandardMaterial>,
-) {
-    let top = PLAYER_HEIGHT / 2.0;
-    let band = meshes.add(Cuboid::new(0.56, 0.1, 0.56));
-    parent.spawn((
-        Mesh3d(band),
-        MeshMaterial3d(gold.clone()),
-        Transform::from_xyz(0.0, top + 0.03, 0.0),
-    ));
-    let point = meshes.add(Cuboid::new(0.1, 0.12, 0.1));
-    for (x, z) in [(-0.23, -0.23), (0.23, -0.23), (-0.23, 0.23), (0.23, 0.23)] {
-        parent.spawn((
-            Mesh3d(point.clone()),
-            MeshMaterial3d(gold.clone()),
-            Transform::from_xyz(x, top + 0.14, z),
-        ));
     }
 }
 
@@ -212,7 +176,7 @@ mod tests {
     }
 
     #[test]
-    fn a_statue_says_the_game_and_its_record_or_its_crown() {
+    fn a_statue_says_the_game_and_its_record() {
         crate::i18n::in_language(crate::i18n::Language::English, || {
             let record = |record| FigureHolds::Record {
                 game: "course".into(),
@@ -227,7 +191,6 @@ mod tests {
                 "The Maze · 50 points"
             );
             assert_eq!(caption(&record(RecordView::Wins(7))), "The Maze · 7 wins");
-            assert_eq!(caption(&FigureHolds::Crown), "Crowned at Game Night");
         });
     }
 }

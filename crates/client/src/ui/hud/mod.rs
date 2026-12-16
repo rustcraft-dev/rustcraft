@@ -462,7 +462,6 @@ pub fn hud_plugin(app: &mut App) {
         .init_resource::<round_hud::RoundHud>()
         .init_resource::<round_hud::RoundSeries>()
         .init_resource::<crate::ui::menus::round_results::RoundResults>()
-        .init_resource::<crate::ui::menus::game_night::GameNight>()
         .add_systems(
             SpawnHud,
             (
@@ -491,8 +490,6 @@ pub fn hud_plugin(app: &mut App) {
                     .after(crate::camera::shot::take_the_shot)
                     .run_if(not(crate::camera::shot::shot_plays))
                     .run_if(not(crate::replay::view::replay_holds_the_results)),
-                crate::ui::menus::game_night::show_game_night,
-                crate::ui::menus::game_night::game_night_keys.after(GameSet::UiMode),
             )
                 .run_if(in_state(GameState::Game)),
         );
@@ -541,7 +538,6 @@ pub fn hud_plugin(app: &mut App) {
             crate::player::figures::forget_figures,
             crate::ui::menus::workshop::forget_workshop,
             crate::ui::menus::shop::forget_shop,
-            crate::ui::menus::game_night::forget_game_night,
             action_bar::forget_action_bar,
             progress::forget_progress,
             crate::ui::credits::forget_credits,

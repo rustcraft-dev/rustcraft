@@ -244,9 +244,6 @@ pub struct Mods {
     /// How the last round reported made each player progress, as the hub credited it: the
     /// results of the round sent to the player show it, until they are taken away.
     progress: HashMap<PlayerId, RoundProgressView>,
-    /// The players whose group a mod asked a Game Night for (`network.start-night`), for
-    /// `network::party` to ask the hub as their `/night`.
-    pub night_asks: Vec<PlayerId>,
     /// The screens a mod opened for a player (`network.open-screen`), for `network::party` to
     /// ask the hub as their commands: `profile` or `workshop` (`host::SCREENS`).
     pub screen_asks: Vec<(PlayerId, String)>,
@@ -262,20 +259,12 @@ pub struct Mods {
 }
 
 /// A plinth of the Hall of Records: where the feet of its statue stand, the way it looks (in
-/// radians, as `GhostFrame::yaw`), and what it shows.
+/// radians, as `GhostFrame::yaw`), and the id of the game whose record it shows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HallPlinth {
     pub at: Vec3,
     pub yaw: f32,
-    pub slot: HallSlot,
-}
-
-/// What a plinth of the Hall shows: the record of the game of this id, or the player crowned
-/// by a Game Night of this rank, from 0.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum HallSlot {
-    Record(String),
-    Crown(u32),
+    pub game: String,
 }
 
 impl Mods {
@@ -381,7 +370,6 @@ impl Mods {
             ceremonies: Ceremonies::default(),
             party_refusals: Vec::new(),
             progress: HashMap::new(),
-            night_asks: Vec::new(),
             screen_asks: Vec::new(),
             hall: None,
             scenery: scenery::Scenery::default(),
@@ -1859,7 +1847,6 @@ pub fn flush_system(
                     server.send_game_message(player, ServerToClientMessage::RoundSeries(view));
                 }
             }
-            Outgoing::StartNight { player } => mods.night_asks.push(player),
             Outgoing::BossBar { player, view } => {
                 if lobby.players.contains_key(&player)
                     && changed(&mut mods.ceremonies.bosses, player, &view)

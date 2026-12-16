@@ -535,8 +535,6 @@ struct Profile {
     coins: u64,
     played: u32,
     wins: u32,
-    nights_played: u32,
-    nights_won: u32,
     /// The ids of the cosmetics it owns, bought or earned.
     cosmetics: Vec<String>,
     /// What it wears.
@@ -616,14 +614,13 @@ struct PlayerFile {
 }
 
 async fn profile(db: &PgPool, account: Uuid) -> Result<Profile, AppError> {
-    let totals: Option<(i64, i32, i32, i64, i32, i32)> = sqlx::query_as(
-        "SELECT coins, played, wins, xp, nights_played, nights_won FROM network_profiles \
-         WHERE account_id = $1",
+    let totals: Option<(i64, i32, i32, i64)> = sqlx::query_as(
+        "SELECT coins, played, wins, xp FROM network_profiles WHERE account_id = $1",
     )
     .bind(account)
     .fetch_optional(db)
     .await?;
-    let (coins, played, wins, xp, nights_played, nights_won) = totals.unwrap_or_default();
+    let (coins, played, wins, xp) = totals.unwrap_or_default();
     let xp = u64::try_from(xp).unwrap_or(0);
     let count = |n: i32| u32::try_from(n).unwrap_or(0);
     let mut conn = db.acquire().await?;
@@ -647,8 +644,6 @@ async fn profile(db: &PgPool, account: Uuid) -> Result<Profile, AppError> {
         coins: u64::try_from(coins).unwrap_or(0),
         played: count(played),
         wins: count(wins),
-        nights_played: count(nights_played),
-        nights_won: count(nights_won),
         cosmetics,
         looks,
         party: party

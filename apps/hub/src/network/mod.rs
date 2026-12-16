@@ -21,7 +21,6 @@ pub mod ghosts;
 pub mod hall;
 pub mod moderation;
 pub mod netcode;
-pub mod nights;
 pub mod parties;
 pub mod profiles;
 pub mod progression;

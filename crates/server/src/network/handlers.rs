@@ -7,7 +7,6 @@ use std::time::Instant;
 use bevy::prelude::*;
 use bevy_renet::renet::{ClientId, DisconnectReason};
 use bevy_renet::RenetServer;
-use rustcraft_protocol::api::PartyCommand;
 use shared::commands::NameList;
 use shared::messages::{
     sanitize_username, AuthRegisterRequest, AuthRegisterResponse, ChatConversation,
@@ -34,7 +33,7 @@ use crate::network::commands::{
 };
 use crate::network::extensions::SendGameMessageExtension;
 use crate::network::join::{check_proof, BAD_NAME};
-use crate::network::party::{Parties, CROWN};
+use crate::network::party::Parties;
 use crate::network::permissions::{
     same_name, Admin, Dismissals, Permissions, WhitelistAction, HOSTED_REFUSAL,
 };
@@ -708,39 +707,9 @@ pub(super) fn chat_message(
             && !QUIET_COMMANDS.contains(&name);
         let generator = || generator.unwrap_or_else(|| Arc::new(generation.generator(seed.0)));
         let mut overflow = Vec::new();
-        // inside a Game Night, `/start` in its standings is the night's, and the next game comes
-        // from it, not from Play again
-        let night = parties
-            .zip(author_account)
-            .and_then(|(parties, account)| Some((parties, account, parties.night_stage(account)?)));
         let answer = match parse_command(line) {
             _ if line.starts_with("sign ") => {
                 crate::world::home::write_sign(world_map, client_id, &line[5..])
-            }
-            _ if line.trim() == "start"
-                && night.is_some_and(|(_, _, stage)| stage.shows_standings()) =>
-            {
-                if let Some((parties, account, _)) = night {
-                    parties.command(client_id, account, PartyCommand::NightReady);
-                }
-                String::new()
-            }
-            _ if line.trim() == "again" && night.is_some() => {
-                let text = LangText {
-                    key: "game_night.no_again".to_string(),
-                    args: Vec::new(),
-                };
-                server.send_game_message(client_id, ServerToClientMessage::ModLangChat(text));
-                String::new()
-            }
-            // a game of the night is a single round with the rules it came with
-            _ if name == "option" && night.is_some() => {
-                let text = LangText {
-                    key: "game_night.no_options".to_string(),
-                    args: Vec::new(),
-                };
-                server.send_game_message(client_id, ServerToClientMessage::ModLangChat(text));
-                String::new()
             }
             _ if refused.is_some() => refused.unwrap_or_default(),
             // the habitants are named as players
@@ -866,13 +835,6 @@ pub(super) fn chat_message(
                     String::new()
                 }
                 _ => "/party is only available on the official server".to_string(),
-            },
-            Ok(Command::Night(command)) => match (parties, author_account) {
-                (Some(parties), Some(account)) => {
-                    parties.command(client_id, account, command);
-                    String::new()
-                }
-                _ => "/night is only available on the official server".to_string(),
             },
             Ok(Command::Profile) => match (parties, author_account) {
                 (Some(parties), Some(account)) => {
@@ -1174,11 +1136,6 @@ pub(super) fn chat_message(
         server.send_game_message(client_id, ServerToClientMessage::ChatMessage(answer));
         return None;
     }
-    // the winner of a Game Night wears its crown before its name
-    let author = match (parties, author_account) {
-        (Some(parties), Some(account)) if parties.crowned(account) => format!("{CROWN} {author}"),
-        _ => author,
-    };
     let Some(message) =
         record_chat_message(chat_conversation, &author, chat_msg.content, unix_time_ms())
     else {

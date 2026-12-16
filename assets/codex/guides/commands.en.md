@@ -5,7 +5,7 @@ Commands are typed in the chat: press **T**, or **/** to open the chat with the 
 ## Who can use them
 
 - **In singleplayer** you can run every command.
-- **On a server**, */list*, */report*, */orders* and the commands of the official server (*/party*, */night*, */profile*, */workshop*) are open to everyone. Every other command, those added by mods included, is for **operators**; others get "You must be an operator to use /…". See [[guide:multiplayer|multiplayer]] to become one.
+- **On a server**, */list*, */report*, */orders* and the commands of the official server (*/party*, */profile*, */workshop*) are open to everyone. Every other command, those added by mods included, is for **operators**; others get "You must be an operator to use /…". See [[guide:multiplayer|multiplayer]] to become one.
 - The answer to a command goes only to whoever typed it.
 
 ## All commands
@@ -42,7 +42,7 @@ Commands are typed in the chat: press **T**, or **/** to open the chat with the 
 - */reload*: reads the content files again: blocks, items, recipes, creatures.
 - */packs*: the packs of the game, which of them the world has on, their versions and the state of their mods; */modules*: the official modules the world has on and off, and its experience.
 - */savemap <name> <x1> <y1> <z1> <x2> <y2> <z2>*: writes the box between the two corners as a saved map, in *saved_maps/* of the game folder, for a pack to ship.
-- */party*, */night* (or */soiree*), */profile*, */workshop*: on the official server (see below).
+- */party*, */profile*, */workshop*: on the official server (see below).
 
 Words in *<angle brackets>* are required; *[reason]* may be left out. *a|b* means one of the words.
 
@@ -192,8 +192,7 @@ A block is named as in */give*, with its facing after an *@* if it has one: *oak
 These are open to everyone, and only work on the official server.
 
 - */party invite Alex*: invites Alex to your group; Alex answers */party accept*. Whoever invited leads: when the leader takes a portal, the whole group goes to the same game. */party list* shows the group, */party leave* leaves it, and the leader can */party kick* a member.
-- */night* (or */soiree*): starts a Game Night for your group: five games, a vote for the next one after each with */night vote <number>*, then a final between the first two. */night stop* ends it.
-- */profile*: opens your profile: your level, your shards, the challenges and your records.
+- */profile*: opens your profile: your level, your shards and your records.
 - */workshop*: opens the Workshop of cosmetics; */workshop buy <cosmetic>*, */workshop equip <cosmetic>* and */workshop unequip <kind>* do the same from the chat.
 
 ## /list

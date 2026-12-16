@@ -15,7 +15,7 @@ use server::{read_chunk, region_file_name, region_of, write_chunk_in_region};
 use shared::commands::COMMANDS;
 use shared::messages::{
     AuthRegisterRequest, ChatMessageRequest, ClientToServerMessage, FigureHolds, FullChatMessage,
-    GameNightStage, JoinProof, LangText, NetworkAction, PartyPanelMember, PartyPanelPlace,
+    JoinProof, LangText, NetworkAction, PartyPanelMember, PartyPanelPlace,
     PlayerFrameInput, PlayerId, RecordView, RivalView, SceneryChange, ServerToClientMessage,
 };
 use shared::players::armour::{ArmourPiece, WornArmour};
@@ -5578,7 +5578,7 @@ fn each_host_of_the_lobby_shows_the_card_of_its_own_islet() {
     in_adventure_at(&mut alex, LOBBY_SPAWN);
 
     // two islets share the mason, the cartographer and the farmer, the shepherd the Workshop's
-    // Artisan, the librarian the hosts of Game Night and of the Hall: each shows its own mode,
+    // Artisan, the librarian the host of the Hall: each shows its own mode,
     // with the rule of that mode first; Alex comes from the plaza before the frame, where the
     // host faces
     let mut time_ms = 1;
@@ -5843,7 +5843,6 @@ fn the_lobby_shows_each_player_its_group_and_sends_a_member_after_its_leader() {
                 leader: true,
                 you: true,
                 place: PartyPanelPlace::Lobby,
-                crown: false,
                 level: 1,
             },
             PartyPanelMember {
@@ -5851,7 +5850,6 @@ fn the_lobby_shows_each_player_its_group_and_sends_a_member_after_its_leader() {
                 leader: false,
                 you: false,
                 place: PartyPanelPlace::Lobby,
-                crown: false,
                 level: 1,
             },
         ]
@@ -5868,32 +5866,19 @@ fn the_lobby_shows_each_player_its_group_and_sends_a_member_after_its_leader() {
 }
 
 #[test]
-fn a_game_night_shows_its_standings_and_its_vote_and_the_crown_of_its_winner() {
-    // the hub says the group of Alex and Bob votes for its third game, Alex crowned
+fn the_night_and_the_crown_a_hub_of_before_sends_are_ignored() {
+    // a hub of before the Game Nights were taken out still says the night and the crown
     let members = format!(
         r#"{{"members":[{{"account":"{ALEX}","name":"Alex","leader":true,"place":"lobby","crown":true}},
                          {{"account":"{BOB}","name":"Bob","leader":false,"place":"lobby"}}]}}"#
     );
-    let night = |vote: &str| {
-        format!(
-            r#"{{"stage":"vote","game":2,"multiplier":150,"players":2,"seconds":20,{vote}
-                "standings":[{{"account":"{BOB}","name":"Bob","points":150,"gained":100,"color":6283775}},
-                             {{"account":"{ALEX}","name":"Alex","points":150,"gained":50,"color":16738842}}],
-                "options":[{{"game":"replica","votes":0}},{{"game":"wall","votes":1}},{{"game":"floor","votes":0}}]}}"#
-        )
-    };
+    let night = r#"{"stage":"vote","game":2,"multiplier":150,"players":2,"seconds":20,"standings":[]}"#;
     let answer = format!(
-        r#"{{"players":[{{"account":"{ALEX}","party":{members},"night":{},"crown":true}},
-                        {{"account":"{BOB}","party":{members},"night":{}}}]}}"#,
-        night(""),
-        night(r#""vote":2,"#)
+        r#"{{"players":[{{"account":"{ALEX}","party":{members},"night":{night},"crown":true}},
+                        {{"account":"{BOB}","party":{members},"night":{night}}}]}}"#
     );
     let hub_api = server::mods::testing::FakeHub::start(move |route| match route {
         "PUT /v1/network/parties" => (200, answer.clone()),
-        "POST /v1/network/parties/command" => (
-            200,
-            r#"{"lines":[{"key":"game_night.voted","args":["floor.name"]}]}"#.into(),
-        ),
         _ => (404, r#"{"error":"not_found","message":"No."}"#.into()),
     });
     let hub = TestHub::new();
@@ -5901,96 +5886,22 @@ fn a_game_night_shows_its_standings_and_its_vote_and_the_crown_of_its_winner() {
         TestServer::start_network_lobby(hub.trust.clone(), lobby_config(false), &hub_api.url);
     let mut alex = hub.join(&server, &hub.certificate_of(ALEX, "Alex"));
     let mut bob = hub.join(&server, &hub.certificate_of(BOB, "Bob"));
-
-    // each sees the standings, the options of the vote, its own vote and the countdown
-    let standings = |client: &mut TestClient| {
-        client.wait_for("GameNight", |message| match message {
-            ServerToClientMessage::GameNight(Some(view)) => Some(view.clone()),
-            _ => None,
-        })
-    };
-    let seen = standings(&mut bob);
-    assert_eq!(seen.stage, GameNightStage::Vote);
-    assert_eq!((seen.game, seen.games, seen.multiplier), (2, 5, 150));
-    assert_eq!(
-        seen.rows
-            .iter()
-            .map(|row| (row.name.as_str(), row.points, row.color, row.you))
-            .collect::<Vec<_>>(),
-        [("Bob", 150, 0x5FE1FF, true), ("Alex", 150, 0xFF6A1A, false)]
-    );
-    assert_eq!(
-        seen.options
-            .iter()
-            .map(|option| (option.game.as_str(), option.votes))
-            .collect::<Vec<_>>(),
-        [("replica.name", 0), ("wall.name", 1), ("floor.name", 0)]
-    );
-    assert_eq!(seen.vote, Some(2));
-    assert!((18..=20).contains(&seen.seconds), "{}", seen.seconds);
-    let first = standings(&mut alex);
-    assert_eq!(first.vote, None);
-    // the countdown is sent again as it runs
-    let later = alex.wait_for("a second later", |message| match message {
-        ServerToClientMessage::GameNight(Some(view)) if view.seconds < first.seconds => {
-            Some(view.clone())
-        }
-        _ => None,
-    });
-    assert_eq!(later.rows, first.rows);
-    // the crown of a night's winner shows in the group's panel
+    // the group shows as any group
     let panel = alex.wait_for("Party", |message| match message {
-        ServerToClientMessage::Party(Some(view)) => Some(view.clone()),
+        ServerToClientMessage::Party(Some(view)) if !view.members.is_empty() => Some(view.clone()),
         _ => None,
     });
-    assert!(panel.members[0].crown && !panel.members[1].crown);
-
-    // a vote, and /start in the standings, go to the hub
-    alex.send(chat_message("/night vote 3"));
-    alex.wait_for("the answer", |message| match message {
-        ServerToClientMessage::ModLangChat(text) if text.key == "game_night.voted" => Some(()),
-        _ => None,
-    });
-    alex.send(chat_message("/start"));
-    // each from a thread of its own, in any order
-    let asked = || {
-        let requests = hub_api.requests("POST /v1/network/parties/command");
-        requests
-            .iter()
-            .map(|request| request.split_whitespace().collect::<String>())
-            .collect::<Vec<_>>()
-            .join("\n")
-    };
-    // the fake hub answers every command alike
-    alex.wait_for("the answer to /start", |message| match message {
-        ServerToClientMessage::ModLangChat(text) if text.key == "game_night.voted" => Some(()),
-        _ => None,
-    });
-    let asked = asked();
-    assert!(
-        asked.contains(r#""command":{"action":"night_vote","choice":3}"#),
-        "{asked}"
-    );
-    assert!(
-        asked.contains(r#""command":{"action":"night_ready"}"#),
-        "{asked}"
-    );
-    // Play again is not a night's
-    bob.send(chat_message("/again"));
-    bob.wait_for("the refusal", |message| match message {
-        ServerToClientMessage::ModLangChat(text) if text.key == "game_night.no_again" => Some(()),
-        _ => None,
-    });
-    // the crowned winner talks with its crown
+    assert!(panel.members[0].leader && panel.members[0].you);
+    // the one crowned before talks under its name alone
     alex.send(chat_message("good game"));
     received_chat(&mut alex, "good game");
     let said = received_chat(&mut bob, "good game");
-    assert_eq!(said.author, "\u{265B} Alex");
+    assert_eq!(said.author, "Alex");
 }
 
 #[test]
 fn the_progress_the_hub_counted_shows_on_the_results_the_names_and_the_profile() {
-    // the trophies of a hub of before, which no longer has them, are ignored
+    // the trophies and the crown of a hub of before, which no longer has them, are ignored
     let credited = format!(
         r#"{{"credited":[{{"account":"{ALEX}","coins":12,"progress":{{"xp_before":80,"xp_after":130,
             "xp_lines":[{{"reason":"progress.xp.participation","xp":20}},{{"reason":"progress.xp.win","xp":30}}],
@@ -6084,7 +5995,6 @@ fn the_progress_the_hub_counted_shows_on_the_results_the_names_and_the_profile()
     });
     assert_eq!(profile.name, "Alex");
     assert_eq!((profile.xp, profile.shards, profile.played), (130, 42, 3));
-    assert!(profile.crown);
 }
 
 #[test]
@@ -6161,9 +6071,12 @@ fn the_workshop_opens_for_every_player_and_the_others_see_what_it_wears() {
 
 #[test]
 fn the_hall_of_records_stands_the_holders_for_everyone_and_opens_the_rivalries() {
+    // the crowns a hub of before tells are ignored
     let hall = format!(
         r#"{{"records":[{{"game":"course","holder":{{"account":"{ALEX}","name":"Alex","skin":"Miner"}},
-            "value":{{"kind":"time","value":61000}}}}],
+            "value":{{"kind":"time","value":61000}}}},
+            {{"game":"floor","holder":{{"account":"{BOB}","name":"Bob","skin":"Nobody"}},
+            "value":{{"kind":"score","value":50}}}}],
             "crowns":[{{"account":"{BOB}","name":"Bob","skin":"Nobody"}}]}}"#
     );
     let rival = format!(
@@ -6199,7 +6112,7 @@ fn the_hall_of_records_stands_the_holders_for_everyone_and_opens_the_rivalries()
         _ => None,
     });
     assert_eq!(figures.len(), 2, "{figures:?}");
-    let (record, crown) = (&figures[0], &figures[1]);
+    let (record, other) = (&figures[0], &figures[1]);
     assert_eq!(record.name, "Alex");
     assert_eq!(record.skin, PlayerSkin::BuiltIn("Miner".into()));
     assert_eq!(
@@ -6213,8 +6126,8 @@ fn the_hall_of_records_stands_the_holders_for_everyone_and_opens_the_rivalries()
     assert!((record.yaw - std::f32::consts::FRAC_PI_2).abs() < 1e-5);
     // a skin the game does not ship is worn as the default
     assert_eq!(
-        (crown.name.as_str(), &crown.skin, &crown.holds),
-        ("Bob", &PlayerSkin::default(), &FigureHolds::Crown)
+        (other.name.as_str(), &other.skin),
+        ("Bob", &PlayerSkin::default())
     );
 
     // the Archivist opens the profile on its Carnet des rivalités (the fake hub answers one

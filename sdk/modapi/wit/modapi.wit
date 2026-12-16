@@ -1203,11 +1203,9 @@ interface network {
     course-record: bool,
   }
   /// What a plinth of the Hall of Records shows: the holder of the record of the game of this
-  /// id, or the player crowned by a Game Night of this rank, 0 for the last crowned (the hub
-  /// tells three at most).
+  /// id.
   variant hall-slot {
     game-record(string),
-    crown(u32),
   }
   /// A plinth of the Hall of Records: where the feet of its statue stand, the way it looks (in
   /// degrees, as `players.teleport-facing`), and what it shows.
@@ -1278,10 +1276,6 @@ interface network {
   /// once it comes: it comes to `ghost-loaded`, with the number this returns, and none when the
   /// hub has no such run.
   load-ghost: func(course: string, account: option<string>) -> result<u64, string>;
-  /// Starts a Game Night for the group of `player`, as its `/night`: the hub answers it in its
-  /// chat, the leader alone starting one. An error when the player is not connected or has no
-  /// account.
-  start-night: func(player: player-id) -> result<_, string>;
   /// Opens a screen of the official network for `player`, as its command does: `profile` (its
   /// progression, `/profile`), `rivals` (the profile on its Carnet des rivalités) or `workshop`
   /// (the cosmetics of the Workshop, `/workshop`). The server asks the hub, and the screen opens
@@ -1289,7 +1283,7 @@ interface network {
   /// connected or has no account, or for another screen.
   open-screen: func(player: player-id, screen: string) -> result<_, string>;
   /// Shows the Hall of Records on `plinths` (at most 16) to every player of this lobby, in
-  /// place of the plinths before. The server asks the hub for the records and the crowns at once
+  /// place of the plinths before. The server asks the hub for the records at once
   /// and every minute after, and stands on each plinth a statue of its holder, in the skin of the
   /// game it wore in its last round, its name and record over it; a plinth with none stays bare.
   /// An empty list takes the statues away. An error off the lobby of the network, for more than

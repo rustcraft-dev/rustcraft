@@ -2,7 +2,7 @@
 //! rivalités of each player.
 //!
 //! The Hall shows a statue of the holder of the record of each game, wearing the skin it wore in
-//! its last round (`network_profiles.skin`), and of the players crowned by a Game Night. The
+//! its last round (`network_profiles.skin`). The
 //! record of a game is its shortest time, or else its best score, or else the most wins, read
 //! from `network_stats`.
 //!
@@ -17,15 +17,13 @@ use rustcraft_protocol::api::{HallFigure, HallRecord, HallView, RecordValue, Riv
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-/// The crowned players the Hall shows at most, the last crowned first.
-pub const HALL_CROWNS: i64 = 3;
 /// The rivals a profile shows at most, those of the most rounds together first.
 pub const MAX_RIVALS: usize = 8;
 
 /// A holder of a record: its game, account, name, skin and record.
 type HolderRow = (String, Uuid, String, Option<String>, i64);
 
-/// The Hall: the record of each game of `games` that has one, in their order, and the crowned.
+/// The Hall: the record of each game of `games` that has one, in their order.
 pub async fn hall(db: &mut PgConnection, games: &[String]) -> Result<HallView, sqlx::Error> {
     // the first of each game, by the order given: the record, then the account for a tie
     let holders = |value: &str, order: &str, kept: &str| {
@@ -66,27 +64,10 @@ pub async fn hall(db: &mut PgConnection, games: &[String]) -> Result<HallView, s
             });
         }
     }
-    let crowns: Vec<(Uuid, String, Option<String>)> = sqlx::query_as(
-        "SELECT c.account_id, a.display_name, p.skin FROM network_crowns c \
-         JOIN accounts a ON a.id = c.account_id AND a.status = 'active' \
-         LEFT JOIN network_profiles p ON p.account_id = c.account_id \
-         WHERE c.expires_at > now() ORDER BY c.won_at DESC, c.account_id LIMIT $1",
-    )
-    .bind(HALL_CROWNS)
-    .fetch_all(&mut *db)
-    .await?;
     Ok(HallView {
         records: games
             .iter()
             .filter_map(|game| records.remove(game))
-            .collect(),
-        crowns: crowns
-            .into_iter()
-            .map(|(account, name, skin)| HallFigure {
-                account,
-                name,
-                skin,
-            })
             .collect(),
     })
 }

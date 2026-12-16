@@ -6,13 +6,6 @@
 //! the panel of its group (`ServerToClientMessage::Party`), sent when it changed. A game takes
 //! the panel away: it stays out of the way of the round.
 //!
-//! The Game Night of a group (`/night`, `apps/hub/src/network/nights.rs`) comes with the rest: each
-//! member, on a lobby or a game, is sent it (`ServerToClientMessage::GameNight`) when it
-//! changed, and each second while its standings show, their countdown kept here between two
-//! answers of the hub. Inside a night, `/start` in the standings goes to the hub, and Play again
-//! is refused: the next game comes from the night. The crown of the winner of a night shows
-//! before its name in the chat and in the panel of its group.
-//!
 //! The levels of the players connected come with the groups: every player is sent them
 //! (`ServerToClientMessage::PlayerLevels`) when they changed, for their names to show them.
 //! `/profile` asks the hub for the profile of its player, which its client shows
@@ -23,8 +16,7 @@
 //!
 //! `/party` (`Command::Party`) goes to the hub from a thread too, and its lines come back here.
 //! A player whose portal the hub refused because its group's leader alone chooses the game is
-//! told so in its language (`Mods::party_refusals`). A mod starts a Game Night for a player as
-//! its `/night` (`Mods::night_asks`, the lectern of the lobby). The texts are keys of `assets/lang/*.ron`
+//! told so in its language (`Mods::party_refusals`). The texts are keys of `assets/lang/*.ron`
 //! (`party.*`), which the clients translate.
 
 use std::collections::HashMap;
@@ -36,14 +28,13 @@ use bevy::prelude::*;
 use bevy_renet::renet::ClientId;
 use bevy_renet::RenetServer;
 use rustcraft_protocol::api::{
-    HallView, NetworkProfile, NightStage, NightView, PartyCommand, PartyPlace, PartyPlayer,
-    PartyPresenceResponse, PartyText, WorkshopAction, WorkshopView, NIGHT_GAMES,
+    HallView, NetworkProfile, PartyCommand, PartyPlace, PartyPlayer, PartyPresenceResponse,
+    PartyText, WorkshopAction, WorkshopView,
 };
 use rustcraft_protocol::netcode::decode_token;
 use shared::messages::{
-    FigureView, GameNightOption, GameNightRow, GameNightStage, GameNightView, LangText, LooksView,
-    PartyPanelMember, PartyPanelPlace, PartyPanelView, PlayerId, ProfileView,
-    ServerToClientMessage,
+    FigureView, LangText, LooksView, PartyPanelMember, PartyPanelPlace, PartyPanelView, PlayerId,
+    ProfileView, ServerToClientMessage,
 };
 use uuid::Uuid;
 
@@ -56,9 +47,6 @@ use crate::hub::{
 use crate::init::ServerLobby;
 use crate::mods::{HallPlinth, Mods};
 
-/// The glyph of the crown of a Game Night, before the name of its winner in the chat (the accents
-/// font of the client draws it).
-pub const CROWN: &str = "\u{265B}";
 /// How often the server tells the hub who is connected, and learns what they must.
 pub const POLL_EVERY: Duration = Duration::from_secs(2);
 /// How often the lobby asks the hub for the Hall of Records, while it shows one.
@@ -96,10 +84,6 @@ pub struct Parties {
     known: HashMap<Uuid, PartyPlayer>,
     /// The panel each player was last sent; none sent to one never in a group.
     panels: HashMap<ClientId, Option<PartyPanelView>>,
-    /// When the stage of the night of each player in one ends, as the hub last said.
-    deadlines: HashMap<Uuid, Instant>,
-    /// The night each player was last sent; none sent to one never in a night.
-    nights: HashMap<ClientId, Option<GameNightView>>,
     /// The Braise level of each account connected, as the hub last said.
     levels: HashMap<Uuid, u32>,
     /// The levels the clients were last sent (`ServerToClientMessage::PlayerLevels`).
@@ -136,8 +120,6 @@ impl Parties {
             event: Mutex::new(event),
             known: HashMap::new(),
             panels: HashMap::new(),
-            deadlines: HashMap::new(),
-            nights: HashMap::new(),
             levels: HashMap::new(),
             sent_levels: Vec::new(),
             looks: HashMap::new(),
@@ -147,17 +129,6 @@ impl Parties {
             hall_asked: None,
             sent_figures: Vec::new(),
         }
-    }
-
-    /// The stage of the Game Night of the player of `account`, when its group plays one.
-    pub fn night_stage(&self, account: Uuid) -> Option<NightStage> {
-        let player = self.known.get(&account)?;
-        player.night.as_ref().map(|night| night.stage)
-    }
-
-    /// Whether the player of `account` wears the crown of a Game Night.
-    pub fn crowned(&self, account: Uuid) -> bool {
-        self.known.get(&account).is_some_and(|player| player.crown)
     }
 
     /// Asks the hub for the profile of the player of `client`, of `account`, from a thread of
@@ -283,7 +254,6 @@ pub fn panel(player: &PartyPlayer, account: Uuid) -> Option<PartyPanelView> {
                 PartyPlace::Game => PartyPanelPlace::Game,
                 PartyPlace::Offline => PartyPanelPlace::Offline,
             },
-            crown: member.crown,
             level: member.level,
         })
         .collect();
@@ -297,50 +267,6 @@ pub fn panel(player: &PartyPlayer, account: Uuid) -> Option<PartyPanelView> {
         members,
         invited_by,
     })
-}
-
-/// The night `night` as the player of `account` sees it, `seconds` before its stage ends.
-pub fn night_view(night: &NightView, account: Uuid, seconds: u32) -> GameNightView {
-    let key = |game: &str| format!("{game}.name");
-    GameNightView {
-        stage: match night.stage {
-            NightStage::Moving | NightStage::Playing => GameNightStage::Playing,
-            NightStage::Results => GameNightStage::Results,
-            NightStage::Vote => GameNightStage::Vote,
-            NightStage::Finale => GameNightStage::Finale,
-            NightStage::Podium => GameNightStage::Podium,
-        },
-        game: night.game,
-        games: NIGHT_GAMES,
-        multiplier: night.multiplier,
-        rows: night
-            .standings
-            .iter()
-            .take(PANEL_MEMBERS)
-            .map(|score| GameNightRow {
-                name: cut(&score.name),
-                points: score.points,
-                gained: score.gained,
-                color: score.color,
-                you: score.account == account,
-            })
-            .collect(),
-        options: night
-            .options
-            .iter()
-            .map(|option| GameNightOption {
-                game: key(&option.game),
-                votes: option.votes,
-            })
-            .collect(),
-        vote: night.vote,
-        ready: night.ready,
-        players: night.players,
-        seconds,
-        finale: night.finale.as_deref().map(key).unwrap_or_default(),
-        finalists: night.finalists.iter().map(|name| cut(name)).collect(),
-        winner: night.winner.as_deref().map(cut),
-    }
 }
 
 /// The group of each account the hub named in one, as a key the same for all its members:
@@ -418,13 +344,6 @@ pub fn party_system(
                 client,
                 ServerToClientMessage::ModLangChat(lang(text)),
             );
-        }
-    }
-
-    // the Game Nights the mods asked for, as their players' `/night`
-    for client in std::mem::take(&mut mods.night_asks) {
-        if let Some(account) = lobby.players.get(&client).and_then(|player| player.account) {
-            parties.command(client, account, PartyCommand::Night);
         }
     }
 
@@ -534,7 +453,6 @@ pub fn party_system(
                 changed = true;
                 // those the hub did not name are in no group and invited to none
                 parties.known.clear();
-                parties.deadlines.clear();
                 if let Some(world_map) = world_map.as_deref_mut() {
                     world_map.parties = party_keys(&answer).into_iter().collect();
                 }
@@ -557,12 +475,6 @@ pub fn party_system(
                     if let Some(address) = &player.transfer {
                         follow(&mut transfers, client, address);
                     }
-                    if let Some(night) = &player.night {
-                        let left = Duration::from_secs(u64::from(night.seconds));
-                        parties
-                            .deadlines
-                            .insert(player.account, Instant::now() + left);
-                    }
                     parties.known.insert(player.account, player);
                 }
                 parties.levels = answer
@@ -579,7 +491,6 @@ pub fn party_system(
         }
     }
 
-    send_nights(parties, &clients, &mut server);
     send_levels(
         parties,
         &clients,
@@ -692,32 +603,6 @@ fn send_figures(
     parties.sent_figures = figures;
 }
 
-/// Sends each player its night when it changed: its countdown each second.
-fn send_nights(parties: &mut Parties, clients: &HashMap<Uuid, ClientId>, server: &mut RenetServer) {
-    parties
-        .nights
-        .retain(|client, _| clients.values().any(|known| known == client));
-    let now = Instant::now();
-    for (&account, &client) in clients {
-        let wanted = parties
-            .known
-            .get(&account)
-            .and_then(|player| player.night.as_ref())
-            .map(|night| {
-                let seconds = parties.deadlines.get(&account).map_or(0, |deadline| {
-                    deadline.saturating_duration_since(now).as_secs_f32().ceil() as u32
-                });
-                night_view(night, account, seconds)
-            });
-        let last = parties.nights.get(&client);
-        if last.map_or(wanted.is_none(), |last| *last == wanted) {
-            continue;
-        }
-        parties.nights.insert(client, wanted.clone());
-        server.send_game_message(client, ServerToClientMessage::GameNight(wanted));
-    }
-}
-
 /// Sends the player of `client` where its leader took the group, with the hub's connect token.
 fn follow(
     transfers: &mut PendingTransfers,
@@ -759,7 +644,6 @@ mod tests {
             name: name.to_string(),
             leader,
             place,
-            crown: n == 1,
             level: 1,
         }
     }
@@ -772,8 +656,6 @@ mod tests {
             invited_by: vec![],
             notices: vec![],
             transfer: None,
-            night: None,
-            crown: false,
         };
         let group = |members: &[u128]| PartyView {
             members: members
@@ -823,8 +705,6 @@ mod tests {
             invited_by: vec![],
             notices: vec![],
             transfer: None,
-            night: None,
-            crown: false,
         };
         assert_eq!(panel(&alone, Uuid::from_u128(2)), None);
         let invited = PartyPlayer {
@@ -855,7 +735,6 @@ mod tests {
                     leader: true,
                     you: false,
                     place: PartyPanelPlace::Game,
-                    crown: true,
                     level: 1,
                 },
                 PartyPanelMember {
@@ -863,7 +742,6 @@ mod tests {
                     leader: false,
                     you: true,
                     place: PartyPanelPlace::Lobby,
-                    crown: false,
                     level: 1,
                 },
                 PartyPanelMember {
@@ -871,77 +749,9 @@ mod tests {
                     leader: false,
                     you: false,
                     place: PartyPanelPlace::Offline,
-                    crown: false,
                     level: 1,
                 },
             ]
-        );
-    }
-
-    #[test]
-    fn a_night_shows_its_standings_in_colour_and_its_games_as_keys() {
-        use rustcraft_protocol::api::{NightOption, NightScore};
-        let score = |n: u128, name: &str, points, color| NightScore {
-            account: Uuid::from_u128(n),
-            name: name.to_string(),
-            points,
-            gained: 50,
-            color,
-        };
-        let night = NightView {
-            stage: NightStage::Vote,
-            game: 2,
-            current: None,
-            multiplier: 150,
-            standings: vec![
-                score(2, "Blair", 250, 0x5FE1FF),
-                score(1, "Alex", 200, 0xFF6A1A),
-            ],
-            options: vec![NightOption {
-                game: "wall".to_string(),
-                votes: 1,
-            }],
-            vote: Some(1),
-            ready: false,
-            players: 2,
-            seconds: 25,
-            finale: None,
-            finalists: vec![],
-            winner: None,
-        };
-        let view = night_view(&night, Uuid::from_u128(1), 24);
-        assert_eq!(view.stage, GameNightStage::Vote);
-        assert_eq!((view.game, view.games, view.multiplier), (2, 5, 150));
-        assert_eq!(view.seconds, 24);
-        assert_eq!(
-            view.rows,
-            [
-                GameNightRow {
-                    name: "Blair".to_string(),
-                    points: 250,
-                    gained: 50,
-                    color: 0x5FE1FF,
-                    you: false,
-                },
-                GameNightRow {
-                    name: "Alex".to_string(),
-                    points: 200,
-                    gained: 50,
-                    color: 0xFF6A1A,
-                    you: true,
-                },
-            ]
-        );
-        assert_eq!(view.options[0].game, "wall.name");
-        assert_eq!(view.finale, "");
-        // the group on its way to a game shows as playing it
-        let moving = NightView {
-            stage: NightStage::Moving,
-            ..night
-        };
-        assert_eq!(
-            night_view(&moving, Uuid::from_u128(1), 0).stage,
-            GameNightStage::Playing
         );
     }
 }

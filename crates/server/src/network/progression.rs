@@ -15,7 +15,7 @@ use shared::messages::{
 };
 use shared::players::skin::{PlayerSkin, BUILT_IN_SKINS};
 
-use crate::mods::{HallPlinth, HallSlot};
+use crate::mods::HallPlinth;
 
 /// The progression of a round as its results show it.
 pub fn progress_view(progress: &RoundProgress) -> RoundProgressView {
@@ -38,7 +38,6 @@ pub fn profile_view(name: &str, profile: &NetworkProfile) -> ProfileView {
         shards: profile.coins,
         played: profile.played,
         wins: profile.wins,
-        crown: profile.crown,
         games: profile
             .games
             .iter()
@@ -90,7 +89,7 @@ fn rival_view(rival: &Rival) -> RivalView {
 }
 
 /// The statues of the Hall of Records on `plinths`, as the hub told it: a plinth whose game has
-/// no record, or whose crown no one wears, stays bare.
+/// no record stays bare.
 pub fn figures(plinths: &[HallPlinth], hall: &HallView) -> Vec<FigureView> {
     let figure = |plinth: &HallPlinth, holder: &HallFigure, holds: FigureHolds| FigureView {
         at: plinth.at,
@@ -106,19 +105,13 @@ pub fn figures(plinths: &[HallPlinth], hall: &HallView) -> Vec<FigureView> {
     };
     plinths
         .iter()
-        .filter_map(|plinth| match &plinth.slot {
-            HallSlot::Record(game) => {
-                let record = hall.records.iter().find(|record| &record.game == game)?;
-                let holds = FigureHolds::Record {
-                    game: game.clone(),
-                    record: record_view(record.value),
-                };
-                Some(figure(plinth, &record.holder, holds))
-            }
-            HallSlot::Crown(rank) => {
-                let holder = hall.crowns.get(usize::try_from(*rank).ok()?)?;
-                Some(figure(plinth, holder, FigureHolds::Crown))
-            }
+        .filter_map(|plinth| {
+            let record = hall.records.iter().find(|record| record.game == plinth.game)?;
+            let holds = FigureHolds::Record {
+                game: plinth.game.clone(),
+                record: record_view(record.value),
+            };
+            Some(figure(plinth, &record.holder, holds))
         })
         .collect()
 }

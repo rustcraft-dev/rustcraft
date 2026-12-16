@@ -51,8 +51,8 @@
 		const ok = await ask({
 			title: on ? `Turn ${game.name} on?` : `Turn ${game.name} off?`,
 			description: on
-				? 'The queue takes players to it again, and Game Nights may pick it. This publishes a new version of the configuration at once.'
-				: `The queue stops taking players to it, and Game Nights leave it out. ${game.instances > 0 ? `Its ${plural(game.instances, 'instance')} running finish their rounds as usual. ` : ''}This publishes a new version of the configuration at once${config.draft ? ', and turns it off in the draft too' : ''}.`,
+				? 'The queue takes players to it again. This publishes a new version of the configuration at once.'
+				: `The queue stops taking players to it. ${game.instances > 0 ? `Its ${plural(game.instances, 'instance')} running finish their rounds as usual. ` : ''}This publishes a new version of the configuration at once${config.draft ? ', and turns it off in the draft too' : ''}.`,
 			confirmLabel: on ? 'Turn on' : 'Turn off',
 			destructive: !on,
 			run: () => networkApi.setEnabled(game.id, on)

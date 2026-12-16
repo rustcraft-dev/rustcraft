@@ -1,6 +1,5 @@
 //! The profile of the player on the official network (`ServerToClientMessage::Profile`): its
-//! Braise level and experience, its shards, its rounds and wins, the crown of a Game Night, the
-//! title it wears, its records by game and its rivals. The key of
+//! Braise level and experience, its shards, its rounds and wins, the title it wears, its records by game and its rivals. The key of
 //! `GameAction::OpenProfile` (J) asks the server for it (`/profile`, which the chat takes too),
 //! and the answer opens the screen; the key, Escape or Back close it.
 //!
@@ -30,7 +29,6 @@ use crate::ui::hud::round_intro::{EMBER, FROST, GOLD};
 use crate::ui::hud::waiting_room::with_escape;
 use crate::ui::hud::waiting_room::WaitingRoomCommand;
 use crate::ui::hud::{UIMode, UiDialog};
-use crate::ui::menus::game_night::CROWN;
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::focus::{keep_focus_inside, release_focus};
@@ -285,11 +283,6 @@ fn spawn_profile(commands: &mut Commands, assets: &AssetServer, view: &ProfileVi
             ChildOf(root),
         ))
         .id();
-    let title = if view.crown {
-        format!("{CROWN} {}", view.name)
-    } else {
-        view.name.clone()
-    };
     commands.spawn((
         Node {
             justify_content: JustifyContent::SpaceBetween,
@@ -298,12 +291,7 @@ fn spawn_profile(commands: &mut Commands, assets: &AssetServer, view: &ProfileVi
         },
         ChildOf(panel),
         children![
-            text(
-                title,
-                theme::font_xl(),
-                if view.crown { GOLD } else { theme::text() },
-                &font
-            ),
+            text(view.name.clone(), theme::font_xl(), theme::text(), &font),
             text(tr(PROFILE_TITLE), theme::font_m(), theme::muted(), &font),
         ],
     ));
@@ -454,7 +442,7 @@ fn spawn_cell(
     ));
 }
 
-/// The level and its bar, the shards, the rounds, the crown and the title worn.
+/// The level and its bar, the shards, the rounds and the title worn.
 fn spawn_overview(commands: &mut Commands, panel: Entity, view: &ProfileView, font: &Handle<Font>) {
     let level = LevelProgress::of(view.xp);
     commands.spawn((
@@ -491,7 +479,7 @@ fn spawn_overview(commands: &mut Commands, panel: Entity, view: &ProfileView, fo
             ChildOf(panel),
         ))
         .insert(ProgressBar(level.fraction()));
-    // the shards, the rounds and the crown, side by side
+    // the shards and the rounds, side by side
     let cells = commands
         .spawn((
             Node {
@@ -520,9 +508,6 @@ fn spawn_overview(commands: &mut Commands, panel: Entity, view: &ProfileView, fo
         theme::text(),
         font,
     );
-    if view.crown {
-        spawn_cell(commands, cells, tr("profile.crown"), CROWN, GOLD, font);
-    }
     // the title worn, from the Workshop
     if let Some(title) = view.looks.title.as_deref() {
         spawn_cell(
@@ -691,7 +676,7 @@ fn close_profile(
 pub(crate) mod tests {
     use super::*;
 
-    /// A player at level 7 who won a Game Night and wears a title.
+    /// A player at level 7 who wears a title.
     pub(crate) fn profile() -> ProfileView {
         ProfileView {
             name: "Camille".to_string(),
@@ -699,7 +684,6 @@ pub(crate) mod tests {
             shards: 245,
             played: 42,
             wins: 13,
-            crown: true,
             games: vec![
                 GameBestView {
                     game: "course".to_string(),

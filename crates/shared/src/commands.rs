@@ -696,7 +696,6 @@ impl CommandSyntax {
             ("kill", word) if VICTIMS.contains(&word) => &[Arg::Optional(&Arg::Amount("radius"))],
             ("kill", id) if id.parse::<MobId>().is_ok() => &[Arg::Optional(&Arg::Word(&["tame"]))],
             ("locate", place) if place != "biome" => &[],
-            ("night" | "soiree", "stop") => &[],
             ("orders", "list") => &[],
             ("party", "leave" | "list") => &[],
             ("party", "accept") => &[Arg::Optional(&Arg::Inviter)],
@@ -849,7 +848,7 @@ fn values_at(
 }
 
 /// Every command, by name. On a dedicated server, every one but `/list`, `/orders`, `/report`,
-/// `/party`, `/night`, `/soiree`, `/profile` and `/workshop` is an operator's
+/// `/party`, `/profile` and `/workshop` is an operator's
 /// (`server::network::commands::refusal`).
 pub const COMMANDS: &[CommandSyntax] = &[
     CommandSyntax {
@@ -1017,10 +1016,6 @@ pub const COMMANDS: &[CommandSyntax] = &[
         args: &[],
     },
     CommandSyntax {
-        name: "night",
-        args: &[Arg::Word(&["vote", "stop"]), Arg::Number],
-    },
-    CommandSyntax {
         name: "op",
         args: &[Arg::Player],
     },
@@ -1098,10 +1093,6 @@ pub const COMMANDS: &[CommandSyntax] = &[
             Arg::Coordinate("z"),
             Arg::Material,
         ],
-    },
-    CommandSyntax {
-        name: "soiree",
-        args: &[Arg::Word(&["vote", "stop"]), Arg::Number],
     },
     CommandSyntax {
         name: "sound",

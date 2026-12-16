@@ -287,7 +287,7 @@ fn stat_name_is_valid(name: &str) -> bool {
 type StatsRow = (String, i32, i32, Option<i64>, Option<i64>);
 
 /// The coins, wins, records and progression of `account` on the network of `catalogue`: its
-/// experience and its crown. All zero before its first round.
+/// experience. All zero before its first round.
 pub async fn profile(
     db: &PgPool,
     catalogue: &Catalogue,
@@ -296,12 +296,6 @@ pub async fn profile(
     let games: Vec<String> = catalogue.games.iter().map(|game| game.id.clone()).collect();
     let games = &games[..];
     let mut conn = db.acquire().await?;
-    let crown: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM network_crowns WHERE account_id = $1 AND expires_at > now())",
-    )
-    .bind(account)
-    .fetch_one(&mut *conn)
-    .await?;
     let looks = workshop::looks(&mut conn, &[account])
         .await?
         .remove(&account)
@@ -315,7 +309,6 @@ pub async fn profile(
     .await?;
     let Some((coins, played, wins, xp)) = totals else {
         return Ok(NetworkProfile {
-            crown,
             looks,
             ..NetworkProfile::default()
         });
@@ -349,7 +342,6 @@ pub async fn profile(
             })
             .collect(),
         xp: u64::try_from(xp).unwrap_or(0),
-        crown,
         cosmetics,
         looks,
         rivals,

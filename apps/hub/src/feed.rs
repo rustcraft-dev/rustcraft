@@ -1,6 +1,6 @@
 //! The feed of the network on the web admin's Pulse (`admin_feed`): a line for what happened
-//! worth telling, written where it happens (a new record in the Hall, the end of a Game Night, a
-//! new peak of players of the day), kept [`FEED_DAYS`] days. The live watch
+//! worth telling, written where it happens (a new record in the Hall, a new peak of players of
+//! the day), kept [`FEED_DAYS`] days. The live watch
 //! (`crate::live::Watch`) sees a new line and tells the admin's pages.
 
 use serde::Serialize;
@@ -19,7 +19,7 @@ pub struct FeedItem {
     pub id: i64,
     /// Unix seconds.
     pub at: i64,
-    /// `record`, `night` or `peak`.
+    /// `record` or `peak` (`night` in the lines of before, the end of a Game Night).
     pub kind: String,
     pub text: String,
     pub data: Value,

@@ -257,6 +257,7 @@ pub fn role(message: &ServerToClientMessage) -> Role {
         | M::SystemChat(_)
         | M::RetiredPlayerUpdate
         | M::RetiredDepthReached
+        | M::RetiredGameNight
         | M::Dismissed(_)
         | M::Transfer { .. }
         | M::TradeUpdate(_)
@@ -287,7 +288,6 @@ pub fn role(message: &ServerToClientMessage) -> Role {
         | M::RoundResults(_)
         | M::RoundSeries(_)
         | M::Party(_)
-        | M::GameNight(_)
         | M::PlayerLevels(_)
         | M::Profile(_)
         | M::Workshop(_)

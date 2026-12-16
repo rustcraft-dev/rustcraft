@@ -27,7 +27,7 @@ use super::runtime::rustcraft::modapi::{
     terrain, types, world,
 };
 use super::runtime::{HostState, Outgoing, SharedImports};
-use super::{HallPlinth, HallSlot};
+use super::HallPlinth;
 use crate::world::data::ServerWorldMap;
 use rustcraft_protocol::api::{is_course_id, is_game_id, GameResult, NetworkPhase, RESULT_STATS};
 use shared::messages::{
@@ -2756,14 +2756,6 @@ impl network::Host for HostState {
         handle.load_ghost(&self.pack, course, account)
     }
 
-    fn start_night(&mut self, player: PlayerId) -> Result<(), String> {
-        self.require(NETWORK)?;
-        self.network()?;
-        self.account_of(player)?;
-        self.outbox.push(Outgoing::StartNight { player });
-        Ok(())
-    }
-
     fn open_screen(&mut self, player: PlayerId, screen: String) -> Result<(), String> {
         self.require(NETWORK)?;
         self.network()?;
@@ -2792,9 +2784,8 @@ impl network::Host for HostState {
                 Ok(HallPlinth {
                     at,
                     yaw: plinth.yaw.to_radians().rem_euclid(std::f32::consts::TAU),
-                    slot: match plinth.slot {
-                        network::HallSlot::GameRecord(game) => HallSlot::Record(game),
-                        network::HallSlot::Crown(rank) => HallSlot::Crown(rank),
+                    game: match plinth.slot {
+                        network::HallSlot::GameRecord(game) => game,
                     },
                 })
             })

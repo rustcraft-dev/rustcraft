@@ -18,7 +18,7 @@
 //! `ghost-play`, `ghost-stop` and `ghost-forget` call those of the ghosts, `ghost-save` and
 //! `ghost-load` those of the network that keep them, whose answers `/probe events` lists.
 //! A right click on a sheep goes to its `use_mob`, which `/probe events` lists; `time` sets the
-//! time of day, and `night` starts a Game Night.
+//! time of day.
 //! `bossbar` shows a boss bar to the caller, and `map-place` places a saved map of the pack.
 //! `spectate` tells the caller it watches, its camera free to follow the players named, and
 //! `shot` plays it a shot of the camera.
@@ -49,7 +49,7 @@ const USAGE: &str = "/probe count | version | set <x> <y> <z> <block> | fill <dx
                      record-start | record-stop | ghost-info <id> | ghost-near <id> <x> <y> <z> | \
                      ghost-play <id> <start> <color> <viewer>... | ghost-stop <id> | \
                      ghost-forget <id> | ghost-save <id> <course> <ms> | \
-                     ghost-load <course> [me] | time <tick> | night | bossbar <fraction> <colour> | \
+                     ghost-load <course> [me] | time <tick> | bossbar <fraction> <colour> | \
                      bossbar - | map-place <name> <x> <y> <z> | summon <x> <y> <z> | \
                      shop - | shop <command> <tabs> <offers> | shop-update <command> <tabs> <offers> | \
                      enchant <item> <level> | \
@@ -753,9 +753,8 @@ impl<const VERSION: u32> Gameplay for Probe<VERSION> {
             }
             ["profile"] => network::profile(player).map(|()| "ok".to_owned()),
             ["games"] => network::games().map(|()| "ok".to_owned()),
-            ["night"] => network::start_night(player).map(|()| "ok".to_owned()),
             ["screen", screen] => network::open_screen(player, screen).map(|()| "ok".to_owned()),
-            // a Hall of the record of The Maze, of Collapse and of the last crowned, or of none
+            // a Hall of the record of The Maze and of Collapse, or of none
             ["hall"] => {
                 let plinth = |x: f32, yaw: f32, slot: network::HallSlot| network::Plinth {
                     at: Vec3 { x, y: 65.0, z: 0.5 },
@@ -769,7 +768,6 @@ impl<const VERSION: u32> Gameplay for Probe<VERSION> {
                         network::HallSlot::GameRecord("course".to_owned()),
                     ),
                     plinth(2.5, 0.0, network::HallSlot::GameRecord("floor".to_owned())),
-                    plinth(4.5, 0.0, network::HallSlot::Crown(0)),
                 ];
                 network::set_hall(&plinths).map(|()| "ok".to_owned())
             }

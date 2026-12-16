@@ -92,8 +92,6 @@ export interface PlayerFile {
 		coins: number;
 		played: number;
 		wins: number;
-		nights_played: number;
-		nights_won: number;
 		cosmetics: string[];
 		/** What it wears, by kind. */
 		looks: Partial<Record<'trail' | 'aura' | 'title', string>>;

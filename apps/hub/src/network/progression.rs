@@ -4,8 +4,7 @@
 //! shards of the rounds buy only looks.
 //!
 //! A round ([`credit_round`]) gives experience for taking part, for its placement among several
-//! players, for a finish and for a win ([`round_xp`]). A Game Night ([`credit_night`]) gives its
-//! own when its podium shows.
+//! players, for a finish and for a win ([`round_xp`]).
 
 use std::collections::HashMap;
 
@@ -19,9 +18,6 @@ pub const PARTICIPATION_XP: u32 = 20;
 pub const PLACEMENT_XP: u32 = 20;
 pub const FINISH_XP: u32 = 10;
 pub const WIN_XP: u32 = 30;
-/// The experience of a Game Night for each player of its standings, and the more of its winner.
-pub const NIGHT_XP: u32 = 75;
-pub const NIGHT_WIN_XP: u32 = 75;
 
 /// The experience of `lines`, all together.
 fn total_xp(lines: &[XpLine]) -> u32 {
@@ -95,43 +91,6 @@ pub async fn credit_round(
                 xp_lines,
             },
         );
-    }
-    Ok(gains)
-}
-
-/// What a Game Night gave one of its players.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct NightGain {
-    pub account: Uuid,
-    pub xp: u32,
-}
-
-/// Counts the Game Night of `players` whose podium shows, won by `winner`: each played it, and
-/// gets [`NIGHT_XP`] (and its winner [`NIGHT_WIN_XP`] more).
-pub async fn credit_night(
-    db: &mut PgConnection,
-    players: &[Uuid],
-    winner: Option<Uuid>,
-) -> Result<Vec<NightGain>, sqlx::Error> {
-    let mut gains = Vec::new();
-    for &account in players {
-        let won = winner == Some(account);
-        let xp = NIGHT_XP + if won { NIGHT_WIN_XP } else { 0 };
-        sqlx::query(
-            "INSERT INTO network_profiles (account_id, xp, nights_played, nights_won) \
-             VALUES ($1, $2, 1, $3::int) \
-             ON CONFLICT (account_id) DO UPDATE SET \
-                 xp = network_profiles.xp + EXCLUDED.xp, \
-                 nights_played = network_profiles.nights_played + 1, \
-                 nights_won = network_profiles.nights_won + EXCLUDED.nights_won, \
-                 updated_at = now()",
-        )
-        .bind(account)
-        .bind(i64::from(xp))
-        .bind(won)
-        .execute(&mut *db)
-        .await?;
-        gains.push(NightGain { account, xp });
     }
     Ok(gains)
 }

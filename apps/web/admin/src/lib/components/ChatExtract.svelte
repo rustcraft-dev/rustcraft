@@ -32,7 +32,7 @@
 		}
 	}
 
-	/** The author without the crown a Game Night's winner wears before its name. */
+	/** The author without what comes before its name (the crown of a Game Night, in old chats). */
 	function isReported(author: string): boolean {
 		const name = author.split(' ').at(-1) ?? author;
 		return name.toLowerCase() === reported.toLowerCase();

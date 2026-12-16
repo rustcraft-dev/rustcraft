@@ -199,10 +199,6 @@ pub(crate) enum Outgoing {
         player: PlayerId,
         view: Option<shared::messages::RoundSeriesView>,
     },
-    /// A Game Night for the group of a player, as its `/night` (`super::Mods::night_asks`).
-    StartNight {
-        player: PlayerId,
-    },
     /// The bar of a boss of a player, likewise.
     BossBar {
         player: PlayerId,

@@ -391,7 +391,7 @@ pub mod network {
     pub use crate::api::network::{
         bench, games, habitants_policy, instance, load_ghost, open_screen, profile, queue, report,
         report_habitants, report_stats, save_ghost, set_hall, set_phase, set_phase_max,
-        start_night, to_lobby, Credit, GameInfo, GameResult, GameStats, HabitantPolicy, HallSlot,
+        to_lobby, Credit, GameInfo, GameResult, GameStats, HabitantPolicy, HallSlot,
         InstanceKind, LoadedGhost, NetworkProfile, Phase, Plinth, QueueOutcome, RoundStat,
         SavedGhost,
     };

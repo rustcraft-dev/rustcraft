@@ -24,7 +24,7 @@ pub const LINES: usize = 40;
 pub(super) struct Line {
     /// Unix seconds.
     at: i64,
-    /// `record`, `night`, `peak` (the feed); `lobby_woke`, `realm_started`, `realm_stopped`,
+    /// `record`, `peak` (the feed; `night` in its lines of before); `lobby_woke`, `realm_started`, `realm_stopped`,
     /// `realm_failed`,
     /// `deployed`, `deploy_failed`, `invite_open`, `invites_over`.
     kind: String,

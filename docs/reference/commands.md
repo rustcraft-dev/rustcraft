@@ -36,7 +36,6 @@ In a usage, `<a|b>` is one of these words, `<name>` a value to type, and `[reaso
 | `/list` | `/list` | every player |
 | `/locate` | `/locate <biome\|village\|ruin\|crypt\|sanctuary\|temple\|fortress\|sunken_city\|shipwreck\|lush_caves\|crystal_caves\|basalt_galleries\|limestone_halls\|glowworm_grottoes> <biome>` | operators |
 | `/modules` | `/modules` | operators |
-| `/night` | `/night <vote\|stop> <number>` | every player |
 | `/op` | `/op <player>` | operators |
 | `/orders` | `/orders <list\|take\|drop> <number>` | every player |
 | `/packs` | `/packs` | operators |
@@ -51,7 +50,6 @@ In a usage, `<a|b>` is one of these words, `<name>` a value to type, and `[reaso
 | `/savemap` | `/savemap <name> <x1> <y1> <z1> <x2> <y2> <z2>` | operators |
 | `/seed` | `/seed` | operators |
 | `/setblock` | `/setblock <x> <y> <z> <block>` | operators |
-| `/soiree` | `/soiree <vote\|stop> <number>` | every player |
 | `/sound` | `/sound <name> [volume]` | operators |
 | `/spawnpoint` | `/spawnpoint [x] [y] [z]` | operators |
 | `/spectator` | `/spectator` | operators |

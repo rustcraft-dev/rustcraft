@@ -511,6 +511,7 @@ pub fn update_world_from_network(
             // no server of this protocol sends it
             | ServerToClientMessage::RetiredPlayerUpdate
             | ServerToClientMessage::RetiredDepthReached
+            | ServerToClientMessage::RetiredGameNight
             | ServerToClientMessage::Dismissed(_)
             | ServerToClientMessage::Transfer { .. }
             | ServerToClientMessage::AuthChallenge { .. } => {}
@@ -683,9 +684,6 @@ pub fn update_world_from_network(
             }
             ServerToClientMessage::RoundResults(results) => {
                 commands.insert_resource(RoundResults(results));
-            }
-            ServerToClientMessage::GameNight(night) => {
-                commands.insert_resource(crate::ui::menus::game_night::GameNight(night));
             }
             ServerToClientMessage::GhostStart(view) => {
                 commands.queue(move |world: &mut World| {

@@ -56,7 +56,7 @@ const MOST_HOURS: f32 = 240.0;
 /// answered by the agent bridge, which refuses it but to the host of a solo world and to the
 /// friends the host gave a right (`agent::friends`).
 pub const OPEN_COMMANDS: &[&str] = &[
-    "list", "sign", "orders", "report", "party", "night", "soiree", "profile", "workshop", "claude",
+    "list", "sign", "orders", "report", "party", "profile", "workshop", "claude",
 ];
 
 #[derive(Debug, PartialEq)]
@@ -125,10 +125,6 @@ pub enum Command {
     /// on a server of the official network, the player's group, which the hub keeps
     /// (`network::party`), a command of every player.
     Party(PartyCommand),
-    /// `/night` (or `/soiree`) starts a Game Night for the player's group, `/night vote <n>`
-    /// votes for the next game, `/night stop` ends it: on a server of the official network, the
-    /// hub keeps it (`network::party`), a command of every player.
-    Night(PartyCommand),
     /// `/profile`: on a server of the official network, the player's progression, which the hub
     /// keeps, opens on its screen (`network::party`), a command of every player.
     Profile,
@@ -566,15 +562,6 @@ pub fn parse_command(line: &str) -> Result<Command, String> {
             .map(|kind| Command::Workshop(WorkshopAction::Unequip { kind }))
             .ok_or_else(|| usage("workshop")),
         ["workshop", ..] => Err(usage("workshop")),
-        ["night" | "soiree"] => Ok(Command::Night(PartyCommand::Night)),
-        ["night" | "soiree", "stop"] => Ok(Command::Night(PartyCommand::NightStop)),
-        ["night" | "soiree", "vote", choice] => choice
-            .parse::<u8>()
-            .ok()
-            .filter(|choice| *choice >= 1)
-            .map(|choice| Command::Night(PartyCommand::NightVote { choice }))
-            .ok_or_else(|| usage("night")),
-        ["night" | "soiree", ..] => Err(usage("night")),
         ["reload"] => Ok(Command::Reload),
         ["reload", ..] => Err(usage("reload")),
         ["packs"] => Ok(Command::Packs),
@@ -722,7 +709,6 @@ pub fn run_command(
         | Command::Transfer { .. }
         | Command::Report { .. }
         | Command::Party(_)
-        | Command::Night(_)
         | Command::Profile
         | Command::SaveMap { .. }
         | Command::Giant { .. }
@@ -1172,16 +1158,11 @@ mod tests {
                         .args
                         .iter()
                         .all(|arg| matches!(arg, shared::commands::Arg::Optional(_)))
-                        || ["orders", "party", "workshop", "night", "soiree", "claude"]
-                            .contains(&command.name),
+                        || ["orders", "party", "workshop", "claude"].contains(&command.name),
                     "/{} runs without its arguments",
                     command.name
                 ),
-                Err(answer) => {
-                    // `/soiree` is `/night` under another name
-                    let shown = shown.replace("/soiree", "/night");
-                    assert_eq!(answer, shown, "/{}", command.name);
-                }
+                Err(answer) => assert_eq!(answer, shown, "/{}", command.name),
             }
         }
         for name in OPEN_COMMANDS.iter().filter(|name| **name != "sign") {
@@ -1594,8 +1575,6 @@ mod tests {
                         | "orders"
                         | "report"
                         | "party"
-                        | "night"
-                        | "soiree"
                         | "profile"
                         | "workshop"
                         // refused by the agent bridge but to the host and their friends
@@ -1720,23 +1699,6 @@ mod tests {
             assert_eq!(party(wrong), Err(usage("party")), "{wrong}");
         }
         assert_eq!(refusal("party", true, false), None);
-    }
-
-    #[test]
-    fn night_starts_votes_and_stops_in_english_and_in_french() {
-        for name in ["night", "soiree"] {
-            let night = |rest: &str| parse_command(&format!("{name}{rest}"));
-            assert_eq!(night(""), Ok(Command::Night(PartyCommand::Night)));
-            assert_eq!(night(" stop"), Ok(Command::Night(PartyCommand::NightStop)));
-            assert_eq!(
-                night(" vote 2"),
-                Ok(Command::Night(PartyCommand::NightVote { choice: 2 }))
-            );
-            for wrong in [" vote", " vote 0", " vote x", " go"] {
-                assert_eq!(night(wrong), Err(usage("night")), "{wrong}");
-            }
-            assert_eq!(refusal(name, true, false), None);
-        }
     }
 
     #[test]

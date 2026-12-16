@@ -658,13 +658,6 @@
 							<Stat tile={false} size="sm" label="Coins" value={profile.coins} note="the Workshop's shards" />
 							<Stat tile={false} size="sm" label="Rounds" value={profile.played} />
 							<Stat tile={false} size="sm" label="Wins" value={profile.wins} />
-							<Stat
-								tile={false}
-								size="sm"
-								label="Game Nights"
-								value={profile.nights_played}
-								note="{profile.nights_won} won"
-							/>
 						</div>
 						<p class="muted">
 							Wears {#if Object.keys(profile.looks).length === 0}nothing special{:else}<span class="ids"

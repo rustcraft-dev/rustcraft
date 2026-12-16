@@ -18,7 +18,6 @@ fn member(name: &str, leader: bool, you: bool, place: PartyPanelPlace) -> PartyP
         leader,
         you,
         place,
-        crown: false,
         level: 1,
     }
 }

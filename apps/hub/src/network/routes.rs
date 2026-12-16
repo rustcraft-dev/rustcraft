@@ -20,7 +20,7 @@ use rustcraft_protocol::{
 };
 use uuid::Uuid;
 
-use super::{ghosts, hall, moderation, nights, parties, profiles, workshop};
+use super::{ghosts, hall, moderation, parties, profiles, workshop};
 use crate::{
     error::AppError,
     live::Topic,
@@ -211,14 +211,6 @@ async fn results(
 ) -> Result<Json<ResultsResponse>, AppError> {
     let game = caller.game()?;
     let credited = profiles::report(&state, caller.id, game, &caller.run, &request).await?;
-    // the points of the Game Nights played there; the coins are credited whatever comes of them
-    if let Err(err) = nights::results(&state, caller.id, game, &request.results).await {
-        tracing::warn!(
-            "Could not score the Game Nights of {}: {}",
-            caller.id,
-            err.message
-        );
-    }
     Ok(Json(credited))
 }
 
@@ -284,12 +276,11 @@ async fn habitants(
 /// A player of a server of the network runs `/party`.
 async fn party_command(
     State(state): State<AppState>,
-    caller: Caller,
+    _caller: Caller,
     ApiJson(request): ApiJson<PartyCommandRequest>,
 ) -> Result<Json<PartyCommandResponse>, AppError> {
-    let in_lobby = caller.kind == RealmKind::Lobby;
     Ok(Json(
-        parties::command(&state, request.account, in_lobby, &request.command).await?,
+        parties::command(&state, request.account, &request.command).await?,
     ))
 }
 
@@ -305,7 +296,7 @@ async fn workshop(
     ))
 }
 
-/// The Hall of Records: the record of each game of the catalogue, and the crowned.
+/// The Hall of Records: the record of each game of the catalogue.
 async fn hall_of_records(
     State(state): State<AppState>,
     _caller: Caller,

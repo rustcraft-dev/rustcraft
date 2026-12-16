@@ -364,8 +364,8 @@ fn snapshot_the_workshop() {
     h.snapshot("workshop_worn");
 }
 
-/// The Hall of Records of the hub: the statues of the record holders on their plinths and the
-/// crowned at the end of the aisle, seen from its entrance, then the Carnet des rivalités its
+/// The Hall of Records of the hub: the statues of the record holders on their plinths, seen
+/// from its entrance, then the Carnet des rivalités its
 /// Archivist opens. The lobby runs off the network here: the statues and the profile are given
 /// to the client as the server would send them. Saved with `UI_SNAPSHOTS=1`, as `hall_*`.
 #[test]
@@ -400,7 +400,7 @@ fn snapshot_the_hall() {
     camera.angle_x = FRAC_PI_2;
     camera.angle_y = -0.08;
 
-    // the plinths of the lobby (`common::hall_plinths`): two rows of five records, the crowned
+    // the plinths of the lobby (`common::hall_plinths`): two rows of five records
     let holders: [(&str, &str, &str, RecordView); 10] = [
         ("Miner", "Camille", "floor", RecordView::Score(48)),
         ("Sailor", "Audran", "course", RecordView::Time(61_300)),
@@ -413,7 +413,7 @@ fn snapshot_the_hall() {
         ("Smith", "Camille", "bedwars", RecordView::Wins(9)),
         ("Gardener", "Bea", "skyblock", RecordView::Score(23)),
     ];
-    let mut figures: Vec<_> = holders
+    let figures: Vec<_> = holders
         .into_iter()
         .enumerate()
         .map(|(i, (skin, name, game, record))| {
@@ -435,13 +435,6 @@ fn snapshot_the_hall() {
             }
         })
         .collect();
-    figures.push(FigureView {
-        at: Vec3::new(-30.5, 66.0, 0.5),
-        yaw: 3.0 * FRAC_PI_2,
-        skin: PlayerSkin::BuiltIn("Gardener".into()),
-        name: "Audran".into(),
-        holds: FigureHolds::Crown,
-    });
     h.world_mut().insert_resource(Figures(figures));
     h.frames(120);
     h.snapshot("hall_statues");

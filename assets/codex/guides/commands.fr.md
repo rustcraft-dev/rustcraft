@@ -5,7 +5,7 @@ Les commandes se tapent dans le chat : appuie sur **T**, ou sur **/** pour ouvr
 ## Qui peut les utiliser
 
 - **En solo**, tu peux lancer toutes les commandes.
-- **Sur un serveur**, */list*, */report*, */orders* et les commandes du serveur officiel (*/party*, */night*, */profile*, */workshop*) sont ouvertes à tous. Toutes les autres commandes, y compris celles ajoutées par des mods, sont réservées aux **opérateurs** ; les autres reçoivent « You must be an operator to use /… ». Voir [[guide:multiplayer|le multijoueur]] pour le devenir.
+- **Sur un serveur**, */list*, */report*, */orders* et les commandes du serveur officiel (*/party*, */profile*, */workshop*) sont ouvertes à tous. Toutes les autres commandes, y compris celles ajoutées par des mods, sont réservées aux **opérateurs** ; les autres reçoivent « You must be an operator to use /… ». Voir [[guide:multiplayer|le multijoueur]] pour le devenir.
 - La réponse à une commande n’est envoyée qu’à celui qui l’a tapée.
 
 ## Toutes les commandes
@@ -184,8 +184,7 @@ Un bloc se nomme comme dans */give*, avec son orientation après un *@* s’il e
 Elles sont ouvertes à tous, et ne marchent que sur le serveur officiel.
 
 - */party invite Alex* : invite Alex dans ton groupe ; Alex répond */party accept*. Celui qui a invité mène : quand il prend un portail, tout le groupe va dans le même jeu. */party list* montre le groupe, */party leave* le quitte, et le meneur peut */party kick* un membre.
-- */night* (ou */soiree*) : lance une Soirée pour ton groupe : cinq jeux, un vote pour le suivant après chacun avec */night vote <numéro>*, puis une finale entre les deux premiers. */night stop* l’arrête.
-- */profile* : ouvre ton profil : ton niveau, tes éclats, les défis et tes records.
+- */profile* : ouvre ton profil : ton niveau, tes éclats et tes records.
 - */workshop* : ouvre l’Atelier des cosmétiques ; */workshop buy <cosmétique>*, */workshop equip <cosmétique>* et */workshop unequip <type>* font de même depuis le chat.
 
 ## /list
