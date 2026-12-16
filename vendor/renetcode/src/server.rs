@@ -42,7 +42,7 @@ struct ConnectTokenEntry {
 }
 
 /// How long a connected client's address must have been silent before the server takes the client
-/// at another address (Rustcraft's patch, see `README.rustcraft.md`).
+/// at another address (rustcraft's patch, see `README.rustcraft.md`).
 const ADDRESS_CHANGE_SILENCE: Duration = Duration::from_millis(250);
 
 /// A server that can generate packets from connect clients, that are encrypted, or process

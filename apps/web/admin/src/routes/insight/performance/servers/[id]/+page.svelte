@@ -43,7 +43,7 @@
 </script>
 
 <svelte:head>
-	<title>Server · Performance · Rustcraft hub admin</title>
+	<title>Server · Performance · rustcraft hub admin</title>
 </svelte:head>
 
 <div class="page">

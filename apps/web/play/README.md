@@ -1,4 +1,4 @@
-# Rustcraft in a browser
+# rustcraft in a browser
 
 The game's client built for `wasm32-unknown-unknown` and drawn with WebGPU in a page, to be
 served at <https://play.rustcraft.dev>. It is the multiplayer client only: it joins servers and

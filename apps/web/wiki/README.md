@@ -1,6 +1,6 @@
 # rustcraft.dev/wiki
 
-The players' wiki of Rustcraft, and the documentation for those who write mods, run a server or
+The players' wiki of rustcraft, and the documentation for those who write mods, run a server or
 work on the code ([below](#modding-hosting-contributing)), built with SvelteKit and Bun like the
 [website](../site). Every page is prerendered: the build is a folder of static files that any web server can serve.
 

@@ -833,7 +833,7 @@ mod tests {
     fn an_official_session_tells_its_server_port_and_no_other_does() {
         use crate::network::session::{Hop, NetworkSession};
         let official = SessionOrigin::Server {
-            name: "Rustcraft".into(),
+            name: "rustcraft".into(),
             ip: "play.rustcraft.dev:25004".into(),
             address: "127.0.0.1:25004".parse().unwrap(),
             realm: None,

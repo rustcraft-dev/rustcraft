@@ -127,7 +127,7 @@ mod tests {
 
     #[test]
     fn a_page_too_long_is_cut_between_two_changes_and_says_where_it_goes_on() {
-        let page = "# Rustcraft 0.27\n\nReleased.\n\n## New\n\n- Épée one.\n  Its end.\n\n\
+        let page = "# rustcraft 0.27\n\nReleased.\n\n## New\n\n- Épée one.\n  Its end.\n\n\
                     ## Fixes\n\n- Two is longer than what is left.\n";
         let whole = of_page(page, "docs/releases/0.27.md", 1000);
         assert!(whole.starts_with("Released.") && whole.contains("Two is"));

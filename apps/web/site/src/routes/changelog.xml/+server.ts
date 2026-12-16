@@ -20,13 +20,13 @@ const notes = (release: Release) =>
 export function GET() {
 	const releases = readReleases();
 	return atom({
-		title: 'Rustcraft changelog',
-		subtitle: 'The notes of each version of Rustcraft.',
+		title: 'rustcraft changelog',
+		subtitle: 'The notes of each version of rustcraft.',
 		self: `${SITE}/changelog.xml`,
 		page: `${SITE}/changelog/`,
 		entries: releases.map((release) => ({
 			id: `${SITE}/changelog/#${release.version}`,
-			title: `Rustcraft ${release.version}`,
+			title: `rustcraft ${release.version}`,
 			link: `${SITE}/changelog/#${release.version}`,
 			date: release.date,
 			html: notes(release)

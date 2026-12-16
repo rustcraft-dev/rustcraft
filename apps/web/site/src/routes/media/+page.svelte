@@ -26,7 +26,7 @@
 	<div class="wrap facts-wrap">
 		<div>
 			<p class="kicker">Fact sheet</p>
-			<h2>Rustcraft</h2>
+			<h2>rustcraft</h2>
 			<p class="lead">
 				An open-source sandbox of blocks, with survival in generated worlds, the Abyss to go down
 				into, space above the clouds, and the mini-games of an official network.
@@ -60,14 +60,14 @@
 		<h2>Title and icon</h2>
 		<div class="logos">
 			<figure class="slot logo">
-				<img class="pixel" src={title} alt="The Rustcraft title" width="570" height="93" />
+				<img class="pixel" src={title} alt="The rustcraft title" width="570" height="93" />
 				<figcaption>
 					The title, as the game draws it. 190 × 31 pixels: scale it by whole numbers, without
 					smoothing. <a href={title} download="rustcraft-title.png">PNG</a>
 				</figcaption>
 			</figure>
 			<figure class="slot logo">
-				<img src={mark} alt="The Rustcraft mark" width="120" height="120" />
+				<img src={mark} alt="The rustcraft mark" width="120" height="120" />
 				<figcaption>
 					The icon: a brazier block, the game's mark. <a href={mark} download="rustcraft-mark.svg">SVG</a>
 				</figcaption>
@@ -164,7 +164,7 @@
 		<h2>Fonts</h2>
 		<div class="fonts">
 			<div class="panel">
-				<p class="sample display">RustCraft Regular</p>
+				<p class="sample display">rustcraft regular</p>
 				<p class="note">The game's pixel font, for every text.</p>
 			</div>
 		</div>

@@ -57,8 +57,8 @@ fn write_entry(
 #[cfg(any(target_os = "linux", test))]
 fn entry_text(exe: &std::path::Path) -> String {
     format!(
-        "[Desktop Entry]\nType=Application\nName=Rustcraft Launcher\n\
-         Comment=Install and play the builds of Rustcraft\n\
+        "[Desktop Entry]\nType=Application\nName=rustcraft launcher\n\
+         Comment=Install and play the builds of rustcraft\n\
          Exec={}\nIcon=rustcraft-launcher\nCategories=Game;\nTerminal=false\n\
          StartupWMClass=rustcraft-launcher\n",
         exec_argument(&exe.to_string_lossy())
@@ -94,8 +94,8 @@ mod tests {
     fn the_entry_follows_the_launcher_when_it_moves_but_never_comes_back_once_removed() {
         let data = tempfile::tempdir().unwrap();
         let entry = data.path().join("applications/rustcraft-launcher.desktop");
-        let first = data.path().join("Downloads/Rustcraft.AppImage");
-        let moved = data.path().join("Games/Rustcraft.AppImage");
+        let first = data.path().join("Downloads/rustcraft.AppImage");
+        let moved = data.path().join("Games/rustcraft.AppImage");
         // Not at a later start when there is none
         assert!(!write_entry(data.path(), &first, false).unwrap());
         assert!(!entry.exists());

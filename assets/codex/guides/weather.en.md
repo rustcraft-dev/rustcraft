@@ -1,6 +1,6 @@
 # Day, night and weather
 
-A day in Rustcraft lasts 20 minutes: 10 of night, then 10 of day. Every now and then the sky clouds over for rain or a thunderstorm.
+A day in rustcraft lasts 20 minutes: 10 of night, then 10 of day. Every now and then the sky clouds over for rain or a thunderstorm.
 
 ## The day
 

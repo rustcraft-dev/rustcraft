@@ -1,9 +1,9 @@
 # Play on an iPhone or an iPad
 
-Rustcraft runs on iOS two ways:
+rustcraft runs on iOS two ways:
 
-- **The app**, `Rustcraft.ipa`: the whole game, solo worlds included, with the touch controls of
-  the Android app. It is not in the App Store and is not signed by Rustcraft: you sign it with
+- **The app**, `rustcraft.ipa`: the whole game, solo worlds included, with the touch controls of
+  the Android app. It is not in the App Store and is not signed by rustcraft: you sign it with
   your own Apple ID, from a computer, and that signature lasts **7 days**. No Mac is needed.
 - **The page** [play.rustcraft.dev](https://play.rustcraft.dev) in Safari: the multiplayer
   game only (no solo world), with nothing to install. See [In Safari](#in-safari) below.
@@ -22,7 +22,7 @@ Rustcraft runs on iOS two ways:
   [nightly](https://github.com/rustcraft-dev/rustcraft/releases/tag/nightly). The artifact `ios`
   of a run of the [iOS workflow](https://github.com/rustcraft-dev/rustcraft/actions/workflows/ios.yml)
   is a zip that holds one too. A release's `.ipa` is in its `SHA256SUMS.txt` and attested as its
-  archives (`gh attestation verify`). The steps below call it `Rustcraft.ipa`.
+  archives (`gh attestation verify`). The steps below call it `rustcraft.ipa`.
 
 ### Install it from Linux with Impactor
 
@@ -53,7 +53,7 @@ release still works, and the alternatives are at the end of this page.
      signed for development was installed, so do it after step 4.
    - **Trust your Apple ID**: Settings, General, VPN & Device Management, your Apple ID under
      "Developer App", **Trust**.
-6. Open Rustcraft from the home screen. The first start takes a few seconds longer.
+6. Open rustcraft from the home screen. The first start takes a few seconds longer.
 
 ### Every 7 days
 
@@ -70,7 +70,7 @@ installing the same app again uses none.
 
 - Worlds, settings and account: in the app, `Library/Application Support/rustcraft`. iOS backs
   them up with the phone. Deleting the app deletes them.
-- The Files app, On My iPhone, Rustcraft: `crash.txt`, what the game said when it last stopped
+- The Files app, On My iPhone, rustcraft: `crash.txt`, what the game said when it last stopped
   by an error, to send with a bug report; and `launch-args.txt` if you put one there, the
   [options of the game](./command-line.md) on one line (`--touch`), read at each start.
 
@@ -100,7 +100,7 @@ with your account; no solo world.
 
 1. Open play.rustcraft.dev in Safari.
 2. Share, then **Add to Home Screen**.
-3. Open Rustcraft from the home screen: full screen, in landscape, without the bars of Safari.
+3. Open rustcraft from the home screen: full screen, in landscape, without the bars of Safari.
 
 The fingers play from the first touch. The game keeps its settings and your account in the
 page's storage, which iOS may clear for a page not opened for weeks: added to the home screen, it
@@ -109,7 +109,7 @@ is kept.
 ## For developers
 
 `tools/dev/ios.sh build` builds the app on a Mac with Xcode (`--release` for a release build,
-`--out DIR`), into `target/ios/Rustcraft.ipa`; `.github/workflows/ios.yml` runs it on a macOS
+`--out DIR`), into `target/ios/rustcraft.ipa`; `.github/workflows/ios.yml` runs it on a macOS
 runner after each nightly, for each stable release (called by `release.yml`), and by hand
 (Actions, iOS, Run workflow). The executable is `crates/ios`, the client and the server it
 embeds as on the desktop, with `cfg(target_os = "ios")` where iOS differs (`client::platform::IS_IOS`).

@@ -8,7 +8,7 @@ use tracing_subscriber::EnvFilter;
 #[derive(Parser)]
 #[command(
     name = "rustcraft-realm-agent",
-    about = "Runs the hosted worlds of the Rustcraft hub in Docker containers",
+    about = "Runs the hosted worlds of the rustcraft hub in Docker containers",
     version
 )]
 struct Cli {

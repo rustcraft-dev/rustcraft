@@ -1,6 +1,6 @@
-# Rustcraft hub
+# rustcraft hub
 
-The hub is the central service of Rustcraft, served at `https://hub.rustcraft.dev` and
+The hub is the central service of rustcraft, served at `https://hub.rustcraft.dev` and
 replaceable by any other. It keeps the players' accounts, signs the short-lived certificates
 that let a game server recognise a player without calling the hub, and starts hosted worlds
 (**realms** in the game and in the web admin; `docs/play/multiplayer.md` says who is what). It is a separate Cargo project: its own workspace and `Cargo.lock`, excluded
@@ -88,7 +88,7 @@ CI of `main` failing, the hub behind `main` or an update that failed. Its foot s
 page is live, the build of the hub and who is signed in. The pages are listed in
 `apps/web/admin/src/lib/nav.ts`, the components they share are in `apps/web/admin/src/lib/ui/` and the calls
 of the API in `apps/web/admin/src/lib/api/`, one module per zone. Dark only, in the Brasier palette,
-square, in RustCraft Regular served from the admin's own files. `Ctrl K` (`Cmd K`), or
+square, in rustcraft regular served from the admin's own files. `Ctrl K` (`Cmd K`), or
 the search field, opens a palette of commands: the pages, the players by name (`mute <name>`
 opens their file on the mute dialog, `open <name>` their file), and what the page shown adds
 (`apps/web/admin/src/lib/palette.svelte.ts`, `useCommands`); a command that changes something asks
@@ -127,7 +127,7 @@ commands still can.
 - The hub reads `index.html` at startup, for the hashes of its policy: restart it after replacing
   the build.
 - Its API is under `/v1/admin`, on a session cookie of its own (`__Host-rustcraft-admin`, 12 hours
-  idle, 24 at most), and needs the header `X-Rustcraft-Admin: 1`. Its actions are written in
+  idle, 24 at most), and needs the header `x-rustcraft-admin: 1`. Its actions are written in
   `audit_log` as `admin:<username>`.
 - The Map (`/`) reads `GET /v1/admin/pulse`, `/presence`, `/metrics?range=24h` and `/today`.
   "Online now": the players online by mode, the worlds they are in, and the curve of the last 24
@@ -237,7 +237,7 @@ commands still can.
   last run of each workflow of `main`. `protocols`: the hub's, the servers' (the official
   server's and the realms' image, built with the hub from the same commit) and the active
   players' games by protocol.
-- The game tells its version on each of its requests: `X-Rustcraft-Game: <PROTOCOL_ID>` or
+- The game tells its version on each of its requests: `x-rustcraft-game: <PROTOCOL_ID>` or
   `<PROTOCOL_ID>/<commit>` (the commit embedded by `crates/game/build.rs` in `play` and release
   builds; `rustcraft_protocol::api::GAME_HEADER`). The hub keeps it on the game session the request uses
   (`sessions.game_protocol`, `game_commit`) as it extends it. Without the header, or with a
@@ -1034,7 +1034,7 @@ side is `src/account_web.rs`, under `/v1/account`: a session of kind `account_we
 `__Host-rustcraft-account` (`HttpOnly`, `Secure`, `SameSite=Strict`, 7 days idle, 30 at most).
 The account page is another origin of the same site: its pages call these routes with credentials, which
 the CORS allows to `--web-origins` only. Any request from another origin is refused, and any but
-a GET without `X-Rustcraft-Account: 1`. Logging out (`DELETE /v1/account/session`) deletes the
+a GET without `x-rustcraft-account: 1`. Logging out (`DELETE /v1/account/session`) deletes the
 session on the hub and clears the cookie.
 
 The web admin keeps its own login and cookie, `__Host-rustcraft-admin`: on the same host as the
@@ -1067,8 +1067,8 @@ the hub does both for it. The code is in `src/web.rs` (the origins and CORS) and
   `/v1/accounts`, `/v1/sessions…`, `/v1/recovery`, `/v1/me…`, `/v1/certificates`, `/v1/revoked`,
   `/v1/profiles`, `/v1/realms…`, `/v1/network…`, `/v1/update`, `/v1/hosting…`, `/v1/friends…` and
   `/v1/telemetry…`. Methods `GET`, `POST`, `PUT` and `DELETE`; request headers `Authorization`,
-  `Content-Type`, `Content-Encoding` (the telemetry's gzip), `X-Rustcraft-Game` and
-  `X-Rustcraft-Telemetry`; `Retry-After` exposed; a preflight kept 2 hours. No credentials: each
+  `Content-Type`, `Content-Encoding` (the telemetry's gzip), `x-rustcraft-game` and
+  `x-rustcraft-telemetry`; `Retry-After` exposed; a preflight kept 2 hours. No credentials: each
   of these routes takes its session from `Authorization`, never from a cookie. The web admin's
   routes (`/v1/admin/…`, `/admin/`) get none, so that its cookie stays its own pages' (its guard
   refuses another origin anyway); `/v1/status` keeps its own, `--status-origins`; `/api/packs`
@@ -1260,7 +1260,7 @@ first carries its header (build, machine, kind of world, settings).
 
 - `POST /v1/telemetry/installations` registers an anonymous installation: 201 `{"id", "key"}`, 10
   an hour per address (IPv4, or IPv6 /64; 429 beyond). The hub keeps the SHA-256 of the key. The
-  other requests of the game carry `X-Rustcraft-Telemetry: <id>:<key>` (401 without a valid one).
+  other requests of the game carry `x-rustcraft-telemetry: <id>:<key>` (401 without a valid one).
 - `POST /v1/telemetry/batches`: a `ClientBatch`, JSON with `Content-Encoding: gzip`, 512 KiB at most
   once decompressed (413 `invalid_request` beyond), of the schema the hub reads
   (`TELEMETRY_SCHEMA`, 400 with a message naming both otherwise, as for any batch that does not
@@ -1430,7 +1430,7 @@ Migrations (`migrations/`) are applied at start. Every option has an environment
 | `--public-url` | `HUB_PUBLIC_URL` | |
 | `--signing-key-file` | `HUB_SIGNING_KEY_FILE` | |
 | `--ip-secret-file` | `HUB_IP_SECRET_FILE` | |
-| `--name` | `HUB_NAME` | `Rustcraft` |
+| `--name` | `HUB_NAME` | `rustcraft` |
 | `--trusted-proxies` | `HUB_TRUSTED_PROXIES` | `127.0.0.1/32,::1/128` (peers whose `X-Forwarded-For` is believed) |
 | `--trusted-ranges` | `HUB_TRUSTED_RANGES` | (none; comma-separated CIDRs allowed 60 sign-ups an hour per address) |
 | `--realm-host` | `HUB_REALM_HOST` | `play.rustcraft.dev` (where players join hosted worlds) |

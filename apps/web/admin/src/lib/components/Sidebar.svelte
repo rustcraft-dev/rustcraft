@@ -166,7 +166,7 @@
 		</a>
 	{:else}
 		<a class="brand" href={resolve('/')}>
-			<span class="name">Rustcraft</span>
+			<span class="name">rustcraft</span>
 			<span class="where">hub admin</span>
 		</a>
 	{/if}

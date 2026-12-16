@@ -3,7 +3,7 @@
 # rustcraft-forge-gc` runs it now, and `/usr/local/sbin/rustcraft-forge-gc.sh --dry-run` says what
 # it would remove. Installed by ops/forge/README.md.
 [Unit]
-Description=Rustcraft: remove from the Forge what no channel keeps
+Description=rustcraft: remove from the Forge what no channel keeps
 Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/docs/reference/forge.md
 
 [Service]

@@ -62,7 +62,7 @@
 
 <Page
 	title="Items"
-	description="Every block and item of Rustcraft, by category: click one for its recipes, its uses and where to find it."
+	description="Every block and item of rustcraft, by category: click one for its recipes, its uses and where to find it."
 	kicker="{data.items.length} blocks and items. Click one for its recipes, its uses and where to find it."
 >
 	<div class="filters">

@@ -69,7 +69,7 @@ LANGUAGES: dict[str, tuple[str, str]] = {
     ".yml": ("YAML", "data"),
     ".yaml": ("YAML", "data"),
     ".md": ("Markdown", "docs"),
-    # Languages Rustcraft has little or none of, so that other repositories counted by this
+    # Languages rustcraft has little or none of, so that other repositories counted by this
     # script for the ranking of /codebase/ are counted by the same rules
     ".c": ("C", "code"),
     ".h": ("C", "code"),

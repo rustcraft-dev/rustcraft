@@ -6,10 +6,10 @@ Il y a quatre façons de jouer à plusieurs. Ce qui les distingue, c’est la ma
 |---|---|---|
 | **Inviter des amis** | Ton ordinateur | Un code |
 | **Serveur** | La machine de celui qui le fait tourner | Une adresse |
-| **Realm** | Les machines de Rustcraft, pour toi et tes membres | Le propriétaire t’ajoute |
-| **Serveur officiel** | Les machines de Rustcraft, pour tout le monde | Un clic |
+| **Realm** | Les machines de rustcraft, pour toi et tes membres | Le propriétaire t’ajoute |
+| **Serveur officiel** | Les machines de rustcraft, pour tout le monde | Un clic |
 
-Toutes sauf la première passent par **Multijoueur** dans le menu principal, qui a deux onglets : *Serveurs* et *Realms*. Les serveurs qui acceptent tout le monde ne demandent pas de compte ; les trois autres demandent un compte Rustcraft.
+Toutes sauf la première passent par **Multijoueur** dans le menu principal, qui a deux onglets : *Serveurs* et *Realms*. Les serveurs qui acceptent tout le monde ne demandent pas de compte ; les trois autres demandent un compte rustcraft.
 
 ## Ton nom et ton apparence
 
@@ -32,7 +32,7 @@ Les serveurs ne sont joignables qu’en IPv4.
 | Message | Que faire |
 |---|---|
 | Impossible de joindre « … » | Le serveur n’a pas répondu en 10 secondes. Vérifie qu’il tourne et que ses deux ports UDP sont ouverts. |
-| « … » a une autre version | Rejoins avec la même version de Rustcraft que le serveur. |
+| « … » a une autre version | Rejoins avec la même version de rustcraft que le serveur. |
 | « … » est plein | Le serveur n’a plus de place pour un joueur de plus. Réessaie plus tard. |
 | « … » t’a refusé | Le plus souvent, un joueur portant ton nom est déjà sur le serveur. Change de nom et réessaie. |
 | Ton nom n’est pas accepté | Le serveur a refusé le nom sous lequel tu joues. |
@@ -60,17 +60,17 @@ Un monde solo accepte jusqu’à 4 amis, même quand aucun de vous ne peut ouvri
 
 ## Realms
 
-Un realm est un monde que Rustcraft fait tourner pour toi et tes membres : il est là même quand tu n’y es pas. L’onglet *Realms*, une fois connecté, liste les realms dont tu es propriétaire ou membre. Tu n’as besoin ni d’un serveur ni d’un port ouvert.
+Un realm est un monde que rustcraft fait tourner pour toi et tes membres : il est là même quand tu n’y es pas. L’onglet *Realms*, une fois connecté, liste les realms dont tu es propriétaire ou membre. Tu n’as besoin ni d’un serveur ni d’un port ouvert.
 
 - **Rejoindre** démarre un realm arrêté, l’attend jusqu’à une minute, et te connecte. N’importe quel membre peut démarrer un realm.
 - Seuls le propriétaire, les opérateurs et les membres peuvent rejoindre. Le propriétaire ajoute des joueurs par nom d’utilisateur (**Membres**), les fait opérateurs ou de nouveau membres, et les retire.
-- **Create a realm** (nom, graine facultative, mode de jeu, difficulté, type de monde) est réservé aux comptes qui en ont reçu le droit ; demande à ceux qui gèrent les serveurs de Rustcraft.
+- **Create a realm** (nom, graine facultative, mode de jeu, difficulté, type de monde) est réservé aux comptes qui en ont reçu le droit ; demande à ceux qui gèrent les serveurs de rustcraft.
 - **Arrêter** sauvegarde et arrête le realm. **Supprimer** le retire de ta liste ; ses fichiers sont gardés 30 jours.
-- Un realm où personne ne joue pendant 10 minutes se sauvegarde et s’arrête de lui-même. Rustcraft fait tourner 3 realms à la fois : quand ils sont tous pris, réessaie plus tard.
+- Un realm où personne ne joue pendant 10 minutes se sauvegarde et s’arrête de lui-même. rustcraft fait tourner 3 realms à la fois : quand ils sont tous pris, réessaie plus tard.
 
 ## Le serveur officiel
 
-Le **Serveur officiel**, en haut de l’onglet *Serveurs*, est le serveur public des mini-jeux : connecte-toi d’abord à ton compte Rustcraft. Tu arrives au **Brasier**, une île verdoyante au-dessus des nuages : les tremplins t’emmènent à l’îlot de chaque jeu et en reviennent, son nom flottant haut au-dessus de lui. Chaque îlot porte le portail de son jeu, et son hôte montre la carte du jeu d’un clic droit. Passe un portail, ou tape */play <jeu>*.
+Le **Serveur officiel**, en haut de l’onglet *Serveurs*, est le serveur public des mini-jeux : connecte-toi d’abord à ton compte rustcraft. Tu arrives au **Brasier**, une île verdoyante au-dessus des nuages : les tremplins t’emmènent à l’îlot de chaque jeu et en reviennent, son nom flottant haut au-dessus de lui. Chaque îlot porte le portail de son jeu, et son hôte montre la carte du jeu d’un clic droit. Passe un portail, ou tape */play <jeu>*.
 
 **Avec un ami.** Tape */party invite <nom>* ; ton ami tape */party accept*. Celui qui invite mène le groupe : quand il prend un portail, tout le groupe va dans la même partie. Dans la salle d’attente, */start* de chacun saute le compte à rebours, et **Rejouer** sur les résultats vous garde ensemble.
 
@@ -118,7 +118,7 @@ rustcraft-server --help les liste toutes. La graine, le type de monde, le mode d
 | --max-players <count> | 64 | Le nombre maximal de joueurs en même temps, de 1 à 64. |
 | --max-render-distance <chunks> | 64 | La plus grande distance d’affichage qu’un joueur peut demander. Les valeurs élevées coûtent de la mémoire au serveur. |
 | --op <name> | | Fait de ce joueur un opérateur avant le démarrage du serveur. Peut être répétée. |
-| --auth <mode> | offline | offline accepte n’importe qui sous le nom qu’il donne ; hub n’accepte que les joueurs connectés à un compte Rustcraft. |
+| --auth <mode> | offline | offline accepte n’importe qui sous le nom qu’il donne ; hub n’accepte que les joueurs connectés à un compte rustcraft. |
 | --public-address <host[:port]> | | L’adresse que les joueurs saisissent pour rejoindre. Nécessaire avec --auth hub. |
 | --game-folder-path <path> | voir plus bas | L’endroit où le serveur garde ses sauvegardes et ses listes. |
 

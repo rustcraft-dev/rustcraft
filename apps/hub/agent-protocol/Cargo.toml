@@ -2,7 +2,7 @@
 name = "rustcraft-agent-protocol"
 version = "0.0.0"
 edition = "2021"
-description = "The requests the Rustcraft hub sends to its realm agent, and their answers."
+description = "The requests the rustcraft hub sends to its realm agent, and their answers."
 
 [dependencies]
 rustcraft-protocol = { path = "../../../crates/protocol" }

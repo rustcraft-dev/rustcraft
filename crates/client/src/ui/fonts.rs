@@ -1,8 +1,8 @@
 //! The fonts of the UI, kept loaded, and what each one draws.
 //!
-//! The game draws its whole UI in RustCraft Regular (`FONT_PATH`), its pixel font, the titles as
-//! the text, as the launcher and the sites do. RustCraft Accents
-//! (`assets/fonts/RustCraftAccents.ttf`, drawn by `tools/assetgen/generate_accent_font.py`), the
+//! The game draws its whole UI in rustcraft regular (`FONT_PATH`), its pixel font, the titles as
+//! the text, as the launcher and the sites do. rustcraft accents
+//! (`assets/fonts/rustcraft-accents.ttf`, drawn by `tools/assetgen/generate_accent_font.py`), the
 //! letters French and Portuguese need that the pixel font lacks, is given to the text engine as the fallback of
 //! every Latin text, glyph by glyph: it also draws the narrow no-break space and the crown.
 
@@ -11,19 +11,19 @@ use bevy::prelude::*;
 use bevy::text::FontCx;
 use fontique::Script;
 
-pub const ACCENTS_FONT_PATH: &str = "fonts/RustCraftAccents.ttf";
-const ACCENTS_FAMILY: &str = "RustCraft Accents";
+pub const ACCENTS_FONT_PATH: &str = "fonts/rustcraft-accents.ttf";
+const ACCENTS_FAMILY: &str = "rustcraft accents";
 
-/// Every character RustCraft Regular (`FONT_PATH`) draws, read from its character map: the tests
+/// Every character rustcraft regular (`FONT_PATH`) draws, read from its character map: the tests
 /// check the texts against it, the chat falls back by the text font's.
 #[cfg(test)]
 pub const DISPLAY_FONT_CHARS: &str = TEXT_FONT_CHARS;
 
-/// Every character the text font (`TEXT_FONT_PATH`, RustCraft Regular as the display font) draws,
+/// Every character the text font (`TEXT_FONT_PATH`, rustcraft regular as the display font) draws,
 /// read from its character map.
 pub const TEXT_FONT_CHARS: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_abcdefghijklmnopqrstuvwxyz{|}~¡¢£¤§«¬\u{ad}®±¶·¸»¿ÄÅÆÇÑØÜàáâåæçêëíîñòóôö÷øùúûüÿƒΩ—•∑√∞≈⌂☺☻☼♀♂♠♣♥♦";
 
-/// The characters of RustCraft Accents.
+/// The characters of rustcraft accents.
 pub const ACCENTS_FONT_CHARS: &str = "`\u{a0}°×ÀÁÂÃÈÉÊËÍÎÏÓÔÕÙÚÛãèéïõŒœŸ–‘’“”…\u{202f}\u{265B}";
 
 /// The accents font, kept loaded, and whether the text engine falls back on it yet.
@@ -43,10 +43,10 @@ struct KeptFonts {
     _handles: [Handle<Font>; 4],
 }
 
-/// The text font, RustCraft Regular, built into the game: a widget takes it with no
+/// The text font, rustcraft regular, built into the game: a widget takes it with no
 /// `AssetServer`, and it is there from the first frame.
 pub const TEXT_FONT: Handle<Font> = uuid_handle!("6a1c5e0b-3f7d-4a8e-9b21-5c4d7e8f9a01");
-/// The font of the names and the labels, RustCraft Regular too, built into the game.
+/// The font of the names and the labels, rustcraft regular too, built into the game.
 pub const TEXT_MEDIUM_FONT: Handle<Font> = uuid_handle!("6a1c5e0b-3f7d-4a8e-9b21-5c4d7e8f9a02");
 
 /// The text font at `size`: what is read rather than pressed.
@@ -69,7 +69,7 @@ pub fn label_font(size: f32) -> TextFont {
 
 /// The font of a text of `size` in a screen: the display font `display` for a title, from `font_l`
 /// up; the text font below it, the labels' from `font_m` (the names, the labels). All of them are
-/// RustCraft Regular in the game. Buttons, tabs and the figures of the HUD
+/// rustcraft regular in the game. Buttons, tabs and the figures of the HUD
 /// take the display font of their own.
 pub fn reading_font(display: &Handle<Font>, size: f32) -> TextFont {
     use super::theme;
@@ -92,11 +92,11 @@ pub fn plugin(app: &mut App) {
         for (handle, bytes) in [
             (
                 &TEXT_FONT,
-                &include_bytes!("../../../../assets/fonts/RustCraftRegular-Bmg3.otf")[..],
+                &include_bytes!("../../../../assets/fonts/rustcraft-regular.otf")[..],
             ),
             (
                 &TEXT_MEDIUM_FONT,
-                &include_bytes!("../../../../assets/fonts/RustCraftRegular-Bmg3.otf")[..],
+                &include_bytes!("../../../../assets/fonts/rustcraft-regular.otf")[..],
             ),
         ] {
             let _ = fonts.insert(handle.id(), Font::from_bytes(bytes.to_vec()));

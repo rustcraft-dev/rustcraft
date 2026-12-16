@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Rustcraft Launcher
-Comment=Install and play the builds of Rustcraft
+Name=rustcraft launcher
+Comment=Install and play the builds of rustcraft
 Exec=rustcraft-launcher
 Icon=rustcraft-launcher
 Categories=Game;

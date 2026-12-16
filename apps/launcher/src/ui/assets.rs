@@ -2,10 +2,10 @@
 
 pub const ICON: &[u8] = include_bytes!("../../assets/icon.png");
 pub const TITLE: &[u8] = include_bytes!("../../assets/title.png");
-/// RustCraft Regular, the game's pixel font, for every text, and RustCraft Accents, the letters it
+/// rustcraft regular, the game's pixel font, for every text, and rustcraft accents, the letters it
 /// lacks (the game's files, `docs/ASSETS.md`).
-pub const DISPLAY_FONT: &[u8] = include_bytes!("../../assets/fonts/RustCraftRegular.otf");
-pub const ACCENTS_FONT: &[u8] = include_bytes!("../../assets/fonts/RustCraftAccents.ttf");
+pub const DISPLAY_FONT: &[u8] = include_bytes!("../../assets/fonts/rustcraft-regular.otf");
+pub const ACCENTS_FONT: &[u8] = include_bytes!("../../assets/fonts/rustcraft-accents.ttf");
 
 /// The pictures of the game, behind the Play tab and on the cards of the news.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

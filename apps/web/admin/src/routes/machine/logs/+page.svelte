@@ -58,7 +58,7 @@
 </script>
 
 <svelte:head>
-	<title>Logs · Rustcraft hub admin</title>
+	<title>Logs · rustcraft hub admin</title>
 </svelte:head>
 
 <div class="page">

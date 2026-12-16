@@ -18,7 +18,7 @@ const PROTOCOL_VERSION: &str = "2025-06-18";
 /// The name of the server, which the client puts before its tools: `mcp__rustcraft__here`.
 pub const SERVER_NAME: &str = "rustcraft";
 /// What the client is told of the tools as a whole.
-const INSTRUCTIONS: &str = "The tools act in the Rustcraft world of the player who runs this \
+const INSTRUCTIONS: &str = "The tools act in the rustcraft world of the player who runs this \
     server, as that player: start with `here` to know where they stand and look. All but `act` \
     work at a distance: never move the player unless they ask for it. Coordinates are whole \
     blocks: x east, y up, z south (north is -z).";

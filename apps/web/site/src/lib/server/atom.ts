@@ -46,7 +46,7 @@ export function atom(feed: {
 	<link rel="self" type="application/atom+xml" href="${escapeXml(feed.self)}"/>
 	<link rel="alternate" type="text/html" href="${escapeXml(feed.page)}"/>
 	<updated>${stamp(updated)}</updated>
-	<author><name>Rustcraft</name></author>
+	<author><name>rustcraft</name></author>
 ${entries}
 </feed>
 `;

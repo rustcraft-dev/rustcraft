@@ -603,7 +603,7 @@ async fn snapshot(
     .map_err(|_| {
         AppError::new(
             ErrorCode::Internal,
-            "Something went wrong on Rustcraft's side.",
+            "Something went wrong on rustcraft's side.",
         )
     })?;
     match checked {
@@ -633,14 +633,14 @@ async fn snapshot(
         .map_err(|_| {
             AppError::new(
                 ErrorCode::Internal,
-                "Something went wrong on Rustcraft's side.",
+                "Something went wrong on rustcraft's side.",
             )
         })?
         .map_err(|error| {
             tracing::error!(%error, "could not write a snapshot");
             AppError::new(
                 ErrorCode::Internal,
-                "Something went wrong on Rustcraft's side.",
+                "Something went wrong on rustcraft's side.",
             )
         })?;
     }

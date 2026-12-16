@@ -15,7 +15,7 @@ use ipnet::IpNet;
 use rand::rngs::OsRng;
 
 #[derive(Parser)]
-#[command(name = "rustcraft-hub", about = "The Rustcraft hub", version)]
+#[command(name = "rustcraft-hub", about = "The rustcraft hub", version)]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,
@@ -117,7 +117,7 @@ pub struct ServeArgs {
     #[arg(long, env = "HUB_IP_SECRET_FILE")]
     pub ip_secret_file: PathBuf,
     /// The name of the hub, shown to players.
-    #[arg(long, env = "HUB_NAME", default_value = "Rustcraft")]
+    #[arg(long, env = "HUB_NAME", default_value = "rustcraft")]
     pub name: String,
     /// Address ranges (comma-separated CIDRs) allowed more sign-ups, such as a school network.
     #[arg(long, env = "HUB_TRUSTED_RANGES", value_delimiter = ',')]
@@ -186,7 +186,7 @@ pub struct ServeArgs {
     /// GitHub is read without a token.
     #[arg(long, env = "HUB_GITHUB_TOKEN_FILE")]
     pub github_token_file: Option<PathBuf>,
-    /// The Forge, Rustcraft's release server, whose public manifests the web admin's Ship pages
+    /// The Forge, rustcraft's release server, whose public manifests the web admin's Ship pages
     /// read (`docs/reference/forge.md`). Read only: the hub never writes there.
     #[arg(long, env = "HUB_FORGE_URL", default_value = crate::ship::forge::DEFAULT_URL)]
     pub forge_url: String,

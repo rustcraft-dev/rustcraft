@@ -25,7 +25,7 @@ use crate::ui::widgets::list::{spawn_scroll_list, WheelStep};
 use codex::markup::{self, Block, Span};
 
 /// The name of the game: its own, in every language.
-const GAME_NAME: &str = "Rustcraft";
+const GAME_NAME: &str = "rustcraft";
 /// The button of the credits.
 pub const CREDITS_LABEL: &str = "settings.about.credits";
 /// The width of the buttons of the tab.
@@ -264,7 +264,7 @@ mod tests {
     #[test]
     fn the_notes_of_a_page_lose_its_title_and_keep_its_sections_and_items() {
         let blocks = release_note_blocks(
-            "# Rustcraft 0.26\n\nReleased on 2026-12-03.\n\n## Changes\n\n- One `cmd`.\n- Two.\n",
+            "# rustcraft 0.26\n\nReleased on 2026-12-03.\n\n## Changes\n\n- One `cmd`.\n- Two.\n",
         );
         assert!(!blocks
             .iter()

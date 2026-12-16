@@ -80,23 +80,23 @@
 	--size-detail: 12px;
 
 	/* Fonts */
-	--font-display: 'RustCraft', 'RustCraft Accents', ui-monospace, monospace;
-	--font-text: 'RustCraft', 'RustCraft Accents', ui-monospace, monospace;
+	--font-display: 'rustcraft', 'rustcraft accents', ui-monospace, monospace;
+	--font-text: 'rustcraft', 'rustcraft accents', ui-monospace, monospace;
 	--font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 }
 /* braise:end */
 
-/* RustCraft Regular, the game's pixel font, and RustCraft Accents for the letters it lacks: the files
+/* rustcraft regular, the game's pixel font, and rustcraft accents for the letters it lacks: the files
  * of apps/web/ui, bundled by Vite (the Dockerfile copies apps/web/ui beside the admin) */
 @font-face {
-	font-family: 'RustCraft';
+	font-family: 'rustcraft';
 	font-style: normal;
 	font-display: swap;
 	font-weight: 100 900;
 	src: url('../../ui/assets/fonts/rustcraft-regular.woff2') format('woff2');
 }
 @font-face {
-	font-family: 'RustCraft Accents';
+	font-family: 'rustcraft accents';
 	font-style: normal;
 	font-display: swap;
 	font-weight: 100 900;

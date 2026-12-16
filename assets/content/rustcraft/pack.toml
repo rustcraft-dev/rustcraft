@@ -5,7 +5,7 @@
 schema = 1
 id = "rustcraft"
 version = "1.0.0"
-name = { en = "Rustcraft", fr = "Rustcraft" }
+name = { en = "rustcraft", fr = "rustcraft" }
 summary = { en = "The base game.", fr = "Le jeu de base." }
 category = "Core"
 modapi = ">=0.3"

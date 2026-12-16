@@ -30,7 +30,7 @@
 	);
 </script>
 
-<Page title={data.name} description="The {data.name} biome of Rustcraft: {data.note}" kicker={data.note}>
+<Page title={data.name} description="The {data.name} biome of rustcraft: {data.note}" kicker={data.note}>
 	{#snippet icon()}<span class="swatch" style:background={data.colour}><Slot id={b.ground.surface} link={false} /></span>{/snippet}
 
 	<Infobox title={data.name}>

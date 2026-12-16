@@ -105,7 +105,7 @@
 </script>
 
 <svelte:head>
-	<title>{account ? `${account.username} – Rustcraft account` : 'Your account – Rustcraft'}</title>
+	<title>{account ? `${account.username} – rustcraft account` : 'Your account – rustcraft'}</title>
 	<meta
 		name="description"
 		content="The same account as in the game: your profile, your friends and your worlds in the cloud."
@@ -122,7 +122,7 @@
 		<aside class="side-bar" aria-label="Your account">
 			<div class="who-row">
 				<span class="face"><SkinFront {skin} /></span>
-				<div><b>{account.username}</b><small>Rustcraft account</small></div>
+				<div><b>{account.username}</b><small>rustcraft account</small></div>
 			</div>
 			<div class="hr"></div>
 			<nav>
@@ -154,7 +154,7 @@
 			<section class="panel profile" id="profile" aria-labelledby="profile-name">
 				<div class="skin"><SkinFront {skin} /></div>
 				<div class="who">
-					<p class="kicker">Rustcraft account</p>
+					<p class="kicker">rustcraft account</p>
 					<h1 id="profile-name">{account.username}</h1>
 					<p class="faint meta">Since {formatDay(account.created_at)}, skin: {skin}</p>
 					{#if account.roles.length}

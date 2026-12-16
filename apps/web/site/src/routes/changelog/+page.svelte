@@ -85,11 +85,11 @@
 {/snippet}
 
 <svelte:head>
-	<link rel="alternate" type="application/atom+xml" title="Rustcraft release notes" href="/changelog.xml" />
-	<title>Release notes – Rustcraft</title>
+	<link rel="alternate" type="application/atom+xml" title="rustcraft release notes" href="/changelog.xml" />
+	<title>Release notes – rustcraft</title>
 	<meta
 		name="description"
-		content="What each version of Rustcraft adds, changes and fixes, the newest first."
+		content="What each version of rustcraft adds, changes and fixes, the newest first."
 	/>
 </svelte:head>
 

@@ -1,4 +1,4 @@
-# Data-driven content and hot reload for Rustcraft — design
+# Data-driven content and hot reload for rustcraft — design
 
 Read-only study of `main` at `2d1ea403` (2026-11-26). Nothing was built or run; every cost and
 effort figure below is an estimate from reading the code, not a measurement.

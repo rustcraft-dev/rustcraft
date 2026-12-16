@@ -15,7 +15,7 @@ const COMMANDS = read(
 
 /** The last release of the changelog: its version and, for each part of its New, its first line. */
 function lastRelease() {
-	const [, version = '', body = ''] = /^## Rustcraft (\S+)\n([\s\S]*?)(?=^## Rustcraft |(?![\s\S]))/m.exec(CHANGELOG) ?? [];
+	const [, version = '', body = ''] = /^## rustcraft (\S+)\n([\s\S]*?)(?=^## rustcraft |(?![\s\S]))/m.exec(CHANGELOG) ?? [];
 	const fresh = /^### New\n([\s\S]*?)(?=^### |(?![\s\S]))/m.exec(body)?.[1] ?? '';
 	const parts = fresh.split(/^#### /m).slice(1);
 	const news = parts.flatMap((part) => {

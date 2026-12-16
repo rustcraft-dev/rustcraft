@@ -63,7 +63,7 @@ systemctl daemon-reload && systemctl enable --now rustcraft-codebase.timer
 
 The other projects of the ranking are in `src/lib/codebase-ranking.json`, with the day they were
 measured: each one counted by `tree_stats` of the same script (the same `LANGUAGES`) on a shallow
-clone of its default branch, by hand for now. Rustcraft's own line is the live count.
+clone of its default branch, by hand for now. rustcraft's own line is the live count.
 
 To look at the page locally: `python3 tools/dev/codebase_stats.py --json apps/web/site/static/codebase.json`
 from the root of the repository (the file is ignored by git), then `bun run dev`.

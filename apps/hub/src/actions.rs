@@ -472,7 +472,7 @@ pub async fn ask(
                 tracing::error!(%error, "cannot write the action's request");
                 AppError::new(
                     ErrorCode::Internal,
-                    "Something went wrong on Rustcraft's side.",
+                    "Something went wrong on rustcraft's side.",
                 )
             })?;
             ("queued", None, Ok(()))

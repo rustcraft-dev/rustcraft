@@ -1,6 +1,6 @@
 # The Forge
 
-The Forge is Rustcraft's own release server: every build of the game and of the Rustcraft
+The Forge is rustcraft's own release server: every build of the game and of the rustcraft
 Launcher, and the manifests that describe them, served as static files at
 **https://dl.rustcraft.dev** from the folder `/srv/rustcraft-forge` of the official machine
 (`ops/caddy/README.md`, `ops/cloudflare/README.md`). GitHub keeps a mirror of the stable

@@ -8,7 +8,7 @@ name: Archives
 # Each artifact also holds the launcher of its system (apps/launcher/), built with its version `0.N`
 # (tools/dev/launcher_version.py), which the workflow returns: the bare binary
 # `rustcraft-launcher-<system>-x86_64` on Linux and Windows, with the AppImage on Linux; on macOS
-# the bundle `Rustcraft Launcher.app` as `rustcraft-launcher-macos-aarch64.app.tar.gz` (what it
+# the bundle `rustcraft launcher.app` as `rustcraft-launcher-macos-aarch64.app.tar.gz` (what it
 # updates from) and `.dmg` (apps/launcher/packaging/macos/package.sh). The artifact
 # `archive-windows-setup` holds the launcher's installer for Windows, built on Linux from the
 # Windows launcher.
@@ -180,7 +180,7 @@ jobs:
       if: runner.os == 'Linux'
       run: apps/launcher/packaging/appimage.sh apps/launcher/target/release/rustcraft-launcher rustcraft-launcher-linux-x86_64.AppImage
 
-    # Rustcraft Launcher.app, signed ad hoc, as `.app.tar.gz` and `.dmg`
+    # rustcraft launcher.app, signed ad hoc, as `.app.tar.gz` and `.dmg`
     - name: Pack the launcher as an app and a disk image (macOS)
       if: runner.os == 'macOS'
       env:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the Rustcraft Launcher's index.json to the release `nightly-builds`.
+"""Writes the rustcraft launcher's index.json to the release `nightly-builds`.
 Run by .github/workflows/nightly.yml and launcher-index.yml:
 
     launcher_index.py [--repository OWNER/NAME] [--dry-run PATH]

@@ -6,7 +6,7 @@ members = [".", "agent-protocol", "probe", "realm-agent"]
 name = "rustcraft-hub"
 version = "0.0.0"
 edition = "2021"
-description = "The Rustcraft hub: accounts, device certificates and hosted worlds."
+description = "The rustcraft hub: accounts, device certificates and hosted worlds."
 
 [dependencies]
 anyhow = "1"

@@ -81,7 +81,7 @@ pub fn hub_message(error: &HubError, hub: &str) -> String {
         HubError::Unreachable(_) => {
             let host = hub.split_once("://").map_or(hub, |(_, rest)| rest);
             format!(
-                "Cannot reach the Rustcraft account service at {}.",
+                "Cannot reach the rustcraft account service at {}.",
                 host.trim_end_matches('/')
             )
         }
@@ -1186,7 +1186,7 @@ mod tests {
     fn the_well_known_document_and_the_update_status_need_no_session() {
         let hub = TestHub::start(vec![
             Canned::ok(
-                r#"{"name":"Rustcraft","url":"https://hub.example","api_version":1,"keys":[],"protocol_id":44}"#,
+                r#"{"name":"rustcraft","url":"https://hub.example","api_version":1,"keys":[],"protocol_id":44}"#,
             ),
             Canned::ok(r#"{"state":"running","id":"u1","step":"building","log":[]}"#),
         ]);

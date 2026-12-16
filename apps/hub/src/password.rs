@@ -147,7 +147,7 @@ impl Hasher {
             tracing::error!(%error, "a password hash failed");
             AppError::new(
                 ErrorCode::Internal,
-                "Something went wrong on Rustcraft's side.",
+                "Something went wrong on rustcraft's side.",
             )
         })
     }
@@ -233,7 +233,7 @@ mod tests {
                 "{bad}"
             );
         }
-        for reserved in ["admin", "ADMIN", "Rustcraft", "mod", "Official"] {
+        for reserved in ["admin", "ADMIN", "rustcraft", "mod", "Official"] {
             assert_eq!(
                 code(check_username(reserved)),
                 Some(ErrorCode::InvalidUsername),

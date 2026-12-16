@@ -2,11 +2,11 @@
 
 ## The launcher
 
-The Rustcraft Launcher installs the game for you and keeps it up to date:
+The rustcraft launcher installs the game for you and keeps it up to date:
 
 - [Windows](https://github.com/rustcraft-dev/rustcraft/releases/download/nightly-builds/rustcraft-launcher-windows-x86_64-setup.exe):
   the installer. It installs the launcher for your account alone, without administrator rights, in
-  `%LOCALAPPDATA%\Programs\Rustcraft Launcher`, with a Start menu shortcut and, if you keep the box
+  `%LOCALAPPDATA%\Programs\rustcraft launcher`, with a Start menu shortcut and, if you keep the box
   ticked, one on the desktop; Installed apps uninstalls it and keeps your worlds. It is not signed
   yet: when Windows SmartScreen warns about it, choose "More info", then "Run anyway". The
   [launcher alone](https://github.com/rustcraft-dev/rustcraft/releases/download/nightly-builds/rustcraft-launcher-windows-x86_64.exe)
@@ -19,7 +19,7 @@ The Rustcraft Launcher installs the game for you and keeps it up to date:
   works as well (`chmod +x rustcraft-launcher-linux-x86_64`).
 - [macOS](https://github.com/rustcraft-dev/rustcraft/releases/download/nightly-builds/rustcraft-launcher-macos-aarch64.dmg):
   a disk image, for Apple silicon (M1 and later) and macOS 11 or later. Open it and drag
-  Rustcraft Launcher into Applications. It is signed ad hoc, not notarized by Apple, so macOS
+  rustcraft launcher into Applications. It is signed ad hoc, not notarized by Apple, so macOS
   refuses to open it the first time ("Apple could not verify..."): open System Settings, Privacy &
   Security, and click **Open Anyway** below the message about it. Once is enough.
 

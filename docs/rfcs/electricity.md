@@ -4,14 +4,14 @@ Status: design, 2026-12-11, on `feat/electricity`. Ordered by the owner on 2026-
 (the vision artifact "La Fée Électricité") and a playable proof of concept, ideally ready to
 merge.
 
-Electrical energy in Rustcraft: produced by generators, stored in batteries, carried by cables
+Electrical energy in rustcraft: produced by generators, stored in batteries, carried by cables
 and overhead lines, and used by machines. Close prior art in block games: IndustrialCraft 2,
 Mekanism, Immersive Engineering, Create (Minecraft mods); Factorio and Satisfactory for the
 network model and its readability.
 
 ## Why
 
-The owner's words: energy must "exist in Rustcraft, be produced, stored and used by machines";
+The owner's words: energy must "exist in rustcraft, be produced, stored and used by machines";
 the first uses are left to the designer, and it will later be the base of **space
 exploration** (`docs/rfcs/space-floating.md`, the study "Franchir la Voûte"): ships, moon bases,
 air generators and life support all need an energy that is not a furnace fuel.

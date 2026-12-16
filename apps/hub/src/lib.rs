@@ -1,4 +1,4 @@
-//! The Rustcraft hub: accounts, device certificates, hosted worlds and the official network.
+//! The rustcraft hub: accounts, device certificates, hosted worlds and the official network.
 
 pub mod account_web;
 pub mod accounts;

@@ -152,7 +152,7 @@ fn an_admin_updates_a_hub_behind_the_game_from_the_official_server_then_joins_it
     const ADMIN: &str = r#"{"id":"00000000-0000-0000-0000-000000000001","username":"Steve","roles":["admin"],"realm_quota":0,"created_at":1}"#;
     let well_known = |protocol_id: u64| {
         Canned::ok(&format!(
-            r#"{{"name":"Rustcraft","url":"https://hub.example","api_version":1,"keys":[],"protocol_id":{protocol_id}}}"#
+            r#"{{"name":"rustcraft","url":"https://hub.example","api_version":1,"keys":[],"protocol_id":{protocol_id}}}"#
         ))
     };
     let hub = TestHub::routes(vec![

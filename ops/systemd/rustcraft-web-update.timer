@@ -4,7 +4,7 @@
 # `touch /srv/rustcraft-play/paused` (the log says since when), or stop this timer. Installed by
 # apps/web/play/README.md, "Deploy".
 [Unit]
-Description=Rustcraft: look for a build of the browser game to install, every 2 minutes
+Description=rustcraft: look for a build of the browser game to install, every 2 minutes
 Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/apps/web/play/README.md
 
 [Timer]

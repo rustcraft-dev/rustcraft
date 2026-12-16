@@ -291,7 +291,7 @@
 {/snippet}
 
 <svelte:head>
-	<title>Realms · Rustcraft hub admin</title>
+	<title>Realms · rustcraft hub admin</title>
 </svelte:head>
 
 <div class="page">

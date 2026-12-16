@@ -1,6 +1,6 @@
 # Hub and hosted worlds — design
 
-> The game now calls a hosted world a **realm**, and an account on the hub a **Rustcraft
+> The game now calls a hosted world a **realm**, and an account on the hub a **rustcraft
 > account**: see [../play/multiplayer.md](../play/multiplayer.md) for the vocabulary. This spec keeps the
 > words it was approved with.
 

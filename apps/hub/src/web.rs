@@ -118,7 +118,7 @@ mod tests {
         let origins =
             WebOrigins::parse(["https://rustcraft.dev/", " http://127.0.0.1:* ", ""]).unwrap();
         assert!(origins.allows(b"https://rustcraft.dev"));
-        assert!(origins.allows(b"HTTPS://Rustcraft.dev"));
+        assert!(origins.allows(b"HTTPS://rustcraft.dev"));
         assert!(!origins.allows(b"http://rustcraft.dev"), "another scheme");
         assert!(
             !origins.allows(b"https://rustcraft.dev:8443"),

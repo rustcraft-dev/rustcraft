@@ -235,7 +235,7 @@ impl SavedMap {
     pub fn to_ron(&self) -> String {
         let names = &content().block_names;
         let mut out = String::from(
-            "// A saved map of Rustcraft (docs/MODS.md, \"Saved maps\"): its marks are written by hand.\n(\n",
+            "// A saved map of rustcraft (docs/MODS.md, \"Saved maps\"): its marks are written by hand.\n(\n",
         );
         out += &format!("    version: {VERSION},\n");
         out += &format!(

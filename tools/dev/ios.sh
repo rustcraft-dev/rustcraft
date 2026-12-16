@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# The game on iOS (docs/play/iphone.md): builds `Rustcraft.app` and the unsigned
-# `Rustcraft.ipa` that a sideloading tool signs with the player's Apple ID.
+# The game on iOS (docs/play/iphone.md): builds `rustcraft.app` and the unsigned
+# `rustcraft.ipa` that a sideloading tool signs with the player's Apple ID.
 #
 #   tools/dev/ios.sh build [--release] [--profile PROFILE] [--out DIR]
 #   tools/dev/ios.sh check
 #
 # build (on macOS, with Xcode): the mods of the packs of assets/content (tools/dev/build-mods.sh),
 # the game's executable (`crates/ios`) for aarch64-apple-ios, then the bundle
-# `DIR/Payload/Rustcraft.app` (its Info.plist from crates/ios/Info.plist, its icons from the game's,
-# the game's data as a release has it beside `bin/`), signed ad hoc, and `DIR/Rustcraft.ipa`, the
+# `DIR/Payload/rustcraft.app` (its Info.plist from crates/ios/Info.plist, its icons from the game's,
+# the game's data as a release has it beside `bin/`), signed ad hoc, and `DIR/rustcraft.ipa`, the
 # Payload folder zipped. DIR is `target/ios` by default. The executable is built in the `play`
 # profile, `release` with --release; --profile names another Cargo profile.
 # check: `cargo check` of the executable for aarch64-apple-ios. Its C dependencies need the SDK
@@ -23,7 +23,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 TARGET=aarch64-apple-ios
-APP=Rustcraft
+APP=rustcraft
 
 die() {
     echo "ios: $*" >&2

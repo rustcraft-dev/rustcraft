@@ -6,7 +6,7 @@
 # (/var/lib/rustcraft-codebase) and to the JSON that Caddy serves (/srv/rustcraft-codebase),
 # reads GitHub, and restarts nothing.
 [Unit]
-Description=Rustcraft: count the lines and commits of the codebase for rustcraft.dev/code/
+Description=rustcraft: count the lines and commits of the codebase for rustcraft.dev/code/
 Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/apps/web/site/README.md
 After=network-online.target
 Wants=network-online.target

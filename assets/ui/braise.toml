@@ -1,4 +1,4 @@
-# Braise: the one look of every product of Rustcraft (the game, the launcher, the sites, the
+# Braise: the one look of every product of rustcraft (the game, the launcher, the sites, the
 # admin). This file is the only source of its tokens; `just tokens` writes from it
 #
 #   apps/web/ui/tokens.css           the block of custom properties between the braise markers
@@ -100,8 +100,8 @@ border = 2
 bevel-top = 2
 bevel-bottom = 3
 
-# The type: RustCraft Regular, the game's pixel font, for every text, titles and buttons as the
-# rest (with RustCraft Accents for the letters it lacks); a fixed width only for code
+# The type: rustcraft regular, the game's pixel font, for every text, titles and buttons as the
+# rest (with rustcraft accents for the letters it lacks); a fixed width only for code
 [size.font]
 page-title = 40
 block-title = 22
@@ -111,8 +111,8 @@ text = 15
 detail = 12
 
 [font]
-display = "'RustCraft', 'RustCraft Accents', ui-monospace, monospace"
-text = "'RustCraft', 'RustCraft Accents', ui-monospace, monospace"
+display = "'rustcraft', 'rustcraft accents', ui-monospace, monospace"
+text = "'rustcraft', 'rustcraft accents', ui-monospace, monospace"
 mono = "ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace"
 
 # The theme of the game (`assets/ui/theme.ron`, read by `crates/client/src/ui/theme.rs`), key by key in

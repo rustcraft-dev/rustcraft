@@ -574,7 +574,7 @@ mod tests {
         assert_eq!(
             result,
             Err(ConnectError::HostedWorldFailed(format!(
-                "Cannot reach the Rustcraft account service at 127.0.0.1:{port}."
+                "Cannot reach the rustcraft account service at 127.0.0.1:{port}."
             )))
         );
     }

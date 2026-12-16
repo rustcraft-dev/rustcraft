@@ -46,7 +46,7 @@ mod imp {
                 &format!("--text={text}"),
             ]),
             own(&["kdialog", "--title", title, "--error", text]),
-            own(&["notify-send", "--app-name=Rustcraft", title, text]),
+            own(&["notify-send", "--app-name=rustcraft", title, text]),
         ]
     }
 

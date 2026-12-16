@@ -56,7 +56,7 @@
 </script>
 
 <section class="panel login" aria-labelledby="login-title">
-	<p class="kicker">Rustcraft account</p>
+	<p class="kicker">rustcraft account</p>
 	<h1 id="login-title">{mode === 'login' ? 'Log in' : 'Create an account'}</h1>
 	<p class="muted intro">
 		{#if mode === 'login'}The same username and password as in the game.{:else}The same account as in

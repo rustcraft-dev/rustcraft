@@ -24,7 +24,7 @@
 
 <Page
 	title="Alchemy"
-	description="Brewing potions in Rustcraft: the alembic, the neutral base, every potion, and how moss and crystal shards change them."
+	description="Brewing potions in rustcraft: the alembic, the neutral base, every potion, and how moss and crystal shards change them."
 	kicker="Each distillation at the alembic takes {data.seconds} seconds."
 >
 	{#snippet icon()}<Slot id="Alembic" big link={false} />{/snippet}

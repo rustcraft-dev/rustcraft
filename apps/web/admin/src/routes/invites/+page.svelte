@@ -186,7 +186,7 @@
 </script>
 
 <svelte:head>
-	<title>Friend invites · Rustcraft hub admin</title>
+	<title>Friend invites · rustcraft hub admin</title>
 </svelte:head>
 
 <div class="page">

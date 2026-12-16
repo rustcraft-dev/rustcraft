@@ -81,7 +81,7 @@ HEADLESS_FLAGS = ["--headless=new", "--enable-unsafe-webgpu"]
 
 # What makes a run fail, in a line of the console
 PROBLEMS = [
-    ("panic", re.compile(r"panicked at|Rustcraft stopped")),
+    ("panic", re.compile(r"panicked at|rustcraft stopped")),
     ("wgsl", re.compile(r"WGSL error|Invalid ShaderModule")),
     ("insufficient-resources", re.compile(r"ERR_INSUFFICIENT_RESOURCES")),
     ("request-failed", re.compile(r"REQUEST FAILED|status of [45]\d\d")),

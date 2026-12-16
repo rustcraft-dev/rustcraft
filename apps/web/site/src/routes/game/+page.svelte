@@ -69,11 +69,11 @@
 </script>
 
 <svelte:head>
-	<title>The game – Rustcraft</title>
+	<title>The game – rustcraft</title>
 	<meta name="description" content={description} />
-	<meta property="og:title" content="The game – Rustcraft" />
+	<meta property="og:title" content="The game – rustcraft" />
 	<meta property="og:description" content={description} />
-	<meta property="og:site_name" content="Rustcraft" />
+	<meta property="og:site_name" content="rustcraft" />
 </svelte:head>
 
 <main>

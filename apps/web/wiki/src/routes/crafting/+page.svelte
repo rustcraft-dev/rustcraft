@@ -37,7 +37,7 @@
 
 <Page
 	title="Crafting"
-	description="How crafting works in Rustcraft, and all {data.recipes.length} recipes, searchable by result or ingredient."
+	description="How crafting works in rustcraft, and all {data.recipes.length} recipes, searchable by result or ingredient."
 	kicker="{data.recipes.length} recipes. Search by what you want, or by what you have."
 >
 	<p>

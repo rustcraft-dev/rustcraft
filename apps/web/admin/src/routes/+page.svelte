@@ -360,7 +360,7 @@
 </script>
 
 <svelte:head>
-	<title>Map · Rustcraft hub admin</title>
+	<title>Map · rustcraft hub admin</title>
 </svelte:head>
 
 <div class="page">

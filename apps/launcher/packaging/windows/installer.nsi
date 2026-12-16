@@ -1,10 +1,10 @@
-; The Rustcraft Launcher's installer for Windows, `rustcraft-launcher-windows-x86_64-setup.exe`.
+; The rustcraft launcher's installer for Windows, `rustcraft-launcher-windows-x86_64-setup.exe`.
 ; Built by archives.yml on Linux with NSIS 3 (Ubuntu's `nsis`), from the launcher built for Windows:
 ;
 ;     makensis -DVERSION=0.3 -DEXE=/abs/rustcraft-launcher.exe -DOUTFILE=/abs/setup.exe installer.nsi
 ;
 ; It installs for the user alone, without administrator rights, in
-; %LOCALAPPDATA%\Programs\Rustcraft Launcher: a folder the user can write, where the launcher
+; %LOCALAPPDATA%\Programs\rustcraft launcher: a folder the user can write, where the launcher
 ; replaces its own exe when it updates itself (apps/launcher/README.md). The installer is not used for the
 ; updates, so the version shown in Installed apps is the one installed by it. The uninstaller removes
 ; the exe and the shortcuts and leaves the launcher's data (%APPDATA%\rustcraft-launcher) and the
@@ -19,12 +19,12 @@ SetCompressor /SOLID lzma
   !error "Give -DVERSION=0.N -DEXE=<the launcher's exe> -DOUTFILE=<the installer to write>"
 !endif
 
-!define NAME "Rustcraft Launcher"
-!define PUBLISHER "Rustcraft"
+!define NAME "rustcraft launcher"
+!define PUBLISHER "rustcraft"
 !define WEBSITE "https://rustcraft.dev"
 !define EXE_NAME "rustcraft-launcher.exe"
 !define ICON_NAME "rustcraft-launcher.ico"
-!define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\RustcraftLauncher"
+!define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\rustcraft-launcher"
 
 !include "MUI2.nsh"
 !include "LogicLib.nsh"

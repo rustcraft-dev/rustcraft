@@ -309,7 +309,7 @@
 {/snippet}
 
 <svelte:head>
-	<title>Deploys · Rustcraft hub admin</title>
+	<title>Deploys · rustcraft hub admin</title>
 </svelte:head>
 
 <div class="page">

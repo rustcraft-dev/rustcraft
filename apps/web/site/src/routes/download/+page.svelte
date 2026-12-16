@@ -50,7 +50,7 @@
 
 <PageHead
 	kicker="Download"
-	title="Get Rustcraft"
+	title="Get rustcraft"
 	description="The launcher for Windows, Linux and macOS installs the game and keeps it up to date. The browser needs nothing installed, Android has an APK, and iPhones and iPads have an app you sign yourself."
 	image="/game/shots/village.jpg"
 >
@@ -71,7 +71,7 @@
 						<div class="text">
 							<h2>Windows</h2>
 							<p>
-								The Rustcraft Launcher installs the stable releases and the nightlies, keeps several
+								The rustcraft launcher installs the stable releases and the nightlies, keeps several
 								versions side by side, checks each download and updates itself.
 							</p>
 							<p class="small">
@@ -92,7 +92,7 @@
 						<div class="text">
 							<h2>Linux</h2>
 							<p>
-								The Rustcraft Launcher installs the game and keeps it up to date, an AppImage that
+								The rustcraft launcher installs the game and keeps it up to date, an AppImage that
 								updates itself. Make it executable first:
 								<code>chmod +x rustcraft-launcher-linux-x86_64.AppImage</code>.
 							</p>
@@ -111,7 +111,7 @@
 						<div class="text">
 							<h2>macOS</h2>
 							<p>
-								The Rustcraft Launcher installs the game and keeps it up to date. Open the disk image
+								The rustcraft launcher installs the game and keeps it up to date. Open the disk image
 								and drag the launcher into Applications.
 							</p>
 							<p class="small">
@@ -129,7 +129,7 @@
 							<h2>In the browser</h2>
 							<p>
 								Nothing to install: the official network, realms and friends' worlds, with your
-								Rustcraft account. Singleplayer stays in the desktop game.
+								rustcraft account. Singleplayer stays in the desktop game.
 							</p>
 							<p class="small">
 								A browser with WebGPU: Chrome or Edge on a computer, Firefox on Windows, Safari 26 on

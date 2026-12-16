@@ -57,7 +57,7 @@ BUILDS = "nightly-builds"
 KEEP_DAYS = 14
 BUILDS_TITLE = "Builds for the launcher"
 BUILDS_NOTES = (
-    "Not a version of the game to download by hand: the files the Rustcraft Launcher reads. "
+    "Not a version of the game to download by hand: the files the rustcraft launcher reads. "
     "`index.json` lists the versions it can install; each nightly is kept here under its own "
     f"version, and removed {KEEP_DAYS} days after a newer one. To play, take the latest release "
     "or the launcher.\n"
@@ -72,7 +72,7 @@ ARCHIVES = {
 LAUNCHER = "rustcraft-launcher"
 # The launcher's files it updates itself from, by their key in the index's `launcher.files`, which
 # is also the system their signature names: the bare binaries, the AppImage, which an AppImage
-# takes (apps/launcher/src/paths.rs, APPIMAGE_PLATFORM), and on macOS the bundle `Rustcraft
+# takes (apps/launcher/src/paths.rs, APPIMAGE_PLATFORM), and on macOS the bundle `rustcraft
 # Launcher.app` in a tar.gz (apps/launcher/packaging/macos/package.sh). The launchers 0.1.0 and 0.2
 # know the first two
 LAUNCHERS = {
@@ -299,7 +299,7 @@ def launcher_notes(repository, version, commit):
     """What the page of a version of the launcher says."""
     url = f"https://github.com/{repository}"
     return (
-        f"**Rustcraft Launcher v{version}**, built from [`{commit[:7]}`]({url}/commit/{commit}). "
+        f"**rustcraft launcher v{version}**, built from [`{commit[:7]}`]({url}/commit/{commit}). "
         "The launchers installed update themselves to it at start. To install it: the AppImage on "
         "Linux, the installer (`-setup.exe`) on Windows, the disk image (`.dmg`) on macOS.\n\n"
         f"Its changes: [the commits of `apps/launcher/`]({url}/commits/{commit}/apps/launcher).\n\n"
@@ -312,7 +312,7 @@ def launcher_release(github, version, commit, files, pause):
     version again only adds the files it lacks (an installer missing the first night)."""
     tag = LAUNCHER_TAG.format(version)
     notes = launcher_notes(github.repository, version, commit)
-    title = f"Rustcraft Launcher v{version}"
+    title = f"rustcraft launcher v{version}"
     create = lambda: github.create_release(tag, commit, title, notes, prerelease=False)
     release = made_once(github, tag, create, pause)
     held = {asset["name"] for asset in release["assets"]}

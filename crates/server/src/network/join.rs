@@ -36,7 +36,7 @@ pub const SERVER_KEY_FILE: &str = "server_key.ron";
 /// or logged in to another hub, whose game cannot tell it apart.
 pub fn no_proof(hub: &str) -> String {
     format!(
-        "This server needs a Rustcraft account from {}: log in to it from the main menu.",
+        "This server needs a rustcraft account from {}: log in to it from the main menu.",
         hub_host(hub)
     )
 }
@@ -56,7 +56,7 @@ pub const EXPIRED: &str = "The certificate of your account has expired: the game
 pub const NOT_YET_VALID: &str =
     "The certificate of your account is not valid yet: check the clock of your computer.";
 pub const UNKNOWN_HUB: &str =
-    "Your Rustcraft account is not from the account service of this server.";
+    "Your rustcraft account is not from the account service of this server.";
 pub const MALFORMED: &str = "The certificate of your account could not be read.";
 pub const REVOKED: &str =
     "The certificate of your account was revoked: log in again from the main menu.";

@@ -910,7 +910,7 @@ async fn a_start_made_while_the_hub_reconciles_is_not_taken_for_a_stray() {
     assert_eq!(row(&hub, id).await, ("starting".into(), Some(0)));
 }
 
-/// A request of the web admin: with `X-Rustcraft-Admin: 1` and the cookie when given.
+/// A request of the web admin: with `x-rustcraft-admin: 1` and the cookie when given.
 async fn admin_call(
     hub: &TestHub,
     method: &str,

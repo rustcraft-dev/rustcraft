@@ -202,7 +202,7 @@ pub fn open_create_dialog(commands: &mut Commands, assets: &AssetServer, focus: 
         .insert(EditableTextFilter::new(|c: char| c.is_ascii_digit()));
     let dialog = Dialog {
         title: CREATE_TITLE,
-        body: "Rustcraft keeps it running: your friends join it even when you are away.",
+        body: "rustcraft keeps it running: your friends join it even when you are away.",
         actions: &[
             ("Cancel", ButtonVariant::Default),
             ("Create", ButtonVariant::Primary),

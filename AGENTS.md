@@ -25,7 +25,7 @@ files above the root of the repository reads it before anything else, if it exis
   `crates/rc_audio` (the sound engine), `crates/rc_perf` (the performance report) and `crates/rc_telemetry` (the crash
   reports and the sending of telemetry). Run the
   game with `cargo run -p rustcraft-game`.
-- Workspaces of their own, outside the root one: `apps/hub/`, `apps/launcher/` (the Rustcraft Launcher,
+- Workspaces of their own, outside the root one: `apps/hub/`, `apps/launcher/` (the rustcraft launcher,
   egui; `apps/launcher/README.md`), `sdk/modapi`, `sdk/minigame-kit`
   and the mods of the packs (`assets/content/*/mod`, `games/*/mod`). The sites (`apps/web/`: the
   site, the wiki, the account, the status, the hub's admin) are one bun workspace, installed and

@@ -29,7 +29,7 @@ texts! {
     tab_play: "Play", "Jouer", "Jogar";
     tab_installations: "Installations", "Installations", "Instalações";
     tab_patch_notes: "Release notes", "Notes de version", "Notas da versão";
-    account_signed_in: "Rustcraft account", "Compte Rustcraft", "Conta Rustcraft";
+    account_signed_in: "rustcraft account", "Compte rustcraft", "Conta rustcraft";
     not_signed_in: "Not signed in", "Non connecté", "Você não entrou";
     friends_open_hint: "Your friends, their requests and the players blocked", "Tes amis, leurs demandes et les joueurs bloqués", "Seus amigos, seus pedidos e os jogadores bloqueados";
     friend_show: "Show in my friends", "Voir dans mes amis", "Mostrar nos meus amigos";
@@ -52,7 +52,7 @@ texts! {
     auto_update: "Update the launcher automatically", "Mettre à jour le launcher automatiquement", "Atualizar o inicializador automaticamente";
     auto_update_hint: "At start, a new launcher is downloaded, checked and opened in place of this one. Off, it is only offered.", "Au démarrage, un nouveau launcher est téléchargé, vérifié et ouvert à la place de celui-ci. Désactivé, il est seulement proposé.", "Ao abrir, o inicializador baixa, verifica e aplica a atualização. Com a opção desativada, ele só oferece a atualização.";
     auto_update_unavailable: "This launcher cannot replace itself (a build of a developer, or a folder it cannot write): new launchers are only offered.", "Ce launcher ne peut pas se remplacer (build de développement, ou dossier non modifiable) : les nouveaux launchers sont seulement proposés.", "Este inicializador não pode se atualizar porque é uma versão de desenvolvimento ou sua pasta está protegida. As novas versões ainda serão oferecidas.";
-    move_to_applications: "Drag Rustcraft Launcher into Applications, then open it from there: run from here, it cannot update itself.", "Glisse Rustcraft Launcher dans Applications, puis ouvre-le de là : lancé d'ici, il ne peut pas se mettre à jour.", "Arraste o Rustcraft Launcher para a pasta Aplicativos e abra-o por lá para receber atualizações.";
+    move_to_applications: "Drag rustcraft launcher into Applications, then open it from there: run from here, it cannot update itself.", "Glisse rustcraft launcher dans Applications, puis ouvre-le de là : lancé d'ici, il ne peut pas se mettre à jour.", "Arraste o rustcraft launcher para a pasta Aplicativos e abra-o por lá para receber atualizações.";
     offline: "Offline: last known versions", "Hors ligne : dernières versions connues", "Offline: últimas versões conhecidas";
     play: "PLAY", "JOUER", "JOGAR";
     install: "INSTALL", "INSTALLER", "INSTALAR";
@@ -140,7 +140,7 @@ texts! {
     show_nightly_hint: "In the release notes and the versions of an installation.", "Dans les notes de version et les versions d'une installation.", "Nas notas da versão e na lista de versões de uma instalação.";
     launcher_folder: "Launcher folder", "Dossier du launcher", "Pasta do inicializador";
     open: "Open", "Ouvrir", "Abrir";
-    fonts_credit: "Font: RustCraft Regular, the game's.", "Police : RustCraft Regular, celle du jeu.", "Fonte: RustCraft Regular, do jogo.";
+    fonts_credit: "Font: rustcraft regular, the game's.", "Police : rustcraft regular, celle du jeu.", "Fonte: rustcraft regular, do jogo.";
     older_worlds_title: "{} worlds come from an older version", "{} mondes viennent d'une version plus ancienne", "{} mundos são de uma versão anterior";
     older_worlds_explain: "Before {} opens this folder: the game saves these worlds in its own format as soon as you open them, and older versions then refuse them.", "Avant que {} ouvre ce dossier : le jeu enregistre ces mondes dans son format dès que tu les ouvres, et les versions plus anciennes les refusent ensuite.", "Ao abrir esta pasta com {}, o jogo salva os mundos no formato atual. Versões anteriores do jogo deixarão de abri-los.";
     format_n: "format {}", "format {}", "formato {}";
@@ -150,7 +150,7 @@ texts! {
     always_for_installation: "Always do so for this installation", "Toujours faire ainsi pour cette installation", "Sempre fazer isso nesta instalação";
     backups_kept: "Backups kept: the last 3 of each world, in backups/.", "Sauvegardes gardées : les 3 dernières par monde, dans backups/.", "Os 3 últimos backups de cada mundo ficam em backups/.";
     backup_and_play: "Back up and play", "Sauvegarder et jouer", "Fazer backup e jogar";
-    game_stopped: "Rustcraft stopped", "Rustcraft s'est arrêté", "Rustcraft foi encerrado";
+    game_stopped: "rustcraft stopped", "rustcraft s'est arrêté", "rustcraft foi encerrado";
     exit_code: "exit code {}", "code {}", "código de saída {}";
     killed: "killed", "tué", "Processo encerrado";
     after_minutes: "after {} min of play", "après {} min de jeu", "após {} min de jogo";
@@ -185,7 +185,7 @@ texts! {
     minutes_ago: "{} min ago", "il y a {} min", "há {} min";
     hours_ago: "{} h ago", "il y a {} h", "há {} h";
     days_ago: "{} days ago", "il y a {} jours", "há {} dias";
-    // The Rustcraft account: the sign-in screen and the menu of the side bar
+    // The rustcraft account: the sign-in screen and the menu of the side bar
     log_in_hint: "Log in or create an account", "Se connecter ou créer un compte", "Entrar ou criar uma conta";
     sign_in_title: "Log in", "Connexion", "Entrar";
     sign_up_title: "Create an account", "Créer un compte", "Criar uma conta";

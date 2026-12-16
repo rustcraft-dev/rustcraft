@@ -211,7 +211,7 @@
 </script>
 
 <svelte:head>
-	<title>Staff and rights · Rustcraft hub admin</title>
+	<title>Staff and rights · rustcraft hub admin</title>
 </svelte:head>
 
 <div class="page">

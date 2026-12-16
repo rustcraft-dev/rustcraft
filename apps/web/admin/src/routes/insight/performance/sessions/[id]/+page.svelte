@@ -209,7 +209,7 @@
 </script>
 
 <svelte:head>
-	<title>Session · Performance · Rustcraft hub admin</title>
+	<title>Session · Performance · rustcraft hub admin</title>
 </svelte:head>
 
 <div class="page">

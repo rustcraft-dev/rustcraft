@@ -217,7 +217,7 @@ mod tests {
     fn only_the_origins_given_may_read_it() {
         let status = PublicStatus::new([
             "https://rustcraft.dev/".to_owned(),
-            " https://Beta.Rustcraft.dev ".to_owned(),
+            " https://Beta.rustcraft.dev ".to_owned(),
             String::new(),
         ]);
         assert!(status.allows(b"https://rustcraft.dev"));

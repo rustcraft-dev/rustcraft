@@ -62,7 +62,7 @@ function report(overrides = {}) {
 }
 
 test('a file that is not a report, or a newer one, is refused', () => {
-  assert.throws(() => A.load({ format: 'other' }), /not a Rustcraft performance report/);
+  assert.throws(() => A.load({ format: 'other' }), /not a rustcraft performance report/);
   assert.throws(() => A.load(report({ version: 99 })), /version 99/);
 });
 

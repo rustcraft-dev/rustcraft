@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- The Info.plist of `Rustcraft Launcher.app`. package.sh replaces @VERSION@ with the launcher's
+<!-- The Info.plist of `rustcraft launcher.app`. package.sh replaces @VERSION@ with the launcher's
      version (0.N) and @BUNDLE_VERSION@ with its numbers alone. Apple silicon, macOS 11 and later. -->
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Rustcraft Launcher</string>
+	<string>rustcraft launcher</string>
 	<key>CFBundleName</key>
-	<string>Rustcraft Launcher</string>
+	<string>rustcraft launcher</string>
 	<key>CFBundleExecutable</key>
 	<string>rustcraft-launcher</string>
 	<key>CFBundleIconFile</key>
@@ -31,6 +31,6 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
-	<string>Rustcraft</string>
+	<string>rustcraft</string>
 </dict>
 </plist>

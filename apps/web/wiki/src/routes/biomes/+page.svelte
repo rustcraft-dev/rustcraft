@@ -9,7 +9,7 @@
 
 <Page
 	title="Biomes"
-	description="The eighteen biomes of Rustcraft: their ground, their trees, their animals and their villages."
+	description="The eighteen biomes of rustcraft: their ground, their trees, their animals and their villages."
 	kicker="Each colour is the biome's colour on the map."
 >
 	<p>

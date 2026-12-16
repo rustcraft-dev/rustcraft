@@ -45,9 +45,9 @@
 
 <header class="site-header" class:searching={!!extra}>
 	<div class="inner">
-		<a class="brand" href={brandHref ?? sitePath(origin, '/')} aria-label="Rustcraft, home">
+		<a class="brand" href={brandHref ?? sitePath(origin, '/')} aria-label="rustcraft, home">
 			<img class="mk" src={mark} alt="" width="28" height="28" />
-			<img class="logo pixel" src={title} alt="Rustcraft" width="152" height="25" />
+			<img class="logo pixel" src={title} alt="rustcraft" width="152" height="25" />
 		</a>
 
 		<nav id="site-nav" class:open aria-label="Main">
@@ -63,7 +63,7 @@
 		{#if extra}<div class="extra">{@render extra()}</div>{/if}
 
 		<div class="end">
-			<a class="social discord" href={DISCORD} title="The Discord of Rustcraft"
+			<a class="social discord" href={DISCORD} title="The Discord of rustcraft"
 				><Icon name="discord" size={18} /><span>Discord</span></a
 			>
 			<a class="social github" href={REPO} title="The code on GitHub" aria-label="The code on GitHub"

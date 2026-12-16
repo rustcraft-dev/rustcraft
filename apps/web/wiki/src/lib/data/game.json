@@ -21117,7 +21117,7 @@
         {
           "text": [
             {
-              "text": "Rustcraft is played with the keyboard and the mouse. Every key below is a default: all of them but Esc can be changed in the settings, and each action can have two keys."
+              "text": "rustcraft is played with the keyboard and the mouse. Every key below is a default: all of them but Esc can be changed in the settings, and each action can have two keys."
             }
           ],
           "type": "paragraph"
@@ -22570,7 +22570,7 @@
         {
           "text": [
             {
-              "text": "Rustcraft se joue au clavier et à la souris. Chaque touche ci-dessous est celle par défaut : toutes sauf Échap peuvent être changées dans les paramètres, et chaque action peut avoir deux touches."
+              "text": "rustcraft se joue au clavier et à la souris. Chaque touche ci-dessous est celle par défaut : toutes sauf Échap peuvent être changées dans les paramètres, et chaque action peut avoir deux touches."
             }
           ],
           "type": "paragraph"
@@ -25814,7 +25814,7 @@
         {
           "text": [
             {
-              "text": "Rustcraft has no levels to grind: you get stronger by making better tools and armour, and the better materials lie deeper. The story ends at the bottom of the world, in the lair of the "
+              "text": "rustcraft has no levels to grind: you get stronger by making better tools and armour, and the better materials lie deeper. The story ends at the bottom of the world, in the lair of the "
             },
             {
               "link": {
@@ -27305,7 +27305,7 @@
         {
           "text": [
             {
-              "text": "Rustcraft n’a pas de niveaux à farmer : tu deviens plus fort en fabriquant de meilleurs outils et de meilleures armures, et les meilleurs matériaux se trouvent plus bas. L’histoire se termine au fond du monde, dans l’antre de la "
+              "text": "rustcraft n’a pas de niveaux à farmer : tu deviens plus fort en fabriquant de meilleurs outils et de meilleures armures, et les meilleurs matériaux se trouvent plus bas. L’histoire se termine au fond du monde, dans l’antre de la "
             },
             {
               "link": {
@@ -43575,7 +43575,7 @@
         {
           "text": [
             {
-              "text": "A day in Rustcraft lasts 20 minutes: 10 of night, then 10 of day. Every now and then the sky clouds over for rain or a thunderstorm."
+              "text": "A day in rustcraft lasts 20 minutes: 10 of night, then 10 of day. Every now and then the sky clouds over for rain or a thunderstorm."
             }
           ],
           "type": "paragraph"
@@ -44329,7 +44329,7 @@
         {
           "text": [
             {
-              "text": "Un jour dans Rustcraft dure 20 minutes : 10 de nuit, puis 10 de jour. De temps en temps, le ciel se couvre pour de la pluie ou un orage."
+              "text": "Un jour dans rustcraft dure 20 minutes : 10 de nuit, puis 10 de jour. De temps en temps, le ciel se couvre pour de la pluie ou un orage."
             }
           ],
           "type": "paragraph"
@@ -85683,7 +85683,7 @@
               ],
               [
                 {
-                  "text": "Rustcraft's machines, for you and your members"
+                  "text": "rustcraft's machines, for you and your members"
                 }
               ],
               [
@@ -85701,7 +85701,7 @@
               ],
               [
                 {
-                  "text": "Rustcraft's machines, for everyone"
+                  "text": "rustcraft's machines, for everyone"
                 }
               ],
               [
@@ -85737,7 +85737,7 @@
               "text": "Realms"
             },
             {
-              "text": ". Servers that take anyone need no account; the three others need a Rustcraft account."
+              "text": ". Servers that take anyone need no account; the three others need a rustcraft account."
             }
           ],
           "type": "paragraph"
@@ -85930,7 +85930,7 @@
               ],
               [
                 {
-                  "text": "Join with the same version of Rustcraft as the server."
+                  "text": "Join with the same version of rustcraft as the server."
                 }
               ]
             ],
@@ -86009,7 +86009,7 @@
         {
           "text": [
             {
-              "text": "You do not need an account to play alone or on a server that takes anyone. A Rustcraft account reserves your name on the servers that ask for accounts, and is needed to invite friends, for realms and for the official server. Open it from the name button of the main menu:"
+              "text": "You do not need an account to play alone or on a server that takes anyone. A rustcraft account reserves your name on the servers that ask for accounts, and is needed to invite friends, for realms and for the official server. Open it from the name button of the main menu:"
             }
           ],
           "type": "paragraph"
@@ -86146,7 +86146,7 @@
         {
           "text": [
             {
-              "text": "A realm is a world that Rustcraft keeps running for you and your members: it is there even when you are away. The "
+              "text": "A realm is a world that rustcraft keeps running for you and your members: it is there even when you are away. The "
             },
             {
               "em": true,
@@ -86187,7 +86187,7 @@
                 "text": "Create a realm"
               },
               {
-                "text": " (name, optional seed, game mode, difficulty, world type) is only for accounts that were given the right to; ask whoever runs Rustcraft's servers."
+                "text": " (name, optional seed, game mode, difficulty, world type) is only for accounts that were given the right to; ask whoever runs rustcraft's servers."
               }
             ],
             [
@@ -86208,7 +86208,7 @@
             ],
             [
               {
-                "text": "A realm nobody plays for 10 minutes saves and stops by itself. Rustcraft runs 3 realms at a time: when they are all taken, try again later."
+                "text": "A realm nobody plays for 10 minutes saves and stops by itself. rustcraft runs 3 realms at a time: when they are all taken, try again later."
               }
             ]
           ],
@@ -86241,7 +86241,7 @@
               "text": "Servers"
             },
             {
-              "text": " tab, is the public server of mini-games: log in to your Rustcraft account first. You arrive in "
+              "text": " tab, is the public server of mini-games: log in to your rustcraft account first. You arrive in "
             },
             {
               "strong": true,
@@ -86751,7 +86751,7 @@
               ],
               [
                 {
-                  "text": "offline takes anyone under the name they give; hub takes only players logged in to a Rustcraft account."
+                  "text": "offline takes anyone under the name they give; hub takes only players logged in to a rustcraft account."
                 }
               ]
             ],
@@ -87084,7 +87084,7 @@
               ],
               [
                 {
-                  "text": "Les machines de Rustcraft, pour toi et tes membres"
+                  "text": "Les machines de rustcraft, pour toi et tes membres"
                 }
               ],
               [
@@ -87102,7 +87102,7 @@
               ],
               [
                 {
-                  "text": "Les machines de Rustcraft, pour tout le monde"
+                  "text": "Les machines de rustcraft, pour tout le monde"
                 }
               ],
               [
@@ -87138,7 +87138,7 @@
               "text": "Realms"
             },
             {
-              "text": ". Les serveurs qui acceptent tout le monde ne demandent pas de compte ; les trois autres demandent un compte Rustcraft."
+              "text": ". Les serveurs qui acceptent tout le monde ne demandent pas de compte ; les trois autres demandent un compte rustcraft."
             }
           ],
           "type": "paragraph"
@@ -87331,7 +87331,7 @@
               ],
               [
                 {
-                  "text": "Rejoins avec la même version de Rustcraft que le serveur."
+                  "text": "Rejoins avec la même version de rustcraft que le serveur."
                 }
               ]
             ],
@@ -87410,7 +87410,7 @@
         {
           "text": [
             {
-              "text": "Tu n’as pas besoin de compte pour jouer seul ou sur un serveur qui accepte tout le monde. Un compte Rustcraft réserve ton nom sur les serveurs qui demandent des comptes, et il est nécessaire pour inviter des amis, pour les realms et pour le serveur officiel. Ouvre-le depuis le bouton de nom du menu principal :"
+              "text": "Tu n’as pas besoin de compte pour jouer seul ou sur un serveur qui accepte tout le monde. Un compte rustcraft réserve ton nom sur les serveurs qui demandent des comptes, et il est nécessaire pour inviter des amis, pour les realms et pour le serveur officiel. Ouvre-le depuis le bouton de nom du menu principal :"
             }
           ],
           "type": "paragraph"
@@ -87547,7 +87547,7 @@
         {
           "text": [
             {
-              "text": "Un realm est un monde que Rustcraft fait tourner pour toi et tes membres : il est là même quand tu n’y es pas. L’onglet "
+              "text": "Un realm est un monde que rustcraft fait tourner pour toi et tes membres : il est là même quand tu n’y es pas. L’onglet "
             },
             {
               "em": true,
@@ -87588,7 +87588,7 @@
                 "text": "Create a realm"
               },
               {
-                "text": " (nom, graine facultative, mode de jeu, difficulté, type de monde) est réservé aux comptes qui en ont reçu le droit ; demande à ceux qui gèrent les serveurs de Rustcraft."
+                "text": " (nom, graine facultative, mode de jeu, difficulté, type de monde) est réservé aux comptes qui en ont reçu le droit ; demande à ceux qui gèrent les serveurs de rustcraft."
               }
             ],
             [
@@ -87609,7 +87609,7 @@
             ],
             [
               {
-                "text": "Un realm où personne ne joue pendant 10 minutes se sauvegarde et s’arrête de lui-même. Rustcraft fait tourner 3 realms à la fois : quand ils sont tous pris, réessaie plus tard."
+                "text": "Un realm où personne ne joue pendant 10 minutes se sauvegarde et s’arrête de lui-même. rustcraft fait tourner 3 realms à la fois : quand ils sont tous pris, réessaie plus tard."
               }
             ]
           ],
@@ -87642,7 +87642,7 @@
               "text": "Serveurs"
             },
             {
-              "text": ", est le serveur public des mini-jeux : connecte-toi d’abord à ton compte Rustcraft. Tu arrives au "
+              "text": ", est le serveur public des mini-jeux : connecte-toi d’abord à ton compte rustcraft. Tu arrives au "
             },
             {
               "strong": true,
@@ -88152,7 +88152,7 @@
               ],
               [
                 {
-                  "text": "offline accepte n’importe qui sous le nom qu’il donne ; hub n’accepte que les joueurs connectés à un compte Rustcraft."
+                  "text": "offline accepte n’importe qui sous le nom qu’il donne ; hub n’accepte que les joueurs connectés à un compte rustcraft."
                 }
               ]
             ],

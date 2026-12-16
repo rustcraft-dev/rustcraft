@@ -10,7 +10,7 @@
 
 <Page
 	title="Weapons"
-	description="Every weapon of Rustcraft: damage, recharge and damage per second, and the bow, crossbow, shield and spear."
+	description="Every weapon of rustcraft: damage, recharge and damage per second, and the bow, crossbow, shield and spear."
 	kicker="A bare hand does 1 damage. A blow struck before the weapon has recharged does less."
 >
 	{#snippet icon()}<Slot id="IronSword" big link={false} />{/snippet}

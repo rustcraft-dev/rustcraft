@@ -1,4 +1,4 @@
-//! The Rustcraft Launcher: installs the builds the CI publishes (stable releases and nightlies),
+//! The rustcraft launcher: installs the builds the CI publishes (stable releases and nightlies),
 //! keeps several side by side, each installation on its own folder of worlds, and runs them.
 //! What it reads: `index.json` of the release `nightly-builds` (`tools/dev/launcher_index.py`).
 
@@ -35,7 +35,7 @@ fn main() -> eframe::Result {
     // The window comes back at the size and place it had when the launcher closed
     let window = config::Config::load(&layout).window;
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title("Rustcraft Launcher")
+        .with_title("rustcraft launcher")
         .with_app_id("rustcraft-launcher")
         .with_inner_size(window.map_or(config::Window::DEFAULT, |w| w.size()))
         .with_min_inner_size(config::Window::MIN)
@@ -47,7 +47,7 @@ fn main() -> eframe::Result {
         viewport = viewport.with_icon(icon);
     }
     eframe::run_native(
-        "Rustcraft Launcher",
+        "rustcraft launcher",
         eframe::NativeOptions {
             viewport,
             ..Default::default()

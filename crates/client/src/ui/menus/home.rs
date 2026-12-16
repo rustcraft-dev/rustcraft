@@ -532,7 +532,7 @@ pub fn activate_main_menu_button(
     }
 }
 
-/// Asks "Quit Rustcraft?" when Escape is pressed on the main menu with no dialog open. Opened
+/// Asks "Quit rustcraft?" when Escape is pressed on the main menu with no dialog open. Opened
 /// from the keyboard, the dialog shows the focus ring on Cancel, where Enter goes.
 pub fn open_quit_dialog_on_escape(
     keys: Res<ButtonInput<KeyCode>>,

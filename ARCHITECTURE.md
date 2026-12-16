@@ -7,7 +7,7 @@ first change, and again when a change crosses a frontier named below.
 
 ## Bird's-eye view
 
-Rustcraft is a voxel sandbox: one server holds the world and simulates it, clients draw it and
+rustcraft is a voxel sandbox: one server holds the world and simulates it, clients draw it and
 predict their own player. Solo and multiplayer run the same code: in Singleplayer the game's
 binary starts the server in a thread of its own process and the client talks to it over UDP on
 the loopback interface. A separate service, the hub, holds accounts, device certificates,
@@ -48,7 +48,7 @@ then `assets/`, `games/`, `tools/` and `docs/`. The packages keep their names (`
 | Path | What it is |
 |------|------------|
 | `apps/hub/` | The hub (axum, Postgres): accounts, realms, the official network, the web admin's API. Its own `Cargo.lock` and `target/`; see `apps/hub/README.md`. |
-| `apps/launcher/` | The Rustcraft Launcher (egui), which installs and updates the game; see `apps/launcher/README.md`. |
+| `apps/launcher/` | The rustcraft launcher (egui), which installs and updates the game; see `apps/launcher/README.md`. |
 | `sdk/modapi/` | The mod API: the WIT world in `wit/modapi.wit` and the Rust bindings a mod uses. |
 | `sdk/minigame-kit/` | The kit the mini-games of the official network are written with (rounds, teams, bots). |
 | `crates/habitants/` | The habitants, the AI players of the official network. |

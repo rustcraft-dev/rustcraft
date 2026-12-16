@@ -1,6 +1,6 @@
 # Cut a release
 
-Rustcraft has two channels, and a third planned ([ADR 0008](../adr/0008-nightly-and-stable-channels-first.md)):
+rustcraft has two channels, and a third planned ([ADR 0008](../adr/0008-nightly-and-stable-channels-first.md)):
 
 | Channel | Version | Built | Who plays it |
 |---|---|---|---|
@@ -153,7 +153,7 @@ launcher's builds (`nightly-builds`) and the browser's builds (`web-builds`) rep
 
 ## The launcher's index
 
-The Rustcraft Launcher (`apps/launcher/`) reads one file,
+The rustcraft launcher (`apps/launcher/`) reads one file,
 `https://github.com/<repo>/releases/download/nightly-builds/index.json`: the versions it can
 install, newest first, each with its archives (URL, size, SHA-256), commit, network protocol,
 world format and notes, and the launcher itself.
@@ -167,7 +167,7 @@ The pre-release `nightly-builds` (never `latest`) holds:
   (the fragments). A nightly is removed 14 days after the newest one (`KEEP_DAYS`);
 - the launcher of the last nightly, `rustcraft-launcher-linux-x86_64`,
   `rustcraft-launcher-windows-x86_64.exe`, `rustcraft-launcher-linux-x86_64.AppImage`,
-  `rustcraft-launcher-macos-aarch64.app.tar.gz` (the bundle `Rustcraft Launcher.app` at its root)
+  `rustcraft-launcher-macos-aarch64.app.tar.gz` (the bundle `rustcraft launcher.app` at its root)
   and `rustcraft-launcher.json` (its version and the ed25519 signature of each of them, which the
   index copies into `launcher.files` under `linux-x86_64`, `windows-x86_64`,
   `linux-x86_64-appimage` and `macos-aarch64`), and its installers for a first install,

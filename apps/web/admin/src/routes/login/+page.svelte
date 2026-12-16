@@ -61,7 +61,7 @@
 </script>
 
 <svelte:head>
-	<title>Log in · Rustcraft hub admin</title>
+	<title>Log in · rustcraft hub admin</title>
 </svelte:head>
 
 <main class="wrap">
@@ -69,7 +69,7 @@
 		<div class="head">
 			<img src={asset('favicon.svg')} alt="" width="28" height="28" />
 			<div>
-				<h1>Rustcraft hub</h1>
+				<h1>rustcraft hub</h1>
 				<p class="muted">Administration</p>
 			</div>
 		</div>

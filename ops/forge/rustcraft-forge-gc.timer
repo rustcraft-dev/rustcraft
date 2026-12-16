@@ -2,7 +2,7 @@
 # from the nightly's usual hours, though a removal is safe at any time (GRACE_HOURS).
 # Installed by ops/forge/README.md.
 [Unit]
-Description=Rustcraft: clean the Forge each day
+Description=rustcraft: clean the Forge each day
 
 [Timer]
 OnCalendar=*-*-* 12:41:00

@@ -1,6 +1,6 @@
 name: iOS
 
-# The game for iPhone and iPad (docs/play/iphone.md): `Rustcraft.ipa`, unsigned (signed
+# The game for iPhone and iPad (docs/play/iphone.md): `rustcraft.ipa`, unsigned (signed
 # ad hoc), built on a macOS runner by tools/dev/ios.sh. There is no Apple developer account: the
 # player signs it with their own Apple ID through a sideloading tool, for 7 days.
 #
@@ -190,7 +190,7 @@ jobs:
         export RUSTCRAFT_DIRTY=0
         [ -n "$RUSTCRAFT_VERSION" ] || unset RUSTCRAFT_VERSION
         tools/dev/ios.sh build --profile "$PROFILE" --out ios-out
-        mv ios-out/Rustcraft.ipa "$ASSET"
+        mv ios-out/rustcraft.ipa "$ASSET"
 
     - name: Save the Rust build
       if: always() && steps.cache.outcome == 'success'

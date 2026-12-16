@@ -13,7 +13,7 @@
 </script>
 
 <svelte:head>
-	<title>{missing ? 'Page not found' : 'Error'} – Rustcraft</title>
+	<title>{missing ? 'Page not found' : 'Error'} – rustcraft</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 

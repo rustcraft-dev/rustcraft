@@ -2,7 +2,7 @@
 # Pause it with `touch /var/lib/rustcraft-update/autoupdate.paused` (the log says so), or stop
 # this timer. Installed by apps/hub/README.md, "Automatic updates".
 [Unit]
-Description=Rustcraft: look for a commit of main to deploy, every 5 minutes
+Description=rustcraft: look for a commit of main to deploy, every 5 minutes
 Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/apps/hub/README.md
 
 [Timer]

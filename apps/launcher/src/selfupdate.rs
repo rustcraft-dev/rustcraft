@@ -617,7 +617,7 @@ mod tests {
         assert_eq!(fs::read(&bare.exe).unwrap(), b"bare");
 
         let appimage = Updater {
-            exe: dir.path().join("Rustcraft_Launcher.AppImage"),
+            exe: dir.path().join("rustcraft_launcher.AppImage"),
             platform: paths::APPIMAGE_PLATFORM.into(),
             ..updater(dir.path(), "0.2")
         };
@@ -832,16 +832,16 @@ mod tests {
             header.set_cksum();
             tar.append_data(&mut header, name, body).unwrap();
         };
-        let root = "Rustcraft Launcher.app/Contents";
+        let root = "rustcraft launcher.app/Contents";
         add(&format!("{root}/MacOS/rustcraft-launcher"), binary, 0o755);
         add(&format!("{root}/Info.plist"), b"plist", 0o644);
         add(&format!("{root}/Resources/{marker}"), b"", 0o644);
         tar.into_inner().unwrap().finish().unwrap()
     }
 
-    /// A launcher that runs from `Applications/Rustcraft Launcher.app`, which holds `old.txt`.
+    /// A launcher that runs from `Applications/rustcraft launcher.app`, which holds `old.txt`.
     fn bundle_updater(dir: &Path, current: &str) -> Updater {
-        let app = dir.join("Applications/Rustcraft Launcher.app");
+        let app = dir.join("Applications/rustcraft launcher.app");
         let contents = app.join("Contents");
         fs::create_dir_all(contents.join("MacOS")).unwrap();
         fs::create_dir_all(contents.join("Resources")).unwrap();
@@ -908,7 +908,7 @@ mod tests {
         assert_eq!(bundle_binary(&updater), b"old");
         assert!(updater.exe.join("Contents/Resources/old.txt").is_file());
         assert!(!updater.exe.join("Contents/Resources/new.txt").exists());
-        assert_eq!(applications(dir.path()), ["Rustcraft Launcher.app"]);
+        assert_eq!(applications(dir.path()), ["rustcraft launcher.app"]);
         assert!(updater.offered(&index).is_none(), "0.3 is refused now");
     }
 
@@ -933,7 +933,7 @@ mod tests {
         handoff.wait_exit();
         assert_eq!(handoff.poll(Instant::now()), Outcome::Ready);
         updater.settle();
-        assert_eq!(applications(dir.path()), ["Rustcraft Launcher.app"]);
+        assert_eq!(applications(dir.path()), ["rustcraft launcher.app"]);
         assert!(updater.prepared().is_none());
     }
 
@@ -953,7 +953,7 @@ mod tests {
         assert!(updater.install(&prepared).is_err());
         assert_eq!(bundle_binary(&updater), b"old");
         assert!(updater.exe.join("Contents/Resources/old.txt").is_file());
-        assert_eq!(applications(dir.path()), ["Rustcraft Launcher.app"]);
+        assert_eq!(applications(dir.path()), ["rustcraft launcher.app"]);
     }
 
     /// A `.tar.gz` that holds files but no `.app`.

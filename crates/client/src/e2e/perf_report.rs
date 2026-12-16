@@ -63,7 +63,7 @@ fn the_report_records_the_game_and_is_written_on_leaving() {
     });
     let text = std::fs::read_to_string(&reports(&written)[0]).unwrap();
     for expected in [
-        "# Rustcraft performance report",
+        "# rustcraft performance report",
         "(left the world)",
         "## Verdict",
         "In game: ",

@@ -263,7 +263,7 @@ mod tests {
     #[test]
     fn only_a_launcher_inside_the_mount_of_its_appimage_takes_it_for_itself() {
         let dir = tempfile::tempdir().unwrap();
-        let image = dir.path().join("Rustcraft.AppImage");
+        let image = dir.path().join("rustcraft.AppImage");
         std::fs::write(&image, "image").unwrap();
         let mount = dir.path().join(".mount_rustcr");
         let vars = |image: &Path| {
@@ -326,7 +326,7 @@ mod tests {
 
     #[test]
     fn only_a_binary_in_contents_macos_of_an_app_has_a_bundle() {
-        let app = Path::new("/Applications/Rustcraft Launcher.app");
+        let app = Path::new("/Applications/rustcraft launcher.app");
         let exe = app.join("Contents/MacOS").join(BUNDLE_BINARY);
         assert_eq!(bundle_of(&exe), Some(app.to_path_buf()));
         assert_eq!(
@@ -344,18 +344,18 @@ mod tests {
     #[test]
     fn a_translocated_app_or_one_run_from_its_disk_image_is_misplaced() {
         let translocated = Path::new(
-            "/private/var/folders/x1/abc/T/AppTranslocation/1F2E/d/Rustcraft Launcher.app",
+            "/private/var/folders/x1/abc/T/AppTranslocation/1F2E/d/rustcraft launcher.app",
         );
         assert!(misplaced_bundle(translocated, false));
         assert!(misplaced_bundle(translocated, true));
-        let image = Path::new("/Volumes/Rustcraft Launcher/Rustcraft Launcher.app");
+        let image = Path::new("/Volumes/rustcraft launcher/rustcraft launcher.app");
         assert!(misplaced_bundle(image, false));
         // On an external disk the player writes to, it updates itself
         assert!(!misplaced_bundle(image, true));
-        let home = Path::new("/Applications/Rustcraft Launcher.app");
+        let home = Path::new("/Applications/rustcraft launcher.app");
         assert!(!misplaced_bundle(home, true));
         assert!(!misplaced_bundle(
-            Path::new("/Users/a/Applications/Rustcraft Launcher.app"),
+            Path::new("/Users/a/Applications/rustcraft launcher.app"),
             true
         ));
     }

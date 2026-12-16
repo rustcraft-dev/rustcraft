@@ -122,7 +122,7 @@
 </script>
 
 <svelte:head>
-	<title>Forge · Rustcraft hub admin</title>
+	<title>Forge · rustcraft hub admin</title>
 </svelte:head>
 
 <div class="page">

@@ -108,7 +108,7 @@ impl From<sqlx::Error> for AppError {
         tracing::error!(%error, "database error");
         Self::new(
             ErrorCode::Internal,
-            "Something went wrong on Rustcraft's side.",
+            "Something went wrong on rustcraft's side.",
         )
     }
 }

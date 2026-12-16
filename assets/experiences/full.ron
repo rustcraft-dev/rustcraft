@@ -1,7 +1,7 @@
 // Everything: every official module, the Abyss and Space.
 (
     id: "full",
-    name: (en: "Full Rustcraft", fr: "Rustcraft complet"),
+    name: (en: "Full rustcraft", fr: "rustcraft complet"),
     summary: (
         en: "Every module, the Abyss and Space: the whole game.",
         fr: "Tous les modules, l'Abysse et l'Espace : le jeu tout entier.",

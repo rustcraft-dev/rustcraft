@@ -753,7 +753,7 @@ pub fn establish_authenticated_connection_to_server(
                 {
                     // The server would only say that it needs an account
                     let reason = format!(
-                        "This server takes Rustcraft accounts from {}; you are logged in to {}.",
+                        "This server takes rustcraft accounts from {}; you are logged in to {}.",
                         hub_host(hub),
                         hub_host(other)
                     );

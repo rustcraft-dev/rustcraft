@@ -638,7 +638,7 @@ mod tests {
         let mut world = World::new();
         let mut queue = CommandQueue::default();
         let dialog = Dialog {
-            title: "Quit Rustcraft?",
+            title: "Quit rustcraft?",
             body: "",
             actions: &[("Cancel", ButtonVariant::Default)],
             focused: 0,
@@ -652,7 +652,7 @@ mod tests {
         queue.apply(&mut world);
         let node = world.get::<AccessibilityNode>(root).unwrap();
         assert_eq!(node.role(), Role::Dialog);
-        assert_eq!(node.label(), Some("Quit Rustcraft?"));
+        assert_eq!(node.label(), Some("Quit rustcraft?"));
     }
 
     #[test]

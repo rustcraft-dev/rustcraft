@@ -15,7 +15,7 @@
 
 <Page
 	title={data.name.en}
-	description="{data.name.en}, {data.lobby ? 'the lobby' : 'a mini-game'} of Rustcraft's official server: {data.summary}"
+	description="{data.name.en}, {data.lobby ? 'the lobby' : 'a mini-game'} of rustcraft's official server: {data.summary}"
 	kicker={data.summary}
 	path="/games/{data.id}"
 >

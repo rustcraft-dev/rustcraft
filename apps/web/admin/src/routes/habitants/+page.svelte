@@ -116,7 +116,7 @@
 </script>
 
 <svelte:head>
-	<title>Habitants · Rustcraft hub admin</title>
+	<title>Habitants · rustcraft hub admin</title>
 </svelte:head>
 
 <div class="page">

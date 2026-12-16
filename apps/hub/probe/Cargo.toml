@@ -2,7 +2,7 @@
 name = "rustcraft-probe"
 version = "0.0.0"
 edition = "2021"
-description = "Tells the Rustcraft hub how its machine is: containers, logs, disk, memory, sites, backups. Read only."
+description = "Tells the rustcraft hub how its machine is: containers, logs, disk, memory, sites, backups. Read only."
 
 [[bin]]
 name = "rustcraft-probe"

@@ -730,7 +730,7 @@ impl App {
     /// What a bug report needs to know of this launcher, to paste.
     pub fn diagnostics(&self) -> String {
         let mut text = format!(
-            "Rustcraft Launcher {}\nSystem: {} {}\nIndex: {}{}\n",
+            "rustcraft launcher {}\nSystem: {} {}\nIndex: {}{}\n",
             selfupdate::VERSION,
             std::env::consts::OS,
             std::env::consts::ARCH,
@@ -1069,7 +1069,7 @@ impl App {
     pub fn crash_report(&self, crash: &dialogs::Crash) -> String {
         let build = self.build(&crash.version);
         format!(
-            "Rustcraft {} (commit {})\nSystem: {} {}\nLauncher: {}\nExit code: {}\nPlayed: {} s\n\nEnd of the log:\n```\n{}\n```\n",
+            "rustcraft {} (commit {})\nSystem: {} {}\nLauncher: {}\nExit code: {}\nPlayed: {} s\n\nEnd of the log:\n```\n{}\n```\n",
             crash.version,
             build.as_ref().map(|b| b.commit.as_str()).unwrap_or("?"),
             std::env::consts::OS,

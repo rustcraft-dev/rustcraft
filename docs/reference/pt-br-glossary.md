@@ -6,7 +6,7 @@ Portuguese, address the player as **você**, and use sentence case for UI labels
 
 | English | Brazilian Portuguese | Context |
 | --- | --- | --- |
-| Launcher | Inicializador | Keep the product name Rustcraft Launcher. |
+| Launcher | Inicializador | Keep the product name rustcraft launcher. |
 | Release notes | Notas da versão | Launcher tab. |
 | Shard | Fragmento | Apply to the currency and item names. |
 | Veil | Véu | The place in the Abyss. |

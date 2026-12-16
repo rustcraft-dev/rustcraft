@@ -30,7 +30,7 @@
 	</div>
 	<p class="muted small note">
 		Every game logged in to this account then sends its crashes, with their log, and its performance
-		to the Rustcraft hub, linked to your account. They hold your hardware, your settings and what
+		to the rustcraft hub, linked to your account. They hold your hardware, your settings and what
 		the game was doing; never your password, nor the names of your folders. You can still turn it
 		off in one game: Settings, Video, "Performance and crash data".
 	</p>

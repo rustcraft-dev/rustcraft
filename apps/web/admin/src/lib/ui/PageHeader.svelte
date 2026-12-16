@@ -48,7 +48,7 @@
 </header>
 
 <style>
-	/* The head of a page, as the mockup draws the admin's: the title in RustCraft Regular, the search
+	/* The head of a page, as the mockup draws the admin's: the title in rustcraft regular, the search
 	   field and the actions at the right */
 	.page-header {
 		display: flex;

@@ -990,7 +990,7 @@ pub fn render(rec: &Recording) -> String {
         .filter(|e| e.kind == EventKind::Mark)
         .collect();
 
-    let _ = writeln!(out, "# Rustcraft performance report\n");
+    let _ = writeln!(out, "# rustcraft performance report\n");
     let _ = writeln!(
         out,
         "Written {} ({}). It covers {} to {}: the last {:.0} s of a recording begun at {}.\n",

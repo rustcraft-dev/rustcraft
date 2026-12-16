@@ -9,7 +9,7 @@
 
 <Page
 	title="Status effects"
-	description="Every status effect in Rustcraft: what it does at each level, and the potions, foods and creatures that give it."
+	description="Every status effect in rustcraft: what it does at each level, and the potions, foods and creatures that give it."
 	kicker="Effects go up to level IV. The HUD shows them at the top left, with the time left."
 >
 	<ul>

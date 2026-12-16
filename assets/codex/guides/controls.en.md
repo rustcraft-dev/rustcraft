@@ -1,6 +1,6 @@
 # Controls
 
-Rustcraft is played with the keyboard and the mouse. Every key below is a default: all of them
+rustcraft is played with the keyboard and the mouse. Every key below is a default: all of them
 but Esc can be changed in the settings, and each action can have two keys.
 
 ## Mouse

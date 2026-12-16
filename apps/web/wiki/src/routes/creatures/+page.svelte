@@ -17,7 +17,7 @@
 
 <Page
 	title="Creatures"
-	description="Every creature of Rustcraft: animals, fish, hostiles, villagers and the Ember Mother, with health, damage and experience."
+	description="Every creature of rustcraft: animals, fish, hostiles, villagers and the Ember Mother, with health, damage and experience."
 	kicker="Health is in points: a heart is two. Damage is at Normal difficulty, before armour."
 >
 	{#each data.groups as g (g)}

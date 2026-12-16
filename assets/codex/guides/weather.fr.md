@@ -1,6 +1,6 @@
 # Jour, nuit et météo
 
-Un jour dans Rustcraft dure 20 minutes : 10 de nuit, puis 10 de jour. De temps en temps, le ciel se couvre pour de la pluie ou un orage.
+Un jour dans rustcraft dure 20 minutes : 10 de nuit, puis 10 de jour. De temps en temps, le ciel se couvre pour de la pluie ou un orage.
 
 ## Le jour
 

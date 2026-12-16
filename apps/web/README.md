@@ -1,6 +1,6 @@
 # apps/web
 
-The web fronts of Rustcraft, in one bun workspace:
+The web fronts of rustcraft, in one bun workspace:
 
 | Folder | What | Served at |
 | --- | --- | --- |

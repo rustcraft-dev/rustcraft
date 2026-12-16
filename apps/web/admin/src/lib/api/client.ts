@@ -59,7 +59,7 @@ export async function request<T>(
 		const search = params.toString();
 		if (search) url += `?${search}`;
 	}
-	const headers: Record<string, string> = { 'X-Rustcraft-Admin': '1', Accept: 'application/json' };
+	const headers: Record<string, string> = { 'x-rustcraft-admin': '1', Accept: 'application/json' };
 	if (body !== undefined) headers['Content-Type'] = 'application/json';
 
 	// In `vite dev` there is no hub behind the page: a request it fails answers with the data of

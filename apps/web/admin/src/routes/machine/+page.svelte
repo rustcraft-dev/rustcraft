@@ -263,7 +263,7 @@
 </script>
 
 <svelte:head>
-	<title>Services · Rustcraft hub admin</title>
+	<title>Services · rustcraft hub admin</title>
 </svelte:head>
 
 <div class="page">

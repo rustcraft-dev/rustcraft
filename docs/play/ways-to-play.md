@@ -1,6 +1,6 @@
 # Who is what
 
-Rustcraft has four ways to play with others, one service behind them, and a few words that are
+rustcraft has four ways to play with others, one service behind them, and a few words that are
 easy to mix up. This page says what each one is, what the game calls it, and what the code calls
 it. How to play each way is in the game's Multiplayer guide ([on the wiki](https://rustcraft.dev/wiki/guides/multiplayer)); running a
 server of your own in [Run a server](./run-a-server.md); accounts and realms in
@@ -33,14 +33,14 @@ The hub is not a place to play. It is the service behind the game. Players are a
 | **Official server** | A card already in the **Servers** tab | One click | Nobody: its lobby starts when a player joins | Meeting other players and playing the mini-games. |
 
 A server that takes anyone needs no account. Inviting friends, realms and the official server
-need a Rustcraft account.
+need a rustcraft account.
 
 - **Invite friends.** The world stays on the host's computer, which runs the same integrated
   server as Singleplayer. The packets go through a relay of the hub, so neither side has to
   take a connection in. It ends when the host stops inviting or leaves the world. Up to 4
   friends.
 - **Server.** Someone runs `rustcraft-server` at home or on a rented machine. It may take
-  anyone (`--auth offline`) or only Rustcraft accounts (`--auth hub`). The hub does not run it.
+  anyone (`--auth offline`) or only rustcraft accounts (`--auth hub`). The hub does not run it.
 - **Realm.** A private world that the hub runs in a container, for its owner, operators and
   members. It stops by itself after 10 minutes with nobody in it, and the hub runs a few at a
   time.
@@ -52,7 +52,7 @@ need a Rustcraft account.
 
 `https://hub.rustcraft.dev` by default, and replaceable by any other (`--hub`). It:
 
-- keeps the Rustcraft accounts;
+- keeps the rustcraft accounts;
 - signs the certificates that let a server know who a player is without calling the hub;
 - starts and stops the realms, through its realm agent;
 - runs the official server: its lobby, its game instances, the queues between them;
@@ -69,7 +69,7 @@ right. They name the same things.
 
 | In the game | In the code and the technical docs | Notes |
 |---|---|---|
-| Rustcraft account | An account on the hub (`apps/hub/src/accounts`, `crates/client/src/account`) | The game does not say "hub" to players, except on the screen that updates it, which only its admins see. |
+| rustcraft account | An account on the hub (`apps/hub/src/accounts`, `crates/client/src/account`) | The game does not say "hub" to players, except on the screen that updates it, which only its admins see. |
 | Invite friends, Join a friend | `friends` in the client (`network/friends.rs`, `FriendsHosting`), `hosting` and `relay` in the hub (`/v1/hosting`, `apps/hub/src/hosting/`) | `hosting` here is the host's session on the relay. It has nothing to do with realms. |
 | Server | `server`, the `rustcraft-server` binary; `servers.ron` for the list | |
 | Realm | `realm` (`/v1/realms`, `apps/hub/src/realms/`, `apps/hub/realm-agent`, `--realm`); `hosted` in the client (`network/hosted.rs`, `ui/menus/multi/hosted.rs`) | Older documents and the changelog say "hosted world". |
@@ -82,9 +82,9 @@ right. They name the same things.
 Three words used to cause most of the confusion. When writing text that players read:
 
 - **Do not say "hub".** In other games a hub is a lobby, so players look for a place. Say
-  "Rustcraft account" for what they log in to, and name what they are waiting for (the lobby,
+  "rustcraft account" for what they log in to, and name what they are waiting for (the lobby,
   their realm) rather than the service that starts it.
-- **Do not say "host" or "hosted".** It meant both a world that runs on Rustcraft's machines and
+- **Do not say "host" or "hosted".** It meant both a world that runs on rustcraft's machines and
   a game someone runs at home. Say "realm" for the first and "invite friends" for the second.
 - **Keep "server" for something joined by its address**, and for the official server. A realm
   is not called a server, even though one runs it.

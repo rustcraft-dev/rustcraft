@@ -13,9 +13,9 @@
 <footer class="site-footer">
 	<div class="inner">
 		<div class="about">
-			<a class="brand" href={sitePath(origin, '/')} aria-label="Rustcraft, home">
+			<a class="brand" href={sitePath(origin, '/')} aria-label="rustcraft, home">
 				<img src={mark} alt="" width="28" height="28" />
-				<img class="pixel" src={title} alt="Rustcraft" width="152" height="25" />
+				<img class="pixel" src={title} alt="rustcraft" width="152" height="25" />
 			</a>
 			<p>A free game, under the MIT licence. The pictures come from the game.</p>
 			<p class="credits">

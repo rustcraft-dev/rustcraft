@@ -1,7 +1,7 @@
 # Starts rustcraft-backup.service each night; a night the machine was off, at its next boot.
 # Installed by apps/hub/README.md, "Backups".
 [Unit]
-Description=Rustcraft: dump the hub's database each night
+Description=rustcraft: dump the hub's database each night
 Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/apps/hub/README.md
 
 [Timer]

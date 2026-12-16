@@ -3,7 +3,7 @@
 //! line, as the admin of the session.
 //!
 //! Every API request goes through [`guard`]: a request from another site is refused, and any
-//! request but a GET or HEAD must carry `X-Rustcraft-Admin: 1`, which a page of another origin
+//! request but a GET or HEAD must carry `x-rustcraft-admin: 1`, which a page of another origin
 //! cannot add without a CORS preflight that the hub never answers. The one exception is
 //! `POST /v1/admin/handoff`, the account page's way in ([`ticket`]).
 
@@ -193,7 +193,7 @@ fn check_request(origin: &str, method: &Method, headers: &HeaderMap) -> Result<(
     {
         return Err(AppError::new(
             ErrorCode::Forbidden,
-            "This request lacks the X-Rustcraft-Admin header.",
+            "This request lacks the x-rustcraft-admin header.",
         ));
     }
     Ok(())
@@ -227,7 +227,7 @@ impl From<AdminError> for AppError {
                 tracing::error!(%error, "an admin operation failed");
                 AppError::new(
                     ErrorCode::Internal,
-                    "Something went wrong on Rustcraft's side.",
+                    "Something went wrong on rustcraft's side.",
                 )
             }
         }
@@ -601,7 +601,7 @@ struct AccountItem {
     game: Option<GameItem>,
 }
 
-/// The game an account plays, as it tells the hub (`X-Rustcraft-Game`).
+/// The game an account plays, as it tells the hub (`x-rustcraft-game`).
 #[derive(Debug, Serialize)]
 struct GameItem {
     /// Its `PROTOCOL_ID`; none for a game too old to tell.

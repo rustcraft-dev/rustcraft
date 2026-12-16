@@ -4,7 +4,7 @@
 export const HUB = 'https://hub.rustcraft.dev';
 import { faceChanged } from '@rustcraft/ui/face.ts';
 
-const HEADER = { 'X-Rustcraft-Account': '1' };
+const HEADER = { 'x-rustcraft-account': '1' };
 
 /**
  * A build of review only (`vite build --mode demo`): the page answers itself with made-up data

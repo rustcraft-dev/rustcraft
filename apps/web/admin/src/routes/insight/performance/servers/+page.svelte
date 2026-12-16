@@ -40,7 +40,7 @@
 </script>
 
 <svelte:head>
-	<title>Servers · Performance · Rustcraft hub admin</title>
+	<title>Servers · Performance · rustcraft hub admin</title>
 </svelte:head>
 
 {#if error}

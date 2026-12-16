@@ -10,7 +10,7 @@
 
 <Page
 	title="Armour"
-	description="Rustcraft armour: the points of each piece, how much damage a suit absorbs, durability, and horse armour."
+	description="rustcraft armour: the points of each piece, how much damage a suit absorbs, durability, and horse armour."
 	kicker="Each point of armour absorbs 4 % of the damage you take."
 >
 	{#snippet icon()}<Slot id="IronChestplate" big link={false} />{/snippet}

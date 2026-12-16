@@ -1,6 +1,6 @@
 # Les touches
 
-Rustcraft se joue au clavier et à la souris. Chaque touche ci-dessous est celle par défaut : toutes sauf Échap peuvent être changées dans les paramètres, et chaque action peut avoir deux touches.
+rustcraft se joue au clavier et à la souris. Chaque touche ci-dessous est celle par défaut : toutes sauf Échap peuvent être changées dans les paramètres, et chaque action peut avoir deux touches.
 
 ## Souris
 

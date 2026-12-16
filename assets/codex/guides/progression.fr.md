@@ -1,6 +1,6 @@
 # Progression
 
-Rustcraft n’a pas de niveaux à farmer : tu deviens plus fort en fabriquant de meilleurs outils et de meilleures armures, et les meilleurs matériaux se trouvent plus bas. L’histoire se termine au fond du monde, dans l’antre de la [[mob:EmberMother|Mère des Braises]]. Cette page est la carte de cette route ; chaque étape renvoie au guide qui la couvre.
+rustcraft n’a pas de niveaux à farmer : tu deviens plus fort en fabriquant de meilleurs outils et de meilleures armures, et les meilleurs matériaux se trouvent plus bas. L’histoire se termine au fond du monde, dans l’antre de la [[mob:EmberMother|Mère des Braises]]. Cette page est la carte de cette route ; chaque étape renvoie au guide qui la couvre.
 
 ## Paliers d’outils
 

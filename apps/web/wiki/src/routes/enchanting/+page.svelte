@@ -40,7 +40,7 @@
 
 <Page
 	title="Enchanting and the anvil"
-	description="Rustcraft's engraving table and anvil: every enchantment and its levels, what they cost, how to repair, merge and rename."
+	description="rustcraft's engraving table and anvil: every enchantment and its levels, what they cost, how to repair, merge and rename."
 	kicker="Both are paid with experience levels, and free in creative mode."
 >
 	{#snippet icon()}<Slot id="EngravingTable" big link={false} />{/snippet}

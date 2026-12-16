@@ -7,7 +7,7 @@
 > the targeted tests, `cargo clippy -p <crate>` on the crates edited, `cargo fmt`, `just prepush`
 > before a push, and build the `play` profile at the end of each lot.
 
-**Goal:** electricity in Rustcraft, as `docs/rfcs/electricity.md` designs it: generators,
+**Goal:** electricity in rustcraft, as `docs/rfcs/electricity.md` designs it: generators,
 batteries, cables, overhead lines and machines in one network model, playable in survival and
 multiplayer.
 

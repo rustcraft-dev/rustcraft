@@ -29,7 +29,7 @@
 
 <Page
 	title={name}
-	description="{name} in Rustcraft: {facts.summary} Health, where it lives, what it drops."
+	description="{name} in rustcraft: {facts.summary} Health, where it lives, what it drops."
 	kicker={facts.summary || undefined}
 >
 	{#snippet icon()}<Slot id="mob:{mob.id}" big link={false} />{/snippet}

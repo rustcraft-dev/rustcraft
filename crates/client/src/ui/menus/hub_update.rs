@@ -1031,7 +1031,7 @@ mod tests {
 
     fn well_known(protocol_id: u64) -> WellKnown {
         WellKnown {
-            name: "Rustcraft".into(),
+            name: "rustcraft".into(),
             url: "https://hub.example".into(),
             api_version: API_VERSION,
             keys: Vec::new(),
@@ -1249,7 +1249,7 @@ mod tests {
             UpdateView::Done(Some(false)),
             "The Hub was updated",
             "It still runs another version than your game: your game is newer than the latest \
-             published Rustcraft.",
+             published rustcraft.",
         );
         says(
             UpdateView::Failed {

@@ -12,7 +12,7 @@ Names are those under `assets/graphics/`, without `base_textures/` and `.png`. O
 | C. Derived from a pack (`blocks/Cactus`, `colormap/grass`, ...) | 8 | **Uncertain: as their pack** |
 | D. Were identical to a file of Minecraft | 3 | Replaced, drawn by `tools/assetgen/generate_default.py`, MIT |
 | E. Drawn by scripts of this repository | 149 | Claimed by scripts and commits, MIT |
-| F. Said to be drawn for Rustcraft, no script | 77 | Claimed by commits, MIT |
+| F. Said to be drawn for rustcraft, no script | 77 | Claimed by commits, MIT |
 | G. Lettered faces (`Back`, `Front`, ...) | 12 | No source given; plain letters |
 | H. Without any source | 5 | **Uncertain: to be cleared or replaced** |
 
@@ -194,7 +194,7 @@ Not run again to compare their output.
   skins/Guard, skins/Healer, skins/Miner, skins/Ranger, skins/Sailor, skins/Scholar, skins/Smith,
   skins/Wanderer
 
-## F. Said to be drawn for Rustcraft, without a script (77)
+## F. Said to be drawn for rustcraft, without a script (77)
 
 Commit `da9220ee` and `docs/ressources.txt` say so; `items/PortalGun` by commit `07581651`. None is
 identical to a texture compared, or shares 30 % of its pixels with one.
@@ -238,7 +238,7 @@ custom_textures/blocks/Left, custom_textures/blocks/Right, custom_textures/block
 
 | File | Source | State |
 |---|---|---|
-| `fonts/RustCraftRegular-Bmg3.otf` (and `apps/launcher/assets/fonts/RustCraftRegular.otf`, `apps/web/ui/assets/fonts/rustcraft-regular.woff2`) | "Minecraft Font" by JDGraphics, [FontSpace](https://www.fontspace.com/minecraft-font-f28180) | FontSpace says "Public Domain"; the file itself says "Copyright 2017 by Jacob Debono" and "Free for Commercial Use". **The two differ: uncertain.** |
+| `fonts/rustcraft-regular.otf` (and `apps/launcher/assets/fonts/rustcraft-regular.otf`, `apps/web/ui/assets/fonts/rustcraft-regular.woff2`) | "Minecraft Font" by JDGraphics, [FontSpace](https://www.fontspace.com/minecraft-font-f28180) | FontSpace says "Public Domain"; the file itself says "Copyright 2017 by Jacob Debono" and "Free for Commercial Use". **The two differ: uncertain.** |
 | `fonts/FiraMono-Medium.ttf` | Fira Mono 3.206, by Carrois and Edenspiekermann for Mozilla | Verified in the file: SIL Open Font License 1.1 or later. **`LICENSE.txt` is wrong here: it says that the fonts are in the public domain.** The text of the license is not shipped. |
 
 ## Sounds, music and models
@@ -431,7 +431,7 @@ Not compared here with the packs nor with Minecraft. Licences **unconfirmed** un
   **unconfirmed** (2). blocks/AbyssLampDim (`LitAmethyst`, `block/amethyst_block` brightened by
   `tools/assetgen/generate_glass_organs.py`), blocks/AbyssLamp (`AmberLantern`, our `blocks/Lantern`,
   of F, turned to bronze and amber by `tools/assetgen/generate_ombilic_lights.py`).
-- Built by scripts of `feat/ombilic`, claimed by its commits as made for Rustcraft; the scripts
+- Built by scripts of `feat/ombilic`, claimed by its commits as made for rustcraft; the scripts
   are not on this branch, and were not run again: **unconfirmed** (4).
   models/animated/GlassMoth.glb (`tools/assetgen/generate_ombilic_creatures.py`), and
   sounds/mob/glass_moth/cry1.ogg, cry2.ogg and hurt.ogg (`tools/assetgen/generate_ombilic_sounds.py`).
@@ -448,7 +448,7 @@ The blocks of the game's pack, `assets/content/abyss/`, as `docs/ressources.txt`
   blocks/AbyssRootstone (`rooted_dirt`), blocks/AbyssRoot and blocks/AbyssRootTop
   (`mangrove_roots_side` and `_top`), blocks/AbyssHangingLeaves (`azalea_leaves`),
   blocks/AbyssLiana (`cave_vines_plant`), blocks/AbyssChain (`iron_chain`).
-- Drawn for Rustcraft by `tools/assetgen/abyss_textures.py` (1): blocks/AbyssGlyph (over our
+- Drawn for rustcraft by `tools/assetgen/abyss_textures.py` (1): blocks/AbyssGlyph (over our
   blocks/ChiseledSlate, of `tools/assetgen/generate_palette.py`).
 - Copied from `feat/ombilic`, as the shaft pack's above, **unconfirmed** (2).
   blocks/AbyssHangingRoots (`HangingRoots`, the pack's `block/hanging_roots`), blocks/AbyssAmber
@@ -470,7 +470,7 @@ says, made by `tools/assetgen/abyss_textures.py` from Nova_Wostra's pack (fetche
   (`block/oak_log`), blocks/AbyssLeaningLogTop (`block/birch_log_top`), blocks/AbyssLeaningPlanks
   (`block/birch_planks`), blocks/AbyssLeaningLeaves (`block/birch_leaves`), items/AbyssParasolSilk
   (`item/string`).
-- Drawn for Rustcraft by the script, MIT (4): blocks/AbyssLanternFruitPod (in the colours of the
+- Drawn for rustcraft by the script, MIT (4): blocks/AbyssLanternFruitPod (in the colours of the
   pack's glow berries), blocks/AbyssPlume, blocks/AbyssWyvernEgg and items/AbyssWyvernScale.
 
 ## Added after the audit, the creatures of the precipice (16)

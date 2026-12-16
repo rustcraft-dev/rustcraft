@@ -11,7 +11,7 @@
 
 <Page
 	title="Food"
-	description="Every food of Rustcraft: how much hunger and saturation it restores, how to cook it, and which foods give effects."
+	description="Every food of rustcraft: how much hunger and saturation it restores, how to cook it, and which foods give effects."
 	kicker="Your hunger bar holds 20 points: ten drumsticks."
 >
 	{#snippet icon()}<Slot id="RoastBeef" big link={false} />{/snippet}

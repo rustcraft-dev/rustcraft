@@ -267,7 +267,7 @@
 </script>
 
 <svelte:head>
-	<title>Moderation · Rustcraft hub admin</title>
+	<title>Moderation · rustcraft hub admin</title>
 </svelte:head>
 
 <div class="page">

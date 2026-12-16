@@ -1,6 +1,6 @@
 # rustcraft.dev/account/
 
-A player's Rustcraft account in the browser: log in or create an account, the profile, the worlds
+A player's rustcraft account in the browser: log in or create an account, the profile, the worlds
 in the cloud and the friends. A SvelteKit app with Bun, prerendered to static files, with the look
 of the other sites (`apps/web/ui`). Nothing of it is indexed (`noindex`, and Caddy's
 `X-Robots-Tag`).

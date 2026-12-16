@@ -125,7 +125,7 @@ pub fn page(app: &mut App, ui: &mut Ui) {
     card(ui, t.settings_about, |ui| {
         ui.label(
             RichText::new(format!(
-                "Rustcraft {} {}",
+                "rustcraft {} {}",
                 t.launcher,
                 selfupdate::shown(selfupdate::VERSION)
             ))

@@ -10,12 +10,12 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <application
-        android:label="Rustcraft"
+        android:label="rustcraft"
         android:icon="@mipmap/ic_launcher"
         android:appCategory="game"
         android:isGame="true"
         android:hasFragileUserData="true"
-        android:theme="@style/Theme.Rustcraft">
+        android:theme="@style/Theme.rustcraft">
         <activity
             android:name=".MainActivity"
             android:exported="true"

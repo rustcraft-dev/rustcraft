@@ -20,7 +20,7 @@
 	let uses = $derived(allUses ? data.uses : data.uses.slice(0, SHOWN_USES));
 
 	let description = $derived(
-		`${name} in Rustcraft: ${[
+		`${name} in rustcraft: ${[
 			data.recipes.length ? 'how to craft it' : null,
 			data.blockSources.length || data.mobSources.length ? 'where it drops' : null,
 			data.uses.length ? `${data.uses.length} recipes that use it` : null

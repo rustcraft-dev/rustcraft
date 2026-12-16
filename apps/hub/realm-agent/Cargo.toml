@@ -2,7 +2,7 @@
 name = "rustcraft-realm-agent"
 version = "0.0.0"
 edition = "2021"
-description = "Runs the hosted worlds of the Rustcraft hub in Docker containers."
+description = "Runs the hosted worlds of the rustcraft hub in Docker containers."
 
 [[bin]]
 name = "rustcraft-realm-agent"

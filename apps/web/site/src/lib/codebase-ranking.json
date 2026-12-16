@@ -1,5 +1,5 @@
 {
-	"_about": "Other open-source projects, counted by tools/dev/codebase_stats.py (tree_stats of HEAD, the same LANGUAGES) on a shallow clone of each default branch. Measured by hand; Rustcraft's own count is read live from /codebase.json.",
+	"_about": "Other open-source projects, counted by tools/dev/codebase_stats.py (tree_stats of HEAD, the same LANGUAGES) on a shallow clone of each default branch. Measured by hand; rustcraft's own count is read live from /codebase.json.",
 	"measured": "2026-12-15",
 	"projects": [
 		{

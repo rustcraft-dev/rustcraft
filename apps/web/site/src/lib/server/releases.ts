@@ -108,7 +108,7 @@ function parseSections(version: string, body: string): Section[] {
 /** A version's page: the title, the line of the date and the protocol, the summary, the sections. */
 export function parseRelease(source: string): Release | null {
 	const text = source.replace(/\r\n/g, '\n');
-	const title = /^# Rustcraft (\S+)\s*$/m.exec(text);
+	const title = /^# rustcraft (\S+)\s*$/m.exec(text);
 	if (!title) return null;
 	const version = title[1];
 	const date = /Released on (\d{4}-\d{2}-\d{2})\./.exec(text)?.[1] ?? '';

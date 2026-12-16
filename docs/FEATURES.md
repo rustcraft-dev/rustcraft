@@ -1,6 +1,6 @@
 # Features and modular tiers
 
-This page maps every gameplay feature of Rustcraft to the code that owns it, the content data it
+This page maps every gameplay feature of rustcraft to the code that owns it, the content data it
 reads and the toggles that turn it off, and defines the three tiers that features are sorted
 into. [ARCHITECTURE.md](../ARCHITECTURE.md) explains the crates; this page explains where a
 feature lives inside them.

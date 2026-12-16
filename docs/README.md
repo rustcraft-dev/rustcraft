@@ -1,4 +1,4 @@
-# The documentation of Rustcraft
+# The documentation of rustcraft
 
 One reader, one door. The pages are sorted by what you came to do, as in
 [Diátaxis](https://diataxis.fr): play, learn by doing, get one task done, look something up,

@@ -87,7 +87,7 @@
 {/if}
 
 <style>
-	/* The tabs of Braise, as in the launcher and the site: RustCraft Regular, underlined in orange */
+	/* The tabs of Braise, as in the launcher and the site: rustcraft regular, underlined in orange */
 	.tablist {
 		display: flex;
 		flex-wrap: wrap;

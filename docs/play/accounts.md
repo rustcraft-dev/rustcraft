@@ -1,6 +1,6 @@
 # Accounts
 
-A Rustcraft account is your name on the official server, on realms and on the servers that ask
+A rustcraft account is your name on the official server, on realms and on the servers that ask
 for accounts, and it is what your friends find you by. You do not need one to play alone.
 
 ## When the game asks for one
@@ -23,7 +23,7 @@ you are logged in or not.
   sessions of the account and gives you a new recovery code.
 - **Log out**, from the same window.
 
-The Rustcraft Launcher has the same account: log in there and the game it starts is logged in too
+The rustcraft launcher has the same account: log in there and the game it starts is logged in too
 ([Install the game](./install.md)).
 
 ## On the web

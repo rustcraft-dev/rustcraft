@@ -8,7 +8,7 @@
 //! The site is another origin of the same site (`rustcraft.dev` and `hub.rustcraft.dev`): its
 //! pages call these routes with `credentials: "include"`, which the CORS of [`routes`] allows to
 //! the origins of `--web-origins` only. [`guard`] refuses a request from any other origin, and
-//! any request but a GET or HEAD without `X-Rustcraft-Account: 1`, which a page cannot add
+//! any request but a GET or HEAD without `x-rustcraft-account: 1`, which a page cannot add
 //! without a preflight that only those origins pass. The cookie is `SameSite=Strict`: a page of
 //! another site never sends it.
 
@@ -165,7 +165,7 @@ fn check_request(origins: &Origins, method: &Method, headers: &HeaderMap) -> Res
     {
         return Err(AppError::new(
             ErrorCode::Forbidden,
-            "This request lacks the X-Rustcraft-Account header.",
+            "This request lacks the x-rustcraft-account header.",
         ));
     }
     Ok(())

@@ -1,4 +1,4 @@
-//! `cargo xtask ship`: a release published to the Forge, Rustcraft's own release server
+//! `cargo xtask ship`: a release published to the Forge, rustcraft's own release server
 //! (docs/reference/forge.md). `stage` makes it from the archives built, `channel` lists it in its
 //! channel, `sign` signs the manifests, `upload` sends them, `verify` checks a staged Forge;
 //! `promote` lists a nightly in the stable channel, `withdraw` takes a release out of its own.

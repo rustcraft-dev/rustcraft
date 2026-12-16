@@ -31,7 +31,7 @@ pub struct CloudWorld {
     pub fingerprint: String,
     /// The uploads of the world so far: 1 for the first.
     pub revision: u64,
-    /// The game that uploaded it, as its `X-Rustcraft-Game` header told it.
+    /// The game that uploaded it, as its `x-rustcraft-game` header told it.
     #[serde(default)]
     pub game_version: Option<String>,
     /// The device that uploaded it, as the game named it.

@@ -6,7 +6,7 @@
 # BINARY is `target/release/rustcraft-launcher` built on a Mac, VERSION the launcher's version
 # (`0.N`, RUSTCRAFT_LAUNCHER_VERSION), OUTPUT_DIR the folder that receives:
 #
-# - `rustcraft-launcher-macos-aarch64.app.tar.gz`: the bundle `Rustcraft Launcher.app` at its root,
+# - `rustcraft-launcher-macos-aarch64.app.tar.gz`: the bundle `rustcraft launcher.app` at its root,
 #   the file the launchers installed update from (signed by nightly_release.py, key `macos-aarch64`);
 # - `rustcraft-launcher-macos-aarch64.dmg`: the same bundle and a link to /Applications, for a
 #   first install only (never in the index, not signed).
@@ -33,7 +33,7 @@ root=$(cd "$here/../../../.." && pwd)
 # The game's icon, which the launcher's (apps/launcher/assets/icon.png) is at 256 px; the largest here
 icon_png=$root/assets/icons/hicolor/512x512/apps/rustcraft.png
 
-name="Rustcraft Launcher"
+name="rustcraft launcher"
 stem=rustcraft-launcher-macos-aarch64
 
 [ -f "$binary" ] || { echo "package.sh: no binary at $binary" >&2; exit 1; }

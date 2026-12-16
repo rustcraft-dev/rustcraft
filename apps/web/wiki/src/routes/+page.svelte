@@ -8,7 +8,7 @@
 	let { data }: PageProps = $props();
 	const count = (what: string) => data.counts.find((c) => c.what === what)?.n ?? 0;
 	const description = $derived(
-		`The players’ wiki of Rustcraft: ${count('items')} items, ${count('recipes')} recipes, ${count('creatures')} creatures and ${count('biomes')} biomes read from the game itself, guides from the first night to orbit, and the ${count('mini-games')} mini-games of the official server.`
+		`The players’ wiki of rustcraft: ${count('items')} items, ${count('recipes')} recipes, ${count('creatures')} creatures and ${count('biomes')} biomes read from the game itself, guides from the first night to orbit, and the ${count('mini-games')} mini-games of the official server.`
 	);
 	const games = $derived(data.games.filter((g) => !g.lobby));
 	const lobby = $derived(data.games.find((g) => g.lobby));
@@ -24,12 +24,12 @@
 </script>
 
 <svelte:head>
-	<title>Rustcraft Wiki</title>
+	<title>rustcraft wiki</title>
 	<meta name="description" content={description} />
 	<link rel="canonical" href="{WIKI}/" />
-	<meta property="og:title" content="Rustcraft Wiki" />
+	<meta property="og:title" content="rustcraft wiki" />
 	<meta property="og:description" content={description} />
-	<meta property="og:site_name" content="Rustcraft Wiki" />
+	<meta property="og:site_name" content="rustcraft wiki" />
 	<meta property="og:image" content="{WIKI}/images/world.webp" />
 </svelte:head>
 
@@ -37,7 +37,7 @@
 	<img src={inWiki('/images/world.webp')} alt="" width="1600" height="621" />
 	<div class="text">
 		<p class="pill"><i></i>Read from the game · latest release v{data.version}</p>
-		<h1>The Rustcraft wiki</h1>
+		<h1>The rustcraft wiki</h1>
 		<p class="lede">
 			Every block, recipe, creature and biome, read straight from the game. Guides from your first night
 			to your first orbit, and every mini-game of the official server.

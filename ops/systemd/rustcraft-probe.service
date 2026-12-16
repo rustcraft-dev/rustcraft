@@ -7,7 +7,7 @@
 # group is the hub's (65532), which its folder and socket get, so that the hub can connect.
 # It reads the sites over the internet, and serves nothing on the network.
 [Unit]
-Description=Rustcraft: the machine's probe for the hub (read only)
+Description=rustcraft: the machine's probe for the hub (read only)
 Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/apps/hub/README.md
 After=docker.service network-online.target
 Wants=network-online.target docker.service

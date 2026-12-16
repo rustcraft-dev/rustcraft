@@ -112,7 +112,7 @@ outputs = [
 kind = "font"
 note = "fontTools stamps the date: the bytes differ at each run"
 outputs = [
-    "assets/fonts/RustCraftAccents.ttf",
+    "assets/fonts/rustcraft-accents.ttf",
 ]
 
 [targets.accessory_slots]

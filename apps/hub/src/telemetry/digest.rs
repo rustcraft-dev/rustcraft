@@ -111,7 +111,7 @@ pub async fn write(
         None => "the last 24 hours".to_owned(),
         Some(since) => format!("since {}", stamp(since)),
     };
-    let _ = writeln!(out, "# Rustcraft performance digest");
+    let _ = writeln!(out, "# rustcraft performance digest");
     let _ = writeln!(out);
     let _ = writeln!(
         out,

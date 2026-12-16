@@ -11,7 +11,7 @@ use crate::ui::menus::home::current_build_label;
 use crate::ui::menus::settings::about::{ReleaseNotes, ThisRelease};
 
 /// A page as `cargo xtask release` writes it: a title, a date, sections and a list.
-const PAGE: &str = "# Rustcraft 0.26\n\nReleased on 2026-12-03.\n\n## Changes\n\n\
+const PAGE: &str = "# rustcraft 0.26\n\nReleased on 2026-12-03.\n\n## Changes\n\n\
                     - A first change, with a `command`.\n- A second change.\n";
 
 /// Opens the About tab from the version of the main menu, with `release` as the game's.

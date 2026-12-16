@@ -2,7 +2,7 @@
 
 Braise, the look shared by the sites of rustcraft.dev (the site, the wiki, the account, the status),
 the same as the launcher's and the game's: warm brown grounds, square corners, 2 px borders,
-bevelled buttons, one ember-orange action per screen, cyan for the focus and the links, RustCraft
+bevelled buttons, one ember-orange action per screen, cyan for the focus and the links, rustcraft
 Regular (the game's pixel font) for every text. The admin (apps/web/admin) takes the same values in its
 own `app.css`, and the page of the game in a browser (apps/web/play) a copy of them.
 

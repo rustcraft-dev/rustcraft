@@ -374,7 +374,7 @@ fn main() -> ExitCode {
             !(meta.is_span() && meta.target().starts_with("bevy"))
         }))
         .init();
-    info!("Rustcraft server {} ({})", build_version(), build_commit());
+    info!("rustcraft server {} ({})", build_version(), build_commit());
     // SIGTERM (`docker stop`) and Ctrl-C save the world and exit; a second signal exits at once
     if let Err(err) = ctrlc::set_handler(|| {
         if server::request_shutdown() {

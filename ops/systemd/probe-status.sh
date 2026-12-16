@@ -1,5 +1,5 @@
 #!/bin/bash
-# Asks a Rustcraft server for its status (the packet of crates/protocol/src/status.rs) and prints
+# Asks a rustcraft server for its status (the packet of crates/protocol/src/status.rs) and prints
 # its players. For a hosted world, the status port is the game port + 1.
 #   probe-status.sh play.rustcraft.dev 25001
 # Fails after 3 seconds without a well-formed reply. Needs python3.

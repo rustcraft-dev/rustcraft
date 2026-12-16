@@ -569,7 +569,7 @@ const ADMIN: &str = r#"{"id":"00000000-0000-0000-0000-000000000001","username":"
 /// The well-known document of a hub whose build has the protocol `protocol_id`.
 fn well_known(protocol_id: u64) -> Canned {
     Canned::ok(&format!(
-        r#"{{"name":"Rustcraft","url":"https://hub.example","api_version":1,"keys":[],"protocol_id":{protocol_id}}}"#
+        r#"{{"name":"rustcraft","url":"https://hub.example","api_version":1,"keys":[],"protocol_id":{protocol_id}}}"#
     ))
 }
 

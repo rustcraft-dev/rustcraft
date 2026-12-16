@@ -34,7 +34,7 @@ impl FromRequestParts<AppState> for ClientIp {
             tracing::error!("the router is served without its connection info");
             return Err(AppError::new(
                 ErrorCode::Internal,
-                "Something went wrong on Rustcraft's side.",
+                "Something went wrong on rustcraft's side.",
             ));
         };
         Ok(Self(client_ip(

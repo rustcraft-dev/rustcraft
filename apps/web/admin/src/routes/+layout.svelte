@@ -96,7 +96,7 @@
 </script>
 
 <svelte:head>
-	<title>Rustcraft hub admin</title>
+	<title>rustcraft hub admin</title>
 </svelte:head>
 
 {#if onLogin}

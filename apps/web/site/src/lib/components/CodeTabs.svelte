@@ -25,7 +25,7 @@
 		{ key: 'code', title: 'Codebase', href: '/codebase/' },
 		{ key: 'repo', title: 'Repository', href: '/repo/' }
 	] as const;
-	const full = $derived(`${title} – Rustcraft`);
+	const full = $derived(`${title} – rustcraft`);
 </script>
 
 <svelte:head>
@@ -33,7 +33,7 @@
 	<meta name="description" content={description} />
 	<meta property="og:title" content={full} />
 	<meta property="og:description" content={description} />
-	<meta property="og:site_name" content="Rustcraft" />
+	<meta property="og:site_name" content="rustcraft" />
 </svelte:head>
 
 <header class="code-head">

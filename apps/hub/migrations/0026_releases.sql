@@ -1,6 +1,6 @@
 -- The web admin's Releases page (`deployments`, `admin_web::releases`).
 
--- The game of each game session, as the game tells it on each of its requests (`X-Rustcraft-Game`,
+-- The game of each game session, as the game tells it on each of its requests (`x-rustcraft-game`,
 -- `sessions::GameVersion`): its PROTOCOL_ID, and the commit it was built from when it knows it.
 -- None for a session of a game older than the header. An account's game is that of its game
 -- session used last.

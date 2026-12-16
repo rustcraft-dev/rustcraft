@@ -508,7 +508,7 @@
 </script>
 
 <svelte:head>
-	<title>{account?.username ?? 'Account'} · Rustcraft hub admin</title>
+	<title>{account?.username ?? 'Account'} · rustcraft hub admin</title>
 </svelte:head>
 
 <div class="page">

@@ -583,7 +583,7 @@ mod tests {
             ConnectError::Incompatible,
             &server,
             "\"Nowhere\" runs another version",
-            "This server runs another version of Rustcraft. Join it with the same version as the \
+            "This server runs another version of rustcraft. Join it with the same version as the \
              server.",
         );
         says(

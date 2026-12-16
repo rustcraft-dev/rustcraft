@@ -450,7 +450,7 @@ fn server_answer(content: &str) -> String {
 const SERVER_AUTHOR: &str = "Server";
 
 /// The font that draws all of `text`: the text font, with the characters that fall back on
-/// RustCraft Accents, or Fira Mono when they lack one of its characters. A message is drawn in a
+/// rustcraft accents, or Fira Mono when they lack one of its characters. A message is drawn in a
 /// single font, without a missing letter.
 pub(crate) fn font_for(text: &str) -> &'static str {
     if text

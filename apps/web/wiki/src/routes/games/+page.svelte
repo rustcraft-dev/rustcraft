@@ -11,14 +11,14 @@
 
 <Page
 	title="Mini-games"
-	description="The {games.length} mini-games of Rustcraft's official server, and The Lobby they are played from."
+	description="The {games.length} mini-games of rustcraft's official server, and The Lobby they are played from."
 	kicker="The official server"
 	path="/games"
 >
 	<p class="lede">
 		The official server is a network of {games.length} mini-games, played from
 		{#if lobby}<a href={inWiki(lobby.href)}>{lobby.name.en}</a>{/if}. Join it from
-		<b>Multiplayer</b>, at the top of the <i>Servers</i> tab, logged in to a Rustcraft account: see
+		<b>Multiplayer</b>, at the top of the <i>Servers</i> tab, logged in to a rustcraft account: see
 		<a href={inWiki('/guides/multiplayer')}>Multiplayer</a>. Walk into the portal of a game, or type
 		<code>/play &lt;game&gt;</code>.
 	</p>

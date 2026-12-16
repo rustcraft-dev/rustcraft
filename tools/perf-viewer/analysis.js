@@ -15,7 +15,7 @@
   /// Checks the data and adds what the views ask for often.
   function load(data) {
     if (!data || data.format !== FORMAT) {
-      throw new Error('not a Rustcraft performance report (no "format": "' + FORMAT + '")');
+      throw new Error('not a rustcraft performance report (no "format": "' + FORMAT + '")');
     }
     if (data.version > VERSION) {
       throw new Error('a report of version ' + data.version + ': this viewer reads up to ' + VERSION);
@@ -273,7 +273,7 @@
     const s = secondAt(rec, hitch.t);
     const f = (x) => (x == null ? '-' : Number(x).toFixed(1));
     const lines = [
-      'Rustcraft perf report ' + rec.written_at + ', hitch at t=' + f(hitch.t) + ' s: frame ' + f(hitch.frame) +
+      'rustcraft perf report ' + rec.written_at + ', hitch at t=' + f(hitch.t) + ' s: frame ' + f(hitch.frame) +
         ' ms, main ' + f(hitch.main) + ' [' + ['first', 'fixed', 'update', 'post', 'last']
         .map((n, i) => n + ' ' + f(hitch.phases[i])).join(', ') + '], wait render ' + f(hitch.outside[0]) +
         ', extract ' + f(hitch.outside[1]) + ', other ' + f(hitch.outside[2]) + '; render thread ' + f(hitch.render) + '.',

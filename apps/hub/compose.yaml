@@ -51,7 +51,7 @@ services:
     environment:
       HUB_LISTEN: 0.0.0.0:8080
       HUB_PUBLIC_URL: https://hub.rustcraft.dev
-      HUB_NAME: Rustcraft
+      HUB_NAME: rustcraft
       HUB_DATABASE_URL_FILE: /run/secrets/database_url
       HUB_SIGNING_KEY_FILE: /run/secrets/signing_key
       HUB_IP_SECRET_FILE: /run/secrets/ip_secret

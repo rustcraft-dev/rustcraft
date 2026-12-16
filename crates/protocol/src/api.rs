@@ -1728,7 +1728,7 @@ mod tests {
     #[test]
     fn well_known_has_the_fields_of_the_spec() {
         let json = round_trip(&WellKnown {
-            name: "Rustcraft".into(),
+            name: "rustcraft".into(),
             url: "https://hub.rustcraft.dev".into(),
             api_version: API_VERSION,
             keys: vec![HubKey {

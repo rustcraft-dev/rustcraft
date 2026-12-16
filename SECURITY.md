@@ -1,6 +1,6 @@
 # Security policy
 
-Rustcraft has an online service, the **hub** (`apps/hub/`, `https://hub.rustcraft.dev` by default): it
+rustcraft has an online service, the **hub** (`apps/hub/`, `https://hub.rustcraft.dev` by default): it
 holds the accounts, their passwords and sessions, the friends lists, the Realms and the telemetry
 players choose to send. The game servers check the players' identity with it, and run mods as
 WebAssembly components in a sandbox. A flaw in any of them can harm players: please report it in

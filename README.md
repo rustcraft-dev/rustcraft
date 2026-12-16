@@ -1,4 +1,4 @@
-# Rustcraft
+# rustcraft
 
 A voxel sandbox with survival, an underworld to go down into, and mini-games on its official
 server. Written in Rust with [Bevy](https://bevy.org).

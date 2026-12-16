@@ -50,7 +50,7 @@
 </script>
 
 <svelte:head>
-	<title>Hitches · Performance · Rustcraft hub admin</title>
+	<title>Hitches · Performance · rustcraft hub admin</title>
 </svelte:head>
 
 <p class="muted lead">

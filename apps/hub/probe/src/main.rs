@@ -12,7 +12,7 @@ use tracing_subscriber::EnvFilter;
 #[derive(Parser)]
 #[command(
     name = "rustcraft-probe",
-    about = "Tells the Rustcraft hub how its machine is: containers, logs, disk, memory, sites, backups. Read only.",
+    about = "Tells the rustcraft hub how its machine is: containers, logs, disk, memory, sites, backups. Read only.",
     version
 )]
 struct Cli {

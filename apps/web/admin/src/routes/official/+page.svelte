@@ -380,7 +380,7 @@
 </script>
 
 <svelte:head>
-	<title>Official server · Rustcraft hub admin</title>
+	<title>Official server · rustcraft hub admin</title>
 </svelte:head>
 
 <div class="page">

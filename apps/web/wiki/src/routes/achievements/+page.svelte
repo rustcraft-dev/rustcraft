@@ -16,7 +16,7 @@
 
 <Page
 	title="Achievements"
-	description="All {data.list.length} achievements of Rustcraft, in order, and how to earn each one."
+	description="All {data.list.length} achievements of rustcraft, in order, and how to earn each one."
 	kicker="{data.list.length} achievements, earned in survival only. The pause menu shows yours."
 >
 	<ol class="list">

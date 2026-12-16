@@ -1,4 +1,4 @@
-//! The Forge, Rustcraft's own release server (`docs/reference/forge.md`): the channels list the
+//! The Forge, rustcraft's own release server (`docs/reference/forge.md`): the channels list the
 //! releases, a release lists the files of each platform, and every file is a blob at the address
 //! of the SHA-256 of its content. Every manifest is read only once its signature, made with the
 //! key the launcher embeds, holds; the blobs are checked against their hash once decoded.

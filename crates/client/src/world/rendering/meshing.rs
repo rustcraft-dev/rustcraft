@@ -67,7 +67,7 @@ const LIGHT: MeshVertexAttribute = MeshVertexAttribute {
 /// vertices of hundreds of thousands of faces each frame, and are bound by the memory they read.
 /// See `pack_vertex` for its bits.
 pub(crate) const PACKED: MeshVertexAttribute =
-    MeshVertexAttribute::new("RustcraftPacked", 0x5EED_0002, VertexFormat::Uint32x4);
+    MeshVertexAttribute::new("rustcraft_packed", 0x5EED_0002, VertexFormat::Uint32x4);
 
 /// The steps of a block along a packed position, and how far before the origin of its group a
 /// packed position starts, in blocks: 14 bits reach 64 blocks, the group and 16 around it.

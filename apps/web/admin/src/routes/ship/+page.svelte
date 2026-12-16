@@ -377,7 +377,7 @@
 </script>
 
 <svelte:head>
-	<title>Pipeline · Rustcraft hub admin</title>
+	<title>Pipeline · rustcraft hub admin</title>
 </svelte:head>
 
 <div class="page">

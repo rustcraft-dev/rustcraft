@@ -1,4 +1,4 @@
-# The Rustcraft Launcher
+# The rustcraft launcher
 
 A small egui app (eframe, OpenGL) that installs the builds the CI publishes and runs them:
 
@@ -15,7 +15,7 @@ A small egui app (eframe, OpenGL) that installs the builds the CI publishes and 
 - it downloads an archive (resumed with `Range`), checks its SHA-256, unpacks it into
   `versions/<version>/`, and runs `bin/rustcraft --game-folder-path <folder>`.
 
-The window: a side bar (the Rustcraft account with the face of the skin the game wears, the
+The window: a side bar (the rustcraft account with the face of the skin the game wears, the
 friends, What's new, Settings), and over every page the game's header with three tabs, which
 lead back to the game from any page: Play (a picture of the game, the installation to play
 and the big button, or the download under way),
@@ -25,7 +25,7 @@ version is unread, then its notes); the side bar ends with the wiki, a link to
 rustcraft.dev/wiki/, and the settings. Over the picture of Play, a pill tells how many players
 and games the official network has. Its look is Braise, the design system of every product
 (`assets/ui/braise.toml`): the palette in `src/ui/theme.rs`, the admin's bevelled buttons and pills in
-`src/ui/widgets.rs`, and its font, RustCraft Regular (the game's pixel font, with RustCraft Accents, in
+`src/ui/widgets.rs`, and its font, rustcraft regular (the game's pixel font, with rustcraft accents, in
 `assets/fonts/`), for every text.
 
 The account (`src/account.rs`, `src/ui/signin.rs`): the block at the top of the side bar opens a
@@ -116,15 +116,15 @@ AppImage's runtime gave it from what it starts: else the new AppImage, or a game
 old AppImage's mount alive while it runs. The launchers 0.1.0 and 0.2
 read the index as before: the new key is one more entry of `launcher.files` they never look up.
 
-On macOS the launcher is a bundle, `Rustcraft Launcher.app`, its binary in
+On macOS the launcher is a bundle, `rustcraft launcher.app`, its binary in
 `Contents/MacOS/rustcraft-launcher` (`paths::bundle_of`). The bundle's ad hoc signature seals it
 whole, so the update replaces the `.app`, never the binary inside: the index's `macos-aarch64`
-file is `rustcraft-launcher-macos-aarch64.app.tar.gz` (root `Rustcraft Launcher.app/`, signed as
+file is `rustcraft-launcher-macos-aarch64.app.tar.gz` (root `rustcraft launcher.app/`, signed as
 the other files with `macos-aarch64` as its system), downloaded to
 `update/rustcraft-launcher-<version>.app.tar.gz`. Putting it in place
-(`selfupdate::swap_bundle`) unpacks it beside the running `.app` (`.Rustcraft Launcher.app.new`,
+(`selfupdate::swap_bundle`) unpacks it beside the running `.app` (`.rustcraft launcher.app.new`,
 the same volume), removes `com.apple.quarantine` from it, renames the running `.app` aside
-(`.Rustcraft Launcher.app.previous`) and the new one into its place; if that fails, the old one is
+(`.rustcraft launcher.app.previous`) and the new one into its place; if that fails, the old one is
 renamed back. The binary inside the new `.app` is started as in 2. Once it is ready, the old one
 removes the `.app` it kept aside; if it fails, it puts that `.app` back. A bare binary on macOS
 (a developer's) is offered no update: only the `.app` is published there.
@@ -197,7 +197,7 @@ What `archives.yml` publishes beside the bare binaries, from `packaging/`:
   `makensis -DVERSION=0.N -DEXE=<exe> -DOUTFILE=<setup.exe> packaging/windows/installer.nsi`.
   NSIS rather than Inno Setup or an `.msi`: it builds on Linux beside the rest, in seconds, from a
   script a few dozen lines long, and installs for one user without administrator rights. It
-  installs to `%LOCALAPPDATA%\Programs\Rustcraft Launcher`, a folder the user can write, so the
+  installs to `%LOCALAPPDATA%\Programs\rustcraft launcher`, a folder the user can write, so the
   launcher updates itself there; adds a Start menu shortcut, a desktop one (ticked by default),
   an entry of Installed apps (`HKCU`, with its icon, publisher and version) and the uninstaller,
   which removes the exe and the shortcuts and keeps `%APPDATA%\rustcraft-launcher` and the
@@ -209,7 +209,7 @@ What `archives.yml` publishes beside the bare binaries, from `packaging/`:
 - **The app and the disk image for macOS** (`rustcraft-launcher-macos-aarch64.app.tar.gz` and
   `rustcraft-launcher-macos-aarch64.dmg`, Apple silicon): `packaging/macos/package.sh BINARY
   VERSION OUTPUT_DIR`, run on the macOS job of `archives.yml` (and by the job `launcher-macos` of
-  `check.yml` around a debug build), lays out `Rustcraft Launcher.app` (`Contents/MacOS/rustcraft-launcher`,
+  `check.yml` around a debug build), lays out `rustcraft launcher.app` (`Contents/MacOS/rustcraft-launcher`,
   `packaging/macos/Info.plist` with the version, identifier `dev.rustcraft.launcher`, macOS 11 and
   later; the icon `rustcraft-launcher.icns`, made with `sips` and `iconutil` from the game's 512 px
   icon), signs it ad hoc (`codesign --force --deep -s -`, then `--verify --deep --strict`), and

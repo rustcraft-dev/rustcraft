@@ -22,12 +22,12 @@
 </script>
 
 <svelte:head>
-	<title>{title} – Rustcraft Wiki</title>
+	<title>{title} – rustcraft wiki</title>
 	<meta name="description" content={description} />
 	{#if path}<link rel="canonical" href="{WIKI}{path}" />{/if}
-	<meta property="og:title" content="{title} – Rustcraft Wiki" />
+	<meta property="og:title" content="{title} – rustcraft wiki" />
 	<meta property="og:description" content={description} />
-	<meta property="og:site_name" content="Rustcraft Wiki" />
+	<meta property="og:site_name" content="rustcraft wiki" />
 </svelte:head>
 
 <article>

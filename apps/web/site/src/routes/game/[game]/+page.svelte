@@ -11,7 +11,7 @@
 	const game = $derived(data.game);
 	const colour = $derived(colourOf(game.id, data.index));
 	const guide = $derived(guideOf(game.id));
-	const full = $derived(`${game.name} – Rustcraft`);
+	const full = $derived(`${game.name} – rustcraft`);
 
 	let status = $state<Status | null>(null);
 	onMount(() => {
@@ -25,7 +25,7 @@
 	<meta name="description" content={game.summary} />
 	<meta property="og:title" content={full} />
 	<meta property="og:description" content={game.summary} />
-	<meta property="og:site_name" content="Rustcraft" />
+	<meta property="og:site_name" content="rustcraft" />
 </svelte:head>
 
 <section class="hero" style:--colour={colour}>

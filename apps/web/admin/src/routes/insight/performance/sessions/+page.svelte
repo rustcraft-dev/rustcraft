@@ -75,7 +75,7 @@
 </script>
 
 <svelte:head>
-	<title>Sessions · Performance · Rustcraft hub admin</title>
+	<title>Sessions · Performance · rustcraft hub admin</title>
 </svelte:head>
 
 <Panel title="Sessions" flush>

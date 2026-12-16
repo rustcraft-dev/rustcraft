@@ -6,7 +6,7 @@ the morning light over a sea of clouds, with the islets of the games around it.
 ## Getting there
 
 Open **Multiplayer**, and join the **Official server** at the top of the *Servers* tab, logged in
-to a Rustcraft account. You arrive on the gold block of the Heart, the island in the middle, facing
+to a rustcraft account. You arrive on the gold block of the Heart, the island in the middle, facing
 the Heartcrystal. The Lobby is a peaceful place: nothing hurts you there, and a fall into the
 clouds brings you back to the spawn.
 

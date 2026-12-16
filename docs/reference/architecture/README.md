@@ -1,9 +1,9 @@
 # Architecture reference
 
-The detailed architecture of Rustcraft, one page per part. The short map of the repository,
+The detailed architecture of rustcraft, one page per part. The short map of the repository,
 where to look first, is [ARCHITECTURE.md](../../../ARCHITECTURE.md) at the root.
 
-Rustcraft's root Cargo workspace is `shared`, `server`, `client` and crates of `crates/`, each
+rustcraft's root Cargo workspace is `shared`, `server`, `client` and crates of `crates/`, each
 named in [crates.md](crates.md). Beside it, separate Cargo workspaces build on their own: `hub`, `sdk/modapi`, `sdk/minigame-kit`, `crates/habitants`, and the WASM
 mods of the packs (`assets/content/*/mod`, `games/*/mod`). These pages say what each crate
 holds, how a client and a server talk, and in which order things happen. The details live in

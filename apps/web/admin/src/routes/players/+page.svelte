@@ -194,14 +194,14 @@
 </script>
 
 <svelte:head>
-	<title>Players · Rustcraft hub admin</title>
+	<title>Players · rustcraft hub admin</title>
 </svelte:head>
 
 <div class="page">
 	<PageHeader
 		title="Players"
 		eyebrow="People"
-		subtitle="Every Rustcraft account, and where each player is right now."
+		subtitle="Every rustcraft account, and where each player is right now."
 	>
 		{#snippet actions()}
 			<form class="find" role="search" onsubmit={(event) => event.preventDefault()}>

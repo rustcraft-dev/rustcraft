@@ -1,6 +1,6 @@
 # Progression
 
-Rustcraft has no levels to grind: you get stronger by making better tools and armour, and the
+rustcraft has no levels to grind: you get stronger by making better tools and armour, and the
 better materials lie deeper. The story ends at the bottom of the world, in the lair of the
 [[mob:EmberMother]]. This page is the map of that road; each step links to the guide that covers
 it.

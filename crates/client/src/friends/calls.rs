@@ -187,7 +187,7 @@ mod tests {
                 &HubError::Unreachable("refused".into()),
                 "https://hub.example/"
             ),
-            "Cannot reach the Rustcraft account service at hub.example."
+            "Cannot reach the rustcraft account service at hub.example."
         );
     }
 }

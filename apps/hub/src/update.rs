@@ -259,7 +259,7 @@ fn unreadable(path: &Path, error: io::Error) -> AppError {
     tracing::error!(path = %path.display(), %error, "cannot read or write the update folder");
     AppError::new(
         ErrorCode::Internal,
-        "Something went wrong on Rustcraft's side.",
+        "Something went wrong on rustcraft's side.",
     )
 }
 

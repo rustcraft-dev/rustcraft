@@ -1,4 +1,4 @@
-//! The SDK of Rustcraft's wasm mods: a mod implements [`Gameplay`] and exports it with
+//! The SDK of rustcraft's wasm mods: a mod implements [`Gameplay`] and exports it with
 //! [`gameplay!`], and calls the game through the modules that mirror the interfaces of
 //! `wit/modapi.wit`. What a pack adds to the generated chunks implements [`Worldgen`], exported
 //! with [`worldgen!`] from a crate of its own. The code `wit-bindgen` generates stays inside.

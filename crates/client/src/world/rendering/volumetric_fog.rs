@@ -158,7 +158,7 @@ const ONE_CAMERA_LOOK: f32 = 0.9998;
 /// when the two share a volume (`drawn_in`).
 const ONE_CAMERA_FILTER: &str = "let jitter_strength = volumetric_fog.jitter_strength;
 
-    // A volume that belongs to one camera is drawn only in its view (RustCraft)
+    // A volume that belongs to one camera is drawn only in its view (rustcraft)
     if (density_texture_offset.y == -4096.0 || density_texture_offset.y == -8192.0) {
         let camera_uvw = (uvw_from_world * vec4(view.world_position, 1.0)).xyz;
         let half_block = 0.5 * vec2(uvw_from_world[0].x, uvw_from_world[2].z);
@@ -183,7 +183,7 @@ const ONE_CAMERA_FILTER: &str = "let jitter_strength = volumetric_fog.jitter_str
 /// view. The player's volume is not cut: its rays are marched as before.
 const START_IN_THE_LAYER: &str = "var start_depth_view = -view_start_pos.z;
 
-    // A volume of one camera is marched only between the heights of the layer (RustCraft)
+    // A volume of one camera is marched only between the heights of the layer (rustcraft)
     if (density_texture_offset.y == -4096.0) {
         let bottom = 22.0;
         let top = 162.0;
@@ -224,7 +224,7 @@ const JITTER_IN_STEPS: &str =
 /// in `shaders.rs`), so it would add no light, at the cost of a second march with a lookup of
 /// the clusters at each step: 8 to 11 ms of 25 at High on an Iris Xe. Without a volumetric
 /// directional light, Bevy's march is left to dim the ray.
-const SUN_MARCH_ONLY: &str = "// Only the sun marches the rays (RustCraft)
+const SUN_MARCH_ONLY: &str = "// Only the sun marches the rays (rustcraft)
     if (directional_light_count > 0u
         && (lights.directional_lights[0].flags & DIRECTIONAL_LIGHT_FLAGS_VOLUMETRIC_BIT) != 0u) {
         return vec4(accumulated_color, 1.0 - background_alpha);

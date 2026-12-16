@@ -1,6 +1,6 @@
 # What is in the game
 
-What a player finds in Rustcraft, in a few lines each. Every part has its page on the wiki
+What a player finds in rustcraft, in a few lines each. Every part has its page on the wiki
 ([rustcraft.dev/wiki](https://rustcraft.dev/wiki)) and in the Codex of the game (F1), with the
 numbers read from the game itself.
 
@@ -78,13 +78,13 @@ can play beside you as a player, or take your controls when you ask
   ([Multiplayer](https://rustcraft.dev/wiki/guides/multiplayer)).
 - The official server: a lobby, Le Brasier, and the mini-games played from it, with parties, Game
   Night, a profile, challenges and records ([Mini-games](https://rustcraft.dev/wiki/games)).
-- A Rustcraft account, friends with their status, and solo worlds kept in the cloud
+- A rustcraft account, friends with their status, and solo worlds kept in the cloud
   ([Accounts](./accounts.md)).
 - A dedicated server with operators, bans and a whitelist ([Run a server](./run-a-server.md)).
 
 ## Around the game
 
-- The Rustcraft Launcher installs and updates the game on Windows, Linux and macOS; the game also
+- The rustcraft launcher installs and updates the game on Windows, Linux and macOS; the game also
   runs on Android, on iPhone and iPad, and in a browser ([Install the game](./install.md)).
 - Keys you can change, the touch controls, skins to choose or import, a world map and a minimap,
   sounds and music ([Controls](https://rustcraft.dev/wiki/guides/controls)).

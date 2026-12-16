@@ -1,4 +1,4 @@
-# Contributing to Rustcraft
+# Contributing to rustcraft
 
 Issues and pull requests are welcome. To know where to help, look at the existing
 [issues](https://github.com/rustcraft-dev/rustcraft/issues); to report a bug, a piece of feedback from

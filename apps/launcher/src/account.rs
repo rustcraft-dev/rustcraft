@@ -1,4 +1,4 @@
-//! The player's Rustcraft account, from the launcher: log in (`POST /v1/sessions`), create an
+//! The player's rustcraft account, from the launcher: log in (`POST /v1/sessions`), create an
 //! account (`POST /v1/accounts`) and log out (`DELETE /v1/sessions/current`) on the hub, and keep
 //! the session in the game's own `account.ron`, written as the game writes it
 //! (`crates/client/src/account/file.rs`), so that the game the launcher starts is signed in and the

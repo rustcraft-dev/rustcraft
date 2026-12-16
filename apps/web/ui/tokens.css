@@ -1,7 +1,7 @@
 /*
  * Braise, the look of every site of rustcraft.dev, the same as the launcher's and the game's:
  * warm brown grounds, square corners, 2 px borders, bevelled buttons, one ember-orange action per
- * screen, cyan for the focus and the links, RustCraft Regular, the game's pixel
+ * screen, cyan for the focus and the links, rustcraft regular, the game's pixel
  * font, for every text. Imported once by each site's root layout.
  *
  * The colours, sizes and fonts come from assets/ui/braise.toml: the block between the braise
@@ -82,23 +82,23 @@
 	--size-detail: 12px;
 
 	/* Fonts */
-	--font-display: 'RustCraft', 'RustCraft Accents', ui-monospace, monospace;
-	--font-text: 'RustCraft', 'RustCraft Accents', ui-monospace, monospace;
+	--font-display: 'rustcraft', 'rustcraft accents', ui-monospace, monospace;
+	--font-text: 'rustcraft', 'rustcraft accents', ui-monospace, monospace;
 	--font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 }
 /* braise:end */
 
-/* The fonts, served by the sites themselves (apps/web/ui/assets/fonts): RustCraft Regular, the game's
- * pixel font, in one weight for all, with RustCraft Accents for the letters it lacks */
+/* The fonts, served by the sites themselves (apps/web/ui/assets/fonts): rustcraft regular, the game's
+ * pixel font, in one weight for all, with rustcraft accents for the letters it lacks */
 @font-face {
-	font-family: 'RustCraft';
+	font-family: 'rustcraft';
 	font-style: normal;
 	font-display: swap;
 	font-weight: 100 900;
 	src: url('./assets/fonts/rustcraft-regular.woff2') format('woff2');
 }
 @font-face {
-	font-family: 'RustCraft Accents';
+	font-family: 'rustcraft accents';
 	font-style: normal;
 	font-display: swap;
 	font-weight: 100 900;

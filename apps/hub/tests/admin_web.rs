@@ -41,7 +41,7 @@ async fn refusal(response: Response<Body>) -> (u16, String) {
     )
 }
 
-/// A request as the interface sends it: with `X-Rustcraft-Admin: 1`, the cookie when given, and
+/// A request as the interface sends it: with `x-rustcraft-admin: 1`, the cookie when given, and
 /// the extra headers.
 async fn call(
     app: &Router,

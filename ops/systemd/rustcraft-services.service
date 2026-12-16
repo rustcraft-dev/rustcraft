@@ -3,7 +3,7 @@
 # Services and Forge pages read. Started each minute by rustcraft-services.timer. Installed by
 # apps/hub/README.md, "The web admin's actions".
 [Unit]
-Description=Rustcraft: tell the web admin how the machine's services are
+Description=rustcraft: tell the web admin how the machine's services are
 
 [Service]
 Type=oneshot

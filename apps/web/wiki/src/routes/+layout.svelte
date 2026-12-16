@@ -98,7 +98,7 @@
 
 <p class="note">
 	The numbers on this wiki are read from the game's code: if one is wrong, the game changed. The wiki
-	is open source, like <a href={REPO}>Rustcraft</a>.
+	is open source, like <a href={REPO}>rustcraft</a>.
 </p>
 <SiteFooter origin={SITE} />
 

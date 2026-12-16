@@ -1,5 +1,5 @@
 //! The look of the launcher: Braise, the palette of every product (`assets/ui/braise.toml`),
-//! its font (RustCraft Regular, the game's pixel font, for every text), square corners everywhere,
+//! its font (rustcraft regular, the game's pixel font, for every text), square corners everywhere,
 //! and egui's stock widgets restyled to match. The widgets drawn by hand are in `widgets.rs`.
 
 use std::sync::Arc;
@@ -104,7 +104,7 @@ pub fn alpha(color: Color32, alpha: f32) -> Color32 {
     color.gamma_multiply(alpha.clamp(0.0, 1.0))
 }
 
-/// RustCraft Regular, the game's pixel font, with RustCraft Accents behind it: titles, tabs,
+/// rustcraft regular, the game's pixel font, with rustcraft accents behind it: titles, tabs,
 /// buttons.
 pub fn display() -> FontFamily {
     FontFamily::Name("display".into())

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prints the version of the Rustcraft Launcher built from this checkout: `0.N`, two numbers as the
+"""Prints the version of the rustcraft launcher built from this checkout: `0.N`, two numbers as the
 game's, from the newest `launcher-v0.N` tag reachable from HEAD. Run by
 .github/workflows/archives.yml, which builds the launcher with it in RUSTCRAFT_LAUNCHER_VERSION and
 hands it to nightly.yml for rustcraft-launcher.json and the index:

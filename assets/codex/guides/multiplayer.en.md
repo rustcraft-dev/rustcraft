@@ -6,10 +6,10 @@ There are four ways to play with others. What tells them apart is the machine th
 |---|---|---|
 | **Invite friends** | Your computer | A code |
 | **Server** | The machine of whoever runs it | An address |
-| **Realm** | Rustcraft's machines, for you and your members | The owner adds you |
-| **Official server** | Rustcraft's machines, for everyone | One click |
+| **Realm** | rustcraft's machines, for you and your members | The owner adds you |
+| **Official server** | rustcraft's machines, for everyone | One click |
 
-All but the first are reached from **Multiplayer** on the main menu, which has two tabs: *Servers* and *Realms*. Servers that take anyone need no account; the three others need a Rustcraft account.
+All but the first are reached from **Multiplayer** on the main menu, which has two tabs: *Servers* and *Realms*. Servers that take anyone need no account; the three others need a rustcraft account.
 
 ## Your name and skin
 
@@ -32,7 +32,7 @@ Servers are reached over IPv4 only.
 | Message | What to do |
 |---|---|
 | Cannot reach "…" | The server did not answer within 10 seconds. Check that it is running and that both its UDP ports are open. |
-| "…" runs another version | Join with the same version of Rustcraft as the server. |
+| "…" runs another version | Join with the same version of rustcraft as the server. |
 | "…" is full | The server has no room for another player. Try again later. |
 | "…" refused you | Most often, a player with your name is already on the server: log in to your account, or try again later. |
 | Your name is not accepted | The server refused the name you play under. |
@@ -60,17 +60,17 @@ A world of Singleplayer takes up to 4 friends, even when neither of you can open
 
 ## Realms
 
-A realm is a world that Rustcraft keeps running for you and your members: it is there even when you are away. The *Realms* tab, once you are logged in, lists the realms you own or are a member of. You need neither a server nor an open port.
+A realm is a world that rustcraft keeps running for you and your members: it is there even when you are away. The *Realms* tab, once you are logged in, lists the realms you own or are a member of. You need neither a server nor an open port.
 
 - **Join** starts a stopped realm, waits up to a minute for it, and joins. Any member can start a realm.
 - Only the owner, the operators and the members can join. The owner adds players by username (**Members**), makes them operators or members again, and removes them.
-- **Create a realm** (name, optional seed, game mode, difficulty, world type) is only for accounts that were given the right to; ask whoever runs Rustcraft's servers.
+- **Create a realm** (name, optional seed, game mode, difficulty, world type) is only for accounts that were given the right to; ask whoever runs rustcraft's servers.
 - **Stop** saves and stops the realm. **Delete** takes it off your list; its files are kept for 30 days.
-- A realm nobody plays for 10 minutes saves and stops by itself. Rustcraft runs 3 realms at a time: when they are all taken, try again later.
+- A realm nobody plays for 10 minutes saves and stops by itself. rustcraft runs 3 realms at a time: when they are all taken, try again later.
 
 ## The official server
 
-The **Official server**, at the top of the *Servers* tab, is the public server of mini-games: log in to your Rustcraft account first. You arrive in **Le Brasier**, a green island over the clouds; the jump pads take you to the islet of each game and back, its name floating high over it. Each islet holds the portal of its game, and its host shows the game's card with a right click. Walk through a portal, or type */play <game>*.
+The **Official server**, at the top of the *Servers* tab, is the public server of mini-games: log in to your rustcraft account first. You arrive in **Le Brasier**, a green island over the clouds; the jump pads take you to the islet of each game and back, its name floating high over it. Each islet holds the portal of its game, and its host shows the game's card with a right click. Walk through a portal, or type */play <game>*.
 
 **With a friend.** Type */party invite <name>*; your friend types */party accept*. Whoever invited leads: when the leader takes a portal, the whole group goes to the same game. In the waiting room, */start* from everyone skips the countdown, and **Play again** on the results keeps you together.
 
@@ -118,7 +118,7 @@ rustcraft-server --help lists them all. The seed, world type, game mode and diff
 | --max-players <count> | 64 | The most players at once, from 1 to 64. |
 | --max-render-distance <chunks> | 64 | The largest render distance a player may ask for. High values cost the server memory. |
 | --op <name> | | Makes this player an operator before the server starts. May be repeated. |
-| --auth <mode> | offline | offline takes anyone under the name they give; hub takes only players logged in to a Rustcraft account. |
+| --auth <mode> | offline | offline takes anyone under the name they give; hub takes only players logged in to a rustcraft account. |
 | --public-address <host[:port]> | | The address players type to join. Needed with --auth hub. |
 | --game-folder-path <path> | see below | Where the server keeps its saves and lists. |
 

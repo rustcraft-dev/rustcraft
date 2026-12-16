@@ -1,10 +1,10 @@
-//! The game on iOS (`docs/play/iphone.md`): the executable of `Rustcraft.app`, which
+//! The game on iOS (`docs/play/iphone.md`): the executable of `rustcraft.app`, which
 //! runs the client with the server it embeds for solo worlds, as the desktop's binary
 //! (`crates/game`) does. winit starts UIKit from Bevy's event loop: no Objective-C nor Xcode
 //! project is needed, only the bundle `tools/dev/ios.sh` makes.
 //!
 //! The bundle is read only, and holds the game's data as a release does beside its binary:
-//! `Rustcraft.app/data`, read as `bin/../data` from `BEVY_ASSET_ROOT=Rustcraft.app/bin`. The
+//! `rustcraft.app/data`, read as `bin/../data` from `BEVY_ASSET_ROOT=rustcraft.app/bin`. The
 //! game's files go to the app's container, which iOS names in `HOME`: saves and settings under
 //! `Library/Application Support/rustcraft` (`rc_core::paths`), the compiled mods under
 //! `Library/Caches`, which iOS may empty. `Documents/`, which the Files app shows, gets the report

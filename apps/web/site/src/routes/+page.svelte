@@ -12,7 +12,7 @@
 	let { data }: PageProps = $props();
 
 	const description =
-		'Rustcraft is a free block sandbox written in Rust: build, go down into the Abyss, take off into space, alone or with friends, and meet them on the official network.';
+		'rustcraft is a free block sandbox written in Rust: build, go down into the Abyss, take off into space, alone or with friends, and meet them on the official network.';
 
 	const ways = [
 		{
@@ -77,18 +77,18 @@
 </script>
 
 <svelte:head>
-	<title>Rustcraft</title>
+	<title>rustcraft</title>
 	<meta name="description" content={description} />
 	<link rel="canonical" href="{SITE}/" />
 	<meta property="og:type" content="website" />
-	<meta property="og:site_name" content="Rustcraft" />
-	<meta property="og:title" content="Rustcraft" />
+	<meta property="og:site_name" content="rustcraft" />
+	<meta property="og:title" content="rustcraft" />
 	<meta property="og:description" content={description} />
 	<meta property="og:url" content="{SITE}/" />
 	<meta property="og:image" content="{SITE}/og.jpg" />
 	<meta property="og:image:width" content="1200" />
 	<meta property="og:image:height" content="630" />
-	<meta property="og:image:alt" content="A forest and a desert in Rustcraft" />
+	<meta property="og:image:alt" content="A forest and a desert in rustcraft" />
 	<meta name="twitter:card" content="summary_large_image" />
 </svelte:head>
 

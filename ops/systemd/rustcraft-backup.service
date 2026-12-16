@@ -1,7 +1,7 @@
 # A dump of the hub's database (see the script). Started each night by rustcraft-backup.timer;
 # `systemctl start rustcraft-backup` takes one now. Installed by apps/hub/README.md, "Backups".
 [Unit]
-Description=Rustcraft: dump the hub's database, keeping the last 7
+Description=rustcraft: dump the hub's database, keeping the last 7
 Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/apps/hub/README.md
 After=docker.service
 Requires=docker.service

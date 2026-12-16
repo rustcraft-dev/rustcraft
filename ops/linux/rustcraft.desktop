@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Rustcraft
+Name=rustcraft
 Comment=Voxel survival game written in Rust with Bevy
 Exec=rustcraft
 Icon=rustcraft

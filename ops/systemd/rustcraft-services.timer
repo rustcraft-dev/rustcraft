@@ -1,6 +1,6 @@
 # Starts rustcraft-services.service each minute. Installed by apps/hub/README.md, "The web admin's actions".
 [Unit]
-Description=Rustcraft: tell the web admin how the machine's services are, each minute
+Description=rustcraft: tell the web admin how the machine's services are, each minute
 
 [Timer]
 OnBootSec=1min

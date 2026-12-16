@@ -27,7 +27,7 @@
 
 <Page
 	title="Smelting"
-	description="The furnace of Rustcraft: every smelting recipe, every fuel and how long it burns."
+	description="The furnace of rustcraft: every smelting recipe, every fuel and how long it burns."
 	kicker="A furnace smelts one item every {data.cookSeconds} seconds."
 >
 	{#snippet icon()}<Slot id="Furnace" big link={false} />{/snippet}

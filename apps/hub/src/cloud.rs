@@ -580,7 +580,7 @@ fn internal(error: std::io::Error) -> AppError {
     tracing::error!(%error, "writing a world of the cloud failed");
     AppError::new(
         ErrorCode::Internal,
-        "Something went wrong on Rustcraft's side.",
+        "Something went wrong on rustcraft's side.",
     )
 }
 

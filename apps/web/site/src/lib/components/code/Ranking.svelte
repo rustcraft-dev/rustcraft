@@ -1,5 +1,5 @@
 <!--
-	Rustcraft among known open-source projects, by lines counted with the same script: the next one
+	rustcraft among known open-source projects, by lines counted with the same script: the next one
 	to pass, how far it is and when it falls at the pace of the last 30 days, then the whole list
 	on a log scale.
 -->
@@ -25,7 +25,7 @@
 	})();
 
 	const all = $derived(
-		[...(ranking.projects as Row[]), { name: 'Rustcraft', lines, language: 'Rust', us: true }].sort(
+		[...(ranking.projects as Row[]), { name: 'rustcraft', lines, language: 'Rust', us: true }].sort(
 			(a, b) => b.lines - a.lines
 		)
 	);
@@ -46,7 +46,7 @@
 	<h2>Number {at + 1} of {all.length}{passed > 0 ? ', and climbing' : ''}</h2>
 	<p class="sub">
 		Well-known open-source projects and games whose code is public, counted with the same script as
-		Rustcraft: the same languages, the same rules, on their main branch.
+		rustcraft: the same languages, the same rules, on their main branch.
 	</p>
 </div>
 
@@ -67,7 +67,7 @@
 		<div
 			class="meter"
 			role="meter"
-			aria-label="Rustcraft's size against {next.name}'s"
+			aria-label="rustcraft's size against {next.name}'s"
 			aria-valuemin="0"
 			aria-valuemax={next.lines}
 			aria-valuenow={lines}
@@ -91,7 +91,7 @@
 </ol>
 <p class="cap">
 	Bars on a log scale. {passed} of these projects are behind us. The others were counted on {measured},
-	on a shallow clone of each default branch, by the script that counts Rustcraft; vendored code counts
+	on a shallow clone of each default branch, by the script that counts rustcraft; vendored code counts
 	for everyone, as it does for us.
 </p>
 

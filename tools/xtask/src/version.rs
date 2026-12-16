@@ -140,7 +140,7 @@ mod tests {
 
         let no_page = tagged("v0.27").unwrap_err();
         assert!(no_page.contains("cargo xtask release"), "{no_page}");
-        scratch.write("docs/releases/0.27.md", "# Rustcraft 0.27\n");
+        scratch.write("docs/releases/0.27.md", "# rustcraft 0.27\n");
         assert_eq!(tagged("v0.27").unwrap(), Version::new(0, 27, 0));
         // `v0.27.0` would name archives named otherwise than the page
         for tag in ["v0.27.0", "v0.26", "0.27", "v0.27.1", "v0.27.0-rc.1"] {

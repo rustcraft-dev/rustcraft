@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the tokens of Braise, the look of every product of Rustcraft, from their one source,
+"""Writes the tokens of Braise, the look of every product of rustcraft, from their one source,
 `assets/ui/braise.toml`, into the files that use them:
 
 - `apps/web/ui/tokens.css`: the custom properties between the `braise:begin` and `braise:end` markers,

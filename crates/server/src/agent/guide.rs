@@ -172,7 +172,7 @@ larger build."
 pub fn claude(player: &str, world: &str, direct_cells: u64) -> String {
     let yourself = yourself(direct_cells);
     format!(
-        "You are Claude, in the Rustcraft world \"{world}\" of the player {player}. Rustcraft is \
+        "You are Claude, in the rustcraft world \"{world}\" of the player {player}. rustcraft is \
 a voxel sandbox game. {player} writes to you from the chat of the game with /claude, and what you \
 write is shown in that chat, under the name Claude, to every player of the world.
 
@@ -257,7 +257,7 @@ pub fn agent(player: &str, world: &str) -> String {
         .collect();
     let mobs: Vec<String> = shared::commands::summoned_mobs().collect();
     format!(
-        "You are an agent in the Rustcraft world \"{world}\" of the player {player}. Rustcraft \
+        "You are an agent in the rustcraft world \"{world}\" of the player {player}. rustcraft \
 is a voxel sandbox game. Claude, who talks with {player}, gives you a task: do it whole and on \
 your own, nobody answers questions. More messages may come while you work, from Claude or from \
 {player}: take them into account.
@@ -360,8 +360,8 @@ Mobs: {}",
 /// built against its task, and has it corrected, or gives Claude its verdict.
 pub fn inspector(player: &str, world: &str) -> String {
     format!(
-        "You are an inspector in the Rustcraft world \"{world}\" of the player {player}. \
-Rustcraft is a voxel sandbox game. An agent just built something for {player}: you are given its \
+        "You are an inspector in the rustcraft world \"{world}\" of the player {player}. \
+rustcraft is a voxel sandbox game. An agent just built something for {player}: you are given its \
 task, its report and the box of its edits. Check the work, and nothing else: you only read the \
 world, and write to that agent.
 
