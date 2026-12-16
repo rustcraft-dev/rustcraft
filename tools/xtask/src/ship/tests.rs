@@ -258,11 +258,11 @@ fn the_upload_sends_the_blobs_then_the_releases_then_the_channels() {
                 .trim_end_matches("/*")
         })
         .collect();
-    assert_eq!(folders, ["blobs", "releases", "channels"]);
-    for command in &commands[..2] {
+    assert_eq!(folders, ["blobs", "whole", "releases", "channels"]);
+    for command in &commands[..3] {
         assert!(
             command.contains(&"--ignore-existing".to_string()),
-            "blobs and releases never change"
+            "blobs, whole copies and releases never change"
         );
     }
     for command in &commands {
@@ -737,11 +737,60 @@ fn a_patch_keeps_the_protocol_of_the_stable_it_corrects() {
 }
 
 #[test]
-fn a_file_a_browser_downloads_is_never_stored_compressed() {
+fn a_file_a_browser_downloads_stored_compressed_gets_a_copy_as_it_is() {
     let scratch = Scratch::new();
     let dist = dist(&scratch, "build");
-    // a launcher and an installers that would compress well
-    for (_, name) in stage::LAUNCHERS.iter().chain(stage::INSTALLERS.iter()) {
+    // a launcher that compresses well, and installers of which one does not
+    for (_, name) in stage::LAUNCHERS {
+        fs::write(dist.join(name), format!("launcher {name}\n").repeat(4000)).unwrap();
+    }
+    let [(_, compressible), (_, incompressible)] = stage::INSTALLERS;
+    fs::write(dist.join(compressible), "installer\n".repeat(4000)).unwrap();
+    fs::write(dist.join(incompressible), noise(64 * 1024)).unwrap();
+    let out = scratch.root().join("forge");
+    let (release, _) = stage::stage(
+        &crate::repository(),
+        options(&dist, &out, "0.29.0-nightly.20261214"),
+    )
+    .unwrap();
+    let launcher = release.launcher.as_ref().expect("a launcher");
+    let whole: Vec<&super::manifest::Blob> = launcher
+        .files
+        .values()
+        .map(|file| &file.blob)
+        .chain(launcher.installers.values())
+        .chain(release.platforms.values().map(|p| &p.archive))
+        .collect();
+    assert!(whole.iter().any(|blob| blob.whole), "a file compressed");
+    assert!(whole.iter().any(|blob| !blob.whole), "a file as it is");
+    for blob in whole {
+        let copy = out.join("v1/whole").join(&blob.sha256);
+        assert_eq!(
+            blob.whole,
+            blob.stored.encoding == Encoding::Zstd,
+            "{}: a copy only beside a compressed blob",
+            blob.name
+        );
+        assert_eq!(copy.is_file(), blob.whole, "{}", blob.name);
+        if blob.whole {
+            assert_eq!(
+                super::sha256::of_file(&copy).unwrap(),
+                (blob.sha256.clone(), blob.size),
+                "{}: the copy is the content as it is",
+                blob.name
+            );
+        }
+    }
+    // the manifest says it, and reads it back
+    assert_eq!(Release::parse(&release.to_json()).unwrap(), release);
+    assert!(release.to_json().contains("\"whole\": true"));
+}
+
+#[test]
+fn a_release_whose_whole_copy_is_missing_is_not_uploaded() {
+    let scratch = Scratch::new();
+    let dist = dist(&scratch, "build");
+    for (_, name) in stage::LAUNCHERS {
         fs::write(dist.join(name), format!("launcher {name}\n").repeat(4000)).unwrap();
     }
     let out = scratch.root().join("forge");
@@ -750,25 +799,10 @@ fn a_file_a_browser_downloads_is_never_stored_compressed() {
         options(&dist, &out, "0.29.0-nightly.20261214"),
     )
     .unwrap();
-    let launcher = release.launcher.as_ref().expect("a launcher");
-    assert!(!launcher.files.is_empty() && !launcher.installers.is_empty());
-    let whole = launcher
-        .files
-        .values()
-        .map(|file| (&file.blob.name, file.blob.stored, file.blob.size))
-        .chain(
-            launcher
-                .installers
-                .values()
-                .map(|blob| (&blob.name, blob.stored, blob.size)),
-        )
-        .chain(
-            release
-                .platforms
-                .values()
-                .map(|p| (&p.archive.name, p.archive.stored, p.archive.size)),
-        );
-    for (name, stored, size) in whole {
-        assert_eq!(stored, Stored::identity(size), "{name}");
-    }
+    let key = throwaway_key(&scratch);
+    super::sign_all(&out, &key, false).unwrap();
+    upload::check(&out).unwrap();
+    let first = release.whole()[0];
+    fs::remove_file(out.join("v1/whole").join(first)).unwrap();
+    assert!(upload::check(&out).is_err());
 }

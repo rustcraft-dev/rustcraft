@@ -90,6 +90,10 @@ pub struct Blob {
     pub sha256: String,
     pub size: u64,
     pub stored: Stored,
+    /// Whether the Forge holds a copy of it as it is, `v1/whole/<sha256>`, beside a blob
+    /// stored compressed: what a browser downloads, which cannot decode zstd. Never set for a
+    /// blob stored as it is.
+    pub whole: bool,
 }
 
 /// A file of an installation.
@@ -215,6 +219,19 @@ impl Release {
             blobs.extend(launcher.installers.values());
         }
         blobs
+    }
+
+    /// The SHA-256 of the files kept whole beside their compressed blob (`v1/whole/`).
+    pub fn whole(&self) -> Vec<&str> {
+        let mut whole: Vec<&str> = self
+            .blobs()
+            .iter()
+            .filter(|blob| blob.whole)
+            .map(|blob| blob.sha256.as_str())
+            .collect();
+        whole.sort_unstable();
+        whole.dedup();
+        whole
     }
 
     /// The SHA-256 of every file it cites, the installed ones with the archives.
@@ -624,6 +641,7 @@ fn blob(json: &Json) -> Result<Blob, String> {
         sha256: text(json, "sha256")?,
         size: number(json, "size")?,
         stored: stored(json)?,
+        whole: matches!(json.get("whole"), Some(Json::Bool(true))),
     })
 }
 
@@ -670,11 +688,12 @@ fn number_or_null(number: Option<u64>) -> String {
 
 fn blob_json(blob: &Blob) -> String {
     format!(
-        "{{\"name\": {}, \"sha256\": {}, \"size\": {}, {}}}",
+        "{{\"name\": {}, \"sha256\": {}, \"size\": {}, {}{}}}",
         quote(&blob.name),
         quote(&blob.sha256),
         blob.size,
-        stored_json(&blob.stored)
+        stored_json(&blob.stored),
+        if blob.whole { ", \"whole\": true" } else { "" }
     )
 }
 

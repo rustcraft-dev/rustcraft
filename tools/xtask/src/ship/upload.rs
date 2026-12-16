@@ -1,7 +1,8 @@
 //! `ship upload`: the staged Forge sent by rsync, to the user `forge` whose key runs
 //! `rrsync /srv/rustcraft-forge`. In three passes, so that a client never reads a manifest that
-//! cites a file not there yet: the blobs first, then the manifests of the releases, the channels
-//! last. Blobs and releases never change once sent (`--ignore-existing`); a channel is replaced
+//! cites a file not there yet: the blobs first (and the copies as they are of the whole files
+//! stored compressed, `whole/`), then the manifests of the releases, the channels last. Blobs,
+//! whole copies and releases never change once sent (`--ignore-existing`); a channel is replaced
 //! when its content differs (`--checksum`). Nothing is ever deleted: that is the collector's
 //! work on the machine (ops/forge/forge-gc.sh).
 
@@ -29,9 +30,10 @@ pub struct Options {
     pub dry_run: bool,
 }
 
-/// The three passes, in their order: what each sends and how.
-pub const PASSES: [(&str, &str); 3] = [
+/// The passes, in their order: what each sends and how.
+pub const PASSES: [(&str, &str); 4] = [
     ("blobs", "--ignore-existing"),
+    ("whole", "--ignore-existing"),
     ("releases", "--ignore-existing"),
     ("channels", "--checksum"),
 ];
@@ -97,7 +99,7 @@ pub fn commands(options: &Options) -> Vec<Vec<String>> {
 }
 
 /// What must hold before anything is sent: every manifest signed, every blob a staged release
-/// cites staged too.
+/// cites staged too, and every whole copy it says the Forge holds.
 pub fn check(out: &Path) -> Result<(), String> {
     let forge = out.join(ROOT);
     for folder in ["releases", "channels"] {
@@ -127,6 +129,11 @@ pub fn check(out: &Path) -> Result<(), String> {
             for sha256 in release.cited() {
                 if !forge.join("blobs").join(sha256).is_file() && !remote.contains(sha256) {
                     missing.insert(format!("{} cites {sha256}", release.version));
+                }
+            }
+            for sha256 in release.whole() {
+                if !forge.join("whole").join(sha256).is_file() {
+                    missing.insert(format!("{} cites whole/{sha256}", release.version));
                 }
             }
         }

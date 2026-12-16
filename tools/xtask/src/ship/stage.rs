@@ -225,6 +225,8 @@ fn archive(dist: &[PathBuf], ending: &str) -> Result<Option<PathBuf>, String> {
 /// Where the blobs go, and what they already hold.
 struct Blobs {
     folder: PathBuf,
+    /// Where the copies as they are of the whole files stored compressed go (`v1/whole/`).
+    whole: PathBuf,
     dry_run: bool,
     /// The zstd level blobs are compressed at.
     level: u32,
@@ -255,30 +257,17 @@ impl Blobs {
         })
     }
 
-    /// Keeps `path` as the blob `sha256`, compressed when that saves enough, or never when
-    /// `whole` (a file a browser downloads as it is: zstd is no encoding it reads): the
-    /// uncompressed file moved there when `movable` (a file unpacked for this stage), else linked
-    /// or copied. A blob staged or on the Forge already is left as it is: its address is its
-    /// content, and the releases before cite it as it is stored.
+    /// Keeps `path` as the blob `sha256`, compressed when that saves enough: the uncompressed
+    /// file moved there when `movable` (a file unpacked for this stage), else linked or copied.
+    /// A blob staged or on the Forge already is left as it is.
     fn keep(
         &mut self,
         path: &Path,
         sha256: &str,
         size: u64,
         movable: bool,
-        whole: bool,
     ) -> Result<Stored, String> {
-        let warn = |stored: &Stored| {
-            if whole && stored.encoding != Encoding::Identity {
-                eprintln!(
-                    "ship stage: {} is stored compressed already (a blob never changes): a \
-                     browser cannot download it as it is until its content changes",
-                    path.display()
-                );
-            }
-        };
         if let Some(stored) = self.stored.get(sha256) {
-            warn(stored);
             return Ok(*stored);
         }
         self.summary.blobs += 1;
@@ -287,14 +276,11 @@ impl Blobs {
         let stored = if let Some(stored) = self.known.get(sha256).copied() {
             self.remote.insert(sha256.to_string());
             self.summary.remote_blobs += 1;
-            warn(&stored);
             stored
         } else if target.is_file() {
-            let stored = Self::stored_before(&target, sha256, size)?;
-            warn(&stored);
-            stored
+            Self::stored_before(&target, sha256, size)?
         } else {
-            let stored = self.write(path, &target, sha256, size, movable, whole)?;
+            let stored = self.write(path, &target, sha256, size, movable)?;
             self.summary.new_blobs += 1;
             self.summary.new_bytes += size;
             self.summary.new_stored_bytes += stored.size;
@@ -312,21 +298,14 @@ impl Blobs {
         sha256: &str,
         size: u64,
         movable: bool,
-        whole: bool,
     ) -> Result<Stored, String> {
         let part = match &self.scratch {
             Some(scratch) => scratch.0.join("part"),
             None => self.folder.join(format!(".{sha256}.part")),
         };
         let _ = fs::remove_file(&part);
-        let compressed = if whole {
-            None
-        } else {
-            Some(compress(path, &part, self.level)?)
-        };
-        let stored = if let Some(compressed) =
-            compressed.filter(|compressed| compressed * WORTH.1 <= size * WORTH.0)
-        {
+        let compressed = compress(path, &part, self.level)?;
+        let stored = if compressed * WORTH.1 <= size * WORTH.0 {
             Stored {
                 encoding: Encoding::Zstd,
                 size: compressed,
@@ -354,18 +333,40 @@ impl Blobs {
         Ok(stored)
     }
 
-    /// A file kept whole, as it is downloaded: an archive, a launcher's file or an installer,
-    /// never compressed, so that the Forge can hand it to a browser as it is.
+    /// A file kept whole, as it is downloaded: an archive, a launcher's file or an installer.
+    /// When its blob is stored compressed, a copy as it is goes to `v1/whole/` too, for a
+    /// browser, which cannot decode zstd: the blob is left as it is (its address is its content,
+    /// and the releases before cite it as it is stored).
     fn file(&mut self, path: &Path, name: &str) -> Result<Blob, String> {
         let (sha256, size) = sha256::of_file(path)?;
-        let stored = self.keep(path, &sha256, size, false, true)?;
+        let stored = self.keep(path, &sha256, size, false)?;
         self.summary.files += 1;
         self.summary.bytes += size;
+        let whole = stored.encoding != Encoding::Identity;
+        if whole && !self.dry_run {
+            let target = self.whole.join(&sha256);
+            if !target.is_file() {
+                fs::create_dir_all(&self.whole).map_err(io(&self.whole))?;
+                let part = self.whole.join(format!(".{sha256}.part"));
+                let _ = fs::remove_file(&part);
+                if fs::hard_link(path, &part).is_err() {
+                    fs::copy(path, &part).map_err(io(path))?;
+                }
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    fs::set_permissions(&part, fs::Permissions::from_mode(0o644))
+                        .map_err(io(&part))?;
+                }
+                fs::rename(&part, &target).map_err(io(&target))?;
+            }
+        }
         Ok(Blob {
             name: name.to_string(),
             sha256,
             size,
             stored,
+            whole,
         })
     }
 }
@@ -489,6 +490,7 @@ pub fn stage(root: &Path, mut options: Options) -> Result<(Release, Summary), St
     let _ = fs::remove_dir_all(&work);
     let mut blobs = Blobs {
         folder: blobs_folder,
+        whole: forge.join("whole"),
         dry_run: options.dry_run,
         level: options.zstd_level,
         stored: BTreeMap::new(),
@@ -524,7 +526,7 @@ pub fn stage(root: &Path, mut options: Options) -> Result<(Release, Summary), St
         for (relative, file) in walk(&unpacked)? {
             let (sha256, size) = sha256::of_file(&file)?;
             let executable = executable(&file, &relative);
-            let stored = blobs.keep(&file, &sha256, size, true, false)?;
+            let stored = blobs.keep(&file, &sha256, size, true)?;
             blobs.summary.files += 1;
             blobs.summary.bytes += size;
             let owner = owners
