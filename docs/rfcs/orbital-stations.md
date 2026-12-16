@@ -1,0 +1,159 @@
+# Orbital stations, wave 1: the Core
+
+Status: proposed 2026-12-17, accepted by the owner the same day; being built on
+`feat/orbital-bases`.
+
+The study "Bâtir en orbite" (French artifact: https://claude.ai/artifact/GUwomVAECjTvxAWsaEbZgg)
+proposes stations that really go around the Earth, as big as one likes, built with every block of
+the game. The owner took all its recommendations (D1–D8). This RFC is its first wave, **the
+Core**: found a station, put it on an orbit, see it from everywhere. Waves 2 to 5 (living aboard,
+the space elevator, satellites, crafts of the weightless) wait for the owner's word after playing
+this one.
+
+Follows `solar-system.md` (frames, crossings) and `round-earth.md`.
+
+## 1. A station is a planet without ground (D1)
+
+The blocks of a chunk map do not move. A planet keeps its blocks at a fixed **home** of the map and
+its frame goes around (`solar-system.md`, 1). A station does the same:
+
+- its blocks lie in an **alcove** (*alvéole*), a fixed box of the map;
+- its frame goes on an orbit around the Earth;
+- one comes into it as one lands on a moving moon: a crossing that keeps the place in space and
+  the motion seen from there.
+
+Inside, it is the ordinary world: chests, furnaces, machines, crops, power, signal, the Architect
+mode. No cap of 4 096 blocks as for a vehicle (`MAX_VEHICLE_BLOCKS`).
+
+Rejected: blocks left still in the open space (A of the study: the moon sweeps them, no fixed
+orbit over a base, the open space does not wait for its chunks), and a station that is a vehicle
+(C: 4 096 blocks, 128 a side, and all that does not exist aboard a vehicle).
+
+## 2. Alcoves
+
+| | |
+|---|---|
+| What one may build in | a cube of 512 blocks, ±256 around the alcove's middle (`STATION_BUILD`) |
+| Domain (where one comes into its frame from space) | a ball of radius 450 around that middle (`STATION_DOMAIN`): it holds the cube, and 194 blocks over a face |
+| Its frame in the map (`holds`) | the cube ±(450 + `SLACK`) around the middle |
+| Middles | y 3 500; x and z on a grid of pitch 1 040, from −12 480 to +12 480: 24 × 24 = 576 alcoves |
+
+The boxes lie between the Earth's ceiling (+16) and the floor of the open space (4 800), where
+`Solar::check` already takes homes, over the y band of the planets' homes (2 560–2 912): no frame
+meets another. Every coordinate stays under the f32 limit the round Earth keeps (±16 384).
+
+An alcove's chunks are not open (`Solar::is_open`): they load, save and are waited for as the
+ground's. The worldgen leaves them empty, flat or round world alike.
+
+## 3. Orbits (D2, D3)
+
+The Earth pulls nothing in the open space, so a station's orbit is written, not simulated.
+
+- **Low** (*basse*) and **polar** (*polaire*): a circle around the Earth's middle through the
+  place where the station was founded, `Orbit` of `solar.rs`, with
+  `period = sidereal day × (r / 3 000)^1.5` (the sidereal day is the Earth's turn, 12/13 of a
+  day). The low one takes the plane through that place the least leant on the equator (the
+  horizontal plane of space); the polar one the plane through it and the Earth's axis.
+- **Fixed** (*fixe*): the station turns with the Earth (`earth_turn`), over the same place of the
+  ground, at any height and any latitude (D3: anywhere, not only over the equator). In a world
+  whose Earth does not turn (no sun), it stands still.
+- A station's frame only moves: its axes are those of space and do not turn
+  (`Stance { turn: IDENTITY, spin: ZERO }`). The fixed one does not turn with the ground under it
+  in this wave.
+- Radius: between the Earth and the belt, with the domain clear of both: from `r − 450 ≥ 1 900`
+  (over the highest ground seen from space) to `r + 450 ≤` the belt's inner edge. With the belt of
+  the pack `space` (3 700): 2 350 to 3 250. The fixed orbit of the study, 3 000, is in.
+- Two stations may cross: the first in `Solar::stations` takes who comes into both domains. Rare,
+  and not refused.
+
+## 4. Frames and crossings
+
+`Frame::Station(usize)` is the rank in `Solar::stations` (`#[serde(default)] stations:
+Vec<Station>`).
+
+```rust
+pub struct Station {
+    pub id: u32,          // stable, never reused in a world
+    pub name: String,
+    pub alcove: IVec2,    // its cell of the grid; middle = (x·1040, 3500, z·1040)
+    pub motion: Motion,   // Circle(Orbit) | Fixed { from: Vec3 } (from the Earth's middle, in
+                          // the Earth's turned axes)
+    pub founded: u64,     // world tick
+}
+```
+
+- `frame_of`: Sun, then Space, then the planets' homes, then the stations' alcoves, else Earth.
+- `stance(Station)`: at its place, goes at its orbit's velocity (or `spin × place` for a fixed
+  one), turn identity, spin zero; still when the clock is (`running`).
+- `view(Station)`: `at = place(station, time) + (point − middle)`, `turn` identity: the sky,
+  the Earth and the sun drawn from inside, the sunlight and the eclipse of panels, all follow.
+- `leaves(Station)`: out of the domain by `HYSTERESIS` → space. `comes_to` from space: inside a
+  station's domain (after the Earth's shell) → that station.
+- The weight in a station is none; its air none (`vacuum` as in the open space): the air
+  generators, rooms, suits, jetpack and boots of `space-living.md` work there unchanged.
+- The reach of a station's chunks is that of the declared bodies (`BODY_VERTICAL_REACH`, 16
+  chunks up and down) so that a cube of 512 is seen whole from inside.
+
+## 5. The list of stations lives
+
+`Solar` is read once from the worldgen pack and is otherwise still. The stations are added at run
+time:
+
+- the server keeps them in `<world>/stations.ron` (missing = none), loads them at opening and
+  writes the file when one is founded or renamed;
+- it sends the whole list on joining and at each change (`ServerToClientMessage::Stations`, a
+  protocol change file); both sides then set `solar.stations` (a new `Arc<Solar>`);
+- the mods' worldgen export `solar` is unchanged; a station in a world whose pack has no solar
+  system cannot be founded.
+
+## 6. Founding: the Orbital Core
+
+- **The Orbital Core** (`orbital_core`, pack `space`): a block, crafted in survival (iron, glass,
+  copper, a gravity-free recipe: no crystal). Usable.
+- Used in the open space (`Frame::Space`, out of the belt, radius in range), it opens **Found a
+  station**: a name, the three orbits with their numbers (period, speed, share of shade), and a
+  button. Out of range, it says why (too low, too high, not in open space).
+- On `StationMsg::Found { core, name, kind }` the server:
+  1. takes the free alcove nearest to x, z = 0;
+  2. gathers the blocks joined to the core by their faces (flood fill, at most 50 000), refusing if
+     they do not fit in the 512 cube around the core;
+  3. moves them, with what they hold (containers, furnaces, power cells, signs: what the
+     Architect mode's move carries), by the whole shift `middle − core`; the core lands at the
+     middle;
+  4. moves by the same shift the anchored vehicles touching them, and every player and vehicle
+     within the domain around the core, **keeping their velocity**: all that was still beside the
+     core is still beside it in the station;
+  5. writes the station, at the tick, with its orbit through the core's place; sends the list.
+- Breaking the core does not undo a station. Commands: `/station list`, `/station tp <name>`
+  (operators), `/station found <name> <low|polar|fixed>` (operators: founds at the player's
+  place with a core, for tests), each argument suggested (command completion rule).
+
+## 7. Seeing stations
+
+- **From afar**: the server keeps a picture of each station, a cell for every 4×4×4 blocks with
+  the map colour of the most common solid block there, made again at most every 10 s after a
+  change, and sends it to clients (`ServerToClientMessage::StationPicture { id, cells }`). The
+  client meshes it and draws it at the station's place as seen from the camera's frame
+  (`View::seen`), from space, from the ground (a big station is larger than the moon) and from
+  another station, under the same rules as the far planets (`vault_look/far_bodies.rs`). Inside
+  its own frame, past its loaded chunks, the picture is not drawn.
+- **Maps**: the system map of the Journal and the radar of the minimap show the stations with
+  their names; the cockpit can lock one (the flight lock), so that dampeners match its motion and
+  the panel gives its distance and closing speed: docking at a station is docking at a still
+  one.
+
+## 8. Lots
+
+1. **L1, live frames**: `Station`, `Motion`, `Frame::Station`, `frame_of`, `stance`, `view`,
+   `leaves`, `comes_to`, weight and air, reach; `stations.ron`; the `Stations` message; tests in
+   `shared` (crossings both ways keep place and motion, a fixed station stays over its ground) and
+   in the server (saved and loaded back, sent on join).
+2. **L2, the Core**: block, recipe, screen, `StationMsg::Found`, the move, commands, Codex guide.
+3. **L3, seen from afar**: the picture, its mesh and drawing, the maps, the flight lock.
+4. **L4, finish**: e2e smoke (found, leave, come back), review pictures, changelog, RFC as built.
+
+## 9. Left for later waves
+
+Large rooms of air (32 768) and the gravity generator (wave 2), the hangar door, the shipyard, the
+space elevator (wave 3), satellites (wave 4), weightless crafts (wave 5). A fixed station that
+turns with its ground; moving or renaming a station from the game; a station's owner.
