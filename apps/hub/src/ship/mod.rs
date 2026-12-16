@@ -57,13 +57,15 @@ fn now() -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
+/// What the Releases page read of GitHub, when, and the fragments read by the hash of their blob.
+type ReleasesCache = (Option<(Instant, ReleasesRead)>, HashMap<String, Fragment>);
+
 /// What the Ship pages keep between reads.
 pub struct Ship {
     pub forge: Forge,
     repo: Mutex<Option<(Instant, String, RepoRead)>>,
     forge_view: Mutex<Option<(Instant, ForgeView)>>,
-    /// What the Releases page read of GitHub, and the fragments read by the hash of their blob.
-    releases: Mutex<(Option<(Instant, ReleasesRead)>, HashMap<String, Fragment>)>,
+    releases: Mutex<ReleasesCache>,
 }
 
 impl Ship {
