@@ -172,11 +172,13 @@ official server's protocol, since a page of another `PROTOCOL_HASH` cannot join 
    and `built_at`.
 2. **Publish.** Its job `publish` uploads `rustcraft-web-<hash>-<commit>.tar.gz` and
    `rustcraft-web-<hash>.json` (the `version.json`, with the archive's name, size and SHA-256)
-   to the release `web-builds` of the repository, a pre-release that is not a version of the
-   game. `<hash>` is the `PROTOCOL_HASH` without its `0x`: the JSON of a protocol names the
-   newest build of it, for the last 10 protocols. Anyone downloads them without a token, so
-   nothing is set up in GitHub. A run on another branch publishes nothing; its site is an
-   artifact of the run.
+   to the Forge, `dl.rustcraft.dev/v1/web/` (`docs/reference/forge.md`), with the keys of the
+   Forge's other publications, then `builds.json`, the JSONs of the last 10 protocols, newest
+   first; the Forge's collector removes the files no listed JSON names. `<hash>` is the
+   `PROTOCOL_HASH` without its `0x`: the JSON of a protocol names the newest build of it. Anyone
+   downloads them without a token. A run on another branch publishes nothing; its site is an
+   artifact of the run. (Until 16 December 2026 they went to the GitHub release `web-builds`,
+   now an archive.)
 3. **Install.** On the machine, `rustcraft-web-update.timer` runs
    `ops/systemd/rustcraft-web-update.sh` every 2 minutes. It counts the protocol of the
    running server from the `crates/protocol/changes/` of the commit in

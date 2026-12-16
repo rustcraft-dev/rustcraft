@@ -10,10 +10,10 @@ export const ACCOUNT = `${SITE}/account`;
 export const STATUS = `${SITE}/status`;
 export const REPO = 'https://github.com/rustcraft-dev/rustcraft';
 export const ISSUES = `${REPO}/issues`;
-export const RELEASES = `${REPO}/releases`;
 export const DISCORD = 'https://discord.gg/JNK8TDWS8j';
-// The launcher's binaries, written by each nightly (tools/dev/nightly_release.py)
-export const LAUNCHER = `${REPO}/releases/download/nightly-builds/rustcraft-launcher`;
+// The Forge, where the CI puts every build: the channels the launcher reads, and the files the
+// download page links to (docs/reference/forge.md). GitHub's releases are an archive.
+export const FORGE = 'https://dl.rustcraft.dev';
 
 /**
  * A link of the header or the footer: a page of the site (`path`, from its root), or a full

@@ -2,7 +2,7 @@
 	// The state of the repository on GitHub, read by the browser (#lib/github.ts): kept 5 minutes
 	// in the tab, read again every 10 minutes while the page is shown.
 	import { onMount } from 'svelte';
-	import { ISSUES, RELEASES, REPO, SITE } from '@rustcraft/ui/links.ts';
+	import { ISSUES, REPO, SITE } from '@rustcraft/ui/links.ts';
 	import CodeTabs from '#lib/components/CodeTabs.svelte';
 	import { ago } from '#lib/codebase.ts';
 	import { duration, fetchRepoState, seconds, type RepoState, type Run } from '#lib/github.ts';
@@ -82,7 +82,7 @@
 <CodeTabs
 	current="repo"
 	title="Code"
-	description="The state of rustcraft-dev/rustcraft on GitHub: the checks of main, its latest commits, the open issues and pull requests, the releases."
+	description="The state of rustcraft-dev/rustcraft on GitHub: the checks of main, its latest commits, the open issues and pull requests, the releases of dl.rustcraft.dev."
 >
 	<a class="btn sm" href={REPO}>The code on GitHub ↗</a>
 	<a class="btn sm" href="/codebase/#contribute">Contribute</a>
@@ -172,7 +172,7 @@
 				<section class="panel card" aria-labelledby="releases">
 					<div class="head">
 						<h2 id="releases">Releases</h2>
-						<a class="small" href={RELEASES}>All →</a>
+						<a class="small" href="/changelog/">All →</a>
 					</div>
 					{#if repo.releases === null}
 						<p class="muted">The releases could not be read.</p>

@@ -5,7 +5,8 @@
 // sessionStorage, so that moving between the pages or reloading asks nothing more. The answers are
 // cut down to what the page draws before they are kept. A section whose request failed is `null`;
 // when GitHub refuses for the limit, `limitedUntil` says until when.
-import { REPO } from '@rustcraft/ui/links.ts';
+import { FORGE, REPO } from '@rustcraft/ui/links.ts';
+import { versionLabel } from '@rustcraft/ui/version.ts';
 
 const API = REPO.replace('https://github.com/', 'https://api.github.com/repos/');
 const TIMEOUT_MS = 10_000;
@@ -160,17 +161,39 @@ function open(value: unknown): RepoState['open'] {
 	};
 }
 
+/** The releases of the Forge's two channels, the stable ones first, newest first in each: GitHub's
+ * releases are an archive (docs/reference/forge.md). */
+async function forgeReleases(): Promise<Answer> {
+	const read = async (channel: string) => {
+		const res = await fetch(`${FORGE}/v1/channels/${channel}.json`, {
+			signal: AbortSignal.timeout(TIMEOUT_MS)
+		});
+		if (!res.ok) throw new Error(`${channel}: ${res.status}`);
+		const listed = (await res.json()) as { releases?: unknown };
+		return list(listed.releases).map((r) => ({ ...r, prerelease: channel !== 'stable' }));
+	};
+	try {
+		const [stable, nightly] = await Promise.all([read('stable'), read('nightly')]);
+		return { ok: true, value: [...stable, ...nightly] };
+	} catch {
+		return { ok: false, limitedUntil: null };
+	}
+}
+
 function releases(value: unknown): Release[] {
-	return list(value)
-		.filter((r) => !r.draft)
-		.map((r) => ({
-			tag: str(r.tag_name),
-			name: str(r.name) || str(r.tag_name),
-			url: str(r.html_url),
-			published: str(r.published_at) || str(r.created_at),
-			prerelease: r.prerelease === true,
-			assets: list(r.assets).length
-		}));
+	return list(value).map((r) => {
+		const version = str(r.version);
+		const label = versionLabel(version);
+		const stable = r.prerelease !== true;
+		return {
+			tag: label,
+			name: stable ? `rustcraft ${label}` : label,
+			url: stable ? `/changelog/#${label.slice(1)}` : '/download/',
+			published: str(r.built_at),
+			prerelease: !stable,
+			assets: Object.keys(r.archives && typeof r.archives === 'object' ? r.archives : {}).length
+		};
+	});
 }
 
 function cached(): RepoState | null {
@@ -200,7 +223,7 @@ export async function fetchRepoState(): Promise<RepoState> {
 		ask('/actions/runs?branch=main&per_page=40&exclude_pull_requests=true'),
 		ask('/commits?sha=main&per_page=10'),
 		ask(`/issues?state=open&per_page=${PER_PAGE}`),
-		ask('/releases?per_page=20')
+		forgeReleases()
 	]);
 	const answers = [runs, latest, issues, tags];
 	const limits = answers.map((a) => (a.ok ? null : a.limitedUntil)).filter((t) => t !== null);

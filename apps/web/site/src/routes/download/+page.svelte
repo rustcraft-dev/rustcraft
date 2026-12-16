@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import PageHead from '@rustcraft/ui/PageHead.svelte';
-	import { LAUNCHER, PLAY, RELEASES, REPO, WIKI } from '@rustcraft/ui/links.ts';
+	import { PLAY, REPO, WIKI } from '@rustcraft/ui/links.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -81,12 +81,14 @@
 							</p>
 						</div>
 						<div class="act">
-							<a
-								class="btn big"
-								class:primary={i === 0}
-								href="{LAUNCHER}-windows-x86_64-setup.exe">Download the installer</a
-							>
-							<a class="alt" href="{LAUNCHER}-windows-x86_64.exe">or the launcher alone</a>
+							{#if data.launcher.windowsSetup}
+								<a class="btn big" class:primary={i === 0} href={data.launcher.windowsSetup}
+									>Download the installer</a
+								>
+							{:else}<span class="alt">not available right now: try again in a few minutes</span>{/if}
+							{#if data.launcher.windows}
+								<a class="alt" href={data.launcher.windows}>or the launcher alone</a>
+							{/if}
 						</div>
 					{:else if way === 'linux'}
 						<div class="text">
@@ -102,10 +104,14 @@
 							</p>
 						</div>
 						<div class="act">
-							<a class="btn big" class:primary={i === 0} href="{LAUNCHER}-linux-x86_64.AppImage"
-								>Download the AppImage</a
-							>
-							<a class="alt" href="{LAUNCHER}-linux-x86_64">or the bare binary</a>
+							{#if data.launcher.appImage}
+								<a class="btn big" class:primary={i === 0} href={data.launcher.appImage}
+									>Download the AppImage</a
+								>
+							{:else}<span class="alt">not available right now: try again in a few minutes</span>{/if}
+							{#if data.launcher.linux}
+								<a class="alt" href={data.launcher.linux}>or the bare binary</a>
+							{/if}
 						</div>
 					{:else if way === 'mac'}
 						<div class="text">
@@ -120,9 +126,11 @@
 							</p>
 						</div>
 						<div class="act">
-							<a class="btn big" class:primary={i === 0} href="{LAUNCHER}-macos-aarch64.dmg"
-								>Download the disk image</a
-							>
+							{#if data.launcher.mac}
+								<a class="btn big" class:primary={i === 0} href={data.launcher.mac}
+									>Download the disk image</a
+								>
+							{:else}<span class="alt">not available right now: try again in a few minutes</span>{/if}
 						</div>
 					{:else if way === 'browser'}
 						<div class="text">
@@ -167,8 +175,10 @@
 							</p>
 						</div>
 						<div class="act">
-							<a class="btn big" class:primary={i === 0} href={data.ipa.href}>Download the .ipa</a>
-							{#if data.ipa.nightly}<span class="alt">the nightly build</span>{/if}
+							{#if data.ipa}
+								<a class="btn big" class:primary={i === 0} href={data.ipa.href}>Download the .ipa</a>
+								{#if data.ipa.nightly}<span class="alt">the nightly build</span>{/if}
+							{:else}<span class="alt">not available right now: try again in a few minutes</span>{/if}
 							<a class="alt" href="{WIKI}/guides/iphone">the full guide</a>
 						</div>
 					{:else}
@@ -190,8 +200,10 @@
 							<p class="small">Android 10 or later, with Vulkan. New, and little tested yet.</p>
 						</div>
 						<div class="act">
-							<a class="btn big" class:primary={i === 0} href={data.apk.href}>Download the APK</a>
-							{#if data.apk.nightly}<span class="alt">the nightly build</span>{/if}
+							{#if data.apk}
+								<a class="btn big" class:primary={i === 0} href={data.apk.href}>Download the APK</a>
+								{#if data.apk.nightly}<span class="alt">the nightly build</span>{/if}
+							{:else}<span class="alt">not available right now: try again in a few minutes</span>{/if}
 							<a class="alt" href="{REPO}/blob/main/apps/android/README.md">build it yourself</a>
 						</div>
 					{/if}
@@ -206,12 +218,13 @@
 		<div>
 			<h2 class="h">Archives</h2>
 			<p>
-				Every release as an archive for Windows, Linux and macOS, with its checksums. Extract it and run
+				Every release as an archive for Windows, Linux and macOS, on dl.rustcraft.dev, where the
+				launcher takes them, each one checked by its SHA-256. Extract it and run
 				<code>bin/rustcraft</code> (<code>bin\rustcraft.exe</code> on Windows); keep
 				<code>data</code> beside <code>bin</code>. On macOS, open it once with Open Anyway, as the
 				launcher.
 			</p>
-			<a class="btn" href={RELEASES}>All releases</a>
+			<a class="btn" href="/changelog/">All releases</a>
 		</div>
 		<div>
 			<h2 class="h">The nightly</h2>
@@ -220,21 +233,9 @@
 				passed. It has the next version's changes early, and its bugs.
 			</p>
 			<div class="row">
-				<a class="btn" href="{REPO}/releases/download/nightly/rustcraft-nightly-windows-x86_64.zip"
-					>Windows</a
-				>
-				<a class="btn" href="{REPO}/releases/download/nightly/rustcraft-nightly-linux-x86_64.tar.gz"
-					>Linux</a
-				>
-				<a class="btn" href="{REPO}/releases/download/nightly/rustcraft-nightly-macos-aarch64.tar.gz"
-					>macOS</a
-				>
-				<a class="btn" href="{REPO}/releases/download/nightly/rustcraft-nightly-ios-aarch64.ipa"
-					>iPhone</a
-				>
-				<a class="btn" href="{REPO}/releases/download/nightly/rustcraft-nightly-android-aarch64.apk"
-					>Android</a
-				>
+				{#each [['Windows', data.nightly.windows], ['Linux', data.nightly.linux], ['macOS', data.nightly.mac], ['iPhone', data.nightly.ios], ['Android', data.nightly.android]] as [name, href] (name)}
+					{#if href}<a class="btn" {href}>{name}</a>{/if}
+				{/each}
 			</div>
 		</div>
 		<div>

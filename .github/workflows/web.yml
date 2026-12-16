@@ -1,8 +1,8 @@
 name: Web
 
 # The browser game (apps/web/play/README.md, "Deploy"), built for production at each push of main that
-# changes it and published to the release `web-builds`: one build per network protocol, the newest
-# of each. The machine of rustcraft.dev installs the one of the protocol its official server
+# changes it and published to the Forge, dl.rustcraft.dev/v1/web/: one build per network protocol,
+# the newest of each. The machine of rustcraft.dev installs the one of the protocol its official server
 # speaks (ops/systemd/rustcraft-web-update.sh), so that a change of the client alone goes out
 # once built, and a change of the protocol when the server runs it. Run by hand (Actions > Web >
 # Run workflow) on another branch, it builds the site and keeps it as an artifact of the run, and
@@ -173,23 +173,21 @@ jobs:
         compression-level: 0
         if-no-files-found: error
 
-  # Apart from the build, so that the write access to the repository is never in reach of the
-  # build's scripts
+  # Apart from the build, so that the keys of the Forge are never in reach of the build's scripts.
+  # The builds go to the Forge, dl.rustcraft.dev/v1/web/ (docs/reference/forge.md): GitHub's
+  # releases, `web-builds` among them, are an archive written no more.
   publish:
     needs: build
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && vars.FORGE_URL != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
     permissions:
-      contents: write
+      contents: read
 
     env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      TAG: web-builds
-      # The protocols whose newest build stays published, the newest first. A machine whose server
-      # went back further takes a build it kept.
+      # The protocols whose newest build stays listed in v1/web/builds.json, the newest first; the
+      # Forge's collector removes the files no listed build names (ops/forge/forge-gc.sh)
       KEEP: 10
 
     steps:
@@ -199,50 +197,42 @@ jobs:
         name: web-site
         path: dist
 
-    # The archive first, then its JSON, which the machine reads first and which names it; then
-    # the builds of the protocols past KEEP, and the archives no JSON names
-    - name: Publish it to the release web-builds
+    # The archive first, then its JSON, which the machine reads first and which names it, then the
+    # list of the builds kept. The keys are written to files of the runner for this step only.
+    - name: Publish it to the Forge
       shell: bash
+      env:
+        FORGE_SSH_KEY: ${{ secrets.FORGE_SSH_KEY }}
+        FORGE_KNOWN_HOSTS: ${{ secrets.FORGE_KNOWN_HOSTS }}
+        FORGE_SSH_HOST: ${{ vars.FORGE_SSH_HOST }}
+        FORGE_URL: ${{ vars.FORGE_URL }}
       run: |
+        ssh_key="$RUNNER_TEMP/forge-ssh-key" known="$RUNNER_TEMP/forge-known-hosts"
+        trap 'rm -f "$ssh_key" "$known"' EXIT
+        (umask 077 && printf '%s\n' "$FORGE_SSH_KEY" > "$ssh_key" && printf '%s\n' "$FORGE_KNOWN_HOSTS" > "$known")
+        unset FORGE_SSH_KEY
+        rsh="ssh -o BatchMode=yes -i $ssh_key -o IdentitiesOnly=yes -o UserKnownHostsFile=$known -o StrictHostKeyChecking=yes"
+        send() { rsync --perms --chmod=F644 --itemize-changes --rsh="$rsh" "$@" "forge@$FORGE_SSH_HOST:./v1/web/"; }
+
         json=$(ls dist/rustcraft-web-*.json)
         name=${json#dist/}
         archive=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["archive"])' "$json")
-        if ! gh release view "$TAG" > /dev/null; then
-          cat > notes.md <<'EOF'
-        Not a version of the game to download: the builds of the browser game that
-        https://play.rustcraft.dev/ serves, the newest of each network protocol. The machine of
-        rustcraft.dev installs the one of its official server's protocol
-        (`ops/systemd/rustcraft-web-update.sh`). To play in a browser, open
-        https://play.rustcraft.dev/; to install the game, take the latest release.
-        EOF
-          gh release create "$TAG" --prerelease --latest=false --target "$GITHUB_SHA" \
-            --title "Browser game builds" --notes-file notes.md
-        fi
-        # a run of an older commit (by hand, or run again) leaves a newer build as it is
         mkdir published
-        if gh release download "$TAG" --pattern "$name" --dir published 2> /dev/null &&
+        # a run of an older commit (by hand, or run again) leaves a newer build as it is
+        if curl -fsS -m 30 -o "published/$name" "$FORGE_URL/v1/web/$name" &&
           python3 -c 'import json, sys; old, new = (json.load(open(p)) for p in sys.argv[1:]); sys.exit(0 if old.get("commit_time", 0) > new["commit_time"] else 1)' \
             "published/$name" "$json"; then
           echo "A build of a newer commit of this protocol is published: left as it is"
           exit 0
         fi
-        gh release upload "$TAG" "dist/$archive" --clobber
-        gh release upload "$TAG" "$json" --clobber
-
-        gh release download "$TAG" --pattern 'rustcraft-web-*.json' --dir published --clobber
-        gh release view "$TAG" --json assets > assets.json
-        python3 - assets.json published "$KEEP" > stale.txt <<'EOF'
-        import json, os, sys
-        assets = json.load(open(sys.argv[1]))["assets"]
-        folder, keep = sys.argv[2], int(sys.argv[3])
-        builds = [a for a in assets if a["name"].endswith(".json")]
-        builds.sort(key=lambda a: a["updatedAt"], reverse=True)
-        kept = {a["name"] for a in builds[:keep]}
-        named = {json.load(open(os.path.join(folder, n)))["archive"] for n in kept}
-        for asset in assets:
-            if asset["name"] not in kept and asset["name"] not in named:
-                print(asset["name"])
+        curl -fsS -m 30 -o published/builds.json "$FORGE_URL/v1/web/builds.json" ||
+          echo '{"builds": []}' > published/builds.json
+        python3 - published/builds.json "$name" "$KEEP" > dist/builds.json <<'EOF'
+        import json, sys
+        builds = [b for b in json.load(open(sys.argv[1])).get("builds", []) if b != sys.argv[2]]
+        print(json.dumps({"builds": [sys.argv[2], *builds][: int(sys.argv[3])]}, indent=1))
         EOF
-        while read -r stale; do
-          gh release delete-asset "$TAG" "$stale" --yes
-        done < stale.txt
+        send "dist/$archive"
+        send "$json"
+        send dist/builds.json
+

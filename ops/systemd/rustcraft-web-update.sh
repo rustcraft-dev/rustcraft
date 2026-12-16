@@ -1,7 +1,7 @@
 #!/bin/bash
 # Installs the browser game that rustcraft.dev serves at /play/. Run every 2 minutes by
 # `rustcraft-web-update.timer`. The CI builds the page at each push of main that changes it
-# (.github/workflows/web.yml) and publishes it to the release `web-builds` of the repository,
+# (.github/workflows/web.yml) and publishes it to the Forge, dl.rustcraft.dev/v1/web/,
 # one build per network protocol: `rustcraft-web-<hash>.json` (the build's version.json, with
 # the name, size and SHA-256 of its archive) names the newest build of main whose PROTOCOL_HASH
 # is <hash>. This script installs the build of the protocol the official server speaks, so that
@@ -41,14 +41,14 @@
 # `current` at another folder of `releases/`; `rm` the file to resume.
 #
 # Environment (/etc/default/rustcraft-update, the updaters' file): REPO (/srv/rustcraft-hub),
-# STATE (/var/lib/rustcraft-update), WEB_ROOT (/srv/rustcraft-play), WEB_SOURCE (the release's
-# download URL, https://github.com/rustcraft-dev/rustcraft/releases/download/web-builds), WEB_KEEP (3).
+# STATE (/var/lib/rustcraft-update), WEB_ROOT (/srv/rustcraft-play), WEB_SOURCE (the Forge's
+# folder of the builds, https://dl.rustcraft.dev/v1/web), WEB_KEEP (3).
 set -euo pipefail
 
 repo=${REPO:-/srv/rustcraft-hub}
 state=${STATE:-/var/lib/rustcraft-update}
 root=${WEB_ROOT:-/srv/rustcraft-play}
-source=${WEB_SOURCE:-https://github.com/rustcraft-dev/rustcraft/releases/download/web-builds}
+source=${WEB_SOURCE:-https://dl.rustcraft.dev/v1/web}
 keep=${WEB_KEEP:-3}
 
 log=$root/update.log
