@@ -1,7 +1,8 @@
 //! The quest card of a body of Claude that plays a goal by itself (`ClaudeNews::Quest`), in the
 //! top-right column under the badges: the goal, the last steps ticked, the step under way with
 //! how it goes, the next ones, the need the body sees to first, and its health, food, the wear of
-//! the tool in hand and its torches. It stays a little once the goal is reached or given up.
+//! the tool in hand and its torches. For the whole game (`body_goal finish`), the stages of the
+//! route in place of the steps, the one under way with what it does, the deaths and the time. It stays a little once the goal is reached or given up.
 //!
 //! Also the ghost of the build a body lays (`ClaudeNews::Ghost`): each block it still lays, a pale
 //! orange cube on `CLAUDE_LAYER`, hidden as soon as the world holds it.
@@ -9,7 +10,7 @@
 use bevy::camera::visibility::RenderLayers;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use shared::claude::{GhostCell, Quest, QuestState};
+use shared::claude::{GhostCell, Quest, QuestRoute, QuestState};
 use shared::players::game_mode::MAX_HEALTH;
 use shared::players::hunger::MAX_FOOD;
 use web_time::{Duration, Instant};
@@ -205,7 +206,75 @@ fn spawn_card(commands: &mut Commands, column: Entity, quest: &Quest, font: &Han
         &quest.goal,
         (font, theme::font_s(), theme::text()),
     );
-    // the steps: the last done, the one under way, the next
+    if let Some(route) = &quest.route {
+        spawn_route(commands, card, quest, route, font);
+    } else {
+        spawn_steps(commands, card, quest, font);
+    }
+    spawn_gauges(commands, card, quest, font);
+}
+
+/// The stages of the whole game (`body_goal finish`): each one ticked, under way or to come, what
+/// the stage under way does now, the deaths and the time.
+fn spawn_route(
+    commands: &mut Commands,
+    card: Entity,
+    quest: &Quest,
+    route: &QuestRoute,
+    font: &Handle<Font>,
+) {
+    let of = route.stages.len();
+    let at = (route.stage as usize + 1).min(of);
+    let stage = trf("claude.route.stage", &[("at", &at), ("of", &of)]);
+    commands.spawn((
+        Pickable::IGNORE,
+        text(stage, font.clone(), theme::font_s(), CLAUDE_ORANGE),
+        ChildOf(card),
+    ));
+    for (index, key) in route.stages.iter().enumerate() {
+        let lang_key = format!("claude.route.{key}");
+        let numbered = format!("{} {}", index + 1, tr(&lang_key));
+        let look = match (index as u32).cmp(&route.stage) {
+            std::cmp::Ordering::Less => StepLook::Done,
+            std::cmp::Ordering::Equal => StepLook::Doing,
+            std::cmp::Ordering::Greater => StepLook::Todo,
+        };
+        spawn_step(commands, card, &numbered, look, font);
+        if look == StepLook::Doing {
+            let now = quest.detour.as_ref().map_or_else(
+                || quest.current.clone(),
+                |need| Some(trf("claude.quest.detour", &[("need", need)])),
+            );
+            if let Some(now) = now {
+                commands.spawn((
+                    Pickable::IGNORE,
+                    text(now, font.clone(), theme::font_s() * 0.85, theme::muted()),
+                    ChildOf(card),
+                ));
+            }
+        }
+    }
+    let time = {
+        let seconds = route.seconds;
+        let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+        match hours {
+            0 => format!("{minutes}:{seconds:02}"),
+            hours => format!("{hours}:{minutes:02}:{seconds:02}"),
+        }
+    };
+    let tally = trf(
+        "claude.route.tally",
+        &[("deaths", &route.deaths), ("time", &time)],
+    );
+    commands.spawn((
+        Pickable::IGNORE,
+        text(tally, font.clone(), theme::font_s() * 0.85, theme::muted()),
+        ChildOf(card),
+    ));
+}
+
+/// The steps of a goal: the last done, the one under way, the next.
+fn spawn_steps(commands: &mut Commands, card: Entity, quest: &Quest, font: &Handle<Font>) {
     let done_from = quest.done.len().saturating_sub(DONE_SHOWN);
     for step in &quest.done[done_from..] {
         spawn_step(commands, card, step, StepLook::Done, font);
@@ -232,7 +301,10 @@ fn spawn_card(commands: &mut Commands, column: Entity, quest: &Quest, font: &Han
             ChildOf(card),
         ));
     }
-    // the gauges of the body
+}
+
+/// The gauges of the body: health, food, the wear of the tool in hand, the torches.
+fn spawn_gauges(commands: &mut Commands, card: Entity, quest: &Quest, font: &Handle<Font>) {
     let health = quest.health as f32 / MAX_HEALTH as f32;
     let food = quest.food as f32 / MAX_FOOD as f32;
     spawn_gauge(

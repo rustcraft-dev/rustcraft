@@ -541,6 +541,7 @@ fn a_goal_played_by_a_body_shows_its_quest_card_and_the_ghost_of_its_build() {
         food: 9,
         wear: Some(0.6),
         torches: 3,
+        route: None,
     };
     // the ghost of a little wall over the head of the player
     let above = player_position(&mut h).floor().as_ivec3() + IVec3::Y * 4;
@@ -554,7 +555,7 @@ fn a_goal_played_by_a_body_shows_its_quest_card_and_the_ghost_of_its_build() {
         &mut h,
         [
             head(MAIN_THREAD, "Claude", ThreadState::Working),
-            ClaudeNews::Quest(Some(Box::new(quest))),
+            ClaudeNews::Quest(Some(Box::new(quest.clone()))),
             ClaudeNews::Ghost(cells.clone()),
         ],
     );
@@ -565,6 +566,27 @@ fn a_goal_played_by_a_body_shows_its_quest_card_and_the_ghost_of_its_build() {
     assert_eq!(h.count::<GhostBlock>(), cells.len(), "a cube a block");
     h.assert_layout_sane();
     h.snapshot("claude_quest");
+
+    // the whole game: each stage of its route shows, inside the screen
+    let stages = ["wood", "stone", "iron", "boss"];
+    let whole = Quest {
+        goal: "finish the game".into(),
+        route: Some(shared::claude::QuestRoute {
+            stages: stages.iter().map(|key| key.to_string()).collect(),
+            stage: 1,
+            deaths: 2,
+            seconds: 4000,
+        }),
+        ..quest.clone()
+    };
+    tell(&mut h, [ClaudeNews::Quest(Some(Box::new(whole)))]);
+    h.wait_until("a step for each stage", SCREEN, |w| {
+        w.try_query::<&QuestStep>()
+            .is_some_and(|mut steps| steps.iter(w).count() >= stages.len())
+    });
+    h.frames(6);
+    h.assert_layout_sane();
+    h.snapshot("claude_quest_route");
 
     tell(
         &mut h,
