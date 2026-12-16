@@ -4,20 +4,20 @@
 
 The rustcraft launcher installs the game for you and keeps it up to date:
 
-- [Windows](https://github.com/rustcraft-dev/rustcraft/releases/download/nightly-builds/rustcraft-launcher-windows-x86_64-setup.exe):
+- [Windows](https://rustcraft.dev/download/):
   the installer. It installs the launcher for your account alone, without administrator rights, in
   `%LOCALAPPDATA%\Programs\rustcraft launcher`, with a Start menu shortcut and, if you keep the box
   ticked, one on the desktop; Installed apps uninstalls it and keeps your worlds. It is not signed
   yet: when Windows SmartScreen warns about it, choose "More info", then "Run anyway". The
-  [launcher alone](https://github.com/rustcraft-dev/rustcraft/releases/download/nightly-builds/rustcraft-launcher-windows-x86_64.exe)
+  [launcher alone](https://rustcraft.dev/download/)
   runs from any folder you can write to.
-- [Linux](https://github.com/rustcraft-dev/rustcraft/releases/download/nightly-builds/rustcraft-launcher-linux-x86_64.AppImage):
+- [Linux](https://rustcraft.dev/download/):
   an AppImage. Make it executable (`chmod +x rustcraft-launcher-linux-x86_64.AppImage`, or the
   file's properties), then run it; its first start adds it to the menu. It needs FUSE, as every
   AppImage; without it: `./rustcraft-launcher-linux-x86_64.AppImage --appimage-extract-and-run`.
-  The [bare binary](https://github.com/rustcraft-dev/rustcraft/releases/download/nightly-builds/rustcraft-launcher-linux-x86_64)
+  The [bare binary](https://rustcraft.dev/download/)
   works as well (`chmod +x rustcraft-launcher-linux-x86_64`).
-- [macOS](https://github.com/rustcraft-dev/rustcraft/releases/download/nightly-builds/rustcraft-launcher-macos-aarch64.dmg):
+- [macOS](https://rustcraft.dev/download/):
   a disk image, for Apple silicon (M1 and later) and macOS 11 or later. Open it and drag
   rustcraft launcher into Applications. It is signed ad hoc, not notarized by Apple, so macOS
   refuses to open it the first time ("Apple could not verify..."): open System Settings, Privacy &
@@ -56,9 +56,9 @@ server and the servers you join, with your account; no solo world. On an iPhone,
 
 ## By hand
 
-You can download the game for **Windows**, **Linux** and **macOS** (Apple silicon, M1 and later) from the [Releases page](https://github.com/rustcraft-dev/rustcraft/releases) of the GitHub repository.
+You can download the game for **Windows**, **Linux** and **macOS** (Apple silicon, M1 and later) from the [download page](https://rustcraft.dev/download/), which takes it from dl.rustcraft.dev.
 
-Once downloaded, extract the archive for your operating system. Run `bin/rustcraft` (`bin\rustcraft.exe` on Windows); `bin/rustcraft-server` is the dedicated server. Keep the `data` folder next to `bin`. `SHA256SUMS.txt` of a release holds the checksums of the archives.
+Once downloaded, extract the archive for your operating system. Run `bin/rustcraft` (`bin\rustcraft.exe` on Windows); `bin/rustcraft-server` is the dedicated server. Keep the `data` folder next to `bin`. The launcher checks each file by its SHA-256, listed in the manifests of dl.rustcraft.dev (`docs/reference/forge.md`).
 
 On Linux, the game and the launcher need glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40 and
 later; `ldd --version` prints it), and the game a GPU driver with Vulkan.
@@ -76,17 +76,14 @@ or open `bin/rustcraft` once, then click **Open Anyway** in System Settings, Pri
 
 ## The nightly
 
-The [nightly](https://github.com/rustcraft-dev/rustcraft/releases/tag/nightly) is the game as it is being
-made, built again each night something changed and its tests passed:
+The nightly is the game as it is being made, built again each night something changed and its tests
+passed. The launcher installs it (its Nightly shortcut), and the
+[download page](https://rustcraft.dev/download/) links to its archives for Linux, Windows and macOS
+(Apple silicon; see above to open it).
 
-- [Linux](https://github.com/rustcraft-dev/rustcraft/releases/download/nightly/rustcraft-nightly-linux-x86_64.tar.gz)
-- [Windows](https://github.com/rustcraft-dev/rustcraft/releases/download/nightly/rustcraft-nightly-windows-x86_64.zip)
-- [macOS](https://github.com/rustcraft-dev/rustcraft/releases/download/nightly/rustcraft-nightly-macos-aarch64.tar.gz)
-  (Apple silicon; see above to open it)
-
-These links always give the last one. It has the next version's changes early, and its bugs: the page
+The download page always gives the last one. It has the next version's changes early, and its bugs: the page
 of the nightly lists the newest changes, and the main menu says which one you play
-(`v0.27.0-nightly.20261210`). It uses the same game folder as the stable game: copy the worlds you
+(`v0.27-nightly.20261210`). It uses the same game folder as the stable game: copy the worlds you
 care for first ([Saves](./saves.md)), since an older version may not open a world played in a newer
 one. To play with a friend, both of you need the same version, and so does the server
 ([its image](./run-a-server.md) has a `:nightly` too).

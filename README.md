@@ -4,7 +4,7 @@ A voxel sandbox with survival, an underworld to go down into, and mini-games on 
 server. Written in Rust with [Bevy](https://bevy.org).
 
 [![Check](https://github.com/rustcraft-dev/rustcraft/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/rustcraft-dev/rustcraft/actions/workflows/check.yml)
-[![Release](https://img.shields.io/github/v/release/rustcraft-dev/rustcraft)](https://github.com/rustcraft-dev/rustcraft/releases/latest)
+[![Download](https://img.shields.io/badge/download-rustcraft.dev-orange)](https://rustcraft.dev/download/)
 
 ![A bay between conifers and autumn woods, under a snowy peak](./docs/screenshots/terrain.webp)
 
@@ -16,8 +16,8 @@ mods in Rust compiled to WebAssembly, loaded while the server runs. The whole li
 
 ## Play
 
-Download the game for **Windows** or **Linux** from the
-[Releases page](https://github.com/rustcraft-dev/rustcraft/releases). Extract it and run
+Download the launcher, or the game for **Windows**, **Linux** or **macOS**, from
+[rustcraft.dev/download](https://rustcraft.dev/download/). An archive: extract it and run
 `bin/rustcraft`; keep `data/` beside `bin/`.
 [Install the game](./docs/play/install.md) has the details.
 
