@@ -137,7 +137,7 @@ export const NAV: NavGroup[] = [
 				href: resolve('/official'),
 				mode: 'official',
 				match: exactly('/official'),
-				keywords: ['network', 'lobby', 'games', 'season', 'config'],
+				keywords: ['network', 'lobby', 'games', 'events', 'config'],
 				badge: 'official'
 			},
 			{

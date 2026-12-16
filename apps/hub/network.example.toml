@@ -1,7 +1,7 @@
 # The games of the official network, for `--network-config` (HUB_NETWORK_CONFIG). Without it,
 # the hub uses this file as it is, built in. The hub reads it only to make the first version of
-# the network's configuration, which it keeps in its database: after that, the games and seasons
-# are changed on the web admin's Official server page. Each game is a network pack of the
+# the network's configuration, which it keeps in its database: after that, the games are changed
+# on the web admin's Official server page. Each game is a network pack of the
 # server, `games/<id>/`, which an instance runs with `--network-pack <id>`.
 #
 # - `id`: the pack's name, a lowercase letter then up to 31 lowercase letters, digits, `-`, `_`.
@@ -13,11 +13,6 @@
 #     `participation` for every player reported, `win` for a winner (`won`), `finish` for a
 #     player who finished (`time_ms` given), `best_time` for the shortest `time_ms` of the round,
 #     `score` for each point of a positive `score`, at most `score_cap` of them.
-#
-# Then the seasons (`[[seasons]]`, docs/MINIGAMES.md, "Seasons"), in their order: `number`, from 1,
-# and `start`, its first day, a Monday of UTC written "YYYY-MM-DD". A season lasts six weeks; the
-# next one may begin once it is over. The featured mode of each week takes the games above in
-# their order, six a season. Without any, there is no season.
 
 [[games]]
 id = "floor"
@@ -148,7 +143,3 @@ min_players = 1
 max_players = 8
 rewards = { participation = 2, finish = 5, best_time = 10 }
 
-# Season 1: the six weeks from Monday 7 December 2026 to Sunday 17 January 2027
-[[seasons]]
-number = 1
-start = "2026-12-07"

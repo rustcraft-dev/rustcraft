@@ -9,12 +9,6 @@ export type Lobby = 'asleep' | 'starting' | 'open';
 
 export interface Status {
 	network: { lobby: Lobby; players: number; games: number };
-	season: {
-		number: number;
-		week: number;
-		weeks: number;
-		featured: { id: string; name: string };
-	} | null;
 }
 
 export async function fetchStatus(url = STATUS_URL): Promise<Status | null> {
@@ -34,22 +28,13 @@ export async function fetchStatus(url = STATUS_URL): Promise<Status | null> {
 /** The answer if it follows the contract, `null` otherwise. */
 export function parseStatus(value: unknown): Status | null {
 	if (!isObject(value)) return null;
-	const { network, season } = value;
+	const { network } = value;
 	if (!isObject(network)) return null;
 	const { lobby, players, games } = network;
 	if (lobby !== 'asleep' && lobby !== 'starting' && lobby !== 'open') return null;
 	if (!isCount(players) || !isCount(games)) return null;
 
-	let parsedSeason: Status['season'] = null;
-	if (season !== null) {
-		if (!isObject(season) || !isObject(season.featured)) return null;
-		const { number, week, weeks, featured } = season;
-		if (!isCount(number) || !isCount(week) || !isCount(weeks)) return null;
-		if (!isText(featured.id) || !isText(featured.name)) return null;
-		parsedSeason = { number, week, weeks, featured: { id: featured.id, name: featured.name } };
-	}
-
-	return { network: { lobby, players, games }, season: parsedSeason };
+	return { network: { lobby, players, games } };
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -58,10 +43,6 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 function isCount(value: unknown): value is number {
 	return typeof value === 'number' && Number.isInteger(value) && value >= 0;
-}
-
-function isText(value: unknown): value is string {
-	return typeof value === 'string';
 }
 
 /** `1 player`, `3 players`. */

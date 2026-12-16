@@ -173,8 +173,8 @@ pub trait Host {
     /// Sends the results of the round to the hub, once per round: a round begins with the start
     /// of the server, and again with the phase `Waiting` after a report.
     fn report(&mut self, results: &[GameResult]) -> Result<(), String>;
-    /// [`report`](Host::report), with what the game counted of the players' rounds, for the
-    /// trophies and the challenges of the hub. By default the results alone.
+    /// [`report`](Host::report), with what the game counted of the players' rounds, which the
+    /// hub keeps with the results. By default the results alone.
     fn report_stats(&mut self, results: &[GameResult], stats: &[RoundStat]) -> Result<(), String> {
         let _ = stats;
         self.report(results)

@@ -355,8 +355,7 @@ commands still can.
   13:33 after 10 min without a player"), with **Wake it now** (`POST
   /v1/admin/network/lobby/wake`: a lobby starts with no player, under the slots' lock, unless
   one is starting or running; audited `network_lobby_woken`) and when the network sleeps (`PUT
-  /v1/admin/network/settings {"idle_seconds", "ending_grace_seconds"}`, below); the season, its
-  six weeks with their featured mode, and a season planned in the draft; the games, with
+  /v1/admin/network/settings {"idle_seconds", "ending_grace_seconds"}`, below); the games, with
   their kill switch (`PUT /v1/admin/network/games/{id}/enabled {"enabled"}`), players, coins and
   rounds of the last 7 days, each edited in the draft; and the configuration below, its draft,
   diff and history. `GET /v1/admin/network/overview` reads all of it. The palette wakes the
@@ -365,10 +364,10 @@ commands still can.
   to sleep, its players and the peak of the day, the slots, one card each with its world, state,
   memory from the probe (`memory` of `GET /v1/admin/network`, by instance, admins only), Logs and
   Stop, the queue, the games now with their average wait, and cards that open the other tabs),
-  **Games** (each game, its switch and Edit, and the Hall of Records), **Season and events** (the
-  season, the announcements), **Economy** (admins only) and **Configuration
+  **Games** (each game, its switch and Edit, and the Hall of Records), **Events** (the
+  announcements), **Economy** (admins only) and **Configuration
   · vN** (the version published, its draft, diff and history, and the lobby's sleep). A moderator
-  reads Live, Games, Season and Configuration without their controls.
+  reads Live, Games, Events and Configuration without their controls.
 - **Put the lobby to sleep** (`POST /v1/admin/network/lobby/sleep {"force"}`, admins only): every
   lobby starting or running stops now, as the monitor stops one after its time without a player.
   With players in it, 400 `invalid_request` ("The lobby has 2 players: confirm…") unless
@@ -545,11 +544,6 @@ made. Their code is in `src/network/`.
   and `muted` the accounts muted on the network (left out when none is). The server then keeps
   no whitelist: every account of the hub may join, but the suspended, whose certificates are
   revoked; it reads the config again every minute, and refuses the chat of a muted account.
-- And, while a season runs (`[[seasons]]` of the catalogue, `src/network/seasons.rs`, the design
-  in `docs/MINIGAMES.md`, "Seasons"), its week: `"season": {"number", "week", "featured"}`, the
-  featured mode being the game of the catalogue whose rounds give twice their experience that
-  week; the server's mods read it with `network.season()`. The experience of each round climbs
-  the season's track too (`network_seasons`), whose tiers credit their shards with the round's.
 - The authenticated transport: that config also holds `"netcode": {"private_key", "addresses"}`,
   a netcode private key of this start of the realm (derived from the hash of its realm token,
   stored nowhere) and the `ip:port` its players reach it at; the server then lets in only the
@@ -564,9 +558,10 @@ made. Their code is in `src/network/`.
 
 The games are a catalogue: each has an `id` (its network pack, `floor`, `course`, `arena`,
 `replica`, `wall`…), a `name`, `enabled` (true when left out), `min_players`, `max_players` and
-the coins of a round (`rewards`, 1000 at most each); its seasons follow the games (below). A game turned off (`enabled = false`) is left out of
+the coins of a round (`rewards`, 1000 at most each). A catalogue of before with `[[seasons]]`
+still reads: they are dropped. A game turned off (`enabled = false`) is left out of
 `GET /v1/network/games`, the queue refuses it (400 "… is closed for now"), and the Game Nights
-and the season's poster skip it (its week goes to the next game on); its instances running
+skip it; its instances running
 finish their rounds, and their results are credited as usual.
 
 ### Configuration in the database, versioned
@@ -576,7 +571,7 @@ catalogue in TOML as the file writes it, author, date, note; migration
 `0020_network_config.sql`, `src/network/versions.rs`). When there is none, the hub makes the
 first one from `network.example.toml` (built in) or the file of `--network-config`; after that
 the file is not read again, and the hub uses the last version. Publishing one puts it in use at
-once, without a restart: for the queue, the rewards of the rounds reported, the seasons, the Game
+once, without a restart: for the queue, the rewards of the rounds reported, the Game
 Nights, and the servers of the network that start after it (those running keep the config they
 read). Each publication is audited (`network_config_published`, with its note and its diff) and
 tells the admin's pages (`config` and `network`).
@@ -585,7 +580,7 @@ tells the admin's pages (`config` and `network`).
   its diff from the version in use (`stale` when a version was published since it was made), and
   the history.
 - `PUT /v1/admin/network/config/draft {"config"}` or `{"toml"}`: writes the one draft, checked
-  as the file is (ids, names, players, rewards, seasons on Mondays one after the other);
+  as the file is (ids, names, players, rewards);
   refused with 400 `{"error": "invalid_request", "message", "problems": [{"field", "message"}]}`,
   `field` naming it as `games[2].max_players`. `DELETE` throws it away.
 - `POST /v1/admin/network/config/publish {"note"}`: the draft becomes the next version.
@@ -671,56 +666,34 @@ the hub from threads, never from its tick, asks again by itself while an instanc
 2 s, 30 times at most), and sends the player placed with its connect token.
 
 `GET /v1/network/profile`, on a session, answers the account's profile: `{"coins", "played",
-"wins", "games": [{"game", "played", "wins", "best_score", "best_time_ms"}], "xp", "trophies",
-"challenges", "crown"}`, all zero before the first round, but for the trophies to unlock and the
-challenges of the day. `GET /v1/network/profiles/{account}` answers the same to a server of the
+"wins", "games": [{"game", "played", "wins", "best_score", "best_time_ms"}], "xp", "crown"}`,
+all zero before the first round. `GET /v1/network/profiles/{account}` answers the same to a server of the
 network, whose `/profile` shows it.
 
 Progression (migration `0012_progression.sql`, `src/network/progression.rs`, the design in
 `docs/MINIGAMES.md`, "Progression"): the hub counts it all from the results, nothing is bought.
 
 - The results may carry up to 8 `"stats": {"name": value}` by player (names of 1 to 32 of
-  `a-z` and `_`), which the packs report and the trophies and challenges read; they are kept in
+  `a-z` and `_`), which the packs report; they are kept, read by nothing, in
   `network_results.stats`.
 - Each result gives experience (`network_profiles.xp`, `network_results.xp`): 20 for taking
   part, up to 20 for the placement among 2 players or more, 10 for a finish, 30 for a win. The
   level follows the experience (`rustcraft_protocol::progression`, 100 to the second, 25 more
   each level, 500 at most). Each credit of the answer carries `"progress": {"xp_before",
-  "xp_after", "xp_lines": [{"reason", "xp"}], "trophies", "challenges"}`, the round's.
-- Trophies are data (`TROPHIES`), keyed by game: bronze, silver and gold for each game of the
-  catalogue, for the Game Night, and the network's own. A rule reads the round (a win, a finish,
-  a time, a stat), the wins in its game, the rounds and games played, the level, the nights
-  played and won, or a duo challenge done; each is unlocked once (`network_trophies`). Those of
-  a game out of the catalogue do not show.
-- Challenges: 3 of the day for each player, drawn from `DAILY` by the account and the UTC day,
-  and 1 of the week (`DUO`) for each pair of members of a group, drawn by the pair and the week;
-  their progress is counted from the results since the day or the week began, and a challenge
-  done gives its experience and shards once (`network_daily_done`, `network_duo_done`).
-- A Game Night gives 75 experience to its players and 75 more to its winner, with its trophies
+  "xp_after", "xp_lines": [{"reason", "xp"}]}`, the round's.
+- A Game Night gives 75 experience to its players and 75 more to its winner
   (`network_profiles.nights_played`, `nights_won`), told as notices of the group.
 - The presence answers `"levels": [{"account", "level"}]` for the accounts that played, and each
   member of a group its `"level"`, which the names show.
 
-Seasons (migration `0018_seasons.sql`, `src/network/seasons.rs`, the design in
-`docs/MINIGAMES.md`, "Seasons"): six weeks of UTC each, from the Monday of a `[[seasons]]`
-entry of the catalogue (`number`, `start = "YYYY-MM-DD"`); the example has Season 1 from
-2026-12-07. Without any, nothing of them shows.
-
-- While one runs, the experience of each round, all its lines together, is added to the
-  account's in the season (`network_seasons`), and the credit carries `"season": {"number",
-  "xp_before", "xp_after"}` in its progress. Each tier of 200 passed (30 at most,
-  `rustcraft_protocol::season`) adds its 10 shards to the round's coins; every fifth tier earns
-  a cosmetic (`Unlock::Season`), owned as soon as it is reached, for good.
-- The featured mode of the week, the games of the catalogue in its order, six a season, gives
-  its rounds a line `progress.xp.featured` as large as the round's own experience, before the
-  challenges.
-- The profile adds `"season": {"number", "phase": "upcoming"|"running"|"over", "week", "days",
-  "featured", "xp"}`: the season running, else the last one over (its track frozen), else the
-  next one.
+The seasons, the trophies and the challenges of before were taken out on 2026-12-16; their
+tables (`network_seasons`, `network_trophies`, `network_daily_done`, `network_duo_done`) stay,
+read by nothing. The accounts that had earned a cosmetic with a trophy own it (migration
+`0046_cosmetics_of_the_trophies.sql`, at price 0); those of the seasons are gone.
 
 The Workshop (migration `0016_workshop.sql`, `src/network/workshop.rs`, the design in
 `docs/MINIGAMES.md`, "The Workshop"): the cosmetics of `rustcraft_protocol::cosmetics`, bought
-with shards or earned by a level or a trophy.
+with shards or earned by a level.
 
 - `POST /v1/network/workshop`, by a server of the network: `{"account", "action": {"action":
   "view"}}`, `{"action": "buy", "cosmetic"}`, `{"action": "equip", "cosmetic"}` or `{"action":
@@ -730,8 +703,8 @@ with shards or earned by a level or a trophy.
   (`workshop.refused.shards`, `owned`, `earned`, `locked`); 404 for an unknown account or
   cosmetic. A buy takes the shards only when there are enough, in the same transaction.
 - What was bought is kept in `network_cosmetics` (with its price), what is worn in
-  `network_equipped`, one of each kind; those earned follow from the experience, the trophies and
-  the tiers of the seasons.
+  `network_equipped`, one of each kind; those earned follow from the experience. A row whose cosmetic
+  the catalogue no longer has is neither owned nor worn.
 - The profile adds `"cosmetics"` (owned) and `"looks"`; the presence answers `"looks":
   [{"account", "looks"}]` for the accounts connected that wear something.
 
@@ -788,7 +761,7 @@ does) and links to the Players page, which holds the moderation:
   Suspend…, Dismiss the reports) all close the reports of the case.
 - The file of a player (`GET /v1/admin/accounts/{id}/file`, beside `GET /accounts/{id}`): its
   profile on the network (Braise level and experience, coins, rounds and wins, Game Nights,
-  trophies unlocked, cosmetics owned and worn, its group now), its mute, its warnings, the 50
+  cosmetics owned and worn, its group now), its mute, its warnings, the 50
   latest reports it received and sent, and a timeline of its last 100 events: the audit rows of
   the account (sanctions among them) and its reports, newest first.
 - `GET /network/reports` (`?all=true` for the resolved ones) and `GET /network/mutes` stay, with

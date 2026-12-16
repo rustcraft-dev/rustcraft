@@ -1,9 +1,9 @@
 <!-- Official server: the public lobby and the mini-games it sends players to, in five tabs. Live:
      the lobby, the slots (one world in a container each), the queue, the games now, and cards that
-     open the other tabs. Games: every game with its switch, coins and records. Season and events:
-     the season, the announcements. Economy: the coins. Configuration: the
+     open the other tabs. Games: every game with its switch, coins and records. Events: the
+     announcements. Economy: the coins. Configuration: the
      published version, its draft and history, and the lobby's sleep. A moderator reads Live,
-     Games, Season and Configuration without their controls, which the hub refuses them. -->
+     Games, Events and Configuration without their controls, which the hub refuses them. -->
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { resolve } from '$app/paths';
@@ -40,7 +40,6 @@
 	import GamesTable from '#lib/components/network/GamesTable.svelte';
 	import HallCard from '#lib/components/network/HallCard.svelte';
 	import LobbyCard from '#lib/components/network/LobbyCard.svelte';
-	import SeasonCard from '#lib/components/network/SeasonCard.svelte';
 
 	let overview = $state<NetworkOverview | null>(null);
 	let config = $state<ConfigPage | null>(null);
@@ -103,7 +102,7 @@
 	const tabs = $derived<TabItem[]>([
 		{ id: 'live', label: 'Live' },
 		{ id: 'games', label: 'Games' },
-		{ id: 'season', label: 'Season and events' },
+		{ id: 'events', label: 'Events' },
 		...(isAdmin() ? [{ id: 'economy', label: 'Economy' }] : []),
 		{ id: 'config', label: overview ? `Configuration · v${overview.config.version}` : 'Configuration' }
 	]);
@@ -186,7 +185,7 @@
 	}
 
 	async function newAnnouncement() {
-		go('season');
+		go('events');
 		await tick();
 		document.getElementById('announcement-text')?.focus();
 	}
@@ -288,27 +287,7 @@
 
 	const cards = $derived.by(() => {
 		if (!overview) return [];
-		const season = overview.season;
-		const list: Card[] = [
-			{
-				id: 'season',
-				title: 'Season',
-				main:
-					season.number === null || season.phase === null
-						? 'No season is planned'
-						: season.phase === 'running'
-							? `Season ${season.number}, week ${season.week} of ${season.weeks}`
-							: season.phase === 'upcoming'
-								? `Season ${season.number} begins in ${plural(season.days, 'day')}`
-								: 'No season is running',
-				detail:
-					season.phase === 'running'
-						? `${plural(season.days, 'day')} left. The featured game of the week shows on the season board.`
-						: 'Featured games and the season board are hidden until the next one.',
-				action: season.phase === 'running' ? 'See the season' : 'Plan a season',
-				tab: 'season'
-			}
-		];
+		const list: Card[] = [];
 		if (announcements) {
 			const running = announcements.filter((item) => item.state === 'running');
 			const next = announcements
@@ -325,7 +304,7 @@
 					? `Next: “${next.text}”, from ${when(next.starts_at)}.`
 					: 'None is scheduled.',
 				action: 'See the schedule',
-				tab: 'season'
+				tab: 'events'
 			});
 		}
 		if (economy) {
@@ -551,9 +530,8 @@
 						<GamesTable overview={overview!} config={config!} reload={load} />
 						{#if isAdmin()}<HallCard games={overview!.games} />{/if}
 					</div>
-				{:else if id === 'season'}
+				{:else if id === 'events'}
 					<div class="tab" class:readonly={!isAdmin()} inert={!isAdmin()}>
-						<SeasonCard overview={overview!} config={config!} reload={load} />
 						{#if isAdmin()}<AnnouncementsCard />{/if}
 					</div>
 				{:else if id === 'economy' && isAdmin()}

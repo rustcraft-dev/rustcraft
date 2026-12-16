@@ -1194,7 +1194,6 @@ impl Game for Skyblock {
         let level = common::level(self.sides[f.team].points).0;
         vec![
             ("level".to_string(), i64::from(level)),
-            // the hub's trophies read `challenges` (4 in a round), its daily challenge sums them
             (
                 "challenges".to_string(),
                 i64::from(self.challenges_done(f.team)),

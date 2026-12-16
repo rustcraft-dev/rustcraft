@@ -57,21 +57,12 @@
 
 	const network = $derived.by(() => {
 		const n = status?.network;
-		const season = status?.season;
 		return [
 			{
 				value: n ? (n.lobby === 'open' ? num(n.players) : n.lobby === 'asleep' ? 'Asleep' : 'Starting') : '–',
 				label: n?.lobby === 'asleep' ? 'it wakes up when you join' : 'players online'
 			},
-			{ value: n ? num(n.games) : '–', label: 'games under way' },
-			{
-				value: season?.featured.name ?? '–',
-				label: 'game of the week'
-			},
-			{
-				value: season ? `Season ${season.number}` : '–',
-				label: season ? `week ${season.week} of ${season.weeks}` : 'the season'
-			}
+			{ value: n ? num(n.games) : '–', label: 'games under way' }
 		];
 	});
 </script>

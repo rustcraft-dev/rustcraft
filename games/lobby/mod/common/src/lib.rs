@@ -7,8 +7,7 @@
 //! of obelisks, three halos of light floating one over the other, and over them the Star of the
 //! Heart, a great gem of glass and light seen from every islet. The spawn faces it from the south,
 //! under the great halo. The Heart's meadows hold ten gates of the colours of the islets on the
-//! paths to their pads, the host of Game Night, the board of the daily challenges with its Herald,
-//! the Hall of Records, the Workshop, the Fisher's Pontoon and the Trial Forge, two waterfalls
+//! paths to their pads, the host of Game Night, the Hall of Records, the Workshop, the Fisher's Pontoon and the Trial Forge, two waterfalls
 //! pouring off its edge, three great trees, and along its west cliffs La Voie du Vertige, a secret
 //! parkour with twelve embers to find (`embers`). Vines hang under every island.
 //!
@@ -1152,8 +1151,6 @@ pub fn fallen(feet: [f32; 3]) -> bool {
 /// A place of the Heart: its name is shown to the players near it, and over it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
-    /// The board of the daily challenges, and its Herald.
-    Board,
     /// The stand of the host of Game Night.
     Night,
     HallOfRecords,
@@ -1163,8 +1160,7 @@ pub enum Place {
 }
 
 impl Place {
-    pub const ALL: [Place; 6] = [
-        Place::Board,
+    pub const ALL: [Place; 5] = [
         Place::Night,
         Place::HallOfRecords,
         Place::Workshop,
@@ -1175,7 +1171,6 @@ impl Place {
     /// The key of the line shown near it, in `assets/lang/*.ron`.
     pub fn key(self) -> &'static str {
         match self {
-            Place::Board => "lobby.place.board",
             Place::Night => "lobby.place.night",
             Place::HallOfRecords => "lobby.place.hall",
             Place::Workshop => "lobby.place.workshop",
@@ -1187,7 +1182,6 @@ impl Place {
     /// The key of the label over it, in `assets/lang/*.ron`, and its subtitle's.
     pub fn label_key(self) -> (&'static str, &'static str) {
         match self {
-            Place::Board => ("lobby.label.board", "lobby.label.board_hint"),
             Place::Night => ("lobby.label.night", "lobby.label.night_hint"),
             Place::HallOfRecords => ("lobby.label.hall", "lobby.label.hall_hint"),
             Place::Workshop => ("lobby.label.workshop", "lobby.label.workshop_hint"),
@@ -1199,7 +1193,6 @@ impl Place {
     /// The cell at its centre, and how far from it on x and z it is near.
     fn centre(self) -> ((i32, i32), i32) {
         match self {
-            Place::Board => (BOARD, 3),
             Place::Night => (
                 (NIGHT_HOST[0].floor() as i32, NIGHT_HOST[2].floor() as i32),
                 2,
@@ -1218,7 +1211,6 @@ impl Place {
             Place::HallOfRecords => 9.5,
             // just over its crystal: higher, it hid the title of Skyblock seen from the spawn
             Place::TrialForge => 9.5,
-            Place::Board => 6.5,
             _ => 5.5,
         };
         [x as f32 + 0.5, (SURFACE_Y + 1) as f32 + h, z as f32 + 0.5]
@@ -1259,15 +1251,6 @@ pub const HALL_HOST: [f32; 3] = [
 ];
 /// The kind of mob of the Archivist.
 pub const HALL_HOST_KIND: &str = "librarian";
-/// Where the feet of the Herald stand, who opens the profile on the daily challenges: before
-/// the board, on its south side.
-pub const BOARD_HOST: [f32; 3] = [
-    (BOARD.0 - 1) as f32 + 0.5,
-    (SURFACE_Y + 1) as f32,
-    (BOARD.1 + 3) as f32 + 0.5,
-];
-/// The kind of mob of the Herald.
-pub const BOARD_HOST_KIND: &str = "fisher";
 
 /// What a plinth of the Hall of Records shows: the record of a game, or the last crowned of a
 /// Game Night.
@@ -1323,11 +1306,10 @@ pub fn hall_plinths() -> Vec<([f32; 3], f32, HallSlot)> {
 }
 
 /// The centres of the Hall of Records (west, its aisle along the way out), of the Workshop
-/// (east), of the board of the challenges (east, facing the spawn) and of the Trial Forge
-/// (north-east), on the Heart: each between two paths to the islets.
+/// (east) and of the Trial Forge (north-east), on the Heart: each between two paths to the
+/// islets.
 const HALL: (i32, i32) = (-26, 0);
 const WORKSHOP: (i32, i32) = (21, 0);
-const BOARD: (i32, i32) = (16, 12);
 const TRIAL: (i32, i32) = (15, -11);
 /// The angle of the Fisher's Pontoon, out over the north-east edge, and how far its platform is
 /// from the centre.
@@ -1994,7 +1976,7 @@ impl Column {
         if along > PLAZA_RING && across.abs() <= 1.1 {
             return Cell::Planks;
         }
-        let paved = [(HALL, 6, 4), (WORKSHOP, 3, 3), (TRIAL, 4, 1), (BOARD, 2, 3)]
+        let paved = [(HALL, 6, 4), (WORKSHOP, 3, 3), (TRIAL, 4, 1)]
             .iter()
             .any(|&((cx, cz), rx, rz)| (x - cx).abs() <= rx && (z - cz).abs() <= rz);
         if paved {
@@ -2012,8 +1994,8 @@ impl Column {
     }
 
     /// What stands on the Heart, `h` over its top: the crystal and its rim, the lantern posts of
-    /// the plaza and of the paths, the trees, the stand of the host of Game Night, the board, the
-    /// Hall of Records, the Workshop and the Trial Forge.
+    /// the plaza and of the paths, the trees, the stand of the host of Game Night, the Hall of
+    /// Records, the Workshop and the Trial Forge.
     fn heart_building(&self, h: i32) -> Option<Cell> {
         let (x, z) = (self.x, self.z);
         let y = SURFACE_Y + h;
@@ -2066,8 +2048,7 @@ impl Column {
                 return Some(cell);
             }
         }
-        board(x - BOARD.0, h, z - BOARD.1)
-            .or_else(|| hall(x - HALL.0, h, z - HALL.1))
+        hall(x - HALL.0, h, z - HALL.1)
             .or_else(|| workshop(x - WORKSHOP.0, h, z - WORKSHOP.1))
             .or_else(|| trial_forge(x - TRIAL.0, h, z - TRIAL.1))
     }
@@ -2482,23 +2463,6 @@ fn hanging_vine(x: i32, y: i32, z: i32, bottom: i32) -> Option<Cell> {
     let length = (hash(x, z, 77) % 6) as i32;
     (y < bottom && y >= bottom - length && !hash(x, z, 78).is_multiple_of(3))
         .then_some(Cell::CaveVine)
-}
-
-/// The board of the daily challenges, `(x, z)` from its centre: a panel facing west to the
-/// spawn, framed by columns of white stone under a lintel of gold.
-fn board(x: i32, h: i32, z: i32) -> Option<Cell> {
-    if x != 1 || z.abs() > 2 {
-        return None;
-    }
-    let side = z.abs() == 2;
-    match h {
-        1..=4 if side => Some(Cell::PolishedLimestone),
-        2..=4 => Some(Cell::Planks),
-        1 => Some(Cell::ChiseledLimestone),
-        5 => Some(Cell::Gold),
-        6 if z == 0 => Some(Cell::ColouredLantern(YELLOW)),
-        _ => None,
-    }
 }
 
 /// The Hall of Records, `(x, z)` from its centre: a temple of white stone, its columns under a
@@ -3596,13 +3560,12 @@ mod tests {
         }
         let (x, y, z) = feet_cell(ecole_door());
         assert!(reached.contains(&(x, y, z)), "the door of the École");
-        for [hx, hy, hz] in [NIGHT_HOST, WORKSHOP_HOST, HALL_HOST, BOARD_HOST] {
+        for [hx, hy, hz] in [NIGHT_HOST, WORKSHOP_HOST, HALL_HOST] {
             let at = (hx.floor() as i32, hy as i32, hz.floor() as i32);
             assert!(reached.contains(&at), "{at:?}");
         }
         assert_eq!(place_near(WORKSHOP_HOST), Some(Place::Workshop));
         assert_eq!(place_near(HALL_HOST), Some(Place::HallOfRecords));
-        assert_eq!(place_near(BOARD_HOST), Some(Place::Board));
         assert_eq!(place_near(NIGHT_HOST), Some(Place::Night));
     }
 

@@ -15,11 +15,10 @@ use axum::{
     routing::get,
     Json, Router,
 };
-use rustcraft_protocol::season::WEEKS;
 use serde::Serialize;
 use tokio::sync::Mutex;
 
-use crate::{error::AppError, network::seasons, AppState};
+use crate::{error::AppError, AppState};
 
 /// How long the status is kept.
 pub const CACHE_FOR: Duration = Duration::from_secs(30);
@@ -77,20 +76,6 @@ pub struct NetworkNow {
     pub games: u32,
 }
 
-#[derive(Clone, Debug, Serialize)]
-pub struct Featured {
-    pub id: String,
-    pub name: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub struct SeasonNow {
-    pub number: u32,
-    pub week: u32,
-    pub weeks: u32,
-    pub featured: Featured,
-}
-
 /// The protocol of the official server: the hub's, since the hub restarts on any change of
 /// `crates/protocol` (`ops/systemd/rustcraft-update.sh`). The launcher runs the build that
 /// speaks it.
@@ -111,8 +96,6 @@ pub struct VersionNow {
 #[derive(Clone, Debug, Serialize)]
 pub struct Status {
     pub network: NetworkNow,
-    /// The season running, none between seasons.
-    pub season: Option<SeasonNow>,
     pub version: VersionNow,
 }
 
@@ -155,26 +138,9 @@ pub async fn network_now(state: &AppState) -> Result<NetworkNow, sqlx::Error> {
 }
 
 async fn read(state: &AppState) -> Result<Status, sqlx::Error> {
-    let catalogue = &state.realms.games.get();
     let network = network_now(state).await?;
-    let mut conn = state.db.acquire().await?;
-    let season = seasons::this_week(&mut conn, catalogue)
-        .await?
-        .and_then(|week| {
-            let game = catalogue.game(&week.featured)?;
-            Some(SeasonNow {
-                number: week.number,
-                week: week.week,
-                weeks: WEEKS,
-                featured: Featured {
-                    id: game.id.clone(),
-                    name: game.name.clone(),
-                },
-            })
-        });
     Ok(Status {
         network,
-        season,
         version: version_now(state),
     })
 }

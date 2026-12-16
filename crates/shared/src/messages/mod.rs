@@ -528,82 +528,12 @@ pub struct WorkshopScreenView {
 /// How a round made the player progress on the official network, on its results: its
 /// experience before and after it, all of it (its level follows,
 /// `rustcraft_protocol::progression`), where the round's came from (keys of the language files
-/// and their experience), the trophies it unlocked and the challenges it moved on.
+/// and their experience).
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
 pub struct RoundProgressView {
     pub xp_before: u64,
     pub xp_after: u64,
     pub lines: Vec<(String, u32)>,
-    pub trophies: Vec<TrophyView>,
-    pub challenges: Vec<ChallengeView>,
-    /// The experience of the season running, before and after the round: its tier follows.
-    pub season: Option<SeasonProgressView>,
-}
-
-/// The experience of a season of the network before and after a round
-/// (`rustcraft_protocol::season`): its tier follows.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
-pub struct SeasonProgressView {
-    pub number: u32,
-    pub xp_before: u64,
-    pub xp_after: u64,
-}
-
-/// A season of the network as the profile shows it: its number, whether it is to come, running
-/// or over, its week (from 1 while it runs), the days before it begins or ends, the featured mode
-/// of the week while it runs, and the experience the player earned in it, which climbs its track.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
-pub struct SeasonView {
-    pub number: u32,
-    pub phase: SeasonPhaseView,
-    pub week: u32,
-    pub days: u32,
-    pub featured: Option<String>,
-    pub xp: u64,
-}
-
-/// Whether a season is to come, running, or over (its track frozen).
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum SeasonPhaseView {
-    Upcoming,
-    #[default]
-    Running,
-    Over,
-}
-
-/// The tier of a trophy.
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum TrophyTierView {
-    #[default]
-    Bronze,
-    Silver,
-    Gold,
-}
-
-/// A trophy: its id (the keys `trophy.<id>` and `trophy.<id>.desc` of the language files), its
-/// game (an id of the catalogue, `night` or `network`), its tier, and whether the player
-/// unlocked it.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
-pub struct TrophyView {
-    pub id: String,
-    pub game: String,
-    pub tier: TrophyTierView,
-    pub unlocked: bool,
-}
-
-/// A challenge of the player: its id (the key `challenge.<id>`, with the goal and the name of its
-/// game), how far it is, what it gives, and the member of its group it shares it with, for the
-/// challenge of the week.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
-pub struct ChallengeView {
-    pub id: String,
-    pub game: Option<String>,
-    pub progress: u32,
-    pub goal: u32,
-    pub done: bool,
-    pub xp: u32,
-    pub shards: u32,
-    pub partner: Option<String>,
 }
 
 /// The record of the player in one game: its rounds, its wins, its best score and its best time.
@@ -617,8 +547,8 @@ pub struct GameBestView {
 }
 
 /// The profile of a player on the official network: its experience (its level follows), its
-/// shards, its rounds and wins, whether it wears the crown of a Game Night, every trophy, its
-/// challenges, its records by game, and its cosmetics.
+/// shards, its rounds and wins, whether it wears the crown of a Game Night, its records by game,
+/// and its cosmetics.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
 pub struct ProfileView {
     pub name: String,
@@ -627,19 +557,14 @@ pub struct ProfileView {
     pub played: u32,
     pub wins: u32,
     pub crown: bool,
-    pub trophies: Vec<TrophyView>,
-    pub challenges: Vec<ChallengeView>,
     pub games: Vec<GameBestView>,
-    /// The cosmetics it owns, by id: its Style level follows
-    /// (`rustcraft_protocol::cosmetics::style_level`).
+    /// The cosmetics it owns, by id.
     pub cosmetics: Vec<String>,
     pub looks: LooksView,
     /// Its Carnet des rivalités, those it played the most rounds with first.
     pub rivals: Vec<RivalView>,
     /// Whether the screen opens on the Carnet (asked from the Hall of Records).
     pub open_rivals: bool,
-    /// The season of the network: the one running, else the last one over, else the next one.
-    pub season: Option<SeasonView>,
 }
 
 /// The bar of a boss a mod shows: its title (a text of the language files), how full its gauge

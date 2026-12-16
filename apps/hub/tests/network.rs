@@ -7,7 +7,7 @@ use rustcraft_agent_protocol::Request;
 use rustcraft_hub::{
     admin,
     config::RoleArg,
-    network::{self, progression},
+    network,
     realms::{
         self,
         monitor::{self, Timings},
@@ -711,41 +711,21 @@ async fn an_empty_game_that_ends_stops_after_a_short_grace() {
     assert_ne!(state, "running");
 }
 
-/// The shards of the challenges a round completed for the player of `credit`, which its coins
-/// count.
-fn challenge_shards(credit: &Value) -> u64 {
-    credit["progress"]["challenges"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default()
-        .iter()
-        .filter(|challenge| challenge["done"] == json!(true))
-        .map(|challenge| challenge["shards"].as_u64().unwrap())
-        .sum()
-}
-
-/// The credits of a report with the coins of the round alone: the shards of the challenges it
-/// completed taken out, and the progression left out. With those shards, all players together.
-fn round_coins(credited: &Value) -> (Value, u64) {
-    let mut shards = 0;
+/// The credits of a report, the progression left out.
+fn round_coins(credited: &Value) -> Value {
     let credits: Vec<Value> = credited["credited"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|credit| {
-            let bonus = challenge_shards(credit);
-            shards += bonus;
-            json!({"account": credit["account"], "coins": credit["coins"].as_u64().unwrap() - bonus})
-        })
+        .map(|credit| json!({"account": credit["account"], "coins": credit["coins"]}))
         .collect();
-    (json!({ "credited": credits }), shards)
+    json!({ "credited": credits })
 }
 
-/// The records of a profile: its coins less `shards` (of the challenges), its rounds and its
-/// games.
-fn records(profile: &Value, shards: u64) -> Value {
+/// The records of a profile: its coins, its rounds and its games.
+fn records(profile: &Value) -> Value {
     json!({
-        "coins": profile["coins"].as_u64().unwrap() - shards,
+        "coins": profile["coins"],
         "played": profile["played"],
         "wins": profile["wins"],
         "games": profile["games"],
@@ -768,7 +748,7 @@ async fn results_credit_coins_once_per_start_of_an_instance() {
         (response.status().as_u16(), body(response).await)
     };
     assert_eq!(
-        (zero, records(&status, 0)),
+        (zero, records(&status)),
         (
             200,
             json!({"coins": 0, "played": 0, "wins": 0, "games": []})
@@ -794,8 +774,7 @@ async fn results_credit_coins_once_per_start_of_an_instance() {
     .await;
     assert_eq!(status, 200);
     // participation 2, finish 5, best time 10; an unknown account is dropped
-    let alex_shards = challenge_shards(&credited["credited"][0]);
-    let (coins, _) = round_coins(&credited);
+    let coins = round_coins(&credited);
     assert_eq!(
         coins,
         json!({"credited": [{"account": alex_id, "coins": 17}, {"account": bea_id, "coins": 7}]})
@@ -819,7 +798,7 @@ async fn results_credit_coins_once_per_start_of_an_instance() {
         .send("GET", "/v1/network/profile", PEER, Some(&alex), None)
         .await;
     assert_eq!(
-        records(&body(profile).await, alex_shards),
+        records(&body(profile).await),
         json!({"coins": 17, "played": 1, "wins": 1, "games": [
             {"game": "course", "played": 1, "wins": 1, "best_score": 3, "best_time_ms": 7000}
         ]})
@@ -837,18 +816,15 @@ async fn results_credit_coins_once_per_start_of_an_instance() {
         {"account": alex_id, "placement": 2, "won": false, "score": 1, "time_ms": 8000},
         {"account": bea_id, "placement": 1, "won": true, "score": 4, "time_ms": 6000},
     ]});
-    let (status, credited) =
-        realm_call(&hub, "POST", "/v1/network/results", course, Some(round)).await;
+    let (status, _) = realm_call(&hub, "POST", "/v1/network/results", course, Some(round)).await;
     assert_eq!(status, 200);
-    let alex_shards = alex_shards + challenge_shards(&credited["credited"][0]);
     // the floor's barème: participation 2, win 10
     let (floor, _) = network::start_instance(&hub.state, Some("floor"))
         .await
         .unwrap();
     let round = json!({"results": [{"account": alex_id, "placement": 1, "won": true}]});
     let (_, credited) = realm_call(&hub, "POST", "/v1/network/results", floor, Some(round)).await;
-    let alex_shards = alex_shards + challenge_shards(&credited["credited"][0]);
-    assert_eq!(round_coins(&credited).0["credited"][0]["coins"], 12);
+    assert_eq!(round_coins(&credited)["credited"][0]["coins"], 12);
 
     let lobby = network::start_instance(&hub.state, None).await.unwrap().0;
     let (status, alex_profile) = realm_call(
@@ -861,7 +837,7 @@ async fn results_credit_coins_once_per_start_of_an_instance() {
     .await;
     assert_eq!(status, 200);
     assert_eq!(
-        records(&alex_profile, alex_shards),
+        records(&alex_profile),
         json!({"coins": 17 + 7 + 12, "played": 3, "wins": 2, "games": [
             {"game": "course", "played": 2, "wins": 1, "best_score": 3, "best_time_ms": 7000},
             {"game": "floor", "played": 1, "wins": 1, "best_score": 0},
@@ -933,9 +909,8 @@ async fn an_instance_that_plays_again_reports_each_round_and_takes_players_again
         {"account": alex_id, "placement": 1, "won": true, "score": 40},
         {"account": bea_id, "placement": 2, "won": false, "score": 30},
     ]});
-    let (status, credited) = call("/v1/network/results", "POST", first).await;
+    let (status, _) = call("/v1/network/results", "POST", first).await;
     assert_eq!(status, 200);
-    let mut alex_shards = challenge_shards(&credited["credited"][0]);
     let ending = json!({"phase": "ending", "players": 2});
     assert_eq!(call("/v1/network/phase", "PUT", ending).await.0, 204);
     // a round cannot be skipped
@@ -960,9 +935,8 @@ async fn an_instance_that_plays_again_reports_each_round_and_takes_players_again
     let (status, credited) = call("/v1/network/results", "POST", results(1, bea_id, alex_id)).await;
     assert_eq!(status, 200);
     // the floor's barème: participation 2, win 10
-    alex_shards += challenge_shards(&credited["credited"][1]);
     assert_eq!(
-        round_coins(&credited).0,
+        round_coins(&credited),
         json!({"credited": [{"account": bea_id, "coins": 12}, {"account": alex_id, "coins": 2}]})
     );
     let (status, refusal) = call("/v1/network/results", "POST", results(1, bea_id, alex_id)).await;
@@ -974,7 +948,7 @@ async fn an_instance_that_plays_again_reports_each_round_and_takes_players_again
         .send("GET", "/v1/network/profile", PEER, Some(&alex), None)
         .await;
     assert_eq!(
-        records(&body(profile).await, alex_shards),
+        records(&body(profile).await),
         json!({"coins": 12 + 2, "played": 2, "wins": 1, "games": [
             {"game": "floor", "played": 2, "wins": 1, "best_score": 40},
         ]})
@@ -2112,55 +2086,8 @@ async fn a_game_instance_keeps_the_best_ghost_of_each_player_and_the_record() {
     assert_eq!(status, 404);
 }
 
-/// The challenges of `account` that a round of `game` moves on, as `progression` draws and counts
-/// them: by id, its progress and whether it is done.
-fn moved_on(
-    account: Uuid,
-    day: time::Date,
-    round: &progression::Round,
-    games: &[String],
-) -> Vec<(String, u32, bool)> {
-    progression::daily(account, day.to_julian_day(), games)
-        .iter()
-        .map(|drawn| {
-            let progress = progression::daily_progress(drawn, std::slice::from_ref(round));
-            (
-                drawn.def.id.to_string(),
-                progress,
-                progress >= drawn.def.goal,
-            )
-        })
-        .filter(|(_, progress, _)| *progress > 0)
-        .collect()
-}
-
-fn challenges_of(progress: &Value) -> Vec<(String, u32, bool)> {
-    progress["challenges"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default()
-        .iter()
-        .map(|challenge| {
-            (
-                challenge["id"].as_str().unwrap().to_string(),
-                challenge["progress"].as_u64().unwrap() as u32,
-                challenge["done"].as_bool().unwrap(),
-            )
-        })
-        .collect()
-}
-
-fn ids_of(list: &Value) -> Vec<String> {
-    list.as_array()
-        .cloned()
-        .unwrap_or_default()
-        .iter()
-        .map(|item| item["id"].as_str().unwrap().to_string())
-        .collect()
-}
-
 #[tokio::test]
-async fn a_round_reported_gives_xp_trophies_and_moves_the_challenges_on() {
+async fn a_round_reported_gives_xp_and_the_servers_learn_the_levels() {
     let hub = TestHub::start().await;
     let alex = new_account(&hub, "Alex").await;
     new_account(&hub, "Bea").await;
@@ -2171,7 +2098,7 @@ async fn a_round_reported_gives_xp_trophies_and_moves_the_challenges_on() {
     network_status(&hub, &alex).await;
     let lobby = starts(&hub)[0].0;
     answer(&hub, lobby, 2).await;
-    // Alex and Bea play as a group, which gives them a challenge of the week
+    // Alex and Bea play as a group
     presence(&hub, lobby, &[alex_id, bea_id]).await;
     party(
         &hub,
@@ -2183,7 +2110,7 @@ async fn a_round_reported_gives_xp_trophies_and_moves_the_challenges_on() {
     let joined = party(&hub, lobby, bea_id, json!({"action": "accept"})).await;
     assert_eq!(joined[0].0, "party.accept", "{joined:?}");
 
-    // Alex wins a Replica with a perfect copy
+    // Alex wins a Replica
     let (replica, _) = network::start_instance(&hub.state, Some("replica"))
         .await
         .unwrap();
@@ -2194,90 +2121,44 @@ async fn a_round_reported_gives_xp_trophies_and_moves_the_challenges_on() {
     let (status, credited) =
         realm_call(&hub, "POST", "/v1/network/results", replica, Some(round)).await;
     assert_eq!(status, 200, "{credited}");
-
-    // the challenges the hub drew for them today, and this week for the two
-    let games = network::catalogue_ids(&hub.state);
-    let mut conn = hub.state.db.acquire().await.unwrap();
-    let (day, week) = progression::periods(&mut conn).await.unwrap();
-    let played = |won: bool, perfect: i64| progression::Round {
-        game: "replica".to_string(),
-        won,
-        stats: [("perfect".to_string(), perfect)].into(),
-        ..Default::default()
-    };
-    let duo = progression::weekly(alex_id, bea_id, week.to_julian_day(), &games).unwrap();
-    let together = progression::Shared {
-        game: "replica".to_string(),
-        won: [true, false],
-        ..Default::default()
-    };
-    let duo_progress = progression::duo_progress(&duo, std::slice::from_ref(&together));
-    let with_duo = |mut moved: Vec<(String, u32, bool)>| {
-        if duo_progress > 0 {
-            moved.push((duo.def.id.to_string(), duo_progress, false));
-        }
-        moved
-    };
-    let alex_moved = with_duo(moved_on(alex_id, day, &played(true, 1), &games));
-    let bea_moved = with_duo(moved_on(bea_id, day, &played(false, 0), &games));
-    let done = |moved: &[(String, u32, bool)]| moved.iter().filter(|m| m.2).count() as u32;
-
     let [alex_credit, bea_credit] = &credited["credited"].as_array().unwrap()[..] else {
         panic!("{credited}");
     };
-    // Alex: taking part, first of two, a win, and the challenges it completed
-    let progress = &alex_credit["progress"];
-    let alex_xp = 20 + 20 + 30 + progression::DAILY_XP * done(&alex_moved);
-    assert_eq!(progress["xp_before"], 0, "{progress}");
-    assert_eq!(progress["xp_after"], alex_xp, "{progress}");
-    assert_eq!(
-        ids_of(&progress["trophies"]),
-        ["replica_win", "replica_perfect", "first_round"]
-    );
-    assert_eq!(challenges_of(progress), alex_moved);
-    // the shards of the challenges come with those of the round
+    // the experience of each, by its lines, from none
+    let xp_of = |credit: &Value| -> u64 {
+        let progress = &credit["progress"];
+        assert_eq!(progress["xp_before"], 0, "{progress}");
+        let lines: u64 = progress["xp_lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|line| line["xp"].as_u64().unwrap())
+            .sum();
+        assert_eq!(progress["xp_after"], lines, "{progress}");
+        lines
+    };
+    let (alex_xp, bea_xp) = (xp_of(alex_credit), xp_of(bea_credit));
+    assert!(alex_xp > bea_xp && bea_xp > 0, "{credited}");
+    // the shards are the round's own, as the results keep them
+    let mut conn = hub.state.db.acquire().await.unwrap();
     let round_coins: i32 =
         sqlx::query_scalar("SELECT coins FROM network_results WHERE account_id = $1")
             .bind(alex_id)
             .fetch_one(&mut *conn)
             .await
             .unwrap();
-    assert_eq!(
-        alex_credit["coins"],
-        round_coins as u32 + progression::DAILY_SHARDS * done(&alex_moved)
-    );
-    // Bea: taking part, and its first round
-    let progress = &bea_credit["progress"];
-    let bea_xp = 20 + progression::DAILY_XP * done(&bea_moved);
-    assert_eq!(progress["xp_after"], bea_xp, "{progress}");
-    assert_eq!(ids_of(&progress["trophies"]), ["first_round"]);
-    assert_eq!(challenges_of(progress), bea_moved);
+    assert_eq!(alex_credit["coins"], round_coins);
 
-    // the profile tells it all: the experience, every trophy of the catalogue, the challenges,
-    // the duo's partner
     let profile = body(
         hub.send("GET", "/v1/network/profile", PEER, Some(&alex), None)
             .await,
     )
     .await;
     assert_eq!(profile["xp"], alex_xp);
-    let trophies = profile["trophies"].as_array().unwrap();
-    assert_eq!(trophies.len(), progression::TROPHIES.len());
-    let unlocked: Vec<&str> = trophies
-        .iter()
-        .filter(|trophy| trophy["unlocked"] == json!(true))
-        .map(|trophy| trophy["id"].as_str().unwrap())
-        .collect();
-    assert_eq!(unlocked, ["replica_win", "replica_perfect", "first_round"]);
-    let challenges = profile["challenges"].as_array().unwrap();
-    assert_eq!(challenges.len(), progression::DAILY_CHALLENGES + 1);
-    assert_eq!(challenges[3]["partner"], "Bea");
-    assert_eq!(challenges[3]["id"], duo.def.id);
-    assert_eq!(challenges[3]["progress"], duo_progress);
 
     // the servers learn the levels of their players, and the group shows them
     let told = presence(&hub, lobby, &[alex_id, bea_id]).await;
-    let level = rustcraft_protocol::progression::level_of(u64::from(alex_xp));
+    let level = rustcraft_protocol::progression::level_of(alex_xp);
     assert!(
         told["levels"]
             .as_array()
@@ -2547,225 +2428,75 @@ async fn the_hall_shows_the_record_holders_in_their_skins_and_the_profile_its_ri
     assert_eq!(profile.get("rivals"), None, "{profile}");
 }
 
-/// The Monday of this week of UTC.
-fn this_monday() -> time::Date {
-    let today = OffsetDateTime::now_utc().date();
-    today - time::Duration::days(i64::from(today.weekday().number_days_from_monday()))
-}
-
-/// Two players, Alex and Bea, on a hub whose catalogue has a Season 1 from `start`: the hub, the
-/// session of Alex, their accounts and the lobby.
-async fn season_hub(start: time::Date) -> (TestHub, String, Uuid, Uuid, Uuid) {
-    let hub = TestHub::start_with(|hosting| {
-        hosting.games.edit().seasons = vec![network::Season { number: 1, start }];
-    })
-    .await;
+/// The cosmetics the catalogue no longer has (those of the seasons, removed) and the kinds it no
+/// longer has stay in the database of a hub that ran before: nothing fails on them, they are not
+/// owned, and what was worn of them is worn no more.
+#[tokio::test]
+async fn a_cosmetic_the_catalogue_no_longer_has_is_neither_owned_nor_worn() {
+    let hub = TestHub::start().await;
     let alex = new_account(&hub, "Alex").await;
-    new_account(&hub, "Bea").await;
-    let (alex_id, bea_id) = (
-        account_id(&hub, "Alex").await,
-        account_id(&hub, "Bea").await,
-    );
+    let alex_id = account_id(&hub, "Alex").await;
     network_status(&hub, &alex).await;
     let lobby = starts(&hub)[0].0;
-    answer(&hub, lobby, 2).await;
-    (hub, alex, alex_id, bea_id, lobby)
-}
-
-/// A round of `game` that Alex wins against Bea, in a new instance: the credit of each.
-async fn alex_wins(hub: &TestHub, game: &str, alex_id: Uuid, bea_id: Uuid) -> (Value, Value) {
-    let (realm, _) = network::start_instance(&hub.state, Some(game))
-        .await
-        .unwrap();
-    let round = json!({"results": [
-        {"account": alex_id, "placement": 1, "won": true},
-        {"account": bea_id, "placement": 2, "won": false},
-    ]});
-    let (status, credited) =
-        realm_call(hub, "POST", "/v1/network/results", realm, Some(round)).await;
-    assert_eq!(status, 200, "{credited}");
-    let credits = credited["credited"].as_array().unwrap();
-    (credits[0].clone(), credits[1].clone())
-}
-
-/// The experience of a line of a round's progress, by its reason.
-fn xp_line(progress: &Value, reason: &str) -> Option<u64> {
-    progress["xp_lines"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|line| line["reason"] == reason)
-        .map(|line| line["xp"].as_u64().unwrap())
-}
-
-#[tokio::test]
-async fn a_season_doubles_its_featured_mode_and_its_track_gives_shards_and_cosmetics() {
-    use rustcraft_protocol::season::shards_between;
-    let (hub, alex, alex_id, bea_id, lobby) = season_hub(this_monday()).await;
-
-    // the servers of the network learn the week and its featured mode: the first game of the
-    // catalogue in the first week of Season 1
-    let token = token_of(&hub, lobby);
-    let config = body(
-        hub.get_with(
-            &format!("/v1/realms/{lobby}/config"),
-            &format!("Realm {token}"),
-        )
-        .await,
-    )
-    .await;
-    assert_eq!(
-        config["season"],
-        json!({"number": 1, "week": 1, "featured": "floor"})
-    );
-
-    // Alex wins a round of Collapse, on the poster: the experience of the round twice, all of it
-    // in the season too, whose tiers passed give their shards
-    let (alex_credit, bea_credit) = alex_wins(&hub, "floor", alex_id, bea_id).await;
-    let progress = &alex_credit["progress"];
-    assert_eq!(
-        xp_line(progress, "progress.xp.featured"),
-        Some(20 + 20 + 30)
-    );
-    assert_eq!(
-        xp_line(&bea_credit["progress"], "progress.xp.featured"),
-        Some(20)
-    );
-    let xp = progress["xp_after"].as_u64().unwrap();
-    assert!(xp >= 140, "{progress}");
-    assert_eq!(
-        progress["season"],
-        json!({"number": 1, "xp_before": 0, "xp_after": xp})
-    );
-    assert_eq!(
-        alex_credit["coins"].as_u64().unwrap(),
-        12 + challenge_shards(&alex_credit) + u64::from(shards_between(0, xp))
-    );
-
-    // a round of a game off the poster gives its experience once, and climbs on
-    let (alex_credit, _) = alex_wins(&hub, "arena", alex_id, bea_id).await;
-    let progress = &alex_credit["progress"];
-    assert_eq!(xp_line(progress, "progress.xp.featured"), None);
-    let gained = progress["xp_after"].as_u64().unwrap() - progress["xp_before"].as_u64().unwrap();
-    let season_xp = xp + gained;
-    assert_eq!(
-        progress["season"],
-        json!({"number": 1, "xp_before": xp, "xp_after": season_xp})
-    );
-
-    // the profile shows the season running, its week, its featured mode and the experience
-    let profile = body(
-        hub.send("GET", "/v1/network/profile", PEER, Some(&alex), None)
-            .await,
-    )
-    .await;
-    let into_the_week = OffsetDateTime::now_utc()
-        .date()
-        .weekday()
-        .number_days_from_monday();
-    assert_eq!(
-        profile["season"],
-        json!({
-            "number": 1,
-            "phase": "running",
-            "week": 1,
-            "days": 42 - u32::from(into_the_week),
-            "featured": "floor",
-            "xp": season_xp,
-        })
-    );
-
-    // the fifth tier gives the first cosmetic of the track, for good, worn as any other
-    sqlx::query("UPDATE network_seasons SET xp = 1000 WHERE account_id = $1")
+    answer(&hub, lobby, 1).await;
+    let db = &hub.state.db;
+    let gone = "trail_aurora";
+    assert!(rustcraft_protocol::cosmetics::cosmetic_of(gone).is_none());
+    // a player who bought something has played: it has a profile
+    sqlx::query("INSERT INTO network_profiles (account_id, coins) VALUES ($1, 0)")
         .bind(alex_id)
-        .execute(&hub.state.db)
+        .execute(db)
         .await
         .unwrap();
+    for (cosmetic, price) in [(gone, 0), ("trail_frost", 150)] {
+        sqlx::query(
+            "INSERT INTO network_cosmetics (account_id, cosmetic, price) VALUES ($1, $2, $3)",
+        )
+        .bind(alex_id)
+        .bind(cosmetic)
+        .bind(price)
+        .execute(db)
+        .await
+        .unwrap();
+    }
+    for (kind, cosmetic) in [
+        ("trail", gone),
+        ("feather", "feather_removed"),
+        ("aura", "trail_frost"),
+    ] {
+        sqlx::query(
+            "INSERT INTO network_equipped (account_id, kind, cosmetic) VALUES ($1, $2, $3)",
+        )
+        .bind(alex_id)
+        .bind(kind)
+        .bind(cosmetic)
+        .execute(db)
+        .await
+        .unwrap();
+    }
+
+    let (status, view) = workshop(&hub, lobby, alex_id, json!({"action": "view"})).await;
+    assert_eq!(status, 200, "{view}");
+    assert_eq!(view["owned"], json!(["trail_frost"]));
+    assert_eq!(view["looks"], json!({}));
+    let told = presence(&hub, lobby, &[alex_id]).await;
+    assert_eq!(told.get("looks"), None, "{told}");
     let profile = body(
         hub.send("GET", "/v1/network/profile", PEER, Some(&alex), None)
             .await,
     )
     .await;
-    assert_eq!(profile["season"]["xp"], 1000);
-    let cosmetics = profile["cosmetics"].as_array().unwrap();
-    assert!(cosmetics.contains(&json!("title_stoker")), "{cosmetics:?}");
-    assert!(
-        !cosmetics.contains(&json!("feather_cinder")),
-        "{cosmetics:?}"
-    );
+    assert_eq!(profile["cosmetics"], json!(["trail_frost"]), "{profile}");
+    assert_eq!(profile.get("looks"), None, "{profile}");
+    // a trail worn again takes the place of the one removed
     let (_, view) = workshop(
         &hub,
         lobby,
         alex_id,
-        json!({"action": "equip", "cosmetic": "title_stoker"}),
+        json!({"action": "equip", "cosmetic": "trail_frost"}),
     )
     .await;
-    assert_eq!(view["refused"], Value::Null, "{view}");
-    assert_eq!(view["looks"]["title"], "title_stoker");
-    let (_, view) = workshop(
-        &hub,
-        lobby,
-        alex_id,
-        json!({"action": "buy", "cosmetic": "trail_sparks"}),
-    )
-    .await;
-    assert_eq!(view["refused"], "workshop.refused.earned");
-}
-
-#[tokio::test]
-async fn a_season_over_keeps_its_track_frozen_and_without_one_nothing_shows() {
-    // Season 1 ended last Monday
-    let start = this_monday() - time::Duration::weeks(7);
-    let (hub, alex, alex_id, bea_id, lobby) = season_hub(start).await;
-    sqlx::query("INSERT INTO network_seasons (account_id, season, xp) VALUES ($1, 1, 2050)")
-        .bind(alex_id)
-        .execute(&hub.state.db)
-        .await
-        .unwrap();
-    let token = token_of(&hub, lobby);
-    let config = body(
-        hub.get_with(
-            &format!("/v1/realms/{lobby}/config"),
-            &format!("Realm {token}"),
-        )
-        .await,
-    )
-    .await;
-    assert_eq!(config.get("season"), None, "{config}");
-
-    // a round gives its experience once, and none to the season
-    let (alex_credit, _) = alex_wins(&hub, "floor", alex_id, bea_id).await;
-    let progress = &alex_credit["progress"];
-    assert_eq!(xp_line(progress, "progress.xp.featured"), None);
-    assert_eq!(progress.get("season"), None, "{progress}");
-    assert_eq!(
-        alex_credit["coins"].as_u64().unwrap(),
-        12 + challenge_shards(&alex_credit)
-    );
-
-    // the profile shows it over, its track where it stopped, and its cosmetics kept
-    let profile = body(
-        hub.send("GET", "/v1/network/profile", PEER, Some(&alex), None)
-            .await,
-    )
-    .await;
-    assert_eq!(
-        profile["season"],
-        json!({"number": 1, "phase": "over", "week": 0, "days": 0, "xp": 2050})
-    );
-    let cosmetics = profile["cosmetics"].as_array().unwrap();
-    assert!(cosmetics.contains(&json!("title_stoker")));
-    assert!(cosmetics.contains(&json!("feather_cinder")));
-
-    // with no season at all, the profile has none, and Bea none either
-    let hub = TestHub::start().await;
-    let bea = new_account(&hub, "Bea").await;
-    let profile = body(
-        hub.send("GET", "/v1/network/profile", PEER, Some(&bea), None)
-            .await,
-    )
-    .await;
-    assert_eq!(profile.get("season"), None, "{profile}");
+    assert_eq!(view["looks"], json!({"trail": "trail_frost"}));
 }
 
 #[tokio::test]

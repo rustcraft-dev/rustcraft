@@ -86340,7 +86340,7 @@
               "text": "/profile"
             },
             {
-              "text": ": your level, your shards, the daily challenges, the duo challenge of the week, the trophies and your records."
+              "text": ": your level, your shards and your records."
             }
           ],
           "type": "paragraph"
@@ -87741,7 +87741,7 @@
               "text": "/profile"
             },
             {
-              "text": " : ton niveau, tes éclats, les défis du jour, le défi en duo de la semaine, les trophées et tes records."
+              "text": " : ton niveau, tes éclats et tes records."
             }
           ],
           "type": "paragraph"

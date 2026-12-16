@@ -774,14 +774,6 @@ impl<const VERSION: u32> Gameplay for Probe<VERSION> {
                 network::set_hall(&plinths).map(|()| "ok".to_owned())
             }
             ["hall", "none"] => network::set_hall(&[]).map(|()| "ok".to_owned()),
-            // the week of the season, and its featured mode
-            ["season"] => Ok(match network::season() {
-                Some(season) => format!(
-                    "season {} week {}: {}",
-                    season.number, season.week, season.featured
-                ),
-                None => "no season".to_owned(),
-            }),
             ["time", tick] => {
                 world::set_time_of_day(number(tick)?);
                 Ok("ok".to_owned())

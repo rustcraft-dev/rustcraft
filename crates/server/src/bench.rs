@@ -110,7 +110,7 @@ pub fn read_catalogue(text: &str) -> Vec<BenchGame> {
             continue;
         }
         if line.starts_with('[') {
-            // a table of something else (the seasons): no more games
+            // a table of something else: no more games
             if !line.starts_with("[games") {
                 break;
             }
@@ -982,7 +982,7 @@ min_players = 1
 max_players = 16
 rewards = { participation = 2, finish = 5, best_time = 10 }
 
-[[seasons]]
+[[others]]
 number = 1
 "#,
         );

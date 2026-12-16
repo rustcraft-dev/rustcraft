@@ -551,7 +551,7 @@ fn a_duel_in_the_cage_where_each_hit_throws_farther_and_the_centre_takes_a_round
         ]
     );
     assert_eq!(game.replays, 4, "each round played again, once");
-    // the players put out and the rounds won, for the trophies and the challenges
+    // the players put out and the rounds won, kept by the hub with the results
     assert_eq!(
         stats(&hub),
         [

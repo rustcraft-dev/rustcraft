@@ -5990,6 +5990,7 @@ fn a_game_night_shows_its_standings_and_its_vote_and_the_crown_of_its_winner() {
 
 #[test]
 fn the_progress_the_hub_counted_shows_on_the_results_the_names_and_the_profile() {
+    // the trophies of a hub of before, which no longer has them, are ignored
     let credited = format!(
         r#"{{"credited":[{{"account":"{ALEX}","coins":12,"progress":{{"xp_before":80,"xp_after":130,
             "xp_lines":[{{"reason":"progress.xp.participation","xp":20}},{{"reason":"progress.xp.win","xp":30}}],
@@ -6074,8 +6075,6 @@ fn the_progress_the_hub_counted_shows_on_the_results_the_names_and_the_profile()
         rustcraft_protocol::progression::level_of(progress.xp_after),
         2
     );
-    assert_eq!(progress.trophies.len(), 1);
-    assert_eq!(progress.trophies[0].id, "first_round");
 
     // /profile brings the profile the hub keeps, which opens its screen
     alex.send(chat_message("/profile"));
@@ -6086,8 +6085,6 @@ fn the_progress_the_hub_counted_shows_on_the_results_the_names_and_the_profile()
     assert_eq!(profile.name, "Alex");
     assert_eq!((profile.xp, profile.shards, profile.played), (130, 42, 3));
     assert!(profile.crown);
-    assert_eq!(profile.trophies.len(), 1);
-    assert!(profile.trophies[0].unlocked);
 }
 
 #[test]
@@ -6278,99 +6275,4 @@ fn an_arrival_at_the_lobby_is_not_hurt_in_the_crystal_at_the_origin() {
         .iter()
         .any(|u| u.id == alex.id && u.burning_ticks > 0);
     assert!(!burnt, "Alex burnt on its arrival");
-}
-
-/// The week of the season a mod reads (`network.season`), as the probe answers `/probe season`
-/// of `client`.
-fn season_read(client: &mut TestClient) -> String {
-    client.send(chat_message("/probe season"));
-    client.wait_for("the season", |m| match m {
-        ServerToClientMessage::ChatMessage(c)
-            if c.author == "Server"
-                && (c.content == "no season" || c.content.starts_with("season ")) =>
-        {
-            Some(c.content.clone())
-        }
-        _ => None,
-    })
-}
-
-#[test]
-fn the_mods_of_the_network_read_the_week_of_the_season_of_the_last_config() {
-    let week = |week: u32, featured: &str| rustcraft_protocol::api::SeasonWeek {
-        number: 1,
-        week,
-        featured: featured.into(),
-    };
-    let tmp = tempfile::tempdir().unwrap();
-    with_probe(&tmp);
-    let hub = TestHub::new();
-    let lobby = |season| RealmConfig {
-        public: true,
-        kind: rustcraft_protocol::api::RealmKind::Lobby,
-        season,
-        ..alex_and_bob()
-    };
-    let (server, hub_events) = TestServer::start_hosted_in(
-        tmp,
-        hub.trust.clone(),
-        lobby(Some(week(1, "floor"))),
-        "http://127.0.0.1:9",
-    );
-    let mut bob = hub.join(&server, &hub.certificate_of(BOB, "Bob"));
-    assert_eq!(season_read(&mut bob), "season 1 week 1: floor");
-
-    // a new week puts another mode on the poster, then the season is over
-    for (next, read) in [
-        (Some(week(2, "course")), "season 1 week 2: course"),
-        (None, "no season"),
-    ] {
-        hub_events.send(RealmEvent::Config(lobby(next))).unwrap();
-        let start = Instant::now();
-        while season_read(&mut bob) != read {
-            assert!(start.elapsed() < WAIT_TIMEOUT, "the season is not {read}");
-        }
-    }
-}
-
-#[test]
-fn the_lobby_tells_the_featured_mode_of_the_season_to_every_arrival_and_by_its_board() {
-    let hub_api = server::mods::testing::FakeHub::start(|route| match route {
-        "PUT /v1/network/parties" => (200, r#"{"players":[]}"#.into()),
-        _ => (404, r#"{"error":"not_found","message":"No."}"#.into()),
-    });
-    let hub = TestHub::new();
-    let lobby = RealmConfig {
-        members: vec![RealmMember {
-            id: ALEX,
-            username: "Alex".into(),
-            role: MemberRole::Operator,
-        }],
-        season: Some(rustcraft_protocol::api::SeasonWeek {
-            number: 1,
-            week: 3,
-            featured: "arena".into(),
-        }),
-        ..lobby_config(false)
-    };
-    let (server, _hub_events) =
-        TestServer::start_network_lobby(hub.trust.clone(), lobby, &hub_api.url);
-    let mut alex = hub.join(&server, &hub.certificate_of(ALEX, "Alex"));
-    let told = alex.wait_for("the featured mode told", |m| match m {
-        ServerToClientMessage::ModLangChat(text) if text.key == "lobby.featured" => {
-            Some(text.args.clone())
-        }
-        _ => None,
-    });
-    assert_eq!(told, ["arena.name", "1", "3"]);
-    // the board of the Heart says it
-    in_adventure_at(&mut alex, LOBBY_SPAWN);
-    alex.send(chat_message("/tp 15.5 65 15.5"));
-    let board = alex.wait_for("the board's line", |m| match m {
-        ServerToClientMessage::ModLangActionBar(text) if text.key == "lobby.place.board_season" => {
-            Some(text.args.clone())
-        }
-        _ => None,
-    });
-    assert_eq!(board, ["arena.name"]);
 }

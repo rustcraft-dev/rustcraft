@@ -548,7 +548,7 @@ fn a_duel_of_the_pass_where_each_goal_resets_both_and_ones_own_goal_counts_nothi
             (account(2).to_string(), 2, false, 1),
         ]
     );
-    // the goals and the kills of each, for the trophies and the challenges
+    // the goals and the kills of each, kept by the hub with the results
     assert_eq!(
         stats(&hub),
         [

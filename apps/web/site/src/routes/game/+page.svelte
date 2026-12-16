@@ -59,7 +59,6 @@
 		};
 	});
 
-	const featured = $derived(status?.season?.featured.id ?? '');
 	const creatures = $derived(
 		data.creatures.animals.length +
 			data.creatures.hostile.length +
@@ -106,7 +105,6 @@
 					<span class="name">
 						<i style:background={colourOf(game.id, i)} aria-hidden="true"></i>
 						<b>{game.name}</b>
-						{#if featured === game.id}<span class="pill warn">Game of the week</span>{/if}
 					</span>
 					<span class="sub">{game.summary}</span>
 					{#if game.players}<span class="faint">{game.players}</span>{/if}
@@ -197,9 +195,6 @@
 		width: 12px;
 		height: 12px;
 		flex: none;
-	}
-	.name .pill {
-		margin-left: auto;
 	}
 	.sub {
 		font-size: 13px;

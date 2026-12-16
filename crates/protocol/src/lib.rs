@@ -10,7 +10,6 @@ pub mod netcode;
 pub mod packs;
 pub mod progression;
 pub mod relay;
-pub mod season;
 pub mod status;
 pub mod telemetry;
 pub mod version;

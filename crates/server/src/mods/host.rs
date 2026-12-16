@@ -2803,15 +2803,6 @@ impl network::Host for HostState {
         Ok(())
     }
 
-    fn season(&mut self) -> Option<network::SeasonWeek> {
-        let season = self.network.as_ref()?.season()?;
-        Some(network::SeasonWeek {
-            number: season.number,
-            week: season.week,
-            featured: season.featured,
-        })
-    }
-
     fn habitants_policy(&mut self) -> network::HabitantPolicy {
         let policy = self
             .network

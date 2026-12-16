@@ -702,7 +702,7 @@ pub trait Game: Serialize + DeserializeOwned + Sized + 'static {
     }
 
     /// What the game counted of the round of the player of `standing`, by name (`kills`,
-    /// `walls`): the hub reads it for its trophies and its challenges. At most 8, each named with
+    /// `walls`), which the hub keeps with the results. At most 8, each named with
     /// 1 to 32 of `a-z` and `_`; none by default.
     fn stats(&self, ctx: &Ctx, standing: &Standing) -> Vec<(String, i64)> {
         let _ = (ctx, standing);

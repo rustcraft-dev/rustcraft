@@ -107,7 +107,7 @@ Every screen and its buttons, with their keys:
 | | Buy / Wear / Take off, under the cosmetic tried | G |
 | | the tabs | Left, Right |
 | | Back | Escape |
-| Profile (J, or a host of the lobby: overview, season, daily challenges, trophies, Hall of Records, rivals) | the tabs | Left, Right |
+| Profile (J, or a host of the lobby: overview, records, rivals) | the tabs | Left, Right |
 | | Back | Escape (J too) |
 | Progress (from the pause menu: achievements, statistics) | the tabs | Left, Right |
 | | Back | Escape |
@@ -287,7 +287,7 @@ pass on writes its own `Gameplay` around a `MiniGame<G>` field and calls its met
 | `intro_shot(ctx)` | as the intro opens: the subject of its shot of the camera (`CameraSubject`; `None`: none), held for `intro_secs` (above, "Staging") | half a turn about `Settings::stage` |
 | `result_line(ctx, standing)` | the results, per row: its score and stat | the time, else the score (`hud::default_result_line`); `hud::survival_line` gives the seconds survived |
 | `verdict(ctx, viewer)` | the results, per player: the verdict its screen shows | `None`: Victory for a winner, Draw when nobody won, else Defeat; a team against the world (The Descent) says Defeat when the world won |
-| `stats(ctx, standing)` | the results, per player: the stats the hub's trophies and challenges read (Progression), as `("walls", 12)`, sent with the results | none |
+| `stats(ctx, standing)` | the results, per player: what the game counted of the round, as `("walls", 12)`, sent with the results, which the hub keeps and the packs' server tests read | none |
 | `reset(ctx)` | before the intro of each round, and when the instance waits again after Play again: put back what a round changed (Collapse's floors, the scores) | nothing |
 | `on_block_broken`, `on_block_placed` | with `reg.on_blocks()` | nothing |
 | `on_ghost_saved(ctx, course, account, saved)`, `on_ghost_loaded(ctx, request, ghost)` | the hub's answer to `Host::save_ghost`, `Host::load_ghost` (below) | nothing |
@@ -868,8 +868,7 @@ The last one standing falling ends the run (`descent.wiped`), and so does the em
 revive, the choice), a bar with the ember as its clock, the level, the loot and each member, an
 objective by step (`descent.hud.*`), and in the results the loot banked or the level reached
 (`descent.results.*`). The verdict (`Game::verdict`) is Victory for a cordée that climbed back,
-Defeat otherwise. `Game::stats` reports `guardians`, `depth`, `banked` and `revives`, which the
-trophies and the daily challenge `descent_guardians` read; the loot banked is the score, which
+Defeat otherwise. `Game::stats` reports `guardians`, `depth`, `banked` and `revives`; the loot banked is the score, which
 the catalogue's `score` reward turns into shards (1 each, at most 60). Nothing but the mobs hurts
 (no fight between players, hunger nor fall damage; no drops, no natural spawning). Its 9 native
 tests check the saved maps against `common`, the rooms under the camp, every pickup, pad and the
@@ -1285,8 +1284,7 @@ others (and adds it to the draft), as `0030_bedwars.sql` did for Bed Wars. Nothi
 an admin to do; one who took it out in the web admin keeps it out, since the migration runs once.
 
 The servers of the network that start after that queue it (its image must hold the
-pack, built by `just build-mods skyway` as the Dockerfile does); a game added at the end of the
-list moves the featured weeks of the seasons after it.
+pack, built by `just build-mods skyway` as the Dockerfile does).
 
 **The lobby.** It has its islet on the ring, east of the Heart (the one of Trapline, a game
 removed), and the École de l'Élan stands on a terrace of The Maze's islet (see "The hub: Le
@@ -1489,8 +1487,7 @@ card (`skyblock.intro.*`) over the kit's camera turning over the ring (`stage` i
 them on their island for 5 s (`winners_secs`). The results read each one's level as
 `level.percent` (`skyblock.results.line`); `Game::stats` reports `level`, `challenges` (of its
 island, done in the round), `orders` (delivered, first or second), `ores` (mined from a
-generator) and `coins` (earned by sales). The hub's trophies read them: a challenge tier (4
-challenges in a round), level 15, 10 wins; its daily challenge sums the challenges.
+generator) and `coins` (earned by sales).
 
 **Bots** (`mod/gameplay/src/bots.rs`). The option Bots fills the islands nobody holds. A bot
 plays a beginner's island: it mines its generator standing beside it (`Island::mine_stand`,
@@ -1551,7 +1548,7 @@ their points and stats); `crates/server/tests/bots_pack.rs` plays a short round 
 mines, widens its island and wins.
 
 **The network.** The hub's catalogue holds `skyblock` (1 to 8 players, `participation` 2, `win`
-10; migration `apps/hub/migrations/0036_skyblock.sql`), its three trophies and its daily challenge; the
+10; migration `apps/hub/migrations/0036_skyblock.sql`); the
 lobby has its islet, the tenth of the ring (see "The hub: Le Brasier").
 
 ## The Orb
@@ -1951,7 +1948,7 @@ frames stand:
 | `Pad::steer(feet, elapsed)`, `Steer`, `start_feet`, `landing_feet` | what the lobby does each tick for a player in a pad's flight: nothing while it flies on its way; put back on it (`Correct`: its feet where they should be at how far across they went, at the flight's velocity there) when the keys pushed it more than 0.6 of a block across or its height strayed; `Landed` once it came down at the landing; `Land` (put on the landing) when it came down elsewhere or flew 1.5 s past its time. Its way is told from where it is across, not from the time, so the lag of its inputs never counts as straying |
 | `crystal_stage(rounds)`, `CRYSTAL_STAGES`, `crystal_cells(stage)`, `crystal_label_at` | the Heartcrystal at the centre, glowcrystal under a shell of ice and snow: 5 stages from the rounds of the week (0, 1, 10, 30, 80), 9 to 25 blocks tall, laid again cell by cell when the stage changes |
 | `voie()`, `embers()`, `ember_at(feet)`, `EMBERS` | La Voie du Vertige: mossy stepping stones floating along the Heart's west cliffs, from the north-west round the west to the south, down under the edge and back up, with 12 embers (orange lanterns) to find |
-| `place_near(feet)`, `Place`, `Place::label_at` | the board of the daily challenges and its Herald, the stand of the host of Game Night, the Hall of Records, the Workshop, the Fisher's Pontoon and the Trial Forge: their line shown near them (`lobby.place.*`) and their label over them (`lobby.label.*`); the pontoon and the forge are to come |
+| `place_near(feet)`, `Place`, `Place::label_at` | the stand of the host of Game Night, the Hall of Records, the Workshop, the Fisher's Pontoon and the Trial Forge: their line shown near them (`lobby.place.*`) and their label over them (`lobby.label.*`); the pontoon and the forge are to come |
 | `NIGHT_HOST`, `BOARD_HOST`, `WORKSHOP_HOST`, `HALL_HOST` | where the hosts of the Heart stand, and their kinds (`*_KIND`) |
 | `maze_steps()` | the steps of the parkour of The Maze's islet, checked jump by jump; over them, platforms floating up into the sky |
 | `game_name(game)` | the English name of the game of a portal |
@@ -1965,8 +1962,7 @@ islet's colour hanging from the first toward it) round the Star, a great gem of 
 ribbed with gold above and ice below, lit at both tips; a plaza of white stone with rays of gold to the
 ten paths, the paths of white stone and gold with lantern posts of each islet's colour, meadows
 of grass and flowers with glowing crystals here and there, three great trees with lanterns under
-their crowns, two ponds whose streams pour off the edge as waterfalls into the clouds, the board
-and its Herald east of the spawn, facing it, the stage of Game Night south-west, the Workshop east,
+their crowns, two ponds whose streams pour off the edge as waterfalls into the clouds, the stage of Game Night south-west, the Workshop east,
 the Hall of Records (a temple of white stone under a roof of glass, its aisle along the way out)
 west, the Trial Forge north-east and the Fisher's Pontoon out over the north-east edge: each place
 stands between two paths, where no pad's flight passes. Under it a great cone of
@@ -2028,10 +2024,8 @@ action bar (`lobby.portal.<game>`). A right click on the host of an islet (`Regi
 for its kind; two islets may share a kind, so the host is the mob clicked, or else the one of its
 kind standing nearest) shows the card of the mode (the intro card, `client::set_round_intro`: its
 goal, one of its rules, and what it is at 2 and at 6, `lobby.card.<game>.two`/`.six`) until the
-player walks away, and its best in the chat (`lobby.card.best`, from the profile), with the
-double experience of the featured mode of the season when it is this one; one on the host of Game Night starts one for the group
-(`network::start_night`, as `/night`); one on the Herald opens the profile on the daily challenges
-(`network::open_screen`, `profile`). An ember is found by passing by it, once per account
+player walks away, and its best in the chat (`lobby.card.best`, from the profile); one on the host
+of Game Night starts one for the group (`network::start_night`, as `/night`). An ember is found by passing by it, once per account
 (`#<player>` for one with none), kept in the mod's state: since the lobby is ephemeral, the embers
 last until it stops. The side panel (`common::sidebar`) shows the player's shards (the hub's
 coins), its wins and rounds on one line, its embers (`network::profile`, asked at the join), the
@@ -2203,39 +2197,21 @@ its clients (`crates/server/src/network/progression.rs`), and the packs only rep
 
 **The Braise level.** Each round gives experience: 20 for taking part, up to 20 for the placement
 (all of it for the first, none for the last, among 2 players or more), 10 for a finish, 30 for a
-win. A daily challenge done gives 60 and 10 shards, the duo challenge of the week 150 and 30
-shards, a Game Night 75 to its players and 75 more to its winner. The curve is gentle
+win; a Game Night gives 75 to its players and 75 more to its winner. The curve is gentle
 (`rustcraft_protocol::progression`): 100 experience to level 2, each level 25 more than the one
 before, and 500 a level from level 17: level 10 is about 20 evenings of a few rounds.
 
 **Shards** are the coins of the network, credited by the catalogue's rewards; the results show
 them roll in, the profile their balance. They buy looks in the Workshop, below.
 
-**Trophies.** Each game has three, bronze, silver and gold, the Game Night three, and the network
-its own (a first round, six different games played, levels 10 and 25, a duo challenge done, 100
-rounds). They are data in the hub, keyed by game, so that a new game adds its three there; most
-read a stat of the round, which the game reports with `Game::stats` (`report-stats` of the mod
-API, `docs/MODS.md`): Replica's `perfect` copies, The Wall's `walls`, Collapse's `rounds_won`, The Cage's `kills` (the players it put out), The Pass's `goals`
-(its `kills` too), Bed Wars' `kills` (5 in a round for its silver; `final_kills` and `beds`
-too, which its weekly challenge `bedwars_beds` counts). The thresholds are a first guess, to tune.
-
-**Challenges.** Each player has three of the day, drawn from a pool (play, win, play different
-games, play a drawn game, a stat of a game), the same all day (UTC), and two members of a group
-share one of the week (rounds together, different games together, each winning, both finishing
-The Maze). They count the rounds since the day or the week began.
-
 **What the players see.** The level shows before each name, `♦7`, on the name plates and in the
 group's panel. The results of a round show the level and its bar filling from the experience
-before the round to the one after, with a flourish and a sound at each level passed, where the
-experience came from, and a toast for each trophy unlocked and challenge done; the shards count
-up beside them. The profile (key J, or `/profile`, on the network only) shows the level, the
-shards, the rounds and wins, the crown, the challenges, the track of the season, the trophies by
-game and the records by game (`crates/client/src/ui/menus/profile.rs`).
+before the round to the one after, with a flourish and a sound at each level passed, and where the
+experience came from; the shards count up beside them. The profile (key J, or `/profile`, on the
+network only) shows the level, the shards, the rounds and wins, the crown, the title worn and the
+records by game (`crates/client/src/ui/menus/profile.rs`).
 
 The Carnet des rivalités is in "The Hall of Records".
-
-**Seasons** climb on the same experience: a free track of thirty tiers, and a featured mode each
-week whose rounds give it twice, in "Seasons".
 
 ## The Workshop
 
@@ -2243,26 +2219,21 @@ The Workshop (L'Atelier) sells cosmetics for shards: looks only, nothing that ch
 and nothing drawn at random. Its catalogue is data shared by the hub, the server and the client
 (`rustcraft_protocol::cosmetics::COSMETICS`): each cosmetic has an id (its name and description
 are the keys `cosmetic.<id>` and `cosmetic.<id>.desc` of `assets/lang/*.ron`), a kind, how it is
-had (its price in shards, or the Braise level, the trophy or the tier of a season's track that
-earns it), and two colours.
+had (its price in shards, or the Braise level that earns it), and two colours.
 
 | Kind | What it is | The first catalogue |
 |---|---|---|
-| Trail | motes left behind a player who moves | Embers, Frost (150 shards), Ash (level 5), Gilded Steps (trophy `six_games`) |
-| Aura | motes that wind round a player as they rise, and burst when it wins a round (first of the results) | Hearth, Rime (300), Crowned (trophy `night_won`) |
-| Feather | the colour of the fletching of the arrows it shoots, with a faint trail while they fly | Ember, Frost (80), Gold (trophy `pass_win`) |
-| Title | a word under its name, in its colour | Duelist (60), Keeper of the Flame (150), Spark (level 2), Architect (trophy `replica_perfect`), Reveler (trophy `night_played`), Legend (level 25) |
-
-Season 1's track adds six earned at its tiers ("Seasons"): Stoker, Cinder Feathers, First Sparks,
-Twin Flames, Aurora and First Flame.
+| Trail | motes left behind a player who moves | Embers, Frost (150 shards), Ash (level 5), Gilded Steps (150) |
+| Aura | motes that wind round a player as they rise, and burst when it wins a round (first of the results) | Hearth, Rime (300), Crowned (400) |
+| Feather | the colour of the fletching of the arrows it shoots, with a faint trail while they fly | Ember, Frost (80), Gold (120) |
+| Title | a word under its name, in its colour | Duelist (60), Keeper of the Flame (150), Spark (level 2), Architect (150), Reveler (150), Legend (level 25) |
 
 A player wears one of each kind at most. The hub keeps what each account bought and wears
-(`apps/hub/src/network/workshop.rs`); those earned are owned as soon as their level or trophy is,
-never stored. The **Style level** is 1 and one more for each cosmetic owned
-(`cosmetics::style_level`): the profile shows it, with the title worn.
+(`apps/hub/src/network/workshop.rs`); those earned are owned as soon as their level is, never
+stored. A cosmetic the catalogue no longer has is neither owned nor worn, though its row stays.
 
 `/workshop` (for every player of the network) opens the screen (`crates/client/src/ui/menus/workshop.rs`):
-the shards and the Style at the top, a tab by kind, a card by cosmetic with its price, what earns
+the shards at the top, a tab by kind, a card by cosmetic with its price, what earns
 it, or that it is owned or worn. The cosmetic chosen is tried on the mannequin, a model in the
 player's skin turning in its picture, its trail streaming off it, its aura rising, its feathers on
 an arrow beside it; the button under it buys it (`/workshop buy <id>`), wears it (`equip <id>`) or
@@ -2326,9 +2297,8 @@ in the lobby, you stay grouped.
 drawn for two, a vote between three after each (`/night vote <n>` or a click), then a finale of
 The Cage between the first two, and the winner wears the crown for a week. `/night stop` ends it.
 
-**The profile.** Press J (or type `/profile`) anywhere on the network: your level, shards, the
-daily challenges and the duo challenge of the week you share with your friend, the trophies and
-the records of each game, and the Season tab: the free track and the mode on the poster. A right click on the host of an islet shows its mode's card and your
+**The profile.** Press J (or type `/profile`) anywhere on the network: your level, shards and
+the records of each game, and your rivals. A right click on the host of an islet shows its mode's card and your
 best there.
 
 **Each mode at two.**
@@ -2344,65 +2314,6 @@ best there.
 | The Descent (La Descente) | Together against the Abyss: go down level by level, revive each other at the brazier for half the loot, and climb back with it before the ember dies. |
 | Bed Wars (Guerre des lits) | Base against base over the void: buy at your shopkeeper with the iron and gold of your forge, bridge to the other bed and break it, then finish them before they finish you. |
 | Overload (Surcharge) | Each clock drains: race for the energy crystals of the arena with the rockets, the gusts and the wings; the last one in the air wins. |
-
-## Seasons
-
-A season of the network lasts six weeks of UTC, from the Monday the hub is told: the network's
-configuration (kept by the hub in versions, first read from `apps/hub/network.example.toml` or its
-`network.toml`, then planned on the web admin's Official server page) lists them in `[[seasons]]`, each
-with its `number` and its `start`, a Monday written `"2026-12-07"`; one begins once the one
-before is over. **Season 1** runs from Monday 7 December 2026 to Sunday 17 January 2027: the
-Monday after it was built, so that its first week is whole and every player starts it together
-(until then the profile says when it begins). A catalogue without seasons has none, and nothing
-of them shows.
-
-| Part | What it is |
-|---|---|
-| The free track | 30 tiers of 200 experience each (`rustcraft_protocol::season`), climbed by all the experience the rounds give while the season runs (their own, the featured mode's, the challenges'), nothing to buy. Each tier gives 10 shards, with the coins of the round that reached it; every fifth a cosmetic of the Workshop too, earned (below). About 6000 experience in all: some 18 evenings of a pair, three a week, before the featured mode's |
-| The featured mode | each week one game of the catalogue is on the poster, and its rounds give their experience twice (a line `progress.xp.featured` as large as the round's own, before the challenges). The games take their turns in the catalogue's order, six a season: Season 1 puts Collapse, The Maze, The Cage, Replica, The Wall and The Pass on the poster, Season 2 the next six, then round again, so that a small public plays the same mode together that week. A game an admin turned off gives its week to the next game on, and the other weeks keep theirs |
-
-The cosmetics of Season 1's track, which a player owns as soon as it reaches their tier, for
-good:
-
-| Tier | Cosmetic |
-|---|---|
-| 5 | the title Stoker (Tisonnier) |
-| 10 | Cinder Feathers (Plumes d'escarbille), smouldering fletching |
-| 15 | the trail First Sparks (Premières étincelles), gold and ember |
-| 20 | the aura Twin Flames (Flammes jumelles), ember and frost, for a pair |
-| 25 | the trail Aurora (Aurore), frost and violet |
-| 30 | the title First Flame (Première Flamme) |
-
-The hub counts it (`apps/hub/src/network/seasons.rs`): the experience of each account in each season
-(`network_seasons`), added where `credit_round` adds the level's, which the round's progress
-tells (`RoundProgress::season`); the profile tells the season as it stands (`SeasonStanding`:
-the one running, else the last one over, else the next one). The week of the season running goes
-to the servers of the network in the config of their realm
-(`RealmConfig::season`), and their mods read it with `network::season()` (`docs/MODS.md`). A
-Game Night's own experience (`credit_night`) does not climb the track; its rounds do.
-
-**What the players see.** The profile (key J) has a tab Season: the season and its week with
-the days left (or the days before it begins), the mode on the poster, the tier and its bar, then
-the track, a pip by tier lit once reached, every fifth gold, and the cards of its six cosmetics
-(`crates/client/src/ui/menus/profile.rs`). The results of a round show the doubled experience as a line
-of where it came from, then the tier of the season and its bar, filling with the level's, and a
-toast for each cosmetic of the track reached (`round_results.rs`); the shards of the tiers count
-up with the round's. The lobby says which mode is on the poster: a line in the chat of every
-arrival (`lobby.featured`), the board of the Heart (`lobby.place.board_season`), and a fourth
-rule on the card of its islet
-(`lobby.card.featured`).
-
-**After the season.** The track freezes: the profile shows it over, as it ended, and the
-cosmetics it gave stay; no round climbs it any more and no mode is on the poster, until the next
-season begins.
-
-A new season is an entry of `[[seasons]]`, and its six cosmetics in
-`rustcraft_protocol::cosmetics` (`Unlock::Season`) with their keys `cosmetic.<id>`. Tested by the
-protocol's unit tests (the tiers), the hub's (the weeks, the turn of the featured mode, the
-catalogue) and its `network` tests (`a_season_...`: the doubled experience, the shards of the
-tiers, the cosmetics, the config, a season over, none), the client's goldens (`profile_season`,
-`round_results_season`) and `crates/server/tests/session.rs` (`..._season_...`: the mods read the week,
-the lobby tells the featured mode).
 
 ## The bench
 

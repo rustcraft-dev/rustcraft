@@ -1,8 +1,8 @@
-//! The configuration of the official network in the database, versioned: its games and seasons
+//! The configuration of the official network in the database, versioned: its games
 //! ([`Catalogue`]), kept in TOML as `network.toml` writes them
 //! (`network_config_versions`). The hub uses the last version, which it holds in
 //! `Hosting::games`: publishing one puts it in use at once, for the instances that start after
-//! it, the queue, the rewards of the rounds reported and the seasons, without a restart. The
+//! it, the queue and the rewards of the rounds reported, without a restart. The
 //! first version is made from `--network-config` (or the built-in example) when the database has
 //! none; after that the file is not read again.
 //!
@@ -547,7 +547,8 @@ fn line(&(op, text): &(char, &str)) -> Line {
 }
 
 /// The game or season a hunk is in: the last `id = "…"` or `number = …` of `before`, the lines
-/// up to its first change.
+/// up to its first change. The versions published before the seasons were removed have some
+/// (`[[seasons]]`), which a diff with one of them shows.
 fn place(before: &[(char, &str)]) -> Option<String> {
     before.iter().rev().find_map(|&(_, text)| {
         let text = text.trim();

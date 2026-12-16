@@ -757,8 +757,8 @@ impl Game for TheWall {
         })
     }
 
-    /// The walls that went by while the player stood, for the trophies and the challenges of
-    /// the hub.
+    /// The walls that went by while the player stood, kept by the hub with
+    /// the results.
     fn stats(&self, _: &Ctx, standing: &Standing) -> Vec<(String, i64)> {
         let runner = self.runners.iter().find(|r| r.player == standing.player);
         let walls = runner.map_or(0, |runner| runner.score.walls);

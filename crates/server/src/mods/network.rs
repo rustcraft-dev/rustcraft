@@ -27,7 +27,7 @@ use bevy::log::{info, warn};
 use rustcraft_protocol::api::{
     ghost_data, Credit, GameResult, GhostRun, GhostSaved, GhostUpload, HabitantsPolicy,
     NetworkGameInfo, NetworkPhase, NetworkProfile, PhaseRequest, RealmConfig, RealmKind,
-    ResultsRequest, SeasonWeek,
+    ResultsRequest,
 };
 use shared::messages::PlayerId;
 use uuid::Uuid;
@@ -81,7 +81,7 @@ pub(crate) struct Answer {
     pub(crate) kind: AnswerKind,
 }
 
-// a few answers a second at most, the profile's with its season: not worth a box
+// a few answers a second at most, the profile's: not worth a box
 #[allow(clippy::large_enum_variant)]
 pub(crate) enum AnswerKind {
     /// How a `queue` (`game`) or a `to-lobby` (none) went: `Starting` the first time an
@@ -166,8 +166,6 @@ struct Inner {
     jobs: Mutex<Sender<Job>>,
     requests: Mutex<Requests>,
     retry_every: Duration,
-    /// The week of the season running, as the hub last told it in the realm's config.
-    season: Mutex<Option<SeasonWeek>>,
     /// Whether the hub is the bench's (`crate::bench`).
     bench: std::sync::atomic::AtomicBool,
     habitants: Mutex<Habitants>,
@@ -220,7 +218,6 @@ impl NetworkHandle {
             jobs: Mutex::new(jobs),
             requests: Mutex::new(Requests::default()),
             retry_every,
-            season: Mutex::new(None),
             bench: std::sync::atomic::AtomicBool::new(false),
             habitants: Mutex::new(Habitants {
                 running: Vec::new(),
@@ -249,20 +246,6 @@ impl NetworkHandle {
     /// Says whether the hub of this server is the bench's.
     pub fn set_bench(&self, bench: bool) {
         (self.0.bench).store(bench, std::sync::atomic::Ordering::Relaxed);
-    }
-
-    /// The week of the season running, as the hub last told it (`RealmConfig::season`).
-    pub fn season(&self) -> Option<SeasonWeek> {
-        self.0
-            .season
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-    }
-
-    /// Keeps the week of the season of the last config the hub sent.
-    pub fn set_season(&self, season: Option<SeasonWeek>) {
-        *self.0.season.lock().unwrap_or_else(PoisonError::into_inner) = season;
     }
 
     fn habitants(&self) -> std::sync::MutexGuard<'_, Habitants> {

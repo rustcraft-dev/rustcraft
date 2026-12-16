@@ -22,7 +22,7 @@ How to write one: [MODS.md](../MODS.md). The Rust side of a mod uses the binding
 | [`client`](#interface-client) | 42 | What the players see and hear. |
 | [`rules`](#interface-rules) | 6 | The rules of the world (`/gamerule`), by name: `pvp`, `hunger`, `mob_spawning`, `natural_regen`, `fall_damage`, `item_drops`, `keep_inventory` (off by default: on, the dead keep their inventory), `daylight_cycle`, `weather`, and one per family of moves, which the shared simulation then never does, for the client nor the server: `sliding` (the slide, its long jump and the roll), `mantling` (a ledge climbed), `wall_kicking`, `gliding` (the wings open: off, as in an arena, they do not), `flapping` (the wings' flaps, the Storm Wings' dash, the Veil Wings' hover), `grappling` (the chain grapple hooks), `ziplining` (the ziplines are ridden), `bouncing` (the bounce mushrooms throw back up), `blinking` (the ether runes: the ether step, the rising column, the ether bridge) and `climbing` (the ice axes bite the walls), `air_jumping` (the Gust Anklet's air jump), `rocketing` (the Rocket Boots' thrust), `slow_falling` (the Down Cape's slow fall), `charged_jumping` (the Spring Soles' charged jump), `slamming` (the Anvil Heels' slam), `gusting` (the Gust Bellows' gust), `dashing` (the Dash Bracer's dash), `jetpacking` (the jetpack's thrust and dampeners), `magnetising` (the magnetic boots' hold), `auto_stepping` (a whole block stepped onto without a jump, with the touch controls) and `finger_aiming` (the blocks pointed at with a finger, away from the crosshair). |
 | [`ghosts`](#interface-ghosts) | 15 | The ghosts of the races: the way of a player, recorded by the server once a tick, played again to chosen players as a translucent player of its skin, with no collision and no shadow, its name over it ("Ghost: Alice"), or as the player itself in a replay (`play-replay`). |
-| [`network`](#interface-network) | 35 | The official network, on a server the hub runs as its lobby or as an instance of a game (`--realm`): sending players to a game or to the lobby, and telling the hub the phase and the results of a round. |
+| [`network`](#interface-network) | 33 | The official network, on a server the hub runs as its lobby or as an instance of a game (`--realm`): sending players to a game or to the lobby, and telling the hub the phase and the results of a round. |
 | [`maps`](#interface-maps) | 11 | The saved maps of the pack: boxes of blocks kept in its folder as `maps/<name>.ron` (a room, an arena, a whole small map; `/savemap` writes one from a world, `docs/MODS.md`), which the mod places in its world and puts back as they were saved, between two rounds. |
 | [`scenery`](#interface-scenery) | 9 | Things of the world that only the clients draw, seen by every player of the server (those who join later included): floating texts, portal films, marks on what can be used, players shut in ice. |
 | [`movers`](#interface-movers) | 13 | Movers: groups of blocks off the grid that glide along a path told ahead, smoothly for every client, and push the players in their way, which each client predicts exactly (a wall that sweeps an arena, a door that slides, a platform that carries). |
@@ -450,8 +450,7 @@ What the players see and hear.
     title: string,
     /// What the round asks, in one line.
     goal: string,
-    /// At most 5 rules: a game's own three, and the featured mode of the season
-    /// (`network.season`) on the lobby's cards.
+    /// At most 5 rules.
     rules: list<intro-rule>,
     /// The beat of the countdown that ends it: none while the card shows alone, then 3, 2, 1,
     /// and 0 for the start.
@@ -781,7 +780,7 @@ The official network, on a server the hub runs as its lobby or as an instance of
   ```
 
 - `record credit { account: string, coins: u32 }` — The coins an account got for the round.
-- `record round-stat { account: string, name: string, value: s64 }` — A number a game counted of the round of the account `account` (`kills`, `walls`), which the trophies and the challenges of the hub read: `name` is 1 to 32 of `a-z` and `_`.
+- `record round-stat { account: string, name: string, value: s64 }` — A number a game counted of the round of the account `account` (`kills`, `walls`), which the hub keeps with the results: `name` is 1 to 32 of `a-z` and `_`.
 - **`game-stats`** — An account's record in one game.
 
   ```wit
@@ -854,16 +853,6 @@ The official network, on a server the hub runs as its lobby or as an instance of
   }
   ```
 
-- **`season-week`** — The week of the season of the network running: its number (from 1), the week (1 to 6), and the featured mode of the week, the id of the game whose rounds give twice the experience. The hub counts the experience; a mod only shows it.
-
-  ```wit
-  record season-week {
-    number: u32,
-    week: u32,
-    featured: string,
-  }
-  ```
-
 - **`habitant-policy`** — The hub's policy for the habitants of a server (`docs/reference/architecture/habitants.md`).
 
   ```wit
@@ -906,7 +895,6 @@ The official network, on a server the hub runs as its lobby or as an instance of
 - `start-night: func(player: player-id) -> result<_, string>;` — Starts a Game Night for the group of `player`, as its `/night`: the hub answers it in its chat, the leader alone starting one. An error when the player is not connected or has no account.
 - `open-screen: func(player: player-id, screen: string) -> result<_, string>;` — Opens a screen of the official network for `player`, as its command does: `profile` (its progression, `/profile`), `rivals` (the profile on its Carnet des rivalités) or `workshop` (the cosmetics of the Workshop, `/workshop`). The server asks the hub, and the screen opens once it answered. An error when the player is not connected or has no account, or for another screen.
 - `set-hall: func(plinths: list<plinth>) -> result<_, string>;` — Shows the Hall of Records on `plinths` (at most 16) to every player of this lobby, in place of the plinths before. The server asks the hub for the records and the crowns at once and every minute after, and stands on each plinth a statue of its holder, in the skin of the game it wore in its last round, its name and record over it; a plinth with none stays bare. An empty list takes the statues away. An error off the lobby of the network, for more than 16 plinths, or for a plinth not finite.
-- `season: func() -> option<season-week>;` — The week of the season running, as the hub last told it (asked again every minute): the same on the lobby and on every instance. None off the network, and while no season runs.
 - `habitants-policy: func() -> habitant-policy;` — The hub's policy for the habitants of this server, as it last answered (the server tells it its habitants every 30 seconds and at each change, from the first call of this or of `report-habitants`, and keeps its answer): it never waits. Until the hub answered, and off the network, the default: enabled, a factor of 1, none excluded.
 - `report-habitants: func(ids: list<u32>);` — Tells the hub the personas of the habitants this server runs now, all of them: at each change (the server sends it at once, and again every 30 seconds). The hub counts them with the players of the games the lobby shows (`games`), and excludes them from the other servers' policy. Nothing off the network.
 

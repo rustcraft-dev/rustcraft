@@ -851,7 +851,7 @@ impl Game for Passes {
         })
     }
 
-    /// The player's own goals and kills, for the trophies and the challenges of the hub.
+    /// The player's own goals and kills, kept by the hub with the results.
     fn stats(&self, _: &Ctx, standing: &Standing) -> Vec<(String, i64)> {
         let Some(fighter) = self.fighters.iter().find(|f| f.player == standing.player) else {
             return Vec::new();

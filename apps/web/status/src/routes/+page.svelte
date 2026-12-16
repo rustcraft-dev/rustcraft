@@ -128,26 +128,6 @@
 				<dt>Games under way</dt>
 				<dd>{status ? status.network.games : '–'}</dd>
 			</div>
-			<div class="slotted">
-				<dt>Season</dt>
-				<dd>
-					{#if status?.season}
-						Season {status.season.number}
-						<small>Week {status.season.week} of {status.season.weeks}</small>
-					{:else if status}
-						None now
-					{:else}–{/if}
-				</dd>
-			</div>
-			<div class="slotted wide">
-				<dt>Game of the week</dt>
-				<dd>
-					{#if status?.season}
-						<a href="{SITE}/game/{status.season.featured.id}/">{status.season.featured.name}</a>
-						<small>Double experience this week</small>
-					{:else}–{/if}
-				</dd>
-			</div>
 			<div class="slotted wide">
 				<dt>Version</dt>
 				<dd>
@@ -232,7 +212,7 @@
 
 	.grid {
 		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: 12px;
 		margin: 20px 0 0;
 	}
@@ -246,7 +226,7 @@
 		border: 2px solid var(--line);
 	}
 	.wide {
-		grid-column: span 2;
+		grid-column: 1 / -1;
 	}
 	dt {
 		color: var(--muted);

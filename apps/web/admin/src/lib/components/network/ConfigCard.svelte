@@ -25,7 +25,7 @@
 		const text = note.trim();
 		const ok = await ask({
 			title: `Publish version ${current.version + 1}?`,
-			description: `It is used at once: by the queue, the rewards of the rounds reported, the seasons, and the servers of the network that start from now on.${draft.stale ? ` The draft was made from version ${draft.base_version}, and version ${current.version} was published since: check the changes.` : ''}`,
+			description: `It is used at once: by the queue, the rewards of the rounds reported, and the servers of the network that start from now on.${draft.stale ? ` The draft was made from version ${draft.base_version}, and version ${current.version} was published since: check the changes.` : ''}`,
 			confirmLabel: 'Publish',
 			run: () => networkApi.publish(text)
 		});
@@ -129,7 +129,7 @@
 		{#if draft}<Pill tone="info">draft</Pill>{/if}
 	{/snippet}
 	{#snippet footer()}
-		Games and seasons live here. A draft shows its diff before it is published; the lobby's
+		The games live here. A draft shows its diff before it is published; the lobby's
 		sleep is set on its own, below.
 	{/snippet}
 	<p class="muted">
@@ -158,7 +158,7 @@
 			</div>
 		</div>
 	{:else}
-		<p class="faint">No draft. Edit a game, plan a season or open the TOML to start one.</p>
+		<p class="faint">No draft. Edit a game or open the TOML to start one.</p>
 	{/if}
 
 	<div class="row">

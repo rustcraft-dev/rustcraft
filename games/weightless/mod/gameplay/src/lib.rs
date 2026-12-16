@@ -534,8 +534,8 @@ impl Game for Room {
         })
     }
 
-    /// The player's own hits and the times it was frozen, for the trophies and the challenges of
-    /// the hub.
+    /// The player's own hits and the times it was frozen, kept by the hub with
+    /// the results.
     fn stats(&self, _: &Ctx, standing: &Standing) -> Vec<(String, i64)> {
         let Some(fighter) = self.fighters.iter().find(|f| f.player == standing.player) else {
             return Vec::new();

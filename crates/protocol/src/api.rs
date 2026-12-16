@@ -510,10 +510,6 @@ pub struct RealmConfig {
     /// on a hub that does not know the addresses of its realms.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub netcode: Option<NetcodeConfig>,
-    /// The week of the season of the official network running now, with its featured mode: only
-    /// a public realm gets one, and only while a season runs.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub season: Option<SeasonWeek>,
     /// The announcements of the network's admins running now, which the server tells every
     /// player once in the chat, and each player who joins while they run: only a public realm
     /// gets any.
@@ -554,16 +550,6 @@ pub struct PlayerWarning {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WarningsDelivered {
     pub ids: Vec<i64>,
-}
-
-/// A week of a season of the official network ([`crate::season`]), in [`RealmConfig`]: the
-/// season's number, the week (1 to [`crate::season::WEEKS`]), and the featured mode of the week,
-/// the game whose rounds give twice the experience.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SeasonWeek {
-    pub number: u32,
-    pub week: u32,
-    pub featured: String,
 }
 
 /// The netcode setup of a server of the official network, in its [`RealmConfig`].
@@ -750,8 +736,8 @@ pub struct GameResult {
     /// The time of a player who finished (the course), in milliseconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time_ms: Option<u64>,
-    /// What the game counted of the player's round, by name (`kills`, `walls`...), which the
-    /// trophies and the challenges read: at most [`RESULT_STATS`], each name 1 to 32 of `a-z`
+    /// What the game counted of the player's round, by name (`kills`, `walls`...), kept with the
+    /// results: at most [`RESULT_STATS`], each name 1 to 32 of `a-z`
     /// and `_`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub stats: BTreeMap<String, i64>,
@@ -779,8 +765,7 @@ fn is_zero(round: &u32) -> bool {
     *round == 0
 }
 
-/// The coins one account got for a round, those of the challenges it completed with it
-/// included, and how it progressed.
+/// The coins one account got for a round, and how it progressed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Credit {
     pub account: Uuid,
@@ -790,30 +775,13 @@ pub struct Credit {
 }
 
 /// How a round made an account progress on the network: its experience before and after it, all
-/// of it (its level follows, [`crate::progression`]), where the round's came from, the trophies
-/// it unlocked and the challenges it moved on.
+/// of it (its level follows, [`crate::progression`]) and where the round's came from.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoundProgress {
     pub xp_before: u64,
     pub xp_after: u64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub xp_lines: Vec<XpLine>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub trophies: Vec<Trophy>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub challenges: Vec<Challenge>,
-    /// The experience of the season running, before and after the round: its tier follows.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub season: Option<SeasonProgress>,
-}
-
-/// The experience of a season of the network an account had before a round and has after it
-/// ([`crate::season`]).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SeasonProgress {
-    pub number: u32,
-    pub xp_before: u64,
-    pub xp_after: u64,
 }
 
 /// A part of the experience of a round: why (a key of the language files, `progress.xp.win`) and
@@ -822,45 +790,6 @@ pub struct SeasonProgress {
 pub struct XpLine {
     pub reason: String,
     pub xp: u32,
-}
-
-/// The three tiers of the trophies of a game.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TrophyTier {
-    Bronze,
-    Silver,
-    Gold,
-}
-
-/// A trophy of the network: its id (`replica_perfect`; its name and what earns it are the keys
-/// `trophy.<id>` and `trophy.<id>.desc` of the language files), the game it belongs to (an id of
-/// the catalogue, `night` for the Game Night, `network` for the network's own), its tier, and
-/// whether the account unlocked it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Trophy {
-    pub id: String,
-    pub game: String,
-    pub tier: TrophyTier,
-    #[serde(default)]
-    pub unlocked: bool,
-}
-
-/// A challenge of an account: one of its three of the day, or the one of the week it shares with
-/// `partner`, a member of its group. Its text is the key `challenge.<id>` of the language files,
-/// with the goal `{0}` and the name of `game` `{1}`; completed, it gave `xp` and `shards`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Challenge {
-    pub id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub game: Option<String>,
-    pub progress: u32,
-    pub goal: u32,
-    pub done: bool,
-    pub xp: u32,
-    pub shards: u32,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub partner: Option<String>,
 }
 
 /// The answer to `POST /v1/network/results`: the coins credited, to tell the players.
@@ -895,18 +824,10 @@ pub struct NetworkProfile {
     /// Its experience, all of it: its level follows ([`crate::progression`]).
     #[serde(default)]
     pub xp: u64,
-    /// Every trophy of the network, unlocked or not, by game.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub trophies: Vec<Trophy>,
-    /// Its three challenges of the day, then those of the week it shares with the members of its
-    /// group.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub challenges: Vec<Challenge>,
     /// Whether it wears the crown of a Game Night it won.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub crown: bool,
-    /// The cosmetics it owns, bought or earned, by id ([`crate::cosmetics`]): its Style level
-    /// follows.
+    /// The cosmetics it owns, bought or earned, by id ([`crate::cosmetics`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cosmetics: Vec<String>,
     /// What it wears.
@@ -915,37 +836,6 @@ pub struct NetworkProfile {
     /// Its Carnet des rivalités: the players it played the most rounds with.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rivals: Vec<Rival>,
-    /// The season of the network as it stands for the account: the one running, else the last
-    /// one over (its track frozen), else the next one; none when no season is set.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub season: Option<SeasonStanding>,
-}
-
-/// Where a season of the network stands for an account: its number, whether it is to come,
-/// running or over, its week (1 to [`crate::season::WEEKS`] while it runs, else 0), the days
-/// before it begins or ends (0 once over), the featured mode of the week while it runs, and the
-/// experience the account earned in it, which climbs its track.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SeasonStanding {
-    pub number: u32,
-    pub phase: SeasonPhase,
-    #[serde(default)]
-    pub week: u32,
-    #[serde(default)]
-    pub days: u32,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub featured: Option<String>,
-    #[serde(default)]
-    pub xp: u64,
-}
-
-/// Whether a season is to come, running, or over.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SeasonPhase {
-    Upcoming,
-    Running,
-    Over,
 }
 
 /// A rival of a player, in its Carnet des rivalités: the rounds they played together, those the

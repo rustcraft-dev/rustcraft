@@ -1,7 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { PLAY } from '@rustcraft/ui/links.ts';
-	import { fetchStatus, type Status } from '@rustcraft/ui/status.ts';
 	import Panorama from '#lib/components/Panorama.svelte';
 	import { colourOf, guideOf } from '#lib/network.ts';
 	import type { PageProps } from './$types';
@@ -12,12 +10,6 @@
 	const colour = $derived(colourOf(game.id, data.index));
 	const guide = $derived(guideOf(game.id));
 	const full = $derived(`${game.name} – rustcraft`);
-
-	let status = $state<Status | null>(null);
-	onMount(() => {
-		fetchStatus().then((s) => (status = s));
-	});
-	const featured = $derived(status?.season?.featured.id === game.id);
 </script>
 
 <svelte:head>
@@ -33,7 +25,6 @@
 	<div class="shade" aria-hidden="true"></div>
 	<div class="wrap">
 		<a class="back" href="/game/#games">← Game</a>
-		{#if featured}<p class="badge">Game of the week: double experience</p>{/if}
 		<h1>{game.name}</h1>
 		<p class="lead">{game.summary}</p>
 		<dl class="facts">
@@ -124,15 +115,6 @@
 	}
 	.back:hover {
 		color: var(--gold);
-	}
-	.badge {
-		display: inline-block;
-		margin: 0 0 12px;
-		padding: 3px 10px;
-		background: var(--gold);
-		color: var(--ink-on-gold);
-		font-size: 0.85rem;
-		font-weight: 700;
 	}
 	h1 {
 		margin: 0 0 12px;

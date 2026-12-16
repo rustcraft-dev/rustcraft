@@ -459,7 +459,7 @@ fn a_duel_of_the_orb_with_an_own_goal_an_out_and_a_knockout_won_at_five() {
     );
     game.tick(20);
     assert_eq!(game.replays, 6, "each goal played again, once");
-    // the goals, the assists and the knock-outs of each, for the trophies and the challenges
+    // the goals, the assists and the knock-outs of each, kept by the hub with the results
     assert_eq!(
         stats(&hub),
         [

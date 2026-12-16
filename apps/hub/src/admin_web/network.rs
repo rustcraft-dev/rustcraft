@@ -1,6 +1,6 @@
 //! The Official server page of the web admin, beside the instances, reports and mutes of
-//! `super`: the card of the lobby, waking it, when the network sleeps, the season, the games
-//! with their kill switch, and the versioned configuration of the network (`network::versions`):
+//! `super`: the card of the lobby, waking it, when the network sleeps, the games with their kill
+//! switch, and the versioned configuration of the network (`network::versions`):
 //! its draft, diff, publication and history.
 
 use axum::{
@@ -10,13 +10,10 @@ use axum::{
     routing::{get, post, put},
     Json, Router,
 };
-use rustcraft_protocol::{
-    api::{ErrorCode, SeasonPhase},
-    season::WEEKS,
-};
+use rustcraft_protocol::api::ErrorCode;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use time::{Date, Duration, OffsetDateTime};
+use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::{actor, invalid, unix};
@@ -25,7 +22,7 @@ use crate::{
     feed,
     live::Topic,
     network::{
-        self, rounds_week, seasons,
+        self, rounds_week,
         settings::{self, SleepView},
         versions::{self, Draft, Hunk, Refusal, Version, VersionSummary},
         waits, Catalogue, Problem, Rewards, Wake,
@@ -190,127 +187,6 @@ async fn lobby(state: &AppState) -> Result<Lobby, sqlx::Error> {
     })
 }
 
-// The season
-
-#[derive(Debug, Serialize)]
-struct GameRef {
-    id: String,
-    name: String,
-}
-
-fn game_ref(catalogue: &Catalogue, id: &str) -> GameRef {
-    GameRef {
-        id: id.to_owned(),
-        name: catalogue
-            .game(id)
-            .map_or_else(|| id.to_owned(), |game| game.name.clone()),
-    }
-}
-
-#[derive(Debug, Serialize)]
-struct SeasonWeekItem {
-    week: u32,
-    monday: String,
-    featured: Option<GameRef>,
-    /// The week running.
-    current: bool,
-}
-
-#[derive(Debug, Serialize)]
-struct SeasonItem {
-    number: u32,
-    start: String,
-    /// The day after its last.
-    end: String,
-    phase: SeasonPhase,
-}
-
-#[derive(Debug, Serialize)]
-struct SeasonView {
-    /// The season running, else the last one over, else the next one; none without seasons.
-    number: Option<u32>,
-    phase: Option<SeasonPhase>,
-    /// The week running, from 1; 0 when none runs.
-    week: u32,
-    weeks: u32,
-    /// The days before it begins or ends.
-    days: u32,
-    /// The weeks of the season running or to come, with their featured mode.
-    schedule: Vec<SeasonWeekItem>,
-    /// Every season of the configuration.
-    seasons: Vec<SeasonItem>,
-    /// The Monday the next season may begin on: the day after the last one, or the next Monday.
-    next_start: String,
-}
-
-fn next_monday(day: Date) -> Date {
-    let days = (7 - day.weekday().number_days_from_monday()) % 7;
-    day + Duration::days(i64::from(if days == 0 { 7 } else { days }))
-}
-
-fn season_view(catalogue: &Catalogue, today: Date) -> SeasonView {
-    let now = seasons::on(catalogue, today);
-    let phase_of = |season: &network::Season| {
-        if today < season.start {
-            SeasonPhase::Upcoming
-        } else if today < seasons::end(season) {
-            SeasonPhase::Running
-        } else {
-            SeasonPhase::Over
-        }
-    };
-    let shown = now
-        .as_ref()
-        .filter(|now| now.phase != SeasonPhase::Over)
-        .and_then(|now| {
-            catalogue
-                .seasons
-                .iter()
-                .find(|season| season.number == now.number)
-        });
-    let schedule = shown
-        .map(|season| {
-            (1..=WEEKS)
-                .map(|week| {
-                    let monday = season.start + Duration::weeks(i64::from(week - 1));
-                    SeasonWeekItem {
-                        week,
-                        monday: monday.to_string(),
-                        featured: seasons::featured(catalogue, season.number, week)
-                            .map(|id| game_ref(catalogue, &id)),
-                        current: monday <= today && today < monday + Duration::weeks(1),
-                    }
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    let next_start = catalogue
-        .seasons
-        .last()
-        .map(seasons::end)
-        .filter(|end| *end > today)
-        .unwrap_or_else(|| next_monday(today));
-    SeasonView {
-        number: now.as_ref().map(|now| now.number),
-        phase: now.as_ref().map(|now| now.phase),
-        week: now.as_ref().map_or(0, |now| now.week),
-        weeks: WEEKS,
-        days: now.as_ref().map_or(0, |now| now.days),
-        schedule,
-        seasons: catalogue
-            .seasons
-            .iter()
-            .map(|season| SeasonItem {
-                number: season.number,
-                start: season.start.to_string(),
-                end: seasons::end(season).to_string(),
-                phase: phase_of(season),
-            })
-            .collect(),
-        next_start: next_start.to_string(),
-    }
-}
-
 // The overview
 
 #[derive(Debug, Serialize)]
@@ -359,7 +235,6 @@ struct Overview {
     slots_used: i64,
     slots: u16,
     sleep: SleepView,
-    season: SeasonView,
     games: Vec<GameItem>,
     config: ConfigSummary,
 }
@@ -408,7 +283,6 @@ async fn overview(
             }
         })
         .collect();
-    let today = seasons::today(&mut *state.db.acquire().await?).await?;
     let draft = versions::draft(&state.db).await?.is_some();
     let peak_today = feed::peak_today(&state.db)
         .await?
@@ -422,7 +296,6 @@ async fn overview(
         slots_used,
         slots: state.realms.network_max_running,
         sleep: settings::view(&state.db).await?,
-        season: season_view(&catalogue, today),
         games,
         config: ConfigSummary {
             version: version.number,
@@ -763,43 +636,4 @@ async fn restore(
     let number = version_number(&number)?;
     let version = versions::restore(&state, &actor(&session), number, &request.note).await?;
     Ok(Json(version_view(version)))
-}
-
-#[cfg(test)]
-mod tests {
-    use time::Month;
-
-    use super::*;
-
-    fn day(month: Month, day: u8) -> Date {
-        Date::from_calendar_date(2026, month, day).unwrap()
-    }
-
-    #[test]
-    fn the_season_shows_its_six_weeks_and_where_the_next_may_begin() {
-        let catalogue = Catalogue::default();
-        // season 1 begins on Monday 7 December 2026
-        let view = season_view(&catalogue, day(Month::December, 16));
-        assert_eq!((view.number, view.week), (Some(1), 2));
-        assert_eq!(view.schedule.len(), 6);
-        assert!(view.schedule[1].current);
-        assert_eq!(
-            view.schedule[0].featured.as_ref().unwrap().id,
-            catalogue.games[0].id
-        );
-        assert_eq!(view.next_start, "2027-01-18");
-        // before it, it is to come; without any, the next Monday
-        let before = season_view(&catalogue, day(Month::December, 3));
-        assert_eq!(before.phase, Some(SeasonPhase::Upcoming));
-        assert!(before.schedule.iter().all(|week| !week.current));
-        let none = season_view(
-            &Catalogue {
-                seasons: Vec::new(),
-                ..catalogue
-            },
-            day(Month::December, 3),
-        );
-        assert!(none.schedule.is_empty());
-        assert_eq!(none.next_start, "2026-12-07");
-    }
 }

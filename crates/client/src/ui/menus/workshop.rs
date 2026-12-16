@@ -3,7 +3,7 @@
 //! what each costs or how it is earned, those the player owns and those it wears. A cosmetic
 //! chosen in the list is tried on the mannequin, a model in the player's skin that turns in its
 //! picture, before it is bought; its button buys it for its shards, wears it or takes it off.
-//! The shards and the Style level (one a cosmetic owned) are at the top.
+//! The shards are at the top.
 //!
 //! `/workshop` opens it, which the host of the Workshop in the lobby does too; the buttons run
 //! `/workshop buy <id>`, `equip <id>` and `unequip <kind>`, and the server's answer shows the
@@ -28,9 +28,7 @@ use bevy::{
     ui_widgets::{observe, Activate},
 };
 use rand::Rng;
-use rustcraft_protocol::cosmetics::{
-    cosmetic_of, style_level, Cosmetic, CosmeticKind, Unlock, COSMETICS,
-};
+use rustcraft_protocol::cosmetics::{cosmetic_of, Cosmetic, CosmeticKind, Unlock, COSMETICS};
 use shared::messages::WorkshopScreenView;
 use shared::players::PLAYER_HEIGHT;
 
@@ -44,7 +42,7 @@ use crate::state::{GameState, KeyMap};
 use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
 use crate::ui::hud::chat::ChatOpensOver;
 use crate::ui::hud::hotbar::{screen_key_index, screen_key_label};
-use crate::ui::hud::round_intro::{EMBER, FROST, GOLD};
+use crate::ui::hud::round_intro::{EMBER, GOLD};
 use crate::ui::hud::waiting_room::with_escape;
 use crate::ui::hud::waiting_room::{with_key, WaitingRoomCommand};
 use crate::ui::hud::{UIMode, UiDialog};
@@ -198,14 +196,6 @@ pub fn unlock_line(cosmetic: &Cosmetic) -> String {
     match cosmetic.unlock {
         Unlock::Shards(price) => trf("workshop.price", &[("price", &price)]),
         Unlock::Level(level) => trf("workshop.unlock.level", &[("level", &level)]),
-        Unlock::Trophy(trophy) => trf(
-            "workshop.unlock.trophy",
-            &[("trophy", &tr(&format!("trophy.{trophy}")))],
-        ),
-        Unlock::Season { season, tier } => trf(
-            "workshop.unlock.season",
-            &[("season", &season), ("tier", &tier)],
-        ),
     }
 }
 
@@ -474,7 +464,7 @@ fn text(content: impl Into<String>, size: f32, color: Color, font: &Handle<Font>
     )
 }
 
-/// The title, the shards and the Style level.
+/// The title and the shards.
 fn fill_header(
     commands: &mut Commands,
     header: Entity,
@@ -482,39 +472,18 @@ fn fill_header(
     font: &Handle<Font>,
 ) {
     commands.entity(header).despawn_related::<Children>();
-    let style = style_level(view.owned.len());
     commands.spawn((
         text(tr(WORKSHOP_TITLE), theme::font_xl(), EMBER, font),
         ChildOf(header),
     ));
     commands.spawn((
-        Node {
-            column_gap: px(theme::space_l()),
-            align_items: AlignItems::Baseline,
-            ..default()
-        },
+        text(
+            trf("workshop.shards", &[("shards", &view.shards)]),
+            theme::font_l(),
+            GOLD,
+            font,
+        ),
         ChildOf(header),
-        children![
-            text(
-                trf("workshop.shards", &[("shards", &view.shards)]),
-                theme::font_l(),
-                GOLD,
-                font
-            ),
-            text(
-                trf(
-                    "workshop.style",
-                    &[
-                        ("level", &style),
-                        ("owned", &view.owned.len()),
-                        ("total", &COSMETICS.len())
-                    ]
-                ),
-                theme::font_m(),
-                FROST,
-                font
-            ),
-        ],
     ));
 }
 
@@ -923,7 +892,6 @@ mod tests {
             assert_eq!(line("trail_ash"), (true, false, "Owned".to_string()));
             assert_eq!(line("trail_embers").2, "150 shards");
             assert_eq!(line("title_legend").2, "Earned at level 25");
-            assert_eq!(line("aura_crowned").2, "Earned with the trophy Crowned");
             assert_eq!(
                 command("workshop buy x".into()),
                 command("workshop buy x".into())

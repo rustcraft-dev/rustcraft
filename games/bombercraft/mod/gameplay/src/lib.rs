@@ -1091,8 +1091,8 @@ impl Game for Bombercraft {
         })
     }
 
-    /// For the trophies and the challenges of the hub: the kills, the crates and the power-ups,
-    /// and the waves cleared in the arcade.
+    /// The kills, the crates and the power-ups, and the waves cleared in the arcade, kept by the
+    /// hub with the results.
     fn stats(&self, _: &Ctx, standing: &Standing) -> Vec<(String, i64)> {
         let Some(sapper) = self.sappers.iter().find(|s| s.player == standing.player) else {
             return Vec::new();

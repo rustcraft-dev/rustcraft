@@ -644,7 +644,7 @@ impl Game for Replica {
         })
     }
 
-    /// The perfect copies, for the trophies and the challenges of the hub.
+    /// The perfect copies, kept by the hub with the results.
     fn stats(&self, _: &Ctx, standing: &Standing) -> Vec<(String, i64)> {
         let builder = self.builders.iter().find(|b| b.player == standing.player);
         let perfect = builder.map_or(0, |builder| builder.perfect);

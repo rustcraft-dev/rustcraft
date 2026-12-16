@@ -842,7 +842,7 @@ impl Game for Hunt {
         })
     }
 
-    /// The shards caught and the best combo, for the trophies and the challenges of the hub.
+    /// The shards caught and the best combo, kept by the hub with the results.
     fn stats(&self, _: &Ctx, standing: &Standing) -> Vec<(String, i64)> {
         let Some(hunter) = self.hunters.iter().find(|h| h.player == standing.player) else {
             return Vec::new();

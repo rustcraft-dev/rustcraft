@@ -7,15 +7,13 @@
 //! for that game (`network::queue`), once at a time: the hub's answer (`queue_result`) tells it
 //! how it went, and a placed player is sent by the host. The host of each islet, a villager,
 //! shows the card of its mode on a right click (`use_mob`); the host of Game Night starts one for
-//! the group of whoever talks to it (`network::start_night`); the Herald of the board opens the
-//! profile on the daily challenges, the Artisan of the Workshop its screen, its cosmetics to try
+//! the group of whoever talks to it (`network::start_night`); the Artisan of the Workshop opens its
+//! screen, its cosmetics to try
 //! and buy (`network::open_screen`), and the Archivist of the Hall of Records the Carnet des
 //! rivalités of the profile; the statues of the Hall stand on its plinths (`network::set_hall`).
 //! The lobby knows its hosts by their mob, pins each where it stands, so that it never walks off
 //! nor is pushed and only turns to the players near (`mobs::pin`), and marks each as something
-//! to use (`scenery::set_mob_interactable`). The featured mode of the week of the season running
-//! (`network::season`), whose rounds give double experience, is told to every arrival, by the
-//! board, and on its own card.
+//! to use (`scenery::set_mob_interactable`).
 //!
 //! The jump pads launch whoever steps on them, from their centre, to the island they show
 //! (`common::pads`): the lobby steers the flight, putting back on its way a player its keys pushed
@@ -51,8 +49,6 @@ const GAMES_TICKS: u64 = 200;
 /// The ticks after which the name of the place a player is near is shown again (the action bar
 /// fades after 3 s).
 const HINT_TICKS: u64 = 50;
-/// The line of the board of the Heart while a season runs: its featured mode.
-const BOARD_SEASON: &str = "lobby.place.board_season";
 /// The ticks between two checks of the hosts, and of the crystal where it could not be laid.
 const CARE_TICKS: u64 = 40;
 /// The ticks a card of a mode stays, and how far from its host a player may walk before it goes.
@@ -115,20 +111,6 @@ fn card_rule(game: &str) -> (&'static str, &'static str) {
         "redline" => ("dagger", "redline.intro.targets"),
         _ => ("iron_sword", "arena.intro.knock"),
     }
-}
-
-/// The featured mode of the week on a card: its rounds give double experience.
-fn featured_rule() -> IntroRule {
-    IntroRule {
-        icon: "gold_ingot".to_string(),
-        text: "lobby.card.featured".to_string(),
-    }
-}
-
-/// The line of the board of the Heart: the featured mode of the season running; none when no
-/// season runs.
-fn board_line(season: Option<&network::SeasonWeek>) -> Option<rustcraft_modapi::LangText> {
-    season.map(|season| lang(BOARD_SEASON, &[&format!("{}.name", season.featured)]))
 }
 
 /// What the lobby knows of a player.
@@ -397,8 +379,6 @@ enum Host {
     Workshop,
     /// Opens the Carnet des rivalités of the Hall of Records.
     Hall,
-    /// Opens the profile on the daily challenges.
-    Board,
 }
 
 impl Host {
@@ -412,7 +392,6 @@ impl Host {
             Host::Night => (lang("lobby.prompt.night", &[]), 0xFFD84A),
             Host::Workshop => (lang("lobby.prompt.workshop", &[]), GOLD),
             Host::Hall => (lang("lobby.prompt.hall", &[]), GOLD),
-            Host::Board => (lang("lobby.prompt.board", &[]), GOLD),
         }
     }
 }
@@ -431,7 +410,6 @@ fn hosts() -> Vec<(MobKind, Host, [f32; 3])> {
             common::WORKSHOP_HOST,
         ),
         (common::HALL_HOST_KIND, Host::Hall, common::HALL_HOST),
-        (common::BOARD_HOST_KIND, Host::Board, common::BOARD_HOST),
     ] {
         hosts.push((mob(kind), host, at));
     }
@@ -666,13 +644,9 @@ impl Lobby {
     /// `HINT_TICKS`.
     fn hint(&mut self, player: PlayerId, feet: [f32; 3], now: u64) {
         let visitor = self.visitors.entry(player).or_default();
-        let board = board_line(network::season().as_ref());
         let near = common::islet_near(feet).map(|islet| islet.game);
         let key = match (near, common::place_near(feet)) {
             (Some(game), _) => format!("lobby.portal.{game}"),
-            // the board announces the featured mode of the week (its key marks the board's
-            // line)
-            (None, Some(Place::Board)) if board.is_some() => BOARD_SEASON.to_string(),
             (None, Some(place)) => place.key().to_string(),
             (None, None) => {
                 visitor.hint = None;
@@ -687,10 +661,7 @@ impl Lobby {
             None => true,
         };
         if stale {
-            match board.filter(|_| key == BOARD_SEASON) {
-                Some(line) => client::action_bar_lang(player, &line),
-                None => client::action_bar(player, &key),
-            }
+            client::action_bar(player, &key);
             visitor.hint = Some((key, now));
         }
     }
@@ -951,15 +922,7 @@ impl Lobby {
                     icon: "light_blue_wool".to_string(),
                     text: format!("lobby.card.{}.six", islet.game),
                 },
-            ]
-            .into_iter()
-            // and the featured mode of the season, when it is this one
-            .chain(
-                network::season()
-                    .filter(|season| season.featured == islet.game)
-                    .map(|_| featured_rule()),
-            )
-            .collect(),
+            ],
             countdown: None,
         };
         client::set_round_intro(player, Some(&card));
@@ -1033,19 +996,6 @@ impl Gameplay for Lobby {
         players::set_health(player, 20);
         players::set_hunger(player, 20);
         client::show_title(player, "lobby.welcome", "lobby.welcome_hint");
-        if let Some(season) = network::season() {
-            players::tell_lang(
-                player,
-                &lang(
-                    "lobby.featured",
-                    &[
-                        &format!("{}.name", season.featured),
-                        &season.number.to_string(),
-                        &season.week.to_string(),
-                    ],
-                ),
-            );
-        }
         let profile = match network::profile(player) {
             Ok(()) => None,
             // off the network, or a player with no account: nothing will come
@@ -1147,7 +1097,6 @@ impl Gameplay for Lobby {
             },
             Host::Workshop => open_screen(player, "workshop", "lobby.workshop.offline"),
             Host::Hall => open_screen(player, "rivals", "lobby.hall.offline"),
-            Host::Board => open_screen(player, "profile", "lobby.board.offline"),
         }
     }
 

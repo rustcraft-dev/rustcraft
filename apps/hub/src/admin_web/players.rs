@@ -29,7 +29,7 @@ use crate::{
     live::Topic,
     network::{
         moderation::{self, AccountRef, MuteItem, ReportItem, Reports, Sanction, WarningItem},
-        progression, workshop,
+        workshop,
     },
     presence::{self, ModeTotals, Present},
     routes::ApiJson,
@@ -537,8 +537,6 @@ struct Profile {
     wins: u32,
     nights_played: u32,
     nights_won: u32,
-    /// The ids of the trophies it unlocked.
-    trophies: Vec<String>,
     /// The ids of the cosmetics it owns, bought or earned.
     cosmetics: Vec<String>,
     /// What it wears.
@@ -629,11 +627,6 @@ async fn profile(db: &PgPool, account: Uuid) -> Result<Profile, AppError> {
     let xp = u64::try_from(xp).unwrap_or(0);
     let count = |n: i32| u32::try_from(n).unwrap_or(0);
     let mut conn = db.acquire().await?;
-    let mut trophies: Vec<String> = progression::unlocked(&mut conn, account)
-        .await?
-        .into_iter()
-        .collect();
-    trophies.sort();
     let cosmetics = workshop::owned_by(&mut conn, account, xp).await?;
     let looks = workshop::looks(&mut conn, &[account])
         .await?
@@ -656,7 +649,6 @@ async fn profile(db: &PgPool, account: Uuid) -> Result<Profile, AppError> {
         wins: count(wins),
         nights_played: count(nights_played),
         nights_won: count(nights_won),
-        trophies,
         cosmetics,
         looks,
         party: party

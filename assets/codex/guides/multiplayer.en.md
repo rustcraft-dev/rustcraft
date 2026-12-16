@@ -76,7 +76,7 @@ The **Official server**, at the top of the *Servers* tab, is the public server o
 
 **Game Night.** The leader right-clicks the host of the stage by the spawn, or types */night*: five games for the group, a vote for the next one after each, then a finale between the first two. The winner wears a crown for a week.
 
-**Your profile.** Press **J**, or type */profile*: your level, your shards, the daily challenges, the duo challenge of the week, the trophies and your records.
+**Your profile.** Press **J**, or type */profile*: your level, your shards and your records.
 
 **AI players.** When few people are online, players controlled by AI may fill the games and liven up Le Brasier. They earn no reward and appear in no ranking; your own rewards do not change.
 

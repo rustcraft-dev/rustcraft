@@ -1,4 +1,4 @@
-//! The games of the official network and its seasons. The hub
+//! The games of the official network. The hub
 //! keeps them in its database, versioned (`super::versions`); `network.toml`
 //! (`--network-config`), or the built-in `network.example.toml`, is only the first version. The
 //! one in use is a [`LiveCatalogue`], which a publication replaces without a restart.
@@ -10,8 +10,7 @@ use std::{
 
 use anyhow::{bail, Context};
 use rustcraft_protocol::api::{is_game_id, GameResult};
-use serde::{de::Error as _, Deserialize, Deserializer, Serialize, Serializer};
-use time::{Date, Month, Weekday};
+use serde::{de::IgnoredAny, Deserialize, Serialize};
 
 /// The most players a game may take.
 pub const MAX_PLAYERS: u32 = 64;
@@ -51,8 +50,8 @@ fn enabled() -> bool {
 pub struct Game {
     pub id: String,
     pub name: String,
-    /// Whether the queue takes players to it, and the Game Nights and the poster of the seasons
-    /// may choose it: its kill switch. Its instances running when it is turned off end their
+    /// Whether the queue takes players to it, and the Game Nights may choose it: its kill
+    /// switch. Its instances running when it is turned off end their
     /// rounds as usual.
     #[serde(default = "enabled")]
     pub enabled: bool,
@@ -90,57 +89,32 @@ impl Game {
     }
 }
 
-/// The games of the network, by id, and its seasons, in their order.
+/// The games of the network, by id, in their order.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+#[serde(from = "CatalogueFile")]
 pub struct Catalogue {
     pub games: Vec<Game>,
-    #[serde(default)]
-    pub seasons: Vec<Season>,
 }
 
-/// A season of the network (`super::seasons`): its number, from 1, and its first day, a Monday,
-/// written `"2026-12-07"`; it lasts `rustcraft_protocol::season::WEEKS` weeks.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+/// A catalogue as it is written, with what the versions published before had and the hub no
+/// longer reads: their seasons (`[[seasons]]`), which were removed. They are read and dropped, so
+/// that every version kept in the database still parses.
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Season {
-    pub number: u32,
-    #[serde(deserialize_with = "day", serialize_with = "write_day")]
-    pub start: Date,
+struct CatalogueFile {
+    games: Vec<Game>,
+    #[serde(default, rename = "seasons")]
+    _seasons: IgnoredAny,
 }
 
-/// A day written `YYYY-MM-DD`.
-fn day<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Date, D::Error> {
-    let text = String::deserialize(deserializer)?;
-    parse_day(&text)
-        .ok_or_else(|| D::Error::custom(format!("`{text}` is not a day written YYYY-MM-DD")))
-}
-
-/// A day written `YYYY-MM-DD`.
-pub fn parse_day(text: &str) -> Option<Date> {
-    let parts: Vec<&str> = text.split('-').collect();
-    match parts[..] {
-        [year, month, day] if year.len() == 4 => year
-            .parse()
-            .ok()
-            .zip(
-                month
-                    .parse::<u8>()
-                    .ok()
-                    .and_then(|m| Month::try_from(m).ok()),
-            )
-            .zip(day.parse().ok())
-            .and_then(|((year, month), day)| Date::from_calendar_date(year, month, day).ok()),
-        _ => None,
+impl From<CatalogueFile> for Catalogue {
+    fn from(file: CatalogueFile) -> Self {
+        Self { games: file.games }
     }
 }
 
-fn write_day<S: Serializer>(date: &Date, serializer: S) -> Result<S::Ok, S::Error> {
-    serializer.collect_str(date)
-}
-
 /// What is wrong with a field of a catalogue: `field` names it as the admin's forms do,
-/// `games[2].max_players`, `seasons[0].start`, or is empty for the whole.
+/// `games[2].max_players`, or is empty for the whole.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Problem {
     pub field: String,
@@ -184,7 +158,7 @@ impl Catalogue {
     }
 
     /// What is wrong with it, field by field: the ids, names and players of the games, their
-    /// rewards and the seasons (each on a Monday, after the one before).
+    /// rewards.
     pub fn problems(&self) -> Vec<Problem> {
         let mut problems = Vec::new();
         for (index, game) in self.games.iter().enumerate() {
@@ -262,49 +236,6 @@ impl Catalogue {
                 ));
             }
         }
-        // the seasons follow one another, never at once
-        for (index, season) in self.seasons.iter().enumerate() {
-            let field = |name: &str| format!("seasons[{index}].{name}");
-            if season.number == 0 {
-                problems.push(Problem::new(
-                    field("number"),
-                    "the seasons are numbered from 1",
-                ));
-            }
-            if season.start.weekday() != Weekday::Monday {
-                problems.push(Problem::new(
-                    field("start"),
-                    format!(
-                        "a season begins on a Monday, and {} is a {}",
-                        season.start,
-                        season.start.weekday()
-                    ),
-                ));
-            }
-            let Some(before) = index.checked_sub(1).map(|i| &self.seasons[i]) else {
-                continue;
-            };
-            if season.number <= before.number {
-                problems.push(Problem::new(
-                    field("number"),
-                    format!(
-                        "the season {} comes after the season {}: their numbers must grow",
-                        season.number, before.number
-                    ),
-                ));
-            }
-            if season.start < super::seasons::end(before) {
-                problems.push(Problem::new(
-                    field("start"),
-                    format!(
-                        "the season {} begins before the season {} ends ({})",
-                        season.number,
-                        before.number,
-                        super::seasons::end(before)
-                    ),
-                ));
-            }
-        }
         problems
     }
 
@@ -351,7 +282,7 @@ impl LiveCatalogue {
         }
     }
 
-    /// The catalogue, to change before the hub serves (the tests' seasons, `--network-config`).
+    /// The catalogue, to change before the hub serves (the tests, `--network-config`).
     pub fn edit(&mut self) -> &mut Catalogue {
         let live = self.0.get_mut().unwrap_or_else(|e| e.into_inner());
         Arc::make_mut(&mut live.1)
@@ -460,5 +391,27 @@ mod tests {
             "[[games]]\nid = \"a\"\nname = \"A\"\nmin_players = 1\nmax_players = 2\nbonus = 3\n"
         )
         .is_err());
+    }
+
+    /// The versions published before the seasons were removed are kept in the database with
+    /// their `[[seasons]]`: they must still parse, and lose their seasons when written again.
+    #[test]
+    fn a_version_with_the_seasons_of_old_still_parses() {
+        let game = "[[games]]\nid = \"floor\"\nname = \"N\"\nmin_players = 1\nmax_players = 2\n";
+        let old = format!(
+            "{game}\n[[seasons]]\nnumber = 1\nstart = \"2026-12-07\"\n\n[[seasons]]\nnumber = 2\nstart = \"2027-01-18\"\n"
+        );
+        let catalogue = Catalogue::parse(&old).unwrap();
+        assert_eq!(catalogue, Catalogue::parse(game).unwrap());
+        assert!(!catalogue.to_toml().contains("seasons"));
+        // as the web admin sends a draft, in JSON
+        let json = serde_json::json!({
+            "games": [{"id": "floor", "name": "N", "min_players": 1, "max_players": 2}],
+            "seasons": [{"number": 1, "start": "2026-12-07"}],
+        });
+        let draft: Catalogue = serde_json::from_value(json).unwrap();
+        assert_eq!(draft, catalogue);
+        // what else is unknown is still refused
+        assert!(Catalogue::parse(&format!("{game}\n[[contests]]\nnumber = 1\n")).is_err());
     }
 }

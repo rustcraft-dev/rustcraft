@@ -12,8 +12,8 @@ use sha2::{Digest, Sha256};
 use sqlx::{types::Json, PgPool};
 use uuid::Uuid;
 
-use super::progression::{self, TROPHIES};
-use super::{hall, seasons, workshop, Catalogue};
+use super::progression;
+use super::{hall, workshop, Catalogue};
 use crate::{error::AppError, feed, AppState};
 
 /// Records the phase of the game instance `realm`, its players and the most its round takes now
@@ -208,7 +208,7 @@ pub async fn report(
             progress: None,
         });
     }
-    // the experience, the challenges and the trophies, once the round is counted in the records
+    // the experience, once the round is counted in the records
     let counted: Vec<&GameResult> = results
         .iter()
         .filter(|result| known.contains(&result.account))
@@ -226,23 +226,9 @@ pub async fn report(
         let data = serde_json::json!({ "game": game, "account": holder, "name": name });
         feed::push(&mut tx, "record", &text, data).await?;
     }
-    let games = super::catalogue_ids(state);
-    let season = seasons::on(&state.realms.games.get(), seasons::today(&mut tx).await?);
-    let mut gains =
-        progression::credit_round(&mut tx, &games, season.as_ref(), game, run, &counted).await?;
+    let mut gains = progression::credit_round(&mut tx, run, &counted).await?;
     for credit in &mut credited {
-        let Some(gain) = gains.remove(&credit.account) else {
-            continue;
-        };
-        if gain.shards > 0 {
-            sqlx::query("UPDATE network_profiles SET coins = coins + $2 WHERE account_id = $1")
-                .bind(credit.account)
-                .bind(i64::from(gain.shards))
-                .execute(&mut *tx)
-                .await?;
-            credit.coins += gain.shards;
-        }
-        credit.progress = Some(gain.progress);
+        credit.progress = gains.remove(&credit.account);
     }
     tx.commit().await?;
     Ok(ResultsResponse { credited })
@@ -301,8 +287,7 @@ fn stat_name_is_valid(name: &str) -> bool {
 type StatsRow = (String, i32, i32, Option<i64>, Option<i64>);
 
 /// The coins, wins, records and progression of `account` on the network of `catalogue`: its
-/// experience, its trophies, its challenges, its crown and its season. All zero before its first
-/// round, but for the trophies to unlock, the challenges of the day and the season.
+/// experience and its crown. All zero before its first round.
 pub async fn profile(
     db: &PgPool,
     catalogue: &Catalogue,
@@ -311,14 +296,6 @@ pub async fn profile(
     let games: Vec<String> = catalogue.games.iter().map(|game| game.id.clone()).collect();
     let games = &games[..];
     let mut conn = db.acquire().await?;
-    let season = seasons::standing(&mut conn, catalogue, account).await?;
-    let unlocked = progression::unlocked(&mut conn, account).await?;
-    let trophies = TROPHIES
-        .iter()
-        .filter(|trophy| trophy.shown(games))
-        .map(|trophy| trophy.view(unlocked.contains(trophy.id)))
-        .collect();
-    let challenges = progression::challenges(&mut conn, games, account).await?;
     let crown: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM network_crowns WHERE account_id = $1 AND expires_at > now())",
     )
@@ -338,11 +315,8 @@ pub async fn profile(
     .await?;
     let Some((coins, played, wins, xp)) = totals else {
         return Ok(NetworkProfile {
-            trophies,
-            challenges,
             crown,
             looks,
-            season,
             ..NetworkProfile::default()
         });
     };
@@ -375,13 +349,10 @@ pub async fn profile(
             })
             .collect(),
         xp: u64::try_from(xp).unwrap_or(0),
-        trophies,
-        challenges,
         crown,
         cosmetics,
         looks,
         rivals,
-        season,
     })
 }
 

@@ -7,7 +7,7 @@
 //! stopped instance's row is started again rather than a new one made. An admin may wake the
 //! lobby ([`wake_lobby`]).
 //!
-//! Its games and seasons are its configuration ([`Catalogue`]), kept in the
+//! Its games are its configuration ([`Catalogue`]), kept in the
 //! database in versions ([`versions`]) that the admins publish while the hub runs.
 //!
 //! The servers of the network ask the hub, with their realm token, for a place in a game
@@ -26,7 +26,6 @@ pub mod parties;
 pub mod profiles;
 pub mod progression;
 mod routes;
-pub mod seasons;
 pub mod settings;
 pub mod versions;
 pub mod waits;
@@ -47,7 +46,7 @@ use crate::{
     AppState,
 };
 
-pub use catalogue::{Catalogue, Game, LiveCatalogue, Problem, Rewards, Season};
+pub use catalogue::{Catalogue, Game, LiveCatalogue, Problem, Rewards};
 pub use routes::routes;
 
 /// The hub's admins, active ones only: the operators of every realm of the network.

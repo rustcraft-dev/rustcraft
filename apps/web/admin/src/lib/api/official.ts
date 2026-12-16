@@ -1,5 +1,5 @@
 // The Official server page's own calls: its instances (GET /v1/admin/network), the lobby, when
-// the network sleeps, the season, the games and the versioned configuration of the network (GET /v1/admin/network/*).
+// the network sleeps, the games and the versioned configuration of the network (GET /v1/admin/network/*).
 
 import { request } from './client.ts';
 import type { RealmState } from './realms.ts';
@@ -22,7 +22,6 @@ export interface InstanceItem {
 }
 
 export type LobbyCardState = 'asleep' | 'starting' | 'open' | 'stopping' | 'failed';
-export type SeasonPhase = 'upcoming' | 'running' | 'over';
 
 export interface Rewards {
 	participation?: number;
@@ -52,16 +51,9 @@ export interface GameConfig {
 	rewards: Rewards;
 }
 
-export interface SeasonConfig {
-	number: number;
-	/** Its first Monday, YYYY-MM-DD. */
-	start: string;
-}
-
 /** The configuration of the network, as `network.toml` writes it. */
 export interface NetworkConfig {
 	games: GameConfig[];
-	seasons: SeasonConfig[];
 }
 
 export interface GameItem extends GameConfig {
@@ -125,21 +117,6 @@ export interface NetworkOverview {
 	slots_used: number;
 	slots: number;
 	sleep: SleepView;
-	season: {
-		number: number | null;
-		phase: SeasonPhase | null;
-		week: number;
-		weeks: number;
-		days: number;
-		schedule: {
-			week: number;
-			monday: string;
-			featured: { id: string; name: string } | null;
-			current: boolean;
-		}[];
-		seasons: { number: number; start: string; end: string; phase: SeasonPhase }[];
-		next_start: string;
-	};
 	games: GameItem[];
 	config: { version: number; author: string; note: string; published_at: number; draft: boolean };
 }

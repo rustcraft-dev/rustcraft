@@ -172,8 +172,7 @@ pub fn announce_system(
 }
 
 /// Applies the last members the hub sent, and dismisses the connected players that are no
-/// longer let in; the mods get the week of the season of the config,
-/// [`announce_system`] its announcements, and the players their warnings, which the hub is then
+/// longer let in; [`announce_system`] gets its announcements, and the players their warnings, which the hub is then
 /// told were shown. A hub that does not know the world any more stops the server: it saves, then
 /// exits, and the hub starts it again, with a new token, if it must.
 pub fn realm_system(
@@ -186,7 +185,6 @@ pub fn realm_system(
     world_map: Res<ServerWorldMap>,
     mut save: MessageWriter<SaveRequestEvent>,
     mut exit: MessageWriter<AppExit>,
-    mods: Option<Res<crate::mods::Mods>>,
 ) {
     let answers: Vec<_> = events
         .answers
@@ -226,9 +224,6 @@ pub fn realm_system(
         return;
     };
     permissions.follow(&config);
-    if let Some(mods) = &mods {
-        mods.set_season(config.season.clone());
-    }
     let warned = match notices {
         Some(mut notices) => {
             notices.announcements = config.announcements.clone();

@@ -367,8 +367,7 @@ fn snapshot_the_workshop() {
 
 /// The Hall of Records of the hub: the statues of the record holders on their plinths and the
 /// crowned at the end of the aisle, seen from its entrance, then the Carnet des rivalités its
-/// Archivist opens; then the card of the featured mode of the season, the
-/// season's track in the profile and a round's results that climb it. The lobby runs off the network here: the statues and the profile are given
+/// Archivist opens. The lobby runs off the network here: the statues and the profile are given
 /// to the client as the server would send them. Saved with `UI_SNAPSHOTS=1`, as `hall_*`.
 #[test]
 #[ignore = "pictures for a human: UI_SNAPSHOTS=1 cargo test -p client --release e2e::hub -- --ignored"]
@@ -469,58 +468,4 @@ fn snapshot_the_hall() {
     h.snapshot("hall_rivals");
     h.press(KeyCode::Escape);
     h.frames(10);
-
-    // the card of the featured mode of the season, as its host shows it, by the board of the
-    // Heart (a lobby off the network has no season: the card is the one it would send); its
-    // rounds give double experience
-    h.command("/tp 9.5 65 15.5");
-    h.frames(60);
-    let world = h.world_mut();
-    let mut cameras = world.query::<&mut CameraController>();
-    let mut camera = cameras.single_mut(world).unwrap();
-    camera.angle_x = -FRAC_PI_2;
-    camera.angle_y = 0.05;
-    let rule = |icon: &str, text: &str| shared::messages::IntroRuleView {
-        icon: icon.into(),
-        text: text.into(),
-    };
-    h.world_mut()
-        .insert_resource(crate::ui::hud::round_intro::RoundIntro(Some(
-            shared::messages::RoundIntroView {
-                title: "arena.name".into(),
-                goal: "arena.intro.goal".into(),
-                rules: vec![
-                    rule("iron_sword", "arena.intro.knock"),
-                    rule("orange_wool", "lobby.card.arena.two"),
-                    rule("light_blue_wool", "lobby.card.arena.six"),
-                    rule("gold_ingot", "lobby.card.featured"),
-                ],
-                countdown: None,
-            },
-        )));
-    h.wait_for(&L::text("On the poster: double experience"), SERVER);
-    h.frames(30);
-    h.snapshot("season_card");
-    h.world_mut()
-        .insert_resource(crate::ui::hud::round_intro::RoundIntro(None));
-
-    // the track of the season, a tab of the profile
-    h.world_mut()
-        .insert_resource(Profile(Some(crate::ui::menus::profile::tests::profile())));
-    h.wait_for(&L::text("Season"), SERVER);
-    h.click(&L::text("Season"));
-    h.wait_for(&L::text("Tier 12 / 30"), SERVER);
-    h.frames(30);
-    h.snapshot("season_track");
-    h.press(KeyCode::Escape);
-    h.frames(10);
-
-    // the results of a round of the featured mode: its experience doubled, the tier of the track
-    h.world_mut()
-        .insert_resource(crate::ui::menus::round_results::RoundResults(Some(
-            crate::ui::menus::round_results::tests::with_season(),
-        )));
-    h.wait_for(&L::text("Season 1 · Tier 5 / 30"), SERVER);
-    h.frames(30);
-    h.snapshot("season_results");
 }

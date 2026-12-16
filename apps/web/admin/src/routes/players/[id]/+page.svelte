@@ -672,9 +672,7 @@
 										.map(([kind, id]) => `${kind}: ${id}`)
 										.join(', ')}</span
 								>{/if}. Owns {plural(profile.cosmetics.length, 'cosmetic')}{#if profile.cosmetics.length > 0}
-								(<span class="ids">{profile.cosmetics.join(', ')}</span>){/if},
-							{#if profile.trophies.length === 0}no trophy yet{:else}{plural(profile.trophies.length, 'trophy', 'trophies')}
-								(<span class="ids">{profile.trophies.join(', ')}</span>){/if}.
+								(<span class="ids">{profile.cosmetics.join(', ')}</span>){/if}.
 							{#if profile.party.length === 0}Not in a group right now.{:else}In a group with
 								{#each profile.party.filter((member) => member.id !== account?.id) as member, index (member.id)}{#if index > 0},
 									{/if}<a href={resolve('/players/[id]', { id: member.id })}>{member.username}</a

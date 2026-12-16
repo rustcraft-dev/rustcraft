@@ -463,8 +463,8 @@ impl Game for Overload {
         }
     }
 
-    /// The crystals grabbed, the overcharged ones, the best chain and the level reached, for the
-    /// trophies and the challenges of the hub.
+    /// The crystals grabbed, the overcharged ones, the best chain and the level reached, kept by
+    /// the hub with the results.
     fn stats(&self, _: &Ctx, standing: &Standing) -> Vec<(String, i64)> {
         let Some(seat) = self
             .seats

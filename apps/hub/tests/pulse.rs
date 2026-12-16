@@ -157,8 +157,7 @@ async fn the_status_wakes_nothing_and_only_the_site_reads_it_from_a_page() {
         status["network"],
         json!({"lobby": "asleep", "players": 0, "games": 0})
     );
-    // the test hub has no season, and the status says nothing else than these
-    assert_eq!(status["season"], Value::Null);
+    // the status says nothing else than these
     let mut keys: Vec<&str> = status
         .as_object()
         .unwrap()
@@ -166,7 +165,7 @@ async fn the_status_wakes_nothing_and_only_the_site_reads_it_from_a_page() {
         .map(String::as_str)
         .collect();
     keys.sort();
-    assert_eq!(keys, ["network", "season", "version"]);
+    assert_eq!(keys, ["network", "version"]);
     // the protocol the launcher matches a build to, as the build prints it
     let protocol = &status["version"]["protocol"];
     assert_eq!(protocol["id"], rustcraft_protocol::PROTOCOL_ID);

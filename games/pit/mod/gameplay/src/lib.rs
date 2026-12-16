@@ -996,8 +996,8 @@ impl Game for Pit {
         })
     }
 
-    /// The glass shattered, the best combo and the targets crushed, for the trophies and the
-    /// challenges of the hub.
+    /// The glass shattered, the best combo and the targets crushed, kept by the hub with
+    /// the results.
     fn stats(&self, _: &Ctx, standing: &Standing) -> Vec<(String, i64)> {
         let Some(plunger) = self.divers.iter().find(|p| p.player == standing.player) else {
             return Vec::new();

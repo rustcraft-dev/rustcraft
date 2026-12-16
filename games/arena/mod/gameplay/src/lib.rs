@@ -939,8 +939,8 @@ impl Game for Cages {
         })
     }
 
-    /// The players the player put out and the rounds its side won, for the trophies and the
-    /// challenges of the hub.
+    /// The players the player put out and the rounds its side won, kept by the hub with
+    /// the results.
     fn stats(&self, _: &Ctx, standing: &Standing) -> Vec<(String, i64)> {
         let Some(fighter) = self.index_of(standing.player).map(|i| &self.fighters[i]) else {
             return Vec::new();

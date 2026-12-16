@@ -733,22 +733,15 @@ async fn apply(
         .execute(&mut **tx)
         .await?;
     }
-    // the experience of the night, and its trophies, told to each of its players
+    // the experience of the night, told to each of its players
     let gains = progression::credit_night(tx, &outcome.podium, outcome.crown).await?;
     for gain in gains {
         let xp = gain.xp.to_string();
-        let mut lines = vec![PartyText::new("progress.night_xp", &[&xp])];
-        for trophy in &gain.trophies {
-            let name = format!("trophy.{}", trophy.id);
-            lines.push(PartyText::new("progress.trophy", &[&name]));
-        }
-        for chat in lines {
-            let notice = PartyNotice {
-                chat,
-                action_bar: None,
-            };
-            parties::notify(tx, gain.account, &notice).await?;
-        }
+        let notice = PartyNotice {
+            chat: PartyText::new("progress.night_xp", &[&xp]),
+            action_bar: None,
+        };
+        parties::notify(tx, gain.account, &notice).await?;
     }
     if outcome.ended {
         // told on the web admin's feed, with the size of the group

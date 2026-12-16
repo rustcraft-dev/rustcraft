@@ -770,8 +770,7 @@ interface client {
     title: string,
     /// What the round asks, in one line.
     goal: string,
-    /// At most 5 rules: a game's own three, and the featured mode of the season
-    /// (`network.season`) on the lobby's cards.
+    /// At most 5 rules.
     rules: list<intro-rule>,
     /// The beat of the countdown that ends it: none while the card shows alone, then 3, 2, 1,
     /// and 0 for the start.
@@ -1163,7 +1162,7 @@ interface network {
   /// The coins an account got for the round.
   record credit { account: string, coins: u32 }
   /// A number a game counted of the round of the account `account` (`kills`, `walls`), which the
-  /// trophies and the challenges of the hub read: `name` is 1 to 32 of `a-z` and `_`.
+  /// hub keeps with the results: `name` is 1 to 32 of `a-z` and `_`.
   record round-stat { account: string, name: string, value: s64 }
   /// An account's record in one game.
   record game-stats {
@@ -1216,14 +1215,6 @@ interface network {
     at: vec3,
     yaw: f32,
     slot: hall-slot,
-  }
-  /// The week of the season of the network running: its number (from 1), the week (1 to 6),
-  /// and the featured mode of the week, the id of the game whose rounds give twice the
-  /// experience. The hub counts the experience; a mod only shows it.
-  record season-week {
-    number: u32,
-    week: u32,
-    featured: string,
   }
   /// The hub's policy for the habitants of a server (`docs/reference/architecture/habitants.md`).
   record habitant-policy {
@@ -1304,10 +1295,6 @@ interface network {
   /// An empty list takes the statues away. An error off the lobby of the network, for more than
   /// 16 plinths, or for a plinth not finite.
   set-hall: func(plinths: list<plinth>) -> result<_, string>;
-  /// The week of the season running, as the hub last told it (asked again every minute): the
-  /// same on the lobby and on every instance. None off the network, and while no
-  /// season runs.
-  season: func() -> option<season-week>;
   /// The hub's policy for the habitants of this server, as it last answered (the server tells it
   /// its habitants every 30 seconds and at each change, from the first call of this or of
   /// `report-habitants`, and keeps its answer): it never waits. Until the hub answered, and off

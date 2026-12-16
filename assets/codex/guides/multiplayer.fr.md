@@ -76,7 +76,7 @@ Le **Serveur officiel**, en haut de l’onglet *Serveurs*, est le serveur public
 
 **La Soirée.** Le chef du groupe fait un clic droit sur l’hôte de la scène près de l’arrivée, ou tape */night* : cinq jeux pour le groupe, un vote pour le suivant après chacun, puis une finale entre les deux premiers. Le gagnant porte une couronne pendant une semaine.
 
-**Ton profil.** Appuie sur **J**, ou tape */profile* : ton niveau, tes éclats, les défis du jour, le défi en duo de la semaine, les trophées et tes records.
+**Ton profil.** Appuie sur **J**, ou tape */profile* : ton niveau, tes éclats et tes records.
 
 **Les joueurs IA.** Quand il y a peu de monde, des joueurs contrôlés par l’IA peuvent compléter les parties et animer le Brasier. Ils ne gagnent aucune récompense et n’apparaissent dans aucun classement ; tes gains, eux, ne changent pas.
 

@@ -272,7 +272,6 @@ async fn a_draft_is_checked_published_and_rolled_back() {
     let mut bad = first.clone();
     bad["games"][2]["max_players"] = json!(0);
     bad["games"][3]["id"] = json!("Bad Id");
-    bad["seasons"] = json!([{"number": 1, "start": "2027-01-05"}]);
     let draft = "/v1/admin/network/config/draft";
     let (status, refusal) = admin(&hub, &cookie, "PUT", draft, Some(json!({"config": bad}))).await;
     assert_eq!(status, 400);
@@ -283,10 +282,7 @@ async fn a_draft_is_checked_published_and_rolled_back() {
         .iter()
         .map(|problem| problem["field"].as_str().unwrap())
         .collect();
-    assert_eq!(
-        fields,
-        ["games[2].min_players", "games[3].id", "seasons[0].start"]
-    );
+    assert_eq!(fields, ["games[2].min_players", "games[3].id"]);
     assert_eq!(config(&hub, &cookie).await["draft"], Value::Null);
     let (status, _) = admin(
         &hub,
@@ -301,6 +297,7 @@ async fn a_draft_is_checked_published_and_rolled_back() {
     // A good one shows its diff, and changes nothing until it is published
     let mut good = first.clone();
     good["games"][2]["name"] = json!("The Big Cage");
+    // an admin page of before sends the seasons of old: they are dropped, not refused
     good["seasons"] = json!([{"number": 1, "start": "2027-01-04"}]);
     let (status, saved) = admin(&hub, &cookie, "PUT", draft, Some(json!({"config": good}))).await;
     assert_eq!(status, 200, "{saved}");
@@ -324,7 +321,7 @@ async fn a_draft_is_checked_published_and_rolled_back() {
         &cookie,
         "POST",
         publish,
-        Some(json!({"note": "A bigger cage, and season 1 in January"})),
+        Some(json!({"note": "A bigger cage"})),
     )
     .await;
     assert_eq!(status, 200);
@@ -332,7 +329,6 @@ async fn a_draft_is_checked_published_and_rolled_back() {
     assert_eq!(published["author"], "admin:Sam");
     let live = hub.state.realms.games.get();
     assert_eq!(live.game("arena").unwrap().name, "The Big Cage");
-    assert_eq!(live.seasons.len(), 1);
     assert_eq!(hub.state.realms.games.version(), 2);
     let audit = audited(&hub, "network_config_published").await;
     assert_eq!(audit.len(), 1);
@@ -343,10 +339,7 @@ async fn a_draft_is_checked_published_and_rolled_back() {
         .contains("+name = \"The Big Cage\""));
     let page = config(&hub, &cookie).await;
     assert_eq!(page["draft"], Value::Null);
-    assert_eq!(
-        page["history"][0]["note"],
-        "A bigger cage, and season 1 in January"
-    );
+    assert_eq!(page["history"][0]["note"], "A bigger cage");
     // nothing left to publish
     assert_eq!(
         admin(&hub, &cookie, "POST", publish, Some(json!({})))
@@ -1360,7 +1353,6 @@ async fn the_games_of_the_outer_ring_join_the_configuration_of_the_database() {
             "{game}"
         );
     }
-    assert_eq!(published.seasons, before.seasons);
     let draft: String = sqlx::query_scalar("SELECT content FROM network_config_draft")
         .fetch_one(db)
         .await
