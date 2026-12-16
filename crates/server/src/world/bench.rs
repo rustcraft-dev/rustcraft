@@ -1184,3 +1184,136 @@ fn bench_combat_aim() {
         median(records)
     );
 }
+
+/// What the areas kept around the portals (`portals::kept_around_portals`,
+/// `KEPT_AROUND_PORTAL`) cost the server with no player near them: 0, 1, 2 and 4 players, each
+/// with a pair of portals 40 chunks east and west of it, the kept chunks generated. Per tick:
+/// the areas worked out (`ServerWorldMap::kept_portals`, again at each tick), the chunks the
+/// loader keeps (`portal_reaches`), and the random ticks of the blocks there
+/// (`block_ticks_system`); every 5 s the look for the chunks to forget (`unload_far_chunks`).
+/// Says how many chunks are kept and how many of them hold blocks of more than one kind.
+#[test]
+#[ignore = "benchmark: run it in release with --ignored"]
+fn bench_kept_portals() {
+    use super::data::ServerWorldMap;
+    use super::ticks::{block_ticks_system, BlockTicks};
+    use super::weather::ServerWeather;
+    use bevy::ecs::system::RunSystemOnce;
+    use rand::SeedableRng;
+    use shared::world::{FaceDirection, Portal, PortalColor};
+    const RADIUS: i32 = 8;
+    for count in [0u64, 1, 2, 4] {
+        let mut map = ServerWorldMap::default();
+        for id in 1..=count.max(1) {
+            let chunk = PLAYER_CHUNK + IVec3::new(0, 0, 100 * id as i32);
+            let position = (chunk * CHUNK_SIZE).as_vec3() + Vec3::splat(8.);
+            map.players.insert(
+                id,
+                Player::new(id, format!("p{id}"), position, Transform::default()),
+            );
+            map.render_distances.set(id, RADIUS as u32, RADIUS as u32);
+            if id > count {
+                continue;
+            }
+            for (color, at, face) in [
+                (
+                    PortalColor::Blue,
+                    chunk + IVec3::X * 40,
+                    FaceDirection::PlusX,
+                ),
+                (
+                    PortalColor::Orange,
+                    chunk - IVec3::X * 40,
+                    FaceDirection::MinusX,
+                ),
+            ] {
+                map.chunks.portals_mut().insert(Portal {
+                    owner: id,
+                    color,
+                    anchor: at * CHUNK_SIZE + IVec3::new(4, 4, 4),
+                    face,
+                    up: FaceDirection::PlusY,
+                });
+            }
+        }
+        // The kept chunks, generated
+        let kept: Vec<IVec3> = map
+            .portal_reaches()
+            .iter()
+            .flat_map(|reach| {
+                render_distance_offsets(reach.distance)
+                    .iter()
+                    .map(|o| reach.center + *o)
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        let mut loader = ChunkLoader::new(SEED);
+        let mut dirty = HashSet::new();
+        let mut asked = 0;
+        loop {
+            loader.insert_made(&mut map.chunks, &mut dirty, &mut Default::default());
+            if loader.ask(&kept, None, &map.chunks, &mut asked) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        loader.insert_made(&mut map.chunks, &mut dirty, &mut Default::default());
+        let loaded = map.chunks.chunk_positions().count();
+        let varied = map
+            .chunks
+            .chunk_positions()
+            .filter(|chunk| {
+                map.chunks
+                    .chunk(*chunk)
+                    .is_some_and(|chunk| chunk.uniform().is_none())
+            })
+            .count();
+        let time = |map: &mut ServerWorldMap, run: &mut dyn FnMut(&mut ServerWorldMap)| {
+            let samples: Vec<f64> = (0..200)
+                .map(|_| {
+                    map.realtime += 1;
+                    let start = Instant::now();
+                    run(map);
+                    micros(start)
+                })
+                .collect();
+            median(samples)
+        };
+        let areas = time(&mut map, &mut |map| {
+            black_box(map.kept_portals());
+        });
+        let reaches = time(&mut map, &mut |map| {
+            black_box(map.portal_reaches());
+        });
+        let mut world = World::new();
+        world.insert_resource(BlockTicks::default());
+        world.insert_resource(ServerWeather::new(&mut rand::rngs::StdRng::seed_from_u64(
+            1,
+        )));
+        world.insert_resource(map);
+        let mut ticks = Vec::new();
+        for _ in 0..200 {
+            world.resource_mut::<ServerWorldMap>().realtime += 1;
+            let start = Instant::now();
+            world.run_system_once(block_ticks_system).unwrap();
+            ticks.push(micros(start));
+        }
+        let mut map = world.remove_resource::<ServerWorldMap>().unwrap();
+        dirty.clear();
+        map.dirty_chunks.clear();
+        let unload = {
+            let start = Instant::now();
+            let forgotten = super::unload::unload_far_chunks(&mut map);
+            assert_eq!(forgotten, 0, "a kept chunk forgotten");
+            micros(start)
+        };
+        println!(
+            "{count} pairs of portals: {loaded} chunks kept ({varied} varied, {:.1} MiB of their \
+             cells at most); per tick: areas {areas:.1} µs, the loader's reaches {reaches:.1} µs, \
+             block ticks {:.1} µs; the look for the chunks to forget {:.2} ms every 5 s",
+            varied as f64 * 4096. / (1024. * 1024.),
+            median(ticks),
+            unload / 1e3,
+        );
+    }
+}
