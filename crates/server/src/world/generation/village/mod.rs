@@ -110,6 +110,38 @@ impl VillagePlan {
     }
 }
 
+/// Lays the building `kind` of `style` as a village does, unturned (its front, where its door
+/// is, toward `-z`), the lower half of its door at `door` and its floor under it: the blocks it
+/// laid, for the tests of what walks in and out of a house.
+#[cfg(test)]
+pub fn stamp(
+    chunks: &mut shared::world::ChunkMap,
+    kind: PieceKind,
+    style: VillageStyle,
+    door: IVec3,
+) -> Vec<(IVec3, shared::world::BlockId)> {
+    use pieces::{material, Cell, Role, PIECES};
+    let piece = PIECES
+        .iter()
+        .find(|piece| piece.kind == kind)
+        .expect("a piece of that kind");
+    let mut laid = Vec::new();
+    for ((x, y, z), cell) in piece.cells() {
+        let Cell::Block(role, direction) = cell else {
+            continue;
+        };
+        let pos = IVec3::new(door.x + x - piece.door, door.y - 1 + y, door.z + z);
+        let id = material(style, role);
+        let mut block = shared::world::BlockData::new(id, direction);
+        if role == Role::BedHead {
+            block.level = shared::world::decor::BED_HEAD;
+        }
+        chunks.set_block(pos, block);
+        laid.push((pos, id));
+    }
+    laid
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::WorldGenerator;

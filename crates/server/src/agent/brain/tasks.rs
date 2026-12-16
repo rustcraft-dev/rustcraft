@@ -315,7 +315,15 @@ impl Brain {
         if self.is_busy() && status.stuck && !status.arrived {
             self.stuck += 1;
             if self.stuck == STUCK_TICKS {
-                let what = self.current_progress().unwrap_or_default();
+                let mut what = self.current_progress().unwrap_or_default();
+                // the legs of a body of Claude say where, having tried all they know
+                if let Some(at) = status.stuck_at {
+                    what = format!(
+                        "{what}: no way on at [{}, {}, {}] (searched again, stepped aside, broke \
+                         the block ahead, laid one under its feet)",
+                        at.x, at.y, at.z
+                    );
+                }
                 self.emit(BodyEvent::Stuck { what });
             }
         } else {

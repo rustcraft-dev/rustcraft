@@ -311,7 +311,7 @@ fn felling_a_tree_picks_up_its_logs() {
 
 /// The crafts that make a pickaxe from the logs the body holds: the pickaxe of the lowest level
 /// whose plan is made of crafts only, and the plan.
-fn a_pickaxe_from_logs(app: &App, id: PlayerId) -> (ItemId, Vec<PlanStep>) {
+pub(crate) fn a_pickaxe_from_logs(app: &App, id: PlayerId) -> (ItemId, Vec<PlanStep>) {
     let mut state = PlanState::new(
         &map(app).players[&id].inventory,
         GameMode::Survival,

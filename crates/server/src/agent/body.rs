@@ -72,6 +72,10 @@ const WORK_REACH: f32 = BLOCK_REACH - 0.5;
 const MOST_ACTIONS: usize = 64;
 /// How near the camera must turn to what it looks at for a `look` to be done, in radians.
 const LOOKED: f32 = 0.1;
+/// How often the legs of the bodies are told the zones they keep, in ticks.
+pub const PROTECT_TICKS: u64 = TICKS_PER_SECOND * 5;
+/// How far around a base the legs break nothing, in blocks.
+const BASE_KEPT: i32 = 12;
 /// The skin of the Claude player, among those of the game.
 const SKIN: &str = "Scholar";
 
@@ -543,6 +547,9 @@ pub struct Bodies {
     restores: Vec<(Body, Vec<SavedTask>)>,
     /// The lie of the land of the world, for the bodies to see the land far off.
     pub(crate) horizon: Option<std::sync::Arc<shared::world::TerrainNoises>>,
+    /// The boxes of the builds of the memory, which the legs never break into
+    /// (`kept_zones`), told by the bridge.
+    pub(crate) build_zones: Vec<bots::legs::Zone>,
 }
 
 impl Default for Bodies {
@@ -567,6 +574,7 @@ impl Default for Bodies {
             queues_saved: SavedQueues::default(),
             restores: Vec::new(),
             horizon: None,
+            build_zones: Vec::new(),
         }
     }
 }
@@ -757,6 +765,7 @@ impl Bodies {
                 if !world_map.bots.pilot(host, position, self.style) {
                     return (error("the player cannot be played"), None);
                 }
+                world_map.bots.give_legs(host);
                 self.piloting = true;
                 self.taken_back = false;
                 self.forget(Body::Player);
@@ -861,6 +870,7 @@ impl Bodies {
         match bots::spawn_habitant(world_map, super::claude::NAME, feet, look, false) {
             Ok(id) => {
                 world_map.bots.set_style(id, self.style);
+                world_map.bots.give_legs(id);
                 self.claude = Some(id);
                 self.forget(Body::Claude);
                 self.restore_queue(Body::Claude);
@@ -1121,6 +1131,27 @@ impl Bodies {
         ok(json!({ "doctrine": doctrine.view() }))
     }
 
+    /// Whether the zones the legs keep are told at the next tick: the bridge reads the builds
+    /// of the memory for them then.
+    pub(crate) fn zones_due(&self) -> bool {
+        (self.piloting || self.claude.is_some() || !self.agents.is_empty())
+            && (self.now + 1).is_multiple_of(PROTECT_TICKS)
+    }
+
+    /// The zones the legs of the bodies never break a block in to pass: around each base they
+    /// remember, and the builds of the memory (`build_zones`).
+    fn kept_zones(&self) -> Vec<bots::legs::Zone> {
+        self.memory
+            .iter()
+            .filter(|thing| thing.kind == MemoryKind::Base)
+            .map(|thing| {
+                let at = thing.pos();
+                (at - IVec3::splat(BASE_KEPT), at + IVec3::splat(BASE_KEPT))
+            })
+            .chain(self.build_zones.iter().copied())
+            .collect()
+    }
+
     /// Remembers the base of the bodies at `at`, in place of the last one.
     pub fn set_base(&mut self, at: IVec3) {
         let old: Vec<IVec3> = self
@@ -1168,6 +1199,9 @@ impl Bodies {
         }
         for (body, id) in self.played(host) {
             self.watch(world_map, body, id);
+            if self.now.is_multiple_of(PROTECT_TICKS) {
+                world_map.bots.protect(id, self.kept_zones());
+            }
             self.drive(world_map, body, id);
         }
         if self.now.is_multiple_of(SAVE_TICKS) {
@@ -1283,6 +1317,7 @@ impl Bodies {
             match bots::spawn_habitant(world_map, &name, feet, look, false) {
                 Ok(id) => {
                     world_map.bots.set_style(id, self.style);
+                    world_map.bots.give_legs(id);
                     self.agents.insert(
                         thread,
                         AgentBody {

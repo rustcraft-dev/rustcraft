@@ -21,6 +21,8 @@ pub mod trade;
 
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+mod trials;
 
 use bevy::math::{IVec3, Vec3};
 use shared::players::inventory::InventoryAction;

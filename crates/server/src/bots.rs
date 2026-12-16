@@ -23,6 +23,7 @@
 //! back as usual, so that its prediction follows.
 
 mod hand;
+pub mod legs;
 
 use std::collections::{BTreeMap, VecDeque};
 
@@ -161,6 +162,8 @@ pub struct BotStatus {
     /// The last search found no way to its goal: it walks to the nearest cell it found, or
     /// straight at the goal.
     pub no_path: bool,
+    /// Where the legs of a body of Claude (`legs`) are stuck, once they tried all they know.
+    pub stuck_at: Option<IVec3>,
 }
 
 /// Whether `to` is a change of mind from `from`, which waits for the bot's reaction: another
@@ -249,6 +252,8 @@ pub struct Bot {
     /// Whether it never fidgets when idle: the pilot of a player (`Bots::pilot`), whose view
     /// would shake and who would jump about while it waits.
     still_when_idle: bool,
+    /// The legs of a body of Claude (`Bots::give_legs`), which walk in place of `path`.
+    legs: Option<Box<legs::Legs>>,
 }
 
 /// The bots of the server, by id, and what the clients are still to be told of them.
@@ -423,6 +428,36 @@ impl Bots {
             Self::order_bot(self.pilots.get_mut(&id), orders, now)
         } else {
             self.order(id, orders)
+        }
+    }
+
+    /// Gives the bot, or the pilot of the player, `id` the legs of a body of Claude
+    /// (`legs::Legs`): it opens doors, swims, climbs, breaks and lays its way. False when it is
+    /// neither.
+    pub fn give_legs(&mut self, id: PlayerId) -> bool {
+        let Some(bot) = self.driver_mut(id) else {
+            return false;
+        };
+        if bot.legs.is_none() {
+            bot.legs = Some(Box::default());
+            bot.path.clear();
+        }
+        true
+    }
+
+    /// The legs of the bot, or the pilot of the player, `id`, if it has some.
+    pub fn legs(&self, id: PlayerId) -> Option<&legs::Legs> {
+        self.driver(id)?.legs.as_deref()
+    }
+
+    /// Tells the legs of `id` the zones they never break a block in: false when it has none.
+    pub fn protect(&mut self, id: PlayerId, zones: Vec<legs::Zone>) -> bool {
+        match self.driver_mut(id).and_then(|bot| bot.legs.as_mut()) {
+            Some(legs) => {
+                legs.protected = zones;
+                true
+            }
+            None => false,
         }
     }
 
@@ -754,6 +789,47 @@ pub(crate) fn sees_a_face_to_lay(
     .any(|(step, face)| face_seen(chunks, cell, step, face, eyes))
 }
 
+/// Whether a ray hit `hit` is on the door of `door`: the cell or the other half of its door.
+fn on_door(chunks: &ChunkMap, hit: IVec3, door: IVec3) -> bool {
+    let switched = |id: shared::world::BlockId| {
+        id.door().is_some() || matches!(id.form(), Some(shared::world::Form::FenceGate { .. }))
+    };
+    hit.x == door.x
+        && hit.z == door.z
+        && (hit.y - door.y).abs() <= 1
+        && chunks
+            .get_block(hit)
+            .is_some_and(|block| switched(block.id))
+}
+
+/// The point a body with its eyes at `eyes` aims at to click on the door (or the gate) of
+/// `door`: one its ray meets first. An open door is a plate at the side of its cell, which a
+/// look at the middle of the cell goes past.
+pub(crate) fn door_aim(chunks: &ChunkMap, door: IVec3, eyes: Vec3, position: Vec3) -> Option<Vec3> {
+    const PARTS: [f32; 5] = [0.5, 0.15, 0.85, 0.3, 0.7];
+    let halves = [door, door + IVec3::Y, door - IVec3::Y];
+    halves
+        .into_iter()
+        .filter(|&half| {
+            chunks
+                .get_block(half)
+                .is_some_and(|b| b.id.door().is_some())
+                || half == door
+        })
+        .flat_map(|half| {
+            PARTS.into_iter().flat_map(move |x| {
+                PARTS.into_iter().flat_map(move |z| {
+                    [0.5, 0.25, 0.75].map(move |y| half.as_vec3() + Vec3::new(x, y, z))
+                })
+            })
+        })
+        .find(|&point| {
+            let camera = camera_at(eyes, point - eyes, point - eyes);
+            raycast::raycast(chunks, &camera, &position, ViewMode::FirstPerson)
+                .is_some_and(|hit| on_door(chunks, hit.position, door))
+        })
+}
+
 /// A camera at `eyes` looking along `look`, which may be straight up or down.
 pub(crate) fn camera_at(eyes: Vec3, look: Vec3, yaw_hint: Vec3) -> Transform {
     let look = if look.length_squared() < 1e-6 {
@@ -803,8 +879,9 @@ pub(crate) fn input_of(
     chunks: &ChunkMap,
     time_ms: u64,
     nodes_left: &mut usize,
+    legs_nodes: &mut usize,
 ) -> PlayerFrameInput {
-    let orders = bot.acting.clone();
+    let mut orders = bot.acting.clone();
     let style = bot.style;
     let half = player.height / 2.0;
     let feet = player.position - Vec3::Y * half;
@@ -816,11 +893,17 @@ pub(crate) fn input_of(
     // Where it walks
     let mut wish: Option<Vec2> = None;
     let mut jump = orders.jump;
+    // what the legs of a body of Claude do on their way, besides walking
+    let mut stride: Option<legs::Stride> = None;
     match goal {
         None => {
             bot.status.arrived = true;
             bot.path.clear();
             bot.path_to = None;
+            if let Some(legs) = bot.legs.as_mut() {
+                legs.rest();
+                stride = legs.idle(player, chunks);
+            }
         }
         Some(goal) => {
             let flat = Vec2::new(goal.x - feet.x, goal.z - feet.z);
@@ -845,6 +928,21 @@ pub(crate) fn input_of(
             } else if flat.length() < near && (goal.y - feet.y).abs() < 1.5 {
                 bot.status.arrived = true;
                 bot.path.clear();
+                if let Some(legs) = bot.legs.as_mut() {
+                    legs.rest();
+                    stride = legs.idle(player, chunks);
+                }
+            } else if let (Some(legs), false) = (bot.legs.as_mut(), orders.direct) {
+                bot.status.arrived = false;
+                let step = legs.stride(player, chunks, goal, legs_nodes);
+                bot.status.no_path = step.no_path;
+                wish = step.wish;
+                jump |= step.jump;
+                // a target no way reaches is not followed off a ledge
+                if orders.goal.is_none() {
+                    wish = wish.filter(|&step| ground_after_step(chunks, feet, step, player.width));
+                }
+                stride = Some(step);
             } else if orders.direct {
                 bot.status.arrived = false;
                 bot.path.clear();
@@ -901,9 +999,30 @@ pub(crate) fn input_of(
         }
     }
 
+    // The legs break, lay and click on their way, in place of the orders' own
+    let mut click = None;
+    if let Some(stride) = stride {
+        if let Some((cell, slot)) = stride.mine {
+            orders.mine = Some(cell);
+            orders.place = None;
+            orders.slot = slot.or(orders.slot);
+        } else if let Some((cell, slot)) = stride.place {
+            orders.place = Some(cell);
+            orders.place_turned = None;
+            orders.mine = None;
+            orders.slot = Some(slot);
+        } else if stride.click.is_some() {
+            click = stride.click;
+            orders.mine = None;
+            orders.place = None;
+        }
+        orders.sneak |= stride.sneak;
+        jump |= stride.hold_jump;
+    }
+    let legs_place = stride.is_some_and(|stride| stride.place.is_some());
     // A hand that stopped a little short or long stands in the cell it fills: a step back out
     // of it, as a player does (an exact bot stops where it was told)
-    if let (Some(cell), false) = (orders.place, style.exact) {
+    if let (Some(cell), false, false) = (orders.place, style.exact, legs_place) {
         let half = player.width / 2.0 + 0.05;
         let low = cell.as_vec3();
         let inside = feet.x + half > low.x
@@ -925,7 +1044,12 @@ pub(crate) fn input_of(
     )
     .length();
     bot.last_position = player.position;
-    if wish.is_some() && moved < 0.02 {
+    if let Some(legs) = bot.legs.as_ref() {
+        // the legs try harder themselves, and say when they are stuck
+        bot.status.stuck_at = legs.stuck_at.filter(|_| goal.is_some());
+        bot.status.stuck = bot.status.stuck_at.is_some();
+        bot.still_ticks = 0;
+    } else if wish.is_some() && moved < 0.02 {
         bot.still_ticks += 1;
         if bot.still_ticks >= STUCK_TICKS {
             bot.status.stuck = true;
@@ -944,7 +1068,11 @@ pub(crate) fn input_of(
     let eyes = player.standing_eyes();
     let mut left = false;
     let mut right = false;
-    let look_point = if let Some(cell) = orders.mine {
+    let look_point = if let Some(door) = click {
+        let aim = door_aim(chunks, door, eyes, player.position);
+        right = aim.is_some();
+        Some(aim.unwrap_or(centre(door)))
+    } else if let Some(cell) = orders.mine {
         let at = centre(cell);
         // a block with no box (a crop, tall grass) is broken too, never a liquid
         let breakable = chunks.get_block(cell).is_some_and(|block| {
@@ -1017,6 +1145,15 @@ pub(crate) fn input_of(
         });
         sneak |= right;
     }
+    // a door is clicked only once the ray meets it (either half), and never sneaking
+    if let (true, Some(door)) = (right, click) {
+        if !style.exact {
+            let hit = raycast::raycast(chunks, &camera, &player.position, ViewMode::FirstPerson);
+            // the two halves of a door are one to click
+            right = hit.is_some_and(|hit| on_door(chunks, hit.position, door));
+        }
+        sneak = false;
+    }
     // a hand that turns breaks only once its ray meets the block, not those it sweeps over
     if let (true, Some(cell), false) = (left, orders.mine, style.exact) {
         let hit = raycast::raycast(chunks, &camera, &player.position, ViewMode::FirstPerson);
@@ -1063,7 +1200,8 @@ pub(crate) fn input_of(
     // in a liquid the key is held, not pressed on landing: a swimmer rises with it
     let in_liquid =
         shared::players::collision::is_player_in_liquid(&player.position, player, chunks);
-    if (jump || fidget.jump) && (player.on_ground || (jump && in_liquid)) {
+    let held_up = stride.is_some_and(|stride| stride.hold_jump);
+    if (jump || fidget.jump) && (player.on_ground || (jump && (in_liquid || held_up))) {
         inputs.insert(NetworkAction::JumpOrFlyUp);
     }
     if sneak {
@@ -1221,6 +1359,7 @@ pub fn step(world_map: &mut ServerWorldMap, now: u64) -> Vec<(PlayerId, PlayerFr
     let time_ms = now * 1000 / TICKS_PER_SECOND;
     world_map.bots.now = now;
     let mut nodes_left = path::TICK_NODES;
+    let mut legs_nodes = legs::ALL_TICK_NODES;
     let mut inputs = Vec::new();
     for id in world_map.bots.ids() {
         let Some(player) = world_map.players.get(&id) else {
@@ -1265,6 +1404,7 @@ pub fn step(world_map: &mut ServerWorldMap, now: u64) -> Vec<(PlayerId, PlayerFr
                 &world_map.chunks,
                 time_ms,
                 &mut nodes_left,
+                &mut legs_nodes,
             ),
         ));
         // a goal it has yet to react to is not reached
@@ -1304,6 +1444,7 @@ pub fn step(world_map: &mut ServerWorldMap, now: u64) -> Vec<(PlayerId, PlayerFr
             &world_map.chunks,
             time_ms,
             &mut nodes_left,
+            &mut legs_nodes,
         );
         inputs.push((id, input));
         if bot.acting.goal != bot.orders.goal && bot.orders.goal.is_some() {

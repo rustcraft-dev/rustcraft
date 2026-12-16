@@ -2604,6 +2604,18 @@ pub fn agent_replies_system(
         .and_then(|link| link.memory.as_ref())
         .map(|store| store.dir.clone());
     bridge.bodies.attach_memory(memory_dir);
+    // the builds of the memory, which the legs of the bodies never break into
+    if bridge.bodies.zones_due() {
+        if let Some(store) = bridge.link.as_ref().and_then(|link| link.memory.as_ref()) {
+            let zones = store
+                .load()
+                .builds
+                .iter()
+                .map(|(_, build)| (IVec3::from_array(build.min), IVec3::from_array(build.max)))
+                .collect();
+            bridge.bodies.build_zones = zones;
+        }
+    }
     let split = &mut *bridge;
     let threads = &split.threads;
     split
