@@ -94,8 +94,6 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("tools/dev/tokens.py", NONE),
     ("tools/dev/test_release_scripts.py", NONE),
     ("tools/dev/generate_release.py", NONE),
-    ("tools/dev/nightly_release.py", NONE),
-    ("tools/dev/launcher_index.py", NONE),
     ("tools/dev/launcher_version.py", NONE),
     ("tools/dev/ci_plan.py", NONE),
     ("tools/dev/test_ci_plan.py", NONE),

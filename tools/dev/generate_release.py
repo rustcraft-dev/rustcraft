@@ -27,7 +27,8 @@ FILES = ["version.txt", "LICENSE.txt", "CHANGELOG.md", "ASSETS.md", "data/credit
 BINARIES = ["bin/rustcraft", "bin/rustcraft-server"]
 # Where the packs of the repository go in an archive (`generate-release-folder` of the Justfile)
 PACKS = {"assets/content": "data/content", "games": "data/network"}
-# The archive of each system, `<system>-<processor>`, as nightly_release.ARCHIVES names it
+# The archive of each system, `<system>-<processor>`, as `cargo xtask ship stage` names it
+# (ARCHIVES of tools/xtask/src/ship/stage.rs)
 TARGETS = {"linux": "linux-x86_64", "windows": "windows-x86_64", "darwin": "macos-aarch64"}
 
 

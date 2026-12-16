@@ -4,26 +4,14 @@ name: iOS
 # ad hoc), built on a macOS runner by tools/dev/ios.sh. There is no Apple developer account: the
 # player signs it with their own Apple ID through a sideloading tool, for 7 days.
 #
-# After each published nightly (a run of nightly.yml on main that succeeded), the commit of the
-# nightly is built and its .ipa added to the pre-release `nightly` as
-# `rustcraft-nightly-ios-aarch64.ipa`, labelled with its commit; a commit whose .ipa is there
-# already is not built again. Apart from nightly.yml so that a failure here never holds back the
-# nightly of the other systems; a nightly that replaces the release drops the .ipa, and the run
-# that follows adds the new one.
+# Called by nightly.yml and release.yml with the commit they build: the .ipa,
+# `rustcraft-<name>-ios-aarch64.ipa` (`nightly`, or the tag of the release), as the artifact
+# `archive-ios` beside the archives, which they send to the Forge with them. A failure here
+# leaves the nightly or the release without it, and holds back nothing else.
 #
-# Called by release.yml with the tag's commit: the .ipa of a stable release,
-# `rustcraft-<tag>-ios-aarch64.ipa`, as the artifact `archive-ios` beside the archives, which
-# draft-release checksums, attests and drafts with them. A failure there leaves the release
-# without it, and holds back nothing else.
-#
-# By hand (Actions > iOS > Run workflow): the branch chosen, as an artifact of the run, and on
-# main also in the nightly when `publish` is ticked. `profile` play builds faster than release
-# (the same optimisation, more codegen units).
+# By hand (Actions > iOS > Run workflow): the branch chosen, as an artifact of the run only.
+# `profile` play builds faster than release (the same optimisation, more codegen units).
 on:
-  workflow_run:
-    workflows: [Nightly]
-    types: [completed]
-    branches: [main]
   workflow_call:
     inputs:
       commit:
@@ -35,7 +23,7 @@ on:
         required: true
         type: string
       name:
-        description: What the .ipa is named after, the tag of the release
+        description: What the .ipa is named after, the tag of the release or `nightly`
         required: true
         type: string
   workflow_dispatch:
@@ -45,10 +33,6 @@ on:
         type: choice
         options: [release, play]
         default: release
-      publish:
-        description: On main, add the .ipa to the pre-release `nightly`
-        type: boolean
-        default: true
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -59,84 +43,32 @@ permissions:
 
 env:
   ASSET: rustcraft-${{ inputs.name || 'nightly' }}-ios-aarch64.ipa
-  # what release.yml downloads with the archives (`archive-*`); `ios` otherwise
+  # what nightly.yml and release.yml download with the archives (`archive-*`); `ios` otherwise
   ARTIFACT: ${{ inputs.name && 'archive-ios' || 'ios' }}
 
 jobs:
-  # What to build: the nightly's commit after a nightly, the release's when called, the
-  # branch's head by hand
+  # What to build: the caller's commit, or the branch's head by hand
   plan:
-    if: >-
-      github.event_name == 'workflow_dispatch' || inputs.commit ||
-      github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
     outputs:
       commit: ${{ steps.plan.outputs.commit }}
       version: ${{ steps.plan.outputs.version }}
-      publish: ${{ steps.plan.outputs.publish }}
 
     steps:
     - name: Choose the commit
       id: plan
       env:
-        GH_TOKEN: ${{ github.token }}
-        GH_REPO: ${{ github.repository }}
-        EVENT: ${{ github.event_name }}
-        PUBLISH: ${{ inputs.publish }}
         CALLED_COMMIT: ${{ inputs.commit }}
         CALLED_VERSION: ${{ inputs.version }}
       run: |
-        # called by release.yml: its commit and version, published by its draft
-        if [ -n "$CALLED_COMMIT" ]; then
-          {
-            echo "commit=$CALLED_COMMIT"
-            echo "version=$CALLED_VERSION"
-            echo "publish=false"
-          } >> "$GITHUB_OUTPUT"
-          echo "iOS: ${CALLED_COMMIT:0:7} $CALLED_VERSION, for the release $ASSET" >> "$GITHUB_STEP_SUMMARY"
-          exit 0
-        fi
-        published=$(gh api "repos/{owner}/{repo}/git/matching-refs/tags/nightly" \
-          --jq '.[] | select(.ref == "refs/tags/nightly") | .object.sha' || true)
-        # "Nightly 0.28.0-nightly.20261214": the version the nightly's archives say
-        title=$(gh api "repos/{owner}/{repo}/releases/tags/nightly" --jq .name 2>/dev/null || true)
-        if [ "$EVENT" = workflow_run ]; then
-          if [ -z "$published" ]; then
-            echo "::notice::No nightly is published"
-            exit 0
-          fi
-          label=$(gh api "repos/{owner}/{repo}/releases/tags/nightly" \
-            --jq ".assets[] | select(.name == \"$ASSET\") | .label" 2>/dev/null || true)
-          if [ "$label" = "${published:0:7}" ]; then
-            echo "::notice::The nightly ${published:0:7} has its .ipa already"
-            exit 0
-          fi
-          # a nightly from before the iOS build has nothing to build it with
-          if ! gh api "repos/{owner}/{repo}/contents/tools/dev/ios.sh?ref=$published" --silent 2>/dev/null; then
-            echo "::notice::The nightly ${published:0:7} predates the iOS build"
-            exit 0
-          fi
-          commit=$published
-          publish=true
-        else
-          commit=$GITHUB_SHA
-          publish=false
-          if [ "$GITHUB_REF" = refs/heads/main ] && [ "$PUBLISH" = true ]; then
-            publish=true
-          fi
-        fi
-        version=
-        if [ "$commit" = "$published" ] && [[ "$title" =~ ^Nightly\ (.+)$ ]]; then
-          version=${BASH_REMATCH[1]}
-        fi
+        commit=${CALLED_COMMIT:-$GITHUB_SHA}
         {
           echo "commit=$commit"
-          echo "version=$version"
-          echo "publish=$publish"
+          echo "version=$CALLED_VERSION"
         } >> "$GITHUB_OUTPUT"
-        echo "iOS: ${commit:0:7} ${version:-(version of the crates)}, published: $publish" >> "$GITHUB_STEP_SUMMARY"
+        echo "iOS: ${commit:0:7} ${CALLED_VERSION:-(version of the crates)}, as $ASSET" >> "$GITHUB_STEP_SUMMARY"
 
   build:
     needs: plan
@@ -212,34 +144,3 @@ jobs:
         retention-days: 14
         compression-level: 0
         if-no-files-found: error
-
-  # Apart from the build, so that the write access to the repository is never in reach of its
-  # scripts
-  publish:
-    needs: [plan, build]
-    if: needs.plan.outputs.publish == 'true' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-
-    permissions:
-      contents: write
-
-    steps:
-    - name: Download the app
-      uses: actions/download-artifact@v8
-      with:
-        name: ios
-
-    # The label says the commit it was built from, which the plan of the next run compares
-    - name: Add it to the nightly
-      env:
-        GH_TOKEN: ${{ github.token }}
-        GH_REPO: ${{ github.repository }}
-        COMMIT: ${{ needs.plan.outputs.commit }}
-      run: |
-        if ! gh release view nightly >/dev/null 2>&1; then
-          echo "::warning::No nightly to add the .ipa to: it stays an artifact of this run"
-          exit 0
-        fi
-        gh release upload nightly "$ASSET#${COMMIT:0:7}" --clobber
-        echo "Added $ASSET (${COMMIT:0:7}) to the nightly" >> "$GITHUB_STEP_SUMMARY"

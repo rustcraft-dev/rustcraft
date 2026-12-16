@@ -2,9 +2,9 @@ name: Archives
 
 # The archives of the game for Linux, Windows and macOS, as artifacts `archive-linux`,
 # `archive-windows` and `archive-macos` of the run that calls it: nightly.yml and release.yml, which
-# publish them in a job of their own. macOS is for Apple silicon, signed ad hoc and not notarized
-# (no Apple developer account). Every system is required: a failed one fails the run, and
-# nothing is published (tools/dev/nightly_release.py).
+# publish them to the Forge in a job of their own. macOS is for Apple silicon, signed ad hoc and not
+# notarized (no Apple developer account). Every system is required: a failed one fails the run, and
+# nothing is published (`cargo xtask ship stage` refuses a release without one).
 # Each artifact also holds the launcher of its system (apps/launcher/), built with its version `0.N`
 # (tools/dev/launcher_version.py), which the workflow returns: the bare binary
 # `rustcraft-launcher-<system>-x86_64` on Linux and Windows, with the AppImage on Linux; on macOS
@@ -37,7 +37,7 @@ permissions:
   contents: read
 
 jobs:
-  # Resolved once from the newest launcher-v0.N tag, for every system and for nightly.yml
+  # Resolved once from the newest launcher-v0.N tag, for every system and for the Forge
   launcher-version:
     runs-on: ubuntu-latest
     timeout-minutes: 10

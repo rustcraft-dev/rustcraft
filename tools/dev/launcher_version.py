@@ -2,13 +2,14 @@
 """Prints the version of the rustcraft launcher built from this checkout: `0.N`, two numbers as the
 game's, from the newest `launcher-v0.N` tag reachable from HEAD. Run by
 .github/workflows/archives.yml, which builds the launcher with it in RUSTCRAFT_LAUNCHER_VERSION and
-hands it to nightly.yml for rustcraft-launcher.json and the index:
+hands it to nightly.yml and release.yml for the Forge (nightly.yml tags `launcher-v0.N` the first
+night a version is published):
 
     launcher_version.py
 
 If `apps/launcher/` has not changed since that tag, the version stays `0.N`, so a nightly that does not
 touch the launcher offers nothing new. If `apps/launcher/` differs from that tag, the version moves to
-`0.(N + 1)` — by one per published release, however many commits touched `apps/launcher/` in between.
+`0.(N + 1)` — by one per published version, however many commits touched `apps/launcher/` in between.
 Needs the commit history and tags: check out with `fetch-depth: 0` and `fetch-tags: true`.
 """
 

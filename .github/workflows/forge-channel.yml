@@ -1,18 +1,21 @@
 name: Forge channel
 
-# A channel of the Forge written again by hand (docs/reference/forge.md): `promote` lists a
-# nightly in the stable channel, `withdraw` takes a release out of the channel that lists it.
-# Started from the web admin's Forge page (the hub's workflow_dispatch, apps/hub/src/actions.rs)
+# A channel of the Forge written again by hand (docs/reference/forge.md): `withdraw` takes a
+# release out of the channel that lists it, `restore` puts a withdrawn one back in every channel
+# that withdrew it, at its place by date. Started from the web admin's Releases page (the hub's
+# workflow_dispatch, apps/hub/src/actions.rs)
 # or by hand (Actions > Forge channel > Run workflow), on main only. This workflow holds the key
 # that signs the channels, as the nightly does: the hub and the machine sign nothing. Nothing is
 # deleted: the collector of the machine removes what no channel keeps (ops/forge/).
+run-name: Forge ${{ inputs.action }} ${{ inputs.version }}
+
 on:
   workflow_dispatch:
     inputs:
       action:
-        description: promote (a nightly to stable) or withdraw (a release from its channel)
+        description: withdraw (a release from its channel) or restore (a withdrawn one, back)
         type: choice
-        options: [promote, withdraw]
+        options: [withdraw, restore]
         required: true
       version:
         description: The version, as the Forge names it (0.30.0-nightly.20261215, 0.29.0)
@@ -48,7 +51,7 @@ jobs:
         ACTION: ${{ inputs.action }}
         VERSION: ${{ inputs.version }}
       run: |
-        case "$ACTION" in promote | withdraw) ;; *) echo "::error::unknown action: $ACTION"; exit 1 ;; esac
+        case "$ACTION" in withdraw | restore) ;; *) echo "::error::unknown action: $ACTION"; exit 1 ;; esac
         if ! [[ $VERSION =~ ^[0-9A-Za-z][0-9A-Za-z.-]{0,63}$ ]]; then
           echo "::error::not a version of the Forge: $VERSION"
           exit 1

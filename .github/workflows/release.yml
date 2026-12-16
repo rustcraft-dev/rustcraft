@@ -1,18 +1,223 @@
 name: Release
 
-# The stable channel (docs/how-to/cut-a-release.md): a pushed tag v* builds the archives and the
-# server image, and drafts a release. Nobody sees the draft until it is published by hand. The server
-# image, though, is pushed at once under the tag's name, `:x.y` and `:latest`.
+# The stable channel (docs/how-to/cut-a-release.md), published to the Forge only
+# (docs/reference/forge.md): no release is made on GitHub any more. Two ways in:
+#
+# - From a nightly (the web admin's Ship > Releases > New release, which the hub dispatches, or
+#   Actions > Release > Run workflow on main): `nightly` names a nightly of the Forge, whose
+#   commit is read from its signed release there. The job `prepare` checks the number, runs
+#   `cargo xtask release` on that commit, commits `release: <version>`, merges it into main and
+#   pushes main and the tag `v<version>` together. A conflict with main fails it before anything is
+#   pushed.
+# - A tag v* pushed by hand on a commit `release: <version>` (the terminal's way).
+#
+# Then the same jobs build the archives, the .ipa, the APK and the server image of the tagged
+# commit, attest them, and the job `forge` lists the release first in the Forge's stable channel:
+# its success is the release's.
+#
+# What the workflow's own token pushes starts no other workflow: after a release from a nightly,
+# Check does not run on main's merge, and nothing rebuilds the site. The hub starts them
+# (apps/hub/README.md).
+#
+# `try` (by hand only): the whole way, but on the Forge's folder `test/` (FORGE_URL/test), without
+# the server image; nothing is merged into main and no tag is pushed: the commit `release:` goes
+# to the branch `release-try/v<version>`, which the builds read.
+run-name: >-
+  ${{ github.event_name == 'workflow_dispatch'
+  && format('Release v{0} from {1}{2}', inputs.version, inputs.nightly, inputs.try && ' (try on test/)' || '')
+  || format('Release {0}', github.ref_name) }}
+
 on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      nightly:
+        description: The nightly to release, as the Forge names it (0.30.0-nightly.20261216)
+        type: string
+        required: true
+      version:
+        description: The number to release, without v (0.30, or 0.29.1 for a patch)
+        type: string
+        required: true
+      summary:
+        description: A few sentences that open the page of the version
+        type: string
+        required: false
+        default: ''
+      try:
+        description: A try on the Forge's test/ folder; nothing pushed to main, no tag
+        type: boolean
+        required: false
+        default: false
+
+# One release at a time, to its end
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
+  # What the jobs below build: the commit of the pushed tag, or the commit `release:` made here
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    permissions:
+      contents: write
+
+    outputs:
+      commit: ${{ steps.pushed.outputs.commit || steps.release.outputs.commit }}
+      tag: ${{ steps.pushed.outputs.tag || steps.release.outputs.tag }}
+      forge_url: ${{ steps.pushed.outputs.forge_url || steps.inputs.outputs.forge_url }}
+      prefix: ${{ steps.inputs.outputs.prefix }}
+
+    steps:
+    - name: The pushed tag
+      id: pushed
+      if: github.event_name == 'push'
+      env:
+        FORGE_URL: ${{ vars.FORGE_URL }}
+      run: |
+        {
+          echo "commit=$GITHUB_SHA"
+          echo "tag=$GITHUB_REF_NAME"
+          echo "forge_url=$FORGE_URL"
+        } >> "$GITHUB_OUTPUT"
+
+    # The inputs go through the environment, never into the script's text
+    - name: Check the inputs
+      id: inputs
+      if: github.event_name == 'workflow_dispatch'
+      env:
+        NIGHTLY: ${{ inputs.nightly }}
+        VERSION: ${{ inputs.version }}
+        TRY: ${{ inputs.try }}
+        FORGE_URL: ${{ vars.FORGE_URL }}
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        fail() { echo "::error::$1"; exit 1; }
+        [ "$GITHUB_REF" = refs/heads/main ] || fail "a release is made from main, not $GITHUB_REF"
+        [ -n "$FORGE_URL" ] || fail "the variable FORGE_URL is not set: where is the Forge?"
+        [[ $NIGHTLY =~ ^[0-9]+\.[0-9]+\.[0-9]+-nightly\.[0-9]{8}$ ]] ||
+          fail "not a nightly of the Forge: $NIGHTLY (0.30.0-nightly.20261216)"
+        [[ $VERSION =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(\.[1-9][0-9]*)?$ ]] ||
+          fail "not a number to release: $VERSION (0.30, or 0.29.1 for a patch; 0.30, not 0.30.0)"
+        for tag in "v$VERSION" "v$VERSION.0"; do
+          found=$(gh api "repos/{owner}/{repo}/git/matching-refs/tags/$tag" \
+            --jq ".[] | select(.ref == \"refs/tags/$tag\") | .ref")
+          [ -z "$found" ] || fail "the tag $tag exists already: v$VERSION is released, take the next number"
+        done
+        if [ "$TRY" = true ]; then
+          echo "forge_url=${FORGE_URL%/}/test" >> "$GITHUB_OUTPUT"
+          echo "prefix=test/" >> "$GITHUB_OUTPUT"
+        else
+          echo "forge_url=$FORGE_URL" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Checkout main
+      if: github.event_name == 'workflow_dispatch'
+      uses: actions/checkout@v7
+      with:
+        ref: main
+        fetch-depth: 0
+        persist-credentials: false
+
+    - name: Set up cargo xtask
+      if: github.event_name == 'workflow_dispatch'
+      uses: ./.github/actions/setup-xtask
+
+    # From the real Forge, even for a try: the nightly is read there (nothing is written)
+    - name: Check the release against the Forge
+      id: check
+      if: github.event_name == 'workflow_dispatch'
+      env:
+        NIGHTLY: ${{ inputs.nightly }}
+        VERSION: ${{ inputs.version }}
+        FORGE_URL: ${{ vars.FORGE_URL }}
+      run: |
+        facts=$(cargo xtask ship check-release --version "$VERSION" --nightly "$NIGHTLY" \
+          --forge-url "$FORGE_URL")
+        echo "$facts" >> "$GITHUB_OUTPUT"
+        commit=$(sed -n 's/^commit=//p' <<< "$facts")
+        if ! git merge-base --is-ancestor "$commit" origin/main; then
+          echo "::error::the commit of $NIGHTLY, ${commit:0:7}, is not on main"
+          exit 1
+        fi
+
+    # The commit `release:` is a child of the nightly's commit; main gets it by a merge (a fast
+    # forward when main has not moved), so that the tag is in main's history (the launcher's
+    # version and the next nightly's number read it). Everything is checked before the push, and
+    # the push is atomic: main and the tag, or nothing.
+    - name: Make the commit of the release and bring it to main
+      id: release
+      if: github.event_name == 'workflow_dispatch'
+      env:
+        NIGHTLY: ${{ inputs.nightly }}
+        VERSION: ${{ inputs.version }}
+        SUMMARY: ${{ inputs.summary }}
+        TRY: ${{ inputs.try }}
+        COMMIT: ${{ steps.check.outputs.commit }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        fail() { echo "::error::$1"; exit 1; }
+        tag="v$VERSION"
+        git config user.name "github-actions[bot]"
+        git config user.email "41898099+github-actions[bot]@users.noreply.github.com"
+        git switch --quiet --detach "$COMMIT"
+        rustup toolchain install
+        summary=()
+        [ -z "$SUMMARY" ] || summary=(--summary "$SUMMARY")
+        cargo xtask release "$VERSION" "${summary[@]}"
+        git add --all
+        git commit --quiet -m "release: $VERSION" \
+          -m "Released from the nightly $NIGHTLY (${COMMIT:0:7}) by $GITHUB_WORKFLOW run $GITHUB_RUN_ID."
+        cargo xtask version --tag "$tag" > /dev/null
+        release=$(git rev-parse HEAD)
+        # the token only on the command line of git, never in .git/config, which the scripts of
+        # the release read
+        auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+        unset GH_TOKEN
+        remote() { git -c "http.https://github.com/.extraheader=$auth" "$@"; }
+        if [ "$TRY" = true ]; then
+          remote push --force origin \
+            "$release:refs/heads/release-try/$tag"
+        else
+          git tag "$tag" "$release"
+          for attempt in 1 2 3; do
+            remote fetch --quiet origin main
+            git switch --quiet --detach origin/main
+            if ! git merge --no-edit -m "chore(release): bring $tag to main" "$release"; then
+              conflicts=$(git diff --name-only --diff-filter=U | tr '\n' ' ')
+              git merge --abort
+              fail "the release conflicts with main in: $conflicts. Nothing was pushed: release from a newer nightly, or make the release by hand (docs/how-to/cut-a-release.md)"
+            fi
+            # main as merged still is that version, with its page
+            cargo xtask version --tag "$tag" > /dev/null
+            if remote push --atomic origin \
+              "HEAD:refs/heads/main" "refs/tags/$tag"; then
+              break
+            fi
+            [ "$attempt" != 3 ] || fail "main moved three times during the push: nothing was pushed, run it again"
+            echo "main moved during the push: merged again"
+          done
+        fi
+        {
+          echo "commit=$release"
+          echo "tag=$tag"
+        } >> "$GITHUB_OUTPUT"
+        {
+          echo "### v$VERSION from $NIGHTLY"
+          echo "Commit \`release: $VERSION\`: ${release:0:7}, child of ${COMMIT:0:7}"
+          [ "$TRY" = true ] && echo "A try: branch release-try/$tag, Forge test/" || echo "Pushed: main and $tag"
+        } >> "$GITHUB_STEP_SUMMARY"
+
   check-version:
+    needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -23,6 +228,7 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v7
       with:
+        ref: ${{ needs.prepare.outputs.commit }}
         persist-credentials: false
 
     - name: Test the scripts of the release
@@ -31,81 +237,70 @@ jobs:
     - name: Set up cargo xtask
       uses: ./.github/actions/setup-xtask
 
-    - name: Check that the tag is the version of the workspace, and write its notes
+    - name: Check that the tag is the version of the workspace
       id: version
+      env:
+        TAG: ${{ needs.prepare.outputs.tag }}
       run: |
-        version=$(cargo xtask version --tag "$GITHUB_REF_NAME")
-        cargo xtask notes "$GITHUB_REF_NAME" > notes.md
-        {
-          echo
-          echo "Server image: \`ghcr.io/$GITHUB_REPOSITORY/rustcraft-server:$GITHUB_REF_NAME\`"
-          echo
-          echo "Check that a file was built here:" \
-            "\`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`"
-        } >> notes.md
+        version=$(cargo xtask version --tag "$TAG")
         echo "version=$version" >> "$GITHUB_OUTPUT"
 
-    - name: Keep the notes
-      uses: actions/upload-artifact@v7
-      with:
-        name: notes
-        path: notes.md
-        if-no-files-found: error
+    # A tag pushed by hand is checked here as `prepare` checks a release from a nightly: a number
+    # the Forge holds already, a patch that changes the protocol
+    - name: Check the release against the Forge
+      if: github.event_name == 'push' && vars.FORGE_URL != ''
+      env:
+        TAG: ${{ needs.prepare.outputs.tag }}
+        FORGE_URL: ${{ vars.FORGE_URL }}
+      run: cargo xtask ship check-release --version "${TAG#v}" --forge-url "$FORGE_URL"
 
   archives:
-    needs: check-version
+    needs: [prepare, check-version]
     uses: ./.github/workflows/archives.yml
     with:
-      commit: ${{ github.sha }}
+      commit: ${{ needs.prepare.outputs.commit }}
       version: ${{ needs.check-version.outputs.version }}
-      name: ${{ github.ref_name }}
+      name: ${{ needs.prepare.outputs.tag }}
 
   # The .ipa for iPhone and iPad, `rustcraft-<tag>-ios-aarch64.ipa` (docs/play/iphone.md), as the
-  # artifact `archive-ios`. Not required: a failed build drafts the release without it. The write
-  # access only lets ios.yml declare its job `publish`, which never runs for a tag; its build
-  # reads only.
+  # artifact `archive-ios`. Not required: a failed build publishes the release without it
   ios:
-    needs: check-version
-    permissions:
-      contents: write
+    needs: [prepare, check-version]
     uses: ./.github/workflows/ios.yml
     with:
-      commit: ${{ github.sha }}
+      commit: ${{ needs.prepare.outputs.commit }}
       version: ${{ needs.check-version.outputs.version }}
-      name: ${{ github.ref_name }}
+      name: ${{ needs.prepare.outputs.tag }}
 
   # The APK for Android, `rustcraft-<tag>-android-aarch64.apk` (apps/android/README.md), as the
-  # artifact `archive-android`, signed with the key of the secrets. Not required either: a failed
-  # build drafts the release without it. The write access only lets android.yml declare its job
-  # `publish`, which never runs for a tag; its build reads only.
+  # artifact `archive-android`, signed with the key of the secrets. Not required either
   android:
-    needs: check-version
-    permissions:
-      contents: write
+    needs: [prepare, check-version]
     uses: ./.github/workflows/android.yml
     with:
-      commit: ${{ github.sha }}
+      commit: ${{ needs.prepare.outputs.commit }}
       version: ${{ needs.check-version.outputs.version }}
-      name: ${{ github.ref_name }}
+      name: ${{ needs.prepare.outputs.tag }}
     secrets:
       RUSTCRAFT_ANDROID_KEYSTORE_B64: ${{ secrets.RUSTCRAFT_ANDROID_KEYSTORE_B64 }}
       RUSTCRAFT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.RUSTCRAFT_ANDROID_KEYSTORE_PASSWORD }}
       RUSTCRAFT_ANDROID_KEY_ALIAS: ${{ secrets.RUSTCRAFT_ANDROID_KEY_ALIAS }}
       RUSTCRAFT_ANDROID_KEY_PASSWORD: ${{ secrets.RUSTCRAFT_ANDROID_KEY_PASSWORD }}
 
+  # Pushed at once under the tag's name, `:x.y` and `:latest`: never for a try
   server-image:
-    needs: check-version
+    needs: [prepare, check-version]
+    if: ${{ !inputs.try }}
     permissions:
       contents: read
       packages: write
     uses: ./.github/workflows/docker-image.yml
     with:
-      commit: ${{ github.sha }}
+      commit: ${{ needs.prepare.outputs.commit }}
       version: ${{ needs.check-version.outputs.version }}
-      tag: ${{ github.ref_name }}
+      tag: ${{ needs.prepare.outputs.tag }}
 
-  # Apart from the builds, as `draft-release`: what signs and what writes to the repository is never
-  # in reach of their scripts
+  # Apart from the builds: what signs is never in reach of their scripts
   attest-image:
     needs: server-image
     runs-on: ubuntu-latest
@@ -133,29 +328,19 @@ jobs:
         # a record for organizations, which needs one more permission
         create-storage-record: false
 
-  draft-release:
-    needs: [archives, attest-image, ios, android]
-    # the .ipa and the APK are not required (jobs `ios` and `android`)
-    if: >-
-      !cancelled() && needs.archives.result == 'success' &&
-      needs.attest-image.result == 'success'
+  # The archives, the launcher's files, and the .ipa and the APK when they were built:
+  # `gh attestation verify <file> --repo rustcraft-dev/rustcraft` checks that a file was built here
+  attest-archives:
+    needs: [archives, ios, android]
+    if: ${{ !cancelled() && needs.archives.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
 
     permissions:
-      contents: write
       id-token: write
       attestations: write
 
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v7
-      with:
-        persist-credentials: false
-
-    # The archives and the launcher's binaries (archives.yml), and the .ipa (ios.yml) and the
-    # APK (android.yml) when they were built, all `rustcraft-*`: checksummed,
-    # attested and drafted alike
     - name: Download the archives
       uses: actions/download-artifact@v8
       with:
@@ -163,45 +348,19 @@ jobs:
         path: dist
         merge-multiple: true
 
-    - name: Download the notes
-      uses: actions/download-artifact@v8
-      with:
-        name: notes
-
-    - name: Compute the checksums
-      env:
-        IOS: ${{ needs.ios.result }}
-        ANDROID: ${{ needs.android.result }}
-      run: |
-        if [ "$IOS" != success ]; then
-          echo "::warning::The iOS build did not pass ($IOS): the release has no .ipa"
-        fi
-        if [ "$ANDROID" != success ]; then
-          echo "::warning::The Android build did not pass ($ANDROID): the release has no APK"
-        fi
-        cd dist && sha256sum rustcraft-* > SHA256SUMS.txt
-
     - name: Attest where the archives were built
       uses: actions/attest@v4
       with:
         subject-path: dist/rustcraft-*
 
-    - name: Draft the release
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: |
-        gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
-          --title "$GITHUB_REF_NAME" --notes-file notes.md \
-          dist/* LICENSE.txt docs/ASSETS.md CHANGELOG.md
-
-  # The release, published to the Forge's stable channel (docs/reference/forge.md) as soon as the
-  # tag is built, beside the GitHub draft. continue-on-error for its first releases: remove it
-  # once the Forge has published one
+  # The release, listed first in the Forge's stable channel (docs/reference/forge.md): the result
+  # of the whole run. Only once every file is attested, and the server image too (but for a try)
   forge:
-    needs: [check-version, archives, ios, android]
+    needs: [prepare, check-version, archives, ios, android, attest-archives, attest-image]
     if: >-
-      !cancelled() && needs.archives.result == 'success' && vars.FORGE_URL != ''
-    continue-on-error: true
+      !cancelled() && needs.archives.result == 'success' &&
+      needs.attest-archives.result == 'success' &&
+      (needs.attest-image.result == 'success' || (inputs.try && needs.attest-image.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -209,9 +368,21 @@ jobs:
       contents: read
 
     steps:
+    - name: Check the Forge's variables
+      env:
+        FORGE_URL: ${{ vars.FORGE_URL }}
+        FORGE_SSH_HOST: ${{ vars.FORGE_SSH_HOST }}
+      run: |
+        if [ -z "$FORGE_URL" ] || [ -z "$FORGE_SSH_HOST" ]; then
+          echo "::error::FORGE_URL or FORGE_SSH_HOST is not set: the release cannot be published"
+          exit 1
+        fi
+
+    # The commit built: its notes, protocol and world format, and its launcher's key
     - name: Checkout code
       uses: actions/checkout@v7
       with:
+        ref: ${{ needs.prepare.outputs.commit }}
         persist-credentials: false
 
     - name: Set up cargo xtask
@@ -224,31 +395,42 @@ jobs:
         path: dist
         merge-multiple: true
 
-    # The notes of the version alone, without the lines for GitHub
+    # The keys are written to files of the runner for this step only, removed whatever happens
     - name: Publish to the Forge
       env:
+        TRY: ${{ inputs.try }}
+        TAG: ${{ needs.prepare.outputs.tag }}
+        COMMIT: ${{ needs.prepare.outputs.commit }}
         VERSION: ${{ needs.check-version.outputs.version }}
+        IOS: ${{ needs.ios.result }}
+        ANDROID: ${{ needs.android.result }}
         LAUNCHER_VERSION: ${{ needs.archives.outputs.launcher_version }}
         LAUNCHER_SIGNING_KEY: ${{ secrets.LAUNCHER_SIGNING_KEY }}
         FORGE_SSH_KEY: ${{ secrets.FORGE_SSH_KEY }}
         FORGE_KNOWN_HOSTS: ${{ secrets.FORGE_KNOWN_HOSTS }}
         FORGE_SSH_HOST: ${{ vars.FORGE_SSH_HOST }}
-        FORGE_URL: ${{ vars.FORGE_URL }}
+        FORGE_URL: ${{ needs.prepare.outputs.forge_url }}
+        PREFIX: ${{ needs.prepare.outputs.prefix }}
       run: |
+        [ "$IOS" = success ] || echo "::warning::The iOS build did not pass ($IOS): the release has no .ipa"
+        [ "$ANDROID" = success ] || echo "::warning::The Android build did not pass ($ANDROID): the release has no APK"
         ssh_key="$RUNNER_TEMP/forge-ssh-key" known="$RUNNER_TEMP/forge-known-hosts"
         trap 'rm -f "$ssh_key" "$known"' EXIT
         (umask 077 && printf '%s\n' "$FORGE_SSH_KEY" > "$ssh_key" && printf '%s\n' "$FORGE_KNOWN_HOSTS" > "$known")
         unset FORGE_SSH_KEY
-        cargo xtask notes "$GITHUB_REF_NAME" > notes.md
-        # the protocol and the world format are read from git at the tag
+        cargo xtask notes "$TAG" > notes.md
+        # the protocol and the world format are read from git at the commit
         cargo xtask ship stage --dist dist --out forge --version "$VERSION" --channel stable \
-          --commit "$GITHUB_SHA" --notes notes.md --launcher-version "$LAUNCHER_VERSION" \
+          --commit "$COMMIT" --notes notes.md --launcher-version "$LAUNCHER_VERSION" \
           --forge-url "$FORGE_URL"
-        # --new writes the first channel when the Forge has none: to remove after the first
-        # real publication, so that a wrong FORGE_URL never starts the channel again empty
-        cargo xtask ship channel --out forge --channel stable --forge-url "$FORGE_URL" --new
+        # No --new: the stable channel exists since 0.29.0, and a wrong FORGE_URL must fail here
+        # rather than start the channel again empty. A try starts the one of test/
+        new=()
+        [ "$TRY" != true ] || new=(--new)
+        cargo xtask ship channel --out forge --channel stable --forge-url "$FORGE_URL" "${new[@]}"
         cargo xtask ship sign --out forge --key-env LAUNCHER_SIGNING_KEY --check-embedded
         unset LAUNCHER_SIGNING_KEY
         cargo xtask ship verify --out forge
         cargo xtask ship upload --out forge --host "$FORGE_SSH_HOST" --ssh-key "$ssh_key" \
-          --known-hosts "$known"
+          --known-hosts "$known" --prefix "$PREFIX"
+        echo "Published $TAG to the Forge's stable channel (${FORGE_URL})" >> "$GITHUB_STEP_SUMMARY"

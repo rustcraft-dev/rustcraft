@@ -1,17 +1,23 @@
 name: Nightly
 
-# The nightly channel (docs/how-to/cut-a-release.md): once a day (UTC), the newest commit of main
-# whose CI is green, when it is not the one published already, becomes the pre-release `nightly`
-# (archives for Linux, Windows and macOS) and the server image `:nightly`. It is kept under its version in
-# the release `nightly-builds`, with the launcher, and the launcher's index.json is written again.
+# The nightly channel (docs/how-to/cut-a-release.md), published to the Forge only
+# (docs/reference/forge.md): once a day (UTC), the newest commit of main whose CI is green, when it
+# is not the nightly already, is built for Linux, Windows, macOS, iOS and Android and listed first
+# in the Forge's nightly channel, and the server image `:nightly` names it. Nothing is published
+# on GitHub any more but the tag `launcher-v0.N` of a new launcher (tools/dev/launcher_version.py
+# numbers the launcher from those tags).
 #
 # GitHub starts a schedule late, by hours, or never (none started on 2026-12-11), mostly at the top
 # of the hour: so the end of each CI run of main starts it too, and the first start of a day that
-# finds no nightly of that day builds it. The schedule is the fallback of a day without a push.
+# finds no nightly of that day on the Forge builds it. The schedule is the fallback of a day
+# without a push.
 #
-# By hand (Actions > Nightly > Run workflow): on main, the same, even for the commit published
-# already; on another branch, its archives as artifacts of the run, and nothing is published. With
-# `rollback`, on main, the nightly before the current one comes back, and nothing is built.
+# By hand (Actions > Nightly > Run workflow, or the web admin's Releases page): on main, the same,
+# even for the commit published already; on another branch, its archives as artifacts of the run,
+# and nothing is published. A version is published once: a day whose nightly is on the Forge
+# already (listed or withdrawn) builds nothing more, by hand neither, as its release can never
+# change. To go back to the nightly before: withdraw the current one (forge-channel.yml). To
+# pause the nightly: disable this workflow (the admin's Pause does).
 on:
   schedule:
     - cron: '17 3 * * *'
@@ -20,13 +26,8 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
-    inputs:
-      rollback:
-        description: Go back to the previous nightly instead of building one
-        type: boolean
-        default: false
 
-# One at a time, to its end: two of them would swap the release under each other
+# One at a time, to its end, with forge-channel.yml, which writes the channels too
 concurrency:
   group: nightly-${{ github.ref }}
   cancel-in-progress: false
@@ -38,7 +39,6 @@ jobs:
   # What to build, decided once: every job below names the same commit and version, even past
   # midnight
   plan:
-    if: ${{ !inputs.rollback }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -47,7 +47,7 @@ jobs:
       actions: read
 
     outputs:
-      commit: ${{ steps.commit.outputs.commit }}
+      commit: ${{ steps.version.outputs.commit }}
       version: ${{ steps.version.outputs.version }}
       protocol_id: ${{ steps.version.outputs.protocol_id }}
       protocol_hash: ${{ steps.version.outputs.protocol_hash }}
@@ -55,16 +55,22 @@ jobs:
 
     steps:
     # The newest commit of main is rarely the one to take: its CI still runs, or never will (a run
-    # that waits gives way to the next push)
+    # that waits gives way to the next push). What is published already is read from the Forge's
+    # nightly channel
     - name: Choose the commit
       id: commit
       env:
         GH_TOKEN: ${{ github.token }}
         GH_REPO: ${{ github.repository }}
+        FORGE_URL: ${{ vars.FORGE_URL }}
       run: |
         if [ "$GITHUB_REF" != refs/heads/main ]; then
-          echo "commit=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          echo "candidate=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           exit 0
+        fi
+        if [ -z "$FORGE_URL" ]; then
+          echo "::notice::The variable FORGE_URL is not set: no Forge to publish the nightly to"
+          [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || exit 0
         fi
         runs="repos/{owner}/{repo}/actions/workflows/check.yml/runs"
         green=$(gh api "$runs?branch=main&event=push&status=success&per_page=1" \
@@ -73,58 +79,70 @@ jobs:
           echo "::error::No commit of main has a green CI"
           exit 1
         fi
-        published=$(gh api "repos/{owner}/{repo}/git/matching-refs/tags/nightly" \
-          --jq '.[] | select(.ref == "refs/tags/nightly") | .object.sha')
         # Started by hand, it builds; started by the schedule or a run of the CI, once a day
         if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
+          channel=$(curl -fsS --retry 3 "${FORGE_URL%/}/v1/channels/nightly.json")
+          published=$(jq -r '.releases[0].commit // ""' <<< "$channel")
           if [ "$green" = "$published" ]; then
             echo "::notice::${green:0:7}, the newest commit whose CI is green, is the nightly already"
             exit 0
           fi
-          # The day is in the title of the release, "Nightly 0.27.0-nightly.20261210"
-          title=$(gh api "repos/{owner}/{repo}/releases/tags/nightly" --jq .name 2>/dev/null || true)
-          if [[ "$title" =~ nightly\.([0-9]{8}) ]] && [ "${BASH_REMATCH[1]}" = "$(date -u +%Y%m%d)" ]; then
-            echo "::notice::The nightly of today is published already: ${green:0:7} waits for tomorrow"
+          today=$(date -u +%Y%m%d)
+          if jq -e --arg day "$today" \
+            '[.releases[].version, .withdrawn[]] | any(endswith("-nightly." + $day))' \
+            <<< "$channel" > /dev/null; then
+            echo "::notice::The nightly of today is on the Forge already: ${green:0:7} waits for tomorrow"
             exit 0
           fi
         fi
-        echo "commit=$green" >> "$GITHUB_OUTPUT"
+        echo "candidate=$green" >> "$GITHUB_OUTPUT"
 
     - name: Checkout code
-      if: steps.commit.outputs.commit
+      if: steps.commit.outputs.candidate
       uses: actions/checkout@v7
       with:
-        ref: ${{ steps.commit.outputs.commit }}
+        ref: ${{ steps.commit.outputs.candidate }}
         persist-credentials: false
 
     - name: Test the scripts of the release
-      if: steps.commit.outputs.commit
+      if: steps.commit.outputs.candidate
       run: python3 tools/dev/test_release_scripts.py
 
     - name: Set up cargo xtask
-      if: steps.commit.outputs.commit
+      if: steps.commit.outputs.candidate
       uses: ./.github/actions/setup-xtask
 
-    # What the launcher is told of the build. launcher_index.py counts the protocol of a stable
-    # release from git as the build does: checked here
+    # What the Forge is told of the build. A version the Forge holds already is never built again:
+    # its release cannot change, and a channel that lists other archives under its name would
+    # not match it
     - name: Name the version and write its notes
       id: version
-      if: steps.commit.outputs.commit
+      if: steps.commit.outputs.candidate
+      env:
+        CANDIDATE: ${{ steps.commit.outputs.candidate }}
+        FORGE_URL: ${{ vars.FORGE_URL }}
       run: |
         version=$(cargo xtask version --nightly)
+        if [ "$GITHUB_REF" = refs/heads/main ] && [ -n "$FORGE_URL" ]; then
+          code=$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' \
+            "${FORGE_URL%/}/v1/releases/$version.json")
+          if [ "$code" = 200 ]; then
+            echo "::notice::$version is on the Forge already: the next nightly is tomorrow's"
+            exit 0
+          elif [ "$code" != 404 ]; then
+            echo "::error::The Forge answers $code for releases/$version.json"
+            exit 1
+          fi
+        fi
         cargo xtask notes > notes.md
         read -r protocol_id protocol_hash <<< "$(cargo xtask protocol --print)"
-        counted=$(python3 -c 'import os, sys; sys.path.insert(0, "tools/dev"); import launcher_index as l; p = l.protocol_of(os.listdir(l.CHANGES)); print(p["id"], p["hash"])')
-        if [ "$counted" != "$protocol_id $protocol_hash" ]; then
-          echo "::error::launcher_index.py counts the protocol $counted, the build $protocol_id $protocol_hash"
-          exit 1
-        fi
         world_format=$(sed -nE 's/^pub const FORMAT_VERSION: u32 = ([0-9]+);/\1/p' crates/shared/src/world/meta.rs)
         if [ -z "$world_format" ]; then
           echo "::error::No FORMAT_VERSION in crates/shared/src/world/meta.rs: say where it went here"
           exit 1
         fi
         {
+          echo "commit=$CANDIDATE"
           echo "version=$version"
           echo "protocol_id=$protocol_id"
           echo "protocol_hash=$protocol_hash"
@@ -133,7 +151,7 @@ jobs:
         echo "### $version, from $(git rev-parse --short=7 HEAD)" >> "$GITHUB_STEP_SUMMARY"
 
     - name: Keep the notes
-      if: steps.commit.outputs.commit
+      if: steps.version.outputs.commit
       uses: actions/upload-artifact@v7
       with:
         name: notes
@@ -150,7 +168,32 @@ jobs:
       version: ${{ needs.plan.outputs.version }}
       name: nightly
 
-  # Under the name of its commit: `publish` names it `:nightly` with the archives
+  # The .ipa and the APK, as the artifacts `archive-ios` and `archive-android` beside the
+  # archives. Not required: a failed build publishes the nightly without it, with a warning
+  ios:
+    needs: plan
+    if: needs.plan.outputs.commit
+    uses: ./.github/workflows/ios.yml
+    with:
+      commit: ${{ needs.plan.outputs.commit }}
+      version: ${{ needs.plan.outputs.version }}
+      name: nightly
+
+  android:
+    needs: plan
+    if: needs.plan.outputs.commit
+    uses: ./.github/workflows/android.yml
+    with:
+      commit: ${{ needs.plan.outputs.commit }}
+      version: ${{ needs.plan.outputs.version }}
+      name: nightly
+    secrets:
+      RUSTCRAFT_ANDROID_KEYSTORE_B64: ${{ secrets.RUSTCRAFT_ANDROID_KEYSTORE_B64 }}
+      RUSTCRAFT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.RUSTCRAFT_ANDROID_KEYSTORE_PASSWORD }}
+      RUSTCRAFT_ANDROID_KEY_ALIAS: ${{ secrets.RUSTCRAFT_ANDROID_KEY_ALIAS }}
+      RUSTCRAFT_ANDROID_KEY_PASSWORD: ${{ secrets.RUSTCRAFT_ANDROID_KEY_PASSWORD }}
+
+  # Under the name of its commit: `image` names it `:nightly` once the nightly is on the Forge
   server-image:
     needs: plan
     if: needs.plan.outputs.commit && github.ref == 'refs/heads/main'
@@ -162,86 +205,12 @@ jobs:
       commit: ${{ needs.plan.outputs.commit }}
       version: ${{ needs.plan.outputs.version }}
 
-  # Apart from the builds, so that the write access to the repository is never in reach of their
-  # scripts. The nightly is replaced whole or not at all (tools/dev/nightly_release.py)
-  publish:
-    needs: [plan, archives, server-image]
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-
-    permissions:
-      contents: write
-      packages: write
-
-    steps:
-    # Before anything is published: the official repository never publishes an unsigned launcher
-    - name: Check the launcher's signing key
-      env:
-        HAS_KEY: ${{ secrets.LAUNCHER_SIGNING_KEY != '' }}
-      run: |
-        if [ "$HAS_KEY" != true ] && [ "$GITHUB_REPOSITORY" = rustcraft-dev/rustcraft ]; then
-          echo "::error::The secret LAUNCHER_SIGNING_KEY is missing: the launcher cannot be signed"
-          exit 1
-        fi
-
-    - name: Checkout code
-      uses: actions/checkout@v7
-      with:
-        persist-credentials: false
-
-    - name: Download the archives
-      uses: actions/download-artifact@v8
-      with:
-        pattern: archive-*
-        path: dist
-        merge-multiple: true
-
-    - name: Download the notes
-      uses: actions/download-artifact@v8
-      with:
-        name: notes
-
-    - name: Log in to GitHub Container Registry
-      uses: docker/login-action@v4
-      with:
-        registry: ghcr.io
-        username: ${{ github.actor }}
-        password: ${{ github.token }}
-
-    # The launcher's signing key is written to a file of the runner only for the script, which
-    # signs each binary with openssl and checks the key against the one the launcher embeds; the
-    # file is removed whatever happens. Without the key (a fork), the launcher is not kept
-    - name: Publish the nightly
-      env:
-        GH_TOKEN: ${{ github.token }}
-        COMMIT: ${{ needs.plan.outputs.commit }}
-        VERSION: ${{ needs.plan.outputs.version }}
-        PROTOCOL_ID: ${{ needs.plan.outputs.protocol_id }}
-        PROTOCOL_HASH: ${{ needs.plan.outputs.protocol_hash }}
-        WORLD_FORMAT: ${{ needs.plan.outputs.world_format }}
-        LAUNCHER_VERSION: ${{ needs.archives.outputs.launcher_version }}
-        LAUNCHER_SIGNING_KEY: ${{ secrets.LAUNCHER_SIGNING_KEY }}
-      run: |
-        signing=()
-        if [ -n "$LAUNCHER_SIGNING_KEY" ]; then
-          key="$RUNNER_TEMP/launcher-signing-key.pem"
-          trap 'rm -f "$key"' EXIT
-          (umask 077 && printf '%s\n' "$LAUNCHER_SIGNING_KEY" > "$key")
-          signing=(--launcher-key "$key")
-        fi
-        unset LAUNCHER_SIGNING_KEY
-        python3 tools/dev/nightly_release.py publish \
-          --version "$VERSION" --commit "$COMMIT" --notes notes.md --dist dist \
-          --protocol-id "$PROTOCOL_ID" --protocol-hash "$PROTOCOL_HASH" \
-          --world-format "$WORLD_FORMAT" --launcher-version "$LAUNCHER_VERSION" "${signing[@]}"
-
-  # The same nightly, published to the Forge (docs/reference/forge.md), beside GitHub for now.
-  # continue-on-error for its first nights: remove it once the Forge has published a few
+  # The nightly, listed first in the Forge's nightly channel: the result of the whole run
   forge:
-    needs: [plan, archives]
-    if: github.ref == 'refs/heads/main' && vars.FORGE_URL != ''
-    continue-on-error: true
+    needs: [plan, archives, ios, android]
+    if: >-
+      !cancelled() && needs.archives.result == 'success' &&
+      github.ref == 'refs/heads/main' && vars.FORGE_URL != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -249,6 +218,16 @@ jobs:
       contents: read
 
     steps:
+    # Before anything is published: the official repository never publishes an unsigned launcher
+    - name: Check the launcher's signing key
+      env:
+        HAS_KEY: ${{ secrets.LAUNCHER_SIGNING_KEY != '' }}
+      run: |
+        if [ "$HAS_KEY" != true ]; then
+          echo "::error::The secret LAUNCHER_SIGNING_KEY is missing: the Forge's manifests cannot be signed"
+          exit 1
+        fi
+
     # The commit built: the release takes its time, and its launcher's key is checked
     - name: Checkout code
       uses: actions/checkout@v7
@@ -279,6 +258,8 @@ jobs:
         PROTOCOL_ID: ${{ needs.plan.outputs.protocol_id }}
         PROTOCOL_HASH: ${{ needs.plan.outputs.protocol_hash }}
         WORLD_FORMAT: ${{ needs.plan.outputs.world_format }}
+        IOS: ${{ needs.ios.result }}
+        ANDROID: ${{ needs.android.result }}
         LAUNCHER_VERSION: ${{ needs.archives.outputs.launcher_version }}
         LAUNCHER_SIGNING_KEY: ${{ secrets.LAUNCHER_SIGNING_KEY }}
         FORGE_SSH_KEY: ${{ secrets.FORGE_SSH_KEY }}
@@ -286,6 +267,8 @@ jobs:
         FORGE_SSH_HOST: ${{ vars.FORGE_SSH_HOST }}
         FORGE_URL: ${{ vars.FORGE_URL }}
       run: |
+        [ "$IOS" = success ] || echo "::warning::The iOS build did not pass ($IOS): the nightly has no .ipa"
+        [ "$ANDROID" = success ] || echo "::warning::The Android build did not pass ($ANDROID): the nightly has no APK"
         ssh_key="$RUNNER_TEMP/forge-ssh-key" known="$RUNNER_TEMP/forge-known-hosts"
         trap 'rm -f "$ssh_key" "$known"' EXIT
         (umask 077 && printf '%s\n' "$FORGE_SSH_KEY" > "$ssh_key" && printf '%s\n' "$FORGE_KNOWN_HOSTS" > "$known")
@@ -302,48 +285,22 @@ jobs:
         cargo xtask ship verify --out forge
         cargo xtask ship upload --out forge --host "$FORGE_SSH_HOST" --ssh-key "$ssh_key" \
           --known-hosts "$known"
+        {
+          echo "Published $VERSION to the Forge's nightly channel"
+          [ "$IOS" = success ] || echo "- without the .ipa (iOS: $IOS)"
+          [ "$ANDROID" = success ] || echo "- without the APK (Android: $ANDROID)"
+        } >> "$GITHUB_STEP_SUMMARY"
 
-  # The launcher's index.json, in the group of launcher-index.yml: each run writes it whole from
-  # what GitHub holds, so a run that waits for another only needs to come after it
-  index:
-    needs: publish
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    concurrency:
-      group: launcher-index
-      cancel-in-progress: false
-
-    permissions:
-      contents: write
-
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v7
-      with:
-        persist-credentials: false
-
-    # The protocol of a stable release is read from git at its tag, which the script fetches
-    - name: Write the launcher's index
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: python3 tools/dev/launcher_index.py
-
-  rollback:
-    if: inputs.rollback && github.ref == 'refs/heads/main'
+  # The server image `:nightly`: the image of the nightly's commit, once the nightly is published
+  image:
+    needs: [plan, server-image, forge]
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
     permissions:
-      contents: write
       packages: write
 
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v7
-      with:
-        persist-credentials: false
-
     - name: Log in to GitHub Container Registry
       uses: docker/login-action@v4
       with:
@@ -351,7 +308,41 @@ jobs:
         username: ${{ github.actor }}
         password: ${{ github.token }}
 
-    - name: Go back to the previous nightly
+    - name: Name the image of the nightly
+      env:
+        COMMIT: ${{ needs.plan.outputs.commit }}
+      run: |
+        image="ghcr.io/${GITHUB_REPOSITORY,,}/rustcraft-server"
+        docker buildx imagetools create --tag "$image:nightly" "$image:dev-${COMMIT:0:7}"
+
+  # The tag `launcher-v0.N` of a launcher built for the first time, on the nightly's commit: a tag
+  # of git only, never a release, which tools/dev/launcher_version.py numbers the next one from
+  launcher-tag:
+    needs: [plan, archives, forge]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: write
+
+    steps:
+    - name: Tag the launcher's version
       env:
         GH_TOKEN: ${{ github.token }}
-      run: python3 tools/dev/nightly_release.py rollback
+        GH_REPO: ${{ github.repository }}
+        COMMIT: ${{ needs.plan.outputs.commit }}
+        LAUNCHER_VERSION: ${{ needs.archives.outputs.launcher_version }}
+      run: |
+        if ! [[ $LAUNCHER_VERSION =~ ^0\.[0-9]+$ ]]; then
+          echo "::error::not a version of the launcher: $LAUNCHER_VERSION"
+          exit 1
+        fi
+        tag="launcher-v$LAUNCHER_VERSION"
+        found=$(gh api "repos/{owner}/{repo}/git/matching-refs/tags/$tag" \
+          --jq ".[] | select(.ref == \"refs/tags/$tag\") | .object.sha")
+        if [ -n "$found" ]; then
+          echo "::notice::$tag is there already (${found:0:7})"
+          exit 0
+        fi
+        gh api --method POST "repos/{owner}/{repo}/git/refs" -f "ref=refs/tags/$tag" -f "sha=$COMMIT" > /dev/null
+        echo "Tagged $tag on ${COMMIT:0:7}" >> "$GITHUB_STEP_SUMMARY"
