@@ -17,10 +17,41 @@ it: its instincts first (it fights, flees, swims and eats by itself):
 - `arena_a_diamond_from_nothing`: a diamond, within four days;
 - `arena_three_nights`: three days and nights busy with a long goal, without dying.
 
+- `arena_a_staircase_begun_on_a_tree_top_gets_down`: a staircase begun on the leaves of a tree
+  (ignored as a defect).
+
+## Saved states and the stages of the route
+
+A challenge starts from a saved state (`Saved`): the world (a seed and a spot of it, a world built
+for the challenge, or a seed with something built over it), the height of the body (on the ground,
+on the top of a tree, or in a pocket dug for it underground), what it holds (its armour worn), the
+difficulty and the hour. `run` plays its goals from there, each to a cap of ticks, and tells how
+it went: reached or not, the ticks, the deaths, each time the body got stuck and where, the steps
+played, the failures, the events that would have woken Claude, and what the body stood in at the
+end.
+
+The stages of the route to the Ember Mother (`assets/codex/guides/progression.fr.md`) are each a
+challenge (`arena/stages.rs`), from what the stages before give: the first pickaxe; the stone
+tools and a furnace; bronze; the iron pickaxe; the rest of the iron gear; down to the Furnace;
+a diamond from the Depths; the compass of the depths; the potions of fire resistance; the lair;
+the Ember Mother. The pickaxes are read from the tiers of the content and the heights from the
+depth tiers. The stages no goal of the brain plays yet are ignored as defects, with the result
+they expect. A stage takes seconds to minutes: a day of the world is about a minute on a desktop.
+
+`arena_finish_the_game_from_nothing` (`arena/finish.rs`) plays every stage one after the other in
+one world from an empty inventory, each goal with the cap of its stage, and stops at the first
+stage not passed: `ARENA finish: …` lines tell each stage passed or failed, and the last one how
+many, the ticks, the deaths, the times stuck and the events that would have woken Claude.
+
 ```sh
 just arena                       # every challenge, one after the other
 just arena arena_three_nights    # one of them
+just arena stage_                # the stages of the route, one by one
+just arena finish                # the whole game, stage after stage
 ```
+
+The quickest stages (the first pickaxe, the stone tools, the iron pickaxe) are not ignored: they
+run with the other tests of the server.
 
 Each challenge prints one line:
 

@@ -193,10 +193,12 @@ claude-bench cases="" model="" judge="":
 
 # The arena of the bodies of Claude (crates/server/src/agent/brain/arena.rs): whole games a body plays
 # by itself on a generated world of a fixed seed, a diamond from nothing, three nights alive, a
-# first pickaxe. Long; one line `ARENA <challenge>: ...` each (reached, ticks, deaths, food,
-# health, steps). FILTER picks challenges by name. See docs/how-to/run-the-arena.md.
+# first pickaxe; the stages of the route to the Ember Mother from saved states (`stage_`), and the
+# whole game stage after stage (`finish`). Long; one line `ARENA <challenge>: ...` each (reached,
+# ticks, deaths, stuck, food, health, steps). FILTER picks challenges by name. See
+# docs/how-to/run-the-arena.md.
 arena filter="arena_":
-    tools/dev/cargo.sh test -p server --lib {{filter}} -- --ignored --nocapture --test-threads=1 2>&1 | grep -E '^ARENA|^test .*arena|test result' || true
+    tools/dev/cargo.sh test -p server --lib {{filter}} -- --include-ignored --nocapture --test-threads=1 2>&1 | grep -E '^ARENA|^test .*arena|test result' || true
 
 # Validates the content files (`assets/content/rustcraft/*.ron`) as the game reads them, without a
 # world, a window or a network: the errors name the file and the key. Pass a folder of `*.ron`

@@ -78,8 +78,10 @@ enum Spot {
 /// How high the body stands in its column.
 #[derive(Clone, Copy)]
 enum Height {
-    /// On the highest ground of the column (under the ceiling of the spot).
+    /// On the highest ground of the column (under the ceiling of the spot), under the trees.
     Ground,
+    /// On whatever is highest in the column, the top of a tree as well.
+    Top,
     /// In a pocket of air dug for it at this height, on rock, shut in from what flows: a body
     /// left underground as by a mine.
     Pocket(i32),
@@ -147,7 +149,7 @@ fn arena(saved: &Saved) -> (App, PlayerId) {
             }
             let feet = match saved.height {
                 Height::Pocket(y) => feet.with_y(y),
-                Height::Ground => feet,
+                Height::Ground | Height::Top => feet,
             };
             (chunks, feet, None)
         }
@@ -253,20 +255,48 @@ fn feet_in(
     height: Height,
 ) -> IVec3 {
     match height {
-        Height::Ground => {
+        Height::Ground | Height::Top => {
             let bottom = shared::world::depths::WORLD_BOTTOM;
             let top = ceiling.unwrap_or(160 + CHUNK_SIZE);
-            // the highest solid cell with room over it for the body
+            let trees = &shared::content::content().trees;
+            let of_a_tree = |cell: IVec3| {
+                super::skills::block_at(chunks, cell).is_some_and(|block| {
+                    trees
+                        .iter()
+                        .any(|tree| tree.log == block || tree.leaves == block)
+                })
+            };
+            // the highest solid cell with room over it for the body, the trees passed through
+            let open = |cell: IVec3| !is_solid(chunks, cell) || of_a_tree(cell);
             let ground = (bottom..top)
                 .rev()
                 .find(|y| {
                     let cell = IVec3::new(x, *y, z);
-                    is_solid(chunks, cell)
-                        && !is_solid(chunks, cell + IVec3::Y)
-                        && !is_solid(chunks, cell + IVec3::Y * 2)
+                    match height {
+                        Height::Top => {
+                            is_solid(chunks, cell)
+                                && !is_solid(chunks, cell + IVec3::Y)
+                                && !is_solid(chunks, cell + IVec3::Y * 2)
+                        }
+                        _ => {
+                            is_solid(chunks, cell)
+                                && !of_a_tree(cell)
+                                && open(cell + IVec3::Y)
+                                && open(cell + IVec3::Y * 2)
+                        }
+                    }
                 })
                 .expect("ground at the start");
-            IVec3::new(x, ground + 1, z)
+            let feet = IVec3::new(x, ground + 1, z);
+            // room for the body where a trunk or leaves stood
+            let cleared: Vec<IVec3> = [feet, feet + IVec3::Y]
+                .into_iter()
+                .filter(|cell| matches!(height, Height::Ground) && of_a_tree(*cell))
+                .collect();
+            for cell in cleared {
+                chunks.remove_block(cell);
+            }
+            feet
         }
         Height::Pocket(y) => {
             let feet = IVec3::new(x, y, z);
@@ -336,6 +366,9 @@ struct Outcome {
     /// Where the body started, and where it ended.
     from: IVec3,
     to: IVec3,
+    /// What the body stood in at the end: on the ground or not, the blocks under its feet, at
+    /// its feet and its head.
+    standing: String,
 }
 
 impl Outcome {
@@ -376,6 +409,9 @@ impl Outcome {
         }
         for failed in self.failed.iter().rev().take(5).rev() {
             println!("ARENA {}: failed: {failed}", self.name);
+        }
+        if !self.reached {
+            println!("ARENA {}: at the end: {}", self.name, self.standing);
         }
     }
 }
@@ -484,7 +520,37 @@ fn play_goals(
     outcome.food = player.food;
     outcome.health = player.health;
     outcome.to = super::skills::feet_cell(player);
+    outcome.standing = standing(&world_map.chunks, player);
     outcome.reached = outcome.goals_reached == outcome.goals;
+}
+
+/// What `player` stands in: on the ground or not, the blocks under its feet, at them and at its
+/// head.
+fn standing(chunks: &ChunkMap, player: &shared::players::Player) -> String {
+    let feet = super::skills::feet_cell(player);
+    let name = |cell: IVec3| {
+        super::skills::block_at(chunks, cell)
+            .and_then(|block| block.name())
+            .unwrap_or("air")
+            .to_string()
+    };
+    format!(
+        "{}, position {:.2} {:.2} {:.2}, under {}, feet {}, head {}, around the feet {}",
+        if player.on_ground {
+            "on the ground"
+        } else {
+            "not on the ground"
+        },
+        player.position.x,
+        player.position.y,
+        player.position.z,
+        name(feet - IVec3::Y),
+        name(feet),
+        name(feet + IVec3::Y),
+        [IVec3::X, -IVec3::X, IVec3::Z, -IVec3::Z]
+            .map(|side| name(feet + side))
+            .join("/"),
+    )
 }
 
 /// Plays `goals` from `saved`, each for at most `most` ticks, prints how it went, and gives it
@@ -613,6 +679,30 @@ fn a_saved_state_is_played_from_where_it_stands_and_what_it_holds() {
         outcome.failed
     );
     assert_eq!(outcome.deaths, 0);
+}
+
+/// The bug caught (seen on the stages of bronze, of the iron gear and of the depths, which all
+/// started there before the arena put the body on the ground): a staircase begun on the top of
+/// a tree that never digs, its body standing still on the leaves, and that never says it is
+/// stuck.
+#[test]
+#[ignore = "defect: a staircase begun on leaves never digs, and no Stuck event tells it"]
+fn arena_a_staircase_begun_on_a_tree_top_gets_down() {
+    let pickaxe = tool_for(ToolKind::Pickaxe, BlockId::IronOre);
+    let saved = Saved::at(Spot::Origin)
+        .height(Height::Top)
+        .holding(kit(pickaxe));
+    let (outcome, ..) = run(
+        "tree-top",
+        &saved,
+        &[Goal::ReachY(shared::world::depths::CAVE_HEIGHT - 1)],
+        DAY_DURATION_IN_TICKS / 4,
+    );
+    assert!(
+        outcome.reached || !outcome.stuck.is_empty(),
+        "stood still on the leaves and never said so"
+    );
+    assert!(outcome.reached, "not down under the leaves");
 }
 
 /// From an empty inventory to a diamond, in a generated world with its nights and its mobs.

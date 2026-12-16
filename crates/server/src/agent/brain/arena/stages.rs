@@ -252,7 +252,6 @@ fn in_the_lair(world_map: &ServerWorldMap, id: shared::messages::PlayerId) -> bo
 /// The bug caught: a body given an empty inventory in the woods that never makes its first
 /// pickaxe (logs, planks, a table, sticks).
 #[test]
-#[ignore = "arena: a stage of the route, run by `just arena stage_`"]
 fn arena_stage_wood_makes_the_first_pickaxe() {
     let (outcome, ..) = play("wood");
     assert!(outcome.reached, "no first pickaxe");
@@ -261,7 +260,6 @@ fn arena_stage_wood_makes_the_first_pickaxe() {
 /// The bug caught: a body with a wooden pickaxe that never makes the tools of stone and the
 /// furnace (the stone mined with what it holds, the table it holds laid down).
 #[test]
-#[ignore = "arena: a stage of the route, run by `just arena stage_`"]
 fn arena_stage_stone_makes_the_stone_pickaxe_and_a_furnace() {
     let (outcome, ..) = play("stone");
     assert!(outcome.reached, "no stone pickaxe or furnace");
@@ -270,7 +268,7 @@ fn arena_stage_stone_makes_the_stone_pickaxe_and_a_furnace() {
 /// The bug caught: a body with the tools of stone that never alloys bronze (copper and tin
 /// mined, smelted, mixed in the grid).
 #[test]
-#[ignore = "arena: a stage of the route, run by `just arena stage_`"]
+#[ignore = "defect: the tin is looked for in branches that find none, and a spare stone pickaxe is made from logs looked for underground"]
 fn arena_stage_bronze_alloys_bronze() {
     let (outcome, ..) = play("bronze");
     assert!(outcome.reached, "no bronze");
@@ -279,7 +277,6 @@ fn arena_stage_bronze_alloys_bronze() {
 /// The bug caught (12/12): a body with the tools of stone at the surface that looked for iron on
 /// the ground, or could no longer lay its table, and never made the iron pickaxe.
 #[test]
-#[ignore = "arena: a stage of the route, run by `just arena stage_`"]
 fn arena_stage_iron_makes_the_iron_pickaxe() {
     let (outcome, ..) = play("iron");
     assert!(outcome.reached, "no iron pickaxe");
@@ -288,7 +285,7 @@ fn arena_stage_iron_makes_the_iron_pickaxe() {
 /// The bug caught: a body with an iron pickaxe that never makes the rest of the iron gear the
 /// guide asks (the armour, a shield, a bucket).
 #[test]
-#[ignore = "arena: a stage of the route, run by `just arena stage_`"]
+#[ignore = "defect: the iron ore of six pieces is mined in branches too slowly to make them in a day"]
 fn arena_stage_iron_gear_makes_the_armour_a_shield_and_a_bucket() {
     let (outcome, ..) = play("iron-gear");
     assert!(outcome.reached, "the iron gear is not whole");
@@ -297,7 +294,7 @@ fn arena_stage_iron_gear_makes_the_armour_a_shield_and_a_bucket() {
 /// The bug caught: a body with the iron tools at the surface that never gets down to the
 /// Furnace, the tier of the diamond and of the lair.
 #[test]
-#[ignore = "arena: a stage of the route, run by `just arena stage_`"]
+#[ignore = "defect: a spare iron pickaxe is made from logs looked for underground, and the body is stuck there"]
 fn arena_stage_depths_goes_down_to_the_furnace() {
     let (outcome, ..) = play("depths");
     assert!(outcome.reached, "not down to the Furnace");
@@ -305,7 +302,7 @@ fn arena_stage_depths_goes_down_to_the_furnace() {
 
 /// The bug caught: a body with the iron tools in the Depths that never finds a diamond.
 #[test]
-#[ignore = "arena: a stage of the route, run by `just arena stage_`"]
+#[ignore = "defect: diamonds are looked for in branches at the top of the Depths, from the heights of a shallow world, and a spare pickaxe from logs underground"]
 fn arena_stage_diamond_mines_a_diamond() {
     let (outcome, ..) = play("diamond");
     assert!(outcome.reached, "no diamond");
@@ -314,7 +311,7 @@ fn arena_stage_diamond_mines_a_diamond() {
 /// The bug caught: a body with a diamond in the Depths that never makes the compass of the
 /// depths (the gold mined deeper, smelted, crafted round the diamond).
 #[test]
-#[ignore = "arena: a stage of the route, run by `just arena stage_`"]
+#[ignore = "defect: no gold found in a day of branches at y -18, and a spare pickaxe is made from logs looked for underground"]
 fn arena_stage_compass_makes_the_compass_of_the_depths() {
     let (outcome, ..) = play("compass");
     assert!(outcome.reached, "no compass of the depths");
