@@ -1,0 +1,785 @@
+"""Builds the voxel models of the naval modules (`docs/rfcs/ship-modules.md`, Boats): the hulls of
+three widths (bow, section, stern), the helm seat, the wheelhouse, the cabin, the outboard motor,
+the screw and its rudder, the funnel, the mast and its sail, the lifeboat and the windlass, each
+spanning one block or several, at a sixteenth of a block. Navy topsides over a white boot stripe
+and a red bottom, teak decks with their seams, varnished rails, white superstructures, brass and
+chrome, and the red, green and white lights of a ship under way. Deterministic.
+
+A model's frame is `ship_modules.voxel`'s: `y` out of the block the module is put against, from its
+mount at `y = 0`, the core's cell centred on the axis. A hull is put out of a side, `z` up, its
+deck at `z = 8` (the top of the core's row). A fitting is put on a deck, `y` up, `z` toward the
+bow. The nodes are read by name by `crates/client/src/vehicles/modules.rs`: `hull` stands still,
+`glass` is glass, `live` glows, `spin` turns about its `y`, `rudder` and `swivel` about their `z`,
+`sail` about its `y` (the mast) and furls toward its pivot.
+
+Usage (from the repository root): just assetgen run naval_modules
+"""
+
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from generate_ship_modules import icon  # noqa: E402
+from ship_modules.voxel import Mat, Part, write_glb  # noqa: E402
+
+OUT = Path(__file__).resolve().parents[2] / "assets" / "models" / "ship"
+TEXTURES = OUT.parents[1] / "graphics" / "base_textures"
+
+NAVY = Mat("1d3354", 0.04, rough=0.32, wear=0.1)
+NAVY_DEEP = Mat("15263f", 0.05, rough=0.35, wear=0.1)
+BOOT = Mat("efede6", 0.03, rough=0.35, wear=0.05)
+ANTIFOUL = Mat("8f2a22", 0.07, rough=0.75, wear=0.08)
+HULL_WHITE = Mat("eeece5", 0.035, rough=0.3, wear=0.12)
+CREAM = Mat("e4dcc8", 0.04, rough=0.5, wear=0.12)
+TEAK = Mat("b07c45", 0.13, rough=0.7, wear=0.1)
+TEAK_DARK = Mat("8c5e32", 0.12, rough=0.72, wear=0.1)
+CAULK = Mat("2b2119", 0.06, rough=0.9, wear=0.0)
+VARNISH = Mat("5f2b15", 0.09, rough=0.22, wear=0.18)
+MAHOGANY = Mat("6b2f14", 0.1, rough=0.18, wear=0.12)
+PALE_SEAM = Mat("c29a6a", 0.03, rough=0.5, wear=0.0)
+SPAR = Mat("b98a52", 0.08, rough=0.3, wear=0.15)
+BRASS = Mat("d2a54c", 0.1, rough=0.32, metal=0.6, wear=0.3)
+BRONZE = Mat("b06f38", 0.12, rough=0.35, metal=0.65, wear=0.25)
+CHROME = Mat("c9ced5", 0.05, rough=0.18, metal=0.7, wear=0.2)
+STEEL = Mat("7d838b", 0.08, rough=0.45, metal=0.45, wear=0.22)
+GRAPHITE = Mat("33373d", 0.07, rough=0.55, metal=0.2, wear=0.2)
+RUBBER = Mat("222326", 0.06, rough=0.9, wear=0.05)
+GLASS = Mat("1b3a48", 0.06, rough=0.06, metal=0.1, wear=0.05)
+SAILCLOTH = Mat("f2eee2", 0.035, rough=0.85, wear=0.03)
+SEAM = Mat("d8d1bf", 0.03, rough=0.85, wear=0.0)
+ROPE = Mat("cdb88c", 0.12, rough=0.95, wear=0.05)
+ORANGE = Mat("f26a1b", 0.05, rough=0.5, wear=0.12)
+RED_PAINT = Mat("b8322a", 0.05, rough=0.45, wear=0.12)
+BLACK = Mat("1c1d20", 0.05, rough=0.6, wear=0.1)
+CUSHION = Mat("e9e4d6", 0.06, rough=0.85, wear=0.08)
+SCREEN = Mat("0f1a20", 0.04, rough=0.1, wear=0.0)
+PORT = Mat("ff2a1e", glow=1.0, wear=0)
+STARBOARD = Mat("2bff6a", glow=1.0, wear=0)
+MASTHEAD = Mat("fff1cf", glow=1.0, wear=0)
+LAMP = Mat("ffc27a", glow=0.85, wear=0)
+DIAL = Mat("7fe8ff", glow=0.7, wear=0)
+
+# the waterline over the keel of each width, in voxels: where the boot stripe is painted
+WATERLINE = {3: 10, 5: 18, 7: 21}
+# how high the bulwark stands over the deck amidships, and how much it rises toward the bow
+BULWARK = {3: 0, 5: 5, 7: 7}
+SHEER = {3: 3, 5: 6, 7: 9}
+
+
+def pivoted(part, pivot):
+    """A part drawn about its own origin, moved to `pivot` of the module's frame, about which the
+    client turns it."""
+    part.origin = part.origin - np.array(pivot, float)
+    return part, tuple(float(k) for k in pivot)
+
+
+class _View:
+    """A grid of voxels seen along another axis, for an icon."""
+
+    def __init__(self, v):
+        self.v = v
+
+
+def side_icon(parts, order):
+    """The icon of a model seen from its side: `order` turns its axes to (across the picture, up
+    the picture, toward the eye)."""
+    views = {}
+    for name, part in parts.items():
+        part = part[0] if isinstance(part, tuple) else part
+        views[name] = _View(part.v.transpose(order))
+    return icon(views, False, False)
+
+
+def hull_part(width, length, height, top=16, side=3, bottom=6, ahead=0, behind=0):
+    """An empty grid around a hull `width` blocks wide, `length` long and `height` high, whose deck
+    is at `z = 8`, with room above it, aside, under the keel, and beyond its ends."""
+    sx = width * 16 + 2 * side
+    sz = height * 16 + bottom + top
+    origin = (sx / 2, behind, height * 16 - 8 + bottom)
+    return Part((sx, length * 16 + ahead + behind, sz), origin)
+
+
+def section(p, width, height, plan, keel_rise):
+    """The solid of a hull: its half-width at the deck along `y` is `plan`, narrowed toward the
+    keel by its bilge, its keel lifted by `keel_rise` along `y`. Returns the mask, and how deep
+    each voxel is from the deck over the depth of the hull, 0 to 1."""
+    depth = (8 - p.z) / (height * 16)
+    full = width * 8
+    if width == 3:
+        # a planing hull: a V that flattens
+        shape = 1 - 0.55 * depth**1.4
+    elif width == 5:
+        # a round bilge
+        shape = 1 - 0.5 * depth**2.6
+    else:
+        # a ship: wall-sided, its bilge turned at the bottom
+        shape = 1 - 0.45 * depth**5
+    hw = plan * shape
+    bottom = 8 - height * 16 + keel_rise
+    solid = (np.abs(p.x) < hw) & (p.z < 8) & (p.z > bottom)
+    keel = (np.abs(p.x) < 1.5) & (p.z <= bottom) & (p.z > bottom - 2.5) & (plan > full * 0.2)
+    return solid, keel, depth
+
+
+def paint_hull(p, solid, keel, width, height, keel_rise):
+    """Topsides, the boot stripe at the waterline, the bottom, the keel."""
+    p.put(solid, MAHOGANY if width == 3 else NAVY)
+    if width == 3:
+        p.paint(solid & ((np.floor(p.z) % 5) == 0) & (p.z > -2), PALE_SEAM)
+    water = 8 - height * 16 + WATERLINE[width]
+    p.paint(solid & (p.z < water + 1.5) & (p.z > water - 0.5), BOOT)
+    p.paint(solid & (p.z <= water - 0.5), ANTIFOUL)
+    p.put(keel, ANTIFOUL)
+    # a rubbing strake just under the deck, and a gold cove line under it
+    edge = solid & ~(np.roll(solid, 2, 0) & np.roll(solid, -2, 0))
+    if width == 3:
+        p.paint(edge & (p.z > 6.2), CHROME)
+    else:
+        p.paint(edge & (p.z > 2) & (p.z < 6), RUBBER)
+        p.paint(edge & (p.z > 0.2) & (p.z < 1.2), BRASS)
+    return water
+
+
+def deck(p, solid, width, plan):
+    """Teak planks along the hull, black seams between them, a varnished covering board at the
+    edge and a king plank down the middle."""
+    top = solid & (p.z > 6)
+    if width == 3:
+        p.paint(top, MAHOGANY)
+        p.paint(top & ((np.floor(p.x) % 5) == 0), PALE_SEAM)
+        p.paint(top & (np.abs(p.x) < 1), PALE_SEAM)
+        return
+    p.paint(top, TEAK)
+    p.paint(top & ((np.floor(p.x) % 4) == 0), CAULK)
+    # butts of the planks, staggered
+    butt = ((np.floor(p.y) + 7 * np.floor(p.x / 4)) % 37) == 0
+    p.paint(top & butt, CAULK)
+    p.paint(top & ((np.floor(p.x / 4) + np.floor(p.y / 9)) % 5 == 0) & ((np.floor(p.x) % 4) != 0), TEAK_DARK)
+    p.paint(top & (np.abs(p.x) < 2), TEAK_DARK)
+    margin = top & (np.abs(p.x) > plan - 3)
+    p.paint(margin, VARNISH)
+
+
+def bulwark(p, width, plan, rise, opening=False):
+    """A bulwark along the deck's edge, rising toward the bow, its cap rail varnished, freeing ports
+    at its foot; on the small hulls, a varnished gunwale and a chrome rail on stanchions."""
+    h = BULWARK[width] + rise
+    inside = np.abs(p.x) < plan
+    if width == 3:
+        # a runabout has no rail: a chrome strip on its gunwale
+        p.put(inside & (np.abs(p.x) > plan - 1.2) & (p.z >= 8) & (p.z < 8.8), CHROME)
+        return
+    wall = inside & (np.abs(p.x) > plan - 2) & (p.z >= 8) & (p.z < 8 + h)
+    p.put(wall, HULL_WHITE if width == 7 else NAVY)
+    cap = (np.abs(p.x) < plan + 0.6) & (np.abs(p.x) > plan - 2.6) & (p.z >= 8 + h) & (p.z < 9.5 + h)
+    p.put(cap, VARNISH if width == 5 else HULL_WHITE)
+    if width == 7:
+        # a chrome rail over the white bulwark of a ship
+        p.put(inside & (np.abs(p.x) > plan - 1.2) & (np.abs(p.z - (14 + h)) < 0.6), CHROME)
+        p.put(inside & (np.abs(p.x) > plan - 1.2) & (p.z > 8 + h) & (p.z < 14 + h) & ((np.floor(p.y) % 10) == 4), CHROME)
+    ports = wall & (p.z < 10) & ((np.floor(p.y) % 16) > 5) & ((np.floor(p.y) % 16) < 11)
+    p.cut(ports)
+
+
+def portholes(p, plan, z, every, start, r=2.2):
+    """Round portholes in brass rims along both sides at height `z`."""
+    for y in np.arange(start, p.size[1] - p.origin[1], every):
+        for s in (-1, 1):
+            d = np.hypot(p.y - y, p.z - z)
+            band = (np.abs(p.x * s - plan) < 1.5) & (p.x * s > 0)
+            p.paint(band & (d < r + 1.2), BRASS)
+            p.paint(band & (d < r), GLASS)
+
+
+def cleat(p, x, y, z, along=True, mat=None):
+    """A cleat, or a pair of bollards on a ship."""
+    mat = mat or CHROME
+    if along:
+        p.put(p.box(x - 1, x + 1, y - 3, y + 3, z, z + 1.5), mat)
+        p.put(p.box(x - 1, x + 1, y - 1, y + 1, z - 0.5, z + 1.5), mat)
+    else:
+        for dy in (-2.5, 2.5):
+            p.put(p.cyl((x, y + dy, z - 1), (x, y + dy, z + 3), 1.6), mat)
+            p.put(p.cyl((x, y + dy, z + 2.5), (x, y + dy, z + 3.4), 2.2), mat)
+
+
+def bow_plan(y, width, length):
+    full = width * 8
+    t = np.clip(y / (length * 16), 0, 1)
+    return full * np.clip(1 - t**2.0, 0, 1) ** 0.62
+
+
+def bow(width, length, height, name):
+    """The bow: the hull narrows to a raked stem, its forefoot rises, its bulwark sweeps up; an
+    anchor in its hawse, the red and green lights on its shoulders, a pulpit or a fairlead."""
+    over = 6
+    p = hull_part(width, length, height, top=16 + SHEER[width], ahead=over)
+    live, glass = Part(p.v.shape, p.origin), Part(p.v.shape, p.origin)
+    n = length * 16
+    # the stem rakes forward as it rises: a voxel at height z reaches this far
+    rake = (p.z - (8 - height * 16)) / (height * 16) * over
+    plan = bow_plan(p.y - rake, width, length)
+    plan = np.where(p.y - rake < n, plan, 0)
+    t = np.clip(p.y / n, 0, 1)
+    keel_rise = np.clip((t - 0.35) / 0.65, 0, 1) ** 1.8 * (height * 16 - 4)
+    solid, keel, depth = section(p, width, height, plan, keel_rise)
+    paint_hull(p, solid, keel, width, height, keel_rise)
+    deck(p, solid, width, plan)
+    rise = (np.clip(p.y / n, 0, 1) ** 2) * SHEER[width]
+    bulwark(p, width, plan, rise)
+    # the stem: a varnished or chrome stem band
+    stem = solid & (plan < 3.5) & (plan > 0)
+    p.paint(stem, CHROME if width == 3 else BRASS)
+    full = width * 8
+    if width == 3:
+        # a chrome pulpit at the bow, a navigation light on each side of it
+        for s in (-1, 1):
+            y0 = n * 0.5
+            p.put(p.tube((s * full * 0.55, y0, 15), (0, n - 4, 15), 0.7), CHROME)
+            p.put(p.cyl((s * full * 0.55, y0, 8), (s * full * 0.55, y0, 15), 0.7), CHROME)
+        p.put(p.cyl((0, n - 5, 8), (0, n - 5, 15.5), 0.8), CHROME)
+        live.put(live.box(1, 3, n * 0.45, n * 0.45 + 3, 9, 11), STARBOARD)
+        live.put(live.box(-3, -1, n * 0.45, n * 0.45 + 3, 9, 11), PORT)
+        p.put(p.box(-3.5, 3.5, n * 0.45 - 0.5, n * 0.45 + 3.5, 8, 9), CHROME)
+        cleat(p, 0, n * 0.3, 8)
+    else:
+        # the anchor in its hawse pipe on both bows
+        ya = n * 0.6
+        for s in (-1, 1):
+            x0 = bow_plan(ya, width, length)
+            hawse = (np.abs(p.y - ya) < 3) & (np.abs(p.z - 2) < 3) & (np.abs(p.x * s - x0 * 0.95) < 2.5)
+            p.paint(solid & hawse, BLACK)
+            shank = (np.abs(p.y - ya) < 1.2) & (p.z < 2) & (p.z > -8) & (np.abs(p.x * s - x0 * 0.97) < 1.3)
+            p.put(shank, STEEL)
+            flukes = (np.abs(p.z + 8) < 1.3) & (np.abs(p.y - ya) < 4.5) & (np.abs(p.x * s - x0 * 0.97) < 1.3)
+            p.put(flukes, STEEL)
+            # the lights on the shoulders of the bulwark, red to port, green to starboard
+            yl = n * 0.32
+            xl = bow_plan(yl, width, length)
+            hb = 8 + BULWARK[width] + SHEER[width] * 0.32**2
+            box = (np.abs(p.y - yl) < 2.5) & (np.abs(p.x * s - xl + 1) < 2) & (p.z > hb + 1.5) & (p.z < hb + 4.5)
+            p.put(box & (p.x * s > 0), BLACK)
+            # model +x is starboard on a bow (it faces ahead)
+            light = (np.abs(p.y - yl - 0.5) < 1.8) & (np.abs(p.x * s - xl - 1.2) < 0.8) & (p.z > hb + 2) & (p.z < hb + 4)
+            live.put(light & (p.x * s > 0), STARBOARD if s > 0 else PORT)
+        # a fairlead and two bollards on the foredeck
+        for s in (-1, 1):
+            cleat(p, s * full * 0.45, n * 0.2, 8, along=False, mat=STEEL if width == 7 else CHROME)
+        if width == 7:
+            # a jack staff with its flag at the stem
+            p.put(p.cyl((0, n - 6, 8), (0, n - 6, 34), 0.8), HULL_WHITE)
+            flag = p.box(-0.5, 0.5, n - 5, n + 6, 26, 33)
+            p.put(flag, ORANGE)
+            p.paint(flag & (p.z > 28.5) & (p.z < 30.5), HULL_WHITE)
+    p.cut(live.v > 0)
+    return name, {"hull": p, "live": live, "glass": glass}
+
+
+def hull_section(width, length, height, name):
+    """A length of hull with straight sides: portholes, the deck, a hatch on the larger."""
+    p = hull_part(width, length, height)
+    live = Part(p.v.shape, p.origin)
+    plan = np.full(p.v.shape, width * 8.0)
+    plan = np.where((p.y >= 0) & (p.y < length * 16), plan, 0)
+    solid, keel, depth = section(p, width, height, plan, 0)
+    paint_hull(p, solid, keel, width, height, 0)
+    deck(p, solid, width, plan)
+    bulwark(p, width, plan, 0)
+    full = width * 8
+    if width == 5:
+        portholes(p, full, -3, 16, 8)
+        cleat(p, full - 4, length * 8, 8)
+        cleat(p, -full + 4, length * 8, 8)
+    if width == 7:
+        portholes(p, full, -5, 12, 6, r=2.0)
+        portholes(p, full, -17, 24, 12, r=1.6)
+        # a steel hatch coaming amidships, its covers in sections
+        hatch = p.box(-18, 18, 6, length * 16 - 6, 7, 10)
+        p.put(hatch, STEEL)
+        p.paint(hatch & (p.z > 8.5), GRAPHITE)
+        p.paint(hatch & (p.z > 8.5) & ((np.floor(p.y) % 12) == 0), STEEL)
+        for s in (-1, 1):
+            cleat(p, s * (full - 5), 8, 8, along=False, mat=STEEL)
+    p.cut(live.v > 0)
+    return name, {"hull": p, "live": live}
+
+
+def stern(width, length, height, name):
+    """The stern: the run of the hull rises to a broad transom with its name board, the stern
+    light and the ensign; a swim platform on the small hulls."""
+    over = 2
+    p = hull_part(width, length, height, behind=0, ahead=over + (6 if width == 3 else 0))
+    live = Part(p.v.shape, p.origin)
+    n = length * 16
+    t = np.clip(p.y / n, 0, 1)
+    full = width * 8
+    # a little tuck toward the transom, which rakes aft as it rises
+    rake = (p.z - (8 - height * 16)) / (height * 16) * over
+    plan = full * (1 - 0.08 * t**2)
+    # the quarters are rounded into the transom
+    r = {3: 6.0, 5: 12.0, 7: 16.0}[width]
+    into = p.y - (n + rake - r)
+    plan = np.where(into > 0, plan - r + np.sqrt(np.clip(r * r - into**2, 0, None)), plan)
+    plan = np.where(p.y < n + rake, plan, 0)
+    keel_rise = t**2 * (4 if width > 3 else 1)
+    solid, keel, depth = section(p, width, height, plan, keel_rise)
+    paint_hull(p, solid, keel, width, height, keel_rise)
+    deck(p, solid, width, plan)
+    bulwark(p, width, plan, 0)
+    if width > 3:
+        h = BULWARK[width]
+        aft_wall = (np.abs(p.x) < plan) & (p.y > n + rake - 2) & (p.y < n + rake) & (p.z >= 8) & (p.z < 8 + h)
+        p.put(aft_wall, HULL_WHITE if width == 7 else NAVY)
+        p.put((np.abs(p.x) < plan + 0.6) & (p.y > n + rake - 2.6) & (p.y < n + rake + 0.6) & (p.z >= 8 + h) & (p.z < 9.5 + h), VARNISH if width == 5 else HULL_WHITE)
+    # the transom: varnished on the small, its edge banded
+    face = solid & (p.y > n + rake - 2)
+    if width == 3:
+        p.paint(face & (p.z > -1), VARNISH)
+        # a swim platform of teak on brackets
+        plat = p.box(-full + 3, full - 3, n + 1, n + 7, -4, -1.5)
+        p.put(plat, TEAK)
+        p.paint(plat & ((np.floor(p.x) % 4) == 0), CAULK)
+        live.put(live.box(-1, 1, n + 1, n + 2.5, 8, 10), MASTHEAD)
+        # the bench across the stern, white leather, its back to the engine
+        p.put(p.box(-full + 2, full - 2, 1, 9, 8, 12), HULL_WHITE)
+        p.put(p.box(-full + 2.5, full - 2.5, 1.5, 8.5, 12, 13.5), CUSHION)
+        p.put(p.box(-full + 2, full - 2, 9, 12, 8, 19), HULL_WHITE)
+        p.put(p.box(-full + 2.5, full - 2.5, 8, 9, 12, 18.5), CUSHION)
+        # the flag staff over the transom
+        p.put(p.cyl((0, n - 2, 8), (0, n + 3, 26), 0.6), CHROME)
+        flag = p.box(-0.5, 0.5, n + 2.5, n + 10, 20, 25.5)
+        p.put(flag, ORANGE)
+        p.paint(flag & (p.y < n + 6) & (p.z > 23), NAVY)
+    else:
+        board = face & (np.abs(p.x) < full * 0.55) & (np.abs(p.z - 2) < 3)
+        p.paint(board, VARNISH)
+        p.paint(board & (np.abs(p.z - 2) < 0.7) & (np.floor(p.x) % 3 != 0), BRASS)
+        # the stern light, and the ensign on its staff
+        live.put(live.box(-1.2, 1.2, n + over, n + over + 1.8, 9.5 + BULWARK[width], 11.5 + BULWARK[width]), MASTHEAD)
+        staff = p.cyl((0, n - 3, 8), (0, n + 2, 34 + width), 0.8)
+        p.put(staff, VARNISH if width == 5 else HULL_WHITE)
+        flag = p.box(-0.5, 0.5, n + 1.5, n + 13, 26 + width, 34 + width)
+        p.put(flag, ORANGE)
+        p.paint(flag & (p.y < n + 6.5) & (p.z > 29.5 + width), NAVY)
+        for s in (-1, 1):
+            cleat(p, s * (full - 5), n - 6, 8, along=False, mat=STEEL if width == 7 else CHROME)
+    p.cut(live.v > 0)
+    return name, {"hull": p, "live": live}
+
+
+def helm_seat():
+    """The helm of an open boat: a bucket seat on a pedestal, and ahead a white console with its
+    tinted windscreen, a chrome wheel, the throttle and the dials. `y` up, `z` ahead."""
+    p = Part((20, 40, 40), (10, 0, 12))
+    live, glass = Part(p.v.shape, p.origin), Part(p.v.shape, p.origin)
+    # the seat
+    p.put(p.cyl((0, 0, -1), (0, 4, -1), 1.6), CHROME)
+    p.put(p.box(-6, 6, 4, 8, -6, 4), HULL_WHITE)
+    p.put(p.box(-5.5, 5.5, 8, 10, -5.5, 3.5), CUSHION)
+    p.put(p.box(-6, 6, 8, 21, -7.5, -5), HULL_WHITE)
+    p.put(p.box(-5.5, 5.5, 10, 20, -5, -4), CUSHION)
+    p.put(p.box(-6, 6, 4, 10, -6, -5) & (p.y < 5), NAVY)
+    # the console, its face raked toward the pilot
+    body = p.box(-7, 7, 0, 17, 9, 22) & (p.y < 17 - np.clip(10 - (p.z - 9), 0, 10) * 0.5)
+    p.put(body, HULL_WHITE)
+    p.paint(body & (p.y < 1.5), NAVY)
+    dash = p.box(-6, 6, 12, 17, 9.4, 13) & (p.y < 17 - np.clip(10 - (p.z - 9), 0, 10) * 0.5 + 0.2)
+    p.paint(dash, GRAPHITE)
+    for x in (-3.5, 0, 3.5):
+        live.put(live.box(x - 1, x + 1, 13.5, 15.2, 9.6, 10.6), DIAL)
+    # the windscreen in its chrome frame
+    screen = p.box(-7.5, 7.5, 17, 25, 15, 24) & (np.abs(p.z - (16 + (p.y - 17) * 0.55)) < 0.8)
+    frame = screen & ((np.abs(p.x) > 6.6) | (p.y > 24))
+    p.put(frame, CHROME)
+    glass.put(screen & ~frame, GLASS)
+    # the wheel, tilted toward the pilot, and the throttle beside it
+    centre = np.array([0, 13.5, 8.5])
+    axis = np.array([0, 0.6, -1.0])
+    axis /= np.linalg.norm(axis)
+    rel = np.stack([p.x, p.y - centre[1], p.z - centre[2]], -1)
+    along = rel @ axis
+    across = np.linalg.norm(rel - along[..., None] * axis, axis=-1)
+    p.put((np.abs(along) < 0.9) & (np.abs(across - 4.2) < 0.8), CHROME)
+    p.put((np.abs(along) < 0.6) & (across < 1.4), CHROME)
+    for k in range(3):
+        a = k * 2 * np.pi / 3
+        tip = centre + 4.0 * (np.cos(a) * np.array([1.0, 0, 0]) + np.sin(a) * np.cross(axis, [1.0, 0, 0]))
+        p.put(p.tube(tuple(centre), tuple(tip), 0.6), CHROME)
+    p.put(p.tube((0, 13.5, 8.5), (0, 15, 10), 0.9), CHROME)
+    p.put(p.tube((6, 16, 12), (6, 19.5, 9.5), 0.7), CHROME)
+    p.put(p.ball((6, 19.8, 9.3), 1.3), BLACK)
+    p.cut(glass.v > 0)
+    p.cut(live.v > 0)
+    return "helm_seat", {"hull": p, "live": live, "glass": glass}
+
+
+def wheelhouse():
+    """The wheelhouse: a white house three blocks square with raked windows all round under a
+    visor, its door aft, a teak floor, the wheel and its console inside; on its roof the radar on
+    its arch, the masthead light, the horn and a searchlight. `y` up, `z` ahead. Model `+x` is port."""
+    p = Part((56, 64, 56), (28, 0, 28))
+    live, glass = Part(p.v.shape, p.origin), Part(p.v.shape, p.origin)
+    half, top = 23, 40
+    # the front leans forward as it rises
+    front = half + (p.y - 16) * 0.12
+    walls = (np.abs(p.x) < half) & (p.z > -half) & (p.z < np.minimum(front, half + 3)) & (p.y < top)
+    inside = (np.abs(p.x) < half - 1.5) & (p.z > -half + 1.5) & (p.z < np.minimum(front, half + 3) - 1.5) & (p.y > 1) & (p.y < top - 1.5)
+    p.put(walls & ~inside, HULL_WHITE)
+    p.put((np.abs(p.x) < half) & (p.z > -half) & (p.z < half) & (p.y < 1), TEAK)
+    p.paint((np.abs(p.x) < half) & (p.z > -half) & (p.y < 1) & ((np.floor(p.x) % 4) == 0), CAULK)
+    # a navy band at the foot, a gold line over it
+    p.paint(walls & (p.y < 6), NAVY)
+    p.paint(walls & (np.abs(p.y - 6.5) < 0.5), BRASS)
+    # windows: a band all round, wide ahead, with mullions
+    band = (p.y > 20) & (p.y < 34)
+    shell = walls & ~inside
+    mull_front = (np.abs(p.x) % 12) < 1.4
+    mull_side = (np.abs(p.z) % 14) < 1.4
+    front_face = shell & (p.z > half - 2)
+    side_face = shell & (np.abs(p.x) > half - 2) & (p.z <= half - 2)
+    back_face = shell & (p.z < -half + 2)
+    win = band & ((front_face & ~mull_front) | (side_face & ~mull_side & (p.z > -half + 4)) | (back_face & (np.abs(p.x) > 9) & ~mull_front))
+    glass.put(win, GLASS)
+    p.cut(win)
+    # the door aft, varnished, with its porthole
+    door = back_face & (np.abs(p.x) < 6) & (p.y < 33)
+    p.paint(door, VARNISH)
+    d = np.hypot(p.x, p.y - 26)
+    p.paint(door & (d < 3.2), BRASS)
+    glass.put(back_face & (d < 2.2), GLASS)
+    p.cut(back_face & (d < 2.2))
+    # the roof with its visor, and a teak grab rail
+    roof = (np.abs(p.x) < half + 2) & (p.z > -half - 2) & (p.z < half + 7) & (p.y >= top) & (p.y < top + 2.5)
+    p.put(roof, HULL_WHITE)
+    p.put((np.abs(p.x) < half + 2.5) & (p.z > half) & (p.z < half + 7.5) & (np.abs(p.y - top) < 0.8), NAVY)
+    for s in (-1, 1):
+        p.put(p.box(s * half - 1.5 - (s < 0) * 0, s * half + 1.5, top + 2.5, top + 4, -half + 2, half - 2) & (np.abs(p.x) > half - 1.5), VARNISH)
+    # inside: the console, its wheel turned to the pilot at the centre, a seat
+    p.put(p.box(-14, 14, 1, 15, 12, 21), VARNISH)
+    p.put(p.box(-13, 13, 13, 16, 13, 20.5), GRAPHITE)
+    for x in (-8, -3, 3, 8):
+        live.put(live.box(x - 1.2, x + 1.2, 15.5, 16.4, 14, 16), DIAL if x != 3 else LAMP)
+    centre, r = np.array([0.0, 17.0, 10.0]), 6.0
+    rel_z = p.z - centre[2]
+    across = np.hypot(p.x, p.y - centre[1])
+    p.put((np.abs(rel_z) < 0.9) & (np.abs(across - r) < 0.9), VARNISH)
+    for k in range(4):
+        a = k * np.pi / 4
+        d = np.array([np.cos(a), np.sin(a), 0.0]) * (r + 2.2)
+        p.put(p.tube(tuple(centre - d), tuple(centre + d), 0.6), BRASS)
+    p.put(p.cyl((0, 17, 10), (0, 17, 13), 1.4), BRASS)
+    p.put(p.box(-1, 1, 1, 6, -2, 2), CHROME)
+    p.put(p.box(-5, 5, 6, 8, -5, 4), CUSHION)
+    # the radar arch, its scanner, the masthead light, the horn and a searchlight
+    for s in (-1, 1):
+        p.put(p.box(s * 12 - 1.5, s * 12 + 1.5, top + 2.5, top + 14, -10, -6), HULL_WHITE)
+    p.put(p.box(-13.5, 13.5, top + 12, top + 15, -10.5, -5.5), HULL_WHITE)
+    p.put(p.box(-2.5, 2.5, top + 15, top + 17.5, -10, -6), GRAPHITE)
+    p.put(p.box(-11, 11, top + 17.5, top + 19.5, -9, -7), HULL_WHITE)
+    p.put(p.cyl((0, top + 15, -8), (0, top + 22, -8), 0.7), CHROME)
+    live.put(live.box(-1.2, 1.2, top + 22, top + 24, -9.2, -6.8), MASTHEAD)
+    p.put(p.tube((7, top + 15, -8), (7, top + 16, -3), 1.2, 2.2), CHROME)
+    p.put(p.cyl((-7, top + 2.5, 14), (-7, top + 5, 14), 1.0), CHROME)
+    p.put(p.cyl((-7, top + 6.5, 13), (-7, top + 6.5, 18), 2.4), GRAPHITE)
+    live.put(live.cyl((-7, top + 6.5, 18), (-7, top + 6.5, 18.8), 1.8), MASTHEAD)
+    # the side lights on its wings: model +x is port
+    for s, mat in ((1, PORT), (-1, STARBOARD)):
+        p.put(p.box(s * half - (s < 0) * 2.5 - (s > 0) * 0, s * half + (s > 0) * 2.5, 30, 35, 12, 18) & (p.x * s > half - 0.5), BLACK)
+        live.put(live.box(s * (half + 2.5) - 0.8, s * (half + 2.5) + 0.8, 31, 34, 13, 17), mat)
+    p.cut(glass.v > 0)
+    p.cut(live.v > 0)
+    return "wheelhouse", {"hull": p, "live": live, "glass": glass}
+
+
+def ship_wheel():
+    """The helm of a sailing ship: a teak grating and a stool where the helmsman stands, and ahead a
+    spoked wheel of varnished wood on its binnacle, the compass under its brass hood. `y` up, `z`
+    ahead."""
+    p = Part((28, 36, 40), (14, 0, 12))
+    glass = Part(p.v.shape, p.origin)
+    grate = p.box(-7, 7, 0, 1.2, -7, 7)
+    p.put(grate, TEAK)
+    p.paint(grate & (((np.floor(p.x) % 3) == 0) | ((np.floor(p.z) % 3) == 0)), CAULK)
+    p.put(p.box(-4, 4, 1, 7, -4, 2), VARNISH)
+    p.put(p.box(-4.5, 4.5, 7, 8.5, -4.5, 2.5), TEAK)
+    # the binnacle and its compass
+    p.put(p.box(-3, 3, 0, 14, 16, 22), VARNISH)
+    p.put(p.box(-3.5, 3.5, 13, 14.5, 15.5, 22.5), BRASS)
+    p.put(p.ball((0, 14.5, 19), 3.4) & (p.y > 14.5), BRASS)
+    glass.put(p.ball((0, 15.5, 19), 2.4) & (p.y > 14.5) & (p.z < 18), GLASS)
+    # the wheel, facing the helmsman, on its shaft out of the binnacle
+    c = np.array([0.0, 18.0, 12.0])
+    d = np.hypot(p.x, p.y - c[1])
+    flat = np.abs(p.z - c[2]) < 0.9
+    p.put(flat & (np.abs(d - 7.5) < 1.0), VARNISH)
+    p.put(flat & (d < 1.8), BRASS)
+    for k in range(4):
+        a = k * np.pi / 4 + np.pi / 8
+        v = np.array([np.cos(a), np.sin(a), 0.0])
+        p.put(p.tube(tuple(c - v * 10.5), tuple(c + v * 10.5), 0.55), VARNISH)
+        for t in (-1, 1):
+            p.put(p.ball(tuple(c + t * v * 10.2), 0.9), VARNISH)
+    p.put(p.cyl((0, 18, 12), (0, 18, 16), 0.9), BRASS)
+    p.cut(glass.v > 0)
+    return "ship_wheel", {"hull": p, "glass": glass}
+
+
+def cabin():
+    """A coachroof: varnished sides with portholes, a white roof with grab rails, a hatch and a
+    dorade vent. Three blocks square, two high. `y` up, `z` ahead."""
+    p = Part((52, 40, 56), (26, 0, 28))
+    glass = Part(p.v.shape, p.origin)
+    half, top = 23, 26
+    taper = half - np.clip(p.z - 10, 0, None) * 0.25
+    body = (np.abs(p.x) < taper) & (p.z > -half) & (p.z < half) & (p.y < top)
+    p.put(body, HULL_WHITE)
+    p.paint(body & (p.y > top - 3.5), VARNISH)
+    p.paint(body & (p.y < 3), NAVY)
+    p.paint(body & (np.abs(p.y - 3.5) < 0.5), BRASS)
+    # the roof, its edge overhanging
+    roof = (np.abs(p.x) < taper + 1.5) & (p.z > -half - 1.5) & (p.z < half + 1.5) & (p.y >= top) & (p.y < top + 2.5)
+    p.put(roof, HULL_WHITE)
+    p.put((np.abs(p.x) < taper - 3) & (p.z > -half + 2) & (p.z < half - 2) & (p.y >= top + 2.5) & (p.y < top + 3.5), CREAM)
+    # portholes and windows on the sides, a door with a porthole aft
+    for z in (-12, 0, 12):
+        for s in (-1, 1):
+            d = np.hypot(p.z - z, p.y - 16)
+            side = (np.abs(p.x * s - taper) < 1.6) & (p.x * s > 0)
+            p.paint(side & body & (d < 4.2), BRASS)
+            glass.put(side & body & (d < 3.0), GLASS)
+    aft = body & (p.z < -half + 1.5)
+    p.paint(aft & (np.abs(p.x) < 6) & (p.y < 22), VARNISH)
+    # grab rails, a hatch with a smoked lid, a dorade vent
+    for s in (-1, 1):
+        rail = (np.abs(p.x - s * (taper - 5)) < 1) & (p.y >= top + 2.5) & (p.y < top + 5) & (p.z > -half + 4) & (p.z < half - 4)
+        p.put(rail & ~((np.abs(p.z) % 10 < 7) & (p.y < top + 4)), VARNISH)
+    hatch = p.box(-8, 8, top + 2.5, top + 6, 4, 18)
+    p.put(hatch, TEAK)
+    glass.put(p.box(-6.5, 6.5, top + 6, top + 6.8, 5.5, 16.5), GLASS)
+    p.put(p.cyl((-10, top + 2.5, -12), (-10, top + 9, -12), 2.2), CHROME)
+    p.put(p.tube((-10, top + 9, -12), (-10, top + 9, -7), 2.4, 3.4), CHROME)
+    p.cut(p.tube((-10, top + 9, -9), (-10, top + 9, -6), 1.6, 2.6))
+    p.cut(glass.v > 0)
+    return "cabin", {"hull": p, "glass": glass}
+
+
+def outboard_motor():
+    """An outboard: its bracket clamped on the transom, and on its steering pivot the cowling over
+    the leg, the anti-ventilation plate and the three-bladed propeller 0.75 block under its core.
+    `y` aft, `z` up; `swivel` turns about the pivot, `spin` on its hub."""
+    pivot = (0, 4, 0)
+    hub = (0, 11.5, -13)
+    p = Part((24, 26, 52), (12, 0, 24))
+    bracket = p.box(-4, 4, 0, 3, -2, 10)
+    p.put(bracket, GRAPHITE)
+    p.put(p.box(-5, 5, 0, 1.5, 6, 10), STEEL)
+    for s in (-1, 1):
+        p.put(p.cyl((s * 3, -1, 8), (s * 3, 3, 8), 1.0), CHROME)
+    sw = Part((24, 30, 52), (12, 4, 24))
+    # the cowling, rounded, graphite with an orange band and a white crown
+    rel = np.stack([sw.x / 6.5, (sw.y - 8) / 7.5, (sw.z - 17) / 9.5], -1)
+    blob = (np.abs(rel) ** 2.6).sum(-1) < 1
+    sw.put(blob, GRAPHITE)
+    sw.paint(blob & (np.abs(sw.z - 15) < 1.4), ORANGE)
+    sw.paint(blob & (sw.z > 23), HULL_WHITE)
+    sw.put(sw.box(-4, 4, 3, 13, 6, 9), GRAPHITE)
+    # the leg down to the gearcase
+    leg = (np.abs(sw.x) < 2.2) & (sw.y > 5) & (sw.y < 11 - np.clip(-sw.z - 6, 0, 99) * 0.05) & (sw.z > -12) & (sw.z < 7)
+    sw.put(leg, GRAPHITE)
+    sw.put(sw.box(-6, 6, 2, 14, -8, -6.5), GRAPHITE)
+    torpedo = sw.tube((0, 3, -13 - 0), (0, 10, -13), 2.3, 2.0)
+    sw.put(torpedo, GRAPHITE)
+    sw.put(sw.box(-0.8, 0.8, 5, 10, -20, -13), GRAPHITE)
+    spin = Part((20, 10, 20), (10, 3, 10))
+    spin.put(spin.cyl((0, -1, 0), (0, 2.5, 0), 1.6), BRONZE)
+    blades = (spin.r < 6.5) & (spin.r > 1) & spin.angular(3, 0.3, 0.0) & (np.abs(spin.y - 0.6 - np.sin(spin.a * 3) * 0.0) < 1.2)
+    spin.put(blades, BRONZE)
+    return "outboard_motor", {"hull": p, "swivel": (sw, pivot), "spin": pivoted(spin, hub)}
+
+
+def ship_screw():
+    """A ship's screw on its shaft under a strut, and behind it the rudder on its stock: four
+    bronze blades at the core, the rudder at the next block aft. `y` aft, `z` up."""
+    p = Part((16, 34, 26), (8, 0, 9))
+    # the shaft out of the stern tube, its strut
+    p.put(p.cyl((0, 0, 0), (0, 8, 0), 1.3), STEEL)
+    p.put(p.box(-0.8, 0.8, 2, 5, 0, 8), STEEL)
+    p.put(p.tube((0, 0, 0), (0, 2, 0), 2.6, 1.6), ANTIFOUL)
+    spin = Part((18, 10, 18), (9, 4, 9))
+    spin.put(spin.tube((0, -2.5, 0), (0, 4, 0), 2.0, 1.0), BRONZE)
+    blade = (spin.r < 7.4) & (spin.r > 1.5) & spin.angular(4, 0.26, 0.0)
+    skew = np.abs(spin.y - (spin.a % (np.pi / 2) - np.pi / 4) * 1.2) < 1.2
+    spin.put(blade & skew, BRONZE)
+    rud = Part((6, 16, 26), (3, 6, 9))
+    blade_r = rud.box(-1.0, 1.0, -3, 8 - np.clip(-rud.z - 2, 0, 99) * 0.25, -7.5, 8)
+    rud.put(blade_r, ANTIFOUL)
+    rud.put(rud.cyl((0, 0, -7.5), (0, 0, 16), 1.0), STEEL)
+    return "ship_screw", {"hull": p, "spin": pivoted(spin, (0, 8, 0)), "rudder": pivoted(rud, (0, 22, 0))}
+
+
+def funnel():
+    """The funnel over the marine diesel: an oval raked aft, white with a red band and a black top,
+    its whistle and the exhaust's lip. `y` up, `z` ahead."""
+    p = Part((26, 40, 30), (13, 0, 16))
+    rake = p.y * 0.18
+    ox, oz = 7.5, 9.0
+    e = (p.x / ox) ** 2 + ((p.z + rake) / oz) ** 2
+    body = (e < 1) & (p.y < 34)
+    p.put(body, HULL_WHITE)
+    p.paint(body & (p.y > 19) & (p.y < 25), RED_PAINT)
+    p.paint(body & (p.y > 29), BLACK)
+    p.cut((e < 0.62) & (p.y > 30))
+    p.put((e < 1.22) & (e > 0.8) & (p.y < 2), GRAPHITE)
+    # a ring of rivets, a ladder of rungs aft, the brass whistle ahead
+    p.paint(body & (np.abs(p.y - 18.5) < 0.5), BRASS)
+    rungs = (np.abs(p.x) < 2.5) & ((np.floor(p.y) % 4) == 0) & (p.y > 3) & (p.y < 30)
+    p.put(rungs & ((p.z + rake) < -oz + 0.6) & ((p.z + rake) > -oz - 2.2), CHROME)
+    p.put(p.cyl((0, 24, 9.5 - 24 * 0.18 + 1), (0, 31, 9.5 - 31 * 0.18 + 1), 0.9), BRASS)
+    p.put(p.cyl((0, 31, 9.5 - 31 * 0.18 + 1), (0, 34, 9.5 - 31 * 0.18 + 1), 1.6), BRASS)
+    return "ship_funnel", {"hull": p}
+
+
+def sail_mast():
+    """A wooden mast ten blocks high with its spreaders, shrouds and a masthead light, and its
+    mainsail on the boom, set aft of the mast: cloth in panels, battens, reef points. `y` up, `z`
+    ahead; the `sail` (with the boom) turns about the mast and furls toward the gooseneck."""
+    top = 158
+    goose = 40
+    p = Part((64, 168, 24), (32, 0, 12))
+    live = Part(p.v.shape, p.origin)
+    r = 2.6 - p.y / top * 1.0
+    mast = (np.hypot(p.x, p.z) < r) & (p.y < top)
+    p.put(mast, SPAR)
+    p.paint(mast & ((np.floor(p.y) % 32) < 1.5), BRASS)
+    p.put(p.cyl((0, 0, 0), (0, 2, 0), 4.5), BRASS)
+    # spreaders and shrouds to the rails
+    for y0 in (70, 112):
+        p.put(p.box(-16 + (y0 - 70) * 0.12, 16 - (y0 - 70) * 0.12, y0, y0 + 1.5, -0.8, 0.8), SPAR)
+    for s in (-1, 1):
+        p.put(p.path([(s * 28, 2, 0), (s * 16, 70, 0), (s * 11, 112, 0), (s * 1.5, top - 2, 0)], 0.5), STEEL)
+        p.put(p.box(s * 28 - 1, s * 28 + 1, 0, 3, -1, 1), CHROME)
+    # the forestay toward the bow, a pennant and the light at the head
+    p.put(p.tube((0, top - 3, 0.5), (0, top - 60, 11.5), 0.45), STEEL)
+    p.put(p.cyl((0, top, 0), (0, top + 6, 0), 0.6), CHROME)
+    p.put(p.box(-0.4, 0.4, top + 3, top + 6, -7, 0), ORANGE)
+    live.put(live.box(-1.2, 1.2, top - 1, top + 1, -0.6, 1.6), MASTHEAD)
+    p.cut(live.v > 0)
+
+    # the sail and its boom, its pivot at the gooseneck: `y` from the gooseneck up
+    length = 60
+    s = Part((8, top - goose + 24, length + 6), (4, 20, length + 2))
+    boom = s.tube((0, 0, -1), (0, 0, -length), 1.8, 1.5)
+    s.put(boom, SPAR)
+    s.put(s.cyl((0, -1, -length + 2), (0, 1.5, -length + 2), 2.2), BRASS)
+    height = top - goose - 6
+    # the leech: from the clew (aft end of the boom) to the head, with a little roach
+    h = np.clip(s.y / height, 0, 1)
+    leech = -length * (1 - h) - 6 * np.sin(np.pi * h)
+    cloth = (s.y > 1.5) & (s.y < height) & (s.z < -2.5) & (s.z > leech) & (np.abs(s.x - 1.2 * np.sin(np.pi * h) * (s.z / -length)) < 0.7)
+    s.put(cloth, SAILCLOTH)
+    s.paint(cloth & ((np.floor(s.y) % 14) == 0), SEAM)
+    # battens on the leech, the luff on its track, the reef points, the head board
+    battens = cloth & ((np.floor(s.y) % 28) == 13) & (s.z < leech + 14)
+    s.paint(battens, ROPE)
+    s.paint(cloth & (s.z > -4.2), SEAM)
+    reef = cloth & (np.abs(s.y - 18) < 0.6) & ((np.floor(s.z) % 6) == 0)
+    s.paint(reef, ROPE)
+    s.paint(cloth & (s.y > height - 6) & (s.z > -8), SEAM)
+    # a sheet down from the end of the boom
+    s.put(s.tube((0, 0, -length + 6), (0, -goose + 9, -length + 8), 0.5), ROPE)
+    return "sail_mast", {"hull": p, "live": live, "sail": pivoted(s, (0, goose, 0))}
+
+
+def lifeboat():
+    """An orange lifeboat under its canopy on two chocks, its painter and its grab line. `y` up,
+    `z` along it."""
+    p = Part((20, 22, 56), (10, 0, 28))
+    long_, wide = 26, 7.5
+    t = p.z / long_
+    w = wide * np.clip(1 - np.abs(t) ** 3, 0, 1) ** 0.5
+    depth = (p.y - 4) / 7
+    hull = (np.abs(p.x) < w * (1 - 0.35 * np.clip(1 - depth, 0, 1) ** 2)) & (p.y > 4) & (p.y < 11)
+    p.put(hull, HULL_WHITE)
+    p.paint(hull & (p.y < 6.5), ORANGE)
+    canopy = ((p.x / (w * 0.95 + 0.01)) ** 2 + ((p.y - 11) / 7) ** 2 < 1) & (p.y >= 11) & (np.abs(t) < 0.82)
+    p.put(canopy, ORANGE)
+    p.paint(canopy & ((np.floor(p.z) % 9) == 0), HULL_WHITE)
+    p.put(p.box(-2, 2, 17, 19, -4, 4), HULL_WHITE)
+    p.put(hull & (np.abs(p.y - 10.5) < 0.6), ROPE)
+    for z in (-14, 14):
+        p.put(p.box(-7, 7, 0, 5, z - 2, z + 2) & (p.y < 4 + np.abs(p.x) * 0.25), VARNISH)
+    return "lifeboat", {"hull": p}
+
+
+def anchor_winch():
+    """The windlass: a drum and its gypsy on a steel bed, the brake's handwheel, the chain running
+    ahead to its pipe. Clicked, it lets the anchor go, or heaves it in. `y` up, `z` ahead."""
+    p = Part((18, 14, 18), (9, 0, 9))
+    p.put(p.box(-7, 7, 0, 2, -6, 6), GRAPHITE)
+    for s in (-1, 1):
+        p.put(p.box(s * 6.5 - 1, s * 6.5 + 1, 2, 9, -3, 3), RED_PAINT)
+    drum = (np.hypot(p.y - 7, p.z) < 3.5) & (np.abs(p.x) < 5.5)
+    p.put(drum, STEEL)
+    p.paint(drum & (np.abs(p.x) < 2), BLACK)
+    p.put(p.cyl((-5.5, 7, 0), (5.5, 7, 0), 1.0), CHROME)
+    # the brake's handwheel
+    wheel = (np.abs(p.x - 7.8) < 0.6) & (np.abs(np.hypot(p.y - 7, p.z) - 3.5) < 0.7)
+    p.put(wheel, BRASS)
+    # the chain: links along the deck, forward
+    for k in range(4):
+        z = 3.5 + k * 1.6
+        link = (np.abs(p.x) < (0.6 if k % 2 else 1.4)) & (np.abs(p.z - z) < 0.8) & (p.y > 2) & (p.y < 3.6 + (k == 0) * 1.5)
+        p.put(link, STEEL)
+    p.put(p.cyl((0, 1, 8.5), (0, 3, 8.5), 2.2), BLACK)
+    return "anchor_winch", {"hull": p}
+
+
+HULLS = [
+    (lambda: bow(3, 3, 1, "small_bow"), False),
+    (lambda: hull_section(3, 2, 1, "small_hull"), False),
+    (lambda: stern(3, 1, 1, "small_stern"), False),
+    (lambda: bow(5, 4, 2, "hull_bow"), False),
+    (lambda: hull_section(5, 3, 2, "hull_section"), False),
+    (lambda: stern(5, 2, 2, "stern"), False),
+    (lambda: bow(7, 6, 3, "large_bow"), False),
+    (lambda: hull_section(7, 4, 3, "large_hull"), False),
+    (lambda: stern(7, 3, 3, "large_stern"), False),
+]
+FITTINGS = [
+    helm_seat,
+    ship_wheel,
+    wheelhouse,
+    cabin,
+    outboard_motor,
+    ship_screw,
+    funnel,
+    sail_mast,
+    lifeboat,
+    anchor_winch,
+]
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    only = set(sys.argv[1:])
+    makers = [make for make, _ in HULLS] + FITTINGS
+    for i, make in enumerate(makers):
+        name, parts = make()
+        if only and name not in only:
+            continue
+        pascal = "".join(word.capitalize() for word in name.split("_"))
+        # all seen from the side: the hulls and what is put on a side lie along `y`, `z` up; the
+        # fittings stand up `y`, `z` ahead
+        lying = i < len(HULLS) or name in ("outboard_motor", "ship_screw")
+        order = (0, 1, 2) if name == "ship_wheel" else (1, 2, 0) if lying else (2, 1, 0)
+        side_icon(parts, order).save(TEXTURES / f"items/{pascal}.png")
+        triangles, atlas = write_glb(OUT / f"{name}.glb", parts, 101 + i)
+        size = (OUT / f"{name}.glb").stat().st_size // 1024
+        print(f"{name}: {triangles} triangles, atlas {atlas}, {size} KiB")
+
+
+if __name__ == "__main__":
+    main()

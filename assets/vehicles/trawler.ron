@@ -1,0 +1,58 @@
+// The Trawler (fr « le Chalutier »): a round-bilged hull five wide, the wheelhouse
+// forward, the funnel of its diesel behind it, its screw and rudder, a lifeboat aft.
+(
+    palette: {
+        'A': "anchor_winch@up@north",
+        'B': "barrel",
+        'C': "hull_bow@north",
+        'D': "hull_section@south",
+        'E': "lifeboat@up@north",
+        'F': "ship_funnel@up@north",
+        'G': "ship_screw@south",
+        'H': "stern@south",
+        'I': "wheelhouse@up@north",
+    },
+    // from the bottom up; in each layer, rows go toward +Z (the stern) and characters toward +X
+    layers: [
+        [
+            "....",
+            "....",
+            "....",
+            "....",
+            "....",
+            "....",
+            "....",
+            "....",
+            "....",
+            "....",
+            ".G..",
+        ],
+        [
+            "....",
+            ".C..",
+            ".D..",
+            "....",
+            "....",
+            ".D..",
+            "....",
+            "....",
+            ".H..",
+            "....",
+            "....",
+        ],
+        [
+            ".A..",
+            "....",
+            "....",
+            ".I..",
+            "....",
+            ".F..",
+            "....",
+            "..BB",
+            "E...",
+            "....",
+            "....",
+        ],
+    ],
+    origin: (1, 1, 5),
+)
