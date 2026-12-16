@@ -821,7 +821,11 @@ fn spawn_tweaks_switch(
         .observe(choose_inventory_tweaks);
     commands.spawn((
         label(tr(TWEAKS_NOTE), font, theme::font_s(), theme::muted()),
-        TextLayout::no_wrap(),
+        Node {
+            flex_shrink: 1.0,
+            min_width: px(0.0),
+            ..default()
+        },
         ChildOf(row),
     ));
 }

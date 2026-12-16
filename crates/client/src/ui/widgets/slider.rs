@@ -103,17 +103,26 @@ pub fn spawn_slider(
             ..default()
         })
         .id();
+    let label_box = commands
+        .spawn((
+            Node {
+                width: px(LABEL_WIDTH),
+                flex_shrink: 0.0,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            ChildOf(root),
+        ))
+        .id();
     commands.spawn((
         Text::new(field.label),
         crate::ui::fonts::label_font(theme::font_m()),
         TextColor(theme::strong()),
-        // measured as wrapped on two lines otherwise, which puts it above the middle of the row
-        TextLayout::no_wrap(),
         Node {
-            width: px(LABEL_WIDTH),
+            max_width: percent(100),
             ..default()
         },
-        ChildOf(root),
+        ChildOf(label_box),
     ));
     let slider = commands
         .spawn((

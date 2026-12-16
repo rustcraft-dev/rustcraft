@@ -135,6 +135,17 @@ pub(crate) fn spawn_world_choice<C: Component<Mutability = Mutable>>(
             ChildOf(form),
         ))
         .id();
+    let label_box = commands
+        .spawn((
+            Node {
+                width: px(CHOICE_LABEL_WIDTH),
+                flex_shrink: 0.0,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            ChildOf(row),
+        ))
+        .id();
     commands.spawn((
         Text::new(label),
         TextFont {
@@ -143,12 +154,11 @@ pub(crate) fn spawn_world_choice<C: Component<Mutability = Mutable>>(
             ..default()
         },
         TextColor(theme::muted()),
-        TextLayout::no_wrap(),
         Node {
-            width: px(CHOICE_LABEL_WIDTH),
+            max_width: percent(100),
             ..default()
         },
-        ChildOf(row),
+        ChildOf(label_box),
     ));
     let segmented = Segmented {
         label,
