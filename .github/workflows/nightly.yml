@@ -27,7 +27,8 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# One at a time, to its end, with forge-channel.yml, which writes the channels too
+# One at a time, to its end: two would build the same version. The job `forge` also waits for the
+# other writers of the Forge's channels (group forge-channels), but they do not wait for the builds
 concurrency:
   group: nightly-${{ github.ref }}
   cancel-in-progress: false
@@ -213,6 +214,11 @@ jobs:
       github.ref == 'refs/heads/main' && vars.FORGE_URL != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
+
+    # Each writer of a channel reads it, then writes it again: one at a time
+    concurrency:
+      group: forge-channels
+      cancel-in-progress: false
 
     permissions:
       contents: read

@@ -364,6 +364,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
+    # With the nightly's job `forge` and forge-channel.yml, which write the channels too
+    concurrency:
+      group: forge-channels
+      cancel-in-progress: false
+
     permissions:
       contents: read
 

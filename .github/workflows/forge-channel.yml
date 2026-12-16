@@ -22,9 +22,10 @@ on:
         type: string
         required: true
 
-# With the nightly, which writes the channels too: one after the other, to its end
+# With the jobs `forge` of nightly.yml and release.yml, which write the channels too: one after the
+# other, to its end, without waiting for their builds
 concurrency:
-  group: nightly-${{ github.ref }}
+  group: forge-channels
   cancel-in-progress: false
 
 permissions:
