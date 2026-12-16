@@ -9,18 +9,20 @@
 //! and `ToggleFlyMode`) is played once, in the first step after it came; when no frame came for
 //! `STALE_STEPS` steps, the player stands still rather than go on holding keys.
 //!
-//! The player takes the hand back with any input of its own, sent as `ClaudeOrder::TakeBack` and
-//! applied at once, without waiting for the server (`takes_back`):
-//! - a key pressed or a mouse button clicked over the game, Escape included, or the wheel turned;
-//! - but not the keys that open Claude's drawer (`TalkToClaude`, `OpenThreads`) and the chat: the
-//!   player may talk to Claude while it plays;
+//! The player takes the hand back on purpose only, sent as `ClaudeOrder::TakeBack` and applied
+//! at once, without waiting for the server (`takes_back`):
+//! - a key of movement (`MOVE_ACTIONS`) held for `HOLD_SECS` over the game, or a mouse button
+//!   clicked over the game;
+//! - never the mouse moved nor the wheel turned, nor any other key: the keys that open Claude's
+//!   drawer and the chat, Escape, the hotbar... The player may watch, look around, open the
+//!   drawer and write to Claude while it plays;
 //! - nor anything while a dialog is open or a text field has the focus (`UIMode` not `Closed`, in
-//!   this frame or the one before): the keys type and the clicks go to the dialog;
-//! - a movement of the mouse only past `NUDGE_PX` pixels within about `NUDGE_FADE_SECS`: a nudge
-//!   of the desk does not take it back.
+//!   this frame or the one before): the keys type and the clicks go to the dialog.
+//!
+//! The server tells Claude, which takes the hand again when the player asks it to go on: the
+//! goal under way was kept and goes on where it was.
 
 use bevy::ecs::system::SystemParam;
-use bevy::input::mouse::{MouseMotion, MouseWheel};
 use bevy::platform::collections::HashSet;
 use bevy::prelude::*;
 use bevy_renet::RenetClient;
@@ -48,23 +50,20 @@ use crate::ui::theme;
 /// The steps a frame of Claude's is played for, when no other came after it, before the player
 /// stands still: a little more than the jitter of the frames, one per tick of the server.
 pub const STALE_STEPS: u32 = 3;
-/// How far the mouse moves, in pixels, within about `NUDGE_FADE_SECS`, before it takes the hand
-/// back: a hand that turns the view, not a nudge of the desk.
-pub const NUDGE_PX: f32 = 48.0;
-/// How fast the movements of the mouse fade from the sum compared with `NUDGE_PX`.
-pub const NUDGE_FADE_SECS: f32 = 0.25;
+/// How long a key of movement is held over the game before it takes the hand back: a press on
+/// purpose, not a key brushed.
+pub const HOLD_SECS: f32 = 0.3;
 
 /// The actions of a frame that happen on a press, played once.
 const PRESSES: [NetworkAction; 2] = [NetworkAction::Glide, NetworkAction::ToggleFlyMode];
 
-/// The keys that do not take the hand back: those that open Claude's drawer and the chat, and
-/// that of the voice in a build that has it.
-const FREE_ACTIONS: [GameAction; 3 + cfg!(feature = "voice") as usize] = [
-    GameAction::TalkToClaude,
-    #[cfg(feature = "voice")]
-    GameAction::TalkToClaudeByVoice,
-    GameAction::OpenThreads,
-    GameAction::OpenChat,
+/// The keys of movement, which take the hand back once held (`HOLD_SECS`).
+const MOVE_ACTIONS: [GameAction; 5] = [
+    GameAction::MoveForward,
+    GameAction::MoveBackward,
+    GameAction::MoveLeft,
+    GameAction::MoveRight,
+    GameAction::Jump,
 ];
 
 /// Whether Claude holds the hand of the local player, and the last frame it played.
@@ -167,23 +166,15 @@ impl ClaudePilot {
 pub struct OwnInput {
     /// Whether no dialog was open nor any text field focused, in this frame and the one before.
     pub over_the_game: bool,
-    /// Whether a key was pressed that is not one of the free ones (`FREE_ACTIONS`).
-    pub key: bool,
-    /// Whether a mouse button was pressed, or the wheel turned.
+    /// How long a key of movement (`MOVE_ACTIONS`) has been held over the game, in seconds.
+    pub moving_secs: f32,
+    /// Whether a mouse button was pressed.
     pub click: bool,
-    /// How far the mouse moved lately, faded (`fade_motion`), in pixels.
-    pub motion_px: f32,
 }
 
 /// Whether the player's own input takes the hand back from Claude.
 pub fn takes_back(own: OwnInput) -> bool {
-    own.over_the_game && (own.key || own.click || own.motion_px > NUDGE_PX)
-}
-
-/// The sum of the movements of the mouse, `sum` faded over `dt_secs` and the movement of this
-/// frame added.
-pub fn fade_motion(sum: f32, moved_px: f32, dt_secs: f32) -> f32 {
-    sum * (-dt_secs.max(0.0) / NUDGE_FADE_SECS).exp() + moved_px
+    own.over_the_game && (own.click || own.moving_secs >= HOLD_SECS)
 }
 
 /// The banner shown while Claude holds the hand.
@@ -216,13 +207,11 @@ pub(super) fn plugin(app: &mut App) {
         );
 }
 
-/// The keys, buttons and moves of the mouse of the player.
+/// The keys and buttons of the player.
 #[derive(SystemParam)]
-struct Hands<'w, 's> {
+struct Hands<'w> {
     keys: Res<'w, ButtonInput<KeyCode>>,
     buttons: Res<'w, ButtonInput<MouseButton>>,
-    motion: MessageReader<'w, 's, MouseMotion>,
-    wheel: MessageReader<'w, 's, MouseWheel>,
     key_map: Res<'w, KeyMap>,
     ui_mode: Res<'w, UIMode>,
     time: Res<'w, Time>,
@@ -231,45 +220,35 @@ struct Hands<'w, 's> {
 /// Sends `ClaudeOrder::TakeBack` and stops playing Claude's frames at the first input of the
 /// player's own (`takes_back`).
 fn take_back_on_own_input(
-    mut hands: Hands,
+    hands: Hands,
     mut pilot: ResMut<ClaudePilot>,
     mut client: Option<ResMut<RenetClient>>,
     mut closed_before: Local<bool>,
-    mut motion_sum: Local<f32>,
+    mut moving_secs: Local<f32>,
 ) {
     let closed = *hands.ui_mode == UIMode::Closed;
     let over_the_game = closed && *closed_before;
     *closed_before = closed;
-    let moved: f32 = hands
-        .motion
-        .read()
-        .map(|motion| motion.delta.length())
-        .sum();
-    let scrolled = hands.wheel.read().count() > 0;
-    if !pilot.holds() {
-        *motion_sum = 0.0;
-        return;
-    }
-    *motion_sum = if over_the_game {
-        fade_motion(*motion_sum, moved, hands.time.delta_secs())
-    } else {
-        0.0
-    };
-    let free: Vec<KeyCode> = FREE_ACTIONS
+    let moving = MOVE_ACTIONS
         .iter()
         .filter_map(|action| hands.key_map.map.get(action))
         .flatten()
-        .copied()
-        .collect();
+        .any(|key| hands.keys.pressed(*key));
+    *moving_secs = match (pilot.holds() && over_the_game, moving) {
+        (true, true) => *moving_secs + hands.time.delta_secs(),
+        _ => 0.0,
+    };
+    if !pilot.holds() {
+        return;
+    }
     let own = OwnInput {
         over_the_game,
-        key: hands.keys.get_just_pressed().any(|key| !free.contains(key)),
-        click: hands.buttons.get_just_pressed().next().is_some() || scrolled,
-        motion_px: *motion_sum,
+        moving_secs: *moving_secs,
+        click: hands.buttons.get_just_pressed().next().is_some(),
     };
     if takes_back(own) {
         pilot.take_back();
-        *motion_sum = 0.0;
+        *moving_secs = 0.0;
         super::send_order(client.as_deref_mut(), &ClaudeOrder::TakeBack);
     }
 }
@@ -525,58 +504,65 @@ mod tests {
         assert_eq!(pilot.step(1), None, "frames still on the way are ignored");
     }
 
+    /// The bug caught (15/12): the hand taken back by a nudge of the mouse, a turn of the wheel
+    /// or a key brushed, Claude told nothing and the goal lost. Only a key of movement held, or a
+    /// click, over the game takes it back.
     #[test]
-    fn a_key_a_click_or_a_hand_on_the_mouse_takes_the_hand_back_over_the_game_only() {
+    fn only_a_move_key_held_or_a_click_over_the_game_takes_the_hand_back() {
         let over = OwnInput {
             over_the_game: true,
             ..default()
         };
         assert!(!takes_back(over), "nothing done");
-        assert!(takes_back(OwnInput { key: true, ..over }));
         assert!(takes_back(OwnInput {
             click: true,
             ..over
         }));
         assert!(takes_back(OwnInput {
-            motion_px: NUDGE_PX * 2.0,
+            moving_secs: HOLD_SECS * 2.0,
             ..over
         }));
-        assert!(!takes_back(OwnInput {
-            motion_px: NUDGE_PX / 4.0,
-            ..over
-        }));
+        assert!(
+            !takes_back(OwnInput {
+                moving_secs: HOLD_SECS / 4.0,
+                ..over
+            }),
+            "a key of movement brushed"
+        );
         // typing in a field, or clicking in a dialog
         let in_a_dialog = OwnInput {
             over_the_game: false,
-            key: true,
+            moving_secs: HOLD_SECS * 2.0,
             click: true,
-            motion_px: NUDGE_PX * 2.0,
         };
         assert!(!takes_back(in_a_dialog));
     }
 
+    /// The bug caught: the key that opens Claude's drawer or the chat took the hand back, as the
+    /// player only wanted to write to Claude. The keys of movement are bound, and none of them
+    /// is one of those.
     #[test]
-    fn small_nudges_of_the_mouse_fade_instead_of_adding_up() {
-        let frame = 1.0 / 60.0;
-        let mut sum = 0.0;
-        // a pixel now and then, for a long while
-        for _ in 0..600 {
-            sum = fade_motion(sum, 0.2, frame);
-        }
-        assert!(sum < NUDGE_PX, "{sum}");
-        // a hand turning the view
-        let mut sum = 0.0;
-        for _ in 0..10 {
-            sum = fade_motion(sum, NUDGE_PX / 5.0, frame);
-        }
-        assert!(sum > NUDGE_PX, "{sum}");
-    }
-
-    #[test]
-    fn the_keys_of_claude_and_of_the_chat_are_free_and_bound() {
+    fn the_keys_of_claude_and_of_the_chat_are_no_keys_of_movement() {
         let map = crate::input::keyboard::default_bindings();
-        for action in FREE_ACTIONS {
+        let moves: Vec<KeyCode> = MOVE_ACTIONS
+            .iter()
+            .filter_map(|action| map.map.get(action))
+            .flatten()
+            .copied()
+            .collect();
+        for action in MOVE_ACTIONS {
             assert!(map.map.get(&action).is_some_and(|keys| !keys.is_empty()));
+        }
+        for action in [
+            GameAction::TalkToClaude,
+            GameAction::OpenThreads,
+            GameAction::OpenChat,
+        ] {
+            let keys = map.map.get(&action).cloned().unwrap_or_default();
+            assert!(
+                keys.iter().all(|key| !moves.contains(key)),
+                "{action:?} is bound to a key of movement"
+            );
         }
     }
 }
