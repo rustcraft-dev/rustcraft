@@ -3,8 +3,8 @@
 The Forge is rustcraft's own release server: every build of the game and of the rustcraft
 Launcher, and the manifests that describe them, served as static files at
 **https://dl.rustcraft.dev** from the folder `/srv/rustcraft-forge` of the official machine
-(`ops/caddy/README.md`, `ops/cloudflare/README.md`). GitHub keeps a mirror of the stable
-releases only.
+(`ops/caddy/README.md`, `ops/cloudflare/README.md`). It is the only source of the releases: the
+releases of GitHub up to v0.29 stay there as an archive, and nothing writes or reads them any more.
 
 Only the CI publishes there, with `cargo xtask ship` (`tools/xtask/src/ship/`), and only
 adds or replaces files; the collector of the machine removes what is no longer kept
@@ -27,6 +27,12 @@ v1/
   blobs/
     <sha256>           a file, named by the SHA-256 of its content (lowercase hex),
                        stored compressed by zstd or as it is
+  whole/
+    <sha256>           the same content as the blob, as it is: only for a file kept whole
+                       (archive, launcher's file, installer) whose blob is compressed
+  web/
+    builds.json        the browser game's builds (.github/workflows/web.yml)
+    rustcraft-web-<hash>.json, rustcraft-web-<hash>-<commit>.tar.gz
 ```
 
 - **Blobs** never change: a blob's name is the SHA-256 of its content. Cloudflare keeps them for a
@@ -49,6 +55,15 @@ know: a field can be added within a schema, never removed or changed in meaning.
 A blob's address is always `<FORGE_URL>/v1/blobs/<sha256>`: the manifests give a hash, never a
 URL. The name a file is saved under is given beside the hash (`name`, `path`).
 
+A browser cannot decode zstd: a file it downloads (an archive, a launcher's file, an installer,
+which the site links to) must be served as it is. When the blob of such a file is stored
+compressed, `ship stage` also writes its content as it is to `v1/whole/<sha256>`, and the manifest
+says `"whole": true` beside the file. The blob itself is never stored again otherwise: its address
+is its content, it is cached for a year, and the releases before cite it as they found it. A whole
+copy never changes either, and is cached alike. `dl.rustcraft.dev/v1/files/<sha256>/<name>`
+serves `whole/<sha256>` when it is there, else the blob, under the name given
+(`ops/caddy/rustcraft.caddy`); the site links only to a file stored as it is or `whole`.
+
 Every file a manifest cites, archive, installed file or launcher, carries:
 
 | Field | Meaning |
@@ -56,6 +71,7 @@ Every file a manifest cites, archive, installed file or launcher, carries:
 | `sha256`, `size` | the SHA-256 and size of the **content**: what is checked once decoded, and the blob's address |
 | `encoding` | `zstd` (one or more standard zstd frames) or `identity` (the content as it is) |
 | `stored_size` | the size of the blob as downloaded: what a launcher counts to say how much an update takes |
+| `whole` | `true` when `v1/whole/<sha256>` holds the content as it is (only for a file kept whole whose blob is compressed); absent otherwise. A launcher ignores it |
 
 ## A release: `v1/releases/<version>.json`
 
@@ -153,7 +169,7 @@ archive whole of each, as in the release) without reading every release. The fir
 install. A launcher reads the channel, then the release it installs.
 
 `withdrawn` lists the releases taken out of the channel (below), so that a later run of
-`ship channel` never puts them back.
+`ship channel` never puts them back; `ship restore` does.
 
 ## Signatures
 
@@ -189,16 +205,20 @@ files go in the release before the release is signed.
 ## Retention
 
 - **Stable** releases stay for good.
-- **Nightlies** leave their channel 14 days after a newer day (as `nightly-builds` kept them).
-- What no channel lists is removed by the collector of the machine
-  (`ops/forge/forge-gc.sh`, each day): the releases out of every channel, then the blobs that
-  no release kept cites. It removes nothing younger than 48 hours, so that a publication on its
-  way is never taken for left-overs.
+- **Nightlies** leave their channel 14 days after a newer day.
+- A release a channel withdrew stays on the Forge while the channel lists it in `withdrawn`, so
+  that it can be restored: for good for a stable, until its day leaves the window for a nightly.
+- What no channel lists nor withdrew is removed by the collector of the machine
+  (`ops/forge/forge-gc.sh`, each day): the releases out of every channel, then the blobs and the
+  whole copies that no release kept cites, and in `web/` what `builds.json` does not list (the
+  builds it names, the archive each names). It removes nothing younger than 48 hours, so that a
+  publication on its way is never taken for left-overs.
 
 ## Publishing
 
-In the CI (`.github/workflows/nightly.yml`, `release.yml`), from the archives built by
-`archives.yml`:
+In the CI (`.github/workflows/nightly.yml` for the nightly channel, `release.yml` for the stable
+one, `docs/how-to/cut-a-release.md`), from the archives built by `archives.yml`, `ios.yml` and
+`android.yml`:
 
 ```sh
 cargo xtask ship stage --dist dist --out forge --version "$VERSION" --channel nightly \
@@ -215,45 +235,58 @@ checked) and takes their blobs as they are stored there: those are neither compr
 staged again, only listed in `remote-blobs.txt` beside the staging folder, so that a night
 compresses and sends only what changed (mostly the binaries). `--zstd-level` sets the level.
 
-`upload` sends with rsync, as the user `forge` (`rrsync /srv/rustcraft-forge`), in three
-passes: the blobs (`--ignore-existing`: only the new ones travel), then the releases
-(`--ignore-existing`), then the channels (`--checksum`), so that a client never reads a manifest
-that cites a file not yet there. It deletes nothing, and refuses to send an unsigned manifest or
-a release whose blobs are not all staged. Every task takes `--dry-run`. `--prefix test/` sends
+`upload` sends with rsync, as the user `forge` (`rrsync /srv/rustcraft-forge`), in four
+passes: the blobs (`--ignore-existing`: only the new ones travel), the whole copies
+(`--ignore-existing`), then the releases (`--ignore-existing`), then the channels
+(`--checksum`), so that a client never reads a manifest that cites a file not yet there. It
+deletes nothing, and refuses to send an unsigned manifest, a release whose blobs are not all
+staged, or one whose whole copies are not. Every task takes `--dry-run`. `--prefix test/` sends
 under `test/` instead of the root, for a try (`https://dl.rustcraft.dev/test/v1/…`).
 
-## Withdrawing a broken nightly
+## Withdrawing and restoring a release
 
-Nothing is deleted or edited: the channel is written again without it. From a run of the CI
-that has the key (or, by hand, with the key):
-
-```sh
-cargo xtask ship channel --out forge --channel nightly --forge-url "$FORGE_URL" \
-    --withdraw 0.30.0-nightly.20261215
-cargo xtask ship sign --out forge --key-env LAUNCHER_SIGNING_KEY --check-embedded
-cargo xtask ship upload --out forge --host "$FORGE_SSH_HOST" …
-```
-
-The release goes to `withdrawn`, the one before it is the newest again, and later nights never
-list it again. Its files stay until the collector removes them. A withdrawn stable is done the
-same way on `--channel stable`.
-
-## Promoting a nightly, withdrawing a release
-
-The web admin's Forge page does both without a shell, through the workflow
-`.github/workflows/forge-channel.yml` (inputs `action`, `promote` or `withdraw`, and `version`),
-which the hub starts with its GitHub token (`apps/hub/README.md`, "The web admin's actions"); it
-may be run by hand from the Actions tab too. It holds the signing key, as the nightly does:
+Nothing is deleted or edited: the channel is written again without the release, or with it again.
+The web admin's Releases page does both without a shell, through the workflow
+`.github/workflows/forge-channel.yml` (inputs `action`, `withdraw` or `restore`, and `version`, as
+the Forge names it), which the hub starts with its GitHub token (`apps/hub/README.md`, "The web
+admin's actions"); it may be run by hand from the Actions tab too. It holds the signing key, as
+the nightly does:
 
 ```sh
-cargo xtask ship promote --out forge --version 0.30.0-nightly.20261215 --forge-url "$FORGE_URL"
 cargo xtask ship withdraw --out forge --version 0.30.0-nightly.20261215 --forge-url "$FORGE_URL"
+cargo xtask ship restore --out forge --version 0.30.0-nightly.20261215 --forge-url "$FORGE_URL"
 cargo xtask ship sign --out forge --key-env LAUNCHER_SIGNING_KEY --check-embedded
 cargo xtask ship upload --out forge --host "$FORGE_SSH_HOST" …
 ```
 
-`promote` reads the nightly's release from the Forge (its signature checked) and writes the
-stable channel again with it first; the release is not changed, and stays `channel: nightly`
-in its manifest. A release withdrawn from the stable channel is not promoted again. `withdraw`
-finds the channel that lists the version and writes it again without it, as `ship channel
---withdraw` does. Only channels are sent: no release nor blob is written or deleted.
+`withdraw` finds the channel that lists the version and writes it again without it, as `ship
+channel --withdraw` does: the release goes to `withdrawn`, the one before it is the newest again,
+and later runs never list it again. To go back to the nightly before, withdraw the current one.
+`restore` reads the release from the Forge (its signature checked) and writes again every channel
+that withdrew it, with it back at its place by date: first again when it is the newest. It refuses
+a version the Forge holds no release of (never published, or removed by the collector), one no
+channel withdrew, and a nightly older than the window, which would leave at once. Only channels
+are sent: no release nor blob is written or deleted.
+
+There is no promotion of a nightly to the stable channel: a stable is released from a nightly by
+`release.yml`, under its own number (`docs/how-to/cut-a-release.md`).
+
+## Checking a release before it is made
+
+```sh
+cargo xtask ship check-release --version 0.30 --nightly 0.30.0-nightly.20261216 --forge-url "$FORGE_URL"
+```
+
+Reads the Forge's channels and releases (their signatures checked) and refuses a number the Forge
+holds already (listed or withdrawn), a nightly it does not hold, holds as a stable, or withdrew,
+and a patch (`0.30.1`) whose protocol is not the one of the stable it corrects (`0.30.0`, which must
+be on the Forge): the nightly's protocol, or the checkout's without `--nightly`. It prints
+`commit=`, `protocol_id=` and `protocol_hash=` for `$GITHUB_OUTPUT`. `release.yml` runs it before it
+commits anything.
+
+## Trying on test/
+
+Everything can be tried under the Forge's folder `test/` (`https://dl.rustcraft.dev/test/v1/…`):
+`ship upload --prefix test/` sends there, and `--forge-url "$FORGE_URL/test"` reads the channels of
+`test/` instead. `release.yml` run by hand with `try` does the whole release that way, without
+touching the stable channel, `main` or the tags (`docs/how-to/cut-a-release.md`).

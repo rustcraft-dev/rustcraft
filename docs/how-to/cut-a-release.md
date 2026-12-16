@@ -1,12 +1,18 @@
 # Cut a release
 
-rustcraft has two channels, and a third planned ([ADR 0008](../adr/0008-nightly-and-stable-channels-first.md)):
+rustcraft has two channels ([ADR 0008](../adr/0008-nightly-and-stable-channels-first.md)), both
+published to the Forge, rustcraft's own release server (`https://dl.rustcraft.dev`,
+[docs/reference/forge.md](../reference/forge.md)). Nothing is released on GitHub any more: its
+releases up to v0.29 stay there as an archive, and nothing reads or writes them.
 
 | Channel | Version | Built | Who plays it |
 |---|---|---|---|
-| **Stable** | `0.27.0` (tag `v0.27`) | by hand, from a tag | everyone: the archives, the server image `latest` |
-| **Nightly** | `0.27.0-nightly.20261210` | each night, from the newest green commit of `main` | testers: the pre-release `nightly`, the server image `nightly` |
-| Preview | `0.27.0-rc.1` | later, from a frozen `release/0.27` branch | once the official server has steady traffic |
+| **Stable** | `0.30.0`, shown `v0.30` (tag `v0.30`) | from a nightly that was played | everyone: the launcher, the site's downloads, the server image `latest` |
+| **Nightly** | `0.30.0-nightly.20261216`, shown `v0.30-nightly.20261216` | each night, from the newest green commit of `main` | testers: the launcher's nightly channel, the server image `nightly` |
+
+A version is shown with two numbers when its patch is 0, everywhere a player or an operator reads
+it (`v0.30`, `v0.30.1`, `v0.30-nightly.20261216`); the Forge's files and the inputs of the
+workflows keep it whole (`0.30.0`).
 
 A nightly is named after the release it leads to: the version of the workspace with its minor
 number raised, and the day it was built. It sorts after the stable release before it and before
@@ -32,7 +38,7 @@ the stable release it leads to (`0.26.0 < 0.27.0-nightly.20261210 < 0.27.0`).
 - The dedicated server (`crates/server/src/main.rs`) says `RUSTCRAFT_VERSION` too, else the version of the
   workspace: `rustcraft-server --version`, the first line of its log, its telemetry.
 - The main menu shows it at the bottom right (`v0.26 · main@3dd695b`,
-  `v0.27.0-nightly.20261210 · main@3dd695b`), and so does Settings > About.
+  `v0.27-nightly.20261210 · main@3dd695b`), and so does Settings > About.
 
 ## What's new, in the game
 
@@ -47,169 +53,148 @@ version, which the game's binary embeds at build time:
 
 ## Cut a stable release
 
-1. **Check the fragments.** `just xtask changelog` checks every file of `changelog.d/` and
-   prints the page the next version would get. Fix a fragment that reads badly now: once
-   released, the page is generated and kept.
-2. **Assemble the version.** On an up-to-date `main`:
+A stable release is made from a nightly: the commit that testers have played, with the fragments
+of `changelog.d/` it had. It goes straight to the stable channel; the safety net is to withdraw it
+(below), not a channel of candidates.
 
-   ```sh
-   cargo xtask release 0.27.0 --summary "One or two sentences on what the version is about."
-   ```
+1. **Choose the nightly** and **check the fragments**: `just xtask changelog` on that commit prints
+   the page the version would get. Fix a fragment that reads badly first (on `main`, then wait for
+   the next nightly): once released, the page is generated and kept.
+2. **Start the release**, by one of these ways, which run the same workflow,
+   `.github/workflows/release.yml`:
+   - the web admin: Ship > Releases > **New release**: the nightly (the newest by default), the
+     number, the summary; it says when the protocol or the world format changed, refuses a patch
+     that changes the protocol, and asks the number to be typed again;
+   - a terminal:
 
-   It writes `docs/releases/0.27.md`, regenerates `CHANGELOG.md` (the last 5 versions),
-   `docs/releases/README.md` and `docs/reference/protocol.md`, sets the version of the
-   workspace in `Cargo.toml` and `Cargo.lock`, and removes the fragments it used. It
-   creates no commit, no tag and no pull request.
-3. **Review and commit.** Read the diff, mainly the new page: it is what players read in the
-   game and on the GitHub release. Commit it alone:
+     ```sh
+     gh workflow run release.yml --ref main -f nightly=0.30.0-nightly.20261216 \
+         -f version=0.30 -f summary="One or two sentences on what the version is about."
+     ```
 
-   ```sh
-   git commit -am "release: 0.27.0"
-   ```
-
-   Push it to `main` as any other commit.
-4. **Tag**, once the CI of that commit is green. A version whose patch is 0 is tagged with two
-   numbers, as the page is named (`v0.27.0` is refused):
-
-   ```sh
-   git tag v0.27 && git push origin v0.27
-   ```
-
-5. **What `release.yml` does with the tag** (`.github/workflows/release.yml`):
-   - `check-version` refuses a tag that is not the one of the workspace's version, or whose version
-     has no page in `docs/releases/`, and writes the notes (`cargo xtask notes v0.27`: the page, cut
-     when it is longer than GitHub takes);
-   - `archives` runs `archives.yml`: `rustcraft-v0.27-linux-x86_64.tar.gz`,
-     `rustcraft-v0.27-windows-x86_64.zip` and `rustcraft-v0.27-macos-aarch64.tar.gz`
+   The number has two numbers for a new version (`0.30`, never `0.30.0`) and three for a patch
+   (`0.30.1`). The run is named `Release v0.30 from 0.30.0-nightly.20261216`.
+3. **What the job `prepare` does**, before anything is built:
+   - refuses a number already tagged or on the Forge (listed or withdrawn), a nightly the Forge
+     does not hold or withdrew, a nightly whose commit is not on `main`, and a patch whose
+     protocol is not the one of the stable it corrects (`v0.30.1` must speak the protocol of
+     `v0.30`: release `v0.31` instead) — `cargo xtask ship check-release`, which reads the signed
+     manifests of the Forge;
+   - on the nightly's commit, runs `cargo xtask release 0.30 --summary …`: it writes
+     `docs/releases/0.30.md`, regenerates `CHANGELOG.md` (the last 5 versions),
+     `docs/releases/README.md` and `docs/reference/protocol.md`, sets the version of the workspace
+     in `Cargo.toml` and `Cargo.lock`, and removes the fragments it used;
+   - commits that as `release: 0.30` (as `github-actions[bot]`), a child of the nightly's commit,
+     and merges it into `main` (a fast forward when `main` has not moved since the nightly). The
+     fragments added to `main` since the nightly stay for the next version. A conflict with `main`
+     fails the run here, before anything is pushed, and names the files: release from a newer
+     nightly, or make the release by hand (below);
+   - pushes `main` and the tag `v0.30` in one atomic push: both, or neither.
+4. **What the rest of `release.yml` does with the tagged commit**:
+   - `check-version` refuses a commit that is not the version of the tag, or whose version has no
+     page in `docs/releases/`;
+   - `archives` runs `archives.yml`: `rustcraft-v0.30-linux-x86_64.tar.gz`,
+     `rustcraft-v0.30-windows-x86_64.zip` and `rustcraft-v0.30-macos-aarch64.tar.gz`
      (`tools/dev/generate_release.py`, which refuses an archive that lacks a binary, a license or
-     the built mod of a pack; the macOS one is signed ad hoc, not notarized; each system is required,
-     and a failed job stops the release), the launcher's binaries
-     `rustcraft-launcher-linux-x86_64` and `rustcraft-launcher-windows-x86_64.exe`, its AppImage
-     `rustcraft-launcher-linux-x86_64.AppImage`, its installer
-     `rustcraft-launcher-windows-x86_64-setup.exe` and, from the macOS job, its
-     bundle `rustcraft-launcher-macos-aarch64.app.tar.gz` and disk image
-     `rustcraft-launcher-macos-aarch64.dmg` (`apps/launcher/README.md`, "Packages"), all in
-     `SHA256SUMS.txt`;
-   - `ios` runs `ios.yml`: the app for iPhone and iPad, `rustcraft-v0.27-ios-aarch64.ipa`
-     (unsigned, `docs/play/iphone.md`), in `SHA256SUMS.txt` with the archives. It is the one build
-     that is not required: when it fails, the draft has no `.ipa` and says so in a warning of the
-     run. Run `ios.yml` by hand on the tag and add its `.ipa` to the draft, or publish without it:
-     the site's download page reads the assets of the latest release when it is built, and offers
-     the nightly's `.ipa` when that release has none;
-   - `server-image` runs `docker-image.yml`: `ghcr.io/<repo>/rustcraft-server:v0.27`, `:0.27` (which
-     `v0.27.1` moves) and `:latest`. They are public at once, before the draft is published;
-   - `attest-image` and `draft-release` sign where the image and the archives were built
-     (provenance attestations);
-   - `draft-release` computes `SHA256SUMS.txt` and drafts the GitHub release.
-6. **Publish the draft** on GitHub (Releases), once you have played the archives. Anyone can check
-   one: `gh attestation verify rustcraft-v0.27-linux-x86_64.tar.gz --repo <repo>`. Publishing it
-   starts `launcher-index.yml`, which offers it in the launcher.
-7. **Update the site and the wiki** if they say the version.
+     the built mod of a pack; the macOS one is signed ad hoc, not notarized; each system is
+     required, and a failed job stops the release), and the launcher's binaries, AppImage, bundle,
+     installer and disk image (`apps/launcher/README.md`, "Packages");
+   - `ios` and `android` run `ios.yml` and `android.yml`: `rustcraft-v0.30-ios-aarch64.ipa`
+     (unsigned, `docs/play/iphone.md`) and `rustcraft-v0.30-android-aarch64.apk`. They are not
+     required: when one fails, the release has no `.ipa` or APK, and the run says so in a warning;
+   - `server-image` runs `docker-image.yml`: `ghcr.io/<repo>/rustcraft-server:v0.30`, `:0.30`
+     (which `v0.30.1` moves) and `:latest`, public at once;
+   - `attest-image` and `attest-archives` sign where the image and every file were built
+     (provenance attestations): `gh attestation verify rustcraft-v0.30-linux-x86_64.tar.gz --repo
+     <repo>`;
+   - `forge` stages the release (`cargo xtask ship stage --channel stable`), lists it first in the
+     stable channel, signs, checks and uploads it. Its success is the release's: the launchers
+     offer it at their next start.
+5. **After the run**: what the workflow's token pushes starts no other workflow. The hub starts
+   Check on `main`'s merge and the rebuild of the site (`apps/hub/README.md`); from a terminal:
+   `gh workflow run check.yml --ref main`, then deploy the site. Update the wiki if it says the
+   version.
 
-To give up a version not published yet: delete the draft, then the tag
-(`git push --delete origin v0.27`), fix `main` and tag again. The tags of the image move with the new
-run. A version published is not taken back: release the next patch.
+**Try it first** on the Forge's folder `test/` (`https://dl.rustcraft.dev/test/v1/…`):
+`gh workflow run release.yml --ref main -f nightly=… -f version=0.30 -f try=true`. The whole way
+runs, but nothing is merged into `main`, no tag is pushed and no server image is built: the commit
+`release:` goes to the branch `release-try/v0.30`, which the builds read, and the release to the
+stable channel of `test/`, which the first try starts. Delete the branch afterwards
+(`git push --delete origin release-try/v0.30`); `test/` is the operator's to empty on the machine.
+
+**By hand, from a terminal** (when the release conflicts with `main`, or to release a commit that
+is not a nightly): on an up-to-date `main`, `cargo xtask release 0.30 --summary "…"`, read the
+diff (mainly the new page: it is what players read in the game and the launcher), commit it alone
+as `release: 0.30`, push it, and once its CI is green tag it with two numbers when the patch is 0
+(`v0.30.0` is refused): `git tag v0.30 && git push origin v0.30`. A pushed tag runs the same jobs
+from `check-version` on, and checks the number and the protocol of a patch against the Forge too.
+
+**A broken release**: withdraw it, from the web admin's Releases page or
+`gh workflow run forge-channel.yml -f action=withdraw -f version=0.30.0`. The stable before it is
+offered first again; `-f action=restore` puts it back at its place. A number is never used twice:
+fix `main`, then release the next patch from a newer nightly. The tag and the commit `release:` stay.
 
 ## The nightly
 
 Nothing to do by hand. `nightly.yml` starts at the end of each run of the CI on `main`, and at
 03:17 UTC for a day without a push (GitHub starts a schedule hours late, or never: it is only the
-fallback). Once a day (UTC), the first start that finds no nightly of that day:
+fallback). Once a day (UTC), the first start that finds no nightly of that day on the Forge:
 
 1. takes the newest commit of `main` whose CI (`check.yml`) is green, and stops there when it is the
-   nightly already. `main` itself may be ahead: a commit still being tested, or red, waits;
+   newest of the Forge's nightly channel already. `main` itself may be ahead: a commit still being
+   tested, or red, waits;
 2. names the version and writes the notes once (`cargo xtask version --nightly`, `cargo xtask
-   notes`: the newest fragments of `changelog.d/`), for every job after it;
-3. builds the archives (`archives.yml`) and the server image (`docker-image.yml`), without any right
-   to write to the repository's contents;
-4. publishes them (`tools/dev/nightly_release.py`): the pre-release and the tag `nightly`, never
-   `latest`, and the image `:nightly`. The archives keep their names
-   (`rustcraft-nightly-linux-x86_64.tar.gz`, `rustcraft-nightly-windows-x86_64.zip`,
-   `rustcraft-nightly-macos-aarch64.tar.gz` when its build passed), so a link to
-   them always gives the last one.
-
-The new nightly is uploaded to a draft, checked, and swapped with the old one, which stays as the
-draft `nightly-previous`. A failure on the way leaves the old nightly, or puts it back; the next run
-starts again. Between the two the links answer nothing for a second or two.
+   notes`: the newest fragments of `changelog.d/`), for every job after it, and stops when the Forge
+   holds that version already: a release of the Forge never changes, so a day has one nightly,
+   even started by hand;
+3. builds the archives (`archives.yml`), the `.ipa` and the APK (`ios.yml`, `android.yml`, not
+   required: a nightly without one says so in a warning) and the server image
+   (`docker-image.yml`), without any right to write to the repository's contents;
+4. publishes them to the Forge (job `forge`: `cargo xtask ship stage`, `channel`, `sign`,
+   `verify`, `upload`), names the image `:nightly`, and tags `launcher-v0.N` on the nightly's
+   commit when its launcher is a new version (a tag of git, never a release).
 
 The nightly has no provenance attestation: GitHub signs the commit the workflow started from, the
-head of `main`, which is often newer than the green commit that was built. Its page and the game say
-the commit.
+head of `main`, which is often newer than the green commit that was built. Its notes and the game
+say the commit.
 
 By hand:
 
-- **publish one now**: `gh workflow run nightly.yml` (it still takes the newest green commit);
+- **publish one now**: `gh workflow run nightly.yml` (it still takes the newest green commit), or
+  the admin's Releases page;
 - **the archives of a branch**, to have them tested: `gh workflow run nightly.yml --ref <branch>`;
   they are artifacts of the run, kept 7 days, and nothing is published;
-- **go back to the nightly before**: `gh workflow run nightly.yml -f rollback=true`. The next night
-  publishes the newest green commit again: to stay back until a fix is on `main`, also run
-  `gh workflow disable nightly.yml`, and `gh workflow enable nightly.yml` after it. Only one nightly
-  is kept; rolling back twice comes back to the first;
-- **stop the channel**: disable the workflow, then `gh release delete nightly --cleanup-tag`;
+- **go back to the nightly before**: withdraw the current one (`gh workflow run forge-channel.yml
+  -f action=withdraw -f version=<its version>`, or the admin). The next night publishes the newest
+  green commit: to stay back until a fix is on `main`, pause the nightly too;
+- **pause the nightly**: `gh workflow disable nightly.yml` (the admin's Pause), and `gh workflow
+  enable nightly.yml` to resume;
 - **a nightly on this machine**: `RUSTCRAFT_VERSION=$(cargo xtask version --nightly) just play`.
 
-The releases must not be made immutable in the settings of the repository: the nightly, the
-launcher's builds (`nightly-builds`) and the browser's builds (`web-builds`) replace theirs.
+## The launcher
 
-## The launcher's index
-
-The rustcraft launcher (`apps/launcher/`) reads one file,
-`https://github.com/<repo>/releases/download/nightly-builds/index.json`: the versions it can
-install, newest first, each with its archives (URL, size, SHA-256), commit, network protocol,
-world format and notes, and the launcher itself.
-
-The pre-release `nightly-builds` (never `latest`) holds:
-
-- each nightly under its own version, kept by `tools/dev/nightly_release.py` after it publishes it:
-  `rustcraft-<version>-linux-x86_64.tar.gz`, `rustcraft-<version>-windows-x86_64.zip`,
-  `rustcraft-<version>-macos-aarch64.tar.gz` when it was built (the index lists it under
-  `macos-aarch64`, and never leaves out a version without it), `rustcraft-<version>.json` (commit, build time, protocol, world format) and `notes-<version>.md`
-  (the fragments). A nightly is removed 14 days after the newest one (`KEEP_DAYS`);
-- the launcher of the last nightly, `rustcraft-launcher-linux-x86_64`,
-  `rustcraft-launcher-windows-x86_64.exe`, `rustcraft-launcher-linux-x86_64.AppImage`,
-  `rustcraft-launcher-macos-aarch64.app.tar.gz` (the bundle `rustcraft launcher.app` at its root)
-  and `rustcraft-launcher.json` (its version and the ed25519 signature of each of them, which the
-  index copies into `launcher.files` under `linux-x86_64`, `windows-x86_64`,
-  `linux-x86_64-appimage` and `macos-aarch64`), and its installers for a first install,
-  `rustcraft-launcher-windows-x86_64-setup.exe` and `rustcraft-launcher-macos-aarch64.dmg`
-  (unsigned, never in the index: the launchers update from the files above, the site links to
-  them). The bare binaries stay published: the launchers installed from them update from them.
-  Every system is required: a night that lacks one of these files keeps no launcher, and the
-  launcher of the night before stays. The index lists the versions published before the macOS
-  archive (the stable 0.28, the nightlies before 2026-12-13) without it (`LATER_ARCHIVES` in
-  `tools/dev/launcher_index.py`);
-- `notes-<version>.md` of each stable release, copied from its page;
-- `index.json`.
-
-`tools/dev/launcher_index.py` writes the index again whole from what GitHub holds: the nightlies
-of `nightly-builds` whose JSON and both archives are there, and the published stable releases whose
-two archives are there. The protocol and world format of a stable release are read from git at its
-tag (null for a tag from before `crates/protocol/changes/`). The `index` job of `nightly.yml` runs it
-after each nightly, and `launcher-index.yml` when a release is published by hand, or by hand
-(`gh workflow run launcher-index.yml`). `--dry-run PATH` writes it locally and uploads nothing.
+The rustcraft launcher (`apps/launcher/`) reads the Forge's channels and releases
+([docs/reference/forge.md](../reference/forge.md)): the versions it can install, and itself, the
+launcher built with the newest release of its channel. The launchers up to v0.6 read
+`https://github.com/<repo>/releases/download/nightly-builds/index.json`, which was written for the
+last time with the launcher v0.8, which reads the Forge: they update to it once, and nothing writes
+that release again.
 
 The launcher's version is `0.N`, resolved by `tools/dev/launcher_version.py` from the newest
 `launcher-v0.N` tag reachable from the commit (the `launcher-version` job of `archives.yml`, which
 needs the commit history and tags: `fetch-depth: 0`, `fetch-tags: true`): it stays `0.N` while
-`apps/launcher/` has not changed since that tag, and moves to `0.(N+1)` once `apps/launcher/` differs from it
-— by one per published release. The launchers
-installed replace themselves with a newer one at start (`apps/launcher/README.md`, "Its version and its
-updates"), and only with a binary signed by the secret `LAUNCHER_SIGNING_KEY` (PEM, PKCS#8, made by
-`openssl genpkey -algorithm ed25519`): the `publish` job signs the binaries, the AppImage and the macOS bundle with it before
-uploading them, refuses a key whose public key is not the one the launcher embeds
-(`PUBLIC_KEY_HEX` in `apps/launcher/src/selfupdate.rs`), and fails on `rustcraft-dev/rustcraft` when
-the secret is missing; a fork without it keeps no launcher. To change the key: a new pair, the new
-public key in the launcher, the new secret, and a launcher signed with the old key to carry the new
-one to the launchers installed. Stable releases hold the launcher's binaries too, built with the
-same version, but the launchers update only from `nightly-builds`.
+`apps/launcher/` has not changed since that tag, and moves to `0.(N+1)` once `apps/launcher/`
+differs from it — by one per published version. `nightly.yml` tags `launcher-v0.N` the first night
+it publishes that version. The game's tags stay `v0.N`: never tag the launcher with one.
 
-The launcher's versions have releases of their own, never the game's tags: `launcher-v0.N`, made
-by the `publish` job the first night a version of the launcher is built, never `latest` and never
-replaced: its binaries, installers and `rustcraft-launcher.json`, with the `.app.tar.gz` and the
-`.dmg` of macOS when they were built (a later night only adds a file it lacked, such as an
-installer or the files of macOS, without signing them in that JSON again). The game's tags stay
-`v0.N`, which `release.yml` and `launcher_index.py` take for the game's; never tag the launcher with
-one.
+The launchers installed replace themselves with a newer one at start (`apps/launcher/README.md`,
+"Its version and its updates"), and only with a binary signed by the secret `LAUNCHER_SIGNING_KEY`
+(PEM, PKCS#8, made by `openssl genpkey -algorithm ed25519`): `cargo xtask ship sign
+--check-embedded` signs the binaries, the AppImage and the macOS bundle with it, refuses a key whose
+public key is not the one the launcher embeds (`PUBLIC_KEY_HEX` in
+`apps/launcher/src/selfupdate.rs`), and the same key signs the Forge's manifests. To change the
+key: a new pair, the new public key in the launcher, the new secret, and a launcher signed with
+the old key to carry the new one to the launchers installed.
 
 ## The server image
 

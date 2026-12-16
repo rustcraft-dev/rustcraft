@@ -3,7 +3,9 @@
 The Forge (`docs/reference/forge.md`) is the folder `/srv/rustcraft-forge`, served by Caddy at
 dl.rustcraft.dev (`ops/caddy/README.md`) and filled by the CI as the user `forge`, which can
 only add and replace files there (`rrsync`, no shell). What no channel keeps any more is removed
-here, by `forge-gc.sh`, each day.
+here, by `forge-gc.sh`, each day: the releases no channel lists nor withdrew, the blobs and whole
+copies (`v1/whole/`) no release kept cites, and what the browser game's `v1/web/builds.json` does
+not list.
 
 ## Install the collector
 
