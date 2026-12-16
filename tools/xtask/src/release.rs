@@ -22,7 +22,7 @@ const CHANGELOG: &str = "CHANGELOG.md";
 const RECENT: usize = 5;
 /// A version of the game: `x.y.z`, written `x.y` when `z` is 0, as the tags are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Version(u32, u32, u32);
+pub struct Version(pub u32, pub u32, pub u32);
 
 impl Version {
     pub fn parse(text: &str) -> Option<Self> {

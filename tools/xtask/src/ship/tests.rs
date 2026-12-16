@@ -1,7 +1,7 @@
 use std::{fs, path::Path, process::Command};
 
 use super::{
-    channel,
+    channel, check,
     manifest::{
         days_from_civil, utc_time, Channel, Encoding, Entry, Release, Stored, NIGHTLY_KEEP_DAYS,
     },
@@ -558,33 +558,217 @@ fn a_blob_the_forge_holds_is_neither_staged_nor_sent_again() {
     assert!(upload::check(&out).is_err());
 }
 
-#[test]
-fn a_promoted_nightly_joins_the_stable_channel_and_a_stable_or_withdrawn_one_does_not() {
-    let stable = Channel {
-        channel: "stable".into(),
-        releases: vec![entry("0.28.0", "2026-12-12T21:40:00Z")],
-        withdrawn: vec!["0.29.0-nightly.20261213".into()],
-    };
-    let release = |version: &str, channel: &str| Release {
+fn release(version: &str, channel: &str, built_at: &str) -> Release {
+    Release {
         version: version.into(),
         channel: channel.into(),
         commit: COMMIT.into(),
-        built_at: "2026-12-15T05:05:00Z".into(),
+        built_at: built_at.into(),
         protocol: None,
         world_format: None,
         notes: String::new(),
         platforms: Default::default(),
         launcher: None,
+    }
+}
+
+#[test]
+fn a_withdrawn_release_restored_comes_back_first_when_it_is_the_newest() {
+    let stable = Channel {
+        channel: "stable".into(),
+        releases: vec![entry("0.29.0", "2026-12-16T10:00:00Z")],
+        withdrawn: vec![],
     };
-    let next = channel::promoted(&stable, &release("0.29.0-nightly.20261215", "nightly")).unwrap();
+    let newest = release("0.30.0", "stable", "2026-12-20T10:00:00Z");
+    let added = stable.next(&[newest.entry()], &[]).unwrap();
+    let pulled = added.next(&[], &["0.30.0".to_string()]).unwrap();
     assert_eq!(
-        next.releases[0].version, "0.29.0-nightly.20261215",
-        "the newest is offered first"
+        pulled.releases[0].version, "0.29.0",
+        "the one before is offered"
     );
+
+    let back = channel::restored(&pulled, &newest).unwrap();
+    assert_eq!(
+        back.releases[0].version, "0.30.0",
+        "the newest is offered first again"
+    );
+    assert!(back.withdrawn.is_empty(), "a run of `channel` keeps it");
+    assert!(back.releases.iter().any(|e| e.version == "0.29.0"));
+    // a later publication does not take it out again
+    let later = back.next(&[], &[]).unwrap();
+    assert_eq!(later.releases[0].version, "0.30.0");
+}
+
+#[test]
+fn an_older_release_restored_goes_back_to_its_place_by_date() {
+    let day = |d: u32| format!("2026-12-{d:02}T03:00:00Z");
+    let nightly = Channel {
+        channel: "nightly".into(),
+        releases: vec![
+            entry("0.30.0-nightly.20261216", &day(16)),
+            entry("0.30.0-nightly.20261214", &day(14)),
+        ],
+        withdrawn: vec!["0.30.0-nightly.20261215".into()],
+    };
+    let back = channel::restored(
+        &nightly,
+        &release("0.30.0-nightly.20261215", "nightly", &day(15)),
+    )
+    .unwrap();
+    let versions: Vec<&str> = back.releases.iter().map(|e| e.version.as_str()).collect();
+    assert_eq!(
+        versions,
+        [
+            "0.30.0-nightly.20261216",
+            "0.30.0-nightly.20261215",
+            "0.30.0-nightly.20261214"
+        ]
+    );
+}
+
+#[test]
+fn a_release_never_withdrawn_or_out_of_the_retention_is_not_restored() {
+    let day = |d: u32| format!("2026-12-{d:02}T03:00:00Z");
+    let nightly = Channel {
+        channel: "nightly".into(),
+        releases: vec![entry("0.30.0-nightly.20261230", &day(30))],
+        withdrawn: vec!["0.30.0-nightly.20261201".into()],
+    };
+    // never published in that channel, or listed still
+    assert!(channel::restored(&nightly, &release("0.30.0", "stable", &day(29))).is_err());
+    assert!(channel::restored(
+        &nightly,
+        &release("0.30.0-nightly.20261230", "nightly", &day(30))
+    )
+    .is_err());
+    // its day is past the window: put back, it would leave at once
+    assert!(channel::restored(
+        &nightly,
+        &release("0.30.0-nightly.20261201", "nightly", &day(1))
+    )
+    .is_err());
+}
+
+fn protocol(hash: u64) -> Option<super::manifest::Protocol> {
+    Some(super::manifest::Protocol { id: 200, hash })
+}
+
+fn facts_from_nightly(nightly: Release) -> check::Facts {
+    check::Facts {
+        channels: vec![
+            Channel {
+                channel: "stable".into(),
+                releases: vec![entry("0.29.0", "2026-12-16T10:00:00Z")],
+                withdrawn: vec![],
+            },
+            Channel {
+                channel: "nightly".into(),
+                releases: vec![nightly.entry()],
+                withdrawn: vec![],
+            },
+        ],
+        nightly: Some((nightly.version.clone(), Some(nightly))),
+        ..Default::default()
+    }
+}
+
+fn version(text: &str) -> crate::release::Version {
+    crate::release::Version::parse(text).unwrap()
+}
+
+#[test]
+fn a_release_from_a_nightly_of_the_forge_is_made_from_its_commit() {
+    let nightly = release("0.30.0-nightly.20261216", "nightly", "2026-12-16T03:00:00Z");
+    let allowed = check::check(&version("0.30"), &facts_from_nightly(nightly)).unwrap();
+    assert_eq!(allowed.commit.as_deref(), Some(COMMIT));
+}
+
+#[test]
+fn a_version_on_the_forge_already_or_a_missing_or_withdrawn_nightly_is_refused() {
+    let nightly = release("0.30.0-nightly.20261216", "nightly", "2026-12-16T03:00:00Z");
+    // 0.29 is listed in the stable channel
+    assert!(check::check(&version("0.29"), &facts_from_nightly(nightly.clone())).is_err());
+    let mut facts = facts_from_nightly(nightly.clone());
+    facts.channels[0].withdrawn.push("0.30.0".into());
     assert!(
-        next.releases.iter().any(|e| e.version == "0.28.0"),
-        "a stable stays"
+        check::check(&version("0.30"), &facts).is_err(),
+        "a withdrawn number is used"
     );
-    assert!(channel::promoted(&stable, &release("0.29.0", "stable")).is_err());
-    assert!(channel::promoted(&stable, &release("0.29.0-nightly.20261213", "nightly")).is_err());
+
+    let mut facts = facts_from_nightly(nightly.clone());
+    facts.nightly = Some((nightly.version.clone(), None));
+    assert!(
+        check::check(&version("0.30"), &facts).is_err(),
+        "not on the Forge"
+    );
+
+    let mut facts = facts_from_nightly(nightly.clone());
+    facts.channels[1].releases.clear();
+    facts.channels[1].withdrawn.push(nightly.version.clone());
+    assert!(check::check(&version("0.30"), &facts).is_err(), "withdrawn");
+
+    let stable = release("0.30.0-nightly.20261216", "stable", "2026-12-16T03:00:00Z");
+    assert!(check::check(&version("0.30"), &facts_from_nightly(stable)).is_err());
+}
+
+#[test]
+fn a_patch_keeps_the_protocol_of_the_stable_it_corrects() {
+    let mut nightly = release("0.30.0-nightly.20261216", "nightly", "2026-12-16T03:00:00Z");
+    nightly.protocol = protocol(1);
+    let mut corrected = release("0.29.0", "stable", "2026-12-16T10:00:00Z");
+    corrected.protocol = protocol(1);
+    let mut facts = facts_from_nightly(nightly.clone());
+    facts.corrected = Some(corrected.clone());
+    assert!(check::check(&version("0.29.1"), &facts).is_ok());
+
+    nightly.protocol = protocol(2);
+    let mut facts = facts_from_nightly(nightly.clone());
+    facts.corrected = Some(corrected);
+    assert!(
+        check::check(&version("0.29.1"), &facts).is_err(),
+        "another protocol"
+    );
+
+    // a new minor version may change it
+    assert!(check::check(&version("0.30"), &facts_from_nightly(nightly.clone())).is_ok());
+
+    // without the stable it corrects, nothing can be compared
+    assert!(check::check(&version("0.29.1"), &facts_from_nightly(nightly)).is_err());
+}
+
+#[test]
+fn a_file_a_browser_downloads_is_never_stored_compressed() {
+    let scratch = Scratch::new();
+    let dist = dist(&scratch, "build");
+    // a launcher and an installers that would compress well
+    for (_, name) in stage::LAUNCHERS.iter().chain(stage::INSTALLERS.iter()) {
+        fs::write(dist.join(name), format!("launcher {name}\n").repeat(4000)).unwrap();
+    }
+    let out = scratch.root().join("forge");
+    let (release, _) = stage::stage(
+        &crate::repository(),
+        options(&dist, &out, "0.29.0-nightly.20261214"),
+    )
+    .unwrap();
+    let launcher = release.launcher.as_ref().expect("a launcher");
+    assert!(!launcher.files.is_empty() && !launcher.installers.is_empty());
+    let whole = launcher
+        .files
+        .values()
+        .map(|file| (&file.blob.name, file.blob.stored, file.blob.size))
+        .chain(
+            launcher
+                .installers
+                .values()
+                .map(|blob| (&blob.name, blob.stored, blob.size)),
+        )
+        .chain(
+            release
+                .platforms
+                .values()
+                .map(|p| (&p.archive.name, p.archive.stored, p.archive.size)),
+        );
+    for (name, stored, size) in whole {
+        assert_eq!(stored, Stored::identity(size), "{name}");
+    }
 }

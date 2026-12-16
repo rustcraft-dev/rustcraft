@@ -11,7 +11,8 @@ use std::collections::BTreeMap;
 
 use super::{
     manifest::{
-        check_channel, check_version, signed_message, Channel, Release, Stored, CHANNELS, ROOT,
+        check_channel, check_version, signed_message, Channel, Release, Stored, CHANNELS,
+        NIGHTLY_KEEP_DAYS, ROOT,
     },
     sha256,
     sign::{verify, Temporary},
@@ -207,53 +208,6 @@ fn write(out: &Path, channel: &Channel, dry_run: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// The stable channel `stable` with the nightly `release` in it: a promotion. Refused for a
-/// release that is not a nightly, and for one withdrawn from the stable channel (which `next`
-/// would keep out for good).
-pub fn promoted(stable: &Channel, release: &Release) -> Result<Channel, String> {
-    if release.channel != "nightly" {
-        return Err(format!(
-            "{} is a release of the channel {}, not a nightly",
-            release.version, release.channel
-        ));
-    }
-    if stable.withdrawn.contains(&release.version) {
-        return Err(format!(
-            "{} was withdrawn from the stable channel: it is not promoted again",
-            release.version
-        ));
-    }
-    stable.next(&[release.entry()], &[])
-}
-
-/// `ship promote`: the nightly `version`, as the Forge at `options.forge_url` holds it (its
-/// signature checked), listed in the stable channel, which is written under `options.out`.
-/// The release itself is not changed: a launcher reads it by its version.
-pub fn promote(options: &Options, version: &str) -> Result<Channel, String> {
-    check_version(version)?;
-    let url = options
-        .forge_url
-        .as_deref()
-        .ok_or("--forge-url: the Forge whose nightly is promoted")?;
-    let path = Release::path(version);
-    let text = fetch_signed(url, &path, &options.public_key)?
-        .ok_or_else(|| format!("{url}: no {path}"))?;
-    let release = Release::parse(&text).map_err(|err| format!("{path}: {err}"))?;
-    if release.version != version {
-        return Err(format!("{path} says it is {}", release.version));
-    }
-    // the first promotion starts the stable channel: the nightly was read from that Forge, so
-    // its address is right
-    let stable = current(&Options {
-        channel: "stable".into(),
-        new: true,
-        ..clone_options(options)
-    })?;
-    let next = promoted(&stable, &release)?;
-    write(&options.out, &next, options.dry_run)?;
-    Ok(next)
-}
-
 /// The channel of the Forge that lists `version` among its releases, if one does.
 pub fn channel_of(url: &str, public: &str, version: &str) -> Result<Option<String>, String> {
     for channel in CHANNELS {
@@ -287,6 +241,72 @@ pub fn withdraw(options: &Options, version: &str) -> Result<Channel, String> {
         ..clone_options(options)
     })?;
     Ok(next)
+}
+
+/// `channel` with the withdrawn `release` back in it, at its place by date: a restoration. Refused
+/// for a release the channel never withdrew (never published there, or listed still), and for a
+/// nightly the retention would drop at once.
+pub fn restored(channel: &Channel, release: &Release) -> Result<Channel, String> {
+    let version = &release.version;
+    if !channel.withdrawn.contains(version) {
+        return Err(format!(
+            "the channel {} did not withdraw {version}: nothing to restore",
+            channel.channel
+        ));
+    }
+    let mut back = channel.clone();
+    back.withdrawn.retain(|withdrawn| withdrawn != version);
+    let next = back.next(&[release.entry()], &[])?;
+    if !next.releases.iter().any(|entry| &entry.version == version) {
+        return Err(format!(
+            "{version} is older than the {NIGHTLY_KEEP_DAYS} days the channel {} keeps",
+            channel.channel
+        ));
+    }
+    Ok(next)
+}
+
+/// `ship restore`: the withdrawn `version` put back in every channel of the Forge that withdrew
+/// it, from its release as the Forge holds it (its signature checked); the channels are written
+/// under `options.out`. Refused for a version the Forge holds no release of, or that no channel
+/// withdrew.
+pub fn restore(options: &Options, version: &str) -> Result<Vec<Channel>, String> {
+    check_version(version)?;
+    let url = options
+        .forge_url
+        .as_deref()
+        .ok_or("--forge-url: the Forge whose release is restored")?;
+    let path = Release::path(version);
+    let text = fetch_signed(url, &path, &options.public_key)?
+        .ok_or_else(|| format!("{url}: no {path}: never published, or removed by the collector"))?;
+    let release = Release::parse(&text).map_err(|err| format!("{path}: {err}"))?;
+    if release.version != version {
+        return Err(format!("{path} says it is {}", release.version));
+    }
+    let mut written = Vec::new();
+    for name in CHANNELS {
+        let path = Channel::path(name);
+        let Some(text) = fetch_signed(url, &path, &options.public_key)? else {
+            continue;
+        };
+        let channel = Channel::parse(&text)?;
+        if channel.channel != name {
+            return Err(format!("{path} says it is the channel {}", channel.channel));
+        }
+        if channel
+            .withdrawn
+            .iter()
+            .any(|withdrawn| withdrawn == version)
+        {
+            let next = restored(&channel, &release)?;
+            write(&options.out, &next, options.dry_run)?;
+            written.push(next);
+        }
+    }
+    if written.is_empty() {
+        return Err(format!("no channel of {url} withdrew {version}"));
+    }
+    Ok(written)
 }
 
 fn clone_options(options: &Options) -> Options {

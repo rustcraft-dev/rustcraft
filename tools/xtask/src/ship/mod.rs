@@ -1,9 +1,11 @@
 //! `cargo xtask ship`: a release published to the Forge, rustcraft's own release server
 //! (docs/reference/forge.md). `stage` makes it from the archives built, `channel` lists it in its
 //! channel, `sign` signs the manifests, `upload` sends them, `verify` checks a staged Forge;
-//! `promote` lists a nightly in the stable channel, `withdraw` takes a release out of its own.
+//! `withdraw` takes a release out of its channel, `restore` puts it back; `check-release` says
+//! whether a stable version may be released.
 
 pub mod channel;
+pub mod check;
 pub mod manifest;
 pub mod sha256;
 pub mod sign;
@@ -181,7 +183,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
             eprintln!("channel {}: {}", next.channel, shown.join(", "));
             Ok(())
         }
-        "promote" | "withdraw" => {
+        "withdraw" | "restore" => {
             let version = args.required("version")?;
             let options = channel::Options {
                 out,
@@ -194,16 +196,49 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
                 ..Default::default()
             };
             args.done()?;
-            let next = if task == "promote" {
-                channel::promote(&options, &version)?
+            let written = if task == "withdraw" {
+                vec![channel::withdraw(&options, &version)?]
             } else {
-                channel::withdraw(&options, &version)?
+                channel::restore(&options, &version)?
             };
-            if dry_run {
-                print!("{}", next.to_json());
+            for next in written {
+                if dry_run {
+                    print!("{}", next.to_json());
+                }
+                let shown: Vec<&str> = next.releases.iter().map(|e| e.version.as_str()).collect();
+                eprintln!("channel {}: {}", next.channel, shown.join(", "));
             }
-            let shown: Vec<&str> = next.releases.iter().map(|e| e.version.as_str()).collect();
-            eprintln!("channel {}: {}", next.channel, shown.join(", "));
+            Ok(())
+        }
+        "check-release" => {
+            let asked = args.required("version")?;
+            let version = crate::release::Version::parse(&asked)
+                .ok_or_else(|| format!("--version: `{asked}` is not x.y or x.y.z"))?;
+            let nightly = args.take("nightly").filter(|n| !n.is_empty());
+            let url = args.required("forge-url")?;
+            let public = match args.take("public-key") {
+                Some(key) => key,
+                None => sign::embedded_public_key(root)?,
+            };
+            args.done()?;
+            if let Some(name) = &nightly {
+                manifest::check_version(name)?;
+            }
+            let facts = check::facts(root, &url, &public, &version, nightly.as_deref())?;
+            let allowed = check::check(&version, &facts)?;
+            // for $GITHUB_OUTPUT
+            if let Some(commit) = &allowed.commit {
+                println!("commit={commit}");
+            }
+            if let Some(protocol) = &allowed.protocol {
+                println!("protocol_id={}", protocol.id);
+                println!("protocol_hash=0x{:016x}", protocol.hash);
+            }
+            eprintln!(
+                "v{} may be released{}",
+                version.short(),
+                nightly.map(|n| format!(" from {n}")).unwrap_or_default()
+            );
             Ok(())
         }
         "sign" => {

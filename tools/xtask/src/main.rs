@@ -80,7 +80,8 @@ Tasks:
   size
       Lists the source files over 1500 lines, the longest first. Blocks nothing.
 
-  ship <stage | channel | promote | withdraw | sign | verify | upload> [options] [--dry-run]
+  ship <stage | channel | withdraw | restore | check-release | sign | verify | upload> [options]
+       [--dry-run]
       Publishes a release to the Forge (docs/reference/forge.md), from a staging folder
       (--out, `forge` by default) that mirrors the Forge's `v1/`. --dry-run writes and sends
       nothing, and says what it would.
@@ -97,12 +98,16 @@ Tasks:
           Writes v1/channels/C.json again: the releases of the Forge's channel of now (its
           signature checked), the ones staged, without the withdrawn and the nightlies more
           than 14 days older than the newest.
-      promote --version V --forge-url URL [--public-key HEX]
-          Writes v1/channels/stable.json again with the nightly V of the Forge in it (its
-          signature checked); the first promotion starts the channel.
       withdraw --version V --forge-url URL [--public-key HEX]
           Writes again, without V, the channel of the Forge that lists it (as channel
           --withdraw).
+      restore --version V --forge-url URL [--public-key HEX]
+          Writes again, with V back at its place by date, every channel of the Forge that
+          withdrew it; refused for a version the Forge holds no release of.
+      check-release --version X.Y[.Z] --forge-url URL [--nightly V] [--public-key HEX]
+          Refuses a version the Forge holds already, a nightly it does not hold or withdrew, and
+          a patch whose protocol is not the one of the stable it corrects (the nightly's, or
+          the checkout's without --nightly). Prints commit=, protocol_id= and protocol_hash=.
       sign (--key PEM | --key-env VAR) [--check-embedded]
           Signs the launcher's binaries of the staged releases, then every staged manifest
           (`.sig` beside it). The key is LAUNCHER_SIGNING_KEY's without one. --check-embedded
