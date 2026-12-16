@@ -111,7 +111,9 @@ lists the lights of the views, each view is given its sky's layer alone, so that
 light alone. Bevy's physical atmosphere is one for all cameras: these views draw the plain sky
 (clear colour, fog, ambient light of their frame), and the player's sky meshes are taken out of
 what they see. Not drawn yet in them: the halos, the belt, the clouds and the near land of the
-balls, and the rain stays the player's world's.
+balls, and the rain stays the player's world's. A view onto the round Earth colours its sky at
+the time of day of the place it looks at (`world::solar::hour_lag_of`, as the player's
+`LocalHour`); its sun stays turned by the world's clock.
 
 ## 6. The scope (D3)
 
