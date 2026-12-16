@@ -503,21 +503,6 @@ pub enum RecordView {
     Wins(u32),
 }
 
-/// A rival in the Carnet des rivalités of a player: the rounds they played together, those the
-/// player placed better (`wins`) and worse (`losses`) in, the streak running (wins above 0,
-/// losses below), whether it is the player's bête noire, and their bests in the games both
-/// played: the game, the player's and the rival's.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
-pub struct RivalView {
-    pub name: String,
-    pub rounds: u32,
-    pub wins: u32,
-    pub losses: u32,
-    pub streak: i32,
-    pub nemesis: bool,
-    pub bests: Vec<(String, RecordView, RecordView)>,
-}
-
 /// The Workshop as one player sees it: its shards, the cosmetics it owns (bought or earned), what
 /// it wears, and why what it last asked was refused (a key of the language files), if it was.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
@@ -562,10 +547,6 @@ pub struct ProfileView {
     /// The cosmetics it owns, by id.
     pub cosmetics: Vec<String>,
     pub looks: LooksView,
-    /// Its Carnet des rivalités, those it played the most rounds with first.
-    pub rivals: Vec<RivalView>,
-    /// Whether the screen opens on the Carnet (asked from the Hall of Records).
-    pub open_rivals: bool,
 }
 
 /// The bar of a boss a mod shows: its title (a text of the language files), how full its gauge

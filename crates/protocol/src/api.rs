@@ -830,35 +830,6 @@ pub struct NetworkProfile {
     /// What it wears.
     #[serde(default, skip_serializing_if = "Looks::is_empty")]
     pub looks: Looks,
-    /// Its Carnet des rivalités: the players it played the most rounds with.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub rivals: Vec<Rival>,
-}
-
-/// A rival of a player, in its Carnet des rivalités: the rounds they played together, those the
-/// player placed better in (`wins`) and worse (`losses`), the streak running (wins above 0,
-/// losses below), whether it is the player's bête noire (the rival it lost to most, past what it
-/// won), and their bests in the games both played.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Rival {
-    pub account: Uuid,
-    pub name: String,
-    pub rounds: u32,
-    pub wins: u32,
-    pub losses: u32,
-    pub streak: i32,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub nemesis: bool,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub bests: Vec<SharedBest>,
-}
-
-/// The bests of a player and of its rival in a game both played.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SharedBest {
-    pub game: String,
-    pub mine: RecordValue,
-    pub theirs: RecordValue,
 }
 
 /// A record: a time in milliseconds (the shorter the better), a score or a number of wins (the

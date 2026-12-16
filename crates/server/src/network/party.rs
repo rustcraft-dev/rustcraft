@@ -34,7 +34,7 @@ use rustcraft_protocol::api::{
 use rustcraft_protocol::netcode::decode_token;
 use shared::messages::{
     FigureView, LangText, LooksView, PartyPanelMember, PartyPanelPlace, PartyPanelView, PlayerId,
-    ProfileView, ServerToClientMessage,
+    ServerToClientMessage,
 };
 use uuid::Uuid;
 
@@ -61,9 +61,8 @@ enum Event {
     Presence(PartyPresenceResponse),
     /// The lines of the `/party` of a player, or why the hub could not be asked.
     Answer(ClientId, Result<Vec<PartyText>, String>),
-    /// The profile a player asked for with `/profile`, or from the Hall for its Carnet des
-    /// rivalités (`true`), or why the hub could not be asked.
-    Profile(ClientId, bool, Result<NetworkProfile, String>),
+    /// The profile a player asked for with `/profile`, or why the hub could not be asked.
+    Profile(ClientId, Result<NetworkProfile, String>),
     /// The Hall of Records, or why the hub could not be asked.
     Hall(Result<HallView, String>),
     /// The Workshop as the player of the account asked it, or why the hub could not be asked.
@@ -132,9 +131,8 @@ impl Parties {
     }
 
     /// Asks the hub for the profile of the player of `client`, of `account`, from a thread of
-    /// its own: its screen opens on a later tick (`/profile`), on its Carnet des rivalités when
-    /// `rivals`.
-    pub fn profile(&self, client: ClientId, account: Uuid, rivals: bool) {
+    /// its own: its screen opens on a later tick (`/profile`).
+    pub fn profile(&self, client: ClientId, account: Uuid) {
         let link = self.link.clone();
         let event = self
             .event
@@ -143,7 +141,7 @@ impl Parties {
             .clone();
         std::thread::spawn(move || {
             let profile = network_profile(&link, account);
-            let _ = event.send(Event::Profile(client, rivals, profile));
+            let _ = event.send(Event::Profile(client, profile));
         });
     }
 
@@ -353,8 +351,7 @@ pub fn party_system(
             continue;
         };
         match screen.as_str() {
-            "profile" => parties.profile(client, account, false),
-            "rivals" => parties.profile(client, account, true),
+            "profile" => parties.profile(client, account),
             "workshop" => parties.workshop(client, account, WorkshopAction::View),
             _ => {}
         }
@@ -400,16 +397,13 @@ pub fn party_system(
                     ServerToClientMessage::ModLangChat(lang(text)),
                 );
             }
-            Event::Profile(client, _, _) if !lobby.players.contains_key(&client) => {}
-            Event::Profile(client, rivals, Ok(profile)) => {
+            Event::Profile(client, _) if !lobby.players.contains_key(&client) => {}
+            Event::Profile(client, Ok(profile)) => {
                 let name = &lobby.players[&client].name;
-                let view = ProfileView {
-                    open_rivals: rivals,
-                    ..profile_view(name, &profile)
-                };
+                let view = profile_view(name, &profile);
                 tell(&mut server, client, ServerToClientMessage::Profile(view));
             }
-            Event::Profile(client, _, Err(err)) => {
+            Event::Profile(client, Err(err)) => {
                 warn!("Could not ask the hub for a profile: {err}");
                 let text = PartyText::new("profile.unavailable", &[]);
                 tell(

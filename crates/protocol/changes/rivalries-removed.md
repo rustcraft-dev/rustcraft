@@ -1,0 +1,1 @@
+The Carnet des rivalités is gone: `NetworkProfile` loses `rivals`, and `Rival` and `SharedBest` are removed; `ProfileView` loses `rivals` and `open_rivals`, and `RivalView` is removed. The mod API's `network.open-screen` no longer opens `rivals`. The rivals a hub of before still sends in a profile are ignored.

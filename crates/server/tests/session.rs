@@ -15,8 +15,8 @@ use server::{read_chunk, region_file_name, region_of, write_chunk_in_region};
 use shared::commands::COMMANDS;
 use shared::messages::{
     AuthRegisterRequest, ChatMessageRequest, ClientToServerMessage, FigureHolds, FullChatMessage,
-    JoinProof, LangText, NetworkAction, PartyPanelMember, PartyPanelPlace,
-    PlayerFrameInput, PlayerId, RecordView, RivalView, SceneryChange, ServerToClientMessage,
+    JoinProof, LangText, NetworkAction, PartyPanelMember, PartyPanelPlace, PlayerFrameInput,
+    PlayerId, RecordView, SceneryChange, ServerToClientMessage,
 };
 use shared::players::armour::{ArmourPiece, WornArmour};
 use shared::players::blocks::HIT_MS;
@@ -5872,7 +5872,8 @@ fn the_night_and_the_crown_a_hub_of_before_sends_are_ignored() {
         r#"{{"members":[{{"account":"{ALEX}","name":"Alex","leader":true,"place":"lobby","crown":true}},
                          {{"account":"{BOB}","name":"Bob","leader":false,"place":"lobby"}}]}}"#
     );
-    let night = r#"{"stage":"vote","game":2,"multiplier":150,"players":2,"seconds":20,"standings":[]}"#;
+    let night =
+        r#"{"stage":"vote","game":2,"multiplier":150,"players":2,"seconds":20,"standings":[]}"#;
     let answer = format!(
         r#"{{"players":[{{"account":"{ALEX}","party":{members},"night":{night},"crown":true}},
                         {{"account":"{BOB}","party":{members},"night":{night}}}]}}"#
@@ -6070,8 +6071,8 @@ fn the_workshop_opens_for_every_player_and_the_others_see_what_it_wears() {
 }
 
 #[test]
-fn the_hall_of_records_stands_the_holders_for_everyone_and_opens_the_rivalries() {
-    // the crowns a hub of before tells are ignored
+fn the_hall_of_records_stands_the_holders_for_everyone() {
+    // the crowns and the rivals a hub of before tells are ignored
     let hall = format!(
         r#"{{"records":[{{"game":"course","holder":{{"account":"{ALEX}","name":"Alex","skin":"Miner"}},
             "value":{{"kind":"time","value":61000}}}},
@@ -6130,31 +6131,16 @@ fn the_hall_of_records_stands_the_holders_for_everyone_and_opens_the_rivalries()
         ("Bob", &PlayerSkin::default())
     );
 
-    // the Archivist opens the profile on its Carnet des rivalités (the fake hub answers one
-    // profile to every account)
+    // no screen of the Carnet des rivalités any more; the profile opens without it
     bob.send(chat_message("/probe screen rivals"));
+    command_answer(&mut bob, "there is no screen rivals");
+    bob.send(chat_message("/probe screen profile"));
     command_answer(&mut bob, "ok");
     let profile = bob.wait_for("the profile", |m| match m {
         ServerToClientMessage::Profile(view) => Some(view.clone()),
         _ => None,
     });
-    assert!(profile.open_rivals);
-    assert_eq!(
-        profile.rivals,
-        [RivalView {
-            name: "Bob".into(),
-            rounds: 3,
-            wins: 1,
-            losses: 2,
-            streak: -2,
-            nemesis: true,
-            bests: vec![(
-                "course".into(),
-                RecordView::Time(61_000),
-                RecordView::Time(65_000)
-            )],
-        }]
-    );
+    assert_eq!((profile.played, profile.wins), (3, 1));
 
     // the statues go with the plinths
     bob.send(chat_message("/probe hall none"));

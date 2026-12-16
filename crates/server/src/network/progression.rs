@@ -6,12 +6,12 @@
 //! players wear with the groups too.
 
 use rustcraft_protocol::api::{
-    HallFigure, HallView, NetworkProfile, RecordValue, Rival, RoundProgress, WorkshopView,
+    HallFigure, HallView, NetworkProfile, RecordValue, RoundProgress, WorkshopView,
 };
 use rustcraft_protocol::cosmetics::Looks;
 use shared::messages::{
-    FigureHolds, FigureView, GameBestView, LooksView, ProfileView, RecordView, RivalView,
-    RoundProgressView, WorkshopScreenView,
+    FigureHolds, FigureView, GameBestView, LooksView, ProfileView, RecordView, RoundProgressView,
+    WorkshopScreenView,
 };
 use shared::players::skin::{PlayerSkin, BUILT_IN_SKINS};
 
@@ -51,8 +51,6 @@ pub fn profile_view(name: &str, profile: &NetworkProfile) -> ProfileView {
             .collect(),
         cosmetics: profile.cosmetics.clone(),
         looks: looks_view(&profile.looks),
-        rivals: profile.rivals.iter().map(rival_view).collect(),
-        open_rivals: false,
     }
 }
 
@@ -62,29 +60,6 @@ pub fn record_view(record: RecordValue) -> RecordView {
         RecordValue::Time(ms) => RecordView::Time(ms),
         RecordValue::Score(score) => RecordView::Score(score),
         RecordValue::Wins(wins) => RecordView::Wins(wins),
-    }
-}
-
-/// A rival of the Carnet, as the profile shows it.
-fn rival_view(rival: &Rival) -> RivalView {
-    RivalView {
-        name: rival.name.clone(),
-        rounds: rival.rounds,
-        wins: rival.wins,
-        losses: rival.losses,
-        streak: rival.streak,
-        nemesis: rival.nemesis,
-        bests: rival
-            .bests
-            .iter()
-            .map(|best| {
-                (
-                    best.game.clone(),
-                    record_view(best.mine),
-                    record_view(best.theirs),
-                )
-            })
-            .collect(),
     }
 }
 
@@ -106,7 +81,10 @@ pub fn figures(plinths: &[HallPlinth], hall: &HallView) -> Vec<FigureView> {
     plinths
         .iter()
         .filter_map(|plinth| {
-            let record = hall.records.iter().find(|record| record.game == plinth.game)?;
+            let record = hall
+                .records
+                .iter()
+                .find(|record| record.game == plinth.game)?;
             let holds = FigureHolds::Record {
                 game: plinth.game.clone(),
                 record: record_view(record.value),

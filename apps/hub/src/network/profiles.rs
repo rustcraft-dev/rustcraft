@@ -13,7 +13,7 @@ use sqlx::{types::Json, PgPool};
 use uuid::Uuid;
 
 use super::progression;
-use super::{hall, workshop, Catalogue};
+use super::{workshop, Catalogue};
 use crate::{error::AppError, feed, AppState};
 
 /// Records the phase of the game instance `realm`, its players and the most its round takes now
@@ -324,7 +324,6 @@ pub async fn profile(
     .await?;
     let mut conn = db.acquire().await?;
     let cosmetics = workshop::owned_by(&mut conn, account, u64::try_from(xp).unwrap_or(0)).await?;
-    let rivals = hall::rivals(&mut conn, account, games).await?;
     drop(conn);
     let count = |n: i32| u32::try_from(n).unwrap_or(0);
     Ok(NetworkProfile {
@@ -344,7 +343,6 @@ pub async fn profile(
         xp: u64::try_from(xp).unwrap_or(0),
         cosmetics,
         looks,
-        rivals,
     })
 }
 

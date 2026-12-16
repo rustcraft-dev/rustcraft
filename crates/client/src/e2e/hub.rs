@@ -365,19 +365,17 @@ fn snapshot_the_workshop() {
 }
 
 /// The Hall of Records of the hub: the statues of the record holders on their plinths, seen
-/// from its entrance, then the Carnet des rivalités its
-/// Archivist opens. The lobby runs off the network here: the statues and the profile are given
-/// to the client as the server would send them. Saved with `UI_SNAPSHOTS=1`, as `hall_*`.
+/// from its entrance. The lobby runs off the network here: the statues are given to the client
+/// as the server would send them. Saved with `UI_SNAPSHOTS=1`, as `hall_*`.
 #[test]
 #[ignore = "pictures for a human: UI_SNAPSHOTS=1 cargo test -p client --release e2e::hub -- --ignored"]
 fn snapshot_the_hall() {
     use std::f32::consts::{FRAC_PI_2, PI};
 
-    use shared::messages::{FigureHolds, FigureView, ProfileView, RecordView};
+    use shared::messages::{FigureHolds, FigureView, RecordView};
     use shared::players::skin::PlayerSkin;
 
     use crate::player::figures::Figures;
-    use crate::ui::menus::profile::Profile;
 
     // an operator, who moves itself to the Hall
     let addr = super::waiting_room::spawn_pack_server_with_ops("lobby", &["Tester"]);
@@ -449,15 +447,4 @@ fn snapshot_the_hall() {
     camera.angle_y = -0.3;
     h.frames(30);
     h.snapshot("hall_record");
-
-    // the Archivist opens the profile on its Carnet des rivalités
-    h.world_mut().insert_resource(Profile(Some(ProfileView {
-        open_rivals: true,
-        ..crate::ui::menus::profile::tests::profile()
-    })));
-    h.wait_for(&L::text("Bête noire · 3 lost in a row"), SERVER);
-    h.frames(30);
-    h.snapshot("hall_rivals");
-    h.press(KeyCode::Escape);
-    h.frames(10);
 }

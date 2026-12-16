@@ -1,5 +1,5 @@
 //! The profile of the player on the official network (`ServerToClientMessage::Profile`): its
-//! Braise level and experience, its shards, its rounds and wins, the title it wears, its records by game and its rivals. The key of
+//! Braise level and experience, its shards, its rounds and wins, the title it wears and its records by game. The key of
 //! `GameAction::OpenProfile` (J) asks the server for it (`/profile`, which the chat takes too),
 //! and the answer opens the screen; the key, Escape or Back close it.
 //!
@@ -16,7 +16,7 @@ use bevy::{
     ui_widgets::{observe, Activate},
 };
 use rustcraft_protocol::progression::LevelProgress;
-use shared::messages::{GameBestView, PlayerId, ProfileView, RecordView, RivalView};
+use shared::messages::{GameBestView, PlayerId, ProfileView, RecordView};
 
 use crate::i18n::{tr, trf};
 use crate::input::data::GameAction;
@@ -33,7 +33,6 @@ use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::focus::{keep_focus_inside, release_focus};
 use crate::ui::widgets::hints::{hint_bar, Hint, HINT_BAR_HEIGHT};
-use crate::ui::widgets::list::{spawn_list_card, spawn_scroll_list, WheelStep};
 use crate::ui::widgets::progress::{progress_bar_filled, ProgressBar};
 use crate::ui::widgets::tabs::{spawn_tabs, TabButton, TabChange, Tabs, TabsOnArrows};
 use crate::ui::widgets::{raised_bevel, sunken_bevel};
@@ -115,21 +114,15 @@ pub fn forget_progression(mut levels: ResMut<PlayerLevels>, mut profile: ResMut<
 pub enum ProfileTab {
     Overview,
     Records,
-    Rivals,
 }
 
 impl ProfileTab {
-    pub const ALL: [ProfileTab; 3] = [
-        ProfileTab::Overview,
-        ProfileTab::Records,
-        ProfileTab::Rivals,
-    ];
+    pub const ALL: [ProfileTab; 2] = [ProfileTab::Overview, ProfileTab::Records];
 
     pub fn label(self) -> &'static str {
         match self {
             ProfileTab::Overview => tr("profile.overview"),
             ProfileTab::Records => tr("profile.records"),
-            ProfileTab::Rivals => tr("profile.rivals"),
         }
     }
 }
@@ -210,13 +203,7 @@ fn show_profile(
         return;
     };
     if roots.is_empty() {
-        // asked from the Hall of Records: on the Carnet des rivalités
-        let tab = if view.open_rivals {
-            ProfileTab::ALL.len() - 1
-        } else {
-            0
-        };
-        spawn_profile(&mut commands, &assets, view, tab);
+        spawn_profile(&mut commands, &assets, view, 0);
         return;
     }
     for (panel, shown) in &panels {
@@ -379,7 +366,6 @@ fn fill(
     match tab {
         ProfileTab::Overview => spawn_overview(commands, panel, view, &font),
         ProfileTab::Records => spawn_records(commands, panel, view, &font),
-        ProfileTab::Rivals => spawn_rivals(commands, panel, view, &font),
     }
 }
 
@@ -569,96 +555,6 @@ fn spawn_records(commands: &mut Commands, panel: Entity, view: &ProfileView, fon
     }
 }
 
-/// What the rounds with a rival say under its name: the bête noire, the streak running.
-pub fn rival_line(rival: &RivalView) -> String {
-    let mut parts = Vec::new();
-    if rival.nemesis {
-        parts.push(tr("profile.nemesis").to_string());
-    }
-    match rival.streak {
-        n if n > 1 => parts.push(trf("profile.streak_wins", &[("n", &n)])),
-        n if n < -1 => parts.push(trf("profile.streak_losses", &[("n", &-n)])),
-        _ => {}
-    }
-    parts.join(" · ")
-}
-
-/// The Carnet des rivalités: a card by rival, those met most first, its rounds won and lost,
-/// its streak, and the bests of both in the games both played.
-fn spawn_rivals(commands: &mut Commands, panel: Entity, view: &ProfileView, font: &Handle<Font>) {
-    let intro = if view.rivals.is_empty() {
-        "profile.no_rivals"
-    } else {
-        "profile.rivals_intro"
-    };
-    commands.spawn((
-        text(tr(intro), theme::font_s(), theme::muted(), font),
-        ChildOf(panel),
-    ));
-    if view.rivals.is_empty() {
-        return;
-    }
-    let parts = spawn_scroll_list(commands, WheelStep::Item);
-    commands.entity(parts.frame).insert(ChildOf(panel));
-    commands.entity(parts.list).insert((
-        AccessibilityNode(accesskit::Node::new(Role::List)),
-        AccessibleLabel::new(ProfileTab::Rivals.label()),
-    ));
-    for rival in &view.rivals {
-        let card = spawn_list_card(commands, parts.list, &rival.name);
-        commands
-            .entity(card)
-            .entry::<Node>()
-            .and_modify(|mut node| {
-                node.flex_direction = FlexDirection::Column;
-                node.align_items = AlignItems::Stretch;
-                node.row_gap = px(theme::space_xs());
-            });
-        let score = trf(
-            "profile.rival_score",
-            &[
-                ("wins", &rival.wins),
-                ("losses", &rival.losses),
-                ("rounds", &rival.rounds),
-            ],
-        );
-        let colour = if rival.nemesis { EMBER } else { theme::text() };
-        commands.spawn((
-            Node {
-                justify_content: JustifyContent::SpaceBetween,
-                align_items: AlignItems::Baseline,
-                column_gap: px(theme::space_m()),
-                ..default()
-            },
-            Pickable::IGNORE,
-            ChildOf(card),
-            children![
-                text(rival.name.clone(), theme::font_m(), colour, font),
-                text(score, theme::font_s(), theme::text(), font),
-            ],
-        ));
-        let line = rival_line(rival);
-        if !line.is_empty() {
-            let tint = if rival.streak > 1 { GOLD } else { EMBER };
-            commands.spawn((text(line, theme::font_s(), tint, font), ChildOf(card)));
-        }
-        for (game, mine, theirs) in &rival.bests {
-            let best = trf(
-                "profile.best_vs",
-                &[
-                    ("game", &game_name(game)),
-                    ("mine", &record_text(*mine)),
-                    ("theirs", &record_text(*theirs)),
-                ],
-            );
-            commands.spawn((
-                text(best, theme::font_s(), theme::muted(), font),
-                ChildOf(card),
-            ));
-        }
-    }
-}
-
 /// Closes the screen.
 fn close_profile(
     roots: Query<Entity, (With<ProfileRoot>, With<CloseProfile>)>,
@@ -705,51 +601,14 @@ pub(crate) mod tests {
                 title: Some("title_spark".to_string()),
                 ..Default::default()
             },
-            rivals: vec![
-                RivalView {
-                    name: "Audran".to_string(),
-                    rounds: 23,
-                    wins: 9,
-                    losses: 13,
-                    streak: -3,
-                    nemesis: true,
-                    bests: vec![
-                        (
-                            "course".to_string(),
-                            RecordView::Time(83_400),
-                            RecordView::Time(79_100),
-                        ),
-                        (
-                            "replica".to_string(),
-                            RecordView::Score(5),
-                            RecordView::Score(4),
-                        ),
-                    ],
-                },
-                RivalView {
-                    name: "Bea".to_string(),
-                    rounds: 6,
-                    wins: 4,
-                    losses: 2,
-                    streak: 2,
-                    nemesis: false,
-                    bests: vec![],
-                },
-            ],
-            open_rivals: false,
         }
     }
 
     #[test]
-    fn the_texts_of_a_record_and_a_rival() {
+    fn the_texts_of_a_record() {
         crate::i18n::in_language(crate::i18n::Language::English, || {
             assert_eq!(duration(83_400), "1:23.4");
             assert_eq!(level_label(7), "♦7");
-            let [nemesis, friend] = &profile().rivals[..] else {
-                panic!()
-            };
-            assert_eq!(rival_line(nemesis), "Bête noire · 3 lost in a row");
-            assert_eq!(rival_line(friend), "2 won in a row");
             assert_eq!(record_text(RecordView::Score(5)), "5 points");
         });
     }
@@ -792,11 +651,7 @@ pub(crate) mod tests {
         let mut golden = crate::ui::golden::UiGolden::new();
         golden.world_mut().init_resource::<InputFocus>();
         golden.world_mut().insert_resource(Profile(Some(profile())));
-        for (tab, name) in [
-            (0, "profile_overview"),
-            (1, "profile_records"),
-            (2, "profile_rivals"),
-        ] {
+        for (tab, name) in [(0, "profile_overview"), (1, "profile_records")] {
             golden
                 .world_mut()
                 .commands()

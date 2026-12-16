@@ -1277,8 +1277,7 @@ interface network {
   /// hub has no such run.
   load-ghost: func(course: string, account: option<string>) -> result<u64, string>;
   /// Opens a screen of the official network for `player`, as its command does: `profile` (its
-  /// progression, `/profile`), `rivals` (the profile on its Carnet des rivalités) or `workshop`
-  /// (the cosmetics of the Workshop, `/workshop`). The server asks the hub, and the screen opens
+  /// progression, `/profile`) or `workshop` (the cosmetics of the Workshop, `/workshop`). The server asks the hub, and the screen opens
   /// once it answered. An error when the player is not
   /// connected or has no account, or for another screen.
   open-screen: func(player: player-id, screen: string) -> result<_, string>;

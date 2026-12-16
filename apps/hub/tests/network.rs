@@ -1956,7 +1956,7 @@ async fn the_workshop_sells_cosmetics_for_shards_and_players_wear_what_they_own(
 }
 
 #[tokio::test]
-async fn the_hall_shows_the_record_holders_in_their_skins_and_the_profile_its_rivals() {
+async fn the_hall_shows_the_record_holders_in_their_skins() {
     let hub = TestHub::start().await;
     let alex = new_account(&hub, "Alex").await;
     new_account(&hub, "Bea").await;
@@ -2059,7 +2059,7 @@ async fn the_hall_shows_the_record_holders_in_their_skins_and_the_profile_its_ri
         })
     );
 
-    // Alex's Carnet: three rounds with Bea, one won, the last two lost, and their bests
+    // the rounds Alex played with Bea make no Carnet des rivalités: it is gone
     let (status, profile) = realm_call(
         &hub,
         "GET",
@@ -2069,28 +2069,6 @@ async fn the_hall_shows_the_record_holders_in_their_skins_and_the_profile_its_ri
     )
     .await;
     assert_eq!(status, 200, "{profile}");
-    assert_eq!(
-        profile["rivals"],
-        json!([{
-            "account": bea_id, "name": "Bea", "rounds": 3, "wins": 1, "losses": 2, "streak": -2,
-            "nemesis": true,
-            "bests": [
-                {"game": "course", "mine": {"kind": "time", "value": 61000},
-                 "theirs": {"kind": "time", "value": 65000}},
-                {"game": "floor", "mine": {"kind": "score", "value": 20},
-                 "theirs": {"kind": "score", "value": 50}},
-            ],
-        }])
-    );
-    // Cal never played with anyone
-    let (_, profile) = realm_call(
-        &hub,
-        "GET",
-        &format!("/v1/network/profiles/{cal_id}"),
-        lobby,
-        None,
-    )
-    .await;
     assert_eq!(profile.get("rivals"), None, "{profile}");
 }
 

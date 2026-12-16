@@ -83,8 +83,8 @@ pub use shared::players::LAUNCH_SPEED;
 /// hour.
 pub const EFFECT_TICKS: u32 = 72_000;
 /// The screens of the official network a mod opens for a player (`network.open-screen`): the
-/// profile, the Workshop, and the profile on its Carnet des rivalités.
-pub const SCREENS: [&str; 3] = ["profile", "workshop", "rivals"];
+/// profile and the Workshop.
+pub const SCREENS: [&str; 2] = ["profile", "workshop"];
 /// The most plinths of the Hall of Records (`network.set-hall`).
 pub const HALL_PLINTHS: usize = 16;
 /// The most boxes of `set-build-zones`; those past them are dropped. A game that keeps a few
