@@ -21,8 +21,8 @@ use super::{
 use crate::protocol_version::ProtocolVersion;
 
 /// The end of the name of each archive, after `rustcraft-<name>-`, by the key of its platform (the
-/// system and the processor, apps/launcher/src/paths.rs `platform_key`), as nightly_release.py
-/// ARCHIVES names them. Every one is required.
+/// system and the processor, apps/launcher/src/paths.rs `platform_key`), as
+/// tools/dev/generate_release.py TARGETS names them. Every one is required.
 pub const ARCHIVES: [(&str, &str); 3] = [
     ("linux-x86_64", "linux-x86_64.tar.gz"),
     ("windows-x86_64", "windows-x86_64.zip"),
@@ -34,8 +34,8 @@ pub const WHOLE_ARCHIVES: [(&str, &str); 2] = [
     ("android-aarch64", "android-aarch64.apk"),
 ];
 pub const LAUNCHER: &str = "rustcraft-launcher";
-/// The launcher's files it updates itself from, by the key its signature names (as
-/// nightly_release.py LAUNCHERS).
+/// The launcher's files it updates itself from, by the key its signature names
+/// (apps/launcher/src/selfupdate.rs).
 pub const LAUNCHERS: [(&str, &str); 4] = [
     ("linux-x86_64", "rustcraft-launcher-linux-x86_64"),
     ("windows-x86_64", "rustcraft-launcher-windows-x86_64.exe"),

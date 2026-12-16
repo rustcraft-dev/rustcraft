@@ -1,4 +1,4 @@
-//! ed25519 through `openssl` (as tools/dev/nightly_release.py signs the launcher): the private key
+//! ed25519 through `openssl`, as the launcher's binaries have been signed since the launcher 0.1: the private key
 //! is a PEM file (PKCS#8, as `openssl genpkey -algorithm ed25519` writes it), a signature is 64
 //! bytes written in hex.
 
