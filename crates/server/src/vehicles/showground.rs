@@ -18,6 +18,7 @@ use shared::players::PLAYER_HEIGHT;
 use shared::trains::READY_CARS;
 use shared::vehicles::blueprint::Blueprint;
 use shared::vehicles::{Vehicle, VehiclePose};
+use shared::world::liquid::surface_height;
 use shared::world::{BlockData, BlockDirection, BlockId};
 
 use super::command::{make_ready, new_id, PREFABS};
@@ -101,6 +102,35 @@ fn put(vehicle: &mut Vehicle, corner: Vec3) {
     vehicle.pose.translation = (vehicle.pose.translation + corner - lo).round();
 }
 
+/// How deep `vehicle`, unturned, floats: how far the bottom of its box sinks under the water
+/// before the water its cells displace weighs what it weighs, each cell a unit cube (the air a
+/// hull shuts in left out). Its whole height if that never happens.
+fn draft(vehicle: &Vehicle) -> f32 {
+    let bottom = vehicle.blocks().map(|(cell, _)| cell.y).min().unwrap_or(0);
+    let top = vehicle.blocks().map(|(cell, _)| cell.y).max().unwrap_or(0);
+    let mut rows = vec![0.0f32; (top - bottom + 1) as usize];
+    for (cell, _) in vehicle.blocks() {
+        rows[(cell.y - bottom) as usize] += 1.0;
+    }
+    let displaced = |depth: f32| -> f32 {
+        rows.iter()
+            .enumerate()
+            .map(|(row, cells)| cells * (depth - row as f32).clamp(0.0, 1.0))
+            .sum()
+    };
+    let mass = vehicle.mass().mass;
+    let (mut shallow, mut deep) = (0.0, rows.len() as f32);
+    for _ in 0..24 {
+        let depth = (shallow + deep) / 2.0;
+        if displaced(depth) < mass {
+            shallow = depth;
+        } else {
+            deep = depth;
+        }
+    }
+    deep
+}
+
 /// The width (x) and the length (z) of the box of `vehicle`.
 fn footprint(vehicle: &Vehicle) -> Vec3 {
     let (lo, hi) = vehicle.world_box().expect("a prefab has blocks");
@@ -167,11 +197,14 @@ pub fn layout(origin: IVec3) -> Layout {
     }
     let row_east = (x - GAP).ceil() as i32;
     let row_back = origin.z + deepest(&land);
-    // the boats on the water, a block over it
+    // the boats in the water, as deep as they float: held a block over it, they showed the
+    // paint under their waterlines and their propellers in the air
     let basin_west = row_east + MARGIN / 2;
     let mut x = (basin_west + BASIN_ROOM) as f32;
+    let surface = top as f32 + surface_height(0);
     for (name, mut vehicle) in boats.clone() {
         put(&mut vehicle, Vec3::new(x, ground_y, north));
+        vehicle.pose.translation.y += surface - draft(&vehicle) - ground_y;
         x += footprint(&vehicle).x + GAP;
         vehicles.push((name, vehicle));
     }
@@ -385,7 +418,7 @@ mod tests {
     /// The bug caught: a vehicle off the plateau, or a boat out of the water, falling or
     /// stranded.
     #[test]
-    fn the_land_vehicles_stand_on_the_grass_and_the_boats_over_the_water() {
+    fn the_land_vehicles_stand_on_the_grass_and_the_boats_float_in_the_water() {
         let layout = layout(ORIGIN);
         for (name, vehicle) in &layout.vehicles {
             let (lo, hi) = vehicle.world_box().unwrap();
@@ -398,10 +431,22 @@ mod tests {
                 BlockId::Grass
             };
             assert_eq!(block, Some(wanted), "{name}");
-            assert!(
-                (lo.y - (layout.top + 1) as f32).abs() < 1e-3,
-                "{name} is not on the ground: {lo}"
-            );
+            if BOATS.contains(name) {
+                let surface = layout.top as f32 + surface_height(0);
+                assert!(
+                    lo.y < surface && hi.y > surface,
+                    "{name} is not in the water: {lo}..{hi}"
+                );
+                assert!(
+                    lo.y > (layout.top - BASIN_DEPTH + 1) as f32,
+                    "{name} sits on the floor: {lo}"
+                );
+            } else {
+                assert!(
+                    (lo.y - (layout.top + 1) as f32).abs() < 1e-3,
+                    "{name} is not on the ground: {lo}"
+                );
+            }
         }
         let stand = layout.stand;
         assert_eq!(

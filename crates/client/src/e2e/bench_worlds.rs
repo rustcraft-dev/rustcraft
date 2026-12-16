@@ -139,3 +139,106 @@ fn the_vehicles_open_from_the_bench_in_creative_before_them() {
     h.frames(120);
     h.snapshot("vehicles");
 }
+
+/// Not a check: each boat of the showground's basin seen from the air off its bow, at noon, then
+/// the whole basin with every boat's controls held on the client's copies (sails set, engines
+/// running), for a look at the naval modules as drawn.
+#[test]
+#[ignore = "review: UI_SNAPSHOTS=1 cargo test -p client --lib the_boats_in_the_basin -- --ignored"]
+fn the_boats_in_the_basin() {
+    use shared::vehicles::flight::Way;
+    use shared::vehicles::Controls;
+    use shared::world::BlockId;
+
+    let space = shared::paths::source_assets()
+        .join("content")
+        .join(VEHICLES_PACK);
+    server::mods::testing::assert_built(&space);
+    let folder = GameFolder::new().with_file(VIDEO_SETTINGS_PATH, "(render_distance: 8)");
+    let mut h = bench_menu_in(folder);
+    let world = h.world_mut();
+    let mut buttons = world.query::<(Entity, &BenchGameButton)>();
+    let vehicles = buttons
+        .iter(world)
+        .find(|(_, button)| button.0 == BENCH_VEHICLES)
+        .map(|(entity, _)| entity)
+        .expect("the button of the vehicles");
+    h.click_entity(vehicles, MouseButton::Left);
+    h.wait_for_game_state(GameState::Game, SERVER);
+    h.wait_until("the vehicles", SERVER, |w| {
+        w.get_resource::<ClientWorldMap>()
+            .is_some_and(|world| !world.blocks.vehicles().is_empty())
+    });
+    h.resize(1600, 900);
+    h.hide_the_view_model();
+    h.command("/time set noon");
+    h.command("/weather clear");
+    h.frames(60);
+
+    // the boats, named by what they are built of, with their boxes
+    let named = |blocks: &[BlockId]| {
+        let has = |id| blocks.contains(&id);
+        if has(BlockId::SailMast) {
+            Some("schooner")
+        } else if has(BlockId::LargeBow) {
+            Some("coaster")
+        } else if has(BlockId::Wheelhouse) {
+            Some("trawler")
+        } else if has(BlockId::SmallBow) {
+            Some("motorboat")
+        } else if has(BlockId::OutboardMotor) {
+            Some("raft")
+        } else {
+            None
+        }
+    };
+    let boats: Vec<(&str, Vec3, Vec3)> = {
+        let world = h.world().resource::<ClientWorldMap>();
+        world
+            .blocks
+            .vehicles()
+            .iter()
+            .filter_map(|(_, vehicle)| {
+                let ids: Vec<BlockId> = vehicle.blocks().map(|(_, block)| block.id).collect();
+                let (lo, hi) = vehicle.world_box()?;
+                Some((named(&ids)?, (lo + hi) / 2.0, hi - lo))
+            })
+            .collect()
+    };
+    assert!(!boats.is_empty(), "the boats of the basin");
+
+    // the player stands near the eye, for its chunks, and a camera of its own takes the picture
+    let shot = |h: &mut Harness, name: &str, eye: Vec3, at: Vec3| {
+        h.command(&format!("/tp {} {} {}", eye.x, eye.y, eye.z));
+        h.frames(60);
+        super::places::shoot(h, name, eye, at, Vec3::Y);
+    };
+    for (name, centre, size) in boats.clone() {
+        let far = size.length() * 0.95 + 6.0;
+        let eye = centre + Vec3::new(-0.85, 0.42, -0.75).normalize() * far;
+        shot(&mut h, &format!("boat-{name}"), eye, centre);
+        let eye = centre + Vec3::new(-0.9, 0.3, 0.8).normalize() * far;
+        shot(&mut h, &format!("boat-{name}-stern"), eye, centre);
+    }
+
+    // the whole basin, every boat under way as drawn
+    let middle = boats.iter().map(|(_, c, _)| *c).sum::<Vec3>() / boats.len() as f32;
+    let spread = boats
+        .iter()
+        .map(|(_, c, s)| (*c - middle).length() + s.length() / 2.0)
+        .fold(0.0, f32::max);
+    let eye = middle + Vec3::new(-0.7, 0.45, 0.75).normalize() * (spread * 1.6 + 10.0);
+    for _ in 0..90 {
+        let mut world = h.world_mut().resource_mut::<ClientWorldMap>();
+        for (_, vehicle) in world.blocks.vehicles_mut().iter_mut() {
+            vehicle.controls = Controls {
+                forward: 1.0,
+                turn: 0.6,
+                ..Controls::IDLE
+            };
+            vehicle.throttles[Way::Ahead.index()] = 1.0;
+        }
+        h.frames(1);
+    }
+    shot(&mut h, "basin-under-way", eye, middle);
+}
