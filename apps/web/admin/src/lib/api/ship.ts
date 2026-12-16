@@ -114,7 +114,7 @@ export type NeedKind = 'blocked' | 'first_time' | 'dependabot' | 'paused' | 'dis
 export interface Need {
 	kind: NeedKind;
 	text: string;
-	/** A page of this admin (`/ship/forge`) or a page elsewhere (`https://…`). */
+	/** A page of this admin (`/ship/releases`) or a page elsewhere (`https://…`). */
 	href: string;
 }
 

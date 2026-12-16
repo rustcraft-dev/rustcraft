@@ -8,6 +8,8 @@
 /** Old prefix, new prefix: the first that matches wins, so the longer come first. */
 export const MOVED: readonly (readonly [string, string])[] = [
 	['/releases', '/ship/deploys'],
+	// Ship › Forge became Ship › Releases with the releases made from the admin
+	['/ship/forge', '/ship/releases'],
 	['/log', '/insight/audit'],
 	['/audit', '/insight/audit'],
 	['/performance', '/insight/performance']

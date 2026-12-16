@@ -73,12 +73,13 @@ export const NAV: NavGroup[] = [
 				badge: 'pipeline'
 			},
 			{
-				id: 'forge',
-				label: 'Forge',
-				href: resolve('/ship/forge'),
+				id: 'releases',
+				label: 'Releases',
+				href: resolve('/ship/releases'),
 				mode: 'ship',
-				match: exactly('/ship/forge'),
-				keywords: ['channels', 'stable', 'nightly', 'promote', 'withdraw', 'launcher', 'dl'],
+				// a version's page too
+				match: under('/ship/releases'),
+				keywords: ['forge', 'channels', 'stable', 'nightly', 'release', 'version', 'withdraw', 'restore', 'launcher', 'dl'],
 				adminOnly: true
 			},
 			{

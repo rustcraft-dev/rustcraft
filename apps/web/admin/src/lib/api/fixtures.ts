@@ -9,18 +9,36 @@
 // - `nogithub`: the hub has no GitHub token, the actions of GitHub answer 503;
 // - `moderator`: a moderator is signed in;
 // - `busy`: an action of each family is under way.
+// For Ship › Releases (GET /forge), besides `null` and `nogithub`:
+// - `` (none): nothing builds, the last nightly run built nothing;
+// - `building`: a release builds, half of its jobs done;
+// - `failed`: the last release failed in one job;
+// - `withdrawn`: the newest stable is withdrawn, the one before is current again;
+// - `paused`: nightly.yml is disabled;
+// - `silent`: the Forge answers but GitHub does not: no runs, no number, no notes.
 
 import { ApiError } from './client.ts';
 import { live } from '../live.svelte.ts';
 import type { JobState, ShipPage } from './ship.ts';
-import { confirmWord } from '../actions.ts';
-import type { ForgePage } from './forge.ts';
+import { confirmWord, GITHUB_KINDS } from '../actions.ts';
+import type { BuildRun, ForgePage, ForgeRelease, Fragment } from './forge.ts';
 import type { ServicesPage } from './services.ts';
 import type { Action, ActionRequest } from './requests.ts';
 import type { MachinePage } from './machine.ts';
 import type { Me } from './session.ts';
 
-type Variant = 'stale' | 'null' | 'nogithub' | 'moderator' | 'busy' | '';
+type Variant =
+	| 'stale'
+	| 'null'
+	| 'nogithub'
+	| 'moderator'
+	| 'busy'
+	| 'building'
+	| 'failed'
+	| 'withdrawn'
+	| 'paused'
+	| 'silent'
+	| '';
 
 function variant(): Variant {
 	try {
@@ -128,7 +146,7 @@ function ship(v: Variant): ShipPage {
 		],
 		needs_you: [
 			{ kind: 'blocked', text: 'ad5217b6 never reached the VPS: hub failed in Check (the digest named crates without crates/).', href: 'https://github.com/rustcraft-dev/rustcraft/commit/73ef1c54' },
-			{ kind: 'first_time', text: 'The next nightly is the first one published to the Forge. Then drop --new from nightly and release.', href: '/ship/forge' },
+			{ kind: 'first_time', text: 'The next nightly is the first one published to the Forge. Then drop --new from nightly and release.', href: '/ship/releases' },
 			{ kind: 'dependabot', text: '4 pull requests wait: cargo, hub, actions, bun in apps/web.', href: 'https://github.com/rustcraft-dev/rustcraft/pulls' }
 		]
 	};
@@ -148,33 +166,153 @@ function commit(sha: string, message: string, pushed_at: number, check: ShipPage
 	return { sha, message, pushed_at, check, nightly, forge, vps };
 }
 
+const FRAGMENTS: Fragment[] = [
+	{ file: '2026-12-15-portal-gun-shoots-far.md', kind: 'feature', area: 'portals', protocol: true, text: 'The portal gun shoots as far as you can see: a shot past its reach flies on and opens its portal where it lands.' },
+	{ file: '2026-12-15-portal-crossing-worlds.md', kind: 'feature', area: 'portals', protocol: true, text: 'Walk through a portal into another world of the solar system: you come out under that world’s sky.' },
+	{ file: '2026-12-15-local-time-of-day.md', kind: 'feature', area: 'world', protocol: false, text: 'On the round Earth, each place has its own time of day.' },
+	{ file: '2026-12-15-bench-vehicles-world.md', kind: 'feature', area: 'game', protocol: false, text: 'The mini-game bench has a Vehicles button: a world where every vehicle waits ready to go.' },
+	{ file: '2026-12-15-back-on-your-mount-after-quitting.md', kind: 'fix', area: 'movement', protocol: false, text: 'Quitting the game on a horse, in a boat or on a flying mount no longer leaves you on foot when you come back.' },
+	{ file: '2026-12-16-name-in-lower-case.md', kind: 'fix', area: 'ui', protocol: false, text: 'The name of the game is written rustcraft everywhere.' }
+];
+
+function job(name: string, state: BuildRun['jobs'][number]['state'], started: number | null, took: number | null) {
+	return { name, state, started_at: started, completed_at: started !== null && took !== null ? started + took : null, url: 'https://github.com/rustcraft-dev/rustcraft/actions' };
+}
+
+function releaseRun(v: Variant, t: number): BuildRun | null {
+	if (v !== 'building' && v !== 'failed') return null;
+	const start = v === 'building' ? t - 95 * MIN : t - 5 * HOUR;
+	const failed = v === 'failed';
+	return {
+		id: 50123456789,
+		workflow: 'release',
+		title: 'Release v0.30 from 0.30.0-nightly.20261216',
+		state: failed ? 'failure' : 'running',
+		sha: '4c06d12186d7d94e419746a59edb925946988846',
+		url: 'https://github.com/rustcraft-dev/rustcraft/actions/runs/50123456789',
+		started_at: start,
+		updated_at: failed ? start + 2 * HOUR : t - MIN,
+		jobs: [
+			job('prepare', 'success', start, 4 * MIN),
+			job('check', 'success', start + 4 * MIN, 41 * MIN),
+			job('archives (linux)', 'success', start + 45 * MIN, 48 * MIN),
+			job('archives (windows)', failed ? 'failure' : 'running', start + 45 * MIN, failed ? 70 * MIN : null),
+			job('archives (macos)', failed ? 'success' : 'running', start + 45 * MIN, failed ? 61 * MIN : null),
+			job('android', 'success', start + 45 * MIN, 22 * MIN),
+			job('ios', failed ? 'success' : 'running', start + 45 * MIN, failed ? 35 * MIN : null),
+			job('server-image', 'success', start + 45 * MIN, 31 * MIN),
+			job('forge', failed ? 'skipped' : 'running', null, null)
+		]
+	};
+}
+
 function forge(v: Variant): ForgePage {
 	const t = now();
 	const stale = v === 'stale' ? { stale: true } : {};
 	if (v === 'null')
-		return { url: 'https://dl.rustcraft.dev', reachable: false, channels: [], releases: [], storage: null, gc: null };
+		return { url: 'https://dl.rustcraft.dev', reachable: false, channels: [], releases: [], storage: null, gc: null, next: null, runs: null, nightly: null, protocols: null };
+	const silent = v === 'silent';
+	const withdrawn = v === 'withdrawn';
+	const releases: ForgeRelease[] = [
+		release('0.30.0-nightly.20261216', 'nightly', '4c06d12186d7d94e419746a59edb925946988846', t - 4 * HOUR, 'current', t + 14 * DAY, ['linux', 'windows', 'macos'], 218),
+		...(withdrawn ? [release('0.29.1', 'stable', '9d09e3f8300000000000000000000000000000ab', t - 2 * HOUR, 'withdrawn', null, PLATFORMS, 213)] : []),
+		release('0.29.0', 'stable', 'ffcc7f451f6cedb7765ac695285479d38f1101bd', t - DAY + 5 * HOUR, 'current', null, PLATFORMS, 213),
+		release('0.29.0-nightly.20261215', 'nightly', '160e5d6326e92da0e2b640b5fb5fadf668608c28', t - DAY - 4 * HOUR, 'kept', t + 13 * DAY, ['linux', 'windows', 'macos'], 213),
+		release('0.29.0-nightly.20261214', 'nightly', '31420887c0000000000000000000000000000000', t - 2 * DAY - 4 * HOUR, 'withdrawn', null, ['linux', 'windows', 'macos'], 213),
+		release('0.29.0-nightly.20261203', 'nightly', '0b73fcdf80000000000000000000000000000000', t - 13 * DAY, 'expiring', t + DAY, ['linux', 'windows', 'macos'], 205)
+	];
+	const stableNow = releases.find((r) => r.channel === 'stable' && r.state === 'current')!;
+	const nightlyNow = releases.find((r) => r.channel === 'nightly' && r.state === 'current')!;
 	return {
 		url: 'https://dl.rustcraft.dev',
 		reachable: true,
 		channels: [
-			{ name: 'stable', version: 'v0.28', published_at: t - 3 * DAY, signed: true, platforms: PLATFORMS, keeps: 'forever' },
-			{ name: 'nightly', version: '0.29.0-nightly.20261215', published_at: t - 4 * HOUR, signed: true, platforms: PLATFORMS, keeps: '14 days' }
+			{ name: 'stable', version: stableNow.version, published_at: stableNow.published_at, signed: true, platforms: stableNow.platforms, keeps: 'forever' },
+			{ name: 'nightly', version: nightlyNow.version, published_at: nightlyNow.published_at, signed: true, platforms: nightlyNow.platforms, keeps: '14 days' }
 		],
-		releases: [
-			release('0.29.0-nightly.20261215', 'nightly', SHA.vps, t - 4 * HOUR, 'current', null),
-			release('0.29.0-nightly.20261214', 'nightly', '31420887c', t - DAY - 4 * HOUR, 'kept', t + 13 * DAY),
-			release('0.29.0-nightly.20261213', 'nightly', '7fe879824', t - 2 * DAY - 4 * HOUR, 'withdrawn', null),
-			release('v0.28', 'stable', '928445e06', t - 3 * DAY, 'current', null),
-			release('0.28.0-nightly.20261212', 'nightly', '0b73fcdf8', t - 3 * DAY - 5 * HOUR, 'expiring', t + 11 * DAY)
+		releases,
+		storage: { bytes: 2.8 * GIB, blobs: 3167, stable_bytes: 2.0 * GIB, nightly_bytes: 1.7 * GIB, disk_free: 29e9 },
+		gc: { last_run_at: t - 20 * HOUR, last_freed: 0, next_at: t + 4 * HOUR },
+		next: silent
+			? null
+			: {
+					main_version: '0.29.0',
+					released: withdrawn ? ['0.29.1', '0.29', '0.28', '0.27.1'] : ['0.29', '0.28', '0.27.1'],
+					minor: '0.30',
+					patch: withdrawn ? '0.29.2' : '0.29.1',
+					fragments: FRAGMENTS
+				},
+		runs: silent
+			? null
+			: {
+					release: releaseRun(v, t),
+					nightly: {
+						id: 50111111111,
+						workflow: 'nightly',
+						title: 'Nightly',
+						state: 'success',
+						sha: '9d09e3f8300000000000000000000000000000ab',
+						url: 'https://github.com/rustcraft-dev/rustcraft/actions/runs/50111111111',
+						started_at: t - 40 * MIN,
+						updated_at: t - 39 * MIN,
+						jobs: [job('plan', 'success', t - 40 * MIN, MIN), job('archives', 'skipped', null, null), job('forge', 'skipped', null, null)]
+					}
+				},
+		nightly: silent
+			? null
+			: {
+					paused: v === 'paused',
+					idle: { at: t - 40 * MIN, reason: 'The nightly of today is published already: 9d09e3f waits for tomorrow', url: 'https://github.com/rustcraft-dev/rustcraft/actions/runs/50111111111' }
+				},
+		protocols: [
+			{ id: 218, games: 1 },
+			{ id: 213, games: 2 },
+			{ id: 191, games: 5 }
 		],
-		storage: { bytes: 4.1 * GIB, blobs: 1824, stable_bytes: 2.3 * GIB, nightly_bytes: 1.8 * GIB, disk_free: 37e9 },
-		gc: { last_run_at: t - 20 * HOUR, last_freed: 610e6, next_at: t + 4 * HOUR },
 		...stale
 	};
 }
 
-function release(version: string, channel: string, sha: string, published_at: number, state: ForgePage['releases'][number]['state'], expires_at: number | null) {
-	return { version, channel, sha, published_at, bytes: 1.2 * GIB, new_bytes: channel === 'stable' ? null : 140e6, state, expires_at, platforms: PLATFORMS };
+function release(
+	version: string,
+	channel: string,
+	sha: string,
+	published_at: number,
+	state: ForgeRelease['state'],
+	expires_at: number | null,
+	platforms: string[],
+	protocol: number
+): ForgeRelease {
+	const nightly = version.includes('-');
+	const tag = nightly ? 'nightly' : `v${version}`;
+	const ext: Record<string, [string, string]> = {
+		linux: ['linux-x86_64', 'tar.gz'],
+		windows: ['windows-x86_64', 'zip'],
+		macos: ['macos-aarch64', 'tar.gz'],
+		android: ['android-aarch64', 'apk'],
+		ios: ['ios-aarch64', 'ipa']
+	};
+	return {
+		version,
+		channel,
+		sha,
+		published_at,
+		bytes: 1.2 * GIB,
+		new_bytes: channel === 'stable' ? null : 140e6,
+		state,
+		expires_at: channel === 'stable' ? null : expires_at,
+		platforms,
+		protocol: { id: protocol, hash: `0x${protocol.toString(16).padStart(16, '0')}` },
+		world_format: 11,
+		launcher: '0.8',
+		notes: nightly
+			? FRAGMENTS.map((fragment) => `- ${fragment.text}`).join('\n')
+			: `# rustcraft ${version}\n\nThe Earth is round under a real Sun.\n\n## New\n\n- The game plays on iPhone, iPad and Android.\n- A soundtrack of 46 pieces that follows the place.\n\n## Fixed\n\n- The hub's admin is grouped in six.`,
+		downloads: platforms.map((platform) => {
+			const [key, kind] = ext[platform];
+			return { platform: key, name: `rustcraft-${tag}-${key}.${kind}`, url: `https://dl.rustcraft.dev/v1/files/${sha.slice(0, 12)}${key.replace(/-/g, '')}/rustcraft-${tag}-${key}.${kind}`, size: 190e6 };
+		})
+	};
 }
 
 let actions: Action[] | null = null;
@@ -262,7 +400,7 @@ function machine(): MachinePage {
 /** Plays an action: queued, then running, then done, each step told on the topic `actions`. */
 function play(request: ActionRequest, v: Variant): { id: string } {
 	actions ??= seedActions(v);
-	const github = ['check.rerun', 'nightly.start', 'forge.promote', 'forge.withdraw'].includes(request.kind);
+	const github = GITHUB_KINDS.includes(request.kind);
 	if (github && v === 'nogithub')
 		throw new ApiError(503, 'github_unavailable', 'The hub has no GitHub token (/run/secrets/github_token): it cannot ask GitHub.');
 	const word = confirmWord(request.kind, request.target);

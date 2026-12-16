@@ -1,5 +1,5 @@
 // A link the hub gives (`needs_you`, the attention of the Overview): a page of this admin by its
-// path (`/ship/forge`, or an old one that moved), or a page elsewhere (`https://…`).
+// path (`/ship/releases`, or an old one that moved), or a page elsewhere (`https://…`).
 import { resolve } from '$app/paths';
 import { movedTo } from './moved.ts';
 

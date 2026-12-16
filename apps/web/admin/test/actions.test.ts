@@ -4,8 +4,9 @@ import { blockedBy, confirmWord, GITHUB_KINDS } from '../src/lib/actions.ts';
 import type { ActionKind } from '../src/lib/api/requests.ts';
 
 test('a destructive action asks for its word, its dry run does not', () => {
-	for (const kind of ['cache.purge', 'container.restart', 'forge.promote', 'forge.withdraw'] as ActionKind[])
-		expect(confirmWord(kind, 'x')).not.toBeNull();
+	for (const kind of ['cache.purge', 'container.restart', 'forge.withdraw', 'forge.restore', 'release.cancel', 'release.start'] as ActionKind[])
+		expect(confirmWord(kind, '0.30')).not.toBeNull();
+	expect(confirmWord('nightly.pause')).toBeNull();
 	expect(confirmWord('forge.gc', 'run')).not.toBeNull();
 	expect(confirmWord('forge.gc', 'dry-run')).toBeNull();
 	expect(confirmWord('nightly.start')).toBeNull();
@@ -33,7 +34,7 @@ test('without the GitHub token only the actions of GitHub are blocked, with its 
 });
 
 test('an action of GitHub under way blocks nothing: the hub counts only those of the VPS', () => {
-	const promoting = [{ kind: 'forge.promote', target: 'x', state: 'running' as const }];
-	expect(blockedBy('forge.gc', promoting, null)).toBeNull();
-	expect(blockedBy('forge.withdraw', promoting, null)).toBeNull();
+	const releasing = [{ kind: 'release.start', target: '0.30', state: 'running' as const }];
+	expect(blockedBy('forge.gc', releasing, null)).toBeNull();
+	expect(blockedBy('forge.withdraw', releasing, null)).toBeNull();
 });

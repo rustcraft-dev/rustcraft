@@ -1,5 +1,5 @@
 <!-- Ship › Pipeline: from a commit on main to what players run. One row of six steps (main,
-     Check, the nightly, the Forge, the VPS, the players), each with its one action; Check by
+     Check, the nightly, the releases of the Forge, the VPS, the players), each with its one action; Check by
      part; what needs the admin; and the last commits through the chain. GET /v1/admin/ship, whose
      blocks may each be null or stale: every step then says so, and the page still shows. -->
 <script lang="ts">
@@ -18,6 +18,8 @@
 		type ShipPage
 	} from '#lib/api/ship.ts';
 	import type { ActionKind } from '#lib/api/requests.ts';
+	import { forgeApi, type BuildRun } from '#lib/api/forge.ts';
+	import { runTitle, versionLabel } from '#lib/releases.ts';
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import LiveFeed from '#lib/components/LiveFeed.svelte';
 	import { askDeploy } from '#lib/deploy.ts';
@@ -27,6 +29,8 @@
 	import { requests, useRequests, type ActionAsk } from '#lib/requests.svelte.ts';
 
 	let data = $state<ShipPage | null>(null);
+	/** The build of a release, from GET /forge: the page shows without it. */
+	let releaseRun = $state<BuildRun | null>(null);
 	let loading = $state(false);
 	let error = $state<string | null>(null);
 
@@ -35,9 +39,10 @@
 		const ticket = ++latest;
 		loading = true;
 		try {
-			const next = await shipApi.ship();
+			const [next, forge] = await Promise.all([shipApi.ship(), forgeApi.forge().catch(() => null)]);
 			if (ticket !== latest) return;
 			data = next;
+			releaseRun = forge?.runs?.release ?? null;
 			error = null;
 		} catch (failure) {
 			if (ticket === latest) error = messageOf(failure);
@@ -176,7 +181,7 @@
 				name: 'Nightly',
 				...(nightly
 					? {
-							value: nightly.version,
+							value: versionLabel(nightly.version),
 							state: nightly.run?.state === 'running' ? 'building a new one' : nightly.built_at === null ? 'built' : `built ${when(nightly.built_at)}`,
 							tone: nightly.run ? runTone(nightly.run.state) : 'ok',
 							stale: !!nightly.stale,
@@ -199,24 +204,43 @@
 			},
 			{
 				id: 'forge',
-				step: '4 · Forge',
-				name: 'Forge',
+				step: '4 · Releases',
+				name: 'Releases',
 				...(forge
 					? {
-							value: forge.url.replace(/^https?:\/\//, ''),
-							state: !forge.reachable ? 'unreachable' : forge.channels.length === 0 ? 'no channel yet' : [stable && `stable ${stable.version}`, night && 'nightly'].filter(Boolean).join(' · '),
-							tone: (!forge.reachable ? 'danger' : forge.channels.length === 0 ? 'off' : 'ok') as Tone,
+							value: releaseRun?.state === 'running'
+								? runTitle(releaseRun.title)
+								: stable?.version
+									? `stable ${versionLabel(stable.version)}`
+									: forge.url.replace(/^https?:\/\//, ''),
+							state: releaseRun?.state === 'running'
+								? 'building'
+								: releaseRun?.state === 'failure'
+									? 'release failed'
+									: !forge.reachable
+										? 'unreachable'
+										: forge.channels.length === 0
+											? 'no channel yet'
+											: 'signed',
+							tone: (releaseRun?.state === 'running'
+								? 'info'
+								: releaseRun?.state === 'failure' || !forge.reachable
+									? 'danger'
+									: forge.channels.length === 0
+										? 'off'
+										: 'ok') as Tone,
 							stale: !!forge.stale,
 							lines: [
-								{ k: 'Channels', v: `stable: ${stable?.version ?? 'none'} · nightly: ${night?.version ?? 'none'}` },
+								{ k: 'Channels', v: `stable: ${stable?.version ? versionLabel(stable.version) : 'none'} · nightly: ${night?.version ? versionLabel(night.version) : 'none'}` },
+								{ k: 'Last release build', v: releaseRun ? `${runTitle(releaseRun.title)}: ${runWord(releaseRun.state)}` : 'none read' },
 								{ k: 'Releases', v: String(forge.releases) },
 								{ k: 'Blobs', v: forge.blobs === null ? 'not known without the machine’s snapshot' : `${forge.blobs} · ${bytes(forge.bytes)} on disk` }
 							]
 						}
 					: unknown('The Forge did not answer.')),
-				why: 'The launcher reads the channels here. Promote a nightly to stable, or pull a bad one.',
-				action: { type: 'link', href: resolve('/ship/forge'), label: 'Open the Forge' },
-				how: 'Promote and Withdraw run ship in the CI, which signs.'
+				why: 'The launcher reads the channels here. Make a stable release from a nightly, or withdraw a bad one.',
+				action: { type: 'link', href: resolve('/ship/releases'), label: 'Open Releases' },
+				how: 'New release dispatches release.yml; the CI builds, signs and publishes to the Forge.'
 			},
 			{
 				id: 'vps',
@@ -339,10 +363,11 @@
 	const parts = $derived(data?.check?.parts ?? []);
 
 	// Needs you
-	const NEED_TONE: Record<string, Tone> = { blocked: 'danger', first_time: 'warn', paused: 'warn', disk: 'danger', dependabot: 'off' };
+	const NEED_TONE: Record<string, Tone> = { blocked: 'danger', release: 'danger', first_time: 'warn', paused: 'warn', disk: 'danger', dependabot: 'off' };
 	const NEED_LINK: Record<string, string> = {
 		blocked: 'See what blocks it',
-		first_time: 'Open the Forge',
+		first_time: 'Open Releases',
+		release: 'Open Releases',
 		dependabot: 'Review on GitHub',
 		paused: 'Open Services',
 		disk: 'Open Services'

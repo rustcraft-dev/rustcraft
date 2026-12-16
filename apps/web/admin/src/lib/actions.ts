@@ -3,13 +3,20 @@
 // test reads it (admin/test/actions.test.ts).
 
 import type { Action, ActionKind } from './api/requests.ts';
+import { releaseWord } from './releases.ts';
 
 /** The kinds the hub hands to GitHub: without its token, it answers them 503. */
 export const GITHUB_KINDS: readonly ActionKind[] = [
 	'check.rerun',
+	'check.start',
 	'nightly.start',
-	'forge.promote',
-	'forge.withdraw'
+	'nightly.pause',
+	'nightly.resume',
+	'release.start',
+	'release.cancel',
+	'release.rerun',
+	'forge.withdraw',
+	'forge.restore'
 ];
 
 /** The word the hub checks for a destructive action, or null for one that needs none. */
@@ -22,10 +29,15 @@ export function confirmWord(kind: ActionKind, target?: string): string | null {
 			return 'purge';
 		case 'container.restart':
 			return 'restart';
-		case 'forge.promote':
-			return 'promote';
 		case 'forge.withdraw':
 			return 'withdraw';
+		case 'forge.restore':
+			return 'restore';
+		case 'release.cancel':
+			return 'cancel';
+		case 'release.start':
+			// the version as it reads: `v0.30`
+			return target ? releaseWord(target) : null;
 		default:
 			return null;
 	}
@@ -72,9 +84,15 @@ const LABEL: Record<ActionKind, string> = {
 	'cache.purge': 'Purge the Cloudflare cache',
 	'container.restart': 'Restart a container',
 	'check.rerun': 'Rerun Check',
+	'check.start': 'Run Check on main',
 	'nightly.start': 'A nightly',
-	'forge.promote': 'Promote a nightly',
-	'forge.withdraw': 'Withdraw a release'
+	'nightly.pause': 'Pause the nightly',
+	'nightly.resume': 'Resume the nightly',
+	'release.start': 'A release',
+	'release.cancel': 'Cancel a build',
+	'release.rerun': 'Rerun the failed jobs of a build',
+	'forge.withdraw': 'Withdraw a release',
+	'forge.restore': 'Restore a release'
 };
 
 /** An action's name in a sentence or the Live feed. */

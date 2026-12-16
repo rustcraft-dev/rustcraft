@@ -7,7 +7,7 @@
 import { onMount } from 'svelte';
 import { toast } from '@ui-sdk/svelte/toast';
 import { ApiError, messageOf } from './api/client.ts';
-import { requestsApi, type Action, type ActionKind } from './api/requests.ts';
+import { requestsApi, type Action, type ActionKind, type ReleaseParams } from './api/requests.ts';
 import { servicesApi, type ServicesPage } from './api/services.ts';
 import { blockedBy, confirmWord } from './actions.ts';
 import { ask } from './confirm.ts';
@@ -23,6 +23,10 @@ export interface ActionAsk {
 	description: string;
 	/** The button of the dialog: `Rebuild`. */
 	confirmLabel: string;
+	/** Only `release.start`'s nightly and summary. */
+	params?: ReleaseParams;
+	/** Whether its dialog warns in red; true by default for one with a word to type. */
+	destructive?: boolean;
 }
 
 /** Why the actions of GitHub are closed, as the hub's 503 says it. */
@@ -68,13 +72,13 @@ class Requests {
 				title: action.title,
 				description: action.description,
 				confirmLabel: action.confirmLabel,
-				destructive: true,
+				destructive: action.destructive ?? true,
 				confirmWord: word,
-				run: (typed) => this.#send(action, typed)
+				run: (typed) => this.send(action, typed)
 			});
 		} else {
 			try {
-				await this.#send(action);
+				await this.send(action);
 				sent = true;
 			} catch (error) {
 				toast.error(action.confirmLabel, { description: messageOf(error) });
@@ -85,11 +89,14 @@ class Requests {
 		return sent;
 	}
 
-	async #send(action: ActionAsk, confirm?: string) {
+	/** Sends without asking: for a window that asked itself (New release). Throws the hub's
+	 * refusal. */
+	async send(action: ActionAsk, confirm?: string) {
 		try {
 			const answer = await requestsApi.send({
 				kind: action.kind,
 				...(action.target !== undefined ? { target: action.target } : {}),
+				...(action.params !== undefined ? { params: action.params } : {}),
 				...(confirm !== undefined ? { confirm } : {})
 			});
 			// shown at once, until the next read of the list tells its state

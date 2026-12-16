@@ -1,11 +1,12 @@
 // The actions the palette (Ctrl K) offers on every page, to an admin: deploy, hold the
-// auto-update, start a nightly, rerun Check, promote the nightly, rebuild the sites, forge-gc,
+// auto-update, start a nightly, rerun Check, make a release, rebuild the sites, forge-gc,
 // purge the cache. Each asks as its page's button does (requests.svelte.ts, deploy.ts); what it
-// needs to know (the nightly to promote, the run to rerun) is read when it runs.
+// needs to know (the run to rerun) is read when it runs.
 
 import { toast } from '@ui-sdk/svelte/toast';
 import { messageOf } from './api/client.ts';
-import { forgeApi } from './api/forge.ts';
+import { goto } from '$app/navigation';
+import { resolve } from '$app/paths';
 import { shipApi } from './api/ship.ts';
 import { askDeploy } from './deploy.ts';
 import type { PaletteCommand } from './palette.svelte.ts';
@@ -70,18 +71,9 @@ export function globalCommands(): PaletteCommand[] {
 							}
 			)
 		),
-		command('promote', 'Promote the nightly to stable', ['promote', 'stable', 'forge', 'release'], () =>
-			after(forgeApi.forge, ({ channels }) => {
-				const nightly = channels.find((channel) => channel.name === 'nightly');
-				if (!nightly?.version) return 'No nightly is published to promote.';
-				return {
-					kind: 'forge.promote',
-					target: nightly.version,
-					title: `Promote ${nightly.version} to stable?`,
-					description: `The CI signs ${nightly.version} and publishes it as the stable channel: every launcher on stable installs it at its next start, and new players get it.`,
-					confirmLabel: 'Promote'
-				};
-			})
+		// the window asks for its nightly, its number and its summary: it opens on its page
+		command('release', 'New release…', ['release', 'stable', 'version', 'forge', 'promote'], () =>
+			goto(`${resolve('/ship/releases')}?new=1`)
 		),
 		command('rebuild-sites', 'Rebuild the sites', ['rebuild sites', 'site', 'account', 'status', 'web'], () =>
 			requests.run({
