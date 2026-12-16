@@ -46,8 +46,8 @@ use crate::world::celestial::{light_rotation, CELESTIAL_DISTANCE, SUN_RADIUS};
 use crate::world::chart::{WorldChart, TWIN_CHARTS};
 use crate::world::overcast::Overcast;
 use crate::world::rendering::graphics::plain_ambient;
-use crate::world::solar::{Sight, SolarClock, SolarSight};
-use crate::world::time::ClientTime;
+use crate::world::solar::{hour_lag_of, Sight, SolarClock, SolarSight};
+use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::under_veil::{sky_tick, UnderVeil};
 use crate::world::vault_look::rise_at;
 use crate::world::vault_look::solar::ball::{
@@ -94,6 +94,9 @@ pub struct Elsewhere(pub usize);
 pub struct OtherView {
     pub sight: Sight,
     pub sky: Sky,
+    /// The time of day of the place it looks at (`hour_lag_of`): the Earth's lands each have
+    /// their own.
+    hour: LocalHour,
     /// Where its light comes from, held by steps as the player's is (`LIGHT_STEP_TICKS`).
     held: [Vec3; 2],
 }
@@ -233,7 +236,13 @@ pub(super) fn find_other_views(
                 }
             }
         }
-        views.0[slot] = Some(OtherView { sight, sky, held });
+        let hour = LocalHour(hour_lag_of(&sight, map.blocks.globes()));
+        views.0[slot] = Some(OtherView {
+            sight,
+            sky,
+            hour,
+            held,
+        });
     }
     for (entity, _, camera, at, marked, mut layers) in &mut cameras {
         // (one that does not draw keeps what it had: nothing of it is seen)
@@ -263,7 +272,16 @@ fn weather_of(frame: Frame, weather: Option<&ClientWeather>) -> Overcast {
     }
 }
 
-/// The colour of the sky of `view`, at the world clock `tick`, as without the physical sky.
+impl OtherView {
+    /// The tick of the clock whose time of day is the one of the place seen, the clock being at
+    /// `tick`: what the colours of its sky are read at.
+    fn local_tick(&self, tick: u64, under_veil: Option<&UnderVeil>) -> u64 {
+        sky_tick(local_clock(tick, Some(&self.hour)), under_veil)
+    }
+}
+
+/// The colour of the sky of `view`, at its own time of day `tick` (`OtherView::local_tick`), as
+/// without the physical sky.
 fn sky_color_of(
     view: &OtherView,
     tick: u64,
@@ -304,13 +322,13 @@ pub(super) fn dress_the_views_elsewhere(
             entity.remove::<AmbientLight>();
         }
     }
-    let tick = sky_tick(time.0, under_veil.as_deref());
     let under = under_veil.as_deref().map_or(0., |under| under.0);
     let in_water = !in_liquid.is_empty();
     for (entity, slot, mut camera, fog, ambient, exposure, mapped) in &mut cameras {
         let Some(view) = views.0[slot.0].as_ref() else {
             continue;
         };
+        let tick = view.local_tick(time.0, under_veil.as_deref());
         let sky = sky_color_of(view, tick, &map, weather.as_deref());
         camera.clear_color = ClearColorConfig::Custom(sky);
         if let Some(mut fog) = fog.filter(|_| !in_water) {
@@ -484,7 +502,9 @@ pub(super) fn draw_the_other_skies(
         let layer = RenderLayers::layer(sky_layer(slot));
         let overcast = weather_of(view.sight.frame, weather.as_deref());
         let sky = &view.sky;
-        let behind = sky_color_of(view, tick, &map, weather.as_deref()).to_linear();
+        // the colours of the time of day of the place seen, the sky turned by the clock
+        let local = view.local_tick(time.0, under_veil.as_deref());
+        let behind = sky_color_of(view, local, &map, weather.as_deref()).to_linear();
         let rise = rise_at(map.blocks.vault(), view.sight.eye.y);
         let day = sky.turn * light_rotation(tick);
         let (rotation, illuminance, color) = solar_light(sky, view.held, day, overcast.sun());
@@ -495,7 +515,7 @@ pub(super) fn draw_the_other_skies(
                     ..before
                 },
                 kind == CelestialKind::Stars,
-                tick,
+                local,
                 Some(sky),
                 false,
                 overcast.celestial_visibility(),

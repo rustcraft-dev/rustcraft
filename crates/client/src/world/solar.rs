@@ -9,6 +9,7 @@ use bevy::prelude::*;
 use shared::players::Player;
 use shared::world::local_time::hour_lag_toward;
 use shared::world::solar::{Frame, Planet, Solar, View};
+use shared::world::Globes;
 use shared::TICKS_PER_SECOND;
 
 use crate::network::buffered_client::PlayerTickInputsBuffer;
@@ -225,9 +226,23 @@ pub fn sight_system(
     }
 }
 
-/// Finds the time of day where the camera is (`LocalHour`): that of the land under it on the
-/// round Earth, from its ground up and from the open space around it, where it is the hour of
-/// the place of the ball under the camera; the clock's elsewhere.
+/// The ticks the time of day seen from `sight` is behind the clock's: that of the land under its
+/// eye on the round Earth, from its ground up and from the open space around it, where it is the
+/// hour of the place of the ball under the eye; 0 elsewhere.
+pub fn hour_lag_of(sight: &Sight, globes: &Globes) -> i64 {
+    match sight.frame {
+        Frame::Earth => globes.hour_lag(sight.eye),
+        Frame::Space | Frame::Sun if globes.earth().is_some() => {
+            let solar = &sight.solar;
+            let from = solar.earth_turn(sight.time).inverse() * (sight.view.at - solar.centre);
+            hour_lag_toward(from.as_dvec3().try_normalize().unwrap_or(DVec3::Y))
+        }
+        Frame::Space | Frame::Sun | Frame::Planet(_) => 0,
+    }
+}
+
+/// Finds the time of day where the camera is (`LocalHour`, `hour_lag_of`), or with no solar
+/// system, that of the land under the camera.
 pub fn local_hour_system(
     sight: Res<SolarSight>,
     map: Res<ClientWorldMap>,
@@ -236,15 +251,7 @@ pub fn local_hour_system(
 ) {
     let globes = map.blocks.globes();
     let lag = match &sight.0 {
-        Some(sight) => match sight.frame {
-            Frame::Earth => globes.hour_lag(sight.eye),
-            Frame::Space | Frame::Sun if globes.earth().is_some() => {
-                let solar = &sight.solar;
-                let from = solar.earth_turn(sight.time).inverse() * (sight.view.at - solar.centre);
-                hour_lag_toward(from.as_dvec3().try_normalize().unwrap_or(DVec3::Y))
-            }
-            Frame::Space | Frame::Sun | Frame::Planet(_) => 0,
-        },
+        Some(sight) => hour_lag_of(sight, globes),
         None => camera
             .iter()
             .next()
