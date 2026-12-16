@@ -1,0 +1,28 @@
+# Posts the pushes to main in the #commits channel of the Discord server.
+#
+# The repository's webhook can't filter by ref: it sent the moves of the `nightly` tag
+# (every commit since the previous nightly, again) and the tags of the launcher. This
+# workflow hands Discord's GitHub endpoint the same push payload, for main only. Pushes made
+# with the GITHUB_TOKEN start no workflow, so the CI's own pushes stay out.
+name: Discord commits
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Post the push to Discord
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_COMMITS_WEBHOOK }}
+        run: |
+          if [ -z "$WEBHOOK" ]; then echo "DISCORD_COMMITS_WEBHOOK is not set"; exit 0; fi
+          curl --fail-with-body -sS -X POST "$WEBHOOK" \
+            -H "Content-Type: application/json" \
+            -H "X-GitHub-Event: push" \
+            --data-binary @"$GITHUB_EVENT_PATH"
