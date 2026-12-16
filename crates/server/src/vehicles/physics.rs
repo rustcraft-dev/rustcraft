@@ -1926,6 +1926,185 @@ mod tests {
         (chunks.vehicles().get(id).unwrap().centre_of_mass() - from).length()
     }
 
+    /// How far the schooner sails in four seconds with its sails set, at a still time of the
+    /// world whose sea wind blows `to` (across the world's up), the schooner heading `-Z`.
+    fn schooner_run(to: Vec3) -> f32 {
+        use shared::vehicles::naval::sea_wind;
+        use shared::world::solar::PlanetClock;
+        let time = (0..200_000u64)
+            .step_by(5)
+            .find(|time| sea_wind(*time as f64).0.dot(to) > 0.999)
+            .expect("the wind blows every way in turn");
+        let mut chunks = wide_sea();
+        chunks.set_planet_clock(PlanetClock::Still(time));
+        let mut physics = VehiclePhysics::default();
+        let id = launch(&mut chunks, prefab("schooner"), Vec3::new(0.0, 10.0, 0.0));
+        ticks(&mut chunks, &mut physics, 0, 180);
+        let from = chunks.vehicles().get(id).unwrap().centre_of_mass();
+        let sails = Controls {
+            forward: 1.0,
+            ..Controls::IDLE
+        };
+        drive(&mut chunks, id, sails);
+        ticks(&mut chunks, &mut physics, 180, 240);
+        let vehicle = chunks.vehicles().get(id).unwrap();
+        assert!(vehicle.pose.tilt() < 0.3, "it stays up");
+        -(vehicle.centre_of_mass() - from).z
+    }
+
+    /// The bug caught: sails that do not draw, that drive a boat into the wind, or that take the
+    /// wind's side wrong.
+    #[test]
+    fn a_schooner_sails_on_a_reach_from_either_side_and_not_into_the_wind() {
+        let (port, starboard) = (schooner_run(Vec3::X), schooner_run(Vec3::NEG_X));
+        assert!(port > 4.0 && starboard > 4.0, "{port} and {starboard}");
+        let irons = schooner_run(Vec3::Z);
+        assert!(irons.abs() < 1.0, "in irons: {irons}");
+    }
+
+    /// A blueprint's blocks (`Blueprint`), for the boats of these tests.
+    fn blueprint(text: &str) -> Vec<(IVec3, BlockData)> {
+        shared::vehicles::blueprint::Blueprint::parse(text)
+            .and_then(|blueprint| blueprint.blocks())
+            .expect("a blueprint reads")
+    }
+
+    /// A small boat of three hulls, its helm seat amidships and one outboard motor in the middle
+    /// of its transom, facing aft.
+    const OUTBOARD_BOAT: &str = r#"(
+        palette: {
+            'W': "small_bow@north",
+            'H': "small_hull@north",
+            'S': "small_stern@south",
+            'O': "outboard_motor@south",
+            'K': "helm_seat@up@north",
+            'A': "anchor_winch@up",
+        },
+        layers: [
+            ["...", "...", ".W.", "...", ".H.", "...", ".H.", ".S.", ".O."],
+            ["...", ".A.", "...", "...", "...", "...", ".K.", "...", "..."],
+        ],
+        origin: (1, 0, 7),
+    )"#;
+
+    /// A boat of 5-wide hulls driven by one screw in the middle of its stern, its diesel under a
+    /// funnel.
+    const SCREW_BOAT: &str = r#"(
+        palette: {
+            'W': "hull_bow@north",
+            'H': "hull_section@north",
+            'S': "stern@south",
+            'P': "ship_screw@south",
+            'F': "ship_funnel@up",
+            'K': "helm_seat@up@north",
+            'A': "anchor_winch@up",
+        },
+        layers: [
+            [".....", ".....", ".....", ".....", ".....", ".....", ".....", ".....", ".....",
+             ".....", ".....", ".....", "..P..", "....."],
+            [".....", ".....", ".....", "..W..", ".....", ".....", "..H..", ".....", ".....",
+             "..H..", "..S..", ".....", ".....", "....."],
+            [".....", "..A..", ".....", ".....", ".....", ".....", ".....", "..K..", ".....",
+             ".....", "..F..", ".....", ".....", "....."],
+        ],
+        origin: (2, 1, 10),
+    )"#;
+
+    /// Where `blocks` go in `seconds` on a wide sea, settled first, held ahead and then steered
+    /// `turn`: how far ahead they went, and how far they turned while steered (right is
+    /// positive).
+    fn steered(blocks: Vec<(IVec3, BlockData)>, ahead: f32, turn: f32) -> (f32, f32) {
+        let mut chunks = wide_sea();
+        let mut physics = VehiclePhysics::default();
+        let id = launch(&mut chunks, blocks, Vec3::new(0.0, 11.0, 30.0));
+        ticks(&mut chunks, &mut physics, 0, 180);
+        let from = chunks.vehicles().get(id).unwrap().centre_of_mass();
+        let throttle = Controls {
+            forward: ahead,
+            ..Controls::IDLE
+        };
+        drive(&mut chunks, id, throttle);
+        ticks(&mut chunks, &mut physics, 180, 180);
+        let went = -(chunks.vehicles().get(id).unwrap().centre_of_mass() - from).z;
+        let before = yaw(&chunks, id);
+        drive(&mut chunks, id, Controls { turn, ..throttle });
+        ticks(&mut chunks, &mut physics, 360, 120);
+        let vehicle = chunks.vehicles().get(id).unwrap();
+        assert!(vehicle.pose.tilt() < 0.5, "it stays up");
+        // the yaw grows to the left
+        (went, -turned(before, yaw(&chunks, id)))
+    }
+
+    /// The bug caught: an outboard motor that does not drive, or that steers its boat the wrong
+    /// way, or not at all, alone in the middle of the transom (where no difference of thrust
+    /// turns it).
+    #[test]
+    fn a_centred_outboard_drives_its_boat_and_turns_it_where_its_driver_steers() {
+        for side in [1.0, -1.0] {
+            let (went, turned) = steered(blueprint(OUTBOARD_BOAT), 1.0, side);
+            assert!(went > 4.0, "it went ahead: {went}");
+            assert!(turned * side > 0.3, "turned {turned} for {side}");
+        }
+    }
+
+    /// The bugs caught: a screw that the engines aboard do not drive, a rudder that turns the
+    /// ship the wrong way, or one that turns it at rest, where no water flows past it.
+    #[test]
+    fn a_centred_screw_drives_and_its_rudder_turns_the_ship_at_speed_and_not_at_rest() {
+        for side in [1.0, -1.0] {
+            let (went, turned) = steered(blueprint(SCREW_BOAT), 1.0, side);
+            assert!(went > 4.0, "it went ahead: {went}");
+            assert!(turned * side > 0.2, "turned {turned} for {side}");
+        }
+        let (went, turned) = steered(blueprint(SCREW_BOAT), 0.0, 1.0);
+        assert!(went.abs() < 0.5, "idle, it stays: {went}");
+        assert!(
+            turned.abs() < 0.05,
+            "at rest, the rudder turns nothing: {turned}"
+        );
+    }
+
+    /// The bugs caught: a boat of the game that sinks, that floats with its deck awash, or that
+    /// capsizes, its hulls too light or its fittings too heavy and high.
+    #[test]
+    fn every_boat_floats_upright_with_its_deck_over_the_water() {
+        use shared::vehicles::naval::is_naval;
+        use shared::vehicles::parts::{facing, PartKind};
+        let boats = crate::vehicles::command::PREFABS
+            .iter()
+            .filter(|(name, _)| prefab(name).iter().any(|(_, b)| is_naval(b.id)));
+        let mut seen = 0;
+        for (name, _) in boats {
+            seen += 1;
+            let mut chunks = wide_sea();
+            let mut physics = VehiclePhysics::default();
+            let id = launch(&mut chunks, prefab(name), Vec3::new(0.0, 12.0, 0.0));
+            run(&mut chunks, &mut physics, 600);
+            let vehicle = chunks.vehicles().get(id).unwrap();
+            assert!(
+                vehicle.pose.tilt() < 0.12,
+                "{name} heels: {}",
+                vehicle.pose.tilt()
+            );
+            // the top of each hull's deck, the row of its core: the naval modules laid flat
+            let decks = vehicle.blocks().filter(|(_, block)| {
+                is_naval(block.id)
+                    && PartKind::of(block.id) == Some(PartKind::Frame)
+                    && facing(block).y == 0
+            });
+            for (cell, _) in decks {
+                let top = vehicle
+                    .pose
+                    .to_world(cell.as_vec3() + Vec3::new(0.5, 1.0, 0.5));
+                assert!(
+                    top.y > surface() + 0.1,
+                    "{name}: the deck at {cell} is awash: {top}"
+                );
+            }
+        }
+        assert!(seen > 0);
+    }
+
     #[test]
     fn a_boat_backs_off_slower_than_it_goes_ahead() {
         let (ahead, back) = (motorboat_run(1.0), motorboat_run(-1.0));

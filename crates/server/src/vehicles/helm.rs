@@ -5,11 +5,12 @@
 use bevy::math::{IVec2, IVec3, Vec3};
 use shared::vehicles::flight::{flown_free, reference_velocity, Flight, Lock};
 use shared::vehicles::modules::Module;
+use shared::vehicles::parts::PartKind;
 use shared::{
     messages::{NetworkAction, PlayerFrameInput, PlayerId},
     players::Player,
     vehicles::{aboard::helm_of, Controls, Vehicle, VehicleId, VehiclePose, MAX_VEHICLES},
-    world::{BlockId, ChunkMap},
+    world::ChunkMap,
 };
 
 /// The controls of the vehicle whose helm `player` sits at, from the keys of `input`: forward
@@ -102,7 +103,7 @@ pub fn idle_unmanned<'a>(
 /// (`vehicles::modules`), placed in the world at `placed_at`: the block leaves the world
 /// for the cell `(0, 0, 0)` of a new vehicle there, anchored, so that it does not fall while it
 /// is built on. Past `MAX_VEHICLES`, it stays a block of the world. A module has no Core to lift
-/// its anchor by: its throttle does, as a landing gear's.
+/// its anchor by: its throttle does, as a landing gear's; but a boat's windlass is a core.
 pub fn found_on_cores(chunks: &mut ChunkMap, placed_at: &[IVec3], sky_anchor: IVec2) {
     for &cell in placed_at {
         let Some(block) = chunks.get_block(cell).copied() else {
@@ -116,7 +117,7 @@ pub fn found_on_cores(chunks: &mut ChunkMap, placed_at: &[IVec3], sky_anchor: IV
                         .get_block(at)
                         .is_none_or(|there| there.id.is_replaceable())
             }),
-            None => block.id == BlockId::VehicleCore,
+            None => PartKind::of(block.id) == Some(PartKind::Core),
         };
         if !founds || chunks.vehicles().len() >= MAX_VEHICLES {
             continue;
@@ -125,7 +126,8 @@ pub fn found_on_cores(chunks: &mut ChunkMap, placed_at: &[IVec3], sky_anchor: IV
         let mut vehicle =
             Vehicle::from_blocks([(IVec3::ZERO, block)], VehiclePose::at(cell.as_vec3()));
         vehicle.anchored = true;
-        vehicle.gear_held = module.is_some();
+        // a windlass holds the anchor as the Core does: no throttle lifts it
+        vehicle.gear_held = module.is_some() && PartKind::of(block.id) != Some(PartKind::Core);
         vehicle.velocity = Vec3::ZERO;
         vehicle.sky_anchor = sky_anchor;
         let id = super::command::new_id(chunks);

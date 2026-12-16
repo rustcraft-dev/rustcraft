@@ -14,8 +14,9 @@ use bevy_renet::RenetServer;
 use shared::messages::vehicle::{VehicleMotion, VehicleMotions, VehicleNews, VehicleView};
 use shared::messages::{PlayerId, ServerToClientMessage};
 use shared::vehicles::links::Link;
+use shared::vehicles::parts::PartKind;
 use shared::vehicles::{Vehicle, VehicleId, Vehicles};
-use shared::world::{globe::Globes, BlockId};
+use shared::world::globe::Globes;
 use shared::{CHUNK_SIZE, MOB_VIEW_DISTANCE, WORLD_TICKS_PER_SECOND};
 
 use super::VehiclePhysics;
@@ -132,7 +133,7 @@ struct Powers {
 fn core_of(vehicle: &Vehicle) -> Vec3 {
     vehicle
         .blocks()
-        .find(|(_, block)| block.id == BlockId::VehicleCore)
+        .find(|(_, block)| PartKind::of(block.id) == Some(PartKind::Core))
         .map_or_else(
             || vehicle.centre_of_mass(),
             |(cell, _)| vehicle.pose.to_world(cell.as_vec3() + Vec3::splat(0.5)),
@@ -331,7 +332,7 @@ pub fn broadcast_vehicles_system(
 mod tests {
     use bevy::math::IVec3;
     use shared::vehicles::VehiclePose;
-    use shared::world::{BlockData, BlockDirection};
+    use shared::world::{BlockData, BlockDirection, BlockId};
 
     use super::*;
 

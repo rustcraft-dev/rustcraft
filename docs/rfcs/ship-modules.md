@@ -103,6 +103,52 @@ for all its cells founds an anchored vehicle, so a station needs no Vehicle Core
   that of an anchored vehicle, facing it and slower than 4 blocks/s, is drawn into line and held. Its
   batteries take 40 kW of the station's and its tanks 5 ergol a tick. Any throttle lets go.
 
+## Boats
+
+The naval modules (`assets/content/rustcraft/naval.ron`, `crates/shared/src/vehicles/naval.rs`)
+build boats as the others build rockets. The prefabs raft, motorboat, trawler, schooner and
+coaster are made of them, and the showground's basin holds all five.
+
+| Module | Cells | What it does |
+| --- | --- | --- |
+| Small Bow, Small Hull, Small Transom | 3 wide, 1 deep | a hull of planks; the hull section goes on the one before |
+| Bow, Hull Section, Stern | 5 wide, 2 deep | the same, banded with iron |
+| Ship's Bow, Ship's Hull, Ship's Stern | 7 wide, 3 deep | the same, for ships |
+| Helm Seat, Ship's Wheel, Wheelhouse | 1×2, 1×2, 3×3×3 | helms: a click on any cell seats the pilot at the core |
+| Deckhouse, Lifeboat | 3×2×3, 1×3 | frames |
+| Outboard Motor | 1×2 | an engine and a propeller in one, which swivels to steer |
+| Screw and Rudder | 1×2 | a propeller on the engines, and a rudder behind it |
+| Funnel | 1×2 | an engine worth three |
+| Mast and Mainsail | 1×10 | driven by the sea wind, without fuel |
+| Anchor Windlass | 1 | a second Vehicle Core: the anchor, and the boat's founding block |
+
+- **Core**: every test of `BlockId::VehicleCore` goes by `PartKind::Core`, so the windlass founds
+  a vehicle, drops and lifts the anchor and is the core of the HUD and the Codex.
+- **Outboard** (`PartKind::Outboard`, `crates/server/src/vehicles/forces.rs`): one engine for the
+  fuel (none burnt in Creative), pushing at 0.6 of a propeller (on a light hull it keeps to a
+  motorboat's speed and does not capsize in a turn), 0.75 block under its core, swivelled by the
+  turn up to 35°; its leg is a small rudder plate. Its thrust is applied raised toward the centre
+  of mass, as the propellers', so that a turn does not roll the hull over.
+- **Screw** (`PartKind::Screw`): a propeller of 3.5, asking 3 engines' power at full throttle,
+  and a rudder plate 2.5 times a flap's at its second cell, swung up to 30°: it turns a ship
+  under way, and not one at rest.
+- **Sail** (`PartKind::Sail`): forward sets it. `naval::sea_wind` is the same on the client and
+  the server, from the planets' time: a direction across the world's up that goes round in about
+  three days, veering and backing, and a strength of 0.5 to 1. The push, at the mast's foot, is
+  `420 × strength × point_of_sail`, the share by the angle off the wind: 0.8 running before it,
+  1 on a beam reach, 0.5 at 135°, nothing past 145°. A schooner makes about 65 to 75 % of a
+  motorboat's speed on a beam reach.
+- **Steering sign** (`naval::swing`): a rudder or an outboard behind the centre of mass swings
+  one way, one ahead of it the other; a positive angle takes the thrust and the back edge to
+  the boat's right, which is a turn of `+angle` about the module's `z`.
+- **Drawing**: `spin` follows the throttle both ways, `rudder` and `swivel` the helm (an
+  outboard's `spin` is carried by its `swivel`), `sail` is trimmed about the mast half-way
+  between aft and where the wind blows to (at most 80°) and furls along the mast when not set.
+  The `live` lights glow with power, and on a boat whose anchor is up or that is driven. The
+  funnel puffs dark smoke 2.2 blocks above its core while the throttle is on.
+- **One frame**: a module of two cells has one frame; `settle` is told the cells an edit
+  emptied, so that breaking that frame takes the module away rather than giving it back.
+
 ## Holds
 
 - A container aboard works as one of the world: its contents are in the grid of its vehicle

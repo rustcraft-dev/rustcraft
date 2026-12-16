@@ -213,7 +213,26 @@ impl BlockId {
             | Self::Dome
             | Self::Truss
             | Self::Radiator
-            | Self::LandingLeg => K::Frame,
+            | Self::LandingLeg
+            | Self::SmallBow
+            | Self::SmallHull
+            | Self::SmallStern
+            | Self::HullBow
+            | Self::HullSection
+            | Self::Stern
+            | Self::LargeBow
+            | Self::LargeHull
+            | Self::LargeStern
+            | Self::HelmSeat
+            | Self::Wheelhouse
+            | Self::ShipWheel
+            | Self::Cabin
+            | Self::OutboardMotor
+            | Self::ShipScrew
+            | Self::ShipFunnel
+            | Self::SailMast
+            | Self::Lifeboat
+            | Self::AnchorWinch => K::Frame,
             _ => return None,
         })
     }

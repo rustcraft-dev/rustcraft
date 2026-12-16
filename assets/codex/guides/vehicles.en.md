@@ -9,7 +9,7 @@ Boats, cars, planes and airships are built block by block, then moved by physics
 3. Put a helm where the driver sits: it faces the vehicle's forward.
 4. Use the core (right button) with an empty hand, or a tool, to lift the anchor: the vehicle falls, floats or rolls. Use it again to drop the anchor where it is. You hear the chain, and a line over the hotbar says which it is. With a block in the hand, the right button places it against the core, as against any block.
 
-Every part is crafted: the item browser shows how. In Creative, */vehicle spawn* launches a ready-made one in front of you: *raft*, *motorboat*, *buggy*, *biplane* or *airship*. */vehicle save <name>* keeps the vehicle nearest to you as a blueprint, which */vehicle spawn <name>* launches again.
+Every part is crafted: the item browser shows how. In Creative, */vehicle spawn* launches a ready-made one in front of you: *raft*, *motorboat*, *trawler*, *schooner*, *coaster*, *buggy*, *biplane* or *airship*. */vehicle save <name>* keeps the vehicle nearest to you as a blueprint, which */vehicle spawn <name>* launches again.
 
 ## The parts
 
@@ -34,6 +34,14 @@ Engines and thrusters burn what a furnace burns: [[Coal|coal]], [[Charcoal|charc
 ## Floating
 
 Every block weighs as much as its material: planks float, stone and iron sink. Air closed in by the hull counts too: a hold walled on all sides and open only on top floats a heavy hull, until a hole in its floor or its walls lets the water in.
+
+## Boats
+
+A boat can be built of hull modules, each a whole piece of hull of 3, 5 or 7 blocks wide: a bow, sections as long as you like, a stern. Put the first against the side of an [[AnchorWinch|anchor windlass]], the boat's core (used empty-handed, it drops or lifts the anchor, as a Vehicle Core does), and the next ones against the one before. On the deck go a [[HelmSeat|helm seat]], a [[ShipWheel|ship's wheel]] or a [[Wheelhouse|wheelhouse]], all helms facing ahead, a [[Cabin|deckhouse]] and [[Lifeboat|lifeboats]].
+
+- An [[OutboardMotor|outboard motor]], on the transom, is an engine and a propeller in one: it burns fuel and swivels as you steer.
+- A [[ShipScrew|screw and rudder]], under the stern, pushes harder than a propeller but needs engines; its rudder turns the boat only while it moves. A [[ShipFunnel|funnel]] is an engine worth three.
+- A [[SailMast|mast and mainsail]] needs no fuel: forward sets the sail, and the sea wind drives the boat, best with the wind on its side, a little less running before it, and not at all straight into it. The wind turns slowly round over a few days.
 
 ## Driving
 

@@ -12,13 +12,13 @@ use crate::world::{BlockId, ItemStack};
 /// The most fuel a vehicle holds, in ticks of a furnace's burning: twenty coals.
 pub const MAX_FUEL: f32 = 32_000.0;
 
-/// Whether a block of a vehicle burns fuel, and takes it in: an engine, a thruster, a
-/// combustion generator or a steam boiler.
+/// Whether a block of a vehicle burns fuel, and takes it in: an engine (a funnel's diesel too), a
+/// thruster, an outboard motor, a combustion generator or a steam boiler.
 pub fn is_burner(id: BlockId) -> bool {
     id == BlockId::SteamBoiler
         || matches!(
             PartKind::of(id),
-            Some(PartKind::Engine | PartKind::Thruster)
+            Some(PartKind::Engine | PartKind::Thruster | PartKind::Outboard)
         )
         || id.power() == Some(crate::world::power::PowerKind::Generator)
 }

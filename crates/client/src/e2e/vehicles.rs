@@ -126,7 +126,16 @@ fn a_vehicle_saved_with_the_world_is_drawn_in_its_place_when_the_world_is_opened
 #[test]
 #[ignore = "review: UI_SNAPSHOTS=1 cargo test -p client --lib every_prefab_in_front -- --ignored"]
 fn every_prefab_in_front_of_the_player() {
-    for prefab in ["raft", "motorboat", "buggy", "biplane", "airship"] {
+    for prefab in [
+        "raft",
+        "motorboat",
+        "trawler",
+        "schooner",
+        "coaster",
+        "buggy",
+        "biplane",
+        "airship",
+    ] {
         let world = "Prefabs";
         let folder = GameFolder::new()
             .with_peaceful_world(world)

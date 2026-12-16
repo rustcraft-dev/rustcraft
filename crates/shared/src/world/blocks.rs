@@ -755,6 +755,46 @@ engine_blocks! {
     CargoHold,
     /// A mouth of 3 by 3 that joins a ship to a base or to another ship (`vehicles::links`).
     Connector,
+    // The naval modules (`docs/rfcs/ship-modules.md`, Boats): hulls laid flat, their deck at their
+    // core's row, and the fittings put on them
+    /// The bow of a hull 3 wide.
+    SmallBow,
+    /// A section of a hull 3 wide.
+    SmallHull,
+    /// The transom of a hull 3 wide.
+    SmallStern,
+    /// The bow of a hull 5 wide.
+    HullBow,
+    /// A section of a hull 5 wide.
+    HullSection,
+    /// The stern of a hull 5 wide.
+    Stern,
+    /// The bow of a hull 7 wide.
+    LargeBow,
+    /// A section of a hull 7 wide.
+    LargeHull,
+    /// The stern of a hull 7 wide.
+    LargeStern,
+    /// An open seat and its console: a helm.
+    HelmSeat,
+    /// A wheelhouse of 3 by 3 by 3 around its helm.
+    Wheelhouse,
+    /// A ship's wheel and its binnacle ahead of the helmsman: a helm.
+    ShipWheel,
+    /// A deckhouse of 3 by 2 by 3.
+    Cabin,
+    /// An engine and its propeller in one, which swivels to steer.
+    OutboardMotor,
+    /// A ship's screw and the rudder behind it.
+    ShipScrew,
+    /// The marine diesel and its funnel: an engine worth three.
+    ShipFunnel,
+    /// A mast of ten and its mainsail, which the wind drives.
+    SailMast,
+    /// A lifeboat in its davits.
+    Lifeboat,
+    /// The windlass of the anchor: a second Vehicle Core, at the bow.
+    AnchorWinch,
     /// What fills the other cells of a module.
     ModuleFrame,
     /// A cell of a cargo hold where some of its items are.

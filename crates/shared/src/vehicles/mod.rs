@@ -19,6 +19,7 @@ pub mod links;
 pub mod mass;
 pub mod modules;
 pub mod msg;
+pub mod naval;
 pub mod parts;
 pub mod stages;
 
@@ -389,7 +390,7 @@ impl Vehicle {
         }
         vehicle.grid.take_changed_blocks();
         vehicle.grid.take_unsent_blocks();
-        vehicle.rebuild();
+        vehicle.rebuild(&[]);
         vehicle
     }
 
@@ -407,7 +408,7 @@ impl Vehicle {
         }
         vehicle.grid.take_changed_blocks();
         vehicle.grid.take_unsent_blocks();
-        vehicle.rebuild();
+        vehicle.rebuild(&[]);
         vehicle
     }
 
@@ -448,7 +449,12 @@ impl Vehicle {
         self.grid.take_changed_blocks();
         self.grid.take_unsent_blocks();
         self.changed.insert(cell.to_array());
-        self.rebuild();
+        let emptied = if block.is_none() {
+            vec![cell]
+        } else {
+            Vec::new()
+        };
+        self.rebuild(&emptied);
         Ok(true)
     }
 
@@ -468,7 +474,7 @@ impl Vehicle {
         if edited.is_empty() {
             return;
         }
-        for cell in edited {
+        for &cell in &edited {
             if !in_grid(cell) {
                 self.grid.remove_block(cell);
             }
@@ -476,7 +482,8 @@ impl Vehicle {
         }
         self.grid.take_changed_blocks();
         self.grid.take_unsent_blocks();
-        self.rebuild();
+        edited.retain(|cell| self.grid.get_block(*cell).is_none());
+        self.rebuild(&edited);
     }
 
     /// Whether the block `id` is folded away now (`Vehicle::folded`).
@@ -573,7 +580,7 @@ impl Vehicle {
         self.grid.take_changed_blocks();
         self.grid.take_unsent_blocks();
         let aboard = self.ergol;
-        self.rebuild();
+        self.rebuild(&[]);
         // the tanks that stay are the fuller: what they cannot hold goes with the others
         let mut over = aboard - self.ergol;
         for part in &mut cut {
@@ -610,7 +617,7 @@ impl Vehicle {
         }
         self.grid.take_changed_blocks();
         self.grid.take_unsent_blocks();
-        self.rebuild();
+        self.rebuild(cells);
     }
 
     /// The cores of modules taken out since the previous call, with no room for the rest of them
@@ -828,9 +835,10 @@ impl Vehicle {
 
     /// Counts the blocks, finds the bounds, keeps the margin chunks loaded and weighs the grid
     /// again: after every change of the blocks.
-    fn rebuild(&mut self) {
+    /// `emptied`: the cells the change took out (`modules::settle`).
+    fn rebuild(&mut self, emptied: &[IVec3]) {
         let mut blocks: Vec<(IVec3, BlockData)> = self.blocks().collect();
-        let settled = modules::settle(&mut self.grid, &blocks);
+        let settled = modules::settle(&mut self.grid, &blocks, emptied);
         self.refused.extend(settled.refused);
         self.spilled.extend(settled.spilled);
         if !settled.changed.is_empty() {

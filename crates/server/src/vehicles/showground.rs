@@ -30,10 +30,11 @@ use crate::world::tracks::{lay_from, Stretch};
 const FILL: i32 = 24;
 /// How high the land is cleared over the top of the plateau: the hills and the trees.
 const CLEAR: i32 = 64;
-/// How deep the basin is under the top of the plateau, its floor below.
-const BASIN_DEPTH: i32 = 4;
+/// How deep the basin is under the top of the plateau, its floor below: deep enough for the
+/// keels and the screws of the ships.
+const BASIN_DEPTH: i32 = 7;
 /// The prefabs that float: they are put in the basin, not in the row.
-const BOATS: &[&str] = &["raft", "motorboat"];
+const BOATS: &[&str] = &["raft", "motorboat", "trawler", "schooner", "coaster"];
 /// The blocks between two vehicles side by side.
 const GAP: f32 = 6.0;
 /// How far the field goes north of the noses of the row, for the aircraft to take off.

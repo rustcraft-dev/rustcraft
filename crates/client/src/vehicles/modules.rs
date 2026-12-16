@@ -3,8 +3,11 @@
 //! leaves out. The nodes of a model move or glow by their name: `bell` is swung by the controls,
 //! `heat` glows with the fire and cools slowly, `live` with the power aboard, `fold*` unfolds (a
 //! leg near the ground, the panels of a solar wing), `glass` is clear, `curtain` is the air held
-//! in an opening. Each has a twin of the same name with `_far` after it, of fewer voxels, drawn
-//! from far (`swap_meshes`). A module broken down goes dark, smokes and sparks.
+//! in an opening. The boats' (`Boats`): `spin` turns about its `y` with the throttle, both ways,
+//! `rudder` and `swivel` about their `z` as the driver steers (an outboard's `spin` with its
+//! `swivel`), `sail` about its `y` (the mast) to the trim the sea wind gives, and furls when it is
+//! not set. Each has a twin of the same name with `_far` after it, of fewer voxels, drawn from far
+//! (`swap_meshes`). A module broken down goes dark, smokes and sparks.
 
 use bevy::gltf::{Gltf, GltfMaterial, GltfMesh, GltfNode};
 use bevy::platform::collections::HashMap;
@@ -12,6 +15,7 @@ use bevy::prelude::*;
 use shared::vehicles::flight::{Axes, Way};
 use shared::vehicles::links::Link;
 use shared::vehicles::modules::{self, Module, MODULES};
+use shared::vehicles::naval::{self, sea_wind, steer_sign, swing, OUTBOARD_SWIVEL, RUDDER_ANGLE};
 use shared::vehicles::parts::{facing, parts_of, Part, PartKind};
 use shared::vehicles::{stages, Vehicle, VehicleId, Vehicles};
 use shared::world::{BlockData, BlockHitbox, BlockId, ChunkMap};
@@ -19,6 +23,7 @@ use shared::world::{BlockData, BlockHitbox, BlockId, ChunkMap};
 use super::effects::push_of;
 use super::mesh::VehicleMeshes;
 use crate::portal::PortalCamera;
+use crate::world::solar::SolarClock;
 use crate::world::ClientWorldMap;
 
 /// How bright the lines of power and the hottest metal are, for the bloom of the shaders.
@@ -47,6 +52,15 @@ const PANEL_SLIDE: f32 = 2.0;
 /// How far a module is drawn by its far model, in blocks, and how much nearer it turns back.
 const FAR: f32 = 72.0;
 const BACK: f32 = 8.0;
+/// How fast a propeller of a boat turns at full throttle, in radians a second, and how fast a
+/// rudder or an outboard follows the helm, a share a second.
+const SPIN_RATE: f32 = 20.0;
+const STEER_FOLLOW: f32 = 5.0;
+/// The most a sail is let out from aft, in radians; how long it is furled, over its length; how
+/// fast it follows its trim and is set or furled, a share a second.
+const SAIL_OUT: f32 = 80.0 * std::f32::consts::PI / 180.0;
+const FURLED: f32 = 0.12;
+const SAIL_FOLLOW: f32 = 1.5;
 /// The mark of the names of the far models.
 pub(super) const FAR_NAME: &str = "_far";
 
@@ -68,6 +82,8 @@ pub struct ShipModule {
     folded: Quat,
     /// Whether it is broken down (`modules::FAULT`).
     pub faulty: bool,
+    /// How far its rudder or its outboard is swung as drawn, in radians about its `z`.
+    steer: f32,
 }
 
 impl ShipModule {
@@ -90,6 +106,20 @@ pub(super) enum ModuleNode {
     Panel(f32, Vec3),
     /// The air held in an opening, while its vehicle has power.
     Curtain,
+    /// A propeller of a boat: where it is at rest, how far it has turned, and the pivot of the
+    /// swivel that carries it, if any.
+    Spin {
+        at: Vec3,
+        angle: f32,
+        swivel: Option<Vec3>,
+    },
+    /// A rudder, or the swivel of an outboard.
+    Steer,
+    /// A sail: how far it is let out, and how far it is set, from 0 (furled) to 1.
+    Sail {
+        trim: f32,
+        set: f32,
+    },
 }
 
 /// The two meshes of a node: from near, and from far.
@@ -263,6 +293,7 @@ pub(super) fn place_modules(
                         out: 1.0,
                         folded: folded_leg(vehicle, &axes, &block),
                         faulty: modules::is_faulty(&block),
+                        steer: 0.0,
                     },
                     Bare,
                     at,
@@ -377,6 +408,26 @@ pub(super) fn dress_modules(
                 "glass" => (glass.clone(), None),
                 "curtain" => (curtain.clone(), Some(ModuleNode::Curtain)),
                 "fold" => (hull.clone(), Some(ModuleNode::Leg)),
+                "spin" => {
+                    let swivel = gltf
+                        .named_nodes
+                        .get("swivel")
+                        .and_then(|swivel| nodes.get(swivel));
+                    let spin = ModuleNode::Spin {
+                        at: node.transform.translation,
+                        angle: 0.0,
+                        swivel: swivel.map(|swivel| swivel.transform.translation),
+                    };
+                    (hull.clone(), Some(spin))
+                }
+                "rudder" | "swivel" => (hull.clone(), Some(ModuleNode::Steer)),
+                "sail" => (
+                    hull.clone(),
+                    Some(ModuleNode::Sail {
+                        trim: 0.0,
+                        set: 0.0,
+                    }),
+                ),
                 fold if fold.starts_with("fold") => {
                     let rank: f32 = fold[4..].parse().unwrap_or(0.0);
                     let at = node.transform.translation;
@@ -431,7 +482,25 @@ pub(super) fn run_modules(
             continue;
         };
         module.faulty = modules::is_faulty(block);
-        let push = if module.part.kind == PartKind::Ring && !module.faulty {
+        let steering = match module.part.kind {
+            PartKind::Outboard => OUTBOARD_SWIVEL,
+            PartKind::Screw => RUDDER_ANGLE,
+            _ => 0.0,
+        };
+        if steering > 0.0 {
+            let forward = module.axes.forward;
+            let sign = steer_sign(module.part.centre(), vehicle.mass().centre, forward);
+            let wanted = swing(vehicle.controls.turn, sign, steering);
+            module.steer += (wanted - module.steer) * (STEER_FOLLOW * dt).min(1.0);
+        }
+        let push = if steering > 0.0 {
+            // a boat's propeller turns with the throttle, astern too, while its engines run
+            if module.faulty || !vehicle.has_fuel() {
+                0.0
+            } else {
+                vehicle.controls.forward
+            }
+        } else if module.part.kind == PartKind::Ring && !module.faulty {
             vehicle.throttles.iter().copied().fold(0.0, f32::max)
         } else if module.part.kind == PartKind::Booster {
             f32::from(u8::from(stages::is_lit(block)))
@@ -447,13 +516,18 @@ pub(super) fn run_modules(
         let hot = if module.part.kind == PartKind::Radiator {
             vehicle.heat
         } else {
-            push
+            push.abs()
         };
         let pace = if hot > module.heat { HEATING } else { COOLING };
         module.heat = nudge(module.heat, hot, pace * dt);
         let out = !vehicle.is_folded(block.id);
         module.out = nudge(module.out, f32::from(u8::from(out)), dt / FOLD_SECONDS);
     }
+}
+
+/// Whether `module` is of a boat under way, whose lights are lit: its anchor lifted, or driven.
+fn under_way(vehicle: &Vehicle, module: &ShipModule) -> bool {
+    naval::is_naval(module.part.id) && (!vehicle.anchored || !vehicle.controls.is_idle())
 }
 
 /// Whether the networks of `vehicle` carry power.
@@ -472,12 +546,15 @@ fn ends(vehicles: &Vehicles, link: impl Fn(&Vehicle) -> Option<Link>) -> Vec<(Ve
 /// Swings the bells, unfolds what folds and lights what glows.
 pub(super) fn move_nodes(
     time: Res<Time>,
+    clock: Option<Res<SolarClock>>,
     world: Res<ClientWorldMap>,
     drawn: Query<&ShipModule>,
     mut nodes: Query<(&mut ModuleNode, &mut Transform, &mut Visibility, &ChildOf)>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let now = time.elapsed_secs();
+    let dt = time.delta_secs();
+    let wind = sea_wind(clock.map_or(0.0, |clock| clock.time)).0;
     let vehicles = world.blocks.vehicles();
     // the connectors that hold another one, and those that draw one, by what each tells of itself
     let (held, drawn_in) = (ends(vehicles, |v| v.docked), ends(vehicles, |v| v.pulled));
@@ -510,6 +587,32 @@ pub(super) fn move_nodes(
             ModuleNode::Panel(rank, at) => {
                 transform.translation = *at - Vec3::Y * PANEL_SLIDE * *rank * (1.0 - module.out);
             }
+            ModuleNode::Spin { at, angle, swivel } => {
+                *angle = (*angle + module.throttle * SPIN_RATE * dt) % std::f32::consts::TAU;
+                let spun = Quat::from_rotation_y(*angle);
+                let (turn, pivot) = match swivel {
+                    Some(pivot) => (Quat::from_rotation_z(module.steer), *pivot),
+                    None => (Quat::IDENTITY, Vec3::ZERO),
+                };
+                transform.translation = pivot + turn * (*at - pivot);
+                transform.rotation = turn * spun;
+            }
+            ModuleNode::Steer => transform.rotation = Quat::from_rotation_z(module.steer),
+            ModuleNode::Sail { trim, set } => {
+                // let out half-way from aft toward where the wind blows to, as a sailor trims it
+                let Some(block) = vehicle.block(module.part.cell) else {
+                    continue;
+                };
+                let grid = vehicle.pose.rotation.inverse() * wind;
+                let local = modules::axes(block).transpose() * grid;
+                let wanted = (f32::atan2(-local.x, -local.z) / 2.0).clamp(-SAIL_OUT, SAIL_OUT);
+                let follow = (SAIL_FOLLOW * dt).min(1.0);
+                *trim += (wanted - *trim) * follow;
+                let setting = f32::from(u8::from(vehicle.controls.forward > 0.0));
+                *set += (setting - *set) * follow;
+                transform.rotation = Quat::from_rotation_y(*trim);
+                transform.scale = Vec3::new(1.0, FURLED + (1.0 - FURLED) * *set, 1.0);
+            }
             ModuleNode::Curtain => {
                 let on = has_power(vehicle) && !module.faulty;
                 visibility.set_if_neq(if on {
@@ -526,7 +629,7 @@ pub(super) fn move_nodes(
                         LIVE_GLOW
                             * f32::from(u8::from((now * 23.0).sin() * (now * 7.3).sin() > 0.7))
                     }
-                    Glow::Live if has_power(vehicle) => {
+                    Glow::Live if has_power(vehicle) || under_way(vehicle, module) => {
                         // the power runs, and its lines breathe with it
                         LIVE_GLOW * (0.85 + 0.15 * (now * 2.6).sin())
                     }

@@ -9,7 +9,10 @@ use std::collections::VecDeque;
 
 use bevy::math::{IVec3, Mat2, Mat3, Vec2, Vec3};
 use shared::vehicles::flight::{Axes, Flight, Way};
-use shared::vehicles::modules::{is_covered, is_faulty};
+use shared::vehicles::modules::{axes, is_covered, is_faulty};
+use shared::vehicles::naval::{
+    point_of_sail, sea_wind, steer_sign, swing, swivelled, OUTBOARD_SWIVEL, RUDDER_ANGLE,
+};
 use shared::vehicles::parts::{parts_of, worth, Part, PartKind};
 use shared::vehicles::{
     gravity_at, power_share, speed_limit, standard_gravity, Controls, Vehicle, VehiclePose,
@@ -81,6 +84,21 @@ const BOOSTER_THRUST: f32 = 40.0 * THRUSTER_THRUST;
 /// The drag of an open parachute, per (block/s)² of its speed, in air of density 1.
 const CHUTE_DRAG: f32 = 40.0;
 
+/// The thrust of an outboard motor at full throttle, as a propeller's (`WATER_GAIN` times more in
+/// the water), on the power of the one engine it is: less than one, so that a light hull keeps to
+/// a motorboat's speed and does not capsize in a turn; how far under its core its propeller turns,
+/// in blocks, and how large a plate its leg is, as a rudder.
+const OUTBOARD_THRUST: f32 = 0.6 * PROPELLER_THRUST;
+const OUTBOARD_DEPTH: f32 = 0.75;
+const OUTBOARD_LEG: f32 = 0.5;
+/// What a ship's screw asks of the engines at full throttle, in engines, and its thrust then, as
+/// a propeller's; how large a plate its rudder is.
+const SCREW_DEMAND: f32 = 3.0;
+const SCREW_THRUST: f32 = 3.5 * PROPELLER_THRUST;
+const SCREW_RUDDER: f32 = 2.5;
+/// The push of a sail set full, on a beam reach in the strongest wind (`naval::sea_wind`).
+const SAIL_THRUST: f32 = 420.0;
+
 /// What a driven wheel asks of the engines at full throttle, in engines.
 const WHEEL_DEMAND: f32 = 0.25;
 /// The radius of a wheel and how far its suspension reaches below it at rest.
@@ -145,6 +163,9 @@ struct Plate {
     normal: Vec3,
     /// For a flap: the channel that turns it, and which way.
     hinge: Option<(Channel, f32)>,
+    /// The most it turns, in radians, and how large it is, in blocks.
+    most: f32,
+    size: f32,
 }
 
 /// A thruster, a nozzle or an ion thruster, and the way it pushes; a maneuvering ring is six.
@@ -253,6 +274,8 @@ pub struct GridForces {
     engines: f32,
     /// The cells of its electric motors.
     motors: Vec<IVec3>,
+    /// Its outboard motors, and where each one's propeller turns, in grid coordinates.
+    outboards: Vec<(Part, Vec3)>,
     /// Whether `rise` is the wheels' handbrake: on a vehicle where no part climbs with it (an
     /// elevator, a lifting propeller or thruster, a balloon), so that a plane pulled up on its
     /// run-up does not stand on its nose.
@@ -294,11 +317,42 @@ impl GridForces {
                 }
             }
         }
-        let plates: Vec<Plate> = parts
+        let mut plates: Vec<Plate> = parts
             .iter()
             .filter(|part| matches!(part.kind, PartKind::Wing | PartKind::Flap))
             .map(|part| plate(part, &frame, centre))
             .collect();
+        // the boats': the leg of each outboard motor and the rudder behind each screw
+        let outboards: Vec<(Part, Vec3)> = parts
+            .iter()
+            .filter(|part| part.kind == PartKind::Outboard)
+            .filter_map(|part| {
+                let down = axes(vehicle.block(part.cell)?).z_axis;
+                Some((*part, part.centre() - down * OUTBOARD_DEPTH))
+            })
+            .collect();
+        for (part, propeller) in &outboards {
+            plates.push(Plate {
+                centre: *propeller,
+                normal: frame.right,
+                hinge: Some((
+                    Channel::Turn,
+                    steer_sign(part.centre(), centre, frame.forward),
+                )),
+                most: OUTBOARD_SWIVEL,
+                size: OUTBOARD_LEG,
+            });
+        }
+        for part in parts.iter().filter(|part| part.kind == PartKind::Screw) {
+            let rudder = part.centre() + part.facing.as_vec3();
+            plates.push(Plate {
+                centre: rudder,
+                normal: frame.right,
+                hinge: Some((Channel::Turn, steer_sign(rudder, centre, frame.forward))),
+                most: RUDDER_ANGLE,
+                size: SCREW_RUDDER,
+            });
+        }
         let rise_brakes = !plates.iter().any(|plate| {
             plate
                 .hinge
@@ -318,15 +372,21 @@ impl GridForces {
             air,
             faces,
             plates,
+            // a funnel's diesel is worth several, an outboard motor is one
             engines: parts
                 .iter()
-                .filter(|part| part.kind == PartKind::Engine)
-                .count() as f32,
+                .map(|part| match part.kind {
+                    PartKind::Engine => worth(part.id),
+                    PartKind::Outboard => 1.0,
+                    _ => 0.0,
+                })
+                .sum(),
             motors: parts
                 .iter()
                 .filter(|part| part.kind == PartKind::Motor)
                 .map(|part| part.cell)
                 .collect(),
+            outboards,
             jets: parts
                 .iter()
                 .flat_map(|part| frame.ways_of(part).map(|way| Jet { part: *part, way }))
@@ -406,6 +466,8 @@ fn plate(part: &Part, frame: &Axes, centre: Vec3) -> Plate {
         centre: part.centre(),
         normal,
         hinge,
+        most: FLAP_ANGLE,
+        size: 1.0,
     }
 }
 
@@ -658,7 +720,7 @@ pub fn apply(
     for plate in &grid.plates {
         let mut normal = plate.normal;
         if let Some((channel, sign)) = plate.hinge {
-            let angle = channel.read(controls).clamp(-1.0, 1.0) * sign * FLAP_ANGLE;
+            let angle = swing(channel.read(controls), sign, plate.most);
             // a flap turned by a positive angle leans its normal forward: going forward, the
             // flow pushes it against its normal
             normal = normal * angle.cos() + grid.frame.forward * angle.sin();
@@ -670,7 +732,7 @@ pub fn apply(
         let normal = dir(normal);
         let velocity = state.velocity_at(at);
         let (share, _) = submerged(world, at);
-        let k = PLATE_AIR * world.air_at(at) * (1.0 - share) + PLATE_WATER * share;
+        let k = (PLATE_AIR * world.air_at(at) * (1.0 - share) + PLATE_WATER * share) * plate.size;
         let across = velocity.dot(normal);
         let force = -normal * (k * across * velocity.length());
         push.at(clamp_length(force, 50.0 * standard_gravity()), at, centre);
@@ -737,11 +799,20 @@ pub fn apply(
     let demand: f32 = parts
         .iter()
         .filter_map(|part| {
-            let (throttle, _) = throttle_of(part)?;
+            let (throttle, per) = match part.kind {
+                PartKind::Screw => (controls.forward, SCREW_DEMAND),
+                _ => (throttle_of(part)?.0, PROPELLER_DEMAND),
+            };
             let bites = gain_at(to_world(part.centre())) > 0.0;
-            bites.then_some(throttle.abs() * PROPELLER_DEMAND)
+            bites.then_some(throttle.abs() * per)
         })
         .sum::<f32>()
+        + grid
+            .outboards
+            .iter()
+            .filter(|(_, propeller)| gain_at(to_world(*propeller)) > 0.0)
+            .map(|_| controls.forward.abs() * PROPELLER_DEMAND)
+            .sum::<f32>()
         + if braking {
             0.0
         } else {
@@ -875,6 +946,34 @@ pub fn apply(
                     centre,
                 );
             }
+            PartKind::Screw => {
+                // it pushes away from its mouth, which faces aft
+                let axis = -part.facing.as_vec3();
+                let throttle = if axis.dot(forward) > 0.5 {
+                    astern(controls.forward)
+                } else {
+                    controls.forward
+                };
+                push.at(
+                    dir(axis) * (throttle * SCREW_THRUST * gain_at(at) * power),
+                    at,
+                    centre,
+                );
+            }
+            PartKind::Sail => {
+                let set = controls.forward.clamp(0.0, 1.0);
+                if set <= 0.0 {
+                    continue;
+                }
+                // the wind across the boat's up drives it ahead, as hard as it draws on its point
+                // of sail; at the mast's foot, so that a tall mast does not heel it over
+                let (wind, strength) = sea_wind(state.time);
+                let ahead = dir(forward);
+                let level = (ahead - down * ahead.dot(down)).normalize_or_zero();
+                let off = level.angle_between(wind - down * wind.dot(down));
+                let drawn = SAIL_THRUST * strength * point_of_sail(off) * set;
+                push.at(level * (drawn * world.air_at(at)), at, centre);
+            }
             PartKind::Parachute if running.chute_open => {
                 // an open canopy holds back the motion through the air, as thick as it is
                 let velocity = state.velocity_at(at);
@@ -885,6 +984,23 @@ pub fn apply(
             }
             _ => {}
         }
+    }
+
+    // the outboard motors: an engine and a propeller each, which swivels with the turn
+    for (part, propeller) in &grid.outboards {
+        let sign = steer_sign(part.centre(), grid.centre, forward);
+        let thrust = swivelled(forward, right, swing(controls.turn, sign, OUTBOARD_SWIVEL));
+        let at = to_world(*propeller);
+        let throttle = astern(controls.forward);
+        // it bites where its propeller is, but pushes partly at the height of the centre of mass,
+        // as the tyres do: a light boat leans in its turns without capsizing
+        let up_w = -down;
+        let lever = at + up_w * ((centre - at).dot(up_w) * ANTI_ROLL);
+        push.at(
+            dir(thrust) * (throttle * OUTBOARD_THRUST * gain_at(at) * power),
+            lever,
+            centre,
+        );
     }
 
     // the wheels: a spring under each, and the grip of its tyre

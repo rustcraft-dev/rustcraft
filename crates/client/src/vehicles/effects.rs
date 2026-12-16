@@ -15,7 +15,7 @@ use shared::vehicles::flight::{Axes, Way};
 use shared::vehicles::parts::{parts_of, Part, PartKind};
 use shared::vehicles::{gravity_at, modules, Vehicle, VehicleId, FACES, MAX_VEHICLE_SPEED};
 use shared::world::liquid::liquid_height;
-use shared::world::ChunkMap;
+use shared::world::{BlockId, ChunkMap};
 
 use super::{plumes, VehicleNewsSeen};
 use crate::player::CurrentPlayerMarker;
@@ -72,6 +72,8 @@ const SMOKE: [u8; 3] = [92, 90, 88];
 const FLAME: [u8; 3] = [255, 150, 50];
 /// Electricity's cyan (`tools/assetgen/generate_power_blocks.py`).
 const SOOT: [u8; 3] = [38, 36, 36];
+/// How far above the core of a funnel its smoke comes out, in blocks.
+const FUNNEL_TOP: f32 = 2.2;
 const SPARK: [u8; 3] = [255, 214, 130];
 const ION_GLOW: [u8; 3] = [127, 232, 255];
 const PUFF: [u8; 3] = [196, 222, 255];
@@ -258,18 +260,25 @@ pub fn throw_particles(
         } else {
             0.0
         };
-        // the smoke of the engines at work, out of their tops, left behind
-        let smoke = looks.material(&mut materials, SMOKE, false);
+        // the smoke of the engines at work, out of their tops, left behind; a ship's diesel puffs
+        // bigger, darker smoke out of the top of its funnel while its screws turn
         for engine in &parts.engines {
-            let top = pose.to_world(engine.centre() + Vec3::Y * 0.6);
-            for _ in 0..count(SMOKE_RATE * throttle, secs, &mut rng) {
+            let (top, colour, size) = if engine.id == BlockId::ShipFunnel {
+                let top = engine.centre() + engine.facing.as_vec3() * FUNNEL_TOP;
+                let size = if controls.forward == 0.0 { 0.0 } else { 1.6 };
+                (pose.to_world(top), SOOT, size)
+            } else {
+                (pose.to_world(engine.centre() + Vec3::Y * 0.6), SMOKE, 1.0)
+            };
+            let smoke = looks.material(&mut materials, colour, false);
+            for _ in 0..count(SMOKE_RATE * throttle * size, secs, &mut rng) {
                 let drift = Vec3::new(rng.gen_range(-0.3..0.3), 0.0, rng.gen_range(-0.3..0.3));
                 commands.queue(spawn_particle(
                     cube.clone(),
                     smoke.clone(),
                     top + drift * 0.3,
-                    rng.gen_range(0.8..1.4),
-                    rng.gen_range(0.15..0.3),
+                    rng.gen_range(0.8..1.4) * size,
+                    rng.gen_range(0.15..0.3) * size,
                     up * rng.gen_range(1.2..2.0) + drift + vehicle.velocity * 0.4,
                 ));
             }

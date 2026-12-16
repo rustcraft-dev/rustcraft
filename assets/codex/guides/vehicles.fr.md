@@ -9,7 +9,7 @@ Bateaux, voitures, avions et dirigeables se construisent bloc par bloc, puis la 
 3. Place une barre là où le pilote s’assoit : elle regarde vers l’avant du véhicule.
 4. Utilise le cœur (bouton droit) la main vide, ou avec un outil, pour lever l’ancre : le véhicule tombe, flotte ou roule. Utilise-le encore pour jeter l’ancre là où il est. Tu entends la chaîne, et une ligne au-dessus de la barre d’objets dit laquelle des deux. Avec un bloc en main, le bouton droit le pose contre le cœur, comme contre n’importe quel bloc.
 
-Chaque pièce se fabrique : le navigateur d’objets montre comment. En Créatif, */vehicle spawn* lance un véhicule tout prêt devant toi : *raft*, *motorboat*, *buggy*, *biplane* ou *airship*. */vehicle save <nom>* garde le véhicule le plus proche comme plan, que */vehicle spawn <nom>* relance.
+Chaque pièce se fabrique : le navigateur d’objets montre comment. En Créatif, */vehicle spawn* lance un véhicule tout prêt devant toi : *raft*, *motorboat*, *trawler*, *schooner*, *coaster*, *buggy*, *biplane* ou *airship*. */vehicle save <nom>* garde le véhicule le plus proche comme plan, que */vehicle spawn <nom>* relance.
 
 ## Les pièces
 
@@ -34,6 +34,14 @@ Les moteurs et les propulseurs brûlent ce que brûle un fourneau : [[Coal|charb
 ## Flotter
 
 Chaque bloc pèse le poids de sa matière : les planches flottent, la pierre et le fer coulent. L’air enfermé par la coque compte aussi : une cale fermée de tous côtés et ouverte seulement par le haut fait flotter une coque lourde, jusqu’à ce qu’un trou dans son fond ou ses flancs laisse entrer l’eau.
+
+## Les bateaux
+
+Un bateau peut se construire en modules de coque, chacun une pièce de coque entière de 3, 5 ou 7 blocs de large : une étrave, autant de sections que tu veux, une poupe. Pose la première contre le flanc d’un [[AnchorWinch|guindeau]], le cœur du bateau (utilisé à main nue, il mouille ou lève l’ancre, comme un Cœur de véhicule), et les suivantes contre la précédente. Sur le pont vont un [[HelmSeat|poste de pilotage]], une [[ShipWheel|barre à roue]] ou une [[Wheelhouse|timonerie]], des barres tournées vers l’avant, un [[Cabin|rouf]] et des [[Lifeboat|canots de sauvetage]].
+
+- Un [[OutboardMotor|moteur hors-bord]], sur le tableau arrière, est un moteur et une hélice en un : il brûle du carburant et pivote quand tu tournes.
+- Une [[ShipScrew|hélice et son safran]], sous la poupe, pousse plus fort qu’une hélice mais demande des moteurs ; son safran ne fait tourner le bateau que s’il avance. Une [[ShipFunnel|cheminée]] est un moteur qui en vaut trois.
+- Un [[SailMast|mât et sa grand-voile]] ne demandent aucun carburant : avancer hisse la voile, et le vent du large pousse le bateau, au mieux vent de travers, un peu moins vent arrière, et pas du tout face au vent. Le vent tourne lentement en quelques jours.
 
 ## Piloter
 

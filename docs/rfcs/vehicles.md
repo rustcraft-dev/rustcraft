@@ -325,7 +325,7 @@ had a vehicle writes nothing. Ids are random and checked against the vehicles al
 (born in it, both would be thrown apart and torn); `/vehicle save
 <name>` saves the vehicle aimed at or ridden; `/vehicle remove`; `/vehicle list`. Blueprints are
 RON with a palette of block names (as `SavedMap`), in `assets/vehicles/` (prefabs: raft, motorboat,
-buggy, biplane, airship) and `<game folder>/blueprints/`.
+trawler, schooner, coaster, buggy, biplane, airship) and `<game folder>/blueprints/`.
 
 ### Later: mods
 

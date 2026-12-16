@@ -1,0 +1,79 @@
+// The naval modules (`docs/rfcs/ship-modules.md`, Boats): hulls of three widths laid flat, their
+// deck at their core's row, and the fittings put on them. Each is the core of a module that spans
+// several blocks of a vehicle (`crates/shared/src/vehicles/modules.rs`), drawn by its model; on the
+// ground, its crate. Their forces are in `crates/server/src/vehicles/forces.rs`: the outboard
+// motor drives and swivels, the screw drives on the engines aboard and its rudder steers, the
+// sail goes on the sea wind (`crates/shared/src/vehicles/naval.rs`), the funnel's diesel is
+// worth three engines, and the windlass holds the anchor as the Vehicle Core does. Every recipe
+// takes only what the ground gives.
+(
+    blocks: {
+        "small_bow": (hardness: 2.0, tools: [Axe], density: 1.0, faces: (all: "ShipCrate")),
+        "small_hull": (hardness: 2.0, tools: [Axe], density: 1.0, faces: (all: "ShipCrate")),
+        "small_stern": (hardness: 2.0, tools: [Axe], density: 1.0, faces: (all: "ShipCrate")),
+        "hull_bow": (hardness: 2.5, tools: [Axe], density: 1.0, faces: (all: "ShipCrate")),
+        "hull_section": (hardness: 2.5, tools: [Axe], density: 1.0, faces: (all: "ShipCrate")),
+        "stern": (hardness: 2.5, tools: [Axe], density: 1.0, faces: (all: "ShipCrate")),
+        "large_bow": (hardness: 3.0, tools: [Pickaxe], density: 1.0, faces: (all: "ShipCrate")),
+        "large_hull": (hardness: 3.0, tools: [Pickaxe], density: 1.0, faces: (all: "ShipCrate")),
+        "large_stern": (hardness: 3.0, tools: [Pickaxe], density: 1.0, faces: (all: "ShipCrate")),
+        // the helms: a click on any of their cells seats the pilot at their core
+        "helm_seat": (hardness: 1.5, tools: [Axe], density: 1.0, usable: true, faces: (all: "ShipCrate")),
+        "wheelhouse": (hardness: 2.5, tools: [Axe], density: 2.0, usable: true, faces: (all: "ShipCrate")),
+        "ship_wheel": (hardness: 1.5, tools: [Axe], density: 1.0, usable: true, faces: (all: "ShipCrate")),
+        "cabin": (hardness: 2.5, tools: [Axe], density: 1.5, faces: (all: "ShipCrate")),
+        // an engine and a propeller in one, on the vehicle's fuel
+        "outboard_motor": (hardness: 3.0, tools: [Pickaxe], density: 1.5, faces: (all: "ShipCrate")),
+        "ship_screw": (hardness: 3.0, tools: [Pickaxe], density: 3.0, faces: (all: "ShipCrate")),
+        // the marine diesel: three engines in one
+        "ship_funnel": (hardness: 3.0, tools: [Pickaxe], density: 6.0, faces: (all: "ShipCrate")),
+        "sail_mast": (hardness: 2.0, tools: [Axe], density: 2.0, faces: (all: "ShipCrate")),
+        "lifeboat": (hardness: 2.0, tools: [Axe], density: 1.0, faces: (all: "ShipCrate")),
+        // a second Vehicle Core: used empty-handed, it drops or lifts the anchor
+        "anchor_winch": (hardness: 3.0, tools: [Pickaxe], density: 3.0, faces: (all: "ShipCrate")),
+    },
+    items: {
+        "small_bow": (category: Stations, name: (en: "Small Bow", fr: "Étrave de canot", pt: "Proa pequena")),
+        "small_hull": (category: Stations, name: (en: "Small Hull", fr: "Coque de canot", pt: "Casco pequeno")),
+        "small_stern": (category: Stations, name: (en: "Small Transom", fr: "Tableau de canot", pt: "Popa pequena")),
+        "hull_bow": (category: Stations, name: (en: "Bow", fr: "Étrave", pt: "Proa")),
+        "hull_section": (category: Stations, name: (en: "Hull Section", fr: "Section de coque", pt: "Seção de casco")),
+        "stern": (category: Stations, name: (en: "Stern", fr: "Poupe", pt: "Popa")),
+        "large_bow": (category: Stations, name: (en: "Ship's Bow", fr: "Étrave de navire", pt: "Proa de navio")),
+        "large_hull": (category: Stations, name: (en: "Ship's Hull", fr: "Coque de navire", pt: "Casco de navio")),
+        "large_stern": (category: Stations, name: (en: "Ship's Stern", fr: "Poupe de navire", pt: "Popa de navio")),
+        "helm_seat": (category: Stations, name: (en: "Helm Seat", fr: "Poste de pilotage", pt: "Posto de pilotagem")),
+        "wheelhouse": (category: Stations, name: (en: "Wheelhouse", fr: "Timonerie", pt: "Casa do leme")),
+        "ship_wheel": (category: Stations, name: (en: "Ship's Wheel", fr: "Barre à roue", pt: "Roda do leme")),
+        "cabin": (category: Stations, name: (en: "Deckhouse", fr: "Rouf", pt: "Cabine de convés")),
+        "outboard_motor": (category: Stations, name: (en: "Outboard Motor", fr: "Moteur hors-bord", pt: "Motor de popa")),
+        "ship_screw": (category: Stations, name: (en: "Screw and Rudder", fr: "Hélice et safran", pt: "Hélice e leme")),
+        "ship_funnel": (category: Stations, name: (en: "Funnel", fr: "Cheminée", pt: "Chaminé")),
+        "sail_mast": (category: Stations, name: (en: "Mast and Mainsail", fr: "Mât et grand-voile", pt: "Mastro e vela grande")),
+        "lifeboat": (category: Stations, name: (en: "Lifeboat", fr: "Canot de sauvetage", pt: "Bote salva-vidas")),
+        "anchor_winch": (category: Stations, name: (en: "Anchor Windlass", fr: "Guindeau", pt: "Molinete da âncora")),
+    },
+    recipes: [
+        // planks for the small hulls, planks banded with iron for the others, and iron around
+        // planks for those of the ships
+        (out: "small_bow", pattern: [" P ", "P P", "PPP"], key: {'P': "#planks"}),
+        (out: "small_hull", pattern: ["P P", "PPP", "PPP"], key: {'P': "#planks"}),
+        (out: "small_stern", pattern: ["PSP", "PPP"], key: {'P': "#planks", 'S': "stick"}),
+        (out: "hull_bow", pattern: [" I ", "PIP", "PPP"], key: {'P': "#planks", 'I': "iron_ingot"}),
+        (out: "hull_section", pattern: ["PIP", "PPP", "PPP"], key: {'P': "#planks", 'I': "iron_ingot"}),
+        (out: "stern", pattern: ["PIP", "PPP"], key: {'P': "#planks", 'I': "iron_ingot"}),
+        (out: "large_bow", pattern: [" I ", "IPI", "PPP"], key: {'P': "#planks", 'I': "iron_ingot"}),
+        (out: "large_hull", pattern: ["IPI", "PPP", "IPI"], key: {'P': "#planks", 'I': "iron_ingot"}),
+        (out: "large_stern", pattern: ["IPI", "PPP"], key: {'P': "#planks", 'I': "iron_ingot"}),
+        (out: "helm_seat", pattern: ["W", "H"], key: {'W': "#wool", 'H': "vehicle_helm"}),
+        (out: "wheelhouse", pattern: ["GGG", "GHG", "PPP"], key: {'G': "glass", 'H': "vehicle_helm", 'P': "#planks"}),
+        (out: "ship_wheel", pattern: ["SSS", "SHS", "SSS"], key: {'S': "stick", 'H': "vehicle_helm"}),
+        (out: "cabin", pattern: ["PPP", "GDG", "PPP"], key: {'P': "#planks", 'G': "glass", 'D': "oak_door"}),
+        (out: "outboard_motor", shapeless: ["vehicle_engine", "vehicle_propeller", "iron_ingot"]),
+        (out: "ship_screw", pattern: [" R ", "RBR", " R "], key: {'R': "vehicle_propeller", 'B': "iron_block"}),
+        (out: "ship_funnel", pattern: ["I I", "I I", "EEE"], key: {'I': "iron_ingot", 'E': "vehicle_engine"}),
+        (out: "sail_mast", pattern: ["WWS", "WWS", "WRS"], key: {'W': "#wool", 'S': "stick", 'R': "rope"}),
+        (out: "lifeboat", pattern: ["R R", " B "], key: {'R': "rope", 'B': "boat"}),
+        (out: "anchor_winch", pattern: [" R ", "ICI", "III"], key: {'R': "rope", 'I': "iron_ingot", 'C': "copper_ingot"}),
+    ],
+)

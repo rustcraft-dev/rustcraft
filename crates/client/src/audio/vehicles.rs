@@ -164,8 +164,9 @@ impl Heard {
         }
         Self {
             revision: vehicle.revision(),
-            engines: has(PartKind::Engine),
-            propellers: has(PartKind::Propeller),
+            // an outboard is an engine and a propeller in one; a ship's screw turns in the water
+            engines: has(PartKind::Engine) || has(PartKind::Outboard),
+            propellers: has(PartKind::Propeller) || has(PartKind::Screw) || has(PartKind::Outboard),
             motors: has(PartKind::Motor),
             jets,
             ions,

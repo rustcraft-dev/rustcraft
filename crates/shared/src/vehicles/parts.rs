@@ -70,6 +70,14 @@ pub enum PartKind {
     Ring,
     /// A connector (`modules`, `links`).
     Connector,
+    /// An outboard motor (`modules`, `naval`): an engine and its propeller in one, on the fuel of
+    /// its vehicle, which swivels with `turn` to steer.
+    Outboard,
+    /// A ship's screw (`modules`, `naval`): a propeller the engines aboard drive, and the rudder
+    /// behind it, which `turn` swings.
+    Screw,
+    /// A mast and its sail (`modules`, `naval`): the wind drives it, as much as it is set.
+    Sail,
     /// A module that only faces a way: a section, a nose, a wing.
     Frame,
 }
@@ -78,7 +86,8 @@ impl PartKind {
     /// The part a block is, none for an ordinary block.
     pub fn of(id: BlockId) -> Option<Self> {
         Some(match id {
-            BlockId::VehicleCore => Self::Core,
+            // the windlass of a boat lifts and drops the anchor as the Core does
+            BlockId::VehicleCore | BlockId::AnchorWinch => Self::Core,
             // a cockpit is a helm, sealed (`is_cockpit`)
             BlockId::VehicleHelm | BlockId::VehicleCockpit => Self::Helm,
             BlockId::VehicleEngine => Self::Engine,
@@ -110,7 +119,16 @@ impl PartKind {
             BlockId::ManeuveringRing | BlockId::SlimManeuveringRing => Self::Ring,
             BlockId::Connector => Self::Connector,
             BlockId::ServiceSection => Self::Gyroscope,
-            BlockId::Capsule | BlockId::CockpitNose => Self::Helm,
+            BlockId::Capsule
+            | BlockId::CockpitNose
+            | BlockId::HelmSeat
+            | BlockId::Wheelhouse
+            | BlockId::ShipWheel => Self::Helm,
+            BlockId::OutboardMotor => Self::Outboard,
+            BlockId::ShipScrew => Self::Screw,
+            BlockId::SailMast => Self::Sail,
+            // the marine diesel (`worth`)
+            BlockId::ShipFunnel => Self::Engine,
             BlockId::NoseCone
             | BlockId::SweptWing
             | BlockId::SolarWing
@@ -121,7 +139,18 @@ impl PartKind {
             | BlockId::Dome
             | BlockId::Habitat
             | BlockId::CargoHold
-            | BlockId::Truss => Self::Frame,
+            | BlockId::Truss
+            | BlockId::SmallBow
+            | BlockId::SmallHull
+            | BlockId::SmallStern
+            | BlockId::HullBow
+            | BlockId::HullSection
+            | BlockId::Stern
+            | BlockId::LargeBow
+            | BlockId::LargeHull
+            | BlockId::LargeStern
+            | BlockId::Cabin
+            | BlockId::Lifeboat => Self::Frame,
             _ => return None,
         })
     }
@@ -187,6 +216,8 @@ pub fn worth(id: BlockId) -> f32 {
         BlockId::TankSection => 24.0,
         BlockId::SlimTank => 8.0,
         BlockId::ServiceSection => 30.0,
+        // a ship's diesel drives as three engines, and burns as much
+        BlockId::ShipFunnel => 3.0,
         _ => 1.0,
     }
 }

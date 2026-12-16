@@ -169,10 +169,45 @@ const BAYS: Cells = &[
 const NONE: Cells = &[];
 const BOTH_ENDS: Cells = &[([-1, 0, 1], [1, 0, 3]), ([-1, 3, 1], [1, 3, 3])];
 const FAR_END: Cells = &[([-1, 1, 1], [1, 1, 3])];
+// The hulls of the boats, laid flat: their deck at their core's row, `z = 0`, and down from it;
+// a bow narrows a row at a time to its stem.
+const SMALL_BOW: Cells = &[([-1, 0, 0], [1, 1, 0]), ([0, 2, 0], [0, 2, 0])];
+const SMALL_HULL: Cells = &[([-1, 0, 0], [1, 1, 0])];
+const SMALL_STERN: Cells = &[([-1, 0, 0], [1, 0, 0])];
+const BOW: Cells = &[
+    ([-2, 0, -1], [2, 1, 0]),
+    ([-1, 2, -1], [1, 2, 0]),
+    ([0, 3, -1], [0, 3, 0]),
+];
+const HULL_SECTION: Cells = &[([-2, 0, -1], [2, 2, 0])];
+const STERN: Cells = &[([-2, 0, -1], [2, 1, 0])];
+const LARGE_BOW: Cells = &[
+    ([-3, 0, -2], [3, 2, 0]),
+    ([-2, 3, -2], [2, 3, 0]),
+    ([-1, 4, -2], [1, 4, 0]),
+    ([0, 5, -2], [0, 5, 0]),
+];
+const LARGE_HULL: Cells = &[([-3, 0, -2], [3, 3, 0])];
+const LARGE_STERN: Cells = &[([-3, 0, -2], [3, 2, 0])];
+// The fittings, put up from a deck or out of a transom
+/// The seat, its console ahead of it.
+const HELM_SEAT: Cells = &[([0, 0, 0], [0, 0, 1])];
+/// Around its helm, which is in the middle of its floor.
+const WHEELHOUSE: Cells = &[([-1, 0, -1], [1, 2, 1])];
+const CABIN: Cells = &[([-1, 0, -1], [1, 1, 1])];
+/// The leg at its core, the cowling over it.
+const OUTBOARD: Cells = &[([0, 0, 0], [0, 0, 1])];
+/// The propeller at its core, the rudder behind it.
+const SCREW: Cells = &[([0, 0, 0], [0, 1, 0])];
+const FUNNEL: Cells = &[([0, 0, 0], [0, 1, 0])];
+/// The mast: its sail is drawn beside it, and takes no cell.
+const MAST: Cells = &[([0, 0, 0], [0, 9, 0])];
+const LIFEBOAT: Cells = &[([0, 0, -1], [0, 0, 1])];
+const ONE: Cells = &[([0, 0, 0], [0, 0, 0])];
 
 use Section::{Ring, Solid};
 
-pub static MODULES: [Module; 29] = [
+pub static MODULES: [Module; 48] = [
     module(
         BlockId::HeavyEngine,
         "heavy_engine",
@@ -253,6 +288,55 @@ pub static MODULES: [Module; 29] = [
         ..module(BlockId::CargoHold, "cargo_hold", HOLD, Solid(2), true)
     },
     module(BlockId::Connector, "connector", SLIM_1, Solid(1), false),
+    module(BlockId::SmallBow, "small_bow", SMALL_BOW, Solid(1), false),
+    module(BlockId::SmallHull, "small_hull", SMALL_HULL, Solid(1), true),
+    module(
+        BlockId::SmallStern,
+        "small_stern",
+        SMALL_STERN,
+        Solid(1),
+        false,
+    ),
+    module(BlockId::HullBow, "hull_bow", BOW, Solid(2), false),
+    module(
+        BlockId::HullSection,
+        "hull_section",
+        HULL_SECTION,
+        Solid(2),
+        true,
+    ),
+    module(BlockId::Stern, "stern", STERN, Solid(2), false),
+    module(BlockId::LargeBow, "large_bow", LARGE_BOW, Solid(3), false),
+    module(BlockId::LargeHull, "large_hull", LARGE_HULL, Solid(3), true),
+    module(
+        BlockId::LargeStern,
+        "large_stern",
+        LARGE_STERN,
+        Solid(3),
+        false,
+    ),
+    module(BlockId::HelmSeat, "helm_seat", HELM_SEAT, Solid(0), false),
+    module(
+        BlockId::Wheelhouse,
+        "wheelhouse",
+        WHEELHOUSE,
+        Solid(0),
+        false,
+    ),
+    module(BlockId::ShipWheel, "ship_wheel", HELM_SEAT, Solid(0), false),
+    module(BlockId::Cabin, "cabin", CABIN, Solid(0), false),
+    module(
+        BlockId::OutboardMotor,
+        "outboard_motor",
+        OUTBOARD,
+        Solid(0),
+        false,
+    ),
+    module(BlockId::ShipScrew, "ship_screw", SCREW, Solid(0), false),
+    module(BlockId::ShipFunnel, "ship_funnel", FUNNEL, Solid(0), false),
+    module(BlockId::SailMast, "sail_mast", MAST, Solid(0), false),
+    module(BlockId::Lifeboat, "lifeboat", LIFEBOAT, Solid(0), false),
+    module(BlockId::AnchorWinch, "anchor_winch", ONE, Solid(0), false),
 ];
 
 const fn module(
@@ -587,8 +671,9 @@ pub struct Settled {
 
 /// Makes the modules of `grid`, whose blocks are `blocks`, whole: a core without any frame gets
 /// its own, or is taken out where a block is in the way; one that lost a frame goes with all the
-/// others; and a frame of no module goes.
-pub fn settle(grid: &mut ChunkMap, blocks: &[(IVec3, BlockData)]) -> Settled {
+/// others; and a frame of no module goes. `emptied` are the cells the edit just took out: a core
+/// whose only frame is one of them lost it, and goes, rather than getting it back.
+pub fn settle(grid: &mut ChunkMap, blocks: &[(IVec3, BlockData)], emptied: &[IVec3]) -> Settled {
     let mut settled = Settled::default();
     let mut loose: BTreeSet<[i32; 3]> = blocks
         .iter()
@@ -599,7 +684,7 @@ pub fn settle(grid: &mut ChunkMap, blocks: &[(IVec3, BlockData)]) -> Settled {
     if loose.is_empty() && cores.is_empty() {
         return settled;
     }
-    let mut missing: BTreeMap<[i32; 3], (Vec<IVec3>, Vec<IVec3>, BlockId)> = BTreeMap::new();
+    let mut missing: BTreeMap<[i32; 3], (Vec<IVec3>, Vec<IVec3>, BlockId, bool)> = BTreeMap::new();
     for (at, block) in &cores {
         let module = Module::of(block.id).expect("a core");
         let frames: Vec<IVec3> = module
@@ -613,13 +698,14 @@ pub fn settle(grid: &mut ChunkMap, blocks: &[(IVec3, BlockData)]) -> Settled {
             }
         } else {
             let curtains = module.curtains_at(*at, block);
-            missing.insert(at.to_array(), (frames, curtains, module.curtain()));
+            let broken = frames.iter().any(|cell| emptied.contains(cell));
+            missing.insert(at.to_array(), (frames, curtains, module.curtain(), broken));
         }
     }
-    for (at, (frames, curtains, of_curtains)) in missing {
+    for (at, (frames, curtains, of_curtains, broken)) in missing {
         let at = IVec3::from_array(at);
         let free = |cell: &IVec3| super::in_grid(*cell) && grid.get_block(*cell).is_none();
-        if frames.iter().all(free) {
+        if !broken && frames.iter().all(free) {
             for cell in frames {
                 let filling = if curtains.contains(&cell) {
                     of_curtains
@@ -635,7 +721,7 @@ pub fn settle(grid: &mut ChunkMap, blocks: &[(IVec3, BlockData)]) -> Settled {
         super::spill(grid, at, &mut settled.spilled);
         let core = grid.remove_block(at).map(|block| block.id);
         settled.changed.insert(at.to_array());
-        if !frames.iter().any(|cell| loose.contains(&cell.to_array())) {
+        if !broken && !frames.iter().any(|cell| loose.contains(&cell.to_array())) {
             settled.refused.extend(core);
         }
     }
@@ -694,7 +780,8 @@ mod tests {
 
     #[test]
     fn a_frame_broken_takes_the_module_away_and_nothing_else() {
-        for module in &MODULES {
+        // a module of one cell, as the windlass, has no frame to break
+        for module in MODULES.iter().filter(|module| module.cells != ONE) {
             let mut ship = ship(module.id, IVec3::Y);
             let core = *ship.block(IVec3::ZERO).unwrap();
             let frame = *module.cells_at(IVec3::ZERO, &core).last().unwrap();

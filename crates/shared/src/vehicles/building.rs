@@ -119,9 +119,9 @@ pub fn interact_on_grid(
     let aimed_id = module
         .map(|(_, core)| core.id)
         .or_else(|| aimed.map(|hit| hit.block.id));
-    // A right click on the Core lifts or drops the anchor, once a press; with a block in the
-    // hand, the block is placed against it as against any
-    let on_core = aimed.is_some_and(|hit| hit.block.id == BlockId::VehicleCore);
+    // A right click on the Core, or on a boat's windlass, lifts or drops the anchor, once a press;
+    // with a block in the hand, the block is placed against it as against any
+    let on_core = aimed_id.is_some_and(|id| PartKind::of(id) == Some(PartKind::Core));
     if on_core
         && action.is_pressed(NetworkAction::RightClick)
         && !action.is_pressed(NetworkAction::SneakOrFlyDown)
@@ -153,7 +153,7 @@ pub fn interact_on_grid(
     }
     // A right click on an engine or a thruster with a fuel in the hand pours one into the tank,
     // once a press; sneaking, the block is placed against it as against any
-    let on_burner = aimed.is_some_and(|hit| super::fuel::is_burner(hit.block.id));
+    let on_burner = aimed_id.is_some_and(super::fuel::is_burner);
     let holds_fuel = held_item(player, action).is_some_and(|item| fuel_ticks(item).is_some());
     if on_burner
         && holds_fuel
@@ -223,8 +223,9 @@ pub fn interact_on_grid(
             Some((at, core))
         }
     });
+    // the helm of a module is its core: a click on any of its cells seats its pilot there
     let seat = aboard_by.filter(|(_, core)| {
-        super::parts::is_cockpit(core.id)
+        is_helm(core.id)
             && action.is_pressed(NetworkAction::RightClick)
             && !action.is_pressed(NetworkAction::SneakOrFlyDown)
             && player.place_wait_ms <= action.delta_ms.min(MAX_FRAME_DELTA_MS)
@@ -493,13 +494,18 @@ mod tests {
     use crate::vehicles::{Vehicle, VehicleId, VehiclePose};
     use crate::world::{BlockData, BlockDirection, ItemId, ItemStack};
 
-    /// The bug caught: a right click on the Core with a block in the hand dropped or lifted the
-    /// anchor instead of placing the block, which only sneaking placed.
+    /// The bugs caught: a right click on the Core with a block in the hand dropped or lifted the
+    /// anchor instead of placing the block, which only sneaking placed; and a core of another
+    /// kind, a boat's windlass, that does not hold the anchor as the Core does.
     #[test]
-    fn a_right_click_on_the_core_places_a_block_held_and_turns_the_anchor_empty_handed() {
-        for held in [None, Some(ItemId::OakPlanks)] {
+    fn a_right_click_on_a_core_places_a_block_held_and_turns_the_anchor_empty_handed() {
+        let cores = BlockId::ENGINE
+            .into_iter()
+            .filter(|id| PartKind::of(*id) == Some(PartKind::Core));
+        let cases = cores.flat_map(|id| [None, Some(ItemId::OakPlanks)].map(|held| (id, held)));
+        for (core, held) in cases {
             let mut world = ChunkMap::default();
-            let core = BlockData::new(BlockId::VehicleCore, BlockDirection::Front);
+            let core = BlockData::new(core, BlockDirection::Front);
             let mut vehicle = Vehicle::from_blocks(
                 [(IVec3::ZERO, core)],
                 VehiclePose::at(Vec3::new(0.0, 64.0, 0.0)),
@@ -542,10 +548,10 @@ mod tests {
             );
             let vehicle = world.vehicles().get(id).unwrap();
             if held.is_some() {
-                assert!(vehicle.anchored, "the anchor stays down");
+                assert!(vehicle.anchored, "{:?}: the anchor stays down", core.id);
                 assert_eq!(vehicle.len(), 2, "the block placed against the core");
             } else {
-                assert!(!vehicle.anchored, "the anchor lifted");
+                assert!(!vehicle.anchored, "{:?}: the anchor lifted", core.id);
                 assert_eq!(vehicle.len(), 1);
             }
         }
