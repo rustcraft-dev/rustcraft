@@ -873,7 +873,7 @@ fn update_row(app: &App) -> UpdateRow {
     }
     if !app.updater.can_replace() {
         return match entry.files.get(&app.updater.platform) {
-            Some(file) => UpdateRow::Download(entry.version.clone(), download_url(&file.url)),
+            Some(_) => UpdateRow::Download(entry.version.clone(), DOWNLOAD_PAGE.to_string()),
             None => UpdateRow::None,
         };
     }
@@ -885,15 +885,10 @@ fn update_row(app: &App) -> UpdateRow {
     }
 }
 
-/// What a launcher that cannot replace itself has the player download by hand: on macOS the
-/// disk image published beside the `.app.tar.gz` it updates from (nightly_release.py puts the
-/// installers in the same release), the file itself elsewhere.
-fn download_url(update: &str) -> String {
-    match update.strip_suffix(".app.tar.gz") {
-        Some(stem) => format!("{stem}.dmg"),
-        None => update.to_string(),
-    }
-}
+/// Where a launcher that cannot replace itself sends the player to download the new one by hand:
+/// the download page, which links the installers of the Forge under their names (a file of the
+/// Forge is a blob, which may be compressed, at the address of its SHA-256).
+const DOWNLOAD_PAGE: &str = "https://rustcraft.dev/download/";
 
 fn foot_height(app: &App) -> f32 {
     let mut height = 46.0;
@@ -1092,17 +1087,6 @@ pub fn toast(app: &mut App, ctx: &egui::Context) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_mac_launcher_that_cannot_update_itself_sends_to_the_disk_image_not_the_update() {
-        let base = "https://example.org/nightly-builds/rustcraft-launcher-macos-aarch64";
-        assert_eq!(
-            download_url(&format!("{base}.app.tar.gz")),
-            format!("{base}.dmg")
-        );
-        let bare = "https://example.org/nightly-builds/rustcraft-launcher-linux-x86_64";
-        assert_eq!(download_url(bare), bare);
-    }
 
     fn friend(online: bool, joinable: bool) -> Friend {
         Friend {

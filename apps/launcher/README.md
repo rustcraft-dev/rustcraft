@@ -86,7 +86,7 @@ so that a signed binary cannot pass for another version or system. The signature
 launcher's entry of the index, beside the SHA-256 of each file. The AppImage is signed the same way
 with `linux-x86_64-appimage` as its system, its key in the index. The launcher embeds the public key
 (`PUBLIC_KEY_HEX`) and refuses a new launcher without a valid signature, before downloading it and
-again before putting it in place. `nightly_release.py` refuses a key that is not the one embedded.
+again before putting it in place. `cargo xtask ship sign --check-embedded` refuses a key that is not the one embedded.
 
 The update, with "Update the launcher automatically" on (Settings, the default; `check_updates` in
 `launcher.json`):
@@ -161,7 +161,7 @@ Environment variables, for development and tests:
 - `RUSTCRAFT_LAUNCHER_VERSION` and `RUSTCRAFT_LAUNCHER_PUBLIC_KEY`, at build time only: the version
   (see above) and another public key (hex) for the signatures, to try an update from end to end
   with a key of one's own (`openssl genpkey -algorithm ed25519`): build an old launcher (`0.2`)
-  and a new one (`0.3`) with the same key, sign the new one as `nightly_release.py` does, point
+  and a new one (`0.3`) with the same key, sign the new one as `cargo xtask ship sign` does, point
   `RUSTCRAFT_LAUNCHER_INDEX` to an index whose `launcher` names it by its path, and run a copy of
   the old one in a `RUSTCRAFT_LAUNCHER_HOME` of its own. The key is read when the launcher is
   built, never at run time, so nothing on a player's computer can change it; the CI never sets it;

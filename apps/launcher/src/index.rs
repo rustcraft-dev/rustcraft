@@ -167,16 +167,19 @@ pub fn fetch(cache: &Path) -> Result<(Index, bool), net::Error> {
             return fetch_from(&url, cache);
         }
     }
-    fetch_through(&crate::forge::Forge::official(cache), cache)
+    fetch_through(&crate::forge::Forge::official(cache))
 }
 
-/// The index of `forge`, else the copy of its channels kept in `cache`; whether it is a copy.
-fn fetch_through(forge: &crate::forge::Forge, cache: &Path) -> Result<(Index, bool), net::Error> {
+/// The index of `forge`, else the copy of its channels it kept; whether it is a copy.
+fn fetch_through(forge: &crate::forge::Forge) -> Result<(Index, bool), net::Error> {
     match forge.index(true) {
         Ok(index) => Ok((index, false)),
         Err(error) => {
             eprintln!("the Forge: {error}; the copy of its channels instead");
-            forge.index(false).map(|index| (index, true)).map_err(|_| error)
+            forge
+                .index(false)
+                .map(|index| (index, true))
+                .map_err(|_| error)
         }
     }
 }
@@ -355,14 +358,14 @@ pub(crate) mod tests {
         let cache = dir.path().join("cache");
         let forge = test.forge(&cache);
 
-        let (index, copy) = fetch_through(&forge, &cache).unwrap();
+        let (index, copy) = fetch_through(&forge).unwrap();
         assert!(!copy);
         assert!(index.versions.iter().all(|b| b.forge.is_some()));
 
         // a bad signature online: the copy checked before, never the bad channel
         let signature = test.root.join("v1/channels/nightly.json.sig");
         std::fs::write(&signature, format!("{}\n", "00".repeat(64))).unwrap();
-        let (index, copy) = fetch_through(&forge, &cache).unwrap();
+        let (index, copy) = fetch_through(&forge).unwrap();
         assert!(copy);
         assert!(!index.versions.is_empty());
     }
@@ -372,6 +375,6 @@ pub(crate) mod tests {
         let dir = tempfile::tempdir().unwrap();
         let test = crate::forge::tests::TestForge::new(&dir.path().join("forge"));
         let forge = test.forge(&dir.path().join("cache"));
-        assert!(fetch_through(&forge, &dir.path().join("cache")).is_err());
+        assert!(fetch_through(&forge).is_err());
     }
 }

@@ -41,7 +41,7 @@ pub const VERSION: &str = match option_env!("RUSTCRAFT_LAUNCHER_VERSION") {
 };
 
 /// The public key the CI's signatures are checked with (32 bytes, hex). Its private key is the
-/// secret `LAUNCHER_SIGNING_KEY` of the repository; `tools/dev/nightly_release.py` reads this line
+/// secret `LAUNCHER_SIGNING_KEY` of the repository; `cargo xtask ship sign --check-embedded` reads this line (`tools/xtask/src/ship/sign.rs`)
 /// to check that the two go together.
 pub const PUBLIC_KEY_HEX: &str = "a595cd80cfdd30d5a37dcc005fd80afafe7fe7bc4b219bb831ca3f98f383e6c4";
 
@@ -77,7 +77,7 @@ fn key_from_hex(hex: &str) -> Option<VerifyingKey> {
     VerifyingKey::from_bytes(&bytes).ok()
 }
 
-/// What the CI signs for a binary (`signed_message` of `tools/dev/nightly_release.py`): its
+/// What the CI signs for a binary (`launcher_message` of `tools/xtask/src/ship/manifest.rs`): its
 /// version, its system and its SHA-256, so that a signed binary cannot be offered as another
 /// version or for another system.
 pub fn signed_message(version: &str, platform: &str, sha256: &str) -> Vec<u8> {
@@ -711,7 +711,7 @@ mod tests {
 
     #[test]
     fn the_signatures_of_openssl_are_read() {
-        // Made by tools/dev/nightly_release.py (openssl pkeyutl -rawin) with the test key, over
+        // Made as the CI signs (openssl pkeyutl -rawin) with the test key, over
         // version 0.3, linux-x86_64 and a SHA-256 of "ab" * 32
         let signature = "91b390b6dc07b9f766a9d58254af3e4c3d7d92e3864f1b6c37802f44bc7a7e3b909f2ce016ef7b071f5da098fb2ea843bc2cea77277780e2eac58daaa1caa908";
         let file = File {

@@ -7,7 +7,7 @@
 # (`0.N`, RUSTCRAFT_LAUNCHER_VERSION), OUTPUT_DIR the folder that receives:
 #
 # - `rustcraft-launcher-macos-aarch64.app.tar.gz`: the bundle `rustcraft launcher.app` at its root,
-#   the file the launchers installed update from (signed by nightly_release.py, key `macos-aarch64`);
+#   the file the launchers installed update from (signed by `cargo xtask ship sign`, key `macos-aarch64`);
 # - `rustcraft-launcher-macos-aarch64.dmg`: the same bundle and a link to /Applications, for a
 #   first install only (never in the index, not signed).
 #
