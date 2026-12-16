@@ -131,6 +131,17 @@ jobs:
       if: github.event_name == 'workflow_dispatch'
       uses: ./.github/actions/setup-xtask
 
+    # The xtask of main, built once: `cargo xtask` would build the one of the nightly's commit
+    # after the switch below, older than the Forge this workflow writes to
+    - name: Build the xtask of main
+      if: github.event_name == 'workflow_dispatch'
+      run: |
+        cargo build --quiet -p xtask
+        mkdir -p "$RUNNER_TEMP/xtask-bin"
+        cp target/debug/xtask "$RUNNER_TEMP/xtask-bin/"
+        echo "$RUNNER_TEMP/xtask-bin" >> "$GITHUB_PATH"
+        echo "XTASK_ROOT=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+
     # From the real Forge, even for a try: the nightly is read there (nothing is written)
     - name: Check the release against the Forge
       id: check
@@ -140,7 +151,7 @@ jobs:
         VERSION: ${{ inputs.version }}
         FORGE_URL: ${{ vars.FORGE_URL }}
       run: |
-        facts=$(cargo xtask ship check-release --version "$VERSION" --nightly "$NIGHTLY" \
+        facts=$(xtask ship check-release --version "$VERSION" --nightly "$NIGHTLY" \
           --forge-url "$FORGE_URL")
         echo "$facts" >> "$GITHUB_OUTPUT"
         commit=$(sed -n 's/^commit=//p' <<< "$facts")
@@ -172,11 +183,11 @@ jobs:
         rustup toolchain install
         summary=()
         [ -z "$SUMMARY" ] || summary=(--summary "$SUMMARY")
-        cargo xtask release "$VERSION" "${summary[@]}"
+        xtask release "$VERSION" "${summary[@]}"
         git add --all
         git commit --quiet -m "release: $VERSION" \
           -m "Released from the nightly $NIGHTLY (${COMMIT:0:7}) by $GITHUB_WORKFLOW run $GITHUB_RUN_ID."
-        cargo xtask version --tag "$tag" > /dev/null
+        xtask version --tag "$tag" > /dev/null
         release=$(git rev-parse HEAD)
         # the token only on the command line of git, never in .git/config, which the scripts of
         # the release read
@@ -197,7 +208,7 @@ jobs:
               fail "the release conflicts with main in: $conflicts. Nothing was pushed: release from a newer nightly, or make the release by hand (docs/how-to/cut-a-release.md)"
             fi
             # main as merged still is that version, with its page
-            cargo xtask version --tag "$tag" > /dev/null
+            xtask version --tag "$tag" > /dev/null
             if remote push --atomic origin \
               "HEAD:refs/heads/main" "refs/tags/$tag"; then
               break
@@ -234,15 +245,34 @@ jobs:
     - name: Test the scripts of the release
       run: python3 tools/dev/test_release_scripts.py
 
+    # The xtask of the workflow's commit (main's, for a release from a nightly), pointed at the
+    # commit released by XTASK_ROOT: `cargo xtask` would build the commit's own, which may be older
+    # than the Forge (whole copies, checks)
+    - name: Checkout the xtask of the workflow
+      uses: actions/checkout@v7
+      with:
+        ref: ${{ github.sha }}
+        path: .xtask-src
+        persist-credentials: false
+
     - name: Set up cargo xtask
       uses: ./.github/actions/setup-xtask
+
+    - name: Build the xtask of the workflow
+      run: |
+        cargo build --quiet --manifest-path .xtask-src/Cargo.toml -p xtask
+        mkdir -p "$RUNNER_TEMP/xtask-bin"
+        cp .xtask-src/target/debug/xtask "$RUNNER_TEMP/xtask-bin/"
+        rm -rf .xtask-src
+        echo "$RUNNER_TEMP/xtask-bin" >> "$GITHUB_PATH"
+        echo "XTASK_ROOT=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
 
     - name: Check that the tag is the version of the workspace
       id: version
       env:
         TAG: ${{ needs.prepare.outputs.tag }}
       run: |
-        version=$(cargo xtask version --tag "$TAG")
+        version=$(xtask version --tag "$TAG")
         echo "version=$version" >> "$GITHUB_OUTPUT"
 
     # A tag pushed by hand is checked here as `prepare` checks a release from a nightly: a number
@@ -252,7 +282,7 @@ jobs:
       env:
         TAG: ${{ needs.prepare.outputs.tag }}
         FORGE_URL: ${{ vars.FORGE_URL }}
-      run: cargo xtask ship check-release --version "${TAG#v}" --forge-url "$FORGE_URL"
+      run: xtask ship check-release --version "${TAG#v}" --forge-url "$FORGE_URL"
 
   archives:
     needs: [prepare, check-version]
@@ -390,8 +420,27 @@ jobs:
         ref: ${{ needs.prepare.outputs.commit }}
         persist-credentials: false
 
+    # The xtask of the workflow's commit (main's, for a release from a nightly), pointed at the
+    # commit released by XTASK_ROOT: `cargo xtask` would build the commit's own, which may be older
+    # than the Forge (whole copies, checks)
+    - name: Checkout the xtask of the workflow
+      uses: actions/checkout@v7
+      with:
+        ref: ${{ github.sha }}
+        path: .xtask-src
+        persist-credentials: false
+
     - name: Set up cargo xtask
       uses: ./.github/actions/setup-xtask
+
+    - name: Build the xtask of the workflow
+      run: |
+        cargo build --quiet --manifest-path .xtask-src/Cargo.toml -p xtask
+        mkdir -p "$RUNNER_TEMP/xtask-bin"
+        cp .xtask-src/target/debug/xtask "$RUNNER_TEMP/xtask-bin/"
+        rm -rf .xtask-src
+        echo "$RUNNER_TEMP/xtask-bin" >> "$GITHUB_PATH"
+        echo "XTASK_ROOT=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
 
     - name: Download the archives
       uses: actions/download-artifact@v8
@@ -423,19 +472,19 @@ jobs:
         trap 'rm -f "$ssh_key" "$known"' EXIT
         (umask 077 && printf '%s\n' "$FORGE_SSH_KEY" > "$ssh_key" && printf '%s\n' "$FORGE_KNOWN_HOSTS" > "$known")
         unset FORGE_SSH_KEY
-        cargo xtask notes "$TAG" > notes.md
+        xtask notes "$TAG" > notes.md
         # the protocol and the world format are read from git at the commit
-        cargo xtask ship stage --dist dist --out forge --version "$VERSION" --channel stable \
+        xtask ship stage --dist dist --out forge --version "$VERSION" --channel stable \
           --commit "$COMMIT" --notes notes.md --launcher-version "$LAUNCHER_VERSION" \
           --forge-url "$FORGE_URL"
         # No --new: the stable channel exists since 0.29.0, and a wrong FORGE_URL must fail here
         # rather than start the channel again empty. A try starts the one of test/
         new=()
         [ "$TRY" != true ] || new=(--new)
-        cargo xtask ship channel --out forge --channel stable --forge-url "$FORGE_URL" "${new[@]}"
-        cargo xtask ship sign --out forge --key-env LAUNCHER_SIGNING_KEY --check-embedded
+        xtask ship channel --out forge --channel stable --forge-url "$FORGE_URL" "${new[@]}"
+        xtask ship sign --out forge --key-env LAUNCHER_SIGNING_KEY --check-embedded
         unset LAUNCHER_SIGNING_KEY
-        cargo xtask ship verify --out forge
-        cargo xtask ship upload --out forge --host "$FORGE_SSH_HOST" --ssh-key "$ssh_key" \
+        xtask ship verify --out forge
+        xtask ship upload --out forge --host "$FORGE_SSH_HOST" --ssh-key "$ssh_key" \
           --known-hosts "$known" --prefix "$PREFIX"
         echo "Published $TAG to the Forge's stable channel (${FORGE_URL})" >> "$GITHUB_STEP_SUMMARY"

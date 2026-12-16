@@ -133,8 +133,12 @@ fn main() -> ExitCode {
     }
 }
 
-/// The root of the repository: two folders above this crate.
+/// The root of the repository: `XTASK_ROOT` when set, else two folders above this crate. The release
+/// workflow builds the xtask of main and points it at the checkout of an older commit it publishes.
 pub(crate) fn repository() -> PathBuf {
+    if let Some(root) = env::var_os("XTASK_ROOT").filter(|root| !root.is_empty()) {
+        return PathBuf::from(root);
+    }
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
         .nth(2)
