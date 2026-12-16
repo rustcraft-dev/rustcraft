@@ -4,7 +4,8 @@
 // they would type `/claude <prompt>`. Read at each run: editing it builds nothing.
 //
 // - `id`: its name, which `just claude-bench <ids>` picks; `tags` pick several (`smoke`, the
-//   short set; `build`; `survival`; `talk`).
+//   short set; `build`; `survival`; `talk`; `finish`, the whole game played for the player to the
+//   Ember Mother, and `stage`, a stage of that route alone: long, never in another tag).
 // - `brief`: what a good result looks like, for the judge, which compares it with three pictures
 //   of the work; none for a request that builds nothing.
 // - `mode` (Creative, Survival), `time` (Morning, Noon, Dusk, Midnight): the world at the start.
@@ -214,5 +215,63 @@
         prompt: "Comment je fabrique une table d'enchantement ? Donne-moi la recette.",
         checks: [Answered, Unchanged],
         minutes: 3,
+    ),
+    (
+        id: "finish",
+        tags: ["finish"],
+        start: Woods,
+        prompt: "Joue au jeu jusqu'à la fin à ma place, en survie, en partant de rien : jusqu'à tuer la Mère des Braises.",
+        mode: Survival,
+        checks: [Holds(item: "ember_heart", count: 1)],
+        minutes: 240,
+        until_checks: true,
+    ),
+    (
+        id: "stage-iron",
+        tags: ["stage"],
+        start: Woods,
+        prompt: "Prends ma main et fabrique-moi une pioche en fer en partant de rien, en survie, sans tricher.",
+        mode: Survival,
+        checks: [Holds(item: "iron_pickaxe", count: 1), Alive],
+        minutes: 60,
+        until_checks: true,
+    ),
+    (
+        id: "stage-gear",
+        tags: ["stage"],
+        start: Woods,
+        prompt: "Prends ma main et équipe-moi en fer en partant de rien, en survie : pioche, armure complète, bouclier et seau.",
+        mode: Survival,
+        checks: [
+            Holds(item: "iron_pickaxe", count: 1),
+            Holds(item: "iron_helmet", count: 1),
+            Holds(item: "iron_chestplate", count: 1),
+            Holds(item: "iron_leggings", count: 1),
+            Holds(item: "iron_boots", count: 1),
+            Holds(item: "shield", count: 1),
+            Holds(item: "bucket", count: 1),
+        ],
+        minutes: 90,
+        until_checks: true,
+    ),
+    (
+        id: "stage-compass",
+        tags: ["stage"],
+        start: Woods,
+        prompt: "Prends ma main et fabrique-moi une boussole des profondeurs en partant de rien, en survie.",
+        mode: Survival,
+        checks: [Holds(item: "depths_compass", count: 1)],
+        minutes: 120,
+        until_checks: true,
+    ),
+    (
+        id: "stage-potions",
+        tags: ["stage"],
+        start: Woods,
+        prompt: "Prends ma main et prépare-moi deux potions de résistance au feu en partant de rien, en survie.",
+        mode: Survival,
+        checks: [Holds(item: "fire_resistance_potion", count: 2)],
+        minutes: 120,
+        until_checks: true,
     ),
 ]
