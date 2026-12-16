@@ -3,11 +3,6 @@
 //! chunks of their end are made meanwhile, and they land: their portal opens there, or near
 //! (`portal_far::snap`), or they are refused, and their shooter is told.
 //!
-//! While a player's scope is open (section 6), the chunks around where it looks are made, kept
-//! and sent to it (`aim_scope`, `ChunkReach::aiming`), and a far shot lands on the face picked
-//! in it when that is near the end of the server's own trace and seen from it
-//! (`FarTrace::picked`, `ScopePick::in_sight`).
-//!
 //! A far shot of a colour is fired no sooner than `rules::SHOT_INTERVAL_TICKS` after the last
 //! one; a shot of that colour that is not far, or the portals of its shooter closed, cancel the
 //! one flying (`FarShots::cancel`). The charge of a shot cancelled is not given back: its
@@ -16,18 +11,13 @@
 //! is its shooter's aim.
 
 use bevy::prelude::*;
-use shared::messages::{PlayerFrameInput, PlayerId};
-use shared::players::blocks::{held_item, PortalShot};
+use shared::messages::PlayerId;
+use shared::players::blocks::PortalShot;
 use shared::players::Player;
 use shared::world::portal_far::rules as far_rules;
-use shared::world::portal_far::{
-    self, FarEnd, FarLeg, FarRefusal, FarTrace, ScopeAim, Sight, SCOPE_BACK,
-};
-use shared::world::{
-    aim_ray, world_position_to_chunk_position, ChunkMap, ChunkReach, Globes, ItemId, PortalColor,
-    Portals, TerrainNoises, TwinArea, WorldRules, MAX_ORIGIN_COORDINATE, SCOPE_RADIUS,
-};
-use shared::{CHUNK_SIZE, WORLD_TICK_RATIO};
+use shared::world::portal_far::{self, FarEnd, FarLeg, FarRefusal, FarTrace, Sight};
+use shared::world::{ChunkMap, ChunkReach, PortalColor, Portals, TerrainNoises, WorldRules};
+use shared::WORLD_TICK_RATIO;
 use std::collections::HashMap;
 
 use crate::init::{RealtimeTick, ServerLobby};
@@ -64,30 +54,10 @@ pub struct Outcome {
     pub refused: Option<FarRefusal>,
 }
 
-/// The least time between two moves of where a player's scope looks to another chunk, in
-/// real-time ticks: each one walks the chunks of its client again, and makes those around.
-pub const AIM_INTERVAL_TICKS: u64 = 15;
-
-/// How far from the end of the server's own trace along the aim of a player the point its scope
-/// says it looks at may be, in blocks: the client traces through the chunks it holds, the
-/// server through its own.
-pub const AIM_SLACK: f32 = 4.0 * CHUNK_SIZE as f32;
-
-/// Where the scope of a player looks.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Aim {
-    /// None until a place it said was believed.
-    chunk: Option<IVec3>,
-    /// The real-time tick it last tried to go to another chunk at, believed or not.
-    since: u64,
-}
-
 /// The far shots flying, and those fired and ended since they were last sent.
 #[derive(Debug, Default)]
 pub struct FarShots {
     pending: Vec<Pending>,
-    /// Where the scope of each player that has it open looks: one place a player.
-    aims: HashMap<PlayerId, Aim>,
     /// The real-time tick each player last traced a far shot of each colour at
     /// (`far_rules::SHOT_INTERVAL_TICKS`).
     last_fired: HashMap<(PlayerId, PortalColor), u64>,
@@ -116,17 +86,15 @@ impl FarShots {
         });
     }
 
-    /// Forgets everything of `player`, who left the world: its shots flying, its scope.
+    /// Forgets everything of `player`, who left the world: its shots flying.
     pub fn forget(&mut self, player: PlayerId) {
         self.cancel(player, None);
-        self.aims.remove(&player);
         self.last_fired.retain(|(shooter, _), _| *shooter != player);
     }
 
     /// Forgets everything of the players not `present` any more (`forget`).
     pub fn forget_absent(&mut self, present: impl Fn(PlayerId) -> bool) {
         let gone: Vec<PlayerId> = (self.pending.iter().map(|pending| pending.shooter))
-            .chain(self.aims.keys().copied())
             .chain(self.last_fired.keys().map(|(player, _)| *player))
             .filter(|player| !present(*player))
             .collect();
@@ -224,87 +192,24 @@ impl FarShots {
     }
 
     /// The chunks around the ends of the shots flying, which are made and kept until they land
-    /// (`portal_far::END_REACH`), and around where the scopes open look (`SCOPE_RADIUS`), while
-    /// they do.
+    /// (`portal_far::END_REACH`).
     pub fn reaches(&self, chunks: &ChunkMap) -> Vec<ChunkReach> {
         let none = Portals::default();
-        let ends = self
-            .pending
+        self.pending
             .iter()
             .filter_map(|pending| pending.end.as_ref().ok())
-            .map(|end| (end.chunk(), portal_far::END_REACH));
-        let aims = self
-            .aims
-            .values()
-            .filter_map(|aim| aim.chunk)
-            .map(|chunk| (chunk, SCOPE_RADIUS));
-        ends.chain(aims)
-            .map(|(chunk, radius)| ChunkReach::on(chunks.globes(), chunk, radius, &none))
+            .map(|end| ChunkReach::on(chunks.globes(), end.chunk(), portal_far::END_REACH, &none))
             .collect()
     }
 
-    /// The chunks the shots flying need to land (`FarEnd::chunks`) and those around where the
-    /// scopes look, which their players are sent (`ChunkReach::aiming`): a few hundred, asked
-    /// for at each world tick apart from the reaches of the players.
-    pub fn wanted_chunks(&self, globes: &Globes) -> Vec<IVec3> {
-        let ends = self
-            .pending
+    /// The chunks the shots flying need to land (`FarEnd::chunks`): a few hundred, asked for at
+    /// each world tick apart from the reaches of the players.
+    pub fn wanted_chunks(&self) -> Vec<IVec3> {
+        self.pending
             .iter()
             .filter_map(|pending| pending.end.as_ref().ok())
-            .flat_map(FarEnd::chunks);
-        let aims = self
-            .aims
-            .values()
-            .filter_map(|aim| aim.chunk)
-            .flat_map(|aim| {
-                let area = TwinArea {
-                    twin: aim,
-                    facing: IVec3::ZERO,
-                    radius: SCOPE_RADIUS,
-                    land: globes.around(aim, SCOPE_RADIUS + shared::world::MAX_REACH_MARGIN),
-                };
-                area.chunks().collect::<Vec<_>>()
-            });
-        ends.chain(aims).collect()
-    }
-
-    /// Notes where the scope of `player` looks at the real-time tick `now`, from one of its
-    /// inputs: `None` once it closed. It goes to another chunk no sooner than
-    /// `AIM_INTERVAL_TICKS` after it last tried, and only where `believed` (`aim_scope`); a point
-    /// that is no number or out of the map is ignored.
-    pub fn aim(
-        &mut self,
-        player: PlayerId,
-        at: Option<Vec3>,
-        now: u64,
-        believed: impl FnOnce(Vec3) -> bool,
-    ) {
-        let Some(at) = at else {
-            self.aims.remove(&player);
-            return;
-        };
-        if !at.is_finite() || at.abs().max_element() > MAX_ORIGIN_COORDINATE {
-            return;
-        }
-        let chunk = world_position_to_chunk_position(at);
-        let aim = self.aims.get(&player).copied();
-        match aim {
-            Some(aim) if aim.chunk == Some(chunk) => {}
-            Some(aim) if now < aim.since + AIM_INTERVAL_TICKS => {}
-            _ => {
-                let chunk = if believed(at) {
-                    Some(chunk)
-                } else {
-                    aim.and_then(|aim| aim.chunk)
-                };
-                self.aims.insert(player, Aim { chunk, since: now });
-            }
-        }
-    }
-
-    /// The chunk the scope of `player` looks at, if it is open (`ChunkReach::aiming`).
-    pub fn aim_of(&self, player: PlayerId) -> Option<IVec3> {
-        self.aims.get(&player).and_then(|aim| aim.chunk)
+            .flat_map(FarEnd::chunks)
+            .collect()
     }
 
     /// Whether a shot of `shooter` flies.
@@ -342,8 +247,7 @@ fn traced(
 
 /// Fires the far shot `shot` of `shooter` (`PortalShot::far`) with the gun in its `slot`,
 /// traced in `chunks` at the time of the planets `time`, over the ground `terrain` makes, at the
-/// real-time tick `now`, to land on the face its `scope` picked if that is near the end of the
-/// trace and seen from there (`ScopePick::in_sight`): says whether it flies. One flies under
+/// real-time tick `now`: says whether it flies. One flies under
 /// `rules` (`portal_far::rules`) when the world lets the gun shoot that far, the last far shot of
 /// its colour was not too short a while before (`FarShots::may_fire`) and, in survival, when the
 /// gun has a charge, which it takes; one that does not, or meets nothing, ends as a near shot
@@ -353,7 +257,7 @@ pub fn fire_shot(
     chunks: &ChunkMap,
     terrain: Option<&TerrainNoises>,
     (shooter, slot): (&mut Player, u32),
-    (shot, scope): (&PortalShot, Option<&ScopeAim>),
+    shot: &PortalShot,
     (time, now): (f64, u64),
     rules: &WorldRules,
 ) -> bool {
@@ -378,14 +282,6 @@ pub fn fire_shot(
     shots.last_fired.insert((shooter.id, shot.color), now);
     let direction = (shot.to - shot.from).normalize_or_zero();
     let trace = traced(chunks, terrain, shooter, (shot.from, direction), time);
-    // the face picked, if the scope's camera, on the way of the shot, sees it
-    let pick = trace.end.as_ref().ok().and_then(|end| {
-        let camera = end.at() - end.direction() * SCOPE_BACK;
-        scope
-            .and_then(|scope| scope.pick.as_ref())
-            .filter(|pick| pick.in_sight(chunks, camera))
-    });
-    let trace = trace.picked(pick, chunks.globes());
     if trace.length > reach {
         return false;
     }
@@ -399,45 +295,6 @@ pub fn fire_shot(
         }
     }
     flies
-}
-
-/// Notes where the scope of `player` looks from its `input` (`PlayerFrameInput::scope`), at the
-/// time of the planets `time` and the real-time tick `now` (`FarShots::aim`): closed unless the
-/// portals are `on`, the player holds the gun and the world lets it shoot far
-/// (`far_rules::far_reach`). A place it moves to is believed when the server's own trace along
-/// the aim, from the eyes it had before its move, `eyes`, ends within `AIM_SLACK` of it and within
-/// the reach of the world: what the client says it looks at comes from the network, and its
-/// chunks are made and sent.
-#[allow(clippy::too_many_arguments)]
-pub fn aim_scope(
-    shots: &mut FarShots,
-    chunks: &ChunkMap,
-    terrain: Option<&TerrainNoises>,
-    player: &Player,
-    (input, eyes): (&PlayerFrameInput, Vec3),
-    (time, now): (f64, u64),
-    rules: &WorldRules,
-    on: bool,
-) {
-    let reach = far_rules::far_reach(rules);
-    let holds_gun = held_item(player, input) == Some(ItemId::PortalGun);
-    let at = input
-        .scope
-        .as_ref()
-        .map(|scope| scope.at)
-        .filter(|_| on && holds_gun && reach.is_some());
-    let reach = reach.unwrap_or(0.0);
-    shots.aim(player.id, at, now, |at| {
-        let (from, way) = aim_ray(&input.camera, &player.position, input.view_mode);
-        if !from.is_finite() || from.distance(eyes) > super::portals::SHOT_START_TOLERANCE {
-            return false;
-        }
-        let trace = traced(chunks, terrain, player, (from, way), time);
-        trace.length <= reach
-            && trace
-                .end
-                .is_ok_and(|end| chunks.globes().distance(end.at(), at) <= AIM_SLACK)
-    });
 }
 
 /// How far from the spawn of the world along x and z, in blocks, the far shots of a player who
@@ -531,8 +388,8 @@ mod tests {
     use super::*;
     use shared::players::blocks::PORTAL_GUN_REACH;
     use shared::players::game_mode::GameMode;
-    use shared::world::portal_far::{trace, ScopePick, Sight, PICK_REACH, SNAP_REACH};
-    use shared::world::{BlockId, FaceDirection, ItemStack, ItemType};
+    use shared::world::portal_far::{trace, Sight};
+    use shared::world::{BlockId, FaceDirection, ItemId, ItemStack, ItemType};
 
     const SHOOTER: PlayerId = 7;
 
@@ -691,12 +548,12 @@ mod tests {
     const INTERVAL: u64 = far_rules::SHOT_INTERVAL_TICKS * WORLD_TICK_RATIO;
 
     /// Fires by `fire_shot` a far shot of `shooter` from `EYE` straight down onto the floor of
-    /// `chunks`, with `pick`, under `rules`, at the real-time tick `now`: whether it flies.
+    /// `chunks`, under `rules`, at the real-time tick `now`: whether it flies.
     fn fire_down(
         shots: &mut FarShots,
         chunks: &ChunkMap,
         shooter: &mut Player,
-        (pick, now): (Option<ScopePick>, u64),
+        now: u64,
         rules: &WorldRules,
     ) -> bool {
         let shot = PortalShot {
@@ -706,37 +563,15 @@ mod tests {
             placed: false,
             far: true,
         };
-        let scope = ScopeAim {
-            at: EYE + Vec3::NEG_Y * 400.0,
-            pick,
-        };
         fire_shot(
             shots,
             chunks,
             None,
             (shooter, GUN_SLOT),
-            (&shot, Some(&scope)),
+            &shot,
             (0.0, now),
             rules,
         )
-    }
-
-    /// A far shot fired by `fire_shot` from `EYE` straight down, with `pick`, landed.
-    fn fired_with_pick(pick: Option<ScopePick>) -> Option<shared::world::Portal> {
-        let mut chunks = floor(true);
-        let mut shots = FarShots::default();
-        let mut shooter = shooter(GameMode::Creative, ItemType::Generic);
-        let rules = WorldRules::default();
-        assert!(fire_down(
-            &mut shots,
-            &chunks,
-            &mut shooter,
-            (pick, 0),
-            &rules
-        ));
-        let landed = arrived(&shots);
-        shots.land(&mut chunks, landed, |_| true, |_, _| false);
-        chunks.portals().get(SHOOTER, PortalColor::Blue).copied()
     }
 
     /// The refusals the shooter was told of.
@@ -750,24 +585,12 @@ mod tests {
         let rules = WorldRules::default();
         let mut shots = FarShots::default();
         let mut shooter = shooter(GameMode::Survival, ItemType::Charged { charges: 1 });
-        assert!(fire_down(
-            &mut shots,
-            &chunks,
-            &mut shooter,
-            (None, 0),
-            &rules
-        ));
+        assert!(fire_down(&mut shots, &chunks, &mut shooter, 0, &rules));
         assert_eq!(charges_of(&shooter), 0);
         assert!(refusals(&shots).is_empty());
 
         let mut shots = FarShots::default();
-        assert!(!fire_down(
-            &mut shots,
-            &chunks,
-            &mut shooter,
-            (None, 0),
-            &rules
-        ));
+        assert!(!fire_down(&mut shots, &chunks, &mut shooter, 0, &rules));
         assert!(shots.fired.is_empty());
         assert_eq!(refusals(&shots), [FarRefusal::NoCharge]);
         assert_eq!(charges_of(&shooter), 0);
@@ -779,14 +602,8 @@ mod tests {
         let mut shots = FarShots::default();
         let mut shooter = shooter(GameMode::Creative, ItemType::Generic);
         let rules = WorldRules::default();
-        assert!(fire_down(
-            &mut shots,
-            &chunks,
-            &mut shooter,
-            (None, 0),
-            &rules
-        ));
-        let later = (None, INTERVAL);
+        assert!(fire_down(&mut shots, &chunks, &mut shooter, 0, &rules));
+        let later = INTERVAL;
         assert!(fire_down(&mut shots, &chunks, &mut shooter, later, &rules));
         assert_eq!(charges_of(&shooter), 0);
         assert!(refusals(&shots).is_empty());
@@ -800,13 +617,7 @@ mod tests {
         // no limit by default
         let mut shots = FarShots::default();
         let mut gunner = shooter(GameMode::Survival, ItemType::Charged { charges: 2 });
-        assert!(fire_down(
-            &mut shots,
-            &chunks,
-            &mut gunner,
-            (None, 0),
-            &rules
-        ));
+        assert!(fire_down(&mut shots, &chunks, &mut gunner, 0, &rules));
         // shorter than the shot
         rules.portal_gun_reach = (length as u32).max(far_rules::NETWORK_REACH + 1) - 1;
         assert!(
@@ -815,23 +626,17 @@ mod tests {
         );
         let mut shots = FarShots::default();
         let mut gunner = shooter(GameMode::Survival, ItemType::Charged { charges: 2 });
-        assert!(!fire_down(
-            &mut shots,
-            &chunks,
-            &mut gunner,
-            (None, 0),
-            &rules
-        ));
+        assert!(!fire_down(&mut shots, &chunks, &mut gunner, 0, &rules));
         assert!(shots.fired.is_empty() && refusals(&shots).is_empty());
         assert_eq!(charges_of(&gunner), 2);
         // longer than the shot
         rules.portal_gun_reach = length as u32 + 1;
-        let later = (None, INTERVAL);
+        let later = INTERVAL;
         assert!(fire_down(&mut shots, &chunks, &mut gunner, later, &rules));
         // as near as the near shot: no far shot at all, even in creative
         rules.portal_gun_reach = far_rules::NETWORK_REACH;
         let mut maker = shooter(GameMode::Creative, ItemType::Generic);
-        let latest = (None, 2 * INTERVAL);
+        let latest = 2 * INTERVAL;
         assert!(!fire_down(&mut shots, &chunks, &mut maker, latest, &rules));
     }
 
@@ -861,183 +666,17 @@ mod tests {
         assert!(!is_protected(near, &player, spawn, true));
     }
 
-    /// The top of the floor at the cell `(x, 10, z)`, picked in the scope.
-    fn floor_pick(x: i32, z: i32) -> ScopePick {
-        let cell = IVec3::new(x, 10, z);
-        ScopePick {
-            cell,
-            face: FaceDirection::PlusY,
-            hit: cell.as_vec3() + Vec3::new(0.5, 1.0, 0.5),
-            direction: Vec3::NEG_Y,
-        }
-    }
-
-    #[test]
-    fn a_far_shot_lands_on_the_face_its_scope_picked_near_its_end() {
-        let traced = fired_with_pick(None).expect("a portal under the shot");
-        let near = |portal: &shared::world::Portal, cell: IVec3| {
-            portal
-                .cells()
-                .any(|at| (at - cell).abs().max_element() <= 1)
-        };
-        // aside, past where a portal is snapped to, within the reach of a pick
-        let off = SNAP_REACH + 4;
-        let aside = IVec3::new(-off, 10, -off / 2);
-        assert!(aside.as_vec3().xz().length() + 2.0 < PICK_REACH && off < FLOOR);
-        assert!(!near(&traced, aside), "{traced:?}");
-        let picked = fired_with_pick(Some(floor_pick(aside.x, aside.z))).expect("a portal");
-        assert!(near(&picked, aside), "{picked:?}");
-    }
-
-    #[test]
-    fn a_face_picked_far_from_the_end_of_the_shot_is_ignored() {
-        let traced = fired_with_pick(None);
-        let far = PICK_REACH as i32 + 8;
-        assert_eq!(fired_with_pick(Some(floor_pick(far, far))), traced);
-    }
-
-    #[test]
-    fn a_scope_looks_at_one_place_moves_no_faster_than_its_interval_and_goes_when_closed() {
-        let chunks = ChunkMap::default();
-        let mut shots = FarShots::default();
-        let here = Vec3::new(3000.5, 64.0, 0.5);
-        let there = here + Vec3::X * 100.0;
-        assert!(shots.reaches(&chunks).is_empty());
-        let believed = |_: Vec3| true;
-        shots.aim(SHOOTER, Some(here), 0, believed);
-        let chunk = shots.aim_of(SHOOTER).unwrap();
-        assert_eq!(chunk, shared::world::world_position_to_chunk_position(here));
-        assert_eq!(shots.reaches(&chunks).len(), 1, "one place a player");
-        // too soon, it stays; then it moves
-        shots.aim(SHOOTER, Some(there), AIM_INTERVAL_TICKS - 1, believed);
-        assert_eq!(shots.aim_of(SHOOTER), Some(chunk));
-        shots.aim(SHOOTER, Some(there), AIM_INTERVAL_TICKS, believed);
-        assert_ne!(shots.aim_of(SHOOTER), Some(chunk));
-        assert_eq!(shots.reaches(&chunks).len(), 1);
-        // a point that is no number changes nothing
-        shots.aim(SHOOTER, Some(Vec3::NAN), 10 * AIM_INTERVAL_TICKS, believed);
-        assert!(shots.aim_of(SHOOTER).is_some());
-        // nor one not believed, which is tried no sooner than a move
-        let moved = shots.aim_of(SHOOTER);
-        let mut tries = 0;
-        for tick in 11 * AIM_INTERVAL_TICKS..12 * AIM_INTERVAL_TICKS {
-            shots.aim(SHOOTER, Some(here), tick, |_| {
-                tries += 1;
-                false
-            });
-        }
-        assert_eq!((shots.aim_of(SHOOTER), tries), (moved, 1));
-        // closed, or its player gone, nothing is kept there
-        shots.aim(SHOOTER, None, 20 * AIM_INTERVAL_TICKS, believed);
-        assert_eq!(shots.aim_of(SHOOTER), None);
-        assert!(shots.reaches(&chunks).is_empty());
-        shots.aim(SHOOTER, Some(here), 0, believed);
-        shots.forget_absent(|_| false);
-        assert!(shots.reaches(&chunks).is_empty());
-    }
-
-    /// The input of `shooter` at `EYE` looking straight down at the floor, the gun in its
-    /// hand if `holding`, its scope looking at `at`.
-    fn scoping(holding: bool, at: Vec3) -> PlayerFrameInput {
-        PlayerFrameInput {
-            camera: Transform::from_translation(EYE)
-                .looking_to(Vec3::new(0.01, -1.0, 0.005), Vec3::Z),
-            hotbar_slot: if holding { GUN_SLOT } else { GUN_SLOT + 1 },
-            scope: Some(ScopeAim { at, pick: None }),
-            ..Default::default()
-        }
-    }
-
-    /// Where the scope of `shooter` looks once its `input` is taken by `aim_scope` under `rules`
-    /// with the portals `on`.
-    fn scoped(input: &PlayerFrameInput, rules: &WorldRules, on: bool) -> Option<IVec3> {
-        let chunks = floor(true);
-        let mut shots = FarShots::default();
-        let player = shooter(GameMode::Creative, ItemType::Generic);
-        let world = (input, EYE);
-        aim_scope(
-            &mut shots,
-            &chunks,
-            None,
-            &player,
-            world,
-            (0.0, 0),
-            rules,
-            on,
-        );
-        let aim = shots.aim_of(SHOOTER);
-        assert_eq!(
-            aim.is_some(),
-            !shots.wanted_chunks(chunks.globes()).is_empty()
-        );
-        aim
-    }
-
-    #[test]
-    fn a_scope_looks_only_with_the_gun_far_shots_allowed_and_where_the_aim_ends() {
-        let rules = WorldRules::default();
-        let end = shot_down(&floor(true), EYE, 9).end.unwrap().at();
-        let looked = scoped(&scoping(true, end), &rules, true);
-        assert_eq!(looked, Some(world_position_to_chunk_position(end)));
-        // without the gun, the portals off, or no far shot in the world: nothing is streamed
-        assert_eq!(scoped(&scoping(false, end), &rules, true), None);
-        assert_eq!(scoped(&scoping(true, end), &rules, false), None);
-        let near = WorldRules {
-            portal_gun_reach: far_rules::NETWORK_REACH,
-            ..rules
-        };
-        assert_eq!(scoped(&scoping(true, end), &near, true), None);
-        // far from where the aim ends, or from eyes elsewhere
-        let aside = end + Vec3::X * (AIM_SLACK + CHUNK_SIZE as f32);
-        assert_eq!(scoped(&scoping(true, aside), &rules, true), None);
-        let mut elsewhere = scoping(true, end);
-        elsewhere.camera.translation += Vec3::X * 50.0;
-        assert_eq!(scoped(&elsewhere, &rules, true), None);
-    }
-
-    #[test]
-    fn an_absurd_scope_aim_is_ignored_without_a_panic() {
-        let rules = WorldRules::default();
-        for at in [
-            Vec3::splat(1e30),
-            Vec3::splat(-1e30),
-            Vec3::new(i32::MAX as f32, 0.0, i32::MIN as f32),
-            Vec3::splat(f32::MAX),
-            Vec3::INFINITY,
-        ] {
-            assert_eq!(scoped(&scoping(true, at), &rules, true), None, "{at}");
-            let mut shots = FarShots::default();
-            shots.aim(SHOOTER, Some(at), 0, |_| true);
-            assert_eq!(shots.aim_of(SHOOTER), None, "{at}");
-            assert!(shots
-                .wanted_chunks(&shared::world::Globes::default())
-                .is_empty());
-        }
-    }
-
     #[test]
     fn a_far_shot_fired_too_soon_after_one_of_its_colour_is_refused_and_takes_no_charge() {
         let chunks = floor(true);
         let rules = WorldRules::default();
         let mut shots = FarShots::default();
         let mut gunner = shooter(GameMode::Survival, ItemType::Charged { charges: 4 });
-        assert!(fire_down(
-            &mut shots,
-            &chunks,
-            &mut gunner,
-            (None, 0),
-            &rules
-        ));
+        assert!(fire_down(&mut shots, &chunks, &mut gunner, 0, &rules));
         assert_eq!(charges_of(&gunner), 3);
         // spammed: none fires, none takes a charge, each is told
         for now in 1..INTERVAL {
-            assert!(!fire_down(
-                &mut shots,
-                &chunks,
-                &mut gunner,
-                (None, now),
-                &rules
-            ));
+            assert!(!fire_down(&mut shots, &chunks, &mut gunner, now, &rules));
         }
         assert_eq!(charges_of(&gunner), 3);
         assert_eq!(shots.fired.len(), 1);
@@ -1047,7 +686,7 @@ mod tests {
             &mut shots,
             &chunks,
             &mut gunner,
-            (None, INTERVAL),
+            INTERVAL,
             &rules
         ));
         assert_eq!(charges_of(&gunner), 2);
@@ -1074,13 +713,7 @@ mod tests {
         let mut chunks = floor(true);
         let mut shots = FarShots::default();
         let mut gunner = shooter(GameMode::Survival, ItemType::Charged { charges: 2 });
-        assert!(fire_down(
-            &mut shots,
-            &chunks,
-            &mut gunner,
-            (None, 0),
-            &rules
-        ));
+        assert!(fire_down(&mut shots, &chunks, &mut gunner, 0, &rules));
         let late = arrived(&shots) + portal_far::WAIT_TICKS * WORLD_TICK_RATIO;
         let mut empty = floor(false);
         shots.land(&mut empty, late, |_| true, |_, _| false);
@@ -1092,13 +725,7 @@ mod tests {
         assert_eq!(charges_of(&gunner), 2);
         // protected: its shooter's aim
         let mut shots = FarShots::default();
-        assert!(fire_down(
-            &mut shots,
-            &chunks,
-            &mut gunner,
-            (None, 0),
-            &rules
-        ));
+        assert!(fire_down(&mut shots, &chunks, &mut gunner, 0, &rules));
         let landed = arrived(&shots);
         shots.land(&mut chunks, landed, |_| true, |_, _| true);
         assert_eq!(refusals(&shots), [FarRefusal::Protected]);

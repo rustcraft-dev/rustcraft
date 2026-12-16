@@ -15,10 +15,6 @@ A portal is 2 blocks wide and 3 high, on a wall, a floor or a ceiling. Its 6 wal
 - **Far**: past 128 blocks the shot flies on, from 0.4 to 4 seconds by its length, to whatever you see: a mountain at the horizon, a planet in the sky, the Earth seen from a moon. Where it lands, a portal with no room on the face hit snaps to the nearest floor or wall within 8 blocks. The aimed block is outlined as far as the world is loaded around you.
 - A far shot that opens no portal says why over the hotbar: it burned in the sun, there was no room, the world there was not ready, the place is protected, or the gun had no charge.
 
-## The scope
-
-Hold the zoom key (C) with the gun in hand while aiming past its reach: a round viewfinder opens in the middle of the screen over where the shot would land, showing the true blocks there. It follows your aim once your aim rests. The block under its reticle is outlined, and a far shot fired then lands on that very face.
-
 ## Charges
 
 In survival, each far shot takes one charge of the gun; near shots are free, and in creative every shot is.

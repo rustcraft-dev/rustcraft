@@ -726,7 +726,7 @@ fn spread(samples: &mut [f64]) -> serde_json::Value {
 }
 
 /// Times `count` frames, each after `before` acted on the game: on the wall, on the GPU
-/// (`BENCH_GPU_TIMES`), and the runs of the scope's trace among them, as the game times them.
+/// (`BENCH_GPU_TIMES`).
 fn far_frames(
     h: &mut super::harness::Harness,
     count: usize,
@@ -739,7 +739,6 @@ fn far_frames(
     h.set_camera_targets(image);
     h.frames(20);
     GPU_FRAMES_MS.lock().unwrap().clear();
-    shared::perf::take_samples("client.portal_far.scope");
     crate::local_server::take_perf();
     let mut wall = Vec::new();
     for i in 0..count {
@@ -749,7 +748,6 @@ fn far_frames(
         wall.push(frame.elapsed().as_secs_f64() * 1e3);
     }
     let mut gpu: Vec<f64> = GPU_FRAMES_MS.lock().unwrap().drain(..).collect();
-    let mut traces = shared::perf::take_samples("client.portal_far.scope");
     let perf = crate::local_server::take_perf();
     let mut ticks: Vec<f64> = perf
         .fixed_ticks_ms
@@ -759,15 +757,14 @@ fn far_frames(
     serde_json::json!({
         "wall_ms": spread(&mut wall),
         "gpu_ms": spread(&mut gpu),
-        "scope_trace_ms": spread(&mut traces),
         "server_tick_ms": spread(&mut ticks),
         "server_chunks": perf.chunks_loaded,
     })
 }
 
-/// The far trace of the scope and the outline of the gun's aim, from the eye of the player's
-/// camera along `way`, timed as the client makes them (`portal::scope::aim_the_scope`,
-/// `outline_aimed_block`), and how long the path is.
+/// The far trace of a shot and the outline of the gun's aim, from the eye of the player's
+/// camera along `way`, timed as the client makes them (`portal::shot`, `outline_aimed_block`),
+/// and how long the path is.
 fn far_aim_costs(h: &mut super::harness::Harness, way: Vec3) -> serde_json::Value {
     use crate::camera::CameraController;
     use crate::world::rendering::climate::WorldBiomes;
@@ -775,7 +772,7 @@ fn far_aim_costs(h: &mut super::harness::Harness, way: Vec3) -> serde_json::Valu
     use crate::world::ClientWorldMap;
     use shared::world::portal_far;
 
-    super::portal_scope::look_along(h, way);
+    super::portal_far_shot::look_along(h, way);
     h.frames(5);
     let w = h.world_mut();
     let eye = w
@@ -839,9 +836,9 @@ fn far_aim_costs(h: &mut super::harness::Harness, way: Vec3) -> serde_json::Valu
 }
 
 /// What the portal gun past its near reach costs (`docs/rfcs/portal-far.md`), in the pack of
-/// Space at render distance 4: the scope's far trace and the outline of the far aim, timed alone
-/// for a steep, a grazing and a level aim over the Earth and one into the sky; the frames with
-/// the gun aimed far, the scope closed and open, its aim sweeping and still; and the frames
+/// Space at render distance 4: the far trace and the outline of the far aim, timed alone for a
+/// steep, a grazing and a level aim over the Earth and one into the sky; the frames with the gun
+/// aimed far, its aim sweeping and still; and the frames
 /// looking through a pair of portals in one world (on a planet) and from the same place into
 /// another (the Earth), against looking away. The GPU's times need it idle:
 ///
@@ -852,17 +849,15 @@ fn far_aim_costs(h: &mut super::harness::Harness, way: Vec3) -> serde_json::Valu
 #[test]
 #[ignore = "benchmark: run it in the play profile with --ignored"]
 fn bench_portal_far() {
-    use super::portal_scope::{look_along, zoom_key};
+    use super::portal_far_shot::look_along;
     use super::portal_worlds::{shoot_a_portal, space_world_with_the_gun, stand_over_the_ground};
     use super::space_living::local_player;
     use crate::camera::CameraController;
-    use crate::portal::scope::Scope;
     use crate::portal::PortalCamera;
     use crate::world::ClientWorldMap;
     use shared::world::PortalColor;
 
     shared::perf::set_enabled(true);
-    shared::perf::keep_samples("client.portal_far.scope");
     let mut results = serde_json::Map::new();
     let sweep = |h: &mut super::harness::Harness, i: usize| {
         let w = h.world_mut();
@@ -918,19 +913,9 @@ fn bench_portal_far() {
             results.insert(format!("plain_aim_{name}"), costs);
         }
         look_along(&mut h, grazing);
-        let closed = far_frames(&mut h, 600, sweep);
-        println!("BENCH_FAR plain frames scope closed_sweeping: {closed}");
-        results.insert("plain_scope_closed_sweeping".into(), closed);
-        let key = zoom_key(h.world());
-        h.key_down(key);
-        h.wait_until("the viewfinder", SERVER, |w| {
-            w.resource::<Scope>().view.is_some()
-        });
-        super::places::settle(&mut h);
-        let open = far_frames(&mut h, 600, sweep);
-        println!("BENCH_FAR plain frames scope open_sweeping: {open}");
-        results.insert("plain_scope_open_sweeping".into(), open);
-        h.key_up(key);
+        let sweeping = far_frames(&mut h, 600, sweep);
+        println!("BENCH_FAR plain frames aimed_sweeping: {sweeping}");
+        results.insert("plain_aimed_sweeping".into(), sweeping);
     }
 
     let mut h = space_world_with_the_gun("BenchFar");
@@ -955,29 +940,12 @@ fn bench_portal_far() {
     // The gun aimed far, grazing, the aim sweeping a little each frame and still
     look_along(&mut h, grazing);
     for (name, frames) in [
-        ("closed_sweeping", far_frames(&mut h, 600, sweep)),
-        ("closed_still", far_frames(&mut h, 600, still)),
+        ("sweeping", far_frames(&mut h, 600, sweep)),
+        ("still", far_frames(&mut h, 600, still)),
     ] {
-        println!("BENCH_FAR frames scope {name}: {frames}");
-        results.insert(format!("scope_{name}"), frames);
+        println!("BENCH_FAR frames aimed_{name}: {frames}");
+        results.insert(format!("aimed_{name}"), frames);
     }
-    let key = zoom_key(h.world());
-    h.key_down(key);
-    h.wait_until("the viewfinder", SERVER, |w| {
-        w.resource::<Scope>().view.is_some()
-    });
-    super::places::settle(&mut h);
-    for (name, frames) in [
-        ("open_sweeping", far_frames(&mut h, 600, sweep)),
-        ("open_still", far_frames(&mut h, 600, still)),
-    ] {
-        println!("BENCH_FAR frames scope {name}: {frames}");
-        results.insert(format!("scope_{name}"), frames);
-    }
-    h.key_up(key);
-    h.wait_until("the viewfinder closed", SERVER, |w| {
-        w.resource::<Scope>().view.is_none()
-    });
 
     // A far shot, grazing: traced by the server, flown, its chunks made, its portal opened
     look_along(&mut h, grazing);

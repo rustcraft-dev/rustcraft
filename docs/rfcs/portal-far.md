@@ -15,7 +15,7 @@ its own sky, and one walks through.
 |---|---|
 | D1 | No limit, in one's own world and from one world to another. |
 | D2 | A far shot flies, 0.4 to 4 s by its length; its geometry is frozen when it is fired. |
-| D3 | A scope (hold the zoom key with the gun) shows the true blocks at the aimed point; without it, a far shot snaps to the ground. |
+| D3 | A scope (hold the zoom key with the gun) shows the true blocks at the aimed point; without it, a far shot snaps to the ground. Built, then removed at the owner's word (§6). |
 | D4 | In survival, a far shot costs one charge, taken from the electricity network. |
 | D5 | Players, mobs and dropped items go through; vehicles do not. |
 | D6 | Refused into protected zones (spawn protection, another player's hearth, mini-games); each pack may cap the reach. |
@@ -72,7 +72,7 @@ and the end: a target cell and face (or a column to snap on), or a refusal (`Sun
   `clear-portals`), cancel the far shot of that colour flying; its charge is not given back. A
   shot refused at landing gives its charge back only when its chunks did not come in time
   (`Unloaded`): no room, a protected place and the sun are the shooter's aim.
-- The chunks the shots flying and the scopes need are asked for at each world tick on their own,
+- The chunks the shots flying need are asked for at each world tick on their own,
   kept, but not part of the players' reaches, which each shot would change: the server would
   list again the chunks of every player (80 ms of a tick at a render distance of 64).
 - Past the loaded chunks, the ground is sampled with steps as long as half the height over it,
@@ -115,21 +115,15 @@ balls, and the rain stays the player's world's. A view onto the round Earth colo
 the time of day of the place it looks at (`world::solar::hour_lag_of`, as the player's
 `LocalHour`); its sun stays turned by the world's clock.
 
-## 6. The scope (D3)
+## 6. The scope (D3), removed
 
-Holding the zoom key with the gun, aiming beyond 128 blocks, opens a viewfinder: a portal-like
-camera over the point the far trace ends on, looking down the ray, with the chunks around it
-streamed by the server (as around an approached twin), at most one per player, moved after the
-aim rests 0.3 s. Aiming in the viewfinder picks a cell and face of those chunks; the shot then
-carries it, and the server takes it if it lies within 24 blocks of its own trace's end.
+The scope was built (a round viewfinder over where the far aim ends, its chunks streamed by the
+server, a far shot landing on the face picked in it), then removed on 2026-12-16 at the owner's
+word: it looked bad and cost frames. Holding the zoom key with the gun is the plain zoom; a far
+shot lands where the server's own trace ends, snapped as in §2.
 
-As built: the server takes a place the scope looks at only from a player holding the gun, with the
-portals module on and far shots allowed by the world's reach, and, when it moves to another chunk
-(at most four times a second), only within 4 chunks of the end of its own trace along the aim. A
-face picked is taken only if it is the first face seen from where the scope's camera stands on
-the way of the server's trace (`ScopePick::in_sight`), and a portal snapped near the face hit only
-on a place the air in front of that face reaches: never inside a room shut all round, nor under a
-roof.
+A portal snapped near the face hit opens only where the air in front of that face reaches: never
+inside a room shut all round, nor under a roof.
 
 ## 7. Rules (D4, D6)
 
@@ -167,5 +161,5 @@ As built (L6, `world/portal_far/rules.rs`):
 | L2 | Far shot from one world to another (§2.2–2.4) | shoot the Earth from Rouille |
 | L3 | Crossing between worlds, zones kept (§4) | walk from Rouille to the Earth |
 | L4 | The view of the other world (§5) | see the Earth's night from Rouille's day |
-| L5 | The scope (§6) | aim to the block |
+| L5 | The scope (§6), removed | |
 | L6 | Rules, Codex, changelog (§7) | |

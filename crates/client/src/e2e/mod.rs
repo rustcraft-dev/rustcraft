@@ -66,7 +66,6 @@ mod places;
 mod plates;
 mod player_model;
 mod portal_far_shot;
-mod portal_scope;
 mod portal_seam;
 mod portal_worlds;
 mod portals;

@@ -1,13 +1,13 @@
 //! The portal gun without a limit, end to end (`docs/rfcs/portal-far.md`), on the owner's own
-//! example: standing on Rouille, the player shoots the Earth seen in its sky, through the scope;
-//! the shot flies, a portal opens on the Earth's ground, and the player walks through a portal on
-//! Rouille onto the Earth. `UI_SNAPSHOTS=1` keeps a picture of each step.
+//! example: standing on Rouille, the player shoots the Earth seen in its sky; the shot flies, a
+//! portal opens on the Earth's ground, and the player walks through a portal on Rouille onto the
+//! Earth. `UI_SNAPSHOTS=1` keeps a picture of each step.
 
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use shared::players::game_mode::GameMode;
 use shared::players::Player;
-use shared::world::portal_far::{FarRefusal, PICK_REACH, SNAP_REACH, WAIT_TICKS};
+use shared::world::portal_far::{FarRefusal, WAIT_TICKS};
 use shared::world::solar::{Frame, Solar};
 use shared::world::{PortalColor, SEA_LEVEL};
 use shared::{DAY_DURATION_IN_TICKS, REALTIME_TICK_SECS, TICKS_PER_SECOND, WORLD_TICK_RATIO};
@@ -16,7 +16,6 @@ use super::game::hold_click;
 use super::harness::{Harness, SERVER};
 use super::locator::Locator as L;
 use super::places::settle;
-use super::portal_scope::{close_the_scope, look_along, open_the_scope};
 use super::portal_worlds::{
     frame, look_through, shoot_a_portal, space_world_with_the_gun, stand_over_the_ground, PLATFORM,
 };
@@ -26,7 +25,6 @@ use crate::camera::CameraController;
 use crate::input::data::GameAction;
 use crate::network::buffered_client::PlayerTickInputsBuffer;
 use crate::portal::elsewhere::{Elsewhere, OtherViews};
-use crate::portal::scope::ScopeCamera;
 use crate::portal::shot::{refusal_key, Bolt, MAX_FLIGHT_TIME};
 use crate::portal::PortalCamera;
 use crate::state::{GameState, KeyMap};
@@ -35,6 +33,14 @@ use crate::ui::hud::hotbar::Hotbar;
 use crate::world::rendering::climate::WorldBiomes;
 use crate::world::solar::{Sight, SolarSight};
 use crate::world::ClientWorldMap;
+
+/// Turns the player's camera to look along `way`, a way of the map.
+pub(super) fn look_along(h: &mut Harness, way: Vec3) {
+    let w = h.world_mut();
+    let mut controller = w.query::<&mut CameraController>().single_mut(w).unwrap();
+    controller.angle_x = (-way.x).atan2(-way.z);
+    controller.angle_y = -way.y.clamp(-1.0, 1.0).asin();
+}
 
 /// How far from under the place aimed at on the Earth the player stands on Rouille, in radians
 /// of its ball: the Earth is then high in its sky, but not straight over the head, where the
@@ -239,10 +245,9 @@ fn seen_through(w: &World, color: PortalColor) -> Option<Frame> {
 
 /// The bugs caught: a far shot fired from a planet at the Earth in its sky meeting nothing,
 /// landing elsewhere than where it was aimed, opening at once instead of flying, or later than
-/// its flight and the wait for its chunks; the scope not opening over the Earth's ground; the
-/// portal pair not showing the Earth from the planet nor the planet from the Earth; and a player
-/// walking through it not coming out on the Earth, with its weight and its air, or snapped back;
-/// in survival, a gun never charged shooting far.
+/// its flight and the wait for its chunks; the portal pair not showing the Earth from the planet
+/// nor the planet from the Earth; and a player walking through it not coming out on the Earth,
+/// with its weight and its air, or snapped back; in survival, a gun never charged shooting far.
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn from_rouille_a_far_shot_at_the_earth_in_its_sky_opens_a_portal_to_walk_onto_it() {
@@ -315,27 +320,11 @@ fn from_rouille_a_far_shot_at_the_earth_in_its_sky_opens_a_portal_to_walk_onto_i
     settle(&mut h);
     h.snapshot("aim_at_the_earth_from_rouille");
 
-    // The scope: the viewfinder over the place aimed at on the Earth, under the crosshair's
-    // pixel, seeing the Earth. A block of the Earth's ball is hundreds of blocks of its land: the
-    // place aimed at is told to the pixel, not to the block
+    // A block of the Earth's ball is hundreds of blocks of its land: the place aimed at is told
+    // to the pixel, not to the block
     let pixel = pixel_angle(h.world_mut());
-    let at = open_the_scope(&mut h);
-    assert_eq!(solar.frame_of(at), Frame::Earth, "the viewfinder at {at}");
-    let off = angle_off(h.world(), way, (at, anchor)) / pixel;
-    assert!(
-        off < 1.0,
-        "the viewfinder at {at}, {off} pixels off the aim"
-    );
-    h.wait_until("the viewfinder seeing the Earth", SERVER, |w| {
-        let mut cameras = w
-            .try_query_filtered::<&Elsewhere, With<ScopeCamera>>()
-            .unwrap();
-        cameras.iter(w).next().is_some()
-    });
-    h.frames(30);
-    h.snapshot("scope_on_the_earth");
 
-    // Blue, through the scope: the bolt flies, longer than a near one
+    // Blue: the bolt flies, longer than a near one
     let before = tick(h.world());
     hold_click(&mut h, &L::marker::<Hotbar>(), MouseButton::Left, 1);
     let after = tick(h.world());
@@ -371,10 +360,6 @@ fn from_rouille_a_far_shot_at_the_earth_in_its_sky_opens_a_portal_to_walk_onto_i
         off < 1.0,
         "the portal at {landed}, {off} pixels off the aim"
     );
-    assert!(
-        landed.distance(at) < PICK_REACH + SNAP_REACH as f32 + 2.0,
-        "the portal at {landed}, the viewfinder at {at}"
-    );
     // after its flight, and no later than the wait for its chunks after
     assert!(
         opened + slack >= after + flight,
@@ -386,9 +371,6 @@ fn from_rouille_a_far_shot_at_the_earth_in_its_sky_opens_a_portal_to_walk_onto_i
         "opened {} ticks after the shot, for a flight of {flight} and a wait of {wait}",
         opened as i64 - before as i64
     );
-    h.frames(30);
-    h.snapshot("blue_portal_in_the_scope");
-    close_the_scope(&mut h);
 
     // Orange on a wall on Rouille: through it, the place on the Earth, under its own sky
     shoot_a_portal(&mut h, PortalColor::Orange);

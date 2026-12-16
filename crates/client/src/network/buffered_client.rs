@@ -140,7 +140,6 @@ impl CurrentFrameInputsExt for CurrentFrameInputs {
             deck_frame: None,
             next_frame: None,
             flight: None,
-            scope: None,
             consumed: Vec::new(),
             predicted_place_wait: None,
         };

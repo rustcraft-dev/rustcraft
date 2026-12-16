@@ -15,10 +15,6 @@ Un portail fait 2 blocs de large et 3 de haut, sur un mur, un sol ou un plafond.
 - **Lointain** : au-delà de 128 blocs, le tir file, de 0,4 à 4 secondes selon sa longueur, jusqu’à ce que tu vois : une montagne à l’horizon, une planète dans le ciel, la Terre vue d’une lune. Là où il tombe, un portail sans place sur la face touchée se range sur le sol ou le mur le plus proche, à 8 blocs au plus. Le bloc visé est souligné aussi loin que le monde est chargé autour de toi.
 - Un tir lointain qui n’ouvre aucun portail dit pourquoi au-dessus de la barre d’objets : il a brûlé dans le soleil, il n’y avait pas la place, le monde n’était pas prêt là-bas, le lieu est protégé, ou le pistolet n’avait pas de charge.
 
-## La lunette
-
-Garde la touche de zoom (C) enfoncée, le pistolet en main, en visant au-delà de sa portée : un viseur rond s’ouvre au milieu de l’écran sur l’endroit où le tir tomberait, et montre les vrais blocs de là-bas. Il suit ta visée une fois qu’elle se pose. Le bloc sous son réticule est souligné, et un tir lointain lancé alors tombe sur cette face même.
-
 ## Charges
 
 En survie, chaque tir lointain prend une charge du pistolet ; les tirs proches sont gratuits, et en créatif tous le sont.

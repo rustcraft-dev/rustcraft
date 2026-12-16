@@ -777,11 +777,11 @@ pub fn handle_player_inputs_system(
             });
             *complete = loader.ask_beyond(active, loaded, saved, chunks, asked);
         }
-        // the few chunks of the far shots and the scopes, asked for at once, past the limit of
+        // the few chunks of the far shots, asked for at once, past the limit of
         // the loader, as those next to the players are (`make_near_chunks`)
         if !far_reaches.is_empty() {
             let mut missing: Vec<IVec3> = far_shots
-                .wanted_chunks(chunks.globes())
+                .wanted_chunks()
                 .into_iter()
                 .filter(|c| !chunks.is_chunk_loaded(*c) && !loader.in_flight.contains(c))
                 .collect();
@@ -1109,24 +1109,12 @@ pub fn handle_player_inputs_system(
             }
             born.push(hatch(chunks, mob));
         }
-        // where its scope looks, whose chunks it is sent, while it is open
-        super::portal_far::aim_scope(
-            far_shots,
-            chunks,
-            Some(&terrain),
-            player,
-            (input, eyes),
-            (clock.0, now),
-            &rules,
-            portals,
-        );
         for shot in outcome
             .shots
             .iter()
             .filter(|shot| is_believable(shot, eyes))
         {
-            // a shot the near gun did not place goes on far, if it meets anything, onto the face
-            // its scope picked
+            // a shot the near gun did not place goes on far, if it meets anything
             if shot.far
                 && portals
                 && super::portal_far::fire_shot(
@@ -1134,7 +1122,7 @@ pub fn handle_player_inputs_system(
                     chunks,
                     Some(&terrain),
                     (player, input.hotbar_slot),
-                    (shot, input.scope.as_ref()),
+                    shot,
                     (clock.0, now),
                     &rules,
                 )

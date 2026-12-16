@@ -282,8 +282,7 @@ pub fn broadcast_world_state(
         let reach = ChunkReach::of_player(player, render_distance, chunks)
             .heading(world_map.headings.of(player.id))
             .wells(chunks.wells())
-            .bodies(chunks.bodies())
-            .aiming(world_map.far_shots.aim_of(player.id));
+            .bodies(chunks.bodies());
         let mobs_scope = shared::perf::scope("server.broadcast.mobs");
         let columns = columns.get_or_insert_with(|| MobColumns::of(&world_map.mobs));
         let news = mob_news(
@@ -2876,31 +2875,6 @@ mod tests {
         let (unloads, new_chunks) = walk_to(&chunks, 0, &mut sent);
         assert_eq!(far_xs(&unloads), around_twin());
         assert!(new_chunks.is_empty());
-    }
-
-    #[test]
-    fn the_chunks_where_a_scope_looks_are_sent_while_it_is_open_and_unloaded_once_it_closes() {
-        use crate::world::portal_far::FarShots;
-        use shared::world::SCOPE_RADIUS;
-        let chunks = chunks_between(-KEPT - 2, FAR_TWIN.x + SCOPE_RADIUS + 2);
-        let mut sent = SentChunks::default();
-        let mut shots = FarShots::default();
-        let reach = |shots: &FarShots| {
-            ChunkReach::new(IVec3::ZERO, RENDER_DISTANCE, chunks.portals()).aiming(shots.aim_of(1))
-        };
-        let around: Vec<i32> = (FAR_TWIN.x - SCOPE_RADIUS..=FAR_TWIN.x + SCOPE_RADIUS).collect();
-        // the scope opens, looking at a point of the chunk FAR_TWIN
-        let at = (FAR_TWIN * CHUNK_SIZE).as_vec3() + Vec3::splat(3.5);
-        shots.aim(1, Some(at), 0, |_| true);
-        let (_, _, new_chunks) = world_messages_around(&chunks, &[], &reach(&shots), &mut sent);
-        assert_eq!(far_xs(new_chunks.keys()), around);
-        // it closes: they go
-        shots.aim(1, None, 1, |_| true);
-        let (unloads, _, new_chunks) =
-            world_messages_around(&chunks, &[], &reach(&shots), &mut sent);
-        assert_eq!(far_xs(&unloads), around);
-        assert!(new_chunks.is_empty());
-        assert!(far_xs(&sent.chunks).is_empty());
     }
 
     #[test]

@@ -30,9 +30,6 @@ pub struct Approach {
     /// The chunks of the twins approached, kept `APPROACH_MARGIN` chunks past the widest
     /// approach.
     pub twins: Vec<IVec3>,
-    /// The chunk the scope of the portal gun looks at, as the server is told
-    /// (`scope::aim_the_scope`): the chunks around it come as around a twin.
-    pub scope: Option<IVec3>,
 }
 
 impl Default for Approach {
@@ -40,7 +37,6 @@ impl Default for Approach {
         Self {
             radius: PORTAL_APPROACH_RADIUS,
             twins: Vec::new(),
-            scope: None,
         }
     }
 }
@@ -59,9 +55,7 @@ impl Approach {
     /// approach.
     pub fn reach(&self, chunk: IVec3, distance: i32, world_map: &ClientWorldMap) -> ChunkReach {
         let blocks = &world_map.blocks;
-        ChunkReach::on(blocks.globes(), chunk, distance, blocks.portals())
-            .approaching(self.radius)
-            .aiming(self.scope)
+        ChunkReach::on(blocks.globes(), chunk, distance, blocks.portals()).approaching(self.radius)
     }
 
     /// The twins approached from `reach`: those approached now, and those approached before that

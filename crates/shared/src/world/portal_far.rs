@@ -24,7 +24,7 @@ use bevy::math::{DVec3, IVec2, IVec3, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::messages::PlayerId;
-use crate::world::raycast::{aabb_ray_hit, colliding_hit, MAX_ORIGIN_COORDINATE};
+use crate::world::raycast::{aabb_ray_hit, colliding_hit};
 use crate::world::solar::{Frame, Solar};
 use crate::world::{
     fit_portal, global_block_to_chunk_pos, BlockHitbox, Body, ChunkMap, FaceDirection,
@@ -191,107 +191,6 @@ impl FarTrace {
 pub fn flight_ticks(length: f32) -> u32 {
     let seconds = (SHORTEST_FLIGHT + length.max(0.0) / FLIGHT_PACE).min(LONGEST_FLIGHT);
     (seconds * TICKS_PER_SECOND as f32).ceil() as u32
-}
-
-/// How far from the end of the server's own trace the face picked in the scope may lie, in
-/// blocks, for the shot to land on it (`ScopePick`).
-pub const PICK_REACH: f32 = 24.0;
-/// How far back from where it looks the camera of the scope's viewfinder stands, in blocks: the
-/// faces picked are seen from there (`ScopePick::in_sight`).
-pub const SCOPE_BACK: f32 = 40.0;
-
-/// What the scope of the portal gun tells the server with each input while it is open
-/// (`docs/rfcs/portal-far.md`, section 6): where its viewfinder looks, around which the server
-/// sends the chunks, and the face aimed at in it, which a far shot of that input lands on.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
-pub struct ScopeAim {
-    /// The point of the map the viewfinder looks at: the end of a far trace.
-    pub at: Vec3,
-    pub pick: Option<ScopePick>,
-}
-
-/// The face of a block aimed at in the viewfinder of the scope, among the chunks around it.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
-pub struct ScopePick {
-    pub cell: IVec3,
-    pub face: FaceDirection,
-    /// Where the aim meets the face.
-    pub hit: Vec3,
-    /// The way of the aim there, in the map.
-    pub direction: Vec3,
-}
-
-impl ScopePick {
-    /// The end a far shot traced to `end` takes from this pick: its face, the point put on it,
-    /// if it is within `PICK_REACH` of `end`, at its one place on the round worlds of `globes`.
-    /// None for a pick that is not numbers or is farther.
-    pub fn end_near(&self, end: &FarEnd, globes: &Globes) -> Option<FarEnd> {
-        let direction = self.direction.try_normalize()?;
-        if !self.hit.is_finite() || !self.within_bounds() {
-            return None;
-        }
-        let low = self.cell.as_vec3();
-        let mut hit = self.hit.clamp(low, low + Vec3::ONE);
-        let normal = self.face.to_ivec3();
-        let axis = normal.abs().max_position();
-        hit[axis] = low[axis] + normal[axis].max(0) as f32;
-        let (cell, face, hit, direction) =
-            canonical(globes, (self.cell, self.face), hit, direction);
-        (globes.distance(end.at(), hit) <= PICK_REACH).then_some(FarEnd::Face {
-            cell,
-            face,
-            hit,
-            direction,
-        })
-    }
-
-    /// Whether its cell is within the bounds of the map (`MAX_ORIGIN_COORDINATE`).
-    fn within_bounds(&self) -> bool {
-        self.cell.abs().max_element() as f32 <= MAX_ORIGIN_COORDINATE
-    }
-
-    /// Whether this face is the first one seen from `camera`, the place of the scope's camera
-    /// on the way of the server's own trace (`SCOPE_BACK` before its end): it faces it, and
-    /// nothing but air lies between them. The viewfinder stands there or near: a pick it does
-    /// not see is one it could not, and would land a portal inside a room shut all round.
-    pub fn in_sight(&self, world: &ChunkMap, camera: Vec3) -> bool {
-        if !self.hit.is_finite() || !camera.is_finite() || !self.within_bounds() {
-            return false;
-        }
-        let low = self.cell.as_vec3();
-        let hit = self.hit.clamp(low, low + Vec3::ONE);
-        let off = hit - camera;
-        let (Some(way), long) = (off.try_normalize(), off.length()) else {
-            return false;
-        };
-        if long > SCOPE_BACK + PICK_REACH + 1.0 || self.face.to_ivec3().as_vec3().dot(way) >= 0.0 {
-            return false;
-        }
-        let solid = world
-            .get_block(self.cell)
-            .is_some_and(|block| !matches!(block.get_hitbox(), BlockHitbox::None));
-        // nothing on the way, up to a little before the face
-        solid && aimed(world, camera, way, (long - SIGHT_SLACK).max(0.0)).is_none()
-    }
-}
-
-/// How far before a face picked in the scope its sight is looked at, in blocks: the face is hit
-/// at its plane.
-const SIGHT_SLACK: f32 = 0.05;
-
-impl FarTrace {
-    /// This trace, ending on the face `pick` if it is near enough its end
-    /// (`ScopePick::end_near`), else as it was traced.
-    pub fn picked(mut self, pick: Option<&ScopePick>, globes: &Globes) -> Self {
-        let near = match (&self.end, pick) {
-            (Ok(end), Some(pick)) => pick.end_near(end, globes),
-            _ => None,
-        };
-        if let Some(near) = near {
-            self.end = Ok(near);
-        }
-        self
-    }
 }
 
 /// What a trace reads of the world.
