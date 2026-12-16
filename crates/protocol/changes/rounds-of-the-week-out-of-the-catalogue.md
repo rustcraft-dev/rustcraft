@@ -1,0 +1,1 @@
+`NetworkGameInfo` loses `rounds_week`, and the mod API's `game-info` its `rounds-week`: the Heartcrystal of the lobby no longer grows with the rounds of the week. A server of before reads the catalogue of a hub without it as 0.

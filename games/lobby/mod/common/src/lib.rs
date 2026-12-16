@@ -2,12 +2,12 @@
 //! island floating in the morning light over a sea of clouds, the Heart, and around it a ring of
 //! ten high islands (`ISLETS`), one per mode, each a district of its mode, an outer ring of eight
 //! more in the gaps between them farther out (`OUTER_RING`), the two gaps behind the spawn left
-//! open, and floating motes of land between and beyond them (`MOTES`). At the centre of the Heart grows the Heartcrystal,
-//! taller with the rounds of the week (`crystal_stage`), under its monument (`monument`): a crown
+//! open, and floating motes of land between and beyond them (`MOTES`). At the centre of the Heart stands the Heartcrystal
+//! (`crystal`), under its monument (`monument`): a crown
 //! of obelisks, three halos of light floating one over the other, and over them the Star of the
 //! Heart, a great gem of glass and light seen from every islet. The spawn faces it from the south,
 //! under the great halo. The Heart's meadows hold ten gates of the colours of the islets on the
-//! paths to their pads, the host of Game Night, the Hall of Records, the Workshop, the Fisher's Pontoon and the Trial Forge, two waterfalls
+//! paths to their pads, the Hall of Records, the Workshop, two waterfalls
 //! pouring off its edge, three great trees, and along its west cliffs La Voie du Vertige, a secret
 //! parkour with twelve embers to find (`embers`). Vines hang under every island.
 //!
@@ -1151,56 +1151,34 @@ pub fn fallen(feet: [f32; 3]) -> bool {
 /// A place of the Heart: its name is shown to the players near it, and over it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
-    /// The stand of the host of Game Night.
-    Night,
     HallOfRecords,
     Workshop,
-    FishersPontoon,
-    TrialForge,
 }
 
 impl Place {
-    pub const ALL: [Place; 5] = [
-        Place::Night,
-        Place::HallOfRecords,
-        Place::Workshop,
-        Place::FishersPontoon,
-        Place::TrialForge,
-    ];
+    pub const ALL: [Place; 2] = [Place::HallOfRecords, Place::Workshop];
 
     /// The key of the line shown near it, in `assets/lang/*.ron`.
     pub fn key(self) -> &'static str {
         match self {
-            Place::Night => "lobby.place.night",
             Place::HallOfRecords => "lobby.place.hall",
             Place::Workshop => "lobby.place.workshop",
-            Place::FishersPontoon => "lobby.place.fishing",
-            Place::TrialForge => "lobby.place.trial",
         }
     }
 
     /// The key of the label over it, in `assets/lang/*.ron`, and its subtitle's.
     pub fn label_key(self) -> (&'static str, &'static str) {
         match self {
-            Place::Night => ("lobby.label.night", "lobby.label.night_hint"),
             Place::HallOfRecords => ("lobby.label.hall", "lobby.label.hall_hint"),
             Place::Workshop => ("lobby.label.workshop", "lobby.label.workshop_hint"),
-            Place::FishersPontoon => ("lobby.label.fishing", "lobby.label.soon"),
-            Place::TrialForge => ("lobby.label.trial", "lobby.label.soon"),
         }
     }
 
     /// The cell at its centre, and how far from it on x and z it is near.
     fn centre(self) -> ((i32, i32), i32) {
         match self {
-            Place::Night => (
-                (NIGHT_HOST[0].floor() as i32, NIGHT_HOST[2].floor() as i32),
-                2,
-            ),
             Place::HallOfRecords => (HALL, 7),
             Place::Workshop => (WORKSHOP, 4),
-            Place::FishersPontoon => (pontoon_end(), 3),
-            Place::TrialForge => (TRIAL, 4),
         }
     }
 
@@ -1209,9 +1187,7 @@ impl Place {
         let ((x, z), _) = self.centre();
         let h = match self {
             Place::HallOfRecords => 9.5,
-            // just over its crystal: higher, it hid the title of Skyblock seen from the spawn
-            Place::TrialForge => 9.5,
-            _ => 5.5,
+            Place::Workshop => 5.5,
         };
         [x as f32 + 0.5, (SURFACE_Y + 1) as f32 + h, z as f32 + 0.5]
     }
@@ -1229,10 +1205,6 @@ pub fn place_near(feet: [f32; 3]) -> Option<Place> {
     })
 }
 
-/// Where the feet of the host of Game Night stand, south-west of the crystal, on her stage.
-pub const NIGHT_HOST: [f32; 3] = [-5.5, (SURFACE_Y + 1) as f32, 19.5];
-/// The kind of mob of the host of Game Night.
-pub const NIGHT_HOST_KIND: &str = "librarian";
 /// Where the feet of the Artisan stand, the host of the Workshop: behind its counter, beside the
 /// mannequin.
 pub const WORKSHOP_HOST: [f32; 3] = [
@@ -1242,30 +1214,11 @@ pub const WORKSHOP_HOST: [f32; 3] = [
 ];
 /// The kind of mob of the Artisan.
 pub const WORKSHOP_HOST_KIND: &str = "shepherd";
-/// Where the feet of the Archivist stand, the host of the Hall of Records, who opens the Carnet
-/// des rivalités: at the east end of the aisle, by its entrance.
-pub const HALL_HOST: [f32; 3] = [
-    (HALL.0 + 5) as f32 + 0.5,
-    (SURFACE_Y + 1) as f32,
-    HALL.1 as f32 + 0.5,
-];
-/// The kind of mob of the Archivist.
-pub const HALL_HOST_KIND: &str = "librarian";
-
-/// What a plinth of the Hall of Records shows: the record of a game, or the last crowned of a
-/// Game Night.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HallSlot {
-    Record(&'static str),
-    Crown,
-}
 
 /// The columns of the plinths of the records, from the Hall's centre: those of the front rows
 /// (`z = ±2`), and those of the back rows (`z = ±3`), between them, a block higher.
 const HALL_FRONT_XS: [i32; 5] = [-4, -2, 0, 2, 4];
 const HALL_BACK_XS: [i32; 4] = [-3, -1, 1, 3];
-/// The column of the plinth of the crowned, on the aisle (`z = 0`).
-const HALL_CROWN: i32 = -5;
 
 /// The cells of the plinths of the records, `(x, z)` from the Hall's centre, and their height:
 /// the front rows, the north one first, from the west, then the back rows.
@@ -1280,10 +1233,10 @@ fn hall_record_cells() -> impl Iterator<Item = (i32, i32, i32)> {
 }
 
 /// The plinths of the Hall: where the feet of each statue stand, the way it looks (in degrees,
-/// 0 toward -z, 90 toward -x, 180 toward +z), and what it shows. The records of the inner ring's
-/// games stand on the front rows of the Hall, those of the outer ring's on the back rows, over
-/// the shoulders of the first; the crowned at the west end of the aisle.
-pub fn hall_plinths() -> Vec<([f32; 3], f32, HallSlot)> {
+/// 0 toward -z, 90 toward -x, 180 toward +z), and the game whose record it shows. The records of
+/// the inner ring's games stand on the front rows of the Hall, those of the outer ring's on the
+/// back rows, over the shoulders of the first.
+pub fn hall_plinths() -> Vec<([f32; 3], f32, &'static str)> {
     let feet = |x: i32, z: i32, height: i32| {
         [
             (HALL.0 + x) as f32 + 0.5,
@@ -1291,30 +1244,21 @@ pub fn hall_plinths() -> Vec<([f32; 3], f32, HallSlot)> {
             (HALL.1 + z) as f32 + 0.5,
         ]
     };
-    let mut plinths: Vec<_> = ISLETS
+    ISLETS
         .iter()
         .zip(hall_record_cells())
         .map(|(islet, (x, z, height))| {
             // the north rows look south to the aisle, the south rows north
             let yaw = if z < 0 { 180.0 } else { 0.0 };
-            (feet(x, z, height), yaw, HallSlot::Record(islet.game))
+            (feet(x, z, height), yaw, islet.game)
         })
-        .collect();
-    // the crowned looks east, down the aisle
-    plinths.push((feet(HALL_CROWN, 0, 1), 270.0, HallSlot::Crown));
-    plinths
+        .collect()
 }
 
-/// The centres of the Hall of Records (west, its aisle along the way out), of the Workshop
-/// (east) and of the Trial Forge (north-east), on the Heart: each between two paths to the
-/// islets.
+/// The centres of the Hall of Records (west, its aisle along the way out) and of the Workshop
+/// (east), on the Heart: each between two paths to the islets.
 const HALL: (i32, i32) = (-26, 0);
 const WORKSHOP: (i32, i32) = (21, 0);
-const TRIAL: (i32, i32) = (15, -11);
-/// The angle of the Fisher's Pontoon, out over the north-east edge, and how far its platform is
-/// from the centre.
-const PONTOON_ANGLE: f32 = 288.0;
-const PONTOON_END: f32 = 39.0;
 /// The great trees of the Heart: the cells of the west-north corner of their trunks.
 const TREES: [(i32, i32); 3] = [(-8, -22), (-20, -15), (-23, 16)];
 /// The ponds whose streams pour off the edge, by their angle and their distance from the centre.
@@ -1323,90 +1267,48 @@ const PONDS: [(f32, f32); 2] = [(72.0, 25.0), (324.0, 26.0)];
 const FALL_HALF: f32 = 1.6;
 const POND: f32 = 2.6;
 
-fn pontoon_end() -> (i32, i32) {
-    let angle = PONTOON_ANGLE.to_radians();
-    (
-        (PONTOON_END * angle.cos()).round() as i32,
-        (PONTOON_END * angle.sin()).round() as i32,
-    )
-}
+/// The height of the Heartcrystal over the floor of its basin, and its width at the base.
+const CRYSTAL_HEIGHT: i32 = 16;
+const CRYSTAL_WIDTH: f32 = 2.7;
 
-/// The stages of the Heartcrystal: the rounds of the week from which each shows, its height and
-/// its width at the base.
-pub const CRYSTAL_STAGES: [u32; 5] = [0, 1, 10, 30, 80];
-const CRYSTAL_HEIGHT: [i32; 5] = [9, 12, 16, 20, 25];
-const CRYSTAL_WIDTH: [f32; 5] = [2.0, 2.3, 2.7, 3.0, 3.3];
-
-/// The stage of the crystal for `rounds` rounds played this week.
-pub fn crystal_stage(rounds: u32) -> usize {
-    CRYSTAL_STAGES
-        .iter()
-        .rposition(|&from| rounds >= from)
-        .unwrap_or(0)
-}
-
-/// The cells the crystal of any stage may take, over the basin: what a change of stage lays
-/// again, each with what the new stage puts there (`Cell::Keep` for air).
-pub fn crystal_cells(stage: usize) -> Vec<([i32; 3], Cell)> {
-    let top = SURFACE_Y + CRYSTAL_HEIGHT[CRYSTAL_HEIGHT.len() - 1];
-    let mut cells = Vec::new();
-    for x in -4..4 {
-        for z in -4..4 {
-            if !in_basin(x, z) {
-                continue;
-            }
-            for y in SURFACE_Y + 1..=top {
-                cells.push(([x, y, z], crystal(stage, x, y, z).unwrap_or(Cell::Keep)));
-            }
-        }
-    }
-    cells
-}
-
-/// Where the label of the crystal goes over the crystal of `stage`.
-pub fn crystal_label_at(stage: usize) -> [f32; 3] {
-    let stage = stage.min(CRYSTAL_HEIGHT.len() - 1);
-    [
-        0.5,
-        (SURFACE_Y + 1 + CRYSTAL_HEIGHT[stage]) as f32 + 2.5,
-        0.5,
-    ]
+/// Where the label of the crystal goes, over its tip.
+pub fn crystal_label_at() -> [f32; 3] {
+    [0.5, (SURFACE_Y + 1 + CRYSTAL_HEIGHT) as f32 + 2.5, 0.5]
 }
 
 /// Whether the column `(x, z)` is in the basin of the crystal.
+#[cfg(test)]
 fn in_basin(x: i32, z: i32) -> bool {
     let (fx, fz) = (x as f32 + 0.5, z as f32 + 0.5);
     fx * fx + fz * fz <= BASIN * BASIN
 }
 
-/// Whether the cell `(x, h, z)`, `h` over the basin's floor, is in the crystal of `stage`.
-fn in_crystal(stage: usize, x: i32, h: i32, z: i32) -> bool {
-    let height = CRYSTAL_HEIGHT[stage];
+/// Whether the cell `(x, h, z)`, `h` over the basin's floor, is in the crystal.
+fn in_crystal(x: i32, h: i32, z: i32) -> bool {
+    let height = CRYSTAL_HEIGHT;
     if h < 0 || h >= height {
         return false;
     }
     let t = h as f32 / height as f32;
     // a facet juts out here and there, by the hash of the column
     let facet = if t > 0.3 {
-        (hash(x, z, 31 + stage as u32) % 3) as f32 * 0.25 - 0.25
+        (hash(x, z, 33) % 3) as f32 * 0.25 - 0.25
     } else {
         0.0
     };
-    let radius = (CRYSTAL_WIDTH[stage] * (1.0 - t).powf(0.75) + facet).min(BASIN - 0.3);
+    let radius = (CRYSTAL_WIDTH * (1.0 - t).powf(0.75) + facet).min(BASIN - 0.3);
     let (fx, fz) = (x as f32 + 0.5, z as f32 + 0.5);
     (fx * fx + fz * fz).sqrt() <= radius
 }
 
-/// What the crystal of `stage` puts at `(x, y, z)`, if anything: a core of glowcrystal under a
-/// shell of ice, turning to snow towards its tip, studded with light.
-pub fn crystal(stage: usize, x: i32, y: i32, z: i32) -> Option<Cell> {
-    let stage = stage.min(CRYSTAL_HEIGHT.len() - 1);
+/// What the crystal puts at `(x, y, z)`, if anything: a core of glowcrystal under a shell of
+/// ice, turning to snow towards its tip, studded with light.
+fn crystal(x: i32, y: i32, z: i32) -> Option<Cell> {
     let h = y - SURFACE_Y - 1;
-    if !in_crystal(stage, x, h, z) {
+    if !in_crystal(x, h, z) {
         return None;
     }
-    let inside =
-        |dx: i32, dh: i32, dz: i32| (h + dh < 0) || in_crystal(stage, x + dx, h + dh, z + dz);
+    let inside = |dx: i32, dh: i32, dz: i32| (h + dh < 0) || in_crystal(x + dx, h + dh, z + dz);
     let closed = inside(1, 0, 0)
         && inside(-1, 0, 0)
         && inside(0, 0, 1)
@@ -1414,7 +1316,7 @@ pub fn crystal(stage: usize, x: i32, y: i32, z: i32) -> Option<Cell> {
         && inside(0, 1, 0);
     Some(if closed || hash(x * 7 + h, z, 5).is_multiple_of(9) {
         Cell::Glowcrystal
-    } else if (h as f32) < CRYSTAL_HEIGHT[stage] as f32 * 0.7 {
+    } else if (h as f32) < CRYSTAL_HEIGHT as f32 * 0.7 {
         Cell::Ice
     } else {
         Cell::Snow
@@ -1805,7 +1707,7 @@ impl Column {
             None
         };
         let flights = if area == Area::Void && distance > edge + 8.0 && mote.is_none() {
-            // nothing stands in the void but the ledges, the pontoon, the falls and the motes
+            // nothing stands in the void but the ledges, the falls and the motes
             Vec::new()
         } else {
             flights()
@@ -1972,34 +1874,21 @@ impl Column {
                 };
             }
         }
-        let (along, across) = ray(PONTOON_ANGLE.to_radians(), x, z);
-        if along > PLAZA_RING && across.abs() <= 1.1 {
-            return Cell::Planks;
-        }
-        let paved = [(HALL, 6, 4), (WORKSHOP, 3, 3), (TRIAL, 4, 1)]
+        let paved = [(HALL, 6, 4), (WORKSHOP, 3, 3)]
             .iter()
             .any(|&((cx, cz), rx, rz)| (x - cx).abs() <= rx && (z - cz).abs() <= rz);
         if paved {
             return Cell::PolishedLimestone;
         }
-        let (nx, nz) = (NIGHT_HOST[0].floor() as i32, NIGHT_HOST[2].floor() as i32);
-        if (x - nx).abs() <= 2 && (z - nz).abs() <= 2 {
-            return if (x - nx).abs() == 2 || (z - nz).abs() == 2 {
-                Cell::Concrete(YELLOW)
-            } else {
-                Cell::PolishedLimestone
-            };
-        }
         meadow(x, z)
     }
 
     /// What stands on the Heart, `h` over its top: the crystal and its rim, the lantern posts of
-    /// the plaza and of the paths, the trees, the stand of the host of Game Night, the Hall of
-    /// Records, the Workshop and the Trial Forge.
+    /// the plaza and of the paths, the trees, the Hall of Records and the Workshop.
     fn heart_building(&self, h: i32) -> Option<Cell> {
         let (x, z) = (self.x, self.z);
         let y = SURFACE_Y + h;
-        if let Some(cell) = crystal(0, x, y, z) {
+        if let Some(cell) = crystal(x, y, z) {
             return Some(cell);
         }
         // the basin's rim, with a crystal at each quarter
@@ -2038,23 +1927,15 @@ impl Column {
                 return post_cell(h, islet.colour);
             }
         }
-        // the host of Game Night stands between two posts of gold lanterns
-        let (hx, hz) = (NIGHT_HOST[0].floor() as i32, NIGHT_HOST[2].floor() as i32);
-        if z == hz - 1 && (x == hx - 2 || x == hx + 2) {
-            return post_cell(h, YELLOW);
-        }
         for (tx, tz) in TREES {
             if let Some(cell) = tree(x - tx, h, z - tz) {
                 return Some(cell);
             }
         }
-        hall(x - HALL.0, h, z - HALL.1)
-            .or_else(|| workshop(x - WORKSHOP.0, h, z - WORKSHOP.1))
-            .or_else(|| trial_forge(x - TRIAL.0, h, z - TRIAL.1))
+        hall(x - HALL.0, h, z - HALL.1).or_else(|| workshop(x - WORKSHOP.0, h, z - WORKSHOP.1))
     }
 
-    /// Off the islands: the great trees' crowns over the edge, the Fisher's Pontoon, and the
-    /// falls of the streams.
+    /// Off the islands: the great trees' crowns over the edge, and the falls of the streams.
     fn void_cell(&self, y: i32) -> Cell {
         let h = y - SURFACE_Y;
         if self.distance < self.edge + 6.0 && h > 0 && !self.in_flight(y) {
@@ -2063,9 +1944,6 @@ impl Column {
                     return cell;
                 }
             }
-        }
-        if let Some(cell) = self.pontoon_cell(h) {
-            return cell;
         }
         for (degrees, _) in PONDS {
             let (along, across) = ray(degrees.to_radians(), self.x, self.z);
@@ -2168,26 +2046,6 @@ impl Column {
             return Some(Cell::Limestone);
         }
         Some(underside(self.x, y, self.z, top, bottom, rim))
-    }
-
-    /// The Fisher's Pontoon: a deck of planks from the Heart out over the edge, to a platform with
-    /// lanterns, where the fishing will be.
-    fn pontoon_cell(&self, h: i32) -> Option<Cell> {
-        let (along, across) = ray(PONTOON_ANGLE.to_radians(), self.x, self.z);
-        let platform =
-            (PONTOON_END - 2.5..=PONTOON_END + 2.5).contains(&along) && across.abs() <= 2.6;
-        let walk = (PLAZA_RING..PONTOON_END).contains(&along) && across.abs() <= 1.1;
-        if !(platform || walk) {
-            return None;
-        }
-        let corner = platform && along > PONTOON_END + 1.5 && across.abs() > 1.6;
-        match h {
-            0 => Some(Cell::Planks),
-            -1 if platform || (along.floor() as i32).rem_euclid(4) == 0 => Some(Cell::Log),
-            1 | 2 if corner => Some(Cell::Fence),
-            3 if corner => Some(Cell::ColouredLantern(YELLOW)),
-            _ => None,
-        }
     }
 
     /// An islet of the ring.
@@ -2466,8 +2324,8 @@ fn hanging_vine(x: i32, y: i32, z: i32, bottom: i32) -> Option<Cell> {
 }
 
 /// The Hall of Records, `(x, z)` from its centre: a temple of white stone, its columns under a
-/// roof of glass framed in gold, the plinths of the records in two rows facing the aisle, and the
-/// plinth of gold of the crowned at its west end; the server stands the statues on them
+/// roof of glass framed in gold, and the plinths of the records in two rows facing the aisle; the
+/// server stands the statues on them
 /// (`network::set_hall`).
 fn hall(x: i32, h: i32, z: i32) -> Option<Cell> {
     if x.abs() > 6 || z.abs() > 4 {
@@ -2494,9 +2352,6 @@ fn hall(x: i32, h: i32, z: i32) -> Option<Cell> {
     if hall_record_cells().any(|(px, pz, height)| (px, pz) == (x, z) && h <= height) {
         return Some(Cell::ChiseledLimestone);
     }
-    if h == 1 && (x, z) == (HALL_CROWN, 0) {
-        return Some(Cell::Gold);
-    }
     None
 }
 
@@ -2513,22 +2368,6 @@ fn workshop(x: i32, h: i32, z: i32) -> Option<Cell> {
         4 => Some(Cell::Wool(if (z + 2) % 2 == 0 { ORANGE } else { WHITE })),
         1 | 2 if x == 1 && z == 1 => Some(Cell::Wool(LIGHT_BLUE)),
         3 if x == 1 && z == 1 => Some(Cell::Wool(WHITE)),
-        _ => None,
-    }
-}
-
-/// The Trial Forge, `(x, z)` from its centre: an arch of white stone sealed with glass, the
-/// portal of the experimental modes to come.
-fn trial_forge(x: i32, h: i32, z: i32) -> Option<Cell> {
-    if z != 0 || x.abs() > 3 {
-        return None;
-    }
-    match (x.abs(), h) {
-        (3, 1..=7) => Some(Cell::PolishedLimestone),
-        (2, 1..=5) | (0..=2, 6) => Some(Cell::Concrete(PURPLE)),
-        (0..=1, 1..=5) => Some(Cell::StainedGlass(PURPLE)),
-        (0..=3, 7) => Some(Cell::ChiseledLimestone),
-        (0, 8) => Some(Cell::Glowcrystal),
         _ => None,
     }
 }
@@ -3369,38 +3208,22 @@ mod tests {
     }
 
     #[test]
-    fn the_crystal_grows_with_the_rounds_within_its_basin() {
-        assert_eq!(
-            [0, 1, 9, 10, 29, 30, 79, 80, 1000].map(crystal_stage),
-            [0, 1, 1, 2, 2, 3, 3, 4, 4]
-        );
-        let mut sizes = Vec::new();
-        for stage in 0..CRYSTAL_STAGES.len() {
-            let laid = crystal_cells(stage);
-            let mut size = 0;
-            for x in -6..6 {
-                for z in -6..6 {
-                    for y in SURFACE_Y - 1..SURFACE_Y + 30 {
-                        let Some(found) = crystal(stage, x, y, z) else {
-                            continue;
-                        };
-                        assert!(laid.contains(&([x, y, z], found)), "stage {stage}");
-                        assert!(in_basin(x, z), "({x}, {z})");
-                        size += 1;
-                    }
+    fn the_crystal_stands_within_its_basin_under_its_label() {
+        let mut top = None;
+        for x in -6..6 {
+            for z in -6..6 {
+                for y in SURFACE_Y - 1..SURFACE_Y + 40 {
+                    let Some(found) = crystal(x, y, z) else {
+                        continue;
+                    };
+                    assert!(in_basin(x, z), "({x}, {z})");
+                    assert_eq!(cell(x, y, z), found, "laid by the worldgen");
+                    top = top.max(Some(y));
                 }
             }
-            sizes.push(size);
         }
-        // a stage's cells clear the others' and leave the rim
-        for ([x, y, z], _) in crystal_cells(0) {
-            assert!(matches!(
-                cell(x, y, z),
-                Cell::Keep | Cell::Glowcrystal | Cell::Ice | Cell::Snow
-            ));
-        }
-        assert!(sizes.windows(2).all(|pair| pair[0] < pair[1]), "{sizes:?}");
-        assert!(crystal_label_at(4)[1] > (SURFACE_Y + 23) as f32);
+        let top = top.expect("a crystal");
+        assert!(crystal_label_at()[1] > (top + 1) as f32, "the label over its tip");
     }
 
     #[test]
@@ -3446,10 +3269,7 @@ mod tests {
         // every mode has its plinth in the Hall
         let plinths: HashSet<&str> = hall_plinths()
             .into_iter()
-            .filter_map(|(_, _, slot)| match slot {
-                HallSlot::Record(game) => Some(game),
-                HallSlot::Crown => None,
-            })
+            .map(|(_, _, game)| game)
             .collect();
         for islet in ISLETS {
             assert!(plinths.contains(islet.game), "{}", islet.game);
@@ -3560,13 +3380,10 @@ mod tests {
         }
         let (x, y, z) = feet_cell(ecole_door());
         assert!(reached.contains(&(x, y, z)), "the door of the École");
-        for [hx, hy, hz] in [NIGHT_HOST, WORKSHOP_HOST, HALL_HOST] {
-            let at = (hx.floor() as i32, hy as i32, hz.floor() as i32);
-            assert!(reached.contains(&at), "{at:?}");
-        }
+        let [hx, hy, hz] = WORKSHOP_HOST;
+        let at = (hx.floor() as i32, hy as i32, hz.floor() as i32);
+        assert!(reached.contains(&at), "{at:?}");
         assert_eq!(place_near(WORKSHOP_HOST), Some(Place::Workshop));
-        assert_eq!(place_near(HALL_HOST), Some(Place::HallOfRecords));
-        assert_eq!(place_near(NIGHT_HOST), Some(Place::Night));
     }
 
     #[test]
@@ -3899,14 +3716,10 @@ mod tests {
         assert_eq!(place_near(SPAWN), None);
         // the Hall of Records has a plinth under each statue, nothing over it
         let plinths = hall_plinths();
-        assert_eq!(plinths.len(), ISLETS.len() + 1);
-        for (feet, _, slot) in plinths {
+        assert_eq!(plinths.len(), ISLETS.len());
+        for (feet, _, game) in plinths {
             let (x, y, z) = feet_cell(feet);
-            let plinth = match slot {
-                HallSlot::Record(_) => Cell::ChiseledLimestone,
-                HallSlot::Crown => Cell::Gold,
-            };
-            assert_eq!(cell(x, y - 1, z), plinth, "{slot:?}");
+            assert_eq!(cell(x, y - 1, z), Cell::ChiseledLimestone, "{game}");
             assert_eq!((cell(x, y, z), cell(x, y + 1, z)), (Cell::Keep, Cell::Keep));
         }
     }
@@ -3929,8 +3742,8 @@ mod tests {
     }
 
     #[test]
-    fn the_star_floats_over_the_tallest_crystal_and_under_it_the_spawn_is_open() {
-        let tallest = SURFACE_Y + CRYSTAL_HEIGHT[CRYSTAL_HEIGHT.len() - 1];
+    fn the_star_floats_over_the_crystal_and_under_it_the_spawn_is_open() {
+        let tallest = SURFACE_Y + CRYSTAL_HEIGHT;
         let mut star = 0;
         for x in -8..8 {
             for z in -8..8 {
@@ -4024,11 +3837,6 @@ mod tests {
                 for y in y0..=y1 {
                     names.extend(column.cell(y).name());
                 }
-            }
-        }
-        for stage in 0..CRYSTAL_STAGES.len() {
-            for (_, cell) in crystal_cells(stage) {
-                names.extend(cell.name());
             }
         }
         let content = std::fs::read_dir("../../../../assets/content/rustcraft")

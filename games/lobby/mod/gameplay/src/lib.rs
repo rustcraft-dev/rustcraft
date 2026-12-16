@@ -6,11 +6,10 @@
 //! A player who walks into the frame of an islet's portal, or types `/play <game>`, is queued
 //! for that game (`network::queue`), once at a time: the hub's answer (`queue_result`) tells it
 //! how it went, and a placed player is sent by the host. The host of each islet, a villager,
-//! shows the card of its mode on a right click (`use_mob`); the host of Game Night starts one for
-//! the group of whoever talks to it (`network::start_night`); the Artisan of the Workshop opens its
+//! shows the card of its mode on a right click (`use_mob`); the Artisan of the Workshop opens its
 //! screen, its cosmetics to try
-//! and buy (`network::open_screen`), and the Archivist of the Hall of Records the Carnet des
-//! rivalités of the profile; the statues of the Hall stand on its plinths (`network::set_hall`).
+//! and buy (`network::open_screen`); the statues of the Hall of Records stand on its plinths
+//! (`network::set_hall`).
 //! The lobby knows its hosts by their mob, pins each where it stands, so that it never walks off
 //! nor is pushed and only turns to the players near (`mobs::pin`), and marks each as something
 //! to use (`scenery::set_mob_interactable`).
@@ -20,9 +19,7 @@
 //! off it and on the landing one that came down elsewhere, and a fall during or just after a
 //! flight puts back on its landing rather than at the spawn (`common::Pad::steer`). The
 //! twelve embers of La Voie du Vertige, the parkour round the cliffs of the Heart, are kept per
-//! account while the lobby runs. The Heartcrystal grows with the rounds of the week, all games
-//! together, from the catalogue (`network::games`); `/crystal <stage>` shows a stage, for an
-//! operator. A player who falls into the clouds comes back to the spawn. The side panel shows each
+//! account while the lobby runs. A player who falls into the clouds comes back to the spawn. The side panel shows each
 //! player its shards, wins and embers, and the games with their players.
 //!
 //! Over the world float the titles of the islets with their players, the names of the places,
@@ -43,13 +40,12 @@ use rustcraft_modapi::network::{self, QueueOutcome};
 use rustcraft_modapi::prelude::*;
 use rustcraft_modapi::scenery::{FilmStyle, Label, PortalFilm};
 
-/// The ticks between two asks of the catalogue, for the players of each game and the rounds of
-/// the week (10 s).
+/// The ticks between two asks of the catalogue, for the players of each game (10 s).
 const GAMES_TICKS: u64 = 200;
 /// The ticks after which the name of the place a player is near is shown again (the action bar
 /// fades after 3 s).
 const HINT_TICKS: u64 = 50;
-/// The ticks between two checks of the hosts, and of the crystal where it could not be laid.
+/// The ticks between two checks of the hosts.
 const CARE_TICKS: u64 = 40;
 /// The ticks a card of a mode stays, and how far from its host a player may walk before it goes.
 const CARD_TICKS: u64 = 240;
@@ -67,9 +63,8 @@ const HOST_REACH: f32 = 0.5;
 /// The title of the side panel.
 const SIDEBAR_TITLE: &str = "home.official";
 /// The usage of `/play` in its answers: the games are listed in the side panel, over the islets
-/// and by the chat (`play_choices`). And that of `/crystal`.
+/// and by the chat (`play_choices`).
 const PLAY_USAGE: &str = "/play <game>";
-const CRYSTAL_USAGE: &str = "/crystal <0-4|auto>";
 /// The pads `dress` dresses a tick, two messages each, well under the host's quota of a tick.
 const PADS_DRESSED_PER_TICK: usize = 24;
 
@@ -182,12 +177,6 @@ pub struct Lobby {
     visitors: BTreeMap<PlayerId, Visitor>,
     /// The players of each game now, by its id, from the last catalogue.
     players: BTreeMap<String, u32>,
-    /// The rounds of the week, all games together, from the last catalogue.
-    rounds_week: Option<u32>,
-    /// The stage of the crystal `/crystal` holds, over that of the rounds.
-    forced: Option<usize>,
-    /// The stage of the crystal laid in the world, once it is.
-    laid: Option<usize>,
     /// The embers found by each account (or `#<player>` for a player with none), a bit each.
     embers: BTreeMap<String, u16>,
     /// The mob of each host, by its index in `hosts()`, once spawned (`kept`).
@@ -373,12 +362,8 @@ fn fly(player: PlayerId, visitor: &mut Visitor, feet: [f32; 3], now: u64) {
 enum Host {
     /// Shows the card of the mode of its islet.
     Islet(&'static Islet),
-    /// Starts a Game Night.
-    Night,
     /// Opens the Workshop.
     Workshop,
-    /// Opens the Carnet des rivalités of the Hall of Records.
-    Hall,
 }
 
 impl Host {
@@ -389,9 +374,7 @@ impl Host {
                 lang("lobby.prompt.card", &[&format!("{}.name", islet.game)]),
                 islet.rgb,
             ),
-            Host::Night => (lang("lobby.prompt.night", &[]), 0xFFD84A),
             Host::Workshop => (lang("lobby.prompt.workshop", &[]), GOLD),
-            Host::Hall => (lang("lobby.prompt.hall", &[]), GOLD),
         }
     }
 }
@@ -402,17 +385,11 @@ fn hosts() -> Vec<(MobKind, Host, [f32; 3])> {
         .iter()
         .map(|islet| (mob(islet.host), Host::Islet(islet), islet.host_feet()))
         .collect();
-    for (kind, host, at) in [
-        (common::NIGHT_HOST_KIND, Host::Night, common::NIGHT_HOST),
-        (
-            common::WORKSHOP_HOST_KIND,
-            Host::Workshop,
-            common::WORKSHOP_HOST,
-        ),
-        (common::HALL_HOST_KIND, Host::Hall, common::HALL_HOST),
-    ] {
-        hosts.push((mob(kind), host, at));
-    }
+    hosts.push((
+        mob(common::WORKSHOP_HOST_KIND),
+        Host::Workshop,
+        common::WORKSHOP_HOST,
+    ));
     hosts
 }
 
@@ -819,8 +796,8 @@ impl Lobby {
         }
     }
 
-    /// Sets the titles of the islets with their players, and the label of the crystal with the
-    /// rounds of the week, where they changed.
+    /// Sets the titles of the islets with their players, and the label of the crystal, where they
+    /// changed.
     fn label_counts(&mut self) {
         let mut labels: Vec<(String, Label)> = ISLETS
             .iter()
@@ -840,19 +817,15 @@ impl Lobby {
                 (format!("title.{}", islet.game), label)
             })
             .collect();
-        let stage = self.laid.unwrap_or(0);
-        let rounds = self
-            .rounds_week
-            .map(|rounds| lang("lobby.label.heart_rounds", &[&rounds.to_string()]));
         labels.push((
-            format!("crystal.{stage}"),
+            "crystal".to_string(),
             Label {
-                pos: vec3(common::crystal_label_at(stage)),
+                pos: vec3(common::crystal_label_at()),
                 text: lang("lobby.label.heart", &[]),
                 color: CRYSTAL_RGB,
                 size: 1.4,
                 max_distance: 128.0,
-                subtitle: rounds,
+                subtitle: None,
             },
         ));
         for (id, label) in labels {
@@ -861,45 +834,6 @@ impl Lobby {
             }
             self.subtitles.insert(id.clone(), label.subtitle.clone());
             scenery::set_label(&id, Some(&label));
-        }
-    }
-
-    /// The stage of the crystal now: that of `/crystal`, else that of the rounds of the week.
-    fn wanted_crystal(&self) -> usize {
-        self.forced
-            .unwrap_or_else(|| common::crystal_stage(self.rounds_week.unwrap_or(0)))
-    }
-
-    /// Lays the stage of the crystal wanted, if it is not and its cells are loaded, and moves
-    /// its label over it.
-    fn lay_crystal(&mut self) {
-        let stage = self.wanted_crystal();
-        if self.laid == Some(stage) {
-            return;
-        }
-        let cells = common::crystal_cells(stage);
-        let loaded = cells
-            .iter()
-            .all(|&([x, y, z], _)| world::is_loaded(BlockPos { x, y, z }));
-        if !loaded {
-            return;
-        }
-        let mut ids: BTreeMap<String, BlockId> = BTreeMap::new();
-        for ([x, y, z], cell) in cells {
-            let id = match cell.name() {
-                Some(name) => *ids.entry(name.clone()).or_insert_with(|| block(&name)),
-                None => AIR,
-            };
-            world::set_block(BlockPos { x, y, z }, id);
-        }
-        if let Some(old) = self.laid {
-            let id = format!("crystal.{old}");
-            scenery::set_label(&id, None);
-            self.subtitles.remove(&id);
-        }
-        self.laid = Some(stage);
-        if self.dressed {
-            self.label_counts();
         }
     }
 
@@ -955,7 +889,6 @@ impl Gameplay for Lobby {
         reg.on_chat();
         reg.every(1);
         reg.command_for_all("play", &play_choices());
-        reg.command("crystal", CRYSTAL_USAGE);
         for (kind, _, _) in hosts() {
             reg.on_use_mob(kind);
         }
@@ -975,13 +908,10 @@ impl Gameplay for Lobby {
         // the statues of the Hall of Records, off the network none
         let plinths: Vec<network::Plinth> = common::hall_plinths()
             .into_iter()
-            .map(|(at, yaw, slot)| network::Plinth {
+            .map(|(at, yaw, game)| network::Plinth {
                 at: vec3(at),
                 yaw,
-                slot: match slot {
-                    common::HallSlot::Record(game) => network::HallSlot::GameRecord(game.into()),
-                    common::HallSlot::Crown => network::HallSlot::Crown(0),
-                },
+                slot: network::HallSlot::GameRecord(game.into()),
             })
             .collect();
         let _ = network::set_hall(&plinths);
@@ -1036,7 +966,6 @@ impl Gameplay for Lobby {
         }
         if now.is_multiple_of(CARE_TICKS) {
             self.care_for_hosts();
-            self.lay_crystal();
         }
         self.string_zipline(now);
         let mut people = Vec::new();
@@ -1090,36 +1019,11 @@ impl Gameplay for Lobby {
         let player = event.player;
         match host {
             Host::Islet(islet) => self.show_card(player, islet, world::now()),
-            Host::Night => match network::start_night(player) {
-                // the hub answers in the chat
-                Ok(()) => client::play_sound_for(player, "ui/trade_open", 0.8, 1.0),
-                Err(_) => client::action_bar(player, "lobby.night.offline"),
-            },
             Host::Workshop => open_screen(player, "workshop", "lobby.workshop.offline"),
-            Host::Hall => open_screen(player, "rivals", "lobby.hall.offline"),
         }
     }
 
-    fn command(&mut self, name: &str, args: &[String], player: PlayerId) -> Result<String, String> {
-        if name == "crystal" {
-            let stage = match args.first().map(String::as_str) {
-                Some("auto") => None,
-                Some(stage) => match stage.parse::<usize>() {
-                    Ok(stage) if stage < common::CRYSTAL_STAGES.len() => Some(stage),
-                    _ => return Err(usage(CRYSTAL_USAGE)),
-                },
-                None => return Err(usage(CRYSTAL_USAGE)),
-            };
-            self.forced = stage;
-            self.lay_crystal();
-            return Ok(lang_line(
-                "lobby.command.crystal",
-                &[
-                    &self.wanted_crystal().to_string(),
-                    &self.rounds_week.unwrap_or(0).to_string(),
-                ],
-            ));
-        }
+    fn command(&mut self, _: &str, args: &[String], player: PlayerId) -> Result<String, String> {
         let Some(game) = args.first() else {
             return Err(usage(PLAY_USAGE));
         };
@@ -1207,12 +1111,10 @@ impl Gameplay for Lobby {
 
     fn games_result(&mut self, games: Result<Vec<network::GameInfo>, String>) {
         if let Ok(games) = games {
-            self.rounds_week = Some(games.iter().map(|game| game.rounds_week).sum());
             self.players = games
                 .into_iter()
                 .map(|game| (game.id, game.players))
                 .collect();
-            self.lay_crystal();
             if self.dressed {
                 self.label_counts();
             }

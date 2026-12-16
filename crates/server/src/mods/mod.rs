@@ -1468,7 +1468,6 @@ fn wit_game(game: NetworkGameInfo) -> WitGameInfo {
         max_players: game.max_players,
         players: game.players,
         instances: game.instances,
-        rounds_week: game.rounds_week,
     }
 }
 

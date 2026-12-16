@@ -817,8 +817,6 @@ The official network, on a server the hub runs as its lobby or as an instance of
     /// The players of its instances starting or running.
     players: u32,
     instances: u32,
-    /// The rounds of the game reported in the last 7 days, on every instance.
-    rounds-week: u32,
   }
   ```
 

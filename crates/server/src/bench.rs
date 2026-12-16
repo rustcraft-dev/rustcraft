@@ -229,7 +229,6 @@ impl HubState {
                 max_players: game.max_players,
                 players: 0,
                 instances: 0,
-                rounds_week: 0,
             })
             .collect();
         if !games.iter().any(|game| game.id == self.game) {
@@ -240,7 +239,6 @@ impl HubState {
                 max_players: 16,
                 players: 0,
                 instances: 1,
-                rounds_week: 0,
             });
         }
         games

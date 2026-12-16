@@ -1190,8 +1190,6 @@ interface network {
     /// The players of its instances starting or running.
     players: u32,
     instances: u32,
-    /// The rounds of the game reported in the last 7 days, on every instance.
-    rounds-week: u32,
   }
 
   /// How the hub took a ghost of `save-ghost`.

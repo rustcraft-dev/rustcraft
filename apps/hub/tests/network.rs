@@ -646,8 +646,7 @@ async fn the_queue_sends_players_to_a_waiting_game_or_starts_one() {
     assert_eq!(
         games[0],
         json!({"id": "floor", "name": floor.name, "min_players": floor.min_players,
-               "max_players": floor.max_players, "players": 15, "instances": 2,
-               "rounds_week": 0})
+               "max_players": floor.max_players, "players": 15, "instances": 2})
     );
     assert_eq!(games[1]["id"], "course");
     assert_eq!(games[1]["instances"], 0);
@@ -843,15 +842,21 @@ async fn results_credit_coins_once_per_start_of_an_instance() {
             {"game": "floor", "played": 1, "wins": 1, "best_score": 0},
         ]})
     );
-    // the catalogue counts the rounds of the week of each game, for the forge of the lobby
-    let (_, games) = realm_call(&hub, "GET", "/v1/network/games", lobby, None).await;
-    let week = |id: &str| {
-        let game = games.as_array().unwrap().iter().find(|g| g["id"] == id);
-        game.unwrap()["rounds_week"].clone()
-    };
+    // the rounds of the week of each game, which the admin's page counts, the servers no more
+    let week = network::rounds_week(&hub.state.db).await.unwrap();
+    let rounds = |id: &str| week.iter().find(|(game, _)| game == id).map(|&(_, n)| n);
     assert_eq!(
-        (week("course"), week("floor"), week("arena")),
-        (json!(2), json!(1), json!(0))
+        (rounds("course"), rounds("floor"), rounds("arena")),
+        (Some(2), Some(1), None)
+    );
+    let (_, games) = realm_call(&hub, "GET", "/v1/network/games", lobby, None).await;
+    assert!(
+        games
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|game| game.get("rounds_week").is_none()),
+        "{games}"
     );
 
     // Only a game reports, and with results that hold

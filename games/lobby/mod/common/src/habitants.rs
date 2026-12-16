@@ -532,10 +532,9 @@ fn hall_spot(rng: &mut Rng) -> Option<([f32; 3], [f32; 3])> {
 }
 
 /// The angles, in degrees, a habitant may jump off the Heart at: clear of La Voie du Vertige
-/// under the west cliffs (99 to 262), of the Fisher's Pontoon (288) and of the streams (72,
-/// 324).
+/// under the west cliffs (99 to 262) and of the streams (72, 324).
 fn void_angle(rng: &mut Rng) -> f32 {
-    const RANGES: [(f32, f32); 3] = [(272.0, 280.0), (296.0, 316.0), (332.0, 412.0)];
+    const RANGES: [(f32, f32); 2] = [(272.0, 316.0), (332.0, 412.0)];
     let (low, high) = *rng.pick(&RANGES).unwrap_or(&RANGES[0]);
     rng.range_f32(low, high).rem_euclid(360.0)
 }

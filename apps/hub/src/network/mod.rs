@@ -585,11 +585,10 @@ pub async fn to_lobby(state: &AppState, account: Uuid) -> Result<NetworkPlace, A
     .await
 }
 
-/// The games of the catalogue the queue takes players to, with their instances now and their
-/// rounds of the week; those turned off are left out.
+/// The games of the catalogue the queue takes players to, with their instances now; those
+/// turned off are left out.
 pub async fn catalogue(state: &AppState) -> Result<Vec<NetworkGameInfo>, sqlx::Error> {
     let live = games_shown(state).await?;
-    let week = rounds_week(&state.db).await?;
     Ok(state
         .realms
         .games
@@ -606,10 +605,6 @@ pub async fn catalogue(state: &AppState) -> Result<Vec<NetworkGameInfo>, sqlx::E
                 max_players: game.max_players,
                 players: now.map_or(0, |now| now.players),
                 instances: now.map_or(0, |now| now.instances),
-                rounds_week: week
-                    .iter()
-                    .find(|(id, _)| *id == game.id)
-                    .map_or(0, |&(_, rounds)| rounds),
             }
         })
         .collect())
