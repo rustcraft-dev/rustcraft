@@ -103,10 +103,17 @@ fn button_gap() -> f32 {
     theme::space_s()
 }
 /// The least space between the column and the skin beside it.
-/// The version of the game as its release is tagged: `v0.26` for 0.26.0, the patch only when
-/// there is one (`v0.26.1`), and a pre-release in full (`v0.27.0-rc1`).
+/// The version of the game as its release is tagged, as the launcher shows it
+/// (`apps/launcher/src/index.rs`, `version_label`): `v0.26` for 0.26.0, the patch only when there
+/// is one (`v0.26.1`), and a nightly without the `.0` of its core (`v0.30-nightly.20261216`).
 pub fn version_label(version: &str) -> String {
-    format!("v{}", version.strip_suffix(".0").unwrap_or(version))
+    let version = version.trim_start_matches('v');
+    let (core, pre) = version.split_at(version.find('-').unwrap_or(version.len()));
+    let core = match core.strip_suffix(".0") {
+        Some(short) if core.split('.').count() == 3 => short,
+        _ => core,
+    };
+    format!("v{core}{pre}")
 }
 
 /// The text of the main menu that says the version and the build (`build_label`), on a button
@@ -579,7 +586,14 @@ mod version_tests {
         assert_eq!(version_label("0.10.0"), "v0.10");
         assert_eq!(version_label("1.0.0"), "v1.0");
         assert_eq!(version_label("0.26.1"), "v0.26.1");
-        assert_eq!(version_label("0.27.0-rc1"), "v0.27.0-rc1");
+        assert_eq!(
+            version_label("0.30.0-nightly.20261216"),
+            "v0.30-nightly.20261216"
+        );
+        assert_eq!(
+            version_label("0.30.1-nightly.20261216"),
+            "v0.30.1-nightly.20261216"
+        );
     }
 
     #[test]
