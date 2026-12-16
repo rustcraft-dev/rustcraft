@@ -103,13 +103,14 @@ fn put(vehicle: &mut Vehicle, corner: Vec3) {
 }
 
 /// How deep `vehicle`, unturned, floats: how far the bottom of its box sinks under the water
-/// before the water its cells displace weighs what it weighs, each cell a unit cube (the air a
-/// hull shuts in left out). Its whole height if that never happens.
+/// before the water its cells displace weighs what it weighs, each cell a unit cube, the air its
+/// hull shuts in among them. Its whole height if that never happens.
 fn draft(vehicle: &Vehicle) -> f32 {
     let bottom = vehicle.blocks().map(|(cell, _)| cell.y).min().unwrap_or(0);
     let top = vehicle.blocks().map(|(cell, _)| cell.y).max().unwrap_or(0);
     let mut rows = vec![0.0f32; (top - bottom + 1) as usize];
-    for (cell, _) in vehicle.blocks() {
+    let air = vehicle.holds().cells().iter().copied();
+    for cell in vehicle.blocks().map(|(cell, _)| cell).chain(air) {
         rows[(cell.y - bottom) as usize] += 1.0;
     }
     let displaced = |depth: f32| -> f32 {

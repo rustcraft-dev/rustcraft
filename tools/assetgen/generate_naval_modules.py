@@ -138,12 +138,14 @@ def section(p, width, height, plan, keel_rise):
     return solid, keel, depth
 
 
-def paint_hull(p, solid, keel, width, height, keel_rise):
-    """Topsides, the boot stripe at the waterline, the bottom, the keel."""
+def paint_hull(p, solid, keel, width, height, keel_rise, water=None):
+    """Topsides, the boot stripe at the waterline (`water`, else the one of the width's solid
+    hulls), the bottom, the keel."""
     p.put(solid, TOPSIDES_WOOD if width == 3 else TOPSIDES)
     if width == 3:
         p.paint(solid & ((np.floor(p.z) % 5) == 0) & (p.z > -2), TOPSIDES_SEAM)
-    water = 8 - height * 16 + WATERLINE[width]
+    if water is None:
+        water = 8 - height * 16 + WATERLINE[width]
     p.paint(solid & (p.z < water + 1.5) & (p.z > water - 0.5), BOOT)
     p.paint(solid & (p.z <= water - 0.5), ANTIFOUL)
     p.put(keel, ANTIFOUL)
@@ -380,6 +382,127 @@ def stern(width, length, height, name):
         p.paint(flag & (p.y < n + 6.5) & (p.z > 29.5 + width), NAVY)
         for s in (-1, 1):
             cleat(p, s * (full - 5), n - 6, 8, along=False, mat=STEEL if width == 7 else CHROME)
+    p.cut(live.v > 0)
+    return name, {"hull": p, "live": live}
+
+
+# the inside of a hold: the pine of its lining and of its floor, the paint under the deck
+PINE = Mat("c99a5e", 0.1, rough=0.7, wear=0.08)
+PINE_DARK = Mat("a67a45", 0.1, rough=0.72, wear=0.08)
+DECKHEAD = Mat("ece4cf", 0.04, rough=0.6, wear=0.06)
+# how deep a hollow hull is, in blocks, and the height of its hold, from the top of its floor at
+# `z = -40` to the underside of its deck at `z = -8`
+HOLLOW_DEPTH = 4
+HOLD_FLOOR, HOLD_CEILING = -40, -8
+
+
+def hold_inside(p, width, length):
+    """The hold of a hollow hull carved out of its solid, `width` blocks wide: the air of its inner
+    cells, open at both ends; its floor of planks, its lining of pine on ribs, the deck beams over
+    it and the paint of the deckhead between them. Returns the half-width of the hold, in
+    voxels."""
+    inner = (width - 2) * 8
+    n = length * 16
+    room = (np.abs(p.x) < inner) & (p.z > HOLD_FLOOR) & (p.z < HOLD_CEILING) & (p.y >= 0) & (p.y < n)
+    p.cut(room)
+    hold = (np.abs(p.x) < inner) & (p.y >= 0) & (p.y < n)
+    # the floor: planks along the hull, their seams and butts
+    floor = hold & (p.z > HOLD_FLOOR - 2) & (p.z <= HOLD_FLOOR)
+    p.paint(floor, PINE)
+    p.paint(floor & ((np.floor(p.x) % 4) == 0), CAULK)
+    p.paint(floor & (((np.floor(p.y) + 5 * np.floor(p.x / 4)) % 29) == 0), CAULK)
+    # the lining of the sides, in strakes
+    side = (np.abs(p.x) >= inner) & (np.abs(p.x) < inner + 2) & (p.z > HOLD_FLOOR - 2) & (p.z < HOLD_CEILING + 2)
+    p.paint(side, PINE)
+    p.paint(side & ((np.floor(p.z) % 6) == 0), PINE_DARK)
+    # the deckhead, painted, and the beams under it
+    head = hold & (p.z >= HOLD_CEILING) & (p.z < HOLD_CEILING + 2)
+    p.paint(head, DECKHEAD)
+    every = (np.floor(p.y) % 16 >= 6) & (np.floor(p.y) % 16 < 10)
+    p.put(hold & every & (p.z >= HOLD_CEILING - 2) & (p.z < HOLD_CEILING), VARNISH)
+    # the ribs up the sides, under each beam
+    rib = (np.abs(p.x) >= inner - 1.5) & (np.abs(p.x) < inner) & (p.z > HOLD_FLOOR) & (p.z < HOLD_CEILING)
+    p.put(rib & every & (p.y >= 0) & (p.y < n), VARNISH)
+    return inner
+
+
+def wall_lamp(p, inner, y, side=1):
+    """A brass lamp on the lining of a hold, lit, under a cage."""
+    x = side * inner
+    p.put((np.abs(p.x - x) < 2.5) & (np.abs(p.y - y) < 2.5) & (np.abs(p.z + 20) < 3.5), BRASS)
+    p.put((np.abs(p.x - (x - side * 2.5)) < 1.2) & (np.abs(p.y - y) < 1.8) & (np.abs(p.z + 20) < 2.5), LAMP)
+    cage = (np.abs(p.x - (x - side * 3.2)) < 0.5) & (np.abs(p.y - y) < 2.2) & (np.abs(p.z + 20) < 3)
+    p.put(cage & ((np.floor(p.z) % 2) == 0), BRASS)
+
+
+def hollow(width, length, name, kind="section"):
+    """A hollow hull, `HOLLOW_DEPTH` blocks deep: the shell of a hull section around a hold one
+    walks in, its boot stripe level with that of the solid hulls of its width. `kind` is
+    `section`, a run of hold `length` blocks long; `companion`, a slice whose deck opens on a
+    ladder down against its port side, a lantern hung by it; or `bulkhead`, a slice that is a
+    wall, planked on both faces."""
+    height = HOLLOW_DEPTH
+    p = hull_part(width, length, height)
+    live = Part(p.v.shape, p.origin)
+    n = length * 16
+    plan = np.full(p.v.shape, width * 8.0)
+    plan = np.where((p.y >= 0) & (p.y < n), plan, 0)
+    solid, keel, depth = section(p, width, height, plan, 0)
+    paint_hull(p, solid, keel, width, height, 0, water=8 - 2 * 16 + WATERLINE[width] if width == 5 else 8 - 3 * 16 + WATERLINE[width])
+    deck(p, solid, width, plan)
+    bulwark(p, width, plan, 0)
+    full = width * 8
+    if width == 5:
+        portholes(p, full, -3, 16, 8)
+    else:
+        portholes(p, full, -5, 12, 6, r=2.0)
+    if kind == "bulkhead":
+        # the wall stands whole: its faces toward the holds on either side are planked, a
+        # stiffener up their middle
+        inner = (width - 2) * 8
+        wall = (np.abs(p.x) < inner) & (p.z > HOLD_FLOOR) & (p.z < HOLD_CEILING) & solid
+        face = wall & ((p.y < 1.5) | (p.y > n - 1.5))
+        p.paint(face, PINE)
+        p.paint(face & ((np.floor(p.x) % 5) == 0), PINE_DARK)
+        p.paint(face & (np.abs(p.x) < 1.5), VARNISH)
+    elif kind == "companion":
+        inner = hold_inside(p, width, length)
+        # the hatch over the ladder, in the cell next to the port side
+        x0, x1 = -inner, -inner + 16
+        hatch = (p.x > x0) & (p.x < x1) & (p.y >= 0) & (p.y < n) & (p.z >= HOLD_CEILING - 2)
+        p.cut(hatch)
+        # its coaming, varnished, lining the opening and standing over the deck
+        rim = hatch & (p.z < 10) & ((p.x < x0 + 1.5) | (p.x > x1 - 1.5) | (p.y < 1.5) | (p.y > n - 1.5))
+        p.put(rim, VARNISH)
+        p.paint(rim & (p.z >= 8.8), BRASS)
+        # the lid, laid open on the deck beside it
+        lid = (p.x > x1 + 1) & (p.x < x1 + 14) & (p.y > 1.5) & (p.y < n - 1.5) & (p.z >= 8) & (p.z < 9)
+        p.put(lid, TEAK)
+        p.paint(lid & ((np.floor(p.x) % 3) == 0), CAULK)
+        p.put((p.x > x1 - 1) & (p.x < x1 + 2) & ((np.abs(p.y - 4) < 1.2) | (np.abs(p.y - n + 4) < 1.2)) & (p.z >= 8) & (p.z < 9.5), BRASS)
+        # the ladder against the side, its stiles up through the hatch to handholds over the deck
+        lx = x0 + 3
+        for y in (3.5, n - 3.5):
+            p.put(p.box(lx - 1.2, lx + 1.2, y - 1, y + 1, HOLD_FLOOR - 0.5, 19), VARNISH)
+            p.put(p.box(lx - 1.2, lx + 1.2, y - 1, y + 1, 17, 19) | p.box(lx - 1.2, lx + 3.5, y - 1, y + 1, 17, 19), BRASS)
+        for z in np.arange(HOLD_FLOOR + 4, 8, 5.0):
+            p.put(p.box(lx - 0.9, lx + 0.9, 2.5, n - 2.5, z - 0.8, z + 0.8), TEAK)
+        # a lamp on the far side, by the foot of the ladder
+        wall_lamp(p, inner, n / 2, side=1)
+    else:
+        inner = hold_inside(p, width, length)
+        # a lamp between two ribs, or one on each side of a long hold
+        for k, y in enumerate(range(16, n, 32)):
+            wall_lamp(p, inner, y, side=1 if k % 2 == 0 else -1)
+        if width == 7:
+            # the hatch covers of the hold over its deck
+            hatch = p.box(-18, 18, 6, n - 6, 7, 10)
+            p.put(hatch, STEEL)
+            p.paint(hatch & (p.z > 8.5), GRAPHITE)
+            p.paint(hatch & (p.z > 8.5) & ((np.floor(p.y) % 12) == 0), STEEL)
+        else:
+            cleat(p, full - 4, n / 2, 8)
+            cleat(p, -full + 4, n / 2, 8)
     p.cut(live.v > 0)
     return name, {"hull": p, "live": live}
 
@@ -776,10 +899,21 @@ FITTINGS = [
 ]
 
 
+# the hollow hulls, below deck: after the others, which keep their seeds
+HOLLOWS = [
+    lambda: hollow(5, 3, "hollow_hull"),
+    lambda: hollow(5, 1, "hull_companion", "companion"),
+    lambda: hollow(5, 1, "hull_bulkhead", "bulkhead"),
+    lambda: hollow(7, 4, "large_hollow_hull"),
+    lambda: hollow(7, 1, "large_companion", "companion"),
+    lambda: hollow(7, 1, "large_bulkhead", "bulkhead"),
+]
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     only = set(sys.argv[1:])
-    makers = [make for make, _ in HULLS] + FITTINGS
+    makers = [make for make, _ in HULLS] + FITTINGS + HOLLOWS
     for i, make in enumerate(makers):
         name, parts = make()
         if only and name not in only:
@@ -787,7 +921,8 @@ def main():
         pascal = "".join(word.capitalize() for word in name.split("_"))
         # all seen from the side: the hulls and what is put on a side lie along `y`, `z` up; the
         # fittings stand up `y`, `z` ahead
-        lying = i < len(HULLS) or name in ("outboard_motor", "ship_screw")
+        hull = i < len(HULLS) or i >= len(HULLS) + len(FITTINGS)
+        lying = hull or name in ("outboard_motor", "ship_screw")
         order = (0, 1, 2) if name == "ship_wheel" else (1, 2, 0) if lying else (2, 1, 0)
         side_icon(parts, order).save(TEXTURES / f"items/{pascal}.png")
         triangles, atlas = write_glb(OUT / f"{name}.glb", parts, 101 + i)

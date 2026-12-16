@@ -213,8 +213,8 @@ fn boat_shot(h: &mut Harness, name: &str, eye: Vec3, at: Vec3) {
     super::places::shoot(h, name, eye, at, Vec3::Y);
 }
 
-/// Not a check: each boat of the showground's basin seen from the air off its bow, at noon, then
-/// the whole basin with every boat's controls held on the client's copies (sails set, engines
+/// Not a check: each boat of the showground's basin seen from the air off its bow, at noon, its
+/// holds from inside, then the whole basin with every boat's controls held on the client's copies (sails set, engines
 /// running), for a look at the naval modules as drawn.
 #[test]
 #[ignore = "review: UI_SNAPSHOTS=1 cargo test -p client --lib the_boats_in_the_basin -- --ignored"]
@@ -230,6 +230,36 @@ fn the_boats_in_the_basin() {
         shot(&mut h, &format!("boat-{name}"), eye, centre);
         let eye = centre + Vec3::new(-0.9, 0.3, 0.8).normalize() * far;
         shot(&mut h, &format!("boat-{name}-stern"), eye, centre);
+    }
+
+    // below deck: each hold seen from one end to the other, at the height of the eyes, and the
+    // foot of its companion's ladder
+    let holds: Vec<(&str, Vec<(Vec3, Vec3)>)> = {
+        let world = h.world().resource::<ClientWorldMap>();
+        world
+            .blocks
+            .vehicles()
+            .iter()
+            .filter_map(|(id, vehicle)| {
+                let name = boats.iter().find(|boat| boat.1 == id)?.0;
+                let views = vehicle.holds().boxes().iter().flat_map(|(lo, hi)| {
+                    let (lo, hi) = (lo.as_vec3(), (*hi + IVec3::ONE).as_vec3());
+                    let x = (lo.x + hi.x) / 2.0;
+                    let ends = [(lo.z + 0.3, hi.z), (hi.z - 0.3, lo.z)];
+                    ends.map(|(from, to)| {
+                        let eye = Vec3::new(x, lo.y + 1.6, from);
+                        let at = Vec3::new(x, lo.y + 0.9, to);
+                        (vehicle.pose.to_world(eye), vehicle.pose.to_world(at))
+                    })
+                });
+                Some((name, views.collect()))
+            })
+            .collect()
+    };
+    for (name, views) in holds {
+        for (rank, (eye, at)) in views.into_iter().enumerate() {
+            shot(&mut h, &format!("hold-{name}-{rank}"), eye, at);
+        }
     }
 
     // the whole basin, every boat under way as drawn

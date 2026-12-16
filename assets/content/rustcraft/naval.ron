@@ -34,6 +34,19 @@
         "lifeboat": (hardness: 2.0, tools: [Axe], density: 1.0, faces: (all: "ShipCrate")),
         // a second Vehicle Core: used empty-handed, it drops or lifts the anchor
         "anchor_winch": (hardness: 3.0, tools: [Pickaxe], density: 3.0, faces: (all: "ShipCrate")),
+        // the hollow hulls: their shell is solid, their hold is air a player walks in, and the
+        // air they shut in floats them as a hull of the ships does
+        "hollow_hull": (hardness: 2.5, tools: [Axe], density: 1.0, faces: (all: "ShipCrate")),
+        "hull_companion": (hardness: 2.5, tools: [Axe], density: 1.0, faces: (all: "ShipCrate")),
+        "hull_bulkhead": (hardness: 2.5, tools: [Axe], density: 1.0, faces: (all: "ShipCrate")),
+        "large_hollow_hull": (hardness: 3.0, tools: [Pickaxe], density: 1.0, faces: (all: "ShipCrate")),
+        "large_companion": (hardness: 3.0, tools: [Pickaxe], density: 1.0, faces: (all: "ShipCrate")),
+        "large_bulkhead": (hardness: 3.0, tools: [Pickaxe], density: 1.0, faces: (all: "ShipCrate")),
+        // the ladder of a companionway, drawn by its module: climbed, walked through, never aimed at
+        // the keel of a hollow hull, drawn by its module: weighted, low down, against the air it
+        // shuts in high up, so that its boat stays upright
+        "hull_ballast": (look: Decoration, hardness: 2.5, tools: [Axe], density: 1.6, drops: [], faces: (all: "ShipCrate")),
+        "companion_ladder": (look: Decoration, climb: true, hardness: 2.5, density: 0.2, drops: [], collision: None, outline: None, faces: (all: "ShipCrate")),
     },
     items: {
         "small_bow": (category: Stations, name: (en: "Small Bow", fr: "Étrave de canot", pt: "Proa pequena")),
@@ -55,6 +68,12 @@
         "sail_mast": (category: Stations, name: (en: "Mast and Mainsail", fr: "Mât et grand-voile", pt: "Mastro e vela grande")),
         "lifeboat": (category: Stations, name: (en: "Lifeboat", fr: "Canot de sauvetage", pt: "Bote salva-vidas")),
         "anchor_winch": (category: Stations, name: (en: "Anchor Windlass", fr: "Guindeau", pt: "Molinete da âncora")),
+        "hollow_hull": (category: Stations, name: (en: "Hold Section", fr: "Section de cale", pt: "Seção de porão")),
+        "hull_companion": (category: Stations, name: (en: "Companionway", fr: "Descente", pt: "Escotilha com escada")),
+        "hull_bulkhead": (category: Stations, name: (en: "Bulkhead", fr: "Cloison étanche", pt: "Antepara")),
+        "large_hollow_hull": (category: Stations, name: (en: "Ship's Hold Section", fr: "Section de cale de navire", pt: "Seção de porão de navio")),
+        "large_companion": (category: Stations, name: (en: "Ship's Companionway", fr: "Descente de navire", pt: "Escotilha com escada de navio")),
+        "large_bulkhead": (category: Stations, name: (en: "Ship's Bulkhead", fr: "Cloison étanche de navire", pt: "Antepara de navio")),
     },
     recipes: [
         // planks fastened with iron for the small hulls, planks banded with iron for the others,
@@ -79,6 +98,14 @@
         (out: "ship_funnel", pattern: ["I I", "IGI", "EEE"], key: {'I': "iron_ingot", 'G': "glass", 'E': "vehicle_engine"}),
         (out: "sail_mast", pattern: ["WWS", "WWS", "WRS"], key: {'W': "#wool", 'S': "stick", 'R': "rope"}),
         (out: "lifeboat", pattern: ["R R", " B "], key: {'R': "rope", 'B': "boat"}),
+        // the hollow hulls: a hull section's planks and iron, the middle left open; a ladder
+        // for the companionway; a wall of planks for the bulkhead
+        (out: "hollow_hull", pattern: ["PIP", "P P", "PPP"], key: {'P': "#planks", 'I': "iron_ingot"}),
+        (out: "hull_companion", pattern: ["PLP", "PLP", "PPP"], key: {'P': "#planks", 'L': "ladder"}),
+        (out: "hull_bulkhead", pattern: ["PPP", "PIP", "PPP"], key: {'P': "#planks", 'I': "iron_ingot"}),
+        (out: "large_hollow_hull", pattern: ["IPI", "P P", "IPI"], key: {'P': "#planks", 'I': "iron_ingot"}),
+        (out: "large_companion", pattern: ["ILI", "PLP", "IPI"], key: {'P': "#planks", 'I': "iron_ingot", 'L': "ladder"}),
+        (out: "large_bulkhead", pattern: ["IPI", "PIP", "IPI"], key: {'P': "#planks", 'I': "iron_ingot"}),
         (out: "anchor_winch", pattern: [" R ", "ICI", "III"], key: {'R': "rope", 'I': "iron_ingot", 'C': "copper_ingot"}),
     ],
 )

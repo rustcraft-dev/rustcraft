@@ -197,6 +197,7 @@ impl BlockId {
             Self::SolidBooster => K::Booster,
             Self::Airlock | Self::DockingPort => K::Curtain,
             Self::ModuleFrame
+            | Self::HullBallast
             | Self::CargoBay
             | Self::CargoHold
             | Self::Connector
@@ -232,7 +233,13 @@ impl BlockId {
             | Self::ShipFunnel
             | Self::SailMast
             | Self::Lifeboat
-            | Self::AnchorWinch => K::Frame,
+            | Self::AnchorWinch
+            | Self::HollowHull
+            | Self::HullCompanion
+            | Self::HullBulkhead
+            | Self::LargeHollowHull
+            | Self::LargeCompanion
+            | Self::LargeBulkhead => K::Frame,
             _ => return None,
         })
     }
@@ -309,7 +316,12 @@ mod tests {
             .into_iter()
             .filter(|id| id.power().is_some())
             // breaks with its module, whose core drops the item
-            .filter(|id| !matches!(*id, BlockId::ModuleFrame | BlockId::CargoBay))
+            .filter(|id| {
+                !matches!(
+                    *id,
+                    BlockId::ModuleFrame | BlockId::CargoBay | BlockId::HullBallast
+                )
+            })
         {
             // the lit and hot variants drop their base block's item
             let item = id.get_drop_table().first().map(|(_, item, _)| *item);

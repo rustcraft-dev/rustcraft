@@ -45,6 +45,8 @@ A boat can be built of hull modules, each a whole piece of hull of 3, 5 or 7 blo
 
 A dye used on a hull, a wheelhouse, a deckhouse, a funnel or a lifeboat paints it, one dye a module: blue dyes give navy, white and light gray white, red, orange, pink and magenta red, green and lime green, black and gray black, and brown or yellow bring back varnished wood. Hulls take the colour on their topsides, with a boot stripe that stands out of it; houses on their walls, with a trim to match. The antifouling, the decks and the brass stay as they are.
 
+Under the deck, a boat can have rooms. The 5- and 7-wide hulls have hollow pieces: [[HollowHull|hold sections]], a [[HullBulkhead|bulkhead]] to shut each end of a hold, and a [[HullCompanion|companionway]], whose open hatch and ladder take you down and back up. The hold is 2 blocks high: walk in it, build in it, put bunks, chests or an engine room there. The air it shuts in floats the boat as high as a full hull, and the weighted keel under it keeps the boat upright. No water comes in by the hatch, but a hole under the waterline floods the hold.
+
 ## Driving
 
 Sit at the helm with the right button, and leave it with **Leave the helm** (F).

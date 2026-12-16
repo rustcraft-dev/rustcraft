@@ -15,6 +15,7 @@ pub mod crash;
 pub mod ergol;
 pub mod flight;
 pub mod fuel;
+pub mod holds;
 pub mod links;
 pub mod mass;
 pub mod modules;
@@ -315,6 +316,8 @@ pub struct Vehicle {
     refused: Vec<BlockId>,
     /// What the containers and the furnaces taken out of the grid held since the last `take_spilled`.
     spilled: Vec<(IVec3, Container)>,
+    /// Its holds, found when first asked after a change of its blocks.
+    holds: std::sync::OnceLock<holds::Holds>,
 }
 
 /// The bits of `Vehicle::folded`: its landing legs, its solar wings and arrays.
@@ -367,6 +370,7 @@ impl Vehicle {
             changed: Default::default(),
             refused: Vec::new(),
             spilled: Vec::new(),
+            holds: Default::default(),
         }
     }
 
@@ -714,6 +718,20 @@ impl Vehicle {
         &self.mass
     }
 
+    /// The empty cells of its grid the water cannot reach, and their boxes (`holds`).
+    pub fn holds(&self) -> &holds::Holds {
+        self.holds.get_or_init(|| holds::Holds::of(self))
+    }
+
+    /// Whether the point `at` of the world is in one of its holds, out of the water around it.
+    pub fn holds_dry(&self, at: Vec3) -> bool {
+        let local = self.pose.to_local(at);
+        let inside = self.bounds.is_some_and(|(lo, hi)| {
+            local.cmpge(lo.as_vec3()).all() && local.cmple((hi + 1).as_vec3()).all()
+        });
+        inside && self.holds().holds(local)
+    }
+
     /// A number that changes with every change of the mass: of the blocks, or of the ergol.
     pub fn mass_revision(&self) -> u64 {
         self.mass_revision
@@ -875,6 +893,7 @@ impl Vehicle {
         // a tank taken off takes its ergol with it
         self.ergol = self.ergol.min(ergol::capacity(self));
         self.weigh();
+        self.holds = Default::default();
         self.revision += 1;
     }
 

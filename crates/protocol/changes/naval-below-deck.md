@@ -1,0 +1,1 @@
+The boats get hollow hull modules: new blocks and items (the hold sections, companionways and bulkheads of the 5- and 7-wide hulls) and two filler blocks, the companion ladder and the hull ballast, which shift the numbering of the blocks and items sent over the network.

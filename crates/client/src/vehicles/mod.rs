@@ -12,6 +12,7 @@ pub mod cockpit;
 mod effects;
 mod ghost;
 mod livery;
+pub mod holds;
 mod mesh;
 pub mod modules;
 pub(crate) mod moving;
@@ -59,6 +60,7 @@ pub fn vehicles_plugin(app: &mut App) {
         .init_resource::<DeckTurn>()
         .init_resource::<modules::ModuleModels>()
         .init_resource::<smoke::Jets>()
+        .init_resource::<holds::DryHolds>()
         .add_plugins((
             overlay::overlay_plugin,
             plumes::plumes_plugin,
@@ -117,6 +119,13 @@ pub fn vehicles_plugin(app: &mut App) {
                     .after(GameSet::Reconciliation)
                     .before(GameSet::Camera),
             )
+                .run_if(in_state(GameState::Game)),
+        )
+        .add_systems(
+            PostUpdate,
+            holds::find_dry_holds
+                .after(TransformSystems::Propagate)
+                .before(crate::world::held_lights::held_lights_system)
                 .run_if(in_state(GameState::Game)),
         )
         .add_systems(

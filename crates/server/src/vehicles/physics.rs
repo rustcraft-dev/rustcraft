@@ -2105,6 +2105,147 @@ mod tests {
         assert!(seen > 0);
     }
 
+    /// Boats of 5-wide hulls the same length, an anchor windlass at the bow and a helm seat aft:
+    /// of solid sections; of hollow ones whose hold a bulkhead shuts at each end, a companionway
+    /// opening its deck; and the same hold left open aft, against a stern shallower than it.
+    const SOLID_HULLS: &str = r#"(
+        palette: {
+            'W': "hull_bow@north", 'H': "hull_section@south", 'S': "stern@south",
+            'K': "helm_seat@up@north", 'A': "anchor_winch@up",
+        },
+        layers: [
+            [".....", "..W..", "..H..", ".....", ".....", "..H..", ".....", ".....", "..S..", "....."],
+            ["..A..", ".....", ".....", ".....", ".....", ".....", ".....", "..K..", ".....", "....."],
+        ],
+        origin: (2, 0, 2),
+    )"#;
+    const HOLLOW_HULLS: &str = r#"(
+        palette: {
+            'W': "hull_bow@north", 'J': "hull_bulkhead@south", 'H': "hollow_hull@south",
+            'L': "hull_companion@south", 'S': "stern@south", 'K': "helm_seat@up@north",
+            'A': "anchor_winch@up",
+        },
+        layers: [
+            [".....", "..W..", "..J..", "..H..", ".....", ".....", "..L..", "..J..", "..S..", "....."],
+            ["..A..", ".....", ".....", ".....", ".....", ".....", ".....", "..K..", ".....", "....."],
+        ],
+        origin: (2, 0, 2),
+    )"#;
+    const OPEN_HOLLOW_HULLS: &str = r#"(
+        palette: {
+            'W': "hull_bow@north", 'J': "hull_bulkhead@south", 'H': "hollow_hull@south",
+            'L': "hull_companion@south", 'S': "stern@south", 'K': "helm_seat@up@north",
+            'A': "anchor_winch@up",
+        },
+        layers: [
+            [".....", "..W..", "..J..", "..H..", ".....", ".....", "..L..", "..S..", ".....", "....."],
+            ["..A..", ".....", ".....", ".....", ".....", ".....", ".....", "..K..", ".....", "....."],
+        ],
+        origin: (2, 0, 2),
+    )"#;
+
+    /// The boat of `text` floated on a wide sea until it settles.
+    fn floated(text: &str) -> (ChunkMap, VehicleId) {
+        let mut chunks = wide_sea();
+        let mut physics = VehiclePhysics::default();
+        let id = launch(&mut chunks, blueprint(text), Vec3::new(0.0, 12.0, 0.0));
+        run(&mut chunks, &mut physics, 600);
+        (chunks, id)
+    }
+
+    /// The lowest height of the top of its decks, the rows of the cores of its hulls, in the
+    /// world.
+    fn lowest_deck(chunks: &ChunkMap, id: VehicleId) -> f32 {
+        use shared::vehicles::naval::is_naval;
+        use shared::vehicles::parts::{facing, PartKind};
+        let vehicle = chunks.vehicles().get(id).unwrap();
+        let decks = vehicle.blocks().filter(|(_, block)| {
+            is_naval(block.id)
+                && PartKind::of(block.id) == Some(PartKind::Frame)
+                && facing(block).y == 0
+        });
+        decks
+            .map(|(cell, _)| {
+                let top = cell.as_vec3() + Vec3::new(0.5, 1.0, 0.5);
+                vehicle.pose.to_world(top).y
+            })
+            .fold(f32::INFINITY, f32::min)
+    }
+
+    /// The bug caught: a hollow hull whose shut-in air does not float it, which sinks or floats
+    /// with its deck awash where the same boat of solid hulls floats.
+    #[test]
+    fn a_hollow_hull_floats_on_the_air_it_shuts_in_as_high_as_a_solid_one() {
+        let (solid, solid_id) = floated(SOLID_HULLS);
+        let (hollow, hollow_id) = floated(HOLLOW_HULLS);
+        let boat = hollow.vehicles().get(hollow_id).unwrap();
+        assert!(boat.pose.tilt() < 0.12, "it heels: {}", boat.pose.tilt());
+        assert!(!boat.holds().cells().is_empty(), "its hold is sealed air");
+        let (solid_deck, hollow_deck) = (
+            lowest_deck(&solid, solid_id),
+            lowest_deck(&hollow, hollow_id),
+        );
+        assert!(
+            hollow_deck > surface() + 0.1,
+            "its deck is awash: {hollow_deck}"
+        );
+        assert!(
+            hollow_deck > solid_deck - 0.25,
+            "the hollow one floats lower: {hollow_deck} against {solid_deck}"
+        );
+    }
+
+    /// The bug caught: water kept out of a hold whose shell is open under the waterline, which
+    /// floats a hull that should take it in.
+    #[test]
+    fn a_hold_left_open_under_the_waterline_takes_the_water_in() {
+        let (shut, shut_id) = floated(HOLLOW_HULLS);
+        let (open, open_id) = floated(OPEN_HOLLOW_HULLS);
+        let boat = open.vehicles().get(open_id).unwrap();
+        assert!(
+            boat.holds().cells().is_empty(),
+            "{:?}",
+            boat.holds().boxes()
+        );
+        assert!(
+            lowest_deck(&open, open_id) < lowest_deck(&shut, shut_id) - 0.1,
+            "the flooded one floats as high: {} against {}",
+            lowest_deck(&open, open_id),
+            lowest_deck(&shut, shut_id)
+        );
+    }
+
+    /// The bug caught: the water of the sea in the hold of a floating boat, under its waterline,
+    /// for the eyes of who stands there (they would see it and drown), through the hatch of its
+    /// companionway or around it.
+    #[test]
+    fn the_hold_of_a_floating_boat_is_dry_under_the_waterline_and_the_sea_around_it_is_not() {
+        use shared::world::liquid::eye_in_liquid;
+        let (chunks, id) = floated(HOLLOW_HULLS);
+        let boat = chunks.vehicles().get(id).unwrap();
+        let (lo, hi) = *boat.holds().boxes().first().expect("a hold");
+        // over the floor of the hold, under the companion's hatch
+        let floor = Vec3::new(
+            (lo.x + hi.x) as f32 / 2.0 + 0.5,
+            lo.y as f32 + 0.3,
+            hi.z as f32 + 0.5,
+        );
+        let inside = boat.pose.to_world(floor);
+        assert!(
+            inside.y < surface(),
+            "the floor of the hold is over the water: {inside}"
+        );
+        assert!(
+            !eye_in_liquid(&chunks, inside),
+            "the hold is flooded at {inside}"
+        );
+        let beside = inside + boat.pose.dir_to_world(Vec3::X) * 6.0;
+        assert!(
+            eye_in_liquid(&chunks, beside),
+            "the sea beside it is dry at {beside}"
+        );
+    }
+
     #[test]
     fn a_boat_backs_off_slower_than_it_goes_ahead() {
         let (ahead, back) = (motorboat_run(1.0), motorboat_run(-1.0));

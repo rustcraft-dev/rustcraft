@@ -45,6 +45,8 @@ Un bateau peut se construire en modules de coque, chacun une pièce de coque ent
 
 Une teinture utilisée sur une coque, une timonerie, un rouf, une cheminée ou un canot de sauvetage le peint, une teinture par module : les teintures bleues donnent le bleu marine, blanche et gris clair le blanc, rouge, orange, rose et magenta le rouge, verte et vert clair le vert, noire et grise le noir, et marron ou jaune ramènent le bois verni. Les coques prennent la couleur sur leurs œuvres mortes, avec une ligne de flottaison qui s’en détache ; les superstructures sur leurs parois, avec un liseré assorti. L’antifouling, les ponts et le laiton restent comme ils sont.
 
+Sous le pont, un bateau peut avoir des pièces. Les coques de 5 et 7 blocs ont des pièces creuses : des [[HollowHull|sections de cale]], une [[HullBulkhead|cloison étanche]] pour fermer chaque bout d’une cale, et une [[HullCompanion|descente]], dont l’écoutille ouverte et l’échelle te mènent en bas et te ramènent. La cale fait 2 blocs de haut : marches-y, construis-y, mets-y des couchettes, des coffres ou une salle des machines. L’air qu’elle enferme fait flotter le bateau aussi haut qu’une coque pleine, et la quille lestée dessous le garde droit. L’eau n’entre pas par l’écoutille, mais un trou sous la ligne de flottaison noie la cale.
+
 ## Piloter
 
 Assieds-toi à la barre avec le bouton droit, et quitte-la avec **Quitter les commandes** (F).

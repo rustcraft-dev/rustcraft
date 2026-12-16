@@ -48,11 +48,15 @@ pub struct Module {
     /// Its model, `assets/models/ship/<model>.glb`.
     pub model: &'static str,
     cells: Cells,
-    /// The cells of its curtains of air, or those of a cargo hold its items are in.
+    /// The cells of its curtains of air, those of a cargo hold its items are in, or those of the
+    /// ladder of a companionway.
     curtains: Cells,
     section: Section,
     /// Whether another goes on at its far end.
     goes_on: bool,
+    /// Whether the lowest row of its cells is a keel weighted with ballast (`BlockId::HullBallast`),
+    /// as a hollow hull's.
+    ballast: bool,
 }
 
 const WIDE_9: Cells = &[([-2, 0, -2], [2, 8, 2])];
@@ -189,6 +193,40 @@ const LARGE_BOW: Cells = &[
 ];
 const LARGE_HULL: Cells = &[([-3, 0, -2], [3, 3, 0])];
 const LARGE_STERN: Cells = &[([-3, 0, -2], [3, 2, 0])];
+// The hollow hulls: four deep, their deck on top, their bottom and their sides, and between them
+// a hold two blocks high that a player walks in. A companion and a bulkhead are slices of one
+// block: the companion's deck opens on its ladder against a side, the bulkhead is a wall.
+const HOLLOW_HULL: Cells = &[
+    ([-2, 0, -3], [2, 2, -3]),
+    ([-2, 0, -2], [-2, 2, -1]),
+    ([2, 0, -2], [2, 2, -1]),
+    ([-2, 0, 0], [2, 2, 0]),
+];
+const HULL_COMPANION: Cells = &[
+    ([-2, 0, -3], [2, 0, -3]),
+    ([-2, 0, -2], [-2, 0, -1]),
+    ([2, 0, -2], [2, 0, -1]),
+    ([-2, 0, 0], [-2, 0, 0]),
+    ([0, 0, 0], [2, 0, 0]),
+];
+/// The ladder of a companionway, from its hatch down to the floor of the hold.
+const HULL_LADDER: Cells = &[([-1, 0, -2], [-1, 0, 0])];
+const HULL_BULKHEAD: Cells = &[([-2, 0, -3], [2, 0, 0])];
+const LARGE_HOLLOW_HULL: Cells = &[
+    ([-3, 0, -3], [3, 3, -3]),
+    ([-3, 0, -2], [-3, 3, -1]),
+    ([3, 0, -2], [3, 3, -1]),
+    ([-3, 0, 0], [3, 3, 0]),
+];
+const LARGE_COMPANION: Cells = &[
+    ([-3, 0, -3], [3, 0, -3]),
+    ([-3, 0, -2], [-3, 0, -1]),
+    ([3, 0, -2], [3, 0, -1]),
+    ([-3, 0, 0], [-3, 0, 0]),
+    ([-1, 0, 0], [3, 0, 0]),
+];
+const LARGE_LADDER: Cells = &[([-2, 0, -2], [-2, 0, 0])];
+const LARGE_BULKHEAD: Cells = &[([-3, 0, -3], [3, 0, 0])];
 // The fittings, put up from a deck or out of a transom
 /// The seat, its console ahead of it.
 const HELM_SEAT: Cells = &[([0, 0, 0], [0, 0, 1])];
@@ -207,7 +245,7 @@ const ONE: Cells = &[([0, 0, 0], [0, 0, 0])];
 
 use Section::{Ring, Solid};
 
-pub static MODULES: [Module; 48] = [
+pub static MODULES: [Module; 54] = [
     module(
         BlockId::HeavyEngine,
         "heavy_engine",
@@ -337,6 +375,42 @@ pub static MODULES: [Module; 48] = [
     module(BlockId::SailMast, "sail_mast", MAST, Solid(0), false),
     module(BlockId::Lifeboat, "lifeboat", LIFEBOAT, Solid(0), false),
     module(BlockId::AnchorWinch, "anchor_winch", ONE, Solid(0), false),
+    hollow(BlockId::HollowHull, "hollow_hull", HOLLOW_HULL, NONE, 2),
+    hollow(
+        BlockId::HullCompanion,
+        "hull_companion",
+        HULL_COMPANION,
+        HULL_LADDER,
+        2,
+    ),
+    hollow(
+        BlockId::HullBulkhead,
+        "hull_bulkhead",
+        HULL_BULKHEAD,
+        NONE,
+        2,
+    ),
+    hollow(
+        BlockId::LargeHollowHull,
+        "large_hollow_hull",
+        LARGE_HOLLOW_HULL,
+        NONE,
+        3,
+    ),
+    hollow(
+        BlockId::LargeCompanion,
+        "large_companion",
+        LARGE_COMPANION,
+        LARGE_LADDER,
+        3,
+    ),
+    hollow(
+        BlockId::LargeBulkhead,
+        "large_bulkhead",
+        LARGE_BULKHEAD,
+        NONE,
+        3,
+    ),
 ];
 
 const fn module(
@@ -353,6 +427,23 @@ const fn module(
         curtains: NONE,
         section,
         goes_on,
+        ballast: false,
+    }
+}
+
+/// A hollow hull `half` blocks to each side of its axis: its keel weighted, `ladder` its
+/// companionway's ladder.
+const fn hollow(
+    id: BlockId,
+    model: &'static str,
+    cells: Cells,
+    ladder: Cells,
+    half: i32,
+) -> Module {
+    Module {
+        curtains: ladder,
+        ballast: true,
+        ..module(id, model, cells, Solid(half), true)
     }
 }
 
@@ -411,11 +502,32 @@ impl Module {
 
     /// The block those cells are filled with.
     fn curtain(&self) -> BlockId {
-        if self.id == BlockId::CargoHold {
-            BlockId::CargoBay
-        } else {
-            BlockId::AirCurtain
+        match self.id {
+            BlockId::CargoHold => BlockId::CargoBay,
+            BlockId::HullCompanion | BlockId::LargeCompanion => BlockId::CompanionLadder,
+            _ => BlockId::AirCurtain,
         }
+    }
+
+    /// The blocks that fill `frames`, its cells but its core's, when its core is `block` at `at`:
+    /// those of its curtains, those of its keel if it is weighted, frames for the rest.
+    fn fillings(&self, at: IVec3, block: &BlockData, frames: &[IVec3]) -> Vec<BlockId> {
+        let curtains = self.curtains_at(at, block);
+        let keel = self.cells.iter().map(|(lo, _)| lo[2]).min().unwrap_or(0);
+        let turn = axes(block).transpose();
+        frames
+            .iter()
+            .map(|cell| {
+                let height = (turn * (*cell - at).as_vec3()).z.round() as i32;
+                if curtains.contains(cell) {
+                    self.curtain()
+                } else if self.ballast && height == keel {
+                    BlockId::HullBallast
+                } else {
+                    BlockId::ModuleFrame
+                }
+            })
+            .collect()
     }
 
     /// Whether it is a hollow module of a station, with an opening at its foot.
@@ -470,7 +582,7 @@ pub fn rotation(block: &BlockData) -> Quat {
 /// Whether `block` is of a module broken down.
 pub fn is_faulty(block: &BlockData) -> bool {
     let of_a_module =
-        (BlockId::HeavyEngine.index()..=BlockId::AirCurtain.index()).contains(&block.id.index());
+        (BlockId::HeavyEngine.index()..=BlockId::HullBallast.index()).contains(&block.id.index());
     of_a_module && block.level & FAULT != 0
 }
 
@@ -625,7 +737,11 @@ pub fn cores(blocks: impl IntoIterator<Item = (IVec3, BlockData)>) -> Vec<(IVec3
 pub fn is_filling(id: BlockId) -> bool {
     matches!(
         id,
-        BlockId::ModuleFrame | BlockId::AirCurtain | BlockId::CargoBay
+        BlockId::ModuleFrame
+            | BlockId::AirCurtain
+            | BlockId::CargoBay
+            | BlockId::CompanionLadder
+            | BlockId::HullBallast
     )
 }
 
@@ -684,7 +800,7 @@ pub fn settle(grid: &mut ChunkMap, blocks: &[(IVec3, BlockData)], emptied: &[IVe
     if loose.is_empty() && cores.is_empty() {
         return settled;
     }
-    let mut missing: BTreeMap<[i32; 3], (Vec<IVec3>, Vec<IVec3>, BlockId, bool)> = BTreeMap::new();
+    let mut missing: BTreeMap<[i32; 3], (Vec<IVec3>, Vec<BlockId>, bool)> = BTreeMap::new();
     for (at, block) in &cores {
         let module = Module::of(block.id).expect("a core");
         let frames: Vec<IVec3> = module
@@ -697,21 +813,16 @@ pub fn settle(grid: &mut ChunkMap, blocks: &[(IVec3, BlockData)], emptied: &[IVe
                 loose.remove(&cell.to_array());
             }
         } else {
-            let curtains = module.curtains_at(*at, block);
+            let fillings = module.fillings(*at, block, &frames);
             let broken = frames.iter().any(|cell| emptied.contains(cell));
-            missing.insert(at.to_array(), (frames, curtains, module.curtain(), broken));
+            missing.insert(at.to_array(), (frames, fillings, broken));
         }
     }
-    for (at, (frames, curtains, of_curtains, broken)) in missing {
+    for (at, (frames, fillings, broken)) in missing {
         let at = IVec3::from_array(at);
         let free = |cell: &IVec3| super::in_grid(*cell) && grid.get_block(*cell).is_none();
         if !broken && frames.iter().all(free) {
-            for cell in frames {
-                let filling = if curtains.contains(&cell) {
-                    of_curtains
-                } else {
-                    BlockId::ModuleFrame
-                };
+            for (cell, filling) in frames.into_iter().zip(fillings) {
                 super::load_chunk(grid, crate::world::global_block_to_chunk_pos(&cell));
                 grid.set_block(cell, BlockData::new(filling, BlockDirection::Front));
                 settled.changed.insert(cell.to_array());

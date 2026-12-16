@@ -795,6 +795,20 @@ engine_blocks! {
     Lifeboat,
     /// The windlass of the anchor: a second Vehicle Core, at the bow.
     AnchorWinch,
+    // The hollow hulls (`docs/rfcs/ship-modules.md`, Below deck): only their shell is solid, and
+    // the air they shut in floats them
+    /// A hollow section of a hull 5 wide, its hold two blocks high under the deck.
+    HollowHull,
+    /// The slice of a hollow hull 5 wide whose deck opens on a ladder down into its hold.
+    HullCompanion,
+    /// The end wall of a run of hollow hulls 5 wide.
+    HullBulkhead,
+    /// A hollow section of a hull 7 wide.
+    LargeHollowHull,
+    /// The companionway of a hollow hull 7 wide.
+    LargeCompanion,
+    /// The end wall of a run of hollow hulls 7 wide.
+    LargeBulkhead,
     /// What fills the other cells of a module.
     ModuleFrame,
     /// A cell of a cargo hold where some of its items are.
@@ -802,6 +816,11 @@ engine_blocks! {
     /// A cell of a curtain of air: a player walks through it, and it holds the air while its
     /// module has power.
     AirCurtain,
+    /// A cell of the ladder of a companionway (`HullCompanion`): climbed as a ladder, walked
+    /// through.
+    CompanionLadder,
+    /// The keel of a hollow hull (`HollowHull`), weighted to hold its boat upright.
+    HullBallast,
     /// Builds a ship from a plan, module by module.
     ShipGantry,
     /// Takes items, ergol and power from a connector to the chests and the batteries of a base.

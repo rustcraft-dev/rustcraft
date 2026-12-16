@@ -1182,4 +1182,122 @@ mod tests {
         assert_eq!(back.sitting, None);
         assert_eq!(back.position, left);
     }
+
+    /// A hold of hollow hulls of the family `(bulkhead, hold, companion)`, shut by two
+    /// bulkheads, its companionway aft, at `deck_pose`: the world, the cell at the foot of the
+    /// companion's ladder, and the height of the top of the deck, in the grid.
+    fn hold_world(family: [&str; 3]) -> (ChunkMap, IVec3, f32) {
+        let [bulkhead, hold, companion] = family;
+        let text = format!(
+            r#"(palette: {{'J': "{bulkhead}@south", 'H': "{hold}@south", 'L': "{companion}@south"}},
+            layers: [["..J..", "..H..", ".....", ".....", ".....", "..L..", "..J.."]],
+            origin: (2, 0, 0))"#
+        );
+        let blocks = crate::vehicles::blueprint::Blueprint::parse(&text)
+            .and_then(|blueprint| blueprint.blocks())
+            .expect("a blueprint reads");
+        let mut world = world_with_deck(deck_pose(), Vec3::ZERO);
+        let mut vehicle = Vehicle::from_blocks(blocks, deck_pose());
+        vehicle.anchored = true;
+        let ladder: Vec<IVec3> = vehicle
+            .blocks()
+            .filter(|(_, block)| block.id == BlockId::CompanionLadder)
+            .map(|(cell, _)| cell)
+            .collect();
+        let foot = *ladder.iter().min_by_key(|cell| cell.y).expect("a ladder");
+        let top = ladder.iter().map(|cell| cell.y).max().unwrap() as f32 + 1.0;
+        let mut vehicles = Vehicles::default();
+        vehicles.insert(BOAT, vehicle);
+        *world.vehicles_mut() = vehicles;
+        (world, foot, top)
+    }
+
+    const FAMILIES: [[&str; 3]; 2] = [
+        ["hull_bulkhead", "hollow_hull", "hull_companion"],
+        ["large_bulkhead", "large_hollow_hull", "large_companion"],
+    ];
+
+    /// `player` put aboard `BOAT` of `world` at `at`, in its grid.
+    fn aboard_at(world: &ChunkMap, at: Vec3) -> Player {
+        let vehicle = world.vehicles().get(BOAT).unwrap();
+        let mut player = player_at(vehicle.pose.to_world(at));
+        player.deck = Some(Deck {
+            vehicle: BOAT,
+            position: at,
+            velocity: Vec3::ZERO,
+        });
+        player
+    }
+
+    /// The bugs caught: a hollow hull whose hold is not free to stand in, a companion whose hatch
+    /// or ladder holds a player back, or whose ladder is not climbed.
+    #[test]
+    fn a_player_climbs_the_ladder_of_a_companionway_out_of_the_hold_onto_the_deck() {
+        for family in FAMILIES {
+            let (world, foot, top) = hold_world(family);
+            let mut player = aboard_at(&world, Vec3::ZERO);
+            let height = player.height;
+            let floor = foot.as_vec3() + Vec3::new(0.5, height / 2.0 + 0.01, 0.5);
+            player = aboard_at(&world, floor);
+            // the ladder is against the side: walking toward it climbs, and out of the hatch
+            // onto the deck beside it, where the player stops
+            let side = if foot.x > 0 { Vec3::X } else { Vec3::NEG_X };
+            for _ in 0..240 {
+                let on_deck = player.on_ground
+                    && player
+                        .deck
+                        .is_some_and(|deck| deck.position.y - height / 2.0 > top - 0.05);
+                let keys: &[NetworkAction] = if on_deck {
+                    &[]
+                } else {
+                    &[NetworkAction::MoveForward]
+                };
+                let mut action = input(&world, &player, keys);
+                action.camera = Transform::default().looking_to(side, Vec3::Y);
+                simulate_player_movement(&mut player, &world, &action);
+            }
+            let deck = player.deck.expect("aboard");
+            let feet = deck.position.y - height / 2.0;
+            assert!(
+                (feet - top).abs() < 0.05 && player.on_ground,
+                "{family:?}: stands at {feet}, the deck at {top}"
+            );
+        }
+    }
+
+    /// The bugs caught: a hatch a player cannot step into, a ladder down which it falls and hurts
+    /// itself, or a hold whose floor it does not stand on.
+    #[test]
+    fn a_player_stepping_into_the_hatch_goes_down_the_ladder_to_the_floor_of_the_hold() {
+        for family in FAMILIES {
+            let (world, foot, top) = hold_world(family);
+            let height = aboard_at(&world, Vec3::ZERO).height;
+            let over = Vec3::new(
+                foot.x as f32 + 0.5,
+                top + height / 2.0 + 0.01,
+                foot.z as f32 + 0.5,
+            );
+            let mut player = aboard_at(&world, over);
+            let mut fastest: f32 = 0.0;
+            for _ in 0..240 {
+                let action = input(&world, &player, &[]);
+                simulate_player_movement(&mut player, &world, &action);
+                fastest = fastest.min(player.deck.expect("aboard").velocity.y);
+            }
+            let deck = player.deck.expect("aboard");
+            let feet = deck.position.y - height / 2.0;
+            assert!(
+                (feet - foot.y as f32).abs() < 0.05 && player.on_ground,
+                "{family:?}: stands at {feet}, the floor at {}",
+                foot.y
+            );
+            // held by the ladder: far slower than a fall down the same height
+            let drop = top - foot.y as f32;
+            let free = (2.0 * -crate::players::constants::GRAVITY * drop).sqrt();
+            assert!(
+                fastest > -free / 2.0,
+                "{family:?}: fell down the ladder at {fastest}, freely at {free}"
+            );
+        }
+    }
 }

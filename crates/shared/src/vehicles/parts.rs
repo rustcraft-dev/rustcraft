@@ -149,6 +149,12 @@ impl PartKind {
             | BlockId::LargeBow
             | BlockId::LargeHull
             | BlockId::LargeStern
+            | BlockId::HollowHull
+            | BlockId::HullCompanion
+            | BlockId::HullBulkhead
+            | BlockId::LargeHollowHull
+            | BlockId::LargeCompanion
+            | BlockId::LargeBulkhead
             | BlockId::Cabin
             | BlockId::Lifeboat => Self::Frame,
             _ => return None,

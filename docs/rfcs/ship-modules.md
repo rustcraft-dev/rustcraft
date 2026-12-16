@@ -114,6 +114,8 @@ coaster are made of them, and the showground's basin holds all five.
 | Small Bow, Small Hull, Small Transom | 3 wide, 1 deep | a hull of planks; the hull section goes on the one before |
 | Bow, Hull Section, Stern | 5 wide, 2 deep | the same, banded with iron |
 | Ship's Bow, Ship's Hull, Ship's Stern | 7 wide, 3 deep | the same, for ships |
+| Hold Section, Companionway, Bulkhead | 5 wide, 4 deep | hollow: only the shell and the deck are frames, the hold inside is free air; the companionway's deck opens on a `CompanionLadder`, the bulkhead shuts an end |
+| Ship's Hold Section, Companionway, Bulkhead | 7 wide, 4 deep | the same, for ships |
 | Helm Seat, Ship's Wheel, Wheelhouse | 1×2, 1×2, 3×3×3 | helms: a click on any cell seats the pilot at the core |
 | Deckhouse, Lifeboat | 3×2×3, 1×3 | frames |
 | Outboard Motor | 1×2 | an engine and a propeller in one, which swivels to steer |
@@ -158,6 +160,14 @@ coaster are made of them, and the showground's basin holds all five.
   in their GLB with each pixel's slot and tone; the client paints the atlas again from it, once a
   model and a livery (`client::vehicles::livery`). The item and the module taken back are as
   built.
+
+- **Below deck** (`shared::vehicles::holds`): the hollow hulls frame only their shell, their deck
+  and, on their lowest row, `HullBallast` (a heavier filler that keeps a boat with a tall, light
+  hold upright). The flood fill of the sea (sideways and upward, never down) finds the air a
+  grid shuts in, cached on the vehicle as `Holds`: its cells float the boat, and its boxes are
+  dry. `eye_liquid` ignores an eye inside one, so nobody drowns in a hold under the waterline,
+  and the client (`vehicles::holds`) hands the 8 nearest boxes, turned with their boat, to the
+  chunk shader, which discards the world's water inside them.
 
 ## Holds
 

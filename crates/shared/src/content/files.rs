@@ -2136,7 +2136,16 @@ pub(super) mod tests {
             [BlockId::Kelp, BlockId::Seagrass]
         );
         assert_eq!(flagged(BlockFlags::HANGS), [BlockId::CaveVine]);
-        assert_eq!(flagged(BlockFlags::CLIMB), [BlockId::Ladder]);
+        // the ladder, and the ladders of the boats' companionways: each is climbed from inside
+        // its cell, so none is solid
+        let climbed = flagged(BlockFlags::CLIMB);
+        assert!(climbed.contains(&BlockId::Ladder), "{climbed:?}");
+        assert!(
+            climbed
+                .iter()
+                .all(|id| game.block(*id).hitbox == crate::world::BlockHitbox::None),
+            "{climbed:?}"
+        );
         assert!(flagged(BlockFlags::CUSHION).is_empty());
         assert_eq!(flagged(BlockFlags::BOUNCE), [BlockId::BounceMushroomCap]);
         // Packs add containers (the cargo holds of the ships): check the flag's meaning, not

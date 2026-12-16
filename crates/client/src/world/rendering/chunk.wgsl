@@ -138,11 +138,14 @@ struct ChunkShading {
 // `MAX_HELD_LIGHTS`. A field named `lights` would not do: naga_oil takes it for the lights of the
 // view.
 // Then the colours of the light of the blocks around the camera, from the block `hues_corner`
-// (`light_hues.rs`).
+// (`light_hues.rs`). Then the holds of the vehicles, where no water is drawn (`DryHold` in
+// `vehicles/holds.rs`, five vectors each), the first `hold_count` only.
 struct HeldLights {
     sources: array<vec4<f32>, 8>,
     count: u32,
     hues_corner: vec4<i32>,
+    holds: array<vec4<f32>, 40>,
+    hold_count: u32,
     hues: array<u32>,
 }
 @group(#{MATERIAL_BIND_GROUP}) @binding(109) var<storage, read> held_lights: HeldLights;
@@ -513,6 +516,27 @@ fn block_color(in: VertexOutput) -> vec4<f32> {
     return texture_color(index_of(in.uv_b.x), in.uv);
 }
 
+// `MAX_HOLDS` in `vehicles/holds.rs`
+const MAX_HOLDS: u32 = 8u;
+
+// Whether `at`, in the world, is in the hold of a vehicle: the water of the world that fills the
+// cells a hull takes is not drawn there.
+fn in_a_hold(at: vec3<f32>) -> bool {
+    let point = vec4(at, 1.0);
+    for (var i = 0u; i < min(held_lights.hold_count, MAX_HOLDS); i++) {
+        let hold = i * 5u;
+        let local = vec3(
+            dot(held_lights.holds[hold], point),
+            dot(held_lights.holds[hold + 1u], point),
+            dot(held_lights.holds[hold + 2u], point),
+        );
+        if all(local >= held_lights.holds[hold + 3u].xyz) && all(local < held_lights.holds[hold + 4u].xyz) {
+            return true;
+        }
+    }
+    return false;
+}
+
 #ifdef PREPASS_PIPELINE
 
 // The cutoff of `bevy_pbr::pbr_prepass_functions` for the blended alpha modes.
@@ -521,6 +545,9 @@ const PREMULTIPLIED_ALPHA_CUTOFF: f32 = 0.05;
 // What `prepass_alpha_discard` does, with the colour of the block texture: the standard
 // material has no texture of its own.
 fn block_alpha_discard(in: VertexOutput) {
+    if shading.liquid != 0u && in_a_hold(in.world_position.xyz) {
+        discard;
+    }
 #ifdef DISSOLVES
     // the shadows are those of the whole land: only they are seen without perspective
     if view.clip_from_view[3][3] == 0.0
@@ -1552,6 +1579,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
 fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput {
     var in = vertex_output;
+    // no water in the hold of a boat
+    if shading.liquid != 0u && in_a_hold(in.world_position.xyz) {
+        discard;
+    }
 #ifdef DISSOLVES
     if chart::dissolved(in.world_position.xyz, view.world_position) {
         discard;

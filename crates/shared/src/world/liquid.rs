@@ -48,7 +48,8 @@ pub fn eye_in_liquid(world_map: &ChunkMap, eye: Vec3) -> bool {
     eye_liquid(world_map, eye).is_some()
 }
 
-/// The liquid an eye at `eye` is under the surface of, if any: a tsunami's water is water.
+/// The liquid an eye at `eye` is under the surface of, if any: a tsunami's water is water. None
+/// in the hold of a vehicle, which keeps the water out (`vehicles::holds`).
 pub fn eye_liquid(world_map: &ChunkMap, eye: Vec3) -> Option<BlockId> {
     let cell = eye.floor().as_ivec3();
     liquid_height(world_map, cell)
@@ -56,6 +57,12 @@ pub fn eye_liquid(world_map: &ChunkMap, eye: Vec3) -> Option<BlockId> {
         .and_then(|_| world_map.get_block(cell))
         .map(|block| block.id)
         .or_else(|| world_map.disasters.water_at(eye).map(|_| BlockId::Water))
+        .filter(|_| {
+            !world_map
+                .vehicles()
+                .iter()
+                .any(|(_, vehicle)| vehicle.holds_dry(eye))
+        })
 }
 
 /// Heights of the four top corners of the liquid at `pos` above the bottom of its cell, in

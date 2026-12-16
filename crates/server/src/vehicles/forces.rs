@@ -5,8 +5,6 @@
 //! Everything here is in world coordinates but where said; masses count blocks of water and
 //! forces are masses times blocks per second squared.
 
-use std::collections::VecDeque;
-
 use bevy::math::{IVec3, Mat2, Mat3, Vec2, Vec3};
 use shared::vehicles::flight::{Axes, Flight, Way};
 use shared::vehicles::modules::{axes, is_covered, is_faulty};
@@ -150,9 +148,6 @@ const DAMPENING_TIME: f32 = 0.25;
 const DRIFT_LEFT: f32 = 0.02;
 /// The least share of its thrust a jet keeps when its group is balanced.
 const LEAST_BALANCED: f32 = 0.2;
-
-/// The most cells a grid's box may hold for its sealed air to be found.
-const SEALED_AIR_MAX_CELLS: usize = 1 << 19;
 
 /// A force put on a grid: the plate, the propeller, the wheel... it acts at a point.
 #[derive(Clone, Copy, Debug)]
@@ -471,65 +466,13 @@ fn plate(part: &Part, frame: &Axes, centre: Vec3) -> Plate {
     }
 }
 
-/// The empty cells of the grid's box that the water cannot reach: it comes in from the sides
-/// and from below, and rises, but never pours down into a hold (`docs/rfcs/vehicles.md`, the
-/// bowl test). Their centres, in grid coordinates.
+/// The empty cells of the grid's box that the water cannot reach (`shared::vehicles::holds`):
+/// their centres, in grid coordinates.
 pub fn sealed_air(vehicle: &Vehicle) -> Vec<Vec3> {
-    let Some((lo, hi)) = vehicle.bounds() else {
-        return Vec::new();
-    };
-    // the box and a shell of a cell around it, through which the water comes
-    let (lo, hi) = (lo - IVec3::ONE, hi + IVec3::ONE);
-    let size = (hi - lo + IVec3::ONE).as_uvec3();
-    let cells = (size.x * size.y * size.z) as usize;
-    if cells > SEALED_AIR_MAX_CELLS {
-        return Vec::new();
-    }
-    let index = |cell: IVec3| {
-        let d = (cell - lo).as_uvec3();
-        (d.x + size.x * (d.y + size.y * d.z)) as usize
-    };
-    let inside = |cell: IVec3| cell.cmpge(lo).all() && cell.cmple(hi).all();
-    // 0: not reached, 1: a block, 2: reached by the water
-    let mut state = vec![0u8; cells];
-    for (cell, _) in vehicle.blocks() {
-        state[index(cell)] = 1;
-    }
-    let mut queue = VecDeque::new();
-    for x in lo.x..=hi.x {
-        for y in lo.y..=hi.y {
-            for z in lo.z..=hi.z {
-                let on_shell =
-                    x == lo.x || x == hi.x || y == lo.y || y == hi.y || z == lo.z || z == hi.z;
-                let cell = IVec3::new(x, y, z);
-                if on_shell && state[index(cell)] == 0 {
-                    state[index(cell)] = 2;
-                    queue.push_back(cell);
-                }
-            }
-        }
-    }
-    while let Some(cell) = queue.pop_front() {
-        for step in [IVec3::X, IVec3::NEG_X, IVec3::Z, IVec3::NEG_Z, IVec3::Y] {
-            let next = cell + step;
-            if inside(next) && state[index(next)] == 0 {
-                state[index(next)] = 2;
-                queue.push_back(next);
-            }
-        }
-    }
-    let mut air = Vec::new();
-    for x in lo.x..=hi.x {
-        for y in lo.y..=hi.y {
-            for z in lo.z..=hi.z {
-                let cell = IVec3::new(x, y, z);
-                if state[index(cell)] == 0 {
-                    air.push(cell.as_vec3() + Vec3::splat(0.5));
-                }
-            }
-        }
-    }
-    air
+    let cells = vehicle.holds().cells().iter();
+    cells
+        .map(|cell| cell.as_vec3() + Vec3::splat(0.5))
+        .collect()
 }
 
 /// How a vehicle's body is moving now.

@@ -9,6 +9,8 @@
 //! lights are rather a buffer the chunk shader reads (`HeldLights` in `chunk.wgsl`), written in
 //! place as the players move: it lights each face it is turned toward by its distance, through
 //! the blocks between them, which a light carried by a player crosses for a moment only.
+//!
+//! The buffer carries the holds of the vehicles too (`vehicles::holds`), which the liquids read.
 
 use bevy::prelude::*;
 use bevy::render::render_resource::ShaderType;
@@ -20,6 +22,7 @@ use crate::player::hand::HeldItem;
 use crate::player::off_hand::OffHandItem;
 use crate::portal::PortalCamera;
 use crate::state::GameState;
+use crate::vehicles::holds::{DryHold, DryHolds, MAX_HOLDS};
 use crate::vehicles::plumes::EngineLights;
 use crate::world::light_hues::LightHues;
 use crate::world::lighting::MAX_LIGHT;
@@ -41,21 +44,31 @@ pub struct HeldLightsShading {
 }
 
 /// What the buffer holds: the held lights, then the colours of the light of the blocks around
-/// the camera (`light_hues`), which would otherwise take a binding of their own.
+/// the camera (`light_hues`), which would otherwise take a binding of their own, and the holds of
+/// the vehicles the water is not drawn in (`vehicles::holds`), which the liquids read.
 #[derive(ShaderType)]
 struct LightsBuffer {
     held: HeldLightsShading,
     /// The lowest block of the grid of the colours.
     hues_corner: IVec4,
+    /// The holds, `DryHold` after `DryHold`; the first `hold_count` only.
+    holds: [Vec4; 5 * MAX_HOLDS],
+    hold_count: u32,
     #[shader(size(runtime))]
     hues: Vec<u32>,
 }
 
 impl LightsBuffer {
-    fn new(held: HeldLightsShading, hues: &LightHues) -> Self {
+    fn new(held: HeldLightsShading, hues: &LightHues, dry: &[DryHold]) -> Self {
+        let mut holds = [Vec4::ZERO; 5 * MAX_HOLDS];
+        for (slot, hold) in holds.chunks_mut(5).zip(dry) {
+            slot.copy_from_slice(hold);
+        }
         Self {
             held,
             hues_corner: hues.corner.extend(0),
+            holds,
+            hold_count: dry.len().min(MAX_HOLDS) as u32,
             hues: hues.cells.clone(),
         }
     }
@@ -66,6 +79,7 @@ pub fn new_held_lights_buffer() -> ShaderBuffer {
     ShaderBuffer::from(LightsBuffer::new(
         HeldLightsShading::default(),
         &LightHues::default(),
+        &[],
     ))
 }
 
@@ -128,10 +142,10 @@ pub fn held_lights_system(
     players: Query<(&GlobalTransform, &HeldItem, Option<&OffHandItem>), With<Player>>,
     cameras: Query<&GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>,
     engines: Option<Res<EngineLights>>,
-    hues: Res<LightHues>,
+    (hues, holds): (Res<LightHues>, Option<Res<DryHolds>>),
     materials: Res<MaterialResource>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
-    mut written: Local<Option<(HeldLightsShading, u32)>>,
+    mut written: Local<Option<(HeldLightsShading, u32, Vec<DryHold>)>>,
 ) {
     let eye = cameras
         .iter()
@@ -151,14 +165,16 @@ pub fn held_lights_system(
         shading.sources[slot] = *light;
         shading.count = shading.count.max(slot as u32 + 1);
     }
-    let now = Some((shading, hues.version));
-    if *written == now {
+    let dry = holds.as_ref().map_or(&[][..], |holds| &holds.0[..]);
+    if written.as_ref().is_some_and(|(held, version, was)| {
+        (*held, *version) == (shading, hues.version) && was == dry
+    }) {
         return;
     }
     if let Some(mut buffer) = buffers.get_mut(&materials.held_lights) {
         // The same size: the buffer on the GPU is written in place, and stays bound
-        buffer.set_data(LightsBuffer::new(shading, &hues));
-        *written = now;
+        buffer.set_data(LightsBuffer::new(shading, &hues, dry));
+        *written = Some((shading, hues.version, dry.to_vec()));
     }
 }
 
