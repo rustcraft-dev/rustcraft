@@ -140,14 +140,11 @@ fn the_vehicles_open_from_the_bench_in_creative_before_them() {
     h.snapshot("vehicles");
 }
 
-/// Not a check: each boat of the showground's basin seen from the air off its bow, at noon, then
-/// the whole basin with every boat's controls held on the client's copies (sails set, engines
-/// running), for a look at the naval modules as drawn.
-#[test]
-#[ignore = "review: UI_SNAPSHOTS=1 cargo test -p client --lib the_boats_in_the_basin -- --ignored"]
-fn the_boats_in_the_basin() {
-    use shared::vehicles::flight::Way;
-    use shared::vehicles::Controls;
+/// A boat of the showground's basin: what it is, its vehicle, the middle of its box and its size.
+type Boat = (&'static str, shared::vehicles::VehicleId, Vec3, Vec3);
+
+/// The showground of the vehicles, opened from the bench, at noon in clear weather, and its boats.
+fn into_the_basin() -> (Harness, Vec<Boat>) {
     use shared::world::BlockId;
 
     let space = shared::paths::source_assets()
@@ -192,28 +189,42 @@ fn the_boats_in_the_basin() {
             None
         }
     };
-    let boats: Vec<(&str, Vec3, Vec3)> = {
+    let boats: Vec<Boat> = {
         let world = h.world().resource::<ClientWorldMap>();
         world
             .blocks
             .vehicles()
             .iter()
-            .filter_map(|(_, vehicle)| {
+            .filter_map(|(id, vehicle)| {
                 let ids: Vec<BlockId> = vehicle.blocks().map(|(_, block)| block.id).collect();
                 let (lo, hi) = vehicle.world_box()?;
-                Some((named(&ids)?, (lo + hi) / 2.0, hi - lo))
+                Some((named(&ids)?, id, (lo + hi) / 2.0, hi - lo))
             })
             .collect()
     };
     assert!(!boats.is_empty(), "the boats of the basin");
+    (h, boats)
+}
 
-    // the player stands near the eye, for its chunks, and a camera of its own takes the picture
-    let shot = |h: &mut Harness, name: &str, eye: Vec3, at: Vec3| {
-        h.command(&format!("/tp {} {} {}", eye.x, eye.y, eye.z));
-        h.frames(60);
-        super::places::shoot(h, name, eye, at, Vec3::Y);
-    };
-    for (name, centre, size) in boats.clone() {
+/// The player stands near the eye, for its chunks, and a camera of its own takes the picture.
+fn boat_shot(h: &mut Harness, name: &str, eye: Vec3, at: Vec3) {
+    h.command(&format!("/tp {} {} {}", eye.x, eye.y, eye.z));
+    h.frames(60);
+    super::places::shoot(h, name, eye, at, Vec3::Y);
+}
+
+/// Not a check: each boat of the showground's basin seen from the air off its bow, at noon, then
+/// the whole basin with every boat's controls held on the client's copies (sails set, engines
+/// running), for a look at the naval modules as drawn.
+#[test]
+#[ignore = "review: UI_SNAPSHOTS=1 cargo test -p client --lib the_boats_in_the_basin -- --ignored"]
+fn the_boats_in_the_basin() {
+    use shared::vehicles::flight::Way;
+    use shared::vehicles::Controls;
+
+    let (mut h, boats) = into_the_basin();
+    let shot = boat_shot;
+    for (name, _, centre, size) in boats.clone() {
         let far = size.length() * 0.95 + 6.0;
         let eye = centre + Vec3::new(-0.85, 0.42, -0.75).normalize() * far;
         shot(&mut h, &format!("boat-{name}"), eye, centre);
@@ -222,10 +233,10 @@ fn the_boats_in_the_basin() {
     }
 
     // the whole basin, every boat under way as drawn
-    let middle = boats.iter().map(|(_, c, _)| *c).sum::<Vec3>() / boats.len() as f32;
+    let middle = boats.iter().map(|(_, _, c, _)| *c).sum::<Vec3>() / boats.len() as f32;
     let spread = boats
         .iter()
-        .map(|(_, c, s)| (*c - middle).length() + s.length() / 2.0)
+        .map(|(_, _, c, s)| (*c - middle).length() + s.length() / 2.0)
         .fold(0.0, f32::max);
     let eye = middle + Vec3::new(-0.7, 0.45, 0.75).normalize() * (spread * 1.6 + 10.0);
     for _ in 0..90 {
@@ -241,4 +252,45 @@ fn the_boats_in_the_basin() {
         h.frames(1);
     }
     shot(&mut h, "basin-under-way", eye, middle);
+}
+
+/// Not a check: the boats of the basin painted in each livery on the client's copies, two by two
+/// rounds, each seen off its bow and its stern, for a look at the liveries as drawn.
+#[test]
+#[ignore = "review: UI_SNAPSHOTS=1 cargo test -p client --lib the_boats_in_liveries -- --ignored"]
+fn the_boats_in_liveries() {
+    use shared::vehicles::naval::{is_painted, Livery};
+
+    let (mut h, boats) = into_the_basin();
+    // each round gives each boat the next livery, so that each is seen on boats of every size
+    for round in 0..2 {
+        let mut painted = Vec::new();
+        for (k, (name, id, centre, size)) in boats.iter().enumerate() {
+            let livery = Livery::ALL[(k + round * 3) % Livery::ALL.len()];
+            let mut world = h.world_mut().resource_mut::<ClientWorldMap>();
+            let Some(vehicle) = world.blocks.vehicles_mut().get_mut(*id) else {
+                continue;
+            };
+            let cores: Vec<_> = vehicle
+                .blocks()
+                .filter(|(_, block)| is_painted(block.id))
+                .collect();
+            if cores.is_empty() {
+                continue;
+            }
+            for (cell, block) in cores {
+                vehicle.set_block(cell, Some(livery.on(block))).unwrap();
+            }
+            painted.push((format!("{name}-{livery:?}").to_lowercase(), *centre, *size));
+        }
+        h.frames(30);
+        for (name, centre, size) in painted {
+            // nearer than the basin's pictures: the paint, not the boat in its setting
+            let far = size.length() * 0.55 + 3.0;
+            let eye = centre + Vec3::new(-0.85, 0.42, -0.75).normalize() * far;
+            boat_shot(&mut h, &format!("livery-{name}"), eye, centre);
+            let eye = centre + Vec3::new(-0.9, 0.3, 0.8).normalize() * far;
+            boat_shot(&mut h, &format!("livery-{name}-stern"), eye, centre);
+        }
+    }
 }

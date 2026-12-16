@@ -148,6 +148,16 @@ coaster are made of them, and the showground's basin holds all five.
   funnel puffs dark smoke 2.2 blocks above its core while the throttle is on.
 - **One frame**: a module of two cells has one frame; `settle` is told the cells an edit
   emptied, so that breaking that frame takes the module away rather than giving it back.
+- **Liveries** (`naval::Livery`): a dye used on a hull, a wheelhouse, a deckhouse, a funnel or a
+  lifeboat aboard (`building::interact_on_grid`) paints it navy, white, red, green, black or
+  varnished wood (brown and yellow dyes), each of the sixteen dyes to the nearest; one dye spent
+  in Survival, none in Creative, none for the livery it has. The livery is in the three low bits
+  of its core's `level` (an electrical block's state, which these have none of), so it is saved
+  and sent with the grid; 0 is as built. The generator puts the paints in materials of their own,
+  in slots (topsides, boot stripe, topside seams, house walls, trim), and writes a fourth image
+  in their GLB with each pixel's slot and tone; the client paints the atlas again from it, once a
+  model and a livery (`client::vehicles::livery`). The item and the module taken back are as
+  built.
 
 ## Holds
 

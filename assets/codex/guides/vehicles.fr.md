@@ -43,6 +43,8 @@ Un bateau peut se construire en modules de coque, chacun une pièce de coque ent
 - Une [[ShipScrew|hélice et son safran]], sous la poupe, pousse plus fort qu’une hélice mais demande des moteurs ; son safran ne fait tourner le bateau que s’il avance. Une [[ShipFunnel|cheminée]] est un moteur qui en vaut trois.
 - Un [[SailMast|mât et sa grand-voile]] ne demandent aucun carburant : avancer hisse la voile, et le vent du large pousse le bateau, au mieux vent de travers, un peu moins vent arrière, et pas du tout face au vent. Le vent tourne lentement en quelques jours.
 
+Une teinture utilisée sur une coque, une timonerie, un rouf, une cheminée ou un canot de sauvetage le peint, une teinture par module : les teintures bleues donnent le bleu marine, blanche et gris clair le blanc, rouge, orange, rose et magenta le rouge, verte et vert clair le vert, noire et grise le noir, et marron ou jaune ramènent le bois verni. Les coques prennent la couleur sur leurs œuvres mortes, avec une ligne de flottaison qui s’en détache ; les superstructures sur leurs parois, avec un liseré assorti. L’antifouling, les ponts et le laiton restent comme ils sont.
+
 ## Piloter
 
 Assieds-toi à la barre avec le bouton droit, et quitte-la avec **Quitter les commandes** (F).

@@ -430,6 +430,43 @@ mod tests {
         assert!(loaded.vehicles().is_empty());
     }
 
+    /// The bug caught: a boat painted in a livery found as built after a save and a load.
+    #[test]
+    fn a_boat_painted_keeps_its_livery_saved_and_loaded_back() {
+        use shared::vehicles::naval::{is_painted, paint, Livery};
+        let tmp = tempfile::tempdir().unwrap();
+        let numbers = SavedNumbers::open(None, None);
+        let painted: Vec<BlockId> = shared::vehicles::modules::MODULES
+            .iter()
+            .map(|module| module.id)
+            .filter(|id| is_painted(*id))
+            .collect();
+        let mut world = ChunkMap::default();
+        // a boat of each painted module, each in a livery of its own turn
+        for (k, id) in painted.iter().enumerate() {
+            let core = BlockData::new(BlockId::VehicleCore, BlockDirection::Front);
+            let mut boat = Vehicle::from_blocks(
+                [
+                    (-IVec3::Y, core),
+                    (IVec3::ZERO, facing_block(*id, IVec3::Y)),
+                ],
+                VehiclePose::default(),
+            );
+            paint(&mut boat, IVec3::ZERO, Livery::ALL[k % Livery::ALL.len()]);
+            world.vehicles_mut().insert(VehicleId(k as u64 + 1), boat);
+        }
+        save_vehicles(Some(tmp.path()), &world, &numbers.blocks);
+
+        let mut loaded = ChunkMap::default();
+        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks);
+        for (k, id) in painted.iter().enumerate() {
+            let boat = loaded.vehicles().get(VehicleId(k as u64 + 1));
+            let core = boat.and_then(|boat| boat.block(IVec3::ZERO));
+            let livery = core.and_then(Livery::of);
+            assert_eq!(livery, Some(Livery::ALL[k % Livery::ALL.len()]), "{id:?}");
+        }
+    }
+
     /// The bug caught: a ship's batteries empty after a save and a load.
     #[test]
     fn a_battery_aboard_keeps_its_charge_saved_and_loaded_back() {

@@ -11,6 +11,7 @@
 pub mod cockpit;
 mod effects;
 mod ghost;
+mod livery;
 mod mesh;
 pub mod modules;
 pub(crate) mod moving;

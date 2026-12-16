@@ -43,6 +43,8 @@ A boat can be built of hull modules, each a whole piece of hull of 3, 5 or 7 blo
 - A [[ShipScrew|screw and rudder]], under the stern, pushes harder than a propeller but needs engines; its rudder turns the boat only while it moves. A [[ShipFunnel|funnel]] is an engine worth three.
 - A [[SailMast|mast and mainsail]] needs no fuel: forward sets the sail, and the sea wind drives the boat, best with the wind on its side, a little less running before it, and not at all straight into it. The wind turns slowly round over a few days.
 
+A dye used on a hull, a wheelhouse, a deckhouse, a funnel or a lifeboat paints it, one dye a module: blue dyes give navy, white and light gray white, red, orange, pink and magenta red, green and lime green, black and gray black, and brown or yellow bring back varnished wood. Hulls take the colour on their topsides, with a boot stripe that stands out of it; houses on their walls, with a trim to match. The antifouling, the decks and the brass stay as they are.
+
 ## Driving
 
 Sit at the helm with the right button, and leave it with **Leave the helm** (F).

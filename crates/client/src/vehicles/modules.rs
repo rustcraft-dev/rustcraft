@@ -7,7 +7,9 @@
 //! `rudder` and `swivel` about their `z` as the driver steers (an outboard's `spin` with its
 //! `swivel`), `sail` about its `y` (the mast) to the trim the sea wind gives, and furls when it is
 //! not set. Each has a twin of the same name with `_far` after it, of fewer voxels, drawn from far
-//! (`swap_meshes`). A module broken down goes dark, smokes and sparks.
+//! (`swap_meshes`). A module broken down goes dark, smokes and sparks. A boat's hull or house
+//! painted in a livery is drawn with its atlas painted again (`super::livery`), once a model and
+//! a livery.
 
 use bevy::gltf::{Gltf, GltfMaterial, GltfMesh, GltfNode};
 use bevy::platform::collections::HashMap;
@@ -15,7 +17,9 @@ use bevy::prelude::*;
 use shared::vehicles::flight::{Axes, Way};
 use shared::vehicles::links::Link;
 use shared::vehicles::modules::{self, Module, MODULES};
-use shared::vehicles::naval::{self, sea_wind, steer_sign, swing, OUTBOARD_SWIVEL, RUDDER_ANGLE};
+use shared::vehicles::naval::{
+    self, sea_wind, steer_sign, swing, Livery, OUTBOARD_SWIVEL, RUDDER_ANGLE,
+};
 use shared::vehicles::parts::{facing, parts_of, Part, PartKind};
 use shared::vehicles::{stages, Vehicle, VehicleId, Vehicles};
 use shared::world::{BlockData, BlockHitbox, BlockId, ChunkMap};
@@ -84,6 +88,8 @@ pub struct ShipModule {
     pub faulty: bool,
     /// How far its rudder or its outboard is swung as drawn, in radians about its `z`.
     steer: f32,
+    /// The livery it is painted in, none as built.
+    livery: Option<Livery>,
 }
 
 impl ShipModule {
@@ -155,16 +161,29 @@ fn modelled() -> impl Iterator<Item = (BlockId, &'static str)> {
     modules.chain(SMALL)
 }
 
-/// The models of what is drawn by one, in the order of `modelled`.
+/// The models of what is drawn by one, in the order of `modelled`, and the images of the slots
+/// of the paints of those that take a livery (`super::livery`).
 #[derive(Resource)]
-pub(super) struct ModuleModels(Vec<Handle<Gltf>>);
+pub(super) struct ModuleModels(Vec<Handle<Gltf>>, Vec<Option<Handle<Image>>>);
+
+/// The texture of a model of a painted module that holds the slots of its paints, after its
+/// colours, its glow and its roughness.
+const SLOTS_TEXTURE: usize = 3;
 
 impl FromWorld for ModuleModels {
     fn from_world(world: &mut World) -> Self {
         let assets = world.resource::<AssetServer>();
+        let path = |model: &str| format!("models/ship/{model}.glb");
         Self(
             modelled()
-                .map(|(_, model)| assets.load(format!("models/ship/{model}.glb")))
+                .map(|(_, model)| assets.load(path(model)))
+                .collect(),
+            modelled()
+                .map(|(id, model)| {
+                    naval::is_painted(id).then(|| {
+                        assets.load(GltfAssetLabel::Texture(SLOTS_TEXTURE).from_asset(path(model)))
+                    })
+                })
                 .collect(),
         )
     }
@@ -252,10 +271,12 @@ pub(super) fn place_modules(
             .filter(|(_, block)| has_model(block.id))
             .collect();
         drawn.modules.retain(|cell, (block, entity)| {
-            // a battery that fills or a booster that burns changes its block, not its model
+            // a battery that fills or a booster that burns changes its block, not its model; a
+            // hull painted is drawn again
             let stays = cores.get(cell).is_some_and(|now| {
                 (now.id, now.direction) == (block.id, block.direction)
                     && facing(now) == facing(block)
+                    && Livery::of(now) == Livery::of(block)
             });
             if !stays {
                 commands.entity(*entity).despawn();
@@ -294,6 +315,7 @@ pub(super) fn place_modules(
                         folded: folded_leg(vehicle, &axes, &block),
                         faulty: modules::is_faulty(&block),
                         steer: 0.0,
+                        livery: Livery::of(&block),
                     },
                     Bare,
                     at,
@@ -320,6 +342,23 @@ fn standard(look: &GltfMaterial) -> StandardMaterial {
     }
 }
 
+/// The atlas `atlas` of a model painted in `livery` by the image of its slots `slots`: none
+/// (drawn as built) when either is not there, or they do not match.
+fn painted_atlas(
+    images: &Assets<Image>,
+    atlas: &Handle<Image>,
+    slots: &Handle<Image>,
+    livery: Livery,
+) -> Option<Image> {
+    let mut painted = images.get(atlas)?.clone();
+    let slots = images.get(slots)?;
+    if painted.size() != slots.size() {
+        return None;
+    }
+    let ok = super::livery::repaint(painted.data.as_mut()?, slots.data.as_ref()?, livery);
+    ok.then_some(painted)
+}
+
 /// Gives the modules the nodes of their models once these are loaded.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn dress_modules(
@@ -333,7 +372,8 @@ pub(super) fn dress_modules(
         Res<Assets<GltfMaterial>>,
     ),
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut made: Local<HashMap<usize, [Handle<StandardMaterial>; 3]>>,
+    mut images: ResMut<Assets<Image>>,
+    mut made: Local<HashMap<(usize, Option<Livery>), [Handle<StandardMaterial>; 3]>>,
 ) {
     for (entity, module) in &bare {
         let Some(gltf) = gltfs.get(&models.0[module.model]) else {
@@ -342,10 +382,27 @@ pub(super) fn dress_modules(
         let Some(look) = gltf.materials.first().and_then(|look| looks.get(look)) else {
             continue;
         };
+        // painted once a model and a livery; as built where its atlas cannot be painted
+        let model = module.model;
+        let painted = module
+            .livery
+            .filter(|livery| !made.contains_key(&(model, Some(*livery))))
+            .zip(models.1[model].as_ref())
+            .and_then(|(livery, slots)| {
+                let atlas = look.base_color_texture.as_ref()?;
+                let atlas = painted_atlas(&images, atlas, slots, livery)?;
+                Some(images.add(atlas))
+            });
+        let livery = module
+            .livery
+            .filter(|livery| painted.is_some() || made.contains_key(&(model, Some(*livery))));
         let [hull, glass, curtain] = made
-            .entry(module.model)
+            .entry((model, livery))
             .or_insert_with(|| {
-                let hull = standard(look);
+                let mut hull = standard(look);
+                if painted.is_some() {
+                    hull.base_color_texture = painted;
+                }
                 // a pilot sees through the canopy all the time
                 let clear = match MODULES.get(module.model) {
                     Some(of) if of.id == BlockId::CockpitNose => 0.08,

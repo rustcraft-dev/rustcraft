@@ -5,6 +5,12 @@ spanning one block or several, at a sixteenth of a block. Navy topsides over a w
 and a red bottom, teak decks with their seams, varnished rails, white superstructures, brass and
 chrome, and the red, green and white lights of a ship under way. Deterministic.
 
+The paints a livery changes are materials of their own, each in a slot (`Mat.paint`): the
+topsides of a hull (1), its boot stripe (2), the seams of the planks of a small hull's topsides
+(3), the walls of a deckhouse, a wheelhouse, a funnel or a lifeboat (4) and their trim (5). The
+game reads them by these numbers (`crates/client/src/vehicles/livery.rs`); the rest keeps its
+colours whatever the livery: decks, rails, antifouling, glass, brass, roofs.
+
 A model's frame is `ship_modules.voxel`'s: `y` out of the block the module is put against, from its
 mount at `y = 0`, the core's cell centred on the axis. A hull is put out of a side, `z` up, its
 deck at `z = 8` (the top of the core's row). A fitting is put on a deck, `y` up, `z` toward the
@@ -30,7 +36,6 @@ TEXTURES = OUT.parents[1] / "graphics" / "base_textures"
 
 NAVY = Mat("1d3354", 0.04, rough=0.32, wear=0.1)
 NAVY_DEEP = Mat("15263f", 0.05, rough=0.35, wear=0.1)
-BOOT = Mat("efede6", 0.03, rough=0.35, wear=0.05)
 ANTIFOUL = Mat("8f2a22", 0.07, rough=0.75, wear=0.08)
 HULL_WHITE = Mat("eeece5", 0.035, rough=0.3, wear=0.12)
 CREAM = Mat("e4dcc8", 0.04, rough=0.5, wear=0.12)
@@ -61,6 +66,15 @@ STARBOARD = Mat("2bff6a", glow=1.0, wear=0)
 MASTHEAD = Mat("fff1cf", glow=1.0, wear=0)
 LAMP = Mat("ffc27a", glow=0.85, wear=0)
 DIAL = Mat("7fe8ff", glow=0.7, wear=0)
+# the paints of the liveries, in their slots: as built, navy topsides (varnished mahogany on the
+# small hulls) over a white boot stripe, white houses with a navy foot, a funnel's red band
+TOPSIDES = Mat("1d3354", 0.04, rough=0.32, wear=0.1, paint=1)
+TOPSIDES_WOOD = Mat("6b2f14", 0.1, rough=0.18, wear=0.12, paint=1)
+BOOT = Mat("efede6", 0.03, rough=0.35, wear=0.05, paint=2)
+TOPSIDES_SEAM = Mat("c29a6a", 0.03, rough=0.5, wear=0.0, paint=3)
+HOUSE = Mat("eeece5", 0.035, rough=0.3, wear=0.12, paint=4)
+TRIM = Mat("1d3354", 0.04, rough=0.32, wear=0.1, paint=5)
+FUNNEL_BAND = Mat("b8322a", 0.05, rough=0.45, wear=0.12, paint=5)
 
 # the waterline over the keel of each width, in voxels: where the boot stripe is painted
 WATERLINE = {3: 10, 5: 18, 7: 21}
@@ -126,9 +140,9 @@ def section(p, width, height, plan, keel_rise):
 
 def paint_hull(p, solid, keel, width, height, keel_rise):
     """Topsides, the boot stripe at the waterline, the bottom, the keel."""
-    p.put(solid, MAHOGANY if width == 3 else NAVY)
+    p.put(solid, TOPSIDES_WOOD if width == 3 else TOPSIDES)
     if width == 3:
-        p.paint(solid & ((np.floor(p.z) % 5) == 0) & (p.z > -2), PALE_SEAM)
+        p.paint(solid & ((np.floor(p.z) % 5) == 0) & (p.z > -2), TOPSIDES_SEAM)
     water = 8 - height * 16 + WATERLINE[width]
     p.paint(solid & (p.z < water + 1.5) & (p.z > water - 0.5), BOOT)
     p.paint(solid & (p.z <= water - 0.5), ANTIFOUL)
@@ -173,7 +187,7 @@ def bulwark(p, width, plan, rise, opening=False):
         p.put(inside & (np.abs(p.x) > plan - 1.2) & (p.z >= 8) & (p.z < 8.8), CHROME)
         return
     wall = inside & (np.abs(p.x) > plan - 2) & (p.z >= 8) & (p.z < 8 + h)
-    p.put(wall, HULL_WHITE if width == 7 else NAVY)
+    p.put(wall, HULL_WHITE if width == 7 else TOPSIDES)
     cap = (np.abs(p.x) < plan + 0.6) & (np.abs(p.x) > plan - 2.6) & (p.z >= 8 + h) & (p.z < 9.5 + h)
     p.put(cap, VARNISH if width == 5 else HULL_WHITE)
     if width == 7:
@@ -332,7 +346,7 @@ def stern(width, length, height, name):
     if width > 3:
         h = BULWARK[width]
         aft_wall = (np.abs(p.x) < plan) & (p.y > n + rake - 2) & (p.y < n + rake) & (p.z >= 8) & (p.z < 8 + h)
-        p.put(aft_wall, HULL_WHITE if width == 7 else NAVY)
+        p.put(aft_wall, HULL_WHITE if width == 7 else TOPSIDES)
         p.put((np.abs(p.x) < plan + 0.6) & (p.y > n + rake - 2.6) & (p.y < n + rake + 0.6) & (p.z >= 8 + h) & (p.z < 9.5 + h), VARNISH if width == 5 else HULL_WHITE)
     # the transom: varnished on the small, its edge banded
     face = solid & (p.y > n + rake - 2)
@@ -427,11 +441,11 @@ def wheelhouse():
     front = half + (p.y - 16) * 0.12
     walls = (np.abs(p.x) < half) & (p.z > -half) & (p.z < np.minimum(front, half + 3)) & (p.y < top)
     inside = (np.abs(p.x) < half - 1.5) & (p.z > -half + 1.5) & (p.z < np.minimum(front, half + 3) - 1.5) & (p.y > 1) & (p.y < top - 1.5)
-    p.put(walls & ~inside, HULL_WHITE)
+    p.put(walls & ~inside, HOUSE)
     p.put((np.abs(p.x) < half) & (p.z > -half) & (p.z < half) & (p.y < 1), TEAK)
     p.paint((np.abs(p.x) < half) & (p.z > -half) & (p.y < 1) & ((np.floor(p.x) % 4) == 0), CAULK)
     # a navy band at the foot, a gold line over it
-    p.paint(walls & (p.y < 6), NAVY)
+    p.paint(walls & (p.y < 6), TRIM)
     p.paint(walls & (np.abs(p.y - 6.5) < 0.5), BRASS)
     # windows: a band all round, wide ahead, with mullions
     band = (p.y > 20) & (p.y < 34)
@@ -454,7 +468,7 @@ def wheelhouse():
     # the roof with its visor, and a teak grab rail
     roof = (np.abs(p.x) < half + 2) & (p.z > -half - 2) & (p.z < half + 7) & (p.y >= top) & (p.y < top + 2.5)
     p.put(roof, HULL_WHITE)
-    p.put((np.abs(p.x) < half + 2.5) & (p.z > half) & (p.z < half + 7.5) & (np.abs(p.y - top) < 0.8), NAVY)
+    p.put((np.abs(p.x) < half + 2.5) & (p.z > half) & (p.z < half + 7.5) & (np.abs(p.y - top) < 0.8), TRIM)
     for s in (-1, 1):
         p.put(p.box(s * half - 1.5 - (s < 0) * 0, s * half + 1.5, top + 2.5, top + 4, -half + 2, half - 2) & (np.abs(p.x) > half - 1.5), VARNISH)
     # inside: the console, its wheel turned to the pilot at the centre, a seat
@@ -535,9 +549,9 @@ def cabin():
     half, top = 23, 26
     taper = half - np.clip(p.z - 10, 0, None) * 0.25
     body = (np.abs(p.x) < taper) & (p.z > -half) & (p.z < half) & (p.y < top)
-    p.put(body, HULL_WHITE)
+    p.put(body, HOUSE)
     p.paint(body & (p.y > top - 3.5), VARNISH)
-    p.paint(body & (p.y < 3), NAVY)
+    p.paint(body & (p.y < 3), TRIM)
     p.paint(body & (np.abs(p.y - 3.5) < 0.5), BRASS)
     # the roof, its edge overhanging
     roof = (np.abs(p.x) < taper + 1.5) & (p.z > -half - 1.5) & (p.z < half + 1.5) & (p.y >= top) & (p.y < top + 2.5)
@@ -628,8 +642,8 @@ def funnel():
     ox, oz = 7.5, 9.0
     e = (p.x / ox) ** 2 + ((p.z + rake) / oz) ** 2
     body = (e < 1) & (p.y < 34)
-    p.put(body, HULL_WHITE)
-    p.paint(body & (p.y > 19) & (p.y < 25), RED_PAINT)
+    p.put(body, HOUSE)
+    p.paint(body & (p.y > 19) & (p.y < 25), FUNNEL_BAND)
     p.paint(body & (p.y > 29), BLACK)
     p.cut((e < 0.62) & (p.y > 30))
     p.put((e < 1.22) & (e > 0.8) & (p.y < 2), GRAPHITE)
@@ -702,7 +716,7 @@ def lifeboat():
     w = wide * np.clip(1 - np.abs(t) ** 3, 0, 1) ** 0.5
     depth = (p.y - 4) / 7
     hull = (np.abs(p.x) < w * (1 - 0.35 * np.clip(1 - depth, 0, 1) ** 2)) & (p.y > 4) & (p.y < 11)
-    p.put(hull, HULL_WHITE)
+    p.put(hull, HOUSE)
     p.paint(hull & (p.y < 6.5), ORANGE)
     canopy = ((p.x / (w * 0.95 + 0.01)) ** 2 + ((p.y - 11) / 7) ** 2 < 1) & (p.y >= 11) & (np.abs(t) < 0.82)
     p.put(canopy, ORANGE)

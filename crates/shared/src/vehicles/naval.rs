@@ -1,13 +1,15 @@
 //! What the boats' modules share between the server's forces and the client's drawing
 //! (`docs/rfcs/ship-modules.md`, Boats): the sea wind that fills the sails, how much a sail
-//! draws on each point of sail, and how far an outboard swivels and a rudder swings.
+//! draws on each point of sail, how far an outboard swivels and a rudder swings, and the
+//! liveries their hulls and houses are painted in.
 
 use std::f32::consts::PI;
 use std::f64::consts::TAU;
 
-use bevy::math::Vec3;
+use bevy::math::{IVec3, Vec3};
 
-use crate::world::BlockId;
+use crate::world::palette::DyeColor;
+use crate::world::{BlockData, BlockId, ItemId};
 use crate::DAY_DURATION_IN_TICKS;
 
 /// The most an outboard motor swivels to steer, and a rudder swings, in radians.
@@ -20,6 +22,109 @@ const WIND_TURN_DAYS: f64 = 3.0;
 /// Whether `id` is the core of a module of the boats.
 pub fn is_naval(id: BlockId) -> bool {
     (BlockId::SmallBow.index()..=BlockId::AnchorWinch.index()).contains(&id.index())
+}
+
+/// The paint of a module of a boat, which a dye used on it gives it (`vehicles::building`): its
+/// model keeps its drawing, and the client paints its topsides, or its walls, and their trim in
+/// the colours of the livery (`client::vehicles::livery`). A module never painted is as built:
+/// navy topsides, varnished mahogany on the small hulls, white houses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Livery {
+    Navy,
+    White,
+    Red,
+    Green,
+    Black,
+    /// Varnished mahogany, the small hulls' as built: the way back to bare wood.
+    Varnish,
+}
+
+/// The bits of the `level` of a painted module's core that hold its livery: 0 as built, else
+/// one more than its rank in `Livery::ALL`. They are those of an electrical block's state, which
+/// a module of a boat has none of; its other bits are the module's (`modules::FAULT`,
+/// `parts::FACING_UP`).
+pub const LIVERY_BITS: u8 = 0b111;
+
+impl Livery {
+    pub const ALL: [Self; 6] = [
+        Self::Navy,
+        Self::White,
+        Self::Red,
+        Self::Green,
+        Self::Black,
+        Self::Varnish,
+    ];
+
+    /// The livery a dye gives: each of the sixteen dyes to the nearest, brown (and yellow, its
+    /// gold) to varnished wood.
+    pub fn of_dye(item: ItemId) -> Option<Self> {
+        use DyeColor as D;
+        Some(match DyeColor::of_dye(item)? {
+            D::Blue | D::LightBlue | D::Cyan | D::Purple => Self::Navy,
+            D::White | D::LightGray => Self::White,
+            D::Red | D::Orange | D::Pink | D::Magenta => Self::Red,
+            D::Green | D::Lime => Self::Green,
+            D::Black | D::Gray => Self::Black,
+            D::Brown | D::Yellow => Self::Varnish,
+        })
+    }
+
+    /// The livery `block` is painted in: none for one as built, or for a block that takes none.
+    pub fn of(block: &BlockData) -> Option<Self> {
+        if !is_painted(block.id) {
+            return None;
+        }
+        let rank = usize::from(block.level & LIVERY_BITS);
+        rank.checked_sub(1)
+            .and_then(|rank| Self::ALL.get(rank).copied())
+    }
+
+    /// `block` painted in this livery, its other bits kept.
+    pub fn on(self, block: BlockData) -> BlockData {
+        let rank = Self::ALL
+            .iter()
+            .position(|livery| *livery == self)
+            .unwrap_or(0) as u8
+            + 1;
+        BlockData {
+            level: (block.level & !LIVERY_BITS) | rank,
+            ..block
+        }
+    }
+}
+
+/// Whether `id` is the core of a module of a boat that takes a livery: the hulls, and the houses
+/// on their decks (the wheelhouse, the deckhouse, the funnel, the lifeboat).
+pub fn is_painted(id: BlockId) -> bool {
+    matches!(
+        id,
+        BlockId::SmallBow
+            | BlockId::SmallHull
+            | BlockId::SmallStern
+            | BlockId::HullBow
+            | BlockId::HullSection
+            | BlockId::Stern
+            | BlockId::LargeBow
+            | BlockId::LargeHull
+            | BlockId::LargeStern
+            | BlockId::Wheelhouse
+            | BlockId::Cabin
+            | BlockId::ShipFunnel
+            | BlockId::Lifeboat
+    )
+}
+
+/// Paints the module whose core is at `at` of `vehicle` in `livery`: its core keeps it, saved and
+/// sent with the grid as its other bits are.
+pub fn paint(vehicle: &mut super::Vehicle, at: IVec3, livery: Livery) {
+    if let Some(core) = vehicle
+        .block(at)
+        .copied()
+        .filter(|core| is_painted(core.id))
+    {
+        vehicle.grid.set_block(at, livery.on(core));
+        vehicle.take_in_edits();
+    }
 }
 
 /// The sea wind at the world time `time` (in ticks of the world, `PlanetClock::at`): where it
@@ -103,6 +208,31 @@ mod tests {
             seen[quarter] = true;
         }
         assert_eq!(seen, [true; 4], "it blows every way in time");
+    }
+
+    /// The bugs caught: a livery that does not read back as given, that loses the module's other
+    /// bits, or that a dye of no livery gives.
+    #[test]
+    fn a_livery_reads_back_as_given_and_keeps_the_other_bits_of_its_module() {
+        use crate::vehicles::{modules::FAULT, parts::FACING_UP};
+        let painted = BlockId::ENGINE.into_iter().filter(|id| is_painted(*id));
+        for id in painted {
+            let core = BlockData {
+                level: FAULT | FACING_UP,
+                ..BlockData::new(id, crate::world::BlockDirection::Front)
+            };
+            assert_eq!(Livery::of(&core), None, "{id:?} is as built");
+            for livery in Livery::ALL {
+                let block = livery.on(core);
+                assert_eq!(Livery::of(&block), Some(livery), "{id:?}");
+                assert_eq!(block.level & !LIVERY_BITS, core.level, "{id:?}");
+            }
+        }
+        let every = DyeColor::ALL.map(|color| Livery::of_dye(color.dye()));
+        for livery in Livery::ALL {
+            assert!(every.contains(&Some(livery)), "a dye gives {livery:?}");
+        }
+        assert_eq!(Livery::of_dye(ItemId::OakPlanks), None);
     }
 
     /// The bug caught: a sail that draws into the wind, or best before it.

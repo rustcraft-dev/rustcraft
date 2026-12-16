@@ -4,8 +4,11 @@
 // ground, its crate. Their forces are in `crates/server/src/vehicles/forces.rs`: the outboard
 // motor drives and swivels, the screw drives on the engines aboard and its rudder steers, the
 // sail goes on the sea wind (`crates/shared/src/vehicles/naval.rs`), the funnel's diesel is
-// worth three engines, and the windlass holds the anchor as the Vehicle Core does. Every recipe
-// takes only what the ground gives.
+// worth three engines, and the windlass holds the anchor as the Vehicle Core does. A dye used on a
+// hull, a wheelhouse, a deckhouse, a funnel or a lifeboat aboard paints it
+// (`crates/shared/src/vehicles/naval.rs`, `Livery`). Every recipe takes only what the ground
+// gives: the hulls planks and iron, the sails wool, the screw copper, the wheelhouse and the
+// funnel glass and iron.
 (
     blocks: {
         "small_bow": (hardness: 2.0, tools: [Axe], density: 1.0, faces: (all: "ShipCrate")),
@@ -54,11 +57,11 @@
         "anchor_winch": (category: Stations, name: (en: "Anchor Windlass", fr: "Guindeau", pt: "Molinete da âncora")),
     },
     recipes: [
-        // planks for the small hulls, planks banded with iron for the others, and iron around
-        // planks for those of the ships
-        (out: "small_bow", pattern: [" P ", "P P", "PPP"], key: {'P': "#planks"}),
-        (out: "small_hull", pattern: ["P P", "PPP", "PPP"], key: {'P': "#planks"}),
-        (out: "small_stern", pattern: ["PSP", "PPP"], key: {'P': "#planks", 'S': "stick"}),
+        // planks fastened with iron for the small hulls, planks banded with iron for the others,
+        // and iron around planks for those of the ships
+        (out: "small_bow", pattern: [" P ", "PIP", "PPP"], key: {'P': "#planks", 'I': "iron_ingot"}),
+        (out: "small_hull", pattern: ["P P", "PIP", "PPP"], key: {'P': "#planks", 'I': "iron_ingot"}),
+        (out: "small_stern", pattern: ["PSP", "PIP"], key: {'P': "#planks", 'S': "stick", 'I': "iron_ingot"}),
         (out: "hull_bow", pattern: [" I ", "PIP", "PPP"], key: {'P': "#planks", 'I': "iron_ingot"}),
         (out: "hull_section", pattern: ["PIP", "PPP", "PPP"], key: {'P': "#planks", 'I': "iron_ingot"}),
         (out: "stern", pattern: ["PIP", "PPP"], key: {'P': "#planks", 'I': "iron_ingot"}),
@@ -66,12 +69,14 @@
         (out: "large_hull", pattern: ["IPI", "PPP", "IPI"], key: {'P': "#planks", 'I': "iron_ingot"}),
         (out: "large_stern", pattern: ["IPI", "PPP"], key: {'P': "#planks", 'I': "iron_ingot"}),
         (out: "helm_seat", pattern: ["W", "H"], key: {'W': "#wool", 'H': "vehicle_helm"}),
-        (out: "wheelhouse", pattern: ["GGG", "GHG", "PPP"], key: {'G': "glass", 'H': "vehicle_helm", 'P': "#planks"}),
+        (out: "wheelhouse", pattern: ["GGG", "GHG", "IPI"], key: {'G': "glass", 'H': "vehicle_helm", 'P': "#planks", 'I': "iron_ingot"}),
         (out: "ship_wheel", pattern: ["SSS", "SHS", "SSS"], key: {'S': "stick", 'H': "vehicle_helm"}),
         (out: "cabin", pattern: ["PPP", "GDG", "PPP"], key: {'P': "#planks", 'G': "glass", 'D': "oak_door"}),
         (out: "outboard_motor", shapeless: ["vehicle_engine", "vehicle_propeller", "iron_ingot"]),
-        (out: "ship_screw", pattern: [" R ", "RBR", " R "], key: {'R': "vehicle_propeller", 'B': "iron_block"}),
-        (out: "ship_funnel", pattern: ["I I", "I I", "EEE"], key: {'I': "iron_ingot", 'E': "vehicle_engine"}),
+        // bronze blades on the propeller, and the rudder's iron stock
+        (out: "ship_screw", pattern: [" C ", "CRC", " I "], key: {'C': "copper_ingot", 'R': "vehicle_propeller", 'I': "iron_ingot"}),
+        // the engine room's skylight under the funnel
+        (out: "ship_funnel", pattern: ["I I", "IGI", "EEE"], key: {'I': "iron_ingot", 'G': "glass", 'E': "vehicle_engine"}),
         (out: "sail_mast", pattern: ["WWS", "WWS", "WRS"], key: {'W': "#wool", 'S': "stick", 'R': "rope"}),
         (out: "lifeboat", pattern: ["R R", " B "], key: {'R': "rope", 'B': "boat"}),
         (out: "anchor_winch", pattern: [" R ", "ICI", "III"], key: {'R': "rope", 'I': "iron_ingot", 'C': "copper_ingot"}),

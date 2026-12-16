@@ -3,6 +3,12 @@ grid with a material a voxel, meshed into rectangles whatever their materials, w
 wear, occlusion and glow are baked into an atlas of a pixel a voxel face, and written as a GLB
 with a node a part.
 
+A material can be a paint of a livery (`Mat.paint`, a slot from 1): the GLB then carries a fourth
+image, which no material uses, the same size as the atlas, whose red is the slot of each pixel (0
+where it is no paint) and whose green is half the tone its colour was multiplied by. The game
+paints a module again from it (`crates/client/src/vehicles/livery.rs`): the colour of its livery
+for the slot, times the tone, where the model's colour was.
+
 The frame of a model: `y` goes out of the block the module is placed against, from its mount at
 `y = 0`; `x` and `z` are across, `x = z = 0` on the axis. Lengths are in voxels, 16 a block.
 """
@@ -18,13 +24,15 @@ PX = 16
 
 
 class Mat:
-    """A material: its colour, how much its voxels differ, its glow and how shiny it is."""
+    """A material: its colour, how much its voxels differ, its glow and how shiny it is, and the
+    slot of the livery it is a paint of, 0 for none."""
 
     all = []
 
-    def __init__(self, colour, noise=0.05, glow=0.0, rough=0.8, metal=0.0, wear=0.16):
+    def __init__(self, colour, noise=0.05, glow=0.0, rough=0.8, metal=0.0, wear=0.16, paint=0):
         self.colour = np.array([int(colour[i : i + 2], 16) / 255 for i in (0, 2, 4)])
         self.noise, self.glow, self.rough, self.metal, self.wear = noise, glow, rough, metal, wear
+        self.paint = paint
         self.id = len(Mat.all) + 1
         Mat.all.append(self)
 
@@ -212,6 +220,7 @@ def write_glb(path, parts, salt=1):
     colour = np.vstack([[0, 0, 0]] + [m.colour for m in mats])
     noise, glow, wear = table(lambda m: m.noise), table(lambda m: m.glow), table(lambda m: m.wear)
     rough, metal = table(lambda m: m.rough), table(lambda m: m.metal)
+    paint = table(lambda m: m.paint)
 
     all_faces, sizes = [], []
     for name, part in parts.items():
@@ -228,6 +237,7 @@ def write_glb(path, parts, salt=1):
     base = np.zeros((height, width, 3), np.float32)
     emit = np.zeros((height, width, 3), np.float32)
     orm = np.zeros((height, width, 3), np.float32)
+    slots = np.zeros((height, width, 3), np.float32)
 
     near, wide = {}, {}
     for name, part in parts.items():
@@ -263,6 +273,10 @@ def write_glb(path, parts, salt=1):
         emit[v0 : v0 + h, u0 : u0 + w] = colour[ids] * glow[ids][..., None]
         orm[v0 : v0 + h, u0 : u0 + w] = np.stack(
             [np.ones_like(tone), np.clip(rough[ids] + (speck - 0.5) * 0.12, 0.05, 1), metal[ids]], -1
+        )
+        painted = paint[ids] > 0
+        slots[v0 : v0 + h, u0 : u0 + w] = np.stack(
+            [paint[ids] / 255, np.where(painted, tone / 2, 0), np.zeros_like(tone)], -1
         )
 
         pos, nor, uvs, ind = geo[name]
@@ -342,7 +356,9 @@ def write_glb(path, parts, salt=1):
         )
 
     images = []
-    for array in (base, emit, orm):
+    # the slots of the paints, only in a model that has some
+    arrays = (base, emit, orm, slots) if slots[..., 0].any() else (base, emit, orm)
+    for array in arrays:
         png = _png((np.clip(array, 0, 1) * 255 + 0.5).astype(np.uint8))
         images.append({"bufferView": add(png), "mimeType": "image/png"})
     doc = {
@@ -362,7 +378,7 @@ def write_glb(path, parts, salt=1):
                 "emissiveFactor": [1, 1, 1],
             }
         ],
-        "textures": [{"source": i, "sampler": 0} for i in range(3)],
+        "textures": [{"source": i, "sampler": 0} for i in range(len(images))],
         "samplers": [{"magFilter": 9728, "minFilter": 9728, "wrapS": 33071, "wrapT": 33071}],
         "images": images,
         "accessors": accessors,

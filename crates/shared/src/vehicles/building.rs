@@ -4,8 +4,8 @@
 //! The world's code does it all: the player and its look are moved into the grid's frame, and
 //! the grid's `ChunkMap` stands for the world. Breaking, placing, mining's cracks, the chairs and
 //! the helm work aboard as they do on the ground. The Core takes the anchor, the engines,
-//! thrusters and generators the fuel (`fuel`), and the ergol tanks the ergol (`ergol`); a wire
-//! spool strings no line there.
+//! thrusters and generators the fuel (`fuel`), and the ergol tanks the ergol (`ergol`); a dye
+//! paints a boat's hull or house (`naval::Livery`); a wire spool strings no line there.
 
 use bevy::math::{
     bounding::{Aabb3d, RayCast3d},
@@ -14,6 +14,7 @@ use bevy::math::{
 
 use super::aboard::{Deck, DeckFrame};
 use super::modules::{self, Module};
+use super::naval::Livery;
 use super::parts::PartKind;
 use crate::{
     gravity::Gravity,
@@ -195,6 +196,27 @@ pub fn interact_on_grid(
                     .remove_item_from_stack(action.hotbar_slot, 1);
             }
             modules::set_fault(vehicle, at, false);
+        }
+        player.place_wait_ms = u64::MAX;
+        player.position = world_position;
+        return Some(BlockInteractions::default());
+    }
+    // A right click on a boat's hull or house with a dye in the hand paints it in that dye's
+    // livery, once a press: a dye is spent in Survival, none for the livery it already has
+    let livery = held_item(player, action).and_then(Livery::of_dye);
+    let painted = module.filter(|(_, core)| super::naval::is_painted(core.id));
+    if let Some(((at, core), livery)) = painted
+        .zip(livery)
+        .filter(|_| action.is_pressed(NetworkAction::RightClick) && player.game_mode.may_build())
+    {
+        let ready = player.place_wait_ms <= action.delta_ms.min(MAX_FRAME_DELTA_MS);
+        if ready && Livery::of(&core) != Some(livery) {
+            if !player.game_mode.is_creative() {
+                player
+                    .inventory
+                    .remove_item_from_stack(action.hotbar_slot, 1);
+            }
+            super::naval::paint(vehicle, at, livery);
         }
         player.place_wait_ms = u64::MAX;
         player.position = world_position;
@@ -554,6 +576,96 @@ mod tests {
                 assert!(!vehicle.anchored, "{:?}: the anchor lifted", core.id);
                 assert_eq!(vehicle.len(), 1);
             }
+        }
+    }
+
+    /// A boat of a Vehicle Core and the module `id` put up on it, a player in `mode` some blocks
+    /// off it holding `dyes` of `dye`, right-clicking the module once; what its core is then, and
+    /// the dyes left in the hand.
+    fn dye_once(id: BlockId, dye: ItemId, mode: GameMode) -> (BlockData, u32) {
+        use crate::vehicles::parts::facing_block;
+        const DYES: u32 = 4;
+        let mut world = ChunkMap::default();
+        let core = BlockData::new(BlockId::VehicleCore, BlockDirection::Front);
+        let vehicle = Vehicle::from_blocks(
+            [(-IVec3::Y, core), (IVec3::ZERO, facing_block(id, IVec3::Y))],
+            VehiclePose::at(Vec3::new(0.0, 64.0, 0.0)),
+        );
+        let ship = VehicleId(1);
+        world.vehicles_mut().insert(ship, vehicle);
+        // off its south side, past all its cells, looking at its core's
+        let target = Vec3::new(0.5, 64.5, 0.5);
+        let position = target + Vec3::Z * 7.5;
+        let camera = Transform::from_translation(position).looking_at(target, Vec3::Y);
+        let mut player = Player::new(1, "tester".to_string(), position, camera);
+        player.game_mode = mode;
+        player.place_wait_ms = 0;
+        let stack = ItemStack {
+            item_id: dye,
+            item_type: dye.get_default_type(),
+            nb: DYES,
+        };
+        player.inventory.inner.insert(0, stack);
+        let frame = DeckFrame::of(ship, world.vehicles().get(ship).unwrap());
+        let input = PlayerFrameInput {
+            inputs: [NetworkAction::RightClick].into(),
+            camera,
+            deck_frame: Some(frame),
+            ..Default::default()
+        };
+        assert_eq!(aims_at_grid(&player, &world, &input), Some(frame), "{id:?}");
+        interact_on_grid(&mut player, &mut world, &input, frame, |p, grid, action| {
+            simulate_player_block_interactions(p, grid, action, CallerType::Server)
+        });
+        let core = *world
+            .vehicles()
+            .get(ship)
+            .unwrap()
+            .block(IVec3::ZERO)
+            .unwrap();
+        let left = player.inventory.inner.get(&0).map_or(0, |stack| stack.nb);
+        (core, DYES - left)
+    }
+
+    /// The bugs caught: a dye used on a boat's hull or house that does not paint it, or that is
+    /// not spent in Survival, or spent in Creative.
+    #[test]
+    fn a_dye_paints_a_boats_hull_or_house_spent_in_survival_only() {
+        use crate::vehicles::naval::is_painted;
+        use crate::world::palette::DyeColor;
+        let painted = modules::MODULES.iter().filter(|m| is_painted(m.id));
+        for module in painted {
+            for color in DyeColor::ALL {
+                let dye = color.dye();
+                let livery = Livery::of_dye(dye).expect("every dye gives a livery");
+                let (core, spent) = dye_once(module.id, dye, GameMode::Survival);
+                assert_eq!(Livery::of(&core), Some(livery), "{:?} {color:?}", module.id);
+                assert_eq!(spent, 1, "{:?}: a dye spent in Survival", module.id);
+            }
+            let (core, spent) = dye_once(module.id, ItemId::RedDye, GameMode::Creative);
+            assert!(Livery::of(&core).is_some(), "{:?} in Creative", module.id);
+            assert_eq!(spent, 0, "{:?}: none spent in Creative", module.id);
+        }
+    }
+
+    /// The bug caught: a module of a boat that takes no livery (a mast, a screw, a helm seat)
+    /// taking one, and the dye spent on it.
+    #[test]
+    fn a_boats_module_that_takes_no_livery_refuses_a_dye() {
+        use crate::vehicles::naval::{is_naval, is_painted};
+        use crate::vehicles::parts::facing_block;
+        let bare = modules::MODULES
+            .iter()
+            .filter(|m| is_naval(m.id) && !is_painted(m.id));
+        for module in bare {
+            let (core, spent) = dye_once(module.id, ItemId::RedDye, GameMode::Survival);
+            let as_placed = facing_block(module.id, IVec3::Y);
+            assert_eq!(
+                core.level, as_placed.level,
+                "{:?} kept its state",
+                module.id
+            );
+            assert_eq!(spent, 0, "{:?}: the dye kept", module.id);
         }
     }
 
