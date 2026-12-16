@@ -138,10 +138,21 @@ pub(crate) fn play_brain(
     most: u32,
     mut watch: impl FnMut(&ServerWorldMap),
 ) -> End {
+    play_brain_watched(app, id, brain, most, |world_map, _| watch(world_map))
+}
+
+/// `play_brain`, `watch` seeing the brain too, before each tick (the arena takes its events).
+pub(crate) fn play_brain_watched(
+    app: &mut App,
+    id: PlayerId,
+    brain: &mut crate::agent::brain::Brain,
+    most: u32,
+    mut watch: impl FnMut(&ServerWorldMap, &mut crate::agent::brain::Brain),
+) -> End {
     use crate::agent::brain::tasks::Outcome;
     let memory = WorldMemory::default();
     for now in 0..u64::from(most) {
-        watch(map(app));
+        watch(map(app), brain);
         let played = {
             let world_map = map(app);
             let generator = app

@@ -150,6 +150,12 @@ impl Board {
         view
     }
 
+    /// The events raised since they were last taken, as the bridge takes them.
+    #[cfg(test)]
+    pub(crate) fn take_events(&mut self) -> Vec<BodyEvent> {
+        std::mem::take(&mut self.events)
+    }
+
     fn raise(&mut self, wake: WakeMe, event: BodyEvent) {
         if wake <= self.wake_me {
             self.events.push(event);
