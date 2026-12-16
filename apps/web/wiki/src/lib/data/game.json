@@ -21416,6 +21416,18 @@
             [
               [
                 {
+                  "text": "Leave the helm"
+                }
+              ],
+              [
+                {
+                  "text": "F"
+                }
+              ]
+            ],
+            [
+              [
+                {
                   "text": "Spell wheel"
                 }
               ],
@@ -21851,7 +21863,24 @@
                 "text": "Sneak"
               },
               {
-                "text": " (Left Shift): you walk slowly and cannot fall off an edge, even pressed in a sprint. The same key swims down in water, flies down in Creative, gets you off a horse or a boat, and stands you up from a chair. Gliding on the "
+                "text": " (Left Shift): you walk slowly and cannot fall off an edge, even pressed in a sprint. The same key swims down in water, flies down in Creative, gets you off a horse or a boat, and stands you up from a chair. At the helm of a "
+              },
+              {
+                "link": {
+                  "id": "vehicles",
+                  "kind": "guide"
+                },
+                "text": "vehicle"
+              },
+              {
+                "text": " or a ship it goes down, and "
+              },
+              {
+                "strong": true,
+                "text": "Leave the helm"
+              },
+              {
+                "text": " (F) gets you out. Gliding on the "
               },
               {
                 "link": {
@@ -22412,6 +22441,421 @@
           "level": 2,
           "text": [
             {
+              "text": "The item browser"
+            }
+          ],
+          "type": "heading"
+        },
+        {
+          "head": [
+            [
+              {
+                "text": "Key"
+              }
+            ],
+            [
+              {
+                "text": "What it does"
+              }
+            ]
+          ],
+          "numeric": [
+            false,
+            false
+          ],
+          "rows": [
+            [
+              [
+                {
+                  "text": "/ or Ctrl + F, inventory open"
+                }
+              ],
+              [
+                {
+                  "text": "Search the items. Down goes to the first result, Enter acts on it (Shift + Enter: as a Shift + click), Esc clears or leaves the search."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "R, U over any item slot"
+                }
+              ],
+              [
+                {
+                  "text": "Its recipes, its uses. In the browser in Survival, left click shows the recipes, right click the uses. Esc goes back."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "A over any item slot"
+                }
+              ],
+              [
+                {
+                  "text": "Bookmark the item, or remove it."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "+ Fill grid"
+                }
+              ],
+              [
+                {
+                  "text": "Fill the crafting grid with the recipe shown (Shift: as many times as possible), or lay the ghost of a recipe you lack ingredients for."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "B"
+                }
+              ],
+              [
+                {
+                  "text": "Open or close the drawer of the browser, in a small window."
+                }
+              ]
+            ]
+          ],
+          "type": "table"
+        },
+        {
+          "text": [
+            {
+              "text": "In Creative, a left click on an item takes a stack, a right click one more, Shift + click puts a stack into the inventory, and a left click on the list or the trash destroys the stack you hold."
+            }
+          ],
+          "type": "paragraph"
+        },
+        {
+          "level": 2,
+          "text": [
+            {
+              "text": "Without the mouse in the inventory"
+            }
+          ],
+          "type": "heading"
+        },
+        {
+          "text": [
+            {
+              "text": "The arrows move between the slots, Enter takes or places a stack, Space takes half or places one, and Shift + Enter moves the stack between the backpack and the hotbar."
+            }
+          ],
+          "type": "paragraph"
+        },
+        {
+          "level": 2,
+          "text": [
+            {
+              "text": "Chat, journal and map"
+            }
+          ],
+          "type": "heading"
+        },
+        {
+          "head": [
+            [
+              {
+                "text": "Key"
+              }
+            ],
+            [
+              {
+                "text": "What it does"
+              }
+            ]
+          ],
+          "numeric": [
+            false,
+            false
+          ],
+          "rows": [
+            [
+              [
+                {
+                  "text": "T"
+                }
+              ],
+              [
+                {
+                  "text": "Open the chat. / opens it with the slash typed."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Enter, Esc"
+                }
+              ],
+              [
+                {
+                  "text": "Send, close."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Up, Down in the chat"
+                }
+              ],
+              [
+                {
+                  "text": "Recall the messages you sent."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Page Up, Page Down, wheel"
+                }
+              ],
+              [
+                {
+                  "text": "Scroll the chat."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "F1"
+                }
+              ],
+              [
+                {
+                  "text": "Open or close the Journal: your progress, the Codex, the map and the world's rules."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "M"
+                }
+              ],
+              [
+                {
+                  "text": "Open or close the world map, a tab of the Journal. = and -, or the wheel, zoom; drag to move it; Space centres it on you."
+                }
+              ]
+            ]
+          ],
+          "type": "table"
+        },
+        {
+          "text": [
+            {
+              "text": "The minimap is shown or hidden in Settings > Interface."
+            }
+          ],
+          "type": "paragraph"
+        },
+        {
+          "level": 2,
+          "text": [
+            {
+              "text": "On a touchscreen"
+            }
+          ],
+          "type": "heading"
+        },
+        {
+          "text": [
+            {
+              "text": "The touch controls show at the first touch, and leave at the first key or mouse button. Settings > Controls then holds their settings in place of the keys."
+            }
+          ],
+          "type": "paragraph"
+        },
+        {
+          "head": [
+            [
+              {
+                "text": "Action"
+              }
+            ],
+            [
+              {
+                "text": "Fingers"
+              }
+            ]
+          ],
+          "numeric": [
+            false,
+            false
+          ],
+          "rows": [
+            [
+              [
+                {
+                  "text": "Walk"
+                }
+              ],
+              [
+                {
+                  "text": "The left thumb, anywhere on the left: the further it is pushed, the faster."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Sprint"
+                }
+              ],
+              [
+                {
+                  "text": "Push past the ring; pull back to walk."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Climb a block"
+                }
+              ],
+              [
+                {
+                  "text": "Walk into it (Settings > Controls > Climb blocks), or Jump."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Look"
+                }
+              ],
+              [
+                {
+                  "text": "Drag on the right, or from Break, Use and Jump while they are held."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Break, strike"
+                }
+              ],
+              [
+                {
+                  "text": "Hold Break (Strike with a weapon), or hold a finger still on the world."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Use, place, talk"
+                }
+              ],
+              [
+                {
+                  "text": "Use (it says what it does), or a tap on the world."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Select a slot"
+                }
+              ],
+              [
+                {
+                  "text": "Tap it."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Drop one item, the stack"
+                }
+              ],
+              [
+                {
+                  "text": "Tap, or hold, Drop, in More."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Zoom"
+                }
+              ],
+              [
+                {
+                  "text": "Spread two fingers on the right, or Zoom in More."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Open the map"
+                }
+              ],
+              [
+                {
+                  "text": "Tap the minimap."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Move a stack to the chest, the bag or the hotbar"
+                }
+              ],
+              [
+                {
+                  "text": "Move, then tap the stack."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Half a stack"
+                }
+              ],
+              [
+                {
+                  "text": "Hold a finger on it."
+                }
+              ]
+            ]
+          ],
+          "type": "table"
+        },
+        {
+          "text": [
+            {
+              "text": "Aim is the Crosshair by default: every press acts on what is in the middle of the screen. With Finger, a press breaks or places at the block under the finger, with a tool, a block or an empty hand; a weapon keeps the crosshair, and so does everyone in the games against other players."
+            }
+          ],
+          "type": "paragraph"
+        },
+        {
+          "level": 2,
+          "text": [
+            {
               "text": "Changing a key"
             }
           ],
@@ -22874,6 +23318,18 @@
             [
               [
                 {
+                  "text": "Quitter les commandes"
+                }
+              ],
+              [
+                {
+                  "text": "F"
+                }
+              ]
+            ],
+            [
+              [
+                {
                   "text": "Roue des sorts"
                 }
               ],
@@ -23311,7 +23767,24 @@
                 "text": "S’accroupir"
               },
               {
-                "text": " (Maj gauche) : tu marches lentement et ne peux pas tomber d’un bord, même en appuyant en pleine course. La même touche fait nager vers le bas dans l’eau, descendre en vol en créatif, descendre d’un cheval ou d’un bateau, et te relève d’une chaise. En planant avec les "
+                "text": " (Maj gauche) : tu marches lentement et ne peux pas tomber d’un bord, même en appuyant en pleine course. La même touche fait nager vers le bas dans l’eau, descendre en vol en créatif, descendre d’un cheval ou d’un bateau, et te relève d’une chaise. Aux commandes d’un "
+              },
+              {
+                "link": {
+                  "id": "vehicles",
+                  "kind": "guide"
+                },
+                "text": "véhicule"
+              },
+              {
+                "text": " ou d’un vaisseau, elle fait descendre, et c’est "
+              },
+              {
+                "strong": true,
+                "text": "Quitter les commandes"
+              },
+              {
+                "text": " (F) qui t’en sort. En planant avec les "
               },
               {
                 "link": {
@@ -23877,6 +24350,421 @@
           "text": [
             {
               "text": "Le navigateur d’objets à côté de l’inventaire a ses propres touches, sur un objet : R montre ses recettes, U ses usages, A le met en favori, et Ctrl + clic remplit la grille de fabrication avec sa recette. Sur une fenêtre étroite, le navigateur devient un tiroir que B ouvre et ferme."
+            }
+          ],
+          "type": "paragraph"
+        },
+        {
+          "level": 2,
+          "text": [
+            {
+              "text": "Le navigateur d’objets"
+            }
+          ],
+          "type": "heading"
+        },
+        {
+          "head": [
+            [
+              {
+                "text": "Touche"
+              }
+            ],
+            [
+              {
+                "text": "Ce qu’elle fait"
+              }
+            ]
+          ],
+          "numeric": [
+            false,
+            false
+          ],
+          "rows": [
+            [
+              [
+                {
+                  "text": "/ ou Ctrl + F, inventaire ouvert"
+                }
+              ],
+              [
+                {
+                  "text": "Chercher les objets. Bas va au premier résultat, Entrée agit dessus (Maj + Entrée : comme un Maj + clic), Échap vide ou quitte la recherche."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "R, U sur n’importe quelle case"
+                }
+              ],
+              [
+                {
+                  "text": "Ses recettes, ses usages. Dans le navigateur en Survie, le clic gauche montre les recettes, le clic droit les usages. Échap revient en arrière."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "A sur n’importe quelle case"
+                }
+              ],
+              [
+                {
+                  "text": "Mettre l’objet en favori, ou l’en retirer."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "+ Remplir la grille"
+                }
+              ],
+              [
+                {
+                  "text": "Remplir la grille d’artisanat avec la recette affichée (Maj : autant de fois que possible), ou poser le fantôme d’une recette dont il te manque des ingrédients."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "B"
+                }
+              ],
+              [
+                {
+                  "text": "Ouvrir ou fermer le tiroir du navigateur, dans une petite fenêtre."
+                }
+              ]
+            ]
+          ],
+          "type": "table"
+        },
+        {
+          "text": [
+            {
+              "text": "En Créatif, un clic gauche sur un objet prend une pile, un clic droit un de plus, Maj + clic met une pile dans l’inventaire, et un clic gauche sur la liste ou la corbeille détruit la pile que tu tiens."
+            }
+          ],
+          "type": "paragraph"
+        },
+        {
+          "level": 2,
+          "text": [
+            {
+              "text": "Sans la souris dans l’inventaire"
+            }
+          ],
+          "type": "heading"
+        },
+        {
+          "text": [
+            {
+              "text": "Les flèches passent d’une case à l’autre, Entrée prend ou pose une pile, Espace en prend la moitié ou en pose un, et Maj + Entrée déplace la pile entre le sac et la barre d’action."
+            }
+          ],
+          "type": "paragraph"
+        },
+        {
+          "level": 2,
+          "text": [
+            {
+              "text": "Chat, journal et carte"
+            }
+          ],
+          "type": "heading"
+        },
+        {
+          "head": [
+            [
+              {
+                "text": "Touche"
+              }
+            ],
+            [
+              {
+                "text": "Ce qu’elle fait"
+              }
+            ]
+          ],
+          "numeric": [
+            false,
+            false
+          ],
+          "rows": [
+            [
+              [
+                {
+                  "text": "T"
+                }
+              ],
+              [
+                {
+                  "text": "Ouvrir le chat. / l’ouvre avec la barre oblique déjà tapée."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Entrée, Échap"
+                }
+              ],
+              [
+                {
+                  "text": "Envoyer, fermer."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Haut, Bas dans le chat"
+                }
+              ],
+              [
+                {
+                  "text": "Rappeler les messages envoyés."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Page préc., Page suiv., molette"
+                }
+              ],
+              [
+                {
+                  "text": "Faire défiler le chat."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "F1"
+                }
+              ],
+              [
+                {
+                  "text": "Ouvrir ou fermer le Journal : ta progression, le Codex, la carte et les règles du monde."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "M"
+                }
+              ],
+              [
+                {
+                  "text": "Ouvrir ou fermer la carte du monde, un onglet du Journal. = et -, ou la molette, zooment ; fais-la glisser pour la déplacer ; Espace la centre sur toi."
+                }
+              ]
+            ]
+          ],
+          "type": "table"
+        },
+        {
+          "text": [
+            {
+              "text": "La minicarte s’affiche ou se cache dans Paramètres > Interface."
+            }
+          ],
+          "type": "paragraph"
+        },
+        {
+          "level": 2,
+          "text": [
+            {
+              "text": "Sur un écran tactile"
+            }
+          ],
+          "type": "heading"
+        },
+        {
+          "text": [
+            {
+              "text": "Les commandes tactiles apparaissent au premier toucher, et s’en vont à la première touche ou au premier bouton de souris. Paramètres > Commandes montre alors leurs réglages à la place des touches."
+            }
+          ],
+          "type": "paragraph"
+        },
+        {
+          "head": [
+            [
+              {
+                "text": "Action"
+              }
+            ],
+            [
+              {
+                "text": "Doigts"
+              }
+            ]
+          ],
+          "numeric": [
+            false,
+            false
+          ],
+          "rows": [
+            [
+              [
+                {
+                  "text": "Marcher"
+                }
+              ],
+              [
+                {
+                  "text": "Le pouce gauche, n’importe où à gauche : plus il est poussé, plus tu vas vite."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Courir"
+                }
+              ],
+              [
+                {
+                  "text": "Pousse au-delà de l’anneau ; reviens en arrière pour marcher."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Monter sur un bloc"
+                }
+              ],
+              [
+                {
+                  "text": "Marche vers lui (Paramètres > Commandes > Monter les blocs), ou Sauter."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Regarder"
+                }
+              ],
+              [
+                {
+                  "text": "Glisse à droite, ou depuis Casser, Utiliser et Sauter tant qu’ils sont tenus."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Casser, frapper"
+                }
+              ],
+              [
+                {
+                  "text": "Tiens Casser (Frapper avec une arme), ou garde un doigt immobile sur le monde."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Utiliser, poser, parler"
+                }
+              ],
+              [
+                {
+                  "text": "Utiliser (il dit ce qu’il fait), ou un appui sur le monde."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Choisir une case"
+                }
+              ],
+              [
+                {
+                  "text": "Touche-la."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Jeter un objet, la pile"
+                }
+              ],
+              [
+                {
+                  "text": "Touche, ou tiens, Jeter, dans Plus."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Zoomer"
+                }
+              ],
+              [
+                {
+                  "text": "Écarte deux doigts à droite, ou Zoom dans Plus."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Ouvrir la carte"
+                }
+              ],
+              [
+                {
+                  "text": "Touche la minicarte."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "Envoyer une pile au coffre, au sac ou à la barre"
+                }
+              ],
+              [
+                {
+                  "text": "Transférer, puis touche la pile."
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "text": "La moitié d’une pile"
+                }
+              ],
+              [
+                {
+                  "text": "Garde un doigt dessus."
+                }
+              ]
+            ]
+          ],
+          "type": "table"
+        },
+        {
+          "text": [
+            {
+              "text": "La visée est le Viseur par défaut : chaque appui agit sur ce qui est au milieu de l’écran. Avec Doigt, un appui casse ou pose au bloc sous le doigt, avec un outil, un bloc ou la main vide ; une arme garde le viseur, comme tout le monde dans les jeux contre d’autres joueurs."
             }
           ],
           "type": "paragraph"
@@ -43697,6 +44585,14 @@
           "type": "paragraph"
         },
         {
+          "text": [
+            {
+              "text": "On a round world, each place has its own time of day, as on the real Earth: when it is noon where you stand, it is midnight on the other side of the planet, and the sun rises sooner the further east you go. Night falls by the hour of each place, for the hostiles, the beds, the villagers and the machines. Near the poles the sun stays low all day. From space you see the day side and the night side of the planet."
+            }
+          ],
+          "type": "paragraph"
+        },
+        {
           "level": 2,
           "text": [
             {
@@ -44446,6 +45342,14 @@
             },
             {
               "text": "."
+            }
+          ],
+          "type": "paragraph"
+        },
+        {
+          "text": [
+            {
+              "text": "Sur un monde rond, chaque endroit a sa propre heure, comme sur la vraie Terre : quand il est midi là où tu es, il est minuit de l’autre côté de la planète, et le soleil se lève plus tôt à mesure que tu vas vers l’est. La nuit tombe à l’heure de chaque endroit, pour les hostiles, les lits, les villageois et les machines. Près des pôles, le soleil reste bas toute la journée. Depuis l’espace, tu vois la face de jour et la face de nuit de la planète."
             }
           ],
           "type": "paragraph"
@@ -75532,6 +76436,443 @@
           "level": 1,
           "text": [
             {
+              "text": "Portal gun"
+            }
+          ],
+          "type": "heading"
+        },
+        {
+          "text": [
+            {
+              "text": "The "
+            },
+            {
+              "link": {
+                "id": "PortalGun",
+                "kind": "item"
+              },
+              "text": "portal gun"
+            },
+            {
+              "text": " opens two portals, a blue one and an orange one: walk into one and you come out of the other, keeping your speed, and you see through them. The attack button shoots the blue portal, the use button the orange one."
+            }
+          ],
+          "type": "paragraph"
+        },
+        {
+          "item": "PortalGun",
+          "type": "recipe"
+        },
+        {
+          "level": 2,
+          "text": [
+            {
+              "text": "Where a portal opens"
+            }
+          ],
+          "type": "heading"
+        },
+        {
+          "text": [
+            {
+              "text": "A portal is 2 blocks wide and 3 high, on a wall, a floor or a ceiling. Its 6 wall cells must be solid full blocks (not glass, leaves or portal-proof plating), with nothing solid in the 6 in front of it. A portal closes if its wall changes. Shooting a colour again moves its portal."
+            }
+          ],
+          "type": "paragraph"
+        },
+        {
+          "level": 2,
+          "text": [
+            {
+              "text": "Near and far shots"
+            }
+          ],
+          "type": "heading"
+        },
+        {
+          "items": [
+            [
+              {
+                "strong": true,
+                "text": "Near"
+              },
+              {
+                "text": ": a block within 128 blocks is hit at once, as you aim."
+              }
+            ],
+            [
+              {
+                "strong": true,
+                "text": "Far"
+              },
+              {
+                "text": ": past 128 blocks the shot flies on, from 0.4 to 4 seconds by its length, to whatever you see: a mountain at the horizon, a planet in the sky, the Earth seen from a moon. Where it lands, a portal with no room on the face hit snaps to the nearest floor or wall within 8 blocks. The aimed block is outlined as far as the world is loaded around you."
+              }
+            ],
+            [
+              {
+                "text": "A far shot that opens no portal says why over the hotbar: it burned in the sun, there was no room, the world there was not ready, the place is protected, or the gun had no charge."
+              }
+            ]
+          ],
+          "ordered": false,
+          "type": "list"
+        },
+        {
+          "level": 2,
+          "text": [
+            {
+              "text": "Charges"
+            }
+          ],
+          "type": "heading"
+        },
+        {
+          "text": [
+            {
+              "text": "In survival, each far shot takes one charge of the gun; near shots are free, and in creative every shot is."
+            }
+          ],
+          "type": "paragraph"
+        },
+        {
+          "items": [
+            [
+              {
+                "text": "The gun holds 8 charges, shown by the bar under it in its slot and in its tooltip. A gun just made holds none."
+              }
+            ],
+            [
+              {
+                "text": "To charge it, shoot it into a "
+              },
+              {
+                "link": {
+                  "id": "Battery",
+                  "kind": "item"
+                },
+                "text": "battery"
+              },
+              {
+                "text": " within reach of your hand: the gun plugs in and takes as many charges as the battery's energy pays for, 50 kJ a charge, and opens no portal there. A full battery fills an empty gun. See "
+              },
+              {
+                "link": {
+                  "id": "electricity",
+                  "kind": "guide"
+                },
+                "text": "electricity"
+              },
+              {
+                "text": " to fill batteries."
+              }
+            ],
+            [
+              {
+                "text": "The charges stay on the gun, wherever it goes, and are saved with it."
+              }
+            ]
+          ],
+          "ordered": false,
+          "type": "list"
+        },
+        {
+          "level": 2,
+          "text": [
+            {
+              "text": "Between worlds"
+            }
+          ],
+          "type": "heading"
+        },
+        {
+          "text": [
+            {
+              "text": "A portal may stand in another world than its twin: on a planet and on the Earth, on the Moon and on its sky's planets. Through it you see that world as it is there, its sky, its sun and its night, and you walk through into it, under its weight and its air. Mobs and dropped items cross too; vehicles stop at the portal's wall. The ground around your portals stays loaded while you are away."
+            }
+          ],
+          "type": "paragraph"
+        },
+        {
+          "level": 2,
+          "text": [
+            {
+              "text": "Good to know"
+            }
+          ],
+          "type": "heading"
+        },
+        {
+          "items": [
+            [
+              {
+                "text": "A far shot of a player who is not an operator opens no portal within 16 blocks of the spawn of a server."
+              }
+            ],
+            [
+              {
+                "text": "A game whose players may build only in their zones keeps their far shots there too."
+              }
+            ],
+            [
+              {
+                "text": "How far the far shots go is the rule "
+              },
+              {
+                "em": true,
+                "text": "portal_gun_reach"
+              },
+              {
+                "text": " of "
+              },
+              {
+                "em": true,
+                "text": "/gamerule"
+              },
+              {
+                "text": " (0, the default, for no limit; 128 for near shots only), in the "
+              },
+              {
+                "link": {
+                  "id": "commands",
+                  "kind": "guide"
+                },
+                "text": "commands"
+              },
+              {
+                "text": ". The games of the official network keep the gun near unless the game says otherwise."
+              }
+            ]
+          ],
+          "ordered": false,
+          "type": "list"
+        }
+      ],
+      "fr": [
+        {
+          "level": 1,
+          "text": [
+            {
+              "text": "Pistolet à portails"
+            }
+          ],
+          "type": "heading"
+        },
+        {
+          "text": [
+            {
+              "text": "Le "
+            },
+            {
+              "link": {
+                "id": "PortalGun",
+                "kind": "item"
+              },
+              "text": "pistolet à portails"
+            },
+            {
+              "text": " ouvre deux portails, un bleu et un orange : entre dans l’un et tu sors par l’autre, avec ta vitesse, et on voit à travers. Le bouton d’attaque tire le portail bleu, le bouton d’utilisation l’orange."
+            }
+          ],
+          "type": "paragraph"
+        },
+        {
+          "item": "PortalGun",
+          "type": "recipe"
+        },
+        {
+          "level": 2,
+          "text": [
+            {
+              "text": "Où s’ouvre un portail"
+            }
+          ],
+          "type": "heading"
+        },
+        {
+          "text": [
+            {
+              "text": "Un portail fait 2 blocs de large et 3 de haut, sur un mur, un sol ou un plafond. Les 6 cases de son mur doivent être des blocs pleins et solides (ni verre, ni feuilles, ni blindage anti-portails), et rien de solide dans les 6 devant. Un portail se ferme si son mur change. Tirer de nouveau une couleur déplace son portail."
+            }
+          ],
+          "type": "paragraph"
+        },
+        {
+          "level": 2,
+          "text": [
+            {
+              "text": "Tirs proches et lointains"
+            }
+          ],
+          "type": "heading"
+        },
+        {
+          "items": [
+            [
+              {
+                "strong": true,
+                "text": "Proche"
+              },
+              {
+                "text": " : un bloc à moins de 128 blocs est touché aussitôt, là où tu vises."
+              }
+            ],
+            [
+              {
+                "strong": true,
+                "text": "Lointain"
+              },
+              {
+                "text": " : au-delà de 128 blocs, le tir file, de 0,4 à 4 secondes selon sa longueur, jusqu’à ce que tu vois : une montagne à l’horizon, une planète dans le ciel, la Terre vue d’une lune. Là où il tombe, un portail sans place sur la face touchée se range sur le sol ou le mur le plus proche, à 8 blocs au plus. Le bloc visé est souligné aussi loin que le monde est chargé autour de toi."
+              }
+            ],
+            [
+              {
+                "text": "Un tir lointain qui n’ouvre aucun portail dit pourquoi au-dessus de la barre d’objets : il a brûlé dans le soleil, il n’y avait pas la place, le monde n’était pas prêt là-bas, le lieu est protégé, ou le pistolet n’avait pas de charge."
+              }
+            ]
+          ],
+          "ordered": false,
+          "type": "list"
+        },
+        {
+          "level": 2,
+          "text": [
+            {
+              "text": "Charges"
+            }
+          ],
+          "type": "heading"
+        },
+        {
+          "text": [
+            {
+              "text": "En survie, chaque tir lointain prend une charge du pistolet ; les tirs proches sont gratuits, et en créatif tous le sont."
+            }
+          ],
+          "type": "paragraph"
+        },
+        {
+          "items": [
+            [
+              {
+                "text": "Le pistolet tient 8 charges, que montrent la barre sous lui dans son emplacement et sa bulle d’aide. Un pistolet tout juste fabriqué n’en a aucune."
+              }
+            ],
+            [
+              {
+                "text": "Pour le charger, tire-le dans une "
+              },
+              {
+                "link": {
+                  "id": "Battery",
+                  "kind": "item"
+                },
+                "text": "batterie"
+              },
+              {
+                "text": " à portée de main : le pistolet s’y branche et prend autant de charges que l’énergie de la batterie en paie, 50 kJ la charge, sans ouvrir de portail. Une batterie pleine remplit un pistolet vide. Voir "
+              },
+              {
+                "link": {
+                  "id": "electricity",
+                  "kind": "guide"
+                },
+                "text": "l’électricité"
+              },
+              {
+                "text": " pour remplir les batteries."
+              }
+            ],
+            [
+              {
+                "text": "Les charges restent sur le pistolet, où qu’il aille, et sont sauvegardées avec lui."
+              }
+            ]
+          ],
+          "ordered": false,
+          "type": "list"
+        },
+        {
+          "level": 2,
+          "text": [
+            {
+              "text": "Entre les mondes"
+            }
+          ],
+          "type": "heading"
+        },
+        {
+          "text": [
+            {
+              "text": "Un portail peut se trouver dans un autre monde que son jumeau : sur une planète et sur la Terre, sur la Lune et sur les planètes de son ciel. À travers lui, tu vois ce monde tel qu’il est là-bas, son ciel, son soleil et sa nuit, et tu y passes, sous son poids et dans son air. Les créatures et les objets lâchés passent aussi ; les véhicules s’arrêtent au mur du portail. Le terrain autour de tes portails reste chargé pendant ton absence."
+            }
+          ],
+          "type": "paragraph"
+        },
+        {
+          "level": 2,
+          "text": [
+            {
+              "text": "Bon à savoir"
+            }
+          ],
+          "type": "heading"
+        },
+        {
+          "items": [
+            [
+              {
+                "text": "Le tir lointain d’un joueur qui n’est pas opérateur n’ouvre aucun portail à moins de 16 blocs du point d’apparition d’un serveur."
+              }
+            ],
+            [
+              {
+                "text": "Un jeu dont les joueurs ne construisent que dans leurs zones y garde aussi leurs tirs lointains."
+              }
+            ],
+            [
+              {
+                "text": "La portée des tirs lointains est la règle "
+              },
+              {
+                "em": true,
+                "text": "portal_gun_reach"
+              },
+              {
+                "text": " de "
+              },
+              {
+                "em": true,
+                "text": "/gamerule"
+              },
+              {
+                "text": " (0, par défaut, sans limite ; 128 pour les tirs proches seuls), dans les "
+              },
+              {
+                "link": {
+                  "id": "commands",
+                  "kind": "guide"
+                },
+                "text": "commandes"
+              },
+              {
+                "text": ". Les jeux du réseau officiel gardent le pistolet proche, sauf si le jeu en décide autrement."
+              }
+            ]
+          ],
+          "ordered": false,
+          "type": "list"
+        }
+      ],
+      "slug": "portal-gun"
+    },
+    {
+      "en": [
+        {
+          "level": 1,
+          "text": [
+            {
               "text": "Weightlessness"
             }
           ],
@@ -76329,7 +77670,7 @@
             ],
             [
               {
-                "text": "They are all balls, with ground all around. On Rouille and Givre, walk far enough and you turn with the ground; where it slopes, jump from step to step. On the Pâle the ground is flat under your feet wherever you stand."
+                "text": "They are all balls, with ground all around. The ground is flat under your feet wherever you stand, and down is always down: walk straight on and you come back to where you left. Only eight spires of rock, at the corners of each, cannot be walked through."
               }
             ]
           ],
@@ -76557,7 +77898,7 @@
         {
           "text": [
             {
-              "text": "Rouille, Rust, is a desert 480 blocks across, 12 000 blocks from the Sun, nearer than the Earth, around it in five days and a half. It pulls with six tenths of the world's weight."
+              "text": "Rouille, Rust, is a desert 530 blocks across, 1 536 to walk around it, 12 000 blocks from the Sun, nearer than the Earth, around it in five days and a half. It pulls with six tenths of the world's weight."
             }
           ],
           "type": "paragraph"
@@ -76625,7 +77966,7 @@
         {
           "text": [
             {
-              "text": "Givre, Frost, is a ball of ice 416 blocks across, the farthest, 29 500 blocks from the Sun, around it in twenty-one days and a half. It pulls with half the world's weight and has no air."
+              "text": "Givre, Frost, is a ball of ice 440 blocks across, 1 280 to walk around it, the farthest, 29 500 blocks from the Sun, around it in twenty-one days and a half. It pulls with half the world's weight and has no air."
             }
           ],
           "type": "paragraph"
@@ -76878,7 +78219,7 @@
             ],
             [
               {
-                "text": "Toutes sont des boules, avec du sol tout autour. Sur Rouille et Givre, marche assez loin et tu tournes avec le sol ; là où il penche, saute de marche en marche. Sur la Pâle, le sol est plat sous tes pieds où que tu sois."
+                "text": "Toutes sont des boules, avec du sol tout autour. Le sol est plat sous tes pieds où que tu sois, et le bas reste toujours le bas : marche tout droit et tu reviens à ton point de départ. Seules huit aiguilles de roche, aux coins de chacune, ne se traversent pas."
               }
             ]
           ],
@@ -77109,7 +78450,7 @@
         {
           "text": [
             {
-              "text": "Rouille est un désert de 480 blocs de large, à 12 000 blocs du Soleil, plus près que la Terre, dont elle fait le tour en cinq jours et demi. Elle attire avec six dixièmes du poids du monde."
+              "text": "Rouille est un désert de 530 blocs de large, dont on fait le tour en 1 536 blocs, à 12 000 blocs du Soleil, plus près que la Terre, dont elle fait le tour en cinq jours et demi. Elle attire avec six dixièmes du poids du monde."
             }
           ],
           "type": "paragraph"
@@ -77177,7 +78518,7 @@
         {
           "text": [
             {
-              "text": "Givre est une boule de glace de 416 blocs de large, la plus lointaine, à 29 500 blocs du Soleil, dont elle fait le tour en vingt et un jours et demi. Elle attire avec la moitié du poids du monde et n’a pas d’air."
+              "text": "Givre est une boule de glace de 440 blocs de large, dont on fait le tour en 1 280 blocs, la plus lointaine, à 29 500 blocs du Soleil, dont elle fait le tour en vingt et un jours et demi. Elle attire avec la moitié du poids du monde et n’a pas d’air."
             }
           ],
           "type": "paragraph"
@@ -77814,7 +79155,7 @@
                 "text": "The movement keys push it"
               },
               {
-                "text": ": ahead, back and aside; Jump pushes it up, Sprint down. Nothing slows a ship in the Void: it goes on once you let go."
+                "text": ": ahead, back and aside; Jump pushes it up, Sneak down. Nothing slows a ship in the Void: it goes on once you let go."
               }
             ],
             [
@@ -77884,7 +79225,14 @@
                 "text": "To land"
               },
               {
-                "text": ", hold Sprint: near the ground the ship comes down slowly and stands upright by itself."
+                "text": ", hold Sneak: near the ground the ship comes down slowly and stands upright by itself. Then "
+              },
+              {
+                "strong": true,
+                "text": "Leave the helm"
+              },
+              {
+                "text": " (F) gets you out of the seat."
               }
             ]
           ],
@@ -79030,7 +80378,7 @@
                 "text": "Les touches de déplacement le poussent"
               },
               {
-                "text": " : en avant, en arrière et de côté ; Saut le pousse vers le haut, Courir vers le bas. Rien ne ralentit un vaisseau dans le Vide : il continue quand tu lâches tout."
+                "text": " : en avant, en arrière et de côté ; Saut le pousse vers le haut, S’accroupir vers le bas. Rien ne ralentit un vaisseau dans le Vide : il continue quand tu lâches tout."
               }
             ],
             [
@@ -79100,7 +80448,14 @@
                 "text": "Pour se poser"
               },
               {
-                "text": ", tiens Courir : près du sol, le vaisseau descend lentement et se redresse tout seul."
+                "text": ", tiens S’accroupir : près du sol, le vaisseau descend lentement et se redresse tout seul. Puis "
+              },
+              {
+                "strong": true,
+                "text": "Quitter les commandes"
+              },
+              {
+                "text": " (F) te fait quitter le siège."
               }
             ]
           ],
@@ -80062,7 +81417,14 @@
         {
           "text": [
             {
-              "text": "Sit at the helm with the right button, and stand up with Sneak."
+              "text": "Sit at the helm with the right button, and leave it with "
+            },
+            {
+              "strong": true,
+              "text": "Leave the helm"
+            },
+            {
+              "text": " (F)."
             }
           ],
           "type": "paragraph"
@@ -80124,7 +81486,7 @@
             [
               [
                 {
-                  "text": "Sprint"
+                  "text": "Sneak / fly down"
                 }
               ],
               [
@@ -80644,7 +82006,14 @@
         {
           "text": [
             {
-              "text": "Assieds-toi à la barre avec le bouton droit, et lève-toi avec S’accroupir."
+              "text": "Assieds-toi à la barre avec le bouton droit, et quitte-la avec "
+            },
+            {
+              "strong": true,
+              "text": "Quitter les commandes"
+            },
+            {
+              "text": " (F)."
             }
           ],
           "type": "paragraph"
@@ -80706,7 +82075,7 @@
             [
               [
                 {
-                  "text": "Sprint"
+                  "text": "S’accroupir / descendre en vol"
                 }
               ],
               [
@@ -81286,7 +82655,7 @@
             [
               {
                 "strong": true,
-                "text": "Sprint"
+                "text": "Sneak"
               },
               {
                 "text": ": the whistle."
@@ -81295,10 +82664,10 @@
             [
               {
                 "strong": true,
-                "text": "Sneak"
+                "text": "Leave the helm"
               },
               {
-                "text": ": leaves the seat."
+                "text": " (F): leaves the seat."
               }
             ]
           ],
@@ -81826,7 +83195,7 @@
             [
               {
                 "strong": true,
-                "text": "Courir"
+                "text": "S’accroupir"
               },
               {
                 "text": " : le sifflet."
@@ -81835,10 +83204,10 @@
             [
               {
                 "strong": true,
-                "text": "S’accroupir"
+                "text": "Quitter les commandes"
               },
               {
-                "text": " : quitte le siège."
+                "text": " (F) : quitte le siège."
               }
             ]
           ],
@@ -85754,7 +87123,7 @@
         {
           "text": [
             {
-              "text": "The game asks for your name on the first launch. The button with your name on the main menu changes it. A name has 1 to 32 characters. Other players see it, and every world keeps your inventory and position under it: a new name starts afresh."
+              "text": "Without an account you play as Player, and your solo worlds keep your inventory and position whether you are logged in or not. Logged in, other players see your account's name. The button with your name on the main menu opens your account."
             }
           ],
           "type": "paragraph"
@@ -85769,7 +87138,7 @@
               "text": "Skin"
             },
             {
-              "text": " button of the main menu chooses one of the 12 skins that come with the game. To wear your own, drop a 64x64 PNG on the window while the Skin screen is open. The other players see your skin, an imported one included."
+              "text": " button under the model on the main menu chooses one of the skins that come with the game; changing it asks for an account. To wear your own, drop a 64x64 PNG on the window while the Skin screen is open. The other players see your skin, an imported one included."
             }
           ],
           "type": "paragraph"
@@ -85954,7 +87323,7 @@
               ],
               [
                 {
-                  "text": "Most often, a player with your name is already on the server. Change your name and try again."
+                  "text": "Most often, a player with your name is already on the server: log in to your account, or try again later."
                 }
               ]
             ],
@@ -85966,7 +87335,7 @@
               ],
               [
                 {
-                  "text": "A name has 1 to 32 characters and no control characters."
+                  "text": "The server refused the name you play under."
                 }
               ]
             ],
@@ -86009,7 +87378,7 @@
         {
           "text": [
             {
-              "text": "You do not need an account to play alone or on a server that takes anyone. A rustcraft account reserves your name on the servers that ask for accounts, and is needed to invite friends, for realms and for the official server. Open it from the name button of the main menu:"
+              "text": "You do not need an account to play alone or on a server that takes anyone. The game asks for one only when something needs it: joining the official server or a server, opening the friends, or changing your skin. The account window then logs you in or creates the account, and carries on with what you asked. You can also open it from the button of your name on the main menu:"
             }
           ],
           "type": "paragraph"
@@ -86022,7 +87391,7 @@
                 "text": "Create account"
               },
               {
-                "text": ": a username of 3 to 20 characters and a password of at least 10. The game then shows a "
+                "text": ": a username of 3 to 20 letters, digits or _, and a password of at least 10 characters. The game then shows a "
               },
               {
                 "strong": true,
@@ -86038,13 +87407,13 @@
                 "text": "Log in"
               },
               {
-                "text": ": a session lasts 90 days after its last use."
+                "text": ": a session lasts 90 days after its last use. The launcher and rustcraft.dev log in to the same account."
               }
             ],
             [
               {
                 "strong": true,
-                "text": "Recover account"
+                "text": "Forgot password?"
               },
               {
                 "text": ": your username, the recovery code and a new password."
@@ -86053,10 +87422,10 @@
             [
               {
                 "strong": true,
-                "text": "Play offline as..."
+                "text": "Log out"
               },
               {
-                "text": " changes the name you play under without an account."
+                "text": ", from the same window."
               }
             ]
           ],
@@ -86304,25 +87673,6 @@
           "text": [
             {
               "strong": true,
-              "text": "Game Night."
-            },
-            {
-              "text": " The leader right-clicks the host of the stage by the spawn, or types "
-            },
-            {
-              "em": true,
-              "text": "/night"
-            },
-            {
-              "text": ": five games for the group, a vote for the next one after each, then a finale between the first two. The winner wears a crown for a week."
-            }
-          ],
-          "type": "paragraph"
-        },
-        {
-          "text": [
-            {
-              "strong": true,
               "text": "Your profile."
             },
             {
@@ -86419,7 +87769,7 @@
               ],
               [
                 {
-                  "text": "Race the month's course against each other's ghost."
+                  "text": "Race the course against each other's ghost."
                 }
               ]
             ],
@@ -87155,7 +88505,7 @@
         {
           "text": [
             {
-              "text": "Le jeu te demande ton nom au premier lancement. Le bouton portant ton nom, dans le menu principal, permet de le changer. Un nom compte de 1 à 32 caractères. Les autres joueurs le voient, et chaque monde garde ton inventaire et ta position sous ce nom : un nouveau nom repart de zéro."
+              "text": "Sans compte, tu joues sous le nom de Player, et tes mondes solo gardent ton inventaire et ta position, que tu sois connecté ou non. Connecté, les autres joueurs voient le nom de ton compte. Le bouton portant ton nom, dans le menu principal, ouvre ton compte."
             }
           ],
           "type": "paragraph"
@@ -87170,7 +88520,7 @@
               "text": "Apparence"
             },
             {
-              "text": " du menu principal choisit l’une des 12 apparences fournies avec le jeu. Pour porter la tienne, dépose un PNG de 64x64 sur la fenêtre pendant que l’écran Apparence est ouvert. Les autres joueurs voient ton apparence, importée comprise."
+              "text": ", sous le modèle du menu principal, choisit l’une des apparences fournies avec le jeu ; la changer demande un compte. Pour porter la tienne, dépose un PNG de 64x64 sur la fenêtre pendant que l’écran Apparence est ouvert. Les autres joueurs voient ton apparence, importée comprise."
             }
           ],
           "type": "paragraph"
@@ -87367,7 +88717,7 @@
               ],
               [
                 {
-                  "text": "Un nom compte de 1 à 32 caractères, sans caractère de contrôle."
+                  "text": "Le serveur a refusé le nom sous lequel tu joues."
                 }
               ]
             ],
@@ -87410,7 +88760,7 @@
         {
           "text": [
             {
-              "text": "Tu n’as pas besoin de compte pour jouer seul ou sur un serveur qui accepte tout le monde. Un compte rustcraft réserve ton nom sur les serveurs qui demandent des comptes, et il est nécessaire pour inviter des amis, pour les realms et pour le serveur officiel. Ouvre-le depuis le bouton de nom du menu principal :"
+              "text": "Tu n’as pas besoin de compte pour jouer seul ou sur un serveur qui accepte tout le monde. Le jeu n’en demande un que lorsque quelque chose l’exige : rejoindre le serveur officiel ou un serveur, ouvrir les amis, ou changer d’apparence. La fenêtre du compte te connecte ou crée le compte, puis reprend ce que tu demandais. Tu peux aussi l’ouvrir depuis le bouton de ton nom, dans le menu principal :"
             }
           ],
           "type": "paragraph"
@@ -87423,14 +88773,14 @@
                 "text": "Créer un compte"
               },
               {
-                "text": " : un nom d’utilisateur de 3 à 20 caractères et un mot de passe d’au moins 10. Le jeu affiche alors un "
+                "text": " : un nom d’utilisateur de 3 à 20 lettres, chiffres ou _, et un mot de passe d’au moins 10 caractères. Le jeu affiche alors un "
               },
               {
                 "strong": true,
                 "text": "code de récupération, une seule fois"
               },
               {
-                "text": ". Note-le : c’est le seul moyen de retrouver le compte si tu oublies ton mot de passe."
+                "text": ". Note-le : c’est le seul moyen de retrouver le compte si tu oublies ton mot de passe."
               }
             ],
             [
@@ -87439,25 +88789,25 @@
                 "text": "Se connecter"
               },
               {
-                "text": " : une session dure 90 jours après sa dernière utilisation."
+                "text": " : une session dure 90 jours après sa dernière utilisation. Le launcher et rustcraft.dev se connectent au même compte."
               }
             ],
             [
               {
                 "strong": true,
-                "text": "Récupérer un compte"
+                "text": "Mot de passe oublié ?"
               },
               {
-                "text": " : ton nom d’utilisateur, le code de récupération et un nouveau mot de passe."
+                "text": " : ton nom d’utilisateur, le code de récupération et un nouveau mot de passe."
               }
             ],
             [
               {
                 "strong": true,
-                "text": "Jouer hors ligne en tant que…"
+                "text": "Se déconnecter"
               },
               {
-                "text": " change le nom sous lequel tu joues, sans compte."
+                "text": ", depuis la même fenêtre."
               }
             ]
           ],
@@ -87705,25 +89055,6 @@
           "text": [
             {
               "strong": true,
-              "text": "La Soirée."
-            },
-            {
-              "text": " Le chef du groupe fait un clic droit sur l’hôte de la scène près de l’arrivée, ou tape "
-            },
-            {
-              "em": true,
-              "text": "/night"
-            },
-            {
-              "text": " : cinq jeux pour le groupe, un vote pour le suivant après chacun, puis une finale entre les deux premiers. Le gagnant porte une couronne pendant une semaine."
-            }
-          ],
-          "type": "paragraph"
-        },
-        {
-          "text": [
-            {
-              "strong": true,
               "text": "Ton profil."
             },
             {
@@ -87820,7 +89151,7 @@
               ],
               [
                 {
-                  "text": "Cours le parcours du mois contre le fantôme de l’autre."
+                  "text": "Cours le parcours contre le fantôme de l’autre."
                 }
               ]
             ],
@@ -88652,7 +89983,7 @@
           "level": 2,
           "text": [
             {
-              "text": "The course of the month"
+              "text": "The classic course"
             }
           ],
           "type": "heading"
@@ -88661,7 +89992,7 @@
           "items": [
             [
               {
-                "text": "Each section has three modules made by hand. The month picks one of each: 81 courses, the same on every server for the whole month, named "
+                "text": "Each section has three modules made by hand: 81 courses, named "
               },
               {
                 "em": true,
@@ -88675,31 +90006,19 @@
                 "text": "skyway-80"
               },
               {
-                "text": "."
-              }
-            ],
-            [
-              {
-                "text": "December 2026 runs "
+                "text": ". The classic course is always the same, "
               },
               {
                 "em": true,
                 "text": "skyway-53"
               },
               {
-                "text": ", January 2027 "
-              },
-              {
-                "em": true,
-                "text": "skyway-12"
-              },
-              {
-                "text": "."
+                "text": ", on every server."
               }
             ],
             [
               {
-                "text": "Each course has its own records and ghosts. A server running into a new month lays the new course at its next round, before the intro."
+                "text": "Each course has its own records and ghosts."
               }
             ],
             [
@@ -88711,21 +90030,14 @@
                 "text": "/skyway"
               },
               {
-                "text": " to see the course and its modules, "
+                "text": " to see the course and its modules, and "
               },
               {
                 "em": true,
                 "text": "/skyway <0-80>"
               },
               {
-                "text": " to lay another between two rounds, and "
-              },
-              {
-                "em": true,
-                "text": "/skyway month"
-              },
-              {
-                "text": " to come back to the month's."
+                "text": " to lay another between two rounds, kept until the server restarts."
               }
             ]
           ],
@@ -88758,7 +90070,7 @@
               "text": "Classic"
             },
             {
-              "text": ", the course of the month, or "
+              "text": ", the classic course, or "
             },
             {
               "em": true,
@@ -89623,7 +90935,7 @@
           "level": 2,
           "text": [
             {
-              "text": "Le parcours du mois"
+              "text": "Le parcours classique"
             }
           ],
           "type": "heading"
@@ -89632,7 +90944,7 @@
           "items": [
             [
               {
-                "text": "Chaque section a trois modules faits à la main. Le mois en choisit un de chaque : 81 parcours, le même sur tous les serveurs tout le mois, nommés "
+                "text": "Chaque section a trois modules faits à la main : 81 parcours, nommés "
               },
               {
                 "em": true,
@@ -89646,31 +90958,19 @@
                 "text": "skyway-80"
               },
               {
-                "text": "."
-              }
-            ],
-            [
-              {
-                "text": "Décembre 2026 court "
+                "text": ". Le parcours classique est toujours le même, "
               },
               {
                 "em": true,
                 "text": "skyway-53"
               },
               {
-                "text": ", janvier 2027 "
-              },
-              {
-                "em": true,
-                "text": "skyway-12"
-              },
-              {
-                "text": "."
+                "text": ", sur tous les serveurs."
               }
             ],
             [
               {
-                "text": "Chaque parcours a ses records et ses fantômes. Un serveur qui passe à un nouveau mois pose le nouveau parcours à sa manche suivante, avant l’intro."
+                "text": "Chaque parcours a ses records et ses fantômes."
               }
             ],
             [
@@ -89682,21 +90982,14 @@
                 "text": "/skyway"
               },
               {
-                "text": " pour voir le parcours et ses modules, "
+                "text": " pour voir le parcours et ses modules, et "
               },
               {
                 "em": true,
                 "text": "/skyway <0-80>"
               },
               {
-                "text": " pour en poser un autre entre deux manches, et "
-              },
-              {
-                "em": true,
-                "text": "/skyway month"
-              },
-              {
-                "text": " pour revenir à celui du mois."
+                "text": " pour en poser un autre entre deux manches, gardé jusqu’au redémarrage du serveur."
               }
             ]
           ],
@@ -89729,7 +91022,7 @@
               "text": "Classique"
             },
             {
-              "text": ", le parcours du mois, ou "
+              "text": ", le parcours classique, ou "
             },
             {
               "em": true,
@@ -92763,21 +94056,49 @@
                 "text": "On a server"
               },
               {
-                "text": ", only "
+                "text": ", "
               },
               {
                 "em": true,
                 "text": "/list"
               },
               {
-                "text": " and "
+                "text": ", "
               },
               {
                 "em": true,
                 "text": "/report"
               },
               {
-                "text": " are open to everyone. Every other command, those added by mods included, is for "
+                "text": ", "
+              },
+              {
+                "em": true,
+                "text": "/orders"
+              },
+              {
+                "text": " and the commands of the official server ("
+              },
+              {
+                "em": true,
+                "text": "/party"
+              },
+              {
+                "text": ", "
+              },
+              {
+                "em": true,
+                "text": "/profile"
+              },
+              {
+                "text": ", "
+              },
+              {
+                "em": true,
+                "text": "/workshop"
+              },
+              {
+                "text": ") are open to everyone. Every other command, those added by mods included, is for "
               },
               {
                 "strong": true,
@@ -93308,6 +94629,164 @@
               },
               {
                 "text": ": manages the whitelist."
+              }
+            ],
+            [
+              {
+                "em": true,
+                "text": "/transfer <player> <host:port>"
+              },
+              {
+                "text": ": sends a player to another server."
+              }
+            ],
+            [
+              {
+                "em": true,
+                "text": "/vehicle <spawn|save|anchor|remove|list> [name]"
+              },
+              {
+                "text": ": launches a vehicle from a blueprint in front of you, saves the nearest one as a blueprint, anchors or frees it, removes it, or lists them. See "
+              },
+              {
+                "link": {
+                  "id": "vehicles",
+                  "kind": "guide"
+                },
+                "text": "the vehicles"
+              },
+              {
+                "text": "."
+              }
+            ],
+            [
+              {
+                "em": true,
+                "text": "/disaster <tornado|eruption|tsunami> [power] [distance] [seconds]"
+              },
+              {
+                "text": ", "
+              },
+              {
+                "em": true,
+                "text": "/disaster stop"
+              },
+              {
+                "text": ", "
+              },
+              {
+                "em": true,
+                "text": "/disaster list"
+              },
+              {
+                "text": ": calls a disaster, stops it, or tells what rages. See "
+              },
+              {
+                "link": {
+                  "id": "disasters",
+                  "kind": "guide"
+                },
+                "text": "the disasters"
+              },
+              {
+                "text": "."
+              }
+            ],
+            [
+              {
+                "em": true,
+                "text": "/orders"
+              },
+              {
+                "text": ", "
+              },
+              {
+                "em": true,
+                "text": "/orders take <number>"
+              },
+              {
+                "text": ", "
+              },
+              {
+                "em": true,
+                "text": "/orders drop <number>"
+              },
+              {
+                "text": ": the orders of the village board nearest to you. Open to everyone. See "
+              },
+              {
+                "link": {
+                  "id": "trading",
+                  "kind": "guide"
+                },
+                "text": "trading"
+              },
+              {
+                "text": "."
+              }
+            ],
+            [
+              {
+                "em": true,
+                "text": "/reload"
+              },
+              {
+                "text": ": reads the content files again: blocks, items, recipes, creatures."
+              }
+            ],
+            [
+              {
+                "em": true,
+                "text": "/packs"
+              },
+              {
+                "text": ": the packs of the game, which of them the world has on, their versions and the state of their mods; "
+              },
+              {
+                "em": true,
+                "text": "/modules"
+              },
+              {
+                "text": ": the official modules the world has on and off, and its experience."
+              }
+            ],
+            [
+              {
+                "em": true,
+                "text": "/savemap <name> <x1> <y1> <z1> <x2> <y2> <z2>"
+              },
+              {
+                "text": ": writes the box between the two corners as a saved map, in "
+              },
+              {
+                "em": true,
+                "text": "saved_maps/"
+              },
+              {
+                "text": " of the game folder, for a pack to ship."
+              }
+            ],
+            [
+              {
+                "em": true,
+                "text": "/party"
+              },
+              {
+                "text": ", "
+              },
+              {
+                "em": true,
+                "text": "/profile"
+              },
+              {
+                "text": ", "
+              },
+              {
+                "em": true,
+                "text": "/workshop"
+              },
+              {
+                "text": ": on the official server (see below)."
               }
             ]
           ],
@@ -94579,7 +96058,17 @@
               "text": "/time add 3"
             },
             {
-              "text": " lets three hours go by. The clock never goes back, and on a server the time changes for everyone. See "
+              "text": " lets three hours go by. The hour is that of where you stand: on a round world each place has its own (see "
+            },
+            {
+              "link": {
+                "id": "weather",
+                "kind": "guide"
+              },
+              "text": "day, night and weather"
+            },
+            {
+              "text": "). The clock never goes back, and on a server the time changes for everyone. See "
             },
             {
               "link": {
@@ -96644,6 +98133,105 @@
           "level": 2,
           "text": [
             {
+              "text": "On the official server"
+            }
+          ],
+          "type": "heading"
+        },
+        {
+          "text": [
+            {
+              "text": "These are open to everyone, and only work on the official server."
+            }
+          ],
+          "type": "paragraph"
+        },
+        {
+          "items": [
+            [
+              {
+                "em": true,
+                "text": "/party invite Alex"
+              },
+              {
+                "text": ": invites Alex to your group; Alex answers "
+              },
+              {
+                "em": true,
+                "text": "/party accept"
+              },
+              {
+                "text": ". Whoever invited leads: when the leader takes a portal, the whole group goes to the same game. "
+              },
+              {
+                "em": true,
+                "text": "/party list"
+              },
+              {
+                "text": " shows the group, "
+              },
+              {
+                "em": true,
+                "text": "/party leave"
+              },
+              {
+                "text": " leaves it, and the leader can "
+              },
+              {
+                "em": true,
+                "text": "/party kick"
+              },
+              {
+                "text": " a member."
+              }
+            ],
+            [
+              {
+                "em": true,
+                "text": "/profile"
+              },
+              {
+                "text": ": opens your profile: your level, your shards and your records."
+              }
+            ],
+            [
+              {
+                "em": true,
+                "text": "/workshop"
+              },
+              {
+                "text": ": opens the Workshop of cosmetics; "
+              },
+              {
+                "em": true,
+                "text": "/workshop buy <cosmetic>"
+              },
+              {
+                "text": ", "
+              },
+              {
+                "em": true,
+                "text": "/workshop equip <cosmetic>"
+              },
+              {
+                "text": " and "
+              },
+              {
+                "em": true,
+                "text": "/workshop unequip <kind>"
+              },
+              {
+                "text": " do the same from the chat."
+              }
+            ]
+          ],
+          "ordered": false,
+          "type": "list"
+        },
+        {
+          "level": 2,
+          "text": [
+            {
               "text": "/list"
             }
           ],
@@ -96895,21 +98483,49 @@
                 "text": "Sur un serveur"
               },
               {
-                "text": ", seules "
+                "text": ", "
               },
               {
                 "em": true,
                 "text": "/list"
               },
               {
-                "text": " et "
+                "text": ", "
               },
               {
                 "em": true,
                 "text": "/report"
               },
               {
-                "text": " sont ouvertes à tous. Toutes les autres commandes, y compris celles ajoutées par des mods, sont réservées aux "
+                "text": ", "
+              },
+              {
+                "em": true,
+                "text": "/orders"
+              },
+              {
+                "text": " et les commandes du serveur officiel ("
+              },
+              {
+                "em": true,
+                "text": "/party"
+              },
+              {
+                "text": ", "
+              },
+              {
+                "em": true,
+                "text": "/profile"
+              },
+              {
+                "text": ", "
+              },
+              {
+                "em": true,
+                "text": "/workshop"
+              },
+              {
+                "text": ") sont ouvertes à tous. Toutes les autres commandes, y compris celles ajoutées par des mods, sont réservées aux "
               },
               {
                 "strong": true,
@@ -98734,7 +100350,17 @@
               "text": "/time add 3"
             },
             {
-              "text": " laisse passer trois heures. L’horloge ne recule jamais, et sur un serveur l’heure change pour tout le monde. Voir "
+              "text": " laisse passer trois heures. L’heure est celle de l’endroit où tu es : sur un monde rond, chaque endroit a la sienne (voir "
+            },
+            {
+              "link": {
+                "id": "weather",
+                "kind": "guide"
+              },
+              "text": "le jour, la nuit et la météo"
+            },
+            {
+              "text": "). L’horloge ne recule jamais, et sur un serveur l’heure change pour tout le monde. Voir "
             },
             {
               "link": {
@@ -100789,6 +102415,105 @@
               },
               {
                 "text": " une ligne dessous."
+              }
+            ]
+          ],
+          "ordered": false,
+          "type": "list"
+        },
+        {
+          "level": 2,
+          "text": [
+            {
+              "text": "Sur le serveur officiel"
+            }
+          ],
+          "type": "heading"
+        },
+        {
+          "text": [
+            {
+              "text": "Elles sont ouvertes à tous, et ne marchent que sur le serveur officiel."
+            }
+          ],
+          "type": "paragraph"
+        },
+        {
+          "items": [
+            [
+              {
+                "em": true,
+                "text": "/party invite Alex"
+              },
+              {
+                "text": " : invite Alex dans ton groupe ; Alex répond "
+              },
+              {
+                "em": true,
+                "text": "/party accept"
+              },
+              {
+                "text": ". Celui qui a invité mène : quand il prend un portail, tout le groupe va dans le même jeu. "
+              },
+              {
+                "em": true,
+                "text": "/party list"
+              },
+              {
+                "text": " montre le groupe, "
+              },
+              {
+                "em": true,
+                "text": "/party leave"
+              },
+              {
+                "text": " le quitte, et le meneur peut "
+              },
+              {
+                "em": true,
+                "text": "/party kick"
+              },
+              {
+                "text": " un membre."
+              }
+            ],
+            [
+              {
+                "em": true,
+                "text": "/profile"
+              },
+              {
+                "text": " : ouvre ton profil : ton niveau, tes éclats et tes records."
+              }
+            ],
+            [
+              {
+                "em": true,
+                "text": "/workshop"
+              },
+              {
+                "text": " : ouvre l’Atelier des cosmétiques ; "
+              },
+              {
+                "em": true,
+                "text": "/workshop buy <cosmétique>"
+              },
+              {
+                "text": ", "
+              },
+              {
+                "em": true,
+                "text": "/workshop equip <cosmétique>"
+              },
+              {
+                "text": " et "
+              },
+              {
+                "em": true,
+                "text": "/workshop unequip <type>"
+              },
+              {
+                "text": " font de même depuis le chat."
               }
             ]
           ],
@@ -105681,7 +107406,17 @@
         {
           "text": [
             {
-              "text": "The attack button opens your blue portal, the use button your orange one, on the face of a block up to 32 blocks away. A portal is 2 blocks wide and 3 high: its 6 wall cells must be solid full blocks (not glass, leaves or portal-proof plating) and nothing solid in the 6 in front of it. Walk into one and you come out of the other; you can see through them. A portal closes if its wall changes."
+              "text": "The attack button opens your blue portal, the use button your orange one, on the face of a block up to 128 blocks away; past that, the shot flies on to whatever you see, even another world in the sky, and the zoom key held shows where it lands. In survival a far shot takes one of the gun's 8 charges, which a shot into a battery at hand fills. A portal is 2 blocks wide and 3 high: its 6 wall cells must be solid full blocks (not glass, leaves or portal-proof plating) and nothing solid in the 6 in front of it. Walk into one and you come out of the other; you can see through them. A portal closes if its wall changes. See "
+            },
+            {
+              "link": {
+                "id": "portal-gun",
+                "kind": "guide"
+              },
+              "text": "the portal gun"
+            },
+            {
+              "text": "."
             }
           ],
           "type": "paragraph"
@@ -125688,6 +127423,35 @@
     {
       "armour": null,
       "attackDamage": 1,
+      "block": null,
+      "category": "Tools",
+      "durability": null,
+      "eatenRemains": null,
+      "enchantments": [],
+      "food": null,
+      "foodEffect": null,
+      "fuelSeconds": null,
+      "horseArmour": null,
+      "icon": "items/ClaudeWand.png",
+      "iconTop": null,
+      "id": "ClaudeWand",
+      "maxStack": 1,
+      "name": {
+        "en": null,
+        "fr": null
+      },
+      "note": null,
+      "potion": null,
+      "potionColor": null,
+      "repair": null,
+      "slug": "claude_wand",
+      "smeltsInto": null,
+      "spawns": null,
+      "tool": null
+    },
+    {
+      "armour": null,
+      "attackDamage": 1,
       "block": "CoarseDirt",
       "category": "Blocks",
       "durability": null,
@@ -136445,6 +138209,19 @@
     }
   ],
   "recipes": [
+    {
+      "cells": [
+        null,
+        "CrystalShard",
+        "Stick",
+        null
+      ],
+      "count": 1,
+      "height": 2,
+      "output": "ClaudeWand",
+      "table": false,
+      "width": 2
+    },
     {
       "cells": [
         "OakLog"

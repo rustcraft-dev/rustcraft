@@ -141,8 +141,8 @@ commands still can.
   `main`, the memory, the disk and the last backup. Then three columns: what needs attention, the
   gravest first, each with a button to the page that deals with it; who is where (the first 8,
   and all of them on Players); and the day (`GET /v1/admin/today`, StaffSession: the last 24
-  hours, the latest first: the feed of the network, `admin_feed`, new records of the Hall, Game
-  Nights over, peaks of the day, kept 30 days; the lobby waking; for an admin also the realms
+  hours, the latest first: the feed of the network, `admin_feed`, new records of the Hall,
+  peaks of the day, kept 30 days; the lobby waking; for an admin also the realms
   started or failed as they stand, the deployments, the invitations open now by their host and
   those over today as totals, never who joined whom). It updates on the topics `pulse`,
   `network`, `realms`, `invites`, `accounts` and `update`.
@@ -560,8 +560,7 @@ The games are a catalogue: each has an `id` (its network pack, `floor`, `course`
 `replica`, `wall`…), a `name`, `enabled` (true when left out), `min_players`, `max_players` and
 the coins of a round (`rewards`, 1000 at most each). A catalogue of before with `[[seasons]]`
 still reads: they are dropped. A game turned off (`enabled = false`) is left out of
-`GET /v1/network/games`, the queue refuses it (400 "… is closed for now"), and the Game Nights
-skip it; its instances running
+`GET /v1/network/games` and the queue refuses it (400 "… is closed for now"); its instances running
 finish their rounds, and their results are credited as usual.
 
 ### Configuration in the database, versioned
@@ -610,8 +609,7 @@ their realm token (`Authorization: Realm <token>`, which names the realm; a host
   same way (200, 202, 503 `full`), the one where the most members of its group are first.
 - `PUT /v1/network/phase {"phase", "players", "max_players"}`, by a game instance (a lobby gets
   403): its phase, `waiting`, `playing` or `ending`, its players now and, optional, the most
-  players its round takes now (an option of its waiting room may lower it). The queue, the moves
-  of a game night and the joins of a friend send no more there than the lower of it and the
+  players its round takes now (an option of its waiting room may lower it). The queue and the joins of a friend send no more there than the lower of it and the
   catalogue's `max_players`; a group it leaves no room for goes elsewhere or to a new instance.
   Without it (an older server), the catalogue's. Each start begins with no phase and no maximum.
 - `POST /v1/network/results {"results": [{"account", "placement", "won", "score", "time_ms",
@@ -647,16 +645,8 @@ their realm token (`Authorization: Realm <token>`, which names the realm; a host
   when the leader leaves; 8 members at most; a group of one ends. Tables `network_parties`,
   `network_party_members`, `network_party_invites`, `network_presence`,
   `network_party_notices` and `network_party_moves` (migration `0007_parties.sql`).
-  The Game Night of a group (`apps/hub/src/network/nights.rs`, `docs/MINIGAMES.md`) goes through the
-  same command: `night` (the leader, from a lobby, with two members online at least), `night_vote`
-  (`"choice"`, from 1), `night_ready` (`/start` in its standings) and `night_stop` (the leader).
-  The presence moves each night on and answers each member's `"night"` (`{"stage", "game",
-  "current", "multiplier", "standings": [{"account", "name", "points", "gained", "color"}],
-  "options": [{"game", "votes"}], "vote", "ready", "players", "seconds", "finale", "finalists",
-  "winner"}`, `stage` `moving`, `playing`, `results`, `vote`, `finale` or `podium`) and
-  `"crown": true` for the winner of a night this week, also in `members`; it places the group in
-  its next game with the moves of the group. The results of a round played by a night make its
-  points. Tables `network_nights` and `network_crowns` (migration `0008_game_nights.sql`).
+  The commands of the Game Night of before (`night`, `night_vote`, `night_ready`, `night_stop`)
+  are refused as any unknown one (422).
 - `GET /v1/network/games`: the catalogue, `[{"id", "name", "min_players", "max_players",
   "players", "instances"}]`; `GET /v1/network/profiles/{account}`: a player's profile.
 
@@ -666,7 +656,7 @@ the hub from threads, never from its tick, asks again by itself while an instanc
 2 s, 30 times at most), and sends the player placed with its connect token.
 
 `GET /v1/network/profile`, on a session, answers the account's profile: `{"coins", "played",
-"wins", "games": [{"game", "played", "wins", "best_score", "best_time_ms"}], "xp", "crown"}`,
+"wins", "games": [{"game", "played", "wins", "best_score", "best_time_ms"}], "xp"}`,
 all zero before the first round. `GET /v1/network/profiles/{account}` answers the same to a server of the
 network, whose `/profile` shows it.
 
@@ -681,15 +671,15 @@ Progression (migration `0012_progression.sql`, `src/network/progression.rs`, the
   level follows the experience (`rustcraft_protocol::progression`, 100 to the second, 25 more
   each level, 500 at most). Each credit of the answer carries `"progress": {"xp_before",
   "xp_after", "xp_lines": [{"reason", "xp"}]}`, the round's.
-- A Game Night gives 75 experience to its players and 75 more to its winner
-  (`network_profiles.nights_played`, `nights_won`), told as notices of the group.
 - The presence answers `"levels": [{"account", "level"}]` for the accounts that played, and each
   member of a group its `"level"`, which the names show.
 
-The seasons, the trophies and the challenges of before were taken out on 2026-12-16; their
-tables (`network_seasons`, `network_trophies`, `network_daily_done`, `network_duo_done`) stay,
-read by nothing. The accounts that had earned a cosmetic with a trophy own it (migration
-`0046_cosmetics_of_the_trophies.sql`, at price 0); those of the seasons are gone.
+The seasons, the trophies, the challenges and the Game Nights of before were taken out on
+2026-12-16; their tables (`network_seasons`, `network_trophies`, `network_daily_done`,
+`network_duo_done`, `network_nights`, `network_crowns`) and the columns
+`network_profiles.nights_played` and `nights_won` stay, read by nothing. The accounts that had
+earned a cosmetic with a trophy own it (migration
+`0047_cosmetics_of_the_trophies.sql`, at price 0); those of the seasons are gone.
 
 The Workshop (migration `0016_workshop.sql`, `src/network/workshop.rs`, the design in
 `docs/MINIGAMES.md`, "The Workshop"): the cosmetics of `rustcraft_protocol::cosmetics`, bought
@@ -712,15 +702,11 @@ The Hall of Records (migration `0017_hall.sql`, `src/network/hall.rs`, the desig
 `docs/MINIGAMES.md`, "The Hall of Records"):
 
 - `GET /v1/network/hall`, by a server of the network: `{"records": [{"game", "holder":
-  {"account", "name", "skin"}, "value": {"kind": "time"|"score"|"wins", "value"}}], "crowns":
-  [{"account", "name", "skin"}]}`, the record of each game of the catalogue that has one (the
-  shortest time, or else the best score, or else the most wins) in the catalogue's order, and the
-  crowned, the last first, three at most.
+  {"account", "name", "skin"}, "value": {"kind": "time"|"score"|"wins", "value"}}]}`, the
+  record of each game of the catalogue that has one (the shortest time, or else the best score,
+  or else the most wins) in the catalogue's order.
 - A result may carry the `"skin"` the player wore (a name of the skins of the game), which the
   hub keeps as `network_profiles.skin` for its statue.
-- The profile adds `"rivals"`, the Carnet des rivalités, up to 8, those of the most rounds
-  together first: `{"account", "name", "rounds", "wins", "losses", "streak", "nemesis", "bests":
-  [{"game", "mine", "theirs"}]}`, read from the results of the same rounds.
 
 Moderation (migrations `0006_moderation.sql` and `0021_players.sql`, `src/network/moderation.rs`,
 `src/admin_web/players.rs`): the web admin's Official server page lists the network's instances
@@ -760,7 +746,7 @@ does) and links to the Players page, which holds the moderation:
   suspension, as a warning and a mute do: the page's choices (Warn, Mute 1 h, Mute 24 h,
   Suspend…, Dismiss the reports) all close the reports of the case.
 - The file of a player (`GET /v1/admin/accounts/{id}/file`, beside `GET /accounts/{id}`): its
-  profile on the network (Braise level and experience, coins, rounds and wins, Game Nights,
+  profile on the network (Braise level and experience, coins, rounds and wins,
   cosmetics owned and worn, its group now), its mute, its warnings, the 50
   latest reports it received and sent, and a timeline of its last 100 events: the audit rows of
   the account (sanctions among them) and its reports, newest first.

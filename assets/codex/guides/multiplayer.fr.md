@@ -74,8 +74,6 @@ Le **Serveur officiel**, en haut de l’onglet *Serveurs*, est le serveur public
 
 **Avec un ami.** Tape */party invite <nom>* ; ton ami tape */party accept*. Celui qui invite mène le groupe : quand il prend un portail, tout le groupe va dans la même partie. Dans la salle d’attente, */start* de chacun saute le compte à rebours, et **Rejouer** sur les résultats vous garde ensemble.
 
-**La Soirée.** Le chef du groupe fait un clic droit sur l’hôte de la scène près de l’arrivée, ou tape */night* : cinq jeux pour le groupe, un vote pour le suivant après chacun, puis une finale entre les deux premiers. Le gagnant porte une couronne pendant une semaine.
-
 **Ton profil.** Appuie sur **J**, ou tape */profile* : ton niveau, tes éclats et tes records.
 
 **Les joueurs IA.** Quand il y a peu de monde, des joueurs contrôlés par l’IA peuvent compléter les parties et animer le Brasier. Ils ne gagnent aucune récompense et n’apparaissent dans aucun classement ; tes gains, eux, ne changent pas.
@@ -85,7 +83,7 @@ Le **Serveur officiel**, en haut de l’onglet *Serveurs*, est le serveur public
 | Réplique | Recopie cinq modèles, chacun sur son socle ; le meilleur total gagne. |
 | Le Mur | Esquivez les murs côte à côte ; deux manches gagnées emportent la partie. |
 | Effondrement | Reste debout sur des étages de neige qui s’effritent sous tes pieds, en trois manches. |
-| Le Dédale | Cours le parcours du mois contre le fantôme de l’autre. |
+| Le Dédale | Cours le parcours contre le fantôme de l’autre. |
 | La Passe | Construis un pont au-dessus du vide et saute dans le but adverse ; le premier à 5. |
 | La Cage | Fais tomber l’autre, ou tiens le centre ; au meilleur des 7 manches. |
 | La Descente | Descendez ensemble dans l’Abîme et remontez avec le butin. |

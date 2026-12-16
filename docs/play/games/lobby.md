@@ -27,14 +27,10 @@ clouds brings you back to the spawn.
 
 ## What else is on the Heart
 
-- **Game Night**: the host by the spawn starts one for your group, or type `/night`. Five games,
-  a vote for the next one after each (`/night vote <number>`), then a final between the first
-  two. The winner wears a crown for a week.
 - `/profile` or **J** opens the profile anywhere: your level, your shards and your records.
 - **The Workshop**: its Artisan sells cosmetics to try and buy (`/workshop`).
-- **The Hall of Records**: the statues of the best players, and the Archivist, who opens the
-  rivalries of your profile.
-- **The Heartcrystal** grows with the rounds played that week, all games together.
+- **The Hall of Records**: the statues of the record holders of each game.
+- **The Heartcrystal** stands at the centre of the Heart.
 - **La Voie du Vertige**: a hidden parkour along the west cliffs of the Heart, with twelve embers
   to find.
 

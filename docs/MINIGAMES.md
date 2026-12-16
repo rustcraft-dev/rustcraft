@@ -62,8 +62,8 @@ players at most one per team, 16 two or four per team, 12 three per team. The ar
 that maximum, the countdown, the bots and the side panel follow it, and a choice whose maximum
 is below the players waiting (the bots aside, which make room) is refused
 (`minigame.command.too_many`). The hub is told the
-maximum with each phase (`network::set_phase_max`), at once when a choice changes it: its queue,
-the moves of a Game Night and the joins of a friend send no more players there than the lower of
+maximum with each phase (`network::set_phase_max`), at once when a choice changes it: its queue
+and the joins of a friend send no more players there than the lower of
 it and the catalogue's `max_players`, and a player or a group it leaves no room for goes to
 another instance, or to a new one, which takes the catalogue's until a choice lowers it. A
 player who gets in all the same (a choice made while on the way) is sent back to the lobby, as
@@ -73,18 +73,17 @@ gives it its next choice (or that one): everyone is
 told who changed what (`minigame.option.changed`), and the votes are taken back, the rules having
 changed under them. The options are locked once the intro begins (`/option` answers an error);
 a spectator cannot change them. They are kept for the next game after Play again, and a game
-reads them with `ctx.option(id)` (the id of the choice), in `on_start`. In a Game Night each game
-is a single one with its usual rules: the server refuses `/option` (`game_night.no_options`).
+reads them with `ctx.option(id)` (the id of the choice), in `on_start`.
 
 **The keys of the screens.** Every button the game shows on a server has a key, written on it
 ("[G] Ready"), so that nothing needs the chat or the mouse. The scheme, the same everywhere:
 
 | Key | Does |
 |---|---|
-| G (Ready / main button, rebindable) | the main button of the screen: Ready or Not ready in the waiting room, Play again on the results, Ready between the games of a Game Night, the button of the cosmetic tried in the Workshop (buy, wear, take off), Respawn on the death screen |
+| G (Ready / main button, rebindable) | the main button of the screen: Ready or Not ready in the waiting room, Play again on the results, the button of the cosmetic tried in the Workshop (buy, wear, take off), Respawn on the death screen |
 | L (Back to lobby, rebindable) | Back to lobby, in the waiting room and on the results; on the death screen, the way out of the server (Disconnect) |
 | Y, U, I, K, H (Rule option 1 to 5, rebindable) | the next choice of the first to the fifth option of the rules (Match and up to four of the game's own, `Game::options`: give a game no more, so that each has its key; the protocol takes 8, the last three by a click only) |
-| 1 to 9, 0, -, = | the first twelve offers of the tab shown in a shop (`client::set_shop`), the first twelve cosmetics of the tab in the Workshop, the options of the vote of a Game Night (1 to 3); past the twelfth, Tab or the arrows then Enter |
+| 1 to 9, 0, -, = | the first twelve offers of the tab shown in a shop (`client::set_shop`), the first twelve cosmetics of the tab in the Workshop; past the twelfth, Tab or the arrows then Enter |
 | Left, Right | the tab before or after, in a shop, the Workshop, the profile and Progress, wherever the focus is |
 | N, B (Spectate: next / previous player, rebindable) | the next or the previous view of a spectator, as a left or a right click |
 | Escape | closes a shop or a screen: its Back button says "[Esc] Back" |
@@ -98,8 +97,6 @@ Every screen and its buttons, with their keys:
 | | each option of the rules, the first five | Y, U, I, K, H |
 | Results of a round | Play again | G |
 | | Back to lobby | L |
-| Game Night (between the games) | the three games of the vote | 1, 2, 3 |
-| | Ready | G |
 | Shop of a mod (Bed Wars: the item shop's Quick buy and other tabs, the keeper of the upgrades' upgrades and traps) | each offer of the tab shown | 1 to 9, 0, -, = |
 | | the tabs | Left, Right |
 | | (closes) | Escape |
@@ -107,7 +104,7 @@ Every screen and its buttons, with their keys:
 | | Buy / Wear / Take off, under the cosmetic tried | G |
 | | the tabs | Left, Right |
 | | Back | Escape |
-| Profile (J, or a host of the lobby: overview, records, rivals) | the tabs | Left, Right |
+| Profile (J: overview, records) | the tabs | Left, Right |
 | | Back | Escape (J too) |
 | Progress (from the pause menu: achievements, statistics) | the tabs | Left, Right |
 | | Back | Escape |
@@ -122,12 +119,12 @@ arrows walk their buttons and Enter presses them.
 The keys of the waiting room and of the spectator work during gameplay; the digits and the arrows
 only on a screen open, which takes them from the hotbar and the movement. None of them works while
 the chat has the focus: its letters are typed. **The chat stays open**: a click on any button of
-these screens, a screen that opens by itself and takes the focus (the results, the Game Night, the
+these screens, a screen that opens by itself and takes the focus (the results, the
 death screen) and a screen that closes leave it open with what it holds (the field takes the focus
 back from a button, `keep_the_chat_open_on_focus_lost`; a screen going away releases only its own
 focus, `widgets::focus::release_focus`). It closes on Escape, on Enter, or on a click on the world.
-It opens (T, or `/`) over the screens that leave the game going (`ChatOpensOver`: the results, the
-Game Night, a shop, the Workshop, the profile), to answer the others while they show. The keys are
+It opens (T, or `/`) over the screens that leave the game going (`ChatOpensOver`: the results, a
+shop, the Workshop, the profile), to answer the others while they show. The keys are
 those of the client (`crates/client/src/input/data.rs`, `GameAction`; the row of the digits is
 `hud::hotbar::SCREEN_KEYS`), not of the mods: a mod that shows a shop or options gets them with
 nothing to declare.
@@ -176,8 +173,8 @@ a fallen player waiting in the cairn, Bed Wars a player waiting 5 s in the galle
 **Staging.** While the intro card shows, the camera of every connected player leaves its eyes for
 the game's shot (`Game::intro_shot`): by default half a turn about the stage
 (`Settings::stage`, the middle of the play area, and `stage_radius`, how far its sides are), from
-a quarter past its sides and above them; The Maze flies from checkpoint to checkpoint of the
-month's layout (those near the box alone, whose ground the players have); none leaves the players their eyes. At the end, a winner connected is turned about for
+a quarter past its sides and above them; The Maze flies from checkpoint to checkpoint of its
+course (those near the box alone, whose ground the players have); none leaves the players their eyes. At the end, a winner connected is turned about for
 `winners_secs` (3 s; 0 for none), its name under it, before the results show: they take the
 rest of `ending_secs`, whose countdown counts the whole of it. The screen is in bands meanwhile;
 the jump key skips a shot, the results at once. The body stays where it is and still moves.
@@ -272,7 +269,7 @@ pass on writes its own `Gameplay` around a `MiniGame<G>` field and calls its met
 | `options()` | when the kit is made and after a reload: the options of the rules chosen in the waiting room, after Match (above, "The options of the rules") | none |
 | `has_series()` | likewise: whether the waiting room offers Match; false plays single games only | true |
 | `settings_with(settings, choices)` | after `settings()`: the settings with what the options chosen change (the players at most) | `settings` unchanged |
-| `on_intro(ctx)` | the intro begins (`intro_secs > 0`), before its first shot: teams made, players held at the waiting spawn; lay what the camera shows (the Skyway lays the month's course) | nothing |
+| `on_intro(ctx)` | the intro begins (`intro_secs > 0`), before its first shot: teams made, players held at the waiting spawn; lay what the camera shows | nothing |
 | `on_start(ctx)` | the round starts: teams made, players reset at the waiting spawn | required |
 | `on_tick(ctx)` | each tick of the round | nothing |
 | `on_death(ctx, player, killer)` | a participant not out died | `ctx.eliminate(player)` |
@@ -518,10 +515,9 @@ itself, and nobody is out but at the gates of a race of three or more.
 
 | Item | What it is |
 |---|---|
-| `common::Course::new(layout)` | the course of one of `LAYOUTS` (12) layouts: a gold start (5 by 5, x 10, y 64), three light blue checkpoints (3 by 3) every 40 blocks, each a block higher, and a gold finish (5 by 5, y 68). Each of the four sections has two lines from one checkpoint to the next: the **normal** one, platforms of 3 (and some single blocks later) of the section's colour (green, yellow, orange, red), short gaps, winding 4 to 13 blocks aside in waves; and the **expert** one, single purple blocks (`purple_concrete`), zigzagging across the row (`EXPERT_ASIDE`, a block either side): long jumps, which want the sprint (gaps of 3, of 2 up a block), many of them a block aside, off the row or back onto it, and in each section `EXPERT_BRAKES` (2) short drops, a block down over a gap of one and a block aside, which a sprint held in the air overshoots (`sprint_overshoots`): the player lets go of the key in the air, or aims a short jump. Sprinting straight ahead falls. A seed of the layout draws them, again until each line leads to its checkpoint |
-| `Maze`, `STRIP`, `WAITING_SPAWN` | the glass box at the spawn of the void world, and the twelve layouts side by side, 40 blocks apart along z (layout `n` around `z = 40 n`, January's beside the box); the worldgen lays them all, a region each, so that only the chunks a player comes near are made. Everyone waits in the box whatever the layout, and those out or come late watch from it: a client enters the game once the chunks around where it spawned came, so a box hundreds of blocks away would hold it on its loading card; the start of the round takes the players to the month's layout |
-| `layout_at(unix_secs)` | the layout of the month: January's is 0. The gameplay picks it by the server's clock when the server starts: the worldgen has no clock |
-| `jump_reach`, `can_jump`, `sprint_overshoots` | the physics of a sprinting jump (`shared::players::constants`): its native tests check every jump of both lines of every layout against it, with room to spare, that the expert line is the harder (its longest gaps, single blocks, a zigzag, two drops a section where a held sprint lands past the block from wherever it leaves, never two in a row) and the faster, by 5 % at least: its drops cost a little of what it saves |
+| `common::Course::new()` | the course: a gold start (5 by 5, x 10, y 64), three light blue checkpoints (3 by 3) every 40 blocks, each a block higher, and a gold finish (5 by 5, y 68). Each of the four sections has two lines from one checkpoint to the next: the **normal** one, platforms of 3 (and some single blocks later) of the section's colour (green, yellow, orange, red), short gaps, winding 4 to 13 blocks aside in waves; and the **expert** one, single purple blocks (`purple_concrete`), zigzagging across the row (`EXPERT_ASIDE`, a block either side): long jumps, which want the sprint (gaps of 3, of 2 up a block), many of them a block aside, off the row or back onto it, and in each section `EXPERT_BRAKES` (2) short drops, a block down over a gap of one and a block aside, which a sprint held in the air overshoots (`sprint_overshoots`): the player lets go of the key in the air, or aims a short jump. Sprinting straight ahead falls. A fixed seed draws them, again until each line leads to its checkpoint: the same course every round, the first of the twelve layouts the months took turns on until December 2026 |
+| `Maze`, `WAITING_SPAWN` | the glass box at the spawn of the void world, and the course beside it; the worldgen lays them, a region each, so that only the chunks a player comes near are made. Everyone waits in the box, and those out or come late watch from it: a client enters the game once the chunks around where it spawned came; the start of the round takes the players to the course |
+| `jump_reach`, `can_jump`, `sprint_overshoots` | the physics of a sprinting jump (`shared::players::constants`): its native tests check every jump of both lines of the course against it, with room to spare, that the expert line is the harder (its longest gaps, single blocks, a zigzag, two drops a section where a held sprint lands past the block from wherever it leaves, never two in a row) and the faster, by 5 % at least: its drops cost a little of what it saves |
 | `line_ms`, `Medals`, `Medal` | the time of a sprint along a line (each hop the distance between the centres at a sprint, or its time in the air if longer), and the medals of a layout from it: ember (the maker's time) 1.15 times the expert lines', gold 1.45 times, silver 1.4 times the normal lines', bronze twice, each rounded up to half a second |
 | `gate_places(players)` | the gates of a race of three or more, the three checkpoints: once that many passed one, those still behind are out; one at least is out at the first, and the last leaves two for the end (3 players: 2, 2, 2; 16: 11, 6, 2) |
 | `checkpoint_at(feet)`, `Platform::zone_holds` | the zone of a checkpoint: over its blocks (and the body over their edge), up to 3 blocks high |
@@ -547,14 +543,14 @@ finished, or after `TIME_LIMIT_SECS` (5 minutes). Its standings give each finish
 (`time_ms`), `won` to the best time, and `score` the checkpoints reached; a player who did not
 finish has no `time_ms`. The hub's catalogue (`apps/hub/network.example.toml`) rewards them:
 `participation` 2, `finish` 5 (a `time_ms` given), `best_time` 10 (the shortest `time_ms` of the
-round). `crates/server/tests/course_pack.rs` plays a round on the month's layout, read from the start
+round). `crates/server/tests/course_pack.rs` plays a round on the course, read from the start
 the round gives the players: a player teleported from checkpoint to checkpoint, its falls, the time limit, its
 ghost, the results sent once and the way back to the lobby; and a race of three whose last is
 shut out at the first gate.
 
 Each run is a ghost. The round records every participant from its start; a finisher's run is kept
-when it is the player's best (the one before let go) and sent to the hub, under the course of its
-layout (`maze1-00` to `maze1-11`: a run of one layout is no ghost on another), and a run not
+when it is the player's best (the one before let go) and sent to the hub, under the course
+`maze1-00` (`common::GHOST_COURSE`, the name of the first of the layouts of before), and a run not
 finished is let go at the end. At the start, a player with no best yet asks the hub for its own,
 for the next start. At each start, every participant races the fastest best of another
 participant (two players race each other's ghost), else its own, played to it alone from the
@@ -1220,7 +1216,7 @@ fall damage, adventure, a death eliminates no one, gates for a race of three or 
 | `Course::new(variants)`, `Course::of_layout(n)`, `layout()` | a course: the four modules lined up east of the gold start, each `start` against the pad before it; `layout = piste + 3·cheminee + 9·iles + 27·vol` (0 to 80) names it, its records and ghosts (`skyway-00` to `skyway-80`) |
 | `Course::rests(k)`, `Build::rest`, `REST` | the rests of the section `k`, one or more on its normal line: three by three blocks of its floor in `light_blue_concrete` with a mark `rest_<n>` over them, where a fall past them takes back to (`Track::rest_at`). A rest counts for no rank, gate, score or gear, and adds no block: the runs, the medals, the records and the ghosts are the same with or without it. `skyway_runs.rs` checks that a runner put back on each one, standing, can run on to the checkpoint |
 | `kit(checkpoint)`, `Gear`, `given_at`, `body(checkpoint)`, `loadout(checkpoint)` | the gear of each checkpoint: nothing at the start, the ice axes (a passive slot) from the first, the chain grapple (the active slot) from the second, the wings (the back) from the third; lent with the accessories of the body (grip gloves, slide greaves, crampon soles, and the knee pads until the axes take their slot) as one loadout, the accessory slots locked (`players::lock_accessories`); a fall gives it again. `crates/server/tests/skyway_runs.rs` lends its runner the same |
-| `layout_of_month(month)`, `month_of`, `round_layout` | the course of the month, the same on every server (December 2026 `skyway-53`, January 2027 `skyway-12`), and the course of a round: the month's unless an operator forced one |
+| `CLASSIC_LAYOUT` | the classic course the players race, `skyway-53` on every server (December 2026's, when the months stopped taking turns on the 81) |
 | `medals(variants)`, `runs::RUNS`, `reference_ms` | the medals of a course from its reference runs (below) |
 | `Route`, `Course::advanced()`, `Course::of(route, layout)` | the route a waiting room chose (the option `route`, `classic` or `advanced`) and its course |
 | `advanced::STAGES`, `Stage`, `advanced::reference_ms`, `advanced_medals` | the thirteen stages of the advanced route (below): name, colour, loadout, the pieces its line needs, the key of its gear line; its times and medals |
@@ -1245,11 +1241,9 @@ To add or change a module:
    fails until a changed module has new runs. Then `just build-mods skyway` and
    `crates/server/tests/skyway_pack.rs`, whose courses name a few cells of their modules.
 
-**The month and `/skyway`.** The course is the month's (`layout_of_month`, a splitmix64 of the
-month): the gameplay lays it at setup, and again as the intro of a round of a new month begins
-(`Game::on_intro`, before the camera flies over it; `on_start` lays it for a round with no
-intro). `/skyway` (operators) shows the course and its modules, `/skyway <0-80>` lays another
-between two rounds and keeps it round after round, `/skyway month` lays the month's again. A
+**The course and `/skyway`.** The classic course is always `CLASSIC_LAYOUT`: the gameplay lays
+it at setup. `/skyway` (operators) shows the course and its modules, `/skyway <0-80>` lays another
+between two rounds and keeps it round after round, until the server restarts. A
 change clears the old modules (`Arena::clear`), places the new ones, strings their zipline again
 and lets go of the race's bests of the old course.
 
@@ -1260,7 +1254,7 @@ second: `skyway-53` asks 40.5, 51.5, 58.5 and 83 s; over the 81 courses the embe
 and the slowest bronze 89 s.
 
 **The advanced route.** The waiting room offers the option `route` (`/option route advanced`):
-the classic course of the month, or the advanced route, always the same, laid for good at setup
+the classic course, or the advanced route, always the same, laid for good at setup
 in a lane of its own north of the classic one (`ADVANCED_START`, z −24). It has thirteen
 sections, one module each (`common/src/advanced/<name>.rs`, saved as
 `maps/adv-<nn>-<name>.ron`), twelve checkpoints and the finish, a round of 40 minutes at most
@@ -1946,10 +1940,10 @@ frames stand:
 | `Islet::film_box`, `title_at`, `host_feet` | the box of the opening the portal's film fills, where the islet's title floats (36 blocks over its signature, readable from the spawn and over the Heart's horizon), and where its host stands, on gold between two lanterns of its colour, beside the plaza before the frame, clear of the pads |
 | `pads()`, `Pad`, `pad_at(feet)`, `Pad::launch`, `launch_velocity` | the jump pads: a gold block in a ring of the colour of where it sends, glowing corners; one on the Heart toward each islet of the inner ring (27 blocks from the centre, at the end of its path) and one back on each, one on each of them toward each neighbour; between the rings, one at the tip of a jetty of the inner islet (a paved tongue past its edge, turned clear of its waterfall) and one back on the outer islet, which lands at the jetty's root; each throws its player (`players::launch`), from its centre, to its landing on the other island, rising higher for the longer flights |
 | `Pad::steer(feet, elapsed)`, `Steer`, `start_feet`, `landing_feet` | what the lobby does each tick for a player in a pad's flight: nothing while it flies on its way; put back on it (`Correct`: its feet where they should be at how far across they went, at the flight's velocity there) when the keys pushed it more than 0.6 of a block across or its height strayed; `Landed` once it came down at the landing; `Land` (put on the landing) when it came down elsewhere or flew 1.5 s past its time. Its way is told from where it is across, not from the time, so the lag of its inputs never counts as straying |
-| `crystal_stage(rounds)`, `CRYSTAL_STAGES`, `crystal_cells(stage)`, `crystal_label_at` | the Heartcrystal at the centre, glowcrystal under a shell of ice and snow: 5 stages from the rounds of the week (0, 1, 10, 30, 80), 9 to 25 blocks tall, laid again cell by cell when the stage changes |
+| `crystal_label_at` | the Heartcrystal at the centre, glowcrystal under a shell of ice and snow, 16 blocks tall, laid by the worldgen; its label over its tip |
 | `voie()`, `embers()`, `ember_at(feet)`, `EMBERS` | La Voie du Vertige: mossy stepping stones floating along the Heart's west cliffs, from the north-west round the west to the south, down under the edge and back up, with 12 embers (orange lanterns) to find |
-| `place_near(feet)`, `Place`, `Place::label_at` | the stand of the host of Game Night, the Hall of Records, the Workshop, the Fisher's Pontoon and the Trial Forge: their line shown near them (`lobby.place.*`) and their label over them (`lobby.label.*`); the pontoon and the forge are to come |
-| `NIGHT_HOST`, `BOARD_HOST`, `WORKSHOP_HOST`, `HALL_HOST` | where the hosts of the Heart stand, and their kinds (`*_KIND`) |
+| `place_near(feet)`, `Place`, `Place::label_at` | the Hall of Records and the Workshop: their line shown near them (`lobby.place.*`) and their label over them (`lobby.label.*`) |
+| `WORKSHOP_HOST` | where the Artisan, the host of the Workshop, stands, and its kind (`WORKSHOP_HOST_KIND`) |
 | `maze_steps()` | the steps of the parkour of The Maze's islet, checked jump by jump; over them, platforms floating up into the sky |
 | `game_name(game)` | the English name of the game of a portal |
 | `Station`, `gear_at(feet)`, `in_ecole(feet)`, `ecole_door()`, `zipline_posts()` | the École de l'Élan, on a terrace The Maze's islet grows to the right of its frame: a path with no clock and nine stations, each with its sign (`lobby.ecole.<station>` and `_hint`) and a gold block to reach: a trench of four for the slide-jump, a wall of two to mantle, a drop of five off the belvedere to roll, a chimney of four to kick up, a wall of ice six high, an anchor over a trench of five, a bounce mushroom up onto the belvedere, a zipline from it down over the terrace (13 blocks at about 17 degrees, between two masts of posts, its cable just over the head of a player at the belvedere's edge beside the top one, so that a press of use there catches it, and the ride stopping a block or two over its gold, at the end of a branch of the path), and a small tower to glide off; the stations of the ice axes, the grapple and the wings hand them |
@@ -1962,10 +1956,9 @@ islet's colour hanging from the first toward it) round the Star, a great gem of 
 ribbed with gold above and ice below, lit at both tips; a plaza of white stone with rays of gold to the
 ten paths, the paths of white stone and gold with lantern posts of each islet's colour, meadows
 of grass and flowers with glowing crystals here and there, three great trees with lanterns under
-their crowns, two ponds whose streams pour off the edge as waterfalls into the clouds, the stage of Game Night south-west, the Workshop east,
+their crowns, two ponds whose streams pour off the edge as waterfalls into the clouds, the Workshop east and
 the Hall of Records (a temple of white stone under a roof of glass, its aisle along the way out)
-west, the Trial Forge north-east and the Fisher's Pontoon out over the north-east edge: each place
-stands between two paths, where no pad's flight passes. Under it a great cone of
+west: each place stands between two paths, where no pad's flight passes. Under it a great cone of
 limestone, moss and glowing crystal goes down into the clouds, vines hanging from its rim.
 Motes of land float about, between the islets and beyond them.
 
@@ -2002,7 +1995,7 @@ under it (`lobby.label.players`), the film of light of each portal in its style,
 over each pad with a small, low label naming where it sends (`lobby.pad.to`, half a block tall,
 read from 24 blocks, gone as one walks onto the pad: the films of the pads lie flat and are
 silent, only the portals hum); the names of the places
-(`lobby.label.*`), and the crystal's with the rounds of the week (`lobby.label.heart_rounds`). Each
+(`lobby.label.*`), and the crystal's (`lobby.label.heart`). Each
 host is marked as something to use (`scenery::set_mob_interactable`, its hint `lobby.prompt.*`):
 the lobby knows its hosts by their mob, pins them where they stand (`mobs::pin`: they never walk
 nor are pushed, and only turn to the players near), spawns them again when they are gone, brings
@@ -2024,15 +2017,13 @@ action bar (`lobby.portal.<game>`). A right click on the host of an islet (`Regi
 for its kind; two islets may share a kind, so the host is the mob clicked, or else the one of its
 kind standing nearest) shows the card of the mode (the intro card, `client::set_round_intro`: its
 goal, one of its rules, and what it is at 2 and at 6, `lobby.card.<game>.two`/`.six`) until the
-player walks away, and its best in the chat (`lobby.card.best`, from the profile); one on the host
-of Game Night starts one for the group (`network::start_night`, as `/night`). An ember is found by passing by it, once per account
+player walks away, and its best in the chat (`lobby.card.best`, from the profile). An ember is found by passing by it, once per account
 (`#<player>` for one with none), kept in the mod's state: since the lobby is ephemeral, the embers
 last until it stops. The side panel (`common::sidebar`) shows the player's shards (the hub's
 coins), its wins and rounds on one line, its embers (`network::profile`, asked at the join), the
 game it is queued for in place of a blank line, and the games with their players, the most played
 first, as many as the 15 lines of a panel hold, the last then counting those left out
-(`lobby.sidebar.more`; `network::games`, every 10 s, whose `rounds_week` also sets the crystal and its label; `/crystal <0-4|auto>`, for an
-operator, holds a stage). Walking into the École de l'Élan lends the accessories of the body its
+(`lobby.sidebar.more`; `network::games`, every 10 s). Walking into the École de l'Élan lends the accessories of the body its
 stations teach (`common::BODY`: slide greaves, grip gloves, crampon soles, knee pads;
 `lobby.ecole.lent`), the accessory slots locked and the player's own set aside
 (`players::lock_accessories`), so that a player with none finishes every station; a station of
@@ -2142,53 +2133,6 @@ Play again keeps the group together as it keeps the players who choose it (the i
 again with them); a member back to the lobby stays in the group, and the hub sends it to the
 lobby where the most members of its group are (`POST /v1/network/lobby`).
 
-## Game Night
-
-A Game Night (La Soirée) is the tournament of a group, which its leader starts with one command,
-`/night` (or `/soiree`), in a lobby; then it runs alone. The hub keeps it with the group
-(`apps/hub/src/network/nights.rs`, table `network_nights`), and moves it on each time a server of the
-network tells who is connected (every 2 s, the poll of the groups): neither the kit nor the packs
-see it.
-
-| Stage | What happens | Ends |
-|---|---|---|
-| Moving | The hub places the group in an instance of the game (a waiting one with room for all, or a new one), each member by its move, the leader too, as the queue of a group does; a member in a round or offline stays behind | once placed; given up after 2 minutes |
-| Playing | The group plays a round there | with the round's results (`POST /v1/network/results`); placed again when none of the group is there after 45 s, twice, then given up |
-| Results | The round's own results show for 8 s | then the vote, or the finale after the fifth game |
-| Vote | The standings and the vote for the next game among three, `/night vote <n>` or a click | after 25 s, 5 s after everyone voted, or at once when everyone online is ready (`/start`); a tie is drawn |
-| Finale | The standings and the finale between the first two | after 15 s, or at once when everyone is ready |
-| Podium | The winner of the finale wins the night, and wears its crown for 7 days | after 30 s, or when everyone is ready; then the night is over |
-
-**The games.** The first is drawn among the games of the catalogue whose `min_players` and
-`max_players` take the group's size (members online), The Cage aside; each vote offers three of
-them, those not played yet first. Five games are played, then the finale: The Cage
-(`arena`), or, while it is not in the catalogue, the first duel of `floor`, `wall`, `replica`,
-or else any game for two. Only the two finalists go to the finale; the others wait in the lobby.
-A game an admin turned off (`enabled = false`) is never drawn, voted on or played as the finale.
-
-**The points.** The members of the group who played the round are ranked by their placements
-among them (a tie shares its rank; strangers in the same instance are left out): 100 points for
-the first, 50 for the last, those between spread evenly, times the multiplier of the game, ×1
-for the first two, ×1.5 for the next two, ×2 for the fifth. A game given up gives nothing. The
-two first of the standings play the finale (a tie for the second place is drawn); its best
-placed finalist wins the night. A finale that cannot be played (a finalist offline, no duel)
-crowns the first of the standings.
-
-**What the players see.** The presence answers each member with the night as it sees it
-(`PartyPlayer::night`), and its server sends it to the client (`ServerToClientMessage::GameNight`)
-when it changed, each second while the standings show. The client shows the standings
-(`crates/client/src/ui/menus/game_night.rs`) in the style of the round's results, which they take the
-place of: the members by points in their colours (the kit's `COLOURS`, the leader Braise), the
-points of the last game, the vote's three buttons with their votes and what the next game is
-worth, or the finale and its two players, or the podium, then the countdown and Ready. In a
-night, the results of a round have no Play again, and `/again` is refused
-(`game_night.no_again`); `/start` in the standings goes to the hub. The lines of what happens
-(`game_night.*` of `assets/lang/*.ron`) are the group's notices. The crown (`network_crowns`) shows
-as ♛ before the winner's name in the chat and in the group's panel.
-
-A member who drops leaves the night to the others; one who comes back, or joins the group, plays
-on with no points yet; leadership passes as in a group. `/night stop` ends it (the leader).
-
 ## Progression
 
 The players of the network progress, and nothing is bought: the hub counts it all from the
@@ -2197,7 +2141,7 @@ its clients (`crates/server/src/network/progression.rs`), and the packs only rep
 
 **The Braise level.** Each round gives experience: 20 for taking part, up to 20 for the placement
 (all of it for the first, none for the last, among 2 players or more), 10 for a finish, 30 for a
-win; a Game Night gives 75 to its players and 75 more to its winner. The curve is gentle
+win. The curve is gentle
 (`rustcraft_protocol::progression`): 100 experience to level 2, each level 25 more than the one
 before, and 500 a level from level 17: level 10 is about 20 evenings of a few rounds.
 
@@ -2208,10 +2152,8 @@ them roll in, the profile their balance. They buy looks in the Workshop, below.
 group's panel. The results of a round show the level and its bar filling from the experience
 before the round to the one after, with a flourish and a sound at each level passed, and where the
 experience came from; the shards count up beside them. The profile (key J, or `/profile`, on the
-network only) shows the level, the shards, the rounds and wins, the crown, the title worn and the
+network only) shows the level, the shards, the rounds and wins, the title worn and the
 records by game (`crates/client/src/ui/menus/profile.rs`).
-
-The Carnet des rivalités is in "The Hall of Records".
 
 ## The Workshop
 
@@ -2251,27 +2193,17 @@ kind of before, are gone: the rows of `network_equipped` of that kind stay, worn
 
 The Hall of Records (Le Hall des Records), west of the Heart, shows who holds the
 records of the network. The record of a game is its shortest time, or else its best score, or
-else its most wins, read from the bests of every account (`network_stats`); the hub answers them
-with the players crowned by a Game Night, the last crowned first, three at most
+else its most wins, read from the bests of every account (`network_stats`)
 (`GET /v1/network/hall`, `apps/hub/src/network/hall.rs`).
 
 The lobby lays a plinth for each game, those of the inner ring in two rows of five facing the
 aisle and those of the outer ring in two rows of four behind them, between them and a block
-higher, and a plinth of gold for the last crowned at its west end, and tells the server where they are
+higher, and tells the server where they are
 (`network::set_hall`, `common::hall_plinths`). The server asks the hub at once and every minute
 after, and sends its clients the statues (`ServerToClientMessage::Figures`): each holder stands
 still on its plinth in the skin of the game it wore in its last round (kept by the hub with its
-results; an imported skin is too large, and its statue wears the default), a crown of gold on the
-head of the crowned. The statue looked at, within 9 blocks, says its holder's name and record
+results; an imported skin is too large, and its statue wears the default). The statue looked at, within 9 blocks, says its holder's name and record
 over it (`crates/client/src/player/figures.rs`). A plinth whose game has no record yet stays bare.
-
-The Archivist (a librarian) at the entrance of the Hall opens the profile on its **Carnet des
-rivalités** (`network::open_screen(p, "rivals")`), the fourth tab of the profile, which `/profile`
-shows too. For each player met in a round, up to 8, those met most first: the rounds together,
-those won (placed better) and lost (placed worse), the streak running (two or more), the **bête
-noire** (the one lost to most, past what was won against it), and the bests of both in each game
-both played. It is read from the results of the rounds played together (`network_results` of the
-same run); nothing more is stored.
 
 Replaying the ghosts of the records from the Hall is not built: the ghosts are runs of a course
 of a game instance (`ghosts` of the mod API), and the lobby has no course to play them on.
@@ -2291,12 +2223,8 @@ portal (or types `/play <game>`), both go to the same game; in its waiting room,
 both of you skips the countdown. The results offer Play again, which keeps you together; back
 in the lobby, you stay grouped.
 
-**A Game Night.** The leader right-clicks the host of the stage by the spawn (or types `/night`): five games
-drawn for two, a vote between three after each (`/night vote <n>` or a click), then a finale of
-The Cage between the first two, and the winner wears the crown for a week. `/night stop` ends it.
-
 **The profile.** Press J (or type `/profile`) anywhere on the network: your level, shards and
-the records of each game, and your rivals. A right click on the host of an islet shows its mode's card and your
+the records of each game. A right click on the host of an islet shows its mode's card and your
 best there.
 
 **Each mode at two.**
@@ -2306,7 +2234,7 @@ best there.
 | Replica (Réplique) | Five models, each copied on your own pad against the clock; a perfect copy earns a bonus for the time left, the best total wins. |
 | The Wall (Le Mur) | Side by side on a narrow platform as the walls sweep it; the last one standing takes the round, two rounds win. |
 | Collapse (Effondrement) | Three rounds on floors of snow that crumble under your feet, each with a hazard and a modifier; a point a second up, 30 to the last one standing. |
-| The Maze (Le Dédale) | Both race the month's layout at once, each against the other's best ghost; the faster finisher wins. |
+| The Maze (Le Dédale) | Both race the course at once, each against the other's best ghost; the faster finisher wins. |
 | The Pass (La Passe) | Build a bridge of wool across the void and drop into the other's goal, sword and bow in hand; first to 5 goals. |
 | The Cage (La Cage) | A duel, best of 7 rounds: pick a kit on a pedestal, then knock the other off the floor, or hold the gold centre for 8 s. |
 | The Descent (La Descente) | Together against the Abyss: go down level by level, revive each other at the brazier for half the loot, and climb back with it before the ember dies. |
@@ -2342,7 +2270,7 @@ The lobby (`games/lobby`) is on the bench too, first, run as the network's lobby
 portals and `/play <game>` open that game on a world of its own (a few seconds of loading, where
 the network moves a player to an instance already running), and Back to lobby from a game opened
 so goes back to a new lobby. **Leave the bench**, in the pause menu, goes back to the bench's
-menu. Its Hall of Records stands empty, and the Workshop, Game Night and groups, which need the
+menu. Its Hall of Records stands empty, and the Workshop and groups, which need the
 hub's accounts, do nothing there. A game whose `gameplay.wasm` is not
 built is built when it is opened (`tools/dev/build-mods.sh --dev`).
 

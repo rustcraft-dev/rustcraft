@@ -74,8 +74,6 @@ The **Official server**, at the top of the *Servers* tab, is the public server o
 
 **With a friend.** Type */party invite <name>*; your friend types */party accept*. Whoever invited leads: when the leader takes a portal, the whole group goes to the same game. In the waiting room, */start* from everyone skips the countdown, and **Play again** on the results keeps you together.
 
-**Game Night.** The leader right-clicks the host of the stage by the spawn, or types */night*: five games for the group, a vote for the next one after each, then a finale between the first two. The winner wears a crown for a week.
-
 **Your profile.** Press **J**, or type */profile*: your level, your shards and your records.
 
 **AI players.** When few people are online, players controlled by AI may fill the games and liven up Le Brasier. They earn no reward and appear in no ranking; your own rewards do not change.
@@ -85,7 +83,7 @@ The **Official server**, at the top of the *Servers* tab, is the public server o
 | Replica | Copy five models on your own pad; the best total wins. |
 | The Wall | Dodge the walls side by side; two rounds won take the game. |
 | Collapse | Stay up on floors of snow that crumble under your feet, three rounds. |
-| The Maze | Race the month's course against each other's ghost. |
+| The Maze | Race the course against each other's ghost. |
 | The Pass | Bridge the void and drop into the other's goal; first to 5. |
 | The Cage | Knock the other off, or hold the centre; best of 7 rounds. |
 | The Descent | Go down into the Abyss together and climb back with the loot. |
