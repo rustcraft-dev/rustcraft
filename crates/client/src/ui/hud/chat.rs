@@ -214,8 +214,8 @@ impl LogLayout<'_, '_> {
     }
 }
 
-/// A screen of the game the chat opens over, with its key or `/`: the results of a round, the
-/// Game Night, a shop, the Workshop, the profile. They leave the game going and take none of the letters, so
+/// A screen of the game the chat opens over, with its key or `/`: the results of a round, a
+/// shop, the Workshop, the profile. They leave the game going and take none of the letters, so
 /// that a player can answer the others while they show; their buttons leave the chat open.
 #[derive(Component)]
 pub struct ChatOpensOver;

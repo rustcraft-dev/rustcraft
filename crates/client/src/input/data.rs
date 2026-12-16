@@ -46,8 +46,8 @@ pub enum GameAction {
     /// name stays, so that a key saved for it opens the Journal.
     OpenCodex,
     /// The main button of a screen of the mini-games: Ready in the waiting room of a mini-game, or
-    /// no longer (`/start`), Play again on the results, Ready between the games of a Game Night,
-    /// the button of the cosmetic chosen in the Workshop.
+    /// no longer (`/start`), Play again on the results, the button of the cosmetic chosen in the
+    /// Workshop.
     ToggleReady,
     /// Swaps the items of the two hands: the selected hotbar slot and the off hand, or, in the
     /// open inventory, the slot under the cursor and the off hand.

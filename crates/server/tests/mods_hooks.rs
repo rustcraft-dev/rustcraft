@@ -1698,9 +1698,6 @@ fn a_mob_of_a_kind_of_a_mod_hands_it_its_right_clicks_and_a_mod_sets_the_time_of
     let answer = mods.run_command("probe time 24500", 1, &mut world_map);
     assert_eq!(answer.as_deref(), Some("ok"));
     assert_eq!(world_map.day_time_asked, Some(500));
-    // off the network, no Game Night
-    let answer = mods.run_command("probe night", 1, &mut world_map);
-    assert_eq!(answer.as_deref(), Some("unavailable"));
 }
 
 #[test]
