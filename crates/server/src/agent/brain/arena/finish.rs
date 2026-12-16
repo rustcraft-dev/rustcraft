@@ -64,3 +64,59 @@ fn arena_finish_the_game_from_nothing() {
     );
     assert!(stopped.is_none(), "the game is not finished");
 }
+
+/// The bug caught: the goal `finish` that does not go from one stage to the next, or passes one
+/// without saying so (Claude, woken only at the stages, would never hear of it). From a saved
+/// state just before the stone tools (the wooden pickaxe and a table held), it passes the first
+/// stage at once, plays the second, tells both, and its board says the third is under way.
+#[test]
+fn the_goal_finish_goes_from_stage_to_stage_and_tells_each() {
+    use super::super::goal::finish::{route, Finish};
+    use super::super::skills::tests::play_brain_watched;
+    use super::{lock, tool_for, BodyEvent, Brain, SharedBoard, ToolKind};
+    use shared::world::{BlockId, ItemId};
+    use shared::DAY_DURATION_IN_TICKS;
+
+    let saved = Saved::at(Spot::Origin).holding(vec![
+        (tool_for(ToolKind::Pickaxe, BlockId::Stone), 1),
+        (ItemId::CraftingTable, 1),
+    ]);
+    let (mut app, id) = arena(&saved);
+    let board = SharedBoard::default();
+    let mut brain = Brain::default();
+    brain.push_back(Box::new(Finish::new(board.clone())));
+    let mut told = Vec::new();
+    play_brain_watched(
+        &mut app,
+        id,
+        &mut brain,
+        DAY_DURATION_IN_TICKS as u32 / 2,
+        |_, brain| {
+            for event in lock(&board).take_events() {
+                brain.emit(event);
+            }
+            for event in brain.take_events() {
+                if let BodyEvent::Goal { news } = event {
+                    told.push(news);
+                }
+            }
+            let stage = lock(&board).route.as_ref().map_or(0, |route| route.stage);
+            if stage >= 2 {
+                // past the stone: enough for this test
+                brain.stop("seen");
+            }
+        },
+    );
+    let stages = route().len();
+    for stage in 1..=2 {
+        let passed = format!("stage {stage} of {stages} passed");
+        assert!(
+            told.iter().any(|news| news.contains(&passed)),
+            "{passed} not told: {told:?}"
+        );
+    }
+    let board = lock(&board);
+    let route = board.route.as_ref().expect("the route on the board");
+    assert_eq!(route.stage, 2, "the third stage under way");
+    assert_eq!(board.done.len(), 2, "two stages done on the board");
+}

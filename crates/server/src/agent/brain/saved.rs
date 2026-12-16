@@ -32,6 +32,9 @@ pub enum SavedTask {
         kill: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         farm: Option<bool>,
+        /// The whole game (`finish`), in place of the others.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        finish: Option<bool>,
     },
     /// A build (`body_build`): the blocks it still lays, in order.
     Build { cells: Vec<SavedCell> },
@@ -54,6 +57,7 @@ impl SavedTask {
                 reach_y: None,
                 kill: None,
                 farm: None,
+                finish: None,
             },
             Goal::Farm { item, count } => Self::Goal {
                 have: Some(item.name()),
@@ -61,6 +65,7 @@ impl SavedTask {
                 reach_y: None,
                 kill: None,
                 farm: Some(true),
+                finish: None,
             },
             Goal::ReachY(y) => Self::Goal {
                 have: None,
@@ -68,6 +73,7 @@ impl SavedTask {
                 reach_y: Some(y),
                 kill: None,
                 farm: None,
+                finish: None,
             },
             Goal::Kill(mob) => Self::Goal {
                 have: None,
@@ -75,7 +81,20 @@ impl SavedTask {
                 reach_y: None,
                 kill: Some(mob.name().to_string()),
                 farm: None,
+                finish: None,
             },
+        }
+    }
+
+    /// The task of the goal `finish`.
+    pub fn finish() -> Self {
+        Self::Goal {
+            have: None,
+            count: None,
+            reach_y: None,
+            kill: None,
+            farm: None,
+            finish: Some(true),
         }
     }
 
@@ -88,12 +107,14 @@ impl SavedTask {
                 reach_y,
                 kill,
                 farm,
+                finish,
             } => Some(GoalOrder {
                 have: have.clone(),
                 count: *count,
                 reach_y: *reach_y,
                 kill: kill.clone(),
                 farm: *farm,
+                finish: *finish,
                 ..Default::default()
             }),
             Self::Build { .. } => None,
@@ -122,6 +143,9 @@ impl SavedTask {
     /// A short line for the events: "goal have 1 diamond", "build of 12 blocks".
     pub fn describe(&self) -> String {
         match self {
+            Self::Goal {
+                finish: Some(true), ..
+            } => format!("goal: {}", super::goal::finish::NAME),
             Self::Goal { .. } => match self.goal_order().map(|order| order.goal()) {
                 Some(Ok(goal)) => format!("goal: {goal}"),
                 _ => "goal".to_string(),

@@ -4785,4 +4785,44 @@ mod fair_play {
         desk.done(MAIN_THREAD, json!({ "op": "here" }));
         desk.done(MAIN_THREAD, json!({ "op": "body_state", "body": "player" }));
     }
+
+    /// The bug caught: the player who took their hand back for a moment lost the whole game
+    /// Claude played for them ("reprends" started it over, or nothing). Taken back in the middle
+    /// of `finish`, the hand taken again by Claude goes on with it.
+    #[test]
+    fn the_goal_of_the_player_goes_on_when_claude_takes_the_hand_again() {
+        use super::super::body::Body;
+        let mut desk = desk();
+        take_hand(&mut desk);
+        desk.done(
+            MAIN_THREAD,
+            json!({ "op": "body_goal", "body": "player", "finish": true }),
+        );
+        desk.app
+            .world_mut()
+            .resource_mut::<super::super::AgentBridge>()
+            .orders
+            .push((HOST, shared::claude::ClaudeOrder::TakeBack));
+        for _ in 0..5 {
+            desk.news();
+        }
+        let bridge = desk.app.world().resource::<super::super::AgentBridge>();
+        assert!(!bridge.bodies.piloting(), "the hand taken back");
+        assert!(
+            !bridge.bodies.brain(Body::Player).is_busy(),
+            "and its goal stopped"
+        );
+
+        take_hand(&mut desk);
+        for _ in 0..5 {
+            desk.news();
+        }
+        let bridge = desk.app.world().resource::<super::super::AgentBridge>();
+        let brain = bridge.bodies.brain(Body::Player);
+        let going = brain.current_progress().unwrap_or_default();
+        assert!(
+            going.contains(super::super::brain::goal::finish::NAME),
+            "the goal goes on: {going:?}"
+        );
+    }
 }

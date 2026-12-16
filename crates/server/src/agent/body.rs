@@ -834,6 +834,8 @@ impl Bodies {
 
     /// The player `host` took its hand back (`ClaudeOrder::TakeBack`): whether Claude held it.
     pub fn take_back(&mut self, world_map: &mut ServerWorldMap, host: PlayerId) -> bool {
+        // what it was doing waits for the hand to be taken again (Claude told to go on)
+        self.snapshot_queue(Body::Player);
         let held = self.let_go(world_map, host);
         if held {
             self.brain_mut(Body::Player)

@@ -121,6 +121,8 @@ pub struct Board {
     pub day_tick: Option<u64>,
     /// The events raised for the brain of the body, until the bridge hands them over.
     events: Vec<BodyEvent>,
+    /// Where the goal `finish` is on the route: none for another goal.
+    pub route: Option<finish::Route>,
 }
 
 impl Board {
@@ -151,7 +153,6 @@ impl Board {
     }
 
     /// The events raised since they were last taken, as the bridge takes them.
-    #[cfg(test)]
     pub(crate) fn take_events(&mut self) -> Vec<BodyEvent> {
         std::mem::take(&mut self.events)
     }
@@ -832,11 +833,16 @@ pub struct GoalOrder {
     pub farm: Option<bool>,
     pub doctrine: Option<GoalDoctrine>,
     pub wake_me: Option<WakeMe>,
+    /// The whole game, to the Ember Mother (`finish`), in place of the others.
+    pub finish: Option<bool>,
 }
 
 impl GoalOrder {
     /// The goal it names, or why it names none.
     pub fn goal(&self) -> Result<Goal, String> {
+        if self.finish == Some(true) {
+            return Err("`finish` is the whole game, played by `Finish`".to_string());
+        }
         match (&self.have, self.reach_y, &self.kill) {
             (Some(item), None, None) => {
                 let item = crate::network::names::item(item)?;
@@ -851,7 +857,9 @@ impl GoalOrder {
             }
             (None, Some(y), None) => Ok(Goal::ReachY(y)),
             (None, None, Some(mob)) => Ok(Goal::Kill(crate::network::names::mob(mob)?)),
-            _ => Err("give one goal: `have` (with `count`), `reach_y` or `kill`".to_string()),
+            _ => Err(
+                "give one goal: `have` (with `count`), `reach_y`, `kill` or `finish`".to_string(),
+            ),
         }
     }
 }
@@ -891,6 +899,12 @@ impl Goals {
         if player.is_dead() {
             return error("the body is dead: it respawns first");
         }
+        if order.finish == Some(true) {
+            if order.have.is_some() || order.reach_y.is_some() || order.kill.is_some() {
+                return error("`finish` is the whole game: give it alone");
+            }
+            return self.start_finish(bodies, host, body, order);
+        }
         let goal = match order.goal() {
             Ok(goal) => goal,
             Err(why) => return error(why),
@@ -926,6 +940,35 @@ impl Goals {
         }))
     }
 
+    /// Gives `body` the goal `finish`: the stages of the route, played one after the other.
+    fn start_finish(
+        &mut self,
+        bodies: &mut Bodies,
+        host: PlayerId,
+        body: Body,
+        order: GoalOrder,
+    ) -> Value {
+        if let Some(doctrine) = order.doctrine {
+            let answer = bodies.doctrine(host, body, doctrine.into());
+            if answer.get("error").is_some() {
+                return answer;
+            }
+        }
+        let board = SharedBoard::new(Mutex::new(Board {
+            wake_me: order.wake_me.unwrap_or_default(),
+            ..Board::default()
+        }));
+        let finish = finish::Finish::new(board.clone());
+        bodies.brain_mut(body).replace(Box::new(finish));
+        self.boards.insert(body, board.clone());
+        let board = lock(&board);
+        ok(json!({
+            "goal": board.goal,
+            "state": "working",
+            "stages": board.steps,
+        }))
+    }
+
     /// Takes up again the tasks saved with the world for the bodies that came back
     /// (`Bodies::take_restores`): the goals planned again from what the body holds now, the
     /// builds of the blocks they still lay. A task that cannot be taken up is told and dropped.
@@ -946,6 +989,15 @@ impl Goals {
                         self.start(bodies, world_map, host, body, order)
                     } else {
                         // a goal behind another task waits its turn
+                        if order.finish == Some(true) {
+                            let board = SharedBoard::new(Mutex::new(Board::default()));
+                            bodies
+                                .brain_mut(body)
+                                .push_back(Box::new(finish::Finish::new(board.clone())));
+                            self.boards.insert(body, board);
+                            taken.push(task.describe());
+                            continue;
+                        }
                         match order.goal() {
                             Ok(goal) => {
                                 let board = SharedBoard::new(Mutex::new(Board::default()));
@@ -1054,6 +1106,15 @@ impl Goals {
             food: player.food,
             wear,
             torches,
+            route: board
+                .route
+                .as_ref()
+                .map(|route| shared::claude::QuestRoute {
+                    stages: route.stages.iter().map(|key| key.to_string()).collect(),
+                    stage: route.stage as u32,
+                    deaths: route.deaths,
+                    seconds: route.seconds(),
+                }),
         })
     }
 
@@ -1144,6 +1205,7 @@ pub fn tools(agent: bool) -> Vec<Value> {
                     "farm": { "type": "boolean", "description": "With `have`: grow it in a field the body tills, plants, waits for and reaps (rye, carrots, potatoes), rather than find it." },
                     "reach_y": { "type": "integer", "description": "A height to stand at." },
                     "kill": { "type": "string", "description": "A kind of mob to kill." },
+                    "finish": { "type": "boolean", "description": "The whole game, alone: the nine stages of the route of the Codex one after the other (wood, stone, bronze, iron and its gear, down to the Furnace, gold and a diamond, potions of fire resistance, the compass of the depths to the lair, the Ember Mother beaten), from what the body holds. You hear of each stage passed (`stage 4 of 9 passed: …`), of a choice it needs and of a stage it cannot play yet." },
                     "doctrine": {
                         "type": "object",
                         "description": "How it fights, flees and eats meanwhile: the fields of `body_doctrine`.",
@@ -1173,5 +1235,6 @@ pub fn tools(agent: bool) -> Vec<Value> {
     ]
 }
 
+pub mod finish;
 #[cfg(test)]
 pub(crate) mod tests;

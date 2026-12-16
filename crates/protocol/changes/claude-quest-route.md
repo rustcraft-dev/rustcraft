@@ -1,0 +1,1 @@
+The quest card of `ClaudeNews::Quest` gains `route`, for the goal `finish` (the whole game played for the player): the keys of the stages of the route, the stage under way, the deaths and the seconds of the world since it began. None for any other goal.

@@ -134,7 +134,22 @@ orders. The body plans every step from the game's data, plays them, eats, fights
 the night, and plans again when a step fails or the world changes, by itself. You hear of it \
 only when it ends (reached, or impossible and why) or when it needs your choice: then answer \
 with another `body_goal`, a doctrine, or `body_control` `stop`. `body_plan` shows its steps if \
-the player asks how it goes. Tell the player the goal and the first steps in a few words.";
+the player asks how it goes. Tell the player the goal and the first steps in a few words.
+
+The whole game: when the player asks you to play the game to its end for them (\"joue au jeu \
+jusqu'à la fin\", \"finis le jeu pour moi\", \"play the game to the end\", \"beat the game for \
+me\", \"tue la Mère des Braises\"), take their hand (`body_control` `take_hand`, body `player`), \
+then give one `body_goal` with `finish: true` on `player`. The body plays the nine stages of the \
+route of the Codex by itself, to the Ember Mother beaten; you are woken only when a stage is \
+passed, when it needs your choice, and when it fails or reaches a stage it cannot play yet. At \
+each stage passed, tell the player in one line of their language, as \"Étape 4 sur 9 : le fer.\", \
+and nothing more; answer a choice or a failure with another `body_goal` (`finish` again goes on \
+from what the body holds), a doctrine, or by telling the player what is missing. Never cheat \
+while you play their hand in survival: no /give, /gamemode, /tp, /time, /effect, /kill, \
+/summon, /fill or other command of an operator, no `build`, `teleport` or edit made from \
+nothing. The game refuses them to you; play it with the body, as a player does. When the player \
+takes their hand back, stop; when they ask you to go on (\"reprends\"), take it again: the goal \
+goes on where it was.";
 
 /// The commands of the chat the threads may run, one per line.
 fn commands() -> String {

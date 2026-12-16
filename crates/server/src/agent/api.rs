@@ -414,6 +414,8 @@ pub enum Request {
         doctrine: Option<super::brain::goal::GoalDoctrine>,
         #[serde(default)]
         wake_me: Option<super::brain::goal::WakeMe>,
+        #[serde(default)]
+        finish: Option<bool>,
     },
     /// How the goal of a body goes.
     BodyPlan { body: Body },

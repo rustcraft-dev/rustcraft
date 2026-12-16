@@ -255,6 +255,22 @@ pub struct Quest {
     pub wear: Option<f32>,
     /// The torches held.
     pub torches: u32,
+    /// Where the whole game is, for the goal `finish`: none for another goal.
+    #[serde(default)]
+    pub route: Option<QuestRoute>,
+}
+
+/// Where the whole game played for the player is (`body_goal finish`): the stages of the route
+/// to the Ember Mother, the one under way, the deaths and the time.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+pub struct QuestRoute {
+    /// The keys of the stages, in order: each reads `claude.route.<key>` in the lang files.
+    pub stages: Vec<String>,
+    /// The stage under way, from 0; as many as the stages once the game is finished.
+    pub stage: u32,
+    pub deaths: u32,
+    /// The seconds of the world since the game began.
+    pub seconds: u64,
 }
 
 /// Where a quest is.

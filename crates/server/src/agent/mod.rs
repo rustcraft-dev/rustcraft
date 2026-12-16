@@ -147,9 +147,10 @@ pub const BODY_NEWS: &str = "[Corps] ";
 const CHEATS: &str = "refused: you play the hand of the player in survival, by the rules of a \
     player (what the player types themselves is theirs). Play it with the body (`body_goal`, the \
     `body_*` tools), or give the hand back (`body_control give_back`) and ask the player";
-const TAKEN_BACK: &str = "[Game: the player took their hand back (a key or a click of their own): \
-    you no longer play them, and their order was stopped. Do not take it again unless they ask \
-    you to]";
+const TAKEN_BACK: &str = "[Game: the player took their hand back (a move key held or a click \
+    of their own): you no longer play them, and their order was stopped and kept. Do not take it \
+    again unless they ask you to; when they ask you to go on (\"reprends\", \"go on\"), \
+    `body_control take_hand` takes the hand again and the order goes on where it was]";
 
 /// The agent bridge of the server: closed until its player types `/agent on`.
 #[derive(Resource, Default)]
@@ -2040,6 +2041,7 @@ fn body_request(
         farm,
         doctrine,
         wake_me,
+        finish,
     } = request
     {
         let order = brain::goal::GoalOrder {
@@ -2050,6 +2052,7 @@ fn body_request(
             farm,
             doctrine,
             wake_me,
+            finish,
         };
         let bridge = &mut *bridge;
         reply.send(match body.resolve(thread) {
