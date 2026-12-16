@@ -2,10 +2,11 @@
 
 A small egui app (eframe, OpenGL) that installs the builds the CI publishes and runs them:
 
-- it reads `index.json` of the release `nightly-builds` (written by `tools/dev/launcher_index.py`
-  after each nightly and each release: `docs/how-to/cut-a-release.md`, "The launcher's index"),
-  which lists the stable releases and the nightlies of the last 14 days with their archives,
-  sizes, SHA-256, protocol and world format;
+- it reads the two channels of the Forge, `dl.rustcraft.dev` (`src/forge.rs`,
+  `docs/reference/forge.md`): the stable releases and the nightlies of the last 14 days with their
+  archives, sizes, SHA-256, protocol and world format, every manifest signed. Without the network it
+  reads the copy of the channels it kept. GitHub's releases are an archive it reads no more;
+  `RUSTCRAFT_LAUNCHER_INDEX` still reads an `index.json` of the old format, for a mirror or a test;
 - an installation is a fixed version and a game folder (the game's default one, its own under
   `profiles/`, or another installation's). Stable and Nightly are shortcuts to the newest build
   of their channel: playing one plays the installation fixed on that build, made the first time
@@ -73,12 +74,10 @@ in between.
 copies (`docs/how-to/cut-a-release.md`, "The launcher's index"). A build without it, as on a
 developer's computer, says `0.2-dev` and never updates itself. `Cargo.toml`'s version is not used.
 
-Each version also has a GitHub release of its own, `launcher-v0.N`, made by `nightly.yml` the first
-night that version is built and never replaced (`tools/dev/nightly_release.py`, `launcher_release`):
-its binaries, AppImage, installer and `rustcraft-launcher.json`, as a history of the launcher's
-versions. Its tag never starts with `v`, which is the game's (`v0.N`, `release.yml`), and it is never
-`latest`, which stays the game's. The links to download the launcher stay on `nightly-builds`: GitHub
-gives no stable link to the newest release of a tag prefix.
+Each version is tagged `launcher-v0.N` (a git tag, with no GitHub release since 16 December 2026),
+the first night that version is built: `tools/dev/launcher_version.py` counts from it. Its tag never
+starts with `v`, which is the game's (`v0.N`). The launcher of each build is in its release of the
+Forge, with its version.
 
 Signature: the job of `nightly.yml` that publishes the launcher signs each binary with ed25519
 (`openssl pkeyutl -sign -rawin`, the private key in the secret `LAUNCHER_SIGNING_KEY`, written to a

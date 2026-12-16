@@ -1,6 +1,6 @@
 //! The rustcraft launcher: installs the builds the CI publishes (stable releases and nightlies),
 //! keeps several side by side, each installation on its own folder of worlds, and runs them.
-//! What it reads: `index.json` of the release `nightly-builds` (`tools/dev/launcher_index.py`).
+//! What it reads: the channels of the Forge, dl.rustcraft.dev (`forge.rs`).
 
 // No console window behind the launcher on Windows
 #![cfg_attr(windows, windows_subsystem = "windows")]

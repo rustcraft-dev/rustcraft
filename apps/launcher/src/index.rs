@@ -1,6 +1,6 @@
-//! The index of the builds the CI published: the channels of the Forge (`forge.rs`), else, when
-//! the Forge does not answer or its signature fails, `index.json` in the GitHub release
-//! `nightly-builds`, written by `tools/dev/launcher_index.py`.
+//! The index of the builds the CI published: the channels of the Forge (`forge.rs`), else the copy
+//! of them kept in the cache. GitHub's releases are an archive, read no more
+//! (`docs/reference/forge.md`).
 
 use std::{cmp::Ordering, collections::BTreeMap, path::Path};
 
@@ -8,10 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::net;
 
-pub const INDEX_URL: &str =
-    "https://github.com/rustcraft-dev/rustcraft/releases/download/nightly-builds/index.json";
-
-/// Reads the index from another address or a file instead: a mirror, or a test.
+/// Reads an index in the format of `index.json` from this address or file instead of the Forge: a
+/// mirror, or a test.
 pub const INDEX_VARIABLE: &str = "RUSTCRAFT_LAUNCHER_INDEX";
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -161,48 +159,26 @@ impl Index {
 }
 
 /// Fetches the index, and keeps a copy in `cache` to start without the network. Without it, the
-/// copy is returned with `offline` set. The Forge first; GitHub's index when the Forge does not
-/// answer or its signatures fail; then the copies, the Forge's first. INDEX_VARIABLE alone reads
-/// that index only (a mirror, a test).
+/// copy is returned with `offline` set. The Forge, then the copy of its channels; INDEX_VARIABLE
+/// alone reads that index only (a mirror, a test).
 pub fn fetch(cache: &Path) -> Result<(Index, bool), net::Error> {
-    let legacy = std::env::var(INDEX_VARIABLE).ok();
-    if legacy.is_some() && std::env::var(crate::forge::FORGE_VARIABLE).is_err() {
-        return fetch_from(legacy.as_deref().unwrap_or(INDEX_URL), cache);
+    if let Ok(url) = std::env::var(INDEX_VARIABLE) {
+        if std::env::var(crate::forge::FORGE_VARIABLE).is_err() {
+            return fetch_from(&url, cache);
+        }
     }
-    let forge = crate::forge::Forge::official(cache);
-    let url = legacy.unwrap_or_else(|| INDEX_URL.to_string());
-    fetch_through(&forge, &url, cache)
+    fetch_through(&crate::forge::Forge::official(cache), cache)
 }
 
-/// The index of `forge`, else GitHub's at `url`, else the copy of either kept in `cache`; whether
-/// it is a copy.
-fn fetch_through(
-    forge: &crate::forge::Forge,
-    url: &str,
-    cache: &Path,
-) -> Result<(Index, bool), net::Error> {
+/// The index of `forge`, else the copy of its channels kept in `cache`; whether it is a copy.
+fn fetch_through(forge: &crate::forge::Forge, cache: &Path) -> Result<(Index, bool), net::Error> {
     match forge.index(true) {
-        Ok(index) => return Ok((index, false)),
-        Err(e) => eprintln!("the Forge: {e}; GitHub's index instead"),
-    }
-    match fetch_online(url, cache) {
         Ok(index) => Ok((index, false)),
-        Err(error) => match forge.index(false) {
-            Ok(index) => Ok((index, true)),
-            Err(_) => std::fs::read_to_string(cache.join("index.json"))
-                .map_err(|_| error)
-                .and_then(|text| Ok((Index::parse(&text)?, true))),
-        },
+        Err(error) => {
+            eprintln!("the Forge: {error}; the copy of its channels instead");
+            forge.index(false).map(|index| (index, true)).map_err(|_| error)
+        }
     }
-}
-
-/// The index at `url`, kept in `cache`.
-fn fetch_online(url: &str, cache: &Path) -> Result<Index, net::Error> {
-    let text = net::get_text(url)?;
-    let index = Index::parse(&text)?;
-    let _ = std::fs::create_dir_all(cache);
-    let _ = std::fs::write(cache.join("index.json"), text);
-    Ok(index)
 }
 
 fn fetch_from(url: &str, cache: &Path) -> Result<(Index, bool), net::Error> {
@@ -368,7 +344,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_forge_that_fails_its_signature_leaves_the_index_of_github() {
+    fn a_forge_that_fails_its_signature_is_never_trusted_online() {
         let dir = tempfile::tempdir().unwrap();
         let test = crate::forge::tests::TestForge::new(&dir.path().join("forge"));
         test.release(
@@ -376,23 +352,26 @@ pub(crate) mod tests {
             "0.29.0-nightly.20261214",
             &[("bin/rustcraft", b"game", false, true)],
         );
-        let legacy = dir.path().join("index.json");
-        std::fs::write(&legacy, sample("https://example.invalid")).unwrap();
         let cache = dir.path().join("cache");
         let forge = test.forge(&cache);
-        let url = legacy.to_string_lossy().into_owned();
 
-        let (index, _) = fetch_through(&forge, &url, &cache).unwrap();
-        assert!(
-            index.versions.iter().all(|b| b.forge.is_some()),
-            "the Forge's"
-        );
+        let (index, copy) = fetch_through(&forge, &cache).unwrap();
+        assert!(!copy);
+        assert!(index.versions.iter().all(|b| b.forge.is_some()));
 
+        // a bad signature online: the copy checked before, never the bad channel
         let signature = test.root.join("v1/channels/nightly.json.sig");
         std::fs::write(&signature, format!("{}\n", "00".repeat(64))).unwrap();
-        let (index, copy) = fetch_through(&forge, &url, &cache).unwrap();
-        assert!(!copy);
+        let (index, copy) = fetch_through(&forge, &cache).unwrap();
+        assert!(copy);
         assert!(!index.versions.is_empty());
-        assert!(index.versions.iter().all(|b| b.forge.is_none()), "GitHub's");
+    }
+
+    #[test]
+    fn without_the_forge_nor_a_copy_the_fetch_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let test = crate::forge::tests::TestForge::new(&dir.path().join("forge"));
+        let forge = test.forge(&dir.path().join("cache"));
+        assert!(fetch_through(&forge, &dir.path().join("cache")).is_err());
     }
 }

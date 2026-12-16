@@ -319,8 +319,8 @@ impl Forge {
     fn build(&self, channel: Channel, entry: Entry) -> Build {
         let page_url = (channel == Channel::Stable).then(|| {
             format!(
-                "https://github.com/rustcraft-dev/rustcraft/releases/tag/{}",
-                crate::index::version_label(&entry.version)
+                "https://rustcraft.dev/changelog/#{}",
+                crate::index::version_label(&entry.version).trim_start_matches('v')
             )
         });
         Build {
