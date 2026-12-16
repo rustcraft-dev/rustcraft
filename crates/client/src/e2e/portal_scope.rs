@@ -28,7 +28,7 @@ pub(super) fn look_along(h: &mut Harness, way: Vec3) {
 }
 
 /// The key of the zoom.
-fn zoom_key(w: &World) -> KeyCode {
+pub(super) fn zoom_key(w: &World) -> KeyCode {
     w.resource::<KeyMap>().map[&GameAction::Zoom][0]
 }
 

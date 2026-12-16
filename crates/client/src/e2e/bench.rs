@@ -5,6 +5,7 @@
 //! cargo test -p client --release e2e::bench -- --ignored --nocapture --test-threads 1
 //! ```
 
+use std::hint::black_box;
 use web_time::Instant;
 
 use accesskit::Role;
@@ -704,4 +705,379 @@ fn bench_flight() {
         std::fs::copy(&report, &copy).unwrap();
         println!("report: {}", copy.display());
     }
+}
+
+/// The spread of `samples` (ms): their count, mean, median, 90th and 99th percentiles, longest.
+fn spread(samples: &mut [f64]) -> serde_json::Value {
+    if samples.is_empty() {
+        return serde_json::Value::Null;
+    }
+    samples.sort_by(f64::total_cmp);
+    let at = |p: f64| samples[((samples.len() - 1) as f64 * p) as usize];
+    let mean = samples.iter().sum::<f64>() / samples.len() as f64;
+    serde_json::json!({
+        "n": samples.len(),
+        "mean": (mean * 1e3).round() / 1e3,
+        "p50": (at(0.5) * 1e3).round() / 1e3,
+        "p90": (at(0.9) * 1e3).round() / 1e3,
+        "p99": (at(0.99) * 1e3).round() / 1e3,
+        "max": (at(1.0) * 1e3).round() / 1e3,
+    })
+}
+
+/// Times `count` frames, each after `before` acted on the game: on the wall, on the GPU
+/// (`BENCH_GPU_TIMES`), and the runs of the scope's trace among them, as the game times them.
+fn far_frames(
+    h: &mut super::harness::Harness,
+    count: usize,
+    mut before: impl FnMut(&mut super::harness::Harness, usize),
+) -> serde_json::Value {
+    use crate::world::rendering::bench::GPU_FRAMES_MS;
+    // the player's camera draws into the image of the screen: a window without a surface draws
+    // nothing
+    let image = bevy::camera::RenderTarget::Image(h.target.clone().into());
+    h.set_camera_targets(image);
+    h.frames(20);
+    GPU_FRAMES_MS.lock().unwrap().clear();
+    shared::perf::take_samples("client.portal_far.scope");
+    crate::local_server::take_perf();
+    let mut wall = Vec::new();
+    for i in 0..count {
+        before(h, i);
+        let frame = Instant::now();
+        h.frames(1);
+        wall.push(frame.elapsed().as_secs_f64() * 1e3);
+    }
+    let mut gpu: Vec<f64> = GPU_FRAMES_MS.lock().unwrap().drain(..).collect();
+    let mut traces = shared::perf::take_samples("client.portal_far.scope");
+    let perf = crate::local_server::take_perf();
+    let mut ticks: Vec<f64> = perf
+        .fixed_ticks_ms
+        .iter()
+        .map(|&ms| f64::from(ms))
+        .collect();
+    serde_json::json!({
+        "wall_ms": spread(&mut wall),
+        "gpu_ms": spread(&mut gpu),
+        "scope_trace_ms": spread(&mut traces),
+        "server_tick_ms": spread(&mut ticks),
+        "server_chunks": perf.chunks_loaded,
+    })
+}
+
+/// The far trace of the scope and the outline of the gun's aim, from the eye of the player's
+/// camera along `way`, timed as the client makes them (`portal::scope::aim_the_scope`,
+/// `outline_aimed_block`), and how long the path is.
+fn far_aim_costs(h: &mut super::harness::Harness, way: Vec3) -> serde_json::Value {
+    use crate::camera::CameraController;
+    use crate::world::rendering::climate::WorldBiomes;
+    use crate::world::solar::SolarSight;
+    use crate::world::ClientWorldMap;
+    use shared::world::portal_far;
+
+    super::portal_scope::look_along(h, way);
+    h.frames(5);
+    let w = h.world_mut();
+    let eye = w
+        .query_filtered::<&Transform, With<CameraController>>()
+        .single(w)
+        .unwrap()
+        .translation;
+    let map = &w.resource::<ClientWorldMap>().blocks;
+    let sight = w.get_resource::<SolarSight>().and_then(|s| s.0.clone());
+    let terrain = w
+        .get_resource::<WorldBiomes>()
+        .map(|biomes| biomes.0.clone())
+        .filter(|terrain| !terrain.is_void());
+    let surface = terrain
+        .as_ref()
+        .map(|terrain| move |x: i32, z: i32| terrain.column_shape(x, z).height);
+    let sight = portal_far::Sight {
+        world: map,
+        time: sight.as_ref().map_or(0.0, |sight| sight.time),
+        anchor: sight.as_ref().map_or(IVec2::ZERO, |sight| sight.anchor),
+        surface: surface
+            .as_ref()
+            .map(|surface| surface as &dyn Fn(i32, i32) -> i32),
+    };
+    let mut traces = Vec::new();
+    let mut traced = None;
+    for _ in 0..20 {
+        let start = Instant::now();
+        traced = Some(portal_far::trace(&sight, eye, way));
+        traces.push(start.elapsed().as_secs_f64() * 1e3);
+    }
+    let traced = traced.unwrap();
+    let mut outlines = Vec::new();
+    let mut outlined = None;
+    for _ in 0..200 {
+        let start = Instant::now();
+        outlined = portal_far::aimed(map, eye, way, 4096.0);
+        outlines.push(start.elapsed().as_secs_f64() * 1e3);
+    }
+    // a read of the ground past the loaded chunks, as the trace makes them (1 024 at the most)
+    let column_us = surface.as_ref().map(|surface| {
+        let start = Instant::now();
+        for k in 0..1024 {
+            let at = eye + way * (100. + 7. * k as f32);
+            black_box(surface(at.x.floor() as i32, at.z.floor() as i32));
+        }
+        start.elapsed().as_secs_f64() * 1e6 / 1024.
+    });
+    serde_json::json!({
+        "ground_read_us": column_us.map(|us| (us * 100.).round() / 100.),
+        "length": traced.length.round(),
+        "end": match &traced.end {
+            Ok(portal_far::FarEnd::Face { .. }) => "face".to_string(),
+            Ok(portal_far::FarEnd::Ground { .. }) => "ground".to_string(),
+            Err(refusal) => format!("{refusal:?}"),
+        },
+        "trace_ms": spread(&mut traces),
+        "outline_hit": outlined.map(|hit| (hit.position.as_vec3() - eye).length().round()),
+        "outline_ms": spread(&mut outlines),
+    })
+}
+
+/// What the portal gun past its near reach costs (`docs/rfcs/portal-far.md`), in the pack of
+/// Space at render distance 4: the scope's far trace and the outline of the far aim, timed alone
+/// for a steep, a grazing and a level aim over the Earth and one into the sky; the frames with
+/// the gun aimed far, the scope closed and open, its aim sweeping and still; and the frames
+/// looking through a pair of portals in one world (on a planet) and from the same place into
+/// another (the Earth), against looking away. The GPU's times need it idle:
+///
+/// ```sh
+/// BENCH_GPU=1 BENCH_GPU_TIMES=1 cargo test --profile play -p client --lib \
+///     e2e::bench::bench_portal_far -- --ignored --nocapture
+/// ```
+#[test]
+#[ignore = "benchmark: run it in the play profile with --ignored"]
+fn bench_portal_far() {
+    use super::portal_scope::{look_along, zoom_key};
+    use super::portal_worlds::{shoot_a_portal, space_world_with_the_gun, stand_over_the_ground};
+    use super::space_living::local_player;
+    use crate::camera::CameraController;
+    use crate::portal::scope::Scope;
+    use crate::portal::PortalCamera;
+    use crate::world::ClientWorldMap;
+    use shared::world::PortalColor;
+
+    shared::perf::set_enabled(true);
+    shared::perf::keep_samples("client.portal_far.scope");
+    let mut results = serde_json::Map::new();
+    let sweep = |h: &mut super::harness::Harness, i: usize| {
+        let w = h.world_mut();
+        let mut controller = w.query::<&mut CameraController>().single_mut(w).unwrap();
+        let back_and_forth = if (i / 100).is_multiple_of(2) { 1. } else { -1. };
+        controller.angle_x += 0.002 * back_and_forth;
+    };
+    let still = |_: &mut super::harness::Harness, _: usize| {};
+    let grazing = Vec3::new(0., -0.04, -1.).normalize();
+    let aims = [
+        ("steep", Vec3::new(0., -0.25, -1.)),
+        ("grazing", Vec3::new(0., -0.04, -1.)),
+        ("level", Vec3::new(0., 0.0, -1.)),
+        ("sky", Vec3::new(0.2, 0.5, -1.)),
+    ];
+
+    // A plain world of the game, render distance 12, 60 blocks over its ground
+    {
+        let name = "BenchFarPlain";
+        let folder = GameFolder::new()
+            .with_file(
+                crate::constants::VIDEO_SETTINGS_PATH,
+                "(render_distance: 12, clouds: Off)",
+            )
+            .with_seeded_world(name, 42, shared::NOON_IN_DAY, std::time::Duration::ZERO)
+            .with_player(name, "Tester", |player| {
+                player.position = Vec3::new(0.5, 140.9, 0.5);
+                player.game_mode = shared::players::game_mode::GameMode::Creative;
+                player.is_flying = true;
+                player.inventory.inner.insert(
+                    0,
+                    shared::world::ItemStack {
+                        item_id: shared::world::ItemId::PortalGun,
+                        item_type: shared::world::ItemId::PortalGun.get_default_type(),
+                        nb: 1,
+                    },
+                );
+            });
+        let mut h = enter_world(folder, name);
+        h.resize(1920, 1080);
+        h.hide_the_view_model();
+        let start = local_player(h.world()).position;
+        stand_over_the_ground(&mut h, start.x, start.y, start.z);
+        let feet = local_player(h.world()).position;
+        h.command(&format!("/tp {} {} {}", feet.x, feet.y + 60., feet.z));
+        h.wait_until("high", SERVER, |w| {
+            local_player(w).position.y > feet.y + 55.
+        });
+        super::places::settle(&mut h);
+        for (name, way) in aims {
+            let costs = far_aim_costs(&mut h, way.normalize());
+            println!("BENCH_FAR plain aim {name}: {costs}");
+            results.insert(format!("plain_aim_{name}"), costs);
+        }
+        look_along(&mut h, grazing);
+        let closed = far_frames(&mut h, 600, sweep);
+        println!("BENCH_FAR plain frames scope closed_sweeping: {closed}");
+        results.insert("plain_scope_closed_sweeping".into(), closed);
+        let key = zoom_key(h.world());
+        h.key_down(key);
+        h.wait_until("the viewfinder", SERVER, |w| {
+            w.resource::<Scope>().view.is_some()
+        });
+        super::places::settle(&mut h);
+        let open = far_frames(&mut h, 600, sweep);
+        println!("BENCH_FAR plain frames scope open_sweeping: {open}");
+        results.insert("plain_scope_open_sweeping".into(), open);
+        h.key_up(key);
+    }
+
+    let mut h = space_world_with_the_gun("BenchFar");
+    h.resize(1920, 1080);
+    h.hide_the_view_model();
+
+    // Over the Earth, 60 blocks over the ground
+    let start = local_player(h.world()).position;
+    stand_over_the_ground(&mut h, start.x, start.y, start.z);
+    let feet = local_player(h.world()).position;
+    h.command(&format!("/tp {} {} {}", feet.x, feet.y + 60., feet.z));
+    h.wait_until("high", SERVER, |w| {
+        local_player(w).position.y > feet.y + 55.
+    });
+    super::places::settle(&mut h);
+    for (name, way) in aims {
+        let costs = far_aim_costs(&mut h, way.normalize());
+        println!("BENCH_FAR aim {name}: {costs}");
+        results.insert(format!("aim_{name}"), costs);
+    }
+
+    // The gun aimed far, grazing, the aim sweeping a little each frame and still
+    look_along(&mut h, grazing);
+    for (name, frames) in [
+        ("closed_sweeping", far_frames(&mut h, 600, sweep)),
+        ("closed_still", far_frames(&mut h, 600, still)),
+    ] {
+        println!("BENCH_FAR frames scope {name}: {frames}");
+        results.insert(format!("scope_{name}"), frames);
+    }
+    let key = zoom_key(h.world());
+    h.key_down(key);
+    h.wait_until("the viewfinder", SERVER, |w| {
+        w.resource::<Scope>().view.is_some()
+    });
+    super::places::settle(&mut h);
+    for (name, frames) in [
+        ("open_sweeping", far_frames(&mut h, 600, sweep)),
+        ("open_still", far_frames(&mut h, 600, still)),
+    ] {
+        println!("BENCH_FAR frames scope {name}: {frames}");
+        results.insert(format!("scope_{name}"), frames);
+    }
+    h.key_up(key);
+    h.wait_until("the viewfinder closed", SERVER, |w| {
+        w.resource::<Scope>().view.is_none()
+    });
+
+    // A far shot, grazing: traced by the server, flown, its chunks made, its portal opened
+    look_along(&mut h, grazing);
+    h.frames(20);
+    shared::perf::keep_samples("server.portal_far.trace");
+    shared::perf::take_samples("server.portal_far.trace");
+    crate::local_server::take_perf();
+    let fired = Instant::now();
+    super::game::hold_click(
+        &mut h,
+        &L::marker::<crate::ui::hud::hotbar::Hotbar>(),
+        MouseButton::Left,
+        3,
+    );
+    h.wait_until("the far portal", SERVER, |w| {
+        super::portals::own_portal(w, PortalColor::Blue).is_some()
+    });
+    let opened_ms = fired.elapsed().as_secs_f64() * 1e3;
+    let perf = crate::local_server::take_perf();
+    let mut ticks: Vec<f64> = perf
+        .fixed_ticks_ms
+        .iter()
+        .map(|&ms| f64::from(ms))
+        .collect();
+    let mut traced = shared::perf::take_samples("server.portal_far.trace");
+    let portal = super::portals::own_portal(h.world(), PortalColor::Blue).unwrap();
+    let shot = serde_json::json!({
+        "fired_to_open_ms": opened_ms.round(),
+        "distance": Vec3::from(portal.frame().translation).distance(feet).round(),
+        "server_trace_ms": spread(&mut traced),
+        "server_tick_ms": spread(&mut ticks),
+        "chunks_generated": perf.chunks_generated,
+    });
+    println!("BENCH_FAR shot: {shot}");
+    results.insert("far_shot".into(), shot);
+
+    // A pair of portals on the planet of sheets, 100 blocks apart, looked through from the first
+    let sheets = {
+        let map = h.world().resource::<ClientWorldMap>();
+        let solar = map.blocks.solar().expect("the pack tells its system");
+        let planet = solar.planets.iter().find(|planet| planet.sheets.is_some());
+        planet.expect("a planet of sheets").sheets.unwrap()
+    };
+    let (x, z) = (sheets.middle.x as f32 + 0.5, sheets.middle.y as f32 + 0.5);
+    stand_over_the_ground(&mut h, x, (sheets.top - 40) as f32, z);
+    shoot_a_portal(&mut h, PortalColor::Blue);
+    let here = local_player(h.world()).position;
+    stand_over_the_ground(&mut h, x + 100., here.y + 20., z);
+    shoot_a_portal(&mut h, PortalColor::Orange);
+    let look_at_blue = |h: &mut super::harness::Harness, away: bool| {
+        h.command(&format!("/tp {} {} {}", here.x, here.y, here.z));
+        h.wait_until("back by the blue portal", SERVER, |w| {
+            local_player(w).position.distance(here) < 2.
+        });
+        let blue = super::portals::own_portal(h.world(), PortalColor::Blue).unwrap();
+        let target = Vec3::from(blue.frame().translation);
+        let eye = {
+            let w = h.world_mut();
+            w.query_filtered::<&Transform, With<CameraController>>()
+                .single(w)
+                .unwrap()
+                .translation
+        };
+        let way = (target - eye).normalize();
+        look_along(h, if away { -way } else { way });
+        super::places::settle(h);
+        h.frames(60);
+    };
+    let active_portal_cameras = |h: &mut super::harness::Harness| {
+        let w = h.world_mut();
+        w.query::<(&PortalCamera, &Camera)>()
+            .iter(w)
+            .filter(|(_, camera)| camera.is_active)
+            .count()
+    };
+    for (name, away) in [("same_world_through", false), ("same_world_away", true)] {
+        look_at_blue(&mut h, away);
+        let mut frames = far_frames(&mut h, 600, still);
+        frames["portal_cameras"] = active_portal_cameras(&mut h).into();
+        println!("BENCH_FAR frames {name}: {frames}");
+        results.insert(name.into(), frames);
+    }
+    // The orange one on the Earth: the blue one looks into another world
+    let earth = start;
+    stand_over_the_ground(&mut h, earth.x + 20., earth.y, earth.z);
+    shoot_a_portal(&mut h, PortalColor::Orange);
+    for (name, away) in [("other_world_through", false), ("other_world_away", true)] {
+        look_at_blue(&mut h, away);
+        let mut frames = far_frames(&mut h, 600, still);
+        frames["portal_cameras"] = active_portal_cameras(&mut h).into();
+        frames["other_views"] = h
+            .world()
+            .resource::<crate::portal::elsewhere::OtherViews>()
+            .0
+            .iter()
+            .filter(|view| view.is_some())
+            .count()
+            .into();
+        println!("BENCH_FAR frames {name}: {frames}");
+        results.insert(name.into(), frames);
+    }
+    println!("BENCH_RESULT {}", serde_json::Value::Object(results));
 }
