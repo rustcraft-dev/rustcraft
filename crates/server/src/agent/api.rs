@@ -518,6 +518,28 @@ impl Request {
         ) || self.body_order().is_some()
     }
 
+    /// Whether it cheats when Claude plays the hand of the player in survival: it builds,
+    /// moves the player or edits the world from nothing, which a player cannot. The bodies, the
+    /// hands of the player (`act`), the commands (refused one by one when they are an
+    /// operator's), what reads or tells, the agents told or stopped and the scripts (whose calls
+    /// are each checked) are fair; anything new is not, until it is said fair here.
+    pub fn cheats_in_survival(&self) -> bool {
+        let fair = self.only_tells()
+            || self.is_body()
+            || matches!(
+                self,
+                Self::Command { .. }
+                    | Self::Act { .. }
+                    | Self::Inventory
+                    | Self::Plan { .. }
+                    | Self::TellAgent { .. }
+                    | Self::StopAgent { .. }
+                    | Self::RunScript { .. }
+                    | Self::StopScript { .. }
+            );
+        !fair
+    }
+
     /// Whether Claude may ask it when woken by the watch: it reads, or tells the player, or
     /// keeps something in its memory, its routines and its watches; nothing that acts.
     pub fn only_tells(&self) -> bool {

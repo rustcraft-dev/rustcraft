@@ -1393,6 +1393,26 @@ mod at_work {
             self.app.update();
         }
 
+        /// The player types `line` in the chat of its game, a command of its own.
+        pub fn types(&mut self, line: &str) {
+            use shared::messages::{ChatMessageRequest, ClientToServerMessage};
+            use shared::ChannelResolvableExt;
+            let message = ClientToServerMessage::ChatMessage(ChatMessageRequest {
+                content: line.to_string(),
+            });
+            let channel = message.get_channel_id();
+            self.host
+                .send_message(channel, shared::game_message_to_payload(message));
+            let packets = self.host.get_packets_to_send();
+            let mut server = self.app.world_mut().resource_mut::<RenetServer>();
+            for packet in packets {
+                server.process_packet_from(&packet, HOST).unwrap();
+            }
+            for _ in 0..5 {
+                self.news();
+            }
+        }
+
         /// The player walks `by`, its eyes with it, and turns to look along `look`.
         pub fn walk(&mut self, by: Vec3, look: Vec3) {
             let mut world_map = self.app.world_mut().resource_mut::<ServerWorldMap>();
@@ -4641,5 +4661,128 @@ mod friends {
         order(&mut desk, HOST, choose);
         let chosen = desk.wait(answer, &request);
         assert_eq!(chosen["ok"], true, "{chosen}");
+    }
+}
+
+/// The hand of the player in survival plays by the rules of a player (`AgentBridge::plays_fair`):
+/// the server refuses Claude what cheats, never the player.
+#[cfg(unix)]
+mod fair_play {
+    use serde_json::json;
+    use shared::claude::MAIN_THREAD;
+    use shared::players::game_mode::GameMode;
+    use shared::world::ItemId;
+
+    use super::at_work::{Desk, HOST};
+    use crate::ServerWorldMap;
+
+    /// A solo world in survival, its player too, whose player asked Claude to play.
+    fn desk() -> Desk {
+        let mut desk = Desk::new("play the game for me");
+        let mut world_map = desk.app.world_mut().resource_mut::<ServerWorldMap>();
+        world_map.game_mode = GameMode::Survival;
+        world_map.players.get_mut(&HOST).unwrap().game_mode = GameMode::Survival;
+        desk
+    }
+
+    fn diamonds(desk: &Desk) -> u32 {
+        let world_map = desk.app.world().resource::<ServerWorldMap>();
+        world_map.players[&HOST]
+            .inventory
+            .inner
+            .values()
+            .filter(|stack| stack.item_id == ItemId::Diamond)
+            .map(|stack| stack.nb)
+            .sum()
+    }
+
+    fn take_hand(desk: &mut Desk) {
+        desk.done(
+            MAIN_THREAD,
+            json!({ "op": "body_control", "body": "player", "action": "take_hand" }),
+        );
+    }
+
+    /// The bug caught: Claude, playing the player in survival, gave it what it wanted with an
+    /// operator's command (as it did on the 15/12 with /give crafting_table), or blocked the
+    /// player's own commands with its own. Refused to Claude, the same line typed by the player
+    /// runs; once the hand is given back, Claude's runs again.
+    #[test]
+    fn an_operators_command_of_claude_is_refused_while_it_plays_the_player_not_the_players() {
+        let mut desk = desk();
+        take_hand(&mut desk);
+        let give = json!({ "op": "command", "line": "/give diamond 1" });
+        let refused = desk.call(MAIN_THREAD, give.clone());
+        assert_eq!(refused["ok"], false, "{refused}");
+        assert!(
+            refused.to_string().contains("give"),
+            "it says which: {refused}"
+        );
+        assert_eq!(diamonds(&desk), 0);
+
+        desk.types("/give diamond 1");
+        assert_eq!(diamonds(&desk), 1, "the player's own command runs");
+        assert!(
+            desk.app
+                .world()
+                .resource::<super::super::AgentBridge>()
+                .bodies
+                .piloting(),
+            "and does not let go of the hand"
+        );
+
+        desk.done(
+            MAIN_THREAD,
+            json!({ "op": "body_control", "body": "player", "action": "give_back" }),
+        );
+        desk.done(MAIN_THREAD, give);
+        assert_eq!(
+            diamonds(&desk),
+            2,
+            "given back, Claude's command runs again"
+        );
+    }
+
+    /// The bug caught: the guard read a list of its own rather than the registry, and refused
+    /// what any player may run, or let an operator's command through. Every command of the
+    /// registry is refused to Claude playing the player exactly when it is an operator's.
+    #[test]
+    fn the_commands_refused_to_claude_playing_the_player_are_the_operators() {
+        let mut desk = desk();
+        take_hand(&mut desk);
+        let bridge = desk.app.world().resource::<super::super::AgentBridge>();
+        for command in shared::commands::COMMANDS {
+            let line = format!("/{}", command.name);
+            let refused = bridge.command_refusal(Some(MAIN_THREAD), &line, true);
+            let open = crate::network::commands::OPEN_COMMANDS.contains(&command.name);
+            if open {
+                // what is refused to every agent anyway (`/claude`) is no cheat
+                let cheat = refused
+                    .as_deref()
+                    .is_some_and(|why| why.contains("operator"));
+                assert!(!cheat, "/{} is open to every player", command.name);
+            } else {
+                assert!(refused.is_some(), "/{} is an operator's", command.name);
+            }
+        }
+    }
+
+    /// The bug caught: a tool that builds or moves the player from nothing went round the guard
+    /// of the commands. Playing the player in survival, Claude may not build nor teleport, but
+    /// still reads the world and plays the body.
+    #[test]
+    fn the_tools_that_make_from_nothing_are_refused_while_claude_plays_the_player() {
+        let mut desk = desk();
+        take_hand(&mut desk);
+        let build = json!({ "op": "build", "palette": ["glass"], "cells": [2, 1, 0, 0] });
+        let refused = desk.call(MAIN_THREAD, build);
+        assert_eq!(refused["ok"], false, "{refused}");
+        let moved = desk.call(
+            MAIN_THREAD,
+            json!({ "op": "teleport", "to": "0 20 0", "asked": "play the game for me" }),
+        );
+        assert_eq!(moved["ok"], false, "{moved}");
+        desk.done(MAIN_THREAD, json!({ "op": "here" }));
+        desk.done(MAIN_THREAD, json!({ "op": "body_state", "body": "player" }));
     }
 }

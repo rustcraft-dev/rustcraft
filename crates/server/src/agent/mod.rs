@@ -143,6 +143,10 @@ const LONGEST_WAIT: f32 = 120.0;
 /// How a line about the bodies Claude plays starts, in its conversation (`body::Bodies::
 /// take_events`).
 pub const BODY_NEWS: &str = "[Corps] ";
+/// Why a call that cheats is refused while Claude plays the hand of the player in survival.
+const CHEATS: &str = "refused: you play the hand of the player in survival, by the rules of a \
+    player (what the player types themselves is theirs). Play it with the body (`body_goal`, the \
+    `body_*` tools), or give the hand back (`body_control give_back`) and ask the player";
 const TAKEN_BACK: &str = "[Game: the player took their hand back (a key or a click of their own): \
     you no longer play them, and their order was stopped. Do not take it again unless they ask \
     you to]";
@@ -498,19 +502,36 @@ impl AgentBridge {
         )
     }
 
-    /// Why the thread `thread` may not run the command `line`, if it may not.
-    fn command_refusal(&self, thread: Option<ThreadId>, line: &str) -> Option<&'static str> {
+    /// Why the thread `thread` may not run the command `line`, if it may not; `fair` while
+    /// Claude plays the hand of the player in survival (`plays_fair`).
+    fn command_refusal(&self, thread: Option<ThreadId>, line: &str, fair: bool) -> Option<String> {
         match errands::command_of(line) {
             // the agent may be Claude itself, run by `/claude`
-            "claude" => Some("an agent does not run /claude"),
-            "undo" | "redo" => self.undo_refusal(thread),
+            "claude" => Some("an agent does not run /claude".to_string()),
+            // the player's hand plays by the rules of a player: an operator's command cheats
+            name if fair && !crate::network::commands::OPEN_COMMANDS.contains(&name) => {
+                Some(format!("{CHEATS}: /{name} is an operator's command"))
+            }
+            "undo" | "redo" => self.undo_refusal(thread).map(str::to_string),
             // the player stays where it is, whatever the model makes of its instructions
             name if thread.is_some() && MOVES_PLAYERS.contains(&name) => Some(
                 "the player is never moved unless they asked for it: everything here works at a \
-                 distance. When they did ask, the tool `teleport` does it, with their words",
+                 distance. When they did ask, the tool `teleport` does it, with their words"
+                    .to_string(),
             ),
             _ => None,
         }
+    }
+
+    /// Whether Claude plays the hand of the player `host` in survival: then it plays by the
+    /// rules of a player, and the server refuses it what cheats (the commands of an operator,
+    /// the tools that build, move or edit the world from nothing). What the player types
+    /// themselves is theirs.
+    fn plays_fair(&self, world_map: &ServerWorldMap, host: PlayerId) -> bool {
+        self.bodies.piloting()
+            && world_map.players.get(&host).is_some_and(|player| {
+                player.game_mode != shared::players::game_mode::GameMode::Creative
+            })
     }
 
     /// The next command of the agent the dispatcher runs: its ticket, the player it runs as, its
@@ -1343,6 +1364,13 @@ pub fn agent_requests_system(
                 continue;
             }
         }
+        // the hand of the player in survival plays by its rules: nothing made from nothing
+        if request.cheats_in_survival() && bridge.plays_fair(&world_map, host) {
+            reply.send(error(format!(
+                "{CHEATS}: this tool builds, moves or edits the world from nothing"
+            )));
+            continue;
+        }
         // the bodies: Claude plays the player and the Claude player, an agent its own body
         if request.is_body() {
             if thread.is_none() {
@@ -1845,9 +1873,10 @@ pub fn agent_requests_system(
                     continue;
                 }
                 // none runs when one may not
+                let fair = bridge.plays_fair(&world_map, host);
                 let refused = lines
                     .iter()
-                    .find_map(|line| bridge.command_refusal(thread, line));
+                    .find_map(|line| bridge.command_refusal(thread, line, fair));
                 if let Some(why) = refused {
                     reply.send(error(why));
                     continue;
