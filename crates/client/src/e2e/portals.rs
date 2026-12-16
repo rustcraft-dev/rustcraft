@@ -1170,10 +1170,11 @@ fn walking_through_a_portal_is_seamless() {
         trace.push((position, yaw));
     };
     record(&mut h, &mut trace);
-    // Up to a block before the portal, where the player is after each frame: the release of
-    // the key takes one too
+    // Up to two blocks before the portal, where the player is after each frame: the release of
+    // the key takes one too, which may carry the player most of a block further as the frames
+    // fall, and the crossing must come in the short steps below
     h.key_down(KeyCode::KeyW);
-    while blue.signed_distance(local_player(h.world()).unwrap().position) > 1.0 {
+    while blue.signed_distance(local_player(h.world()).unwrap().position) > 2.0 {
         record(&mut h, &mut trace);
         h.frames(1);
     }
