@@ -5,8 +5,8 @@
 schema = 1
 id = "rustcraft"
 version = "1.0.0"
-name = { en = "rustcraft", fr = "rustcraft" }
-summary = { en = "The base game.", fr = "Le jeu de base." }
+name = { en = "rustcraft", fr = "rustcraft", pt = "rustcraft" }
+summary = { en = "The base game.", fr = "Le jeu de base.", pt = "O jogo base." }
 category = "Core"
 modapi = ">=0.3"
 default_enabled = true
@@ -26,8 +26,8 @@ codex = "../../codex"
 
 [[modules]]
 id = "rustcraft:core"
-name = { en = "Core", fr = "Base" }
-summary = { en = "The blocks, items, mobs and recipes of the base game.", fr = "Les blocs, objets, créatures et recettes du jeu de base." }
+name = { en = "Core", fr = "Base", pt = "Base" }
+summary = { en = "The blocks, items, mobs and recipes of the base game.", fr = "Les blocs, objets, créatures et recettes du jeu de base.", pt = "Os blocos, itens, criaturas e receitas do jogo base." }
 files = ["blocks.ron", "crafting.ron", "materials.ron", "mobs.ron", "naval.ron", "nature.ron", "ores.ron", "palette.ron", "palette_dyes.ron", "photography.ron", "recipes.ron", "stations.ron", "structures.ron", "tools.ron", "vehicles.ron"]
 features = ["terrain", "crafting", "mobs", "structures"]
 requires = []
@@ -40,90 +40,90 @@ extra_hud_gauges = 0
 key = "pvp"
 kind = { Bool = true }
 rule = "pvp"
-label = { en = "Player versus player", fr = "Joueur contre joueur" }
-help = { en = "Players may hurt each other.", fr = "Les joueurs peuvent se blesser entre eux." }
+label = { en = "Player versus player", fr = "Joueur contre joueur", pt = "Jogador contra jogador" }
+help = { en = "Players may hurt each other.", fr = "Les joueurs peuvent se blesser entre eux.", pt = "Jogadores podem causar dano uns aos outros." }
 
 [[modules.settings]]
 key = "mob_spawning"
 kind = { Bool = true }
 rule = "mob_spawning"
-label = { en = "Mob spawning", fr = "Apparition des créatures" }
-help = { en = "Mobs come by themselves.", fr = "Les créatures apparaissent d'elles-mêmes." }
+label = { en = "Mob spawning", fr = "Apparition des créatures", pt = "Surgimento de criaturas" }
+help = { en = "Mobs come by themselves.", fr = "Les créatures apparaissent d'elles-mêmes.", pt = "As criaturas surgem sozinhas." }
 
 [[modules.settings]]
 key = "daylight_cycle"
 kind = { Bool = true }
 rule = "daylight_cycle"
-label = { en = "Day and night", fr = "Jour et nuit" }
-help = { en = "The day goes by.", fr = "Le jour passe." }
+label = { en = "Day and night", fr = "Jour et nuit", pt = "Dia e noite" }
+help = { en = "The day goes by.", fr = "Le jour passe.", pt = "O dia passa normalmente." }
 
 [[modules.settings]]
 key = "weather"
 kind = { Bool = true }
 rule = "weather"
-label = { en = "Weather", fr = "Météo" }
-help = { en = "The weather changes by itself.", fr = "La météo change d'elle-même." }
+label = { en = "Weather", fr = "Météo", pt = "Clima" }
+help = { en = "The weather changes by itself.", fr = "La météo change d'elle-même.", pt = "O clima muda sozinho." }
 
 [[modules.settings]]
 key = "sliding"
 kind = { Bool = true }
 rule = "sliding"
-label = { en = "Sliding", fr = "Glissade" }
-help = { en = "Slide, long jump and roll.", fr = "Glisser, sauter loin et rouler." }
+label = { en = "Sliding", fr = "Glissade", pt = "Deslize" }
+help = { en = "Slide, long jump and roll.", fr = "Glisser, sauter loin et rouler.", pt = "Deslizar, dar salto longo e rolar." }
 
 [[modules.settings]]
 key = "mantling"
 kind = { Bool = true }
 rule = "mantling"
-label = { en = "Mantling", fr = "Escalade de rebords" }
-help = { en = "Climb onto the ledges you run into.", fr = "Se hisser sur les rebords." }
+label = { en = "Mantling", fr = "Escalade de rebords", pt = "Escalada de bordas" }
+help = { en = "Climb onto the ledges you run into.", fr = "Se hisser sur les rebords.", pt = "Subir nas bordas ao correr contra elas." }
 
 [[modules.settings]]
 key = "wall_kicking"
 kind = { Bool = true }
 rule = "wall_kicking"
-label = { en = "Wall kicks", fr = "Rebonds muraux" }
-help = { en = "Kick off a wall with a jump in the air.", fr = "Rebondir sur un mur en sautant." }
+label = { en = "Wall kicks", fr = "Rebonds muraux", pt = "Chutes na parede" }
+help = { en = "Kick off a wall with a jump in the air.", fr = "Rebondir sur un mur en sautant.", pt = "Impulsionar-se em uma parede pulando no ar." }
 
 [[modules.settings]]
 key = "auto_stepping"
 kind = { Bool = true }
 rule = "auto_stepping"
-label = { en = "Climbing blocks (touch)", fr = "Montée des blocs (tactile)" }
-help = { en = "With the touch controls, walk up a block without jumping.", fr = "Au tactile, monter un bloc en marchant, sans sauter." }
+label = { en = "Climbing blocks (touch)", fr = "Montée des blocs (tactile)", pt = "Subir blocos (toque)" }
+help = { en = "With the touch controls, walk up a block without jumping.", fr = "Au tactile, monter un bloc en marchant, sans sauter.", pt = "Nos controles por toque, subir um bloco andando, sem pular." }
 
 [[modules.settings]]
 key = "finger_aiming"
 kind = { Bool = true }
 rule = "finger_aiming"
-label = { en = "Aiming with a finger (touch)", fr = "Visée au doigt (tactile)" }
-help = { en = "With the touch controls, the blocks can be aimed at with a finger.", fr = "Au tactile, viser les blocs du doigt." }
+label = { en = "Aiming with a finger (touch)", fr = "Visée au doigt (tactile)", pt = "Mirar com o dedo (toque)" }
+help = { en = "With the touch controls, the blocks can be aimed at with a finger.", fr = "Au tactile, viser les blocs du doigt.", pt = "Nos controles por toque, os blocos podem ser mirados com o dedo." }
 
 [[modules.settings]]
 key = "giant_breaking"
 kind = { Bool = true }
 rule = "giant_breaking"
-label = { en = "Giants break blocks", fr = "Les géants cassent" }
-help = { en = "The giants crush what they tread on.", fr = "Les géants écrasent ce qu'ils piétinent." }
+label = { en = "Giants break blocks", fr = "Les géants cassent", pt = "Gigantes quebram blocos" }
+help = { en = "The giants crush what they tread on.", fr = "Les géants écrasent ce qu'ils piétinent.", pt = "Os gigantes esmagam o que pisam." }
 
 [[modules.settings]]
 key = "derailing"
 kind = { Bool = true }
 rule = "derailing"
-label = { en = "Trains derail", fr = "Les trains déraillent" }
-help = { en = "A train driven too fast into a curve leaves the rails.", fr = "Un train mené trop vite dans une courbe quitte les rails." }
+label = { en = "Trains derail", fr = "Les trains déraillent", pt = "Trens descarrilam" }
+help = { en = "A train driven too fast into a curve leaves the rails.", fr = "Un train mené trop vite dans une courbe quitte les rails.", pt = "Um trem rápido demais em uma curva sai dos trilhos." }
 
 [[modules.settings]]
 key = "photography"
 kind = { Bool = true }
 rule = "photography"
-label = { en = "Photography", fr = "Photographie" }
-help = { en = "Cameras print their shots.", fr = "Les appareils photo tirent leurs clichés." }
+label = { en = "Photography", fr = "Photographie", pt = "Fotografia" }
+help = { en = "Cameras print their shots.", fr = "Les appareils photo tirent leurs clichés.", pt = "As câmeras imprimem suas fotos." }
 
 [[modules]]
 id = "rustcraft:survival"
-name = { en = "Survival", fr = "Survie" }
-summary = { en = "Hunger, health that comes back with food, falls that hurt.", fr = "La faim, la santé qui revient en mangeant, les chutes qui blessent." }
+name = { en = "Survival", fr = "Survie", pt = "Sobrevivência" }
+summary = { en = "Hunger, health that comes back with food, falls that hurt.", fr = "La faim, la santé qui revient en mangeant, les chutes qui blessent.", pt = "Fome, vida que se recupera com comida e quedas que causam dano." }
 files = []
 features = ["hunger", "regeneration"]
 requires = []
@@ -136,48 +136,48 @@ extra_hud_gauges = 1
 key = "hunger"
 kind = { Bool = true }
 rule = "hunger"
-label = { en = "Hunger", fr = "Faim" }
-help = { en = "Players get hungry.", fr = "Les joueurs ont faim." }
+label = { en = "Hunger", fr = "Faim", pt = "Fome" }
+help = { en = "Players get hungry.", fr = "Les joueurs ont faim.", pt = "Os jogadores sentem fome." }
 
 [[modules.settings]]
 key = "natural_regen"
 kind = { Bool = true }
 rule = "natural_regen"
-label = { en = "Natural regeneration", fr = "Régénération naturelle" }
-help = { en = "Health comes back with food.", fr = "La santé revient avec la nourriture." }
+label = { en = "Natural regeneration", fr = "Régénération naturelle", pt = "Regeneração natural" }
+help = { en = "Health comes back with food.", fr = "La santé revient avec la nourriture.", pt = "A vida se recupera com comida." }
 
 [[modules.settings]]
 key = "fall_damage"
 kind = { Bool = true }
 rule = "fall_damage"
-label = { en = "Fall damage", fr = "Dégâts de chute" }
-help = { en = "A fall hurts.", fr = "Une chute blesse." }
+label = { en = "Fall damage", fr = "Dégâts de chute", pt = "Dano de queda" }
+help = { en = "A fall hurts.", fr = "Une chute blesse.", pt = "Cair causa dano." }
 
 [[modules.settings]]
 key = "fall_damage_percent"
 kind = { Range = { min = 0, max = 500, step = 25, default = 100 } }
 rule = "fall_damage_percent"
-label = { en = "Fall damage (%)", fr = "Dégâts de chute (%)" }
-help = { en = "How much a fall hurts, in percent.", fr = "Ce qu'une chute blesse, en pourcentage." }
+label = { en = "Fall damage (%)", fr = "Dégâts de chute (%)", pt = "Dano de queda (%)" }
+help = { en = "How much a fall hurts, in percent.", fr = "Ce qu'une chute blesse, en pourcentage.", pt = "Quanto dano uma queda causa, em porcentagem." }
 
 [[modules.settings]]
 key = "item_drops"
 kind = { Bool = true }
 rule = "item_drops"
-label = { en = "Item drops", fr = "Objets lâchés" }
-help = { en = "What is broken or killed drops its items.", fr = "Ce qui est cassé ou tué lâche ses objets." }
+label = { en = "Item drops", fr = "Objets lâchés", pt = "Queda de itens" }
+help = { en = "What is broken or killed drops its items.", fr = "Ce qui est cassé ou tué lâche ses objets.", pt = "O que é quebrado ou abatido larga seus itens." }
 
 [[modules.settings]]
 key = "keep_inventory"
 kind = { Bool = false }
 rule = "keep_inventory"
-label = { en = "Keep inventory", fr = "Garder l'inventaire" }
-help = { en = "The dead keep their inventory and experience.", fr = "Les morts gardent leur inventaire et leur expérience." }
+label = { en = "Keep inventory", fr = "Garder l'inventaire", pt = "Manter inventário" }
+help = { en = "The dead keep their inventory and experience.", fr = "Les morts gardent leur inventaire et leur expérience.", pt = "Quem morre mantém seu inventário e sua experiência." }
 
 [[modules]]
 id = "rustcraft:magic"
-name = { en = "Magic", fr = "Magie" }
-summary = { en = "The wizards' staffs, glyphs and spells, and the ether runes.", fr = "Les bâtons, glyphes et sorts des sorciers, et les runes d'éther." }
+name = { en = "Magic", fr = "Magie", pt = "Magia" }
+summary = { en = "The wizards' staffs, glyphs and spells, and the ether runes.", fr = "Les bâtons, glyphes et sorts des sorciers, et les runes d'éther.", pt = "Cajados, glifos e feitiços dos magos, além das runas de éter." }
 files = ["spells.ron", "runes.ron"]
 features = ["spells", "ether_runes"]
 requires = []
@@ -190,13 +190,13 @@ extra_hud_gauges = 1
 key = "blinking"
 kind = { Bool = true }
 rule = "blinking"
-label = { en = "Ether runes", fr = "Runes d'éther" }
-help = { en = "Cast the passage spells of the ether runes.", fr = "Lancer les sorts de passage des runes d'éther." }
+label = { en = "Ether runes", fr = "Runes d'éther", pt = "Runas de éter" }
+help = { en = "Cast the passage spells of the ether runes.", fr = "Lancer les sorts de passage des runes d'éther.", pt = "Lançar os feitiços de passagem das runas de éter." }
 
 [[modules]]
 id = "rustcraft:air_mobility"
-name = { en = "Air Mobility", fr = "Mobilité aérienne" }
-summary = { en = "Wings and the air accessories: air jumps, rockets, slow falls, slams, gusts, dashes, the jetpack and the magnetic boots.", fr = "Les ailes et les accessoires aériens : sauts en l'air, fusées, chutes lentes, écrasements, bourrasques, élans, le réacteur dorsal et les bottes magnétiques." }
+name = { en = "Air Mobility", fr = "Mobilité aérienne", pt = "Mobilidade aérea" }
+summary = { en = "Wings and the air accessories: air jumps, rockets, slow falls, slams, gusts, dashes, the jetpack and the magnetic boots.", fr = "Les ailes et les accessoires aériens : sauts en l'air, fusées, chutes lentes, écrasements, bourrasques, élans, le réacteur dorsal et les bottes magnétiques.", pt = "Asas e acessórios aéreos: saltos no ar, foguetes, quedas lentas, esmagamentos, rajadas, arrancadas, mochila a jato e botas magnéticas." }
 files = []
 features = ["wings", "air_accessories"]
 requires = []
@@ -209,83 +209,83 @@ extra_hud_gauges = 2
 key = "gliding"
 kind = { Bool = true }
 rule = "gliding"
-label = { en = "Gliding", fr = "Vol plané" }
-help = { en = "Wings glide.", fr = "Les ailes planent." }
+label = { en = "Gliding", fr = "Vol plané", pt = "Planar" }
+help = { en = "Wings glide.", fr = "Les ailes planent.", pt = "As asas planam." }
 
 [[modules.settings]]
 key = "flapping"
 kind = { Bool = true }
 rule = "flapping"
-label = { en = "Wing powers", fr = "Pouvoirs des ailes" }
-help = { en = "Flaps, dashes and hovers of the wings.", fr = "Battements, élans et vol stationnaire des ailes." }
+label = { en = "Wing powers", fr = "Pouvoirs des ailes", pt = "Poderes das asas" }
+help = { en = "Flaps, dashes and hovers of the wings.", fr = "Battements, élans et vol stationnaire des ailes.", pt = "Batidas, arrancadas e pairar das asas." }
 
 [[modules.settings]]
 key = "air_jumping"
 kind = { Bool = true }
 rule = "air_jumping"
-label = { en = "Air jumps", fr = "Sauts en l'air" }
-help = { en = "The Gust Anklet's extra jump.", fr = "Le saut en plus de la Chevillière des rafales." }
+label = { en = "Air jumps", fr = "Sauts en l'air", pt = "Saltos no ar" }
+help = { en = "The Gust Anklet's extra jump.", fr = "Le saut en plus de la Chevillière des rafales.", pt = "O salto extra da Tornozeleira de rajada." }
 
 [[modules.settings]]
 key = "rocketing"
 kind = { Bool = true }
 rule = "rocketing"
-label = { en = "Rocket Boots", fr = "Bottes-fusées" }
-help = { en = "The Rocket Boots' thrust.", fr = "La poussée des Bottes-fusées." }
+label = { en = "Rocket Boots", fr = "Bottes-fusées", pt = "Botas-foguete" }
+help = { en = "The Rocket Boots' thrust.", fr = "La poussée des Bottes-fusées.", pt = "O empuxo das Botas-foguete." }
 
 [[modules.settings]]
 key = "slow_falling"
 kind = { Bool = true }
 rule = "slow_falling"
-label = { en = "Slow fall", fr = "Chute lente" }
-help = { en = "The Down Cape's slow fall.", fr = "La chute lente de la Cape de duvet." }
+label = { en = "Slow fall", fr = "Chute lente", pt = "Queda lenta" }
+help = { en = "The Down Cape's slow fall.", fr = "La chute lente de la Cape de duvet.", pt = "A queda lenta da Capa de plumas." }
 
 [[modules.settings]]
 key = "charged_jumping"
 kind = { Bool = true }
 rule = "charged_jumping"
-label = { en = "Charged jumps", fr = "Sauts chargés" }
-help = { en = "The Spring Soles' charged jump.", fr = "Le saut chargé des Semelles à ressort." }
+label = { en = "Charged jumps", fr = "Sauts chargés", pt = "Saltos carregados" }
+help = { en = "The Spring Soles' charged jump.", fr = "Le saut chargé des Semelles à ressort.", pt = "O salto carregado das Solas de mola." }
 
 [[modules.settings]]
 key = "slamming"
 kind = { Bool = true }
 rule = "slamming"
-label = { en = "Slams", fr = "Écrasements" }
-help = { en = "The Anvil Heels' slam.", fr = "L'écrasement des Talons d'enclume." }
+label = { en = "Slams", fr = "Écrasements", pt = "Esmagamentos" }
+help = { en = "The Anvil Heels' slam.", fr = "L'écrasement des Talons d'enclume.", pt = "O esmagamento das Calcanheiras de bigorna." }
 
 [[modules.settings]]
 key = "gusting"
 kind = { Bool = true }
 rule = "gusting"
-label = { en = "Gusts", fr = "Bourrasques" }
-help = { en = "The Gust Bellows' blow.", fr = "Le souffle du Soufflet des rafales." }
+label = { en = "Gusts", fr = "Bourrasques", pt = "Rajadas" }
+help = { en = "The Gust Bellows' blow.", fr = "Le souffle du Soufflet des rafales.", pt = "O sopro do Fole de rajada." }
 
 [[modules.settings]]
 key = "dashing"
 kind = { Bool = true }
 rule = "dashing"
-label = { en = "Dashes", fr = "Élans" }
-help = { en = "The Dash Bracer's dash.", fr = "L'élan du Brassard d'élan." }
+label = { en = "Dashes", fr = "Élans", pt = "Arrancadas" }
+help = { en = "The Dash Bracer's dash.", fr = "L'élan du Brassard d'élan.", pt = "A arrancada da Braçadeira de arrancada." }
 
 [[modules.settings]]
 key = "jetpacking"
 kind = { Bool = true }
 rule = "jetpacking"
-label = { en = "Jetpack", fr = "Réacteur dorsal" }
-help = { en = "The jetpack's thrust and dampeners, where one weighs little.", fr = "La poussée et les amortisseurs du réacteur dorsal, là où l'on pèse peu." }
+label = { en = "Jetpack", fr = "Réacteur dorsal", pt = "Mochila a jato" }
+help = { en = "The jetpack's thrust and dampeners, where one weighs little.", fr = "La poussée et les amortisseurs du réacteur dorsal, là où l'on pèse peu.", pt = "O empuxo e os amortecedores da mochila a jato onde há pouca gravidade." }
 
 [[modules.settings]]
 key = "magnetising"
 kind = { Bool = true }
 rule = "magnetising"
-label = { en = "Magnetic boots", fr = "Bottes magnétiques" }
-help = { en = "The magnetic boots hold a drifter to the walls.", fr = "Les bottes magnétiques retiennent aux parois qui flotte." }
+label = { en = "Magnetic boots", fr = "Bottes magnétiques", pt = "Botas magnéticas" }
+help = { en = "The magnetic boots hold a drifter to the walls.", fr = "Les bottes magnétiques retiennent aux parois qui flotte.", pt = "As botas magnéticas prendem quem flutua às paredes." }
 
 [[modules]]
 id = "rustcraft:traversal"
-name = { en = "Traversal", fr = "Déplacements" }
-summary = { en = "Grapples, ziplines, bounce mushrooms, ice axes and rift pearls.", fr = "Grappins, tyroliennes, champignons rebondissants, piolets et perles de faille." }
+name = { en = "Traversal", fr = "Déplacements", pt = "Travessia" }
+summary = { en = "Grapples, ziplines, bounce mushrooms, ice axes and rift pearls.", fr = "Grappins, tyroliennes, champignons rebondissants, piolets et perles de faille.", pt = "Arpéus, tirolesas, cogumelos elásticos, picaretas de gelo e pérolas de fenda." }
 files = ["ziplines.ron"]
 features = ["grapple", "ziplines", "ice_axes", "rift_pearls"]
 requires = []
@@ -298,55 +298,55 @@ extra_hud_gauges = 0
 key = "grappling"
 kind = { Bool = true }
 rule = "grappling"
-label = { en = "Grappling", fr = "Grappin" }
-help = { en = "Throw grapples and tethers.", fr = "Lancer grappins et attaches." }
+label = { en = "Grappling", fr = "Grappin", pt = "Arpéu" }
+help = { en = "Throw grapples and tethers.", fr = "Lancer grappins et attaches.", pt = "Lançar arpéus e amarras." }
 
 [[modules.settings]]
 key = "ziplining"
 kind = { Bool = true }
 rule = "ziplining"
-label = { en = "Ziplines", fr = "Tyroliennes" }
-help = { en = "Hang from the ziplines.", fr = "Se suspendre aux tyroliennes." }
+label = { en = "Ziplines", fr = "Tyroliennes", pt = "Tirolesas" }
+help = { en = "Hang from the ziplines.", fr = "Se suspendre aux tyroliennes.", pt = "Pendurar-se nas tirolesas." }
 
 [[modules.settings]]
 key = "climbing"
 kind = { Bool = true }
 rule = "climbing"
-label = { en = "Ice axes", fr = "Piolets" }
-help = { en = "Climb any wall with the ice axes.", fr = "Grimper aux murs avec les piolets." }
+label = { en = "Ice axes", fr = "Piolets", pt = "Picaretas de gelo" }
+help = { en = "Climb any wall with the ice axes.", fr = "Grimper aux murs avec les piolets.", pt = "Escalar qualquer parede com as picaretas de gelo." }
 
 [[modules.settings]]
 key = "bouncing"
 kind = { Bool = true }
 rule = "bouncing"
-label = { en = "Bounce mushrooms", fr = "Champignons rebondissants" }
-help = { en = "Bounce mushrooms throw players up.", fr = "Les champignons rebondissants projettent les joueurs." }
+label = { en = "Bounce mushrooms", fr = "Champignons rebondissants", pt = "Cogumelos elásticos" }
+help = { en = "Bounce mushrooms throw players up.", fr = "Les champignons rebondissants projettent les joueurs.", pt = "Cogumelos elásticos arremessam jogadores para cima." }
 
 [[modules.settings]]
 key = "rift_pearls"
 kind = { Bool = true }
 rule = "rift_pearls"
-label = { en = "Rift pearls", fr = "Perles de faille" }
-help = { en = "Throw the rift pearls.", fr = "Lancer les perles de faille." }
+label = { en = "Rift pearls", fr = "Perles de faille", pt = "Pérolas de fenda" }
+help = { en = "Throw the rift pearls.", fr = "Lancer les perles de faille.", pt = "Lançar as pérolas de fenda." }
 
 [[modules.settings]]
 key = "rift_pearl_damage"
 kind = { Range = { min = 0, max = 20, step = 1, default = 5 } }
 rule = "rift_pearl_damage"
-label = { en = "Rift pearl damage", fr = "Dégâts des perles de faille" }
-help = { en = "Health a pearl takes from its thrower.", fr = "Santé qu'une perle retire à son lanceur." }
+label = { en = "Rift pearl damage", fr = "Dégâts des perles de faille", pt = "Dano da pérola de fenda" }
+help = { en = "Health a pearl takes from its thrower.", fr = "Santé qu'une perle retire à son lanceur.", pt = "Vida que uma pérola tira de quem a lança." }
 
 [[modules.settings]]
 key = "rift_pearl_cooldown"
 kind = { Range = { min = 0, max = 200, step = 5, default = 20 } }
 rule = "rift_pearl_cooldown"
-label = { en = "Rift pearl cooldown", fr = "Délai des perles de faille" }
-help = { en = "Ticks between two pearls.", fr = "Ticks entre deux perles." }
+label = { en = "Rift pearl cooldown", fr = "Délai des perles de faille", pt = "Recarga da pérola de fenda" }
+help = { en = "Ticks between two pearls.", fr = "Ticks entre deux perles.", pt = "Ticks entre duas pérolas." }
 
 [[modules]]
 id = "rustcraft:combat"
-name = { en = "Crossing Blades", fr = "Croiser le fer" }
-summary = { en = "The fencing combat: held blows, guard, posture and lunges.", fr = "Le combat d'escrime : coups tenus, garde, posture et fentes." }
+name = { en = "Crossing Blades", fr = "Croiser le fer", pt = "Cruzar lâminas" }
+summary = { en = "The fencing combat: held blows, guard, posture and lunges.", fr = "Le combat d'escrime : coups tenus, garde, posture et fentes.", pt = "Combate de esgrima: golpes carregados, guarda, postura e estocadas." }
 files = []
 features = ["fencing"]
 requires = []
@@ -359,13 +359,13 @@ extra_hud_gauges = 1
 key = "combat"
 kind = { Enum = { options = ["classic", "crossed"], default = "crossed" } }
 rule = "combat"
-label = { en = "Combat style", fr = "Style de combat" }
-help = { en = "Crossing blades, or the classic blows.", fr = "Croiser le fer, ou les coups classiques." }
+label = { en = "Combat style", fr = "Style de combat", pt = "Estilo de combate" }
+help = { en = "Crossing blades, or the classic blows.", fr = "Croiser le fer, ou les coups classiques.", pt = "Cruzar lâminas ou golpes clássicos." }
 
 [[modules]]
 id = "rustcraft:engineering"
-name = { en = "Engineering", fr = "Ingénierie" }
-summary = { en = "The signal, logistics, rails, minecarts and TNT.", fr = "Le signal, la logistique, les rails, les wagonnets et la TNT." }
+name = { en = "Engineering", fr = "Ingénierie", pt = "Engenharia" }
+summary = { en = "The signal, logistics, rails, minecarts and TNT.", fr = "Le signal, la logistique, les rails, les wagonnets et la TNT.", pt = "Sinais, logística, trilhos, carrinhos e TNT." }
 files = ["signal.ron", "logistics.ron", "rails.ron", "tnt.ron"]
 features = ["signal", "logistics", "rails", "explosives"]
 requires = []
@@ -378,13 +378,13 @@ extra_hud_gauges = 0
 key = "blast_breaking"
 kind = { Bool = true }
 rule = "blast_breaking"
-label = { en = "Blasts break blocks", fr = "Les explosions cassent" }
-help = { en = "A blast breaks the blocks around it.", fr = "Une explosion casse les blocs autour." }
+label = { en = "Blasts break blocks", fr = "Les explosions cassent", pt = "Explosões quebram blocos" }
+help = { en = "A blast breaks the blocks around it.", fr = "Une explosion casse les blocs autour.", pt = "Uma explosão quebra os blocos ao redor." }
 
 [[modules]]
 id = "rustcraft:enchanting"
-name = { en = "Enchanting", fr = "Enchantement" }
-summary = { en = "The engraving table and the scrolls of the rare enchantments.", fr = "La table de gravure et les parchemins des enchantements rares." }
+name = { en = "Enchanting", fr = "Enchantement", pt = "Encantamento" }
+summary = { en = "The engraving table and the scrolls of the rare enchantments.", fr = "La table de gravure et les parchemins des enchantements rares.", pt = "A mesa de gravação e os pergaminhos dos encantamentos raros." }
 files = ["enchanting.ron"]
 features = ["enchanting"]
 requires = []
@@ -396,8 +396,8 @@ extra_hud_gauges = 0
 
 [[modules]]
 id = "rustcraft:villages"
-name = { en = "Villages", fr = "Villages" }
-summary = { en = "Living villages: professions, trades and order boards.", fr = "Des villages vivants : métiers, échanges et tableaux de commandes." }
+name = { en = "Villages", fr = "Villages", pt = "Vilas" }
+summary = { en = "Living villages: professions, trades and order boards.", fr = "Des villages vivants : métiers, échanges et tableaux de commandes.", pt = "Vilas vivas: profissões, trocas e quadros de encomendas." }
 files = ["villages.ron"]
 features = ["villages", "trades"]
 requires = []
@@ -409,8 +409,8 @@ extra_hud_gauges = 0
 
 [[modules]]
 id = "rustcraft:bosses"
-name = { en = "Bosses", fr = "Boss" }
-summary = { en = "The guardians, the Ember Mother and the emberforged gear.", fr = "Les gardiens, la Mère des braises et l'équipement forgé-braise." }
+name = { en = "Bosses", fr = "Boss", pt = "Chefes" }
+summary = { en = "The guardians, the Ember Mother and the emberforged gear.", fr = "Les gardiens, la Mère des braises et l'équipement forgé-braise.", pt = "Os guardiões, a Mãe das Brasas e o equipamento forjado em brasa." }
 files = ["guardians.ron", "emberforged.ron"]
 features = ["guardians", "ember_mother"]
 requires = []
@@ -422,8 +422,8 @@ extra_hud_gauges = 1
 
 [[modules]]
 id = "rustcraft:portals"
-name = { en = "Portals", fr = "Portails" }
-summary = { en = "The portal gun and its portals.", fr = "Le pistolet à portails et ses portails." }
+name = { en = "Portals", fr = "Portails", pt = "Portais" }
+summary = { en = "The portal gun and its portals.", fr = "Le pistolet à portails et ses portails.", pt = "A arma de portais e seus portais." }
 files = []
 features = ["portals"]
 requires = []
@@ -436,13 +436,13 @@ extra_hud_gauges = 0
 key = "portal_gun_reach"
 kind = { Range = { min = 0, max = 16384, step = 128, default = 0 } }
 rule = "portal_gun_reach"
-label = { en = "Portal gun reach", fr = "Portée du pistolet à portails" }
-help = { en = "How far its far shots reach, in blocks: 0 for no limit, 128 for near shots only.", fr = "Jusqu'où portent ses tirs lointains, en blocs : 0 sans limite, 128 pour les tirs proches seuls." }
+label = { en = "Portal gun reach", fr = "Portée du pistolet à portails", pt = "Alcance da arma de portais" }
+help = { en = "How far its far shots reach, in blocks: 0 for no limit, 128 for near shots only.", fr = "Jusqu'où portent ses tirs lointains, en blocs : 0 sans limite, 128 pour les tirs proches seuls.", pt = "Até onde alcançam os disparos longos, em blocos: 0 para sem limite, 128 apenas para disparos curtos." }
 
 [[modules]]
 id = "rustcraft:gravity"
-name = { en = "Gravity", fr = "Gravité" }
-summary = { en = "Gravity crystals and walking on walls.", fr = "Les cristaux de gravité et la marche sur les murs." }
+name = { en = "Gravity", fr = "Gravité", pt = "Gravidade" }
+summary = { en = "Gravity crystals and walking on walls.", fr = "Les cristaux de gravité et la marche sur les murs.", pt = "Cristais de gravidade e caminhada em paredes." }
 files = []
 features = ["gravity_crystals", "gravity_zones"]
 requires = []
@@ -454,8 +454,8 @@ extra_hud_gauges = 0
 
 [[modules]]
 id = "rustcraft:minigames"
-name = { en = "Mini-games", fr = "Mini-jeux" }
-summary = { en = "The wares of the mini-games of the network.", fr = "Les marchandises des mini-jeux du réseau." }
+name = { en = "Mini-games", fr = "Mini-jeux", pt = "Minijogos" }
+summary = { en = "The wares of the mini-games of the network.", fr = "Les marchandises des mini-jeux du réseau.", pt = "Os itens dos minijogos da rede." }
 files = ["minigames.ron"]
 features = ["minigame_items"]
 requires = []
@@ -467,8 +467,8 @@ extra_hud_gauges = 0
 
 [[modules]]
 id = "rustcraft:disasters"
-name = { en = "Natural disasters", fr = "Catastrophes naturelles" }
-summary = { en = "Tornadoes, eruptions and tsunamis an operator unleashes with /disaster.", fr = "Tornades, éruptions et raz-de-marée qu'un opérateur déchaîne avec /disaster." }
+name = { en = "Natural disasters", fr = "Catastrophes naturelles", pt = "Desastres naturais" }
+summary = { en = "Tornadoes, eruptions and tsunamis an operator unleashes with /disaster.", fr = "Tornades, éruptions et raz-de-marée qu'un opérateur déchaîne avec /disaster.", pt = "Tornados, erupções e tsunamis que um operador desencadeia com /disaster." }
 files = []
 features = ["disasters"]
 requires = []
@@ -480,8 +480,8 @@ extra_hud_gauges = 0
 
 [[modules]]
 id = "rustcraft:electricity"
-name = { en = "Electricity", fr = "Électricité" }
-summary = { en = "Generators, batteries, cables, overhead lines and the machines they run.", fr = "Génératrices, batteries, câbles, lignes aériennes et les machines qu'ils font tourner." }
+name = { en = "Electricity", fr = "Électricité", pt = "Eletricidade" }
+summary = { en = "Generators, batteries, cables, overhead lines and the machines they run.", fr = "Génératrices, batteries, câbles, lignes aériennes et les machines qu'ils font tourner.", pt = "Geradores, baterias, cabos, linhas aéreas e as máquinas que alimentam." }
 files = ["electricity.ron"]
 features = ["electricity"]
 requires = ["rustcraft:engineering"]
@@ -494,13 +494,13 @@ extra_hud_gauges = 0
 key = "drilling"
 kind = { Bool = true }
 rule = "drilling"
-label = { en = "Drills dig", fr = "Les foreuses creusent" }
-help = { en = "The drills dig the ground under them.", fr = "Les foreuses creusent le sol sous elles." }
+label = { en = "Drills dig", fr = "Les foreuses creusent", pt = "Brocas escavam" }
+help = { en = "The drills dig the ground under them.", fr = "Les foreuses creusent le sol sous elles.", pt = "As brocas escavam o solo abaixo delas." }
 
 [[modules]]
 id = "rustcraft:space_living"
-name = { en = "Living in space", fr = "Vivre dans l'espace" }
-summary = { en = "The air that thins up in the sky, the space suit and its bottle of air, sealed rooms, air generators and pumps, and the respawn beacon.", fr = "L'air qui se raréfie dans le ciel, la combinaison spatiale et sa bouteille d'air, les pièces étanches, les générateurs et pompes à air, et la balise de réapparition." }
+name = { en = "Living in space", fr = "Vivre dans l'espace", pt = "Viver no espaço" }
+summary = { en = "The air that thins up in the sky, the space suit and its bottle of air, sealed rooms, air generators and pumps, and the respawn beacon.", fr = "L'air qui se raréfie dans le ciel, la combinaison spatiale et sa bouteille d'air, les pièces étanches, les générateurs et pompes à air, et la balise de réapparition.", pt = "O ar que se rarefaz no céu, o traje espacial e seu cilindro de ar, salas vedadas, geradores e bombas de ar e o farol de renascimento." }
 files = ["space_living.ron"]
 features = ["vacuum", "sealed_rooms"]
 requires = []
@@ -513,13 +513,13 @@ extra_hud_gauges = 1
 key = "vacuum"
 kind = { Bool = true }
 rule = "vacuum"
-label = { en = "Vacuum", fr = "Vide" }
-help = { en = "Nobody breathes the open air high up in the sky.", fr = "Personne ne respire l'air libre haut dans le ciel." }
+label = { en = "Vacuum", fr = "Vide", pt = "Vácuo" }
+help = { en = "Nobody breathes the open air high up in the sky.", fr = "Personne ne respire l'air libre haut dans le ciel.", pt = "Ninguém respira ao ar livre no alto do céu." }
 
 [[modules]]
 id = "rustcraft:space_ships"
-name = { en = "Spaceflight", fr = "Vol spatial" }
-summary = { en = "Rockets: nozzles burning ergol, tanks, the still, the cockpit, the magnetic landing gear and the parachute.", fr = "Les fusées : tuyères brûlant l'ergol, réservoirs, distillateur, cockpit, train magnétique et parachute." }
+name = { en = "Spaceflight", fr = "Vol spatial", pt = "Voo espacial" }
+summary = { en = "Rockets: nozzles burning ergol, tanks, the still, the cockpit, the magnetic landing gear and the parachute.", fr = "Les fusées : tuyères brûlant l'ergol, réservoirs, distillateur, cockpit, train magnétique et parachute.", pt = "Foguetes: bocais queimando ergol, tanques, destilador, cabine, trem de pouso magnético e paraquedas." }
 files = ["space_ships.ron"]
 features = ["rockets"]
 requires = []

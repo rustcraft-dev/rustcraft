@@ -3,8 +3,8 @@
 schema = 1
 id = "chambers"
 version = "1.0.0"
-name = { en = "The Chambers", fr = "Les Chambres" }
-summary = { en = "Race through five test chambers with a portal gun.", fr = "Traversez cinq chambres de test au pistolet à portails." }
+name = { en = "The Chambers", fr = "Les Chambres", pt = "As Câmaras" }
+summary = { en = "Race through five test chambers with a portal gun.", fr = "Traversez cinq chambres de test au pistolet à portails.", pt = "Corra por cinco câmaras de teste com uma arma de portais." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

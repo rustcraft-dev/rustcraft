@@ -3,8 +3,8 @@
 schema = 1
 id = "skyway"
 version = "1.0.0"
-name = { en = "The Skyway", fr = "La Haute Voie" }
-summary = { en = "A course that asks for every move of the mobility.", fr = "Un parcours qui demande chaque mouvement de la mobilité." }
+name = { en = "The Skyway", fr = "La Haute Voie", pt = "O Skyway" }
+summary = { en = "A course that asks for every move of the mobility.", fr = "Un parcours qui demande chaque mouvement de la mobilité.", pt = "Um percurso que exige cada movimento de mobilidade." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

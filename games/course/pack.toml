@@ -3,8 +3,8 @@
 schema = 1
 id = "course"
 version = "1.0.0"
-name = { en = "The Maze", fr = "Le Dédale" }
-summary = { en = "Race through the maze.", fr = "Courez à travers le dédale." }
+name = { en = "The Maze", fr = "Le Dédale", pt = "O Labirinto" }
+summary = { en = "Race through the maze.", fr = "Courez à travers le dédale.", pt = "Corra pelo labirinto." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

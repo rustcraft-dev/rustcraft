@@ -3,8 +3,8 @@
 schema = 1
 id = "descent"
 version = "1.0.0"
-name = { en = "The Descent", fr = "La Descente" }
-summary = { en = "Go down five levels of the Abyss together.", fr = "Descendez ensemble cinq niveaux de l'Abysse." }
+name = { en = "The Descent", fr = "La Descente", pt = "A Descida" }
+summary = { en = "Go down five levels of the Abyss together.", fr = "Descendez ensemble cinq niveaux de l'Abysse.", pt = "Desçam juntos cinco níveis do Abismo." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

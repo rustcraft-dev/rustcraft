@@ -3,8 +3,8 @@
 schema = 1
 id = "pass"
 version = "1.0.0"
-name = { en = "The Pass", fr = "Le Col" }
-summary = { en = "Build across the corridor and score at the goals.", fr = "Construisez à travers le couloir et marquez aux buts." }
+name = { en = "The Pass", fr = "Le Col", pt = "O Passe" }
+summary = { en = "Build across the corridor and score at the goals.", fr = "Construisez à travers le couloir et marquez aux buts.", pt = "Construa pelo corredor e marque nos gols." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

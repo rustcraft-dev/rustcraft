@@ -3,8 +3,8 @@
 schema = 1
 id = "arena"
 version = "1.0.0"
-name = { en = "The Cage", fr = "La Cage" }
-summary = { en = "Capture the centre of the cage, kit against kit.", fr = "Capturez le centre de la cage, kit contre kit." }
+name = { en = "The Cage", fr = "La Cage", pt = "A Gaiola" }
+summary = { en = "Capture the centre of the cage, kit against kit.", fr = "Capturez le centre de la cage, kit contre kit.", pt = "Capture o centro da gaiola, kit contra kit." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

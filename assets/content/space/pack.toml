@@ -3,8 +3,8 @@
 schema = 1
 id = "space"
 version = "2.0.0"
-name = { en = "Space", fr = "L'Espace" }
-summary = { en = "The sky over the world: the Vault where weight fades, the moon and two planets on their orbits, and a ring of asteroids.", fr = "Le ciel au-dessus du monde : la Voûte où le poids s'efface, la lune et deux planètes sur leurs orbites, et un anneau d'astéroïdes." }
+name = { en = "Space", fr = "L'Espace", pt = "Espaço" }
+summary = { en = "The sky over the world: the Vault where weight fades, the moon and two planets on their orbits, and a ring of asteroids.", fr = "Le ciel au-dessus du monde : la Voûte où le poids s'efface, la lune et deux planètes sur leurs orbites, et un anneau d'astéroïdes.", pt = "O céu acima do mundo: a Abóbada onde o peso desaparece, a lua e dois planetas em suas órbitas e um anel de asteroides." }
 category = "ContentPack"
 modapi = ">=0.3"
 default_enabled = true

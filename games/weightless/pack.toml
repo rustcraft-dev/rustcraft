@@ -3,8 +3,8 @@
 schema = 1
 id = "weightless"
 version = "1.0.0"
-name = { en = "The Room Without Up", fr = "La Salle sans haut" }
-summary = { en = "A weightless room: jetpack, magnetic boots and bows, two teams.", fr = "Une salle en apesanteur : jetpack, bottes magnétiques et arcs, deux équipes." }
+name = { en = "The Room Without Up", fr = "La Salle sans haut", pt = "A Sala sem Cima" }
+summary = { en = "A weightless room: jetpack, magnetic boots and bows, two teams.", fr = "Une salle en apesanteur : jetpack, bottes magnétiques et arcs, deux équipes.", pt = "Uma sala sem gravidade: mochila a jato, botas magnéticas e arcos, duas equipes." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

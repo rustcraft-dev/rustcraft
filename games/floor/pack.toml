@@ -3,8 +3,8 @@
 schema = 1
 id = "floor"
 version = "1.0.0"
-name = { en = "Collapse", fr = "Effondrement" }
-summary = { en = "Stay on the floor while it falls apart.", fr = "Restez sur le sol pendant qu'il s'effondre." }
+name = { en = "Collapse", fr = "Effondrement", pt = "Colapso" }
+summary = { en = "Stay on the floor while it falls apart.", fr = "Restez sur le sol pendant qu'il s'effondre.", pt = "Fique no chão enquanto ele desaba." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

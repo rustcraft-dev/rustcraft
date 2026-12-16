@@ -3,8 +3,8 @@
 schema = 1
 id = "bombercraft"
 version = "1.0.0"
-name = { en = "Bombercraft", fr = "Sapeurs" }
-summary = { en = "Drop bombs that blow up in a cross, clear the crates, be the last sapper standing.", fr = "Posez des bombes qui explosent en croix, faites sauter les caisses, restez le dernier sapeur debout." }
+name = { en = "Bombercraft", fr = "Sapeurs", pt = "Bombercraft" }
+summary = { en = "Drop bombs that blow up in a cross, clear the crates, be the last sapper standing.", fr = "Posez des bombes qui explosent en croix, faites sauter les caisses, restez le dernier sapeur debout.", pt = "Coloque bombas que explodem em cruz, limpe os caixotes e seja o último sobrevivente." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

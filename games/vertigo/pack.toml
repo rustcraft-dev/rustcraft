@@ -3,8 +3,8 @@
 schema = 1
 id = "vertigo"
 version = "1.0.0"
-name = { en = "Vertigo", fr = "Vertige" }
-summary = { en = "Shard hunt in a cube whose six faces are floors: chain the shards from face to face.", fr = "Chasse aux éclats dans un cube dont les six faces sont des sols : enchaînez les éclats de face en face." }
+name = { en = "Vertigo", fr = "Vertige", pt = "Vertigo" }
+summary = { en = "Shard hunt in a cube whose six faces are floors: chain the shards from face to face.", fr = "Chasse aux éclats dans un cube dont les six faces sont des sols : enchaînez les éclats de face en face.", pt = "Caça aos fragmentos em um cubo cujas seis faces são pisos: encadeie os fragmentos de face em face." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

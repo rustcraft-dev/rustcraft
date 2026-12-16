@@ -3,8 +3,8 @@
 schema = 1
 id = "skyblock"
 version = "1.0.0"
-name = { en = "Skyblock", fr = "Skyblock" }
-summary = { en = "Grow your island in the sky, the highest level wins.", fr = "Faites grandir votre île dans le ciel, le plus haut niveau gagne." }
+name = { en = "Skyblock", fr = "Skyblock", pt = "Skyblock" }
+summary = { en = "Grow your island in the sky, the highest level wins.", fr = "Faites grandir votre île dans le ciel, le plus haut niveau gagne.", pt = "Expanda sua ilha no céu; o nível mais alto vence." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

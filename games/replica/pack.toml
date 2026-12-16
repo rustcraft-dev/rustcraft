@@ -3,8 +3,8 @@
 schema = 1
 id = "replica"
 version = "1.0.0"
-name = { en = "Replica", fr = "Réplique" }
-summary = { en = "Build the model again, fastest wins.", fr = "Reconstruisez le modèle, le plus rapide gagne." }
+name = { en = "Replica", fr = "Réplique", pt = "Réplica" }
+summary = { en = "Build the model again, fastest wins.", fr = "Reconstruisez le modèle, le plus rapide gagne.", pt = "Reconstrua o modelo; quem terminar mais rápido vence." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

@@ -3,8 +3,8 @@
 schema = 1
 id = "bedwars"
 version = "1.0.0"
-name = { en = "Bed Wars", fr = "Bed Wars" }
-summary = { en = "Defend your bed, buy at the shop, break the others'.", fr = "Défendez votre lit, achetez à la boutique, cassez ceux des autres." }
+name = { en = "Bed Wars", fr = "Bed Wars", pt = "Bedwars" }
+summary = { en = "Defend your bed, buy at the shop, break the others'.", fr = "Défendez votre lit, achetez à la boutique, cassez ceux des autres.", pt = "Defenda sua cama, compre na loja e quebre as dos outros." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

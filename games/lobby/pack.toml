@@ -3,8 +3,8 @@
 schema = 1
 id = "lobby"
 version = "1.0.0"
-name = { en = "The Lobby", fr = "Le Hall" }
-summary = { en = "The archipelago of Le Brasier and its portals to the games.", fr = "L'archipel du Brasier et ses portails vers les jeux." }
+name = { en = "The Lobby", fr = "Le Hall", pt = "O Saguão" }
+summary = { en = "The archipelago of Le Brasier and its portals to the games.", fr = "L'archipel du Brasier et ses portails vers les jeux.", pt = "O arquipélago de O Braseiro e seus portais para os jogos." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

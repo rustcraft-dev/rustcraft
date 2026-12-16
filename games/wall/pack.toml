@@ -3,8 +3,8 @@
 schema = 1
 id = "wall"
 version = "1.0.0"
-name = { en = "The Wall", fr = "Le Mur" }
-summary = { en = "Fit through the holes of the walls that come.", fr = "Passez par les trous des murs qui arrivent." }
+name = { en = "The Wall", fr = "Le Mur", pt = "O Muro" }
+summary = { en = "Fit through the holes of the walls that come.", fr = "Passez par les trous des murs qui arrivent.", pt = "Passe pelos buracos dos muros que se aproximam." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

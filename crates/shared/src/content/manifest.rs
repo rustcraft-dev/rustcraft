@@ -81,6 +81,9 @@ pub struct LocalizedText {
     /// The English text stands in when it is left out or empty.
     #[serde(default)]
     pub fr: String,
+    /// The English text stands in when it is left out or empty.
+    #[serde(default)]
+    pub pt: String,
 }
 
 impl LocalizedText {
@@ -89,14 +92,16 @@ impl LocalizedText {
         Self {
             en: text.to_string(),
             fr: text.to_string(),
+            pt: text.to_string(),
         }
     }
 
-    /// The text in `lang` (`"en"`, `"fr"`), the English one for another language or an empty
-    /// translation.
+    /// The text in `lang` (`"en"`, `"fr"`, `"pt"`), the English one for another language or an
+    /// empty translation.
     pub fn get(&self, lang: &str) -> &str {
         match lang {
             "fr" if !self.fr.is_empty() => &self.fr,
+            "pt" if !self.pt.is_empty() => &self.pt,
             _ => &self.en,
         }
     }

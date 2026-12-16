@@ -3,8 +3,8 @@
 schema = 1
 id = "redline"
 version = "1.0.0"
-name = { en = "The Red Line", fr = "La Ligne Rouge" }
-summary = { en = "Strike every target to open the line, and never slow down.", fr = "Abattez chaque cible pour ouvrir la ligne, sans jamais ralentir." }
+name = { en = "The Red Line", fr = "La Ligne Rouge", pt = "A Linha Vermelha" }
+summary = { en = "Strike every target to open the line, and never slow down.", fr = "Abattez chaque cible pour ouvrir la ligne, sans jamais ralentir.", pt = "Acerte cada alvo para abrir a linha e nunca desacelere." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

@@ -3,8 +3,8 @@
 schema = 1
 id = "pit"
 version = "1.0.0"
-name = { en = "The Pit", fr = "La Fosse" }
-summary = { en = "Dive down a shaft of glass: slam through it, chain the combo, outrun the embers.", fr = "Plongez dans un puits de verre : pulvérisez-le, enchaînez le combo, fuyez la braise." }
+name = { en = "The Pit", fr = "La Fosse", pt = "O Poço" }
+summary = { en = "Dive down a shaft of glass: slam through it, chain the combo, outrun the embers.", fr = "Plongez dans un puits de verre : pulvérisez-le, enchaînez le combo, fuyez la braise.", pt = "Mergulhe em um poço de vidro: esmague tudo, encadeie o combo e fuja das brasas." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

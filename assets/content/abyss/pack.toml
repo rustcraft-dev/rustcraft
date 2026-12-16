@@ -3,8 +3,8 @@
 schema = 1
 id = "abyss"
 version = "1.0.0"
-name = { en = "The Abyss", fr = "L'Abysse" }
-summary = { en = "A shaft 400 blocks across: the Rim, the Green Deep, the Veil and their creatures.", fr = "Un puits de 400 blocs de large : le Rebord, les Profondeurs vertes, le Voile et leurs créatures." }
+name = { en = "The Abyss", fr = "L'Abysse", pt = "O Abismo" }
+summary = { en = "A shaft 400 blocks across: the Rim, the Green Deep, the Veil and their creatures.", fr = "Un puits de 400 blocs de large : le Rebord, les Profondeurs vertes, le Voile et leurs créatures.", pt = "Um poço de 400 blocos de largura: a Borda, as Profundezas Verdes, o Véu e suas criaturas." }
 category = "ContentPack"
 modapi = ">=0.3"
 default_enabled = true

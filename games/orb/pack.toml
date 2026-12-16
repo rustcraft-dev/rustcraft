@@ -3,8 +3,8 @@
 schema = 1
 id = "orb"
 version = "1.0.0"
-name = { en = "The Orb", fr = "L'Orbe" }
-summary = { en = "Spell football: push the orb of ether into the other goal.", fr = "Football de sorts : poussez l'orbe d'éther dans le but adverse." }
+name = { en = "The Orb", fr = "L'Orbe", pt = "O Orbe" }
+summary = { en = "Spell football: push the orb of ether into the other goal.", fr = "Football de sorts : poussez l'orbe d'éther dans le but adverse.", pt = "Futebol de feitiços: empurre o orbe de éter até o gol adversário." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

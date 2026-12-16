@@ -5,8 +5,8 @@
 //! `module: rustcraft:magic`, before its title: read apart (`Guide::module`) and left out of the
 //! text, so that a world without the module does not list the guide.
 
-/// The guides, in the order of the wiki: `<slug>.en.md` and `<slug>.fr.md` (empty while it has
-/// no French text) in `codex/guides/` of the data folder.
+/// The guides, in the order of the wiki: `<slug>.en.md`, `<slug>.fr.md` and `<slug>.pt.md` (empty
+/// while it has no translation) in `codex/guides/` of the data folder.
 pub const SLUGS: &[&str] = &[
     "first-day",
     "controls",
@@ -53,6 +53,8 @@ pub struct Guide {
     pub en: &'static str,
     /// Empty while it has no French text.
     pub fr: &'static str,
+    /// Empty while it has no Portuguese text.
+    pub pt: &'static str,
     /// The module or the pack it belongs to (`shared::features::ids`), from its first line
     /// `module: <id>`; `None` for a guide of the whole game.
     pub module: Option<String>,
@@ -84,11 +86,13 @@ pub fn all() -> &'static [Guide] {
             .map(|&slug| {
                 let (en_module, en) = split_module(read(slug, "en"));
                 let (fr_module, fr) = split_module(read(slug, "fr"));
+                let (pt_module, pt) = split_module(read(slug, "pt"));
                 Guide {
                     slug,
                     en,
                     fr,
-                    module: en_module.or(fr_module).map(str::to_string),
+                    pt,
+                    module: en_module.or(fr_module).or(pt_module).map(str::to_string),
                 }
             })
             .collect()
@@ -161,11 +165,16 @@ pub fn pack_guides(content_dir: &std::path::Path) -> Vec<Guide> {
                 continue;
             }
             let (fr_module, fr) = split_module(read("fr"));
-            let module = en_module.or(fr_module).unwrap_or(pack.manifest.id.as_str());
+            let (pt_module, pt) = split_module(read("pt"));
+            let module = en_module
+                .or(fr_module)
+                .or(pt_module)
+                .unwrap_or(pack.manifest.id.as_str());
             guides.push(Guide {
                 slug: slug.leak(),
                 en,
                 fr,
+                pt,
                 module: Some(module.to_string()),
             });
         }
@@ -173,13 +182,13 @@ pub fn pack_guides(content_dir: &std::path::Path) -> Vec<Guide> {
     guides
 }
 
-/// The text of the guide `slug` in `language` (`en`, `fr`), English when it has none in it.
+/// The text of the guide `slug` in `language` (`en`, `fr`, `pt`), English when it has none in it.
 pub fn source(slug: &str, language: &str) -> Option<&'static str> {
-    let &(_, en, fr) = guides().iter().find(|(s, ..)| *s == slug)?;
-    Some(if language == "fr" && !fr.trim().is_empty() {
-        fr
-    } else {
-        en
+    let guide = all().iter().find(|g| g.slug == slug)?;
+    Some(match language {
+        "fr" if !guide.fr.trim().is_empty() => guide.fr,
+        "pt" if !guide.pt.trim().is_empty() => guide.pt,
+        _ => guide.en,
     })
 }
 
@@ -217,6 +226,7 @@ mod tests {
         for guide in all() {
             assert!(!guide.en.starts_with("module:"), "{}", guide.slug);
             assert!(!guide.fr.starts_with("module:"), "{}", guide.slug);
+            assert!(!guide.pt.starts_with("module:"), "{}", guide.slug);
         }
     }
 
@@ -224,10 +234,11 @@ mod tests {
     /// worked out; every file of the folder is a guide.
     #[test]
     fn every_guide_reads_and_works_out_its_tables() {
-        for &(slug, en, fr) in guides() {
-            for (language, text) in [("en", en), ("fr", fr)] {
+        for guide in all() {
+            let slug = guide.slug;
+            for (language, text) in [("en", guide.en), ("fr", guide.fr), ("pt", guide.pt)] {
                 if text.trim().is_empty() {
-                    assert_eq!(language, "fr", "{slug} has no English text");
+                    assert_ne!(language, "en", "{slug} has no English text");
                     continue;
                 }
                 let blocks = parse(text).unwrap_or_else(|e| panic!("{slug}.{language}: {e}"));
