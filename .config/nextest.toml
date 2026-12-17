@@ -105,7 +105,6 @@ test(=e2e::party::the_group_panel_shows_at_the_top_left_of_the_lobby) |
 test(=e2e::telemetry::on_a_stay_in_a_world_goes_to_the_hub_in_batches) |
 test(=e2e::waiting_room::the_waiting_room_shows_and_the_votes_of_both_players_start_the_round) |
 test(=e2e::round_ceremony::the_round_opens_with_its_card_ends_with_its_results_and_plays_again) |
-test(=e2e::game_night::the_standings_of_a_game_night_show_its_vote_then_its_podium) |
 test(=e2e::staging::the_camera_turns_about_the_arena_in_the_intro_and_about_the_winner_before_the_results) |
 test(=e2e::boss_bar::the_bar_of_the_boss_of_a_mod_shows_its_title_and_its_health) |
 test(=e2e::bench_worlds::the_bench_lists_the_network_and_the_content_packs_apart) |
