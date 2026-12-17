@@ -1,10 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import PageHead from '@rustcraft/ui/PageHead.svelte';
-	import { PLAY, REPO, WIKI } from '@rustcraft/ui/links.ts';
+	import { PLAY, REPO, SITE, WIKI } from '@rustcraft/ui/links.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	const listed = (words: string[]) =>
+		words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}` : (words[0] ?? '');
 
 	type Os = 'windows' | 'linux' | 'android' | 'mac' | 'ios' | 'other';
 	type Way = 'windows' | 'linux' | 'mac' | 'android' | 'ios' | 'browser';
@@ -53,6 +56,22 @@
 	title="Get rustcraft"
 	description="The launcher for Windows, Linux and macOS installs the game and keeps it up to date. The browser needs nothing installed, Android has an APK, and iPhones and iPads have an app you sign yourself."
 	image="/game/shots/village.jpg"
+	seo={{
+		title: `Download rustcraft for ${listed(data.platforms)}, free`,
+		image: '/game/shots/village.jpg',
+		imageWidth: 1920,
+		imageHeight: 1080,
+		imageAlt: 'A village of rustcraft',
+		jsonLd: [
+			{
+				'@type': 'BreadcrumbList',
+				itemListElement: [
+					{ '@type': 'ListItem', position: 1, name: 'rustcraft', item: `${SITE}/` },
+					{ '@type': 'ListItem', position: 2, name: 'Download', item: `${SITE}/download/` }
+				]
+			}
+		]
+	}}
 >
 	{#if data.release}
 		<span class="tag gold">Latest version {data.release.version}{data.release.when ? `, ${data.release.when}` : ''}</span>

@@ -13,11 +13,11 @@
 </script>
 
 {#if data.kind === 'doc'}
-	<Page title={data.title} description={data.description} kicker="Player guide">
+	<Page title={data.title} seo="{data.title}: rustcraft guide" description={data.description} kicker="Player guide">
 		<Markdown html={data.html} />
 	</Page>
 {:else}
-	<Page title={data.title} description={data.description}>
+	<Page title={data.title} seo="{data.title}: rustcraft guide" description={data.description}>
 		{#snippet icon()}{#if data.icon}<Slot id={data.icon} big link={false} />{/if}{/snippet}
 		<Blocks blocks={data.blocks as Block[]}>
 			{#snippet extra(b)}

@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { PLAY } from '@rustcraft/ui/links.ts';
+	import Seo from '@rustcraft/ui/Seo.svelte';
+	import { PLAY, SITE } from '@rustcraft/ui/links.ts';
 	import Panorama from '#lib/components/Panorama.svelte';
 	import { colourOf, guideOf } from '#lib/network.ts';
 	import type { PageProps } from './$types';
@@ -9,16 +10,29 @@
 	const game = $derived(data.game);
 	const colour = $derived(colourOf(game.id, data.index));
 	const guide = $derived(guideOf(game.id));
-	const full = $derived(`${game.name} – rustcraft`);
+	const full = $derived(`${game.name}, free to play online – rustcraft`);
+	// The game's line after a colon: its first letter small, unless the word is a name (`TNT`)
+	const after = (line: string) => (/^[A-Z][a-z]/.test(line) ? line[0].toLowerCase() + line.slice(1) : line);
+	const description = $derived(`Play ${game.name} for free on the rustcraft official server: ${after(game.summary)}`);
+	const structured = $derived([
+		{
+			'@type': 'BreadcrumbList',
+			itemListElement: [
+				{ '@type': 'ListItem', position: 1, name: 'rustcraft', item: `${SITE}/` },
+				{ '@type': 'ListItem', position: 2, name: 'The game', item: `${SITE}/game/` },
+				{ '@type': 'ListItem', position: 3, name: game.name, item: `${SITE}/game/${game.id}/` }
+			]
+		}
+	]);
 </script>
 
-<svelte:head>
-	<title>{full}</title>
-	<meta name="description" content={game.summary} />
-	<meta property="og:title" content={full} />
-	<meta property="og:description" content={game.summary} />
-	<meta property="og:site_name" content="rustcraft" />
-</svelte:head>
+<Seo
+	title={full}
+	{description}
+	image="/og/game/{game.id}.png"
+	imageAlt="{game.name}, a mini-game of the rustcraft official server"
+	jsonLd={structured}
+/>
 
 <section class="hero" style:--colour={colour}>
 	<Panorama place="lobby" seconds={240} />

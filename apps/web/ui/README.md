@@ -28,7 +28,13 @@ The fonts are served from `assets/fonts/`, declared by `tokens.css`: no site bri
   pages; the links to the other sites are always full addresses. A site's layout passes
   `current` (a `NavKey`; the site's own reads it from the path with `navKeyOf`).
 - `PageHead.svelte`: the head of a page (its `<title>`, description and title band, over a
-  picture of the game if given).
+  picture of the game if given), its tags through `Seo.svelte`.
+- `Seo.svelte`: what a page tells search engines and link previews: its `<title>`, description,
+  canonical address (the address it is built at), Open Graph and Twitter tags with its picture,
+  and its structured data (JSON-LD). Every page of the site and of the wiki has one; the build
+  checks them and writes the sitemaps (`og/README.md`).
+- `og/`: the pictures of the link previews drawn at the build, and the check of the pages
+  (`og/README.md`).
 - `status.ts`: the state of the official server, read from the hub.
 - `ErrorPage.svelte`: the page of an address a site does not have, the same on every site.
 - `assets/`: the mark (the favicon), the game's title, `title.png` (draw it with `.pixel`), and

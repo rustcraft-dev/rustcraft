@@ -20,6 +20,13 @@
 	title="Press kit"
 	description="For an article, a video or a post: the game's pictures, its title and icon, its colours and fonts, and a short fact sheet."
 	image="/game/shots/abyss.jpg"
+	seo={{
+		title: 'rustcraft press kit: screenshots, logo and fact sheet',
+		image: '/game/shots/abyss.jpg',
+		imageWidth: 1920,
+		imageHeight: 1080,
+		imageAlt: 'The Abyss of rustcraft'
+	}}
 />
 
 <section class="band">
@@ -35,7 +42,7 @@
 		<dl class="sheet">
 			<div><dt>Genre</dt><dd>Sandbox, survival, multiplayer mini-games</dd></div>
 			<div><dt>Written in</dt><dd>Rust, with the Bevy engine</dd></div>
-			<div><dt>Platforms</dt><dd>Windows, Linux, Android, web browsers with WebGPU</dd></div>
+			<div><dt>Platforms</dt><dd>Windows, Linux, macOS, Android, iPhone and iPad (an app you sign yourself), web browsers with WebGPU</dd></div>
 			<div><dt>Mods</dt><dd>Rust compiled to WebAssembly, loaded while the server runs</dd></div>
 			<div>
 				<dt>Licence</dt>

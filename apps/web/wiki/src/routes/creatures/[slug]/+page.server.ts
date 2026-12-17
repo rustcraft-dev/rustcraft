@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { hasPortrait, biomeName, biomeSlug, creatures, factsOf, game, lootOf, slugOf, withRefs } from '#lib/server/game.ts';
 import { packOrigin } from '#lib/server/games.ts';
+import { mobSeo } from '#lib/server/seo.ts';
 import type { EntryGenerator } from './$types';
 
 const bySlug = new Map(creatures.map((m) => [slugOf(m.id), m]));
@@ -15,7 +16,7 @@ export function load({ params }) {
 			.filter((h) => h.kind === mob.id)
 			.map((h) => ({ name: biomeName(b), href: `/biomes/${biomeSlug(b.key)}`, chance: h.chance, fewest: h.fewest, most: h.most }))
 	);
-	return withRefs(
+	const page = withRefs(
 		{
 			mob,
 			portrait: hasPortrait(mob.id),
@@ -26,4 +27,5 @@ export function load({ params }) {
 		},
 		[`mob:${mob.id}`]
 	);
+	return { ...page, seo: { ...mobSeo(mob), image: `/og/creatures/${params.slug}.png` } };
 }

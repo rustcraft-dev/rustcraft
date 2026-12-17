@@ -2,7 +2,7 @@
 	// The state of the repository on GitHub, read by the browser (#lib/github.ts): kept 5 minutes
 	// in the tab, read again every 10 minutes while the page is shown.
 	import { onMount } from 'svelte';
-	import { ISSUES, REPO, SITE } from '@rustcraft/ui/links.ts';
+	import { ISSUES, REPO } from '@rustcraft/ui/links.ts';
 	import CodeTabs from '#lib/components/CodeTabs.svelte';
 	import { ago } from '#lib/codebase.ts';
 	import { duration, fetchRepoState, seconds, type RepoState, type Run } from '#lib/github.ts';
@@ -74,10 +74,6 @@
 	const rolling = $derived(repo?.releases?.filter((r) => r.prerelease) ?? []);
 	const count = (n: number, more: boolean) => (more ? `${n}+` : `${n}`);
 </script>
-
-<svelte:head>
-	<link rel="canonical" href="{SITE}/repo/" />
-</svelte:head>
 
 <CodeTabs
 	current="repo"

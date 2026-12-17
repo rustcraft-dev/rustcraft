@@ -6,6 +6,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { longDate } from '#lib/dates.ts';
+	import Seo from '@rustcraft/ui/Seo.svelte';
 	import { REPO } from '@rustcraft/ui/links.ts';
 	import type { Release } from '#lib/server/releases.ts';
 	import type { PageProps } from './$types';
@@ -86,12 +87,13 @@
 
 <svelte:head>
 	<link rel="alternate" type="application/atom+xml" title="rustcraft release notes" href="/changelog.xml" />
-	<title>Release notes – rustcraft</title>
-	<meta
-		name="description"
-		content="What each version of rustcraft adds, changes and fixes, the newest first."
-	/>
 </svelte:head>
+<Seo
+	title="rustcraft changelog: every version and nightly"
+	description="What each version of rustcraft adds, changes and fixes, the newest first, and what the next one brings in the nightly."
+	image="/og/changelog.png"
+	imageAlt="The release notes of rustcraft"
+/>
 
 <div class="page">
 	<h1 class="visually-hidden">Release notes</h1>

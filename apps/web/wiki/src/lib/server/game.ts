@@ -1,6 +1,8 @@
 // The game's data, as `crates/codex/examples/wiki_export.rs` writes it, and the relations between its
 // tables that the pages show: what makes an item, what it goes into, where it drops. Server-only:
 // a page receives what it shows from its load, never the whole file.
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import raw from '#lib/data/game.json';
 import { plain, type Block as TextBlock, type Line } from '#lib/markup.ts';
 import type { Ref } from '#lib/refs.ts';
@@ -201,11 +203,12 @@ export function itemRef(item: Item): Ref {
 }
 
 // The creatures whose portrait Blender has rendered (apps/web/wiki/README.md): a creature added since
-// has none until they are rendered again, and its pages show its egg instead.
+// has none until they are rendered again, and its pages show its egg instead. Read from the
+// folder of the wiki (where vite and scripts/og.ts run), so that a script can import this module.
 const PORTRAITS = new Set(
-	Object.keys(import.meta.glob('../../../../../../assets/graphics/creatures/*.png')).map((path) =>
-		path.slice(path.lastIndexOf('/') + 1, -'.png'.length)
-	)
+	readdirSync(join(process.cwd(), '../../../assets/graphics/creatures'))
+		.filter((file) => file.endsWith('.png'))
+		.map((file) => file.slice(0, -'.png'.length))
 );
 
 export const hasPortrait = (id: string) => PORTRAITS.has(id);

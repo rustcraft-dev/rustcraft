@@ -13,7 +13,7 @@
 	title={doc.title}
 	description={doc.description}
 	kicker="{data.section.title} · {doc.group}"
-	path={doc.href}
+	crumbs={[{ name: data.section.title, path: `/${data.section.key}/` }]}
 >
 	<Markdown html={doc.html} />
 	<p class="source">

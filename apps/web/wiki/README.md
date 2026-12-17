@@ -100,6 +100,13 @@ the same paths):
   `href={inWiki('/items')}`. The data keeps the addresses from the wiki's root (`/items/apple`);
   the components add the prefix when they draw them.
 - Content is in English, in sentence case.
+- `<Page>` gives the page's tags (`@rustcraft/ui/Seo.svelte`): `seo` a longer `<title>` than its
+  title, `image` its picture, `crumbs` the pages above it, written as structured data. The pages of
+  items, creatures and biomes take their title and description from `src/lib/server/seo.ts`, facts
+  of the data (a recipe, the damage, the drops, where a creature lives), and their picture from
+  `scripts/og.ts`, which `build` runs before Vite (`../ui/og/README.md`). The build ends with
+  `../ui/og/check.ts`, which fails on a page without its title, description or canonical address
+  and writes `build/sitemap.xml`.
 
 ## Creature portraits
 

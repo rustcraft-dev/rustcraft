@@ -13,7 +13,6 @@
 	title="Mini-games"
 	description="The {games.length} mini-games of rustcraft's official server, and The Lobby they are played from."
 	kicker="The official server"
-	path="/games"
 >
 	<p class="lede">
 		The official server is a network of {games.length} mini-games, played from

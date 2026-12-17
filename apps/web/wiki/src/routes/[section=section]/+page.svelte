@@ -15,7 +15,6 @@
 	title={data.section.title}
 	description={data.section.text}
 	kicker={data.section.text}
-	path="/{data.section.key}/"
 >
 	{#each groups as group (group.title)}
 		<h2>{group.title}</h2>

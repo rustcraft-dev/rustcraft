@@ -1925,6 +1925,13 @@ outputs = [
     "assets/graphics/base_textures/blocks/VolcanicAsh.png",
 ]
 
+[targets.web_glyphs]
+kind = "font"
+note = "the bitmaps of the pixel font for the pictures of the sites' link previews (apps/web/ui/og/)"
+outputs = [
+    "apps/web/ui/og/glyphs.json",
+]
+
 [targets.woods]
 kind = "texture"
 note = "run it before `palette` and `furniture`, which draw the maple's and the larch's doors and icons from its planks"

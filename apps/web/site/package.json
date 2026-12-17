@@ -9,12 +9,13 @@
 	},
 	"scripts": {
 		"dev": "bun scripts/pictures.ts && vite dev",
-		"build": "bun scripts/pictures.ts && vite build",
+		"build": "bun scripts/pictures.ts && bun scripts/og.ts && vite build && bun ../ui/og/check.ts build",
 		"pictures": "bun scripts/pictures.ts",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch"
+		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
+		"og": "bun scripts/og.ts"
 	},
 	"devDependencies": {
 		"@rustcraft/web-config": "workspace:*",

@@ -1,34 +1,66 @@
-<!-- The head of an article: its title, with an icon, and its <title> and description. `path`,
-     the page's address from the root of the wiki, gives it its canonical link. -->
+<!-- The head of an article: its title, with an icon, and what it tells search engines and link
+     previews (@rustcraft/ui/Seo.svelte): its <title> (`seo`, when it says more than the title),
+     description, canonical address, picture (the wiki's own by default), and its breadcrumb
+     (`crumbs`, the pages above it from the wiki's root) as structured data. -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import Seo from '@rustcraft/ui/Seo.svelte';
 	import { WIKI } from '@rustcraft/ui/links.ts';
+	import { inWiki } from '#lib/paths.ts';
 
 	let {
 		title,
+		seo,
 		description,
 		kicker,
-		path,
+		image = '/og/wiki.png',
+		imageAlt,
+		crumbs = [],
+		jsonLd = [],
 		icon,
 		children
 	}: {
 		title: string;
+		/** The <title> before ` – rustcraft wiki`, when it differs from the title. */
+		seo?: string;
 		description: string;
 		kicker?: string;
-		path?: string;
+		/** The picture of its preview, from the root of the wiki. */
+		image?: string;
+		imageAlt?: string;
+		/** The pages above this one, from the wiki's root (`{ name: 'Items', path: '/items' }`). */
+		crumbs?: { name: string; path: string }[];
+		jsonLd?: object[];
 		icon?: Snippet;
 		children: Snippet;
 	} = $props();
+
+	const breadcrumb = $derived(
+		crumbs.length
+			? [
+					{
+						'@type': 'BreadcrumbList',
+						itemListElement: [{ name: 'Wiki', path: '/' }, ...crumbs, { name: title, path: null }].map((c, i) => ({
+							'@type': 'ListItem',
+							position: i + 1,
+							name: c.name,
+							...(c.path ? { item: c.path === '/' ? `${WIKI}/` : `${WIKI}${c.path}` } : {})
+						}))
+					}
+				]
+			: []
+	);
 </script>
 
-<svelte:head>
-	<title>{title} – rustcraft wiki</title>
-	<meta name="description" content={description} />
-	{#if path}<link rel="canonical" href="{WIKI}{path}" />{/if}
-	<meta property="og:title" content="{title} – rustcraft wiki" />
-	<meta property="og:description" content={description} />
-	<meta property="og:site_name" content="rustcraft wiki" />
-</svelte:head>
+<Seo
+	title="{seo ?? title} – rustcraft wiki"
+	{description}
+	siteName="rustcraft wiki"
+	type="article"
+	image={inWiki(image)}
+	imageAlt={imageAlt ?? (image === '/og/wiki.png' ? 'The rustcraft wiki' : title)}
+	jsonLd={[...breadcrumb, ...jsonLd]}
+/>
 
 <article>
 	<header>

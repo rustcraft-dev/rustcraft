@@ -1,5 +1,6 @@
 // Copies the game's pictures the site shows into static/game (ignored by git): the panoramas of
-// the main menu, the portraits of the creatures and the screenshots of the launcher. The game's
+// the main menu, the portraits of the creatures, the screenshots of the launcher, and its icon,
+// the logo search engines show (src/routes/+page.svelte). The game's
 // folders stay the only copy in the repository. Run before `dev` and `build`.
 import { cpSync, mkdirSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -15,4 +16,5 @@ cpSync(repo('apps/launcher/assets/'), `${target}shots/`, {
 	recursive: true,
 	filter: (path) => !/\.(otf|png)$/.test(path)
 });
+cpSync(repo('apps/launcher/assets/icon.png'), `${target}icon.png`);
 console.log(`pictures of the game copied to ${target}`);

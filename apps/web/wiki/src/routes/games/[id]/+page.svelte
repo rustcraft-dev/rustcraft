@@ -15,9 +15,12 @@
 
 <Page
 	title={data.name.en}
-	description="{data.name.en}, {data.lobby ? 'the lobby' : 'a mini-game'} of rustcraft's official server: {data.summary}"
+	seo={data.lobby ? `${data.name.en}, the lobby of the official server` : `${data.name.en}: rules and how to play`}
+	description="{data.name.en}, {data.lobby ? 'the lobby' : 'a mini-game'} of rustcraft's official server: {/^[A-Z][a-z]/.test(data.summary) ? data.summary[0].toLowerCase() + data.summary.slice(1) : data.summary}"
 	kicker={data.summary}
-	path="/games/{data.id}"
+	image={data.lobby ? undefined : `/og/games/${data.id}.png`}
+	imageAlt="{data.name.en}, a mini-game of the rustcraft official server"
+	crumbs={[{ name: 'Mini-games', path: '/games' }]}
 >
 	<nav class="crumb" aria-label="Breadcrumb">
 		<a href={inWiki('/')}>Wiki</a> › <a href={inWiki('/games')}>Mini-games</a> › {data.name.en}

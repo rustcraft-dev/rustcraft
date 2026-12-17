@@ -29,8 +29,12 @@
 
 <Page
 	title={name}
-	description="{name} in rustcraft: {facts.summary} Health, where it lives, what it drops."
+	seo={data.seo.title}
+	description={data.seo.description}
 	kicker={facts.summary || undefined}
+	image={data.seo.image}
+	imageAlt="A {name.toLowerCase()}, as the game draws it"
+	crumbs={[{ name: 'Creatures', path: '/creatures' }]}
 >
 	{#snippet icon()}<Slot id="mob:{mob.id}" big link={false} />{/snippet}
 

@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import Seo from '@rustcraft/ui/Seo.svelte';
 
 	let {
 		current,
@@ -25,16 +26,15 @@
 		{ key: 'code', title: 'Codebase', href: '/codebase/' },
 		{ key: 'repo', title: 'Repository', href: '/repo/' }
 	] as const;
-	const full = $derived(`${title} – rustcraft`);
+	// What search engines show of each: more than the tab's one word
+	const HEADS = {
+		code: { title: 'The rustcraft codebase in numbers – rustcraft', image: '/og/codebase.png', alt: 'The codebase of rustcraft' },
+		repo: { title: 'The rustcraft repository: checks, commits, issues – rustcraft', image: '/og/repo.png', alt: 'The repository of rustcraft' }
+	};
+	const head = $derived(HEADS[current]);
 </script>
 
-<svelte:head>
-	<title>{full}</title>
-	<meta name="description" content={description} />
-	<meta property="og:title" content={full} />
-	<meta property="og:description" content={description} />
-	<meta property="og:site_name" content="rustcraft" />
-</svelte:head>
+<Seo title={head.title} {description} image={head.image} imageAlt={head.alt} />
 
 <header class="code-head">
 	<div class="top">

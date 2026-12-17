@@ -49,8 +49,16 @@ export function load({ params }) {
 	return withRefs({
 		kind: 'codex' as const,
 		title,
-		description: link?.blurb ?? title,
+		description: link?.blurb ?? opening(blocks) ?? title,
 		icon: link?.icon ?? null,
 		blocks: shown
 	});
+}
+
+/** The first paragraph of a guide, cut at a word past 160 characters, for its description. */
+function opening(blocks: Block[]): string | null {
+	const first = blocks.find((b) => b.type === 'paragraph');
+	if (!first || first.type !== 'paragraph') return null;
+	const text = plain(first.text).replace(/\s+/g, ' ').trim();
+	return text.length > 160 ? `${text.slice(0, text.lastIndexOf(' ', 157))}…` : text || null;
 }

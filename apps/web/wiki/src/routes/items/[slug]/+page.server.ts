@@ -14,7 +14,7 @@ import {
 	usesOf,
 	withRefs
 } from '#lib/server/game.ts';
-
+import { itemSeo } from '#lib/server/seo.ts';
 import type { EntryGenerator } from './$types';
 
 const bySlug = new Map(game.items.map((i) => [slugOf(i.id), i]));
@@ -44,7 +44,7 @@ export function load({ params }) {
 					fuels: fuelGroups()
 				}
 			: null;
-	return withRefs({
+	const page = withRefs({
 		item,
 		block,
 		recipes: recipesFor(item.id),
@@ -70,6 +70,8 @@ export function load({ params }) {
 		breakSeconds: block?.breakTime != null ? block.breakTime * 0.05 : null,
 		bestTools: block ? bestTools(block.fasterWith, block.requiredTool) : []
 	}, ['Furnace', 'Alembic', 'Anvil', 'EngravingTable', 'FishingRod']);
+	// Its picture is drawn by scripts/og.ts, named after the page
+	return { ...page, seo: { ...itemSeo(item), image: `/og/items/${params.slug}.png` } };
 }
 
 /// The fuels, grouped by how long each burns.

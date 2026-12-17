@@ -14,8 +14,12 @@ bun run preview    # serves build/ locally
 To publish it, copy `build/` to the server and serve it as the root of `rustcraft.dev`.
 
 `dev` and `build` first run `scripts/pictures.ts`, which copies the game's pictures the pages show
-(the menu's panoramas, the creatures' portraits, the launcher's screenshots) into `static/game/`,
-ignored by git. The pages read the rest of the repository when they are built: the release notes
+(the menu's panoramas, the creatures' portraits, the launcher's screenshots and icon) into
+`static/game/`, ignored by git. `build` then draws the pictures of the link previews
+(`scripts/og.ts`, into `static/og/`), and ends with `../ui/og/check.ts`, which fails on a page
+without its title, description or canonical address and writes `sitemap.xml`
+(`../ui/og/README.md`). `static/robots.txt` names the sitemap, `static/llms.txt` sums the game up
+for language models, and `static/<key>.txt` is the key of `tools/dev/indexnow.sh`. The pages read the rest of the repository when they are built: the release notes
 (`docs/releases/`), the games of the network (`games/*/pack.toml`, `hub/network.example.toml`) and
 the wiki's export of the game (`web/wiki/src/lib/data/game.json`).
 

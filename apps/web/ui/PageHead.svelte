@@ -1,34 +1,32 @@
 <!--
-	The head of a page of the site: its <title> and description, and a band with its title over an
-	optional picture of the game. Every page but the home page opens with one.
+	The head of a page of the site: its <title>, description and preview (Seo.svelte), and a band
+	with its title over an optional picture of the game. Every page but the home page opens with one.
+	`seo` gives what the page tells search engines when it differs (a longer <title>, its picture).
 -->
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import type { ComponentProps, Snippet } from 'svelte';
+	import Seo from './Seo.svelte';
 
 	let {
 		title,
 		description,
 		kicker,
 		image,
+		seo = {},
 		children
 	}: {
 		title: string;
 		description: string;
 		kicker?: string;
 		image?: string;
+		seo?: Partial<ComponentProps<typeof Seo>>;
 		children?: Snippet;
 	} = $props();
 
 	const full = $derived(title === 'rustcraft' ? title : `${title} – rustcraft`);
 </script>
 
-<svelte:head>
-	<title>{full}</title>
-	<meta name="description" content={description} />
-	<meta property="og:title" content={full} />
-	<meta property="og:description" content={description} />
-	<meta property="og:site_name" content="rustcraft" />
-</svelte:head>
+<Seo title={full} {description} {...seo} />
 
 <section class="page-head" class:pictured={image} style:--image={image ? `url(${image})` : undefined}>
 	<div class="wrap">

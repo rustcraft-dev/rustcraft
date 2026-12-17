@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { inWiki } from '#lib/paths.ts';
+	import Seo from '@rustcraft/ui/Seo.svelte';
 	import { PLAY, SITE, WIKI } from '@rustcraft/ui/links.ts';
 	import Slot from '#lib/components/Slot.svelte';
 	import Search from '#lib/components/Search.svelte';
@@ -18,23 +19,33 @@
 		{ tag: 'Linux', line: 'The launcher as an AppImage', href: '/guides/install#the-launcher' },
 		{ tag: 'macOS', line: 'The launcher, Apple silicon, macOS 11 or later', href: '/guides/install#the-launcher' },
 		{ tag: 'iPhone', line: 'The app from your own Apple ID, or Safari', href: '/guides/iphone' },
-		{ tag: 'Android', line: 'Built from the sources for now', href: '/guides/install#android' },
+		{ tag: 'Android', line: 'An APK, Android 10 or later', href: '/guides/install#android' },
 		{ tag: 'Browser', line: 'play.rustcraft.dev: the official server and servers, no solo', href: '/guides/iphone#in-safari' }
 	];
 </script>
 
-<svelte:head>
-	<title>rustcraft wiki</title>
-	<meta name="description" content={description} />
-	<link rel="canonical" href="{WIKI}/" />
-	<meta property="og:title" content="rustcraft wiki" />
-	<meta property="og:description" content={description} />
-	<meta property="og:site_name" content="rustcraft wiki" />
-	<meta property="og:image" content="{WIKI}/images/world.webp" />
-</svelte:head>
+<Seo
+	title="rustcraft wiki: items, recipes, creatures, biomes and guides"
+	{description}
+	siteName="rustcraft wiki"
+	image={inWiki('/og/wiki.png')}
+	imageAlt="The rustcraft wiki"
+	jsonLd={[
+		{
+			'@type': 'WebSite',
+			'@id': `${WIKI}/#website`,
+			name: 'rustcraft wiki',
+			url: `${WIKI}/`,
+			description,
+			inLanguage: 'en',
+			isPartOf: { '@type': 'WebSite', name: 'rustcraft', url: `${SITE}/` },
+			about: { '@type': 'VideoGame', name: 'rustcraft', url: `${SITE}/` }
+		}
+	]}
+/>
 
 <section class="hero">
-	<img src={inWiki('/images/world.webp')} alt="" width="1600" height="621" />
+	<img src={inWiki('/images/world.webp')} alt="An autumn forest, a lake and a snowy mountain in rustcraft" width="1600" height="621" />
 	<div class="text">
 		<p class="pill"><i></i>Read from the game · latest release v{data.version}</p>
 		<h1>The rustcraft wiki</h1>

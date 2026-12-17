@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import Seo from '@rustcraft/ui/Seo.svelte';
 	import { DISCORD, REPO, SITE, STATUS, WIKI } from '@rustcraft/ui/links.ts';
 	import { fetchStatus, type Status } from '@rustcraft/ui/status.ts';
 	import { big, fetchCodebase, num, type Codebase } from '#lib/codebase.ts';
@@ -41,6 +42,42 @@
 		}
 	];
 
+	// What search engines read of the game: all of it true of the build (README.md, the Forge)
+	const SHOTS = ['terrain', 'village', 'abyss', 'space', 'multiplayer'];
+	const organization = {
+		'@type': 'Organization',
+		'@id': `${SITE}/#organization`,
+		name: 'rustcraft',
+		url: `${SITE}/`,
+		logo: `${SITE}/game/icon.png`,
+		sameAs: [REPO, DISCORD]
+	};
+	const structured = $derived([
+		{
+			'@type': ['VideoGame', 'SoftwareApplication'],
+			'@id': `${SITE}/#game`,
+			name: 'rustcraft',
+			url: `${SITE}/`,
+			description,
+			applicationCategory: 'Game',
+			genre: ['Sandbox', 'Survival'],
+			gamePlatform: data.platforms,
+			operatingSystem: data.platforms.join(', '),
+			playMode: ['SinglePlayer', 'MultiPlayer'],
+			downloadUrl: `${SITE}/download/`,
+			screenshot: SHOTS.map((s) => `${SITE}/game/shots/${s}.jpg`),
+			image: `${SITE}/og.jpg`,
+			...(data.release ? { softwareVersion: data.release.version } : {}),
+			license: `${REPO}/blob/main/LICENSE.txt`,
+			isAccessibleForFree: true,
+			offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+			author: { '@id': `${SITE}/#organization` },
+			publisher: { '@id': `${SITE}/#organization` }
+		},
+		organization,
+		{ '@type': 'WebSite', '@id': `${SITE}/#website`, name: 'rustcraft', url: `${SITE}/`, publisher: { '@id': `${SITE}/#organization` } }
+	]);
+
 	// The network and the codebase, read live by the browser; nothing is shown that was not read
 	let status = $state<Status | null>(null);
 	let codebase = $state<Codebase | null>(null);
@@ -67,21 +104,14 @@
 	});
 </script>
 
-<svelte:head>
-	<title>rustcraft</title>
-	<meta name="description" content={description} />
-	<link rel="canonical" href="{SITE}/" />
-	<meta property="og:type" content="website" />
-	<meta property="og:site_name" content="rustcraft" />
-	<meta property="og:title" content="rustcraft" />
-	<meta property="og:description" content={description} />
-	<meta property="og:url" content="{SITE}/" />
-	<meta property="og:image" content="{SITE}/og.jpg" />
-	<meta property="og:image:width" content="1200" />
-	<meta property="og:image:height" content="630" />
-	<meta property="og:image:alt" content="A forest and a desert in rustcraft" />
-	<meta name="twitter:card" content="summary_large_image" />
-</svelte:head>
+<Seo
+	title="rustcraft – free open-source voxel sandbox game"
+	{description}
+	path="/"
+	image="/og.jpg"
+	imageAlt="A forest and a desert in rustcraft"
+	jsonLd={structured}
+/>
 
 <main>
 	<section class="hero" aria-labelledby="hero-title">

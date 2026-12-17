@@ -19,16 +19,6 @@
 	let allUses = $state(false);
 	let uses = $derived(allUses ? data.uses : data.uses.slice(0, SHOWN_USES));
 
-	let description = $derived(
-		`${name} in rustcraft: ${[
-			data.recipes.length ? 'how to craft it' : null,
-			data.blockSources.length || data.mobSources.length ? 'where it drops' : null,
-			data.uses.length ? `${data.uses.length} recipes that use it` : null
-		]
-			.filter(Boolean)
-			.join(', ') || 'what it is and what it does'}.`
-	);
-
 	let obtained = $derived(
 		data.recipes.length +
 			data.smeltedFrom.length +
@@ -47,7 +37,15 @@
 	const seconds = (hits: number, speed: number) => duration(Math.ceil(hits / speed) * 0.05);
 </script>
 
-<Page title={name} {description} kicker={item.name.fr && item.name.fr !== name ? `In French: ${item.name.fr}` : undefined}>
+<Page
+	title={name}
+	seo={data.seo.title}
+	description={data.seo.description}
+	kicker={item.name.fr && item.name.fr !== name ? `In French: ${item.name.fr}` : undefined}
+	image={data.seo.image}
+	imageAlt="{name}, as the game draws it"
+	crumbs={[{ name: 'Items', path: '/items' }]}
+>
 	{#snippet icon()}<Slot id={item.id} big link={false} />{/snippet}
 
 	<nav class="crumb" aria-label="Breadcrumb">
