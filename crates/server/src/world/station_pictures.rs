@@ -352,6 +352,47 @@ mod tests {
         }
     }
 
+    /// The bug caught: a station founded from an orbital core pictured empty, or where its
+    /// blocks were before the founding moved them into its alcove.
+    #[test]
+    fn a_station_founded_from_a_core_is_pictured_with_the_blocks_it_took() {
+        let mut chunks = ChunkMap::default();
+        chunks.set_bodies(Bodies::default().with_solar(Some(test_system())));
+        let mut world_map = ServerWorldMap {
+            chunks,
+            ..Default::default()
+        };
+        let solar = world_map.chunks.solar().unwrap().clone();
+        let (lowest, highest) = solar.station_radii();
+        let core = (solar.centre + Vec3::X * (lowest + highest) / 2.0)
+            .floor()
+            .as_ivec3();
+        // a beam and a mast joined to the core, across several cells and chunks
+        let beam = (0..24).map(|step| (core + IVec3::X * step, BlockId::Stone));
+        let mast = (1..12).map(|step| (core + IVec3::Y * step, BlockId::Glass));
+        let built: Vec<(IVec3, BlockId)> = beam.chain(mast).collect();
+        for (at, block) in &built {
+            set(&mut world_map, *at, *block);
+        }
+        let station =
+            crate::stations::found(&mut world_map, None, None, ("Halo", OrbitKind::Low), core)
+                .unwrap();
+        let mut pictures = StationPictures::default();
+        let sent = sent_pictures(&pictures.tick(&world_map, &[1]));
+        world_map.chunks.take_changed_blocks();
+        let [(1, id, picture)] = &sent[..] else {
+            panic!("{sent:?}");
+        };
+        assert_eq!(*id, station.id);
+        let shift = alcove_cell(station.alcove) - core;
+        let cells: HashMap<IVec3, BlockId> = picture.cells().collect();
+        let built_cells: HashSet<IVec3> = built
+            .iter()
+            .map(|(at, _)| cell_of(station.alcove, *at + shift).expect("in the cube"))
+            .collect();
+        assert_eq!(cells.keys().copied().collect::<HashSet<_>>(), built_cells);
+    }
+
     /// The bug caught: the blocks of a station whose chunks are not loaded, missing from its
     /// picture when the world opens again.
     #[test]
