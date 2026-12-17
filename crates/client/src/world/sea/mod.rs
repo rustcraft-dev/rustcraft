@@ -5,7 +5,7 @@
 //! the biomes.
 //!
 //! It is drawn over the columns whose top is the sea, at the height of the sea and open to the sky
-//! (`SeaMap`), within `SHEET_RADIUS` of the camera, and the top faces of the water are not drawn
+//! (`SeaColumn::open` of the sea map, `rendering/sea_map.rs`), within `SHEET_RADIUS` of the camera, and the top faces of the water are not drawn
 //! there: never over land, a lake higher up or water under a roof. Its swell fades out toward its
 //! rim, where it meets the flat faces beyond. It is drawn only from above the sea, with the water
 //! that reflects and refracts the screen (shaders Medium and up, effects on): elsewhere the faces
@@ -25,7 +25,7 @@ use bevy::mesh::{Indices, MeshTag, PrimitiveTopology, VertexAttributeValues};
 use bevy::prelude::*;
 use shared::sea::{swell_seconds, wind_of, SEA_SURFACE};
 use shared::world::liquid::{surface_height, SOURCE_LEVEL};
-use shared::world::{BlockId, Chunk, SEA_LEVEL};
+use shared::world::{BlockId, SEA_LEVEL};
 use shared::CHUNK_SIZE;
 
 use crate::camera::{CameraController, EyesInLiquid};
@@ -36,17 +36,12 @@ use crate::state::{GameSet, GameState};
 use crate::world::chart::{OnBall, Unbent, WorldChart};
 use crate::world::meshing::{LIGHT, NORMAL, TILE};
 use crate::world::overcast::weather_shading_system;
-use crate::world::precipitation::occlusion::{
-    height_at, stops_rain, write_heights, OcclusionMap, UNKNOWN,
-};
+use crate::world::rendering::sea_map::{update_sea_map_system, SeaMap};
 use crate::world::shaders::ShaderFeatures;
 use crate::world::time::ClientTime;
 use crate::world::voxel::FaceColor;
 use crate::world::weather::ClientWeather;
-use crate::world::{
-    BlockChanged, ChunkLoadEvent, ClientWorldMap, GlobalMaterial, GraphicsSettings,
-    MaterialResource,
-};
+use crate::world::{GlobalMaterial, GraphicsSettings, MaterialResource};
 
 /// How far from the camera the sheet is drawn, in blocks.
 pub const SHEET_RADIUS: f32 = 96.0;
@@ -70,12 +65,9 @@ const SHEET_REACH: f32 = SHEET_RADIUS + SNAP * std::f32::consts::SQRT_2 + 2.0;
 /// no block has (`Sway` takes 0 to 2), which `chunk.wgsl` reads as the sheet's (`SWAY_SEA`).
 const SEA_SWAY: u16 = 3;
 
-/// The chunk columns `SeaMap` holds around the camera's: the sheet's radius from anywhere in
-/// its chunk.
+/// The chunk columns around the camera's looked at for the open sea: the sheet's radius from
+/// anywhere in its chunk.
 const SEA_REACH: i32 = (SHEET_RADIUS as i32 + CHUNK_SIZE - 1) / CHUNK_SIZE;
-
-/// What `SeaMap` holds of a column that is not the sea.
-const NOT_SEA: f32 = -1.0;
 
 /// The steps by which the tag of a chunk of a round world tells where its vertices are placed
 /// from (`tag_of` in `world/chart.rs`): the sheet is placed from a block on them, its vertices
@@ -85,132 +77,10 @@ const TAG_STEP: i32 = 32;
 /// The height the sheet is placed from, on a step of `TAG_STEP` under the sea.
 const SHEET_FLOOR: i32 = SEA_LEVEL.div_euclid(TAG_STEP) * TAG_STEP;
 
-/// The deepest water `SeaMap` tells, in blocks: deeper, the swell is the same.
-const MAX_DEPTH: f32 = 64.0;
-
 /// `RUSTCRAFT_NO_SWELL` (any value) leaves the sheet out, the sea drawn as before: a probe for
 /// measuring what it costs. Read once.
 static NO_SWELL: LazyLock<bool> =
     LazyLock::new(|| std::env::var_os("RUSTCRAFT_NO_SWELL").is_some());
-
-/// The depth of the sea in each column within `SEA_REACH` chunk columns of the camera: the
-/// blocks of water from its surface down, in the columns whose top is the water at `SEA_LEVEL`,
-/// the surface of a source (`SEA_SURFACE`), under nothing but decorations; `NOT_SEA` elsewhere,
-/// and `UNKNOWN` where the column is not known yet. Kept as the occlusion map of the rain is.
-#[derive(Resource)]
-pub struct SeaMap {
-    map: OcclusionMap,
-    /// Whether any column of the map is the sea.
-    has_sea: bool,
-}
-
-impl FromWorld for SeaMap {
-    fn from_world(world: &mut World) -> Self {
-        let mut images = world.resource_mut::<Assets<Image>>();
-        Self {
-            map: OcclusionMap::of_columns(&mut images, SEA_REACH, sea_depth),
-            has_sea: false,
-        }
-    }
-}
-
-impl SeaMap {
-    pub fn image(&self) -> Handle<Image> {
-        self.map.image.clone()
-    }
-}
-
-/// What `SeaMap` holds of the column `local` (x, z in its chunk), looking down through `chunks`
-/// (`column_chunks` of `occlusion.rs`, from the highest).
-fn sea_depth(chunks: &[(i32, &Chunk)], local: IVec2) -> f32 {
-    // the depth so far, and the height of the cell below the last one read
-    let mut depth: Option<f32> = None;
-    let mut next = i32::MAX;
-    for &(chunk_y, chunk) in chunks {
-        for local_y in (0..CHUNK_SIZE).rev() {
-            let y = chunk_y * CHUNK_SIZE + local_y;
-            let block = chunk.get(IVec3::new(local.x, local_y, local.y));
-            let Some(so_far) = depth else {
-                let Some(block) = block else {
-                    continue;
-                };
-                if block.id.is_watery() {
-                    let source = block.id != BlockId::Water
-                        || surface_height(block.level) == surface_height(SOURCE_LEVEL);
-                    if y != SEA_LEVEL || !source {
-                        return NOT_SEA;
-                    }
-                    depth = Some(1.0);
-                    next = y - 1;
-                } else if stops_rain(block.id) {
-                    return NOT_SEA;
-                }
-                continue;
-            };
-            // down to the floor, or to a chunk not held
-            if y != next || !block.is_some_and(|block| block.id.is_watery()) || so_far >= MAX_DEPTH
-            {
-                return so_far;
-            }
-            depth = Some(so_far + 1.0);
-            next = y - 1;
-        }
-    }
-    depth.unwrap_or(NOT_SEA)
-}
-
-/// Whether the value `depth` of `SeaMap` is the sea.
-fn is_sea(depth: f32) -> bool {
-    (0.0..UNKNOWN).contains(&depth)
-}
-
-/// Keeps the sea map up to date around the camera.
-fn update_sea_map_system(
-    mut sea: ResMut<SeaMap>,
-    world_map: Res<ClientWorldMap>,
-    cameras: Query<&GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>,
-    mut chunk_loads: MessageReader<ChunkLoadEvent>,
-    mut block_changes: MessageReader<BlockChanged>,
-    chart: Option<Res<WorldChart>>,
-    mut images: ResMut<Assets<Image>>,
-    mut writes: Local<Vec<(i32, i32, f32)>>,
-) {
-    let loads = chunk_loads.read().map(|load| match *load {
-        ChunkLoadEvent::Loaded(chunk) | ChunkLoadEvent::Unloaded { chunk, .. } => chunk,
-    });
-    let changes = block_changes.read().map(|change| change.position);
-    let Some(camera) = cameras.iter().next() else {
-        return;
-    };
-    writes.clear();
-    sea.map.home = chart.map_or(shared::world::Seam::IDENTITY, |chart| chart.home());
-    sea.map.update(
-        &world_map.blocks,
-        camera.translation(),
-        loads,
-        changes,
-        &mut writes,
-    );
-    if writes.is_empty() {
-        return;
-    }
-    write_heights(&mut images, &sea.map.image, &writes);
-    if let Some(image) = images.get(&sea.map.image) {
-        let size = image.width() as i32;
-        let has_sea = (0..size).any(|z| (0..size).any(|x| is_sea(height_at(image, x, z))));
-        sea.bypass_change_detection().has_sea = has_sea;
-    }
-}
-
-/// Forgets the sea of the world left.
-fn forget_sea_map(mut sea: ResMut<SeaMap>, mut images: ResMut<Assets<Image>>) {
-    sea.map.forget();
-    sea.has_sea = false;
-    let blank = sea.map.blank();
-    if let Some(mut image) = images.get_mut(&sea.map.image) {
-        *image = blank;
-    }
-}
 
 /// What the shaders know of the sea sheet (`WeatherShading::sea` and `swell`): where the camera
 /// is on the flat land along x and z, the radius of the sheet, 0 while it is not drawn, and the
@@ -304,7 +174,13 @@ fn follow_the_camera_with_the_sheet(
     };
     let eye = camera.translation;
     let water = ShaderFeatures::of(graphics.shaders).water && graphics.effects && !*NO_SWELL;
-    let mut shown = sheet_shown(water, eye.y, eyes_in_liquid, sea_map.has_sea);
+    let on_the_maps = world_chart
+        .on_the_maps(eye.x, eye.z)
+        .cell(eye.floor().as_ivec3())
+        .xz();
+    let sea_near =
+        sea_map.open_sea_near(on_the_maps.div_euclid(IVec2::splat(CHUNK_SIZE)), SEA_REACH);
+    let mut shown = sheet_shown(water, eye.y, eyes_in_liquid, sea_near);
     let origin = sheet_origin(eye);
 
     let tile = materials
@@ -508,9 +384,7 @@ pub fn sea_plugin(app: &mut App) {
     // `rustcraft::swell`, found by name once loaded: its handle is kept for good
     embed_shader!(app, "swell.wgsl");
     std::mem::forget::<Handle<Shader>>(load_embedded_asset!(&*app, "swell.wgsl"));
-    app.init_resource::<SeaMap>()
-        .init_resource::<SeaShading>()
-        .add_systems(OnEnter(GameState::Game), forget_sea_map)
+    app.init_resource::<SeaShading>()
         .add_systems(
             OnExit(GameState::Game),
             |mut shading: ResMut<SeaShading>| {
@@ -519,13 +393,10 @@ pub fn sea_plugin(app: &mut App) {
         )
         .add_systems(
             Update,
-            (
-                update_sea_map_system,
-                follow_the_camera_with_the_sheet
-                    .after(update_sea_map_system)
-                    .after(GameSet::Camera)
-                    .before(weather_shading_system),
-            )
+            follow_the_camera_with_the_sheet
+                .after(update_sea_map_system)
+                .after(GameSet::Camera)
+                .before(weather_shading_system)
                 .run_if(in_state(GameState::Game)),
         );
 }
@@ -538,7 +409,6 @@ mod tests {
         Wave, CALM_AMPLITUDE, LOOP_SECS, SHOAL_FROM, SHOAL_FULL, SHOAL_LEAST, STEEPNESS,
         STORM_AMPLITUDE, WAVES,
     };
-    use shared::world::{BlockData, BlockDirection, ChunkMap};
 
     /// The numbers of the vector constant `name` in the WGSL `source`.
     fn wgsl_vector(source: &str, name: &str) -> Vec<f32> {
@@ -606,79 +476,6 @@ mod tests {
         );
         // a sway no block has
         assert!(shared::content::Sway::Top.index() < SEA_SWAY);
-    }
-
-    fn block(id: BlockId) -> BlockData {
-        BlockData::new(id, BlockDirection::Front)
-    }
-
-    /// The sea map's value of the column (x, z) of `map`.
-    fn depth_at(map: &ChunkMap, x: i32, z: i32) -> f32 {
-        let column = IVec2::new(x.div_euclid(CHUNK_SIZE), z.div_euclid(CHUNK_SIZE));
-        let chunks: Vec<(i32, &Chunk)> = (-2..8)
-            .rev()
-            .filter_map(|y| Some((y, map.chunk(IVec3::new(column.x, y, column.y))?)))
-            .filter(|(_, chunk)| chunk.uniform() != Some(None))
-            .collect();
-        let local = IVec2::new(x.rem_euclid(CHUNK_SIZE), z.rem_euclid(CHUNK_SIZE));
-        sea_depth(&chunks, local)
-    }
-
-    /// A sea 20 blocks deep over stone, from x 0 to 15, z 0 to 15.
-    fn sea() -> ChunkMap {
-        let mut map = ChunkMap::default();
-        for cy in 0..8 {
-            map.insert_chunk(IVec3::new(0, cy, 0), Chunk::new());
-        }
-        for x in 0..CHUNK_SIZE {
-            for z in 0..CHUNK_SIZE {
-                map.set_block(IVec3::new(x, SEA_LEVEL - 20, z), block(BlockId::Stone));
-                for y in SEA_LEVEL - 19..=SEA_LEVEL {
-                    map.set_block(IVec3::new(x, y, z), block(BlockId::Water));
-                }
-            }
-        }
-        map
-    }
-
-    #[test]
-    fn the_sea_map_holds_the_depth_of_the_open_sea() {
-        let mut map = sea();
-        let deep = depth_at(&map, 3, 3);
-        assert!(is_sea(deep));
-        // shallower over a reef
-        map.set_block(IVec3::new(5, SEA_LEVEL - 4, 5), block(BlockId::Stone));
-        let shallow = depth_at(&map, 5, 5);
-        assert!(is_sea(shallow) && shallow < deep, "{shallow} {deep}");
-        // a plant of the sea fills its cell with water
-        map.set_block(IVec3::new(6, SEA_LEVEL, 6), block(BlockId::Seagrass));
-        assert!(is_sea(depth_at(&map, 6, 6)));
-    }
-
-    #[test]
-    fn land_a_roof_and_water_higher_up_are_not_the_sea() {
-        let mut map = sea();
-        // a beach at the height of the sea
-        map.set_block(IVec3::new(1, SEA_LEVEL, 1), block(BlockId::Sand));
-        // a roof over the water
-        map.set_block(IVec3::new(2, SEA_LEVEL + 5, 2), block(BlockId::OakPlanks));
-        // a pool above the sea
-        map.set_block(IVec3::new(3, SEA_LEVEL + 1, 3), block(BlockId::Water));
-        for (x, z) in [(1, 1), (2, 2), (3, 3)] {
-            assert!(!is_sea(depth_at(&map, x, z)), "{x} {z}");
-        }
-        // the water that flows away has a lower surface than the sea's
-        map.set_block(
-            IVec3::new(4, SEA_LEVEL, 4),
-            BlockData {
-                level: 3,
-                ..block(BlockId::Water)
-            },
-        );
-        assert!(!is_sea(depth_at(&map, 4, 4)));
-        // grass over the water lets the sky through
-        map.set_block(IVec3::new(7, SEA_LEVEL + 1, 7), block(BlockId::TallGrass));
-        assert!(is_sea(depth_at(&map, 7, 7)));
     }
 
     #[test]

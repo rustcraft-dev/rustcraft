@@ -171,14 +171,11 @@ struct VeilShading {
 // texel, which tints nothing, in a world whose biomes do not tint their water.
 @group(#{MATERIAL_BIND_GROUP}) @binding(113) var water_map: texture_2d<f32>;
 // The sea map of the columns around the player, wrapped around as the climate map
-// (`sea_map.rs`): the blocks of water over the floor in red, how far the shore is in green, and
-// the height of the surface plus `SEA_SURFACE_OFFSET` in blue (high byte) and alpha (low byte),
-// all 0 where the column is not known.
+// (`sea_map.rs`): the blocks of water over the floor in red, how far the shore is in green, plus
+// `SEA_OPEN` where the column is the open sea, which the sea sheet is drawn over, and the height
+// of the surface plus `SEA_SURFACE_OFFSET` in blue (high byte) and alpha (low byte), all 0 where
+// the column is not known.
 @group(#{MATERIAL_BIND_GROUP}) @binding(116) var sea_map: texture_2d<f32>;
-// Where the sea lies around the camera (`world/sea`), wrapped around as the occlusion map: in each
-// column whose top is the sea at its height, open to the sky, the depth of its water in blocks;
-// less than 0 elsewhere, a million where the column is not known yet.
-@group(#{MATERIAL_BIND_GROUP}) @binding(120) var open_sea_map: texture_2d<f32>;
 
 // The values of `BiomeTint::index`
 const BIOME_TINT_GRASS: u32 = 1u;
@@ -407,11 +404,10 @@ fn vertex(in: Vertex) -> ChunkOutput {
 // the way along x and z the vertices are moved on the ball of a round world.
 
 // The depth of the sea in the column `column` of the maps around the player, less than 0 where it
-// is not the sea.
+// is not the open sea (`SeaColumn::open`).
 fn sea_depth_at(column: vec2<f32>) -> f32 {
-    let size = vec2<f32>(textureDimensions(open_sea_map));
-    let depth = textureLoad(open_sea_map, vec2<i32>(column - size * floor(column / size)), 0).r;
-    return select(-1.0, depth, depth < 1e5);
+    let sea = sea_column(column);
+    return select(-1.0, sea.depth, sea.open);
 }
 
 // The column of the maps around the player of the point `at` of the flat land.
@@ -842,8 +838,9 @@ fn water_tint(in: VertexOutput, color: vec3<f32>) -> vec3<f32> {
     return mix(color, tint.rgb, tint.a);
 }
 
-// `SURFACE_OFFSET` in `sea_map.rs`
+// `SURFACE_OFFSET` and `OPEN_SEA` in `sea_map.rs`
 const SEA_SURFACE_OFFSET: f32 = 32768.0;
+const SEA_OPEN: f32 = 128.0;
 // How much of the light of the sky each block of water takes, per channel, on its way down: the
 // red first, then the green, so that a floor a few blocks down is lit turquoise and one 30
 // blocks down a dim blue (D5 of `docs/rfcs/living-sea.md`). The colour of the water seen from
@@ -855,12 +852,14 @@ const SEA_DEEP: vec3<f32> = vec3(0.35, 0.42, 0.55);
 const SEA_HALF_DEPTH: f32 = 6.0;
 
 // A column of the sea map: the height of its surface, the blocks of water over its floor, how
-// far it lies from the shore, and whether it is known.
+// far it lies from the shore, whether it is known, and whether it is the open sea: the sea at its
+// height, open to the sky.
 struct SeaColumn {
     surface: f32,
     depth: f32,
     shore: f32,
     known: bool,
+    open: bool,
 }
 
 // The column `column` of the sea map.
@@ -869,7 +868,8 @@ fn sea_column(column: vec2<f32>) -> SeaColumn {
     let texel = round(textureLoad(sea_map, vec2<i32>(column - size * floor(column / size)), 0) * 255.0);
     var sea: SeaColumn;
     sea.depth = texel.r;
-    sea.shore = texel.g;
+    sea.open = texel.g >= SEA_OPEN;
+    sea.shore = select(texel.g, texel.g - SEA_OPEN, sea.open);
     sea.surface = texel.b * 256.0 + texel.a - SEA_SURFACE_OFFSET;
     sea.known = texel.b + texel.a > 0.0;
     return sea;

@@ -22,7 +22,7 @@ pub const LOOP_SECS: f64 = 600.0;
 
 /// The height of the swell, from its trough to its rest, in blocks: with no wind, and in the
 /// strongest storm (D1, 1.5 blocks at the most). Every wave together reaches it at the most.
-pub const CALM_AMPLITUDE: f32 = 0.15;
+pub const CALM_AMPLITUDE: f32 = 0.35;
 pub const STORM_AMPLITUDE: f32 = 1.5;
 
 /// How sharp the crests are, the `Q` of Gerstner's waves: 0 for sines, 1 for crests that would

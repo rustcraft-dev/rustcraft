@@ -32,11 +32,9 @@ use crate::world::{BlockChanged, ChunkLoadEvent, ClientWorldMap};
 pub const REACH: i32 = 4;
 
 /// Chunk columns along each side of the map.
-#[cfg(test)]
 const MAP_CHUNKS: i32 = 2 * REACH + 1;
 
 /// Texels along each side of the occlusion map.
-#[cfg(test)]
 pub const OCCLUSION_MAP_SIZE: u32 = (MAP_CHUNKS * CHUNK_SIZE) as u32;
 
 /// The height of a column not known yet, which stops everything: nothing falls where the world
@@ -63,21 +61,6 @@ pub(crate) fn stops_rain(block: BlockId) -> bool {
 /// the leaves.
 pub(crate) fn stops_under_leaves(block: BlockId) -> bool {
     stops_rain(block) && block.sapling().is_none()
-}
-
-/// What a map of columns holds of the column `local` (x, z in its chunk), looking down through
-/// `chunks` (`column_chunks`): the height at which the rain stops (`rain_stop`), or another
-/// measure, the sea's (`world::sea::sea_depth`).
-pub(crate) type Measure = fn(&[(i32, &Chunk)], IVec2) -> f32;
-
-/// `stop_height` of the rain.
-fn rain_stop(chunks: &[(i32, &Chunk)], local: IVec2) -> f32 {
-    stop_height(chunks, local, stops_rain)
-}
-
-/// `stop_height` of what flies under the crowns.
-fn ground_under_leaves(chunks: &[(i32, &Chunk)], local: IVec2) -> f32 {
-    stop_height(chunks, local, stops_under_leaves)
 }
 
 /// The chunks of the chunk column `column` held in `map` from `top` down to `bottom`, with their
@@ -122,21 +105,15 @@ fn stop_height(chunks: &[(i32, &Chunk)], local: IVec2, stops: fn(BlockId) -> boo
 }
 
 /// The index in the data of the occlusion map of the column `(x, z)`, wrapped around.
-#[cfg(test)]
 fn texel_index(x: i32, z: i32) -> usize {
-    texel_in(OCCLUSION_MAP_SIZE as i32, x, z)
-}
-
-/// The index in the data of a map of `size` texels a side of the column `(x, z)`, wrapped around.
-fn texel_in(size: i32, x: i32, z: i32) -> usize {
+    let size = OCCLUSION_MAP_SIZE as i32;
     (z.rem_euclid(size) * size + x.rem_euclid(size)) as usize
 }
 
 /// The height at which the precipitation stops at the column `(x, z)` on `image`, the
-/// occlusion map: `UNKNOWN` for a column not known yet, `OPEN` for one with no block. The value
-/// of any map of columns as well (`OcclusionMap::of_columns`).
+/// occlusion map: `UNKNOWN` for a column not known yet, `OPEN` for one with no block.
 pub fn height_at(image: &Image, x: i32, z: i32) -> f32 {
-    let start = texel_in(image.width() as i32, x, z) * 4;
+    let start = texel_index(x, z) * 4;
     image.data.as_ref().map_or(UNKNOWN, |data| {
         f32::from_le_bytes(data[start..start + 4].try_into().unwrap())
     })
@@ -147,12 +124,12 @@ fn chunk_column(x: i32, z: i32) -> IVec2 {
     IVec2::new(x.div_euclid(CHUNK_SIZE), z.div_euclid(CHUNK_SIZE))
 }
 
-/// A new map of columns of `size` texels a side, where no column is known yet.
-fn new_column_map(size: u32) -> Image {
+/// A new occlusion map, where no column is known yet.
+pub fn new_occlusion_map() -> Image {
     Image::new_fill(
         Extent3d {
-            width: size,
-            height: size,
+            width: OCCLUSION_MAP_SIZE,
+            height: OCCLUSION_MAP_SIZE,
             depth_or_array_layers: 1,
         },
         TextureDimension::D2,
@@ -162,9 +139,9 @@ fn new_column_map(size: u32) -> Image {
     )
 }
 
-/// Writes `height` into `data`, the bytes of a map of `size` texels a side, at the column `(x, z)`.
-fn write_height(data: &mut [u8], size: i32, x: i32, z: i32, height: f32) {
-    let start = texel_in(size, x, z) * 4;
+/// Writes `height` into `data`, the bytes of the occlusion map, at the column `(x, z)`.
+fn write_height(data: &mut [u8], x: i32, z: i32, height: f32) {
+    let start = texel_index(x, z) * 4;
     data[start..start + 4].copy_from_slice(&height.to_le_bytes());
 }
 
@@ -172,10 +149,8 @@ fn write_height(data: &mut [u8], size: i32, x: i32, z: i32, height: f32) {
 #[derive(Resource)]
 pub struct OcclusionMap {
     pub image: Handle<Image>,
-    /// What it holds of each column: where what falls stops.
-    measure: Measure,
-    /// The chunk columns held around the camera's, along x and z.
-    reach: i32,
+    /// What stops what falls.
+    stops: fn(BlockId) -> bool,
     /// The chunk column whose columns each slot of the map holds, by slot, once scanned.
     slots: HashMap<IVec2, IVec2>,
     /// The chunk columns of the map to scan again.
@@ -196,16 +171,9 @@ impl FromWorld for OcclusionMap {
 impl OcclusionMap {
     /// A map where no column is known yet, its image added to `images`.
     pub fn new(images: &mut Assets<Image>) -> Self {
-        Self::of_columns(images, REACH, rain_stop)
-    }
-
-    /// A map of what `measure` finds in each column within `reach` chunk columns of the camera's,
-    /// where no column is known yet, its image added to `images`.
-    pub(crate) fn of_columns(images: &mut Assets<Image>, reach: i32, measure: Measure) -> Self {
         Self {
-            image: images.add(new_column_map(((2 * reach + 1) * CHUNK_SIZE) as u32)),
-            measure,
-            reach,
+            image: images.add(new_occlusion_map()),
+            stops: stops_rain,
             slots: HashMap::new(),
             dirty: HashSet::new(),
             centre: None,
@@ -215,22 +183,20 @@ impl OcclusionMap {
 
     /// A map as `new`, of the ground under the leaves of the trees.
     pub fn under_leaves(images: &mut Assets<Image>) -> Self {
-        Self::of_columns(images, REACH, ground_under_leaves)
+        Self {
+            stops: stops_under_leaves,
+            ..Self::new(images)
+        }
     }
 
-    /// The image of the map where no column is known yet.
-    pub fn blank(&self) -> Image {
-        new_column_map(((2 * self.reach + 1) * CHUNK_SIZE) as u32)
-    }
-
-    fn slot(&self, column: IVec2) -> IVec2 {
-        column.rem_euclid(IVec2::splat(2 * self.reach + 1))
+    fn slot(column: IVec2) -> IVec2 {
+        column.rem_euclid(IVec2::splat(MAP_CHUNKS))
     }
 
     /// Whether the chunk column `column` is on the map around `centre`.
-    fn holds(&self, centre: IVec2, column: IVec2) -> bool {
+    fn holds(centre: IVec2, column: IVec2) -> bool {
         let gap = (column - centre).abs();
-        gap.x <= self.reach && gap.y <= self.reach
+        gap.x <= REACH && gap.y <= REACH
     }
 
     /// The map among `images`, with the way to it from the land around the camera.
@@ -267,15 +233,11 @@ impl OcclusionMap {
         );
         if self.centre != Some(centre) {
             self.centre = Some(centre);
-            let reach = self.reach;
-            self.dirty.retain(|column| {
-                let gap = (*column - centre).abs();
-                gap.x <= reach && gap.y <= reach
-            });
-            for dx in -reach..=reach {
-                for dz in -reach..=reach {
+            self.dirty.retain(|column| Self::holds(centre, *column));
+            for dx in -REACH..=REACH {
+                for dz in -REACH..=REACH {
                     let column = centre + IVec2::new(dx, dz);
-                    let slot = self.slot(column);
+                    let slot = Self::slot(column);
                     match self.slots.get(&slot) {
                         Some(&held) if held == column => continue,
                         // Its texels hold another column until it is scanned: not known yet
@@ -291,7 +253,7 @@ impl OcclusionMap {
         }
         for chunk in loads {
             let chunk = on_the_map(chunk * CHUNK_SIZE).div_euclid(IVec3::splat(CHUNK_SIZE));
-            if self.holds(centre, chunk.xz()) {
+            if Self::holds(centre, chunk.xz()) {
                 self.dirty.insert(chunk.xz());
             }
         }
@@ -299,15 +261,15 @@ impl OcclusionMap {
             let place = position;
             let position = on_the_map(position);
             let column = chunk_column(position.x, position.z);
-            if !self.holds(centre, column)
+            if !Self::holds(centre, column)
                 || self.dirty.contains(&column)
-                || self.slots.get(&self.slot(column)) != Some(&column)
+                || self.slots.get(&Self::slot(column)) != Some(&column)
             {
                 continue;
             }
             let chunks = column_chunks(map, chunk_column(place.x, place.z), top, bottom);
             let local = place.xz().rem_euclid(IVec2::splat(CHUNK_SIZE));
-            let height = (self.measure)(&chunks, local);
+            let height = stop_height(&chunks, local, self.stops);
             writes.push((position.x, position.z, height));
         }
 
@@ -315,8 +277,7 @@ impl OcclusionMap {
         nearest.sort_by_key(|column| (*column - centre).length_squared());
         for column in nearest.into_iter().take(COLUMNS_PER_FRAME) {
             self.dirty.remove(&column);
-            let slot = self.slot(column);
-            self.slots.insert(slot, column);
+            self.slots.insert(Self::slot(column), column);
             let origin = column * CHUNK_SIZE;
             let back = way_back(map, &home, origin, eye.y);
             let there = back.cell(IVec3::new(origin.x, eye.y, origin.y));
@@ -328,7 +289,7 @@ impl OcclusionMap {
                     let height = if known {
                         let cell = back.cell(IVec3::new(origin.x + x, eye.y, origin.y + z));
                         let local = cell.xz().rem_euclid(IVec2::splat(CHUNK_SIZE));
-                        (self.measure)(&chunks, local)
+                        stop_height(&chunks, local, self.stops)
                     } else {
                         UNKNOWN
                     };
@@ -396,12 +357,11 @@ pub(crate) fn write_heights(
     let Some(mut image) = images.get_mut(image) else {
         return;
     };
-    let size = image.width() as i32;
     let Some(data) = image.data.as_mut() else {
         return;
     };
     for &(x, z, height) in writes {
-        write_height(data, size, x, z, height);
+        write_height(data, x, z, height);
     }
 }
 
@@ -413,7 +373,7 @@ pub fn forget_occlusion_map(
 ) {
     occlusion.forget();
     if let Some(mut image) = images.get_mut(&occlusion.image) {
-        *image = occlusion.blank();
+        *image = new_occlusion_map();
     }
 }
 
