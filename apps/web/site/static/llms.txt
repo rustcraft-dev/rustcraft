@@ -28,4 +28,4 @@ The code and the original assets are under the MIT licence; the textures derived
 - [Wiki](https://rustcraft.dev/wiki/): every item, block, recipe, creature and biome, read from the game's code, and the guides for players, modders and hosts
 - [Release notes](https://rustcraft.dev/changelog/)
 - [Source code on GitHub](https://github.com/rustcraft-dev/rustcraft)
-- [Discord](https://discord.gg/JNK8TDWS8j)
+- [Discord](https://discord.gg/Kxt2R7CqJ9)

@@ -10,7 +10,7 @@ export const ACCOUNT = `${SITE}/account`;
 export const STATUS = `${SITE}/status`;
 export const REPO = 'https://github.com/rustcraft-dev/rustcraft';
 export const ISSUES = `${REPO}/issues`;
-export const DISCORD = 'https://discord.gg/JNK8TDWS8j';
+export const DISCORD = 'https://discord.gg/Kxt2R7CqJ9';
 // The Forge, where the CI puts every build: the channels the launcher reads, and the files the
 // download page links to (docs/reference/forge.md). GitHub's releases are an archive.
 export const FORGE = 'https://dl.rustcraft.dev';
