@@ -85,6 +85,8 @@ pub struct AirLook {
     pub sky: Vec4,
     /// The mean of the factors of the thickness of the fog, 1 for a column without one.
     pub fog_density: f32,
+    /// The mean of the clarities of the water (`SeaLook::clarity`), 1 for a column without one.
+    pub sea_clarity: f32,
 }
 
 impl Default for AirLook {
@@ -103,12 +105,14 @@ impl AirLook {
         fog: Vec4::ZERO,
         sky: Vec4::ZERO,
         fog_density: 1.,
+        sea_clarity: 1.,
     };
 
     /// The mean of the looks of the columns `looks`, each column once; neutral without any.
     pub fn mean<'a>(looks: impl IntoIterator<Item = &'a BiomeLook>) -> Self {
         let mut sum = AirLook {
             fog_density: 0.,
+            sea_clarity: 0.,
             ..Self::NEUTRAL
         };
         let mut count = 0.;
@@ -120,6 +124,11 @@ impl AirLook {
                 .fog_density
                 .filter(|d| d.is_finite() && *d > 0.)
                 .unwrap_or(1.);
+            sum.sea_clarity += look
+                .sea
+                .map(|sea| sea.clarity)
+                .filter(|c| c.is_finite() && *c > 0.)
+                .unwrap_or(1.);
             count += 1.;
         }
         if count == 0. {
@@ -130,6 +139,7 @@ impl AirLook {
             fog: sum.fog / count,
             sky: sum.sky / count,
             fog_density: sum.fog_density / count,
+            sea_clarity: sum.sea_clarity / count,
         }
     }
 
@@ -145,16 +155,19 @@ impl AirLook {
         let t = 1. - (-secs / EASE_SECS).exp();
         let near = |a: Vec4, b: Vec4| a.distance(b) < 1e-3;
         let ease = |a: Vec4, b: Vec4| if near(a, b) { b } else { a.lerp(b, t) };
-        let density = if (self.fog_density - target.fog_density).abs() < 1e-3 {
-            target.fog_density
-        } else {
-            self.fog_density.lerp(target.fog_density, t)
+        let ease_factor = |a: f32, b: f32| {
+            if (a - b).abs() < 1e-3 {
+                b
+            } else {
+                a.lerp(b, t)
+            }
         };
         AirLook {
             water: ease(self.water, target.water),
             fog: ease(self.fog, target.fog),
             sky: ease(self.sky, target.sky),
-            fog_density: density,
+            fog_density: ease_factor(self.fog_density, target.fog_density),
+            sea_clarity: ease_factor(self.sea_clarity, target.sea_clarity),
         }
     }
 
@@ -189,6 +202,14 @@ impl AirLook {
         let density = self.fog_density.max(1e-3);
         let thick_end = (end / density).min(end);
         ((start / density).min(thick_end), thick_end)
+    }
+
+    /// Where the fog under water starts and ends, from where it does without the biomes: as
+    /// much farther as their water is clearer, never past `edge`.
+    pub fn under_water_range(&self, start: f32, end: f32, edge: f32) -> (f32, f32) {
+        let clarity = self.sea_clarity.max(1e-3);
+        let end = (end * clarity).min(edge);
+        ((start * clarity).min(end), end)
     }
 
     /// The colour of the fog under water, from `clear`, that of clear water: the hue of the
@@ -278,6 +299,7 @@ fn sets_place_look(noises: &TerrainNoises) -> bool {
             || look.sky.is_some()
             || look.particles != AmbientParticles::None
             || look.ambience.is_some()
+            || look.sea.is_some()
     })
 }
 
@@ -401,6 +423,7 @@ mod tests {
         assert_eq!(air.tinted_sky(sky), sky);
         assert_eq!(air.under_water(sky), sky);
         assert_eq!(air.fog_range(12., 340.), (12., 340.));
+        assert_eq!(air.under_water_range(4., 64., 340.), (4., 64.));
         assert_eq!(air.sky_factor(), Vec3::ONE);
         assert_eq!(air.haze_factor(), Vec3::ONE);
         assert_eq!(water_texel(air.water), [0; 4]);
@@ -438,6 +461,29 @@ mod tests {
             ..AirLook::NEUTRAL
         };
         assert_eq!(thin.fog_range(100., 300.).1, 300.);
+    }
+
+    #[test]
+    fn one_sees_farther_under_clearer_water_but_never_past_the_chunks_shown() {
+        let sea = |clarity| BiomeLook {
+            sea: Some(shared::world::SeaLook { clarity }),
+            ..look(None)
+        };
+        let (clear, murky) = (sea(2.), sea(0.5));
+        let air = |looks: &[&BiomeLook]| AirLook::mean(looks.iter().copied());
+        let (start, end, edge) = (4., 64., 1000.);
+        let today = AirLook::NEUTRAL.under_water_range(start, end, edge);
+        let clearer = air(&[&clear, &look(None)]).under_water_range(start, end, edge);
+        let murkier = air(&[&murky, &look(None)]).under_water_range(start, end, edge);
+        assert!(
+            clearer.1 > today.1 && murkier.1 < today.1,
+            "{clearer:?} {murkier:?}"
+        );
+        for (start, end) in [clearer, murkier] {
+            assert!(start <= end);
+        }
+        let near_edge = air(&[&clear]).under_water_range(start, end, end);
+        assert!(near_edge.1 <= end, "{near_edge:?}");
     }
 
     #[test]

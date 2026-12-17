@@ -15,6 +15,8 @@
 //                                 forest or autumn forest
 //   above 0.2, hot                desert, savanna, forest, jungle (far inland, forest)
 //
+// The seas, by temperature and depth, are described where they stand, after the flower plains.
+//
 // It snows in the far north and rains south of it. The biomes of the base game keep the order of
 // this file: their ids, which break the ties of the picking.
 (
@@ -177,29 +179,371 @@
             ),
             village: Plains,
         ),
-        "shallow_ocean": (
-            name: "ShallowOcean",
-            climate: [(continentalness: (-0.6, -0.4))],
-            dither: false,
-            tags: ["ocean"],
-            ground: (surface: "sand", sub_surface: "sand"),
-            look: (colormap: (0.5, 0.5), map_colour: (90, 160, 220)),
+        // The seas (lot L9 of the Living Sea, docs/rfcs/living-sea.md), by temperature and by the
+        // depth of their water, which the sea floor of a deep world gives: 0 at the surface, 1 at
+        // 113 blocks under it (0.05 is about 6 blocks, 0.21 the edge of the shelf near 24, 0.6
+        // the abyssal plain from 68, 0.8 the trenches from 90). The shores take the shallows and
+        // a strip of the land beside them, over the land biomes; the deep floors take the abyssal
+        // plain from the open sea where the weirdness says so. A sea without a deep floor lies
+        // all at 0.
+        //
+        //             below -0.72   north            temperate          hot
+        //   shore     icy shore (all the far north)  tidal flats where flat  mangrove where wet
+        //   shelf     sea ice       kelp forest      seagrass meadow    lagoon or coral reef
+        //   open      sea ice       high sea         high sea           blue water
+        //   deep                    abyssal plain, hydrothermal fields, trench
+        //
+        // Ice on the shore: snow over shingle, the shallows frozen into sea ice
+        "icy_shore": (
+            name: "IcyShore",
+            climate: [(temperature: (-1.0, -0.6), continentalness: (-1.0, -0.37), depth: (0.0, 0.05))],
+            priority: 2,
+            altitude_variants: [(100, "high_mountain_grass"), (84, "medium_mountain")],
+            tags: ["snowy"],
+            ground: (
+                surface: "snow",
+                sub_surface: "gravel",
+                frozen: true,
+                ice: "sea_ice",
+                patches: [
+                    (surface: "shingle", sub_surface: "gravel", share: 0.3),
+                    (surface: "gravel", share: 0.12),
+                ],
+                floor: (surface: "gravel", patches: [(surface: "shingle", share: 0.45), (surface: "stone", share: 0.1)]),
+            ),
+            look: (
+                colormap: (0.0, 0.5),
+                precipitation: Snow,
+                map_colour: (200, 220, 230),
+                water: Some((colour: (60, 100, 130), strength: 0.4)),
+                fog: Some((colour: (205, 220, 235), strength: 0.5)),
+                fog_density: Some(1.4),
+                sky: Some((colour: (180, 205, 230), strength: 0.2)),
+                particles: SnowDust,
+                ambience: Some("ambient/wind"),
+                sea: Some((clarity: 1.2)),
+            ),
         ),
-        "ocean": (
-            name: "Ocean",
-            climate: [(continentalness: (-0.8, -0.6))],
-            dither: false,
-            tags: ["ocean"],
-            ground: (surface: "sand", sub_surface: "sand"),
-            look: (colormap: (0.5, 0.5), map_colour: (50, 100, 200)),
+        // Flat shores of mud and shingle, salt grass behind them
+        "tidal_flats": (
+            name: "TidalFlats",
+            climate: [(
+                temperature: (-0.6, 0.2),
+                continentalness: (-1.0, -0.37),
+                erosion: (0.0, 1.0),
+                depth: (0.0, 0.05),
+            )],
+            priority: 2,
+            altitude_variants: [(100, "high_mountain_grass"), (84, "medium_mountain")],
+            ground: (
+                patches: [(surface: "mud", sub_surface: "mud", share: 0.3), (surface: "coarse_dirt", share: 0.06)],
+                floor: (surface: "mud", patches: [(surface: "shingle", share: 0.3), (surface: "sand", share: 0.12)]),
+            ),
+            flora: (
+                tall_grass: 0.3,
+                plants: [(plant: "seashell", chance: 0.04)],
+                sea: [(blocks: ["posidonia"], chance: 0.06, share: 0.4, height: (1, 2), depth: (2, 8))],
+            ),
+            look: (
+                colormap: (0.6, 0.5),
+                map_colour: (150, 135, 105),
+                water: Some((colour: (105, 115, 80), strength: 0.45)),
+                fog: Some((colour: (190, 195, 195), strength: 0.3)),
+                ambience: Some("ambient/wind"),
+                sea: Some((clarity: 0.5)),
+            ),
         ),
-        "deep_ocean": (
-            name: "DeepOcean",
-            climate: [(continentalness: (-1.0, -0.8))],
-            dither: false,
+        // Hot wet shores: mangroves standing on their roots in the mud
+        "mangrove": (
+            name: "Mangrove",
+            climate: [(
+                temperature: (0.2, 1.0),
+                humidity: (0.2, 1.0),
+                continentalness: (-1.0, -0.36),
+                depth: (0.0, 0.06),
+            )],
+            priority: 2,
+            altitude_variants: [(100, "high_mountain_grass"), (84, "medium_mountain")],
+            tags: ["hot"],
+            ground: (
+                surface: "mud",
+                sub_surface: "mud",
+                patches: [(surface: "grass", sub_surface: "dirt", share: 0.25), (surface: "podzol", sub_surface: "dirt", share: 0.1)],
+                floor: (surface: "mud", patches: [(surface: "clay", share: 0.12)]),
+            ),
+            flora: (
+                tall_grass: 0.06,
+                ferns: 0.06,
+                trees: [(Mangrove, 0.05), (Bush, 0.01)],
+                sea: [(blocks: ["posidonia"], chance: 0.08, share: 0.5, height: (1, 2), depth: (2, 8))],
+            ),
+            look: (
+                colormap: (0.95, 0.9),
+                map_colour: (75, 110, 55),
+                water: Some((colour: (85, 110, 60), strength: 0.5)),
+                fog: Some((colour: (165, 195, 165), strength: 0.35)),
+                fog_density: Some(1.3),
+                particles: Fireflies,
+                ambience: Some("ambient/birds|ambient/crickets"),
+                sea: Some((clarity: 0.45)),
+            ),
+        ),
+        // Cold shallows under a forest of kelp rising to the surface, over gravel and rocks
+        "kelp_forest": (
+            name: "KelpForest",
+            climate: [(temperature: (-0.72, -0.1), continentalness: (-1.0, -0.4), depth: (0.0, 0.21))],
+            tags: ["ocean"],
+            ground: (
+                surface: "sand",
+                sub_surface: "sand",
+                floor: (surface: "gravel", patches: [(surface: "stone", share: 0.25), (surface: "sand", share: 0.25)]),
+            ),
+            flora: (
+                sea: [
+                    (blocks: ["kelp"], chance: 0.45, share: 0.75, height: (5, 24), depth: (5, 30)),
+                    (blocks: ["kelp"], chance: 0.05, height: (2, 8), depth: (4, 30)),
+                    (blocks: ["seagrass"], chance: 0.15, depth: (2, 30)),
+                    (blocks: ["anemone"], chance: 0.01, depth: (4, 30)),
+                ],
+            ),
+            look: (
+                colormap: (0.5, 0.5),
+                map_colour: (40, 105, 85),
+                water: Some((colour: (45, 115, 100), strength: 0.45)),
+                sea: Some((clarity: 0.85)),
+            ),
+        ),
+        // Meadows of posidonia and seagrass waving over the sand of the temperate shallows
+        "seagrass_meadow": (
+            name: "SeagrassMeadow",
+            climate: [(temperature: (-0.1, 0.2), continentalness: (-1.0, -0.4), depth: (0.0, 0.21))],
+            tags: ["ocean"],
+            ground: (
+                surface: "sand",
+                sub_surface: "sand",
+                floor: (surface: "sand", patches: [(surface: "gravel", share: 0.08)]),
+            ),
+            flora: (
+                plants: [(plant: "seashell", chance: 0.02)],
+                sea: [
+                    (blocks: ["posidonia"], chance: 0.6, share: 0.7, height: (1, 3), depth: (2, 24)),
+                    (blocks: ["seagrass"], chance: 0.3, depth: (2, 24)),
+                    (blocks: ["sponge"], chance: 0.004, depth: (4, 24)),
+                ],
+            ),
+            look: (
+                colormap: (0.5, 0.5),
+                map_colour: (80, 170, 145),
+                water: Some((colour: (55, 155, 150), strength: 0.4)),
+                sea: Some((clarity: 1.2)),
+            ),
+        ),
+        // Warm shallows of white sand and turquoise water, shells on the beach
+        "lagoon": (
+            name: "Lagoon",
+            climate: [(
+                temperature: (0.2, 1.0),
+                continentalness: (-1.0, -0.4),
+                weirdness: (-1.0, -0.3),
+                depth: (0.0, 0.21),
+            )],
+            tags: ["ocean", "hot"],
+            ground: (
+                surface: "sand",
+                sub_surface: "sand",
+                floor: (surface: "sand", patches: [(surface: "clay", share: 0.04)]),
+            ),
+            flora: (
+                plants: [(plant: "seashell", chance: 0.08)],
+                sea: [
+                    (blocks: ["seagrass"], chance: 0.1, share: 0.5, depth: (2, 24)),
+                    (blocks: ["sea_pickle"], chance: 0.012, depth: (2, 24)),
+                    (blocks: ["brain_coral", "table_coral"], chance: 0.006, height: (1, 2), depth: (3, 24)),
+                    (blocks: ["fan_coral", "soft_coral"], chance: 0.01, depth: (2, 24)),
+                ],
+            ),
+            look: (
+                colormap: (0.5, 0.5),
+                map_colour: (120, 225, 215),
+                water: Some((colour: (70, 215, 200), strength: 0.6)),
+                sea: Some((clarity: 1.6)),
+            ),
+        ),
+        // Warm shallows crowded with corals of every shape, sponges, anemones and sea pickles
+        "coral_reef": (
+            name: "CoralReef",
+            climate: [(
+                temperature: (0.2, 1.0),
+                continentalness: (-1.0, -0.4),
+                weirdness: (-0.3, 1.0),
+                depth: (0.0, 0.21),
+            )],
+            tags: ["ocean", "hot"],
+            ground: (
+                surface: "sand",
+                sub_surface: "sand",
+                floor: (
+                    surface: "sand",
+                    patches: [
+                        (surface: "brain_coral", sub_surface: "sand", share: 0.08),
+                        (surface: "dead_coral", sub_surface: "sand", share: 0.04),
+                        (surface: "azure_reef", sub_surface: "sand", share: 0.03),
+                    ],
+                ),
+            ),
+            flora: (
+                plants: [(plant: "seashell", chance: 0.05)],
+                sea: [
+                    (blocks: ["brain_coral", "table_coral", "azure_reef", "rose_reef", "amber_reef"], chance: 0.1, share: 0.55, height: (1, 3), depth: (3, 18)),
+                    (blocks: ["tube_coral", "branching_coral", "fan_coral", "soft_coral"], chance: 0.45, share: 0.75, depth: (2, 20)),
+                    (blocks: ["sponge"], chance: 0.03, height: (1, 2), depth: (3, 22)),
+                    (blocks: ["anemone"], chance: 0.05, depth: (2, 24)),
+                    (blocks: ["sea_pickle"], chance: 0.04, depth: (2, 24)),
+                    (blocks: ["seagrass"], chance: 0.1, depth: (2, 24)),
+                ],
+            ),
+            look: (
+                colormap: (0.5, 0.5),
+                map_colour: (245, 120, 150),
+                water: Some((colour: (40, 190, 205), strength: 0.5)),
+                sea: Some((clarity: 1.5)),
+            ),
+        ),
+        // The frozen sea of the far north: a floor of sea ice over the water
+        "sea_ice": (
+            name: "SeaIce",
+            climate: [(temperature: (-1.0, -0.72), continentalness: (-1.0, -0.4))],
+            tags: ["ocean", "snowy"],
+            ground: (surface: "sand", sub_surface: "sand", frozen: true, ice: "sea_ice"),
+            look: (
+                colormap: (0.0, 0.5),
+                precipitation: Snow,
+                map_colour: (225, 240, 250),
+                water: Some((colour: (55, 90, 125), strength: 0.4)),
+                fog: Some((colour: (210, 222, 235), strength: 0.5)),
+                fog_density: Some(1.4),
+                sky: Some((colour: (180, 205, 230), strength: 0.2)),
+                particles: SnowDust,
+                ambience: Some("ambient/wind"),
+                sea: Some((clarity: 1.3)),
+            ),
+        ),
+        // The open sea of the north and the temperate lands, grey-blue under the wind
+        "high_sea": (
+            name: "HighSea",
+            climate: [(temperature: (-0.72, 0.2), continentalness: (-1.0, -0.4), depth: (0.21, 1.0))],
             tags: ["ocean"],
             ground: (surface: "sand", sub_surface: "sand"),
-            look: (colormap: (0.5, 0.5), map_colour: (20, 50, 140)),
+            flora: (
+                sea: [
+                    (blocks: ["kelp"], chance: 0.05, height: (2, 14), depth: (6, 30)),
+                    (blocks: ["seagrass"], chance: 0.15, depth: (2, 24)),
+                ],
+            ),
+            look: (
+                colormap: (0.5, 0.5),
+                map_colour: (45, 80, 150),
+                water: Some((colour: (40, 80, 140), strength: 0.4)),
+                ambience: Some("ambient/wind"),
+            ),
+        ),
+        // The open sea of the hot lands, deep blue and clear
+        "blue_water": (
+            name: "BlueWater",
+            climate: [(temperature: (0.2, 1.0), continentalness: (-1.0, -0.4), depth: (0.21, 1.0))],
+            tags: ["ocean", "hot"],
+            ground: (surface: "sand", sub_surface: "sand"),
+            flora: (
+                sea: [
+                    (blocks: ["seagrass"], chance: 0.1, depth: (2, 24)),
+                    (blocks: ["sea_pickle"], chance: 0.01, depth: (2, 40)),
+                ],
+            ),
+            look: (
+                colormap: (0.5, 0.5),
+                map_colour: (30, 100, 220),
+                water: Some((colour: (25, 100, 215), strength: 0.5)),
+                sea: Some((clarity: 1.7)),
+            ),
+        ),
+        // The dark floor of the deep sea: mud, and the faint lights of sea pickles and anemones
+        "abyssal_plain": (
+            name: "AbyssalPlain",
+            climate: [(
+                temperature: (-0.72, 1.0),
+                continentalness: (-1.0, -0.4),
+                weirdness: (-1.0, -0.2),
+                depth: (0.6, 1.0),
+            )],
+            priority: 1,
+            tags: ["ocean"],
+            ground: (
+                surface: "sand",
+                sub_surface: "sand",
+                floor: (surface: "mud", sub_surface: "clay", patches: [(surface: "clay", share: 0.3), (surface: "gravel", share: 0.08)]),
+            ),
+            flora: (
+                sea: [
+                    (blocks: ["sea_pickle"], chance: 0.008, height: (1, 1), depth: (40, 512)),
+                    (blocks: ["anemone"], chance: 0.01, depth: (40, 512)),
+                ],
+            ),
+            look: (
+                colormap: (0.5, 0.5),
+                map_colour: (25, 45, 110),
+                water: Some((colour: (20, 45, 110), strength: 0.5)),
+                sea: Some((clarity: 0.9)),
+            ),
+        ),
+        // A rift sunk into the abyssal plain, the deepest water of the world
+        "trench": (
+            name: "Trench",
+            climate: [(temperature: (-0.72, 1.0), continentalness: (-1.0, -0.4), depth: (0.8, 1.0))],
+            priority: 2,
+            tags: ["ocean"],
+            ground: (
+                surface: "sand",
+                sub_surface: "sand",
+                floor: (surface: "mud", sub_surface: "clay", patches: [(surface: "basalt", share: 0.2), (surface: "stone", share: 0.15)]),
+            ),
+            flora: (sea: [(blocks: ["sea_pickle"], chance: 0.005, depth: (40, 512))]),
+            look: (
+                colormap: (0.5, 0.5),
+                map_colour: (10, 20, 60),
+                water: Some((colour: (10, 25, 70), strength: 0.6)),
+                sea: Some((clarity: 0.7)),
+            ),
+        ),
+        // Pillow basalt on the deep floor, chimneys glowing with magma, anemones around them
+        "hydrothermal_fields": (
+            name: "HydrothermalFields",
+            climate: [(
+                temperature: (-0.72, 1.0),
+                continentalness: (-1.0, -0.4),
+                weirdness: (0.86, 1.0),
+                depth: (0.6, 1.0),
+            )],
+            priority: 1,
+            tags: ["ocean"],
+            ground: (
+                surface: "sand",
+                sub_surface: "sand",
+                floor: (surface: "pillow_basalt", sub_surface: "basalt", patches: [(surface: "basalt", share: 0.25), (surface: "mud", share: 0.1)]),
+            ),
+            flora: (
+                sea: [
+                    (blocks: ["basalt"], chance: 0.008, height: (2, 7), top: "magma", depth: (20, 512)),
+                    (blocks: ["anemone"], chance: 0.05, depth: (20, 512)),
+                    (blocks: ["sea_pickle"], chance: 0.01, depth: (20, 512)),
+                    (blocks: ["dead_coral"], chance: 0.01, depth: (20, 512)),
+                ],
+            ),
+            look: (
+                colormap: (0.5, 0.5),
+                map_colour: (150, 70, 50),
+                water: Some((colour: (50, 60, 85), strength: 0.4)),
+                sea: Some((clarity: 0.8)),
+            ),
         ),
         // Hot, drier than a forest and wetter than a desert: grass with a few trees
         "savanna": (

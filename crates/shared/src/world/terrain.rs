@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 pub use super::biome::vanilla::{COAST, HIGH_MOUNTAIN_FROM, MOUNTAIN_FROM};
 use super::{
     splitmix64, BiomeId, BiomeSet, Biomes, Carve, ClimatePoint, Pick, Relief, Sheets, Spires,
+    SEA_DEPTH_SPAN,
 };
 
 /// Water fills every column up to this height.
@@ -716,6 +717,9 @@ struct Ground {
     altitude: f64,
     river: bool,
     seabed: Option<Seabed>,
+    /// How deep the water over its sea floor of the Atlas is (`ClimatePoint::depth`), before the
+    /// roughness of its bed, so that the biomes of the sea do not follow its bumps: 0 elsewhere.
+    depth: f64,
 }
 
 /// The noises of the sea floor of a world of the Atlas biomes (`SHELF_DEPTH` and the rest).
@@ -1286,6 +1290,11 @@ impl TerrainNoises {
         } else {
             ground.altitude.round() as i32
         };
+        // the sea floor of the Atlas lies as deep as its water
+        let climate = &ClimatePoint {
+            depth: ground.depth,
+            ..*climate
+        };
         let (biome, depth_in_biome) = self.biome((x, z), spot, climate, altitude, ground.river);
         ColumnShape {
             height,
@@ -1468,7 +1477,7 @@ impl TerrainNoises {
             }
         };
         // the land carved by the rivers, the lakes and the sea; the higher the land, the higher
-        // what is left of it
+        // what is left of it: the ground, and the same before the roughness of its bed
         let carved = |mut land: f64| {
             land = lerp(land, land.min(valley), lowland);
             land = lerp(land, land.min(bowl), lowland);
@@ -1476,17 +1485,22 @@ impl TerrainNoises {
             let depth = sea - ground;
             if depth > 0.0 {
                 let roughness = BED_ROUGHNESS * smoothstep(0.0, BED_ROUGHNESS_FROM, depth);
-                ground + roughness * self.beds.get(spot)
+                (ground + roughness * self.beds.get(spot), ground)
             } else {
-                ground
+                (ground, ground)
             }
         };
-        let height = carved(land);
+        let (height, smooth) = carved(land);
         Ground {
             height,
-            altitude: if bare < land { carved(bare) } else { height },
+            altitude: if bare < land { carved(bare).0 } else { height },
             river: river < RIVER_BANK && coast < 0.5 && height.round() < sea,
             seabed,
+            depth: if seabed.is_some() {
+                ((sea - smooth) / SEA_DEPTH_SPAN).clamp(0.0, 1.0)
+            } else {
+                0.0
+            },
         }
     }
 
@@ -1799,8 +1813,18 @@ mod tests {
             assert_eq!(land.column(edge), edge);
             let there = land.column(edge + out);
             assert_ne!(there, edge + out);
-            // an alias is the column it is one of
-            assert_eq!(terrain.column_shape(there.x, there.y), shape(1), "{edge}");
+            // an alias is the column it is one of, but for the rounding of the noises read
+            // from either place, which may move how deep in its biome it lies by a hair
+            let (alias, past) = (terrain.column_shape(there.x, there.y), shape(1));
+            assert_eq!(
+                (alias.height, alias.biome, alias.seabed),
+                (past.height, past.biome, past.seabed),
+                "{edge}"
+            );
+            assert!(
+                (alias.depth_in_biome - past.depth_in_biome).abs() < 1e-5,
+                "{edge}"
+            );
             let step = (shape(0).height - shape(1).height).abs();
             let around = (shape(-1).height - shape(0).height).abs()
                 + (shape(1).height - shape(2).height).abs();
@@ -1984,18 +2008,21 @@ mod tests {
     /// The width of the biome each column stands in, along lines of `length` blocks every
     /// `spacing`, averaged over the columns: the thin bands where two biomes meet weigh as
     /// little as they cover. Sub-biomes and borders count as their parent; rivers and mountains,
-    /// which cross the biomes, as nothing.
-    fn biome_width(terrain: &TerrainNoises, length: i32, spacing: i32) -> f64 {
+    /// which cross the biomes, as nothing; the seas as one if `one_sea`, for a set whose biomes
+    /// of the sea follow the depth of their water, which the relief of the sea floor sets, as
+    /// much as the climate.
+    fn biome_width(terrain: &TerrainNoises, length: i32, spacing: i32, one_sea: bool) -> f64 {
         let biomes = terrain.biomes();
         let (mut squares, mut total) = (0.0, 0.0);
         for line in 0..4 {
             let z = line * spacing;
-            let row: Vec<BiomeId> = (-length / 2..length / 2)
+            let row: Vec<Option<BiomeId>> = (-length / 2..length / 2)
                 .map(|x| parent(biomes, terrain.column_shape(x, z).biome))
                 .filter(|&biome| {
                     let def = biomes.get(biome);
                     !def.has_tag(tags::RIVER) && !def.has_tag(tags::MOUNTAIN)
                 })
+                .map(|biome| (!one_sea || !biomes.get(biome).has_tag(tags::OCEAN)).then_some(biome))
                 .collect();
             for run in row.chunk_by(|a, b| a == b) {
                 squares += (run.len() as f64).powi(2);
@@ -2007,7 +2034,7 @@ mod tests {
 
     #[test]
     fn a_biome_spans_several_hundred_blocks() {
-        let width = biome_width(&atlas(42), 12_000, 1500);
+        let width = biome_width(&atlas(42), 12_000, 1500, true);
         assert!((350.0..900.0).contains(&width), "{width:.0} blocks");
     }
 
@@ -2020,8 +2047,8 @@ mod tests {
         };
         let large = TerrainNoises::with(42, &settings, Biomes::classic());
         let (large, default) = (
-            biome_width(&large, 12_000, 1500),
-            biome_width(&classic(42), 12_000, 1500),
+            biome_width(&large, 12_000, 1500, false),
+            biome_width(&classic(42), 12_000, 1500, false),
         );
         // the mountains and the rivers, which are not scaled, cut the biomes as much
         assert!(large > 1.3 * default, "{large:.0} against {default:.0}");
@@ -2316,6 +2343,33 @@ mod tests {
         for (def, seen) in terrain.biomes().defs().iter().zip(seen) {
             assert!(seen, "{}", def.key);
         }
+    }
+
+    /// The bug caught: the biomes of the seas of the Atlas picked without the depth of their
+    /// water, so that a reef of the shallows covers the abyssal plain, or the other way round.
+    #[test]
+    fn the_biomes_of_the_seas_of_the_atlas_follow_the_depth_of_their_water() {
+        let terrain = atlas(42);
+        let mut waters: HashMap<BiomeId, (i32, i32)> = HashMap::new();
+        for z in (-6000..6000).step_by(48) {
+            for x in (-6000..6000).step_by(48) {
+                let shape = terrain.column_shape(x, z);
+                if shape.seabed.is_none() || shape.height >= SEA_LEVEL {
+                    continue;
+                }
+                let water = SEA_LEVEL - shape.height;
+                let range = waters.entry(shape.biome).or_insert((water, water));
+                *range = (range.0.min(water), range.1.max(water));
+            }
+        }
+        // the shallowest water of a biome of the deep floor lies under the deepest of a biome
+        // of the shelf
+        let deepest_of_the_shallowest = waters.values().map(|range| range.1).min().unwrap();
+        let shallowest_of_the_deepest = waters.values().map(|range| range.0).max().unwrap();
+        assert!(
+            deepest_of_the_shallowest < shallowest_of_the_deepest,
+            "{waters:?}"
+        );
     }
 
     #[test]

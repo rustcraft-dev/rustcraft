@@ -38,9 +38,9 @@ use super::trees::key_of;
 use super::ContentError;
 use crate::world::{
     relief_fits, AmbientParticles, Bands, BiomeDef, BiomeLook, Biomes, BorderRule, Canyons, Chance,
-    ClimateBox, Dunes, Flora, Ground, Herd, Patch, Plant, Plateau, Precipitation, Relief, Span,
-    Spires, Stratum, Terraces, Tint, Tree, TreeShape, VillageStyle, BASE_NAMESPACE, DEEPEST_GROUND,
-    LOWEST_SURFACE, SUB_SURFACE_DEPTH,
+    ClimateBox, Dunes, Floor, Flora, Ground, Herd, Patch, Plant, Plateau, Precipitation, Relief,
+    SeaLook, SeaPlant, Span, Spires, Stratum, Terraces, Tint, Tree, TreeShape, VillageStyle,
+    BASE_NAMESPACE, DEEPEST_GROUND, LOWEST_SURFACE, SUB_SURFACE_DEPTH,
 };
 
 /// A biome in a file. What it leaves out is `BiomeDef::new`'s: a biome of grass over dirt,
@@ -122,7 +122,7 @@ pub(super) struct BorderDef {
 }
 
 /// A `Ground`: grass over `SUB_SURFACE_DEPTH` blocks of dirt, not frozen, without patches,
-/// strata, slope nor bands, by default.
+/// strata, slope, bands nor floor of its own, by default.
 #[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields, default)]
 pub(super) struct GroundDef {
@@ -137,6 +137,21 @@ pub(super) struct GroundDef {
     pub slope: Option<String>,
     #[serde(deserialize_with = "present")]
     pub bands: Option<BandsDef>,
+    #[serde(deserialize_with = "present")]
+    pub floor: Option<FloorDef>,
+    #[serde(deserialize_with = "present")]
+    pub ice: Option<String>,
+}
+
+/// A `Floor`: its sub-surface its surface when left out.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub(super) struct FloorDef {
+    pub surface: String,
+    #[serde(default, deserialize_with = "present")]
+    pub sub_surface: Option<String>,
+    #[serde(default)]
+    pub patches: Vec<PatchDef>,
 }
 
 impl Default for GroundDef {
@@ -150,6 +165,8 @@ impl Default for GroundDef {
             strata: Vec::new(),
             slope: None,
             bands: None,
+            floor: None,
+            ice: None,
         }
     }
 }
@@ -175,28 +192,7 @@ pub(super) struct BandsDef {
 impl GroundDef {
     /// The ground, its blocks found in `names`.
     fn build(self, names: &Names) -> Result<Ground, String> {
-        let mut shares = 0.0;
-        let patches = self
-            .patches
-            .into_iter()
-            .map(|patch| {
-                let field = format!("ground: patches: \"{}\"", patch.surface);
-                shares += chance(&field, patch.share)?;
-                Ok(Patch {
-                    surface: names.block(&field, &patch.surface)?,
-                    sub_surface: patch
-                        .sub_surface
-                        .map(|block| names.block(&field, &block))
-                        .transpose()?,
-                    share: patch.share,
-                })
-            })
-            .collect::<Result<Vec<_>, String>>()?;
-        if shares > 1.0 {
-            return Err(format!(
-                "ground: patches: their shares add up to {shares}, more than 1"
-            ));
-        }
+        let patches = patches("ground: patches", self.patches, names)?;
         let strata = self
             .strata
             .into_iter()
@@ -244,6 +240,25 @@ impl GroundDef {
                 .map(|block| names.block("ground: slope", &block))
                 .transpose()?,
             bands,
+            floor: self
+                .floor
+                .map(|floor| {
+                    let surface = names.block("ground: floor: surface", &floor.surface)?;
+                    Ok::<_, String>(Floor {
+                        surface,
+                        sub_surface: floor
+                            .sub_surface
+                            .map(|block| names.block("ground: floor: sub_surface", &block))
+                            .transpose()?
+                            .unwrap_or(surface),
+                        patches: self::patches("ground: floor: patches", floor.patches, names)?,
+                    })
+                })
+                .transpose()?,
+            ice: self
+                .ice
+                .map(|block| names.block("ground: ice", &block))
+                .transpose()?,
         };
         let deep = ground.layers_depth();
         if deep > DEEPEST_GROUND {
@@ -253,6 +268,33 @@ impl GroundDef {
         }
         Ok(ground)
     }
+}
+
+/// The patches of `defs`, their blocks found in `names`, `field` naming them in the errors:
+/// their shares add up to 1 at most.
+fn patches(field: &str, defs: Vec<PatchDef>, names: &Names) -> Result<Vec<Patch>, String> {
+    let mut shares = 0.0;
+    let patches = defs
+        .into_iter()
+        .map(|patch| {
+            let field = format!("{field}: \"{}\"", patch.surface);
+            shares += chance(&field, patch.share)?;
+            Ok(Patch {
+                surface: names.block(&field, &patch.surface)?,
+                sub_surface: patch
+                    .sub_surface
+                    .map(|block| names.block(&field, &block))
+                    .transpose()?,
+                share: patch.share,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    if shares > 1.0 {
+        return Err(format!(
+            "{field}: their shares add up to {shares}, more than 1"
+        ));
+    }
+    Ok(patches)
 }
 
 /// A `Relief`: none of its operators by default, the land as it is.
@@ -400,6 +442,76 @@ pub(super) struct FloraDef {
     pub trees: Vec<(TreeDef, ChanceDef)>,
     pub giant_trees: bool,
     pub plants: Vec<PlantDef>,
+    pub sea: Vec<SeaPlantDef>,
+}
+
+/// A `SeaPlant`: its blocks by their names, everywhere in the biome, one block high, under any
+/// water by default.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SeaPlantDef {
+    pub blocks: Vec<String>,
+    pub chance: f32,
+    #[serde(default = "everywhere")]
+    pub share: f32,
+    #[serde(default = "one_high")]
+    pub height: (i32, i32),
+    #[serde(default, deserialize_with = "present")]
+    pub top: Option<String>,
+    #[serde(default = "any_depth")]
+    pub depth: (i32, i32),
+}
+
+fn one_high() -> (i32, i32) {
+    (1, 1)
+}
+
+fn any_depth() -> (i32, i32) {
+    (1, SEA_PLANT_DEEPEST)
+}
+
+/// The deepest water a plant of the sea may be said to grow under: deeper than any sea.
+const SEA_PLANT_DEEPEST: i32 = 512;
+
+/// The tallest stack of a plant of the sea, its top included.
+const SEA_PLANT_TALLEST: i32 = 32;
+
+impl SeaPlantDef {
+    fn build(self, names: &Names) -> Result<SeaPlant, String> {
+        let field = format!("flora: sea: {:?}", self.blocks);
+        if self.blocks.is_empty() {
+            return Err(format!("{field}: no blocks"));
+        }
+        let (low, high) = self.height;
+        let tallest = SEA_PLANT_TALLEST - i32::from(self.top.is_some());
+        if low < 1 || low > high || high > tallest {
+            return Err(format!(
+                "{field}: height ({low}, {high}) is not within 1 and {tallest}, lowest first"
+            ));
+        }
+        let (shallowest, deepest) = self.depth;
+        if shallowest < 1 || shallowest > deepest || deepest > SEA_PLANT_DEEPEST {
+            return Err(format!(
+                "{field}: depth ({shallowest}, {deepest}) is not within 1 and \
+                 {SEA_PLANT_DEEPEST}, shallowest first"
+            ));
+        }
+        Ok(SeaPlant {
+            blocks: self
+                .blocks
+                .iter()
+                .map(|block| names.block("flora: sea", block))
+                .collect::<Result<Vec<_>, String>>()?,
+            chance: chance(&field, self.chance)?,
+            share: chance(&field, self.share)?,
+            height: self.height,
+            top: self
+                .top
+                .map(|block| names.block("flora: sea: top", &block))
+                .transpose()?,
+            depth: self.depth,
+        })
+    }
 }
 
 /// A `Plant`: its block by its name, everywhere in the biome by default.
@@ -426,6 +538,7 @@ pub(super) enum TreeDef {
     Bush,
     Acacia,
     BounceMushroom,
+    Mangrove,
     Shape(String),
 }
 
@@ -439,6 +552,7 @@ impl TreeDef {
             TreeDef::Bush => Tree::Bush,
             TreeDef::Acacia => Tree::Acacia,
             TreeDef::BounceMushroom => Tree::BounceMushroom,
+            TreeDef::Mangrove => Tree::Mangrove,
             TreeDef::Shape(name) => {
                 let key = key_of(&name);
                 let shape = trees.iter().find(|shape| shape.key == key);
@@ -472,6 +586,14 @@ pub(super) struct LookDef {
     pub sky: Option<TintDef>,
     pub particles: AmbientParticles,
     pub ambience: Option<String>,
+    pub sea: Option<SeaLookDef>,
+}
+
+/// A `SeaLook`.
+#[derive(Deserialize, Debug, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SeaLookDef {
+    pub clarity: f32,
 }
 
 /// A `Tint`: a colour and how strongly it is mixed in, in `[0, 1]`.
@@ -508,6 +630,7 @@ impl Default for LookDef {
             sky: None,
             particles: look.particles,
             ambience: None,
+            sea: None,
         }
     }
 }
@@ -625,6 +748,12 @@ impl BiomeFileDef {
                     },
                 )
                 .collect::<Result<Vec<_>, String>>()?,
+            sea: self
+                .flora
+                .sea
+                .into_iter()
+                .map(|plant| plant.build(names))
+                .collect::<Result<Vec<_>, String>>()?,
         };
         let herds = self
             .herds
@@ -673,6 +802,11 @@ impl BiomeFileDef {
         if self.look.ambience.as_deref() == Some("") {
             return Err("look: ambience: an empty name".into());
         }
+        if let Some(SeaLookDef { clarity }) = self.look.sea {
+            if !(clarity.is_finite() && clarity > 0.0) {
+                return Err(format!("look: sea: clarity {clarity} is not positive"));
+            }
+        }
         Ok(BiomeDef {
             climate,
             offset: self.offset,
@@ -701,6 +835,10 @@ impl BiomeFileDef {
                 sky,
                 particles: self.look.particles,
                 ambience: self.look.ambience,
+                sea: self
+                    .look
+                    .sea
+                    .map(|SeaLookDef { clarity }| SeaLook { clarity }),
             },
             village: self.village,
             ..BiomeDef::new(&key, &self.name)

@@ -245,16 +245,15 @@ pub fn underwater_fog_system(
         let (color, clear, start, end) = match liquid {
             Some(BlockId::Lava) => (LAVA_FOG_COLOR, LAVA_FOG_COLOR, 0.0, 2.0),
             Some(_) => {
+                let (start, end) = air.map_or(
+                    (UNDERWATER_FOG_START, UNDERWATER_FOG_END.min(edge)),
+                    |air| air.under_water_range(UNDERWATER_FOG_START, UNDERWATER_FOG_END, edge),
+                );
                 let color = underwater_color(
                     air.as_ref(),
                     eye_depth(&world_map.blocks, transform.translation),
                 );
-                (
-                    color,
-                    color,
-                    UNDERWATER_FOG_START,
-                    UNDERWATER_FOG_END.min(edge),
-                )
+                (color, color, start, end)
             }
             None => {
                 let overcast = Overcast::current(weather.as_deref());

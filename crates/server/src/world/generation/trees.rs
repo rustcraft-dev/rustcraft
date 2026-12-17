@@ -10,7 +10,7 @@ use std::collections::HashSet;
 
 use bevy::prelude::*;
 use shared::world::tree::{in_ring, WIDE_TRUNK_SINK};
-use shared::world::{BlockDirection, Crown, TreeShape};
+use shared::world::{BlockDirection, BlockId, Branches, Crown, TreeShape};
 
 use super::{Blocks, ColumnRandom, SALT_TRUNK_HEIGHT};
 
@@ -18,6 +18,8 @@ const SALT_LEAN_AMOUNT: u64 = 0x4000;
 const SALT_LEAN_DIRECTION: u64 = 0x4001;
 const SALT_BRANCH_COUNT: u64 = 0x4002;
 const SALT_FROND_TURN: u64 = 0x4003;
+/// One salt per direction of the roots of a mangrove from here.
+const SALT_MANGROVE_ROOT: u64 = 0x4008;
 /// Each branch uses 3 salts from here, 4 apart from one branch to the next.
 const SALT_SHAPE_BRANCH: u64 = 0x4010;
 /// One salt per cell around the top of the trunk, from each of these (`cell_salt`).
@@ -236,6 +238,61 @@ pub(super) fn shape_blocks(
     }
     for leaf in &tree.leaves {
         blocks.push((root + *leaf, shape.leaves, BlockDirection::Front));
+    }
+}
+
+/// How far above its root the trunk of a mangrove starts, on its roots.
+const MANGROVE_RAISE: i32 = 3;
+/// The highest block of a mangrove above its root: its raised trunk and its crown
+/// (`a_mangrove_stands_on_its_roots_within_the_bounds_of_its_decoration` checks it).
+pub(super) const MANGROVE_HEIGHT: i32 = MANGROVE_RAISE + 7;
+/// How far under its root the roots of a mangrove go, into the mud or the water, which outrank
+/// them where there are.
+pub(super) const MANGROVE_SINK: i32 = 2;
+/// The chance a root of a mangrove grows toward each of the eight directions.
+const MANGROVE_ROOT_CHANCE: f32 = 0.75;
+
+/// The tree a mangrove raises on its roots: of the jungle's wood until the mangrove wood comes.
+fn mangrove_shape() -> TreeShape {
+    TreeShape {
+        key: "rustcraft:mangrove".to_string(),
+        log: BlockId::JungleLog,
+        leaves: BlockId::JungleLeaves,
+        trunk: (4, 6),
+        wide: false,
+        lean: 0,
+        branches: Branches {
+            count: (1, 2),
+            length: (1, 2),
+            height: (2, 4),
+            tip: 1,
+        },
+        crown: Crown::Blob {
+            radius: 2,
+            height: 3,
+        },
+    }
+}
+
+/// A mangrove rooted at `root`: a tree raised `MANGROVE_RAISE` above it on roots that arch out
+/// of the foot of its trunk toward most of the eight directions and down two columns away, into
+/// the mud and the water.
+pub(super) fn mangrove_blocks(root: IVec3, random: &ColumnRandom, blocks: &mut Blocks) {
+    let foot = root + IVec3::Y * MANGROVE_RAISE;
+    shape_blocks(&mangrove_shape(), foot, random, blocks);
+    for (i, toward) in DIRECTIONS.iter().enumerate() {
+        if random.unit(SALT_MANGROVE_ROOT + i as u64) >= MANGROVE_ROOT_CHANCE {
+            continue;
+        }
+        let out = |step: i32, y: i32| root + IVec3::new(toward.x * step, y, toward.y * step);
+        blocks.push((
+            out(1, MANGROVE_RAISE - 1),
+            BlockId::JungleLog,
+            BlockDirection::Front,
+        ));
+        for y in -MANGROVE_SINK..MANGROVE_RAISE - 1 {
+            blocks.push((out(2, y), BlockId::JungleLog, BlockDirection::Front));
+        }
     }
 }
 
@@ -481,6 +538,42 @@ mod tests {
                 assert!(!leaves.is_empty(), "{key}: no leaves");
             }
         }
+    }
+
+    /// The bug caught: a mangrove reaching out of the bounds the generation reads its
+    /// decoration in (a tree cut at the border of a chunk), or a trunk floating over its roots.
+    #[test]
+    fn a_mangrove_stands_on_its_roots_within_the_bounds_of_its_decoration() {
+        assert_eq!(mangrove_shape().flaw(), None);
+        let mut rooted = 0;
+        for seed in [0, 42, u32::MAX] {
+            for x in 0..12 {
+                for z in 0..12 {
+                    let random = PositionRandom {
+                        seed,
+                        coords: [x, z],
+                    };
+                    let mut blocks = Blocks::new();
+                    mangrove_blocks(IVec3::ZERO, &random, &mut blocks);
+                    for (pos, ..) in &blocks {
+                        assert!(pos.x.abs().max(pos.z.abs()) <= TREE_REACH, "{pos}");
+                        assert!((-MANGROVE_SINK..MANGROVE_HEIGHT).contains(&pos.y), "{pos}");
+                    }
+                    let logs: HashSet<IVec3> = blocks
+                        .iter()
+                        .filter(|(_, block, _)| *block == BlockId::JungleLog)
+                        .map(|(pos, ..)| *pos)
+                        .collect();
+                    let foot = IVec3::Y * MANGROVE_RAISE;
+                    assert!(logs.contains(&foot));
+                    assert!(!logs.contains(&IVec3::ZERO), "the trunk reaches the ground");
+                    let held = reached(&logs, &[foot], &around());
+                    assert_eq!(held.len(), logs.len(), "a root holds to nothing");
+                    rooted += usize::from(logs.iter().any(|log| log.y < 0));
+                }
+            }
+        }
+        assert!(rooted > 0, "no root goes into the ground");
     }
 
     #[test]

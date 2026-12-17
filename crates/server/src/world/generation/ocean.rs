@@ -1,8 +1,9 @@
 //! The life of the seas, for the chunks generated since it came: seagrass and kelp on the sea
 //! floor, reefs of three colours in patches of the warm shallows, schools and shoals of fish,
 //! and the wrecks of ships on the bottom, each with a chest that holds a treasure map to a chest
-//! buried nearby. Under the deep seas of the Atlas (`Seabed`) the plants keep to the shallows,
-//! the fish to the water near the surface and the wrecks to the shelf and the slope.
+//! buried nearby. Under the deep seas of the Atlas (`Seabed`) the biome of each column says what
+//! grows on its floor (`Flora::sea`), the fish keep to the water near the surface and the wrecks
+//! to the shelf and the slope.
 //!
 //! Like the rest of the generation, everything is decided from the seed and the place: a column
 //! decides its plants and its reef, a column of chunks its school or its shoal, and a region of
@@ -21,7 +22,7 @@ use shared::CHUNK_SIZE;
 
 use super::super::caves::Noise3;
 use super::structure::{fill_container, rotate, StructureBlocks, BLOCK_DIRECTIONS};
-use super::{ChunkColumns, Column, PositionRandom};
+use super::{patch_roll, random_of, ChunkColumns, Column, PositionRandom};
 
 const SALT_REEFS: u64 = 0x4200;
 const SALT_PLANT: u64 = 0x4201;
@@ -33,6 +34,9 @@ const SALT_SCHOOL: u64 = 0x4250;
 const SALT_WRECK: u64 = 0x4220;
 const SALT_DECAY: u64 = 0x4230;
 const SALT_TREASURE: u64 = 0x4240;
+/// Each plant of the sea of a biome (`Flora::sea`) takes 4 salts from here: its roll, its
+/// patches, its block and its height.
+const SALT_SEA_PLANTS: u64 = 0x4300;
 
 /// The reefs grow where their noise, of this wavelength, exceeds `REEF_FROM`, in water from
 /// `REEF_DEPTH` deep.
@@ -44,9 +48,7 @@ const REEF_DEPTH: std::ops::RangeInclusive<i32> = 4..=22;
 const KELP_CHANCE: f32 = 0.06;
 const KELP_DEPTH: i32 = 6;
 const SEAGRASS_CHANCE: f32 = 0.2;
-/// Under the seas of the Atlas, no plant grows under more water than this, nor any shoal swims
-/// deeper.
-const PLANTS_DEEPEST: i32 = 30;
+/// Under the seas of the Atlas, no shoal swims deeper than this.
 const SHOALS_DEEPEST: i32 = 40;
 
 /// The share of the columns of chunks of the sea that hold fish, a school or a shoal, and, of
@@ -108,13 +110,17 @@ impl Seas {
     }
 
     /// Grows the plants and the reef of `column` that fall in the chunk at `chunk_origin`, in its
-    /// water.
+    /// water: under the seas of the Atlas, those of its biome (`sea_flora`).
     pub(super) fn decorate(&self, chunk: &mut Chunk, chunk_origin: IVec3, column: &Column) {
+        if column.seabed.is_some() {
+            self.sea_flora(chunk, chunk_origin, column);
+            return;
+        }
         if !is_ocean(column) || column.def().ground.frozen {
             return;
         }
         let depth = SEA_LEVEL - column.height;
-        if depth < 2 || column.seabed.is_some() && depth > PLANTS_DEEPEST {
+        if depth < 2 {
             return;
         }
         let random = PositionRandom {
@@ -167,6 +173,54 @@ impl Seas {
             }
         } else if soil && roll < KELP_CHANCE + SEAGRASS_CHANCE {
             set(floor + 1, BlockId::Seagrass);
+        }
+    }
+
+    /// Grows on the sea floor of the Atlas of `column` what its biome grows there
+    /// (`Flora::sea`), in the cells of water of the chunk at `chunk_origin`: the first of its
+    /// plants whose depth, roll, patches and soil let it, a stack whose top, or the block on
+    /// it, lies a block under the surface at least.
+    fn sea_flora(&self, chunk: &mut Chunk, chunk_origin: IVec3, column: &Column) {
+        let depth = SEA_LEVEL - column.height;
+        if depth < 2 {
+            return;
+        }
+        let random = random_of(self.seed, column);
+        let land = column.land.as_ref();
+        let plants = column.def().flora.sea.iter().zip(0..);
+        let Some((plant, salt)) = plants
+            .map(|(plant, i)| (plant, SALT_SEA_PLANTS + 4 * i))
+            .find(|(plant, salt)| {
+                (plant.depth.0..=plant.depth.1).contains(&depth)
+                    && random.unit(*salt) < plant.chance
+                    && (plant.share >= 1.0 || patch_roll(&random, land, salt + 1) < plant.share)
+            })
+        else {
+            return;
+        };
+        let block = plant.blocks[random.below(salt + 2, plant.blocks.len() as u64) as usize];
+        if block
+            .soil()
+            .is_some_and(|soil| !soil.contains(&column.surface))
+        {
+            return;
+        }
+        let (lowest, highest) = plant.height;
+        let room = depth - 1 - i32::from(plant.top.is_some());
+        let height = (lowest + random.below(salt + 3, (highest - lowest + 1) as u64)).min(room);
+        if height < 1 {
+            return;
+        }
+        let stack = (1..=height).map(|dy| (dy, block));
+        let top = plant.top.map(|top| (height + 1, top));
+        for (dy, block) in stack.chain(top) {
+            let local = IVec3::new(column.x, column.height + dy, column.z) - chunk_origin;
+            let water = chunk
+                .get(local)
+                .is_some_and(|cell| cell.id == BlockId::Water);
+            if Chunk::contains(local) && water {
+                chunk.set(local, BlockData::new(block, BlockDirection::Front));
+            }
         }
     }
 
@@ -575,13 +629,21 @@ mod tests {
     }
 
     /// The bug caught: kelp running up from the floor of the deep sea of the Atlas, eighty
-    /// blocks long, or plants in its dark, or none left in its shallows.
+    /// blocks long, out of the water, plants in the dark a biome keeps them out of or of
+    /// another biome, or nothing growing at all.
     #[test]
-    fn the_plants_of_the_seas_of_the_atlas_keep_to_the_shallows() {
+    fn the_plants_of_the_seas_of_the_atlas_grow_where_their_biome_says() {
         let generator = WorldGenerator::flat(42);
         let terrain = generator.terrain().clone();
-        let plants = [BlockId::Kelp, BlockId::Seagrass];
-        let (mut deep, mut shallow) = (0, 0);
+        let biomes = terrain.biomes();
+        let flora = |id| &biomes.get(id).flora.sea;
+        let grown: std::collections::HashSet<BlockId> = biomes
+            .ids()
+            .flat_map(|id| flora(id).iter())
+            .flat_map(|plant| plant.blocks.iter().copied().chain(plant.top))
+            .collect();
+        let mut plants = 0;
+        let mut shapes = std::collections::HashMap::new();
         for j in -24..24 {
             for i in -24..24 {
                 let chunk = IVec2::new(i, j) * 8;
@@ -593,17 +655,31 @@ mod tests {
                 for cy in (shape.height - 1).div_euclid(CHUNK_SIZE)..=SEA_LEVEL / CHUNK_SIZE {
                     let chunk_pos = chunk.extend(cy).xzy();
                     for (local, block) in generator.generate_chunk(chunk_pos).iter() {
-                        if plants.contains(&block.id) {
-                            let y = cy * CHUNK_SIZE + local.y;
-                            assert!(y >= SEA_LEVEL - PLANTS_DEEPEST, "{chunk_pos} {local}");
-                            shallow += 1;
+                        let at = chunk_pos * CHUNK_SIZE + local;
+                        if !grown.contains(&block.id) {
+                            continue;
                         }
+                        let column = *shapes
+                            .entry((at.x, at.z))
+                            .or_insert_with(|| terrain.column_shape(at.x, at.z));
+                        if at.y <= column.height {
+                            continue;
+                        }
+                        let depth = SEA_LEVEL - column.height;
+                        assert!(at.y < SEA_LEVEL, "{at}: {:?} at the surface", block.id);
+                        let grows = flora(column.biome).iter().any(|plant| {
+                            let stacked = plant.blocks.contains(&block.id);
+                            (stacked || plant.top == Some(block.id))
+                                && (plant.depth.0..=plant.depth.1).contains(&depth)
+                                && at.y - column.height <= plant.height.1 + 1
+                        });
+                        assert!(grows, "{at}: {:?} under {depth} of water", block.id);
+                        plants += 1;
                     }
-                    deep += 1;
                 }
             }
         }
-        assert!(deep > 0 && shallow > 0, "{deep} chunks, {shallow} plants");
+        assert!(plants > 0);
     }
 
     #[test]

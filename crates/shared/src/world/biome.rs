@@ -77,9 +77,17 @@ pub struct ClimatePoint {
     pub erosion: f64,
     /// Picks between biomes of the same climate, and the rare ones at its ends.
     pub weirdness: f64,
-    /// 0 at the surface, which is all there is for now: the caves will have their own biomes.
+    /// How deep under the surface of the world the place lies, from 0 at the surface to 1 at
+    /// `SEA_DEPTH_SPAN` under it: the land and the seas of before are all at 0, and the sea
+    /// floor of the Atlas lies as deep as its water (`TerrainNoises`, `ColumnShape::seabed`),
+    /// which picks the biomes of the sea. The caves will have their own biomes on it.
     pub depth: f64,
 }
+
+/// How many blocks of water over the sea floor make a depth of 1 (`ClimatePoint::depth`): down
+/// from the sea level to the lowest sea floor of the Atlas.
+pub const SEA_DEPTH_SPAN: f64 =
+    (crate::world::SEA_LEVEL - crate::world::terrain::LOWEST_SEA_FLOOR) as f64;
 
 /// How much each parameter weighs in the distance of a point to a box, in the order of
 /// `ClimatePoint::axes`: the land and the sea apart first, then the climate, the rest last.
@@ -214,6 +222,9 @@ pub enum Tree {
     Acacia,
     /// A giant bounce mushroom (`BlockId::BounceMushroomCap`), of the jungle.
     BounceMushroom,
+    /// A mangrove, its trunk raised on arching roots: of the jungle's wood until the mangrove
+    /// wood comes, and out of the shapes of the content so that no jungle sapling grows one.
+    Mangrove,
     /// A shape of the content (`trees.ron`), named in the files by its key and carried whole, so
     /// that a biome's definition is all a client or a generator needs.
     Shape(Box<TreeShape>),
@@ -239,6 +250,29 @@ pub struct Flora {
     /// Plants of one block, each after the previous one, where none grew: a column that takes
     /// one grows no flower, fern nor grass.
     pub plants: Vec<Plant>,
+    /// What grows on its sea floor in the seas of the Atlas (`ColumnShape::seabed`), each after
+    /// the previous one on the same roll of the column: nothing there when empty.
+    #[serde(default)]
+    pub sea: Vec<SeaPlant>,
+}
+
+/// What a biome grows on its sea floor (`Flora::sea`): a stack of one of its blocks, under the
+/// water only, the top of the stack a block under the surface at least, on the soil of the block
+/// where it has one (`BlockId::soil`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SeaPlant {
+    /// One drawn per column.
+    pub blocks: Vec<BlockId>,
+    /// Its chance on a column of its patches.
+    pub chance: f32,
+    /// The share of the columns its patches take, as `Plant::share`.
+    pub share: f32,
+    /// How many blocks it stacks, both ends included.
+    pub height: (i32, i32),
+    /// The block on top of the stack, if any (the glowing mouth of a chimney).
+    pub top: Option<BlockId>,
+    /// The depth of the water over the floor it grows under, both ends included.
+    pub depth: (i32, i32),
 }
 
 /// A plant a biome grows on the soil it is planted on (`BlockId::soil`; one that says none, on
@@ -294,6 +328,22 @@ pub struct Ground {
     pub slope: Option<BlockId>,
     /// Layers of rock by height.
     pub bands: Option<Bands>,
+    /// The ground under its water and on its beach, in place of the sand, gravel and stone of
+    /// the generation, but on the steep beds, which stay bare.
+    #[serde(default)]
+    pub floor: Option<Floor>,
+    /// The block its water freezes into where it is `frozen`: ice when none.
+    #[serde(default)]
+    pub ice: Option<BlockId>,
+}
+
+/// The ground of a biome under its water and on its beach (`Ground::floor`): its surface over
+/// its sub-surface, or a patch.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Floor {
+    pub surface: BlockId,
+    pub sub_surface: BlockId,
+    pub patches: Vec<Patch>,
 }
 
 /// A ground in patches (`Ground::patches`): its surface, and its sub-surface or the ground's.
@@ -340,6 +390,8 @@ impl Ground {
             strata: Vec::new(),
             slope: None,
             bands: None,
+            floor: None,
+            ice: None,
         }
     }
 
@@ -440,6 +492,17 @@ pub struct BiomeLook {
     /// two, `"day|night"`, either side left empty for silence.
     #[serde(default)]
     pub ambience: Option<String>,
+    /// How its sea looks from under its water.
+    #[serde(default)]
+    pub sea: Option<SeaLook>,
+}
+
+/// How the sea of a biome looks from under its water (`BiomeLook::sea`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct SeaLook {
+    /// How far one sees under its water, as a factor of the client's: 2 is twice as far, 0.5
+    /// half as far.
+    pub clarity: f32,
 }
 
 impl BiomeLook {
@@ -454,6 +517,7 @@ impl BiomeLook {
             sky: None,
             particles: AmbientParticles::None,
             ambience: None,
+            sea: None,
         }
     }
 }

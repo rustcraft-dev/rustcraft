@@ -1,0 +1,1 @@
+The biomes of the Atlas sent to the clients (`Biomes::defs`) gain the sea: `Ground::floor` and `Ground::ice`, `Flora::sea` (`SeaPlant`), `Tree::Mangrove` and `BiomeLook::sea` (`SeaLook`); the columns of the sea floor of the Atlas pick their biome by the depth of their water (`ClimatePoint::depth`), which the client computes for its columns as the server does.

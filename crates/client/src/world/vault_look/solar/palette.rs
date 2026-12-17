@@ -196,7 +196,7 @@ impl BiomeColours {
 fn leaves_of(tree: &Tree) -> BlockId {
     match tree {
         Tree::Oak | Tree::BigOak => BlockId::OakLeaves,
-        Tree::Jungle | Tree::Bush => BlockId::JungleLeaves,
+        Tree::Jungle | Tree::Bush | Tree::Mangrove => BlockId::JungleLeaves,
         Tree::Acacia => BlockId::AcaciaLeaves,
         Tree::BounceMushroom => BlockId::BounceMushroomCap,
         Tree::Shape(shape) => shape.leaves,

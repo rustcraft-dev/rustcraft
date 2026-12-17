@@ -459,6 +459,7 @@ its default:
                 surface: "sand",
                 sub_surface: "sand",
                 frozen: false,               // its water freezes, its shores stay as they are
+                ice: "sea_ice",              // none: ice; the block its water freezes into
                 depth: 4,                    // blocks of sub_surface under the surface, from 0
                 // other grounds in patches a dozen columns wide, each over its share of the
                 // columns (the shares add up to 1 at most); sub_surface: the ground's if left out
@@ -466,6 +467,9 @@ its default:
                 strata: [("cobblestone", 3)],   // (block, depth) under the sub-surface, before the rock
                 slope: "gravel",             // none; the ground of steep faces, over itself
                 bands: (from: 70, blocks: ["clay", "terracotta"]),   // none; see below
+                // none: sand, gravel, clay and stone; the ground under its water, but on steep beds,
+                // and on its beach; sub_surface: the surface if left out; patches as the ground's
+                floor: (surface: "mud", sub_surface: "clay", patches: [(surface: "shingle", share: 0.3)]),
             ),
             relief: (                        // the land as it is: none of the operators; see below
                 amplitude: 1.0,              // how far the land rises and sinks around its base height, from 0
@@ -482,12 +486,21 @@ its default:
                 ferns: (0.0, 0.02),
                 cacti: 0.01,
                 ice_spikes: 0.0,
-                trees: [(Acacia, 0.004), (Shape("spruce"), 0.02)],   // Oak, BigOak, Jungle, Bush, Acacia, BounceMushroom, or Shape("key") of Trees; each after the previous on the same roll
+                trees: [(Acacia, 0.004), (Shape("spruce"), 0.02)],   // Oak, BigOak, Jungle, Bush, Acacia, BounceMushroom, Mangrove, or Shape("key") of Trees; each after the previous on the same roll
                 giant_trees: false,          // giant jungle trees deep inside it
                 // plants of one block, each after the previous where none grew, a chance per column on its
                 // own `soil` (one without, where trees root); share (1.0): the part of the columns its
                 // patches take; a column that takes one grows no flower, fern nor grass
                 plants: [(plant: "heather", chance: 0.6, share: 0.5), (plant: "dead_bush", chance: 0.02)],
+                // what grows on its sea floor in the seas of a new world (none: nothing), each after
+                // the previous where none grew, a chance per column: a stack of one of `blocks`, drawn
+                // per column, `height` (1, 1) high, `top` (none) on it, where the water over the
+                // floor is `depth` (1, 512) deep, on the `soil` of the block if it has one; share as
+                // the plants'; the stack and its top stay a block under the surface
+                sea: [
+                    (blocks: ["kelp"], chance: 0.4, share: 0.7, height: (5, 24), depth: (5, 30)),
+                    (blocks: ["basalt"], chance: 0.01, height: (3, 9), top: "magma", depth: (20, 512)),
+                ],
             ),
             herds: [(mob: "goat", chance: 0.02, size: (2, 3))],   // per column of chunks; size (fewest, most)
             look: (colormap: (1.0, 0.0), precipitation: None, map_colour: (200, 90, 40)),   // (0.5, 0.5), Rain, grey
@@ -498,8 +511,13 @@ its default:
 ```
 
 The ground's options apply where a column is of its biome's own ground: not under the water,
-where sand, gravel, clay or stone cover the bed, not on a beach, and not in the heights, bare
-stone and then snow. A face is steep where a column stands more than 3 blocks above one of its
+where sand, gravel, clay or stone cover the bed (or the `floor`), not on a beach, and not in the
+heights, bare stone and then snow.
+
+The `depth` of the climate is 0 on the land and in the seas of the worlds saved before the deep
+sea floor; under the seas of a new world it is the depth of their water, 0 at the surface and 1
+at 113 blocks under it, the deepest trench (0.21 is about the edge of the shelf, 0.6 the abyssal
+plain): the biomes of the sea stand by it (`biomes.ron` tells them). A face is steep where a column stands more than 3 blocks above one of its
 neighbours. Its depth and strata together go 32 blocks deep at most. `bands` stripe the ground
 from the height `from` up (at least the lowest ground, 16), one layer of each block in turn,
 repeated, as the walls of a canyon: under the surface of every column above the sea, the rock
@@ -531,7 +549,9 @@ within 0 and 1), mixed into the water of its columns, the fog and the sky around
 today's); `particles` is `None`, `Fireflies`, `Pollen`, `FallingLeaves`, `Petals`, `Sand`,
 `SnowDust`, `Spores` or `Ash`; `ambience: Some("ambient/wind")` is the loop heard all around in it,
 `assets/sounds/<name>.ogg`, or two, by day and by night, `Some("ambient/birds|ambient/crickets")`
-(`"|ambient/crickets"` is silent by day). The client blends them across the borders of the biomes.
+(`"|ambient/crickets"` is silent by day); `sea: Some((clarity: 1.5))` lets one see farther under
+its water (above 1) or nearer (below 1, never past the chunks shown). The client blends them
+across the borders of the biomes.
 The fireflies come out at night, the pollen by day, and both hide from the rain.
 
 A biome is defined once in the files of a folder. A pack that defines a biome of the base game

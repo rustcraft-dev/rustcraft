@@ -150,6 +150,8 @@ enum Decoration {
     Willow,
     Acacia,
     Reed,
+    /// A mangrove on its roots (`trees::mangrove_blocks`).
+    Mangrove,
     /// A tree of a shape of the content: the `tree`th of the flora of its column's biome, as
     /// high as its shape's tallest (`TreeShape::height`), its trunk 2 wide if `wide`.
     Shape {
@@ -181,6 +183,7 @@ impl Decoration {
             Decoration::GiantTree => jungle::GIANT_HEIGHT,
             // a column of ice (see `ice_spike_blocks`)
             Decoration::IceSpike => ICE_SPIKE_HEIGHT,
+            Decoration::Mangrove => trees::MANGROVE_HEIGHT,
             Decoration::Shape { height, .. } => *height,
         }
     }
@@ -190,6 +193,7 @@ impl Decoration {
     fn sunk(&self) -> i32 {
         match self {
             Decoration::GiantTree => GIANT_SINK,
+            Decoration::Mangrove => trees::MANGROVE_SINK,
             Decoration::Shape { wide: true, .. } => shared::world::tree::WIDE_TRUNK_SINK,
             _ => 0,
         }
@@ -427,7 +431,8 @@ impl GroundBlocks {
 /// Atlas ([`seabed_blocks`]), on the beach just above it, which is sand (a frozen shore stays as
 /// it is) or the gravel of an island of a seamount, whose top is its rock, and high in the
 /// mountains, which are bare stone, then snow over stone. Those of its biome are those of a patch where one lies (see
-/// [`patch_roll`]), and of the slope on a steep face.
+/// [`patch_roll`]), and of the slope on a steep face. A biome with a floor of its own
+/// (`Ground::floor`) has it under its water, but on a steep bed, and on its beach.
 fn ground_blocks(ground: &Ground, random: &ColumnRandom) -> GroundBlocks {
     let Ground {
         height,
@@ -438,11 +443,20 @@ fn ground_blocks(ground: &Ground, random: &ColumnRandom) -> GroundBlocks {
     let beach = height <= SEA_LEVEL + 1 && !cover.frozen;
     let jitter = random.below(SALT_ROCK_LINE, 2 * ROCK_LINE_JITTER + 1) - ROCK_LINE_JITTER as i32;
     let rock_face = height >= MOUNTAIN_FROM && drop > ROCK_FACE;
+    let floor = || {
+        let floor = cover.floor.as_ref()?;
+        let blocks = (floor.surface, floor.sub_surface);
+        Some(patched(blocks, &floor.patches, random, ground.land))
+    };
     if height < SEA_LEVEL {
-        GroundBlocks::of(match ground.seabed {
-            Some(seabed) => seabed_blocks(seabed, ground),
-            None => bed_blocks(ground),
+        let floor = floor().filter(|_| drop <= BED_STEEP);
+        GroundBlocks::of(match (floor, ground.seabed) {
+            (Some(floor), _) => floor,
+            (None, Some(seabed)) => seabed_blocks(seabed, ground),
+            (None, None) => bed_blocks(ground),
         })
+    } else if let Some(floor) = floor().filter(|_| beach) {
+        GroundBlocks::of(floor)
     } else if ground.seabed == Some(Seabed::Seamount) {
         GroundBlocks::of(if height <= SEA_LEVEL + 1 {
             (BlockId::Gravel, BlockId::Gravel)
@@ -456,21 +470,12 @@ fn ground_blocks(ground: &Ground, random: &ColumnRandom) -> GroundBlocks {
     } else if height >= STONE_LINE + jitter || rock_face {
         GroundBlocks::of((BlockId::Stone, BlockId::Stone))
     } else {
-        let mut blocks = (cover.surface, cover.sub_surface);
-        if !cover.patches.is_empty() {
-            let roll = patch_roll(random, ground.land, SALT_PATCH_ROLL);
-            let mut share = 0.0;
-            for patch in &cover.patches {
-                share += patch.share;
-                if roll < share {
-                    blocks = (
-                        patch.surface,
-                        patch.sub_surface.unwrap_or(cover.sub_surface),
-                    );
-                    break;
-                }
-            }
-        }
+        let mut blocks = patched(
+            (cover.surface, cover.sub_surface),
+            &cover.patches,
+            random,
+            ground.land,
+        );
         if let Some(slope) = cover.slope.filter(|_| drop > ROCK_FACE) {
             blocks = (slope, slope);
         }
@@ -479,6 +484,29 @@ fn ground_blocks(ground: &Ground, random: &ColumnRandom) -> GroundBlocks {
             ..GroundBlocks::of(blocks)
         }
     }
+}
+
+/// The surface and sub-surface `blocks` of a ground, or those of the patch of `patches` the
+/// column of `random` lies in (see [`patch_roll`]), its sub-surface that of the ground when it
+/// has none.
+fn patched(
+    blocks: (BlockId, BlockId),
+    patches: &[Patch],
+    random: &ColumnRandom,
+    land: Option<&Sheets>,
+) -> (BlockId, BlockId) {
+    if patches.is_empty() {
+        return blocks;
+    }
+    let roll = patch_roll(random, land, SALT_PATCH_ROLL);
+    let mut share = 0.0;
+    for patch in patches {
+        share += patch.share;
+        if roll < share {
+            return (patch.surface, patch.sub_surface.unwrap_or(blocks.1));
+        }
+    }
+    blocks
 }
 
 /// The patches of a ground (`Ground::patches`) are cells about this many columns wide, around
@@ -651,7 +679,7 @@ fn terrain_block(y: i32, column: &Column, seed: u32, underground: Underground) -
     } else if y == height {
         Some(column.surface)
     } else if y == SEA_LEVEL && column.def().ground.frozen {
-        Some(BlockId::Ice)
+        Some(column.def().ground.ice.unwrap_or(BlockId::Ice))
     } else {
         Some(BlockId::Water)
     }
@@ -851,6 +879,7 @@ fn column_decorations(column: &Column, random: &ColumnRandom) -> Vec<Decoration>
                     Tree::Bush => Decoration::Bush,
                     Tree::Acacia => Decoration::Acacia,
                     Tree::BounceMushroom => Decoration::BounceMushroom,
+                    Tree::Mangrove => Decoration::Mangrove,
                     Tree::Shape(shape) => Decoration::Shape {
                         tree: u8::try_from(index).expect("a flora of at most 256 trees"),
                         height: shape.height(),
@@ -1174,6 +1203,7 @@ fn decoration_blocks(
         Decoration::BounceMushroom => jungle::bounce_mushroom_blocks(root, random, blocks),
         Decoration::GiantTree => jungle::giant_tree_blocks(root, random, blocks),
         Decoration::IceSpike => ice_spike_blocks(root, random, blocks),
+        Decoration::Mangrove => trees::mangrove_blocks(root, random, blocks),
         Decoration::Shape { tree, .. } => match &biome.flora.trees[usize::from(tree)].0 {
             Tree::Shape(shape) => trees::shape_blocks(shape, root, random, blocks),
             other => unreachable!("{other:?} is no shape"),
