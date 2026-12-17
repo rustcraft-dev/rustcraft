@@ -1,0 +1,6 @@
+// Italian: the key a language lacks takes its English text.
+{
+    "@name": "Italiano",
+    "@decimal_comma": "yes",
+    "@plural": "one",
+}

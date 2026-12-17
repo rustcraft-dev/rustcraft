@@ -378,7 +378,7 @@ mod tests {
     /// Every `codex.*` text of every language reads as markup, its links to things that exist.
     #[test]
     fn every_text_of_the_codex_reads() {
-        for language in Language::ALL {
+        for language in Language::all() {
             crate::i18n::in_language(language, || {
                 for key in crate::i18n::keys_with_prefix("codex.") {
                     let text = tr(key);

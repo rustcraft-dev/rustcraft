@@ -1,0 +1,6 @@
+// Turkish: the key a language lacks takes its English text.
+{
+    "@name": "Türkçe",
+    "@decimal_comma": "yes",
+    "@plural": "one",
+}

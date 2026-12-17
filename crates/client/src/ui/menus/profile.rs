@@ -606,7 +606,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_texts_of_a_record() {
-        crate::i18n::in_language(crate::i18n::Language::English, || {
+        crate::i18n::in_language(crate::i18n::Language::ENGLISH, || {
             assert_eq!(duration(83_400), "1:23.4");
             assert_eq!(level_label(7), "♦7");
             assert_eq!(record_text(RecordView::Score(5)), "5 points");

@@ -304,7 +304,7 @@ mod tests {
     fn a_line_of_the_language_files_is_translated_with_its_arguments_and_cut() {
         use crate::i18n::{in_language, Language};
         use shared::markup::lang_line;
-        in_language(Language::French, || {
+        in_language(Language::FRENCH, || {
             // an argument that is a key is translated too
             let line = lang_line("minigame.sidebar.team_alive", &["bedwars.team.braise", "2"]);
             assert_eq!(shown_line(&line), "Braise : 2 en vie");
@@ -319,7 +319,7 @@ mod tests {
             let shown = shown_line(&lang_line("minigame.sidebar.team_alive", &[&long, "1"]));
             assert_eq!(shared::markup::plain(&shown).chars().count(), LINE_CHARS);
         });
-        in_language(Language::English, || {
+        in_language(Language::ENGLISH, || {
             let line = lang_line("minigame.sidebar.team_alive", &["bedwars.team.braise", "2"]);
             assert_eq!(shown_line(&line), "Braise: 2 alive");
         });
@@ -329,7 +329,7 @@ mod tests {
     fn the_columns_of_the_lobby_and_of_the_cage_stay_aligned_in_each_language() {
         use crate::i18n::{in_language, Language};
         use shared::markup::{lang_line, plain};
-        for language in Language::ALL {
+        for language in Language::all() {
             in_language(language, || {
                 // the lobby: the count of players ends at the same column for every game
                 let ends: std::collections::BTreeSet<usize> =

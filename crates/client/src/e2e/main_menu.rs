@@ -41,7 +41,7 @@ use crate::ui::widgets::web_link::{WebLink, DISCORD_INVITE, DISCORD_LINK};
 fn brazilian_portuguese_home_and_interface_settings_fit_the_window() {
     use crate::i18n::{in_language, Language};
 
-    in_language(Language::Portuguese, || {
+    in_language(Language::PORTUGUESE, || {
         let folder =
             GameFolder::new().with_file(INTERFACE_SETTINGS_PATH, "(language: Some(Portuguese))");
         let mut h = main_menu_with(folder);
@@ -56,7 +56,7 @@ fn brazilian_portuguese_home_and_interface_settings_fit_the_window() {
         h.wait_for(&interface, SCREEN);
         h.click(&interface);
         h.wait_for(
-            &L::role(Role::RadioButton, Language::Portuguese.native_name()),
+            &L::role(Role::RadioButton, Language::PORTUGUESE.native_name()),
             SCREEN,
         );
         h.assert_layout_sane();

@@ -1,7 +1,7 @@
 //! What the recipe view says: its title, its back button, its tabs, its cards, the station of a
 //! recipe or why it cannot be made now, and what it says when there is no recipe to show.
 
-use crate::i18n::{tr, trf};
+use crate::i18n::{tr, trf, trn};
 use shared::players::Inventory;
 use shared::world::{
     craftable, fuel_ticks, missing, recipes_for, smelting_inputs, smelting_result, uses_of,
@@ -336,9 +336,10 @@ pub fn fuel_note(ticks: u16) -> String {
 /// Beside the fuel of a fuel card: how many items one of it smelts, burning `ticks` long.
 pub fn burns_for(ticks: u16) -> String {
     let items = f32::from(ticks) / f32::from(COOK_TICKS);
-    if items == 1.0 {
-        tr("browser.burns_one").to_string()
+    if items.fract() == 0.0 {
+        trn("browser.burns", items as u64, &[("items", &items)])
     } else {
+        // a part of an item: the most general form
         trf("browser.burns", &[("items", &items)])
     }
 }
@@ -347,8 +348,7 @@ pub fn burns_for(ticks: u16) -> String {
 fn uses_sentence(uses: usize) -> String {
     match uses {
         0 => String::new(),
-        1 => tr("browser.uses_one").to_string(),
-        uses => trf("browser.uses_many", &[("uses", &uses)]),
+        uses => trn("browser.goes_into", uses as u64, &[("uses", &uses)]),
     }
 }
 

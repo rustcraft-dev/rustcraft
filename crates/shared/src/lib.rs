@@ -13,6 +13,7 @@ pub mod codec;
 pub mod commands;
 pub mod content;
 pub mod features;
+pub mod lang;
 pub mod messages;
 pub mod players;
 pub mod sea;

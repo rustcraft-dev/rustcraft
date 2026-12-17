@@ -28,7 +28,7 @@ use rustcraft_protocol::progression::LevelProgress;
 use shared::messages::{RoundProgressView, RoundResultsView, RoundSeriesView, RoundVerdict};
 
 use crate::audio::{PlaySound, Sound};
-use crate::i18n::{tr, trf};
+use crate::i18n::{tr, trf, trn};
 use crate::input::data::GameAction;
 use crate::input::keyboard::is_action_just_pressed;
 use crate::state::GameState;
@@ -388,7 +388,7 @@ fn spawn_round_results(
             },
             ChildOf(line),
         ));
-        let score = match tr(&row.stat) {
+        let score = match stat_word(&row.stat, &row.score).as_str() {
             "" => row.score.clone(),
             stat => format!("{} {stat}", row.score),
         };
@@ -639,6 +639,20 @@ fn act_on_results_button(
 ) {
     if let Ok(button) = buttons.get(event.entity) {
         commands.write(button.0);
+    }
+}
+
+/// The word of the stat `key` after the score `score`: when it counts something
+/// (`i18n::is_plural`), in the form of the count that ends the score, "7 portals" but "1 portal"
+/// (a mini-game's result line puts its count last, `chambers` its portals).
+fn stat_word(key: &str, score: &str) -> String {
+    let count = score
+        .rsplit(|c: char| !c.is_ascii_digit())
+        .next()
+        .and_then(|digits| digits.parse::<u64>().ok());
+    match count {
+        Some(count) if crate::i18n::is_plural(key) => trn(key, count, &[]),
+        _ => tr(key).to_string(),
     }
 }
 

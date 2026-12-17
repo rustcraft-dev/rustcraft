@@ -834,7 +834,7 @@ mod tests {
 
     #[test]
     fn a_cosmetic_shows_its_price_what_earns_it_or_that_it_is_owned_or_worn() {
-        crate::i18n::in_language(crate::i18n::Language::English, || {
+        crate::i18n::in_language(crate::i18n::Language::ENGLISH, || {
             let view = workshop();
             let line = |id| state_line(cosmetic_of(id).unwrap(), &view);
             assert_eq!(line("trail_frost"), (true, true, "Worn".to_string()));

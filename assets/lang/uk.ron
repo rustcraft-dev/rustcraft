@@ -1,0 +1,6 @@
+// Ukrainian: the key a language lacks takes its English text.
+{
+    "@name": "Українська",
+    "@decimal_comma": "yes",
+    "@plural": "east_slavic",
+}

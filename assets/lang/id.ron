@@ -1,0 +1,6 @@
+// Indonesian: the key a language lacks takes its English text.
+{
+    "@name": "Bahasa Indonesia",
+    "@decimal_comma": "yes",
+    "@plural": "none",
+}

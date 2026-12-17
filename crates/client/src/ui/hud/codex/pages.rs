@@ -989,7 +989,7 @@ mod tests {
 
     #[test]
     fn the_search_ignores_case_and_accents() {
-        crate::i18n::in_language(crate::i18n::Language::French, || {
+        crate::i18n::in_language(crate::i18n::Language::FRENCH, || {
             assert!(matches("epee", &CodexPage::Item(ItemId::IronSword)));
             assert!(!matches("loup", &CodexPage::Item(ItemId::IronSword)));
             assert!(matches("LOUP", &CodexPage::Mob(MobKind::Wolf)));

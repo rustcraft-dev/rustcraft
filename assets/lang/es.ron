@@ -1,0 +1,6 @@
+// Spanish: the key a language lacks takes its English text.
+{
+    "@name": "Español",
+    "@decimal_comma": "yes",
+    "@plural": "one",
+}

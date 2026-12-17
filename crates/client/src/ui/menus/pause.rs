@@ -1588,7 +1588,7 @@ mod tests {
             let (held, release) = (held.clone(), release.clone());
             std::thread::spawn(move || {
                 let me = std::thread::current().id();
-                crate::i18n::in_language(crate::i18n::Language::French, || {
+                crate::i18n::in_language(crate::i18n::Language::FRENCH, || {
                     ComputeTaskPool::get().scope(|scope| {
                         for _ in 0..threads {
                             let (held, release) = (held.clone(), release.clone());

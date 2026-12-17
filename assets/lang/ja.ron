@@ -1,0 +1,6 @@
+// Japanese: the key a language lacks takes its English text.
+{
+    "@name": "日本語",
+    "@decimal_comma": "no",
+    "@plural": "none",
+}

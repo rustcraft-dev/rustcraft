@@ -77,7 +77,7 @@ mod tests {
     fn copied_files() -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
         let data = shared::paths::source_assets();
-        for language in Language::ALL {
+        for language in Language::all() {
             let name = format!("{}.ron", language.code());
             std::fs::copy(lang_folder(&data).join(&name), dir.path().join(&name)).unwrap();
         }
@@ -135,12 +135,12 @@ mod tests {
         let (mut app, sender) = app(dir.path());
         app.update();
         assert_eq!(rebuilds(&app), 0, "nothing changed yet");
-        add_text(dir.path(), Language::English, "test.reloaded", "Reloaded");
-        add_text(dir.path(), Language::French, "test.reloaded", "Relu");
+        add_text(dir.path(), Language::ENGLISH, "test.reloaded", "Reloaded");
+        add_text(dir.path(), Language::FRENCH, "test.reloaded", "Relu");
         assert_eq!(tr("test.reloaded"), "test.reloaded");
         change_and_settle(&mut app, &sender);
         assert_eq!(tr("test.reloaded"), "Reloaded");
-        crate::i18n::in_language(Language::French, || {
+        crate::i18n::in_language(Language::FRENCH, || {
             assert_eq!(tr("test.reloaded"), "Relu");
         });
         assert_eq!(rebuilds(&app), 1);
@@ -153,7 +153,7 @@ mod tests {
         std::fs::write(dir.path().join("fr.ron"), "{ \"home.quit_confirm\": ").unwrap();
         change_and_settle(&mut app, &sender);
         assert_eq!(rebuilds(&app), 0);
-        crate::i18n::in_language(Language::French, || {
+        crate::i18n::in_language(Language::FRENCH, || {
             assert_eq!(tr("home.quit_confirm"), "Quitter");
         });
     }

@@ -26,6 +26,16 @@ fn data_dir() -> &'static Path {
     DATA_DIR.get_or_init(shared::paths::source_assets)
 }
 
+/// The text of the file `path` of the data folder, if it can be read.
+fn try_read_data(path: &str) -> Option<String> {
+    shared::web_files::read_to_string(&data_dir().join(path)).ok()
+}
+
+/// The files of the folder `path` of the data folder, none when it cannot be read.
+fn list_data(path: &str) -> Vec<PathBuf> {
+    shared::web_files::read_dir(&data_dir().join(path)).unwrap_or_default()
+}
+
 /// The text of the file `path` of the data folder. The Codex cannot be shown without it: a file
 /// missing stops the game, naming it.
 fn read_data(path: &str) -> String {

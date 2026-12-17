@@ -1,0 +1,6 @@
+// German: the key a language lacks takes its English text.
+{
+    "@name": "Deutsch",
+    "@decimal_comma": "yes",
+    "@plural": "one",
+}

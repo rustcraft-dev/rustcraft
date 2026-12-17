@@ -1,0 +1,6 @@
+// Russian: the key a language lacks takes its English text.
+{
+    "@name": "Русский",
+    "@decimal_comma": "yes",
+    "@plural": "east_slavic",
+}

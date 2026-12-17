@@ -1250,6 +1250,6 @@ fn the_official_server_says_which_friends_play_on_it() {
             .within(card("Official server")),
         SCREEN,
     );
-    h.wait_for(&L::lang("friends.here.title_one").within(pane()), SCREEN);
+    h.wait_for(&L::lang("friends.here.title[one]").within(pane()), SCREEN);
     assert!(!h.is_visible(&L::text("Robin \u{b7} Bed Wars")));
 }

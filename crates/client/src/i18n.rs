@@ -1,74 +1,161 @@
 //! The languages of the game. Each has one file of `lang/` in the assets, `<code>.ron`, a map
-//! from a key to its text; English is complete, and gives the text of a key another language
-//! lacks. A text may hold parameters, `{name}`, filled by `trf`.
+//! from a key to its text, its keys starting with `@` its header (`shared::lang`: its name, its
+//! decimal comma, its plural rule); English is complete, and gives the text of a key another
+//! language lacks. A text may hold parameters, `{name}`, filled by `trf`; a text that counts
+//! something has a key per plural form, `key[one]`, `key[other]`, chosen by `trn`.
 //!
 //! The language chosen is global: `tr` and `trf` read it, so that the names of items and the
 //! labels of enums need no resource. The UI looks a text up when it spawns or changes, never
 //! every frame. The files are read at start (`load`); a dev build reads them again when one is
-//! saved (`watch`). Adding a language: its file and a variant of `Language`.
+//! saved (`watch`). Adding a language is adding its file: the settings list every file found.
 
 use serde::{Deserialize, Serialize};
+use shared::lang::{plural_key, Header, PluralCategory};
 use shared::players::{armour::ArmourPiece, game_mode::DeathCause, progress::Achievement};
 use shared::world::{Enchantment, ItemCategory, ItemId, ItemTag, ItemType, MobKind};
 use std::collections::HashMap;
 use std::fmt::Display;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::RwLock;
 
 #[cfg(feature = "dev")]
 pub mod watch;
 
-/// A language of the game.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Language {
-    #[default]
-    English,
-    French,
-    Portuguese,
+/// A language of the game, by its code: that of its file, `fr` for `lang/fr.ron`. What it is
+/// called and how it writes its numbers is in its file (`native_name`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Language(&'static str);
+
+impl Default for Language {
+    fn default() -> Self {
+        Language::ENGLISH
+    }
 }
 
 impl Language {
-    pub const ALL: [Language; 3] = [Language::English, Language::French, Language::Portuguese];
+    pub const ENGLISH: Language = Language(shared::lang::ENGLISH);
+    pub const FRENCH: Language = Language("fr");
+    pub const PORTUGUESE: Language = Language("pt");
 
-    fn index(self) -> usize {
-        self as usize
+    /// The language of the code `code`, whether it has a file or not (`is_available`). It reads
+    /// no file: the settings, read before them, make theirs with it.
+    pub fn new(code: &str) -> Language {
+        let known = [Language::ENGLISH, Language::FRENCH, Language::PORTUGUESE];
+        match known.into_iter().find(|l| l.0 == code) {
+            Some(language) => language,
+            // a few bytes, once per reading of the settings
+            None => Language(code.to_string().leak()),
+        }
+    }
+
+    /// Every language that has a file, English first, then by code.
+    pub fn all() -> Vec<Language> {
+        tables()
+            .languages
+            .iter()
+            .map(|table| Language(table.code))
+            .collect()
+    }
+
+    /// Whether its file was found.
+    pub fn is_available(self) -> bool {
+        position(tables().languages, self).is_some()
     }
 
     /// Its code, as in `LANG` and the name of its file: `en`.
     pub fn code(self) -> &'static str {
-        match self {
-            Language::English => "en",
-            Language::French => "fr",
-            Language::Portuguese => "pt",
-        }
+        self.0
     }
 
-    /// Its name in itself, as the settings show it.
+    fn table(self) -> Option<&'static Table> {
+        let languages = tables().languages;
+        position(languages, self).map(|at| &languages[at])
+    }
+
+    /// Its name in itself, as the settings show it: the `@name` of its file.
     pub fn native_name(self) -> &'static str {
-        match self {
-            Language::English => "English",
-            Language::French => "Français",
-            Language::Portuguese => "Português (Brasil)",
-        }
+        self.table().map_or(self.0, |table| table.name)
     }
 
+    /// Whether it writes `1,5`: the `@decimal_comma` of its file.
     pub fn uses_decimal_comma(self) -> bool {
-        matches!(self, Language::French | Language::Portuguese)
+        self.table().is_some_and(|table| table.header.decimal_comma)
     }
 
-    /// The language of a locale such as `fr-FR` or `fr_CA.UTF-8`: English unless it is one of ours.
+    /// How it chooses the form of a text that counts: the `@plural` of its file.
+    #[cfg(test)]
+    pub fn plural_rule(self) -> shared::lang::PluralRule {
+        self.table()
+            .map_or(Default::default(), |table| table.header.plural)
+    }
+
+    /// The language of a locale such as `fr-FR`, `fr_CA.UTF-8` or `zh-TW`: English unless it is
+    /// one of ours.
     pub fn of_locale(locale: &str) -> Language {
-        let code = locale.split(['-', '_', '.']).next().unwrap_or("");
-        Language::ALL
-            .into_iter()
-            .find(|l| l.code().eq_ignore_ascii_case(code))
-            .unwrap_or_default()
+        of_locale_among(locale, &Language::all())
     }
 
     /// The language of the system, or English.
     pub fn of_system() -> Language {
-        sys_locale::get_locale().map_or(Language::English, |l| Language::of_locale(&l))
+        sys_locale::get_locale().map_or(Language::ENGLISH, |l| Language::of_locale(&l))
+    }
+}
+
+/// The language of `locale` among `available`, English when none is it. Chinese is told apart
+/// by its script or its region: Traditional for `Hant`, Taiwan, Hong Kong and Macao, Simplified
+/// else; another language by its first part, `pt-BR` and `pt-PT` both `pt`, unless a file has
+/// the whole tag.
+fn of_locale_among(locale: &str, available: &[Language]) -> Language {
+    let tag = locale
+        .split(['.', '@'])
+        .next()
+        .unwrap_or("")
+        .replace('_', "-");
+    let mut parts = tag.split('-');
+    let primary = parts.next().unwrap_or("").to_ascii_lowercase();
+    let rest: Vec<&str> = parts.collect();
+    let wanted = if primary == "zh" {
+        let traditional = rest.iter().any(|part| {
+            ["hant", "tw", "hk", "mo"]
+                .iter()
+                .any(|t| part.eq_ignore_ascii_case(t))
+        });
+        if traditional { "zh-Hant" } else { "zh-Hans" }.to_string()
+    } else {
+        primary
+    };
+    let find = |code: &str| {
+        available
+            .iter()
+            .copied()
+            .find(|l| !code.is_empty() && l.code().eq_ignore_ascii_case(code))
+    };
+    find(&tag).or_else(|| find(&wanted)).unwrap_or_default()
+}
+
+/// Saved by its code, `"fr"` (the names of the variants of before, `"French"`, read as theirs).
+impl Serialize for Language {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for Language {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let code = String::deserialize(deserializer)?;
+        Ok(Language::of_saved(&code))
+    }
+}
+
+impl Language {
+    /// The language a setting saved as `saved`: its code, or the name of a variant of before.
+    pub fn of_saved(saved: &str) -> Language {
+        match saved {
+            "English" => Language::ENGLISH,
+            "French" => Language::FRENCH,
+            "Portuguese" => Language::PORTUGUESE,
+            code => Language::new(code),
+        }
     }
 }
 
@@ -79,17 +166,28 @@ pub fn lang_folder(assets_folder: &Path) -> PathBuf {
 
 /// The texts of a language, read from its file.
 struct Table {
+    code: &'static str,
+    /// `header.name`, kept for as long as the texts.
+    name: &'static str,
+    header: Header,
+    /// Its texts, without the lines of its header.
     texts: HashMap<String, String>,
 }
 
-/// The texts of every language, in the order of `Language::ALL`, and the names of the items.
-/// Each reading of the files is leaked, so that the texts handed out stay valid when the files
-/// are read again: a few hundred kilobytes for each save of a language file, in a dev build.
+/// The texts of every language, English first, and the names of the items. Each reading of the
+/// files is leaked, so that the texts handed out stay valid when the files are read again: a
+/// few hundred kilobytes for each save of a language file, in a dev build.
 #[derive(Clone, Copy)]
 struct Tables {
     languages: &'static [Table],
-    /// The names of the engine items in each language, in the order of `ItemId::ENGINE`.
+    /// The names of the engine items in each language, in the order of `languages` and of
+    /// `ItemId::ENGINE`.
     item_names: &'static [Vec<&'static str>],
+}
+
+/// Where `language` is among `languages`.
+fn position(languages: &[Table], language: Language) -> Option<usize> {
+    languages.iter().position(|table| table.code == language.0)
 }
 
 /// The tables in use, installed by `load` or `install`.
@@ -100,38 +198,64 @@ static TABLES: RwLock<Option<Tables>> = RwLock::new(None);
 /// `folder` cannot be read.
 fn read(folder: &Path) -> Result<Tables, String> {
     let content_dir = shared::content::folder(folder.parent().unwrap_or(folder));
-    read_with(folder, |language| {
-        load_pack_translations(&content_dir, None, language.code())
+    read_with(folder, |code| {
+        load_pack_translations(&content_dir, None, code)
     })
 }
 
+/// The codes of the language files of `folder`, `<code>.ron`: English first, then by code.
+pub fn language_codes(folder: &Path) -> Result<Vec<String>, String> {
+    let files = shared::web_files::read_dir(folder)
+        .map_err(|e| format!("{} cannot be read: {e}", folder.display()))?;
+    let mut codes: Vec<String> = files
+        .iter()
+        .filter_map(|path| path.file_name()?.to_str()?.strip_suffix(".ron"))
+        .filter(|code| shared::lang::is_code(code))
+        .map(str::to_string)
+        .collect();
+    codes.sort_by_key(|code| (code != shared::lang::ENGLISH, code.clone()));
+    if codes.first().map(String::as_str) != Some(shared::lang::ENGLISH) {
+        return Err(format!("{} has no en.ron", folder.display()));
+    }
+    Ok(codes)
+}
+
 /// Reads the files of every language from `folder`, each completed by the texts `extra` gives
-/// for its language: those of the packs (`load_pack_translations`). A key of `folder` wins over
-/// the same key of `extra`, so that a pack cannot change a text of the game.
+/// for its code: those of the packs (`load_pack_translations`). A key of `folder` wins over the
+/// same key of `extra`, so that a pack cannot change a text of the game.
 fn read_with(
     folder: &Path,
-    extra: impl Fn(Language) -> HashMap<String, String>,
+    extra: impl Fn(&str) -> HashMap<String, String>,
 ) -> Result<Tables, String> {
-    let mut languages = Vec::with_capacity(Language::ALL.len());
-    for language in Language::ALL {
-        let path = folder.join(format!("{}.ron", language.code()));
+    let codes = language_codes(folder)?;
+    let mut languages = Vec::with_capacity(codes.len());
+    for code in codes {
+        let path = folder.join(format!("{code}.ron"));
         let source = shared::web_files::read_to_string(&path)
             .map_err(|e| format!("{} cannot be read: {e}", path.display()))?;
         let mut texts: HashMap<String, String> = ron::from_str(&source)
             .map_err(|e| format!("{} cannot be read: {e}", path.display()))?;
-        for (key, text) in extra(language) {
+        let header = Header::read(&code, &texts).map_err(|e| format!("{}: {e}", path.display()))?;
+        texts.retain(|key, _| !shared::lang::is_header(key));
+        for (key, text) in extra(&code) {
             texts.entry(key).or_insert(text);
         }
-        languages.push(Table { texts });
+        languages.push(Table {
+            code: code.leak(),
+            name: header.name.clone().leak(),
+            header,
+            texts,
+        });
     }
     let languages: &'static [Table] = languages.leak();
-    let item_names = Language::ALL
+    let item_names = languages
         .iter()
-        .map(|&language| {
+        .map(|table| {
             ItemId::ENGINE
                 .iter()
                 .map(|item| {
-                    lookup_in(languages, language, &format!("item.{item:?}")).unwrap_or("?")
+                    lookup_in(languages, Language(table.code), &format!("item.{item:?}"))
+                        .unwrap_or("?")
                 })
                 .collect()
         })
@@ -244,7 +368,8 @@ fn tables() -> Tables {
     panic!("a text was looked up before the language files were loaded (`i18n::load`)")
 }
 
-static CURRENT: AtomicUsize = AtomicUsize::new(0);
+/// The language the game is in, `Language::ENGLISH` until `set_language`.
+static CURRENT: RwLock<Language> = RwLock::new(Language::ENGLISH);
 
 #[cfg(test)]
 thread_local! {
@@ -257,12 +382,20 @@ pub fn language() -> Language {
     if let Some(language) = OVERRIDE.with(|o| o.get()) {
         return language;
     }
-    Language::ALL[CURRENT.load(Ordering::Relaxed)]
+    *CURRENT.read().unwrap_or_else(|poison| poison.into_inner())
 }
 
 /// Puts the game in `language`. The UI shown already changes when it is spawned again.
+///
+/// In a test, on its own thread only (as `in_language`): the client of one test put in a
+/// language by its settings leaves those beside it in theirs.
 pub fn set_language(language: Language) {
-    CURRENT.store(language.index(), Ordering::Relaxed);
+    #[cfg(test)]
+    OVERRIDE.with(|o| o.set(Some(language)));
+    #[cfg(not(test))]
+    {
+        *CURRENT.write().unwrap_or_else(|poison| poison.into_inner()) = language;
+    }
 }
 
 /// Runs `f` with the texts of `language`, on this thread only: the tests of another language,
@@ -302,19 +435,80 @@ fn lookup(language: Language, key: &str) -> Option<&'static str> {
     lookup_in(tables().languages, language, key)
 }
 
-/// The text of `key` in `language` among `languages`, or in English when it lacks it.
+/// The text of `key` in `language` among `languages`, or in English when it lacks it. A text
+/// that counts something, asked without a count, is its most general form (`general_form`).
 fn lookup_in(languages: &'static [Table], language: Language, key: &str) -> Option<&'static str> {
-    languages[language.index()]
-        .texts
-        .get(key)
-        .or_else(|| languages[Language::English.index()].texts.get(key))
+    let own = position(languages, language).map(|at| &languages[at]);
+    own.and_then(|table| table.texts.get(key))
+        .or_else(|| languages[0].texts.get(key))
         .map(String::as_str)
+        .or_else(|| {
+            let english = &languages[0];
+            english
+                .texts
+                .contains_key(&plural_key(key, PluralCategory::Other))
+                .then(|| general_form(languages, own, key))
+                .flatten()
+        })
+}
+
+/// The form of the counting text `key` for `count` in the table `own`, or in English when it
+/// lacks the text.
+fn form_in(
+    languages: &'static [Table],
+    own: Option<&'static Table>,
+    key: &str,
+    count: u64,
+) -> Option<&'static str> {
+    let form = |table: &'static Table| {
+        table.header.plural.pick(count, |category| {
+            table
+                .texts
+                .get(&plural_key(key, category))
+                .map(String::as_str)
+        })
+    };
+    own.and_then(form).or_else(|| form(&languages[0]))
+}
+
+/// The form of the counting text `key` that stands for no count in particular: the last its
+/// rule has (`many` in Russian, `other` in English).
+fn general_form(
+    languages: &'static [Table],
+    own: Option<&'static Table>,
+    key: &str,
+) -> Option<&'static str> {
+    let own_form = own.and_then(|table| {
+        let category = table.header.plural.forms().last()?;
+        table.texts.get(&plural_key(key, *category))
+    });
+    own_form
+        .or_else(|| {
+            languages[0]
+                .texts
+                .get(&plural_key(key, PluralCategory::Other))
+        })
+        .map(String::as_str)
+}
+
+/// Whether `key` is a text that counts something: English has its form `other`.
+pub fn is_plural(key: &str) -> bool {
+    tables().languages[0]
+        .texts
+        .contains_key(&plural_key(key, PluralCategory::Other))
+}
+
+/// The text of the counting key `key` for `count` in the language of the game.
+fn plural(key: &str, count: u64) -> Option<&'static str> {
+    let languages = tables().languages;
+    let own = position(languages, language()).map(|at| &languages[at]);
+    form_in(languages, own, key, count)
 }
 
 /// The keys of English starting with `prefix`, in order.
 #[cfg(test)]
 pub fn keys_with_prefix(prefix: &str) -> Vec<&'static str> {
-    let mut keys: Vec<&'static str> = tables().languages[Language::English.index()]
+    let mut keys: Vec<&'static str> = tables().languages[0]
         .texts
         .keys()
         .filter(|k| k.starts_with(prefix))
@@ -327,7 +521,9 @@ pub fn keys_with_prefix(prefix: &str) -> Vec<&'static str> {
 /// The text of `key` in the language of the game, the English one when it lacks it, or the key
 /// itself when English lacks it too.
 pub fn tr(key: &str) -> &str {
-    lookup(language(), key).unwrap_or(key)
+    lookup(language(), key)
+        .or_else(|| legacy_plural(key, &[]))
+        .unwrap_or(key)
 }
 
 /// The text of `key` in the language of the game, the English one when it lacks it, or `None`
@@ -340,7 +536,7 @@ pub fn tr_known(key: &str) -> Option<&'static str> {
 /// The English text of `key`, or the key itself when English lacks it: what a server, which
 /// writes its answers in English, says.
 pub fn english(key: &str) -> &str {
-    lookup(Language::English, key).unwrap_or(key)
+    lookup(Language::ENGLISH, key).unwrap_or(key)
 }
 
 /// The text of `english` in the group `group`, keyed by its English text: `hint.Move`. For the
@@ -349,9 +545,60 @@ pub fn tr_as<'a>(group: &str, english: &'a str) -> &'a str {
     lookup(language(), &format!("{group}.{english}")).unwrap_or(english)
 }
 
-/// The text of `key` with its parameters `{name}` replaced by their values.
+/// The text of `key` with its parameters `{name}` replaced by their values. When `key` counts
+/// something (`is_plural`), its form is that of its parameter `count`, else of the last one that
+/// is a whole number: the texts of the mods, whose parameters are `{0}`, `{1}`...
 pub fn trf(key: &str, args: &[(&str, &dyn Display)]) -> String {
-    fill(tr(key), args)
+    if let Some(text) = lookup(language(), key).filter(|_| !is_plural(key)) {
+        return fill(text, args);
+    }
+    if is_plural(key) {
+        if let Some(count) = count_of(args) {
+            return trn(key, count, args);
+        }
+    }
+    let text = lookup(language(), key)
+        .or_else(|| legacy_plural(key, args))
+        .unwrap_or(key);
+    fill(text, args)
+}
+
+/// The text of the counting key `key` (`key[one]`, `key[other]`...) in the form of `count` in
+/// the language of the game, with its parameters replaced by their values, and `{count}` by
+/// `count` unless `args` names it: "3 friends here". The key itself when English lacks it.
+pub fn trn(key: &str, count: u64, args: &[(&str, &dyn Display)]) -> String {
+    let text = plural(key, count).unwrap_or(key);
+    let mut all: Vec<(&str, &dyn Display)> = args.to_vec();
+    all.push(("count", &count));
+    fill(text, &all)
+}
+
+/// The count among `args`: the one named `count`, else the last whole number.
+fn count_of(args: &[(&str, &dyn Display)]) -> Option<u64> {
+    let whole = |value: &dyn Display| value.to_string().trim().parse::<u64>().ok();
+    args.iter()
+        .find(|(name, _)| *name == "count")
+        .and_then(|(_, value)| whole(*value))
+        .or_else(|| args.iter().rev().find_map(|(_, value)| whole(*value)))
+}
+
+/// The text of a key of before the plural forms, `key_one` or `key_many`, that a mod or a server
+/// of before may still send: the form of the counting text `key` for the count among `args`, one
+/// for `_one` without one.
+fn legacy_plural(key: &str, args: &[(&str, &dyn Display)]) -> Option<&'static str> {
+    let (base, one) = match (key.strip_suffix("_one"), key.strip_suffix("_many")) {
+        (Some(base), _) => (base, true),
+        (_, Some(base)) => (base, false),
+        _ => return None,
+    };
+    if !is_plural(base) {
+        return None;
+    }
+    match count_of(args) {
+        Some(count) => plural(base, count),
+        None if one => plural(base, 1),
+        None => lookup(language(), base),
+    }
 }
 
 /// A text of a mod (`LangText`): the text of its key, its parameters `{0}`, `{1}`... replaced by
@@ -447,24 +694,39 @@ fn parameter(inside: &str) -> (&str, Option<(char, usize)>) {
     (inside, None)
 }
 
-/// The name of `item` in the language of the game.
+/// The name of `item` in the language of the game: the one its content file gives it in the
+/// language, else that of the language file, else its English name, written or in the files.
 pub fn item_name(item: ItemId) -> &'static str {
-    // the name its content file gives it, before that of the language files
-    let written = item.display_name().and_then(|name| match language() {
-        Language::English => name.en.as_deref(),
-        Language::French => name.fr.as_deref(),
-        Language::Portuguese => name.pt.as_deref(),
-    });
-    if let Some(name) = written {
+    let code = language().code();
+    let display = item.display_name();
+    if let Some(name) = display.and_then(|name| name.get(code)) {
         return name;
     }
-    match tables().item_names[language().index()].get(item.index()) {
+    let key = format!("item.{item:?}");
+    if let Some(name) = own_text(language(), &key) {
+        return name;
+    }
+    if let Some(name) = display.and_then(|name| name.get(shared::lang::ENGLISH)) {
+        return name;
+    }
+    let tables = tables();
+    let names = position(tables.languages, language())
+        .map_or(&tables.item_names[0], |at| &tables.item_names[at]);
+    match names.get(item.index()) {
         Some(name) => name,
         // an item only the content files define: its name in the files, without a text
-        None => lookup(language(), &format!("item.{item:?}"))
+        None => lookup(language(), &key)
             .or_else(|| item.content_name())
             .unwrap_or("?"),
     }
+}
+
+/// The text of `key` in the file of `language` itself, without falling back on English.
+fn own_text(language: Language, key: &str) -> Option<&'static str> {
+    let languages = tables().languages;
+    position(languages, language)
+        .and_then(|at| languages[at].texts.get(key))
+        .map(String::as_str)
 }
 
 /// What `item` is for, in one plain sentence, for its tooltip in the inventory, the item browser
@@ -518,7 +780,7 @@ pub fn effect_kind_name(kind: shared::players::effects::EffectKind) -> &'static 
 }
 
 /// The name of a mob, an animal or a villager; of a kind of a pack, the name its content file
-/// gives it in the language, else its name in the files.
+/// gives it in the language, else in English, else its name in the files.
 pub fn mob_name(kind: MobKind) -> &'static str {
     if kind.is_scripted() {
         return pack_mob_name(shared::content::content(), kind, language());
@@ -526,21 +788,17 @@ pub fn mob_name(kind: MobKind) -> &'static str {
     tr_built(format!("mob.{kind:?}"))
 }
 
-/// The name of the pack kind `kind` of `content` in `language` (`mob_name`).
+/// The name of the pack kind `kind` of `content` in `language` (`mob_name`): the one its content
+/// file gives it in the language, else in English, else its name in the files.
 fn pack_mob_name(
     content: &'static shared::content::Content,
     kind: MobKind,
     language: Language,
 ) -> &'static str {
-    let written = content
-        .mob(kind)
-        .display
-        .as_ref()
-        .and_then(|name| match language {
-            Language::English => name.en.as_deref(),
-            Language::French => name.fr.as_deref(),
-            Language::Portuguese => name.pt.as_deref(),
-        });
+    let written = content.mob(kind).display.as_ref().and_then(|name| {
+        name.get(language.code())
+            .or_else(|| name.get(shared::lang::ENGLISH))
+    });
     written
         .or_else(|| content.mob_names.get(kind.index()).map(String::as_str))
         .unwrap_or("?")
@@ -648,7 +906,7 @@ pub fn folded(text: &str) -> String {
 /// A parameter named `item` holds an item as the server writes it, `OakLog` or `oak_log`, and
 /// is given its name; the value of another is replaced by `server.word.<value>` when there is one.
 pub fn translate_server_answer(content: &str) -> Option<String> {
-    let english = &tables().languages[Language::English.index()].texts;
+    let english = &tables().languages[0].texts;
     let mut templates: Vec<(&String, &String)> = english
         .iter()
         .filter(|(key, _)| key.starts_with("server.") && !key.starts_with("server.word."))
@@ -667,6 +925,12 @@ pub fn translate_server_answer(content: &str) -> Option<String> {
             .iter()
             .map(|(name, value)| (*name, value as &dyn Display))
             .collect();
+        // a form of a counting text is given in the language's own form of the count
+        if let Some((base, _)) = shared::lang::split_plural(key) {
+            if let Some(count) = count_of(&args) {
+                return Some(trn(base, count, &args));
+            }
+        }
         return Some(trf(key, &args));
     }
     None
@@ -747,14 +1011,15 @@ fn parse<'t>(template: &'t str, text: &str) -> Option<Vec<(&'t str, String)>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shared::lang::PluralRule;
     use std::collections::BTreeSet;
 
+    fn table(language: Language) -> &'static Table {
+        language.table().expect("a language of the files")
+    }
+
     fn keys(language: Language) -> BTreeSet<&'static str> {
-        tables().languages[language.index()]
-            .texts
-            .keys()
-            .map(String::as_str)
-            .collect()
+        table(language).texts.keys().map(String::as_str).collect()
     }
 
     /// The names of the parameters of `text`, without their widths: a language may give a
@@ -767,7 +1032,7 @@ mod tests {
     }
 
     #[test]
-    fn a_pack_kind_is_named_in_the_language_else_by_its_name() {
+    fn a_pack_kind_is_named_in_the_language_else_in_english() {
         let mut content = shared::content::content().clone();
         content.mob_names.truncate(MobKind::ALL.len());
         content.mobs.truncate(MobKind::ALL.len());
@@ -782,48 +1047,158 @@ mod tests {
         let content: &'static _ = Box::leak(Box::new(content));
         let moth = MobKind::Pack(0);
         assert_eq!(
-            pack_mob_name(content, moth, Language::English),
+            pack_mob_name(content, moth, Language::ENGLISH),
             "Probe Moth"
         );
-        assert_eq!(pack_mob_name(content, moth, Language::French), "probe_moth");
+        assert_eq!(pack_mob_name(content, moth, Language::FRENCH), "Probe Moth");
         assert_eq!(
-            pack_mob_name(content, moth, Language::Portuguese),
+            pack_mob_name(content, moth, Language::PORTUGUESE),
             "Mariposa de teste"
         );
         // and the line of its death names it
         let line = |language| in_language(language, || trf("death.mob.other", &[("mob", &"Moth")]));
-        assert_eq!(line(Language::English), "Moth was the end of you");
-        assert_eq!(line(Language::French), "Moth a eu raison de toi");
+        assert_eq!(line(Language::ENGLISH), "Moth was the end of you");
+        assert_eq!(line(Language::FRENCH), "Moth a eu raison de toi");
+    }
+
+    /// A language may lack texts, shown in English (`just i18n` says which), but none of its
+    /// own: each is a key of English, or a form its plural rule has of a counting text of
+    /// English, with the parameters of the English text.
+    #[test]
+    fn every_text_of_a_language_is_one_of_english_with_its_parameters() {
+        let english = keys(Language::ENGLISH);
+        for language in Language::all() {
+            let rule = language.plural_rule();
+            for key in keys(language) {
+                let text = &table(language).texts[key];
+                let source = match shared::lang::split_plural(key) {
+                    Some((base, category)) => {
+                        assert!(
+                            is_plural(base),
+                            "{language:?}: {key} is a form of no counting text of English"
+                        );
+                        assert!(
+                            rule.forms().contains(&category) || category == PluralCategory::Other,
+                            "{language:?}: {key} is no form of the rule {rule}"
+                        );
+                        let other = plural_key(base, PluralCategory::Other);
+                        &table(Language::ENGLISH).texts[&other]
+                    }
+                    _ => {
+                        assert!(
+                            english.contains(key),
+                            "{language:?}: {key} is no key of English"
+                        );
+                        &table(Language::ENGLISH).texts[key]
+                    }
+                };
+                let mut wanted = parameters(source);
+                if shared::lang::split_plural(key).is_some() {
+                    // a form may write its count in words, "one friend here"
+                    let theirs = parameters(text);
+                    wanted.insert("count");
+                    assert!(
+                        theirs.is_subset(&wanted),
+                        "{language:?}: the parameters of {key}, {theirs:?}, are not among {wanted:?}"
+                    );
+                } else {
+                    assert_eq!(
+                        parameters(text),
+                        wanted,
+                        "{language:?}: the parameters of {key}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
-    fn every_language_has_the_keys_of_english_and_no_other() {
-        let english = keys(Language::English);
-        for language in Language::ALL {
-            let theirs = keys(language);
-            let unknown: Vec<_> = theirs.difference(&english).collect();
-            assert!(
-                unknown.is_empty(),
-                "{language:?} has keys English lacks: {unknown:?}"
-            );
-            let missing: Vec<_> = english.difference(&theirs).collect();
-            assert!(missing.is_empty(), "{language:?} lacks {missing:?}");
-            for key in theirs {
-                let text = &tables().languages[language.index()].texts[key];
-                let english = &tables().languages[0].texts[key];
-                assert_eq!(
-                    parameters(text),
-                    parameters(english),
-                    "{language:?}: the parameters of {key}"
-                );
+    fn every_counting_text_of_english_has_its_one_and_its_other() {
+        for key in keys(Language::ENGLISH) {
+            if let Some((base, _)) = shared::lang::split_plural(key) {
+                for category in Language::ENGLISH.plural_rule().forms() {
+                    let form = plural_key(base, *category);
+                    assert!(keys(Language::ENGLISH).contains(form.as_str()), "{form}");
+                }
+                // and a counting text is not a plain one too
+                assert!(!keys(Language::ENGLISH).contains(base), "{base}");
             }
         }
+    }
+
+    #[test]
+    fn a_counting_text_takes_the_form_of_its_count() {
+        let key = "friends.here.title";
+        assert!(is_plural(key), "a counting text of English");
+        let one = trn(key, 1, &[]);
+        let many = trn(key, 7, &[]);
+        assert_ne!(one, many);
+        assert!(one.contains('1') && many.contains('7'), "{one} / {many}");
+        // trf finds its count by name, and a key of before by the count among its parameters
+        assert_eq!(trf(key, &[("count", &7)]), many);
+        assert_eq!(tr(&format!("{key}_one")), plural(key, 1).unwrap());
+        assert_eq!(
+            trf("minigame.race.sidebar.gate_many", &[("0", &2), ("1", &5)]),
+            trf("minigame.race.sidebar.gate", &[("0", &2), ("1", &5)])
+        );
+        // without a count, its most general form
+        assert_eq!(tr(key), plural(key, 7).unwrap());
+        // French says one for none
+        in_language(Language::FRENCH, || {
+            assert_eq!(plural(key, 0), plural(key, 1));
+            assert_ne!(plural(key, 0), plural(key, 2));
+        });
+    }
+
+    #[test]
+    fn a_form_a_language_lacks_falls_back_on_its_other_then_on_english() {
+        let header = |plural: PluralRule| Header {
+            name: String::new(),
+            decimal_comma: false,
+            plural,
+        };
+        let table = |code: &'static str, plural, texts: &[(&str, &str)]| Table {
+            code,
+            name: code,
+            header: header(plural),
+            texts: texts
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+        };
+        let languages: &'static [Table] = vec![
+            table(
+                "en",
+                PluralRule::One,
+                &[("n[one]", "{count} file"), ("n[other]", "{count} files")],
+            ),
+            table(
+                "pl",
+                PluralRule::Polish,
+                &[("n[one]", "{count} plik"), ("n[few]", "{count} pliki")],
+            ),
+            table("ja", PluralRule::None, &[]),
+        ]
+        .leak();
+        let pl = Some(&languages[1]);
+        assert_eq!(form_in(languages, pl, "n", 1), Some("{count} plik"));
+        assert_eq!(form_in(languages, pl, "n", 22), Some("{count} pliki"));
+        // no `many`, no `other`: the English form
+        assert_eq!(form_in(languages, pl, "n", 5), Some("{count} files"));
+        assert_eq!(
+            form_in(languages, Some(&languages[2]), "n", 1),
+            Some("{count} file")
+        );
+        assert_eq!(
+            lookup_in(languages, Language::new("pl"), "n"),
+            Some("{count} files")
+        );
     }
 
     /// A key written twice in a file is read once, its last text hiding the first.
     #[test]
     fn no_language_file_writes_a_key_twice() {
-        for language in Language::ALL {
+        for language in Language::all() {
             let path = shared::paths::source_assets().join(format!("lang/{}.ron", language.code()));
             let source = std::fs::read_to_string(&path).unwrap();
             let mut seen = BTreeSet::new();
@@ -838,7 +1213,7 @@ mod tests {
 
     #[test]
     fn all_that_is_worn_wielded_or_used_says_what_it_is_for_in_every_language() {
-        for language in Language::ALL {
+        for language in Language::all() {
             in_language(language, || {
                 for item in ItemId::all().filter(|item| !item.is_placeholder()) {
                     let worn = item.worn_piece().is_some() || item.horse_armour().is_some();
@@ -870,16 +1245,60 @@ mod tests {
 
     #[test]
     fn every_item_has_a_name_in_every_language() {
-        for language in Language::ALL {
-            for item in ItemId::ENGINE {
-                assert!(
-                    tables().languages[language.index()]
-                        .texts
-                        .contains_key(&format!("item.{item:?}")),
-                    "{language:?} has no name for {item:?}"
-                );
-            }
+        for item in ItemId::ENGINE {
+            assert!(
+                keys(Language::ENGLISH).contains(format!("item.{item:?}").as_str()),
+                "English has no name for {item:?}"
+            );
         }
+        for language in Language::all() {
+            in_language(language, || {
+                for item in ItemId::all().filter(|item| !item.is_placeholder()) {
+                    assert_ne!(item_name(item), "?", "{language:?}: {item:?}");
+                }
+            });
+        }
+    }
+
+    #[test]
+    fn every_language_file_names_its_language_and_reads_its_header() {
+        let folder = lang_folder(&shared::paths::source_assets());
+        let codes = language_codes(&folder).unwrap();
+        assert_eq!(codes.first().map(String::as_str), Some("en"));
+        let mut names = BTreeSet::new();
+        for code in &codes {
+            let language = Language::new(code);
+            assert!(language.is_available());
+            let name = language.native_name();
+            assert!(
+                !name.trim().is_empty() && name != code,
+                "{code} has no @name"
+            );
+            assert!(names.insert(name), "two languages are called {name}");
+        }
+        assert_eq!(Language::all().len(), codes.len());
+    }
+
+    #[test]
+    fn the_language_saved_by_its_code_reads_back() {
+        for (saved, code) in [
+            ("\"fr\"", "fr"),
+            ("\"zh-Hans\"", "zh-Hans"),
+            ("\"French\"", "fr"),
+        ] {
+            let read: Language = ron::from_str(saved).unwrap();
+            assert_eq!(read.code(), code, "{saved}");
+            let read: Option<Language> = ron::from_str(&format!("Some({saved})")).unwrap();
+            assert_eq!(read.map(Language::code), Some(code), "Some({saved})");
+        }
+        let written = ron::to_string(&Language::new("zh-Hant")).unwrap();
+        assert_eq!(
+            ron::from_str::<Language>(&written).unwrap().code(),
+            "zh-Hant"
+        );
+        // a code without a file reads, and is not available
+        let gone: Language = ron::from_str("\"xx\"").unwrap();
+        assert!(!gone.is_available());
     }
 
     /// A cause without its line showed "?" on the death screen: a mob of the engine, a fall it
@@ -892,7 +1311,7 @@ mod tests {
             .flat_map(|kind| [DeathCause::Mob(kind), DeathCause::ThrownOff(kind)])
             .chain(GiantBlow::ALL.map(|blow| DeathCause::Giant(MobKind::Titan, blow)))
             .collect();
-        for language in Language::ALL {
+        for language in Language::all() {
             for &cause in &causes {
                 let line = in_language(language, || death_message(cause, None));
                 assert_ne!(line, "?", "{language:?} has no line for {cause:?}");
@@ -906,24 +1325,30 @@ mod tests {
             key: "party.follow".to_string(),
             args: vec!["Alex".to_string(), "replica.name".to_string()],
         };
-        let said = in_language(Language::French, || tr_lang(&text));
+        let said = in_language(Language::FRENCH, || tr_lang(&text));
         assert_eq!(said, "Tu suis Alex vers Réplique");
-        let said = in_language(Language::English, || tr_lang(&text));
+        let said = in_language(Language::ENGLISH, || tr_lang(&text));
         assert_eq!(said, "Following Alex to Replica");
     }
 
     #[test]
     fn a_missing_key_falls_back_on_english_then_on_itself() {
         assert_eq!(
-            lookup(Language::French, "home.quit_confirm"),
+            lookup(Language::FRENCH, "home.quit_confirm"),
             Some("Quitter")
         );
         // a key French would lack is looked up in English
         let english = &tables().languages[0].texts;
-        let french = &tables().languages[1].texts;
-        let key = english.keys().next().unwrap();
-        assert!(french.contains_key(key));
-        in_language(Language::French, || {
+        let french = &table(Language::FRENCH).texts;
+        let key = english
+            .keys()
+            .find(|key| french.contains_key(*key))
+            .unwrap();
+        assert_eq!(
+            lookup(Language::new("xx"), key),
+            Some(english[key].as_str())
+        );
+        in_language(Language::FRENCH, || {
             assert_eq!(tr("no.such.key"), "no.such.key");
         });
         assert_eq!(fill("{a} and {b}", &[("a", &1)]), "1 and {b}");
@@ -947,8 +1372,8 @@ mod tests {
     #[test]
     fn the_language_changes_the_texts_and_the_names() {
         assert_eq!(item_name(ItemId::OakLog), "Oak Log");
-        in_language(Language::French, || {
-            assert_eq!(language(), Language::French);
+        in_language(Language::FRENCH, || {
+            assert_eq!(language(), Language::FRENCH);
             assert_eq!(tr("home.quit_confirm"), "Quitter");
             assert_eq!(item_name(ItemId::OakLog), "Bûche de chêne");
         });
@@ -999,33 +1424,47 @@ mod tests {
         // the name of a block serves its item
         assert_eq!(item_name(block_item), "Amber");
         assert_eq!(item_name(shard), "Amber Shard");
-        in_language(Language::French, || {
+        in_language(Language::FRENCH, || {
             assert_eq!(item_name(block_item), "Ambre");
-            // a language the file leaves out: the content name, as the language files lack it
-            assert_eq!(item_name(shard), "amber_shard");
+            // a language the file leaves out: its English name, as the language files lack it
+            assert_eq!(item_name(shard), "Amber Shard");
             // an engine item keeps the name of the language files
             assert_eq!(item_name(ItemId::OakLog), "Bûche de chêne");
         });
-        in_language(Language::Portuguese, || {
+        in_language(Language::PORTUGUESE, || {
             assert_eq!(item_name(block_item), "Âmbar");
-            assert_eq!(item_name(shard), "amber_shard");
+            assert_eq!(item_name(shard), "Amber Shard");
             assert_eq!(
                 Some(item_name(ItemId::OakLog)),
-                lookup(Language::Portuguese, "item.OakLog")
+                lookup(Language::PORTUGUESE, "item.OakLog")
             );
         });
     }
 
     #[test]
     fn a_locale_gives_its_language_or_english() {
-        assert_eq!(Language::of_locale("fr_FR.UTF-8"), Language::French);
-        assert_eq!(Language::of_locale("fr-CA"), Language::French);
+        let ours = ["en", "fr", "pt", "zh-Hans", "zh-Hant", "pt-PT-test"].map(Language::new);
+        let of = |locale| of_locale_among(locale, &ours).code();
+        assert_eq!(of("fr_FR.UTF-8"), "fr");
+        assert_eq!(of("fr-CA"), "fr");
         for locale in ["pt-BR", "pt_BR.UTF-8", "pt-PT", "pt"] {
-            assert_eq!(Language::of_locale(locale), Language::Portuguese);
+            assert_eq!(of(locale), "pt", "{locale}");
         }
-        assert_eq!(Language::of_locale("en-GB"), Language::English);
-        assert_eq!(Language::of_locale("de-DE"), Language::English);
-        assert_eq!(Language::of_locale(""), Language::English);
+        for locale in ["zh-CN", "zh_SG.UTF-8", "zh-Hans", "zh-Hans-CN", "zh"] {
+            assert_eq!(of(locale), "zh-Hans", "{locale}");
+        }
+        for locale in ["zh-TW", "zh_HK", "zh-MO", "zh-Hant", "zh-Hant-TW"] {
+            assert_eq!(of(locale), "zh-Hant", "{locale}");
+        }
+        assert_eq!(of("en-GB"), "en");
+        // a language without a file is English
+        assert_eq!(of("de-DE"), "en");
+        assert_eq!(of("C"), "en");
+        assert_eq!(of(""), "en");
+        // and one of the files is found by its code
+        for language in Language::all() {
+            assert_eq!(Language::of_locale(language.code()), language);
+        }
     }
 
     #[test]
@@ -1040,7 +1479,7 @@ mod tests {
             key: key.to_string(),
             args: args.iter().map(|arg| arg.to_string()).collect(),
         };
-        in_language(Language::French, || {
+        in_language(Language::FRENCH, || {
             // a name that is a key stays a name
             assert_eq!(
                 tr_system(&line("chat.system.joined", &["chat.server"])),
@@ -1058,7 +1497,7 @@ mod tests {
 
     #[test]
     fn the_known_answers_of_the_server_are_translated() {
-        in_language(Language::French, || {
+        in_language(Language::FRENCH, || {
             assert_eq!(
                 translate_server_answer("Gave 3 OakLog").as_deref(),
                 Some("3 Bûche de chêne donnés")
@@ -1123,7 +1562,7 @@ name = { en = "Glow", fr = "Lueur" }"#,
         assert_eq!(load_pack_translations(&base, Some(&on), "fr").len(), 2);
         // the game's texts win over those of a pack
         let lang = tempfile::tempdir().unwrap();
-        for language in Language::ALL {
+        for language in Language::all() {
             let code = language.code();
             std::fs::write(
                 lang.path().join(format!("{code}.ron")),
@@ -1131,11 +1570,11 @@ name = { en = "Glow", fr = "Lueur" }"#,
             )
             .unwrap();
         }
-        let tables = read_with(lang.path(), |language| {
-            load_pack_translations(&base, None, language.code())
+        let tables = read_with(lang.path(), |code| {
+            load_pack_translations(&base, None, code)
         })
         .unwrap();
-        let french = &tables.languages[Language::French.index()].texts;
+        let french = &tables.languages[position(tables.languages, Language::FRENCH).unwrap()].texts;
         assert_eq!(french["glow.title"], "Game fr");
         assert_eq!(french["glow.hint"], "Mind the spores");
     }

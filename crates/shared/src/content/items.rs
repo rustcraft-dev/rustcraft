@@ -17,6 +17,20 @@ pub struct DisplayName {
     pub pt: Option<String>,
 }
 
+impl DisplayName {
+    /// The name in the language `code`, if the file writes one. A content file names an item in
+    /// English, French and Portuguese only (its fields go over the wire as they are); the other
+    /// languages name it in their language files (`item.<Ident>`), as a pack does in its own.
+    pub fn get(&self, code: &str) -> Option<&str> {
+        match code {
+            "en" => self.en.as_deref(),
+            "fr" => self.fr.as_deref(),
+            "pt" => self.pt.as_deref(),
+            _ => None,
+        }
+    }
+}
+
 /// What an item is and does, as the getters of `ItemId` read it: see each getter.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ItemProps {

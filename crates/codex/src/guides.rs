@@ -5,8 +5,12 @@
 //! `module: rustcraft:magic`, before its title: read apart (`Guide::module`) and left out of the
 //! text, so that a world without the module does not list the guide.
 
-/// The guides, in the order of the wiki: `<slug>.en.md`, `<slug>.fr.md` and `<slug>.pt.md` (empty
-/// while it has no translation) in `codex/guides/` of the data folder.
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+/// The guides, in the order of the wiki: `<slug>.en.md` in `codex/guides/` of the data folder,
+/// and `<slug>.<code>.md` for each language it is translated into (empty or missing while it
+/// is not).
 pub const SLUGS: &[&str] = &[
     "first-day",
     "controls",
@@ -50,14 +54,48 @@ pub const SLUGS: &[&str] = &[
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Guide {
     pub slug: &'static str,
-    pub en: &'static str,
-    /// Empty while it has no French text.
-    pub fr: &'static str,
-    /// Empty while it has no Portuguese text.
-    pub pt: &'static str,
+    /// Its text in each language it is written in, by code (`<slug>.<code>.md`); English always
+    /// for a guide of the game.
+    pub texts: BTreeMap<String, &'static str>,
     /// The module or the pack it belongs to (`shared::features::ids`), from its first line
     /// `module: <id>`; `None` for a guide of the whole game.
     pub module: Option<String>,
+}
+
+impl Guide {
+    /// Its English text.
+    pub fn english(&self) -> &'static str {
+        self.texts
+            .get(shared::lang::ENGLISH)
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// Its text in the language `code`, if it is translated into it.
+    pub fn own(&self, code: &str) -> Option<&'static str> {
+        self.texts
+            .get(code)
+            .copied()
+            .filter(|text| !text.trim().is_empty())
+    }
+
+    /// Its text in the language `code`, English when it is not translated into it.
+    pub fn text(&self, code: &str) -> &'static str {
+        self.own(code).unwrap_or_else(|| self.english())
+    }
+
+    /// Each language it is written in, by code, with its text: English first.
+    pub fn languages(&self) -> impl Iterator<Item = (&str, &'static str)> {
+        let english = self.texts.get_key_value(shared::lang::ENGLISH);
+        english
+            .into_iter()
+            .chain(
+                self.texts
+                    .iter()
+                    .filter(|(code, _)| code.as_str() != shared::lang::ENGLISH),
+            )
+            .map(|(code, text)| (code.as_str(), *text))
+    }
 }
 
 /// The module a text names on its first line, `module: <id>`, and the text after that line;
@@ -72,38 +110,60 @@ pub fn split_module(text: &str) -> (Option<&str>, &str) {
     }
 }
 
+/// The slug and the language of the file of a guide named `name`, `<slug>.<code>.md`.
+pub fn file_of(name: &str) -> Option<(&str, &str)> {
+    let (slug, code) = name.strip_suffix(".md")?.rsplit_once('.')?;
+    (!slug.is_empty() && shared::lang::is_code(code)).then_some((slug, code))
+}
+
+/// The texts of the guides in `files`, the paths of a folder of guides, by slug and language:
+/// leaked, as the guides keep them. The line of a module is taken off each, the first found
+/// returned with them.
+fn read_guides(
+    files: &[PathBuf],
+) -> BTreeMap<String, (BTreeMap<String, &'static str>, Option<String>)> {
+    let mut guides: BTreeMap<String, (BTreeMap<String, &'static str>, Option<String>)> =
+        BTreeMap::new();
+    for path in files {
+        let Some((slug, code)) = path.file_name().and_then(|n| n.to_str()).and_then(file_of) else {
+            continue;
+        };
+        let text: &'static str = shared::web_files::read_to_string(path)
+            .unwrap_or_default()
+            .leak();
+        let (module, text) = split_module(text);
+        let (texts, found) = guides.entry(slug.to_string()).or_default();
+        // English first names the module
+        if module.is_some() && (found.is_none() || code == shared::lang::ENGLISH) {
+            *found = module.map(str::to_string);
+        }
+        texts.insert(code.to_string(), text);
+    }
+    guides
+}
+
 /// Each guide, in the order of the wiki. Read from the data folder the first time
-/// (`crate::set_data_dir`).
+/// (`crate::set_data_dir`): each `<slug>.<code>.md` of `codex/guides/`.
 pub fn all() -> &'static [Guide] {
     static GUIDES: std::sync::OnceLock<Vec<Guide>> = std::sync::OnceLock::new();
     GUIDES.get_or_init(|| {
         // read once for the whole process
-        let read = |slug: &str, language: &str| -> &'static str {
-            crate::read_data(&format!("codex/guides/{slug}.{language}.md")).leak()
-        };
+        let mut read = read_guides(&crate::list_data("codex/guides"));
         SLUGS
             .iter()
             .map(|&slug| {
-                let (en_module, en) = split_module(read(slug, "en"));
-                let (fr_module, fr) = split_module(read(slug, "fr"));
-                let (pt_module, pt) = split_module(read(slug, "pt"));
+                let (texts, module) = read.remove(slug).unwrap_or_default();
+                if !texts.contains_key(shared::lang::ENGLISH) {
+                    panic!("codex/guides/{slug}.en.md cannot be read");
+                }
                 Guide {
                     slug,
-                    en,
-                    fr,
-                    pt,
-                    module: en_module.or(fr_module).or(pt_module).map(str::to_string),
+                    texts,
+                    module,
                 }
             })
             .collect()
     })
-}
-
-/// Each guide, in the order of the wiki: its slug, its English text and its French one, empty
-/// while it has none, without the line of its module.
-pub fn guides() -> &'static [(&'static str, &'static str, &'static str)] {
-    static GUIDES: std::sync::OnceLock<Vec<(&str, &str, &str)>> = std::sync::OnceLock::new();
-    GUIDES.get_or_init(|| all().iter().map(|g| (g.slug, g.en, g.fr)).collect())
 }
 
 /// The module or the pack the guide `slug` belongs to, if any (`Guide::module`).
@@ -130,10 +190,10 @@ impl Guide {
 
 /// The guides of the packs beside the base game's folder `content_dir`
 /// (`shared::content::discover_pack_manifests`), pack by pack in the order of their folders,
-/// then by slug: each pair `<slug>.en.md` and `<slug>.fr.md` (which may be missing) of the
-/// pack's `assets.codex` folder, `codex/` by default. A guide naming no module on its first line
-/// belongs to its pack (`Guide::module` is the pack's id). A guide with no English text is left
-/// out. Their texts are leaked, as those of `all` are: call it once per reading of the packs.
+/// then by slug: each `<slug>.<code>.md` of the pack's `assets.codex` folder, `codex/` by
+/// default. A guide naming no module on its first line belongs to its pack (`Guide::module` is
+/// the pack's id). A guide with no English text is left out. Their texts are leaked, as those of
+/// `all` are: call it once per reading of the packs.
 pub fn pack_guides(content_dir: &std::path::Path) -> Vec<Guide> {
     let Ok(packs) = shared::content::discover_pack_manifests(content_dir) else {
         return Vec::new();
@@ -147,49 +207,27 @@ pub fn pack_guides(content_dir: &std::path::Path) -> Vec<Guide> {
         let Ok(entries) = shared::web_files::read_dir(&folder) else {
             continue;
         };
-        let mut slugs: Vec<String> = entries
-            .iter()
-            .filter_map(|path| path.file_name()?.to_str())
-            .filter_map(|name| Some(name.strip_suffix(".en.md")?.to_string()))
-            .filter(|slug| !slug.is_empty())
-            .collect();
-        slugs.sort();
-        for slug in slugs {
-            let read = |language: &str| -> &'static str {
-                shared::web_files::read_to_string(&folder.join(format!("{slug}.{language}.md")))
-                    .unwrap_or_default()
-                    .leak()
-            };
-            let (en_module, en) = split_module(read("en"));
-            if en.trim().is_empty() {
+        for (slug, (texts, module)) in read_guides(&entries) {
+            let english = texts
+                .get(shared::lang::ENGLISH)
+                .copied()
+                .unwrap_or_default();
+            if english.trim().is_empty() {
                 continue;
             }
-            let (fr_module, fr) = split_module(read("fr"));
-            let (pt_module, pt) = split_module(read("pt"));
-            let module = en_module
-                .or(fr_module)
-                .or(pt_module)
-                .unwrap_or(pack.manifest.id.as_str());
             guides.push(Guide {
                 slug: slug.leak(),
-                en,
-                fr,
-                pt,
-                module: Some(module.to_string()),
+                texts,
+                module: Some(module.unwrap_or_else(|| pack.manifest.id.clone())),
             });
         }
     }
     guides
 }
 
-/// The text of the guide `slug` in `language` (`en`, `fr`, `pt`), English when it has none in it.
+/// The text of the guide `slug` in the language `language`, English when it has none in it.
 pub fn source(slug: &str, language: &str) -> Option<&'static str> {
-    let guide = all().iter().find(|g| g.slug == slug)?;
-    Some(match language {
-        "fr" if !guide.fr.trim().is_empty() => guide.fr,
-        "pt" if !guide.pt.trim().is_empty() => guide.pt,
-        _ => guide.en,
-    })
+    Some(all().iter().find(|g| g.slug == slug)?.text(language))
 }
 
 #[cfg(test)]
@@ -224,9 +262,9 @@ mod tests {
         assert!(shown("first-day", core_only));
         assert!(shown("spells", |_| true));
         for guide in all() {
-            assert!(!guide.en.starts_with("module:"), "{}", guide.slug);
-            assert!(!guide.fr.starts_with("module:"), "{}", guide.slug);
-            assert!(!guide.pt.starts_with("module:"), "{}", guide.slug);
+            for (code, text) in guide.languages() {
+                assert!(!text.starts_with("module:"), "{}.{code}", guide.slug);
+            }
         }
     }
 
@@ -236,7 +274,7 @@ mod tests {
     fn every_guide_reads_and_works_out_its_tables() {
         for guide in all() {
             let slug = guide.slug;
-            for (language, text) in [("en", guide.en), ("fr", guide.fr), ("pt", guide.pt)] {
+            for (language, text) in guide.languages() {
                 if text.trim().is_empty() {
                     assert_ne!(language, "en", "{slug} has no English text");
                     continue;
@@ -258,8 +296,31 @@ mod tests {
         let folder = shared::paths::source_assets().join("codex/guides");
         for file in std::fs::read_dir(&folder).unwrap() {
             let name = file.unwrap().file_name().into_string().unwrap();
-            let slug = name.split('.').next().unwrap();
+            let Some((slug, _)) = file_of(&name) else {
+                panic!("{name} is named <slug>.<language>.md");
+            };
             assert!(SLUGS.contains(&slug), "{name} is listed in SLUGS");
+        }
+    }
+
+    #[test]
+    fn a_guide_is_read_in_every_language_its_files_are_in_else_in_english() {
+        assert_eq!(file_of("first-day.en.md"), Some(("first-day", "en")));
+        assert_eq!(
+            file_of("first-day.zh-Hant.md"),
+            Some(("first-day", "zh-Hant"))
+        );
+        assert_eq!(file_of("notes.txt"), None);
+        assert_eq!(file_of("README.md"), None);
+        for guide in all() {
+            assert!(!guide.english().trim().is_empty(), "{}", guide.slug);
+            // a language it is not in shows the English text
+            assert_eq!(guide.text("xx"), guide.english(), "{}", guide.slug);
+            for (code, text) in guide.languages() {
+                if !text.trim().is_empty() {
+                    assert_eq!(guide.text(code), text, "{}.{code}", guide.slug);
+                }
+            }
         }
     }
 
@@ -285,6 +346,7 @@ name = { en = "Glow", fr = "Lueur" }"#,
         let write = |name: &str, text: &str| std::fs::write(pack.join("codex").join(name), text);
         write("sample.en.md", "# Sample\n\nText").unwrap();
         write("sample.fr.md", "# Exemple\n\nTexte").unwrap();
+        write("sample.zh-Hans.md", "# 示例").unwrap();
         write("moths.en.md", "module: glow:moths\n# Moths").unwrap();
         write("notes.txt", "not a guide").unwrap();
         // the base game's guides are `all`'s, not read again
@@ -296,11 +358,13 @@ name = { en = "Glow", fr = "Lueur" }"#,
         assert_eq!(slugs, ["moths", "sample"]);
         let (moths, sample) = (&guides[0], &guides[1]);
         assert_eq!(sample.module.as_deref(), Some("glow"));
-        assert_eq!(sample.en, "# Sample\n\nText");
-        assert_eq!(sample.fr, "# Exemple\n\nTexte");
+        assert_eq!(sample.english(), "# Sample\n\nText");
+        assert_eq!(sample.text("fr"), "# Exemple\n\nTexte");
+        assert_eq!(sample.text("zh-Hans"), "# 示例");
         assert_eq!(moths.module.as_deref(), Some("glow:moths"));
-        assert_eq!(moths.en, "# Moths");
-        assert_eq!(moths.fr, "");
+        assert_eq!(moths.english(), "# Moths");
+        assert_eq!(moths.own("fr"), None);
+        assert_eq!(moths.text("fr"), "# Moths");
         assert!(sample.is_shown(|id| id == "glow"));
         assert!(!sample.is_shown(|id| id == "rustcraft:core"));
         assert!(!moths.is_shown(|id| id == "glow"));

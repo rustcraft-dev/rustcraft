@@ -73,36 +73,117 @@ pub enum PackCategory {
     ResourcePack,
 }
 
-/// A text in each language of the game.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct LocalizedText {
-    pub en: String,
-    /// The English text stands in when it is left out or empty.
-    #[serde(default)]
-    pub fr: String,
-    /// The English text stands in when it is left out or empty.
-    #[serde(default)]
-    pub pt: String,
-}
+/// A text in each language of the game: a table from the code of a language (`crate::lang`) to
+/// its text, which needs the English one. A `pack.toml` writes it `{ en = "Amber", fr = "Ambre",
+/// zh-Hans = "琥珀" }`; a RON file `(en: "Amber", fr: "Ambre")` or, for a code with a dash,
+/// `{"en": "Amber", "zh-Hans": "琥珀"}` (`zh_Hans` is read as `zh-Hans`). A language it leaves
+/// out, or gives an empty text, shows the English one.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(transparent)]
+pub struct LocalizedText(BTreeMap<String, String>);
 
 impl LocalizedText {
-    /// The same text in every language.
+    /// The same text in every language: its English one.
     pub fn plain(text: &str) -> Self {
-        Self {
-            en: text.to_string(),
-            fr: text.to_string(),
-            pt: text.to_string(),
-        }
+        Self(BTreeMap::from([(
+            crate::lang::ENGLISH.to_string(),
+            text.to_string(),
+        )]))
     }
 
-    /// The text in `lang` (`"en"`, `"fr"`, `"pt"`), the English one for another language or an
-    /// empty translation.
-    pub fn get(&self, lang: &str) -> &str {
-        match lang {
-            "fr" if !self.fr.is_empty() => &self.fr,
-            "pt" if !self.pt.is_empty() => &self.pt,
-            _ => &self.en,
+    /// This text with `text` in the language `code`.
+    pub fn with(mut self, code: &str, text: &str) -> Self {
+        self.0.insert(code.to_string(), text.to_string());
+        self
+    }
+
+    /// The text in the language `code`, the English one when it has none or an empty one.
+    pub fn get(&self, code: &str) -> &str {
+        self.own(code).unwrap_or_else(|| self.english())
+    }
+
+    /// The English text.
+    pub fn english(&self) -> &str {
+        self.0
+            .get(crate::lang::ENGLISH)
+            .map(String::as_str)
+            .unwrap_or_default()
+    }
+
+    /// The text in the language `code` if it has one, not empty.
+    pub fn own(&self, code: &str) -> Option<&str> {
+        self.0
+            .get(code)
+            .map(String::as_str)
+            .filter(|text| !text.is_empty())
+    }
+
+    /// Each language it has a text in, by code, and the text.
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.0
+            .iter()
+            .map(|(code, text)| (code.as_str(), text.as_str()))
+    }
+}
+
+impl<'de> Deserialize<'de> for LocalizedText {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        /// Whether the English text is needed: in a file, not over the wire, where a text left
+        /// out of a file (`LocalizedText::default`) goes too.
+        struct Texts {
+            needs_english: bool,
+        }
+        impl<'de> Visitor<'de> for Texts {
+            type Value = LocalizedText;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a text by language, { en = \"...\", fr = \"...\" }")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                let mut texts = BTreeMap::new();
+                while let Some((Code(code), text)) = map.next_entry::<Code, String>()? {
+                    let code = code.replace('_', "-");
+                    if !crate::lang::is_code(&code) {
+                        return Err(de::Error::custom(format!(
+                            "{code:?} is not the code of a language (en, fr, zh-Hans...)"
+                        )));
+                    }
+                    if texts.insert(code.clone(), text).is_some() {
+                        return Err(de::Error::custom(format!("{code} is written twice")));
+                    }
+                }
+                if self.needs_english && !texts.contains_key(crate::lang::ENGLISH) {
+                    return Err(de::Error::missing_field("en"));
+                }
+                Ok(LocalizedText(texts))
+            }
+        }
+        /// The code of a language as a key: a string, read by `deserialize_str`, which RON reads
+        /// as the name of a field in a struct `(en: "x")` and as a string in a map.
+        struct Code(String);
+        impl<'de> Deserialize<'de> for Code {
+            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                struct Name;
+                impl<'de> Visitor<'de> for Name {
+                    type Value = Code;
+                    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                        f.write_str("the code of a language")
+                    }
+                    fn visit_str<E: de::Error>(self, code: &str) -> Result<Code, E> {
+                        Ok(Code(code.to_string()))
+                    }
+                }
+                deserializer.deserialize_str(Name)
+            }
+        }
+        // a RON struct `(en: "x")` or map `{"en": "x"}`, a TOML table; a map over the wire
+        if deserializer.is_human_readable() {
+            deserializer.deserialize_any(Texts {
+                needs_english: true,
+            })
+        } else {
+            deserializer.deserialize_map(Texts {
+                needs_english: false,
+            })
         }
     }
 }
@@ -939,6 +1020,42 @@ mod tests {
         // and over the wire, as a struct
         let bytes = bincode::serialize(&deps).unwrap();
         assert_eq!(bincode::deserialize::<Vec<PackDep>>(&bytes).unwrap(), deps);
+    }
+
+    #[test]
+    fn a_text_of_a_manifest_takes_any_language_and_falls_back_on_english() {
+        let manifest = PackManifest::parse(
+            r#"
+                id = "amber"
+                version = "1.0.0"
+                name = { en = "Amber", fr = "Ambre", zh-Hans = "琥珀", es = "" }
+            "#,
+        )
+        .unwrap();
+        assert_eq!(manifest.name.get("fr"), "Ambre");
+        assert_eq!(manifest.name.get("zh-Hans"), "琥珀");
+        // an empty text, or none, is the English one
+        assert_eq!(manifest.name.get("es"), "Amber");
+        assert_eq!(manifest.name.get("de"), "Amber");
+        // in RON, as a struct or as a map
+        let ron: LocalizedText = ron::from_str(r#"(en: "Amber", zh_Hant: "琥珀")"#).unwrap();
+        assert_eq!(ron.get("zh-Hant"), "琥珀");
+        let ron: LocalizedText = ron::from_str(r#"{"en": "Amber", "ko": "호박"}"#).unwrap();
+        assert_eq!(ron.get("ko"), "호박");
+        // and over the wire
+        let bytes = bincode::serialize(&manifest.name).unwrap();
+        assert_eq!(
+            bincode::deserialize::<LocalizedText>(&bytes).unwrap(),
+            manifest.name
+        );
+        // the English text is needed, and a code must be one
+        for flawed in [
+            r#"name = { fr = "Ambre" }"#,
+            r#"name = { en = "A", French = "B" }"#,
+        ] {
+            let text = format!("id = \"amber\"\nversion = \"1.0.0\"\n{flawed}");
+            assert!(PackManifest::parse(&text).is_err(), "{flawed}");
+        }
     }
 
     #[test]

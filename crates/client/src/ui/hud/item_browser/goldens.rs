@@ -246,7 +246,7 @@ fn the_sheet_of_the_furnace_in_french_at_900x480() {
         item: ItemId::Furnace,
         tab: RecipeTab::Sheet,
     };
-    crate::i18n::in_language(crate::i18n::Language::French, || {
+    crate::i18n::in_language(crate::i18n::Language::FRENCH, || {
         open_browser((900, 480), planks_and_logs(), viewing(sheet, &[]))
             .assert_matches("item_browser_sheet_fr_900x480");
     });

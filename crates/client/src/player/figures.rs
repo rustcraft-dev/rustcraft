@@ -177,7 +177,7 @@ mod tests {
 
     #[test]
     fn a_statue_says_the_game_and_its_record() {
-        crate::i18n::in_language(crate::i18n::Language::English, || {
+        crate::i18n::in_language(crate::i18n::Language::ENGLISH, || {
             let record = |record| FigureHolds::Record {
                 game: "course".into(),
                 record,

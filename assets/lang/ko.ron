@@ -1,0 +1,6 @@
+// Korean: the key a language lacks takes its English text.
+{
+    "@name": "한국어",
+    "@decimal_comma": "no",
+    "@plural": "none",
+}

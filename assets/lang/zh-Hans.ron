@@ -1,0 +1,6 @@
+// Simplified Chinese: the key a language lacks takes its English text.
+{
+    "@name": "简体中文",
+    "@decimal_comma": "no",
+    "@plural": "none",
+}

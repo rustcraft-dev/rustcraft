@@ -7,7 +7,7 @@ use std::collections::HashSet;
 
 use rustcraft_protocol::friends::{Friend, FriendsView, Presence};
 
-use crate::i18n::{tr, trf};
+use crate::i18n::{tr, trf, trn};
 
 use super::presence::game_name;
 
@@ -80,10 +80,7 @@ pub fn pane_lines(friends: &[&Friend], whereabouts: bool) -> Vec<String> {
     if friends.is_empty() {
         return Vec::new();
     }
-    let mut lines = vec![match friends.len() {
-        1 => tr("friends.here.title_one").to_string(),
-        count => trf("friends.here.title", &[("count", &count)]),
-    }];
+    let mut lines = vec![trn("friends.here.title", friends.len() as u64, &[])];
     // the last line counts those left when it would name only one
     let named = if friends.len() > NAMED_IN_PANE {
         NAMED_IN_PANE - 1

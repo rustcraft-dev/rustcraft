@@ -416,6 +416,24 @@ impl HudGauge {
     }
 }
 
+/// A language as the settings saved it before the languages were files.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LanguageOfBefore {
+    English,
+    French,
+    Portuguese,
+}
+
+impl LanguageOfBefore {
+    pub fn language(self) -> Language {
+        Language::of_saved(match self {
+            LanguageOfBefore::English => "English",
+            LanguageOfBefore::French => "French",
+            LanguageOfBefore::Portuguese => "Portuguese",
+        })
+    }
+}
+
 /// The interface settings, saved in `interface.ron`.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -432,8 +450,14 @@ pub struct InterfaceSettings {
     pub claude_in_world: ClaudeInWorldChoice,
     /// Whether Discord shows that the player plays; chosen on the Interface tab.
     pub discord_status: DiscordStatusChoice,
-    /// The language of the game; that of the system until the player chooses one.
+    /// The language of the game; that of the system until the player chooses one. Saved by its
+    /// code, `language_code: Some("fr")`.
+    #[serde(rename = "language_code")]
     pub language: Option<Language>,
+    /// The language as a file of before saved it, `language: Some(French)`: read, never written,
+    /// and taken as `language` when the file has no code (`load_interface_settings`).
+    #[serde(rename = "language", skip_serializing)]
+    pub saved_language_of_before: Option<LanguageOfBefore>,
     /// Whether a friend coming online goes without a toast; chosen in the settings of the
     /// friends' screen (`crate::friends`).
     pub mute_friends_online: bool,
@@ -457,23 +481,31 @@ pub fn developer_mode(settings: Res<InterfaceSettings>) -> bool {
 }
 
 impl InterfaceSettings {
-    /// The language the game is in: the one chosen, or that of the system. The tests run in
-    /// English whatever the system.
+    /// The language the game is in: the one chosen, while its file is there, or that of the
+    /// system. The tests run in English whatever the system.
     pub fn language(&self) -> Language {
+        let chosen = self.language.filter(|language| language.is_available());
         if cfg!(test) {
-            return self.language.unwrap_or_default();
+            return chosen.unwrap_or_default();
         }
-        self.language.unwrap_or_else(Language::of_system)
+        chosen.unwrap_or_else(Language::of_system)
     }
 }
 
 /// The saved settings, or the default ones when none were saved or the file cannot be read.
 pub fn load_interface_settings(paths: &GameFolderPaths) -> InterfaceSettings {
     let path = paths.game_folder_path.join(INTERFACE_SETTINGS_PATH);
-    crate::storage::read_to_string(&path)
+    let mut settings: InterfaceSettings = crate::storage::read_to_string(&path)
         .ok()
         .and_then(|content| from_str(&content).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    if settings.language.is_none() {
+        settings.language = settings
+            .saved_language_of_before
+            .map(LanguageOfBefore::language);
+    }
+    settings.saved_language_of_before = None;
+    settings
 }
 
 /// Writes the settings to `interface.ron` in the game folder.
@@ -518,7 +550,8 @@ mod tests {
             grapple_preview: GrapplePreviewChoice::Off,
             claude_in_world: ClaudeInWorldChoice::Off,
             discord_status: DiscordStatusChoice::Off,
-            language: Some(Language::French),
+            language: Some(Language::new("zh-Hant")),
+            saved_language_of_before: None,
             mute_friends_online: true,
             hud: HudGaugeSettings::compact(),
             developer_mode: true,
@@ -531,6 +564,40 @@ mod tests {
         let reloaded = load_interface_settings(&paths);
         fs::remove_dir_all(&paths.game_folder_path).unwrap();
         assert_eq!(reloaded, settings);
+    }
+
+    #[test]
+    fn the_language_saved_before_the_languages_were_files_reads_back() {
+        let paths = temp_paths("interface-language-of-before");
+        let file = paths.game_folder_path.join(INTERFACE_SETTINGS_PATH);
+        for (content, code) in [
+            ("(language: Some(French), ui_scale: X2)", Some("fr")),
+            ("(language: Some(Portuguese))", Some("pt")),
+            ("(language_code: Some(\"zh-Hans\"))", Some("zh-Hans")),
+            // the code wins over the setting of before
+            (
+                "(language: Some(French), language_code: Some(\"pt\"))",
+                Some("pt"),
+            ),
+            ("(language: None)", None),
+        ] {
+            fs::write(&file, content).unwrap();
+            let read = load_interface_settings(&paths);
+            assert_eq!(read.language.map(Language::code), code, "{content}");
+        }
+        // the rest of a file of before reads as well
+        fs::write(&file, "(language: Some(French), ui_scale: X2)").unwrap();
+        assert_eq!(load_interface_settings(&paths).ui_scale, UiScaleChoice::X2);
+        // and it is saved by its code alone
+        let read = load_interface_settings(&paths);
+        write_interface_settings(&read, &paths);
+        let written = fs::read_to_string(&file).unwrap();
+        assert!(written.contains("language_code"), "{written}");
+        assert_eq!(
+            load_interface_settings(&paths).language,
+            Some(Language::FRENCH)
+        );
+        fs::remove_dir_all(&paths.game_folder_path).unwrap();
     }
 
     #[test]

@@ -669,7 +669,7 @@ fn recipes_and_uses_open_from_the_browser_and_the_history_walks_back() {
 
     // A tab shows the uses of the same item, without the history: a wooden tool burns
     h.click(&tab(ItemId::WoodenPickaxe, RecipeTab::Uses));
-    h.wait_for(&L::lang("browser.burns_one"), SCREEN);
+    h.wait_for(&L::lang("browser.burns[one]"), SCREEN);
     assert!(h.is_visible(&back_to(None)));
     h.press(KeyCode::Escape);
     h.wait_for(&L::text(&every_item()), SCREEN);

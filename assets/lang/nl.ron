@@ -1,0 +1,6 @@
+// Dutch: the key a language lacks takes its English text.
+{
+    "@name": "Nederlands",
+    "@decimal_comma": "yes",
+    "@plural": "one",
+}

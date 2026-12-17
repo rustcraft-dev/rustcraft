@@ -328,13 +328,13 @@ fn main() {
             .collect();
         json!(expanded)
     };
-    let guides: Vec<Value> = codex::guides::guides()
+    let guides: Vec<Value> = codex::guides::all()
         .iter()
-        .map(|&(slug, _, fr)| {
+        .map(|g| {
             json!({
-                "slug": slug,
-                "en": guide(slug, "en"),
-                "fr": (!fr.trim().is_empty()).then(|| guide(slug, "fr")),
+                "slug": g.slug,
+                "en": guide(g.slug, "en"),
+                "fr": g.own("fr").map(|_| guide(g.slug, "fr")),
             })
         })
         .collect();

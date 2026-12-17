@@ -1,0 +1,6 @@
+// Czech: the key a language lacks takes its English text.
+{
+    "@name": "Čeština",
+    "@decimal_comma": "yes",
+    "@plural": "czech",
+}

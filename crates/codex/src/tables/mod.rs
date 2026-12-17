@@ -130,40 +130,63 @@ impl Table<'_> {
     }
 }
 
-/// `value` with at most `decimals` decimals, without trailing zeros, localized for `language`.
+/// `value` with at most `decimals` decimals, without trailing zeros, localized for `language`
+/// (a comma when its file says `@decimal_comma: yes`).
 pub fn number(value: f64, decimals: usize, language: &str) -> String {
     let mut text = format!("{value:.decimals$}");
     if text.contains('.') {
         text = text.trim_end_matches('0').trim_end_matches('.').to_string();
     }
-    if matches!(language, "fr" | "pt") {
+    if lang_texts(language)
+        .get("@decimal_comma")
+        .is_some_and(|yes| yes == "yes")
+    {
         text = text.replace('.', ",");
     }
     text
 }
 
+/// The texts of the game's translation into `language` (`lang/<code>.ron` of the data folder,
+/// read once), none for a language without a file. English cannot be missing.
+fn lang_texts(language: &str) -> &'static std::collections::HashMap<String, String> {
+    use std::collections::HashMap;
+    use std::sync::RwLock;
+    type Texts = HashMap<String, String>;
+    static READ: RwLock<Option<HashMap<String, &'static Texts>>> = RwLock::new(None);
+
+    if let Some(texts) = READ
+        .read()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .as_ref()
+        .and_then(|read| read.get(language))
+    {
+        return texts;
+    }
+    let path = format!("lang/{language}.ron");
+    let texts: Texts = if language == shared::lang::ENGLISH {
+        ron::from_str(&crate::read_data(&path))
+            .unwrap_or_else(|e| panic!("{path} cannot be read: {e}"))
+    } else if !shared::lang::is_code(language) {
+        Texts::new()
+    } else {
+        crate::try_read_data(&path)
+            .and_then(|source| ron::from_str(&source).ok())
+            .unwrap_or_default()
+    };
+    let texts: &'static Texts = Box::leak(Box::new(texts));
+    READ.write()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .get_or_insert_with(HashMap::new)
+        .entry(language.to_string())
+        .or_insert(texts)
+}
+
 /// The text of `key` in the game's translation into `language` (`lang/` of the data folder, read
 /// once), English when it has none.
 pub fn lang_text(language: &str, key: &str) -> Option<&'static str> {
-    use std::collections::HashMap;
-    use std::sync::OnceLock;
-    type Texts = HashMap<String, String>;
-    static EN: OnceLock<Texts> = OnceLock::new();
-    static FR: OnceLock<Texts> = OnceLock::new();
-    static PT: OnceLock<Texts> = OnceLock::new();
-
-    fn read(path: &str) -> Texts {
-        ron::from_str(&crate::read_data(path))
-            .unwrap_or_else(|e| panic!("{path} cannot be read: {e}"))
-    }
-
-    let localized = match language {
-        "fr" => FR.get_or_init(|| read("lang/fr.ron")).get(key),
-        "pt" => PT.get_or_init(|| read("lang/pt.ron")).get(key),
-        _ => None,
-    };
-    localized
-        .or_else(|| EN.get_or_init(|| read("lang/en.ron")).get(key))
+    lang_texts(language)
+        .get(key)
+        .or_else(|| lang_texts(shared::lang::ENGLISH).get(key))
         .map(String::as_str)
 }
 

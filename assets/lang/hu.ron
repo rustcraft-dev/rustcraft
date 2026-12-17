@@ -1,0 +1,6 @@
+// Hungarian: the key a language lacks takes its English text.
+{
+    "@name": "Magyar",
+    "@decimal_comma": "yes",
+    "@plural": "one",
+}

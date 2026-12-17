@@ -97,8 +97,10 @@ pub fn spawn_interface_tab(
         ))
         .id();
     let row = spawn_row(commands, panel, tr("interface.language"), &font);
-    let labels = Language::ALL.map(Language::native_name);
-    let selected = Language::ALL
+    // every language with a file, translated in full or not: their options wrap into rows
+    let languages = Language::all();
+    let labels: Vec<&str> = languages.iter().map(|l| l.native_name()).collect();
+    let selected = languages
         .iter()
         .position(|&language| language == settings.language())
         .unwrap_or_default();
@@ -110,7 +112,19 @@ pub fn spawn_interface_tab(
     let group = spawn_segmented(commands, &segmented, font.clone());
     commands
         .entity(group)
-        .insert(ChildOf(row))
+        .insert((
+            ChildOf(row),
+            Node {
+                flex_wrap: FlexWrap::Wrap,
+                flex_shrink: 1.0,
+                min_width: px(0),
+                border: UiRect::all(px(theme::bevel_width())),
+                padding: UiRect::all(px(2)),
+                column_gap: px(2),
+                row_gap: px(2),
+                ..default()
+            },
+        ))
         .observe(choose_language);
 
     // the control, and its note under it
@@ -328,7 +342,9 @@ fn choose_language(
     assets: Res<AssetServer>,
     mut commands: Commands,
 ) {
-    let language = Language::ALL[change.index];
+    let Some(&language) = Language::all().get(change.index) else {
+        return;
+    };
     if language == crate::i18n::language() {
         return;
     }
