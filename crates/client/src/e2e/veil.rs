@@ -268,8 +268,28 @@ fn luma_spread(shot: &image::RgbImage) -> f32 {
     at(0.95) - at(0.05)
 }
 
+/// The mean brightness of the middle half of the width and the height of `shot`, from 0 to 255:
+/// the HUD lies out of it.
+fn middle_luma(shot: &image::RgbImage) -> f32 {
+    let (w, h) = shot.dimensions();
+    let (xs, ys) = (w / 4..w * 3 / 4, h / 4..h * 3 / 4);
+    let count = (xs.len() * ys.len()) as f32;
+    let sum: f32 = ys
+        .flat_map(|y| xs.clone().map(move |x| (x, y)))
+        .map(|(x, y)| {
+            let p = shot.get_pixel(x, y).0.map(f32::from);
+            p[0] * 0.3 + p[1] * 0.59 + p[2] * 0.11
+        })
+        .sum();
+    sum / count
+}
+
 /// With the shaders off, a sea does not shade the ground under it: the camera under it sees it
-/// only lit more, by the brighter light under a veil (`UNDER_VEIL_AMBIENT`).
+/// only lit more, by the brighter light under a veil (`UNDER_VEIL_AMBIENT`). Measured on the
+/// ground near the player, looked at steeply, in the middle of the view: toward the horizon, the
+/// fog and the sky, which no veil lights, and the HUD took half the screen and thinned the
+/// ground's brightening to about 2 %, right at its bound, which whatever else came into view (the
+/// foam along a far shore, a pig) moved it across.
 #[test]
 fn a_sea_shades_nothing_with_the_shaders_off() {
     let (mut h, player) = at_noon(Options {
@@ -277,12 +297,14 @@ fn a_sea_shades_nothing_with_the_shaders_off() {
         ..Options::default()
     });
     let eye = player + Vec3::Y * 30.;
-    let ground = player + Vec3::new(0., 0., 40.);
+    let ground = player + Vec3::new(0., 0., 15.);
     look(&mut h, eye, ground);
-    let open = steady_luma(&mut h);
+    steady_luma(&mut h);
+    let open = middle_luma(&h.screenshot());
     h.world_mut().insert_resource(veiled_wells(player));
     look(&mut h, eye, ground);
-    let veiled = steady_luma(&mut h);
+    steady_luma(&mut h);
+    let veiled = middle_luma(&h.screenshot());
     assert!(
         veiled > open * 1.02 && veiled < open * 1.5,
         "the ground is not shaded, a little brighter: {veiled} against {open}"
