@@ -34,6 +34,7 @@ use crate::ui::widgets::dev_pill::DevPill;
 use crate::ui::widgets::dialog::DialogRoot;
 use crate::ui::widgets::friends_button::{FriendsButton, FRIENDS_LABEL};
 use crate::ui::widgets::hints::HintBar;
+use crate::ui::widgets::web_link::{WebLink, DISCORD_INVITE, DISCORD_LINK};
 
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
@@ -419,7 +420,8 @@ fn the_keyboard_alone_opens_a_screen() {
         h.focus_label().as_deref(),
         Some(crate::i18n::tr(SKINS_TITLE))
     );
-    // then the corners: Replays and Friends, and the version, which is a button too
+    // then the corners: Replays and Friends, then the link to Discord and the version, which
+    // are buttons too
     h.press(KeyCode::Tab);
     assert_eq!(
         h.focus_label().as_deref(),
@@ -429,6 +431,11 @@ fn the_keyboard_alone_opens_a_screen() {
     assert_eq!(
         h.focus_label().as_deref(),
         Some(crate::i18n::tr(FRIENDS_LABEL))
+    );
+    h.press(KeyCode::Tab);
+    assert_eq!(
+        h.focus_label().as_deref(),
+        Some(crate::i18n::tr(DISCORD_LINK))
     );
     h.press(KeyCode::Tab);
     assert_eq!(h.focus_label(), Some(current_build_label()));
@@ -491,6 +498,29 @@ fn the_main_menu_shows_the_version_and_the_key_hints() {
         friends.min.x > top.max.x && friends.max.y < top.min.y,
         "{friends:?} {top:?}"
     );
+    h.assert_layout_sane();
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn the_main_menu_links_to_the_discord_server_beside_the_version() {
+    let mut h = main_menu();
+    let link = L::lang(DISCORD_LINK).within(L::marker::<WebLink>());
+    assert!(h.is_visible(&link));
+    // the game's own invitation, not another page
+    let world = h.world_mut();
+    let urls: Vec<&'static str> = world
+        .query::<&WebLink>()
+        .iter(world)
+        .map(|link| link.0)
+        .collect();
+    assert!(urls.contains(&DISCORD_INVITE), "{urls:?}");
+    // in the bar of the key hints, left of the version
+    let at = h.rect_of(&link);
+    let version = h.rect_of(&L::marker::<VersionLabel>());
+    let hints = h.rect_of(&L::marker::<HintBar>());
+    assert!(at.max.x <= version.min.x, "{at:?} {version:?}");
+    assert!(hints.contains(at.center()), "{at:?} {hints:?}");
     h.assert_layout_sane();
 }
 

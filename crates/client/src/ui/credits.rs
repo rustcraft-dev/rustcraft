@@ -1,7 +1,8 @@
 //! The credits (`assets/credits.txt`), which scroll up over the whole window until their end, or
 //! until the player skips them. They show over the game once the Ember Mother is beaten, with the
 //! statistics of the player after their opening, and from the Credits button of the About tab
-//! of the settings (`open_credits`): without them from the menus, with them in a game.
+//! of the settings (`open_credits`): without them from the menus, with them in a game. A link
+//! in a corner opens the Discord server.
 
 use crate::i18n::{tr_as, trf};
 use bevy::input::keyboard::KeyboardInput;
@@ -16,6 +17,7 @@ use crate::ui::hud::UiDialog;
 use crate::ui::menus::progress::stat_values;
 use crate::ui::theme;
 use crate::ui::widgets::focus::keep_focus_inside;
+use crate::ui::widgets::web_link::{web_link, DISCORD_INVITE, DISCORD_LINK};
 
 const CREDITS: &str = include_str!("../../../../assets/credits.txt");
 
@@ -255,6 +257,18 @@ pub fn spawn_credits(
         },
         ChildOf(root),
     ));
+    // and, across from it, the way to the players
+    commands
+        .spawn((
+            web_link(crate::i18n::tr(DISCORD_LINK), DISCORD_INVITE, font.clone()),
+            ChildOf(root),
+        ))
+        .entry::<Node>()
+        .and_modify(|mut node| {
+            node.position_type = PositionType::Absolute;
+            node.left = px(theme::space_l());
+            node.bottom = px(theme::space_l());
+        });
     root
 }
 

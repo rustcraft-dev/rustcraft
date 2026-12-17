@@ -1,8 +1,8 @@
 //! The main menu: the logo, a column of buttons to the other screens, beside it the model wearing
 //! the chosen skin between the player's name and the Skin button, and a confirmation before
 //! quitting. The Friends button is in the top-right corner, the version at the right end of the
-//! key hints opens the About tab of the settings, and in the developer mode a pill in the
-//! top-left corner holds the mini-game bench.
+//! key hints opens the About tab of the settings, a link beside it the Discord server, and in the
+//! developer mode a pill in the top-left corner holds the mini-game bench.
 
 use crate::i18n::tr;
 use bevy::{
@@ -35,6 +35,7 @@ use crate::ui::widgets::dialog::{spawn_dialog, Dialog, DialogClosed};
 use crate::ui::widgets::focus::{ArrowNav, FocusRing};
 use crate::ui::widgets::friends_button::spawn_friends_button;
 use crate::ui::widgets::hints::{hint_bar_of, Hint, HINT_BAR_HEIGHT};
+use crate::ui::widgets::web_link::{web_link, DISCORD_INVITE, DISCORD_LINK};
 use crate::web::IS_WEB;
 
 /// The buttons of the main menu.
@@ -445,7 +446,26 @@ pub fn home_setup(
         ),
         ChildOf(root),
     ));
-    // the version and the build, at the right end of the bar of the key hints
+    // the link to the Discord server, then the version and the build, at the right end of the
+    // bar of the key hints
+    let links = commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                right: px(theme::space_l()),
+                bottom: px(0),
+                height: px(HINT_BAR_HEIGHT),
+                align_items: AlignItems::Center,
+                column_gap: px(theme::space_l()),
+                ..default()
+            },
+            ChildOf(root),
+        ))
+        .id();
+    commands.spawn((
+        web_link(tr(DISCORD_LINK), DISCORD_INVITE, font.clone()),
+        ChildOf(links),
+    ));
     let version = current_build_label();
     commands.spawn((
         UiButton,
@@ -455,14 +475,11 @@ pub fn home_setup(
         FocusRing,
         MainMenuButton::About,
         Node {
-            position_type: PositionType::Absolute,
-            right: px(theme::space_l()),
-            bottom: px(0),
-            height: px(HINT_BAR_HEIGHT),
+            height: percent(100),
             align_items: AlignItems::Center,
             ..default()
         },
-        ChildOf(root),
+        ChildOf(links),
         children![(
             VersionLabel,
             Text(version),

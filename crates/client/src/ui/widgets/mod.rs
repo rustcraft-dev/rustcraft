@@ -29,6 +29,7 @@ pub mod tabs;
 pub mod text_field;
 pub mod toast;
 pub mod tooltip;
+pub mod web_link;
 
 /// The border of a raised surface, a panel: `theme::panel_border`.
 pub(super) fn raised_bevel() -> BorderColor {
@@ -64,4 +65,5 @@ pub fn widgets_plugin(app: &mut App) {
     text_field::plugin(app);
     toast::plugin(app);
     tooltip::plugin(app);
+    web_link::plugin(app);
 }
