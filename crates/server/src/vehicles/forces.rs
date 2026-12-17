@@ -13,10 +13,11 @@ use shared::vehicles::naval::{
     RUDDER_ANGLE,
 };
 use shared::vehicles::parts::{parts_of, worth, Part, PartKind};
+use shared::vehicles::swell::{self, Swell};
 use shared::vehicles::{
     gravity_at, power_share, speed_limit, standard_gravity, Controls, Vehicle, VehiclePose,
 };
-use shared::world::liquid::liquid_height;
+use shared::world::liquid::{liquid_height, surface_height};
 use shared::world::weather::WeatherKind;
 use shared::world::{BlockId, ChunkMap};
 
@@ -26,6 +27,9 @@ use super::heat;
 /// against the vertical one (which settles the bobbing).
 const WATER_DRAG: f32 = 0.15;
 const WATER_HEAVE_DRAG: f32 = 1.2;
+/// The share of a hull's rolling and pitching the water stops a second, were it all under water
+/// (`apply`): without it, a boat would roll on the swell like a pendulum.
+const WATER_ROCK_DRAG: f32 = 6.0;
 /// The pressure on a face moving into the water, per (block/s)², and into the air.
 const WATER_FACE_DRAG: f32 = 0.5;
 const AIR_FACE_DRAG: f32 = 0.012;
@@ -545,6 +549,29 @@ pub struct Running<'a> {
     pub lit: &'a [IVec3],
     /// How high it is over the ground (`flight::height`), for a ship its dampeners hold.
     pub height: Option<f32>,
+    /// The swell of the water around it (`shared::vehicles::swell`).
+    pub swelling: Swelling,
+}
+
+/// The swell of the water around a vehicle on this step: the time of the swell
+/// (`swell::seconds`) and its amplitude there, the weather's over open water times the openness
+/// of the water around the vehicle (`swell::openness`). None on still water.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Swelling {
+    pub seconds: f32,
+    pub amplitude: f32,
+}
+
+impl Swelling {
+    pub const STILL: Self = Self {
+        seconds: 0.0,
+        amplitude: 0.0,
+    };
+
+    /// The surface of the swell over `at`.
+    fn at(&self, at: Vec3) -> Swell {
+        swell::swell(at.x, at.z, self.seconds, self.amplitude)
+    }
 }
 
 impl<'a> Running<'a> {
@@ -559,6 +586,7 @@ impl<'a> Running<'a> {
             overheated: vehicle.overheated,
             lit: &[],
             height: None,
+            swelling: Swelling::STILL,
         }
     }
 
@@ -582,8 +610,26 @@ impl Push {
 pub type CastRay<'a> = dyn Fn(Vec3, Vec3, f32) -> Option<(f32, Vec3)> + 'a;
 
 /// How deep a block centred at `at` is in a liquid: the share of its height under the surface,
-/// and the liquid's density (none without a liquid).
-fn submerged(world: &ChunkMap, at: Vec3) -> (f32, f32) {
+/// the liquid's density (none without a liquid), and how fast the surface rises there. The
+/// surface of water is that of the blocks of water lifted by the swell (`swelling`), which may
+/// reach over the top of the water or leave a cell under it dry.
+fn submerged(world: &ChunkMap, at: Vec3, swelling: &Swelling) -> (f32, f32, f32) {
+    let bottom = at.y - 0.5;
+    if swelling.amplitude > 0.0 {
+        let reach = swelling.amplitude.ceil() as i32 + 1;
+        if let Some(top) = swell::water_top(world, Vec3::new(at.x, bottom, at.z), reach) {
+            let swell = swelling.at(at);
+            let rest = top.y as f32 + liquid_height(world, top).unwrap_or(surface_height(0));
+            let share = (rest + swell.height - bottom).clamp(0.0, 1.0);
+            return (share, BlockId::Water.density(), swell.rise);
+        }
+    }
+    let (share, density) = still_submerged(world, at);
+    (share, density, 0.0)
+}
+
+/// `submerged` in a liquid with no swell.
+fn still_submerged(world: &ChunkMap, at: Vec3) -> (f32, f32) {
     let bottom = at.y - 0.5;
     let cell = IVec3::new(
         at.x.floor() as i32,
@@ -629,6 +675,7 @@ pub fn apply(
 
     // the liquids: each block and each cell of sealed air is pushed up by the liquid it
     // displaces, and the water holds back a block moving in it
+    let mut wet = 0.0;
     for (local, is_block) in grid
         .blocks
         .iter()
@@ -636,17 +683,32 @@ pub fn apply(
         .chain(grid.air.iter().map(|a| (*a, false)))
     {
         let at = to_world(local);
-        let (share, density) = submerged(world, at);
+        let (share, density, rise) = submerged(world, at, &running.swelling);
         if share <= 0.0 {
             continue;
         }
         let mut force = -gravity * share * density;
         if is_block {
-            let velocity = state.velocity_at(at);
+            // held back against the water, which rises and falls with the swell
+            let velocity = state.velocity_at(at) + down * rise;
             let vertical = down * velocity.dot(down);
             force -= (velocity * WATER_DRAG + vertical * WATER_HEAVE_DRAG) * share * density;
+            wet += share;
         }
         push.at(force, at, centre);
+    }
+    // and holds back a hull rolling or pitching in it, as its bilges and its keel do: the more
+    // of it is in the water, the harder
+    if wet > 0.0 && !grid.blocks.is_empty() {
+        let up = -down;
+        let rocking = state.spin - up * state.spin.dot(up);
+        let to_grid = state.pose.rotation.inverse();
+        let resisted = state.pose.rotation * (state.inertia * (to_grid * rocking));
+        let rate = WATER_ROCK_DRAG * (wet / grid.blocks.len() as f32).min(1.0);
+        let torque = -resisted * rate;
+        if torque.is_finite() {
+            push.torque += torque;
+        }
     }
 
     // the faces moving into the water or the air are held back
@@ -658,7 +720,7 @@ pub fn apply(
         if into <= 0.0 {
             continue;
         }
-        let (share, _) = submerged(world, at);
+        let (share, _, _) = submerged(world, at, &running.swelling);
         let air = AIR_FACE_DRAG * world.air_at(at) * (1.0 - share);
         let k = air + WATER_FACE_DRAG * share;
         push.at(-normal * (k * into * into), at, centre);
@@ -680,7 +742,7 @@ pub fn apply(
         let at = to_world(plate.centre);
         let normal = dir(normal);
         let velocity = state.velocity_at(at);
-        let (share, _) = submerged(world, at);
+        let (share, _, _) = submerged(world, at, &running.swelling);
         let k = (PLATE_AIR * world.air_at(at) * (1.0 - share) + PLATE_WATER * share) * plate.size;
         let across = velocity.dot(normal);
         let force = -normal * (k * across * velocity.length());
@@ -738,7 +800,7 @@ pub fn apply(
     // how hard a propeller at `at` bites: the air carries it as thick as it is there, the
     // water harder
     let gain_at = |at: Vec3| {
-        let (share, _) = submerged(world, at);
+        let (share, _, _) = submerged(world, at, &running.swelling);
         world.air_at(at) * (1.0 - share) + WATER_GAIN * share
     };
     // the handbrake holds the wheels: they ask nothing of the engines
@@ -1317,6 +1379,7 @@ mod tests {
         reference: Vec3::ZERO,
         overheated: false,
         lit: &[],
+        swelling: Swelling::STILL,
     };
 
     /// The push on a vehicle of `blocks` whose centre of mass is at the height `y` of `world`,

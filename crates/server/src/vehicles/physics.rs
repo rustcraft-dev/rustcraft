@@ -13,12 +13,13 @@ use shared::vehicles::{
     flight::{self, is_ship},
     modules,
     parts::PartKind,
-    stages, Alarm, Vehicle, VehicleId, FOLDED_LEGS, FOLDED_WINGS,
+    stages,
+    swell::{self, Sea},
+    Alarm, Vehicle, VehicleId, FOLDED_LEGS, FOLDED_WINGS,
 };
-use shared::world::weather::WeatherKind;
 use shared::world::{
     dropped_items::void_y, global_block_to_chunk_pos, to_global_pos, BlockHitbox, BlockId,
-    ChunkMap, WorldRules,
+    ChunkMap, WeatherKind, WorldRules,
 };
 use shared::CHUNK_SIZE;
 
@@ -96,6 +97,9 @@ pub struct VehiclePhysics {
     docking: dock::Docking,
     /// The weather of the world, which freshens the sea wind in the sails (`ServerWeather`).
     pub weather: WeatherKind,
+    /// The weather over the sea, which raises the swell the boats float on (`swell`): still
+    /// water until the world's weather is felt (`feel_weather`).
+    pub sea: Sea,
 }
 
 impl Default for VehiclePhysics {
@@ -118,6 +122,7 @@ impl Default for VehiclePhysics {
             landing: HashMap::new(),
             docking: Default::default(),
             weather: WeatherKind::Clear,
+            sea: Sea::STILL,
         }
     }
 }
@@ -172,6 +177,11 @@ impl VehiclePhysics {
         }
     }
 
+    /// The sea follows the weather of the world, `kind`, for a step.
+    pub fn feel_weather(&mut self, kind: WeatherKind) {
+        self.sea.follow(kind, STEP);
+    }
+
     /// Wakes the vehicle's body: something changed that the physics must see.
     pub fn wake(&mut self, id: VehicleId) {
         if let Some(body) = self.bodies.get(&id) {
@@ -193,9 +203,13 @@ pub fn vehicle_physics_system(
     ),
 ) {
     let tick = tick.map_or(0, |tick| tick.0);
-    let weather = weather.map_or(WeatherKind::Clear, |weather| weather.kind);
-    if physics.weather != weather {
-        physics.weather = weather;
+    let weather_kind = weather.as_ref().map_or(WeatherKind::Clear, |weather| weather.kind);
+    if physics.weather != weather_kind {
+        physics.weather = weather_kind;
+    }
+    // the sea follows the weather while no boat floats too, to be as rough as it when one does
+    if let Some(weather) = weather {
+        physics.feel_weather(weather.kind);
     }
     if world_map.chunks.vehicles().is_empty()
         && physics.bodies.is_empty()
@@ -1107,6 +1121,8 @@ fn apply_forces(
     tick: u64,
 ) -> Vec<(VehicleId, forces::Push)> {
     let time = chunks.planet_clock().at(tick as f64);
+    let seconds = swell::seconds(tick as f64);
+    let amplitude = physics.sea.amplitude();
     let mut pushes = Vec::new();
     let mut burnt = Vec::new();
     for (id, vehicle) in chunks.vehicles().iter() {
@@ -1119,7 +1135,17 @@ fn apply_forces(
         let Some(rb) = physics.world.bodies.get(body.handle) else {
             continue;
         };
-        if rb.is_sleeping() && vehicle.controls.is_at_rest() {
+        // a swell keeps rocking a boat at rest
+        let swelling = forces::Swelling {
+            seconds,
+            amplitude: if amplitude > 0.0 {
+                amplitude * swell::openness(chunks, from_r(rb.center_of_mass()))
+            } else {
+                0.0
+            },
+        };
+        let rocked = swelling.amplitude > 0.0;
+        if rb.is_sleeping() && vehicle.controls.is_at_rest() && !rocked {
             pushes.push((body.handle, None));
             continue;
         }
@@ -1162,6 +1188,7 @@ fn apply_forces(
                     .filter(|flight| flight.dampeners)
                     .and_then(|_| shared::vehicles::flight::height(chunks, vehicle, LANDING_REACH)),
                 lit: &body.lit,
+                swelling,
                 ..forces::Running::of(vehicle)
             },
             &state,
@@ -1170,7 +1197,11 @@ fn apply_forces(
         );
         pushes.push((
             body.handle,
-            Some((push.force, push.torque, !vehicle.controls.is_at_rest())),
+            Some((
+                push.force,
+                push.torque,
+                !vehicle.controls.is_at_rest() || rocked,
+            )),
         ));
         burnt.push((id, push));
     }
@@ -2733,5 +2764,169 @@ mod tests {
             "unbraked: {}",
             speed(&chunks, drifting)
         );
+    }
+
+    /// The naval prefabs, by name, the shortest first: their length along their keel.
+    fn boats_by_length() -> Vec<&'static str> {
+        use shared::vehicles::naval::is_naval;
+        let mut boats: Vec<(&str, f32)> = crate::vehicles::command::PREFABS
+            .iter()
+            .map(|(name, _)| (*name, prefab(name)))
+            .filter(|(_, blocks)| blocks.iter().any(|(_, b)| is_naval(b.id)))
+            .map(|(name, blocks)| {
+                let (lo, hi) = blocks
+                    .iter()
+                    .fold((IVec3::MAX, IVec3::MIN), |(lo, hi), (cell, _)| {
+                        (lo.min(*cell), hi.max(*cell))
+                    });
+                (name, (hi - lo).as_vec3().max_element())
+            })
+            .collect();
+        boats.sort_by(|a, b| a.1.total_cmp(&b.1));
+        boats.into_iter().map(|(name, _)| name).collect()
+    }
+
+    /// How a boat rides: how far its centre of mass rose and fell, and the most it tilted.
+    #[derive(Debug)]
+    struct Ride {
+        heave: f32,
+        tilt: f32,
+    }
+
+    /// The prefab `name` floated on a wide sea `sea` until it settles, then watched for
+    /// `watched` ticks, its deck checked dry with `deck_dry`.
+    fn ride(name: &str, sea: Sea, watched: u64, deck_dry: bool) -> Ride {
+        use shared::vehicles::naval::is_naval;
+        use shared::vehicles::parts::{facing, PartKind};
+        let mut chunks = wide_sea();
+        let mut physics = VehiclePhysics {
+            sea,
+            ..Default::default()
+        };
+        let id = launch(&mut chunks, prefab(name), Vec3::new(0.0, 12.0, 0.0));
+        ticks(&mut chunks, &mut physics, 0, 600);
+        let (mut low, mut high, mut tilt) = (f32::INFINITY, f32::NEG_INFINITY, 0.0_f32);
+        for tick in 600..600 + watched {
+            step(&mut physics, &mut chunks, tick);
+            let vehicle = chunks.vehicles().get(id).unwrap();
+            let y = vehicle.centre_of_mass().y;
+            (low, high) = (low.min(y), high.max(y));
+            tilt = tilt.max(vehicle.pose.tilt());
+            if !deck_dry || !tick.is_multiple_of(10) {
+                continue;
+            }
+            let seconds = swell::seconds(tick as f64);
+            let decks = vehicle.blocks().filter(|(_, block)| {
+                is_naval(block.id)
+                    && PartKind::of(block.id) == Some(PartKind::Frame)
+                    && facing(block).y == 0
+            });
+            for (cell, _) in decks {
+                let top = vehicle
+                    .pose
+                    .to_world(cell.as_vec3() + Vec3::new(0.5, 1.0, 0.5));
+                let water =
+                    surface() + swell::swell(top.x, top.z, seconds, physics.sea.amplitude()).height;
+                assert!(
+                    top.y > water,
+                    "{name}: the deck at {cell} is awash at tick {tick}: {top} under {water}"
+                );
+            }
+        }
+        Ride {
+            heave: high - low,
+            tilt,
+        }
+    }
+
+    /// The most the swell of `sea` slopes anywhere: the sum of the slopes of its waves.
+    fn steepest(sea: Sea) -> f32 {
+        swell::WAVES
+            .iter()
+            .map(|wave| std::f32::consts::TAU / wave.wavelength * wave.share)
+            .sum::<f32>()
+            * sea.amplitude()
+    }
+
+    /// The bugs caught: a swell that does not move the boats, or one that moves a long ship as
+    /// much as a short boat, as if it floated at one point instead of on every cell of its hull.
+    #[test]
+    fn a_swell_rocks_a_small_boat_more_than_a_big_ship() {
+        let boats = boats_by_length();
+        let (small, big) = (boats[0], boats[boats.len() - 1]);
+        let rain = Sea::settled(WeatherKind::Rain);
+        let small_ride = ride(small, rain, 600, false);
+        let big_ride = ride(big, rain, 600, false);
+        assert!(small_ride.heave > 0.05, "{small}: {small_ride:?}");
+        assert!(
+            small_ride.heave > big_ride.heave && small_ride.tilt > big_ride.tilt,
+            "{small}: {small_ride:?}, {big}: {big_ride:?}"
+        );
+    }
+
+    /// The bug caught: a boat that bobs on still or sheltered water: with no swell, or on a pond
+    /// too small and shallow for one, in a storm.
+    #[test]
+    fn on_still_water_a_boat_lies_still() {
+        let small = boats_by_length()[0];
+        let still = ride(small, Sea::STILL, 300, false);
+        assert!(still.heave < 0.01, "{still:?}");
+
+        let mut chunks =
+            ChunkMap::with_loaded_region(IVec3::new(-32, -16, -32), IVec3::new(31, 47, 31));
+        chunks.fill_box(
+            IVec3::new(-32, -4, -32),
+            IVec3::new(31, WATER_TOP, 31),
+            BlockId::Stone,
+        );
+        // a pond two blocks deep, as wide as the boat and a little more
+        chunks.fill_box(
+            IVec3::new(-8, WATER_TOP - 1, -10),
+            IVec3::new(8, WATER_TOP, 10),
+            BlockId::Water,
+        );
+        chunks.take_changed_blocks();
+        let mut physics = VehiclePhysics {
+            sea: Sea::settled(WeatherKind::Thunder),
+            ..Default::default()
+        };
+        let id = launch(&mut chunks, prefab(small), Vec3::new(0.0, 12.0, 0.0));
+        ticks(&mut chunks, &mut physics, 0, 600);
+        let (low, high) = (600..900).fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), tick| {
+            step(&mut physics, &mut chunks, tick);
+            let y = chunks.vehicles().get(id).unwrap().centre_of_mass().y;
+            (lo.min(y), hi.max(y))
+        });
+        assert!(high - low < 0.01, "it bobs on a pond: {}", high - low);
+    }
+
+    /// The bug caught: a storm no rougher on the boats than fair weather.
+    #[test]
+    fn a_storm_rocks_a_boat_more_than_fair_weather() {
+        let small = boats_by_length()[0];
+        let fair = ride(small, Sea::settled(WeatherKind::Clear), 600, false);
+        let storm = ride(small, Sea::settled(WeatherKind::Thunder), 600, false);
+        assert!(fair.heave > 0.0, "{fair:?}");
+        assert!(storm.heave > fair.heave, "fair {fair:?}, storm {storm:?}");
+    }
+
+    /// The bugs caught: a boat of the game that capsizes or ships water over its deck in a fair
+    /// swell, its hulls too short or too low for the waves; or one that capsizes in a storm.
+    #[test]
+    fn every_boat_rides_a_fair_swell_upright_with_its_deck_dry() {
+        let fair = Sea::settled(WeatherKind::Clear);
+        let storm = Sea::settled(WeatherKind::Thunder);
+        for name in boats_by_length() {
+            let ride_fair = ride(name, fair, 600, true);
+            assert!(
+                ride_fair.tilt < 0.12 + steepest(fair),
+                "{name} heels in a fair swell: {ride_fair:?}"
+            );
+            let ride_storm = ride(name, storm, 600, false);
+            assert!(
+                ride_storm.tilt < std::f32::consts::FRAC_PI_4,
+                "{name} capsizes in a storm: {ride_storm:?}"
+            );
+        }
     }
 }

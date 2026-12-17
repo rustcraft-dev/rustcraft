@@ -23,6 +23,7 @@ pub mod msg;
 pub mod naval;
 pub mod parts;
 pub mod stages;
+pub mod swell;
 
 use std::collections::BTreeMap;
 
