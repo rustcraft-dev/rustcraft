@@ -5,7 +5,7 @@ use bevy::{prelude::*, window::PrimaryWindow};
 use crate::ui::settings::{InterfaceSettings, UiScaleChoice};
 
 /// The scales the UI can have.
-pub const UI_SCALE_STEPS: [f32; 4] = [1.0, 1.5, 2.0, 3.0];
+pub const UI_SCALE_STEPS: [f32; 5] = [1.0, 1.25, 1.5, 2.0, 3.0];
 
 /// The smallest logical height of the window a forced scale leaves to the UI.
 pub const MIN_LOGICAL_HEIGHT: f32 = 600.0;
@@ -143,6 +143,9 @@ mod tests {
             (X2, 1200., 2.),
             (X1_5, 900., 1.5),
             (X1_5, 720., 1.),
+            (X1_25, 900., 1.25),
+            (X1_25, 720., 1.),
+            (X1_5, 800., 1.25),
             (X1, 2160., 1.),
             (X3, 500., 1.),
             (Auto, 1080., 1.5),

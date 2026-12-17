@@ -16,15 +16,17 @@ pub enum UiScaleChoice {
     #[default]
     Auto,
     X1,
+    X1_25,
     X1_5,
     X2,
     X3,
 }
 
 impl UiScaleChoice {
-    pub const ALL: [UiScaleChoice; 5] = [
+    pub const ALL: [UiScaleChoice; 6] = [
         UiScaleChoice::Auto,
         UiScaleChoice::X1,
+        UiScaleChoice::X1_25,
         UiScaleChoice::X1_5,
         UiScaleChoice::X2,
         UiScaleChoice::X3,
@@ -34,6 +36,7 @@ impl UiScaleChoice {
         match self {
             UiScaleChoice::Auto => tr("interface.ui_scale.auto"),
             UiScaleChoice::X1 => "1",
+            UiScaleChoice::X1_25 => "1.25",
             UiScaleChoice::X1_5 => "1.5",
             UiScaleChoice::X2 => "2",
             UiScaleChoice::X3 => "3",
@@ -45,6 +48,7 @@ impl UiScaleChoice {
         match self {
             UiScaleChoice::Auto => None,
             UiScaleChoice::X1 => Some(1.0),
+            UiScaleChoice::X1_25 => Some(1.25),
             UiScaleChoice::X1_5 => Some(1.5),
             UiScaleChoice::X2 => Some(2.0),
             UiScaleChoice::X3 => Some(3.0),
