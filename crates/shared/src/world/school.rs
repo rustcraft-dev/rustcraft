@@ -570,9 +570,10 @@ mod tests {
     fn fish_woken_again_start_beside_those_that_swam() {
         let middle = Vec3::new(0.5, 6.0, 0.5);
         let mut shoal = Shoal::new(&SCHOOL, middle, &water(middle));
-        shoal.set_active(50);
+        let awake = usize::from(SCHOOL.size) / 2;
+        shoal.set_active(awake);
         swim(&mut shoal, 5.0, |t| middle + Vec3::X * t, &[], |_| {});
-        assert_eq!(shoal.active().len(), 50);
+        assert_eq!(shoal.active().len(), awake);
         let swum = middle + Vec3::X * 5.0;
         shoal.set_active(usize::MAX);
         assert_eq!(shoal.active().len(), usize::from(SCHOOL.size));
