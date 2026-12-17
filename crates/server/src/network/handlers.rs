@@ -466,7 +466,12 @@ pub(super) fn auth_register_request(
         rules: join.rules,
         vault: mods.vault(),
         bodies: mods.declared_bodies(),
-        solar: mods.solar(),
+        // with its stations, before the player moves in one's frame (`stations_system` sets
+        // them into the map at the world's first tick)
+        solar: world_map.chunks.solar().map(|solar| shared::world::Solar {
+            stations: world_map.stations.list().to_vec(),
+            ..(**solar).clone()
+        }),
     };
     // a client that keeps chunks says which before it is sent any
     if join.world_cache.is_some() && auth_req.chunk_cache {

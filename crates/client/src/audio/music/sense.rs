@@ -183,7 +183,7 @@ pub fn sense_place(
     let sight = sight.as_ref().and_then(|sight| sight.0.as_ref());
     if let Some(sight) = sight {
         match sight.frame {
-            Frame::Space | Frame::Sun => new.in_space = true,
+            Frame::Space | Frame::Sun | Frame::Station(_) => new.in_space = true,
             Frame::Planet(rank) => {
                 new.planet = sight
                     .solar

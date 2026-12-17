@@ -105,6 +105,8 @@ pub struct ServerWorldMap {
     /// Where a new player appears, and a dead one comes back (`generation::spawn_position`).
     pub spawn: Vec3,
     pub places: Places,
+    /// The orbital stations of the world (`stations`).
+    pub stations: super::stations::Stations,
     pub home: HomeEvents,
     /// The recharge of the blows of each player (`mob::combat::interact`).
     pub recharges: Recharges,

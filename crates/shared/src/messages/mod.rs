@@ -441,6 +441,9 @@ pub enum ServerToClientMessage {
         color: PortalColor,
         refused: Option<crate::world::portal_far::FarRefusal>,
     },
+    /// The orbital stations of the world (`world::solar::station`), all of them: to a player who
+    /// joins a world with a solar system, and to everyone when one is founded.
+    Stations(Vec<crate::world::solar::Station>),
 }
 
 /// How far from a spell a player sees and hears it, in blocks.
@@ -1427,6 +1430,7 @@ mod tests {
                 },
                 95,
             ),
+            (ServerToClientMessage::Stations(vec![]), 96),
         ] {
             assert_eq!(variant_index(&message), expected, "{ENCODING_WARNING}");
         }

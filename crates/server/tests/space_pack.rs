@@ -173,3 +173,65 @@ fn a_base_of_the_moon_of_an_older_world_is_found_on_its_new_ground_with_who_was_
     });
     client.exit(server);
 }
+
+/// The bug caught: an alcove of the orbital stations that meets the home of a planet, or that
+/// the worldgen fills, where a station would lose its blocks or find others'.
+#[test]
+fn every_alcove_of_the_stations_is_free_and_generated_empty() {
+    use shared::world::solar::station::{alcoves, build_cube};
+    let (_tmp, paths) = space();
+    let (generator, mods) = generator_and_mods(&paths, SEED);
+    let solar = mods.solar().expect("the solar system of the pack");
+    for alcove in alcoves() {
+        assert!(solar.alcove_fits(alcove), "{alcove}");
+        // the chunks of its middle and of the corners of the cube one builds in
+        let (low, high) = build_cube(alcove);
+        let corners =
+            (0..8).map(|i| low + (high - low) * IVec3::new(i & 1, i >> 1 & 1, i >> 2 & 1));
+        for cell in corners.chain([(low + high) / 2]) {
+            let chunk = generator.generate_chunk(cell.div_euclid(IVec3::splat(16)));
+            assert!(chunk.is_empty(), "{alcove}: the chunk of {cell}");
+        }
+    }
+}
+
+/// The bug caught: stations lost when their world opens, or a client that is not told of them
+/// and throws its player out of one's frame.
+#[test]
+fn a_joining_player_is_sent_the_stations_its_world_kept() {
+    use server::stations::{found_station, Stations};
+    use shared::messages::ServerToClientMessage;
+    use shared::world::solar::station::OrbitKind;
+    use shared::world::Bodies;
+    let (_tmp, paths) = space();
+    let (_, mods) = generator_and_mods(&paths, SEED);
+    let world = paths.game_folder_path.join("saves").join(WORLD);
+    let mut chunks = ChunkMap::default();
+    chunks.set_bodies(Bodies::default().with_solar(mods.solar()));
+    let mut world_map = server::ServerWorldMap {
+        saved: Some(world.clone()),
+        chunks,
+        ..Default::default()
+    };
+    let solar = world_map.chunks.solar().unwrap().clone();
+    let (lowest, highest) = solar.station_radii();
+    let at = solar.centre + Vec3::new(0.6, 0.0, 0.8) * (lowest + highest) / 2.0;
+    let station = found_station(&mut world_map, "Halo", OrbitKind::Fixed, at).expect("founded");
+    assert_eq!(
+        Stations::load(&world).list(),
+        std::slice::from_ref(&station)
+    );
+
+    let (mut client, server) = join_at(&paths, SEED, Vec3::new(0.5, 300.0, 0.5));
+    let given = client.wait_for("the answer to the join", |m| match m {
+        ServerToClientMessage::AuthRegisterResponse(answer) => answer.solar.clone(),
+        _ => None,
+    });
+    assert_eq!(given.stations, std::slice::from_ref(&station));
+    let sent = client.wait_for("the stations", |m| match m {
+        ServerToClientMessage::Stations(stations) => Some(stations.clone()),
+        _ => None,
+    });
+    assert_eq!(sent, [station]);
+    client.exit(server);
+}

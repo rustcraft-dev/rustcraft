@@ -302,6 +302,8 @@ pub fn register_systems(app: &mut App) {
                 (
                     // the planets stand where the inputs of the tick find them
                     world::planets::planet_clock_system.run_if(world_runs),
+                    // and the stations, whose frames they may be in
+                    world::stations::stations_system.run_if(world_runs),
                     handle_player_inputs_system,
                     (
                         world::orders::order_board_system.in_set(FeatureSet::Orders),

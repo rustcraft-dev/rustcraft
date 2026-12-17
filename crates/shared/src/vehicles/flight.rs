@@ -412,6 +412,7 @@ mod tests {
             belt: None,
             land: None,
             sun: None,
+            stations: Vec::new(),
         })));
         world
     }

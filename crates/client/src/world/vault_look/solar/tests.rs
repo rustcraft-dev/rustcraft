@@ -63,6 +63,7 @@ fn system() -> Arc<Solar> {
         land: None,
         belt: None,
         sun: None,
+        stations: Vec::new(),
     };
     solar.check().unwrap();
     Arc::new(solar)

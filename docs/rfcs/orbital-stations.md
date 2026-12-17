@@ -36,7 +36,7 @@ orbit over a base, the open space does not wait for its chunks), and a station t
 | What one may build in | a cube of 512 blocks, ±256 around the alcove's middle (`STATION_BUILD`) |
 | Domain (where one comes into its frame from space) | a ball of radius 450 around that middle (`STATION_DOMAIN`): it holds the cube, and 194 blocks over a face |
 | Its frame in the map (`holds`) | the cube ±(450 + `SLACK`) around the middle |
-| Middles | y 3 500; x and z on a grid of pitch 1 040, from −12 480 to +12 480: 24 × 24 = 576 alcoves |
+| Middles | y 3 500; x and z on a grid of pitch 1 040, from −12 480 to +12 480: 25 × 25 = 625 alcoves (as built: the middle of the block at `(x·1040, 3500, z·1040)`, the cube its cells `−256..=+255` around it) |
 
 The boxes lie between the Earth's ceiling (+16) and the floor of the open space (4 800), where
 `Solar::check` already takes homes, over the y band of the planets' homes (2 560–2 912): no frame
@@ -44,6 +44,9 @@ meets another. Every coordinate stays under the f32 limit the round Earth keeps 
 
 An alcove's chunks are not open (`Solar::is_open`): they load, save and are waited for as the
 ground's. The worldgen leaves them empty, flat or round world alike.
+
+As built (L1): an alcove whose box meets the home of a planet is skipped (`Solar::alcove_fits`):
+none does in the system of the pack `space`, but a pack may hang a planet there.
 
 ## 3. Orbits (D2, D3)
 
@@ -63,6 +66,9 @@ The Earth pulls nothing in the open space, so a station's orbit is written, not 
 - Radius: between the Earth and the belt, with the domain clear of both: from `r − 450 ≥ 1 900`
   (over the highest ground seen from space) to `r + 450 ≤` the belt's inner edge. With the belt of
   the pack `space` (3 700): 2 350 to 3 250. The fixed orbit of the study, 3 000, is in.
+  As built (L1): the middle must also be out of the Earth's frame (`r ≥` its shell + 16), which
+  changes nothing on a round Earth (shell 2 174) but leaves a flat one, whose frame reaches 3 137
+  blocks from its middle, 3 153 to 3 250 (`Solar::station_radii`).
 - Two stations may cross: the first in `Solar::stations` takes who comes into both domains. Rare,
   and not refused.
 
@@ -102,7 +108,10 @@ time:
 - the server keeps them in `<world>/stations.ron` (missing = none), loads them at opening and
   writes the file when one is founded or renamed;
 - it sends the whole list on joining and at each change (`ServerToClientMessage::Stations`, a
-  protocol change file); both sides then set `solar.stations` (a new `Arc<Solar>`);
+  protocol change file); both sides then set `solar.stations` (a new `Arc<Solar>`). As built
+  (L1), the solar system of `AuthRegisterResponse` carries them too, since it comes on another
+  channel than the `Stations` message, so that a player who joins in a station is never in the
+  frame of the Earth for its client;
 - the mods' worldgen export `solar` is unchanged; a station in a world whose pack has no solar
   system cannot be founded.
 

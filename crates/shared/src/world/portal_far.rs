@@ -517,7 +517,8 @@ impl<'a> Tracer<'a> {
             return Err(FarRefusal::Nothing);
         }
         let frame = solar.map_or(Frame::Earth, |solar| solar.frame_of(eye));
-        if !matches!(frame, Frame::Space | Frame::Sun) {
+        // a station's own blocks are not looked through yet (`docs/rfcs/orbital-stations.md`)
+        if !matches!(frame, Frame::Space | Frame::Sun | Frame::Station(_)) {
             let own = self.own_way(solar, frame, eye.as_dvec3(), way);
             let walked = self.walk(&*own.map, 0.0, own.end, own.step, own.ground);
             let gone = walked.hit.as_ref().map_or(walked.last, |hit| hit.s);

@@ -48,3 +48,4 @@ pub use world::generation::{generate_chunk, WorldGenerator};
 /// Electricity, whose networks the tests watch.
 pub use world::power;
 pub use world::saved_map::SavedMap;
+pub use world::stations;

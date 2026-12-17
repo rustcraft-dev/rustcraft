@@ -46,6 +46,7 @@ pub mod save;
 pub mod saved_map;
 pub mod signal;
 pub mod simulation;
+pub mod stations;
 pub mod ticks;
 pub mod track_laying;
 pub mod tracks;

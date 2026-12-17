@@ -547,3 +547,52 @@ fn the_sun_eats_the_hull_of_a_ship_that_goes_too_near() {
     assert!(burnt < whole, "{burnt} of {whole} left");
     assert!(blocks_left(1.5, 100) < burnt, "the faster the nearer");
 }
+
+/// The bug caught: a ship that matched the motion of an orbital station thrown off as it comes
+/// into its frame, or one that leaves it losing the motion of the station.
+#[test]
+fn a_ship_matching_a_station_comes_into_its_frame_at_rest_and_leaves_it_with_its_motion() {
+    use shared::world::solar::station::{OrbitKind, STATION_DOMAIN};
+    let (mut solar, chunks) = space();
+    let time = chunks.planet_clock().at(0.0);
+    let (lowest, highest) = solar.station_radii();
+    let way = Vec3::new(0.6, 0.0, 0.8);
+    let at = solar.centre + way * (lowest + highest) / 2.0;
+    let founded = solar.found_station((0, "Halo"), OrbitKind::Low, at, (time, time as u64));
+    solar.stations.push(founded.expect("founded"));
+    let (solar, mut chunks) = space_of(solar);
+    let station = &solar.stations[0];
+    let goes = solar.carried(station.middle(), time, true, IVec2::ZERO);
+    assert!(goes.length() > 10.0, "{goes}");
+    ship(
+        &mut chunks,
+        solar.station_place(station, time) + way * (STATION_DOMAIN - 3.0),
+        goes,
+    );
+    let mut physics = VehiclePhysics::default();
+    step(&mut physics, &mut chunks, 0);
+    let inside = the_ship(&chunks).centre_of_mass();
+    assert_eq!(solar.frame_of(inside), Frame::Station(0));
+    let velocity = the_ship(&chunks).velocity;
+    assert!(velocity.length() < 0.5, "at rest beside it: {velocity}");
+
+    // going slowly out of it, it goes on with the station
+    let near_the_edge = station.middle() + way * (STATION_DOMAIN + 8.0);
+    load_around(&mut chunks, near_the_edge, 2);
+    let out = way * 20.0;
+    ship(&mut chunks, near_the_edge, out);
+    let mut physics = VehiclePhysics::default();
+    let mut tick = 1;
+    while solar.frame_of(the_ship(&chunks).centre_of_mass()) != Frame::Space {
+        step(&mut physics, &mut chunks, tick);
+        tick += 1;
+        assert!(tick < 240, "it left the station");
+    }
+    let time = chunks.planet_clock().at(tick as f64);
+    let goes = solar.carried(station.middle(), time, true, IVec2::ZERO);
+    let velocity = the_ship(&chunks).velocity;
+    assert!(
+        velocity.distance(goes + out) < 1.0,
+        "{velocity}, {goes} + {out}"
+    );
+}

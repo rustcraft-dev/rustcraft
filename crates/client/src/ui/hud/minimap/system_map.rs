@@ -140,7 +140,8 @@ fn rank_of(lock: Lock) -> Option<Option<usize>> {
 
 /// The body whose ground the player is over, if any.
 fn home_of(sight: &Sight) -> Option<Lock> {
-    (!matches!(sight.frame, Frame::Space | Frame::Sun)).then(|| body_of(sight.frame))
+    let afloat = matches!(sight.frame, Frame::Space | Frame::Sun | Frame::Station(_));
+    (!afloat).then(|| body_of(sight.frame))
 }
 
 /// Where the body `lock` is at `time`, from what is in the middle: the sun, or the Earth where
@@ -169,7 +170,7 @@ fn own_place(sight: &Sight, time: f64) -> Vec3 {
         return sight.view.at - middle.unwrap_or(sight.solar.centre);
     };
     let aside = match sight.frame {
-        Frame::Space => sight.view.at - sight.solar.centre,
+        Frame::Space | Frame::Station(_) => sight.view.at - sight.solar.centre,
         _ => Vec3::ZERO,
     };
     place_of(&sight.solar, body, time) + aside
@@ -985,7 +986,8 @@ fn sun_way(solar: &Solar, rank: Option<usize>, time: f64) -> Vec3 {
 /// The way of the point `at` of the map from the middle of the ball `lock` it is on the ground
 /// of, in the axes of that ground.
 fn way_on(solar: &Solar, lock: Lock, at: Vec3) -> Option<Vec3> {
-    if body_of(solar.frame_of(at)) != lock || matches!(solar.frame_of(at), Frame::Space) {
+    let afloat = matches!(solar.frame_of(at), Frame::Space | Frame::Station(_));
+    if body_of(solar.frame_of(at)) != lock || afloat {
         return None;
     }
     let sheets = match rank_of(lock)? {
@@ -1173,7 +1175,8 @@ pub fn tell_the_body(
         .into_iter()
         .filter(|mark| {
             let frame = solar.frame_of(mark.at);
-            !matches!(frame, Frame::Space | Frame::Sun) && body_of(frame) == map.chosen
+            let afloat = matches!(frame, Frame::Space | Frame::Sun | Frame::Station(_));
+            !afloat && body_of(frame) == map.chosen
         })
         .map(|mark| mark.label)
         .take(NAMED)

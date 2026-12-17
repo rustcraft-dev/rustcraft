@@ -134,7 +134,7 @@ impl Sun {
             }),
             // with no down there, a panel is turned to the sun
             up: match frame {
-                Frame::Space | Frame::Sun => 1.0,
+                Frame::Space | Frame::Sun | Frame::Station(_) => 1.0,
                 _ => up,
             },
             daylight: match world.globes().hour_lag(at) {

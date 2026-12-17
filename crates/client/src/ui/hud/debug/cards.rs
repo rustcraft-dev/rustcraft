@@ -255,6 +255,7 @@ pub fn write_position(
         Frame::Earth => None,
         Frame::Space => Some(tr("minimap.void").to_string()),
         Frame::Sun => Some(tr("planet.sun").to_string()),
+        Frame::Station(rank) => sight.solar.stations.get(rank).map(|s| s.name.clone()),
         Frame::Planet(rank) => {
             let planet = &sight.solar.planets[rank];
             Some(tr(&format!("planet.{}", planet.id)).to_string())

@@ -866,6 +866,11 @@ fn load_world(
         } else {
             crate::world::home::Places::load(&world_dir)
         },
+        stations: if ephemeral {
+            Default::default()
+        } else {
+            crate::world::stations::Stations::load(&world_dir)
+        },
         disasters: {
             let mut disasters = crate::world::disasters::Disasters::default();
             if !ephemeral {

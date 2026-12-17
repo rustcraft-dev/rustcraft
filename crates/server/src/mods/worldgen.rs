@@ -1023,6 +1023,8 @@ fn solar_of(solar: WorldgenSolar) -> Result<Solar, String> {
         // the world's, not the pack's
         land: None,
         sun,
+        // the world's, kept beside its files (`world::stations`)
+        stations: Vec::new(),
     };
     system.check()?;
     Ok(system)

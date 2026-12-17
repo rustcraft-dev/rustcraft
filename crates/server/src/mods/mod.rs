@@ -554,11 +554,13 @@ impl Mods {
     }
 
     /// Gives `chunks` what the worldgen mods declare, as they were loaded or last reloaded: the
-    /// columns of their sky wells, their zones, their vault, and their bodies and planets.
+    /// columns of their sky wells, their zones, their vault, and their bodies and planets. The
+    /// orbital stations of its solar system stay (`world::stations`).
     pub fn set_worldgen_on(&self, chunks: &mut shared::world::ChunkMap) {
         chunks.set_wells(shared::world::WellColumns::of(&self.sky_wells));
         chunks.set_zones(shared::world::sky_wells::zones_of(&self.sky_wells));
         chunks.set_vault(self.vault);
+        let stations = chunks.solar().map(|solar| solar.stations.clone());
         chunks.set_bodies(
             chunks
                 .bodies()
@@ -566,6 +568,7 @@ impl Mods {
                 .with_declared(self.bodies.clone())
                 .with_solar(self.solar.clone()),
         );
+        chunks.set_stations(&stations.unwrap_or_default());
     }
 
     /// The `worldgen.wasm` of each pack of the folder of packs that has one, by pack. On a

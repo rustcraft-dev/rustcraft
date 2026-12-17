@@ -141,7 +141,10 @@ impl MinimapFace {
     }
 
     fn has_a_plan(&self) -> bool {
-        !matches!(self.home, Some((Frame::Space | Frame::Sun, _)))
+        !matches!(
+            self.home,
+            Some((Frame::Space | Frame::Sun | Frame::Station(_), _))
+        )
     }
 
     /// The angle of a look along `look` on the picture, clockwise from its top.
@@ -275,7 +278,7 @@ pub fn choose_the_face(
     now.body = match now.kind {
         Kind::Radar => lock.or_else(|| nearest(sight)),
         _ => Some(match sight.frame {
-            Frame::Space | Frame::Sun => nearest(sight).unwrap_or(Lock::Earth),
+            Frame::Space | Frame::Sun | Frame::Station(_) => nearest(sight).unwrap_or(Lock::Earth),
             frame => body_of(frame),
         }),
     };

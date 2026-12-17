@@ -43,6 +43,9 @@ use crate::world::{BlockId, Body, SEA_LEVEL};
 use crate::{CHUNK_SIZE, TICKS_PER_SECOND, WORLD_TICK_RATIO};
 
 pub mod route;
+pub mod station;
+
+pub use station::{Motion, OrbitKind, Station};
 
 /// How far past the field of a planet its domain goes: one comes into its frame that far from
 /// its ground, where none of its chunks shows yet.
@@ -385,6 +388,9 @@ pub enum Frame {
     Sun,
     /// Around the planet of that rank in `Solar::planets`.
     Planet(usize),
+    /// In the alcove of the station of that rank in `Solar::stations`
+    /// (`docs/rfcs/orbital-stations.md`).
+    Station(usize),
 }
 
 /// The solar system of a world, as a worldgen pack declares it.
@@ -412,6 +418,10 @@ pub struct Solar {
     /// The sun, where it is a body.
     #[serde(default)]
     pub sun: Option<Sun>,
+    /// The orbital stations, founded as the world goes (`station`): the server keeps them, and
+    /// tells the clients.
+    #[serde(default)]
+    pub stations: Vec<Station>,
 }
 
 /// How a body, or the frame of one, is at a time, in the axes of the open space of the Earth: its
@@ -623,8 +633,11 @@ impl Solar {
         if at.y >= self.floor as f32 {
             return Frame::Space;
         }
-        let home = self.planets.iter().position(|planet| planet.holds(at));
-        home.map_or(Frame::Earth, Frame::Planet)
+        if let Some(home) = self.planets.iter().position(|planet| planet.holds(at)) {
+            return Frame::Planet(home);
+        }
+        let alcove = self.stations.iter().position(|station| station.holds(at));
+        alcove.map_or(Frame::Earth, Frame::Station)
     }
 
     pub fn planet(&self, frame: Frame) -> Option<&Planet> {
@@ -718,6 +731,7 @@ impl Solar {
                     },
                 }
             }
+            (Frame::Station(rank), _) => self.station_stance(&self.stations[rank], time),
             _ => Stance {
                 at: self.centre,
                 turn: Quat::IDENTITY,
@@ -881,6 +895,13 @@ impl Solar {
                 at: self.beside_the_sun(at, time),
                 turn: Quat::IDENTITY,
             },
+            Frame::Station(rank) => {
+                let station = &self.stations[rank];
+                View {
+                    at: self.station_place(station, time) + (at - station.middle()),
+                    turn: Quat::IDENTITY,
+                }
+            }
             Frame::Planet(rank) => {
                 let planet = &self.planets[rank];
                 let turned = Self::planet_turn(planet, time);
@@ -1015,6 +1036,13 @@ impl Solar {
                 let view = self.view(at, time, anchor);
                 (!stays).then_some((view.at, view.turn))
             }
+            Frame::Station(rank) => {
+                let station = &self.stations[rank];
+                let out = at - station.middle();
+                let stays = out.length() < station::STATION_DOMAIN + HYSTERESIS;
+                let place = self.station_place(station, time) + out;
+                (!stays).then_some((place, Quat::IDENTITY))
+            }
             Frame::Space => Some((at, Quat::IDENTITY)),
             Frame::Sun => Some((self.beside_the_sun(at, time), Quat::IDENTITY)),
         }
@@ -1030,7 +1058,8 @@ impl Solar {
         anchor: IVec2,
     ) -> Option<(Frame, Vec3, Quat)> {
         let around = match from {
-            Frame::Earth => return Some((Frame::Space, place, Quat::IDENTITY)),
+            // a station goes around the Earth, in its open space
+            Frame::Earth | Frame::Station(_) => return Some((Frame::Space, place, Quat::IDENTITY)),
             Frame::Planet(rank) => {
                 return match (self.planets[rank].around, &self.sun) {
                     (Around::Sun, Some(sun)) => Some(self.about_the_sun(sun, place, time)),
@@ -1060,7 +1089,9 @@ impl Solar {
             planet.around == around
                 && self.place(planet, time).distance_squared(place) < domain * domain
         };
-        let rank = self.planets.iter().position(near)?;
+        let Some(rank) = self.planets.iter().position(near) else {
+            return self.station_around(around, place, time);
+        };
         let planet = &self.planets[rank];
         let turned = Self::planet_turn(planet, time);
         let out = turned.inverse() * (place - self.place(planet, time));
@@ -1075,6 +1106,27 @@ impl Solar {
             None => (planet.body.middle() + out, Quat::IDENTITY),
         };
         Some((Frame::Planet(rank), to, turned * turn))
+    }
+
+    /// The station whose domain holds `place` of the open space of the Earth, its point of the map
+    /// there, and how its axes lie; none out of every domain.
+    fn station_around(
+        &self,
+        around: Around,
+        place: Vec3,
+        time: f64,
+    ) -> Option<(Frame, Vec3, Quat)> {
+        if around != Around::Earth {
+            return None;
+        }
+        let near = |station: &Station| {
+            let domain = station::STATION_DOMAIN;
+            self.station_place(station, time).distance_squared(place) < domain * domain
+        };
+        let rank = self.stations.iter().position(near)?;
+        let station = &self.stations[rank];
+        let to = station.middle() + (place - self.station_place(station, time));
+        Some((Frame::Station(rank), to, Quat::IDENTITY))
     }
 
     /// `place` in the space around the sun.
@@ -1198,6 +1250,11 @@ impl Solar {
                 }
             }
             (Frame::Sun, _, Some(sun)) => (self.about_the_sun(sun, place, time).1, Quat::IDENTITY),
+            (Frame::Station(rank), ..) => {
+                let station = &self.stations[rank];
+                let out = place - self.station_place(station, time);
+                (station.middle() + out, Quat::IDENTITY)
+            }
             _ => (place, Quat::IDENTITY),
         }
     }
@@ -1257,6 +1314,8 @@ impl Solar {
         match self.frame_of(middle) {
             Frame::Earth => middle.y > self.ceiling as f32 - size,
             Frame::Sun => true,
+            // its chunks are the ground's
+            Frame::Station(_) => false,
             Frame::Space => self
                 .belt
                 .is_none_or(|belt| !belt.near(middle - self.centre, half_diagonal + 32.0)),
@@ -1297,7 +1356,8 @@ impl Solar {
     /// `CRUISE_SPEED` around the sun.
     pub fn speed_limit(&self, at: Vec3, slow: f32, time: f64) -> f32 {
         let room = match self.frame_of(at) {
-            Frame::Earth => 0.0,
+            // the chunks of a station load as the ground's
+            Frame::Earth | Frame::Station(_) => 0.0,
             Frame::Sun => {
                 let room = self.room_about_the_sun(at, time);
                 let fastest = (SPACE_SPEED.powi(2) + 2.0 * CRUISE_EASING * room).sqrt();
@@ -1412,6 +1472,7 @@ pub fn test_system() -> Solar {
         }),
         land: None,
         sun: None,
+        stations: Vec::new(),
     }
 }
 

@@ -769,6 +769,10 @@ pub fn update_world_from_network(
             ServerToClientMessage::PlanetClock(clock) => {
                 world.blocks.set_planet_clock(clock);
             }
+            // a new solar system, which the crossings, the sky and the maps read from then on
+            ServerToClientMessage::Stations(stations) => {
+                world.blocks.set_stations(&stations);
+            }
             ServerToClientMessage::SpellCast(seen) => {
                 commands.write_message(crate::spells::SeenCast(seen));
             }

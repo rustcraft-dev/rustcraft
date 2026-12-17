@@ -492,6 +492,12 @@ impl ChunkMap {
         self.bodies.solar()
     }
 
+    /// Makes `stations` the orbital stations of the solar system, if there is one
+    /// (`solar::station`): as the server keeps them, and tells the clients.
+    pub fn set_stations(&mut self, stations: &[crate::world::solar::Station]) {
+        self.bodies.set_stations(stations);
+    }
+
     /// The jump by which what was seen about to be at `before` is at `after`, at `time`: over the
     /// edge of a sheet (`globe`), or into another frame of the solar system
     /// (`Solar::crossing_between`); none for one who stayed where it was, or was teleported.

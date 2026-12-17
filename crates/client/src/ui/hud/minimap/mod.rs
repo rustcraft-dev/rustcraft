@@ -601,7 +601,7 @@ fn write_minimap_context(
     let body = face.as_ref().and_then(|face| face.body);
     let place = match sight.map(|sight| sight.frame) {
         _ if heat > 0. => MinimapPlace::Heat((heat * 100.).round().max(1.) as u32),
-        Some(Frame::Space | Frame::Sun) if body.is_some() => {
+        Some(Frame::Space | Frame::Sun | Frame::Station(_)) if body.is_some() => {
             MinimapPlace::Beside(body.unwrap_or(Lock::Earth))
         }
         Some(Frame::Planet(rank)) => MinimapPlace::Planet(rank),

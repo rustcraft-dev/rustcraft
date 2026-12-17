@@ -75,7 +75,7 @@ fn zoom_of(solar: &Solar, frame: Frame, eye: Vec3) -> f32 {
     let (sheets, drawn) = match frame {
         Frame::Earth => (solar.land, solar.earth),
         Frame::Planet(rank) => (solar.planets[rank].sheets, solar.planets[rank].body.half),
-        Frame::Space | Frame::Sun => return 1.0,
+        Frame::Space | Frame::Sun | Frame::Station(_) => return 1.0,
     };
     sheets.map_or(1.0, |sheets| {
         let (_, _, block) = sheets.on_ball(eye);
@@ -232,12 +232,12 @@ pub fn sight_system(
 pub fn hour_lag_of(sight: &Sight, globes: &Globes) -> i64 {
     match sight.frame {
         Frame::Earth => globes.hour_lag(sight.eye),
-        Frame::Space | Frame::Sun if globes.earth().is_some() => {
+        Frame::Space | Frame::Sun | Frame::Station(_) if globes.earth().is_some() => {
             let solar = &sight.solar;
             let from = solar.earth_turn(sight.time).inverse() * (sight.view.at - solar.centre);
             hour_lag_toward(from.as_dvec3().try_normalize().unwrap_or(DVec3::Y))
         }
-        Frame::Space | Frame::Sun | Frame::Planet(_) => 0,
+        Frame::Space | Frame::Sun | Frame::Station(_) | Frame::Planet(_) => 0,
     }
 }
 

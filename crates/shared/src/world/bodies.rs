@@ -255,6 +255,16 @@ impl Bodies {
         self.solar.as_ref()
     }
 
+    /// Makes `stations` those of the solar system, if there is one and they differ: a new
+    /// `Arc` of it then, so that what kept the one before keeps it as it was.
+    pub(crate) fn set_stations(&mut self, stations: &[crate::world::solar::Station]) {
+        if let Some(solar) = &mut self.solar {
+            if solar.stations != stations {
+                Arc::make_mut(solar).stations = stations.to_vec();
+            }
+        }
+    }
+
     /// The bodies the worldgen packs declared, in their order, with their looks.
     pub fn declared(&self) -> &[DeclaredBody] {
         &self.declared
@@ -338,18 +348,21 @@ impl Bodies {
 
     /// The boxes of chunks, lowest and highest corners, that hold the cells of the bodies whose
     /// columns lie within `horizontal` chunks of the chunk column `center`, along x and z, their
-    /// decorations included (`DECOR_ABOVE`, `DECOR_BELOW`), in a fixed order.
+    /// decorations included (`DECOR_ABOVE`, `DECOR_BELOW`), then the cubes one builds in of the
+    /// orbital stations (`solar::station::build_cube`), in a fixed order.
     pub fn chunk_boxes_near(&self, center: IVec2, horizontal: i32) -> Vec<(IVec3, IVec3)> {
         let min = (center - horizontal) * CHUNK_SIZE;
         let max = (center + horizontal + 1) * CHUNK_SIZE - 1;
+        let chunk = |cell: IVec3| cell.div_euclid(IVec3::splat(CHUNK_SIZE));
+        let stations = self.solar.iter().flat_map(|solar| &solar.stations);
         self.near(min, max)
             .iter()
             .map(|body| {
                 let (low, high) = body.cell_bounds();
-                let (low, high) = (low - IVec3::Y * DECOR_BELOW, high + IVec3::Y * DECOR_ABOVE);
-                let chunk = |cell: IVec3| cell.div_euclid(IVec3::splat(CHUNK_SIZE));
-                (chunk(low), chunk(high))
+                (low - IVec3::Y * DECOR_BELOW, high + IVec3::Y * DECOR_ABOVE)
             })
+            .chain(stations.map(|station| crate::world::solar::station::build_cube(station.alcove)))
+            .map(|(low, high)| (chunk(low), chunk(high)))
             .filter(|(low, high)| {
                 (high.xz() - center).cmpge(IVec2::splat(-horizontal)).all()
                     && (low.xz() - center).cmple(IVec2::splat(horizontal)).all()

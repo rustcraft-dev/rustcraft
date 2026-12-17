@@ -481,7 +481,7 @@ pub fn update_flight_ribbon(
     // where the ship is over its top; not over a planet, whose ground it does not mark
     let ship_height = match frame {
         Frame::Earth => Some(vehicle.centre_of_mass().y),
-        Frame::Space | Frame::Sun => Some(f32::INFINITY),
+        Frame::Space | Frame::Sun | Frame::Station(_) => Some(f32::INFINITY),
         Frame::Planet(_) => None,
     };
     let window = windows.single().ok();

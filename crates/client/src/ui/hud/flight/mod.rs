@@ -141,7 +141,8 @@ pub fn name_of(world: &ChunkMap, lock: Lock) -> String {
 /// The body whose frame `frame` is, which a ship without a lock measures itself against.
 pub fn body_of(frame: Frame) -> Lock {
     match frame {
-        Frame::Earth | Frame::Space => Lock::Earth,
+        // a station goes around the Earth
+        Frame::Earth | Frame::Space | Frame::Station(_) => Lock::Earth,
         Frame::Sun => Lock::Sun,
         Frame::Planet(rank) => Lock::Planet(rank as u8),
     }
