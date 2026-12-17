@@ -1,5 +1,6 @@
 #!/bin/bash
-# Deploys main on its own. Run every 5 minutes by `rustcraft-autoupdate.timer`, it asks the
+# Deploys the newest stable version (AUTO_TRACK=stable, the official server's default), or main
+# (AUTO_TRACK=main, a test server), on its own. Run every 5 minutes by `rustcraft-autoupdate.timer`, it asks the
 # updater (`rustcraft-update.sh`) for an update, as an admin does from the game, when main has a
 # commit that changes what this machine runs and that the CI passed on. It never builds nor
 # restarts anything itself: it leaves `request/update` in the update folder, with the commit to
@@ -11,6 +12,15 @@
 #   - the end of the update it asked last is written to the log (done or failed, its duration);
 #   - paused: the file `autoupdate.paused` exists in the update folder;
 #   - the updater runs, or a request waits for it;
+#   - AUTO_TRACK=stable: the candidate is the commit of the newest release of the Forge's stable
+#     channel (`FORGE_ROOT/v1/channels/stable.json`, read on this machine; a withdrawn one is no
+#     longer listed). Its CI is the release's: no run of Check is read. It is deployed when it
+#     changes something of `VPS_PATHS` since `built` and is not older than it (an ancestor of
+#     `built`: never back on its own), nor beside it (a commit `release:` made from a nightly
+#     older than the main deployed before, which the updater cannot fast-forward to): those wait
+#     for an admin, the log says which migrations they lack. The rest below (rejections,
+#     worlds) is the same. `tracking.json` in the update folder tells the hub what is followed.
+#   AUTO_TRACK=main, the rest of this list:
 #   - main (`git fetch` in the checkout) changes nothing of `VPS_PATHS` since `built`, the
 #     commit of the running images: a push of the client, the docs or the goldens alone deploys
 #     nothing;
@@ -39,8 +49,9 @@
 #   rustcraft-autoupdate.sh --paths A B   the files of A..B that would deploy; exit 1 if none
 #
 # Pause: `touch /var/lib/rustcraft-update/autoupdate.paused` (resume: `rm` it), or stop the
-# timer. Environment (/etc/default/rustcraft-update, as the updater's): REPO, BRANCH, REMOTE,
-# STATE, AUTO_MAX_DEFER_HOURS, GITHUB_REPO (rustcraft-dev/rustcraft), GITHUB_TOKEN (optional: the
+# timer. Environment (/etc/default/rustcraft-update, as the updater's): AUTO_TRACK (stable or
+# main; stable when unset), FORGE_ROOT (/srv/rustcraft-forge), REPO, BRANCH, REMOTE, STATE,
+# AUTO_MAX_DEFER_HOURS, GITHUB_REPO (rustcraft-dev/rustcraft), GITHUB_TOKEN (optional: the
 # API's 60 requests an hour without one are enough, a run asks 2 at most, 5 before check.yml).
 set -euo pipefail
 
@@ -50,6 +61,8 @@ remote=${REMOTE:-origin}
 state=${STATE:-/var/lib/rustcraft-update}
 max_defer_hours=${AUTO_MAX_DEFER_HOURS:-6}
 github_repo=${GITHUB_REPO:-rustcraft-dev/rustcraft}
+track=${AUTO_TRACK:-stable}
+forge_root=${FORGE_ROOT:-/srv/rustcraft-forge}
 
 # What the machine runs is built from these paths: a push that changes none of them is not
 # deployed. Git pathspecs; keep them in step with the Dockerfiles (apps/hub/README.md, "Automatic
@@ -127,6 +140,7 @@ pending=$state/autoupdate.pending
 rejected=$state/autoupdate.rejected
 deferred=$state/autoupdate.deferred
 ci_cache=$state/autoupdate.ci-verdicts
+tracking=$state/tracking.json
 dry_run=
 
 git_() { git -C "$repo" "$@"; }
@@ -356,6 +370,97 @@ request_update() {
     printf 'requested %s' "$commit" > "$last"
 }
 
+# The newest release of the Forge's stable channel: its version and its commit.
+newest_stable() {
+    python3 - "$forge_root/v1/channels/stable.json" << 'EOF'
+import json, sys
+try:
+    channel = json.load(open(sys.argv[1]))
+except Exception:
+    sys.exit(1)
+withdrawn = {w if isinstance(w, str) else w.get("version") for w in channel.get("withdrawn") or []}
+for release in channel.get("releases") or []:
+    if release.get("version") in withdrawn or not release.get("commit"):
+        continue
+    print(release["version"], release["commit"])
+    break
+else:
+    sys.exit(1)
+EOF
+}
+
+# Tells the hub (Ship › Pipeline) what this machine follows: $1 the track, $2 the version, $3 the
+# commit (both `-` for main).
+write_tracking() {
+    [[ -n $dry_run ]] && return 0
+    local part=$tracking.$$
+    printf '{"track":"%s","version":"%s","commit":"%s","checked_at":%s}\n' \
+        "$1" "$2" "$3" "$(date +%s)" > "$part"
+    mv "$part" "$tracking"
+}
+
+# The hub's migrations of $1 that $2 has not: what deploying $2 over $1 would drop.
+dropped_migrations() {
+    comm -23 <(git_ ls-tree --name-only "$1" apps/hub/migrations/ hub/migrations/ 2> /dev/null | xargs -rn1 basename | sort) \
+        <(git_ ls-tree --name-only "$2" apps/hub/migrations/ hub/migrations/ 2> /dev/null | xargs -rn1 basename | sort)
+}
+
+# AUTO_TRACK=stable: deploys the newest stable release, after the checks common to both tracks.
+follow_stable() {
+    local built=$1 version commit
+    if ! read -r version commit < <(newest_stable); then
+        once forge-unreadable forge - "$forge_root/v1/channels/stable.json names no release"
+        return
+    fi
+    write_tracking stable "$version" "$commit"
+    if ! git_ cat-file -e "$commit^{commit}" 2> /dev/null; then
+        git_ fetch --quiet "$remote" "$branch" --tags || true
+    fi
+    if ! git_ cat-file -e "$commit^{commit}" 2> /dev/null; then
+        once "unknown $commit" waiting "$commit" "the stable $version names a commit the checkout lacks"
+        return
+    fi
+    if at_or_before "$commit" "$built"; then
+        once "idle-stable $commit $built" idle "$commit" "the machine runs the stable $version or newer (${built:0:8})"
+        return
+    fi
+    if [[ -z $(vps_files "$built" "$commit") ]]; then
+        once "idle-stable $commit $built" idle "$commit" "the stable $version changes nothing the machine runs since ${built:0:8}"
+        return
+    fi
+    if ! at_or_before "$built" "$commit"; then
+        # the updater only goes forward (a fast-forward of the checkout): a stable beside what
+        # runs, made from a nightly older than it, is for an admin to deploy
+        once "beside $commit $built" held "$commit" "the stable $version is not a descendant of ${built:0:8}: an admin decides (migrations it lacks: $(dropped_migrations "$built" "$commit" | tr '\n' ' '))"
+        return
+    fi
+    if is_rejected "$commit"; then
+        once "rejected $commit" skipped "$commit" "a failed update or a rollback named it or a newer commit ($rejected)"
+        return
+    fi
+    deploy_when_free "$commit"
+}
+
+# Asks for the update to $1, once the worlds allow it.
+deploy_when_free() {
+    local candidate=$1 worlds now since=
+    worlds=$(running_worlds)
+    if ((worlds > 0)) && ! restarts_hub "$candidate"; then
+        note seamless "$candidate" "$worlds worlds run, but the update leaves the hub running: they end on their image"
+    elif ((worlds > 0)); then
+        now=$(date +%s)
+        since=$(cat "$deferred" 2> /dev/null || true)
+        [[ $since =~ ^[0-9]+$ ]] || since=$now
+        [[ -n $dry_run ]] || printf '%s' "$since" > "$deferred"
+        if ((max_defer_hours == 0 || now - since < max_defer_hours * 3600)); then
+            once "defer $candidate" deferred "$candidate" "$worlds worlds run: waiting for them to stop (at most ${max_defer_hours} h, 0: forever)"
+            return
+        fi
+        note forced "$candidate" "$worlds worlds still run after ${max_defer_hours} h: they save as the update stops them"
+    fi
+    request_update "$candidate"
+}
+
 main() {
     case ${1:-} in
         --paths)
@@ -398,6 +503,17 @@ main() {
     fi
 
     git_ fetch --quiet "$remote" "$branch"
+    case $track in
+        stable)
+            follow_stable "$built"
+            return
+            ;;
+        main) write_tracking main - - ;;
+        *)
+            once "track $track" config - "AUTO_TRACK=$track: stable or main"
+            return
+            ;;
+    esac
     local head
     head=$(git_ rev-parse FETCH_HEAD)
     if [[ -z $(vps_files "$built" "$head") ]]; then
@@ -464,22 +580,7 @@ main() {
         fi
     done
 
-    local worlds now since=
-    worlds=$(running_worlds)
-    if ((worlds > 0)) && ! restarts_hub "$candidate"; then
-        note seamless "$candidate" "$worlds worlds run, but the update leaves the hub running: they end on their image"
-    elif ((worlds > 0)); then
-        now=$(date +%s)
-        since=$(cat "$deferred" 2> /dev/null || true)
-        [[ $since =~ ^[0-9]+$ ]] || since=$now
-        [[ -n $dry_run ]] || printf '%s' "$since" > "$deferred"
-        if ((max_defer_hours == 0 || now - since < max_defer_hours * 3600)); then
-            once "defer $candidate" deferred "$candidate" "$worlds worlds run: waiting for them to stop (at most ${max_defer_hours} h, 0: forever)"
-            return
-        fi
-        note forced "$candidate" "$worlds worlds still run after ${max_defer_hours} h: they save as the update stops them"
-    fi
-    request_update "$candidate"
+    deploy_when_free "$candidate"
 }
 
 main "$@"
