@@ -1,8 +1,8 @@
 use super::gestures::{planned_drag, CellGestures};
 use super::setup::hud_bottom_padding;
 use super::{
-    ANVIL_TITLE, CHEST_TITLE, CRAFTING_TABLE_TITLE, ENDER_CHEST_TITLE, ENGRAVING_TITLE, HOLD_TITLE,
-    INVENTORY_TITLE, LARGE_CHEST_TITLE, PACK_TITLE,
+    ANVIL_TITLE, CHEST_TITLE, CRAFTING_TABLE_TITLE, ENDER_CHEST_TITLE, ENGRAVING_TITLE,
+    HARBOUR_TITLE, HOLD_TITLE, INVENTORY_TITLE, LARGE_CHEST_TITLE, PACK_TITLE,
 };
 use crate::constants::MAX_HOTBAR_SLOTS;
 use crate::i18n::{item_summary, tr, trf};
@@ -806,6 +806,9 @@ pub fn display_crafting_system(
         (Some(at), _, _) if opened_block(at) == Some(shared::world::BlockId::CargoHold) => {
             crate::i18n::tr(HOLD_TITLE)
         }
+        (Some(at), _, _) if opened_block(at) == Some(shared::world::BlockId::TradePost) => {
+            crate::i18n::tr(HARBOUR_TITLE)
+        }
         (Some(at), _, _)
             if chest_map.is_some_and(|map| shared::world::large_chest(map, at).is_some()) =>
         {
@@ -996,8 +999,21 @@ fn notes(stack: &ItemStack, inventory: &Inventory, keys: &super::MoveKeys) -> St
         .chain(buckle_note(stack.item_id, inventory))
         .chain(enchantments)
         .chain(potion_note(stack))
+        .chain(cargo_note(stack))
         .collect();
     lines.join("\n")
+}
+
+/// Where a crate of cargo goes, and from where (`shared::world::harbour`).
+fn cargo_note(stack: &ItemStack) -> Option<String> {
+    let shared::world::ItemType::Cargo { from, to } = stack.item_type else {
+        return None;
+    };
+    let at = |pos: bevy::math::IVec3| format!("{} {} {}", pos.x, pos.y, pos.z);
+    Some(trf(
+        "inventory.cargo",
+        &[("to", &at(to)), ("from", &at(from))],
+    ))
 }
 
 /// The slot an accessory is worn in, then a line per move it grants and its input, made with

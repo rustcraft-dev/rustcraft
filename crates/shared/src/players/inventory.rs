@@ -310,12 +310,13 @@ fn block_in_reach(world_map: &ChunkMap, position: Vec3, pos: IVec3, id: BlockId)
             <= INTERACTION_DISTANCE
 }
 
-/// Whether `pos` holds a chest, a barrel, an ejector or a funnel `in_reach`.
+/// Whether `pos` holds a chest, a barrel, an ejector, a funnel or a harbour office `in_reach`.
 fn container_in_reach(in_reach: impl Fn(IVec3, BlockId) -> bool, pos: IVec3) -> bool {
     in_reach(pos, BlockId::Chest)
         || in_reach(pos, BlockId::Barrel)
         || in_reach(pos, BlockId::Ejector)
         || in_reach(pos, BlockId::Funnel)
+        || in_reach(pos, BlockId::TradePost)
 }
 
 /// Whether `pos` holds a furnace, lit or out, an alembic, a combustion generator, an induction

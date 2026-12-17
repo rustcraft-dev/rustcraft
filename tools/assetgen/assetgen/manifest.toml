@@ -1254,6 +1254,29 @@ outputs = [
     "assets/graphics/base_textures/items/ReapingScroll.png",
 ]
 
+[targets.sea_trades]
+kind = "texture"
+uses = "curl and ImageMagick; fetches Pixel Perfection CE from GitHub"
+outputs = [
+    "assets/graphics/base_textures/blocks/CrabPotSide.png",
+    "assets/graphics/base_textures/blocks/CrabPotTop.png",
+    "assets/graphics/base_textures/blocks/PotBuoySide.png",
+    "assets/graphics/base_textures/blocks/PotBuoyTop.png",
+    "assets/graphics/base_textures/blocks/TradePost.png",
+    "assets/graphics/base_textures/blocks/TradePostSide.png",
+    "assets/graphics/base_textures/blocks/TradePostTop.png",
+    "assets/graphics/base_textures/items/BoiledCrab.png",
+    "assets/graphics/base_textures/items/BoiledLobster.png",
+    "assets/graphics/base_textures/items/CargoCrate.png",
+    "assets/graphics/base_textures/items/Crab.png",
+    "assets/graphics/base_textures/items/CrabPot.png",
+    "assets/graphics/base_textures/items/GrilledCod.png",
+    "assets/graphics/base_textures/items/GrilledMackerel.png",
+    "assets/graphics/base_textures/items/Lobster.png",
+    "assets/graphics/base_textures/items/RawCod.png",
+    "assets/graphics/base_textures/items/RawMackerel.png",
+]
+
 [targets.sheep]
 kind = "model"
 runner = "blender"
@@ -1300,6 +1323,7 @@ outputs = [
     "assets/graphics/base_textures/items/SmallStern.png",
     "assets/graphics/base_textures/items/Stern.png",
     "assets/graphics/base_textures/items/SternRamp.png",
+    "assets/graphics/base_textures/items/TrawlWinch.png",
     "assets/graphics/base_textures/items/Wheelhouse.png",
     "assets/models/ship/anchor_winch.glb",
     "assets/models/ship/cabin.glb",
@@ -1336,6 +1360,7 @@ outputs = [
     "assets/models/ship/small_stern.glb",
     "assets/models/ship/stern.glb",
     "assets/models/ship/stern_ramp.glb",
+    "assets/models/ship/trawl_winch.glb",
     "assets/models/ship/wheelhouse.glb",
 ]
 

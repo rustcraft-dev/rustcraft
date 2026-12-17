@@ -1,5 +1,6 @@
 // The Trawler (fr « le Chalutier »): a round-bilged hull five wide, the wheelhouse
-// forward, the funnel of its diesel behind it, its screw and rudder, a lifeboat aft.
+// forward, the funnel of its diesel behind it, its screw and rudder, a lifeboat aft, and
+// the gallows of its trawl over the stern.
 // Under the wheelhouse, between two bulkheads, the crew's cabin: two bunks, a table and
 // its lantern, a chest, and the companionway's ladder up to the deck behind the house.
 (
@@ -22,6 +23,7 @@
         'P': "oak_chair@west",
         'Q': "hanging_lantern",
         'R': "chest@east",
+        'T': "trawl_winch@up@north",
     },
     // from the bottom up; in each layer, rows go toward +Z (the stern) and characters toward +X
     layers: [
@@ -104,9 +106,9 @@
             ".....",
             ".....",
             "..F..",
-            "...BB",
-            ".E...",
+            ".E.BB",
             ".....",
+            "..T..",
             ".....",
         ],
     ],

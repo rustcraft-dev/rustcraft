@@ -165,6 +165,7 @@ impl PartKind {
             | BlockId::PassengerDeck
             | BlockId::DeckCrane
             | BlockId::SternRamp
+            | BlockId::TrawlWinch
             | BlockId::Cabin
             | BlockId::Lifeboat => Self::Frame,
             _ => return None,

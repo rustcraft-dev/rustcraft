@@ -26,7 +26,7 @@ use shared::vehicles::naval::{
     self, point_of_sail, reefs, steer_sign, swing, Livery, OUTBOARD_SWIVEL, RUDDER_ANGLE,
 };
 use shared::vehicles::parts::{facing, parts_of, Part, PartKind};
-use shared::vehicles::{crane, ramp, stages, Vehicle, VehicleId, Vehicles};
+use shared::vehicles::{crane, lifeboat, ramp, stages, trawl, Vehicle, VehicleId, Vehicles};
 use shared::world::{BlockData, BlockHitbox, BlockId, ChunkMap};
 
 use super::effects::push_of;
@@ -93,6 +93,11 @@ const HOOK_HANG: f32 = 1.0;
 const LOAD_HANG: f32 = 26.0 / 16.0;
 /// How fast the flap of a stern ramp swings, in radians a second.
 const FLAP_RATE: f32 = 1.2;
+/// How fast a trawl's net is streamed out or wound in, a share of its length a second.
+const NET_RATE: f32 = 0.4;
+/// How steeply a trawl's net sinks aft, in radians: slack, at rest, and towed at speed.
+const NET_SLACK: f32 = 1.0;
+const NET_TOWED: f32 = 0.35;
 /// The mark of the names of the far models.
 pub(super) const FAR_NAME: &str = "_far";
 
@@ -177,6 +182,14 @@ pub(super) enum ModuleNode {
     Flap(Option<f32>),
     /// A piece of a deck crane.
     Crane(Crane),
+    /// The net of a trawl: how far it is streamed out, from 0 (aboard) to 1, and how steeply it
+    /// sinks aft, in radians.
+    Net {
+        out: f32,
+        sink: f32,
+    },
+    /// A lifeboat on its chocks, hidden once lowered.
+    Boat,
 }
 
 /// What of a deck crane a node is.
@@ -593,6 +606,14 @@ pub(super) fn dress_modules(
                     };
                     (hull.clone(), Some(ModuleNode::Crane(piece)))
                 }
+                "net" => (
+                    hull.clone(),
+                    Some(ModuleNode::Net {
+                        out: 0.0,
+                        sink: 0.0,
+                    }),
+                ),
+                "boat" => (hull.clone(), Some(ModuleNode::Boat)),
                 fold if fold.starts_with("fold") => {
                     let rank: f32 = fold[4..].parse().unwrap_or(0.0);
                     let at = node.transform.translation;
@@ -967,6 +988,36 @@ pub(super) fn move_nodes(
                         Visibility::Hidden
                     });
                 }
+            }
+            ModuleNode::Net { out, sink } => {
+                let Some(block) = vehicle.block(module.part.cell) else {
+                    continue;
+                };
+                // shot, it streams out; towed, it rises toward the surface behind the boat
+                let wanted = f32::from(u8::from(trawl::is_set(block)));
+                *out = nudge(*out, wanted, NET_RATE * dt);
+                let towed = (vehicle.velocity.with_y(0.0).length() / trawl::TOWING_SPEED).min(1.0);
+                let deep = NET_SLACK + (NET_TOWED - NET_SLACK) * towed;
+                *sink += (deep - *sink) * (2.0 * dt).min(1.0);
+                let sway = (now * 0.9).sin() * 0.05 * *out;
+                transform.rotation =
+                    Quat::from_rotation_y(sway) * Quat::from_rotation_x(-*sink * *out);
+                transform.scale = Vec3::new(1.0, 1.0, out.max(0.01));
+                visibility.set_if_neq(if *out > 0.02 {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                });
+            }
+            ModuleNode::Boat => {
+                let aboard = vehicle
+                    .block(module.part.cell)
+                    .is_some_and(|block| !lifeboat::is_launched(block));
+                visibility.set_if_neq(if aboard {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                });
             }
             ModuleNode::Curtain => {
                 let on = has_power(vehicle) && !module.faulty;

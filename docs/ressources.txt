@@ -111,6 +111,15 @@ https://github.com/NovaWostra/Pixel-Perfection-Chorus-Eddit
    pictures (items/Compass.png, items/Compass_Draw1..16.png, every other compass_NN of the pack);
    the map drawn (items/FilledMap.png) is its filled_map under its filled_map_markings tinted
    brown, the front of the frame of a map (blocks/MapFrame.png) its item_frame over our oak planks.
+-> The trades of the sea, from Pixel Perfection CE (https://github.com/Athemis/PixelPerfectionCE,
+   CC BY-SA 4.0), by tools/assetgen/generate_sea_trades.py: the cod and the mackerel, raw and
+   grilled (items/RawCod.png, GrilledCod.png, RawMackerel.png, GrilledMackerel.png), its cod and
+   cooked cod recoloured; the harbour office (blocks/TradePost.png, TradePostSide.png,
+   TradePostTop.png), its cartography table; the cargo crate (items/CargoCrate.png), its
+   scaffolding over its oak planks. The crab, the lobster, the crab pot and its buoy
+   (items/Crab.png, BoiledCrab.png, Lobster.png, BoiledLobster.png, CrabPot.png,
+   blocks/CrabPotSide.png, CrabPotTop.png, PotBuoySide.png, PotBuoyTop.png) are our own, drawn by
+   the same script.
 -> The scrolls of the rare enchantments (items/LifeStealScroll.png, ReapingScroll.png,
    FlameScroll.png, PlunderScroll.png), from the paper of Pixel Perfection CE above (CC BY-SA 4.0),
    aged, rolled, tied and sealed by tools/assetgen/generate_scrolls.py.

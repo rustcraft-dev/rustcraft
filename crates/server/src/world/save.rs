@@ -183,6 +183,7 @@ fn queue_save(
             power_lines: world_map.chunks.power_lines().iter().copied().collect(),
             tracks: world_map.chunks.tracks().to_map(),
             trains: world_map.trains.to_saved(),
+            harbours: world_map.harbours.clone(),
             mob_names: Some(world_map.saved_mob_names.clone()),
             orphaned_mobs: world_map.orphaned_mobs.clone(),
             manifest: world_map.manifest.clone(),

@@ -420,6 +420,7 @@ pub fn register_systems(app: &mut App) {
                             crate::vehicles::links::links_system,
                             crate::vehicles::cargo::cargo_system,
                             crate::vehicles::decks::decks_system,
+                            world::harbours::harbours_system,
                             crate::vehicles::gantry::gantry_system,
                             crate::vehicles::mooring::mooring_system,
                         )

@@ -1012,6 +1012,13 @@ pub fn handle_player_inputs_system(
             &outcome.placed_at,
             player.sky_anchor,
         );
+        // a harbour office placed joins the register of the ports
+        for &cell in &outcome.placed_at {
+            let block = mob_world.chunks.get_block(cell);
+            if block.is_some_and(|block| block.id == shared::world::BlockId::TradePost) {
+                world_map.harbours.register(cell);
+            }
+        }
         // and a bogie or the crate of a car, by a track, a train
         let cars = outcome.placed_at.iter().filter(|&&cell| {
             let block = mob_world.chunks.get_block(cell);

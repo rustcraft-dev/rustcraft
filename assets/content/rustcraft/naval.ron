@@ -9,7 +9,10 @@
 // hull, a wheelhouse, a deckhouse, a funnel or a lifeboat aboard paints it
 // (`crates/shared/src/vehicles/naval.rs`, `Livery`). Every recipe takes only what the ground
 // gives: the hulls planks and iron, the sails wool, the screw copper, the wheelhouse and the
-// funnel glass and iron.
+// funnel glass and iron. The trades of the sea (`docs/rfcs/ship-modules.md`): the trawl
+// (`crates/shared/src/vehicles/trawl.rs`), the lifeboat lowered as a launch (`lifeboat.rs`), the
+// crab pots (`crates/shared/src/world/pots.rs`) and the harbour offices and their contracts
+// (`harbour.rs`).
 (
     blocks: {
         "small_bow": (hardness: 2.0, tools: [Axe], density: 1.0, faces: (all: "ShipCrate")),
@@ -63,6 +66,15 @@
         "ship_bridge": (hardness: 2.5, tools: [Axe], density: 2.0, usable: true, faces: (all: "ShipCrate")),
         "deck_crane": (hardness: 3.0, tools: [Pickaxe], density: 3.0, usable: true, faces: (all: "ShipCrate")),
         "stern_ramp": (hardness: 3.0, tools: [Pickaxe], density: 2.0, usable: true, faces: (all: "ShipCrate")),
+        // the trades of the sea: the trawl winch, used empty-handed, sets its net or hauls it in,
+        // and the net set fishes while the boat makes way over the open sea; the harbour office is
+        // a chest that offers the contracts of the day and pays for the crates delivered to it; a
+        // crab pot used on the water sinks to the bottom, its buoy at the surface, and fills
+        // slowly; its buoy, or the pot, used, hauls it
+        "trawl_winch": (hardness: 2.5, tools: [Axe], density: 1.5, usable: true, faces: (all: "ShipCrate")),
+        "trade_post": (hardness: 2.5, tools: [Axe], usable: true, container: true, faces: (top: "TradePostTop", bottom: "TradePostTop", sides: "TradePostSide", front: "TradePost")),
+        "crab_pot": (look: Liquid, hardness: 0.8, tools: [Axe], usable: true, submerged: true, shape: Box, collision: Aabb((min: (0.125, 0, 0.125), max: (0.875, 0.625, 0.875))), faces: (sides: "CrabPotSide", top: "CrabPotTop", bottom: "CrabPotTop")),
+        "pot_buoy": (look: Liquid, hardness: 0.0, usable: true, submerged: true, shape: Box, collision: None, outline: Aabb((min: (0.3125, 0.5, 0.3125), max: (0.6875, 1.375, 0.6875))), drops: [], faces: (sides: "PotBuoySide", top: "PotBuoyTop", bottom: "PotBuoyTop")),
     },
     items: {
         "small_bow": (category: Stations, name: (en: "Small Bow", fr: "Étrave de canot", pt: "Proa pequena")),
@@ -101,7 +113,34 @@
         "ship_bridge": (category: Stations, name: (en: "Bridge", fr: "Passerelle", pt: "Ponte de comando")),
         "deck_crane": (category: Stations, name: (en: "Deck Crane", fr: "Grue de pont", pt: "Guindaste de convés")),
         "stern_ramp": (category: Stations, name: (en: "Stern Ramp", fr: "Rampe arrière", pt: "Rampa de popa")),
+        "trawl_winch": (category: Stations, name: (en: "Trawl Winch", fr: "Treuil de chalut", pt: "Guincho de arrasto")),
+        "trade_post": (category: Stations, name: (en: "Harbour Office", fr: "Capitainerie", pt: "Capitania do porto")),
+        "crab_pot": (stack: 16, category: Tools, name: (en: "Crab Pot", fr: "Casier à crabes", pt: "Covo")),
+        "pot_buoy": (category: Blocks, name: (en: "Pot Buoy", fr: "Bouée de casier", pt: "Boia de covo")),
+        "cargo_crate": (stack: 16, category: Materials, name: (en: "Cargo Crate", fr: "Caisse de fret", pt: "Caixa de carga")),
+        // what the trawl and the pots take, raw and cooked
+        "raw_cod": (food_value: (2, 0.4), category: Materials, name: (en: "Raw Cod", fr: "Cabillaud cru", pt: "Bacalhau cru")),
+        "grilled_cod": (food_value: (5, 6), category: Materials, name: (en: "Grilled Cod", fr: "Cabillaud grillé", pt: "Bacalhau grelhado")),
+        "raw_mackerel": (food_value: (2, 0.4), category: Materials, name: (en: "Raw Mackerel", fr: "Maquereau cru", pt: "Cavala crua")),
+        "grilled_mackerel": (food_value: (6, 7.2), category: Materials, name: (en: "Grilled Mackerel", fr: "Maquereau grillé", pt: "Cavala grelhada")),
+        "crab": (food_value: (2, 0.4), category: Materials, name: (en: "Crab", fr: "Crabe", pt: "Caranguejo")),
+        "boiled_crab": (food_value: (6, 7.2), category: Materials, name: (en: "Boiled Crab", fr: "Crabe cuit", pt: "Caranguejo cozido")),
+        "lobster": (food_value: (3, 1.2), category: Materials, name: (en: "Lobster", fr: "Homard", pt: "Lagosta")),
+        "boiled_lobster": (food_value: (8, 12.8), category: Materials, name: (en: "Boiled Lobster", fr: "Homard cuit", pt: "Lagosta cozida")),
     },
+    // the fish of the open sea, the commonest first, and those of the pots; the sea fish go into
+    // a fish chowder as those of the rivers do
+    tags: {
+        "sea_fish": ["raw_cod", "raw_mackerel"],
+        "shellfish": ["crab", "lobster"],
+        "raw_fish": ["raw_cod", "raw_mackerel"],
+    },
+    smelting: [
+        ("raw_cod", "grilled_cod"),
+        ("raw_mackerel", "grilled_mackerel"),
+        ("crab", "boiled_crab"),
+        ("lobster", "boiled_lobster"),
+    ],
     recipes: [
         // planks fastened with iron for the small hulls, planks banded with iron for the others,
         // and iron around planks for those of the ships
@@ -126,7 +165,8 @@
         (out: "sail_mast", pattern: ["WWS", "WWS", "WRS"], key: {'W': "#wool", 'S': "stick", 'R': "rope"}),
         // two triangles of cloth on their stays, and the bowsprit
         (out: "foresail", pattern: ["SW ", "SWW", "SSR"], key: {'W': "#wool", 'S': "stick", 'R': "rope"}),
-        (out: "lifeboat", pattern: ["R R", " B "], key: {'R': "rope", 'B': "boat"}),
+        // the launch it is lowered as (`crates/shared/src/vehicles/lifeboat.rs`), on its falls
+        (out: "lifeboat", shapeless: ["small_bow", "small_hull", "small_stern", "outboard_motor", "helm_seat", "rope", "rope"]),
         // the hollow hulls: a hull section's planks and iron, the middle left open; a ladder
         // for the companionway; a wall of planks for the bulkhead
         (out: "hollow_hull", pattern: ["PIP", "P P", "PPP"], key: {'P': "#planks", 'I': "iron_ingot"}),
@@ -150,5 +190,10 @@
         // an iron jib on its post, its hook on a rope; a flap of planks on iron hinges
         (out: "deck_crane", pattern: ["III", "I R", "B R"], key: {'I': "iron_ingot", 'R': "rope", 'B': "iron_block"}),
         (out: "stern_ramp", pattern: ["PPP", "PPP", "I I"], key: {'P': "#planks", 'I': "iron_ingot"}),
+        // an iron gallows, its winch on a rope, the net of wool; a desk and its ledger on a chest;
+        // a cage of sticks and rope on a floor of planks
+        (out: "trawl_winch", pattern: ["III", "IRI", "WRW"], key: {'I': "iron_ingot", 'R': "rope", 'W': "#wool"}),
+        (out: "trade_post", pattern: ["PBP", "PCP", "PPP"], key: {'P': "#planks", 'B': "book", 'C': "chest"}),
+        (out: "crab_pot", count: 2, pattern: ["SRS", "R R", "SPS"], key: {'S': "stick", 'R': "rope", 'P': "#planks"}),
     ],
 )

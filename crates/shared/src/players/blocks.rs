@@ -533,6 +533,12 @@ pub fn simulate_player_block_interactions(
                     player.hand_uses.count(Hand::Main);
                     continue;
                 }
+                // A crab pot used on the water sinks to its bottom, its buoy at the surface
+                Some(ItemId::CrabPot) if aims_at_water(player, world_map, action) => (
+                    "drop a crab pot",
+                    drop_pot(player, world_map, action)
+                        .map(|()| player.place_wait_ms = UNTIL_RELEASED_MS),
+                ),
                 Some(ItemId::FlintAndSteel) => (
                     "light a fire",
                     light_fire(player, world_map, action)
@@ -941,7 +947,7 @@ pub fn aim(
     held: Option<ItemId>,
 ) -> Option<RaycastResponse> {
     match held {
-        Some(ItemId::Bucket | ItemId::Boat | ItemId::GlassVial) => {
+        Some(ItemId::Bucket | ItemId::Boat | ItemId::GlassVial | ItemId::CrabPot) => {
             raycast::raycast_to_source(world_map, camera, player_position, view_mode)
         }
         Some(ItemId::PortalGun) => {
@@ -1532,6 +1538,13 @@ fn use_block(
             );
             player.wear_tool(slot, 1);
         }
+        // A pot of the sea floor, or its buoy, is hauled: its catch to the hand, the pot baited
+        // again where it lies (`pots`)
+        (BlockId::CrabPot | BlockId::PotBuoy, _) if player.game_mode.may_build() => {
+            for stack in crate::world::pots::haul(world_map, pos).unwrap_or_default() {
+                give(player, stack.item_id, stack.nb);
+            }
+        }
         // A campfire cooks at once what the furnace cooks into a food
         (BlockId::Campfire, Some(raw))
             if smelting_result(raw).is_some_and(|cooked| cooked.food_value().is_some()) =>
@@ -2063,6 +2076,50 @@ fn fill_bucket(
     player.inventory.remove_item_from_stack(slot, 1);
     let left = player.inventory.add_item_to_inventory(water_bucket);
     Ok((left > 0).then_some(water_bucket))
+}
+
+/// Whether the player aims at the water, through the eyes of what it holds.
+fn aims_at_water(player: &Player, world_map: &ChunkMap, action: &PlayerFrameInput) -> bool {
+    aimed_block(player, world_map, action, INTERACTION_DISTANCE, |target| {
+        target.position
+    })
+    .is_ok_and(|target| target.block.id == BlockId::Water)
+}
+
+/// Drops the crab pot held in the selected hotbar slot into the water aimed at: it sinks to the
+/// bottom, its buoy at the surface (`pots::drop_pot`). One is used, but in Creative.
+fn drop_pot(
+    player: &mut Player,
+    world_map: &mut ChunkMap,
+    action: &PlayerFrameInput,
+) -> Result<(), Refused> {
+    let target = aimed_block(player, world_map, action, INTERACTION_DISTANCE, |target| {
+        target.position
+    })?;
+    if !player.may_build_at(target.position) {
+        return Err(Refused::at(target.position, Refusal::OutsideBuildZones));
+    }
+    let facing =
+        BlockDirection::toward(-horizontal_look(&action.camera)).unwrap_or(BlockDirection::Front);
+    if crate::world::pots::drop_pot(world_map, target.position, facing).is_none() {
+        return Err(Refused::at(target.position, Refusal::Occupied));
+    }
+    if !player.game_mode.is_creative() {
+        player
+            .inventory
+            .remove_item_from_stack(action.hotbar_slot, 1);
+    }
+    Ok(())
+}
+
+/// The horizontal step of the grid nearest to where `camera` looks, along x or z.
+fn horizontal_look(camera: &Transform) -> IVec3 {
+    let look = camera.forward();
+    if look.x.abs() > look.z.abs() {
+        IVec3::new(look.x.signum() as i32, 0, 0)
+    } else {
+        IVec3::new(0, 0, look.z.signum() as i32)
+    }
 }
 
 /// Pours the `liquid` of the full bucket held in the selected hotbar slot against the aimed

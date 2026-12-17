@@ -882,6 +882,7 @@ PassengerDeck,
 ShipBridge,
 DeckCrane,
 SternRamp,
+TrawlWinch,
 // The trains (`docs/rfcs/trains.md`)
 /// Lays the railway tracks, and takes them up (`world::track_plan`).
 TrackLayer,
@@ -895,6 +896,12 @@ FreightCarCrate,
 // The harbour (`docs/rfcs/ship-modules.md`, Harbour)
 /// A coil of rope with an eye: used on a boat, then on a bollard or a buoy, it moors the boat.
 MooringLine,
+// The trades of the sea (`docs/rfcs/ship-modules.md`, Trades of the sea)
+TradePost,
+CrabPot,
+/// A crate of goods taken at a harbour office, `ItemType::Cargo`: it is paid at the office it
+/// goes to (`world::harbour`).
+CargoCrate,
 }
 
 impl ItemId {
@@ -1319,6 +1326,12 @@ pub enum ItemType {
     /// a battery. A gun never charged is `Generic`, which holds none.
     Charged {
         charges: u32,
+    },
+    /// A crate of cargo, and the harbour offices it was taken at and goes to
+    /// (`world::harbour`).
+    Cargo {
+        from: IVec3,
+        to: IVec3,
     },
 }
 

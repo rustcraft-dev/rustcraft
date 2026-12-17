@@ -17,6 +17,7 @@ pub mod ergol;
 pub mod flight;
 pub mod fuel;
 pub mod holds;
+pub mod lifeboat;
 pub mod links;
 pub mod mass;
 pub mod modules;
@@ -27,6 +28,7 @@ pub mod parts;
 pub mod ramp;
 pub mod stages;
 pub mod swell;
+pub mod trawl;
 
 use std::collections::BTreeMap;
 
@@ -89,8 +91,9 @@ pub fn speed_limit(world: &ChunkMap, at: Vec3, time: f64) -> f32 {
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct VehicleId(pub u64);
 
-/// A deck crane or a stern ramp a player used (`building::interact_on_grid`): the server works
-/// it (`crane::lift`, `ramp::swing`) and tells the player what came of it.
+/// A deck crane, a stern ramp, a trawl or a lifeboat a player used
+/// (`building::interact_on_grid`): the server works it (`crane::lift`, `ramp::swing`,
+/// `trawl::toggle`, `lifeboat::lower`) and tells the player what came of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShipUse {
     pub vehicle: VehicleId,

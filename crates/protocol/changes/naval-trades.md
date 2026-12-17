@@ -1,0 +1,1 @@
+The trades of the sea add blocks and items (the trawl gallows, the harbour office, the crab pot and its buoy, the cargo crate), which shift the numbering of the blocks and items sent over the network, and an item type, `ItemType::Cargo { from, to }`, the offices a cargo crate goes between; a trawl and a lifeboat keep their state in their core's `level`.

@@ -834,6 +834,10 @@ engine_blocks! {
     DeckCrane,
     /// A ramp at the stern, raised as a door, lowered onto a quay for vehicles to drive aboard.
     SternRamp,
+    // The trades of the sea (`docs/rfcs/ship-modules.md`, Trades of the sea)
+    /// The gallows and the winch of a trawl at a boat's stern: used, it sets its trawl or hauls it
+    /// in (`vehicles::trawl`).
+    TrawlWinch,
     /// What fills the other cells of a module.
     ModuleFrame,
     /// A cell of a cargo hold where some of its items are.
@@ -877,6 +881,14 @@ engine_blocks! {
     /// A greased timber way down into the water: a boat on it slides away from the shore,
     /// toward its direction (`BlockDirection::offset`).
     Slipway,
+    // The trades of the sea (`docs/rfcs/ship-modules.md`, Trades of the sea)
+    /// A harbour office: a chest that offers the contracts of the day and takes the cargo
+    /// delivered to it (`world::harbour`).
+    TradePost,
+    /// A pot on the sea floor that fills with crabs and lobsters (`world::pots`).
+    CrabPot,
+    /// The buoy that marks a pot at the surface: used, it hauls the pot.
+    PotBuoy,
 }
 
 impl BlockId {

@@ -887,6 +887,7 @@ fn load_world(
         recharges: Default::default(),
         feed_waits: Default::default(),
         trades: Default::default(),
+        harbours: world_data.harbours.clone(),
         portal_shots: Vec::new(),
         far_shots: Default::default(),
         kept_portals: None,

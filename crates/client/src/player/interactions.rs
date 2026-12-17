@@ -568,9 +568,13 @@ fn opened(
         Some(BlockId::CraftingTable) => Some(InventoryAction::OpenCraftingTable(position)),
         Some(BlockId::EngravingTable) => Some(InventoryAction::OpenEngravingTable(position)),
         Some(BlockId::Anvil) => Some(InventoryAction::OpenAnvil(position)),
-        Some(BlockId::Chest | BlockId::Barrel | BlockId::Ejector | BlockId::Funnel) => {
-            Some(InventoryAction::OpenChest(position))
-        }
+        Some(
+            BlockId::Chest
+            | BlockId::Barrel
+            | BlockId::Ejector
+            | BlockId::Funnel
+            | BlockId::TradePost,
+        ) => Some(InventoryAction::OpenChest(position)),
         Some(
             BlockId::Furnace
             | BlockId::LitFurnace
@@ -723,6 +727,7 @@ mod tests {
                 InventoryAction::OpenCraftingTable(at),
             ),
             (BlockId::Chest, InventoryAction::OpenChest(at)),
+            (BlockId::TradePost, InventoryAction::OpenChest(at)),
             (BlockId::Furnace, InventoryAction::OpenFurnace(at)),
             (BlockId::LitFurnace, InventoryAction::OpenFurnace(at)),
             (BlockId::Alembic, InventoryAction::OpenFurnace(at)),

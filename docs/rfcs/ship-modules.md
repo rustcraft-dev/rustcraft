@@ -238,6 +238,46 @@ basin.
   the liner alone at sea under way, 1.1 ms (ferry 0.7, coaster 0.43); a block changed on it,
   which rebuilds its collider, 18 ms once.
 
+## Trades of the sea
+
+What a boat earns at sea (`naval.ron`, Trades of the sea): fishing, pots, deliveries between
+harbours, and a ship's boat. Harbour works (quays, moorings, lights) are another lot's.
+
+| Thing | Where | What it does |
+| --- | --- | --- |
+| Trawl Gallows | module 3×2×1, `shared::vehicles::trawl` | used, shoots or hauls the net (`SET`, bit 3 of its core's `level`) |
+| Crab Pot, Pot Buoy | blocks, `shared::world::pots` | the pot on the sea floor fills on its random ticks (`level`), the buoy over it marks it |
+| Harbour Office | container block, `shared::world::harbour` | a register of offices saved in `world.ron` (`WorldMeta::harbours`) |
+| Cargo Crate | item, `ItemType::Cargo { from, to }` | a contract's crate, bound for an office |
+| Lifeboat | module 1×1×3, `shared::vehicles::lifeboat` | lowered (`LAUNCHED`, bit 3), a launch of its own |
+
+- **Trawl** (`trawl::Trawls::step`, once a second in `decks_system`): a set net fishes while its
+  boat goes faster than `SLACK_SPEED` over water `SHALLOWEST` deep or more, where the swell's
+  `openness` is `OPEN_SEA` or more (no pond, river or shore). Its rate grows with the speed up to
+  `TOWING_SPEED` and with the depth up to `DEEP`; each fish, of `ItemTag::SeaFish` (content), goes
+  into the first container aboard with room. The client streams the `net` node out astern and
+  sinks it the more, the slower the boat goes.
+- **Pots** (`pots::drop_pot`): a pot used on water sinks down the column to its floor (up to
+  `MOST_SINK`), a buoy on the surface over it. Its random ticks (`growth::growth_tick`) add to its
+  catch with odds `1/FILL_ODDS`, up to `FULL`, while `SEA_DEPTH` cells of water stand over it.
+  The buoy or the pot used hauls it: the catch, of `ItemTag::Shellfish`, to the player, drawn
+  from the pot's cell and its count of hauls (the bits of `level` over the catch's three), the
+  same on the client that predicts it.
+- **Harbours** (`harbours_system`, once a second): an office placed by a player joins the
+  register (offices placed otherwise do not); a gone one leaves it. Each day
+  (`trade::market_day`), each takes back the crates of its own left in its chest and puts in
+  `CONTRACTS_A_DAY` contracts, each up to `MOST_CRATES` crates to an office at least
+  `SHORTEST_ROUTE` away, chosen from the office and the day alone. A crate bound for an office
+  and put in its chest is paid there in coins, `1 + route / BLOCKS_PER_COIN` (at most
+  `MOST_PAY`), into that chest; the players near are told. An office opening far enough from
+  others makes them put out their contracts again at once.
+- **Lifeboat** (`lifeboat::lower`, `hoist`): lowered, a launch of `launch_blocks` (small bow,
+  hull and stern, outboard, helm seat: what a lifeboat is crafted from, so that breaking the
+  launch up gives nothing more) is put in the water out of the ship's side it is on, upright,
+  with `FUEL_COALS` of fuel, and the chocks are empty; their `boat` node is hidden. Used again,
+  the chocks take back the nearest launch within `ALONGSIDE` of them, whole (`is_launch`).
+  Empty chocks broken give nothing.
+
 ## Holds
 
 - A container aboard works as one of the world: its contents are in the grid of its vehicle

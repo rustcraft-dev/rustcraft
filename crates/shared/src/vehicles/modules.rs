@@ -280,10 +280,13 @@ const DECK_CRANE: Cells = &[([0, 0, 0], [0, 2, 0])];
 /// quay, drawn and felt by the vehicles (`server::vehicles::physics`), not in the grid.
 const STERN_RAMP: Cells = &[([-3, 0, 0], [3, 0, 4])];
 const STERN_RAMP_LOWERED: Cells = &[([-3, 0, 0], [3, 0, 0])];
+/// The gallows of a trawl: two posts across the stern and the beam over them, the winch at their
+/// foot (`docs/rfcs/ship-modules.md`, Trades of the sea).
+const TRAWL_WINCH: Cells = &[([-1, 0, 0], [1, 1, 0])];
 
 use Section::{Ring, Solid};
 
-pub static MODULES: [Module; 65] = [
+pub static MODULES: [Module; 66] = [
     module(
         BlockId::HeavyEngine,
         "heavy_engine",
@@ -506,6 +509,13 @@ pub static MODULES: [Module; 65] = [
         BlockId::SternRamp,
         "stern_ramp",
         STERN_RAMP,
+        Solid(0),
+        false,
+    ),
+    module(
+        BlockId::TrawlWinch,
+        "trawl_winch",
+        TRAWL_WINCH,
         Solid(0),
         false,
     ),

@@ -130,6 +130,10 @@ pub struct WorldMeta {
     /// worlds saved before them, and written only when there are some, as the tracks.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub trains: Vec<SavedTrain>,
+    /// The register of the harbour offices (`harbour::Harbours`). Missing from the worlds saved
+    /// before them, and written only when there are some, as the tracks.
+    #[serde(default, skip_serializing_if = "super::harbour::Harbours::is_empty")]
+    pub harbours: super::harbour::Harbours,
     /// The mobs of kinds no loaded pack defines, parked by the name of their kind until their
     /// pack is back (`OrphanedMob`). Missing from the worlds saved before it, and written only
     /// when there are some, so a world without any reads the same in an older game.
@@ -178,6 +182,7 @@ impl WorldMeta {
             power_lines: Vec::new(),
             tracks: TrackMap::default(),
             trains: Vec::new(),
+            harbours: Default::default(),
             orphaned_mobs: Vec::new(),
             manifest: None,
         }

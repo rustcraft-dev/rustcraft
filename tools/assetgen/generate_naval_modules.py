@@ -1,8 +1,8 @@
 """Builds the voxel models of the naval modules (`docs/rfcs/ship-modules.md`, Boats and Big
 ships): the hulls of four widths (bow, section, stern), the helm seat, the wheelhouse, the cabin,
 the outboard motor, the screw and its rudder, the funnel, the mast and its sail, the bowsprit and
-its foresails, the lifeboat and the windlass, and the great ships' deck of cabins, bridge, deck
-crane and stern ramp, each
+its foresails, the lifeboat and the windlass, the great ships' deck of cabins, bridge, deck crane
+and stern ramp, and the trawler's gallows, each
 spanning one block or several, at a sixteenth of a block. Navy topsides over a white boot stripe
 and a red bottom, teak decks with their seams, varnished rails, white superstructures, brass and
 chrome, and the red, green and white lights of a ship under way. Deterministic.
@@ -21,7 +21,8 @@ bow. The nodes are read by name by `crates/client/src/vehicles/modules.rs`: `hul
 `boom`, `sheet` and `sail` about its `y` (the mast), the sail bellying toward its `x` and furling
 toward its pivot, `jib` and `staysail` about their stays, `pennant` streams downwind, a ramp's
 `flap` turns about its hinge, and a crane's `slew` and `arm` slew and luff, its `cable` stretches
-down to its `hook`, which carries its `load`.
+down to its `hook`, which carries its `load`, a trawl's `net` streams aft once shot, and a
+lifeboat's `boat` is hidden once lowered.
 
 Usage (from the repository root): just assetgen run naval_modules
 """
@@ -958,23 +959,24 @@ def foresail():
 
 def lifeboat():
     """An orange lifeboat under its canopy on two chocks, its painter and its grab line. `y` up,
-    `z` along it."""
+    `z` along it. The `boat` is hidden once lowered, its chocks (`hull`) left empty."""
     p = Part((20, 22, 56), (10, 0, 28))
+    b = Part((20, 22, 56), (10, 0, 28))
     long_, wide = 26, 7.5
-    t = p.z / long_
+    t = b.z / long_
     w = wide * np.clip(1 - np.abs(t) ** 3, 0, 1) ** 0.5
-    depth = (p.y - 4) / 7
-    hull = (np.abs(p.x) < w * (1 - 0.35 * np.clip(1 - depth, 0, 1) ** 2)) & (p.y > 4) & (p.y < 11)
-    p.put(hull, HOUSE)
-    p.paint(hull & (p.y < 6.5), ORANGE)
-    canopy = ((p.x / (w * 0.95 + 0.01)) ** 2 + ((p.y - 11) / 7) ** 2 < 1) & (p.y >= 11) & (np.abs(t) < 0.82)
-    p.put(canopy, ORANGE)
-    p.paint(canopy & ((np.floor(p.z) % 9) == 0), HULL_WHITE)
-    p.put(p.box(-2, 2, 17, 19, -4, 4), HULL_WHITE)
-    p.put(hull & (np.abs(p.y - 10.5) < 0.6), ROPE)
+    depth = (b.y - 4) / 7
+    hull = (np.abs(b.x) < w * (1 - 0.35 * np.clip(1 - depth, 0, 1) ** 2)) & (b.y > 4) & (b.y < 11)
+    b.put(hull, HOUSE)
+    b.paint(hull & (b.y < 6.5), ORANGE)
+    canopy = ((b.x / (w * 0.95 + 0.01)) ** 2 + ((b.y - 11) / 7) ** 2 < 1) & (b.y >= 11) & (np.abs(t) < 0.82)
+    b.put(canopy, ORANGE)
+    b.paint(canopy & ((np.floor(b.z) % 9) == 0), HULL_WHITE)
+    b.put(b.box(-2, 2, 17, 19, -4, 4), HULL_WHITE)
+    b.put(hull & (np.abs(b.y - 10.5) < 0.6), ROPE)
     for z in (-14, 14):
         p.put(p.box(-7, 7, 0, 5, z - 2, z + 2) & (p.y < 4 + np.abs(p.x) * 0.25), VARNISH)
-    return "lifeboat", {"hull": p}
+    return "lifeboat", {"hull": p, "boat": b}
 
 
 def anchor_winch():
@@ -1210,6 +1212,63 @@ def deck_crane():
     }
 
 
+# The net of the trawl winch, in voxels: how far aft of its sheave it streams, as drawn level.
+NET_LENGTH = 80
+NET = Mat("2f6b4a", 0.08, rough=0.9, wear=0.02)
+
+
+def trawl_winch():
+    """A trawler's stern gallows: a red A-frame three blocks wide and two high, leaning aft over
+    the stern, its sheave at the top, the net drum and its motor on deck under it, the warp led up
+    to the sheave. `y` up, `z` ahead. The `net` streams aft from the sheave, its warps out to the
+    otter boards and the net behind them, its floats along the headline and its cod end: the
+    client draws it out once shot, along its `-z`, and lets it sink the more, the slower it is
+    towed."""
+    p = Part((52, 36, 28), (26, 0, 14))
+    for s in (-1, 1):
+        p.put(p.box(s * 20 - 3, s * 20 + 3, 0, 1.5, -1, 7), GRAPHITE)
+        p.put(p.tube((s * 20, 0, 3), (s * 17, 30, -7), 2.0), RED_PAINT)
+        p.put(p.tube((s * 20, 1, -5), (s * 18, 16, -5), 0.9), RED_PAINT)
+    beam = p.box(-19, 19, 28, 32.5, -9.5, -4.5)
+    p.put(beam, RED_PAINT)
+    p.paint(beam & (p.y > 31.5), HULL_WHITE)
+    # the sheave, hung under the beam
+    p.put(p.box(-3, 3, 23, 28, -8.5, -5.5), STEEL)
+    p.put(p.cyl((-1.5, 25, -7), (1.5, 25, -7), 2.8), BRASS)
+    # the net drum and its flanges, the motor beside it, the warp led up to the sheave
+    p.put(p.box(-14, 14, 0, 2, -2, 10), GRAPHITE)
+    drum = p.cyl((-11, 7, 4), (11, 7, 4), 4.5)
+    p.put(drum, NET)
+    p.paint(drum & ((np.floor(p.x) % 3) == 0), ROPE)
+    for x in (-11.5, 11.5):
+        p.put(p.cyl((x - 1, 7, 4), (x + 1, 7, 4), 6.2), RED_PAINT)
+    p.put(p.box(12.5, 17, 2, 10, 0, 8), GRAPHITE)
+    p.put(p.box(13, 16.5, 9.5, 11, 1, 7), CHROME)
+    p.put(p.tube((0, 11.5, 4), (0, 23, -7), 0.6), ROPE)
+    n = Part((44, 24, NET_LENGTH + 4), (22, 12, NET_LENGTH + 2))
+    # the warps out to the otter boards, the boards standing in the water
+    mouth = 26
+    for s in (-1, 1):
+        n.put(n.tube((0, 0, 0), (s * 16, 0, -mouth), 0.5), STEEL)
+        board = n.box(s * 16 - 0.8, s * 16 + 0.8, -5, 5, -mouth - 6, -mouth + 2)
+        n.put(board, ORANGE)
+        n.paint(board & (n.y < -2), STEEL)
+        n.put(n.tube((s * 16, 0, -mouth - 2), (s * 12, 0, -mouth - 8), 0.5), STEEL)
+    # the net, a funnel of mesh from its mouth to the cod end
+    along = np.clip((-n.z - mouth - 8) / (NET_LENGTH - mouth - 14), 0, 1)
+    rx, ry = 12 - 9 * along, 7 - 4.5 * along
+    shell = np.abs((n.x / rx) ** 2 + (n.y / ry) ** 2 - 1) < 0.35
+    body = (n.z < -mouth - 8) & (n.z > -NET_LENGTH + 6)
+    mesh = ((np.floor(n.z) % 3) == 0) | ((np.floor(n.x + n.y) % 3) == 0)
+    n.put(shell & body & mesh, NET)
+    n.put(n.ball((0, 0, -NET_LENGTH + 4), 4.5, 0.8), NET)
+    n.put(n.box(-4.5, 4.5, -2, 2, -NET_LENGTH + 5, -NET_LENGTH + 6.5), ORANGE)
+    # the floats along the headline
+    for k in range(-4, 5):
+        n.put(n.ball((k * 2.6, 7.5 - abs(k) * 0.3, -mouth - 9), 1.3), ORANGE)
+    return "trawl_winch", {"hull": p, "net": pivoted(n, (0, 25, -7))}
+
+
 # The flap of the stern ramp, in voxels: its length, and where it is hinged, at the outer edge of
 # the sill, level with the deck (`shared::vehicles::ramp::flap`).
 RAMP_FLAP = 64
@@ -1297,9 +1356,11 @@ GREAT = [
     ship_bridge,
     deck_crane,
     stern_ramp,
+    # the trades of the sea's (`docs/rfcs/ship-modules.md`, Trades of the sea)
+    trawl_winch,
 ]
 # the great ships' fittings that stand on a deck, the others lying as hulls do
-GREAT_FITTINGS = ("passenger_deck", "ship_bridge", "deck_crane")
+GREAT_FITTINGS = ("passenger_deck", "ship_bridge", "deck_crane", "trawl_winch")
 
 
 def main():
@@ -1317,7 +1378,7 @@ def main():
         lying = hull or name in ("outboard_motor", "ship_screw")
         # the wheel, the crane (its jib toward the eye) and the ramp (from over its flap) from
         # ahead
-        order = (0, 1, 2) if name in ("ship_wheel", "deck_crane", "stern_ramp") else (1, 2, 0) if lying else (2, 1, 0)
+        order = (0, 1, 2) if name in ("ship_wheel", "deck_crane", "stern_ramp", "trawl_winch") else (1, 2, 0) if lying else (2, 1, 0)
         side_icon(parts, order).save(TEXTURES / f"items/{pascal}.png")
         triangles, atlas = write_glb(OUT / f"{name}.glb", parts, 101 + i)
         size = (OUT / f"{name}.glb").stat().st_size // 1024

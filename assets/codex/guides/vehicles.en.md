@@ -72,6 +72,15 @@ A harbour is built of [[QuayStone|quay stone]], edged with [[QuayEdge|quay edge]
 
 The showground of the vehicles has a harbour along its basin: a quay with boats moored to it, a buoy, a lighthouse at its end and a slipway with its gantry.
 
+## Trades of the sea
+
+The sea also gives a living:
+
+- A [[TrawlWinch|trawl gallows]] at the stern, facing ahead: use it empty-handed to shoot the net, and again to haul it. While the net streams astern and the boat makes way on the open sea, over 6 blocks of water at least, sea fish (cod, mackerel) go into the chests and holds aboard: the more, the faster it tows and the deeper the water. It takes nothing at rest, in ponds and rivers, or over the shallows. The `trawler` carries one.
+- A [[CrabPot|crab pot]] used on the water sinks to the bottom, and a buoy marks it. Under 3 blocks of water at least, it slowly fills with crabs and lobsters; use the buoy to haul it, and the pot stays down, baited again. Sea fish, crabs and lobsters cook in a furnace.
+- A [[TradePost|harbour office]] is a chest that hands out delivery contracts: each day, it fills with [[CargoCrate|cargo crates]] bound for other offices at least 256 blocks away, the same for everyone. Put them in the office they are bound for (the crate's tooltip says where): it pays in coins, the more the farther. A route needs two offices, placed by players.
+- A [[Lifeboat|lifeboat]] used empty-handed is lowered beside its ship and becomes a launch of its own, with an outboard and a seat: drive it ashore or to another ship, bring it back alongside, and use its empty chocks to hoist it aboard again.
+
 ## Driving
 
 Sit at the helm with the right button, and leave it with **Leave the helm** (F).

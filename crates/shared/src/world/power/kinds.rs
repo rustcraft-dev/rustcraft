@@ -250,7 +250,8 @@ impl BlockId {
             | Self::PassengerDeck
             | Self::ShipBridge
             | Self::DeckCrane
-            | Self::SternRamp => K::Frame,
+            | Self::SternRamp
+            | Self::TrawlWinch => K::Frame,
             _ => return None,
         })
     }

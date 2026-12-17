@@ -206,11 +206,11 @@ fn random_local(rng: &mut impl Rng) -> IVec3 {
 }
 
 /// Whether a random tick does something to a block `id`, by the rules of the game: those of
-/// `shared::world::ticks::random_tick` (fire, lava, the crops, the berries, the cisterns and the
-/// campfires, `growth::growth_tick`) and those of the server (the saplings, the leaves of the
-/// apple trees). Any other block, and air, a random tick leaves alone: a rule for a new block
-/// must be added here, or its chunks get no random tick. The blocks of the mods are told apart
-/// by `Mods::ticks_block`.
+/// `shared::world::ticks::random_tick` (fire, lava, the crops, the berries, the cisterns, the
+/// campfires and the pots of the sea floor, `growth::growth_tick`) and those of the server (the
+/// saplings, the leaves of the apple trees). Any other block, and air, a random tick leaves
+/// alone: a rule for a new block must be added here, or its chunks get no random tick. The
+/// blocks of the mods are told apart by `Mods::ticks_block`.
 fn acts_on_random_tick(id: BlockId) -> bool {
     matches!(
         id,
@@ -220,6 +220,7 @@ fn acts_on_random_tick(id: BlockId) -> bool {
             | BlockId::RainCistern
             | BlockId::Campfire
             | BlockId::AppleLeaves
+            | BlockId::CrabPot
     ) || is_sapling(id)
         || next_stage(id).is_some()
 }

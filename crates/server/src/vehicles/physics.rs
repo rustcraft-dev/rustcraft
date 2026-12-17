@@ -2532,6 +2532,69 @@ mod tests {
         assert!(chunks.vehicles().get(car).unwrap().carried_by.is_none());
     }
 
+    /// The bugs caught: a lifeboat lowered that is not a boat of its own afloat beside its
+    /// ship, one that cannot be driven away, one hoisted back from afar, or one that is not
+    /// stowed again, and so cannot be lowered a second time, once brought back alongside.
+    #[test]
+    fn a_lifeboat_lowered_floats_and_drives_on_its_own_then_is_stowed_again_alongside() {
+        use shared::vehicles::lifeboat::{self, LifeboatRefusal, ALONGSIDE};
+        let mut chunks = wide_sea();
+        let mut physics = VehiclePhysics::default();
+        let ship = launch(&mut chunks, prefab("trawler"), Vec3::new(0.0, 12.0, 0.0));
+        run(&mut chunks, &mut physics, 300);
+        chunks.vehicles_mut().get_mut(ship).unwrap().anchored = true;
+        let (at, _) = chunks
+            .vehicles()
+            .get(ship)
+            .unwrap()
+            .blocks()
+            .find(|(_, block)| block.id == BlockId::Lifeboat)
+            .expect("a lifeboat aboard");
+        let boat = VehicleId(100);
+        assert_eq!(lifeboat::lower(&mut chunks, ship, at, boat), Ok(()));
+        let stowed = |chunks: &ChunkMap| {
+            let block = chunks.vehicles().get(ship).unwrap().block(at).copied();
+            !lifeboat::is_launched(&block.unwrap())
+        };
+        assert!(!stowed(&chunks), "its chocks are empty");
+        ticks(&mut chunks, &mut physics, 300, 300);
+        let launched = chunks
+            .vehicles()
+            .get(boat)
+            .expect("the launch is a vehicle");
+        assert!(lifeboat::is_launch(launched));
+        assert!(launched.pose.tilt() < 0.12, "upright");
+        let (low, high) = heights(&chunks, boat);
+        assert!(low < surface() && high > surface(), "afloat: {low}..{high}");
+        // driven away on its outboard
+        let start = chunks.vehicles().get(boat).unwrap().centre_of_mass();
+        let ahead = Controls {
+            forward: 1.0,
+            ..Controls::IDLE
+        };
+        drive(&mut chunks, boat, ahead);
+        ticks(&mut chunks, &mut physics, 600, 400);
+        drive(&mut chunks, boat, Controls::IDLE);
+        let away = chunks.vehicles().get(boat).unwrap().centre_of_mass();
+        assert!(away.distance(start) > ALONGSIDE, "it went: {start} {away}");
+        assert_eq!(
+            lifeboat::hoist(&mut chunks, ship, at),
+            Err(LifeboatRefusal::NoLaunch),
+            "not hoisted from afar"
+        );
+        // brought back alongside, it is hoisted onto its chocks and may go again
+        let back = start - away;
+        let pose = &mut chunks.vehicles_mut().get_mut(boat).unwrap().pose;
+        pose.translation += back;
+        assert_eq!(lifeboat::hoist(&mut chunks, ship, at), Ok(boat));
+        assert!(
+            chunks.vehicles().get(boat).is_none(),
+            "the launch is aboard"
+        );
+        assert!(stowed(&chunks));
+        assert_eq!(lifeboat::lower(&mut chunks, ship, at, boat), Ok(()));
+    }
+
     /// Boats of 5-wide hulls the same length, an anchor windlass at the bow and a helm seat aft:
     /// of solid sections; of hollow ones whose hold a bulkhead shuts at each end, a companionway
     /// opening its deck; and the same hold left open aft, against a stern shallower than it.

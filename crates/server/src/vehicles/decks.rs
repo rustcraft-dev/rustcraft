@@ -1,7 +1,8 @@
 //! The deck cranes and the stern ramps of the big ships on the server
-//! (`docs/rfcs/ship-modules.md`, Big ships): what a player's use of one does
-//! (`shared::vehicles::crane`, `shared::vehicles::ramp`), what the player is told of it over its
-//! hotbar, and the cranes set free at the end of their lifts.
+//! (`docs/rfcs/ship-modules.md`, Big ships), and the trawls and the lifeboats (Trades of the sea):
+//! what a player's use of one does (`shared::vehicles::crane`, `shared::vehicles::ramp`,
+//! `shared::vehicles::trawl`, `shared::vehicles::lifeboat`), what the player is told of it over its
+//! hotbar, the cranes set free at the end of their lifts, and the trawls fishing.
 
 use std::collections::HashMap;
 
@@ -10,7 +11,9 @@ use bevy::prelude::*;
 use bevy_renet::RenetServer;
 use shared::messages::{LangText, ServerToClientMessage};
 use shared::vehicles::crane::{self, CraneRefusal};
+use shared::vehicles::lifeboat::{self, LifeboatRefusal};
 use shared::vehicles::ramp::{self, RampRefusal};
+use shared::vehicles::trawl::{self, TrawlRefusal, Trawls};
 use shared::vehicles::{ShipUse, VehicleId};
 use shared::world::{BlockId, ChunkMap};
 
@@ -45,6 +48,37 @@ pub fn work(chunks: &mut ChunkMap, used: &ShipUse) -> Option<LangText> {
             Err(RampRefusal::InTheWay) => "ramp.in_the_way",
             Err(RampRefusal::Broken) => "ramp.broken",
         },
+        BlockId::TrawlWinch => {
+            let vehicle = chunks.vehicles_mut().get_mut(used.vehicle)?;
+            match trawl::toggle(vehicle, used.core) {
+                Ok(true) => "trawl.set",
+                Ok(false) => "trawl.hauled",
+                Err(TrawlRefusal::Broken) => "trawl.broken",
+                Err(TrawlRefusal::Gone) => return None,
+            }
+        }
+        BlockId::Lifeboat => {
+            let launched = chunks
+                .vehicles()
+                .get(used.vehicle)?
+                .block(used.core)
+                .is_some_and(lifeboat::is_launched);
+            let done = if launched {
+                lifeboat::hoist(chunks, used.vehicle, used.core).map(|_| "lifeboat.hoisted")
+            } else {
+                let launch = super::command::new_id(chunks);
+                lifeboat::lower(chunks, used.vehicle, used.core, launch)
+                    .map(|()| "lifeboat.lowered")
+            };
+            match done {
+                Ok(key) => key,
+                Err(LifeboatRefusal::Broken) => "lifeboat.broken",
+                Err(LifeboatRefusal::NoWater) => "lifeboat.no_water",
+                Err(LifeboatRefusal::TooMany) => "lifeboat.too_many",
+                Err(LifeboatRefusal::NoLaunch) => "lifeboat.no_launch",
+                Err(LifeboatRefusal::Gone) => return None,
+            }
+        }
         _ => return None,
     };
     Some(LangText {
@@ -98,12 +132,14 @@ impl Lifts {
     }
 }
 
-/// At each world tick: tells the players what their cranes and ramps did, and sets the cranes
-/// whose lift is over free.
+/// At each world tick: tells the players what their cranes, ramps, trawls and lifeboats did,
+/// sets the cranes whose lift is over free, and, once a second, lets the trawls fish.
 pub fn decks_system(
     mut world_map: ResMut<ServerWorldMap>,
     server: Option<ResMut<RenetServer>>,
     mut lifts: Local<Lifts>,
+    mut trawls: Local<Trawls>,
+    mut ticks: Local<u64>,
 ) {
     let notes = std::mem::take(&mut world_map.ship_notes);
     if let Some(mut server) = server {
@@ -112,6 +148,10 @@ pub fn decks_system(
         }
     }
     lifts.step(&mut world_map.chunks);
+    *ticks += 1;
+    if ticks.is_multiple_of(shared::WORLD_TICKS_PER_SECOND) {
+        trawls.step(&mut world_map.chunks, 1.0);
+    }
 }
 
 #[cfg(test)]

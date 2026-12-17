@@ -119,6 +119,7 @@ impl From<LegacyWorldData> for WorldData {
             power_lines: Vec::new(),
             tracks: Default::default(),
             trains: Vec::new(),
+            harbours: Default::default(),
             mob_names: None,
             orphaned_mobs: Vec::new(),
             manifest: None,

@@ -116,6 +116,9 @@ pub struct ServerWorldMap {
     pub feed_waits: BlowWaits,
     /// The trades of the players with the villagers.
     pub trades: Trades,
+    /// The register of the harbour offices and of their contracts (`vehicles::harbours`).
+    /// Saved in `world.ron`.
+    pub harbours: shared::world::harbour::Harbours,
     /// The shots of the portal gun of this tick, by shooter, until they are sent.
     pub portal_shots: Vec<(PlayerId, PortalShot)>,
     /// The far shots of the portal gun flying (`portal_far`).

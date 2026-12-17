@@ -84,6 +84,9 @@ pub struct WorldData {
     /// The trains (`WorldMeta::trains`). The single-file formats had none.
     #[serde(default)]
     pub trains: Vec<SavedTrain>,
+    /// The harbour offices (`WorldMeta::harbours`). The single-file formats had none.
+    #[serde(default)]
+    pub harbours: shared::world::harbour::Harbours,
     /// The names of the pack kinds of mobs the world listed (`WorldMeta::mob_names`), kept so
     /// that the next save lists them still. The single-file formats had none.
     #[serde(skip)]
@@ -117,6 +120,7 @@ impl From<&WorldData> for WorldMeta {
             power_lines: world.power_lines.clone(),
             tracks: world.tracks.clone(),
             trains: world.trains.clone(),
+            harbours: world.harbours.clone(),
             mob_names: world.mob_names.clone(),
             orphaned_mobs: world.orphaned_mobs.clone(),
             manifest: world.manifest.clone(),
@@ -152,6 +156,7 @@ impl From<WorldMeta> for WorldData {
             power_lines: meta.power_lines,
             tracks: meta.tracks,
             trains: meta.trains,
+            harbours: meta.harbours,
             mob_names: meta.mob_names,
             orphaned_mobs: meta.orphaned_mobs,
             manifest: meta.manifest,

@@ -22,6 +22,7 @@ pub mod flow;
 pub mod format;
 pub mod furnaces;
 pub mod generation;
+pub mod harbours;
 pub mod heading;
 pub mod home;
 mod legacy;

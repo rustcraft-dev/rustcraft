@@ -41,19 +41,32 @@ impl ItemTag {
     pub const RawFish: Self = Self(3);
     /// The meats roasted.
     pub const RoastMeat: Self = Self(4);
+    /// The fish of the open sea a trawl takes (`vehicles::trawl`), the commonest first.
+    pub const SeaFish: Self = Self(5);
+    /// What fills a pot on the sea floor (`world::pots`), the commonest first.
+    pub const Shellfish: Self = Self(6);
 
     /// The families the engine names, by their numbers.
-    pub const ENGINE: [Self; 5] = [
+    pub const ENGINE: [Self; 7] = [
         Self::Planks,
         Self::Cobble,
         Self::Wool,
         Self::RawFish,
         Self::RoastMeat,
+        Self::SeaFish,
+        Self::Shellfish,
     ];
 
     /// The names in the files of the families of `ENGINE`, in its order: `#planks` in a recipe.
-    pub const ENGINE_NAMES: [&'static str; 5] =
-        ["planks", "cobble", "wool", "raw_fish", "roast_meat"];
+    pub const ENGINE_NAMES: [&'static str; 7] = [
+        "planks",
+        "cobble",
+        "wool",
+        "raw_fish",
+        "roast_meat",
+        "sea_fish",
+        "shellfish",
+    ];
 
     /// Its place in `Crafting::tags`.
     #[inline]

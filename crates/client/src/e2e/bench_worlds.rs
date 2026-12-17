@@ -300,20 +300,11 @@ fn the_boats_in_the_basin() {
     shot(&mut h, "basin-under-way", eye, middle);
 }
 
-/// Not a check: a motorboat on a sea dug beside the showground, deep and wide enough for the
-/// whole swell, driven round in fair weather then in a thunderstorm: its bow spray and the foam
-/// of its wake seen from beside and from above, the wake left lingering once it stops, and the
-/// boat rocking at rest in the storm.
-#[test]
-#[ignore = "review: UI_SNAPSHOTS=1 cargo test --release -p client --lib the_boats_make_way -- --ignored"]
-fn the_boats_make_way() {
-    use super::mobs::{look_at, right_click};
-    use crate::vehicles::VehicleMeshes;
+/// A sea dug east of the boats of the basin, as deep as the swell's open water, cleared above:
+/// the cell of the middle of its surface.
+fn open_sea(h: &mut Harness, boats: &[Boat]) -> IVec3 {
     use shared::vehicles::swell::water_top;
-    use shared::world::BlockId;
 
-    let (mut h, boats) = into_the_basin();
-    // the sea: east of the boats, as deep as the swell's open water, cleared above
     let (east, keel) = boats
         .iter()
         .fold((f32::MIN, Vec3::ZERO), |(east, _), boat| {
@@ -346,17 +337,28 @@ fn the_boats_make_way() {
         ));
     };
     fill(
-        &mut h,
+        h,
         centre - half + IVec3::Y,
         centre + half + IVec3::Y * 16,
         "air",
     );
-    fill(
-        &mut h,
-        centre - half - IVec3::Y * 11,
-        centre + half,
-        "water",
-    );
+    fill(h, centre - half - IVec3::Y * 11, centre + half, "water");
+    centre
+}
+
+/// Not a check: a motorboat on a sea dug beside the showground, deep and wide enough for the
+/// whole swell, driven round in fair weather then in a thunderstorm: its bow spray and the foam
+/// of its wake seen from beside and from above, the wake left lingering once it stops, and the
+/// boat rocking at rest in the storm.
+#[test]
+#[ignore = "review: UI_SNAPSHOTS=1 cargo test --release -p client --lib the_boats_make_way -- --ignored"]
+fn the_boats_make_way() {
+    use super::mobs::{look_at, right_click};
+    use crate::vehicles::VehicleMeshes;
+    use shared::world::BlockId;
+
+    let (mut h, boats) = into_the_basin();
+    let centre = open_sea(&mut h, &boats);
     let player = |w: &World| {
         let mut players = w
             .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
@@ -480,6 +482,253 @@ fn the_boats_make_way() {
         start.elapsed().as_secs() > 30
     });
     shots(&mut h, "storm");
+}
+
+/// Not a check: the trades of the sea on a sea dug beside the showground. A trawler spawned
+/// there, its lifeboat lowered and its net shot by a player's right clicks, seen from off its
+/// side, from astern and under the water; a crab pot dropped from the surface, its buoy and the
+/// pot on the floor; and the chest of a harbour office, once a second one opened far enough
+/// away, its contract crates in it and the tooltip of one.
+#[test]
+#[ignore = "review: UI_SNAPSHOTS=1 cargo test --release -p client --lib the_trades_of_the_sea -- --ignored"]
+fn the_trades_of_the_sea() {
+    use super::mobs::{look_at, right_click};
+    use crate::vehicles::VehicleMeshes;
+    use shared::players::inventory::CHEST_SLOT_START;
+    use shared::vehicles::{lifeboat, trawl, VehicleId};
+    use shared::world::{BlockData, BlockId};
+
+    let (mut h, boats) = into_the_basin();
+    let centre = open_sea(&mut h, &boats);
+    let player = |w: &World| {
+        let mut players = w
+            .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
+            .unwrap();
+        players.single(w).unwrap().clone()
+    };
+    if !player(h.world()).is_flying {
+        h.press(KeyCode::KeyF);
+    }
+    let stand = centre.as_vec3() + Vec3::new(0.5, 4.0, 12.0);
+    h.command(&format!("/tp {} {} {}", stand.x, stand.y, stand.z));
+    h.wait_until("at the sea", SERVER, |w| {
+        player(w).position.distance(stand) < 2.0
+    });
+    h.frames(120);
+    look_at(&mut h, stand + Vec3::new(0.0, -3.0, -10.0));
+    h.frames(5);
+    let drawn = |w: &World| -> Vec<VehicleId> {
+        let meshes = w.resource::<VehicleMeshes>();
+        let world = w.resource::<ClientWorldMap>();
+        let ids = world.blocks.vehicles().ids();
+        ids.filter(|id| meshes.root(*id).is_some()).collect()
+    };
+    let before = drawn(h.world());
+    h.command("/vehicle spawn trawler");
+    h.wait_until("the trawler drawn", SERVER, |w| {
+        drawn(w).len() > before.len()
+    });
+    let ship = *drawn(h.world())
+        .iter()
+        .find(|id| !before.contains(id))
+        .unwrap();
+    h.frames(240);
+    // the core of the module `id` of the trawler as the client has it, and where it is
+    let module = |w: &World, id: BlockId| -> (IVec3, BlockData, Vec3) {
+        let world = w.resource::<ClientWorldMap>();
+        let vehicle = world.blocks.vehicles().get(ship).expect("the trawler");
+        let (cell, block) = vehicle
+            .blocks()
+            .find(|(_, block)| block.id == id)
+            .expect("the module aboard");
+        (cell, block, vehicle.pose.to_world(cell.as_vec3() + 0.5))
+    };
+    let towards = |w: &World, local: Vec3| {
+        let world = w.resource::<ClientWorldMap>();
+        world
+            .blocks
+            .vehicles()
+            .get(ship)
+            .unwrap()
+            .pose
+            .dir_to_world(local)
+    };
+    // a module used by a right click from `off` it, in the trawler's frame, until `done`
+    let use_module =
+        |h: &mut Harness, id: BlockId, off: Vec3, done: &dyn Fn(&BlockData) -> bool| {
+            for attempt in 0.. {
+                assert!(attempt < 4, "{id:?} not used");
+                let (_, _, at) = module(h.world(), id);
+                let eye = at + towards(h.world(), off);
+                h.command(&format!("/tp {:.3} {:.3} {:.3}", eye.x, eye.y, eye.z));
+                h.frames(60);
+                look_at(h, at);
+                h.frames(3);
+                right_click(h);
+                h.frames(60);
+                if done(&module(h.world(), id).1) {
+                    break;
+                }
+            }
+        };
+
+    // the lifeboat lowered beside the ship, from the deck beside its chocks
+    let before = drawn(h.world());
+    use_module(
+        &mut h,
+        BlockId::Lifeboat,
+        Vec3::new(1.0, 0.0, 0.0),
+        &lifeboat::is_launched,
+    );
+    h.wait_until("the launch drawn", SERVER, |w| {
+        drawn(w).len() > before.len()
+    });
+    h.frames(60);
+
+    // the net shot from the gallows over the stern, from the deck ahead of them
+    use_module(
+        &mut h,
+        BlockId::TrawlWinch,
+        Vec3::new(0.0, 0.0, -2.5),
+        &trawl::is_set,
+    );
+
+    // a crab pot dropped from the surface, off the bow
+    h.command("/clear all");
+    h.command("/give crab_pot 4");
+    h.press(KeyCode::Digit1);
+    let water = centre.as_vec3() + Vec3::new(-20.5, 0.5, -20.5);
+    h.command(&format!(
+        "/tp {} {} {}",
+        water.x,
+        water.y + 2.0,
+        water.z + 2.5
+    ));
+    h.frames(60);
+    look_at(&mut h, water);
+    h.frames(3);
+    right_click(&mut h);
+    h.wait_until("the buoy", SERVER, |w| {
+        let world = w.resource::<ClientWorldMap>();
+        (-2..=2).any(|dy| {
+            let cell = water.floor().as_ivec3() + IVec3::Y * dy;
+            world
+                .blocks
+                .get_block(cell)
+                .is_some_and(|b| b.id == BlockId::PotBuoy)
+        })
+    });
+
+    // two harbour offices on stone landings a route apart, placed by the player
+    let route = shared::world::harbour::SHORTEST_ROUTE as i32 + 16;
+    let landing = |h: &mut Harness, at: IVec3| {
+        // there first, for its chunks
+        let eye = at.as_vec3() + Vec3::new(0.5, 1.0, 2.5);
+        h.command(&format!("/tp {} {} {}", eye.x, eye.y, eye.z));
+        h.wait_until("the landing's chunk", SERVER, |w| {
+            let world = w.resource::<ClientWorldMap>();
+            let chunk = shared::world::global_block_to_chunk_pos(&at);
+            world.blocks.chunk(chunk).is_some() && player(w).position.distance(eye) < 2.0
+        });
+        h.frames(60);
+        h.command(&format!(
+            "/fill {} {} {} {} {} {} stone solid cuboid",
+            at.x - 2,
+            at.y - 1,
+            at.z - 2,
+            at.x + 2,
+            at.y,
+            at.z + 2
+        ));
+        h.command(&format!(
+            "/fill {} {} {} {} {} {} air solid cuboid",
+            at.x - 2,
+            at.y + 1,
+            at.z - 2,
+            at.x + 2,
+            at.y + 6,
+            at.z + 2
+        ));
+        h.wait_until("the landing", SERVER, |w| {
+            let world = w.resource::<ClientWorldMap>();
+            world
+                .blocks
+                .get_block(at)
+                .is_some_and(|b| b.id == BlockId::Stone)
+        });
+        h.frames(30);
+    };
+    let place = |h: &mut Harness, at: IVec3| {
+        let office = at + IVec3::Y;
+        for attempt in 0.. {
+            assert!(attempt < 4, "no harbour office placed at {office}");
+            look_at(h, at.as_vec3() + Vec3::new(0.5, 1.0, 0.5));
+            h.frames(3);
+            right_click(h);
+            h.frames(30);
+            let world = h.world().resource::<ClientWorldMap>();
+            if world
+                .blocks
+                .get_block(office)
+                .is_some_and(|b| b.id == BlockId::TradePost)
+            {
+                break;
+            }
+        }
+    };
+    h.command("/clear all");
+    h.command("/give trade_post 2");
+    h.press(KeyCode::Digit1);
+    let home = centre + IVec3::new(30, 0, 30);
+    let far = home + IVec3::new(route, 0, 0);
+    landing(&mut h, far);
+    place(&mut h, far);
+    landing(&mut h, home);
+    place(&mut h, home);
+    // its chest opened empty-handed, once the office had a look at its register
+    h.press(KeyCode::Digit9);
+    h.frames(90);
+    look_at(&mut h, home.as_vec3() + Vec3::new(0.5, 1.5, 0.5));
+    h.frames(3);
+    right_click(&mut h);
+    h.frames(60);
+    h.snapshot("trades-harbour-chest");
+    let cell = h.center_of(&L::cell(CHEST_SLOT_START));
+    h.move_cursor(cell);
+    h.frames(30);
+    h.snapshot("trades-harbour-crate-tooltip");
+    h.press(KeyCode::Escape);
+    h.frames(30);
+
+    // the pictures, last: a shot leaves the player's camera without its controller
+    boat_shot(
+        &mut h,
+        "trades-harbour-office",
+        home.as_vec3() + Vec3::new(3.5, 2.5, 4.0),
+        home.as_vec3() + Vec3::new(0.5, 1.5, 0.5),
+    );
+    boat_shot(
+        &mut h,
+        "trades-pot-buoy",
+        water + Vec3::new(3.0, 2.0, 4.0),
+        water,
+    );
+    let floor = water - Vec3::Y * 11.0;
+    boat_shot(
+        &mut h,
+        "trades-pot-floor",
+        floor + Vec3::new(2.5, 2.5, 3.5),
+        floor,
+    );
+    let (_, _, chocks) = module(h.world(), BlockId::Lifeboat);
+    let eye = chocks + towards(h.world(), Vec3::new(-14.0, 7.0, 6.0));
+    boat_shot(&mut h, "trades-lifeboat-lowered", eye, chocks);
+    let (_, _, gallows) = module(h.world(), BlockId::TrawlWinch);
+    let eye = gallows + towards(h.world(), Vec3::new(9.0, 5.0, 10.0));
+    let aft = gallows + towards(h.world(), Vec3::new(0.0, -1.5, 3.0));
+    boat_shot(&mut h, "trades-trawl-shot", eye, aft);
+    let eye = gallows + towards(h.world(), Vec3::new(7.0, -3.5, 6.0));
+    boat_shot(&mut h, "trades-trawl-underwater", eye, aft);
 }
 
 /// Not a check: the great ships of the basin at work on the client's copies: the ferry's stern

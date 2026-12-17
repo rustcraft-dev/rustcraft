@@ -72,6 +72,15 @@ Un port se construit en [[QuayStone|pierre de quai]], bordée de [[QuayEdge|bord
 
 L’exposition des véhicules a un port le long de son bassin : un quai où des bateaux sont amarrés, une bouée, un phare à son bout et une cale de lancement avec son portique.
 
+## Les métiers de la mer
+
+La mer fait aussi vivre :
+
+- Un [[TrawlWinch|portique de chalut]] à la poupe, tourné vers l’avant : utilise-le la main vide pour filer le chalut, et encore pour le virer. Tant que le chalut traîne derrière et que le bateau fait route en pleine mer, sur 6 blocs d’eau au moins, des poissons de mer (cabillauds, maquereaux) arrivent dans les coffres et les cales du bord : d’autant plus qu’il chalute vite et que l’eau est profonde. Il ne prend rien à l’arrêt, dans les mares et les rivières, ni sur les hauts-fonds. Le `trawler` en porte un.
+- Un [[CrabPot|casier à crabes]] utilisé sur l’eau coule jusqu’au fond, et une bouée le signale. Sous 3 blocs d’eau au moins, il se remplit lentement de crabes et de homards ; utilise la bouée pour le relever, et le casier reste au fond, appâté de nouveau. Poissons de mer, crabes et homards se cuisent au four.
+- Une [[TradePost|capitainerie]] est un coffre qui propose des contrats de livraison : chaque jour, il se remplit de [[CargoCrate|caisses de fret]] à livrer à d’autres capitaineries à 256 blocs au moins, les mêmes pour tous. Mets-les dans la capitainerie à laquelle elles sont destinées (l’infobulle de la caisse dit laquelle) : elle paie en pièces, d’autant plus que la route est longue. Une route demande deux capitaineries, posées par des joueurs.
+- Un [[Lifeboat|canot de sauvetage]] utilisé la main vide est mis à l’eau à côté de son navire et devient une embarcation à part entière, avec un hors-bord et un poste de pilotage : mène-le à terre ou vers un autre navire, ramène-le le long du bord, et utilise ses chantiers vides pour le hisser à bord.
+
 ## Piloter
 
 Assieds-toi à la barre avec le bouton droit, et quitte-la avec **Quitter les commandes** (F).

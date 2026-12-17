@@ -1,6 +1,7 @@
 //! What the plants and some blocks do on their random ticks: crops and berries ripen, the rain
-//! fills the cisterns and puts the campfires out. Saplings grow too, with `SAPLING_ODDS`, but
-//! the tree they become is the server's generator's, so the server grows it.
+//! fills the cisterns and puts the campfires out, the pots of the sea floor fill (`pots`).
+//! Saplings grow too, with `SAPLING_ODDS`, but the tree they become is the server's generator's,
+//! so the server grows it.
 
 use bevy::math::IVec3;
 use rand::Rng;
@@ -114,6 +115,16 @@ pub fn growth_tick(
         BlockId::BerryBush if rng.gen_ratio(1, BERRY_ODDS) => Some(BlockId::RipeBerryBush),
         BlockId::RainCistern if rained_on(world, pos, context) => Some(BlockId::FullRainCistern),
         BlockId::Campfire if rained_on(world, pos, context) => Some(BlockId::UnlitCampfire),
+        // a pot keeps its catch in its `level`
+        BlockId::CrabPot => {
+            return super::pots::fill_tick(world, pos, block, rng)
+                .map(|filled| BlockChange {
+                    pos,
+                    block: Some(filled),
+                })
+                .into_iter()
+                .collect();
+        }
         _ => None,
     };
     turned

@@ -153,10 +153,16 @@ pub fn interact_on_grid(
         player.position = world_position;
         return Some(BlockInteractions::default());
     }
-    // One on a deck crane lifts the cargo ashore into the hold, sneaking the other way, and one
-    // on a stern ramp lowers or raises it, once a press: the server works them (`ShipUse`)
-    let ship_module =
-        module.filter(|(_, core)| matches!(core.id, BlockId::DeckCrane | BlockId::SternRamp));
+    // One on a deck crane lifts the cargo ashore into the hold, sneaking the other way, one on a
+    // stern ramp lowers or raises it, one on a trawl sets or hauls its net, and one on a lifeboat
+    // lowers it or takes its launch back, once a press: the server works them (`ShipUse`). A
+    // lifeboat used with a dye is painted
+    let dyed = held_item(player, action).and_then(Livery::of_dye).is_some();
+    let ship_module = module.filter(|(_, core)| match core.id {
+        BlockId::DeckCrane | BlockId::SternRamp | BlockId::TrawlWinch => true,
+        BlockId::Lifeboat => !dyed,
+        _ => false,
+    });
     if let Some((at, core)) = ship_module.filter(|_| {
         action.is_pressed(NetworkAction::RightClick)
             && !holds_what_places(player, action)
@@ -357,6 +363,12 @@ pub fn interact_on_grid(
     for broken in &mut interactions.broken {
         if let Some((_, core)) = module.filter(|_| modules::is_filling(broken.block)) {
             broken.block = core.id;
+        }
+        // the empty chocks of a lifeboat lowered give nothing: its launch is the lifeboat
+        if module.is_some_and(|(_, core)| super::lifeboat::is_launched(&core))
+            && broken.block == BlockId::Lifeboat
+        {
+            broken.block = BlockId::ModuleFrame;
         }
     }
     let to_world_cell = |cell: IVec3| {
