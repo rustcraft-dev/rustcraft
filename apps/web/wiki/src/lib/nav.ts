@@ -116,7 +116,8 @@ export const NAV_ORDER: NavGroupDecl[] = [
 			{ href: '/guides/trains', home: true, icon: 'Minecart', blurb: 'Tracks, cars and trains.' },
 			{ href: '/guides/weightlessness', icon: 'Jetpack', blurb: 'Drifting, the jetpack and the magnetic boots.' },
 			{ href: '/guides/space', home: true, icon: 'MagneticBoots', blurb: 'Space above the world, the Pâle and the asteroids.' },
-			{ href: '/guides/living-in-space', home: true, icon: 'SpaceHelmet', blurb: 'The air, the space suit, sealed rooms and rockets.' }
+			{ href: '/guides/living-in-space', home: true, icon: 'SpaceHelmet', blurb: 'The air, the space suit, sealed rooms and rockets.' },
+			{ href: '/guides/orbital-stations', home: true, icon: 'Compass', blurb: 'Found a station and put it on an orbit around the Earth.' }
 		]
 	},
 	{
