@@ -46,6 +46,7 @@ mod inventory;
 mod item_browser;
 mod journal;
 mod lair;
+mod languages;
 mod layout;
 mod locator;
 mod main_menu;
