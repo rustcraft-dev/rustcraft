@@ -449,6 +449,29 @@ impl Config {
         Some(id)
     }
 
+    /// The installation of the older version `version`: the one fixed on it, else a new one
+    /// named after it, in its own folder: an older version never shares its worlds or settings.
+    pub fn older_installation(&mut self, version: &str) -> String {
+        let wanted = Track::Fixed(version.to_string());
+        if let Some(existing) = self.installations.iter().find(|i| i.track == wanted) {
+            return existing.id.clone();
+        }
+        let name = crate::index::version_label(version);
+        let id = self.new_id(&name);
+        self.installations.push(Installation {
+            id: id.clone(),
+            name,
+            icon: Some(BlockIcon::Stone),
+            track: wanted,
+            worlds: Worlds::Own,
+            last_played: None,
+            last_version: Some(version.to_string()),
+            args: String::new(),
+            world_policy: WorldPolicy::Ask,
+        });
+        id
+    }
+
     /// The installations of nightlies not played for two weeks, `now` being the time: what the
     /// Installations tab offers to remove. Never a shortcut, one never played (made on
     /// purpose), nor one whose own folder others play in.
@@ -567,7 +590,7 @@ impl Config {
                 .clone();
             shortcut.id = id;
             let at = match channel {
-                Channel::Stable => 0,
+                Channel::Stable | Channel::Older => 0,
                 Channel::Nightly => 1.min(self.installations.len()),
             };
             self.installations.insert(at, shortcut);
@@ -630,7 +653,7 @@ pub const STALE_NIGHTLY: u64 = 14 * 86_400;
 
 fn shortcut_track(channel: Channel) -> Track {
     match channel {
-        Channel::Stable => Track::Stable,
+        Channel::Stable | Channel::Older => Track::Stable,
         Channel::Nightly => Track::Nightly,
     }
 }
@@ -638,7 +661,7 @@ fn shortcut_track(channel: Channel) -> Track {
 /// The id of the shortcut of `channel` in a new configuration.
 fn shortcut_id(channel: Channel) -> &'static str {
     match channel {
-        Channel::Stable => "stable",
+        Channel::Stable | Channel::Older => "stable",
         Channel::Nightly => "nightly",
     }
 }
@@ -647,7 +670,7 @@ fn shortcut_id(channel: Channel) -> &'static str {
 /// renamed: each load gives it this name.
 fn shortcut_name(channel: Channel) -> &'static str {
     match channel {
-        Channel::Stable => "Latest stable",
+        Channel::Stable | Channel::Older => "Latest stable",
         Channel::Nightly => "Latest nightly",
     }
 }
@@ -656,7 +679,7 @@ fn shortcut_name(channel: Channel) -> &'static str {
 /// alone, as launchers up to 0.17 named it. Not a name the player chose.
 fn is_shortcut_name(channel: Channel, name: &str) -> bool {
     let old = match channel {
-        Channel::Stable => "Stable",
+        Channel::Stable | Channel::Older => "Stable",
         Channel::Nightly => "Nightly",
     };
     name == shortcut_name(channel) || name == old
@@ -1135,5 +1158,28 @@ mod tests {
         let mut offline = nightly.clone();
         offline.last_version = Some("0.27.0-nightly.20261201".into());
         assert_eq!(resolve(&offline, None).unwrap(), "0.27.0-nightly.20261201");
+    }
+
+    #[test]
+    fn an_older_version_gets_one_installation_of_its_own_folder() {
+        let mut config = Config::default();
+        let id = config.older_installation("0.7.0");
+        let installation = config.get(&id).unwrap().clone();
+        assert_eq!(installation.worlds, Worlds::Own);
+        assert_eq!(installation.track, Track::Fixed("0.7.0".into()));
+        assert!(!installation.is_shortcut());
+        // Asked again, the same one; another version, another one
+        assert_eq!(config.older_installation("0.7.0"), id);
+        let other = config.older_installation("0.8.0");
+        assert_ne!(other, id);
+        let layout = crate::paths::Layout::new(std::path::Path::new("/l"));
+        assert_ne!(
+            config.game_folder(&layout, config.get(&other).unwrap()),
+            config.game_folder(&layout, &installation)
+        );
+        assert_ne!(
+            config.game_folder(&layout, &installation),
+            config.game_folder(&layout, config.get("stable").unwrap())
+        );
     }
 }

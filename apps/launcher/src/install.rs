@@ -158,7 +158,12 @@ pub fn size_of(path: &Path) -> u64 {
 
 /// The index's entry of an installed version.
 pub fn build_of(layout: &Layout, version: &str) -> Option<Build> {
-    let text = fs::read_to_string(layout.version(version).join(BUILD)).ok()?;
+    build_in(&layout.version(version))
+}
+
+/// The index's entry kept in the folder of an installed version.
+pub fn build_in(folder: &Path) -> Option<Build> {
+    let text = fs::read_to_string(folder.join(BUILD)).ok()?;
     serde_json::from_str(&text).ok()
 }
 
@@ -180,6 +185,11 @@ fn takes_flag(folder: &Path, flag: &str, remembered: &str) -> bool {
     let remembered = folder.join(remembered);
     if let Ok(text) = fs::read_to_string(&remembered) {
         return text.trim() == "yes";
+    }
+    // An older version may know no `--help` and open its window instead: it takes none of the
+    // flags of today's game
+    if build_in(folder).is_some_and(|b| b.launch.is_some()) {
+        return false;
     }
     let Ok(mut child) = std::process::Command::new(crate::paths::game_binary(folder))
         .arg("--help")
@@ -765,6 +775,7 @@ pub(crate) mod tests {
             page_url: None,
             files,
             forge: None,
+            launch: None,
         }
     }
 

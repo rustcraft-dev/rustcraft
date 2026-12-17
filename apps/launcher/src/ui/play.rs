@@ -321,6 +321,9 @@ fn installation_server(app: &App) -> crate::official::Server {
 /// How busy the server of the selected installation is, in the top right corner of the
 /// picture: once its hub answered, never a guess.
 fn network_chip(app: &App, ui: &mut Ui, hero: Rect) {
+    if app.is_older_installation(&app.selected()) {
+        return;
+    }
     let Some(network) = app
         .status_of(&app.selected())
         .and_then(|o| o.network.as_ref())
@@ -418,7 +421,21 @@ fn teaser_text(app: &mut App, ui: &mut Ui, installation: &Installation) {
     let version = app.version_of(&installation.id);
     let build = version.as_deref().and_then(|v| app.build(v));
     ui.spacing_mut().item_spacing.y = 6.0;
-    if installation.server() == crate::official::Server::Test {
+    if app.runs_older(installation) {
+        let text = super::older::banner(t, version.as_deref().unwrap_or_default());
+        egui::Frame::new()
+            .fill(theme::alpha(c::WARN_BG, 0.9))
+            .stroke(egui::Stroke::new(2.0, c::WARN_DOT))
+            .inner_margin(egui::Margin::symmetric(12, 8))
+            .show(ui, |ui| {
+                ui.add(
+                    egui::Label::new(RichText::new(text).color(c::WARN).size(13.0))
+                        .wrap()
+                        .halign(egui::Align::Min),
+                );
+            });
+        ui.add_space(4.0);
+    } else if installation.server() == crate::official::Server::Test {
         ui.add(
             egui::Label::new(RichText::new(t.nightly_on_test).color(c::FG_2).size(13.0))
                 .wrap()
@@ -478,12 +495,18 @@ fn teaser_text(app: &mut App, ui: &mut Ui, installation: &Installation) {
     );
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        let (label, tone) = if installation.is_nightly() {
+        let older = app.runs_older(installation);
+        let (label, tone) = if older {
+            (t.channel_older, Tone::Accent)
+        } else if installation.is_nightly() {
             (t.channel_nightly, Tone::Mode)
         } else {
             (t.channel_stable, Tone::Ok)
         };
         widgets::pill(ui, label, tone);
+        if older {
+            widgets::pill(ui, t.solo, Tone::Accent);
+        }
         if let Some(build) = &build {
             ui.label(RichText::new(build.day()).color(c::FG_2).size(13.0));
         }

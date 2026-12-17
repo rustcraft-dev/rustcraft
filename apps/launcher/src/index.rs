@@ -67,6 +67,74 @@ pub struct LauncherEntry {
 pub enum Channel {
     Stable,
     Nightly,
+    /// The older versions of the game (`v1/channels/older.json`): played alone, each in its own
+    /// folder.
+    Older,
+}
+
+/// How an older version starts, from the `launch` block of its release manifest
+/// (`docs/reference/forge.md`): its binary, how it is told its folders, and whether it runs.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub struct Launch {
+    /// The binary, relative to the version's folder, without `.exe`: `bin/minecraft-rust`.
+    pub binary: String,
+    /// `cwd`: the game runs in its game folder and takes no flag; else the flag that names the
+    /// game folder (`--game-folder-path`).
+    #[serde(default = "Launch::cwd")]
+    pub game_folder: String,
+    /// The flag that names the data folder, when the version takes one.
+    #[serde(default)]
+    pub assets_folder: Option<String>,
+    #[serde(default = "Launch::yes")]
+    pub solo_only: bool,
+    #[serde(default)]
+    pub state: LaunchState,
+    /// Why it does not run, in English, when it does not.
+    #[serde(default)]
+    pub reason: Option<String>,
+    /// The patches it was built with, to make it build or start again.
+    #[serde(default)]
+    pub patches: Vec<String>,
+}
+
+impl Launch {
+    fn cwd() -> String {
+        "cwd".into()
+    }
+    fn yes() -> bool {
+        true
+    }
+    /// Whether the game folder is the directory it runs in rather than a flag.
+    pub fn in_cwd(&self) -> bool {
+        !self.game_folder.starts_with("--")
+    }
+    /// The binary in `install`, `None` when its path leaves the folder.
+    pub fn binary_in(&self, install: &Path) -> Option<std::path::PathBuf> {
+        let mut relative = std::path::PathBuf::new();
+        for part in self.binary.split(['/', '\\']) {
+            match part {
+                "" | "." => {}
+                ".." => return None,
+                part if part.contains(':') => return None,
+                part => relative.push(part),
+            }
+        }
+        if relative.as_os_str().is_empty() {
+            return None;
+        }
+        if cfg!(windows) && relative.extension().is_none_or(|e| e != "exe") {
+            relative.set_extension("exe");
+        }
+        Some(install.join(relative))
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum LaunchState {
+    #[default]
+    Ok,
+    Unavailable,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -105,6 +173,9 @@ pub struct Build {
     /// build of GitHub's index, installed from its archive.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub forge: Option<String>,
+    /// How an older version starts; none for a build that starts as today's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch: Option<Launch>,
 }
 
 impl Build {
@@ -151,10 +222,38 @@ impl Index {
     }
 
     /// The newest build whose protocol hash is `hash`: the one that can join a server of it.
+    /// Never an older version: they play alone.
     pub fn speaking(&self, hash: u64) -> Option<&Build> {
         self.versions.iter().find(|b| {
-            b.file().is_some() && b.protocol.as_ref().and_then(Protocol::hash_value) == Some(hash)
+            b.file().is_some()
+                && !self.is_older(b)
+                && b.protocol.as_ref().and_then(Protocol::hash_value) == Some(hash)
         })
+    }
+
+    /// Whether `build` is an older version of the game: one of the older channel, or a stable
+    /// before the newest one.
+    pub fn is_older(&self, build: &Build) -> bool {
+        match build.channel {
+            Channel::Older => true,
+            Channel::Nightly => false,
+            Channel::Stable => self
+                .versions
+                .iter()
+                .find(|b| b.channel == Channel::Stable)
+                .is_some_and(|newest| newest.version != build.version),
+        }
+    }
+
+    /// The older versions, newest first: the stables before the newest one, then the older
+    /// channel, each version once.
+    pub fn older(&self) -> Vec<&Build> {
+        let mut seen = std::collections::HashSet::new();
+        self.versions
+            .iter()
+            .filter(|b| self.is_older(b))
+            .filter(|b| seen.insert(version_label(&b.version)))
+            .collect()
     }
 }
 

@@ -29,6 +29,7 @@ fn channel_pill(app: &App, ui: &mut Ui, channel: Channel) {
     match channel {
         Channel::Stable => widgets::pill(ui, app.t.channel_stable, Tone::Ok),
         Channel::Nightly => widgets::pill(ui, app.t.channel_nightly, Tone::Mode),
+        Channel::Older => widgets::pill(ui, app.t.channel_older, Tone::Accent),
     };
 }
 
@@ -157,7 +158,9 @@ fn with_notes(app: &App) -> Vec<Build> {
 fn title_of(app: &App, build: &Build) -> String {
     match build.channel {
         Channel::Nightly => fill(app.t.news_of_nightly, &[&build.day()]),
-        Channel::Stable => fill(app.t.news_of_version, &[&version_label(&build.version)]),
+        Channel::Stable | Channel::Older => {
+            fill(app.t.news_of_version, &[&version_label(&build.version)])
+        }
     }
 }
 
@@ -245,6 +248,16 @@ fn toolbar(app: &mut App, ui: &mut Ui) {
         {
             app.notes_stable = !app.notes_stable;
         }
+        if ui
+            .add(
+                Button::new(t.filter_older)
+                    .small()
+                    .selected(app.notes_older),
+            )
+            .clicked()
+        {
+            app.notes_older = !app.notes_older;
+        }
         if app.config.settings.show_nightly
             && ui
                 .add(
@@ -271,7 +284,8 @@ fn shown(app: &mut App, ctx: &egui::Context, builds: &[Build]) -> (Vec<Build>, b
     let mut out = Vec::new();
     for build in builds {
         let channel = match build.channel {
-            Channel::Stable => app.notes_stable,
+            _ if app.is_older_version(&build.version) => app.notes_older,
+            Channel::Stable | Channel::Older => app.notes_stable,
             Channel::Nightly => app.notes_nightly,
         };
         if !channel {
@@ -430,6 +444,17 @@ fn installed_state(app: &mut App, ui: &mut Ui, build: &Build) {
             t.downloading_version,
             &[&version_label(&build.version), &percent],
         )));
+        return;
+    }
+    if app.is_older_version(&build.version) {
+        widgets::pill(ui, t.solo, Tone::Accent);
+        if build.file().is_some()
+            && ui
+                .add(Button::primary(fill(t.play_older, &[&version_label(&build.version)])).small())
+                .clicked()
+        {
+            app.play_older(&ctx, &build.version);
+        }
         return;
     }
     if app.installed.contains(&build.version) {

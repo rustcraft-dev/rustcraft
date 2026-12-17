@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "kind": "release",
+  "version": "0.8.0",
+  "channel": "older",
+  "notes": "Updated project build system.",
+  "platforms": {
+    "linux-x86_64": {
+      "archive": {
+        "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+        "size": 1002,
+        "encoding": "identity",
+        "stored_size": 1002,
+        "name": "rustcraft-0.8.0-linux-x86_64.tar.gz"
+      }
+    },
+    "windows-x86_64": {
+      "archive": {
+        "sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+        "size": 1002,
+        "encoding": "identity",
+        "stored_size": 1002,
+        "name": "rustcraft-0.8.0-windows-x86_64.zip"
+      }
+    }
+  },
+  "launch": {
+    "binary": "bin/rustcraft",
+    "game_folder": "--game-folder-path",
+    "assets_folder": null,
+    "solo_only": true,
+    "state": "ok",
+    "reason": null,
+    "patches": []
+  }
+}

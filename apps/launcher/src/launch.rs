@@ -12,7 +12,10 @@ use std::{
 
 use uuid::Uuid;
 
-use crate::paths::{self, Layout};
+use crate::{
+    index::Launch,
+    paths::{self, Layout},
+};
 
 /// The files of the game folder every installation shares when the setting is on: account,
 /// keys, video, sound, skin, telemetry's consent and the list of servers. Worlds stay apart.
@@ -53,6 +56,12 @@ pub struct Plan {
     pub program: PathBuf,
     pub args: Vec<OsString>,
     pub env_removed: Vec<OsString>,
+    /// The directory it runs in: the version's folder, or the game folder for an older version
+    /// that keeps its files in the directory it runs in.
+    pub current_dir: PathBuf,
+    /// The folders of the version (`data/`...) that such a version looks for in the directory
+    /// it runs in: linked (else copied) into the game folder before it starts.
+    pub beside: Vec<PathBuf>,
 }
 
 /// A variable that would send the game to the wrong folder for its data. Bevy reads the base of
@@ -69,7 +78,8 @@ fn leaks_into_the_game(name: &OsStr) -> bool {
 }
 
 /// The plan of `bin/rustcraft --game-folder-path <game folder> [--assets-folder-path
-/// <install>/data] args... extra...`, `env` being the launcher's variables.
+/// <install>/data] args... extra...`, `env` being the launcher's variables; for an older
+/// version, what the `launch` block of its build (kept in its folder) says.
 pub fn plan(
     install: &Path,
     game_folder: &Path,
@@ -77,12 +87,48 @@ pub fn plan(
     extra: &[String],
     env: impl IntoIterator<Item = OsString>,
 ) -> Plan {
-    let mut all: Vec<OsString> = vec!["--game-folder-path".into(), game_folder.into()];
+    let launch = crate::install::build_in(install).and_then(|b| b.launch);
+    plan_with(launch.as_ref(), install, game_folder, args, extra, env)
+}
+
+/// [`plan`] with the `launch` block of the version, the adapter of each era: the binary's
+/// name, and how the game folder and the data are given (a flag, or the directory it runs in).
+pub fn plan_with(
+    launch: Option<&Launch>,
+    install: &Path,
+    game_folder: &Path,
+    args: &str,
+    extra: &[String],
+    env: impl IntoIterator<Item = OsString>,
+) -> Plan {
     let data = install.join("data");
+    let mut all: Vec<OsString> = Vec::new();
+    let mut current_dir = install.to_path_buf();
+    let mut beside = Vec::new();
+    let (folder_flag, data_flag) = match launch {
+        None => (Some("--game-folder-path"), Some("--assets-folder-path")),
+        Some(launch) => (
+            (!launch.in_cwd()).then_some(launch.game_folder.as_str()),
+            launch
+                .assets_folder
+                .as_deref()
+                .filter(|flag| flag.starts_with("--")),
+        ),
+    };
+    match folder_flag {
+        Some(flag) => {
+            all.push(flag.into());
+            all.push(game_folder.into());
+        }
+        None => {
+            current_dir = game_folder.to_path_buf();
+            beside = folders_beside_bin(install);
+        }
+    }
     // Said explicitly, so that the game finds its data whatever its environment; a player's own
     // `--assets-folder-path` in the arguments comes after and wins
-    if data.is_dir() {
-        all.push("--assets-folder-path".into());
+    if let Some(flag) = data_flag.filter(|_| data.is_dir()) {
+        all.push(flag.into());
         all.push(data.into());
     }
     all.extend(args.split_whitespace().map(OsString::from));
@@ -93,10 +139,69 @@ pub fn plan(
         .collect();
     env_removed.sort();
     Plan {
-        program: paths::game_binary(install),
+        program: launch
+            .and_then(|launch| launch.binary_in(install))
+            .unwrap_or_else(|| paths::game_binary(install)),
         args: all,
         env_removed,
+        current_dir,
+        beside,
     }
+}
+
+/// The folders of a version beside its `bin/`: its data, which an older version run in its game
+/// folder looks for there.
+fn folders_beside_bin(install: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(install) else {
+        return Vec::new();
+    };
+    let mut folders: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n != "bin" && !n.starts_with('.'))
+        })
+        .collect();
+    folders.sort();
+    folders
+}
+
+/// Puts `folder` of a version into `game_folder` under its name: a link, else a copy, never
+/// over something of the player's. A link or copy of before is left as it is.
+fn place_beside(folder: &Path, game_folder: &Path) -> io::Result<()> {
+    let Some(name) = folder.file_name() else {
+        return Ok(());
+    };
+    let target = game_folder.join(name);
+    if target.symlink_metadata().is_ok() {
+        return Ok(());
+    }
+    #[cfg(unix)]
+    if std::os::unix::fs::symlink(folder, &target).is_ok() {
+        return Ok(());
+    }
+    #[cfg(windows)]
+    if std::os::windows::fs::symlink_dir(folder, &target).is_ok() {
+        return Ok(());
+    }
+    copy_tree(folder, &target)
+}
+
+fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.is_dir() {
+            copy_tree(&path, &to.join(entry.file_name()))?;
+        } else {
+            fs::copy(&path, to.join(entry.file_name()))?;
+        }
+    }
+    Ok(())
 }
 
 /// Starts the build in `install` on `game_folder` (see [`plan`]), its output in a log of
@@ -123,6 +228,9 @@ pub fn launch(
         extra,
         std::env::vars_os().map(|(name, _)| name),
     );
+    for folder in &plan.beside {
+        place_beside(folder, game_folder)?;
+    }
     let mut command = Command::new(&plan.program);
     command.args(&plan.args);
     for name in &plan.env_removed {
@@ -131,7 +239,7 @@ pub fn launch(
     let run = Uuid::new_v4();
     command.env(rc_telemetry::run::RUN_VARIABLE, run.to_string());
     let mut child = command
-        .current_dir(install)
+        .current_dir(&plan.current_dir)
         .stdin(Stdio::null())
         .stdout(output.try_clone()?)
         .stderr(output)
@@ -453,5 +561,127 @@ mod tests {
         assert_eq!(exit.code, Some(3));
         let last = tail(&exit.log, 1);
         assert_eq!(last, [format!("folder {} then --touch", folder.display())]);
+    }
+
+    /// The `launch` block of the fixture of `version` (`tests/fixtures/older/releases/`).
+    fn fixture_launch(version: &str) -> Launch {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/older/releases")
+            .join(format!("{version}.json"));
+        let release: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        serde_json::from_value(release["launch"].clone()).unwrap()
+    }
+
+    fn flag_value(plan: &Plan, flag: &str) -> Option<OsString> {
+        let at = plan.args.iter().position(|a| a == flag)?;
+        plan.args.get(at + 1).cloned()
+    }
+
+    #[test]
+    fn each_era_of_the_game_is_told_its_folders_its_own_way() {
+        let dir = tempfile::tempdir().unwrap();
+        let (install, folder) = (dir.path().join("versions/x"), dir.path().join("game"));
+        fs::create_dir_all(install.join("bin")).unwrap();
+        fs::create_dir_all(install.join("data")).unwrap();
+
+        // Today's game, and a version that takes both flags: the folder and the data by flag
+        let today = plan_with(None, &install, &folder, "", &[], []);
+        let flags = plan_with(
+            Some(&fixture_launch("0.28.0")),
+            &install,
+            &folder,
+            "",
+            &[],
+            [],
+        );
+        for plan in [&today, &flags] {
+            assert_eq!(
+                flag_value(plan, "--game-folder-path"),
+                Some(folder.clone().into())
+            );
+            assert_eq!(
+                flag_value(plan, "--assets-folder-path"),
+                Some(install.join("data").into())
+            );
+            assert_eq!(plan.current_dir, install);
+            assert!(plan.beside.is_empty());
+        }
+
+        // A version that knew the folder's flag only is not given the data's
+        let folder_only = plan_with(
+            Some(&fixture_launch("0.8.0")),
+            &install,
+            &folder,
+            "",
+            &[],
+            [],
+        );
+        assert_eq!(
+            flag_value(&folder_only, "--game-folder-path"),
+            Some(folder.clone().into())
+        );
+        assert!(!folder_only.args.contains(&"--assets-folder-path".into()));
+
+        // One that keeps its files where it runs: run in the game folder, told nothing, its
+        // data beside it, its binary of then
+        let launch = fixture_launch("0.7.0");
+        let cwd = plan_with(Some(&launch), &install, &folder, "--x", &[], []);
+        assert_eq!(cwd.current_dir, folder);
+        assert!(!cwd.args.contains(&"--game-folder-path".into()));
+        assert!(!cwd.args.contains(&"--assets-folder-path".into()));
+        assert!(cwd.args.contains(&"--x".into()));
+        assert_eq!(cwd.beside, [install.join("data")]);
+        assert_eq!(Some(cwd.program), launch.binary_in(&install));
+    }
+
+    #[test]
+    fn the_binary_of_an_older_version_never_leaves_its_folder() {
+        let install = Path::new("/versions/x");
+        let launch = |binary: &str| Launch {
+            binary: binary.into(),
+            ..fixture_launch("0.7.0")
+        };
+        assert!(launch("bin/minecraft-rust")
+            .binary_in(install)
+            .is_some_and(|p| p.starts_with(install)));
+        for escaping in ["../../bin/sh", "", "C:/Windows/x"] {
+            assert_eq!(launch(escaping).binary_in(install), None, "{escaping}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_version_run_in_its_game_folder_finds_its_data_there_and_the_players_files_stay() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let install = dir.path().join("versions/0.7.0");
+        fs::create_dir_all(install.join("bin")).unwrap();
+        fs::create_dir_all(install.join("data")).unwrap();
+        fs::write(install.join("data/blocks.txt"), "stone").unwrap();
+        let binary = install.join("bin/minecraft-rust");
+        fs::write(&binary, "#!/bin/sh\npwd\ncat data/blocks.txt\n").unwrap();
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
+        let build = serde_json::json!({
+            "version": "0.7.0", "channel": "older", "launch": fixture_launch("0.7.0"),
+        });
+        fs::write(install.join("build.json"), build.to_string()).unwrap();
+        let layout = Layout::new(dir.path());
+        let folder = dir.path().join("profiles/v0.7");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("world_save.ron"), "mine").unwrap();
+
+        let running = launch(&layout, &install, &folder, "v0.7", "", &[]).unwrap();
+        let exit = running.finished.recv().unwrap();
+        assert!(exit.success);
+        let lines = tail(&exit.log, 2);
+        assert_eq!(
+            Path::new(&lines[0]).canonicalize().unwrap(),
+            folder.canonicalize().unwrap()
+        );
+        assert_eq!(lines[1], "stone");
+        assert_eq!(
+            fs::read_to_string(folder.join("world_save.ron")).unwrap(),
+            "mine"
+        );
     }
 }

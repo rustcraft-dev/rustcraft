@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "kind": "release",
+  "version": "0.7.0",
+  "channel": "older",
+  "notes": "Added biomes with 6 types.",
+  "platforms": {
+    "linux-x86_64": {
+      "archive": {
+        "sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+        "size": 1003,
+        "encoding": "identity",
+        "stored_size": 1003,
+        "name": "rustcraft-0.7.0-linux-x86_64.tar.gz"
+      }
+    },
+    "windows-x86_64": {
+      "archive": {
+        "sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+        "size": 1003,
+        "encoding": "identity",
+        "stored_size": 1003,
+        "name": "rustcraft-0.7.0-windows-x86_64.zip"
+      }
+    }
+  },
+  "launch": {
+    "binary": "bin/minecraft-rust",
+    "game_folder": "cwd",
+    "assets_folder": null,
+    "solo_only": true,
+    "state": "ok",
+    "reason": null,
+    "patches": [
+      "0001-fix-build.patch"
+    ]
+  }
+}

@@ -202,6 +202,9 @@ pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
             ));
         }
     }
+    if app.older_open {
+        return super::older::page(app, ui, rect);
+    }
     let inner = Rect::from_min_max(
         pos2(rect.left() + GUTTER, rect.top() + 20.0),
         pos2(rect.right() - GUTTER, rect.bottom() - 16.0),
@@ -209,14 +212,22 @@ pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
     ui.scope_builder(UiBuilder::new().max_rect(inner), |ui| {
         toolbar(app, ui);
         ui.add_space(14.0);
+        // The older versions have a check of their own: the stable one is for the others
         let list = visible(
             &app.config.installations,
             &app.search,
             app.config.sort,
-            app.list_stable,
+            true,
             app.list_nightly,
         )
         .into_iter()
+        .filter(|i| {
+            if app.runs_older(i) {
+                app.list_older
+            } else {
+                i.is_nightly() || app.list_stable
+            }
+        })
         .cloned()
         .collect::<Vec<_>>();
         let shortcut_list = shortcuts(
@@ -247,10 +258,18 @@ pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
-                    if !shortcut_list.is_empty() {
+                    if !shortcut_list.is_empty() || app.list_older {
                         section(ui, t.section_shortcuts, |_| {});
                         for (n, shortcut) in shortcut_list.iter().enumerate() {
-                            row(app, ui, shortcut, n + 1 < shortcut_list.len());
+                            row(
+                                app,
+                                ui,
+                                shortcut,
+                                n + 1 < shortcut_list.len() || app.list_older,
+                            );
+                        }
+                        if app.list_older {
+                            super::older::shortcut(app, ui);
                         }
                     }
                     section(ui, t.section_installations, |ui| {
@@ -423,6 +442,7 @@ fn order_and_channels(app: &mut App, ui: &mut Ui) {
     ui.add_space(8.0);
     widgets::check(ui, &mut app.list_stable, t.channel_stable);
     widgets::check(ui, &mut app.list_nightly, t.channel_nightly);
+    widgets::check(ui, &mut app.list_older, t.older_versions);
 }
 
 /// The line under an installation's name: the version it runs, whether it is on disk, and when
@@ -529,14 +549,19 @@ fn paint_card(app: &App, ui: &Ui, rect: Rect, installation: &Installation, hover
     widgets::slot(painter, icon, installation.icon());
     let text = Rect::from_min_max(pos2(icon.right() + 14.0, rect.top()), rect.max);
     let clipped = painter.with_clip_rect(text);
-    let tone = if installation.is_nightly() {
+    let older = app.runs_older(installation);
+    let tone = if older {
+        Tone::Accent
+    } else if installation.is_nightly() {
         Tone::Mode
     } else {
         Tone::Ok
     };
-    // A shortcut's name says its channel; an installation's says its channel in a pill
+    // A shortcut's name says its channel; an installation's says its channel in a pill, an
+    // older version that it plays alone
     let label = match (installation.is_shortcut(), installation.is_nightly()) {
         (true, _) => None,
+        _ if older => Some(t.solo),
         (false, true) => Some(t.channel_nightly),
         (false, false) => Some(t.channel_stable),
     };
@@ -1304,8 +1329,20 @@ fn fields(app: &mut App, ui: &mut Ui, draft: &mut Draft) {
         worlds.push((WorldsKind::Share, t.folder_share));
     }
     worlds.push((WorldsKind::Default, t.folder_default));
+    // An older version keeps its worlds and settings apart: their formats were others
+    let older = app.is_older_version(&draft.fixed);
+    if older {
+        draft.worlds = WorldsKind::Own;
+    }
     for (kind, label) in worlds {
-        if widgets::radio(ui, draft.worlds == kind, label).clicked() {
+        let enabled = !older || kind == WorldsKind::Own;
+        let clicked = ui
+            .add_enabled_ui(enabled, |ui| {
+                widgets::radio(ui, draft.worlds == kind, label)
+            })
+            .inner
+            .clicked();
+        if clicked && enabled {
             draft.worlds = kind;
         }
         if kind == WorldsKind::Share && draft.worlds == WorldsKind::Share {
@@ -1331,6 +1368,9 @@ fn fields(app: &mut App, ui: &mut Ui, draft: &mut Draft) {
                 widgets::opening(ui.ctx(), shown, false);
             });
         }
+    }
+    if older {
+        ui.label(theme::faint(t.older_folder_apart).size(12.5));
     }
     ui.add_space(6.0);
     game_folder(app, ui, draft);
@@ -1365,11 +1405,20 @@ fn fixed_picker(app: &App, ui: &mut Ui, draft: &mut Draft) {
         .collect();
     let label = |version: &str, channel: Channel, day: &str| {
         let channel = match channel {
-            Channel::Stable => t.channel_stable,
+            _ if app.is_older_version(version) => t.channel_older,
+            Channel::Stable | Channel::Older => t.channel_stable,
             Channel::Nightly => t.channel_nightly,
         };
         format!("{} · {channel} · {day}", version_label(version))
     };
+    // Under Stable, the older versions, then Nightly, each newest first
+    let group = |b: &crate::index::Build| match b.channel {
+        _ if app.is_older_version(&b.version) => 1,
+        Channel::Nightly => 2,
+        _ => 0,
+    };
+    let mut builds = builds;
+    builds.sort_by_key(|b| group(b));
     let current = builds
         .iter()
         .find(|b| b.version == draft.fixed)
@@ -1389,7 +1438,22 @@ fn fixed_picker(app: &App, ui: &mut Ui, draft: &mut Draft) {
                 .max_height(300.0)
                 .show(ui, |ui| {
                     ui.set_min_width(340.0);
+                    let mut last = None;
                     for build in &builds {
+                        let this = group(build);
+                        if last != Some(this) {
+                            last = Some(this);
+                            let title = match this {
+                                0 => t.channel_stable,
+                                1 => t.older_versions,
+                                _ => t.channel_nightly,
+                            };
+                            ui.label(
+                                RichText::new(title.to_uppercase())
+                                    .font(theme::medium_font(11.0))
+                                    .color(c::MUTED),
+                            );
+                        }
                         let mut text = label(&build.version, build.channel, &build.day());
                         if app.installed.contains(&build.version) {
                             text.push_str(&format!(" · {}", t.installed));

@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "kind": "release",
+  "version": "0.9.0",
+  "channel": "older",
+  "notes": "Multiplayer that feels local.",
+  "platforms": {
+    "linux-x86_64": {
+      "archive": {
+        "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+        "size": 1001,
+        "encoding": "identity",
+        "stored_size": 1001,
+        "name": "rustcraft-0.9.0-linux-x86_64.tar.gz"
+      }
+    },
+    "windows-x86_64": {
+      "archive": {
+        "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+        "size": 1001,
+        "encoding": "identity",
+        "stored_size": 1001,
+        "name": "rustcraft-0.9.0-windows-x86_64.zip"
+      }
+    }
+  },
+  "launch": {
+    "binary": "bin/rustcraft",
+    "game_folder": "--game-folder-path",
+    "assets_folder": null,
+    "solo_only": true,
+    "state": "unavailable",
+    "reason": "does not build with the crates of its time",
+    "patches": []
+  }
+}

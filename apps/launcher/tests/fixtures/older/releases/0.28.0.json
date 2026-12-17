@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "kind": "release",
+  "version": "0.28.0",
+  "channel": "older",
+  "notes": "Claude builds with you in your worlds and directs agents. The world grows nine new lands.",
+  "platforms": {
+    "linux-x86_64": {
+      "archive": {
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "size": 1000,
+        "encoding": "identity",
+        "stored_size": 1000,
+        "name": "rustcraft-0.28.0-linux-x86_64.tar.gz"
+      }
+    },
+    "windows-x86_64": {
+      "archive": {
+        "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+        "size": 1000,
+        "encoding": "identity",
+        "stored_size": 1000,
+        "name": "rustcraft-0.28.0-windows-x86_64.zip"
+      }
+    }
+  },
+  "launch": {
+    "binary": "bin/rustcraft",
+    "game_folder": "--game-folder-path",
+    "assets_folder": "--assets-folder-path",
+    "solo_only": true,
+    "state": "ok",
+    "reason": null,
+    "patches": []
+  }
+}

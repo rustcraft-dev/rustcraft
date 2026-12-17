@@ -29,14 +29,6 @@ pub enum Server {
 impl Server {
     pub const ALL: [Server; 2] = [Server::Official, Server::Test];
 
-    /// The server the builds of `channel` play on.
-    pub fn of(channel: crate::index::Channel) -> Self {
-        match channel {
-            crate::index::Channel::Nightly => Server::Test,
-            _ => Server::Official,
-        }
-    }
-
     /// The base URL of its hub, without its trailing `/`: [`HUB_VARIABLE`] when it is set.
     pub fn hub(self) -> String {
         self.hub_with(std::env::var(HUB_VARIABLE).ok().as_deref())
@@ -103,12 +95,20 @@ pub fn fetch(server: Server) -> Result<Official, net::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::index::Channel;
 
     #[test]
     fn the_nightly_plays_on_the_test_server_and_the_stable_on_the_official_one() {
-        assert_eq!(Server::of(Channel::Nightly), Server::Test);
-        assert_eq!(Server::of(Channel::Stable), Server::Official);
+        let config = crate::config::Config::default();
+        let shortcut = |track: crate::config::Track| {
+            config
+                .installations
+                .iter()
+                .find(|i| i.track == track)
+                .unwrap()
+                .server()
+        };
+        assert_eq!(shortcut(crate::config::Track::Nightly), Server::Test);
+        assert_eq!(shortcut(crate::config::Track::Stable), Server::Official);
         assert_ne!(Server::Test.hub_with(None), Server::Official.hub_with(None));
         assert!(Server::ALL
             .iter()

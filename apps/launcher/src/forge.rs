@@ -97,6 +97,9 @@ pub struct Release {
     pub platforms: BTreeMap<String, Platform>,
     #[serde(default)]
     pub launcher: Option<ReleaseLauncher>,
+    /// How an older version starts.
+    #[serde(default)]
+    pub launch: Option<crate::index::Launch>,
 }
 
 /// An entry of a channel.
@@ -113,6 +116,9 @@ pub struct Entry {
     pub world_format: Option<u32>,
     #[serde(default)]
     pub archives: BTreeMap<String, Blob>,
+    /// How an older version starts, when the channel says it (else its release does).
+    #[serde(default)]
+    pub launch: Option<crate::index::Launch>,
 }
 
 /// `v1/channels/<channel>.json`.
@@ -279,6 +285,14 @@ impl Forge {
                 Err(e) => return Err(e),
             }
         }
+        // the older versions never keep the others from being read
+        if !versions.is_empty() {
+            match self.channel("older", online) {
+                Ok(manifest) => versions.extend(self.older_builds(manifest, online)),
+                Err(e) if is_missing(&e) => {}
+                Err(e) => eprintln!("the older versions: {e}"),
+            }
+        }
         if versions.is_empty() {
             return Err(failure.unwrap_or_else(|| error("the Forge lists no release")));
         }
@@ -316,8 +330,26 @@ impl Forge {
         Ok(index)
     }
 
+    /// The builds of the older channel, each with how it starts: the channel's word, else its
+    /// release's (read once, then kept). One whose release cannot be read yet starts as today's.
+    fn older_builds(&self, manifest: ChannelManifest, online: bool) -> Vec<Build> {
+        manifest
+            .releases
+            .into_iter()
+            .map(|mut entry| {
+                if entry.launch.is_none() {
+                    entry.launch = self
+                        .release(&entry.version, online)
+                        .ok()
+                        .and_then(|release| release.launch);
+                }
+                self.build(Channel::Older, entry)
+            })
+            .collect()
+    }
+
     fn build(&self, channel: Channel, entry: Entry) -> Build {
-        let page_url = (channel == Channel::Stable).then(|| {
+        let page_url = (channel != Channel::Nightly).then(|| {
             format!(
                 "https://rustcraft.dev/changelog/#{}",
                 crate::index::version_label(&entry.version).trim_start_matches('v')
@@ -338,6 +370,7 @@ impl Forge {
             built_at: entry.built_at,
             protocol: entry.protocol,
             world_format: entry.world_format,
+            launch: entry.launch,
         }
     }
 }
@@ -578,5 +611,95 @@ pub(crate) mod tests {
         let index = test.forge(&dir.path().join("cache")).index(true).unwrap();
         assert!(index.versions.iter().all(|b| b.channel == Channel::Nightly));
         assert!(!index.versions.is_empty());
+    }
+
+    /// Publishes the fixtures of the older versions (`tests/fixtures/older/`) in `test`.
+    fn publish_older(test: &TestForge) {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/older");
+        for folder in ["channels", "releases"] {
+            for entry in fs::read_dir(root.join(folder)).unwrap().flatten() {
+                let value: Value =
+                    serde_json::from_slice(&fs::read(entry.path()).unwrap()).unwrap();
+                let name = entry.file_name().to_string_lossy().into_owned();
+                test.publish(&format!("{folder}/{name}"), &value);
+            }
+        }
+    }
+
+    #[test]
+    fn the_older_versions_are_listed_with_how_each_one_starts() {
+        let dir = tempfile::tempdir().unwrap();
+        let test = TestForge::new(&dir.path().join("forge"));
+        test.release(
+            "stable",
+            "0.29.0",
+            &[("bin/rustcraft", b"game", false, true)],
+        );
+        publish_older(&test);
+        let index = test.forge(&dir.path().join("cache")).index(true).unwrap();
+        let older: Vec<&Build> = index
+            .versions
+            .iter()
+            .filter(|b| b.channel == Channel::Older)
+            .collect();
+        assert!(!older.is_empty());
+        // Each one has its launch block, read from its release
+        assert!(older.iter().all(|b| b.launch.is_some()));
+        assert!(older.iter().all(|b| index.is_older(b)));
+        assert!(index
+            .versions
+            .iter()
+            .filter(|b| b.channel != Channel::Older)
+            .all(|b| !index.is_older(b)));
+        // An older version is never what joins a server, whatever it speaks
+        for build in &older {
+            if let Some(hash) = build.protocol.as_ref().and_then(Protocol::hash_value) {
+                assert!(index
+                    .speaking(hash)
+                    .is_none_or(|b| b.channel != Channel::Older));
+            }
+        }
+    }
+
+    #[test]
+    fn a_forge_without_older_versions_or_with_a_broken_list_still_lists_the_others() {
+        let dir = tempfile::tempdir().unwrap();
+        let test = TestForge::new(&dir.path().join("forge"));
+        test.release(
+            "stable",
+            "0.29.0",
+            &[("bin/rustcraft", b"game", false, true)],
+        );
+        let forge = test.forge(&dir.path().join("cache"));
+        assert!(forge.index(true).unwrap().older().is_empty());
+        // a list whose signature does not hold is left out, the others stay
+        fs::create_dir_all(test.root.join("v1/channels")).unwrap();
+        fs::write(test.root.join("v1/channels/older.json"), b"{}").unwrap();
+        fs::write(test.root.join("v1/channels/older.json.sig"), b"00\n").unwrap();
+        let index = forge.index(true).unwrap();
+        assert!(index.older().is_empty());
+        assert!(index.latest(Channel::Stable).is_some());
+    }
+
+    #[test]
+    fn a_stable_before_the_newest_is_an_older_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let test = TestForge::new(&dir.path().join("forge"));
+        test.release(
+            "stable",
+            "0.29.0",
+            &[("bin/rustcraft", b"old", false, true)],
+        );
+        test.release(
+            "stable",
+            "0.30.0",
+            &[("bin/rustcraft", b"new", false, true)],
+        );
+        let index = test.forge(&dir.path().join("cache")).index(true).unwrap();
+        let newest = index.latest(Channel::Stable).unwrap();
+        assert!(!index.is_older(newest));
+        let before = index.find("0.29.0").unwrap();
+        assert!(index.is_older(before));
+        assert!(index.older().iter().any(|b| b.version == before.version));
     }
 }

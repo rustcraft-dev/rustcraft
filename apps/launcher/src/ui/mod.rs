@@ -10,6 +10,7 @@ mod installations;
 mod keys;
 pub mod motion;
 mod news;
+mod older;
 mod play;
 mod settings;
 mod shell;
@@ -183,11 +184,19 @@ pub struct App {
     pub search: String,
     pub list_stable: bool,
     pub list_nightly: bool,
+    pub list_older: bool,
+    /// The list of the older versions is open in the Installations tab.
+    pub older_open: bool,
+    /// The older version chosen in that list.
+    pub older_selected: Option<String>,
+    /// That list shows the versions that do not run too.
+    pub older_unavailable: bool,
     /// The version whose notes are open in the Patch notes tab.
     pub notes_open: Option<String>,
     /// What the list of the patch notes shows: its channels and the words searched.
     pub notes_stable: bool,
     pub notes_nightly: bool,
+    pub notes_older: bool,
     pub notes_search: String,
     /// The section of the open notes asked from their contents, scrolled to at the next frame.
     pub notes_jump: Option<usize>,
@@ -257,9 +266,14 @@ impl App {
             search: String::new(),
             list_stable: true,
             list_nightly: true,
+            list_older: true,
+            older_open: false,
+            older_selected: None,
+            older_unavailable: false,
             notes_open: None,
             notes_stable: true,
             notes_nightly: true,
+            notes_older: true,
             notes_search: String::new(),
             notes_jump: None,
             index_checked: None,
@@ -411,7 +425,7 @@ impl App {
                     .filter(|v| self.index.as_ref().is_none_or(|i| i.find(v).is_none()))
                     .filter_map(|v| install::build_of(&self.layout, v)),
             )
-            .filter(|b| self.config.settings.show_nightly || b.channel == Channel::Stable)
+            .filter(|b| self.config.settings.show_nightly || b.channel != Channel::Nightly)
             .collect();
         builds.sort_by(|a, b| crate::index::compare_versions(&b.version, &a.version));
         builds
@@ -422,6 +436,33 @@ impl App {
         self.page = Page::Game;
         self.tab = Tab::PatchNotes;
         self.notes_open = Some(version.to_string());
+    }
+
+    /// Whether `version` is an older version of the game (`Index::is_older`), from the index,
+    /// else from what was kept of it when it was installed.
+    pub fn is_older_version(&self, version: &str) -> bool {
+        if let Some(build) = self.index.as_ref().and_then(|index| index.find(version)) {
+            return self
+                .index
+                .as_ref()
+                .is_some_and(|index| index.is_older(build));
+        }
+        crate::install::build_of(&self.layout, version)
+            .is_some_and(|b| b.channel == Channel::Older || b.launch.is_some())
+    }
+
+    /// Whether installation `id` runs an older version: solo only, its folder and settings
+    /// apart.
+    pub fn is_older_installation(&self, id: &str) -> bool {
+        self.config.get(id).is_some_and(|i| self.runs_older(i))
+    }
+
+    /// Whether `installation` (saved or not) runs an older version.
+    pub fn runs_older(&self, installation: &config::Installation) -> bool {
+        match &installation.track {
+            config::Track::Fixed(version) => self.is_older_version(version),
+            _ => false,
+        }
     }
 
     /// The hint of a friend's "Join": the server the selected installation plays on.
@@ -538,6 +579,25 @@ impl App {
         self.play_version(ctx, &id, &version);
     }
 
+    /// Plays the older version `version` on its own installation, made the first time: what
+    /// the list of the older versions and the release notes do.
+    pub fn play_older(&mut self, ctx: &egui::Context, version: &str) {
+        let id = self.config.older_installation(version);
+        self.save();
+        self.tab = Tab::Play;
+        self.play(ctx, &id);
+    }
+
+    /// Installs the older version `version` on its own installation, made the first time,
+    /// without playing it.
+    pub fn install_older(&mut self, ctx: &egui::Context, version: &str) {
+        let id = self.config.older_installation(version);
+        self.config.selected = Some(id.clone());
+        self.save();
+        self.tab = Tab::Play;
+        self.install(ctx, &id);
+    }
+
     /// The Install button of installation `id`: downloads its version, without playing it.
     pub fn install(&mut self, ctx: &egui::Context, id: &str) {
         match self.version_of(id) {
@@ -625,13 +685,15 @@ impl App {
             return;
         };
         let folder = self.config.game_folder(&self.layout, &installation);
-        if self.config.settings.share_settings {
+        // An older version keeps its settings to itself: their files had other formats
+        if self.config.settings.share_settings && !self.is_older_installation(id) {
             // What the last game changed (closed while the launcher was not watching it)
             let last = self
                 .config
                 .installations
                 .iter()
                 .filter(|i| i.last_played.is_some())
+                .filter(|i| !self.is_older_installation(&i.id))
                 .max_by_key(|i| i.last_played)
                 .map(|i| self.config.game_folder(&self.layout, i));
             let shared = self.layout.shared();
@@ -843,6 +905,10 @@ impl App {
     /// friend at start.
     pub fn join(&mut self, ctx: &egui::Context, account: &str, name: &str) {
         let id = self.selected();
+        if self.is_older_installation(&id) {
+            self.info(self.t.older_solo_only);
+            return;
+        }
         let Some(index) = self.index.as_ref() else {
             self.error(self.t.no_index_yet);
             return;
@@ -1014,7 +1080,9 @@ impl App {
         }
         for (n, exit) in ended.into_iter().rev() {
             let game = self.games.remove(n);
-            if self.config.settings.share_settings {
+            if self.config.settings.share_settings
+                && !self.is_older_installation(&game.installation)
+            {
                 let _ = launch::settings_out(&self.layout.shared(), &game.folder);
             }
             if launch::failed(&exit, &launch::tail(&exit.log, 60)) {

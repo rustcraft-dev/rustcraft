@@ -90,6 +90,14 @@ const STEPS: &[&str] = &[
     "loading-index",
     // Shortcuts and the nightlies to remove
     "installations-cleanup",
+    // The test server, and the older versions
+    "play-nightly",
+    "older-shortcut",
+    "older-list",
+    "older-list-unavailable",
+    "older-play",
+    "notes-older",
+    "new-older",
 ];
 
 pub struct Snapshots {
@@ -241,6 +249,8 @@ pub fn run(app: &mut App, ctx: &egui::Context) {
         return;
     };
     ctx.request_repaint_after(Duration::from_millis(100));
+    // An index read after the step began comes without them
+    sample_older(app);
     if snapshots.saved.swap(false, Ordering::Relaxed) {
         snapshots.step += 1;
         while let (Some(only), Some(step)) = (&snapshots.only, STEPS.get(snapshots.step)) {
@@ -485,8 +495,49 @@ fn sample_installations(app: &mut App) {
     }
 }
 
+/// The older versions of the fixtures (`tests/fixtures/older/`), when the Forge lists none yet,
+/// with their notes: read from the sources, so only where they are.
+fn sample_older(app: &mut App) {
+    use crate::index::{Build, Channel};
+    let Some(index) = app.index.as_mut() else {
+        return;
+    };
+    if index.versions.iter().any(|b| b.channel == Channel::Older) {
+        return;
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/older");
+    let read = |path: PathBuf| -> Option<serde_json::Value> {
+        serde_json::from_slice(&std::fs::read(path).ok()?).ok()
+    };
+    let Some(channel) = read(root.join("channels/older.json")) else {
+        return;
+    };
+    for entry in channel["releases"].as_array().cloned().unwrap_or_default() {
+        let version = entry["version"].as_str().unwrap_or_default().to_string();
+        let release = read(root.join(format!("releases/{version}.json"))).unwrap_or_default();
+        let mut build = serde_json::json!({
+            "version": version, "channel": "older", "built_at": entry["built_at"],
+            "commit": entry["commit"], "notes_url": "sample:", "launch": release["launch"],
+            "files": {},
+        });
+        for (key, archive) in entry["archives"].as_object().cloned().unwrap_or_default() {
+            build["files"][key] = serde_json::json!({
+                "url": "sample:", "size": archive["size"], "sha256": archive["sha256"],
+            });
+        }
+        if let Ok(build) = serde_json::from_value::<Build>(build) {
+            let notes = crate::notes::parse(release["notes"].as_str().unwrap_or_default());
+            app.notes.insert(build.version.clone(), Ok(notes));
+            index.versions.push(build);
+        }
+    }
+    index.sort();
+}
+
 fn enter(app: &mut App, ctx: &egui::Context, step: &str) {
+    sample_older(app);
     sample_installations(app);
+    app.older_open = false;
     let nightly = app
         .index
         .as_ref()
@@ -512,6 +563,33 @@ fn enter(app: &mut App, ctx: &egui::Context, step: &str) {
             simulate_download(app, ctx, &nightly, "nightly");
         }
         "installations" => app.tab = Tab::Installations,
+        "play-nightly" => {
+            app.tab = Tab::Play;
+            app.config.selected = Some("nightly".into());
+        }
+        "older-shortcut" => app.tab = Tab::Installations,
+        "older-list" | "older-list-unavailable" => {
+            app.tab = Tab::Installations;
+            app.older_open = true;
+            app.older_unavailable = step == "older-list-unavailable";
+            app.older_selected = Some("0.7.0".into());
+        }
+        "older-play" => {
+            let id = app.config.older_installation("0.7.0");
+            app.config.selected = Some(id);
+            app.tab = Tab::Play;
+        }
+        "notes-older" => {
+            app.tab = Tab::PatchNotes;
+            app.open_notes("0.7.0");
+        }
+        "new-older" => {
+            app.tab = Tab::Installations;
+            let mut draft = installations::Draft::new(app);
+            draft.fixed = "0.7.0".into();
+            draft.name = "v0.7".into();
+            app.form = Some(draft);
+        }
         "edit" => {
             app.tab = Tab::Installations;
             if let Some(installation) = first_installation(app) {
