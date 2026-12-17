@@ -76,6 +76,7 @@ mod tests {
         Consent {
             choice,
             account: None,
+            ..Default::default()
         }
         .save(folder.path())
         .unwrap();

@@ -217,6 +217,10 @@ pub struct Me {
     /// from a hub that does not know: the game keeps what it was told last.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub telemetry: Option<bool>,
+    /// Whether the account has its games send their Claude reports (the second switch of the
+    /// account page). None from a hub that does not know: the game keeps what it was told last.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claude_reports: Option<bool>,
 }
 
 /// `PUT /v1/me/password`
@@ -1390,6 +1394,7 @@ mod tests {
     fn me_lists_roles_in_snake_case() {
         let json = round_trip(&Me {
             telemetry: None,
+            claude_reports: None,
             id: Uuid::nil(),
             username: "Alex".into(),
             roles: vec![Role::Admin, Role::Host],

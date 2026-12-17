@@ -1021,6 +1021,7 @@ mod tests {
     fn me(roles: Vec<Role>) -> Me {
         Me {
             telemetry: None,
+            claude_reports: None,
             id: Uuid::from_u128(1),
             username: "Steve".into(),
             roles,

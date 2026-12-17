@@ -559,6 +559,7 @@ mod tests {
         Consent {
             choice: Choice::On,
             account: None,
+            ..Default::default()
         }
         .save(folder.path())
         .unwrap();

@@ -237,6 +237,7 @@ fn logged_in(hub: &TestHub, world: &str, choice: Choice) -> GameFolder {
     let consent = Consent {
         choice,
         account: None,
+        ..Default::default()
     };
     consent.save(folder.path()).unwrap();
     folder
@@ -251,6 +252,7 @@ fn hub_of_accounts_with_it_on() -> TestHub {
         realm_quota: 0,
         created_at: 0,
         telemetry: Some(true),
+        claude_reports: None,
     };
     let mut routes = routes();
     let answer = Canned::ok(&serde_json::to_string(&me).unwrap());

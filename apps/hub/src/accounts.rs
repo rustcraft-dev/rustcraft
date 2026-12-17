@@ -415,20 +415,10 @@ struct AccountRow {
     claude_reports: bool,
 }
 
-/// `GET /v1/me`: [`Me`], and whether the account has its games send their Claude reports
-/// (docs/reference/architecture/telemetry.md, "Claude reports"), which a game that does not know
-/// the field leaves.
-#[derive(serde::Serialize)]
-struct MeAndReports {
-    #[serde(flatten)]
-    me: Me,
-    claude_reports: bool,
-}
-
 async fn me(
     State(state): State<AppState>,
     session: Session,
-) -> Result<Json<MeAndReports>, AppError> {
+) -> Result<Json<Me>, AppError> {
     let account: AccountRow = sqlx::query_as(
         "SELECT id, username::text AS username, realm_quota, created_at, telemetry, \
              claude_reports \
@@ -445,6 +435,7 @@ async fn me(
     let me = Me {
         id: account.id,
         telemetry: Some(account.telemetry),
+        claude_reports: Some(account.claude_reports),
         username: account.username,
         roles: roles
             .iter()
@@ -457,10 +448,7 @@ async fn me(
         realm_quota: account.realm_quota.try_into().unwrap_or(0),
         created_at: account.created_at.unix_timestamp().try_into().unwrap_or(0),
     };
-    Ok(Json(MeAndReports {
-        me,
-        claude_reports: account.claude_reports,
-    }))
+    Ok(Json(me))
 }
 
 async fn change_password(

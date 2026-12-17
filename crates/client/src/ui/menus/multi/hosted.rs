@@ -1252,6 +1252,7 @@ mod tests {
     fn creating_needs_the_host_role_and_room_in_the_quota() {
         let me = |roles: Vec<HubRole>, realm_quota| Me {
             telemetry: None,
+            claude_reports: None,
             id: Uuid::from_u128(1),
             username: "Alex".into(),
             roles,

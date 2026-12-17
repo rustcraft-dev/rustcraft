@@ -28,11 +28,18 @@ pub struct AccountSays {
     pub on: bool,
 }
 
+/// The choices of `telemetry.json`: the performance data and the crashes (`choice`, `account`),
+/// then the reports of `/claude` (`claude`, `claude_account`), each with what the account said of
+/// it. A file of a version before the reports reads them as *My account*, unheard: off.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Consent {
     pub choice: Choice,
     pub account: Option<AccountSays>,
+    /// The player's choice for the reports of `/claude`.
+    pub claude: Choice,
+    /// What the account said last of the reports of `/claude` (its second switch).
+    pub claude_account: Option<AccountSays>,
 }
 
 impl Consent {
@@ -48,7 +55,7 @@ impl Consent {
         Self::load(game_folder).unwrap_or_else(|| {
             let consent = Self {
                 choice: if legacy { Choice::On } else { Choice::Account },
-                account: None,
+                ..Self::default()
             };
             if legacy {
                 let _ = consent.save(game_folder);
@@ -73,10 +80,28 @@ impl Consent {
 
     /// Whether `account` has it on, as far as it said.
     pub fn account_on(&self, account: Option<&str>) -> bool {
-        self.account
-            .as_ref()
-            .is_some_and(|says| says.on && Some(says.account.as_str()) == account)
+        said_on(self.account.as_ref(), account)
     }
+
+    /// Whether the reports of `/claude` go for the player logged in as `account`: never logged
+    /// out, whatever the choice.
+    pub fn claude_on(&self, account: Option<&str>) -> bool {
+        account.is_some()
+            && match self.claude {
+                Choice::On => true,
+                Choice::Off => false,
+                Choice::Account => self.claude_account_on(account),
+            }
+    }
+
+    /// Whether `account` has its reports of `/claude` on, as far as it said.
+    pub fn claude_account_on(&self, account: Option<&str>) -> bool {
+        said_on(self.claude_account.as_ref(), account)
+    }
+}
+
+fn said_on(says: Option<&AccountSays>, account: Option<&str>) -> bool {
+    says.is_some_and(|says| says.on && Some(says.account.as_str()) == account)
 }
 
 /// Whether the game of `game_folder` sends its telemetry, read from its files now.
@@ -114,7 +139,11 @@ mod tests {
                 on,
             })
         };
-        let consent = |choice, account| Consent { choice, account };
+        let consent = |choice, account| Consent {
+            choice,
+            account,
+            ..Default::default()
+        };
         assert!(consent(Choice::Account, says(true)).on(Some("a")));
         assert!(!consent(Choice::Account, says(false)).on(Some("a")));
         // another account, or none, did not agree to anything
@@ -123,6 +152,49 @@ mod tests {
         assert!(!consent(Choice::Off, says(true)).on(Some("a")));
         assert!(consent(Choice::On, None).on(None));
         assert!(!Consent::default().on(Some("a")));
+    }
+
+    #[test]
+    fn the_claude_reports_go_only_logged_in_and_on_a_yes() {
+        let says = |on| {
+            Some(AccountSays {
+                account: "a".into(),
+                on,
+            })
+        };
+        let consent = |claude, claude_account| Consent {
+            claude,
+            claude_account,
+            ..Default::default()
+        };
+        assert!(!Consent::default().claude_on(Some("a")), "nothing goes unasked");
+        assert!(consent(Choice::Account, says(true)).claude_on(Some("a")));
+        assert!(!consent(Choice::Account, says(false)).claude_on(Some("a")));
+        assert!(!consent(Choice::Account, says(true)).claude_on(Some("b")));
+        assert!(!consent(Choice::On, None).claude_on(None), "logged out");
+        assert!(consent(Choice::On, None).claude_on(Some("a")));
+        assert!(!consent(Choice::Off, says(true)).claude_on(Some("a")));
+        // the two choices are apart
+        let performance = Consent {
+            choice: Choice::On,
+            ..Default::default()
+        };
+        assert!(performance.on(Some("a")) && !performance.claude_on(Some("a")));
+    }
+
+    #[test]
+    fn a_file_of_before_the_claude_reports_reads_them_off() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(
+            folder.path().join(FILE),
+            r#"{"choice": "on", "account": {"account": "a", "on": true}}"#,
+        )
+        .unwrap();
+        let consent = Consent::load(folder.path()).expect("an old file reads");
+        assert_eq!(consent.choice, Choice::On);
+        assert!(consent.account_on(Some("a")));
+        assert_eq!(consent.claude, Choice::Account);
+        assert!(!consent.claude_on(Some("a")));
     }
 
     #[test]
@@ -135,6 +207,7 @@ mod tests {
                 account: "a".into(),
                 on: true,
             }),
+            ..Default::default()
         }
         .save(folder.path())
         .unwrap();

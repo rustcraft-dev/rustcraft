@@ -139,6 +139,7 @@ fn report_of(how: &str) -> RunReport {
     let consent = Consent {
         choice: Choice::On,
         account: None,
+        ..Default::default()
     };
     consent.save(folder.path()).unwrap();
     let (hub, runs) = hub();
