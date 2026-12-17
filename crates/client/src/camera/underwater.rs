@@ -69,7 +69,7 @@ fn underwater_color(air: Option<&AirLook>, depth: f32) -> Color {
 
 /// How deep under the surface of its water an eye at `eye` is, in blocks: up its column through
 /// the water and the plants of the water, to the first cell of neither.
-fn eye_depth(blocks: &ChunkMap, eye: Vec3) -> f32 {
+pub(crate) fn eye_depth(blocks: &ChunkMap, eye: Vec3) -> f32 {
     let cell = eye.floor().as_ivec3();
     let above = (1..DEEPEST_EYE)
         .find(|up| {

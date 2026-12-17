@@ -993,10 +993,120 @@ fn sea_light(in: VertexOutput, sky_level: f32) -> vec4<f32> {
     var level = 0.0;
     if p.y >= sea.surface - sea.depth - 0.01 {
         level = MAX_LIGHT;
+        sea_open_depth = depth;
     } else if sky_level > 0.0 {
         level = min(sky_level + depth, MAX_LIGHT);
     }
     return vec4(exp(-SEA_ABSORB * depth), level);
+}
+
+// How deep under the surface the face being shaded lies, where the sky reaches it through the
+// water of its column alone (`sea_light`), and -1 elsewhere: where the caustics are drawn.
+var<private> sea_open_depth: f32 = -1.0;
+
+// The caustics (L5 of `docs/rfcs/living-sea.md`): the waves of the surface gather the light of the
+// sun into a moving net of bright lines on what lies under them, strongest in shallow clear water
+// in the sun, blurred and faded as the water deepens. The side of a cell of the net, in blocks;
+// the depth over which they fade; how much of the sun the lines gather, and how much the cells
+// between them keep; the index of refraction of the water, by which the light under it is steeper.
+const CAUSTIC_CELL: f32 = 1.7;
+const CAUSTIC_FADE: f32 = 18.0;
+const CAUSTIC_GATHER: f32 = 3.2;
+const CAUSTIC_KEPT: f32 = 0.4;
+const WATER_INDEX: f32 = 1.333;
+// The pixels of a block along a side: the caustics lie on the grid of the block textures
+const CAUSTIC_PIXELS: f32 = 16.0;
+// The blocks a pixel of the screen spans from which the caustics are only their mean
+const CAUSTIC_BLURRED: f32 = 0.25;
+
+// The way toward the light `L` (out of the water) under its surface, of normal up: bent toward
+// the vertical by the water.
+fn under_the_surface(L: vec3<f32>) -> vec3<f32> {
+    let across = L.xz / WATER_INDEX;
+    return vec3(across.x, sqrt(max(1.0 - dot(across, across), 0.0)), across.y);
+}
+
+// How near the edge of the net of cells of a side of 1 the point `at` is, at the time `t`: the
+// distance to the nearest point of its cells less that to the second nearest, 0 on the edges. Each
+// cell's point circles about its middle at a pace of its own.
+fn caustic_net(at: vec2<f32>, t: f32) -> f32 {
+    let cell = floor(at);
+    let f = at - cell;
+    var nearest = 8.0;
+    var second = 8.0;
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let step = vec2(f32(x), f32(y));
+            let r = hash4(cell + step);
+            let turn = t * mix(0.5, 1.1, r.x) + 6.2832 * r.y;
+            let to = step + 0.5 + 0.36 * vec2(sin(turn), cos(turn * 0.83 + r.z * 3.0)) - f;
+            let d = dot(to, to);
+            if d < nearest {
+                second = nearest;
+                nearest = d;
+            } else if d < second {
+                second = d;
+            }
+        }
+    }
+    return sqrt(second) - sqrt(nearest);
+}
+
+// How much of the sun the caustics give at `at` on the surface of the water above, from
+// `CAUSTIC_KEPT` between the lines to more on them, about 1 on the mean: two nets crossing, in the
+// pixels of the blocks, their lines wider the deeper the water (`depth`) and the mean far off,
+// where a pixel of the screen spans `footprint` blocks.
+fn caustics(at: vec2<f32>, depth: f32, footprint: f32) -> f32 {
+    let t = seconds();
+    let pixel = (floor(at * CAUSTIC_PIXELS) + 0.5) / CAUSTIC_PIXELS;
+    let width = mix(0.07, 0.3, smoothstep(1.0, 18.0, depth));
+    let a = 1.0 - smoothstep(0.0, width, caustic_net(pixel / CAUSTIC_CELL, t * 0.9));
+    let b = 1.0 - smoothstep(0.0, width, caustic_net(pixel / (CAUSTIC_CELL * 0.71) + vec2(7.3, 2.1), t * 1.2));
+    let lines = 0.6 * a + 0.4 * b + 0.8 * a * b;
+    // (the lines cover about a fifth of the surface)
+    let gathered = CAUSTIC_KEPT + CAUSTIC_GATHER * lines;
+    return mix(gathered, 1.0, smoothstep(0.05, CAUSTIC_BLURRED, footprint));
+}
+
+// The light the caustics add to (or take from) the face at `in` of colour `color` and normal `N`,
+// open to the sky through `depth` blocks of water (`sea_open_depth`), a pixel of the screen
+// spanning `footprint` blocks there: the direct light of the sun, or of the moon, shadowed, times
+// how far from the mean the caustics there are. None deeper than they reach, or under a grey sky.
+fn caustic_light(
+    in: VertexOutput,
+    N: vec3<f32>,
+    color: vec3<f32>,
+    depth: f32,
+    footprint: f32,
+) -> vec3<f32> {
+    if lights.n_directional_lights == 0u {
+        return vec3(0.0);
+    }
+    let light = lights.directional_lights[0];
+    let L = light.direction_to_light;
+    let facing = max(dot(N, L), 0.0);
+    let strength = facing * exp(-depth / CAUSTIC_FADE) * smoothstep(0.0, 0.8, depth)
+        * (1.0 - 0.85 * weather.overcast);
+    // (far off, the caustics are their mean: nothing to add)
+    if strength < 0.05 || footprint >= CAUSTIC_BLURRED {
+        return vec3(0.0);
+    }
+    var shadow = 1.0;
+    if (light.flags & DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u {
+        let view_z = position_world_to_view(in.world_position.xyz).z;
+        shadow = fetch_directional_shadow(0u, in.world_position, in.world_normal, view_z, in.position.xy);
+    }
+    if shadow <= 0.0 {
+        return vec3(0.0);
+    }
+    // where the light that reaches it crossed the surface, on the grid of the block textures
+    let p = map_position(in) - map_way(flat_normal(in)) * 0.001;
+    let grained = (floor(p * CAUSTIC_PIXELS) + 0.5) / CAUSTIC_PIXELS;
+    let down = under_the_surface(map_way(L));
+    let at = grained.xz + down.xz / max(down.y, 0.2) * depth;
+    let gathered = caustics(at, depth, footprint) - 1.0;
+    let sun = color * light.color.rgb * view.exposure * (1.0 / 3.14159265);
+    return sun * (gathered * strength * shadow);
 }
 
 // How bright night vision makes what it lights, as a share of the full light of the blocks
@@ -1679,6 +1789,33 @@ fn wet_color(
     return color;
 }
 
+// Snell's window (L5 of `docs/rfcs/living-sea.md`): from under the water, the surface shows what
+// lies above it only within a cone of about 48.6° around the vertical, into which the whole sky is
+// squeezed; outside it, the surface mirrors the dark water under it, wholly (the total internal
+// reflection). How much of the surface at `in`, of normal `N`, seen along `V` from under it,
+// mirrors the water, from 0 to 1: its Fresnel term from under it, 1 outside the window. The waves
+// ripple the edge of the window, less than they would a mirror.
+fn mirrored_from_below(in: VertexOutput, N: vec3<f32>, V: vec3<f32>) -> f32 {
+    let n = normalize(mix(drawn_way(in, vec3(0.0, 1.0, 0.0)), N, 0.5));
+    let cos_in = clamp(dot(-V, n), 0.0, 1.0);
+    let sin_out = WATER_INDEX * sqrt(1.0 - cos_in * cos_in);
+    if sin_out >= 1.0 {
+        return 1.0;
+    }
+    let cos_out = sqrt(1.0 - sin_out * sin_out);
+    return 0.02 + 0.98 * pow(1.0 - cos_out, 5.0);
+}
+
+// What the surface mirrors from under it: the water under it, darker than the fog of the water
+// around the eye, which is the water's colour.
+fn mirrored_water() -> vec3<f32> {
+#ifdef DISTANCE_FOG
+    return fog.base_color.rgb * 0.45;
+#else
+    return vec3(0.004, 0.018, 0.05);
+#endif
+}
+
 #ifdef DEPTH_PREPASS
 // The depth of the opaque faces at `uv` on screen, 0 where there are none.
 fn opaque_depth(uv: vec2<f32>) -> f32 {
@@ -1797,6 +1934,29 @@ fn water_surface(in: VertexOutput, N: vec3<f32>, V: vec3<f32>, body: vec3<f32>, 
     }
     return color;
 }
+
+// The surface of the water at `in`, of normal `N`, seen along `V` from under it, with `sky` how
+// much of the sky reaches it: within Snell's window (`mirrored_from_below`) what lies above it,
+// bent by the waves, the sky squeezed into the window where the screen shows none; out of it the
+// water it mirrors.
+fn from_below(in: VertexOutput, N: vec3<f32>, V: vec3<f32>, sky: f32) -> vec3<f32> {
+    let mirror = mirrored_from_below(in, N, V);
+    if mirror >= 1.0 {
+        return mirrored_water();
+    }
+    let uv = (in.position.xy - view.viewport.xy) / view.viewport.zw;
+    let surface_z = position_world_to_view(in.world_position.xyz).z;
+    let bend = (N.xz - drawn_way(in, vec3(0.0, 1.0, 0.0)).xz) * 0.6 / max(-surface_z, 1.0);
+    let above_uv = uv + bend;
+    var above = opaque_color(above_uv);
+    if opaque_depth(above_uv) <= 0.0 && has_sky() {
+        // the sky, the way the light from it came before the surface bent it
+        let up = drawn_way(in, vec3(0.0, 1.0, 0.0));
+        let skyward = refract(-V, -normalize(mix(up, N, 0.5)), WATER_INDEX);
+        above = sky_radiance(normalize(skyward + up * 1e-3), 0.0) * sky;
+    }
+    return mix(above * vec3(0.8, 0.92, 0.97), mirrored_water(), mirror);
+}
 #endif
 
 // What `pbr_input_from_standard_material` does for a material without textures (`BlockSurface`):
@@ -1894,6 +2054,8 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
         sea_foam_cover = sea_foam(sea_at, sea_footprint);
     }
 #endif
+    // How many blocks a pixel spans on the face, for the caustics: in uniform control flow
+    let face_footprint = length(fwidth(map_position(in)));
     var texture = block_color(in);
     // falling water slides down, white with foam where it streaks
     var foam = sea_foam_cover;
@@ -2022,10 +2184,18 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
     // the sky, nothing is read
     var sky_level = light.r * MAX_LIGHT;
     var sea_tint = vec3(1.0);
+    // the light the caustics gather on what lies under the sea, or take from it
+    var caustic = vec3(0.0);
     if light.r < 1.0 && shading.liquid == 0u {
         let sea = sea_light(in, sky_level);
         sky_level = sea.w;
         sea_tint = sea.rgb;
+        if sea_open_depth > 0.0 && (shading.effects & EFFECT_WATER) != 0u
+            && (pbr_input.material.flags & STANDARD_MATERIAL_FLAGS_UNLIT_BIT) == 0u {
+            caustic = caustic_light(
+                in, pbr_input.N, pbr_input.material.base_color.rgb, sea_open_depth, face_footprint,
+            );
+        }
     }
     let sky = level_brightness(sky_level);
     // The light of the blocks there, or that of a light a player holds where it is brighter
@@ -2053,9 +2223,9 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
             lights.directional_lights[0].direction_to_light,
         );
     }
+    let lit_by_the_sky = max(out.color.rgb + caustic, vec3(0.0)) * sky * under_clouds * sea_tint;
     out.color = vec4(
-        max(max(out.color.rgb * sky * under_clouds * sea_tint, lit_by_blocks), lit_by_the_dark)
-            * occlusion,
+        max(max(lit_by_the_sky, lit_by_blocks), lit_by_the_dark) * occlusion,
         out.color.a,
     );
     let aloft = smoothstep(ALOFT_FROM, ALOFT_FULL, flat_position(in).y) * sky;
@@ -2120,6 +2290,14 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
         }
         reflected = mix(reflected, veil_tinted(reflected) * VEIL_WATER_SKY, veil_depth(flat_position(in)));
         out.color = vec4(mix(out.color.rgb, reflected, fresnel), out.color.a);
+        if !is_front {
+            // from under it, Snell's window: the water is seen through only within it
+            let mirror = mirrored_from_below(in, pbr_input.N, pbr_input.V);
+            out.color = vec4(
+                mix(out.color.rgb, mirrored_water(), mirror),
+                mix(out.color.a, 1.0, mirror),
+            );
+        }
     }
 #ifdef DEPTH_PREPASS
     if screen_water {
@@ -2132,9 +2310,9 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
             let foam_lit = mix(lit, grey, 0.7 * weather.overcast);
             out.color = vec4(mix(surface, foam_lit, foam), 1.0);
         } else {
-            // From under the water, the surface shows what is above it, dimmed
-            let uv = (in.position.xy - view.viewport.xy) / view.viewport.zw;
-            out.color = vec4(opaque_color(uv) * vec3(0.55, 0.75, 0.85), 1.0);
+            // From under the water, the surface shows what is above it within Snell's window,
+            // and mirrors the water out of it
+            out.color = vec4(from_below(in, pbr_input.N, pbr_input.V, sky), 1.0);
         }
     }
 #endif

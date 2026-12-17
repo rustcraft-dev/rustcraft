@@ -14,6 +14,7 @@
 //! Its cells are fine near its middle and coarser in rings farther out, and it moves with the
 //! camera by whole cells of its coarsest ring, so that its vertices never swim over the waves.
 
+mod under;
 mod wakes;
 
 use std::collections::HashMap;
@@ -418,6 +419,7 @@ pub fn sea_plugin(app: &mut App) {
     // `rustcraft::swell`, found by name once loaded: its handle is kept for good
     embed_shader!(app, "swell.wgsl");
     std::mem::forget::<Handle<Shader>>(load_embedded_asset!(&*app, "swell.wgsl"));
+    app.add_plugins(under::under_the_sea_plugin);
     app.init_resource::<SeaShading>()
         .init_resource::<Wakes>()
         .add_systems(
