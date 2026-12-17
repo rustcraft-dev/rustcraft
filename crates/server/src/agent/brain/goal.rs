@@ -379,10 +379,14 @@ impl Pursue {
         }
         let needs = self.needs.check(&snapshot, &thresholds);
         // before a way down, sticks for the spare tools: there is no wood in the rock
-        let descends = matches!(
-            self.steps.first(),
-            Some(PlanStep::Reach { y }) if *y < feet.y - UNDERGROUND
-        );
+        let descends = match self.steps.first() {
+            Some(PlanStep::Reach { y }) => *y < feet.y - UNDERGROUND,
+            // an ore is mined in branches under the ground
+            Some(PlanStep::Gather { block, .. }) => block
+                .picked_item()
+                .is_some_and(|item| item.category() == shared::world::items::ItemCategory::Ores),
+            _ => false,
+        };
         if descends
             && !underground
             && count(player, ItemId::Stick) < KEPT_STICKS

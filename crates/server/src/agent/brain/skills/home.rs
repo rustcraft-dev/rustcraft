@@ -49,18 +49,26 @@ pub struct Shelter {
     cell: Option<(IVec3, Ticks)>,
     waited: Ticks,
     gate: ActionGate,
-    /// The staircase into the ground, for a body under the sky.
+    /// The staircase into the ground, for a body under the sky, and the ticks it has dug.
     stairs: Option<Staircase>,
+    digging: Ticks,
+    /// The ticks spent digging and building, in all.
+    building: Ticks,
 }
 
-/// How deep a body under the sky digs for its shelter.
+/// How deep a body under the sky digs for its shelter, and for how long at most, in ticks.
 const SHELTER_DEPTH: i32 = 3;
+const DIG_TICKS: u32 = 20 * 30;
+/// How long it digs and builds in all before it gives the shelter up, in ticks.
+const BUILD_TICKS: u32 = 20 * 60;
 
 impl Shelter {
     pub fn new(ticks: u32) -> Self {
         Self {
             ticks,
             stairs: None,
+            digging: Ticks::default(),
+            building: Ticks::default(),
             phase: ShelterPhase::Dig,
             laid: Vec::new(),
             cell: None,
@@ -96,10 +104,29 @@ impl Skill for Shelter {
         }
         let chunks = &ctx.world_map.chunks;
         let here = feet_cell(player);
+        // a niche that will not close (water flowing in, nothing to lay) is given up: the
+        // night is lived through awake, the instincts on watch
+        if matches!(self.phase, ShelterPhase::Dig | ShelterPhase::Build)
+            && self.building.tick() > BUILD_TICKS
+        {
+            return Step::Failed("no shelter could be made here".to_string());
+        }
         match self.phase {
             ShelterPhase::Dig => {
+                // a staircase that will not go down (water, lava, a cave under it): the walls
+                // go up where the body stands
+                if self.stairs.is_some() && self.digging.tick() > DIG_TICKS {
+                    self.stairs = None;
+                    self.phase = ShelterPhase::Build;
+                    return idle();
+                }
                 if let Some(stairs) = &mut self.stairs {
                     return match stairs.tick(ctx) {
+                        Step::Failed(_) => {
+                            self.stairs = None;
+                            self.phase = ShelterPhase::Build;
+                            idle()
+                        }
                         Step::Done => {
                             self.stairs = None;
                             self.phase = ShelterPhase::Build;

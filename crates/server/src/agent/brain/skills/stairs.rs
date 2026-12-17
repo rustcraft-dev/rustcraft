@@ -52,6 +52,8 @@ const MOST_ROUNDS: u32 = 6;
 const OFF: i32 = 12;
 const OFF_REACH: f32 = 1.5;
 const OFF_TICKS: u32 = 20 * 30;
+/// How long a body may be off the ground before the staircase goes on as if it stood.
+const ALOFT_TICKS: u32 = 20 * 2;
 /// A torch every so many cells of a corridor.
 const TORCH_EVERY: i32 = 8;
 
@@ -210,8 +212,9 @@ pub struct Staircase {
     /// The corridor round shut too: a point further off the legs walk to (breaking their way),
     /// and the ticks walked.
     off: Option<(Vec3, Ticks)>,
-    /// The ticks spent on the edge of the step under the feet.
+    /// The ticks spent on the edge of the step under the feet, and off the ground.
     edge: Ticks,
+    aloft: Ticks,
 }
 
 impl Staircase {
@@ -231,6 +234,7 @@ impl Staircase {
             rounds: 0,
             off: None,
             edge: Ticks::default(),
+            aloft: Ticks::default(),
         }
     }
 
@@ -292,8 +296,13 @@ impl Skill for Staircase {
             return Step::Orders(go_orders(centre(*land) - Vec3::Y * 0.5, None));
         }
         self.shore = None;
-        // a body in the air keeps the way it went until it lands
-        if !player.on_ground {
+        // a body in the air keeps the way it went until it lands; one held up (water at its
+        // feet, a ledge it bobs on) goes on as if it stood
+        let aloft = !player.on_ground && self.aloft.tick() <= ALOFT_TICKS;
+        if player.on_ground {
+            self.aloft.reset();
+        }
+        if aloft {
             return match &self.moving {
                 Some(orders) => Step::Orders(BotOrders {
                     jump: false,
