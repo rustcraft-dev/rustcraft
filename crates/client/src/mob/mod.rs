@@ -16,6 +16,7 @@ mod potions;
 pub mod school;
 pub(crate) mod strikes;
 mod sync;
+mod whales;
 
 pub use giants::BreakHush;
 pub use hurt::MobHurt;
@@ -46,6 +47,7 @@ pub fn mob_plugin(app: &mut App) {
         .init_resource::<giants::BreakHush>()
         .init_resource::<giants::Dust>()
         .init_resource::<giants::BreathLook>()
+        .init_resource::<whales::SprayLook>()
         .add_message::<strikes::PlayerStruckSeen>()
         .add_observer(culling::mark_ready_models)
         .add_systems(
@@ -77,6 +79,7 @@ pub fn mob_plugin(app: &mut App) {
                         giants::sound_booms,
                         giants::giant_voices,
                         giants::breathe_fire,
+                        whales::whale_spray,
                     )
                         .chain(),
                 ),

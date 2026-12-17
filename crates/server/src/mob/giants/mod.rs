@@ -23,6 +23,7 @@ mod behemoth;
 pub mod crush;
 mod fight;
 mod titan;
+pub mod whale;
 mod wyrm;
 
 use std::f32::consts::{PI, TAU};
@@ -75,6 +76,8 @@ pub struct GiantWorld {
     boulders: Vec<MobId>,
     /// What each player was last told its bar shows (`tell`).
     told: HashMap<PlayerId, BossBar>,
+    /// What each whale does (`whale`): not saved, a whale loaded starts cruising.
+    whales: HashMap<MobId, whale::Mind>,
 }
 
 /// How much harder a blow strikes a giant: twice while a behemoth is stunned, its weak moment
@@ -232,12 +235,15 @@ pub fn giants_system(mut world_map: ResMut<ServerWorldMap>, rules: Option<Res<Wo
                     crush: backlog,
                     fights,
                     boulders,
+                    whales,
                     ..
                 },
             difficulty,
             ..
         } = &mut *map;
         fights.retain(|id, _| mobs.contains_key(id));
+        whales.retain(|id, _| mobs.contains_key(id));
+        let sea = whale::Sea::of(mobs, whales);
         let mut around = Around {
             chunks,
             players,
@@ -252,8 +258,12 @@ pub fn giants_system(mut world_map: ResMut<ServerWorldMap>, rules: Option<Res<Wo
                 return;
             }
             let fight = fights.entry(id).or_default();
+            let mind = mob
+                .kind
+                .is_sea_giant()
+                .then(|| (whales.entry(id).or_default(), &sea));
             let brought = bring(chunks.globes(), mob.position, around.players);
-            let moved = step(id, mob, fight, &mut around, rng, &mut footfalls);
+            let moved = step(id, mob, fight, mind, &mut around, rng, &mut footfalls);
             brought.back(chunks.globes(), around.players);
             if moved {
                 changed_mobs.insert(id);
@@ -377,6 +387,7 @@ fn step(
     id: MobId,
     mob: &mut ServerMob,
     fight: &mut Fight,
+    whale: Option<(&mut whale::Mind, &whale::Sea)>,
     around: &mut Around,
     rng: &mut impl Rng,
     footfalls: &mut Vec<Footfall>,
@@ -400,6 +411,13 @@ fn step(
         MobKind::EmberWyrm => wyrm::step(id, mob, &mut giant, fight, around, rng),
         MobKind::Titan => titan::step(id, mob, &mut giant, fight, around, rng, footfalls),
         MobKind::Behemoth => behemoth::step(id, mob, &mut giant, fight, around, rng, footfalls),
+        MobKind::Whale => {
+            if let Some((mind, sea)) = whale {
+                if whale::step(mob, &mut giant, mind, fight, around, sea, rng) {
+                    around.deeds.ended.push(id);
+                }
+            }
+        }
         _ => {}
     }
     mob.action = match giant.pose {
@@ -667,7 +685,12 @@ fn end(map: &mut ServerWorldMap, id: MobId, breaking: bool, rng: &mut impl Rng) 
     // where it stood: a titan's cairn rises ahead of its feet
     let back = mob.rotation * Vec3::NEG_Z * 2.0;
     let spot = feet + back + Vec3::Y;
-    let mut drops = fight::spoils(size);
+    // a whale leaves only what its kind drops
+    let mut drops = if mob.kind.is_sea_giant() {
+        Vec::new()
+    } else {
+        fight::spoils(size)
+    };
     drops.extend(crate::mob::combat::loot(&mob, rng));
     crate::mob::combat::drop_loot(&mut map.dropped_items, drops, spot);
     map.dropped_items
@@ -757,7 +780,11 @@ fn tell(map: &mut ServerWorldMap) -> Vec<(PlayerId, ServerToClientMessage)> {
     let fighting: Vec<&ServerMob> = map
         .mobs
         .values()
-        .filter(|mob| mob.kind.is_giant() && matches!(mob.target, MobTarget::Player(_)))
+        .filter(|mob| {
+            mob.kind.is_giant()
+                && !mob.kind.is_sea_giant()
+                && matches!(mob.target, MobTarget::Player(_))
+        })
         .collect();
     let told = &mut map.giants.told;
     told.retain(|id, _| map.players.contains_key(id));

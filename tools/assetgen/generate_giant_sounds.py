@@ -9,7 +9,11 @@
 - the voices of the three families, in `mob/<folder>/` (the calls of `audio::sounds::CreatureCall`:
   `cry1`, `cry2`, `approach`, `attack`, `hurt`, and `roar`): the Cairn Titan's stone grinding into a
   groan, the Ember Wyrm's rasping roar with a crackle of fire in it, the Stone Behemoth's bellow,
-  like a horn.
+  like a horn; and the whale's (`mob/whale/`: `cry1`, `cry2`, `hurt`, `roar`), long low moans
+  gliding up and down, heard through the sea;
+- the whale's breath and leap, in `giant/`: the blow of its spout (`spout`, a deep rushing
+  exhale and the spray falling back) and the splash of a breach (`breach`, a body of thirty blocks
+  crashing back into the sea).
 
 Built with the primitives of `generate_sounds.py` (its seed per file, its loudness and its output,
 mastered by `sound_master.py`), so that they sound of a piece with the others; every sound is
@@ -29,6 +33,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sound_master  # noqa: E402
 from generate_sounds import (  # noqa: E402
+    SR,
     band,
     colored,
     contact_dirt,
@@ -53,8 +58,10 @@ from generate_sounds import (  # noqa: E402
     thump,
     vibrato,
     whoosh,
+    white,
     write_ogg,
 )
+from scipy.signal import fftconvolve  # noqa: E402
 
 # The breath is a seamless loop: its filters must wrap round its seam
 sound_master.LOOPS.add("giant/breath")
@@ -330,6 +337,82 @@ def build_behemoth_hurt(rng):
     return finish(x, -13)
 
 
+# --- the whale -------------------------------------------------------------------
+
+
+def moan(rng, d, f0, swell, bright=0.35, buzz=0.15):
+    """A whale's call: an almost pure tone gliding along `f0` ((time, Hz) pairs), two soft
+    harmonics, a slow tremble, and a little buzz of the throat under it."""
+    pitch = curve(d, *f0) * vibrato(d, 4.5, 0.01, rng)
+    phase = 2 * np.pi * np.cumsum(pitch) / SR
+    tone = np.sin(phase) + bright * np.sin(2 * phase + 0.4) + bright * 0.35 * np.sin(3 * phase + 1.3)
+    throat = formants(glottal(rng, pitch, 0.05, 0.01), [(260, 1.0), (640, 0.4)], 0.2) * buzz
+    return (tone + throat) * curve(d, *swell)
+
+
+def through_the_sea(rng, x, tail=1.1, wet=0.5):
+    """Heard through deep water: the highs gone, a long dark reverberation."""
+    d = tail * 1.5
+    ir = band(white(rng, d), 50, 900) * env(d, 0.03, tail / 3)
+    ir /= np.sqrt(np.sum(ir**2))
+    reverb = fftconvolve(x, ir)[: len(x) + n_of(tail)]
+    return mix(band(x, high=2200), reverb * wet)
+
+
+def build_whale_cry(rng, pitch):
+    """The whale's song: a low groan that swells into a long rising whoop and sinks back."""
+    d = 3.4
+    groan = moan(rng, 1.4, ((0, 70 * pitch), (1.4, 82 * pitch)), ((0, 0), (0.4, 0.7), (1.1, 0.6), (1.4, 0)),
+                 bright=0.6, buzz=0.35)
+    whoop = moan(rng, 2.2, ((0, 110 * pitch), (0.9, 260 * pitch), (1.5, 300 * pitch), (2.2, 190 * pitch)),
+                 ((0, 0), (0.3, 0.9), (1.4, 1.0), (2.2, 0)))
+    x = mix(groan, place_at(d, whoop, 1.1))
+    return finish(through_the_sea(rng, x), -17)
+
+
+def build_whale_roar(rng):
+    """The whale's long call, heard from afar: a deep moan rising slowly, breaking into a high
+    cry, falling back to a groan."""
+    d = 4.2
+    low = moan(rng, d, ((0, 55), (1.4, 75), (2.0, 120), (2.6, 380), (3.2, 340), (d, 95)),
+               ((0, 0), (0.6, 0.8), (2.0, 0.9), (2.7, 1.0), (3.4, 0.7), (d, 0)), bright=0.45, buzz=0.25)
+    under = band(colored(rng, d, 2), 20, 80) * curve(d, (0, 0), (1.0, 0.4), (3.0, 0.3), (d, 0))
+    return finish(through_the_sea(rng, low + under, tail=1.2), -14)
+
+
+def build_whale_hurt(rng):
+    """Struck: a slap on its hide, a short low cry."""
+    d = 1.4
+    slap = band(colored(rng, d, 1), 150, 2500) * env(d, 0.002, 0.05) * 0.8
+    cry = moan(rng, 1.2, ((0, 150), (0.25, 210), (1.2, 90)), ((0, 0), (0.08, 1.0), (1.2, 0)), bright=0.5, buzz=0.3)
+    return finish(through_the_sea(rng, mix(slap, place_at(d, cry, 0.05)), tail=0.6, wet=0.35), -14)
+
+
+def build_spout(rng):
+    """A whale's blow: a deep rushing exhale through the blowhole, then the spray pattering down."""
+    d = 2.6
+    blow = whoosh(rng, d, 90, 2400, 0.06, 0.45) * 1.2
+    roar = band(colored(rng, d, 2), 40, 250) * env(d, 0.04, 0.35) * 0.9
+    hiss = band(white(rng, d), 2500, 8000) * env(d, 0.08, 0.5) * 0.12
+    drops = sum(place_at(d, band(white(rng, 0.03), 1200, 6000) * env(0.03, 0.001, 0.006), t) * rng.uniform(0.05, 0.2)
+                for t in np.sort(rng.uniform(0.5, 2.2, 90)))
+    return finish(outdoors(rng, blow + roar + hiss + drops, 0.18), -13)
+
+
+def build_breach(rng):
+    """A breach coming down: thirty blocks of whale slapping the sea, a wall of spray thrown up
+    and raining back for seconds, the water heaving under it."""
+    d = 4.5
+    boom = thump(rng, d, 75, 28, 0.6) * 1.2
+    slap = band(colored(rng, d, 1), 150, 5000) * env(d, 0.003, 0.18)
+    spray = band(white(rng, d), 1500, 9000) * curve(d, (0, 0), (0.1, 0.5), (1.0, 0.3), (3.5, 0.05), (d, 0)) * 0.35
+    rain = sum(place_at(d, band(white(rng, 0.04), 800, 6000) * env(0.04, 0.001, 0.008), t) * rng.uniform(0.05, 0.25)
+               for t in np.sort(rng.uniform(0.3, 3.8, 260)))
+    heave = rumble(rng, d, 1.3) * 1.1
+    x = far(boom + heave, 300) + slap + spray + rain
+    return finish(outdoors(rng, x, 0.25), -10)
+
+
 VOICES = {
     "cairn_titan": (build_titan_cry, build_titan_approach, build_titan_attack, build_titan_hurt, build_titan_roar),
     "ember_wyrm": (build_wyrm_cry, build_wyrm_approach, build_wyrm_attack, build_wyrm_hurt, build_wyrm_roar),
@@ -346,6 +429,8 @@ def main():
     write_ogg("giant/impact", build_impact)
     write_ogg("giant/breath", build_breath)
     write_ogg("giant/wings", build_wings)
+    write_ogg("giant/spout", build_spout)
+    write_ogg("giant/breach", build_breach)
     for folder, (cry, approach, attack, hurt, roar) in VOICES.items():
         write_ogg(f"mob/{folder}/cry1", cry, 1.0)
         write_ogg(f"mob/{folder}/cry2", cry, 0.88)
@@ -353,6 +438,10 @@ def main():
         write_ogg(f"mob/{folder}/attack", attack)
         write_ogg(f"mob/{folder}/hurt", hurt)
         write_ogg(f"mob/{folder}/roar", roar)
+    write_ogg("mob/whale/cry1", build_whale_cry, 1.0)
+    write_ogg("mob/whale/cry2", build_whale_cry, 0.88)
+    write_ogg("mob/whale/hurt", build_whale_hurt)
+    write_ogg("mob/whale/roar", build_whale_roar)
 
 
 if __name__ == "__main__":

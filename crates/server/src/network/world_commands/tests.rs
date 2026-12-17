@@ -191,12 +191,17 @@ fn a_summoned_school_is_one_mob_that_carries_its_fish_and_only_a_fish_swims_in_o
 }
 
 #[test]
-fn neither_a_boss_nor_a_giant_is_summoned() {
+fn neither_a_boss_nor_a_giant_of_the_land_is_summoned_but_one_of_the_sea_is() {
     for kind in MobKind::ALL {
         let name = kind.name();
         let read = parse(&["summon", &name]).unwrap();
-        if kind.is_boss() || kind.is_giant() {
+        if kind.is_boss() || kind.is_giant() && !kind.is_sea_giant() {
             assert!(read.is_err(), "{name}");
+        }
+        if kind.is_sea_giant() {
+            assert!(read.is_ok(), "{name}");
+            let calf = parse(&["summon", &name, "baby"]).unwrap();
+            assert!(calf.is_ok(), "{name} baby");
         }
     }
 }

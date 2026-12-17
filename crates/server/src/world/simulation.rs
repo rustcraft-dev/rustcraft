@@ -1375,7 +1375,13 @@ pub(crate) fn hatch(chunks: &ChunkMap, mob: &SpawnedMob) -> ServerMob {
     if mob.kind.is_giant() {
         let feet = mob.position - Vec3::Y * (mob.kind.size().y / 2.0);
         let size = mob.size.or(mob.kind.native_size()).unwrap_or(16.0);
-        return ServerMob::new_giant(mob.kind, feet, shared::world::giants::clamp_size(size));
+        let mut giant =
+            ServerMob::new_giant(mob.kind, feet, shared::world::giants::clamp_size(size));
+        // a whale hatched stays when no player is near, as no wild one does
+        if mob.kind.is_sea_giant() {
+            giant.hatched = Some(feet);
+        }
+        return giant;
     }
     let tier =
         DepthTier::of(chunks, mob.position.floor().as_ivec3()).filter(|_| mob.kind.is_hostile());

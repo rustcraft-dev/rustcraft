@@ -53,6 +53,27 @@ pub const TEMPO_RANGE: RangeInclusive<f32> = 0.8..=2.5;
 /// of there, on the server as on the clients.
 pub const WYRM_MOUTH: Vec3 = Vec3::new(0.0, 1.8, 8.3);
 
+/// Where a whale's blowhole is, in its model's axes at its native size (as `WYRM_MOUTH`): its
+/// spout rises from there.
+pub const WHALE_BLOWHOLE: Vec3 = Vec3::new(0.0, 4.6, 7.4);
+
+/// The times of a whale's breach, in seconds at its native tempo from the start of its
+/// `Breach` (`Giant::tempo` times longer for a bigger one): it rises from the depth and leaves
+/// the water at `leaves`, flies and falls back into it at `lands`, and swims level again at
+/// `length`. The server moves it so, and its model's clip (`tools/assetgen/giants/whale.py`)
+/// plays the same times; the clients splash at `leaves` and `lands`.
+pub struct BreachTimes {
+    pub leaves: f32,
+    pub lands: f32,
+    pub length: f32,
+}
+
+pub const WHALE_BREACH: BreachTimes = BreachTimes {
+    leaves: 1.0,
+    lands: 2.9,
+    length: 4.5,
+};
+
 /// Where a point of a giant's model is in the world: `local` in the model's axes at its native
 /// size (`x` its left, `y` up, `z` its front, from the bottom-centre of its box), for a giant
 /// whose feet are at `feet`, turned by `rotation` and drawn at `scale`.
@@ -79,6 +100,10 @@ pub enum GiantPose {
     /// It falls dead, and lies as it fell.
     Fall,
     Bite,
+    /// A whale at the surface blows through its blowhole: a plume of spray, once a breath.
+    Spout,
+    /// A whale leaps clear of the water and falls back on its side (`WHALE_BREACH`).
+    Breach,
 }
 
 impl GiantPose {
@@ -98,6 +123,8 @@ impl GiantPose {
             GiantPose::Stunned => MobClip::Stunned,
             GiantPose::Fall => MobClip::Fall,
             GiantPose::Bite => MobClip::Bite,
+            GiantPose::Spout => MobClip::Spout,
+            GiantPose::Breach => MobClip::Breach,
         }
     }
 
@@ -109,6 +136,7 @@ impl GiantPose {
             MobKind::Titan => &[Idle, Walk, Roar, Stomp, Sweep, Throw, Fall],
             MobKind::EmberWyrm => &[Idle, Walk, Roar, Fly, Breath, Land, Fall, Bite],
             MobKind::Behemoth => &[Idle, Walk, Roar, Charge, Stunned, Fall],
+            MobKind::Whale => &[Idle, Walk, Spout, Breach, Fall],
             _ => &[],
         }
     }
@@ -362,13 +390,18 @@ mod tests {
             assert_eq!(family(name), Some(kind));
             assert!(kind.native_size().is_some_and(|native| native > 0.0));
         }
-        let giants = MobKind::ALL.into_iter().filter(|kind| kind.is_giant());
-        assert_eq!(giants.count(), FAMILIES.len());
+        // every giant of the land is a family `/giant` brings; those of the sea come by
+        // themselves and by `/summon`
+        for kind in MobKind::ALL.into_iter().filter(|kind| kind.is_giant()) {
+            let family = FAMILIES.iter().any(|&(_, of)| of == kind);
+            assert_eq!(family, !kind.is_sea_giant(), "{kind:?}");
+            assert!(kind.native_size().is_some_and(|native| native > 0.0));
+        }
     }
 
     #[test]
     fn every_pose_of_a_giant_plays_a_clip_its_model_has() {
-        for (_, kind) in FAMILIES {
+        for kind in MobKind::ALL.into_iter().filter(|kind| kind.is_giant()) {
             let clips = &kind.props().clips;
             for pose in GiantPose::of_kind(kind) {
                 assert!(clips.contains(&pose.clip()), "{kind:?} {pose:?}");

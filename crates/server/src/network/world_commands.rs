@@ -319,7 +319,7 @@ fn summon_of(args: &[&str]) -> Result<WorldCommand, String> {
         4 => Some(point(&rest[1..])?),
         _ => return Err(usage("summon")),
     };
-    if traits.baby && !kind.is_animal() {
+    if traits.baby && !kind.is_animal() && !kind.is_sea_giant() {
         return Err(format!("{mob} has no young"));
     }
     if traits.tame && !kind.is_tameable() {
@@ -1015,9 +1015,17 @@ fn summon(
         let angle = index as f32 * 2.4;
         let aside = Vec3::new(angle.cos(), 0.0, angle.sin()) * (index as f32).sqrt() * 1.2;
         let mut mob = match traits.baby {
+            // a whale's young is a calf, a smaller whale
+            true if kind.is_sea_giant() => {
+                ServerMob::new_giant(kind, place, crate::mob::giants::whale::CALF_SIZE)
+            }
             true => ServerMob::young(kind, place),
             false => ServerMob::new(kind, place),
         };
+        // a whale summoned stays when no player is near, as no wild one does
+        if kind.is_sea_giant() {
+            mob.hatched = Some(place);
+        }
         let stand = |feet: Vec3| feet + Vec3::Y * (mob.height / 2.0 + 0.01);
         let size = Vec3::new(mob.width, mob.height, mob.depth);
         let free = |feet: Vec3| {

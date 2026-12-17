@@ -109,7 +109,7 @@ fn flee_speed(kind: MobKind) -> f32 {
         | MobKind::EtherOrb
         | MobKind::Boulder => 0.0,
         // Never flee: they move by themselves (`super::giants`)
-        MobKind::Titan | MobKind::EmberWyrm | MobKind::Behemoth => 0.0,
+        MobKind::Titan | MobKind::EmberWyrm | MobKind::Behemoth | MobKind::Whale => 0.0,
         // Never struck
         MobKind::Farmer
         | MobKind::Smith

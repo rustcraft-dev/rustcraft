@@ -376,9 +376,12 @@ pub const WAYS: [&str; 6] = ["north", "south", "east", "west", "up", "down"];
 pub const MOB_TRAITS: [&str; 4] = ["baby", "tame", "still", "school"];
 
 /// The kinds of mobs `/summon` puts in the world: not the arrows and their like, nor the bosses
-/// and the giants, which come their own way.
+/// and the giants of the land, which come their own way (`/giant`); the giants of the sea, yes.
 pub fn may_summon(kind: MobKind) -> bool {
-    !kind.is_projectile() && !kind.is_boss() && !kind.is_giant() && !kind.is_orb()
+    !kind.is_projectile()
+        && !kind.is_boss()
+        && (!kind.is_giant() || kind.is_sea_giant())
+        && !kind.is_orb()
 }
 
 /// The names of the mobs of `/summon`, as `MobKind::named` reads them.

@@ -51,6 +51,10 @@ pub enum MobClip {
     /// A giant falling dead, played once: it lies as it fell, on the last frame.
     Fall,
     Bite,
+    /// A whale's breath at the surface, played once a blow.
+    Spout,
+    /// A whale's leap out of the water, played once.
+    Breach,
 }
 
 impl MobClip {
@@ -66,6 +70,8 @@ impl MobClip {
                 | MobClip::Land
                 | MobClip::Bite
                 | MobClip::Fall
+                | MobClip::Spout
+                | MobClip::Breach
         )
     }
 }

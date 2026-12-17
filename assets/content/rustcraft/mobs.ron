@@ -86,6 +86,10 @@
         "great_behemoth_spawn_egg": (spawned_mob: Behemoth, spawned_size: 24.0, category: Mobs),
         "huge_behemoth_spawn_egg": (spawned_mob: Behemoth, spawned_size: 48.0, category: Mobs),
         "colossal_behemoth_spawn_egg": (spawned_mob: Behemoth, spawned_size: 80.0, category: Mobs),
+        // the whale of the open sea, grown (the size of its model as built) and a calf; whales of
+        // other sizes are not hatched
+        "whale_spawn_egg": (spawned_mob: Whale, spawned_size: 30.0, category: Mobs),
+        "whale_calf_spawn_egg": (spawned_mob: Whale, spawned_size: 13.0, category: Mobs),
     },
     mobs: {
         "fox": (
@@ -986,6 +990,21 @@
             sounds: "stone_behemoth",
             // a trot: a pair of feet lands every 2.5 blocks
             giant: (native: 12.0, stride: 5.0),
+        ),
+        // The whale (`server::mob::giants::whale`), a giant of the sea: 30 blocks long from its
+        // nose to the tips of its flukes at its native size; its calf a smaller whale
+        "whale": (
+            health: 160,
+            // its body about its middle; its head, its tail and its fins reach out of the box
+            size: (7.0, 5.0, 7.0),
+            // its cruise, in blocks/s at its native size
+            walk_speed: 2.6,
+            experience: 20,
+            model: "models/animated/Whale.glb",
+            clips: [Breach, Fall, Idle, Spout, Walk],
+            sounds: "whale",
+            // a beat of its flukes carries it 8 blocks
+            giant: (native: 30.0, stride: 8.0),
         ),
         "boulder": (
             // Never struck: it bursts where it lands

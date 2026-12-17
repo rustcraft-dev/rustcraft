@@ -28,7 +28,7 @@ const SOUND_SPEED: f32 = 343.0;
 /// quieter with its distance (`far_sound`).
 const NEAR: f32 = 16.0;
 /// How far a giant's voice carries: its size times this, in blocks.
-const VOICE_REACH: f32 = 8.0;
+pub(super) const VOICE_REACH: f32 = 8.0;
 /// Seconds between two cries of a giant.
 const CRY_DELAY: std::ops::Range<f32> = 12.0..30.0;
 /// How long the blocks broken near a quake are not heard, in seconds: what its giant crushes
@@ -363,16 +363,19 @@ const WING_BEAT: f32 = 1.1;
 
 /// The voices of the giants, heard as far as their size times `VOICE_REACH`: a cry now and then,
 /// a roar as each Roar starts, and the beat of a flyer's wings. Their hurts are heard as any
-/// mob's (`hurt`).
+/// mob's (`hurt`). The song of a whale carries under the water; out of it, it is heard faintly
+/// (`SEA_SONG_ABOVE`).
 pub fn giant_voices(
     mut commands: Commands,
     time: Res<Time>,
     mut mobs: Query<(Entity, &Mob, &Transform, Option<&mut GiantVoice>)>,
     cameras: Ears,
+    wet: Query<(), (With<Camera3d>, With<crate::camera::EyesInLiquid>)>,
     mut sounds: MessageWriter<PlayNamedSound>,
 ) {
     use crate::audio::sounds::{CreatureCall, Sound};
     let ears = cameras.iter().next().map(GlobalTransform::translation);
+    let under_water = !wet.is_empty();
     let mut rng = rand::thread_rng();
     for (entity, mob, transform, voice) in &mut mobs {
         let Some(giant) = &mob.giant else {
@@ -386,8 +389,13 @@ pub fn giant_voices(
             });
             continue;
         };
-        let reach = giant.size * VOICE_REACH;
-        let heard = ears.and_then(|ears| far_sound(ears, transform.translation, reach));
+        let (reach, loudness) = match mob.kind.is_sea_giant() && !under_water {
+            true => (giant.size * VOICE_REACH * SEA_SONG_ABOVE, SEA_SONG_ABOVE),
+            false => (giant.size * VOICE_REACH, 1.0),
+        };
+        let heard = ears
+            .and_then(|ears| far_sound(ears, transform.translation, reach))
+            .map(|(at, volume)| (at, volume * loudness));
         if giant.pose == GiantPose::Fly {
             voice.next_beat -= time.delta_secs();
             if voice.next_beat <= 0.0 {
@@ -431,6 +439,10 @@ pub fn giant_voices(
         });
     }
 }
+
+/// How much of a whale's song a player out of the water hears, against one under it, and how far
+/// against its reach.
+const SEA_SONG_ABOVE: f32 = 0.4;
 
 /// Whether a giant cries out as it takes `pose`: one of its attacks.
 fn is_attack(pose: GiantPose) -> bool {

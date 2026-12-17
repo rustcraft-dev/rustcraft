@@ -536,6 +536,14 @@ Anemone, Posidonia and Seashell.
   Perfection CE, CC BY-SA 4.0 (2): items/RawVenison (`item/mutton`) and items/RoastVenison
   (`cooked_mutton`).
 
+## Added after the audit, the whale (9)
+
+- Built by `tools/assetgen/generate_giants.py` (MIT, our own design, `giants/whale.py`) (1):
+  models/animated/Whale.
+- Synthesised by `tools/assetgen/generate_giant_sounds.py` (6): sounds/mob/whale cry1.ogg,
+  cry2.ogg, hurt.ogg and roar.ogg, and sounds/giant spout.ogg and breach.ogg.
+- Drawn by `tools/assetgen/generate_spawn_eggs.py` (2): items/WhaleSpawnEgg and WhaleCalfSpawnEgg.
+
 ## To do before the release
 
 1. Read XSSheep's page, and settle the 79 files of B and C with Nova_Wostra or with XSSheep's originals.

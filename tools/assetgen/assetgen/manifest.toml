@@ -920,6 +920,7 @@ outputs = [
     "assets/sounds/mob/cairn_titan/*.ogg",
     "assets/sounds/mob/ember_wyrm/*.ogg",
     "assets/sounds/mob/stone_behemoth/*.ogg",
+    "assets/sounds/mob/whale/*.ogg",
 ]
 
 [targets.giants]
@@ -930,6 +931,7 @@ outputs = [
     "assets/models/animated/CairnTitan.glb",
     "assets/models/animated/EmberWyrm.glb",
     "assets/models/animated/StoneBehemoth.glb",
+    "assets/models/animated/Whale.glb",
 ]
 
 [targets.gloomrock]
@@ -1706,6 +1708,8 @@ outputs = [
     "assets/graphics/base_textures/items/TidecallerSpawnEgg.png",
     "assets/graphics/base_textures/items/TitanSpawnEgg.png",
     "assets/graphics/base_textures/items/TrainingDummySpawnEgg.png",
+    "assets/graphics/base_textures/items/WhaleCalfSpawnEgg.png",
+    "assets/graphics/base_textures/items/WhaleSpawnEgg.png",
     "assets/graphics/base_textures/items/WolfSpawnEgg.png",
 ]
 

@@ -634,6 +634,7 @@ pub fn register_systems(app: &mut App) {
                     crate::mob::fishing::fishing_system,
                     crate::mob::spawning::hostile_spawning_system,
                     crate::mob::wildlife::wildlife_system,
+                    crate::mob::giants::whale::spawning_system,
                     crate::mob::guards::dungeon_guards_system,
                     crate::mob::fit_boxes_system,
                 )

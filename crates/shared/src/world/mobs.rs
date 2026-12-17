@@ -147,10 +147,14 @@ pub enum MobKind {
     /// The great antlered animal of the North: calm, it strikes back at who strikes it
     /// (`MobKind::strikes_back`).
     Elk,
+    /// The whale of the open sea (`is_sea_giant`, `docs/rfcs/living-sea.md`, L11): a giant
+    /// that swims, about 30 blocks long, often with a calf, a smaller whale, at its side. It
+    /// never fights, surfaces to breathe and now and then leaps clear of the water.
+    Whale,
 }
 
 impl MobKind {
-    pub const ALL: [MobKind; 64] = [
+    pub const ALL: [MobKind; 65] = [
         MobKind::Fox,
         MobKind::Sheep,
         MobKind::Cow,
@@ -215,6 +219,7 @@ impl MobKind {
         MobKind::Boulder,
         MobKind::Deer,
         MobKind::Elk,
+        MobKind::Whale,
     ];
 
     /// The number of this kind, that of its numbers in `Content::mobs` and of its name in
@@ -287,6 +292,7 @@ impl MobKind {
             MobKind::Boulder => 61,
             MobKind::Deer => 62,
             MobKind::Elk => 63,
+            MobKind::Whale => 64,
             MobKind::Pack(n) => Self::ALL.len() + usize::from(n),
         }
     }
@@ -424,8 +430,15 @@ impl MobKind {
     pub fn is_giant(self) -> bool {
         matches!(
             self,
-            MobKind::Titan | MobKind::EmberWyrm | MobKind::Behemoth
+            MobKind::Titan | MobKind::EmberWyrm | MobKind::Behemoth | MobKind::Whale
         )
+    }
+
+    /// Whether mobs of this kind are giants of the sea (`server::mob::giants::whale`): they swim
+    /// in deep water and never leave it, never fight nor break the world, come by themselves to
+    /// the open sea, and `/summon` brings them, not `/giant`.
+    pub fn is_sea_giant(self) -> bool {
+        self == MobKind::Whale
     }
 
     /// The size of the model of a giant kind as built, in blocks (`GiantProps::native`); none
@@ -644,6 +657,7 @@ impl MobKind {
             MobKind::Boulder => "Boulder",
             MobKind::Deer => "Deer",
             MobKind::Elk => "Elk",
+            MobKind::Whale => "Whale",
             MobKind::Pack(_) => {
                 let props = self.props();
                 return match props.display.as_ref().and_then(|name| name.en.clone()) {
