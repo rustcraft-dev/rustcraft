@@ -315,6 +315,62 @@ fn bench_relief_generation() {
     }
 }
 
+/// The chunk at the sea level over the deep ocean of a flat new world of `SEED` nearest to the
+/// origin: where its continentalness is lowest among the places tried, which no change of the
+/// sea floor moves.
+fn deep_ocean_chunk() -> IVec3 {
+    let terrain = shared::world::TerrainNoises::flat(SEED);
+    let mut deepest = (f64::MAX, IVec2::ZERO);
+    for j in -16..16 {
+        for i in -16..16 {
+            let at = IVec2::new(i, j) * 128;
+            let continentalness = terrain.climate_at(at.x, at.y).continentalness;
+            if continentalness < deepest.0 {
+                deepest = (continentalness, at);
+            }
+        }
+    }
+    let at = deepest.1.div_euclid(IVec2::splat(CHUNK_SIZE));
+    IVec3::new(at.x, shared::world::SEA_LEVEL.div_euclid(CHUNK_SIZE), at.y)
+}
+
+/// Generates every chunk a player over the deep ocean sees within `BENCH_RADIUS`, by one
+/// generator as the server does, `RUNS` times: the time per chunk, the chunks that hold
+/// anything (which the client meshes) and the cells of water they hold (which it lights).
+#[test]
+#[ignore = "benchmark: run it in release with --ignored"]
+fn bench_ocean_generation() {
+    const RUNS: usize = 3;
+    let centre = deep_ocean_chunk();
+    let chunks = cube_around(centre, BENCH_RADIUS);
+    let mut samples = Vec::new();
+    let (mut held, mut water) = (0, 0);
+    for _ in 0..RUNS {
+        let generator = WorldGenerator::flat(SEED);
+        let start = Instant::now();
+        let generated: Vec<Chunk> = chunks
+            .iter()
+            .map(|&chunk_pos| black_box(generator.generate_chunk(chunk_pos)))
+            .collect();
+        samples.push(micros(start) / chunks.len() as f64);
+        held = generated
+            .iter()
+            .filter(|chunk| chunk.iter().next().is_some())
+            .count();
+        water = generated
+            .iter()
+            .flat_map(|chunk| chunk.iter())
+            .filter(|(_, block)| block.id == shared::world::BlockId::Water)
+            .count();
+    }
+    println!(
+        "ocean generation around {centre}: {} chunks, median {:.1} µs a chunk; {held} hold \
+         blocks, {water} cells of water",
+        chunks.len(),
+        median(samples)
+    );
+}
+
 /// One tick of the broadcast for one player who already has every chunk: the work done for
 /// each player on every tick while nobody moves.
 #[test]
