@@ -51,7 +51,7 @@ just arena finish                # the whole game, stage after stage
 ```
 
 The quickest stages (the first pickaxe, the stone tools, bronze, the iron pickaxe, down to the
-Furnace) are not ignored: they run with the other tests of the server.
+Furnace, a diamond) are not ignored: they run with the other tests of the server.
 
 Each challenge prints one line:
 

@@ -325,9 +325,10 @@ fn arena_stage_depths_goes_down_to_the_furnace() {
     assert!(outcome.reached, "not down to the Furnace");
 }
 
-/// The bug caught: a body with the iron tools in the Depths that never finds a diamond.
+/// The bug caught (17/12): a body with the iron tools in the Depths that never found a diamond:
+/// it looked for them at the heights of a shallow world, or so deep under the band where they
+/// are common that its pickaxe wore out on the way down.
 #[test]
-#[ignore = "defect: diamonds are looked for in branches at the top of the Depths, from the heights of a shallow world, and a spare pickaxe from logs underground"]
 fn arena_stage_diamond_mines_a_diamond() {
     let (outcome, ..) = play("diamond");
     assert!(outcome.reached, "no diamond");

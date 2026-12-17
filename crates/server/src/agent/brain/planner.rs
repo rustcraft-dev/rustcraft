@@ -53,6 +53,8 @@ const HUNT_COST: f32 = 15.0;
 /// The share of the cost of a tool or a station each use of it carries in the estimates.
 const TOOL_SHARE: f32 = 0.25;
 const STATION_SHARE: f32 = 0.125;
+/// How deep under the height an ore turns rare it is looked for, in blocks.
+const BAND_DEPTH: i32 = 6;
 /// Cost of walking one block to a station the memory knows of.
 const WALK_COST: f32 = 0.1;
 /// How far a body walks to a station it remembers, in blocks, at most.
@@ -593,13 +595,15 @@ fn natural_blocks(underground: Underground) -> HashMap<BlockId, Option<(i32, i32
         }
     }
     for ore in ores(underground) {
-        // above the height it turns rare, an ore is not worth looking for
-        let highest = if ore.chance.rare < ore.chance.below {
-            ore.highest.min(ore.chance.rare_above)
+        // above the height it turns rare, an ore is not worth looking for; under it, it is as
+        // common all the way down, and looked for at the top of that band, the nearest
+        let (lowest, highest) = if ore.chance.rare < ore.chance.below {
+            let top = ore.highest.min(ore.chance.rare_above);
+            ((top - BAND_DEPTH).max(ore.lowest), top)
         } else {
-            ore.highest
+            (ore.lowest, ore.highest)
         };
-        blocks.insert(ore.block, Some((ore.lowest, highest.max(ore.lowest))));
+        blocks.insert(ore.block, Some((lowest, highest.max(lowest))));
     }
     // the magma of the shores of the lakes of lava, and of their crust
     let lava = shared::world::depths::Underground::Deep.lava_level();
