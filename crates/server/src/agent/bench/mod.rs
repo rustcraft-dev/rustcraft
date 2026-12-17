@@ -8,7 +8,8 @@
 //! becomes a number: `just claude-bench`, docs/how-to/run-the-claude-bench.md.
 //!
 //! The game of the player is played by the bench: it sends the inputs of a player who stands,
-//! and answers the `look` of the threads with pictures of the server (the game draws them
+//! or those of Claude's hand while Claude plays the player (`ClaudeNews::Pilot`, as the game plays
+//! them), and answers the `look` of the threads with pictures of the server (the game draws them
 //! otherwise).
 
 mod judge;
@@ -453,13 +454,36 @@ struct Game {
     time_ms: u64,
     /// What the server told it of the threads.
     news: Vec<ClaudeNews>,
+    /// The last frame of Claude's hand (`ClaudeNews::Pilot`) and the ticks since it came: played
+    /// in place of the player's own input, as the game plays it (`ui/hud/claude/pilot.rs` of the
+    /// client), for Claude to play the player's body in the bench too.
+    pilot: Option<(PlayerFrameInput, u32)>,
 }
+
+/// The ticks a frame of Claude's hand is played for when no other comes, as the client's
+/// `STALE_STEPS`: then the player stands rather than go on holding keys.
+const PILOT_STALE_TICKS: u32 = 3;
 
 impl Game {
     /// A tick: the input of a player who stands, the update of the server, then what it told.
     fn tick(&mut self, palette: &Palette) {
         self.time_ms += INPUT_MS;
-        let input = {
+        let piloted = match &mut self.pilot {
+            Some((frame, idle)) if *idle < PILOT_STALE_TICKS => {
+                let mut input = frame.clone();
+                // what a frame does once is played once, in the first tick after it came
+                frame.inventory_actions.clear();
+                frame.cast = None;
+                *idle += 1;
+                input.time_ms = self.time_ms;
+                input.delta_ms = INPUT_MS;
+                input.remote_tick = None;
+                input.sim_tick = None;
+                Some(input)
+            }
+            _ => None,
+        };
+        let input = piloted.unwrap_or_else(|| {
             let world_map = self.app.world().resource::<ServerWorldMap>();
             let player = &world_map.players[&HOST];
             PlayerFrameInput {
@@ -469,7 +493,7 @@ impl Game {
                 hotbar_slot: player.hotbar_slot,
                 ..Default::default()
             }
-        };
+        });
         send_input(&mut self.app, HOST, input);
         self.app.update();
         let mut server = self.app.world_mut().resource_mut::<RenetServer>();
@@ -483,8 +507,11 @@ impl Game {
                 if let Ok(ServerToClientMessage::Feature(message)) =
                     shared::payload_to_game_message(&payload)
                 {
-                    if let Ok(news) = ClaudeNews::decode(&message) {
-                        self.news.push(news);
+                    match ClaudeNews::decode(&message) {
+                        Ok(ClaudeNews::Pilot(frame)) => self.pilot = Some((*frame, 0)),
+                        Ok(ClaudeNews::Piloting(false)) => self.pilot = None,
+                        Ok(news) => self.news.push(news),
+                        Err(_) => {}
                     }
                 }
             }
@@ -587,6 +614,7 @@ fn run_case(case: &Case, options: &Options, palette: &Palette) -> Outcome {
         host,
         time_ms: 0,
         news: Vec::new(),
+        pilot: None,
     };
     game.app
         .world_mut()
