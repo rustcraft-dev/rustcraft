@@ -938,7 +938,7 @@ pub(super) fn build(
 mod tests {
     use super::super::files::tests::{content_with_packs, game_folder, game_folder_with};
     use super::super::Content;
-    use crate::world::{tags, BiomeId, ClimatePoint, Precipitation};
+    use crate::world::{tags, BiomeId, ClimatePoint, Precipitation, Tree};
 
     /// A biome of a file, `fields` added to its name.
     fn biome(key: &str, fields: &str) -> String {
@@ -1018,7 +1018,12 @@ mod tests {
     #[test]
     fn a_biome_of_trees_has_a_ground_that_roots_them() {
         for def in &crate::content::content().biomes {
-            let grows = !def.flora.trees.is_empty();
+            // a palm grows on bare sand too
+            let grows = def
+                .flora
+                .trees
+                .iter()
+                .any(|(tree, _)| !matches!(tree, Tree::Shape(shape) if shape.is_palm()));
             let patches = def.ground.patches.iter().map(|patch| patch.surface);
             // snow roots them over the earth
             let roots = patches
