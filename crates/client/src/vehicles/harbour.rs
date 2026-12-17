@@ -268,8 +268,10 @@ fn spawn_float(commands: &mut Commands, looks: &Looks) -> Entity {
 /// with the swell, and the rise of its ring over that.
 fn float_at(world: &ChunkMap, sea: &SeaNow, cell: IVec3) -> Vec3 {
     let middle = cell.as_vec3() + Vec3::new(0.5, 0.0, 0.5);
-    let amplitude = sea.amplitude_at(world, middle);
-    let swell = sea.swell_at(middle, amplitude).height * FLOAT_RIDES;
+    let swell = sea
+        .swell_at(world, middle)
+        .map_or(0.0, |swell| swell.height)
+        * FLOAT_RIDES;
     middle.with_y(surface_over(world, cell) + swell)
 }
 
@@ -285,7 +287,10 @@ fn float_buoys(
             continue;
         };
         let at = float_at(&world.blocks, &sea, *cell);
-        let lean = sea.swell_at(at, sea.amplitude_at(&world.blocks, at)).rise * 0.15;
+        let lean = sea
+            .swell_at(&world.blocks, at)
+            .map_or(0.0, |swell| swell.rise)
+            * 0.15;
         transform.translation = at + Vec3::Y * (0.3 - FLOAT_DRAFT);
         transform.rotation = Quat::from_rotation_x(lean) * Quat::from_rotation_z(lean * 0.6);
     }

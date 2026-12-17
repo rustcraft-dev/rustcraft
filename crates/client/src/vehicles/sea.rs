@@ -1,13 +1,12 @@
 //! The moving sea around the boats as the client shows it (`docs/rfcs/ship-modules.md`, The
-//! moving sea): the swell now (`SeaNow`), timed on the server's clock and raised by the weather
-//! as the server's is, so that the spray, the slaps and the creaks of a hull come with the waves
-//! it rides; and the foam wake a boat under way leaves on the water, which lingers and breaks up
-//! as it fades.
+//! moving sea): the swell now (`SeaNow`), the living sea's (`shared::sea`), timed on the server's
+//! clock and raised by the weather as the sea sheet's is, so that the spray, the slaps and the
+//! creaks of a hull come with the waves it rides; and the foam wake a boat under way leaves on
+//! the water, which lingers and breaks up as it fades.
 //!
-//! The wakes are one mesh for all the boats, made again each frame from the points each one laid
-//! behind its stern: a ribbon on the water widening with its age, drawn with a foam texture that a
-//! mask erodes as the foam fades. The water drawn does not move (`shared::vehicles::swell`): the
-//! foam lies on its blocks' surface.
+//! These wakes are one mesh for all the boats, made again each frame from the points each one
+//! laid behind its stern: a ribbon on the water widening with its age, drawn with a foam texture
+//! that a mask erodes as the foam fades. It lies on the flat surface of the blocks.
 
 use std::collections::VecDeque;
 
@@ -19,10 +18,11 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use shared::sea::{self, Swell};
 use shared::vehicles::flight::Axes;
 use shared::vehicles::modules::{core_of, is_filling};
 use shared::vehicles::parts::parts_of;
-use shared::vehicles::swell::{self, water_top, Swell};
+use shared::vehicles::swell::{self, water_top};
 use shared::vehicles::{Vehicle, VehicleId};
 use shared::world::liquid::{liquid_height, surface_height};
 use shared::world::{ChunkMap, ToolKind};
@@ -54,33 +54,32 @@ const CUTOFF: f32 = 0.5;
 /// The most points kept per boat, beyond which the oldest go.
 const MOST_POINTS: usize = 256;
 
-/// The swell of the open sea at this moment, as the weather the client hears raises it.
+/// The swell of the open sea at this moment, the one the sea sheet draws (`world::sea`).
 #[derive(Resource, Default, Debug, Clone, Copy)]
 pub struct SeaNow {
-    /// The time of the swell (`swell::seconds`).
+    /// The time of the swell (`sea::swell_seconds`).
     pub seconds: f32,
-    /// Its amplitude over open water (`swell::amplitude`).
-    pub amplitude: f32,
+    /// The wind over the sea (`sea::wind_of`).
+    pub wind: f32,
 }
 
 impl SeaNow {
-    /// The amplitude of the swell over the water at `at`: none on sheltered water.
+    /// The height of the swell over `at`, from its trough to its rest: none off the open sea.
     pub fn amplitude_at(&self, world: &ChunkMap, at: Vec3) -> f32 {
-        if self.amplitude <= 0.0 {
-            return 0.0;
-        }
-        self.amplitude * swell::openness(world, at)
+        sea::sea_depth(world, at.xz().floor().as_ivec2()).map_or(0.0, |depth| {
+            sea::amplitude(self.wind) * sea::shoaling(depth)
+        })
     }
 
-    /// The surface of a swell of `amplitude` over `at`.
-    pub fn swell_at(&self, at: Vec3, amplitude: f32) -> Swell {
-        swell::swell(at.x, at.z, self.seconds, amplitude)
+    /// The skin of the sea over `at`, `None` off the open sea, whose water lies still.
+    pub fn swell_at(&self, world: &ChunkMap, at: Vec3) -> Option<Swell> {
+        swell::surface(world, at, self.seconds, self.wind).map(|(swell, _)| swell)
     }
 }
 
 /// How rough a swell of `amplitude` is, from 0 to 1: 1 in the strongest storm.
 pub fn roughness(amplitude: f32) -> f32 {
-    (amplitude / swell::STORM_AMPLITUDE).clamp(0.0, 1.0)
+    (amplitude / sea::STORM_AMPLITUDE).clamp(0.0, 1.0)
 }
 
 /// The height of the surface of the water under or around `at`, within a few blocks, as its
@@ -231,8 +230,8 @@ fn feel_the_sea(
     mut sea: ResMut<SeaNow>,
 ) {
     let tick = clock.and_then(|clock| clock.render_tick(time.elapsed_secs_f64()));
-    sea.seconds = swell::seconds(tick.unwrap_or_default());
-    sea.amplitude = swell::amplitude(swell::wind_of(weather.rain, weather.thunder));
+    sea.seconds = sea::swell_seconds(tick.unwrap_or_default());
+    sea.wind = sea::wind_of(weather.rain, weather.thunder);
 }
 
 /// Lays the points of the wakes behind the sterns of the boats under way near the camera, and

@@ -6,6 +6,7 @@
 //! forces are masses times blocks per second squared.
 
 use bevy::math::{IVec3, Mat2, Mat3, Vec2, Vec3};
+use shared::sea::{self, Swell};
 use shared::vehicles::flight::{Axes, Flight, Way};
 use shared::vehicles::modules::{axes, is_covered, is_faulty};
 use shared::vehicles::naval::{
@@ -14,7 +15,7 @@ use shared::vehicles::naval::{
 };
 use shared::vehicles::parts::{parts_of, worth, Part, PartKind};
 use shared::vehicles::submarine::{self, Tanks};
-use shared::vehicles::swell::{self, Swell};
+use shared::vehicles::swell;
 use shared::vehicles::{
     gravity_at, power_share, speed_limit, standard_gravity, Controls, Vehicle, VehiclePose,
 };
@@ -591,7 +592,7 @@ pub struct Running<'a> {
     pub lit: &'a [IVec3],
     /// How high it is over the ground (`flight::height`), for a ship its dampeners hold.
     pub height: Option<f32>,
-    /// The swell of the water around it (`shared::vehicles::swell`).
+    /// The swell of the sea around it (`shared::sea`).
     pub swelling: Swelling,
     /// How full its ballast tanks are, and the height its planes hold it at
     /// (`Vehicle::ballast`, `Vehicle::depth_hold`).
@@ -599,24 +600,40 @@ pub struct Running<'a> {
     pub depth_hold: Option<f32>,
 }
 
-/// The swell of the water around a vehicle on this step: the time of the swell
-/// (`swell::seconds`) and its amplitude there, the weather's over open water times the openness
-/// of the water around the vehicle (`swell::openness`). None on still water.
+/// The swell of the sea around a vehicle on this step, the one the players see (`shared::sea`):
+/// the time of the swell (`sea::swell_seconds`), the wind over the sea (`SeaWeather::wind`) and
+/// the depth of the sea under the vehicle (`sea::sea_depth`), `None` off the open sea, whose
+/// water lies still.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Swelling {
     pub seconds: f32,
-    pub amplitude: f32,
+    pub wind: f32,
+    pub depth: Option<f32>,
 }
 
 impl Swelling {
     pub const STILL: Self = Self {
         seconds: 0.0,
-        amplitude: 0.0,
+        wind: 0.0,
+        depth: None,
     };
 
-    /// The surface of the swell over `at`.
+    /// The height of the swell there, from its trough to its rest: 0 on still water.
+    pub fn amplitude(&self) -> f32 {
+        self.depth.map_or(0.0, |depth| {
+            sea::amplitude(self.wind) * sea::shoaling(depth)
+        })
+    }
+
+    /// The skin of the sea over `at`.
     fn at(&self, at: Vec3) -> Swell {
-        swell::swell(at.x, at.z, self.seconds, self.amplitude)
+        sea::surface(
+            at.x,
+            at.z,
+            self.seconds,
+            self.wind,
+            self.depth.unwrap_or_default(),
+        )
     }
 }
 
@@ -664,8 +681,9 @@ pub type CastRay<'a> = dyn Fn(Vec3, Vec3, f32) -> Option<(f32, Vec3, Vec3)> + 'a
 /// reach over the top of the water or leave a cell under it dry.
 fn submerged(world: &ChunkMap, at: Vec3, swelling: &Swelling) -> (f32, f32, f32) {
     let bottom = at.y - 0.5;
-    if swelling.amplitude > 0.0 {
-        let reach = swelling.amplitude.ceil() as i32 + 1;
+    let amplitude = swelling.amplitude();
+    if amplitude > 0.0 {
+        let reach = amplitude.ceil() as i32 + 1;
         if let Some(top) = swell::water_top(world, Vec3::new(at.x, bottom, at.z), reach) {
             let swell = swelling.at(at);
             let rest = top.y as f32 + liquid_height(world, top).unwrap_or(surface_height(0));

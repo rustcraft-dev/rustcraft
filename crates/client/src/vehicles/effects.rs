@@ -371,12 +371,14 @@ pub fn throw_particles(
             let stem = bow.iter().map(|cell| cell.as_vec3() + 0.5).sum::<Vec3>() / bow.len() as f32;
             let stem = pose.to_world(stem - Vec3::Y * 0.5);
             let amplitude = sea.amplitude_at(&world.blocks, stem);
+            let swell = sea.swell_at(&world.blocks, stem).unwrap_or_default();
+            // the water as drawn: the skin of the sea, risen and fallen with the swell
             let water = sea::water_surface(&world.blocks, stem)
+                .map(|surface| surface + swell.height)
                 .filter(|surface| (stem.y - surface).abs() < 2.0 + amplitude);
             if let Some(surface) = water {
                 let rough = sea::roughness(amplitude);
-                let plunge =
-                    (sea.swell_at(stem, amplitude).rise - vehicle.velocity_at(stem).y).max(0.0);
+                let plunge = (swell.rise - vehicle.velocity_at(stem).y).max(0.0);
                 let rate =
                     SPRAY_RATE * making_way * (1.0 + ROUGH_SPRAY * rough) + PLUNGE_SPRAY * plunge;
                 let spray = looks.material(&mut materials, SPRAY, false);

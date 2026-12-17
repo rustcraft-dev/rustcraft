@@ -8,14 +8,13 @@ use bevy::math::{IVec3, Quat, Vec3};
 use bevy::prelude::{Res, ResMut, Resource};
 use rapier3d::prelude as r;
 use shared::players::blocks::BrokenBlock;
+use shared::sea::{self, SeaWeather};
 use shared::vehicles::{
     crash::SAFE,
     flight::{self, is_ship},
     modules,
     parts::PartKind,
-    ramp, stages,
-    swell::{self, Sea},
-    Alarm, Vehicle, VehicleId, VehiclePose, FOLDED_LEGS, FOLDED_WINGS,
+    ramp, stages, Alarm, Vehicle, VehicleId, VehiclePose, FOLDED_LEGS, FOLDED_WINGS,
 };
 use shared::world::{
     dropped_items::void_y, global_block_to_chunk_pos, to_global_pos, BlockHitbox, BlockId,
@@ -100,9 +99,9 @@ pub struct VehiclePhysics {
     docking: dock::Docking,
     /// The weather of the world, which freshens the sea wind in the sails (`ServerWeather`).
     pub weather: WeatherKind,
-    /// The weather over the sea, which raises the swell the boats float on (`swell`): still
+    /// The weather over the sea, which raises the swell the boats float on (`shared::sea`): still
     /// water until the world's weather is felt (`feel_weather`).
-    pub sea: Sea,
+    pub sea: SeaWeather,
 }
 
 impl Default for VehiclePhysics {
@@ -125,7 +124,7 @@ impl Default for VehiclePhysics {
             landing: HashMap::new(),
             docking: Default::default(),
             weather: WeatherKind::Clear,
-            sea: Sea::STILL,
+            sea: SeaWeather::STILL,
         }
     }
 }
@@ -1202,8 +1201,9 @@ fn apply_forces(
     tick: u64,
 ) -> Vec<(VehicleId, forces::Push)> {
     let time = chunks.planet_clock().at(tick as f64);
-    let seconds = swell::seconds(tick as f64);
-    let amplitude = physics.sea.amplitude();
+    let seconds = sea::swell_seconds(tick as f64);
+    let wind = physics.sea.wind();
+    let swells = physics.sea.swells;
     let mut pushes = Vec::new();
     let mut burnt = Vec::new();
     for (id, vehicle) in chunks.vehicles().iter() {
@@ -1217,15 +1217,14 @@ fn apply_forces(
             continue;
         };
         // a swell keeps rocking a boat at rest
+        let centre = from_r(rb.center_of_mass());
+        let column = bevy::math::IVec2::new(centre.x.floor() as i32, centre.z.floor() as i32);
         let swelling = forces::Swelling {
             seconds,
-            amplitude: if amplitude > 0.0 {
-                amplitude * swell::openness(chunks, from_r(rb.center_of_mass()))
-            } else {
-                0.0
-            },
+            wind,
+            depth: swells.then(|| sea::sea_depth(chunks, column)).flatten(),
         };
-        let rocked = swelling.amplitude > 0.0;
+        let rocked = swelling.amplitude() > 0.0;
         // a submarine with water in its tanks keeps trimming
         let trimming = vehicle.ballast > 0.0;
         if rb.is_sleeping() && vehicle.controls.is_at_rest() && !rocked && !trimming {
@@ -3463,17 +3462,45 @@ mod tests {
         tilt: f32,
     }
 
-    /// The prefab `name` floated on a wide sea `sea` until it settles, then watched for
+    /// The depth of `open_sea`.
+    const OPEN_SEA_DEPTH: i32 = 16;
+
+    /// The open sea, 128 by 128 and `OPEN_SEA_DEPTH` deep, at the height of the sea: the swell
+    /// the players see lifts it (`shared::sea::sea_depth`).
+    fn open_sea() -> ChunkMap {
+        use shared::world::SEA_LEVEL;
+        let mut chunks = ChunkMap::with_loaded_region(
+            IVec3::new(-64, SEA_LEVEL - OPEN_SEA_DEPTH - 8, -64),
+            IVec3::new(63, SEA_LEVEL + 31, 63),
+        );
+        chunks.fill_box(
+            IVec3::new(-64, SEA_LEVEL - OPEN_SEA_DEPTH - 4, -64),
+            IVec3::new(63, SEA_LEVEL - OPEN_SEA_DEPTH, 63),
+            BlockId::Stone,
+        );
+        chunks.fill_box(
+            IVec3::new(-64, SEA_LEVEL - OPEN_SEA_DEPTH + 1, -64),
+            IVec3::new(63, SEA_LEVEL, 63),
+            BlockId::Water,
+        );
+        chunks.take_changed_blocks();
+        chunks
+    }
+
+    /// The prefab `name` floated on the open sea under `sea` until it settles, then watched for
     /// `watched` ticks, its deck checked dry with `deck_dry`.
-    fn ride(name: &str, sea: Sea, watched: u64, deck_dry: bool) -> Ride {
+    fn ride(name: &str, sea: SeaWeather, watched: u64, deck_dry: bool) -> Ride {
+        use shared::sea::SEA_SURFACE;
         use shared::vehicles::naval::is_naval;
         use shared::vehicles::parts::{facing, PartKind};
-        let mut chunks = wide_sea();
+        use shared::world::SEA_LEVEL;
+        let mut chunks = open_sea();
         let mut physics = VehiclePhysics {
             sea,
             ..Default::default()
         };
-        let id = launch(&mut chunks, prefab(name), Vec3::new(0.0, 12.0, 0.0));
+        let launched = Vec3::new(0.0, SEA_LEVEL as f32 + 3.0, 0.0);
+        let id = launch(&mut chunks, prefab(name), launched);
         ticks(&mut chunks, &mut physics, 0, 600);
         let (mut low, mut high, mut tilt) = (f32::INFINITY, f32::NEG_INFINITY, 0.0_f32);
         for tick in 600..600 + watched {
@@ -3485,7 +3512,7 @@ mod tests {
             if !deck_dry || !tick.is_multiple_of(10) {
                 continue;
             }
-            let seconds = swell::seconds(tick as f64);
+            let seconds = sea::swell_seconds(tick as f64);
             let decks = vehicle.blocks().filter(|(_, block)| {
                 is_naval(block.id)
                     && PartKind::of(block.id) == Some(PartKind::Frame)
@@ -3495,8 +3522,14 @@ mod tests {
                 let top = vehicle
                     .pose
                     .to_world(cell.as_vec3() + Vec3::new(0.5, 1.0, 0.5));
-                let water =
-                    surface() + swell::swell(top.x, top.z, seconds, physics.sea.amplitude()).height;
+                let swell = sea::surface(
+                    top.x,
+                    top.z,
+                    seconds,
+                    physics.sea.wind(),
+                    OPEN_SEA_DEPTH as f32,
+                );
+                let water = SEA_SURFACE + swell.height;
                 assert!(
                     top.y > water,
                     "{name}: the deck at {cell} is awash at tick {tick}: {top} under {water}"
@@ -3510,8 +3543,8 @@ mod tests {
     }
 
     /// The most the swell of `sea` slopes anywhere: the sum of the slopes of its waves.
-    fn steepest(sea: Sea) -> f32 {
-        swell::WAVES
+    fn steepest(sea: SeaWeather) -> f32 {
+        sea::WAVES
             .iter()
             .map(|wave| std::f32::consts::TAU / wave.wavelength * wave.share)
             .sum::<f32>()
@@ -3524,7 +3557,7 @@ mod tests {
     fn a_swell_rocks_a_small_boat_more_than_a_big_ship() {
         let boats = boats_by_length();
         let (small, big) = (boats[0], boats[boats.len() - 1]);
-        let rain = Sea::settled(WeatherKind::Rain);
+        let rain = SeaWeather::settled(WeatherKind::Rain);
         let small_ride = ride(small, rain, 600, false);
         let big_ride = ride(big, rain, 600, false);
         assert!(small_ride.heave > 0.05, "{small}: {small_ride:?}");
@@ -3534,12 +3567,12 @@ mod tests {
         );
     }
 
-    /// The bug caught: a boat that bobs on still or sheltered water: with no swell, or on a pond
-    /// too small and shallow for one, in a storm.
+    /// The bug caught: a boat that bobs on still water: with no swell, or in a storm on a pond,
+    /// which is not the open sea (`shared::sea::sea_depth`) and is drawn flat.
     #[test]
     fn on_still_water_a_boat_lies_still() {
         let small = boats_by_length()[0];
-        let still = ride(small, Sea::STILL, 300, false);
+        let still = ride(small, SeaWeather::STILL, 300, false);
         assert!(still.heave < 0.01, "{still:?}");
 
         let mut chunks =
@@ -3557,7 +3590,7 @@ mod tests {
         );
         chunks.take_changed_blocks();
         let mut physics = VehiclePhysics {
-            sea: Sea::settled(WeatherKind::Thunder),
+            sea: SeaWeather::settled(WeatherKind::Thunder),
             ..Default::default()
         };
         let id = launch(&mut chunks, prefab(small), Vec3::new(0.0, 12.0, 0.0));
@@ -3574,8 +3607,8 @@ mod tests {
     #[test]
     fn a_storm_rocks_a_boat_more_than_fair_weather() {
         let small = boats_by_length()[0];
-        let fair = ride(small, Sea::settled(WeatherKind::Clear), 600, false);
-        let storm = ride(small, Sea::settled(WeatherKind::Thunder), 600, false);
+        let fair = ride(small, SeaWeather::settled(WeatherKind::Clear), 600, false);
+        let storm = ride(small, SeaWeather::settled(WeatherKind::Thunder), 600, false);
         assert!(fair.heave > 0.0, "{fair:?}");
         assert!(storm.heave > fair.heave, "fair {fair:?}, storm {storm:?}");
     }
@@ -3584,8 +3617,8 @@ mod tests {
     /// swell, its hulls too short or too low for the waves; or one that capsizes in a storm.
     #[test]
     fn every_boat_rides_a_fair_swell_upright_with_its_deck_dry() {
-        let fair = Sea::settled(WeatherKind::Clear);
-        let storm = Sea::settled(WeatherKind::Thunder);
+        let fair = SeaWeather::settled(WeatherKind::Clear);
+        let storm = SeaWeather::settled(WeatherKind::Thunder);
         for name in boats_by_length() {
             let ride_fair = ride(name, fair, 600, true);
             assert!(

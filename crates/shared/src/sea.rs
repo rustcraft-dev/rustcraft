@@ -10,11 +10,14 @@
 //! its surface.
 //!
 //! The client draws them (`world/sea/swell.wgsl`, a copy of the constants held to these by a
-//! test).
+//! test). The server floats the boats on the same skin (`surface`, over the columns of the open
+//! sea, `sea_depth`), under the same wind (`SeaWeather`), so that a boat rides the waves its
+//! players see.
 
-use bevy::math::{Vec2, Vec3};
+use bevy::math::{IVec2, IVec3, Vec2, Vec3};
 
-use crate::world::SEA_LEVEL;
+use crate::world::liquid::{surface_height, SOURCE_LEVEL};
+use crate::world::{BlockId, ChunkMap, WeatherKind, SEA_LEVEL};
 
 /// The height of the surface of the sea at rest: the top of the water of a source at
 /// `SEA_LEVEL` (`surface_height`), held to it by a test.
@@ -89,7 +92,7 @@ pub const WAVES: [Wave; 4] = [
 ];
 
 /// The skin of the sea over a point at rest.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Swell {
     /// How far above its rest (`SEA_SURFACE`) the skin is, in blocks; below it if negative.
     pub height: f32,
@@ -99,6 +102,8 @@ pub struct Swell {
     pub shift: Vec2,
     /// The normal of the skin there, of length 1.
     pub normal: Vec3,
+    /// How fast the skin there rises, in blocks a second; falls if negative.
+    pub rise: f32,
 }
 
 /// How hard the wind blows over the sea, from 0, calm, to 1, the strongest storm, from the rain
@@ -130,6 +135,7 @@ pub fn swell_seconds(tick: f64) -> f32 {
 pub fn swell(x: f32, z: f32, seconds: f32, wind: f32, depth: f32) -> Swell {
     let amplitude = amplitude(wind) * shoaling(depth);
     let mut height = 0.0;
+    let mut rise = 0.0;
     let mut shift = Vec2::ZERO;
     // how the skin goes along x and along z, from the point at rest
     let mut along_x = Vec3::X;
@@ -142,6 +148,7 @@ pub fn swell(x: f32, z: f32, seconds: f32, wind: f32, depth: f32) -> Swell {
         let theta = k * direction.dot(Vec2::new(x, z)) - omega * seconds + wave.phase;
         let (sin, cos) = theta.sin_cos();
         height += a * sin;
+        rise -= a * omega * cos;
         shift += direction * (STEEPNESS * a * cos);
         let rise = k * a * cos;
         let gather = STEEPNESS * k * a * sin;
@@ -160,6 +167,122 @@ pub fn swell(x: f32, z: f32, seconds: f32, wind: f32, depth: f32) -> Swell {
         height,
         shift,
         normal: along_z.cross(along_x).normalize(),
+        rise,
+    }
+}
+
+/// How many steps `surface` takes back to the point at rest under a place: each one divides the
+/// error by more than two, the crests never folding (`STEEPNESS`).
+const TO_REST_STEPS: usize = 3;
+
+/// The skin of the sea over the place `(x, z)`, where `swell` gives that over a point at rest: the
+/// skin over the point at rest that the swell moved there, found back in a few steps. `shift` is
+/// the way from that point at rest to the place. What floats on the sea reads this one.
+pub fn surface(x: f32, z: f32, seconds: f32, wind: f32, depth: f32) -> Swell {
+    let place = Vec2::new(x, z);
+    let mut rest = place;
+    for _ in 0..TO_REST_STEPS {
+        rest = place - swell(rest.x, rest.y, seconds, wind, depth).shift;
+    }
+    swell(rest.x, rest.y, seconds, wind, depth)
+}
+
+/// How deep the open sea is under the column `column`, in blocks, counted down to `SHOAL_FULL`
+/// at the most (the swell is whole from there): `None` where the top of its water is not the sea
+/// at its height (`SEA_LEVEL`, a source or a plant of the sea), as on land, a lake or a river.
+/// What the sea sheet swells over (`SeaColumn::open` of the client's sea map, which also wants
+/// it open to the sky).
+pub fn sea_depth(world: &ChunkMap, column: IVec2) -> Option<f32> {
+    let top = IVec3::new(column.x, SEA_LEVEL, column.y);
+    let block = world.get_block(top)?;
+    let source =
+        block.id != BlockId::Water || surface_height(block.level) == surface_height(SOURCE_LEVEL);
+    let watery = |cell: IVec3| world.get_block(cell).is_some_and(|b| b.id.is_watery());
+    if !block.id.is_watery() || !source || watery(top + IVec3::Y) {
+        return None;
+    }
+    let deepest = SHOAL_FULL.ceil() as i32;
+    let depth = (0..deepest)
+        .take_while(|down| watery(top - IVec3::Y * *down))
+        .count();
+    Some(depth as f32)
+}
+
+/// How long the rain and the thunder take to come all the way in, or to go, in seconds: those the
+/// clients show (`ClientWeather`) and those whose wind the server's boats feel (`SeaWeather`)
+/// follow the weather as fast.
+pub const WEATHER_SECS: f32 = 20.0;
+
+/// The rain and the thunder a weather of `kind` brings once it has set in, each from 0 to 1.
+pub fn rain_and_thunder(kind: WeatherKind) -> (f32, f32) {
+    match kind {
+        WeatherKind::Clear => (0.0, 0.0),
+        WeatherKind::Rain => (1.0, 0.0),
+        WeatherKind::Thunder => (1.0, 1.0),
+    }
+}
+
+/// The weather over the sea as the server's boats feel it: the rain and the thunder, which follow
+/// the weather's kind as the clients' do (`WEATHER_SECS`, on a smoothstep), and the wind they
+/// raise (`wind_of`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SeaWeather {
+    /// What the rain and the thunder follow, moving at 1 / `WEATHER_SECS` a second.
+    rain_ramp: f32,
+    thunder_ramp: f32,
+    /// Whether there is a swell at all: none in the tests that float boats on still water, nor
+    /// in a world with no weather of its own.
+    pub swells: bool,
+}
+
+impl SeaWeather {
+    /// Still water, with no swell.
+    pub const STILL: Self = Self {
+        rain_ramp: 0.0,
+        thunder_ramp: 0.0,
+        swells: false,
+    };
+
+    /// The sea once a weather of `kind` has set in.
+    pub fn settled(kind: WeatherKind) -> Self {
+        let (rain_ramp, thunder_ramp) = rain_and_thunder(kind);
+        Self {
+            rain_ramp,
+            thunder_ramp,
+            swells: true,
+        }
+    }
+
+    /// The sea `secs` later under a weather of `kind`.
+    pub fn follow(&mut self, kind: WeatherKind, secs: f32) {
+        let (rain, thunder) = rain_and_thunder(kind);
+        let step = secs / WEATHER_SECS;
+        self.rain_ramp += (rain - self.rain_ramp).clamp(-step, step);
+        self.thunder_ramp += (thunder - self.thunder_ramp).clamp(-step, step);
+        self.swells = true;
+    }
+
+    /// The wind over the sea (`wind_of`).
+    pub fn wind(&self) -> f32 {
+        wind_of(
+            smoothstep(0.0, 1.0, self.rain_ramp),
+            smoothstep(0.0, 1.0, self.thunder_ramp),
+        )
+    }
+
+    /// The amplitude of its swell over the deep open sea: none on still water.
+    pub fn amplitude(&self) -> f32 {
+        if self.swells {
+            amplitude(self.wind())
+        } else {
+            0.0
+        }
+    }
+}
+
+impl Default for SeaWeather {
+    fn default() -> Self {
+        Self::STILL
     }
 }
 
@@ -264,7 +387,6 @@ fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::world::liquid::{surface_height, SOURCE_LEVEL};
 
     const DEEP: f32 = 40.0;
 
@@ -539,5 +661,104 @@ mod tests {
         assert!(ring(1.0) < ring(2.0) && ring(2.0) < ring(3.0));
         // a swimmer stirs less than a boat
         assert!(wake(0.5, 1.0, 0.3) < wake(0.5, 1.0, 1.0));
+    }
+
+    /// The bug caught: a rise that is not the speed of the skin, which would drag a boat against
+    /// the water instead of with it.
+    #[test]
+    fn the_rise_is_how_fast_the_skin_moves_up() {
+        let dt = 1e-2;
+        for (x, z, t) in [(0.0, 0.0, 3.0), (20.0, 5.0, 100.0), (-7.0, 31.0, 400.0)] {
+            let before = swell(x, z, t - dt, 0.5, DEEP).height;
+            let after = swell(x, z, t + dt, 0.5, DEEP).height;
+            let rise = swell(x, z, t, 0.5, DEEP).rise;
+            let measured = (after - before) / (2.0 * dt);
+            assert!((rise - measured).abs() < 0.02, "{rise} {measured}");
+        }
+    }
+
+    /// The bug caught: a boat floating on the height over its place read as if it were a point at
+    /// rest, off the crest it is drawn on by as much as the crests gather the skin.
+    #[test]
+    fn the_skin_over_a_place_is_the_one_the_swell_moved_there() {
+        for (x, z, t) in samples().step_by(37) {
+            let over = surface(x, z, t, 1.0, DEEP);
+            let rest = Vec2::new(x, z) - over.shift;
+            let moved = swell(rest.x, rest.y, t, 1.0, DEEP);
+            let lands = rest + moved.shift;
+            assert!(
+                lands.distance(Vec2::new(x, z)) < 0.05,
+                "{x} {z} {t}: lands at {lands}"
+            );
+            assert!((moved.height - over.height).abs() < 0.05);
+        }
+    }
+
+    fn sea_of(floor: i32) -> ChunkMap {
+        let mut chunks = ChunkMap::with_loaded_region(
+            IVec3::new(-16, SEA_LEVEL - 32, -16),
+            IVec3::new(15, SEA_LEVEL + 15, 15),
+        );
+        chunks.fill_box(
+            IVec3::new(-16, SEA_LEVEL - 32, -16),
+            IVec3::new(15, SEA_LEVEL + 4, 15),
+            BlockId::Stone,
+        );
+        chunks.fill_box(
+            IVec3::new(-16, floor, -16),
+            IVec3::new(-1, SEA_LEVEL, 15),
+            BlockId::Water,
+        );
+        chunks
+    }
+
+    /// The bugs caught: a swell under a boat on land, a lake or a river, which the sheet does not
+    /// draw; or a sea read shallower or deeper than it is.
+    #[test]
+    fn only_the_open_sea_swells_and_as_deep_as_it_is() {
+        let shallow = sea_of(SEA_LEVEL - 2);
+        let deep = sea_of(SEA_LEVEL - 30);
+        let sea = IVec2::new(-8, 0);
+        let land = IVec2::new(8, 0);
+        let (shallow_depth, deep_depth) = (
+            sea_depth(&shallow, sea).unwrap(),
+            sea_depth(&deep, sea).unwrap(),
+        );
+        assert!(shallow_depth < deep_depth, "{shallow_depth} {deep_depth}");
+        assert!(shoaling(deep_depth) > 0.99);
+        assert_eq!(sea_depth(&deep, land), None);
+        // a lake a block above the sea, and the sea under a block of water poured over it
+        let mut lake = sea_of(SEA_LEVEL - 30);
+        lake.fill_box(
+            IVec3::new(6, SEA_LEVEL + 1, -2),
+            IVec3::new(10, SEA_LEVEL + 1, 2),
+            BlockId::Water,
+        );
+        assert_eq!(sea_depth(&lake, land), None);
+        lake.fill_box(
+            IVec3::new(-10, SEA_LEVEL + 1, -2),
+            IVec3::new(-6, SEA_LEVEL + 1, 2),
+            BlockId::Water,
+        );
+        assert_eq!(sea_depth(&lake, sea), None);
+    }
+
+    /// The bugs caught: boats that feel a storm before the players see it come, or after; a sea
+    /// that jumps to the storm's swell the moment the weather turns.
+    #[test]
+    fn the_wind_of_the_boats_follows_the_weather_as_the_clients_do() {
+        let calm = SeaWeather::settled(WeatherKind::Clear);
+        let rain = SeaWeather::settled(WeatherKind::Rain);
+        let storm = SeaWeather::settled(WeatherKind::Thunder);
+        assert_eq!(calm.wind(), wind_of(0.0, 0.0));
+        assert_eq!(rain.wind(), wind_of(1.0, 0.0));
+        assert_eq!(storm.wind(), wind_of(1.0, 1.0));
+        assert_eq!(SeaWeather::STILL.amplitude(), 0.0);
+
+        let mut sea = calm;
+        sea.follow(WeatherKind::Thunder, WEATHER_SECS / 2.0);
+        assert!(calm.wind() < sea.wind() && sea.wind() < storm.wind());
+        sea.follow(WeatherKind::Thunder, WEATHER_SECS / 2.0);
+        assert_eq!(sea.wind(), storm.wind());
     }
 }

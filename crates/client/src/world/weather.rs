@@ -6,8 +6,9 @@ use shared::world::WeatherKind;
 
 use crate::world::celestial::smoothstep;
 
-/// Seconds for a level to go all the way from 0 to 1, or back.
-const TRANSITION_SECS: f32 = 20.0;
+/// Seconds for a level to go all the way from 0 to 1, or back: as fast as the wind the server's
+/// boats feel over the sea (`shared::sea::SeaWeather`).
+const TRANSITION_SECS: f32 = shared::sea::WEATHER_SECS;
 
 /// Seconds of a full rain to soak the world, and of no rain to dry it.
 const SOAK_SECS: f32 = 40.0;
@@ -112,11 +113,7 @@ impl ClientWeather {
 
 /// The rain and thunder levels of `kind` once reached.
 fn targets(kind: WeatherKind) -> (f32, f32) {
-    match kind {
-        WeatherKind::Clear => (0.0, 0.0),
-        WeatherKind::Rain => (1.0, 0.0),
-        WeatherKind::Thunder => (1.0, 1.0),
-    }
+    shared::sea::rain_and_thunder(kind)
 }
 
 /// `from` moved by `step` towards `to`, without passing it.
