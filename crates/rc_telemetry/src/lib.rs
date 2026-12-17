@@ -1,6 +1,8 @@
 //! Telemetry without the game: what the game, its watcher (`watcher`), a server of the hub and the
 //! launcher share. See `docs/reference/architecture/telemetry.md`.
 
+#[cfg(not(target_arch = "wasm32"))]
+pub mod claude;
 pub mod consent;
 pub mod hub;
 #[cfg(not(target_arch = "wasm32"))]
