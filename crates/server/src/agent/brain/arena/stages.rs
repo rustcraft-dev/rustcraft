@@ -320,6 +320,7 @@ fn arena_stage_iron_gear_makes_the_armour_a_shield_and_a_bucket() {
 /// Furnace, the tier of the diamond and of the lair: no sticks taken down for a spare pickaxe,
 /// and a staircase shut by the water behind the rock, which it neither plugged nor went round.
 #[test]
+#[ignore = "arena: its outcome varies with the load of the machine (the chunks of the depths come from the generation threads, at a tick that depends on them), run by `just arena stage_depths`"]
 fn arena_stage_depths_goes_down_to_the_furnace() {
     let (outcome, ..) = play("depths");
     assert!(outcome.reached, "not down to the Furnace");
