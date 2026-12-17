@@ -1058,6 +1058,7 @@ kind = "sound"
 outputs = [
     "assets/sounds/ambient/surf.ogg",
     "assets/sounds/ambient/sea_wind.ogg",
+    "assets/sounds/ambient/storm_sea.ogg",
     "assets/sounds/ambient/sea_drone.ogg",
     "assets/sounds/sea/gull1.ogg",
     "assets/sounds/sea/gull2.ogg",

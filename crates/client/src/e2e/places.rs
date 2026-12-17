@@ -334,7 +334,7 @@ fn snapshot_the_places_of_a_file() {
 
 /// Turns the graphics effects on or off, if they are not already, and runs the frames the
 /// shaders of the other setting take to be compiled: until then their faces are not drawn.
-fn set_effects(h: &mut Harness, on: bool) {
+pub(super) fn set_effects(h: &mut Harness, on: bool) {
     let mut graphics = h.world_mut().resource_mut::<GraphicsSettings>();
     if graphics.effects != on {
         graphics.effects = on;

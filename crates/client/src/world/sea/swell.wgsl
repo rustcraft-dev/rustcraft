@@ -99,6 +99,8 @@ const SURF_CALM: f32 = 0.7;
 const WHITECAP_WIND: f32 = 0.3;
 const WHITECAP_CREST_LOW: f32 = 0.85;
 const WHITECAP_CREST_GALE: f32 = 0.35;
+// `STORM_WIND`
+const STORM_WIND: f32 = 0.5;
 // `WAKE_SECS`, `WAKE_SPREAD`, `WAKE_WIDTH`
 const WAKE_SECS: f32 = 4.0;
 const WAKE_SPREAD: f32 = 1.4;

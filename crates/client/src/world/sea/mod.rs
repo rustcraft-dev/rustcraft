@@ -15,6 +15,7 @@
 //! camera by whole cells of its coarsest ring, so that its vertices never swim over the waves.
 
 mod bubbles;
+mod spray;
 mod under;
 mod wakes;
 
@@ -442,6 +443,7 @@ pub fn sea_plugin(app: &mut App) {
                     .after(GameSet::Camera),
                 leave_wakes.after(GameSet::Camera),
                 bubbles::blow_bubbles.after(GameSet::Camera),
+                spray::throw_spray.after(follow_the_camera_with_the_sheet),
                 tell_the_shaders_of_the_sea
                     .after(follow_the_camera_with_the_sheet)
                     .after(leave_wakes),
@@ -457,9 +459,9 @@ mod tests {
     use crate::world::wgsl_constant;
     use shared::sea::{
         Wave, CALM_AMPLITUDE, FRINGE, FRINGE_WHITE, LOOP_SECS, SHOAL_FROM, SHOAL_FULL, SHOAL_LEAST,
-        STEEPNESS, STORM_AMPLITUDE, SURF_CALM, SURF_DEPTH, SURF_REACH_CALM, SURF_REACH_STORM,
-        SURF_TRAIL, SURF_WAVE, WAKE_SECS, WAKE_SPREAD, WAKE_WIDTH, WAVES, WHITECAP_CREST_GALE,
-        WHITECAP_CREST_LOW, WHITECAP_WIND,
+        STEEPNESS, STORM_AMPLITUDE, STORM_WIND, SURF_CALM, SURF_DEPTH, SURF_REACH_CALM,
+        SURF_REACH_STORM, SURF_TRAIL, SURF_WAVE, WAKE_SECS, WAKE_SPREAD, WAKE_WIDTH, WAVES,
+        WHITECAP_CREST_GALE, WHITECAP_CREST_LOW, WHITECAP_WIND,
     };
 
     /// The numbers of the vector constant `name` in the WGSL `source`.
@@ -500,6 +502,7 @@ mod tests {
             ("WHITECAP_WIND", WHITECAP_WIND),
             ("WHITECAP_CREST_LOW", WHITECAP_CREST_LOW),
             ("WHITECAP_CREST_GALE", WHITECAP_CREST_GALE),
+            ("STORM_WIND", STORM_WIND),
             ("WAKE_SECS", WAKE_SECS),
             ("WAKE_SPREAD", WAKE_SPREAD),
             ("WAKE_WIDTH", WAKE_WIDTH),

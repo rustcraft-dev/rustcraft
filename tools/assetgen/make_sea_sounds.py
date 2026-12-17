@@ -5,6 +5,8 @@ the shore, over open water and under the surface (`crates/client/src/audio/sea.r
 - `ambient/surf`, 16 s: waves breaking on a shore. Five waves, each a swell that builds, crashes
   and runs back up the beach as a long hiss, over the low wash of the water behind them.
 - `ambient/sea_wind`, 20 s: a steady wind over open water, with the slap of small waves in it.
+- `ambient/storm_sea`, 20 s: the open sea in a gale: a howling wind in gusts, and big crests
+  breaking all around, each a heavy roar that tumbles into a long hiss of foam.
 - `ambient/sea_drone`, 16 s: the low hum of being under water: a few deep tones, slowly beating,
   and a dull rumble with now and then a muffled knock.
 - `sea/gull1` to `sea/gull3`: a gull's cries, one-shots, each a call of its own.
@@ -81,6 +83,36 @@ def build_sea_wind(rng):
     return y * 10 ** ((-26 - loudness(y)) / 20)
 
 
+def build_storm_sea(rng):
+    """Seamless 20 s loop of the open sea in a gale."""
+    d, xf = 20.0, 2.0
+    length = d + xf
+    t = t_axis(d)
+    gust = sum(np.sin(2 * np.pi * k * t / d + rng.uniform(0, 2 * np.pi)) * a for k, a in ((2, 0.5), (3, 0.35), (5, 0.25), (7, 0.15)))
+    gust = (gust - gust.min()) / (gust.max() - gust.min())
+    # the crests breaking around: seven of them, unevenly spaced, some near, some far
+    crests = (np.arange(7) + rng.uniform(0.1, 0.9, 7)) * d / 7
+    crash = np.zeros(n_of(d))
+    hiss = np.zeros(n_of(d))
+    for at in crests:
+        size = rng.uniform(0.5, 1.0)
+        crash += size * wave_envelope(d, at, rng.uniform(0.8, 1.4), rng.uniform(0.6, 1.1))
+        hiss += size * wave_envelope(d, at + 0.3, rng.uniform(1.0, 1.6), rng.uniform(1.8, 3.0))
+    crash = np.minimum(crash, 1.4)
+    hiss = np.minimum(hiss, 1.4)
+    roar = seam(band(colored(rng, length, 1.5), 50, 900, order=2), d, xf)
+    body = seam(band(colored(rng, length, 1), 150, 2500, order=2), d, xf)
+    foam = seam(band(colored(rng, length, 0.5), 2000, 8000, order=2), d, xf)
+    howl = seam(band(colored(rng, length, 1), 400, 1600, order=4), d, xf)
+    y = (
+        roar * (0.6 + 0.6 * gust)
+        + howl * 0.35 * gust**2
+        + body * crash**1.2 * 1.1
+        + foam * hiss**1.3 * 0.45
+    )
+    return y * 10 ** ((-22 - loudness(y)) / 20)
+
+
 def build_sea_drone(rng):
     """Seamless 16 s loop of the low hum under the surface."""
     d, xf = 16.0, 2.0
@@ -143,6 +175,7 @@ def build_gull3(rng):
 if __name__ == "__main__":
     write_ogg("ambient/surf", build_surf)
     write_ogg("ambient/sea_wind", build_sea_wind)
+    write_ogg("ambient/storm_sea", build_storm_sea)
     write_ogg("ambient/sea_drone", build_sea_drone)
     write_ogg("sea/gull1", build_gull1)
     write_ogg("sea/gull2", build_gull2)

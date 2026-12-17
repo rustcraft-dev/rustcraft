@@ -526,13 +526,19 @@ fn sea_foam(at: vec2<f32>, footprint: f32) -> f32 {
         let phase = swell::surf_phase(at, seconds);
         cover = swell::surf(phase, shore_distance(p), column.depth, wind);
     }
+    sea_storm = smoothstep(swell::STORM_WIND, 1.0, wind);
     if wind > swell::WHITECAP_WIND {
         // the height of the swell there, as a share of its whole height; a crest breaks here and
-        // there along its length, not all of it
+        // there along its length, not all of it, and all along it in a gale
         let crest = swell::swell_offset(at, seconds, 1.0, footprint).y;
-        let breaking = smoothstep(0.3, 0.7, value_noise(at / 7.0));
+        let spread = 0.2 * sea_storm;
+        let breaking = smoothstep(0.3 - spread, 0.7 - spread, value_noise(at / 7.0));
         let deep = smoothstep(2.0, 6.0, column.depth);
         cover = max(cover, swell::whitecaps(crest, wind) * breaking * deep);
+        // in a gale the wind tears the foam off the crests into streaks along its way
+        if sea_storm > 0.0 {
+            cover = max(cover, foam_streaks(at) * sea_storm * deep);
+        }
     }
     // the points come first, the newest first (`Wakes::shading`)
     var wake = 0.0;
@@ -549,6 +555,23 @@ fn sea_foam(at: vec2<f32>, footprint: f32) -> f32 {
 
 // How much of the foam of the top of the sea last shaded (`sea_foam`) is a wake, from 0 to 1.
 var<private> sea_wake: f32 = 0.0;
+
+// How much of a storm blows over the top of the open sea last shaded (`sea_foam`), from 0 to 1:
+// none under `swell::STORM_WIND`, all in the strongest. It darkens the water (`STORM_DARKEN`).
+var<private> sea_storm: f32 = 0.0;
+// How much of its light the water loses in the strongest storm, under the sky's grey
+const STORM_DARKEN: f32 = 0.35;
+
+// The streaks of foam a gale draws along its way over the sea at `at` (the way the longest wave
+// runs, `swell::SWELL_WAVE_0`), from 0 to 1: long thin lines, broken here and there.
+fn foam_streaks(at: vec2<f32>) -> f32 {
+    let along_wind = swell::SWELL_WAVE_0.xy;
+    let along = dot(at, along_wind);
+    let across = dot(at, vec2(-along_wind.y, along_wind.x));
+    let line = 1.0 - 2.0 * abs(value_noise(vec2(along / 16.0, across * 0.7)) - 0.5);
+    let broken = smoothstep(0.35, 0.65, value_noise(vec2(along / 9.0, across / 3.0) + 31.0));
+    return smoothstep(0.86, 0.97, line) * broken * 0.8;
+}
 
 // The plankton that glows at night (L6 of `docs/rfcs/living-sea.md`): stirred by the surf, the
 // whitecaps and the wakes, it lights their foam a faint blue-green, wherever the water is not cold;
@@ -2173,9 +2196,14 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
         let water_color = pbr_input.material.base_color.rgb;
         let grey = vec3(dot(water_color, vec3(0.3, 0.59, 0.11)));
         let veiled = veil_depth(flat_position(in));
+        // a storm over the open sea darkens it (`sea_foam`), not its foam
+        var storm_dark = 1.0;
+#ifdef SEA_SHEET
+        storm_dark = 1.0 - STORM_DARKEN * sea_storm * (1.0 - sea_foam_cover);
+#endif
         pbr_input.material.base_color = vec4(
             mix(water_color, grey, WATER_GREYING * weather.overcast)
-                * mix(vec3(1.0), VEIL_WATER, veiled),
+                * mix(vec3(1.0), VEIL_WATER, veiled) * storm_dark,
             pbr_input.material.base_color.a,
         );
     }

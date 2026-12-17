@@ -99,6 +99,7 @@ LOOPS = {
     "ambient/crickets",
     "ambient/surf",
     "ambient/sea_wind",
+    "ambient/storm_sea",
     "ambient/sea_drone",
     "waterfall",
     "portal/hum",

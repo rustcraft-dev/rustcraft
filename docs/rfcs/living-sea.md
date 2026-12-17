@@ -111,7 +111,14 @@ Today (main 7f2885f31):
 - **L15 Coasts:** sea cliffs, stacks, arches, coves, sea caves. **L16** Atolls, archipelagos,
   volcanic islands. **L17** Rare wonders: sunken city, ship graveyard, blue hole, barrier reef,
   sargasso sea. **L18** Storm at sea (swell up to 1.5 blocks, spray, boats pitch; with
-  `feat/naval`).
+  `feat/naval`). Built 2026-12-17: the boats float on `shared::sea` (`shared::sea::surface`
+  over the columns of the open sea, `sea_depth`; the wind of `SeaWeather`, which follows the
+  weather as fast as the clients' levels), the naval stand-in swell is gone
+  (`shared::vehicles::swell` keeps `water_top` and `openness` for the trades); one wake per boat
+  (the shaders' rings on the open sea, the naval foam ribbon on every other water);
+  from `STORM_WIND` the crests break all along, streaks of foam lie along the wind, spray is torn
+  off the crests (`world/sea/spray.rs`), the water darkens and a storm bed roars
+  (`ambient/storm_sea`).
 
 ## Risks
 

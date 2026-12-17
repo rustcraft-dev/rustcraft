@@ -6,7 +6,7 @@
 //! sparse star of columns around the ears is read at sea level, and the nearest place where sea
 //! water meets land is the shore. The surf is as loud as that shore is near, and a rougher sea
 //! (rain, thunder) is louder; the wind over the water is as loud as the share of the columns around
-//! that are open sea. They are beds as those of the biomes (`ambience::play_biome_beds`): loops
+//! that are open sea, and in a storm (L18) it howls and the crests break all around with it. They are beds as those of the biomes (`ambience::play_biome_beds`): loops
 //! without a place on the Weather channel, faded slowly, muffled under a roof and cut under a veil.
 //!
 //! Under water the whole mix goes through a low-pass (`rc_audio::mix::Mixer::set_lowpass`) that
@@ -52,6 +52,7 @@ const SURF_REACH: f32 = 40.;
 const LOUDEST_SURF: f32 = 0.8;
 const LOUDEST_WIND: f32 = 0.5;
 const LOUDEST_DRONE: f32 = 0.6;
+const LOUDEST_STORM: f32 = 0.7;
 
 /// How much of the surf is left with the eyes under water, before the low-pass.
 const SURF_UNDER_WATER: f32 = 0.4;
@@ -160,7 +161,14 @@ pub fn surf_volume(shore: Option<f32>, rough: f32) -> f32 {
 /// How loud the wind over the water is, from 0 to 1: as loud as the share `sea` of the columns
 /// around that are open sea, from a quarter of them, and a rougher sea blows harder.
 pub fn open_sea_volume(sea: f32, rough: f32) -> f32 {
-    LOUDEST_WIND * smoothstep(0.25, 0.75, sea) * (0.8 + 0.4 * rough.clamp(0., 1.))
+    LOUDEST_WIND * smoothstep(0.25, 0.75, sea) * (0.8 + 0.6 * rough.clamp(0., 1.))
+}
+
+/// How loud the storm over the open sea is, from 0 to 1: its howling wind and its crests
+/// breaking all around, as loud as the share `sea` of the columns around that are open sea and
+/// as much of a storm as blows (`shared::sea::storm`).
+pub fn storm_sea_volume(sea: f32, storm: f32) -> f32 {
+    LOUDEST_STORM * smoothstep(0.25, 0.75, sea) * storm.clamp(0., 1.)
 }
 
 /// What the ears have of the sea this half second, and where they stand.
@@ -175,6 +183,8 @@ pub struct SeaScene {
     pub open: f32,
     /// How rough the sea is.
     pub rough: f32,
+    /// How much of a storm blows over it (`shared::sea::storm`).
+    pub storm: f32,
 }
 
 impl Default for SeaScene {
@@ -185,6 +195,7 @@ impl Default for SeaScene {
             under_water: false,
             open: 1.,
             rough: 0.,
+            storm: 0.,
         }
     }
 }
@@ -194,16 +205,18 @@ impl Default for SeaScene {
 enum Loop {
     Surf,
     Wind,
+    Storm,
     Drone,
 }
 
 impl Loop {
-    const ALL: [Loop; 3] = [Loop::Surf, Loop::Wind, Loop::Drone];
+    const ALL: [Loop; 4] = [Loop::Surf, Loop::Wind, Loop::Storm, Loop::Drone];
 
     fn sound(self) -> &'static str {
         match self {
             Loop::Surf => "ambient/surf",
             Loop::Wind => "ambient/sea_wind",
+            Loop::Storm => "ambient/storm_sea",
             Loop::Drone => "ambient/sea_drone",
         }
     }
@@ -218,17 +231,19 @@ impl Loop {
 }
 
 /// The volume each loop is heard at in `scene`, from 0 to 1, before the channel.
-fn loop_volumes(scene: &SeaScene) -> [(Loop, f32); 3] {
+fn loop_volumes(scene: &SeaScene) -> [(Loop, f32); 4] {
     let heard = scene.outdoors * scene.open;
     let under = scene.under_water;
     let surf = surf_volume(scene.coast.shore, scene.rough) * heard;
     let wind = open_sea_volume(scene.coast.sea, scene.rough) * heard;
+    let storm = storm_sea_volume(scene.coast.sea, scene.storm) * heard;
     [
         (
             Loop::Surf,
             if under { surf * SURF_UNDER_WATER } else { surf },
         ),
         (Loop::Wind, if under { 0. } else { wind }),
+        (Loop::Storm, if under { 0. } else { storm }),
         (Loop::Drone, if under { LOUDEST_DRONE } else { 0. }),
     ]
 }
@@ -305,6 +320,9 @@ fn survey_sea(
     scene.outdoors = shelter.outdoors();
     scene.open = weather.as_ref().map_or(1., |weather| weather.open());
     scene.rough = weather.as_deref().map_or(0., roughness);
+    scene.storm = weather.as_deref().map_or(0., |weather| {
+        shared::sea::storm(shared::sea::wind_of(weather.rain, weather.thunder))
+    });
 }
 
 /// Plays the beds of the sea at the volumes of the scene, fading them in and out.
@@ -561,6 +579,33 @@ mod tests {
         assert!(air[&Loop::Wind] > 0. && water[&Loop::Wind] == 0.);
         assert!(water[&Loop::Surf] > 0. && water[&Loop::Surf] < air[&Loop::Surf]);
         assert!(air[&Loop::Drone] == 0. && water[&Loop::Drone] > 0.);
+    }
+
+    #[test]
+    fn a_storm_roars_over_the_open_sea_and_not_in_a_rain_nor_under_water() {
+        use shared::sea::{storm, wind_of};
+        let scene = |rain: f32, thunder: f32, sea: f32| SeaScene {
+            coast: Coast { shore: None, sea },
+            storm: storm(wind_of(rain, thunder)),
+            ..default()
+        };
+        let storm_of = |scene: &SeaScene| {
+            loop_volumes(scene)
+                .into_iter()
+                .find(|(which, _)| *which == Loop::Storm)
+                .unwrap()
+                .1
+        };
+        let gale = scene(1., 1., 1.);
+        assert!(storm_of(&gale) > 0.);
+        assert_eq!(storm_of(&scene(1., 0., 1.)), 0.);
+        assert!(storm_of(&scene(1., 1., 0.4)) < storm_of(&gale));
+        assert_eq!(storm_of(&scene(1., 1., 0.)), 0.);
+        let under = SeaScene {
+            under_water: true,
+            ..gale
+        };
+        assert_eq!(storm_of(&under), 0.);
     }
 
     #[test]

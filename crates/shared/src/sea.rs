@@ -316,6 +316,17 @@ pub const WHITECAP_WIND: f32 = 0.3;
 pub const WHITECAP_CREST_LOW: f32 = 0.85;
 pub const WHITECAP_CREST_GALE: f32 = 0.35;
 
+/// The wind from which a storm blows over the sea (`wind_of`): a thunderstorm, not a rain alone.
+/// The crests break all along, the gale tears streaks of foam and spray off them, the water
+/// darkens and roars, more and more up to the strongest.
+pub const STORM_WIND: f32 = 0.5;
+
+/// How much of a storm blows under the wind `wind`, from 0 under `STORM_WIND` to 1 in the
+/// strongest.
+pub fn storm(wind: f32) -> f32 {
+    smoothstep(STORM_WIND, 1.0, wind)
+}
+
 /// How long the foam left behind a boat or a swimmer lasts, in seconds, how fast its ring widens,
 /// in blocks a second, and how wide the ring is when it is born.
 pub const WAKE_SECS: f32 = 4.0;
@@ -741,6 +752,16 @@ mod tests {
             BlockId::Water,
         );
         assert_eq!(sea_depth(&lake, sea), None);
+    }
+
+    /// The bugs caught: a rain taken for a storm (whose spray, streaks and roar are a
+    /// thunderstorm's), or a thunderstorm that is not the strongest.
+    #[test]
+    fn a_rain_alone_is_no_storm_and_a_thunderstorm_the_strongest() {
+        assert_eq!(storm(wind_of(0.0, 0.0)), 0.0);
+        assert_eq!(storm(wind_of(1.0, 0.0)), 0.0);
+        assert!(storm(wind_of(1.0, 0.5)) > 0.0);
+        assert_eq!(storm(wind_of(1.0, 1.0)), 1.0);
     }
 
     /// The bugs caught: boats that feel a storm before the players see it come, or after; a sea

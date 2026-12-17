@@ -93,6 +93,7 @@ mod space_living;
 mod spells;
 mod staging;
 mod stations;
+mod storm_at_sea;
 mod survival;
 mod telemetry;
 mod touch;
