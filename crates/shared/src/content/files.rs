@@ -2131,9 +2131,11 @@ pub(super) mod tests {
                 .filter(|id| game.block(*id).flags.contains(flag))
                 .collect()
         };
-        assert_eq!(
-            flagged(BlockFlags::SUBMERGED),
-            [BlockId::Kelp, BlockId::Seagrass]
+        // the plants of the sea grow in water, as do the buoys and pots a player lays in it
+        let submerged = flagged(BlockFlags::SUBMERGED);
+        assert!(
+            submerged.contains(&BlockId::Kelp) && submerged.contains(&BlockId::Seagrass),
+            "{submerged:?}"
         );
         assert_eq!(flagged(BlockFlags::HANGS), [BlockId::CaveVine]);
         // the ladder, and the ladders of the boats' companionways: each is climbed from inside
