@@ -1559,6 +1559,12 @@ outputs = [
     "assets/graphics/base_textures/colormap/grass.png",
 ]
 
+[targets.social_preview]
+kind = "icon"
+uses = "rsvg-convert, ImageMagick"
+note = "GitHub's social preview of the repository, uploaded by hand in its settings"
+outputs = ["docs/screenshots/social-preview.png"]
+
 [targets.sounds]
 kind = "sound"
 note = "--only PREFIX rewrites only some: the Vorbis encoder never gives the same bytes twice"
