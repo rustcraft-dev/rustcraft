@@ -3,7 +3,7 @@ use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::{Transform, World};
 use rand::{rngs::StdRng, SeedableRng};
 use shared::players::game_mode::{GameMode, MAX_HEALTH};
-use shared::world::WorldRules;
+use shared::world::{school::School, WorldRules};
 
 use crate::mob::behavior::mob_behavior_system;
 
@@ -585,6 +585,28 @@ fn a_gannet_plunges_into_the_water_onto_a_fish_below_and_eats_it() {
     assert!(under_water, "it plunged");
     assert!(map.mobs.contains_key(&1));
     assert!(!map.mobs.contains_key(&2), "the fish was eaten");
+}
+
+/// The bug caught: a school, one mob for all its fish, eaten whole in one bite.
+#[test]
+fn no_hunter_eats_a_school_whole() {
+    for (kind, y) in [
+        (MobKind::Gannet, SURFACE + 10.0),
+        (MobKind::Shark, SURFACE - 2.5),
+    ] {
+        let mut map = sea(BlockId::Sand);
+        map.mobs.insert(1, swimmer(kind, 0.5, y, 0.5));
+        let middle = Vec3::new(4.5, SURFACE - 2.5, 3.5);
+        let school = School {
+            size: *School::SIZES.start(),
+            seed: 1,
+            home: middle,
+        };
+        let school = ServerMob::new_school(MobKind::Glintfin, middle, school);
+        map.mobs.insert(2, school);
+        let map = run(map, seconds(30.0), |_| {});
+        assert!(map.mobs.contains_key(&2), "{kind:?}");
+    }
 }
 
 // The shark

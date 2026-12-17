@@ -1326,16 +1326,18 @@ const SHARK_SIGHT: f32 = 16.0;
 /// and rested (`ServerMob::attack_wait`) picks the nearest fish it sees below it, which it then
 /// flies over and plunges at (`birds`); a shark cruising picks the nearest one within
 /// `SHARK_SIGHT`, which it swims at (`shark`); a hunter that comes within `EAT_REACH` of its
-/// prey eats it, which is gone. Returns the fish eaten. Only the awake ones are looked at.
+/// prey eats it, which is gone. A school (`ServerMob::is_school`) is one mob for hundreds of
+/// fish: a gannet plunges at its middle and leaves it whole, a shark lets it be. Returns the
+/// fish eaten. Only the awake ones are looked at.
 pub fn hunt(
     mobs: &mut HashMap<MobId, ServerMob>,
     awake: &AwakeMobs,
     globes: &Globes,
 ) -> Vec<MobId> {
-    let fish: Vec<(MobId, Vec3)> = awake
+    let fish: Vec<(MobId, Vec3, bool)> = awake
         .iter(mobs)
         .filter(|(_, mob)| mob.kind.is_fish())
-        .map(|(id, mob)| (id, mob.position))
+        .map(|(id, mob)| (id, mob.position, mob.is_school()))
         .collect();
     let hunters: Vec<MobId> = awake
         .iter(mobs)
@@ -1348,16 +1350,18 @@ pub fn hunt(
             continue;
         };
         if let Some(prey) = mob.prey {
-            let Some(&(_, at)) = fish
+            let Some(&(_, at, school)) = fish
                 .iter()
-                .find(|(fish, _)| *fish == prey && !eaten.contains(fish))
+                .find(|(fish, ..)| *fish == prey && !eaten.contains(fish))
             else {
                 mob.prey = None;
                 continue;
             };
             let at = globes.nearest(mob.position, at);
             if at.distance(mob.position) < EAT_REACH {
-                eaten.push(prey);
+                if !school {
+                    eaten.push(prey);
+                }
                 mob.prey = None;
                 continue;
             }
@@ -1390,8 +1394,8 @@ pub fn hunt(
         };
         let seen = fish
             .iter()
-            .filter(|(fish, _)| !eaten.contains(fish))
-            .map(|&(fish, at)| (fish, globes.nearest(mob.position, at)))
+            .filter(|(fish, _, school)| !eaten.contains(fish) && (kind == Gannet || !school))
+            .map(|&(fish, at, _)| (fish, globes.nearest(mob.position, at)))
             .filter(|&(_, at)| sees(mob.position, at))
             .min_by(|a, b| {
                 a.1.distance(mob.position)
