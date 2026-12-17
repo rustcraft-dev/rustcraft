@@ -91,6 +91,7 @@ mod space_flight;
 mod space_living;
 mod spells;
 mod staging;
+mod stations;
 mod survival;
 mod telemetry;
 mod touch;

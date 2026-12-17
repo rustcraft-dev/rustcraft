@@ -52,13 +52,13 @@ threads-required = 2
 filter = "test(/^e2e::portals::/) | test(/^e2e::shaders::/) | test(/^e2e::weather::no_bolt/) | test(/^e2e::scenery::/) | test(/^e2e::veil::/) | test(/^e2e::netcode::/) | test(/^e2e::spells::/)"
 priority = 100
 
-# The smoke tests (`--profile smoke`, `just test-smoke`): 101 of the end-to-end tests, at least
+# The smoke tests (`--profile smoke`, `just test-smoke`): 102 of the end-to-end tests, at least
 # one per screen and per mode of the game, the shortest and widest of each: the harness itself,
 # the main menu, singleplayer, multiplayer and connecting, accounts, hosted worlds, the official
 # network and its hub, the friends, the mini-games and the bench, the settings, the pause menu, the HUD, the
 # inventory, crafting, the item browser, the chat and the Codex, survival (health, hunger, air,
-# death, experience, first steps, mobs), the player (hands, skin, moves), portals, rendering and
-# the widgets every screen is made of. The CI runs them at each push and pull request, beside
+# death, experience, first steps, mobs), the player (hands, skin, moves), portals, the orbital
+# stations, rendering and the widgets every screen is made of. The CI runs them at each push and pull request, beside
 # every test that is not end-to-end; all the end-to-end tests run each night (the job `e2e-all`
 # of check.yml).
 # A new screen or mode of the game gets one here. See docs/how-to/run-the-tests.md, "Levels".
@@ -159,6 +159,7 @@ test(=e2e::hand::the_player_sees_its_arm_and_the_item_it_holds_and_the_model_hol
 test(=e2e::skins::a_skin_chosen_on_the_skin_screen_is_kept_and_turns_in_the_preview) |
 test(=e2e::wings::the_wings_show_their_flaps_spread_to_glide_and_beat_on_a_flap) |
 test(=e2e::portals::walking_through_a_portal_is_seamless) |
+test(=e2e::stations::a_station_founded_from_its_core_is_left_and_come_back_to) |
 test(=e2e::veil::a_sea_is_drawn_over_a_multisampled_view) |
 test(=e2e::widgets::tab_and_shift_tab_move_the_focus_in_order) |
 test(=e2e::widgets::a_dialog_focuses_its_chosen_button_and_keeps_the_focus_inside) |
