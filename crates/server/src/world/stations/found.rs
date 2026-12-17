@@ -1,7 +1,7 @@
 //! Founding a station from an orbital core (`docs/rfcs/orbital-stations.md`, 6): the blocks
-//! joined to the core by their faces go to the middle of a free alcove with what they hold, and
-//! the players and the vehicles beside them go with them, at the same speed: what was still
-//! beside the core is still beside it in the station's frame.
+//! joined to the core, by a face, an edge or a corner, go to the middle of a free alcove with
+//! what they hold, and the players and the vehicles beside them go with them, at the same speed:
+//! what was still beside the core is still beside it in the station's frame.
 
 use std::collections::VecDeque;
 
@@ -43,6 +43,14 @@ const FACES: [IVec3; 6] = [
     IVec3::NEG_Z,
 ];
 
+/// The 26 ways a block touches another: by a face, an edge or a corner. The shapes of the
+/// Architect mode, a ring or a dome, step from block to block by their edges.
+fn touching() -> impl Iterator<Item = IVec3> {
+    (-1..=1)
+        .flat_map(|x| (-1..=1).flat_map(move |y| (-1..=1).map(move |z| IVec3::new(x, y, z))))
+        .filter(|step| *step != IVec3::ZERO)
+}
+
 /// A station to found at the next world tick, as a player asked.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FoundOrder {
@@ -72,7 +80,7 @@ pub fn station_name(name: &str) -> Option<String> {
     (!kept.is_empty()).then(|| kept.to_string())
 }
 
-/// The blocks joined to the block `core` by their faces, `core` first, the chunks they reach
+/// The blocks joined to the block `core` (`touching`), `core` first, the chunks they reach
 /// loaded as they are met. Refused when they are more than `MOST_STATION_BLOCKS` or reach out
 /// of the cube one builds in around the core (`STATION_BUILD`), as the alcove holds it.
 fn joined_blocks(
@@ -88,8 +96,8 @@ fn joined_blocks(
         if cells.len() > MOST_STATION_BLOCKS {
             return Err(Refusal::TooLarge);
         }
-        for face in FACES {
-            let next = at + face;
+        for step in touching() {
+            let next = at + step;
             if !seen.insert(next) {
                 continue;
             }
@@ -476,6 +484,27 @@ mod tests {
         assert!(chunks.get_block(apart + shift).is_none());
         let solar = chunks.solar().unwrap();
         assert_eq!(solar.stations, [station]);
+    }
+
+    /// The bug caught: a ring or a dome drawn by the Architect mode, whose blocks step by their
+    /// edges, founded with a part of it and the rest left in the open space.
+    #[test]
+    fn blocks_joined_by_an_edge_or_a_corner_go_with_the_station() {
+        let mut world_map = world();
+        let core = in_open_space(&world_map);
+        let stair: Vec<IVec3> = (0..6)
+            .map(|step| core + IVec3::new(step, 0, step))
+            .chain((1..4).map(|step| core + IVec3::new(-step, step, -step)))
+            .collect();
+        for at in &stair {
+            put(&mut world_map, *at, "stone");
+        }
+        let station = found_at(&mut world_map, core).unwrap();
+        let shift = alcove_cell(station.alcove) - core;
+        for at in &stair {
+            assert!(world_map.chunks.get_block(*at).is_none(), "left at {at}");
+            assert!(world_map.chunks.get_block(*at + shift).is_some());
+        }
     }
 
     /// The bug caught: a station too large founded with a part of its blocks, or blocks moved
