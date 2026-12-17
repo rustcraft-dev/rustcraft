@@ -403,7 +403,10 @@ impl Skill for Store {
 
 /// The slots of the inventory holding rock or earth dug out (natural blocks that are no ore),
 /// that `keep` does not keep, but for the largest stack of them.
-fn junk_slots(player: &shared::players::Player, keep: &dyn Fn(ItemId) -> bool) -> Vec<u32> {
+pub(super) fn junk_slots(
+    player: &shared::players::Player,
+    keep: &dyn Fn(ItemId) -> bool,
+) -> Vec<u32> {
     let mut junk: Vec<(u32, u32)> = (0..MAX_INVENTORY_SLOTS)
         .filter_map(|slot| player.inventory.inner.get(&slot).map(|stack| (slot, stack)))
         .filter(|(_, stack)| !keep(stack.item_id))

@@ -13,9 +13,9 @@ use shared::world::{furnace::COOK_TICKS, BlockId, ItemId, ItemType};
 use shared::MAX_INVENTORY_SLOTS;
 
 use super::{
-    block_at, break_orders, centre, count, feet_cell, go_orders, hold, idle, in_reach,
-    niche_beside, place_orders, slot_of, spot_beside, station_near, tool_for, walk_near,
-    ActionGate, Hold, Ticks,
+    block_at, break_orders, centre, count, feet_cell, go_orders, hold, idle, in_reach, is_liquid,
+    is_solid, niche_beside, overlaps, place_orders, slot_of, spot_beside, station_near,
+    support_cells, tool_for, walk_near, ActionGate, Hold, Ticks, ACROSS,
 };
 use crate::agent::brain::memory::MemoryKind;
 use crate::agent::brain::planner::recipe_view;
@@ -127,10 +127,42 @@ pub(super) fn get_station(
                     return Err(idle());
                 }
                 None => {
+                    // on a pillar or a ledge, with air all around: a floor laid beside the feet
+                    // first, for the station to stand on
+                    if let (Some(floor), Some(slot)) = (
+                        floor_beside(chunks, player, &search.refused),
+                        floor_block(player),
+                    ) {
+                        return Err(match hold(slot) {
+                            Hold::Slot(slot) => Step::Orders(place_orders(player, floor, slot)),
+                            Hold::Bring(action) => {
+                                gate.sent();
+                                Step::Actions(vec![action])
+                            }
+                        });
+                    }
+                    // hung on a vine or a thread over a drop: off it first, onto the ground
+                    let feet = feet_cell(player);
+                    let standing = support_cells(player)
+                        .into_iter()
+                        .any(|support| is_solid(chunks, support));
+                    if !standing {
+                        if let Some(open) =
+                            ACROSS.into_iter().map(|step| feet + step).find(|cell| {
+                                block_at(chunks, *cell).is_none()
+                                    && block_at(chunks, *cell + IVec3::Y).is_none()
+                            })
+                        {
+                            return Err(Step::Orders(go_orders(
+                                centre(open) - Vec3::Y * 0.5,
+                                None,
+                            )));
+                        }
+                    }
                     return Err(Step::Failed(format!(
                         "no room beside the body for a {}",
                         item.name()
-                    )))
+                    )));
                 }
             }
         }
@@ -142,6 +174,50 @@ pub(super) fn get_station(
             Step::Actions(vec![action])
         }
     })
+}
+
+/// A cell of air under a cell of air beside the feet of the body, against the block it stands
+/// on: where a floor laid lets a station stand beside it on a pillar or a ledge.
+fn floor_beside(
+    chunks: &shared::world::ChunkMap,
+    player: &Player,
+    refused: &[IVec3],
+) -> Option<IVec3> {
+    let feet = feet_cell(player);
+    support_cells(player)
+        .into_iter()
+        .filter(|support| is_solid(chunks, *support))
+        .flat_map(|support| ACROSS.into_iter().map(move |step| support + step))
+        .find(|floor| {
+            let cell = *floor + IVec3::Y;
+            cell.y == feet.y
+                && !refused.contains(&cell)
+                && block_at(chunks, cell).is_none()
+                && block_at(chunks, *floor).is_none()
+                && !is_liquid(chunks, *floor)
+                && !overlaps(player, cell)
+                && in_reach(player, *floor)
+        })
+}
+
+/// A block held to lay as a floor: any full block of no use but to build with (the cobblestone
+/// a pickaxe gives), the commonest first.
+fn floor_block(player: &Player) -> Option<u32> {
+    use shared::world::BlockHitbox;
+    slot_of(
+        player,
+        |item| match item.get_default_type() {
+            ItemType::Block(block) => {
+                matches!(block.get_hitbox(), BlockHitbox::FullBlock)
+                    && !block.is_usable()
+                    && !block.is_watery()
+                    && block != BlockId::Lava
+                    && block.light_emission() == 0
+            }
+            _ => false,
+        },
+        |item| count(player, item) as i32,
+    )
 }
 
 /// With no station of `item` held nor near, walks to the nearest one the memory knows of: the
@@ -171,11 +247,10 @@ fn walk_to_known(
         return Err(Step::Failed(format!("no {} held to lay", item.name())));
     };
     if in_reach(player, at) {
-        let based = !ctx
-            .memory
-            .near(Some(MemoryKind::Base), at, BASE_KEPT)
-            .is_empty();
-        return Ok(Station { at, laid: !based });
+        return Ok(Station {
+            at,
+            laid: !based(ctx, at),
+        });
     }
     if search.walked.tick() > KNOWN_STATION_TICKS {
         return Err(Step::Failed(format!(
@@ -187,6 +262,13 @@ fn walk_to_known(
         walk_near(player, at).unwrap_or(player.position),
         None,
     )))
+}
+
+/// Whether the station at `at` is a base's: used there, never carried away.
+fn based(ctx: &SkillCtx, at: IVec3) -> bool {
+    !ctx.memory
+        .near(Some(MemoryKind::Base), at, BASE_KEPT)
+        .is_empty()
 }
 
 /// Whether `block` is the block the item `item` lays, or a block of its kind (a lit furnace for
@@ -211,6 +293,18 @@ pub(super) fn pick_up(ctx: &SkillCtx, station: Station, ticks: &mut Ticks) -> Op
         Some(block) if elapsed <= PICK_UP_TICKS => {
             // a station no tool held breaks stays where it is
             let slot = tool_for(player, block).ok()?;
+            // a full inventory would leave its drop on the ground for good: rock dug out is
+            // thrown first, just before the blow, so that the station's drop comes back first
+            let full =
+                (0..MAX_INVENTORY_SLOTS).all(|slot| player.inventory.inner.contains_key(&slot));
+            if full {
+                if let Some(junk) = super::home::junk_slots(player, &|_| false).first() {
+                    return Some(Step::Actions(vec![InventoryAction::DropSlot {
+                        slot: *junk,
+                        all: true,
+                    }]));
+                }
+            }
             Some(Step::Orders(break_orders(player, station.at, slot)))
         }
         Some(_) => None,
