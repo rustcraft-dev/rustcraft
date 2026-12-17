@@ -177,6 +177,30 @@ As built (L2, `crates/server/src/world/stations/found.rs`, `crates/client/src/ui
   the panel gives its distance and closing speed: docking at a station is docking at a still
   one.
 
+As built (L3):
+
+- The message is `StationPicture { id, picture }`, `Picture { palette, cells }`: each cell its
+  place in the cube (three bytes) and the rank of its block in the palette; a cell hidden by a
+  cell on each of its six sides is left out. "Solid" is a block with a collision box (not air,
+  liquids, flowers, torches). The clients colour a cell from the map colour of its block.
+- The server makes a picture from the chunks of its cube once a player needs it: the loaded
+  ones, the others read from the saved regions of the world; nothing is kept beside
+  `stations.ron`. It reads the log of the blocks changed in each world tick before the world's
+  broadcast empties it, marks the chunks changed in a cube, and reads them again
+  `REMADE_AFTER` (200 world ticks, 10 s) at the earliest after the picture was last made
+  (`server::world::station_pictures`).
+- The client merges the faces of a colour in a plane and draws none toward a cell the station
+  encloses (`vault_look::far_stations`), lit flat by the sun, in the shadow of the Earth and the
+  planets (`Solar::sunlight`), and drawn `FARTHER` from the ground as the planets are. A station
+  is never drawn from its own frame: entering its domain before its chunks are loaded shows
+  nothing of it for a moment.
+- `Lock::Station(u16)` is the rank of the station; the panel measures its distance from the
+  middle of its alcove. The system map draws a square for each station, pushed off the ball of
+  the Earth where it would be lost on it, with its name over it, or under it where another
+  name is over it; like a moon's, it is left out where the system is too small to read it
+  (`SystemStationLabel`). The minimap draws a square with its name on the ball and on the
+  radar (`MinimapStationMark`), not on the plan.
+
 ## 8. Lots
 
 1. **L1, live frames**: `Station`, `Motion`, `Frame::Station`, `frame_of`, `stance`, `view`,
