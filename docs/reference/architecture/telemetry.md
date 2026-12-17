@@ -181,7 +181,8 @@ One finished request a call, from the folder the game made of it (`agent/outbox/
 - `claude`: the lines of the request's `claude.jsonl`, whole, as written (the common schema of
   the black box: `t_ms`, `tick`, `day`, `req`, `thread`, `src`, `ev`…). The hub reads one kind
   of line itself, the answers of the tools, for the Tools page:
-  `{"ev": "answered", "tool": "body_break", "ok": false, "ms": 48, "why": "out of reach"}`.
+  `{"ev": "answered", "tool": "body_break", "ok": false, "ms": 48, "text": "out of reach"}`: a
+  refusal is counted by its `why`, else by the first line of its `text`.
 - `timeline`: the request's lines of `timeline.jsonl` (each 2 KiB at most), for the
   chronology of its page. `effects`: its `tool/effect` and `world/*` lines (`edits.jsonl`).
 - `incidents`: one object per `incidents/NN-<type>/incident.json` of the request, whole, with

@@ -195,7 +195,16 @@ pub fn tool_figures(claude: &[Value]) -> Value {
         }
         if line.get("ok").and_then(Value::as_bool) == Some(false) {
             entry.1 += 1;
-            let why: String = text(line, "why").chars().take(120).collect();
+            // the game writes the answer of a tool whole in `text`; `why` when it says it apart
+            let mut why = text(line, "why");
+            if why.is_empty() {
+                why = text(line, "text")
+                    .lines()
+                    .next()
+                    .unwrap_or_default()
+                    .to_string();
+            }
+            let why: String = why.chars().take(120).collect();
             *entry.3.entry(why).or_default() += 1;
         }
     }
@@ -1346,13 +1355,18 @@ mod tests {
             json!({"ev": "answered", "tool": "body_break", "ok": false, "ms": 50, "why": "far"}),
             json!({"ev": "answered", "tool": "body_break", "ok": false, "ms": 60, "why": "far"}),
             json!({"ev": "text", "text": "done"}),
+            json!({"ev": "answered", "tool": "build", "ok": false, "text": "not free\nat 1 2 3"}),
         ];
         let figures = tool_figures(&lines);
+        assert_eq!(
+            figures["build"]["why"]["not free"], 1,
+            "the first line of the answer"
+        );
         let tool = &figures["body_break"];
         assert_eq!(tool["calls"], 3);
         assert_eq!(tool["failed"], 2);
         assert_eq!(tool["why"]["far"], 2);
-        assert_eq!(figures.as_object().unwrap().len(), 1);
+        assert_eq!(figures.as_object().unwrap().len(), 2);
     }
 
     #[test]
