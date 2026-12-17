@@ -1723,6 +1723,7 @@ mod tests {
                             sea: default(),
                             chart: default(),
                             ball: None,
+                            open_sea: default(),
                             dissolves: true,
                         },
                     });

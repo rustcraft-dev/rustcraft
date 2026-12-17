@@ -48,6 +48,12 @@ struct Weather {
     // their shadows are, 0 without clouds, in `y` how far from the camera they are drawn
     clouds_from_world: mat4x4<f32>,
     cloud_shadows: vec4<f32>,
+    // The sea sheet (`world/sea`): where the camera is on the flat land along x and z, the radius
+    // of the sheet around it, 0 without one, and the time of the swell in seconds of its loop;
+    // the wind over the sea from 0 to 1, the height of the sea at rest, and the way along x and z
+    // its vertices are moved on the ball of a round world
+    sea: vec4<f32>,
+    swell: vec4<f32>,
     // A bit for each cell of one period of the pattern, set where the cell holds a cloud under
     // a clear sky: cell (x, z) is bit `x % 32` of word `(z * PERIOD + x) / 32`
     cloud_cells: array<u32, 2048>,

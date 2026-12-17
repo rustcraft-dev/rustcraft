@@ -28,6 +28,7 @@ use crate::world::biome_look::{AirLook, BiomeAir};
 use crate::world::celestial::{sky_rotation, smoothstep, sun_height};
 use crate::world::clouds::{field::clear_cells, CloudShadows, CLOUD_WORDS, SPEED};
 use crate::world::lightning::Lightning;
+use crate::world::sea::SeaShading;
 use crate::world::shaders::ShaderFeatures;
 use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::under_veil::{sky_tick, UnderVeil};
@@ -281,6 +282,11 @@ pub struct WeatherShading {
     /// shadows are, in `y` how far from the camera they are drawn.
     pub clouds_from_world: Mat4,
     pub cloud_shadows: Vec4,
+    /// The sea sheet (`world::sea::SeaShading`): where the camera is on the flat land along x and
+    /// z, the radius of the sheet around it, 0 without one, and the time of the swell; the wind
+    /// over the sea, the height of the sea at rest, and the way its vertices are moved on the ball.
+    pub sea: Vec4,
+    pub swell: Vec4,
     /// The cells of one period of the pattern that hold a cloud under a clear sky, a bit each
     /// (`field::clear_cells`).
     pub cloud_cells: [u32; CLOUD_WORDS],
@@ -310,6 +316,8 @@ impl Default for WeatherShading {
             to_sun: Vec4::ZERO,
             clouds_from_world: Mat4::IDENTITY,
             cloud_shadows: Vec4::ZERO,
+            sea: Vec4::ZERO,
+            swell: Vec4::ZERO,
             cloud_cells: [0; CLOUD_WORDS],
         }
     }
@@ -345,6 +353,8 @@ impl WeatherShading {
             to_sun: Vec4::ZERO,
             clouds_from_world: Mat4::IDENTITY,
             cloud_shadows: Vec4::ZERO,
+            sea: Vec4::ZERO,
+            swell: Vec4::ZERO,
             cloud_cells: *clear_cells(),
         }
     }
@@ -369,6 +379,15 @@ impl WeatherShading {
         Self {
             clouds_from_world: shadows.pattern_from_world,
             cloud_shadows: Vec4::new(shadows.strength, shadows.reach, 0., 0.),
+            ..self
+        }
+    }
+
+    /// What the shaders are told, with the sea sheet as `sea` draws it.
+    pub fn with_sea(self, sea: &SeaShading) -> Self {
+        Self {
+            sea: sea.sea,
+            swell: sea.swell,
             ..self
         }
     }
@@ -449,7 +468,11 @@ pub fn weather_shading_system(
     cameras: Query<&GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>,
     graphics: Res<GraphicsSettings>,
     materials: Res<MaterialResource>,
-    (air, cloud_shadows): (Option<Res<BiomeAir>>, Option<Res<CloudShadows>>),
+    (air, cloud_shadows, sea): (
+        Option<Res<BiomeAir>>,
+        Option<Res<CloudShadows>>,
+        Option<Res<SeaShading>>,
+    ),
     mut buffers: ResMut<Assets<ShaderBuffer>>,
     mut written: Local<Option<WeatherShading>>,
 ) {
@@ -486,6 +509,10 @@ pub fn weather_shading_system(
     };
     let shading = match cloud_shadows {
         Some(shadows) => shading.with_cloud_shadows(&shadows),
+        None => shading,
+    };
+    let shading = match sea {
+        Some(sea) => shading.with_sea(&sea),
         None => shading,
     };
     if *written == Some(shading) {

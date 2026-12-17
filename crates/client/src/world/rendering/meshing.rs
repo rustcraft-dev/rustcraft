@@ -42,14 +42,14 @@ pub(crate) struct MeshCreator {
 
 /// `Mesh::ATTRIBUTE_NORMAL`, each coordinate in a signed byte: the faces are square to the
 /// axes, but for the tops of sloping liquids.
-const NORMAL: MeshVertexAttribute = MeshVertexAttribute {
+pub(crate) const NORMAL: MeshVertexAttribute = MeshVertexAttribute {
     format: VertexFormat::Snorm8x4,
     ..Mesh::ATTRIBUTE_NORMAL
 };
 
 /// `Mesh::ATTRIBUTE_UV_1`, the block texture in `x` and how it is coloured in `y`, as fractions
 /// of `u16::MAX`, which `chunk.wgsl` multiplies back.
-const TILE: MeshVertexAttribute = MeshVertexAttribute {
+pub(crate) const TILE: MeshVertexAttribute = MeshVertexAttribute {
     format: VertexFormat::Unorm16x2,
     ..Mesh::ATTRIBUTE_UV_1
 };
@@ -57,7 +57,7 @@ const TILE: MeshVertexAttribute = MeshVertexAttribute {
 /// `Mesh::ATTRIBUTE_COLOR`, which holds how the vertex is lit, each in a byte: the light of the
 /// sky, that of the blocks, both from 0 to `MAX_LIGHT`, and the ambient occlusion from 0, the
 /// darkest, to 3, then an alpha of 1. The colour of a face is in `TILE`.
-const LIGHT: MeshVertexAttribute = MeshVertexAttribute {
+pub(crate) const LIGHT: MeshVertexAttribute = MeshVertexAttribute {
     format: VertexFormat::Unorm8x4,
     ..Mesh::ATTRIBUTE_COLOR
 };
@@ -939,6 +939,17 @@ impl BlockLooks {
     /// The shape of `id`, with the names of the textures of its faces.
     pub(crate) fn shape(&self, id: BlockId) -> &VoxelShape {
         &self.get(id).shape
+    }
+
+    /// The block texture of the top of `id`, if the texture pack draws it.
+    pub(crate) fn top_tile(&self, id: BlockId) -> Option<u32> {
+        let look = self.get(id);
+        let top = look
+            .shape
+            .faces
+            .iter()
+            .position(|face| matches!(face.direction, FaceDirection::Top))?;
+        look.tiles[top]
     }
 
     /// The faces of the chest `block` drawn open (`chest_lids`), as it is drawn closed but cut

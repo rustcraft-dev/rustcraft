@@ -28,6 +28,7 @@ pub mod power;
 pub mod precipitation;
 pub mod prediction;
 pub mod rendering;
+pub mod sea;
 pub mod sign_text;
 pub mod solar;
 pub mod time;
@@ -131,6 +132,7 @@ pub fn world_plugin(app: &mut App) {
             solar::solar_plugin,
             chart::chart_plugin,
         ))
+        .add_plugins(sea::sea_plugin)
         .add_message::<WorldRenderRequestUpdateEvent>()
         .add_message::<TexturesRebuilt>()
         .add_message::<BlockChanged>()

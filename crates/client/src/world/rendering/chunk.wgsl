@@ -64,6 +64,9 @@
     ssao_utils::ssao_multibounce,
 }
 #endif
+#ifdef SEA_SHEET
+#import rustcraft::swell
+#endif
 #endif
 
 #ifdef ROUND
@@ -172,6 +175,10 @@ struct VeilShading {
 // the height of the surface plus `SEA_SURFACE_OFFSET` in blue (high byte) and alpha (low byte),
 // all 0 where the column is not known.
 @group(#{MATERIAL_BIND_GROUP}) @binding(116) var sea_map: texture_2d<f32>;
+// Where the sea lies around the camera (`world/sea`), wrapped around as the occlusion map: in each
+// column whose top is the sea at its height, open to the sky, the depth of its water in blocks;
+// less than 0 elsewhere, a million where the column is not known yet.
+@group(#{MATERIAL_BIND_GROUP}) @binding(120) var open_sea_map: texture_2d<f32>;
 
 // The values of `BiomeTint::index`
 const BIOME_TINT_GRASS: u32 = 1u;
@@ -179,6 +186,8 @@ const BIOME_TINT_FOLIAGE: u32 = 2u;
 // The values of `Sway::index`
 const SWAY_WHOLE: u32 = 1u;
 const SWAY_TOP: u32 = 2u;
+// The sway no block has, of the vertices of the sea sheet (`SEA_SWAY` in `world/sea`)
+const SWAY_SEA: u32 = 3u;
 // The bits of `ChunkShading::effects`
 const EFFECT_SWAY: u32 = 1u;
 const EFFECT_WATER: u32 = 2u;
@@ -294,7 +303,7 @@ fn sway_offset(sway: u32, uv: vec2<f32>, at: vec3<f32>) -> vec3<f32> {
 
 // `sway_offset` at the time `time`: the motion vectors compare it with the frame before.
 fn sway_offset_at(sway: u32, uv: vec2<f32>, at: vec3<f32>, time: f32) -> vec3<f32> {
-    if sway == 0u || (shading.effects & EFFECT_SWAY) == 0u {
+    if sway == 0u || sway == SWAY_SEA || (shading.effects & EFFECT_SWAY) == 0u {
         return vec3(0.0);
     }
     let gust = 0.6 + 0.4 * sin(time * 0.37 + (at.x + at.z) * 0.031);
@@ -390,15 +399,111 @@ fn vertex(in: Vertex) -> ChunkOutput {
 }
 #endif
 
+#ifdef SEA_SHEET
+#ifndef PREPASS_PIPELINE
+// The sea sheet (`world/sea`), drawn with the liquids: `weather.sea` holds where the camera is on
+// the flat land, along x and z, the radius of the sheet around it, 0 while it is not drawn, and
+// the time of the swell; `weather.swell` the wind over the sea, the height of the sea at rest, and
+// the way along x and z the vertices are moved on the ball of a round world.
+
+// The depth of the sea in the column `column` of the maps around the player, less than 0 where it
+// is not the sea.
+fn sea_depth_at(column: vec2<f32>) -> f32 {
+    let size = vec2<f32>(textureDimensions(open_sea_map));
+    let depth = textureLoad(open_sea_map, vec2<i32>(column - size * floor(column / size)), 0).r;
+    return select(-1.0, depth, depth < 1e5);
+}
+
+// The column of the maps around the player of the point `at` of the flat land.
+fn sea_map_column(at: vec2<f32>) -> vec2<f32> {
+#ifdef ROUND
+    return floor(chart::home(vec3(at.x, 0.0, at.y)).xz);
+#else
+    return floor(at);
+#endif
+}
+
+// Whether the sheet is drawn over the column `column` of the flat land: the sea, within its
+// radius. The top faces of the sea are not drawn there.
+fn under_the_sheet(column: vec2<f32>) -> bool {
+    return weather.sea.z > 0.0 && distance(column + 0.5, weather.sea.xy) < weather.sea.z
+        && sea_depth_at(sea_map_column(column + 0.5)) >= 0.0;
+}
+
+// How far the swell moves the point of the sheet resting at `rest` of the flat land, along x, up
+// and along z, and in `w` the share of the swell it takes: less over shallow water, none toward
+// the rim of the sheet, where it meets the flat faces beyond.
+fn sea_moved(rest: vec2<f32>) -> vec4<f32> {
+    let off = rest - weather.sea.xy;
+    let rim = 1.0 - smoothstep(0.7, 0.95, length(off) / max(weather.sea.z, 1.0));
+    let depth = max(sea_depth_at(sea_map_column(rest)), 0.0);
+    let share = rim * swell::swell_shoaling(depth);
+    // the cells of the rings of the sheet grow with the distance from its middle (`sheet_mesh`)
+    let cell = max(0.5, max(abs(off.x), abs(off.y)) / 16.0);
+    let amplitude = swell::swell_amplitude(weather.swell.x) * share;
+    return vec4(swell::swell_offset(rest, weather.sea.w, amplitude, cell), share);
+}
+
+// `sea_moved` of the vertex of the sheet resting at `rest`, `stitch` the way to the two beside it
+// on the edge of a coarser ring (`UV_0` of `sheet_mesh`), whose mean it takes: no crack opens.
+fn sea_vertex(rest: vec2<f32>, stitch: vec2<f32>) -> vec4<f32> {
+    if any(stitch != vec2(0.0)) {
+        return 0.5 * (sea_moved(rest - stitch) + sea_moved(rest + stitch));
+    }
+    return sea_moved(rest);
+}
+
+// The normal `ripples` of the small waves, on the swell over the point at rest `rest` of the
+// sheet, which takes `share` of it there; `footprint` the blocks a pixel spans.
+fn on_the_swell(ripples: vec3<f32>, rest: vec2<f32>, share: f32, footprint: f32) -> vec3<f32> {
+    let amplitude = swell::swell_amplitude(weather.swell.x) * share;
+    let swell_n = swell::swell_normal(rest, weather.sea.w, amplitude, footprint);
+    let slope = ripples.xz / ripples.y + swell_n.xz / swell_n.y;
+    return normalize(vec3(slope.x, 1.0, slope.y));
+}
+#endif
+#endif
+
 // What `bevy_pbr::mesh` and `bevy_pbr::prepass` do, for meshes that are neither skinned nor
 // morphed, with the plants swaying: the shadows sway with them.
-fn chunk_vertex(vertex: ChunkVertex) -> ChunkOutput {
+fn chunk_vertex(input: ChunkVertex) -> ChunkOutput {
+    var vertex = input;
     var out: ChunkOutput;
     let world_from_local = mesh_functions::get_world_from_local(vertex.instance_index);
     var world_position = mesh_functions::mesh_position_local_to_world(
         world_from_local,
         vec4<f32>(vertex.position, 1.0),
     );
+#ifdef SEA_SHEET
+#ifndef PREPASS_PIPELINE
+    // The sea sheet rides the swell, from where it rests on the flat land
+    let sea_sheet = colouring_of(vertex.uv_b).sway == SWAY_SEA;
+    var sea_rest = world_position.xz;
+    var sea_share = 0.0;
+    if sea_sheet {
+#ifdef ROUND
+        let sea_tag = mesh_functions::get_tag(vertex.instance_index);
+        var unfold = vec2(1.0, 0.0);
+        if sea_tag != 0u {
+            // its tag places it from a step under its origin (`SeaSheet::shift`)
+            vertex.position += vec3(weather.swell.z, 0.0, weather.swell.w);
+            let on = chart::on_sheet(sea_tag, vertex.position);
+            sea_rest = chart::unfolded(on).xz;
+            unfold = chart::charts[on.slot].unfold[on.face].xy;
+        }
+#endif
+        let moved = sea_vertex(sea_rest, vertex.uv);
+        sea_share = moved.w;
+        var shift = moved.xz;
+#ifdef ROUND
+        // back from the flat land to the sheet of the map the vertex is placed on
+        shift = chart::quarter(vec2(unfold.x, -unfold.y), shift);
+#endif
+        vertex.position += vec3(shift.x, moved.y, shift.y);
+        world_position = vec4(world_position.xyz + moved.xyz, 1.0);
+    }
+#endif
+#endif
 #ifdef VERTEX_UVS_A
 #ifdef VERTEX_UVS_B
     let sway = colouring_of(vertex.uv_b).sway;
@@ -484,6 +589,19 @@ fn chunk_vertex(vertex: ChunkVertex) -> ChunkOutput {
 
 #ifdef VERTEX_COLORS
     out.color = vertex.color;
+#endif
+#ifdef SEA_SHEET
+#ifndef PREPASS_PIPELINE
+    // The sheet's texture lies on the flat land, and the fragments know the swell they take
+    if sea_sheet {
+#ifdef VERTEX_UVS_A
+        out.uv = sea_rest;
+#endif
+#ifdef VERTEX_COLORS
+        out.color.a = sea_share;
+#endif
+    }
+#endif
 #endif
 #ifdef VERTEX_OUTPUT_INSTANCE_INDEX
     out.instance_index = vertex.instance_index;
@@ -1664,6 +1782,18 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
     }
 #endif
     let colouring = colouring_of(in.uv_b);
+#ifdef SEA_SHEET
+    // The sea sheet is drawn over the sea alone (its `uv` is where it rests), and the top faces of
+    // the sea are not where it is
+    if colouring.sway == SWAY_SEA {
+        if !under_the_sheet(floor(in.uv)) {
+            discard;
+        }
+    } else if flat_normal(in).y > 0.5 && abs(flat_position(in).y - weather.swell.y) < 0.01
+        && under_the_sheet(floor(flat_position(in).xz)) {
+        discard;
+    }
+#endif
     var texture = block_color(in);
     // falling water slides down, white with foam where it streaks
     var foam = 0.0;
@@ -1725,7 +1855,14 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
         let footprint = length(fwidth(at.xz));
         if side_normal.y > 0.5 {
             let rain = rain_on_water(at, map_column(in), light.r);
-            pbr_input.N = drawn_way(in, water_normal(at.xz, footprint, rain));
+            var ripples = water_normal(at.xz, footprint, rain);
+#ifdef SEA_SHEET
+            // on the sea sheet, the ripples ride the swell, of which it takes `light.a`
+            if colouring.sway == SWAY_SEA {
+                ripples = on_the_swell(ripples, in.uv, light.a, footprint);
+            }
+#endif
+            pbr_input.N = drawn_way(in, ripples);
         }
         pbr_input.material.perceptual_roughness = 0.12;
         pbr_input.material.reflectance = vec3(0.5);

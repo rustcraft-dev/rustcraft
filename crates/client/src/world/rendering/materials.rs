@@ -9,6 +9,7 @@ use crate::world::held_lights::new_held_lights_buffer;
 use crate::world::meshing::{BlockLooks, PACKED};
 use crate::world::overcast::new_weather_buffer;
 use crate::world::precipitation::occlusion::OcclusionMap;
+use crate::world::sea::SeaMap;
 use crate::world::voxel::FaceColor;
 use crate::world::{
     new_climate_map, new_water_map, ClientWorldMap, GlobalMaterial, GraphicsSettings,
@@ -323,6 +324,10 @@ pub struct BlockLayers {
         visibility(vertex)
     )]
     pub ball: Option<Handle<Image>>,
+    /// Where the sea lies around the camera (`world::sea::SeaMap`), which the sea sheet is drawn
+    /// over and the top faces of the sea are not.
+    #[texture(120, sample_type = "float", filterable = false)]
+    pub open_sea: Handle<Image>,
     /// Whether what is drawn with it may dissolve into the far ground of a round world
     /// (`chart::Join`), which costs the early test of its depth: all but the opaque blocks, which
     /// are drawn with the others where they do (`chart::Cut`).
@@ -330,11 +335,14 @@ pub struct BlockLayers {
 }
 
 /// What the pipelines of the chunks depend on: whether the world is round (`ROUND` in
-/// `chunk.wgsl`), and whether they may dissolve there (`DISSOLVES`).
+/// `chunk.wgsl`), whether they may dissolve there (`DISSOLVES`), and whether they draw the
+/// liquids, the sea sheet among them (`SEA_SHEET`): the code of the sheet discards fragments,
+/// which would cost the solid faces the early test of their depth.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ChunkKey {
     round: bool,
     dissolves: bool,
+    sea: bool,
 }
 
 impl From<&BlockLayers> for ChunkKey {
@@ -342,6 +350,7 @@ impl From<&BlockLayers> for ChunkKey {
         Self {
             round: layers.ball.is_some(),
             dissolves: layers.ball.is_some() && layers.dissolves,
+            sea: layers.shading.liquid != 0,
         }
     }
 }
@@ -434,6 +443,12 @@ impl MaterialExtension for BlockLayers {
                 if key.bind_group_data.dissolves {
                     fragment.shader_defs.push("DISSOLVES".into());
                 }
+            }
+        }
+        if key.bind_group_data.sea {
+            descriptor.vertex.shader_defs.push("SEA_SHEET".into());
+            if let Some(fragment) = descriptor.fragment.as_mut() {
+                fragment.shader_defs.push("SEA_SHEET".into());
             }
         }
         if !layout.0.contains(PACKED) {
@@ -863,7 +878,7 @@ pub fn create_all_atlases(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut chunk_materials: ResMut<Assets<ChunkMaterial>>,
     graphics: Option<Res<GraphicsSettings>>,
-    occlusion: Option<Res<OcclusionMap>>,
+    (occlusion, sea): (Option<Res<OcclusionMap>>, Option<Res<SeaMap>>),
     device: Option<Res<RenderDevice>>,
 ) {
     let graphics = graphics.map(|graphics| *graphics).unwrap_or_default();
@@ -899,6 +914,7 @@ pub fn create_all_atlases(
                     .as_ref()
                     .map(|occlusion| occlusion.image.clone())
                     .unwrap_or_default(),
+                open_sea: sea.map(|sea| sea.image()).unwrap_or_default(),
             };
             let chunk_material = |base, liquid| ChunkMaterial {
                 base: BlockSurface { standard: base },
