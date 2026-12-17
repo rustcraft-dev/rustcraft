@@ -670,12 +670,21 @@ fn claude_walks_the_player_until_a_key_of_its_own_takes_the_hand_back() {
     pilot_for(&mut h, 4, turned);
     assert!(h.world().resource::<ClaudePilot>().holds());
 
-    // a key of the player's own takes it back, and Claude's frames are no longer played
+    // a tap of a move key leaves the hand to Claude; the key held takes it back, and Claude's
+    // frames are no longer played
     let left = h.world().resource::<crate::state::KeyMap>().map
         [&crate::input::data::GameAction::MoveLeft][0];
     h.press(left);
-    h.frames(1);
-    assert!(!h.world().resource::<ClaudePilot>().holds());
+    pilot_for(&mut h, 2, turned);
+    assert!(
+        h.world().resource::<ClaudePilot>().holds(),
+        "a tap took it back"
+    );
+    h.key_down(left);
+    h.wait_until("the hand taken back", SCREEN, |w| {
+        !w.resource::<ClaudePilot>().holds()
+    });
+    h.key_up(left);
     h.wait_until("the banner gone", SCREEN, |w| {
         w.try_query::<&PilotBanner>()
             .is_some_and(|mut banners| banners.iter(w).next().is_none())
