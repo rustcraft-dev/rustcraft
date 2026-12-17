@@ -17,6 +17,7 @@ pub mod farm;
 pub mod gather;
 pub mod home;
 pub mod hunt;
+pub mod lair;
 pub mod stairs;
 pub mod trade;
 

@@ -111,6 +111,12 @@ impl Boss {
         }
     }
 
+    /// The middle block of the ground of the lair of the world, once known: where the depths
+    /// compass points.
+    pub fn lair(&self) -> Option<IVec3> {
+        self.lair
+    }
+
     /// Whether `position` is in the lair of the world.
     pub fn holds(&self, position: Vec3) -> bool {
         self.lair.is_some_and(|centre| holds(centre, position))
