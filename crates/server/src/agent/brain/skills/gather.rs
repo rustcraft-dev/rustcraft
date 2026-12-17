@@ -13,9 +13,10 @@ use bevy::math::{IVec3, Vec3};
 use shared::content::content;
 use shared::world::{ores::ORES, BlockId, ItemId, ItemType};
 
+use super::cave::ExploreCave;
 use super::stairs::BranchMine;
 use super::{
-    block_at, break_orders, centre, count, feet_cell, go_orders, hold, idle, is_solid,
+    block_at, break_orders, centre, count, feet, feet_cell, go_orders, hold, idle, is_solid,
     opens_onto_danger, place_orders, seen_blocks, slot_of, support_cells, tool_for, ActionGate,
     Hold, Ticks, ACROSS, SIGHT,
 };
@@ -43,6 +44,17 @@ const SEARCHES: usize = 4;
 const PLANT_TICKS: u32 = 20 * 5;
 /// How deep under the feet a body looks for the stone it mines in branches through, in blocks.
 const MINING_DEPTH: i32 = 16;
+/// How far a body goes for a cave it remembers, to look for an ore in it, in blocks; how near
+/// its mouth it comes, and for how long it walks there, in ticks.
+const CAVE_REACH: f32 = 48.0;
+const CAVE_NEAR: f32 = 3.0;
+const CAVE_WALK_TICKS: u32 = 20 * 40;
+/// The walks of an exploration, the health it turns back at, the caves tried at most, and how
+/// often it looks for the ore on the way, in ticks.
+const CAVE_LEGS: usize = 16;
+const CAVE_RETREAT: u32 = 8;
+const MOST_CAVES: usize = 3;
+const CAVE_LOOK: u64 = 20;
 
 /// Breaks blocks of `block` until `count` more of `item` are held.
 pub struct Gather {
@@ -66,6 +78,11 @@ pub struct Gather {
     looked_far: bool,
     /// Mining in branches, for a block of the depths none of which is in sight.
     mining: Option<BranchMine>,
+    /// A cave the body remembers, walked to (the mouth and the ticks walked), then explored
+    /// for an ore none of which is in sight: its walls show more of the rock than a branch.
+    cave: Option<(IVec3, Ticks)>,
+    exploring: Option<ExploreCave>,
+    caves: usize,
     /// The foot of the trunk felled, where a sapling goes back, and the ticks spent planting.
     trunk_foot: Option<IVec3>,
     planting: Ticks,
@@ -89,6 +106,9 @@ impl Gather {
             searching: None,
             looked_far: false,
             mining: None,
+            cave: None,
+            exploring: None,
+            caves: 0,
             trunk_foot: None,
             planting: Ticks::default(),
             gate: ActionGate::default(),
@@ -228,6 +248,27 @@ impl Skill for Gather {
             self.collecting = None;
         }
 
+        // a cave walked to, then explored, until an ore of the block shows
+        if let Some((mouth, walked)) = &mut self.cave {
+            let near = feet(player).distance(centre(*mouth)) <= CAVE_NEAR;
+            if near || walked.tick() > CAVE_WALK_TICKS {
+                self.cave = None;
+                self.exploring = Some(ExploreCave::new(CAVE_LEGS, CAVE_RETREAT));
+            } else {
+                return Step::Orders(go_orders(centre(*mouth) - Vec3::Y * 0.5, None));
+            }
+        }
+        let seen = self.exploring.is_some()
+            && ctx.now.is_multiple_of(CAVE_LOOK)
+            && self.find(ctx, from).is_some();
+        if let Some(exploring) = &mut self.exploring {
+            match exploring.tick(ctx) {
+                _ if seen => self.exploring = None,
+                Step::Done | Step::Failed(_) => self.exploring = None,
+                step => return step,
+            }
+        }
+
         // mining in branches, for a block of the depths
         if let Some(mining) = &mut self.mining {
             match mining.tick(ctx) {
@@ -321,6 +362,20 @@ impl Skill for Gather {
                 self.searches += 1;
                 self.searching = Some((to, Ticks::default(), SEARCH_TICKS));
                 return idle();
+            }
+            // a cave remembered near: its walls first
+            if self.is_ore() && self.caves < MOST_CAVES {
+                let cave = ctx
+                    .memory
+                    .near(Some(MemoryKind::Cave), from, CAVE_REACH)
+                    .into_iter()
+                    .map(|thing| thing.pos())
+                    .nth(self.caves);
+                if let Some(mouth) = cave {
+                    self.caves += 1;
+                    self.cave = Some((mouth, Ticks::default()));
+                    return idle();
+                }
             }
             if self.is_deep() {
                 let wanted = Some((self.item, target));

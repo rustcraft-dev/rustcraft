@@ -150,9 +150,17 @@ pub(crate) fn play_brain_watched(
     mut watch: impl FnMut(&ServerWorldMap, &mut crate::agent::brain::Brain),
 ) -> End {
     use crate::agent::brain::tasks::Outcome;
-    let memory = WorldMemory::default();
+    // the body remembers what it sees as it goes, as in the game
+    let mut memory = WorldMemory::default();
     for now in 0..u64::from(most) {
         watch(map(app), brain);
+        if now.is_multiple_of(crate::agent::body::LOOK_TICKS) {
+            let world_map = map(app);
+            if let Some(player) = world_map.players.get(&id) {
+                let honest = !player.game_mode.is_creative();
+                memory.look_around(&world_map.chunks, player.standing_eyes(), honest, now);
+            }
+        }
         let played = {
             let world_map = map(app);
             let generator = app

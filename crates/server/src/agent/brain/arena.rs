@@ -486,11 +486,12 @@ fn play_goals(
             if (tick - goal_started).is_multiple_of(2000) {
                 let board = lock(&board);
                 eprintln!(
-                    "{name}: {goal}: tick {}, at {feet}, done {}, step {:?}, detour {:?}",
+                    "{name}: {goal}: tick {}, at {feet}, done {}, step {:?}, detour {:?}, failed {:?}",
                     tick - goal_started,
                     board.done.len(),
                     board.current,
-                    board.detour
+                    board.detour,
+                    board.failed
                 );
             }
             let dead = world_map

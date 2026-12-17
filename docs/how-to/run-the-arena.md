@@ -50,8 +50,8 @@ just arena stage_                # the stages of the route, one by one
 just arena finish                # the whole game, stage after stage
 ```
 
-The quickest stages (the first pickaxe, the stone tools, the iron pickaxe) are not ignored: they
-run with the other tests of the server.
+The quickest stages (the first pickaxe, the stone tools, bronze, the iron pickaxe, down to the
+Furnace) are not ignored: they run with the other tests of the server.
 
 Each challenge prints one line:
 

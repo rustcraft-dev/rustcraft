@@ -9,7 +9,7 @@
 use bevy::math::{IVec3, Vec3};
 use shared::messages::PlayerId;
 use shared::players::inventory::{chest_slots, second_half_slots, InventoryAction};
-use shared::world::ItemId;
+use shared::world::{ItemId, ItemType};
 use shared::MAX_INVENTORY_SLOTS;
 
 use super::stairs::Staircase;
@@ -324,7 +324,19 @@ impl Skill for Store {
                 .or_else(|| station_near(ctx, |block| block.is_container(), CHEST_SIGHT));
         }
         let Some(chest) = self.chest else {
-            return Step::Failed("no chest is known near the body".to_string());
+            // no chest: the rock and earth dug out are thrown away, one stack of them kept to
+            // build with
+            let junk = junk_slots(player, &self.keep);
+            if junk.is_empty() {
+                return Step::Failed("no chest is known near the body".to_string());
+            }
+            self.sent = true;
+            self.gate.sent();
+            return Step::Actions(
+                junk.into_iter()
+                    .map(|slot| InventoryAction::DropSlot { slot, all: true })
+                    .collect(),
+            );
         };
         if !in_reach(player, chest) {
             if self.ticks.tick() > HOME_TICKS {
@@ -356,6 +368,27 @@ impl Skill for Store {
     fn progress(&self) -> String {
         "storing in a chest".to_string()
     }
+}
+
+/// The slots of the inventory holding rock or earth dug out (natural blocks that are no ore),
+/// that `keep` does not keep, but for the largest stack of them.
+fn junk_slots(player: &shared::players::Player, keep: &dyn Fn(ItemId) -> bool) -> Vec<u32> {
+    let mut junk: Vec<(u32, u32)> = (0..MAX_INVENTORY_SLOTS)
+        .filter_map(|slot| player.inventory.inner.get(&slot).map(|stack| (slot, stack)))
+        .filter(|(_, stack)| !keep(stack.item_id))
+        .filter(|(_, stack)| match stack.item_id.get_default_type() {
+            ItemType::Block(block) => {
+                crate::bots::legs::is_natural(block)
+                    && !block.picked_item().is_some_and(|item| {
+                        item.category() == shared::world::items::ItemCategory::Ores
+                    })
+            }
+            _ => false,
+        })
+        .map(|(slot, stack)| (slot, stack.nb))
+        .collect();
+    junk.sort_by_key(|(slot, nb)| (std::cmp::Reverse(*nb), *slot));
+    junk.into_iter().skip(1).map(|(slot, _)| slot).collect()
 }
 
 /// Takes everything out of the chest at `chest`: a chest of a village, its loot the body's.

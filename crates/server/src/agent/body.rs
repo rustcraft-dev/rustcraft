@@ -51,7 +51,7 @@ const LOOK_SECONDS: u64 = 2;
 /// The longest a body holds the button of its item, in seconds.
 const MOST_USE_SECONDS: f32 = 10.0;
 /// How often a body looks around for what it remembers, in ticks.
-const LOOK_TICKS: u64 = TICKS_PER_SECOND / 2;
+pub(crate) const LOOK_TICKS: u64 = TICKS_PER_SECOND / 2;
 /// How often the memory of the bodies is saved, if it changed, in ticks.
 const SAVE_TICKS: u64 = TICKS_PER_SECOND * 30;
 /// How long after a hurt another one is the same attack, untold, in ticks.

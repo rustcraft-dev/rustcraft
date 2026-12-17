@@ -290,10 +290,10 @@ fn arena_stage_stone_makes_the_stone_pickaxe_and_a_furnace() {
     assert!(outcome.reached, "no stone pickaxe or furnace");
 }
 
-/// The bug caught: a body with the tools of stone that never alloys bronze (copper and tin
-/// mined, smelted, mixed in the grid).
+/// The bug caught (17/12): a body with the tools of stone that never alloyed bronze (copper and
+/// tin mined, smelted, mixed in the grid): its pickaxe worn out underground, it looked for logs
+/// in the rock for a spare, or was left with none to climb back up.
 #[test]
-#[ignore = "defect: the tin is looked for in branches that find none, and a spare stone pickaxe is made from logs looked for underground"]
 fn arena_stage_bronze_alloys_bronze() {
     let (outcome, ..) = play("bronze");
     assert!(outcome.reached, "no bronze");
@@ -316,10 +316,10 @@ fn arena_stage_iron_gear_makes_the_armour_a_shield_and_a_bucket() {
     assert!(outcome.reached, "the iron gear is not whole");
 }
 
-/// The bug caught: a body with the iron tools at the surface that never gets down to the
-/// Furnace, the tier of the diamond and of the lair.
+/// The bug caught (17/12): a body with the iron tools at the surface that never got down to the
+/// Furnace, the tier of the diamond and of the lair: no sticks taken down for a spare pickaxe,
+/// and a staircase shut by the water behind the rock, which it neither plugged nor went round.
 #[test]
-#[ignore = "defect: a spare iron pickaxe is made from logs looked for underground, and the body is stuck there"]
 fn arena_stage_depths_goes_down_to_the_furnace() {
     let (outcome, ..) = play("depths");
     assert!(outcome.reached, "not down to the Furnace");

@@ -35,6 +35,15 @@ const SHORE_TICKS: u32 = 20 * 90;
 const CORRIDOR: i32 = 24;
 const BRANCH: i32 = 5;
 const BRANCH_EVERY: i32 = 3;
+/// The six faces of a cell.
+const FACES_AROUND: [IVec3; 6] = [
+    IVec3::X,
+    IVec3::NEG_X,
+    IVec3::Y,
+    IVec3::NEG_Y,
+    IVec3::Z,
+    IVec3::NEG_Z,
+];
 /// How many cells a staircase goes round a shut way by, and how many times at most.
 const AROUND: i32 = 6;
 const MOST_ROUNDS: u32 = 6;
@@ -78,7 +87,12 @@ fn work_on(ctx: &SkillCtx, cells: &[IVec3], floor: IVec3) -> Work {
             if underfoot.contains(cell) {
                 return Work::Shut("the way down is under the feet".to_string());
             }
-            if opens_onto_danger(chunks, *cell) {
+            // water let in is plugged after, with a block held; lava is never let in
+            let plugs = filler(player).is_some();
+            let lava = FACES_AROUND
+                .iter()
+                .any(|face| block_at(chunks, *cell + *face) == Some(BlockId::Lava));
+            if lava || (!plugs && opens_onto_danger(chunks, *cell)) {
                 return Work::Shut("lava or water lies behind the next block".to_string());
             }
             return Work::Break(*cell);
@@ -196,6 +210,8 @@ pub struct Staircase {
     /// The corridor round shut too: a point further off the legs walk to (breaking their way),
     /// and the ticks walked.
     off: Option<(Vec3, Ticks)>,
+    /// The ticks spent on the edge of the step under the feet.
+    edge: Ticks,
 }
 
 impl Staircase {
@@ -214,6 +230,7 @@ impl Staircase {
             aside: None,
             rounds: 0,
             off: None,
+            edge: Ticks::default(),
         }
     }
 
@@ -287,12 +304,40 @@ impl Skill for Staircase {
         }
         self.moving = None;
         let here = feet_cell(player);
+        if self.at != Some(here.y) {
+            self.edge.reset();
+        }
         self.at = Some(here.y);
         if here.y == self.y {
             return Step::Done;
         }
-        // on the edge of a step dug under its feet cell: down into it first
-        if !is_solid(&ctx.world_map.chunks, here - IVec3::Y) {
+        if let Some((to, walked)) = self.off.as_mut() {
+            let arrived = super::feet(player).distance(*to) < OFF_REACH;
+            if arrived || walked.tick() > OFF_TICKS {
+                self.off = None;
+            } else {
+                return Step::Orders(go_orders(*to, None));
+            }
+        }
+        // on the edge of a step dug under its feet cell: down into it first; a liquid there, or
+        // a step it cannot get down into, is filled with a block held; still stuck there, the
+        // legs take it further off to begin again
+        let under = here - IVec3::Y;
+        if !is_solid(&ctx.world_map.chunks, under) {
+            let edge = self.edge.tick();
+            if edge > STEP_TICKS * 6 && self.rounds < MOST_ROUNDS {
+                self.edge.reset();
+                self.rounds += 1;
+                let side = ACROSS[(self.side + self.rounds as usize) % ACROSS.len()];
+                self.off = Some((centre(here + side * OFF) - Vec3::Y * 0.5, Ticks::default()));
+                return idle();
+            }
+            let stalled = edge > STEP_TICKS * 2;
+            if stalled || is_liquid(&ctx.world_map.chunks, under) {
+                if let Some(step) = do_work(ctx, &mut self.gate, &Work::Fill(under)) {
+                    return step;
+                }
+            }
             // past the middle of the step, else the pilot is there already and stays on the edge
             let middle = centre(here) - Vec3::Y * 0.5;
             let inward = (middle - super::feet(player))
@@ -319,14 +364,6 @@ impl Skill for Staircase {
                 self.off = Some((to, Ticks::default()));
             } else {
                 self.aside = Some((self.side, AROUND));
-            }
-        }
-        if let Some((to, walked)) = self.off.as_mut() {
-            let arrived = super::feet(player).distance(*to) < OFF_REACH;
-            if arrived || walked.tick() > OFF_TICKS {
-                self.off = None;
-            } else {
-                return Step::Orders(go_orders(*to, None));
             }
         }
         let side = ACROSS[self.side];
