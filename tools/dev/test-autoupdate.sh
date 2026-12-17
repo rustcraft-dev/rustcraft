@@ -7,6 +7,8 @@
 #
 # The commits: c0, the running images (`built`); c1 and c2, two changes of the server.
 set -uo pipefail
+# what these tests decide is the way of main (a test server's); the stable channel is the default
+export AUTO_TRACK=main
 
 script=$(cd "$(dirname "$0")/../.." && pwd)/ops/systemd/rustcraft-autoupdate.sh
 work=$(mktemp -d)
