@@ -31,7 +31,7 @@ pub(crate) const NOON: u64 = shared::DAY_DURATION_IN_TICKS * 3 / 4;
 
 /// Rock from y -24 to 0 over x, z in -24..24, the air above loaded, in survival with no hostile;
 /// a bot standing at the origin; and `build` done to the world first.
-fn world(build: impl FnOnce(&mut ChunkMap)) -> (App, PlayerId) {
+pub(crate) fn world(build: impl FnOnce(&mut ChunkMap)) -> (App, PlayerId) {
     let mut chunks =
         ChunkMap::with_loaded_region(IVec3::new(-32, -32, -32), IVec3::new(31, 31, 31));
     chunks.fill_box(

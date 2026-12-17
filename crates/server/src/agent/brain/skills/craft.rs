@@ -21,7 +21,7 @@ use crate::agent::brain::skill::{Skill, SkillCtx, Step};
 /// How far around a body looks for a station it can use, in blocks.
 const STATION_SIGHT: i32 = 5;
 /// How long a body tries to lay a station, or to walk to it, in ticks.
-const STATION_TICKS: u32 = 20 * 10;
+pub(super) const STATION_TICKS: u32 = 20 * 10;
 /// How long a body walks to the drops of a station it broke, in ticks.
 const COLLECT_TICKS: u32 = 30;
 /// How long it tries to break a station it laid, in ticks.
@@ -29,9 +29,9 @@ const PICK_UP_TICKS: u32 = 20 * 15;
 
 /// A station a skill uses: found, or laid down by the body (which picks it up after).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Station {
-    at: IVec3,
-    laid: bool,
+pub(super) struct Station {
+    pub(super) at: IVec3,
+    pub(super) laid: bool,
 }
 
 /// How long a body tries to lay a station in one cell before it tries another, in ticks.
@@ -39,7 +39,7 @@ const SPOT_TICKS: u32 = 20 * 3;
 
 /// Where a body is in finding or laying a station.
 #[derive(Debug, Clone, Default)]
-struct StationSearch {
+pub(super) struct StationSearch {
     /// The cell it lays the station in, or digs a niche in for it.
     laying: Option<IVec3>,
     /// The ticks it has tried, in all and in this cell.
@@ -53,7 +53,7 @@ struct StationSearch {
 /// meanwhile, or the station once there. A cell the station will not go in after a while is
 /// given up for another; with no room at all beside the body (a pit, a corridor of rock), it
 /// digs a niche in the rock beside its feet and lays the station there.
-fn get_station(
+pub(super) fn get_station(
     ctx: &SkillCtx,
     gate: &mut ActionGate,
     search: &mut StationSearch,
@@ -140,7 +140,7 @@ fn block_is(item: ItemId, block: BlockId) -> bool {
 }
 
 /// Breaks the station `station` laid by the body and walks to its drop: `None` once done.
-fn pick_up(ctx: &SkillCtx, station: Station, ticks: &mut Ticks) -> Option<Step> {
+pub(super) fn pick_up(ctx: &SkillCtx, station: Station, ticks: &mut Ticks) -> Option<Step> {
     if !station.laid {
         return None;
     }
@@ -353,7 +353,7 @@ impl Smelt {
 
 /// The actions that put `count` of `item` from the slots of the inventory into the slot `into`
 /// of an open block: each stack taken on the cursor, laid one by one, the rest put back.
-fn load(
+pub(super) fn load(
     player: &shared::players::Player,
     item: ItemId,
     mut count: u32,

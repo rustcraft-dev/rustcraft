@@ -141,3 +141,15 @@ pub fn of_tree(block: BlockId) -> bool {
         .iter()
         .any(|tree| tree.log == block || tree.leaves == block)
 }
+
+/// The tag of the biomes of the sea, whose floor reaches the shores.
+const SEA: &str = "ocean";
+
+/// Whether `block` is the ground of the biomes of the sea: found on the shores, by the water,
+/// where a body looking for it on the horizon goes.
+pub fn of_shore(block: BlockId) -> bool {
+    content().biomes.iter().any(|biome| {
+        biome.tags.iter().any(|tag| tag == SEA)
+            && (biome.ground.surface == block || biome.ground.sub_surface == block)
+    })
+}

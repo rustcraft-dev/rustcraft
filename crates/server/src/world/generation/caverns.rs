@@ -86,6 +86,8 @@ pub const BIOMES_BOTTOM: i32 = -56;
 pub const UPPER_TOP: i32 = 46;
 /// The galleries of basalt lie below this height only, nearer the lava.
 const BASALT_BELOW: i32 = -18;
+/// How high over the lava the shores of its lakes are baked into magma and basalt.
+pub const BAKED_SHORE: i32 = 3;
 /// Nothing is changed nearer than this under the surface: the mouths of the caves keep the
 /// ground of their biome.
 const UNDER_SURFACE: i32 = 7;
@@ -434,7 +436,7 @@ impl Caverns {
         let roll = random.unit(SALT_CELL);
         let over_the_lava = pos.y - region.lava_level();
         let patch = self.patch.get(pos) + (f64::from(roll) - 0.5) * 0.06;
-        if over_the_lava <= 3 {
+        if over_the_lava <= BAKED_SHORE {
             // the shores of the lakes, baked by the lava
             let vein = self.vein.get(pos).abs();
             let hot = vein < 0.16 - 0.035 * f64::from(over_the_lava);

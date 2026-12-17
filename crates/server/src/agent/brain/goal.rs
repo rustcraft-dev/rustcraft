@@ -622,6 +622,22 @@ fn skill_for(step: &PlanStep, ctx: &SkillCtx) -> Result<Box<dyn Skill>, String> 
             fuel,
             fuel_count,
         } => Box::new(Smelt::new(*input, *output, *count, *fuel, *fuel_count)),
+        PlanStep::Distil {
+            vial,
+            ingredient,
+            output,
+            count,
+            fuel,
+            fuel_count,
+        } => Box::new(super::skills::brew::Distil::new(
+            *vial,
+            *ingredient,
+            *output,
+            *count,
+            *fuel,
+            *fuel_count,
+        )),
+        PlanStep::Fill { count } => Box::new(super::skills::brew::Fill::new(*count)),
         PlanStep::Reach { y } => Box::new(Staircase::new(*y)),
         PlanStep::Kill { mob } => match Fight::nearest(ctx, *mob) {
             Some(fight) => Box::new(fight),

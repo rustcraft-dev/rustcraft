@@ -155,7 +155,15 @@ impl Gather {
                 !underfoot.contains(cell) && !self.refused.contains(cell) && !drowned(cell)
             })
             .collect();
-        found.sort_by_key(|cell| (*cell - from).length_squared());
+        // the ground of the sea: a dry block first, as one on the bank, broken, lets the water in
+        // on the body
+        let shore = horizon::of_shore(self.block);
+        found.sort_by_key(|cell| {
+            (
+                shore && opens_onto_danger(chunks, *cell),
+                (*cell - from).length_squared(),
+            )
+        });
         found.into_iter().next()
     }
 
@@ -287,11 +295,18 @@ impl Skill for Gather {
                 }
                 self.searching = None;
             }
-            // a tree: the wooded land it sees the cheapest to reach, before walking about
-            if !self.looked_far && horizon::of_tree(self.block) {
+            // a tree: the wooded land it sees the cheapest to reach, before walking about; the
+            // ground of the sea: the nearest shore
+            let shore = horizon::of_shore(self.block);
+            if !self.looked_far && (horizon::of_tree(self.block) || shore) {
                 self.looked_far = true;
-                let land =
-                    horizon::nearest(chunks, ctx.horizon, from, SIGHT, |column| column.wooded);
+                let land = horizon::nearest(chunks, ctx.horizon, from, SIGHT, |column| {
+                    if shore {
+                        column.water
+                    } else {
+                        column.wooded
+                    }
+                });
                 if let Some(to) = land {
                     let blocks = (to - from).with_y(0).as_vec3().length();
                     let most = (blocks / FAR_SPEED * 20.0) as u32 + SEARCH_TICKS;

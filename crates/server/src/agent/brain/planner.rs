@@ -23,8 +23,8 @@ use std::fmt;
 use shared::content::content;
 use shared::players::{game_mode::GameMode, Inventory};
 use shared::world::{
-    furnace::COOK_TICKS, ores::ORES, recipes, BlockId, Ingredient, ItemId, LootCount, MobKind,
-    RecipeView, RequiredTool, ToolKind,
+    alchemy, furnace::COOK_TICKS, ores::ORES, recipes, BlockId, Ingredient, ItemId, LootCount,
+    MobKind, RecipeView, RequiredTool, ToolKind,
 };
 use shared::MAX_INVENTORY_SLOTS;
 
@@ -45,6 +45,8 @@ const KNOWN_FACTOR: f32 = 0.5;
 /// Cost of one round of crafting, and of one item smelted.
 const CRAFT_COST: f32 = 1.0;
 const SMELT_COST: f32 = 2.0;
+/// Cost of filling a vial: walking to the water.
+const FILL_COST: f32 = 4.0;
 /// Cost of finding and killing an animal.
 const HUNT_COST: f32 = 15.0;
 /// The share of the cost of a tool or a station each use of it carries in the estimates.
@@ -116,6 +118,18 @@ pub enum PlanStep {
         fuel: ItemId,
         fuel_count: u32,
     },
+    /// Distil `count` vials of `vial` with one `ingredient` each into `output` in an alembic,
+    /// burning `fuel_count` of `fuel` (`shared::world::alchemy`, `skills::brew`).
+    Distil {
+        vial: ItemId,
+        ingredient: ItemId,
+        output: ItemId,
+        count: u32,
+        fuel: ItemId,
+        fuel_count: u32,
+    },
+    /// Fill `count` empty vials at a source of water.
+    Fill { count: u32 },
     /// Go to the height `y`: down a staircase, or back up.
     Reach { y: i32 },
     /// Kill a mob of `mob`.
@@ -166,6 +180,17 @@ impl PlanStep {
                 output.name(),
                 fuel.name()
             ),
+            PlanStep::Distil {
+                ingredient,
+                output,
+                count,
+                ..
+            } => format!(
+                "distil {count} {} with {} in an alembic",
+                output.name(),
+                ingredient.name()
+            ),
+            PlanStep::Fill { count } => format!("fill {count} vials with water"),
             PlanStep::Reach { y } => format!("reach y {y}"),
             PlanStep::Kill { mob } => format!("kill a {}", mob.name()),
             PlanStep::Take { item, count } => format!("take {count} {}", item.name()),
@@ -192,7 +217,10 @@ impl PlanStep {
             | PlanStep::Farm { item, count, .. } => Some((*item, *count)),
             PlanStep::Craft { recipe, times, .. } => recipe_view(*recipe)
                 .map(|recipe| (recipe.output.item_id, recipe.output.nb * *times)),
-            PlanStep::Smelt { output, count, .. } => Some((*output, *count)),
+            PlanStep::Smelt { output, count, .. } | PlanStep::Distil { output, count, .. } => {
+                Some((*output, *count))
+            }
+            PlanStep::Fill { count } => Some((ItemId::WaterVial, *count)),
             PlanStep::Reach { .. } | PlanStep::Kill { .. } => None,
         }
     }
@@ -437,6 +465,10 @@ enum Source {
     Craft(u16),
     /// Smelt this item.
     Smelt(ItemId),
+    /// Distil `vial` with `ingredient` in an alembic.
+    Distil { vial: ItemId, ingredient: ItemId },
+    /// Fill an empty vial at a source of water.
+    Fill,
     /// Kill `mob`, which drops `per_kill` of the item on average.
     Hunt { mob: MobKind, per_kill: f32 },
     /// Grow `seed` in a field until it ripens into `ripe`, which drops `per_harvest` of the
@@ -535,6 +567,12 @@ fn natural_blocks() -> HashMap<BlockId, Option<(i32, i32)>> {
     for ore in &ORES {
         blocks.insert(ore.block, Some((ore.lowest, ore.highest)));
     }
+    // the magma of the shores of the lakes of lava, and of their crust
+    let lava = shared::world::depths::Underground::Deep.lava_level();
+    blocks.insert(
+        BlockId::Magma,
+        Some((lava, lava + crate::world::generation::caverns::BAKED_SHORE)),
+    );
     blocks
 }
 
@@ -595,6 +633,17 @@ impl Estimates {
                 .or_default()
                 .push(Source::Smelt(input));
         }
+        // the alembic, and the water the vials are filled with
+        for (vial, ingredient, output) in alchemy::RECIPES {
+            sources
+                .entry(output)
+                .or_default()
+                .push(Source::Distil { vial, ingredient });
+        }
+        sources
+            .entry(ItemId::WaterVial)
+            .or_default()
+            .push(Source::Fill);
         // the blocks a world has, and those the memory saw
         let gatherable = heights
             .keys()
@@ -750,6 +799,17 @@ impl Estimates {
                     + self.cheapest_fuel().map_or(f32::INFINITY, |(_, cost)| cost)
                     + self.cost(ItemId::Furnace) * STATION_SHARE
             }
+            Source::Distil { vial, ingredient } => {
+                let share = f32::from(alchemy::DISTILL_TICKS) / f32::from(COOK_TICKS);
+                self.cost(vial)
+                    + self.cost(ingredient)
+                    + SMELT_COST * share
+                    + self
+                        .cheapest_fuel()
+                        .map_or(f32::INFINITY, |(_, cost)| cost * share)
+                    + self.cost(ItemId::Alembic) * STATION_SHARE
+            }
+            Source::Fill => self.cost(ItemId::GlassVial) + FILL_COST,
             Source::Hunt { per_kill, .. } => HUNT_COST / per_kill.max(f32::EPSILON),
             Source::Farm {
                 seed, per_harvest, ..
@@ -834,7 +894,10 @@ impl Estimates {
                 })
             }),
             Some(Source::Smelt(input)) => self.is_deep(*input, seen),
-            Some(Source::Hunt { .. } | Source::Farm { .. }) | None => false,
+            Some(Source::Distil { vial, ingredient }) => {
+                self.is_deep(*vial, seen) || self.is_deep(*ingredient, seen)
+            }
+            Some(Source::Hunt { .. } | Source::Farm { .. } | Source::Fill) | None => false,
         }
     }
 
@@ -1016,6 +1079,55 @@ impl Planner<'_> {
                     fuel,
                     fuel_count,
                 });
+                self.state.add(item, count);
+            }
+            Source::Distil { vial, ingredient } => {
+                // the fuel of as many distillings, counted in smeltings
+                // and one more: the fuel burns on while the vials are swapped
+                let smeltings =
+                    (count * u32::from(alchemy::DISTILL_TICKS)).div_ceil(u32::from(COOK_TICKS)) + 1;
+                let (fuel, fuel_count) = self.choose_fuel(smeltings, item)?;
+                // the vials (a potion is made of the base, made of the water) and the rest, what
+                // lies at the surface first; but a body already down there takes what lies
+                // there first, before it goes up for the water
+                let underground =
+                    self.state.roofed || self.state.y < self.state.surface_y - UNDERGROUND;
+                let ingredient_first = underground && self.estimates.deep(ingredient);
+                if ingredient_first {
+                    self.obtain(ingredient, count)?;
+                }
+                let mut parts = [
+                    (ItemId::Alembic, 1, false),
+                    (fuel, fuel_count, true),
+                    (ingredient, count, true),
+                ];
+                parts.sort_by_key(|(part, ..)| self.estimates.deep(*part));
+                self.obtain(vial, count)?;
+                self.state.take(vial, count);
+                for (part, needed, used_up) in parts {
+                    self.obtain(part, needed)?;
+                    if used_up {
+                        self.state.take(part, needed);
+                    }
+                }
+                self.steps.push(PlanStep::Distil {
+                    vial,
+                    ingredient,
+                    output: item,
+                    count,
+                    fuel,
+                    fuel_count,
+                });
+                self.state.add(item, count);
+            }
+            Source::Fill => {
+                self.obtain(ItemId::GlassVial, count)?;
+                self.state.take(ItemId::GlassVial, count);
+                // the water is looked for at the surface, but where some is near
+                if !self.state.near_blocks.contains(&BlockId::Water) {
+                    self.go_up_if_underground();
+                }
+                self.steps.push(PlanStep::Fill { count });
                 self.state.add(item, count);
             }
         }
@@ -1232,6 +1344,34 @@ mod tests {
                     state.take(*input, *count);
                     state.take(*fuel, *fuel_count);
                     state.add(*output, *count);
+                }
+                PlanStep::Distil {
+                    vial,
+                    ingredient,
+                    output,
+                    count,
+                    fuel,
+                    fuel_count,
+                } => {
+                    assert!(state.count(*vial) >= *count, "step {index}: no vials");
+                    assert!(
+                        state.count(*ingredient) >= *count,
+                        "step {index}: no ingredient"
+                    );
+                    assert!(state.count(*fuel) >= *fuel_count, "step {index}: no fuel");
+                    assert!(state.count(ItemId::Alembic) > 0, "step {index}: no alembic");
+                    state.take(*vial, *count);
+                    state.take(*ingredient, *count);
+                    state.take(*fuel, *fuel_count);
+                    state.add(*output, *count);
+                }
+                PlanStep::Fill { count } => {
+                    assert!(
+                        state.count(ItemId::GlassVial) >= *count,
+                        "step {index}: no empty vials"
+                    );
+                    state.take(ItemId::GlassVial, *count);
+                    state.add(ItemId::WaterVial, *count);
                 }
                 PlanStep::Hunt { item, count, .. } | PlanStep::Take { item, count } => {
                     state.add(*item, *count)
@@ -1553,5 +1693,61 @@ mod tests {
             "{:?}",
             plan.steps
         );
+    }
+
+    /// The bug caught: "nothing makes fire_resistance_potion", the planner blind to the alembic.
+    /// Every potion of `alchemy::RECIPES` is planned from what the world gives, through vials
+    /// filled with water and distilled in an alembic, and the plan plays over the inventory.
+    #[test]
+    fn every_potion_of_the_alembic_is_planned_from_water_and_its_ingredients() {
+        let state = PlanState {
+            y: SURFACE_GUESS,
+            surface_y: SURFACE_GUESS,
+            ..Default::default()
+        };
+        for (_, ingredient, potion) in alchemy::RECIPES {
+            if potion.potion().is_none() {
+                continue;
+            }
+            let goal = Goal::Have {
+                item: potion,
+                count: 2,
+            };
+            let Ok(plan) = plan(goal, &state) else {
+                // an ingredient no block, crop or herd of the world gives
+                assert!(
+                    plan(
+                        Goal::Have {
+                            item: ingredient,
+                            count: 1
+                        },
+                        &state
+                    )
+                    .is_err(),
+                    "{} not planned, though its {} is",
+                    potion.name(),
+                    ingredient.name()
+                );
+                continue;
+            };
+            assert!(
+                plan.steps
+                    .iter()
+                    .any(|step| matches!(step, PlanStep::Fill { .. })),
+                "{}: no vial filled",
+                potion.name()
+            );
+            let played = play(&state, &plan);
+            assert!(played.count(potion) >= 2, "{}: not made", potion.name());
+        }
+        // the potion of the route is among those planned
+        plan(
+            Goal::Have {
+                item: ItemId::FireResistancePotion,
+                count: 2,
+            },
+            &state,
+        )
+        .expect("the potion of fire resistance is planned");
     }
 }

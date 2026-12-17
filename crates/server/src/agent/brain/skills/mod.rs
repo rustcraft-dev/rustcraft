@@ -10,6 +10,7 @@
 //! through walls).
 
 pub mod breed;
+pub mod brew;
 pub mod cave;
 pub mod craft;
 pub mod farm;
