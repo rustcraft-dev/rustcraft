@@ -20,11 +20,12 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 
+use bevy::math::IVec3;
 use shared::content::content;
 use shared::players::{game_mode::GameMode, Inventory};
 use shared::world::{
-    alchemy, furnace::COOK_TICKS, ores::ORES, recipes, BlockId, Ingredient, ItemId, LootCount,
-    MobKind, RecipeView, RequiredTool, ToolKind,
+    alchemy, depths::Underground, furnace::COOK_TICKS, ores::ores, recipes, BlockId, Ingredient,
+    ItemId, LootCount, MobKind, RecipeView, RequiredTool, ToolKind,
 };
 use shared::MAX_INVENTORY_SLOTS;
 
@@ -52,6 +53,10 @@ const HUNT_COST: f32 = 15.0;
 /// The share of the cost of a tool or a station each use of it carries in the estimates.
 const TOOL_SHARE: f32 = 0.25;
 const STATION_SHARE: f32 = 0.125;
+/// Cost of walking one block to a station the memory knows of.
+const WALK_COST: f32 = 0.1;
+/// How far a body walks to a station it remembers, in blocks, at most.
+pub const KNOWN_STATION_REACH: i32 = 64;
 /// The most rounds of relaxation of the estimates.
 const MOST_ROUNDS: usize = 64;
 /// The deepest the expansion goes before it calls the goal a cycle.
@@ -281,6 +286,11 @@ pub struct PlanState {
     /// Whether the body is under a roof of rock, the sky out of sight: a step at the surface
     /// sends it back up even when it is only a little under it.
     pub roofed: bool,
+    /// The underground of the world: where its ores lie.
+    pub underground: Underground,
+    /// The stations the memory knows of, by the item that lays them: how far the nearest
+    /// stands, in blocks. One near enough is walked to rather than made.
+    pub stations: BTreeMap<ItemId, i32>,
 }
 
 impl PlanState {
@@ -302,7 +312,25 @@ impl PlanState {
             near_blocks: BTreeSet::new(),
             missing: BTreeSet::new(),
             roofed: false,
+            underground: Underground::default(),
+            stations: BTreeMap::new(),
         }
+    }
+
+    /// Adds the stations the memory knows of within `KNOWN_STATION_REACH` of `feet`.
+    pub fn with_stations(mut self, memory: &WorldMemory, feet: IVec3) -> Self {
+        for thing in memory.near(Some(MemoryKind::Station), feet, KNOWN_STATION_REACH as f32) {
+            let Some(item) = content()
+                .block_named(&thing.what)
+                .and_then(|block| block.picked_item())
+            else {
+                continue;
+            };
+            let distance = thing.pos().as_vec3().distance(feet.as_vec3()).round() as i32;
+            let nearest = self.stations.entry(item).or_insert(distance);
+            *nearest = (*nearest).min(distance);
+        }
+        self
     }
 
     /// Adds the blocks of ore the memory knows the place of.
@@ -359,7 +387,7 @@ pub struct Plan {
 
 /// Plans `goal` from `state`.
 pub fn plan(goal: Goal, state: &PlanState) -> Result<Plan, PlanError> {
-    let estimates = Estimates::new(&state.known_blocks, &state.missing);
+    let estimates = Estimates::new(&state.known_blocks, &state.missing, state.underground);
     let mut planner = Planner {
         estimates: &estimates,
         state: state.clone(),
@@ -530,7 +558,7 @@ const FARM_COST: f32 = 60.0;
 
 /// The blocks a world makes by itself, and the heights of those found only at some: the grounds
 /// of the biomes, their trees and plants, the rock and the ores.
-fn natural_blocks() -> HashMap<BlockId, Option<(i32, i32)>> {
+fn natural_blocks(underground: Underground) -> HashMap<BlockId, Option<(i32, i32)>> {
     let mut blocks: HashMap<BlockId, Option<(i32, i32)>> = HashMap::new();
     let content = content();
     let mut surface = |block: BlockId| {
@@ -564,8 +592,14 @@ fn natural_blocks() -> HashMap<BlockId, Option<(i32, i32)>> {
             surface(BlockId::TallGrass);
         }
     }
-    for ore in &ORES {
-        blocks.insert(ore.block, Some((ore.lowest, ore.highest)));
+    for ore in ores(underground) {
+        // above the height it turns rare, an ore is not worth looking for
+        let highest = if ore.chance.rare < ore.chance.below {
+            ore.highest.min(ore.chance.rare_above)
+        } else {
+            ore.highest
+        };
+        blocks.insert(ore.block, Some((ore.lowest, highest.max(ore.lowest))));
     }
     // the magma of the shores of the lakes of lava, and of their crust
     let lava = shared::world::depths::Underground::Deep.lava_level();
@@ -618,8 +652,12 @@ struct Estimates {
 }
 
 impl Estimates {
-    fn new(known: &BTreeSet<BlockId>, missing: &BTreeSet<BlockId>) -> Self {
-        let heights = natural_blocks();
+    fn new(
+        known: &BTreeSet<BlockId>,
+        missing: &BTreeSet<BlockId>,
+        underground: Underground,
+    ) -> Self {
+        let heights = natural_blocks(underground);
         let mut sources: HashMap<ItemId, Vec<Source>> = HashMap::new();
         for recipe in recipes() {
             sources
@@ -934,6 +972,10 @@ impl Planner<'_> {
         if lacking == 0 {
             return Ok(());
         }
+        // a station the body knows of is walked to, when that costs less than making one
+        if count == 1 && self.walks_to_station(item) {
+            return Ok(());
+        }
         if self.making.contains(&item) || self.making.len() >= DEEPEST {
             return Err(PlanError::Cycle(item));
         }
@@ -1211,6 +1253,15 @@ impl Planner<'_> {
 
     /// Makes sure a station (a crafting table, a furnace) is held, to lay down where it is
     /// needed and pick up after.
+    /// Whether a station of `item` the memory knows of is nearer, in what walking to it costs,
+    /// than making one.
+    fn walks_to_station(&self, item: ItemId) -> bool {
+        self.state
+            .stations
+            .get(&item)
+            .is_some_and(|distance| *distance as f32 * WALK_COST < self.estimates.cost(item))
+    }
+
     fn ensure_station(&mut self, station: ItemId) -> Result<(), PlanError> {
         self.obtain(station, 1)
     }
@@ -1543,7 +1594,7 @@ mod tests {
 
     #[test]
     fn an_item_nothing_makes_is_refused_with_its_name() {
-        let estimates = Estimates::new(&BTreeSet::new(), &BTreeSet::new());
+        let estimates = Estimates::new(&BTreeSet::new(), &BTreeSet::new(), Underground::default());
         let Some(orphan) = ItemId::all().find(|item| estimates.ranked(*item).is_empty()) else {
             return;
         };
@@ -1568,7 +1619,10 @@ mod tests {
             match step {
                 PlanStep::Reach { y: to } => y = *to,
                 PlanStep::Gather { block, .. } => {
-                    if let Some(ore) = ORES.iter().find(|ore| ore.block == *block) {
+                    if let Some(ore) = ores(Underground::default())
+                        .iter()
+                        .find(|ore| ore.block == *block)
+                    {
                         assert!(
                             (ore.lowest..=ore.highest).contains(&y),
                             "{} is mined at y {y}",
@@ -1586,7 +1640,7 @@ mod tests {
     /// known is looked for under the surface, wherever the surface stands in its range.
     #[test]
     fn an_ore_none_of_which_is_known_near_is_looked_for_under_the_surface() {
-        for ore in ORES.iter() {
+        for ore in ores(Underground::default()).iter() {
             let item = ore.block.get_drop_table().first().map(|(_, item, _)| *item);
             let Some(item) = item else { continue };
             // the surface inside the range of the ore, high enough to dig under
@@ -1625,7 +1679,7 @@ mod tests {
     /// The same body, once it knows where such an ore lies near, mines it where it stands.
     #[test]
     fn an_ore_the_body_knows_of_in_its_range_is_mined_without_going_down() {
-        let iron = ORES
+        let iron = ores(Underground::default())
             .iter()
             .find(|ore| ore.highest - ore.lowest > DIG_UNDER * 2)
             .expect("an ore with a wide range");

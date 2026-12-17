@@ -214,6 +214,8 @@ pub(crate) fn surface_diamond_world() -> (App, PlayerId) {
     let (diamond_low, diamond_high) = highest(BlockId::DiamondOre);
     let surface = iron_high.min(40);
     surface_world(surface, |chunks| {
+        // its ores lie at the heights of a shallow world: the planner reads them from there
+        chunks.set_underground(shared::world::depths::Underground::Shallow);
         // a grove: the plan of a diamond burns and crafts a lot of wood
         for x in (-18..=18).step_by(6) {
             for z in (-18..=18).step_by(6) {

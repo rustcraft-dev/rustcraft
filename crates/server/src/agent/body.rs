@@ -2137,7 +2137,7 @@ pub fn tools() -> Vec<Value> {
                 "type": "object",
                 "properties": {
                     "body": body_property("to measure from"),
-                    "kind": { "enum": ["ore", "chest", "lava", "water", "cave", "base", "death"] },
+                    "kind": { "enum": ["ore", "chest", "lava", "water", "cave", "base", "death", "station", "bed", "village"] },
                     "within": { "type": "number" },
                     "base": cell(),
                 },

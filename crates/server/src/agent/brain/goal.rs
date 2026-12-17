@@ -35,7 +35,7 @@ use super::planner::{plan, Goal, PlanState, PlanStep};
 use super::skill::{Skill, SkillCtx, Step};
 use super::skills::craft::{Craft, Smelt};
 use super::skills::gather::{Gather, REMEMBERED_REACH};
-use super::skills::home::{kept_by_default, Shelter, Store};
+use super::skills::home::{kept_by_default, Loot, Shelter, Store};
 use super::skills::hunt::{Fight, Hunt};
 use super::skills::stairs::Staircase;
 use super::skills::{block_at, count, feet_cell, idle, is_exposed, is_solid};
@@ -51,6 +51,21 @@ const NEED_COOLDOWN: u64 = 2400;
 const ROOF_REACH: i32 = 4;
 /// How high above the head a body looks for the sky.
 const SKY_REACH: i32 = 48;
+/// The blocks a staircase breaks for each block it climbs, and the uses kept over them.
+const CLIMB_BREAKS: i32 = 3;
+const CLIMB_MARGIN: i32 = 12;
+/// The most of a pickaxe's life a body keeps to climb back up: deeper, it wears it out.
+const MOST_CLIMB_SHARE: f32 = 0.5;
+/// The sticks a body takes down with it, for spare tools made from the rock and the ores.
+const KEPT_STICKS: u32 = 8;
+/// How far a body goes for the chest of a village, in blocks.
+const LOOT_REACH: f32 = 32.0;
+/// How near a village a chest stands to be one of its chests, in blocks.
+const VILLAGE_REACH: f32 = 48.0;
+/// How far from a base a chest is the base's, never looted.
+const BASE_KEPT: f32 = 12.0;
+/// How far up a body begun underground looks for the ground over it, in blocks.
+const GROUND_SEARCH: i32 = 256;
 /// How far under the surface a body is underground, where it wants torches.
 const UNDERGROUND: i32 = 4;
 /// How far around the body the blocks it sees count as known to the plan.
@@ -209,6 +224,8 @@ pub struct Pursue {
     missing: BTreeSet<BlockId>,
     /// Whether it waits for Claude to choose.
     waiting: bool,
+    /// The chests it looted, or tried to.
+    looted: BTreeSet<[i32; 3]>,
 }
 
 impl Pursue {
@@ -235,6 +252,7 @@ impl Pursue {
             seen: BTreeSet::new(),
             missing: BTreeSet::new(),
             waiting: false,
+            looted: BTreeSet::new(),
         }
     }
 
@@ -265,8 +283,10 @@ impl Pursue {
         let feet = feet_cell(player);
         let seen_here = blocks_seen(&ctx.world_map.chunks, feet);
         self.seen.extend(seen_here.iter().copied());
-        let mut state =
-            PlanState::new(&player.inventory, player.game_mode, feet.y).with_memory(ctx.memory);
+        let mut state = PlanState::new(&player.inventory, player.game_mode, feet.y)
+            .with_memory(ctx.memory)
+            .with_stations(ctx.memory, feet);
+        state.underground = ctx.world_map.chunks.underground();
         state.known_blocks.extend(self.seen.iter().copied());
         // what a gathering finds from here: seen now, or remembered as near as it looks
         state.near_blocks = seen_here;
@@ -339,11 +359,50 @@ impl Pursue {
         let underground = !sees_sky(chunks, feet)
             && self
                 .surface_y
-                .is_some_and(|surface| feet.y < surface - UNDERGROUND);
+                .is_some_and(|surface| feet.y < surface - UNDERGROUND)
+            || under_a_roof(chunks, feet) && self.surface_y.is_some_and(|surface| feet.y < surface);
         // with no time kept, the night never comes
         let sheltered = roofed || day_tick.is_none();
         let snapshot = Snapshot::of(player, day_tick.unwrap_or(0), sheltered, underground);
-        let needs = self.needs.check(&snapshot, &self.thresholds);
+        // underground, a spare pickaxe is made while the worn one still has the uses to dig
+        // back up to the wood; too deep for that, it is worn to the end
+        let climb = self
+            .surface_y
+            .filter(|_| underground)
+            .map(|surface| ((surface - feet.y).max(0) * CLIMB_BREAKS + CLIMB_MARGIN) as f32);
+        let life = best_pickaxe_life(player);
+        let climb_share = climb.zip(life).map(|(climb, life)| climb / life);
+        let climbable = climb_share.is_none_or(|share| share <= MOST_CLIMB_SHARE);
+        let mut thresholds = self.thresholds;
+        if let Some(share) = climb_share.filter(|_| climbable) {
+            thresholds.worn = thresholds.worn.max(share);
+        }
+        let needs = self.needs.check(&snapshot, &thresholds);
+        // before a way down, sticks for the spare tools: there is no wood in the rock
+        let descends = matches!(
+            self.steps.first(),
+            Some(PlanStep::Reach { y }) if *y < feet.y - UNDERGROUND
+        );
+        if descends
+            && !underground
+            && count(player, ItemId::Stick) < KEPT_STICKS
+            && self
+                .cooldowns
+                .get(&NeedKind::Kit)
+                .is_none_or(|until| ctx.now >= *until)
+        {
+            let errand = Pursue::errand(Goal::Have {
+                item: ItemId::Stick,
+                count: KEPT_STICKS,
+            });
+            self.cooldowns
+                .insert(NeedKind::Kit, ctx.now + NEED_COOLDOWN);
+            return Some((
+                NeedKind::Kit,
+                "take sticks down for the spare tools".to_string(),
+                Box::new(errand),
+            ));
+        }
         for need in needs {
             let kind = need.kind();
             if self
@@ -357,16 +416,35 @@ impl Pursue {
             if matches!(need, Need::Eat(_) | Need::Heal) {
                 continue;
             }
-            let mut state =
-                PlanState::new(&player.inventory, player.game_mode, feet.y).with_memory(ctx.memory);
+            let mut state = PlanState::new(&player.inventory, player.game_mode, feet.y)
+                .with_memory(ctx.memory)
+                .with_stations(ctx.memory, feet);
+            state.underground = chunks.underground();
             self.seen.extend(blocks_seen(chunks, feet));
             state.known_blocks.extend(self.seen.iter().copied());
             state.missing = self.missing.clone();
+            state.surface_y = self.surface_y.unwrap_or(feet.y);
+            state.roofed = under_a_roof(chunks, feet);
+            // an errand that wants the surface (logs for sticks) is not run from underground,
+            // where the body would look for trees in the rock: the goal goes on without it
+            let from_here = |goal: Goal| -> Option<Goal> {
+                if !underground {
+                    return Some(goal);
+                }
+                let plan = plan(goal, &state).ok()?;
+                let up = plan
+                    .steps
+                    .iter()
+                    .any(|step| matches!(step, PlanStep::Reach { y } if *y > feet.y));
+                (!up).then_some(goal)
+            };
             let skill: Box<dyn Skill> = match &need {
                 Need::Eat(_) | Need::Heal => continue,
                 Need::GetFood => {
                     let foods = ItemId::all().filter(|item| item.food_value().is_some());
-                    match cheapest(foods.map(|food| (food, FOOD_WANTED)), &state) {
+                    match cheapest(foods.map(|food| (food, FOOD_WANTED)), &state)
+                        .and_then(from_here)
+                    {
                         Some(goal) => Box::new(Pursue::errand(goal)),
                         None => {
                             self.give_up(kind, ctx.now);
@@ -376,15 +454,25 @@ impl Pursue {
                 }
                 Need::Shelter => Box::new(Shelter::new(ticks_to_day(day_tick.unwrap_or(0)))),
                 Need::SpareTool(tool) => {
+                    // made while the worn one still digs: from underground, back up first if
+                    // it wants the surface, the errand knowing where the surface is
                     let held = state.count(*tool);
-                    Box::new(Pursue::errand(Goal::Have {
+                    let goal = Goal::Have {
                         item: *tool,
                         count: held + 1,
-                    }))
+                    };
+                    if !climbable && from_here(goal).is_none() {
+                        self.give_up(kind, ctx.now);
+                        continue;
+                    }
+                    let mut errand = Pursue::errand(goal);
+                    errand.surface_y = self.surface_y;
+                    Box::new(errand)
                 }
                 Need::Torches(wanted) => {
                     let lights = ItemId::all().filter(|item| gives_light(*item));
-                    match cheapest(lights.map(|light| (light, *wanted)), &state) {
+                    match cheapest(lights.map(|light| (light, *wanted)), &state).and_then(from_here)
+                    {
                         Some(goal) => Box::new(Pursue::errand(goal)),
                         None => {
                             self.give_up(kind, ctx.now);
@@ -396,7 +484,42 @@ impl Pursue {
             };
             return Some((kind, need.describe(), skill));
         }
-        None
+        self.loot_for(ctx, feet)
+    }
+
+    /// A chest of a village near the body, not looted yet, to loot on the way: what it holds
+    /// then counts in the plans as the body's. Never a chest of a base.
+    fn loot_for(
+        &mut self,
+        ctx: &SkillCtx,
+        feet: IVec3,
+    ) -> Option<(NeedKind, String, Box<dyn Skill>)> {
+        if self
+            .cooldowns
+            .get(&NeedKind::Loot)
+            .is_some_and(|until| ctx.now < *until)
+        {
+            return None;
+        }
+        let chest = ctx
+            .memory
+            .near(Some(MemoryKind::Chest), feet, LOOT_REACH)
+            .into_iter()
+            .map(|thing| thing.pos())
+            .filter(|at| !self.looted.contains(&at.to_array()))
+            .filter(|at| {
+                !ctx.memory
+                    .near(Some(MemoryKind::Village), *at, VILLAGE_REACH)
+                    .is_empty()
+                    && ctx
+                        .memory
+                        .near(Some(MemoryKind::Base), *at, BASE_KEPT)
+                        .is_empty()
+            })
+            .next()?;
+        self.looted.insert(chest.to_array());
+        let what = format!("loot the chest at {} {} {}", chest.x, chest.y, chest.z);
+        Some((NeedKind::Loot, what, Box::new(Loot::new(chest))))
     }
 
     fn give_up(&mut self, kind: NeedKind, now: u64) {
@@ -535,6 +658,9 @@ impl Skill for Pursue {
         let feet = feet_cell(player);
         if on_open_ground(&ctx.world_map.chunks, feet) {
             self.surface_y = Some(feet.y);
+        } else if self.surface_y.is_none() {
+            // begun underground: the ground over the head is the surface the steps go up to
+            self.surface_y = ground_over(&ctx.world_map.chunks, feet);
         }
         if self.reached(player) {
             self.end(GoalState::Reached);
@@ -720,6 +846,54 @@ fn under_a_roof(chunks: &ChunkMap, feet: IVec3) -> bool {
 
 /// Whether a body whose feet are in `feet` stands on the open ground of the surface: the sky
 /// over it, and most of the cells around its head open, not at the bottom of a shaft it dug.
+/// The height of the feet of a body standing on the ground over `feet`, seen through the loaded
+/// cells of its column: the cell over the topmost solid one that is not a tree, with the sky
+/// over it (`feet` itself under trees only). None when the column is not loaded that far up.
+fn ground_over(chunks: &ChunkMap, feet: IVec3) -> Option<i32> {
+    let mut top = None;
+    let mut open = 0;
+    for up in 2..GROUND_SEARCH {
+        let cell = feet + IVec3::Y * up;
+        if !chunks.is_chunk_loaded(shared::world::global_block_to_chunk_pos(&cell)) {
+            return None;
+        }
+        // the trees over a body are not the ground
+        let tree = block_at(chunks, cell).is_some_and(|block| {
+            content()
+                .trees
+                .iter()
+                .any(|tree| tree.log == block || tree.leaves == block)
+        });
+        if is_solid(chunks, cell) && !tree {
+            top = Some(cell.y);
+            open = 0;
+        } else {
+            open += 1;
+            if open >= SKY_REACH {
+                break;
+            }
+        }
+    }
+    (open >= SKY_REACH).then_some(top.map_or(feet.y, |top| top + 1))
+}
+
+/// The most uses a pickaxe held can give, the best of them.
+fn best_pickaxe_life(player: &Player) -> Option<f32> {
+    player
+        .inventory
+        .inner
+        .values()
+        .filter(|stack| {
+            stack
+                .item_id
+                .tool()
+                .is_some_and(|tool| tool.kind == shared::world::ToolKind::Pickaxe)
+        })
+        .filter_map(|stack| stack.item_id.durability())
+        .max()
+        .map(|life| life as f32)
+}
+
 fn on_open_ground(chunks: &ChunkMap, feet: IVec3) -> bool {
     let head = feet + IVec3::Y;
     let open = (-1..=1)
@@ -926,8 +1100,10 @@ impl Goals {
             Err(why) => return error(why),
         };
         let feet = feet_cell(player);
-        let state =
-            PlanState::new(&player.inventory, player.game_mode, feet.y).with_memory(&bodies.memory);
+        let mut state = PlanState::new(&player.inventory, player.game_mode, feet.y)
+            .with_memory(&bodies.memory)
+            .with_stations(&bodies.memory, feet);
+        state.underground = world_map.chunks.underground();
         let plan = match plan(goal, &state) {
             Ok(plan) => plan,
             Err(why) => return error(format!("{goal} is impossible: {why}")),

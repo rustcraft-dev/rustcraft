@@ -8,7 +8,7 @@
 
 use bevy::math::{IVec3, Vec3};
 use shared::messages::PlayerId;
-use shared::players::inventory::InventoryAction;
+use shared::players::inventory::{chest_slots, second_half_slots, InventoryAction};
 use shared::world::ItemId;
 use shared::MAX_INVENTORY_SLOTS;
 
@@ -355,5 +355,71 @@ impl Skill for Store {
 
     fn progress(&self) -> String {
         "storing in a chest".to_string()
+    }
+}
+
+/// Takes everything out of the chest at `chest`: a chest of a village, its loot the body's.
+pub struct Loot {
+    chest: IVec3,
+    sent: bool,
+    ticks: Ticks,
+    gate: ActionGate,
+}
+
+impl Loot {
+    pub fn new(chest: IVec3) -> Self {
+        Self {
+            chest,
+            sent: false,
+            ticks: Ticks::default(),
+            gate: ActionGate::default(),
+        }
+    }
+}
+
+impl Skill for Loot {
+    fn name(&self) -> String {
+        "loot".to_string()
+    }
+
+    fn tick(&mut self, ctx: &SkillCtx) -> Step {
+        let Some(player) = ctx.player() else {
+            return Step::Failed("the body is not in the world".to_string());
+        };
+        if !self.gate.ready(ctx) {
+            return idle();
+        }
+        if self.sent {
+            return Step::Done;
+        }
+        if !block_at(&ctx.world_map.chunks, self.chest).is_some_and(|block| block.is_container()) {
+            return Step::Failed("the chest is gone".to_string());
+        }
+        if !in_reach(player, self.chest) {
+            if self.ticks.tick() > HOME_TICKS {
+                return Step::Failed("the chest is out of reach".to_string());
+            }
+            return Step::Orders(go_orders(
+                walk_near(player, self.chest).unwrap_or(player.position),
+                None,
+            ));
+        }
+        let mut actions = vec![InventoryAction::OpenChest(self.chest)];
+        actions.extend(
+            chest_slots()
+                .chain(second_half_slots())
+                .map(InventoryAction::QuickMoveSlot),
+        );
+        actions.push(InventoryAction::Close);
+        self.sent = true;
+        self.gate.sent();
+        Step::Actions(actions)
+    }
+
+    fn progress(&self) -> String {
+        format!(
+            "looting the chest at {} {} {}",
+            self.chest.x, self.chest.y, self.chest.z
+        )
     }
 }

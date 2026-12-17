@@ -8,6 +8,7 @@ use std::path::Path;
 
 use bevy::math::{IVec3, Vec3};
 use serde::{Deserialize, Serialize};
+use shared::world::decor::BED_HEAD;
 use shared::world::items::ItemCategory;
 use shared::world::raycast::raycast_colliding_face;
 use shared::world::{global_block_to_chunk_pos, BlockHitbox, BlockId, ChunkMap};
@@ -19,6 +20,12 @@ pub const WORLD_MEMORY_FILE: &str = "bodies.json";
 pub const SIGHT: i32 = 8;
 /// How near to a cave already remembered another mouth is the same cave, in blocks.
 const SAME_CAVE: f32 = 8.0;
+/// How far apart the beds and stations of one village stand at most, in blocks.
+const VILLAGE_SPAN: f32 = 24.0;
+/// How many other beds or stations a bed needs near it to be in a village.
+const VILLAGE_SIGNS: usize = 2;
+/// How close two villages are taken to be one, in blocks.
+const SAME_VILLAGE: f32 = 48.0;
 /// The most things remembered: past them, those seen longest ago go.
 const MOST_THINGS: usize = 4096;
 
@@ -38,6 +45,13 @@ pub enum MemoryKind {
     Base,
     /// Where a body died, and what it dropped there (in `what`).
     Death,
+    /// A station to work at (its block's name in `what`): a crafting table, a furnace, an anvil,
+    /// an alembic, an engraving table.
+    Station,
+    /// A bed to sleep in.
+    Bed,
+    /// A village: beds and stations together, out of any base.
+    Village,
 }
 
 impl MemoryKind {
@@ -51,6 +65,9 @@ impl MemoryKind {
             Self::Cave => "cave",
             Self::Base => "base",
             Self::Death => "death",
+            Self::Station => "station",
+            Self::Bed => "bed",
+            Self::Village => "village",
         }
     }
 }
@@ -179,7 +196,43 @@ impl WorldMemory {
                 }
             }
         }
+        changed |= self.note_villages(now);
         self.keep_bounded();
+        changed
+    }
+
+    /// Remembers a village where beds and stations stand together, `VILLAGE_SPAN` blocks apart
+    /// at most, out of the bases: the houses of a village, never the bed of a base. One village
+    /// per `SAME_VILLAGE` blocks. Whether one was new.
+    fn note_villages(&mut self, now: u64) -> bool {
+        let beds: Vec<IVec3> = self
+            .things
+            .values()
+            .filter(|thing| thing.kind == MemoryKind::Bed)
+            .map(Remembered::pos)
+            .collect();
+        let mut changed = false;
+        for bed in beds {
+            if !self
+                .near(Some(MemoryKind::Village), bed, SAME_VILLAGE)
+                .is_empty()
+                || !self
+                    .near(Some(MemoryKind::Base), bed, SAME_VILLAGE)
+                    .is_empty()
+            {
+                continue;
+            }
+            let others = self
+                .near(None, bed, VILLAGE_SPAN)
+                .iter()
+                .filter(|thing| matches!(thing.kind, MemoryKind::Bed | MemoryKind::Station))
+                .filter(|thing| thing.pos() != bed)
+                .count();
+            if others >= VILLAGE_SIGNS {
+                self.remember(MemoryKind::Village, bed, "village", now);
+                changed = true;
+            }
+        }
         changed
     }
 
@@ -192,6 +245,8 @@ impl WorldMemory {
             MemoryKind::Lava,
             MemoryKind::Water,
             MemoryKind::Cave,
+            MemoryKind::Station,
+            MemoryKind::Bed,
         ]
         .into_iter()
         .filter(|kind| self.things.contains_key(&key(*kind, cell)))
@@ -243,6 +298,16 @@ impl WorldMemory {
     }
 }
 
+/// Whether `block` is a station a body works at: what the planner may walk to rather than make.
+pub fn is_station(block: BlockId) -> bool {
+    block == BlockId::CraftingTable
+        || block.is_furnace()
+        || matches!(
+            block,
+            BlockId::Anvil | BlockId::Alembic | BlockId::EngravingTable
+        )
+}
+
 /// What a look remembers of the block at `cell`, if anything: its kind and name.
 fn kind_of(chunks: &ChunkMap, cell: IVec3) -> Option<(MemoryKind, String)> {
     let Some(block) = chunks.get_block(cell) else {
@@ -257,6 +322,13 @@ fn kind_of(chunks: &ChunkMap, cell: IVec3) -> Option<(MemoryKind, String)> {
     }
     if block.id.is_container() {
         return Some((MemoryKind::Chest, name()));
+    }
+    if is_station(block.id) {
+        return Some((MemoryKind::Station, name()));
+    }
+    // a bed is two cells: its head stands for it
+    if block.id.is_bedroll() && block.level & BED_HEAD != 0 {
+        return Some((MemoryKind::Bed, name()));
     }
     let ore = block
         .id

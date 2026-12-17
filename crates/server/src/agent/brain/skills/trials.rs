@@ -12,7 +12,10 @@ use shared::CHUNK_SIZE;
 
 use super::tests::{a_pickaxe_from_logs, a_tree, give, map, play, stone_pickaxe, End, NOON};
 use super::{block_at, count, feet_cell};
-use crate::agent::brain::planner::PlanStep;
+use crate::agent::brain::goal::{Pursue, SharedBoard};
+use crate::agent::brain::memory::{MemoryKind, WorldMemory};
+use crate::agent::brain::planner::{Goal, PlanStep};
+use crate::agent::brain::skill::{Skill, SkillCtx, Step};
 use crate::bots::{self, BotOrders, BotStyle};
 use crate::init::ServerTime;
 use crate::testing::tick_app;
@@ -346,4 +349,146 @@ fn a_body_climbs_the_ladder_of_a_house_to_the_floor_above() {
             "{at}"
         );
     }
+}
+
+/// Plays `skill` on the body `id` as `play` does, the body looking around as it goes and
+/// remembering what it sees in `memory`, until it ends or `most` ticks went by.
+fn play_remembering(
+    app: &mut App,
+    id: PlayerId,
+    skill: &mut dyn Skill,
+    memory: &mut WorldMemory,
+    most: u32,
+) -> End {
+    for now in 0..u64::from(most) {
+        if now % u64::from(SECOND) == 0 {
+            let world_map = map(app);
+            let eyes = world_map.players[&id].standing_eyes();
+            memory.look_around(&world_map.chunks, eyes, true, now);
+        }
+        let step = {
+            let ctx = SkillCtx {
+                world_map: map(app),
+                id,
+                memory,
+                now,
+                horizon: None,
+            };
+            skill.tick(&ctx)
+        };
+        let mut world_map = app.world_mut().resource_mut::<ServerWorldMap>();
+        match step {
+            Step::Orders(orders) => {
+                world_map.bots.drive(id, orders);
+            }
+            Step::Actions(actions) => {
+                world_map.bots.queue_actions(id, actions);
+            }
+            Step::Done => return End::Done,
+            Step::Failed(why) => return End::Failed(why),
+            Step::Trade { .. } => {}
+        }
+        app.world_mut().resource_mut::<ServerTime>().0 += 1;
+        app.update();
+    }
+    End::TimedOut
+}
+
+/// The bug caught: a body that knew of the crafting table of a house made one of its own all
+/// the same, its planks spent on it. In a generated village, a body that saw the table of a
+/// house in passing walks back to it to craft, rather than make one.
+#[test]
+fn a_body_works_at_the_table_of_a_village_house_rather_than_make_one() {
+    let generator = crate::world::generation::WorldGenerator::flat(42);
+    let plan = (-2..=2)
+        .flat_map(|x| (-2..=2).map(move |z| IVec2::new(x, z)))
+        .find_map(|region| generator.village(region))
+        .expect("a village near the origin");
+    let floor = plan.pieces[0].floor;
+    let mut chunks = ChunkMap::default();
+    let low = IVec3::new(plan.min.x - 24, floor - 16, plan.min.y - 24)
+        .div_euclid(IVec3::splat(CHUNK_SIZE));
+    let high = IVec3::new(plan.max.x + 24, floor + 24, plan.max.y + 24)
+        .div_euclid(IVec3::splat(CHUNK_SIZE));
+    for x in low.x..=high.x {
+        for y in low.y..=high.y {
+            for z in low.z..=high.z {
+                let at = IVec3::new(x, y, z);
+                chunks.insert_chunk(at, generator.generate_chunk(at));
+            }
+        }
+    }
+    let tables = |chunks: &ChunkMap| -> Vec<IVec3> {
+        let mut found = Vec::new();
+        for x in plan.min.x - 2..=plan.max.x + 2 {
+            for z in plan.min.y - 2..=plan.max.y + 2 {
+                for y in floor - 4..floor + 12 {
+                    let at = IVec3::new(x, y, z);
+                    if block_at(chunks, at) == Some(BlockId::CraftingTable) {
+                        found.push(at);
+                    }
+                }
+            }
+        }
+        found
+    };
+    let in_village = tables(&chunks);
+    let table = *in_village.first().expect("a house with a crafting table");
+    // the ground some way off the table, out of the sight of a station at hand
+    let ground = |chunks: &ChunkMap, x: i32, z: i32| -> Option<Vec3> {
+        (floor - 8..floor + 16)
+            .find(|&y| {
+                let at = IVec3::new(x, y, z);
+                super::is_solid(chunks, at - IVec3::Y)
+                    && !super::is_solid(chunks, at)
+                    && !super::is_solid(chunks, at + IVec3::Y)
+            })
+            .map(|y| Vec3::new(x as f32 + 0.5, y as f32, z as f32 + 0.5))
+    };
+    let start = [IVec2::X, -IVec2::X, IVec2::Y, -IVec2::Y]
+        .into_iter()
+        .find_map(|side| {
+            let off = IVec2::new(table.x, table.z) + side * 16;
+            ground(&chunks, off.x, off.y)
+        })
+        .expect("ground beside the village");
+    // it saw the table from its door
+    let mut memory = WorldMemory::default();
+    memory.look_around(
+        &chunks,
+        table.as_vec3() + Vec3::new(0.5, 1.5, 0.5),
+        false,
+        0,
+    );
+    assert!(
+        memory
+            .near(Some(MemoryKind::Station), table, 1.0)
+            .first()
+            .is_some(),
+        "the table seen is not remembered"
+    );
+    let (mut app, id) = world_of(chunks, start);
+    // planks enough for a table and the pickaxe both, so that walking is a choice
+    give(&mut app, id, ItemId::OakPlanks, 12);
+    let pickaxe = stone_pickaxe();
+    let mut goal = Pursue::new(
+        Goal::Have {
+            item: pickaxe,
+            count: 1,
+        },
+        SharedBoard::default(),
+    );
+    let end = play_remembering(&mut app, id, &mut goal, &mut memory, 90 * SECOND);
+    assert_eq!(end, End::Done, "{}", goal.progress());
+    let world_map = map(&app);
+    let player = &world_map.players[&id];
+    assert!(count(player, pickaxe) >= 1);
+    // the house's table used, or carried away: never a second one made
+    let held = count(player, ItemId::CraftingTable);
+    let standing = tables(&world_map.chunks).len() as u32;
+    assert_eq!(
+        held + standing,
+        in_village.len() as u32,
+        "a table was made: {held} held, {standing} standing"
+    );
 }

@@ -174,6 +174,10 @@ pub enum NeedKind {
     Tool,
     Light,
     Room,
+    /// The chests of a village, looted on the way.
+    Loot,
+    /// What a body takes down with it: sticks for its spare tools.
+    Kit,
 }
 
 impl Need {

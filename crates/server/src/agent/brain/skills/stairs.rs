@@ -35,6 +35,14 @@ const SHORE_TICKS: u32 = 20 * 90;
 const CORRIDOR: i32 = 24;
 const BRANCH: i32 = 5;
 const BRANCH_EVERY: i32 = 3;
+/// How many cells a staircase goes round a shut way by, and how many times at most.
+const AROUND: i32 = 6;
+const MOST_ROUNDS: u32 = 6;
+/// How far off a body walks when even the way round is shut, in blocks, how near it gets, and
+/// for how long at most, in ticks.
+const OFF: i32 = 12;
+const OFF_REACH: f32 = 1.5;
+const OFF_TICKS: u32 = 20 * 30;
 /// A torch every so many cells of a corridor.
 const TORCH_EVERY: i32 = 8;
 
@@ -59,7 +67,11 @@ fn work_on(ctx: &SkillCtx, cells: &[IVec3], floor: IVec3) -> Work {
     let underfoot = support_cells(player);
     for cell in cells {
         if is_liquid(chunks, *cell) {
-            return Work::Shut("a liquid lies ahead".to_string());
+            // a liquid in the way is plugged with a block held, as a player does
+            return match filler(player) {
+                Some(_) => Work::Fill(*cell),
+                None => Work::Shut("a liquid lies ahead, and no block to plug it".to_string()),
+            };
         }
         if is_solid(chunks, *cell) {
             // the rule of every digger: never the block under the feet
@@ -177,6 +189,13 @@ pub struct Staircase {
     moving: Option<BotOrders>,
     /// The dry ground a body in the water swims to first, and the ticks it swam.
     shore: Option<(IVec3, Ticks)>,
+    /// Every way down shut: the side it digs a flat corridor toward to go round, and the cells
+    /// of it left; and how many times it went round.
+    aside: Option<(usize, i32)>,
+    rounds: u32,
+    /// The corridor round shut too: a point further off the legs walk to (breaking their way),
+    /// and the ticks walked.
+    off: Option<(Vec3, Ticks)>,
 }
 
 impl Staircase {
@@ -192,6 +211,9 @@ impl Staircase {
             at: None,
             moving: None,
             shore: None,
+            aside: None,
+            rounds: 0,
+            off: None,
         }
     }
 
@@ -283,11 +305,36 @@ impl Skill for Staircase {
             });
         }
         if self.turns >= ACROSS.len() {
-            return Step::Failed(format!("every way is shut at y {}: {}", here.y, self.shut));
+            // every way down shut (lava, water behind the rock): round it by a flat corridor,
+            // then down again from further on
+            if self.rounds >= MOST_ROUNDS {
+                return Step::Failed(format!("every way is shut at y {}: {}", here.y, self.shut));
+            }
+            self.rounds += 1;
+            self.turns = 0;
+            if self.aside.take().is_some() {
+                // the corridor round is shut too: the legs find a way further off
+                let side = ACROSS[(self.side + self.rounds as usize) % ACROSS.len()];
+                let to = centre(here + side * OFF) - Vec3::Y * 0.5;
+                self.off = Some((to, Ticks::default()));
+            } else {
+                self.aside = Some((self.side, AROUND));
+            }
+        }
+        if let Some((to, walked)) = self.off.as_mut() {
+            let arrived = super::feet(player).distance(*to) < OFF_REACH;
+            if arrived || walked.tick() > OFF_TICKS {
+                self.off = None;
+            } else {
+                return Step::Orders(go_orders(*to, None));
+            }
         }
         let side = ACROSS[self.side];
         let down = self.y < here.y;
-        let (next, cells, floor) = if down {
+        let (next, cells, floor) = if self.aside.is_some() {
+            let next = here + side;
+            (next, vec![next + IVec3::Y, next], next - IVec3::Y)
+        } else if down {
             let next = here + side - IVec3::Y;
             (
                 next,
@@ -328,13 +375,17 @@ impl Skill for Staircase {
         if self.cell != Some(next) {
             self.cell = Some(next);
             self.working.reset();
+            // one cell more of the way round
+            if let Some((side, left)) = self.aside {
+                self.aside = (left > 1).then_some((side, left - 1));
+            }
         }
         if self.working.tick() > STEP_TICKS {
             self.turn("the body could not step on".to_string());
             return idle();
         }
         self.turns = 0;
-        let orders = step_orders(player, here, next, !down);
+        let orders = step_orders(player, here, next, !down && self.aside.is_none());
         self.moving = Some(orders.clone());
         Step::Orders(orders)
     }

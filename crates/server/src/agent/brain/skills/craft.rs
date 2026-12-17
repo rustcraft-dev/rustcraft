@@ -8,13 +8,16 @@ use bevy::math::{IVec3, Vec3};
 use shared::players::inventory::{
     InventoryAction, FURNACE_FUEL_SLOT, FURNACE_INPUT_SLOT, FURNACE_OUTPUT_SLOT,
 };
+use shared::players::Player;
 use shared::world::{furnace::COOK_TICKS, BlockId, ItemId, ItemType};
 use shared::MAX_INVENTORY_SLOTS;
 
 use super::{
-    block_at, break_orders, centre, count, go_orders, hold, idle, in_reach, niche_beside,
-    place_orders, slot_of, spot_beside, station_near, tool_for, walk_near, ActionGate, Hold, Ticks,
+    block_at, break_orders, centre, count, feet_cell, go_orders, hold, idle, in_reach,
+    niche_beside, place_orders, slot_of, spot_beside, station_near, tool_for, walk_near,
+    ActionGate, Hold, Ticks,
 };
+use crate::agent::brain::memory::MemoryKind;
 use crate::agent::brain::planner::recipe_view;
 use crate::agent::brain::skill::{Skill, SkillCtx, Step};
 
@@ -47,7 +50,19 @@ pub(super) struct StationSearch {
     spot_ticks: Ticks,
     /// The cells it could not lay in.
     refused: Vec<IVec3>,
+    /// A station the memory knows of that the body walks to, holding none to lay, and the
+    /// ticks it has walked.
+    walking_to: Option<IVec3>,
+    walked: Ticks,
 }
+
+/// How far a body walks to a station it remembers rather than lay one, in blocks: the planner
+/// counts on it when it is cheaper than making one (`planner::KNOWN_STATION_REACH`).
+const KNOWN_STATION_REACH: f32 = super::super::planner::KNOWN_STATION_REACH as f32;
+/// How long it walks to such a station, in ticks.
+const KNOWN_STATION_TICKS: u32 = 20 * 60;
+/// How far from a base a station is taken to be the base's: used there, never carried away.
+const BASE_KEPT: f32 = 12.0;
 
 /// Finds a station of `block` near the body, or lays one from the item `item`: the step to play
 /// meanwhile, or the station once there. A cell the station will not go in after a while is
@@ -77,7 +92,7 @@ pub(super) fn get_station(
     {
         return Ok(Station { at, laid: false });
     }
-    if search.ticks.tick() > STATION_TICKS {
+    if search.walking_to.is_none() && search.ticks.tick() > STATION_TICKS {
         return Err(Step::Failed(format!(
             "no {} could be laid near the body (tried {:?})",
             item.name(),
@@ -85,7 +100,7 @@ pub(super) fn get_station(
         )));
     }
     let Some(slot) = slot_of(player, |held| held == item, |_| 0) else {
-        return Err(Step::Failed(format!("no {} held to lay", item.name())));
+        return walk_to_known(ctx, player, search, &usable, item);
     };
     // a cell tried too long is given up
     if let Some(cell) = search.laying {
@@ -127,6 +142,52 @@ pub(super) fn get_station(
             Step::Actions(vec![action])
         }
     })
+}
+
+/// With no station of `item` held nor near, walks to the nearest one the memory knows of: the
+/// station once in reach, carried away after (broken and picked up) unless it is a base's.
+fn walk_to_known(
+    ctx: &SkillCtx,
+    player: &Player,
+    search: &mut StationSearch,
+    usable: &impl Fn(BlockId, IVec3) -> bool,
+    item: ItemId,
+) -> Result<Station, Step> {
+    let chunks = &ctx.world_map.chunks;
+    let feet = feet_cell(player);
+    let fits = |at: IVec3| {
+        block_at(chunks, at).is_some_and(|block| block_is(item, block) && usable(block, at))
+    };
+    if search.walking_to.is_none_or(|at| !fits(at)) {
+        search.walked.reset();
+        search.walking_to = ctx
+            .memory
+            .near(Some(MemoryKind::Station), feet, KNOWN_STATION_REACH)
+            .into_iter()
+            .map(|thing| thing.pos())
+            .find(|at| fits(*at));
+    }
+    let Some(at) = search.walking_to else {
+        return Err(Step::Failed(format!("no {} held to lay", item.name())));
+    };
+    if in_reach(player, at) {
+        let based = ctx
+            .memory
+            .near(Some(MemoryKind::Base), at, BASE_KEPT)
+            .first()
+            .is_some();
+        return Ok(Station { at, laid: !based });
+    }
+    if search.walked.tick() > KNOWN_STATION_TICKS {
+        return Err(Step::Failed(format!(
+            "the {} remembered at {at} is out of reach",
+            item.name()
+        )));
+    }
+    Err(Step::Orders(go_orders(
+        walk_near(player, at).unwrap_or(player.position),
+        None,
+    )))
 }
 
 /// Whether `block` is the block the item `item` lays, or a block of its kind (a lit furnace for
