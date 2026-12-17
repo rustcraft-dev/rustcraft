@@ -1372,12 +1372,12 @@ def sub_bulkhead(p, at_y):
     p.paint(face & ((np.floor(p.x) % 8) == 0) & ((np.floor(p.z) % 8) == 0), BRASS)
 
 
-def pressure_hull(name, kind="section"):
+def pressure_hull(name, kind="section", top=4):
     """A section of pressure hull three blocks long around the room of its crew; with `portholes`,
     two brass-rimmed glass portholes a side to look out of; a `tank`, all tank with no room, its
     flood holes along its bottom and its vent valve on the casing."""
     n = 48
-    p = sub_part(3)
+    p = sub_part(3, top=top)
     radius = np.where((p.y >= 0) & (p.y < n), SUB_RADIUS, 0.0)
     pressure_body(p, radius)
     parts = {"hull": p}
@@ -1459,7 +1459,7 @@ def conning_tower():
     windows, the fairwater planes, two periscopes and a mast; aft of it, the hatch in the deck on
     its coaming, over a ladder down into the room. The `hatch` is its lid, hinged on the side of
     the sail."""
-    name, parts = pressure_hull("conning_tower")
+    name, parts = pressure_hull("conning_tower", top=66)
     p = parts["hull"]
     # the sail, a teardrop in plan
     u = (p.y - 16) / 15.5

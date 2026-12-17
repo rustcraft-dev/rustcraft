@@ -1028,31 +1028,46 @@ fn under_the_sea() {
         let (lo, hi) = vehicle.world_box().unwrap();
         (vehicle.pose.to_world(cell.as_vec3() + offset), (lo, hi))
     };
+    // `places::shoot` takes the camera from the player: it is given back before a look
+    let give_back_the_camera = |h: &mut Harness| {
+        let world = h.world_mut();
+        let camera = world
+            .query_filtered::<Entity, With<Camera3d>>()
+            .iter(world)
+            .next()
+            .unwrap();
+        world.entity_mut(camera).insert(CameraController::default());
+    };
     let (_, sub, centre, size) = boat("submarine");
     let far = size.length() * 0.8 + 4.0;
-    let bow_eye = centre + Vec3::new(-0.85, 0.42, -0.75).normalize() * far;
+    let bow_eye = centre + Vec3::new(0.85, 0.42, -0.75).normalize() * far;
     boat_shot(&mut h, "sub-bow", bow_eye, centre);
-    let stern_eye = centre + Vec3::new(-0.9, 0.3, 0.8).normalize() * far;
+    let stern_eye = centre + Vec3::new(0.9, 0.3, 0.8).normalize() * far;
     boat_shot(&mut h, "sub-stern", stern_eye, centre);
 
-    // its hatch open, as drawn
-    {
+    // its hatch open, as drawn on the client's copy, then shut again
+    let set_tower = |h: &mut Harness, open: bool| {
         let mut world = h.world_mut().resource_mut::<ClientWorldMap>();
         let vehicle = world.blocks.vehicles_mut().get_mut(sub).unwrap();
         let (cell, block) = vehicle
             .blocks()
             .find(|(_, block)| block.id == BlockId::ConningTower)
             .unwrap();
-        let open = shared::world::BlockData {
-            level: block.level | submarine::HATCH_OPEN,
-            ..block
+        let level = if open {
+            block.level | submarine::HATCH_OPEN
+        } else {
+            block.level & !submarine::HATCH_OPEN
         };
-        vehicle.set_block(cell, Some(open)).unwrap();
-    }
+        let block = shared::world::BlockData { level, ..block };
+        vehicle.set_block(cell, Some(block)).unwrap();
+    };
+    set_tower(&mut h, true);
     h.frames(60);
     let (tower, _) = cell_of(h.world(), sub, BlockId::ConningTower, Vec3::splat(0.5));
     let eye = tower + Vec3::new(-6.0, 5.0, 7.0);
     boat_shot(&mut h, "sub-hatch-open", eye, tower);
+    set_tower(&mut h, false);
+    give_back_the_camera(&mut h);
 
     // into its room and seated at its helm
     let (seat, (_, surfaced_top)) = cell_of(h.world(), sub, BlockId::HelmSeat, Vec3::splat(0.5));
@@ -1082,21 +1097,25 @@ fn under_the_sea() {
     };
     h.key_down(KeyCode::ShiftLeft);
     h.wait_until("the tanks flooded", SERVER, |w| ballast(w) > 0.95);
-    h.key_up(KeyCode::ShiftLeft);
+    // the key held down to the depth: let go, the submarine holds the depth it is at
     let height = surfaced_top.y - (centre.y - size.y / 2.0);
     h.wait_until("the submarine under", SERVER, |w| {
         cell_of(w, sub, BlockId::HelmSeat, Vec3::ZERO).1 .1.y < surfaced_top.y - height - 2.0
     });
+    h.key_up(KeyCode::ShiftLeft);
     h.frames(240);
-    h.snapshot("sub-helm");
     let (seat, (lo, hi)) = cell_of(h.world(), sub, BlockId::HelmSeat, Vec3::splat(0.5));
     let pose = {
         let world = h.world().resource::<ClientWorldMap>();
         world.blocks.vehicles().get(sub).unwrap().pose
     };
     let ahead = pose.dir_to_world(Vec3::NEG_Z);
-    let room = seat + Vec3::Y * 1.1 + pose.dir_to_world(Vec3::Z) * 1.2;
-    super::places::shoot(&mut h, "sub-room", room, room + ahead * 8.0, Vec3::Y);
+    look_at(&mut h, seat + ahead * 12.0 + Vec3::Y * 1.2);
+    h.frames(30);
+    h.snapshot("sub-helm");
+    // the room aft of the helm
+    let room = seat + Vec3::Y * 1.0 + ahead * 1.2;
+    super::places::shoot(&mut h, "sub-room", room, room - ahead * 8.0, Vec3::Y);
     let side = pose.dir_to_world(Vec3::X);
     let middle = (lo + hi) / 2.0;
     let out = middle + side * 14.0 + ahead * 6.0 + Vec3::Y * 2.0;
@@ -1108,10 +1127,10 @@ fn under_the_sea() {
     // blown back up, by night
     h.key_down(KeyCode::Space);
     h.wait_until("the tanks blown", SERVER, |w| ballast(w) < 0.05);
-    h.key_up(KeyCode::Space);
     h.wait_until("the submarine up", SERVER, |w| {
         cell_of(w, sub, BlockId::HelmSeat, Vec3::ZERO).1 .1.y > surfaced_top.y - 1.0
     });
+    h.key_up(KeyCode::Space);
     h.command("/time set midnight");
     h.frames(120);
     let (lamp, _) = cell_of(h.world(), sub, BlockId::Searchlight, Vec3::splat(0.5));
@@ -1120,6 +1139,7 @@ fn under_the_sea() {
     h.command("/time set noon");
     h.press(KeyCode::KeyF);
     h.frames(30);
+    give_back_the_camera(&mut h);
 
     // the tender's bell, lowered by a right click on its davit
     let (_, tender, _, _) = boat("tender");
@@ -1137,7 +1157,8 @@ fn under_the_sea() {
             h.snapshot("bell-not-lowered");
             panic!("the bell did not go down");
         }
-        let stand = davit + Vec3::new(2.5, 1.5, -1.5);
+        // on the deck, inboard of the davit, which swings its bell out over the stern
+        let stand = davit + Vec3::new(0.0, 1.5, -2.5);
         h.command(&format!("/tp {:.3} {:.3} {:.3}", stand.x, stand.y, stand.z));
         h.frames(60);
         look_at(&mut h, davit);
@@ -1170,6 +1191,7 @@ fn under_the_sea() {
         cable,
         Vec3::Y,
     );
+    give_back_the_camera(&mut h);
     h.command(&format!("/tp {:.3} {:.3} {:.3}", air.x, air.y - 0.4, air.z));
     h.frames(120);
     h.snapshot("bell-inside");
