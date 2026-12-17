@@ -7,7 +7,9 @@ pack lacks, 16x16, in its manner:
 - the posidonia: long, flat, deep-green ribbons, taller than the seagrass;
 - the seashell: a scallop and a spiral shell lying flat on the ground;
 - the black sand of the volcanic islands (lot L16): our sand darkened to the grey of basalt,
-  with glints of olivine and glassy grains.
+  with glints of olivine and glassy grains;
+- the sargassum of the sargasso seas (lot L17): a floating mat of golden-brown fronds, seen from
+  above, branching, studded with round air bladders, open water between its strands.
 
 Usage: python3 tools/assetgen/generate_sea_blocks.py (needs Pillow)
 """
@@ -154,6 +156,35 @@ SHELL_ROWS = [
     "................",
 ]
 
+def sargassum():
+    rng = random.Random(4004)
+    img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    under = [(92, 66, 22), (108, 78, 26)]
+    fronds = [(150, 106, 36), (170, 122, 42), (138, 96, 32), (188, 140, 54)]
+    # tangled strands wandering every way, wrapping so that the tile repeats: the deeper ones
+    # darker, under the lit ones
+    for layer, palette, count in ((0, under, 7), (1, fronds, 9)):
+        for _ in range(count):
+            x, y = rng.randrange(16), rng.randrange(16)
+            dx, dy = rng.choice(((1, 0), (0, 1), (1, 1), (1, -1)))
+            for _ in range(rng.randrange(7, 13)):
+                img.putpixel((x % 16, y % 16), rng.choice(palette) + (255,))
+                # leaves on both sides of the stem
+                if rng.random() < 0.55:
+                    side = (-dy, dx) if rng.random() < 0.5 else (dy, -dx)
+                    img.putpixel(((x + side[0]) % 16, (y + side[1]) % 16), rng.choice(palette) + (255,))
+                x += dx + rng.choice((-1, 0, 0, 1)) * (dx == 0)
+                y += dy + rng.choice((-1, 0, 0, 1)) * (dy == 0)
+    # the air bladders: small round berries, lit on their upper left
+    for _ in range(9):
+        x, y = rng.randrange(16), rng.randrange(16)
+        if img.getpixel((x, y))[3] == 0:
+            continue
+        img.putpixel((x, y), (222, 178, 78, 255))
+        img.putpixel(((x + 1) % 16, (y + 1) % 16), (96, 64, 20, 255))
+    return img
+
+
 if __name__ == "__main__":
     sea_ice().save(BLOCKS / "SeaIce.png")
     shingle().save(BLOCKS / "Shingle.png")
@@ -161,3 +192,4 @@ if __name__ == "__main__":
     painted(POSIDONIA_ROWS, POSIDONIA).save(BLOCKS / "Posidonia.png")
     painted(SHELL_ROWS, SHELL).save(BLOCKS / "Seashell.png")
     black_sand().save(BLOCKS / "BlackSand.png")
+    sargassum().save(BLOCKS / "Sargassum.png")

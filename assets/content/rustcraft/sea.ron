@@ -37,6 +37,8 @@
         "sea_ice": (name: (en: "Sea Ice", fr: "Glace de mer", pt: "Gelo marinho"), like: "ice", hardness: 0.6),
         // shells lying flat on the sand: walked through, as the leaf litter
         "seashell": (name: (en: "Seashell", fr: "Coquillage", pt: "Concha"), look: Decoration, hardness: 0.0, collision: None, outline: Aabb((min: (0, 0, 0), max: (1, 0.0625, 1))), soil: ["sand", "red_sand", "black_sand", "gravel", "shingle", "mud", "clay", "dirt"], shape: Box),
+        // the mats floating on the sargasso seas (lot L17), on the water as a lily pad
+        "sargassum": (name: (en: "Sargassum", fr: "Sargasse", pt: "Sargaço"), look: Decoration, hardness: 0.0, tools: [Hoe], collision: None, outline: Aabb((min: (0, 0, 0), max: (1, 0.0625, 1))), soil: ["water"], shape: Box),
     },
     items: {
         "tube_coral": (category: Nature),
@@ -47,5 +49,6 @@
         "anemone": (category: Nature),
         "posidonia": (category: Nature),
         "seashell": (category: Nature),
+        "sargassum": (category: Nature),
     },
 )
