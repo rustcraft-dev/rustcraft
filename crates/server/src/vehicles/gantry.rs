@@ -5,7 +5,7 @@
 //!
 //! A gantry at the head of a slipway (`slipway::head_of`) is a naval one: its plans are the
 //! boats, it builds them on the slipway, down the way it runs, and once one is built lets it go,
-//! to slide down into the water (`launch`). The rest is the same code as for the ships.
+//! to slide down into the water (`finish`). The rest is the same code as for the ships.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 

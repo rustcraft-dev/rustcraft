@@ -156,7 +156,10 @@ impl Harbour {
             named("quay_edge")
         } else if within(column, self.quay) && at.y == top {
             named("quay_stone")
-        } else if within(column, self.quay) && at.z == self.quay.0.y && top - at.y < BASIN_DEPTH {
+        } else if within(column, self.quay)
+            && at.z == self.quay.0.y
+            && (1..BASIN_DEPTH).contains(&(top - at.y))
+        {
             // the wall of the quay down to the floor of the basin
             named("quay_stone")
         } else {
@@ -778,6 +781,16 @@ mod tests {
             }
         }
         let harbour = &layout.harbour;
+        // nothing of the quay stands over its top but its bollards and the lighthouse
+        let (quay, top) = (harbour.quay, layout.top);
+        for x in quay.0.x..=quay.1.x {
+            for z in quay.0.y..=quay.1.y {
+                let over = IVec3::new(x, top + 2, z);
+                if !within(over.xz(), harbour.tower) {
+                    assert_eq!(layout.block(over), None, "{over}");
+                }
+            }
+        }
         let lantern = layout.block(harbour.lantern).map(|block| block.id);
         assert_eq!(lantern, Some(BlockId::LighthouseLantern));
         let gantry = harbour.gantry;

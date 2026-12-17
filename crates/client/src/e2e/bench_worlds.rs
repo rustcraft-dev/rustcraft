@@ -679,7 +679,7 @@ fn the_harbour() {
     boat_shot(
         &mut h,
         "harbour-line",
-        middle + side * 4.0 + off * 1.5 + Vec3::Y * 2.0,
+        middle + side * 3.0 + off * 5.0 + Vec3::Y * 2.5,
         middle,
     );
 
@@ -713,7 +713,7 @@ fn the_harbour() {
     );
     let lantern = find(&h, BlockId::LighthouseLantern).expect("the lighthouse");
     let to_lantern = (lantern - boat).with_y(0.0).normalize_or(Vec3::X);
-    let lighthouse_eye = lantern - to_lantern * 30.0 + to_lantern.cross(Vec3::Y) * 12.0;
+    let lighthouse_eye = lantern - to_lantern * 30.0 - to_lantern.cross(Vec3::Y) * 12.0;
     boat_shot(
         &mut h,
         "harbour-lighthouse",

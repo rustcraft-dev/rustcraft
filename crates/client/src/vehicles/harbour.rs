@@ -37,7 +37,7 @@ const BEAM_WIDTH: f32 = 5.0;
 const SWEEP_SECONDS: f32 = 8.0;
 /// The colour of a beam, and how bright it is at its lamp in the dark of night.
 const BEAM_COLOR: Color = Color::srgb(1.0, 0.9, 0.65);
-const BEAM_STRENGTH: f32 = 0.55;
+const BEAM_STRENGTH: f32 = 0.3;
 /// Under this share of darkness the beams are not drawn.
 const DARK_ENOUGH: f32 = 0.05;
 /// How far below the surface the float of a buoy sits, in blocks, and how much of the swell it
@@ -122,23 +122,20 @@ impl Looks {
 /// back).
 fn beam_mesh() -> Mesh {
     let half = BEAM_WIDTH / 2.0;
-    let mut positions = Vec::new();
+    let (mut positions, mut colors) = (Vec::new(), Vec::new());
+    // the light is strongest at the lamp and along the middle of the beam, and fades toward its
+    // far end and its edges
+    let (lamp, middle, edge) = ([1.0; 4], [1.0, 1.0, 1.0, 0.25], [1.0, 1.0, 1.0, 0.0]);
     for side in [1.0, -1.0] {
         let far = Vec3::X * BEAM_REACH * side;
-        positions.extend([Vec3::ZERO, far + Vec3::Z * half, far - Vec3::Z * half]);
-        positions.extend([Vec3::ZERO, far + Vec3::Y * half, far - Vec3::Y * half]);
+        for across in [Vec3::Z, Vec3::Y] {
+            for edge_side in [1.0, -1.0] {
+                positions.extend([Vec3::ZERO, far, far + across * half * edge_side]);
+                colors.extend([lamp, middle, edge]);
+            }
+        }
     }
     let count = positions.len();
-    // the light is strongest at the lamp and fades toward the far end
-    let colors: Vec<[f32; 4]> = (0..count)
-        .map(|i| {
-            if i % 3 == 0 {
-                [1.0; 4]
-            } else {
-                [1.0, 1.0, 1.0, 0.0]
-            }
-        })
-        .collect();
     Mesh::new(
         bevy::mesh::PrimitiveTopology::TriangleList,
         bevy::asset::RenderAssetUsages::RENDER_WORLD,
