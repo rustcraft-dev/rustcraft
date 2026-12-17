@@ -28,6 +28,11 @@ on:
         description: What the archives are named after, the tag of a release or `nightly`
         required: true
         type: string
+      default_hub:
+        description: The hub the game talks to by default (RUSTCRAFT_DEFAULT_HUB); the official one when empty
+        required: false
+        type: string
+        default: ''
     outputs:
       launcher_version:
         description: The version of the launcher built, `0.N`
@@ -35,6 +40,11 @@ on:
 
 permissions:
   contents: read
+
+env:
+  # The hub the game talks to by default (crates/protocol, DEFAULT_HUB): the test server's for a
+  # nightly, the official one otherwise
+  RUSTCRAFT_DEFAULT_HUB: ${{ inputs.default_hub || 'https://hub.rustcraft.dev' }}
 
 jobs:
   # Resolved once from the newest launcher-v0.N tag, for every system and for the Forge

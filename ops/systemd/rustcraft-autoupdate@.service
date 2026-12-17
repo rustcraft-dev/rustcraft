@@ -1,0 +1,18 @@
+# The auto-update of a second stack (`rustcraft-autoupdate@test`, which follows main with
+# AUTO_TRACK=main): asks rustcraft-update@<stack>.service for the update. Started by
+# rustcraft-autoupdate@<stack>.timer; its settings are in /etc/default/rustcraft-update-<stack>.
+[Unit]
+Description=rustcraft: ask for an update of the %i stack
+Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/apps/hub/README.md
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/default/rustcraft-update-%i
+# Waits while the machine has less than 1.5 GB of memory available: the build of a second stack
+# never squeezes the official server
+ExecCondition=/bin/sh -c 'exec awk "/^MemAvailable:/ { exit !($$2 >= 1536 * 1024) }" /proc/meminfo'
+ExecStart=/usr/local/sbin/rustcraft-autoupdate.sh
+TimeoutStartSec=5min
+Nice=15

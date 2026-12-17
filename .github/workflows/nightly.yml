@@ -168,6 +168,8 @@ jobs:
       commit: ${{ needs.plan.outputs.commit }}
       version: ${{ needs.plan.outputs.version }}
       name: nightly
+      # the nightly plays on the test server (apps/hub/README.md, "The test server")
+      default_hub: https://test.rustcraft.dev
 
   # The .ipa and the APK, as the artifacts `archive-ios` and `archive-android` beside the
   # archives. Not required: a failed build publishes the nightly without it, with a warning
@@ -179,6 +181,8 @@ jobs:
       commit: ${{ needs.plan.outputs.commit }}
       version: ${{ needs.plan.outputs.version }}
       name: nightly
+      # the nightly plays on the test server (apps/hub/README.md, "The test server")
+      default_hub: https://test.rustcraft.dev
 
   android:
     needs: plan
@@ -188,6 +192,8 @@ jobs:
       commit: ${{ needs.plan.outputs.commit }}
       version: ${{ needs.plan.outputs.version }}
       name: nightly
+      # the nightly plays on the test server (apps/hub/README.md, "The test server")
+      default_hub: https://test.rustcraft.dev
     secrets:
       RUSTCRAFT_ANDROID_KEYSTORE_B64: ${{ secrets.RUSTCRAFT_ANDROID_KEYSTORE_B64 }}
       RUSTCRAFT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.RUSTCRAFT_ANDROID_KEYSTORE_PASSWORD }}

@@ -1,0 +1,13 @@
+# Every 2 minutes, rustcraft-web-update@<stack>.service looks for a build of the browser game.
+[Unit]
+Description=rustcraft: look for a build of the %i stack's browser game, every 2 minutes
+Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/apps/web/play/README.md
+
+[Timer]
+OnActiveSec=1min
+OnBootSec=3min
+OnUnitInactiveSec=2min
+RandomizedDelaySec=15s
+
+[Install]
+WantedBy=timers.target

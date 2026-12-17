@@ -249,6 +249,15 @@
     // { js, wasm, wasmSize, pack, packSize, commit }
     const rustcraftBuild = null;
 
+    // --- The hub: the official one, but on the test server (test.rustcraft.dev/play/), whose game --
+    // --- talks to its own hub. The game reads its arguments after the `#` (`crates/client/src/web.rs`) ---
+    {
+      const args = location.hash.replace(/^#/, "");
+      if (location.hostname === "test.rustcraft.dev" && !/(^|%20|\s)--hub(%20|\s|$)/.test(args)) {
+        history.replaceState(null, "", `#--hub%20${location.origin}${args ? `%20${args}` : ""}`);
+      }
+    }
+
     const $ = (id) => document.getElementById(id);
     const canvas = $("rustcraft");
     let fatal = false;

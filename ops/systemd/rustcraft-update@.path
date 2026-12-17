@@ -1,0 +1,13 @@
+# Starts the updater of a second stack (rustcraft-update@<stack>.service) when its hub asks for
+# an update or a rollback, in its own update folder, /var/lib/rustcraft-update-<stack>.
+[Unit]
+Description=rustcraft: update the %i stack when its hub asks for it
+Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/apps/hub/README.md
+
+[Path]
+PathExists=/var/lib/rustcraft-update-%i/request/update
+PathExists=/var/lib/rustcraft-update-%i/request/rollback
+Unit=rustcraft-update@%i.service
+
+[Install]
+WantedBy=multi-user.target

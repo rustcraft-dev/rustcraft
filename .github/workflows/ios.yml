@@ -26,6 +26,11 @@ on:
         description: What the .ipa is named after, the tag of the release or `nightly`
         required: true
         type: string
+      default_hub:
+        description: The hub the game talks to by default (RUSTCRAFT_DEFAULT_HUB); the official one when empty
+        required: false
+        type: string
+        default: ''
   workflow_dispatch:
     inputs:
       profile:
@@ -42,6 +47,9 @@ permissions:
   contents: read
 
 env:
+  # The hub the game talks to by default (crates/protocol, DEFAULT_HUB): the test server's for a
+  # nightly, the official one otherwise
+  RUSTCRAFT_DEFAULT_HUB: ${{ inputs.default_hub || 'https://hub.rustcraft.dev' }}
   ASSET: rustcraft-${{ inputs.name || 'nightly' }}-ios-aarch64.ipa
   # what nightly.yml and release.yml download with the archives (`archive-*`); `ios` otherwise
   ARTIFACT: ${{ inputs.name && 'archive-ios' || 'ios' }}

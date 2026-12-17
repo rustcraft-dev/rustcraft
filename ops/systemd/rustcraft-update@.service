@@ -1,0 +1,19 @@
+# The updater of a second stack of the machine, as rustcraft-update.service is the official
+# server's: `rustcraft-update@test` for the test server (apps/hub/README.md, "The test server").
+# Started by rustcraft-update@<stack>.path; its settings are in /etc/default/rustcraft-update-<stack>
+# (ops/systemd/rustcraft-update-test.env), which keep it apart from the official stack.
+[Unit]
+Description=rustcraft: update the %i stack to the latest code
+Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/apps/hub/README.md
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/default/rustcraft-update-%i
+ExecStart=/usr/local/sbin/rustcraft-update.sh
+TimeoutStartSec=3h
+# Below the official server's updater and everything that runs
+Nice=15
+IOSchedulingClass=idle

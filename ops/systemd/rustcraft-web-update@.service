@@ -1,0 +1,30 @@
+# Installs the browser game of a second stack, as rustcraft-web-update.service does the official
+# server's: `rustcraft-web-update@test` installs, in /srv/rustcraft-play-test, the newest build
+# of the protocol of the test server, which Caddy serves at test.rustcraft.dev/play/. Its
+# settings (REPO, STATE, WEB_ROOT) are in /etc/default/rustcraft-update-<stack>.
+[Unit]
+Description=rustcraft: install the browser game of the %i stack's protocol
+Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/apps/web/play/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/default/rustcraft-update-%i
+ExecStart=/usr/local/sbin/rustcraft-web-update.sh
+TimeoutStartSec=20min
+Nice=15
+IOSchedulingClass=idle
+
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/rustcraft-play-%i
+ProtectHome=tmpfs
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes

@@ -16,14 +16,16 @@
 #
 # `rustcraft-docker-firewall.sh remove` takes the jump and the chain away again.
 #
-# Environment: WAN_IFACE (default eth0), WORLD_PORTS (default 25000:25039: the agent's base_port
-# to base_port + 2 * slots - 1), RELAY_PORTS (default 24000: the hub's HUB_RELAY_PORT, published
-# as it is; empty for none).
+# Environment: WAN_IFACE (default eth0), WORLD_PORTS (default 25000:25039,26000:26007: for each
+# stack, its agent's base_port to base_port + 2 * slots - 1: the official server's, then the test
+# server's, apps/hub/README.md, "The test server"), RELAY_PORTS (default 24000,24100: the ports
+# the hubs' relays are published on; empty for none). Both are lists, comma-separated, of ports
+# or ranges.
 set -euo pipefail
 
 wan=${WAN_IFACE:-eth0}
-ports=${WORLD_PORTS:-25000:25039}
-relay_ports=${RELAY_PORTS-24000}
+ports=${WORLD_PORTS:-25000:25039,26000:26007}
+relay_ports=${RELAY_PORTS-24000,24100}
 chain=RUSTCRAFT-WAN
 
 remove() {
@@ -47,10 +49,10 @@ apply() {
     fi
     "$ipt" -N "$chain" 2>/dev/null || "$ipt" -F "$chain"
     "$ipt" -A "$chain" -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
-    "$ipt" -A "$chain" -p udp -m conntrack --ctorigdstport "$ports" -j RETURN
-    if [ -n "$relay_ports" ]; then
-        "$ipt" -A "$chain" -p udp -m conntrack --ctorigdstport "$relay_ports" -j RETURN
-    fi
+    local port
+    for port in ${ports//,/ } ${relay_ports//,/ }; do
+        "$ipt" -A "$chain" -p udp -m conntrack --ctorigdstport "$port" -j RETURN
+    done
     "$ipt" -A "$chain" -j DROP
     "$ipt" -C DOCKER-USER -i "$wan" -j "$chain" 2>/dev/null ||
         "$ipt" -I DOCKER-USER 1 -i "$wan" -j "$chain"

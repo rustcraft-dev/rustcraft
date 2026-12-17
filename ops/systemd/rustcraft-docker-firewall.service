@@ -14,8 +14,8 @@ Type=oneshot
 RemainAfterExit=yes
 # The network interface of the internet; change it with `systemctl edit` on another machine
 Environment=WAN_IFACE=eth0
-Environment=WORLD_PORTS=25000:25039
-Environment=RELAY_PORTS=24000
+Environment=WORLD_PORTS=25000:25039,26000:26007
+Environment=RELAY_PORTS=24000,24100
 ExecStart=/usr/local/sbin/rustcraft-docker-firewall.sh
 ExecStop=/usr/local/sbin/rustcraft-docker-firewall.sh remove
 

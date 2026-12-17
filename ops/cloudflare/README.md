@@ -11,7 +11,7 @@ update along with any change made there.
 | `rustcraft.dev` | A, AAAA | the machine's addresses | proxied |
 | `wiki` | A, AAAA | the machine's addresses | proxied |
 | `account`, `status`, `dev`, `admin` | CNAME | `rustcraft.dev` | proxied |
-| `hub` | CNAME | `rustcraft.dev` | DNS only |
+| `hub`, `test` | CNAME | `rustcraft.dev` | DNS only |
 | `play` | A, AAAA | the machine's addresses | DNS only |
 | `dl` | CNAME | `rustcraft.dev` | proxied |
 | `www` | AAAA | `100::` | proxied, redirected (below) |
@@ -21,7 +21,7 @@ update along with any change made there.
 | `*._domainkey` | TXT | `v=DKIM1; p=` | |
 | `rustcraft.dev` | CAA | `0 issue "letsencrypt.org"`, `0 issue "sectigo.com"` | |
 
-- `play` cannot be proxied: the game servers speak UDP. `hub` is not, nor the web admin it
+- `play` cannot be proxied: the game servers speak UDP. `hub` is not, nor `test` (the test server: its hub and its worlds, `apps/hub/README.md`, "The test server"), nor the web admin it
   serves at `hub.rustcraft.dev/admin/`: the hub limits sign-ups and logins per client address,
   which a proxy would replace with its own (`apps/hub/README.md`, step 1).
 - `dl` is the Forge (`ops/caddy/README.md`): proxied so that Cloudflare, not the machine,

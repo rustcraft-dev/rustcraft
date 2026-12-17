@@ -1,0 +1,14 @@
+# Every 5 minutes, rustcraft-autoupdate@<stack>.service looks for something to deploy. Pause it
+# with `touch /var/lib/rustcraft-update-<stack>/autoupdate.paused`, or stop this timer.
+[Unit]
+Description=rustcraft: look for something to deploy to the %i stack, every 5 minutes
+Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/apps/hub/README.md
+
+[Timer]
+OnActiveSec=2min
+OnBootSec=12min
+OnUnitInactiveSec=5min
+RandomizedDelaySec=30s
+
+[Install]
+WantedBy=timers.target

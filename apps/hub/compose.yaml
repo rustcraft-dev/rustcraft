@@ -100,8 +100,9 @@ services:
       # The pages that call the hub from a browser: the browser game (README.md, "The browser
       # game") at play.rustcraft.dev, which calls the game's routes and reaches the worlds and
       # the relay through the hub's gateway (/v1/gateway, a WebSocket through Caddy), and the
-      # account's page at rustcraft.dev/account/ (/v1/account/*)
-      HUB_WEB_ORIGINS: https://play.rustcraft.dev,https://rustcraft.dev
+      # account's page at rustcraft.dev/account/ (/v1/account/*), and the browser game of the
+      # test server, which sends its players here to log in (README.md, "The test server")
+      HUB_WEB_ORIGINS: https://play.rustcraft.dev,https://rustcraft.dev,https://test.rustcraft.dev
       # The sites whose header shows the state of the network (GET /v1/status): rustcraft.dev
       # (with its /wiki/, /account/ and /status/) and the browser game
       HUB_STATUS_ORIGINS: https://rustcraft.dev,https://play.rustcraft.dev

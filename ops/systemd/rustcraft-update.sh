@@ -56,6 +56,16 @@
 # Environment (/etc/default/rustcraft-update): REPO (/srv/rustcraft-hub), BRANCH (main), REMOTE
 # (origin), STATE (/var/lib/rustcraft-update), BACKUPS (/var/backups/rustcraft-hub), JOBS (2:
 # the jobs of cargo; each rustc of the game takes up to 5 GB), HUB_URL (http://127.0.0.1:8080).
+#
+# A second stack on the same machine, the test server (apps/hub/README.md, "The test server"),
+# runs the same script as `rustcraft-update@test.service`, with /etc/default/rustcraft-update-test:
+# STACK (its name: `test`; empty for the official server), COMPOSE_PROJECT_NAME (`rustcraft-test`,
+# which Compose reads), COMPOSE_OVERRIDE (a file of the hub's folder laid over compose.yaml:
+# `compose.test.yaml`), IMAGE_PREFIX (`test-`: its images are `test-rustcraft-hub`…, never the
+# official ones), KEEP_PREVIOUS (0: no `:previous` images kept, so no rollback), DUMP (0: no dump
+# before migrations), INSTALL_SCRIPTS (0: the scripts of /usr/local/sbin are the official
+# server's, updated by its own updates only). The images of the worlds carry the label
+# `dev.rustcraft.stack` (STACK, `official` when empty), so that each stack stops its own worlds.
 set -euo pipefail
 
 repo=${REPO:-/srv/rustcraft-hub}
@@ -65,6 +75,12 @@ state=${STATE:-/var/lib/rustcraft-update}
 backups=${BACKUPS:-/var/backups/rustcraft-hub}
 jobs=${JOBS:-2}
 hub_url=${HUB_URL:-http://127.0.0.1:8080}
+stack=${STACK:-}
+image_prefix=${IMAGE_PREFIX:-}
+compose_override=${COMPOSE_OVERRIDE:-}
+keep_previous=${KEEP_PREVIOUS:-1}
+dump=${DUMP:-1}
+install_scripts=${INSTALL_SCRIPTS:-1}
 
 request=
 log=$state/update.log
@@ -78,10 +94,27 @@ hub_dir() {
         printf '%s' "$repo/hub"
     fi
 }
-compose() { docker compose -f "$(hub_dir)/compose.yaml" "$@"; }
+compose() {
+    local files=(-f "$(hub_dir)/compose.yaml")
+    [[ -z $compose_override ]] || files+=(-f "$(hub_dir)/$compose_override")
+    docker compose "${files[@]}" "$@"
+}
 build=(docker build --progress=plain --build-arg "CARGO_BUILD_JOBS=$jobs")
 # image:current-tag, as Compose and realm-agent.toml name them
-images=(rustcraft-server:hub rustcraft-hub:latest rustcraft-realm-agent:latest)
+images=("${image_prefix}rustcraft-server:hub" "${image_prefix}rustcraft-hub:latest"
+    "${image_prefix}rustcraft-realm-agent:latest")
+
+# The worlds of this stack that run: the containers of the agent whose image is of this stack
+# (its label; the official server's images of before the label have none).
+stack_worlds() {
+    local own=${stack:-official} name label
+    docker ps --format '{{.Names}} {{.Label "dev.rustcraft.stack"}}' |
+        while read -r name label; do
+            [[ $name =~ ^rustcraft-realm-[0-9a-f-]{36}$ ]] || continue
+            [[ $label == "$own" || ($own == official && -z $label) ]] && printf '%s\n' "$name"
+        done
+    return 0
+}
 
 # What the images of the hub and of its agent are built from (apps/hub/Dockerfile) and what Compose
 # runs them with (compose.yaml and the files of its `configs`): an update that changes none of
@@ -390,8 +423,8 @@ server_dockerfile() {
 # image has no .git). The context is the root of the checkout, wherever the Dockerfile is.
 build_server() {
     "${build[@]}" --build-arg "RUSTCRAFT_COMMIT=$(git -C "$repo" rev-parse --short=7 HEAD)" \
-        --build-arg "RUSTCRAFT_BRANCH=$branch" \
-        -f "$(server_dockerfile)" -t rustcraft-server:next "$repo" >> "$log" 2>&1
+        --build-arg "RUSTCRAFT_BRANCH=$branch" --label "dev.rustcraft.stack=${stack:-official}" \
+        -f "$(server_dockerfile)" -t "${image_prefix}rustcraft-server:next" "$repo" >> "$log" 2>&1
 }
 
 # The commit of the images now `:previous`, which a rollback puts back.
@@ -407,7 +440,19 @@ keep_previous_commit() {
 finish() {
     git -C "$repo" rev-parse HEAD > "$state/built"
     untag_next
+    if [[ $keep_previous == 0 ]]; then
+        # a stack that keeps no version to go back to, to spare the disk
+        local image
+        for image in "${images[@]}"; do
+            docker image rm "${image%%:*}:previous" > /dev/null 2>&1 || true
+        done
+        rm -f "$state/previous"
+    fi
     docker image prune -f >> "$log" 2>&1 || true
+    # BuildKit's cache, shared by the stacks: the dependencies stay, the rest goes past 30 GB
+    # (BUILD_CACHE_MAX; ops/docker/daemon.json does the same once Docker restarts)
+    docker builder prune -f --max-used-space "${BUILD_CACHE_MAX:-30GB}" >> "$log" 2>&1 ||
+        docker builder prune -f --keep-storage "${BUILD_CACHE_MAX:-30GB}" >> "$log" 2>&1 || true
     # the updater of the new code, for the next update (a new file: this one keeps running),
     # and the automatic updates' script, the executor of the web admin's actions and the builder
     # of the site (rustcraft-site-update.sh), where they
@@ -415,7 +460,8 @@ finish() {
     # checkout is `ops/systemd`, then `deploy/systemd`, or `hub/deploy` in a tree from before
     # they moved there.
     local script new installed
-    for script in rustcraft-update.sh rustcraft-autoupdate.sh rustcraft-actions.sh rustcraft-site-update.sh; do
+    [[ $install_scripts == 0 ]] && echo "== the scripts are not installed from this stack (INSTALL_SCRIPTS=0)" >> "$log"
+    [[ $install_scripts == 0 ]] || for script in rustcraft-update.sh rustcraft-autoupdate.sh rustcraft-actions.sh rustcraft-site-update.sh; do
         new=$repo/ops/systemd/$script
         [[ -f $new ]] || new=$repo/deploy/systemd/$script
         [[ -f $new ]] || new=$repo/hub/deploy/$script
@@ -444,7 +490,7 @@ update_worlds_only() {
     # the current ones, and stay
     retag current previous
     keep_previous_commit
-    docker tag rustcraft-server:next "${images[0]}"
+    docker tag "${image_prefix}rustcraft-server:next" "${images[0]}"
     finish
 }
 
@@ -542,9 +588,10 @@ main() {
     # the commit the hub tells on the admin's Pulse; both targets share the builder stage, so
     # both get it, or the agent's build would build the hub again
     local hub_build=("${build[@]}" --build-arg "RUSTCRAFT_HUB_COMMIT=$(git -C "$repo" rev-parse HEAD)")
-    "${hub_build[@]}" -f "$(hub_dir)/Dockerfile" --target hub -t rustcraft-hub:next "$repo" >> "$log" 2>&1
-    "${hub_build[@]}" -f "$(hub_dir)/Dockerfile" --target realm-agent -t rustcraft-realm-agent:next \
+    "${hub_build[@]}" -f "$(hub_dir)/Dockerfile" --target hub -t "${image_prefix}rustcraft-hub:next" \
         "$repo" >> "$log" 2>&1
+    "${hub_build[@]}" -f "$(hub_dir)/Dockerfile" --target realm-agent \
+        -t "${image_prefix}rustcraft-realm-agent:next" "$repo" >> "$log" 2>&1
 
     step saving_worlds
     fail_with "Stopping the worlds failed."
@@ -554,7 +601,7 @@ main() {
     sleep 2
     local look worlds
     for look in 1 2; do
-        worlds=$(docker ps --format '{{.Names}}' | grep -E '^rustcraft-realm-[0-9a-f-]{36}$' || true)
+        worlds=$(stack_worlds)
         [[ -n $worlds ]] || break
         echo "== stopping the worlds (look $look)" >> "$log"
         # their servers save on SIGTERM; 30 s as the agent gives them
@@ -566,7 +613,7 @@ main() {
     fail_with "Restarting the hub failed."
     # the dump a failure restores (`on_exit`), which takes seconds of the closed server: only
     # when the update brings migrations, which a failure must undo
-    if ! git -C "$repo" diff --quiet "$from_commit" HEAD -- hub/migrations apps/hub/migrations; then
+    if [[ $dump != 0 ]] && ! git -C "$repo" diff --quiet "$from_commit" HEAD -- hub/migrations apps/hub/migrations; then
         install -d -m 700 "$backups"
         dumped=$backups/hub-before-update.dump
         (umask 077 && compose exec -T db pg_dump -U hub -Fc hub > "$dumped.part")

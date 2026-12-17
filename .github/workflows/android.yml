@@ -32,6 +32,11 @@ on:
         description: What the APK is named after, the tag of the release or `nightly`
         required: true
         type: string
+      default_hub:
+        description: The hub the game talks to by default (RUSTCRAFT_DEFAULT_HUB); the official one when empty
+        required: false
+        type: string
+        default: ''
     secrets:
       RUSTCRAFT_ANDROID_KEYSTORE_B64:
         required: true
@@ -57,6 +62,9 @@ permissions:
   contents: read
 
 env:
+  # The hub the game talks to by default (crates/protocol, DEFAULT_HUB): the test server's for a
+  # nightly, the official one otherwise
+  RUSTCRAFT_DEFAULT_HUB: ${{ inputs.default_hub || 'https://hub.rustcraft.dev' }}
   ASSET: rustcraft-${{ inputs.name || 'nightly' }}-android-aarch64.apk
   # what nightly.yml and release.yml download with the archives (`archive-*`); `android` otherwise
   ARTIFACT: ${{ inputs.name && 'archive-android' || 'android' }}

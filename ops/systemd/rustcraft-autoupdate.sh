@@ -51,7 +51,8 @@
 # Pause: `touch /var/lib/rustcraft-update/autoupdate.paused` (resume: `rm` it), or stop the
 # timer. Environment (/etc/default/rustcraft-update, as the updater's): AUTO_TRACK (stable or
 # main; stable when unset), FORGE_ROOT (/srv/rustcraft-forge), REPO, BRANCH, REMOTE, STATE,
-# AUTO_MAX_DEFER_HOURS, GITHUB_REPO (rustcraft-dev/rustcraft), GITHUB_TOKEN (optional: the
+# AUTO_MAX_DEFER_HOURS, AUTO_DEFER (0: never wait for the worlds, the test server's), STACK (the
+# stack whose worlds are counted, as the updater's: empty for the official server), GITHUB_REPO (rustcraft-dev/rustcraft), GITHUB_TOKEN (optional: the
 # API's 60 requests an hour without one are enough, a run asks 2 at most, 5 before check.yml).
 set -euo pipefail
 
@@ -60,6 +61,8 @@ branch=${BRANCH:-main}
 remote=${REMOTE:-origin}
 state=${STATE:-/var/lib/rustcraft-update}
 max_defer_hours=${AUTO_MAX_DEFER_HOURS:-6}
+defer=${AUTO_DEFER:-1}
+stack=${STACK:-}
 github_repo=${GITHUB_REPO:-rustcraft-dev/rustcraft}
 track=${AUTO_TRACK:-stable}
 forge_root=${FORGE_ROOT:-/srv/rustcraft-forge}
@@ -297,9 +300,17 @@ updater_busy() {
     [[ -e $state/request/update || -e $state/request/rollback ]]
 }
 
+# The worlds of this stack that run (the label of their image, as rustcraft-update.sh builds it;
+# the official server's images of before it have none): a test server's never delay the official
+# server's updates, nor the reverse.
 running_worlds() {
     command -v docker > /dev/null || return 0
-    docker ps --format '{{.Names}}' | grep -cE '^rustcraft-realm-[0-9a-f-]{36}$' || true
+    local own=${stack:-official} name label count=0
+    while read -r name label; do
+        [[ $name =~ ^rustcraft-realm-[0-9a-f-]{36}$ ]] || continue
+        [[ $label == "$own" || ($own == official && -z $label) ]] && count=$((count + 1))
+    done < <(docker ps --format '{{.Names}} {{.Label "dev.rustcraft.stack"}}')
+    printf '%s' "$count"
 }
 
 # Whether the update to $1 restarts the hub, which stops the worlds, as the updater installed
@@ -445,6 +456,7 @@ follow_stable() {
 deploy_when_free() {
     local candidate=$1 worlds now since=
     worlds=$(running_worlds)
+    [[ $defer != 0 ]] || worlds=0
     if ((worlds > 0)) && ! restarts_hub "$candidate"; then
         note seamless "$candidate" "$worlds worlds run, but the update leaves the hub running: they end on their image"
     elif ((worlds > 0)); then

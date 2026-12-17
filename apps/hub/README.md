@@ -1959,6 +1959,69 @@ resume with `rm` of that file; or `systemctl disable --now rustcraft-autoupdate.
 update from the game or the web admin works either way. To deploy again a commit
 `autoupdate.rejected` holds, remove its line, or ask for the update by hand.
 
+### 13c. The test server
+
+`test.rustcraft.dev` is a second stack on the same machine that follows `main`, to try features
+before a stable: the nightly's games, launcher installations and APKs play there
+(`RUSTCRAFT_DEFAULT_HUB`, set by `nightly.yml`), and its browser game is at
+`test.rustcraft.dev/play/`. It keeps no backup and gives no guarantee: its database and worlds can
+be wiped at any time. The official server runs the stable (13b).
+
+What keeps it apart from the official stack, and small beside it:
+
+| | Official | Test |
+|---|---|---|
+| Checkout | `/srv/rustcraft-hub` | `/srv/rustcraft-hub-test` |
+| Compose | `rustcraft-hub`, `compose.yaml` | `rustcraft-test`, `compose.yaml` + `compose.test.yaml` |
+| Images | `rustcraft-hub`, `rustcraft-realm-agent`, `rustcraft-server:hub` | `test-` before each, no `:previous` |
+| Update folder | `/var/lib/rustcraft-update` | `/var/lib/rustcraft-update-test` |
+| Settings | `/etc/default/rustcraft-update` | `/etc/default/rustcraft-update-test` (`ops/systemd/rustcraft-update-test.env`) |
+| Units | `rustcraft-update`, `rustcraft-autoupdate`, `rustcraft-web-update` | the same with `@test` |
+| Follows | the stable (`AUTO_TRACK=stable`) | `main` (`AUTO_TRACK=main`, `AUTO_DEFER=0`: at once, worlds or not) |
+| Hub | `127.0.0.1:8080`, network `172.30.80.0/24` | `127.0.0.1:8180`, network `172.30.81.0/24` |
+| Relay, worlds (UDP) | `24000`, `25000-25039` | `24100`, `26000-26007` (4 slots) |
+| Limits | | hub 512 MB, database 384 MB, worlds 1 GB (`realm-agent.toml`), 1 hosted world and 2 realms of the network, builds with 1 job at `nice 15`, no auto-update under 1.5 GB of available memory |
+| Accounts | its own | the official hub's (`HUB_ACCOUNTS_FROM`, below) |
+| Backups, dump before migrations | yes | no |
+
+The worlds' images carry the label `dev.rustcraft.stack` (`official` or `test`): each updater
+stops, and each auto-update waits for, the worlds of its own stack only. The test's updater
+installs no script into `/usr/local/sbin` (`INSTALL_SCRIPTS=0`): they are the official server's.
+
+**Accounts.** The test hub makes no account: a session token it does not know is asked of the
+official hub (`GET /v1/me`), and a copy of the account (id, name, roles: the admins are the
+official ones) is kept with a session of that token, asked again every 10 minutes
+(`src/upstream.rs`). Sign-up, log-in, recovery, password and deletion answer 308 to the
+official hub, which accepts the test's browser game among its `HUB_WEB_ORIGINS`.
+
+**Install** (as root; the official stack is never stopped):
+
+```sh
+git clone https://github.com/rustcraft-dev/rustcraft /srv/rustcraft-hub-test
+cd /srv/rustcraft-hub-test/apps/hub
+# secrets of its own (as in "Deploy"), never the official ones; realm-agent.toml from the
+# example with: image = "test-rustcraft-server:hub", hub_url = "https://test.rustcraft.dev",
+# public_host = "test.rustcraft.dev", memory = "1024m", base_port = 26000, slots = 4,
+# network = "rustcraft-test-realms"
+docker network create rustcraft-test-realms
+install -m 644 ../../ops/systemd/rustcraft-update-test.env /etc/default/rustcraft-update-test
+install -d /var/lib/rustcraft-update-test/request /srv/rustcraft-play-test
+install -m 644 ../../ops/systemd/rustcraft-*@.* /etc/systemd/system/
+install -m 755 ../../ops/systemd/rustcraft-test-reset.sh /usr/local/sbin/
+systemctl daemon-reload
+systemctl enable --now rustcraft-update@test.path rustcraft-autoupdate@test.timer rustcraft-web-update@test.timer
+echo '{"id":"0000000000000000"}' > /var/lib/rustcraft-update-test/request/update   # the first build
+```
+
+Then the DNS record `test` (DNS only, as `hub` and `play`: `ops/cloudflare/README.md`), Caddy's
+block (`ops/caddy/rustcraft.caddy`), and the firewall's ports (`rustcraft-docker-firewall`, whose
+defaults name both stacks). Keep it out of `rustcraft-backup`: it backs up the official
+project only.
+
+**Empty it** when the disk has less than about 15 GB free (the older versions of the game on the
+Forge come first): `rustcraft-test-reset.sh --yes` removes its containers, worlds, volumes and
+images, and the next update builds it again, empty (`--pause` stops its auto-update too).
+
 ### 14. The machine's probe
 
 `rustcraft-probe` (`apps/hub/probe`) tells the web admin's Machine › Services how the machine is, and reads

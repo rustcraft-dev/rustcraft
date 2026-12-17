@@ -1,0 +1,53 @@
+# The test server, test.rustcraft.dev (README.md, "The test server"), laid over compose.yaml in a
+# checkout of its own (/srv/rustcraft-hub-test), as the project `rustcraft-test`:
+#   COMPOSE_PROJECT_NAME=rustcraft-test docker compose -f compose.yaml -f compose.test.yaml up -d
+# It follows main, keeps no backup and takes the accounts of the official hub. Everything here
+# keeps it apart from the official stack and small beside it: its own images, network, ports,
+# update folder and volumes, and limits of memory.
+services:
+  db:
+    mem_limit: 384m
+
+  hub:
+    image: test-rustcraft-hub
+    mem_limit: 512m
+    environment:
+      HUB_PUBLIC_URL: https://test.rustcraft.dev
+      HUB_NAME: rustcraft test
+      HUB_TRUSTED_PROXIES: 172.30.81.1/32
+      # its worlds and relay are reached straight at the machine, as the official ones
+      HUB_REALM_HOST: test.rustcraft.dev
+      HUB_REALM_PROBE_HOST: 172.30.81.1
+      # realm-agent.toml of this checkout: base_port 26000, slots 4
+      HUB_REALM_BASE_PORT: "26000"
+      HUB_REALM_SLOTS: "4"
+      # one hosted world and two realms of the network (a lobby and a game) at most
+      HUB_MAX_RUNNING: "1"
+      HUB_NETWORK_MAX_RUNNING: "2"
+      HUB_NETWORK_LOBBY_PLAYERS: "20"
+      HUB_RELAY_PUBLIC: test.rustcraft.dev:24100
+      # one account for both: the official hub's (src/upstream.rs)
+      HUB_ACCOUNTS_FROM: https://hub.rustcraft.dev
+      HUB_WEB_ORIGINS: https://test.rustcraft.dev
+      HUB_STATUS_ORIGINS: https://test.rustcraft.dev
+    ports: !override
+      - "127.0.0.1:8180:8080"
+      - "24100:24000/udp"
+    volumes: !override
+      - agent-socket:/run/realm-agent:ro
+      - /var/lib/rustcraft-update-test:/run/rustcraft-update:ro
+      - /var/lib/rustcraft-update-test/request:/run/rustcraft-update/request
+      - /run/rustcraft-probe:/run/rustcraft-probe:ro
+      - ./secrets/github-token:/run/secrets/github_token:ro
+      - telemetry-snapshots:/var/lib/rustcraft-hub/telemetry
+      - cloud-worlds:/var/lib/rustcraft-hub/cloud
+
+  realm-agent:
+    image: test-rustcraft-realm-agent
+    mem_limit: 128m
+
+networks:
+  default:
+    ipam: !override
+      config:
+        - subnet: 172.30.81.0/24
