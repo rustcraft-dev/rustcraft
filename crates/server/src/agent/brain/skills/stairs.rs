@@ -14,7 +14,7 @@
 use std::collections::HashSet;
 
 use bevy::math::{IVec3, Vec3};
-use shared::world::{ores::ORES, BlockId, ItemId};
+use shared::world::{ores::ORES, BlockId, ItemId, ToolKind};
 
 use super::{
     block_at, break_orders, centre, count, feet_cell, filler, go_orders, hold, idle, in_reach,
@@ -120,6 +120,15 @@ fn do_work(ctx: &SkillCtx, gate: &mut ActionGate, work: &Work) -> Option<Step> {
             let block = block_at(&ctx.world_map.chunks, *cell)?;
             let slot = match tool_for(player, block) {
                 Ok(slot) => slot,
+                // with no pickaxe left, a block a hand breaks (slowly, for nothing) is broken
+                // by hand all the same: the way out; a body with one turns from what it cannot
+                // harvest
+                Err(_)
+                    if !holds_a_pickaxe(player)
+                        && crate::bots::legs::break_ticks(player, block).is_some() =>
+                {
+                    None
+                }
                 Err(why) => return Some(Step::Failed(why)),
             };
             Some(match slot.map(hold) {
@@ -143,6 +152,16 @@ fn do_work(ctx: &SkillCtx, gate: &mut ActionGate, work: &Work) -> Option<Step> {
         }
         Work::Clear | Work::Shut(_) => None,
     }
+}
+
+/// Whether `player` holds a pickaxe of any tier.
+fn holds_a_pickaxe(player: &shared::players::Player) -> bool {
+    player.inventory.inner.values().any(|stack| {
+        stack
+            .item_id
+            .tool()
+            .is_some_and(|tool| tool.kind == ToolKind::Pickaxe)
+    })
 }
 
 /// How far off the middle of its cell, across its way, a body may be before it steps on: a
@@ -589,14 +608,20 @@ impl Skill for BranchMine {
         if let Some(cell) = self.ore {
             if block_at(chunks, cell).is_none_or(|block| !self.is_wanted(block)) {
                 self.ore = None;
+                self.working.reset();
             } else if self.working.tick() > CELL_TICKS {
                 self.refused.insert(cell);
                 self.ore = None;
+                self.working.reset();
             }
         }
         if self.ore.is_none() {
             self.ore = self.ore_in_reach(ctx);
-            self.working.reset();
+            // the time on the corridor's cell counts on while no ore is in sight: reset each
+            // tick, a cell the body cannot step on held it there for good
+            if self.ore.is_some() {
+                self.working.reset();
+            }
         }
         if let Some(cell) = self.ore {
             let work = Work::Break(cell);

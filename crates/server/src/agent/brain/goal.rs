@@ -379,7 +379,7 @@ impl Pursue {
         if let Some(share) = climb_share.filter(|_| climbable) {
             thresholds.worn = thresholds.worn.max(share);
         }
-        let needs = self.needs.check(&snapshot, &thresholds);
+        let mut needs = self.needs.check(&snapshot, &thresholds);
         // before a way down, sticks for the spare tools: there is no wood in the rock
         let descends = match self.steps.first() {
             Some(PlanStep::Reach { y }) => *y < feet.y - UNDERGROUND,
@@ -408,6 +408,18 @@ impl Pursue {
                 "take sticks down for the spare tools".to_string(),
                 Box::new(errand),
             ));
+        }
+        // the last pickaxe worn out under the ground: a new one before anything else, or the
+        // way on (and back up) is dug by hand
+        let pickaxe_held = player
+            .inventory
+            .inner
+            .values()
+            .any(|stack| is_pickaxe(stack.item_id));
+        if !pickaxe_held && (underground || descends) {
+            if let Some(pickaxe) = ItemId::all().find(|item| is_pickaxe(*item)) {
+                needs.insert(0, Need::SpareTool(pickaxe));
+            }
         }
         for need in needs {
             let kind = need.kind();
@@ -482,10 +494,38 @@ impl Pursue {
                     // made while the worn one still digs: from underground, back up first if
                     // it wants the surface, the errand knowing where the surface is
                     let held = state.count(*tool);
-                    let goal = Goal::Have {
+                    let mut goal = Goal::Have {
                         item: *tool,
                         count: held + 1,
                     };
+                    if !pickaxe_held && is_pickaxe(*tool) {
+                        // none left: the cheapest pickaxe made from where the body is, else
+                        // the cheapest
+                        let pickaxes: Vec<ItemId> =
+                            ItemId::all().filter(|item| is_pickaxe(*item)).collect();
+                        let made_here = cheapest(
+                            pickaxes
+                                .iter()
+                                .filter(|item| {
+                                    from_here(Goal::Have {
+                                        item: **item,
+                                        count: 1,
+                                    })
+                                    .is_some()
+                                })
+                                .map(|item| (*item, 1)),
+                            &state,
+                        );
+                        match made_here
+                            .or_else(|| cheapest(pickaxes.iter().map(|item| (*item, 1)), &state))
+                        {
+                            Some(found) => goal = found,
+                            None => {
+                                self.give_up(kind, ctx.now);
+                                continue;
+                            }
+                        }
+                    }
                     if !climbable && from_here(goal).is_none() {
                         self.give_up(kind, ctx.now);
                         continue;
@@ -495,7 +535,12 @@ impl Pursue {
                     Box::new(errand)
                 }
                 Need::Torches(wanted) => {
-                    let lights = ItemId::all().filter(|item| gives_light(*item));
+                    // a light made in the grid: a block that glows where it lies (the magma
+                    // of the lava's shores) is no torch to make on the way
+                    let lights = ItemId::all().filter(|item| {
+                        gives_light(*item)
+                            && shared::world::recipes().any(|recipe| recipe.output.item_id == *item)
+                    });
                     match cheapest(lights.map(|light| (light, *wanted)), &state).and_then(from_here)
                     {
                         Some(goal) => Box::new(Pursue::errand(goal)),
@@ -810,6 +855,12 @@ fn skill_for(step: &PlanStep, ctx: &SkillCtx) -> Result<Box<dyn Skill>, String> 
             *ripe, *seed, *item, *count, *cells,
         )),
     })
+}
+
+/// Whether `item` is a pickaxe, of any tier.
+fn is_pickaxe(item: ItemId) -> bool {
+    item.tool()
+        .is_some_and(|tool| tool.kind == shared::world::ToolKind::Pickaxe)
 }
 
 /// The goal among `wanted` (items and counts) whose plan from `state` is the least work: its
