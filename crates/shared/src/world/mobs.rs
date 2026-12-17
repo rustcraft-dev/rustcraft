@@ -166,10 +166,16 @@ pub enum MobKind {
     Jellyfish,
     Crab,
     Octopus,
+    /// The birds of the sea (`is_sea_bird`, `server::mob::sea_life::birds`,
+    /// `docs/rfcs/living-sea.md`, L13): the gull, in flocks circling over the coasts by day,
+    /// which lands on the beaches and the rocks; and the gannet, flying over the open sea in
+    /// lines, which plunges straight down into the water onto the fish it spots.
+    Gull,
+    Gannet,
 }
 
 impl MobKind {
-    pub const ALL: [MobKind; 72] = [
+    pub const ALL: [MobKind; 74] = [
         MobKind::Fox,
         MobKind::Sheep,
         MobKind::Cow,
@@ -242,6 +248,8 @@ impl MobKind {
         MobKind::Jellyfish,
         MobKind::Crab,
         MobKind::Octopus,
+        MobKind::Gull,
+        MobKind::Gannet,
     ];
 
     /// The number of this kind, that of its numbers in `Content::mobs` and of its name in
@@ -322,6 +330,8 @@ impl MobKind {
             MobKind::Jellyfish => 69,
             MobKind::Crab => 70,
             MobKind::Octopus => 71,
+            MobKind::Gull => 72,
+            MobKind::Gannet => 73,
             MobKind::Pack(n) => Self::ALL.len() + usize::from(n),
         }
     }
@@ -397,15 +407,15 @@ impl MobKind {
 
     /// Whether mobs of this kind live in the water, which they swim in and do not leave: the
     /// fish (`server::mob::swim`), and the creatures of the sea that swim
-    /// (`server::mob::sea_life`), all but the crab, which walks.
+    /// (`server::mob::sea_life`), all but the crab, which walks, and the birds, which fly.
     pub fn is_aquatic(self) -> bool {
         matches!(self, MobKind::Glintfin | MobKind::Shoalback)
-            || self.is_sea_creature() && self != MobKind::Crab
+            || self.is_sea_creature() && self != MobKind::Crab && !self.is_sea_bird()
     }
 
     /// Whether mobs of this kind are creatures of the living sea (`server::mob::sea_life`):
-    /// animals that come by themselves to the waters and the shores that suit them, around the
-    /// players, and go once no player is near, unless hatched or summoned.
+    /// animals that come by themselves to the waters, the shores and the skies over them that
+    /// suit them, around the players, and go once no player is near, unless hatched or summoned.
     pub fn is_sea_creature(self) -> bool {
         matches!(
             self,
@@ -416,7 +426,20 @@ impl MobKind {
                 | MobKind::Jellyfish
                 | MobKind::Crab
                 | MobKind::Octopus
-        )
+        ) || self.is_sea_bird()
+    }
+
+    /// Whether mobs of this kind are birds of the sea (`server::mob::sea_life::birds`): they fly
+    /// without gravity, rest on the shores or on the water, and never swim under it but for a
+    /// gannet's plunge.
+    pub fn is_sea_bird(self) -> bool {
+        matches!(self, MobKind::Gull | MobKind::Gannet)
+    }
+
+    /// Whether mobs of this kind are the small fish the hunters of the sea go after (the gannet):
+    /// those of `server::mob::swim`.
+    pub fn is_fish(self) -> bool {
+        matches!(self, MobKind::Glintfin | MobKind::Shoalback)
     }
 
     /// Whether this kind is a boss: hostile, but neither born, pushed, removed nor saved with the
@@ -712,6 +735,8 @@ impl MobKind {
             MobKind::Jellyfish => "Jellyfish",
             MobKind::Crab => "Crab",
             MobKind::Octopus => "Octopus",
+            MobKind::Gull => "Gull",
+            MobKind::Gannet => "Gannet",
             MobKind::Pack(_) => {
                 let props = self.props();
                 return match props.display.as_ref().and_then(|name| name.en.clone()) {
@@ -1135,8 +1160,8 @@ pub struct ServerMob {
     /// What the lead of the mob is tied to, if it wears one.
     #[serde(default)]
     pub leash: Option<Leash>,
-    /// The mob a tamed wolf hunts: what its owner struck, or what goes at its owner. Neither
-    /// saved nor sent.
+    /// The mob a tamed wolf hunts: what its owner struck, or what goes at its owner; the fish a
+    /// hunter of the sea goes after (`server::mob::sea_life::hunt`). Neither saved nor sent.
     #[serde(skip)]
     pub prey: Option<MobId>,
     /// The splash potion a `MobKind::ThrownPotion` is, which the clients colour its burst by.

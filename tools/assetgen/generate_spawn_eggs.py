@@ -74,6 +74,8 @@ EGGS = {
     "Jellyfish": ("#d3c0ea", "#ff8fd0"),
     "Crab": ("#c4502b", "#e8b48a"),
     "Octopus": ("#b9522c", "#e7c25a"),
+    "Gull": ("#eef0ec", "#a2adb6"),
+    "Gannet": ("#f4f2ea", "#e6cd7c"),
 }
 # The giants (`docs/rfcs/giants.md`): an egg of each size, its tier's word before the name
 GIANTS = {

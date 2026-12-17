@@ -1308,6 +1308,8 @@ runner = "blender"
 outputs = [
     "assets/models/animated/Crab.glb",
     "assets/models/animated/Dolphin.glb",
+    "assets/models/animated/Gannet.glb",
+    "assets/models/animated/Gull.glb",
     "assets/models/animated/Jellyfish.glb",
     "assets/models/animated/MantaRay.glb",
     "assets/models/animated/Octopus.glb",
@@ -1320,6 +1322,8 @@ kind = "sound"
 outputs = [
     "assets/sounds/mob/crab/*.ogg",
     "assets/sounds/mob/dolphin/*.ogg",
+    "assets/sounds/mob/gannet/*.ogg",
+    "assets/sounds/mob/gull/*.ogg",
     "assets/sounds/mob/jellyfish/*.ogg",
     "assets/sounds/mob/manta_ray/*.ogg",
     "assets/sounds/mob/octopus/*.ogg",
@@ -1699,6 +1703,7 @@ outputs = [
     "assets/graphics/base_textures/items/FarmerSpawnEgg.png",
     "assets/graphics/base_textures/items/FisherSpawnEgg.png",
     "assets/graphics/base_textures/items/FoxSpawnEgg.png",
+    "assets/graphics/base_textures/items/GannetSpawnEgg.png",
     "assets/graphics/base_textures/items/GlintfinSpawnEgg.png",
     "assets/graphics/base_textures/items/GloomborerSpawnEgg.png",
     "assets/graphics/base_textures/items/GnawerSpawnEgg.png",
@@ -1706,6 +1711,7 @@ outputs = [
     "assets/graphics/base_textures/items/GreatBehemothSpawnEgg.png",
     "assets/graphics/base_textures/items/GreatEmberWyrmSpawnEgg.png",
     "assets/graphics/base_textures/items/GreatTitanSpawnEgg.png",
+    "assets/graphics/base_textures/items/GullSpawnEgg.png",
     "assets/graphics/base_textures/items/GustOwlSpawnEgg.png",
     "assets/graphics/base_textures/items/HealerSpawnEgg.png",
     "assets/graphics/base_textures/items/HollowKingSpawnEgg.png",

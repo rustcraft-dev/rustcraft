@@ -292,7 +292,11 @@ blocks; out of the water they flop toward it. The creatures of the living sea
 (`MobKind::is_sea_creature`: dolphin, sea turtle, manta ray, stingray, jellyfish, octopus, and the
 crab, which walks as the animals do, sideways) live in `crates/server/src/mob/sea_life.rs`, and come
 by themselves around the players to the water that suits them by depth, floor and temperature
-(`sea_life::spawning_system`), going once every player is far. `/locate` finds the nearest wreck by region and the
+(`sea_life::spawning_system`), going once every player is far. The birds of the sea
+(`MobKind::is_sea_bird`: the gull and the gannet) are of them too, coming by day only, and fly
+without gravity in `crates/server/src/mob/sea_life/birds.rs`: the gulls circle in flocks over the
+coasts and land on them, the gannets fly in lines over the open sea and plunge onto the fish
+(`MobKind::is_fish`) they spot (`sea_life::hunt`, which takes the fish eaten away). `/locate` finds the nearest wreck by region and the
 nearest cell of a cave biome on a grid of 16 blocks at three heights.
 
 The hostiles of the biomes (`crates/server/src/mob/bestiary.rs`, handed their kinds by `hostile::act`)

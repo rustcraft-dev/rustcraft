@@ -2,7 +2,8 @@
 assets/sounds/mob/<creature>/cry1.ogg, cry2.ogg and hurt.ogg, with the tools of
 `generate_sounds.py` and `generate_feature_sounds.py` (MIT, like the code): the dolphin's clicks
 and whistles, the turtle's huff, the manta's and the stingray's wings and sand, the jellyfish's
-glassy pulse, the crab's clicking claws and the octopus's squelch.
+glassy pulse, the crab's clicking claws and the octopus's squelch; the gull's laughing call
+and the gannet's harsh croak (L13).
 
 Requirements: numpy, scipy, and ffmpeg built with libvorbis.
 Usage: python3 tools/assetgen/generate_sea_life_sounds.py [output_dir] [--only PREFIX]
@@ -156,6 +157,65 @@ def build_octopus_hurt(rng):
     return finish(squelch * 0.7 + spurt * 0.5, -19)
 
 
+def call(rng, d, f0, f1, f2, harmonics, nasal):
+    """A bird's call: a tone rising from `f0` to `f1` then falling to `f2`, rich in `harmonics`,
+    through a nasal band around `nasal`."""
+    t = t_axis(d)
+    rise = np.minimum(t / (d * 0.35), 1.0)
+    fall = np.maximum((t - d * 0.35) / (d * 0.65), 0.0)
+    f = (f0 + (f1 - f0) * np.sin(rise * np.pi / 2)) * (1 - fall) + (f1 + (f2 - f1) * fall) * fall
+    f = f * vibrato(d, rng.uniform(18, 26), 0.015, rng)
+    phase = 2 * np.pi * np.cumsum(f) / SR
+    tone = sum(np.sin(n * phase) / n ** 0.8 for n in range(1, harmonics + 1))
+    tone = band(tone, nasal * 0.6, nasal * 2.4)
+    return tone * env(d, d * 0.12, d * 0.45)
+
+
+def build_gull_cry(rng, variant):
+    """The laughing call of a gull: a long rising "kyow", then shorter ones falling away."""
+    if variant == 1:
+        d = 1.2
+        out = place_at(d, call(rng, 0.42, 900, 1700, 1100, 7, 1800), 0.0)
+        for n, at in enumerate((0.5, 0.72, 0.92)):
+            out += place_at(d, call(rng, 0.18, 1300, 1600 - 80 * n, 1150, 6, 1900) * (0.8 - 0.15 * n), at)
+    else:
+        d = 0.8
+        out = place_at(d, call(rng, 0.32, 1000, 1850, 1300, 7, 2000), 0.0)
+        out += place_at(d, call(rng, 0.3, 1050, 1800, 1250, 7, 1950) * 0.8, 0.4)
+    return finish(out, -22)
+
+
+def build_gull_hurt(rng):
+    """A sharp squawk and a flurry of wings."""
+    d = 0.45
+    squawk = call(rng, 0.22, 1500, 2300, 1400, 8, 2200)
+    wings = whoosh(rng, d, 400, 2500, 0.01, 0.12)
+    return finish(mix(squawk, wings * 0.4), -18)
+
+
+def croak(rng, d, f0, pulses):
+    """A guttural, buzzing croak: a low tone pulsed `pulses` times a second, roughened with
+    noise."""
+    t = t_axis(d)
+    tone = sum(np.sin(2 * np.pi * f0 * n * t + rng.uniform(0, 6.28)) / n for n in range(1, 9))
+    buzz = 0.5 + 0.5 * np.sign(np.sin(2 * np.pi * pulses * t))
+    rough = band(white(rng, d), f0, f0 * 6) * 0.5
+    return band((tone + rough) * buzz, f0 * 0.8, f0 * 8) * env(d, 0.02, d * 0.5)
+
+
+def build_gannet_cry(rng, variant):
+    """The harsh "arrah-arrah" of a gannet."""
+    d = 0.9
+    out = place_at(d, croak(rng, 0.3, 320 + 30 * variant, 38), 0.0)
+    out += place_at(d, croak(rng, 0.28, 300 + 30 * variant, 42) * 0.85, 0.4)
+    return finish(out, -23)
+
+
+def build_gannet_hurt(rng):
+    d = 0.4
+    return finish(mix(croak(rng, 0.25, 420, 55), whoosh(rng, d, 400, 2500, 0.01, 0.1) * 0.4), -18)
+
+
 CREATURES = {
     "dolphin": (build_dolphin_cry, build_dolphin_hurt),
     "sea_turtle": (build_turtle_cry, build_turtle_hurt),
@@ -164,6 +224,8 @@ CREATURES = {
     "jellyfish": (build_jellyfish_cry, build_jellyfish_hurt),
     "crab": (build_crab_cry, build_crab_hurt),
     "octopus": (build_octopus_cry, build_octopus_hurt),
+    "gull": (build_gull_cry, build_gull_hurt),
+    "gannet": (build_gannet_cry, build_gannet_hurt),
 }
 
 

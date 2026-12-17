@@ -1,8 +1,8 @@
 //! The creatures of the living sea as the client shows them (`MobKind::is_sea_creature`,
 //! `docs/rfcs/living-sea.md`, L12), beside what every mob has: the octopus takes the colour of
 //! the floor under it while it keeps still (`camouflage_octopuses`) and leaves a cloud of ink as
-//! it flees; a dolphin throws spray as it leaps out of the water and as it falls back in
-//! (`ink_and_splashes`). The jellyfish's glow is its model's (`generate_sea_life.py`).
+//! it flees; a dolphin throws spray as it leaps out of the water and as it falls back in, and a
+//! gannet as it plunges into it and as it flies off (`ink_and_splashes`). The jellyfish's glow is its model's (`generate_sea_life.py`).
 
 use std::collections::HashMap;
 
@@ -256,8 +256,8 @@ fn skin_body(
     Some(body)
 }
 
-/// A cloud of ink where an octopus starts to flee; spray where a dolphin leaves the water and
-/// where it falls back in.
+/// A cloud of ink where an octopus starts to flee; spray where a dolphin or a gannet leaves the
+/// water and where it goes back in.
 pub fn ink_and_splashes(
     mut commands: Commands,
     world: Res<ClientWorldMap>,
@@ -268,7 +268,10 @@ pub fn ink_and_splashes(
 ) {
     let mut rng = rand::thread_rng();
     for (entity, mob, transform, cues) in &mut creatures {
-        if !matches!(mob.kind, MobKind::Octopus | MobKind::Dolphin) {
+        if !matches!(
+            mob.kind,
+            MobKind::Octopus | MobKind::Dolphin | MobKind::Gannet
+        ) {
             continue;
         }
         let at = transform.translation;
@@ -305,7 +308,7 @@ pub fn ink_and_splashes(
                 ));
             }
         }
-        if mob.kind == MobKind::Dolphin && in_water != cues.in_water {
+        if matches!(mob.kind, MobKind::Dolphin | MobKind::Gannet) && in_water != cues.in_water {
             for _ in 0..SPLASH_DROPS {
                 let angle = rng.gen_range(0.0..std::f32::consts::TAU);
                 let out = Vec3::new(angle.cos(), 0.0, angle.sin());

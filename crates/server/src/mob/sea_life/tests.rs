@@ -308,6 +308,7 @@ fn place(depth: i32, floor: BlockId, temperature: f64) -> Place {
         floor,
         temperature,
         beach: false,
+        day: false,
     }
 }
 
@@ -323,9 +324,12 @@ fn places() -> impl Iterator<Item = Place> {
     (0..=40).flat_map(move |depth| {
         floors.into_iter().flat_map(move |floor| {
             (-10..=10).flat_map(move |t| {
-                [false, true].map(|beach| Place {
-                    beach: beach && depth == 0,
-                    ..place(depth, floor, f64::from(t) / 10.0)
+                [(false, false), (false, true), (true, false), (true, true)].map(|(beach, day)| {
+                    Place {
+                        beach: beach && depth == 0,
+                        day,
+                        ..place(depth, floor, f64::from(t) / 10.0)
+                    }
                 })
             })
         })
@@ -333,7 +337,7 @@ fn places() -> impl Iterator<Item = Place> {
 }
 
 #[test]
-fn every_creature_of_the_sea_comes_somewhere_and_only_the_crab_to_a_beach() {
+fn every_creature_of_the_sea_comes_somewhere_and_only_those_out_of_the_water_to_a_beach() {
     for kind in MobKind::ALL
         .into_iter()
         .filter(|kind| kind.is_sea_creature())
@@ -349,6 +353,15 @@ fn every_creature_of_the_sea_comes_somewhere_and_only_the_crab_to_a_beach() {
                 place.beach && kind.is_sea_creature() && !kind.is_aquatic(),
                 "{kind:?} at {place:?}"
             );
+        }
+    }
+}
+
+#[test]
+fn the_birds_of_the_sea_come_by_day_only() {
+    for place in places().filter(|place| !place.day) {
+        for (kind, _) in suited(&place) {
+            assert!(!kind.is_sea_bird(), "{kind:?} at {place:?}");
         }
     }
 }
@@ -476,4 +489,92 @@ fn creatures_come_around_a_player_at_sea_only_while_the_rule_lets_them() {
             );
         }
     }
+}
+
+// The birds
+
+/// Whether `at` is in the air: neither in a block nor in the water.
+fn in_the_air(map: &ServerWorldMap, at: Vec3) -> bool {
+    map.chunks
+        .get_block(at.floor().as_ivec3())
+        .is_none_or(|block| !block.id.is_watery() && matches!(block.id.get_hitbox(), BlockHitbox::None))
+}
+
+#[test]
+fn a_gull_flies_over_the_sea_and_never_goes_under_it() {
+    let mut map = sea(BlockId::Sand);
+    map.mobs
+        .insert(1, swimmer(MobKind::Gull, 0.5, SURFACE + 8.0, 0.5));
+    let mut flew = false;
+    run(map, seconds(120.0), |map| {
+        let gull = &map.mobs[&1];
+        // on the water at most, sitting
+        assert!(
+            gull.position.y - gull.height / 2.0 > SURFACE - gull.height,
+            "{}",
+            gull.position
+        );
+        flew |= gull.action == MobAction::Walk
+            && in_the_air(map, gull.position - Vec3::Y * (gull.height / 2.0 + 1.0));
+    });
+    assert!(flew);
+}
+
+#[test]
+fn a_gull_gliding_in_lands_on_its_spot_and_rests_there() {
+    let mut map = sea(BlockId::Sand);
+    // the land beside the sea, its top at `ground`
+    let ground = (DEPTH + 3) as f32;
+    let mut gull = swimmer(MobKind::Gull, SEA as f32 - 2.5, SURFACE + 6.0, 0.5);
+    let spot = Vec3::new(SEA as f32 + 3.5, ground + gull.height / 2.0 + 0.01, 0.5);
+    (gull.action, gull.target, gull.action_ticks) =
+        (MobAction::Flee, MobTarget::Position(spot), seconds(10.0));
+    map.mobs.insert(1, gull);
+    let mut landed = false;
+    run(map, seconds(8.0), |map| {
+        let gull = &map.mobs[&1];
+        if gull.action == MobAction::Idle {
+            landed = true;
+            assert!(gull.position.distance(spot) < 0.1, "{}", gull.position);
+        }
+    });
+    assert!(landed);
+}
+#[test]
+fn a_resting_gull_takes_off_when_a_player_comes_near() {
+    let mut map = sea(BlockId::Sand);
+    // on the land beside the sea
+    let ground = (DEPTH + 3) as f32;
+    let mut gull = swimmer(MobKind::Gull, SEA as f32 + 3.5, ground + 0.26, 0.5);
+    gull.action_ticks = seconds(600.0);
+    map.mobs.insert(1, gull);
+    let map = run(map, seconds(2.0), |map| {
+        assert_eq!(map.mobs[&1].action, MobAction::Idle, "rests while nobody comes");
+    });
+    let mut map = map;
+    let near = map.mobs[&1].position + Vec3::X * 1.5;
+    map.players.insert(7, player_at(7, near));
+    let map = run(map, seconds(1.0), |_| {});
+    let gull = &map.mobs[&1];
+    assert_ne!(gull.action, MobAction::Idle);
+    let map = run(map, seconds(3.0), |_| {});
+    assert!(map.mobs[&1].position.y > ground + 1.0, "it flies up");
+}
+
+#[test]
+fn a_gannet_plunges_into_the_water_onto_a_fish_below_and_eats_it() {
+    let mut map = sea(BlockId::Sand);
+    map.mobs
+        .insert(1, swimmer(MobKind::Gannet, 0.5, SURFACE + 10.0, 0.5));
+    map.mobs
+        .insert(2, swimmer(MobKind::Glintfin, 4.5, SURFACE - 2.5, 3.5));
+    let mut under_water = false;
+    let map = run(map, seconds(30.0), |map| {
+        if let Some(gannet) = map.mobs.get(&1) {
+            under_water |= gannet.position.y < SURFACE - 0.5;
+        }
+    });
+    assert!(under_water, "it plunged");
+    assert!(map.mobs.contains_key(&1));
+    assert!(!map.mobs.contains_key(&2), "the fish was eaten");
 }

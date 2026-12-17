@@ -18,6 +18,9 @@
 //! The crab, the one that walks, lives as the other animals do (`behavior`), but sideways
 //! (`sidle`), on the sea floor as well as on the beach (`floor_under`), and pinches who strikes it (`MobKind::strikes_back`, its numbers in `mobs.ron`).
 //!
+//! The birds of the sea, the gull and the gannet, fly by themselves (`birds`); the gannet and
+//! the hunters of the sea go after the fish (`hunt`).
+//!
 //! Out of the water a swimmer flops toward it (`swim::flop`), but a dolphin in mid leap, which
 //! flies on along its arc (`leap_on`).
 //!
@@ -38,7 +41,7 @@ use shared::{
     messages::PlayerId,
     players::Player,
     world::{
-        hostiles::{Difficulty, Strike},
+        hostiles::{is_night, Difficulty, Strike},
         BlockHitbox, BlockId, ChunkMap, Globes, MobAction, MobId, MobKind,
         MobKind::*,
         MobTarget, ServerMob, SEA_LEVEL,
@@ -881,6 +884,8 @@ pub struct Place {
     pub temperature: f64,
     /// Whether it is a beach: dry sand or gravel at the level of the sea, with water near.
     pub beach: bool,
+    /// Whether the sun is up there: the birds come by day only.
+    pub day: bool,
 }
 
 /// Whether `block` is a rocky floor, where the octopus hides.
@@ -912,6 +917,7 @@ pub fn suited(place: &Place) -> Vec<(MobKind, u32)> {
         floor,
         temperature,
         beach,
+        day,
     } = *place;
     // the bands of the climate (`biome::vanilla`): cold under -0.45, hot from 0.2
     let temperate = temperature > -0.45;
@@ -922,10 +928,20 @@ pub fn suited(place: &Place) -> Vec<(MobKind, u32)> {
         if temperate && sandy {
             kinds.push((Crab, 4));
         }
+        if day {
+            kinds.push((Gull, 3));
+        }
         return kinds;
     }
     if depth <= 0 {
         return kinds;
+    }
+    // the gulls over the coasts and the harbours, the gannets over the open sea
+    if day && depth <= 12 {
+        kinds.push((Gull, 2));
+    }
+    if day && temperature > -0.8 && depth >= 8 {
+        kinds.push((Gannet, 2));
     }
     if temperate && depth >= 8 {
         kinds.push((Dolphin, 3));
@@ -954,7 +970,8 @@ pub fn suited(place: &Place) -> Vec<(MobKind, u32)> {
 /// How many of `kind` come in a group.
 fn group_size(kind: MobKind, rng: &mut impl Rng) -> usize {
     match kind {
-        Dolphin | Jellyfish => rng.gen_range(3..=6),
+        Dolphin | Jellyfish | Gull => rng.gen_range(3..=6),
+        Gannet => rng.gen_range(3..=5),
         MantaRay | Stingray => rng.gen_range(1..=2),
         Crab => rng.gen_range(1..=3),
         _ => 1,
@@ -992,6 +1009,7 @@ fn place_at(chunks: &ChunkMap, x: i32, top: i32, z: i32, temperature: f64) -> Op
                 floor: id,
                 temperature,
                 beach,
+                day: false,
             },
         ));
     }
@@ -1005,6 +1023,7 @@ fn place_at(chunks: &ChunkMap, x: i32, top: i32, z: i32, temperature: f64) -> Op
             floor: block(floor)?,
             temperature,
             beach: false,
+            day: false,
         },
     ))
 }
@@ -1031,7 +1050,10 @@ pub fn spawning_system(
                 generator.0.terrain().climate_at(x, z).temperature
             })
         };
-        spawn_around_players(map, temperature, &mut rand::thread_rng());
+        let day_tick = map.day_tick(time.0);
+        let globes = map.chunks.globes().clone();
+        let day = |at: Vec3| !is_night(globes.local_tick(day_tick, at));
+        spawn_around_players(map, temperature, day, &mut rand::thread_rng());
     }
 }
 
@@ -1074,10 +1096,12 @@ pub fn may_come_at(
             .all(|&(other, at)| other != kind || at.distance(spot) >= KIND_SPACING)
 }
 
-/// Gives each player its chance of a group (`spawning_system`).
+/// Gives each player its chance of a group (`spawning_system`), `day` telling where the sun is
+/// up.
 pub fn spawn_around_players(
     map: &mut ServerWorldMap,
     temperature: impl Fn(i32, i32) -> f64,
+    day: impl Fn(Vec3) -> bool,
     rng: &mut impl Rng,
 ) {
     let mut ids: Vec<PlayerId> = map.players.keys().copied().collect();
@@ -1094,9 +1118,11 @@ pub fn spawn_around_players(
             player.position + Vec3::new(angle.sin(), 0.0, angle.cos()) * rng.gen_range(SPAWN_RING);
         let (x, z) = (spot.x.floor() as i32, spot.z.floor() as i32);
         let top = player.position.y as i32 + SPAWN_SCAN;
-        let Some((surface, place)) = place_at(&map.chunks, x, top, z, temperature(x, z)) else {
+        let Some((surface, mut place)) = place_at(&map.chunks, x, top, z, temperature(x, z))
+        else {
             continue;
         };
+        place.day = day(spot);
         let Some(kind) = pick(&suited(&place), rng) else {
             continue;
         };
@@ -1168,7 +1194,14 @@ pub fn group(
     for _ in 0..size {
         let at = spot + Vec3::new(rng.gen_range(-3.0..3.0), 0.0, rng.gen_range(-3.0..3.0));
         let probe = ServerMob::new(kind, at);
-        let position = if kind == Crab {
+        let position = if kind.is_sea_bird() {
+            // in the air over the spot
+            let height = match kind {
+                Gull => rng.gen_range(5.0..10.0),
+                _ => rng.gen_range(8.0..13.0),
+            };
+            Some(at.with_y(spot.y + height))
+        } else if kind == Crab {
             standing(chunks, &probe, at)
         } else {
             water_column(chunks, at, spot.y - 1.0).map(|column| {
@@ -1194,6 +1227,15 @@ pub fn group(
         }
         mob.rotation = Quat::from_rotation_y(rng.gen_range(0.0..TAU));
         mob.action_ticks = rng.gen_range(1..40);
+        if kind.is_sea_bird() {
+            // on the wing: a flock round the same centre, a line on the same way
+            mob.action = MobAction::Walk;
+            mob.target = MobTarget::Position(match kind {
+                Gull => spot.with_y(position.y),
+                _ => position + Vec3::Z * 20.0,
+            });
+            mob.rotation = Quat::IDENTITY;
+        }
         // a turtle just come breathes some time later
         mob.attack_wait = rng.gen_range(0..BREATH_EVERY.end);
         group.push(mob);
@@ -1212,5 +1254,89 @@ fn standing(chunks: &ChunkMap, probe: &ServerMob, at: Vec3) -> Option<Vec3> {
     })
 }
 
+// The hunters
+
+/// How far a gannet sees a fish below it, along the level, and how far down; how near it
+/// comes to a fish to eat it, in blocks.
+const GANNET_SIGHT: f32 = 24.0;
+const GANNET_SIGHT_DOWN: f32 = 28.0;
+const EAT_REACH: f32 = 1.5;
+
+/// The hunters of the sea after the fish (`MobKind::is_fish`): a gannet flying with no prey
+/// and rested (`ServerMob::attack_wait`) picks the nearest fish it sees below it, which it then
+/// flies over and plunges at (`birds`); a hunter that comes within `EAT_REACH` of its prey eats
+/// it, which is gone. Returns the fish eaten. Only the awake ones are looked at.
+pub fn hunt(mobs: &mut HashMap<MobId, ServerMob>, awake: &AwakeMobs, globes: &Globes) -> Vec<MobId> {
+    let fish: Vec<(MobId, Vec3)> = awake
+        .iter(mobs)
+        .filter(|(_, mob)| mob.kind.is_fish())
+        .map(|(id, mob)| (id, mob.position))
+        .collect();
+    let hunters: Vec<MobId> = awake
+        .iter(mobs)
+        .filter(|(_, mob)| mob.kind == Gannet)
+        .map(|(id, _)| id)
+        .collect();
+    let mut eaten = Vec::new();
+    for id in hunters {
+        let Some(mob) = mobs.get_mut(&id) else {
+            continue;
+        };
+        if let Some(prey) = mob.prey {
+            let Some(&(_, at)) = fish
+                .iter()
+                .find(|(fish, _)| *fish == prey && !eaten.contains(fish))
+            else {
+                mob.prey = None;
+                continue;
+            };
+            let at = globes.nearest(mob.position, at);
+            if at.distance(mob.position) < EAT_REACH {
+                eaten.push(prey);
+                mob.prey = None;
+                continue;
+            }
+            match (mob.action, mob.target) {
+                // it follows its fish from above
+                (MobAction::Walk, _) => mob.target = MobTarget::Position(at),
+                // and plunging, aims at it, no deeper than it dives
+                (MobAction::Chase, MobTarget::Position(bottom)) => {
+                    mob.target = MobTarget::Position(at.with_y(bottom.y));
+                }
+                _ => {}
+            }
+            continue;
+        }
+        let looks = mob.action == MobAction::Walk
+            && mob.attack_wait == 0
+            && mob.action_ticks.is_multiple_of(TICKS_PER_SECOND as u32 / 2);
+        if !looks {
+            continue;
+        }
+        let seen = fish
+            .iter()
+            .filter(|(fish, _)| !eaten.contains(fish))
+            .map(|&(fish, at)| (fish, globes.nearest(mob.position, at)))
+            .filter(|(_, at)| {
+                let below = mob.position.y - at.y;
+                (0.0..GANNET_SIGHT_DOWN).contains(&below)
+                    && at.with_y(0.0).distance(mob.position.with_y(0.0)) < GANNET_SIGHT
+            })
+            .min_by(|a, b| {
+                a.1.distance(mob.position)
+                    .total_cmp(&b.1.distance(mob.position))
+            });
+        if let Some((fish, at)) = seen {
+            mob.prey = Some(fish);
+            mob.target = MobTarget::Position(at);
+        }
+    }
+    for id in &eaten {
+        mobs.remove(id);
+    }
+    eaten
+}
+
+pub mod birds;
 #[cfg(test)]
 mod tests;

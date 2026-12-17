@@ -553,6 +553,14 @@ Anemone, Posidonia and Seashell.
 - Drawn by `tools/assetgen/generate_spawn_eggs.py` (7): items/DolphinSpawnEgg, SeaTurtleSpawnEgg,
   MantaRaySpawnEgg, StingraySpawnEgg, JellyfishSpawnEgg, CrabSpawnEgg and OctopusSpawnEgg.
 
+## Added after the audit, the birds of the sea (8)
+
+- Built by `tools/assetgen/generate_sea_life.py` (MIT, our own designs) (2): models/animated/Gull and
+  Gannet.
+- Synthesised by `tools/assetgen/generate_sea_life_sounds.py` (6): sounds/mob/gull and gannet, each
+  cry1.ogg, cry2.ogg and hurt.ogg.
+- Drawn by `tools/assetgen/generate_spawn_eggs.py` (2): items/GullSpawnEgg and GannetSpawnEgg.
+
 ## To do before the release
 
 1. Read XSSheep's page, and settle the 79 files of B and C with Nova_Wostra or with XSSheep's originals.

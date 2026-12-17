@@ -99,7 +99,9 @@ fn flee_speed(kind: MobKind) -> f32 {
         | MobKind::MantaRay
         | MobKind::Stingray
         | MobKind::Jellyfish
-        | MobKind::Octopus => 8.0,
+        | MobKind::Octopus
+        | MobKind::Gull
+        | MobKind::Gannet => 8.0,
         MobKind::Crab => 2.5,
         MobKind::Mossback => 1.2,
         MobKind::Ember
@@ -165,6 +167,10 @@ pub fn mob_behavior_system(mut world_map: ResMut<ServerWorldMap>) {
         let _span = bevy::log::info_span!("mobs::school").entered();
         super::swim::school(mobs, awake, chunks.globes(), &mut rand::thread_rng());
         super::sea_life::gather(mobs, awake, chunks.globes());
+        super::sea_life::birds::flock(mobs, awake, chunks.globes());
+        for eaten in super::sea_life::hunt(mobs, awake, chunks.globes()) {
+            changed_mobs.remove(&eaten);
+        }
         super::bestiary::rally(mobs, awake, chunks.globes());
     }
     let mut pack = {
@@ -419,10 +425,11 @@ fn step_mob(
 }
 
 /// Whether `mob` escapes gravity: a Stumpling sinking through the ground, a Drowner in water, a
-/// Cinderling, a Gust Owl or a pack kind that flies (`MobKind::flies`) always.
+/// Cinderling, a Gust Owl, a bird of the sea or a pack kind that flies (`MobKind::flies`) always.
 fn floats(mob: &ServerMob, chunks: &ChunkMap) -> bool {
     matches!(mob.action, MobAction::Burrow | MobAction::Lurk)
         || matches!(mob.kind, MobKind::Cinderling | MobKind::GustOwl)
+        || mob.kind.is_sea_bird()
         || mob.kind.flies()
         || (matches!(mob.kind, MobKind::Drowner | MobKind::Brinefang) || mob.kind.is_aquatic())
             && is_in_water(chunks, mob.position)
@@ -573,6 +580,10 @@ fn act(
     // A school moves its middle as one, the clients its fish (`school`)
     if mob.is_school() {
         super::school::act(mob, chunks, players, delta, rng);
+        return None;
+    }
+    if mob.kind.is_sea_bird() {
+        super::sea_life::birds::act(mob, chunks, players, delta, rng);
         return None;
     }
     if mob.kind.is_sea_creature() && mob.kind.is_aquatic() {

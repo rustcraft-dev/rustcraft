@@ -64,6 +64,8 @@
         "jellyfish_spawn_egg": (spawned_mob: Jellyfish, category: Mobs),
         "crab_spawn_egg": (spawned_mob: Crab, category: Mobs),
         "octopus_spawn_egg": (spawned_mob: Octopus, category: Mobs),
+        "gull_spawn_egg": (spawned_mob: Gull, category: Mobs),
+        "gannet_spawn_egg": (spawned_mob: Gannet, category: Mobs),
         // the boss and the guardians: hatched, a guardian fights where it was put and is gone once
         // beaten, its structure untouched; the Ember Mother comes only to a world without a lair
         "ember_mother_spawn_egg": (spawned_mob: EmberMother, category: Mobs),
@@ -335,6 +337,35 @@
             model: "models/animated/Octopus.glb",
             clips: [Idle, Run, Walk],
             sounds: "octopus",
+        ),
+        // The birds of the sea (`server::mob::sea_life::birds`): they fly by themselves, their
+        // walk speed is unused. Idle stands on the ground or sits on the water, Walk flies, Run
+        // glides in to land (the gull) or plunges (the gannet)
+        "gull": (
+            health: 4,
+            // its body; its wings, 1.6 blocks from tip to tip, reach out of the box
+            size: (0.5, 0.5, 0.5),
+            walk_speed: 0.0,
+            experience: 1,
+            drops: [
+                (item: "feather", count: Odds(1, 2)),
+            ],
+            model: "models/animated/Gull.glb",
+            clips: [Idle, Run, Walk],
+            sounds: "gull",
+        ),
+        "gannet": (
+            health: 6,
+            // its body; its wings, 2 blocks from tip to tip, reach out of the box
+            size: (0.6, 0.55, 0.6),
+            walk_speed: 0.0,
+            experience: 1,
+            drops: [
+                (item: "feather", count: Range(1, 2)),
+            ],
+            model: "models/animated/Gannet.glb",
+            clips: [Idle, Run, Walk],
+            sounds: "gannet",
         ),
         "gnawer": (
             health: 6,

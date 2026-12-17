@@ -1,7 +1,8 @@
 """Builds the creatures of the living sea (`docs/rfcs/living-sea.md`, L12),
 assets/models/animated/<Name>.glb, voxel by voxel in Blender, with the parts, palettes and exporter
 of `generate_hostiles.py`: the Dolphin, the SeaTurtle, the MantaRay, the Stingray, the Jellyfish,
-the Crab and the Octopus. Each has Idle and Walk, and Attack or Run where it strikes or darts;
+the Crab and the Octopus; and the birds of the sea (L13), the Gull and the Gannet. Each has Idle
+and Walk, and Attack or Run where it strikes or darts;
 the exporter sorts the clips by name into the glTF animations. Colours marked `*` glow (the
 jellyfish's). The models face -Y in Blender, +Z in glTF, the bottom of their box on the origin.
 
@@ -443,6 +444,155 @@ def clips_octopus():
     return {"Idle": idle, "Run": run, "Walk": walk}
 
 
+# ------------------------------------------------------------------ the gull
+
+def wing_cells(rng, span, chord, root_j, colours, tip, tip_from, spots=None):
+    """A flat wing out to -X from the shoulder at i = -1: `span` voxels long, `chord` wide at the
+    root and narrowing to the tip, swept back a little; its outer part from `tip_from` of
+    `tip`'s colour, with white spots on it when `spots` is given."""
+    wing = {}
+    for n in range(span):
+        i = -1 - n
+        t = n / span
+        width = max(2, round(chord * (1 - 0.55 * t ** 1.5)))
+        front = root_j + round(2.5 * t ** 2)
+        for j in range(front, front + width):
+            colour = rng.choice(colours)
+            if n >= tip_from:
+                colour = tip
+                if spots and n in spots and j == front:
+                    colour = "#f4f4f0"
+            # the trailing edge, paler
+            elif j == front + width - 1 and n > 2:
+                colour = "#e9ecee"
+            wing[(i, j, 0)] = colour
+    return wing
+
+
+def gull():
+    """A herring gull: white head and body, a pale grey mantle and wings with black tips spotted
+    white, a yellow beak with its red spot, pink legs."""
+    rng = random.Random(51)
+    white, grey = ["#f4f5f2", "#eceeea", "#f8f8f5"], ["#a9b4bd", "#a2adb6", "#b0bac2"]
+    body = {}
+    for j in range(-6, 8):
+        along = (j + 6) / 13
+        r = 2.6 * math.sin(PI * min(1.0, 0.12 + along * 0.95)) ** 0.6
+        for i in range(-3, 3):
+            for k in range(3, 10):
+                x, z = (i + 0.5) / max(r, 0.8), (k - 6 + 0.5) / max(r * 0.95, 0.8)
+                if x * x + z * z > 1:
+                    continue
+                body[(i, j, k)] = rng.choice(grey) if k >= 7 and -3 <= j <= 6 else rng.choice(white)
+    # the tail, white, and the black wingtips folded over it show in the wings
+    for j in range(8, 11):
+        for i in (-2, -1, 0, 1):
+            body[(i, j, 6)] = white[0]
+    head = {}
+    box(head, range(-2, 2), range(-10, -5), range(7, 11), pick(rng, white))
+    head[(-2, -9, 9)] = EYE
+    head[(1, -9, 9)] = EYE
+    for i in (-1, 0):
+        head[(i, -11, 8)] = "#f2c230"
+        head[(i, -12, 8)] = "#f2c230"
+        head[(i, -13, 8)] = "#e0a820"
+        head[(i, -12, 7)] = "#d63a2a"
+    legs = {}
+    for i in (-2, 1):
+        for k in range(0, 3):
+            legs[(i, 0, k)] = "#e3a59a"
+        legs[(i, -1, 0)] = "#e3a59a"
+    wing = wing_cells(rng, 12, 6, -3, grey, "#202224", 8, spots={10, 11})
+    parts = {"body": body, "head": head, "legs": legs,
+             "wing_L": {(i - 2, j, k + 8): c for (i, j, k), c in wing.items()},
+             "wing_R": mirror({(i - 2, j, k + 8): c for (i, j, k), c in wing.items()})}
+    pivots = {"body": (0, 0, 6), "head": (0, -6, 8), "legs": (0, 0, 3),
+              "wing_L": (-3, -1, 8.5), "wing_R": (3, -1, 8.5)}
+    return parts, pivots, {"wing_L": (0, 15, 0), "wing_R": (0, -15, 0)}
+
+
+def folded(side, amp=0):
+    """The rotation of a wing folded along the body: turned on edge, then swept back."""
+    return (-80 - amp, 0, -side * 78)
+
+
+def clips_gull():
+    tucked = keys((0, (-75, 0, 0)), (24, (-75, 0, 0)))
+    # flying: slow beats, a glide between them
+    walk = {"wing_L": keys((0, (0, -25, 0)), (8, (0, 30, 0)), (16, (0, 8, 0)), (32, (0, 6, 0))),
+            "wing_R": keys((0, (0, 25, 0)), (8, (0, -30, 0)), (16, (0, -8, 0)), (32, (0, -6, 0))),
+            "body": bob(0.5, period=16, frames=32), "legs": tucked,
+            "head": keys((0, (0, 0, 0)), (32, (0, 0, 0)))}
+    # gliding in to land: the wings held up a little, the legs let down
+    run = {"wing_L": keys((0, (0, 10, 0)), (24, (0, 14, 0)), (48, (0, 10, 0))),
+           "wing_R": keys((0, (0, -10, 0)), (24, (0, -14, 0)), (48, (0, -10, 0))),
+           "body": bob(0.3, period=48, frames=48), "legs": keys((0, (-20, 0, 0)), (48, (-20, 0, 0)))}
+    # standing: the wings folded, the head looking about
+    idle = {"wing_L": keys((0, folded(1)), (72, folded(1))), "wing_R": keys((0, folded(-1)), (72, folded(-1))),
+            "head": keys((0, (0, 0, 0)), (18, (0, 0, 30)), (36, (0, 0, 30)), (54, (10, 0, -20)), (72, (0, 0, 0))),
+            "body": bob(0.2, period=72, frames=72)}
+    return {"Idle": idle, "Run": run, "Walk": walk}
+
+
+# ------------------------------------------------------------------ the gannet
+
+def gannet():
+    """A northern gannet: white, a buff yellow head, a long pale blue-grey dagger of a beak with
+    a black mask about the eyes, long narrow wings with black tips, a pointed tail."""
+    rng = random.Random(52)
+    white, buff = ["#f6f6f2", "#eeeeea", "#fafaf6"], ["#ecd58a", "#e6cd7c"]
+    body = {}
+    for j in range(-7, 9):
+        along = (j + 7) / 15
+        r = 3.0 * math.sin(PI * min(1.0, 0.1 + along * 0.95)) ** 0.6
+        for i in range(-3, 3):
+            for k in range(2, 10):
+                x, z = (i + 0.5) / max(r, 0.8), (k - 5.5 + 0.5) / max(r * 0.95, 0.8)
+                if x * x + z * z > 1:
+                    continue
+                body[(i, j, k)] = rng.choice(white)
+    # the pointed tail
+    for n, j in enumerate(range(9, 14)):
+        for i in ((-2, -1, 0, 1) if n < 2 else (-1, 0)):
+            body[(i, j, 5)] = white[0] if n < 4 else "#2a2a2a"
+    head = {}
+    box(head, range(-2, 2), range(-11, -6), range(4, 9), pick(rng, buff))
+    for i in (-2, 1):
+        head[(i, -10, 7)] = "#1a1a1a"
+        head[(i, -11, 6)] = "#1a1a1a"
+    head[(-2, -9, 7)] = "#dfe9f2"
+    head[(1, -9, 7)] = "#dfe9f2"
+    for n, j in enumerate(range(-12, -18, -1)):
+        for i in (-1, 0):
+            head[(i, j, 6)] = "#b9c6cf" if n < 5 else "#8c9aa4"
+            if n < 3:
+                head[(i, j, 5)] = "#a8b6c0"
+    wing = wing_cells(rng, 15, 5, -2, white, "#1c1c1c", 10)
+    parts = {"body": body, "head": head,
+             "wing_L": {(i - 2, j, k + 7): c for (i, j, k), c in wing.items()},
+             "wing_R": mirror({(i - 2, j, k + 7): c for (i, j, k), c in wing.items()})}
+    pivots = {"body": (0, 0, 5.5), "head": (0, -7, 6), "wing_L": (-3, -1, 7.5), "wing_R": (3, -1, 7.5)}
+    return parts, pivots, {"wing_L": (0, 12, 0), "wing_R": (0, -12, 0)}
+
+
+def clips_gannet():
+    # flying: a few deep beats, then a long glide on stiff wings
+    walk = {"wing_L": keys((0, (0, -20, 0)), (6, (0, 24, 0)), (12, (0, -20, 0)), (18, (0, 24, 0)),
+                           (24, (0, 4, 0)), (48, (0, 2, 0))),
+            "wing_R": keys((0, (0, 20, 0)), (6, (0, -24, 0)), (12, (0, 20, 0)), (18, (0, -24, 0)),
+                           (24, (0, -4, 0)), (48, (0, -2, 0))),
+            "body": bob(0.4, period=12, frames=48)}
+    # the plunge: the wings swept right back along the body, an arrow
+    run = {"wing_L": keys((0, (8, -10, -70)), (8, (10, -12, -74)), (16, (8, -10, -70))),
+           "wing_R": keys((0, (8, 10, 70)), (8, (10, 12, 74)), (16, (8, 10, 70))),
+           "head": keys((0, (0, 0, 0)), (16, (0, 0, 0)))}
+    # sitting on the water: the wings folded, the head turning
+    idle = {"wing_L": keys((0, folded(1)), (72, folded(1))), "wing_R": keys((0, folded(-1)), (72, folded(-1))),
+            "head": keys((0, (0, 0, 0)), (24, (0, 0, 25)), (48, (0, 0, -25)), (72, (0, 0, 0))),
+            "body": bob(0.3, period=36, frames=72)}
+    return {"Idle": idle, "Run": run, "Walk": walk}
+
+
 CREATURES = {
     "Dolphin": ("Dauphin", dolphin, clips_dolphin),
     "SeaTurtle": ("TortueMarine", sea_turtle, clips_turtle),
@@ -451,11 +601,13 @@ CREATURES = {
     "Jellyfish": ("Meduse", jellyfish, clips_jellyfish),
     "Crab": ("Crabe", crab, clips_crab),
     "Octopus": ("Poulpe", octopus, clips_octopus),
+    "Gull": ("Goeland", gull, clips_gull),
+    "Gannet": ("FouDeBassan", gannet, clips_gannet),
 }
 # height of the centre of the frame, lift off the ground, and distance of the camera
 FRAMING = {"Dolphin": (0.35, 0.3, 4.0), "SeaTurtle": (0.25, 0.2, 3.2), "MantaRay": (0.25, 0.4, 4.6),
            "Stingray": (0.1, 0, 2.4), "Jellyfish": (0.6, 0.2, 3.0), "Crab": (0.2, 0, 1.8),
-           "Octopus": (0.3, 0, 2.6)}
+           "Octopus": (0.3, 0, 2.6), "Gull": (0.35, 0.3, 2.6), "Gannet": (0.35, 0.3, 3.0)}
 
 
 def main():
