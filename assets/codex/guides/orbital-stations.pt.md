@@ -1,0 +1,31 @@
+module: space
+# Estações orbitais
+
+Uma estação é uma base que gira ao redor da Terra. Construa-a no espaço aberto, bem acima do solo, com qualquer bloco do jogo; funde-a com um [[OrbitalCore|núcleo orbital]] e, a partir daí, ela percorre sua órbita com tudo o que há dentro, enquanto você vive a bordo. Veja [[guide:living-in-space|Viver no espaço]] para o ar e o traje.
+
+## Fundar uma estação
+
+1. Crie um [[OrbitalCore|núcleo orbital]] no solo: ferro, vidro e cobre.
+2. Suba até o espaço aberto, além da Voûte e antes do anel de asteroides, e construa lá. Tudo o que você quiser na estação precisa tocar o núcleo, face a face, por meio de outros blocos: paredes, pisos, baús, máquinas.
+3. Clique com o botão direito no núcleo. A tela **Fundar uma estação** pede um nome e uma órbita, e mostra para cada órbita quanto dura uma volta, qual é a velocidade da estação e quanto tempo de cada volta ela passa na sombra da Terra.
+4. Pressione **Fundar**. Cada bloco ligado ao núcleo passa a fazer parte da estação, junto com o que os baús, fornalhas e baterias guardam. Você, os outros jogadores por perto e as naves ao lado seguem junto, na velocidade em que estavam: nada parece se mover, mas você agora está a bordo.
+
+Uma estação comporta até 50.000 blocos, dentro de 256 blocos do seu núcleo em cada direção. Quando não puder ser fundada, a tela informa o motivo: perto demais do solo, perto demais do anel ou de um planeta, fora do espaço aberto ou grande demais.
+
+## As três órbitas
+
+- **Baixa**: um círculo ao redor da Terra passando pelo ponto onde você a fundou, próximo ao plano do equador. Quanto mais baixa a estação, mais curta é sua volta.
+- **Polar**: um círculo pelo mesmo ponto que passa sobre os dois polos: ela vê a Terra inteira passar por baixo.
+- **Fixa**: a estação gira junto com a Terra e permanece sobre o mesmo ponto do solo, em qualquer altitude. Sobre uma Terra que não gira, ela fica parada.
+
+A parcela na sombra importa para os [[SolarPanel|painéis solares]]: uma estação na sombra da Terra não gera energia com eles. As baterias seguram a carga nesse período.
+
+## Viver a bordo
+
+Dentro de si mesma, uma estação funciona como o mundo comum: baús, fornalhas, plantações, energia, sinal e o modo Arquiteto funcionam como no solo. Nada tem peso e não há ar, como em todo o espaço aberto: vede as salas e encha-as de ar, use um traje do lado de fora e voe com uma mochila a jato. A Terra e o sol passam conforme a estação viaja: na maioria das órbitas, a Terra esconde o sol durante parte de cada volta.
+
+Quebrar o núcleo não desfaz a estação: ela continua em sua órbita.
+
+## Voltar
+
+Saia da estação voando para fora dela, com uma mochila a jato ou uma nave, para longe o bastante dos seus blocos: você volta ao espaço aberto, ainda se movendo junto com a estação. De lá, desça para a Terra como em qualquer viagem espacial. Para voltar à estação, voe até ela como até uma nave: ao chegar perto, você está a bordo novamente.
