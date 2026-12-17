@@ -821,8 +821,10 @@ fn spawn_tweaks_switch(
         .observe(choose_inventory_tweaks);
     commands.spawn((
         label(tr(TWEAKS_NOTE), font, theme::font_s(), theme::muted()),
+        // the rest of the row, wrapped in it: shrunk from its one line, it was measured as nothing
         Node {
-            flex_shrink: 1.0,
+            flex_grow: 1.0,
+            flex_basis: px(0.0),
             min_width: px(0.0),
             ..default()
         },
