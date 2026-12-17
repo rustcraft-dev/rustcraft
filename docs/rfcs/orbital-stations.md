@@ -1,7 +1,7 @@
 # Orbital stations, wave 1: the Core
 
-Status: proposed 2026-12-17, accepted by the owner the same day; being built on
-`feat/orbital-bases`.
+Status: built 2026-12-17 on `feat/orbital-bases` (lots L1 to L4); proposed and accepted by the
+owner the same day.
 
 The study "Bâtir en orbite" (French artifact: https://claude.ai/artifact/GUwomVAECjTvxAWsaEbZgg)
 proposes stations that really go around the Earth, as big as one likes, built with every block of
@@ -124,8 +124,8 @@ time:
   button. Out of range, it says why (too low, too high, not in open space).
 - On `StationMsg::Found { core, name, kind }` the server:
   1. takes the free alcove nearest to x, z = 0;
-  2. gathers the blocks joined to the core by their faces (flood fill, at most 50 000), refusing if
-     they do not fit in the 512 cube around the core;
+  2. gathers the blocks joined to the core (flood fill, at most 50 000; by a face, an edge or a
+     corner as built, L4), refusing if they do not fit in the 512 cube around the core;
   3. moves them, with what they hold (containers, furnaces, power cells, signs: what the
      Architect mode's move carries), by the whole shift `middle − core`; the core lands at the
      middle;
@@ -210,6 +210,34 @@ As built (L3):
 2. **L2, the Core**: block, recipe, screen, `StationMsg::Found`, the move, commands, Codex guide.
 3. **L3, seen from afar**: the picture, its mesh and drawing, the maps, the flight lock.
 4. **L4, finish**: e2e smoke (found, leave, come back), review pictures, changelog, RFC as built.
+
+As built (L4):
+
+- The blocks that go with the core are those that touch it, or one another, by a face, an edge
+  or a corner (26 neighbours), not by a face only: the shapes of the Architect mode (a ring of
+  `walls cylinder`, a dome of `hollow sphere`) step from block to block by their edges, and the
+  review pictures showed a station founded with its spokes and without its ring, left in the open
+  space.
+- The smoke test `e2e::stations` founds a station from the screen of a core laid in the open
+  space, sees its founder end in its frame on its core, leaves it by `/tp` and comes back by
+  `/station tp`. The server test
+  `station_pictures::a_station_founded_from_a_core_is_pictured_with_the_blocks_it_took` ties L2
+  to L3: the blocks the founding moves are those of the picture.
+- The review pictures of a station founded by `/station found` on a ring, spokes, a hub of
+  glass and solar panels built by `/fill` (`e2e::solar_look::a_founded_station_…`): on the map,
+  from inside, from the open space and from the ground.
+
+Limits found (L4):
+
+- The founding moves blocks only: the mobs, the dropped items, the portals, the ziplines, the
+  lines and the tracks of what was built stay where they were.
+- A `/setblock` or `/fill` in the open space is refused until a player has loaded its chunk: lay
+  a core where you stand, not far ahead.
+- Seen from the ground, a station of 80 blocks on a low orbit is a small cross a little bigger
+  than a star, and the clouds hide it by day; its picture keeps one cell for 4³ blocks, so the
+  thin parts (a ring of one block, the panels) are drawn thicker than they are.
+- The far picture of the station is drawn from the camera's frame: in a test that detaches the
+  camera from the player (`enter_at`), the map and the sky follow the camera, not the player.
 
 ## 9. Left for later waves
 
