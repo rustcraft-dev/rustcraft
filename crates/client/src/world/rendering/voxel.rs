@@ -2103,7 +2103,12 @@ mod tests {
             let BlockHitbox::Aabb(aimed) = id.get_ray_hitbox() else {
                 continue;
             };
-            for vertex in shape_of(id).faces.iter().flat_map(|face| &face.vertices) {
+            // the water around a block of the sea fills its cell: only the block is aimed at
+            let faces = shape_of(id).faces;
+            let drawn = faces
+                .iter()
+                .filter(|face| !VoxelShape::is_water_face(id, face));
+            for vertex in drawn.flat_map(|face| &face.vertices) {
                 let inside = (0..3).all(|axis| {
                     (aimed.min[axis] - 1e-4..=aimed.max[axis] + 1e-4).contains(&vertex[axis])
                 });
