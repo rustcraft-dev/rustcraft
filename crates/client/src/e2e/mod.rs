@@ -79,6 +79,7 @@ mod replay_pass;
 mod review;
 mod round_ceremony;
 mod scenery;
+mod sea_sound;
 mod seed;
 mod settings;
 mod shaders;

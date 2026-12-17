@@ -22,6 +22,7 @@ mod glide;
 mod gravity;
 mod inventory;
 pub mod music;
+pub mod sea;
 pub mod settings;
 mod vehicles;
 pub(crate) mod weather;
@@ -44,6 +45,7 @@ pub fn audio_plugin(app: &mut App) {
             vehicles::vehicle_sound_plugin,
             music::music_plugin,
             ambience::ambience_plugin,
+            sea::sea_plugin,
         ))
         .add_observer(click_on_activate)
         .add_observer(cues::refused_click)
