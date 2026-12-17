@@ -62,6 +62,10 @@ pub struct Plan {
     /// The folders of the version (`data/`...) that such a version looks for in the directory
     /// it runs in: linked (else copied) into the game folder before it starts.
     pub beside: Vec<PathBuf>,
+    /// The binary of the version that such a version runs a copy of from the game folder
+    /// (`program`): v0.6 and v0.7 keep their worlds beside their binary, which must not be the
+    /// version's folder, removed with the version.
+    pub copied_from: Option<PathBuf>,
 }
 
 /// A variable that would send the game to the wrong folder for its data. Bevy reads the base of
@@ -105,6 +109,7 @@ pub fn plan_with(
     let mut all: Vec<OsString> = Vec::new();
     let mut current_dir = install.to_path_buf();
     let mut beside = Vec::new();
+    let mut copied_from = None;
     let (folder_flag, data_flag) = match launch {
         None => (Some("--game-folder-path"), Some("--assets-folder-path")),
         Some(launch) => (
@@ -123,6 +128,7 @@ pub fn plan_with(
         None => {
             current_dir = game_folder.to_path_buf();
             beside = folders_beside_bin(install);
+            copied_from = launch.and_then(|launch| launch.binary_in(install));
         }
     }
     // Said explicitly, so that the game finds its data whatever its environment; a player's own
@@ -138,14 +144,19 @@ pub fn plan_with(
         .filter(|name| leaks_into_the_game(name))
         .collect();
     env_removed.sort();
+    let in_folder = launch.and_then(|launch| launch.binary_in(game_folder));
     Plan {
-        program: launch
-            .and_then(|launch| launch.binary_in(install))
-            .unwrap_or_else(|| paths::game_binary(install)),
+        program: match (&copied_from, in_folder) {
+            (Some(_), Some(copy)) => copy,
+            _ => launch
+                .and_then(|launch| launch.binary_in(install))
+                .unwrap_or_else(|| paths::game_binary(install)),
+        },
         args: all,
         env_removed,
         current_dir,
         beside,
+        copied_from,
     }
 }
 
@@ -167,6 +178,24 @@ fn folders_beside_bin(install: &Path) -> Vec<PathBuf> {
         .collect();
     folders.sort();
     folders
+}
+
+/// Copies the binary of a version to `copy` in the game folder, when it is not there already:
+/// a copy, not a link, as the game finds its folder from its own path once links are followed.
+fn copy_binary(source: &Path, copy: &Path) -> io::Result<()> {
+    let same = |a: &Path, b: &Path| -> bool {
+        match (fs::metadata(a), fs::metadata(b)) {
+            (Ok(a), Ok(b)) => a.len() == b.len() && a.modified().ok() <= b.modified().ok(),
+            _ => false,
+        }
+    };
+    if same(source, copy) {
+        return Ok(());
+    }
+    if let Some(parent) = copy.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::copy(source, copy).map(|_| ())
 }
 
 /// Puts `folder` of a version into `game_folder` under its name: a link, else a copy, never
@@ -230,6 +259,9 @@ pub fn launch(
     );
     for folder in &plan.beside {
         place_beside(folder, game_folder)?;
+    }
+    if let Some(source) = &plan.copied_from {
+        copy_binary(source, &plan.program)?;
     }
     let mut command = Command::new(&plan.program);
     command.args(&plan.args);
@@ -631,7 +663,9 @@ mod tests {
         assert!(!cwd.args.contains(&"--assets-folder-path".into()));
         assert!(cwd.args.contains(&"--x".into()));
         assert_eq!(cwd.beside, [install.join("data")]);
-        assert_eq!(Some(cwd.program), launch.binary_in(&install));
+        // run from a copy in the game folder: its worlds stay there, not with the version
+        assert_eq!(cwd.copied_from, launch.binary_in(&install));
+        assert_eq!(Some(cwd.program), launch.binary_in(&folder));
     }
 
     #[test]
