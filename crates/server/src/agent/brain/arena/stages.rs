@@ -375,7 +375,7 @@ fn arena_stage_lair_follows_the_compass_to_the_door_of_the_lair() {
 /// (drinks no potion, leaves the lair and lets her heal, or strikes her while she cannot be
 /// hurt).
 #[test]
-#[ignore = "defect: wins about one fight in four (3 of 13 runs): the fury, entered whole, takes 20 health in a few seconds, and on the ring out of her reach her embers eat what comes back; no potion of healing is brewed yet (apples grow only on trees from a sapling)"]
+#[ignore = "defect: wins few of its fights (2 of the last 9 runs, none of 3 since the rebase on the gear of phase 2): the fury, entered whole, takes 20 health in a few seconds, and on the ring out of her reach her embers eat what comes back; no potion of healing is brewed yet (apples grow only on trees from a sapling)"]
 fn arena_stage_boss_beats_the_ember_mother() {
     let (outcome, app, id) = play("boss");
     let world_map = app.world().resource::<ServerWorldMap>();
