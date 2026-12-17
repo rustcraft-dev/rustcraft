@@ -201,6 +201,14 @@ fn lowpass_of(distance: f32) -> f32 {
     1.0 - (-std::f32::consts::TAU * cutoff / MIX_RATE as f32).exp()
 }
 
+/// The coefficient of a one-pole low-pass filter that cuts at `cutoff_hz`, 1 to let everything
+/// through.
+pub fn lowpass_coefficient(cutoff_hz: f32) -> f32 {
+    1.0 - (-std::f32::consts::TAU * cutoff_hz.max(1.0) / MIX_RATE as f32)
+        .exp()
+        .min(1.0)
+}
+
 /// What the game sets of a voice, and reads of it.
 #[derive(Debug)]
 pub struct VoiceControl {
@@ -456,6 +464,8 @@ impl Playing {
 #[derive(Debug)]
 struct MixControl {
     buses: [AtomicF32; Bus::COUNT],
+    /// The coefficient of the low-pass over the whole mix (`Mixer::set_lowpass`).
+    lowpass: AtomicF32,
 }
 
 /// The game's end of the mix: it starts the voices and sets the gains of the buses.
@@ -471,12 +481,14 @@ impl Mixer {
         let (waiting, inbox) = sync_channel(MAX_WAITING);
         let control = Arc::new(MixControl {
             buses: Bus::ALL.map(|bus| AtomicF32::new(bus.trim())),
+            lowpass: AtomicF32::new(1.0),
         });
         let output = MixOutput {
             inbox,
             control: control.clone(),
             voices: Vec::new(),
             sum: vec![[0.0; 2]; BLOCK_FRAMES],
+            low: [0.0; 2],
             block: vec![[0.0; 2]; BLOCK_FRAMES],
             next: BLOCK_FRAMES * 2,
             limiter: Limiter::new(gain_of_db(CEILING_DB), LOOKAHEAD_FRAMES, RELEASE_SECS),
@@ -497,6 +509,12 @@ impl Mixer {
     pub fn set_bus(&self, bus: Bus, gain: f32) {
         self.control.buses[bus.index()].set(gain);
     }
+
+    /// Dulls the whole mix with a one-pole low-pass of coefficient `alpha`
+    /// (`lowpass_coefficient`), 1 to let everything through: what is heard through water.
+    pub fn set_lowpass(&self, alpha: f32) {
+        self.control.lowpass.set(alpha.clamp(0.001, 1.0));
+    }
 }
 
 /// The mix as a source of samples: the voices summed, lowered by the headroom and limited, in
@@ -506,6 +524,8 @@ pub struct MixOutput {
     control: Arc<MixControl>,
     voices: Vec<Playing>,
     sum: Vec<[f32; 2]>,
+    /// The state of the low-pass over the whole mix.
+    low: [f32; 2],
     block: Vec<[f32; 2]>,
     /// The next sample of `block` to give, of its two ears in turn.
     next: usize,
@@ -542,8 +562,17 @@ impl MixOutput {
             playing
         });
         let headroom = gain_of_db(MIX_HEADROOM_DB);
+        let alpha = self.control.lowpass.get();
         for (out, frame) in self.block.iter_mut().zip(self.sum.iter()) {
-            let frame = frame.map(|s| s * headroom);
+            let mut frame = frame.map(|s| s * headroom);
+            if alpha < 1.0 {
+                for (low, s) in self.low.iter_mut().zip(frame.iter_mut()) {
+                    *low += alpha * (*s - *low);
+                    *s = *low;
+                }
+            } else {
+                self.low = frame;
+            }
             *out = if self.limited {
                 self.limiter.process(frame)
             } else {
@@ -858,6 +887,32 @@ mod tests {
         let out = pull(&mut output, 4_000);
         let peak = out.iter().flatten().fold(0f32, |m, s| m.max(s.abs()));
         assert!(peak <= gain_of_db(CEILING_DB) + 1e-6, "{peak}");
+    }
+
+    #[test]
+    fn the_low_pass_of_the_mix_slows_a_sound_that_starts_and_changes_nothing_once_it_is_steady() {
+        let (open_mixer, mut open) = Mixer::new();
+        let (dull_mixer, mut dull) = Mixer::new();
+        dull_mixer.set_lowpass(lowpass_coefficient(40.0));
+        for mixer in [&open_mixer, &dull_mixer] {
+            start(mixer, constant(0.1, 100_000), Bus::Effects, false, 1.0);
+        }
+        // the step of the start is the highs: the dull mix climbs to it slowly
+        let early = |output: &mut MixOutput| pull(output, 1_000).iter().map(|f| f[0]).sum::<f32>();
+        let (early_open, early_dull) = (early(&mut open), early(&mut dull));
+        assert!(
+            early_dull < early_open * 0.9,
+            "{early_dull} for {early_open}"
+        );
+        // a steady sound has no highs: both settle on the same level
+        let (steady_open, steady_dull) = (
+            pull(&mut open, 8_000)[7_999][0],
+            pull(&mut dull, 8_000)[7_999][0],
+        );
+        assert!((steady_open - steady_dull).abs() < 1e-4);
+        // open again: coefficient 1 passes everything
+        dull_mixer.set_lowpass(1.0);
+        assert_eq!(lowpass_coefficient(1e9), 1.0);
     }
 
     #[test]
