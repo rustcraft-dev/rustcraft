@@ -2,7 +2,7 @@
 // declares the vault, where the world's weight fades from y 400 to nothing at y 1 500, and the
 // solar system: the Pâle, the moon, and the planets Rouille and Givre on their orbits around the
 // Earth. It lays their ground and the asteroids of the Éboulis, the ring around the Earth. A
-// block's texture is the one of its name.
+// block's texture is the one of its name. The orbital core founds the stations.
 (
     blocks: {
         // the Pâle's loose grey skin, a few blocks deep
@@ -42,5 +42,15 @@
             light_color: (150, 215, 255),
             drops: [(1, "space_frost_crystal", 1)],
         ),
+        // used in the open space, it founds an orbital station of the blocks joined to it
+        // (`docs/rfcs/orbital-stations.md`, 6; `crates/server/src/world/stations/found.rs`)
+        "orbital_core": (hardness: 3.5, tools: [Pickaxe], usable: true),
     },
+    items: {
+        "orbital_core": (category: Stations, name: (en: "Orbital Core", fr: "Noyau orbital", pt: "Núcleo orbital")),
+    },
+    recipes: [
+        // iron, glass and copper, nothing of the weightless: it is made on the ground
+        (out: "orbital_core", pattern: ["IGI", "GCG", "IGI"], key: {'I': "iron_ingot", 'G': "glass", 'C': "copper_ingot"}),
+    ],
 )

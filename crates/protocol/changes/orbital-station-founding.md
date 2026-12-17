@@ -1,0 +1,1 @@
+The orbital stations are founded from an orbital core (`docs/rfcs/orbital-stations.md`, 6): the feature messages of `space:stations`, `StationMsg::Found { core, name, kind }` from a client and `Founded { name }` or `Refused(Refusal)` from the server, and `Refusal::TooLarge`, which `Refused` carries.

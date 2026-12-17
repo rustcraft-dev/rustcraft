@@ -1046,6 +1046,9 @@ pub(super) fn chat_message(
                 crate::trains::command::run(world_map, client_id, command)
             }
             Ok(Command::Track(command)) => crate::world::tracks::run(world_map, client_id, command),
+            Ok(Command::Station(command)) => {
+                crate::world::stations::run_command(world_map, client_id, command)
+            }
             Ok(command) => run_command(
                 command,
                 (time, weather, &mut world_map.difficulty),

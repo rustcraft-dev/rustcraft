@@ -871,6 +871,7 @@ fn load_world(
         } else {
             crate::world::stations::Stations::load(&world_dir)
         },
+        station_orders: Vec::new(),
         disasters: {
             let mut disasters = crate::world::disasters::Disasters::default();
             if !ephemeral {

@@ -66,6 +66,8 @@ pub struct CompletionContext {
     pub invited_by: Vec<String>,
     /// The names only the server knows, for the lists it was asked (`names_needed`).
     pub lists: BTreeMap<NameList, Vec<String>>,
+    /// The names of the orbital stations of the world joined.
+    pub stations: Vec<String>,
 }
 
 /// A list of names only the server knows, which the chat asks it for once a command that takes
@@ -250,6 +252,10 @@ pub enum Arg {
     Address,
     /// A name to give: any word, which the server checks.
     Name,
+    /// The name of an orbital station of the world (`CompletionContext::stations`): any word.
+    Station,
+    /// The name of a new orbital station: any word; one no station has is suggested.
+    NewStation,
     /// A name of a list the server keeps, or a new one: any word, which the server checks.
     Listed(NameList),
     /// The name of a member of the player's group: any word.
@@ -466,6 +472,7 @@ impl Arg {
             Arg::Listed(list) if list.of_players() => "<player>".into(),
             Arg::Member | Arg::Inviter => "<player>".into(),
             Arg::Name | Arg::Listed(_) => "<name>".into(),
+            Arg::Station | Arg::NewStation => "<station>".into(),
             Arg::Cosmetic => "<cosmetic>".into(),
             Arg::Size => "[size]".into(),
             Arg::Block | Arg::Material => "<block>".into(),
@@ -527,6 +534,16 @@ impl Arg {
                 let names = context.invited_by.iter();
                 names.map(|name| quoted_name(name)).collect()
             }
+            Arg::Station => context
+                .stations
+                .iter()
+                .map(|name| quoted_name(name))
+                .collect(),
+            Arg::NewStation => (1..)
+                .map(|number| format!("station-{number}"))
+                .find(|name| !context.stations.contains(name))
+                .into_iter()
+                .collect(),
             Arg::Effect => std::iter::once("clear".to_string())
                 .chain(EffectKind::ALL.map(effect_name))
                 .collect(),
@@ -639,7 +656,9 @@ impl Arg {
             | Arg::Listed(_)
             | Arg::Member
             | Arg::Inviter
-            | Arg::Name => true,
+            | Arg::Name
+            | Arg::Station
+            | Arg::NewStation => true,
         }
     }
 }
@@ -701,6 +720,12 @@ impl CommandSyntax {
             ("party", "accept") => &[Arg::Optional(&Arg::Inviter)],
             ("party", "kick") => &[Arg::Member],
             ("time", "add") => &[Arg::WordOr(&[], "hours")],
+            ("station", "list") => &[],
+            ("station", "tp") => &[Arg::Station],
+            ("station", "found") => &[
+                Arg::NewStation,
+                Arg::Word(&crate::world::solar::station::OrbitKind::NAMES),
+            ],
             ("tp", player) if Coordinate::parse(player).is_none() => &[],
             ("track", "lift") => &[Arg::Optional(&Arg::Word(&["all"]))],
             ("train", "spawn") => &[Arg::Word(&crate::trains::CAR_NAMES)],
@@ -766,6 +791,8 @@ impl CommandSyntax {
             | Arg::Member
             | Arg::Inviter
             | Arg::Name
+            | Arg::Station
+            | Arg::NewStation
             | Arg::Cosmetic => {
                 format!("Usage: {}", self.usage())
             }
@@ -1116,6 +1143,12 @@ pub const COMMANDS: &[CommandSyntax] = &[
     CommandSyntax {
         name: "stack",
         args: box_then![Arg::Word(&WAYS), Arg::Count],
+    },
+    CommandSyntax {
+        name: "station",
+        // `/station list` stops after its first word, `tp` after the name of a station, and
+        // `found` takes a new name and an orbit
+        args: &[Arg::Word(&["list", "tp", "found"]), Arg::Station],
     },
     CommandSyntax {
         name: "summon",
@@ -2183,8 +2216,33 @@ mod tests {
             lists: lists
                 .map(|list| (list, vec![format!("{list:?}").to_lowercase()]))
                 .into(),
+            stations: vec!["Halo".into(), "Deep Ring".into(), "station-1".into()],
             ..context()
         }
+    }
+
+    /// The bugs caught: `/station tp` that suggests no station, or one the server would not read
+    /// as one name; `/station found` that suggests the name of a station already founded, or no
+    /// orbit.
+    #[test]
+    fn station_suggests_the_stations_of_the_world_a_new_name_and_the_orbits() {
+        let context = full_context();
+        let at = |line: &str| complete_in(line, &ModNames::default(), &context).unwrap();
+        let tp = at("/station tp ");
+        assert!(texts(&tp).contains(&"Halo"));
+        assert!(texts(&tp).contains(&"\"Deep Ring\""));
+        let found = at("/station found ");
+        let names = texts(&found);
+        assert!(!names.is_empty());
+        assert!(names
+            .iter()
+            .all(|name| !context.stations.iter().any(|s| s == name)));
+        let orbits = at("/station found station-2 ");
+        for name in crate::world::solar::station::OrbitKind::NAMES {
+            assert!(texts(&orbits).contains(&name), "{name}");
+        }
+        let list = at("/station list ");
+        assert_eq!((list.current, list.error), (None, None));
     }
 
     #[test]

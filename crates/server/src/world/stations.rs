@@ -18,6 +18,13 @@ use crate::init::ServerLobby;
 use crate::network::extensions::SendGameMessageExtension;
 use crate::world::data::ServerWorldMap;
 
+mod found;
+
+pub use found::{
+    found, found_stations_system, orbital_core, refusal_text, station_name, FoundOrder,
+    StationsModule,
+};
+
 /// The file of the folder of a world that keeps its stations; none without one.
 pub const STATIONS_FILE: &str = "stations.ron";
 
@@ -110,6 +117,79 @@ pub fn found_station(
     stations.save(world_map.saved.as_deref());
     world_map.chunks.set_stations(&world_map.stations.list);
     Ok(station)
+}
+
+/// A `/station` command of an operator.
+#[derive(Debug, Clone, PartialEq)]
+pub enum StationCommand {
+    /// `/station list`: the stations of the world.
+    List,
+    /// `/station tp <name>`: the author is taken to the middle of the station.
+    Teleport(String),
+    /// `/station found <name> <low|polar|fixed>`: founds a station at the author's place, with a
+    /// core laid under its feet where there is no block (`FoundOrder::by_command`).
+    Found { name: String, kind: OrbitKind },
+}
+
+/// Runs `command` for the player `id`, and what it answers: a founding answers at the next
+/// world tick, once it is done.
+pub fn run_command(
+    world_map: &mut ServerWorldMap,
+    id: PlayerId,
+    command: StationCommand,
+) -> String {
+    match command {
+        StationCommand::List if world_map.stations.list.is_empty() => {
+            "No station has been founded".to_string()
+        }
+        StationCommand::List => {
+            let names: Vec<String> = world_map
+                .stations
+                .list
+                .iter()
+                .map(|station| {
+                    let kind = match station.motion {
+                        shared::world::solar::station::Motion::Circle(_) => "on its orbit",
+                        shared::world::solar::station::Motion::Fixed { .. } => "fixed",
+                    };
+                    format!("{} ({kind})", station.name)
+                })
+                .collect();
+            format!("Stations: {}", names.join(", "))
+        }
+        StationCommand::Teleport(name) => {
+            let station = world_map
+                .stations
+                .list
+                .iter()
+                .find(|station| station.name.eq_ignore_ascii_case(&name));
+            let Some(station) = station else {
+                return format!("No station is named {name}");
+            };
+            let middle = shared::world::solar::station::alcove_cell(station.alcove);
+            let name = station.name.clone();
+            let Some(player) = world_map.players.get_mut(&id) else {
+                return String::new();
+            };
+            // its feet on the middle block, still
+            let feet = middle.as_vec3() + Vec3::new(0.5, 1.0, 0.5);
+            player.teleport(
+                feet + Vec3::Y * shared::players::PLAYER_HEIGHT / 2.0,
+                shared::gravity::Gravity::Down,
+            );
+            format!("Teleported to the station {name}")
+        }
+        StationCommand::Found { name, kind } => {
+            world_map.station_orders.push(FoundOrder {
+                player: id,
+                core: IVec3::ZERO,
+                name,
+                kind,
+                by_command: true,
+            });
+            String::new()
+        }
+    }
 }
 
 /// Sets the stations into the solar system of the map where it does not have them (the world

@@ -330,3 +330,52 @@ fn stations_set_in_a_map_give_its_solar_system_anew_and_the_one_before_is_kept()
     let middle = solar.stations[0].middle();
     assert_eq!(world.solar().unwrap().frame_of(middle), Frame::Station(0));
 }
+
+/// The bugs caught: the screen of the orbital core telling another period or speed than the
+/// orbit a station is then founded on, offering an orbit the server refuses, or a share of
+/// shade out of bounds; a station that never meets the night of the Earth.
+#[test]
+fn the_figures_of_an_orbit_are_those_of_the_station_founded_on_it() {
+    for solar in systems() {
+        let radius = middle_radius(&solar);
+        let mut shaded = false;
+        for way in ways() {
+            for kind in OrbitKind::ALL {
+                let at = out_at(&solar, way, radius);
+                let figures = solar.orbit_figures(kind, at, TIME).unwrap();
+                let station = found(&solar, kind, at).unwrap();
+                assert!((0.0..=1.0).contains(&figures.shade), "{figures:?}");
+                shaded |= figures.shade > 0.0;
+                match station.motion {
+                    Motion::Circle(orbit) => {
+                        assert_eq!(figures.period, Some(orbit.period));
+                        let speed = orbit.velocity(TIME).length();
+                        assert!((figures.speed - speed).abs() < 1e-3 * speed, "{kind:?}");
+                    }
+                    // turning with the Earth where it turns, standing still where it does not
+                    Motion::Fixed { .. } => {
+                        assert_eq!(figures.period.is_some(), solar.sun.is_some());
+                        assert_eq!(figures.speed > 0.0, solar.sun.is_some());
+                    }
+                }
+            }
+        }
+        assert_eq!(shaded, solar.sun.is_some(), "the night of the Earth");
+        let (lowest, _) = solar.station_radii();
+        let low = out_at(&solar, ways()[0], lowest - 5.0);
+        for kind in OrbitKind::ALL {
+            assert_eq!(solar.orbit_figures(kind, low, TIME), Err(Refusal::TooLow));
+        }
+    }
+}
+
+#[test]
+fn every_orbit_is_named_once_and_read_back_from_its_name() {
+    for kind in OrbitKind::ALL {
+        assert_eq!(OrbitKind::from_name(kind.name()), Some(kind));
+    }
+    let mut names = OrbitKind::NAMES.to_vec();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), OrbitKind::ALL.len());
+}

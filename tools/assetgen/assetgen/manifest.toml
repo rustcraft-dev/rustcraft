@@ -1060,6 +1060,12 @@ outputs = [
     "assets/music/*.ogg",
 ]
 
+[targets.orbital_core]
+kind = "texture"
+outputs = [
+    "assets/graphics/base_textures/blocks/OrbitalCore.png",
+]
+
 [targets.palette]
 kind = "texture"
 note = "run on 2026-12-10, it drew blocks/WillowDoorTop.png 195 pixels a shade apart from the one committed"

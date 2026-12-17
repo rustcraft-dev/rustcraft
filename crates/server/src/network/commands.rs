@@ -23,7 +23,9 @@ use crate::network::world_commands::{self, WorldCommand};
 use crate::world::generation::caverns::CaveBiome;
 use crate::world::generation::dungeon::DungeonKind;
 use crate::world::orders::OrdersAction;
+use crate::world::stations::StationCommand;
 use crate::world::weather::ServerWeather;
+use shared::world::solar::station::OrbitKind;
 
 /// The author of the answers to a command.
 pub const SERVER_AUTHOR: &str = "Server";
@@ -156,6 +158,9 @@ pub enum Command {
     Track(crate::world::tracks::TrackCommand),
     /// `/train spawn <car>`, `remove`, `list`: the trains (`crate::trains::command`).
     Train(crate::trains::command::TrainCommand),
+    /// `/station list`, `tp <name>`, `found <name> <orbit>`: the orbital stations
+    /// (`crate::world::stations`).
+    Station(crate::world::stations::StationCommand),
     /// `/fill <x1> <y1> <z1> <x2> <y2> <z2> <block> [fill] [shape] [mask]`: the box between the
     /// two corners (relative to the author's feet where they say `~`), both included, filled
     /// with the block as `fill` and `shape` say, in the cells `mask` allows, an edit of the author
@@ -500,6 +505,17 @@ pub fn parse_command(line: &str) -> Result<Command, String> {
             Some(command) => command.map(Command::Vehicle),
             None => Err(usage("vehicle")),
         },
+        ["station", "list"] => Ok(Command::Station(StationCommand::List)),
+        ["station", "tp", _, ..] => only_player(after_words(line, 2))
+            .map(|name| Command::Station(StationCommand::Teleport(name)))
+            .ok_or_else(|| usage("station")),
+        ["station", "found", _, ..] => player_name(after_words(line, 2))
+            .and_then(|(name, rest)| {
+                let kind = OrbitKind::from_name(rest.trim())?;
+                Some(Command::Station(StationCommand::Found { name, kind }))
+            })
+            .ok_or_else(|| usage("station")),
+        ["station", ..] => Err(usage("station")),
         ["track", ref rest @ ..] => match crate::world::tracks::parse(rest) {
             Some(command) => command.map(Command::Track),
             None => Err(usage("track")),
@@ -718,6 +734,7 @@ pub fn run_command(
         | Command::Vehicle(_)
         | Command::Track(_)
         | Command::Train(_)
+        | Command::Station(_)
         | Command::Fill { .. }
         | Command::World(_)
         | Command::Undo
@@ -871,6 +888,38 @@ mod tests {
         assert_eq!(command_line("/time set day"), Some("time set day"));
         assert_eq!(command_line("hello /time set day"), None);
         assert_eq!(command_line(" /time set day"), None);
+    }
+
+    /// The bug caught: a station the chat suggests that the server does not read, a name of
+    /// two words cut, or an orbit it does not know taken for one.
+    #[test]
+    fn station_reads_the_names_and_the_orbits_the_chat_suggests() {
+        assert_eq!(
+            parse_command("station list"),
+            Ok(Command::Station(StationCommand::List))
+        );
+        assert_eq!(
+            parse_command("station tp \"Deep Ring\""),
+            Ok(Command::Station(StationCommand::Teleport(
+                "Deep Ring".into()
+            )))
+        );
+        for kind in OrbitKind::ALL {
+            assert_eq!(
+                parse_command(&format!("station found station-2 {}", kind.name())),
+                Ok(Command::Station(StationCommand::Found {
+                    name: "station-2".into(),
+                    kind
+                }))
+            );
+        }
+        for wrong in [
+            "station found Halo",
+            "station found Halo nowhere",
+            "station tp",
+        ] {
+            assert_eq!(parse_command(wrong), Err(usage("station")), "{wrong}");
+        }
     }
 
     #[test]

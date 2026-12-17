@@ -107,6 +107,8 @@ pub struct ServerWorldMap {
     pub places: Places,
     /// The orbital stations of the world (`stations`).
     pub stations: super::stations::Stations,
+    /// The stations to found at the next world tick (`stations::found_stations_system`).
+    pub station_orders: Vec<super::stations::FoundOrder>,
     pub home: HomeEvents,
     /// The recharge of the blows of each player (`mob::combat::interact`).
     pub recharges: Recharges,

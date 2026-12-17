@@ -146,6 +146,27 @@ impl VehiclePhysics {
         std::mem::take(&mut self.crashes)
     }
 
+    /// Puts the body of the vehicle `id` where `vehicle` is now, going as it goes: one the
+    /// server took elsewhere itself (`Vehicle::cross`), as a station founded around it.
+    pub fn moved(&mut self, id: VehicleId, vehicle: &Vehicle) {
+        self.blows.forget(id);
+        let Some(body) = self.bodies.get(&id) else {
+            return;
+        };
+        let Some(rb) = self.world.bodies.get_mut(body.handle) else {
+            return;
+        };
+        let pose = r::Pose::from_parts(
+            to_r(vehicle.pose.translation),
+            quat_to_r(vehicle.pose.rotation),
+        );
+        rb.set_position(pose, true);
+        if !body.anchored && !body.frozen {
+            rb.set_linvel(to_r(vehicle.velocity), true);
+            rb.set_angvel(to_r(vehicle.spin), true);
+        }
+    }
+
     /// Wakes the vehicle's body: something changed that the physics must see.
     pub fn wake(&mut self, id: VehicleId) {
         if let Some(body) = self.bodies.get(&id) {

@@ -15,6 +15,7 @@ use bevy::math::{IVec2, IVec3, Quat, Vec3};
 use serde::{Deserialize, Serialize};
 
 use super::{Frame, Orbit, Solar, Stance, FLOOR_MARGIN, SLACK};
+use crate::features::FeatureCodec;
 
 /// Half the side of the cube one may build in around the middle of an alcove, in blocks.
 pub const STATION_BUILD: i32 = 256;
@@ -32,6 +33,12 @@ pub const ALCOVE_CELLS: i32 = 12;
 const GROUND_CLEARANCE: f32 = 300.0;
 /// The radius of the orbit whose period is a sidereal day (`Solar::station_period`).
 const SIDEREAL_RADIUS: f32 = 3000.0;
+/// The most blocks joined to an orbital core that a station is founded with.
+pub const MOST_STATION_BLOCKS: usize = 50_000;
+/// The longest name of a station, in characters.
+pub const MAX_STATION_NAME: usize = 32;
+/// How many places of an orbit `Solar::orbit_figures` looks at for its share of shade.
+const SHADE_SAMPLES: usize = 96;
 
 /// How a station goes around the Earth.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
@@ -53,6 +60,21 @@ pub enum OrbitKind {
     Polar,
     /// Over the same place of the ground, at its height.
     Fixed,
+}
+
+impl OrbitKind {
+    pub const ALL: [OrbitKind; 3] = [OrbitKind::Low, OrbitKind::Polar, OrbitKind::Fixed];
+    /// How the commands name them, in the order of `ALL`.
+    pub const NAMES: [&'static str; 3] = ["low", "polar", "fixed"];
+
+    pub fn name(self) -> &'static str {
+        Self::NAMES[self as usize]
+    }
+
+    /// The orbit a command names `word`.
+    pub fn from_name(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.name() == word)
+    }
 }
 
 /// A station: its blocks in its alcove, its frame on its orbit.
@@ -81,6 +103,45 @@ pub enum Refusal {
     TooHigh,
     /// Every alcove is taken.
     NoAlcove,
+    /// The blocks joined to the core are more than `MOST_STATION_BLOCKS`, or reach farther from
+    /// it than the cube one builds in.
+    TooLarge,
+}
+
+/// The id of the messages of the stations.
+pub const STATION_FEATURE: &str = "space:stations";
+
+/// A message of the orbital stations, in the envelope of the features.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub enum StationMsg {
+    /// Client to server: founds the station `name` on an orbit of `kind` with the orbital core
+    /// at `core` and every block joined to it. Answered by `Founded` or `Refused` when the player
+    /// is within reach of an orbital core there, else dropped.
+    Found {
+        core: IVec3,
+        name: String,
+        kind: OrbitKind,
+    },
+    /// Server to client: the station was founded, and the player moved with it.
+    Founded { name: String },
+    /// Server to client: why it was not.
+    Refused(Refusal),
+}
+
+impl FeatureCodec for StationMsg {
+    const FEATURE: &'static str = STATION_FEATURE;
+}
+
+/// What a station founded on an orbit would do, as the screen of the orbital core shows it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OrbitFigures {
+    /// The world ticks of a turn around the Earth; none for a fixed station over an Earth that
+    /// does not turn.
+    pub period: Option<i64>,
+    /// How fast it goes in space, in blocks per second.
+    pub speed: f32,
+    /// The share of a turn it spends in the shadow of the Earth or of a planet, from 0 to 1.
+    pub shade: f32,
 }
 
 /// The block at the middle of the alcove `alcove`.
@@ -317,6 +378,37 @@ impl Solar {
             alcove,
             motion: self.station_motion(kind, place, time),
             founded,
+        })
+    }
+}
+
+impl Solar {
+    /// What a station of `kind` founded at the point `at` of the map at `time` would do, or why
+    /// it would be refused, as `found_station` refuses it.
+    pub fn orbit_figures(
+        &self,
+        kind: OrbitKind,
+        at: Vec3,
+        time: f64,
+    ) -> Result<OrbitFigures, Refusal> {
+        let station = self.found_station((0, ""), kind, at, (time, 0))?;
+        let period = match station.motion {
+            Motion::Circle(orbit) => Some(orbit.period),
+            Motion::Fixed { .. } => self.sun.map(|_| self.sidereal_day().round() as i64),
+        };
+        let speed = self.station_stance(&station, time).goes.length();
+        let turn = period.unwrap_or(1) as f64;
+        let shade = (0..SHADE_SAMPLES)
+            .map(|step| {
+                let when = time + turn * step as f64 / SHADE_SAMPLES as f64;
+                self.eclipse(self.station_place(&station, when), when)
+            })
+            .sum::<f32>()
+            / SHADE_SAMPLES as f32;
+        Ok(OrbitFigures {
+            period,
+            speed,
+            shade,
         })
     }
 }

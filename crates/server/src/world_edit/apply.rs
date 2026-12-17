@@ -138,6 +138,51 @@ pub fn apply_box(
     record
 }
 
+/// Moves the blocks of `cells` by `shift`, with what the chests, the furnaces and the electrical
+/// devices among them hold, as a cut and its paste carry them: all are read first, then taken
+/// away, then laid at their new places, so that a large chest keeps its two halves joined and
+/// cells moved onto cells of the move lose nothing. The new places must be loaded. Returns the
+/// cells that changed: those left and those laid.
+pub fn move_cells(chunks: &mut ChunkMap, cells: &[IVec3], shift: IVec3) -> Vec<IVec3> {
+    type Held = (Option<Container>, Option<Furnace>, Option<PowerCell>);
+    let moved: Vec<(IVec3, BlockData, Held)> = cells
+        .iter()
+        .filter_map(|&at| {
+            let block = plain(chunks.get_block(at))?;
+            let held = (
+                chunks.container(at).cloned(),
+                chunks.furnace(at).cloned(),
+                chunks.power_cell(at).copied(),
+            );
+            Some((at, block, held))
+        })
+        .collect();
+    for (at, _, _) in &moved {
+        chunks.take_container(*at);
+        chunks.take_furnace(*at);
+        chunks.take_power_cell(*at);
+        chunks.remove_block(*at);
+    }
+    for (at, block, _) in &moved {
+        chunks.set_block(*at + shift, *block);
+    }
+    let mut changed = Vec::with_capacity(moved.len() * 2);
+    for (at, _, (container, furnace, cell)) in moved {
+        let to = at + shift;
+        if let Some(container) = container {
+            chunks.insert_container(to, container);
+        }
+        if let Some(furnace) = furnace {
+            chunks.insert_furnace(to, furnace);
+        }
+        if let Some(cell) = cell {
+            chunks.insert_power_cell(to, cell);
+        }
+        changed.extend([at, to]);
+    }
+    changed
+}
+
 /// Puts back what `record` kept, the last change first, and returns what the cells held before
 /// it did: a record that does the edit again.
 pub fn restore(chunks: &mut ChunkMap, record: ChunkRecord) -> ChunkRecord {
@@ -305,6 +350,45 @@ mod tests {
         restore(&mut chunks, record);
         assert_eq!(chunks.get_block(at).map(|block| block.id), Some(battery));
         assert_eq!(chunks.power_cell(at), Some(&cell));
+    }
+
+    /// The bug caught: a move that leaves a chest's items, a battery's charge or a half of a
+    /// large chest behind, or a block at the old place.
+    #[test]
+    fn moved_cells_carry_what_they_hold_and_leave_nothing_behind() {
+        let mut chunks = world();
+        let chest = BlockId::all()
+            .find(|id| id.is_container() && id.name().is_some())
+            .expect("a chest in the content");
+        let battery = BlockId::all()
+            .find(|id| id.holds_power_cell() && id.name().is_some())
+            .expect("an electrical block that keeps a state in the content");
+        let (box_at, cell_at) = (IVec3::new(2, 9, 2), IVec3::new(3, 9, 2));
+        chunks.set_block(box_at, BlockData::new(chest, BlockDirection::Front));
+        chunks.set_block(cell_at, BlockData::new(battery, BlockDirection::Front));
+        let mut contents = Container::default();
+        let item = ItemId::all().next().unwrap();
+        contents.slots[1] = Some(ItemStack {
+            item_id: item,
+            item_type: item.get_default_type(),
+            nb: 7,
+        });
+        chunks.insert_container(box_at, contents.clone());
+        let cell = PowerCell {
+            energy: 999,
+            work: 1,
+            depth: 2,
+            timer: 3,
+        };
+        chunks.insert_power_cell(cell_at, cell);
+        // into the next chunk, half over the cells moved
+        let shift = IVec3::new(17, 0, 0);
+        let changed = move_cells(&mut chunks, &[box_at, cell_at, IVec3::new(9, 12, 9)], shift);
+        assert_eq!(changed.len(), 4, "the cell of air is no block to move");
+        assert!(chunks.get_block(box_at).is_none() && chunks.container(box_at).is_none());
+        assert!(chunks.get_block(cell_at).is_none() && chunks.power_cell(cell_at).is_none());
+        assert_eq!(chunks.container(box_at + shift), Some(&contents));
+        assert_eq!(chunks.power_cell(cell_at + shift), Some(&cell));
     }
 
     #[test]
