@@ -22,7 +22,6 @@ use crate::agent::brain::memory::WorldMemory;
 use crate::agent::brain::planner::{plan, Goal, PlanState, PlanStep};
 use crate::agent::brain::skill::{Skill, SkillCtx, Step};
 use crate::bots::{self, BotStyle};
-use crate::init::ServerTime;
 use crate::testing::tick_app;
 use crate::world::data::ServerWorldMap;
 
@@ -123,7 +122,7 @@ pub(crate) fn play(
                 Step::Failed(why) => return End::Failed(why),
             }
         }
-        app.world_mut().resource_mut::<ServerTime>().0 += 1;
+        // the update is a world tick: it counts its own
         app.update();
     }
     End::TimedOut
@@ -189,7 +188,7 @@ pub(crate) fn play_brain_watched(
             crate::agent::body::take_offers(&mut world_map, id, &played.trades);
             world_map.bots.drive(id, played.orders);
         }
-        app.world_mut().resource_mut::<ServerTime>().0 += 1;
+        // the update is a world tick: it counts its own
         app.update();
     }
     End::TimedOut

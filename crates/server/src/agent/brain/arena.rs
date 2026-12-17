@@ -26,7 +26,7 @@ use shared::world::hostiles::Difficulty;
 use shared::world::{BlockId, ChunkMap, ItemId, ItemStack, ToolKind, WorldSeed};
 use shared::{CHUNK_SIZE, DAY_DURATION_IN_TICKS};
 
-use super::goal::{lock, Pursue, SharedBoard};
+use super::goal::{lock, GoalState, Pursue, SharedBoard};
 use super::planner::Goal;
 use super::skills::is_solid;
 use super::skills::tests::{play_brain_watched, End};
@@ -453,6 +453,9 @@ impl Outcome {
     }
 }
 
+/// How many times the arena, as Claude, gives a goal stuck again before it stops it.
+const MOST_ANSWERS: u32 = 2;
+
 /// Plays `goals` one after the other on the body of `app`, each for at most `most` ticks,
 /// through its brain as a body of Claude plays it (its instincts first: it fights, flees, swims
 /// and eats by itself), and tells how it went. It stops at the first goal not reached.
@@ -476,13 +479,29 @@ fn play_goals(
         let goal_started = tick;
         let mut stuck = Vec::new();
         let mut events = Vec::new();
+        let mut answers = 0;
         let end = play_brain_watched(app, id, &mut brain, most as u32, |world_map, brain| {
             // the goal sees the night come, as the bridge tells it, and hands its events over
+            let mut asked = None;
             {
                 let mut board = lock(&board);
                 board.day_tick = Some(world_map.day_tick(tick));
                 for event in board.take_events() {
+                    if let BodyEvent::NeedsChoice { question } = &event {
+                        asked = Some(question.clone());
+                    }
                     brain.emit(event);
+                }
+            }
+            // a goal stuck asks Claude: it gives the goal again, as the question offers, and
+            // stops it after that
+            if let Some(question) = asked {
+                eprintln!("{name}: asked: {question}");
+                brain.stop(&question);
+                if answers < MOST_ANSWERS {
+                    answers += 1;
+                    lock(&board).state = GoalState::Working;
+                    brain.push_back(Box::new(Pursue::new(*goal, board.clone())));
                 }
             }
             let feet = world_map
@@ -497,10 +516,13 @@ fn play_goals(
                 events.push(event);
             }
             tick += 1;
-            if (tick - goal_started).is_multiple_of(2000) {
+            if (tick - goal_started).is_multiple_of(500) {
                 let board = lock(&board);
+                let tables = world_map.players.get(&id).map_or(0, |player| {
+                    super::skills::count(player, ItemId::CraftingTable)
+                });
                 eprintln!(
-                    "{name}: {goal}: tick {}, at {feet}, done {}, step {:?}, detour {:?}, failed {:?}",
+                    "{name}: {goal}: tick {}, at {feet}, {tables} tables, done {}, step {:?}, detour {:?}, failed {:?}",
                     tick - goal_started,
                     board.done.len(),
                     board.current,
@@ -596,7 +618,7 @@ fn play_skill(
         let player = world_map.players.get(&id);
         events.extend(brain.take_events());
         tick += 1;
-        if tick.is_multiple_of(200) {
+        if tick.is_multiple_of(200) || (tick < 1500 && tick.is_multiple_of(40)) {
             let her = world_map
                 .mobs
                 .values()
@@ -610,10 +632,20 @@ fn play_skill(
                     )
                 })
                 .unwrap_or_default();
+            let eyes = player.map(|player| player.position).unwrap_or_default();
+            let cinderlings: Vec<String> = world_map
+                .mobs
+                .values()
+                .filter(|mob| mob.kind == shared::world::MobKind::Cinderling)
+                .map(|mob| format!("{:.0}", mob.position.distance(eyes)))
+                .collect();
             eprintln!(
-                "{name}: {label}: tick {tick}, at {}, health {}, fire resistance {}s, {her}, step {:?}",
+                "{name}: {label}: tick {tick}, shield {:?}, cinderlings at {cinderlings:?}, at {}, health {}, food {}, hit by {:?}, fire resistance {}s, {her}, step {:?}",
+                player.map(|player| (player.shield_ms, player.shield_disabled_ms, player.parries, player.hotbar_slot, super::skills::weapon(player).is_some())),
                 player.map(super::skills::feet_cell).unwrap_or_default(),
                 player.map_or(0, |player| player.health),
+                player.map_or(0, |player| player.food),
+                player.and_then(|player| player.last_mob_hit),
                 player
                     .and_then(|player| player
                         .effects
@@ -625,6 +657,10 @@ fn play_skill(
         let dead = player.is_some_and(|player| player.is_dead());
         if dead && !was_dead {
             outcome.deaths += 1;
+            eprintln!(
+                "{name}: died at tick {tick}: {:?}",
+                player.and_then(|player| player.death_cause.clone())
+            );
         }
         was_dead = dead;
     });
@@ -971,4 +1007,22 @@ fn arena_a_stone_pickaxe_from_an_islet() {
         DAY_DURATION_IN_TICKS,
     );
     assert!(summary.reached, "no pickaxe");
+}
+
+/// The bug caught: a helper of the tests that counts a world tick twice (its own and the
+/// server's), so that the time runs at double speed and every rule that comes each so many ticks
+/// (the health that comes back to a fed body) may never come.
+#[test]
+fn a_tick_played_by_the_brain_is_one_tick_of_the_world() {
+    let (mut app, id) = super::skills::tests::world(|_| {});
+    let time = |app: &App| app.world().resource::<crate::init::ServerTime>().0;
+    let before = time(&app);
+    let mut brain = Brain::default();
+    brain.push_back(Box::new(Pursue::new(
+        Goal::ReachY(i32::MIN),
+        SharedBoard::default(),
+    )));
+    let ticks = 10;
+    play_brain_watched(&mut app, id, &mut brain, ticks, |_, _| {});
+    assert_eq!(time(&app) - before, u64::from(ticks));
 }
