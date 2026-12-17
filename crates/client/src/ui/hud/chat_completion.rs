@@ -509,6 +509,11 @@ impl KnownToTheChat<'_, '_> {
                 .map(|def| def.key.clone())
                 .collect();
         }
+        if let Some(solar) = self.world_map.as_ref().and_then(|map| map.blocks.solar()) {
+            context.stations = (solar.stations.iter())
+                .map(|station| station.name.clone())
+                .collect();
+        }
         if let (true, Some(paths)) = (value.starts_with("/transfer "), &self.paths) {
             let path = paths.game_folder_path.join(SERVER_LIST_SAVE_NAME);
             let servers = crate::ui::menus::servers::read_servers(&path).unwrap_or_default();

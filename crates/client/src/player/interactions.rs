@@ -11,6 +11,7 @@ use crate::ui::hud::claude::pilot::ClaudePilot;
 use crate::ui::hud::{InventoryRoot, UIMode};
 use crate::ui::menus::gantry::GantryScreen;
 use crate::ui::menus::link::LinkScreen;
+use crate::ui::menus::station::StationScreen;
 use crate::vehicles::ships::Mirror;
 use crate::world::prediction::BlockPredictionLedger;
 use crate::world::{BlockChanged, ClientWorldMap};
@@ -113,12 +114,13 @@ pub fn handle_block_interactions(
     mut player_query: Query<(&mut Player, &Transform), With<CurrentPlayerMarker>>,
     camera_query: Query<&Transform, (With<CameraController>, Without<CurrentPlayerMarker>)>,
     world_map: ResMut<ClientWorldMap>,
-    (mouse_input, latched, mirror, mut gantry, mut link): (
+    (mouse_input, latched, mirror, mut gantry, mut link, mut station): (
         Res<ButtonInput<MouseButton>>,
         Option<Res<LatchedInput>>,
         Option<Res<Mirror>>,
         Option<ResMut<GantryScreen>>,
         Option<ResMut<LinkScreen>>,
+        Option<ResMut<StationScreen>>,
     ),
     mut pressed_in_ui: Local<Vec<MouseButton>>,
     (keyboard_input, key_map, pilot): (
@@ -348,6 +350,18 @@ pub fn handle_block_interactions(
     {
         if let Some(gantry) = &mut gantry {
             gantry.ask(target.position);
+            return;
+        }
+    }
+    // An orbital core opens the screen that founds a station around it
+    if block.is_some()
+        && block == BlockId::from_name("orbital_core")
+        && !wields
+        && !sneaking
+        && mouse_input.just_pressed(MouseButton::Right)
+    {
+        if let Some(station) = &mut station {
+            station.ask(target.position);
             return;
         }
     }

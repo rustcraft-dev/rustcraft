@@ -24,6 +24,7 @@ pub mod settings;
 pub mod shop;
 pub mod skins;
 pub mod solo;
+pub mod station;
 pub mod workshop;
 pub mod worlds;
 
