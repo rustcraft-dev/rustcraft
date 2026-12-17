@@ -27,8 +27,11 @@ export const GUIDE: Record<string, string> = {
 
 export type Game = {
 	id: string;
-	name: { en: string; fr: string };
+	/** Its name in every language its manifest gives, by code (English at least). */
+	name: Texts;
 	summary: string;
+	/** Its line in every language its manifest gives. */
+	summaries: Texts;
 	players: { min: number; max: number } | null;
 	/** The lobby: where the games are played from, not one of them. */
 	lobby: boolean;
@@ -37,13 +40,21 @@ export type Game = {
 	page: (Rendered & { path: string }) | null;
 };
 
-/** `key = { en = "...", fr = "..." }` of a manifest. */
-export function text(toml: string, key: string): { en: string; fr: string } {
+/** A text of a manifest by language code: `en` always, '' when it lacks one. */
+export type Texts = Record<string, string> & { en: string; fr: string };
+
+/** `key = { en = "...", fr = "...", ... }` of a manifest, every language it gives. */
+export function text(toml: string, key: string): Texts {
 	const line = new RegExp(`^${key}\\s*=\\s*\\{(.*)\\}\\s*$`, 'm').exec(toml)?.[1] ?? '';
-	const part = (lang: string) =>
-		new RegExp(`${lang}\\s*=\\s*"((?:[^"\\\\]|\\\\.)*)"`).exec(line)?.[1].replace(/\\"/g, '"') ?? '';
-	return { en: part('en'), fr: part('fr') };
+	const texts: Record<string, string> = {};
+	for (const [, code, value] of line.matchAll(/([\w-]+)\s*=\s*"((?:[^"\\]|\\.)*)"/g))
+		texts[code] = value.replace(/\\"/g, '"');
+	return { ...texts, en: texts.en ?? '', fr: texts.fr ?? '' };
 }
+
+/** `texts` in `lang`, or in English when it has none in that language. */
+export const textIn = (texts: Record<string, string | null | undefined>, lang: string): string =>
+	texts[lang] || texts.en || '';
 
 /** The players of each game of the catalogue: its `[[games]]` tables. */
 const players = new Map(
@@ -70,6 +81,7 @@ export const GAMES: Game[] = Object.entries(packs)
 				id,
 				name: text(toml, 'name'),
 				summary: text(toml, 'summary').en,
+				summaries: text(toml, 'summary'),
 				players: players.get(id) ?? null,
 				lobby: id === 'lobby',
 				href: GUIDE[id] ? `/guides/${GUIDE[id]}` : `/games/${id}`,

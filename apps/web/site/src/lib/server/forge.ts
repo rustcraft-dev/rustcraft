@@ -81,7 +81,7 @@ async function readForge(fetch: typeof globalThis.fetch) {
 	);
 	const nightlyArchive = (key: string) => fileLink(nightly?.platforms?.[key]?.archive);
 	return {
-		release: latest ? { version: latest.version, when: longDate(latest.date) } : null,
+		release: latest ? { version: latest.version, date: latest.date, when: longDate(latest.date) } : null,
 		launcher: {
 			windowsSetup: fileLink(launcher?.installers?.['windows-x86_64']),
 			windows: fileLink(launcher?.files?.['windows-x86_64']),

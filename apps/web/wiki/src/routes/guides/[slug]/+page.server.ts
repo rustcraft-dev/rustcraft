@@ -4,6 +4,7 @@ import { error, redirect } from '@sveltejs/kit';
 import { game, recipesFor, withRefs } from '#lib/server/game.ts';
 import { MOVED_PAGES, PLAY } from '#lib/server/docs.ts';
 import { inWiki } from '#lib/paths.ts';
+import { langOfPath } from '@rustcraft/ui/i18n/index.ts';
 
 type Recipe = ReturnType<typeof recipesFor>[number];
 import { linkOf } from '#lib/server/nav.ts';
@@ -21,7 +22,7 @@ export const entries: EntryGenerator = () => [
 	...MOVED_PAGES.map((m) => ({ slug: m.slug }))
 ];
 
-export function load({ params }) {
+export function load({ params, url }) {
 	const moved = MOVED_PAGES.find((m) => m.slug === params.slug);
 	if (moved) redirect(308, inWiki(moved.to));
 	const guide = game.guides.find((g) => g.slug === params.slug);
@@ -30,7 +31,10 @@ export function load({ params }) {
 		if (!doc) error(404, 'No guide has this name');
 		return { kind: 'doc' as const, ...doc };
 	}
-	const [head, ...blocks] = guide.en as Block[];
+	// The guide in the language of the page, in English when the Codex has it in no other
+	const lang = langOfPath('wiki', url.pathname, '/wiki');
+	const own = (guide as unknown as Record<string, Block[] | null | undefined>)[lang];
+	const [head, ...blocks] = (own ?? guide.en) as Block[];
 	const title = head?.type === 'heading' ? plain(head.text) : params.slug;
 	const link = linkOf(`/guides/${params.slug}`);
 	// The recipes in a row are shown side by side: the first recipe of each item

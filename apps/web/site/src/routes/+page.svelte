@@ -8,39 +8,39 @@
 	import { DISCORD, REPO, SITE, STATUS, WIKI } from '@rustcraft/ui/links.ts';
 	import { fetchStatus, type Status } from '@rustcraft/ui/status.ts';
 	import { big, fetchCodebase, num, type Codebase } from '#lib/codebase.ts';
+	import { localize, t } from '@rustcraft/ui/i18n/page.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	const description =
-		'rustcraft is a free block sandbox written in Rust: build, go down into the Abyss, take off into space, alone or with friends, and meet them on the official network.';
+	const description = $derived(t('site.home.description'));
 
-	const ways = [
+	const ways = $derived([
 		{
 			picture: 'terrain',
-			title: 'Survival',
-			line: 'Gather, craft, and last the night.',
+			title: t('site.home.survival'),
+			line: t('site.home.survival_line'),
 			href: '/game/'
 		},
 		{
 			picture: 'village',
-			title: 'Creative',
-			line: 'Every block, and no danger.',
+			title: t('site.home.creative'),
+			line: t('site.home.creative_line'),
 			href: '/game/'
 		},
 		{
 			picture: 'multiplayer',
-			title: 'Official network',
-			line: 'The lobby and its games, with an account.',
+			title: t('site.home.network'),
+			line: t('site.home.network_line'),
 			href: '/game/#games'
 		},
 		{
 			picture: 'abyss',
-			title: 'With your friends',
-			line: 'Open your world, or a realm.',
+			title: t('site.home.friends'),
+			line: t('site.home.friends_line'),
 			href: `${WIKI}/server/`
 		}
-	];
+	]);
 
 	// What search engines read of the game: all of it true of the build (README.md, the Forge)
 	const SHOTS = ['terrain', 'village', 'abyss', 'space', 'multiplayer'];
@@ -96,52 +96,57 @@
 		const n = status?.network;
 		return [
 			{
-				value: n ? (n.lobby === 'open' ? num(n.players) : n.lobby === 'asleep' ? 'Asleep' : 'Starting') : '–',
-				label: n?.lobby === 'asleep' ? 'it wakes up when you join' : 'players online'
+				value: n
+					? n.lobby === 'open'
+						? num(n.players)
+						: n.lobby === 'asleep'
+							? t('site.home.asleep')
+							: t('site.home.starting')
+					: '–',
+				label: n?.lobby === 'asleep' ? t('site.home.wakes_up') : t('site.home.players_online')
 			},
-			{ value: n ? num(n.games) : '–', label: 'games under way' }
+			{ value: n ? num(n.games) : '–', label: t('site.home.games_under_way') }
 		];
 	});
 </script>
 
 <Seo
-	title="rustcraft – free open-source voxel sandbox game"
+	title={t('site.home.title')}
 	{description}
 	path="/"
 	image="/og.jpg"
-	imageAlt="A forest and a desert in rustcraft"
+	imageAlt={t('site.home.image_alt')}
 	jsonLd={structured}
 />
 
 <main>
 	<section class="hero" aria-labelledby="hero-title">
 		<div class="hero-in">
-			<h1 id="hero-title">Blocks, from the Abyss up to space</h1>
-			<p class="tagline">
-				A free sandbox game. Build, go down, take off, alone or with your friends, and meet them on
-				the official network.
-			</p>
+			<h1 id="hero-title">{t('site.home.hero')}</h1>
+			<p class="tagline">{t('site.home.tagline')}</p>
 			<div class="actions">
-				<a class="btn primary big" href="/download/">DOWNLOAD<small>Windows, Linux, macOS</small></a>
+				<a class="btn primary big" href={localize('/download/')}>{t('site.home.download')}<small>Windows, Linux, macOS</small></a>
 			</div>
-			<p class="faint">Also on Android. Free, and open source.</p>
+			<p class="faint">{t('site.home.also')}</p>
 		</div>
 
 		{#if data.release}
 			<div class="latest">
-				<span class="pill ok">Stable</span>
+				<span class="pill ok">{t('site.common.stable')}</span>
 				<b>{data.release.version}</b>
 				<span class="summary">{data.release.summary}</span>
-				<a class="btn sm" href="/changelog/#{data.release.version}">Release notes</a>
+				<a class="btn sm" href={localize(`/changelog/#${data.release.version}`)}
+					>{t('site.common.release_notes')}</a
+				>
 			</div>
 		{/if}
 	</section>
 
 	<section class="wsec" aria-labelledby="ways-title">
-		<h2 id="ways-title">Four ways to play</h2>
+		<h2 id="ways-title">{t('site.home.ways')}</h2>
 		<div class="g4">
 			{#each ways as way (way.title)}
-				<a class="card" href={way.href}>
+				<a class="card" href={localize(way.href)}>
 					<div class="im" style:background-image="url(/game/shots/{way.picture}.jpg)"></div>
 					<div class="ct"><b>{way.title}</b><p>{way.line}</p></div>
 				</a>
@@ -151,8 +156,8 @@
 
 	<section class="wsec alt" aria-labelledby="network-title">
 		<div class="head">
-			<h2 id="network-title">The official network, right now</h2>
-			<a class="btn" href="{STATUS}/">Detailed status</a>
+			<h2 id="network-title">{t('site.home.network_now')}</h2>
+			<a class="btn" href={localize(`${STATUS}/`)}>{t('site.home.detailed_status')}</a>
 		</div>
 		<div class="stats" aria-live="polite">
 			{#each network as stat (stat.label)}
@@ -162,22 +167,25 @@
 	</section>
 
 	<section class="wsec" aria-labelledby="public-title">
-		<h2 id="public-title">Built in public</h2>
+		<h2 id="public-title">{t('site.home.public')}</h2>
 		<div class="g3">
 			<a class="card" href={DISCORD}
-				><div class="ct"><b>Discord</b><p>The news, some help, the screenshots.</p></div></a
+				><div class="ct"><b>Discord</b><p>{t('site.home.discord_line')}</p></div></a
 			>
 			<a class="card" href={REPO}
-				><div class="ct"><b>GitHub</b><p>The code, the issues, the releases.</p></div></a
+				><div class="ct"><b>GitHub</b><p>{t('site.home.github_line')}</p></div></a
 			>
-			<a class="card" href="/codebase/"
+			<a class="card" href={localize('/codebase/')}
 				><div class="ct">
-					<b>The codebase</b>
+					<b>{t('site.home.codebase')}</b>
 					<p>
 						{#if codebase}
-							{big(codebase.totals.lines)} lines, {num(codebase.windows['30d'].commits)} commits this month.
+							{t('site.home.codebase_line', {
+								lines: big(codebase.totals.lines),
+								commits: num(codebase.windows['30d'].commits)
+							})}
 						{:else}
-							Every line of it, counted live.
+							{t('site.home.codebase_live')}
 						{/if}
 					</p>
 				</div></a

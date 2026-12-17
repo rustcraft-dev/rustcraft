@@ -1,6 +1,7 @@
 <!-- Logging in, or making an account, with the game's username and password. -->
 <script lang="ts">
 	import { HubError, logIn, signUp } from '#lib/account.ts';
+	import { t } from '@rustcraft/ui/i18n/page.ts';
 
 	let {
 		done,
@@ -22,9 +23,9 @@
 	// The rules of the hub (`apps/hub/src/password.rs`), said before it is asked: it checks them again.
 	function check(): string {
 		if (mode === 'login') return '';
-		if (!/^[A-Za-z0-9_]{3,20}$/.test(username.trim())) return 'Username: 3 to 20 letters, digits or _.';
-		if ([...password].length < 10) return 'Password: at least 10 characters.';
-		if (password !== confirmation) return 'The passwords differ.';
+		if (!/^[A-Za-z0-9_]{3,20}$/.test(username.trim())) return t('account.login.bad_username');
+		if ([...password].length < 10) return t('account.login.bad_password');
+		if (password !== confirmation) return t('account.login.differ');
 		return '';
 	}
 
@@ -56,25 +57,24 @@
 </script>
 
 <section class="panel login" aria-labelledby="login-title">
-	<p class="kicker">rustcraft account</p>
-	<h1 id="login-title">{mode === 'login' ? 'Log in' : 'Create an account'}</h1>
+	<p class="kicker">{t('account.kind')}</p>
+	<h1 id="login-title">{mode === 'login' ? t('account.login.log_in') : t('account.login.create')}</h1>
 	<p class="muted intro">
-		{#if mode === 'login'}The same username and password as in the game.{:else}The same account as in
-			the game: online play, friends, skin. Playing solo needs none.{/if}
+		{mode === 'login' ? t('account.login.intro_login') : t('account.login.intro_create')}
 	</p>
 
-	<div class="modes" role="tablist" aria-label="Log in or create an account">
-		<button type="button" role="tab" aria-selected={mode === 'login'} onclick={() => switchTo('login')}>Log in</button>
-		<button type="button" role="tab" aria-selected={mode === 'create'} onclick={() => switchTo('create')}>Create an account</button>
+	<div class="modes" role="tablist" aria-label={t('account.login.modes')}>
+		<button type="button" role="tab" aria-selected={mode === 'login'} onclick={() => switchTo('login')}>{t('account.login.log_in')}</button>
+		<button type="button" role="tab" aria-selected={mode === 'create'} onclick={() => switchTo('create')}>{t('account.login.create')}</button>
 	</div>
 
 	<form onsubmit={submit}>
 		<label>
-			Username
+			{t('account.login.username')}
 			<input class="field" bind:value={username} autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="32" />
 		</label>
 		<label>
-			Password
+			{t('account.login.password')}
 			<input
 				class="field"
 				type="password"
@@ -86,19 +86,20 @@
 		</label>
 		{#if mode === 'create'}
 			<label>
-				Confirm the password
+				{t('account.login.confirm')}
 				<input class="field" type="password" bind:value={confirmation} autocomplete="new-password" required maxlength="128" />
 			</label>
 		{/if}
 		<button class="btn primary big" type="submit" disabled={busy}>
-			{#if busy}{mode === 'login' ? 'Logging in…' : 'Creating…'}{:else}{mode === 'login'
-					? 'Log in'
-					: 'Create the account'}{/if}
+			{#if busy}{mode === 'login' ? t('account.login.logging_in') : t('account.login.creating')}{:else}{mode ===
+				'login'
+					? t('account.login.log_in')
+					: t('account.login.create_it')}{/if}
 		</button>
 	</form>
 	{#if error || unreachable}<p class="error small" role="alert">{error || unreachable}</p>{/if}
 	{#if mode === 'login'}
-		<p class="muted small foot">Forgot the password? In the game, “Forgot password?” on the account screen sets a new one with your recovery code.</p>
+		<p class="muted small foot">{t('account.login.forgot')}</p>
 	{/if}
 </section>
 

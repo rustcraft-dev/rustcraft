@@ -6,43 +6,42 @@
 	import { onMount } from 'svelte';
 	import Seo from '@rustcraft/ui/Seo.svelte';
 	import { PLAY, REPO, SITE, STATUS, WIKI } from '@rustcraft/ui/links.ts';
-	import { fetchStatus, count, type Status } from '@rustcraft/ui/status.ts';
+	import { fetchStatus, type Status } from '@rustcraft/ui/status.ts';
 	import { colourOf, guideOf } from '#lib/network.ts';
+	import { pieces } from '@rustcraft/ui/i18n/index.ts';
+	import { listed, localize, t, tn } from '@rustcraft/ui/i18n/page.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	const description =
-		'Survival, creation, the network: it all starts from the same world. Every block, creature and biome is detailed in the wiki.';
-	const listed = (words: string[]) =>
-		words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}` : (words[0] ?? '');
+	const description = $derived(t('site.game.description'));
 
 	// The questions people ask of the game, answered from the repository (README.md, docs/play/,
 	// LICENSE.txt); shown on the page, as search engines ask of a FAQ they read
 	const faq = $derived([
 		{
-			q: 'Is rustcraft free?',
-			a: 'Yes. The game, its updates and the official server cost nothing, and nothing in it is sold for money.'
+			q: t('site.game.q_free'),
+			a: t('site.game.a_free')
 		},
 		{
-			q: 'Can I play with my friends?',
-			a: 'Yes: open your solo world to them, play in a realm, join a server or run your own with one Docker command, or meet on the official server.'
+			q: t('site.game.q_friends'),
+			a: t('site.game.a_friends')
 		},
 		{
-			q: 'Which systems does it run on?',
-			a: `${listed(data.platforms)}, and in a web browser with WebGPU at play.rustcraft.dev, which plays on servers only.`
+			q: t('site.game.q_systems'),
+			a: t('site.game.a_systems', { platforms: listed(data.platforms) })
 		},
 		{
-			q: 'What is the official server?',
-			a: `The network of rustcraft: the lobby, Le Brasier, and ${data.games.length} mini-games reached by its portals. It asks for a rustcraft account, free and made in the game; playing alone needs none.`
+			q: t('site.game.q_official'),
+			a: t('site.game.a_official', { games: data.games.length })
 		},
 		{
-			q: 'Does it have mods?',
-			a: 'Yes. Mods are written in Rust and compiled to WebAssembly, and the server loads them while it runs. Blocks, items, recipes and creatures are data files, changed without compiling.'
+			q: t('site.game.q_mods'),
+			a: t('site.game.a_mods')
 		},
 		{
-			q: 'Is it open source?',
-			a: 'Yes. The code and the original assets are under the MIT licence, the textures drawn from Pixel Perfection under CC BY-SA 4.0. The source is on GitHub.'
+			q: t('site.game.q_open'),
+			a: t('site.game.a_open')
 		}
 	]);
 	const structured = $derived([
@@ -58,37 +57,37 @@
 			'@type': 'BreadcrumbList',
 			itemListElement: [
 				{ '@type': 'ListItem', position: 1, name: 'rustcraft', item: `${SITE}/` },
-				{ '@type': 'ListItem', position: 2, name: 'The game', item: `${SITE}/game/` }
+				{ '@type': 'ListItem', position: 2, name: t('site.game.heading'), item: `${SITE}${localize('/game/')}` }
 			]
 		}
 	]);
 
-	const ways = [
+	const ways = $derived([
 		{
 			picture: 'terrain',
-			title: 'Survival',
-			line: 'Gather, craft, and last the night.',
+			title: t('site.home.survival'),
+			line: t('site.home.survival_line'),
 			href: `${WIKI}/guides/first-day`
 		},
 		{
 			picture: 'village',
-			title: 'Creative',
-			line: 'Every block, and no danger.',
+			title: t('site.home.creative'),
+			line: t('site.home.creative_line'),
 			href: `${WIKI}/items/`
 		},
 		{
 			picture: 'multiplayer',
-			title: 'Official network',
-			line: 'The lobby and its games, with an account.',
+			title: t('site.home.network'),
+			line: t('site.home.network_line'),
 			href: '#games'
 		},
 		{
 			picture: 'abyss',
-			title: 'With your friends',
-			line: 'Open your world, or a realm.',
+			title: t('site.home.friends'),
+			line: t('site.home.friends_line'),
 			href: `${WIKI}/server/`
 		}
-	];
+	]);
 
 	// The official network, live: read each minute while the page is shown
 	let status = $state<Status | null>(null);
@@ -117,25 +116,25 @@
 </script>
 
 <Seo
-	title="rustcraft: survival, the Abyss, space and {data.games.length} mini-games"
-	description="rustcraft, a free voxel sandbox: survival and creative in generated worlds, the Abyss, space, and {data.games.length} mini-games on the official server, alone or with friends. Every block, creature and biome is in the wiki."
+	title={t('site.game.title', { games: data.games.length })}
+	description={t('site.game.seo_description', { games: data.games.length })}
 	image="/game/shots/multiplayer.jpg"
 	imageWidth={1920}
 	imageHeight={1080}
-	imageAlt="Players on the official server of rustcraft"
+	imageAlt={t('site.game.image_alt')}
 	jsonLd={structured}
 />
 
 <main>
 	<header class="intro">
-		<h1>The game</h1>
+		<h1>{t('site.game.heading')}</h1>
 		<p class="lead">{description}</p>
 	</header>
 
-	<section class="wsec first" aria-label="Four ways to play">
+	<section class="wsec first" aria-label={t('site.home.ways')}>
 		<div class="g4">
 			{#each ways as way (way.title)}
-				<a class="card" href={way.href}>
+				<a class="card" href={localize(way.href)}>
 					<div class="im" style:background-image="url(/game/shots/{way.picture}.jpg)"></div>
 					<div class="ct"><b>{way.title}</b><p>{way.line}</p></div>
 				</a>
@@ -145,14 +144,14 @@
 
 	<section id="games" class="wsec" aria-labelledby="games-title">
 		<div class="head">
-			<h2 id="games-title">The games of the official network</h2>
+			<h2 id="games-title">{t('site.game.games')}</h2>
 			{#if status}
-				<a class="spill" href="{STATUS}/">{count(status.network.games, 'game', 'games')} under way</a>
+				<a class="spill" href={localize(`${STATUS}/`)}>{tn('site.game.under_way', status.network.games)}</a>
 			{/if}
 		</div>
 		<div class="games">
 			{#each data.games as game, i (game.id)}
-				<a class="card game" href={guideOf(game.id) ?? `/game/${game.id}/`}>
+				<a class="card game" href={localize(guideOf(game.id) ?? `/game/${game.id}/`)}>
 					<span class="name">
 						<i style:background={colourOf(game.id, i)} aria-hidden="true"></i>
 						<b>{game.name}</b>
@@ -166,16 +165,14 @@
 
 	<section class="wsec alt detail">
 		<div>
-			<h2>The world in detail</h2>
-			<p>
-				{data.biomes.length} biomes and {creatures} creatures, with every item and recipe, in the wiki.
-			</p>
+			<h2>{t('site.game.detail')}</h2>
+			<p>{t('site.game.detail_line', { biomes: data.biomes.length, creatures })}</p>
 		</div>
-		<a class="btn" href={WIKI}>Open the wiki</a>
+		<a class="btn" href={localize(WIKI)}>{t('site.game.open_wiki')}</a>
 	</section>
 
 	<section class="wsec faq" aria-labelledby="faq-title">
-		<h2 id="faq-title">Questions</h2>
+		<h2 id="faq-title">{t('site.game.questions')}</h2>
 		<dl>
 			{#each faq as { q, a } (q)}
 				<div>
@@ -185,9 +182,12 @@
 			{/each}
 		</dl>
 		<p class="faint">
-			More in <a href="{WIKI}/">the wiki</a>, the
-			<a href="/download/">downloads</a>, <a href="{PLAY}/">the browser version</a> and
-			<a href={REPO}>the repository</a>.
+			{#each pieces(t('site.game.more')) as piece, i (i)}{#if 'text' in piece}{piece.text}{:else if piece.name === 'wiki'}<a
+						href={localize(`${WIKI}/`)}>{t('site.game.more_wiki')}</a
+					>{:else if piece.name === 'downloads'}<a href={localize('/download/')}
+						>{t('site.game.more_downloads')}</a
+					>{:else if piece.name === 'browser'}<a href="{PLAY}/">{t('site.game.more_browser')}</a
+					>{:else if piece.name === 'repo'}<a href={REPO}>{t('site.game.more_repo')}</a>{/if}{/each}
 		</p>
 	</section>
 </main>

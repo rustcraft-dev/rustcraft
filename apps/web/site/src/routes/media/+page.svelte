@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { localize, t } from '@rustcraft/ui/i18n/page.ts';
 	import PageHead from '@rustcraft/ui/PageHead.svelte';
 	import title from '@rustcraft/ui/assets/title.png';
 	import mark from '@rustcraft/ui/assets/mark.svg';
@@ -17,44 +18,42 @@
 </script>
 
 <PageHead
-	title="Press kit"
-	description="For an article, a video or a post: the game's pictures, its title and icon, its colours and fonts, and a short fact sheet."
+	title={t('site.media.title')}
+	description={t('site.media.description')}
 	image="/game/shots/abyss.jpg"
 	seo={{
-		title: 'rustcraft press kit: screenshots, logo and fact sheet',
+		title: t('site.media.seo_title'),
 		image: '/game/shots/abyss.jpg',
 		imageWidth: 1920,
 		imageHeight: 1080,
-		imageAlt: 'The Abyss of rustcraft'
+		imageAlt: t('site.media.seo_alt')
 	}}
 />
 
 <section class="band">
 	<div class="wrap facts-wrap">
 		<div>
-			<p class="kicker">Fact sheet</p>
+			<p class="kicker">{t('site.media.facts')}</p>
 			<h2>rustcraft</h2>
 			<p class="lead">
-				An open-source sandbox of blocks, with survival in generated worlds, the Abyss to go down
-				into, space above the clouds, and the mini-games of an official network.
+				{t('site.media.pitch')}
 			</p>
 		</div>
 		<dl class="sheet">
-			<div><dt>Genre</dt><dd>Sandbox, survival, multiplayer mini-games</dd></div>
-			<div><dt>Written in</dt><dd>Rust, with the Bevy engine</dd></div>
-			<div><dt>Platforms</dt><dd>Windows, Linux, macOS, Android, iPhone and iPad (an app you sign yourself), web browsers with WebGPU</dd></div>
-			<div><dt>Mods</dt><dd>Rust compiled to WebAssembly, loaded while the server runs</dd></div>
+			<div><dt>{t('site.media.genre')}</dt><dd>{t('site.media.genre_value')}</dd></div>
+			<div><dt>{t('site.media.written')}</dt><dd>{t('site.media.written_value')}</dd></div>
+			<div><dt>{t('site.media.platforms')}</dt><dd>{t('site.media.platforms_value')}</dd></div>
+			<div><dt>{t('site.media.mods')}</dt><dd>{t('site.media.mods_value')}</dd></div>
 			<div>
-				<dt>Licence</dt>
+				<dt>{t('site.media.licence')}</dt>
 				<dd>
-					MIT for the code and the original assets; textures derived from Pixel Perfection under CC
-					BY-SA 4.0; fonts in the public domain (<a href="{REPO}/blob/main/LICENSE.txt">LICENSE.txt</a>)
+					{t('site.media.licence_value')} (<a href="{REPO}/blob/main/LICENSE.txt">LICENSE.txt</a>)
 				</dd>
 			</div>
 			<div>
-				<dt>Links</dt>
+				<dt>{t('site.media.links')}</dt>
 				<dd>
-					<a href={SITE}>rustcraft.dev</a> · <a href={WIKI}>Wiki</a> · <a href={REPO}>GitHub</a> ·
+					<a href={localize(SITE)}>rustcraft.dev</a> · <a href={localize(WIKI)}>Wiki</a> · <a href={REPO}>GitHub</a> ·
 					<a href={DISCORD}>Discord</a>
 				</dd>
 			</div>
@@ -64,19 +63,18 @@
 
 <section class="band alt" id="brand">
 	<div class="wrap">
-		<h2>Title and icon</h2>
+		<h2>{t('site.media.brand')}</h2>
 		<div class="logos">
 			<figure class="slot logo">
-				<img class="pixel" src={title} alt="The rustcraft title" width="570" height="93" />
+				<img class="pixel" src={title} alt={t('site.media.title_alt')} width="570" height="93" />
 				<figcaption>
-					The title, as the game draws it. 190 × 31 pixels: scale it by whole numbers, without
-					smoothing. <a href={title} download="rustcraft-title.png">PNG</a>
+					{t('site.media.title_caption')} <a href={title} download="rustcraft-title.png">PNG</a>
 				</figcaption>
 			</figure>
 			<figure class="slot logo">
-				<img src={mark} alt="The rustcraft mark" width="120" height="120" />
+				<img src={mark} alt={t('site.media.mark_alt')} width="120" height="120" />
 				<figcaption>
-					The icon: a brazier block, the game's mark. <a href={mark} download="rustcraft-mark.svg">SVG</a>
+					{t('site.media.mark_caption')} <a href={mark} download="rustcraft-mark.svg">SVG</a>
 				</figcaption>
 			</figure>
 		</div>
@@ -85,17 +83,17 @@
 
 <section class="band" id="screenshots">
 	<div class="wrap">
-		<h2>Screenshots</h2>
+		<h2>{t('site.media.screenshots')}</h2>
 		<ul class="shots">
 			<li>
-				<a href="/og.jpg"><img src="/og.jpg" alt="An autumn forest, a lake and a snowy mountain" width="1200" height="630" loading="lazy" /></a>
-				<span>Link preview · 1200 × 630 · JPEG</span>
+				<a href="/og.jpg"><img src="/og.jpg" alt={t('site.media.shot_alt')} width="1200" height="630" loading="lazy" /></a>
+				<span>{t('site.media.preview')}</span>
 			</li>
 			<li>
 				<a href="/images/world.webp"
-					><img src="/images/world.webp" alt="An autumn forest, a lake and a snowy mountain" width="1600" height="621" loading="lazy" /></a
+					><img src="/images/world.webp" alt={t('site.media.shot_alt')} width="1600" height="621" loading="lazy" /></a
 				>
-				<span>The world · 1600 × 621 · WebP</span>
+				<span>{t('site.media.world')}</span>
 			</li>
 			{#each data.shots as shot (shot)}
 				<li>
@@ -105,14 +103,13 @@
 			{/each}
 		</ul>
 
-		<h2 class="sub">Panoramas of the main menu</h2>
+		<h2 class="sub">{t('site.media.panoramas')}</h2>
 		<p class="note">
-			The six sides of a cube, 512 × 512 each, as the menu turns around them: north, east, south and
-			west side by side make a strip.
+			{t('site.media.panoramas_note')}
 		</p>
 		{#each ['lobby', 'abyss'] as place (place)}
 			<div class="panorama">
-				<h3>{place === 'lobby' ? 'Le Brasier, the lobby of the network' : 'The Abyss'}</h3>
+				<h3>{place === 'lobby' ? t('site.media.lobby') : t('site.media.abyss')}</h3>
 				<ul>
 					{#each SIDES as side (side)}
 						<li>
@@ -130,9 +127,9 @@
 
 <section class="band alt">
 	<div class="wrap">
-		<p class="kicker">Creatures</p>
-		<h2>Portraits</h2>
-		<p class="note">Rendered from the game's models, 256 × 256, transparent PNG.</p>
+		<p class="kicker">{t('site.media.creatures')}</p>
+		<h2>{t('site.media.portraits')}</h2>
+		<p class="note">{t('site.media.portraits_note')}</p>
 		<ul class="portraits">
 			{#each data.portraits as id (id)}
 				<li>
@@ -148,10 +145,9 @@
 
 <section class="band" id="colours">
 	<div class="wrap">
-		<h2>Colours: Braise</h2>
+		<h2>{t('site.media.colours')}</h2>
 		<p class="note">
-			The palette of the game, the launcher and the sites: warm browns, one ember orange for the
-			action of a screen, cyan for the focus and the links.
+			{t('site.media.colours_note')}
 		</p>
 		<ul class="colours">
 			{#each main as c (c.name)}
@@ -168,11 +164,11 @@
 
 <section class="band alt" id="fonts">
 	<div class="wrap">
-		<h2>Fonts</h2>
+		<h2>{t('site.media.fonts')}</h2>
 		<div class="fonts">
 			<div class="panel">
 				<p class="sample display">rustcraft regular</p>
-				<p class="note">The game's pixel font, for every text.</p>
+				<p class="note">{t('site.media.font_note')}</p>
 			</div>
 		</div>
 	</div>

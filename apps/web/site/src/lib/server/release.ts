@@ -1,3 +1,4 @@
+import { DEFAULT_LANG, tagOf, type Lang } from '@rustcraft/ui/i18n/langs.ts';
 // The newest version of the game, read from its release notes (`docs/releases/<version>.md`,
 // written by `cargo xtask release`) when the site is built.
 
@@ -44,10 +45,10 @@ const versions = Object.entries(files)
 
 export const latest: Release | null = versions[0] ? parse(versions[0].version, versions[0].text) : null;
 
-/** `12 December 2026`. */
-export function longDate(date: string): string {
+/** `12 December 2026`, or the same date in `lang`. */
+export function longDate(date: string, lang: Lang = DEFAULT_LANG): string {
 	if (!date) return '';
-	return new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', {
+	return new Date(`${date}T12:00:00Z`).toLocaleDateString(lang === DEFAULT_LANG ? 'en-GB' : tagOf(lang), {
 		day: 'numeric',
 		month: 'long',
 		year: 'numeric',

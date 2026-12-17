@@ -6,32 +6,33 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { ISSUES, WIKI } from './links.ts';
+	import { around } from './i18n/index.ts';
+	import { localize, t } from './i18n/page.ts';
 
 	let { origin = '', home = '/' }: { origin?: string; home?: string } = $props();
 
 	const missing = $derived(page.status === 404);
+	const lost = $derived(around(t('ui.error.lost'), 'link'));
 </script>
 
 <svelte:head>
-	<title>{missing ? 'Page not found' : 'Error'} – rustcraft</title>
+	<title>{missing ? t('ui.error.not_found_title') : t('ui.error.title')} – rustcraft</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
 <section class="lost">
 	<div class="copy">
-		<h1>{missing ? 'Nothing here' : 'Something broke'}</h1>
+		<h1>{missing ? t('ui.error.nothing') : t('ui.error.broke')}</h1>
 		<p>
 			{#if missing}
-				This page does not exist, or not any more. If a link led you here, <a href={ISSUES}
-					>tell us</a
-				>.
+				{lost[0]}<a href={ISSUES}>{t('ui.error.tell_us')}</a>{lost[1]}
 			{:else}
-				{page.error?.message ?? 'The page could not be shown.'}
+				{page.error?.message ?? t('ui.error.not_shown')}
 			{/if}
 		</p>
 		<div class="row">
-			<a class="btn primary" href={home}>Home</a>
-			<a class="btn" href="{WIKI}/">Wiki</a>
+			<a class="btn primary" href={localize(home)}>{t('ui.error.home')}</a>
+			<a class="btn" href={localize(`${WIKI}/`)}>{t('ui.nav.wiki')}</a>
 		</div>
 	</div>
 	<div class="picture" style:background-image="url({origin}/game/shots/abyss.jpg)"></div>

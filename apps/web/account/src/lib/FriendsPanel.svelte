@@ -5,6 +5,7 @@
 	Joining and inviting stay in the game.
 -->
 <script lang="ts">
+	import { t } from '@rustcraft/ui/i18n/page.ts';
 	import {
 		acceptFriend,
 		ago,
@@ -61,7 +62,7 @@
 		const wanted = name.trim();
 		if (!wanted || sending) return;
 		if (wanted.toLowerCase() === self.toLowerCase()) {
-			say('That is you', true);
+			say(t('account.f.you'), true);
 			return;
 		}
 		sending = true;
@@ -71,8 +72,8 @@
 			name = '';
 			say(
 				sent.outcome === 'friends'
-					? `You and ${sent.player.name} are friends now`
-					: `Request sent to ${sent.player.name}`
+					? t('account.f.now_friends', { name: sent.player.name })
+					: t('account.f.sent', { name: sent.player.name })
 			);
 			await reload();
 		} catch (e) {
@@ -99,19 +100,13 @@
 	}
 
 	function remove(friend: Friend) {
-		if (!confirm(`Remove ${friend.name} from your friends?\n\nYou can send them a request again later.`))
-			return;
-		act(friend.account, () => removeFriend(friend.account), `${friend.name} is no longer your friend`);
+		if (!confirm(t('account.f.confirm_remove', { name: friend.name }))) return;
+		act(friend.account, () => removeFriend(friend.account), t('account.f.no_longer', { name: friend.name }));
 	}
 
 	function block(account: string, who: string) {
-		if (
-			!confirm(
-				`Block ${who}?\n\nThey will no longer be your friend, and cannot send you requests or invites.`
-			)
-		)
-			return;
-		act(account, () => blockPlayer(account), `${who} is blocked`);
+		if (!confirm(t('account.f.confirm_block', { name: who }))) return;
+		act(account, () => blockPlayer(account), t('account.f.blocked_done', { name: who }));
 	}
 
 	function toggle(account: string) {
@@ -121,32 +116,32 @@
 
 <section class="panel friends" aria-labelledby="friends-title">
 	<header class="head">
-		<h2 class="section-title" id="friends-title">Friends</h2>
-		{#if view}<span class="muted small">{online.length} online</span>{/if}
+		<h2 class="section-title" id="friends-title">{t('account.friends')}</h2>
+		{#if view}<span class="muted small">{t('account.f.online', { n: online.length })}</span>{/if}
 	</header>
 
 	<form class="add" onsubmit={add}>
-		<label class="visually-hidden" for="add-friend">Add a friend</label>
+		<label class="visually-hidden" for="add-friend">{t('account.f.add')}</label>
 		<input
 			id="add-friend"
 			class="field"
 			bind:value={name}
-			placeholder="Add a friend by username"
+			placeholder={t('account.f.add_placeholder')}
 			autocomplete="off"
 			autocapitalize="none"
 			spellcheck="false"
 			maxlength="32"
 		/>
 		<button class="btn" type="submit" disabled={sending || !name.trim()}>
-			{sending ? 'Sending…' : 'Add'}
+			{sending ? t('account.f.sending') : t('account.f.add_button')}
 		</button>
 	</form>
 	<p class="message small" class:error={message?.error} class:ok={message && !message.error} aria-live="polite">
 		{message?.text ?? ''}
 	</p>
 
-	<div class="tabs" role="tablist" aria-label="Friends">
-		{#each [['friends', view ? `Friends (${view.friends.length})` : 'Friends'], ['requests', requests ? `Requests (${requests})` : 'Requests'], ['blocked', 'Blocked']] as [key, label] (key)}
+	<div class="tabs" role="tablist" aria-label={t('account.friends')}>
+		{#each [['friends', view ? t('account.f.tab_friends', { n: view.friends.length }) : t('account.friends')], ['requests', requests ? t('account.f.tab_requests', { n: requests }) : t('account.f.requests')], ['blocked', t('account.f.blocked')]] as [key, label] (key)}
 			<button
 				type="button"
 				role="tab"
@@ -165,16 +160,16 @@
 	<div class="list slot-list" role="tabpanel" id="list-{tab}" aria-labelledby="tab-{tab}">
 		{#if !view}
 			<p class="empty" class:error={failed}>
-				{failed ? `Cannot list your friends: ${failed}` : 'Loading your friends…'}
+				{failed ? t('account.f.cannot_list', { why: failed }) : t('account.f.loading')}
 			</p>
 		{:else if tab === 'friends'}
 			{#if view.friends.length === 0}
 				<div class="empty">
-					<strong>No friends yet</strong>
-					<p class="muted">Add a friend by their username above: once they accept, you can join each other in the game.</p>
+					<strong>{t('account.f.none')}</strong>
+					<p class="muted">{t('account.f.none_text')}</p>
 				</div>
 			{:else}
-				{#each [['Online', online], ['Offline', offline]] as const as [group, members] (group)}
+				{#each [[t('account.f.group_online'), online], [t('account.f.group_offline'), offline]] as const as [group, members] (group)}
 					{#if members.length}
 						<h3 class="group">{group}</h3>
 						<ul>
@@ -201,8 +196,8 @@
 										<div class="actions">
 											<span class="muted small">{friendsFor(friend.friends_for_secs)}</span>
 											<span class="buttons">
-												<button class="btn small" type="button" disabled={acting === friend.account} onclick={() => remove(friend)}>Remove</button>
-												<button class="btn small danger" type="button" disabled={acting === friend.account} onclick={() => block(friend.account, friend.name)}>Block</button>
+												<button class="btn small" type="button" disabled={acting === friend.account} onclick={() => remove(friend)}>{t('account.f.remove')}</button>
+												<button class="btn small danger" type="button" disabled={acting === friend.account} onclick={() => block(friend.account, friend.name)}>{t('account.f.block')}</button>
 											</span>
 										</div>
 									{/if}
@@ -215,12 +210,12 @@
 		{:else if tab === 'requests'}
 			{#if requests === 0}
 				<div class="empty">
-					<strong>No requests</strong>
-					<p class="muted">Friend requests show here.</p>
+					<strong>{t('account.f.no_requests')}</strong>
+					<p class="muted">{t('account.f.no_requests_text')}</p>
 				</div>
 			{:else}
 				{#if view.incoming.length}
-					<h3 class="group">Received</h3>
+					<h3 class="group">{t('account.f.received')}</h3>
 					<ul>
 						{#each view.incoming as request (request.player.account)}
 							{@const player = request.player}
@@ -229,20 +224,20 @@
 									<span class="dot online" aria-hidden="true"></span>
 									<span class="names">
 										<span class="name">{player.name}</span>
-										<span class="line muted">Wants to be your friend · {ago(request.sent_secs)}</span>
+										<span class="line muted">{t('account.f.wants', { ago: ago(request.sent_secs) })}</span>
 									</span>
 								</div>
 								<span class="buttons inline">
-									<button class="btn small primary" type="button" disabled={acting === player.account} onclick={() => act(player.account, () => acceptFriend(player.account), `You and ${player.name} are friends now`)}>Accept</button>
-									<button class="btn small" type="button" disabled={acting === player.account} onclick={() => act(player.account, () => dropFriendRequest(player.account), `Request of ${player.name} declined`)}>Decline</button>
-									<button class="btn small danger" type="button" disabled={acting === player.account} onclick={() => block(player.account, player.name)}>Block</button>
+									<button class="btn small primary" type="button" disabled={acting === player.account} onclick={() => act(player.account, () => acceptFriend(player.account), t('account.f.now_friends', { name: player.name }))}>{t('account.f.accept')}</button>
+									<button class="btn small" type="button" disabled={acting === player.account} onclick={() => act(player.account, () => dropFriendRequest(player.account), t('account.f.declined', { name: player.name }))}>{t('account.f.decline')}</button>
+									<button class="btn small danger" type="button" disabled={acting === player.account} onclick={() => block(player.account, player.name)}>{t('account.f.block')}</button>
 								</span>
 							</li>
 						{/each}
 					</ul>
 				{/if}
 				{#if view.outgoing.length}
-					<h3 class="group">Sent</h3>
+					<h3 class="group">{t('account.f.sent_group')}</h3>
 					<ul>
 						{#each view.outgoing as request (request.player.account)}
 							{@const player = request.player}
@@ -251,11 +246,11 @@
 									<span class="dot" aria-hidden="true"></span>
 									<span class="names">
 										<span class="name">{player.name}</span>
-										<span class="line muted">Request sent {ago(request.sent_secs)}</span>
+										<span class="line muted">{t('account.f.request_sent', { ago: ago(request.sent_secs) })}</span>
 									</span>
 								</div>
 								<span class="buttons inline">
-									<button class="btn small" type="button" disabled={acting === player.account} onclick={() => act(player.account, () => dropFriendRequest(player.account), `Request to ${player.name} cancelled`)}>Cancel</button>
+									<button class="btn small" type="button" disabled={acting === player.account} onclick={() => act(player.account, () => dropFriendRequest(player.account), t('account.f.cancelled', { name: player.name }))}>{t('account.f.cancel')}</button>
 								</span>
 							</li>
 						{/each}
@@ -264,8 +259,8 @@
 			{/if}
 		{:else if view.blocked.length === 0}
 			<div class="empty">
-				<strong>Nobody is blocked</strong>
-				<p class="muted">A player you block can no longer send you requests or invites.</p>
+				<strong>{t('account.f.nobody')}</strong>
+				<p class="muted">{t('account.f.nobody_text')}</p>
 			</div>
 		{:else}
 			<ul>
@@ -275,18 +270,18 @@
 							<span class="dot" aria-hidden="true"></span>
 							<span class="names">
 								<span class="name">{player.name}</span>
-								<span class="line muted">Blocked</span>
+								<span class="line muted">{t('account.f.blocked_one')}</span>
 							</span>
 						</div>
 						<span class="buttons inline">
-							<button class="btn small" type="button" disabled={acting === player.account} onclick={() => act(player.account, () => unblockPlayer(player.account), `${player.name} is no longer blocked`)}>Unblock</button>
+							<button class="btn small" type="button" disabled={acting === player.account} onclick={() => act(player.account, () => unblockPlayer(player.account), t('account.f.unblocked', { name: player.name }))}>{t('account.f.unblock')}</button>
 						</span>
 					</li>
 				{/each}
 			</ul>
 		{/if}
 	</div>
-	<p class="foot muted small">Join your friends and invite them from the game.</p>
+	<p class="foot muted small">{t('account.f.foot')}</p>
 </section>
 
 <style>

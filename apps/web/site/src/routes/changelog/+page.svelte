@@ -4,6 +4,8 @@
 	versions, a filter of the areas and kinds; each version has its anchor, #0.27.
 -->
 <script lang="ts">
+	import { lang, t, tn } from '@rustcraft/ui/i18n/page.ts';
+	import { isKey } from '@rustcraft/ui/i18n/index.ts';
 	import { onMount } from 'svelte';
 	import { longDate } from '#lib/dates.ts';
 	import Seo from '@rustcraft/ui/Seo.svelte';
@@ -13,7 +15,12 @@
 
 	let { data }: PageProps = $props();
 
-	const shortDate = (date: string) => longDate(date, true);
+	const shortDate = (date: string) => longDate(date, true, lang());
+	// The name of a kind of change (`New`, `Fixes`...) in the language of the page
+	const kindName = (title: string) => {
+		const key = `site.changelog.kinds.${title.toLowerCase()}`;
+		return isKey(key) ? t(key) : title;
+	};
 
 	let area = $state('all');
 	let kind = $state('all');
@@ -69,7 +76,7 @@
 	{@const visible = section.areas.filter((a) => shows(section.title, a.title))}
 	<section class="kind" hidden={visible.length === 0} id={section.id}>
 		<h3>
-			<span class="k k-{section.slug}">{section.title}</span>
+			<span class="k k-{section.slug}">{kindName(section.title)}</span>
 			<span class="count">{section.count}</span>
 		</h3>
 		{#each section.areas as a (a.id)}
@@ -86,20 +93,20 @@
 {/snippet}
 
 <svelte:head>
-	<link rel="alternate" type="application/atom+xml" title="rustcraft release notes" href="/changelog.xml" />
+	<link rel="alternate" type="application/atom+xml" title={t('site.changelog.feed_title')} href="/changelog.xml" />
 </svelte:head>
 <Seo
-	title="rustcraft changelog: every version and nightly"
-	description="What each version of rustcraft adds, changes and fixes, the newest first, and what the next one brings in the nightly."
+	title={t('site.changelog.seo_title')}
+	description={t('site.changelog.description')}
 	image="/og/changelog.png"
-	imageAlt="The release notes of rustcraft"
+	imageAlt={t('site.changelog.image_alt')}
 />
 
 <div class="page">
-	<h1 class="visually-hidden">Release notes</h1>
+	<h1 class="visually-hidden">{t('site.common.release_notes')}</h1>
 	<div class="layout">
-		<nav class="versions" aria-label="Versions">
-			<h2 class="sl">Versions</h2>
+		<nav class="versions" aria-label={t('site.changelog.versions')}>
+			<h2 class="sl">{t('site.changelog.versions')}</h2>
 			<ol>
 				{#each all as release (release.version)}
 					{@const id = release.version === 'next' ? 'next' : release.version}
@@ -110,11 +117,11 @@
 							class:current={active === id}
 							class:empty={filtering && matches(release) === 0}
 						>
-							<span class="v">{release.version === 'next' ? 'Next' : release.version}</span>
+							<span class="v">{release.version === 'next' ? t('site.changelog.next') : release.version}</span>
 							{#if release.version === 'next'}
-								<span class="pill mode">Nightly</span>
+								<span class="pill mode">{t('site.changelog.nightly')}</span>
 							{:else if data.releases[0]?.version === release.version}
-								<span class="pill ok">Stable</span>
+								<span class="pill ok">{t('site.common.stable')}</span>
 							{:else}
 								<span class="d">{shortDate(release.date)}</span>
 							{/if}
@@ -123,29 +130,29 @@
 				{/each}
 			</ol>
 			<div class="feeds">
-				<a href="/changelog.xml">Atom feed ↗</a>
-				<a href="{REPO}/releases">Releases on GitHub ↗</a>
+				<a href="/changelog.xml">{t('site.changelog.atom')}</a>
+				<a href="{REPO}/releases">{t('site.changelog.github')}</a>
 			</div>
 		</nav>
 
 		<div class="notes-col">
-			<form class="filters" onsubmit={(e) => e.preventDefault()} aria-label="Filter the notes">
+			<form class="filters" onsubmit={(e) => e.preventDefault()} aria-label={t('site.changelog.filter')}>
 				<label>
-					<span>Area</span>
+					<span>{t('site.changelog.area')}</span>
 					<select class="field" bind:value={area}>
-						<option value="all">All areas</option>
+						<option value="all">{t('site.changelog.all_areas')}</option>
 						{#each areas as [title, count] (title)}
 							<option value={title}>{title} ({count})</option>
 						{/each}
 					</select>
 				</label>
-				<div class="kinds" role="group" aria-label="Kind">
+				<div class="kinds" role="group" aria-label={t('site.changelog.kind')}>
 					<button type="button" class="btn sm" aria-pressed={kind === 'all'} onclick={() => (kind = 'all')}
-						>All</button
+						>{t('site.changelog.all')}</button
 					>
 					{#each kinds as k (k)}
 						<button type="button" class="btn sm" aria-pressed={kind === k} onclick={() => (kind = k)}
-							>{k}</button
+							>{kindName(k)}</button
 						>
 					{/each}
 				</div>
@@ -156,12 +163,12 @@
 						onclick={() => {
 							area = 'all';
 							kind = 'all';
-						}}>Clear</button
+						}}>{t('site.changelog.clear')}</button
 					>
 				{/if}
 			</form>
 			{#if filtering && area !== 'all'}
-				<p class="hint">Versions before 0.27 list their changes without areas and are hidden while an area is chosen.</p>
+				<p class="hint">{t('site.changelog.hint')}</p>
 			{/if}
 
 			{#each all as release (release.version)}
@@ -172,32 +179,30 @@
 					<header>
 						<div class="title">
 							<h2>
-								{#if next}Next version{:else}<a href="#{id}">{release.version}</a>{/if}
+								{#if next}{t('site.changelog.next_version')}{:else}<a href="#{id}">{release.version}</a>{/if}
 							</h2>
 							{#if next}
-								<span class="pill mode">In development</span>
+								<span class="pill mode">{t('site.changelog.in_dev')}</span>
 							{:else if data.releases[0]?.version === release.version}
-								<span class="pill ok">Stable</span>
+								<span class="pill ok">{t('site.common.stable')}</span>
 							{/if}
 						</div>
 						<p class="meta">
 							{#if next}
-								Merged on main, not released yet: {release.count}
-								{release.count === 1 ? 'change' : 'changes'}.
-								{#if release.protocolChanged}It changes the network protocol.{/if}
+								{tn('site.changelog.pending', release.count)}
+								{#if release.protocolChanged}{t('site.changelog.protocol_changed')}{/if}
 							{:else}
-								{#if release.date}<time datetime={release.date}>{longDate(release.date)}</time>{/if}
+								{#if release.date}<time datetime={release.date}>{longDate(release.date, false, lang())}</time>{/if}
 								{#if release.protocol !== null}
-									<span class="sep">·</span> Protocol {release.protocol}
-									{#if release.protocolChanged}<span class="pill warn">Changed</span>{/if}
+									<span class="sep">·</span> {t('status.protocol', { id: release.protocol })}
+									{#if release.protocolChanged}<span class="pill warn">{t('site.changelog.changed')}</span>{/if}
 								{/if}
 								<span class="sep">·</span>
-								{filtering ? `${shown} of ${release.count}` : release.count}
-								{release.count === 1 ? 'entry' : 'entries'}
+								{filtering ? tn('site.changelog.shown', release.count, { shown }) : tn('site.changelog.entries', release.count)}
 							{/if}
 						</p>
 						{#if release.protocolChanged && !next}
-							<p class="warn">Games and servers of an earlier version cannot join this one.</p>
+							<p class="warn">{t('site.changelog.warn')}</p>
 						{/if}
 						{#if release.summary}
 							<!-- eslint-disable-next-line svelte/no-at-html-tags: our release notes, rendered at build -->
@@ -207,7 +212,7 @@
 
 					{#if next}
 						<details class="pending" open={filtering || undefined}>
-							<summary>Show the {release.count} changes</summary>
+							<summary>{t('site.changelog.show', { n: release.count })}</summary>
 							{@render sections(release)}
 						</details>
 					{:else}

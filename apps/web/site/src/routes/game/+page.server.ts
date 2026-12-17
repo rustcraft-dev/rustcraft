@@ -1,13 +1,15 @@
-import { games, lobby, playersOf } from '#lib/server/games.ts';
+import { games, inLangOf, lobby, playersOf } from '#lib/server/games.ts';
+import { langOfPath } from '@rustcraft/ui/i18n/index.ts';
 import { platformsOf, readDownloads } from '#lib/server/forge.ts';
 import { biomes, creatures } from '#lib/server/world.ts';
 
-export async function load({ fetch }) {
+export async function load({ fetch, url }) {
+	const lang = langOfPath('site', url.pathname);
 	return {
 		biomes,
 		creatures,
-		lobby,
-		games: games.map((g) => ({ ...g, players: playersOf(g) })),
+		lobby: lobby && inLangOf(lobby, lang),
+		games: games.map((g) => ({ ...inLangOf(g, lang), players: playersOf(g, lang) })),
 		platforms: platformsOf(await readDownloads(fetch))
 	};
 }

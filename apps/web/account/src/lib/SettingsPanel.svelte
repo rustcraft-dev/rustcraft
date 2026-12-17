@@ -1,5 +1,6 @@
 <!-- The friend settings, the game's (friends.settings.*): who may send requests, appearing offline. -->
 <script lang="ts">
+	import { t } from '@rustcraft/ui/i18n/page.ts';
 	import Switch from '#lib/Switch.svelte';
 	import { HubError, saveFriendSettings, type FriendSettings } from '#lib/account.ts';
 
@@ -23,9 +24,9 @@
 </script>
 
 <section class="panel settings" aria-labelledby="settings-title">
-	<h2 class="section-title" id="settings-title">Friend settings</h2>
+	<h2 class="section-title" id="settings-title">{t('account.settings.title')}</h2>
 	<ul>
-		{#each [['accept_requests', 'Accept friend requests'], ['appear_offline', 'Appear offline']] as const as [key, label] (key)}
+		{#each [['accept_requests', t('account.settings.accept')], ['appear_offline', t('account.settings.offline')]] as const as [key, label] (key)}
 			<li>
 				<span id="setting-{key}">{label}</span>
 				<Switch
@@ -38,7 +39,7 @@
 		{/each}
 	</ul>
 	<p class="muted small note">
-		Appearing offline, you can still join your friends, but they cannot join you.
+		{t('account.settings.note')}
 	</p>
 	{#if error}<p class="error small" role="alert">{error}</p>{/if}
 </section>

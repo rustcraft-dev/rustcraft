@@ -1,7 +1,8 @@
 // Run at the end of the build of the site and of the wiki (their `build`, README.md): reads every
 // page the build wrote, fails when one lacks a <title>, a description, a canonical address that is
-// its own, the picture of its preview, or has structured data that is not JSON; then writes the
-// sitemap of the pages, with their pictures.
+// its own, the picture of its preview, or has structured data that is not JSON; when its language
+// (`<html lang>`) is not that of its own alternate, or an alternate in another language is not in
+// the build; then writes the sitemap of the pages, with their pictures and their languages.
 //
 //   bun ../ui/og/check.ts build          the site: build/sitemap-site.xml, and build/sitemap.xml
 //                                        the index of it and of the wiki's
@@ -12,6 +13,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { SITE } from '../links.ts';
+import { DEFAULT_LANG, langsOf, tagOf } from '../i18n/index.ts';
 
 const [dir = 'build', base = ''] = process.argv.slice(2);
 
@@ -51,9 +53,13 @@ function head(html: string, element: 'meta' | 'link', key: string, value: string
 	return null;
 }
 
-type Entry = { loc: string; images: string[] };
+type Alternate = { lang: string; href: string };
+type Entry = { loc: string; images: string[]; alternates: Alternate[] };
 const entries: Entry[] = [];
 const problems: string[] = [];
+// Every address the build serves, and the alternates that must be among them
+const served = new Set<string>();
+const wanted: { name: string; href: string }[] = [];
 
 for (const file of pages(dir)) {
 	const html = readFileSync(file, 'utf8');
@@ -63,6 +69,7 @@ for (const file of pages(dir)) {
 	if (/<meta http-equiv="refresh"/.test(html)) continue;
 	if (/noindex/.test(head(html, 'meta', 'name', 'robots', 'content') ?? '')) continue;
 	const problem = (what: string) => problems.push(`${name}: ${what}`);
+	served.add(addressOf(file));
 
 	const title = decode(html.match(/<title>([^<]*)<\/title>/)?.[1] ?? '').trim();
 	if (!title) problem('no <title>');
@@ -98,8 +105,25 @@ for (const file of pages(dir)) {
 		images.add(/^https?:/.test(src) ? src : `${SITE}${src.startsWith('/') ? '' : '/'}${src}`);
 		if (images.size >= 6) break;
 	}
-	entries.push({ loc: canonical ?? address, images: [...images] });
+	// Its languages: the alternates its head lists, among which its own address in its language
+	const alternates: Alternate[] = [];
+	for (const tag of html.match(/<link\s[^>]*>/g) ?? [])
+		if (attr(tag, 'rel') === 'alternate' && attr(tag, 'hreflang'))
+			alternates.push({ lang: attr(tag, 'hreflang')!, href: attr(tag, 'href') ?? '' });
+	const language = html.match(/<html[^>]*\slang="([^"]*)"/)?.[1];
+	if (!language) problem('no <html lang>');
+	if (alternates.length) {
+		const own = alternates.find((a) => a.lang === language);
+		if (!own) problem(`its language ${language} is not among its alternates`);
+		else if (own.href !== address) problem(`its alternate in ${language} is ${own.href}, it is served at ${address}`);
+		if (!alternates.some((a) => a.lang === 'x-default')) problem('alternates without x-default');
+		for (const a of alternates) if (a.href.startsWith(`${SITE}${base}/`)) wanted.push({ name, href: a.href });
+	}
+	entries.push({ loc: canonical ?? address, images: [...images], alternates: alternates.filter((a) => a.lang !== 'x-default') });
 }
+
+// An alternate of the site's own that the build did not write is a dead link for search engines
+for (const { name, href } of wanted) if (!served.has(href)) problems.push(`${name}: its alternate ${href} is not in the build`);
 
 if (problems.length) {
 	console.error(`${problems.length} problems in the pages of ${dir}:\n  ${problems.join('\n  ')}`);
@@ -109,11 +133,11 @@ if (problems.length) {
 entries.sort((a, b) => a.loc.localeCompare(b.loc));
 const urlset = (list: Entry[]) =>
 	`<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">
 ${list
 	.map(
 		(e) =>
-			`<url><loc>${escape(e.loc)}</loc>${e.images.map((i) => `<image:image><image:loc>${escape(i)}</image:loc></image:image>`).join('')}</url>`
+			`<url><loc>${escape(e.loc)}</loc>${e.alternates.map((a) => `<xhtml:link rel="alternate" hreflang="${escape(a.lang)}" href="${escape(a.href)}"/>`).join('')}${e.images.map((i) => `<image:image><image:loc>${escape(i)}</image:loc></image:image>`).join('')}</url>`
 	)
 	.join('\n')}
 </urlset>
@@ -123,8 +147,12 @@ if (base) {
 	writeFileSync(join(dir, 'sitemap.xml'), urlset(entries));
 	console.log(`${entries.length} pages checked; ${dir}/sitemap.xml written`);
 } else {
-	// The state of the network is an app of its own, built apart, with one page
-	entries.push({ loc: `${SITE}/status/`, images: [] });
+	// The state of the network is an app of its own, built apart, with one page in each of its languages
+	const status = langsOf('status').map((lang) => ({
+		lang: tagOf(lang),
+		href: `${SITE}/status/${lang === DEFAULT_LANG ? '' : `${lang}/`}`
+	}));
+	for (const { href } of status) entries.push({ loc: href, images: [], alternates: status.length > 1 ? status : [] });
 	writeFileSync(join(dir, 'sitemap-site.xml'), urlset(entries));
 	writeFileSync(
 		join(dir, 'sitemap.xml'),
@@ -135,5 +163,5 @@ if (base) {
 </sitemapindex>
 `
 	);
-	console.log(`${entries.length - 1} pages checked; ${dir}/sitemap.xml and sitemap-site.xml written`);
+	console.log(`${entries.length - status.length} pages checked; ${dir}/sitemap.xml and sitemap-site.xml written`);
 }

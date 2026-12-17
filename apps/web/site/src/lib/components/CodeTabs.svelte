@@ -6,6 +6,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Seo from '@rustcraft/ui/Seo.svelte';
+	import { localize, t } from '@rustcraft/ui/i18n/page.ts';
 
 	let {
 		current,
@@ -23,18 +24,18 @@
 	} = $props();
 
 	const TABS = [
-		{ key: 'code', title: 'Codebase', href: '/codebase/' },
-		{ key: 'repo', title: 'Repository', href: '/repo/' }
+		{ key: 'code', title: 'site.code.tab_code', href: '/codebase/' },
+		{ key: 'repo', title: 'site.code.tab_repo', href: '/repo/' }
 	] as const;
 	// What search engines show of each: more than the tab's one word
 	const HEADS = {
-		code: { title: 'The rustcraft codebase in numbers – rustcraft', image: '/og/codebase.png', alt: 'The codebase of rustcraft' },
-		repo: { title: 'The rustcraft repository: checks, commits, issues – rustcraft', image: '/og/repo.png', alt: 'The repository of rustcraft' }
-	};
+		code: { title: 'site.code.head_code', image: '/og/codebase.png', alt: 'site.code.alt_code' },
+		repo: { title: 'site.code.head_repo', image: '/og/repo.png', alt: 'site.code.alt_repo' }
+	} as const;
 	const head = $derived(HEADS[current]);
 </script>
 
-<Seo title={head.title} {description} image={head.image} imageAlt={head.alt} />
+<Seo title={t(head.title)} {description} image={head.image} imageAlt={t(head.alt)} />
 
 <header class="code-head">
 	<div class="top">
@@ -45,9 +46,9 @@
 		{#if state}<div class="state">{@render state()}</div>{/if}
 	</div>
 	<div class="row">
-		<nav class="tabs" aria-label="The code">
+		<nav class="tabs" aria-label={t('site.code.tabs')}>
 			{#each TABS as tab (tab.key)}
-				<a href={tab.href} aria-current={current === tab.key ? 'page' : undefined}>{tab.title}</a>
+				<a href={localize(tab.href)} aria-current={current === tab.key ? 'page' : undefined}>{t(tab.title)}</a>
 			{/each}
 		</nav>
 		{#if children}{@render children()}{/if}

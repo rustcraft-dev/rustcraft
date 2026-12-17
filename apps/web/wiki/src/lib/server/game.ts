@@ -7,7 +7,11 @@ import raw from '#lib/data/game.json';
 import { plain, type Block as TextBlock, type Line } from '#lib/markup.ts';
 import type { Ref } from '#lib/refs.ts';
 
-export type Text = { en: string | null; fr: string | null };
+/** A text of the game in each language the export gives, by code: `en` and `fr` at least. */
+export type Text = { en: string | null; fr: string | null; [lang: string]: string | null | undefined };
+
+/** `text` in `lang`, or in English when the game has it in no other. */
+export const inLanguage = (text: Text, lang: string): string | null => text[lang] ?? text.en;
 
 export type Item = {
 	id: string;

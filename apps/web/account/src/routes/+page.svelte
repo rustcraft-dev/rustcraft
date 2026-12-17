@@ -7,6 +7,7 @@
 	import SettingsPanel from '#lib/SettingsPanel.svelte';
 	import SkinFront from '#lib/SkinFront.svelte';
 	import TelemetryPanel from '#lib/TelemetryPanel.svelte';
+	import { t } from '@rustcraft/ui/i18n/page.ts';
 	import {
 		fetchAccount,
 		fetchFriends,
@@ -105,58 +106,52 @@
 </script>
 
 <svelte:head>
-	<title>{account ? `${account.username} – rustcraft account` : 'Your account – rustcraft'}</title>
-	<meta
-		name="description"
-		content="The same account as in the game: your profile, your friends and your worlds in the cloud."
-	/>
+	<title>{account ? t('account.title_of', { name: account.username }) : t('account.title')}</title>
+	<meta name="description" content={t('account.description')} />
 </svelte:head>
 
 {#if loading}
-	<main class="out"><p class="muted">Loading…</p></main>
+	<main class="out"><p class="muted">{t('account.loading')}</p></main>
 {:else if !account}
 	<main class="out"><LoginCard done={loggedIn} unreachable={error} /></main>
 {:else}
 	<div class="shell">
 		<!-- The side bar of the tools (the launcher, the admin): who is signed in, then the pages -->
-		<aside class="side-bar" aria-label="Your account">
+		<aside class="side-bar" aria-label={t('account.yours')}>
 			<div class="who-row">
 				<span class="face"><SkinFront {skin} /></span>
-				<div><b>{account.username}</b><small>rustcraft account</small></div>
+				<div><b>{account.username}</b><small>{t('account.kind')}</small></div>
 			</div>
 			<div class="hr"></div>
 			<nav>
-				<a class="nr on" href="#profile">Profile</a>
-				<a class="nr" href="#friends">Friends{#if requests}<span class="badge">{requests}</span>{/if}</a>
-				<a class="nr" href="#cloud">Worlds in the cloud</a>
-				<a class="nr" href="#privacy">Privacy</a>
+				<a class="nr on" href="#profile">{t('account.profile')}</a>
+				<a class="nr" href="#friends">{t('account.friends')}{#if requests}<span class="badge">{requests}</span>{/if}</a>
+				<a class="nr" href="#cloud">{t('account.cloud')}</a>
+				<a class="nr" href="#privacy">{t('account.privacy')}</a>
 			</nav>
 			<div class="grow"></div>
 			{#if account.staff && account.admin_url}
-				<button class="nr" type="button" disabled={busy} onclick={admin}>Admin ↗</button>
+				<button class="nr" type="button" disabled={busy} onclick={admin}>{t('account.admin')}</button>
 			{/if}
-			<button class="nr out-row" type="button" onclick={leave} disabled={busy}>Sign out</button>
+			<button class="nr out-row" type="button" onclick={leave} disabled={busy}>{t('account.sign_out')}</button>
 		</aside>
 
 		<main class="content">
 			{#if recoveryCode}
 				<section class="panel recovery" aria-labelledby="recovery-title">
-					<h2 class="section-title" id="recovery-title">Your recovery code</h2>
-					<p class="muted">
-						It is the only way back into your account if you forget your password. It is shown once:
-						write it down.
-					</p>
+					<h2 class="section-title" id="recovery-title">{t('account.recovery')}</h2>
+					<p class="muted">{t('account.recovery_text')}</p>
 					<p class="code">{recoveryCode}</p>
-					<button class="btn" type="button" onclick={() => (recoveryCode = '')}>I wrote it down</button>
+					<button class="btn" type="button" onclick={() => (recoveryCode = '')}>{t('account.wrote_it')}</button>
 				</section>
 			{/if}
 
 			<section class="panel profile" id="profile" aria-labelledby="profile-name">
 				<div class="skin"><SkinFront {skin} /></div>
 				<div class="who">
-					<p class="kicker">rustcraft account</p>
+					<p class="kicker">{t('account.kind')}</p>
 					<h1 id="profile-name">{account.username}</h1>
-					<p class="faint meta">Since {formatDay(account.created_at)}, skin: {skin}</p>
+					<p class="faint meta">{t('account.since', { day: formatDay(account.created_at), skin })}</p>
 					{#if account.roles.length}
 						<p class="roles">
 							{#each account.roles as role (role)}
@@ -165,10 +160,10 @@
 						</p>
 					{/if}
 				</div>
-				<dl class="stats" aria-label="On the official server">
-					<div class="stat"><dt>Rounds</dt><dd>{account.played}</dd></div>
-					<div class="stat"><dt>Wins</dt><dd>{account.wins}</dd></div>
-					<div class="stat"><dt>Coins</dt><dd>{account.coins}</dd></div>
+				<dl class="stats" aria-label={t('account.official')}>
+					<div class="stat"><dt>{t('account.rounds')}</dt><dd>{account.played}</dd></div>
+					<div class="stat"><dt>{t('account.wins')}</dt><dd>{account.wins}</dd></div>
+					<div class="stat"><dt>{t('account.coins')}</dt><dd>{account.coins}</dd></div>
 				</dl>
 			</section>
 

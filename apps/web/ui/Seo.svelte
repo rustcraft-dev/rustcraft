@@ -2,11 +2,15 @@
 	What a page of every site of rustcraft.dev says of itself to search engines and to the
 	networks that preview links: its <title> and description, its canonical address, the Open
 	Graph and Twitter tags with its picture, and its structured data (JSON-LD). Every page has one,
-	through PageHead, the wiki's Page, or by itself; the build checks it (og/check.ts).
+	through PageHead, the wiki's Page, or by itself; the build checks it (og/check.ts). A site with
+	more languages than English (i18n/) gives the page's address in each of them (`hreflang`), the
+	English one as `x-default`, and the canonical address of the page's own language.
 -->
 <script lang="ts">
 	import { page } from '$app/state';
 	import { SITE } from './links.ts';
+	import { DEFAULT_LANG, LANGS, tagOf } from './i18n/index.ts';
+	import { lang, localize, siteLangs } from './i18n/page.ts';
 
 	let {
 		title,
@@ -37,7 +41,19 @@
 	} = $props();
 
 	const absolute = (url: string) => (/^https?:\/\//.test(url) ? url : `${SITE}${url}`);
-	const canonical = $derived(absolute(path ?? page.url.pathname));
+	const own = $derived(path && !/^https?:\/\//.test(path) ? path : page.url.pathname);
+	const canonical = $derived(
+		path && /^https?:\/\//.test(path) ? path : absolute(localize(own))
+	);
+	// The page in every language of its site, when it has more than one
+	const alternates = $derived(
+		siteLangs().length > 1 && !(path && /^https?:\/\//.test(path))
+			? LANGS.filter((l) => siteLangs().includes(l.code)).map((l) => ({
+					tag: l.tag,
+					href: absolute(localize(own, l.code))
+				}))
+			: []
+	);
 	const picture = $derived(image ? absolute(image) : null);
 	// The data as a <script>, its `<` escaped so that no text in it can close the tag
 	const scripts = $derived(
@@ -53,6 +69,13 @@
 	<title>{title}</title>
 	<meta name="description" content={description} />
 	<link rel="canonical" href={canonical} />
+	{#each alternates as alternate (alternate.tag)}
+		<link rel="alternate" hreflang={alternate.tag} href={alternate.href} />
+	{/each}
+	{#if alternates.length}
+		<link rel="alternate" hreflang="x-default" href={absolute(localize(own, DEFAULT_LANG))} />
+		<meta property="og:locale" content={tagOf(lang()).replace('-', '_')} />
+	{/if}
 	<meta property="og:type" content={type} />
 	<meta property="og:site_name" content={siteName} />
 	<meta property="og:title" content={title} />

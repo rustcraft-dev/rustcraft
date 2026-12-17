@@ -1,5 +1,6 @@
 <!-- The worlds the account keeps in the cloud: each to download or delete, and the room used. -->
 <script lang="ts">
+	import { t } from '@rustcraft/ui/i18n/page.ts';
 	import {
 		deleteWorld,
 		downloadWorld,
@@ -25,7 +26,7 @@
 			formatSize(world.size),
 			formatDate(world.uploaded_at),
 			world.device,
-			world.backup ? 'backup kept' : null
+			world.backup ? t('account.cloud.backup_kept') : null
 		]
 			.filter(Boolean)
 			.join(' · ');
@@ -44,7 +45,7 @@
 	}
 
 	function remove(world: CloudWorld) {
-		if (!confirm(`Delete "${world.name}" from the cloud?\n\nIts backup goes with it.`)) return;
+		if (!confirm(t('account.cloud.confirm_delete', { name: world.name }))) return;
 		run(world, async () => {
 			await deleteWorld(world.id);
 			await reload();
@@ -54,14 +55,15 @@
 
 <section class="panel cloud" aria-labelledby="cloud-title">
 	<header class="head">
-		<h2 class="section-title" id="cloud-title">Worlds in the cloud</h2>
-		<span class="muted small">{cloud.worlds.length} of {cloud.limits.max_worlds}</span>
+		<h2 class="section-title" id="cloud-title">{t('account.cloud')}</h2>
+		<span class="muted small"
+			>{t('account.cloud.of', { n: cloud.worlds.length, max: cloud.limits.max_worlds })}</span
+		>
 	</header>
 
 	{#if cloud.worlds.length === 0}
 		<p class="muted none">
-			{#if cloud.can_upload}None yet. Turn a world's cloud on in the game, under Singleplayer.{:else}Keeping
-				worlds in the cloud is for admins only for now.{/if}
+			{cloud.can_upload ? t('account.cloud.none') : t('account.cloud.admins')}
 		</p>
 	{:else}
 		<ul>
@@ -72,8 +74,8 @@
 						<span class="muted small">{about(world)}</span>
 					</div>
 					<div class="buttons">
-						<button class="btn small" type="button" disabled={acting === world.id} onclick={() => run(world, () => downloadWorld(world))}>Download</button>
-						<button class="btn small danger" type="button" disabled={acting === world.id} onclick={() => remove(world)}>Delete</button>
+						<button class="btn small" type="button" disabled={acting === world.id} onclick={() => run(world, () => downloadWorld(world))}>{t('account.cloud.download')}</button>
+						<button class="btn small danger" type="button" disabled={acting === world.id} onclick={() => remove(world)}>{t('account.cloud.delete')}</button>
 					</div>
 				</li>
 			{/each}
@@ -82,12 +84,14 @@
 	{#if error}<p class="error small" role="alert">{error}</p>{/if}
 
 	<div class="usage">
-		<div class="bar slot" role="meter" aria-label="Room used" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(used * 100)}>
+		<div class="bar slot" role="meter" aria-label={t('account.cloud.room')} aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(used * 100)}>
 			<span style:width="{used * 100}%"></span>
 		</div>
 		<p class="muted small">
-			{formatSize(cloud.limits.used_bytes)} of {formatSize(cloud.limits.max_total_bytes)} used, backups
-			included
+			{t('account.cloud.used', {
+				used: formatSize(cloud.limits.used_bytes),
+				max: formatSize(cloud.limits.max_total_bytes)
+			})}
 		</p>
 	</div>
 </section>

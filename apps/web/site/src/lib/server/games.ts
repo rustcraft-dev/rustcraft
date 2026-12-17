@@ -3,6 +3,7 @@
 // (`apps/hub/network.example.toml`: the players a round needs and takes, the order of the games, the
 // coins of a round). What the release notes said of each game comes from `docs/releases/`.
 import { parseToml, type Table, type Value } from './toml.ts';
+import { DEFAULT_LANG, plural, type Lang } from '@rustcraft/ui/i18n/index.ts';
 
 const ROOT = '../../../../../../';
 const packs = import.meta.glob('../../../../../../games/*/pack.toml', {
@@ -27,6 +28,9 @@ export interface Game {
 	/** The French name, when the manifest gives one that differs. */
 	nameFr: string | null;
 	summary: string;
+	/** Its name and its summary in every language the manifest gives, by code. */
+	names: Record<string, string>;
+	summaries: Record<string, string>;
 	minPlayers: number | null;
 	maxPlayers: number | null;
 	/** A round rewards finishing and the best time: a race against the clock. */
@@ -45,6 +49,10 @@ const text = (v: Value | undefined): string => (typeof v === 'string' ? v : '');
 const num = (v: Value | undefined): number | null => (typeof v === 'number' ? v : null);
 const table = (v: Value | undefined): Table => (v && typeof v === 'object' ? v : {});
 
+/** The texts of a table of a manifest by language (`name = { en = ..., fr = ... }`). */
+const texts = (t: Table): Record<string, string> =>
+	Object.fromEntries(Object.entries(t).filter((e): e is [string, string] => typeof e[1] === 'string' && !!e[1]));
+
 const hub = parseToml(Object.values(catalogue)[0] ?? '').arrays.games ?? [];
 const order = hub.map((g) => text(g.id));
 
@@ -62,6 +70,8 @@ function readPack(source: string): Game {
 		name: en,
 		nameFr: fr && fr !== en ? fr : null,
 		summary: text(summary.en),
+		names: texts(name),
+		summaries: texts(summary),
 		minPlayers: num(entry?.min_players),
 		maxPlayers: num(entry?.max_players),
 		timed: 'best_time' in rewards,
@@ -87,12 +97,17 @@ export const games: Game[] = all
 		return a.name.localeCompare(b.name);
 	});
 
-/** `2 to 6 players`, `2 players`, `Up to 8 players`, or '' when the catalogue does not say. */
-export function playersOf(game: Game): string {
+/** `2 to 6 players`, `2 players`, or '' when the catalogue does not say, in `lang`. */
+export function playersOf(game: Game, lang: Lang = DEFAULT_LANG): string {
 	const { minPlayers: lo, maxPlayers: hi } = game;
 	if (hi === null) return '';
-	if (lo === null || lo === hi) return `${hi} ${hi === 1 ? 'player' : 'players'}`;
-	return `${lo} to ${hi} players`;
+	if (lo === null || lo === hi) return plural(lang, 'site.games.players', hi);
+	return plural(lang, 'site.games.players_range', hi, { min: lo });
+}
+
+/** The game with its name and its summary in `lang`, the English ones where it has none. */
+export function inLangOf<G extends Game>(game: G, lang: Lang): G {
+	return { ...game, name: game.names[lang] ?? game.name, summary: game.summaries[lang] ?? game.summary };
 }
 
 const versionOf = (path: string) => path.split('/').pop()!.replace(/\.md$/, '');

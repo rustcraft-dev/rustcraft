@@ -3,6 +3,8 @@
 	import PageHead from '@rustcraft/ui/PageHead.svelte';
 	import { REPO, SITE } from '@rustcraft/ui/links.ts';
 	import { STATUS_URL, parseStatus, type Status } from '@rustcraft/ui/status.ts';
+	import { tagOf } from '@rustcraft/ui/i18n/index.ts';
+	import { lang, t } from '@rustcraft/ui/i18n/page.ts';
 
 	// The hub caches its status for 30 s; reading it again each minute is plenty.
 	const REFRESH_MS = 60_000;
@@ -60,7 +62,7 @@
 	});
 
 	const time = (d: Date | null) =>
-		d ? d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+		d ? d.toLocaleTimeString(tagOf(lang()), { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
 
 	const phase = $derived(
 		failed && !status
@@ -73,29 +75,29 @@
 	);
 	const headline = $derived(
 		{
-			loading: 'Asking the hub…',
-			down: 'The hub does not answer',
-			stale: 'The hub stopped answering',
-			open: 'The official server is open',
-			starting: 'The official server is starting',
-			asleep: 'The official server is asleep'
+			loading: t('status.loading'),
+			down: t('status.down'),
+			stale: t('status.stale'),
+			open: t('status.open'),
+			starting: t('status.starting'),
+			asleep: t('status.asleep')
 		}[phase]
 	);
 	const detail = $derived(
 		{
 			loading: '',
-			down: 'The official server may be down, or your network may block it. This page tries again each minute.',
-			stale: `What follows is what it said at ${time(answered)}. This page tries again each minute.`,
-			open: 'Join it from the game or the browser.',
-			starting: 'It will be open in a moment.',
-			asleep: 'Nobody is playing: the first player to join wakes it up.'
+			down: t('status.down_detail'),
+			stale: t('status.stale_detail', { time: time(answered) }),
+			open: t('status.open_detail'),
+			starting: t('status.starting_detail'),
+			asleep: t('status.asleep_detail')
 		}[phase]
 	);
 </script>
 
 <PageHead
-	title="Network status"
-	description="The state of the official server, as its hub tells it. This page reads it again each minute."
+	title={t('status.title')}
+	description={t('status.description')}
 />
 
 <section class="band">
@@ -107,35 +109,39 @@
 				{#if detail}<p>{detail}</p>{/if}
 			</div>
 			<button class="btn" type="button" onclick={refresh} disabled={busy}>
-				{busy ? 'Checking…' : 'Check now'}
+				{busy ? t('status.checking') : t('status.check')}
 			</button>
 		</div>
 
 		<dl class="grid" class:dim={phase === 'stale'}>
 			<div class="slotted">
-				<dt>Lobby</dt>
+				<dt>{t('status.lobby')}</dt>
 				<dd>
 					{#if status}
-						{{ open: 'Open', starting: 'Starting', asleep: 'Asleep' }[status.network.lobby]}
+						{{
+							open: t('status.lobby_open'),
+							starting: t('status.lobby_starting'),
+							asleep: t('status.lobby_asleep')
+						}[status.network.lobby]}
 					{:else}–{/if}
 				</dd>
 			</div>
 			<div class="slotted">
-				<dt>Players online</dt>
+				<dt>{t('status.players')}</dt>
 				<dd>{status ? status.network.players : '–'}</dd>
 			</div>
 			<div class="slotted">
-				<dt>Games under way</dt>
+				<dt>{t('status.games')}</dt>
 				<dd>{status ? status.network.games : '–'}</dd>
 			</div>
 			<div class="slotted wide">
-				<dt>Version</dt>
+				<dt>{t('status.version')}</dt>
 				<dd>
 					{#if version}
-						{#if version.protocol !== null}Protocol {version.protocol}{/if}
+						{#if version.protocol !== null}{t('status.protocol', { id: version.protocol })}{/if}
 						{#if /^[0-9a-f]{7,40}$/.test(version.commit)}
 							<small
-								>Commit <a href="{REPO}/commit/{version.commit}">{version.commit.slice(0, 9)}</a></small
+								>{t('status.commit')} <a href="{REPO}/commit/{version.commit}">{version.commit.slice(0, 9)}</a></small
 							>
 						{/if}
 					{:else}–{/if}
@@ -145,9 +151,11 @@
 
 		<p class="checked">
 			{#if asked}
-				Last asked at {time(asked)}{#if answered && failed}, last answer at {time(answered)}{/if}.
+				{answered && failed
+					? t('status.asked_answered', { time: time(asked), answered: time(answered) })
+					: t('status.asked', { time: time(asked) })}
 			{/if}
-			Players online counts people only, never the AI players of the lobby and the games.
+			{t('status.counts')}
 		</p>
 	</div>
 </section>

@@ -1,38 +1,58 @@
 <!--
-	The footer of every site of rustcraft.dev: the mark and the title, then the map of the sites.
-	`origin` is '' on the site (rustcraft.dev) and SITE on every other one, as in the header.
+	The footer of every site of rustcraft.dev: the mark and the title, then the map of the sites,
+	and the languages of the site when it has more than English (i18n/), each a link to the same
+	page in it. `origin` is '' on the site (rustcraft.dev) and SITE on every other one, as in the
+	header.
 -->
 <script lang="ts">
 	import mark from './assets/mark.svg';
 	import title from './assets/title.png';
+	import { page } from '$app/state';
 	import { FOOTER, linkHref, sitePath } from './links.ts';
+	import { LANGS, around } from './i18n/index.ts';
+	import { lang, localize, siteLangs, t } from './i18n/page.ts';
 
 	let { origin = '' }: { origin?: string } = $props();
+
+	const langs = $derived(LANGS.filter((l) => siteLangs().includes(l.code)));
+	const credits = $derived(around(t('ui.footer.credits'), 'pack'));
 </script>
 
 <footer class="site-footer">
 	<div class="inner">
 		<div class="about">
-			<a class="brand" href={sitePath(origin, '/')} aria-label="rustcraft, home">
+			<a class="brand" href={localize(sitePath(origin, '/'))} aria-label={t('ui.header.home')}>
 				<img src={mark} alt="" width="28" height="28" />
 				<img class="pixel" src={title} alt="rustcraft" width="152" height="25" />
 			</a>
-			<p>A free game, under the MIT licence. The pictures come from the game.</p>
+			<p>{t('ui.footer.about')}</p>
 			<p class="credits">
-				Textures from the <a href="https://github.com/NovaWostra/Pixel-Perfection-Chorus-Eddit"
+				{credits[0]}<a href="https://github.com/NovaWostra/Pixel-Perfection-Chorus-Eddit"
 					>Pixel Perfection</a
-				> pack by XSSheep and Nova_Wostra. Not affiliated with Mojang or Microsoft.
+				>{credits[1]}
 			</p>
 		</div>
 		{#each FOOTER as column (column.title)}
 			<div class="col">
-				<h2>{column.title}</h2>
+				<h2>{t(column.title)}</h2>
 				{#each column.links as link (link.title)}
-					<a href={linkHref(origin, link)}>{link.title}</a>
+					<a href={localize(linkHref(origin, link))}>{t(link.title)}</a>
 				{/each}
 			</div>
 		{/each}
 	</div>
+	{#if langs.length > 1}
+		<nav class="langs" aria-label={t('ui.footer.languages')}>
+			{#each langs as other (other.code)}
+				<a
+					href={localize(page.url.pathname, other.code)}
+					hreflang={other.tag}
+					lang={other.tag}
+					aria-current={other.code === lang() ? 'true' : undefined}>{other.name}</a
+				>
+			{/each}
+		</nav>
+	{/if}
 </footer>
 
 <style>
@@ -72,6 +92,20 @@
 		line-height: 1.9;
 	}
 	.col a:hover {
+		color: var(--fg-strong);
+	}
+	.langs {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 16px;
+		padding: 0 max(5vw, 16px) 24px;
+	}
+	.langs a {
+		color: var(--faint);
+		text-decoration: none;
+	}
+	.langs a:hover,
+	.langs a[aria-current] {
 		color: var(--fg-strong);
 	}
 	@media (max-width: 900px) {

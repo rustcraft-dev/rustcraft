@@ -3,6 +3,8 @@
 	import { PLAY, SITE } from '@rustcraft/ui/links.ts';
 	import Panorama from '#lib/components/Panorama.svelte';
 	import { colourOf, guideOf } from '#lib/network.ts';
+	import { around } from '@rustcraft/ui/i18n/index.ts';
+	import { lang, localize, t } from '@rustcraft/ui/i18n/page.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -10,17 +12,19 @@
 	const game = $derived(data.game);
 	const colour = $derived(colourOf(game.id, data.index));
 	const guide = $derived(guideOf(game.id));
-	const full = $derived(`${game.name}, free to play online – rustcraft`);
+	const full = $derived(t('site.gamepage.title', { name: game.name }));
 	// The game's line after a colon: its first letter small, unless the word is a name (`TNT`)
-	const after = (line: string) => (/^[A-Z][a-z]/.test(line) ? line[0].toLowerCase() + line.slice(1) : line);
-	const description = $derived(`Play ${game.name} for free on the rustcraft official server: ${after(game.summary)}`);
+	const after = (line: string) =>
+		lang() !== 'de' && /^\p{Lu}\p{Ll}/u.test(line) ? line[0].toLowerCase() + line.slice(1) : line;
+	const description = $derived(t('site.gamepage.description', { name: game.name, summary: after(game.summary) }));
+	const join = $derived(around(t('site.gamepage.join', { name: game.name }), 'command'));
 	const structured = $derived([
 		{
 			'@type': 'BreadcrumbList',
 			itemListElement: [
 				{ '@type': 'ListItem', position: 1, name: 'rustcraft', item: `${SITE}/` },
-				{ '@type': 'ListItem', position: 2, name: 'The game', item: `${SITE}/game/` },
-				{ '@type': 'ListItem', position: 3, name: game.name, item: `${SITE}/game/${game.id}/` }
+				{ '@type': 'ListItem', position: 2, name: t('site.game.heading'), item: `${SITE}${localize('/game/')}` },
+				{ '@type': 'ListItem', position: 3, name: game.name, item: `${SITE}${localize(`/game/${game.id}/`)}` }
 			]
 		}
 	]);
@@ -30,7 +34,7 @@
 	title={full}
 	{description}
 	image="/og/game/{game.id}.png"
-	imageAlt="{game.name}, a mini-game of the rustcraft official server"
+	imageAlt={t('site.gamepage.image_alt', { name: game.name })}
 	jsonLd={structured}
 />
 
@@ -38,22 +42,31 @@
 	<Panorama place="lobby" seconds={240} />
 	<div class="shade" aria-hidden="true"></div>
 	<div class="wrap">
-		<a class="back" href="/game/#games">← Game</a>
+		<a class="back" href={localize('/game/#games')}>{t('site.gamepage.back')}</a>
 		<h1>{game.name}</h1>
 		<p class="lead">{game.summary}</p>
 		<dl class="facts">
 			{#if game.players}
-				<div><dt>Players</dt><dd>{game.players}</dd></div>
+				<div><dt>{t('site.gamepage.players')}</dt><dd>{game.players}</dd></div>
 			{/if}
-			<div><dt>Goal</dt><dd>{game.timed ? 'Best time' : game.scored ? 'Score' : 'Win the round'}</dd></div>
-			{#if game.nameFr}
-				<div><dt>In French</dt><dd>{game.nameFr}</dd></div>
+			<div>
+				<dt>{t('site.gamepage.goal')}</dt>
+				<dd>
+					{game.timed
+						? t('site.gamepage.best_time')
+						: game.scored
+							? t('site.gamepage.score')
+							: t('site.gamepage.win')}
+				</dd>
+			</div>
+			{#if game.nameFr && lang() === 'en'}
+				<div><dt>{t('site.gamepage.in_french')}</dt><dd>{game.nameFr}</dd></div>
 			{/if}
 		</dl>
 		<div class="row">
-			<a class="btn big" href="/download/">Download</a>
-			<a class="btn big" href="{PLAY}/">Play in the browser</a>
-			{#if guide}<a class="btn big" href={guide}>Guide on the wiki</a>{/if}
+			<a class="btn big" href={localize('/download/')}>{t('ui.header.download')}</a>
+			<a class="btn big" href="{PLAY}/">{t('site.gamepage.play_browser')}</a>
+			{#if guide}<a class="btn big" href={localize(guide)}>{t('site.gamepage.guide')}</a>{/if}
 		</div>
 	</div>
 </section>
@@ -61,17 +74,13 @@
 <section class="band how">
 	<div class="wrap split">
 		<div>
-			<p class="kicker">How to join</p>
-			<h2>Through its portal</h2>
-			<p class="lead">
-				Log in to the official server and walk to the islet of {game.name} in Le Brasier, or type
-				<code>/play {game.id}</code> in the chat. The waiting room fills the round with AI players
-				when people are few.
-			</p>
+			<p class="kicker">{t('site.gamepage.how')}</p>
+			<h2>{t('site.gamepage.portal')}</h2>
+			<p class="lead">{join[0]}<code>/play {game.id}</code>{join[1]}</p>
 		</div>
 		{#if data.notes.length}
 			<div class="notes panel">
-				<h2 class="small">Recent changes</h2>
+				<h2 class="small">{t('site.gamepage.recent')}</h2>
 				<ul>
 					{#each data.notes as note, i (i)}
 						<li>
@@ -80,7 +89,7 @@
 						</li>
 					{/each}
 				</ul>
-				<a href="/changelog/#{data.notes[0].version}">The whole changelog →</a>
+				<a href={localize(`/changelog/#${data.notes[0].version}`)}>{t('site.gamepage.changelog')}</a>
 			</div>
 		{/if}
 	</div>
@@ -88,11 +97,11 @@
 
 <section class="band alt">
 	<div class="wrap">
-		<p class="kicker">More games</p>
+		<p class="kicker">{t('site.gamepage.more')}</p>
 		<ul class="next">
 			{#each data.next as other, i (other.id)}
 				<li style:--colour={colourOf(other.id, data.index + i + 1)}>
-					<a href="/game/{other.id}/">
+					<a href={localize(`/game/${other.id}/`)}>
 						<h3>{other.name}</h3>
 						<p>{other.summary}</p>
 					</a>

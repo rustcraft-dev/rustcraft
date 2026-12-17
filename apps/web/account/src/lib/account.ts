@@ -1,8 +1,11 @@
 // The account pages of the hub (`apps/hub/src/account_web.rs`), called from rustcraft.dev/account/ with the
 // hub's cookie: `credentials: 'include'`, and the header the hub asks of every change.
 
-export const HUB = 'https://hub.rustcraft.dev';
+import { tagOf } from '@rustcraft/ui/i18n/index.ts';
+import { lang, t, tn } from '@rustcraft/ui/i18n/page.ts';
 import { faceChanged } from '@rustcraft/ui/face.ts';
+
+export const HUB = 'https://hub.rustcraft.dev';
 
 const HEADER = { 'x-rustcraft-account': '1' };
 
@@ -121,14 +124,14 @@ async function send(method: string, path: string, body?: unknown): Promise<Respo
 			body: body === undefined ? undefined : JSON.stringify(body)
 		});
 	} catch {
-		throw new HubError('the account service cannot be reached', 0);
+		throw new HubError(t('account.error.unreachable'), 0);
 	}
 }
 
 async function call(method: string, path: string, body?: unknown): Promise<Response> {
 	const response = await send(method, path, body);
 	if (!response.ok) {
-		let message = `the account service answered ${response.status}`;
+		let message = t('account.error.answered', { status: response.status });
 		try {
 			const error = await response.json();
 			if (typeof error.message === 'string') message = error.message;
@@ -271,12 +274,12 @@ export function formatSize(bytes: number): string {
 
 /** A day of Unix seconds, as the reader's locale writes it. */
 export function formatDay(seconds: number): string {
-	return new Date(seconds * 1000).toLocaleDateString(undefined, { dateStyle: 'medium' });
+	return new Date(seconds * 1000).toLocaleDateString(tagOf(lang()), { dateStyle: 'medium' });
 }
 
 /** A date of Unix seconds, as the reader's locale writes it. */
 export function formatDate(seconds: number): string {
-	return new Date(seconds * 1000).toLocaleString(undefined, {
+	return new Date(seconds * 1000).toLocaleString(tagOf(lang()), {
 		dateStyle: 'medium',
 		timeStyle: 'short'
 	});
@@ -284,10 +287,10 @@ export function formatDate(seconds: number): string {
 
 /** How long ago, as the game says it (`friends.ago.*`). */
 export function ago(secs: number): string {
-	if (secs < 60) return 'just now';
-	if (secs < 3600) return `${Math.floor(secs / 60)} min ago`;
-	if (secs < 86400) return `${Math.floor(secs / 3600)} h ago`;
-	return `${Math.floor(secs / 86400)} d ago`;
+	if (secs < 60) return t('account.ago.now');
+	if (secs < 3600) return t('account.ago.min', { n: Math.floor(secs / 60) });
+	if (secs < 86400) return t('account.ago.h', { n: Math.floor(secs / 3600) });
+	return t('account.ago.d', { n: Math.floor(secs / 86400) });
 }
 
 // The names of the official network's games (`<game>.name` in assets/lang/en.ron).
@@ -322,26 +325,30 @@ export function presenceLine(presence: Presence): string {
 	switch (presence.state) {
 		case 'offline':
 			return presence.seen_secs === undefined
-				? 'Offline'
-				: `Offline · seen ${ago(presence.seen_secs)}`;
+				? t('account.presence.offline')
+				: t('account.presence.seen', { ago: ago(presence.seen_secs) });
 		case 'menus':
-			return 'In the menus';
+			return t('account.presence.menus');
 		case 'solo':
-			return 'Playing alone';
+			return t('account.presence.solo');
 		case 'lobby':
-			return 'In the lobby of the official server';
+			return t('account.presence.lobby');
 		case 'game': {
-			const playing = `Playing ${gameName(presence.game)}`;
+			const playing = t('account.presence.game', { game: gameName(presence.game) });
 			return presence.phase ? `${playing} · ${presence.phase.replace(/_/g, ' ')}` : playing;
 		}
 		case 'realm':
-			return presence.name ? `In the realm "${presence.name}"` : 'In a realm';
+			return presence.name
+				? t('account.presence.realm_named', { name: presence.name })
+				: t('account.presence.realm');
 		case 'hosting':
-			return `Hosting their world · ${presence.guests}/${presence.max}`;
+			return t('account.presence.hosting', { guests: presence.guests, max: presence.max });
 		case 'guest':
-			return presence.host ? `In ${presence.host}'s world` : "In a friend's world";
+			return presence.host
+				? t('account.presence.guest_of', { host: presence.host })
+				: t('account.presence.guest');
 		case 'elsewhere':
-			return 'On another server';
+			return t('account.presence.elsewhere');
 	}
 }
 
@@ -355,6 +362,6 @@ export function dotOf(friend: Friend): 'online' | 'busy' | 'offline' {
 /** How long two players have been friends. */
 export function friendsFor(secs: number): string {
 	const days = Math.floor(secs / 86400);
-	if (days < 1) return 'Friends since today';
-	return days === 1 ? 'Friends for a day' : `Friends for ${days} days`;
+	if (days < 1) return t('account.friends_for.today');
+	return tn('account.friends_for.days', days);
 }

@@ -1,4 +1,5 @@
 // The addresses every site of rustcraft.dev links to, in one place.
+import { isLang, type Key } from './i18n/index.ts';
 
 export const SITE = 'https://rustcraft.dev';
 export const PLAY = 'https://play.rustcraft.dev';
@@ -17,9 +18,9 @@ export const FORGE = 'https://dl.rustcraft.dev';
 
 /**
  * A link of the header or the footer: a page of the site (`path`, from its root), or a full
- * address (`href`) on another site.
+ * address (`href`) on another site. Its `title` is the key of its text (i18n/).
  */
-export type Link = { title: string; path: string } | { title: string; href: string };
+export type Link = { title: Key; path: string } | { title: Key; href: string };
 
 /**
  * A page of the site, as linked from where it is shown: `origin` is '' on the site itself
@@ -33,17 +34,19 @@ export const linkHref = (origin: string, link: Link) =>
 
 /** The pages of the site's header, in order. `key` marks the current one. */
 export const NAV = [
-	{ key: 'game', title: 'The game', path: '/game/' },
-	{ key: 'wiki', title: 'Wiki', href: WIKI },
-	{ key: 'changelog', title: 'Release notes', path: '/changelog/' },
-	{ key: 'code', title: 'Codebase', path: '/codebase/' }
+	{ key: 'game', title: 'ui.nav.game', path: '/game/' },
+	{ key: 'wiki', title: 'ui.nav.wiki', href: WIKI },
+	{ key: 'changelog', title: 'ui.nav.changelog', path: '/changelog/' },
+	{ key: 'code', title: 'ui.nav.code', path: '/codebase/' }
 ] as const;
 
 export type NavKey = (typeof NAV)[number]['key'] | 'download' | 'play' | 'account' | 'status' | 'dev' | '';
 
 /** The entry of the header a page of the site is under, from its path: its first folder. */
 export function navKeyOf(pathname: string): NavKey {
-	const folder = pathname.split('/')[1] ?? '';
+	const folders = pathname.split('/');
+	// the folder after the language of a page under /<code>/
+	const folder = (isLang(folders[1] ?? '') ? folders[2] : folders[1]) ?? '';
 	// The state of the repository is under the entry of the code.
 	if (folder === 'repo' || folder === 'codebase') return 'code';
 	const keys: readonly string[] = [...NAV.map((link) => link.key), 'download'];
@@ -51,40 +54,40 @@ export function navKeyOf(pathname: string): NavKey {
 }
 
 /** The columns of the footer. */
-export const FOOTER: readonly { title: string; links: readonly Link[] }[] = [
+export const FOOTER: readonly { title: Key; links: readonly Link[] }[] = [
 	{
-		title: 'Game',
+		title: 'ui.footer.game',
 		links: [
-			{ title: 'Download', path: '/download/' },
-			{ title: 'Play in browser', href: `${PLAY}/` },
-			{ title: 'The game', path: '/game/' },
-			{ title: 'Release notes', path: '/changelog/' }
+			{ title: 'ui.footer.download', path: '/download/' },
+			{ title: 'ui.footer.play', href: `${PLAY}/` },
+			{ title: 'ui.nav.game', path: '/game/' },
+			{ title: 'ui.nav.changelog', path: '/changelog/' }
 		]
 	},
 	{
-		title: 'Help',
+		title: 'ui.footer.help',
 		links: [
-			{ title: 'Wiki', href: WIKI },
-			{ title: 'Server status', href: `${STATUS}/` },
-			{ title: 'Your account', href: `${ACCOUNT}/` },
-			{ title: 'Report a bug', href: ISSUES }
+			{ title: 'ui.nav.wiki', href: WIKI },
+			{ title: 'ui.footer.status', href: `${STATUS}/` },
+			{ title: 'ui.footer.account', href: `${ACCOUNT}/` },
+			{ title: 'ui.footer.bug', href: ISSUES }
 		]
 	},
 	{
-		title: 'Build',
+		title: 'ui.footer.build',
 		links: [
-			{ title: 'Make a mod', href: `${WIKI}/mods/` },
-			{ title: 'Host a server', href: `${WIKI}/server/` },
-			{ title: 'Codebase', path: '/codebase/' },
-			{ title: 'The repository', path: '/repo/' },
-			{ title: 'GitHub', href: REPO }
+			{ title: 'ui.footer.mod', href: `${WIKI}/mods/` },
+			{ title: 'ui.footer.server', href: `${WIKI}/server/` },
+			{ title: 'ui.nav.code', path: '/codebase/' },
+			{ title: 'ui.footer.repo', path: '/repo/' },
+			{ title: 'ui.footer.github', href: REPO }
 		]
 	},
 	{
-		title: 'Project',
+		title: 'ui.footer.project',
 		links: [
-			{ title: 'Discord', href: DISCORD },
-			{ title: 'Press kit', path: '/media/' }
+			{ title: 'ui.footer.discord', href: DISCORD },
+			{ title: 'ui.footer.media', path: '/media/' }
 		]
 	}
 ];

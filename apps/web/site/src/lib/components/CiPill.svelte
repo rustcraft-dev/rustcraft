@@ -6,6 +6,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { fetchMainChecks, type Checks } from '#lib/github.ts';
+	import { localize, t } from '@rustcraft/ui/i18n/page.ts';
 
 	let checks = $state<Checks | null>(null);
 	onMount(() => {
@@ -16,15 +17,15 @@
 		!checks
 			? ''
 			: checks.tone === 'bad'
-				? `CI of main: ${checks.failed} of ${checks.total} failed`
+				? t('site.ci.failed', { failed: checks.failed, total: checks.total })
 				: checks.tone === 'busy'
-					? 'CI of main: running'
-					: 'CI of main: green'
+					? t('site.ci.running')
+					: t('site.ci.green')
 	);
 </script>
 
 {#if checks}
-	<a class="pill {checks.tone}" href="/repo/" title="The checks of main, on the Repository tab"
+	<a class="pill {checks.tone}" href={localize('/repo/')} title={t('site.ci.title')}
 		><span class="dot" aria-hidden="true"></span>{word}</a
 	>
 {/if}

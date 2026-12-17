@@ -14,6 +14,7 @@
 	import { onMount } from 'svelte';
 	import { FACE_CHANGED, fetchFace, type Face } from './face.ts';
 	import { ACCOUNT, DISCORD, NAV, REPO, linkHref, sitePath, type NavKey } from './links.ts';
+	import { localize, t } from './i18n/page.ts';
 
 	let {
 		current = '',
@@ -45,17 +46,17 @@
 
 <header class="site-header" class:searching={!!extra}>
 	<div class="inner">
-		<a class="brand" href={brandHref ?? sitePath(origin, '/')} aria-label="rustcraft, home">
+		<a class="brand" href={localize(brandHref ?? sitePath(origin, '/'))} aria-label={t('ui.header.home')}>
 			<img class="mk" src={mark} alt="" width="28" height="28" />
 			<img class="logo pixel" src={title} alt="rustcraft" width="152" height="25" />
 		</a>
 
-		<nav id="site-nav" class:open aria-label="Main">
+		<nav id="site-nav" class:open aria-label={t('ui.header.main')}>
 			{#each NAV as link (link.key)}
 				<a
-					href={linkHref(origin, link)}
+					href={localize(linkHref(origin, link))}
 					aria-current={current === link.key ? 'page' : undefined}
-					onclick={() => (open = false)}>{link.title}</a
+					onclick={() => (open = false)}>{t(link.title)}</a
 				>
 			{/each}
 		</nav>
@@ -63,23 +64,23 @@
 		{#if extra}<div class="extra">{@render extra()}</div>{/if}
 
 		<div class="end">
-			<a class="social discord" href={DISCORD} title="The Discord of rustcraft"
-				><Icon name="discord" size={18} /><span>Discord</span></a
+			<a class="social discord" href={DISCORD} title={t('ui.header.discord_title')}
+				><Icon name="discord" size={18} /><span>{t('ui.footer.discord')}</span></a
 			>
-			<a class="social github" href={REPO} title="The code on GitHub" aria-label="The code on GitHub"
+			<a class="social github" href={REPO} title={t('ui.header.github')} aria-label={t('ui.header.github')}
 				><Icon name="github" size={18} /></a
 			>
 			<span class="sep" aria-hidden="true"></span>
 			<a
 				class="btn primary download"
-				href={sitePath(origin, '/download/')}
-				aria-current={current === 'download' ? 'page' : undefined}>Download</a
+				href={localize(sitePath(origin, '/download/'))}
+				aria-current={current === 'download' ? 'page' : undefined}>{t('ui.header.download')}</a
 			>
 			<a
 				class="face"
-				href="{ACCOUNT}/"
-				title={face ? `${face.name}, your account` : 'Your account'}
-				aria-label={face ? `${face.name}, your account` : 'Your account'}
+				href={localize(`${ACCOUNT}/`)}
+				title={face ? t('ui.header.account_of', { name: face.name }) : t('ui.footer.account')}
+				aria-label={face ? t('ui.header.account_of', { name: face.name }) : t('ui.footer.account')}
 				aria-current={current === 'account' ? 'page' : undefined}
 				>{#if face}<span class="head" style:background-image="url({face.skin})"></span>{:else}<Icon
 						name="user"
@@ -90,7 +91,7 @@
 				type="button"
 				aria-expanded={open}
 				aria-controls="site-nav"
-				aria-label="Menu"
+				aria-label={t('ui.header.menu')}
 				onclick={() => (open = !open)}><Icon name="menu" size={22} /></button
 			>
 		</div>

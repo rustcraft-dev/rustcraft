@@ -5,7 +5,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { STATUS } from '@rustcraft/ui/links.ts';
-	import { count, fetchStatus, type Status } from '@rustcraft/ui/status.ts';
+	import { fetchStatus, type Status } from '@rustcraft/ui/status.ts';
+	import { localize, t, tn } from '@rustcraft/ui/i18n/page.ts';
 
 	let status = $state<Status | null>(null);
 
@@ -28,15 +29,18 @@
 	const line = $derived.by(() => {
 		if (!status) return '';
 		const { lobby, players, games } = status.network;
-		if (lobby === 'asleep') return 'Official server asleep: it wakes up when you join';
-		if (lobby === 'starting') return 'Official server starting';
-		return `Official server open · ${count(players, 'player', 'players')} · ${count(games, 'game', 'games')} under way`;
+		if (lobby === 'asleep') return t('site.server.asleep');
+		if (lobby === 'starting') return t('site.server.starting');
+		return t('site.server.open', {
+			players: tn('site.games.players', players),
+			games: tn('site.server.games', games)
+		});
 	});
 </script>
 
 <p class="server-line" aria-live="polite">
 	{#if status}
-		<a href="{STATUS}/"
+		<a href={localize(`${STATUS}/`)}
 			><span class="dot {status.network.lobby}" aria-hidden="true"></span>{line}</a
 		>
 	{/if}
