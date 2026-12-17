@@ -27,6 +27,7 @@ const account: AccountPage = {
 	wins: empty ? 0 : 23,
 	friends: [],
 	telemetry: !empty,
+	claude_reports: false,
 	cloud: {
 		worlds: empty
 			? []
@@ -160,6 +161,10 @@ export async function answer(method: string, path: string, body?: unknown): Prom
 	}
 	if (route === 'PUT /v1/account/telemetry') {
 		account.telemetry = (body as { on: boolean }).on;
+		return new Response(null, { status: 204 });
+	}
+	if (route === 'PUT /v1/account/claude-reports') {
+		account.claude_reports = (body as { on: boolean }).on;
 		return new Response(null, { status: 204 });
 	}
 	if (route === 'POST /v1/account/friends/requests') {

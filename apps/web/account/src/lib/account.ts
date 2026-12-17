@@ -50,6 +50,8 @@ export interface AccountPage {
 	cloud: CloudList;
 	/** Whether the games logged in to this account send their telemetry, unless refused in one. */
 	telemetry: boolean;
+	/** Whether they send their Claude reports, unless refused in one. */
+	claude_reports: boolean;
 }
 
 /** Another account, by its id and its name. */
@@ -242,6 +244,11 @@ export async function saveFriendSettings(settings: FriendSettings): Promise<void
 /** Turns telemetry on or off for every game logged in to this account. */
 export async function saveTelemetry(on: boolean): Promise<void> {
 	await call('PUT', '/v1/account/telemetry', { on });
+}
+
+/** Turns the Claude reports on or off for every game logged in to this account. */
+export async function saveClaudeReports(on: boolean): Promise<void> {
+	await call('PUT', '/v1/account/claude-reports', { on });
 }
 
 /** Saves the archive of a world as a file of the browser's downloads. */

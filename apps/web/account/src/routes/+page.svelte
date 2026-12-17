@@ -184,7 +184,7 @@
 				{#if friends}
 					<SettingsPanel settings={friends.settings} reload={loadFriends} />
 				{/if}
-				<TelemetryPanel on={account.telemetry} reload={load} />
+				<TelemetryPanel on={account.telemetry} claude={account.claude_reports} reload={load} />
 			</div>
 		</main>
 	</div>
