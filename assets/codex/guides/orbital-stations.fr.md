@@ -1,0 +1,31 @@
+module: space
+# Les stations orbitales
+
+Une station est une base qui tourne autour de la Terre. Bâtissez-la dans l'espace libre, haut au-dessus du sol, avec tous les blocs du jeu ; fondez-la avec un [[OrbitalCore|noyau orbital]], et dès lors elle file sur son orbite, avec tout ce qu'elle contient, pendant que vous vivez à bord. Voyez [[guide:living-in-space|Vivre dans l'espace]] pour l'air et la combinaison.
+
+## Fonder une station
+
+1. Fabriquez un [[OrbitalCore|noyau orbital]] au sol : fer, verre et cuivre.
+2. Montez dans l'espace libre, au-delà de la Voûte et avant l'anneau d'astéroïdes, et bâtissez-y. Tout ce que vous voulez dans la station doit toucher le noyau, face contre face, à travers d'autres blocs : murs, planchers, coffres, machines.
+3. Faites un clic droit sur le noyau. L'écran **Fonder une station** demande un nom et une orbite, et donne pour chaque orbite la durée d'un tour, la vitesse de la station et la part de chaque tour qu'elle passe dans l'ombre de la Terre.
+4. Appuyez sur **Fonder**. Chaque bloc relié au noyau entre dans la station, avec ce que contiennent les coffres, les fourneaux et les batteries. Vous, les autres joueurs autour et les vaisseaux à côté partez avec elle, à la vitesse que vous aviez : rien ne semble bouger, mais vous êtes désormais à bord.
+
+Une station tient jusqu'à 50 000 blocs, à 256 blocs au plus de son noyau de chaque côté. Là où elle ne peut pas être fondée, l'écran dit pourquoi : trop près du sol, trop près de l'anneau ou d'une planète, hors de l'espace libre, ou trop grande.
+
+## Les trois orbites
+
+- **Basse** : un cercle autour de la Terre passant par l'endroit de la fondation, proche du plan de l'équateur. Plus la station est basse, plus son tour est court.
+- **Polaire** : un cercle par le même endroit qui passe au-dessus des deux pôles : elle voit défiler toute la Terre sous elle.
+- **Fixe** : la station tourne avec la Terre et reste au-dessus du même endroit du sol, à toute hauteur. Au-dessus d'une Terre qui ne tourne pas, elle reste immobile.
+
+La part d'ombre compte pour les [[SolarPanel|panneaux solaires]] : une station dans l'ombre de la Terre n'en tire rien. Les batteries prennent le relais.
+
+## Vivre à bord
+
+À l'intérieur, une station est le monde ordinaire : coffres, fourneaux, cultures, énergie, signal et mode Architecte marchent comme au sol. Rien ne pèse et il n'y a pas d'air, comme partout dans l'espace libre : scellez des pièces et remplissez-les, portez une combinaison dehors, volez au jetpack. La Terre et le soleil défilent au fil du voyage : sur la plupart des orbites, la Terre cache le soleil une partie de chaque tour.
+
+Casser le noyau ne défait pas la station : elle reste sur son orbite.
+
+## Revenir
+
+Quittez la station en vous en éloignant, au jetpack ou en vaisseau, assez loin de ses blocs : vous voilà dans l'espace libre, toujours lancé à la vitesse de la station. De là, redescendez vers la Terre comme de tout voyage dans l'espace. Pour revenir à la station, volez jusqu'à elle comme jusqu'à un vaisseau : une fois tout près, vous êtes de nouveau à bord.

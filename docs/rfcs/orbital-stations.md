@@ -137,6 +137,32 @@ time:
   (operators), `/station found <name> <low|polar|fixed>` (operators: founds at the player's
   place with a core, for tests), each argument suggested (command completion rule).
 
+As built (L2, `crates/server/src/world/stations/found.rs`, `crates/client/src/ui/menus/station.rs`):
+
+- The messages are a feature's (`space:stations`, `StationMsg::{Found, Founded, Refused}`), on
+  a module `stations` that is always on: a world without a solar system answers `NoSystem`. A
+  new `Refusal::TooLarge` says the fill passed 50 000 blocks or left the cube.
+- The screen computes the three orbits with `Solar::orbit_figures` (a dry run of
+  `found_station`, the period that of the circle or the sidereal day for a fixed one, the shade
+  the mean of `eclipse` over one turn), shows the refusal of the orbit chosen and keeps Found
+  disabled then; the server judges again. A core out of reach (8 blocks from the eyes) or a
+  block that is not a core is dropped without an answer.
+- The fill loads the chunks it meets that are not loaded yet; the blocks move with
+  `world_edit::apply::move_cells` (blocks, containers, furnaces, power cells). Chunks changed in
+  bulk are sent again whole, as the Architect mode does.
+- The vehicles moved are those within the domain (by their centre of mass) and the anchored ones
+  touching a block moved: `Vehicle::cross` with the shift and no turn, their rapier body set
+  again (`VehiclePhysics::moved`). Players decked on one go with it (`aboard::carry`); the others
+  within the domain are teleported by the shift, their velocity and gravity given back after the
+  teleport (which bumps `teleport_epoch`, so their client takes the new place without a stale
+  prediction).
+- `/station list` is for operators too, as every command of the solar system. `/station found`
+  without a core under the player lays one there. The new name is suggested as the first free
+  `station-N`, which the screen also fills in. The answers of the commands are English chat
+  lines; the notices of the screen are lang keys (`station.founded`, `station.refused.*`).
+- Not moved with the blocks in this wave: mobs, dropped items, portals, ziplines, power lines
+  between poles, tracks, and the chests' team marks.
+
 ## 7. Seeing stations
 
 - **From afar**: the server keeps a picture of each station, a cell for every 4×4×4 blocks with

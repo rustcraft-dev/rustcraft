@@ -33,6 +33,7 @@ pub const SLUGS: &[&str] = &[
     "weightlessness",
     "space",
     "living-in-space",
+    "orbital-stations",
     "vehicles",
     "trains",
     "electricity",

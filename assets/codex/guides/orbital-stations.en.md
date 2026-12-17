@@ -1,0 +1,31 @@
+module: space
+# Orbital stations
+
+A station is a base that goes around the Earth. Build it in the open space, high over the ground, with every block of the game; found it with an [[OrbitalCore|orbital core]], and from then on it travels on its orbit, with everything in it, while you live aboard. See [[guide:living-in-space|Living in space]] for the air and the suit.
+
+## Founding a station
+
+1. Craft an [[OrbitalCore|orbital core]] on the ground: iron, glass and copper.
+2. Go up into the open space, past the Voûte and short of the ring of asteroids, and build there. Everything you want in the station must touch the core, face to face, through other blocks: walls, floors, chests, machines.
+3. Right-click the core. The screen **Found a station** asks for a name and an orbit, and tells for each orbit how long a turn lasts, how fast the station goes and how much of each turn it spends in the shade of the Earth.
+4. Press **Found**. Every block joined to the core goes into the station, with what the chests, furnaces and batteries hold. You, the other players around it and the ships beside it go with it, at the speed you had: nothing seems to move, but you are now aboard.
+
+A station holds up to 50 000 blocks, within 256 blocks of its core on every side. Where it cannot be founded, the screen says why: too close to the ground, too close to the ring or a planet, not in the open space, or too large.
+
+## The three orbits
+
+- **Low**: a circle around the Earth through the place where you founded it, close to the plane of the equator. The lower the station, the shorter its turn.
+- **Polar**: a circle through the same place that passes over both poles: it sees the whole Earth go by under it.
+- **Fixed**: the station turns with the Earth and stays over the same place of the ground, at any height. Over an Earth that does not turn, it stands still.
+
+The share of shade matters for [[SolarPanel|solar panels]]: a station in the shade of the Earth draws nothing from them. Batteries carry it through.
+
+## Living aboard
+
+Inside its station, a station is the ordinary world: chests, furnaces, crops, power, signal and the Architect mode work as on the ground. Nothing weighs and there is no air, as everywhere in the open space: seal rooms and fill them, wear a suit outside, fly with a jetpack. The Earth and the sun go by as the station travels: on most orbits the Earth hides the sun for part of every turn.
+
+Breaking the core does not undo the station: it stays on its orbit.
+
+## Coming back
+
+Leave the station by flying out of it, with a jetpack or a ship, far enough from its blocks: you are back in the open space, still moving with the station. From there, go down to the Earth as from any trip to space. To come back to the station, fly to it as to a ship: once close to it, you are aboard again.
