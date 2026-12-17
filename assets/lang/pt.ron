@@ -5775,4 +5775,10 @@
     "codex.item.FreightCarCrate": "Um vagão cheio de baús. Coloque a caixa nos trilhos.",
     "summary.FreightCarCrate": "Um vagão cheio de baús. Coloque a caixa nos trilhos.",
     "discord.link": "discord",
+    "interface.discord_status": "Status no Discord",
+    "interface.discord_status.note": "Mostra no seu perfil do Discord que você joga rustcraft, enquanto o Discord estiver aberto.",
+    "discord.presence.menu": "nos menus",
+    "discord.presence.solo": "jogando solo",
+    "discord.presence.multiplayer": "jogando multijogador",
+    "discord.presence.official": "no servidor oficial",
 }

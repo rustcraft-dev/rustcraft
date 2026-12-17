@@ -13,6 +13,7 @@ mod brp;
 mod camera;
 mod cloud;
 mod constants;
+mod discord_presence;
 mod dropped_items;
 #[cfg(test)]
 mod e2e;

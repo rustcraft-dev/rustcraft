@@ -168,6 +168,26 @@ impl ClaudeInWorldChoice {
     }
 }
 
+/// Whether the profile of the player on Discord says that they play rustcraft, while Discord runs
+/// on the computer (`crate::discord_presence`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DiscordStatusChoice {
+    Off,
+    #[default]
+    On,
+}
+
+impl DiscordStatusChoice {
+    pub const ALL: [DiscordStatusChoice; 2] = [DiscordStatusChoice::Off, DiscordStatusChoice::On];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            DiscordStatusChoice::Off => tr("common.off"),
+            DiscordStatusChoice::On => tr("common.on"),
+        }
+    }
+}
+
 /// The choices of the developer mode control (`InterfaceSettings::developer_mode`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DeveloperModeChoice {
@@ -410,6 +430,8 @@ pub struct InterfaceSettings {
     pub grapple_preview: GrapplePreviewChoice,
     /// Whether the work of Claude shows in the world.
     pub claude_in_world: ClaudeInWorldChoice,
+    /// Whether Discord shows that the player plays; chosen on the Interface tab.
+    pub discord_status: DiscordStatusChoice,
     /// The language of the game; that of the system until the player chooses one.
     pub language: Option<Language>,
     /// Whether a friend coming online goes without a toast; chosen in the settings of the
@@ -495,6 +517,7 @@ mod tests {
             inventory_tweaks: InventoryTweaksChoice::Off,
             grapple_preview: GrapplePreviewChoice::Off,
             claude_in_world: ClaudeInWorldChoice::Off,
+            discord_status: DiscordStatusChoice::Off,
             language: Some(Language::French),
             mute_friends_online: true,
             hud: HudGaugeSettings::compact(),

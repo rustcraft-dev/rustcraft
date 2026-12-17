@@ -5775,4 +5775,10 @@
     "codex.item.FreightCarCrate": "A car full of chests. Put its crate on a track.",
     "summary.FreightCarCrate": "A car full of chests: put its crate on a track.",
     "discord.link": "discord",
+    "interface.discord_status": "Discord status",
+    "interface.discord_status.note": "Shows on your Discord profile that you play rustcraft, while Discord is open.",
+    "discord.presence.menu": "in the menus",
+    "discord.presence.solo": "playing solo",
+    "discord.presence.multiplayer": "playing multiplayer",
+    "discord.presence.official": "on the official server",
 }

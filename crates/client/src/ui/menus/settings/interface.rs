@@ -1,6 +1,6 @@
 //! The Interface tab of the settings: the UI scale, with a note when the window is too small for
-//! it, the FPS counter, the minimap and the first hints, then, apart from them, the developer
-//! mode; each saved as soon as it is chosen.
+//! it, the FPS counter, the minimap, the first hints and the status on Discord, then, apart from
+//! them, the developer mode; each saved as soon as it is chosen.
 
 use crate::i18n::{tr, trf};
 use bevy::{prelude::*, window::PrimaryWindow};
@@ -9,8 +9,9 @@ use shared::GameFolderPaths;
 use super::{spawn_settings_on, SettingsRoot, SettingsTab};
 use crate::i18n::{set_language, Language};
 use crate::ui::settings::{
-    write_interface_settings, ClaudeInWorldChoice, DeveloperModeChoice, FpsCounterChoice,
-    GrapplePreviewChoice, HintsChoice, InterfaceSettings, MinimapChoice, UiScaleChoice,
+    write_interface_settings, ClaudeInWorldChoice, DeveloperModeChoice, DiscordStatusChoice,
+    FpsCounterChoice, GrapplePreviewChoice, HintsChoice, InterfaceSettings, MinimapChoice,
+    UiScaleChoice,
 };
 use crate::ui::theme;
 use crate::ui::widgets::list::spawn_scroll_page;
@@ -238,6 +239,37 @@ pub fn spawn_interface_tab(
         .insert(ChildOf(row))
         .observe(choose_claude_in_world);
 
+    // a phone or a page has no Discord to tell
+    if crate::discord_presence::SUPPORTED {
+        let row = spawn_row(commands, panel, tr(DISCORD_STATUS), &font);
+        let labels = DiscordStatusChoice::ALL.map(DiscordStatusChoice::label);
+        let selected = DiscordStatusChoice::ALL
+            .iter()
+            .position(|&choice| choice == settings.discord_status)
+            .unwrap_or_default();
+        let segmented = Segmented {
+            label: tr(DISCORD_STATUS),
+            options: &labels,
+            selected,
+        };
+        let group = spawn_segmented(commands, &segmented, font.clone());
+        commands
+            .entity(group)
+            .insert(ChildOf(row))
+            .observe(choose_discord_status);
+        commands.spawn((
+            Text::new(tr("interface.discord_status.note")),
+            text_font(&font, theme::font_s()),
+            TextColor(theme::muted()),
+            Node {
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                ..default()
+            },
+            ChildOf(row),
+        ));
+    }
+
     // apart from the settings of the game: a line, then the control and what it is for beside it
     commands.spawn((
         Node {
@@ -370,6 +402,19 @@ fn choose_claude_in_world(
     paths: Res<GameFolderPaths>,
 ) {
     settings.claude_in_world = ClaudeInWorldChoice::ALL[change.index];
+    write_interface_settings(&settings, &paths);
+}
+
+/// The label of the control of the status on Discord.
+pub const DISCORD_STATUS: &str = "interface.discord_status";
+
+/// Applies and saves whether Discord shows that the player plays.
+fn choose_discord_status(
+    change: On<SegmentChange>,
+    mut settings: ResMut<InterfaceSettings>,
+    paths: Res<GameFolderPaths>,
+) {
+    settings.discord_status = DiscordStatusChoice::ALL[change.index];
     write_interface_settings(&settings, &paths);
 }
 
