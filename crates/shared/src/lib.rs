@@ -15,6 +15,7 @@ pub mod content;
 pub mod features;
 pub mod messages;
 pub mod players;
+pub mod sea;
 pub mod trains;
 pub mod vehicles;
 pub mod world;
