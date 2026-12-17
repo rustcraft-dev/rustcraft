@@ -112,6 +112,10 @@ const CALF_GAP: f32 = 1.5;
 /// goes, against its mother's cruise.
 const CALF_PULL: f32 = 0.6;
 const CALF_MOST_SPEED: f32 = 1.8;
+/// How fast a calf turns to its place, against a grown whale, and how it goes while it turns
+/// round, against its speed straight on.
+const CALF_TURNS: f32 = 4.0;
+const CALF_TURNING_SPEED: f32 = 0.2;
 /// How far a calf without a mother looks for a grown whale to follow, in blocks.
 const ADOPT_DISTANCE: f32 = 64.0;
 
@@ -718,8 +722,10 @@ fn follow(
         mother_yaw
     };
     let off = wrap(yaw_to - yaw);
-    let most = 2.0 * TURN_RATE / scale.max(0.25).sqrt() * delta;
+    let most = CALF_TURNS * TURN_RATE / scale.max(0.25).sqrt() * delta;
     let yaw = yaw + off.clamp(-most, most);
+    // it slows down while it turns round, else it would go in circles around its place
+    let speed = speed * off.cos().max(CALF_TURNING_SPEED);
     // close to its place it goes at her pace, straight
     mind.speed = if to.length() > 1.5 {
         toward(mind.speed, speed, cruise * 2.0 * delta)
