@@ -738,6 +738,13 @@ impl Skill for Pursue {
             });
         }
         if self.reached(player) {
+            // the station laid for the last craft is picked back up first, or it is left behind
+            if let Some(skill) = self.step.as_mut().filter(|skill| skill.tidying()) {
+                match skill.tick(ctx) {
+                    Step::Done | Step::Failed(_) => self.step = None,
+                    step => return step,
+                }
+            }
             self.end(GoalState::Reached);
             return Step::Done;
         }

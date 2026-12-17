@@ -66,6 +66,11 @@ pub trait Skill: Send + Sync {
     fn leads_the_fight(&self) -> bool {
         false
     }
+    /// Whether it is tidying up after its work is done (a station laid being picked back up):
+    /// let finish even once the goal it served is reached.
+    fn tidying(&self) -> bool {
+        false
+    }
     /// The blocks it still lays, in order, for the ghost of a plan in the game: none but for a
     /// build.
     fn remaining_cells(&self) -> Vec<(bevy::math::IVec3, shared::world::BlockId)> {

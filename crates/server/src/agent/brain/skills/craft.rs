@@ -456,6 +456,14 @@ impl Skill for Craft {
             CraftPhase::PickUp => format!("crafted {name}: picking up the table"),
         }
     }
+
+    fn tidying(&self) -> bool {
+        // the craft made, the table it laid still to pick back up
+        matches!(
+            self.phase,
+            CraftPhase::Craft | CraftPhase::Check | CraftPhase::PickUp
+        ) && self.station.is_some_and(|station| station.laid)
+    }
 }
 
 /// Where a smelting is.
@@ -690,5 +698,13 @@ impl Skill for Smelt {
             ),
             _ => format!("smelting {} x{}", self.output.name(), self.count),
         }
+    }
+
+    fn tidying(&self) -> bool {
+        // what was smelt taken out, the furnace it laid still to pick back up
+        matches!(
+            self.phase,
+            SmeltPhase::Unload | SmeltPhase::Check | SmeltPhase::PickUp
+        ) && self.station.is_some_and(|station| station.laid)
     }
 }
