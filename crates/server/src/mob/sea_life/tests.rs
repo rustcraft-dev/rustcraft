@@ -128,7 +128,9 @@ fn a_dolphin_leaps_out_of_the_water_and_falls_back_in() {
     map.mobs
         .insert(1, swimmer(MobKind::Dolphin, 0.5, SURFACE - 1.0, 0.5));
     let mut highest = f32::MIN;
-    let map = run(map, seconds(60.0), |map| {
+    // It leaps by chance (`LEAP_CHANCE`) while it swims within a block of the surface, which it
+    // does a part of the time only: a minute is a leap short about once in a hundred runs.
+    let map = run(map, seconds(300.0), |map| {
         let dolphin = &map.mobs[&1];
         highest = highest.max(dolphin.position.y - dolphin.height / 2.0);
     });

@@ -328,6 +328,16 @@ fn dolphin(
     let near_surface = |share: &mut dyn FnMut(Range<f32>) -> f32, w: Water| {
         share(w.at(0.75).max(w.high - 2.5)..w.high)
     };
+    // Back from a leap, its back is still above the surface, where no step of the swim fits it:
+    // it sinks to the depth it swims at, or it would lie there until its next leap
+    if mob.position.y > water.high {
+        let sunk = mob
+            .position
+            .with_y((mob.position.y - DOLPHIN_SPEED * delta).max(water.high));
+        if may_move_to(mob, chunks, sunk) {
+            mob.position = sunk;
+        }
+    }
     if mob.action == MobAction::Flee {
         if flee(mob, chunks, players, water, DOLPHIN_FLEE, delta, rng) {
             return;
