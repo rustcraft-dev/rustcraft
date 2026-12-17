@@ -1446,10 +1446,10 @@ mod tests {
             &mut app,
             [
                 message("steve", "hello"),
-                // the text font has `ç` and `é`, but no Cyrillic
+                // the fonts of the text have `ç`, `é` and Cyrillic, but no Greek
                 message("steve", "ça va"),
-                message("steve", "привет"),
-                message("Жора", "hello"),
+                message("steve", "γειά σου"),
+                message("Γιώργος", "hello"),
             ],
         );
         let assets = app.world().resource::<AssetServer>().clone();
@@ -1483,7 +1483,7 @@ mod tests {
             .add_systems(Update, match_the_field_font);
         let mut text = EditableText::new("ca");
         // typed this frame, applied by Bevy after the style of the field is read
-        text.queue_edit(TextEdit::Insert("ж".into()));
+        text.queue_edit(TextEdit::Insert("ψ".into()));
         let field = app.world_mut().spawn((ChatInput, text)).id();
         app.update();
         let assets = app.world().resource::<AssetServer>().clone();
@@ -1502,7 +1502,7 @@ mod tests {
             .add_systems(Update, match_the_field_font);
         let mut text = EditableText::new("ca");
         // what Up puts in the field, applied by Bevy after the style of the field is read
-        set_text(&mut text, "даа");
+        set_text(&mut text, "ψψψ");
         let field = app.world_mut().spawn((ChatInput, text)).id();
         app.update();
         let assets = app.world().resource::<AssetServer>().clone();

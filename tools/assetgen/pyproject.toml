@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "The generators of rustcraft's assets: textures, sounds, music, models and fonts"
 requires-python = ">=3.12"
 dependencies = [
+    "brotli==1.1.0",
     "fonttools==4.69.1",
     "numpy==2.5.5",
     "pillow==13.0.0",

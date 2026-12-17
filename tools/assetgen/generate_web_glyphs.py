@@ -42,8 +42,11 @@ def main():
         font = TTFont(path)
         glyphs = font.getGlyphSet()
         for code, name in sorted(font.getBestCmap().items()):
-            # Latin and the punctuation the names of the game use; nothing a name never has
-            if code > 0x24F and not 0x2010 <= code <= 0x203A:
+            # Latin, Cyrillic, Vietnamese and the punctuation the names of the game use; nothing
+            # a name never has
+            if code > 0x24F and not (
+                0x400 <= code <= 0x52F or 0x1E00 <= code <= 0x1EFF or 0x2010 <= code <= 0x203A
+            ):
                 continue
             out.setdefault(chr(code), bitmap(glyphs, name))
     data = {"top": TOP, "bottom": BOTTOM, "glyphs": out}

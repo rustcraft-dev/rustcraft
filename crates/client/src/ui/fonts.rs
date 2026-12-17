@@ -3,8 +3,9 @@
 //! The game draws its whole UI in rustcraft regular (`FONT_PATH`), its pixel font, the titles as
 //! the text, as the launcher and the sites do. rustcraft accents
 //! (`assets/fonts/rustcraft-accents.ttf`, drawn by `tools/assetgen/generate_accent_font.py`), the
-//! letters French and Portuguese need that the pixel font lacks, is given to the text engine as the fallback of
-//! every Latin text, glyph by glyph: it also draws the narrow no-break space and the crown.
+//! letters the pixel font lacks (the accented Latin letters, Vietnamese included, and the Cyrillic of
+//! Russian and Ukrainian), is given to the text engine as the fallback of every Latin and Cyrillic
+//! text, glyph by glyph: it also draws the narrow no-break space and the crown.
 
 use bevy::asset::uuid_handle;
 use bevy::prelude::*;
@@ -24,7 +25,7 @@ pub const DISPLAY_FONT_CHARS: &str = TEXT_FONT_CHARS;
 pub const TEXT_FONT_CHARS: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_abcdefghijklmnopqrstuvwxyz{|}~¡¢£¤§«¬\u{ad}®±¶·¸»¿ÄÅÆÇÑØÜàáâåæçêëíîñòóôö÷øùúûüÿƒΩ—•∑√∞≈⌂☺☻☼♀♂♠♣♥♦";
 
 /// The characters of rustcraft accents.
-pub const ACCENTS_FONT_CHARS: &str = "`\u{a0}°×ÀÁÂÃÈÉÊËÍÎÏÓÔÕÙÚÛãèéïõŒœŸ–‘’“”…\u{202f}\u{265B}";
+pub const ACCENTS_FONT_CHARS: &str = "`\u{a0}°ÀÁÂÃÈÉÊËÌÍÎÏÐÒÓÔÕÖ×ÙÚÛÝÞßãäèéìïðõýþĀāĂăĄąĆćĈĉĊċČčĎďĐđĒēĔĕĖėĘęĚěĜĝĞğĠġĢģĤĥĦħĨĩĪīĬĭĮįİıĲĳĴĵĶķĸĹĺĻļĽľĿŀŁłŃńŅņŇňŉŊŋŌōŎŏŐőŒœŔŕŖŗŘřŚśŜŝŞşŠšŢţŤťŦŧŨũŪūŬŭŮůŰűŲųŴŵŶŷŸŹźŻżŽžſƠơƯưȘșȚțЁЄЅІЇЈЎАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюяёєѕіїјўҐґẞẠạẢảẤấẦầẨẩẪẫẬậẮắẰằẲẳẴẵẶặẸẹẺẻẼẽẾếỀềỂểỄễỆệỈỉỊịỌọỎỏỐốỒồỔổỖỗỘộỚớỜờỞởỠỡỢợỤụỦủỨứỪừỬửỮữỰựỲỳỴỵỶỷỸỹ‐‑–‘’‚“”„…\u{202f}‹›№−♛";
 
 /// The accents font, kept loaded, and whether the text engine falls back on it yet.
 #[derive(Resource)]
@@ -132,8 +133,8 @@ fn keep_fonts(mut commands: Commands, assets: Option<Res<AssetServer>>) {
     }
 }
 
-/// Once the font is in the collection of the text engine, makes it the fallback of the Latin
-/// texts, and of the punctuation and the spaces, whose script is that of no language.
+/// Once the font is in the collection of the text engine, makes it the fallback of the Latin and
+/// Cyrillic texts, and of the punctuation and the spaces, whose script is that of no language.
 fn register_accents(mut font: ResMut<AccentsFont>, font_cx: Option<ResMut<FontCx>>) {
     let Some(mut font_cx) = font_cx else {
         return;
@@ -141,7 +142,7 @@ fn register_accents(mut font: ResMut<AccentsFont>, font_cx: Option<ResMut<FontCx
     let Some(family) = font_cx.collection.family_id(ACCENTS_FAMILY) else {
         return;
     };
-    for script in [*b"Latn", *b"Zyyy", *b"Zinh"] {
+    for script in [*b"Latn", *b"Cyrl", *b"Zyyy", *b"Zinh"] {
         font_cx
             .collection
             .append_fallbacks(Script::from_bytes(script), std::iter::once(family));

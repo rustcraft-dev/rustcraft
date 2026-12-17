@@ -112,6 +112,8 @@ outputs = [
 kind = "font"
 note = "fontTools stamps the date: the bytes differ at each run"
 outputs = [
+    "apps/launcher/assets/fonts/rustcraft-accents.ttf",
+    "apps/web/ui/assets/fonts/rustcraft-accents.woff2",
     "assets/fonts/rustcraft-accents.ttf",
 ]
 
