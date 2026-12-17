@@ -74,6 +74,9 @@ the same requests before and after, on the same seed: the score, the share reach
 should go the right way. The results of Claude vary from a run to the next: compare means over
 several requests, not one request once. A request that timed out with threads at work says so.
 
+What a request did in a game of a player, turn by turn, is read from the black box with
+`just claude-run` ([Read a session of /claude](./read-a-claude-session.md)).
+
 The bench costs tokens: `smoke` is five short requests; the survival ones (`pickaxe`, `wood`,
 `diamond`, `night`) run 15 to 45 minutes each.
 

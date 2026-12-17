@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "started_at": "2026-12-17 21:03 UTC",
+  "started_unix_ms": 1797541380000,
+  "version": "v0.30-nightly.3",
+  "commit": "5d72e6d1d",
+  "dirty": false,
+  "world": "test-world",
+  "seed": 4242,
+  "mode": "survival",
+  "difficulty": "normal",
+  "solo": true,
+  "models": {
+    "claude": "opus",
+    "agents": "sonnet"
+  },
+  "ended_at": "2026-12-17 21:06 UTC",
+  "cost": {
+    "ticks": 3000,
+    "write_ms": 9.6,
+    "ms_per_tick": 0.0032,
+    "lines": 53,
+    "bytes": 23000
+  },
+  "requests": 4
+}

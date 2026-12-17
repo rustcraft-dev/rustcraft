@@ -1,0 +1,4 @@
+{"t_ms": 125000, "tick": 122500, "day": 3.354, "req": 4, "thread": 0, "src": "body", "ev": "sample", "pos": [379.5, 63.0, 257.5], "health": 20, "food": 18, "underground": true}
+{"t_ms": 130000, "tick": 122600, "day": 3.358, "req": 4, "thread": 0, "src": "body", "ev": "sample", "pos": [379.5, 63.0, 257.5], "health": 20, "food": 18, "underground": true}
+{"t_ms": 134000, "tick": 122680, "day": 3.362, "req": 4, "thread": 0, "src": "body", "ev": "stuck", "at": [379, 63, 257], "seconds": 10, "times": 3}
+{"t_ms": 135000, "tick": 122700, "day": 3.362, "req": 4, "thread": 0, "src": "body", "ev": "sample", "pos": [379.5, 63.0, 257.5], "health": 20, "food": 18, "underground": true}

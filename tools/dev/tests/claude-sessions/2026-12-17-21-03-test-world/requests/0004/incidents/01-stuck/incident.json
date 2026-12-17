@@ -1,0 +1,44 @@
+{
+  "type": "stuck",
+  "req": 4,
+  "t_ms": 134000,
+  "goal": "coal",
+  "stage": "find coal_ore (2 of 3)",
+  "reason": "vertical shaft",
+  "summary": "The body stayed 10 s at (379, 63, 257): the path to the coal at (385, 64, 263) goes down a vertical shaft.",
+  "plan": [
+    "torches",
+    "find coal_ore",
+    "mine coal_ore"
+  ],
+  "needs": {
+    "torches": {
+      "underground": true,
+      "by": "under_a_roof",
+      "torches": 0
+    }
+  },
+  "body": {
+    "feet": [
+      379,
+      63,
+      257
+    ],
+    "health": 20,
+    "food": 18,
+    "held": "stone_pickaxe"
+  },
+  "target": [
+    385,
+    64,
+    263
+  ],
+  "refused_path": {
+    "rule": "vertical_shaft",
+    "at": [
+      380,
+      63,
+      258
+    ]
+  }
+}

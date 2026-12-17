@@ -189,6 +189,12 @@ brp seconds="240" *args="": create-game-folders (build-mods "--play")
 claude-traces *args:
     python3 tools/dev/claude_traces.py {{args}}
 
+# The black box of /claude (crates/server/src/agent/blackbox/, docs/how-to/read-a-claude-session.md):
+# the last session of .run/client-1, a request of it (`just claude-run 4`), another session
+# (`--session DIR`), every session kept (`--stats`), as JSON (`--json`).
+claude-run *args:
+    python3 tools/dev/claude_run.py {{args}}
+
 # The bench of /claude (crates/server/src/agent/bench/, docs/how-to/run-the-claude-bench.md): requests
 # typed in a generated world with the Claude Code of the computer, scored on their goal, time,
 # tokens and a judge's look at pictures of the work. CASES: ids or tags by commas (all if empty);

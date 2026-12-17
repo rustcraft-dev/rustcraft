@@ -54,6 +54,9 @@ files above the root of the repository reads it before anything else, if it exis
   (`docs/reference/architecture/telemetry.md`); servers with a realm send theirs
   (`crates/server/src/perf/telemetry.rs`). The nightly digest for an agent: `just telemetry-digest`. The
   crashes: `just crash`, then `just crash <run>` for one's panics, stacks and log.
+- The black box of `/claude` (`crates/server/src/agent/blackbox/`, `<game folder>/agent/sessions/`):
+  before any hypothesis on `/claude`, `just claude-run` (the last session; `just claude-run <N>` for
+  a request whole, `--stats` for every session; `docs/how-to/read-a-claude-session.md`).
 
 ## Git
 

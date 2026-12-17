@@ -173,6 +173,9 @@ jobs:
     - name: Test the scripts of the release
       run: python3 tools/dev/test_release_scripts.py
 
+    - name: Test the reader of the black box of /claude (just claude-run)
+      run: python3 tools/dev/test_claude_run.py
+
     - name: Test the automatic update of the server's machine
       run: tools/dev/test-autoupdate.sh
 

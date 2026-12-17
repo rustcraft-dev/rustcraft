@@ -1,0 +1,2 @@
+{"t_ms": 4100, "tick": 120082, "day": 3.253, "req": 1, "thread": 0, "src": "request", "ev": "asked", "origin": {"kind": "player"}, "message": "how many diamonds does a pickaxe take?"}
+{"t_ms": 10310, "tick": 120206, "day": 3.259, "req": 1, "thread": 0, "src": "request", "ev": "turn_ended", "end": "done", "outcome": "done"}

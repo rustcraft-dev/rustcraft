@@ -1,0 +1,44 @@
+{
+  "req": 3,
+  "origin": {
+    "kind": "player"
+  },
+  "thread": 0,
+  "threads": [
+    0
+  ],
+  "title": "Claude",
+  "follows": 2,
+  "corrected_by": null,
+  "message": "no, the door is missing",
+  "lang": "en",
+  "context": "no, the door is missing\n\n[Game: you are in the world test-world, day 3, 08:12; the player stands at (372, 70, 250), facing north; inventory: 12 oak_planks, 1 stone_pickaxe]",
+  "memory_bytes": 2048,
+  "prompt": {
+    "fingerprint": "5f3a9c0e1b7d2a44",
+    "chars": 18342,
+    "version": "v0.30-nightly.3",
+    "commit": "5d72e6d1d"
+  },
+  "model": "opus",
+  "settings": {
+    "initiative": "low",
+    "voice": false
+  },
+  "outcome": "done",
+  "failure": null,
+  "start_ms": 70000,
+  "end_ms": 79310,
+  "ms": 9310,
+  "answers": 1,
+  "turns": 1,
+  "calls": 2,
+  "refused": 2,
+  "input_tokens": 9000,
+  "cache_read_tokens": 41000,
+  "cache_write_tokens": 3000,
+  "output_tokens": 600,
+  "cost_usd": 0.074,
+  "cost_estimated": false,
+  "signals": []
+}

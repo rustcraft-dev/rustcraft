@@ -1,0 +1,2 @@
+{"t_ms": 70000, "tick": 121400, "day": 3.308, "req": 3, "thread": 0, "src": "request", "ev": "asked", "origin": {"kind": "player"}, "message": "no, the door is missing", "follows": 2}
+{"t_ms": 79310, "tick": 121586, "day": 3.316, "req": 3, "thread": 0, "src": "request", "ev": "turn_ended", "end": "done", "outcome": "done"}

@@ -37,6 +37,8 @@ For players and the people who run a server. The wiki and the game's Codex (F1) 
 - [Hot-patch the client](./how-to/hot-reload.md) (`just hot`)
 - [Drive the game headless](./how-to/brp.md) with the Bevy Remote Protocol (`just brp`)
 - [Cut a release](./how-to/cut-a-release.md): the channels, the stable release, the nightly
+- [Read a session of /claude](./how-to/read-a-claude-session.md) (`just claude-run`): what each
+  request did, from the black box
 
 ## Reference: exact, and in part generated
 

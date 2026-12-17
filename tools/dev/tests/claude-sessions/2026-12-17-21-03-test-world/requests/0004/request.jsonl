@@ -1,0 +1,2 @@
+{"t_ms": 120000, "tick": 122400, "day": 3.35, "req": 4, "thread": 0, "src": "request", "ev": "asked", "origin": {"kind": "player"}, "message": "go get me some coal"}
+{"t_ms": 137300, "tick": 122746, "day": 3.364, "req": 4, "thread": 0, "src": "request", "ev": "turn_ended", "end": "stopped", "outcome": "abandoned"}

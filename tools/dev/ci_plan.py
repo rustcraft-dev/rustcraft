@@ -99,6 +99,9 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("tools/dev/test_ci_plan.py", NONE),
     ("tools/dev/test-autoupdate.sh", NONE),
     ("tools/dev/test-actions.sh", NONE),
+    ("tools/dev/claude_run.py", NONE),
+    ("tools/dev/test_claude_run.py", NONE),
+    ("tools/dev/tests/**", NONE),
     # tools of a person's desk, that no job runs
     ("tools/dev/claude_traces.py", NONE),
     ("tools/dev/codebase_stats.py", NONE),

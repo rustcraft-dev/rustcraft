@@ -1,0 +1,7 @@
+{"t_ms": 4900, "tick": 120098, "day": 3.254, "req": 1, "thread": 0, "src": "claude", "ev": "session", "session": "b1c2d3e4-0000-4000-8000-000000000001"}
+{"t_ms": 5000, "tick": 120100, "day": 3.254, "req": 1, "thread": 0, "src": "claude", "ev": "read", "text": "how many diamonds does a pickaxe take?\n\n[Game: you are in the world test-world, day 3, 08:12; the player stands at (372, 70, 250), facing north; inventory: 12 oak_planks, 1 stone_pickaxe]"}
+{"t_ms": 7200, "tick": 120144, "day": 3.256, "req": 1, "thread": 0, "src": "claude", "ev": "called", "tool": "recipe", "input": {"item": "diamond_pickaxe"}}
+{"t_ms": 7260, "tick": 120145, "day": 3.256, "req": 1, "thread": 0, "src": "claude", "ev": "answered", "ok": true, "text": "diamond_pickaxe: 3 diamond + 2 stick, on a crafting table", "tool": "recipe", "ms": 60}
+{"t_ms": 9800, "tick": 120196, "day": 3.258, "req": 1, "thread": 0, "src": "claude", "ev": "spent", "message": "msg_01", "input_tokens": 9000, "cache_read_tokens": 41000, "cache_write_tokens": 3000, "output_tokens": 420}
+{"t_ms": 10100, "tick": 120202, "day": 3.258, "req": 1, "thread": 0, "src": "claude", "ev": "text", "text": "Three diamonds and two sticks, on a crafting table."}
+{"t_ms": 10300, "tick": 120206, "day": 3.259, "req": 1, "thread": 0, "src": "claude", "ev": "ended", "ms": 6200, "turns": 1, "words": 9, "cost_usd": 0.031, "total_cost_usd": 0.031, "input_tokens": 9000, "cache_read_tokens": 41000, "cache_write_tokens": 3000, "output_tokens": 420}
