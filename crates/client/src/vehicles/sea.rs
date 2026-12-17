@@ -2,11 +2,13 @@
 //! moving sea): the swell now (`SeaNow`), the living sea's (`shared::sea`), timed on the server's
 //! clock and raised by the weather as the sea sheet's is, so that the spray, the slaps and the
 //! creaks of a hull come with the waves it rides; and the foam wake a boat under way leaves on
-//! the water, which lingers and breaks up as it fades.
+//! water that is not the open sea, which lingers and breaks up as it fades.
 //!
 //! These wakes are one mesh for all the boats, made again each frame from the points each one
 //! laid behind its stern: a ribbon on the water widening with its age, drawn with a foam texture
-//! that a mask erodes as the foam fades. It lies on the flat surface of the blocks.
+//! that a mask erodes as the foam fades. It lies on the flat surface of the blocks: on the open
+//! sea, whose skin swells, the shaders draw the wake on it instead (`world::sea::wakes`), and a
+//! boat leaves no ribbon there (`ribbon_wanted`).
 
 use std::collections::VecDeque;
 
@@ -234,6 +236,12 @@ fn feel_the_sea(
     sea.wind = sea::wind_of(weather.rain, weather.thunder);
 }
 
+/// Whether a boat leaves the ribbon of foam at `at`: not on the open sea, where the shaders draw
+/// the wakes (`world::sea::wakes`), with the graphics effects on or off: it would leave two.
+fn ribbon_wanted(world: &ChunkMap, at: Vec3) -> bool {
+    sea::sea_depth(world, at.xz().floor().as_ivec2()).is_none()
+}
+
 /// Lays the points of the wakes behind the sterns of the boats under way near the camera, and
 /// lets go of the faded ones.
 fn lay_wakes(
@@ -275,6 +283,10 @@ fn lay_wakes(
             wake.last = None;
             continue;
         };
+        if !ribbon_wanted(&world.blocks, at) {
+            wake.last = None;
+            continue;
+        }
         let at = Vec3::new(at.x, surface + LIFT, at.z);
         let back = vehicle.pose.dir_to_world(-ahead);
         wake.lay(now, at, back, width, speed);
@@ -491,6 +503,36 @@ fn forget_wakes(mut wakes: ResMut<Wakes>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The bug caught: a boat on the open sea leaving two wakes, the ribbon over the shaders'
+    /// rings, or none on a lake, where the shaders draw none.
+    #[test]
+    fn a_boat_leaves_one_wake_on_the_open_sea_and_on_a_lake() {
+        use shared::world::{BlockId, SEA_LEVEL};
+        let mut world = ChunkMap::with_loaded_region(
+            IVec3::new(-16, SEA_LEVEL - 16, -16),
+            IVec3::new(15, SEA_LEVEL + 15, 15),
+        );
+        world.fill_box(
+            IVec3::new(-16, SEA_LEVEL - 12, -16),
+            IVec3::new(-1, SEA_LEVEL, 15),
+            BlockId::Water,
+        );
+        world.fill_box(
+            IVec3::new(0, SEA_LEVEL - 12, -16),
+            IVec3::new(15, SEA_LEVEL + 2, 15),
+            BlockId::Stone,
+        );
+        world.fill_box(
+            IVec3::new(4, SEA_LEVEL + 1, -4),
+            IVec3::new(12, SEA_LEVEL + 3, 4),
+            BlockId::Water,
+        );
+        let sea = Vec3::new(-8.0, SEA_LEVEL as f32 + 0.5, 0.0);
+        let lake = Vec3::new(8.0, SEA_LEVEL as f32 + 3.5, 0.0);
+        assert!(!ribbon_wanted(&world, sea));
+        assert!(ribbon_wanted(&world, lake));
+    }
 
     /// The bug caught: a foam that the mask keeps whole or eats whole, whatever its age: the wake
     /// would not break up as it fades.
