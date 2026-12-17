@@ -1978,7 +1978,7 @@ What keeps it apart from the official stack, and small beside it:
 | Settings | `/etc/default/rustcraft-update` | `/etc/default/rustcraft-update-test` (`ops/systemd/rustcraft-update-test.env`) |
 | Units | `rustcraft-update`, `rustcraft-autoupdate`, `rustcraft-web-update` | the same with `@test` |
 | Follows | the stable (`AUTO_TRACK=stable`) | `main` (`AUTO_TRACK=main`, `AUTO_DEFER=0`: at once, worlds or not) |
-| Hub | `127.0.0.1:8080`, network `172.30.80.0/24` | `127.0.0.1:8180`, network `172.30.81.0/24` |
+| Hub | `127.0.0.1:8080`, network `172.30.80.0/24` | `127.0.0.1:8180`, network `172.30.82.0/24` |
 | Relay, worlds (UDP) | `24000`, `25000-25039` | `24100`, `26000-26007` (4 slots) |
 | Limits | | hub 512 MB, database 384 MB, worlds 1 GB (`realm-agent.toml`), 1 hosted world and 2 realms of the network, builds with 1 job at `nice 15`, no auto-update under 1.5 GB of available memory |
 | Accounts | its own | the official hub's (`HUB_ACCOUNTS_FROM`, below) |

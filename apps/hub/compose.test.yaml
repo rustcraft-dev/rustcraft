@@ -14,10 +14,10 @@ services:
     environment:
       HUB_PUBLIC_URL: https://test.rustcraft.dev
       HUB_NAME: rustcraft test
-      HUB_TRUSTED_PROXIES: 172.30.81.1/32
+      HUB_TRUSTED_PROXIES: 172.30.82.1/32
       # its worlds and relay are reached straight at the machine, as the official ones
       HUB_REALM_HOST: test.rustcraft.dev
-      HUB_REALM_PROBE_HOST: 172.30.81.1
+      HUB_REALM_PROBE_HOST: 172.30.82.1
       # realm-agent.toml of this checkout: base_port 26000, slots 4
       HUB_REALM_BASE_PORT: "26000"
       HUB_REALM_SLOTS: "4"
@@ -50,4 +50,4 @@ networks:
   default:
     ipam: !override
       config:
-        - subnet: 172.30.81.0/24
+        - subnet: 172.30.82.0/24
