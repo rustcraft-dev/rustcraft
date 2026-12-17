@@ -50,7 +50,9 @@ pub mod world_map;
 use colors::{compute_minimap_colors, MinimapColors};
 use compose::{compose, MAP_SIZE, UNLOADED};
 use face::{choose_the_face, paint_globe, paint_radar, Kind, MinimapFace};
-use markers::{place_minimap_dots, point_minimap_arrow, spawn_arrow, PaintedCone};
+use markers::{
+    place_minimap_dots, place_station_marks, point_minimap_arrow, spawn_arrow, PaintedCone,
+};
 use memory::{keep_the_land, recall_the_land, remember_the_land, LandMemory};
 use readout::{heat_text, sun_heat, warn_of_the_heat, write_minimap_coords};
 use surface::{MinimapSurface, COLUMNS_PER_FRAME};
@@ -213,6 +215,7 @@ pub fn minimap_plugin(app: &mut App) {
             draw_the_face,
             point_minimap_arrow,
             place_minimap_dots,
+            place_station_marks,
             write_minimap_coords,
             write_minimap_context,
             warn_of_the_heat,

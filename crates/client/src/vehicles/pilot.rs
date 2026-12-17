@@ -282,7 +282,7 @@ pub fn ride_ships(
     }
 }
 
-/// A body one may lock: a planet, the Earth, another vehicle.
+/// A body one may lock: a planet, the Earth, a station, another vehicle.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Target {
     pub lock: Lock,
@@ -321,6 +321,15 @@ pub fn targets(world: &ChunkMap, sight: &SolarSight, from: Vec3, own: VehicleId)
                 Lock::Planet(rank as u8),
                 sight.planet(planet),
                 planet.body.half,
+            );
+        }
+        // measured from the middle of its alcove
+        for (rank, station) in sight.solar.stations.iter().enumerate() {
+            let place = sight.solar.station_place(station, sight.time);
+            add(
+                Lock::Station(rank as u16),
+                sight.view.seen(sight.eye, place),
+                0.0,
             );
         }
     }
@@ -482,5 +491,53 @@ mod tests {
         assert_eq!(seen(Vec3::NEG_Z), Some(Lock::Planet(1)));
         assert_eq!(seen(Vec3::X), Some(Lock::Planet(2)));
         assert_eq!(seen(Vec3::Z), None);
+    }
+
+    /// The bugs caught: a station one cannot lock, a lock whose dampeners do not match its
+    /// motion on its orbit, or a ship in a station measured against the Earth.
+    #[test]
+    fn a_station_is_a_target_that_goes_as_it_does() {
+        use shared::world::solar::{test_system, OrbitKind};
+        use shared::world::Bodies;
+        use shared::TICKS_PER_SECOND;
+
+        use crate::ui::hud::flight::body_of;
+        use crate::world::solar::{Sight, SolarClock};
+
+        let mut solar = test_system();
+        let (lowest, highest) = solar.station_radii();
+        let at = solar.centre + Vec3::new(0.0, 0.6, 0.8) * (lowest + highest) / 2.0;
+        let station = solar
+            .found_station((7, "Halo"), OrbitKind::Polar, at, (0.0, 0))
+            .unwrap();
+        solar.stations.push(station.clone());
+        let mut world = ChunkMap::default();
+        world.set_bodies(Bodies::default().with_solar(Some(solar.clone())));
+        let clock = SolarClock {
+            time: 3000.0,
+            running: true,
+        };
+        let eye = at + Vec3::new(900.0, 0.0, 0.0);
+        let sight = SolarSight(Some(Sight::new(
+            std::sync::Arc::new(solar.clone()),
+            eye,
+            &clock,
+            IVec2::ZERO,
+        )));
+        let found = targets(&world, &sight, eye, ID);
+        let target = found
+            .iter()
+            .find(|target| target.lock == Lock::Station(0))
+            .expect("a target");
+        let place = |time| solar.station_place(&station, time);
+        let goes = (place(clock.time + 1.0) - place(clock.time)) * TICKS_PER_SECOND as f32;
+        assert!(goes.length() > 1.0);
+        assert!(
+            target.velocity.distance(goes) < 0.01 * goes.length(),
+            "{target:?}"
+        );
+        let seen = sight.0.as_ref().unwrap().view.seen(eye, place(clock.time));
+        assert!(target.at.distance(seen) < 0.1);
+        assert_eq!(body_of(Frame::Station(0)), Lock::Station(0));
     }
 }

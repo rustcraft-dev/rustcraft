@@ -135,14 +135,19 @@ pub fn name_of(world: &ChunkMap, lock: Lock) -> String {
         Lock::Planet(rank) => planet(rank).unwrap_or_default(),
         Lock::Sun => tr("planet.sun").to_string(),
         Lock::Vehicle(_) => tr("hud.flight.vehicle").to_string(),
+        Lock::Station(rank) => world
+            .solar()
+            .and_then(|solar| solar.stations.get(usize::from(rank)))
+            .map(|station| station.name.clone())
+            .unwrap_or_default(),
     }
 }
 
 /// The body whose frame `frame` is, which a ship without a lock measures itself against.
 pub fn body_of(frame: Frame) -> Lock {
     match frame {
-        // a station goes around the Earth
-        Frame::Earth | Frame::Space | Frame::Station(_) => Lock::Earth,
+        Frame::Earth | Frame::Space => Lock::Earth,
+        Frame::Station(rank) => Lock::Station(rank as u16),
         Frame::Sun => Lock::Sun,
         Frame::Planet(rank) => Lock::Planet(rank as u8),
     }

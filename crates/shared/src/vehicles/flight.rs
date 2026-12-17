@@ -231,6 +231,8 @@ pub enum Lock {
     Planet(u8),
     Vehicle(VehicleId),
     Sun,
+    /// The orbital station of that rank in `Solar::stations`.
+    Station(u16),
 }
 
 /// What the pilot of a ship in space asks of it, beside its throttles.
@@ -297,6 +299,11 @@ pub fn reference_velocity(
             solar.beside(Some(rank), view.at, time, running)
         }
         (Some(Lock::Sun), _) => solar.sun_velocity(time, running)?,
+        // what is still in its alcove goes as it does
+        (Some(Lock::Station(rank)), _) => {
+            let station = solar.stations.get(usize::from(rank))?;
+            solar.carried(station.middle(), time, running, anchor)
+        }
         // over the land of the Earth, one goes along with its turn
         (None, _) if solar.frame_of(at) != Frame::Space => return Some(Vec3::ZERO),
         _ => solar.beside(None, view.at, time, running),
@@ -461,5 +468,39 @@ mod tests {
         assert!(near(of(&world, home, lock), Vec3::X));
         let gone = Some(Lock::Vehicle(VehicleId(4)));
         assert!(reference_velocity(&world, space, clock, IVec2::ZERO, gone).is_none());
+    }
+
+    /// The bug caught: dampeners locked on an orbital station that do not go as it goes on its
+    /// orbit, from the open space or from inside it, where one keeps still beside it.
+    #[test]
+    fn a_locked_station_moves_as_it_goes_on_its_orbit() {
+        use crate::world::solar::{test_system, OrbitKind};
+        use crate::TICKS_PER_SECOND;
+        let mut solar = test_system();
+        let (lowest, highest) = solar.station_radii();
+        let at = solar.centre + Vec3::new(0.6, 0.0, 0.8) * (lowest + highest) / 2.0;
+        let station = solar
+            .found_station((0, "Halo"), OrbitKind::Low, at, (0.0, 0))
+            .unwrap();
+        solar.stations.push(station.clone());
+        let mut world = ChunkMap::default();
+        world.set_bodies(crate::world::Bodies::default().with_solar(Some(solar.clone())));
+        let clock = (3000.0, true);
+        let lock = Some(Lock::Station(0));
+        let of = |at, clock| reference_velocity(&world, at, clock, IVec2::ZERO, lock).unwrap();
+        // its motion in space, over a tick
+        let place = |time| solar.station_place(&station, time);
+        let goes = (place(clock.0 + 1.0) - place(clock.0)) * TICKS_PER_SECOND as f32;
+        assert!(goes.length() > 1.0, "it goes");
+        let near = |a: Vec3, b: Vec3| a.distance(b) < 0.01 * b.length().max(1.0);
+        assert!(near(of(at, clock), goes), "{} {goes}", of(at, clock));
+        let aboard = station.middle() + Vec3::new(10.0, -20.0, 5.0);
+        assert!(
+            near(of(aboard, clock), Vec3::ZERO),
+            "beside it in its frame"
+        );
+        assert_eq!(of(at, (clock.0, false)), Vec3::ZERO, "held with the clock");
+        let gone = Some(Lock::Station(1));
+        assert!(reference_velocity(&world, at, clock, IVec2::ZERO, gone).is_none());
     }
 }

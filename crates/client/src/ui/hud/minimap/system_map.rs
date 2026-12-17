@@ -60,6 +60,10 @@ const ORBITS: [u8; 3] = [0x46, 0x56, 0x70];
 const FIRE: [u8; 3] = [0xFF, 0x6A, 0x1E];
 const WAY: [u8; 3] = [0xFF, 0xD9, 0x5A];
 const YOU: [u8; 3] = [0xFF, 0xFF, 0xFF];
+/// The colour of the marks of the stations, and the px they keep off the ball of the Earth, which
+/// they would be lost on.
+const STATION: [u8; 3] = [0x7F, 0xE8, 0xFF];
+const OFF_THE_EARTH: f32 = 5.0;
 
 /// What the world map shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -113,6 +117,9 @@ pub struct SystemPicture;
 pub struct SystemLabels;
 #[derive(Component)]
 pub struct SystemLabel;
+/// The name of the station of that id, over its mark.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SystemStationLabel(pub u32);
 #[derive(Component)]
 pub struct SystemTitle;
 #[derive(Component)]
@@ -134,7 +141,7 @@ fn rank_of(lock: Lock) -> Option<Option<usize>> {
     match lock {
         Lock::Earth => Some(None),
         Lock::Planet(rank) => Some(Some(usize::from(rank))),
-        Lock::Sun | Lock::Vehicle(_) => None,
+        Lock::Sun | Lock::Vehicle(_) | Lock::Station(_) => None,
     }
 }
 
@@ -147,6 +154,13 @@ fn home_of(sight: &Sight) -> Option<Lock> {
 /// Where the body `lock` is at `time`, from what is in the middle: the sun, or the Earth where
 /// the sun is no body.
 fn place_of(solar: &Solar, lock: Lock, time: f64) -> Vec3 {
+    if let Lock::Station(rank) = lock {
+        let earth = place_of(solar, Lock::Earth, time);
+        let station = solar.stations.get(usize::from(rank));
+        return station.map_or(earth, |station| {
+            earth + solar.station_place(station, time) - solar.centre
+        });
+    }
     match rank_of(lock) {
         None => Vec3::ZERO,
         Some(rank) => solar.from_the_sun_at(rank, time).unwrap_or_else(|| {
@@ -170,7 +184,11 @@ fn own_place(sight: &Sight, time: f64) -> Vec3 {
         return sight.view.at - middle.unwrap_or(sight.solar.centre);
     };
     let aside = match sight.frame {
-        Frame::Space | Frame::Station(_) => sight.view.at - sight.solar.centre,
+        Frame::Space => sight.view.at - sight.solar.centre,
+        Frame::Station(rank) => {
+            let station = &sight.solar.stations[rank];
+            sight.view.at - sight.solar.station_place(station, sight.time)
+        }
         _ => Vec3::ZERO,
     };
     place_of(&sight.solar, body, time) + aside
@@ -248,6 +266,13 @@ impl SystemMap {
         let place = place_of(&sight.solar, lock, sight.time + self.ahead);
         Chart::of(self, &sight.solar, view).at(place)
     }
+
+    /// Zooms `zoom` times on `lock`, as the wheel would over it.
+    pub fn zoom_on(&mut self, sight: &Sight, lock: Lock, zoom: f32) {
+        self.middle = place_of(&sight.solar, lock, sight.time + self.ahead).xz();
+        self.zoom = zoom.clamp(1.0, MOST_ZOOM);
+        self.since = f32::MAX;
+    }
 }
 
 /// The image of the views, drawn while they show.
@@ -320,7 +345,7 @@ pub fn open_system_map(
     map.since = f32::MAX;
     map.chosen = pilot
         .and_then(|pilot| pilot.lock)
-        .filter(|lock| !matches!(lock, Lock::Vehicle(_)))
+        .filter(|lock| !matches!(lock, Lock::Vehicle(_) | Lock::Station(_)))
         .or(home)
         .unwrap_or(Lock::Earth);
     map.turn = turn_to(sight, map.chosen);
@@ -706,11 +731,13 @@ pub fn run_the_days(
     }
 }
 
-/// A text over the picture, at a place of it in px of the picture.
+/// A text over the picture, at a place of it in px of the picture: the name of the station of
+/// that id, or another.
 struct Label {
     text: String,
     at: Vec2,
     colour: Color,
+    station: Option<u32>,
 }
 
 /// The flight to the body chosen, leaving when the map shows: none to where one is.
@@ -805,10 +832,14 @@ pub fn paint_system_map(
         }
         colour.set_if_neq(TextColor(label.colour));
         place(&mut node, label.at);
+        match label.station {
+            Some(id) => commands.entity(entity).insert(SystemStationLabel(id)),
+            None => commands.entity(entity).remove::<SystemStationLabel>(),
+        };
     }
     for label in written {
         let at = label.at * PIXEL;
-        commands.spawn((
+        let mut spawned = commands.spawn((
             SystemLabel,
             Text::new(label.text),
             TextFont {
@@ -828,6 +859,9 @@ pub fn paint_system_map(
             Pickable::IGNORE,
             ChildOf(layer),
         ));
+        if let Some(id) = label.station {
+            spawned.insert(SystemStationLabel(id));
+        }
     }
 }
 
@@ -903,6 +937,7 @@ fn paint_system(
                 text: tr("map.system.arrival").to_string(),
                 at: at + Vec2::Y * (radius + 1.0),
                 colour: theme::accent(),
+                station: None,
             });
         }
     }
@@ -933,21 +968,12 @@ fn paint_system(
             } else {
                 theme::text()
             },
+            station: None,
         });
     }
+    labels.extend(paint_stations(canvas, &chart, sight, time));
 
-    // of two names over one another, that of the body chosen, else of the first
-    let mut kept: Vec<Label> = Vec::new();
-    labels.sort_by_key(|label| label.colour != theme::accent());
-    for label in labels {
-        let apart = |other: &Label| {
-            let off = (label.at - other.at).abs();
-            off.y * PIXEL > theme::font_s() || off.x * PIXEL > 4.0 * theme::font_s()
-        };
-        if kept.iter().all(apart) {
-            kept.push(label);
-        }
-    }
+    let kept = apart(labels);
 
     // the player, on its body or in the open
     let own = match home_of(sight) {
@@ -964,6 +990,68 @@ fn paint_system(
         }
     }
     kept
+}
+
+/// Draws the stations around the Earth at `time`, a square each, off its ball where they would
+/// be lost on it, and gives their names.
+fn paint_stations(canvas: &mut Canvas, chart: &Chart, sight: &Sight, time: f64) -> Vec<Label> {
+    let solar = &sight.solar;
+    let earth = chart.at(place_of(solar, Lock::Earth, time));
+    let ball = chart.radius(solar, Lock::Earth) + OFF_THE_EARTH;
+    let mut labels = Vec::new();
+    for (rank, station) in solar.stations.iter().enumerate() {
+        let mut at = chart.at(place_of(solar, Lock::Station(rank as u16), time));
+        let off = at - earth;
+        if off.length() < ball {
+            at = earth + off.try_normalize().unwrap_or(Vec2::NEG_Y) * ball;
+        }
+        let corner = at.floor().as_ivec2();
+        for y in -2..=2 {
+            for x in -2..=2 {
+                let edge = x == -2 || x == 2 || y == -2 || y == 2;
+                let colour = if edge { STATION } else { [0x10, 0x30, 0x40] };
+                canvas.lay(corner + IVec2::new(x, y), colour, 1.0);
+            }
+        }
+        labels.push(Label {
+            text: station.name.clone(),
+            at: name_over(at),
+            colour: theme::text(),
+            station: Some(station.id),
+        });
+    }
+    labels
+}
+
+/// The names of `labels` that can be read: of two over one another, that of the body chosen,
+/// else of the first; the name of a station goes under its square where another is over it.
+fn apart(mut labels: Vec<Label>) -> Vec<Label> {
+    let mut kept: Vec<Label> = Vec::new();
+    labels.sort_by_key(|label| label.colour != theme::accent());
+    for mut label in labels {
+        let clear = |at: Vec2| {
+            kept.iter().all(|other| {
+                let off = (at - other.at).abs();
+                off.y * PIXEL > theme::font_s() || off.x * PIXEL > 4.0 * theme::font_s()
+            })
+        };
+        let under = label.station.map(|_| name_under(label.at));
+        if let Some(at) = std::iter::once(label.at).chain(under).find(|at| clear(*at)) {
+            label.at = at;
+            kept.push(label);
+        }
+    }
+    kept
+}
+
+/// Where the name of a station goes over its square at `square`.
+fn name_over(square: Vec2) -> Vec2 {
+    square - Vec2::Y * (theme::font_s() / PIXEL + 3.0)
+}
+
+/// Where the name `name_over` put at `over` goes under the square instead.
+fn name_under(over: Vec2) -> Vec2 {
+    over + Vec2::Y * (theme::font_s() / PIXEL + 9.0)
 }
 
 /// How the ground of the planet of rank `rank`, or of the Earth, is turned at `time`.
@@ -1043,6 +1131,7 @@ fn paint_ball(
             text,
             at: at + Vec2::Y * 3.0,
             colour,
+            station: None,
         });
     }
     labels
@@ -1278,6 +1367,68 @@ mod tests {
             }
             assert_eq!(body_at(&map, &sight, view, Vec2::ZERO), None);
         }
+    }
+
+    /// The bug caught: the stations missing from the system, or lost on the ball of the Earth
+    /// they go around.
+    #[test]
+    fn each_station_is_marked_with_its_name_off_the_earth() {
+        use shared::world::solar::OrbitKind;
+        let mut solar = sunny_test_system();
+        let (lowest, highest) = solar.station_radii();
+        for (id, way) in [Vec3::X, Vec3::new(0.0, 0.6, -0.8)].into_iter().enumerate() {
+            let at = solar.centre + way * (lowest + highest) / 2.0;
+            let name = format!("Station {id}");
+            let station = solar
+                .found_station((id as u32, &name), OrbitKind::Low, at, (0.0, 0))
+                .unwrap();
+            solar.stations.push(station);
+        }
+        let sight = Sight {
+            solar: Arc::new(solar),
+            ..sight(1000.0, Vec3::new(0.0, 70.0, 0.0))
+        };
+        let size = UVec2::new(450, 250);
+        let mut pixels = vec![0; (size.x * size.y * 4) as usize];
+        let mut canvas = Canvas {
+            size,
+            pixels: &mut pixels,
+        };
+        let map = map(0.0);
+        let chart = Chart::of(&map, &sight.solar, size.as_vec2());
+        let labels = paint_stations(&mut canvas, &chart, &sight, sight.time);
+        let earth = chart.at(place_of(&sight.solar, Lock::Earth, sight.time));
+        for station in &sight.solar.stations {
+            let label = labels
+                .iter()
+                .find(|label| label.station == Some(station.id))
+                .expect("named");
+            assert_eq!(label.text, station.name);
+            let off = label.at.distance(earth);
+            assert!(
+                off > chart.radius(&sight.solar, Lock::Earth),
+                "on the Earth"
+            );
+        }
+    }
+
+    /// The bug caught: the name of a station lost under the name of the Earth it is drawn by.
+    #[test]
+    fn the_name_of_a_station_makes_way_for_that_of_the_earth() {
+        let label = |text: &str, at: Vec2, station: Option<u32>| Label {
+            text: text.to_string(),
+            at,
+            colour: theme::text(),
+            station,
+        };
+        let earth = label("Earth", Vec2::new(100.0, 100.0), None);
+        let square = earth.at + Vec2::Y * 4.0;
+        let station = label("Halo", name_over(square), Some(7));
+        let kept = apart(vec![earth, station]);
+        let named = kept.iter().find(|label| label.station == Some(7));
+        let named = named.expect("the station keeps its name");
+        assert!(named.at.y > square.y, "under its square");
+        assert_eq!(kept.len(), 2, "the Earth keeps its name");
     }
 
     /// The bug caught: a way drawn from elsewhere than the player, who is on the Earth whatever

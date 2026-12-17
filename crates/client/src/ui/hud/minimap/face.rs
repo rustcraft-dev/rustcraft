@@ -227,6 +227,12 @@ pub fn ball_of(sight: &Sight, lock: Lock) -> Option<Vec4> {
             let planet = sight.solar.planets.get(usize::from(rank))?;
             Some(sight.planet(planet).extend(planet.body.half))
         }
+        // a point, from the middle of its alcove
+        Lock::Station(rank) => {
+            let station = sight.solar.stations.get(usize::from(rank))?;
+            let place = sight.solar.station_place(station, sight.time);
+            Some(sight.view.seen(sight.eye, place).extend(0.0))
+        }
         Lock::Vehicle(_) => None,
     }
 }

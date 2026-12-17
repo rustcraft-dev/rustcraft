@@ -19,6 +19,9 @@ use crate::player::CurrentPlayerMarker;
 use crate::ui::assets::FONT_PATH;
 use crate::ui::settings::{InterfaceSettings, MinimapChoice};
 use crate::ui::theme;
+use crate::world::solar::{Sight, SolarSight};
+use bevy::platform::collections::HashMap;
+use shared::world::solar::Frame;
 
 /// The arrow of the player pointing north, in logical px: its tip, its right wing, its notch and
 /// its left wing. Its box is `ARROW_SIZE`, whose centre is the point it turns around.
@@ -689,6 +692,113 @@ pub fn place_minimap_dots(
             here.corner = snapped(here.corner, pixel);
             spawn_mark(&mut commands, target, &here, view, &font, chevron);
         }
+    }
+}
+
+/// The mark of the station of that id on the ball or the radar of the minimap: a square, apart
+/// from the round balls of the bodies, with its name.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MinimapStationMark(pub u32);
+
+/// The side of the mark of a station, its outline included, in logical px.
+const STATION_MARK: f32 = 6.0;
+
+/// Where the mark of each station goes on what the minimap shows, by its id, with its name: on
+/// the ball and the radar, not on the plan, and not that of the station the player is in.
+fn station_marks(face: &MinimapFace, sight: &Sight) -> Vec<(u32, Vec2, String)> {
+    if face.kind == Kind::Plan {
+        return Vec::new();
+    }
+    let solar = &sight.solar;
+    solar
+        .stations
+        .iter()
+        .enumerate()
+        .filter(|(rank, _)| sight.frame != Frame::Station(*rank))
+        .filter_map(|(_, station)| {
+            let place = solar.station_place(station, sight.time);
+            let at = face.place(sight.view.seen(sight.eye, place))? + MAP_SIZE as f32 / 2.0;
+            let corner = dot_corner(at, STATION_MARK, false)?;
+            Some((station.id, corner, station.name.clone()))
+        })
+        .collect()
+}
+
+/// Puts a mark on the ball and the radar of the minimap for each station there, with its name,
+/// and takes away those of the stations that are not.
+#[allow(clippy::type_complexity)]
+pub fn place_station_marks(
+    mut commands: Commands,
+    settings: Res<InterfaceSettings>,
+    (face, sight): (Option<Res<MinimapFace>>, Option<Res<SolarSight>>),
+    assets: Option<Res<AssetServer>>,
+    view: Query<Entity, With<MinimapView>>,
+    mut marks: Query<(Entity, &MinimapStationMark, &mut UiTransform, &Children)>,
+    mut labels: Query<&mut Text, With<MinimapDotLabel>>,
+) {
+    let sight = sight.as_ref().and_then(|sight| sight.0.as_ref());
+    let wanted = match (face.as_deref(), sight) {
+        (Some(face), Some(sight)) if settings.minimap != MinimapChoice::Off => {
+            station_marks(face, sight)
+        }
+        _ => Vec::new(),
+    };
+    let mut wanted: HashMap<u32, (Vec2, String)> = wanted
+        .into_iter()
+        .map(|(id, corner, name)| (id, (corner, name)))
+        .collect();
+    for (entity, mark, mut transform, children) in &mut marks {
+        let Some((corner, name)) = wanted.remove(&mark.0) else {
+            commands.entity(entity).despawn();
+            continue;
+        };
+        let at = Val2::px(corner.x, corner.y);
+        if transform.translation != at {
+            transform.translation = at;
+        }
+        for child in children {
+            if let Ok(mut text) = labels.get_mut(*child) {
+                if text.0 != name {
+                    text.0 = name.clone();
+                }
+            }
+        }
+    }
+    let Ok(view) = view.single() else {
+        return;
+    };
+    let font = assets
+        .map(|assets| assets.load(FONT_PATH))
+        .unwrap_or_default();
+    for (id, (corner, name)) in wanted {
+        commands
+            .spawn((
+                MinimapStationMark(id),
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: px(STATION_MARK),
+                    height: px(STATION_MARK),
+                    border: UiRect::all(px(1)),
+                    ..default()
+                },
+                BackgroundColor(theme::bevel_lo()),
+                BorderColor::all(theme::text()),
+                UiTransform::from_translation(Val2::px(corner.x, corner.y)),
+                ChildOf(view),
+            ))
+            .with_child((
+                MinimapDotLabel,
+                Text::new(name),
+                TextFont {
+                    font: font.clone().into(),
+                    font_size: px(LABEL_FONT_SIZE).into(),
+                    ..default()
+                },
+                TextColor(theme::text()),
+                TextLayout::default().with_no_wrap(),
+                BackgroundColor(theme::bevel_lo().with_alpha(0.8)),
+                label_node(MarkLook::Player, corner),
+            ));
     }
 }
 

@@ -505,6 +505,170 @@ fn the_interface_in_the_open_space() {
     }
 }
 
+/// A station of the picture `halo_picture`: a hub, a ring, its spokes and two wings of panels.
+fn halo_picture() -> shared::world::solar::station::picture::Picture {
+    use shared::world::BlockId;
+    let mut cells = std::collections::HashMap::new();
+    let middle = IVec3::splat(64);
+    for x in -52..=52 {
+        for y in -4..=4 {
+            for z in -32..=32 {
+                let off = IVec3::new(x, y, z);
+                let round = Vec2::new(x as f32, z as f32).length();
+                let block = if off.abs().max_element() <= 4 {
+                    Some(BlockId::Cobblestone)
+                } else if (round - 28.).abs() < 1.6 && y.abs() <= 1 {
+                    Some(BlockId::Snow)
+                } else if (x == 0 || z == 0) && round < 28. && y == 0 {
+                    Some(BlockId::Stone)
+                } else if x.abs() >= 34 && z.abs() <= 7 && y == 0 {
+                    Some(BlockId::Ice)
+                } else {
+                    None
+                };
+                if let Some(block) = block {
+                    cells.insert(middle + off, block);
+                }
+            }
+        }
+    }
+    shared::world::solar::station::picture::Picture::of(&cells)
+}
+
+/// Gives the client of `h` the station `Halo` over the point `eye` of the ground at `tick`,
+/// `high` blocks from the middle of the Earth, and its picture: none was built on its server.
+fn a_station_over(h: &mut Harness, eye: Vec3, tick: u64, high: f32) -> Vec3 {
+    use shared::world::solar::station::OrbitKind;
+    use shared::world::solar::Station;
+    let world = h.world_mut();
+    let solar = world
+        .resource::<ClientWorldMap>()
+        .blocks
+        .solar()
+        .unwrap()
+        .clone();
+    let time = tick as f64;
+    let view = solar.view(eye, time, Solar::anchor_of(eye.x, eye.z));
+    // high in the sky, toward the south east
+    let aside = view.turn * Vec3::new(0.5, 0., 0.5);
+    let way = ((view.at - solar.centre).normalize() + aside).normalize();
+    let place = solar.centre + way * high;
+    let station = Station {
+        id: 0,
+        name: "Halo".into(),
+        alcove: solar.free_alcove().unwrap(),
+        motion: solar.station_motion(OrbitKind::Fixed, place, time),
+        founded: 0,
+    };
+    let mut map = world.resource_mut::<ClientWorldMap>();
+    map.blocks.set_stations(std::slice::from_ref(&station));
+    world
+        .resource_mut::<crate::world::vault_look::far_stations::StationPictures>()
+        .0
+        .insert(station.id, Arc::new(halo_picture()));
+    place
+}
+
+/// A station from the ground of the Earth, from the open space, and on the map of the system.
+#[test]
+#[ignore = "review pictures: UI_SNAPSHOTS=1 cargo test --release -p client --lib e2e::solar_look::a_station -- --ignored"]
+fn a_station_from_afar() {
+    let mut s = Stage::enter("SolarStation", GROUND);
+    let morning = tick(1, 9.5);
+    let place = a_station_over(&mut s.h, GROUND, morning, 3000.);
+    s.solar =
+        s.h.world()
+            .resource::<ClientWorldMap>()
+            .blocks
+            .solar()
+            .unwrap()
+            .clone();
+    let view = s.ground_view(GROUND, morning);
+    let up = (view.seen(GROUND, place) - GROUND).normalize();
+    s.shoot("station_from_the_ground", morning, GROUND, up, Vec3::Y);
+    // the moon beside it, by night
+    let night = tick(1, 22.);
+    let view = s.ground_view(GROUND, night);
+    let up = (view.seen(
+        GROUND,
+        s.solar.station_place(&s.solar.stations[0], night as f64),
+    ) - GROUND)
+        .normalize();
+    s.shoot("station_from_the_ground_night", night, GROUND, up, Vec3::Y);
+    let sun = s.sun_in_space(morning);
+    let aside = sun.any_orthonormal_vector();
+    for (name, from, far) in [
+        ("lit", (sun + 0.5 * aside).normalize(), 500.),
+        ("half", aside, 500.),
+        (
+            "over_the_earth",
+            (place - s.solar.centre).normalize(),
+            1400.,
+        ),
+    ] {
+        let eye = place + from * far;
+        eprintln!("{name}: {:?}", s.solar.frame_of(eye));
+        s.shoot(
+            &format!("station_from_space_{name}"),
+            morning,
+            eye,
+            -from,
+            Vec3::Y,
+        );
+    }
+
+    // the map of a player in the open space
+    let stand = Vec3::new(300., 13_000., 200.);
+    let mut h = enter_at(
+        "StationMap",
+        42,
+        &["space".to_string()],
+        BiomeSet::Classic,
+        false,
+        8,
+        stand,
+        None,
+    );
+    settle_frames(&mut h, 4.);
+    // over the player, so that the radar faces it too
+    a_station_over(&mut h, stand, morning, 3000.);
+    h.world_mut().resource_mut::<SystemMap>().view = MapView::System;
+    h.press(KeyCode::KeyM);
+    h.frames(4);
+    // near the Earth, where the names of its moon and its stations are no longer crowded out
+    let world = h.world_mut();
+    let sight = world
+        .resource::<crate::world::solar::SolarSight>()
+        .0
+        .clone();
+    let sight = sight.expect("a system");
+    world
+        .resource_mut::<SystemMap>()
+        .zoom_on(&sight, Lock::Earth, 12.);
+    h.frames(30);
+    h.snapshot("station_map");
+    let world = h.world_mut();
+    let labels = world
+        .query::<&crate::ui::hud::minimap::system_map::SystemStationLabel>()
+        .iter(world)
+        .count();
+    let written: Vec<String> = world
+        .query_filtered::<(&Text, &Node), With<crate::ui::hud::minimap::system_map::SystemLabel>>()
+        .iter(world)
+        .map(|(text, node)| format!("{} {:?} {:?}", text.0, node.left, node.top))
+        .collect();
+    assert_eq!(labels, 1, "the station named on the map: {written:?}");
+    h.press(KeyCode::KeyM);
+    h.frames(4);
+    h.snapshot("station_radar");
+    let world = h.world_mut();
+    let marks = world
+        .query::<&crate::ui::hud::minimap::markers::MinimapStationMark>()
+        .iter(world)
+        .count();
+    assert_eq!(marks, 1, "the station marked on the minimap");
+}
+
 /// What the balls and the ring cost the GPU, shown against not: needs it idle.
 #[test]
 #[ignore = "measure: BENCH_GPU=1 BENCH_GPU_TIMES=1 cargo test --profile play -p client --lib e2e::solar_look -- --ignored --nocapture"]
