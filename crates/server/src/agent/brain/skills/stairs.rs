@@ -268,6 +268,15 @@ impl Skill for Staircase {
         if !self.gate.ready(ctx) {
             return idle();
         }
+        // going further off to begin again: the legs walk, swim and break their way there
+        if let Some((to, walked)) = self.off.as_mut() {
+            let arrived = super::feet(player).distance(*to) < OFF_REACH;
+            if arrived || walked.tick() > OFF_TICKS {
+                self.off = None;
+            } else {
+                return Step::Orders(go_orders(*to, None));
+            }
+        }
         // no step is dug from the water, where the body floats: out of it first, onto the
         // nearest dry ground
         let chunks = &ctx.world_map.chunks;
@@ -319,14 +328,6 @@ impl Skill for Staircase {
         self.at = Some(here.y);
         if here.y == self.y {
             return Step::Done;
-        }
-        if let Some((to, walked)) = self.off.as_mut() {
-            let arrived = super::feet(player).distance(*to) < OFF_REACH;
-            if arrived || walked.tick() > OFF_TICKS {
-                self.off = None;
-            } else {
-                return Step::Orders(go_orders(*to, None));
-            }
         }
         // on the edge of a step dug under its feet cell: down into it first; a liquid there, or
         // a step it cannot get down into, is filled with a block held; still stuck there, the

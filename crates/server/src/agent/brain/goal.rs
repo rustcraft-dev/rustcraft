@@ -684,8 +684,14 @@ impl Skill for Pursue {
         if on_open_ground(&ctx.world_map.chunks, feet) {
             self.surface_y = Some(feet.y);
         } else if self.surface_y.is_none() {
-            // begun underground: the ground over the head is the surface the steps go up to
-            self.surface_y = ground_over(&ctx.world_map.chunks, feet);
+            // begun underground: the ground over the head is the surface the steps go up to,
+            // or the lie of the land where the column is not loaded that far up
+            self.surface_y = ground_over(&ctx.world_map.chunks, feet).or_else(|| {
+                ctx.horizon
+                    .filter(|terrain| !terrain.is_void())
+                    .map(|terrain| terrain.column_shape(feet.x, feet.z).height + 1)
+                    .filter(|surface| *surface > feet.y)
+            });
         }
         if self.reached(player) {
             self.end(GoalState::Reached);
