@@ -1,6 +1,7 @@
 """Builds the voxel models of the naval modules (`docs/rfcs/ship-modules.md`, Boats): the hulls of
 three widths (bow, section, stern), the helm seat, the wheelhouse, the cabin, the outboard motor,
-the screw and its rudder, the funnel, the mast and its sail, the lifeboat and the windlass, each
+the screw and its rudder, the funnel, the mast and its sail, the bowsprit and its foresails, the
+lifeboat and the windlass, each
 spanning one block or several, at a sixteenth of a block. Navy topsides over a white boot stripe
 and a red bottom, teak decks with their seams, varnished rails, white superstructures, brass and
 chrome, and the red, green and white lights of a ship under way. Deterministic.
@@ -16,7 +17,8 @@ mount at `y = 0`, the core's cell centred on the axis. A hull is put out of a si
 deck at `z = 8` (the top of the core's row). A fitting is put on a deck, `y` up, `z` toward the
 bow. The nodes are read by name by `crates/client/src/vehicles/modules.rs`: `hull` stands still,
 `glass` is glass, `live` glows, `spin` turns about its `y`, `rudder` and `swivel` about their `z`,
-`sail` about its `y` (the mast) and furls toward its pivot.
+`boom`, `sheet` and `sail` about its `y` (the mast), the sail bellying toward its `x` and furling
+toward its pivot, `jib` and `staysail` about their stays, and `pennant` streams downwind.
 
 Usage (from the repository root): just assetgen run naval_modules
 """
@@ -779,10 +781,17 @@ def funnel():
     return "ship_funnel", {"hull": p}
 
 
+# How deep the cloth of a sail bellies at most, in voxels, toward its `x`: the client scales its
+# `x` by how full it is, the other way on the other tack (`crates/client/src/vehicles/modules.rs`).
+BELLY = 4.5
+
+
 def sail_mast():
-    """A wooden mast ten blocks high with its spreaders, shrouds and a masthead light, and its
-    mainsail on the boom, set aft of the mast: cloth in panels, battens, reef points. `y` up, `z`
-    ahead; the `sail` (with the boom) turns about the mast and furls toward the gooseneck."""
+    """A wooden mast ten blocks high with its spreaders, shrouds and a masthead light, its pennant,
+    and its mainsail on the boom, set aft of the mast: cloth in panels, battens, reef points. `y`
+    up, `z` ahead; the `boom` and the `sail` turn about the mast at the gooseneck, the sail bellies
+    toward its `x` and furls or reefs toward the boom, and the `pennant` at the head streams
+    downwind."""
     top = 158
     goose = 40
     p = Part((64, 168, 24), (32, 0, 12))
@@ -798,36 +807,140 @@ def sail_mast():
     for s in (-1, 1):
         p.put(p.path([(s * 28, 2, 0), (s * 16, 70, 0), (s * 11, 112, 0), (s * 1.5, top - 2, 0)], 0.5), STEEL)
         p.put(p.box(s * 28 - 1, s * 28 + 1, 0, 3, -1, 1), CHROME)
-    # the forestay toward the bow, a pennant and the light at the head
+    # the forestay toward the bow, the pennant's staff and the light at the head
     p.put(p.tube((0, top - 3, 0.5), (0, top - 60, 11.5), 0.45), STEEL)
-    p.put(p.cyl((0, top, 0), (0, top + 6, 0), 0.6), CHROME)
-    p.put(p.box(-0.4, 0.4, top + 3, top + 6, -7, 0), ORANGE)
+    p.put(p.cyl((0, top, 0), (0, top + 8, 0), 0.6), CHROME)
     live.put(live.box(-1.2, 1.2, top - 1, top + 1, -0.6, 1.6), MASTHEAD)
     p.cut(live.v > 0)
+    # the pennant, aft from its staff: a long tapering swallowtail
+    f = Part((4, 10, 20), (2, 5, 19))
+    length = 16
+    t = np.clip(-f.z / length, 0, 1)
+    flag = (np.abs(f.x) < 0.6) & (f.z < 0) & (f.z > -length) & (np.abs(f.y) < 2.4 * (1 - 0.7 * t))
+    flag &= ~((t > 0.75) & (np.abs(f.y) < (t - 0.75) * 5))
+    f.put(flag, ORANGE)
+    f.paint(flag & (t < 0.3), RED_PAINT)
 
-    # the sail and its boom, its pivot at the gooseneck: `y` from the gooseneck up
+    # the boom, its pivot at the gooseneck: `y` from the gooseneck up
     length = 60
-    s = Part((8, top - goose + 24, length + 6), (4, 20, length + 2))
-    boom = s.tube((0, 0, -1), (0, 0, -length), 1.8, 1.5)
-    s.put(boom, SPAR)
-    s.put(s.cyl((0, -1, -length + 2), (0, 1.5, -length + 2), 2.2), BRASS)
-    height = top - goose - 6
-    # the leech: from the clew (aft end of the boom) to the head, with a little roach
-    h = np.clip(s.y / height, 0, 1)
-    leech = -length * (1 - h) - 6 * np.sin(np.pi * h)
-    cloth = (s.y > 1.5) & (s.y < height) & (s.z < -2.5) & (s.z > leech) & (np.abs(s.x - 1.2 * np.sin(np.pi * h) * (s.z / -length)) < 0.7)
-    s.put(cloth, SAILCLOTH)
-    s.paint(cloth & ((np.floor(s.y) % 14) == 0), SEAM)
-    # battens on the leech, the luff on its track, the reef points, the head board
-    battens = cloth & ((np.floor(s.y) % 28) == 13) & (s.z < leech + 14)
-    s.paint(battens, ROPE)
-    s.paint(cloth & (s.z > -4.2), SEAM)
-    reef = cloth & (np.abs(s.y - 18) < 0.6) & ((np.floor(s.z) % 6) == 0)
-    s.paint(reef, ROPE)
-    s.paint(cloth & (s.y > height - 6) & (s.z > -8), SEAM)
+    b = Part((8, 16, length + 6), (4, 8, length + 2))
+    b.put(b.tube((0, 0, -1), (0, 0, -length), 1.8, 1.5), SPAR)
+    b.put(b.cyl((0, -1, -length + 2), (0, 1.5, -length + 2), 2.2), BRASS)
     # a sheet down from the end of the boom
-    s.put(s.tube((0, 0, -length + 6), (0, -goose + 9, -length + 8), 0.5), ROPE)
-    return "sail_mast", {"hull": p, "live": live, "sail": pivoted(s, (0, goose, 0))}
+    s = Part((8, goose + 4, length + 6), (4, goose - 2, length + 2))
+    b_sheet = s.tube((0, 0, -length + 6), (0, -goose + 9, -length + 8), 0.75)
+    # the sail, on the same pivot: bellied toward `x`
+    height = top - goose - 6
+    c = Part((2 * int(BELLY) + 6, top - goose + 24, length + 6), (int(BELLY) + 3, 20, length + 2))
+    h = np.clip(c.y / height, 0, 1)
+    # the leech: from the clew (aft end of the boom) to the head, with a little roach
+    leech = -length * (1 - h) - 6 * np.sin(np.pi * h)
+    chord = np.clip(c.z / np.minimum(leech, -1), 0, 1)
+    belly = BELLY * np.sin(np.pi * chord ** 0.8) * (1 - 0.45 * h)
+    cloth = (c.y > 1.5) & (c.y < height) & (c.z < -2.5) & (c.z > leech) & (np.abs(c.x - belly) < 0.7)
+    c.put(cloth, SAILCLOTH)
+    c.paint(cloth & ((np.floor(c.y) % 14) == 0), SEAM)
+    # battens on the leech, the luff on its track, the reef points, the head board
+    battens = cloth & ((np.floor(c.y) % 28) == 13) & (c.z < leech + 14)
+    c.paint(battens, ROPE)
+    c.paint(cloth & (c.z > -4.2), SEAM)
+    for reef in (18, 30):
+        c.paint(cloth & (np.abs(c.y - reef) < 0.6) & ((np.floor(c.z) % 6) == 0), ROPE)
+    c.paint(cloth & (c.y > height - 6) & (c.z > -8), SEAM)
+    s.put(b_sheet, ROPE)
+    return "sail_mast", {
+        "hull": p,
+        "live": live,
+        "boom": pivoted(b, (0, goose, 0)),
+        "sheet": pivoted(s, (0, goose, 0)),
+        "sail": pivoted(c, (0, goose, 0)),
+        "pennant": pivoted(f, (0, top + 5, 0)),
+    }
+
+
+# The stays of a foresail, from the tack of each sail up to its head: as many voxels aft as
+# `STAY_RUN` for `STAY_RISE` up. The client turns the jib and the staysail about them
+# (`FORESTAY` in `crates/client/src/vehicles/modules.rs`).
+STAY_RISE = 112
+STAY_RUN = 49
+
+
+def head_sail(tack, rise, clew):
+    """A sail hanked on a stay: its tack at the pivot, its head `rise` voxels up the stay, its
+    clew at `clew` (`y`, `z`) from its tack; bellied toward `x`, in panels."""
+    head = (rise, -rise * STAY_RUN / STAY_RISE)
+    ys, zs = [0, head[0], clew[0]], [0, head[1], clew[1]]
+    lo_y, hi_y, lo_z, hi_z = min(ys) - 2, max(ys) + 2, min(zs) - 2, max(zs) + 2
+    q = Part((2 * int(BELLY) + 6, int(hi_y - lo_y), int(hi_z - lo_z)), (int(BELLY) + 3, -lo_y, -lo_z))
+
+    def side(a, b):
+        # which side of the edge from `a` to `b` each voxel is on
+        return (b[1] - a[1]) * (q.y - a[0]) - (b[0] - a[0]) * (q.z - a[1])
+
+    o = (0.0, 0.0)
+    # the side of the edges the clew is on, from the tack to the head
+    sign = np.sign(head[1] * clew[0] - head[0] * clew[1])
+    inside = (side(o, head) * sign >= 0) & (side(head, clew) * sign >= 0) & (side(clew, o) * sign >= 0)
+    # how far from the luff, over the most: the cloth bellies most a third of the way aft
+    luff = np.array(head) / np.hypot(*head)
+    off = np.abs(q.y * luff[1] - q.z * luff[0])
+    most = abs(clew[0] * luff[1] - clew[1] * luff[0])
+    chord = np.clip(off / most, 0, 1)
+    along = np.clip((q.y * luff[0] + q.z * luff[1]) / np.hypot(*head), 0, 1)
+    belly = BELLY * 0.8 * np.sin(np.pi * chord ** 0.7) * (1 - 0.5 * along)
+    cloth = inside & (np.abs(q.x - belly) < 0.7)
+    q.put(cloth, SAILCLOTH)
+    q.paint(cloth & ((np.floor(q.y + q.z * 0.4) % 13) == 0), SEAM)
+    # the luff tape, the hanks on the stay, and the clew's patch
+    q.paint(cloth & (off < 1.6), SEAM)
+    q.paint(cloth & (off < 1.6) & ((np.floor(along * 40) % 5) == 0), BRASS)
+    q.paint(cloth & (np.hypot(q.y - clew[0], q.z - clew[1]) < 5), SEAM)
+    return q
+
+
+def foresail():
+    """A bowsprit out over the stem, a stay post eight blocks high at the core, and the jib and
+    staysail hanked on their stays from the post to the bowsprit, a cutter's foretriangle. `y` up,
+    `z` ahead; the `jib` and the `staysail` turn about their stays, belly toward their `x` and
+    come down toward their tacks."""
+    top = 124
+    sprit = 52
+    p = Part((40, top + 8, sprit + 24), (20, 0, 12))
+    r = 2.1 - p.y / top * 0.8
+    post = (np.hypot(p.x, p.z) < r) & (p.y < top)
+    p.put(post, SPAR)
+    p.paint(post & ((np.floor(p.y) % 32) < 1.5), BRASS)
+    p.put(p.cyl((0, 0, 0), (0, 2, 0), 3.8), BRASS)
+    p.put(p.cyl((0, top - 1, 0), (0, top + 2, 0), 1.6), CHROME)
+    # the spreader and the shrouds
+    p.put(p.box(-11, 11, 78, 79.5, -0.7, 0.7), SPAR)
+    for s in (-1, 1):
+        p.put(p.path([(s * 7, 2, -6), (s * 10.5, 78, 0), (s * 1.2, top - 3, 0)], 0.45), STEEL)
+        p.put(p.box(s * 7 - 1, s * 7 + 1, 0, 3, -7, -5), CHROME)
+    # the bowsprit, its whisker stays and the bobstay down to the stem
+    p.put(p.tube((0, 6, 3), (0, 7.5, sprit + 4), 2.0, 1.4), SPAR)
+    p.put(p.cyl((0, 7.5, sprit), (0, 7.5, sprit + 5), 1.8), BRASS)
+    for s in (-1, 1):
+        p.put(p.tube((s * 6.5, 5, 6), (0, 7, sprit + 2), 0.4), STEEL)
+    p.put(p.tube((0, 6.5, sprit + 2), (0, -6, 10), 0.45), STEEL)
+    # the stays: the jib's from the head of the post, the staysail's from lower down
+    jib_tack = (0, 9, sprit)
+    jib_rise = top - 6 - jib_tack[1]
+    head = lambda tack, rise: (0, tack[1] + rise, tack[2] - rise * STAY_RUN / STAY_RISE)  # noqa: E731
+    jib_head = head(jib_tack, jib_rise)
+    p.put(p.tube(jib_tack, (0, jib_head[1] + 4, jib_head[2] - 4 * STAY_RUN / STAY_RISE), 0.45), STEEL)
+    stay_tack = (0, 9, jib_tack[2] - 26)
+    stay_rise = jib_head[1] - 48 - stay_tack[1]
+    stay_head = head(stay_tack, stay_rise)
+    p.put(p.tube(stay_tack, (0, stay_head[1] + 3, stay_head[2] - 3 * STAY_RUN / STAY_RISE), 0.4), STEEL)
+    # a high-cut jib, its clew over the staysail's; the staysail low, its clew by the post
+    jib = head_sail(jib_tack, jib_rise, (44, -jib_tack[2] + 13))
+    staysail = head_sail(stay_tack, stay_rise, (4, -stay_tack[2] + 5))
+    return "foresail", {
+        "hull": p,
+        "jib": pivoted(jib, jib_tack),
+        "staysail": pivoted(staysail, stay_tack),
+    }
 
 
 def lifeboat():
@@ -896,6 +1009,8 @@ FITTINGS = [
     sail_mast,
     lifeboat,
     anchor_winch,
+    # last, so that the noise of the models before it stays the same
+    foresail,
 ]
 
 

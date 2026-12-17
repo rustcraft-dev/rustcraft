@@ -15,6 +15,7 @@ use shared::vehicles::{
     parts::PartKind,
     stages, Alarm, Vehicle, VehicleId, FOLDED_LEGS, FOLDED_WINGS,
 };
+use shared::world::weather::WeatherKind;
 use shared::world::{
     dropped_items::void_y, global_block_to_chunk_pos, to_global_pos, BlockHitbox, BlockId,
     ChunkMap, WorldRules,
@@ -26,6 +27,7 @@ use super::{dock, forces, heat};
 use crate::init::RealtimeTick;
 use crate::world::data::ServerWorldMap;
 use crate::world::explosion::{dig, explode, Blast};
+use crate::world::weather::ServerWeather;
 
 /// The length of a step: a real-time tick.
 pub const STEP: f32 = 1.0 / shared::REALTIME_TICKS_PER_SECOND as f32;
@@ -92,6 +94,8 @@ pub struct VehiclePhysics {
     /// How many steps in a row each vehicle has rested on its landing gear (`land_on_gear`).
     landing: HashMap<VehicleId, u32>,
     docking: dock::Docking,
+    /// The weather of the world, which freshens the sea wind in the sails (`ServerWeather`).
+    pub weather: WeatherKind,
 }
 
 impl Default for VehiclePhysics {
@@ -113,6 +117,7 @@ impl Default for VehiclePhysics {
             crashes: Vec::new(),
             landing: HashMap::new(),
             docking: Default::default(),
+            weather: WeatherKind::Clear,
         }
     }
 }
@@ -181,9 +186,17 @@ impl VehiclePhysics {
 pub fn vehicle_physics_system(
     mut world_map: ResMut<ServerWorldMap>,
     mut physics: ResMut<VehiclePhysics>,
-    (tick, rules): (Option<Res<RealtimeTick>>, Option<Res<WorldRules>>),
+    (tick, rules, weather): (
+        Option<Res<RealtimeTick>>,
+        Option<Res<WorldRules>>,
+        Option<Res<ServerWeather>>,
+    ),
 ) {
     let tick = tick.map_or(0, |tick| tick.0);
+    let weather = weather.map_or(WeatherKind::Clear, |weather| weather.kind);
+    if physics.weather != weather {
+        physics.weather = weather;
+    }
     if world_map.chunks.vehicles().is_empty()
         && physics.bodies.is_empty()
         && world_map.trains.placed.is_empty()
@@ -1124,6 +1137,7 @@ fn apply_forces(
             mass: rb.mass(),
             inertia: vehicle.mass().inertia,
             time,
+            weather: physics.weather,
         };
         let world = &physics.world;
         let own = body.handle;
@@ -1929,16 +1943,31 @@ mod tests {
     /// How far the schooner sails in four seconds with its sails set, at a still time of the
     /// world whose sea wind blows `to` (across the world's up), the schooner heading `-Z`.
     fn schooner_run(to: Vec3) -> f32 {
+        sail_run(prefab("schooner"), to, WeatherKind::Clear, |_| true)
+    }
+
+    /// How far the boat of `blocks` sails toward `-Z` in four seconds with its sails set, in
+    /// `weather`, at the first still time of the world whose sea wind blows `to` and of which
+    /// `fits` says yes. It stays on its feet.
+    fn sail_run(
+        blocks: Vec<(IVec3, BlockData)>,
+        to: Vec3,
+        weather: WeatherKind,
+        fits: impl Fn(f64) -> bool,
+    ) -> f32 {
         use shared::vehicles::naval::sea_wind;
         use shared::world::solar::PlanetClock;
-        let time = (0..200_000u64)
+        let time = (0..2_000_000u64)
             .step_by(5)
-            .find(|time| sea_wind(*time as f64).0.dot(to) > 0.999)
+            .find(|time| sea_wind(*time as f64).0.dot(to) > 0.999 && fits(*time as f64))
             .expect("the wind blows every way in turn");
         let mut chunks = wide_sea();
         chunks.set_planet_clock(PlanetClock::Still(time));
-        let mut physics = VehiclePhysics::default();
-        let id = launch(&mut chunks, prefab("schooner"), Vec3::new(0.0, 10.0, 0.0));
+        let mut physics = VehiclePhysics {
+            weather,
+            ..Default::default()
+        };
+        let id = launch(&mut chunks, blocks, Vec3::new(0.0, 10.0, 0.0));
         ticks(&mut chunks, &mut physics, 0, 180);
         let from = chunks.vehicles().get(id).unwrap().centre_of_mass();
         let sails = Controls {
@@ -1960,6 +1989,62 @@ mod tests {
         assert!(port > 4.0 && starboard > 4.0, "{port} and {starboard}");
         let irons = schooner_run(Vec3::Z);
         assert!(irons.abs() < 1.0, "in irons: {irons}");
+    }
+
+    /// The bug caught: a foresail that does not let a boat point higher: the schooner, headed
+    /// where its mainsails alone draw nothing, makes way with its foresail and not without.
+    #[test]
+    fn a_schooner_with_its_foresail_makes_way_closer_to_the_wind_than_without() {
+        use shared::vehicles::naval::point_of_sail;
+        let with = prefab("schooner");
+        assert!(with.iter().any(|(_, block)| block.id == BlockId::Foresail));
+        let without: Vec<_> = with
+            .iter()
+            .copied()
+            .filter(|(_, block)| block.id != BlockId::Foresail)
+            .collect();
+        // half-way between where a mainsail alone stops and where it stops with a foresail
+        let stops = |foresail: bool| {
+            (0..=180)
+                .map(|d| (d as f32).to_radians())
+                .find(|off| point_of_sail(*off, foresail) <= 0.0)
+                .expect("nothing draws in irons")
+        };
+        let off = (stops(false) + stops(true)) / 2.0;
+        assert!(
+            stops(true) > stops(false),
+            "a foresail draws closer to the wind"
+        );
+        let to = Vec3::new(off.sin(), 0.0, -off.cos());
+        let (pointing, stopped) = (
+            sail_run(with, to, WeatherKind::Clear, |_| true),
+            sail_run(without, to, WeatherKind::Clear, |_| true),
+        );
+        assert!(
+            stopped.abs() < 1.0,
+            "without a foresail, in irons: {stopped}"
+        );
+        assert!(
+            pointing > stopped.abs() * 2.0 + 1.0,
+            "{pointing} against {stopped}"
+        );
+    }
+
+    /// The bugs caught: a weather that does not reach the sails, or a storm that lays a boat
+    /// over: in a light breeze rain drives the schooner farther than fair weather, and in a
+    /// thunderstorm it sails reefed, on its feet.
+    #[test]
+    fn rain_fills_the_sails_and_a_schooner_sails_reefed_through_a_storm() {
+        use shared::vehicles::naval::{reefs, sea_wind_in};
+        // a breeze that rain freshens without a reef taken
+        let light = |time: f64| reefs(sea_wind_in(time, WeatherKind::Rain).1) == 0;
+        let (fair, rain) = (
+            sail_run(prefab("schooner"), Vec3::X, WeatherKind::Clear, light),
+            sail_run(prefab("schooner"), Vec3::X, WeatherKind::Rain, light),
+        );
+        assert!(rain > fair, "{rain} in rain against {fair}");
+        let storm = sail_run(prefab("schooner"), Vec3::X, WeatherKind::Thunder, |_| true);
+        assert!(storm > 4.0, "{storm} in a storm");
     }
 
     /// A blueprint's blocks (`Blueprint`), for the boats of these tests.

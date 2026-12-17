@@ -640,3 +640,56 @@ fn the_driver_of_a_vehicle_with_a_battery_reads_its_charge() {
     h.assert_layout_sane();
     h.snapshot("battery-charge");
 }
+
+/// A raft of planks under a mast and its mainsail, its helm aft.
+const SAILBOAT: &str = r#"(
+    palette: {
+        'P': "oak_planks",
+        'C': "vehicle_core",
+        'H': "vehicle_helm@north",
+        'M': "sail_mast@up@north",
+    },
+    layers: [
+        ["PPPPP", "PPPPP", "PPPPP", "PPCPP", "PPPPP", "PPPPP", "PPPPP"],
+        [".....", "..M..", ".....", ".....", ".....", "..H..", "....."],
+    ],
+    origin: (2, 0, 3),
+)"#;
+
+/// The bugs caught: the helmsman of a sailing boat never shown the wind, a rose shown to who is
+/// not at the helm, or one that leaves the screen or covers the HUD.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn the_helmsman_of_a_sailing_boat_reads_the_wind_on_its_rose() {
+    use crate::ui::hud::wind_rose::WindRose;
+
+    let mut h = world_for_a_drive(GameMode::Creative);
+    let blueprints = h.folder().join("blueprints");
+    std::fs::create_dir_all(&blueprints).unwrap();
+    std::fs::write(blueprints.join("sailboat.ron"), SAILBOAT).unwrap();
+    let id = launch(&mut h, "sailboat");
+    let above = {
+        let world = h.world().resource::<ClientWorldMap>();
+        let deck = world.blocks.vehicles().get(id).expect("the deck drawn");
+        let (lo, hi) = deck.world_box().expect("its blocks");
+        ((lo + hi) / 2.0).with_y(hi.y + 2.0)
+    };
+    h.command(&format!("/tp {} {} {}", above.x, above.y, above.z));
+    h.wait_until("aboard", SERVER, |w| {
+        let player = local_player(w);
+        player.on_ground && player.deck.is_some_and(|deck| deck.vehicle == id)
+    });
+    h.frames(10);
+    assert!(
+        !h.is_visible(&L::marker::<WindRose>()),
+        "aboard, not at the helm"
+    );
+    sit_at_the_helm(&mut h, id);
+    h.wait_for(&L::marker::<WindRose>(), SERVER);
+    // the sails set
+    h.key_down(KeyCode::KeyW);
+    h.frames(30);
+    h.assert_layout_sane();
+    h.snapshot("wind-rose");
+    h.key_up(KeyCode::KeyW);
+}

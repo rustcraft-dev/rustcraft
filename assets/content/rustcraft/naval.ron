@@ -3,7 +3,8 @@
 // several blocks of a vehicle (`crates/shared/src/vehicles/modules.rs`), drawn by its model; on the
 // ground, its crate. Their forces are in `crates/server/src/vehicles/forces.rs`: the outboard
 // motor drives and swivels, the screw drives on the engines aboard and its rudder steers, the
-// sail goes on the sea wind (`crates/shared/src/vehicles/naval.rs`), the funnel's diesel is
+// sails go on the sea wind (`crates/shared/src/vehicles/naval.rs`), closer to it with a
+// foresail aboard, and are reefed as rain and storms freshen it; the funnel's diesel is
 // worth three engines, and the windlass holds the anchor as the Vehicle Core does. A dye used on a
 // hull, a wheelhouse, a deckhouse, a funnel or a lifeboat aboard paints it
 // (`crates/shared/src/vehicles/naval.rs`, `Livery`). Every recipe takes only what the ground
@@ -31,6 +32,8 @@
         // the marine diesel: three engines in one
         "ship_funnel": (hardness: 3.0, tools: [Pickaxe], density: 6.0, faces: (all: "ShipCrate")),
         "sail_mast": (hardness: 2.0, tools: [Axe], density: 2.0, faces: (all: "ShipCrate")),
+        // a jib and a staysail, which let every sail aboard draw closer to the wind
+        "foresail": (hardness: 2.0, tools: [Axe], density: 1.5, faces: (all: "ShipCrate")),
         "lifeboat": (hardness: 2.0, tools: [Axe], density: 1.0, faces: (all: "ShipCrate")),
         // a second Vehicle Core: used empty-handed, it drops or lifts the anchor
         "anchor_winch": (hardness: 3.0, tools: [Pickaxe], density: 3.0, faces: (all: "ShipCrate")),
@@ -66,6 +69,7 @@
         "ship_screw": (category: Stations, name: (en: "Screw and Rudder", fr: "Hélice et safran", pt: "Hélice e leme")),
         "ship_funnel": (category: Stations, name: (en: "Funnel", fr: "Cheminée", pt: "Chaminé")),
         "sail_mast": (category: Stations, name: (en: "Mast and Mainsail", fr: "Mât et grand-voile", pt: "Mastro e vela grande")),
+        "foresail": (category: Stations, name: (en: "Bowsprit and Foresails", fr: "Beaupré et voiles d’avant", pt: "Gurupés e velas de proa")),
         "lifeboat": (category: Stations, name: (en: "Lifeboat", fr: "Canot de sauvetage", pt: "Bote salva-vidas")),
         "anchor_winch": (category: Stations, name: (en: "Anchor Windlass", fr: "Guindeau", pt: "Molinete da âncora")),
         "hollow_hull": (category: Stations, name: (en: "Hold Section", fr: "Section de cale", pt: "Seção de porão")),
@@ -97,6 +101,8 @@
         // the engine room's skylight under the funnel
         (out: "ship_funnel", pattern: ["I I", "IGI", "EEE"], key: {'I': "iron_ingot", 'G': "glass", 'E': "vehicle_engine"}),
         (out: "sail_mast", pattern: ["WWS", "WWS", "WRS"], key: {'W': "#wool", 'S': "stick", 'R': "rope"}),
+        // two triangles of cloth on their stays, and the bowsprit
+        (out: "foresail", pattern: ["SW ", "SWW", "SSR"], key: {'W': "#wool", 'S': "stick", 'R': "rope"}),
         (out: "lifeboat", pattern: ["R R", " B "], key: {'R': "rope", 'B': "boat"}),
         // the hollow hulls: a hull section's planks and iron, the middle left open; a ladder
         // for the companionway; a wall of planks for the bulkhead

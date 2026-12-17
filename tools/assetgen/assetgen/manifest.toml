@@ -1249,6 +1249,7 @@ kind = "model"
 outputs = [
     "assets/graphics/base_textures/items/AnchorWinch.png",
     "assets/graphics/base_textures/items/Cabin.png",
+    "assets/graphics/base_textures/items/Foresail.png",
     "assets/graphics/base_textures/items/HelmSeat.png",
     "assets/graphics/base_textures/items/HollowHull.png",
     "assets/graphics/base_textures/items/HullBow.png",
@@ -1274,6 +1275,7 @@ outputs = [
     "assets/graphics/base_textures/items/Wheelhouse.png",
     "assets/models/ship/anchor_winch.glb",
     "assets/models/ship/cabin.glb",
+    "assets/models/ship/foresail.glb",
     "assets/models/ship/helm_seat.glb",
     "assets/models/ship/hollow_hull.glb",
     "assets/models/ship/hull_bow.glb",

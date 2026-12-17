@@ -791,6 +791,9 @@ engine_blocks! {
     ShipFunnel,
     /// A mast of ten and its mainsail, which the wind drives.
     SailMast,
+    /// A bowsprit, a stay post and the jib and staysail set on them, which let a boat sail
+    /// closer to the wind.
+    Foresail,
     /// A lifeboat in its davits.
     Lifeboat,
     /// The windlass of the anchor: a second Vehicle Core, at the bow.

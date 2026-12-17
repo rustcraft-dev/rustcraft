@@ -5,11 +5,13 @@
 //! leg near the ground, the panels of a solar wing), `glass` is clear, `curtain` is the air held
 //! in an opening. The boats' (`Boats`): `spin` turns about its `y` with the throttle, both ways,
 //! `rudder` and `swivel` about their `z` as the driver steers (an outboard's `spin` with its
-//! `swivel`), `sail` about its `y` (the mast) to the trim the sea wind gives, and furls when it is
-//! not set. Each has a twin of the same name with `_far` after it, of fewer voxels, drawn from far
-//! (`swap_meshes`). A module broken down goes dark, smokes and sparks. A boat's hull or house
-//! painted in a livery is drawn with its atlas painted again (`super::livery`), once a model and
-//! a livery.
+//! `swivel`), `boom`, `sheet` and `sail` about their `y` (the mast) to the trim the sea wind gives,
+//! `jib` and `staysail` about their stays (`FORESTAY`); a sail furls when it is not set, is
+//! reefed as the wind freshens, bellies to leeward as much as it draws and luffs in irons, and
+//! `pennant` streams downwind at the masthead. Each has a twin of the same name with `_far` after
+//! it, of fewer voxels, drawn from far (`swap_meshes`). A module broken down goes dark, smokes and
+//! sparks. A boat's hull or house painted in a livery is drawn with its atlas painted again
+//! (`super::livery`), once a model and a livery.
 
 use bevy::gltf::{Gltf, GltfMaterial, GltfMesh, GltfNode};
 use bevy::platform::collections::HashMap;
@@ -18,7 +20,7 @@ use shared::vehicles::flight::{Axes, Way};
 use shared::vehicles::links::Link;
 use shared::vehicles::modules::{self, Module, MODULES};
 use shared::vehicles::naval::{
-    self, sea_wind, steer_sign, swing, Livery, OUTBOARD_SWIVEL, RUDDER_ANGLE,
+    self, point_of_sail, reefs, steer_sign, swing, Livery, OUTBOARD_SWIVEL, RUDDER_ANGLE,
 };
 use shared::vehicles::parts::{facing, parts_of, Part, PartKind};
 use shared::vehicles::{stages, Vehicle, VehicleId, Vehicles};
@@ -26,8 +28,8 @@ use shared::world::{BlockData, BlockHitbox, BlockId, ChunkMap};
 
 use super::effects::push_of;
 use super::mesh::VehicleMeshes;
+use super::wind::{SeaWind, WIND_SPEED};
 use crate::portal::PortalCamera;
-use crate::world::solar::SolarClock;
 use crate::world::ClientWorldMap;
 
 /// How bright the lines of power and the hottest metal are, for the bloom of the shaders.
@@ -65,6 +67,19 @@ const STEER_FOLLOW: f32 = 5.0;
 const SAIL_OUT: f32 = 80.0 * std::f32::consts::PI / 180.0;
 const FURLED: f32 = 0.12;
 const SAIL_FOLLOW: f32 = 1.5;
+/// The most a jib or a staysail is let out, in radians: its sheet leads inside the shrouds.
+const HEAD_SAIL_OUT: f32 = 40.0 * std::f32::consts::PI / 180.0;
+/// The stays of a foresail, in its model's axes, from the tack of a sail up to its head: what its
+/// jib and staysail turn about (`STAY_RISE` and `STAY_RUN` of
+/// `tools/assetgen/generate_naval_modules.py`).
+const FORESTAY: Vec3 = Vec3::new(0.0, 112.0, -49.0);
+/// How full a sail that draws least is drawn, over its belly in the model; how far a luffing
+/// sail shakes, in radians, and how fast, in radians a second.
+const SLACK: f32 = 0.3;
+const LUFF_SHAKE: f32 = 0.09;
+const LUFF_RATE: f32 = 13.0;
+/// How much of its height a sail keeps with each count of reefs taken (`naval::sail_area`).
+const REEFED_HEIGHT: [f32; naval::MOST_REEFS as usize + 1] = [1.0, 0.8, 0.62];
 /// The mark of the names of the far models.
 pub(super) const FAR_NAME: &str = "_far";
 
@@ -121,11 +136,29 @@ pub(super) enum ModuleNode {
     },
     /// A rudder, or the swivel of an outboard.
     Steer,
-    /// A sail: how far it is let out, and how far it is set, from 0 (furled) to 1.
+    /// A sail, or a spar that swings with one: how far it is let out, how far it is set, from 0
+    /// (furled) to 1, how full it is, from -1 (bellied toward its `-x`) to 1, and how much of its
+    /// height is up (`REEFED_HEIGHT`).
     Sail {
+        canvas: Canvas,
         trim: f32,
         set: f32,
+        fill: f32,
+        hoist: f32,
     },
+    /// A pennant at a masthead: which way it streams, in radians about its `y` from aft.
+    Pennant(f32),
+}
+
+/// What of a sail a node is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Canvas {
+    /// The boom of a mainsail, or its sheet: they swing with it, neither set nor filled.
+    Spar,
+    /// A mainsail, about its mast.
+    Main,
+    /// A jib or a staysail, about its stay.
+    Head,
 }
 
 /// The two meshes of a node: from near, and from far.
@@ -373,7 +406,7 @@ pub(super) fn dress_modules(
     ),
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
-    mut made: Local<HashMap<(usize, Option<Livery>), [Handle<StandardMaterial>; 3]>>,
+    mut made: Local<HashMap<(usize, Option<Livery>), [Handle<StandardMaterial>; 4]>>,
 ) {
     for (entity, module) in &bare {
         let Some(gltf) = gltfs.get(&models.0[module.model]) else {
@@ -396,7 +429,7 @@ pub(super) fn dress_modules(
         let livery = module
             .livery
             .filter(|livery| painted.is_some() || made.contains_key(&(model, Some(*livery))));
-        let [hull, glass, curtain] = made
+        let [hull, glass, curtain, cloth] = made
             .entry((model, livery))
             .or_insert_with(|| {
                 let mut hull = standard(look);
@@ -426,10 +459,16 @@ pub(super) fn dress_modules(
                     cull_mode: None,
                     ..glass.clone()
                 };
+                // a sail is drawn mirrored on the other tack: both its faces are drawn
+                let cloth = StandardMaterial {
+                    cull_mode: None,
+                    ..hull.clone()
+                };
                 [
                     materials.add(hull),
                     materials.add(glass),
                     materials.add(curtain),
+                    materials.add(cloth),
                 ]
             })
             .clone();
@@ -478,13 +517,27 @@ pub(super) fn dress_modules(
                     (hull.clone(), Some(spin))
                 }
                 "rudder" | "swivel" => (hull.clone(), Some(ModuleNode::Steer)),
-                "sail" => (
-                    hull.clone(),
-                    Some(ModuleNode::Sail {
+                "boom" | "sheet" | "sail" | "jib" | "staysail" => {
+                    let canvas = match name.as_ref() {
+                        "sail" => Canvas::Main,
+                        "jib" | "staysail" => Canvas::Head,
+                        _ => Canvas::Spar,
+                    };
+                    let material = if canvas == Canvas::Spar {
+                        hull.clone()
+                    } else {
+                        cloth.clone()
+                    };
+                    let sail = ModuleNode::Sail {
+                        canvas,
                         trim: 0.0,
                         set: 0.0,
-                    }),
-                ),
+                        fill: 0.0,
+                        hoist: 1.0,
+                    };
+                    (material, Some(sail))
+                }
+                "pennant" => (cloth.clone(), Some(ModuleNode::Pennant(0.0))),
                 fold if fold.starts_with("fold") => {
                     let rank: f32 = fold[4..].parse().unwrap_or(0.0);
                     let at = node.transform.translation;
@@ -603,7 +656,7 @@ fn ends(vehicles: &Vehicles, link: impl Fn(&Vehicle) -> Option<Link>) -> Vec<(Ve
 /// Swings the bells, unfolds what folds and lights what glows.
 pub(super) fn move_nodes(
     time: Res<Time>,
-    clock: Option<Res<SolarClock>>,
+    wind: Res<SeaWind>,
     world: Res<ClientWorldMap>,
     drawn: Query<&ShipModule>,
     mut nodes: Query<(&mut ModuleNode, &mut Transform, &mut Visibility, &ChildOf)>,
@@ -611,8 +664,9 @@ pub(super) fn move_nodes(
 ) {
     let now = time.elapsed_secs();
     let dt = time.delta_secs();
-    let wind = sea_wind(clock.map_or(0.0, |clock| clock.time)).0;
     let vehicles = world.blocks.vehicles();
+    // whether each boat has a foresail aboard, found once a frame
+    let mut rigs: HashMap<VehicleId, bool> = HashMap::new();
     // the connectors that hold another one, and those that draw one, by what each tells of itself
     let (held, drawn_in) = (ends(vehicles, |v| v.docked), ends(vehicles, |v| v.pulled));
     for (mut node, mut transform, mut visibility, parent) in &mut nodes {
@@ -655,20 +709,94 @@ pub(super) fn move_nodes(
                 transform.rotation = turn * spun;
             }
             ModuleNode::Steer => transform.rotation = Quat::from_rotation_z(module.steer),
-            ModuleNode::Sail { trim, set } => {
+            ModuleNode::Sail {
+                canvas,
+                trim,
+                set,
+                fill,
+                hoist,
+            } => {
                 // let out half-way from aft toward where the wind blows to, as a sailor trims it
                 let Some(block) = vehicle.block(module.part.cell) else {
                     continue;
                 };
-                let grid = vehicle.pose.rotation.inverse() * wind;
-                let local = modules::axes(block).transpose() * grid;
-                let wanted = (f32::atan2(-local.x, -local.z) / 2.0).clamp(-SAIL_OUT, SAIL_OUT);
+                let to_local = modules::axes(block).transpose()
+                    * Mat3::from_quat(vehicle.pose.rotation.inverse());
+                let local = to_local * wind.to;
+                let most = if *canvas == Canvas::Head {
+                    HEAD_SAIL_OUT
+                } else {
+                    SAIL_OUT
+                };
+                // how much it draws on its point of sail: none in irons, where it luffs
+                let ahead = vehicle.pose.dir_to_world(module.axes.forward);
+                let off = ahead.with_y(0.0).angle_between(wind.to.with_y(0.0));
+                let foresail = *rigs
+                    .entry(module.vehicle)
+                    .or_insert_with(|| naval::has_foresail(vehicle));
+                let draws = point_of_sail(off, foresail);
+                let luffing = draws <= 0.0;
+                let mut wanted = (f32::atan2(-local.x, -local.z) / 2.0).clamp(-most, most);
+                if luffing {
+                    // it shakes on the centreline, flogging from side to side
+                    wanted = (now * LUFF_RATE * 0.37).sin() * LUFF_SHAKE * 2.0;
+                }
                 let follow = (SAIL_FOLLOW * dt).min(1.0);
                 *trim += (wanted - *trim) * follow;
                 let setting = f32::from(u8::from(vehicle.controls.forward > 0.0));
                 *set += (setting - *set) * follow;
-                transform.rotation = Quat::from_rotation_y(*trim);
-                transform.scale = Vec3::new(1.0, FURLED + (1.0 - FURLED) * *set, 1.0);
+                // to leeward, as full as it draws; flogging both ways in irons
+                let full = if luffing {
+                    (now * LUFF_RATE).sin() * SLACK
+                } else {
+                    local.x.signum() * (SLACK + (1.0 - SLACK) * draws.min(1.0))
+                };
+                *fill += (full - *fill) * (SAIL_FOLLOW * 2.0 * dt).min(1.0);
+                let height = REEFED_HEIGHT[usize::from(reefs(wind.strength))];
+                *hoist += (height - *hoist) * follow;
+                let up = (FURLED + (1.0 - FURLED) * *set) * *hoist;
+                let shake = if luffing {
+                    (now * LUFF_RATE * 1.7).sin() * LUFF_SHAKE * 0.3 * *set
+                } else {
+                    0.0
+                };
+                match canvas {
+                    Canvas::Spar => {
+                        transform.rotation = Quat::from_rotation_y(*trim);
+                    }
+                    Canvas::Main => {
+                        transform.rotation = Quat::from_rotation_y(*trim + shake);
+                        // furled, it lies in a bundle on the boom
+                        let bundled = fill.abs() + (1.0 - fill.abs()) * (1.0 - *set);
+                        transform.scale = Vec3::new(fill.signum() * bundled, up, 1.0);
+                    }
+                    Canvas::Head => {
+                        let stay = FORESTAY.normalize();
+                        transform.rotation = Quat::from_axis_angle(stay, *trim + shake);
+                        transform.scale = Vec3::new(*fill * up, up, up);
+                    }
+                }
+            }
+            ModuleNode::Pennant(angle) => {
+                // it streams where the wind the boat feels blows to: the sea wind, less the boat's
+                // own way
+                let Some(block) = vehicle.block(module.part.cell) else {
+                    continue;
+                };
+                let felt = wind.to * (wind.strength * WIND_SPEED) - vehicle.velocity;
+                let to_local = modules::axes(block).transpose()
+                    * Mat3::from_quat(vehicle.pose.rotation.inverse());
+                let local = to_local * felt;
+                let wanted = f32::atan2(-local.x, -local.z);
+                let turn = (wanted - *angle + std::f32::consts::PI)
+                    .rem_euclid(std::f32::consts::TAU)
+                    - std::f32::consts::PI;
+                *angle += turn * (4.0 * dt).min(1.0);
+                // it flutters the faster, the harder it blows
+                let rate = 8.0 + 10.0 * felt.length() / WIND_SPEED;
+                let flutter = (now * rate).sin() * 0.12 + (now * rate * 1.9 + 1.0).sin() * 0.05;
+                transform.rotation =
+                    Quat::from_rotation_y(*angle + flutter) * Quat::from_rotation_z(flutter * 0.6);
             }
             ModuleNode::Curtain => {
                 let on = has_power(vehicle) && !module.faulty;

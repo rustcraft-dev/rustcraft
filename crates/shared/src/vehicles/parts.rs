@@ -126,7 +126,7 @@ impl PartKind {
             | BlockId::ShipWheel => Self::Helm,
             BlockId::OutboardMotor => Self::Outboard,
             BlockId::ShipScrew => Self::Screw,
-            BlockId::SailMast => Self::Sail,
+            BlockId::SailMast | BlockId::Foresail => Self::Sail,
             // the marine diesel (`worth`)
             BlockId::ShipFunnel => Self::Engine,
             BlockId::NoseCone

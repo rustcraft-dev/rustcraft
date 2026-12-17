@@ -1,7 +1,8 @@
 //! What the boats' modules share between the server's forces and the client's drawing
-//! (`docs/rfcs/ship-modules.md`, Boats): the sea wind that fills the sails, how much a sail
-//! draws on each point of sail, how far an outboard swivels and a rudder swings, and the
-//! liveries their hulls and houses are painted in.
+//! (`docs/rfcs/ship-modules.md`, Boats): the sea wind that fills the sails, which rain and
+//! thunderstorms freshen, the reefs the sails take in it, how much a sail draws on each point of
+//! sail (closer to the wind with a foresail aboard), how far an outboard swivels and a rudder
+//! swings, and the liveries their hulls and houses are painted in.
 
 use std::f32::consts::PI;
 use std::f64::consts::TAU;
@@ -9,6 +10,7 @@ use std::f64::consts::TAU;
 use bevy::math::{IVec3, Vec3};
 
 use crate::world::palette::DyeColor;
+use crate::world::weather::WeatherKind;
 use crate::world::{BlockData, BlockId, ItemId};
 use crate::DAY_DURATION_IN_TICKS;
 
@@ -143,27 +145,145 @@ pub fn sea_wind(time: f64) -> (Vec3, f32) {
     )
 }
 
+/// How much the weather freshens the sea wind: what it adds to its strength.
+pub fn freshening(weather: WeatherKind) -> f32 {
+    match weather {
+        WeatherKind::Clear => 0.0,
+        WeatherKind::Rain => 0.35,
+        WeatherKind::Thunder => 0.8,
+    }
+}
+
+/// The sea wind at `time` in `weather`: where it blows to, as `sea_wind`, and how hard, harder
+/// in rain and harder still in a thunderstorm. The server drives the sails by it and the client
+/// draws it, both from the world's clock and the weather the server tells.
+pub fn sea_wind_in(time: f64, weather: WeatherKind) -> (Vec3, f32) {
+    let (to, strength) = sea_wind(time);
+    (to, strength + freshening(weather))
+}
+
+/// The most reefs a sail takes, and the strengths of the wind over which it takes each.
+pub const MOST_REEFS: u8 = 2;
+const REEF_AT: [f32; MOST_REEFS as usize] = [1.05, 1.45];
+/// How much of a sail is set with each count of reefs taken.
+const REEFED_AREA: [f32; MOST_REEFS as usize + 1] = [1.0, 0.75, 0.55];
+
+/// The reefs a sail takes in a wind of `strength`: none in fair weather, more as it freshens, so
+/// that a boat in a storm is pushed about as hard as in a fair breeze and keeps on its feet.
+pub fn reefs(strength: f32) -> u8 {
+    REEF_AT.iter().filter(|at| strength > **at).count() as u8
+}
+
+/// How much of a sail is set with `reefs` taken, from 1 (all of it) down.
+pub fn sail_area(reefs: u8) -> f32 {
+    REEFED_AREA[usize::from(reefs.min(MOST_REEFS))]
+}
+
+/// How hard a sail drives, as a share of its push set full on a beam reach in a wind of 1: the
+/// wind's `strength`, the sail left after its `reefs`, and the `share` its point of sail gives
+/// (`point_of_sail`).
+pub fn sail_drive(strength: f32, reefs: u8, share: f32) -> f32 {
+    strength * sail_area(reefs) * share
+}
+
+/// The angle off the wind, in degrees, and the share of its push a sail gives there: a mainsail
+/// alone, and with a foresail aboard, which sets it closer to the wind.
+const POINTS: [(f32, f32); 6] = [
+    (0.0, 0.8),
+    (45.0, 0.9),
+    (90.0, 1.0),
+    (120.0, 0.8),
+    (135.0, 0.5),
+    (145.0, 0.0),
+];
+const POINTS_WITH_FORESAIL: [(f32, f32); 7] = [
+    (0.0, 0.8),
+    (45.0, 0.9),
+    (90.0, 1.0),
+    (120.0, 0.9),
+    (135.0, 0.75),
+    (145.0, 0.5),
+    (155.0, 0.0),
+];
+
 /// How much of its push a sail gives `off` radians off the wind: 0 when the boat goes where the
 /// wind blows to, π when it goes right into it. Most on a beam reach, a little less running
-/// before it, half close-hauled, and nothing in irons.
-pub fn point_of_sail(off: f32) -> f32 {
-    // the angle off the wind, in degrees, and the share
-    const POINTS: [(f32, f32); 6] = [
-        (0.0, 0.8),
-        (45.0, 0.9),
-        (90.0, 1.0),
-        (120.0, 0.8),
-        (135.0, 0.5),
-        (145.0, 0.0),
-    ];
+/// before it, half close-hauled, and nothing in irons; a `foresail` aboard (`BlockId::Foresail`)
+/// lets the boat sail closer to the wind, and better close-hauled.
+pub fn point_of_sail(off: f32, foresail: bool) -> f32 {
+    let points: &[(f32, f32)] = if foresail {
+        &POINTS_WITH_FORESAIL
+    } else {
+        &POINTS
+    };
     let degrees = off.abs().to_degrees();
-    POINTS
+    points
         .windows(2)
         .find(|pair| degrees <= pair[1].0)
         .map_or(0.0, |pair| {
             let ((a, from), (b, to)) = (pair[0], pair[1]);
             from + (to - from) * ((degrees - a) / (b - a)).clamp(0.0, 1.0)
         })
+}
+
+/// Whether `vehicle` has a foresail aboard, which lets its sails draw closer to the wind.
+pub fn has_foresail(vehicle: &super::Vehicle) -> bool {
+    vehicle
+        .blocks()
+        .any(|(_, block)| block.id == BlockId::Foresail)
+}
+
+/// Where a boat heads against the wind, by its name: from running before it to in irons.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PointOfSail {
+    Running,
+    BroadReach,
+    BeamReach,
+    CloseReach,
+    CloseHauled,
+    InIrons,
+}
+
+impl PointOfSail {
+    pub const ALL: [Self; 6] = [
+        Self::Running,
+        Self::BroadReach,
+        Self::BeamReach,
+        Self::CloseReach,
+        Self::CloseHauled,
+        Self::InIrons,
+    ];
+
+    /// The point of a boat `off` radians off the wind (`point_of_sail`): in irons where its sails
+    /// draw nothing, close-hauled in the last 25 degrees before.
+    pub fn of(off: f32, foresail: bool) -> Self {
+        let degrees = off.abs().to_degrees();
+        let limit = if foresail {
+            POINTS_WITH_FORESAIL[POINTS_WITH_FORESAIL.len() - 1].0
+        } else {
+            POINTS[POINTS.len() - 1].0
+        };
+        match degrees {
+            _ if point_of_sail(off, foresail) <= 0.0 => Self::InIrons,
+            d if d < 30.0 => Self::Running,
+            d if d < 75.0 => Self::BroadReach,
+            d if d < 105.0 => Self::BeamReach,
+            d if d < limit - 25.0 => Self::CloseReach,
+            _ => Self::CloseHauled,
+        }
+    }
+
+    /// The last word of its lang key, `hud.wind.point.<name>`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Running => "running",
+            Self::BroadReach => "broad_reach",
+            Self::BeamReach => "beam_reach",
+            Self::CloseReach => "close_reach",
+            Self::CloseHauled => "close_hauled",
+            Self::InIrons => "in_irons",
+        }
+    }
 }
 
 /// Which way a part steering at `centre` swings for the same turn: a rudder or an outboard
@@ -235,13 +355,104 @@ mod tests {
         assert_eq!(Livery::of_dye(ItemId::OakPlanks), None);
     }
 
-    /// The bug caught: a sail that draws into the wind, or best before it.
+    /// The bug caught: a sail that draws into the wind, or best before it, with a foresail
+    /// aboard or without.
     #[test]
     fn a_sail_draws_most_on_a_reach_and_nothing_in_irons() {
-        let at = |degrees: f32| point_of_sail(degrees.to_radians());
-        assert!(at(90.0) > at(0.0) && at(0.0) > at(135.0) && at(135.0) > 0.0);
-        assert_eq!(at(160.0), 0.0);
-        assert_eq!(at(180.0), 0.0);
-        assert_eq!(at(-90.0), at(90.0));
+        for foresail in [false, true] {
+            let at = |degrees: f32| point_of_sail(degrees.to_radians(), foresail);
+            assert!(at(90.0) > at(0.0) && at(0.0) > at(135.0) && at(135.0) > 0.0);
+            assert_eq!(at(170.0), 0.0);
+            assert_eq!(at(180.0), 0.0);
+            assert_eq!(at(-90.0), at(90.0));
+        }
+    }
+
+    /// The bug caught: a foresail that does not let a boat sail closer to the wind, or that
+    /// makes it draw less anywhere.
+    #[test]
+    fn a_foresail_draws_closer_to_the_wind_and_never_less() {
+        let (alone, with) = (
+            |d: f32| point_of_sail(d.to_radians(), false),
+            |d: f32| point_of_sail(d.to_radians(), true),
+        );
+        let no_go = (0..=180)
+            .map(|d| d as f32)
+            .find(|d| alone(*d) <= 0.0)
+            .unwrap();
+        assert!(
+            with(no_go) > 0.0,
+            "it still draws where a mainsail alone stops"
+        );
+        assert!(
+            with(no_go - 10.0) > alone(no_go - 10.0),
+            "better close-hauled"
+        );
+        for d in 0..=180 {
+            assert!(
+                with(d as f32) >= alone(d as f32),
+                "{d} degrees off the wind"
+            );
+        }
+    }
+
+    /// The bug caught: a wind the weather does not freshen, or that the weather turns.
+    #[test]
+    fn a_storm_blows_harder_than_rain_and_rain_than_fair_weather_the_same_way() {
+        for step in 0..500 {
+            let time = step as f64 * 331.0;
+            let [clear, rain, thunder] = WeatherKind::ALL.map(|kind| sea_wind_in(time, kind));
+            assert!(thunder.1 > rain.1 && rain.1 > clear.1, "{time}");
+            assert_eq!((clear.0, rain.0), (thunder.0, thunder.0));
+            assert_eq!(clear, sea_wind(time), "fair weather is the plain sea wind");
+        }
+    }
+
+    /// The bugs caught: a reef that does not take sail in, reefs never taken in a storm, or taken
+    /// in fair weather.
+    #[test]
+    fn a_sail_is_reefed_as_the_wind_freshens_and_a_reefed_sail_pulls_less() {
+        let (mut fair, mut storm) = (0, 0);
+        for step in 0..500 {
+            let time = step as f64 * 331.0;
+            fair = fair.max(reefs(sea_wind_in(time, WeatherKind::Clear).1));
+            storm = storm.max(reefs(sea_wind_in(time, WeatherKind::Thunder).1));
+        }
+        assert_eq!(fair, 0, "fair weather takes no reef");
+        assert!(storm > 0, "a storm takes reefs");
+        let mut strength = 0.0;
+        while strength < 3.0 {
+            assert!(reefs(strength + 0.01) >= reefs(strength), "{strength}");
+            for taken in 1..=MOST_REEFS {
+                let (full, reefed) = (
+                    sail_drive(strength + 0.1, taken - 1, 1.0),
+                    sail_drive(strength + 0.1, taken, 1.0),
+                );
+                assert!(reefed < full, "{taken} reefs at {strength}");
+            }
+            strength += 0.05;
+        }
+    }
+
+    /// The bug caught: a point of sail named against its share: in irons where the sail draws,
+    /// or out of order from running to close-hauled.
+    #[test]
+    fn the_points_of_sail_go_in_order_and_in_irons_where_nothing_draws() {
+        for foresail in [false, true] {
+            let mut last = 0;
+            for d in 0..=180 {
+                let off = (d as f32).to_radians();
+                let point = PointOfSail::of(off, foresail);
+                assert_eq!(
+                    point == PointOfSail::InIrons,
+                    point_of_sail(off, foresail) <= 0.0,
+                    "{d}"
+                );
+                let rank = PointOfSail::ALL.iter().position(|p| *p == point).unwrap();
+                assert!(rank >= last, "{d} degrees: {point:?}");
+                last = rank;
+            }
+            assert_eq!(last, PointOfSail::ALL.len() - 1);
+        }
     }
 }

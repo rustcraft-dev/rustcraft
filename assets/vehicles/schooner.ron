@@ -1,6 +1,6 @@
 // The Schooner (fr « la Goélette »): a hull five wide under two masts and their
-// mainsails, a coachroof between them, a helm seat aft and a rudder on its stern; the
-// wind drives it.
+// mainsails, a jib and a staysail on its bowsprit to point higher, a coachroof between
+// the masts, a helm seat aft and a rudder on its stern; the wind drives it.
 (
     palette: {
         'A': "anchor_winch@up@north",
@@ -11,10 +11,12 @@
         'F': "ship_screw@south",
         'G': "ship_wheel@up@north",
         'H': "stern@south",
+        'I': "foresail@up@north",
     },
     // from the bottom up; in each layer, rows go toward +Z (the stern) and characters toward +X
     layers: [
         [
+            ".",
             ".",
             ".",
             ".",
@@ -34,6 +36,7 @@
         [
             ".",
             ".",
+            ".",
             "C",
             "D",
             ".",
@@ -49,6 +52,7 @@
             ".",
         ],
         [
+            "I",
             "A",
             "E",
             ".",
@@ -66,5 +70,5 @@
             ".",
         ],
     ],
-    origin: (0, 1, 7),
+    origin: (0, 1, 8),
 )

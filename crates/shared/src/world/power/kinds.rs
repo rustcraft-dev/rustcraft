@@ -232,6 +232,7 @@ impl BlockId {
             | Self::ShipScrew
             | Self::ShipFunnel
             | Self::SailMast
+            | Self::Foresail
             | Self::Lifeboat
             | Self::AnchorWinch
             | Self::HollowHull

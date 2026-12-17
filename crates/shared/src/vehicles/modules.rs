@@ -240,12 +240,14 @@ const SCREW: Cells = &[([0, 0, 0], [0, 1, 0])];
 const FUNNEL: Cells = &[([0, 0, 0], [0, 1, 0])];
 /// The mast: its sail is drawn beside it, and takes no cell.
 const MAST: Cells = &[([0, 0, 0], [0, 9, 0])];
+/// The stay post at its core, the bowsprit out ahead; its sails are drawn ahead of the post.
+const FORESAIL: Cells = &[([0, 0, 0], [0, 7, 0]), ([0, 0, 1], [0, 0, 3])];
 const LIFEBOAT: Cells = &[([0, 0, -1], [0, 0, 1])];
 const ONE: Cells = &[([0, 0, 0], [0, 0, 0])];
 
 use Section::{Ring, Solid};
 
-pub static MODULES: [Module; 54] = [
+pub static MODULES: [Module; 55] = [
     module(
         BlockId::HeavyEngine,
         "heavy_engine",
@@ -373,6 +375,7 @@ pub static MODULES: [Module; 54] = [
     module(BlockId::ShipScrew, "ship_screw", SCREW, Solid(0), false),
     module(BlockId::ShipFunnel, "ship_funnel", FUNNEL, Solid(0), false),
     module(BlockId::SailMast, "sail_mast", MAST, Solid(0), false),
+    module(BlockId::Foresail, "foresail", FORESAIL, Solid(0), false),
     module(BlockId::Lifeboat, "lifeboat", LIFEBOAT, Solid(0), false),
     module(BlockId::AnchorWinch, "anchor_winch", ONE, Solid(0), false),
     hollow(BlockId::HollowHull, "hollow_hull", HOLLOW_HULL, NONE, 2),

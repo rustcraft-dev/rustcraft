@@ -9,13 +9,15 @@ use bevy::math::{IVec3, Mat2, Mat3, Vec2, Vec3};
 use shared::vehicles::flight::{Axes, Flight, Way};
 use shared::vehicles::modules::{axes, is_covered, is_faulty};
 use shared::vehicles::naval::{
-    point_of_sail, sea_wind, steer_sign, swing, swivelled, OUTBOARD_SWIVEL, RUDDER_ANGLE,
+    point_of_sail, reefs, sail_drive, sea_wind_in, steer_sign, swing, swivelled, OUTBOARD_SWIVEL,
+    RUDDER_ANGLE,
 };
 use shared::vehicles::parts::{parts_of, worth, Part, PartKind};
 use shared::vehicles::{
     gravity_at, power_share, speed_limit, standard_gravity, Controls, Vehicle, VehiclePose,
 };
 use shared::world::liquid::liquid_height;
+use shared::world::weather::WeatherKind;
 use shared::world::{BlockId, ChunkMap};
 
 use super::heat;
@@ -94,8 +96,10 @@ const OUTBOARD_LEG: f32 = 0.5;
 const SCREW_DEMAND: f32 = 3.0;
 const SCREW_THRUST: f32 = 3.5 * PROPELLER_THRUST;
 const SCREW_RUDDER: f32 = 2.5;
-/// The push of a sail set full, on a beam reach in the strongest wind (`naval::sea_wind`).
+/// The push of a mainsail set full, on a beam reach in a wind of 1 (`naval::sail_drive`), and of
+/// the jib and staysail of a foresail.
 const SAIL_THRUST: f32 = 420.0;
+const FORESAIL_THRUST: f32 = 200.0;
 
 /// What a driven wheel asks of the engines at full throttle, in engines.
 const WHEEL_DEMAND: f32 = 0.25;
@@ -489,6 +493,8 @@ pub struct BodyState {
     pub inertia: Mat3,
     /// The time of the planets (`PlanetClock::at`).
     pub time: f64,
+    /// The weather of the world, which freshens the sea wind (`naval::sea_wind_in`).
+    pub weather: WeatherKind,
 }
 
 impl BodyState {
@@ -869,6 +875,8 @@ pub fn apply(
     }
     let jets = push.torque - before;
 
+    // a foresail aboard lets every sail of the boat draw closer to the wind
+    let foresail = parts.iter().any(|part| part.id == BlockId::Foresail);
     for part in parts {
         let at = to_world(part.centre());
         match part.kind {
@@ -909,12 +917,19 @@ pub fn apply(
                     continue;
                 }
                 // the wind across the boat's up drives it ahead, as hard as it draws on its point
-                // of sail; at the mast's foot, so that a tall mast does not heel it over
-                let (wind, strength) = sea_wind(state.time);
+                // of sail, reefed as it freshens; at the mast's foot, so that a tall mast does
+                // not heel it over
+                let (wind, strength) = sea_wind_in(state.time, state.weather);
                 let ahead = dir(forward);
                 let level = (ahead - down * ahead.dot(down)).normalize_or_zero();
                 let off = level.angle_between(wind - down * wind.dot(down));
-                let drawn = SAIL_THRUST * strength * point_of_sail(off) * set;
+                let share = point_of_sail(off, foresail);
+                let thrust = if part.id == BlockId::Foresail {
+                    FORESAIL_THRUST
+                } else {
+                    SAIL_THRUST
+                };
+                let drawn = thrust * sail_drive(strength, reefs(strength), share) * set;
                 push.at(level * (drawn * world.air_at(at)), at, centre);
             }
             PartKind::Parachute if running.chute_open => {
@@ -1335,6 +1350,7 @@ mod tests {
             mass: vehicle.mass().mass,
             inertia: vehicle.mass().inertia,
             time: 0.0,
+            weather: WeatherKind::Clear,
         };
         apply(&grid, &controls, running, &state, world, &|_, _, _| None)
     }
@@ -1698,6 +1714,7 @@ mod tests {
             mass: vehicle.mass().mass,
             inertia: vehicle.mass().inertia,
             time: 0.0,
+            weather: WeatherKind::Clear,
         };
         let fed = [(motor, 1.0)];
         let running = Running { fed: &fed, ..FULL };

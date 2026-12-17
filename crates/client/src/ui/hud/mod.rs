@@ -74,6 +74,7 @@ pub mod title;
 mod ui_mode;
 pub mod waiting_room;
 pub mod weight;
+pub mod wind_rose;
 pub mod wings;
 
 pub use inventory::*;
@@ -193,6 +194,7 @@ pub fn hud_plugin(app: &mut App) {
                 flight::ribbon::spawn_flight_ribbon,
                 flight::marks::spawn_flight_marks,
                 flight::alarm::spawn_ground_alarm,
+                wind_rose::spawn_wind_rose,
             ),
         )
         .add_systems(SpawnHud, hit_marker::spawn_hit_marks)
@@ -237,6 +239,7 @@ pub fn hud_plugin(app: &mut App) {
                 flight::sight::update_sight,
                 flight::screens::update_key_help,
                 flight::alarm::update_ground_alarm,
+                wind_rose::update_wind_rose,
             )
                 .after(GameSet::Reconciliation)
                 .run_if(in_state(GameState::Game)),

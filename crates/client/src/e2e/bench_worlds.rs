@@ -324,3 +324,71 @@ fn the_boats_in_liveries() {
         }
     }
 }
+
+/// Not a check: the schooner of the basin under sail, seen off its quarter, off its bow and low
+/// over the water, in fair weather then in a thunderstorm, its sails reefed and the wind
+/// streaking the water, for a look at the sails, the foresails, the pennant and the streaks as
+/// drawn.
+#[test]
+#[ignore = "review: UI_SNAPSHOTS=1 cargo test -p client --lib the_boats_in_the_wind -- --ignored"]
+fn the_boats_in_the_wind() {
+    use shared::vehicles::Controls;
+
+    let (mut h, boats) = into_the_basin();
+    let (_, id, centre, size) = *boats
+        .iter()
+        .find(|(name, ..)| *name == "schooner")
+        .expect("the schooner in the basin");
+    let (ahead, length) = {
+        let world = h.world().resource::<ClientWorldMap>();
+        let pose = world.blocks.vehicles().get(id).expect("the schooner").pose;
+        let ahead = pose.dir_to_world(Vec3::NEG_Z).with_y(0.0).normalize();
+        (ahead, size.dot(ahead.abs()))
+    };
+    let bow = centre + ahead * (length * 0.42) + Vec3::Y * 3.0;
+    // the sails set on the client's copies, for as many frames
+    let sailing = |h: &mut Harness, frames: usize| {
+        for _ in 0..frames {
+            let mut world = h.world_mut().resource_mut::<ClientWorldMap>();
+            for (_, vehicle) in world.blocks.vehicles_mut().iter_mut() {
+                vehicle.controls = Controls {
+                    forward: 1.0,
+                    ..Controls::IDLE
+                };
+            }
+            h.frames(1);
+        }
+    };
+    let far = size.length() * 0.75 + 4.0;
+    let views = [
+        ("quarter", Vec3::new(-0.9, 0.35, 0.8)),
+        ("bow", Vec3::new(0.85, 0.3, -0.8)),
+        ("low", Vec3::new(-0.7, 0.1, 0.7)),
+    ];
+    for weather in ["clear", "thunder"] {
+        h.command(&format!("/weather {weather}"));
+        for (view, way) in views {
+            let eye = centre + way.normalize() * far;
+            h.command(&format!("/tp {} {} {}", eye.x, eye.y, eye.z));
+            sailing(&mut h, 150);
+            super::places::shoot(
+                &mut h,
+                &format!("wind-{weather}-{view}"),
+                eye,
+                centre + Vec3::Y * 3.0,
+                Vec3::Y,
+            );
+        }
+        // the foresails and the foremast, near
+        let eye = bow + ahead.cross(Vec3::Y) * 9.0 - ahead * 3.0 + Vec3::Y * 2.0;
+        h.command(&format!("/tp {} {} {}", eye.x, eye.y, eye.z));
+        sailing(&mut h, 150);
+        super::places::shoot(
+            &mut h,
+            &format!("wind-{weather}-bow-near"),
+            eye,
+            bow,
+            Vec3::Y,
+        );
+    }
+}

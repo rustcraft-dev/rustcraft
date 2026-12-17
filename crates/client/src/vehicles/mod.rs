@@ -5,8 +5,8 @@
 //! of them by a Hermite curve of its centre of mass and a slerp of its rotation (`track`).
 //! Their propellers and wheels turn and their parachutes open (`moving`); their engines
 //! smoke, their thrusters and rocket nozzles flame, their hulls spray and their wheels raise
-//! dust (`effects`). Holding a part, the player sees how the vehicle nearest will move
-//! (`overlay`).
+//! dust (`effects`); the sea wind streaks the water near the camera (`wind`). Holding a part, the
+//! player sees how the vehicle nearest will move (`overlay`).
 
 pub mod cockpit;
 mod effects;
@@ -24,6 +24,7 @@ mod ring_jets;
 pub mod ships;
 mod smoke;
 mod track;
+pub mod wind;
 
 use std::f32::consts::{PI, TAU};
 
@@ -61,6 +62,7 @@ pub fn vehicles_plugin(app: &mut App) {
         .init_resource::<modules::ModuleModels>()
         .init_resource::<smoke::Jets>()
         .init_resource::<holds::DryHolds>()
+        .init_resource::<wind::SeaWind>()
         .add_plugins((
             overlay::overlay_plugin,
             plumes::plumes_plugin,
@@ -87,8 +89,10 @@ pub fn vehicles_plugin(app: &mut App) {
                 moving::turn_moving_parts.after(pose_vehicles),
                 moving::open_canopies.after(pose_vehicles),
                 (effects::throw_particles, effects::show_crashes).after(pose_vehicles),
+                wind::streak_the_water.after(wind::blow),
                 overlay::draw_overlay.after(pose_vehicles),
                 (
+                    wind::blow,
                     modules::place_modules,
                     modules::dress_modules,
                     modules::run_modules,

@@ -122,6 +122,7 @@ coaster are made of them, and the showground's basin holds all five.
 | Screw and Rudder | 1×2 | a propeller on the engines, and a rudder behind it |
 | Funnel | 1×2 | an engine worth three |
 | Mast and Mainsail | 1×10 | driven by the sea wind, without fuel |
+| Bowsprit and Foresails | 1×8 post, 3 ahead | a jib and a staysail: every sail aboard draws closer to the wind |
 | Anchor Windlass | 1 | a second Vehicle Core: the anchor, and the boat's founding block |
 
 - **Core**: every test of `BlockId::VehicleCore` goes by `PartKind::Core`, so the windlass founds
@@ -140,12 +141,31 @@ coaster are made of them, and the showground's basin holds all five.
   `420 × strength × point_of_sail`, the share by the angle off the wind: 0.8 running before it,
   1 on a beam reach, 0.5 at 135°, nothing past 145°. A schooner makes about 65 to 75 % of a
   motorboat's speed on a beam reach.
+- **Weather** (`naval::sea_wind_in`, D2): the server's weather freshens the wind, +0.35 in rain
+  and +0.8 in a thunderstorm; the physics reads `ServerWeather`, the client its `ClientWeather`
+  (the kind the server tells, not its eased levels), so both find the same wind with no message
+  of their own.
+- **Reefs** (`naval::reefs`): one over a strength of 1.05, two over 1.45, leaving 0.75 then 0.55
+  of the sail: the push is `thrust × strength × sail_area(reefs) × point_of_sail`, so that a
+  storm drives a boat about as hard as a fair breeze. The client lowers each sail to 0.8, then
+  0.62, of its height.
+- **Foresail** (`BlockId::Foresail`, `PartKind::Sail`): a stay post of 8 and a bowsprit of 3. It
+  pushes 200 to a mainsail's 420, and with one aboard every sail uses the curve of
+  `POINTS_WITH_FORESAIL`: 0.9 at 120°, 0.75 at 135°, 0.5 at 145°, nothing past 155°.
+- **Helmsman's rose** (`client::ui::hud::wind_rose`): at the helm of a boat with a sail, the wind
+  against the bow, its speed (8 blocks/s at a strength of 1), the point of sail
+  (`naval::PointOfSail`) and its share, the reefs taken.
 - **Steering sign** (`naval::swing`): a rudder or an outboard behind the centre of mass swings
   one way, one ahead of it the other; a positive angle takes the thrust and the back edge to
   the boat's right, which is a turn of `+angle` about the module's `z`.
 - **Drawing**: `spin` follows the throttle both ways, `rudder` and `swivel` the helm (an
-  outboard's `spin` is carried by its `swivel`), `sail` is trimmed about the mast half-way
-  between aft and where the wind blows to (at most 80°) and furls along the mast when not set.
+  outboard's `spin` is carried by its `swivel`), `boom`, `sheet` and `sail` are trimmed about the
+  mast half-way between aft and where the wind blows to (at most 80°), `jib` and `staysail` about
+  their stays (at most 40°); a sail furls when not set, bellies to leeward by its `x` (scaled
+  by how much it draws, mirrored on the other tack, drawn with both faces), and shakes on the
+  centreline in irons. The `pennant` at the masthead streams with the wind the boat feels (the
+  sea wind less its own way), and the wind streaks the water within 30 blocks of a camera less
+  than 16 over the sea (`client::vehicles::wind`).
   The `live` lights glow with power, and on a boat whose anchor is up or that is driven. The
   funnel puffs dark smoke 2.2 blocks above its core while the throttle is on.
 - **One frame**: a module of two cells has one frame; `settle` is told the cells an edit
