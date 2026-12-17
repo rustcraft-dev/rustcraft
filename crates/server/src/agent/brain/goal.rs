@@ -532,7 +532,7 @@ impl Pursue {
             .into_iter()
             .map(|thing| thing.pos())
             .filter(|at| !self.looted.contains(&at.to_array()))
-            .filter(|at| {
+            .find(|at| {
                 !ctx.memory
                     .near(Some(MemoryKind::Village), *at, VILLAGE_REACH)
                     .is_empty()
@@ -540,8 +540,7 @@ impl Pursue {
                         .memory
                         .near(Some(MemoryKind::Base), *at, BASE_KEPT)
                         .is_empty()
-            })
-            .next()?;
+            })?;
         self.looted.insert(chest.to_array());
         let what = format!("loot the chest at {} {} {}", chest.x, chest.y, chest.z);
         Some((NeedKind::Loot, what, Box::new(Loot::new(chest))))

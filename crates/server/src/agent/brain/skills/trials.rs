@@ -461,10 +461,9 @@ fn a_body_works_at_the_table_of_a_village_house_rather_than_make_one() {
         0,
     );
     assert!(
-        memory
+        !memory
             .near(Some(MemoryKind::Station), table, 1.0)
-            .first()
-            .is_some(),
+            .is_empty(),
         "the table seen is not remembered"
     );
     let (mut app, id) = world_of(chunks, start);

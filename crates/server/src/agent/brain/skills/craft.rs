@@ -171,11 +171,10 @@ fn walk_to_known(
         return Err(Step::Failed(format!("no {} held to lay", item.name())));
     };
     if in_reach(player, at) {
-        let based = ctx
+        let based = !ctx
             .memory
             .near(Some(MemoryKind::Base), at, BASE_KEPT)
-            .first()
-            .is_some();
+            .is_empty();
         return Ok(Station { at, laid: !based });
     }
     if search.walked.tick() > KNOWN_STATION_TICKS {
