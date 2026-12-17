@@ -409,3 +409,24 @@ fn the_ball_of_a_round_earth_goes_on_where_the_chunks_end() {
         }
     }
 }
+
+/// The bug caught: every ball painted again, a stall of seconds, each time a station is founded,
+/// which makes the solar system again (`docs/rfcs/orbital-stations.md`).
+#[test]
+fn founding_a_station_paints_no_ball_again_but_a_new_planet_does() {
+    use shared::world::solar::OrbitKind;
+    let before = Arc::new(sunny_test_system());
+    let (lowest, highest) = before.station_radii();
+    let at = before.centre + Vec3::X * (lowest + highest) / 2.;
+    let station = before
+        .found_station((0, "Halo"), OrbitKind::Fixed, at, (0., 0))
+        .unwrap();
+    let founded = Arc::new(Solar {
+        stations: vec![station],
+        ..(*before).clone()
+    });
+    assert!(super::ball::paints_the_same(&before, &founded));
+    let mut moved = (*before).clone();
+    moved.planets[0].orbit.radius += 100.;
+    assert!(!super::ball::paints_the_same(&before, &Arc::new(moved)));
+}

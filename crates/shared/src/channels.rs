@@ -214,6 +214,7 @@ impl ChannelResolvableExt for ServerToClientMessage {
             | ServerToClientMessage::Content(_)
             | ServerToClientMessage::Scenery(_)
             | ServerToClientMessage::PaperMap { .. }
+            | ServerToClientMessage::StationPicture { .. }
             | ServerToClientMessage::Decorations(_) => STC_CHUNK_DATA_CHANNEL,
             // The pictures of the prints: heavy, as the maps
             ServerToClientMessage::Feature(msg)

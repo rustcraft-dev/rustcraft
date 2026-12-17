@@ -363,6 +363,35 @@ pub fn read_chunk(chunks_dir: &Path, chunk_pos: IVec3) -> Option<Chunk> {
     )
 }
 
+/// The chunks the region `region` of `chunks_dir` holds, by their places, in the numbers of the
+/// file: none without its file. A file that cannot be read, or a chunk that cannot be decoded,
+/// is logged and holds none.
+pub fn read_region_chunks(chunks_dir: &Path, region: IVec3) -> Vec<(IVec3, Chunk)> {
+    let path = chunks_dir.join(region_file_name(region));
+    let slots = match read_region(&path) {
+        Ok(slots) => slots,
+        Err(err) => {
+            warn!("Skipping the unreadable region {}: {err}", path.display());
+            return Vec::new();
+        }
+    };
+    slots
+        .into_iter()
+        .enumerate()
+        .filter_map(|(slot, bytes)| {
+            let local = IVec3::new(
+                slot as i32 / (REGION_SIZE * REGION_SIZE),
+                slot as i32 / REGION_SIZE % REGION_SIZE,
+                slot as i32 % REGION_SIZE,
+            );
+            let chunk = decode_chunk(&bytes?)
+                .inspect_err(|err| warn!("Skipping a chunk of {}: {err}", path.display()))
+                .ok()?;
+            Some((region * REGION_SIZE + local, chunk))
+        })
+        .collect()
+}
+
 /// Reads the file named after `chunk_pos` in `dir`, as `read_files_named_by_chunk` reads each
 /// of its files: a missing file is `None`, and so is one that is too large or that `decode`
 /// refuses, which is logged with `when_skipped`.

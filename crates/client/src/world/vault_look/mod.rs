@@ -20,6 +20,7 @@ use crate::world::weather::ClientWeather;
 use crate::world::ClientWorldMap;
 
 pub mod far_bodies;
+pub mod far_stations;
 pub mod globe;
 pub mod solar;
 
@@ -355,6 +356,7 @@ pub fn vault_look_plugin(app: &mut App) {
         .add_plugins((
             globe::globe_plugin,
             far_bodies::far_bodies_plugin,
+            far_stations::far_stations_plugin,
             solar::solar_look_plugin,
         ));
 }

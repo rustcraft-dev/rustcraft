@@ -301,6 +301,7 @@ pub fn role(message: &ServerToClientMessage) -> Role {
         | M::Replay(_)
         | M::PlanetClock(_)
         | M::Stations(_)
+        | M::StationPicture { .. }
         // told to the shooter alone
         | M::PortalFarOutcome { .. } => Role::Screen,
     }

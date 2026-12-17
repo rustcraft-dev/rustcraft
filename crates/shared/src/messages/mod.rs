@@ -444,6 +444,12 @@ pub enum ServerToClientMessage {
     /// The orbital stations of the world (`world::solar::station`), all of them: to a player who
     /// joins a world with a solar system, and to everyone when one is founded.
     Stations(Vec<crate::world::solar::Station>),
+    /// The picture of the station `id` from afar (`world::solar::station::picture`): to a player
+    /// who joins, and to everyone once it is made again after a change of its blocks.
+    StationPicture {
+        id: u32,
+        picture: crate::world::solar::station::picture::Picture,
+    },
 }
 
 /// How far from a spell a player sees and hears it, in blocks.
@@ -1431,6 +1437,13 @@ mod tests {
                 95,
             ),
             (ServerToClientMessage::Stations(vec![]), 96),
+            (
+                ServerToClientMessage::StationPicture {
+                    id: 0,
+                    picture: Default::default(),
+                },
+                97,
+            ),
         ] {
             assert_eq!(variant_index(&message), expected, "{ENCODING_WARNING}");
         }

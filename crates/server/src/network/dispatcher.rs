@@ -546,6 +546,16 @@ pub fn register_systems(app: &mut App) {
             .chain()
             .in_set(ServerSet::Broadcast),
     )
+    // the pictures of the stations, from the blocks changed in the world tick, which its
+    // broadcast forgets
+    .add_systems(
+        FixedUpdate,
+        world::station_pictures::station_pictures_system
+            .run_if(world_runs)
+            .run_if(on_world_tick)
+            .before(broadcast_world_state)
+            .in_set(ServerSet::Broadcast),
+    )
     .add_systems(
         FixedUpdate,
         (

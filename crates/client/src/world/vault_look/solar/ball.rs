@@ -72,7 +72,7 @@ const STARLIGHT: f32 = 0.004;
 /// How bright the light of the other balls is on the night side of one, against the sun.
 const BALL_SHINE: f32 = 0.015;
 /// How much the air hides of a planet without the physical sky, by day.
-const PLAIN_HAZE: f32 = 0.8;
+pub const PLAIN_HAZE: f32 = 0.8;
 /// The sides of the maps, in texels: those of the Earth made first, then for good, those of the
 /// planets, and those of the clouds. A page bakes on its only thread.
 const COARSE: usize = 64;
@@ -309,9 +309,19 @@ struct EarthKey {
 impl PartialEq for EarthKey {
     fn eq(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.noises, &other.noises)
-            && Arc::ptr_eq(&self.solar, &other.solar)
+            && paints_the_same(&self.solar, &other.solar)
             && self.anchor == other.anchor
     }
+}
+
+/// Whether the balls of the systems `a` and `b` are painted the same: the system is made again
+/// when a station is founded (`docs/rfcs/orbital-stations.md`), which changes none of them.
+pub fn paints_the_same(a: &Arc<Solar>, b: &Arc<Solar>) -> bool {
+    let bare = |solar: &Solar| Solar {
+        stations: Vec::new(),
+        ..solar.clone()
+    };
+    Arc::ptr_eq(a, b) || (a.planets == b.planets && bare(a) == bare(b))
 }
 
 /// A ground to bake: the clouds of the Earth, a planet of that rank, or the Earth in maps of that
@@ -434,8 +444,11 @@ pub fn bake_system(
     let same = bakes
         .baked_of
         .as_ref()
-        .is_some_and(|baked| Arc::ptr_eq(baked, solar));
-    if !same || colours.is_changed() {
+        .is_some_and(|baked| paints_the_same(baked, solar));
+    if same && !colours.is_changed() {
+        // the same, but for its stations: kept, compared by pointer from then on
+        bakes.baked_of = Some(solar.clone());
+    } else {
         *bakes = BallBakes {
             planets: vec![None; solar.planets.len()],
             grounds: vec![default(); solar.planets.len()],
@@ -471,6 +484,8 @@ pub fn bake_system(
             if matches!(bakes.baking, Some((Bake::Earth(_), _))) {
                 bakes.baking = None;
             }
+        } else {
+            bakes.earth_key = Some(key);
         }
     }
     let made = bakes
@@ -547,7 +562,7 @@ impl Lighting {
         }
     }
 
-    fn sunlit(&self) -> f32 {
+    pub fn sunlit(&self) -> f32 {
         if self.physical {
             SUNLIT
         } else {

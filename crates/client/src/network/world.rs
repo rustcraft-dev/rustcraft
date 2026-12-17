@@ -773,6 +773,14 @@ pub fn update_world_from_network(
             ServerToClientMessage::Stations(stations) => {
                 world.blocks.set_stations(&stations);
             }
+            ServerToClientMessage::StationPicture { id, picture } => {
+                commands.queue(move |world: &mut World| {
+                    use crate::world::vault_look::far_stations::StationPictures;
+                    if let Some(mut pictures) = world.get_resource_mut::<StationPictures>() {
+                        pictures.0.insert(id, std::sync::Arc::new(picture));
+                    }
+                });
+            }
             ServerToClientMessage::SpellCast(seen) => {
                 commands.write_message(crate::spells::SeenCast(seen));
             }

@@ -189,7 +189,8 @@ pub fn belt_system(
         ));
         return;
     };
-    if !Arc::ptr_eq(&drawn.0, &sight.solar) {
+    // (a station founded makes the system again, not its belt)
+    if drawn.0.belt != sight.solar.belt {
         commands.entity(entity).despawn();
         return;
     }

@@ -232,6 +232,14 @@ fn a_joining_player_is_sent_the_stations_its_world_kept() {
         ServerToClientMessage::Stations(stations) => Some(stations.clone()),
         _ => None,
     });
-    assert_eq!(sent, [station]);
+    assert_eq!(sent, std::slice::from_ref(&station));
+    // and its picture from afar, of no block: none was built in it
+    let picture = client.wait_for("the picture of the station", |m| match m {
+        ServerToClientMessage::StationPicture { id, picture } => {
+            (*id == station.id).then(|| picture.clone())
+        }
+        _ => None,
+    });
+    assert!(picture.is_empty(), "{picture:?}");
     client.exit(server);
 }
