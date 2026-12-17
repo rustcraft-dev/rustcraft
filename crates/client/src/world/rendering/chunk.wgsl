@@ -2385,9 +2385,11 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
             // From under the water, the surface shows what is above it within Snell's window,
             // and mirrors the water out of it
             out.color = vec4(from_below(in, pbr_input.N, pbr_input.V, sky), 1.0);
-        } else if colouring.color != FACE_FALLING {
+        } else if colouring.color != FACE_FALLING
+            && opaque_depth((in.position.xy - view.viewport.xy) / view.viewport.zw) > 0.0 {
             // The water ends there against a block that holds none, drawn behind this face, which
-            // would hide it: nothing blends it here
+            // would hide it: nothing blends it here. With nothing behind it, the face is at the
+            // edge of the world shown, and closes the water before the sky
             discard;
         }
     }
